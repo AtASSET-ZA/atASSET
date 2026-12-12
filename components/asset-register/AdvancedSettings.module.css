@@ -150,8 +150,8 @@
 }
 .headingIcon svg { width: 2rem; height: 2rem; }
 .editor { display: grid; gap: 1rem; container-type: inline-size; color: var(--app-text, #153d31); }
-.editor p, .editorFooter p { margin: 0; line-height: 1.45; }
-.readingPair { display: grid; grid-template-columns: 1fr auto 1fr; align-items: stretch; gap: .75rem; }
+.editor p, .editorFooter p { margin: 0; line-height: 1.45; font-weight: 550; }
+.readingPair { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: stretch; gap: .75rem; }
 .savedReading, .newReading {
   display: grid; grid-template-rows: auto 1fr; align-items: center; gap: .5rem; padding: 1rem; min-width: 0;
   border: 1px solid var(--app-line, #cbdcd3); border-radius: .9rem; font-weight: 700;
@@ -170,14 +170,24 @@
   min-width: 0; border: 1.5px solid var(--app-accent, #22694e); border-radius: .7rem;
   background: var(--app-surface, #fff); color: var(--app-text, #153d31);
 }
-.unitField:focus-within { outline: 2px solid var(--app-accent, #22694e); outline-offset: 2px; }
+@keyframes readingPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgb(22 163 95 / 0%); }
+  50% { box-shadow: 0 0 0 5px rgb(22 163 95 / 20%); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .unitField:not(:focus-within) { animation: readingPulse 2.2s ease-in-out infinite; }
+}
+.unitField:focus-within {
+  outline: 2px solid var(--app-accent, #22694e); outline-offset: -2px;
+  box-shadow: 0 0 0 4px rgb(22 163 95 / 18%);
+}
 .editor .unitField input {
   width: 100%; flex: 1; min-width: 0; padding: 0; border: 0; box-shadow: none; outline: 0;
   min-height: 2.2rem !important; border-radius: 0 !important;
-  font: inherit; font-size: 1.45rem !important; font-weight: 750; color: inherit; background: transparent;
+  font: inherit; font-size: 1.6rem !important; font-weight: 750 !important; color: inherit; background: transparent;
 }
-.unitField > span, .lifetimeRow small { color: var(--app-muted, #4b665a); }
-.infoLine { display: flex; align-items: center; gap: .5rem; color: var(--app-muted, #4b665a); font-size: .9rem; }
+.unitField > span, .lifetimeRow small { color: var(--app-text, #153d31); font-weight: 600; }
+.infoLine { display: flex; align-items: center; gap: .5rem; color: var(--app-text, #153d31); font-size: .95rem; }
 .infoLine svg { flex: none; width: 1.15rem; height: 1.15rem; }
 .trackingDetails { border: 1px solid var(--app-border, #c8dbcf); border-radius: .8rem; padding: 0 1rem; }
 .trackingDetails summary {
@@ -193,7 +203,15 @@
 .fieldTitle { font-size: 1.2rem; font-weight: 750; }
 .lifePreview { padding: 1.15rem; border-radius: 1rem; }
 .lifePreview dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin: 0; }
-.lifePreview dt { font-weight: 650; }
+.lifePreview dl > div + div {
+  border-inline-start: 1px solid var(--app-border, #adc9bd);
+  padding-inline-start: 1.25rem;
+}
+.lifePreview dt { font-weight: 700; }
+.lifePercentages {
+  display: flex; justify-content: space-between; gap: .5rem;
+  margin-top: .55rem; font-size: .95rem; font-weight: 700;
+}
 .lifePreview dd { margin: .3rem 0 0; }
 .lifePreview progress {
   display: block; appearance: none; width: 100%; height: .7rem; margin-top: 1.1rem;
@@ -206,11 +224,38 @@
   display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: .7rem;
   padding-top: 1rem; border-top: 1px solid var(--app-line, #d6e3dc);
 }
-.editorFooter .infoLine { flex: 1 1 15rem; }
+.editorFooter .infoLine { flex: 1 1 22rem; }
+.dialog .editorFooter > button {
+  padding-inline: 1.25rem !important;
+  border-radius: .8rem !important;
+  box-shadow: none !important;
+}
+.dialog .editorFooter > button:first-of-type {
+  min-width: 7rem !important;
+  background: var(--app-surface, #fff) !important;
+  border: 1px solid var(--app-muted, #718e82) !important;
+  color: var(--app-text, #153d31) !important;
+}
+.dialog .editorFooter > button:first-of-type:hover:not(:disabled) {
+  background: var(--app-success-soft, #e6f2eb) !important;
+}
+.dialog .editorFooter > button:last-of-type { background: #095338 !important; }
+.dialog .editorFooter > button:last-of-type:hover:not(:disabled) { background: #073f2b !important; }
+@media (max-width: 620px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .dialog .editorFooter > button { width: 100% !important; }
+}
 @container (max-width: 33rem) {
   .lifetimeRow, .readingPair { grid-template-columns: minmax(0, 1fr); gap: .6rem; }
   .readingArrow { display: none; }
-  .lifePreview dd { font-size: 1.35rem; }
+  .lifePreview { padding: .85rem; }
+  .lifePreview dl { gap: .6rem; }
+  .lifePreview dl > div + div { padding-inline-start: .6rem; }
+  .lifePreview dd { font-size: 1.25rem; }
+  .lifePercentages { font-size: .85rem; }
+}
+@container (max-width: 22rem) {
+  .lifePreview dl { grid-template-columns: 1fr; }
+  .lifePreview dl > div + div { border: 0; padding: 0; }
 }
 
 @media (max-width:620px) {

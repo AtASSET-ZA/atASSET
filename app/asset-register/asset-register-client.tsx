@@ -55,7 +55,7 @@ import MoveAssetDestinationPicker from '../../components/asset-register/MoveAsse
 const AssetPartsModal = dynamic(() => import('../../components/AssetPartsModal'));
 import PhotoViewerActions from '../../components/PhotoViewerActions';
 import photoActionsLayout from '../../components/PhotoViewerActions.module.css';
-import AssetValueDialog, { ValueRow, ValueVatSwitch, type RecalculationPriceDraft } from '../../components/asset-register/AssetValueDialog';
+import AssetValueDialog, { ValueComparison, ValueVatSwitch, type RecalculationPriceDraft } from '../../components/asset-register/AssetValueDialog';
 import {loadLeaflet} from '../../lib/asset-location-map';
 import AssetUsageTypeDialog, { needsNoUsageReading, USAGE_TYPE_OPTIONS, type UsageTypeChoice } from '../../components/AssetUsageTypeDialog';
 import AssetLocationEditor from '../../components/AssetLocationEditor';
@@ -15726,9 +15726,9 @@ export default function AssetRegisterClient({
   const choosingSavedPrice = pricingPreviewWizardStep === 1 && revalueQuestion === 'price';
   const reviewingValuation = pricingPreviewWizardStep === 3 && !isLoadingPricingPreview && !pricingPreview?.error && Boolean(pricingPreview?.result?.item);
   const editingLifetime = (pricingPreviewWizardStep === 1 || pricingPreviewWizardStep === 2) && revalueQuestion === 'lifetime';
-  const showAssetDetails = reviewingValuation || editingLifetime;
+  const showAssetDetails = choosingSavedPrice || reviewingValuation || editingLifetime;
   const showHeaderVat = choosingSavedPrice || reviewingValuation;
-  const priceFacts = (choosingSavedPrice || showAssetDetails) && pricingPreview
+  const priceFacts = showAssetDetails && pricingPreview
     ? registerAssetFacts(pricingPreview.asset).filter(fact => fact.key !== 'year' || !pricingPreview.asset.title.includes(fact.value))
     : [];
   const valuationDetailLine = showAssetDetails ? priceFacts.map(({ key, value }) =>
@@ -20277,7 +20277,7 @@ export default function AssetRegisterClient({
         <div className={`${styles.modalOverlay} ${styles.subModalOverlay} ${styles.pricingPreviewOverlay}`} data-website-overlay data-account-asset-modal>
           <div className={styles.modalBackdrop} data-website-overlay onClick={closePricingPreviewDialog} />
 
-          <div className={`${styles.modalCard} ${revalueStyles.dialog} ${choosingSavedPrice || showAssetDetails ? revalueStyles.valueLayout : ''} ${showAssetDetails ? revalueStyles.detailStep : ''} ${accountStyles.modalTheme}`} role="dialog" aria-modal="true" aria-labelledby="pricing-preview-title">
+          <div className={`${styles.modalCard} ${revalueStyles.dialog} ${showAssetDetails ? revalueStyles.valueLayout : ''} ${showAssetDetails ? revalueStyles.detailStep : ''} ${accountStyles.modalTheme}`} role="dialog" aria-modal="true" aria-labelledby="pricing-preview-title">
             <div className={revalueStyles.header}>
               <div className={revalueStyles.heading}>
                 <h3 id="pricing-preview-title">Recalculate value</h3>
@@ -20302,15 +20302,7 @@ export default function AssetRegisterClient({
 
             <div ref={revalueQuestionRef} tabIndex={-1} aria-label="Recalculate value" className={revalueStyles.body}>
               <>
-                  {choosingSavedPrice ? (
-                    priceFacts.length > 0 && (
-                      <dl className={revalueStyles.facts}>
-                        {priceFacts.map(({ key, label, value }) => (
-                          <div key={key}><dt>{label}</dt><dd>{value}</dd></div>
-                        ))}
-                      </dl>
-                    )
-                  ) : !showAssetDetails && (
+                  {!showAssetDetails && (
                     <div className={revalueStyles.context}>
                       <p>{buildAssetMeta(pricingPreview.asset)}</p>
                       <AssetVatPicker label="Value display VAT" value={pricingBasis} onChange={setPricingBasis}/>
@@ -20319,11 +20311,11 @@ export default function AssetRegisterClient({
                   {pricingPreviewWizardStep !== 3 && pricingPreview.method === 'aim4price' ? (
                     <section key={`${pricingPreview.replacementMode}-${revalueQuestion}`} className={revalueStyles.question}>
                       {choosingSavedPrice && (
-                        <ValueRow
-                          label="Saved replacement price"
-                          description="What a new equivalent would cost."
-                          amount={pricingPreviewSavedReplacementPriceExVat === null ? 'No saved price' : formatAssetCardPrice(pricingPreviewSavedReplacementPriceExVat, pricingVatIncluded)}
-                          onEdit={() => showCustomReplacementStep(pricingPreview.asset)}
+                        <ValueComparison
+                          current={formatAssetCardPrice(pricingPreview.asset.value, pricingVatIncluded)}
+                          note="The replacement price is what a new equivalent would cost."
+                          replacement={pricingPreviewSavedReplacementPriceExVat === null ? 'No saved price' : formatAssetCardPrice(pricingPreviewSavedReplacementPriceExVat, pricingVatIncluded)}
+                          onEditReplacement={() => showCustomReplacementStep(pricingPreview.asset)}
                         />
                       )}
                       {revalueQuestion === 'save' ? (<>

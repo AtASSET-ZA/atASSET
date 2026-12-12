@@ -33,6 +33,7 @@ test('specialist share cards omit empty identity rows and preserve recorded zero
   const exports = {};
   const dependencies = {
     react: React, 'react/jsx-runtime': require('react/jsx-runtime'),
+    '../lib/register-paperwork': require('./helpers/load-ts.cjs')('lib/register-paperwork.ts'),
     '../lib/asset-display-details': require('./helpers/load-ts.cjs')('lib/asset-display-details.ts'),
     './asset-register/SharedAssetCards': { default: 'SharedAssetCards' },
     './WebsitePortal': {}, './RegisterAudienceReport': { default: () => null },
@@ -47,8 +48,8 @@ test('specialist share cards omit empty identity rows and preserve recorded zero
   assert.deepEqual(details.facts,[['Individual sum insured excl. VAT',0]]);
   assert.match(details.value,/0/);
   assert.equal(details.summary,'');
-  for (const [status,summary] of [['Unknown','Licence status not available'],['Not applicable','Licence not applicable'],['Licensed','Licensed · CAW 001 001']]) {
-    const row={Asset:'Tractor',Status:status,...(status==='Licensed'?{Registration:'CAW 001 001',Expiry:'2027-12-17'}:{})};
+  for (const [status,summary] of [['Unknown','Licence status not available'],['Not applicable','Licence not applicable'],['Licensed','Licensed · CAW 001 001 · Serial 123']]) {
+    const row={Asset:'Tractor',Status:status,...(status==='Licensed'?{'Serial / VIN':'123',Registration:'CAW 001 001',Expiry:'2027-12-17'}:{})};
     const result=exports.default({report:{audience:'Licence renewal partner',rows:[row]},ids:['tractor'],photos:[[]],actions:[]});
     assert.equal(result.props.audienceCards[0].summary,summary);
     assert.equal(result.props.audienceCards[0].value,row.Expiry ?? '');

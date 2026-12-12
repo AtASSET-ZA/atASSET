@@ -41586,8 +41586,8 @@ button.documentOpenLink {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   align-items: start;
-  column-gap: .75rem;
-  padding: 1.4rem 1.38rem 1.4rem 1rem !important;
+  column-gap: 1rem;
+  padding: 1.4rem 1.38rem !important;
   min-height: 0;
 }
 .page .assetCardRow > .assetCard > .assetGroupMemberActions.assetSideActions {
@@ -41954,16 +41954,37 @@ button.documentOpenLink {
 
 .assetValueVatAmountRow:has(> [role=switch]) { flex-wrap:wrap; gap:.25rem .6rem; }
 
+/* Match the Finance headline, including after opening a register card. */
+.page .assetList > [data-asset-group-id] > .ownerGroupFrame .assetGroupSummary .assetValueVatAmountRow > strong,
+.page .assetCard[id^="asset-card-"] > .assetHeader .assetValueVatAmountRow > strong {
+  font-weight: 800;
+}
+
+/* Keep the quick actions together even on tall, wrapped cards. */
+.page .assetCard:has(> .assetHeader[data-folded]) > .assetSideActions:has(> :nth-child(3)) {
+  align-self: stretch;
+  align-content: space-between;
+  max-height: 10rem;
+}
 /* Keep the summary and its action row inside the same inset, clear of the icon rail. */
 .page .assetCard > .assetHeader[data-folded] {
   display: grid !important;
   grid-template-columns: minmax(0, 1fr) fit-content(44%) !important;
   align-items: first baseline !important;
   gap: 0 1.5rem !important;
+  align-self: stretch;
+  grid-template-rows: auto 1fr;
+}
+.page .assetCard > .assetHeader[data-folded] :is(.assetTitleBlock, .assetValueVatText) {
+  row-gap: .45rem;
+}
+.page .assetCard > .assetHeader[data-folded] :is(.assetTitleBlock > p, .assetValueVatText > span) {
+  line-height: 1.35rem;
 }
 .page .assetCard > .assetHeader[data-folded] > :last-child {
   grid-column: 1 / -1;
   min-width: 0;
+  align-self: stretch;
 }
 .page .assetCard .assetHeader[data-folded] :is(.assetMetaRow, .badgeRow, .marketplaceLiveStatus, .manualValueNotice, .assetHeaderActions) {
   margin-block: 0 !important;
@@ -41971,6 +41992,8 @@ button.documentOpenLink {
 @media (max-width: 900px) {
   :global(:where(html:not(:has([data-website-canvas])))) .page .assetCard > .assetHeader[data-folded] {
     grid-template-columns: minmax(0, 1fr) !important;
+    grid-template-rows: auto;
+    align-self: start;
     row-gap: .6rem !important;
   }
 }

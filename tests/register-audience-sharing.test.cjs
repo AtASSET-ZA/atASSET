@@ -953,14 +953,20 @@ test('licence and financier identity editors restrict reads and writes to the gr
   let permitted=true,writes=0,activities=0,charges=0,grant='updateAsset',audience='Licence renewal partner';
   class AccessError extends Error {constructor(message,status){super(message);this.status=status;}}
   const handler=load('app/api/asset-share-links/[token]/assets/[assetId]/identity/route.ts',{
-    [root+'register-share-access']:{specialistIdentityAccess:async(token,assetId,action)=>{
+    [root+'register-share-access']:{registerShareAccess:async(token,assetId,action,requireUpdate)=>{
+      assert.equal(requireUpdate,true);
+      assert.equal(action,grant);
+      return {audience,owner:'owner',user:{id:'partner',name:'Partner'},lock:async()=>{if(!permitted)throw new AccessError('Permission changed.',403);}};
+    },specialistIdentityAccess:async(token,assetId,action)=>{
       assert.deepEqual([token,assetId,action],['token',id,grant]);
       return {audience,owner:'owner',user:{id:'partner',name:'Licence partner'},lock:async()=>{if(!permitted)throw new AccessError('Permission changed.',403);}};
     }},
     [root+'external-lead-access']:{ExternalLeadAccessError:AccessError},
-    [root+'asset-register-db']:{withAssetInputTransaction:cb=>cb({}),getAssetRegisterItemById:async()=>asset,
+    [root+'asset-register-db']:{withAssetInputTransaction:cb=>cb({query:async()=>({})}),getAssetRegisterItemById:async()=>asset,
       updateSharedAssetDetails:async(_client,owner,assetId,patch)=>{
         assert.deepEqual([owner,assetId],['owner',id]);
+        for (const key of ['registeredOwner','engineNumber']) if (Object.hasOwn(patch,key))
+          asset={...asset,specsJson:{...asset.specsJson,[key]:patch[key]}};
         if (Object.hasOwn(patch,'serialNumber')) asset={...asset,serialNumber:patch.serialNumber};
         if (Object.hasOwn(patch,'model')) asset={...asset,modelName:patch.model};
         if (Object.hasOwn(patch,'yearModel')) {
@@ -1028,6 +1034,36 @@ test('licence and financier identity editors restrict reads and writes to the gr
   }
   assert.equal((await update(serialOnly.version,{serialNumber:'L-2'})).status,200);
   assert.deepEqual((await read()).fields,{serialNumber:'L-2'});
+  const ownershipUrl=field=>'https://example.com/identity?scope='+field+'&grant='+grant;
+  for (const [role,permission] of [['Financier','assetIdentity'],['Licence renewal partner','licence'],['Accountant','accountingDetails'],['Insurer','cover']]) {
+    audience=role;
+    grant=permission;
+    url=ownershipUrl('registeredOwner');
+    const owner=await read();
+    assert.deepEqual(Object.keys(owner.fields),['registeredOwner']);
+    assert.equal((await update(owner.version,{engineNumber:'123'})).status,403);
+    assert.equal((await update('stale',{registeredOwner:role})).status,409);
+    permitted=false;
+    assert.equal((await update(owner.version,{registeredOwner:role})).status,403);
+    permitted=true;
+    assert.equal((await update(owner.version,{registeredOwner:role})).status,200);
+    assert.equal((await read()).fields.registeredOwner,role);
+    url=ownershipUrl('engineNumber');
+    if (role==='Accountant' || role==='Insurer') assert.equal((await update('old',{engineNumber:'123'})).status,403);
+    else {
+      const engine=await read();
+      assert.deepEqual(Object.keys(engine.fields),['engineNumber']);
+      assert.equal((await update(engine.version,{engineNumber:'00'+role})).status,200);
+      assert.equal((await read()).fields.engineNumber,'00'+role);
+    }
+  }
+  audience='Financier';grant='assetIdentity';
+  asset={...asset,kind:'property'};
+  url=ownershipUrl('engineNumber');
+  assert.equal((await update('old',{engineNumber:'123'})).status,403);
+  url=ownershipUrl('registeredOwner');
+  assert.equal((await update((await read()).version,{registeredOwner:''})).status,200);
+  assert.equal((await read()).fields.registeredOwner,'');
   url='https://example.com/identity';grant='updateAsset';
   asset={...asset,kind:'property'};
   const property=await read();

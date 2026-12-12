@@ -10,6 +10,7 @@ import ManageActionGrid from './leads/ManageActionGrid';
 import registerActions from './asset-register/RegisterActionButton.module.css';
 import SharedAssetContributionDialog from './leads/SharedAssetContributionDialog';
 import SharedStatementDialog from './leads/SharedStatementDialog';
+import {ownershipGrant} from '../lib/shared-ownership';
 import SharedIdentityDialog from './leads/SharedIdentityDialog';
 import type {FactEditor} from '../lib/shared-fact-editor';
 import SharedPaperworkDialog from './leads/SharedPaperworkDialog';
@@ -108,6 +109,7 @@ export default function RoleAssetActions({token,id,title,assetSubtitle,financeVa
     onDialogChange(true);
     return ()=>onDialogChange(false);
   },[isFinance,isAccounting,view,onDialogChange]);
+  const grant = view==='registeredOwner' || view==='engineNumber' ? ownershipGrant(audience,view,actions) : undefined;
   const identityScope = !isFinance && view==='serialNumber' && actions.includes('assetIdentity') ? 'assetIdentity' : view;
   const identityField = view==='serialNumber' || view==='yearModel' ? view : direct?.field;
   const contactOwner = contact && (guestReturnTo
@@ -151,6 +153,9 @@ export default function RoleAssetActions({token,id,title,assetSubtitle,financeVa
       {facilities?.map(facility=><section key={facility.id || facility.name}><h3>{facility.name}</h3>
         <p>Shared facility balance · {rand(financeVatIncluded ? purchaseInclVat(String(facility.balance)) : String(facility.balance))} · {financeVatIncluded ? 'Incl. VAT' : 'Excl. VAT'}</p>
         {facility.date && <p>Statement date · {formatFinanceDate(facility.date)}</p>}</section>)}</LeadActionDialog>}
+    {grant && <SharedIdentityDialog title={title} compactActions initialField={direct?.field}
+      endpoint={endpoint+'/identity?scope='+view+'&grant='+grant} onDialogChange={onDialogChange}
+      onClose={close} onSaved={()=>{close();router.refresh();}}/>}
     {(isLicence || isFinance) && ['assetIdentity','yearModel','serialNumber'].includes(view) && actions.includes(view) && <SharedIdentityDialog title={title} compactActions
       endpoint={endpoint+'/identity'+(identityScope==='assetIdentity' && actions.includes('yearModel') ? '' : '?scope='+identityScope+(isFinance && view==='assetIdentity' && actions.includes('serialNumber') ? '&serial=1' : ''))}
       initialField={identityField} onDialogChange={onDialogChange} onClose={close} onSaved={()=>{close();router.refresh();}}/>}

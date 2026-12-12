@@ -1,7 +1,8 @@
 import {createHash,randomUUID} from 'node:crypto';
 import type {NextRequest} from 'next/server';
 import {businessBody, businessError, businessJson, requireBusinessOrigin} from '../../../../../../../lib/business-network-api';
-import {specialistIdentityAccess} from '../../../../../../../lib/register-share-access';
+import {assetOwnership,ownershipGrant,type OwnershipField} from '../../../../../../../lib/shared-ownership';
+import {registerShareAccess,specialistIdentityAccess} from '../../../../../../../lib/register-share-access';
 import {ExternalLeadAccessError} from '../../../../../../../lib/external-lead-access';
 import {getAssetRegisterItemById, updateSharedAssetDetails, withAssetInputTransaction, type AssetRegisterItem} from '../../../../../../../lib/asset-register-db';
 import {setAssetHistoryActor} from '../../../../../../../lib/asset-history-schema';
@@ -11,10 +12,10 @@ import {assetFieldRules} from '../../../../../../../lib/asset-field-rules';
 
 export const dynamic = 'force-dynamic';
 type Context = {params:{token:string; assetId:string}};
-type TextField = 'title'|'serialNumber'|'brand'|'model';
+type TextField = OwnershipField|'title'|'serialNumber'|'brand'|'model';
 type IdentityPatch = Partial<Record<TextField,string>> & {yearModel?:number|null};
 
-type Scope = 'updateAsset'|'assetIdentity'|'yearModel'|'serialNumber';
+type Scope = OwnershipField|'updateAsset'|'assetIdentity'|'yearModel'|'serialNumber';
 
 function identity(asset: AssetRegisterItem, scope: Scope, allowIdentitySerial:boolean) {
   const rules = assetFieldRules(asset.kind, asset.specsJson);
@@ -23,6 +24,8 @@ function identity(asset: AssetRegisterItem, scope: Scope, allowIdentitySerial:bo
   const record = {
     ...(scope!=='yearModel' && {kind:asset.kind, family:asset.equipmentFamilyLabel}),
     fields: {
+      ...(scope==='registeredOwner' && {registeredOwner:assetOwnership(asset).registeredOwner}),
+      ...(scope==='engineNumber' && {engineNumber:assetOwnership(asset).engineNumber}),
       ...(editIdentity && {title:asset.title}),
       ...(rules.serial && ((editIdentity && allowIdentitySerial) || scope==='serialNumber') && {serialNumber:asset.serialNumber}),
       ...(rules.serial && editIdentity && {brand:asset.brandName, model:asset.modelName}),
@@ -37,19 +40,27 @@ async function handle(request: NextRequest, {params}: Context) {
     const writing = request.method === 'PATCH';
     if (writing) requireBusinessOrigin(request);
     const editor = new URL(request.url).searchParams.get('scope') ?? 'updateAsset';
-    if (editor!=='assetIdentity' && editor!=='yearModel' && editor!=='updateAsset' && editor!=='serialNumber') throw new ExternalLeadAccessError('Unknown editor.',400);
-    const scope = await specialistIdentityAccess(params.token, params.assetId, editor);
+    const ownership = editor==='registeredOwner' || editor==='engineNumber';
+    if (!ownership && editor!=='assetIdentity' && editor!=='yearModel' && editor!=='updateAsset' && editor!=='serialNumber') throw new ExternalLeadAccessError('Unknown editor.',400);
+    const grant=new URL(request.url).searchParams.get('grant') ?? '';
+    const scope = ownership ? await registerShareAccess(params.token,params.assetId,grant,true)
+      : await specialistIdentityAccess(params.token, params.assetId, editor);
+    if (ownership && (!grant || ownershipGrant(scope.audience,editor,[grant])!==grant))
+      throw new ExternalLeadAccessError('Permission required.',403);
     const serialScope=scope.audience==='Financier' && editor==='assetIdentity' && new URL(request.url).searchParams.get('serial')==='1'
       ? await specialistIdentityAccess(params.token,params.assetId,'serialNumber') : null;
     const allowIdentitySerial=scope.audience!=='Financier' || !!serialScope;
     const body = writing ? await businessBody(request, 4096) : undefined;
     if (writing) await Promise.all([ensureSharedAssetActivity(),ensureSharingFoundation()]);
     return await withAssetInputTransaction(async client => {
+      if (ownership && writing) await client.query('SELECT id FROM asset_register_items WHERE id=$1 AND user_id=$2 FOR UPDATE',[params.assetId,scope.owner]);
       const asset = await getAssetRegisterItemById(scope.owner, params.assetId, client);
       if (!asset) throw new ExternalLeadAccessError('Asset unavailable.',404);
       await scope.lock(client);
       if (serialScope) await serialScope.lock(client);
       const current = identity(asset,editor,allowIdentitySerial);
+      if (editor==='engineNumber' && current.fields.engineNumber===undefined)
+        throw new ExternalLeadAccessError('Engine number does not apply to this asset.',403);
       if (!body) return businessJson(current);
       if (Object.keys(body).some(key=>key!=='version' && key!=='patch') || typeof body.version!=='string'
           || !body.patch || typeof body.patch!=='object' || Array.isArray(body.patch) || !Object.keys(body.patch).length) {
@@ -58,6 +69,12 @@ async function handle(request: NextRequest, {params}: Context) {
       const patch: IdentityPatch = {};
       for (const [key, value] of Object.entries(body.patch)) {
         if (!Object.hasOwn(current.fields,key)) throw new ExternalLeadAccessError('This field is outside the shared asset identity.',403);
+        if (key==='registeredOwner' || key==='engineNumber') {
+          if (typeof value!=='string' || value.length>250 || /[\r\n]/.test(value))
+            throw new ExternalLeadAccessError('Enter up to 250 characters on one line.',400);
+          if (value.trim()!==current.fields[key]) patch[key]=value.trim();
+          continue;
+        }
         if (key==='yearModel') {
           const maxYear = new Date().getFullYear() + 1;
           const year = typeof value==='string' && value!=='' ? Number(value) : null;

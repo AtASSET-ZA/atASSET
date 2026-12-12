@@ -496,7 +496,7 @@ type StockMovement = 'one_location' | 'multiple_locations' | 'regular_transit' |
 type AssetStatusSection = 'finance' | 'insurance' | 'license';
 type AssetStatusEditView = 'hub' | PaperworkSection;
 type ManualAssetStep = 1 | 2 | 3 | 4;
-type AssetDetailEditTarget = 'engine' | 'serial' | 'year' | 'usage' | 'condition' | 'replacement' | 'notes';
+type AssetDetailEditTarget = 'registeredOwner' | 'engine' | 'serial' | 'year' | 'usage' | 'condition' | 'replacement' | 'notes';
 type OwnerAssetCommandPanel = 'maintenance' | null;
 type AssetModalReturnOrigin = {
   asset: RegisterAsset;
@@ -2915,7 +2915,7 @@ function assetYearLabel(asset: RegisterAsset): string {
 
 function canQuickEditAssetDetail(asset: RegisterAsset, target: AssetDetailEditTarget): boolean {
   if (target === 'engine') return assetHasEngine(asset);
-  if (target === 'notes') return true;
+  if (target === 'registeredOwner' || target === 'notes') return true;
   const isStock = asset.kind === 'stock';
   const isProperty = asset.kind === 'property';
   const isLand = isProperty && normalizePropertyAssetSubtype(
@@ -9533,7 +9533,7 @@ export default function AssetRegisterClient({
     const focusTarget = typeof target === 'string' ? target : null;
     const photoUrl = typeof target === 'object' ? target?.photoUrl ?? null : null;
     setEditorPhotoUrl(photoUrl);
-    setAssetDetailsPage(focusTarget === 'notes' ? 'notes' : (returningToValues || focusTarget === 'replacement') ? 'values' : ['year', 'usage', 'condition'].includes(focusTarget ?? '') ? 'condition' : 'identity');
+    setAssetDetailsPage(focusTarget === 'registeredOwner' ? 'classification' : focusTarget === 'notes' ? 'notes' : (returningToValues || focusTarget === 'replacement') ? 'values' : ['year', 'usage', 'condition'].includes(focusTarget ?? '') ? 'condition' : 'identity');
     setUsageTypeDialogOpen(false);
     setUsageTypeChangeConfirmed(false);
     setAssetUpdateMenuEnabled(!target);
@@ -15622,6 +15622,8 @@ export default function AssetRegisterClient({
   const valueEditorsDisabled = valuesAwaitingSave || isAssetAutosaveBusy || Boolean(editingAsset && assetAutosaveState === 'error');
   const valuesSaveBusy = isSavingAsset || isUploadingPhotos || isUploadingDocuments;
   const detailsSaveLabel = editingValues && assetAutosaveState === 'saved' ? 'Saved' : assetAutosaveLabel;
+  // Keep editing the same draft while autosave runs. Still wait before values or exit.
+  const canAdvanceWhileSaving = editingAsset && !desktopAccess && (assetDetailsPage==='identity' || assetDetailsPage==='classification');
   const detailsActionLabel = finishingAssetDetails ? 'Done' : 'Next';
   const paperworkAutosavePending = isAssetAutosaveBusy || Boolean(editingAsset && !facilityAssetId && !financeEditAwaitingSave &&
     assetAutosaveBaselineRef.current && assetAutosaveBaselineRef.current !== currentAssetAutosaveSignature);
@@ -16715,7 +16717,7 @@ export default function AssetRegisterClient({
                                 value: string,
                                 title = value || 'Not provided',
                               ) => {
-                                const displayedValue = value || '—';
+                                const displayedValue = value || (target==='registeredOwner' || target==='engine' ? 'Not recorded' : '—');
 
                                 if (canUseOwnerOnlyAssetActions && canQuickEditAssetDetail(asset, target)) {
                                   return (
@@ -16727,7 +16729,7 @@ export default function AssetRegisterClient({
                                       data-tooltip={`Update ${label.toLowerCase()}`}
                                       aria-label={`Edit ${label.toLowerCase()} for ${asset.title}. Current value: ${displayedValue}`}
                                     >
-                                      <span className={cardLayout.detailLabel}><AssetDetailIcon kind={target}/>{label}</span>
+                                      <span className={cardLayout.detailLabel}><AssetDetailIcon kind={target==='registeredOwner' ? 'sharedBy' : target}/>{label}</span>
                                       <strong title={title}>{displayedValue}</strong>
                                     </button>
                                   );
@@ -16735,7 +16737,7 @@ export default function AssetRegisterClient({
 
                                 return (
                                   <div className={styles.assetDetailRow}>
-                                    <span className={cardLayout.detailLabel}><AssetDetailIcon kind={target}/>{label}</span>
+                                    <span className={cardLayout.detailLabel}><AssetDetailIcon kind={target==='registeredOwner' ? 'sharedBy' : target}/>{label}</span>
                                     <strong title={title}>{displayedValue}</strong>
                                   </div>
                                 );
@@ -16913,6 +16915,8 @@ export default function AssetRegisterClient({
                                             </div>
                                           )
                                         ) : null}
+                                        {renderAssetDetailRow('registeredOwner','Registered owner',
+                                          String(asset.specsJson.registeredOwner ?? asset.specsJson.registered_owner ?? ''))}
                                         {rules.year && renderAssetDetailRow(
                                           'year',
                                           rules.yearLabel,
@@ -18284,7 +18288,7 @@ export default function AssetRegisterClient({
                               answers={assetDraft.contextAnswers} className={styles.field}
                               onChange={contextAnswers => setAssetDraft(current => ({ ...current, contextAnswers }))} />
                             {editingAsset && !desktopAccess && (
-                              <label className={styles.field}>
+                              <label className={styles.field} data-asset-detail-edit-target="registeredOwner">
                                 <span>Registered owner</span>
                                 <input value={assetDraft.registeredOwner} placeholder="Optional" maxLength={250}
                                   onChange={event => setAssetDraft(current => ({...current, registeredOwner:event.target.value}))}/>
@@ -18795,7 +18799,7 @@ export default function AssetRegisterClient({
                   {isPagedAssetDetails ? <>
                     {(assetDetailsPageIndex > 0 || !editingAsset) && <button type="button" className={styles.secondaryButton} disabled={editingValues && isAssetAutosaveBusy} onClick={event => navigateDetailsPage(event.currentTarget, -1)}>Back</button>}
                     <button type="button" form="manual-asset-step-form" data-keyboard-action className={styles.primaryButton} onClick={event => valuesAwaitingSave ? void saveAssetValues() : navigateDetailsPage(event.currentTarget, 1)}
-                      disabled={isAssetAutosaveBusy || (valuesAwaitingSave && (valuesSaveBusy || hasLowerUsageDraft)) || (finishingAssetDetails && assetAutosaveState === 'error')}>
+                      disabled={(isAssetAutosaveBusy && !canAdvanceWhileSaving) || (valuesAwaitingSave && (valuesSaveBusy || hasLowerUsageDraft)) || (finishingAssetDetails && assetAutosaveState === 'error')}>
                       {valuesAwaitingSave ? (assetAutosaveState === 'saving' ? 'Saving…' : 'Save') : detailsActionLabel}
                     </button>
                   </> : assetUpdateMenuEnabled ? (

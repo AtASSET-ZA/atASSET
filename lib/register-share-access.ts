@@ -6,7 +6,7 @@ import {externalLeadAccess,ExternalLeadAccessError} from './external-lead-access
 import {actionFields,licenceShareActions,unsharedBusinessDetails} from './register-paperwork';
 import {specialistSection} from './register-audience-report';
 
-export async function registerShareAccess(token:string,id:string,action:string) {
+export async function registerShareAccess(token:string,id:string,action:string, requireUpdate=false) {
   if (action==='history') throw new ExternalLeadAccessError('History is available to the asset owner.',403);
   const lead=await readLeadPage(token);
   const audience=lead?.details?.audience;
@@ -14,6 +14,7 @@ export async function registerShareAccess(token:string,id:string,action:string) 
   const {user,access,recipientProfile}=await externalLeadAccess(lead);
   if (['Licence renewal partner','Financier','Accountant'].includes(audience) && unsharedBusinessDetails(recipientProfile,audience)) throw new ExternalLeadAccessError('These asset details were not shared.',403);
   if(!user || !['active','owner','read-only'].includes(access) || (access==='read-only' && action!=='files'))throw new ExternalLeadAccessError('Sign in to use this action.',403);
+  if (requireUpdate && lead.details?.assetLinkAccess==='view-only') throw new ExternalLeadAccessError('This share is view only.',403);
   const granted = audience==='Licence renewal partner' ? licenceShareActions(lead.details?.roleActions) : lead.details?.roleActions ?? [];
   const board = action==='accountingPaperwork';
   const required = board ? granted.filter(key=>actionFields('accounting',key).length>0)
@@ -29,7 +30,8 @@ export async function registerShareAccess(token:string,id:string,action:string) 
       AND NOT ($6=ANY(removed_recipient_ids)) AND lead_details->>'audience'=$3 AND ($4='files' OR $3='Financier' OR lead_details->'roleActions' ?& $7::text[]
         OR ($3='Licence renewal partner' AND $4 IN ('assetIdentity','yearModel','updateAsset') AND lead_details->'roleActions' ? 'updateAsset'))
       AND (umbrella_id IS NOT NULL OR $5::uuid[] <@ asset_ids) FOR SHARE`,[token,lead.ownerId,audience,action,memberIds,user.id,required]);
-    if(!result.rowCount)throw new ExternalLeadAccessError('Permission changed.',403);
+    if(!result.rowCount || (requireUpdate && result.rows[0].lead_details?.assetLinkAccess==='view-only'))
+      throw new ExternalLeadAccessError('Permission changed.',403);
     if(audience==='Financier' && action!=='files' && !required.every(key=>financierActions(result.rows[0].lead_details).includes(key)))
       throw new ExternalLeadAccessError('Permission changed.',403);
     if(audience==='Financier' && result.rows[0].lead_details?.assetLinkAccess!==lead.details?.assetLinkAccess)

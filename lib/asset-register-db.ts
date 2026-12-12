@@ -4262,7 +4262,7 @@ export async function saveSharedPhotoList(client: import('pg').PoolClient, userI
 }
 
 /** Restricted shared edits use the same normalization and stale-valuation rules as owner edits. */
-export async function updateSharedAssetDetails(client: import('pg').PoolClient, userId:string, assetId:string, patch:{serialNumber?:string;yearModel?:number|null;usage?:number;condition?:string;title?:string;brand?:string;model?:string;note?:string}, options:{allowUsageDecrease?:boolean}={}) {
+export async function updateSharedAssetDetails(client: import('pg').PoolClient, userId:string, assetId:string, patch:{registeredOwner?:string;engineNumber?:string;serialNumber?:string;yearModel?:number|null;usage?:number;condition?:string;title?:string;brand?:string;model?:string;note?:string}, options:{allowUsageDecrease?:boolean}={}) {
  const schema=await getAssetRegisterSchema();
  const selected=await client.query<AssetRegisterRow>(`SELECT ${buildSelectList(schema)} FROM asset_register_items WHERE user_id=$1 AND id=$2 FOR UPDATE`,[userId,assetId]);
  if(!selected.rows[0])throw new Error('ASSET_NOT_FOUND');
@@ -4283,6 +4283,8 @@ export async function updateSharedAssetDetails(client: import('pg').PoolClient, 
  const condition=stock || patch.condition===undefined?normalizeConditionForDb(existing.condition):normalizeConditionForDb(patch.condition);
  const now=new Date();
  let specs=buildYearModelSpecsJson(existing.specsJson??{},year,year===null);
+ if(patch.registeredOwner!==undefined) specs.registeredOwner=patch.registeredOwner;
+ if(patch.engineNumber!==undefined) specs.engineNumber=patch.engineNumber;
  if(stock && patch.condition!==undefined) specs={...specs,stockCondition:patch.condition};
  if(patch.usage!==undefined)specs={...specs,...(percentage?{lifeWorkedPercent:life,life_worked_percent:life}:{hours,usage:hours,usageAmount:hours,usage_amount:hours})};
  if(patch.title!==undefined)specs={...specs,title:patch.title,assetTitle:patch.title,asset_title:patch.title};

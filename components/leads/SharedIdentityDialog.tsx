@@ -45,6 +45,7 @@ export default function SharedIdentityDialog({title,endpoint,initialField,compac
     const target = yearSlide ? '[data-asset-detail-edit-target="year"] input' : `input[name="${initialField ?? 'title'}"]`;
     form.current?.querySelector<HTMLInputElement>(target)?.focus();
   },[identity,initialField,yearSlide]);
+  const ownership=initialField==='registeredOwner' || initialField==='engineNumber';
   const hasYear = Object.hasOwn(fields,'yearModel');
   const guided = !initialField && hasYear;
   const hasNext = guided && !yearSlide;
@@ -58,7 +59,7 @@ export default function SharedIdentityDialog({title,endpoint,initialField,compac
       onSaved();
     } catch(e) {setError(e instanceof Error ? e.message : 'Could not save asset identity.');setSaving(false);}
   }
-  return <LeadActionDialog title={initialField==='yearModel' ? 'Update year model' : 'Update asset'} assetTitle={title} onClose={onClose} busy={saving} className={compactActions ? css.dialog+' '+css.compactActions : css.dialog}
+  return <LeadActionDialog title={ownership ? 'Update '+identityLabels[initialField].toLowerCase() : initialField==='yearModel' ? 'Update year model' : 'Update asset'} assetTitle={title} onClose={onClose} busy={saving} className={compactActions ? css.dialog+' '+css.compactActions : css.dialog}
     progress={guided && <AssetFlowProgress label="Update asset" steps={steps} current={yearSlide ? 1 : 0} reviewed={yearSlide ? ['identity'] : []}/>}
     footer={<><button className={styles.secondaryButton} type="button" disabled={saving}
         onClick={guided && yearSlide ? ()=>setYearSlide(false) : onClose}>{guided && yearSlide ? 'Back' : 'Cancel'}</button>
@@ -82,7 +83,7 @@ export default function SharedIdentityDialog({title,endpoint,initialField,compac
         </dl></div>
         {(Object.keys(identityLabels) as IdentityField[]).filter(key=>key!=='yearModel' && Object.hasOwn(fields,key)).map(key=>
           <label key={key} className={styles.field}><span>{identityLabels[key]}</span>
-            <input name={key} value={fields[key]} required={key==='title' || Boolean(identity.fields[key])} maxLength={key==='serialNumber'?200:240}
+            <input name={key} value={fields[key]} required={!ownership && (key==='title' || Boolean(identity.fields[key]))} maxLength={ownership ? 250 : key==='serialNumber'?200:240}
               disabled={saving} onChange={e=>setFields({...fields,[key]:e.target.value})}/>
           </label>)}
       </>}

@@ -98,6 +98,26 @@ async function check(browser, url) {
     }
     assert.ok(geometry.some(g=>g.hasSummary && g.actionCount===3),'three-action asset covered');
     assert.ok(geometry.some(g=>g.hasSummary && g.actionCount===4),'four-action asset covered');
+    for (const id of ['normal','live']) {
+      const alignment = await page.$eval('#asset-card-'+id, card => {
+        const header = card.querySelector('[data-folded]');
+        const price = header.querySelector('[class*="assetValueVatAmountRow"] strong');
+        const footer = header.lastElementChild;
+        const centre = el => {
+          const rect = el.getBoundingClientRect();
+          return (rect.top + rect.bottom) / 2;
+        };
+        return {
+          weight: getComputedStyle(price).fontWeight,
+          captionOffset: Math.abs(centre(header.querySelector('p')) - centre(header.querySelector('[class*="assetValueVatText"] > span'))),
+          footerOffset: Math.abs(centre(footer.firstElementChild) - centre(footer.lastElementChild)),
+          railOffset: Math.abs(header.getBoundingClientRect().bottom - card.querySelector('[class*="assetSideActions"]').getBoundingClientRect().bottom),
+        };
+      });
+      assert.equal(alignment.weight, '800', 'Owner value matches Finance');
+      assert.ok(alignment.captionOffset < 2 && alignment.footerOffset < 2 && alignment.railOffset < 2,
+        id+' at '+width+': '+JSON.stringify(alignment));
+    }
     const noticeLayout = await page.$eval('#asset-card-normal', card => {
       const rail = card.querySelector('[class*="assetSideActions"]').getBoundingClientRect();
       const summary = card.querySelector('[class*="assetHeader_"]').getBoundingClientRect();

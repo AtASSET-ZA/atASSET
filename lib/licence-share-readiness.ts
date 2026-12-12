@@ -65,7 +65,7 @@ export function licenceCanRenew(status: LicenceStatus) {
 }
 
 export function licenceHasDetails(status: LicenceStatus) {
-  return licenceCanRenew(status) || status === 'no' || status === 'deregistered';
+  return licenceCanRenew(status) || status === 'deregistered';
 }
 
 export function licenceShowsRegistration(status: LicenceStatus) {

@@ -1211,11 +1211,17 @@ async function click(page, text) {
     await page.type('fieldset[aria-label="Notes"] textarea','Awaiting owner confirmation');
     await returnToOverview(page,'licence');
     await chooseLicence('Unlicensed');
-    assert.deepEqual(await licenceTileNames(),['Licence status','Registration details','Notes','Documents']);
+    assert.deepEqual(await licenceTileNames(),['Licence status','Notes','Documents']);
+    assert.equal(await page.$('[data-licence-section][data-guidance]'),null);
+    await openPaperwork('license');
+    assert.deepEqual(await licenceTileNames(),['Licence status','Notes','Documents']);
+    assert.equal(await page.$('[data-licence-section][data-guidance]'),null);
+    assert.equal(await page.$eval('[data-licence-section="Notes"] small',el=>el.textContent),'Awaiting owner confirmation');
+    await chooseLicence('Deregistered');
     Object.assign(licenceAnswers,{engineNumber:'',registeredOwner:''});
     await openPaperwork('license');
-    await openSectionTile(page,'Registration details','licence');
-    const licenceForm='fieldset[aria-label="Registration details"]';
+    await openSectionTile(page,'Licence details','licence');
+    const licenceForm='fieldset[aria-label="Licence details"]';
     assert.equal(await page.$(licenceForm+' [data-paperwork-date]'),null);
     async function nextInput(key) {
       const selector=licenceForm+' [data-question="'+key+'"] + * input[data-guidance="pending"]';

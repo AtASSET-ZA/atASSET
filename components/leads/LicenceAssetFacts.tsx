@@ -5,6 +5,7 @@ import finance from './FinanceDetails.module.css';
 import type {FactEditor} from '../../lib/shared-fact-editor';
 import AssetActionIcon from '../asset-register/AssetActionIcon';
 import AssetDetailIcon from '../asset-register/AssetDetailIcon';
+import guidance from '../AssetPaperworkFields.module.css';
 import layout from '../asset-register/AssetCardDetails.module.css';
 import styles from '../../app/asset-register/page.module.css';
 
@@ -15,20 +16,27 @@ const icons: Record<string, string> = {
   'Confirmed deregistration date': 'year',
 };
 
-export default function LicenceAssetFacts({facts, licence=true, editorFor, onEdit}: {
+const captions:Record<string,string> = {
+  Owner:'Registered owner', Status:'Licence status', Expiry:'Disc expiry', 'Required licence type':'Required type',
+};
+
+export default function LicenceAssetFacts({facts, licence=true, editing=false, editorFor, onEdit}: {
+  editing?:boolean;
   facts:[string,string|number][]; licence?:boolean; editorFor?:(label:string,value:string|number)=>FactEditor|undefined;
   onEdit?:(editor:FactEditor, trigger:HTMLButtonElement)=>void;
 }) {
   function row([label,value]:[string,string|number]) {
-    const caption = licence && label==='Owner' ? 'Registered owner' : licence && label==='Status' ? 'Licence status' : licence && label==='Expiry' ? 'Licence disc expiry' : label;
-    const display = licence && label==='Expiry' ? licenceDisplayDate(value) : value;
+    const caption = licence ? captions[label] ?? label : label;
+    const formatted = licence && label==='Expiry' ? licenceDisplayDate(value) : value;
+    const display = licence && (formatted==='Not available' || formatted==='') ? 'Not recorded' : formatted;
     const editor = licence && label==='Registration' && !licenceHasDetails(status) ? undefined : editorFor?.(label,value);
     const content = <>
       {licence ? <span className={layout.detailLabel}><AssetDetailIcon kind={icons[label] || 'info'}/>{caption}</span> : <span>{label}</span>}
       <strong>{display}{editor && onEdit && <span className={layout.factEdit} aria-hidden="true"><AssetActionIcon action="details"/> Edit</span>}</strong>
     </>;
-    return editor && onEdit ? <button key={label} type="button" aria-label={`Edit ${label}: ${value}`}
-      className={`${styles.assetDetailRow} ${styles.assetDetailRowButton} ${layout.editableFact}`}
+    return editor && onEdit ? <button key={label} type="button" aria-label={`Edit ${caption}: ${display}`}
+      data-guidance={licence && label==='Expiry' && !editing && expiry===null ? 'pending' : undefined}
+      className={`${styles.assetDetailRow} ${styles.assetDetailRowButton} ${layout.editableFact} ${licence && label==='Expiry' ? guidance.sharedExpiry : ''}`}
       onClick={e=>onEdit(editor,e.currentTarget)}>{content}</button>
       : <div key={label} className={styles.assetDetailRow}>{content}</div>;
   }
@@ -46,12 +54,12 @@ export default function LicenceAssetFacts({facts, licence=true, editorFor, onEdi
       {primary.map(key=>{
         if (key==='Expiry' && !renewable) return null;
         if (!(key in values) && key!=='Expiry') return null;
-        return row([key,['Engine number','Owner','Titleholder'].includes(key) && values[key]==='Not available' ? 'Not recorded' : values[key] ?? 'Not recorded']);
+        return row([key,values[key] ?? 'Not recorded']);
       })}
       {days!==null && row([days<0 ? 'Days overdue' : 'Days remaining', Math.abs(days)+(Math.abs(days)===1 ? ' day' : ' days')])}
     </div>
     {more.length>0 && <details className={finance.disclosure}>
-      <DisclosureHeading label="See more licensing details" icon="license" pulse/>
+      <DisclosureHeading label="See more licensing details" icon="license"/>
       <div className={finance.supportingFacts+' '+styles.licenceFacts}>{more.map(row)}</div>
     </details>}
   </>;

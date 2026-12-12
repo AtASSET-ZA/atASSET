@@ -596,7 +596,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await selectView('Licensing view','Tractor A');
  await page.waitForSelector('#asset-empty [data-detail-icon="serial"]');
  assert.match(await page.$eval('#asset-empty',e=>e.textContent),/No shared photos/);
- assert.equal(await page.$eval('#asset-empty [data-detail-icon="serial"]',i=>i.parentElement.nextElementSibling.textContent),'Not available');
+ assert.equal(await page.$eval('#asset-empty [data-detail-icon="serial"]',i=>i.parentElement.nextElementSibling.textContent),'Not recorded');
  await selectView('Licensing view','Tractor B');
  await page.waitForSelector('#asset-saved [data-detail-icon="registration"]');
  assert.equal(await page.$eval('#asset-saved [data-detail-icon="serial"]',i=>i.parentElement.nextElementSibling.textContent),'VIN-123');
@@ -619,7 +619,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  // Licence Manage uses the dealer card layout, with only the actions granted on the share.
  async function openLicenceMenu(actions, readOnly=false, guest=false, openMenu=true, website=false, sharedDisc=false) {
    await page.evaluate(({actions,readOnly,guest,website,sharedDisc})=>{
-     const props={ids:['tractor'],token:'licence-menu',report:{audience:'Licence renewal partner',photoCategories:{tractor:'Tractors'},documents:sharedDisc ? [{assetId:'tractor',assetIndex:0,id:'disc',title:'Current disc.pdf'}] : [],rows:[{Asset:'John Deere 5075E','Serial / VIN':'Not available',Make:'John Deere',Model:'5075E',Year:2022,Status:'Licensed'}],date:'2026-12-01'},
+     const props={ids:['tractor'],token:'licence-menu',report:{audience:'Licence renewal partner',photoCategories:{tractor:'Tractors'},documents:sharedDisc ? [{assetId:'tractor',assetIndex:0,id:'disc',title:'Current disc.pdf'}] : [],rows:[{Asset:'John Deere 5075E','Serial / VIN':'Not available',Make:'John Deere',Model:'5075E',Year:2022,Status:'Licensed','Required licence type':'Code 10',Expiry:'Not available'}],date:'2026-12-01'},
        photos:[[]],actions,canDownload:false,showFiles:false,readOnly,guestReturnTo:guest ? '/asset-share/licence-menu' : undefined};
      const register=React.createElement(require('components/SharedAudienceRegister').default,
        {...props,key:[...actions,readOnly,guest].join('-')});
@@ -713,18 +713,23 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await openLicenceMenu(['assetIdentity','yearModel','licence'],false,false,false);
  await selectView('Licensing view','John Deere 5075E');
  await page.click('#asset-tractor details summary');
+ const expiryHint='#asset-tractor button[aria-label="Edit Disc expiry: Not recorded"]';
+ assert.deepEqual(await page.$$eval('#asset-tractor [data-guidance]',nodes=>nodes.map(n=>n.getAttribute('aria-label'))),['Edit Disc expiry: Not recorded']);
+ assert.equal(await page.$eval(expiryHint,el=>getComputedStyle(el).animationDuration),'2.2s');
+ assert.ok(await page.$('#asset-tractor button[aria-label="Edit Required type: Code 10"]'));
  const modelShortcut='#asset-tractor button[aria-label="Edit Model: 5075E"]';
  await page.waitForSelector(modelShortcut);
  await page.focus(modelShortcut);
  await page.keyboard.press('Enter');
  await page.waitForFunction(()=>document.activeElement?.name==='model');
+ assert.equal(await page.$('#asset-tractor [data-guidance]'),null,'Hide expiry guidance while editing');
  assert.equal(await page.$$eval('[role="dialog"]',nodes=>nodes.filter(n=>n.getClientRects().length).length),1);
  assert.deepEqual(await page.$$eval('[role="dialog"] input',nodes=>nodes.map(n=>n.name)),['title','serialNumber','brand','model','engineNumber']);
  await page.type('[role="dialog"] input[name=model]',' Plus');
  await click('Save changes');
  await page.waitForFunction(()=>!document.querySelector('[role="dialog"]'));
  assert.deepEqual(await page.evaluate(()=>window.savedIdentity),{version:'revision-1',patch:{model:'5075E Plus'}});
- assert.ok(await page.$('#asset-tractor button[aria-label^="Edit Status"]'));
+ assert.ok(await page.$('#asset-tractor button[aria-label^="Edit Licence status"]'));
  await page.click('#asset-tractor button[aria-label^="Edit Year"]');
  const directYear='[role="dialog"] [data-asset-detail-edit-target="year"] input';
  await page.waitForSelector(directYear,{visible:true});
@@ -751,6 +756,8 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await selectView('Licensing view','John Deere 5075E');
  await page.waitForSelector('#asset-tractor [data-detail-icon="serial"]');
  assert.equal(await page.$('#asset-tractor button[aria-label^="Edit "]'),null);
+ assert.equal(await page.$('#asset-tractor [data-guidance]'),null);
+ assert.match(await page.$eval('#asset-tractor',el=>el.innerText),/Not recorded/);
  assert.equal(await page.$('#asset-tractor button[class*="previewUploadPill"]'),null);
  await openLicenceMenu(['addPhotos'],false,false,false);
  const sizes=await page.$$eval('#asset-tractor [class*="assetHeaderActions"] button:not([data-admin-select] *, [role=group] *)',buttons=>buttons.map(button=>{
@@ -1373,7 +1380,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
        photos:[[]],actions:[],canDownload:false,showFiles:false,
      }));
    },{audience,label,value});
-   await page.waitForFunction(label=>document.querySelector('[data-shared-register-card]')?.innerText.includes(label),{},audience==='Licence renewal partner' ? 'Licence disc expiry' : label);
+   await page.waitForFunction(label=>document.querySelector('[data-shared-register-card]')?.innerText.includes(label),{},audience==='Licence renewal partner' ? 'Disc expiry' : label);
    assert.equal(await page.$eval('button[aria-expanded]',b=>b.getAttribute('aria-expanded')),'false');
  }
  await page.evaluate(()=>{

@@ -26,7 +26,7 @@ export default function LicenceCardHeader({expanded, title, facts, actions}: {
         <h2>{title}</h2>
         <div className={card.accountingIdentity}>
           <span className={styles.status} data-status={displayStatus}>
-            {status === 'unknown' ? 'Licence status not available' : licenceLabels[displayStatus]}
+            {status === 'unknown' ? 'Licence status not recorded' : licenceLabels[displayStatus]}
           </span>
           {registration && <span className={styles.registration}>{!expanded && <AssetDetailIcon kind="registration"/>}Registration <b>{registration}</b></span>}
         </div>
@@ -34,8 +34,8 @@ export default function LicenceCardHeader({expanded, title, facts, actions}: {
       {(licenceCanRenew(status) && <div className={styles.expiry} data-folded={!expanded || undefined}>
         <AssetDetailIcon kind="year"/>
         <div>
-          {expiry === 'Not available' ? <strong>{expiry}</strong> : <time dateTime={String(Expiry)}>{expiry}</time>}
-          <span>Licence disc expiry</span>
+          {expiry === 'Not available' ? <strong>Not recorded</strong> : <time dateTime={String(Expiry)}>{expiry}</time>}
+          <span>Disc expiry</span>
         </div>
       </div>)}
     </div>

@@ -16,7 +16,7 @@ test('bulk dealer sharing is owner-only, bounded and ownership checked before cr
   assert.match(routeSource, /profile\.accountType !== 'owner' \|\| isOwnerAppSession\(session\)/);
   assert.match(routeSource, /dealerShareAssetIds\.map\(\(selectedAssetId\) => getAssetRegisterItemById\(session\.user\.id, selectedAssetId\)\)/);
   assert.ok(
-    routeSource.indexOf('ownedAssets.some') < routeSource.indexOf('const leads = []'),
+    routeSource.indexOf('ownedAssets.some') >= 0 && routeSource.indexOf('ownedAssets.some') < routeSource.indexOf('await createAssetLead('),
     'all selected assets must be verified before the lead is written',
   );
 });

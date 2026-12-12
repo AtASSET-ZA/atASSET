@@ -88,7 +88,7 @@ export async function PATCH(request: NextRequest) {
                 const storedAudience = result.rows[0].audience;
                 const audience = audiences.find(value=>value===storedAudience);
                 if (storedAudience && !audience) throw Error('Invalid asset audience.');
-                const grant = assetLinkGrant(audience,body.assetLinkAccess,body.showAssetValue===true);
+                const grant = assetLinkGrant(audience,body.assetLinkAccess);
                 const updated = await db.query(`UPDATE asset_share_links SET
                     lead_details=coalesce(lead_details,'{"accessMode":"signed-in"}'::jsonb) || $3::jsonb,
                     include_photos=true, password_hash=CASE WHEN $4 THEN $5 ELSE password_hash END

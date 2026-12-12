@@ -799,11 +799,15 @@ h3:has(+ .overviewHeader > .taskHeader),
 .sharedRepayments > label { display: grid; gap: .4rem; }
 
 @container (min-width: 48rem) {
-  .fields.fields:has(> [data-licence-identity]):has(> .field:nth-child(4 of :not(template))) {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-  }
-  .fields:has(> [data-licence-identity]):has(> .field:nth-child(4 of :not(template))) > .field { grid-column: span 2; }
-  .fields.fields:has(> .field:nth-child(4 of :not(template))) > .field[data-licence-identity] { grid-column: span 3; }
-  .fields:has(> .field:nth-child(4 of :not(template))):not(:has(> [data-licence-identity="engineNumber"])) > .field[data-licence-identity] { grid-column: 1 / -1; }
+  [data-paperwork-section="license"] .fields.fields:has(> .field[data-licence-identity]) {grid-template-columns:repeat(6,minmax(0,1fr));}
+  .fields.fields:has(> [data-licence-identity]) > .field {grid-column:span 2;}
+  .fields.fields:not(:has(> [data-licence-identity="engineNumber"])) > .field[data-licence-identity] {grid-column:span 3;}
+  .fields.fields:not(:has(> [data-question="type"])):has(> [data-licence-identity]) > [data-question="licenseRegistrationNumber"] + .field {grid-column:1/-1;}
+  .fields > .field[data-licence-identity] {align-content:end;}
+  .fields.fields > [data-question="renewalPending"] + .field {grid-column:1/-1;}
 }
+.fields > .field > .holderHeading {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.25rem;font-size:.75rem;font-weight:800;text-transform:uppercase;}
+.holderHeading label {display:flex;letter-spacing:normal;align-items:center;gap:.35rem;font-weight:650;text-transform:none;cursor:pointer;}
+.field .holderHeading input[type=checkbox] {width:1rem !important;height:1rem !important;min-height:0 !important;padding:0;margin:0;accent-color:var(--app-accent,#197458);}
+
 .editor[data-overlay] [data-guidance] { animation:none !important; }

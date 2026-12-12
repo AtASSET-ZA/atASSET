@@ -342,7 +342,7 @@ export async function buildAudienceReport(owner:string,ids:string[],audience:Aud
   const photoCategories = sharePhotoCategory && scope && !historical
     ? Object.fromEntries(assets.map(asset => [asset.id, assetPhotoCategory(asset)]))
     : undefined;
-  const cardDetails = specialistSection[audience] && scope?.includeCardDetails && !historical
+  const cardDetails = audience !== 'Licence renewal partner' && specialistSection[audience] && scope?.includeCardDetails && !historical
     ? Object.fromEntries(assets.map(asset => [asset.id, accountantIdentityFacts(asset)]))
     : undefined;
   const ownership = scope?.includeCardDetails && !historical && specialistSection[audience]

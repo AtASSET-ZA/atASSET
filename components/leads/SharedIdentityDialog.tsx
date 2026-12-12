@@ -15,8 +15,8 @@ const kindLabels:Record<string,string> = {equipment:'Equipment',tractor:'Equipme
 
 const steps = [{id:'identity',label:'Asset identity'},{id:'year',label:'Asset details'}] as const;
 
-export default function SharedIdentityDialog({title,endpoint,initialField,compactActions=false,onDialogChange,onClose,onSaved}:{
-  title:string; endpoint:string; initialField?:IdentityField; compactActions?:boolean; onDialogChange?:(open:boolean)=>void; onClose:()=>void; onSaved:()=>void;
+export default function SharedIdentityDialog({title,endpoint,initialField,licenceLayout=false,compactActions=false,onDialogChange,onClose,onSaved}:{
+  title:string; endpoint:string; initialField?:IdentityField; licenceLayout?:boolean; compactActions?:boolean; onDialogChange?:(open:boolean)=>void; onClose:()=>void; onSaved:()=>void;
 }) {
   const [identity,setIdentity] = useState<Identity|null>(null);
   const [fields,setFields] = useState<Fields>({});
@@ -59,38 +59,52 @@ export default function SharedIdentityDialog({title,endpoint,initialField,compac
       onSaved();
     } catch(e) {setError(e instanceof Error ? e.message : 'Could not save asset identity.');setSaving(false);}
   }
-  return <LeadActionDialog title={ownership ? 'Update '+identityLabels[initialField].toLowerCase() : initialField==='yearModel' ? 'Update year model' : 'Update asset'} assetTitle={title} onClose={onClose} busy={saving} className={compactActions ? css.dialog+' '+css.compactActions : css.dialog}
+  const licensing = !initialField && Object.hasOwn(fields,'title') && licenceLayout;
+  const engine = Object.hasOwn(fields,'engineNumber');
+  function identityInput(key:IdentityField) {
+    if (!identity || !Object.hasOwn(fields,key)) return null;
+    return <label key={key} className={styles.field}><span>{identityLabels[key]}</span>
+            <input name={key} value={fields[key]} required={!ownership && key!=='engineNumber' && (key==='title' || Boolean(identity.fields[key]))} maxLength={ownership || key==='engineNumber' ? 250 : key==='serialNumber'?200:240}
+              disabled={saving} onChange={e=>setFields({...fields,[key]:e.target.value})}/>
+          </label>;
+  }
+  const ownershipFields = yearSlide && <>
+    {Object.hasOwn(fields,'registeredOwner') && <label className={styles.field}><span>Owner</span>
+      <input name="registeredOwner" value={fields.registeredOwner} maxLength={250} placeholder="Optional" disabled={saving}
+        onChange={event=>setFields({...fields,registeredOwner:event.target.value})}/>
+    </label>}
+    {hasYear && <AssetDetailsFields year={fields.yearModel ?? ''} onYear={yearModel=>setFields({...fields,yearModel})}
+      className={licensing ? css.yearContents : css.yearField} canUsage={false} canCondition={false} disabled={saving}/>}
+  </>;
+  const heading = [identity?.fields.yearModel && 'Year model: '+identity.fields.yearModel,
+    identity?.fields.serialNumber && 'Serial: '+identity.fields.serialNumber].filter(Boolean).join(' · ');
+  return <LeadActionDialog title={licensing ? title : ownership ? 'Update '+identityLabels[initialField].toLowerCase() : initialField==='yearModel' ? 'Update year model' : 'Update asset'} assetTitle={licensing ? heading || 'Update asset' : title} onClose={onClose} busy={saving} className={licensing ? [layout.pagedDialog,css.ownerDialog,css.compactActions].join(" ") : compactActions ? css.dialog+' '+css.compactActions : css.dialog}
     progress={guided && <AssetFlowProgress label="Update asset" steps={steps} current={yearSlide ? 1 : 0} reviewed={yearSlide ? ['identity'] : []}/>}
-    footer={<><button className={styles.secondaryButton} type="button" disabled={saving}
-        onClick={guided && yearSlide ? ()=>setYearSlide(false) : onClose}>{guided && yearSlide ? 'Back' : 'Cancel'}</button>
+    footer={<>{(!licensing || yearSlide || !guided) && <button className={styles.secondaryButton} type="button" disabled={saving}
+        onClick={guided && yearSlide ? ()=>setYearSlide(false) : onClose}>{guided && yearSlide ? 'Back' : 'Cancel'}</button>}
       <button className={styles.primaryButton} type="submit" form={formId} disabled={saving || !identity || (!hasNext && !Object.keys(patch).length)}>
         {hasNext ? 'Next' : saving ? 'Saving…' : 'Save changes'}
       </button></>}>
     {error && <p role="alert">{error}</p>}
     {!identity && !error && <p role="status">Loading asset identity…</p>}
-    {identity && <form id={formId} ref={form} className={css.form} onSubmit={e=>{
+    {identity && <form id={formId} ref={form} className={licensing ? [css.ownerForm,layout.detailsStack].join(' ') : css.form} onSubmit={e=>{
       e.preventDefault();
       if (hasNext) setYearSlide(true);
       else void save();
     }}>
-      {yearSlide ? <>
-        {Object.hasOwn(fields,'registeredOwner') && <label className={styles.field}><span>Owner</span>
-          <input name="registeredOwner" value={fields.registeredOwner} maxLength={250} placeholder="Optional" disabled={saving}
-            onChange={event=>setFields({...fields,registeredOwner:event.target.value})}/>
-        </label>}
-        {hasYear ?
-        <AssetDetailsFields year={fields.yearModel ?? ''} onYear={yearModel=>setFields({...fields,yearModel})}
-          className={css.yearField} canUsage={false} canCondition={false} disabled={saving}/> :
-        null}</> : <>
+      {yearSlide ? (licensing ? <div className={styles.assetTripleGrid+' '+layout.compactGrid+' '+layout.engineNumbers}>{ownershipFields}</div> : ownershipFields) : <>
         <div className={layout.classificationBar}><dl className={layout.classificationSummary}>
           <div><dt>Asset type</dt><dd>{kindLabels[identity.kind] || identity.kind}</dd></div>
           {identity.family && <div><dt>Family</dt><dd>{identity.family}</dd></div>}
         </dl></div>
-        {(Object.keys(identityLabels) as IdentityField[]).filter(key=>key!=='yearModel' && (key!=='registeredOwner' || ownership) && Object.hasOwn(fields,key)).map(key=>
-          <label key={key} className={styles.field}><span>{identityLabels[key]}</span>
-            <input name={key} value={fields[key]} required={!ownership && key!=='engineNumber' && (key==='title' || Boolean(identity.fields[key]))} maxLength={ownership || key==='engineNumber' ? 250 : key==='serialNumber'?200:240}
-              disabled={saving} onChange={e=>setFields({...fields,[key]:e.target.value})}/>
-          </label>)}
+        {licensing ? <>
+          <div className={styles.assetTripleGrid+' '+layout.compactGrid+' '+layout.engineIdentity}>
+            {identityInput('title')}{identityInput('brand')}{identityInput('model')}
+          </div>
+          {(engine || Object.hasOwn(fields,'serialNumber')) && <div className={styles.assetTripleGrid+' '+layout.compactGrid+' '+layout.engineNumbers}>
+            {identityInput('serialNumber')}{identityInput('engineNumber')}
+          </div>}
+        </> : (Object.keys(identityLabels) as IdentityField[]).filter(key=>key!=='yearModel' && (key!=='registeredOwner' || ownership)).map(identityInput)}
       </>}
     </form>}
   </LeadActionDialog>;

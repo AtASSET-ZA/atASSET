@@ -7,11 +7,10 @@ import AssetAccessSettingsDialog from './AssetAccessSettingsDialog';
 import ShareLinkPasswordStep, { type LinkPasswordChoice } from './ShareLinkPasswordStep';
 import styles from '../../app/asset-register/page.module.css';
 
-export default function ShareLinkSettings({initialLicenceValue,token,subject,initialProtected=false,onClose,onSaved}: {
-  initialLicenceValue?:boolean; token:string; subject:string; initialProtected?:boolean; onClose:()=>void;
+export default function ShareLinkSettings({licensing,token,subject,initialProtected=false,onClose,onSaved}: {
+  licensing?:boolean; token:string; subject:string; initialProtected?:boolean; onClose:()=>void;
   onSaved:(permissions:ExternalSharePermissions, protectedLink:boolean)=>void;
 }) {
-  const [showAssetValue,setShowAssetValue]=useState(initialLicenceValue ?? false);
   const [access,setAccess] = useState<AssetLinkAccess | null>(null);
   const [choice,setChoice] = useState<LinkPasswordChoice | null>(null);
   const [password,setPassword] = useState('');
@@ -27,7 +26,7 @@ export default function ShareLinkSettings({initialLicenceValue,token,subject,ini
     try {
       const response = await fetch('/api/asset-share-links/history', {
         method:'PATCH', headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({token,assetLinkAccess:access,...(initialLicenceValue!==undefined ? {showAssetValue} : {}),...passwordChange}),
+        body:JSON.stringify({token,assetLinkAccess:access,...passwordChange}),
       });
       const data = await response.json();
       if (!response.ok) throw Error(data.error || 'Unable to update link settings.');
@@ -38,7 +37,7 @@ export default function ShareLinkSettings({initialLicenceValue,token,subject,ini
   }
 
   if (!access) return <AssetAccessSettingsDialog key="access" title="Asset link settings" assetTitle={subject}
-    licenceValue={initialLicenceValue!==undefined ? {checked:showAssetValue,onChange:setShowAssetValue} : undefined}
+    licensing={licensing}
     linkSettings onViewOnly={()=>setAccess('view-only')} onAllowUpdating={()=>setAccess('allow-updating')} onClose={onClose}>
     {null}
   </AssetAccessSettingsDialog>;

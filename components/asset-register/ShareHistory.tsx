@@ -88,6 +88,6 @@ export default function ShareHistory({ assetIds, umbrellaId, subject, onBack }: 
   {audience===row.token && <ShareHistoryPeople token={row.token} revoked={!!row.revoked_at}/>}
   </article>)}</div>}
   <footer><button type="button" className={styles.backButton} onClick={onBack}>Share options</button><span className={styles.page}>Page {offset / 5 + 1}</span>{offset > 0 && <button type="button" disabled={busy} onClick={() => setOffset(offset - 5)}>Previous</button>}{more && <button type="button" disabled={busy} onClick={() => setOffset(offset + 5)}>Next</button>}</footer>
-  {editing && <ShareLinkSettings initialLicenceValue={editing.audience==='Licence renewal partner' ? !!editing.role_actions?.includes('showAssetValue') : undefined} token={editing.token} subject={subject} initialProtected={editing.protected} onClose={()=>setEditing(null)} onSaved={(permissions,protectedLink)=>{setRows(current=>current.map(row=>row.token===editing.token?{...row,permissions,protected:protectedLink}:row));setRevision(current=>current+1);setEditing(null);setNotice('Link settings updated.');}}/>}
+  {editing && <ShareLinkSettings licensing={editing.audience==='Licence renewal partner'} token={editing.token} subject={subject} initialProtected={editing.protected} onClose={()=>setEditing(null)} onSaved={(permissions,protectedLink)=>{setRows(current=>current.map(row=>row.token===editing.token?{...row,permissions,protected:protectedLink}:row));setRevision(current=>current+1);setEditing(null);setNotice('Link settings updated.');}}/>}
  </div>;
 }

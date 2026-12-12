@@ -529,6 +529,10 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    const expanded=await page.$eval(trigger,b=>b.getAttribute('aria-expanded')==='true');
    if(expanded===(name==='Hide details')) await page.click(trigger);
    if(name==='Hide details') return;
+   if(name==='Licensing view') {
+     assert.equal(await page.$(list),null,'Licensing has no asset view switcher');
+     return;
+   }
    await page.waitForSelector(list,{visible:true,timeout:4500});
    await page.$$eval(list+' button',(buttons,name)=>buttons.find(b=>b.textContent.trim()===name).click(),name);
  };
@@ -599,18 +603,18 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.$eval('#asset-saved [aria-label="Show next photo"]',button=>button.click());
  assert.equal(await page.$eval('#asset-saved img',img=>img.getAttribute('src')),'/api/asset-register/uploads/photo-b');
  assert.match(await page.$eval('#asset-saved',el=>el.innerText),/Test Farms/);
- await selectView('Asset view','Tractor B');
- await page.waitForSelector('#asset-saved '+assetPanel);
+ const licensingPanel='section[aria-label="Licensing details"]';
+ await page.waitForSelector('#asset-saved '+licensingPanel);
  assert.match(await page.$eval('#asset-saved',el=>el.innerText),/EN009/);
- assert.doesNotMatch(await page.$eval('#asset-saved',el=>el.innerText),/Test Farms/);
+ assert.match(await page.$eval('#asset-saved',el=>el.innerText),/Test Farms/);
  assert.equal(await page.$('#asset-saved button[aria-label="Edit Owner"]'),null);
- assert.doesNotMatch(await page.$eval('#asset-saved',el=>el.innerText),/VAT|Licence disc expiry/);
+ assert.doesNotMatch(await page.$eval('#asset-saved',el=>el.innerText),/VAT|Insured|Financed|Usage|Condition/);
  await selectView('Hide details','Tractor B');
- assert.equal(await page.$('#asset-saved '+assetPanel),null);
+ assert.equal(await page.$('#asset-saved '+licensingPanel),null);
  const other=triggerFor('Tractor A');
  if(await page.$eval(other,b=>b.getAttribute('aria-expanded')==='true')) await page.click(other);
  await page.click(other);
- await page.waitForSelector('#asset-empty '+assetPanel,{timeout:4000});
+ await page.waitForSelector('#asset-empty '+licensingPanel,{timeout:4000});
  await page.click(other);
  // Licence Manage uses the dealer card layout, with only the actions granted on the share.
  async function openLicenceMenu(actions, readOnly=false, guest=false, openMenu=true, website=false, sharedDisc=false) {
@@ -645,7 +649,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
      const scope=path.searchParams.get('scope');
      if(options?.method==='PATCH') window.savedIdentity=JSON.parse(options.body);
      const fields=scope==='yearModel' ? {yearModel:'2022'} : scope==='serialNumber' ? {serialNumber:'VIN-456'} :
-       {title:'John Deere 5075E',brand:'John Deere',model:'5075E',serialNumber:'',...(scope!=='assetIdentity' && {yearModel:'2022'})};
+       {title:'John Deere 5075E',brand:'John Deere',model:'5075E',serialNumber:'',...(scope!=='assetIdentity' && {yearModel:'2022',engineNumber:'EN009',registeredOwner:'Test Farms'})};
      return Response.json({kind:'tractor',family:'Tractors',version:'revision-1',fields});
    };
  });
@@ -667,6 +671,12 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    await page.click(licenceGrid+' [data-manage-action="updateDetails"]');
    const titleInput='[role="dialog"] input[name="title"]';
    await page.waitForSelector(titleInput,{visible:true});
+   if(width===1536) assert.ok(await page.$eval(titleInput,input=>{
+     const dialog=input.closest('[role="dialog"]');
+     const rows=[...dialog.querySelectorAll('input')].map(el=>el.getBoundingClientRect().top);
+     return rows.length===5 && rows[0]===rows[1] && rows[1]===rows[2] && rows[3]===rows[4] &&
+       ![dialog,...dialog.querySelectorAll('*')].some(el=>/auto|scroll/.test(getComputedStyle(el).overflowY) && el.scrollHeight>el.clientHeight+1);
+   }),'Desktop licensing identity fits in two rows without scrolling');
    const geometry=await page.$eval(titleInput,input=>{
      const dialog=input.closest('[role="dialog"]');
      const bounds=dialog.getBoundingClientRect();
@@ -687,7 +697,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    await click('Next');
    const yearField='[role="dialog"] [data-asset-detail-edit-target="year"] input';
    await page.waitForSelector(yearField,{visible:true});
-   assert.deepEqual(await page.$$eval('[role="dialog"] form label',labels=>labels.map(l=>l.innerText)),['Year model']);
+   assert.deepEqual(await page.$$eval('[role="dialog"] form label',labels=>labels.map(l=>l.textContent)),['Owner','Year model']);
    await page.click(yearField,{clickCount:3});await page.keyboard.type('2023');
    await click('Back');
    assert.equal(await page.$eval(titleInput,input=>input.value),'John Deere 5075E (licence)');
@@ -709,7 +719,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.keyboard.press('Enter');
  await page.waitForFunction(()=>document.activeElement?.name==='model');
  assert.equal(await page.$$eval('[role="dialog"]',nodes=>nodes.filter(n=>n.getClientRects().length).length),1);
- assert.deepEqual(await page.$$eval('[role="dialog"] input',nodes=>nodes.map(n=>n.name)),['title','serialNumber','brand','model']);
+ assert.deepEqual(await page.$$eval('[role="dialog"] input',nodes=>nodes.map(n=>n.name)),['title','serialNumber','brand','model','engineNumber']);
  await page.type('[role="dialog"] input[name=model]',' Plus');
  await click('Save changes');
  await page.waitForFunction(()=>!document.querySelector('[role="dialog"]'));
@@ -793,7 +803,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  assert.equal(await page.$(licenceGrid+' [data-manage-action="serialNumber"]'),null);
  await page.click(licenceGrid+' [data-manage-action="updateDetails"]');
  await page.waitForSelector('[role="dialog"] form input[name=serialNumber]');
- assert.deepEqual(await page.$$eval('[role="dialog"] form input',xs=>xs.map(x=>x.name)),['title','serialNumber','brand','model']);
+ assert.deepEqual(await page.$$eval('[role="dialog"] form input',xs=>xs.map(x=>x.name)),['title','brand','model','serialNumber']);
  await click('Cancel');
  await openLicenceMenu(licenceActions);
  assert.equal(await page.$eval('[role="dialog"] header p',p=>p.innerText),'Licensed');
@@ -836,10 +846,24 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.waitForSelector(licenceTile('serialNumber'),{visible:true});
  await page.click(licenceTile('serialNumber'));
  await page.waitForSelector(licenceFields,{visible:true});
- assert.deepEqual(await page.$$eval(licenceFields+' > :not(legend,template)',els=>els.map(el=>el.firstElementChild.textContent)),
-   ['Registration number','Licence type','Licence disc expiry date','Renewal application','Engine number','Owner']);
+ assert.deepEqual(await page.$$eval(licenceFields+' > :not(legend,template)',els=>els.map(el=>el.dataset.licenceIdentity==='titleholder' ? 'Titleholder' : el.firstElementChild.textContent)),
+   ['Registration number','Licence type','Licence disc expiry date','Engine number','Owner','Titleholder','Renewal application']);
+ assert.ok(await page.$$eval(licenceFields+' > :not(legend,template)',els=>{
+   const boxes=els.map(el=>el.getBoundingClientRect());
+   const inputs=els.slice(3,6).map(el=>el.querySelector('input:not([type=checkbox])').getBoundingClientRect());
+   return boxes.slice(0,3).every((box,i)=>box.top===boxes[0].top && box.left===boxes[i+3].left) &&
+     Math.abs(boxes[3].height-boxes[0].height)<6 && inputs.every(input=>Math.abs(input.top-inputs[0].top)<1) && boxes[6].width>2.9*boxes[0].width;
+ }),'Licence details align in two rows above renewal guidance');
+ const holder=licenceFields+' input[aria-label="Titleholder"]';
+ await page.type(holder,'Bank');
+ await page.click(licenceFields+' input[type=checkbox]');
+ assert.equal(await page.$eval(holder,input=>input.readOnly && input.value),'Example Farm');
  await page.type(licenceFields+' input[value="EN001"]','X');
  await page.type(licenceFields+' input[value="Example Farm"]',' Ltd');
+ assert.equal(await page.$eval(holder,input=>input.value),'Example Farm Ltd');
+ await page.click(licenceFields+' input[type=checkbox]');
+ assert.equal(await page.$eval(holder,input=>input.value),'Bank');
+ await page.click(licenceFields+' input[type=checkbox]');
  await page.type(licenceFields+' input[value="CAW 001"]',' 002');
  await page.click(licenceEditor+' [data-paperwork-save]');
  await page.waitForSelector(licenceTile('details'),{visible:true});
@@ -929,7 +953,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await click('Share assets');
  await page.waitForFunction(()=>Boolean(window.licenceInvite));
  assert.equal(await page.evaluate(()=>window.licenceInvite.assetLinkAccess),'view-only');
- assert.equal(await page.evaluate(()=>window.licenceInvite.showAssetValue),false);
+ assert.equal(await page.evaluate(()=>window.licenceInvite.showAssetValue),undefined);
  assert.equal(await page.evaluate(()=>window.licenceInvite.audience),'Licence renewal partner');
  // Only an authorised identity edit can change the shared owner.
  for (const [audience,action] of [['Accountant','accountingDetails'],['Insurer','cover']]) {

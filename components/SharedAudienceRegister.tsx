@@ -12,10 +12,10 @@ import type {AudienceReport} from '../lib/register-audience-report';
 import SharedAssetCards from './asset-register/SharedAssetCards';
 
 /** Construct the specialist view exclusively from the rows approved for this audience. */
-export default function SharedAudienceRegister({fullFinance=false,report,ids,token,canDownload,photos,includesPhotos,businessName,umbrellaName,groups,messages,readOwner,actions:suppliedActions,showFiles,guestReturnTo,readOnly,fieldRules,financeExportVersions,licenceValues}:{
+export default function SharedAudienceRegister({fullFinance=false,report,ids,token,canDownload,photos,includesPhotos,businessName,umbrellaName,groups,messages,readOwner,actions:suppliedActions,showFiles,guestReturnTo,readOnly,fieldRules,financeExportVersions}:{
   fullFinance?:boolean; groups?:SharedRegisterGroups; businessName?:string; umbrellaName?:string; messages?:SharedRegisterMessage[];
   report:AudienceReport; ids:string[]; token:string; canDownload:boolean; photos:string[][]; includesPhotos?:boolean;
-  licenceValues?:(number|null)[]; financeExportVersions?:Record<string,string>;fieldRules?:({serial:boolean;year:boolean}|undefined)[]; readOwner?:string; actions:string[]; showFiles:boolean; guestReturnTo?:string; readOnly?:boolean;
+  financeExportVersions?:Record<string,string>;fieldRules?:({serial:boolean;year:boolean}|undefined)[]; readOwner?:string; actions:string[]; showFiles:boolean; guestReturnTo?:string; readOnly?:boolean;
 }) {
   const {audience}=report;
   const actions=(audience==='Licence renewal partner' ? licenceShareActions(suppliedActions) : suppliedActions)
@@ -25,7 +25,7 @@ export default function SharedAudienceRegister({fullFinance=false,report,ids,tok
   const assets = report.rows.map((row,index) => ({
     assetId:ids[index], title:String(row.Asset), photoUrls:photos[index] ?? [], publicUrl:null,
     serialNumber:savedDetail(row['Serial / VIN']), yearModel:null, usage:'', condition:'', replacementPriceExVat:audience==='Financier' ? financeAmount(row['Replacement price excl. VAT']) : null,
-    valueExVat:audience==='Licence renewal partner' ? licenceValues?.[index] ?? null : audience==='Financier' ? financeAmount(row['Asset valuation excl. VAT']) : null,
+    valueExVat:audience==='Financier' ? financeAmount(row['Asset valuation excl. VAT']) : null,
   }));
   const audienceCards = report.rows.map((row,index) => {
     const identity=report.ownership?.[ids[index]];
@@ -85,7 +85,7 @@ export default function SharedAudienceRegister({fullFinance=false,report,ids,tok
         if (audience!=='Licence renewal partner') return Boolean(savedDetail(cell));
         const rules=fieldRules?.[index];
         if ((key==='Year' && rules?.year===false) || (rules?.serial===false && ['Serial / VIN','Make','Model'].includes(key))) return false;
-        return savedDetail(cell) || key==='Engine number' || key==='Owner' || key==='Serial / VIN' || key==='Status' || !readOnly && ((key==='Year' && actions.includes('yearModel')) || (['Make','Model'].includes(key) && actions.includes('assetIdentity')));
+        return savedDetail(cell) || key==='Engine number' || key==='Owner' || key==='Titleholder' || key==='Serial / VIN' || key==='Status' || !readOnly && ((key==='Year' && actions.includes('yearModel')) || (['Make','Model'].includes(key) && actions.includes('assetIdentity')));
       })
         .map(([key,cell]):[string,string|number]=>[key,cell])).filter(([key])=>!ownershipFacts.some(([name])=>name===key))],
     };

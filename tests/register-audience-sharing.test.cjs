@@ -560,6 +560,19 @@ test('licence questions, summaries, partner eligibility and download rows agree 
   assert.equal(audienceRow({...assets[0],kind:'property'},'Licence renewal partner',answers).Status,'Not applicable');
 });
 
+test('licence reports resolve the current owner only for linked titleholders',()=>{
+  const {licenceReportRow}=load('lib/licence-report.ts');
+  const asset={...item,specsJson:{...item.specsJson,registeredOwner:'Example Farm'}};
+  assert.equal(licenceReportRow(asset,{titleholder:'Example Bank'}).Titleholder,'Example Bank');
+  const answers={titleholderSameAsOwner:'Yes'};
+  const row=licenceReportRow(asset,answers);
+  assert.equal(row.Titleholder,'Example Farm');
+  assert.ok(!Object.hasOwn(row,'Same as owner'));
+  asset.specsJson.registeredOwner='Other Farm';
+  assert.equal(licenceReportRow(asset,answers).Titleholder,'Other Farm');
+  assert.equal(licenceReportRow(item,answers).Titleholder,'Not available');
+});
+
 test('an expired Landini retains its plate and history through deregistration and stale partner writes',async()=>{
   const db=new PGlite();
   try {
@@ -577,7 +590,13 @@ test('an expired Landini retains its plate and history through deregistration an
     const expired=await save({licenseStatus:'Expired'},'');
     assert.equal(live.licenseRegistrationNumber,'CAW 35092');
     assert.equal(live.licenseRenewalDate,'2026-10-01');
-    const noted=await save({licenseNote:'Plate checked'},expired,'partner','licence');
+    const manual=await save({titleholder:'Example Bank'},expired,'partner','licence');
+    assert.equal((await store.readPaperwork('owner',id,'license',client)).answers.titleholder,'Example Bank');
+    const linked=await save({titleholderSameAsOwner:'Yes'},manual);
+    const details=(await store.readPaperwork('owner',id,'license',client)).answers;
+    assert.equal(details.titleholderSameAsOwner,'Yes');
+    assert.ok(!details.titleholder);
+    const noted=await save({licenseNote:'Plate checked'},linked,'partner','licence');
     const pending=await save({licenseStatus:'Deregistration pending',deregistrationReason:'Scrapped',deregistrationSubmitted:'2026-10-06'},noted);
     await assert.rejects(save({licenseNote:'Stale'},expired,'partner','licence'),/Another user/);
     await assert.rejects(save({deregistrationDate:'2026-10-06'},pending),/does not apply/);
@@ -1390,7 +1409,7 @@ test('the shared repayment endpoint checks figure access and the separate balanc
   assert.equal((await call()).status,403);
 });
 
-test('licensing asset values require explicit read permission and never include replacement prices', async()=>{
+test('legacy licensing links cannot reveal values or replacement prices', async()=>{
   const details={audience:'Licence renewal partner',roleActions:[]};
   const row={asset_ids:[id],user_id:'owner',lead_details:details,created_at:new Date()};
   const {readPublicAssetShare}=load('lib/asset-share-links.ts',{
@@ -1403,9 +1422,10 @@ test('licensing asset values require explicit read permission and never include 
   assert.equal((await read()).valueExVat,null);
   details.roleActions=policy.licenceShareActions(['updateAsset','licence']);
   assert.equal((await read()).valueExVat,null);
-  details.roleActions=policy.licenceShareActions(['showAssetValue']);
+  assert.deepEqual(policy.licenceShareActions(['showAssetValue']),[]);
+  details.roleActions=['showAssetValue'];
   assert.deepEqual(policy.actionFields('license','showAssetValue'),[]);
-  assert.equal((await read()).valueExVat,item.value);
+  assert.equal((await read()).valueExVat,null);
   assert.equal((await read()).replacementPriceExVat,null);
   row.display_options={valuation:false};
   assert.equal((await read()).valueExVat,null);
@@ -1442,11 +1462,11 @@ test('folded licence cards distinguish renewal windows, missing dates and non-re
   }
 });
 
-test('licensing management grants are independent of sharing the asset value', () => {
+test('licensing grants ignore legacy value requests', () => {
   const {assetLinkGrant}=load('lib/asset-link-access.ts');
   for (const showValue of [false,true]) {
     const grant=access=>assetLinkGrant('Licence renewal partner',access,showValue);
-    const visibility=showValue ? ['showAssetValue'] : [];
+    const visibility=[];
     assert.deepEqual(grant('view-only').roleActions,visibility);
     assert.deepEqual(grant('allow-updating').roleActions.sort(),
       [...visibility,'assetIdentity','yearModel','licence','upload','serialNumber','addPhotos'].sort());

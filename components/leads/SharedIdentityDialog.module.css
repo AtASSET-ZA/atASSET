@@ -12,3 +12,26 @@
 
 .compactActions > footer { display: flex; justify-content: flex-end; flex-wrap: wrap; }
 .compactActions > footer > button { flex: 0 1 auto; width: auto; min-width: min(7rem, 100%); }
+
+.ownerDialog.ownerDialog > div {scrollbar-gutter:auto; padding-block:.85rem;}
+.ownerDialog.ownerDialog > header {padding-bottom:1rem;}
+.ownerDialog.ownerDialog > footer button {width:min(9rem, 44%);min-width:0;}
+.ownerForm {display:grid;min-width:0;}
+.ownerForm > div > label, .yearContents > label {
+  min-width:0; display:grid; align-content:start; gap:.45rem;
+  padding:.84rem; border:1px solid var(--app-info-line,#d7e2eb);
+  border-radius:1rem; background:var(--app-surface,#fff);
+}
+.ownerForm label > span {font-size:.82rem;font-weight:800;text-transform:uppercase;}
+.ownerForm label input {width:100%;min-width:0;height:3.75rem;}
+.yearContents {display:contents;}
+.ownerForm > div > label:only-child {grid-column:1/-1;}
+@media (max-width:560px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .ownerForm.ownerForm > div:has(label) {grid-template-columns:repeat(2,minmax(0,1fr)) !important;}
+  :global(:where(html:not(:has([data-website-canvas])))) .ownerForm label:has(input[name=title]) {grid-column:1/-1;}
+  :global(:where(html:not(:has([data-website-canvas])))) .ownerForm > div > label, :global(:where(html:not(:has([data-website-canvas])))) .yearContents > label {padding:.45rem !important;}
+  :global(:where(html:not(:has([data-website-canvas])))) .ownerForm label > span {font-size:.72rem;}
+  :global(:where(html:not(:has([data-website-canvas])))) .ownerForm label input {height:2.8rem;}
+}
+.ownerForm > div:has(label) {display:grid;gap:.8rem;}
+.ownerForm label input {background:var(--app-surface-soft,#edf6f1);font-weight:650;}

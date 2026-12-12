@@ -427,6 +427,20 @@ function PaperworkEditor(props: EditorProps) {
         record.answers.insuranceStatus === 'Insured' && record.answers.listing === 'Under a group';
       if (key==='policyPremium' && !ownerContext) return [];
       if (!field || (!addingLimit && !visibleQuestion(field, record.answers, Boolean(insuranceBoard || (licenceBoard && !sharedRecord))))) return [];
+      if (section==='license' && key==='titleholder') {
+        const linked = record.answers.titleholderSameAsOwner==='Yes';
+        return <Fragment key={key}><template data-question={key}/>
+          <div className={styles.field+" "+ui.field} data-licence-identity="titleholder">
+            <span className={ui.holderHeading}>{field.label}
+              <label><input type="checkbox" checked={linked} onChange={event=>
+                record.change('titleholderSameAsOwner',event.target.checked ? 'Yes' : 'No')}/>Same as owner</label>
+            </span>
+            <input aria-label="Titleholder" placeholder={linked ? 'Owner not recorded' : 'Optional'} readOnly={linked}
+              value={(linked ? record.answers.registeredOwner : record.answers.titleholder) || ''}
+              maxLength={250} onChange={event=>record.change(key,event.target.value)}/>
+          </div>
+        </Fragment>;
+      }
       if (accountingBoard && key==='depreciates') {
         return <Fragment key={key}><template data-question={key}/><AssetChoiceCards label="Depreciation status" className={ui.field}
           subtitle="What is this asset’s depreciation status in your books?" singleLine wrapDescriptions confirmLabel="Save choice"
@@ -508,7 +522,7 @@ function PaperworkEditor(props: EditorProps) {
   const nextLicenceStatus = licenceBoard && statusSelection ? parseLicenceStatus(statusSelection) : undefined;
   const clearsLicenceDetails = nextLicenceStatus && nextLicenceStatus !== licenceStatus &&
     paperworkFields.license.flat().some(field=>field.licenceStatuses && !['licenseRegistrationNumber','licenseNote','engineNumber','registeredOwner'].includes(field.key) &&
-      licenceAnswers[field.key] && field.licenceStatuses.includes(licenceStatus) && !field.licenceStatuses.includes(nextLicenceStatus));
+      (field.key!=='titleholderSameAsOwner' || licenceAnswers[field.key]==='Yes') && licenceAnswers[field.key] && field.licenceStatuses.includes(licenceStatus) && !field.licenceStatuses.includes(nextLicenceStatus));
   let showNotes = false;
   const insuranceStatus = ownerPaperwork ? record.answers.insuranceStatus :
     QUICK_INSURANCE_STATUS_OPTIONS.find(option=>option.value===draft?.insuranceStatus)?.label;
@@ -759,8 +773,8 @@ function PaperworkEditor(props: EditorProps) {
       for (const group of groups.slice(start)) group.licenceTopic = topic;
     }
     if (ownerPaperwork) {
-      licenceQuestions('Licence details','licenseRegistrationNumber','type','licenseRenewalDate','renewalPending',
-        ...['engineNumber','registeredOwner'].filter(key=>Object.hasOwn(record.answers,key)));
+      licenceQuestions('Licence details','licenseRegistrationNumber','type','licenseRenewalDate',
+        ...['engineNumber','registeredOwner'].filter(key=>Object.hasOwn(record.answers,key)),'titleholder','renewalPending');
       licenceQuestions('First application','firstApplication','applicationDate','applicationReference');
       licenceQuestions('Deregistration','deregistrationSubmitted','deregistrationDate','deregistrationReference','deregistrationReason');
       if (licenceRecorded || licenceAnswers.licenseNote) licenceQuestions('Notes','licenseNote');
@@ -785,8 +799,8 @@ function PaperworkEditor(props: EditorProps) {
             const label = licenceLabels[value];
             record.change('licenseStatus', label);
           }} />
-        {ownerPaperwork ? questionFields('licenseRegistrationNumber','type','licenseRenewalDate','renewalPending',
-        ...['engineNumber','registeredOwner'].filter(key=>Object.hasOwn(record.answers,key))) : <>
+        {ownerPaperwork ? questionFields('licenseRegistrationNumber','type','licenseRenewalDate',
+        ...['engineNumber','registeredOwner'].filter(key=>Object.hasOwn(record.answers,key)),'titleholder','renewalPending') : <>
           {showNotes && field('licenseRegistrationNumber','Registration number',{kind:'registration'})}
           {licenceCanRenew(licenceStatus) && date('licenseRenewalDate','Licence disc expiry date')}
         </>}

@@ -429,6 +429,3 @@
   width: min(92%, var(--website-dialog-reference-width, 100%)) !important;
   max-width: 100% !important;
 }
-
-.licenceValue { margin-block-end: .85rem; display: flex; align-items: center; justify-content: center; gap: .6rem; font-weight: 650; cursor: pointer; }
-.licenceValue input { width: 1.15rem; height: 1.15rem; accent-color: var(--app-accent, #197458); }

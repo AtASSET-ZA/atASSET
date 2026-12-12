@@ -37,6 +37,13 @@ async function check(browser, url) {
     const record=()=>page.$eval('[data-record]',node=>JSON.parse(node.textContent));
     await page.waitForSelector('[data-record]');
     const initial=await record();
+    const bars=await page.$$eval('[data-details-section="values"] [class*=loanRow]',rows=>rows.map(row=>{
+      const bounds=row.getBoundingClientRect();
+      const toggle=row.querySelector('[role=switch]').getBoundingClientRect();
+      return [bounds.width,bounds.height,bounds.right-toggle.right];
+    }));
+    assert.equal(bars.length,3);
+    for(const bar of bars.slice(0,2)) assert.ok(bar.every((n,i)=>Math.abs(n-bars[2][i])<1),'Value bars match Insured value');
     for (const [label,net,gross] of [
       ['Current value','831600','956340'],['Replacement price','1400000','1610000'],
       ['Insured value','',''],['Sum insured','',''],['Acquisition cost','1200000','1380000'],['Residual value','100000','100000'],
@@ -63,6 +70,7 @@ async function check(browser, url) {
       for(const basis of ['No VAT','Unknown','Including VAT']) {
         await page.focus(selectedSwitch);
         await page.keyboard.press('ArrowDown');
+        await page.waitForSelector(choices,{visible:true,timeout:5000});
         await page.click(choices+' button[title="'+basis+'"]');
         assert.equal(await page.$eval(selectedSwitch,button=>button.textContent),
           {'No VAT':'No VAT',Unknown:'VAT to confirm','Including VAT':'Incl. VAT'}[basis]);
@@ -107,8 +115,17 @@ async function check(browser, url) {
           for (const focused of [false, true]) {
             if (focused) entry.focus(); else entry.blur();
             const inner = getComputedStyle(entry), frame = getComputedStyle(entry.parentElement);
+            const bar = entry.closest('[class*=loanRow]');
+            const unified = bar && (bar.closest('[data-details-section="values"]') || bar.closest('[class*=sumInsured]'));
+            if (unified) {
+              const style = getComputedStyle(bar);
+              if (style.backgroundColor === 'rgba(0, 0, 0, 0)' || style.flexWrap !== 'nowrap' ||
+                  frame.borderTopWidth !== '0px' || frame.backgroundColor !== 'rgba(0, 0, 0, 0)') {
+                throw Error(toggle.getAttribute('aria-label') + ' should share one input bar with its amount');
+              }
+            }
             if (inner.backgroundColor !== 'rgba(0, 0, 0, 0)' || inner.backgroundImage !== 'none' ||
-              frame.backgroundColor === 'rgba(0, 0, 0, 0)') {
+              (!unified && frame.backgroundColor === 'rgba(0, 0, 0, 0)')) {
               throw Error(toggle.getAttribute('aria-label') + ' has an inconsistent input background: ' + inner.backgroundColor + ' on ' + frame.backgroundColor);
             }
           }

@@ -620,7 +620,7 @@ h3:has(+ .overviewHeader > .taskHeader),
 .inlineMoneyField .loanAmount:has(.amountAction) { position:relative; }
 .inlineMoneyField .amountAction { appearance:none; text-align:start; cursor:pointer; }
 .inlineMoneyField .amountAction::after { content:''; position:absolute; inset:0; }
-.sumInsured .loanRow {
+:is(.sumInsured, [data-details-section="values"] > .inlineMoneyField) .loanRow {
   flex-wrap: nowrap;
   margin: .35rem;
   width: calc(100% - .7rem);
@@ -630,9 +630,9 @@ h3:has(+ .overviewHeader > .taskHeader),
   border-color: var(--app-line, #b8c9c0);
   box-shadow: 0 0 0 .35rem var(--app-surface-soft, #edf5f0);
 }
-.sumInsured .loanAmount { padding: 0; border: 0; background: transparent; }
-.sumInsured .loanAmount:focus-within { outline: none; }
-.sumInsured .loanRow:has(input:focus-visible) { outline: 2px solid var(--app-accent, #195e47); }
+:is(.sumInsured, [data-details-section="values"] > .inlineMoneyField) .loanAmount { padding: 0; border: 0; background: transparent; }
+:is(.sumInsured, [data-details-section="values"] > .inlineMoneyField) .loanAmount:focus-within { outline: none; }
+:is(.sumInsured, [data-details-section="values"] > .inlineMoneyField) .loanRow:has(input:focus-visible, .amountAction:focus-visible) { outline: 2px solid var(--app-accent, #195e47); }
 .documentVatControl { display:flex; max-width:100%; }
 
 /* Insurance detail forms use flat fields above the highlighted premium. */

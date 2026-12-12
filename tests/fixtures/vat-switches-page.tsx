@@ -8,6 +8,7 @@ import AssetNetAmountField from '../../components/asset-register/AssetNetAmountF
 import AssetSheetVat from '../../components/asset-register/AssetSheetVat';
 import type {SheetBasis} from '../../lib/asset-sheet';
 import ui from '../../components/AssetPaperworkFields.module.css';
+import registerStyles from '../../app/asset-register/page.module.css';
 import layout from '../../app/asset-register/asset-update-refinements.module.css';
 
 const initial = {
@@ -26,10 +27,16 @@ export default function VatFixture() {
   const change = (key:string,value:string)=>setValues(current=>({...current,[key]:value}));
   if (page === 'register') return <Register/>;
   return <main style={{maxWidth:1150,margin:'1rem auto',padding:12}}>
-    <div className={layout.valueGrid}>{Object.entries(registerAmounts).map(([key,label])=>
-      <AssetVatValueField key={key} label={label} value={values[key] ?? ''} placeholder="Optional"
-        className="" initialVatMode="excluded" onOpen={page === 'edit-values' ? () => {} : undefined} onChange={value=>change(key,value)}/>)}
-      <PaperworkMoneyField field={{key:'scheduledAmount', label:'Insured value',type:'money'}} answers={insurance} change={changeInsurance}/>
+    <div className={`${registerStyles.assetFormModal} ${layout.pagedDialog}`}>
+      <div className={layout.detailsStack}>
+        <div data-details-section="values" className={`${registerStyles.assetValueBoxGrid} ${layout.valueGrid}`}>
+          {Object.entries(registerAmounts).map(([key,label])=>
+            <AssetVatValueField key={key} label={label} value={values[key] ?? ''} placeholder="Optional"
+              className={key==='current'?registerStyles.manualValueField:registerStyles.manualReplacementValueField}
+              initialVatMode="excluded" onOpen={page === 'edit-values' ? () => {} : undefined} onChange={value=>change(key,value)}/>)}
+          <PaperworkMoneyField className={registerStyles.field} field={{key:'scheduledAmount', label:'Insured value',type:'money'}} answers={insurance} change={changeInsurance}/>
+        </div>
+      </div>
     </div>
     <PaperworkMoneyField field={{key:'scheduledAmount',label:'Sum insured',type:'money'}} answers={insurance} change={changeInsurance}/>
     <output data-insurance>{JSON.stringify(insurance)}</output>

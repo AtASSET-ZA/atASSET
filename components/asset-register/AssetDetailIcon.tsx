@@ -3,6 +3,8 @@ import styles from './AssetCardDetails.module.css';
 
 // A shared 24px grid keeps the symbols optically aligned at card size.
 const symbols: Record<string, ReactNode> = {
+  bank: <path d="M2 9h20L12 3 2 9ZM5 12v6m5-6v6m4-6v6m5-6v6M2 21h20"/>,
+  clock: <><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></>,
   cube: <path d="m12 2 9 5v10l-9 5-9-5V7l9-5ZM3 7l9 5 9-5M12 12v10"/>,
   finance: <><rect x="2" y="5" width="20" height="14" rx="3"/><circle cx="12" cy="12" r="3"/><path d="M5 9h1m12 6h1"/></>,
   insurance: <><path d="m12 3 8 3.5V12c0 4.3-4.6 7.4-8 9-3.4-1.6-8-4.7-8-9V6.5L12 3Z"/><path d="m8.5 12 2.4 2.4 4.6-4.8"/></>,

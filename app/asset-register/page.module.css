@@ -41953,3 +41953,24 @@ button.documentOpenLink {
 }
 
 .assetValueVatAmountRow:has(> [role=switch]) { flex-wrap:wrap; gap:.25rem .6rem; }
+
+/* Keep the summary and its action row inside the same inset, clear of the icon rail. */
+.page .assetCard > .assetHeader[data-folded] {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) fit-content(44%) !important;
+  align-items: first baseline !important;
+  gap: 0 1.5rem !important;
+}
+.page .assetCard > .assetHeader[data-folded] > :last-child {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+.page .assetCard .assetHeader[data-folded] :is(.assetMetaRow, .badgeRow, .marketplaceLiveStatus, .manualValueNotice, .assetHeaderActions) {
+  margin-block: 0 !important;
+}
+@media (max-width: 900px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .page .assetCard > .assetHeader[data-folded] {
+    grid-template-columns: minmax(0, 1fr) !important;
+    row-gap: .6rem !important;
+  }
+}

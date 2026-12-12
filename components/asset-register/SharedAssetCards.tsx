@@ -238,7 +238,7 @@ export default function SharedAssetCards({
     }
     const cardActions = <>
       {showDetails && assetViewAvailable && <ViewSwitcher specialist={specialist} title={item.title} panelId={`${panelPrefix}-${index}`} view={financeView} onChoose={setSelectedView}/>}
-      <div className={`${assetStyles.assetHeaderActions} ${sharedStyles.registerActions}`}>
+      <div data-read-only={!canManage || undefined} className={`${assetStyles.assetHeaderActions} ${sharedStyles.registerActions}`}>
         {shareControl}
         {finance || licensing || insurance || accounting ? <FinanceViewButton title={item.title} panelId={`${panelPrefix}-${index}`} expanded={showDetails} onToggle={toggleDetails}/>
           : <button type="button"
@@ -268,9 +268,9 @@ export default function SharedAssetCards({
         className={`${assetStyles.assetCardRow} ${sharedStyles.registerRow}`}
       >
         <LeadAssetCard registerLayout expanded={showDetails}
-            header={licensing && audienceCard ? <LicenceCardHeader title={item.title} facts={audienceCard.facts} actions={cardActions}
+            header={licensing && audienceCard ? <LicenceCardHeader expanded={showDetails} title={item.title} facts={audienceCard.facts} actions={cardActions}
                 assetPrice={financeView==='asset' ? item.valueExVat!=null && <SharedCardValue finance register value={item.valueExVat} included={included} onToggle={toggleFinanceVat}/> : undefined}/>
-              : audienceCard?.finance ? <FinanceCardHeader register view={financeView} included={included} onToggle={toggleFinanceVat} title={item.title} {...audienceCard.finance} position={audienceCard.position}
+              : audienceCard?.finance ? <FinanceCardHeader expanded={showDetails} register view={financeView} included={included} onToggle={toggleFinanceVat} title={item.title} {...audienceCard.finance} position={audienceCard.position}
                   value={item.valueExVat} followUp={gapAction || gap?.caption} actions={cardActions}/>
               : (insurance || (accounting && assetMode)) && audienceCard ? <header className={styles.accountingHeader}>
                 <div className={styles.accountingOverview}>

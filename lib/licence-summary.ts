@@ -30,6 +30,21 @@ export function licenceExpiryNotice(status: LicenceStatus, expiry: string) {
   return licenceCanRenew(status) && licenceDiscExpired(expiry) ? 'Disc expired '+licenceDisplayDate(expiry) : '';
 }
 
+export function licenceCardNotice(status: LicenceStatus, expiry: unknown,
+  date = new Date().toLocaleDateString('en-CA', {timeZone:'Africa/Johannesburg'})) {
+  if (!licenceCanRenew(status)) return null;
+  const end = reportDay(expiry);
+  const today = reportDay(date);
+  const days = end === null || today === null ? null : (end - today) / 86_400_000;
+  if (days !== null && days < 0) {
+    return {tone:'danger', label:`Licence expired ${-days} ${days === -1 ? 'day' : 'days'} ago`};
+  }
+  if (status === 'expired') return {tone:'danger', label:'Licence expired'};
+  if (days === null) return {tone:'muted', label:'Expiry date to confirm'};
+  if (days <= 30) return {tone:'warning', label:days === 0 ? 'Renewal due today' : `Renewal due in ${days} ${days === 1 ? 'day' : 'days'}`};
+  return {tone:'success', label:'Licence up to date'};
+}
+
 function renewalWindow(expired: boolean, days: number | null) {
   if (expired) return windows[0];
   if (days === null) return windows[4];

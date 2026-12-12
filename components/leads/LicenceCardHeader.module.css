@@ -9,3 +9,7 @@
 .expiry > div { display: grid; justify-items: end; gap: .1rem; }
 .expiry span { color: var(--app-muted, #586b64); font-size: .85rem; font-weight: 650; }
 .expiry time, .expiry strong { font-size: clamp(1.25rem, 2.8cqi, 1.8rem); font-weight: 800; line-height: 1.2; }
+.expiry[data-folded] svg { align-self: start; margin-block-start: .22rem; }
+@container dealer-lead (max-width: 40rem) {
+  .expiry[data-folded] > div { justify-items: start; }
+}

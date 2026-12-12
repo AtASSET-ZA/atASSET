@@ -42,8 +42,8 @@ export default function HistoricalLicenceDetails({title,photos,facts,finance,chi
     showGallery={photos.length>0} showPhotoCategory={Boolean(finance)} assetView={<FinanceAssetFacts included={included} amounts={finance?.amounts ?? {}} facts={finance ? facts : licenceAssetViewFacts(facts)} section="asset"/>}>{children}</LeadAssetDetails>;
   return <>
     {finance ? <LeadAssetCard registerLayout expanded={expanded} header={
-      <FinanceCardHeader register view={view} included={included} onToggle={()=>setIncluded(current=>!current)} title={title} {...finance} value={finance.assetValue} actions={toggle} followUp={finance.gap?.caption}/>
-    }>{body}</LeadAssetCard> : <LeadAssetCard registerLayout expanded={expanded} header={<LicenceCardHeader title={title} facts={facts} assetPrice={view==='asset' ? false : undefined} actions={toggle}/>}>{body}</LeadAssetCard>}
+      <FinanceCardHeader expanded={expanded} register view={view} included={included} onToggle={()=>setIncluded(current=>!current)} title={title} {...finance} value={finance.assetValue} actions={toggle} followUp={finance.gap?.caption}/>
+    }>{body}</LeadAssetCard> : <LeadAssetCard registerLayout expanded={expanded} header={<LicenceCardHeader expanded={expanded} title={title} facts={facts} assetPrice={view==='asset' ? false : undefined} actions={toggle}/>}>{body}</LeadAssetCard>}
     {opened!==null && <LeadPhotoViewerModal assetKey={id} title={title} urls={photos} initialIndex={opened}
       onClose={()=>{setOpened(null);trigger.current?.focus();}}/>}
   </>;

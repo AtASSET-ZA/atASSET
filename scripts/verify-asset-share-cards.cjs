@@ -504,6 +504,22 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    })));
  });
  assert.deepEqual(await page.$$eval('[data-shared-register-workspace] header button',buttons=>buttons.map(b=>b.innerText.trim())),['Summary','Filters']);
+ const checkFoldedLayout=async selector=>{
+   const layout=await page.$eval(selector,el=>{
+     const header=el.closest('header');
+     const footer=header.lastElementChild;
+     const box=footer.getBoundingClientRect();
+     const note=footer.firstElementChild.getBoundingClientRect();
+     const actions=footer.lastElementChild.getBoundingClientRect();
+     const title=header.querySelector('h2').getBoundingClientRect();
+     const css=getComputedStyle(footer);
+     return {border:css.borderTopWidth,spacing:css.marginBlockStart===css.paddingBlockStart,
+       inset:Math.abs(box.left-title.left),right:Math.abs(box.right-actions.right),
+       offset:Math.abs((note.top+note.bottom-actions.top-actions.bottom)/2)};
+   });
+   assert.equal(layout.border,'1px');
+   assert.ok(layout.spacing && layout.inset<2 && layout.right<2 && layout.offset<2,JSON.stringify(layout));
+ };
  const triggerFor=title=>'header button[data-details-for="'+title+'"]';
  const menuFor=title=>'[role=group][aria-label="Views for '+title+'"]';
  const landini='Landini Super 110', view=triggerFor(landini), menu=menuFor(landini);
@@ -572,6 +588,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.$eval(registrationSearch,e=>{e.focus();e.select();});
  await page.keyboard.press('Backspace');
  await page.waitForSelector('#asset-empty');
+ await checkFoldedLayout(triggerFor('Tractor B'));
  await selectView('Licensing view','Tractor A');
  await page.waitForSelector('#asset-empty [data-detail-icon="serial"]');
  assert.match(await page.$eval('#asset-empty',e=>e.textContent),/No shared photos/);
@@ -940,6 +957,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  });
  await page.waitForFunction(()=>document.querySelector('[data-shared-register-card]')?.textContent.includes('Farm Bank'));
  assert.doesNotMatch(await page.$eval('[data-shared-register-card]',el=>el.innerText),/As at/i);
+ await checkFoldedLayout(view);
  const collapsedFinance=await page.$eval('[data-shared-register-card]',el=>el.innerText);
  assert.match(collapsedFinance,/Outstanding balance/);assert.match(collapsedFinance,/Incl\. VAT/);assert.match(collapsedFinance,/327\s?750/);
  assert.doesNotMatch(collapsedFinance,/470.000/);assert.doesNotMatch(collapsedFinance,/650.000|Replacement price/);

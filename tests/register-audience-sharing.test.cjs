@@ -1425,3 +1425,19 @@ test('financier reports require a shared asset and an allowed report type',async
   details.assetLinkAccess='view-only';
   await assert.rejects(request('valuation'),/Report unavailable/);
 });
+
+test('folded licence cards distinguish renewal windows, missing dates and non-renewable assets', () => {
+  const {licenceCardNotice} = load('lib/licence-summary.ts');
+  const notice = (expiry, status='yes') => licenceCardNotice(status,expiry,'2026-12-12');
+  assert.deepEqual(notice('2027-01-12'), {tone:'success',label:'Licence up to date'});
+  assert.equal(notice('2027-01-11').label, 'Renewal due in 30 days');
+  assert.equal(notice('2026-12-13').label, 'Renewal due in 1 day');
+  assert.equal(notice('2026-12-12').label, 'Renewal due today');
+  assert.equal(notice('2026-12-11').label, 'Licence expired 1 day ago');
+  assert.equal(notice('2026-12-07','expired').label, 'Licence expired 5 days ago');
+  assert.equal(notice('2027-01-12','expired').tone, 'danger');
+  assert.equal(notice('Not available').label, 'Expiry date to confirm');
+  for (const status of ['unknown','no','deregistered','deregistration_pending','not_applicable']) {
+    assert.equal(notice('2027-01-12',status), null);
+  }
+});

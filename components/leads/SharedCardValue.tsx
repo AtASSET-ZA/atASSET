@@ -11,7 +11,7 @@ export default function SharedCardValue({value,included,onToggle,onOpen,finance=
  return <div role={finance ? "group" : undefined} aria-label={finance ? label : undefined} className={`${asset.valueBlock} ${leads.leadValueBlock} ${styles.value} ${finance ? styles.financePrice : ''}`}>
   <div className={asset.assetValueVatDisplay}><div className={`${asset.assetValueVatText} ${finance ? styles.financeColumns : ''}`}>
    <div className={`${asset.assetValueVatAmountRow} ${finance ? styles.financeAmount : ''}`}>
-    <strong role={onOpen?'button':undefined} tabIndex={onOpen?0:undefined} aria-label={onOpen?'Change current value':undefined} onClick={onOpen} onKeyDown={e=>{if(onOpen&&(e.key==='Enter'||e.key===' ')){e.preventDefault();onOpen();}}}>{value==null ? emptyValue ?? 'Not saved' : finance ? financeCardMoney(value,'excl. VAT',included).value : formatAssetCardPrice(value,included)}</strong>
+    <strong role={onOpen?'button':undefined} tabIndex={onOpen?0:undefined} aria-label={onOpen?'Change current value':undefined} onClick={onOpen} onKeyDown={e=>{if(onOpen&&(e.key==='Enter'||e.key===' ')){e.preventDefault();onOpen();}}}>{value==null ? emptyValue ?? 'Not saved' : finance ? financeCardMoney(value,'excl. VAT',included).value.replace(/\.\d$/, cents => cents+'0') : formatAssetCardPrice(value,included)}</strong>
     {(value!=null || allowVat) && (register ? <CardVatToggle included={included} onToggle={onToggle}/> :
       <PricingVatToggle label="Include VAT in card value" included={included} onChange={onToggle}/>)}
    </div>

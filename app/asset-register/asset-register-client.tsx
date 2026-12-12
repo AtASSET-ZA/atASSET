@@ -88,6 +88,7 @@ import AssetVatPicker, {type AssetVatBasis} from '../../components/asset-registe
 import AssetChoiceCards, { AssetChoiceDialog } from '../../components/asset-register/AssetChoiceCards';
 import AssetDetailChoiceField from '../../components/AssetDetailChoiceField';
 import AssetRegisterGuide from '../../components/asset-register/AssetRegisterGuide';
+import foldedCard from '../../components/asset-register/FoldedCard.module.css';
 import cardLayout from '../../components/asset-register/AssetCardDetails.module.css';
 import AssetDocumentsRow,{AddDocumentButton} from '../../components/asset-register/AssetDocumentsRow';
 import AssetAccessSettingsDialog from '../../components/asset-register/AssetAccessSettingsDialog';
@@ -16517,6 +16518,92 @@ export default function AssetRegisterClient({
                       ? busyLicenseRenewalAssetId === asset.id
                       : false;
 
+                    const folded = !isExpanded && !disposedMode;
+                    const updateInfo = (
+                      <>
+                        <div className={styles.assetMetaRow}>
+                          {asset.disposal ? <span>{disposalDate(asset.disposal)}</span> : <><span className={styles.assetValueMethodLabel}>{asset.selectedMethod === 'manual' ? 'Manual value' : asset.selectedMethod === 'aim4price' ? 'atASSET Value' : `${methodLabel(asset.selectedMethod)} value`}</span>
+                          <span className={styles.assetSavedDateLabel}>{assetStatusDateLabel(asset)}</span></>}
+                        </div>
+
+                        {isFlagged || costBudgetStatus ? (
+                          <div className={styles.badgeRow}>
+                            {isFlagged && <span className={`${styles.badge} ${styles.badgeDanger}`}>{flaggedUmbrella ? 'Flagged by asset group' : 'Flagged'}</span>}
+                            {costBudgetStatus && <span className={`${styles.badge} ${styles.badgeDanger} ${styles.badgeBudgetWarning}`}>{costBudgetStatus === 'over_budget' ? 'Over budget' : 'Budget warning'}</span>}
+                          </div>
+                        ) : null}
+                        {isLive ? (
+                          <span className={styles.marketplaceLiveStatus}><span aria-hidden="true" />Live on Marketplace</span>
+                        ) : null}
+
+                        {!disposedMode && isManualValueAsset && !importPending(asset) ? (
+                          <div className={styles.manualValueNotice} role="note">
+                            <span className={styles.manualValueNoticeIcon} aria-hidden="true">i</span>
+                            <span>Manual value is fixed — it will not automatically update by itself.</span>
+                          </div>
+                        ) : null}
+                      </>
+                    );
+                    const headerActions = (
+                      <div className={styles.assetHeaderActions}>
+                        {!disposedMode && estimateNeedsUpdate && canUseOwnerOnlyAssetActions ? (
+                          <button
+                            type="button"
+                            className={`${styles.expandButton} ${styles.updateEstimateInlineButton}`}
+                            disabled={busyRevalueAssetId === asset.id}
+                            onClick={() => {
+                              if (asset.specsJson.automaticValuationStatus === 'needs_details') {
+                                openUpdater(asset);
+                                setShowAssetUpdateMenu(false);
+                              } else {
+                                void handleUpdateEstimate(asset);
+                              }
+                            }}
+                                data-tooltip={asset.specsJson.automaticValuationStatus === 'needs_details' ? 'Review asset details' : 'Update estimate'}
+                          >
+                            <TrendIcon className={styles.buttonIcon} />
+                            <span>{busyRevalueAssetId === asset.id ? 'Updating...' : asset.specsJson.automaticValuationStatus === 'needs_details' ? 'Review details' : asset.specsJson.automaticValuationStatus === 'failed' ? 'Retry update' : 'Update now'}</span>
+                          </button>
+                        ) : null}
+
+                        {canUseOwnerOnlyAssetActions ? (
+                          <RegisterShareButton
+                            className={`${styles.optionsButton} ${styles.cardOptionsButton}`}
+                            iconClassName={styles.buttonIcon}
+                            onClick={() => openAssetQuoteOptions(asset)}
+                            data-tooltip="Share asset"
+                          />
+                        ) : null}
+
+                        {desktopAccess && <button type="button" data-access-restricted="true" disabled className={`${styles.optionsButton} ${styles.cardOptionsButton}`} title="Sharing is managed by the account holder."><ShareIcon className={styles.buttonIcon}/><span>Share</span></button>}
+
+                        <button
+                          type="button"
+                          className={`${styles.expandButton} ${styles.cardViewDetailsButton} ${styles.controlTooltip}`}
+                          onClick={() => setExpandedAssetId((current) => (current === asset.id ? null : asset.id))}
+                          aria-expanded={isExpanded}
+                          aria-controls={`asset-panel-${asset.id}`}
+                          data-tooltip={isExpanded ? 'Close Asset' : 'Open Asset'}
+                          aria-label={isExpanded ? 'Close Asset' : 'Open Asset'}
+                        >
+                          {isExpanded
+                            ? <ChevronUpIcon className={`${styles.buttonIcon} ${styles.assetDetailsChevron}`} />
+                            : <ChevronDownIcon className={`${styles.buttonIcon} ${styles.assetDetailsChevron}`} />}
+                          <span>{isExpanded ? 'Hide details' : 'View details'}</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          className={`${styles.optionsButton} ${styles.cardManageButton}`}
+                          onClick={() => void openManage(asset.id, () => openActionDialog(asset))}
+                                data-tooltip="Manage asset"
+                        >
+                          <ManageIcon className={styles.buttonIcon} />
+                          <span>Manage</span>
+                        </button>
+                      </div>
+                    );
+
                     return (
                       <div
                         className={`${styles.assetCardRow} ${draggingAssetId === asset.id ? styles.assetCardRowDragging : ''} ${isAssetRowMuted ? styles.assetCardRowMuted : ''}`}
@@ -16593,32 +16680,11 @@ export default function AssetRegisterClient({
                             ) : null}
                           </div>
                         ) : null}
-                        <div className={styles.assetHeader}>
+                        <div className={styles.assetHeader} data-folded={folded || undefined}>
                           <div className={styles.assetTitleBlock}>
                             <h2>{asset.title}</h2>{asset.specsJson?.includeInRegisterTotal === false ? <small>Excluded from register total</small> : asset.registerIncludedInCombinedTotals === false ? <small>Register excluded from combined totals</small> : null}
                             <p>{buildAssetMeta(asset)}</p>
-                            <div className={styles.assetMetaRow}>
-                              {asset.disposal ? <span>{disposalDate(asset.disposal)}</span> : <><span className={styles.assetValueMethodLabel}>{asset.selectedMethod === 'manual' ? 'Manual value' : asset.selectedMethod === 'aim4price' ? 'atASSET Value' : `${methodLabel(asset.selectedMethod)} value`}</span>
-                              <span className={styles.assetSavedDateLabel}>{assetStatusDateLabel(asset)}</span></>}
-                            </div>
-
-                            {isFlagged || costBudgetStatus ? (
-                              <div className={styles.badgeRow}>
-                                {isFlagged && <span className={`${styles.badge} ${styles.badgeDanger}`}>{flaggedUmbrella ? 'Flagged by asset group' : 'Flagged'}</span>}
-                                {costBudgetStatus && <span className={`${styles.badge} ${styles.badgeDanger} ${styles.badgeBudgetWarning}`}>{costBudgetStatus === 'over_budget' ? 'Over budget' : 'Budget warning'}</span>}
-                              </div>
-                            ) : null}
-                            {isLive ? (
-                              <span className={styles.marketplaceLiveStatus}><span aria-hidden="true" />Live on Marketplace</span>
-                            ) : null}
-
-                            {!disposedMode && isManualValueAsset && !importPending(asset) ? (
-                              <div className={styles.manualValueNotice} role="note">
-                                <span className={styles.manualValueNoticeIcon} aria-hidden="true">i</span>
-                                <span>Manual value is fixed — it will not automatically update by itself.</span>
-                              </div>
-                            ) : null}
-
+                            {!folded && updateInfo}
                           </div>
 
                           <div className={styles.assetHeaderAside}>
@@ -16634,65 +16700,14 @@ export default function AssetRegisterClient({
                               </div>
                             </div>
 
-                            <div className={`${styles.assetHeaderActions} ${''}`}>
-                              {!disposedMode && estimateNeedsUpdate && canUseOwnerOnlyAssetActions ? (
-                                <button
-                                  type="button"
-                                  className={`${styles.expandButton} ${styles.updateEstimateInlineButton}`}
-                                  disabled={busyRevalueAssetId === asset.id}
-                                  onClick={() => {
-                                    if (asset.specsJson.automaticValuationStatus === 'needs_details') {
-                                      openUpdater(asset);
-                                      setShowAssetUpdateMenu(false);
-                                    } else {
-                                      void handleUpdateEstimate(asset);
-                                    }
-                                  }}
-                                      data-tooltip={asset.specsJson.automaticValuationStatus === 'needs_details' ? 'Review asset details' : 'Update estimate'}
-                                >
-                                  <TrendIcon className={styles.buttonIcon} />
-                                  <span>{busyRevalueAssetId === asset.id ? 'Updating...' : asset.specsJson.automaticValuationStatus === 'needs_details' ? 'Review details' : asset.specsJson.automaticValuationStatus === 'failed' ? 'Retry update' : 'Update now'}</span>
-                                </button>
-                              ) : null}
-
-                              {canUseOwnerOnlyAssetActions ? (
-                                <RegisterShareButton
-                                  className={`${styles.optionsButton} ${styles.cardOptionsButton}`}
-                                  iconClassName={styles.buttonIcon}
-                                  onClick={() => openAssetQuoteOptions(asset)}
-                                  data-tooltip="Share asset"
-                                />
-                              ) : null}
-
-                              {desktopAccess && <button type="button" data-access-restricted="true" disabled className={`${styles.optionsButton} ${styles.cardOptionsButton}`} title="Sharing is managed by the account holder."><ShareIcon className={styles.buttonIcon}/><span>Share</span></button>}
-
-                              <button
-                                type="button"
-                                className={`${styles.expandButton} ${styles.cardViewDetailsButton} ${styles.controlTooltip}`}
-                                onClick={() => setExpandedAssetId((current) => (current === asset.id ? null : asset.id))}
-                                aria-expanded={isExpanded}
-                                aria-controls={`asset-panel-${asset.id}`}
-                                data-tooltip={isExpanded ? 'Close Asset' : 'Open Asset'}
-                                aria-label={isExpanded ? 'Close Asset' : 'Open Asset'}
-                              >
-                                {isExpanded
-                                  ? <ChevronUpIcon className={`${styles.buttonIcon} ${styles.assetDetailsChevron}`} />
-                                  : <ChevronDownIcon className={`${styles.buttonIcon} ${styles.assetDetailsChevron}`} />}
-                                <span>{isExpanded ? 'Hide details' : 'View details'}</span>
-                              </button>
-
-                              <button
-                                type="button"
-                                className={`${styles.optionsButton} ${styles.cardManageButton}`}
-                                onClick={() => void openManage(asset.id, () => openActionDialog(asset))}
-                                      data-tooltip="Manage asset"
-                              >
-                                <ManageIcon className={styles.buttonIcon} />
-                                <span>Manage</span>
-                              </button>
-                            </div>
+                            {!folded && headerActions}
                           </div>
-
+                          {folded && (
+                            <div className={foldedCard.footer}>
+                              <div className={foldedCard.info}>{updateInfo}</div>
+                              {headerActions}
+                            </div>
+                          )}
                         </div>
 
                         {isExpanded ? (

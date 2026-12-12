@@ -193,3 +193,14 @@
 }
 
 .financeActions, .accountingActions { flex-wrap: wrap; gap: .75rem; }
+
+.accountingIdentity > .bank {
+  padding-inline-start: .75rem;
+  border-inline-start: 1px solid var(--app-line, #b8cac2);
+  flex-wrap: nowrap;
+  overflow-wrap: anywhere;
+}
+.bank b { color: var(--app-text, #123b30); }
+.accountingIdentity .expandedClassification { order: -1; }
+.accountingHeader [data-tone] .financeGap { margin-block-start: 0; }
+.accountingHeader [data-tone]:has(.financeGap) > svg { display: none; }

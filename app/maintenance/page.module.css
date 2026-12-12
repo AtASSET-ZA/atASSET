@@ -5570,21 +5570,25 @@
 }
 .schedulingDialog:has(.maintenanceChoiceGrid) .modalFooter {
   margin-inline: var(--choice-edge);
+  box-shadow: none;
   padding: 1rem 0 1.25rem;
   background: var(--app-surface, #fff);
 }
 .schedulingDialog:has(.maintenanceChoiceGrid) .modalFooter .secondaryButton {
   flex: 0 1 8rem;
   min-width: 0;
-  min-height: 2.8rem;
-  padding: .6rem .8rem;
-  border-radius: .7rem;
+  min-height: 3rem;
+  padding: .65rem 1rem;
+  border-radius: 1rem;
   background: var(--app-surface, #fff);
   border-color: var(--app-line, #aabbb5);
 }
 .schedulingDialog:has(.maintenanceChoiceGrid) .modalFooter .secondaryButton:first-child:not(:only-child) {
-  background: var(--app-success-soft, #e2f6e8);
-  border-color: var(--app-success-line, #82b9a5);
+  /* The global Back action reads its colours from the info palette. */
+  --app-info-soft: var(--app-success-soft, #e2f6e8);
+  --app-info-line: var(--app-success-line, #82b9a5);
+  background: var(--app-info-soft);
+  border-color: var(--app-info-line);
   color: var(--app-success, #105a38);
 }
 @media (max-width: 720px) {

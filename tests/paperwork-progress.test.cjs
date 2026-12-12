@@ -12,7 +12,7 @@ test('individual insurance moves from policy details to sum insured after save',
   const progress = () => paperworkProgress(titles.map(title=>insuranceTile(title,answers,true,context)));
   assert.equal(progress().percent,50);
   assert.equal(progress().next.title,'Policy details');
-  Object.assign(answers,{insuranceInsurerName:'Example',insurancePolicyNumber:'123'});
+  Object.assign(answers,{insuranceInsurerName:'Example',insurancePolicyNumber:'123',insuranceRenewalDate:'2099-01-01'});
   assert.equal(progress().percent,75);
   assert.equal(progress().next.title,'Sum insured');
   Object.assign(answers,{scheduledAmount:'200000',vatBasis:'Including VAT'});
@@ -38,4 +38,51 @@ test('empty licence notes and documents use the optional card style', () => {
   assert.equal(documents(0,0).state,'optional');
   assert.equal(documents(0,1).state,'partial');
   assert.equal(documents(1,0).state,'complete');
+});
+
+const {accountingReview,financeReview,insuranceReview,licenceReview}=load('lib/paperwork-review.ts');
+const {straightLineEstimate}=load('lib/straight-line-estimate.ts');
+const {validateAnswers,visibleQuestion,paperworkFields,actionFields}=load('lib/register-paperwork.ts');
+const day='2026-12-12';
+test('review wins over incomplete without changing recorded progress',()=>{
+  const tiles=[{title:'Details',state:'partial'},{title:'Terms',state:'complete',review:'Check dates'},
+    {title:'Documents',state:'partial'},{title:'Other',state:'optional'}];
+  assert.equal(paperworkProgress(tiles).percent,50);
+  assert.equal(paperworkProgress(tiles).next.title,'Terms');
+  delete tiles[1].review;
+  assert.equal(paperworkProgress(tiles).next.title,'Details');
+  tiles[0].state='complete';
+  assert.equal(paperworkProgress(tiles).next,undefined);
+});
+test('an earlier depreciation start needs confirmation and an impossible residual suppresses estimates',()=>{
+  const a={start:'2025-01-01',acquisitionDate:'2026-01-01',acquisitionCost:'1200000',life:'8',residual:'100000',residualVat:'No VAT',vatBasis:'Excluding VAT'};
+  assert.match(straightLineEstimate(a,a.acquisitionDate).message,/before acquisition/);
+  Object.assign(a,validateAnswers('accounting',{earlyStartConfirmed:'Confirmed by accountant'}));
+  assert.equal(straightLineEstimate(a,a.acquisitionDate).accumulated,'137876.71');
+  assert.equal(accountingReview('Depreciation terms',{...a,residual:'1300000',residualVat:'Including VAT'}),undefined);
+  assert.equal(accountingReview('Disposal details',{...a,disposition:'Disposed',disposalDate:'2024-01-01'}).field,'disposalDate');
+});
+test('dated reviews use the supplied day and distinguish overdue release from missing information',()=>{
+  assert.equal(financeReview('Security',{pledged:'Yes',released:'2026-12-11'},day).field,'released');
+  assert.equal(financeReview('Security',{pledged:'Yes',released:'2027-01-01'},day),undefined);
+  assert.equal(financeReview('Agreement terms',{agreementStart:day,agreementEnd:'2025-01-01'}).field,'agreementEnd');
+  assert.equal(insuranceReview('Policy details',{insuranceRenewalDate:day,insuranceStartDate:'2027-01-01'},day).field,'insuranceRenewalDate');
+  assert.equal(insuranceReview('Group cover',{assetGroupAmount:'100',groupLimit:'90'}).field,'assetGroupAmount');
+  assert.equal(licenceReview('Licence details','expired',{licenseRenewalDate:day},day).field,'licenseRenewalDate');
+  assert.equal(licenceReview('Licence details','yes',{licenseRenewalDate:'2020-01-01',renewalPending:'Awaiting disc'},day),undefined);
+});
+test('unregistered and grouped assets can be completed in stages without invented numbers',()=>{
+  const ctx={documents:0,queuedDocuments:0};
+  assert.equal(licenceTile('Licence details','no',true,{},ctx).state,'optional');
+  assert.equal(licenceTile('First application','no',true,{},ctx).state,'ready');
+  const a={insuranceStatus:'Insured',listing:'Under a group',groupPremium:'10'};
+  assert.equal(insuranceTile('Group cover',a,true,ctx).state,'partial');
+  Object.assign(a,validateAnswers('insurance',{groupAllocation:'No individual allocation'}));
+  assert.equal(insuranceTile('Group cover',a,true,ctx).state,'complete');
+  const field=paperworkFields.insurance.flat().find(f=>f.key==='groupAllocation');
+  assert.equal(visibleQuestion(field,a),true);
+  assert.equal(visibleQuestion(field,{...a,listing:'Individually'}),false);
+  assert.ok(actionFields('insurance','cover').includes('groupAllocation'));
+  assert.ok(!actionFields('finance','security').includes('groupAllocation'));
+  assert.equal(insuranceTile('Policy details',{insuranceInsurerName:'Test',insurancePolicyNumber:'123'},true,ctx).state,'partial');
 });

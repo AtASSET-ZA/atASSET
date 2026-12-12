@@ -110,15 +110,19 @@ export default function PaperworkHub(props:ProgressProps & {
 }) {
   const {sections,scores,captions} = usePaperworkProgress(props);
   const {busy,onOpen} = props;
+  const priority=sections.find(key=>scores[key]?.review) ?? sections.find(key=>scores[key]?.next);
   const summary = {...props.summaries,...captions};
   return <div className={`${styles.assetUpdateMenuBody} ${styles.ownerCommandModal} ${actions.paperworkHub}`}>
     <div className={`${styles.optionsGrid} ${styles.assetOptionsGrid} ${styles.ownerCommandGrid} ${actions.grid}`} data-manage-actions>
-      {sections.map(section=><RegisterActionButton key={section} className={`${styles.optionActionButton} ${styles.ownerCommandAction}`}
-        data-manage-action={section} disabled={busy} onClick={()=>onOpen(section)}>
+      {sections.map(section=><RegisterActionButton key={section} className={`${ui.hubCard} ${styles.optionActionButton} ${styles.ownerCommandAction}`}
+        data-manage-action={section}
+        data-state={scores[section]?.review ? 'review' : scores[section]?.next ? 'pending' : scores[section] ? 'complete' : undefined}
+        data-guidance={!busy && section===priority ? scores[section]?.review ? 'review' : 'pending' : undefined}
+        title={scores[section]?.review?.review || scores[section]?.next?.caption} disabled={busy} onClick={()=>onOpen(section)}>
         <AssetUpdateSectionIcon section={section} className={styles.buttonIcon}/>
         <span><strong>{labels[section]}</strong><small className={ui.hubCaption}>
           {summary[section]}
-        </small>{scores[section] && <CompletionPercent value={scores[section].percent}/>}</span>
+        </small>{scores[section] && <CompletionPercent value={scores[section].percent}/>}{scores[section]?.review ? ' · Review' : scores[section]?.next ? ' · Incomplete' : ''}</span>
       </RegisterActionButton>)}
     </div>
   </div>;

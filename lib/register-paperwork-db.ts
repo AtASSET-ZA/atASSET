@@ -251,6 +251,8 @@ export async function writePaperwork(db:PoolClient,owner:string,assetId:string,a
       }
       if (section === 'accounting') {
         validateDepreciationDates(next, answers);
+        if ((next.start!==current.answers.start || next.acquisitionDate!==current.answers.acquisitionDate) &&
+            !Object.hasOwn(answers,'earlyStartConfirmed')) next.earlyStartConfirmed='';
         if (isNewFixedAssetDisposal(current.answers,next) && !Object.hasOwn(answers,'inUse')) next.inUse = '';
         if (next.disposition !== 'Disposed' || next.inUse !== 'Yes') delete next.disposedUseConfirmed;
         else if (answers.inUse === 'Yes') next.disposedUseConfirmed = 'Yes';

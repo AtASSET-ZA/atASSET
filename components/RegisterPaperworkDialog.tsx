@@ -1,6 +1,8 @@
 'use client';
 import SharedPaperworkDialog from './leads/SharedPaperworkDialog';
-import { useEffect, useState, useRef } from 'react';
+import {insuranceReview} from '../lib/paperwork-review';
+import {usePaperworkGuidance} from './usePaperworkGuidance';
+import { Fragment, useEffect, useState, useRef } from 'react';
 import { createPortal } from './WebsitePortal';
 import SharedPaperworkDocuments from './documents/SharedPaperworkDocuments';
 import {PaperworkCardContext} from './asset-register/paperworkCardLayout';
@@ -13,7 +15,7 @@ import cards from '../app/my-invoices/cost-categories.module.css';
 import styles from '../app/asset-register/page.module.css';
 
 const insuranceGroups = [['insuranceStatus','listing'],['insuranceInsurerName','insurancePolicyNumber'],['insuranceStartDate','insuranceRenewalDate','section'],
-    ['cover','agriculturalMotorLevel'],['coverTerms'],['usualLocation'],['group','assetGroupAmount'],['scheduledAmount'],['basis','excess','assetPremium','assetPremiumPeriod'],['liabilityLimit'],['insuranceNote']];
+    ['cover','agriculturalMotorLevel'],['coverTerms'],['usualLocation'],['group','assetGroupAmount','groupAllocation'],['scheduledAmount'],['basis','excess','assetPremium','assetPremiumPeriod'],['liabilityLimit'],['insuranceNote']];
 type InsuranceRecord = {answers:Answers;version:string;allowedFields?:string[]};
 type Props = {
   asset:{id:string;title:string}; subtitle?:string; section:'insurance'|'finance'|'accounting'; canUploadDocuments?:boolean; canDownload?:boolean;
@@ -127,6 +129,15 @@ function InsurancePaperworkDialog({asset,section,onClose,onSaved,share,canUpload
       field.key===key && allowed.includes(key) && visibleQuestion(field,current.answers) && (!share.field || (allowed.includes(share.field) && focusedTopic?.includes(field.key))))));
   }
   const visibleFields=record ? fieldsForRecord(record) : [];
+  const editor=useRef<HTMLDivElement>(null);
+  const answers=record?.answers || {};
+  const editable=new Set(visibleFields.map(f=>f.key));
+  const review=['Insurance status','Policy details','Group cover'].map(title=>insuranceReview(title,answers))
+    .find(item=>item && editable.has(item.field));
+  const missing=['insuranceStatus','listing','cover','insuranceInsurerName','insurancePolicyNumber','insuranceRenewalDate','scheduledAmount','groupAllocation']
+    .find(key=>editable.has(key) && (!answers[key] || answers[key]==='Unknown'));
+  usePaperworkGuidance(editor,share.field || 'Insurance',review || missing ?
+    {state:'partial',caption:'',field:missing,...review} : undefined,answers,busy || Boolean(conflicts.length));
   return createPortal(<PaperworkCardContext.Provider value><LeadActionDialog className={cards.categoryDialog} title="How is this asset listed and covered?" assetTitle="Use the details from the policy schedule." onClose={exit} busy={busy}
     footer={record && <button type="button" data-paperwork-save className={styles.primaryButton} disabled={busy || Boolean(conflicts.length)} onClick={()=>void save()}>{busy ? 'Saving…' : 'Save'}</button>}>
     {followUp && <p role="status">{followUp}</p>}
@@ -136,12 +147,12 @@ function InsurancePaperworkDialog({asset,section,onClose,onSaved,share,canUpload
     {error && <p role="alert">{error}</p>}
     {error && record && !busy && <button type="button" className={styles.secondaryButton} onClick={()=>savedOnPage.current ? onSaved() : onClose()}>Leave without saving these edits</button>}
     {!record ? error ? <button type="button" onClick={() => setAttempt(attempt+1)}>Retry</button> : <p role="status"><span aria-hidden="true" className={ui.spinner} />Loading paperwork…</p> :
-      <div data-finance-slide className={ui.editor}><fieldset className={ui.fields} disabled={busy}>
+      <div ref={editor} data-finance-slide className={ui.editor}>{review && <p className={ui.reviewMessage} role="status">{review.review}</p>}<fieldset className={ui.fields} disabled={busy}>
         {share.field && permitted.length>0 && !visibleFields.length && <p>This detail is no longer available to edit.</p>}
         {visibleFields.filter(field=>field.key!=='assetPremiumPeriod').map(field =>
-          <RegisterPaperworkField insurance={{answers:record.answers,change,coverTermSave:{
+          <Fragment key={field.key}><template data-question={field.key}/><RegisterPaperworkField insurance={{answers:record.answers,change,coverTermSave:{
             save:raw=>save({coverTerms:raw}),error,
-          }}} coverProfile={record.answers.coverProfile} pagedChoices key={field.key} field={field} value={record.answers[field.key] ?? ''} onChange={value => change(field.key,value)} />
+          }}} coverProfile={record.answers.coverProfile} pagedChoices key={field.key} field={field} value={record.answers[field.key] ?? ''} onChange={value => change(field.key,value)} /></Fragment>
         )}
         {!share.field && canUploadDocuments && visibleFields.length>0 && <div className={ui.wide}>
           <h3 className={ui.heading}>Documents</h3>

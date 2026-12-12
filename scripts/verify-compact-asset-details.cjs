@@ -884,7 +884,8 @@ async function click(page, text) {
       assert.ok(await page.$eval('[data-paperwork-header]',host=>host.previousElementSibling.getBoundingClientRect().height>0),'Overview shows the asset name');
       assert.doesNotMatch(header.identity,/Usage:|Condition:|Year model:/i);
       assert.equal(await page.$(board+' [aria-live]'),null);
-      assert.equal(header.next,await page.$eval(board,el=>el.querySelector('button[data-next] small')?.textContent));
+      assert.ok(await page.$$eval('[data-asset-paperwork] [data-guidance]',els=>els.length<=1));
+      assert.equal(header.next?.replace(/^Needs review · /,''),await page.$eval(board,el=>el.querySelector('button[data-next] small')?.textContent));
 
     }
     const initialPolicy = insuranceAnswers;
@@ -1181,9 +1182,16 @@ async function click(page, text) {
     console.log('PASS accounting treatment, status-dependent sections, separate notes/documents, date shortcut, zero amounts and VAT choices');
     licenceAnswers.licenseRenewalDate=assets[0].specsJson.licenseRenewalDate;
     await openPaperwork('license');
-    assert.match(await page.$eval('[data-asset-paperwork]',section=>section.textContent),/Disc expired 30 Nov 2001/);
+    assert.match(await page.$eval('[data-asset-paperwork]',section=>section.textContent),/Disc expired/);
     const licenceTileNames=()=>page.$$eval('[data-licence-section]',els=>els.map(el=>el.dataset.licenceSection));
-    assert.equal(await page.$eval('[data-licence-section="Licence status"]',el=>el.dataset.state),'partial');
+    assert.equal(await page.$eval('[data-licence-section="Licence details"]',el=>el.dataset.guidance),'review');
+    await openSectionTile(page,'Licence details','licence');
+    const highlighted='fieldset input[data-guidance="review"]';
+    await page.waitForSelector(highlighted,{visible:true});
+    assert.equal(await page.$$eval('[data-asset-paperwork] [data-guidance]',els=>els.length),1);
+    await page.focus(highlighted);
+    assert.equal(await page.$(highlighted),null);
+    await returnToOverview(page,'licence');
     licenceAnswers={licenseStatus:'Unknown'};
     await openPaperwork('license');
     assert.deepEqual(await licenceTileNames(),['Licence status']);
@@ -1218,10 +1226,8 @@ async function click(page, text) {
     const licenceChoices='[role=group][aria-label="Licence status"] button';
     await page.waitForSelector(licenceChoices);
     assert.deepEqual(await page.$$eval(licenceChoices,buttons=>buttons.map(button=>button.title)),
-      ['Licensed','Expired','Deregistered','Unlicensed','Unknown','Not applicable']);
-    assert.equal(await page.$(licenceChoices+'[aria-pressed="true"]'),null);
-    assert.ok(await page.$eval('[role=group][aria-label="Licence status"]',group=>
-      [...group.closest('[role=dialog]').querySelectorAll('button')].find(button=>button.textContent==='Save status').disabled));
+      ['Licensed','Expired','Deregistration pending','Deregistered','Unlicensed','Unknown','Not applicable']);
+    assert.equal(await page.$eval(licenceChoices+'[aria-pressed="true"]',button=>button.title),'Deregistration pending');
     const previousVersion=licenceVersion;
     await click(page,'Back');
     assert.equal(licenceVersion,previousVersion);

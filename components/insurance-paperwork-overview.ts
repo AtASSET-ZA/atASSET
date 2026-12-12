@@ -1,3 +1,4 @@
+import {insuranceReview} from '../lib/paperwork-review';
 import type {Answers} from '../lib/register-paperwork';
 import {agriculturalMotor, liabilityOnly} from '../lib/asset-insurance-cover';
 import {formatInsuranceExcess} from '../lib/insurance-excess';
@@ -46,7 +47,8 @@ export function insuranceTile(title: InsuranceSection, a: Answers, recorded: boo
         if (!a.insuranceInsurerName && !a.insurancePolicyNumber && !a.insuranceRenewalDate) return partial('Add insurer and policy number');
         if (!a.insuranceInsurerName) return partial('Add the insurer');
         if (!a.insurancePolicyNumber) return partial('Add the policy number');
-        return complete([a.insuranceInsurerName,a.insurancePolicyNumber,a.policyPremium && 'Policy premium '+rand(a.policyPremium)+' '+a.policyPremiumPeriod.toLowerCase()].filter(Boolean).join(' · '));
+        if (!a.insuranceRenewalDate) return partial('Add the renewal date');
+        return complete([a.insuranceInsurerName,a.insurancePolicyNumber,a.policyPremium && 'Policy premium '+rand(a.policyPremium)+' '+(a.policyPremiumPeriod?.toLowerCase() || '· Confirm frequency')].filter(Boolean).join(' · '));
       case 'Sum insured':
         if (!a.scheduledAmount) return partial('Add this asset’s scheduled amount');
         if (a.vatBasis==='Unknown') return deferred('Sum insured VAT basis to confirm');
@@ -60,15 +62,19 @@ export function insuranceTile(title: InsuranceSection, a: Answers, recorded: boo
           [a.group, members>1 && members+' assets'].filter(Boolean).join(' · '),
           !liabilityOnly(a) && ('This asset’s share · '+(share ? rand(share)+' '+scheduleVatLabel(a.vatBasis) : 'Not recorded')),
           'Group limit · '+(a.groupLimit ? rand(a.groupLimit) : 'Not recorded'),
-          a.groupPremium && 'Shared premium · '+rand(a.groupPremium)+' '+a.groupPremiumPeriod.toLowerCase(),
+          a.groupPremium && 'Shared premium · '+rand(a.groupPremium)+' '+(a.groupPremiumPeriod?.toLowerCase() || '· Confirm frequency'),
         ].filter(Boolean).join('\n');
-        return a.groupLimit || share || a.groupPremium ? complete(details) : ready(details);
+        if (liabilityOnly(a)) return ready(details);
+        if (a.groupAllocation==='No individual allocation' && !a.assetGroupAmount)
+          return complete(['No individual allocation',a.groupLimit && 'Group limit · '+rand(a.groupLimit)].filter(Boolean).join(' · '));
+        if (share && (!a.vatBasis || a.vatBasis==='Unknown')) return deferred('Confirm VAT on the insured share');
+        return a.groupLimit || share ? complete(details) : partial(details);
       }
       case 'Valuation, excess & premium': {
         if (liabilityOnly(a) && !a.liabilityLimit) return partial('Add the liability limit from the schedule');
         if (a.basis==='Unsure') return deferred('Valuation basis to confirm');
         const details = [a.basis,a.excess && 'Excess '+formatInsuranceExcess(a.excess),
-          a.assetPremium && 'Premium '+rand(a.assetPremium)+' '+a.assetPremiumPeriod.toLowerCase(),
+          a.assetPremium && 'Premium '+rand(a.assetPremium)+' '+(a.assetPremiumPeriod?.toLowerCase() || '· Confirm frequency'),
           a.liabilityLimit && 'Liability limit '+rand(a.liabilityLimit)].filter(Boolean);
         return details.length ? complete(details.join(' · ')) : ready('Add the terms shown on the schedule');
       }
@@ -97,5 +103,5 @@ export function insuranceTile(title: InsuranceSection, a: Answers, recorded: boo
   if (context.draft && detail.state==='complete' && title!=='Documents') {
     return {title,icon:icons[title],...partial(detail.caption+' · Save with asset')};
   }
-  return {title,icon:icons[title],...detail};
+  return {title,icon:icons[title],...detail,...insuranceReview(title,a)};
 }

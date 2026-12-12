@@ -1,6 +1,7 @@
 'use client';
 
-import {instalmentProposal,isDated,rand,type RepaymentData} from '../lib/finance-repayments';
+import {financeReview} from '../lib/paperwork-review';
+import {scheduleIssue,instalmentProposal,isDated,rand,type RepaymentData} from '../lib/finance-repayments';
 import {financePaperworkLabel, financeLabels, ownFinancePledge, type AssetFinanceStatus} from '../lib/asset-finance-status';
 import type {Answers} from '../lib/register-paperwork';
 import type {AssetStatusDraft} from './AssetPaperworkFields';
@@ -26,6 +27,14 @@ const partial = (caption: string): SectionSummary => ({state:'partial', caption}
 const complete = (caption: string): SectionSummary => ({state:'complete', caption});
 
 export function financeSectionSummary(section: FinanceSection, draft: AssetStatusDraft, status: AssetFinanceStatus, a: Answers, context: FinanceOverviewContext): SectionSummary {
+  const detail=financeDetail(section,draft,status,a,context);
+  const plan=context.repayments?.plan;
+  const problem=section==='Agreement terms' && plan && !plan.revolving && scheduleIssue(plan);
+  const review=financeReview(section,a);
+  return {...detail,...(review || (problem ? {review:problem,field:problem.includes('balloon')?'balloonAmount':'agreementEnd'} : undefined))};
+}
+
+function financeDetail(section:FinanceSection,draft:AssetStatusDraft,status:AssetFinanceStatus,a:Answers,context:FinanceOverviewContext):SectionSummary {
   const group = draft.financeType === 'bulk_group';
   const saved = context.savedDraft;
   const lender = draft.financierName.trim();
@@ -39,11 +48,18 @@ export function financeSectionSummary(section: FinanceSection, draft: AssetStatu
       return complete([financePaperworkLabel(status,draft.financeUseReason), status === 'yes' && coverage].filter(Boolean).join(' · '));
     case 'Agreement details':
       if (status==='yes' && !coverage) return draft.financeType==='unknown' ? deferred('Agreement scope to confirm') : partial('Choose which assets the agreement covers');
+      if (status==='paid' && !a.settled) return partial('Add the settlement date');
       if (!lender) return partial('Add the financier name');
       if (pending(['financierName','financeReferenceNumber','financeType'])) return partial('Agreement details awaiting save');
       return complete([lender, draft.financeReferenceNumber].filter(Boolean).join(' · '));
     case 'Agreement terms': {
       const plan = context.repayments?.plan;
+      if (plan?.revolving) return complete('Revolving facility');
+      if (plan && !plan.original) return partial('Add the original loan amount');
+      if (plan && !plan.rate) return partial('Confirm the interest rate');
+      if (plan && !plan.start) return partial('Add the agreement start date');
+      if (plan && !plan.end && !plan.term) return partial('Add the end date or term');
+      if (plan?.balloonDate && !Number(plan.balloon)) return partial('Confirm the balloon amount');
       if (plan && !plan.revolving && !isDated(plan.frequency) && !instalmentProposal(plan)) {
         return partial('Enter agreement terms');
       }
@@ -64,7 +80,7 @@ export function financeSectionSummary(section: FinanceSection, draft: AssetStatu
     }
     case 'Security': {
       if (a.pledged === 'No') return complete(a.released ? 'Released · ' + a.released : 'No current pledge');
-      if (a.pledged === 'Yes' && a.released) return complete('Release scheduled · ' + a.released);
+
       if (a.pledged === 'Unknown') return deferred('Pledge to confirm with lender');
       if (a.pledged !== 'Yes') return partial('Confirm whether this asset is pledged');
       if (a.securityPurpose==='Unsure') return deferred('Security purpose to confirm');
@@ -72,6 +88,8 @@ export function financeSectionSummary(section: FinanceSection, draft: AssetStatu
       if (a.securityPurpose === 'Another loan or facility' && !a.securityPurposeOther) return partial('Describe the secured facility');
       if (a.securityAmountBasis === 'Amount stated' && !a.securityAmount) return partial('Add the secured amount');
       if (a.securityAmountBasis === 'Unknown') return deferred('Secured amount to confirm');
+      if (!a.securityAmountBasis) return partial('Confirm the secured amount basis');
+      if (a.released) return complete('Release scheduled · ' + a.released);
       return complete(a.securityPurpose === 'An overdraft' ? 'Pledged against an overdraft' :
         a.securityPurpose === ownFinancePledge ? 'Secures this finance agreement' : a.securityPurposeOther || a.securityPurpose);
     }

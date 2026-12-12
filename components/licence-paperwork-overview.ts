@@ -1,5 +1,6 @@
+import {licenceReview} from '../lib/paperwork-review';
 import {licenceCanRenew, licenceLabels, type LicenceStatus} from '../lib/licence-share-readiness';
-import {licenceDisplayDate, licenceExpiryNotice} from '../lib/licence-summary';
+import {licenceDisplayDate} from '../lib/licence-summary';
 import type {Answers} from '../lib/register-paperwork';
 import type {SectionSummary, SectionTile} from './PaperworkSectionOverview';
 
@@ -13,6 +14,7 @@ export type LicenceOverviewContext = {documents:number; queuedDocuments:number; 
 export const licenceStatusOptions = [
   {value:'yes', label:licenceLabels.yes, description:'Valid licence disc'},
   {value:'expired', label:licenceLabels.expired, description:'Disc has expired'},
+  {value:'deregistration_pending',label:licenceLabels.deregistration_pending,description:'Application submitted'},
   {value:'deregistered', label:licenceLabels.deregistered, description:'Deregistration confirmed'},
   {value:'no', label:licenceLabels.no, description:'No licence held'},
   {value:'unknown', label:licenceLabels.unknown, description:'Confirm later'},
@@ -35,16 +37,16 @@ export function licenceTile(title:LicenceSection,status:LicenceStatus,recorded:b
       case 'Licence status': {
         if (!recorded) return ready('Choose the current licence status');
         if (status==='unknown') return partial('Confirm the licence status');
-        const expiry = licenceExpiryNotice(status,a.licenseRenewalDate);
-        if (status==='yes' && expiry) return partial(expiry);
         return complete(licenceLabels[status]);
       }
       case 'Licence details': {
         const renewable = licenceCanRenew(status);
+        if (status==='no' && !a.licenseRegistrationNumber) return optional('Add registration when available');
         if (!a.licenseRegistrationNumber && !a.type && !a.licenseRenewalDate)
           return ready(renewable ? 'Add registration and disc details' : 'Add the registration number');
         if (!a.licenseRegistrationNumber) return partial('Add the registration number');
         if (renewable && !a.licenseRenewalDate) return partial('Add the disc expiry date');
+        if (a.renewalPending==='Awaiting disc' && renewable) return {...partial('Renewal submitted · Awaiting disc'),field:'renewalPending'};
         return complete([a.licenseRegistrationNumber,renewable && a.licenseRenewalDate && licenceDisplayDate(a.licenseRenewalDate)].filter(Boolean).join(' · '));
       }
       case 'First application':
@@ -65,5 +67,5 @@ export function licenceTile(title:LicenceSection,status:LicenceStatus,recorded:b
     }
   }
   const detail = summary();
-  return {title,icon:icons[title],...(context.draft && title!=='Documents' && detail.state==='complete' ? partial(detail.caption+' · Save with asset') : detail)};
+  return {title,icon:icons[title],...(context.draft && title!=='Documents' && detail.state==='complete' ? partial(detail.caption+' · Save with asset') : detail),...licenceReview(title,status,a)};
 }

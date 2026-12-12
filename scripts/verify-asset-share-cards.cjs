@@ -967,9 +967,19 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.waitForFunction(()=>window.deniedViewRequest);
  assert.equal(await page.$(assetPanel),null);
  assert.ok(await page.$('header [aria-label="Outstanding balance"]'));
+ // Hold the opening animation so the test can sample it independently of browser speed.
+ const pausePulse=await page.addStyleTag({content:menu+' { animation-play-state: paused !important; }'});
  await page.focus(view);
  await page.keyboard.press('Enter');
  await page.waitForSelector(financePanel,{visible:true});
+ await page.$eval(menu,el=>{
+   const pulse=el.getAnimations().find(a=>a.animationName==='viewPulse');
+   if (!pulse) throw new Error('Missing opening pulse');
+   pulse.currentTime=pulse.effect.getTiming().duration*.3;
+   if (getComputedStyle(el).boxShadow==='none') throw new Error('Missing view highlight');
+   pulse.finish();
+ });
+ await pausePulse.evaluate(style=>style.remove());
  assert.equal(await page.$eval(menu+' [aria-pressed=true]',el=>el.textContent),'Finance view');
  assert.match(await page.$eval(financePanel,el=>el.innerText),/Test Finance Owner/);
  assert.doesNotMatch(await page.$eval(financePanel,el=>el.innerText),/EN002/);
@@ -977,14 +987,18 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.focus(menu+' button:last-child');
  await page.keyboard.press('Enter');
  await page.waitForSelector(assetPanel,{visible:true});
+ assert.equal(await page.$eval(menu,el=>getComputedStyle(el).boxShadow),'none','Switching views leaves the pulse finished');
  assert.match(await page.$eval(assetPanel,el=>el.innerText),/EN002/);
  assert.doesNotMatch(await page.$eval(assetPanel,el=>el.innerText),/Test Finance Owner/);
  assert.equal(await page.$('button[aria-label="Edit Owner"]'),null);
  assert.match(await page.$eval('header [aria-label="Asset value"]',el=>el.innerText),/540.500[\s›‹]+Asset value · Incl\. VAT/);
  await selectView('Hide details');
+ await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'reduce'}]);
  await selectView('Asset view');
  await page.waitForSelector(assetPanel,{visible:true});
+ assert.equal(await page.$eval(menu,el=>getComputedStyle(el).animationName),'none');
  await selectView('Hide details');
+ await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'no-preference'}]);
  await selectView('Finance view');
  await page.waitForSelector(financePanel,{visible:true});
  assert.match(await page.$eval(financePanel,el=>el.innerText),/Test Finance Owner/);

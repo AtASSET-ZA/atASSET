@@ -33,3 +33,17 @@
 .switcher > button:focus-visible { outline: 2px solid var(--app-accent, #105b46); }
 .switcher svg { width: 1.15rem; height: 1.15rem; flex: none; }
 .switcher > button[aria-pressed=false] svg { display: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .switcher {
+    animation: viewPulse 1.4s ease-in-out;
+  }
+}
+
+@keyframes viewPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgb(57 156 122 / 0%); }
+  30% {
+    border-color: #399c7a;
+    box-shadow: 0 0 0 .3rem rgb(57 156 122 / 18%);
+  }
+}

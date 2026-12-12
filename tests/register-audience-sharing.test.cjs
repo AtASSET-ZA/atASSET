@@ -985,7 +985,7 @@ test('licence and financier identity editors restrict reads and writes to the gr
   const read=async()=>await (await handler.GET(new Request(url),context)).json();
   const update=(version,patch)=>handler.PATCH(new Request(url,{method:'PATCH',body:JSON.stringify({version,patch})}),context);
   const {version,...data}=await read();
-  assert.deepEqual(data,{kind:'tractor',family:'Tractors',fields:{title:'Landini',serialNumber:'L-1',brand:'Landini',model:'Super 110',yearModel:'2024'}});
+  assert.deepEqual(data,{kind:'tractor',family:'Tractors',fields:{title:'Landini',registeredOwner:'',engineNumber:'',serialNumber:'L-1',brand:'Landini',model:'Super 110',yearModel:'2024'}});
   for(const key of ['value','replacementPriceExVat','usage','hours','condition','kind','specsJson'])assert.equal((await update(version,{[key]:'test'})).status,403);
   assert.equal((await update('old',{model:'Super 120'})).status,409);
   permitted=false;assert.equal((await update(version,{model:'Super 120'})).status,403);
@@ -1068,7 +1068,7 @@ test('licence and financier identity editors restrict reads and writes to the gr
   asset={...asset,kind:'property'};
   const property=await read();
   assert.equal((await update(property.version,{yearModel:'2024'})).status,403);
-  assert.deepEqual(property.fields,{title:'Landini'});
+  assert.deepEqual(property.fields,{title:'Landini',registeredOwner:''});
   assert.equal((await update(property.version,{serialNumber:'VIN'})).status,403);
 });
 

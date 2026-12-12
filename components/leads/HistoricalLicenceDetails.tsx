@@ -9,7 +9,7 @@ import LicenceAssetFacts from './LicenceAssetFacts';
 import FinanceCardHeader from './FinanceCardHeader';
 import {licenceAssetViewFacts} from './LicenceAssetFacts';
 
-import FinanceViewButton from './FinanceViewButton';
+import FinanceViewButton, {ViewSwitcher} from './FinanceViewButton';
 import {savedDetail} from '../../lib/asset-display-details';
 import {hasSharedAssetView, type FinanceView} from '../../lib/finance-summary';
 
@@ -30,10 +30,11 @@ export default function HistoricalLicenceDetails({title,photos,facts,finance,chi
   const [opened,setOpened]=useState<number|null>(null);
   const trigger=useRef<HTMLElement|null>(null);
   const assetViewAvailable=!finance || hasSharedAssetView(facts.filter(([,value])=>savedDetail(value)),photos.length>0 || finance.assetValue!==null);
-  const view=assetViewAvailable ? selectedView : 'finance';
-  const toggle=<FinanceViewButton licensing={!finance} title={title} panelId={id} expanded={expanded}
-    view={view} onToggle={()=>setExpanded(current=>!current)}
-    onChoose={assetViewAvailable ? next=>{setView(next);setExpanded(true);} : undefined}/>;
+  const view=expanded && assetViewAvailable ? selectedView : 'finance';
+  const toggle=<>
+    {expanded && assetViewAvailable && <ViewSwitcher specialist={finance ? 'Finance' : 'Licensing'} title={title} panelId={id} view={view} onChoose={setView}/>}
+    <FinanceViewButton title={title} panelId={id} expanded={expanded} onToggle={()=>setExpanded(current=>!current)}/>
+  </>;
   const body=expanded && <LeadAssetDetails id={id} view={view} title={title} photos={photos} photoIndex={Math.min(index,Math.max(0,photos.length-1))}
     ownerEmptyPhoto familyLabel={finance ? finance.photoCategory : "No shared photos"} onPhotoIndexChange={setIndex} onOpenPhoto={i=>{trigger.current=document.activeElement as HTMLElement;setOpened(i);}}
     accountingLayout={Boolean(finance)} photoDetailsLabel="Asset details" detailsLabel={finance ? "Finance details" : "Licensing details"}

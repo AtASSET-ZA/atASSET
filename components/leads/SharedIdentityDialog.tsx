@@ -13,7 +13,7 @@ type Identity = {fields:Fields; version:string; kind:string; family:string};
 const kindLabels:Record<string,string> = {equipment:'Equipment',tractor:'Equipment',vehicle:'Vehicle',property:'Land & Property',tools:'Tools',
   boat:'Boat',stock:'Stock',manual:'Contents & electronics',other:'Other'};
 
-const steps = [{id:'identity',label:'Asset identity'},{id:'year',label:'Year model'}] as const;
+const steps = [{id:'identity',label:'Asset identity'},{id:'year',label:'Asset details'}] as const;
 
 export default function SharedIdentityDialog({title,endpoint,initialField,compactActions=false,onDialogChange,onClose,onSaved}:{
   title:string; endpoint:string; initialField?:IdentityField; compactActions?:boolean; onDialogChange?:(open:boolean)=>void; onClose:()=>void; onSaved:()=>void;
@@ -42,12 +42,12 @@ export default function SharedIdentityDialog({title,endpoint,initialField,compac
   },[endpoint]);
   useEffect(()=>{
     if (!identity) return;
-    const target = yearSlide ? '[data-asset-detail-edit-target="year"] input' : `input[name="${initialField ?? 'title'}"]`;
+    const target = yearSlide ? 'input[name="registeredOwner"], [data-asset-detail-edit-target="year"] input' : `input[name="${initialField ?? 'title'}"]`;
     form.current?.querySelector<HTMLInputElement>(target)?.focus();
   },[identity,initialField,yearSlide]);
   const ownership=initialField==='registeredOwner' || initialField==='engineNumber';
   const hasYear = Object.hasOwn(fields,'yearModel');
-  const guided = !initialField && hasYear;
+  const guided = !initialField && (hasYear || Object.hasOwn(fields,'registeredOwner'));
   const hasNext = guided && !yearSlide;
   const patch = Object.fromEntries(Object.entries(fields).filter(([key,value])=>value.trim()!==identity?.fields[key as IdentityField]));
   async function save() {
@@ -73,17 +73,22 @@ export default function SharedIdentityDialog({title,endpoint,initialField,compac
       if (hasNext) setYearSlide(true);
       else void save();
     }}>
-      {yearSlide ? (hasYear ?
+      {yearSlide ? <>
+        {Object.hasOwn(fields,'registeredOwner') && <label className={styles.field}><span>Owner</span>
+          <input name="registeredOwner" value={fields.registeredOwner} maxLength={250} placeholder="Optional" disabled={saving}
+            onChange={event=>setFields({...fields,registeredOwner:event.target.value})}/>
+        </label>}
+        {hasYear ?
         <AssetDetailsFields year={fields.yearModel ?? ''} onYear={yearModel=>setFields({...fields,yearModel})}
           className={css.yearField} canUsage={false} canCondition={false} disabled={saving}/> :
-        <p>Year model does not apply to this asset.</p>) : <>
+        null}</> : <>
         <div className={layout.classificationBar}><dl className={layout.classificationSummary}>
           <div><dt>Asset type</dt><dd>{kindLabels[identity.kind] || identity.kind}</dd></div>
           {identity.family && <div><dt>Family</dt><dd>{identity.family}</dd></div>}
         </dl></div>
-        {(Object.keys(identityLabels) as IdentityField[]).filter(key=>key!=='yearModel' && Object.hasOwn(fields,key)).map(key=>
+        {(Object.keys(identityLabels) as IdentityField[]).filter(key=>key!=='yearModel' && (key!=='registeredOwner' || ownership) && Object.hasOwn(fields,key)).map(key=>
           <label key={key} className={styles.field}><span>{identityLabels[key]}</span>
-            <input name={key} value={fields[key]} required={!ownership && (key==='title' || Boolean(identity.fields[key]))} maxLength={ownership ? 250 : key==='serialNumber'?200:240}
+            <input name={key} value={fields[key]} required={!ownership && key!=='engineNumber' && (key==='title' || Boolean(identity.fields[key]))} maxLength={ownership || key==='engineNumber' ? 250 : key==='serialNumber'?200:240}
               disabled={saving} onChange={e=>setFields({...fields,[key]:e.target.value})}/>
           </label>)}
       </>}

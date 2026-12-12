@@ -11,7 +11,7 @@ import card from '../asset-register/AssetCardDetails.module.css';
 import owner from '../../app/asset-register/page.module.css';
 import styles from './FinanceDetails.module.css';
 
-const identityKeys = ['Serial / VIN','Engine number','Registration','Registered owner','Make','Model','Year','Usage','Condition'];
+const identityKeys = ['Serial / VIN','Engine number','Registration','Make','Model','Year','Usage','Condition'];
 const balance = 'Outstanding balance excl. VAT';
 const replacement = 'Replacement price excl. VAT';
 const estimated = 'Estimated balance excl. VAT';
@@ -19,7 +19,7 @@ const pledged = 'Pledged as security?';
 const purposeKeys = [pledgeQuestion,'What is this asset pledged against?','What does it secure?','Which agreement does it secure?','Describe the facility'];
 const icons:Record<string,string> = {
   Make:'cube',Model:'market',Year:'year',Registration:'registration',Usage:'usage',Condition:'condition',
-  Financier:'sharedBy',Agreement:'registration','Finance type':'finance','Serial / VIN':'serial','Engine number':'engine','Registered owner':'sharedBy',
+  Financier:'sharedBy',Agreement:'registration','Finance type':'finance','Serial / VIN':'serial','Engine number':'engine','Owner':'sharedBy',
 };
 function fieldIcon(key:string) {
   if (icons[key]) return icons[key];
@@ -52,7 +52,7 @@ export default function FinanceAssetFacts({facts,identity,section,amounts,includ
     const editor=editorFor?.(key,values[key]);
     const action=value ? 'Edit '+label : key==='Serial / VIN' ? 'Add serial / VIN' : 'Add '+label.toLowerCase();
     const cells=<><span className={card.detailLabel} data-short-label={label==='Reference' || label==='Type' || undefined}><AssetDetailIcon kind={icon}/>{label}</span>
-      <strong>{value || (key==='Registered owner' || key==='Engine number' ? 'Not recorded' : editor && onEdit ? '+ '+action : 'To confirm')}</strong></>;
+      <strong>{value || (key==='Owner' || key==='Engine number' ? 'Not recorded' : editor && onEdit ? '+ '+action : 'To confirm')}</strong></>;
     return editor && onEdit
       ? <button key={key} type="button" className={[owner.assetDetailRow,owner.assetDetailRowButton,styles.supportRow].join(' ')}
           aria-label={action} onClick={e=>onEdit(editor,e.currentTarget)}>{cells}</button>
@@ -89,7 +89,7 @@ export default function FinanceAssetFacts({facts,identity,section,amounts,includ
   const insuredAmount=facts.find(([key])=>key.startsWith('Insured for '))?.[0];
   const assetView=section==='asset';
   const facilityRows=facts.filter(([key])=>key==='Shared facility balance' || key.startsWith('Shared facility balance · '));
-  const mainKeys=new Set([...identityKeys,'Asset valuation excl. VAT','Valuation date','Status','Financier','Agreement','Finance type',pledged,
+  const mainKeys=new Set([...identityKeys,'Owner','Asset valuation excl. VAT','Valuation date','Status','Financier','Agreement','Finance type',pledged,
     replacement,insuredAmount,'Insurance status','Licence status',balance,'Balance as at',estimated,'Estimate as at',...(isPledged ? purposeKeys : [])]);
   const other=facts.filter(([key])=>!mainKeys.has(key) && !/^(Shared facility balance|Facility statement date|Settlement quote)/.test(key)
     && !(isPledged && /^Secured facility \d+( · Description)?$/.test(key)));
@@ -97,14 +97,13 @@ export default function FinanceAssetFacts({facts,identity,section,amounts,includ
     <div className={owner.assetDetailsGrid+' '+card.statusFacts}>
       <div className={owner.assetPrimaryDetails}>
         {assetView ? identityKeys.filter(key=>key!=='Make' && key!=='Model').map(key=>{
-          if (key==='Registered owner') return row(key);
           if (key==='Engine number') return row(key,'Engine');
           const fact=identityLabels.get(key);
           if (identity && !fact && (key!=='Registration' || !savedDetail(values.Registration))) return null;
           const label=key==='Serial / VIN' && (!fact || fact.label===key) ? 'Serial' : key==='Year' && fact?.label==='Year model' ? 'Year' : fact?.label ?? key;
           return row(key,label,undefined,fact?.icon);
         }) : <>
-          {row('Financier')}{row('Registered owner')}{row('Agreement','Reference')}{row('Finance type','Type')}
+          {row('Financier')}{row('Owner')}{row('Agreement','Reference')}{row('Finance type','Type')}
           {isPledged && row(pledged,'Secures',financeSecuredPurpose(values),'insurance')}
           {!financeIndicator && !securityIndicator && row('Status')}
         </>}

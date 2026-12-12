@@ -191,3 +191,5 @@
   border-radius: 50%;
   background: currentColor;
 }
+
+.financeActions, .accountingActions { flex-wrap: wrap; gap: .75rem; }

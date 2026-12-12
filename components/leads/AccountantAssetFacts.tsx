@@ -37,9 +37,9 @@ export default function AccountantAssetFacts({row,purchase,actions,onEdit}: {
   onEdit:(editor:FactEditor,button:HTMLButtonElement)=>void;
 }) {
   const rows=accountingRows(row);
-  const ownerName=String(row['Registered owner'] || 'Not recorded');
-  const ownerEditor=sharedFactEditor('Accountant','Registered owner',actions,ownerName);
-  const ownerContent=<><span className={owner.detailLabel}><AssetDetailIcon kind="sharedBy"/>Registered owner</span><strong>{ownerName}</strong></>;
+  const ownerName=String(row['Owner'] || 'Not recorded');
+  const ownerEditor=sharedFactEditor('Accountant','Owner',actions,ownerName);
+  const ownerContent=<><span className={owner.detailLabel}><AssetDetailIcon kind="sharedBy"/>Owner</span><strong>{ownerName}</strong></>;
   function render(fact:(typeof rows.purchase)[number]) {
     const label=<span className={owner.detailLabel}><AssetDetailIcon kind={fact.icon}/>{fact.label}</span>;
     const topic=topicFor[fact.key];
@@ -53,8 +53,8 @@ export default function AccountantAssetFacts({row,purchase,actions,onEdit}: {
     return <div key={fact.key} className={styles.row}>{label}<strong>{fact.value || 'Not recorded'}</strong></div>;
   }
   return <div className={purchase ? styles.compactFacts : styles.facts}>
-    {!purchase && Object.hasOwn(row,'Registered owner') && (ownerEditor
-      ? <button type="button" className={styles.row} aria-label="Edit registered owner" onClick={event=>onEdit(ownerEditor,event.currentTarget)}>{ownerContent}</button>
+    {!purchase && Object.hasOwn(row,'Owner') && (ownerEditor
+      ? <button type="button" className={styles.row} aria-label="Edit owner" onClick={event=>onEdit(ownerEditor,event.currentTarget)}>{ownerContent}</button>
       : <div className={styles.row}>{ownerContent}</div>)}
     {(purchase ? rows.purchase : rows.primary).map(render)}
     {!purchase && <details className={styles.disclosure}>

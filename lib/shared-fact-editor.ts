@@ -2,7 +2,7 @@ import {ownershipGrant} from './shared-ownership';
 import {actionFields, bookFields, paperworkFields, type Audience} from './register-paperwork';
 import {specialistSection} from './register-audience-report';
 
-export const identityLabels = {title:'Asset title', serialNumber:'Serial / VIN', brand:'Brand', model:'Model', yearModel:'Year model',registeredOwner:'Registered owner',engineNumber:'Engine number'} as const;
+export const identityLabels = {title:'Asset title', serialNumber:'Serial / VIN', brand:'Brand', model:'Model', yearModel:'Year model',registeredOwner:'Owner',engineNumber:'Engine number'} as const;
 export type IdentityField = keyof typeof identityLabels;
 export type FactEditor = {action:string; accountingTopic?:import('../components/accounting-paperwork-overview').AccountingSection; field?:IdentityField; paperworkKey?:string};
 
@@ -15,8 +15,8 @@ const reportKeys: Partial<Record<Audience,Record<string,string>>> = {
 };
 
 export function sharedFactEditor(audience:Audience, label:string, actions:string[], value:string|number):FactEditor | undefined {
-  if (label==='Registered owner' || label==='Engine number') {
-    const field=label==='Registered owner' ? 'registeredOwner' : 'engineNumber';
+  if (label==='Owner' || label==='Engine number') {
+    const field=label==='Owner' ? 'registeredOwner' : 'engineNumber';
     const grant=ownershipGrant(audience,field,actions);
     return grant ? {action:field,field} : undefined;
   }

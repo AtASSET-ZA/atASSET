@@ -10,7 +10,7 @@ import styles from '../../app/asset-register/page.module.css';
 
 const icons: Record<string, string> = {
   'Serial / VIN': 'serial', Make: 'replacement', Model: 'market', Year: 'year',
-  'Engine number':'engine', 'Registered owner':'sharedBy', 'Days remaining':'year', 'Days overdue':'year', Status: 'license', Registration: 'registration', Expiry: 'year', Register: 'sharedBy',
+  'Engine number':'engine', 'Owner':'sharedBy', 'Days remaining':'year', 'Days overdue':'year', Status: 'license', Registration: 'registration', Expiry: 'year', Register: 'sharedBy',
   'Licence type': 'license', 'Deregistration submitted': 'year',
   'Confirmed deregistration date': 'year', 'Deregistration reference': 'registration',
 };
@@ -34,7 +34,7 @@ export default function LicenceAssetFacts({facts, licence=true, editorFor, onEdi
   }
   if (!licence) return <div className={styles.assetPrimaryDetails}>{facts.map(row)}</div>;
   const values = Object.fromEntries(facts);
-  const primary = ['Registration','Serial / VIN','Engine number','Registered owner','Status','Expiry'];
+  const primary = ['Registration','Serial / VIN','Engine number','Owner','Status','Expiry'];
   const more = facts.filter(([label])=>!primary.includes(label));
   const renewable = licenceCanRenew(parseLicenceStatus(values.Status) ?? 'unknown');
   const expiry = renewable ? reportDay(values.Expiry) : null;
@@ -45,7 +45,7 @@ export default function LicenceAssetFacts({facts, licence=true, editorFor, onEdi
       {primary.map(key=>{
         if (key==='Expiry' && !renewable) return null;
         if (!(key in values) && key!=='Expiry') return null;
-        return row([key,['Engine number','Registered owner'].includes(key) && values[key]==='Not available' ? 'Not recorded' : values[key] ?? 'Not recorded']);
+        return row([key,['Engine number','Owner'].includes(key) && values[key]==='Not available' ? 'Not recorded' : values[key] ?? 'Not recorded']);
       })}
       {days!==null && row([days<0 ? 'Days overdue' : 'Days remaining', Math.abs(days)+(Math.abs(days)===1 ? ' day' : ' days')])}
     </div>

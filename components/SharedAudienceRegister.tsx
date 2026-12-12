@@ -30,7 +30,7 @@ export default function SharedAudienceRegister({fullFinance=false,report,ids,tok
     const identity=report.ownership?.[ids[index]];
     const ownershipFacts:[string,string|number][] = [];
     if (identity) {
-      ownershipFacts.push(['Registered owner',identity.registeredOwner || 'Not recorded']);
+      ownershipFacts.push(['Owner',identity.registeredOwner || 'Not recorded']);
       if (identity.engineNumber!==undefined) ownershipFacts.push(['Engine number',identity.engineNumber || 'Not recorded']);
     }
     const status = savedDetail(row.Status ?? row['Asset class']);
@@ -49,6 +49,7 @@ export default function SharedAudienceRegister({fullFinance=false,report,ids,tok
       ? new Intl.NumberFormat('en-ZA',{style:'currency',currency:'ZAR',maximumFractionDigits:2}).format(Number(rawValue))
       : rawValue === 'Not available' ? rawValue : savedDetail(rawValue);
     return {
+      identity:report.cardDetails?.[ids[index]],
       photoCategory:report.photoCategories?.[ids[index]],
       licenceDocumentCount:(audience==='Licence renewal partner' || audience==='Accountant' || audience==='Financier') ? (report.documents ?? []).filter(doc=>doc.assetId===ids[index]).length : undefined,
       editorSubtitle:finance ? [savedDetail(row.Financier),savedDetail(row.Agreement),savedDetail(row['Finance type'])].filter(Boolean).join(' · ') || status : audience==='Licence renewal partner' && savedDetail(row.Year) ? `Year model: ${row.Year}` : undefined,
@@ -74,7 +75,7 @@ export default function SharedAudienceRegister({fullFinance=false,report,ids,tok
         return action!=='books' || hasBooks || hasDepreciation || Object.hasOwn(row,'Still in use?');
       }) : undefined,
       finance:finance && {note:savedDetail(row['Finance note']),facilities:report.facilitiesByAsset?.[ids[index]],amounts:finance.amounts,headline:finance.headline,classification:finance.classification,status:finance.status,identity:report.cardDetails?.[ids[index]]},
-      accounting:accounting && {row:identity ? {...row,'Registered owner':identity.registeredOwner || 'Not recorded'} : row,identity:report.cardDetails?.[ids[index]] ?? [],needsBooks:accounting.needsBooks,classification:accounting.classification,status:accounting.status},
+      accounting:accounting && {row:identity ? {...row,'Owner':identity.registeredOwner || 'Not recorded'} : row,identity:report.cardDetails?.[ids[index]] ?? [],needsBooks:accounting.needsBooks,classification:accounting.classification,status:accounting.status},
       summary:accounting?.summary ?? finance?.summary ?? summary.filter(Boolean).join(' · '), position:finance?.position,pledge:finance?.pledge,
       expandedSummary:finance?.expandedSummary,balanceAsAt:finance?.balanceAsAt,gap:finance?.gap,value:accounting?.value ?? value,valueLabel:accounting?.valueLabel ?? valueLabel,
       date:accounting?.date || '',
@@ -83,7 +84,7 @@ export default function SharedAudienceRegister({fullFinance=false,report,ids,tok
         if (audience!=='Licence renewal partner') return Boolean(savedDetail(cell));
         const rules=fieldRules?.[index];
         if ((key==='Year' && rules?.year===false) || (rules?.serial===false && ['Serial / VIN','Make','Model'].includes(key))) return false;
-        return savedDetail(cell) || key==='Engine number' || key==='Registered owner' || key==='Serial / VIN' || key==='Status' || !readOnly && ((key==='Year' && actions.includes('yearModel')) || (['Make','Model'].includes(key) && actions.includes('assetIdentity')));
+        return savedDetail(cell) || key==='Engine number' || key==='Owner' || key==='Serial / VIN' || key==='Status' || !readOnly && ((key==='Year' && actions.includes('yearModel')) || (['Make','Model'].includes(key) && actions.includes('assetIdentity')));
       })
         .map(([key,cell]):[string,string|number]=>[key,cell])).filter(([key])=>!ownershipFacts.some(([name])=>name===key))],
     };

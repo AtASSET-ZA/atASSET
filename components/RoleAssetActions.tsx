@@ -109,6 +109,7 @@ export default function RoleAssetActions({token,id,title,assetSubtitle,financeVa
     onDialogChange(true);
     return ()=>onDialogChange(false);
   },[isFinance,isAccounting,view,onDialogChange]);
+  const showOwnerAction = !isLicence && !actions.includes('assetIdentity') && ownershipGrant(audience,'registeredOwner',actions);
   const grant = view==='registeredOwner' || view==='engineNumber' ? ownershipGrant(audience,view,actions) : undefined;
   const identityScope = !isFinance && view==='serialNumber' && actions.includes('assetIdentity') ? 'assetIdentity' : view;
   const identityField = view==='serialNumber' || view==='yearModel' ? view : direct?.field;
@@ -137,10 +138,12 @@ export default function RoleAssetActions({token,id,title,assetSubtitle,financeVa
           renderUploadAction={onClick=><SpecialistActionCard card={card} label={options.upload} onClick={onClick}/>}
           onSaved={()=>router.refresh()}/>
         : <SpecialistActionCard key={action} card={card} label={'label' in card ? card.label : isLicence && action==='assetIdentity' ? 'Update asset' : options[action]} onClick={()=>open(action)}/>)}
+      {showOwnerAction && <SpecialistActionCard card={{icon:'updateDetails',description:'Update the asset owner'}} label="Owner" onClick={()=>open('registeredOwner')}/>}
       {contactOwner}
     </ManageActionGrid>
   </div> : section && <div className={styles.optionsGrid}>
     {actions.filter(action=>action!=='upload').map(action=><button type="button" key={action} className={styles.optionActionButton} onClick={()=>open(action)}>{options[action]}</button>)}
+    {showOwnerAction && <button type="button" className={styles.optionActionButton} onClick={()=>open('registeredOwner')}>Owner</button>}
     {contactOwner}
   </div>)}
   {view && createPortal(<>
@@ -153,7 +156,7 @@ export default function RoleAssetActions({token,id,title,assetSubtitle,financeVa
       {facilities?.map(facility=><section key={facility.id || facility.name}><h3>{facility.name}</h3>
         <p>Shared facility balance · {rand(financeVatIncluded ? purchaseInclVat(String(facility.balance)) : String(facility.balance))} · {financeVatIncluded ? 'Incl. VAT' : 'Excl. VAT'}</p>
         {facility.date && <p>Statement date · {formatFinanceDate(facility.date)}</p>}</section>)}</LeadActionDialog>}
-    {grant && <SharedIdentityDialog title={title} compactActions initialField={direct?.field}
+    {grant && <SharedIdentityDialog title={title} compactActions initialField={view==='registeredOwner' ? 'registeredOwner' : 'engineNumber'}
       endpoint={endpoint+'/identity?scope='+view+'&grant='+grant} onDialogChange={onDialogChange}
       onClose={close} onSaved={()=>{close();router.refresh();}}/>}
     {(isLicence || isFinance) && ['assetIdentity','yearModel','serialNumber'].includes(view) && actions.includes(view) && <SharedIdentityDialog title={title} compactActions

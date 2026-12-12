@@ -504,16 +504,17 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    })));
  });
  assert.deepEqual(await page.$$eval('[data-shared-register-workspace] header button',buttons=>buttons.map(b=>b.innerText.trim())),['Summary','Filters']);
- const triggerFor=title=>'header button[role=combobox][aria-label="View details for '+title+'"]';
- const menuFor=title=>'[role=listbox][aria-label="View details for '+title+'"]';
+ const triggerFor=title=>'header button[data-details-for="'+title+'"]';
+ const menuFor=title=>'[role=group][aria-label="Views for '+title+'"]';
  const landini='Landini Super 110', view=triggerFor(landini), menu=menuFor(landini);
  const assetPanel='section[aria-label="Asset details"]', financePanel='section[aria-label="Finance details"]';
  const selectView=async (name,title=landini)=>{
-   const list=menuFor(title);
-   await page.click(triggerFor(title));
-   await page.waitForSelector(list,{visible:true});
-   const option=await page.waitForFunction((selector,label)=>[...document.querySelector(selector).querySelectorAll('[role=option]')].find(el=>el.textContent.startsWith(label)),{},list,name);
-   await option.asElement().click();
+   const list=menuFor(title), trigger=triggerFor(title);
+   const expanded=await page.$eval(trigger,b=>b.getAttribute('aria-expanded')==='true');
+   if(expanded===(name==='Hide details')) await page.click(trigger);
+   if(name==='Hide details') return;
+   await page.waitForSelector(list,{visible:true,timeout:4500});
+   await page.$$eval(list+' button',(buttons,name)=>buttons.find(b=>b.textContent.trim()===name).click(),name);
  };
  // A licensing register can contain a historical renewal and an asset shared only for dealer work.
  await page.evaluate(()=>{
@@ -580,13 +581,20 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  assert.equal(await page.$eval('#asset-saved [data-detail-icon="serial"]',i=>i.parentElement.nextElementSibling.textContent),'VIN-123');
  await page.$eval('#asset-saved [aria-label="Show next photo"]',button=>button.click());
  assert.equal(await page.$eval('#asset-saved img',img=>img.getAttribute('src')),'/api/asset-register/uploads/photo-b');
+ assert.match(await page.$eval('#asset-saved',el=>el.innerText),/Test Farms/);
  await selectView('Asset view','Tractor B');
  await page.waitForSelector('#asset-saved '+assetPanel);
- assert.match(await page.$eval('#asset-saved',el=>el.innerText),/EN009[\s\S]*Test Farms/);
- assert.equal(await page.$('#asset-saved button[aria-label="Edit Registered owner"]'),null);
+ assert.match(await page.$eval('#asset-saved',el=>el.innerText),/EN009/);
+ assert.doesNotMatch(await page.$eval('#asset-saved',el=>el.innerText),/Test Farms/);
+ assert.equal(await page.$('#asset-saved button[aria-label="Edit Owner"]'),null);
  assert.doesNotMatch(await page.$eval('#asset-saved',el=>el.innerText),/VAT|Licence disc expiry/);
  await selectView('Hide details','Tractor B');
  assert.equal(await page.$('#asset-saved '+assetPanel),null);
+ const other=triggerFor('Tractor A');
+ if(await page.$eval(other,b=>b.getAttribute('aria-expanded')==='true')) await page.click(other);
+ await page.click(other);
+ await page.waitForSelector('#asset-empty '+assetPanel,{timeout:4000});
+ await page.click(other);
  // Licence Manage uses the dealer card layout, with only the actions granted on the share.
  async function openLicenceMenu(actions, readOnly=false, guest=false, openMenu=true, website=false, sharedDisc=false) {
    await page.evaluate(({actions,readOnly,guest,website,sharedDisc})=>{
@@ -716,7 +724,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  assert.equal(await page.$('#asset-tractor button[aria-label^="Edit "]'),null);
  assert.equal(await page.$('#asset-tractor button[class*="previewUploadPill"]'),null);
  await openLicenceMenu(['addPhotos'],false,false,false);
- const sizes=await page.$$eval('#asset-tractor [class*="assetHeaderActions"] :is(button[role=combobox],button:not([data-admin-select] *))',buttons=>buttons.map(button=>{
+ const sizes=await page.$$eval('#asset-tractor [class*="assetHeaderActions"] button:not([data-admin-select] *, [role=group] *)',buttons=>buttons.map(button=>{
    const box=button.getBoundingClientRect(), rem=parseFloat(getComputedStyle(document.documentElement).fontSize);
    return {width:box.width/rem,height:box.height/rem};
  }));
@@ -812,7 +820,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.click(licenceTile('Licence details'));
  await page.waitForSelector(licenceFields,{visible:true});
  assert.deepEqual(await page.$$eval(licenceFields+' > :not(legend)',els=>els.map(el=>el.firstElementChild.textContent)),
-   ['Registration number','Licence type','Licence disc expiry date','Engine number','Registered owner']);
+   ['Registration number','Licence type','Licence disc expiry date','Engine number','Owner']);
  await page.type(licenceFields+' input[value="EN001"]','X');
  await page.type(licenceFields+' input[value="Example Farm"]',' Ltd');
  await page.type(licenceFields+' input[value="CAW 001"]',' 002');
@@ -891,12 +899,18 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
        };
        ReactDOM.flushSync(()=>window.fixtureRoot.render(React.createElement(require('components/SharedAudienceRegister').default,{
          key:audience+readOnly,ids:['owner-test'],token:'owner-test',actions:[action],readOnly,photos:[[]],canDownload:false,showFiles:false,
-         report:{audience,date:'2026-12-01',ownership:{'owner-test':{registeredOwner:'Farm Ltd'}},rows:[{Asset:'Tractor',Status:'Insured'}]},
+         report:{audience,date:'2026-12-01',ownership:{'owner-test':{registeredOwner:'Farm Ltd',engineNumber:'E888'}},rows:[{Asset:'Tractor',Status:'Insured'}]},
        })));
      },{audience,action,readOnly});
      await click('View details');
      await page.waitForFunction(()=>document.querySelector('#asset-owner-test')?.innerText.includes('Farm Ltd'),{timeout:5000});
-     const edit='#asset-owner-test button[aria-label^="Edit registered owner" i]';
+     assert.doesNotMatch(await page.$eval('#asset-owner-test',el=>el.innerText),/E888/);
+     await selectView('Asset view','Tractor');
+     await page.waitForSelector('#asset-owner-test '+assetPanel,{timeout:4000});
+     assert.match(await page.$eval('#asset-owner-test',el=>el.innerText),/E888/);
+     assert.doesNotMatch(await page.$eval('#asset-owner-test',el=>el.innerText),/Farm Ltd/);
+     await selectView(audience==='Accountant'?'Accounting view':'Insurance view','Tractor');
+     const edit='#asset-owner-test button[aria-label^="Edit owner" i]';
      if(readOnly){assert.equal(await page.$(edit),null);continue;}
      await page.click(edit);
      await page.waitForSelector('input[name=registeredOwner]',{visible:true,timeout:5000});
@@ -904,6 +918,12 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
      await click('Save changes');
      await page.waitForFunction(()=>window.ownerPatch!==null,{timeout:5000});
      assert.deepEqual(await page.evaluate(()=>window.ownerPatch),{version:'v1',patch:{registeredOwner:'Farm Ltd SA'}});
+     await page.waitForSelector('input[name=registeredOwner]',{hidden:true,timeout:4500});
+     await page.click('#asset-owner-test button[aria-label="Manage Tractor"]');
+     await page.waitForSelector('[role=dialog]',{visible:true,timeout:4500});
+     await click('Owner');
+     await page.waitForSelector('input[name=registeredOwner]',{visible:true,timeout:4500});
+     await click('Cancel');
    }
  }
  // The financier views use the owner layout and switch their headline and VAT together.
@@ -925,23 +945,13 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  assert.doesNotMatch(collapsedFinance,/470.000/);assert.doesNotMatch(collapsedFinance,/650.000|Replacement price/);
  assert.match(collapsedFinance,/Farm Bank · Asset-specific finance/);
  assert.doesNotMatch(collapsedFinance,/Pledged/);
- assert.equal(await page.$eval(view,button=>button.parentElement.querySelectorAll('button').length),1);
+ assert.equal(await page.$(menu),null);
  assert.ok(await page.$eval(view,button=>{
    const register=require('app/asset-register/page.module.css');
    return button.classList.contains(register.cardViewDetailsButton) && button.querySelectorAll('svg').length===1
      && button.querySelector('svg').classList.contains(register.assetDetailsChevron);
  }),'Uses the original register button and circled chevron');
- await page.click(view+' svg');
- await page.waitForSelector(menu,{visible:true});
- assert.equal(await page.$$eval(menu+' [role=option]',options=>options.length),2);
- await page.keyboard.press('Escape');
- await page.click(view+' span[aria-hidden=true]');
- await page.waitForSelector(menu,{visible:true});
- assert.equal(await page.$(financePanel),null,'Opening the menu keeps the card folded');
- assert.match(await page.$eval(menu+' [aria-selected=true]',el=>el.textContent),/Finance view/);
- await page.keyboard.press('Escape');
- assert.equal(await page.$eval(view,el=>el===document.activeElement),true);
- // Choosing from a folded card follows the same availability check as View details.
+ // Expanding still checks access.
  await page.evaluate(()=>{
    const originalFetch=window.fetch;
    window.fetch=async(url,options)=>{
@@ -953,18 +963,23 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
      return originalFetch(url,options);
    };
  });
- await selectView('Asset view');
+ await page.click(view);
  await page.waitForFunction(()=>window.deniedViewRequest);
  assert.equal(await page.$(assetPanel),null);
  assert.ok(await page.$('header [aria-label="Outstanding balance"]'));
  await page.focus(view);
- await page.keyboard.press('ArrowDown');
- await page.waitForSelector(menu,{visible:true});
- await page.keyboard.press('End');
+ await page.keyboard.press('Enter');
+ await page.waitForSelector(financePanel,{visible:true});
+ assert.equal(await page.$eval(menu+' [aria-pressed=true]',el=>el.textContent),'Finance view');
+ assert.match(await page.$eval(financePanel,el=>el.innerText),/Test Finance Owner/);
+ assert.doesNotMatch(await page.$eval(financePanel,el=>el.innerText),/EN002/);
+ assert.ok(await page.$('button[aria-label="Edit Owner"]'));
+ await page.focus(menu+' button:last-child');
  await page.keyboard.press('Enter');
  await page.waitForSelector(assetPanel,{visible:true});
- assert.match(await page.$eval(assetPanel,el=>el.innerText),/EN002[\s\S]*Test Finance Owner/);
- assert.ok(await page.$('button[aria-label="Edit Registered owner"]'));
+ assert.match(await page.$eval(assetPanel,el=>el.innerText),/EN002/);
+ assert.doesNotMatch(await page.$eval(assetPanel,el=>el.innerText),/Test Finance Owner/);
+ assert.equal(await page.$('button[aria-label="Edit Owner"]'),null);
  assert.match(await page.$eval('header [aria-label="Asset value"]',el=>el.innerText),/540.500[\s›‹]+Asset value · Incl\. VAT/);
  await selectView('Hide details');
  await selectView('Asset view');
@@ -1005,11 +1020,8 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  assert.doesNotMatch(await expandedText(),/As at|30 Nov 2026|11 Dec 2026/i);
  const headingText=()=>page.$eval('[data-shared-register-card] header',el=>el.innerText);
  const headerBefore=await headingText();
- assert.equal(await page.$eval(view+' span[aria-hidden=true]',el=>el.textContent),'View details');
+ assert.equal(await page.$eval(view,el=>el.textContent),'Hide details');
  await page.focus(view);
- await page.keyboard.press('ArrowDown');
- await page.waitForSelector('[role=listbox] [role=option][aria-selected=true]');
- await page.keyboard.press('Escape');
  assert.equal(await page.$eval(view,el=>el===document.activeElement),true);
  assert.equal(await page.$(assetPanel),null);
  assert.match(await page.$eval(financePanel,el=>el.innerText),/Reference/);
@@ -1023,25 +1035,12 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  for (const width of [1440,820,390,320]) {
    await page.setViewport({width,height:950});
    for (const mode of ['asset','finance']) {
-     const trigger=await page.$(view);
-     await trigger.evaluate(el=>el.scrollIntoView({block:'center'}));
-     const box=await trigger.boundingBox();
-     await page.mouse.click(box.x+box.width-6,box.y+box.height/2);
-     await page.waitForSelector(menu,{visible:true});
-     assert.ok(await page.$eval(menu,(el,selector)=>{
-       const popup=el.parentElement.getBoundingClientRect();
-       const button=document.querySelector(selector).getBoundingClientRect();
-       const width=Math.min(Math.max(button.width,320),innerWidth-24);
-       const left=Math.max(12,Math.min(button.left+(button.width-width)/2,innerWidth-width-12));
-       const centered=[...el.querySelectorAll('[role=option]')].every(option=>{
-         const row=option.getBoundingClientRect(), label=option.firstElementChild.getBoundingClientRect();
-         return Math.abs((row.left+row.right-label.left-label.right)/2)<2;
-       });
-       return centered && Math.abs(popup.width-width)<3 && Math.abs(popup.left-left)<3;
-     },view),'Wide view menu and option labels are centered within the viewport at '+width);
-     assert.equal(await page.$$eval(menu+' [role=option]',options=>options.length),3);
-     await page.$$eval(menu+' [role=option]',(options,mode)=>options.find(option=>option.textContent.toLowerCase().startsWith(mode)).click(),mode);
-     await page.waitForSelector(menu,{hidden:true});
+     const bar=await page.$eval(menu,(el,selector)=>{
+       const a=el.getBoundingClientRect(), b=document.querySelector(selector).getBoundingClientRect();
+       return {fits:a.left>=0 && a.right<=innerWidth+1 && el.scrollWidth<=el.clientWidth+2,aligned:a.right<b.left && Math.abs(a.top-b.top)<3};
+     },view);
+     assert.ok(bar.fits && (width<1440 || bar.aligned),'View switch at '+width+JSON.stringify(bar));
+     await selectView(mode==='asset'?'Asset view':'Finance view');
      const panel=mode==='asset' ? assetPanel : financePanel;
      await page.waitForSelector(panel,{visible:true});
      const layout=await page.$eval(panel,el=>{
@@ -1059,7 +1058,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
      if(width<=390) assert.ok(layout.below);
      if (mode==='finance') assert.equal(await headingText(),headerBefore);
      else assert.match(await headingText(),/470.000[\s›‹]+Asset value/);
-     const cardToggle='[data-shared-register-card] header button[aria-pressed]';
+     const cardToggle='[data-shared-register-card] header button[aria-label="Include VAT in card value"]';
      await page.click(cardToggle);
      const withVat=await page.$eval(panel,el=>el.innerText);
      assert.match(withVat,/(?:^|\n)Insured(?:$|\n)/);
@@ -1119,7 +1118,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    const originalFetch=window.fetch;
    window.fetch=async(url,options)=>{
      if (String(url).includes('/assets/a1/identity?scope=assetIdentity&serial=1')) {
-       return Response.json({version:'1',kind:'tractor',fields:{title:'Farm tractor',serialNumber:'ABC',brand:'Landini',model:'Super 110'}});
+       return Response.json({version:'1',kind:'tractor',fields:{title:'Farm tractor',registeredOwner:'Farm Ltd',engineNumber:'EN002',serialNumber:'ABC',brand:'Landini',model:'Super 110'}});
      }
      if (String(url).endsWith('/assets/a1/repayments')) {
        if(options?.method==='PUT') {window.savedRepayment=JSON.parse(options.body);return Response.json({saved:true});}
@@ -1146,7 +1145,10 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  });
  await click('Update asset');
  await page.waitForSelector('[role=dialog] input[name=serialNumber]');
- assert.equal(await page.$eval('[role=dialog] button[type=submit]',button=>button.textContent),'Save changes');
+ assert.equal(await page.$eval('[role=dialog] input[name=engineNumber]',el=>el.value),'EN002');
+ await click('Next');
+ assert.equal(await page.$eval('[role=dialog] input[name=registeredOwner]',el=>el.value),'Farm Ltd');
+ await click('Back');
  await click('Cancel');
  await page.waitForSelector(licenceGrid,{visible:true});
  await click('Reports');
@@ -1239,7 +1241,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    render(true);
  });
  await page.waitForFunction(()=>document.querySelector('h2')?.textContent==='Facility tractor');
- assert.equal(await page.$('[data-shared-register-card] header [role=combobox]'),null,'A finance-only share has a single details button');
+ assert.equal(await page.$('[data-shared-register-card] header [aria-label^="Views for "]'),null,'A finance-only share has a single details button');
  assert.match(await expandedText(),/R.575.000[\s›‹]+Shared facility balance · Incl\. VAT/);
  const facilityHeader=await headingText();
  assert.doesNotMatch(await expandedText(),/12 Nov 2026/);

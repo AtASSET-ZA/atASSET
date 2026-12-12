@@ -172,10 +172,13 @@
 }
 @keyframes readingPulse {
   0%, 100% { box-shadow: 0 0 0 0 rgb(22 163 95 / 0%); }
-  50% { box-shadow: 0 0 0 5px rgb(22 163 95 / 20%); }
+  35%, 65% { box-shadow: 0 0 0 6px rgb(22 163 95 / 34%); }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .unitField:not(:focus-within) { animation: readingPulse 2.2s ease-in-out infinite; }
+  .unitField:not(:focus-within),
+  .averageInputs input:is([type=number], [type=text]):enabled:not(:read-only, :focus) {
+    animation: readingPulse 2.2s ease-in-out infinite;
+  }
 }
 .unitField:focus-within {
   outline: 2px solid var(--app-accent, #22694e); outline-offset: -2px;

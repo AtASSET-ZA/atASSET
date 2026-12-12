@@ -3,9 +3,10 @@ import {useEffect,useId,useRef,useState} from 'react';
 import {suggestedDailyUsage,usageToday,validUsageDate,validWorkingDays} from '../../lib/average-usage-math';
 import DateInput from '../DateInput';
 import AssetDetailIcon from './AssetDetailIcon';
+import account from '../../app/account/page.module.css';
 import styles from './AssetAverageUsage.module.css';
 type Usage={mode:string;enabled:boolean;metric:string;reading:number|null;estimated:boolean;baselineValue:number|null;baselineAt:string|null;dailyUsage:number|null;workingDays:number[];yearModel:number|null;events?:{id:string;action:string;reading:number;metric:string;created_at:string}[]};
-const number=(n:number|null)=>n==null?'Not recorded':n.toLocaleString('en-ZA',{maximumFractionDigits:2});
+const number=(n:number|null)=>n==null?'Not recorded':n.toLocaleString('en-ZA',{maximumFractionDigits:4});
 const labels=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
 export default function AssetAverageUsage({assetId}:{assetId:string}) {
   const id=useId(),[usage,setUsage]=useState<Usage|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[success,setSuccess]=useState('');
@@ -13,7 +14,7 @@ export default function AssetAverageUsage({assetId}:{assetId:string}) {
   const [editing,setEditing]=useState(false),[correction,setCorrection]=useState(false),[setup,setSetup]=useState(false);
   const [screen,setScreen]=useState<'reading'|'usage'|'calculator'|'review'>('reading');
   const screenHeading=useRef<HTMLHeadingElement>(null);
-  useEffect(()=>{screenHeading.current?.focus({preventScroll:true});},[screen,editing]);
+  useEffect(()=>{screenHeading.current?.focus({preventScroll:true});},[screen,editing,setup]);
   const endpoint=`/api/asset-register/${encodeURIComponent(assetId)}/average-usage`;
   function fill(data:Usage){setUsage(data);setReading('');setDate(usageToday());setDaily(String(data.dailyUsage??''));setDays(data.workingDays);setServiceDate(data.yearModel&&data.yearModel<new Date().getFullYear()?`${data.yearModel}-01-01`:'');}
   useEffect(()=>{const controller=new AbortController();fetch(endpoint,{cache:'no-store',signal:controller.signal}).then(async r=>{const d=await r.json();if(!r.ok)throw Error(d.error);fill(d);}).catch(e=>{if(!controller.signal.aborted)setError(e.message);});return()=>controller.abort();},[endpoint]);
@@ -27,70 +28,156 @@ export default function AssetAverageUsage({assetId}:{assetId:string}) {
   if(!['hours','km'].includes(usage.metric))return null;
   const active=usage.mode==='average'&&usage.enabled,configured=usage.mode==='average';
   const validReading=reading.trim()!==''&&Number.isFinite(Number(reading))&&Number(reading)>=0&&Number(reading)<1e12&&validUsageDate(date);
-  const valid=validReading&&daily.trim()!==''&&Number(daily)>0&&Number(daily)<=(usage.metric==='hours'?24:10000)&&validWorkingDays(days);
+  const limit=usage.metric==='hours'?24:10000;
+  const valid=validReading&&daily.trim()!==''&&Number(daily)>0&&Number(daily)<=limit&&validWorkingDays(days);
   const suggestion=validReading&&validUsageDate(serviceDate,date)?suggestedDailyUsage(Number(reading),serviceDate,date,days):null;
   const unit=usage.metric==='km'?'kilometres':'hours';
   const workingDays=[1,2,3,4,5,6,0].filter(day=>days.includes(day));
   const overview=active&&!editing;
   function begin(correctOnly:boolean){setCorrection(correctOnly);setScreen('reading');setReading('');setError('');setSuccess('');setEditing(true);}
   function navigate(next:typeof screen){setError('');setScreen(next);}
-  const toggle=<button type="button" role="switch" aria-label="Average usage" aria-checked={active||setup} aria-describedby={!active&&setup?`${id}-pending`:undefined} className={styles.toggle} disabled={busy} onClick={()=>{if(active){void save('pause');}else{setSetup(!setup);setScreen('reading');setError('');setSuccess('');}}}><span className={styles.toggleTrack} aria-hidden="true"><span/></span><span className={styles.toggleLabel}><span>{busy?'Saving…':active||setup?'On':'Off'}</span>{!active&&setup&&<small id={`${id}-pending`}>Not saved yet</small>}</span></button>;
-  const title=screen==='reading'?'Enter a meter reading':screen==='usage'?'How much is it used?':screen==='calculator'?'Estimate from asset age':active?'Check your changes':'Check and turn on';
+  const usable = suggestion !== null && suggestion > 0 && suggestion <= limit;
+  const weekly = number(Number(daily) * days.length);
+  const daySummary = workingDays.join() === '1,2,3,4,5' ? 'Mon – Fri'
+    : workingDays.map(d=>labels[d].slice(0,3)).join(', ');
+  const reminder = <p className={styles.reminder}><AssetDetailIcon kind="info"/>Fuel, maintenance and manual readings replace estimates.</p>;
+  const toggle = <button type="button" role="switch" aria-label="Average usage" aria-checked={active}
+    className={styles.toggle} disabled={busy} onClick={()=>{
+      if (active) void save('pause');
+      else {setSetup(true); navigate('reading'); setSuccess('');}
+    }}>
+    <span className={styles.toggleTrack} aria-hidden="true"><span/></span>
+    {busy?'Saving…':active?'On':'Off'}
+  </button>;
+  const title = screen==='reading' ? (correction?'Correct reading':'Enter a meter reading')
+    : screen==='usage' ? 'Daily usage and working days'
+    : screen==='calculator' ? 'Estimate from asset age' : 'Review settings';
+  function back() {
+    if (screen==='reading') {
+      setEditing(false);
+      setSetup(false);
+      setCorrection(false);
+      setError('');
+    } else navigate(screen==='usage'?'reading':'usage');
+  }
   return <section className={styles.panel} aria-label="Average usage settings">
     {!active&&!setup?<div className={styles.introduction}>
       <div className={styles.switchPanel}>
-        <h4>Keep usage up to date</h4>
+        <h4>Estimate usage automatically</h4>
         {toggle}
-        <p>atASSET estimates {unit} between actual meter readings.</p>
-        <p className={styles.prompt}>Turn on the switch to set your daily average.</p>
+        <p>Use a daily average to estimate {unit} between meter readings.</p>
       </div>
-      <ul className={styles.benefits} aria-label="Why use average usage">
-        <li><AssetDetailIcon kind="trend"/><div><strong>Valuations</strong><span>Keep usage current.</span></div></li>
-        <li><AssetDetailIcon kind="maintenance"/><div><strong>Maintenance</strong><span>Plan services ahead.</span></div></li>
-        <li><AssetDetailIcon kind="share"/><div><strong>Shared assets</strong><span>Keep others informed.</span></div></li>
-      </ul>
-      <div className={styles.priority}>
-        <AssetDetailIcon kind="info"/>
-        <div>
-          <strong>Real readings come first</strong>
-          <p>Fuel, maintenance and manual readings replace the estimate.</p>
-          <p>Future estimates start from the latest reading.</p>
-        </div>
-      </div>
+      {reminder}
     </div>:overview?<>
       <div className={styles.heading}><h4>Usage estimates</h4>{toggle}</div>
       <div className={styles.summary}><div><span>{usage.estimated?'Estimated now':'Actual reading'}</span><strong>{number(usage.reading)} {usage.metric}</strong></div>{usage.baselineAt&&<div><span>Last actual reading</span><strong>{number(usage.baselineValue)} {usage.metric}</strong><small>{new Date(usage.baselineAt).toLocaleDateString('en-ZA',{timeZone:'Africa/Johannesburg'})}</small></div>}</div>
       <p><strong>Daily average:</strong> {number(usage.dailyUsage)} {usage.metric} per working day · {workingDays.map(d=>labels[d].slice(0,3)).join(', ')}.</p>
       <p>Each real meter reading replaces the estimate and becomes the new starting point.</p>
       <div className={styles.actions}><button onClick={()=>begin(true)} disabled={busy}>Correct meter reading</button><button onClick={()=>begin(false)} disabled={busy}>Change average usage</button></div>
-    </>:<form className={styles.form} onSubmit={e=>{e.preventDefault();if(screen==='reading'&&validReading){if(correction)void save('confirm');else navigate('usage');}else if(screen==='usage'&&valid)navigate('review');else if(screen==='review'&&valid)void save('enable');}}>
-      <div className={styles.heading}><h5 ref={screenHeading} tabIndex={-1} className={styles.screenTitle}>{correction?'Correct reading':title}</h5>{toggle}</div>
+    </>:<form className={styles.form} onSubmit={event=>{
+      event.preventDefault();
+      if (screen==='reading' && validReading) {
+        if (correction) void save('confirm');
+        else navigate('usage');
+      } else if (screen==='usage' && valid) navigate('review');
+      else if (screen==='calculator' && usable) {
+        setDaily(String(suggestion));
+        navigate('usage');
+      } else if (screen==='review' && valid) void save('enable');
+    }}>
+      <div className={screen==='usage'?styles.srOnly:styles.intro}>
+        <h5 ref={screenHeading} tabIndex={-1} className={styles.screenTitle}>{title}</h5>
+        {screen==='reading' && <p>{usage.estimated?'Current estimate':'Last saved reading'}: <strong>
+          {number(usage.reading)} {usage.reading!==null && usage.metric}
+        </strong></p>}
+      </div>
       {screen==='reading'&&<>
-        <p className={styles.notice}>{usage.estimated?'Current estimate':'Saved reading'}: <strong>{number(usage.reading)} {usage.metric}</strong></p>
-        <div className={styles.fields}><label htmlFor={`${id}-reading`}>Meter reading ({usage.metric})<input id={`${id}-reading`} type="number" min="0" max="999999999999" step="0.01" inputMode="decimal" required value={reading} onChange={e=>setReading(e.target.value)} placeholder={usage.metric==='hours'?'For example, 14014':'For example, 90000'} disabled={busy}/></label>
-        <label htmlFor={`${id}-date`}>Date recorded<DateInput id={`${id}-date`} aria-label="Date recorded" min="1900-01-01" max={usageToday()} required value={date} onValueChange={setDate} disabled={busy}/></label></div>
-        {configured&&!active&&<button className={styles.suggest} type="button" disabled={busy||!validReading} onClick={()=>void save('confirm')}>Save reading · stay off</button>}
+        <div className={styles.fields}>
+          <label htmlFor={`${id}-reading`}>Meter reading ({usage.metric})
+            <input id={`${id}-reading`} type="number" min="0" max="999999999999" step="0.01" inputMode="decimal"
+              required value={reading} onChange={e=>setReading(e.target.value)}
+              placeholder={usage.metric==='hours'?'For example, 2815':'For example, 90000'} disabled={busy}/>
+          </label>
+          <div className={styles.field}>
+            <label htmlFor={`${id}-date`}>Date recorded</label>
+            <DateInput id={`${id}-date`} aria-label="Date recorded" min="1900-01-01" max={usageToday()}
+              required value={date} onValueChange={setDate} disabled={busy}/>
+          </div>
+        </div>
+        {configured&&!active&&<button className={styles.suggest} type="button" disabled={busy||!validReading}
+          onClick={()=>void save('confirm')}>Save reading · stay off</button>}
       </>}
       {screen==='usage'&&<>
-        <label htmlFor={`${id}-daily`}>{unit==='hours'?'Hours':'Kilometres'} on a typical working day<input id={`${id}-daily`} type="number" min="0.0001" max={usage.metric==='hours'?24:10000} step="0.0001" inputMode="decimal" required value={daily} onChange={e=>setDaily(e.target.value)} placeholder={usage.metric==='hours'?'For example, 8':'For example, 100'} disabled={busy}/></label>
-        <fieldset disabled={busy}><legend>Days this asset is used</legend><div className={styles.days}>{[1,2,3,4,5,6,0].map(day=><label key={day} title={labels[day]}><input type="checkbox" aria-label={labels[day]} checked={days.includes(day)} onChange={e=>setDays(e.target.checked?[...days,day].sort():days.filter(d=>d!==day))}/>{labels[day].slice(0,3)}</label>)}</div>{!days.length&&<small>Choose at least one day.</small>}</fieldset>
-        {valid&&<p className={styles.preview} aria-live="polite">{number(Number(daily))} {usage.metric} × {days.length} working {days.length===1?'day':'days'} = <strong>{number(Number(daily)*days.length)} estimated {usage.metric} per week.</strong></p>}
-        <button className={styles.suggest} type="button" disabled={busy||!days.length} onClick={()=>navigate('calculator')}>Not sure? Estimate from age</button>
+        <div className={styles.fields}>
+          <div className={styles.field}>
+            <label htmlFor={`${id}-daily`}>{unit==='hours'?'Hours':'Kilometres'} per working day</label>
+            <input id={`${id}-daily`} type="number" min="0.0001" max={limit} step="0.0001" inputMode="decimal"
+              required value={daily} onChange={e=>setDaily(e.target.value)}
+              placeholder={usage.metric==='hours'?'For example, 8':'For example, 100'} disabled={busy}/>
+            <button className={styles.suggest} type="button" disabled={busy||!days.length}
+              onClick={()=>navigate('calculator')}>Estimate from asset age</button>
+          </div>
+          <div className={styles.field}>
+            <span>Estimated weekly usage</span>
+            <output className={styles.result} aria-live="polite">
+              <strong>{valid?`${weekly} ${usage.metric}`:'—'}</strong>
+              <span>· {days.length} working {days.length===1?'day':'days'}</span>
+            </output>
+          </div>
+        </div>
+        <fieldset disabled={busy}>
+          <legend>Working days</legend>
+          <div className={styles.days}>{[1,2,3,4,5,6,0].map(day=>
+            <label key={day} title={labels[day]}>
+              <input type="checkbox" aria-label={labels[day]} checked={days.includes(day)}
+                onChange={e=>setDays(e.target.checked?[...days,day].sort():days.filter(d=>d!==day))}/>
+              {labels[day].slice(0,3)}
+            </label>
+          )}</div>
+          {!days.length&&<small>Choose at least one day.</small>}
+        </fieldset>
       </>}
       {screen==='calculator'&&<>
-        <label htmlFor={`${id}-service`}>Date first put to work<DateInput id={`${id}-service`} aria-label="Date first put to work" min="1900-01-01" max={date} value={serviceDate} onValueChange={setServiceDate} disabled={busy}/><small>Based on the model year. Change the date if needed.</small></label>
-        <p>We divide total usage by the working days since this date. This assumes the meter started at zero.</p>
-        {suggestion!==null&&suggestion>0&&suggestion<=(usage.metric==='hours'?24:10000)?<div className={styles.result}><span>Suggested daily average</span><strong>{number(suggestion)} {usage.metric} per working day</strong><span>Use this only if it matches normal use today.</span></div>:<p role="status">{suggestion!==null&&suggestion>(usage.metric==='hours'?24:10000)?'Average too high. Check the date.':'Choose an earlier date.'}</p>}
+        <div className={styles.fields}>
+          <div className={styles.field}>
+            <label htmlFor={`${id}-service`}>Date first put to work</label>
+            <DateInput id={`${id}-service`} aria-label="Date first put to work" min="1900-01-01" max={date}
+              required value={serviceDate} onValueChange={setServiceDate} disabled={busy}/>
+            {serviceDate===`${usage.yearModel}-01-01` && <small>Based on model year. Adjust if needed.</small>}
+          </div>
+          <div className={styles.field}>
+            <span>Suggested daily average</span>
+            <output className={styles.result} aria-live="polite">
+              {usable ? <><strong>{number(suggestion)} {usage.metric}</strong> per working day</>
+                : suggestion!==null&&suggestion>limit?'Average too high. Check the date.'
+                : Number(reading)===0?'A positive meter reading is needed.':'Choose an earlier date.'}
+            </output>
+            <details className={styles.help}>
+              <summary>How is this calculated?</summary>
+              <p>We divide the meter reading by the number of selected working days from the start date up to, but excluding, the reading date.</p>
+            </details>
+          </div>
+        </div>
+        <p className={styles.reminder}><AssetDetailIcon kind="info"/>Use this estimate only if the meter started at zero and usage is still similar.</p>
       </>}
       {screen==='review'&&<>
-        <dl className={styles.review}><div><dt>Starting meter reading</dt><dd>{number(Number(reading))} {usage.metric} · {date.split('-').reverse().join('/')}</dd></div><div><dt>Daily average</dt><dd>{number(Number(daily))} {usage.metric}</dd></div><div><dt>Days in use</dt><dd>{workingDays.map(d=>labels[d].slice(0,3)).join(', ')}</dd></div><div><dt>Estimated per week</dt><dd>{number(Number(daily)*days.length)} {usage.metric}</dd></div></dl>
-        <div className={styles.priority}><strong>Real readings come first</strong><p>Fuel, maintenance and manual readings replace estimates. People with Update usage permission can correct readings.</p></div>
-
+        <dl className={styles.review}>
+          <div><dt>Starting meter reading</dt><dd>{number(Number(reading))} {usage.metric} <time dateTime={date}>· {new Date(date).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'})}</time></dd></div>
+          <div><dt>Daily average</dt><dd>{number(Number(daily))} {usage.metric}</dd></div>
+          <div><dt>Working days</dt><dd>{daySummary}</dd></div>
+          <div><dt>Estimated weekly usage</dt><dd>{weekly} {usage.metric}</dd></div>
+        </dl>
+        {reminder}
         {usage.mode==='tracking'&&usage.enabled&&<p className={styles.notice}>This replaces GPS-based usage estimates. Location tracking stays on.</p>}
       </>}
       <div className={styles.actions}>
-        {screen==='reading'?active&&<button type="button" disabled={busy} onClick={()=>{setEditing(false);setError('');}}>Cancel</button>:<button type="button" disabled={busy} onClick={()=>navigate(screen==='usage'?'reading':'usage')}>Back</button>}
-        {screen==='calculator'?<button className={styles.primary} type="button" disabled={busy||suggestion===null||suggestion<=0||suggestion>(usage.metric==='hours'?24:10000)} onClick={e=>{e.preventDefault();setDaily(String(suggestion));navigate('usage');}}>Use this average</button>:<button type="submit" disabled={busy||(screen==='reading'?!validReading:!valid)}>{busy?'Saving…':screen==='reading'?correction?'Save actual reading':'Next':screen==='usage'?'Review settings':active?'Save changes':'Save and turn on'}</button>}
+        <small role="status">{busy?'Saving…':'Not saved yet'}</small>
+        <button className={account.ghostButton} type="button" disabled={busy} onClick={back}>Back</button>
+        <button className={account.primaryButton} type="submit"
+          disabled={busy||(screen==='reading'?!validReading:screen==='calculator'?!usable:!valid)}>
+          {screen==='reading'?correction?'Save actual reading':'Next':screen==='usage'?'Review settings'
+            :screen==='calculator'?'Use this average':active?'Save changes':'Save and turn on'}
+        </button>
       </div>
     </form>}
     {success&&<p role="status">{success}</p>}{error&&<p className={styles.error} role="alert">{error}</p>}

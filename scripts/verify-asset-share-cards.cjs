@@ -898,12 +898,22 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    await page.waitForSelector(licenceGrid,{visible:true});
    const expected=['Licence status'];
    if (!['Not applicable','Unknown'].includes(status)) {
-     if (status==='Licensed') expected.push('Licence details');
+     expected.push('Licence details');
      if(extra) expected.push(extra);
      expected.push('Notes');
    }
    expected.push('Documents');
    assert.deepEqual(await page.$$eval(licenceGrid+' > button strong',nodes=>nodes.map(n=>n.innerText)),expected);
+   if (status==='Unlicensed' || status==='Deregistered') {
+     await page.click(licenceTile('serialNumber'));
+     await page.waitForSelector(licenceFields,{visible:true});
+     assert.equal(await page.$(licenceFields+' [data-question="licenseRenewalDate"]'),null);
+     assert.equal(await page.$eval(holder,input=>input.value),'Example Farm Ltd');
+     assert.equal(await page.$$eval(licenceFields+' [data-guidance]',nodes=>nodes.length),1);
+     await page.waitForSelector(licenceFields+' [data-question="type"] + label input[data-guidance="pending"]');
+     await page.click(licenceEditor+' button[data-modal-close]');
+     await page.waitForSelector(licenceGrid,{visible:true});
+   }
    if (extra) {
      await page.click(licenceTile(icon));
      await page.waitForSelector(licenceEditor+' fieldset[aria-label="'+extra+'"]',{visible:true});

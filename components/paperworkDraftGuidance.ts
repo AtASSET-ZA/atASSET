@@ -1,3 +1,4 @@
+import {licenceHasDetails,licenceCanRenew} from '../lib/licence-share-readiness';
 import {licenceReview,insuranceReview} from '../lib/paperwork-review';
 import type {PaperworkSection} from '../lib/register-paperwork';
 import type {AssetStatusDraft} from './AssetPaperworkFields';
@@ -8,11 +9,11 @@ export function draftGuidance(section:PaperworkSection,d:AssetStatusDraft):Secti
   const pending=(field:string,caption:string):SectionSummary=>({field,caption,state:'partial'});
   if (section==='license') {
     if (d.licenseStatus==='unknown' || d.licenseStatus==='deregistration_pending') return pending('licenseStatus','Confirm licence status');
-    if (d.licenseStatus==='yes' || d.licenseStatus==='expired') {
+    if (licenceHasDetails(d.licenseStatus)) {
       const review=licenceReview('Licence details',d.licenseStatus,{licenseRenewalDate:d.licenseRenewalDate});
       if (review) return {...review,caption:review.review,state:'complete'};
       if (!d.licenseRegistrationNumber) return pending('licenseRegistrationNumber','Add registration number');
-      if (!d.licenseRenewalDate) return pending('licenseRenewalDate','Add disc expiry date');
+      if (licenceCanRenew(d.licenseStatus) && !d.licenseRenewalDate) return pending('licenseRenewalDate','Add disc expiry date');
     }
   }
   if (section==='insurance') {

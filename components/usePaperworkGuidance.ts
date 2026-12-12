@@ -15,7 +15,6 @@ const candidates:Record<string,string[]>={
   'Valuation, excess & premium':['liabilityLimit','basis'],
   'Group cover':['groupAllocation','assetGroupAmount','group'],
   'Sum insured':['scheduledAmount'],
-  'Licence details':['licenseRegistrationNumber','licenseRenewalDate'],
   'Deregistration details':['deregistrationDate'],
   'Acquisition details':['acquisitionDate','acquisitionCost'],
   'Asset status':['disposition','inUse'],
@@ -28,6 +27,7 @@ const candidates:Record<string,string[]>={
 export function usePaperworkGuidance(editor:RefObject<HTMLDivElement>,topic:string|undefined,
   detail:SectionSummary|undefined,answers:Answers,blocked:boolean) {
   const touched=useRef(false);
+  const licence = topic==='Licence details' || topic==='Deregistration details' || topic==='license';
   useLayoutEffect(()=>{touched.current=false;},[topic]);
   useLayoutEffect(()=>{
     const root=editor.current;
@@ -38,18 +38,21 @@ export function usePaperworkGuidance(editor:RefObject<HTMLDivElement>,topic:stri
     for (const key of keys) {
       const element=fields.find(marker=>marker.dataset.question===key)?.nextElementSibling;
       if (!element || element.tagName==='TEMPLATE') continue;
-      const control=element.querySelector<HTMLElement>('input:enabled:not([type=hidden]),textarea:enabled,select:enabled') ||
+      const control=element.querySelector<HTMLElement>(key==='titleholder' ? 'input[aria-label=Titleholder]:enabled:not([readonly])' : 'input:enabled:not([type=hidden]),textarea:enabled,select:enabled') ||
         element.querySelector<HTMLElement>('button:enabled');
       if (!control || !control.getClientRects().length) continue;
       const value=control instanceof HTMLInputElement ? control.value : answers[key];
       if (!detail.field && value && !['unknown','Unknown','Unsure','To confirm'].includes(value)) continue;
-      const stop=()=>{touched.current=true;delete control.dataset.guidance;};
-      if (control===document.activeElement) {stop();return;}
-      control.dataset.guidance=detail.review?'review':'pending';
+      const stop=()=>{touched.current=!licence;delete control.dataset.guidance;};
+      const show=()=>{control.dataset.guidance=detail.review?'review':'pending';};
+      if (control===document.activeElement) stop();
+      else show();
+      if (licence) control.addEventListener('blur',show);
       control.addEventListener('focus',stop);
       control.addEventListener('pointerdown',stop);
       return ()=>{
         delete control.dataset.guidance;
+        control.removeEventListener('blur',show);
         control.removeEventListener('focus',stop);
         control.removeEventListener('pointerdown',stop);
       };

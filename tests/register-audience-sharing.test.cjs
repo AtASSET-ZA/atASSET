@@ -537,6 +537,7 @@ test('licence questions, summaries, partner eligibility and download rows agree 
     assert.equal(row.Status,licenceLabels[status==='yes' ? 'expired' : status]);
     assert.equal(row.Registration,showRegistration ? registration : undefined);
     assert.equal('Expiry' in row,renewable);
+    assert.equal('Required licence type' in row,renewable || status==='no' || status==='deregistered');
     assert.ok(!Object.hasOwn(row,'Submission date'));
     assert.equal('Application reference' in row,false);
     assert.equal('Reason for deregistration' in row,status==='deregistered');
@@ -601,9 +602,10 @@ test('an expired Landini retains its plate and history through deregistration an
     await assert.rejects(save({licenseNote:'Stale'},expired,'partner','licence'),/Another user/);
     await assert.rejects(save({deregistrationDate:'2026-10-06'},noted),/does not apply/);
     const unlicensed=await save({licenseStatus:'Unlicensed'},noted);
-    await assert.rejects(save({type:'Code 8'},unlicensed,'partner','licence'),/does not apply/);
-    await assert.rejects(save({licenseStatus:'Deregistered',deregistrationDate:'2099-10-05'},unlicensed),/confirmation date/);
-    const staged=await save({licenseStatus:'Deregistered'},unlicensed);
+    await assert.rejects(save({licenseRenewalDate:'2099-01-01'},unlicensed,'partner','licence'),/does not apply/);
+    const updated=await save({type:'Code 8'},unlicensed,'partner','licence');
+    await assert.rejects(save({licenseStatus:'Deregistered',deregistrationDate:'2099-10-05'},updated),/confirmation date/);
+    const staged=await save({licenseStatus:'Deregistered'},updated);
     const confirmed=await save({deregistrationDate:'2026-10-06'},staged,'partner','licence');
     const inactive=await save({licenseStatus:'Not applicable'},confirmed);
     const ownerNote=await save({licenseNote:'Review next year'},inactive);
@@ -617,7 +619,7 @@ test('an expired Landini retains its plate and history through deregistration an
     assert.ok(history.rows.some(r=>r.answers.licenseNote==='Plate checked'));
     assert.equal(history.rows.at(-1).answers.licenseRenewalDate,'');
     assert.equal(history.rows.at(-1).answers.titleholderSameAsOwner,'Yes');
-    assert.equal(history.rows.at(-1).answers.type,'Code 10');
+    assert.equal(history.rows.at(-1).answers.type,'Code 8');
   } finally {await db.close();}
 });
 

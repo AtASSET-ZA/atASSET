@@ -803,10 +803,20 @@ h3:has(+ .overviewHeader > .taskHeader),
   .fields.fields:has(> [data-licence-identity]) > .field {grid-column:span 2;}
   .fields.fields:not(:has(> [data-licence-identity="engineNumber"])) > .field[data-licence-identity] {grid-column:span 3;}
   .fields.fields:not(:has(> [data-question="type"])):has(> [data-licence-identity]) > [data-question="licenseRegistrationNumber"] + .field {grid-column:1/-1;}
+  .fields.fields:has(> [data-licence-identity]):not(:has(> [data-question="licenseRenewalDate"])) > [data-question]:is([data-question="licenseRegistrationNumber"],[data-question="type"]) + .field {grid-column:span 3;}
   .fields > .field[data-licence-identity] {align-content:end;}
 }
 .fields > .field > .holderHeading {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.25rem;font-size:.75rem;font-weight:800;text-transform:uppercase;}
-.holderHeading label {display:flex;letter-spacing:normal;align-items:center;gap:.35rem;font-weight:650;text-transform:none;cursor:pointer;}
-.field .holderHeading input[type=checkbox] {width:1rem !important;height:1rem !important;min-height:0 !important;padding:0;margin:0;accent-color:var(--app-accent,#197458);}
+.holderHeading label {display:flex;position:relative;letter-spacing:normal;align-items:center;gap:.35rem;font-weight:650;text-transform:none;cursor:pointer;}
+.holderHeading label::after {content:"";position:absolute;inset:-.48rem -.35rem;}
+.field .holderHeading input[type=checkbox] {width:1.35rem !important;height:1.35rem !important;cursor:pointer;min-height:0 !important;padding:0;margin:-.175rem 0;accent-color:var(--app-accent,#197458);}
+@media (forced-colors:none) {
+  .field .holderHeading input[type=checkbox]:not(:checked) {
+    appearance:none;
+    border:2px solid var(--app-accent,#197458);
+    border-radius:.3rem;
+    background:transparent;
+  }
+}
 
 .editor[data-overlay] [data-guidance] { animation:none !important; }

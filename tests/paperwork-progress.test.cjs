@@ -26,7 +26,19 @@ test('licence details prompt for a new record and advance once recorded', () => 
     .map(title=>licenceTile(title,'yes',true,answers,context)));
   assert.equal(progress({}).next.title,'Licence details');
   assert.equal(progress({}).percent,50);
-  assert.equal(progress({licenseRegistrationNumber:'CAW 001',licenseRenewalDate:'2099-01-01'}).percent,100);
+  const a={engineNumber:'',registeredOwner:''};
+  for (const [key,value] of Object.entries({licenseRegistrationNumber:'CAW 001',licenseRenewalDate:'2099-01-01',engineNumber:'123',registeredOwner:'Farm',titleholder:'Bank',type:'Code 10'})) {
+    assert.equal(progress(a).next.field,key);
+    a[key]=value;
+  }
+  assert.equal(progress(a).percent,100);
+  for (const status of ['no','deregistered']) {
+    const answers={...a,licenseRenewalDate:'',titleholder:'',titleholderSameAsOwner:'Yes'};
+    delete answers.engineNumber;
+    assert.equal(licenceTile('Licence details',status,true,answers,context).state,'complete');
+    assert.equal(licenceTile('Licence details',status,true,{...answers,type:''},context).field,'type');
+  }
+  assert.equal(progress({...a,licenseRegistrationNumber:'',licenseRenewalDate:'2000-01-01'}).next.field,'licenseRenewalDate');
 });
 
 test('empty licence notes and documents use the optional card style', () => {

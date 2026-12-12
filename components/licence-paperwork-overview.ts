@@ -1,5 +1,5 @@
 import {licenceReview} from '../lib/paperwork-review';
-import {licenceLabels, type LicenceStatus} from '../lib/licence-share-readiness';
+import {licenceCanRenew, licenceLabels, type LicenceStatus} from '../lib/licence-share-readiness';
 import {licenceDisplayDate} from '../lib/licence-summary';
 import type {Answers} from '../lib/register-paperwork';
 import type {SectionSummary, SectionTile} from './PaperworkSectionOverview';
@@ -35,10 +35,18 @@ export function licenceTile(title:LicenceSection,status:LicenceStatus,recorded:b
         return complete(licenceLabels[status]);
       }
       case 'Licence details': {
-        if (!a.licenseRegistrationNumber && !a.licenseRenewalDate && !a.type) return ready('Add registration and disc details');
-        if (!a.licenseRegistrationNumber) return partial('Add the registration number');
-        if (!a.licenseRenewalDate) return partial('Add the disc expiry date');
-        return complete(a.licenseRegistrationNumber+' · '+licenceDisplayDate(a.licenseRenewalDate));
+        const renewable = licenceCanRenew(status);
+        const missing = (field:string, caption:string):SectionSummary => ({...partial(caption),field});
+        if (!a.licenseRegistrationNumber?.trim()) return missing('licenseRegistrationNumber','Add the registration number');
+        if (renewable && !a.licenseRenewalDate) return missing('licenseRenewalDate','Add the disc expiry date');
+        // New asset drafts only expose the registration and disc controls.
+        if (!context.draft) {
+          if (Object.hasOwn(a,'engineNumber') && !a.engineNumber.trim()) return missing('engineNumber','Add the engine number');
+          if (Object.hasOwn(a,'registeredOwner') && !a.registeredOwner.trim()) return missing('registeredOwner','Add the registered owner');
+          if (a.titleholderSameAsOwner!=='Yes' && !a.titleholder?.trim()) return missing('titleholder','Add the titleholder');
+          if (!a.type?.trim()) return missing('type','Add the required licence type');
+        }
+        return complete(a.licenseRegistrationNumber+(renewable ? ' · '+licenceDisplayDate(a.licenseRenewalDate) : ''));
       }
       case 'Deregistration details':
         if (a.deregistrationDate) return complete('Confirmed '+licenceDisplayDate(a.deregistrationDate));

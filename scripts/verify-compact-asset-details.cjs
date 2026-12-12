@@ -1211,7 +1211,29 @@ async function click(page, text) {
     await page.type('fieldset[aria-label="Notes"] textarea','Awaiting owner confirmation');
     await returnToOverview(page,'licence');
     await chooseLicence('Unlicensed');
-    assert.deepEqual(await licenceTileNames(),['Licence status','Notes','Documents']);
+    assert.deepEqual(await licenceTileNames(),['Licence status','Licence details','Notes','Documents']);
+    Object.assign(licenceAnswers,{engineNumber:'',registeredOwner:''});
+    await openPaperwork('license');
+    await openSectionTile(page,'Licence details','licence');
+    const licenceForm='fieldset[aria-label="Licence details"]';
+    assert.equal(await page.$(licenceForm+' [data-paperwork-date]'),null);
+    async function nextInput(key) {
+      const selector=licenceForm+' [data-question="'+key+'"] + * input[data-guidance="pending"]';
+      await page.waitForSelector(selector,{visible:true,timeout:4000});
+      assert.equal(await page.$$eval('[data-asset-paperwork] [data-guidance]',nodes=>nodes.length),1);
+      return selector;
+    }
+    for (const [key,value] of [['licenseRegistrationNumber','CAW 123'],['engineNumber','EN1'],['registeredOwner','Farm']]) {
+      await nextInput(key);
+      await page.type(licenceForm+' [data-question="'+key+'"] + * input',value);
+    }
+    assert.equal(await page.$eval(await nextInput('titleholder'),el=>el.getAttribute('aria-label')),'Titleholder');
+    await page.click(licenceForm+' [data-licence-identity="titleholder"] label');
+    await nextInput('type');
+    await page.type(licenceForm+' [data-question="type"] + * input','Code 10');
+    assert.equal(await page.$(licenceForm+' [data-guidance]'),null);
+    await returnToOverview(page,'licence');
+    assert.equal(licenceAnswers.titleholderSameAsOwner,'Yes');
     licenceAnswers.licenseStatus='Deregistration pending';
     await openPaperwork('license');
     await openSectionTile(page,'Licence status','licence');
@@ -1226,7 +1248,8 @@ async function click(page, text) {
     assert.equal(licenceAnswers.licenseStatus,'Deregistration pending');
     assert.deepEqual(await licenceTileNames(),['Licence status','Notes','Documents']);
     await chooseLicence('Deregistered');
-    assert.deepEqual(await licenceTileNames(),['Licence status','Deregistration details','Notes','Documents']);
+    assert.deepEqual(await licenceTileNames(),['Licence status','Deregistration details','Licence details','Notes','Documents']);
+    assert.equal(await page.$eval('[data-licence-section][data-guidance]',el=>el.dataset.licenceSection),'Deregistration details');
     await openSectionTile(page,'Deregistration details','licence');
     assert.doesNotMatch(await page.$eval('fieldset',el=>el.innerText),/submitted|reference/i);
     assert.match(await page.$eval('fieldset',el=>el.innerText),/Confirmed deregistration date/i);

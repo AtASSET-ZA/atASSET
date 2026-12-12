@@ -242,7 +242,7 @@
 .dialog .editorFooter > button:last-of-type { background: #095338 !important; }
 .dialog .editorFooter > button:last-of-type:hover:not(:disabled) { background: #073f2b !important; }
 @media (max-width: 620px) {
-  .dialog .editorFooter > button { width: 100% !important; }
+  :global(:where(html:not(:has([data-website-canvas])))) .dialog .editorFooter > button { width: 100% !important; }
 }
 @container (max-width: 33rem) {
   .lifetimeRow, .readingPair { grid-template-columns: minmax(0, 1fr); gap: .6rem; }

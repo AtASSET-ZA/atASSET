@@ -14,7 +14,7 @@ import type {ReportRow} from '../../lib/register-audience-report';
 import {hasSharedAssetView, type FinanceView} from '../../lib/finance-summary';
 import FinanceAssetFacts, {type FinanceFactSection} from "../leads/FinanceAssetFacts";
 import LicenceCardHeader from '../leads/LicenceCardHeader';
-import LicenceAssetFacts, {licenceAssetViewFacts} from '../leads/LicenceAssetFacts';
+import LicenceAssetFacts from '../leads/LicenceAssetFacts';
 import type {Audience} from '../../lib/register-paperwork';
 import RoleAssetActions from '../RoleAssetActions';
 import SharedAssetValueDialog from "../leads/SharedAssetValueDialog";
@@ -198,7 +198,7 @@ export default function SharedAssetCards({
     const canManage=(!accounting && !licensing && !finance) || assetActions.length>0;
     const canEdit=Boolean(shareToken && item.assetId && !roleAccess?.readOnly);
     const canUploadPhotos = canEdit && assetActions.includes('addPhotos');
-    const assetViewAvailable=licensing || insurance || !!accounting || Boolean(audienceCard?.finance && hasSharedAssetView(audienceCard.facts,
+    const assetViewAvailable=insurance || !!accounting || Boolean(audienceCard?.finance && hasSharedAssetView(audienceCard.facts,
       Boolean(audienceCard.finance.identity?.length || share.includesPhotos || item.photoUrls.length || canUploadPhotos || item.valueExVat!=null)));
     const financeView=opened===index && assetViewAvailable ? selectedView : 'finance';
     const assetMode=financeView==='asset';
@@ -213,7 +213,7 @@ export default function SharedAssetCards({
         ? (label:string,value:string|number)=>sharedFactEditor(roleAccess.audience,label,audienceCard.actions ?? roleAccess.actions,value)
         : undefined;
       const onEdit = editFact;
-      return section ? <FinanceAssetFacts amounts={audienceCard.finance?.amounts ?? {}} included={included} identity={audienceCard.identity ?? audienceCard.finance?.identity} facts={licensing ? licenceAssetViewFacts(audienceCard.facts) : finance ? audienceCard.facts : audienceCard.facts.filter(([key])=>['Serial / VIN','Registration','Engine number','Year','Usage','Condition'].includes(key))} section={section} editorFor={editorFor} onEdit={onEdit}/>
+      return section ? <FinanceAssetFacts amounts={audienceCard.finance?.amounts ?? {}} included={included} identity={audienceCard.identity ?? audienceCard.finance?.identity} facts={finance ? audienceCard.facts : audienceCard.facts.filter(([key])=>['Serial / VIN','Registration','Engine number','Year','Usage','Condition'].includes(key))} section={section} editorFor={editorFor} onEdit={onEdit}/>
         : <LicenceAssetFacts facts={insurance ? audienceCard.facts.filter(([key])=>key!=='Engine number') : audienceCard.facts} licence={roleAccess.audience==='Licence renewal partner'} editorFor={editorFor} onEdit={onEdit}/>;
     };
     const gap = finance ? audienceCard.gap : undefined;
@@ -268,8 +268,7 @@ export default function SharedAssetCards({
         className={`${assetStyles.assetCardRow} ${sharedStyles.registerRow}`}
       >
         <LeadAssetCard registerLayout expanded={showDetails}
-            header={licensing && audienceCard ? <LicenceCardHeader expanded={showDetails} title={item.title} facts={audienceCard.facts} actions={cardActions}
-                assetPrice={financeView==='asset' ? item.valueExVat!=null && <SharedCardValue finance register value={item.valueExVat} included={included} onToggle={toggleFinanceVat}/> : undefined}/>
+            header={licensing && audienceCard ? <LicenceCardHeader expanded={showDetails} title={item.title} facts={audienceCard.facts} actions={cardActions}/>
               : audienceCard?.finance ? <FinanceCardHeader expanded={showDetails} register view={financeView} included={included} onToggle={toggleFinanceVat} title={item.title} {...audienceCard.finance} position={audienceCard.position}
                   value={item.valueExVat} followUp={gapAction || gap?.caption} actions={cardActions}/>
               : (insurance || (accounting && assetMode)) && audienceCard ? <header className={styles.accountingHeader}>
@@ -356,9 +355,10 @@ export default function SharedAssetCards({
                 });
               }}
               view={financeView}
-              assetView={(finance || licensing || insurance || assetMode) && audienceFacts("asset")}
+              singlePanel={licensing}
+              assetView={(finance || insurance || assetMode) && audienceFacts("asset")}
               financeDetails={accounting && <AccountantAssetIdentity facts={accounting.identity}/>}
-              detailsLabel={assetViewAvailable ? specialist+" details" : undefined}
+              detailsLabel={licensing || assetViewAvailable ? specialist+" details" : undefined}
               accountingLayout={Boolean(accounting || finance)} photoDetailsLabel={accounting || finance ? "Asset details" : undefined}
               details={accounting ? accountingFacts(false) : audienceCard && roleAccess ? audienceFacts(finance ? "finance" : undefined) : <>
                 {enquiry && item.assetId && (enquiry.permissions.loggedProblems || enquiry.access === 'owner') && ['owner','active','read-only'].includes(enquiry.access) && <SharedProblems endpoint={`/api/asset-share-links/${enquiry.token}/assets/${item.assetId}/problems`} assetTitle={item.title} notesOnly canWrite={enquiry.access !== 'read-only'}/>}

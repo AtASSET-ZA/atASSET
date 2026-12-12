@@ -9,7 +9,7 @@ export function isAssetLinkAccess(value: unknown): value is AssetLinkAccess {
 }
 
 /** Expand a sender's explicit choice into the grants enforced by the shared asset workflows. */
-export function assetLinkGrant(audience: Audience | undefined, access: AssetLinkAccess, showAssetValue = false) {
+export function assetLinkGrant(audience: Audience | undefined, access: AssetLinkAccess) {
   const updating = access === 'allow-updating';
   const specialist = audience && specialistActions[audience];
   const finance = audience === 'Financier';
@@ -22,12 +22,10 @@ export function assetLinkGrant(audience: Audience | undefined, access: AssetLink
     maintenanceReports: true,
   });
   const roleActions = specialist && updating
-    ? Object.keys(specialist).filter(key => !['showAssetValue', 'viewDocuments', 'classify', 'books', 'dispose'].includes(key))
+    ? Object.keys(specialist).filter(key => !['viewDocuments', 'classify', 'books', 'dispose'].includes(key))
     : finance ? [...collateralPermissions, 'viewNote'] : audience && updating ? ['upload'] : [];
-  if (audience==='Licence renewal partner' && showAssetValue) roleActions.push('showAssetValue');
   return {
     assetLinkAccess: access,
-    ...(audience==='Licence renewal partner' ? {showAssetValue} : {}),
     permissions,
     roleActions,
     downloadReports: updating,

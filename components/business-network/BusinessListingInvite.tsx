@@ -40,7 +40,6 @@ function BusinessListingInviteForm({ audience, onBackToRecipients, internalRecip
   const titleId = useId();
   const descriptionId = useId();
   const trigger = useRef<HTMLButtonElement>(null);
-  const [showAssetValue,setShowAssetValue] = useState(false);
   const [assetLinkAccess,setAssetLinkAccess] = useState<AssetLinkAccess>('view-only');
   const [step, setStep] = useState<'permissions'|'password'|'message'|'recipient'>('permissions');
   const [busy, setBusy] = useState(false);
@@ -100,7 +99,7 @@ function BusinessListingInviteForm({ audience, onBackToRecipients, internalRecip
         form.set('includePhotos', String(selection.includePhotos));
         if (selection.umbrellaId) form.set('umbrellaId', selection.umbrellaId);
         if (internalRecipient) form.set('internalRecipientId',internalRecipient.id);
-        form.set('details', JSON.stringify({ accessMode: 'signed-in', recipientName: '', recipientEmail: '', hasOpeningMessage: Boolean(message.trim()), request: message.trim() || 'Please open the shared assets.', replyPhone: '', allowReply: Boolean(audience), ...(audience ? {audience,registerName} : {}), assetLinkAccess, ...(audience==='Licence renewal partner' ? {showAssetValue} : {}) }));
+        form.set('details', JSON.stringify({ accessMode: 'signed-in', recipientName: '', recipientEmail: '', hasOpeningMessage: Boolean(message.trim()), request: message.trim() || 'Please open the shared assets.', replyPhone: '', allowReply: Boolean(audience), ...(audience ? {audience,registerName} : {}), assetLinkAccess }));
         form.set('password', protectLink ? password : '');
         response = await fetch('/api/asset-share-links/leads', { method: 'POST', body: form });
       }
@@ -145,7 +144,7 @@ function BusinessListingInviteForm({ audience, onBackToRecipients, internalRecip
       <span>{busy ? 'Preparing enquiry…' : 'Business not listed?'}</span><span aria-hidden="true">+</span>
     </button>}
     {error && !selection && <p role="alert">{error}</p>}
-    {selection && <Dialog licenceValue={audience==='Licence renewal partner' ? {checked:showAssetValue,onChange:setShowAssetValue} : undefined} key={link ? 'delivery' : step === 'message' ? 'message' : step === 'recipient' ? 'review' : step} shareLayout linkSettings={step==='permissions'} onViewOnly={()=>chooseAccess('view-only')} onAllowUpdating={step==='permissions' ? ()=>chooseAccess('allow-updating') : undefined} assetTitle={sendLink && internalRecipient && step === 'permissions' ? `${internalRecipient.name} · ${assetTitle}` : assetTitle} guideLayout={!link && step === 'password'} className={styles.inviteDialog} subheader={!link && (step === 'recipient' || step === 'message') ? <p className={assetStyles.assetLinkSubject}>{assetTitle}</p> : undefined} title={link ? (sendLink ? "Send link" : "Invite a business") : step === 'permissions' ? "Asset link settings" : step === 'password' ? "Protect your asset link" : step === 'message' ? "Add a message" : "Before you share"} titleId={titleId} descriptionId={step === 'permissions' || link ? descriptionId : undefined} closeLabel={sendLink ? "Back to share options" : "Close business invitation"} onClose={close} footer={!link && step === 'password' ? (<div data-access-actions className={`${assetStyles.formActions} ${assetStyles.exportActions} ${assetStyles.quoteTrackingSettingsActions}`}>
+    {selection && <Dialog licensing={audience==='Licence renewal partner'} key={link ? 'delivery' : step === 'message' ? 'message' : step === 'recipient' ? 'review' : step} shareLayout linkSettings={step==='permissions'} onViewOnly={()=>chooseAccess('view-only')} onAllowUpdating={step==='permissions' ? ()=>chooseAccess('allow-updating') : undefined} assetTitle={sendLink && internalRecipient && step === 'permissions' ? `${internalRecipient.name} · ${assetTitle}` : assetTitle} guideLayout={!link && step === 'password'} className={styles.inviteDialog} subheader={!link && (step === 'recipient' || step === 'message') ? <p className={assetStyles.assetLinkSubject}>{assetTitle}</p> : undefined} title={link ? (sendLink ? "Send link" : "Invite a business") : step === 'permissions' ? "Asset link settings" : step === 'password' ? "Protect your asset link" : step === 'message' ? "Add a message" : "Before you share"} titleId={titleId} descriptionId={step === 'permissions' || link ? descriptionId : undefined} closeLabel={sendLink ? "Back to share options" : "Close business invitation"} onClose={close} footer={!link && step === 'password' ? (<div data-access-actions className={`${assetStyles.formActions} ${assetStyles.exportActions} ${assetStyles.quoteTrackingSettingsActions}`}>
             <button type="button" className={assetStyles.secondaryButton} onClick={()=>{setStep('permissions');setAccepted(false);}}>Back</button>
             <button type="button" className={assetStyles.primaryButton} disabled={protectLink && password.length < 8} onClick={()=>setStep(sendLink ? 'message' : 'recipient')}>Continue</button>
           </div>) : undefined}>

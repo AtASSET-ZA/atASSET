@@ -386,6 +386,8 @@ export async function writePaperwork(db:PoolClient,owner:string,assetId:string,a
         if (field.key === 'licenseNote') next.licenseNote = current.answers.licenseNote || '';
         else if (field.key !== 'licenseRegistrationNumber') next[field.key] = '';
       }
+      // Resolve linked names from the live owner on read, never store a second copy.
+      if (next.titleholderSameAsOwner==='Yes') next.titleholder='';
       validateDeregistrationDates(next, answers);
       if (!current.version && current.answers.licenseStatus && next.licenseStatus !== current.answers.licenseStatus &&
           Object.entries(current.answers).some(([key,value]) => key !== 'licenseStatus' && value)) {

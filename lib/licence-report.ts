@@ -8,6 +8,7 @@ export function licenceReportRow(asset: AssetRegisterItem, answers: Answers, dat
   const current: Answers = {...answers,licenseStatus:licenceLabels[status]};
   current.registeredOwner = String(asset.specsJson.registeredOwner ?? asset.specsJson.registered_owner ?? '');
   current.engineNumber = String(asset.specsJson.engineNumber ?? asset.specsJson.engine_number ?? '');
+  if (current.titleholderSameAsOwner==='Yes') current.titleholder=current.registeredOwner;
   const missing = 'Not available';
   const row: Record<string,string|number> = {
     Asset: asset.title, 'Serial / VIN':asset.serialNumber || missing, Make:asset.brandName || missing,
@@ -17,7 +18,7 @@ export function licenceReportRow(asset: AssetRegisterItem, answers: Answers, dat
   if (licenceCanRenew(status)) row.Expiry = licenceShareRenewalDate(asset) || missing;
   for (const field of paperworkFields.license.flat()) {
     if (field.key==='engineNumber' && !assetHasEngine(asset)) continue;
-    if (['licenseStatus','licenseRegistrationNumber','licenseRenewalDate'].includes(field.key) || !visibleQuestion(field,current)) continue;
+    if (['titleholderSameAsOwner','licenseStatus','licenseRegistrationNumber','licenseRenewalDate'].includes(field.key) || !visibleQuestion(field,current)) continue;
     const value = field.key === 'licenseNote' ? asset.specsJson.licenseNote ?? asset.specsJson.license_note : current[field.key];
     row[field.label] = String(value || missing);
   }

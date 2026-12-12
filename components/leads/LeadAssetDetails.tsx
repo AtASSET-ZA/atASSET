@@ -49,7 +49,7 @@ export default function LeadAssetDetails({
   onOpenPhoto,
   details,
   financeDetails,
-  assetView, view="finance",
+  singlePanel=false, assetView, view="finance",
   showGallery = true,
   detailsLabel,
   accountingLayout=false, photoDetailsLabel="Finance details",
@@ -67,7 +67,7 @@ export default function LeadAssetDetails({
   onOpenPhoto: (index: number) => void;
   details: ReactNode;
   financeDetails?: ReactNode;
-  assetView?: ReactNode; view?:FinanceView;
+  singlePanel?:boolean; assetView?: ReactNode; view?:FinanceView;
   showGallery?: boolean;
   detailsLabel?: string;
   accountingLayout?: boolean; photoDetailsLabel?: string;
@@ -154,7 +154,7 @@ export default function LeadAssetDetails({
           )}
         </div>
 
-        {hasMultiplePhotos && !financeDetails && !assetView ? (
+        {hasMultiplePhotos && !financeDetails && !singlePanel && !assetView ? (
           <div
             className={`${assetStyles.previewThumbRow} ${styles.leadPreviewThumbRow}`}
           >
@@ -186,7 +186,7 @@ export default function LeadAssetDetails({
       </div>
 
   );
-  if (assetView) return <div id={id} className={financeLayout.container}>
+  if (singlePanel || assetView) return <div id={id} className={financeLayout.container}>
     <div className={`${assetStyles.assetBody} ${cardLayout.body} ${financeLayout.ownerBody}`} data-gallery={showGallery} data-financier-view={view}>
       {showGallery && <div className={financeLayout.ownerGallery} data-finance-photo>{gallery}</div>}
       <section aria-label={view==='asset' ? 'Asset details' : detailsLabel ?? 'Finance details'} className={`${assetStyles.assetDetailsPanel} ${cardLayout.details} ${financeLayout.viewPanel}`}>

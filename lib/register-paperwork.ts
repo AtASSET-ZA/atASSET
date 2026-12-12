@@ -131,6 +131,8 @@ export const paperworkFields: Record<PaperworkSection, PaperworkField[][]> = {
     {key:'licenseRegistrationNumber', label:'Registration number', licenceStatuses:['yes','expired','no','deregistration_pending','deregistered']},
     {key:'engineNumber', label:'Engine number', licenceStatuses:['yes','expired','no','deregistration_pending','deregistered']},
     {key:'registeredOwner', label:'Owner', licenceStatuses:['yes','expired','no','deregistration_pending','deregistered']},
+    {key:'titleholder', label:'Titleholder', licenceStatuses:['yes','expired','no','deregistration_pending','deregistered']},
+    {key:'titleholderSameAsOwner', label:'Same as owner', options:['Yes','No'], licenceStatuses:['yes','expired','no','deregistration_pending','deregistered']},
     {key:'renewalPending', label:'Renewal application', options:['Awaiting disc','No pending renewal'], licenceStatuses:['yes','expired']},
     {key:'licenseRenewalDate', label:'Licence disc expiry date', type:'date', licenceStatuses:['yes','expired']},
     {key:'type', label:'Licence type', licenceStatuses:['yes','expired']},
@@ -299,7 +301,7 @@ export const specialistActions: Partial<Record<Audience,Record<string,string>>> 
   Insurer:{cover:'Update insurance details',upload:'Upload insurance documents'},
   Financier:{showInsuranceStatus:'Show insurance status',showInsuredAmount:'Show insured amount',showLicenceStatus:'Show licence status',confirmStatus:'Confirm finance status',agreementDetails:'Update agreement details',agreementTerms:'Update agreement terms',security:'Update security details',statement:'Record statement balance',settlement:'Record settlement',release:'Record security release',viewNote:'View finance note',editNote:'Edit finance note',assetIdentity:'Update asset identity',serialNumber:'Update serial / VIN',viewDocuments:'View finance documents',upload:'Upload finance documents',addPhotos:'Add photos'},
   Accountant:{accountingDetails:'Update accounting details',depreciation:'Update depreciation',bookFigures:'Update book figures',disposal:'Update disposal',addPhotos:'Add photos',classify:'Update acquisition and classification',books:'Update value in accounts',dispose:'Record disposal details',upload:'Upload accounting documents'},
-  'Licence renewal partner':{showAssetValue:'Show asset value',assetIdentity:'Update asset identity',yearModel:'Update year model',licence:'Update licence details',upload:'Upload licence documents',serialNumber:'Update serial / VIN',addPhotos:'Add photos'},
+  'Licence renewal partner':{assetIdentity:'Update asset identity',yearModel:'Update year model',licence:'Update licence details',upload:'Upload licence documents',serialNumber:'Update serial / VIN',addPhotos:'Add photos'},
 };
 export function licenceShareActions(value: unknown): string[] {
   if (!Array.isArray(value)) return [];

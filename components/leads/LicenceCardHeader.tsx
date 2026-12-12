@@ -8,12 +8,11 @@ import owner from '../../app/asset-register/page.module.css';
 import card from '../asset-register/SharedAssetCards.module.css';
 import styles from './LicenceCardHeader.module.css';
 
-export default function LicenceCardHeader({expanded, title, facts, actions, assetPrice}: {
+export default function LicenceCardHeader({expanded, title, facts, actions}: {
   expanded: boolean;
   title: string;
   facts: [string, string | number][];
   actions: ReactNode;
-  assetPrice?: ReactNode;
 }) {
   const {Status, Registration, Expiry} = Object.fromEntries(facts);
   const status = parseLicenceStatus(Status) ?? 'unknown';
@@ -32,7 +31,7 @@ export default function LicenceCardHeader({expanded, title, facts, actions, asse
           {registration && <span className={styles.registration}>{!expanded && <AssetDetailIcon kind="registration"/>}Registration <b>{registration}</b></span>}
         </div>
       </div>
-      {assetPrice ?? (licenceCanRenew(status) && <div className={styles.expiry} data-folded={!expanded || undefined}>
+      {(licenceCanRenew(status) && <div className={styles.expiry} data-folded={!expanded || undefined}>
         <AssetDetailIcon kind="year"/>
         <div>
           {expiry === 'Not available' ? <strong>{expiry}</strong> : <time dateTime={String(Expiry)}>{expiry}</time>}

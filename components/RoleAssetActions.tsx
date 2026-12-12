@@ -191,10 +191,10 @@ export default function RoleAssetActions({licenceStatus,token,id,title,assetSubt
       {facilities?.map(facility=><section key={facility.id || facility.name}><h3>{facility.name}</h3>
         <p>Shared facility balance · {rand(financeVatIncluded ? purchaseInclVat(String(facility.balance)) : String(facility.balance))} · {financeVatIncluded ? 'Incl. VAT' : 'Excl. VAT'}</p>
         {facility.date && <p>Statement date · {formatFinanceDate(facility.date)}</p>}</section>)}</LeadActionDialog>}
-    {grant && <SharedIdentityDialog title={title} compactActions initialField={view==='registeredOwner' ? 'registeredOwner' : 'engineNumber'}
+    {grant && <SharedIdentityDialog licenceLayout={isLicence} title={title} compactActions initialField={view==='registeredOwner' ? 'registeredOwner' : 'engineNumber'}
       endpoint={endpoint+'/identity?scope='+view+'&grant='+grant} onDialogChange={onDialogChange}
       onClose={close} onSaved={()=>{close();router.refresh();}}/>}
-    {(isLicence || isFinance) && ['assetIdentity','yearModel','serialNumber'].includes(view) && actions.includes(view) && <SharedIdentityDialog title={title} compactActions
+    {(isLicence || isFinance) && ['assetIdentity','yearModel','serialNumber'].includes(view) && actions.includes(view) && <SharedIdentityDialog licenceLayout={isLicence} title={title} compactActions
       endpoint={endpoint+'/identity'+(identityScope==='assetIdentity' && actions.includes('yearModel') ? '' : '?scope='+identityScope+(isFinance && view==='assetIdentity' && actions.includes('serialNumber') ? '&serial=1' : ''))}
       initialField={identityField} onDialogChange={onDialogChange} onClose={close} onSaved={()=>{close();router.refresh();}}/>}
     {(isLicence || isFinance || isAccounting) && view==='addPhotos' && actions.includes(view) && <SharedAssetContributionDialog

@@ -101,8 +101,7 @@ export async function prepareAssetShare({resolved, params, searchParams, inline 
     const report=await buildAudienceReport(lead.ownerId,scopedIds,audience,new Date().toLocaleDateString('en-CA',{timeZone:'Africa/Johannesburg'}),{...details,includeCardDetails:true,token:params.token,actorId:user?.id,sharedValues:visible});
     const result = entry(<SharedAudienceRegister fullFinance={audience==="Financier" && details?.assetLinkAccess==="allow-updating"} financeExportVersions={audience==="Financier" && details && canDownload
       ? Object.fromEntries(visible.map(asset=>[asset.assetId!,financeExportVersion(details,asset.photoUrls)])) : undefined} groups={groups} report={report}
-      licenceValues={audience==='Licence renewal partner' && details?.roleActions?.includes('showAssetValue')
-        ? visible.map(asset=>asset.valueExVat) : undefined} fieldRules={visible.map(asset=>asset.fieldRules)} readOnly={readOnly}
+      fieldRules={visible.map(asset=>asset.fieldRules)} readOnly={readOnly}
       businessName={businessName} umbrellaName={share.umbrellaName} messages={messages} ids={scopedIds} token={params.token} canDownload={canDownload} includesPhotos={share.includesPhotos} photos={visible.map(asset=>asset.photoUrls)} readOwner={!embedded && user && access!=='owner'?lead.ownerId:undefined} actions={details?.roleActions || []} showFiles={Boolean(details?.roleActions?.includes('viewDocuments') || details?.documentIds?.length || report.documents?.length)}/>);
     if (embedded && audience === 'Licence renewal partner') {
       const registrations = new Map<string,string>();

@@ -123,7 +123,7 @@ test('enquiries allow confirmed WhatsApp-only recipients but restrict reports to
       for (const grant of [read,edit]) {
         assert.ok(!grant.roleActions.includes('showAssetValue'));
         const optedIn=mod.validateLeadDetails({...grant,showAssetValue:true});
-        assert.ok(optedIn.roleActions.includes('showAssetValue'));
+        assert.ok(!optedIn.roleActions.includes('showAssetValue'));
         assert.deepEqual(mod.validateLeadDetails(optedIn),optedIn);
       }
     }

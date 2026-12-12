@@ -204,9 +204,10 @@ export function estimateBalance(data:Pick<RepaymentData,'plan'|'statement'|'firs
   const problem=scheduleIssue(p);
   if (problem) return {issue:problem};
   const statement=data.statement;
-  const useStatement=Boolean(statement.day || statement.amount);
+  // Partially captured statements must never replace the loan schedule.
+  const useStatement=financeDay(statement.day) && financeMoney(statement.amount);
   const base=useStatement ? statement : {day:p.start,amount:p.original};
-  if (!financeDay(base.day) || !financeMoney(base.amount)) return {issue:useStatement ? 'Enter both the lender statement balance and its date.' : 'Enter a dated lender statement or the original loan amount and start date.'};
+  if (!financeDay(base.day) || !financeMoney(base.amount)) return {issue:'Enter a dated lender statement or the original loan amount and start date.'};
   const source=(useStatement ? 'Lender statement' : 'Original loan')+' · '+base.day;
   if (asAt<base.day) return {issue:'Choose a date on or after '+base.day+'.'};
   if ((asAt===base.day && (useStatement || p.due!==base.day && !p.dated.some(row=>row.day===base.day) && p.balloonDate!==base.day)) || Number(base.amount)===0) return {amount:Number(base.amount).toFixed(2),source};
@@ -257,6 +258,11 @@ export function resolvePayments(data:Pick<RepaymentData,'plan'|'automaticInstalm
 
 export function repaymentTermsEstimate(data:Pick<RepaymentData,'plan'|'automaticInstalment'|'statement'|'firstDueConfirmed'>,day:string) {
   const {plan,proposal}=resolvePayments(data,{});
-  const balance=estimateBalance({...data,plan,firstDueConfirmed:data.firstDueConfirmed || !!proposal},day);
-  return {plan,proposal,balance};
+  const inputs={...data,plan,firstDueConfirmed:data.firstDueConfirmed || !!proposal};
+  const balance=estimateBalance(inputs,day);
+  // On the statement date keep the original schedule available for comparison.
+  // Subsequent projections start from the lender's updated balance.
+  const scheduled=data.statement.day===day && financeMoney(data.statement.amount)
+    ? estimateBalance({...inputs,statement:{day:'',amount:''}},day) : undefined;
+  return {plan,proposal,balance,scheduled};
 }

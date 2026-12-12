@@ -48,7 +48,6 @@ export function financeSectionSummary(section: FinanceSection, draft: AssetStatu
         return partial('Enter agreement terms');
       }
       if (context.repayments?.statement.amount && !context.repayments.statement.day) return partial('Add the statement date');
-      if (context.repayments?.statement.day && !context.repayments.statement.amount) return partial('Add the statement balance');
       const original = group ? plan?.original : draft.financeOriginalAmountExVat;
       const rate = group ? plan?.rate : draft.financeInterestRatePercent;
       const caption = [original && rand(original.replace(/\s/g,'')), rate && Number(rate)+'% interest'].filter(Boolean).join(' · ');

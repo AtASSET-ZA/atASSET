@@ -1,13 +1,6 @@
 import { ownFinancePledge } from '../lib/asset-finance-status';
 
 export const financeChoiceCopy: Record<string, {subtitle: string; captions: Record<string, string>}> = {
-  acquired: {
-    subtitle: 'How did the business acquire this asset?',
-    captions: {
-      'Bought outright': 'Paid in full at purchase', 'Bought on finance': 'Purchased under a finance agreement',
-      Leased: 'Used under a lease', Other: 'Acquired another way', Unknown: 'Check the purchase records',
-    },
-  },
   pledged: {
     subtitle: 'Does a lender hold this asset as security for a debt?',
     captions: {Yes: 'A lender holds security', No: 'No current pledge', Unknown: 'Check the lender’s records'},

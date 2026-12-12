@@ -78,7 +78,6 @@ export const paperworkFields: Record<PaperworkSection, PaperworkField[][]> = {
     {key:'financeNote',label:'Finance note'},
     {key:'settled',label:'Confirmed settlement date',type:'date'},
     {key:'released',label:'Security release date',type:'date'},
-    {key:'acquired', label:'Acquisition method', options:['Bought outright','Bought on finance','Leased','Other','Unknown']},
     {key:'pledged', label:'Pledged as security?', options:['Yes','No','Unknown']},
     {key:'securityHolder', label:'Security holder'},
     {key:'securityPurpose', label:pledgeQuestion, options:pledgePurposes},
@@ -324,7 +323,7 @@ export function actionFields(section:PaperworkSection,action:string):string[] {
   }
   if(section==='finance') {
     if(action==='confirmStatus')return ['financeStatus','financeUseReason'];
-    if(action==='agreementDetails')return ['financierName','financeReferenceNumber','acquired'];
+    if(action==='agreementDetails')return ['financierName','financeReferenceNumber'];
     if(action==='agreementTerms')return ['financeOriginalAmountExVat','financeInterestRatePercent','financeTermMonths','financeBalloonPaymentExVat','agreementStart','agreementEnd','paymentFrequency','paymentFrequencyOther','financeMonthlyPaymentExVat','scheduledInstalment','nextPayment'];
     if(action==='security')return ['pledged','securityHolder','securityPurpose','securityPurposeOther','facility','securityAmountBasis','securityAmount'];
     if(action==='statement')return ['financeCurrentOutstandingExVat','balanceDate'];

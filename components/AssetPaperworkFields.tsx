@@ -512,8 +512,7 @@ function PaperworkEditor(props: EditorProps) {
   if (section === 'finance') {
     const active = statusChoice === 'yes';
     const paid = statusChoice === 'paid';
-    const noAgreement = statusChoice === 'no' || statusChoice === 'outright';
-    const securityApplies = active || paid || noAgreement;
+    const securityApplies = active || paid || statusChoice==='no';
     const values = partner ? record.answers : draft;
     const includeTerms = selected('showPaymentTerms',termsChoice ?? [values?.financeOriginalAmountExVat,values?.financeMonthlyPaymentExVat,
       values?.financeInterestRatePercent,values?.financeTermMonths,values?.financeBalloonPaymentExVat,record.answers.agreementEnd,
@@ -629,7 +628,7 @@ function PaperworkEditor(props: EditorProps) {
       });
       if (fields.length) groups.push({
         sharedFinanceTopic: partner ? ({
-          Agreement:'Agreement details', Acquisition:'Agreement details', 'Agreement terms':'Agreement terms',
+          Agreement:'Agreement details', 'Agreement terms':'Agreement terms',
           Security:'Security', Balance:'Balance', 'Finance notes':'Notes',
         } as Record<string,SharedFinanceTopic>)[title] : undefined,
         topic: board ? title as FinanceSection : undefined,
@@ -657,11 +656,10 @@ function PaperworkEditor(props: EditorProps) {
       if (partner && !granted.includes('paymentFrequency')) financeGroup('Agreement terms','nextPayment');
       if (!partner && !(board && ownerContext)) financeGroup('Repayments',...(board ? balanceKeys : []),'paymentFrequency','paymentFrequencyOther',instalment,'nextPayment','financeBalloonPaymentExVat');
     }
-    if (partner && !payments && !coverEditable) financeGroup('Acquisition','acquired');
     if (!board) financeGroup('Balance',...balanceKeys);
     if (active && groupFinance && bulkFinanceControl) financeGroup('Shared facility','groupAssets');
 
-    const securityKeys = partner || (board && securityApplies) ? ['pledged'] : [];
+    const securityKeys = (partner || board) && securityApplies ? ['pledged'] : [];
     if (securityApplies && (pledged || hasRelease || record.saved.released)) {
       securityKeys.push('securityPurpose','securityPurposeOther','securityHolder','facility','securityAmountBasis','securityAmount');
       if (!partner || (partner.action==='security' && granted.includes('released'))) securityKeys.push('released');

@@ -176,7 +176,9 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .unitField:not(:focus-within),
-  .averageInputs input:is([type=number], [type=text]):enabled:not(:read-only, :focus) {
+  .pulseGroup:not(:has(input:focus, textarea:focus, button:focus, [aria-expanded="true"])) [data-pulse="true"]:not(:disabled),
+  .pulseField:enabled:not(:focus, [aria-invalid="true"]),
+  .pulseSelect > button:enabled[aria-expanded="false"]:not(:focus) {
     animation: readingPulse 2.2s ease-in-out infinite;
   }
 }

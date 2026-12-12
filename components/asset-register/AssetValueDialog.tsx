@@ -8,6 +8,7 @@ import layout from '../../app/asset-register/asset-update-refinements.module.css
 import {pricingVatAmount,pricingInputExVat} from '../../lib/pricing-vat';
 import LeadActionDialog from '../leads/LeadActionDialog';
 import styles from './AssetValueDialog.module.css';
+import advancedStyles from './AdvancedSettings.module.css';
 import assetStyles from '../../app/asset-register/page.module.css';
 const money=(v:unknown)=>v===null||v===undefined?'Not saved':new Intl.NumberFormat('en-ZA',{style:'currency',currency:'ZAR',maximumFractionDigits:0}).format(Number(v)).replace(/[,\s]/g,' ');
 type RequestItem={id:string;amount:number|string;reason:string;actor_name:string;status:string;submitted_value:number|string;created_at:string;email_sent_at?:string;email_error?:string;decided_at?:string;decided_by_name?:string;decision_reason?:string};
@@ -58,6 +59,9 @@ export default function AssetValueDialog({endpoint,assetTitle,onClose,onSaved,su
  const replacementReview=view==='replacement'&&!!preview;
  const editingCurrentValue = view === 'override';
  const editingValue = !suggest && (editingCurrentValue || (view === 'replacement' && !preview));
+ const enteredPrice = Number(editingCurrentValue ? amount : replacement);
+ const savedPrice = editingCurrentValue ? savedValues?.value : savedValues?.replacementPrice;
+ const priceChanged = Number.isFinite(enteredPrice) && enteredPrice > 0 && enteredPrice !== savedPrice;
  const inputId = editingCurrentValue ? 'current-value-input' : 'replacement-price-input';
  const inputLabel = editingCurrentValue ? 'New current value' : 'New replacement price';
  const [correctionId,setCorrectionId]=useState(legacyCorrectionId);
@@ -168,7 +172,7 @@ export default function AssetValueDialog({endpoint,assetTitle,onClose,onSaved,su
   </div>
  </div>;
  return <LeadActionDialog title={replacementSuggestion?(manual?'Update replacement price':'Suggest replacement price'):suggest?(manual?'Update manual value':'Suggest current value'):view==='override'?'Change current value':view==='complete'?'Replacement price updated':replacementReview?'Review replacement change':view==='replacement'?'Change replacement price':view==='history'?(initialRequestId?'Value suggestion':'Value history'):view==='review'?'Review suggestion':view==='reset'?'Return to atASSET value':view==='restore'?'Restore previous value':'Manage values'} assetTitle={assetTitle} headerActions={vatSwitch} onClose={()=>{if(!busy)onClose();}} busy={busy} className={`${styles.dialog} ${suggest?styles.suggestionDialog:showValueMenu?styles.manageMenu:editingValue?styles.valueEditor:''}`} footer={footer}>
- <div data-page-scroll-lock ref={bodyRef} className={styles.body} data-value-view={view}>
+ <div data-page-scroll-lock ref={bodyRef} className={`${styles.body} ${editingValue ? advancedStyles.pulseGroup : ''}`} data-value-view={view}>
  {error&&<p role="alert" className={styles.error}>{error}</p>}{notice&&<p role="status">{notice}</p>}
  {!suggest&&!replacementReview&&view!=='menu'&&view!=='history'&&(!editingValue||savedValues)&&<div className={editingValue ? styles.savedPrices : styles.summary}>
   <div><span>Current value · {['override','replacement','complete'].includes(view)?vatLabel:'Excl. VAT'}</span><strong>{summaryMoney(savedValues?.value)}</strong></div>
@@ -221,7 +225,7 @@ export default function AssetValueDialog({endpoint,assetTitle,onClose,onSaved,su
   </div>}
   <div className={styles.field}>
    <label htmlFor={inputId}>{inputLabel}</label>
-   <div className={styles.editorAmount} data-value-input-surface>
+   <div className={styles.editorAmount} data-value-input-surface data-pulse={!busy && !priceChanged}>
     <span aria-hidden="true">R</span>
     <GroupedCurrencyInput id={inputId} aria-label={`${inputLabel} ${valueBasis.toLowerCase().replace('vat', 'VAT')}`}
      placeholder="Enter amount" value={editingCurrentValue ? displayedAmount : displayedReplacement}
@@ -242,7 +246,7 @@ export default function AssetValueDialog({endpoint,assetTitle,onClose,onSaved,su
   </div>
   <label className={styles.field}>
    Reason for change
-   <textarea ref={reasonRef} aria-invalid={reasonInvalid} aria-describedby={reasonInvalid ? 'value-reason-error' : undefined}
+   <textarea data-pulse={priceChanged && reason.trim().length < 3 && !reasonInvalid} ref={reasonRef} aria-invalid={reasonInvalid} aria-describedby={reasonInvalid ? 'value-reason-error' : undefined}
     onBlur={() => setReasonTouched(true)} rows={1} required placeholder={editingCurrentValue ? 'e.g. Recent asset inspection' : 'e.g. Updated dealer quote'} maxLength={1500}
     value={reason} disabled={busy} onChange={event => {setReason(event.target.value); changed();}}/>
    {reasonInvalid && <small id="value-reason-error" className={styles.reasonError}>Add a short reason.</small>}

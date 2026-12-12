@@ -1441,3 +1441,14 @@ test('folded licence cards distinguish renewal windows, missing dates and non-re
     assert.equal(notice('2027-01-12',status), null);
   }
 });
+
+test('licensing management grants are independent of sharing the asset value', () => {
+  const {assetLinkGrant}=load('lib/asset-link-access.ts');
+  for (const showValue of [false,true]) {
+    const grant=access=>assetLinkGrant('Licence renewal partner',access,showValue);
+    const visibility=showValue ? ['showAssetValue'] : [];
+    assert.deepEqual(grant('view-only').roleActions,visibility);
+    assert.deepEqual(grant('allow-updating').roleActions.sort(),
+      [...visibility,'assetIdentity','yearModel','licence','upload','serialNumber','addPhotos'].sort());
+  }
+});

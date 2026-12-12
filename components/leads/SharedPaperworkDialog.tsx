@@ -1,6 +1,7 @@
 'use client';
 
 import {useEffect, useRef, useState} from 'react';
+import type {LicenceSection} from '../licence-paperwork-overview';
 import type {AccountingSection} from '../accounting-paperwork-overview';
 import {useRouter} from 'next/navigation';
 import {SharedPaperworkFields} from '../AssetPaperworkFields';
@@ -16,11 +17,12 @@ type Props = {
   title:string; subtitle?:string; assetId:string; endpoint:string;
   accounting?:{action:string;field?:string;scope?:string}; finance?:{action:string;field?:string};
   licenceDocumentCount?:number; canUploadDocuments:boolean; canDownload:boolean;
+  initialLicenceTopic?:LicenceSection; onLicenceStatus?:(status:string)=>void;
   initialAccountingTopic?:AccountingSection; accountingFlow?:readonly AccountingSection[];
   onDialogChange?:(open:boolean)=>void; onClose:(saved:boolean)=>void;
 };
 
-export default function SharedPaperworkDialog({title,assetId,endpoint,finance,accounting,initialAccountingTopic,accountingFlow,licenceDocumentCount=0,canUploadDocuments,canDownload,onDialogChange,onClose}:Props) {
+export default function SharedPaperworkDialog({title,assetId,endpoint,finance,accounting,initialLicenceTopic,onLicenceStatus,initialAccountingTopic,accountingFlow,licenceDocumentCount=0,canUploadDocuments,canDownload,onDialogChange,onClose}:Props) {
   const router=useRouter();
   const exit = useRef<(()=>void)|null>(null);
   const saved = useRef(false);
@@ -61,6 +63,7 @@ export default function SharedPaperworkDialog({title,assetId,endpoint,finance,ac
           <SharedPaperworkFields section={section} sharedRecord={{finance,accounting,endpoint:endpoint+'/role-paperwork?action='+encodeURIComponent(accounting?.action ?? finance?.action ?? 'licence'),
             setSaving:setBusy,returnToPaperwork:()=>onClose(saved.current),onPersisted:()=>{saved.current=true;if(accounting?.action==='accountingPaperwork')router.refresh();}}}
             accountingOverview={accounting?.action==='accountingPaperwork' ? {documents:documentCount,queuedDocuments:0} : undefined}
+            initialLicenceTopic={initialLicenceTopic} onLicenceStatus={onLicenceStatus}
             initialAccountingTopic={initialAccountingTopic} accountingFlow={accountingFlow} licenceOverview={licenceOverview} documentControls={{[section]:documents}} exitRef={exit} isSavingAssetStatus={busy} footerHost={footer}/>
           </PaperworkHeaderContext.Provider>
         </form>

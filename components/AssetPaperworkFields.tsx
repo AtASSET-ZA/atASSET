@@ -214,7 +214,7 @@ function FinanceOption({title, caption, checked, onChange}: {
   </label>;
 }
 
-type EditorControls = Pick<Props,'documentControls'|'accountingOverview'|'licenceOverview'|'isSavingAssetStatus'|'footerHost'|'exitRef'|'onReturn'> & {accountingFlow?:readonly AccountingSection[]; initialAccountingTopic?:AccountingSection};
+type EditorControls = Pick<Props,'documentControls'|'accountingOverview'|'licenceOverview'|'isSavingAssetStatus'|'footerHost'|'exitRef'|'onReturn'> & {initialLicenceTopic?:LicenceSection; onLicenceStatus?:(status:string)=>void; accountingFlow?:readonly AccountingSection[]; initialAccountingTopic?:AccountingSection};
 type SharedPaperworkRecord = Pick<NonNullable<Props['ownerPaperwork']>, 'returnToPaperwork'|'setSaving'> & {
   endpoint:string; onPersisted:()=>void; accounting?:{action:string;field?:string;scope?:string}; finance?:{action:string; field?:string};
 };
@@ -245,6 +245,8 @@ function PaperworkEditor(props: EditorProps) {
   const licenceBoard = section === 'license' ? ('form' in props ? props.form : props).licenceOverview : undefined;
   const financeSections = partner && !partner.field && ['agreementDetails','agreementTerms','security','editNote'].includes(partner.action);
   const hasBoard = Boolean(financeSections || board || insuranceBoard || accountingBoard || licenceBoard);
+  const licenceEntry = 'initialLicenceTopic' in props ? props.initialLicenceTopic : undefined;
+  const licenceOpened = useRef(false);
   const accountingFlow = 'accountingFlow' in props ? props.accountingFlow : undefined;
   const [chooseTreatment,setChooseTreatment] = useState(false);
   const [discardDestination,setDiscardDestination] = useState<(()=>void) | null>(null);
@@ -902,12 +904,19 @@ function PaperworkEditor(props: EditorProps) {
   if (financeSections && openTopic) groups=groups.filter(group=>group.sharedFinanceTopic===openTopic);
   const documentsGroupData = groups.find(item=>item.title==='Documents');
   if (accountingBoard) groups = groups.filter(group=>group.accountingTopic===openTopic);
+  // Resolve shortcuts against the current server record, not a possibly older share snapshot.
+  useLayoutEffect(()=>{
+    if (!licenceEntry || !record.loaded || licenceOpened.current) return;
+    licenceOpened.current = true;
+    if ('onLicenceStatus' in props && record.saved.licenseStatus) props.onLicenceStatus?.(record.saved.licenseStatus);
+    if (licenceTopics.includes(licenceEntry)) openBoardTopic(licenceEntry);
+  },[licenceEntry,record.loaded,record.saved.licenseStatus]);
   const atOverview = hasBoard && !openTopic;
   function returnToOverview() {
     setPaymentEdits({});
     setBalanceEdit(undefined);
     setAddingGroupLimit(false);
-    if ((financeSections && sharedTopics.length<=1) || accountingFlow?.length===1) { finish(); return; }
+    if (licenceEntry || (financeSections && sharedTopics.length<=1) || accountingFlow?.length===1) { finish(); return; }
     setChooseTreatment(false);
     setStatusSelection(undefined);
     setOpenTopic(undefined);
@@ -936,6 +945,7 @@ function PaperworkEditor(props: EditorProps) {
   }
 
   function cancelStatusChoice() {
+    if (licenceEntry) return finish();
     record.discardChange(licenceBoard ? 'licenseStatus' : 'insuranceStatus');
     setStatusSelection(undefined);
   }
@@ -994,6 +1004,7 @@ function PaperworkEditor(props: EditorProps) {
         try {
           const item = await record.save(overrides, securityOnly ? isSecurityField : undefined);
           if (item) ownerContext?.onSaved(item, securityOnly, section==='insurance' && Boolean(record.answers.groupAssetIds?.includes(',') || record.saved.groupAssetIds?.includes(',')));
+          if (licenceEntry && overrides?.licenseStatus && 'onLicenceStatus' in props) props.onLicenceStatus?.(overrides.licenseStatus);
           sharedRecord?.onPersisted();
         } catch (error) {
           record.setError(error instanceof Error ? error.message : 'Could not save paperwork. Try again.');
@@ -1076,6 +1087,7 @@ function PaperworkEditor(props: EditorProps) {
 
   function exitSection() {
     if (busy || ownerContext?.assetSavePending) return;
+    if (licenceEntry && !loading) return leaveOwnerEditor(finish);
     if (ownerContext && !loading) {
       leaveOwnerEditor(openTopic ? returnToOverview : ownerContext.returnToPaperwork);
       return;

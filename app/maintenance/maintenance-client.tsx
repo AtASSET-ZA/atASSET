@@ -7,6 +7,7 @@ import AssetPickerDetail from '../../components/AssetPickerDetail';
 import CostDetailIcon from '../../components/CostDetailIcon';
 import MaintenanceDetailsCard from '../../components/MaintenanceDetailsCard';
 import { maintenanceLabel } from '../../lib/maintenance-presentation';
+import MaintenanceTriggerChoices from '../../components/MaintenanceTriggerChoices';
 import MaintenanceEntryChoice from '../../components/MaintenanceEntryChoice';
 import umbrellaStyles from '../../components/asset-register/AssetGroupManagerModal.module.css';
 import registerStyles from '../asset-register/page.module.css';
@@ -1610,28 +1611,20 @@ export default function MaintenanceClient({
           <section className={`${styles.formModal} ${styles.maintenanceStepModal} ${styles.schedulingDialog}`}>
             <header className={styles.modalHeader}>
               <div>
-                <h2 id="maintenance-trigger-title">Due by date or usage?</h2>
-                <p>{typeLabel(draft.maintenanceType)} · {selectedAssetLabel(selectedDraftAsset)}</p>
+                <h2 id="maintenance-trigger-title">When is the {draft.maintenanceType} due?</h2>
+                <p>{selectedDraftAsset?.title}</p>
+                {selectedDraftAsset?.meta && <p>{selectedDraftAsset.meta}</p>}
               </div>
               <button className={`${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`} type="button" onClick={closeModal} aria-label="Close maintenance trigger selection" data-modal-close="true">
                 <CloseIcon />
               </button>
             </header>
             <div className={styles.modalDivider} />
-            <div className={styles.maintenanceChoiceBody}>
-              <div className={styles.maintenanceChoiceGrid}>
-                <button className={styles.maintenanceChoiceCard} type="button" onClick={() => chooseTriggerType('date')}>
-                  <span className={styles.maintenanceChoiceIcon} aria-hidden="true"><CostDetailIcon kind="calendar" /></span>
-                  <strong>Specific date</strong>
-                  <small>Choose a due date.</small>
-                </button>
-                <button className={styles.maintenanceChoiceCard} type="button" onClick={() => chooseTriggerType('usage')}>
-                  <span className={styles.maintenanceChoiceIcon} aria-hidden="true"><CostDetailIcon kind="usage" /></span>
-                  <strong>Usage</strong>
-                  <small>Choose a target {usageUnitLabel(selectedDraftAsset?.usageMetric ?? draft.usageMetric)} reading.</small>
-                </button>
-              </div>
-            </div>
+            <MaintenanceTriggerChoices
+              maintenanceType={draft.maintenanceType}
+              usageMetric={selectedDraftAsset?.usageMetric ?? draft.usageMetric}
+              onChoose={chooseTriggerType}
+            />
             <footer className={styles.modalFooter}>
               <button className={styles.secondaryButton} type="button" onClick={() => setModalMode('maintenance-type')}>Back</button>
               <button className={styles.secondaryButton} type="button" onClick={closeModal}>Cancel</button>

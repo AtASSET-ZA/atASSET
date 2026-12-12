@@ -1,5 +1,6 @@
 'use client';
 import { assetDetailLine } from '../lib/asset-display-details';
+import MaintenanceTriggerChoices from './MaintenanceTriggerChoices';
 import MaintenanceEntryChoice from './MaintenanceEntryChoice';
 import { useLeadDialog } from './leads/useLeadDialog';
 import ScheduleDatePicker from '../app/maintenance/ScheduleDatePicker';
@@ -483,7 +484,7 @@ export default function DealerMaintenanceScheduleModal({
         <section className={`${styles.formModal} ${styles.maintenanceStepModal} ${styles.schedulingDialog}`}>
           <header className={styles.modalHeader}>
             <div>
-              <h2 id="dealer-maintenance-trigger-title">Due by date or usage?</h2>
+              <h2 id="dealer-maintenance-trigger-title">When is the {draft.maintenanceType} due?</h2>
               <p>{asset.assetTitle}</p>
               <p>{selectedAssetLabel(asset)}</p>
             </div>
@@ -492,36 +493,15 @@ export default function DealerMaintenanceScheduleModal({
             </button>
           </header>
           <div className={styles.modalDivider} />
-          <div className={styles.maintenanceChoiceBody}>
-            <div className={styles.maintenanceChoiceGrid}>
-              <button
-                className={styles.maintenanceChoiceCard}
-                type="button"
-                onClick={() => {
-                  updateDraft({ triggerType: 'date' });
-                  setScheduleStep(0);
-                  setStep('form');
-                }}
-              >
-                <span className={styles.maintenanceChoiceIcon} aria-hidden="true"><CostDetailIcon kind="calendar" /></span>
-                <strong>Specific date</strong>
-                <small>Choose a due date.</small>
-              </button>
-              <button
-                className={styles.maintenanceChoiceCard}
-                type="button"
-                onClick={() => {
-                  updateDraft({ triggerType: 'usage' });
-                  setScheduleStep(0);
-                  setStep('form');
-                }}
-              >
-                <span className={styles.maintenanceChoiceIcon} aria-hidden="true"><CostDetailIcon kind="usage" /></span>
-                <strong>Usage</strong>
-                <small>Choose a target {usageUnitLabel(asset.usageMetric)} reading.</small>
-              </button>
-            </div>
-          </div>
+          <MaintenanceTriggerChoices
+            maintenanceType={draft.maintenanceType}
+            usageMetric={asset.usageMetric}
+            onChoose={triggerType => {
+              updateDraft({ triggerType });
+              setScheduleStep(0);
+              setStep('form');
+            }}
+          />
           <footer className={styles.modalFooter}>
             <button className={styles.secondaryButton} type="button" onClick={() => setStep('maintenance-type')}>Back</button>
             <button className={styles.secondaryButton} type="button" onClick={dismiss}>Cancel</button>

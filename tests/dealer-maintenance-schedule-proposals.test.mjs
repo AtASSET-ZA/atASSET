@@ -57,8 +57,12 @@ test('empty shared assets stay in My Leads until maintenance exists', () => {
 test('dealer scheduling wizard reuses the owner maintenance flow without the asset picker', () => {
   assert.match(scheduleModal, /from '\.\.\/app\/maintenance\/page\.module\.css'/);
   assert.match(scheduleModal, /<MaintenanceEntryChoice step="type" timing="upcoming"/);
-  assert.match(scheduleModal, />Due by date or usage\?</);
-  assert.match(scheduleModal, /maintenanceChoiceGrid/);
+  assert.match(scheduleModal, />When is the \{draft\.maintenanceType\} due\?</);
+  assert.match(scheduleModal, /<MaintenanceTriggerChoices/);
+  const choices = read('components/MaintenanceTriggerChoices.tsx');
+  assert.match(choices, /maintenanceChoiceGrid/);
+  assert.match(choices, />By date</);
+  assert.match(choices, />By usage</);
   assert.match(scheduleModal, /simpleScheduleDialog/);
   assert.match(scheduleModal, /<ScheduleDatePicker/);
   assert.doesNotMatch(scheduleModal, /label="Assigned to"/);

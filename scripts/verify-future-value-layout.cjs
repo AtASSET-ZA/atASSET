@@ -75,11 +75,33 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
 const page=await browser.newPage();page.on('pageerror',e=>{throw e});
 for(const [width,height] of [[1366,768],[1920,900],[768,740],[390,740]]){
 await page.setViewport({width,height});await page.setContent('<style>*{box-sizing:border-box}body{margin:0;font-family:Arial}'+sheets.join('\n')+'</style><div id="app"></div>');await page.addScriptTag({content:react});await page.addScriptTag({content:reactDOM});await page.addScriptTag({content:'(()=>{'+runtime+'ReactDOM.createRoot(document.getElementById("app")).render(React.createElement(require("fixture").default));})();'});await page.waitForSelector('[role="dialog"]');
+async function checkGlowSpace(selector) {
+  const space=await page.$$eval(selector, controls=>controls.map(control=>{
+    const rect=control.getBoundingClientRect();
+    let gap=Infinity;
+    for(let parent=control.parentElement;parent;parent=parent.parentElement){
+      if(getComputedStyle(parent).overflowX==='visible')continue;
+      const bounds=parent.getBoundingClientRect();
+      gap=Math.min(gap,rect.left-bounds.left,bounds.right-rect.right);
+    }
+    return gap;
+  }));
+  assert.ok(space.length && space.every(px=>px>=14),JSON.stringify({width,selector,space}));
+}
+async function checkReadingSize() {
+  const sizes=await page.$eval('section input',input=>{
+    const size=(node,pseudo)=>getComputedStyle(node,pseudo).fontSize;
+    return [size(document.querySelector('section strong')),size(input),size(input,'::placeholder'),size(input.nextElementSibling),size(document.querySelector('section [aria-live] strong'))];
+  });
+  assert.equal(new Set(sizes).size,1,JSON.stringify({width,sizes}));
+}
 for(const step of [1,2,3,4,'result']){
 await page.evaluate(s=>window.setStep(s),step);await new Promise(r=>setTimeout(r,80));
 const pulsing = await page.$$eval('section *', nodes => nodes.filter(n => getComputedStyle(n).animationDuration === '2.2s').map(n => n.tagName));
 assert.equal(await page.$('h3 svg'),null);
 assert.deepEqual(pulsing,step===1?['BUTTON']:step===3?['SPAN']:[]);
+if(step===1)await checkGlowSpace('[aria-haspopup="listbox"]');
+if(step===2||step===4)await checkGlowSpace('section button[aria-pressed]');
 if(step===1){await page.screenshot({path:'/tmp/future-'+width+'-closed.png'});await page.click('[aria-haspopup="listbox"]');await page.waitForSelector('[role="listbox"]');const r=await page.evaluate(()=>{const a=document.querySelector('[aria-haspopup="listbox"]').getBoundingClientRect(),b=document.querySelector('[role="listbox"]').getBoundingClientRect();return {left:Math.abs(a.left-b.left),width:Math.abs(a.width-b.width),count:document.querySelectorAll('[role="option"]').length}});assert.ok(r.left<2&&r.width<2,JSON.stringify(r));assert.equal(r.count,16);}
 const toggle='[aria-label="Future value VAT display"]';
 if(step==='result'){
@@ -112,6 +134,7 @@ await page.screenshot({path:'/tmp/future-'+width+'-'+step+'.png'});
     await page.click('section button:last-child');
     await page.waitForSelector('section input');
     assert.equal(await page.$eval('section input',n=>getComputedStyle(n).animationDuration),'2.2s');
+    await checkGlowSpace('section input');
     await page.type('section input','7');
     const expected = Math.round(500000*1.07**Math.max(0,2028-new Date().getFullYear()));
     assert.equal(await page.$eval('section p strong:last-child',n=>Number(n.textContent.replace(/\D/g,''))),expected);
@@ -121,12 +144,14 @@ await page.screenshot({path:'/tmp/future-'+width+'-'+step+'.png'});
   if(step===3){
     assert.equal(await page.$eval('section strong:last-child',n=>n.textContent.replace(/\D/g,'')),'8853');
     assert.equal(await page.$eval('section [aria-live] strong',n=>n.textContent.replace(/\D/g,'')),'11853');
+    await checkReadingSize();
     await page.click('section input',{clickCount:3});
     await page.keyboard.type('3.6');
     assert.equal(await page.$eval('section [aria-live] strong',n=>n.textContent.replace(/\D/g,'')),'8857');
     await page.evaluate(()=>window.setMetric('km'));
     await page.waitForFunction(()=>document.querySelector('section h4').textContent.includes('kilometres'));
     assert.match(await page.$eval('section [aria-live] strong',n=>n.textContent),/km$/);
+    await checkReadingSize();
     await page.evaluate(()=>window.setMetric('percent'));
     await page.waitForSelector('section input[max="100"]');
     assert.equal(await page.$eval('section input',n=>n.value),'40');

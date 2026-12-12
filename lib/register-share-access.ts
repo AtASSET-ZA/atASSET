@@ -46,7 +46,7 @@ export async function registerShareAccess(token:string,id:string,action:string, 
 type IdentityAction='serialNumber'|'addPhotos'|'updateAsset'|'assetIdentity'|'yearModel';
 
 export async function specialistIdentityAccess(token:string,id:string,action:IdentityAction) {
-  const scope = await registerShareAccess(token,id,action);
+  const scope = await registerShareAccess(token,id,action,true);
   if (scope.audience !== 'Licence renewal partner' && scope.audience!=='Financier' && !(scope.audience==='Accountant' && action==='addPhotos')) throw new ExternalLeadAccessError('Asset identity permission required.',403);
   return {...scope, assetId:id};
 }

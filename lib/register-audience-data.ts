@@ -343,14 +343,11 @@ export async function buildAudienceReport(owner:string,ids:string[],audience:Aud
   const photoCategories = sharePhotoCategory && scope && !historical
     ? Object.fromEntries(assets.map(asset => [asset.id, assetPhotoCategory(asset)]))
     : undefined;
-  const cardDetails = (audience === 'Accountant' || audience === 'Financier') && scope?.includeCardDetails && !historical
+  const cardDetails = specialistSection[audience] && scope?.includeCardDetails && !historical
     ? Object.fromEntries(assets.map(asset => [asset.id, accountantIdentityFacts(asset)]))
     : undefined;
   const ownership = scope?.includeCardDetails && !historical && specialistSection[audience]
-    ? Object.fromEntries(assets.map(asset => {
-        const identity=assetOwnership(asset);
-        return [asset.id, audience==='Financier' || audience==='Licence renewal partner'
-          ? identity : {registeredOwner:identity.registeredOwner}];
-      })) : undefined;
+    ? Object.fromEntries(assets.map(asset => [asset.id, assetOwnership(asset)]))
+    : undefined;
   return {audience,date,rows,businessName,documents,facilitiesByAsset,photoCategories,cardDetails,ownership,summary:audience==='Financier' ? financeSummaryRows(rows,date,facilities,scope?.includeFinanceFigures!==false) : audience==='Insurer' || audience==='Accountant' ? recordSummaryRows(audience,summary,rows) : summary};
 }

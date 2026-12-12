@@ -24,7 +24,7 @@ export type FinanceView = 'asset' | 'finance';
 // projected record also contains asset details, valuations or shared photos.
 export function hasSharedAssetView(facts:readonly [string,string|number][], hasIdentityOrPhotos:boolean) {
   return hasIdentityOrPhotos || facts.some(([key])=>
-    ['Year','Registration','Serial / VIN','Usage','Condition','Asset valuation excl. VAT',
+    ['Year','Registration','Serial / VIN','Engine number','Usage','Condition','Asset valuation excl. VAT',
       'Replacement price excl. VAT','Insurance status','Licence status'].includes(key) || key.startsWith('Insured for '));
 }
 

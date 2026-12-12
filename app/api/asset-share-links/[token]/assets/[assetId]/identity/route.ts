@@ -26,7 +26,7 @@ function identity(asset: AssetRegisterItem, scope: Scope, allowIdentitySerial:bo
     fields: {
       ...(scope==='registeredOwner' && {registeredOwner:assetOwnership(asset).registeredOwner}),
       ...(scope==='engineNumber' && {engineNumber:assetOwnership(asset).engineNumber}),
-      ...(editIdentity && {title:asset.title}),
+      ...(editIdentity && {title:asset.title,...assetOwnership(asset)}),
       ...(rules.serial && ((editIdentity && allowIdentitySerial) || scope==='serialNumber') && {serialNumber:asset.serialNumber}),
       ...(rules.serial && editIdentity && {brand:asset.brandName, model:asset.modelName}),
       ...(rules.year && editYear && {yearModel:String(asset.yearModel ?? '')}),
@@ -53,7 +53,7 @@ async function handle(request: NextRequest, {params}: Context) {
     const body = writing ? await businessBody(request, 4096) : undefined;
     if (writing) await Promise.all([ensureSharedAssetActivity(),ensureSharingFoundation()]);
     return await withAssetInputTransaction(async client => {
-      if (ownership && writing) await client.query('SELECT id FROM asset_register_items WHERE id=$1 AND user_id=$2 FOR UPDATE',[params.assetId,scope.owner]);
+      if (writing && (ownership || editor==='assetIdentity' || editor==='updateAsset')) await client.query('SELECT id FROM asset_register_items WHERE id=$1 AND user_id=$2 FOR UPDATE',[params.assetId,scope.owner]);
       const asset = await getAssetRegisterItemById(scope.owner, params.assetId, client);
       if (!asset) throw new ExternalLeadAccessError('Asset unavailable.',404);
       await scope.lock(client);

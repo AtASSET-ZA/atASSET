@@ -36,9 +36,9 @@ test('licensing reads live owner and engine, respects clearing and hides dormant
   const previous={registeredOwner:'Old name',engineNumber:'002B'};
   const row=licenceReportRow(asset,previous);
   assert.equal(row['Engine number'],'001A');
-  assert.equal(row['Registered owner'],'Farm Ltd');
+  assert.equal(row['Owner'],'Farm Ltd');
   asset.specsJson.registeredOwner='';
-  assert.equal(licenceReportRow(asset,previous)['Registered owner'],'Not available');
+  assert.equal(licenceReportRow(asset,previous)['Owner'],'Not available');
   assert.equal('Engine number' in licenceReportRow({...asset,equipmentFamilyKey:'trailers'},previous),false);
 });
 

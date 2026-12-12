@@ -28,10 +28,10 @@
 .ownerForm > div > label:only-child {grid-column:1/-1;}
 @media (max-width:560px) {
   :global(:where(html:not(:has([data-website-canvas])))) .ownerForm.ownerForm > div:has(label) {grid-template-columns:repeat(2,minmax(0,1fr)) !important;}
-  .ownerForm label:has(input[name=title]) {grid-column:1/-1;}
-  .ownerForm > div > label, .yearContents > label {padding:.45rem !important;}
-  .ownerForm label > span {font-size:.72rem;}
-  .ownerForm label input {height:2.8rem;}
+  :global(:where(html:not(:has([data-website-canvas])))) .ownerForm label:has(input[name=title]) {grid-column:1/-1;}
+  :global(:where(html:not(:has([data-website-canvas])))) .ownerForm > div > label, :global(:where(html:not(:has([data-website-canvas])))) .yearContents > label {padding:.45rem !important;}
+  :global(:where(html:not(:has([data-website-canvas])))) .ownerForm label > span {font-size:.72rem;}
+  :global(:where(html:not(:has([data-website-canvas])))) .ownerForm label input {height:2.8rem;}
 }
 .ownerForm > div:has(label) {display:grid;gap:.8rem;}
 .ownerForm label input {background:var(--app-surface-soft,#edf6f1);font-weight:650;}

@@ -692,13 +692,13 @@
 .attachedParts li > span { min-width:0; overflow-wrap:anywhere; }
 .attachedParts small { display:block; margin-top:.2rem; color:var(--app-muted, #607168); }
 @media (max-width: 600px) {
-  .providerChoices { grid-template-columns: minmax(0,1fr); gap:.5rem; }
-  .workRowMain { flex-wrap: wrap; }
-  .workRowMain > button { flex-basis: 10rem; padding: .65rem; }
-  .workActions { margin-left: auto; }
-  .workHeading { gap: .4rem; }
-  .workHeading > div { width:100%; justify-content:space-between; }
-  .footer { flex-wrap: wrap; }
+  :global(:where(html:not(:has([data-website-canvas])))) .providerChoices { grid-template-columns: minmax(0,1fr); gap:.5rem; }
+  :global(:where(html:not(:has([data-website-canvas])))) .workRowMain { flex-wrap: wrap; }
+  :global(:where(html:not(:has([data-website-canvas])))) .workRowMain > button { flex-basis: 10rem; padding: .65rem; }
+  :global(:where(html:not(:has([data-website-canvas])))) .workActions { margin-left: auto; }
+  :global(:where(html:not(:has([data-website-canvas])))) .workHeading { gap: .4rem; }
+  :global(:where(html:not(:has([data-website-canvas])))) .workHeading > div { width:100%; justify-content:space-between; }
+  :global(:where(html:not(:has([data-website-canvas])))) .footer { flex-wrap: wrap; }
 }
 
 .saveChoiceModal .scheduleSummary > small {

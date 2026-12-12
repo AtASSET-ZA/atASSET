@@ -864,23 +864,19 @@ export async function PUT(request: NextRequest) {
       condition: normalizeCondition(body.condition),
     });
 
-    await deleteUnreferencedAssetRegisterUploads({
-      userId: session.user.id,
-      uploadIds: removedUploadIds,
-      excludeAssetId: assetId,
-    });
-
-    const [itemWithAlertStatus] = await attachOpenAssetAlerts(session.user.id, [item]);
-
     const usageUserId = getUsageUserId(session);
-    if (usageUserId) {
-      await recordAdminUsageEventSafely({
+    const [[itemWithAlertStatus]] = await Promise.all([
+      attachOpenAssetAlerts(session.user.id, [item]),
+      removedUploadIds.length ? deleteUnreferencedAssetRegisterUploads({
+        userId: session.user.id, uploadIds: removedUploadIds, excludeAssetId: assetId,
+      }) : undefined,
+      usageUserId ? recordAdminUsageEventSafely({
         userId: usageUserId,
         eventType: 'asset_updated',
         eventSource: 'asset-register',
         metadata: { assetId: item.id, kind: item.kind },
-      });
-    }
+      }) : undefined,
+    ]);
 
     return NextResponse.json({ ok: true, item: itemWithAlertStatus ?? item });
   } catch (error) {

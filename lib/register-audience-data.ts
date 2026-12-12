@@ -21,6 +21,7 @@ import {eligibleShareDocuments} from './register-share-documents';
 import {listFinanceAgreements} from './accounting-collaboration';
 import { licenceSummaryRows } from './licence-summary';
 import { getDb } from './db';
+import { assetOwnership } from './shared-ownership';
 import { audienceRow, audienceSummary, specialistSection } from './register-audience-report';
 import {ownerAssetDetails, ownerOverview} from './register-owner-report';
 import type {ReportTopic} from './register-audience-report';
@@ -345,5 +346,11 @@ export async function buildAudienceReport(owner:string,ids:string[],audience:Aud
   const cardDetails = (audience === 'Accountant' || audience === 'Financier') && scope?.includeCardDetails && !historical
     ? Object.fromEntries(assets.map(asset => [asset.id, accountantIdentityFacts(asset)]))
     : undefined;
-  return {audience,date,rows,businessName,documents,facilitiesByAsset,photoCategories,cardDetails,summary:audience==='Financier' ? financeSummaryRows(rows,date,facilities,scope?.includeFinanceFigures!==false) : audience==='Insurer' || audience==='Accountant' ? recordSummaryRows(audience,summary,rows) : summary};
+  const ownership = scope?.includeCardDetails && !historical && specialistSection[audience]
+    ? Object.fromEntries(assets.map(asset => {
+        const identity=assetOwnership(asset);
+        return [asset.id, audience==='Financier' || audience==='Licence renewal partner'
+          ? identity : {registeredOwner:identity.registeredOwner}];
+      })) : undefined;
+  return {audience,date,rows,businessName,documents,facilitiesByAsset,photoCategories,cardDetails,ownership,summary:audience==='Financier' ? financeSummaryRows(rows,date,facilities,scope?.includeFinanceFigures!==false) : audience==='Insurer' || audience==='Accountant' ? recordSummaryRows(audience,summary,rows) : summary};
 }

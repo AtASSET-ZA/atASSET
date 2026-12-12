@@ -529,7 +529,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.evaluate(()=>{
    // The browser fixture uses about:blank. Production serves these controls over HTTPS.
    if (!crypto.randomUUID) crypto.randomUUID=()=> '00000000-0000-4000-8000-000000000001';
-   const props={ids:['empty','saved'],token:'live-licence',report:{audience:'Licence renewal partner',date:'2026-12-01',rows:[
+   const props={ids:['empty','saved'],token:'live-licence',report:{ownership:{saved:{registeredOwner:'Test Farms',engineNumber:'EN009'}},audience:'Licence renewal partner',date:'2026-12-01',rows:[
      {Asset:'Tractor A','Serial / VIN':'Not available',Status:'Not available'},
      {Asset:'Tractor B','Serial / VIN':'VIN-123',Registration:'CAW 123',Status:'Licensed',Expiry:'2027-12-17'}]},
      photos:[[],['/api/asset-register/uploads/photo-a','/api/asset-register/uploads/photo-b']],actions:[],canDownload:false,showFiles:false};
@@ -553,6 +553,8 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  assert.equal(await page.$eval('#asset-saved img',img=>img.getAttribute('src')),'/api/asset-register/uploads/photo-b');
  await selectView('Asset view','Tractor B');
  await page.waitForSelector('#asset-saved '+assetPanel);
+ assert.match(await page.$eval('#asset-saved',el=>el.innerText),/EN009[\s\S]*Test Farms/);
+ assert.equal(await page.$('#asset-saved button[aria-label="Edit Registered owner"]'),null);
  assert.doesNotMatch(await page.$eval('#asset-saved',el=>el.innerText),/VAT|Licence disc expiry/);
  await selectView('Hide details','Tractor B');
  assert.equal(await page.$('#asset-saved '+assetPanel),null);
@@ -847,6 +849,34 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.waitForFunction(()=>Boolean(window.licenceInvite));
  assert.equal(await page.evaluate(()=>window.licenceInvite.assetLinkAccess),'view-only');
  assert.equal(await page.evaluate(()=>window.licenceInvite.audience),'Licence renewal partner');
+ // Only an authorised identity edit can change the shared owner.
+ for (const [audience,action] of [['Accountant','accountingDetails'],['Insurer','cover']]) {
+   for (const readOnly of [true,false]) {
+     await page.evaluate(({audience,action,readOnly})=>{
+       const originalFetch=window.fetch;
+       window.ownerPatch=null;
+       window.fetch=async(url,options)=>{
+         if (!String(url).includes('identity?scope=registeredOwner&grant='+action)) return originalFetch(url,options);
+         if (options?.method==='PATCH') window.ownerPatch=JSON.parse(options.body);
+         return Response.json({fields:{registeredOwner:'Farm Ltd'},kind:'tractor',family:'Tractors',version:'v1'});
+       };
+       ReactDOM.flushSync(()=>window.fixtureRoot.render(React.createElement(require('components/SharedAudienceRegister').default,{
+         key:audience+readOnly,ids:['owner-test'],token:'owner-test',actions:[action],readOnly,photos:[[]],canDownload:false,showFiles:false,
+         report:{audience,date:'2026-12-01',ownership:{'owner-test':{registeredOwner:'Farm Ltd'}},rows:[{Asset:'Tractor',Status:'Insured'}]},
+       })));
+     },{audience,action,readOnly});
+     await click('View details');
+     await page.waitForFunction(()=>document.querySelector('#asset-owner-test')?.innerText.includes('Farm Ltd'),{timeout:5000});
+     const edit='#asset-owner-test button[aria-label^="Edit registered owner" i]';
+     if(readOnly){assert.equal(await page.$(edit),null);continue;}
+     await page.click(edit);
+     await page.waitForSelector('input[name=registeredOwner]',{visible:true,timeout:5000});
+     await page.type('input[name=registeredOwner]',' SA');
+     await click('Save changes');
+     await page.waitForFunction(()=>window.ownerPatch!==null,{timeout:5000});
+     assert.deepEqual(await page.evaluate(()=>window.ownerPatch),{version:'v1',patch:{registeredOwner:'Farm Ltd SA'}});
+   }
+ }
  // The financier views use the owner layout and switch their headline and VAT together.
  await page.evaluate(()=>{
    const row={Asset:'Landini Super 110',Status:'Financed',Financier:'Farm Bank',Agreement:'Not available',Model:'Super 110',Year:2024,Registration:'CAW 001 001',
@@ -855,7 +885,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
      'Asset valuation excl. VAT':470000,'Replacement price excl. VAT':650000,'Valuation date':'2026-11-02T16:32:57.262Z',Make:'Landini','Serial / VIN':'SKB 17','Outstanding balance excl. VAT':285000,'Balance as at':'2026-11-30',
      'Settlement quote amount':280000,'Settlement quote expiry':'2026-12-15'};
    window.fixtureRoot.render(React.createElement(require('components/SharedAudienceRegister').default,{
-     key:'finance-menu',ids:['a1'],token:'fixture',report:{audience:'Financier',rows:[row],date:'2026-12-01'},
+     key:'finance-menu',ids:['a1'],token:'fixture',report:{ownership:{a1:{registeredOwner:'Test Finance Owner',engineNumber:'EN002'}},audience:'Financier',rows:[row],date:'2026-12-01'},
      photos:[['https://photo.test/red.png','https://photo.test/blue.png']],fullFinance:true,actions:['confirmStatus','agreementDetails','agreementTerms','statement','history','serialNumber','viewDocuments','addPhotos','assetIdentity','security','release','editNote','settlement'],canDownload:true,showFiles:true,
    }));
  });
@@ -904,6 +934,8 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.keyboard.press('End');
  await page.keyboard.press('Enter');
  await page.waitForSelector(assetPanel,{visible:true});
+ assert.match(await page.$eval(assetPanel,el=>el.innerText),/EN002[\s\S]*Test Finance Owner/);
+ assert.ok(await page.$('button[aria-label="Edit Registered owner"]'));
  assert.match(await page.$eval('header [aria-label="Asset value"]',el=>el.innerText),/540.500[\s›‹]+Asset value · Incl\. VAT/);
  await selectView('Hide details');
  await selectView('Asset view');
@@ -911,6 +943,8 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await selectView('Hide details');
  await selectView('Finance view');
  await page.waitForSelector(financePanel,{visible:true});
+ assert.match(await page.$eval(financePanel,el=>el.innerText),/Test Finance Owner/);
+ assert.doesNotMatch(await page.$eval(financePanel,el=>el.innerText),/EN002/);
  await selectView('Hide details');
  await page.click('[data-shared-register-card] header button[aria-pressed="true"]');
  for(const width of [390,1440]) {

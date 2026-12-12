@@ -20,7 +20,7 @@ export const specialistSection: Partial<Record<Audience,PaperworkSection>> = {
 type Cell = string | number;
 export type ReportRow = Record<string,Cell>;
 type Row = ReportRow;
-export type AudienceReport = {cardDetails?:Record<string,import('./accountant-card').AccountantIdentityFact[]>;photoCategories?:Record<string,string>;facilitiesByAsset?:Record<string,import('./finance-summary').FacilityBalance[]>;businessName?:string; audience:Audience; date:string; rows:Row[]; summary:Row[]; topics?:ReportTopic[]; documents?:Array<{assetId:string;assetIndex:number;id:string;title:string}>};
+export type AudienceReport = {ownership?:Record<string,import('./shared-ownership').Ownership>;cardDetails?:Record<string,import('./accountant-card').AccountantIdentityFact[]>;photoCategories?:Record<string,string>;facilitiesByAsset?:Record<string,import('./finance-summary').FacilityBalance[]>;businessName?:string; audience:Audience; date:string; rows:Row[]; summary:Row[]; topics?:ReportTopic[]; documents?:Array<{assetId:string;assetIndex:number;id:string;title:string}>};
 export type ReportTopic = {name:'Finance'|'Accounting'|'Insurance'|'Licensing'; rows:Row[]};
 const missing = 'Not available';
 function display(value: unknown): Cell {

@@ -18,6 +18,8 @@ const financeKeys=['financierName','financeReferenceNumber','financeCurrentOutst
 export function liveFinanceAnswers(asset:{specsJson:Record<string,unknown>; financeNote?:string|null; isFinanced?:boolean}):Answers {
   const specs=asset.specsJson;
   const answers:Answers={financeStatus:financeLabels[assetFinanceStatus(asset)],sharedFacility:isGroupFinance(specs.financeType ?? specs.finance_type) ? 'Yes' : 'No'};
+  const type=String(specs.financeType ?? specs.finance_type ?? '');
+  answers.financeType=answers.sharedFacility==='Yes' ? 'bulk_group' : ['asset_specific','asset_specific_finance'].includes(type) ? 'asset_specific' : 'unknown';
   for (const key of financeKeys) {
     const value=key==='financeNote' ? asset.financeNote : specs[key] ?? specs[key.replace(/[A-Z]/g,c=>'_'+c.toLowerCase())];
     answers[key]=String(value ?? '');
@@ -108,6 +110,7 @@ export async function applyLivePaperwork(db:PoolClient,owner:string,id:string,se
     specs.insuredScheduleAmount=next.scheduledAmount || '';
     specs.insuredScheduleVatBasis=next.vatBasis || '';
   }
+  if(section==='finance' && next.financeType && next.financeType!==previous.financeType) pair('financeType',next.financeType);
   if(section==='finance' && next.financeStatus && (next.financeStatus!==previous.financeStatus || next.financeUseReason!==previous.financeUseReason)) {
     const status=normalizeFinanceStatusChoice(next.financeStatus);
     pair('financeStatus',status);

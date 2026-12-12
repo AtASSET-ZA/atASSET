@@ -186,7 +186,7 @@ export async function syncLinkedStatus(db:PoolClient,owner:string,actor:string,s
 
 export async function writePaperwork(db:PoolClient,owner:string,assetId:string,actor:string,section:PaperworkSection,answers:Answers,version:string,
     {lock,action,expected,expectedAssetSite,expectedGroupLimit,membership,authorizeMembers,fullFinance}:WriteOptions) {
-    if (section==='insurance' || section==='finance' && ['financierName','financeReferenceNumber','agreementStart','agreementEnd'].some(key=>Object.hasOwn(answers,key)))
+    if (section==='insurance' || section==='finance' && ['financeType','financierName','financeReferenceNumber','agreementStart','agreementEnd'].some(key=>Object.hasOwn(answers,key)))
       await lockLinkedPaperwork(db,owner,section);
     const asset = await db.query("SELECT id, to_jsonb(asset_register_items)->>'kind' AS kind FROM asset_register_items WHERE user_id=$1 AND id=$2 AND lifecycle_state='active' FOR UPDATE",[owner,assetId]);
     if (!asset.rowCount) throw Error('Asset unavailable.');
@@ -222,13 +222,16 @@ export async function writePaperwork(db:PoolClient,owner:string,assetId:string,a
       const issue=statementDateIssue(answers.balanceDate,current.answers.balanceDate || '');
       if (issue) throw new PaperworkValidationError(issue);
     }
+    const changingCover=section==='finance' && Object.hasOwn(answers,'financeType');
+    if (changingCover && (!fullFinance || action!=='agreementDetails' || current.answers.financeStatus!=='Financed'))
+      throw new PaperworkValidationError('Agreement cover is unavailable for this asset.');
     const updatingStatus=fullFinance && section==='finance' && action==='confirmStatus' && current.answers.sharedFacility!=='Yes';
     if (!updatingStatus && section==='finance' && Object.hasOwn(answers,'financeStatus') && (action!=='confirmStatus' || current.answers.financeStatus!=='Unknown' || current.answers.sharedFacility==='Yes'))
       throw Error('The owner must change an existing finance status.');
     if (section==='finance' && action==='security' && current.answers.pledged==='Yes' && Object.hasOwn(answers,'pledged') && answers.pledged!=='Yes')
       throw Error('Record the security release using the release action.');
     if (section === 'finance' && action && Object.keys(answers).some(key =>
-        !(updatingStatus && (key==='financeStatus' || key==='financeUseReason')) && !financeQuestionApplies(key,current.answers.financeStatus,current.answers.sharedFacility==='Yes',{...current.answers,...answers})))
+        !(changingCover && key==='financeType') && !(updatingStatus && (key==='financeStatus' || key==='financeUseReason')) && !financeQuestionApplies(key,current.answers.financeStatus,current.answers.sharedFacility==='Yes',{...current.answers,...answers})))
       throw Error('The finance status has changed. Reopen the asset to review its available actions.');
     if (section==='finance' && answers.settled && answers.settled!==current.answers.settled &&
         !financeQuestionApplies('settled',current.answers.financeStatus,current.answers.sharedFacility==='Yes'))
@@ -389,6 +392,7 @@ export async function writePaperwork(db:PoolClient,owner:string,assetId:string,a
       answers = next;
     } else if (section === 'finance') {
       const next = {...current.answers,...answers};
+      if (changingCover) next.sharedFacility=next.financeType==='bulk_group' ? 'Yes' : 'No';
       if (updatingStatus) {
         if (answers.financeStatus!=='Not applicable') next.financeUseReason='';
         if (answers.financeStatus!=='Paid off') next.settled='';
@@ -427,7 +431,7 @@ export async function writePaperwork(db:PoolClient,owner:string,assetId:string,a
         } else if (renewedPledge && !Object.hasOwn(answers,field.key)) next[field.key]='';
       }
       if (next.sharedFacility!=='Yes' && (!keepPledge || renewedPledge) && !Object.hasOwn(answers,'facility')) next.facility='';
-      if (next.sharedFacility==='Yes' && ['financierName','financeReferenceNumber','agreementStart','agreementEnd']
+      if (current.answers.sharedFacility==='Yes' && next.sharedFacility==='Yes' && ['financierName','financeReferenceNumber','agreementStart','agreementEnd']
           .some(key=>Object.hasOwn(answers,key) && current.answers[key]!==next[key])) {
         const facility=await readFinanceFacility(owner,assetId,db);
         if (facility.members.length>1 && actor!==owner) {

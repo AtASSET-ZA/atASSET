@@ -224,6 +224,11 @@ export function validateAnswers(section: PaperworkSection, input: unknown): Answ
       result[key]=raw;
       continue;
     }
+    if (section==='finance' && key==='financeType') {
+      if (raw!=='asset_specific' && raw!=='bulk_group' && raw!=='unknown') throw new PaperworkValidationError('Choose agreement coverage.');
+      result[key]=raw;
+      continue;
+    }
     const field = fields.find(item => item.key === key);
     if (!field || typeof raw !== 'string' || raw.length > (key==='coverTerms' ? 64000 : 2000)) throw Error('Invalid paperwork field.');
     const value = raw.trim();

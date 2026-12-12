@@ -345,7 +345,8 @@ function PaperworkEditor(props: EditorProps) {
     setUseReason(financeUseReasons.find(reason=>reason.label===record.saved.financeUseReason)?.value);
   },[sharedStatus,record.loaded,statusChoice,record.saved.financeUseReason]);
   const financeStatusRecorded = Boolean(board?.statusRecorded || statusConfirmed || record.saved.financeStatusConfirmed==='Yes');
-  const groupFinance = partner ? record.answers.sharedFacility==='Yes' : draft?.financeType === 'bulk_group';
+  const coverEditable=partner?.action==='agreementDetails' && record.allowedFields?.includes('financeType') && financeStatus==='Financed';
+  const groupFinance = partner ? (coverEditable ? record.answers.financeType==='bulk_group' : record.answers.sharedFacility==='Yes') : draft?.financeType === 'bulk_group';
   const payments = record.repayments?.shared===groupFinance ? record.repayments : groupFinance ? facilityTerms?.repayments : undefined;
   const sharedTerms=partner && payments && partner.action==='agreementTerms' && !partner.field;
   const termMonths = partner ? record.answers.financeTermMonths || '' : groupFinance ? paymentEdits.term ?? payments?.plan.term ?? '' : draft?.financeTermMonths || '';
@@ -528,11 +529,16 @@ function PaperworkEditor(props: EditorProps) {
             else if (active && value==='paid') {setSettlementDate('');setSettlementOpen(true);}
             else form?.setAssetFinanceStatus(value);
           }}/>;
-        case 'sharedCoverage': return <div className={ui.field}><span>Agreement cover</span><strong>{groupFinance ? 'Shared facility' : 'Asset-specific finance'}</strong></div>;
-        case 'financeType': return form && <AssetChoiceCards singleLine wrapDescriptions subtitle="Check which assets are listed in the agreement." confirmLabel="Save type" className={ui.field} fieldLabel="Agreement cover" label="What does this agreement cover?"
-          value={draft?.financeType ?? ''} options={FINANCE_TYPE_OPTIONS} onChange={value=>{
-            if (value!==draft?.financeType) setPaymentEdits({});
-            form.setAssetFinanceType(value);
+        case 'sharedCoverage': return coverEditable ? control('financeType') : <div className={ui.field}><span>Agreement cover</span><strong>{groupFinance ? 'Shared facility' : 'Asset-specific finance'}</strong></div>;
+        case 'financeType': return (coverEditable || form) && <AssetChoiceCards singleLine wrapDescriptions subtitle="Check which assets are listed in the agreement." confirmLabel="Save type" className={ui.field} fieldLabel="Agreement cover" label="What does this agreement cover?"
+          value={coverEditable ? record.answers.financeType : draft?.financeType ?? ''} options={FINANCE_TYPE_OPTIONS} onChange={value=>{
+            if (coverEditable) {
+              if (value==='bulk_group') setPaymentEdits({});
+              record.change('financeType',value);
+            } else if (form) {
+              if (value!==draft?.financeType) setPaymentEdits({});
+              form.setAssetFinanceType(value);
+            }
           }} placeholder="Choose agreement coverage"/>;
         case 'showPaymentTerms': return <FinanceOption title="Payment terms" caption="Instalments, interest and dates" checked={includeTerms}
           onChange={checked=>ownerPaperwork ? record.change(key,checked?'Yes':'No') : setTermsChoice(checked)}/>;
@@ -651,7 +657,7 @@ function PaperworkEditor(props: EditorProps) {
       if (partner && !granted.includes('paymentFrequency')) financeGroup('Agreement terms','nextPayment');
       if (!partner && !(board && ownerContext)) financeGroup('Repayments',...(board ? balanceKeys : []),'paymentFrequency','paymentFrequencyOther',instalment,'nextPayment','financeBalloonPaymentExVat');
     }
-    if (partner && !payments) financeGroup('Acquisition','acquired');
+    if (partner && !payments && !coverEditable) financeGroup('Acquisition','acquired');
     if (!board) financeGroup('Balance',...balanceKeys);
     if (active && groupFinance && bulkFinanceControl) financeGroup('Shared facility','groupAssets');
 
@@ -1113,7 +1119,7 @@ function PaperworkEditor(props: EditorProps) {
         disabled={sectionBlocked} onClick={exitSection}>Back to sections</button>}
       {((!hasBoard && exitRef) || (hasBoard && loading)) && <button type="button" className={styles.secondaryButton} disabled={busy || ownerContext?.assetSavePending} onClick={exitSection}>Exit</button>}
       {!hasBoard && !sharedEditor && onReturn && <button type="button" className={styles.secondaryButton} disabled={busy} onClick={()=>void navigate(onReturn)}>Back to paperwork</button>}
-      {(sharedTerms || board && ownerContext) && payments && openTopic==='Agreement terms' && !balanceConfirmed && groups.some(group=>group.topic===openTopic) &&
+      {(sharedTerms || board && ownerContext) && payments && openTopic==='Agreement terms' && !balanceConfirmed && groups.some(group=>(sharedTerms ? group.sharedFinanceTopic : group.topic)===openTopic) &&
         <StatementBalanceAction inclusiveDefault={!!partner} data={payments} balanceBasis={balanceVat} disabled={sectionBlocked} onSave={async (version,statement)=>{
           if (sharedTerms) {await saveSharedPayment(version,{kind:'statement',statement});return;}
           const result=await record.saveRepaymentAction(version,{kind:'statement',statement});

@@ -58,7 +58,6 @@ export default function SharedAudienceRegister({fullFinance=false,report,ids,tok
         const keys=actionFields('finance',action);
         return !keys.length || keys.some(key=>financeQuestionApplies(key,String(row.Status),row['Finance type']==='Shared facility',{pledged:pledged?'Yes':'No',released:released || ''}));
       }), ...(!readOnly && canDownload ? ['reports'] : []),
-        ...(!readOnly && actions.includes('agreementTerms') && row.Status==='Financed' && row['Finance type']!=='Shared facility' && Object.hasOwn(row,'Outstanding balance excl. VAT') ? ['repayments'] : []),
         ...(actions.includes('viewDocuments') || report.documents?.some(doc=>doc.assetId===ids[index]) ? ['viewDocuments'] : []),
         ...(row['Finance type']==='Shared facility' && report.facilitiesByAsset?.[ids[index]]?.length ? ['facilityBalance'] : [])]
         : readOnly ? [] : audience==='Accountant' ? actions.filter(action=>{

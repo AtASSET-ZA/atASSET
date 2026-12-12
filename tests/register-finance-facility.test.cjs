@@ -138,6 +138,19 @@ test('confirming a dated estimate records the statement for the individual asset
     await pg.exec(sql('181-finance-repayments'));
     for (const [i,id] of ids.entries()) await client.query('INSERT INTO asset_register_items(id,user_id,title,specs_json) VALUES($1,$2,$3,$4)',[id,'owner','Tractor '+i,
       {financeStatus:'yes',financeType:i===0?'asset_specific':'bulk_group',financeMonthlyPaymentExVat:1000,financeOriginalAmountExVat:12000,financeInterestRatePercent:0}]);
+    // A partner can classify the shared asset without editing the other assets.
+    const changeCover=(type,version,expected,full=true)=>paperwork.savePaperwork('owner',ids[0],'partner','finance',
+      {financeType:type},version,undefined,'agreementDetails',{financeType:expected},undefined,undefined,undefined,undefined,full);
+    await assert.rejects(changeCover('bulk_group','','asset_specific',false),/cover is unavailable/);
+    let revision='',previous='asset_specific';
+    for(const type of ['bulk_group','unknown','asset_specific']){
+      revision=await changeCover(type,revision,previous);
+      const {answers}=await paperwork.readPaperwork('owner',ids[0],'finance',client);
+      assert.equal(answers.financeType,type);
+      assert.equal(answers.sharedFacility,type==='bulk_group'?'Yes':'No');
+      previous=type;
+    }
+    assert.equal((await client.query('SELECT count(*) FROM asset_paperwork_revisions WHERE asset_id<>$1',[ids[0]])).rows[0].count,0);
     const facilities=load('lib/register-finance-facility.ts',overrides);
     const input={assetId:ids[1],specsJson:{financierName:'Fleet lender'}};
     const initial={members:[ids[1]],version:''};

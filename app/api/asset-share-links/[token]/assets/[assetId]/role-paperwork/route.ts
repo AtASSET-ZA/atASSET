@@ -25,7 +25,7 @@ async function handle(request:NextRequest,{params}:Context) {
     const fullFinance=section==='finance' && lead.details?.assetLinkAccess==='allow-updating';
     const release=section==='finance' && action==='security' && lead.details?.roleActions?.includes('release')
       ? await registerShareAccess(params.token,params.assetId,'release') : undefined;
-    const extras=release ? ['released'] : [];
+    const extras=release ? ['released'] : fullFinance && action==='agreementDetails' ? ['financeType'] : [];
     const keys=(board ? accountingEditFields(lead.details?.roleActions) : actionFields(section,action)).concat(extras).filter(fieldVisible);
     const date=request.nextUrl.searchParams.get('bookDate');
     if(date!==null && request.method==='GET') {
@@ -52,12 +52,13 @@ async function handle(request:NextRequest,{params}:Context) {
         if(keys.includes('treatment'))readOnlyKeys.push('specialistTreatment');
       }
       const fields=[...paperworkFields[scope].flat(),...bookFields];
-      const answers=Object.fromEntries(Object.entries(value.answers).filter(([key])=>(keys.includes(key) && ((scope==='license' && key!=='licenseNote') || visibleQuestion(fields.find(field=>field.key===key)!,value.answers)) && (scope!=='finance' || (fullFinance && action==='confirmStatus' && value.answers.sharedFacility!=='Yes') || financeQuestionApplies(key,value.answers.financeStatus,value.answers.sharedFacility==='Yes',value.answers)) || readOnlyKeys.includes(key) || (action==='books' && key==='treatment')) && !(value.answers.sharedFacility==='Yes' && key==='financeCurrentOutstandingExVat') && !(value.answers.listing==='Under a group' && key==='insuredValueExVat')));
+      const answers=Object.fromEntries(Object.entries(value.answers).filter(([key])=>(key!=='financeType' && keys.includes(key) && ((scope==='license' && key!=='licenseNote') || visibleQuestion(fields.find(field=>field.key===key)!,value.answers)) && (scope!=='finance' || (fullFinance && action==='confirmStatus' && value.answers.sharedFacility!=='Yes') || financeQuestionApplies(key,value.answers.financeStatus,value.answers.sharedFacility==='Yes',value.answers)) || readOnlyKeys.includes(key) || (action==='books' && key==='treatment')) && !(value.answers.sharedFacility==='Yes' && key==='financeCurrentOutstandingExVat') && !(value.answers.listing==='Under a group' && key==='insuredValueExVat')));
       if (scope==='insurance' && answers.coverTerms) {
         const terms=coverTerms(answers.coverTerms);
         answers.coverTerms=JSON.stringify(terms.filter(term=>term.scope!=='Group'));
         answers.ownerManagedCovers=JSON.stringify(terms.filter(term=>term.scope==='Group').map(term=>term.cover));
       }
+      if (keys.includes('financeType')) answers.financeType=value.answers.financeType;
       const repayments=fullFinance && showFigures && value.answers.financeStatus==='Financed' && value.answers.sharedFacility!=='Yes' &&
         ['agreementDetails','agreementTerms'].includes(action) && lead.details?.roleActions?.includes('agreementTerms')
         ? await (await import('../../../../../../../lib/finance-repayments-db')).readSharedRepayments(owner,params.assetId,{actor:user.id,lock}) : undefined;

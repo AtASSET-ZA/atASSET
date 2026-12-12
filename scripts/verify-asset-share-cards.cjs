@@ -1048,13 +1048,16 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await click('Manage');
  await page.waitForSelector(licenceGrid);
  assert.deepEqual(await page.$$eval(licenceGrid+' button strong',els=>els.map(e=>e.textContent).sort()),
-   ['Agreement details','Agreement terms','Documents','Finance status','Notes','Outstanding balance','Photos','Repayments','Reports','Security','Update asset']);
+   ['Agreement details','Agreement terms','Documents','Finance status','Notes','Outstanding balance','Photos','Reports','Security','Update asset']);
  assert.deepEqual(await page.$$eval(licenceGrid+' button strong',els=>els.map(e=>e.textContent)),
-   ['Update asset','Photos','Reports','Finance status','Agreement details','Agreement terms','Repayments','Outstanding balance','Security','Notes','Documents']);
- assert.equal(await page.$$eval(licenceGrid+' button small',els=>els.filter(e=>e.textContent).length),11);
+   ['Update asset','Photos','Reports','Finance status','Agreement details','Agreement terms','Outstanding balance','Security','Notes','Documents']);
+ assert.equal(await page.$$eval(licenceGrid+' button small',els=>els.filter(e=>e.textContent).length),10);
  await page.evaluate(()=>{
    const originalFetch=window.fetch;
    window.fetch=async(url,options)=>{
+     if (String(url).includes('/assets/a1/identity?scope=assetIdentity&serial=1')) {
+       return Response.json({version:'1',kind:'tractor',fields:{title:'Farm tractor',serialNumber:'ABC',brand:'Landini',model:'Super 110'}});
+     }
      if (String(url).endsWith('/assets/a1/repayments')) {
        if(options?.method==='PUT') {window.savedRepayment=JSON.parse(options.body);return Response.json({saved:true});}
        return Response.json({version:'partner-v1',shared:false,needsFacility:false,agreed:null,firstDueConfirmed:true,
@@ -1070,13 +1073,19 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
          financeTermMonths:'12',agreementStart:'2026-01-01',agreementEnd:'2027-01-01',financeBalloonPaymentExVat:'0'};
        return Response.json({version:'1',answers,allowedFields:Object.keys(answers),repayments:await (await window.fetch('/assets/a1/repayments')).json()});
      }
+     if (String(url).endsWith('/role-paperwork?action=agreementDetails') && options?.method==='PUT') window.savedCover=JSON.parse(options.body);
      if (String(url).endsWith('/role-paperwork?action=agreementDetails')) return Response.json({
        repayments:await (await window.fetch('/assets/a1/repayments')).json(),
-       version:'1',answers:{financeStatus:'Financed',sharedFacility:'No',financierName:'Farm Bank'},
-       allowedFields:['financierName','financeReferenceNumber','acquired']});
+       version:'1',answers:{financeStatus:'Financed',sharedFacility:'No',financeType:window.savedCover?.answers.financeType || 'asset_specific',financierName:'Farm Bank'},
+       allowedFields:['financeType','financierName','financeReferenceNumber','acquired']});
      return originalFetch(url,options);
    };
  });
+ await click('Update asset');
+ await page.waitForSelector('[role=dialog] input[name=serialNumber]');
+ assert.equal(await page.$eval('[role=dialog] button[type=submit]',button=>button.textContent),'Save changes');
+ await click('Cancel');
+ await page.waitForSelector(licenceGrid,{visible:true});
  await click('Reports');
  await page.waitForSelector('[data-download-dialog]');
  assert.deepEqual(await page.$$eval('[data-download-option] strong',els=>els.map(e=>e.textContent)),['Asset valuation','Depreciation log']);
@@ -1090,12 +1099,10 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await click('Agreement terms');
  await page.waitForSelector('fieldset[aria-label="Agreement terms"] [aria-label="Estimates"]');
  await page.waitForSelector('button[aria-label="Balloon payment"]');
- await page.click('button[aria-label="Back to finance management"]');
- await page.waitForSelector(licenceGrid,{visible:true});
- await click('Repayments');
+
  await page.waitForSelector('[role="dialog"] [aria-label="Estimates"]');
  await page.waitForSelector('[role=switch][aria-label="Correct outstanding balance"]:enabled');
- await click('Record statement balance');
+ await click('Enter correct balance');
  await page.waitForSelector('button[aria-label="Close statement balance"]',{visible:true});
  assert.match(await page.$eval('button[aria-label="Close statement balance"]',button=>button.closest('[role=dialog]').textContent),/Statement date/);
  await click('Cancel');
@@ -1106,6 +1113,13 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await click('Agreement details');
  await page.waitForSelector('fieldset[aria-label="Agreement"]',{visible:true});
  assert.equal(await page.$('fieldset[aria-label="Security"]'),null);
+ await click('This asset only');
+ await page.waitForSelector('button[title="Several assets"]');
+ await page.click('button[title="Several assets"]');
+ await click('Save type');
+ await click('Save');
+ await page.waitForFunction(()=>window.savedCover?.answers.financeType==='bulk_group');
+ assert.equal(await page.evaluate(()=>window.savedCover.expected.financeType),'asset_specific');
  // Empty finance galleries keep the landscape frame and honour photo permissions.
  await page.evaluate(()=>{
    const row={Asset:'Settled tractor',Status:'Paid off','Confirmed settlement date':'2026-10-31',Financier:'Farm Bank',Agreement:'Not available',

@@ -1,6 +1,5 @@
 'use client';
 import SharedLiveReports from './asset-register/SharedLiveReports';
-import SharedRepaymentsDialog from './leads/SharedRepaymentsDialog';
 import type {FacilityBalance} from '../lib/finance-summary';
 import {purchaseInclVat} from '../lib/accounting-paperwork';
 import {rand,formatFinanceDate} from '../lib/finance-repayments';
@@ -40,7 +39,6 @@ const financeGroups = [
   {label:'Finance status',description:'Confirm finance status',icon:'status',tone:'amber',actions:['confirmStatus']},
   {label:'Agreement details',description:'Financier & reference',icon:'details',tone:'purple',actions:['agreementDetails']},
   {label:'Agreement terms',description:'Amount, interest & term',icon:'finance',tone:'purple',actions:['agreementTerms']},
-  {label:'Repayments',description:'Instalments & schedule',icon:'calculator',tone:'blue',actions:['repayments']},
   {label:'Outstanding balance',description:'Balance & statement date',icon:'finance',tone:'blue',actions:['statement','facilityBalance']},
   {label:'Security',description:'Pledge & security holder',icon:'release',tone:'green',actions:['security','release']},
   {label:'Notes',description:'Manage finance notes',icon:'details',actions:['editNote','viewNote']},
@@ -153,8 +151,6 @@ export default function RoleAssetActions({token,id,title,assetSubtitle,financeVa
       {facilities?.map(facility=><section key={facility.id || facility.name}><h3>{facility.name}</h3>
         <p>Shared facility balance · {rand(financeVatIncluded ? purchaseInclVat(String(facility.balance)) : String(facility.balance))} · {financeVatIncluded ? 'Incl. VAT' : 'Excl. VAT'}</p>
         {facility.date && <p>Statement date · {formatFinanceDate(facility.date)}</p>}</section>)}</LeadActionDialog>}
-    {isFinance && view==='repayments' && actions.includes(view) && <SharedRepaymentsDialog endpoint={endpoint+'/repayments'} title={title}
-      vatIncluded canRecordBalance={actions.includes('statement')} onClose={close} onSaved={()=>{close();router.refresh();}}/>}
     {(isLicence || isFinance) && ['assetIdentity','yearModel','serialNumber'].includes(view) && actions.includes(view) && <SharedIdentityDialog title={title} compactActions
       endpoint={endpoint+'/identity'+(identityScope==='assetIdentity' && actions.includes('yearModel') ? '' : '?scope='+identityScope+(isFinance && view==='assetIdentity' && actions.includes('serialNumber') ? '&serial=1' : ''))}
       initialField={identityField} onDialogChange={onDialogChange} onClose={close} onSaved={()=>{close();router.refresh();}}/>}
@@ -168,7 +164,7 @@ export default function RoleAssetActions({token,id,title,assetSubtitle,financeVa
       licenceDocumentCount={licenceDocumentCount} canUploadDocuments={canUploadDocuments} canDownload={canDownload}
       onClose={saved=>{close();if(saved)router.refresh();}}/>}
     {isFinance && view==='statement' && actions.includes('statement') && <SharedStatementDialog vatIncluded title={title} endpoint={endpoint} onClose={close} onSaved={()=>router.refresh()}/>}
-    {section && view!=='reports' && view!=='statement' && section!=='accounting' && section!=='license' && actions.includes(view) && !['files','history','upload','assetIdentity','yearModel','serialNumber','addPhotos','viewDocuments','viewNote','facilityBalance','repayments'].includes(view) && <RegisterPaperworkDialog asset={{id,title}} subtitle={assetSubtitle} section={section}
+    {section && view!=='reports' && view!=='statement' && section!=='accounting' && section!=='license' && actions.includes(view) && !['files','history','upload','assetIdentity','yearModel','serialNumber','addPhotos','viewDocuments','viewNote','facilityBalance'].includes(view) && <RegisterPaperworkDialog asset={{id,title}} subtitle={assetSubtitle} section={section}
       share={{token,action:view,field:direct?.paperworkKey}} canUploadDocuments={canUploadDocuments} canDownload={canDownload} onClose={close} onSaved={()=>{close();router.refresh();}}/>}
   </>, document.body)}
   </>;

@@ -1,8 +1,6 @@
 'use client';
 import {useEffect,useId,useRef,useState} from 'react';
 import LeadActionDialog from './LeadActionDialog';
-import AssetConditionPicker from '../AssetConditionPicker';
-import {stockConditionOptions,propertyConditionOptions} from '../../lib/asset-field-rules';
 import AssetDetailsFields from '../AssetDetailsFields';
 import AssetFlowProgress from '../asset-register/AssetFlowProgress';
 import {identityLabels,type IdentityField} from '../../lib/shared-fact-editor';
@@ -10,8 +8,8 @@ import layout from '../../app/asset-register/asset-update-refinements.module.css
 import styles from '../../app/asset-register/page.module.css';
 import css from './SharedIdentityDialog.module.css';
 
-type Fields = Partial<Record<IdentityField|'usage'|'condition',string>>;
-type Identity = {fields:Fields; version:string; kind:string; family:string;metric?:string};
+type Fields = Partial<Record<IdentityField,string>>;
+type Identity = {fields:Fields; version:string; kind:string; family:string};
 const kindLabels:Record<string,string> = {equipment:'Equipment',tractor:'Equipment',vehicle:'Vehicle',property:'Land & Property',tools:'Tools',
   boat:'Boat',stock:'Stock',manual:'Contents & electronics',other:'Other'};
 
@@ -48,12 +46,9 @@ export default function SharedIdentityDialog({title,endpoint,initialField,compac
     form.current?.querySelector<HTMLInputElement>(target)?.focus();
   },[identity,initialField,yearSlide]);
   const hasYear = Object.hasOwn(fields,'yearModel');
-  const hasUsage=Object.hasOwn(fields,'usage');
-  const hasCondition=Object.hasOwn(fields,'condition');
-  const hasDetails=hasYear || hasUsage || hasCondition;
-  const guided = !initialField && hasDetails;
+  const guided = !initialField && hasYear;
   const hasNext = guided && !yearSlide;
-  const patch = Object.fromEntries(Object.entries(fields).filter(([key,value])=>value.trim()!==identity?.fields[key as keyof Fields]));
+  const patch = Object.fromEntries(Object.entries(fields).filter(([key,value])=>value.trim()!==identity?.fields[key as IdentityField]));
   async function save() {
     if (!identity || saving || !Object.keys(patch).length) return;
     setError('');setSaving(true);
@@ -64,7 +59,7 @@ export default function SharedIdentityDialog({title,endpoint,initialField,compac
     } catch(e) {setError(e instanceof Error ? e.message : 'Could not save asset identity.');setSaving(false);}
   }
   return <LeadActionDialog title={initialField==='yearModel' ? 'Update year model' : 'Update asset'} assetTitle={title} onClose={onClose} busy={saving} className={compactActions ? css.dialog+' '+css.compactActions : css.dialog}
-    progress={guided && <AssetFlowProgress label="Update asset" steps={identity?.metric ? [steps[0],{id:'year',label:'Asset details'}] : steps} current={yearSlide ? 1 : 0} reviewed={yearSlide ? ['identity'] : []}/>}
+    progress={guided && <AssetFlowProgress label="Update asset" steps={steps} current={yearSlide ? 1 : 0} reviewed={yearSlide ? ['identity'] : []}/>}
     footer={<><button className={styles.secondaryButton} type="button" disabled={saving}
         onClick={guided && yearSlide ? ()=>setYearSlide(false) : onClose}>{guided && yearSlide ? 'Back' : 'Cancel'}</button>
       <button className={styles.primaryButton} type="submit" form={formId} disabled={saving || !identity || (!hasNext && !Object.keys(patch).length)}>
@@ -77,14 +72,9 @@ export default function SharedIdentityDialog({title,endpoint,initialField,compac
       if (hasNext) setYearSlide(true);
       else void save();
     }}>
-      {yearSlide ? (hasDetails ?
+      {yearSlide ? (hasYear ?
         <AssetDetailsFields year={fields.yearModel ?? ''} onYear={yearModel=>setFields({...fields,yearModel})}
-          className={hasUsage || hasCondition ? styles.assetTripleGrid : css.yearField} canYear={hasYear}
-          canUsage={hasUsage} usage={fields.usage} onUsage={usage=>setFields({...fields,usage})}
-          usageLabel={identity.metric==='percentage' ? 'Usage (%)' : identity.metric==='km' ? 'Kilometres' : 'Hours'}
-          canCondition={hasCondition} conditionControl={<div className={styles.field}><span>Condition</span>
-            <AssetConditionPicker value={fields.condition} onChange={condition=>setFields({...fields,condition})}
-              options={identity.kind==='stock' ? stockConditionOptions : identity.kind==='property' ? propertyConditionOptions : undefined}/></div>} disabled={saving}/> :
+          className={css.yearField} canUsage={false} canCondition={false} disabled={saving}/> :
         <p>Year model does not apply to this asset.</p>) : <>
         <div className={layout.classificationBar}><dl className={layout.classificationSummary}>
           <div><dt>Asset type</dt><dd>{kindLabels[identity.kind] || identity.kind}</dd></div>

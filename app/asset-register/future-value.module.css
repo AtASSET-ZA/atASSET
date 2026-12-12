@@ -10,12 +10,14 @@
   gap: 0;
   max-height: calc(var(--website-visible-height, 100dvh) - 2rem) !important;
 }
-.dialog.dialog [aria-label='Future price questions'] {
+.dialog.dialog.dialog [aria-label='Future price questions'] {
+  /* Extend the scrollport into the modal padding so edge controls can glow. */
+  --glow-space: 1.5rem;
   overflow-y: auto !important; scrollbar-width: none;
   scrollbar-gutter: auto;
   flex: 0 1 auto; min-height: 0;
-  padding: 1rem 0 !important;
-  margin: 0 !important;
+  padding: 1rem var(--glow-space) !important;
+  margin: 0 calc(-1 * var(--glow-space)) !important;
 }
 .dialog.dialog .header {
   display: grid;
@@ -78,7 +80,7 @@
 }
 @media (max-height: 740px) {
   :global(:where(html:not(:has([data-website-canvas])))) .dialog.dialog.dialog { padding: 1rem !important; }
-  :global(:where(html:not(:has([data-website-canvas])))) .dialog.dialog [aria-label='Future price questions'] { padding: .65rem 0 !important; }
+  :global(:where(html:not(:has([data-website-canvas])))) .dialog.dialog.dialog [aria-label='Future price questions'] { padding-block: .65rem !important; }
   :global(:where(html:not(:has([data-website-canvas])))) .yearMenu.yearMenu [role='option'] { min-height: 2.15rem !important; padding: .35rem .5rem !important; }
 }
 @media (max-width: 600px) {
@@ -130,10 +132,16 @@
 .readings { display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr) auto minmax(0,1fr); align-items: center; gap: .75rem; }
 .readings:not(:has(b)) { grid-template-columns: repeat(2,minmax(0,1fr)); }
 .readings > div { padding: 1rem; background: var(--app-success-soft,#e6f3ec); border-radius: 1rem; }
-.readings strong { display: flex; align-items: center; min-height: 3.4rem; font-size: clamp(1.25rem, 3cqi, 1.8rem); letter-spacing: -.03em; font-weight: 800; overflow-wrap: anywhere; }
+.readings strong { display: flex; align-items: center; min-height: 3.4rem; overflow-wrap: anywhere; }
+.dialog.dialog .readings :is(strong, input, input + span),
+.dialog.dialog .readings input::placeholder {
+  font-size: clamp(1.25rem, 3cqi, 1.8rem) !important;
+  letter-spacing: -.03em;
+  font-weight: 800 !important;
+}
 .readings b { font-size: 1.7rem; }
 .dialog.dialog .readings input {
-  min-width: 0; width: 100%; min-height: 2.2rem; padding: 0; appearance: textfield; font: inherit; font-size: 1.4rem;
+  min-width: 0; width: 100%; min-height: 2.2rem; padding: 0; appearance: textfield; font-family: inherit; flex: 1;
   border: 0; outline: none; color: inherit; background: transparent; box-shadow: none;
 }
 .readings input::-webkit-inner-spin-button { appearance: none; }
@@ -155,6 +163,7 @@
 .actions .keep { border-color: transparent; background: transparent; margin-inline-end: auto; padding-inline: .25rem; }
 .actions .keep:hover { text-decoration: underline; }
 @container future-value (max-width: 44rem) {
+  .dialog.dialog.dialog [aria-label='Future price questions'] { --glow-space: 1rem; }
   .values, .summary, .readings, .readings:not(:has(b)) { grid-template-columns: minmax(0,1fr); gap: .65rem; }
   .values { padding: 1rem; }
   .values > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; padding: 0; gap: .25rem; font-size: .9rem; }

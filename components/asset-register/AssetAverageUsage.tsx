@@ -37,17 +37,27 @@ export default function AssetAverageUsage({assetId}:{assetId:string}) {
   const toggle=<button type="button" role="switch" aria-label="Average usage" aria-checked={active||setup} aria-describedby={!active&&setup?`${id}-pending`:undefined} className={styles.toggle} disabled={busy} onClick={()=>{if(active){void save('pause');}else{setSetup(!setup);setScreen('reading');setError('');setSuccess('');}}}><span className={styles.toggleTrack} aria-hidden="true"><span/></span><span className={styles.toggleLabel}><span>{busy?'Saving…':active||setup?'On':'Off'}</span>{!active&&setup&&<small id={`${id}-pending`}>Not saved yet</small>}</span></button>;
   const title=screen==='reading'?'Enter a meter reading':screen==='usage'?'How much is it used?':screen==='calculator'?'Estimate from asset age':active?'Check your changes':'Check and turn on';
   return <section className={styles.panel} aria-label="Average usage settings">
-    {!active&&!setup?<><div className={styles.heading}>
-        <div><h4>Keep usage up to date</h4><p>atASSET estimates {unit} between actual meter readings.</p></div>
+    {!active&&!setup?<div className={styles.introduction}>
+      <div className={styles.switchPanel}>
+        <h4>Keep usage up to date</h4>
         {toggle}
+        <p>atASSET estimates {unit} between actual meter readings.</p>
+        <p className={styles.prompt}>Turn on the switch to set your daily average.</p>
       </div>
       <ul className={styles.benefits} aria-label="Why use average usage">
         <li><AssetDetailIcon kind="trend"/><div><strong>Valuations</strong><span>Keep usage current.</span></div></li>
         <li><AssetDetailIcon kind="maintenance"/><div><strong>Maintenance</strong><span>Plan services ahead.</span></div></li>
         <li><AssetDetailIcon kind="share"/><div><strong>Shared assets</strong><span>Keep others informed.</span></div></li>
       </ul>
-      <div className={styles.priority}><AssetDetailIcon kind="info"/><div><strong>Real readings come first</strong><p>A fuel, maintenance or manual reading replaces the estimate. Future estimates start from that reading.</p></div></div>
-      <p className={styles.prompt}>Turn on the switch to set your daily average.</p></>:overview?<>
+      <div className={styles.priority}>
+        <AssetDetailIcon kind="info"/>
+        <div>
+          <strong>Real readings come first</strong>
+          <p>Fuel, maintenance and manual readings replace the estimate.</p>
+          <p>Future estimates start from the latest reading.</p>
+        </div>
+      </div>
+    </div>:overview?<>
       <div className={styles.heading}><h4>Usage estimates</h4>{toggle}</div>
       <div className={styles.summary}><div><span>{usage.estimated?'Estimated now':'Actual reading'}</span><strong>{number(usage.reading)} {usage.metric}</strong></div>{usage.baselineAt&&<div><span>Last actual reading</span><strong>{number(usage.baselineValue)} {usage.metric}</strong><small>{new Date(usage.baselineAt).toLocaleDateString('en-ZA',{timeZone:'Africa/Johannesburg'})}</small></div>}</div>
       <p><strong>Daily average:</strong> {number(usage.dailyUsage)} {usage.metric} per working day · {workingDays.map(d=>labels[d].slice(0,3)).join(', ')}.</p>

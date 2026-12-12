@@ -1,5 +1,6 @@
 'use client';
 
+import {draftGuidance} from './paperworkDraftGuidance';
 import type {PaperworkSection} from '../lib/register-paperwork';
 import {assetFinanceStatus, financeQuestionApplies, financeLabels} from '../lib/asset-finance-status';
 import {canDepreciate, treatmentLabel} from '../lib/accounting-paperwork';
@@ -89,6 +90,9 @@ function usePaperworkProgress({assetId,draft,showLicence,financeContext,insuranc
     scores.license = paperworkProgress(topics.map(topic=>licenceTile(topic,status,recorded,answers,{...noDocuments,draft:false})));
   }
   const sections:PaperworkSection[] = ['finance','insurance',...(showLicence ? ['license' as const] : []),...(assetId ? ['accounting' as const] : [])];
+  if (!assetId) for (const section of sections) {
+    scores[section]=paperworkProgress([{title:labels[section],...draftGuidance(section,draft)}]);
+  }
   return {sections,scores,captions};
 }
 
@@ -98,7 +102,7 @@ export function CompletionPercent({value}:{value:number}) {
 
 export function PaperworkMenuSummary(props:ProgressProps) {
   const {sections,scores} = usePaperworkProgress(props);
-  const loaded = sections.every(section=>scores[section]);
+  const loaded = Boolean(props.assetId) && sections.every(section=>scores[section]);
   const totals = Object.values(scores);
   const percent = loaded ? completionPercentage(totals.reduce((n,s)=>n+s.complete,0),totals.reduce((n,s)=>n+s.total,0)) : undefined;
   return <><small>Finance, Insurance, Licence &amp; Accounting</small>
@@ -110,15 +114,19 @@ export default function PaperworkHub(props:ProgressProps & {
 }) {
   const {sections,scores,captions} = usePaperworkProgress(props);
   const {busy,onOpen} = props;
+  const priority=sections.find(key=>scores[key]?.review) ?? sections.find(key=>scores[key]?.next);
   const summary = {...props.summaries,...captions};
   return <div className={`${styles.assetUpdateMenuBody} ${styles.ownerCommandModal} ${actions.paperworkHub}`}>
     <div className={`${styles.optionsGrid} ${styles.assetOptionsGrid} ${styles.ownerCommandGrid} ${actions.grid}`} data-manage-actions>
-      {sections.map(section=><RegisterActionButton key={section} className={`${styles.optionActionButton} ${styles.ownerCommandAction}`}
-        data-manage-action={section} disabled={busy} onClick={()=>onOpen(section)}>
+      {sections.map(section=><RegisterActionButton key={section} className={`${ui.hubCard} ${styles.optionActionButton} ${styles.ownerCommandAction}`}
+        data-manage-action={section}
+        data-state={scores[section]?.review ? 'review' : scores[section]?.next ? 'pending' : scores[section] ? 'complete' : undefined}
+        data-guidance={!busy && section===priority ? scores[section]?.review ? 'review' : 'pending' : undefined}
+        title={scores[section]?.review?.review || scores[section]?.next?.caption} disabled={busy} onClick={()=>onOpen(section)}>
         <AssetUpdateSectionIcon section={section} className={styles.buttonIcon}/>
         <span><strong>{labels[section]}</strong><small className={ui.hubCaption}>
           {summary[section]}
-        </small>{scores[section] && <CompletionPercent value={scores[section].percent}/>}</span>
+        </small>{props.assetId && scores[section] && <CompletionPercent value={scores[section].percent}/>}{scores[section]?.review ? ' · Review' : scores[section]?.next ? ' · Incomplete' : ''}</span>
       </RegisterActionButton>)}
     </div>
   </div>;

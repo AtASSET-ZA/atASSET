@@ -84,6 +84,16 @@ export function nextScheduledDay(p:RepaymentPlan,on:string) {
   const day=new Date(due).toISOString().slice(0,10);
   return p.end && day>p.end ? '' : day;
 }
+// Keep partial schedules saveable. A conflicting maturity needs review
+// before the term can be used for a projection.
+export function projectionIssue(p:RepaymentPlan) {
+  if (p.balloonDate && !Number(p.balloon)) return 'Confirm the balloon amount.';
+  const maturity=agreementEndFromTerm(p.start,p.term);
+  if (p.end && maturity && maturity.slice(0,7)!==p.end.slice(0,7))
+    return 'The agreement end month differs from the repayment term.';
+  return '';
+}
+
 export function scheduleIssue(p:RepaymentPlan) {
   if (!p || typeof p!=='object' || typeof p.revolving!=='boolean' || typeof p.description!=='string' || p.description.length>2000 ||
     !Array.isArray(p.dated) || p.dated.length>240) return 'Review the repayment schedule.';
@@ -127,7 +137,7 @@ function loanLedger(original:string,rate:string,from:number) {
 
 // Find the smallest level payment in cents that clears the scheduled balance.
 export function calculatedInstalment(p:RepaymentPlan):string {
-  if (p.revolving || !suggestedFirstDue(p.start,p.frequency) || !financeDay(p.due) ||
+  if (p.revolving || projectionIssue(p) || !suggestedFirstDue(p.start,p.frequency) || !financeDay(p.due) ||
       !p.rate || !Number(p.original) || scheduleIssue(p)) return '';
   const start=Date.parse(p.start), first=Date.parse(p.due);
   const end=p.end ? Date.parse(p.end) : advanceMonths(start,Number(p.term));
@@ -177,7 +187,9 @@ export function balloonSummary(plan:RepaymentPlan) {
 }
 
 export function monthlyInstalmentProposal(plan:RepaymentPlan) {
-  return instalmentProposal(plan,'Monthly');
+  // A date preview follows the explicit maturity when editing the start.
+  // Do not propose accepting it until the recorded term also agrees.
+  return instalmentProposal(plan.end && projectionIssue(plan) ? {...plan,term:''} : plan,'Monthly');
 }
 
 export function instalmentProposal(plan:RepaymentPlan,frequency=plan.frequency || 'Monthly') {
@@ -190,7 +202,7 @@ export function instalmentProposal(plan:RepaymentPlan,frequency=plan.frequency |
 }
 
 export function monthlyInstalmentToReview(data:RepaymentData) {
-  if (data.plan.revolving || (data.plan.frequency && data.plan.frequency!=='Monthly')) return null;
+  if (projectionIssue(data.plan) || data.plan.revolving || (data.plan.frequency && data.plan.frequency!=='Monthly')) return null;
   const proposal=monthlyInstalmentProposal(data.plan);
   if (!proposal || (data.firstDueConfirmed && data.plan.due===proposal.due && Number(data.plan.instalment)===Number(proposal.instalment))) return null;
   return proposal;
@@ -203,6 +215,8 @@ export function estimateBalance(data:Pick<RepaymentData,'plan'|'statement'|'firs
   if (!financeDay(asAt)) return {issue:'Choose a valid balance date.'};
   const problem=scheduleIssue(p);
   if (problem) return {issue:problem};
+  const conflict=projectionIssue(p);
+  if (conflict) return {issue:conflict};
   const statement=data.statement;
   // Partially captured statements must never replace the loan schedule.
   const useStatement=financeDay(statement.day) && financeMoney(statement.amount);

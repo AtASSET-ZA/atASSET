@@ -69,6 +69,7 @@ async function readAssetPaperwork(owner: string, assetId: string, section: Paper
     answers.groupLimit=group.rows[0]?.amount || '';
   }
   if (section === 'accounting') {
+    if (saved.acquisitionDate!==answers.acquisitionDate) delete answers.earlyStartConfirmed;
     // Older disposal records could carry the pre-disposal use answer forward.
     if (answers.treatment === 'Fixed asset' && answers.disposition === 'Disposed' && answers.inUse === 'Yes' && !saved.disposedUseConfirmed)
       answers.inUse = '';
@@ -251,6 +252,8 @@ export async function writePaperwork(db:PoolClient,owner:string,assetId:string,a
       }
       if (section === 'accounting') {
         validateDepreciationDates(next, answers);
+        if ((next.start!==current.answers.start || next.acquisitionDate!==current.answers.acquisitionDate) &&
+            !Object.hasOwn(answers,'earlyStartConfirmed')) next.earlyStartConfirmed='';
         if (isNewFixedAssetDisposal(current.answers,next) && !Object.hasOwn(answers,'inUse')) next.inUse = '';
         if (next.disposition !== 'Disposed' || next.inUse !== 'Yes') delete next.disposedUseConfirmed;
         else if (answers.inUse === 'Yes') next.disposedUseConfirmed = 'Yes';

@@ -42,6 +42,7 @@ export const paperworkFields: Record<PaperworkSection, PaperworkField[][]> = {
     ],
     [
       {key:'depreciates', label:'Does depreciation apply?', options:['Yes','No','Not started yet','Unknown'], when:['treatment','Fixed asset']},
+      {key:'earlyStartConfirmed', label:'Early depreciation start', options:['Confirmed by accountant','To confirm'], when:['depreciates','Yes']},
       {key:'available', label:'Available for use', type:'date', when:['depreciates','Yes']},
       {key:'start', label:'Depreciation start date', type:'date', when:['depreciates','Yes']},
       {key:'method', label:'Depreciation method', when:['depreciates','Yes']},
@@ -104,6 +105,7 @@ export const paperworkFields: Record<PaperworkSection, PaperworkField[][]> = {
     {insurance:'active',key:'insuranceStartDate',label:'Policy start date',type:'date'},
     {insurance:'active',key:'insuranceRenewalDate',label:'Policy renewal date',type:'date'},
     {insurance:'active',key:'listing', label:'How is it listed?', options:['Individually','Under a group']},
+    {insurance:'active',key:'groupAllocation',label:'Individual allocation',options:['No individual allocation','To confirm'],when:['listing','Under a group']},
     {insurance:'active',key:'group', label:'Group reference', when:['listing','Under a group']},
     {insurance:'active',key:'assetGroupAmount',label:'This asset’s share',type:'money',when:['listing','Under a group']},
     {insurance:'active',key:'groupLimit',label:'Group insurance limit',type:'money',when:['listing','Under a group']},
@@ -129,6 +131,7 @@ export const paperworkFields: Record<PaperworkSection, PaperworkField[][]> = {
     {key:'licenseRegistrationNumber', label:'Registration number', licenceStatuses:['yes','expired','no','deregistration_pending','deregistered']},
     {key:'engineNumber', label:'Engine number', licenceStatuses:['yes','expired','no','deregistration_pending','deregistered']},
     {key:'registeredOwner', label:'Owner', licenceStatuses:['yes','expired','no','deregistration_pending','deregistered']},
+    {key:'renewalPending', label:'Renewal application', options:['Awaiting disc','No pending renewal'], licenceStatuses:['yes','expired']},
     {key:'licenseRenewalDate', label:'Licence disc expiry date', type:'date', licenceStatuses:['yes','expired']},
     {key:'type', label:'Licence type', licenceStatuses:['yes','expired']},
     {key:'deregistrationSubmitted', label:'Deregistration submitted', type:'date', licenceStatuses:['deregistration_pending','deregistered']},
@@ -168,6 +171,8 @@ export function visibleQuestion(field: PaperworkField, answers: Answers, ownerNo
   if (field.insurance && ['scheduledAmount','insuredValueExVat','assetGroupAmount','basis','vatBasis'].includes(field.key) && liabilityOnly(answers)) return false;
   if (field.key==='agriculturalMotorLevel' && !answers.cover?.split('\n').includes(agriculturalMotor)) return false;
   if (field.key==='coverTerms' && !answers.cover?.trim()) return false;
+  if (field.key==='earlyStartConfirmed' && !(answers.start && answers.acquisitionDate && answers.start<answers.acquisitionDate)) return false;
+  if (field.key==='groupAllocation' && (answers.assetGroupAmount || liabilityOnly(answers))) return false;
   if (field.key === 'groupLimit' && !answers.group?.trim()) return false;
   if (field.key === 'liabilityLimit' && !(liabilityOnly(answers) || /liability|comprehensive motor|agricultural motor|third party/i.test(answers.cover || ''))) return false;
   if (field.insurance === 'individual' && answers.listing !== 'Individually') return false;

@@ -21,7 +21,7 @@ test('straight-line estimates use completed service years and actual days throug
   assert.equal(estimate('2024-12-31',{life:'2.5'}).accumulated,'40000.00');
   assert.equal(estimate('2024-12-31',{residual:'11500',residualVat:'Including VAT',vatBasis:'Including VAT'}).carrying,'90000.00');
   assert.equal(estimate('2029-01-01',{residual:'0',residualVat:''}).carrying,'0.00');
-  assert.equal(estimate('2024-12-31',{residual:'120000'}).accumulated,'0.00');
+  assert.match(estimate('2024-12-31',{residual:'120000'}).message,/Residual value/);
   assert.match(estimate('2024-12-31',{residual:''}).message,/residual value/);
   assert.match(estimate('2024-12-31',{residualVat:'Unknown'}).message,/VAT basis/);
   assert.match(estimate('2024-12-31',{life:'0',start:''}).message,/start date, useful life/);
@@ -409,7 +409,7 @@ test('paperwork overviews preserve the purchase basis and distinguish deferred, 
     assert.equal(insuranceTile('Sum insured',{scheduledAmount:amount,vatBasis:basis},true,context).state,basis==='Unknown'?'deferred':'complete');
   }
   const emptyGroup=insuranceTile('Group cover',{groupAssetIds:'1,2'},true,context);
-  assert.equal(emptyGroup.state,'optional');
+  assert.equal(emptyGroup.state,'partial');
   assert.match(emptyGroup.caption,/This asset’s share · Not recorded/);
   assert.match(emptyGroup.caption,/Group limit · Not recorded/);
   const grouped=insuranceTile('Group cover',{assetGroupAmount:'50000',vatBasis:'Including VAT',group:'Farm',groupLimit:'200000'},true,context);

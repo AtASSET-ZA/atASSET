@@ -73,20 +73,20 @@ h3:has(+ .overviewHeader > .taskHeader),
 .fields > .wide { grid-column: 1 / -1; }
 
 @container (min-width: 32rem) {
-  .fields:has(> .field:nth-child(2)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fields:has(> .field:nth-child(2 of :not(template))) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @container (min-width: 48rem) {
-  .fields:where(:not([data-insurance-layout])):has(> .field:nth-child(3)):not(:has(> .field:nth-child(4), > .facilityAssets)) {
+  .fields:where(:not([data-insurance-layout])):has(> .field:nth-child(3 of :not(template))):not(:has(> .field:nth-child(4 of :not(template)), > .facilityAssets)) {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
 @container (min-width: 32rem) {
-  .fields.fields:where(:not([data-insurance-layout])):has(> [data-premium="assetPremium"]):has(> .field:nth-child(3)) {
+  .fields.fields:where(:not([data-insurance-layout])):has(> [data-premium="assetPremium"]):has(> .field:nth-child(3 of :not(template))) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .fields:where(:not([data-insurance-layout])) > [data-premium="assetPremium"]:nth-child(n+3) { grid-area: 2 / 2; }
+  .fields:where(:not([data-insurance-layout])) > [data-premium="assetPremium"]:nth-child(n+3 of :not(template)) { grid-area: 2 / 2; }
 }
 
 .pager { display: flex; align-items: center; justify-content: center; gap: .65rem; color: var(--app-text, #173d32); }
@@ -99,7 +99,7 @@ h3:has(+ .overviewHeader > .taskHeader),
 
 
 @container (min-width: 27rem) {
-  :global([data-finance-slide]) .fields:has(> .field:nth-child(2)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  :global([data-finance-slide]) .fields:has(> .field:nth-child(2 of :not(template))) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 
@@ -508,25 +508,36 @@ h3:has(+ .overviewHeader > .taskHeader),
 .completionPercent { font-size: .95rem; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--action-ink, inherit); }
 .financeTiles > button[data-next] { grid-template-columns: 2.85rem minmax(0, 1fr) auto; }
 .nextLabel { font-size: .8rem; padding-inline: .35rem; }
-@media (prefers-reduced-motion: no-preference) {
-  .financeTiles > button[data-next] {
-    --pulse-edge: #b87614;
-    --pulse-ring: #cf8a29a6;
-    --pulse-glow: #dc951c66;
-    animation: nextPaperworkStep 1.4s ease-in-out 3;
-  }
-  :global(html[data-app-theme="dark"]) .financeTiles > button[data-next] {
-    --pulse-edge: #ffcd70;
-    --pulse-ring: #f3b74d99;
-    --pulse-glow: #f3b74d52;
-  }
-}
-@keyframes nextPaperworkStep {
-  0%, 100% { box-shadow: inset 0 0 0 0 transparent, 0 0 0 0 transparent, 0 0 0 0 transparent; }
-  42% { box-shadow: inset 0 0 0 2px var(--pulse-edge), 0 0 0 4px var(--pulse-ring), 0 0 14px 5px var(--pulse-glow); }
-  78% { box-shadow: inset 0 0 0 0 transparent, 0 0 0 7px transparent, 0 0 18px 6px transparent; }
-}
 
+.hubCard[data-state=complete] { border-color:#198254 !important; }
+.hubCard[data-state=pending], .financeTiles > .paperworkCard.paperworkCard:is([data-state=ready],[data-state=deferred]) {
+  border-color:#c57614 !important;
+  background:#fff5de !important;
+  --action-ink:#673805;
+  color:#673805 !important;
+}
+.hubCard[data-state=review], .paperworkCard.paperworkCard[data-state=review] {
+  background:#ffeded !important;
+  border-color:#bf3535 !important;
+  --action-ink:#881d24;
+  color:#881d24 !important;
+}
+.hubCard:is([data-state=pending],[data-state=review]) :is(small,strong,b) { color:var(--action-ink) !important; }
+.reviewMessage { margin:.25rem auto; color:var(--app-danger,#b42727); font-weight:700; }
+:global(html[data-app-theme="dark"]) .reviewMessage { color:#ffafaf; }
+@keyframes paperworkPulse {
+  0%,100% { box-shadow:0 0 0 0 transparent; }
+  35%,65% { box-shadow:0 0 0 6px var(--guidance-ring); }
+}
+@media (prefers-reduced-motion:no-preference) {
+  :is(.hubCard,.paperworkCard,.editor [data-guidance])[data-guidance]:enabled:not(:focus,:active) {
+    --guidance-ring:rgb(225 129 15 / 45%);
+    animation:paperworkPulse 2.2s ease-in-out infinite;
+  }
+  :is(.hubCard,.paperworkCard,.editor [data-guidance])[data-guidance=review]:enabled:not(:focus,:active) {
+    --guidance-ring:rgb(215 48 48 / 43%);
+  }
+}
 :global(html[data-app-theme="dark"]) .completionPercent { color: color-mix(in srgb, var(--action-ink, #24614a) 45%, white); }
 
 .agreementPayments {
@@ -760,7 +771,7 @@ h3:has(+ .overviewHeader > .taskHeader),
 @container (min-width: 38rem) {
   .fields[data-insurance-layout],
   .groupPanel { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .fields[data-insurance-layout="Valuation, excess & premium"] > .field:nth-child(odd):has(+ [data-premium]) {
+  .fields[data-insurance-layout="Valuation, excess & premium"] > .field:nth-child(odd of :not(template)):has(+ template + [data-premium], + [data-premium]) {
     grid-column: 1 / -1;
   }
   .fields[data-insurance-layout] > :is([data-premium], [data-group-share]) {
@@ -788,10 +799,11 @@ h3:has(+ .overviewHeader > .taskHeader),
 .sharedRepayments > label { display: grid; gap: .4rem; }
 
 @container (min-width: 48rem) {
-  .fields.fields:has(> [data-licence-identity]):has(> .field:nth-child(4)) {
+  .fields.fields:has(> [data-licence-identity]):has(> .field:nth-child(4 of :not(template))) {
     grid-template-columns: repeat(6, minmax(0, 1fr));
   }
-  .fields:has(> [data-licence-identity]):has(> .field:nth-child(4)) > .field { grid-column: span 2; }
-  .fields.fields:has(> .field:nth-child(4)) > .field[data-licence-identity] { grid-column: span 3; }
-  .fields:has(> .field:nth-child(4)):not(:has(> [data-licence-identity="engineNumber"])) > .field[data-licence-identity] { grid-column: 1 / -1; }
+  .fields:has(> [data-licence-identity]):has(> .field:nth-child(4 of :not(template))) > .field { grid-column: span 2; }
+  .fields.fields:has(> .field:nth-child(4 of :not(template))) > .field[data-licence-identity] { grid-column: span 3; }
+  .fields:has(> .field:nth-child(4 of :not(template))):not(:has(> [data-licence-identity="engineNumber"])) > .field[data-licence-identity] { grid-column: 1 / -1; }
 }
+.editor[data-overlay] [data-guidance] { animation:none !important; }

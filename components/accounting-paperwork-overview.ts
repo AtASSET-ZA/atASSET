@@ -1,3 +1,4 @@
+import {accountingReview} from '../lib/paperwork-review';
 import {depreciationDateIssue, depreciationStatus, depreciationStatusChoices, purchaseInclVat, treatmentLabel} from '../lib/accounting-paperwork';
 import type {Answers} from '../lib/register-paperwork';
 import type {SectionSummary, SectionTile} from './PaperworkSectionOverview';
@@ -115,5 +116,5 @@ export function accountingTile(title:AccountingSection, a:Answers, docs:Accounti
         return docs.documents ? complete(docs.documents+(docs.documents===1?' document attached':' documents attached')) : ready('Attach accounting documents');
     }
   }
-  return {title,icon:icons[title],...summary()};
+  return {title,icon:icons[title],...summary(),...(a.depreciates==='Yes' || !title.startsWith('Depreciation') ? accountingReview(title,a) : undefined)};
 }

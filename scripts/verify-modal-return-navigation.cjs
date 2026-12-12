@@ -69,16 +69,16 @@ async function main(){
     assert.match(await page.$eval('body',el=>el.textContent),/Dialog closed/);
     console.log('PASS report Close, Cancel, Escape and retained selection');
 
-    await visit('schedule');await clickText('Service');await clickText('Specific date');
+    await visit('schedule');await clickText('Service or repair');await clickText('By date');
     await page.waitForSelector('textarea');await page.type('textarea','Keep my service instructions');
     await page.click('[aria-label="Close maintenance form"]');
     await page.waitForSelector('[aria-label="Close maintenance trigger selection"]');
-    await clickText('Specific date');
+    await clickText('By date');
     assert.equal(await page.$eval('textarea',el=>el.value),'Keep my service instructions','Schedule draft survives Close');
     await clickText('Cancel');
     await page.waitForSelector('[aria-label="Close maintenance trigger selection"]');
     await page.keyboard.press('Escape');
-    await page.waitForFunction(()=>[...document.querySelectorAll('button strong')].some(el=>el.textContent==='Service'));
+    await page.waitForFunction(()=>[...document.querySelectorAll('button strong')].some(el=>el.textContent==='Service or repair'));
     console.log('PASS maintenance Close, Cancel, Escape and retained draft');
 
     await visit('leads');

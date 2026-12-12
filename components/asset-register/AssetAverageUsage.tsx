@@ -5,6 +5,7 @@ import DateInput from '../DateInput';
 import AssetDetailIcon from './AssetDetailIcon';
 import account from '../../app/account/page.module.css';
 import styles from './AssetAverageUsage.module.css';
+import advancedStyles from './AdvancedSettings.module.css';
 type Usage={mode:string;enabled:boolean;metric:string;reading:number|null;estimated:boolean;baselineValue:number|null;baselineAt:string|null;dailyUsage:number|null;workingDays:number[];yearModel:number|null;events?:{id:string;action:string;reading:number;metric:string;created_at:string}[]};
 const number=(n:number|null)=>n==null?'Not recorded':n.toLocaleString('en-ZA',{maximumFractionDigits:4});
 const labels=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
@@ -74,7 +75,7 @@ export default function AssetAverageUsage({assetId}:{assetId:string}) {
       <p><strong>Daily average:</strong> {number(usage.dailyUsage)} {usage.metric} per working day · {workingDays.map(d=>labels[d].slice(0,3)).join(', ')}.</p>
       <p>Each real meter reading replaces the estimate and becomes the new starting point.</p>
       <div className={styles.actions}><button onClick={()=>begin(true)} disabled={busy}>Correct meter reading</button><button onClick={()=>begin(false)} disabled={busy}>Change average usage</button></div>
-    </>:<form className={styles.form} onSubmit={event=>{
+    </>:<form className={`${styles.form} ${advancedStyles.averageInputs}`} onSubmit={event=>{
       event.preventDefault();
       if (screen==='reading' && validReading) {
         if (correction) void save('confirm');

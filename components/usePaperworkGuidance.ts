@@ -12,6 +12,7 @@ const candidates:Record<string,string[]>={
   Balance:['financeCurrentOutstandingExVat','balanceDate'],
   'Policy schedule':['listing','cover','agriculturalMotorLevel'],
   'Policy details':['insuranceInsurerName','insurancePolicyNumber','insuranceRenewalDate'],
+  'Valuation, excess & premium':['liabilityLimit','basis'],
   'Group cover':['groupAllocation','assetGroupAmount','group'],
   'Sum insured':['scheduledAmount'],
   'Licence details':['licenseRegistrationNumber','licenseRenewalDate'],
@@ -42,7 +43,7 @@ export function usePaperworkGuidance(editor:RefObject<HTMLDivElement>,topic:stri
         element.querySelector<HTMLElement>('button:enabled');
       if (!control || !control.getClientRects().length) continue;
       const value=control instanceof HTMLInputElement ? control.value : answers[key];
-      if (!detail.field && value && !['Unknown','Unsure','To confirm'].includes(value)) continue;
+      if (!detail.field && value && !['unknown','Unknown','Unsure','To confirm'].includes(value)) continue;
       const stop=()=>{touched.current=true;delete control.dataset.guidance;};
       if (control===document.activeElement) {stop();return;}
       control.dataset.guidance=detail.review?'review':'pending';

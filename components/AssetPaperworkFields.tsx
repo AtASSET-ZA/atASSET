@@ -27,6 +27,7 @@ import PaperworkSectionOverview from './PaperworkSectionOverview';
 import {licenceStatusOptions, licenceTile, type LicenceOverviewContext, type LicenceSection} from './licence-paperwork-overview';
 import InsuranceGroupedAssets, {insuranceSelectionIds} from './InsuranceGroupedAssets';
 import {insuranceTile,type InsuranceOverviewContext,type InsuranceSection} from './insurance-paperwork-overview';
+import {draftGuidance} from './paperworkDraftGuidance';
 import {usePaperworkGuidance} from './usePaperworkGuidance';
 import {financeReview} from '../lib/paperwork-review';
 import type {SectionSummary} from './PaperworkSectionOverview';
@@ -290,7 +291,11 @@ function PaperworkEditor(props: EditorProps) {
     if (end && end!==record.answers.agreementEnd) record.change('agreementEnd',end);
   }
 
-  function field(key: TextFieldKey, label: string, { kind, placeholder = 'Optional' }: FieldOptions = {}) {
+  function field(key:TextFieldKey,label:string,options:FieldOptions={}) {
+    const node=textControl(key,label,options);
+    return section==='finance' ? node : <Fragment key={key}><template data-question={key}/>{node}</Fragment>;
+  }
+  function textControl(key: TextFieldKey, label: string, { kind, placeholder = 'Optional' }: FieldOptions = {}) {
     if (!form && !partner) return null;
     const sharedTerm = key==='financeTermMonths' && groupFinance && !!board && !!ownerContext;
     const value = sharedTerm ? termMonths : partner ? record.answers[key] ?? '' : draft?.[key] ?? '';
@@ -332,10 +337,10 @@ function PaperworkEditor(props: EditorProps) {
     if (!form || !draft) return null;
     const update = form.updateAssetStatusDraftField;
     return (
-      <label className={`${styles.field} ${ui.field}`}>
+      <Fragment key={key}><template data-question={key}/><label className={`${styles.field} ${ui.field}`}>
         <span>{label} {section !== 'finance' && <small>(optional)</small>}</span>
         <DateInput value={draft[key]} onValueChange={value => update(key, value)} />
-      </label>
+      </label></Fragment>
     );
   }
 
@@ -721,7 +726,7 @@ function PaperworkEditor(props: EditorProps) {
       }
     } else {
       groups.push({title:'Insurance', fields:<>
-        <AssetChoiceCards singleLine confirmLabel="Save status" className={ui.field} label="Insurance status" value={value}
+        <template data-question="insuranceStatus"/><AssetChoiceCards singleLine confirmLabel="Save status" className={ui.field} label="Insurance status" value={value}
           options={QUICK_INSURANCE_STATUS_OPTIONS} onChange={next=>{
             if (!ownerPaperwork) {setAssetInsuranceStatus(next);return;}
             const label = QUICK_INSURANCE_STATUS_OPTIONS.find(option=>option.value===next)!.label;
@@ -773,7 +778,7 @@ function PaperworkEditor(props: EditorProps) {
     groups.push({
       title: 'Licence',
       fields: <>
-        <AssetChoiceCards confirmLabel="Save status" className={ui.field} label="Licence status" value={licenceStatus} placeholder={licenceLabels[licenceStatus]}
+        <template data-question="licenseStatus"/><AssetChoiceCards confirmLabel="Save status" className={ui.field} label="Licence status" value={licenceStatus} placeholder={licenceLabels[licenceStatus]}
           labelNote={licenceExpiryNotice(licenceStatus, (ownerPaperwork ? record.answers.licenseRenewalDate : draft?.licenseRenewalDate) || '')}
           options={licenceStatusOptions} onChange={value => {
             if (!ownerPaperwork) { form?.setAssetLicenseStatus(value); return; }
@@ -1128,9 +1133,10 @@ function PaperworkEditor(props: EditorProps) {
     if (board && draft) return financeSectionSummary(openTopic as FinanceSection,draft,statusChoice,record.answers,{...board,statusRecorded:financeStatusRecorded,repayments:record.repayments});
     if (financeSections) return sharedSummary(openTopic as SharedFinanceTopic);
   }
-  const detail=currentDetail();
+  const basicDraft=!hasBoard && draft && !ownerPaperwork;
+  const detail=basicDraft ? draftGuidance(section,draft) : currentDetail();
   const overlay=Boolean(discardDestination || chooseTreatment || statusSelection!==undefined);
-  usePaperworkGuidance(editor,openTopic,detail,record.answers,sectionBlocked || overlay);
+  usePaperworkGuidance(editor,basicDraft ? section : openTopic,detail,{...draft,...record.answers},sectionBlocked || overlay);
   const incompleteFacility = facilityReady === false && groups.some(group=>group.requiresFacility);
   const sharedEditor = Boolean(sharedRecord || form?.saveSharedDraft);
   const sectionEditor = Boolean(form?.saveSharedDraft) || (hasBoard ? Boolean(openTopic) : Boolean(ownerPaperwork));

@@ -86,3 +86,14 @@ test('unregistered and grouped assets can be completed in stages without invente
   assert.ok(!actionFields('finance','security').includes('groupAllocation'));
   assert.equal(insuranceTile('Policy details',{insuranceInsurerName:'Test',insurancePolicyNumber:'123'},true,ctx).state,'partial');
 });
+
+test('inconsistent repayment terms and incomplete balloons suppress projections without blocking drafts',()=>{
+  const {estimateBalance,calculatedInstalment,scheduleIssue}=load('lib/finance-repayments.ts');
+  const base={original:'12000',start:'2025-12-01',end:'2026-12-01',term:'12',rate:'0',balloon:'',balloonDate:'',
+    revolving:false,frequency:'Monthly',instalment:'1000',due:'2026-01-01',dated:[],description:''};
+  for (const plan of [{...base,term:'24'},{...base,balloonDate:'2026-12-01'}]) {
+    assert.equal(scheduleIssue(plan),'');
+    assert.equal(calculatedInstalment(plan),'');
+    assert.ok(estimateBalance({plan,statement:{day:'',amount:''},firstDueConfirmed:true},'2026-02-01').issue);
+  }
+});

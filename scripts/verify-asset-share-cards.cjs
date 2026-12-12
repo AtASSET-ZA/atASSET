@@ -836,8 +836,8 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.waitForSelector(licenceTile('serialNumber'),{visible:true});
  await page.click(licenceTile('serialNumber'));
  await page.waitForSelector(licenceFields,{visible:true});
- assert.deepEqual(await page.$$eval(licenceFields+' > :not(legend)',els=>els.map(el=>el.firstElementChild.textContent)),
-   ['Registration number','Licence type','Licence disc expiry date','Engine number','Owner']);
+ assert.deepEqual(await page.$$eval(licenceFields+' > :not(legend,template)',els=>els.map(el=>el.firstElementChild.textContent)),
+   ['Registration number','Licence type','Licence disc expiry date','Renewal application','Engine number','Owner']);
  await page.type(licenceFields+' input[value="EN001"]','X');
  await page.type(licenceFields+' input[value="Example Farm"]',' Ltd');
  await page.type(licenceFields+' input[value="CAW 001"]',' 002');

@@ -1,7 +1,7 @@
 'use client';
 
 import {financeReview} from '../lib/paperwork-review';
-import {scheduleIssue,instalmentProposal,isDated,rand,type RepaymentData} from '../lib/finance-repayments';
+import {projectionIssue,scheduleIssue,instalmentProposal,isDated,rand,type RepaymentData} from '../lib/finance-repayments';
 import {financePaperworkLabel, financeLabels, ownFinancePledge, type AssetFinanceStatus} from '../lib/asset-finance-status';
 import type {Answers} from '../lib/register-paperwork';
 import type {AssetStatusDraft} from './AssetPaperworkFields';
@@ -29,8 +29,10 @@ const complete = (caption: string): SectionSummary => ({state:'complete', captio
 export function financeSectionSummary(section: FinanceSection, draft: AssetStatusDraft, status: AssetFinanceStatus, a: Answers, context: FinanceOverviewContext): SectionSummary {
   const detail=financeDetail(section,draft,status,a,context);
   const plan=context.repayments?.plan;
-  const problem=section==='Agreement terms' && plan && !plan.revolving && scheduleIssue(plan);
-  const review=financeReview(section,a);
+  const problem=section==='Agreement terms' && plan && !plan.revolving && (scheduleIssue(plan) || (plan.balloonDate && !Number(plan.balloon) ? '' : projectionIssue(plan)));
+  const review=section==='Finance status' && status==='yes' && a.settled
+    ? {review:'Check active finance against the settlement date',field:'financeStatus'}
+    : financeReview(section,a);
   return {...detail,...(review || (problem ? {review:problem,field:problem.includes('balloon')?'balloonAmount':'agreementEnd'} : undefined))};
 }
 

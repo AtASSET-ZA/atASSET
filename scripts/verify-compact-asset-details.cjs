@@ -957,7 +957,7 @@ async function click(page, text) {
     }),'Acquisition date and cost controls have equal heights');
     assert.equal(accountingAnswers.carrying,'0');
     assert.equal(accountingAnswers.carryingVat,'No VAT');
-    assert.equal(await page.$$eval(accountingFields+' > *',els=>els.length),4);
+    assert.equal(await page.$$eval(accountingFields+' > :not(template)',els=>els.length),4);
     await click(page,'Attach a purchase document');
     await expectAccountingStep('Documents');
     await page.click('[data-paperwork-save]');

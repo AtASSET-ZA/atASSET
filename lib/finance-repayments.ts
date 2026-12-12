@@ -84,6 +84,16 @@ export function nextScheduledDay(p:RepaymentPlan,on:string) {
   const day=new Date(due).toISOString().slice(0,10);
   return p.end && day>p.end ? '' : day;
 }
+// Keep partial schedules saveable. A conflicting maturity needs review
+// before the term can be used for a projection.
+export function projectionIssue(p:RepaymentPlan) {
+  if (p.balloonDate && !Number(p.balloon)) return 'Confirm the balloon amount.';
+  const maturity=agreementEndFromTerm(p.start,p.term);
+  if (p.end && maturity && maturity.slice(0,7)!==p.end.slice(0,7))
+    return 'The agreement end month differs from the repayment term.';
+  return '';
+}
+
 export function scheduleIssue(p:RepaymentPlan) {
   if (!p || typeof p!=='object' || typeof p.revolving!=='boolean' || typeof p.description!=='string' || p.description.length>2000 ||
     !Array.isArray(p.dated) || p.dated.length>240) return 'Review the repayment schedule.';
@@ -127,7 +137,7 @@ function loanLedger(original:string,rate:string,from:number) {
 
 // Find the smallest level payment in cents that clears the scheduled balance.
 export function calculatedInstalment(p:RepaymentPlan):string {
-  if (p.revolving || (p.balloonDate && !Number(p.balloon)) || !suggestedFirstDue(p.start,p.frequency) || !financeDay(p.due) ||
+  if (p.revolving || projectionIssue(p) || !suggestedFirstDue(p.start,p.frequency) || !financeDay(p.due) ||
       !p.rate || !Number(p.original) || scheduleIssue(p)) return '';
   const start=Date.parse(p.start), first=Date.parse(p.due);
   const end=p.end ? Date.parse(p.end) : advanceMonths(start,Number(p.term));
@@ -203,7 +213,8 @@ export function estimateBalance(data:Pick<RepaymentData,'plan'|'statement'|'firs
   if (!financeDay(asAt)) return {issue:'Choose a valid balance date.'};
   const problem=scheduleIssue(p);
   if (problem) return {issue:problem};
-  if (p.balloonDate && !Number(p.balloon)) return {issue:'Confirm the balloon amount.'};
+  const conflict=projectionIssue(p);
+  if (conflict) return {issue:conflict};
   const statement=data.statement;
   // Partially captured statements must never replace the loan schedule.
   const useStatement=financeDay(statement.day) && financeMoney(statement.amount);

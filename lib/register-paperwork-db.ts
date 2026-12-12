@@ -69,6 +69,7 @@ async function readAssetPaperwork(owner: string, assetId: string, section: Paper
     answers.groupLimit=group.rows[0]?.amount || '';
   }
   if (section === 'accounting') {
+    if (saved.acquisitionDate!==answers.acquisitionDate) delete answers.earlyStartConfirmed;
     // Older disposal records could carry the pre-disposal use answer forward.
     if (answers.treatment === 'Fixed asset' && answers.disposition === 'Disposed' && answers.inUse === 'Yes' && !saved.disposedUseConfirmed)
       answers.inUse = '';

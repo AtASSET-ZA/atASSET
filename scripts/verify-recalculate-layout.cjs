@@ -190,13 +190,14 @@ async function click(page, text) {
         }
         const savedRow = dialog+' button[aria-label="Edit saved replacement price"]';
         const vatGroup = dialog+' > div:first-child [aria-label="Value display VAT"]';
-        assert.equal(await page.$$eval(dialog+' dl dt',nodes=>nodes.map(n=>n.textContent).join(', ')), 'Usage, Condition');
-        const facts = await page.$$eval(dialog+' dl dd', nodes => nodes.map(node => node.textContent.replace(/[\s,]/g, '')));
-        assert.deepEqual(facts, metric === 'percentage' ? ['50%', 'Fair'] : ['115739km', 'Good']);
+        const detail = await page.$eval(dialog+' > div:first-child p:last-child', node=>node.textContent.replace(/[\s,]/g,''));
+        assert.equal(detail,metric === 'percentage' ? '50%·Faircondition' : '115739km·Goodcondition');
+        assert.equal(await page.$$eval(dialog+' section button',nodes=>nodes.length),1);
         const requestsBeforeVat = writes.length;
         for (const [basis, amount] of [['Incl. VAT','R 575 000'], ['Excl. VAT','R 500 000']]) {
           await setVat(page,'Value display VAT',basis==='Incl. VAT',dialog);
           assert.equal(await page.$eval(vatGroup,button=>button.textContent),basis);
+          assert.equal(await page.$eval(dialog+' section strong',el=>el.textContent.replace(/\s/g,' ')),basis==='Incl. VAT'?'R 345 000':'R 300 000');
           assert.equal(await page.$eval(savedRow,button=>button.previousElementSibling.textContent.replace(/\s/g,' ')),amount);
         }
         assert.equal(writes.length,requestsBeforeVat,'Switching display VAT is read-only');

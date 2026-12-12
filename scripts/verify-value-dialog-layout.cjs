@@ -72,7 +72,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
   await page.waitForSelector('button[aria-label="Edit current value"]');
   const geometry=await page.$eval('[role=dialog]',dialog=>{
    const rows=[...dialog.querySelectorAll('button[aria-label^="Edit "]')].map(button=>({
-    amount:button.previousElementSibling.getBoundingClientRect().right, edit:button.getBoundingClientRect().left,
+    amount:button.previousElementSibling.getBoundingClientRect().toJSON(), edit:button.getBoundingClientRect().toJSON(),
    }));
    const header=dialog.querySelector('header'),vat=header.querySelector('[aria-label="Saved values VAT display"]');
    return {rows,hasVat:!!vat,overflow:dialog.scrollWidth-dialog.clientWidth,
@@ -82,8 +82,16 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
   assert.equal(geometry.rows.length,2);
   assert.ok(geometry.overflow<=1);
   assert.equal(geometry.wrapped,width===390);
-  assert.ok(Math.abs(geometry.rows[0].edit-geometry.rows[1].edit)<1);
-  if(width>390)assert.ok(Math.abs(geometry.rows[0].amount-geometry.rows[1].amount)<1);
+  const [current,replacement]=geometry.rows;
+  for(const row of geometry.rows) assert(row.amount.right<=row.edit.left || row.amount.bottom<=row.edit.top);
+  if(width>390){
+   assert(Math.abs(current.amount.top-replacement.amount.top)<1);
+   assert(Math.abs(current.edit.top-replacement.edit.top)<1);
+   assert(current.edit.right<replacement.amount.left);
+  }else{
+   assert(current.edit.bottom<replacement.amount.top);
+   assert(Math.abs(current.amount.left-replacement.amount.left)<1);
+  }
   let currentEditorLayout;
   for(const label of ['Manage values','Edit current value','Edit replacement price','View history']){
    if(label!=='Manage values')await click(label);
@@ -124,6 +132,27 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    if(label!=='Manage values')await click('Back');
   }
  }
+ for(const width of [320,768,1366]){
+  await page.setViewport({width,height:800});
+  for(const price of [123456789012,null]){
+   await page.evaluate(price=>{window.data.asset.replacementPrice=price;window.renderValue();},price);
+   await page.waitForFunction(expected=>document.querySelector('[aria-label="Edit replacement price"]')?.previousElementSibling.textContent===expected,{},price?'R 123 456 789 012':'Not saved');
+   const fits=await page.$eval('[role=dialog]',dialog=>{
+    const bounds=dialog.getBoundingClientRect();
+    return [...dialog.querySelectorAll('[aria-label^="Edit "]')].every(button=>{
+     const amount=button.previousElementSibling.getBoundingClientRect(), edit=button.getBoundingClientRect();
+     return amount.left>=bounds.left && amount.right<=bounds.right && edit.right<=bounds.right &&
+      (amount.right<=edit.left || amount.bottom<=edit.top);
+    });
+   });
+   assert(fits,'Large and missing values fit at '+width);
+   if(price && width>=768){
+    const tops=await page.$$eval('button[aria-label^="Edit "]',buttons=>buttons.map(b=>b.previousElementSibling.getBoundingClientRect().top));
+    assert(Math.abs(tops[0]-tops[1])<1,'Large prices stay aligned');
+   }
+  }
+ }
+ await page.setViewport({width:390,height:667});
  await page.evaluate(()=>{window.data.history=Array.from({length:8},(_,i)=>({id:String(i),action:'Value updated',actor_name:'Owner',created_at:'2026-11-02T12:00:00Z',before_data:{amount:100000+i},after_data:{amount:110000+i,reason:'Updated following an inspection.'}}));window.renderValue();});
  await click('View history');await page.waitForFunction(()=>document.body.textContent.includes('1 of 8'));await click('Next');await page.waitForFunction(()=>document.body.textContent.includes('2 of 8'));await click('Previous');await page.waitForFunction(()=>document.body.textContent.includes('1 of 8'));
  assert.deepEqual(errors,[]);console.log('PASS value layout at desktop, laptop and mobile sizes; history pagination');

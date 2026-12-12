@@ -2,6 +2,7 @@
 import {useEffect,useState,useCallback,useRef} from 'react';
 import {useRouter} from 'next/navigation';
 import {formatResolvedAssetUsage, type AssetUsageMetric} from '../../lib/asset-usage';
+import AssetDetailIcon from './AssetDetailIcon';
 import AssetVatPicker, {shortVatBasis, type AssetVatBasis} from './AssetVatPicker';
 import GroupedCurrencyInput from '../GroupedCurrencyInput';
 import layout from '../../app/asset-register/asset-update-refinements.module.css';
@@ -17,19 +18,35 @@ function ValueIcon({kind}: {kind: 'value'|'replacement'|'history'|'refresh'|'edi
  const paths={edit:'m15 5 4 4 M4 20l4-1 12-12a2.8 2.8 0 0 0-4-4L4 15z',value:'M3 17 9 11l4 4 8-8 M14 7h7v7',replacement:'M3 4h9l9 9-8 8-10-10z M7 8h.01',history:'M4 5v5h5 M4 10a8 8 0 1 1 1 8 M12 7v5l3 2',refresh:'M20 7v5h-5 M4 17v-5h5 M6 7a7 7 0 0 1 11-1l3 3 M4 15l3 3a7 7 0 0 0 11-1'};
  return <span className={styles.valueIcon} data-kind={kind} aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={paths[kind]}/></svg></span>;
 }
-export function ValueRow({label, description, note, amount, onEdit}: {
- label: string; description: string; note?: string; amount: string; onEdit: () => void;
+function ValueColumn({label, description, amount, onEdit}: {
+ label: string; description?: string; amount: string; onEdit?: () => void;
 }) {
- return <div className={styles.valueRow}>
+ return <div className={styles.valueColumn}>
   <div className={styles.rowCopy}>
    <h3>{label}</h3>
-   <p>{description}</p>
-   {note && <small>{note}</small>}
+   {description && <p>{description}</p>}
   </div>
-  <strong className={styles.rowAmount}>{amount}</strong>
-  <button type="button" className={styles.editValue} aria-label={`Edit ${label.toLowerCase()}`} onClick={onEdit}>
-   <ValueIcon kind="edit"/>Edit
-  </button>
+  <div className={styles.priceLine}>
+   <strong className={styles.rowAmount}>{amount}</strong>
+   {onEdit && <button type="button" className={styles.editValue} aria-label={`Edit ${label.toLowerCase()}`} onClick={onEdit}>
+    <ValueIcon kind="edit"/>Edit
+   </button>}
+  </div>
+ </div>;
+}
+
+export function ValueComparison({current, replacement, onEditCurrent, onEditReplacement, note}: {
+ current: string; replacement: string; onEditCurrent?: () => void; onEditReplacement: () => void; note: string;
+}) {
+ return <div className={styles.comparison}>
+  <div className={styles.valueList} data-long-price={Math.max(current.length, replacement.length) > 13 || undefined}>
+   <ValueColumn label="Current value" amount={current} onEdit={onEditCurrent}
+    description={onEditCurrent && 'What your asset is worth today.'}/>
+   <ValueColumn label={onEditCurrent ? 'Replacement price' : 'Saved replacement price'}
+    amount={replacement} onEdit={onEditReplacement}
+    description={onEditCurrent && 'What a new equivalent would cost.'}/>
+  </div>
+  <p className={styles.comparisonNote}><AssetDetailIcon kind="info"/>{note}</p>
  </div>;
 }
 
@@ -147,10 +164,10 @@ export default function AssetValueDialog({endpoint,assetTitle,onClose,onSaved,su
   <button type="button" className={assetStyles.primaryButton} disabled={busy} onClick={()=>void send('suggest')}>{busy?'Saving…':manual?'Confirm update':'Send suggestion'}</button>
  </div>:showValueMenu?<div className={styles.menuFooter}>
   {returnToDetails && <button type="button" className={styles.backButton} disabled={busy} onClick={dismiss}>Back</button>}
-  <button type="button" className={styles.footerLink} disabled={busy || !review} onClick={() => open('history')}>
+  <button type="button" className={styles.secondaryButton} disabled={busy || !review} onClick={() => open('history')}>
    <ValueIcon kind="history"/>View history
   </button>
-  <button type="button" className={styles.footerLink} disabled={busy} onClick={refreshValues}>
+  <button type="button" className={styles.primaryButton} disabled={busy} onClick={refreshValues}>
    <ValueIcon kind="refresh"/>Refresh values
   </button>
  </div>:<div className={styles.flowActions}>
@@ -180,19 +197,16 @@ export default function AssetValueDialog({endpoint,assetTitle,onClose,onSaved,su
  </div>}
  {!suggest&&!savedValues&&!error&&<p>Loading values…</p>}
  {!suggest&&review&&view==='menu'&&<>
-  <div className={styles.valueList}>
-   <ValueRow label="Current value" description="What your asset is worth today."
-    note={review.asset.manual ? 'Manual value · editable with permission.' : review.asset.baseline
-     ? 'Automatic depreciation continues from your approved starting value.'
-     : 'atASSET estimate · Automatic depreciation'}
-    amount={ownerMoney(review.asset.value)} onEdit={() => open('override')}/>
-   <ValueRow label="Replacement price" description="What a new equivalent would cost."
-    amount={ownerMoney(review.asset.replacementPrice)} onEdit={() => {
-     setCorrectionId(undefined);
-     if (!replacement) setReplacement(String(review.asset.replacementPrice ?? ''));
-     open('replacement');
-    }}/>
-  </div>
+  <ValueComparison current={ownerMoney(review.asset.value)} replacement={ownerMoney(review.asset.replacementPrice)}
+   note={review.asset.manual ? 'The current value is set manually. Only authorised users can change it.' : review.asset.baseline
+    ? 'Automatic depreciation continues from your approved starting value.'
+    : 'The current value uses the atASSET estimate and depreciates automatically.'}
+   onEditCurrent={() => open('override')}
+   onEditReplacement={() => {
+    setCorrectionId(undefined);
+    if (!replacement) setReplacement(String(review.asset.replacementPrice ?? ''));
+    open('replacement');
+   }}/>
   {!review.asset.manual && review.asset.baseline && (
    <button type="button" className={styles.supportButton} onClick={() => open('reset')}>
     <ValueIcon kind="refresh"/><span><strong>Return to atASSET value</strong><small>Use today’s calculated value.</small></span>

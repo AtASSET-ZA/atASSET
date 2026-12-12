@@ -31,7 +31,7 @@ export default function Page(){const [step,setStep]=useState('timing'),[result,s
       try { await button.asElement().click(); } finally { await button.dispose(); }
     };
     const fill=async (selector,value)=>{await page.$eval(selector,(e,value)=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,value);e.dispatchEvent(new Event('input',{bubbles:true}));},value);};
-    for(const [width,type] of [[1280,'Service'],[390,'Checkup']]){
+    for(const [width,type] of [[1280,'Service'],[430,'Service'],[390,'Checkup']]){
       await page.setViewport({width,height:900}); await page.goto('http://127.0.0.1:3038/service-edit-validation',{waitUntil:'networkidle0',timeout:120000});
       for(const [heading,choice] of [['Add maintenance','Record completed work'],['Select maintenance type',type==='Service'?'Service or repair':type]]){
         await page.waitForFunction(expected => document.querySelector('[role=dialog] h2')?.textContent === expected, {}, heading);
@@ -50,16 +50,34 @@ export default function Page(){const [step,setStep]=useState('timing'),[result,s
       await click('Select all');await click('Deselect all');
       assert.equal(await page.$$eval('button[aria-pressed="true"]',elements=>elements.length),0);
       await click('Renamed work');await click('Manual job');
+      assert.equal(await page.$eval('[role=dialog] [aria-live="polite"]',e=>e.textContent),'2 selected');
       await page.click('button[aria-label="Edit Manual job"]');await fill('input[aria-label="Work item name"]','Manual job edited');await click('Save');
       assert.equal(await page.$('button[aria-label="Edit '+original+'"]'),null);
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),'No horizontal overflow');
       const output=path.join(root,'.next/maintenance-validation');await fs.mkdir(output,{recursive:true});await page.screenshot({path:path.join(output,`service-quick-edit-${width}.png`)});
       await click('Next');await click('Back');assert.ok(await page.$('button[aria-label="Edit Renamed work"]'));
-      await click('Next');await click('Next');
-      if(type==='Service'){await page.click('input[type=checkbox]');await page.type('input[placeholder="Mechanic / technician name"]','Tester').catch(async()=>{await page.$eval('input[type=text]',e=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,'Tester');e.dispatchEvent(new Event('input',{bubbles:true}));});});}
+      await click('Next');
+      await page.screenshot({path:path.join(output,`service-date-${width}.png`)});
+      await click('Next');
+      assert.ok(await page.$eval('[role=dialog]',dialog=>{
+        const bounds=dialog.getBoundingClientRect();
+        return bounds.left>=-1 && bounds.right<=innerWidth+1 && dialog.scrollWidth<=dialog.clientWidth+1;
+      }),'Provider options must fit the viewport');
+      await page.screenshot({path:path.join(output,`service-provider-${width}.png`)});
+      if(type==='Service'){
+        assert.ok(await page.$('input[value="external"]:checked'));
+        await page.type('input[placeholder="Enter business name"]','Workshop');
+        await page.click('input[value="in-house"]');
+        assert.equal(await page.$('input[placeholder="Enter business name"]'),null);
+        await page.click('input[value="external"]');
+        assert.equal(await page.$eval('input[placeholder="Enter business name"]',e=>e.value),'Workshop');
+        if(width===1280)await page.click('input[value="in-house"]');
+        await page.type('input[placeholder="Enter full name"]','Tester');
+      }
       else await page.type('input[placeholder="Name of person who checked the asset"]','Tester');
       await click('Save to history');await page.waitForFunction(()=>document.querySelector('#result').textContent!=='null');
       const result=JSON.parse(await page.$eval('#result',e=>e.textContent));const item=result.maintenanceWork.flatMap(w=>w.items).find(i=>i.label==='Renamed work');
+      if(type==='Service')assert.ok(result.completedNotes.includes(width===1280?'Owner / in-house':'Company: Workshop'));
       assert.ok(result.maintenanceWork.flatMap(w=>w.items).some(i=>i.label==='Manual job edited'));assert.ok(item);assert.deepEqual(item.parts,[{name:'Gasket',partNumber:'G-123',brand:'OEM'},{name:'Oil filter',partNumber:'OF-42',brand:'Toyota'}]);assert.match(result.completedNotes,/Renamed work/);assert.match(result.completedNotes,/G-123/);assert.match(result.completedNotes,/OF-42/);
     }
     assert.deepEqual(errors,[]);console.log('PASS chooser backdrop, quick edits, saved/manual parts, removal, service/checkup submission and mobile layout');

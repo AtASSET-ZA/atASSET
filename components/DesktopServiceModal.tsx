@@ -111,7 +111,7 @@ export default function DesktopServiceModal({
   partsEndpoint,
   onSubmit,
 }: Props) {
-  const assetDetails = serviceAssetDetails(record);
+  const assetDetails = serviceAssetDetails(record).replace(/\bUsage:/, 'Current usage:').replace(/(\d)\s+%/g, '$1%');
   const [referenceParts, setReferenceParts] = useState<AssetPart[]>([]);
   const [partsError, setPartsError] = useState('');
   const [partsReload, setPartsReload] = useState(0);
@@ -144,6 +144,7 @@ export default function DesktopServiceModal({
   const [completedUsage, setCompletedUsage] = useState(standalone || record.currentUsage === null ? '' : String(record.currentUsage));
   const [company, setCompany] = useState('');
   const [mechanic, setMechanic] = useState(record.maintenanceType === 'checkup' ? record.assignedName?.trim() || '' : '');
+  const [notesOpen, setNotesOpen] = useState(false);
   const [notes, setNotes] = useState('');
   const [ownItem, setOwnItem] = useState('');
   const [customItems, setCustomItems] = useState<string[]>([]);
@@ -191,9 +192,9 @@ export default function DesktopServiceModal({
   const asksRecurrence = !dealerAppMode && !standalone && !isSeparateCompletion && !!record.recurringEnabled;
   const stageCount = asksRecurrence ? 4 : 3;
   const dueLabel = record.triggerType === 'usage' && record.dueUsage != null ? `Due at ${record.dueUsage.toLocaleString('en-ZA')} ${unit}` : record.dueDate ? `Due ${new Date(record.dueDate.slice(0, 10) + 'T12:00:00').toLocaleDateString('en-ZA', { day: 'numeric', month: 'short', year: 'numeric' })}` : 'No due target set';
-  const savedUsageLabel = record.currentUsage === null
-    ? null
-    : `Saved reading: ${record.currentUsage.toLocaleString('en-ZA', { maximumFractionDigits: 1 })} ${unit}`;
+  const workOptions = [...options, ...customItems.map((label, index) => ({ id: `custom_${index}`, label, description: '' }))];
+  const availableLabels = Array.from(new Set(workOptions.map(option => option.label)));
+  const allSelected = availableLabels.length > 0 && availableLabels.every(label => selectedItems.includes(label));
 
   function toggleItem(label: string) {
     setSelectedItems((current) => current.includes(label)
@@ -228,8 +229,11 @@ export default function DesktopServiceModal({
       }
     }
     if (current === 3) {
-      if (mode === 'serviced' && !inHouse && !company.trim()) return `${copy.companyLabel} is required.`;
-      if (!mechanic.trim()) return mode === 'checked' ? 'Enter who completed the check-up.' : `${copy.mechanicLabel} is required.`;
+      if (mode === 'serviced' && !inHouse && !company.trim()) return 'Enter the company or workshop name.';
+      if (!mechanic.trim()) {
+        if (mode === 'checked') return 'Enter who completed the check-up.';
+        return inHouse ? 'Enter who did the work.' : 'Enter the technician name.';
+      }
     }
     if (current === 4 && asksRecurrence && continueSchedule === null) return 'Choose whether to continue or end this schedule.';
     return '';
@@ -357,29 +361,20 @@ export default function DesktopServiceModal({
         <form noValidate onSubmit={(event) => void submit(event)}>
           <div className={styles.body} ref={stageRef} tabIndex={-1} aria-label={`Step ${stage} of ${stageCount}`}>
             {stage === 1 ? <section className={styles.section}>
-              <div className={styles.sectionHeading}>
+              <div className={styles.workHeading}>
+                <h3>{mode === 'checked' ? 'Select completed checks' : 'Select completed work'}</h3>
                 <div>
-                  <h3>{mode === 'checked' ? copy.checkedHeader : copy.servicedHeader}</h3>
-                  <p>{checklist.label} · {mode === 'checked' ? 'Inspect condition and safe operation.' : 'Select service work completed.'} Select only the work actually completed.</p>
+                  <span aria-live="polite">{selectedItems.length} selected</span>
+                  <button type="button" disabled={busy || savedChecklist.loading || !!savedChecklist.error || !availableLabels.length}
+                    onClick={() => setSelectedItems(allSelected ? [] : availableLabels)}>
+                    {allSelected ? 'Deselect all' : 'Select all'}
+                  </button>
                 </div>
               </div>
               {savedChecklist.loading ? <p role="status">Loading your saved checklist items…</p> : null}
               {savedChecklist.error ? <p role="alert">Your saved checklist items could not be loaded. <button type="button" onClick={savedChecklist.reload}>Try again</button></p> : null}
-              <div className={styles.customWork}>
-                <label className={styles.field}>
-                  <span>{mode === 'checked' ? 'Add a check completed' : 'Add other work completed'}</span>
-                  <input type="text" maxLength={160} value={ownItem} onChange={(event) => setOwnItem(event.target.value)} placeholder={mode === 'checked' ? 'e.g. Checked trailer brake lights' : 'e.g. Replaced hydraulic hose'} onKeyDown={(event) => {
-                    if (event.key === 'Enter') { event.preventDefault(); addWorkItem(); }
-                  }} />
-                </label>
-                <button type="button" className={styles.cancelButton} disabled={!ownItem.trim() || customItems.length >= 20 || busy} onClick={addWorkItem}>+ Add item</button>
-              </div>
-              <button type="button" className={styles.cancelButton} disabled={busy || savedChecklist.loading || !!savedChecklist.error || (!options.length && !customItems.length)} onClick={() => {
-                const labels = [...options.map(option => option.label), ...customItems];
-                setSelectedItems(current => labels.every(label => current.includes(label)) ? [] : Array.from(new Set(labels)));
-              }}>{[...options.map(option => option.label), ...customItems].every(label => selectedItems.includes(label)) && (options.length > 0 || customItems.length > 0) ? 'Deselect all' : 'Select all'}</button>
               <div className={styles.checklist}>
-                {[...options, ...customItems.map((label, index) => ({ id: `custom_${index}`, label, description: '' }))].map(option => {
+                {workOptions.map(option => {
                   const custom = customItems.includes(option.label);
                   return <ServiceWorkItem key={option.id} itemKey={option.id}
                     value={workDetails[option.label] || { label: option.label, parts: [] }} description={option.description}
@@ -392,15 +387,26 @@ export default function DesktopServiceModal({
                   />;
                 })}
               </div>
-                <label className={`${styles.field} ${styles.fieldWide}`}>
-                  <span>Work details / notes <small>(optional if items are selected)</small></span>
-                  <textarea value={notes} onChange={(event) => setNotes(event.target.value)} placeholder={mode === 'checked' ? copy.checkedNotePlaceholder : copy.servicedNotePlaceholder} rows={3} />
+              <div className={styles.customWork}>
+                <label className={styles.field}>
+                  <span>{mode === 'checked' ? 'Add another check' : 'Add other work'}</span>
+                  <input type="text" maxLength={160} value={ownItem} onChange={(event) => setOwnItem(event.target.value)} placeholder={mode === 'checked' ? 'e.g. Checked trailer brake lights' : 'e.g. Replaced hydraulic hose'} onKeyDown={(event) => {
+                    if (event.key === 'Enter') { event.preventDefault(); addWorkItem(); }
+                  }} />
                 </label>
+                <button type="button" className={styles.cancelButton} disabled={!ownItem.trim() || customItems.length >= 20 || busy} onClick={addWorkItem}>+ Add item</button>
+              </div>
+              <details className={styles.workNotes} open={notesOpen} onToggle={event => setNotesOpen(event.currentTarget.open)}>
+                <summary>Work details / notes</summary>
+                <label className={styles.field}>
+                  <textarea aria-label="Work details / notes" value={notes} onChange={(event) => setNotes(event.target.value)} placeholder={mode === 'checked' ? copy.checkedNotePlaceholder : copy.servicedNotePlaceholder} rows={3} />
+                </label>
+              </details>
             </section> : null}
 
             {stage === 2 ? <section className={styles.section}>
               <div className={styles.sectionHeading}>
-                <div><h3>When was it completed?</h3><p>Enter the date and reading at the time.</p></div>
+                <h3>When was the {actionName} completed?</h3>
               </div>
               <div className={styles.fieldGrid}>
                 <label className={styles.field}>
@@ -408,34 +414,35 @@ export default function DesktopServiceModal({
                   <DateInput aria-label="Completion date" value={completedAt} max={today} onValueChange={(value) => setCompletedAt(value)} required />
                 </label>
                 <label className={styles.field}>
-                  <span>Usage at completion <small>({unit}, {requiresUsageReading ? 'required' : 'optional'})</small></span>
+                  <span>Usage at completion <small>({requiresUsageReading ? 'required' : 'optional'})</small></span>
                   <div className={styles.usageInput}>
-                    <input type="number" min={standalone || isSeparateCompletion ? 0 : record.currentUsage ?? 0} step="0.1" value={completedUsage} onChange={(event) => setCompletedUsage(event.target.value)} placeholder={`Final ${unit} reading`} required={requiresUsageReading} />
+                    <input type="number" min={standalone || isSeparateCompletion ? 0 : record.currentUsage ?? 0} step="0.1" value={completedUsage} onChange={(event) => setCompletedUsage(event.target.value)} placeholder="Enter reading" required={requiresUsageReading} />
                     <b>{unit}</b>
                   </div>
-                  {savedUsageLabel ? <small className={styles.fieldHint}>{savedUsageLabel}</small> : null}
                 </label>
               </div>
             </section> : null}
 
             {stage === 3 ? <section className={styles.section}>
               <div className={styles.sectionHeading}>
-                <div>
-                  <h3>{mode === 'checked' ? 'Who completed the check-up?' : copy.detailsHeader}</h3>
-                  <p>{mode === 'checked' ? 'Save the person responsible for this inspection.' : copy.detailsSubheader}</p>
-                </div>
+                <h3 id="work-provider-title">{mode === 'checked' ? 'Who completed the check-up?' : 'Who did the work?'}</h3>
               </div>
+              {mode === 'serviced' && (
+                <div className={styles.providerChoices} role="radiogroup" aria-labelledby="work-provider-title">
+                  <label><input type="radio" name="provider" value="in-house" checked={inHouse} disabled={busy} onChange={() => { setInHouse(true); setError(''); }} />In-house</label>
+                  <label><input type="radio" name="provider" value="external" checked={!inHouse} disabled={busy} onChange={() => { setInHouse(false); setError(''); }} />External workshop</label>
+                </div>
+              )}
               <div className={styles.fieldGrid}>
-                {mode === 'serviced' ? <label className={styles.inHouseChoice}><input type="checkbox" checked={inHouse} onChange={(event) => setInHouse(event.target.checked)} />I did the work / in-house</label> : null}
                 {mode === 'serviced' && !inHouse ? (
                   <label className={styles.field}>
-                    <span>{copy.companyLabel}</span>
-                    <input type="text" value={company} onChange={(event) => setCompany(event.target.value)} placeholder={copy.companyPlaceholder} required />
+                    <span>Company or workshop</span>
+                    <input type="text" value={company} onChange={(event) => setCompany(event.target.value)} placeholder="Enter business name" required />
                   </label>
                 ) : null}
-                <label className={`${styles.field} ${mode === 'checked' ? styles.fieldWide : ''}`}>
-                  <span>{mode === 'checked' ? 'Checked by' : copy.mechanicLabel}</span>
-                  <input type="text" value={mechanic} onChange={(event) => setMechanic(event.target.value)} placeholder={mode === 'checked' ? 'Name of person who checked the asset' : copy.mechanicPlaceholder} required />
+                <label className={`${styles.field} ${mode === 'checked' || inHouse ? styles.fieldWide : ''}`}>
+                  <span>{mode === 'checked' ? 'Checked by' : inHouse ? 'Completed by' : 'Technician name'}</span>
+                  <input type="text" value={mechanic} onChange={(event) => setMechanic(event.target.value)} placeholder={mode === 'checked' ? 'Name of person who checked the asset' : 'Enter full name'} required />
                 </label>
 
               </div>

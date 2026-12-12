@@ -11,8 +11,8 @@ import styles from '../../app/asset-register/page.module.css';
 const icons: Record<string, string> = {
   'Serial / VIN': 'serial', Make: 'replacement', Model: 'market', Year: 'year',
   'Engine number':'engine', 'Titleholder':'sharedBy', 'Owner':'sharedBy', 'Days remaining':'year', 'Days overdue':'year', Status: 'license', Registration: 'registration', Expiry: 'year', Register: 'sharedBy',
-  'Licence type': 'license', 'Deregistration submitted': 'year',
-  'Confirmed deregistration date': 'year', 'Deregistration reference': 'registration',
+  'Required licence type': 'license',
+  'Confirmed deregistration date': 'year',
 };
 
 export default function LicenceAssetFacts({facts, licence=true, editorFor, onEdit}: {
@@ -20,9 +20,9 @@ export default function LicenceAssetFacts({facts, licence=true, editorFor, onEdi
   onEdit?:(editor:FactEditor, trigger:HTMLButtonElement)=>void;
 }) {
   function row([label,value]:[string,string|number]) {
-    const caption = licence && label==='Status' ? 'Licence status' : licence && label==='Expiry' ? 'Licence disc expiry' : label;
+    const caption = licence && label==='Owner' ? 'Registered owner' : licence && label==='Status' ? 'Licence status' : licence && label==='Expiry' ? 'Licence disc expiry' : label;
     const display = licence && label==='Expiry' ? licenceDisplayDate(value) : value;
-    const editor = editorFor?.(label,value);
+    const editor = licence && label==='Registration' && !renewable ? undefined : editorFor?.(label,value);
     const content = <>
       {licence ? <span className={layout.detailLabel}><AssetDetailIcon kind={icons[label] || 'info'}/>{caption}</span> : <span>{label}</span>}
       <strong>{display}{editor && onEdit && <span className={layout.factEdit} aria-hidden="true"><AssetActionIcon action="details"/> Edit</span>}</strong>
@@ -34,7 +34,7 @@ export default function LicenceAssetFacts({facts, licence=true, editorFor, onEdi
   }
   if (!licence) return <div className={styles.assetPrimaryDetails}>{facts.map(row)}</div>;
   const values = Object.fromEntries(facts);
-  const primary = ['Registration','Serial / VIN','Engine number','Year','Owner','Titleholder','Status','Licence type','Expiry'];
+  const primary = ['Registration','Serial / VIN','Engine number','Year','Owner','Titleholder','Status','Required licence type','Expiry'];
   const more = facts.filter(([label])=>!primary.includes(label));
   const renewable = licenceCanRenew(parseLicenceStatus(values.Status) ?? 'unknown');
   const expiry = renewable ? reportDay(values.Expiry) : null;

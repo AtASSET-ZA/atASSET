@@ -20,7 +20,7 @@ export function licenceReportRow(asset: AssetRegisterItem, answers: Answers, dat
     if (field.key==='engineNumber' && !assetHasEngine(asset)) continue;
     if (['titleholderSameAsOwner','licenseStatus','licenseRegistrationNumber','licenseRenewalDate'].includes(field.key) || !visibleQuestion(field,current)) continue;
     const value = field.key === 'licenseNote' ? asset.specsJson.licenseNote ?? asset.specsJson.license_note : current[field.key];
-    row[field.label] = String(value || missing);
+    row[field.key==='registeredOwner' ? 'Owner' : field.label] = String(value || missing);
   }
   return row;
 }

@@ -7,7 +7,7 @@ import {canDepreciate, treatmentLabel} from '../lib/accounting-paperwork';
 import {liabilityOnly} from '../lib/asset-insurance-cover';
 import {licenceTile, type LicenceSection} from './licence-paperwork-overview';
 import {paperworkProgress, completionPercentage} from '../lib/paperwork-progress';
-import {licenceLabels, licenceShowsRegistration, parseLicenceStatus} from '../lib/licence-share-readiness';
+import {licenceLabels, licenceCanRenew, parseLicenceStatus} from '../lib/licence-share-readiness';
 import {usePaperworkRecord} from './RegisterPaperworkRecord';
 import type {AssetStatusDraft} from './AssetPaperworkFields';
 import {financeSectionSummary, type FinanceOverviewContext, type FinanceSection} from './FinancePaperworkOverview';
@@ -83,9 +83,8 @@ function usePaperworkProgress({assetId,draft,showLicence,financeContext,insuranc
     const status = parseLicenceStatus(answers.licenseStatus) ?? draft.licenseStatus;
     captions.license = licenceLabels[status];
     const topics:LicenceSection[] = ['Licence status'];
-    if (licenceShowsRegistration(status)) topics.push('Licence details');
-    if (status==='no') topics.push('First application');
-    if (status==='deregistered' || status==='deregistration_pending') topics.push('Deregistration');
+    if (licenceCanRenew(status)) topics.push('Licence details');
+    if (status==='deregistered') topics.push('Deregistration details');
     const recorded = status!=='unknown' || licence.hasRevision || Boolean(draft.licenseStatusConfirmed);
     scores.license = paperworkProgress(topics.map(topic=>licenceTile(topic,status,recorded,answers,{...noDocuments,draft:false})));
   }

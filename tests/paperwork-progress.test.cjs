@@ -69,12 +69,15 @@ test('dated reviews use the supplied day and distinguish overdue release from mi
   assert.equal(insuranceReview('Policy details',{insuranceRenewalDate:day,insuranceStartDate:'2027-01-01'},day).field,'insuranceRenewalDate');
   assert.equal(insuranceReview('Group cover',{assetGroupAmount:'100',groupLimit:'90'}).field,'assetGroupAmount');
   assert.equal(licenceReview('Licence details','expired',{licenseRenewalDate:day},day).field,'licenseRenewalDate');
-  assert.equal(licenceReview('Licence details','yes',{licenseRenewalDate:'2020-01-01',renewalPending:'Awaiting disc'},day),undefined);
+  assert.equal(licenceReview('Licence details','yes',{licenseRenewalDate:'2020-01-01',renewalPending:'Awaiting disc'},day).field,'licenseRenewalDate');
 });
 test('unregistered and grouped assets can be completed in stages without invented numbers',()=>{
   const ctx={documents:0,queuedDocuments:0};
-  assert.equal(licenceTile('Licence details','no',true,{},ctx).state,'optional');
-  assert.equal(licenceTile('First application','no',true,{},ctx).state,'ready');
+  assert.equal(licenceTile('Licence status','no',true,{},ctx).state,'complete');
+  assert.equal(licenceTile('Licence status','deregistration_pending',true,{},ctx).state,'partial');
+  assert.equal(licenceTile('Deregistration details','deregistered',true,{deregistrationDate:'2020-01-01'},ctx).state,'complete');
+  assert.throws(()=>validateAnswers('license',{licenseStatus:'Deregistration pending'}),/valid Licence status/);
+  assert.throws(()=>validateAnswers('license',{firstApplication:'Yes'}),/Invalid paperwork field/);
   const a={insuranceStatus:'Insured',listing:'Under a group',groupPremium:'10'};
   assert.equal(insuranceTile('Group cover',a,true,ctx).state,'partial');
   Object.assign(a,validateAnswers('insurance',{groupAllocation:'No individual allocation'}));

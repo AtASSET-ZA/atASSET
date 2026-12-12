@@ -177,7 +177,7 @@ export default function Page(){const [action,setAction]=useState('');return <><b
      assert.ok(fits,`${label} subtitle overflows its button at ${width}px`);
    }
    assert.deepEqual(captions.map(({label})=>label),
-     ['Licensed','Expired','Deregistration pending','Deregistered','Unlicensed','Unknown','Not applicable'],
+     ['Licensed','Expired','Unlicensed','Deregistered','Unknown','Not applicable'],
      'Available licence statuses at '+width+'px');
  }
  await page.setViewport(originalViewport);

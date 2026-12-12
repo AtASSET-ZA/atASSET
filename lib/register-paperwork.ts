@@ -10,7 +10,8 @@ export type PaperworkSection = 'accounting' | 'finance' | 'insurance' | 'license
 
 // Legacy revisions keep their original audit data. Active forms and shared history omit these fields.
 const retiredFollowUpKeys = new Set(['waiting','waitingField','waitingFor','waitingFrom','reviewOn']);
-const retiredLicenceKeys = new Set(['submitted','submissionDate','renewalNote','renewalReference']);
+const retiredLicenceKeys = new Set(['submitted','submissionDate','renewalNote','renewalReference',
+  'renewalPending','firstApplication','applicationDate','applicationReference','deregistrationSubmitted','deregistrationReference']);
 
 export function isRetiredPaperworkField(section: PaperworkSection, key: string) {
   return retiredFollowUpKeys.has(key) || (section === 'license' && retiredLicenceKeys.has(key));
@@ -127,21 +128,15 @@ export const paperworkFields: Record<PaperworkSection, PaperworkField[][]> = {
     {insurance:'active',key:'insuranceNote',label:'Insurance note'},
   ]],
   license: [[
-    {key:'licenseStatus', label:'Licence status', options:Object.values(licenceLabels)},
-    {key:'licenseRegistrationNumber', label:'Registration number', licenceStatuses:['yes','expired','no','deregistration_pending','deregistered']},
-    {key:'engineNumber', label:'Engine number', licenceStatuses:['yes','expired','no','deregistration_pending','deregistered']},
-    {key:'registeredOwner', label:'Owner', licenceStatuses:['yes','expired','no','deregistration_pending','deregistered']},
-    {key:'titleholder', label:'Titleholder', licenceStatuses:['yes','expired','no','deregistration_pending','deregistered']},
-    {key:'titleholderSameAsOwner', label:'Same as owner', options:['Yes','No'], licenceStatuses:['yes','expired','no','deregistration_pending','deregistered']},
-    {key:'renewalPending', label:'Renewal application', options:['Awaiting disc','No pending renewal'], licenceStatuses:['yes','expired']},
+    {key:'licenseStatus', label:'Licence status', options:Object.values(licenceLabels).filter(label=>label!==licenceLabels.deregistration_pending)},
+    {key:'licenseRegistrationNumber', label:'Registration number', licenceStatuses:['yes','expired']},
+    {key:'engineNumber', label:'Engine number', licenceStatuses:['yes','expired']},
+    {key:'registeredOwner', label:'Registered owner', licenceStatuses:['yes','expired']},
+    {key:'titleholder', label:'Titleholder', licenceStatuses:['yes','expired']},
+    {key:'titleholderSameAsOwner', label:'Same as owner', options:['Yes','No'], licenceStatuses:['yes','expired']},
     {key:'licenseRenewalDate', label:'Licence disc expiry date', type:'date', licenceStatuses:['yes','expired']},
-    {key:'type', label:'Licence type', licenceStatuses:['yes','expired']},
-    {key:'deregistrationSubmitted', label:'Deregistration submitted', type:'date', licenceStatuses:['deregistration_pending','deregistered']},
-    {key:'deregistrationReference', label:'Deregistration reference', licenceStatuses:['deregistration_pending','deregistered']},
-    {key:'firstApplication', label:'First licence application underway?', options:['Yes','No','Unknown'], licenceStatuses:['no']},
-    {key:'applicationDate', label:'Application date', type:'date', when:['firstApplication','Yes'], licenceStatuses:['no']},
-    {key:'applicationReference', label:'Application reference', when:['firstApplication','Yes'], licenceStatuses:['no']},
-    {key:'deregistrationReason', label:'Reason for deregistration', licenceStatuses:['deregistration_pending','deregistered']},
+    {key:'type', label:'Required licence type', licenceStatuses:['yes','expired']},
+    {key:'deregistrationReason', label:'Reason for deregistration', licenceStatuses:['deregistered']},
     {key:'deregistrationDate', label:'Confirmed deregistration date', type:'date', licenceStatuses:['deregistered']},
     {key:'licenseNote', label:'Licence note', licenceStatuses:['yes','expired','no','deregistration_pending','deregistered']},
   ]],
@@ -201,9 +196,9 @@ export function validateDepreciationDates(answers: Answers, changes: Answers) {
 }
 
 export function validateDeregistrationDates(answers: Answers, changes: Answers) {
-  if (answers.licenseStatus === 'Deregistered' && (changes.deregistrationDate || changes.deregistrationSubmitted) &&
-      answers.deregistrationDate && answers.deregistrationSubmitted && answers.deregistrationDate < answers.deregistrationSubmitted) {
-    throw new PaperworkValidationError('The confirmation date must be on or after the submission date.');
+  if (answers.licenseStatus === 'Deregistered' && changes.deregistrationDate &&
+      changes.deregistrationDate > new Date().toLocaleDateString('en-CA',{timeZone:'Africa/Johannesburg'})) {
+    throw new PaperworkValidationError('The confirmation date cannot be in the future.');
   }
 }
 

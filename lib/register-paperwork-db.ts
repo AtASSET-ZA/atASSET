@@ -378,13 +378,13 @@ export async function writePaperwork(db:PoolClient,owner:string,assetId:string,a
         if (visibleQuestion(field,next,actor === owner && !action)) continue;
         if (answers[field.key] && answers[field.key] !== current.answers[field.key])
           throw Error('This field does not apply to the current licence status.');
-        if (field.key==='engineNumber' || field.key==='registeredOwner') {
+        if (['engineNumber','registeredOwner','licenseRegistrationNumber','titleholder','titleholderSameAsOwner','type'].includes(field.key)) {
           if (Object.hasOwn(current.answers,field.key)) next[field.key]=current.answers[field.key];
           continue;
         }
-        // Keep the registration identifier and the owner’s note across status changes.
+        // Keep the owner’s note across status changes.
         if (field.key === 'licenseNote') next.licenseNote = current.answers.licenseNote || '';
-        else if (field.key !== 'licenseRegistrationNumber') next[field.key] = '';
+        else next[field.key] = '';
       }
       // Resolve linked names from the live owner on read, never store a second copy.
       if (next.titleholderSameAsOwner==='Yes') next.titleholder='';

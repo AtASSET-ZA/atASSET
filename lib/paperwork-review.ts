@@ -44,13 +44,11 @@ export function insuranceReview(title:string,a:Answers,today=localDay()):Review|
 export function licenceReview(title:string,status:string,a:Answers,today=localDay()):Review|undefined {
   if (title==='Licence details' && a.licenseRenewalDate) {
     if (status==='expired' && a.licenseRenewalDate>=today) return issue('licenseRenewalDate','Disc date conflicts with Expired status');
-    if (status==='yes' && a.licenseRenewalDate<today && a.renewalPending!=='Awaiting disc')
-      return issue('licenseRenewalDate','Disc expired. Check renewal status.');
+    if (status==='yes' && a.licenseRenewalDate<today)
+      return issue('licenseRenewalDate','Disc expired. Update the date or status.');
   }
-  if (title==='First application' && a.firstApplication==='Yes' && a.applicationDate>today)
-    return issue('applicationDate','Submission date is in the future');
-  if (title==='Deregistration' && a.deregistrationSubmitted && a.deregistrationDate && a.deregistrationDate<a.deregistrationSubmitted)
-    return issue('deregistrationDate','Confirmation predates submission');
+  if (title==='Deregistration details' && a.deregistrationDate>today)
+    return issue('deregistrationDate','Confirmation date is in the future');
 }
 
 export function financeReview(title:string,a:Answers,today=localDay()):Review|undefined {

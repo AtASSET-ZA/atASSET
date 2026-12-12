@@ -7,7 +7,7 @@ export type LicenceSection = typeof licenceSections[number];
 export const licenceColumns: Record<LicenceSection, string[]> = {
   Overview: ['Licence status', 'Assets'],
   Renewals: ['Asset', 'Registration', 'Expiry date'],
-  'Asset list': ['Asset', 'Registration', 'Licence type', 'Licence status', 'Expiry date'],
+  'Asset list': ['Asset', 'Registration', 'Required licence type', 'Licence status', 'Expiry date'],
 };
 
 const windows = ['Expired', 'Due in 0–30 days', 'Due in 31–60 days', 'Due in 61–90 days',
@@ -71,7 +71,7 @@ export function licenceSummaryRows(rows: ReportRow[], date: string): ReportRow[]
     counts.set(status, (counts.get(status) ?? 0) + 1);
     const identity = {Asset: row.Asset, Registration: row.Registration ?? (savedStatus === 'unknown' ? missing : '—')};
     const expiryLabel = renewable ? licenceDisplayDate(row.Expiry) : '—';
-    assets.push({Section:'Asset list', ...identity, 'Licence type':row['Licence type'] ?? (renewable ? missing : '—'),
+    assets.push({Section:'Asset list', ...identity, 'Required licence type':row['Required licence type'] ?? row['Licence type'] ?? (renewable ? missing : '—'),
       'Licence status':status, 'Expiry date':expiryLabel});
     if (!renewable) continue;
     const window = renewalWindow(expired, days);
@@ -85,6 +85,7 @@ export function licenceSummaryRows(rows: ReportRow[], date: string): ReportRow[]
   renewals.sort((a,b) => String(a.SortDate).localeCompare(String(b.SortDate)) || byName(a,b));
   const overview: ReportRow[] = [{Section:'Overview', 'Licence status':'Total assets', Assets:rows.length}];
   for (const label of Object.values(licenceLabels)) {
+    if (label===licenceLabels.deregistration_pending && !counts.has(label)) continue;
     overview.push({Section:'Overview', 'Licence status':label, Assets:counts.get(label) ?? 0});
   }
   return [...overview, ...renewals.map(({SortDate, ...row}) => row), ...assets];

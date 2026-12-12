@@ -1136,7 +1136,7 @@ function PaperworkEditor(props: EditorProps) {
   const basicDraft=!hasBoard && draft && !ownerPaperwork;
   const detail=basicDraft ? draftGuidance(section,draft) : currentDetail();
   const overlay=Boolean(discardDestination || chooseTreatment || statusSelection!==undefined);
-  usePaperworkGuidance(editor,basicDraft ? section : openTopic,detail,{...draft,...record.answers},sectionBlocked || overlay);
+  usePaperworkGuidance(editor,basicDraft ? section : openTopic,detail,{financeType:draft?.financeType || '',...record.answers},sectionBlocked || overlay);
   const incompleteFacility = facilityReady === false && groups.some(group=>group.requiresFacility);
   const sharedEditor = Boolean(sharedRecord || form?.saveSharedDraft);
   const sectionEditor = Boolean(form?.saveSharedDraft) || (hasBoard ? Boolean(openTopic) : Boolean(ownerPaperwork));

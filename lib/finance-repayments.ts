@@ -187,7 +187,9 @@ export function balloonSummary(plan:RepaymentPlan) {
 }
 
 export function monthlyInstalmentProposal(plan:RepaymentPlan) {
-  return instalmentProposal(plan,'Monthly');
+  // A date preview follows the explicit maturity when editing the start.
+  // Do not propose accepting it until the recorded term also agrees.
+  return instalmentProposal(plan.end && projectionIssue(plan) ? {...plan,term:''} : plan,'Monthly');
 }
 
 export function instalmentProposal(plan:RepaymentPlan,frequency=plan.frequency || 'Monthly') {
@@ -200,7 +202,7 @@ export function instalmentProposal(plan:RepaymentPlan,frequency=plan.frequency |
 }
 
 export function monthlyInstalmentToReview(data:RepaymentData) {
-  if (data.plan.revolving || (data.plan.frequency && data.plan.frequency!=='Monthly')) return null;
+  if (projectionIssue(data.plan) || data.plan.revolving || (data.plan.frequency && data.plan.frequency!=='Monthly')) return null;
   const proposal=monthlyInstalmentProposal(data.plan);
   if (!proposal || (data.firstDueConfirmed && data.plan.due===proposal.due && Number(data.plan.instalment)===Number(proposal.instalment))) return null;
   return proposal;

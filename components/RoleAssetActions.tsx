@@ -24,14 +24,25 @@ import {accountingEditFields,specialistActions,type Audience} from '../lib/regis
 import {specialistSection} from '../lib/register-audience-report';
 import styles from '../app/asset-register/page.module.css';
 
-const licenceCards = {
-  assetIdentity: {icon:'updateDetails', description:'Edit asset identity.'},
-  yearModel: {icon:'yearModel', description:'Edit the model year.'},
-  licence: {icon:'details', description:'Edit licence paperwork.'},
-  upload: {icon:'documents', description:'Attach licence files.'},
-  serialNumber: {icon:'serialNumber', description:'Edit the identifier.'},
-  addPhotos: {icon:'addPhotos', description:'Add asset photos.'},
-} as const;
+import type {LicenceSection} from './licence-paperwork-overview';
+import {licenceCanRenew, licenceShowsRegistration, parseLicenceStatus} from '../lib/licence-share-readiness';
+
+const licenceTopics = {
+  'Licence status': {icon:'status',description:'Confirm licence status',tone:'amber'},
+  'Licence details': {icon:'serialNumber',description:'Registration & expiry',tone:'purple'},
+  'First application': {icon:'yearModel',description:'Date & reference',tone:'blue'},
+  Deregistration: {icon:'release',description:'Reason & dates',tone:'blue'},
+  Notes: {icon:'details',description:'Manage licence notes'},
+  Documents: {icon:'documents',description:'Add licence files'},
+} as const satisfies Record<LicenceSection, {icon:ComponentProps<typeof AssetActionIcon>['action']; description:string; tone?:string}>;
+
+function licenceShortcut(key?:string):LicenceSection {
+  if (key==='licenseStatus') return 'Licence status';
+  if (key==='licenseNote') return 'Notes';
+  if (key?.startsWith('deregistration')) return 'Deregistration';
+  if (key==='firstApplication' || key?.startsWith('application')) return 'First application';
+  return 'Licence details';
+}
 
 const financeGroups = [
   {label:'Update asset',description:'Edit asset details',icon:'details',actions:['assetIdentity','serialNumber']},
@@ -61,7 +72,7 @@ const accountingFlows:Record<string,readonly AccountingSection[]> = {
 };
 
 const accountingCards = {
-  addPhotos:licenceCards.addPhotos,
+  addPhotos:{icon:'addPhotos', description:'Add asset photos.'},
   accountingDetails:acquisitionCard, classify:acquisitionCard,
   depreciation:{icon:'calculator',description:'Edit the depreciation method and terms.'},
   bookFigures:bookCard, books:bookCard,
@@ -79,8 +90,8 @@ function SpecialistActionCard({card,label,onClick}: {
   </button>;
 }
 
-export default function RoleAssetActions({token,id,title,assetSubtitle,financeVatIncluded,financeNote,facilities,onDialogChange,direct,onDirectClose,audience,actions,contact,guestReturnTo,licenceDocumentCount,canUploadDocuments=false,canDownload=false}:{
-  financeNote?:string;facilities?:FacilityBalance[];financeVatIncluded:boolean;direct?:FactEditor;onDirectClose?:()=>void;token:string;id:string;title:string;assetSubtitle?:string;onDialogChange?:(open:boolean)=>void;audience:Audience;actions:string[];licenceDocumentCount?:number;canUploadDocuments?:boolean;canDownload?:boolean;contact?:string;guestReturnTo?:string;
+export default function RoleAssetActions({licenceStatus,token,id,title,assetSubtitle,financeVatIncluded,financeNote,facilities,onDialogChange,direct,onDirectClose,audience,actions,contact,guestReturnTo,licenceDocumentCount,canUploadDocuments=false,canDownload=false}:{
+  licenceStatus?:string|number; financeNote?:string;facilities?:FacilityBalance[];financeVatIncluded:boolean;direct?:FactEditor;onDirectClose?:()=>void;token:string;id:string;title:string;assetSubtitle?:string;onDialogChange?:(open:boolean)=>void;audience:Audience;actions:string[];licenceDocumentCount?:number;canUploadDocuments?:boolean;canDownload?:boolean;contact?:string;guestReturnTo?:string;
 }) {
   const initialView = direct?.action ?? '';
   const [view,setView]=useState(initialView && guestReturnTo ? 'sign-in' : initialView);
@@ -96,10 +107,21 @@ export default function RoleAssetActions({token,id,title,assetSubtitle,financeVa
   const isLicence = audience==='Licence renewal partner';
   const isFinance = audience==='Financier';
   const isAccounting = audience==='Accountant';
-  const cards = isAccounting ? accountingCards : licenceCards;
+  const [savedStatus,setSavedStatus] = useState<string>();
+  const status = parseLicenceStatus(savedStatus ?? licenceStatus) ?? 'unknown';
+  const [topic,setTopic] = useState<LicenceSection>(()=>licenceShortcut(direct?.paperworkKey));
+  const topics:LicenceSection[] = ['Licence status'];
+  if (licenceShowsRegistration(status)) {
+    topics.push('Licence details');
+    if (status==='no') topics.push('First application');
+    if (status==='deregistered' || status==='deregistration_pending') topics.push('Deregistration');
+    topics.push('Notes');
+  }
+  if (canUploadDocuments || licenceDocumentCount) topics.push('Documents');
+  const editIdentity = actions.includes('assetIdentity');
   const accountingFlow = isAccounting && actions.includes(view) ? accountingFlows[view] : undefined;
   const hasAccountingEditor = isAccounting && (accountingFlow || (view==='accountingPaperwork' && accountingEditFields(actions).length>0));
-  const menuActions=Object.entries(cards).filter(([key])=>actions.includes(key) && !(isAccounting && (
+  const menuActions=Object.entries(accountingCards).filter(([key])=>actions.includes(key) && !(isAccounting && (
     (key==='classify' && actions.includes('accountingDetails')) ||
     (key==='bookFigures' && actions.includes('books')) ||
     (key==='disposal' && actions.includes('dispose'))
@@ -126,18 +148,31 @@ export default function RoleAssetActions({token,id,title,assetSubtitle,financeVa
 
   return <>{!direct && (isLicence || isFinance || isAccounting ? <div className={styles.optionsContent}>
     <ManageActionGrid className={`${styles.optionsGrid} ${styles.assetOptionsGrid} ${styles.ownerCommandGrid} ${registerActions.menu}`}>
+      {isLicence && <>
+        {editIdentity && <SpecialistActionCard label="Update asset" card={{icon:'updateDetails',description:'Edit asset details'}} onClick={()=>open('assetIdentity')}/>}
+        {!editIdentity && actions.includes('serialNumber') && <SpecialistActionCard label="Update serial / VIN" card={{icon:'serialNumber',description:'Edit the identifier'}} onClick={()=>open('serialNumber')}/>}
+        {!editIdentity && actions.includes('yearModel') && <SpecialistActionCard label="Update year model" card={{icon:'yearModel',description:'Edit the model year'}} onClick={()=>open('yearModel')}/>}
+        {actions.includes('addPhotos') && <SpecialistActionCard label="Photos" card={{icon:'addPhotos',description:'View or add photos'}} onClick={()=>open('addPhotos')}/>}
+        {actions.includes('licence') ? topics.map(name=>{
+          const card = licenceTopics[name];
+          const description = name==='Documents' && !canUploadDocuments ? 'View licence files'
+            : name==='Licence details' && !licenceCanRenew(status) ? 'Registration & owner' : card.description;
+          return <SpecialistActionCard key={name} label={name} card={{...card,description}} onClick={()=>{setTopic(name);open('licence');}}/>;
+        }) : canUploadDocuments && <SharedAssetDocuments assetId={id} title={title} endpoint={endpoint+'/documents'} audience={audience} canAdd guestReturnTo={guestReturnTo}
+          renderUploadAction={onClick=><SpecialistActionCard card={licenceTopics.Documents} label="Documents" onClick={onClick}/>} onSaved={()=>router.refresh()}/>}
+      </>}
       {isFinance && financeMenu.map(group=>group.label==='Documents'
         ? <SharedAssetDocuments key={group.label} assetId={id} title={title} endpoint={endpoint+'/documents'} audience={audience}
             canView={actions.includes('viewDocuments')} canAdd={canUploadDocuments} canDownload={canDownload} guestReturnTo={guestReturnTo}
             renderManageAction={onClick=><SpecialistActionCard card={{...group,description:canUploadDocuments ? group.description : 'View document names'}} label={group.label} onClick={onClick}/>} onSaved={()=>router.refresh()}/>
         : <SpecialistActionCard key={group.label} card={group} label={group.label}
             onClick={()=>open(group.permitted[0])}/>)}
-      {!isFinance && menuActions.map(([action,card])=>action==='upload'
+      {isAccounting && menuActions.map(([action,card])=>action==='upload'
         ? canUploadDocuments && <SharedAssetDocuments key={action} assetId={id} title={title}
           endpoint={endpoint+'/documents'} audience={audience} canAdd guestReturnTo={guestReturnTo}
           renderUploadAction={onClick=><SpecialistActionCard card={card} label={options.upload} onClick={onClick}/>}
           onSaved={()=>router.refresh()}/>
-        : <SpecialistActionCard key={action} card={card} label={'label' in card ? card.label : isLicence && action==='assetIdentity' ? 'Update asset' : options[action]} onClick={()=>open(action)}/>)}
+        : <SpecialistActionCard key={action} card={card} label={'label' in card ? card.label : options[action]} onClick={()=>open(action)}/>)}
       {showOwnerAction && <SpecialistActionCard card={{icon:'updateDetails',description:'Update the asset owner'}} label="Owner" onClick={()=>open('registeredOwner')}/>}
       {contactOwner}
     </ManageActionGrid>
@@ -164,7 +199,7 @@ export default function RoleAssetActions({token,id,title,assetSubtitle,financeVa
       initialField={identityField} onDialogChange={onDialogChange} onClose={close} onSaved={()=>{close();router.refresh();}}/>}
     {(isLicence || isFinance || isAccounting) && view==='addPhotos' && actions.includes(view) && <SharedAssetContributionDialog
       kind="photos" manageUploads endpoint={endpoint+(!isLicence ? '/photos?specialist=1' : '/photos?licence=1')} assetTitle={title} onClose={()=>{close();router.refresh();}}/>}
-    {section==='license' && view==='licence' && actions.includes(view) && <SharedPaperworkDialog title={title} subtitle={assetSubtitle}
+    {section==='license' && view==='licence' && actions.includes(view) && <SharedPaperworkDialog initialLicenceTopic={topic} onLicenceStatus={setSavedStatus} title={title} subtitle={assetSubtitle}
       assetId={id} endpoint={endpoint} licenceDocumentCount={licenceDocumentCount} canUploadDocuments={canUploadDocuments} canDownload={canDownload} onDialogChange={onDialogChange}
       onClose={saved=>{close();if(saved)router.refresh();}}/>}
     {hasAccountingEditor && <SharedPaperworkDialog title={title} subtitle={assetSubtitle} assetId={id} endpoint={endpoint}

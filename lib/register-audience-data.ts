@@ -103,15 +103,14 @@ export async function buildAudienceReport(owner:string,ids:string[],audience:Aud
       byAsset.set(row.asset_register_item_id,{...answers,disposalDate:answers.disposalDate || row.effective_date,proceeds:answers.proceeds || row.amount_ex_vat,proceedsVat:answers.proceeds ? answers.proceedsVat : row.amount_ex_vat != null ? 'Excluding VAT' : ''});
     }
   }
-  if (audience==='Financier' || audience==='Accountant' || fullOwner) {
+  if (audience==='Accountant' || fullOwner) {
     const acquired = await db.query(`SELECT DISTINCT ON (asset_register_item_id) asset_register_item_id, effective_date::text, amount_ex_vat::text
       FROM asset_lifecycle_events WHERE owner_user_id=$1 AND asset_register_item_id=ANY($2::uuid[]) AND event_type IN ('acquired','existing_added')
       AND effective_date <= $3::date AND created_at < (($3::date + 1)::timestamp AT TIME ZONE 'Africa/Johannesburg')
       ORDER BY asset_register_item_id,effective_date DESC,created_at DESC`,[owner,ids,date]);
     for (const row of acquired.rows) {
-      for (const data of [paperwork.accounting, paperwork.finance]) {
-        data.set(row.asset_register_item_id,{...data.get(row.asset_register_item_id), acquisitionDate:row.effective_date,acquisitionCost:row.amount_ex_vat});
-      }
+      const data=paperwork.accounting;
+      data.set(row.asset_register_item_id,{...data.get(row.asset_register_item_id), acquisitionDate:row.effective_date,acquisitionCost:row.amount_ex_vat});
     }
   }
   const records = new Map(assets.map(asset => [asset.id,asset]));

@@ -39,7 +39,8 @@ function repaymentInputs(answers:Answers,extra:StoredSchedule,savedBasis:unknown
 
 export function individualBalanceEstimate(answers:Answers,extra:StoredSchedule,savedBasis:unknown,date:string) {
   const data=repaymentInputs(answers,extra,savedBasis);
-  return repaymentTermsEstimate(data,date).balance;
+  const {balance,scheduled}=repaymentTermsEstimate(data,date);
+  return scheduled && 'amount' in scheduled ? scheduled : balance;
 }
 
 async function repaymentState(db:Db,owner:string,assetId:string,answers:Answers,knownFacility?:Awaited<ReturnType<typeof readFinanceFacility>>) {

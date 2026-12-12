@@ -52,7 +52,11 @@ export function audienceRow(asset:AssetRegisterItem,audience:Audience,answers:An
   if (section==='finance' && !answers.paymentFrequency && spec(asset,'financeMonthlyPaymentExVat')!=null && spec(asset,'financeMonthlyPaymentExVat')!=='')
     answers={...answers,paymentFrequency:'Monthly'};
   if (section === 'insurance') answers={...answers,...insuranceSchedule(answers,asset.insuredValueExVat,asset.specsJson),insuranceStatus:insuranceStatusLabel(asset),coverProfile:insuranceCoverProfile(asset)};
-  if (section === 'finance' && financeQuestionApplies('securityPurpose',financeStatus,shared,answers)) {
+  // A cash purchase can still be pledged for another debt. Preserve recorded
+  // security on reports without opening the agreement flow or asking new questions.
+  const reportStatus = financeStatus===financeLabels.outright && (answers.pledged==='Yes' || answers.released)
+    ? financeLabels.no : financeStatus;
+  if (section === 'finance' && financeQuestionApplies('securityPurpose',reportStatus,shared,answers)) {
     additionalFacilities(answers.legacySecuredFacilities).forEach((facility, i) => {
       const label = 'Secured facility ' + (i + 2);
       row[label] = pledgeLabels[facility.purpose];
@@ -76,7 +80,7 @@ export function audienceRow(asset:AssetRegisterItem,audience:Audience,answers:An
     if (['financeStatus','groupLimit','policyPremium','policyPremiumPeriod','groupPremium','groupPremiumPeriod','scheduledAmount','financeCurrentOutstandingExVat','insuredValueExVat','licenseStatus','insuranceStatus','licenseRenewalDate','licenseRegistrationNumber','insuranceInsurerName','insurancePolicyNumber','insuranceRenewalDate','financierName','financeReferenceNumber','acquisitionCost','acquisitionDate'].includes(field.key)) continue;
     // Live agreement terms and notes are read from the asset below, including older records.
     if (field.key === 'insuranceNote' || section==='finance' && field.key.startsWith('finance')) continue;
-    if (section === 'finance' && !financeQuestionApplies(field.key,financeStatus,shared,answers)) continue;
+    if (section === 'finance' && !financeQuestionApplies(field.key,reportStatus,shared,answers)) continue;
     if (visibleQuestion(field,answers)) {
       const value = field.key === 'excess' ? formatInsuranceExcess(answers.excess || '') : answers[field.key];
       row[field.label]=display(field.key==='cover' ? value?.split('\n').map(name=>
@@ -135,10 +139,6 @@ export function audienceRow(asset:AssetRegisterItem,audience:Audience,answers:An
       const reason=historical ? answers.financeUseReason : financeUseReasons.find(option=>option.value===spec(asset,'financeUseReason'))?.label;
       if (reason) row['Reason for not applicable']=reason;
     }
-    if (financeStatus === financeLabels.outright) row['Acquisition method'] = financeLabels.outright;
-    if (financeStatus === financeLabels.outright || financeQuestionApplies('acquired',financeStatus,shared)) Object.assign(row,{
-      'Acquisition date':display(answers.acquisitionDate ?? spec(asset,'financeBoughtWhen')),'Purchase amount excl. VAT':display(answers.acquisitionCost ?? spec(asset,'financeBoughtForExVat')),
-    });
     if (historical) delete row['Asset valuation excl. VAT'];
     else row['Replacement price excl. VAT']=display(asset.replacementPriceExVat);
     if (financeStatus !== 'Financed' && financeStatus !== 'Paid off') return row;

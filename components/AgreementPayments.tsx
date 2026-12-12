@@ -1,6 +1,6 @@
 'use client';
 import {useRef,useState,type ReactNode} from 'react';
-import {type repaymentTermsEstimate,financeDay,financeMoney,statementDateIssue,resolvePayments,type PaymentEdits,isDated,localFinanceDay,rand,suggestedFirstDue,type RepaymentData,type DatedPayment} from '../lib/finance-repayments';
+import {type repaymentTermsEstimate,formatFinanceDate,financeDay,financeMoney,statementDateIssue,resolvePayments,type PaymentEdits,isDated,localFinanceDay,rand,suggestedFirstDue,type RepaymentData,type DatedPayment} from '../lib/finance-repayments';
 import {purchaseInclVat} from '../lib/accounting-paperwork';
 import AssetNetAmountField from './asset-register/AssetNetAmountField';
 import {VatSwitch,type AssetVatBasis} from './asset-register/AssetVatPicker';
@@ -121,11 +121,12 @@ export function TermsSummary({data,estimate,issue,balloon,balanceBasis,onBalance
   estimate:ReturnType<typeof repaymentTermsEstimate>; asAt:string; onDateChange:(day:string)=>void; confirmed:boolean; confirmation:ReactNode;
 }) {
   const [basis,setBasis]=useState<AssetVatBasis>(initialBasis);
-  const {plan,proposal,balance}=estimate;
+  const {plan,proposal,balance,scheduled}=estimate;
   const show=(net:string,vat:AssetVatBasis)=>rand(vat==='Including VAT' ? purchaseInclVat(net) : net);
   const saved=data.statement;
-  const balanceLabel=confirmed ? 'Balance on statement' : 'Outstanding balance';
-  const futureStatement=financeDay(saved.day) && saved.day>localFinanceDay();
+  const dated=financeDay(saved.day) && financeMoney(saved.amount);
+  const balanceLabel=confirmed ? 'Balance on statement' : dated && asAt===saved.day ? 'Outstanding balance' : 'Estimated balance';
+  const futureStatement=dated && saved.day>localFinanceDay();
   return <aside aria-label="Estimates" className={ui.termsEstimate}>
     {!plan.revolving && !isDated(plan.frequency) && <section aria-label="Instalment estimate" className={ui.estimateCard}>
       <h4>{frequencyLabel(plan.frequency)} instalment</h4>
@@ -145,6 +146,9 @@ export function TermsSummary({data,estimate,issue,balloon,balanceBasis,onBalance
         </div>
         {futureStatement ? <small>The saved statement is dated in the future.</small> :
           'issue' in balance && !issue && <small>{balance.issue}</small>}
+        {dated && !futureStatement && <small>Statement · {formatFinanceDate(saved.day)}
+          {asAt!==saved.day ? ' · '+show(saved.amount,balanceBasis)
+            : !issue && scheduled && 'amount' in scheduled && ' · Estimate '+show(scheduled.amount,balanceBasis)}</small>}
       </div>
       {confirmation}
       {balloon && <div>Final balloon · <b>{balloon}</b></div>}

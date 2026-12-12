@@ -95,13 +95,16 @@ export function financeCardDetails(row:ReportRow, facilities:FacilityBalance[] =
     else if (Object.hasOwn(row,'Agreement') && !savedDetail(row.Agreement)) gap={field:'Agreement',prompt:'Add agreement reference',caption:''};
   }
   const ordered=['Asset valuation excl. VAT','Replacement price excl. VAT','Valuation date','Serial / VIN','Status','Financier','Agreement',settlementField,'Finance type',balanceField,'Balance as at',
-    'Monthly instalment excl. VAT','Instalment excl. VAT','Payment frequency','Payment schedule','Agreement end date',
+    'Monthly instalment excl. VAT','Instalment excl. VAT','Payment frequency','Payment schedule','Next payment due',
+    'Agreement start date','Agreement end date','Term in months','Original amount excl. VAT','Interest rate %','Balloon excl. VAT',
     'Settlement quote amount','Settlement quote expiry'];
   const essentials=new Set(['Make','Model','Year','Registration','Finance type','Pledged as security?','Replacement price excl. VAT','Financier','Agreement',...(status==='Paid off' ? [settlementField] : []),
     ...(status==='Financed' && !grouped ? [balanceField,'Balance as at'] : [])]);
   const facts:[string,string|number][]=[];
   const amounts:Record<string,number>={};
   for (const key of new Set([...ordered,...Object.keys(row)])) {
+    // Previously saved finance snapshots can still contain accounting fields.
+    if (['Acquisition method','Acquisition date','Purchase amount excl. VAT','Purchase amount incl. VAT'].includes(key)) continue;
     if (key==='Asset' || key==='Documents' || key.startsWith('Facility · ') || key.startsWith('Facility balance date · ')) continue;
     if (grouped && key==='Outstanding balance excl. VAT') continue;
     const cell=row[key];
@@ -122,6 +125,7 @@ export function financeCardDetails(row:ReportRow, facilities:FacilityBalance[] =
   }
   const classification=[savedDetail(row.Financier),savedDetail(row['Finance type'])].filter(Boolean).join(' · ');
   const headline = status==='Financed' && grouped && facilities.length===1 ? 'Shared facility balance'
+    : status==='Financed' && !grouped && balance===null && Object.hasOwn(amounts,'Estimated balance excl. VAT') ? 'Estimated balance excl. VAT'
     : status==='Financed' && !grouped && Object.hasOwn(row,balanceField) ? balanceField : undefined;
   return {amounts,headline,classification,status:statusLabel,summary,pledge:pledgeCaption(row),position,expandedSummary,balanceAsAt,gap,facts};
 }

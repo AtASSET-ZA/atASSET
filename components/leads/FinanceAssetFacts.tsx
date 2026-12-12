@@ -64,11 +64,15 @@ export default function FinanceAssetFacts({facts,identity,section,amounts,includ
     const editor=editorFor?.(key,values[key]);
     const money=Object.hasOwn(amounts,key) ? financeCardMoney(amounts[key],key,included) : undefined;
     const vat=money?.basis ?? vatBasis ?? (/ excl\. VAT$/i.test(key) ? 'Excl. VAT' : / incl\. VAT$/i.test(key) ? 'Incl. VAT' : '');
-    return <AssetPriceRow key={key} label={label} icon={icon}
+    const dateKey=key===balance ? 'Balance as at' : key===estimated ? 'Estimate as at'
+      : key.startsWith('Shared facility balance') ? key.replace('Shared facility balance','Facility statement date') : '';
+    const asAt=dateKey && savedDetail(values[dateKey]);
+    const rate=key==='Interest rate %';
+    return <AssetPriceRow key={key} label={rate ? 'Interest rate' : label} icon={icon}
       aria-label={editor && onEdit ? (value ? 'Edit ' : 'Add ')+label.toLowerCase() : undefined}
       onClick={editor && onEdit ? e=>onEdit(editor,e.currentTarget) : undefined}>
-      <strong>{money?.value || value || 'To confirm'}</strong>
-      {value && vat && <small>{vat}</small>}
+      <strong>{money?.value || value || 'To confirm'}{rate && value && !value.endsWith('%') && '%'}</strong>
+      {value && vat && <small>{vat}{asAt && ' · As at '+asAt}</small>}
     </AssetPriceRow>;
   }
   function status(label:string,mark:string,icon:string) {

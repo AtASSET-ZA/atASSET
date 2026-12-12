@@ -94,13 +94,26 @@ test('repayments fall on their actual calendar dates including leap days',()=>{
   for(const [frequency,day] of schedules) assert.equal(estimate(day,{frequency}).amount,'10000.00',frequency);
   assert.equal(localFinanceDay(new Date('2026-12-06T22:01:00Z')),'2026-12-07');
 });
+test('John Deere terms estimate with partial, complete and zero statements',()=>{
+  const {repaymentTermsEstimate}=load('lib/finance-repayments.ts');
+  const day='2026-12-12';
+  const terms={...plan,original:'1000000',start:'2026-12-08',end:'2031-12-08',term:'60',rate:'11',due:'',frequency:'',instalment:''};
+  const preview=amount=>repaymentTermsEstimate({plan:terms,statement:{day,amount},firstDueConfirmed:false},day);
+  assert.equal(preview('').balance.amount,'1001205.48');
+  for (const amount of ['1000904.11','0.00']) {
+    const {balance,scheduled}=preview(amount);
+    assert.equal(balance.amount,amount);
+    assert.equal(scheduled.amount,'1001205.48');
+  }
+});
 test('dated statements reset the calculation and payments cover interest first',()=>{
   assert.equal(estimate('2024-01-11',{rate:'36.5',due:'2024-01-11'}).amount,'11120.00');
   assert.equal(estimate('2024-03-31',{}, {amount:'5000',day:'2024-02-29'}).amount,'4000.00');
   assert.equal(estimate('2024-03-31',{rate:''},{amount:'0',day:'2024-02-29'}).amount,'0.00');
   assert.match(estimate('2024-03-31',{rate:''}).issue,/interest rate/);
   assert.match(estimate('2024-02-12',{due:'2024-08-31'},empty,false).issue,/first payment/);
-  assert.match(estimate('2024-02-12',{}, {amount:'5000',day:''}).issue,/statement/);
+  for(const partial of [{amount:'5000',day:''},{amount:'',day:'2024-02-01'}])
+    assert.deepEqual(estimate('2024-02-12',{},partial),estimate('2024-02-12'));
   assert.match(estimate('2024-02-12',{revolving:true}).issue,/revolving/);
 });
 test('seasonal payments and balloons are applied once, with a floor of zero',()=>{

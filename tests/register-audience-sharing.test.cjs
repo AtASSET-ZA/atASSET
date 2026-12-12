@@ -699,13 +699,16 @@ test('an outright purchase has purchase and security facts without a loan or set
   const answers={acquired:'Bought on finance',settled:'2026-06-01',quote:'5000',pledged:'No',facility:'Old loan'};
   const row=audienceRow(asset,'Financier',answers);
   assert.equal(row.Status,'Bought outright');
-  assert.equal(row['Acquisition method'],'Bought outright');
-  assert.equal(row['Purchase amount excl. VAT'],250000);
-  assert.equal(row['Acquisition date'],'2026-05-10');
+  for (const key of ['Acquisition method','Purchase amount excl. VAT','Acquisition date'])
+    assert.ok(!Object.hasOwn(row,key),key);
+  const accounting=audienceRow(asset,'Accountant',{});
+  assert.equal(accounting['Acquisition cost excl. VAT'],250000);
+  assert.equal(accounting['Acquisition date'],'2026-05-10');
   for(const key of ['Financier','Agreement','Confirmed settlement date','Settlement quote amount','Facility reference'])
     assert.ok(!Object.hasOwn(row,key),key);
   assert.equal(audienceRow(asset,'Owner',answers)['Finance status'],'Bought outright');
   assert.equal(financeQuestionApplies('acquired',row.Status,false),false);
+  assert.equal(financeQuestionApplies('pledged',row.Status,false),false);
   assert.equal(audienceRow(asset,'Financier',{...answers,pledged:'Yes',facility:'Overdraft'})['Facility reference'],'Overdraft');
   assert.equal(assetFinanceStatus({isFinanced:false}),'no');
 });
@@ -1081,6 +1084,9 @@ test('finance cards keep individual balances, facility balances and status-only 
   assert.equal(card.position,'Outstanding balance · R 0 excl. VAT');
   assert.match(card.expandedSummary,/Financed · R\s?0 outstanding excl\. VAT/);
   assert.equal(card.balanceAsAt,'30 Nov 2026');
+  const projection={...row,'Estimated balance excl. VAT':1000};
+  assert.equal(financeCardDetails(projection).headline,'Outstanding balance excl. VAT');
+  assert.equal(financeCardDetails({...projection,'Outstanding balance excl. VAT':'Not available'}).headline,'Estimated balance excl. VAT');
   assert.equal(card.gap,undefined);
   assert.ok(card.facts.some(([label])=>label==='Settlement quote amount'));
   assert.equal(financeCardDetails({Asset:'Landini',Status:'Unknown'}).gap.field,'Status');
@@ -1332,7 +1338,8 @@ test('the shared estimate uses the owner repayment schedule and honours a dated 
   const {individualBalanceEstimate}=load('lib/finance-repayments-db.ts');
   const answers={financeOriginalAmountExVat:'1200',financeInterestRatePercent:'0',agreementStart:'2026-01-01',
     financeTermMonths:'12',nextPayment:'2026-02-01',paymentFrequency:'Monthly',financeMonthlyPaymentExVat:'100'};
-  assert.equal(individualBalanceEstimate(answers,{},undefined,'2026-03-01').amount,'1000.00');
+  for (const extra of [{},{balanceDate:'2026-03-01'},{balanceDate:'2026-03-01',financeCurrentOutstandingExVat:'950'}])
+    assert.equal(individualBalanceEstimate({...answers,...extra},{},undefined,'2026-03-01').amount,'1000.00');
   assert.equal(individualBalanceEstimate({...answers,balanceDate:'2026-03-02',financeCurrentOutstandingExVat:'0'},{},undefined,'2026-03-04').amount,'0.00');
   assert.ok('issue' in individualBalanceEstimate({}, {},undefined,'2026-03-01'));
 });

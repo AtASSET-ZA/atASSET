@@ -15709,7 +15709,7 @@ export default function AssetRegisterClient({
     ? replacementBase * Math.pow(1 + projectionRate / 100, yearsAhead) : null;
   const meterStart = projectionAsset?.hours ?? projectionAsset?.estimatedHours;
   const meterExtra = Number(projectionForm.extraHours);
-  const meterEnd = meterStart != null && Number.isFinite(meterExtra) && meterExtra >= 0 ? Math.round(meterStart) + meterExtra : null;
+  const meterEnd = meterStart != null && Number.isFinite(meterExtra) && meterExtra >= 0 ? Math.round(meterStart) + Math.round(meterExtra) : null;
   const projectionDelta = projectionResult
     ? Math.round(pricingVatAmount(projectionResult.projected.retailExVat, pricingVatIncluded))
       - Math.round(pricingVatAmount(projectionResult.currentRegisterValueExVat, pricingVatIncluded)) : 0;

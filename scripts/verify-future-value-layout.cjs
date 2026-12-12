@@ -48,7 +48,7 @@ const icon=source.slice(source.indexOf('function ProjectionIcon('),source.indexO
 const fixture=`import React from 'react';import advancedStyles from './components/asset-register/AdvancedSettings.module.css';import styles from './app/asset-register/page.module.css';import accountStyles from './app/account/page.module.css';import futureStyles from './app/asset-register/future-value.module.css';import ModalSelect from './components/AssetModalSelect';import {ValueVatSwitch} from './components/asset-register/AssetValueDialog';import AssetDetailIcon from './components/asset-register/AssetDetailIcon';import {pricingVatAmount,formatAssetCardPrice} from './lib/pricing-vat';
 ${icon}
 export default function Fixture(){
-const [projectionStep,setStep]=React.useState(1),[projectionForm,setForm]=React.useState({targetYear:'2028',inflationRatePct:'5',extraHours:'3000',targetCondition:'used'});
+const [projectionStep,setStep]=React.useState(1),[projectionForm,setForm]=React.useState({targetLifeWorkedPercent:'40',targetYear:'2028',inflationRatePct:'5',extraHours:'3000',targetCondition:'used'});
 window.setStep=setStep;
 const projectionAsset={title:'2017 JCB 3DX',yearModel:2017,condition:'used',value:350000,hours:8853,replacementPriceExVat:500000};
 const readAssetReplacementPriceExVat=a=>a.replacementPriceExVat;
@@ -56,13 +56,14 @@ const projectionQuestionRef=React.useRef(null),projectionResultRef=React.useRef(
 const closeProjectionModal=()=>{},updateProjectionForm=p=>setForm(f=>({...f,...p})),advanceProjectionStep=p=>{updateProjectionForm(p||{});setStep(s=>s===4?'result':s+1)},goBackProjection=()=>setStep(s=>s==='result'?4:s-1);
 const projectionYearSelectOptions=Array.from({length:16},(_,i)=>({value:String(2026+i),label:String(2026+i)}));
 const PROJECTION_INFLATION_PRESETS=['3','5','8','10'],PROJECTION_CONDITION_OPTIONS=['excellent','good','fair','used','serious'].map(key=>({key,label:key==='serious'?'Serious Wear':key[0].toUpperCase()+key.slice(1)}));
-const projectionUsesPercentUsage=false,projectionError=null,isLoadingProjection=false,projectionCurrentWorkedPercent=0,projectionTargetWorkedPercent=0;
+const [projectionUsageMetric,setMetric]=React.useState('hours');window.setMetric=setMetric;
+const projectionUsesPercentUsage=projectionUsageMetric==='percent',projectionError=null,isLoadingProjection=false,projectionCurrentWorkedPercent=0,projectionTargetWorkedPercent=0;
 const conditionLabel=v=>v[0].toUpperCase()+v.slice(1),getAssetLifeWorkedPercent=()=>0;
 const [amounts,setAmounts]=React.useState([350000,250000]);window.setAmounts=setAmounts;
 const projectionResult={currentRegisterValueExVat:amounts[0],projected:{retailExVat:amounts[1],hours:11853},current:{hours:8853},baseYear:2026,targetYear:2028,inflationRatePct:5};
 const [pricingBasis,setPricingBasis]=React.useState('Excluding VAT');
-const pricingVatIncluded=pricingBasis==='Including VAT',pricingVatLabel=pricingVatIncluded?'Incl. VAT':'Excl. VAT',projectionUsageMetaLabel='Hours',projectionUsageShortUnit='hours',projectionCurrentCondition='used',projectionTargetCondition='used',formatPercent=v=>v+'%',formatProjectionWorkedPercent=v=>v+'%',requestProjection=()=>{};
-const projectionUsageMetric='hours';
+const pricingVatIncluded=pricingBasis==='Including VAT',pricingVatLabel=pricingVatIncluded?'Incl. VAT':'Excl. VAT',projectionUsageMetaLabel='Hours',projectionUsageShortUnit=projectionUsesPercentUsage?'%':projectionUsageMetric,projectionCurrentCondition='used',projectionTargetCondition='used',formatPercent=v=>v+'%',formatProjectionWorkedPercent=v=>v+'%',requestProjection=()=>{};
+
 ${source.slice(source.indexOf('  const projectionYear = Number(projectionForm'),source.indexOf('  const pricingPreviewWizardStep ='))}
 return <>${modal}</>;}`;
 modules.fixture=ts.transpileModule(fixture,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText.replaceAll('require("./','require("');
@@ -120,6 +121,17 @@ await page.screenshot({path:'/tmp/future-'+width+'-'+step+'.png'});
   if(step===3){
     assert.equal(await page.$eval('section strong:last-child',n=>n.textContent.replace(/\D/g,'')),'8853');
     assert.equal(await page.$eval('section [aria-live] strong',n=>n.textContent.replace(/\D/g,'')),'11853');
+    await page.click('section input',{clickCount:3});
+    await page.keyboard.type('3.6');
+    assert.equal(await page.$eval('section [aria-live] strong',n=>n.textContent.replace(/\D/g,'')),'8857');
+    await page.evaluate(()=>window.setMetric('km'));
+    await page.waitForFunction(()=>document.querySelector('section h4').textContent.includes('kilometres'));
+    assert.match(await page.$eval('section [aria-live] strong',n=>n.textContent),/km$/);
+    await page.evaluate(()=>window.setMetric('percent'));
+    await page.waitForSelector('section input[max="100"]');
+    assert.equal(await page.$eval('section input',n=>n.value),'40');
+    assert.equal(await page.$('section [aria-live]'),null);
+    await page.evaluate(()=>window.setMetric('hours'));
   }
   if(step===4){
     const selected=await page.$eval('button[aria-pressed="true"] strong',el=>el.textContent);

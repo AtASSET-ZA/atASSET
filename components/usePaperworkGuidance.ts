@@ -27,7 +27,7 @@ const candidates:Record<string,string[]>={
 export function usePaperworkGuidance(editor:RefObject<HTMLDivElement>,topic:string|undefined,
   detail:SectionSummary|undefined,answers:Answers,blocked:boolean) {
   const touched=useRef(false);
-  const licence = topic==='Licence details' || topic==='Deregistration details' || topic==='license';
+  const licence = topic==='Licence details' || topic==='Registration details' || topic==='Deregistration details' || topic==='license';
   useLayoutEffect(()=>{touched.current=false;},[topic]);
   useLayoutEffect(()=>{
     const root=editor.current;

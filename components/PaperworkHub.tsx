@@ -5,7 +5,7 @@ import type {PaperworkSection} from '../lib/register-paperwork';
 import {assetFinanceStatus, financeQuestionApplies, financeLabels} from '../lib/asset-finance-status';
 import {canDepreciate, treatmentLabel} from '../lib/accounting-paperwork';
 import {liabilityOnly} from '../lib/asset-insurance-cover';
-import {licenceTile, type LicenceSection} from './licence-paperwork-overview';
+import {licenceDetailsTitle, licenceTile, type LicenceSection} from './licence-paperwork-overview';
 import {paperworkProgress, completionPercentage} from '../lib/paperwork-progress';
 import {licenceLabels, licenceHasDetails, parseLicenceStatus} from '../lib/licence-share-readiness';
 import {usePaperworkRecord} from './RegisterPaperworkRecord';
@@ -84,7 +84,7 @@ function usePaperworkProgress({assetId,draft,showLicence,financeContext,insuranc
     captions.license = licenceLabels[status];
     const topics:LicenceSection[] = ['Licence status'];
     if (status==='deregistered') topics.push('Deregistration details');
-    if (licenceHasDetails(status)) topics.push('Licence details');
+    if (licenceHasDetails(status)) topics.push(licenceDetailsTitle(status));
     const recorded = status!=='unknown' || licence.hasRevision || Boolean(draft.licenseStatusConfirmed);
     scores.license = paperworkProgress(topics.map(topic=>licenceTile(topic,status,recorded,answers,{...noDocuments,draft:false})));
   }

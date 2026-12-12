@@ -24,11 +24,12 @@ import {accountingEditFields,specialistActions,type Audience} from '../lib/regis
 import {specialistSection} from '../lib/register-audience-report';
 import styles from '../app/asset-register/page.module.css';
 
-import type {LicenceSection} from './licence-paperwork-overview';
+import {licenceDetailsTitle, type LicenceSection} from './licence-paperwork-overview';
 import {licenceHasDetails, licenceCanRenew, licenceShowsRegistration, parseLicenceStatus} from '../lib/licence-share-readiness';
 
 const licenceTopics = {
   'Licence status': {icon:'status',description:'Confirm licence status',tone:'amber'},
+  'Registration details': {icon:'serialNumber',description:'Registration & ownership',tone:'purple'},
   'Licence details': {icon:'serialNumber',description:'Registration & expiry',tone:'purple'},
   'Deregistration details': {icon:'release',description:'Confirmation date & reason',tone:'blue'},
   Notes: {icon:'details',description:'Manage licence notes'},
@@ -109,7 +110,7 @@ export default function RoleAssetActions({licenceStatus,token,id,title,assetSubt
   const status = parseLicenceStatus(savedStatus ?? licenceStatus) ?? 'unknown';
   const [topic,setTopic] = useState<LicenceSection>(()=>licenceShortcut(direct?.paperworkKey));
   const topics:LicenceSection[] = ['Licence status'];
-  if (licenceHasDetails(status)) topics.push('Licence details');
+  if (licenceHasDetails(status)) topics.push(licenceDetailsTitle(status));
   if (status==='deregistered') topics.push('Deregistration details');
   if (licenceShowsRegistration(status)) topics.push('Notes');
   if (canUploadDocuments || licenceDocumentCount) topics.push('Documents');

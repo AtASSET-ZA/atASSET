@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const load = require('./helpers/load-ts.cjs');
 const {paperworkProgress} = load('lib/paperwork-progress.ts');
 const {insuranceTile} = load('components/insurance-paperwork-overview.ts');
-const {licenceTile} = load('components/licence-paperwork-overview.ts');
+const {licenceDetailsTitle,licenceTile} = load('components/licence-paperwork-overview.ts');
 
 test('individual insurance moves from policy details to sum insured after save', () => {
   const titles = ['Insurance status','Policy schedule','Policy details','Sum insured','Cover terms','Notes','Documents'];
@@ -33,10 +33,12 @@ test('licence details prompt for a new record and advance once recorded', () => 
   }
   assert.equal(progress(a).percent,100);
   for (const status of ['no','deregistered']) {
+    const title=licenceDetailsTitle(status);
+    assert.equal(title,status==='no' ? 'Registration details' : 'Licence details');
     const answers={...a,licenseRenewalDate:'',titleholder:'',titleholderSameAsOwner:'Yes'};
     delete answers.engineNumber;
-    assert.equal(licenceTile('Licence details',status,true,answers,context).state,'complete');
-    assert.equal(licenceTile('Licence details',status,true,{...answers,type:''},context).field,'type');
+    assert.equal(licenceTile(title,status,true,answers,context).state,'complete');
+    assert.equal(licenceTile(title,status,true,{...answers,type:''},context).field,'type');
   }
   assert.equal(progress({...a,licenseRegistrationNumber:'',licenseRenewalDate:'2000-01-01'}).next.field,'licenseRenewalDate');
 });

@@ -5,11 +5,15 @@ import type {Answers} from '../lib/register-paperwork';
 import type {SectionSummary, SectionTile} from './PaperworkSectionOverview';
 
 const icons = {
-  'Licence status':'receipt', 'Licence details':'car',
+  'Licence status':'receipt', 'Licence details':'car', 'Registration details':'car',
   'Deregistration details':'tag', Notes:'receipt', Documents:'box',
 } as const;
 export type LicenceSection = keyof typeof icons;
 export type LicenceOverviewContext = {documents:number; queuedDocuments:number; draft:boolean};
+
+export function licenceDetailsTitle(status:LicenceStatus) {
+  return status==='no' ? 'Registration details' : 'Licence details';
+}
 
 export const licenceStatusOptions = [
   {value:'yes', label:licenceLabels.yes, description:'Valid licence disc'},
@@ -34,6 +38,7 @@ export function licenceTile(title:LicenceSection,status:LicenceStatus,recorded:b
         if (status==='unknown') return partial('Confirm the licence status');
         return complete(licenceLabels[status]);
       }
+      case 'Registration details':
       case 'Licence details': {
         const renewable = licenceCanRenew(status);
         const missing = (field:string, caption:string):SectionSummary => ({...partial(caption),field});

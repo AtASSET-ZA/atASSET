@@ -1211,11 +1211,11 @@ async function click(page, text) {
     await page.type('fieldset[aria-label="Notes"] textarea','Awaiting owner confirmation');
     await returnToOverview(page,'licence');
     await chooseLicence('Unlicensed');
-    assert.deepEqual(await licenceTileNames(),['Licence status','Licence details','Notes','Documents']);
+    assert.deepEqual(await licenceTileNames(),['Licence status','Registration details','Notes','Documents']);
     Object.assign(licenceAnswers,{engineNumber:'',registeredOwner:''});
     await openPaperwork('license');
-    await openSectionTile(page,'Licence details','licence');
-    const licenceForm='fieldset[aria-label="Licence details"]';
+    await openSectionTile(page,'Registration details','licence');
+    const licenceForm='fieldset[aria-label="Registration details"]';
     assert.equal(await page.$(licenceForm+' [data-paperwork-date]'),null);
     async function nextInput(key) {
       const selector=licenceForm+' [data-question="'+key+'"] + * input[data-guidance="pending"]';
@@ -1230,6 +1230,15 @@ async function click(page, text) {
     assert.equal(await page.$eval(await nextInput('titleholder'),el=>el.getAttribute('aria-label')),'Titleholder');
     await page.click(licenceForm+' [data-licence-identity="titleholder"] label');
     await nextInput('type');
+    // Let the previous input transition from its focus colour to its resting colour.
+    await page.waitForFunction(selector=>{
+      const form=document.querySelector(selector);
+      const owner=form.querySelector('[data-licence-identity="registeredOwner"] input');
+      const holder=form.querySelector('input[aria-label="Titleholder"]');
+      const style=el=>[getComputedStyle(el).fontWeight,getComputedStyle(el).color,getComputedStyle(el).backgroundColor,getComputedStyle(el).opacity].join('|');
+      return holder.readOnly && holder.value===owner.value && style(holder)===style(owner);
+    },{timeout:4000},licenceForm);
+
     await page.type(licenceForm+' [data-question="type"] + * input','Code 10');
     assert.equal(await page.$(licenceForm+' [data-guidance]'),null);
     await returnToOverview(page,'licence');

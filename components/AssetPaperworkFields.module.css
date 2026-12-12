@@ -806,6 +806,14 @@ h3:has(+ .overviewHeader > .taskHeader),
   .fields.fields:has(> [data-licence-identity]):not(:has(> [data-question="licenseRenewalDate"])) > [data-question]:is([data-question="licenseRegistrationNumber"],[data-question="type"]) + .field {grid-column:span 3;}
   .fields > .field[data-licence-identity] {align-content:end;}
 }
+/* The linked name is recorded data. Keep the read-only input as legible as its source. */
+@media screen and (forced-colors:none) {
+  .field[data-licence-identity="titleholder"] > input[readonly] {
+    color:var(--typing-field-text, #173e33) !important;
+    font-weight:650 !important;
+    background-color:var(--typing-field-surface, #edf5f0) !important;
+  }
+}
 .fields > .field > .holderHeading {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.25rem;font-size:.75rem;font-weight:800;text-transform:uppercase;}
 .holderHeading label {display:flex;position:relative;letter-spacing:normal;align-items:center;gap:.35rem;font-weight:650;text-transform:none;cursor:pointer;}
 .holderHeading label::after {content:"";position:absolute;inset:-.48rem -.35rem;}

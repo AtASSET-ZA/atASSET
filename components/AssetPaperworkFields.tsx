@@ -24,7 +24,7 @@ import {usesStraightLine} from '../lib/straight-line-estimate';
 import {AccountingTreatmentDialog} from './AccountingPaperworkField';
 import {accountingSections, accountingTile, accountingHelp, hasDepreciationTerms, hasAccountingDetails, type AccountingDocuments, type AccountingSection} from './accounting-paperwork-overview';
 import PaperworkSectionOverview from './PaperworkSectionOverview';
-import {licenceDetailsTitle, licenceStatusOptions, licenceTile, type LicenceOverviewContext, type LicenceSection} from './licence-paperwork-overview';
+import {licenceStatusOptions, licenceTile, type LicenceOverviewContext, type LicenceSection} from './licence-paperwork-overview';
 import InsuranceGroupedAssets, {insuranceSelectionIds} from './InsuranceGroupedAssets';
 import {insuranceTile,type InsuranceOverviewContext,type InsuranceSection} from './insurance-paperwork-overview';
 import {draftGuidance} from './paperworkDraftGuidance';
@@ -199,7 +199,6 @@ const taskQuestions: Partial<Record<BoardTopic,string>> = {
   'Asset status':'Is this asset still in use?',
   'Depreciation setup':'How is depreciation recorded?',
   'Value in your accounts':'What is the value in your accounts?',
-  'Registration details':'What are the registration details?',
   'Licence details':'What are the licence details?',
 };
 
@@ -773,11 +772,11 @@ function PaperworkEditor(props: EditorProps) {
     }
     if (ownerPaperwork) {
       licenceQuestions('Deregistration details','deregistrationDate','deregistrationReason');
-      licenceQuestions(licenceDetailsTitle(licenceStatus),'licenseRegistrationNumber','type','licenseRenewalDate',
+      licenceQuestions('Licence details','licenseRegistrationNumber','type','licenseRenewalDate',
         ...['engineNumber','registeredOwner'].filter(key=>Object.hasOwn(record.answers,key)),'titleholder');
       if (licenceRecorded || licenceAnswers.licenseNote) licenceQuestions('Notes','licenseNote');
     } else if (form && draft) {
-      if (licenceHasDetails(licenceStatus)) groups.push({licenceTopic:licenceDetailsTitle(licenceStatus),title:licenceDetailsTitle(licenceStatus),fields:<>
+      if (licenceHasDetails(licenceStatus)) groups.push({licenceTopic:'Licence details',title:'Licence details',fields:<>
         {field('licenseRegistrationNumber','Registration number',{kind:'registration'})}
         {licenceCanRenew(licenceStatus) && date('licenseRenewalDate','Licence disc expiry date')}
       </>});
@@ -927,9 +926,7 @@ function PaperworkEditor(props: EditorProps) {
     if (!licenceEntry || !record.loaded || licenceOpened.current) return;
     licenceOpened.current = true;
     if ('onLicenceStatus' in props && record.saved.licenseStatus) props.onLicenceStatus?.(record.saved.licenseStatus);
-    const topic = licenceEntry==='Licence details' || licenceEntry==='Registration details'
-      ? licenceDetailsTitle(licenceStatus) : licenceEntry;
-    if (licenceTopics.includes(topic)) openBoardTopic(topic);
+    if (licenceTopics.includes(licenceEntry)) openBoardTopic(licenceEntry);
   },[licenceEntry,record.loaded,record.saved.licenseStatus]);
   const atOverview = hasBoard && !openTopic;
   function returnToOverview() {

@@ -899,15 +899,15 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    await page.waitForSelector(licenceGrid,{visible:true});
    const expected=['Licence status'];
    if (!['Not applicable','Unknown'].includes(status)) {
-     expected.push(status==='Unlicensed' ? 'Registration details' : 'Licence details');
+     if (status!=='Unlicensed') expected.push('Licence details');
      if(extra) expected.push(extra);
      expected.push('Notes');
    }
    expected.push('Documents');
    assert.deepEqual(await page.$$eval(licenceGrid+' > button strong',nodes=>nodes.map(n=>n.innerText)),expected);
-   if (status==='Unlicensed' || status==='Deregistered') {
+   if (status==='Deregistered') {
      await page.click(licenceTile('serialNumber'));
-     const licenceForm=status==='Unlicensed' ? licenceEditor+' fieldset[aria-label="Registration details"]' : licenceFields;
+     const licenceForm=licenceFields;
      await page.waitForSelector(licenceForm,{visible:true});
      assert.equal(await page.$(licenceForm+' [data-question="licenseRenewalDate"]'),null);
      assert.equal(await page.$eval(licenceForm+' input[aria-label="Titleholder"]',input=>input.value),'Example Farm Ltd');

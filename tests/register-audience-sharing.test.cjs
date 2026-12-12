@@ -537,7 +537,7 @@ test('licence questions, summaries, partner eligibility and download rows agree 
     assert.equal(row.Status,licenceLabels[status==='yes' ? 'expired' : status]);
     assert.equal(row.Registration,showRegistration ? registration : undefined);
     assert.equal('Expiry' in row,renewable);
-    assert.equal('Required licence type' in row,renewable || status==='no' || status==='deregistered');
+    assert.equal('Required licence type' in row,renewable || status==='deregistered');
     assert.ok(!Object.hasOwn(row,'Submission date'));
     assert.equal('Application reference' in row,false);
     assert.equal('Reason for deregistration' in row,status==='deregistered');
@@ -545,6 +545,7 @@ test('licence questions, summaries, partner eligibility and download rows agree 
     assert.equal(licenceShareMissingDetails(asset).length===0,renewable);
     const visible=policy.paperworkFields.license.flat().filter(field=>policy.visibleQuestion(field,{...answers,licenseStatus:row.Status}));
     assert.equal(visible.some(field=>field.key==='licenseRenewalDate'),renewable);
+    if (status==='no') assert.deepEqual(visible.map(field=>field.key),['licenseStatus','licenseNote']);
     if(!showRegistration) assert.deepEqual(visible.map(field=>field.key),['licenseStatus']);
   }
   const counts=licenceStatusCounts(assets,'2026-11-01');
@@ -603,7 +604,8 @@ test('an expired Landini retains its plate and history through deregistration an
     await assert.rejects(save({deregistrationDate:'2026-10-06'},noted),/does not apply/);
     const unlicensed=await save({licenseStatus:'Unlicensed'},noted);
     await assert.rejects(save({licenseRenewalDate:'2099-01-01'},unlicensed,'partner','licence'),/does not apply/);
-    const updated=await save({type:'Code 8'},unlicensed,'partner','licence');
+    await assert.rejects(save({type:'Code 8'},unlicensed,'partner','licence'),/does not apply/);
+    const updated=await save({licenseNote:'Keep paperwork'},unlicensed,'partner','licence');
     await assert.rejects(save({licenseStatus:'Deregistered',deregistrationDate:'2099-10-05'},updated),/confirmation date/);
     const staged=await save({licenseStatus:'Deregistered'},updated);
     const confirmed=await save({deregistrationDate:'2026-10-06'},staged,'partner','licence');
@@ -619,7 +621,7 @@ test('an expired Landini retains its plate and history through deregistration an
     assert.ok(history.rows.some(r=>r.answers.licenseNote==='Plate checked'));
     assert.equal(history.rows.at(-1).answers.licenseRenewalDate,'');
     assert.equal(history.rows.at(-1).answers.titleholderSameAsOwner,'Yes');
-    assert.equal(history.rows.at(-1).answers.type,'Code 8');
+    assert.equal(history.rows.at(-1).answers.type,'Code 10');
   } finally {await db.close();}
 });
 

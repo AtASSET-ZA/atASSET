@@ -888,6 +888,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.click(licenceEditor+' button[data-modal-close]');
  await page.waitForSelector(licenceGrid,{visible:true});
  assert.equal(await page.$(licenceGrid+' [data-manage-action="history"]'),null);
+ const licenceTheme=await page.addStyleTag({content:fs.readFileSync(path.join(root,'public/app-theme.css'),'utf8')});
  for (const [status,extra,icon] of [['Unlicensed'],['Deregistered','Deregistration details','release'],['Not applicable'],['Unknown'],['Licensed']]) {
    await page.click(licenceTile('status'));
    const choice='[role=group][aria-label="Licence status"] button[title="'+status+'"]';
@@ -898,7 +899,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    await page.waitForSelector(licenceGrid,{visible:true});
    const expected=['Licence status'];
    if (!['Not applicable','Unknown'].includes(status)) {
-     expected.push('Licence details');
+     expected.push(status==='Unlicensed' ? 'Registration details' : 'Licence details');
      if(extra) expected.push(extra);
      expected.push('Notes');
    }
@@ -906,11 +907,18 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    assert.deepEqual(await page.$$eval(licenceGrid+' > button strong',nodes=>nodes.map(n=>n.innerText)),expected);
    if (status==='Unlicensed' || status==='Deregistered') {
      await page.click(licenceTile('serialNumber'));
-     await page.waitForSelector(licenceFields,{visible:true});
-     assert.equal(await page.$(licenceFields+' [data-question="licenseRenewalDate"]'),null);
-     assert.equal(await page.$eval(holder,input=>input.value),'Example Farm Ltd');
-     assert.equal(await page.$$eval(licenceFields+' [data-guidance]',nodes=>nodes.length),1);
-     await page.waitForSelector(licenceFields+' [data-question="type"] + label input[data-guidance="pending"]');
+     const licenceForm=status==='Unlicensed' ? licenceEditor+' fieldset[aria-label="Registration details"]' : licenceFields;
+     await page.waitForSelector(licenceForm,{visible:true});
+     assert.equal(await page.$(licenceForm+' [data-question="licenseRenewalDate"]'),null);
+     assert.equal(await page.$eval(licenceForm+' input[aria-label="Titleholder"]',input=>input.value),'Example Farm Ltd');
+     assert.equal(await page.$$eval(licenceForm+' [data-guidance]',nodes=>nodes.length),1);
+     await page.waitForSelector(licenceForm+' [data-question="type"] + label input[data-guidance="pending"]');
+     assert.ok(await page.$eval(licenceForm,form=>{
+       const owner=form.querySelector('[data-licence-identity="registeredOwner"] input');
+       const holder=form.querySelector('input[aria-label="Titleholder"]');
+       const style=el=>[getComputedStyle(el).fontWeight,getComputedStyle(el).color,getComputedStyle(el).backgroundColor,getComputedStyle(el).opacity].join('|');
+       return holder.readOnly && holder.value===owner.value && style(holder)===style(owner);
+     }),'Linked titleholder matches the registered owner');
      await page.click(licenceEditor+' button[data-modal-close]');
      await page.waitForSelector(licenceGrid,{visible:true});
    }
@@ -921,6 +929,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
      await page.waitForSelector(licenceGrid,{visible:true});
    }
  }
+ await licenceTheme.evaluate(el=>el.remove());
  await openLicenceMenu(['history','showAssetValue'],false,false,false);
  assert.equal(await page.$('button[aria-label="Manage John Deere 5075E"]'),null);
  await openLicenceMenu(['licence'],false,false,true,false,true);

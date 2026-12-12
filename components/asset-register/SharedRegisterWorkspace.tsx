@@ -1,7 +1,7 @@
 'use client';
 
 import {useRouter} from 'next/navigation';
-import { Fragment, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import SharedRegisterGroupCard from './SharedRegisterGroupCard';
 import type {SharedRegisterGroup} from '../../lib/shared-register-groups';
 import AssetFilterDialog, { ActiveAssetFilters, replaceFilterGroup, type FilterGroup } from '../AssetFilterDialog';
@@ -71,6 +71,14 @@ export default function SharedRegisterWorkspace({businessName, assets, messages 
   const [acknowledged,setAcknowledged] = useState<Set<string>>(() => new Set());
   const [view, setView] = useState<'assets' | 'messages'>('assets');
   const [grouped, setGrouped] = useState(() => assets.some(a => a.group));
+  const targetId = useRef<string | undefined>(undefined);
+  function goToAssets(id?:string) {
+    clearFilters();
+    setQuery('');
+    if (id) setGrouped(false);
+    targetId.current = id;
+    setView('assets');
+  }
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<string[]>([]);
   const [sort, setSort] = useState('shared');
@@ -167,7 +175,7 @@ export default function SharedRegisterWorkspace({businessName, assets, messages 
         <span className={overview.viewSwitchChevron}><Icon kind="next"/></span>
       </button>)}
     </div>
-    {view === 'messages' ? <SharedRegisterMessages messages={updates} sender={title} unreadIds={unreadIds} onRead={readMessage}
+    {view === 'messages' ? <SharedRegisterMessages messages={updates} sender={title} unreadIds={unreadIds} onRead={readMessage} onGoToAssets={goToAssets}
       removal={readOwner ? {owner:readOwner,presented,onRemoved:id=>{setRemovedIds(previous=>[...previous,id]);router.refresh();}} : undefined}/> : <>
       <div className={owner.toolbar+' '+ui.toolbar}>
         <label className={owner.searchWrap}><Icon kind="search"/><input type="search" className={owner.searchInput} aria-label="Search shared assets"
@@ -177,7 +185,13 @@ export default function SharedRegisterWorkspace({businessName, assets, messages 
       </div>
       <ActiveAssetFilters selected={selected} sort={sort} options={options} sortOptions={sortOptions} onRemove={v => setSelected(current => current.filter(x => x!==v))} onResetSort={() => setSort('shared')} onClear={clearFilters}/>
       <div className={owner.assetList}>{Array.from(buckets, ([key, members]) => {
-        if (!grouped || !members[0].group) return <Fragment key={key}>{members[0].card}</Fragment>;
+        if (!grouped || !members[0].group) return <div key={key} tabIndex={-1} ref={node=>{
+          if (node && members[0].id === targetId.current) {
+            targetId.current = undefined;
+            node.focus({preventScroll:true});
+            node.scrollIntoView({block:'center'});
+          }
+        }}>{members[0].card}</div>;
         if (sort === 'shared') members.sort((a,b) => Number(!!b.group?.primary)-Number(!!a.group?.primary) ||
           (a.group?.position ?? 0)-(b.group?.position ?? 0));
         const ids = new Set(members.map(a => a.id));

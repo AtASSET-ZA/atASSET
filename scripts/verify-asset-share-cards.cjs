@@ -295,7 +295,10 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    assert.match(await page.$eval(messageToggle,b=>b.innerText),/Up to date/);
    assert.equal(await page.$eval(messageToggle,b=>b.dataset.unread),'false');
    assert.equal(await page.$$eval('[data-message-banner][data-unread="true"]',nodes=>nodes.length),0);
-   await click('Assets');await click('Grouped');await click('Open');
+   await page.click('[aria-label="Open message: Next service"]');
+   await click('Go to asset');
+   assert.match(await page.evaluate(()=>document.activeElement.innerText),/Loader/);
+   await click('Grouped');await click('Open');
    assert.equal(await page.$$eval('[data-shared-register-card]',n=>n.length),2);
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Workspace fits the viewport at '+width+'px');
    if(width>1000) assert.ok(await page.$eval(workspace+' header',el=>{const controls=[...el.querySelectorAll('button')].map(b=>b.getBoundingClientRect());return controls.length===2 && controls.every(r=>r.width>el.clientWidth*.44 && r.top===controls[0].top);}),'Two full-width desktop actions');
@@ -332,6 +335,32 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.waitForFunction(()=>document.querySelector('[aria-label="Shared messages and notes"]')?.textContent.includes('No messages'));
  assert.deepEqual(await page.evaluate(()=>window.dismissals),[{method:'DELETE',id:'share:one',owner:'farm'}]);
  assert.match(await page.$eval('[aria-label="Choose Asset Register view"]',el=>el.innerText),/0 updates/);
+ // Noted dismisses only the selected delivery, and a failed request remains retryable.
+ await page.evaluate(()=>{
+   const fetchFixture=window.fetch;
+   window.fetch=async(...args)=>{
+     if(args[0]!=='/api/received-register/messages')return fetchFixture(...args);
+     window.fetch=fetchFixture;
+     return new Response(null,{status:503});
+   };
+   ReactDOM.flushSync(()=>window.fixtureRoot.render(React.createElement(require('components/asset-register/SharedRegisterWorkspace').default,{
+     key:'single-delivery',businessName:'Example Farm',readOwner:'farm',
+     assets:[{id:'tractor',title:'Tractor',card:React.createElement('article',null,'Shared tractor')}],
+     messages:[{id:'share:tractor',assetId:'tractor',kind:'share',title:'Assets shared',assetTitle:'Tractor',author:'Example Farm',date:'2026-12-03',text:'Tractor',sharedAssets:['Tractor'],unread:true}],
+   })));
+ });
+ await click('Messages & Notes');
+ await page.click('[aria-label="Open message: Assets shared"]');
+ assert.equal(await page.$eval('[role="dialog"] h2',e=>e.innerText),'Tractor');
+ assert.match(await page.$eval('[role="dialog"]',e=>e.innerText),/Example Farm shared the Tractor with you/);
+ await click('Noted');
+ await page.waitForSelector('[role="dialog"] [role="alert"]');
+ await click('Noted');
+ await page.waitForSelector('[role="dialog"]',{hidden:true});
+ assert.deepEqual(await page.evaluate(()=>window.dismissals.at(-1)),{method:'DELETE',id:'share:tractor',owner:'farm'});
+ assert.match(await page.$eval(feed,e=>e.innerText),/No messages/);
+ await click('Assets');
+ assert.match(await page.$eval('[data-shared-register-workspace]',e=>e.innerText),/Shared tractor/);
  // A fresh visit always shows the sender, including visits with an old opened URL.
  for (const [key,width] of [['first-visit',1440],['new-visit',390]]){
    await page.setViewport({width,height:900});

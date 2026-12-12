@@ -364,20 +364,26 @@
   white-space: nowrap;
 }
 
-.messageActions { grid-column: 1 / -1; display: flex; justify-content: flex-end; flex-wrap: wrap; gap: .75rem; }
+.messageActions {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: .65rem;
+}
 .messageAssetLink {
-  composes: cancelButton from '../../components/DealerAssetCorrectionEditor.module.css';
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  text-decoration: none;
+  composes: ghostButton from '../account/page.module.css';
 }
 .messageNotedButton {
-  composes: saveButton from '../../components/DealerAssetCorrectionEditor.module.css';
+  composes: primaryButton from '../account/page.module.css';
 }
-.messageAssetLink, .messageNotedButton {
+.messageActions > :is(.messageAssetLink, .messageNotedButton) {
   box-sizing: border-box;
-  min-width: min(9rem, 100%);
+  min-width: min(8.75rem, 100%);
+  min-height: 3rem;
+  border-radius: 1rem;
+  font-size: 1rem;
+  font-weight: 700;
 }
 .messageAssetLink[aria-disabled=true] { opacity: .58; cursor: wait; }
 .messageHint {

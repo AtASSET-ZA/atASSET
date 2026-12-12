@@ -5,17 +5,16 @@ import test from 'node:test';
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
 const client = read('app/asset-register/asset-register-client.tsx');
-const styles = read('app/asset-register/page.module.css');
 const route = read('app/api/asset-register/projection/route.ts');
 const projection = read('lib/asset-register-projection.ts');
 const sharedValuation = read('lib/valuation/shared.ts');
 
-test('quick inflation offers 3%, shows the active choice, and advances to usage', () => {
+test('quick inflation offers 3%, shows the active choice, and lets the user review before continuing', () => {
   assert.match(client, /PROJECTION_INFLATION_PRESETS\s*=\s*\['3', '5', '8', '10'\]/);
-  assert.match(client, /advanceProjectionStep\(\{ inflationRatePct: rate \}\)/);
+  assert.match(client, /updateProjectionForm\(\{ inflationRatePct: rate, customRate: false \}\)/);
   assert.match(client, /aria-pressed=/);
   assert.match(client, /void requestProjection\(projectionAsset, nextForm\)/);
-  assert.match(styles, /\.projectionPresetButtonActive/);
+  assert.match(read('app/asset-register/future-value.module.css'), /\.choices button\[aria-pressed=true\]/);
 });
 
 test('future condition uses the same retained-value percentages as the estimate page', () => {
@@ -30,7 +29,7 @@ test('future condition uses the same retained-value percentages as the estimate 
   }
 
   assert.match(client, /PROJECTION_CONDITION_OPTIONS\s*=\s*conditionOptions\.map/);
-  assert.match(client, /What will its future condition be\?/);
+  assert.match(client, /What condition do you expect it to be in by/);
   assert.doesNotMatch(client, /option\.retainedPercent/);
   assert.match(route, /CONDITION_KEYS:[^\n]*\['excellent', 'good', 'fair', 'used', 'serious'\]/);
   assert.match(route, /Choose a valid future condition\./);

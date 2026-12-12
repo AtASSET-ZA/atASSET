@@ -23,12 +23,11 @@
   align-items: start;
   gap: 1rem;
 }
-.dialog.dialog .header:has([role='group']) { grid-template-columns: minmax(0, 1fr) auto auto !important; }
+.dialog.dialog .header:has([role='switch']) { grid-template-columns: minmax(0, 1fr) auto auto !important; }
 .dialog.dialog .header > div:first-child { min-width: 0; gap: .35rem; }
 .dialog.dialog .header h3 { font-size: 1.85rem !important; font-weight: 800; line-height: 1.15; letter-spacing: -.04em; }
 .dialog.dialog .header p { margin: 0 !important; font-size: 1rem !important; font-weight: 650 !important; color: var(--projection-copy); }
-.header > [role='group'] { box-sizing: border-box; height: 2.75rem; }
-.header > [role='group'] button { min-height: 0; }
+.dialog.dialog .header > [role='switch'] { box-sizing: border-box; width: auto !important; height: 2.75rem; }
 .dialog.dialog h4 { margin: 0; color: var(--value-ink); font-size: 1.2rem !important; font-weight: 750 !important; line-height: 1.35; letter-spacing: -.025em; }
 .dialog.dialog section p { margin: 0; color: var(--projection-copy) !important; font-size: .95rem !important; font-weight: 500 !important; line-height: 1.5; }
 .dialog.dialog :is(label, .yearField) > span:first-child {
@@ -43,10 +42,10 @@
 .dialog.dialog .summary strong { font-size: 1rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 .dialog.dialog .summary small { color: var(--projection-copy); font-size: .85rem; font-weight: 500; line-height: 1.4; }
 @container future-value (max-width: 36rem) {
-  .dialog.dialog .header:has([role='group']) { grid-template-columns: minmax(0, 1fr) auto !important; gap: .65rem; }
-  .header:has([role='group']) > div:first-child { grid-column: 1 / -1; }
-  .header > [role='group'] { grid-area: 2 / 1; justify-self: end; }
-  .header:has([role='group']) > button { grid-area: 2 / 2; }
+  .dialog.dialog .header:has([role='switch']) { grid-template-columns: minmax(0, 1fr) auto !important; gap: .65rem; }
+  .header:has([role='switch']) > div:first-child { grid-column: 1 / -1; }
+  .header > [role='switch'] { grid-area: 2 / 1; justify-self: end; }
+  .header:has([role='switch']) > [data-modal-close] { grid-area: 2 / 2; }
 }
 .dialog.dialog label { gap: .45rem; }
 .dialog.dialog input { min-height: 3rem; padding: .7rem 1rem; }

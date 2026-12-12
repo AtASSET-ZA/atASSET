@@ -161,6 +161,7 @@ async function click(page, text) {
     await click(page,'Use this price');
     await fit('lifetime',1536);
     const lifetime = '#revalue-lifetime-input';
+    assert.equal(await page.$eval(lifetime,input=>getComputedStyle(input).animationDuration),'2.2s');
     assert.equal(await page.$eval(lifetime,input=>input.labels[0].textContent),'Expected total lifetime');
     assert.equal(await page.$eval(lifetime,input=>input.value.replace(/\s/g,' ')),'14 000');
     assert.equal(await page.$eval('#revalue-lifetime-unit',el=>el.textContent),'hours');

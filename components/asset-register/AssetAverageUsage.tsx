@@ -28,7 +28,8 @@ export default function AssetAverageUsage({assetId}:{assetId:string}) {
   if(!usage)return <p role={error?'alert':'status'}>{error||'Loading average usage…'}</p>;
   if(!['hours','km'].includes(usage.metric))return null;
   const active=usage.mode==='average'&&usage.enabled,configured=usage.mode==='average';
-  const validReading=reading.trim()!==''&&Number.isFinite(Number(reading))&&Number(reading)>=0&&Number(reading)<1e12&&validUsageDate(date);
+  const validMeter=reading.trim()!==''&&Number.isFinite(Number(reading))&&Number(reading)>=0&&Number(reading)<1e12;
+  const validReading=validMeter&&validUsageDate(date);
   const limit=usage.metric==='hours'?24:10000;
   const valid=validReading&&daily.trim()!==''&&Number(daily)>0&&Number(daily)<=limit&&validWorkingDays(days);
   const suggestion=validReading&&validUsageDate(serviceDate,date)?suggestedDailyUsage(Number(reading),serviceDate,date,days):null;
@@ -75,7 +76,7 @@ export default function AssetAverageUsage({assetId}:{assetId:string}) {
       <p><strong>Daily average:</strong> {number(usage.dailyUsage)} {usage.metric} per working day · {workingDays.map(d=>labels[d].slice(0,3)).join(', ')}.</p>
       <p>Each real meter reading replaces the estimate and becomes the new starting point.</p>
       <div className={styles.actions}><button onClick={()=>begin(true)} disabled={busy}>Correct meter reading</button><button onClick={()=>begin(false)} disabled={busy}>Change average usage</button></div>
-    </>:<form className={`${styles.form} ${advancedStyles.averageInputs}`} onSubmit={event=>{
+    </>:<form className={`${styles.form} ${advancedStyles.pulseGroup}`} onSubmit={event=>{
       event.preventDefault();
       if (screen==='reading' && validReading) {
         if (correction) void save('confirm');
@@ -96,13 +97,13 @@ export default function AssetAverageUsage({assetId}:{assetId:string}) {
         <div className={styles.fields}>
           <label htmlFor={`${id}-reading`}>Meter reading ({usage.metric})
             <input id={`${id}-reading`} type="number" min="0" max="999999999999" step="0.01" inputMode="decimal"
-              required value={reading} onChange={e=>setReading(e.target.value)}
+              data-pulse={!validMeter} required value={reading} onChange={e=>setReading(e.target.value)}
               placeholder={usage.metric==='hours'?'For example, 2815':'For example, 90000'} disabled={busy}/>
           </label>
           <div className={styles.field}>
             <label htmlFor={`${id}-date`}>Date recorded</label>
             <DateInput id={`${id}-date`} aria-label="Date recorded" min="1900-01-01" max={usageToday()}
-              required value={date} onValueChange={setDate} disabled={busy}/>
+              data-pulse={validMeter} required value={date} onValueChange={setDate} disabled={busy}/>
           </div>
         </div>
         {configured&&!active&&<button className={styles.suggest} type="button" disabled={busy||!validReading}
@@ -113,7 +114,7 @@ export default function AssetAverageUsage({assetId}:{assetId:string}) {
           <div className={styles.field}>
             <label htmlFor={`${id}-daily`}>{unit==='hours'?'Hours':'Kilometres'} per working day</label>
             <input id={`${id}-daily`} type="number" min="0.0001" max={limit} step="0.0001" inputMode="decimal"
-              required value={daily} onChange={e=>setDaily(e.target.value)}
+              data-pulse="true" required value={daily} onChange={e=>setDaily(e.target.value)}
               placeholder={usage.metric==='hours'?'For example, 8':'For example, 100'} disabled={busy}/>
             <button className={styles.suggest} type="button" disabled={busy||!days.length}
               onClick={()=>navigate('calculator')}>Estimate from asset age</button>
@@ -143,7 +144,7 @@ export default function AssetAverageUsage({assetId}:{assetId:string}) {
           <div className={styles.field}>
             <label htmlFor={`${id}-service`}>Date first put to work</label>
             <DateInput id={`${id}-service`} aria-label="Date first put to work" min="1900-01-01" max={date}
-              required value={serviceDate} onValueChange={setServiceDate} disabled={busy}/>
+              required data-pulse="true" value={serviceDate} onValueChange={setServiceDate} disabled={busy}/>
             {serviceDate===`${usage.yearModel}-01-01` && <small>Based on model year. Adjust if needed.</small>}
           </div>
           <div className={styles.field}>

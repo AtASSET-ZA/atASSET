@@ -45,7 +45,7 @@ const start=source.indexOf('      {projectionAsset ? (');
 const end='\n      ) : null}';
 const modal=source.slice(start,source.indexOf(end,start)+end.length);
 const icon=source.slice(source.indexOf('function ProjectionIcon('),source.indexOf('function SaleabilityIcon('));
-const fixture=`import React from 'react';import styles from './app/asset-register/page.module.css';import accountStyles from './app/account/page.module.css';import futureStyles from './app/asset-register/future-value.module.css';import ModalSelect from './components/AssetModalSelect';import {ValueVatSwitch} from './components/asset-register/AssetValueDialog';import {formatAssetCardPrice} from './lib/pricing-vat';
+const fixture=`import React from 'react';import advancedStyles from './components/asset-register/AdvancedSettings.module.css';import styles from './app/asset-register/page.module.css';import accountStyles from './app/account/page.module.css';import futureStyles from './app/asset-register/future-value.module.css';import ModalSelect from './components/AssetModalSelect';import {ValueVatSwitch} from './components/asset-register/AssetValueDialog';import {formatAssetCardPrice} from './lib/pricing-vat';
 ${icon}
 export default function Fixture(){
 const [projectionStep,setStep]=React.useState(1),[projectionForm,setForm]=React.useState({targetYear:'2028',inflationRatePct:'5',extraHours:'3000',targetCondition:'used'});
@@ -73,6 +73,8 @@ for(const [width,height] of [[1366,768],[1920,900],[768,740],[390,740]]){
 await page.setViewport({width,height});await page.setContent('<style>*{box-sizing:border-box}body{margin:0;font-family:Arial}'+sheets.join('\n')+'</style><div id="app"></div>');await page.addScriptTag({content:react});await page.addScriptTag({content:reactDOM});await page.addScriptTag({content:'(()=>{'+runtime+'ReactDOM.createRoot(document.getElementById("app")).render(React.createElement(require("fixture").default));})();'});await page.waitForSelector('[role="dialog"]');
 for(const step of [1,2,3,4,'result']){
 await page.evaluate(s=>window.setStep(s),step);await new Promise(r=>setTimeout(r,80));
+const pulsing = await page.$$eval('section input, section button', nodes => nodes.filter(n => getComputedStyle(n).animationDuration === '2.2s').map(n => n.tagName));
+assert.deepEqual(pulsing,step===1?['BUTTON']:step===2||step===3?['INPUT']:[]);
 if(step===1){await page.click('[aria-haspopup="listbox"]');await page.waitForSelector('[role="listbox"]');const r=await page.evaluate(()=>{const a=document.querySelector('[aria-haspopup="listbox"]').getBoundingClientRect(),b=document.querySelector('[role="listbox"]').getBoundingClientRect();return {left:Math.abs(a.left-b.left),width:Math.abs(a.width-b.width),count:document.querySelectorAll('[role="option"]').length}});assert.ok(r.left<2&&r.width<2,JSON.stringify(r));assert.equal(r.count,16);}
 const toggle='[aria-label="Future value VAT display"]';
 if(step==='result'){
@@ -83,8 +85,8 @@ if(step==='result'){
   });
   assert.ok(alignment,'VAT and Close align at '+width);
   for(const [index,basis,projected,saved] of [[1,'Incl. VAT','R 287 500','R 402 500'],[0,'Excl. VAT','R 250 000','R 350 000']]){
-    await page.click(toggle+' button:nth-child('+(index+1)+')');
-    assert.equal(await page.$eval(toggle+' [aria-pressed="true"]',b=>b.textContent),basis);
+    await require('../tests/helpers/vat-switch.cjs')(page,'Future value VAT display',Boolean(index));
+    assert.equal(await page.$eval(toggle,b=>b.textContent),basis);
     const values=await page.$eval('[aria-live="polite"]',panel=>Array.from(panel.querySelectorAll('strong')).slice(0,2).map(el=>el.textContent.replace(/\s/g,' ')));
     assert.deepEqual(values,[projected,saved]);
   }

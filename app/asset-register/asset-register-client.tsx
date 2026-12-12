@@ -20349,6 +20349,7 @@ export default function AssetRegisterClient({
                           <div className={revalueStyles.lifetimeControl}>
                             <input
                               id="revalue-lifetime-input"
+                              className={advancedStyles.pulseField}
                               type="text"
                               inputMode="numeric"
                               value={revalueLifetimeUsageInput}
@@ -21573,7 +21574,7 @@ export default function AssetRegisterClient({
                       value={projectionForm.targetYear}
                       options={projectionYearSelectOptions}
                       onChange={(value) => advanceProjectionStep({ targetYear: value })}
-                      className={`${styles.projectionYearSelectField} ${futureStyles.yearField}`}
+                      className={`${styles.projectionYearSelectField} ${futureStyles.yearField} ${advancedStyles.pulseSelect}`}
                       menuClassName={futureStyles.yearMenu}
                       usePortal={false}
                       showDescriptions={false}
@@ -21606,6 +21607,7 @@ export default function AssetRegisterClient({
                         min="-50"
                         max="200"
                         step="0.1"
+                        className={advancedStyles.pulseField}
                         value={projectionForm.inflationRatePct}
                         onChange={(event) => updateProjectionForm({ inflationRatePct: event.target.value })}
                       />
@@ -21622,6 +21624,7 @@ export default function AssetRegisterClient({
                       <span>{projectionUsageFieldLabel}</span>
                       <input
                         type="number"
+                        className={advancedStyles.pulseField}
                         aria-describedby="projection-usage-help"
                         min={projectionUsesPercentUsage ? String(projectionCurrentWorkedPercent ?? 0) : '0'}
                         max={projectionUsesPercentUsage ? '100' : undefined}

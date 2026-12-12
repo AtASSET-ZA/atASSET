@@ -34,5 +34,5 @@ export function sharedFactEditor(audience:Audience, label:string, actions:string
   if (section==='finance' && key && ['paymentFrequency','paymentFrequencyOther','financeMonthlyPaymentExVat','scheduledInstalment','nextPayment'].includes(key))
     return actions.includes('repayments') ? {action:'repayments'} : key==='nextPayment' && actions.includes('agreementTerms') ? {action:'agreementTerms',paperworkKey:key} : undefined;
   const action = key && actions.find(a=>actionFields(section,a).includes(key));
-  if (action) return section==='finance' ? {action,paperworkKey:key} : {action};
+  if (action) return section==='finance' || section==='license' ? {action,paperworkKey:key} : {action};
 }

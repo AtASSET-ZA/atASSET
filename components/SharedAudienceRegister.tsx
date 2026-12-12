@@ -4,7 +4,7 @@ import type {SharedRegisterGroups} from '../lib/shared-register-groups';
 import {accountantCard} from '../lib/accountant-card';
 import {financeAmount,financeCardDetails} from '../lib/finance-summary';
 import {financeQuestionApplies} from '../lib/asset-finance-status';
-import {actionFields} from '../lib/register-paperwork';
+import {actionFields, licenceShareActions} from '../lib/register-paperwork';
 import { savedDetail } from '../lib/asset-display-details';
 import type {SharedRegisterMessage} from '../lib/shared-register-messages';
 import type {Audience} from '../lib/register-paperwork';
@@ -17,8 +17,9 @@ export default function SharedAudienceRegister({fullFinance=false,report,ids,tok
   report:AudienceReport; ids:string[]; token:string; canDownload:boolean; photos:string[][]; includesPhotos?:boolean;
   licenceValues?:(number|null)[]; financeExportVersions?:Record<string,string>;fieldRules?:({serial:boolean;year:boolean}|undefined)[]; readOwner?:string; actions:string[]; showFiles:boolean; guestReturnTo?:string; readOnly?:boolean;
 }) {
-  const actions=suppliedActions.filter(key=>key!=='history' && key!=='showAssetValue');
   const {audience}=report;
+  const actions=(audience==='Licence renewal partner' ? licenceShareActions(suppliedActions) : suppliedActions)
+    .filter(key=>key!=='history' && key!=='showAssetValue');
   const valueLabel = audience==='Insurer' ? 'Individual sum insured excl. VAT' : audience==='Accountant' ? 'Carrying amount'
     : audience==='Financier' ? 'Asset valuation excl. VAT' : 'Expiry';
   const assets = report.rows.map((row,index) => ({
@@ -34,11 +35,11 @@ export default function SharedAudienceRegister({fullFinance=false,report,ids,tok
       if (identity.engineNumber!==undefined) ownershipFacts.push(['Engine number',identity.engineNumber || 'Not recorded']);
     }
     const status = savedDetail(row.Status ?? row['Asset class']);
-    const summary = [savedDetail(row['Serial / VIN']), status];
-    if (audience==='Licence renewal partner') {
-      if (!status) summary.push(row.Status === 'Not applicable' ? 'Licence not applicable' : 'Licence status not available');
-      summary.push(savedDetail(row.Registration));
-    }
+    const serial = savedDetail(row['Serial / VIN']);
+    const summary = audience==='Licence renewal partner'
+      ? [status || (row.Status === 'Not applicable' ? 'Licence not applicable' : 'Licence status not available'),
+          savedDetail(row.Registration), serial && 'Serial '+serial]
+      : [serial, status];
     const pledged = row['Pledged as security?']==='Yes';
     const released = savedDetail(row['Security release date']);
     if (audience==='Insurer' && savedDetail(row.Renewal)) summary.push('Renews ' + row.Renewal);

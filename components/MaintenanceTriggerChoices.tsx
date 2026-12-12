@@ -1,0 +1,28 @@
+import CostDetailIcon from './CostDetailIcon';
+import styles from '../app/maintenance/page.module.css';
+
+type Props = {
+  maintenanceType: 'service' | 'checkup';
+  usageMetric: 'hours' | 'km' | 'percentage';
+  onChoose: (trigger: 'date' | 'usage') => void;
+};
+
+export default function MaintenanceTriggerChoices({ maintenanceType, usageMetric, onChoose }: Props) {
+  const unit = usageMetric === 'km' ? 'kilometres' : usageMetric;
+  return (
+    <div className={styles.maintenanceChoiceBody}>
+      <div className={styles.maintenanceChoiceGrid}>
+        <button className={styles.maintenanceChoiceCard} type="button" onClick={() => onChoose('date')}>
+          <span className={styles.maintenanceChoiceIcon} aria-hidden="true"><CostDetailIcon kind="calendar" /></span>
+          <strong>By date</strong>
+          <small>Choose a {maintenanceType} date.</small>
+        </button>
+        <button className={styles.maintenanceChoiceCard} type="button" onClick={() => onChoose('usage')}>
+          <span className={styles.maintenanceChoiceIcon} aria-hidden="true"><CostDetailIcon kind="usage" /></span>
+          <strong>By usage</strong>
+          <small>Set the {unit} for the next {maintenanceType}.</small>
+        </button>
+      </div>
+    </div>
+  );
+}

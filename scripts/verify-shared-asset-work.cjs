@@ -27,10 +27,10 @@ export default function Page(){const [action,setAction]=useState<'details'|'main
  await page.waitForFunction(()=>document.body.textContent.includes('Saved automatically')&&!document.querySelector('[data-asset-detail-edit-target=year] input').disabled);await page.waitForFunction(()=>[...document.querySelectorAll('button')].some(b=>b.textContent==='Done'&&!b.disabled));
  assert.deepEqual(writes[0].body.patch,{yearModel:2021});
  await page.$$eval('button',nodes=>nodes.find(n=>n.getAttribute('aria-label')?.includes('Close')).click());
- await click('Exit');await click('Maintenance');await page.waitForFunction(()=>document.body.textContent.includes('Already done or upcoming?'));
- assert.equal(await page.$$eval('[role=dialog] button',nodes=>nodes.find(n=>n.querySelector('strong')?.textContent==='Upcoming').disabled),true,'Scheduling requires its own permission');
+ await click('Exit');await click('Maintenance');await page.waitForFunction(()=>[...document.querySelectorAll('[role="dialog"] button strong')].some(el=>el.textContent==='Record completed work'));
+ assert.equal(await page.$$eval('[role=dialog] button',nodes=>nodes.find(n=>n.querySelector('strong')?.textContent==='Schedule maintenance').disabled),true,'Scheduling requires its own permission');
  await page.screenshot({path:'/tmp/shared-maintenance-timing.png'});
- await click('Already done');await page.waitForFunction(()=>document.body.textContent.includes('What was done?'));await click('Back');await page.waitForFunction(()=>document.body.textContent.includes('Already done or upcoming?'));await click('Already done');await click('Checkup');
+ await click('Record completed work');await page.waitForFunction(()=>document.body.textContent.includes('Select maintenance type'));await click('Back');await page.waitForFunction(()=>[...document.querySelectorAll('[role="dialog"] button strong')].some(el=>el.textContent==='Record completed work'));await click('Record completed work');await click('Checkup');
  await page.waitForSelector('input[placeholder="e.g. Checked trailer brake lights"]');await page.type('input[placeholder="e.g. Checked trailer brake lights"]','Checked brake lights');await click('Next');
  await page.waitForSelector('input[type=number]');await page.type('input[type=number]','120');await click('Next');
  await page.waitForSelector('input[placeholder="Name of person who checked the asset"]');await page.type('input[placeholder="Name of person who checked the asset"]','Workshop technician');

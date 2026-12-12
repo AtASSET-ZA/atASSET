@@ -69,8 +69,8 @@ async function main(){
       await capture(`cost-${width}`,'[role="dialog"] button[aria-label="Close dealer or supplier cost decision"]');
       await page.click('[role="dialog"] button[aria-label="Close dealer or supplier cost decision"]');await page.waitForFunction(()=>document.body.textContent.includes('Dialog closed'));
       await visit('correction');await clickText('Update serial number');await capture(`correction-${width}`,'[aria-label="Close correction form"]');
-      await visit('schedule');await clickText('Service');await capture(`schedule-trigger-${width}`,'[aria-label="Close maintenance trigger selection"]');
-      await clickText('Specific date');await capture(`schedule-form-${width}`,'[aria-label="Close maintenance form"]');
+      await visit('schedule');await clickText('Service or repair');await capture(`schedule-trigger-${width}`,'[aria-label="Close maintenance trigger selection"]');
+      await clickText('By date');await capture(`schedule-form-${width}`,'[aria-label="Close maintenance form"]');
       await clickText('Next');
       await page.waitForSelector('input[aria-label="Reminder amount"]');
       await page.click('button[aria-label="Reminder unit"]');
@@ -88,7 +88,7 @@ async function main(){
       await capture(`schedule-notes-${width}`,'[aria-label="Close maintenance form"]');
       await clickText('Back');assert.ok(await page.$('input[aria-label="Repeat interval"]'),'Back preserves repeat settings');
       await clickText('Cancel');await page.waitForFunction(()=>document.body.textContent.includes('Dialog closed'));
-      await visit('schedule');await clickText('Checkup');await clickText('Usage');
+      await visit('schedule');await clickText('Checkup');await clickText('By usage');
       await page.waitForSelector('input[aria-label="Due usage"]');
       await capture(`schedule-usage-${width}`,'[aria-label="Close maintenance form"]');
       await page.keyboard.press('Escape');await page.waitForFunction(()=>document.body.textContent.includes('Dialog closed'));

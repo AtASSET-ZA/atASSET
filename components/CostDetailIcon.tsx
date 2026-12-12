@@ -1,10 +1,12 @@
 import styles from './CostDetailIcon.module.css';
 
-type Kind = 'asset' | 'calendar' | 'money' | 'percent' | 'usage' | 'document' | 'person' | 'clock' | 'maintenance' | 'parts' | 'repair' | 'other';
+type Kind = 'asset' | 'clipboardCheck' | 'calendarPlus' | 'calendar' | 'money' | 'percent' | 'usage' | 'document' | 'person' | 'clock' | 'maintenance' | 'parts' | 'repair' | 'other';
 
 export default function CostDetailIcon({kind}: {kind: Kind}) {
   const paths = {
     asset: <><rect x="4" y="6" width="16" height="15" rx="2"/><path d="M9 6V3h6v3M8 11h8M8 15h5"/></>,
+    clipboardCheck: <><rect x="9" y="2" width="6" height="4" rx="1"/><path d="M9 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-3M8 14l3 3 5-6"/></>,
+    calendarPlus: <><path d="M10 20H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4M6 2v4m10-4v4M2 9h18M6 13h1m3 0h1M6 16h1"/><circle cx="18" cy="17" r="5"/><path d="M16 17h4m-2-2v4"/></>,
     calendar: <><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 11h18m-14 4h3m4 0h3"/></>,
     money: <><ellipse cx="9" cy="8" rx="6" ry="3"/><path d="M3 8v8c0 4 12 4 12 0V8M3 12c0 4 12 4 12 0m0-9c8 0 8 6 0 6m6-3v8c0 2-2 3-6 3"/></>,
     percent: <><path d="m5 19 14-14"/><circle cx="7" cy="7" r="3"/><circle cx="17" cy="17" r="3"/></>,

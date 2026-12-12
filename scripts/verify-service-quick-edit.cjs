@@ -33,8 +33,8 @@ export default function Page(){const [step,setStep]=useState('timing'),[result,s
     const fill=async (selector,value)=>{await page.$eval(selector,(e,value)=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,value);e.dispatchEvent(new Event('input',{bubbles:true}));},value);};
     for(const [width,type] of [[1280,'Service'],[390,'Checkup']]){
       await page.setViewport({width,height:900}); await page.goto('http://127.0.0.1:3038/service-edit-validation',{waitUntil:'networkidle0',timeout:120000});
-      for(const choice of ['Already done',type]){
-        await page.waitForFunction(() => document.querySelector('[role=dialog] h2')?.textContent.includes('?'));
+      for(const [heading,choice] of [['Add maintenance','Record completed work'],['Select maintenance type',type==='Service'?'Service or repair':type]]){
+        await page.waitForFunction(expected => document.querySelector('[role=dialog] h2')?.textContent === expected, {}, heading);
         const backdrop=await page.$eval('[role=dialog]',e=>({background:getComputedStyle(e).backgroundColor,blur:getComputedStyle(e).backdropFilter}));
         assert.equal(backdrop.background,'rgba(8, 25, 23, 0.64)');assert.equal(backdrop.blur,'blur(9px)');await click(choice);
       }

@@ -5010,7 +5010,7 @@
 .invoiceRow.ledgerCard::after { content: none; }
 .ledgerCard .invoiceHeader { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1.6rem; align-items: stretch; }
 .ledgerCard .invoiceTitleBlock { display: grid; align-content: start; gap: 0.6rem; min-width: 0; padding: 0; }
-.ledgerCard .invoiceTitle { margin: 0; color: var(--app-text, #073b30); font-size: clamp(1.42rem, calc(var(--website-design-vw, 1vw) * 1.9), 1.72rem); font-weight: 760; line-height: 1.08; letter-spacing: -0.032em; white-space: normal; overflow-wrap: anywhere; }
+.ledgerCard :is(.invoiceTitle, .invoicePrice) { margin: 0; color: var(--app-text, #073b30); font-size: clamp(1.42rem, calc(var(--website-design-vw, 1vw) * 1.9), 1.72rem); font-weight: 760; line-height: 1.08; letter-spacing: -0.032em; white-space: normal; overflow-wrap: anywhere; }
 .ledgerMeta { margin: 0; color: var(--app-muted, #5d6d7c); font-size: 0.96rem; font-weight: 650; line-height: 1.45; }
 .ledgerBadges { display: flex; align-items: center; flex-wrap: wrap; gap: 0.6rem; margin-top: 0.35rem; }
 .ledgerAssetPill, .ledgerCard .maintenanceStatusPill { display: inline-flex; align-items: center; gap: 0.45rem; max-width: 100%; min-height: 2.15rem; box-sizing: border-box; padding: 0.4rem 0.75rem; border-radius: 1.5rem; font-size: 0.8rem; line-height: 1.4; font-weight: 700; letter-spacing: 0; text-transform: none; white-space: normal; overflow-wrap: anywhere; }
@@ -5023,7 +5023,6 @@
 .ledgerCard .maintenanceStatusNeutral { background: var(--app-info-soft, #eaf0f6); border-color: var(--app-info-line, #cfdae7); color: var(--app-info, #536b81); }
 .ledgerCard .invoiceHeaderAside { display: grid; grid-template-rows: 1fr auto; min-width: 0; gap: 1.4rem; align-content: stretch; }
 .ledgerCard .invoiceValueBlock { align-content: start; min-width: 0; padding: 0; }
-.ledgerCard .invoicePrice { font-size: clamp(1.5rem, calc(var(--website-design-vw, 1vw) * 2.05), 1.9rem); }
 .ledgerCard .rowActions { display: flex; flex-wrap: nowrap; gap: 0.72rem; margin: 0; }
 .ledgerCard .rowActions button { min-width: 150px; min-height: 3.1rem; padding: 0 1rem; border-radius: 1rem; font-size: 0.96rem; font-weight: 700; gap: 0.55rem; box-shadow: inset 0 1px 0 var(--app-shadow-colour, #fff), 0 8px 18px var(--app-shadow-colour, rgba(26,57,46,0.035)); white-space: nowrap; }
 .ledgerCard .invoiceOpenButton { color: var(--app-danger, #824013); border-color: var(--app-danger-line, #d59160); background: linear-gradient(180deg, var(--app-surface, #fff), var(--app-warning-soft, #fff4e9)); }
@@ -5059,7 +5058,7 @@
 }
 @media (max-width: 760px) {
   :global(:where(html:not(:has([data-website-canvas])))) .invoiceRow.ledgerCard { padding: 1.05rem; border-radius: 1.25rem; }
-  :global(:where(html:not(:has([data-website-canvas])))) .ledgerCard .invoiceTitle { font-size: 1.35rem; }
+  :global(:where(html:not(:has([data-website-canvas])))) .ledgerCard :is(.invoiceTitle, .invoicePrice) { font-size: 1.35rem; }
   :global(:where(html:not(:has([data-website-canvas])))) .ledgerCard .rowActions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0.55rem; }
   :global(:where(html:not(:has([data-website-canvas])))) .ledgerCard .rowActions button { min-width: 0; font-size: 0.84rem; padding: 0 0.55rem; width: 100%; }
   :global(:where(html:not(:has([data-website-canvas])))) .ledgerCard .rowActions > :first-child { grid-column: 1 / -1; }
@@ -5170,7 +5169,7 @@
 
 /* Match Asset Register title typography on native narrow layouts as well. */
 @media (max-width: 760px) {
-  :global(:where(html:not(:has([data-website-canvas])))) .ledgerCard .invoiceTitle {
+  :global(:where(html:not(:has([data-website-canvas])))) .ledgerCard :is(.invoiceTitle, .invoicePrice) {
     font-size: 1.35rem;
     font-weight: 740;
     letter-spacing: -0.026em;
@@ -5505,22 +5504,31 @@
 
 /* Match the two-card Asset Exclusions chooser at each maintenance decision. */
 .schedulingDialog:has(.maintenanceChoiceGrid) {
-  --choice-padding: clamp(1.25rem, calc(var(--website-design-vw, 1vw) * 2.2), 2rem);
   --choice-edge: 1.75rem;
-  width: min(var(--website-dialog-reference-width, 100%), 58rem, calc(var(--website-visible-width, 100vw) - 3rem));
+  width: min(var(--website-dialog-reference-width, 100%), 56rem, calc(var(--website-visible-width, 100vw) - 3rem));
   background: var(--app-surface, #fff);
 }
 .schedulingDialog:has(.maintenanceChoiceGrid) .modalHeader {
-  padding: var(--choice-edge) var(--choice-edge) 1.15rem;
+  padding: 1.4rem var(--choice-edge) 1.15rem;
+}
+.schedulingDialog:has(.maintenanceChoiceGrid) .modalHeader p {
+  color: var(--app-text, #243e3a);
+  font-size: 1rem;
+  line-height: 1.32;
+  font-weight: 700;
+}
+.schedulingDialog:has(.maintenanceChoiceGrid) .modalHeader p + p {
+  font-size: .9rem;
+  font-weight: 600;
 }
 .schedulingDialog:has(.maintenanceChoiceGrid) .modalDivider { margin-inline: var(--choice-edge); }
-.schedulingDialog.schedulingDialog .maintenanceChoiceBody {
-  padding: 1.4rem var(--choice-padding) 1.6rem;
+.schedulingDialog.schedulingDialog:has(.maintenanceChoiceGrid) .maintenanceChoiceBody {
+  padding: 1.25rem var(--choice-edge);
   scrollbar-gutter: auto;
 }
 .schedulingDialog.schedulingDialog .maintenanceChoiceGrid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1.2rem;
+  gap: 1.1rem;
 }
 .schedulingDialog.schedulingDialog .maintenanceChoiceCard {
   display: flex;
@@ -5528,27 +5536,64 @@
   align-items: center;
   justify-content: center;
   text-align: center;
-  min-height: 12.5rem;
-  padding: 1.4rem 1.5rem;
-  border-radius: 1.4rem;
+  min-height: 11.75rem;
+  padding: 1.25rem .85rem;
+  gap: .45rem;
+  border: 1px solid var(--app-line, #bfcac7);
+  border-radius: 1.2rem;
+  background: var(--app-surface, #fff);
+  box-shadow: none;
 }
-.schedulingDialog.schedulingDialog .maintenanceChoiceCard,
-.schedulingDialog.schedulingDialog:has(.maintenanceChoiceGrid) :is(.modalFooter button, .modalHeader button) {
-  background: var(--app-surface, #fff) !important;
+.schedulingDialog.schedulingDialog .maintenanceChoiceCard:enabled:is(:hover, :focus-visible) {
+  border-color: var(--app-primary, #17654c);
+  background: var(--app-surface-soft, #f5faf7);
 }
-.schedulingDialog.schedulingDialog .maintenanceChoiceIcon { width: 3.6rem; height: 3.6rem; }
+.schedulingDialog.schedulingDialog .maintenanceChoiceIcon {
+  width: 3.85rem;
+  height: 3.85rem;
+  margin-bottom: .45rem;
+  background: var(--app-success-soft, #e2f6e8);
+  color: var(--app-success, #10623c);
+  border: 0;
+  box-shadow: none;
+}
+.schedulingDialog .maintenanceChoiceIcon svg {
+  flex: none;
+  width: 2.35rem;
+  height: 2.35rem;
+  stroke-width: 1.9;
+}
+.schedulingDialog.schedulingDialog .maintenanceChoiceCard small {
+  font-size: .92rem;
+  color: var(--app-text, #283e3b);
+  font-weight: 600;
+}
 .schedulingDialog:has(.maintenanceChoiceGrid) .modalFooter {
-  padding: 1rem var(--choice-edge) 1.6rem;
+  margin-inline: var(--choice-edge);
+  box-shadow: none;
+  padding: 1rem 0 1.25rem;
+  background: var(--app-surface, #fff);
 }
-.schedulingDialog:has(.maintenanceChoiceGrid) .modalFooter button {
-  flex: 0 0 auto;
-  min-width: 5rem;
-  padding: .75rem .65rem;
-  line-height: 1.35;
+.schedulingDialog:has(.maintenanceChoiceGrid) .modalFooter .secondaryButton {
+  flex: 0 1 8rem;
+  min-width: 0;
+  min-height: 3rem;
+  padding: .65rem 1rem;
+  border-radius: 1rem;
+  background: var(--app-surface, #fff);
+  border-color: var(--app-line, #aabbb5);
+}
+.schedulingDialog:has(.maintenanceChoiceGrid) .modalFooter .secondaryButton:first-child:not(:only-child) {
+  /* The global Back action reads its colours from the info palette. */
+  --app-info-soft: var(--app-success-soft, #e2f6e8);
+  --app-info-line: var(--app-success-line, #82b9a5);
+  background: var(--app-info-soft);
+  border-color: var(--app-info-line);
+  color: var(--app-success, #105a38);
 }
 @media (max-width: 720px) {
   :global(:where(html:not(:has([data-website-canvas])))) .schedulingDialog.schedulingDialog .maintenanceChoiceGrid { grid-template-columns: 1fr; }
-  :global(:where(html:not(:has([data-website-canvas])))) .schedulingDialog.schedulingDialog .maintenanceChoiceCard { min-height: 12.5rem; }
+  :global(:where(html:not(:has([data-website-canvas])))) .schedulingDialog.schedulingDialog .maintenanceChoiceCard { min-height: 8rem; padding: .85rem; }
 }
 @media (max-width: 600px) {
   :global(:where(html:not(:has([data-website-canvas])))) .schedulingDialog:has(.maintenanceChoiceGrid) { --choice-edge: 1rem; width: calc(100vw - 1.5rem); }

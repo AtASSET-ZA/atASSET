@@ -530,7 +530,7 @@ h3:has(+ .overviewHeader > .taskHeader),
   35%,65% { box-shadow:0 0 0 6px var(--guidance-ring); }
 }
 @media (prefers-reduced-motion:no-preference) {
-  :is(.hubCard,.paperworkCard,.editor [data-guidance])[data-guidance]:enabled:not(:focus,:active) {
+  :is(.hubCard,.paperworkCard,.sharedExpiry,.editor [data-guidance])[data-guidance]:enabled:not(:focus,:active) {
     --guidance-ring:rgb(225 129 15 / 45%);
     animation:paperworkPulse 2.2s ease-in-out infinite;
   }

@@ -893,6 +893,8 @@ async function click(page, text) {
     await openPaperwork();
     const hub = '[data-asset-paperwork] [data-manage-action]';
     await page.waitForFunction(selector=>document.querySelectorAll(selector+' b[aria-label$="% complete"]').length===4,{},hub);
+    assert.doesNotMatch(await page.$$eval(hub,cards=>cards.map(card=>card.innerText).join(' ')),/·\s*(Review|Incomplete)/i);
+    assert.equal(await page.$$eval(hub+'[data-guidance]',cards=>cards.length),1);
     for (const [section,status] of Object.entries({finance:'Financed',insurance:'Insured',license:'Licensed'})) {
       assert.equal(await page.$eval(hub+'[data-manage-action="'+section+'"] small',el=>el.textContent.trim()),status);
     }

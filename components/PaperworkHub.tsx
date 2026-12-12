@@ -125,7 +125,7 @@ export default function PaperworkHub(props:ProgressProps & {
         <AssetUpdateSectionIcon section={section} className={styles.buttonIcon}/>
         <span><strong>{labels[section]}</strong><small className={ui.hubCaption}>
           {summary[section]}
-        </small>{props.assetId && scores[section] && <CompletionPercent value={scores[section].percent}/>}{scores[section]?.review ? ' · Review' : scores[section]?.next ? ' · Incomplete' : ''}</span>
+        </small>{props.assetId && scores[section] && <CompletionPercent value={scores[section].percent}/>}</span>
       </RegisterActionButton>)}
     </div>
   </div>;

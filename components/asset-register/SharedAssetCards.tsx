@@ -214,7 +214,7 @@ export default function SharedAssetCards({
         : undefined;
       const onEdit = editFact;
       return section ? <FinanceAssetFacts amounts={audienceCard.finance?.amounts ?? {}} included={included} identity={audienceCard.identity ?? audienceCard.finance?.identity} facts={finance ? audienceCard.facts : audienceCard.facts.filter(([key])=>['Serial / VIN','Registration','Engine number','Year','Usage','Condition'].includes(key))} section={section} editorFor={editorFor} onEdit={onEdit}/>
-        : <LicenceAssetFacts facts={insurance ? audienceCard.facts.filter(([key])=>key!=='Engine number') : audienceCard.facts} licence={roleAccess.audience==='Licence renewal partner'} editorFor={editorFor} onEdit={onEdit}/>;
+        : <LicenceAssetFacts editing={managed!==null} facts={insurance ? audienceCard.facts.filter(([key])=>key!=='Engine number') : audienceCard.facts} licence={roleAccess.audience==='Licence renewal partner'} editorFor={editorFor} onEdit={onEdit}/>;
     };
     const gap = finance ? audienceCard.gap : undefined;
     const gapEditor = gap && shareToken && item.assetId && !roleAccess?.readOnly

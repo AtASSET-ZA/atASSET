@@ -37,7 +37,7 @@ export default function SharedAudienceRegister({fullFinance=false,report,ids,tok
     const status = savedDetail(row.Status ?? row['Asset class']);
     const serial = savedDetail(row['Serial / VIN']);
     const summary = audience==='Licence renewal partner'
-      ? [status || (row.Status === 'Not applicable' ? 'Licence not applicable' : 'Licence status not available'),
+      ? [status || (row.Status === 'Not applicable' ? 'Licence not applicable' : 'Licence status not recorded'),
           savedDetail(row.Registration), serial && 'Serial '+serial]
       : [serial, status];
     const pledged = row['Pledged as security?']==='Yes';
@@ -85,7 +85,7 @@ export default function SharedAudienceRegister({fullFinance=false,report,ids,tok
         if (audience!=='Licence renewal partner') return Boolean(savedDetail(cell));
         const rules=fieldRules?.[index];
         if ((key==='Year' && rules?.year===false) || (rules?.serial===false && ['Serial / VIN','Make','Model'].includes(key))) return false;
-        return savedDetail(cell) || key==='Engine number' || key==='Owner' || key==='Titleholder' || key==='Serial / VIN' || key==='Status' || !readOnly && ((key==='Year' && actions.includes('yearModel')) || (['Make','Model'].includes(key) && actions.includes('assetIdentity')));
+        return savedDetail(cell) || key==='Required licence type' || key==='Engine number' || key==='Owner' || key==='Titleholder' || key==='Serial / VIN' || key==='Status' || !readOnly && ((key==='Year' && actions.includes('yearModel')) || (['Make','Model'].includes(key) && actions.includes('assetIdentity')));
       })
         .map(([key,cell]):[string,string|number]=>[key,cell])).filter(([key])=>!ownershipFacts.some(([name])=>name===key))],
     };

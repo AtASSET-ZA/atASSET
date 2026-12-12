@@ -235,7 +235,7 @@ import accountStyles from '../account/page.module.css';
 import externalShareStyles from '../../components/asset-register/AssetExternalShare.module.css';
 import updateStyles from './asset-update-refinements.module.css';
 import { conditionOptions } from '../../lib/tractor-data';
-import { CONDITION_FACTORS } from '../../lib/valuation/shared';
+
 import {
   ACCOUNT_DOCUMENT_CATEGORY_LABELS,
   getAccountDocumentTypeLabel,
@@ -474,10 +474,6 @@ type ConditionKey = 'excellent' | 'good' | 'fair' | 'used' | 'serious';
 type AssetConditionValue = ConditionKey | '';
 
 const PROJECTION_INFLATION_PRESETS = ['3', '5', '8', '10'] as const;
-
-function projectionConditionRetainedPercent(condition: ConditionKey): number {
-  return Math.round((CONDITION_FACTORS[condition] ?? CONDITION_FACTORS.good) * 100);
-}
 
 const PROJECTION_CONDITION_OPTIONS = conditionOptions.map((option) => ({
   key: option.key,
@@ -1282,6 +1278,7 @@ type DraftPhotoItem = {
 };
 
 type ProjectionFormState = {
+  customRate?: boolean;
   targetYear: string;
   inflationRatePct: string;
   targetCondition: ConditionKey;
@@ -15698,24 +15695,31 @@ export default function AssetRegisterClient({
     ? 'percent'
     : projectionResult?.usageMetric ?? (projectionAsset ? getAssetUsageMetric(projectionAsset) : 'hours');
   const projectionUsageShortUnit = projectionUsageMetric === 'percent' ? '%' : usageMetricLabel(projectionUsageMetric);
-  const projectionUsageFieldLabel = projectionUsageMetric === 'percent'
-    ? `Total lifetime worked (%) in ${projectionForm.targetYear}`
-    : projectionUsageMetric === 'km'
-      ? `Additional kilometres by ${projectionForm.targetYear}`
-      : `Additional hours by ${projectionForm.targetYear}`;
-  const projectionUsagePlaceholder = projectionUsageMetric === 'percent'
-    ? 'Example: 60'
-    : projectionUsageMetric === 'km'
-      ? 'Type extra kilometres'
-      : 'Type extra hours';
-  const projectionUsageHelpText = projectionUsageMetric === 'percent'
-    ? 'Enter the total percentage worked by then, not an additional percentage.'
-    : 'Enter only the extra usage from now until that year. Leave blank for no increase.';
   const projectionUsageMetaLabel = projectionUsageMetric === 'percent' ? 'Usage %' : projectionUsageMetric === 'km' ? 'Kilometres' : 'Hours';
   const projectionCurrentWorkedPercent = projectionResult?.current.lifeWorkedPercent ?? (projectionAsset ? getAssetLifeWorkedPercent(projectionAsset) : null);
   const projectionTargetWorkedPercent = projectionResult?.projected.lifeWorkedPercent ?? projectionResult?.targetLifeWorkedPercent ?? null;
   const projectionCurrentCondition = projectionResult?.currentCondition ?? (projectionAsset?.condition || 'good');
   const projectionTargetCondition = projectionResult?.targetCondition ?? projectionForm.targetCondition;
+  const projectionYear = Number(projectionForm.targetYear);
+  const yearsAhead = Math.max(0, projectionYear - new Date().getFullYear());
+  const modelAge = projectionAsset?.yearModel ? projectionYear - projectionAsset.yearModel : null;
+  const projectionRate = Number(projectionForm.inflationRatePct);
+  const replacementBase = projectionAsset && projectionStep === 2 ? readAssetReplacementPriceExVat(projectionAsset) : null;
+  const futureReplacement = replacementBase && projectionForm.inflationRatePct.trim() && projectionRate >= -50 && projectionRate <= 200
+    ? replacementBase * Math.pow(1 + projectionRate / 100, yearsAhead) : null;
+  const meterStart = projectionAsset?.hours ?? projectionAsset?.estimatedHours;
+  const meterExtra = Number(projectionForm.extraHours);
+  const meterEnd = meterStart != null && Number.isFinite(meterExtra) && meterExtra >= 0 ? Math.round(meterStart) + meterExtra : null;
+  const projectionDelta = projectionResult
+    ? Math.round(pricingVatAmount(projectionResult.projected.retailExVat, pricingVatIncluded))
+      - Math.round(pricingVatAmount(projectionResult.currentRegisterValueExVat, pricingVatIncluded)) : 0;
+  const deltaSign = projectionDelta > 0 ? '+' : projectionDelta < 0 ? '−' : '';
+  const projectionChangePct = projectionResult && projectionResult.currentRegisterValueExVat > 0
+    ? Math.round(Math.abs(projectionResult.projected.retailExVat / projectionResult.currentRegisterValueExVat - 1) * 1000) / 10 : null;
+  const usageBefore = projectionUsesPercentUsage ? formatProjectionWorkedPercent(projectionCurrentWorkedPercent)
+    : projectionResult?.current.hours.toLocaleString('en-ZA');
+  const usageAfter = projectionUsesPercentUsage ? formatProjectionWorkedPercent(projectionTargetWorkedPercent)
+    : projectionResult?.projected.hours.toLocaleString('en-ZA');
   const pricingPreviewWizardStep = pricingPreview?.method === 'aim4price'
     ? isLoadingPricingPreview || pricingPreview.result || pricingPreview.error
       ? 3
@@ -21558,154 +21562,135 @@ export default function AssetRegisterClient({
             <div ref={projectionQuestionRef} tabIndex={-1} aria-label="Future price questions" className={`${styles.modalScrollBody} ${styles.projectionScrollBody}`}>
               <div className={styles.projectionSimpleBody}>
                 {projectionStep !== 'result' ? (
-                  <section key={projectionStep} className={styles.projectionSimpleCard}>
-                    {projectionStep === 1 ? (<>
-                      <h4>Which year would you like to estimate?</h4>
-                    <ModalSelect<string>
-                      label="Target year"
-                      value={projectionForm.targetYear}
-                      options={projectionYearSelectOptions}
-                      onChange={(value) => advanceProjectionStep({ targetYear: value })}
-                      className={`${styles.projectionYearSelectField} ${futureStyles.yearField} ${advancedStyles.pulseSelect}`}
-                      menuClassName={futureStyles.yearMenu}
-                      usePortal={false}
-                      showDescriptions={false}
-                    />
-
-                    </>) : null}
-                    {projectionStep === 2 ? (<>
+                  <section key={projectionStep} className={futureStyles.question}>
+                    {projectionStep === 1 && <>
+                      <h4>Which year would you like to estimate the value for?</h4>
+                      <div className={futureStyles.yearPicker}>
+                        <ProjectionIcon kind="year"/>
+                        <ModalSelect<string>
+                          label="Target year"
+                          buttonLabel={`Target year, ${projectionForm.targetYear}`}
+                          value={projectionForm.targetYear}
+                          options={projectionYearSelectOptions}
+                          onChange={targetYear => updateProjectionForm({ targetYear })}
+                          className={`${futureStyles.yearField} ${advancedStyles.pulseSelect}`}
+                          menuClassName={futureStyles.yearMenu}
+                          usePortal={false}
+                          showDescriptions={false}
+                        />
+                      </div>
+                      <p className={futureStyles.info} aria-live="polite"><AssetDetailIcon kind="info"/>
+                        <span>{yearsAhead === 0 ? 'This year' : `${yearsAhead} year${yearsAhead === 1 ? '' : 's'} from now`}
+                          {modelAge !== null && modelAge >= 0 && ` · ${modelAge} year${modelAge === 1 ? '' : 's'} old`}</span>
+                      </p>
+                    </>}
+                    {projectionStep === 2 && <>
                       <h4>What annual inflation rate do you expect?</h4>
-                    <div className={styles.projectionQuickButtons}>
-                      {PROJECTION_INFLATION_PRESETS.map((rate) => {
-                        const isSelected = projectionForm.inflationRatePct === rate;
-
-                        return (
-                          <button
-                            key={rate}
-                            type="button"
-                            className={`${styles.projectionPresetButton} ${isSelected ? styles.projectionPresetButtonActive : ''}`}
-                            aria-pressed={isSelected}
-                            onClick={() => advanceProjectionStep({ inflationRatePct: rate })}
-                          >
-                            <strong>{rate}%</strong>
-                          </button>
-                        );
-                      })}
-                    </div>
-                    <label className={styles.field}>
-                      <span>Custom annual rate (%)</span>
-                      <input
-                        type="number"
-                        min="-50"
-                        max="200"
-                        step="0.1"
-                        className={advancedStyles.pulseField}
-                        value={projectionForm.inflationRatePct}
-                        onChange={(event) => updateProjectionForm({ inflationRatePct: event.target.value })}
-                      />
-                    </label>
-
-                    </>) : null}
-                    {projectionStep === 3 ? (<>
-                      <div className={styles.projectionSimpleSectionHeader}>
-                        <h4>{projectionUsesPercentUsage ? 'How much of its lifetime will be used?' : 'How much more will it be used?'}</h4>
-                        <p>Current usage: {buildAssetUsageValue(projectionAsset)}</p>
+                      <div className={futureStyles.choices}>
+                        {PROJECTION_INFLATION_PRESETS.map(rate => {
+                          const selected = !projectionForm.customRate && projectionForm.inflationRatePct === rate;
+                          return <button key={rate} type="button" aria-pressed={selected}
+                            onClick={() => updateProjectionForm({ inflationRatePct: rate, customRate: false })}>
+                            {selected && <span aria-hidden="true">✓</span>}{rate}%
+                          </button>;
+                        })}
+                        <button type="button" aria-pressed={!!projectionForm.customRate}
+                          onClick={() => { if (!projectionForm.customRate) updateProjectionForm({ customRate: true, inflationRatePct: '' }); }}>
+                          {projectionForm.customRate && <span aria-hidden="true">✓</span>}Custom
+                        </button>
                       </div>
-                      <p id="projection-usage-help">{projectionUsageHelpText}</p>
-                    <label className={styles.field}>
-                      <span>{projectionUsageFieldLabel}</span>
-                      <input
-                        type="number"
-                        className={advancedStyles.pulseField}
-                        aria-describedby="projection-usage-help"
-                        min={projectionUsesPercentUsage ? String(projectionCurrentWorkedPercent ?? 0) : '0'}
-                        max={projectionUsesPercentUsage ? '100' : undefined}
-                        step={projectionUsesPercentUsage ? '0.1' : '50'}
-                        value={projectionUsesPercentUsage ? projectionForm.targetLifeWorkedPercent : projectionForm.extraHours}
-                        onChange={(event) => updateProjectionForm(
-                          projectionUsesPercentUsage
-                            ? { targetLifeWorkedPercent: event.target.value }
-                            : { extraHours: event.target.value },
-                        )}
-                        placeholder={projectionUsagePlaceholder}
-                      />
-                    </label>
-                      <button type="button" className={styles.secondaryButton} onClick={() => advanceProjectionStep(projectionUsesPercentUsage ? { targetLifeWorkedPercent: String(getAssetLifeWorkedPercent(projectionAsset) ?? 0) } : { extraHours: '0' })}>Keep current usage</button>
-                    </>) : null}
-                    {projectionStep === 4 ? (<>
-                      <div className={styles.projectionSimpleSectionHeader}>
-                        <h4>What will its future condition be?</h4>
-                        <p>In {projectionForm.targetYear} · Current condition: {conditionLabel(projectionAsset.condition)}</p>
+                      {projectionForm.customRate && <label className={futureStyles.rate}>Custom annual rate (%)
+                        <input className={advancedStyles.pulseField} type="number" min="-50" max="200" step="0.1"
+                          placeholder="Enter a rate" value={projectionForm.inflationRatePct}
+                          onChange={event => updateProjectionForm({ inflationRatePct: event.target.value })}/>
+                      </label>}
+                      {futureReplacement !== null && replacementBase !== null && <p className={futureStyles.info} aria-live="polite">
+                        <AssetDetailIcon kind="info"/>
+                        <span>At {projectionRate}%, a <strong>{formatAssetCardPrice(replacementBase, pricingVatIncluded)}</strong> replacement price
+                          would be <strong>{formatAssetCardPrice(futureReplacement, pricingVatIncluded)}</strong> in {projectionYear} ({pricingVatLabel}).</span>
+                      </p>}
+                    </>}
+                    {projectionStep === 3 && <>
+                      <h4>{projectionUsesPercentUsage ? `How much of its lifetime will be used by ${projectionYear}?`
+                        : projectionUsageMetric === 'km' ? `How many more kilometres will it travel by ${projectionYear}?`
+                        : `How many more hours will it work by ${projectionYear}?`}</h4>
+                      <div className={futureStyles.readings}>
+                        <div><span>Current reading</span><strong>{projectionUsesPercentUsage ? formatProjectionWorkedPercent(projectionCurrentWorkedPercent)
+                          : meterStart == null ? 'Not recorded' : `${Math.round(meterStart).toLocaleString('en-ZA')} ${projectionUsageShortUnit}`}</strong></div>
+                        {!projectionUsesPercentUsage && <b aria-hidden="true">+</b>}
+                        <label>
+                          <span>{projectionUsesPercentUsage ? 'Total usage by ' + projectionYear : 'Additional ' + (projectionUsageMetric === 'km' ? 'kilometres' : 'hours')}</span>
+                          <span className={advancedStyles.unitField}>
+                            <input type="number" aria-describedby="projection-usage-help"
+                              min={projectionUsesPercentUsage ? projectionCurrentWorkedPercent ?? 0 : 0}
+                              max={projectionUsesPercentUsage ? 100 : undefined} step={projectionUsesPercentUsage ? 0.1 : 'any'}
+                              value={projectionUsesPercentUsage ? projectionForm.targetLifeWorkedPercent : projectionForm.extraHours}
+                              placeholder="0" onChange={event => updateProjectionForm(projectionUsesPercentUsage
+                                ? { targetLifeWorkedPercent: event.target.value } : { extraHours: event.target.value })}/>
+                            <span>{projectionUsageShortUnit}</span>
+                          </span>
+                        </label>
+                        {!projectionUsesPercentUsage && <>
+                          <b aria-hidden="true">=</b>
+                          <div aria-live="polite"><span>Projected reading</span><strong>{meterEnd == null ? '—' : `${meterEnd.toLocaleString('en-ZA')} ${projectionUsageShortUnit}`}</strong></div>
+                        </>}
                       </div>
-                    <div className={styles.projectionConditionGrid}>
-                      {PROJECTION_CONDITION_OPTIONS.map((option) => {
-                        const isSelected = projectionForm.targetCondition === option.key;
-
-                        return (
-                          <button
-                            key={option.key}
-                            type="button"
-                            className={`${styles.projectionConditionButton} ${isSelected ? styles.projectionConditionButtonActive : ''}`}
-                            aria-pressed={isSelected}
-                            onClick={() => advanceProjectionStep({ targetCondition: option.key })}
-                          >
-                            <ProjectionIcon kind={option.key} /><strong>{option.label}</strong><span className={styles.projectionSelectionMark} aria-hidden="true">{isSelected ? '✓' : ''}</span>
+                      <p id="projection-usage-help" className={futureStyles.info}><AssetDetailIcon kind="info"/>
+                        {projectionUsesPercentUsage ? 'Enter the total percentage of working life used by then.'
+                          : `Leave blank for no additional ${projectionUsageMetric === 'km' ? 'kilometres' : 'hours'}.`}</p>
+                    </>}
+                    {projectionStep === 4 && <>
+                      <h4>What condition do you expect it to be in by {projectionYear}?</h4>
+                      <div className={`${futureStyles.choices} ${futureStyles.conditions}`}>
+                        {PROJECTION_CONDITION_OPTIONS.map(option => (
+                          <button key={option.key} type="button" aria-pressed={projectionForm.targetCondition === option.key}
+                            onClick={() => updateProjectionForm({ targetCondition: option.key })}>
+                            <ProjectionIcon kind={option.key}/><strong>{option.label}</strong>
                           </button>
-                        );
-                      })}
-                    </div>
-                    </>) : null}
+                        ))}
+                      </div>
+                      <p className={futureStyles.info}><AssetDetailIcon kind="info"/><span>Current condition: <strong>{conditionLabel(projectionAsset.condition)}</strong></span></p>
+                    </>}
                   </section>
                 ) : null}
 
                 {projectionError ? <div role="alert" className={styles.projectionError}>{projectionError}</div> : null}
 
                 {projectionStep === 'result' && projectionResult ? (
-                  <section ref={projectionResultRef} className={`${styles.projectionSimpleResult} ${futureStyles.result}`} aria-live="polite">
-                    <div className={`${styles.projectionValueHero} ${futureStyles.value}`}>
-                    <span className={styles.projectionResultLabel}>Projected future price</span>
-                    <strong>{formatAssetCardPrice(projectionResult.projected.retailExVat, pricingVatIncluded)}</strong>
-                    <p>{pricingVatLabel} · {projectionResult.targetYear}</p>
-
-                    </div>
-                    <div className={`${styles.projectionSimpleMeta} ${futureStyles.summary}`}>
-                      <div><span className={styles.projectionMetaLabel}><ProjectionIcon kind="value" />Current saved value</span><strong>{formatAssetCardPrice(projectionAsset.value, pricingVatIncluded)}</strong></div>
-                      <div>
-                        <span className={styles.projectionMetaLabel}><ProjectionIcon kind="year" />Year</span>
-                        <strong>{projectionResult.baseYear} → {projectionResult.targetYear}</strong>
-                      </div>
-                      <div>
-                        <span className={styles.projectionMetaLabel}><ProjectionIcon kind="usage" />{projectionUsageMetaLabel}</span>
-                        <strong>
-                          {projectionUsesPercentUsage
-                            ? `${formatProjectionWorkedPercent(projectionCurrentWorkedPercent)} → ${formatProjectionWorkedPercent(projectionTargetWorkedPercent)}`
-                            : `${projectionResult.current.hours.toLocaleString('en-ZA')} → ${projectionResult.projected.hours.toLocaleString('en-ZA')} ${projectionUsageShortUnit}`}
-                        </strong>
-                      </div>
-                      <div>
-                        <span className={styles.projectionMetaLabel}><ProjectionIcon kind="inflation" />Inflation</span>
-                        <strong>{formatPercent(projectionResult.inflationRatePct)} p.a.</strong>
-                      </div>
-                      <div>
-                        <span className={styles.projectionMetaLabel}><ProjectionIcon kind="condition" />Condition</span>
-                        <strong>{conditionLabel(projectionCurrentCondition)} → {conditionLabel(projectionTargetCondition)}</strong>
-                        <small>
-                          {projectionConditionRetainedPercent(projectionCurrentCondition)}% → {projectionConditionRetainedPercent(projectionTargetCondition)}% retained
-                        </small>
+                  <section ref={projectionResultRef} className={futureStyles.result} aria-live="polite">
+                    <div className={futureStyles.values}>
+                      <div><span>Current value · {projectionResult.baseYear}</span>
+                        <strong>{formatAssetCardPrice(projectionResult.currentRegisterValueExVat, pricingVatIncluded)}</strong></div>
+                      <div><span>Projected value · {projectionResult.targetYear}</span>
+                        <strong>{formatAssetCardPrice(projectionResult.projected.retailExVat, pricingVatIncluded)}</strong></div>
+                      <div data-change={projectionDelta > 0 ? 'gain' : projectionDelta < 0 ? 'loss' : 'same'}>
+                        <span>Estimated change</span>
+                        <strong>{deltaSign}{formatAssetCardPrice(Math.abs(projectionDelta), false)}
+                          {projectionChangePct !== null && <small>{deltaSign}{formatPercent(projectionChangePct)}</small>}</strong>
                       </div>
                     </div>
-                  <p className={styles.projectionDisclaimer}>An estimate based on your assumptions, not a guaranteed selling price.</p>
+                    <div className={futureStyles.summary}>
+                      <div><ProjectionIcon kind="usage"/><span>{projectionUsageMetaLabel}</span>
+                        <strong>{usageBefore === usageAfter ? `${usageAfter} (unchanged)` : `${usageBefore} → ${usageAfter}`}</strong></div>
+                      <div><ProjectionIcon kind="inflation"/><span>Annual inflation</span><strong>{formatPercent(projectionResult.inflationRatePct)}</strong></div>
+                      <div><ProjectionIcon kind="condition"/><span>Condition</span>
+                        <strong>{projectionCurrentCondition === projectionTargetCondition ? `${conditionLabel(projectionCurrentCondition)} (unchanged)`
+                          : `${conditionLabel(projectionCurrentCondition)} → ${conditionLabel(projectionTargetCondition)}`}</strong></div>
+                    </div>
+                    <p className={futureStyles.info}><AssetDetailIcon kind="info"/>This estimate depends on your assumptions. The selling price may differ.</p>
                   </section>
                 ) : isLoadingProjection ? (
                   <div className={styles.projectionLoading}>Calculating future price...</div>
                 ) : null}
               </div>
             </div>
-            <div className={styles.pricingPreviewActions}>
-              <button type="button" className={styles.secondaryButton} onClick={projectionStep === 1 ? closeProjectionModal : goBackProjection}>{projectionStep === 1 ? 'Cancel' : projectionStep === 'result' ? 'Change answers' : 'Back'}</button>
+            <div className={futureStyles.actions}>
+              {projectionStep === 3 && <button type="button" className={futureStyles.keep} onClick={() => advanceProjectionStep(projectionUsesPercentUsage
+                ? { targetLifeWorkedPercent: String(getAssetLifeWorkedPercent(projectionAsset) ?? 0) } : { extraHours: '0' })}>Keep current usage</button>}
+              <button type="button" className={futureStyles.back} onClick={projectionStep === 1 ? closeProjectionModal : goBackProjection}>{projectionStep === 1 ? 'Cancel' : projectionStep === 'result' ? 'Change answers' : 'Back'}</button>
               {projectionStep !== 'result' ? (
                 <button type="button" className={styles.primaryButton} onClick={() => advanceProjectionStep()}>
-                  {projectionStep === 4 ? 'Next' : 'Continue'}
+                  {projectionStep === 4 ? 'Calculate future value' : 'Continue'}
                 </button>
               ) : null}
               {projectionStep === 'result' && projectionError ? <button type="button" className={styles.primaryButton} onClick={() => void requestProjection(projectionAsset, projectionForm)} disabled={isLoadingProjection}>Try again</button> : null}

@@ -479,8 +479,6 @@ function PaperworkEditor(props: EditorProps) {
           if (accountingBoard && (key==='method' || key==='disposition' || key==='inUse')) {
             const topic=key==='method' ? 'Depreciation setup' : 'Asset status';
             void saveChoice(updates,accountingTile(topic,next,accountingBoard).state!=='partial');
-          } else if (licenceBoard && key==='firstApplication') {
-            void saveChoice(updates,value!=='Yes');
           } else if (board && key==='pledged') {
             void saveChoice(updates,value!=='Yes' && !hasRelease);
           } else if (insuranceBoard && ['listing','cover','agriculturalMotorLevel'].includes(key)) {
@@ -521,8 +519,8 @@ function PaperworkEditor(props: EditorProps) {
   };
   const nextLicenceStatus = licenceBoard && statusSelection ? parseLicenceStatus(statusSelection) : undefined;
   const clearsLicenceDetails = nextLicenceStatus && nextLicenceStatus !== licenceStatus &&
-    paperworkFields.license.flat().some(field=>field.licenceStatuses && !['licenseRegistrationNumber','licenseNote','engineNumber','registeredOwner'].includes(field.key) &&
-      (field.key!=='titleholderSameAsOwner' || licenceAnswers[field.key]==='Yes') && licenceAnswers[field.key] && field.licenceStatuses.includes(licenceStatus) && !field.licenceStatuses.includes(nextLicenceStatus));
+    paperworkFields.license.flat().some(field=>field.licenceStatuses && ['licenseRenewalDate','deregistrationDate','deregistrationReason'].includes(field.key) &&
+      licenceAnswers[field.key] && field.licenceStatuses.includes(licenceStatus) && !field.licenceStatuses.includes(nextLicenceStatus));
   let showNotes = false;
   const insuranceStatus = ownerPaperwork ? record.answers.insuranceStatus :
     QUICK_INSURANCE_STATUS_OPTIONS.find(option=>option.value===draft?.insuranceStatus)?.label;
@@ -774,14 +772,13 @@ function PaperworkEditor(props: EditorProps) {
     }
     if (ownerPaperwork) {
       licenceQuestions('Licence details','licenseRegistrationNumber','type','licenseRenewalDate',
-        ...['engineNumber','registeredOwner'].filter(key=>Object.hasOwn(record.answers,key)),'titleholder','renewalPending');
-      licenceQuestions('First application','firstApplication','applicationDate','applicationReference');
-      licenceQuestions('Deregistration','deregistrationSubmitted','deregistrationDate','deregistrationReference','deregistrationReason');
+        ...['engineNumber','registeredOwner'].filter(key=>Object.hasOwn(record.answers,key)),'titleholder');
+      licenceQuestions('Deregistration details','deregistrationDate','deregistrationReason');
       if (licenceRecorded || licenceAnswers.licenseNote) licenceQuestions('Notes','licenseNote');
     } else if (form && draft) {
-      if (licenceShowsRegistration(licenceStatus)) groups.push({licenceTopic:'Licence details',title:'Licence details',fields:<>
+      if (licenceCanRenew(licenceStatus)) groups.push({licenceTopic:'Licence details',title:'Licence details',fields:<>
         {field('licenseRegistrationNumber','Registration number',{kind:'registration'})}
-        {licenceCanRenew(licenceStatus) && date('licenseRenewalDate','Licence disc expiry date')}
+        {date('licenseRenewalDate','Licence disc expiry date')}
       </>});
       if (licenceRecorded || draft.licenseNote) groups.push({licenceTopic:'Notes',title:'Notes',fields:
         <label className={ui.field+' '+ui.wide}><span>Licence note</span><textarea rows={3} maxLength={2000} value={draft.licenseNote} placeholder="Optional"
@@ -800,15 +797,13 @@ function PaperworkEditor(props: EditorProps) {
             record.change('licenseStatus', label);
           }} />
         {ownerPaperwork ? questionFields('licenseRegistrationNumber','type','licenseRenewalDate',
-        ...['engineNumber','registeredOwner'].filter(key=>Object.hasOwn(record.answers,key)),'titleholder','renewalPending') : <>
-          {showNotes && field('licenseRegistrationNumber','Registration number',{kind:'registration'})}
+        ...['engineNumber','registeredOwner'].filter(key=>Object.hasOwn(record.answers,key)),'titleholder') : <>
+          {licenceCanRenew(licenceStatus) && field('licenseRegistrationNumber','Registration number',{kind:'registration'})}
           {licenceCanRenew(licenceStatus) && date('licenseRenewalDate','Licence disc expiry date')}
         </>}
       </>,
     });
-    questions('First licence application', 'firstApplication','applicationDate','applicationReference');
-    questions('Deregistration dates','deregistrationSubmitted','deregistrationDate');
-    questions('Deregistration details','deregistrationReference','deregistrationReason');
+    questions('Deregistration details','deregistrationDate','deregistrationReason');
   } else {
     function accountingQuestions(topic:AccountingSection, title:string, ...keys:string[]) {
       const start = groups.length;

@@ -30,8 +30,7 @@ import {licenceCanRenew, licenceShowsRegistration, parseLicenceStatus} from '../
 const licenceTopics = {
   'Licence status': {icon:'status',description:'Confirm licence status',tone:'amber'},
   'Licence details': {icon:'serialNumber',description:'Registration & expiry',tone:'purple'},
-  'First application': {icon:'yearModel',description:'Date & reference',tone:'blue'},
-  Deregistration: {icon:'release',description:'Reason & dates',tone:'blue'},
+  'Deregistration details': {icon:'release',description:'Confirmation date & reason',tone:'blue'},
   Notes: {icon:'details',description:'Manage licence notes'},
   Documents: {icon:'documents',description:'Add licence files'},
 } as const satisfies Record<LicenceSection, {icon:ComponentProps<typeof AssetActionIcon>['action']; description:string; tone?:string}>;
@@ -39,8 +38,7 @@ const licenceTopics = {
 function licenceShortcut(key?:string):LicenceSection {
   if (key==='licenseStatus') return 'Licence status';
   if (key==='licenseNote') return 'Notes';
-  if (key?.startsWith('deregistration')) return 'Deregistration';
-  if (key==='firstApplication' || key?.startsWith('application')) return 'First application';
+  if (key?.startsWith('deregistration')) return 'Deregistration details';
   return 'Licence details';
 }
 
@@ -111,12 +109,9 @@ export default function RoleAssetActions({licenceStatus,token,id,title,assetSubt
   const status = parseLicenceStatus(savedStatus ?? licenceStatus) ?? 'unknown';
   const [topic,setTopic] = useState<LicenceSection>(()=>licenceShortcut(direct?.paperworkKey));
   const topics:LicenceSection[] = ['Licence status'];
-  if (licenceShowsRegistration(status)) {
-    topics.push('Licence details');
-    if (status==='no') topics.push('First application');
-    if (status==='deregistered' || status==='deregistration_pending') topics.push('Deregistration');
-    topics.push('Notes');
-  }
+  if (licenceCanRenew(status)) topics.push('Licence details');
+  if (status==='deregistered') topics.push('Deregistration details');
+  if (licenceShowsRegistration(status)) topics.push('Notes');
   if (canUploadDocuments || licenceDocumentCount) topics.push('Documents');
   const editIdentity = actions.includes('assetIdentity');
   const accountingFlow = isAccounting && actions.includes(view) ? accountingFlows[view] : undefined;
@@ -155,8 +150,7 @@ export default function RoleAssetActions({licenceStatus,token,id,title,assetSubt
         {actions.includes('addPhotos') && <SpecialistActionCard label="Photos" card={{icon:'addPhotos',description:'View or add photos'}} onClick={()=>open('addPhotos')}/>}
         {actions.includes('licence') ? topics.map(name=>{
           const card = licenceTopics[name];
-          const description = name==='Documents' && !canUploadDocuments ? 'View licence files'
-            : name==='Licence details' && !licenceCanRenew(status) ? 'Registration & owner' : card.description;
+          const description = name==='Documents' && !canUploadDocuments ? 'View licence files' : card.description;
           return <SpecialistActionCard key={name} label={name} card={{...card,description}} onClick={()=>{setTopic(name);open('licence');}}/>;
         }) : canUploadDocuments && <SharedAssetDocuments assetId={id} title={title} endpoint={endpoint+'/documents'} audience={audience} canAdd guestReturnTo={guestReturnTo}
           renderUploadAction={onClick=><SpecialistActionCard card={licenceTopics.Documents} label="Documents" onClick={onClick}/>} onSaved={()=>router.refresh()}/>}

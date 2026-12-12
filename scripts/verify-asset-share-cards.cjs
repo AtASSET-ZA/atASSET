@@ -847,13 +847,13 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.click(licenceTile('serialNumber'));
  await page.waitForSelector(licenceFields,{visible:true});
  assert.deepEqual(await page.$$eval(licenceFields+' > :not(legend,template)',els=>els.map(el=>el.dataset.licenceIdentity==='titleholder' ? 'Titleholder' : el.firstElementChild.textContent)),
-   ['Registration number','Licence type','Licence disc expiry date','Engine number','Owner','Titleholder','Renewal application']);
+   ['Registration number','Required licence type','Licence disc expiry date','Engine number','Registered owner','Titleholder']);
  assert.ok(await page.$$eval(licenceFields+' > :not(legend,template)',els=>{
    const boxes=els.map(el=>el.getBoundingClientRect());
    const inputs=els.slice(3,6).map(el=>el.querySelector('input:not([type=checkbox])').getBoundingClientRect());
    return boxes.slice(0,3).every((box,i)=>box.top===boxes[0].top && box.left===boxes[i+3].left) &&
-     Math.abs(boxes[3].height-boxes[0].height)<6 && inputs.every(input=>Math.abs(input.top-inputs[0].top)<1) && boxes[6].width>2.9*boxes[0].width;
- }),'Licence details align in two rows above renewal guidance');
+     Math.abs(boxes[3].height-boxes[0].height)<6 && inputs.every(input=>Math.abs(input.top-inputs[0].top)<1) && boxes.length===6;
+ }),'Licence details align in two rows of three');
  const holder=licenceFields+' input[aria-label="Titleholder"]';
  await page.type(holder,'Bank');
  await page.click(licenceFields+' input[type=checkbox]');
@@ -888,7 +888,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.click(licenceEditor+' button[data-modal-close]');
  await page.waitForSelector(licenceGrid,{visible:true});
  assert.equal(await page.$(licenceGrid+' [data-manage-action="history"]'),null);
- for (const [status,extra,icon] of [['Unlicensed','First application','yearModel'],['Deregistered','Deregistration','release'],['Not applicable'],['Unknown'],['Licensed']]) {
+ for (const [status,extra,icon] of [['Unlicensed'],['Deregistered','Deregistration details','release'],['Not applicable'],['Unknown'],['Licensed']]) {
    await page.click(licenceTile('status'));
    const choice='[role=group][aria-label="Licence status"] button[title="'+status+'"]';
    await page.waitForSelector(choice,{visible:true});
@@ -898,7 +898,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    await page.waitForSelector(licenceGrid,{visible:true});
    const expected=['Licence status'];
    if (!['Not applicable','Unknown'].includes(status)) {
-     expected.push('Licence details');
+     if (status==='Licensed') expected.push('Licence details');
      if(extra) expected.push(extra);
      expected.push('Notes');
    }

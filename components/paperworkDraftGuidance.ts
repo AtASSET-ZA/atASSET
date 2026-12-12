@@ -7,7 +7,7 @@ import type {SectionSummary} from './PaperworkSectionOverview';
 export function draftGuidance(section:PaperworkSection,d:AssetStatusDraft):SectionSummary {
   const pending=(field:string,caption:string):SectionSummary=>({field,caption,state:'partial'});
   if (section==='license') {
-    if (d.licenseStatus==='unknown') return pending('licenseStatus','Confirm licence status');
+    if (d.licenseStatus==='unknown' || d.licenseStatus==='deregistration_pending') return pending('licenseStatus','Confirm licence status');
     if (d.licenseStatus==='yes' || d.licenseStatus==='expired') {
       const review=licenceReview('Licence details',d.licenseStatus,{licenseRenewalDate:d.licenseRenewalDate});
       if (review) return {...review,caption:review.review,state:'complete'};

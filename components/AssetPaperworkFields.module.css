@@ -804,7 +804,6 @@ h3:has(+ .overviewHeader > .taskHeader),
   .fields.fields:not(:has(> [data-licence-identity="engineNumber"])) > .field[data-licence-identity] {grid-column:span 3;}
   .fields.fields:not(:has(> [data-question="type"])):has(> [data-licence-identity]) > [data-question="licenseRegistrationNumber"] + .field {grid-column:1/-1;}
   .fields > .field[data-licence-identity] {align-content:end;}
-  .fields.fields > [data-question="renewalPending"] + .field {grid-column:1/-1;}
 }
 .fields > .field > .holderHeading {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.25rem;font-size:.75rem;font-weight:800;text-transform:uppercase;}
 .holderHeading label {display:flex;letter-spacing:normal;align-items:center;gap:.35rem;font-weight:650;text-transform:none;cursor:pointer;}

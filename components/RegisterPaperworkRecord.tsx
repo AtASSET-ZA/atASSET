@@ -17,7 +17,7 @@ import InsuranceCoverTermsField, {type CoverTermSaveControls} from './InsuranceC
 import InsuranceCoverField from './InsuranceCoverField';
 import InsuranceLocationField from './InsuranceLocationField';
 import DateInput from './DateInput';
-import {firstApplicationCopy, licenceStatusOptions} from './licence-paperwork-overview';
+import {licenceStatusOptions} from './licence-paperwork-overview';
 import {agriculturalMotorLevelCopy,listingCopy} from './insurance-paperwork-copy';
 import {pledgeLabels} from '../lib/secured-facilities';
 import { financeChoiceCopy } from './finance-paperwork-copy';
@@ -292,7 +292,7 @@ export function RegisterPaperworkField({ field, value, onChange, coverProfile, a
   if (field.key==='method') return <AssetChoiceCards subtitle={accountingHints.method} singleLine wrapDescriptions className={ui.field} label={field.label} value={value}
     options={[...depreciationMethods,...(value && !depreciationMethods.includes(value) ? [value] : [])].map(name=>({value:name,label:name,description:accountingChoiceCaption('method',name)}))}
     confirmLabel="Save method" onChange={onChange}/>;
-  const choiceCopy = finance ? financeChoiceCopy[field.key] : insurance && field.key==='listing' ? listingCopy : field.key==='firstApplication' ? firstApplicationCopy : undefined;
+  const choiceCopy = finance ? financeChoiceCopy[field.key] : insurance && field.key==='listing' ? listingCopy : undefined;
   if (field.options) return <AssetChoiceCards disabled={disabled} singleLine={pagedChoices} subtitle={accounting ? accountingHints[field.key] : choiceCopy?.subtitle} wrapDescriptions={Boolean(accounting || choiceCopy)} className={ui.field} label={field.label}
     value={field.key==='listing' && value==='Unknown' ? '' : value}
     options={field.options.map(value => ({ value, label: field.key === 'securityPurpose' ? pledgeLabels[value] : field.key==='listing' && value==='Under a group' ? 'Listed together with other assets' : value, description:accounting ? accountingChoiceCaption(field.key,value) : choiceCopy?.captions[value] }))} confirmLabel="Save choice" onChange={onChange} />;

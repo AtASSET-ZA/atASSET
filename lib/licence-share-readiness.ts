@@ -64,6 +64,10 @@ export function licenceCanRenew(status: LicenceStatus) {
   return status === 'yes' || status === 'expired';
 }
 
+export function licenceHasDetails(status: LicenceStatus) {
+  return licenceCanRenew(status) || status === 'no' || status === 'deregistered';
+}
+
 export function licenceShowsRegistration(status: LicenceStatus) {
   return status !== 'unknown' && status !== 'not_applicable';
 }

@@ -1,5 +1,5 @@
 import {licenceDisplayDate, reportDay} from '../../lib/licence-summary';
-import {licenceCanRenew, parseLicenceStatus} from '../../lib/licence-share-readiness';
+import {licenceHasDetails, licenceCanRenew, parseLicenceStatus} from '../../lib/licence-share-readiness';
 import {DisclosureHeading} from './AccountantAssetFacts';
 import finance from './FinanceDetails.module.css';
 import type {FactEditor} from '../../lib/shared-fact-editor';
@@ -22,7 +22,7 @@ export default function LicenceAssetFacts({facts, licence=true, editorFor, onEdi
   function row([label,value]:[string,string|number]) {
     const caption = licence && label==='Owner' ? 'Registered owner' : licence && label==='Status' ? 'Licence status' : licence && label==='Expiry' ? 'Licence disc expiry' : label;
     const display = licence && label==='Expiry' ? licenceDisplayDate(value) : value;
-    const editor = licence && label==='Registration' && !renewable ? undefined : editorFor?.(label,value);
+    const editor = licence && label==='Registration' && !licenceHasDetails(status) ? undefined : editorFor?.(label,value);
     const content = <>
       {licence ? <span className={layout.detailLabel}><AssetDetailIcon kind={icons[label] || 'info'}/>{caption}</span> : <span>{label}</span>}
       <strong>{display}{editor && onEdit && <span className={layout.factEdit} aria-hidden="true"><AssetActionIcon action="details"/> Edit</span>}</strong>
@@ -36,7 +36,8 @@ export default function LicenceAssetFacts({facts, licence=true, editorFor, onEdi
   const values = Object.fromEntries(facts);
   const primary = ['Registration','Serial / VIN','Engine number','Year','Owner','Titleholder','Status','Required licence type','Expiry'];
   const more = facts.filter(([label])=>!primary.includes(label));
-  const renewable = licenceCanRenew(parseLicenceStatus(values.Status) ?? 'unknown');
+  const status = parseLicenceStatus(values.Status) ?? 'unknown';
+  const renewable = licenceCanRenew(status);
   const expiry = renewable ? reportDay(values.Expiry) : null;
   const today = reportDay(new Date().toLocaleDateString('en-CA',{timeZone:'Africa/Johannesburg'}));
   const days = expiry!==null && today!==null ? (expiry-today)/86400000 : null;

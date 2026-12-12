@@ -25,7 +25,7 @@ import {specialistSection} from '../lib/register-audience-report';
 import styles from '../app/asset-register/page.module.css';
 
 import type {LicenceSection} from './licence-paperwork-overview';
-import {licenceCanRenew, licenceShowsRegistration, parseLicenceStatus} from '../lib/licence-share-readiness';
+import {licenceHasDetails, licenceCanRenew, licenceShowsRegistration, parseLicenceStatus} from '../lib/licence-share-readiness';
 
 const licenceTopics = {
   'Licence status': {icon:'status',description:'Confirm licence status',tone:'amber'},
@@ -109,7 +109,7 @@ export default function RoleAssetActions({licenceStatus,token,id,title,assetSubt
   const status = parseLicenceStatus(savedStatus ?? licenceStatus) ?? 'unknown';
   const [topic,setTopic] = useState<LicenceSection>(()=>licenceShortcut(direct?.paperworkKey));
   const topics:LicenceSection[] = ['Licence status'];
-  if (licenceCanRenew(status)) topics.push('Licence details');
+  if (licenceHasDetails(status)) topics.push('Licence details');
   if (status==='deregistered') topics.push('Deregistration details');
   if (licenceShowsRegistration(status)) topics.push('Notes');
   if (canUploadDocuments || licenceDocumentCount) topics.push('Documents');
@@ -150,7 +150,8 @@ export default function RoleAssetActions({licenceStatus,token,id,title,assetSubt
         {actions.includes('addPhotos') && <SpecialistActionCard label="Photos" card={{icon:'addPhotos',description:'View or add photos'}} onClick={()=>open('addPhotos')}/>}
         {actions.includes('licence') ? topics.map(name=>{
           const card = licenceTopics[name];
-          const description = name==='Documents' && !canUploadDocuments ? 'View licence files' : card.description;
+          const description = name==='Documents' && !canUploadDocuments ? 'View licence files'
+            : name==='Licence details' && !licenceCanRenew(status) ? 'Registration & ownership' : card.description;
           return <SpecialistActionCard key={name} label={name} card={{...card,description}} onClick={()=>{setTopic(name);open('licence');}}/>;
         }) : canUploadDocuments && <SharedAssetDocuments assetId={id} title={title} endpoint={endpoint+'/documents'} audience={audience} canAdd guestReturnTo={guestReturnTo}
           renderUploadAction={onClick=><SpecialistActionCard card={licenceTopics.Documents} label="Documents" onClick={onClick}/>} onSaved={()=>router.refresh()}/>}

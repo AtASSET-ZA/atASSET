@@ -1,7 +1,7 @@
 'use client';
 import { financeUseReasons, type FinanceUseReason, assetFinanceStatus, normalizeFinanceStatusChoice, ownFinancePledge, financeLabels, financeQuestionApplies } from '../lib/asset-finance-status';
 import { licenceExpiryNotice } from '../lib/licence-summary';
-import { licenceLabels, licenceCanRenew, licenceShowsRegistration, parseLicenceStatus } from '../lib/licence-share-readiness';
+import { licenceLabels, licenceHasDetails, licenceCanRenew, licenceShowsRegistration, parseLicenceStatus } from '../lib/licence-share-readiness';
 import { Fragment, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {TermsSwitch,type AssetVatBasis} from './asset-register/AssetVatPicker';
 import {type BalloonBasis, percentageBalloon, agreementEndFromTerm, resolvePayments, repaymentTermsEstimate, sameDatedBalance, localFinanceDay, type DatedPayment, type RepaymentData,type PaymentEdits,type FacilityStatementRevision, scheduleIssue, balloonSummary, financeMoney, formatFinanceDate, rand} from '../lib/finance-repayments';
@@ -771,14 +771,14 @@ function PaperworkEditor(props: EditorProps) {
       for (const group of groups.slice(start)) group.licenceTopic = topic;
     }
     if (ownerPaperwork) {
+      licenceQuestions('Deregistration details','deregistrationDate','deregistrationReason');
       licenceQuestions('Licence details','licenseRegistrationNumber','type','licenseRenewalDate',
         ...['engineNumber','registeredOwner'].filter(key=>Object.hasOwn(record.answers,key)),'titleholder');
-      licenceQuestions('Deregistration details','deregistrationDate','deregistrationReason');
       if (licenceRecorded || licenceAnswers.licenseNote) licenceQuestions('Notes','licenseNote');
     } else if (form && draft) {
-      if (licenceCanRenew(licenceStatus)) groups.push({licenceTopic:'Licence details',title:'Licence details',fields:<>
+      if (licenceHasDetails(licenceStatus)) groups.push({licenceTopic:'Licence details',title:'Licence details',fields:<>
         {field('licenseRegistrationNumber','Registration number',{kind:'registration'})}
-        {date('licenseRenewalDate','Licence disc expiry date')}
+        {licenceCanRenew(licenceStatus) && date('licenseRenewalDate','Licence disc expiry date')}
       </>});
       if (licenceRecorded || draft.licenseNote) groups.push({licenceTopic:'Notes',title:'Notes',fields:
         <label className={ui.field+' '+ui.wide}><span>Licence note</span><textarea rows={3} maxLength={2000} value={draft.licenseNote} placeholder="Optional"
@@ -798,7 +798,7 @@ function PaperworkEditor(props: EditorProps) {
           }} />
         {ownerPaperwork ? questionFields('licenseRegistrationNumber','type','licenseRenewalDate',
         ...['engineNumber','registeredOwner'].filter(key=>Object.hasOwn(record.answers,key)),'titleholder') : <>
-          {licenceCanRenew(licenceStatus) && field('licenseRegistrationNumber','Registration number',{kind:'registration'})}
+          {licenceHasDetails(licenceStatus) && field('licenseRegistrationNumber','Registration number',{kind:'registration'})}
           {licenceCanRenew(licenceStatus) && date('licenseRenewalDate','Licence disc expiry date')}
         </>}
       </>,

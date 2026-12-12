@@ -55,7 +55,12 @@ const sectionStart=client.indexOf("              {assetSettingsView === 'usage' 
 const sectionEnd=client.indexOf('              {assetSettingsError ?',sectionStart);
 assert(sectionStart>=0 && sectionEnd>sectionStart);
 const section=client.slice(sectionStart,sectionEnd);
+const lifeStart=client.indexOf("              {assetSettingsView === 'lifetime' && isSavedAim4priceAsset(editingAsset) ? (");
+const lifeSection=client.slice(lifeStart,client.indexOf("              {['location','locationManual','locationMap']",lifeStart));
+const lifeCalculation=client.slice(client.indexOf('  const lifetimeDraft ='),client.indexOf('  const assetSettingsMapsUrl ='));
 const footer=client.slice(client.indexOf("            {assetSettingsView === 'usage' && isSavedAim4priceAsset(editingAsset) && settingsUsageMode !== 'none'"),client.indexOf("            {assetSettingsView !== 'menu' && assetSettingsView !== 'usage'"));
+const lifeFooterStart=client.indexOf("            {assetSettingsView !== 'menu' && assetSettingsView !== 'usage'",sectionEnd);
+const lifeFooter=client.slice(lifeFooterStart,client.indexOf('            ) : null}',lifeFooterStart)+ '            ) : null}'.length);
 const request=client.slice(client.indexOf('  function requestAim4priceUsageOverrideSetting()'),client.indexOf('  function cancelAim4priceUsageOverrideConfirmation()'));
 const helpers=client.slice(client.indexOf('function assetSettingsUsageHeading('),client.indexOf('function getAssetSettingsUsageSuccessMessage('));
 add('app/asset-register/page.module.css');add('components/asset-register/AdvancedSettings.module.css');add('components/asset-register/AssetDetailIcon');
@@ -75,21 +80,26 @@ const normalizeSettingsUsageAmountInput=v=>String(v).trim()!==''&&Number.isFinit
 const normalizeSettingsLifeWorkedInput=v=>{const n=normalizeSettingsUsageAmountInput(v);return n!==null&&n<=100?n:null};
 ${helpers}
 export default function Fixture({mode='hours'}) {
- const settingsUsageMode=mode,settingsUsageCurrentValue=mode==='percent'?25:2600;
+ const life=mode==='lifetime',settingsUsageMode=life?'hours':mode,settingsUsageCurrentValue=life?2802:mode==='percent'?25:2600;
+ const [assetLifetimeInput,setAssetLifetimeInput]=useState('14 000');
+ const lifetimeMetric='hours', getLifetimeUnitLabel=()=>lifetimeMetric,getLifetimeShortUnit=getLifetimeUnitLabel;
+ const readAssetMaxLifetimeUsage=()=>14000,parseUsageAmountInput=normalizeSettingsUsageAmountInput;
+ const isManageMapLocationFlow=false,goBackFromAssetSettingsSubView=()=>{};
  const [assetSettingsUsageInput,setAssetSettingsUsageInput]=useState(String(settingsUsageCurrentValue));
  const [assetSettingsError,setAssetSettingsError]=useState(''),[pending,setPendingUsageOverride]=useState(null);
- const editingAsset={id:'asset',title:'2022 John Deere 6135B'},assetSettingsView='usage',isAssetSettingsBusy=false,isSavingAssetSettings=false;
+ const editingAsset={id:'asset',title:'2022 John Deere 6135B'},assetSettingsView=life?'lifetime':'usage',isAssetSettingsBusy=false,isSavingAssetSettings=false;
  const isSavedAim4priceAsset=()=>true,getAssetSettingsUsageMode=()=>mode,closeAssetSettingsModal=()=>window.cancelled=true;
  const pendingUsageOverride=pending;
  const cancelAim4priceUsageOverrideConfirmation=()=>setPendingUsageOverride(null);
  const confirmAim4priceUsageOverrideSetting=()=>{window.confirmed=pending;setPendingUsageOverride(null);};
+ ${lifeCalculation}
  ${request}
  if (pending) return <><output>{JSON.stringify(pending)}</output>${confirmation}</>;
- return <div role="dialog" className={styles.modalCard+' '+styles.assetSettingsModal+' '+advancedStyles.dialog} style={{margin:'16px auto'}}>
- <div><h3>{assetSettingsUsageHeading(mode)}</h3><p>2022 John Deere 6135B</p></div>
- <div className={styles.assetSettingsBody+' '+advancedStyles.body}>${section}
+ return <div role="dialog" className={styles.modalCard+' '+styles.assetSettingsModal+' '+styles.managementAccountModal+' '+advancedStyles.dialog} style={{margin:'16px auto'}}>
+ <div><h3>{life?'Expected working life':assetSettingsUsageHeading(mode)}</h3><p>2022 John Deere 6135B</p></div>
+ <div className={styles.assetSettingsBody+' '+advancedStyles.body}>${lifeSection}${section}
  {assetSettingsError&&<p role="alert">{assetSettingsError}</p>}{pending&&<output>{JSON.stringify(pending)}</output>}
- </div>${footer}</div>;
+ </div>${footer}${lifeFooter}</div>;
 }`;
 modules.fixture=ts.transpileModule(fixture,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;
 const react=fs.readFileSync(path.join(path.dirname(require.resolve('react/package.json')),'umd/react.production.min.js'),'utf8');
@@ -113,6 +123,10 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  }
  const click=async text=>{await page.evaluate(text=>[...document.querySelectorAll('button')].find(e=>e.textContent.trim()===text).click(),text);};
  const fill=async text=>{await page.$eval('input',e=>{e.select()});await page.keyboard.press('Backspace');if(text)await page.type('input',text);};
+ const pulse=()=>page.$eval('input',input=>getComputedStyle(input.parentElement).animationDuration);
+ assert.equal(await pulse(),'2.2s');
+ await page.focus('input');
+ assert.equal(await pulse(),'0s');
  assert(await page.$$eval('button',els=>els.find(e=>e.textContent==='Review change').disabled));
  await fill('');await click('Review change');await page.waitForSelector('[role=alert]');
  await fill('2400');await click('Review change');await page.waitForSelector('output');assert.deepEqual(JSON.parse(await page.$eval('output',e=>e.textContent)),{mode:'hours',value:2400});
@@ -141,6 +155,28 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.evaluate(()=>mount('percent'));await page.waitForSelector('input[type="number"]');await fill('101');await click('Review change');await page.waitForSelector('[role=alert]');assert.equal(await page.$('output'),null);
  await fill('30');await click('Review change');await page.waitForSelector('output');assert.deepEqual(JSON.parse(await page.$eval('output',e=>e.textContent)),{mode:'percent',value:30});
  await click('Cancel');await page.waitForSelector('input');await click('Cancel');assert(await page.evaluate(()=>window.cancelled));assert.deepEqual(errors,[]);
+ await page.evaluate(()=>mount('lifetime'));
+ await page.waitForSelector('#asset-working-life');
+ assert.equal(await pulse(),'2.2s');
+ await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'reduce'}]);
+ assert.equal(await pulse(),'0s');
+ await page.emulateMediaFeatures([]);
+ const preview=()=>page.$eval('progress',bar=>[bar.value,bar.max,...Array.from(bar.nextElementSibling.children,e=>e.textContent)]);
+ assert.deepEqual(await preview(),[2802,14000,'20% used','80% remaining']);
+ for(const width of [390,768,1366]){
+   await page.setViewport({width,height:768});
+   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'working life overflow '+width);
+   await page.screenshot({path:'/tmp/working-life-'+width+'.png'});
+ }
+ await fill('5604');
+ assert.equal(await pulse(),'0s');
+ assert.deepEqual(await preview(),[2802,5604,'50% used','50% remaining']);
+ await fill('1000');
+ assert.deepEqual(await preview(),[1000,1000,'100% used','0% remaining']);
+ await fill('');
+ assert.equal(await page.$('progress'),null);
+ assert.deepEqual(errors,[]);
+ console.log('PASS: input pulse, reduced motion and live working life percentages.');
  console.log('PASS: reading form desktop/tablet/mobile, hours/km/percent, unchanged disabled, invalid input, lower reading review, Cancel.');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -15639,6 +15639,7 @@ export default function AssetRegisterClient({
   const lifetimeDraft = assetSettingsView === 'lifetime' ? parseUsageAmountInput(assetLifetimeInput) : 0;
   const remainingUsage = lifetimeDraft > 0 && settingsUsageCurrentValue !== null
     ? Math.max(0, lifetimeDraft - settingsUsageCurrentValue) : null;
+  const lifetimeUsedPercent = remainingUsage === null ? null : Math.round(100 * (lifetimeDraft - remainingUsage) / lifetimeDraft);
   const assetSettingsMapsUrl = editingAsset ? buildAssetSettingsGoogleMapsUrl(editingAsset) : null;
   const assetSettingsLocationText = editingAsset ? formatAssetSettingsLocationText(editingAsset) : '';
   const isManageMapLocationFlow = assetModalReturnRef.current?.origin === 'manage'
@@ -18999,8 +19000,15 @@ export default function AssetRegisterClient({
                       <div><dt>Recorded usage</dt><dd>{formatAssetSettingsUsageDisplay(settingsUsageMode, settingsUsageCurrentValue)}</dd></div>
                       <div><dt>Estimated remaining</dt><dd>{remainingUsage === null ? '—' : formatAssetSettingsUsageDisplay(settingsUsageMode, remainingUsage)}</dd></div>
                     </dl>
-                    {remainingUsage !== null && <progress aria-label="Expected working life used"
-                      value={lifetimeDraft - remainingUsage} max={lifetimeDraft} />}
+                    {remainingUsage !== null && lifetimeUsedPercent !== null && (
+                      <>
+                        <progress aria-label="Expected working life used" value={lifetimeDraft - remainingUsage} max={lifetimeDraft} />
+                        <div className={advancedStyles.lifePercentages}>
+                          <span>{lifetimeUsedPercent}% used</span>
+                          <span>{100 - lifetimeUsedPercent}% remaining</span>
+                        </div>
+                      </>
+                    )}
                   </div>
                 </section>
               ) : null}

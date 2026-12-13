@@ -4,7 +4,7 @@
 
 .panel {
   box-sizing: border-box;
-  width: min(var(--shell-width), 67rem);
+  width: var(--shell-width);
   margin: 2.5rem auto 4rem;
   padding: 3rem 3rem 2rem;
   border-radius: 1.4rem;
@@ -21,8 +21,7 @@
 }
 
 .panel :is(h1, h2, strong),
-.headline,
-.question {
+.headline {
   color: var(--brand-900);
   font-weight: 750;
   letter-spacing: -0.025em;
@@ -51,6 +50,7 @@
 
 .intro .headline {
   margin-block: 1.3rem 1.5rem;
+  text-wrap: balance;
   font-size: 2.9rem;
   letter-spacing: -0.04em;
   font-weight: 800;
@@ -80,20 +80,15 @@
 
 .row {
   display: grid;
-  grid-template-columns: 16rem minmax(0, 1fr);
+  grid-template-columns: 19rem minmax(0, 1fr);
   gap: 3rem;
   margin-top: 2.4rem;
   padding-top: 2.2rem;
   border-top: 1px solid #c4d4c9;
 }
 
-.row .question {
-  font-size: 1.55rem;
-  font-style: italic;
-}
-
 .row ul {
-  margin-top: 0.75rem;
+  margin-block: 0.75rem 1rem;
   padding-left: 1.5rem;
   list-style: disc;
 }

@@ -1,3 +1,4 @@
+import { publicPageMetadata } from '../../lib/public-page-metadata';
 import { PageHelpHeading } from '../../components/PageHelp';
 import { getServerSession } from '../../lib/auth-session';
 import { getAccountProfile } from '../../lib/account-profile';
@@ -56,10 +57,11 @@ export async function generateMetadata(
     return generateMarketplaceBrowseMetadata(props as MarketplacePageProps);
   }
 
-  return {
-    title: 'Marketplace',
-    description: 'Discover owner-approved assets or browse machinery listed for sale on atASSET.',
-  };
+  return publicPageMetadata(
+    '/marketplace',
+    'Machinery & Equipment Marketplace in South Africa',
+    'Discover owner-approved assets or browse machinery and equipment for sale across South Africa.',
+  );
 }
 
 export const runtime = 'nodejs';

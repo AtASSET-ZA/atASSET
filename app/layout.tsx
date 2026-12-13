@@ -22,9 +22,9 @@ import './hover-labels.css';
 import '../public/app-theme.css';
 import './asset-register-view-tuning.css';
 
-const brandTitle = 'atASSET | Asset Intelligence, Management & Pricing';
+const brandTitle = 'atASSET | Asset Management, Valuation & Cost Control';
 const brandDescription =
-  'Asset intelligence, management and pricing for South African assets. Value, record, manage and share machinery, vehicles, equipment and property in one connected system.';
+  'Manage machinery, vehicles, equipment and property in one place. Track costs, monitor maintenance and understand the value of your assets in South Africa.';
 
 const shareImage = brandShareImage();
 

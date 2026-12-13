@@ -1,5 +1,5 @@
 import { ATASSET_CONTACT_EMAIL } from '../../lib/email-brand';
-import type { Metadata } from 'next';
+import { publicPageMetadata } from '../../lib/public-page-metadata';
 import Link from 'next/link';
 import AppHeader from '../../components/AppHeader';
 import styles from '../legal-page.module.css';
@@ -9,11 +9,11 @@ export const dynamic = 'force-dynamic';
 
 const LAST_UPDATED = '19 September 2026';
 
-export const metadata: Metadata = {
-  title: 'Terms of Service',
-  description:
-    'Terms for atASSET accounts, Asset Registers, reports, role-based collaboration and marketplace services.',
-};
+export const metadata = publicPageMetadata(
+  '/terms-of-service',
+  'Terms of Service',
+  'Terms for atASSET accounts, Asset Registers, reports, role-based collaboration and marketplace services.',
+);
 
 const contents = [
   ['acceptance', 'Acceptance and authority'],

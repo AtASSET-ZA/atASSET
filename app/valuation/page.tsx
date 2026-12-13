@@ -1,9 +1,16 @@
+import { publicPageMetadata } from '../../lib/public-page-metadata';
 import { getAnyServerSession } from "../../lib/auth-session";
 import { canUseEstimateBreakdown } from "../../lib/estimate-breakdown-access";
 import { redirectAdminToAdmin } from "../../lib/account-access";
 import ValuationClient from "./valuation-client";
 import ValuationFlowPolish from "./ValuationFlowPolish";
 import badgeStyles from "./advanced-badge-corner.module.css";
+
+export const metadata = publicPageMetadata(
+  '/valuation',
+  'Machinery & Vehicle Valuation in South Africa',
+  'Estimate the value of a tractor, truck, vehicle or other equipment in South Africa using its age, usage and condition.',
+);
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

@@ -1,3 +1,4 @@
+import { publicPageMetadata } from '../../lib/public-page-metadata';
 import { isMiddlemanAccountSubtype } from '../../lib/middleman-account';
 import type { Metadata } from 'next';
 import { brandShareImage, configuredPublicSiteOrigin } from '../../lib/public-site-origin';
@@ -50,24 +51,11 @@ export async function generateMetadata({ searchParams }: MarketplacePageProps): 
   const fallbackDescription = 'Browse agricultural, construction and industrial machinery listings on atASSET.';
 
   if (!listingReference) {
-    return {
-      title: 'Marketplace',
-      description: fallbackDescription,
-      openGraph: {
-        title: fallbackTitle,
-        description: fallbackDescription,
-        images: [brandImage],
-        url: new URL('/marketplace/browse', origin).toString(),
-        siteName: 'atASSET',
-        type: 'website',
-      },
-      twitter: {
-        card: 'summary_large_image',
-        title: fallbackTitle,
-        description: fallbackDescription,
-        images: [brandImage],
-      },
-    };
+    return publicPageMetadata(
+      '/marketplace/browse',
+      'Used Machinery & Equipment for Sale in South Africa',
+      'Browse agricultural, construction and industrial machinery for sale in South Africa. Filter listings by brand, model or equipment type.',
+    );
   }
 
   const listing = await findMarketplaceShareListing(listingReference);
@@ -75,6 +63,7 @@ export async function generateMetadata({ searchParams }: MarketplacePageProps): 
   if (!listing) {
     return {
       title: 'Marketplace listing',
+      robots: { index: false, follow: true },
       description: fallbackDescription,
       openGraph: {
         title: fallbackTitle,

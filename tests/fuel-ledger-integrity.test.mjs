@@ -256,12 +256,14 @@ test('tank setup advances without writing and keeps confirmation out of the requ
   assert.match(form, /!tankSecondStep \? 'Next' : modalMode === 'edit-storage' \? 'Save changes' : 'Create tank'/);
 });
 
-test('tank editing shares the setup details page and only offers stock adjustments after Next', () => {
+test('tank editing shares the setup details page and supports direct stock adjustments', () => {
   const form = fuelClient.split('id="storage-editor-title"')[1].split('</form>')[0];
   assert.match(form, /tankSecondStep && modalMode === 'edit-storage' \? \(\s*<TankLevels/);
   assert.match(form, /: tankSecondStep \? \([\s\S]*<OpeningGauge[\s\S]*: \([\s\S]*Tank name[\s\S]*Reorder at[\s\S]*Add notes/);
   assert.match(form, /Update the tank details/);
   const edit = fuelClient.split('function openEditStorage')[1].split('function openMissingFuelEntry')[0];
-  assert.match(edit, /setTankSecondStep\(false\)/);
-  assert.match(edit, /setAdjustment\(null\)/);
+  assert.match(edit, /setTankSecondStep\(start === 'adjust'\)/);
+  assert.match(edit, /setAdjustment\(start === 'adjust' \? \{ reading: '', reason: '' \} : null\)/);
+  assert.match(edit, /desktop.allow\('manageFuelStorage'\)/);
+  assert.match(fuelClient, /onAdjust=\{\(\) => openEditStorage\(selectedStorage, 'adjust'\)\}/);
 });

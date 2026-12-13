@@ -92,7 +92,7 @@ export function PaperworkMoneyField({field, answers, change, disabled, shareTitl
   const inline = groupShare || inlineMoneyFields.has(field.key);
   const gross = purchase && basis === 'Including VAT';
   const amount = answers[field.key] || '';
-  const entryBasis = inline && !basis && !amount ? 'Excluding VAT' : basis;
+  const entryBasis = inline && !basis && !amount ? (insurance ? 'Including VAT' : 'Excluding VAT') : basis;
   const display = gross ? purchaseInclVat(amount, answers.acquisitionGross) : amount;
   const label = groupShare ? 'Insured for' : purchase ? 'Acquisition cost' : field.label;
   // Retain the decimal point and trailing zeroes until the user finishes typing.

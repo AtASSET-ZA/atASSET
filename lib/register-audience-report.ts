@@ -170,6 +170,15 @@ export function audienceRow(asset:AssetRegisterItem,audience:Audience,answers:An
     Usage:formatResolvedAssetUsage(resolveAssetUsage(asset),missing),Condition:display(asset.condition),'Current value excl. VAT':display(asset.value),'Replacement value excl. VAT':display(asset.replacementPriceExVat)};
 }
 
+export function reviewReplacement(row:ReportRow) {
+  return row.Status==='Insured' && Number.isFinite(Number(row['Individual sum insured excl. VAT'])) &&
+    Number.isFinite(Number(row['Replacement value excl. VAT'])) &&
+    !Object.entries(row).some(([key,value])=>key.startsWith('Cover terms · ') && String(value).startsWith('First loss')) && row['How is it listed?']==='Individually' && ['Excluding VAT','Including VAT','No VAT'].includes(String(row['Scheduled amount VAT basis'])) &&
+        /^(replacement|replacement (cost|value))$/i.test(String(row['Valuation basis'])) &&
+        row['Individual sum insured excl. VAT']!==missing && row['Replacement value excl. VAT']!==missing &&
+        Number(row['Individual sum insured excl. VAT'])!==Number(row['Replacement value excl. VAT']);
+}
+
 export function audienceSummary(audience:Audience,rows:Row[],date:string): Row[] {
   const metrics = new Map<string,number>([['Assets',rows.length]]);
   const count = (key:string) => metrics.set(key,(metrics.get(key) ?? 0)+1);
@@ -187,10 +196,7 @@ export function audienceSummary(audience:Audience,rows:Row[],date:string): Row[]
       if (row.Status !== 'Insured') continue;
       count('Listing · '+row['How is it listed?']);
       amount('Individual sums insured excl. VAT',row['Individual sum insured excl. VAT']);
-      if (!Object.entries(row).some(([key,value])=>key.startsWith('Cover terms · ') && String(value).startsWith('First loss')) && row['How is it listed?']==='Individually' && ['Excluding VAT','Including VAT','No VAT'].includes(String(row['Scheduled amount VAT basis'])) &&
-        /^(replacement|replacement (cost|value))$/i.test(String(row['Valuation basis'])) &&
-        row['Individual sum insured excl. VAT']!==missing && row['Replacement value excl. VAT']!==missing &&
-        Number(row['Individual sum insured excl. VAT'])!==Number(row['Replacement value excl. VAT'])) {
+      if (reviewReplacement(row)) {
         count('Scheduled amount differs from replacement value');follow(row,'Review scheduled amount',row.Renewal);
       }
       if (/^\d{4}-\d{2}-\d{2}$/.test(String(row.Renewal)) && String(row.Renewal)<date) follow(row,'Confirm renewed policy',row.Renewal);

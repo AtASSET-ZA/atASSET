@@ -85,7 +85,7 @@ const currentFinanceOptions = [
   {value:'not_applicable',label:'Not applicable',description:'You rent, borrow or hold it for someone else.'},
 ] as const;
 
-const QUICK_INSURANCE_STATUS_OPTIONS: Array<{ value: AssetStatusChoice; label: string; description: string }> = [
+export const QUICK_INSURANCE_STATUS_OPTIONS: Array<{ value: AssetStatusChoice; label: string; description: string }> = [
   { value: 'yes', label: 'Insured', description: 'Active policy' },
   { value: 'no', label: 'Not insured', description: 'No active cover' },
   { value: 'unknown', label: 'Unknown', description: 'Confirm later' },
@@ -150,7 +150,7 @@ type Props = {
   footerHost?: HTMLElement | null;
 };
 
-function PaperworkPanel({section,children}: {section:Props['assetStatusEditView']; children:ReactNode}) {
+export function PaperworkPanel({section,children}: {section:Props['assetStatusEditView']; children:ReactNode}) {
   return <section data-asset-paperwork data-paperwork-section={section} data-finance-slide={section !== 'hub' || undefined}
     className={`${styles.manualStageCard} ${styles.manualSingleStageCard} ${styles.manualCompactStageCard} ${styles.assetUpdateStageCard} ${styles.fullWidth} ${styles.assetStatusStageCard} ${styles.paperworkPanel}`}>
     <PaperworkCardContext.Provider value={true}>{children}</PaperworkCardContext.Provider>
@@ -179,7 +179,7 @@ type FieldOptions = { kind?: 'amount' | 'percent' | 'months' | 'registration'; p
 const sharedFinanceIcons = {'Agreement details':'briefcase','Agreement terms':'clock',Security:'key',Balance:'finance',Notes:'receipt'} as const;
 type SharedFinanceTopic = keyof typeof sharedFinanceIcons;
 type BoardTopic = SharedFinanceTopic | FinanceSection | InsuranceSection | AccountingSection | LicenceSection;
-const taskQuestions: Partial<Record<BoardTopic,string>> = {
+export const taskQuestions: Partial<Record<BoardTopic,string>> = {
   'Agreement details':'What are the agreement details?',
   'Agreement terms':'What are the repayment terms?',
   'Shared facility':'Which assets share this agreement?',

@@ -531,6 +531,10 @@ test('linked insurance edits follow the selected schedule, preserve asset detail
     const report=await reports.buildAudienceReport('owner',[hilux,tractor],'Insurer',date);
     assert.deepEqual(report.rows.map(row=>row['Shared group premium']),['650',undefined]);
     assert.equal(report.rows[1]['Premium for this asset'],'210.50');
+    const cards=await reports.buildAudienceReport('owner',[hilux,tractor],'Insurer',date,{includeGroupFigures:true,includeCardDetails:true,token:'test'});
+    assert.deepEqual(cards.rows.map(row=>row['Shared group premium']),['650','650']);
+    assert.deepEqual(cards.rows.map(row=>Number(row['Group limit'])),[300000,300000]);
+    assert.equal(cards.summary.filter(row=>row.Metric?.startsWith('Group limit · ')).length,1);
     const restricted=await reports.buildAudienceReport('owner',[hilux,tractor],'Insurer',date,{includeGroupFigures:false,token:'test',actorId:'agent'});
     assert.ok(restricted.rows.every(row=>!('Shared group premium' in row)));
     // An individual entry and a group on the same policy share a single premium.

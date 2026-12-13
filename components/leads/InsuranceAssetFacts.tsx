@@ -69,6 +69,11 @@ export default function InsuranceAssetFacts({values,model,included,editorFor,onE
   const sections=[{title:'Policy & cover',icon:'insurance',rows:policy},{title:'Values & costs',icon:'finance',rows:costs},
     {title:'Risk information',icon:'location',rows:risk}].filter(group=>group.rows.some(Boolean));
   return <>
+    {model.prompts.length>0 && <div className={styles.insurancePrompts} aria-label="Insurance items to review">
+      {model.prompts.map(({field,label})=>editorFor
+        ? <button key={label} type="button" onClick={event=>onEdit({action:'cover',paperworkKey:field},event.currentTarget)}>{label} ›</button>
+        : <span key={label}>{label}</span>)}
+    </div>}
     <div className={owner.assetPrimaryDetails}>
       {row('Owner','Owner','sharedBy',text('Owner'),Object.hasOwn(values,'Owner'))}
       {row('Serial / VIN','Serial / VIN','serial')}

@@ -12,7 +12,7 @@ export async function POST(request:NextRequest) {
   try {
     requireBusinessOrigin(request);
     const {assetIds,audience='Licence renewal partner'}=await businessBody(request);
-    if(audience!=='Licence renewal partner' && audience!=='Accountant' && audience!=='Financier') return businessJson({error:'Choose a valid share audience.'},400);
+    if(audience!=='Licence renewal partner' && audience!=='Accountant' && audience!=='Financier' && audience!=='Insurer') return businessJson({error:'Choose a valid share audience.'},400);
     const ids=parseShareAssetIds(assetIds);
     const owner=session.user.id;
     const assets=await getAssetRegisterItemsByRefs(ids.map(assetId=>({assetId,userId:owner})),'available');

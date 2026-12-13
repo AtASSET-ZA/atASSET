@@ -47,6 +47,23 @@ function BusinessListingInviteForm({ audience, onBackToRecipients, internalRecip
   const [error, setError] = useState('');
   const opening = useRef(false);
   const [selection, setSelection] = useState<{assetIds: string[]; includePhotos: boolean; umbrellaId?: string} | null>(sendLink ? {assetIds: [...assetIds], includePhotos:true, umbrellaId} : null);
+  const [documentIds,setDocumentIds]=useState<string[]>([]);
+  const [files,setFiles]=useState<{id:string;assetId:string;title:string;assetTitle:string}[]>();
+  const [fileError,setFileError]=useState(false);
+  const [retryFiles,setRetryFiles]=useState(0);
+  useEffect(()=>{
+    if(audience!=='Insurer' || !selection) return;
+    const controller=new AbortController();
+    setFiles(undefined);setFileError(false);setDocumentIds([]);setAccepted(false);
+    fetch('/api/asset-share-links/licence-documents',{method:'POST',signal:controller.signal,
+      headers:{'Content-Type':'application/json'},body:JSON.stringify({audience,assetIds:selection.assetIds})})
+      .then(async result=>{
+        if(!result.ok) throw Error();
+        const data=await result.json();
+        if(!controller.signal.aborted) setFiles(data.documents);
+      }).catch(()=>{if(!controller.signal.aborted)setFileError(true);});
+    return ()=>controller.abort();
+  },[audience,selection,retryFiles]);
   const [message,setMessage] = useState('');
   const [accepted, setAccepted] = useState(false);
   const [protectLink, setProtectLink] = useState(false);
@@ -100,7 +117,7 @@ function BusinessListingInviteForm({ audience, onBackToRecipients, internalRecip
         form.set('includePhotos', String(selection.includePhotos));
         if (selection.umbrellaId) form.set('umbrellaId', selection.umbrellaId);
         if (internalRecipient) form.set('internalRecipientId',internalRecipient.id);
-        form.set('details', JSON.stringify({ accessMode: 'signed-in', recipientName: '', recipientEmail: '', hasOpeningMessage: Boolean(message.trim()), request: message.trim() || 'Please open the shared assets.', replyPhone: '', allowReply: Boolean(audience), ...(audience ? {audience,registerName} : {}), assetLinkAccess, ...(audience==='Insurer' && includeInsuranceAssetValue ? {includeInsuranceAssetValue:true} : {}) }));
+        form.set('details', JSON.stringify({ accessMode: 'signed-in', recipientName: '', recipientEmail: '', hasOpeningMessage: Boolean(message.trim()), request: message.trim() || 'Please open the shared assets.', replyPhone: '', allowReply: Boolean(audience), ...(audience ? {audience,registerName} : {}), assetLinkAccess, ...(audience==='Insurer' ? {documentIds,insuranceFileAccess:documentIds.length>0} : {}), ...(audience==='Insurer' && includeInsuranceAssetValue ? {includeInsuranceAssetValue:true} : {}) }));
         form.set('password', protectLink ? password : '');
         response = await fetch('/api/asset-share-links/leads', { method: 'POST', body: form });
       }
@@ -179,6 +196,22 @@ function BusinessListingInviteForm({ audience, onBackToRecipients, internalRecip
               }}/>
               Show asset value for comparison with the sum insured
             </label>}
+            {audience==='Insurer' && <>
+              <p>Shared details include policy information, premiums, group figures and replacement values where applicable.</p>
+              {fileError ? <p role="alert">Couldn’t load insurance documents. <button type="button" onClick={()=>setRetryFiles(n=>n+1)}>Retry</button></p>
+                : !files ? <p role="status">Checking insurance documents…</p> : files.length>0 &&
+                <details className={styles.insuranceFiles}>
+                  <summary>Insurance documents · {documentIds.length} selected</summary>
+                  <p>Recipients can save a copy of each selected file, including with view-only access.</p>
+                  {files.map(file=><label key={file.assetId+file.id} className={styles.insuranceValue}>
+                    <input type="checkbox" checked={documentIds.includes(file.id)} onChange={e=>{
+                      setDocumentIds(e.target.checked ? [...documentIds,file.id] : documentIds.filter(id=>id!==file.id));
+                      setAccepted(false);
+                    }}/>
+                    {file.title} · {file.assetTitle}
+                  </label>)}
+                </details>}
+            </>}
             <ShareDisclaimer standalone accepted={accepted} onChange={setAccepted} disabled={busy} assetAccess={assetLinkAccess} disclosure={internalRecipient
               ? `${internalRecipient.name} can open the selected assets in their atASSET account.`
               : `Anyone with this link can open the selected assets after signing in with an eligible business account${protectLink ? ' and entering the link password' : ''}.`} />

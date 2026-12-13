@@ -340,9 +340,9 @@ export function accountingEditFields(actions:readonly string[] = []) {
   return [...new Set(actions.flatMap(action=>actionFields('accounting',action)))];
 }
 
-export function parseLicenceDocumentIds(value:unknown):string[] {
+export function parseLicenceDocumentIds(value:unknown,insurance=false):string[] {
   if (!Array.isArray(value) || value.some(id=>typeof id!=='string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id))) {
-    throw new Error('Choose valid licence documents.');
+    throw new Error(insurance ? 'Choose valid insurance documents.' : 'Choose valid licence documents.');
   }
   return [...new Set(value.map(id=>id.toLowerCase()))];
 }

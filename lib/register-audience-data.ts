@@ -257,21 +257,24 @@ export async function buildAudienceReport(owner:string,ids:string[],audience:Aud
           Count:'R '+amount+' '+premium.policyPremiumPeriod.toLowerCase()});
       }
     }
-    const groups=new Map<string,{scope:string[];row:typeof rows[number]}>();
+    const groups=new Map<string,{scope:string[];row:typeof rows[number];members:typeof rows}>();
     const reportedPremiums=new Set<string>();
     insuranceRows.forEach((row,i)=>{
       if (row.Status!=='Insured' || row['How is it listed?']!=='Under a group') return;
       const policy = paperwork.insurance.get(ids[i]);
       const entry = policy?.scheduleEntryId || ids[i];
-      if (policy?.groupPremium && !reportedPremiums.has(entry)) {
+      if (policy?.groupPremium && (scope?.includeCardDetails || !reportedPremiums.has(entry))) {
         row['Shared group premium'] = policy.groupPremium;
         row['Group premium frequency'] = policy.groupPremiumPeriod;
         reportedPremiums.add(entry);
       }
       if (!row['Group reference'] || row['Group reference']==='Not available') return;
-      const scope=insuranceGroupScope(ids[i],{scheduleEntryId:paperwork.insurance.get(ids[i])?.scheduleEntryId || '',group:String(row['Group reference']),insuranceInsurerName:row.Insurer==='Not available'?'':String(row.Insurer),
+      const groupScope=insuranceGroupScope(ids[i],{scheduleEntryId:paperwork.insurance.get(ids[i])?.scheduleEntryId || '',group:String(row['Group reference']),insuranceInsurerName:row.Insurer==='Not available'?'':String(row.Insurer),
         insurancePolicyNumber:row.Policy==='Not available'?'':String(row.Policy)});
-      if (!groups.has(JSON.stringify(scope))) groups.set(JSON.stringify(scope),{scope,row});
+      const key=JSON.stringify(groupScope);
+      const existing=groups.get(key);
+      if(existing) existing.members.push(row);
+      else groups.set(key,{scope:groupScope,row,members:[row]});
     });
     if (groups.size) {
       const limits=await db.query(`SELECT DISTINCT ON (h.scope) h.scope,h.amount::text FROM insurance_group_limit_history h
@@ -281,7 +284,8 @@ export async function buildAudienceReport(owner:string,ids:string[],audience:Aud
       for(const limit of limits.rows) {
         const group=groups.get(JSON.stringify(limit.scope));
         if (!group || limit.amount==null) continue;
-        group.row['Group limit']=limit.amount;
+        // Cards need the shared limit on every member. Exports and totals count it once.
+        for(const member of scope?.includeCardDetails ? group.members : [group.row]) member['Group limit']=limit.amount;
         const name=[group.row['Group reference'],group.row.Insurer,group.row.Policy].filter(v=>v && v!=='Not available').join(' · ');
         summary.push({...(fullOwner ? {Section:'Insurance'} : {}),Metric:'Group limit · '+name,Count:'R '+Number(limit.amount).toLocaleString('en-ZA')});
       }

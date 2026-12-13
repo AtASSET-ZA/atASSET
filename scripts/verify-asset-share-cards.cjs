@@ -960,6 +960,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.evaluate(()=>{
    const originalFetch=window.fetch;
    window.fetch=async(url,options)=>{
+     if (url==='/api/asset-share-links/licence-documents')return Response.json({documents:[{assetId:'tractor',assetTitle:'Tractor',title:'Policy schedule',id:'12345678-1234-1234-1234-123456789012'}]});
      if (url==='/api/asset-share-links/leads') {
        window.licenceInvite=JSON.parse(options.body.get('details'));
        return Response.json({share:{token:'licence-invite'}});
@@ -991,12 +992,17 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.waitForSelector('dialog textarea');
  await click('Continue');
  await page.waitForSelector('form input[type=checkbox]',{visible:true});
- assert.deepEqual(await page.$$eval('form input[type=checkbox]',els=>els.map(el=>el.checked)),[false,false]);
+ await page.waitForSelector('form details summary');
+ assert.deepEqual(await page.$$eval('form input[type=checkbox]',els=>els.map(el=>el.checked)),[false,false,false]);
  await page.click('form input[type=checkbox]');
- await page.$$eval('form input[type=checkbox]',els=>els[1].click());
+ await page.click('form details summary');
+ await page.click('form details input');
+ await page.click('form [data-share-consent]');
  await click('Share assets');
  await page.waitForFunction(()=>Boolean(window.licenceInvite));
  assert.equal(await page.evaluate(()=>window.licenceInvite.includeInsuranceAssetValue),true);
+ assert.equal(await page.evaluate(()=>window.licenceInvite.insuranceFileAccess),true);
+ assert.deepEqual(await page.evaluate(()=>window.licenceInvite.documentIds),['12345678-1234-1234-1234-123456789012']);
  // Only an authorised identity edit can change the shared owner.
  for (const [audience,action] of [['Accountant','accountingDetails'],['Insurer','cover']]) {
    for (const readOnly of [true,false]) {
@@ -1065,12 +1071,11 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  const policyCard='#asset-insured';
  const policyText=()=>page.$eval(policyCard,n=>n.innerText);
  assert.match(await policyText(),/Renews 11 Dec 2027/);
- assert.match(await policyText(),/R 700 000/);
+ assert.match(await policyText(),/R 805 000/);
  await click('View details');
  await page.waitForSelector(policyCard+' [aria-label="Insurance details"]');
  assert.match(await policyText(),/R 300 \/ month/);
  assert.doesNotMatch(await policyText(),/1400000|Policy start date|2027-12/);
- await page.click(policyCard+' button[aria-label="Include VAT in card value"]');
  assert.equal((await policyText()).match(/R 805 000/g)?.length,2);
  await page.click(policyCard+' button[aria-label="Include VAT in card value"]');
  await page.click(policyCard+' summary');
@@ -1081,12 +1086,26 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.click(policyCard+' button[aria-label="Manage 2022 John Deere 6135B"]');
  await page.waitForSelector('[data-manage-actions]');
  const menuLabels=await page.$$eval('[data-manage-actions] button strong',nodes=>nodes.map(n=>n.textContent));
- assert.deepEqual(menuLabels,['Insurance status','Policy details','Policy schedule','Sum insured','Cover terms','Usual location','Notes','Documents','Owner']);
- for(const [title,field] of [['Insurance status','insuranceStatus'],['Policy schedule','listing'],['Sum insured','scheduledAmount'],
-   ['Cover terms','basis'],['Usual location','usualLocation'],['Notes','insuranceNote']]){
+ assert.deepEqual(menuLabels,['Insurance status','Policy details','Policy schedule','Sum insured','Valuation, excess & premium','Cover terms','Usual location','Notes','Documents','Owner']);
+ await click('Insurance status');
+ await page.waitForSelector('[data-paperwork-save]');
+ assert.match(await page.evaluate(()=>document.body.innerText),/Is this asset insured/);
+ await page.click('[data-paperwork-save]');
+ await page.waitForSelector('[data-paperwork-save]',{hidden:true});
+ for(const [title,field] of [['Policy schedule','listing'],['Sum insured','scheduledAmount'],
+   ['Valuation, excess & premium','basis'],['Usual location','usualLocation'],['Notes','insuranceNote']]){
    await click(title);
    await page.waitForSelector('[data-question="'+field+'"]');
    assert.equal(await page.$('[data-question=insuranceInsurerName]'),null);
+   if(title==='Policy schedule') {
+     await page.waitForSelector('[aria-label="How is this asset listed on the policy?"] [data-paperwork-save]',{visible:true});
+     const rect=await page.$eval('[data-paperwork-save]',button=>{
+       const r=button.getBoundingClientRect(),modal=button.closest('[role=dialog]').getBoundingClientRect();
+       return {width:r.width,right:modal.right-r.right,modal:modal.width};
+     });
+     await page.screenshot({path:'/tmp/insurance-schedule.png'});
+     assert.ok(rect.right<70 && rect.width<rect.modal*.35,JSON.stringify(rect));
+   }
    assert.ok(await page.$$eval('[data-guidance]',els=>els.length<=1));
    await page.click('[data-paperwork-save]');
    await page.waitForSelector('[data-paperwork-save]',{hidden:true});

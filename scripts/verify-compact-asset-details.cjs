@@ -1833,6 +1833,9 @@ async function click(page, text) {
     await (await financeInput('Group premium')).type('7200');
     const shareVat='[data-group-share] [role=switch]';
     await (await financeInput('Insured for')).type('700000');
+    assert.match(await page.$eval(shareVat,el=>el.textContent),/Incl. VAT/);
+    await page.click(shareVat);
+    assert.match(await page.$eval(shareVat,el=>el.textContent),/Excl. VAT/);
     await page.click(shareVat);
     assert.match(await page.$eval(shareVat,el=>el.textContent),/Incl. VAT/);
     await page.screenshot({path:path.join(output,'insurance-group-cover.png')});

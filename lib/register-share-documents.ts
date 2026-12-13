@@ -46,5 +46,5 @@ export async function validateLicenceDocumentSelection(owner:string, assetIds:st
   if (!documentIds.length) return;
   const documents=await eligibleShareDocuments(owner,assetIds,audience,undefined,loadedAssets);
   const eligible=new Set(documents.map(doc=>doc.id));
-  if (documentIds.some(id=>!eligible.has(id))) throw new Error('Choose current '+(audience==='Accountant' ? 'accounting' : audience==='Financier' ? 'finance' : 'licence')+' documents belonging to the shared assets.');
+  if (documentIds.some(id=>!eligible.has(id))) throw new Error('Choose current '+(audience==='Accountant' ? 'accounting' : audience==='Financier' ? 'finance' : audience==='Insurer' ? 'insurance' : 'licence')+' documents belonging to the shared assets.');
 }

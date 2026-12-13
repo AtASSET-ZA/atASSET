@@ -161,6 +161,13 @@ test('a licence share persists only eligible selected documents independently of
    const invite={...details,audience:'Licence renewal partner',roleActions:[]};
    const send=(documentIds,roleActions=[])=>mod.createGuestLead('owner',[A],false,{...invite,roleActions,documentIds},[]);
    const current=async token=>(await pg.query('SELECT lead_details FROM asset_share_links WHERE token=$1',[token])).rows[0].lead_details;
+   const insurance=(documentIds)=>mod.createGuestLead('owner',[A],false,{...details,audience:'Insurer',accessMode:'signed-in',
+     assetLinkAccess:'view-only',insuranceFileAccess:true,documentIds},[]);
+   const sharedPolicy=await current((await insurance([policy,policy])).token);
+   assert.deepEqual(sharedPolicy.documentIds,[policy]);
+   assert.equal(sharedPolicy.insuranceFileAccess,true);
+   assert.deepEqual(sharedPolicy.roleActions,[]);
+   await assert.rejects(insurance([disc]),/Choose current insurance documents/);
    const viewing=await current((await send([disc,disc])).token);
    assert.deepEqual(viewing.documentIds,[disc]);assert.deepEqual(viewing.roleActions,[]);
    const uploading=await current((await send([],['upload'])).token);

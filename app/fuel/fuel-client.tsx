@@ -4903,7 +4903,7 @@ export default function FuelClient({
 
       {modalMode === 'create-storage' || modalMode === 'edit-storage' ? (
         <div className={`${styles.modalOverlay} ${styles.accountFuelBackdrop} ${styles.storageEditorBackdrop}`} data-website-overlay role="dialog" aria-modal="true" aria-labelledby="storage-editor-title" aria-describedby={modalMode === 'create-storage' ? 'storage-editor-description' : undefined}>
-          <form className={`${styles.modalCard} ${styles.accountFuelModal} ${styles.storageEditor} ${styles.tankEditor} ${accountStyles.modalTheme}`} onSubmit={handleStorageSubmit}>
+          <form className={`${styles.modalCard} ${styles.accountFuelModal} ${styles.storageEditor} ${styles.tankEditor} ${modalMode === 'create-storage' ? styles.tankSetup : ''} ${accountStyles.modalTheme}`} onSubmit={handleStorageSubmit}>
             <div className={styles.modalHeader}>
               <div>
                 <h2 id="storage-editor-title">{modalMode === 'create-storage' ? 'Add storage tank' : selectedStorage?.name ?? 'Manage Fuel Storage'}</h2>

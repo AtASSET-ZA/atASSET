@@ -218,3 +218,56 @@ export function formatFuelSlipPriceInput(value: string): string {
   }
   return clean.length > 2 ? `${clean.slice(0, 2)}.${clean.slice(2, 6)}` : clean;
 }
+
+export type FuelPurchaseField = keyof FuelSlipNumericFields;
+type PurchaseInputs = Record<FuelPurchaseField, string> & { calculatedField?: FuelPurchaseField };
+const purchasePrecision = { litres: 3, pricePerLitre: 4, totalAmount: 2 } as const;
+const purchaseFields = Object.keys(purchasePrecision) as FuelPurchaseField[];
+
+// Use the same precision as the saved slip, but never guess digits from incomplete text.
+function purchaseUnits(input: string, field: FuelPurchaseField): number | null {
+  const text = input.trim();
+  if (!/^\d+(?:[ \u00a0]\d{3})*(?:[.,]\d+)?$/.test(text)) return null;
+  const precision = purchasePrecision[field];
+  if ((text.split(/[.,]/)[1]?.length ?? 0) > precision) return null;
+  const parsed = parseFuelSlipDecimal(text, precision);
+  if (parsed === null || parsed <= 0) return null;
+  const units = Math.round(parsed * 10 ** precision);
+  return Number.isSafeInteger(units) ? units : null;
+}
+
+function calculatePurchaseValue(inputs: PurchaseInputs, target: FuelPurchaseField): string {
+  const first = target === 'litres' ? 'pricePerLitre' : 'litres';
+  const second = target === 'totalAmount' ? 'pricePerLitre' : 'totalAmount';
+  const a = purchaseUnits(inputs[first], first);
+  const b = purchaseUnits(inputs[second], second);
+  if (a === null || b === null) return '';
+
+  // Millilitres × ten-thousandths of a rand = hundred-thousandths of a cent.
+  // Round only once, including exact half-cent amounts.
+  const factor = 10 ** (purchasePrecision.litres + purchasePrecision.pricePerLitre - purchasePrecision.totalAmount);
+  const numerator = target === 'totalAmount' ? a * b : b * factor;
+  const denominator = target === 'totalAmount' ? factor : a;
+  if (!Number.isSafeInteger(numerator)) return '';
+  const units = Math.round(numerator / denominator);
+  if (!units) return '';
+  const value = units / 10 ** purchasePrecision[target];
+  return target === 'totalAmount' ? value.toFixed(2) : fuelSlipDecimalToInput(value, purchasePrecision[target]);
+}
+
+export function updateFuelPurchase<T extends PurchaseInputs>(current: T, field: FuelPurchaseField, raw: string): T {
+  const value = field === 'pricePerLitre' ? formatFuelSlipPriceInput(raw) : raw;
+  const next = { ...current, [field]: value };
+  // A directly edited result becomes a receipt override. Never replace a supplied third value.
+  if (current.calculatedField === field) {
+    delete next.calculatedField;
+    return next;
+  }
+  const missing = purchaseFields.filter(key => !next[key].trim());
+  const target = current.calculatedField ?? (missing.length === 1 && missing[0] !== field ? missing[0] : undefined);
+  if (target) {
+    const result = calculatePurchaseValue(next, target);
+    return { ...next, [target]: result, calculatedField: result ? target : undefined };
+  }
+  return next;
+}

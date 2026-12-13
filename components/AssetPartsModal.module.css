@@ -39,7 +39,6 @@
 /* Native app dark mode keeps the empty-state copy readable. */
 .empty { color:var(--app-muted,#607168); }
 
-.toolbar { display:flex; gap:.5rem; flex-wrap:wrap; }
 .partMain { display:flex; justify-content:space-between; gap:1rem; align-items:flex-start; }
 .partMain > * { min-width:0; }
 .partDetails { display:flex; flex:1; min-width:0; flex-direction:column; gap:.25rem; }
@@ -70,5 +69,41 @@
 .choiceRow:focus-within { border-color:#71ac92; }
 .rowActions { gap:.3rem; padding:.35rem; flex-wrap:nowrap; }
 
-/* Add and edit share the same full-width, stacked field layout. */
-.detailFields { display:grid; grid-template-columns:minmax(0,1fr); gap:.8rem; min-width:0; }
+.overlay.overlay[data-website-overlay] { background:rgba(8,25,23,.64)!important; }
+.modal.modal[data-rename=true] { width:min(38rem,100%)!important; }
+.modal.modal > footer > button.back.back { background:var(--app-surface,#fff); color:var(--app-text,#17362c); border-color:var(--app-line,#bccac4); }
+.modal.modal > footer > button[data-primary-action]:disabled { opacity:.4; box-shadow:none; }
+.modal .toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:.75rem; margin-bottom:1.15rem; }
+.toolbar .stepTitle { font-size:1.25rem; font-weight:800; }
+.count { padding:.32rem .65rem; background:var(--app-success-soft,#dbf5e0); color:var(--app-success,#115830); font-size:.84rem; font-weight:750; border-radius:1rem; }
+.filter { flex:1; min-width:9rem; position:relative; margin-inline:.6rem; }
+.filter svg { position:absolute; left:.8rem; top:50%; transform:translateY(-50%); pointer-events:none; }
+.modal.modal .filter input { background:var(--app-surface,#fff)!important; color:inherit!important; padding-left:2.5rem; font-weight:550; }
+.selectAll,.more { background:transparent; border:none; color:inherit; padding:.55rem; }
+.modal .more { font-size:1.4rem; min-width:2.6rem; line-height:1; border-radius:.6rem; }
+.choiceRow .choice { background:transparent; padding:.7rem .95rem; font-weight:750; }
+.choiceRow { border-color:var(--app-line,#bac6c1); }
+.choiceRow[data-selected=true] { border-color:var(--app-success,#16793c); background:var(--app-success-soft,#e3f7e9); }
+.choiceRow .tick { border-radius:.28rem; border-color:currentColor; }
+.choiceRow .choice[aria-pressed=true] .tick { background:#12632e; border-color:#12632e; }
+.choiceRow .choice:focus-visible { outline-offset:-3px; border-radius:.75rem; }
+.modal .management { border:none; background:none; padding:0; }
+.detailFields { display:grid; grid-template-columns:minmax(0,1.25fr) repeat(2,minmax(0,1fr)); gap:1.1rem; min-width:0; }
+.fields > div:has(.detailFields) + div { padding-top:1rem; border-top:1px solid var(--app-line,#d6e4dd); }
+.modal :is(.detailFields,.management) label { font-size:.95rem; font-weight:700; min-width:0; }
+.modal :is(.detailFields,.management) :is(input,textarea) { font-weight:550; }
+.review { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)) auto; gap:.6rem; align-items:center; padding:.85rem 1rem; border-radius:.8rem; background:var(--app-surface-soft,#eaf5ee); color:var(--app-muted,#52675e); font-size:.88rem; font-weight:650; overflow-wrap:anywhere; }
+.review strong { display:block; color:var(--app-text,#15362d); margin-top:.3rem; font-size:1.1rem; }
+.review p { white-space:pre-wrap; }
+.fields .info { display:flex; gap:.7rem; margin-top:.4rem; font-size:.93rem; font-weight:500; line-height:1.45; }
+.info::before { content:'i'; text-align:center; border:1.5px solid; border-radius:50%; flex:0 0 1.15rem; height:1.15rem; font-weight:700; line-height:1.15rem; }
+@media(max-width:760px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .modal .detailFields { grid-template-columns:minmax(0,1fr); }
+  :global(:where(html:not(:has([data-website-canvas])))) .modal .fields { grid-template-columns:minmax(0,1fr); }
+  :global(:where(html:not(:has([data-website-canvas])))) .modal .toolbar { gap:.6rem; }
+  :global(:where(html:not(:has([data-website-canvas])))) .filter { flex:1 0 100%; margin:0; }
+  :global(:where(html:not(:has([data-website-canvas])))) .review { grid-template-columns:minmax(0,1fr) auto; }
+  :global(:where(html:not(:has([data-website-canvas])))) .review > div:not(.rowActions) { grid-column:1; }
+  :global(:where(html:not(:has([data-website-canvas])))) .review .rowActions { grid-column:2; grid-row:1/3; }
+  :global(:where(html:not(:has([data-website-canvas])))) .modal.modal > footer:has(.back) > button { flex:1; min-width:0; padding:.6rem .25rem; }
+}

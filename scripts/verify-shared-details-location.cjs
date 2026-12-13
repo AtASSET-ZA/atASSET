@@ -60,7 +60,8 @@ export default function Page(){const [action,setAction]=useState('');return <><b
      const patch=JSON.parse(r.postData()).answers;
      policyWrites.push(patch);Object.assign(policy,patch);
    }
-   const allowedFields=policy.insuranceStatus==='Insured' ? ['insuranceStatus','insuranceInsurerName'] : ['insuranceStatus'];
+   const allowedFields=policy.cover ? ['insuranceStatus','listing','insuranceInsurerName','insurancePolicyNumber','insuranceRenewalDate',
+     'cover','agriculturalMotorLevel','scheduledAmount','vatBasis'] : policy.insuranceStatus==='Insured' ? ['insuranceStatus','insuranceInsurerName'] : ['insuranceStatus'];
    return r.respond({contentType:'application/json',body:JSON.stringify({version:String(policyWrites.length),answers:{...policy},allowedFields})});
  }
  if(u.pathname.endsWith('/role-paperwork')){
@@ -306,6 +307,24 @@ export default function Page(){const [action,setAction]=useState('');return <><b
  assert.equal(await page.$eval(insurerName,el=>el.value),'Example insurer');
  await saveSection();
  assert.equal(policyWrites.length,2,'Reopening a saved section does not duplicate the write');
+ await click('Partner insurance');
+ await page.waitForSelector(insurerName);
+ await fill('Insurer name','Changed before closing');
+ await page.click('[role=dialog] [data-modal-close]');
+ await click('Keep editing');
+ assert.equal(await page.$eval(insurerName,el=>el.value),'Changed before closing');
+ await page.keyboard.press('Escape');
+ await click('Discard changes');
+ await page.waitForSelector(insurerName,{hidden:true});
+ assert.equal(policyWrites.length,2,'Closing and discarding must never save');
+ assert.equal(policy.insuranceInsurerName,'Example insurer');
+ Object.assign(policy,{listing:'Individually',cover:'Agricultural motor',coverProfile:'tractor',insurancePolicyNumber:'123',
+   insuranceRenewalDate:'2099-01-01',scheduledAmount:'100000',vatBasis:'Including VAT'});
+ await click('Partner insurance');
+ await page.waitForSelector('[data-question="agriculturalMotorLevel"] + * button[data-guidance=pending]',{visible:true});
+ assert.equal(await page.$$eval(guided,nodes=>nodes.length),1);
+ await saveSection();
+ assert.equal(policyWrites.length,2);
  await click('Owner finance');
  const pledge='button[aria-label^="Pledged as security? —"]';
  const date='fieldset input[placeholder="DD/MM/YYYY"]';

@@ -193,6 +193,13 @@ test('changing insurance status preserves history and keeps group limits attache
     assert.equal(live.insuredValueExVat,'');
     await assert.rejects(save({cover:'Fire'},version),/does not apply/);
     version=await save({insuranceStatus:'Insured',listing:'Under a group',group:'Fleet A',groupLimit:'120000'},version);
+    await assert.rejects(save({assetGroupAmount:'120001'},version),/exceeds the group limit/);
+    await assert.rejects(store.savePaperwork('owner',id,'partner','insurance',{assetGroupAmount:'120001'},version,undefined,'cover'),/exceeds the group limit/);
+    version=await save({insuranceStartDate:'2026-05-01'},version);
+    await assert.rejects(save({insuranceRenewalDate:'2026-04-30'},version),/before the policy start/);
+    await assert.rejects(store.savePaperwork('owner',id,'partner','insurance',{insuranceRenewalDate:'2026-04-30'},version,undefined,'cover'),/before the policy start/);
+    version=await save({insuranceRenewalDate:'2026-05-01'},version);
+    await assert.rejects(save({insuranceStartDate:'2026-05-02'},version),/before the policy start/);
     await assert.rejects(save({group:'  '},version),/group reference/);
     version=await save({group:'Fleet B'},version);
     let current=await store.readPaperwork('owner',id,'insurance');
@@ -635,8 +642,10 @@ test('linked insurance edits follow the selected schedule, preserve asset detail
     await edit(van,{groupPremium:'',groupPremiumPeriod:''});
     assert.equal((await read(hilux)).answers.groupPremium,'');
     assert.equal(JSON.parse(detached.coverTerms)[0].limit,undefined);
-    await edit(truck,{listing:'Under a group',group:'Vehicles',insuranceInsurerName:'Santam',insurancePolicyNumber:'P4',groupLimit:'1234'},[truck,tractor]);
-    assert.equal(Number((await read(tractor)).answers.groupLimit),1234);
+    await assert.rejects(edit(truck,{listing:'Under a group',group:'Vehicles',insuranceInsurerName:'Santam',insurancePolicyNumber:'P4',groupLimit:'1234'},[truck,tractor]),/exceeds the group limit/);
+    assert.equal((await read(tractor)).answers.groupAssetIds,'');
+    await edit(truck,{listing:'Under a group',group:'Vehicles',insuranceInsurerName:'Santam',insurancePolicyNumber:'P4',groupLimit:'123400'},[truck,tractor]);
+    assert.equal(Number((await read(tractor)).answers.groupLimit),123400);
     assert.equal(Number((await read(hilux)).answers.groupLimit),400000);
   } finally {await db.close();}
 });

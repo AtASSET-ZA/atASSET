@@ -1,3 +1,4 @@
+import {insuranceChangeIssue,exceedsGroupLimit} from './insurance-validation';
 import {statementDateIssue} from './finance-repayments';
 import {readFinanceFacility} from './register-finance-facility';
 import {readFinanceSecurity} from './secured-facilities';
@@ -113,10 +114,13 @@ function storedInsuranceAnswers(answers:Answers) {
   return stored;
 }
 
-async function saveLinkedInsurance(db:PoolClient,owner:string,id:string,actor:string,source:Answers,removed:boolean) {
+async function saveLinkedInsurance(db:PoolClient,owner:string,id:string,actor:string,source:Answers,removed:boolean,limitChanged=false) {
   const current = await readAssetPaperwork(owner,id,'insurance',db);
   const next = removed ? {...withoutScheduleLink(current.answers), listing:'Unknown', group:''}
     : withScheduleDetails(current.answers,source,source.scheduleEntryId,source.scheduleCoverLimits);
+  if (!removed && (limitChanged || current.answers.scheduleEntryId!==source.scheduleEntryId) &&
+      exceedsGroupLimit({...next,groupLimit:source.groupLimit}))
+    throw new PaperworkValidationError('Another asset’s share exceeds the group limit. Check the linked assets and VAT basis.');
   const stored = storedInsuranceAnswers(next);
   if (JSON.stringify(stored)===JSON.stringify(storedInsuranceAnswers(current.answers))) return;
   if (!current.version && scheduleFields.some(key=>current.answers[key] && current.answers[key]!==next[key])) {
@@ -356,6 +360,15 @@ export async function writePaperwork(db:PoolClient,owner:string,assetId:string,a
           next.scheduledAmount = answers.assetGroupAmount ?? next.scheduledAmount ?? '';
           next.assetGroupAmount = next.scheduledAmount;
         }
+        // A change of policy or group can select a different limit. Never use the old scope's amount.
+        if (next.insuranceStatus==='Insured' && next.listing==='Under a group' && next.group && groupLimitPatch===undefined &&
+            JSON.stringify(insuranceGroupScope(assetId,current.answers))!==JSON.stringify(insuranceGroupScope(assetId,next))) {
+          const limit=await db.query('SELECT amount::text FROM insurance_group_limit_history WHERE owner_id=$1 AND scope=$2::text[] ORDER BY id DESC LIMIT 1',
+            [owner,insuranceGroupScope(assetId,next)]);
+          next.groupLimit=limit.rows[0]?.amount ?? '';
+        }
+        const issue=insuranceChangeIssue(current.answers,next);
+        if (issue) throw new PaperworkValidationError(issue);
         if (next.scheduledAmount && !next.vatBasis) next.vatBasis = 'Excluding VAT';
         next.insuredValueExVat = scheduledAmountExVat(next.scheduledAmount, next.vatBasis);
       }
@@ -480,14 +493,14 @@ export async function writePaperwork(db:PoolClient,owner:string,assetId:string,a
     }
     delete answers.policyPremium;
     delete answers.policyPremiumPeriod;
-    delete answers.groupLimit;
     for (const key of siteContextKeys) delete answers[key];
     delete answers.coverProfile;
     delete answers.specialistTreatment;
     if (syncSchedule && schedule) {
       for (const id of removedMembers) await saveLinkedInsurance(db,owner,id,actor,answers,true);
-      for (const id of schedule.ids) if (id!==assetId) await saveLinkedInsurance(db,owner,id,actor,answers,false);
+      for (const id of schedule.ids) if (id!==assetId) await saveLinkedInsurance(db,owner,id,actor,answers,false,groupLimitPatch!==undefined);
     }
+    delete answers.groupLimit;
     await applyLivePaperwork(db,owner,assetId,section,physical.answers,answers,confirmedStatus);
     if (bookUpdate) answers.bookDraft=(answers.bookDate && answers.carrying) ? 'No' : 'Yes';
     if (bookUpdate && answers.bookDraft==='No' && (current.answers.bookDraft==='Yes' || bookFields.some(({key}) => (answers[key] ?? '') !== (current.answers[key] ?? '')))) {

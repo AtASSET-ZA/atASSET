@@ -178,3 +178,19 @@ test('shared finance prioritises visible conflicts, conditional security and alt
   assert.equal(summary('Agreement terms',{...agreement,agreementEnd:'2024-01-01'},terms).field,'agreementEnd');
   assert.equal(summary('Agreement details',{financierName:'Bank'},actionFields('finance','agreementDetails')).state,'complete');
 });
+
+test('insurance reviews keep progress below 100% until the issue is resolved',()=>{
+  const a={insuranceStatus:'Insured',listing:'Under a group',cover:'Theft',insuranceInsurerName:'Example',insurancePolicyNumber:'123',group:'Fleet',vatBasis:'Including VAT',groupLimit:'5000',assetGroupAmount:'5000',insuranceStartDate:'2027-01-01',insuranceRenewalDate:'2099-01-01'};
+  const score=patch=>paperworkProgress(['Insurance status','Policy details','Policy schedule','Group cover'].map(t=>insuranceTile(t,{...a,...patch},true,{})));
+  assert.equal(score({}).percent,100);
+  for (const patch of [{insuranceRenewalDate:'2026-12-31'},{insuranceStartDate:'2020-01-01',insuranceRenewalDate:'2021-01-01'},{assetGroupAmount:'5001'}]) {
+    const progress=score(patch);
+    assert.equal(progress.percent,75);
+    assert.ok(progress.next.review);
+  }
+  assert.equal(score({assetGroupAmount:'',groupAllocation:'To confirm'}).percent,75);
+  assert.equal(score({assetGroupAmount:'',groupAllocation:'No individual allocation'}).percent,100);
+  const {insuranceChangeIssue}=load('lib/insurance-validation.ts');
+  const old={...a,assetGroupAmount:'5001',insuranceRenewalDate:'2020-02-02'};
+  assert.equal(insuranceChangeIssue(old,{...old,insuranceNote:'Keep for later'}),'');
+});

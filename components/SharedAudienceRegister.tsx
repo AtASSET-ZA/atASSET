@@ -57,7 +57,7 @@ export default function SharedAudienceRegister({fullFinance=false,report,ids,tok
       actions:audience==='Licence renewal partner' && readOnly ? [] : audience==='Licence renewal partner' ? actions.filter(action=>
         (action!=='yearModel' || fieldRules?.[index]?.year!==false) && (action!=='serialNumber' || fieldRules?.[index]?.serial!==false)) : audience==='Financier' ? [...actions.filter(action=>{
         if (action==='viewNote') return Object.hasOwn(row,'Finance note');
-        if (readOnly || action==='settlement') return false;
+        if (readOnly) return false;
         if (fullFinance && action==='confirmStatus') return row['Finance type']!=='Shared facility';
         if (action==='agreementTerms' && row.Status!=='Financed') return false;
         if (action==='agreementDetails' && !['Financed','Paid off'].includes(String(row.Status))) return false;

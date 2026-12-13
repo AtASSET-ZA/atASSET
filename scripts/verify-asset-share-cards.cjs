@@ -1223,10 +1223,10 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await click('Manage');
  await page.waitForSelector(licenceGrid);
  assert.deepEqual(await page.$$eval(licenceGrid+' button strong',els=>els.map(e=>e.textContent).sort()),
-   ['Agreement details','Agreement terms','Documents','Finance status','Notes','Outstanding balance','Photos','Reports','Security','Update asset']);
+   ['Agreement details','Agreement terms','Documents','Finance status','Notes','Outstanding balance','Photos','Record settlement','Reports','Security','Update asset']);
  assert.deepEqual(await page.$$eval(licenceGrid+' button strong',els=>els.map(e=>e.textContent)),
-   ['Update asset','Photos','Reports','Finance status','Agreement details','Agreement terms','Outstanding balance','Security','Notes','Documents']);
- assert.equal(await page.$$eval(licenceGrid+' button small',els=>els.filter(e=>e.textContent).length),10);
+   ['Update asset','Photos','Reports','Finance status','Agreement details','Agreement terms','Outstanding balance','Record settlement','Security','Notes','Documents']);
+ assert.equal(await page.$$eval(licenceGrid+' button small',els=>els.filter(e=>e.textContent).length),11);
  await page.evaluate(()=>{
    const originalFetch=window.fetch;
    window.fetch=async(url,options)=>{

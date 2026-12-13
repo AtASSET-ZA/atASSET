@@ -5338,7 +5338,9 @@
 .completionReadings dt, .repeatChoice small { color: var(--app-muted, #526661); font-weight: 650; }
 .completionReadings dd { margin: .25rem 0 0; font-size: 1.4rem; font-weight: 800; color: var(--app-text, #123f35); }
 .repeatChoice { display: flex; align-items: center; justify-content: space-between; gap: .85rem; padding: .35rem 0; cursor: pointer; }
-.repeatChoice input {
+:is(.repeatChoice, .ownerSchedule .scheduleQuestion .scheduleSwitch) input {
+  min-height: 0;
+  box-shadow: none;
   appearance: none;
   box-sizing: border-box;
   flex: none;
@@ -5351,13 +5353,13 @@
   background: #687772;
   cursor: pointer;
 }
-.repeatChoice input::before { content: ''; display: block; width: 1.3rem; height: 1.3rem; border-radius: 50%; background: #fff; }
-.repeatChoice input:checked { background: #14553f; }
-.repeatChoice input:checked::before { transform: translateX(1.3rem); }
-.repeatChoice input:focus-visible { outline: 3px solid var(--app-accent, #397d67); outline-offset: 3px; }
+:is(.repeatChoice, .ownerSchedule .scheduleQuestion .scheduleSwitch) input::before { content: ''; display: block; width: 1.3rem; height: 1.3rem; border-radius: 50%; background: #fff; }
+:is(.repeatChoice, .ownerSchedule .scheduleQuestion .scheduleSwitch) input:checked { background: #14553f; }
+:is(.repeatChoice, .ownerSchedule .scheduleQuestion .scheduleSwitch) input:checked::before { transform: translateX(1.3rem); }
+:is(.repeatChoice, .ownerSchedule .scheduleQuestion .scheduleSwitch) input:focus-visible { outline: 3px solid var(--app-accent, #397d67); outline-offset: 3px; }
 @media (forced-colors: active) {
-  .repeatChoice input { appearance: auto; }
-  .repeatChoice input::before { display: none; }
+  :is(.repeatChoice, .ownerSchedule .scheduleQuestion .scheduleSwitch) input { appearance: auto; }
+  :is(.repeatChoice, .ownerSchedule .scheduleQuestion .scheduleSwitch) input::before { display: none; }
 }
 .maintenanceQuickClearModal .modalFooter > button { width: min(10rem, 100%); min-width: 0; }
 .repeatChoice span { display: grid; gap: .35rem; }
@@ -5630,4 +5632,88 @@
 
 .deleteConfirmButton {
   composes: appRedActionStrong from global;
+}
+
+/* Owner scheduling shares the same field alignment across all five screens. */
+.ownerSchedule .schedulePair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: 1.5rem;
+}
+.ownerSchedule .scheduleField {
+  display: grid;
+  align-content: start;
+  gap: .6rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ownerSchedule .scheduleField > span:first-child,
+.ownerSchedule .scheduleQuestion .filterField > span {
+  font-size: 1.05rem;
+  font-weight: 750;
+  color: var(--app-muted, #445466);
+}
+.ownerSchedule .scheduleField > strong, .ownerSchedule .scheduleSwitch {
+  display: flex;
+  align-items: center;
+  min-height: 3.75rem;
+  font-size: 1.65rem;
+  font-weight: 800;
+}
+.ownerSchedule .scheduleSwitch { gap: .8rem; font-size: 1.35rem; cursor: pointer; }
+.ownerSchedule .scheduleAmount,
+.ownerSchedule .scheduleQuestion .customFilterSelectButton,
+.ownerSchedule .scheduleQuestion textarea {
+  background: var(--app-surface-soft, #eff8f3);
+  border: 1px solid var(--app-line, #94bfa9);
+  border-radius: .95rem;
+}
+.ownerSchedule .scheduleAmount {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .5rem;
+  padding: 0 1rem;
+  min-height: 3.75rem;
+  min-width: 0;
+  box-sizing: border-box;
+  cursor: text;
+}
+.ownerSchedule .scheduleAmount:focus-within { outline: 2px solid var(--app-accent, #377e60); outline-offset: 2px; }
+.ownerSchedule .scheduleAmount > span { flex: none; font-size: .95rem; font-weight: 700; color: var(--app-muted, #456857); }
+.ownerSchedule .scheduleQuestion .scheduleAmount input {
+  grid-area: 1 / 1;
+  background: transparent;
+  border: none;
+  outline: none;
+  padding: .4rem 0;
+  font-size: 1.5rem;
+  font-weight: 800;
+  min-height: 0;
+  appearance: textfield;
+}
+.scheduleAmount input::-webkit-inner-spin-button { appearance: none; }
+.ownerSchedule .scheduleQuestion .scheduleField small { font-size: .9rem; font-weight: 600; color: var(--app-muted, #536573); }
+.ownerSchedule .scheduleHint { display: flex; gap: .45rem; align-items: center; color: var(--app-success, #156245); font-size: .9rem; font-weight: 700; }
+.ownerSchedule .scheduleHint[data-warning="true"] { color: var(--app-warning, #97560a); }
+.ownerSchedule .scheduleHint:empty { display: none; }
+.ownerSchedule .scheduleHint svg, .ownerSchedule .customFilterSelectButton > svg:first-child { color: inherit; }
+.ownerSchedule .scheduleQuestion .customFilterSelectButtonText { text-align: left; flex: 1; font-weight: 700; }
+.ownerSchedule .scheduleQuestion textarea { min-height: 6.25rem; }
+.ownerSchedule .modalFooter .secondaryButton {
+  --app-info-soft: var(--app-surface, #fff);
+  --app-info-line: var(--app-line, #b4cdc2);
+  background: var(--app-info-soft);
+  border-color: var(--app-info-line);
+}
+.ownerSchedule .scheduleQuestion .maintenanceInlineFields { grid-template-columns: minmax(0, 1fr) minmax(8rem, 1fr); }
+
+.ownerSchedule .scheduleAmount > b { grid-area: 1 / 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; pointer-events: none; font-size: 1.5rem; font-weight: 800; }
+.ownerSchedule .scheduleQuestion .scheduleAmount input:has(+ b):not(:focus) { opacity: 0; }
+.ownerSchedule .scheduleAmount input:focus + b { display: none; }
+.ownerSchedule.ownerSchedule .modalFooter > button { width: 10rem; font-size: .9rem; font-weight: 800; padding-inline: .6rem; }
+@media (max-width: 640px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .ownerSchedule .schedulePair { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+  :global(:where(html:not(:has([data-website-canvas])))) .ownerSchedule .scheduleField > strong { min-height: auto; }
+  :global(:where(html:not(:has([data-website-canvas])))) .ownerSchedule.ownerSchedule .modalFooter > button { flex: 1; width: auto; min-width: 0; padding-inline: .3rem; font-size: .8rem; }
 }

@@ -295,6 +295,11 @@ export default function Page({searchParams}:{searchParams?:{readOnly?:string}}){
   assert.equal(edits[2].documentType,'');
   legacyDocument=false;
   async function fits(selector) {
+    // Let the responsive canvas and container queries settle after a viewport change.
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    });
     const geometry=await page.$eval(selector,el=>[el.scrollHeight-el.clientHeight,el.scrollWidth-el.clientWidth]);
     assert(geometry.every(delta=>delta<=1),selector+' overflows: '+geometry);
   }

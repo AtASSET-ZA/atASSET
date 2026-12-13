@@ -1,5 +1,6 @@
 import { configuredPublicSiteOrigin } from '../../../../../../lib/public-site-origin';
-import { deflateSync, inflateSync } from "zlib";
+import { renderQrRaster } from '../../../../../../lib/qr-image';
+import { deflateSync } from "zlib";
 import { NextRequest, NextResponse } from "next/server";
 import { isAim4priceAdminEmail } from "../../../../../../lib/account-constants";
 import { findAdminUserEmail } from "../../../../../../lib/admin-users";
@@ -35,12 +36,6 @@ type AdminQrLabelAsset = {
   hasQr: boolean;
   createdAtIso: string | null;
   updatedAtIso: string | null;
-};
-
-type DecodedPng = {
-  width: number;
-  height: number;
-  rgb: Buffer;
 };
 
 type PreparedQrLabel = AdminQrLabelAsset & {
@@ -202,248 +197,6 @@ async function listAdminQrLabelAssets(userId: string, registerId = ""): Promise<
 
 function buildScanUrl(origin: string, publicAssetCode: string): string {
   return new URL(`/scan/${encodeURIComponent(publicAssetCode)}`, origin).toString();
-}
-
-function buildExternalQrImageUrl(scanUrl: string, size: number): string {
-  const url = new URL("https://api.qrserver.com/v1/create-qr-code/");
-  url.searchParams.set("data", scanUrl);
-  url.searchParams.set("size", `${size}x${size}`);
-  url.searchParams.set("format", "png");
-  url.searchParams.set("margin", "12");
-  url.searchParams.set("color", "000000");
-  url.searchParams.set("bgcolor", "FFFFFF");
-  return url.toString();
-}
-
-async function fetchQrPngBuffer(scanUrl: string, size: number): Promise<Buffer> {
-  const qrResponse = await fetch(buildExternalQrImageUrl(scanUrl, size), { cache: "no-store" });
-
-  if (!qrResponse.ok) {
-    throw new Error(`QR render service returned ${qrResponse.status}.`);
-  }
-
-  return Buffer.from(await qrResponse.arrayBuffer());
-}
-
-function readPackedSample(line: Buffer, sampleIndex: number, bitDepth: number): number {
-  if (bitDepth === 8) {
-    return line[sampleIndex] ?? 0;
-  }
-
-  if (bitDepth === 16) {
-    return line.readUInt16BE(sampleIndex * 2);
-  }
-
-  const samplesPerByte = Math.floor(8 / bitDepth);
-  const byte = line[Math.floor(sampleIndex / samplesPerByte)] ?? 0;
-  const indexInsideByte = sampleIndex % samplesPerByte;
-  const shift = 8 - bitDepth * (indexInsideByte + 1);
-  const mask = (1 << bitDepth) - 1;
-  return (byte >> shift) & mask;
-}
-
-function scaleSample(value: number, bitDepth: number): number {
-  if (bitDepth === 8) {
-    return value;
-  }
-
-  if (bitDepth === 16) {
-    return value >> 8;
-  }
-
-  const max = (1 << bitDepth) - 1;
-  return Math.round((value / max) * 255);
-}
-
-function paethPredictor(left: number, up: number, upLeft: number): number {
-  const estimate = left + up - upLeft;
-  const distanceLeft = Math.abs(estimate - left);
-  const distanceUp = Math.abs(estimate - up);
-  const distanceUpLeft = Math.abs(estimate - upLeft);
-
-  if (distanceLeft <= distanceUp && distanceLeft <= distanceUpLeft) return left;
-  if (distanceUp <= distanceUpLeft) return up;
-  return upLeft;
-}
-
-function channelsForColorType(colorType: number): number {
-  if (colorType === 0) return 1;
-  if (colorType === 2) return 3;
-  if (colorType === 3) return 1;
-  if (colorType === 4) return 2;
-  if (colorType === 6) return 4;
-
-  throw new Error(`Unsupported PNG color type ${colorType}.`);
-}
-
-function decodePngToRgb(buffer: Buffer): DecodedPng {
-  const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
-
-  if (buffer.length < signature.length || !buffer.subarray(0, signature.length).equals(signature)) {
-    throw new Error("QR image was not a valid PNG file.");
-  }
-
-  let offset = 8;
-  let width = 0;
-  let height = 0;
-  let bitDepth = 0;
-  let colorType = 0;
-  let interlaceMethod = 0;
-  let palette: Buffer | null = null;
-  const idatChunks: Buffer[] = [];
-
-  while (offset + 12 <= buffer.length) {
-    const chunkLength = buffer.readUInt32BE(offset);
-    const chunkType = buffer.toString("ascii", offset + 4, offset + 8);
-    const dataStart = offset + 8;
-    const dataEnd = dataStart + chunkLength;
-
-    if (dataEnd + 4 > buffer.length) {
-      throw new Error("QR PNG chunk data was incomplete.");
-    }
-
-    const chunkData = buffer.subarray(dataStart, dataEnd);
-
-    if (chunkType === "IHDR") {
-      width = chunkData.readUInt32BE(0);
-      height = chunkData.readUInt32BE(4);
-      bitDepth = chunkData[8] ?? 0;
-      colorType = chunkData[9] ?? 0;
-      interlaceMethod = chunkData[12] ?? 0;
-    } else if (chunkType === "PLTE") {
-      palette = Buffer.from(chunkData);
-    } else if (chunkType === "IDAT") {
-      idatChunks.push(Buffer.from(chunkData));
-    } else if (chunkType === "IEND") {
-      break;
-    }
-
-    offset = dataEnd + 4;
-  }
-
-  if (!width || !height || !bitDepth || !idatChunks.length) {
-    throw new Error("QR PNG did not contain renderable image data.");
-  }
-
-  if (interlaceMethod !== 0) {
-    throw new Error("Interlaced QR PNG files are not supported.");
-  }
-
-  const channels = channelsForColorType(colorType);
-  const bitsPerPixel = channels * bitDepth;
-  const bytesPerPixel = Math.max(1, Math.ceil(bitsPerPixel / 8));
-  const scanlineLength = Math.ceil((width * bitsPerPixel) / 8);
-  const inflated = inflateSync(Buffer.concat(idatChunks));
-  const unfiltered = Buffer.alloc(scanlineLength * height);
-
-  let inputOffset = 0;
-  let previousLine = Buffer.alloc(scanlineLength);
-
-  for (let y = 0; y < height; y += 1) {
-    const filterType = inflated[inputOffset];
-    inputOffset += 1;
-
-    const filteredLine = inflated.subarray(inputOffset, inputOffset + scanlineLength);
-    inputOffset += scanlineLength;
-
-    if (filteredLine.length !== scanlineLength) {
-      throw new Error("QR PNG scanline data was incomplete.");
-    }
-
-    const outputLine = Buffer.alloc(scanlineLength);
-
-    for (let i = 0; i < scanlineLength; i += 1) {
-      const raw = filteredLine[i] ?? 0;
-      const left = i >= bytesPerPixel ? outputLine[i - bytesPerPixel] ?? 0 : 0;
-      const up = previousLine[i] ?? 0;
-      const upLeft = i >= bytesPerPixel ? previousLine[i - bytesPerPixel] ?? 0 : 0;
-      let value = raw;
-
-      if (filterType === 1) {
-        value = raw + left;
-      } else if (filterType === 2) {
-        value = raw + up;
-      } else if (filterType === 3) {
-        value = raw + Math.floor((left + up) / 2);
-      } else if (filterType === 4) {
-        value = raw + paethPredictor(left, up, upLeft);
-      } else if (filterType !== 0) {
-        throw new Error(`Unsupported QR PNG filter ${filterType}.`);
-      }
-
-      outputLine[i] = value & 0xff;
-    }
-
-    outputLine.copy(unfiltered, y * scanlineLength);
-    previousLine = outputLine;
-  }
-
-  const rgb = Buffer.alloc(width * height * 3);
-
-  for (let y = 0; y < height; y += 1) {
-    const line = unfiltered.subarray(y * scanlineLength, (y + 1) * scanlineLength);
-
-    for (let x = 0; x < width; x += 1) {
-      let red = 255;
-      let green = 255;
-      let blue = 255;
-
-      if (colorType === 0) {
-        const sample = scaleSample(readPackedSample(line, x, bitDepth), bitDepth);
-        red = sample;
-        green = sample;
-        blue = sample;
-      } else if (colorType === 2) {
-        const sampleBase = x * channels * (bitDepth / 8);
-        if (bitDepth === 16) {
-          red = line[sampleBase] ?? 0;
-          green = line[sampleBase + 2] ?? 0;
-          blue = line[sampleBase + 4] ?? 0;
-        } else {
-          red = line[sampleBase] ?? 0;
-          green = line[sampleBase + 1] ?? 0;
-          blue = line[sampleBase + 2] ?? 0;
-        }
-      } else if (colorType === 3) {
-        if (!palette) {
-          throw new Error("Palette QR PNG did not include a palette.");
-        }
-
-        const paletteIndex = readPackedSample(line, x, bitDepth);
-        const paletteBase = paletteIndex * 3;
-        red = palette[paletteBase] ?? 255;
-        green = palette[paletteBase + 1] ?? 255;
-        blue = palette[paletteBase + 2] ?? 255;
-      } else if (colorType === 4) {
-        const sampleBase = x * channels * (bitDepth / 8);
-        const gray = bitDepth === 16 ? line[sampleBase] ?? 0 : line[sampleBase] ?? 0;
-        const alpha = bitDepth === 16 ? line[sampleBase + 2] ?? 255 : line[sampleBase + 1] ?? 255;
-        red = Math.round(gray * (alpha / 255) + 255 * (1 - alpha / 255));
-        green = red;
-        blue = red;
-      } else if (colorType === 6) {
-        const sampleBase = x * channels * (bitDepth / 8);
-        const alphaOffset = bitDepth === 16 ? 6 : 3;
-        const alpha = line[sampleBase + alphaOffset] ?? 255;
-        const ratio = alpha / 255;
-        const rawRed = line[sampleBase] ?? 0;
-        const rawGreen = bitDepth === 16 ? line[sampleBase + 2] ?? 0 : line[sampleBase + 1] ?? 0;
-        const rawBlue = bitDepth === 16 ? line[sampleBase + 4] ?? 0 : line[sampleBase + 2] ?? 0;
-        red = Math.round(rawRed * ratio + 255 * (1 - ratio));
-        green = Math.round(rawGreen * ratio + 255 * (1 - ratio));
-        blue = Math.round(rawBlue * ratio + 255 * (1 - ratio));
-      } else {
-        assertNever(colorType as never);
-      }
-
-      const outputBase = (y * width + x) * 3;
-      rgb[outputBase] = red;
-      rgb[outputBase + 1] = green;
-      rgb[outputBase + 2] = blue;
-    }
-  }
-
-  return { width, height, rgb };
 }
 
 class PdfDocumentBuilder {
@@ -731,17 +484,6 @@ function labelsPerPage(layout: QrLabelLayout): number {
   return assertNever(layout);
 }
 
-function addPngImageObject(pdf: PdfDocumentBuilder, pngBuffer: Buffer): { objectId: number; width: number; height: number } {
-  const decoded = decodePngToRgb(pngBuffer);
-  const compressedRgb = deflateSync(decoded.rgb, { level: 9 });
-  const objectId = pdf.addStream(
-    `/Type /XObject /Subtype /Image /Width ${decoded.width} /Height ${decoded.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode`,
-    compressedRgb,
-  );
-
-  return { objectId, width: decoded.width, height: decoded.height };
-}
-
 async function prepareQrLabels(options: {
   pdf: PdfDocumentBuilder;
   assets: AdminQrLabelAsset[];
@@ -752,14 +494,20 @@ async function prepareQrLabels(options: {
 
   for (const asset of options.assets) {
     const scanUrl = buildScanUrl(options.origin, asset.publicAssetCode);
-    const qrPng = await fetchQrPngBuffer(scanUrl, options.imageSize);
-    const image = addPngImageObject(options.pdf, qrPng);
+    const { width, height, pixels } = renderQrRaster(scanUrl, options.imageSize);
+    // Opaque monochrome artwork has identical R, G and B channels.
+    const grey = Buffer.alloc(width * height);
+    for (let i = 0; i < grey.length; i++) grey[i] = pixels[i * 4];
+    const imageObjectId = options.pdf.addStream(
+      `/Type /XObject /Subtype /Image /Width ${width} /Height ${height} /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode`,
+      deflateSync(grey),
+    );
 
     prepared.push({
       ...asset,
-      imageObjectId: image.objectId,
-      imageWidth: image.width,
-      imageHeight: image.height,
+      imageObjectId,
+      imageWidth: width,
+      imageHeight: height,
     });
   }
 

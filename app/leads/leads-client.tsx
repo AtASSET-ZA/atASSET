@@ -4171,7 +4171,7 @@ export default function LeadsClient({
                   <span className={assetStyles.qrPreviewEyebrow}>Permanent asset QR</span>
                   <div className={assetStyles.qrPreviewFrame}>
                     {qrLeadAsset.publicAssetCode ? (
-                      <QrCodePreview value={publicSiteUrl(`/scan/${encodeURIComponent(qrLeadAsset.publicAssetCode)}`)} label={`QR code for ${qrLeadAsset.title}`} />
+                      <QrCodePreview branded value={publicSiteUrl(`/scan/${encodeURIComponent(qrLeadAsset.publicAssetCode)}`)} label={`QR code for ${qrLeadAsset.title}`} />
                     ) : (
                       <p className={assetStyles.qrPreviewFallback}>QR artwork is not ready for this asset yet.</p>
                     )}

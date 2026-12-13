@@ -1,12 +1,14 @@
 'use client';
 
 import { useMemo } from 'react';
+import { assetQrArtwork } from '../lib/asset-qr-artwork';
 import { create } from 'qrcode';
 
 /** Inline artwork avoids a second authenticated image request and stays sharp when zoomed. */
-export default function QrCodePreview({ value, label }: { value: string | null; label: string }) {
+export default function QrCodePreview({ value, label, branded = false }: { branded?: boolean; value: string | null; label: string }) {
   const artwork = useMemo(() => {
     if (!value) return null;
+    if (branded) return assetQrArtwork(value);
     const { modules } = create(value, { errorCorrectionLevel: 'M' });
     const quietZone = 4;
     const commands: string[] = [];
@@ -15,8 +17,8 @@ export default function QrCodePreview({ value, label }: { value: string | null; 
         if (modules.get(row, column)) commands.push(`M${column + quietZone} ${row + quietZone}h1v1h-1z`);
       }
     }
-    return { size: modules.size + quietZone * 2, path: commands.join('') };
-  }, [value]);
+    return { size: modules.size + quietZone * 2, paths: [{ d: commands.join(''), transform: '' }] };
+  }, [value, branded]);
 
   if (!artwork) return <p role="status">QR code is not available yet.</p>;
 
@@ -29,12 +31,14 @@ export default function QrCodePreview({ value, label }: { value: string | null; 
       role="img"
       aria-label={label}
       focusable="false"
-      shapeRendering="crispEdges"
+      shapeRendering={branded ? 'geometricPrecision' : 'crispEdges'}
       style={{ display: 'block', width: '100%', height: 'auto', aspectRatio: '1', background: '#fff' }}
     >
       <title>{label}</title>
       <rect width={artwork.size} height={artwork.size} fill="#fff" />
-      <path d={artwork.path} fill="#000" />
+      {artwork.paths.map(({ d, transform }, index) => (
+        <path key={index} d={d} transform={transform || undefined} fill="#000" fillRule="evenodd" />
+      ))}
     </svg>
   );
 }

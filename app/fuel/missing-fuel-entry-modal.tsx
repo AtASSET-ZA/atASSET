@@ -62,7 +62,7 @@ export type MissingFuelLedgerPayload = {
 
 type UsageMetric = 'hours' | 'km' | 'percentage' | 'none';
 type TankBalanceTreatment = 'already_reflected' | 'not_yet_reflected' | 'not_sure' | '';
-type MissingEntryStep = 'asset' | 'details' | 'review';
+type MissingEntryStep = 'asset' | 'details' | 'usage' | 'review';
 
 type MissingEntryDraft = {
   issueDate: string;
@@ -109,6 +109,10 @@ function GaugeIcon() {
   );
 }
 
+function DropIcon() {
+  return <IconBase><path d="M12 2C9 7 4.5 11 4.5 15a7.5 7.5 0 0 0 15 0C19.5 11 15 7 12 2Z" /></IconBase>;
+}
+
 function ChevronDownIcon(props: SVGProps<SVGSVGElement>) {
   return <IconBase {...props}><path d="m6 9 6 6 6-6" /></IconBase>;
 }
@@ -134,7 +138,7 @@ function johannesburgDate(): string {
 
 function formatNumber(value: number | null | undefined, maximumFractionDigits = 1): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return 'Not recorded';
-  return value.toLocaleString('en-ZA', { maximumFractionDigits });
+  return value.toLocaleString('en-US', { maximumFractionDigits }).replace(/,/g, ' ');
 }
 
 function formatLitres(value: number | null | undefined): string {
@@ -346,7 +350,7 @@ export function MissingFuelEntryModal({ storage, assets, addedByLabel, onClose, 
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || isSaving) return;
+      if (event.key !== 'Escape' || isSaving || document.querySelector('dialog[open]')) return;
       if (usageMenuOpen) {
         event.preventDefault();
         setUsageMenuOpen(false);
@@ -369,7 +373,10 @@ export function MissingFuelEntryModal({ storage, assets, addedByLabel, onClose, 
 
   function chooseAsset(asset: MissingFuelAsset) {
     setAssetId(asset.id);
-    setDraft((current) => ({ ...current, usageMetric: defaultMetric(asset), usageReading: '' }));
+    setTreatment('');
+    if (asset.id !== assetId) {
+      setDraft(current => ({ ...current, usageMetric: defaultMetric(asset), usageReading: '' }));
+    }
     setUsageMenuOpen(false);
     setError('');
     setStep('details');
@@ -426,17 +433,21 @@ export function MissingFuelEntryModal({ storage, assets, addedByLabel, onClose, 
     window.requestAnimationFrame(() => usageButtonRef.current?.focus());
   }
 
-  function validateDetails(): string {
+  function validateIssue(): string {
     if (!selectedAsset) return 'Choose the asset that received the fuel.';
     if (!draft.issueDate || draft.issueDate > johannesburgDate()) return 'Fuel issue date must be today or earlier.';
     if (draft.issueTimeRecorded && !draft.issueTime) return 'Enter the historical fuel issue time or keep Time not recorded selected.';
     const usage = parseNumber(draft.usageReading);
-    if (draft.usageMetric !== 'none' && usage === null) return `Enter the historical ${usageLabel(draft.usageMetric).toLowerCase()} reading or choose No meter / Not recorded.`;
+    if (draft.usageMetric !== 'none' && (usage === null || usage < 0)) return `Enter the historical ${usageLabel(draft.usageMetric).toLowerCase()} reading or choose Not recorded.`;
     if (draft.usageMetric === 'percentage' && usage !== null && (usage < 0 || usage > 100)) return 'Percentage usage must be between 0 and 100.';
+    if (litres === null || litres <= 0) return 'Litres issued must be greater than zero.';
+    return '';
+  }
+
+  function validateUsage(): string {
     const before = parseNumber(draft.assetFuelPercentBefore);
     const after = parseNumber(draft.assetFuelPercentAfter);
     if (before === null || before < 0 || before > 100) return 'Fuel percentage before must be between 0 and 100.';
-    if (litres === null || litres <= 0) return 'Litres issued must be greater than zero.';
     if (after === null || after < 0 || after > 100) return 'Fuel percentage after must be between 0 and 100.';
     if (after < before) return 'Fuel percentage after cannot be lower than fuel percentage before.';
     if (draft.operatorName.trim().length < 2) return 'Enter the operator or manager.';
@@ -444,16 +455,20 @@ export function MissingFuelEntryModal({ storage, assets, addedByLabel, onClose, 
     return '';
   }
 
-  function reviewEntry() {
-    const validationError = validateDetails();
-    if (validationError) { setError(validationError); return; }
-    setError('');
-    setStep('review');
+  function advance() {
+    const validationError = step === 'details' ? validateIssue() : validateUsage();
+    setError(validationError);
+    if (validationError) return;
+    setUsageMenuOpen(false);
+    setTreatment('');
+    setStep(step === 'details' ? 'usage' : 'review');
   }
 
   async function saveEntry() {
-    const validationError = validateDetails();
-    if (validationError) { setError(validationError); setStep('details'); return; }
+    if (isSaving) return;
+    const issueError = validateIssue();
+    const validationError = issueError || validateUsage();
+    if (validationError) { setError(validationError); setStep(issueError ? 'details' : 'usage'); return; }
     if (!treatment) { setError('Choose how the current tank balance should be handled.'); return; }
     if (treatment === 'not_yet_reflected' && currentAfterDeduction < 0) {
       setError('The current recorded tank stock is insufficient. Choose I’m not sure and reconcile the tank physically.');
@@ -493,29 +508,50 @@ export function MissingFuelEntryModal({ storage, assets, addedByLabel, onClose, 
     }
   }
 
+  const wizardRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (step === 'asset') return;
+    const dialog = wizardRef.current;
+    if (!dialog) return;
+    dialog.scrollTop = 0;
+    if (!error) dialog.querySelector('h3')?.focus({ preventScroll: true });
+  }, [step, error, saved]);
+
+  const inWizard = step !== 'asset' && !saved;
+  const metric = selectedAsset?.usageMetric;
+  const missingReading = draft.usageMetric === 'none';
+  const insufficient = treatment === 'not_yet_reflected' && currentAfterDeduction < 0;
   const footer = saved ? (
     <div className={`${styles.missingEntryFooter} ${styles.missingEntrySuccessFooter}`}>
-      <button type="button" className={`${styles.primaryButton} ${styles.backtrackPrimaryButton}`} onClick={onClose}>Done</button>
+      <button type="button" className={styles.primaryButton} onClick={onClose}>Done</button>
+    </div>
+  ) : step === 'asset' ? (
+    <div className={styles.missingEntryFooter} data-asset-choice-footer="true">
+      <button type="button" className={styles.secondaryButton} onClick={onClose}>Cancel</button>
     </div>
   ) : (
-    <div className={styles.missingEntryFooter} data-asset-choice-footer={step === 'asset' ? 'true' : undefined}>
-      <div className={styles.missingEntryFooterSecondary}>
-        {step !== 'asset' ? <button type="button" className={styles.secondaryButton} onClick={() => { setError(''); setUsageMenuOpen(false); setStep(step === 'review' ? 'details' : 'asset'); }} disabled={isSaving}>Back</button> : null}
-        <button type="button" className={styles.secondaryButton} onClick={onClose} disabled={isSaving}>Cancel</button>
-      </div>
-      {step === 'asset' ? null : step === 'details' ? <button type="button" className={`${styles.primaryButton} ${styles.backtrackPrimaryButton}`} onClick={reviewEntry}>Next</button> : <button type="button" className={`${styles.primaryButton} ${styles.backtrackPrimaryButton}`} onClick={() => void saveEntry()} disabled={isSaving}>{isSaving ? 'Saving...' : 'Done'}</button>}
+    <div className={styles.missingEntryFooter}>
+      <button type="button" className={styles.secondaryButton} disabled={isSaving} onClick={() => {
+        setError('');
+        setUsageMenuOpen(false);
+        setStep(step === 'review' ? 'usage' : step === 'usage' ? 'details' : 'asset');
+      }}>Back</button>
+      {step === 'review' ? (
+        <button type="button" className={styles.primaryButton} onClick={() => void saveEntry()}
+          disabled={isSaving || !treatment || insufficient}>{isSaving ? 'Saving...' : 'Save entry'}</button>
+      ) : <button type="button" className={styles.primaryButton} onClick={advance}>Next</button>}
     </div>
   );
 
   return (
     <div className={`${styles.fuelSlipFlowBackdrop} ${styles.desktopMissingEntryModal} ${styles.accountFuelBackdrop}`} data-website-overlay role="dialog" aria-modal="true" aria-labelledby="missing-fuel-title">
-      <div className={`${styles.missingEntryModal} ${saved ? styles.missingEntrySuccessModal : ''} ${styles.accountFuelModal} ${accountStyles.modalTheme} ${step === 'asset' && !saved ? pickerStyles.modal : ''}`} data-asset-choice-modal={step === 'asset' && !saved ? 'true' : undefined}>
+      <div ref={wizardRef} className={`${styles.missingEntryModal} ${inWizard ? styles.pastWizard : ''} ${saved ? styles.missingEntrySuccessModal : ''} ${styles.accountFuelModal} ${accountStyles.modalTheme} ${step === 'asset' && !saved ? pickerStyles.modal : ''}`} data-asset-choice-modal={step === 'asset' && !saved ? 'true' : undefined}>
         <header className={styles.missingEntryHeader} data-asset-choice-header={step === 'asset' && !saved ? 'true' : undefined}>
-          <div><h2 id="missing-fuel-title">Record past fuel use</h2><p>{selectedAsset?.title ?? 'Choose an asset'}</p></div>
+          <div><h2 id="missing-fuel-title">Record past fuel use</h2><p>{step === 'asset' ? 'Choose an asset' : selectedAsset?.title} • {storage.name}</p></div>
           <button type="button" className={`${styles.closeButton} ${styles.accountFuelClose} ${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`} onClick={onClose} disabled={isSaving} aria-label="Close missing fuel entry" data-modal-close="true"><span aria-hidden="true">×</span></button>
         </header>
 
-        <div className={step === 'asset' && !saved ? pickerStyles.contents : styles.missingEntryScrollBody}>
+        <div className={step === 'asset' && !saved ? pickerStyles.contents : inWizard ? styles.pastBody : styles.missingEntryScrollBody}>
           {saved ? (
             <section className={styles.missingEntrySuccess}>
               <span className={styles.successIcon}><CheckIcon /></span>
@@ -550,86 +586,140 @@ export function MissingFuelEntryModal({ storage, assets, addedByLabel, onClose, 
               ) : null}
 
               {step === 'details' && selectedAsset ? (
-                <section className={styles.missingDetailsStep}>
-                  <div className={styles.missingFormGrid}>
-                    <label><span>Fuel issue date *</span><DateInput value={draft.issueDate} max={johannesburgDate()} onValueChange={(value) => setDraft({ ...draft, issueDate: value })} /></label>
-                    <div className={`${styles.missingFormCard} ${styles.missingTimeField}`}>
-                      <div className={styles.missingTimeHeader}>
-                        <span>Fuel issue time</span>
-                        <label className={`${styles.missingInlineCheck} ${!draft.issueTimeRecorded ? styles.missingInlineCheckActive : ''}`}><input type="checkbox" checked={!draft.issueTimeRecorded} onChange={(event) => setDraft({ ...draft, issueTimeRecorded: !event.target.checked, issueTime: event.target.checked ? '' : draft.issueTime })} /><span>Time not recorded</span></label>
+                <section>
+                  <h3 tabIndex={-1}>Fuel issued</h3>
+                  <div className={styles.pastGrid}>
+                    <label>Date issued
+                      <DateInput aria-label="Date issued" value={draft.issueDate} max={johannesburgDate()} onValueChange={issueDate => setDraft({ ...draft, issueDate })} />
+                    </label>
+                    <div>
+                      <span>Time issued</span>
+                      <div className={styles.pastInput}>
+                        <IconBase><circle cx="12" cy="12" r="9" /><path d="M12 7v5l4 2" /></IconBase>
+                        {draft.issueTimeRecorded ? (
+                          <input type="time" autoFocus aria-label="Time issued" value={draft.issueTime} onChange={event => setDraft({ ...draft, issueTime: event.target.value })} />
+                        ) : (
+                          <button type="button" aria-label="Time issued, not recorded. Enter time" onClick={() => setDraft({ ...draft, issueTimeRecorded: true })}>
+                            Not recorded <ChevronDownIcon />
+                          </button>
+                        )}
                       </div>
-                      <div className={styles.missingTimeInputSlot}>
-                        {draft.issueTimeRecorded ? <input type="time" aria-label="Fuel issue time" value={draft.issueTime} onChange={(event) => setDraft({ ...draft, issueTime: event.target.value })} /> : null}
-                      </div>
+                      {draft.issueTimeRecorded && <button className={styles.pastLink} type="button" onClick={() => setDraft({ ...draft, issueTimeRecorded: false, issueTime: '' })}>Time not recorded</button>}
                     </div>
-                    <div className={`${styles.missingStaticField} ${styles.savedUsageField}`}><span>Saved usage</span><strong>{savedUsageText(selectedAsset)}</strong></div>
-                    <div className={`${styles.missingFormCard} ${styles.missingUsageField}`}>
-                      <span>Usage for this fuel issue</span>
-                      <div
-                        className={`${styles.backtrackUsageSelect} ${usageMenuOpen ? styles.backtrackUsageSelectOpen : ''}`}
-                        data-backtrack-usage-select="true"
-                        onBlur={(event) => {
-                          const nextTarget = event.relatedTarget instanceof Node ? event.relatedTarget : null;
-                          if (!nextTarget || !event.currentTarget.contains(nextTarget)) setUsageMenuOpen(false);
-                        }}
-                      >
-                        <button
-                          type="button"
-                          ref={usageButtonRef}
-                          className={`${styles.backtrackUsageSelectButton} ${usageMenuOpen ? styles.backtrackUsageSelectButtonOpen : ''}`}
-                          onClick={toggleUsageMenu}
-                          onKeyDown={handleUsageButtonKeyDown}
-                          disabled={usageOptions.length <= 1}
-                          aria-haspopup="listbox"
-                          aria-expanded={usageMenuOpen}
+                    <label>Litres issued
+                      <span className={styles.pastInput}><DropIcon />
+                        <input aria-label="Litres issued" type="number" min="0.001" step="0.001" value={draft.litres} onChange={event => setDraft({ ...draft, litres: event.target.value })} />
+                        <em>L</em>
+                      </span>
+                    </label>
+                    <div>
+                      {metric === 'both' ? (
+                        <div
+                          className={`${styles.backtrackUsageSelect} ${usageMenuOpen ? styles.backtrackUsageSelectOpen : ''}`}
+                          data-backtrack-usage-select="true"
+                          onBlur={(event) => {
+                            const nextTarget = event.relatedTarget instanceof Node ? event.relatedTarget : null;
+                            if (!(nextTarget instanceof Element && nextTarget.closest('[data-backtrack-usage-select="true"]'))) setUsageMenuOpen(false);
+                          }}
                         >
-                          <span>{selectedUsageOption?.label ?? 'Choose the saved usage type'}</span>
-                          <ChevronDownIcon />
-                        </button>
-                        {usageMenuOpen ? (
-                          <DropdownOverlay className={styles.backtrackUsageSelectMenu} role="listbox" aria-label="Usage for this fuel issue">
-                            {usageOptions.map((option, index) => {
-                              const isSelected = option.value === draft.usageMetric;
-                              return (
-                                <button
-                                  type="button"
-                                  key={option.value}
-                                  ref={(element) => { usageOptionRefs.current[index] = element; }}
-                                  className={`${styles.backtrackUsageOption} ${isSelected ? styles.backtrackUsageOptionActive : ''}`}
-                                  onClick={() => chooseUsageOption(option)}
-                                  onKeyDown={(event) => handleUsageOptionKeyDown(event, index)}
-                                  role="option"
-                                  aria-selected={isSelected}
-                                >
-                                  <span><strong>{option.label}</strong><small>{option.description}</small></span>
-                                  {isSelected ? <CheckIcon /> : null}
-                                </button>
-                              );
-                            })}
-                          </DropdownOverlay>
-                        ) : null}
+                          <button
+                            type="button"
+                            ref={usageButtonRef}
+                            className={`${styles.backtrackUsageSelectButton} ${usageMenuOpen ? styles.backtrackUsageSelectButtonOpen : ''}`}
+                            onClick={toggleUsageMenu}
+                            onKeyDown={handleUsageButtonKeyDown}
+                            disabled={usageOptions.length <= 1}
+                            aria-haspopup="listbox"
+                            aria-expanded={usageMenuOpen}
+                          >
+                            <span>{selectedUsageOption?.label ?? 'Choose the saved usage type'}</span>
+                            <ChevronDownIcon />
+                          </button>
+                          {usageMenuOpen ? (
+                            <DropdownOverlay data-backtrack-usage-select="true" className={styles.backtrackUsageSelectMenu} role="listbox" aria-label="Usage for this fuel issue">
+                              {usageOptions.map((option, index) => {
+                                const isSelected = option.value === draft.usageMetric;
+                                return (
+                                  <button
+                                    type="button"
+                                    key={option.value}
+                                    ref={(element) => { usageOptionRefs.current[index] = element; }}
+                                    className={`${styles.backtrackUsageOption} ${isSelected ? styles.backtrackUsageOptionActive : ''}`}
+                                    onClick={() => chooseUsageOption(option)}
+                                    onKeyDown={(event) => handleUsageOptionKeyDown(event, index)}
+                                    role="option"
+                                    aria-selected={isSelected}
+                                  >
+                                    <span><strong>{option.label}</strong><small>{option.description}</small></span>
+                                    {isSelected ? <CheckIcon /> : null}
+                                  </button>
+                                );
+                              })}
+                            </DropdownOverlay>
+                          ) : null}
+                        </div>
+                      ) : <span>{metric === 'hours' ? 'Engine hours' : metric === 'km' ? 'Odometer' : metric === 'percentage' ? 'Life worked' : 'Usage'} at refuelling</span>}
+                      <div className={styles.pastInput}>
+                        <GaugeIcon />
+                        <input aria-label="Reading at refuelling" type="number" min="0" max={draft.usageMetric === 'percentage' ? 100 : undefined}
+                          step="0.01" value={draft.usageReading} placeholder={missingReading ? 'Not recorded' : undefined} disabled={missingReading}
+                          onChange={event => setDraft({ ...draft, usageReading: event.target.value })} />
+                        <em>{usageUnit(draft.usageMetric)}</em>
                       </div>
-                      <small>{selectedUsageOption?.description}</small>
+                      <div className={styles.pastHint}>
+                        <span>Latest reading {savedUsageText(selectedAsset)}</span>
+                        {metric !== 'both' && metric !== 'none' && (
+                          <button type="button" className={styles.pastLink} aria-pressed={missingReading}
+                            onClick={() => setDraft({ ...draft, usageMetric: missingReading ? defaultMetric(selectedAsset) : 'none', usageReading: '' })}>
+                            {missingReading ? 'Enter reading' : 'Not recorded'}
+                          </button>
+                        )}
+                      </div>
                     </div>
-                    <label><span>{draft.usageMetric === 'none' ? 'Usage reading' : `${usageLabel(draft.usageMetric)} reading at the time *`}</span><div className={styles.inputWithSuffix}><input type="number" min="0" max={draft.usageMetric === 'percentage' ? '100' : undefined} step="0.01" value={draft.usageReading} disabled={draft.usageMetric === 'none'} onChange={(event) => setDraft({ ...draft, usageReading: event.target.value })} /><em>{usageUnit(draft.usageMetric)}</em></div></label>
-                    <label><span>Fuel percentage before *</span><div className={styles.inputWithSuffix}><input type="number" min="0" max="100" step="1" value={draft.assetFuelPercentBefore} onChange={(event) => setDraft({ ...draft, assetFuelPercentBefore: event.target.value })} /><em>%</em></div></label>
-                    <label><span>Litres issued *</span><div className={styles.inputWithSuffix}><input type="number" min="0.001" step="0.001" value={draft.litres} onChange={(event) => setDraft({ ...draft, litres: event.target.value })} /><em>L</em></div></label>
-                    <label><span>Fuel percentage after *</span><div className={styles.inputWithSuffix}><input type="number" min="0" max="100" step="1" value={draft.assetFuelPercentAfter} onChange={(event) => setDraft({ ...draft, assetFuelPercentAfter: event.target.value })} /><em>%</em></div></label>
-                    <label><span>Operator / manager *</span><input value={draft.operatorName} onChange={(event) => setDraft({ ...draft, operatorName: event.target.value })} placeholder="Name of operator or manager" /></label>
-                    <div className={styles.fuelWorkFieldGroup}><span>Specific activity *</span><FuelWorkField asset={selectedAsset} value={draft.activityText} onChange={value => setDraft({ ...draft, activityText: value })} /></div>
                   </div>
                 </section>
               ) : null}
-
-              {step === 'review' && selectedAsset ? (
-                <section className={styles.missingReviewStep}>
-                  <div className={styles.missingStepIntro}><h3>Reduce {storage.name}?</h3><p>Should {formatLitres(litres)} be deducted from the current tank balance?</p></div>
-                  <div className={styles.balanceTreatmentGrid}>
-                    <button type="button" aria-pressed={treatment === 'not_yet_reflected'} className={treatment === 'not_yet_reflected' ? styles.balanceTreatmentSelected : ''} onClick={() => { setTreatment('not_yet_reflected'); setError(''); }}><strong>Yes, reduce it</strong><span>Deduct {formatLitres(litres)} now.</span></button>
-                    <button type="button" aria-pressed={treatment === 'already_reflected'} className={treatment === 'already_reflected' ? styles.balanceTreatmentSelected : ''} onClick={() => { setTreatment('already_reflected'); setError(''); }}><strong>No, leave it</strong><span>The fuel is already reflected.</span></button>
-                    <button type="button" aria-pressed={treatment === 'not_sure'} className={treatment === 'not_sure' ? styles.balanceTreatmentSelected : ''} onClick={() => { setTreatment('not_sure'); setError(''); }}><strong>I’m not sure</strong><span>Flag the tank for a balance check.</span></button>
+              {step === 'usage' && selectedAsset ? (
+                <section>
+                  <h3 tabIndex={-1}>Fuel usage</h3>
+                  <div className={styles.pastGrid}>
+                    {(['assetFuelPercentBefore', 'assetFuelPercentAfter'] as const).map(key => (
+                      <label key={key}>Fuel level {key === 'assetFuelPercentBefore' ? 'before' : 'after'}
+                        <span className={styles.pastInput}><DropIcon />
+                          <input type="number" min="0" max="100" value={draft[key]} onChange={event => setDraft({ ...draft, [key]: event.target.value })} />
+                          <em>%</em>
+                        </span>
+                      </label>
+                    ))}
+                    <label>Operator or manager
+                      <span className={styles.pastInput}>
+                        <IconBase><circle cx="12" cy="7" r="4" /><path d="M4 21v-2a8 6 0 0 1 16 0v2Z" /></IconBase>
+                        <input value={draft.operatorName} onChange={event => setDraft({ ...draft, operatorName: event.target.value })} />
+                      </span>
+                    </label>
+                    <div>Specific activity
+                      <div className={styles.pastInput}>
+                        <IconBase><rect x="8" y="2" width="8" height="4" rx="1" /><path d="M8 4H5v17h14V4h-3M9 11h6M9 15h6" /></IconBase>
+                        <FuelWorkField dropdown asset={selectedAsset} value={draft.activityText} onChange={activityText => setDraft({ ...draft, activityText })} />
+                      </div>
+                    </div>
                   </div>
-                  {treatment === 'not_yet_reflected' ? <div className={currentAfterDeduction < 0 ? styles.balanceDeductionError : styles.balanceDeductionPreview}><div><span>Current recorded litres</span><strong>{formatLitres(storage.currentLitres)}</strong></div><div><span>Litres being deducted</span><strong>− {formatLitres(litres)}</strong></div><div><span>New recorded litres</span><strong>{formatLitres(currentAfterDeduction)}</strong></div>{currentAfterDeduction < 0 ? <p>Insufficient recorded stock. Select I’m not sure and reconcile physically.</p> : null}</div> : null}
+                </section>
+              ) : null}
+              {step === 'review' && selectedAsset ? (
+                <section>
+                  <h3 tabIndex={-1}>Deduct {formatLitres(litres)} from the tank balance?</h3>
+                  <div className={styles.pastChoices}>
+                    <button type="button" disabled={isSaving} aria-pressed={treatment === 'not_yet_reflected'} onClick={() => { setTreatment('not_yet_reflected'); setError(''); }}>Yes, deduct {formatLitres(litres)}</button>
+                    <button type="button" disabled={isSaving} aria-pressed={treatment === 'already_reflected'} onClick={() => { setTreatment('already_reflected'); setError(''); }}>No, already deducted</button>
+                  </div>
+                  <button type="button" disabled={isSaving} className={styles.pastLink} aria-pressed={treatment === 'not_sure'} onClick={() => { setTreatment('not_sure'); setError(''); }}>I’m not sure</button>
+                  <p className={styles.pastPreview} aria-live="polite">
+                    {insufficient ? 'Insufficient stock. Choose “I’m not sure” to flag the tank for a balance check.'
+                      : treatment === 'not_yet_reflected' ? <>Tank balance will change from {formatLitres(storage.currentLitres)} to <strong>{formatLitres(currentAfterDeduction)}</strong>.</>
+                      : treatment ? <>Tank balance will stay at <strong>{formatLitres(storage.currentLitres)}</strong>.{treatment === 'not_sure' && ' The tank will be flagged for a balance check.'}</>
+                      : <>Current tank balance <strong>{formatLitres(storage.currentLitres)}</strong>.</>}
+                  </p>
                 </section>
               ) : null}
             </>

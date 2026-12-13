@@ -185,3 +185,23 @@ details[open] > .disclosureHeading .chevron { transform: rotate(-45deg); }
 .insurancePrompts > * { padding:7px 12px; border-radius:12px; border:1px solid #e3ca93; background:#fff8e9; color:#704408; font:inherit; font-size:.9rem; font-weight:650; }
 .insurancePrompts button { cursor:pointer; }
 .insurancePrompts button:hover { background:#ffedc5; }
+.accountingNotice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem;
+  padding: .7rem 1rem;
+  border-radius: .8rem;
+  background: color-mix(in srgb, #d49420 15%, transparent);
+  font-weight: 650;
+}
+.accountingNotice span { flex: 1 1 12rem; }
+.accountingNotice button {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  text-decoration: underline;
+}
+.disclosure[open] > .compactFacts { margin-block-start: .45rem; }

@@ -79,6 +79,15 @@ export function accountingRows(row:ReportRow) {
     row['Depreciation method']==='Other' ? savedDetail(row['Method name']) || 'Other' : savedDetail(row['Depreciation method'])));
   const life=savedDetail(row['Useful life in years']);
   if (Object.hasOwn(row,'Useful life in years')) primary.push(fact('Useful life in years','Useful life','year',life && life+(Number(life)===1?' year':' years')));
+  const start=savedDetail(row['Depreciation start date']);
+  const earlyStart=Boolean(start && acquired && start<acquired && row['Early depreciation start']!=='Confirmed by accountant');
+  const missing=(key:string)=>Object.hasOwn(row,key) && !savedDetail(row[key]);
+  if (missing('Accounting treatment')) primary.unshift(fact('Accounting treatment','Accounting treatment','status'));
+  if (missing('Does depreciation apply?')) primary.push(fact('Does depreciation apply?','Depreciation status','calculator'));
+  const icons:Record<string,string>={
+    'Does depreciation apply?':'status','Annual rate (%)':'trend','Expected lifetime units':'usage','Unit of measure':'workingLife',
+    'Disposal reference':'registration','Accounting note':'registration','Purchase figure':'finance','Book figure status':'status',
+  };
   const extra = [
     'Does depreciation apply?','Available for use','Depreciation start date','Annual rate (%)','Expected lifetime units','Unit of measure',
     'Residual value','Purchase figure','Disposal date','Disposal proceeds','Disposal reference','Accounting note','Book figure status',
@@ -92,7 +101,12 @@ export function accountingRows(row:ReportRow) {
     if (bases[key]) value=amount(row,key,bases[key]);
     if (/date$|Available for use/.test(key)) value=licenceDisplayDate(value);
     if (key==='Annual rate (%)') value+='%';
-    return [fact(key,key,bases[key]?'finance':'info',value)];
+    const icon=bases[key] ? 'finance' : /date$|Available for use/.test(key) ? 'year' : icons[key] || 'info';
+    return [fact(key,key,icon,value)];
   });
-  return {purchase,primary,more};
+  const draft=more.filter(item=>item.key.startsWith('Draft '));
+  const showDraft=Boolean(money(row['Carrying amount']) && draft.length);
+  return {purchase,primary,earlyStart,draft:showDraft ? draft : [],
+    more:showDraft ? more.filter(item=>!draft.includes(item) && item.key!=='Book figure status') : more};
+
 }

@@ -222,7 +222,7 @@ test('shared report endpoint fixes the audience and enforces membership, downloa
   }
 });
 
-test('shared roles receive names only unless the owner explicitly includes insurance files',async()=>{
+test('shared roles receive names only unless the owner explicitly includes insurance or accounting files',async()=>{
   const taxonomy=[['Owner','ownership','invoice-proof-of-purchase'],['Dealer','finance','finance-statement'],['Insurer','insurance','insurance-policy'],['Financier','finance','finance-statement'],['Accountant','ownership','invoice-proof-of-purchase'],['Licence renewal partner','licence','licence-disc']];
   for(const [audience,category,documentType] of taxonomy) {
     const lead={details:{audience,documentIds:['selected']}};
@@ -233,7 +233,7 @@ test('shared roles receive names only unless the owner explicitly includes insur
       './register-share-documents':{embeddedShareDocuments:async()=>[]},
       './register-share-access':{registerShareAccess:async()=>{if(revoked)throw new Denied('revoked',403);return {audience,owner:'owner',user:{id:actor},lead,lock:async()=>{}}}},
       './guest-leads':{readLeadPage:async()=>lead},
-      './register-paperwork':policy,'./db':{getDb:()=>({connect:async()=>({release(){}}),query:async(sql,params)=>({rows:sql.includes('d.upload_id') && params[1]==='selected' && params[2]===id ? [{uploadId:'fixture',fileName:'policy.pdf'}] : params[1]==='recipient'?[{document_id:'uploaded'}]:[]})})},
+      './register-paperwork':policy,'./db':{getDb:()=>({connect:async()=>({release(){}}),query:async(sql,params)=>({rows:sql.includes('d.upload_id') && params[1]==='selected' && params[2]===id ? [{uploadId:'fixture',fileName:'policy.pdf',category,document_type:documentType}] : params[1]==='recipient'?[{document_id:'uploaded'}]:[]})})},
       './account-documents':{listAccountDocuments:async()=>documents,getAccountDocumentUploadReference:async()=>({uploadId:'fixture',fileName:'private-original.txt'})},
       './asset-register-uploads':{resolveAssetRegisterUploadBytes:async()=>({status:'ready',upload:{data:Buffer.from('document'),mimeType:'text/plain'}})},
       './shared-asset-contributions':{},'./sharing-foundation':{},'./shared-asset-activity':{},'./business-network':{},
@@ -247,12 +247,13 @@ test('shared roles receive names only unless the owner explicitly includes insur
     assert.equal((await open('selected')).status,404);
     assert.equal((await open('uploaded')).status,404);
     assert.equal((await open('later')).status,404);
-    if(audience==='Insurer'){
-      lead.details.insuranceFileAccess=true;
+    if(audience==='Insurer' || audience==='Accountant'){
+      const access=audience==='Insurer' ? 'insuranceFileAccess' : 'accountingFileAccess';
+      lead.details[access]=true;
       assert.equal(await (await open('selected')).text(),'document');
       assert.equal((await open('later')).status,404);
       assert.equal((await open('uploaded')).status,404);
-      lead.details.insuranceFileAccess=false;
+      lead.details[access]=false;
     }
     actor='another';assert.deepEqual((await (await open()).json()).documents.map(d=>d.id),['selected']);
     assert.equal((await open('uploaded')).status,404);
@@ -1310,6 +1311,10 @@ test('accounting card uses the applicable dated record and keeps draft VAT separ
   const card=accountantCard(recorded);
   assert.equal(card.value,'R 0');
   assert.equal(card.date,'No VAT · As at 30 Nov 2026');
+  assert.equal(accountingRows(recorded).draft.find(f=>f.key==='Draft carrying amount').value,'R 500 · Incl. VAT');
+  const early=project({start:'2025-01-02',acquisitionDate:'2026-01-01'});
+  assert.equal(accountingRows(early).earlyStart,true);
+  assert.equal(accountingRows({...early,'Early depreciation start':'Confirmed by accountant'}).earlyStart,false);
   assert.match(card.summary,/Fully depreciated · Still in use/);
   assert.doesNotMatch(accountantCard(project({carrying:'0'})).summary,/Fully depreciated/);
   assert.ok(accountingRows(recorded).more.some(fact=>fact.key==='Expected lifetime units' && fact.value==='5000'));

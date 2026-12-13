@@ -9,7 +9,7 @@ import media from '../asset-register/AssetMediaPanel.module.css';
 import styles from '../../app/documents/page.module.css';
 import wizard from '../AimWizardModal.module.css';
 
-export type PaperworkPreviewDocument = {id:string; name:string; fileName?:string; detail?:string; href?:string; file?:File; allowDownload?:boolean};
+export type PaperworkPreviewDocument = {id:string; name:string; fileName?:string; detail?:string; href?:string; downloadHref?:string; file?:File; allowDownload?:boolean};
 
 type Props = {
   documents?: PaperworkPreviewDocument[];
@@ -57,7 +57,8 @@ export default function PaperworkDocumentPicker({onBrowse, onFiles, label, disab
         <div className={media.document}>
           <span className={media.icon}><AssetActionIcon action="documents"/></span>
           <div className={media.documentInfo}><strong>{doc.name}</strong>{doc.detail && <small>{doc.detail}</small>}</div>
-          {doc.file ? <PendingDocumentPreviewButton className={media.open} file={doc.file}/> :
+          {doc.downloadHref ? <a className={media.open} href={doc.downloadHref} download>Download</a> :
+            doc.file ? <PendingDocumentPreviewButton className={media.open} file={doc.file}/> :
             doc.href && <SavedDocumentPreviewButton className={media.open} href={doc.href} name={doc.fileName || doc.name} allowDownload={doc.allowDownload}/>}
         </div>
       </div>}

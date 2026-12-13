@@ -1188,7 +1188,7 @@ function PaperworkEditor(props: EditorProps) {
         discardDestination();
       }}/>}
       {accountingBoard && chooseTreatment && <AccountingTreatmentDialog answers={record.saved} busy={sectionBlocked} error={record.error}
-        onClose={()=>{record.discardChange('treatment');record.discardChange('customTreatment');setChooseTreatment(false);}}
+        onClose={()=>{record.discardChange('treatment');record.discardChange('customTreatment');returnToOverview();}}
         onSave={(value,custom)=>{
           if (record.saved.treatment===value && (record.saved.customTreatment || '')===custom && !record.dirty) {
             returnToOverview();

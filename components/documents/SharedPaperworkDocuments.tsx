@@ -8,7 +8,7 @@ import {paperworkDocumentMatches, paperworkDocumentTypes} from '../../lib/paperw
 import PaperworkDocumentPicker from './PaperworkDocumentPicker';
 
 const DocumentUpload = dynamic(()=>import('../../app/documents/documents-client').then(module=>module.AssetDocumentUploadFlow));
-type SharedFile = {id:string; title:string; fileName?:string; documentType?:string|null; category?:string};
+type SharedFile = {downloadable?:boolean; id:string; title:string; fileName?:string; documentType?:string|null; category?:string};
 
 export default function SharedPaperworkDocuments({section, assetId, assetTitle, endpoint, canView, canUpload=true, specialist=false, onDocumentCount, onUploaded}: {
   section:PaperworkSection; assetId:string; assetTitle:string; endpoint:string; canView:boolean; canUpload?:boolean; allowDownload?:boolean; specialist?:boolean;
@@ -40,6 +40,7 @@ export default function SharedPaperworkDocuments({section, assetId, assetTitle, 
     return ()=>controller.abort();
   },[endpoint,canView,revision,section,onDocumentCount]);
   const files = canView && documents ? documents.map(doc=>({
+    downloadHref:section==='accounting' && doc.downloadable ? endpoint+'?id='+encodeURIComponent(doc.id) : undefined,
     id:doc.id, name:doc.title || doc.fileName || 'Document', fileName:doc.fileName, detail:getAccountDocumentTypeLabel(doc.documentType) || undefined,
   })) : [];
   return <>

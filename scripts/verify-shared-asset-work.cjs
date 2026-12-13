@@ -41,6 +41,7 @@ export default function Page(){const [action,setAction]=useState<'details'|'main
  await page.$$eval('button',nodes=>nodes.find(n=>n.textContent.trim().startsWith('Save to history')).click());
  await page.waitForFunction(()=>document.body.textContent.includes('Saved to the owner'));
  assert.equal(writes.length,2);assert.equal(writes[1].path,'/api/fixture-work/maintenance');assert.equal(writes[1].body.maintenanceType,'checkup');assert.equal(writes[1].body.completedUsage,120);assert.match(writes[1].body.completedNotes,/Checked brake lights/);assert.deepEqual(errors,[]);
+ assert.deepEqual(writes[1].body.maintenanceWork.flatMap(work=>work.items.map(item=>item.label)),['Checked brake lights']);
  console.log('PASS shared details and canonical completed maintenance flow');
  }finally{if(browser)await browser.close();if(server&&server.exitCode===null){server.kill('SIGTERM');await new Promise(resolve=>server.once('exit',resolve));}await fs.rm(fixture,{recursive:true,force:true});await fs.rm(path.join(root,'.next/types/app/business/shared-work-validation'),{recursive:true,force:true});}}
 main().catch(e=>{console.error(e);process.exitCode=1;});

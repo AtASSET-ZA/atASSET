@@ -537,17 +537,28 @@ h3:has(+ .overviewHeader > .taskHeader),
 .hubCard:is([data-state=pending],[data-state=review]) :is(small,strong,b) { color:var(--action-ink) !important; }
 .reviewMessage { margin:.25rem auto; color:var(--app-danger,#b42727); font-weight:700; }
 :global(html[data-app-theme="dark"]) .reviewMessage { color:#ffafaf; }
+/* Form inputs reserve box-shadow for their inset styling. Keep the ring
+   independent and partially inset so it survives clipped input wrappers. */
+@property --paperwork-opacity {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: .85;
+}
 @keyframes paperworkPulse {
-  0%,100% { box-shadow:0 0 0 0 transparent; }
-  35%,65% { box-shadow:0 0 0 6px var(--guidance-ring); }
+  0%,100% { --paperwork-opacity: .14; }
+  40%,60% { --paperwork-opacity: .9; }
+}
+:is(.hubCard,.paperworkCard,.sharedExpiry,.editor:not([data-overlay]) [data-guidance],.balanceCorrection [data-guidance])[data-guidance]:enabled:not(:focus,:active) {
+  --paperwork-color: 225 129 15;
+  outline: 8px solid rgb(var(--paperwork-color) / var(--paperwork-opacity, .85)) !important;
+  outline-offset: -4px !important;
+}
+:is(.hubCard,.paperworkCard,.sharedExpiry,.editor:not([data-overlay]) [data-guidance],.balanceCorrection [data-guidance])[data-guidance=review]:enabled:not(:focus,:active) {
+  --paperwork-color: 215 48 48;
 }
 @media (prefers-reduced-motion:no-preference) {
-  :is(.hubCard,.paperworkCard,.sharedExpiry,.editor [data-guidance])[data-guidance]:enabled:not(:focus,:active) {
-    --guidance-ring:rgb(225 129 15 / 45%);
-    animation:paperworkPulse 2.2s ease-in-out infinite;
-  }
-  :is(.hubCard,.paperworkCard,.editor [data-guidance])[data-guidance=review]:enabled:not(:focus,:active) {
-    --guidance-ring:rgb(215 48 48 / 43%);
+  :is(.hubCard,.paperworkCard,.sharedExpiry,.editor:not([data-overlay]) [data-guidance],.balanceCorrection [data-guidance])[data-guidance]:enabled:not(:focus,:active) {
+    animation:paperworkPulse 2s ease-in-out infinite;
   }
 }
 :global(html[data-app-theme="dark"]) .completionPercent { color: color-mix(in srgb, var(--action-ink, #24614a) 45%, white); }
@@ -838,5 +849,3 @@ h3:has(+ .overviewHeader > .taskHeader),
     background:transparent;
   }
 }
-
-.editor[data-overlay] [data-guidance] { animation:none !important; }

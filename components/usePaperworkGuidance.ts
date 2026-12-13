@@ -1,5 +1,5 @@
 'use client';
-import {useLayoutEffect,useRef,type RefObject} from 'react';
+import {useLayoutEffect,type RefObject} from 'react';
 import type {Answers} from '../lib/register-paperwork';
 import type {SectionSummary} from './PaperworkSectionOverview';
 
@@ -26,15 +26,9 @@ const candidates:Record<string,string[]>={
 
 export function usePaperworkGuidance(editor:RefObject<HTMLDivElement>,topic:string|undefined,
   detail:SectionSummary|undefined,answers:Answers,blocked:boolean) {
-  const touched=useRef(false);
-  const licence = topic==='Licence details' || topic==='Deregistration details' || topic==='license';
-  // Let the next applicable field take over as the user fills in a section.
-  const financeField=topic && ['Agreement details','Agreement terms','Security','Balance','Settlement','Security release'].includes(topic) ? detail?.field : undefined;
-  const insuranceField=topic==='Insurance' || topic==='Policy schedule' || topic==='Policy details' || topic==='Group cover' || topic==='Valuation, excess & premium' ? detail?.field : undefined;
-  useLayoutEffect(()=>{touched.current=false;},[topic,financeField,insuranceField]);
   useLayoutEffect(()=>{
     const root=editor.current;
-    if (!root || blocked || !topic || touched.current || !detail ||
+    if (!root || blocked || !topic || !detail ||
         (!detail.review && (detail.state==='complete' || detail.state==='optional'))) return;
     const fields=Array.from(root.querySelectorAll<HTMLElement>('template[data-question]'));
     const keys=detail.field ? [detail.field] : candidates[topic] || [];
@@ -46,18 +40,16 @@ export function usePaperworkGuidance(editor:RefObject<HTMLDivElement>,topic:stri
       if (!control || !control.getClientRects().length) continue;
       const value=control instanceof HTMLInputElement ? control.value : answers[key];
       if (!detail.field && value && !['unknown','Unknown','Unsure','To confirm'].includes(value)) continue;
-      const stop=()=>{touched.current=!licence;delete control.dataset.guidance;};
+      const stop=()=>{delete control.dataset.guidance;};
       const show=()=>{control.dataset.guidance=detail.review?'review':'pending';};
       if (control===document.activeElement) stop();
       else show();
-      if (licence) control.addEventListener('blur',show);
+      control.addEventListener('blur',show);
       control.addEventListener('focus',stop);
-      control.addEventListener('pointerdown',stop);
       return ()=>{
         delete control.dataset.guidance;
         control.removeEventListener('blur',show);
         control.removeEventListener('focus',stop);
-        control.removeEventListener('pointerdown',stop);
       };
     }
   });

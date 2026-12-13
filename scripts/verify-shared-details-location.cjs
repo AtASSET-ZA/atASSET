@@ -1,3 +1,4 @@
+const assertPulse = require('./assert-paperwork-pulse.cjs');
 const setVat = require('../tests/helpers/vat-switch.cjs');
 /* Real shared settings with fixture APIs; no production access or writes. */
 const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=require('node:path'),{spawn}=require('node:child_process'),puppeteer=require('puppeteer-core');
@@ -9,6 +10,7 @@ import Work from '../../../components/leads/SharedAssetWorkDialog';
 import Location from '../../../components/leads/SharedAssetLocationDialog';
 import RoleAssetActions from '../../../components/RoleAssetActions';
 import PartnerFinance from '../../../components/RegisterPaperworkDialog';
+import SharedPaperworkDialog from '../../../components/leads/SharedPaperworkDialog';
 import SharedStatement from '../../../components/leads/SharedStatementDialog';
 import OwnerPaperwork from '../../../components/AssetPaperworkFields';
 function OwnerFinance(){
@@ -20,6 +22,13 @@ function OwnerFinance(){
   } as React.ComponentProps<typeof OwnerPaperwork>}/>;
 }
 export default function Page(){const [action,setAction]=useState('');return <><button onClick={()=>setAction('statement')}>Partner balance</button>
+  <button onClick={()=>setAction('licence')}>Partner licence</button>
+  <button onClick={()=>setAction('accounting')}>Partner accounting</button>
+  {(action==='licence'||action==='accounting') && <SharedPaperworkDialog title="Sample tractor" assetId="sample"
+    endpoint="/api/asset-share-links/example/assets/sample" canUploadDocuments={false} canDownload={false}
+    {...(action==='licence' ? {initialLicenceTopic:'Licence details' as const} :
+      {accounting:{action:'accountingPaperwork'},initialAccountingTopic:'Acquisition details' as const})}
+    onClose={()=>setAction('')}/>}
   {action==='statement' && <SharedStatement vatIncluded title="Sample tractor" endpoint="/api/asset-share-links/example/assets/sample" onSaved={()=>{}} onClose={()=>setAction('')}/>}
   <button onClick={()=>setAction('release')}>Record security release</button>
   <button onClick={()=>setAction('finance-menu')}>Manage finance</button>
@@ -65,6 +74,14 @@ export default function Page(){const [action,setAction]=useState('');return <><b
    return r.respond({contentType:'application/json',body:JSON.stringify({version:String(policyWrites.length),answers:{...policy},allowedFields})});
  }
  if(u.pathname.endsWith('/role-paperwork')){
+   const action=u.searchParams.get('action');
+   if(action==='licence'||action==='accountingPaperwork'){
+     const licence=action==='licence';
+     return r.respond({contentType:'application/json',body:JSON.stringify({version:'1',
+       answers:licence ? {licenseStatus:'Licensed'} : {treatment:'Fixed asset'},
+       allowedFields:licence ? ['licenseStatus','licenseRegistrationNumber','licenseRenewalDate','engineNumber','type','registeredOwner','titleholder'] :
+         ['treatment','acquisitionDate','acquisitionCost','supplier','reference']})});
+   }
    const allowedFields={
      confirmStatus:['financeStatus','financeUseReason'],security:['pledged','securityPurpose','securityAmountBasis','securityAmount'],
      statement:['financeCurrentOutstandingExVat','balanceDate'],settlement:['settled'],release:['released']
@@ -122,6 +139,11 @@ export default function Page(){const [action,setAction]=useState('');return <><b
   await click(confirm || (label==='Finance type'?'Save type':'Save status'));await page.waitForSelector(card,{hidden:true});
  }
  await page.setViewport({width:1440,height:900});await page.goto('http://127.0.0.1:3043/business/shared-settings-validation',{waitUntil:'networkidle0',timeout:120000});
+ for(const section of ['licence','accounting']){
+   await click('Partner '+section);
+   await assertPulse(page,'shared-'+section);
+   await page.reload({waitUntil:'networkidle0'});
+ }
  await click('Details');
  await click('Paperwork');
  await click('Insurance');
@@ -225,6 +247,7 @@ export default function Page(){const [action,setAction]=useState('');return <><b
  const dayField=statement+' input[placeholder="DD/MM/YYYY"]';
  await page.waitForSelector(balanceField,{visible:true});
  assert.doesNotMatch(await page.$eval(statement,el=>el.innerText),/Settlement quote/);
+ await assertPulse(page,'shared-balance');
  assert.equal(await page.$eval(statement+' [aria-label="Balance on statement VAT"]',el=>el.getAttribute('aria-checked')),'true');
  await page.type(balanceField,'14375');
  await page.type(dayField,'01/12/2026');
@@ -288,6 +311,7 @@ export default function Page(){const [action,setAction]=useState('');return <><b
  const guided='[data-finance-slide] [data-guidance]';
  await page.waitForSelector('template[data-question="securityAmount"] + * input[data-guidance=pending]',{visible:true});
  assert.equal(await page.$$eval(guided,nodes=>nodes.length),1);
+ await assertPulse(page,'shared-finance');
  assert.equal(await page.$('[data-question="released"]'),null);
  await saveSection();
  assert.equal(writes.length,9,'Reviewing incomplete security does not write any values');
@@ -322,6 +346,7 @@ export default function Page(){const [action,setAction]=useState('');return <><b
    insuranceRenewalDate:'2099-01-01',scheduledAmount:'100000',vatBasis:'Including VAT'});
  await click('Partner insurance');
  await page.waitForSelector('[data-question="agriculturalMotorLevel"] + * button[data-guidance=pending]',{visible:true});
+ await assertPulse(page,'shared-insurance');
  assert.equal(await page.$$eval(guided,nodes=>nodes.length),1);
  await saveSection();
  assert.equal(policyWrites.length,2);

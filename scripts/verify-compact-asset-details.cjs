@@ -888,6 +888,7 @@ async function click(page, text) {
       assert.equal(header.next?.replace(/^Needs review · /,''),await page.$eval(board,el=>el.querySelector('button[data-next] small')?.textContent));
 
     }
+    const assertPulse = require('./assert-paperwork-pulse.cjs');
     const initialPolicy = insuranceAnswers;
     insuranceAnswers = {...initialPolicy,listing:'Individually',scheduledAmount:'700000',vatBasis:'Including VAT'};
     await openPaperwork();
@@ -951,6 +952,7 @@ async function click(page, text) {
     assert.equal(await page.$eval('[data-accounting-section="Value in your accounts"]',el=>el.dataset.state),'partial');
     await openAccounting('Acquisition details');
     await expectAccountingStep('Acquisition details');
+    await assertPulse(page,'owner-accounting');
     await checkPaperworkDatePicker(accountingFields);
     assert.ok(await page.$eval(accountingFields,el=>{
       const date=el.querySelector('[data-paperwork-date] input');
@@ -1190,6 +1192,7 @@ async function click(page, text) {
     await openSectionTile(page,'Licence details','licence');
     const highlighted='fieldset input[data-guidance="review"]';
     await page.waitForSelector(highlighted,{visible:true});
+    await assertPulse(page,'owner-licence');
     assert.equal(await page.$$eval('[data-asset-paperwork] [data-guidance]',els=>els.length),1);
     await page.focus(highlighted);
     assert.equal(await page.$(highlighted),null);
@@ -1291,6 +1294,11 @@ async function click(page, text) {
       },{},title);
     }
     await expectTaskTitle('What are the agreement details?');
+    await assertPulse(page,'owner-finance');
+    await page.$eval('[data-guidance]',field=>field.focus());
+    assert.equal(await page.$('[data-guidance]'),null);
+    await page.evaluate(()=>document.activeElement.blur());
+    await assertPulse(page,'owner-finance-after-blur');
     assert.doesNotMatch(await agreementForm(),/Schedule options|First scheduled payment|Revolving facility or overdraft|Balloon due date/i);
     assert.ok(await page.$eval('[data-finance-slide] [class*="agreementPayments"]',fields=>{
       const cards=Array.from(fields.children);
@@ -1721,6 +1729,7 @@ async function click(page, text) {
     await insuranceStatus('Insured');
     assert.ok((await tileNames()).includes('Policy schedule'));
     await openSectionTile(page,'Policy details','insurance');
+    await assertPulse(page,'owner-insurance');
     await checkPaperworkDatePicker('fieldset[aria-label="Policy details"]');
     await returnToOverview(page,'insurance');
     insuranceAnswers.listing='Unknown'; // A previously saved policy awaiting confirmation.

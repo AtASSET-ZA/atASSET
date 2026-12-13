@@ -5,6 +5,7 @@ import {purchaseInclVat} from '../lib/accounting-paperwork';
 import AssetNetAmountField from './asset-register/AssetNetAmountField';
 import {VatSwitch,type AssetVatBasis} from './asset-register/AssetVatPicker';
 import AssetChoiceCards from './asset-register/AssetChoiceCards';
+import {usePaperworkGuidance} from './usePaperworkGuidance';
 import DateInput from './DateInput';
 import ui from './AssetPaperworkFields.module.css';
 import styles from '../app/asset-register/page.module.css';
@@ -52,6 +53,12 @@ export function AgreementPayments({data,edits,change,initialBasis='Including VAT
 
 type SaveStatement = (version:string, statement:DatedPayment)=>Promise<void>;
 
+function StatementFields({children,field,review,busy}:{children:ReactNode; field?:string; review?:string; busy:boolean}) {
+  const editor=useRef<HTMLDivElement>(null);
+  usePaperworkGuidance(editor,'Balance',field ? {state:'partial',field,caption:'',review} : undefined,{},busy);
+  return <div ref={editor} className={ui.balanceCorrection}>{children}</div>;
+}
+
 export function StatementEditor({data,initialBasis,onSave,onClose,assetTitle}:{
   assetTitle?:string; data:Pick<RepaymentData,'statement'|'version'|'shared'>; initialBasis:AssetVatBasis; onSave:SaveStatement; onClose:()=>void;
 }) {
@@ -65,6 +72,7 @@ export function StatementEditor({data,initialBasis,onSave,onClose,assetTitle}:{
   const savedDay=original.statement.day;
   const minimum=financeDay(savedDay) && savedDay<=today ? savedDay : undefined;
   const dateIssue=statementDateIssue(entry.day,savedDay,today);
+  const field=!financeMoney(entry.amount) ? 'financeCurrentOutstandingExVat' : dateIssue ? 'balanceDate' : undefined;
   async function save() {
     if (saving.current) return;
     if (!financeMoney(entry.amount) || dateIssue) {
@@ -90,14 +98,16 @@ export function StatementEditor({data,initialBasis,onSave,onClose,assetTitle}:{
       <button type="button" className={styles.secondaryButton} disabled={busy} onClick={onClose}>Cancel</button>
       <button type="button" className={styles.primaryButton} disabled={busy} onClick={()=>void save()}>{busy ? 'Saving…' : 'Save balance'}</button>
     </>}>
-    <div className={ui.balanceCorrection}>
+    <StatementFields field={field} review={field==='balanceDate' && entry.day ? dateIssue : undefined} busy={busy}>
+      <template data-question="financeCurrentOutstandingExVat"/>
       <AssetNetAmountField className={`${ui.field} ${ui.fieldBox}`} inlineVat label="Balance on statement" placeholder="Enter amount"
         basis={basis} onBasisChange={setBasis} disabled={busy} value={entry.amount}
         onChange={amount=>{setEntry(current=>({...current,amount}));setError('');}}/>
+      <template data-question="balanceDate"/>
       <label className={`${ui.field} ${ui.fieldBox}`}><span>Statement date</span><DateInput aria-label="Statement date" value={entry.day}
         min={minimum} max={today} disabled={busy} onValueChange={day=>{setEntry(current=>({...current,day}));setError('');}}/></label>
       {error && <p role="alert">{error}</p>}
-    </div>
+    </StatementFields>
   </LeadActionDialog>,document.body);
 }
 

@@ -2656,7 +2656,7 @@ export default function AccountClient({
                 >
                   <span className={styles.discoveryCopy}>
                     <strong id="discovery-participation-label">Show my assets in Discovery</strong>
-                    <small id="discovery-participation-description">Only eligible assets in your own register appear.</small>
+                    <small id="discovery-participation-description">Only assets marked visible in Manage my assets will appear.</small>
                   </span>
                   <span
                     className={profileDraft.discoveryParticipationEnabled ? notificationStyles.on : notificationStyles.off}

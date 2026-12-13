@@ -1,0 +1,402 @@
+.tabs,
+.manage,
+.modal {
+  --paper: var(--app-surface, #fff);
+  --edge: var(--app-border, #d1dfdf);
+  color: var(--app-text, #093b31);
+  font-family: inherit;
+}
+.tabs,
+.tools,
+.row,
+.pause,
+.metrics button,
+.modal {
+  border: 1px solid var(--edge);
+  background: var(--paper);
+  border-radius: 1.15rem;
+  box-shadow: 0 5px 16px #10352c09;
+}
+.tabs {
+  display: flex;
+  padding: 0.28rem;
+  margin: 0 0 1.15rem;
+}
+.tabs button,
+.manage button,
+.manage input,
+.manage select {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.tabs button,
+.manage .toggle {
+  border: 0;
+  background: transparent;
+  font-weight: 750;
+}
+.tabs button {
+  flex: 1;
+  padding: 0.85rem 0.35rem;
+  border-radius: 0.92rem;
+}
+.tabs button:hover,
+.metrics button:hover {
+  box-shadow: inset 0 0 0 1px #589680;
+}
+.tabs button[aria-pressed="true"],
+.manage .primary {
+  background: linear-gradient(135deg, #106347, #03402f);
+  color: white;
+}
+.manage {
+  display: grid;
+  gap: 0.78rem;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.metrics,
+.tools,
+.choices {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+  margin-bottom: 0.35rem;
+}
+.metrics button,
+.pause {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 1rem 1.35rem;
+  font-weight: 750;
+  text-align: left;
+}
+.metrics button:first-child {
+  background: linear-gradient(110deg, #f9fffd, #def4e9);
+  color: #08432f;
+  border-color: #a9d6c0;
+}
+.metrics button:nth-child(2) {
+  background: linear-gradient(110deg, #fffbf3, #ffefca);
+  color: #734104;
+  border-color: #edcf97;
+}
+.metrics strong {
+  font-size: 1.55rem;
+}
+.tools {
+  grid-template-columns: 2fr 1fr 1fr;
+  padding: 0.65rem;
+}
+.tools select,
+.tools label {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  border-radius: 0.9rem;
+  border: 1px solid var(--edge);
+  padding: 0 1rem;
+  background: var(--paper);
+  min-width: 0;
+  min-height: 2.85rem;
+}
+.tools input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  cursor: text;
+}
+.tools select:disabled {
+  cursor: default;
+  opacity: 0.72;
+}
+.row,
+.head {
+  display: grid;
+  grid-template-columns: minmax(0, 2.1fr) minmax(0, 1.35fr) minmax(
+      10rem,
+      1fr
+    ) minmax(9rem, 0.72fr);
+  align-items: center;
+  gap: 0.9rem;
+  padding: 1rem 1.25rem;
+}
+.head {
+  padding-block: 0.2rem;
+  font-weight: 700;
+  font-size: 0.93rem;
+}
+.manage label,
+.toggle,
+.action,
+.primary {
+  display: flex;
+  align-items: center;
+  gap: 0.72rem;
+  cursor: pointer;
+}
+.manage input[type="checkbox"] {
+  width: 1.24rem;
+  height: 1.24rem;
+  flex: none;
+  margin: 0;
+  accent-color: #096146;
+}
+.row strong {
+  font-size: 1.2rem;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  font-weight: 800;
+}
+.row small {
+  display: block;
+  font-size: 0.92rem;
+  margin-top: 0.25rem;
+  font-weight: 550;
+  line-height: 1.45;
+}
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.tags span {
+  padding: 0.26rem 0.72rem;
+  border-radius: 2rem;
+  background: #dff5e7;
+  color: #0b462d;
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+.toggle {
+  justify-self: start;
+  padding: 0.4rem 0;
+  min-height: 2.6rem;
+}
+.toggle span {
+  background: #bdc5c7;
+  border-radius: 1rem;
+  padding: 0.2rem;
+  width: 3.05rem;
+  box-sizing: border-box;
+}
+.toggle span:before {
+  content: "";
+  display: block;
+  background: white;
+  width: 1.26rem;
+  height: 1.26rem;
+  border-radius: 50%;
+  box-shadow: 0 1px 4px #14383538;
+}
+.toggle[aria-checked="true"] span {
+  background: #09874b;
+}
+.toggle[aria-checked="true"] span:before {
+  margin-left: auto;
+}
+.manage .action,
+.manage .primary {
+  justify-content: center;
+  border: 1px solid #99bbdb;
+  font-weight: 700;
+  border-radius: 0.94rem;
+  padding: 0.62rem 1rem;
+  min-height: 2.8rem;
+}
+.manage .action {
+  background: linear-gradient(white, #edf5ff);
+  color: #0d365d;
+}
+.manage .primary {
+  border-color: #054932;
+}
+.action:hover,
+.primary:hover {
+  filter: brightness(0.95);
+}
+.modal {
+  width: min(32rem, calc(var(--website-design-vw, 1vw) * 94));
+  max-height: calc(var(--website-design-vh, 1dvh) * 90);
+  overflow: auto;
+  padding: 1.55rem;
+  margin: auto;
+}
+.modal::backdrop {
+  background: #092c257d;
+}
+.modal fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.modal h2,
+.modal h3 {
+  margin: 0 0 1rem;
+  overflow-wrap: anywhere;
+}
+.modal p {
+  font-weight: 500;
+  line-height: 1.52;
+  margin: 0 0 1rem;
+}
+.modal .toggle {
+  margin-bottom: 1rem;
+}
+.modal footer {
+  display: flex;
+  gap: 1rem;
+  justify-content: flex-end;
+  margin-top: 1.25rem;
+}
+.modal footer button {
+  min-width: 7rem;
+}
+.modal label {
+  font-weight: 700;
+  margin-bottom: 0.6rem;
+}
+.modal section {
+  border-top: 1px solid var(--edge);
+  padding: 1rem 0;
+}
+.choices {
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6rem;
+}
+@media (max-width: 900px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .tabs button,
+  :global(:where(html:not(:has([data-website-canvas])))) .metrics button {
+    font-size: 0.88rem;
+  }
+  :global(:where(html:not(:has([data-website-canvas])))) .metrics button {
+    padding: 0.75rem;
+  }
+  :global(:where(html:not(:has([data-website-canvas])))) .row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.45rem;
+  }
+  :global(:where(html:not(:has([data-website-canvas])))) .row > div {
+    grid-row: 2;
+    grid-column: 1;
+    padding-left: 2rem;
+  }
+  :global(:where(html:not(:has([data-website-canvas])))) .row > .toggle {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  :global(:where(html:not(:has([data-website-canvas])))) .head {
+    display: block;
+  }
+  :global(:where(html:not(:has([data-website-canvas])))) .head > span {
+    display: none;
+  }
+}
+@media (max-width: 600px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .tabs button {
+    font-size: 0.8rem;
+    line-height: 1.3;
+    padding: 0.58rem 0.1rem;
+  }
+  :global(:where(html:not(:has([data-website-canvas])))) .tabs {
+    margin-bottom: 0.75rem;
+  }
+  :global(:where(html:not(:has([data-website-canvas])))) .metrics,
+  :global(:where(html:not(:has([data-website-canvas])))) .tools {
+    gap: 0.4rem;
+    margin-bottom: 0;
+  }
+  :global(:where(html:not(:has([data-website-canvas])))) .metrics button {
+    flex-direction: column;
+    align-items: start;
+    padding: 0.65rem;
+    font-size: 0.8rem;
+    border-radius: 0.85rem;
+  }
+  :global(:where(html:not(:has([data-website-canvas])))) .tools {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  :global(:where(html:not(:has([data-website-canvas])))) .tools label {
+    grid-column: 1/-1;
+  }
+  :global(:where(html:not(:has([data-website-canvas])))) .tools select {
+    font-size: 0.85rem;
+    padding: 0.4rem;
+  }
+  :global(:where(html:not(:has([data-website-canvas])))) .row,
+  :global(:where(html:not(:has([data-website-canvas])))) .head {
+    padding: 0.8rem;
+  }
+  :global(:where(html:not(:has([data-website-canvas])))) .row label,
+  :global(:where(html:not(:has([data-website-canvas])))) .row > div {
+    grid-column: 1/-1;
+  }
+  :global(:where(html:not(:has([data-website-canvas])))) .row > .toggle {
+    grid-row: 3;
+    grid-column: 1;
+  }
+  :global(:where(html:not(:has([data-website-canvas])))) .row > div:has(.tags) {
+    padding-bottom: 0.4rem;
+  }
+  :global(:where(html:not(:has([data-website-canvas])))) .row > div:not(:has(.tags)) {
+    display: none;
+  }
+  :global(:where(html:not(:has([data-website-canvas])))) .row strong {
+    font-size: 1.05rem;
+  }
+  :global(:where(html:not(:has([data-website-canvas])))) .row small {
+    font-size: 0.83rem;
+  }
+  :global(:where(html:not(:has([data-website-canvas])))) .choices {
+    grid-template-columns: 1fr;
+  }
+  :global(:where(html:not(:has([data-website-canvas])))) .modal {
+    padding: 1rem;
+  }
+  :global(:where(html:not(:has([data-website-canvas])))) .pause {
+    flex-direction: column;
+  }
+}
+@media (max-width: 600px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .row > .action {
+    grid-column: 2;
+    grid-row: 3;
+  }
+}
+@media (max-width: 385px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .metrics button, :global(:where(html:not(:has([data-website-canvas])))) .tabs button {
+    padding-inline: .18rem;
+    font-size: .71rem;
+    overflow-wrap: anywhere;
+  }
+  :global(:where(html:not(:has([data-website-canvas])))) .row > .action, :global(:where(html:not(:has([data-website-canvas])))) .row > .toggle {
+    font-size: .8rem;
+    gap: .35rem;
+    padding-inline: .25rem;
+  }
+}
+@media (max-width: 385px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .tools select {
+    font-size: .77rem;
+    padding-inline: .2rem;
+  }
+  :global(:where(html:not(:has([data-website-canvas])))) .metrics button {
+    padding-inline: .4rem;
+  }
+}
+.modalHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+.modalHeader h2 {
+  margin: 0;
+  min-width: 0;
+}

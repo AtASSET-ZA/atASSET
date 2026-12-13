@@ -23,12 +23,15 @@ import leadStyles from "../leads/page.module.css";
 import native_mobileStyles from "../../components/manager/mobile.module.css";
 import styles from "./page.module.css";
 import native_dealerStyles from "../dealer/dealer.module.css";
+import ManageAssets, { InterestTags } from "./manage-assets";
+import manageStyles from "./manage.module.css";
 import RecentlyAdvertisedClient from "./recently-advertised-client";
 
 type EnquiryStatus = "pending" | "approved" | "temporarily_denied";
 type RenewalTiming = "overdue" | "next_30_days" | "next_6_months" | "later";
 
 type AssetDiscoveryAsset = {
+  interests?: string[];
   id: string;
   type: string;
   brand: string;
@@ -481,13 +484,15 @@ export default function AssetDiscoveryClient({
   dealerAppMode = false,
   ownerAppMode = false,
   initialOpenAssetId = "",
+  allowManagement = ownerAppMode,
   initialView = "discovery",
   allowRecentAdverts = true,
 }: {
   dealerAppMode?: boolean;
   ownerAppMode?: boolean;
   initialOpenAssetId?: string;
-  initialView?: "discovery" | "recently-advertised";
+  allowManagement?: boolean;
+  initialView?: "discovery" | "recently-advertised" | "manage";
   allowRecentAdverts?: boolean;
 } = {}) {
   const mobileStyles = useWebsiteStyles(native_mobileStyles, website_mobileStyles);
@@ -496,8 +501,9 @@ export default function AssetDiscoveryClient({
   const compactAppMode = dealerAppMode || ownerAppMode;
   const requestedOpenAssetId = cleanText(initialOpenAssetId);
   const [activeDiscoveryView, setActiveDiscoveryView] = useState<
-    "discovery" | "recently-advertised"
+    "discovery" | "recently-advertised" | "manage"
   >(
+    allowManagement && !requestedOpenAssetId && initialView === "manage" ? "manage" :
     allowRecentAdverts &&
       !requestedOpenAssetId &&
       initialView === "recently-advertised"
@@ -1246,7 +1252,7 @@ export default function AssetDiscoveryClient({
   }
 
   function changeDiscoveryView(
-    nextView: "discovery" | "recently-advertised",
+    nextView: "discovery" | "recently-advertised" | "manage",
   ) {
     if (nextView === "recently-advertised" && !allowRecentAdverts) return;
     setActiveDiscoveryView(nextView);
@@ -1256,9 +1262,11 @@ export default function AssetDiscoveryClient({
 
     if (!compactAppMode && typeof window !== "undefined") {
       const url = new URL(window.location.href);
-      if (nextView === "recently-advertised") {
+      url.searchParams.delete("openAsset");
+      if (nextView === "manage") {
+        url.searchParams.set("view", "manage");
+      } else if (nextView === "recently-advertised") {
         url.searchParams.set("view", "recently-advertised");
-        url.searchParams.delete("openAsset");
       } else {
         url.searchParams.delete("view");
       }
@@ -1272,10 +1280,12 @@ export default function AssetDiscoveryClient({
 
   function renderDiscoveryHeader() {
     const advertised = activeDiscoveryView === "recently-advertised";
-    return (
+    const managing = activeDiscoveryView === "manage";
+    return (<>
+
       <section className={compactAppMode ? `${mobileStyles.overviewIntro} ${styles.discoveryOverviewIntro}` : workspaceStyles.titlePanel}>
         <div className={styles.discoveryTitleRow}>
-          <PageHelpHeading enabled={!compactAppMode} topic={advertised ? "recentAdverts" : "discovery"}><h1>{compactAppMode ? "Discover assets" : advertised ? "Recently advertised" : "Discover Assets"}</h1></PageHelpHeading>
+          <PageHelpHeading enabled={!compactAppMode} topic={advertised ? "recentAdverts" : "discovery"}><h1>{compactAppMode && !managing ? "Discover assets" : "Discovery"}</h1></PageHelpHeading>
           {allowRecentAdverts && !compactAppMode ? (
             <WorkspaceViewSwitch
               label={advertised ? "Browse available assets" : "View recent Marketplace adverts"}
@@ -1283,12 +1293,20 @@ export default function AssetDiscoveryClient({
             />
           ) : null}
         </div>
-        {allowRecentAdverts && compactAppMode ? <nav className={styles.appBrowseTabs} aria-label="Discovery views">
-          <button type="button" aria-pressed={!advertised} onClick={() => changeDiscoveryView('discovery')}>Available assets</button>
-          <button type="button" aria-pressed={advertised} onClick={() => changeDiscoveryView('recently-advertised')}>Recent adverts</button>
-        </nav> : null}
       </section>
-    );
+      {allowRecentAdverts && <nav className={manageStyles.tabs} aria-label="Discovery views">
+        <button type="button" aria-pressed={!advertised && !managing} onClick={() => changeDiscoveryView("discovery")}>{compactAppMode ? "Available assets" : "Discover assets"}</button>
+        <button type="button" aria-pressed={advertised} onClick={() => changeDiscoveryView("recently-advertised")}>{compactAppMode ? "Recent adverts" : "Recently advertised"}</button>
+        {allowManagement && <button type="button" aria-pressed={managing} onClick={() => changeDiscoveryView("manage")}>Manage my assets</button>}
+      </nav>}
+    </>);
+  }
+
+  if (activeDiscoveryView === "manage" && allowManagement) {
+    return <section className={`${workspaceStyles.shell} ${styles.shell} ${compactAppMode ? styles.compactAppSurface : ""}`}>
+      {renderDiscoveryHeader()}
+      <ManageAssets />
+    </section>;
   }
 
   if (activeDiscoveryView === "recently-advertised" && allowRecentAdverts) {
@@ -1328,7 +1346,7 @@ export default function AssetDiscoveryClient({
             <h2 id="discovery-opt-in-title">Discover other owners’ assets</h2>
             <p className={styles.optInDescription}>
               Browse other owners’ equipment.
-              <strong>Your eligible assets will also be shared with other owners in Discovery.</strong>
+              <strong>Only assets marked visible in Manage my assets will appear in Discovery.</strong>
             </p>
             <p className={styles.optInPrivacy}>
               <SettingsDetailIcon name="lock" />
@@ -1647,6 +1665,7 @@ export default function AssetDiscoveryClient({
                       </span>
                     </div>
                     <h2>{assetDisplayName(asset)}</h2>
+                    <InterestTags values={asset.interests} />
                     <p className={styles.dealerAssetMeta}>
                       {(dealerAssetMeta(asset)).split(" • ").map((detail, index) => <span key={index}>{detail}</span>)}
                     </p>
@@ -1678,6 +1697,7 @@ export default function AssetDiscoveryClient({
                   <div className={leadStyles.clientPanelHeader}>
                     <div className={leadStyles.clientIdentity}>
                       <h3>{assetDisplayName(asset)}</h3>
+                      <InterestTags values={asset.interests} />
                       <strong className={leadStyles.leadAssetName}>
                         {dealerAssetMeta(asset)}
                       </strong>

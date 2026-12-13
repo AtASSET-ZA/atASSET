@@ -7,7 +7,6 @@ const stubs={
  'components/useWebsiteStyles':'exports.useWebsiteStyles=(native,website)=>window.compact?native:website;',
  'components/WebsitePortal':'exports.createPortal=(children)=>ReactDOM.createPortal(children,document.getElementById("aim4price-website-overlays"));',
  'components/DropdownOverlay':'exports.default=()=>null;',
- 'components/WorkspacePrimitives':'exports.workspaceStyles={};exports.WorkspaceTitlePanel=({title,children})=>React.createElement("header",null,React.createElement("h1",null,title),children);',
 
 };
 function cssModule(file){
@@ -48,7 +47,7 @@ const react=fs.readFileSync(path.join(path.dirname(require.resolve('react/packag
 const reactDOM=fs.readFileSync(path.join(path.dirname(require.resolve('react-dom/package.json')),'umd/react-dom.production.min.js'),'utf8');
 const appCode='const sources='+JSON.stringify(modules)+',cache={};'+
  'function require(name){if(name==="react")return React;if(name==="react-dom")return ReactDOM;if(name==="react/jsx-runtime")return {jsx:(type,props,key)=>React.createElement(type,{...props,key}),jsxs:(type,props,key)=>React.createElement(type,{...props,key}),Fragment:React.Fragment};if(cache[name])return cache[name].exports;const module={exports:{}};cache[name]=module;new Function("require","module","exports",sources[name])(require,module,module.exports);return module.exports;}'+
- 'const Component=require('+JSON.stringify(entry)+').default;ReactDOM.createRoot(document.getElementById("app")).render(React.createElement(Component,{dealerAppMode:window.compact&&!window.ownerApp,ownerAppMode:window.ownerApp}));';
+ 'const Component=require('+JSON.stringify(entry)+').default;ReactDOM.createRoot(document.getElementById("app")).render(React.createElement(Component,{dealerAppMode:window.compact&&!window.ownerApp,ownerAppMode:window.ownerApp,allowManagement:window.manage}));';
 const asset={id:'fixture-1',type:'Bakkies / LDVs',brand:'Toyota',model:'Hilux',year:'2023',usage:'140 676 km',condition:'Good',province:'Western Cape',renewalWindow:'',renewalTiming:null,enquiryId:null,enquiryStatus:null,requestAgainAtIso:null,approvedAtIso:null};
 const evidence=path.join(root,'.next/discovery-focus-validation');
 (async()=>{
@@ -57,6 +56,13 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
  try{
   const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
   let accountType='dealer', participationEnabled=true;
+  let management = false;
+  const listings = [
+    {...asset,id:'1',brand:'Berti',model:'EKR/S 220 mulcher',year:'',usage:'50% worked',condition:'Fair',visible:true,interests:['Hire','Contracting']},
+    {...asset,id:'2',visible:false,interests:[]},
+    {...asset,id:'3',brand:'Deutz',model:'85kW Genset',year:'2000',usage:'50% worked',visible:true,interests:['Hire','Purchase offers']},
+    {...asset,id:'4',brand:'2M',model:'Slasher',year:'',usage:'80% worked',visible:false,interests:[]},
+  ];
   let pagedResults = false;
   const access = () => ({
     accountType, canBrowse: accountType !== 'owner' || participationEnabled, canContact: accountType !== 'public',
@@ -69,6 +75,14 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
   await page.setRequestInterception(true);
   page.on('request',request=>{
    const url=request.url(),respond=body=>request.respond({contentType:'application/json',body:JSON.stringify(body)});
+   if(url.endsWith('/api/asset-discovery/manage')){
+    if(request.method()==='PATCH'){
+      const {ids,...changes}=JSON.parse(request.postData());
+      listings.filter(a=>ids.includes(a.id)).forEach(a=>Object.assign(a,changes));
+      return respond({ok:true});
+    }
+    return respond({assets:listings,participationEnabled:true,enquiries:[]});
+   }
    if(url.includes('/recently-advertised'))return respond({ok:true,canContactAdvertisers:true,adverts:[{...asset,id:'advert-1',title:'Toyota Hilux',area:'George, Western Cape',advertiserName:'Test advertiser',advertiserType:'business',status:'available',statusLabel:'Available',publishedAtIso:'2026-10-18T00:00:00Z',priceExVat:275000,imageUrl:'',imageUrls:[],marketplaceHref:null,contactEligible:false,description:'Saved advert details'}]});
    if(url.endsWith('/api/asset-discovery/participation') && request.method()==='PATCH'){
     participationEnabled=JSON.parse(request.postData()).enabled;
@@ -107,9 +121,38 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
    const layout = compact ? host : `<div data-website-canvas class="${canvasStyles.canvas}" style="zoom:${zoom}">${host}</div>`;
    await page.setContent('<style>*{box-sizing:border-box}body{margin:0;font-family:Arial,sans-serif;background:#eef5f0}#app{padding:24px}button{font:inherit}'+fontCSS+fs.readFileSync(path.join(root,'app/modal-close.css'),'utf8')+fs.readFileSync(path.join(root,'app/modal-scrollbars.css'),'utf8')+sheets.join('\n')+'</style>'+layout);
    await page.evaluate((compact,ownerApp)=>{window.compact=compact;window.ownerApp=ownerApp;},compact,compact&&accountType==='owner');
+   await page.evaluate(value=>{window.manage=value},management);
    await page.addScriptTag({content:react});await page.addScriptTag({content:reactDOM});await page.addScriptTag({content:appCode});
    await page.waitForSelector(access().canBrowse ? '[data-discovery-card] button[aria-expanded]' : '#discovery-opt-in-title');
   }
+  management=true;
+  accountType='owner';
+  for(const [width,compact] of [[1440,false],[390,true],[320,true]]){
+    await open(width,compact);
+    await page.click('nav[aria-label="Discovery views"] button:last-child');
+    const settings='button[aria-label="Settings for Toyota Hilux"]';
+    await page.waitForSelector(settings);
+    await page.screenshot({path:path.join(evidence,'manage-'+width+'.png'),fullPage:true});
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Management fits '+width);
+    await page.click(settings);
+    await page.waitForSelector('dialog[open]');
+    await page.click('dialog [role="switch"]');
+    await page.click('dialog input[type="checkbox"]');
+    await page.click('dialog footer button:last-child');
+    await page.waitForSelector('[aria-label="Discovery visibility for Toyota Hilux"][aria-checked="true"]');
+    assert.deepEqual(listings[1].interests,['Hire']);
+    await page.type('[aria-label="Search my assets"]','Hilux');
+    await page.click('input[type="checkbox"]:not([aria-label])');
+    await page.select('select[aria-label="Bulk actions"]','hide');
+    await page.waitForSelector('dialog[open]');
+    await page.click('dialog footer button:last-child');
+    await page.waitForSelector('[aria-label="Discovery visibility for Toyota Hilux"][aria-checked="false"]');
+    assert(listings[0].visible);
+    listings[1].interests=[];
+    console.log('PASS Discovery management at '+width);
+  }
+  management=false;
+  accountType='dealer';
   pagedResults = true;
   const pager = 'nav[aria-label="Asset Discovery pagination"]';
   for (const [width, compact] of [[1440, false], [320, true]]) {
@@ -148,7 +191,7 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
     participationEnabled=false;
     await open(width,compact,width===1920 ? 1.325 : 1);
     const panel=await page.$('section[aria-labelledby="discovery-opt-in-title"]');
-    assert.match(await panel.$eval('p strong',el=>el.innerText),/Your eligible assets will also be shared/);
+    assert.match(await panel.$eval('p strong',el=>el.innerText),/Only assets marked visible in Manage my assets/);
     const box=await panel.boundingBox();
     assert(box.x>=0 && box.x+box.width<=width+1, 'Opt-in card fits viewport');
     if (!compact) {

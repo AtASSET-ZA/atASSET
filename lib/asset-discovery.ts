@@ -1,3 +1,4 @@
+import type { ListingChange, Interest } from "./discovery-listing";
 import { basicAssetFamilySql, basicAssetUsageSql, basicAssetUsage } from './basic-asset-catalogue';
 import { ensureAccountProfileColumns } from "./account-profile";
 import { resolveAssetRegisterUploadBytes } from "./asset-register-uploads";
@@ -33,6 +34,7 @@ export type SafeAssetSummary = {
 };
 
 export type AssetDiscoveryAsset = SafeAssetSummary & {
+  interests?: Interest[];
   id: string;
   enquiryId: string | null;
   enquiryStatus: AssetDiscoveryEnquiryStatus | null;
@@ -77,6 +79,7 @@ export type PublicAssetDiscoveryAsset = Pick<
   SafeAssetSummary,
   "type" | "brand" | "model" | "year" | "usage" | "condition" | "province"
 > & {
+  interests: Interest[];
   id: string;
 };
 
@@ -147,6 +150,7 @@ export type AssetDiscoveryNotification = {
 };
 
 type AssetDiscoveryRow = {
+  interests?: Interest[];
   id: string;
   type_label: string | null;
   kind: string | null;
@@ -169,6 +173,7 @@ type AssetDiscoveryRow = {
 };
 
 type PublicAssetDiscoveryRow = {
+  interests?: Interest[];
   id: string;
   type_label: string | null;
   brand_name: string | null;
@@ -366,6 +371,10 @@ const PROVINCE_ABBREVIATION_SQL = `case lower(nullif(trim(owner.province), ''))
   when 'north west' then 'NW'
   else coalesce(owner.province, '')
 end`;
+const LISTED_SQL = `exists (select 1 from public.discovery_listings listing
+  where listing.asset_id = asset.id and listing.owner_id = asset.user_id and listing.visible)`;
+const INTERESTS_SQL = `(select listing.interests from public.discovery_listings listing
+  where listing.asset_id = asset.id and listing.owner_id = asset.user_id and listing.visible)`;
 // A business can host client registers under its own user ID. Only its primary register belongs to it.
 const DISCOVERY_REGISTER_SCOPE_SQL = `(
   owner.account_type = 'owner'
@@ -818,6 +827,7 @@ function safeSummary(
 
 function mapAsset(row: AssetDiscoveryRow): AssetDiscoveryAsset {
   return {
+    interests: row.interests ?? [],
     id: row.id,
     ...safeSummary(row),
     enquiryId: row.enquiry_id,
@@ -846,6 +856,7 @@ function mapPublicAsset(
         : "Unknown";
 
   return {
+    interests: row.interests ?? [],
     id: row.id,
     type: asText(row.type_label) || "Asset",
     brand: asText(row.brand_name) || "Unknown",
@@ -1222,6 +1233,7 @@ function baseAssetWhere(input: {
   const params: unknown[] = [input.viewerUserId];
   const where = [
     DISCOVERY_REGISTER_SCOPE_SQL,
+    LISTED_SQL,
     "owner.account_status = 'active'",
     "owner.discovery_participation_enabled = true",
     "coalesce(to_jsonb(asset)->>'lifecycle_state', 'active') = 'active'",
@@ -1294,6 +1306,8 @@ function basePublicAssetWhere(input: {
   const params: unknown[] = [];
   const where = [
     DISCOVERY_REGISTER_SCOPE_SQL,
+    `exists (select 1 from public.discovery_listings listing
+      where listing.asset_id = asset.id and listing.owner_id = asset.user_id and listing.visible and listing.public_preview)`,
     "owner.account_status = 'active'",
     "owner.discovery_participation_enabled = true",
     "coalesce(to_jsonb(asset)->>'lifecycle_state', 'active') = 'active'",
@@ -1444,6 +1458,7 @@ export async function listAssetDiscoveryAssets(input: {
 
   const listSql = `
     select
+      ${INTERESTS_SQL} as interests,
       asset.id::text,
       ${RESOLVED_ASSET_TYPE_SQL} as type_label,
       asset.kind,
@@ -1628,6 +1643,7 @@ export async function listPublicAssetDiscoveryAssets(input: {
   const assetRows = await db.query<PublicAssetDiscoveryRow>(
     `
       select
+        ${INTERESTS_SQL} as interests,
         asset.id::text,
         ${PUBLIC_ASSET_TYPE_SQL} as type_label,
         ${PUBLIC_ASSET_BRAND_SQL} as brand_name,
@@ -1732,6 +1748,7 @@ async function findSafeAssetForEnquiry(
         and ${DISCOVERY_REGISTER_SCOPE_SQL}
         and owner.account_status = 'active'
         and owner.discovery_participation_enabled = true
+        and ${LISTED_SQL}
         and $3 in ('owner', 'dealer')
         and ${DISCOVERY_ELIGIBILITY_SQL}
         and (not exists (
@@ -1836,7 +1853,9 @@ export async function createAssetDiscoveryEnquiry(input: {
         case when $4 = 'dealer' then $5 else '' end,
         now(),
         now()
-      where not exists (
+      where exists (select 1 from public.discovery_listings
+        where asset_id = $1::uuid and owner_id = $2 and visible for share)
+      and not exists (
         select 1
         from public.asset_discovery_enquiries blocked_enquiry
         where blocked_enquiry.asset_register_item_id = $1::uuid
@@ -1973,14 +1992,16 @@ async function resolveDiscoveryAssetAccess(input: {
     discovery_participation_enabled: boolean | null;
   }>(
     `
-      select discovery_participation_enabled
+      select discovery_participation_enabled and exists (
+        select 1 from public.discovery_listings where asset_id = $2::uuid and owner_id = $1 and visible
+      ) as discovery_participation_enabled
       from public.account_profiles
       where user_id = $1
         and account_type in ('owner', 'dealer', 'business')
         and account_status = 'active'
       limit 1
     `,
-    [input.asset.owner_user_id],
+    [input.asset.owner_user_id, input.asset.id],
   );
   const ownerParticipates = Boolean(
     ownerState.rows[0]?.discovery_participation_enabled,
@@ -2320,6 +2341,7 @@ function enquirySelectSql(whereClause: string): string {
     left join public.brands brand on brand.id = model.brand_id
     join public.account_profiles owner on owner.user_id = enquiry.owner_user_id
       and owner.user_id = asset.user_id and ${DISCOVERY_REGISTER_SCOPE_SQL}
+      and ${LISTED_SQL}
       and (owner.account_type = 'owner' or (${DISCOVERY_ELIGIBILITY_SQL}))
     join public.account_profiles requester on requester.user_id = enquiry.requester_user_id
     left join public."user" ownerUser on ownerUser.id = enquiry.owner_user_id
@@ -2452,7 +2474,7 @@ export async function updateAssetDiscoveryOwnerDecision(input: {
               select 1
               from public.account_profiles owner
               join public.asset_register_items asset on asset.user_id = owner.user_id
-              where owner.user_id = $2 and asset.id = candidate.asset_register_item_id
+              where owner.user_id = $2 and asset.id = candidate.asset_register_item_id and ${LISTED_SQL}
                 and ${DISCOVERY_REGISTER_SCOPE_SQL}
                 and owner.account_status = 'active'
                 and owner.discovery_participation_enabled = true
@@ -2506,7 +2528,7 @@ export async function updateAssetDiscoveryOwnerDecision(input: {
             select 1
             from public.account_profiles owner
             join public.asset_register_items asset on asset.user_id = owner.user_id
-            where owner.user_id = $2 and asset.id = candidate.asset_register_item_id
+            where owner.user_id = $2 and asset.id = candidate.asset_register_item_id and ${LISTED_SQL}
               and ${DISCOVERY_REGISTER_SCOPE_SQL}
               and owner.account_status = 'active'
               and owner.discovery_participation_enabled = true
@@ -2545,6 +2567,7 @@ export async function updateAssetDiscoveryOwnerDecision(input: {
 
 export async function listPendingAssetDiscoveryEnquiriesForOwner(
   ownerUserId: string,
+  allPending = false,
 ): Promise<AssetDiscoveryNotification[]> {
   await ensureAssetDiscoveryTables();
   const db = getDb();
@@ -2567,7 +2590,7 @@ export async function listPendingAssetDiscoveryEnquiriesForOwner(
            )
          )
        order by enquiry.created_at desc
-       limit 10`,
+       ${allPending ? "" : "limit 10"}`,
     ),
     [ownerUserId],
   );
@@ -2615,3 +2638,66 @@ export async function listRecentAssetDiscoveryEnquiriesForRequester(
 /** @deprecated Use listRecentAssetDiscoveryEnquiriesForRequester. */
 export const listRecentAssetDiscoveryEnquiriesForDealer =
   listRecentAssetDiscoveryEnquiriesForRequester;
+
+const OWN_DISCOVERY_ASSETS = `
+  from public.asset_register_items asset
+  join public.account_profiles owner on owner.user_id = asset.user_id
+  left join public.equipment_families family on family.id = asset.equipment_family_id
+  left join public.equipment_models model on model.id = asset.equipment_model_id
+  left join public.brands brand on brand.id = model.brand_id
+  left join public.discovery_listings listing on listing.asset_id = asset.id and listing.owner_id = asset.user_id
+  where asset.user_id = $1 and owner.account_status = 'active'
+    and ${DISCOVERY_REGISTER_SCOPE_SQL} and ${DISCOVERY_ELIGIBILITY_SQL}`;
+
+export async function ownDiscoveryAssets(userId: string) {
+  const result = await getDb().query<AssetDiscoveryRow & { visible: boolean; public_preview:boolean }>(`
+    select asset.id::text, asset.kind, asset.year_model, asset.typed_model_name,
+      asset.hours, asset.life_worked_percent, asset.condition, owner.province,
+      asset.selected_method, asset.depreciation_method_used,
+      ${RESOLVED_ASSET_TYPE_SQL} as type_label,
+      ${RESOLVED_ASSET_BRAND_SQL} as brand_name,
+      ${RESOLVED_ASSET_MODEL_SQL} as model_name,
+      ${ASSET_SPECS_JSON_SQL} as specs_json,
+      coalesce(${BASIC_ASSET_USAGE_SQL}, family.usage_metric_type) as family_usage_metric_type,
+      coalesce(listing.visible,false) as visible, listing.public_preview, listing.interests
+    ${OWN_DISCOVERY_ASSETS}
+    order by brand_name, model_name, asset.id`, [userId]);
+  return result.rows.map(row => ({
+    ...safeSummary(row), id: row.id, visible: row.visible, publicPreview: Boolean(row.public_preview), interests: row.interests ?? [],
+  }));
+}
+
+// Reject the entire selection when any asset is stale, hosted or belongs to someone else.
+export async function changeDiscoveryListings(userId: string, change: ListingChange) {
+  await ensureAssetDiscoveryTables();
+  const result = await getDb().query(`
+    with eligible as (
+      select asset.id, coalesce($3::boolean, listing.visible, false) as visible,
+        coalesce($5::boolean, listing.public_preview, false) as public_preview,
+        coalesce($4::text[], listing.interests, '{}'::text[]) as interests
+      ${OWN_DISCOVERY_ASSETS}
+        and asset.id = any($2::uuid[])
+        and ($3 is not true or owner.discovery_participation_enabled)
+      order by asset.id for update of asset
+    ), changed as (
+      insert into public.discovery_listings (asset_id,owner_id,visible,interests,public_preview)
+      select id,$1,visible,interests,public_preview from eligible
+      where (select count(*) from eligible) = cardinality($2::uuid[])
+      on conflict (asset_id) do update set
+        owner_id = excluded.owner_id,
+        public_preview = case when discovery_listings.owner_id = $1
+          then coalesce($5,discovery_listings.public_preview) else excluded.public_preview end,
+        visible = case when discovery_listings.owner_id = $1
+          then coalesce($3,discovery_listings.visible) else excluded.visible end,
+        interests = case when discovery_listings.owner_id = $1
+          then coalesce($4,discovery_listings.interests) else excluded.interests end
+      returning asset_id, visible
+    ), revoked as (
+      update public.asset_discovery_enquiries e
+      set status = 'revoked', approved_at = null, updated_at = now()
+      from changed where not changed.visible and e.owner_user_id = $1
+        and e.asset_register_item_id = changed.asset_id and e.status in ('pending','approved')
+    )
+    select asset_id from changed`, [userId, change.ids, change.visible ?? null, change.interests ?? null, change.publicPreview ?? null]);
+  return result.rows.length === change.ids.length;
+}

@@ -194,3 +194,60 @@ test('insurance reviews keep progress below 100% until the issue is resolved',()
   const old={...a,assetGroupAmount:'5001',insuranceRenewalDate:'2020-02-02'};
   assert.equal(insuranceChangeIssue(old,{...old,insuranceNote:'Keep for later'}),'');
 });
+
+test('accounting reviews dates and refuses zero rates or usage while allowing a partial record',()=>{
+  const {accountingTile}=load('components/accounting-paperwork-overview.ts');
+  const a={treatment:'Fixed asset',depreciates:'Yes',start:'2026-01-08',available:'2025-01-01',acquisitionDate:'2026-01-08'};
+  assert.equal(accountingReview('Depreciation setup',a).field,'available');
+  for(const [method,key] of [['Diminishing balance','depreciationRate'],['Units of production','estimatedUnits']]) {
+    assert.throws(()=>validateAnswers('accounting',{[key]:'0.00'}),/greater than zero/);
+    assert.equal(validateAnswers('accounting',{[key]:''})[key],'');
+    assert.equal(accountingTile('Depreciation terms',{...a,method,[key]:'0',unitName:'hours'},{}).state,'partial');
+  }
+});
+
+test('diminishing balance compounds by service year, prorates and respects the residual floor',()=>{
+  const {bookEstimate}=load('lib/straight-line-estimate.ts');
+  const a={acquisitionCost:'100000',vatBasis:'No VAT',method:'Diminishing balance',depreciationRate:'20',start:'2024-01-01',residual:'60000',residualVat:'No VAT'};
+  assert.equal(bookEstimate(a,'2024-07-01').carrying,'90000.00');
+  assert.equal(bookEstimate(a,'2025-12-31').carrying,'64000.00');
+  assert.equal(bookEstimate(a,'2026-12-31').accumulated,'40000.00');
+  assert.match(bookEstimate({...a,depreciationRate:'0'},'2026-12-31').message,/annual rate/);
+});
+
+test('replacement gaps match between owner and shared insurance without assuming undisclosed values',()=>{
+  const {insuranceCard}=load('lib/shared-insurance-card.ts');
+  const a={insuranceStatus:'Insured',listing:'Individually',basis:'Replacement value',scheduledAmount:'115000',vatBasis:'Including VAT'};
+  const tile=insuranceTile('Sum insured',a,true,{replacementPriceExVat:130000});
+  assert.match(tile.review,/30\s000 below/);
+  assert.equal(insuranceTile('Sum insured',a,true,{}).review,undefined);
+  const row={Status:'Insured','How is it listed?':a.listing,'Valuation basis':a.basis,'Scheduled amount VAT basis':a.vatBasis,'Individual sum insured excl. VAT':100000,'Replacement value excl. VAT':130000};
+  assert.ok(insuranceCard(row).prompts.some(p=>p.label===tile.review));
+  assert.ok(!insuranceCard({...row,'Cover terms · Fire':'Specific limit'}).prompts.some(p=>p.label===tile.review));
+});
+
+test('licence alerts advance only at the next reminder stage after dismissal',()=>{
+  const {buildAssetLicenseRenewalAlert:alert}=load('lib/asset-license-renewal.ts',{'./db':{},'./asset-registers':{}});
+  const expiry='2026-11-01',asset={id:'a',kind:'vehicle',isLicensed:true,specsJson:{licenseRenewalDate:expiry}};
+  const before=n=>new Date(Date.parse(expiry)-n*86400000).toISOString().slice(0,10);
+  assert.equal(alert(asset,null,before(61)),null);
+  const ids=new Set();
+  for(const n of [60,30,14,7,0]) {
+    ids.add(alert(asset,expiry,before(n),before(n+1)).id);
+    assert.equal(alert(asset,expiry,before(n-1),before(n)),null);
+  }
+  assert.equal(ids.size,5);
+  const {licenceDuplicates}=load('lib/licence-share-readiness.ts');
+  assert.deepEqual(licenceDuplicates([{registration:'CA 12-3'},{registration:'ca123',serial:'a-12'},{serial:'A12'},{}]),
+    ['registration number','registration number and serial / VIN','serial / VIN','']);
+});
+
+test('finance separates accrued interest and counts only future scheduled instalments',()=>{
+  const {remainingInstalments,estimateBalance,projectionIssue}=load('lib/finance-repayments.ts');
+  const plan={start:'2026-01-01',due:'2026-02-01',frequency:'Monthly',term:'12',end:'',balloon:'0',balloonDate:'',dated:[],rate:'10',original:'36500',instalment:'3200',description:'',revolving:false};
+  const data={plan,statement:{day:'',amount:''},firstDueConfirmed:true};
+  assert.deepEqual(estimateBalance(data,'2026-01-11',true).split,{capital:'36500.00',interest:'100.00'});
+  assert.equal(remainingInstalments(plan,'2026-02-01'),11);
+  assert.equal(estimateBalance({...data,statement:{day:'2026-01-02',amount:'30000'}},'2026-01-11',true).split,undefined);
+  assert.match(projectionIssue({...plan,balloon:'100',balloonDate:'2027-02-01'}),/balloon/);
+});

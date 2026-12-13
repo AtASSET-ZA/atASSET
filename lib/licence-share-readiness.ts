@@ -86,6 +86,19 @@ export function licenceShareMissingDetails(asset: LicenceAsset): string[] {
   return missing;
 }
 
+// Only compare identifiers already visible in this register or share.
+export function licenceDuplicates(rows:{registration?:string;serial?:string}[]) {
+  const clean=(value='')=>value.toUpperCase().replace(/[\s-]/g,'');
+  const keys=rows.map(row=>[clean(row.registration),clean(row.serial)]);
+  const counts=[new Map<string,number>(),new Map<string,number>()];
+  for (const pair of keys) pair.forEach((key,i)=>{
+    if (key && !['N/A','UNKNOWN','NOTAVAILABLE','NOTRECORDED','NONE'].includes(key))
+      counts[i].set(key,(counts[i].get(key) || 0)+1);
+  });
+  return keys.map(([reg,serial])=>[(counts[0].get(reg) || 0)>1 && 'registration number',
+    (counts[1].get(serial) || 0)>1 && 'serial / VIN'].filter(Boolean).join(' and '));
+}
+
 export function licenceDiscExpired(expiry: string, date = new Date().toLocaleDateString('en-CA',{timeZone:'Africa/Johannesburg'})) {
   const parsed = new Date(expiry+'T00:00:00Z');
   return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0,10) === expiry && expiry < date;

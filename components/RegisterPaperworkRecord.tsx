@@ -74,12 +74,17 @@ export function usePaperworkRecord(endpoint: string | undefined, section: Paperw
     delete baseline.policyPremium;
     delete baseline.policyPremiumPeriod;
   }
+  // Confirmation belongs to a date pair. Reconfirming the same option on new dates is a new edit.
+  if (section==='accounting' && ['start','acquisitionDate'].some(k=>k in edits && edits[k]!==baseline[k]))
+    delete baseline.earlyStartConfirmed;
   const answers = {...baseline,...edits};
   const changes = Object.fromEntries(Object.entries(edits).filter(([key,value])=>value!==(baseline[key] ?? '')));
 
   function change(key: string, value: string) {
     setEdits(previous => {
       const next = {...previous,[key]:value};
+      if (section==='accounting' && (key==='start' || key==='acquisitionDate') &&
+          value!==(previous[key] ?? record?.answers[key] ?? '')) delete next.earlyStartConfirmed;
       if (section==='insurance' && (key==='insurancePolicyNumber' || key==='insuranceInsurerName')) {
         const before = insurancePolicyKey({...record?.answers,...previous});
         if (before && before!==insurancePolicyKey({...record?.answers,...next})) {

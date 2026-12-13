@@ -80,6 +80,8 @@ export function accountingRows(row:ReportRow) {
   const life=savedDetail(row['Useful life in years']);
   if (Object.hasOwn(row,'Useful life in years')) primary.push(fact('Useful life in years','Useful life','year',life && life+(Number(life)===1?' year':' years')));
   const start=savedDetail(row['Depreciation start date']);
+  const available=savedDetail(row['Available for use']);
+  const earlyAvailability=Boolean(available && acquired && available<acquired);
   const earlyStart=Boolean(start && acquired && start<acquired && row['Early depreciation start']!=='Confirmed by accountant');
   const missing=(key:string)=>Object.hasOwn(row,key) && !savedDetail(row[key]);
   if (missing('Accounting treatment')) primary.unshift(fact('Accounting treatment','Accounting treatment','status'));
@@ -106,7 +108,7 @@ export function accountingRows(row:ReportRow) {
   });
   const draft=more.filter(item=>item.key.startsWith('Draft '));
   const showDraft=Boolean(money(row['Carrying amount']) && draft.length);
-  return {purchase,primary,earlyStart,draft:showDraft ? draft : [],
+  return {purchase,primary,earlyStart,earlyAvailability,draft:showDraft ? draft : [],
     more:showDraft ? more.filter(item=>!draft.includes(item) && item.key!=='Book figure status') : more};
 
 }

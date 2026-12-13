@@ -79,8 +79,8 @@ export default function AccountantAssetFacts({row,actions,onEdit}: {
     </div>
     {rows.primary.filter(fact=>fact.icon==='finance').map(amount)}
     {rows.draft.map(amount)}
-    {rows.earlyStart && <div className={styles.accountingNotice}>
-      <AssetDetailIcon kind="alert"/><span>Depreciation starts before acquisition.</span>
+    {(rows.earlyStart || rows.earlyAvailability) && <div className={styles.accountingNotice}>
+      <AssetDetailIcon kind="alert"/><span>{rows.earlyStart ? 'Depreciation starts before acquisition.' : 'Ready for use before acquisition.'}</span>
       {editAcquisition && <button type="button" onClick={e=>onEdit({action:'accountingPaperwork',accountingTopic:'Acquisition details'},e.currentTarget)}>Edit acquisition date</button>}
       {reviewDates && <button type="button" onClick={e=>onEdit({action:'accountingPaperwork',accountingTopic:'Depreciation setup'},e.currentTarget)}>Review dates</button>}
     </div>}

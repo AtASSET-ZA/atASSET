@@ -240,6 +240,8 @@ export function validateAnswers(section: PaperworkSection, input: unknown): Answ
       !Number.isFinite(Date.parse(value)) || new Date(value).toISOString().slice(0,10) !== value)) throw Error('Enter a valid '+field.label+'.');
     const numericFormat=key==='financeInterestRatePercent' ? /^\d{1,4}(\.\d{1,4})?$/ : /^\d{1,12}(\.\d{1,2})?$/;
     if (value && (field.type === 'money' || field.type === 'number') && !numericFormat.test(value)) throw Error('Enter a valid '+field.label+'.');
+    if (value && Number(value) <= 0 && (key==='depreciationRate' || key==='estimatedUnits'))
+      throw new PaperworkValidationError(key==='depreciationRate' ? 'Enter an annual rate greater than zero.' : 'Enter expected lifetime usage greater than zero.');
     if (key === 'life' && value && Number(value) <= 0) throw new PaperworkValidationError('Enter a useful life greater than zero.');
     if (key === 'financeTermMonths' && value && !/^\d+$/.test(value)) throw Error('Enter the term in whole months.');
     result[key] = value;

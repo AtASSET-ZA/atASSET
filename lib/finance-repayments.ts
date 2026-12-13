@@ -104,6 +104,11 @@ export function nextScheduledDay(p:RepaymentPlan,on:string) {
 export function projectionIssue(p:RepaymentPlan) {
   if (p.balloonDate && !Number(p.balloon)) return 'Confirm the balloon amount.';
   const maturity=agreementEndFromTerm(p.start,p.term);
+  const end=p.end || maturity;
+  if (end && p.balloonDate && p.balloonDate>end) return 'The balloon payment falls after the agreement ends.';
+  if (end && !isDated(p.frequency) && p.due && p.due>end) return 'The first repayment falls after the agreement ends.';
+  if (isDated(p.frequency) && p.dated.some(r=>(p.start && r.day<p.start) || (end && r.day>end)))
+    return 'Check repayments outside the agreement dates.';
   if (p.end && maturity && maturity.slice(0,7)!==p.end.slice(0,7))
     return 'The agreement end month differs from the repayment term.';
   return '';
@@ -143,6 +148,7 @@ function loanLedger(original:string,rate:string,from:number) {
       interest=Math.round(interest)-applied;
       principal=Math.max(0,principal-(payment-applied));
     },
+    principal() { return principal; },
     balance(time:number) {
       accrue(time);
       return principal+Math.round(interest);
@@ -217,14 +223,30 @@ export function instalmentProposal(plan:RepaymentPlan,frequency=plan.frequency |
 }
 
 export function monthlyInstalmentToReview(data:RepaymentData) {
-  if (projectionIssue(data.plan) || data.plan.revolving || (data.plan.frequency && data.plan.frequency!=='Monthly')) return null;
+  if (projectionIssue({...data.plan,due:''}) || data.plan.revolving || (data.plan.frequency && data.plan.frequency!=='Monthly')) return null;
   const proposal=monthlyInstalmentProposal(data.plan);
   if (!proposal || (data.firstDueConfirmed && data.plan.due===proposal.due && Number(data.plan.instalment)===Number(proposal.instalment))) return null;
   return proposal;
 }
 
-type Result = {amount:string; source:string} | {issue:string};
-export function estimateBalance(data:Pick<RepaymentData,'plan'|'statement'|'firstDueConfirmed'>,asAt:string):Result {
+// Count scheduled instalments after the selected day. A separate balloon is not an instalment.
+export function remainingInstalments(plan:RepaymentPlan, day:string) {
+  if (!financeDay(day) || plan.revolving || scheduleIssue(plan) || projectionIssue(plan)) return;
+  if (isDated(plan.frequency)) return plan.dated.filter(r=>r.day>day).length;
+  const end=plan.end || agreementEndFromTerm(plan.start,plan.term);
+  if (!financeDay(end) || !financeDay(plan.due) || !plan.frequency || !Number(plan.instalment)) return;
+  const anchor=Date.parse(plan.due), from=Date.parse(day), last=Date.parse(end);
+  if (last-anchor>36600*dayMs) return;
+  let count=0;
+  for (let i=firstIndex(anchor,plan.frequency,from); ; i++) {
+    const due=regularDue(anchor,plan.frequency,i);
+    if (due>last) return count;
+    if (due>from) count++;
+  }
+}
+
+type Result = {amount:string; source:string; split?:{capital:string;interest:string}} | {issue:string};
+export function estimateBalance(data:Pick<RepaymentData,'plan'|'statement'|'firstDueConfirmed'>,asAt:string,showSplit=false):Result {
   const p=data.plan;
   if (p.revolving) return {issue:'Use a lender statement for a revolving facility or overdraft.'};
   if (!financeDay(asAt)) return {issue:'Choose a valid balance date.'};
@@ -272,7 +294,10 @@ export function estimateBalance(data:Pick<RepaymentData,'plan'|'statement'|'firs
   for (const [time,payment] of [...payments].sort(([a],[b])=>a-b)) ledger.pay(time,payment);
   const total=ledger.balance(to);
   if (!Number.isSafeInteger(total) || total>99999999999999) return {issue:'Check the agreement figures or enter a newer statement.'};
-  return {amount:(total/100).toFixed(2),source};
+  const result:Result={amount:(total/100).toFixed(2),source};
+  // A statement does not disclose the split of its opening balance.
+  if (showSplit && !useStatement) result.split={capital:(ledger.principal()/100).toFixed(2),interest:((total-ledger.principal())/100).toFixed(2)};
+  return result;
 }
 
 export type PaymentEdits=Partial<Pick<RepaymentPlan,'frequency'|'due'|'dated'|'instalment'|'revolving'|'description'|'balloonDate'|'term'>>;
@@ -288,7 +313,7 @@ export function resolvePayments(data:Pick<RepaymentData,'plan'|'automaticInstalm
 export function repaymentTermsEstimate(data:Pick<RepaymentData,'plan'|'automaticInstalment'|'statement'|'firstDueConfirmed'>,day:string) {
   const {plan,proposal}=resolvePayments(data,{});
   const inputs={...data,plan,firstDueConfirmed:data.firstDueConfirmed || !!proposal};
-  const balance=estimateBalance(inputs,day);
+  const balance=estimateBalance(inputs,day,true);
   // On the statement date keep the original schedule available for comparison.
   // Subsequent projections start from the lender's updated balance.
   const scheduled=data.statement.day===day && financeMoney(data.statement.amount)

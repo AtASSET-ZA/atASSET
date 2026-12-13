@@ -1,6 +1,6 @@
 'use client';
 import {useRef,useState,type ReactNode} from 'react';
-import {type repaymentTermsEstimate,formatFinanceDate,financeDay,financeMoney,statementDateIssue,resolvePayments,type PaymentEdits,isDated,localFinanceDay,rand,suggestedFirstDue,type RepaymentData,type DatedPayment} from '../lib/finance-repayments';
+import {remainingInstalments,agreementEndFromTerm,type repaymentTermsEstimate,formatFinanceDate,financeDay,financeMoney,statementDateIssue,resolvePayments,type PaymentEdits,isDated,localFinanceDay,rand,suggestedFirstDue,type RepaymentData,type DatedPayment} from '../lib/finance-repayments';
 import {purchaseInclVat} from '../lib/accounting-paperwork';
 import AssetNetAmountField from './asset-register/AssetNetAmountField';
 import {VatSwitch,type AssetVatBasis} from './asset-register/AssetVatPicker';
@@ -136,6 +136,9 @@ export function TermsSummary({data,estimate,issue,balloon,balanceBasis,onBalance
   const saved=data.statement;
   const dated=financeDay(saved.day) && financeMoney(saved.amount);
   const balanceLabel=confirmed ? 'Balance on statement' : dated && asAt===saved.day ? 'Outstanding balance' : 'Estimated balance';
+  const remaining=!issue && 'amount' in balance && Number(balance.amount)>0 ? remainingInstalments(plan,asAt) : undefined;
+  const balloonDue=plan.balloonDate || plan.end || agreementEndFromTerm(plan.start,plan.term);
+  const daysToBalloon=(Date.parse(balloonDue)-Date.parse(localFinanceDay()))/86400000;
   const futureStatement=dated && saved.day>localFinanceDay();
   return <aside aria-label="Estimates" className={ui.termsEstimate}>
     {!plan.revolving && !isDated(plan.frequency) && <section aria-label="Instalment estimate" className={ui.estimateCard}>
@@ -154,6 +157,11 @@ export function TermsSummary({data,estimate,issue,balloon,balanceBasis,onBalance
           <output aria-live="polite">{!issue && 'amount' in balance ? show(balance.amount,balanceBasis) : '—'}</output>
           <VatSwitch label={confirmed ? 'Balance on statement VAT' : 'Estimated outstanding balance VAT'} value={balanceBasis} onChange={onBalanceBasisChange}/>
         </div>
+        {!issue && 'amount' in balance && <>
+          {!confirmed && !dated && balance.split && <small>Estimated capital {show(balance.split.capital,balanceBasis)} · Accrued interest {show(balance.split.interest,balanceBasis)}</small>}
+          {remaining!==undefined && <small>{remaining} scheduled {remaining===1?'instalment':'instalments'} after this date</small>}
+          <small>Request a settlement quote from the lender for the final payoff amount.</small>
+        </>}
         {futureStatement ? <small>The saved statement is dated in the future.</small> :
           'issue' in balance && !issue && <small>{balance.issue}</small>}
         {dated && !futureStatement && <small>Statement · {formatFinanceDate(saved.day)}
@@ -161,7 +169,8 @@ export function TermsSummary({data,estimate,issue,balloon,balanceBasis,onBalance
             : !issue && scheduled && 'amount' in scheduled && ' · Estimate '+show(scheduled.amount,balanceBasis)}</small>}
       </div>
       {confirmation}
-      {balloon && <div>Final balloon · <b>{balloon}</b></div>}
+      {balloon && <div>Final balloon · <b>{balloon}</b>
+        {daysToBalloon>=0 && daysToBalloon<=60 && <small role="status">{daysToBalloon===0 ? 'Balloon due today' : 'Balloon due in '+daysToBalloon+(daysToBalloon===1?' day':' days')}</small>}</div>}
       <label className={`${ui.field} ${ui.balanceDate}`}><span>{confirmed ? 'Statement date' : 'As at'}</span><DateInput value={asAt} onValueChange={onDateChange}/></label>
       {data.needsFacility && <small>Save the shared agreement first.</small>}
     </section>

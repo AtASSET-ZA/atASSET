@@ -17,7 +17,7 @@ export default function LicenceCardHeader({expanded, title, facts, actions}: {
   const {Status, Registration, Expiry} = Object.fromEntries(facts);
   const status = parseLicenceStatus(Status) ?? 'unknown';
   const registration = licenceShowsRegistration(status) && savedDetail(Registration);
-  const notice = expanded ? null : licenceCardNotice(status, Expiry);
+  const notice = licenceCardNotice(status, Expiry);
   const displayStatus = notice?.tone === 'danger' ? 'expired' : status;
   const expiry = licenceDisplayDate(Expiry);
   return <header className={card.accountingHeader}>
@@ -40,7 +40,7 @@ export default function LicenceCardHeader({expanded, title, facts, actions}: {
       </div>)}
     </div>
     <div className={expanded ? card.financeActions : folded.footer}>
-      {notice && <div className={folded.info}>
+      {!expanded && notice && <div className={folded.info}>
         <span className={folded.notice} data-tone={notice.tone}>
           <AssetDetailIcon kind={notice.tone === 'success' ? 'status' : notice.tone === 'danger' ? 'alert' : 'clock'}/>
           {notice.label}

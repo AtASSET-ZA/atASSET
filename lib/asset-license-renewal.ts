@@ -28,6 +28,7 @@ type LicenseRenewalAlertStateRow = {
   license_registration_number: string | null;
   specs_json: unknown;
   license_renewal_alert_noted_for_date: string | null;
+  noted_day: string | null;
 };
 
 type DateParts = {
@@ -105,12 +106,12 @@ export function assetLicenseAlertStartDateKey(renewalDate: string): string | nul
   const renewal = parseAssetLicenseDateKey(renewalDate);
   if (!renewal) return null;
 
-  const targetMonthStart = new Date(Date.UTC(renewal.year, renewal.month - 2, 1));
-  const targetYear = targetMonthStart.getUTCFullYear();
-  const targetMonthIndex = targetMonthStart.getUTCMonth();
-  const lastTargetDay = new Date(Date.UTC(targetYear, targetMonthIndex + 1, 0)).getUTCDate();
+  return new Date(renewal.timestamp - 60 * 86400000).toISOString().slice(0,10);
+}
 
-  return dateKey(targetYear, targetMonthIndex + 1, Math.min(renewal.day, lastTargetDay));
+function reminderStage(expiry:number, day:number) {
+  const days=(expiry-day)/86400000;
+  return [0,7,14,30,60].find(limit=>days<=limit);
 }
 
 export function johannesburgDateKey(now = new Date()): string {
@@ -186,6 +187,7 @@ export function buildAssetLicenseRenewalAlert(
   asset: AssetForLicenseRenewalAlert,
   notedForDate: unknown,
   todayKey = johannesburgDateKey(),
+  notedDay?:string|null,
 ): AssetLicenseRenewalAlert | null {
   if (!isLicensedAsset(asset)) return null;
 
@@ -195,9 +197,10 @@ export function buildAssetLicenseRenewalAlert(
   const alertStart = parseAssetLicenseDateKey(assetLicenseAlertStartDateKey(renewalDate));
   const notedDate = parseAssetLicenseDateKey(notedForDate)?.key ?? '';
 
-  if (!renewal || !today || !alertStart || today.timestamp < alertStart.timestamp || notedDate === renewal.key) {
-    return null;
-  }
+  if (!renewal || !today || !alertStart || today.timestamp < alertStart.timestamp) return null;
+  const stage=reminderStage(renewal.timestamp,today.timestamp);
+  const noted=parseAssetLicenseDateKey(notedDay);
+  if (notedDate===renewal.key && (!noted || reminderStage(renewal.timestamp,noted.timestamp)===stage)) return null;
 
   const computedStatus = today.timestamp > renewal.timestamp
     ? 'overdue'
@@ -213,7 +216,7 @@ export function buildAssetLicenseRenewalAlert(
   const subject = registrationNumber ? `Licence ${registrationNumber}` : 'Licence';
 
   return {
-    id: `license-renewal:${asset.id}:${renewal.key}`,
+    id: `license-renewal:${asset.id}:${renewal.key}:${stage}`,
     assetRegisterItemId: asset.id,
     renewalDate: renewal.key,
     registrationNumber,
@@ -237,25 +240,26 @@ export async function attachUpcomingLicenseRenewalAlertsToAssets<T extends Asset
   const assetIds = assets.map((asset) => asText(asset.id)).filter(Boolean);
   if (!assetIds.length) return assets.map((asset) => ({ ...asset, licenseRenewalAlert: null }));
 
-  const result = await getDb().query<Pick<LicenseRenewalAlertStateRow, 'id' | 'license_renewal_alert_noted_for_date'>>(
+  const result = await getDb().query<Pick<LicenseRenewalAlertStateRow, 'id' | 'license_renewal_alert_noted_for_date' | 'noted_day'>>(
     `
       select
         id::text as id,
-        license_renewal_alert_noted_for_date::text as license_renewal_alert_noted_for_date
+        license_renewal_alert_noted_for_date::text as license_renewal_alert_noted_for_date,
+        (license_renewal_alert_noted_at AT TIME ZONE 'Africa/Johannesburg')::date::text as noted_day
       from public.asset_register_items
       where user_id = $1
         and id::text = any($2::text[])
     `,
     [ownerUserId, assetIds],
   );
-  const notedDateByAssetId = new Map(
-    result.rows.map((row) => [row.id, row.license_renewal_alert_noted_for_date]),
+  const notedByAssetId = new Map(
+    result.rows.map((row) => [row.id, row]),
   );
   const todayKey = johannesburgDateKey();
 
   return assets.map((asset) => ({
     ...asset,
-    licenseRenewalAlert: buildAssetLicenseRenewalAlert(asset, notedDateByAssetId.get(asset.id), todayKey),
+    licenseRenewalAlert: buildAssetLicenseRenewalAlert(asset, notedByAssetId.get(asset.id)?.license_renewal_alert_noted_for_date, todayKey, notedByAssetId.get(asset.id)?.noted_day),
   }));
 }
 
@@ -283,7 +287,8 @@ export async function markAssetLicenseRenewalAlertNoted(
           is_licensed,
           license_registration_number,
           coalesce(specs_json, '{}'::jsonb) as specs_json,
-          license_renewal_alert_noted_for_date::text as license_renewal_alert_noted_for_date
+          license_renewal_alert_noted_for_date::text as license_renewal_alert_noted_for_date,
+          (license_renewal_alert_noted_at AT TIME ZONE 'Africa/Johannesburg')::date::text as noted_day
         from public.asset_register_items
         where user_id = $1
           and id::text = $2
@@ -318,7 +323,7 @@ export async function markAssetLicenseRenewalAlertNoted(
     }
 
     const alreadyNotedForDate = parseAssetLicenseDateKey(row.license_renewal_alert_noted_for_date)?.key;
-    if (alreadyNotedForDate === expectedDate.key) {
+    if (alreadyNotedForDate === expectedDate.key && !buildAssetLicenseRenewalAlert(currentAsset,alreadyNotedForDate,johannesburgDateKey(),row.noted_day)) {
       await client.query('COMMIT');
       return alert;
     }

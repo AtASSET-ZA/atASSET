@@ -38,6 +38,14 @@ export function scheduledAmountExVat(amount: string, basis: string) {
   return basis === 'Including VAT' ? purchaseExVat(amount) : amount;
 }
 
+export function replacementGap(net:unknown,replacement:unknown) {
+  if (net==null || net==='' || !(Number(net)>=0) || !(Number(replacement)>0)) return;
+  const cents=Math.round(Number(replacement)*100)-Math.round(Number(net)*100);
+  if (!Number.isSafeInteger(cents) || !cents) return;
+  const amount=new Intl.NumberFormat('en-ZA',{maximumFractionDigits:2}).format(Math.abs(cents)/100);
+  return 'Sum insured is R '+amount+(cents>0?' below':' above')+' replacement value (excl. VAT). Review cover.';
+}
+
 export function scheduleVatLabel(basis: string) {
   if (basis === 'Including VAT') return 'incl. VAT';
   if (basis === 'Excluding VAT') return 'excl. VAT';

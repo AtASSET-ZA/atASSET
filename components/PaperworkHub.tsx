@@ -7,7 +7,7 @@ import {canDepreciate, treatmentLabel} from '../lib/accounting-paperwork';
 import {liabilityOnly} from '../lib/asset-insurance-cover';
 import {licenceTile, type LicenceSection} from './licence-paperwork-overview';
 import {paperworkProgress, completionPercentage} from '../lib/paperwork-progress';
-import {licenceLabels, licenceHasDetails, parseLicenceStatus} from '../lib/licence-share-readiness';
+import {licenceDiscExpired,licenceLabels, licenceHasDetails, parseLicenceStatus} from '../lib/licence-share-readiness';
 import {usePaperworkRecord} from './RegisterPaperworkRecord';
 import type {AssetStatusDraft} from './AssetPaperworkFields';
 import {financeSectionSummary, type FinanceOverviewContext, type FinanceSection} from './FinancePaperworkOverview';
@@ -81,7 +81,7 @@ function usePaperworkProgress({assetId,draft,showLicence,financeContext,insuranc
   if (licence.loaded && showLicence) {
     const answers = licence.saved;
     const status = parseLicenceStatus(answers.licenseStatus) ?? draft.licenseStatus;
-    captions.license = licenceLabels[status];
+    captions.license = licenceLabels[status==='yes' && licenceDiscExpired(answers.licenseRenewalDate) ? 'expired' : status];
     const topics:LicenceSection[] = ['Licence status'];
     if (status==='deregistered') topics.push('Deregistration details');
     if (licenceHasDetails(status)) topics.push('Licence details');

@@ -26,14 +26,25 @@ function elapsedServiceYears(start: number, report: number) {
 }
 
 export function straightLineEstimate(a: Answers, day: string): Estimate {
+  return estimateBooks(a,day,false);
+}
+
+export function bookEstimate(a: Answers, day: string): Estimate {
+  return estimateBooks(a,day,a.method==='Diminishing balance');
+}
+
+function estimateBooks(a: Answers, day: string, diminishing:boolean): Estimate {
   for (const topic of ['Depreciation setup','Depreciation terms','Disposal details']) {
     const problem=accountingReview(topic,a);
-    if (problem) return {message:problem.review};
+    // A machine can be ready before purchase. This advisory alone does not change the charge.
+    if (problem && problem.field!=='available') return {message:problem.review};
   }
   const missing = [];
   if (!a.acquisitionCost?.trim()) missing.push('purchase cost');
   if (!a.start) missing.push('depreciation start date');
-  if (!Number.isFinite(Number(a.life)) || !(Number(a.life) > 0)) missing.push('useful life in years');
+  if (diminishing) {
+    if (!(Number(a.depreciationRate)>0 && Number(a.depreciationRate)<=100)) missing.push('annual rate above 0% and up to 100%');
+  } else if (!Number.isFinite(Number(a.life)) || !(Number(a.life) > 0)) missing.push('useful life in years');
   if (!a.residual?.trim()) missing.push('residual value (enter R0 if zero)');
   if (missing.length) return {message:'To estimate, enter '+missing.join(', ')+'.'};
   if (!day) return {message:'Choose a reporting date to see the estimate.'};
@@ -51,8 +62,13 @@ export function straightLineEstimate(a: Answers, day: string): Estimate {
   const residual = Math.round(Number(a.residualVat === 'Including VAT' ? purchaseExVat(a.residual) : a.residual) * 100);
   if (!Number.isSafeInteger(cost) || !Number.isSafeInteger(residual) || cost < 0 || residual < 0)
     return {message:'Check the purchase cost and residual value.'};
-  const fraction = Math.min(1, elapsedServiceYears(start,report) / Number(a.life));
-  const charge = Math.round(Math.max(0, cost - residual) * fraction);
+  const years=elapsedServiceYears(start,report);
+  const rate=Number(a.depreciationRate)/100;
+  const whole=Math.floor(years);
+  // Apply the annual rate to each opening balance, then prorate the current service year.
+  const charge=diminishing
+    ? cost-Math.max(residual,Math.round(cost*(1-rate)**whole*(1-rate*(years-whole))))
+    : Math.round(Math.max(0,cost-residual)*Math.min(1,years/Number(a.life)));
   return {carrying:((cost - charge) / 100).toFixed(2), accumulated:(charge / 100).toFixed(2),
     basis:a.vatBasis === 'No VAT' ? 'No VAT' : 'Excluding VAT'};
 }

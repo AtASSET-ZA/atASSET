@@ -41,7 +41,7 @@ export function licenceCardNotice(status: LicenceStatus, expiry: unknown,
   }
   if (status === 'expired') return {tone:'danger', label:'Licence expired'};
   if (days === null) return {tone:'muted', label:'Expiry date to confirm'};
-  if (days <= 30) return {tone:'warning', label:days === 0 ? 'Renewal due today' : `Renewal due in ${days} ${days === 1 ? 'day' : 'days'}`};
+  if (days <= 60) return {tone:'warning', label:days === 0 ? 'Renewal due today' : `Renewal due in ${days} ${days === 1 ? 'day' : 'days'}`};
   return {tone:'success', label:'Licence up to date'};
 }
 

@@ -8131,8 +8131,10 @@
 }
 
 /* Tank settings and inline stock corrections */
-.accountFuelModal.storageEditor.tankEditor {
+.accountFuelModal.storageEditor.tankEditor:not(.tankSetup) {
   width: min(var(--website-dialog-reference-width, 100%), 48rem) !important;
+}
+.accountFuelModal.storageEditor.tankEditor {
   gap: .75rem;
   color: #103e30;
 }
@@ -8227,4 +8229,14 @@
   background: transparent;
   color: #19533d;
   cursor: pointer;
+}
+
+/* Both setup steps inherit the standard 58rem account dialog width. */
+.accountFuelModal.tankSetup .fuelModalFooter > button {
+  box-sizing: border-box;
+  flex: 0 1 min(8.75rem, 47%);
+  min-width: 0;
+  min-height: 3rem;
+  padding-inline: .75rem;
+  white-space: normal;
 }

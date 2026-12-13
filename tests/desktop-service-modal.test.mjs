@@ -62,7 +62,7 @@ test('Desktop and app servicing share the same equipment checklists and saved no
 });
 
 test('Service and check-up validation follows the app rules', () => {
-  assert.match(modal, /Select completed work or add a note/);
+  assert.match(modal, /Select at least one completed item/);
   assert.match(modal, /!inHouse && !company\.trim\(\).*Enter the company or workshop name/);
   assert.match(modal, /!mechanic\.trim\(\)[\s\S]*Enter who did the work.*Enter the technician name/);
   assert.match(modal, /cannot be lower than the saved/);

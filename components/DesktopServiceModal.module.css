@@ -605,8 +605,8 @@
 .saveChoiceModal .choiceCopy strong { color: var(--app-text, #12352d); font-size: 1.2rem; font-weight: 800; line-height: 1.35; }
 .saveChoiceModal .choiceCopy small { color: var(--app-muted, #64746a); font-size: .88rem; font-weight: 650; line-height: 1.5; }
 @media (max-width: 600px) {
-  .saveChoiceModal .saveChoices { grid-template-columns: minmax(0, 1fr); }
-  .saveChoiceModal .saveChoices button { padding: .85rem; gap: .5rem; }
+  :global(:where(html:not(:has([data-website-canvas])))) .saveChoiceModal .saveChoices { grid-template-columns: minmax(0, 1fr); }
+  :global(:where(html:not(:has([data-website-canvas])))) .saveChoiceModal .saveChoices button { padding: .85rem; gap: .5rem; }
 }
 
 .body[tabindex] { outline: none; }

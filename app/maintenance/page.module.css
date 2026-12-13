@@ -5336,7 +5336,7 @@
 .completionReadings > div { flex: 1; min-width: 0; padding: 0 .5rem; overflow-wrap: anywhere; }
 .completionReadings > div + div { border-left: 1px solid var(--app-line, #b5cfc4); }
 .completionReadings dt, .repeatChoice small { color: var(--app-muted, #526661); font-weight: 650; }
-.completionReadings dd { margin: .25rem 0 0; font-size: clamp(1.05rem, 2.2vw, 1.5rem); font-weight: 800; color: var(--app-text, #123f35); }
+.completionReadings dd { margin: .25rem 0 0; font-size: 1.4rem; font-weight: 800; color: var(--app-text, #123f35); }
 .repeatChoice { display: flex; align-items: center; justify-content: space-between; gap: .85rem; padding: .35rem 0; cursor: pointer; }
 .repeatChoice input {
   appearance: none;

@@ -389,3 +389,14 @@
     padding-inline: .4rem;
   }
 }
+.modalHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+.modalHeader h2 {
+  margin: 0;
+  min-width: 0;
+}

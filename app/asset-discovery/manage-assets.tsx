@@ -341,17 +341,28 @@ export default function ManageAssets() {
           if (!busy) close();
         }}
       >
-        <h2 id="manage-title">
-          {selected
-            ? title(selected)
-            : panel?.kind === "inbox"
-              ? "Enquiries"
-              : panel?.kind === "enable"
-                ? "Turn on Discovery?"
-                : panel?.kind === "visibility" && panel.visible
-                  ? "Show in Discovery?"
-                  : "Hide from Discovery?"}
-        </h2>
+        <div className={s.modalHeader}>
+          <h2 id="manage-title">
+            {selected
+              ? title(selected)
+              : panel?.kind === "inbox"
+                ? "Enquiries"
+                : panel?.kind === "enable"
+                  ? "Turn on Discovery?"
+                  : panel?.kind === "visibility" && panel.visible
+                    ? "Show in Discovery?"
+                    : "Hide from Discovery?"}
+          </h2>
+          <button
+            type="button"
+            data-modal-close="true"
+            aria-label="Close Discovery dialog"
+            disabled={busy}
+            onClick={close}
+          >
+            ×
+          </button>
+        </div>
         <fieldset disabled={busy}>
           {selected && (
             <>

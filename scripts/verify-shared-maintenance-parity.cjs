@@ -80,11 +80,11 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.waitForFunction(()=>[...document.querySelectorAll('[role=dialog]')].filter(node=>node.getClientRects().length).length===1);
  assert.deepEqual(await page.$$eval('[data-manage-actions] > button',nodes=>nodes.filter(node=>node.getClientRects().length).map(node=>node.dataset.manageAction)),['addMaintenance','viewParts','maintenanceSchedules']);
  await page.screenshot({path:'/tmp/shared-maintenance-menu.png'});
- await page.click('[data-manage-action=viewParts]');await page.waitForSelector('button[aria-label="Edit Oil filter"]');
+ await page.click('[data-manage-action=viewParts]');await page.waitForSelector('[aria-label="Actions for Oil filter"]');await page.click('[aria-label="Actions for Oil filter"]');
  await page.click('button[aria-label="Edit Oil filter"]');await page.waitForSelector('form input');
- await page.$eval('form input',node=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(node,'Primary filter');node.dispatchEvent(new Event('input',{bubbles:true}));});await click('Save changes');await page.waitForSelector('button[aria-label="Delete Primary filter"]');
- await page.click('button[aria-label="Delete Primary filter"]');await click('Delete');await page.waitForFunction(()=>document.body.textContent.includes('No parts yet.'));
- await click('+ Add part');await page.click('button[aria-label="Actions for Oil filter"]');await page.click('button[aria-label="Edit Oil filter"]');await page.waitForSelector('form input');
+ await page.$eval('form input',node=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(node,'Primary filter');node.dispatchEvent(new Event('input',{bubbles:true}));});await click('Save changes');await page.waitForSelector('[aria-label="Actions for Primary filter"]');await page.click('[aria-label="Actions for Primary filter"]');
+ await page.click('button[aria-label="Delete Primary filter"]');await click('Delete');await page.waitForFunction(()=>document.body.textContent.includes('No parts added yet'));
+ await click('+ Add your first part');await page.click('button[aria-label="Actions for Oil filter"]');await page.click('button[aria-label="Edit Oil filter"]');await page.waitForSelector('form input');
  await page.$eval('form input',node=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(node,'Engine filter');node.dispatchEvent(new Event('input',{bubbles:true}));});await click('Save changes');await page.waitForSelector('button[aria-label="Actions for Engine filter"]');
  await page.setViewport({width:390,height:844});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),'Shared parts fit mobile');await page.screenshot({path:'/tmp/shared-parts-icons-mobile.png'});
  await page.click('button[aria-label="Actions for Engine filter"]');await page.click('button[aria-label="Delete Engine filter"]');await click('Delete');await page.waitForFunction(()=>!document.body.textContent.includes('Engine filter'));

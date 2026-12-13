@@ -37,7 +37,7 @@ async function main() {
       if(url.pathname.startsWith('/api/scan/assets/'))body={ok:true,asset,accessMode:'owner_session',ownerAppDisplayName:'Test owner',openMaintenance:[]};
       if(url.pathname.endsWith('/checklist')) { if(r.method()==='POST') { const item={id:`custom-fixture-${customItems.length}`, ...JSON.parse(r.postData())}; customItems.push(item);body={item}; } else body={asset:{...asset,headerMeta:'Year Model: 2020 · Usage: 30% · Condition: Good'},items:customItems,canEdit:true,canRecord:true,canSchedule:true}; }
       if(url.pathname===`/api/dealer/maintenance/${trackerFixture.accessId}` && r.method()==='POST') {savedDealerWork=JSON.parse(r.postData());body={ok:true,asset:trackerFixture};}
-      if(url.pathname.endsWith('/parts')) { if(r.method()==='POST') { savedPart=JSON.parse(r.postData()); body={ok:true}; } else body={parts:[],suggestions:[{id:'oil_filter',label:'Oil filter'}],family:'Plough',canView:true,canAdd:true,maintenance:[]}; }
+      if(url.pathname.endsWith('/parts')) { if(r.method()==='POST') { savedPart=JSON.parse(r.postData()); body={ok:true}; } else body={parts:savedPart?[{...savedPart,id:'saved',canEdit:true,itemLabel:'Oil filter'}]:[],suggestions:[{id:'oil_filter',label:'Oil filter'}],family:'Plough',canView:true,canAdd:true,maintenance:[]}; }
       if(url.pathname.endsWith('/event')){submitted=JSON.parse(r.postData());body={ok:true,asset,scheduledMaintenanceCompletion:{completed:true}};}
       return r.respond({status:200,contentType:'application/json',body:JSON.stringify(body)});
     });
@@ -122,11 +122,12 @@ async function main() {
       await page.waitForFunction(t=>document.body.textContent.includes(t),{},`${view} safety task`);
       await page.click('[aria-labelledby="scan-editor-title"] [class*="editorHeader"] button');
 
-      await clickText('Parts');await page.waitForSelector('input[type=search]');
-      await clickText('+ Add part');await clickText('Oil filter');
+      savedPart=null;await clickText('Parts');await page.waitForFunction(()=>document.body.innerText.includes('No parts added yet'));
+      await clickText('+ Add your first part');await clickText('Oil filter');
       await page.type('input[placeholder="e.g. RE504836"]','001-APP');
       await clickText('Next');await clickText('Save part');
       await page.waitForFunction(()=>document.querySelector('[role=status]')?.textContent.includes('Part saved'));
+      await page.waitForSelector('table[aria-label="Saved parts"] tbody input');
       assert.equal(savedPart.partNumber,'001-APP');assert.equal(savedPart.itemKey,'oil_filter');
       await page.screenshot({path:path.join(output,`${view}-parts.png`)});
       await page.keyboard.press('Escape');await page.waitForFunction(()=>!document.querySelector('[aria-label="Back to maintenance"]'));
@@ -157,7 +158,7 @@ async function main() {
     await page.waitForFunction(()=>[...document.querySelectorAll('button strong')].some(e=>e.textContent==='Add maintenance'));
     await clickText('Checklists');await page.waitForSelector('[aria-labelledby="maintenance-checklists-title"]');
     await page.click('[aria-label="Close maintenance checklists"]');
-    await clickText('Parts');await page.waitForSelector('input[type=search]');await page.keyboard.press('Escape');
+    savedPart=null;await clickText('Parts');await page.waitForFunction(()=>document.body.innerText.includes('No parts added yet'));await page.keyboard.press('Escape');
     await clickText('Add maintenance');
     await page.waitForFunction(()=>document.body.textContent.includes('Select maintenance type'));
     const workChoices=await page.$$eval('[role="dialog"] button strong',els=>els.map(e=>e.textContent));

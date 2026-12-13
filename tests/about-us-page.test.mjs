@@ -19,14 +19,25 @@ test("publishes About Us with the existing public layout and account guard", () 
 });
 
 test("shares the approved origin story and attributes it to Kuyler Chris Geldenhuys", () => {
-  for (const detail of [/trade-in values/, /second-hand tractors/, /invoices/, /a useful history for each asset/, /From our founder/]) {
+  for (const detail of [/trade-in values/, /second-hand tractors/, /invoices/, /What is my asset worth/, /Founder of atASSET/]) {
     assert.match(pageSource, detail);
   }
-  assert.match(pageSource, /We’re working towards/);
-  assert.match(pageSource, /insurers and financiers/);
+  assert.match(pageSource, /South Africa’s agricultural industry/);
   assert.match(pageSource, /Kuyler Chris Geldenhuys/);
   assert.match(pageSource, /\/about\/kuyler-geldenhuys\.jpg/);
   assert.ok(existsSync(new URL("../public/about/kuyler-geldenhuys.jpg", import.meta.url)));
+});
+
+test("explains the four owner principles and closes with the mission", () => {
+  const titles = Array.from(pageSource.matchAll(/title: "([^"]+)"/g), match => match[1]);
+  assert.deepEqual(titles, [
+    "Know what you own.",
+    "Know what it’s worth.",
+    "Know what it’s costing you.",
+    "Know what to do next.",
+  ]);
+  assert.match(pageSource, /Owners remain in control/);
+  assert.match(pageSource, /Save time. Save money. Make better decisions./);
 });
 
 test("uses sentence case labels and preserves the website canvas layout", () => {

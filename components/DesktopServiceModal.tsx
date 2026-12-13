@@ -1,6 +1,6 @@
 'use client';
 import { assetDetailLine, assetDisplayFacts } from '../lib/asset-display-details';
-import type { AssetPart } from '../lib/asset-parts';
+import { sameAssetPart, type PartsData } from '../lib/asset-parts';
 import DateInput from './DateInput';
 import ServiceWorkItem, { type ServiceWorkDetail } from './ServiceWorkItem';
 
@@ -101,7 +101,7 @@ function serviceAssetDetails(record: DesktopServiceRecord): string {
 
 export default function DesktopServiceModal({
   record,
-  busy = false,
+  busy: submitting = false,
   askScheduleLink = false,
   checklistEndpoint,
   dealerAppMode = false,
@@ -112,18 +112,50 @@ export default function DesktopServiceModal({
   onSubmit,
 }: Props) {
   const assetDetails = serviceAssetDetails(record).replace(/\bUsage:/, 'Current usage:').replace(/(\d)\s+%/g, '$1%');
-  const [referenceParts, setReferenceParts] = useState<AssetPart[]>([]);
+  const [savingPart, setSavingPart] = useState(false);
+  const busy = submitting || savingPart;
+  const [partsData, setPartsData] = useState<PartsData | null>(null);
+  const [loadingParts, setLoadingParts] = useState(false);
   const [partsError, setPartsError] = useState('');
   const [partsReload, setPartsReload] = useState(0);
   const [workDetails, setWorkDetails] = useState<Record<string, ServiceWorkDetail>>({});
   const [workEditor, setWorkEditor] = useState<string | null>(null);
   const referenceEndpoint = partsEndpoint || (!dealerAppMode && !checklistEndpoint && record.assetId ? `/api/asset-register/${record.assetId}/parts` : undefined);
   useEffect(() => {
-    setReferenceParts([]); setPartsError(''); if (!referenceEndpoint) return;
+    setPartsData(null);
+    setPartsError('');
+    setLoadingParts(!!referenceEndpoint);
+    if (!referenceEndpoint) return;
     const controller = new AbortController();
-    fetch(referenceEndpoint, { cache: 'no-store', signal: controller.signal }).then(async response => { if (!response.ok) throw new Error('Could not load saved parts.'); const data = await response.json(); if (!controller.signal.aborted) setReferenceParts(data.parts || []); }).catch(() => { if (!controller.signal.aborted) setPartsError('Could not load saved parts.'); });
+    fetch(referenceEndpoint, { cache: 'no-store', signal: controller.signal })
+      .then(async response => {
+        if (!response.ok) throw new Error();
+        const data: PartsData = await response.json();
+        if (!controller.signal.aborted) setPartsData(data);
+      })
+      .catch(() => { if (!controller.signal.aborted) setPartsError('Could not load saved parts.'); })
+      .finally(() => { if (!controller.signal.aborted) setLoadingParts(false); });
     return () => controller.abort();
   }, [referenceEndpoint, partsReload]);
+
+  async function saveReferencePart(key: string, part: ServiceWorkDetail['parts'][number]) {
+    if (!referenceEndpoint || !partsData?.canAdd) throw new Error('Cannot save to this asset’s parts list.');
+    if (partsData.parts.some(existing => sameAssetPart(existing, part))) return;
+    const itemKey = partsData.suggestions.some(item => item.id === key) ? key : 'other';
+    setSavingPart(true);
+    try {
+      const response = await fetch(referenceEndpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...part, itemKey, requestId: crypto.randomUUID(), reuseExisting: true }),
+      });
+      const result = await response.json();
+      if (!response.ok || !result.ok) throw new Error(result.error || 'Could not save the part. Try again.');
+      if (partsData.canView) setPartsReload(current => current + 1);
+    } finally {
+      setSavingPart(false);
+    }
+  }
   const mode = record.maintenanceType === 'checkup' ? 'checked' : 'serviced';
   const profile = useMemo(() => resolveAssetServiceProfile({
     title: record.assetTitle,
@@ -376,7 +408,8 @@ export default function DesktopServiceModal({
                   return <ServiceWorkItem key={option.id} itemKey={option.id}
                     value={workDetails[option.label] || { label: option.label, parts: [] }} description={option.description}
                     selected={selectedItems.includes(option.label)} busy={busy}
-                    referenceParts={referenceParts} partsError={partsError} reloadParts={() => setPartsReload(value => value + 1)}
+                    referenceParts={partsData?.parts ?? []} loadingParts={loadingParts}
+                    saveReference={partsData?.canAdd ? saveReferencePart : undefined} partsError={partsError} reloadParts={() => setPartsReload(value => value + 1)}
                     editor={workEditor} setEditor={setWorkEditor}
                     onToggle={() => toggleItem(option.label)}
                     onChange={detail => { setWorkDetails(current => ({ ...current, [option.label]: detail })); setSelectedItems(current => current.includes(option.label) ? current : [...current, option.label]); }}

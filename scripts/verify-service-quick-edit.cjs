@@ -21,7 +21,21 @@ export default function Page(){const [step,setStep]=useState('timing'),[result,s
     browser = await puppeteer.launch({executablePath:process.env.CANVAS_BROWSER_PATH || await chromium.executablePath(),args:process.env.CANVAS_BROWSER_PATH?['--no-sandbox','--disable-dev-shm-usage']:chromium.args,headless:true,pipe:true});
     const page=await browser.newPage(), errors=[]; page.on('pageerror',error=>errors.push(error.message));
     await page.setRequestInterception(true);
-    page.on('request',r=> r.url().includes('/api/')?r.respond({status:200,contentType:'application/json',body:JSON.stringify(r.url().includes('parts-fixture')?{parts:[{id:'saved',name:'Oil filter',partNumber:'OF-42',brand:'Toyota'}]}:{items:[]})}):r.continue());
+    const writes = [];
+    let savedParts;
+    page.on('request',r=>{
+      if (!r.url().includes('/api/')) return r.continue();
+      let body={items:[]};
+      if (r.url().includes('parts-fixture')) {
+        if (r.method()==='POST') {
+          const part=JSON.parse(r.postData());
+          writes.push(part);
+          savedParts.push({...part,id:part.requestId});
+          body={ok:true};
+        } else body={parts:savedParts,canView:true,canAdd:true,suggestions:[]};
+      }
+      return r.respond({status:200,contentType:'application/json',body:JSON.stringify(body)});
+    });
     const click=async text=>{
       // Questions intentionally pause between steps; wait for an actionable option.
       const button=await page.waitForFunction(text=>[...document.querySelectorAll('button')].find(e=>
@@ -43,6 +57,8 @@ export default function Page(){const [step,setStep]=useState('timing'),[result,s
     }
     const fill=async (selector,value)=>{await page.$eval(selector,(e,value)=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,value);e.dispatchEvent(new Event('input',{bubbles:true}));},value);};
     for(const [width,type] of [[1280,'Service'],[430,'Service'],[390,'Checkup']]){
+      savedParts=[{id:'saved',name:'Oil filter',partNumber:'OF-42',brand:'Toyota'}];
+      writes.length=0;
       await page.setViewport({width,height:900}); await page.goto('http://127.0.0.1:3038/service-edit-validation',{waitUntil:'networkidle0',timeout:120000});
       for(const [heading,choice] of [['Add maintenance','Record completed work'],['Select maintenance type',type==='Service'?'Service or repair':type]]){
         await page.waitForFunction(expected => document.querySelector('[role=dialog] h2')?.textContent === expected, {}, heading);
@@ -91,9 +107,32 @@ export default function Page(){const [step,setStep]=useState('timing'),[result,s
       await page.click('button[data-action=edit]');await fill('input[aria-label="Work item name"]','Renamed work');await click('Save');
       await page.waitForSelector('button[aria-label="Edit Renamed work"]');
       await page.click('button[aria-label="Add parts to Renamed work"]');await page.select('select[aria-label="Choose saved part"]','saved');
-      await fill('input[aria-label="Part name"]','Gasket');await fill('input[aria-label="Part number"]','G-123');await fill('input[aria-label="Part brand"]','OEM');await click('Add part');
+      await fill('input[aria-label="Part name"]','Gasket');await fill('input[aria-label="Part number"]','G-123');await fill('input[aria-label="Part brand"]','OEM');const saveBox='[data-keyboard-flow] input[type=checkbox]';
+      assert.ok(await page.$eval(saveBox,e=>e.checked));
+      await click('+ Add another');
+      await page.waitForSelector('button[aria-label="Delete Gasket from this work"]');
+      await page.waitForSelector('select[aria-label="Choose saved part"] option:nth-child(3)');
+      assert.equal(writes.length,1);
+      assert.equal(writes[0].reuseExisting,true);
+      assert.equal(await page.$eval('input[aria-label="Part number"]',e=>e.value),'');
+      await page.screenshot({path:path.join(root,'.next',`inline-parts-${width}.png`)});
+      await fill('input[aria-label="Part name"]','Another gasket');
+      await fill('input[aria-label="Part number"]','g- 123');
+      await click('Done');
+      await page.waitForFunction(()=>document.body.innerText.includes('already added'));
+      await fill('input[aria-label="Part name"]','Seal');
+      await fill('input[aria-label="Part number"]','S-42');
+      if (width !== 430) await page.click(saveBox);
+      await click('Done');
+      await page.waitForSelector(saveBox,{hidden:true});
+      const expectedWrites = width === 430 ? 2 : 1;
+      assert.equal(writes.length,expectedWrites);
+      if (width === 430) assert.equal(writes[1].partNumber,'S-42');
+      await page.click('button[aria-label="Add parts to Renamed work"]');
+      await page.waitForSelector('select[aria-label="Choose saved part"] option[value="saved"]');
       await page.click('button[aria-label="Delete Oil filter from this work"]');await page.select('select[aria-label="Choose saved part"]','saved');
       await click('Done');
+      assert.equal(writes.length,expectedWrites);
       await fill('input[maxlength="160"]','Manual job');await click('+ Add item');
       await click('Select all');await click('Deselect all');
       assert.equal(await page.$$eval('button[aria-pressed="true"]',elements=>elements.length),0);
@@ -134,7 +173,7 @@ export default function Page(){const [step,setStep]=useState('timing'),[result,s
       const result=JSON.parse(await page.$eval('#result',e=>e.textContent));const item=result.maintenanceWork.flatMap(w=>w.items).find(i=>i.label==='Renamed work');
       if(type==='Service')assert.match(result.completedNotes,/Inspect again in 50 hours/);
       if(type==='Service')assert.ok(result.completedNotes.includes(width===1280?'Owner / in-house':'Company: Workshop'));
-      assert.ok(result.maintenanceWork.flatMap(w=>w.items).some(i=>i.label==='Manual job edited'));assert.ok(item);assert.deepEqual(item.parts,[{name:'Gasket',partNumber:'G-123',brand:'OEM'},{name:'Oil filter',partNumber:'OF-42',brand:'Toyota'}]);assert.match(result.completedNotes,/Renamed work/);assert.match(result.completedNotes,/G-123/);assert.match(result.completedNotes,/OF-42/);
+      assert.ok(result.maintenanceWork.flatMap(w=>w.items).some(i=>i.label==='Manual job edited'));assert.ok(item);assert.deepEqual(item.parts,[{name:'Gasket',partNumber:'G-123',brand:'OEM'},{name:'Seal',partNumber:'S-42',brand:''},{name:'Oil filter',partNumber:'OF-42',brand:'Toyota'}]);assert.match(result.completedNotes,/Renamed work/);assert.match(result.completedNotes,/G-123/);assert.match(result.completedNotes,/OF-42/);
     }
     assert.deepEqual(errors,[]);console.log('PASS chooser backdrop, quick edits, saved/manual parts, removal, service/checkup submission and mobile layout');
   }finally{if(browser)await browser.close();if(server){const stopped=new Promise(resolve=>server.once('exit',resolve));server.kill();await stopped;}await fs.rm(fixture,{recursive:true,force:true});await fs.rm(path.join(root,'.next/types/app/service-edit-validation'),{recursive:true,force:true});}

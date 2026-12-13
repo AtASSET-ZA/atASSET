@@ -21,3 +21,12 @@ export function validateAssetPart(value: Record<string, unknown>) {
   if (maintenanceId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(maintenanceId)) throw new Error('Choose a maintenance record.');
   return { id, itemKey: text('itemKey', 200, true), name: text('name', 160, true), partNumber: text('partNumber', 120, true), brand: text('brand', 120), notes: text('notes', 2000), maintenanceId: maintenanceId || null };
 }
+
+// Names are editable descriptions. Different known brands may share a number.
+type PartIdentity = Pick<AssetPart, 'partNumber' | 'brand'>;
+export function sameAssetPart(a: PartIdentity, b: PartIdentity) {
+  const number = (value: string) => value.replace(/\s+/g, '').toUpperCase();
+  const brand = (value: string) => value.trim().replace(/\s+/g, ' ').toUpperCase();
+  return number(a.partNumber) === number(b.partNumber) &&
+    (!brand(a.brand) || !brand(b.brand) || brand(a.brand) === brand(b.brand));
+}

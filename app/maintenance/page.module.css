@@ -5323,20 +5323,29 @@
   .maintenanceTransitionSpinner { animation: none; }
 }
 
-.completionReadings {
+.completionReadings { display: grid; gap: .85rem; margin: 0; }
+.completionReadings > div {
   display: flex;
-  align-items: center;
-  background: var(--app-success-soft, #edf7f1);
-  border: 1px solid var(--app-line, #c6ddd3);
-  border-radius: 1rem;
-  margin: 0;
-  padding: 1rem 0;
-  text-align: center;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+  color: var(--app-text, #35464b);
+  font-weight: 700;
+  overflow-wrap: anywhere;
 }
-.completionReadings > div { flex: 1; min-width: 0; padding: 0 .5rem; overflow-wrap: anywhere; }
-.completionReadings > div + div { border-left: 1px solid var(--app-line, #b5cfc4); }
-.completionReadings dt, .repeatChoice small { color: var(--app-muted, #526661); font-weight: 650; }
-.completionReadings dd { margin: .25rem 0 0; font-size: 1.4rem; font-weight: 800; color: var(--app-text, #123f35); }
+.completionReadings dd { margin: 0; font-size: 1.15rem; text-align: right; }
+.completionReadings > div:first-child dd {
+  font-size: 1.4rem;
+  font-weight: 800;
+  color: var(--app-text, #103f32);
+}
+.completionReadings + .repeatChoice {
+  border-top: 1px solid var(--app-line, #dce5e1);
+  margin-top: .4rem;
+  padding-top: 1.1rem;
+}
+.repeatChoice strong { font-size: 1.15rem; font-weight: 800; }
+.repeatChoice small { color: var(--app-muted, #526661); font-weight: 650; }
 .repeatChoice { display: flex; align-items: center; justify-content: space-between; gap: .85rem; padding: .35rem 0; cursor: pointer; }
 :is(.repeatChoice, .ownerSchedule .scheduleQuestion .scheduleSwitch) input {
   min-height: 0;

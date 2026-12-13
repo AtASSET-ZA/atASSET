@@ -41,7 +41,7 @@ test('quick completion resets the positive switch and submits its value directly
   assert.match(client, /role="switch" checked=\{scheduleNext\}.*setScheduleNext\(event.target.checked\)/);
   assert.match(client, /quickComplete: true,\s+continueSchedule: scheduleNext/);
   assert.match(client, /recordPendingQuickClear.recurringEnabled && <label/);
-  assert.match(client, /Saved reading[\s\S]*?formatUsage\(recordPendingQuickClear.currentUsage/);
+  assert.match(client, /Completed today at[\s\S]*?formatUsage\(recordPendingQuickClear.currentUsage/);
 });
 
 test('usage previews compare the target, current reading and reminder without rounding drift', () => {
@@ -56,4 +56,16 @@ test('usage previews compare the target, current reading and reminder without ro
   assert.deepEqual(preview(0, 0, '0'), { remaining: 0, reminder: 0 });
   assert.equal(preview(null, 30, '10'), null);
   assert.equal(preview(-5, 30, '10'), null);
+});
+
+test('repeat preview starts at the completion reading and handles missing readings and date schedules', () => {
+  const summary = loadFunction('app/maintenance/maintenance-client.tsx', 'function nextServiceSummary(', 'function maintenanceDueCaption(', {
+    repeatInterval: r => 'Every ' + r.recurringIntervalValue + ' ' + r.recurringIntervalUnit,
+    formatUsage: (value, unit) => value + ' ' + unit,
+  });
+  const record = {triggerType: 'usage', currentUsage: 2802, dueUsage: 2850, recurringIntervalValue: 250, recurringIntervalUnit: 'hours', usageMetric: 'hours'};
+  assert.equal(summary(record), 'Every 250 hours · Next due at 3052 hours');
+  assert.equal(summary({...record, currentUsage: 0}), 'Every 250 hours · Next due at 250 hours');
+  assert.equal(summary({...record, currentUsage: null}), 'Every 250 hours');
+  assert.equal(summary({...record, triggerType: 'date', recurringIntervalUnit: 'days'}), 'Every 250 days');
 });

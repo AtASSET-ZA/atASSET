@@ -599,7 +599,13 @@ function IconBase(props: SVGProps<SVGSVGElement>) {
   return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props} />;
 }
 
-type TankAdjustment = { reading: string; reason: string };
+const adjustmentReasons = ['Physical dip reading', 'Meter correction', 'Recording error', 'Spillage or loss', 'Other'] as const;
+type TankAdjustment = {
+  reading: string;
+  reason: typeof adjustmentReasons[number] | '';
+  explanation?: string;
+  fromDetails?: boolean;
+};
 
 function formatTankNumber(value: number) {
   return value.toLocaleString('en-US', { maximumFractionDigits: 3 }).replace(/,/g, ' ');
@@ -681,7 +687,7 @@ function OpeningGauge({ draft }: { draft: StorageDraft }) {
 function TankLevels({ draft, adjustment, onAdjustment }: {
   draft: StorageDraft;
   adjustment: TankAdjustment | null;
-  onAdjustment: (next: TankAdjustment | null) => void;
+  onAdjustment: (next: TankAdjustment) => void;
 }) {
   const current = Number(draft.currentLitres);
   const capacity = draft.capacityLitres ? Number(draft.capacityLitres) : null;
@@ -696,34 +702,39 @@ function TankLevels({ draft, adjustment, onAdjustment }: {
       {percent !== null && <div className={styles.tankGauge} aria-hidden="true"><span style={{ width: Math.min(percent, 100) + '%' }} /></div>}
       {adjustment ? (
         <>
-          <div className={styles.tankRow}>
-            <h3>Adjust stock</h3>
-            <button type="button" onClick={() => onAdjustment(null)}>Undo adjustment</button>
-          </div>
           <div className={styles.adjustFields}>
             <label>New stock level
-              <LitresField required value={adjustment.reading} onChange={reading => onAdjustment({ ...adjustment, reading })} />
+              <LitresField required icon="fuel" value={adjustment.reading} onChange={reading => onAdjustment({ ...adjustment, reading })} />
             </label>
-            <label>Reason for adjustment
-              <select required value={adjustment.reason} onChange={event => onAdjustment({ ...adjustment, reason: event.target.value })}>
-                <option value="">Select a reason</option>
-                <option>Physical dip reading</option>
-                <option>Meter correction</option>
-                <option>Recording error</option>
-                <option>Spillage or loss</option>
-                <option>Other</option>
-              </select>
+            <div>Stock adjustment
+              <output aria-label="Stock adjustment" className={styles.tankDelta} data-loss={!!adjustment.reading && delta < 0}>
+                {adjustment.reading && Number.isFinite(delta)
+                  ? (delta > 0 ? '+' : delta < 0 ? '−' : '') + tankLitres(Math.abs(delta)) : '—'}
+              </output>
+            </div>
+          </div>
+          <fieldset className={styles.adjustReasons}>
+            <legend>Reason for adjustment</legend>
+            <div>
+              {adjustmentReasons.map(reason => (
+                <label key={reason}>
+                  <input type="radio" name="adjustmentReason" required checked={adjustment.reason === reason}
+                    value={reason} onChange={() => onAdjustment({ ...adjustment, reason })} />
+                  <span>{reason}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          {adjustment.reason === 'Other' && (
+            <label className={styles.adjustExplanation}>Explanation
+              <input required maxLength={200} placeholder="Explain the adjustment" value={adjustment.explanation ?? ''}
+                onChange={event => onAdjustment({ ...adjustment, explanation: event.target.value })} />
             </label>
-          </div>
-          <div className={styles.tankRow + ' ' + styles.tankDelta} aria-live="polite">
-            Stock adjustment
-            <strong data-loss={delta < 0}>{adjustment.reading && Number.isFinite(delta)
-              ? (delta > 0 ? '+' : delta < 0 ? '−' : '') + tankLitres(Math.abs(delta)) : '—'}</strong>
-          </div>
+          )}
         </>
       ) : (
         <div className={styles.tankRow}>
-          <button type="button" className={styles.adjustStock} onClick={() => onAdjustment({ reading: '', reason: '' })}>
+          <button type="button" className={styles.adjustStock} onClick={() => onAdjustment({ reading: '', reason: '', fromDetails: true })}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M3 21l5-1L21 7l-4-4L4 16zM14 6l4 4" /></svg>
             Adjust stock
           </button>
@@ -1817,6 +1828,7 @@ export default function FuelClient({
   const [busyDeleteId, setBusyDeleteId] = useState<string | null>(null);
   const [adjustment, setAdjustment] = useState<TankAdjustment | null>(null);
   const [tankSecondStep, setTankSecondStep] = useState(false);
+  const adjustingStock = modalMode === 'edit-storage' && tankSecondStep && adjustment !== null;
   const [confirmPin, setConfirmPin] = useState('');
   const [showNotes, setShowNotes] = useState(false);
   const [storageDraft, setStorageDraft] = useState<StorageDraft>(emptyStorageDraft);
@@ -2841,6 +2853,9 @@ export default function FuelClient({
       }
       const body = buildApiBodyFromStorageDraft(storageDraft);
       const correction = isEdit ? adjustment : null;
+      if (correction?.reason === 'Other' && !correction.explanation?.trim()) {
+        throw new Error('Explain the stock adjustment.');
+      }
       const level = correction ? Number(correction.reading) : body.currentLitres;
       if (level !== null && body.capacityLitres !== null && level > body.capacityLitres) {
         throw new Error('Stock cannot exceed the tank capacity.');
@@ -2853,7 +2868,7 @@ export default function FuelClient({
           ...body,
           currentLitres: correction ? level : undefined,
           expectedCurrentLitres: correction ? body.currentLitres : undefined,
-          auditReason: correction?.reason,
+          auditReason: correction?.reason === 'Other' ? 'Other: ' + correction.explanation?.trim() : correction?.reason,
         } : body),
       });
 
@@ -4896,9 +4911,9 @@ export default function FuelClient({
           <form className={`${styles.modalCard} ${styles.accountFuelModal} ${styles.storageEditor} ${styles.tankEditor} ${accountStyles.modalTheme}`} onSubmit={handleStorageSubmit}>
             <div className={styles.modalHeader}>
               <div>
-                <h2 id="storage-editor-title">{modalMode === 'create-storage' ? 'Add storage tank' : selectedStorage?.name ?? 'Manage Fuel Storage'}</h2>
+                <h2 id="storage-editor-title">{adjustingStock ? 'Adjust stock' : modalMode === 'create-storage' ? 'Add storage tank' : selectedStorage?.name ?? 'Manage Fuel Storage'}</h2>
                 <p id="storage-editor-description">
-                  {modalMode === 'edit-storage'
+                  {adjustingStock ? storageDraft.name : modalMode === 'edit-storage'
                     ? tankSecondStep ? 'Review the fuel level and adjust stock if needed.' : 'Update the tank details.'
                     : tankSecondStep ? 'Set the opening balance and QR PIN.' : 'Enter the tank details.'}
                 </p>
@@ -4967,14 +4982,21 @@ export default function FuelClient({
             {notice?.tone === 'error' && <div role="alert" className={styles.noticeError}>{notice.message}</div>}
 
             <div className={styles.fuelModalFooter}>
-              {tankSecondStep ? (
+              {adjustingStock ? (
+                <button type="button" className={styles.fuelModalCancelButton} disabled={isSaving}
+                  onClick={() => {
+                    if (!adjustment.fromDetails) return dismissModal();
+                    setNotice(null);
+                    setAdjustment(null);
+                  }}>Cancel</button>
+              ) : tankSecondStep ? (
                 <button type="button" className={styles.fuelModalCancelButton} disabled={isSaving}
                   onClick={() => { setNotice(null); setTankSecondStep(false); }}>Back</button>
               ) : (
                 <button type="button" className={styles.fuelModalCancelButton} onClick={dismissModal} disabled={isSaving}>Cancel</button>
               )}
               <button type="submit" className={styles.fuelModalPrimaryButton} disabled={isSaving}>
-                {isSaving ? 'Saving...' : !tankSecondStep ? 'Next' : modalMode === 'edit-storage' ? 'Save changes' : 'Create tank'}
+                {isSaving ? 'Saving...' : adjustingStock ? 'Save adjustment' : !tankSecondStep ? 'Next' : modalMode === 'edit-storage' ? 'Save changes' : 'Create tank'}
               </button>
             </div>
           </form>

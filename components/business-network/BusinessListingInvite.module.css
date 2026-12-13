@@ -161,3 +161,7 @@ dialog.shareReceipt {
   cursor: pointer;
 }
 .insuranceValue input { width: 1.35rem; height: 1.35rem; flex: none; accent-color: var(--app-accent, #197458); }
+
+.insuranceFiles { padding: .8rem 1rem; border: 1px solid #c4d6ce; border-radius: 1rem; max-height: 15rem; overflow:auto; overflow-wrap:anywhere; }
+.insuranceFiles summary { cursor:pointer; font-weight:700; color:#163e32; }
+.insuranceFiles label { margin-top:.6rem; }

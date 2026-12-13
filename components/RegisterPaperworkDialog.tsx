@@ -10,15 +10,20 @@ import { Fragment, useEffect, useState, useRef } from 'react';
 import { createPortal } from './WebsitePortal';
 import SharedPaperworkDocuments from './documents/SharedPaperworkDocuments';
 import {PaperworkCardContext} from './asset-register/paperworkCardLayout';
-import LeadActionDialog from './leads/LeadActionDialog';
+import {useLeadDialog} from './leads/useLeadDialog';
+import {PaperworkPanel,QUICK_INSURANCE_STATUS_OPTIONS,taskQuestions} from './AssetPaperworkFields';
+import PaperworkTaskHeader from './PaperworkTaskHeader';
+import {AssetChoiceDialog} from './asset-register/AssetChoiceCards';
+import layout from '../app/asset-register/asset-update-refinements.module.css';
+import account from '../app/account/page.module.css';
 import { RegisterPaperworkField } from './RegisterPaperworkRecord';
 import type {RegisterAsset} from '../app/asset-register/asset-register-client';
 import { actionFields, paperworkFields, includeInsurancePremiumPeriods, validateAnswers, visibleQuestion, type Answers } from '../lib/register-paperwork';
 import ui from './AssetPaperworkFields.module.css';
-import cards from '../app/my-invoices/cost-categories.module.css';
+
 import styles from '../app/asset-register/page.module.css';
 
-type InsuranceRecord = {answers:Answers;version:string;allowedFields?:string[]};
+type InsuranceRecord = {answers:Answers;version:string;linkedSchedule?:boolean;allowedFields?:string[]};
 type Props = {
   asset:{id:string;title:string}; subtitle?:string; section:'insurance'|'finance'|'accounting'; canUploadDocuments?:boolean; canDownload?:boolean;
   onClose:()=>void; onSaved:(asset?:RegisterAsset)=>void; share:{token:string;action:string;field?:string};
@@ -148,30 +153,66 @@ function InsurancePaperworkDialog({asset,section,onClose,onSaved,share,canUpload
     .find(key=>editable.has(key) && (!answers[key] || ['Unknown','To confirm'].includes(answers[key])));
   usePaperworkGuidance(editor,share.field || 'Insurance',review || missing ?
     {state:'partial',caption:'',field:missing,...review} : undefined,answers,busy || discard || Boolean(conflicts.length));
+  const dialog=useLeadDialog(exit,busy || discard);
+  const title=topic ? taskQuestions[topic.label] || topic.label : 'Insurance paperwork';
+  const linked=record?.linkedSchedule && ['insuranceInsurerName','listing','group'].includes(topic?.key || '');
+  const hint=linked ? 'Shared policy fields apply to all assets on this schedule entry. Editing them requires access to every linked asset.'
+    : topic?.key==='basis' ? asset.title : undefined;
+  const saveButton=<button type="button" data-paperwork-save className={styles.primaryButton}
+    disabled={busy || Boolean(conflicts.length) || !visibleFields.length} onClick={()=>void save()}>{busy ? 'Saving…' : topic?.key==='insuranceStatus' ? 'Save status' : 'Save'}</button>;
+  if(record && topic?.key==='insuranceStatus' && visibleFields.length && !conflicts.length) {
+    const choice=QUICK_INSURANCE_STATUS_OPTIONS.find(o=>o.label===answers.insuranceStatus)?.value || '';
+    return <PaperworkCardContext.Provider value><AssetChoiceDialog title="Is this asset insured?" groupLabel="Insurance status" singleLine wrapDescriptions
+      options={QUICK_INSURANCE_STATUS_OPTIONS} value={choice} busy={busy} error={error}
+      subtitle={initial.current.insuranceStatus==='Insured' && choice!=='yes' ? 'Saving this status clears the current policy and cover details. Your notes and documents stay with the asset.' : ''}
+      onSelect={value=>change('insuranceStatus',QUICK_INSURANCE_STATUS_OPTIONS.find(o=>o.value===value)!.label)}
+      onClose={finish} onBack={finish} confirmAction={saveButton}/></PaperworkCardContext.Provider>;
+  }
   return createPortal(<PaperworkCardContext.Provider value>
-    <LeadActionDialog className={cards.categoryDialog} title={topic?.label ?? "How is this asset listed and covered?"} assetTitle={topic ? asset.title : "Use the details from the policy schedule."} onClose={exit} busy={busy || discard}
-    footer={record && <button type="button" data-paperwork-save className={styles.primaryButton} disabled={busy || Boolean(conflicts.length)} onClick={()=>void save()}>{busy ? 'Saving…' : 'Save'}</button>}>
-    {followUp && <p role="status">{followUp}</p>}
-    {conflicts.length>0 && record && <div role="group">{conflicts.map(key=><p key={key}>{fields.find(f=>f.key===key)?.label || key} · Saved: {initial.current[key] || 'Empty'} · Yours: {record.answers[key] || 'Empty'}</p>)}
-      <button type="button" onClick={()=>{setConflicts([]);setError('');}}>Keep my edits</button>
-      <button type="button" onClick={()=>{setRecord({...record,answers:{...record.answers,...Object.fromEntries(conflicts.map(key=>[key,initial.current[key] || '']))}});setConflicts([]);setError('');}}>Use saved values</button></div>}
-    {error && <p role="alert">{error}</p>}
-    {error && record && !busy && <button type="button" className={styles.secondaryButton} onClick={()=>savedOnPage.current ? onSaved() : onClose()}>Leave without saving these edits</button>}
-    {!record ? error ? <button type="button" onClick={() => setAttempt(attempt+1)}>Retry</button> : <p role="status"><span aria-hidden="true" className={ui.spinner} />Loading paperwork…</p> :
-      <div ref={editor} data-finance-slide className={ui.editor}>{review && <p className={ui.reviewMessage} role="status">{review.review}</p>}<fieldset className={ui.fields} disabled={busy}>
-        {share.field && permitted.length>0 && !visibleFields.length && <p>This detail is no longer available to edit.</p>}
-        {visibleFields.filter(field=>field.key!=='assetPremiumPeriod' && field.key!=='vatBasis').map(field =>
-          <Fragment key={field.key}><template data-question={field.key}/><RegisterPaperworkField insurance={{answers:record.answers,change,coverTermSave:{
-            save:raw=>save({coverTerms:raw}),error,
-          }}} coverProfile={record.answers.coverProfile} pagedChoices key={field.key} field={field} value={record.answers[field.key] ?? ''} onChange={value => change(field.key,value)} /></Fragment>
-        )}
-        {!share.field && canUploadDocuments && visibleFields.length>0 && <div className={ui.wide}>
-          <h3 className={ui.heading}>Documents</h3>
-          <SharedPaperworkDocuments section={section} assetId={asset.id} assetTitle={asset.title} specialist canView
-            allowDownload={canDownload} endpoint={`/api/asset-share-links/${share.token}/assets/${asset.id}/documents`}/>
-        </div>}
-      </fieldset></div>}
-  </LeadActionDialog>
+    <div className={styles.modalOverlay} data-website-overlay data-account-asset-modal>
+      <div className={styles.modalBackdrop} data-website-overlay onClick={()=>{if(!busy && !discard)exit();}}/>
+      <section ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title}
+        className={`${styles.modalCard} ${styles.assetFormModal} ${layout.pagedDialog} ${styles.managementAccountModal} ${account.modalTheme} ${styles.assetUpdateModal}`}>
+        <div className={`${styles.modalHeader} ${styles.assetFormModalHeader} ${styles.manualWizardHeader} ${styles.assetFormModalChromeHeader}`}>
+          <div className={styles.assetUpdateHeaderContent}><div className={styles.assetUpdateIdentity}>
+            <div className={ui.overviewHeader} data-paperwork-header><PaperworkTaskHeader title={title} hint={hint}/></div>
+          </div></div>
+          <button type="button" className={`${account.modalCloseButton} ${account.passwordModalCloseButton}`} onClick={exit}
+            disabled={busy || discard} aria-label="Back to insurance management" data-modal-close="true">×</button>
+        </div>
+        <div className={`${styles.modalScrollBody} ${styles.manualStepScrollBody} ${layout.pagedBody}`}>
+          <form className={`${styles.modalForm} ${styles.manualAssetForm} ${styles.manualStepForm}`} onSubmit={e=>e.preventDefault()}>
+          <PaperworkPanel section="insurance">
+            {followUp && <p role="status">{followUp}</p>}
+            {conflicts.length>0 && record && <div role="group">{conflicts.map(key=><p key={key}>{fields.find(f=>f.key===key)?.label || key} · Saved: {initial.current[key] || 'Empty'} · Yours: {record.answers[key] || 'Empty'}</p>)}
+              <button type="button" onClick={()=>{setConflicts([]);setError('');}}>Keep my edits</button>
+              <button type="button" onClick={()=>{setRecord({...record,answers:{...record.answers,...Object.fromEntries(conflicts.map(key=>[key,initial.current[key] || '']))}});setConflicts([]);setError('');}}>Use saved values</button></div>}
+            {error && <p role="alert">{error}</p>}
+            {error && record && !busy && <button type="button" className={styles.secondaryButton} onClick={()=>savedOnPage.current ? onSaved() : onClose()}>Leave without saving these edits</button>}
+            {!record ? error ? <button type="button" onClick={() => setAttempt(attempt+1)}>Retry</button> : <p role="status"><span aria-hidden="true" className={ui.spinner} />Loading paperwork…</p> :
+              <div ref={editor} className={ui.editor}>{review && <p className={ui.reviewMessage} role="status">{review.review}</p>}<fieldset aria-label={topic?.label} data-insurance-layout={topic && ['insuranceInsurerName','group','basis'].includes(topic.key) ? topic.label : undefined} className={ui.fields} disabled={busy}>
+                {share.field && permitted.length>0 && !visibleFields.length && <p>This detail is no longer available to edit.</p>}
+                {visibleFields.filter(field=>field.key!=='assetPremiumPeriod' && field.key!=='vatBasis').map(field =>
+                  <Fragment key={field.key}><template data-question={field.key}/><RegisterPaperworkField insurance={{answers:record.answers,change,assetTitle:answers.listing==='Under a group' ? asset.title : undefined,
+                    openCoverTerms:topic?.key==='coverTerms',onCloseTerms:exit,coverTermSave:{
+                    save:raw=>save({coverTerms:raw}),error,
+                  }}} coverProfile={record.answers.coverProfile} pagedChoices key={field.key} field={field} value={record.answers[field.key] ?? ''} onChange={value => change(field.key,value)} /></Fragment>
+                )}
+                {!share.field && canUploadDocuments && visibleFields.length>0 && <div className={ui.wide}>
+                  <h3 className={ui.heading}>Documents</h3>
+                  <SharedPaperworkDocuments section={section} assetId={asset.id} assetTitle={asset.title} specialist canView
+                    allowDownload={canDownload} endpoint={`/api/asset-share-links/${share.token}/assets/${asset.id}/documents`}/>
+                </div>}
+              </fieldset></div>}
+          </PaperworkPanel>
+          </form>
+        </div>
+        <div className={styles.assetUpdateFooter}>
+          <span className={styles.assetUpdateSaveText} role="status">{busy ? 'Saving…' : ''}</span>
+          <div><div className={styles.assetUpdateFooterActions}>{record && saveButton}</div></div>
+        </div>
+      </section>
+    </div>
     {discard && <PaperworkDiscardDialog onKeep={()=>setDiscard(false)} onDiscard={finish}/>}
     </PaperworkCardContext.Provider>,document.body);
 }

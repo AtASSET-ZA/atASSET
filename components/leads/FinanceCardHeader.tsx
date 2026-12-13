@@ -17,7 +17,7 @@ export default function FinanceCardHeader({expanded, title,classification,status
   const policy=insurance && !assetView ? insurance : undefined;
   const label=assetView ? (insurance && value==null ? undefined : 'Asset value') : policy ? (policy.showAmount ? policy.label : undefined) : headline?.replace(/ excl\. VAT$/,'');
   const amount=assetView ? value : policy ? policy.netAmount : headline ? amounts[headline] ?? null : null;
-  const canToggle=assetView ? Object.keys(amounts).some(key=>key.startsWith('Replacement price') || /^Insured for (incl|excl)/.test(key))
+  const canToggle=policy ? policy.hasComparison : assetView ? Object.keys(amounts).some(key=>key.startsWith('Replacement price') || /^Insured for (incl|excl)/.test(key))
     : Object.keys(amounts).some(key=>!key.startsWith('Insured for') && !/^(Asset valuation|Replacement price)/.test(key) && /VAT$|^Shared facility balance/.test(key));
   const paidOff = position?.startsWith('Paid off on ') && position;
   const [bank, ...type] = classification.split(' · ');
@@ -43,7 +43,7 @@ export default function FinanceCardHeader({expanded, title,classification,status
     <div className={expanded ? styles.financeActions : folded.footer}>
       {!expanded && (paidOff || followUp) && <div className={folded.info}>
         {paidOff && <span className={folded.notice} data-tone="success"><AssetDetailIcon kind="status"/>{paidOff}</span>}
-        {followUp && <span className={folded.notice} data-tone={insurance ? undefined : "warning"}><AssetDetailIcon kind="clock"/>{followUp}</span>}
+        {followUp && <span className={folded.notice} data-tone={insurance && !insurance.urgent ? undefined : "warning"}><AssetDetailIcon kind="clock"/>{followUp}</span>}
       </div>}
       {actions}
     </div>

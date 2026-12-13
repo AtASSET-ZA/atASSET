@@ -192,7 +192,7 @@ export default function SharedAssetCards({
     const cardKey=(shareToken || panelPrefix)+':'+(item.assetId || index);
     const licensing = roleAccess?.audience==='Licence renewal partner' && !!audienceCard;
     const insurance=audienceCard?.insurance;
-    const defaultVat=!licensing && !insurance;
+    const defaultVat=!licensing;
     const included=vatIncluded[cardKey] ?? defaultVat;
     const toggleFinanceVat=()=>setVatIncluded(current=>({...current,[cardKey]:!(current[cardKey] ?? defaultVat)}));
     const finance = roleAccess?.audience==='Financier' && !!audienceCard;
@@ -217,7 +217,7 @@ export default function SharedAssetCards({
         ? (label:string,value:string|number)=>sharedFactEditor(roleAccess.audience,label,audienceCard.actions ?? roleAccess.actions,value)
         : undefined;
       const onEdit = editFact;
-      if (insurance && !section) return <InsuranceAssetFacts model={insurance} included={included} values={Object.fromEntries(audienceCard.facts)} editorFor={editorFor} onEdit={onEdit}/>;
+      if (insurance && !section) return <InsuranceAssetFacts model={insurance} included={included} values={Object.fromEntries(audienceCard.facts)} editorFor={assetActions.includes('cover') ? editorFor : undefined} onEdit={onEdit}/>;
       return section ? <FinanceAssetFacts amounts={audienceCard.finance?.amounts ?? {}} included={included} identity={audienceCard.identity ?? audienceCard.finance?.identity} facts={finance ? audienceCard.facts : audienceCard.facts.filter(([key])=>['Serial / VIN','Registration','Engine number','Year','Usage','Condition'].includes(key))} section={section} editorFor={editorFor} onEdit={onEdit}/>
         : <LicenceAssetFacts editing={managed!==null} facts={audienceCard.facts} licence={roleAccess.audience==='Licence renewal partner'} editorFor={editorFor} onEdit={onEdit}/>;
     };
@@ -278,7 +278,7 @@ export default function SharedAssetCards({
                   value={item.valueExVat} followUp={gapAction || gap?.caption} actions={cardActions}/>
               : insurance ? <FinanceCardHeader expanded={showDetails} register view={financeView} included={included} onToggle={toggleFinanceVat}
                   title={item.title} status={insurance.status} classification={insurance.classification} insurance={insurance}
-                  amounts={{}} value={item.valueExVat} followUp={insurance.renewal && 'Renews '+insurance.renewal} actions={cardActions}/>
+                  amounts={{}} value={item.valueExVat} followUp={insurance.renewalLabel} actions={cardActions}/>
               : accounting && assetMode && audienceCard ? <header className={styles.accountingHeader}>
                 <div className={styles.accountingOverview}>
                   <div className={assetStyles.assetTitleBlock}><h2>{item.title}</h2>
@@ -389,7 +389,7 @@ export default function SharedAssetCards({
                   endpoint={`/api/asset-share-links/${enquiry?.token}/assets/${item.assetId}`} sourceId={`${enquiry?.token}:${item.assetId}`} externalShare={enquiry && item.assetId ? {token:enquiry.token,assetId:item.assetId}:undefined} directUpdates={enquiry?.access==='owner'||enquiry?.permissions.directUpdates} onSaved={()=>router.refresh()}/>
               </>}
             >
-              {roleAccess && shareToken && item.assetId && (accounting || (finance ? Boolean(audienceCard?.licenceDocumentCount || roleAccess.actions.includes('viewDocuments')) : licensing ? Boolean(audienceCard?.licenceDocumentCount) : roleAccess.showFiles) || assetActions.includes('upload')) && <SharedAssetDocuments key={shareToken+item.assetId}
+              {roleAccess && shareToken && item.assetId && (accounting || (finance ? Boolean(audienceCard?.licenceDocumentCount || roleAccess.actions.includes('viewDocuments')) : licensing ? Boolean(audienceCard?.licenceDocumentCount) : insurance ? assetActions.includes('viewDocuments') : roleAccess.showFiles) || assetActions.includes('upload')) && <SharedAssetDocuments key={shareToken+item.assetId}
                 assetId={item.assetId} title={item.title} endpoint={`/api/asset-share-links/${shareToken}/assets/${item.assetId}/documents`}
                 audience={roleAccess.audience} canDownload={roleAccess.canDownload} canView canAdd={assetActions.includes('upload') && !roleAccess.readOnly}
                 guestReturnTo={guestReturnTo}/>}

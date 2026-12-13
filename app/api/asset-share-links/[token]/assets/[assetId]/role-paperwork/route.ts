@@ -62,7 +62,7 @@ async function handle(request:NextRequest,{params}:Context) {
       const repayments=fullFinance && showFigures && value.answers.financeStatus==='Financed' && value.answers.sharedFacility!=='Yes' &&
         ['agreementDetails','agreementTerms'].includes(action) && lead.details?.roleActions?.includes('agreementTerms')
         ? await (await import('../../../../../../../lib/finance-repayments-db')).readSharedRepayments(owner,params.assetId,{actor:user.id,lock}) : undefined;
-      return NextResponse.json({...value,answers,repayments,...((scope==='finance' || scope==='accounting') ? {allowedFields:keys} : {})},{headers:{'Cache-Control':'private, no-store'}});
+      return NextResponse.json({...value,answers,repayments,...(scope==='insurance' && value.answers.scheduleEntryId ? {linkedSchedule:true} : {}),...((scope==='finance' || scope==='accounting') ? {allowedFields:keys} : {})},{headers:{'Cache-Control':'private, no-store'}});
     }
     if(request.method==='GET')return await projectedRecord(section);
     const body=await request.json();

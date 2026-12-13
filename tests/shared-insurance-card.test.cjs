@@ -70,3 +70,19 @@ test('only explicit insurance value sharing can add a valuation to a specialist 
   details.audience='Accountant';
   assert.equal(await read(),null);
 });
+
+test('insurance reviews use the report date, compare like bases and respect group exceptions',()=>{
+  const row={...individual,'Scheduled amount VAT basis':'Including VAT','Individual sum insured excl. VAT':100000,
+    'Replacement value excl. VAT':130000,'Valuation basis':'Replacement value',Renewal:'2026-12-11'};
+  const card=insuranceCard(row,'2026-12-13');
+  assert.equal(card.status,'Insured');
+  assert.equal(card.renewalLabel,'Confirm renewal · 11 Dec 2026');
+  assert.ok(card.prompts.some(p=>p.field==='scheduledAmount'));
+  assert.equal(insuranceCard(row,'2026-12-10').renewalLabel,'Renewal due in 1 day');
+  for(const patch of [{'Cover terms · Theft':'First loss'},{'Valuation basis':'Agreed value'},{'Replacement value excl. VAT':100000}])
+    assert.ok(!insuranceCard({...row,...patch}).prompts.some(p=>p.field==='scheduledAmount'));
+  const incomplete=insuranceCard({Status:'Insured'});
+  assert.ok(incomplete.prompts.some(p=>p.field==='listing'));
+  const grouped=insuranceCard({Status:'Insured','How is it listed?':'Under a group','Individual allocation':'No individual allocation'});
+  assert.ok(!grouped.prompts.some(p=>p.field==='assetGroupAmount'));
+});

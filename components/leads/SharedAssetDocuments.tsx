@@ -12,7 +12,7 @@ import {ACCOUNT_DOCUMENT_TYPES,getAccountDocumentTypeLabel} from '../../lib/acco
 import layout from '../asset-register/AssetCardDetails.module.css';
 
 const DocumentUpload = dynamic(() => import('../../app/documents/documents-client').then(module => module.AssetDocumentUploadFlow), {ssr:false});
-type SharedFile = {id:string;title:string;fileName?:string;documentType?:string};
+type SharedFile = {downloadable?:boolean;id:string;title:string;fileName?:string;documentType?:string};
 
 export default function SharedAssetDocuments({assetId,title,endpoint,audience,canView=false,canAdd,guestReturnTo,onSaved,renderUploadAction,renderManageAction}:{
   assetId:string;title:string;endpoint:string;audience?:Audience;canView?:boolean;canAdd:boolean;canDownload?:boolean;guestReturnTo?:string;onSaved?:()=>void;renderManageAction?:(onClick:()=>void)=>ReactNode;renderUploadAction?:(onClick:()=>void)=>ReactNode;
@@ -49,7 +49,8 @@ export default function SharedAssetDocuments({assetId,title,endpoint,audience,ca
       {error ? <p role="alert">{error} <button type="button" onClick={()=>setRevision(n=>n+1)}>Try again</button></p>
         : !files ? <p role="status">Loading documents…</p> : files.length ? <div className={layout.documentList}>
           {files.map(file=><div key={file.id} className={layout.documentLink}>
-            <DocumentIcon/><span><strong>{file.title}</strong><small>{getAccountDocumentTypeLabel(file.documentType)}</small></span>
+            <DocumentIcon/><span><strong>{file.downloadable && audience==='Insurer'
+              ? <a href={endpoint+'?id='+encodeURIComponent(file.id)} download>Download {file.title}</a> : file.title}</strong><small>{getAccountDocumentTypeLabel(file.documentType)}</small></span>
           </div>)}
         </div> : <p className={layout.empty}>No documents shared for this asset yet.</p>}
     </AssetAccessSettingsDialog>}

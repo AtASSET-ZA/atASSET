@@ -1,4 +1,4 @@
-import type {ReportRow} from './register-audience-report';
+import {reviewReplacement,type ReportRow} from './register-audience-report';
 import {savedDetail} from './asset-display-details';
 import {VAT_RATE} from './pricing-vat';
 import {financeAmount,financeCardMoney} from './finance-summary';
@@ -10,8 +10,9 @@ export const insuranceTopics = [
   {key:'insuranceInsurerName',label:'Policy details',description:'Insurer, policy & renewal',icon:'details',tone:'blue',fields:['insuranceInsurerName','insurancePolicyNumber','insuranceStartDate','insuranceRenewalDate']},
   {key:'listing',label:'Policy schedule',description:'Listing & cover types',icon:'release',tone:'purple',fields:['listing','section','cover','agriculturalMotorLevel']},
   {key:'scheduledAmount',label:'Sum insured',description:'Amount & VAT basis',icon:'finance',tone:'green',fields:['scheduledAmount','vatBasis']},
-  {key:'group',label:'Group cover',description:'Group reference & allocation',icon:'finance',tone:'green',fields:['group','assetGroupAmount','groupAllocation']},
-  {key:'basis',label:'Cover terms',description:'Valuation, excess & premium',icon:'release',tone:'purple',fields:['basis','liabilityLimit','excess','assetPremium','assetPremiumPeriod','coverTerms']},
+  {key:'group',label:'Group cover',description:'Group reference & allocation',icon:'finance',tone:'green',fields:['assetGroupAmount','groupAllocation','group']},
+  {key:'basis',label:'Valuation, excess & premium',description:'Value basis, limits and costs',icon:'release',tone:'purple',fields:['basis','excess','liabilityLimit','assetPremium','assetPremiumPeriod']},
+  {key:'coverTerms',label:'Cover terms',description:'Terms for each selected cover',icon:'release',tone:'purple',fields:['coverTerms']},
   {key:'usualLocation',label:'Usual location',description:'Where the asset is kept',icon:'location',tone:'green',fields:['usualLocation']},
   {key:'insuranceNote',label:'Notes',description:'Manage insurance notes',icon:'details',tone:'blue',fields:['insuranceNote']},
 ] as const;
@@ -30,7 +31,7 @@ export function insuranceMoney(value:unknown) {
 }
 
 // Only use the recipient's report. A group limit never represents an individual sum.
-export function insuranceCard(row:ReportRow) {
+export function insuranceCard(row:ReportRow,today='') {
   const status=String(row.Status || 'Unknown');
   const active=status==='Insured';
   const listing=active ? savedDetail(row['How is it listed?']) : '';
@@ -43,6 +44,7 @@ export function insuranceCard(row:ReportRow) {
   const renewal=active ? insuranceDate(savedDetail(row.Renewal)) : '';
   const topics=insuranceTopics.filter(({key})=>{
     if(!active) return key==='insuranceStatus';
+    if(key==='coverTerms') return Boolean(cover);
     if(key==='group') return grouped;
     if(key==='scheduledAmount') return listing==='Individually' && !liability;
     return true;
@@ -64,6 +66,31 @@ export function insuranceCard(row:ReportRow) {
     const money=financeCardMoney(amount,amountKey,included);
     return money.value+' · '+money.basis;
   }
-  return {status,active,classification,renewal,topics,grouped,liability,key,label,showAmount,netAmount,price};
+  const prompts:{label:string;field:string}[]=[];
+  const prompt=(label:string,field:string)=>prompts.push({label,field});
+  let renewalLabel=renewal ? 'Renews '+renewal : '';
+  let urgent=false;
+  if(active) {
+    if(financeDay(today) && financeDay(row.Renewal)) {
+      const days=(Date.parse(row.Renewal)-Date.parse(today))/86400000;
+      if(days<=30) {
+        urgent=true;
+        renewalLabel=days<0 ? 'Confirm renewal · '+renewal : days===0 ? 'Renewal due today' : 'Renewal due in '+days+(days===1?' day':' days');
+      }
+    }
+    if(!renewal || urgent) prompt(renewal ? renewalLabel : 'Add renewal date','insuranceRenewalDate');
+    if(!savedDetail(row.Insurer) || !savedDetail(row.Policy)) prompt('Complete policy details','insuranceInsurerName');
+    if(!grouped && listing!=='Individually') prompt('Confirm policy listing','listing');
+    if(!cover) prompt('Confirm cover','cover');
+    if(showAmount && amount===null) {
+      if(liability) prompt('Add liability limit','liabilityLimit');
+      else if(!grouped) prompt('Add sum insured','scheduledAmount');
+      else if(row['Individual allocation']!=='No individual allocation') prompt('Confirm allocation','assetGroupAmount');
+    }
+    if(!liability && amount!==null && !vat && basis!=='No VAT') prompt('Confirm VAT basis',grouped?'assetGroupAmount':'scheduledAmount');
+    if(!liability && reviewReplacement(row)) prompt('Review sum insured against replacement value','scheduledAmount');
+  } else if(status==='Unknown') prompt('Confirm insurance status','insuranceStatus');
+  const hasComparison=['Asset valuation excl. VAT','Replacement value excl. VAT'].some(key=>financeAmount(row[key])!==null);
+  return {status,active,classification,renewal,renewalLabel,urgent,prompts,hasComparison,topics,grouped,liability,key,label,showAmount,netAmount,price};
 }
 export type InsuranceCard = ReturnType<typeof insuranceCard>;

@@ -180,3 +180,8 @@ details[open] > .disclosureHeading .chevron { transform: rotate(-45deg); }
 .ownerGallery > div { display: grid; grid-template-rows: minmax(0,1fr); }
 .ownerGallery .emptyStage:has(button) .ownerPlaceholder { padding-block: 3.5rem 1rem; }
 .insuranceRow { --asset-fact-label-width: min(13.75rem, 45%); }
+
+.insurancePrompts { display:flex; flex-wrap:wrap; gap:8px; margin:12px 0; }
+.insurancePrompts > * { padding:7px 12px; border-radius:12px; border:1px solid #e3ca93; background:#fff8e9; color:#704408; font:inherit; font-size:.9rem; font-weight:650; }
+.insurancePrompts button { cursor:pointer; }
+.insurancePrompts button:hover { background:#ffedc5; }

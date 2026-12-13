@@ -43,8 +43,8 @@ export default function SharedAudienceRegister({fullFinance=false,report,ids,tok
       : [serial, status];
     const pledged = row['Pledged as security?']==='Yes';
     const released = savedDetail(row['Security release date']);
-    const insurance=audience==='Insurer' ? insuranceCard(row) : undefined;
-    if(insurance?.renewal) summary.push('Renews '+insurance.renewal);
+    const insurance=audience==='Insurer' ? insuranceCard(row,report.date) : undefined;
+    if(insurance?.renewalLabel) summary.push(insurance.renewalLabel);
     const accounting=audience==='Accountant' ? accountantCard(row) : undefined;
     const finance=audience==='Financier' ? financeCardDetails(row,report.facilitiesByAsset?.[ids[index]]) : undefined;
     const rawValue=row[valueLabel];
@@ -73,7 +73,7 @@ export default function SharedAudienceRegister({fullFinance=false,report,ids,tok
         ...(row['Finance type']==='Shared facility' && report.facilitiesByAsset?.[ids[index]]?.length ? ['facilityBalance'] : [])]
         : insurance ? [...(!readOnly && actions.includes('cover') ? ['cover'] : []),
           ...(!readOnly && actions.includes('upload') ? ['upload'] : []),
-          ...(showFiles ? ['viewDocuments'] : [])]
+          ...(report.documents?.some(doc=>doc.assetId===ids[index]) || (showFiles && !report.documents) ? ['viewDocuments'] : [])]
         : readOnly ? [] : audience==='Accountant' ? actions.filter(action=>{
         const hasBooks=Object.hasOwn(row,'Carrying amount');
         const hasDepreciation=Object.hasOwn(row,'Does depreciation apply?');

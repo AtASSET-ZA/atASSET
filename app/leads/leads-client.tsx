@@ -47,7 +47,7 @@ import downloadStyles from "../../components/ReportDownload.module.css";
 
 import FilterFlow, { FilterQuestion } from '../../components/FilterFlow';
 
-import QrCodePreview from '../../components/QrCodePreview';
+import AssetQrDialog from '../../components/AssetQrDialog';
 import { useWebsiteStyles } from '../../components/useWebsiteStyles';
 import website_dealerStyles from '../../components/website-styles/DealerControls.module.css';
 
@@ -398,24 +398,6 @@ function PhotosIcon({ className }: IconProps) {
       <rect x="3" y="5" width="18" height="14" rx="2" fill="none" stroke="currentColor" strokeWidth="2" />
       <circle cx="8.5" cy="10" r="1.5" fill="currentColor" />
       <path d="m5 17 4.5-4 3 2.5 2.5-2 4 3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-function CopyIcon({ className }: IconProps) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" aria-hidden="true">
-      <rect x="8" y="8" width="11" height="11" rx="2" fill="none" stroke="currentColor" strokeWidth="2" />
-      <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" fill="none" stroke="currentColor" strokeWidth="2" />
-    </svg>
-  );
-}
-
-function PrintIcon({ className }: IconProps) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M7 9V4h10v5M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
-      <path d="M7 14h10v6H7z" fill="none" stroke="currentColor" strokeWidth="2" />
     </svg>
   );
 }
@@ -4153,54 +4135,17 @@ export default function LeadsClient({
         <div className={`${assetStyles.modalOverlay} ${assetStyles.subModalOverlay}`} data-website-overlay>
           <div className={assetStyles.modalBackdrop} data-website-overlay onClick={closeLeadQrModal} />
 
-          <div className={`${assetStyles.modalCard} ${assetStyles.qrModal}`} role="dialog" aria-modal="true" aria-labelledby="lead-asset-qr-title">
-            <div className={`${assetStyles.modalHeader} ${assetStyles.qrModalHeader}`}>
-              <div className={assetStyles.modalHeaderText}>
-                <h3 id="lead-asset-qr-title">{qrLeadAsset.title}</h3>
-                <p>Use this permanent QR for scan access. Public QR scans always ask for the farm PIN.</p>
-              </div>
-
-              <button type="button" className={assetStyles.modalCloseButton} onClick={closeLeadQrModal} aria-label="Close QR code" data-modal-close="true">
-                <CloseIcon className={assetStyles.buttonIcon} />
-              </button>
-            </div>
-
-            <div className={`${assetStyles.modalScrollBody} ${assetStyles.qrModalScrollBody}`}>
-              <div className={assetStyles.qrModalBody}>
-                <div className={assetStyles.qrPreviewCard}>
-                  <span className={assetStyles.qrPreviewEyebrow}>Permanent asset QR</span>
-                  <div className={assetStyles.qrPreviewFrame}>
-                    {qrLeadAsset.publicAssetCode ? (
-                      <QrCodePreview branded value={publicSiteUrl(`/scan/${encodeURIComponent(qrLeadAsset.publicAssetCode)}`)} label={`QR code for ${qrLeadAsset.title}`} />
-                    ) : (
-                      <p className={assetStyles.qrPreviewFallback}>QR artwork is not ready for this asset yet.</p>
-                    )}
-                  </div>
-                </div>
-
-                <div className={assetStyles.qrPrimaryActionsCard}>
-                  <button
-                    type="button"
-                    className={`${assetStyles.qrPrimaryActionButton} ${copiedQrLeadId === qrLeadAsset.leadId ? assetStyles.qrCopiedButton : ''}`}
-                    onClick={() => void copyLeadScanLink(qrLeadAsset)}
-                  >
-                    <CopyIcon className={assetStyles.buttonIcon} />
-                    <span>{copiedQrLeadId === qrLeadAsset.leadId ? 'Copied' : 'Copy scan link'}</span>
-                  </button>
-
-                  <button type="button" className={assetStyles.qrPrimaryActionButton} onClick={() => printLeadQr(qrLeadAsset)}>
-                    <PrintIcon className={assetStyles.buttonIcon} />
-                    <span>Print QR label</span>
-                  </button>
-
-                  <button type="button" className={assetStyles.qrPrimaryActionButton} onClick={() => void downloadLeadQr(qrLeadAsset)}>
-                    <QrCodeIcon className={assetStyles.buttonIcon} />
-                    <span>Download QR</span>
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
+          <AssetQrDialog
+            titleId="lead-asset-qr-title"
+            kind="asset"
+            title={qrLeadAsset.title}
+            value={qrLeadAsset.publicAssetCode ? publicSiteUrl(`/scan/${encodeURIComponent(qrLeadAsset.publicAssetCode)}`) : null}
+            copied={copiedQrLeadId === qrLeadAsset.leadId}
+            onClose={closeLeadQrModal}
+            onPrint={() => printLeadQr(qrLeadAsset)}
+            onDownload={() => void downloadLeadQr(qrLeadAsset)}
+            onCopy={() => void copyLeadScanLink(qrLeadAsset)}
+          />
         </div>
       ) : null}
 

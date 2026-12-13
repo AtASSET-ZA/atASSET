@@ -1572,7 +1572,7 @@ export default function MaintenanceClient({
               )}
             </div>
             <footer className={styles.modalFooter} data-asset-choice-footer="true">
-              <button className={styles.secondaryButton} type="button" onClick={closeModal}>Cancel</button>
+              <button className={dialogStyles.cancelAction} type="button" onClick={closeModal}>Cancel</button>
             </footer>
           </section>
         </div>
@@ -1627,7 +1627,7 @@ export default function MaintenanceClient({
             />
             <footer className={styles.modalFooter}>
               <button className={styles.secondaryButton} type="button" onClick={() => setModalMode('maintenance-type')}>Back</button>
-              <button className={styles.secondaryButton} type="button" onClick={closeModal}>Cancel</button>
+              <button className={dialogStyles.cancelAction} type="button" onClick={closeModal}>Cancel</button>
             </footer>
           </section>
         </div>
@@ -1711,8 +1711,8 @@ export default function MaintenanceClient({
             </div>
             <footer className={styles.modalFooter}>
               {scheduleStep > 0 || !editingRecordId ? <button className={styles.secondaryButton} type="button" disabled={isSaving} onClick={() => { setNotice(null); if (scheduleStep > 0) setScheduleStep((step) => step - 1); else setModalMode('trigger-type'); }}>Back</button> : null}
-              <button className={styles.secondaryButton} type="button" onClick={closeModal} disabled={isSaving}>Cancel</button>
-              <button className={styles.primaryButton} data-primary-action type="button" disabled={isSaving} onClick={(event) => {
+              <button className={dialogStyles.cancelAction} type="button" onClick={closeModal} disabled={isSaving}>Cancel</button>
+              <button className={dialogStyles.primaryAction} data-primary-action type="button" disabled={isSaving} onClick={(event) => {
                 if (scheduleStep === 0 && draft.triggerType === 'date' && !draft.dueDate) { setNotice({ type: 'error', text: 'Choose a due date.' }); return; }
                 const fields = event.currentTarget.closest('section')?.querySelectorAll<HTMLInputElement>('input');
                 if (fields && Array.from(fields).some((field) => !field.reportValidity())) return;
@@ -1764,7 +1764,7 @@ export default function MaintenanceClient({
               </div>
             </div>
             <footer className={styles.modalFooter}>
-              <button className={styles.secondaryButton} type="button" onClick={closeModal} disabled={busyCompleteId === recordPendingQuickClear.id}>Cancel</button>
+              <button className={dialogStyles.cancelAction} type="button" onClick={closeModal} disabled={busyCompleteId === recordPendingQuickClear.id}>Cancel</button>
               <button
                 className={styles.primaryButton}
                 type="button"
@@ -1810,7 +1810,7 @@ export default function MaintenanceClient({
               </div>
             </div>
             <footer className={styles.modalFooter}>
-              <button className={styles.secondaryButton} type="button" onClick={closeModal}>Cancel</button>
+              <button className={dialogStyles.cancelAction} type="button" onClick={closeModal}>Cancel</button>
               <button className={styles.deleteConfirmButton} type="button" onClick={() => void deleteRecord()} disabled={deletingRecordId === recordPendingDelete.id}>
                 {deletingRecordId === recordPendingDelete.id ? 'Deleting...' : 'Delete record'}
               </button>

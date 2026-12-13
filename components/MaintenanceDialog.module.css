@@ -98,7 +98,9 @@
   background: var(--app-surface, #fff) !important;
   box-shadow: 0 -12px 28px var(--app-shadow-colour, rgba(18, 45, 37, 0.045));
 }
-.dialog.dialog > footer > button {
+.dialog.dialog > footer > button,
+button.cancelAction,
+button.primaryAction {
   flex: 0 1 auto;
   min-width: min(8.75rem, 100%);
   max-width: 100%;
@@ -116,17 +118,35 @@
 .dialog .body button strong { font-size: 1rem; line-height: 1.35; }
 .dialog .body button small { font-size: 0.88rem; line-height: 1.5; }
 .dialog .body > div { min-width: 0; }
-.dialog.dialog > footer > button {
+.dialog.dialog > footer > button,
+button.cancelAction,
+button.primaryAction {
   color: var(--app-info, #173b62);
   border: 1px solid var(--app-info-line, rgba(62, 110, 213, 0.13));
   background: var(--app-info-soft, rgba(62, 110, 213, 0.08));
   box-shadow: none;
 }
-.dialog.dialog > footer > button[data-primary-action] {
+.dialog.dialog > footer > button[data-primary-action],
+button.primaryAction {
   color: #fff;
   background: linear-gradient(180deg, #1a5a45 0%, #124233 100%);
   border-color: var(--app-line, rgba(18, 66, 51, 0.2));
   box-shadow: 0 12px 24px var(--app-shadow-colour, rgba(18, 66, 51, 0.16));
+}
+
+button.cancelAction, button.primaryAction {
+  box-sizing: border-box;
+  cursor: pointer;
+  font-family: inherit;
+  text-align: center;
+}
+button.cancelAction:disabled, button.primaryAction:disabled {
+  opacity: .6;
+  cursor: not-allowed;
+}
+button.cancelAction:focus-visible, button.primaryAction:focus-visible {
+  outline: 3px solid var(--app-accent, #397d67);
+  outline-offset: 2px;
 }
 
 /* Compact download chooser, sized like the Fuel slips dialog. */

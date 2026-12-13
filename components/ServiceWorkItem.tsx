@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import type { AssetPart } from '../lib/asset-parts';
 import type { MaintenanceWorkPart } from '../lib/maintenance-catalogue';
+import dialogStyles from './MaintenanceDialog.module.css';
 import ItemActionButton from './ItemActionButton';
 import styles from './DesktopServiceModal.module.css';
 
@@ -46,7 +47,7 @@ export default function ServiceWorkItem({ itemKey, value, description, selected,
     {editing ? <div data-keyboard-flow className={styles.workEditor} onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); setEditor(null); } }}>
       <label className={styles.field}><span>Work item</span><input autoFocus aria-label="Work item name" maxLength={160} value={name} onChange={event => setName(event.target.value)} /></label>
       <small>For this record</small>
-      <div className={styles.editorActions}><button type="button" className={styles.cancelButton} onClick={() => setEditor(null)}>Cancel</button><button type="button" data-keyboard-action className={styles.submitButton} disabled={busy || !validText(name)} onClick={() => { onChange({ ...value, label: name.trim() }); setEditor(null); }}>Save</button></div>
+      <div className={styles.editorActions}><button type="button" className={dialogStyles.cancelAction} onClick={() => setEditor(null)}>Cancel</button><button type="button" data-keyboard-action className={dialogStyles.primaryAction} disabled={busy || !validText(name)} onClick={() => { onChange({ ...value, label: name.trim() }); setEditor(null); }}>Save</button></div>
     </div> : null}
     {adding ? <div data-keyboard-flow className={styles.workEditor} onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); setEditor(null); } }}>
       <strong>Parts used</strong>

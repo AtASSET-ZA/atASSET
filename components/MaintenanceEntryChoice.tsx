@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import { useLeadDialog } from './leads/useLeadDialog';
+import maintenanceStyles from './MaintenanceDialog.module.css';
 import styles from '../app/maintenance/page.module.css';
 import CostDetailIcon from './CostDetailIcon';
 import accountStyles from '../app/account/page.module.css';
@@ -78,7 +79,7 @@ export default function MaintenanceEntryChoice(props: Props) {
       </div></div>
       <footer className={styles.modalFooter}>
         {props.onBack && <button className={styles.secondaryButton} type="button" disabled={transitioning} onClick={() => transitionTo(props.onBack)}>Back</button>}
-        <button className={styles.secondaryButton} type="button" onClick={close}>Cancel</button>
+        <button className={maintenanceStyles.cancelAction} type="button" onClick={close}>Cancel</button>
       </footer>
     </section>
   </div>;

@@ -30,6 +30,17 @@ export default function Page(){const [step,setStep]=useState('timing'),[result,s
       ),{timeout:10000},text);
       try { await button.asElement().click(); } finally { await button.dispose(); }
     };
+    async function checkActions(){
+      const buttons=await page.$$eval('[role=dialog] footer button',nodes=>nodes.slice(-2).map(button=>{
+        const css=getComputedStyle(button);
+        return {label:button.textContent,width:button.offsetWidth,height:button.offsetHeight,
+          background:css.backgroundImage,fill:css.backgroundColor};
+      }));
+      assert.deepEqual(buttons.map(b=>b.label),['Cancel','Next']);
+      assert.deepEqual(buttons.map(b=>[b.width,b.height]),[[140,48],[140,48]]);
+      assert.equal(buttons[0].fill,'rgb(229, 238, 247)');
+      assert.match(buttons[1].background,/rgb\(26, 90, 69\).*rgb\(18, 66, 51\)/);
+    }
     const fill=async (selector,value)=>{await page.$eval(selector,(e,value)=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,value);e.dispatchEvent(new Event('input',{bubbles:true}));},value);};
     for(const [width,type] of [[1280,'Service'],[430,'Service'],[390,'Checkup']]){
       await page.setViewport({width,height:900}); await page.goto('http://127.0.0.1:3038/service-edit-validation',{waitUntil:'networkidle0',timeout:120000});
@@ -55,7 +66,14 @@ export default function Page(){const [step,setStep]=useState('timing'),[result,s
       assert.equal(await page.$('button[aria-label="Edit '+original+'"]'),null);
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),'No horizontal overflow');
       const output=path.join(root,'.next/maintenance-validation');await fs.mkdir(output,{recursive:true});await page.screenshot({path:path.join(output,`service-quick-edit-${width}.png`)});
-      await click('Next');await click('Back');assert.ok(await page.$('button[aria-label="Edit Renamed work"]'));
+      await checkActions();
+      const notes='textarea[aria-label="Additional notes (optional)"]';
+      assert.equal(await page.$eval(notes,el=>el.closest('details').open),false);
+      if(type==='Service'){
+        await page.click('[role=dialog] details summary');
+        await page.type(notes,'Inspect again in 50 hours');
+      }
+      await click('Next');await checkActions();await click('Back');assert.ok(await page.$('button[aria-label="Edit Renamed work"]'));
       await click('Next');
       await page.screenshot({path:path.join(output,`service-date-${width}.png`)});
       await click('Next');
@@ -77,6 +95,7 @@ export default function Page(){const [step,setStep]=useState('timing'),[result,s
       else await page.type('input[placeholder="Name of person who checked the asset"]','Tester');
       await click('Save to history');await page.waitForFunction(()=>document.querySelector('#result').textContent!=='null');
       const result=JSON.parse(await page.$eval('#result',e=>e.textContent));const item=result.maintenanceWork.flatMap(w=>w.items).find(i=>i.label==='Renamed work');
+      if(type==='Service')assert.match(result.completedNotes,/Inspect again in 50 hours/);
       if(type==='Service')assert.ok(result.completedNotes.includes(width===1280?'Owner / in-house':'Company: Workshop'));
       assert.ok(result.maintenanceWork.flatMap(w=>w.items).some(i=>i.label==='Manual job edited'));assert.ok(item);assert.deepEqual(item.parts,[{name:'Gasket',partNumber:'G-123',brand:'OEM'},{name:'Oil filter',partNumber:'OF-42',brand:'Toyota'}]);assert.match(result.completedNotes,/Renamed work/);assert.match(result.completedNotes,/G-123/);assert.match(result.completedNotes,/OF-42/);
     }

@@ -46,6 +46,9 @@ import styles from './page.module.css';
 import detailLayout from '../../components/CostDetailIcon.module.css';
 import costStyles from '../my-invoices/page.module.css';
 import { appRealmForPath } from '../../lib/app-realm';
+import choiceStyles from '../maintenance/page.module.css';
+import maintenanceDialog from '../../components/MaintenanceDialog.module.css';
+import { useLeadDialog } from '../../components/leads/useLeadDialog';
 import accountStyles from '../account/page.module.css';
 import wizardStyles from '../../components/AimWizardModal.module.css';
 import { fuelSlipDecimalToInput, updateFuelPurchase, type FuelPurchaseField, parseFuelSlipDecimal } from '../../lib/fuel-slip-number';
@@ -1728,6 +1731,63 @@ function toAbsoluteUrl(value?: string | null): string | null {
   } catch {
     return text;
   }
+}
+
+function AssetFuelChooser({ quickLaunchAsset, storages, pastFuel, choosingStorage, onSlip, onStorage, onBack, onCancel }: {
+  quickLaunchAsset: FuelLedgerAsset;
+  storages: FuelLedgerStorage[];
+  pastFuel: boolean;
+  choosingStorage: boolean;
+  onSlip: () => void;
+  onStorage: () => void;
+  onBack: () => void;
+  onCancel: () => void;
+}) {
+  const dialog = useLeadDialog(onBack);
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { heading.current?.focus({ preventScroll: true }); }, [choosingStorage]);
+  const tanks = storages.filter(storage => storage.publicFuelStorageCode?.trim());
+  return (
+    <div className={`${choiceStyles.page} ${choiceStyles.modalBackdrop} ${choiceStyles.maintenanceChoiceBackdrop}`}
+      data-website-overlay style={{ zIndex: 26000 }} role="dialog" aria-modal="true" aria-labelledby="asset-add-fuel-title"
+      ref={node => { dialog.current = node; }} tabIndex={-1}>
+      <section className={`${choiceStyles.formModal} ${choiceStyles.maintenanceStepModal} ${choiceStyles.schedulingDialog}`}>
+        <header className={choiceStyles.modalHeader}>
+          <div>
+            <h2 id="asset-add-fuel-title" className={styles.fuelChoiceHeading} ref={heading} tabIndex={-1}>{choosingStorage ? 'Choose fuel storage' : pastFuel ? 'Add old fuel record' : 'Add fuel'}</h2>
+            <p>{quickLaunchAsset.title}</p>
+          </div>
+          <button type="button" className={`${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`} onClick={onBack} aria-label="Close add fuel" data-modal-close="true"><span aria-hidden="true">×</span></button>
+        </header>
+        <div className={choiceStyles.modalDivider} />
+        <div className={choiceStyles.maintenanceChoiceBody} key={choosingStorage ? 'storage' : 'source'}>
+          <div className={choiceStyles.maintenanceChoiceGrid}>
+            {!choosingStorage ? <>
+              <button type="button" className={choiceStyles.maintenanceChoiceCard} onClick={onSlip}>
+                <span className={choiceStyles.maintenanceChoiceIcon}><ManualFuelSlipIcon /></span>
+                <strong>Fuel slip</strong><small>Enter a slip manually or upload it.</small>
+              </button>
+              <button type="button" className={choiceStyles.maintenanceChoiceCard} onClick={onStorage}>
+                <span className={choiceStyles.maintenanceChoiceIcon}><StorageViewIcon /></span>
+                <strong>From fuel storage</strong><small>Record fuel issued from one of your tanks.</small>
+              </button>
+            </> : tanks.length ? tanks.map(storage => (
+              <a key={storage.id} className={styles.tankChoiceRow} href={`${buildFuelScanUrl(storage)}?assetId=${encodeURIComponent(quickLaunchAsset.id)}`}>
+                <span className={choiceStyles.maintenanceChoiceIcon}><StorageViewIcon /></span>
+                <span><strong>{storage.name}</strong><small>{formatFuelType(storage.fuelType)}</small></span>
+                <span className={styles.tankBalance}><strong>{tankLitres(storage.currentLitres)}</strong><small>Available</small></span>
+                <ChevronRightIcon />
+              </a>
+            )) : <p className={styles.noTankChoice}>No fuel storage is available yet. Add a tank in the Fuel Ledger first.</p>}
+          </div>
+        </div>
+        <footer className={choiceStyles.modalFooter}>
+          <button type="button" className={choiceStyles.secondaryButton} onClick={onBack}>Back</button>
+          <button type="button" className={maintenanceDialog.cancelAction} onClick={onCancel}>Cancel</button>
+        </footer>
+      </section>
+    </div>
+  );
 }
 
 function buildFuelScanUrl(storage: FuelLedgerStorage): string | null {
@@ -4630,35 +4690,10 @@ export default function FuelClient({
       ) : null}
 
       {(modalMode === 'add-fuel-choice' || modalMode === 'asset-storage-choice') && quickLaunchAsset ? (
-        <div className={`${styles.fuelSlipFlowBackdrop} ${styles.accountFuelBackdrop}`} data-website-overlay role="dialog" aria-modal="true" aria-labelledby="asset-add-fuel-title">
-          <div className={`${styles.downloadModal} ${styles.sourceChoiceModal} ${styles.fuelSlipChoiceModal} ${styles.accountFuelModal} ${accountStyles.modalTheme}`}>
-            <div className={styles.modalHeader}>
-              <div><h2 id="asset-add-fuel-title">{modalMode === 'asset-storage-choice' ? 'Choose fuel storage' : pastFuel ? 'Add old fuel record' : 'Add fuel'}</h2><p>{quickLaunchAsset.title}</p>{quickLaunchAsset.detailLine && <p>{quickLaunchAsset.detailLine}</p>}</div>
-              <button type="button" className={`${styles.closeButton} ${styles.accountFuelClose} ${accountStyles.modalCloseButton}`} onClick={dismissModal} aria-label="Close add fuel" data-modal-close="true">×</button>
-
-            </div>
-            <div className={styles.modalDivider} />
-            <div className={styles.sourceChoiceGrid}>
-              {modalMode === 'add-fuel-choice' ? <>
-                <button type="button" className={`${styles.sourceChoiceOption} ${styles.fuelSlipChoiceOption}`} onClick={() => setModalMode('fuel-slip')}>
-                  <span className={styles.choiceGraphic}><ManualFuelSlipIcon /></span>
-                  <span className={styles.choiceTitleBlock}><strong>Fuel slip</strong><small>Enter a slip manually or upload it for capture.</small></span>
-                </button>
-                <button type="button" className={`${styles.sourceChoiceOption} ${styles.fuelSlipChoiceOption}`} onClick={() => setModalMode('asset-storage-choice')}>
-                  <span className={styles.choiceGraphic}><StorageViewIcon /></span>
-                  <span className={styles.choiceTitleBlock}><strong>From fuel storage</strong><small>Record fuel issued from one of your tanks.</small></span>
-                </button>
-              </> : storages.filter(storage => storage.publicFuelStorageCode).map(storage => (
-                <a key={storage.id} className={`${styles.sourceChoiceOption} ${styles.fuelSlipChoiceOption}`} href={`${buildFuelScanUrl(storage)}?assetId=${encodeURIComponent(quickLaunchAsset.id)}`}>
-                  <span className={styles.choiceGraphic}><StorageViewIcon /></span>
-                  <span className={styles.choiceTitleBlock}><strong>{storage.name}</strong><small>{formatFuelType(storage.fuelType)} · {formatLitres(storage.currentLitres)} available</small></span>
-                </a>
-              ))}
-            </div>
-            {modalMode === 'asset-storage-choice' && !storages.some(storage => storage.publicFuelStorageCode) ? <p>No fuel storage is available yet. Add a tank in the Fuel Ledger first.</p> : null}
-            <div className={styles.modalFooter}><button type="button" className={styles.secondaryButton} onClick={modalMode === 'asset-storage-choice' ? () => setModalMode('add-fuel-choice') : closeModal}>{modalMode === 'asset-storage-choice' ? 'Back' : 'Cancel'}</button></div>
-          </div>
-        </div>
+        <AssetFuelChooser quickLaunchAsset={quickLaunchAsset} storages={storages} pastFuel={pastFuel}
+          choosingStorage={modalMode === 'asset-storage-choice'}
+          onSlip={() => setModalMode('fuel-slip')} onStorage={() => setModalMode('asset-storage-choice')}
+          onBack={dismissModal} onCancel={closeModal} />
       ) : null}
 
       {modalMode === 'fuel-slip' && fuelSlipFlow === 'source-choice' ? (

@@ -8414,3 +8414,43 @@
   :global(:where(html:not(:has([data-website-canvas])))) .pastGrid > * { gap: .25rem; font-size: .92rem; }
   :global(:where(html:not(:has([data-website-canvas])))) .pastWizard .missingEntryFooter { padding-top: .65rem !important; }
 }
+
+.fuelChoiceHeading:focus { outline: none; }
+/* Tank choices span both columns of the shared maintenance chooser. */
+.tankChoiceRow, .noTankChoice {
+  grid-column: 1 / -1;
+  min-width: 0;
+  margin: 0;
+  color: var(--app-text, #17362c);
+}
+.tankChoiceRow {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 1.2rem;
+  padding: 1rem 1.2rem;
+  border: 1px solid var(--app-line, #bfcac7);
+  border-radius: 1.2rem;
+  background: var(--app-surface, #fff);
+  text-decoration: none;
+}
+.tankChoiceRow:is(:hover, :focus-visible) {
+  border-color: var(--app-primary, #17654c);
+  background: var(--app-surface-soft, #f5faf7);
+  text-decoration: none;
+}
+.tankChoiceRow.tankChoiceRow > span:first-child { margin: 0; }
+.tankChoiceRow strong, .tankChoiceRow small { display: block; overflow-wrap: anywhere; line-height: 1.35; }
+.tankChoiceRow strong { font-size: 1.2rem; font-weight: 800; }
+.tankChoiceRow small { margin-top: .25rem; font-size: 1rem; font-weight: 650; color: var(--app-muted, #50645b); }
+.tankBalance { text-align: right; font-variant-numeric: tabular-nums; }
+.tankChoiceRow > svg { width: 1.5rem; height: 1.5rem; }
+@media (max-width: 600px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .tankChoiceRow {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    padding: .85rem;
+    gap: .6rem;
+  }
+  :global(:where(html:not(:has([data-website-canvas])))) .tankChoiceRow > svg { grid-area: 1 / 3 / 3; }
+  :global(:where(html:not(:has([data-website-canvas])))) .tankBalance { grid-column: 1 / 3; display: flex; gap: .5rem; align-items: baseline; flex-wrap: wrap; }
+}

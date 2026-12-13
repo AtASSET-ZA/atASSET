@@ -8131,9 +8131,6 @@
 }
 
 /* Tank settings and inline stock corrections */
-.accountFuelModal.storageEditor.tankEditor:not(.tankSetup) {
-  width: min(var(--website-dialog-reference-width, 100%), 48rem) !important;
-}
 .accountFuelModal.storageEditor.tankEditor {
   gap: .75rem;
   color: #103e30;
@@ -8168,15 +8165,12 @@
 .tankLevels {
   display: grid;
   gap: .85rem;
-  border-top: 1px solid #d7e0dc;
-  padding: 1rem 0 .3rem;
-  margin-top: .35rem;
+  padding-block: .8rem 1.4rem;
 }
 .tankGauge { height: .86rem; background: #dfe6ec; border-radius: 2rem; overflow: hidden; }
 .tankGauge span { display: block; height: 100%; background: linear-gradient(90deg,#106746,#119450); border-radius: inherit; }
 .adjustFields { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,16rem),1fr)); gap: 1rem; }
-.adjustFields label, .reorderField { display: grid; gap: .45rem; min-width: 0; font-size: .95rem; font-weight: 650; }
-.reorderField { grid-template-columns: auto minmax(7rem,15rem); align-items: center; gap: 1rem; }
+.adjustFields label { display: grid; gap: .45rem; min-width: 0; font-size: .95rem; font-weight: 650; }
 .tankEditor .storageInput > .storageFieldIcon, .tankEditor .storageFuelTypeButton > .storageFieldIcon {
   top: 50%;
   transform: translateY(-50%);
@@ -8231,8 +8225,8 @@
   cursor: pointer;
 }
 
-/* Both setup steps inherit the standard 58rem account dialog width. */
-.accountFuelModal.tankSetup .fuelModalFooter > button {
+/* Tank creation and editing inherit the standard 58rem account dialog width. */
+.accountFuelModal.tankEditor .fuelModalFooter > button {
   box-sizing: border-box;
   flex: 0 1 min(8.75rem, 47%);
   min-width: 0;

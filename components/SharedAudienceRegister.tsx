@@ -1,6 +1,7 @@
 'use client';
 import {isFinanceReadPermission} from '../lib/financier-permissions';
 import type {SharedRegisterGroups} from '../lib/shared-register-groups';
+import {licenceDuplicates} from '../lib/licence-share-readiness';
 import {insuranceCard} from '../lib/shared-insurance-card';
 import {accountantCard} from '../lib/accountant-card';
 import {financeAmount,financeCardDetails} from '../lib/finance-summary';
@@ -28,6 +29,9 @@ export default function SharedAudienceRegister({fullFinance=false,report,ids,tok
     serialNumber:savedDetail(row['Serial / VIN']), yearModel:null, usage:'', condition:'', replacementPriceExVat:audience==='Financier' ? financeAmount(row['Replacement price excl. VAT']) : null,
     valueExVat:audience==='Financier' || audience==='Insurer' ? financeAmount(row['Asset valuation excl. VAT']) : null,
   }));
+  const duplicates=audience==='Licence renewal partner' ? licenceDuplicates(report.rows.map((row,index)=>({
+    registration:savedDetail(row.Registration),serial:fieldRules?.[index]?.serial===false ? '' : savedDetail(row['Serial / VIN']),
+  }))) : [];
   const audienceCards = report.rows.map((row,index) => {
     const identity=report.ownership?.[ids[index]];
     const ownershipFacts:[string,string|number][] = [];
@@ -35,6 +39,7 @@ export default function SharedAudienceRegister({fullFinance=false,report,ids,tok
       ownershipFacts.push(['Owner',identity.registeredOwner || 'Not recorded']);
       if (identity.engineNumber!==undefined) ownershipFacts.push(['Engine number',identity.engineNumber || 'Not recorded']);
     }
+    if (duplicates[index]) ownershipFacts.push(['Check identity','Duplicate '+duplicates[index]]);
     const status = savedDetail(row.Status ?? row['Asset class']);
     const serial = savedDetail(row['Serial / VIN']);
     const summary = audience==='Licence renewal partner'

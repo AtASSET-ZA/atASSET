@@ -1,9 +1,9 @@
-import {insuranceReview} from '../lib/paperwork-review';
+import {insuranceReview,localDay} from '../lib/paperwork-review';
 import type {Answers} from '../lib/register-paperwork';
 import {agriculturalMotor, liabilityOnly} from '../lib/asset-insurance-cover';
 import {formatInsuranceExcess} from '../lib/insurance-excess';
 import {formatCurrencyInput} from '../lib/grouped-currency';
-import {scheduleVatLabel} from '../lib/insurance-schedule';
+import {replacementGap,scheduledAmountExVat,scheduleVatLabel} from '../lib/insurance-schedule';
 import {coverTerms} from '../lib/insurance-cover-terms';
 import type {SectionSummary, SectionTile} from './PaperworkSectionOverview';
 
@@ -12,7 +12,7 @@ const icons = {
   'Sum insured':'tag', 'Group cover':'box', 'Valuation, excess & premium':'receipt', 'Cover terms':'receipt', 'Usual location':'place', Notes:'receipt', Documents:'box',
 } as const;
 export type InsuranceSection = keyof typeof icons;
-export type InsuranceOverviewContext = {statusRecorded:boolean; documents:number; queuedDocuments:number; draft?:boolean};
+export type InsuranceOverviewContext = {replacementPriceExVat?:number|null; statusRecorded:boolean; documents:number; queuedDocuments:number; draft?:boolean};
 
 const ready = (caption:string):SectionSummary=>({state:'optional',caption});
 const deferred = (caption:string):SectionSummary=>({state:'deferred',caption});
@@ -62,7 +62,7 @@ export function insuranceTile(title: InsuranceSection, a: Answers, recorded: boo
           [a.group, members>1 && members+' assets'].filter(Boolean).join(' · '),
           !liabilityOnly(a) && ('This asset’s share · '+(share ? rand(share)+' '+scheduleVatLabel(a.vatBasis) : 'Not recorded')),
           'Group limit · '+(a.groupLimit ? rand(a.groupLimit) : 'Not recorded'),
-          a.groupPremium && 'Shared premium · '+rand(a.groupPremium)+' '+(a.groupPremiumPeriod?.toLowerCase() || '· Confirm frequency'),
+          a.groupPremium && 'Group premium · '+rand(a.groupPremium)+' '+(a.groupPremiumPeriod?.toLowerCase() || '· Confirm frequency'),
         ].filter(Boolean).join('\n');
         if (liabilityOnly(a)) return ready(details);
         if (!share && a.groupAllocation==='To confirm') return deferred('Individual allocation to confirm');
@@ -75,7 +75,7 @@ export function insuranceTile(title: InsuranceSection, a: Answers, recorded: boo
         if (liabilityOnly(a) && !a.liabilityLimit) return partial('Add the liability limit from the schedule');
         if (a.basis==='Unsure') return deferred('Valuation basis to confirm');
         const details = [a.basis,a.excess && 'Excess '+formatInsuranceExcess(a.excess),
-          a.assetPremium && 'Premium '+rand(a.assetPremium)+' '+(a.assetPremiumPeriod?.toLowerCase() || '· Confirm frequency'),
+          a.assetPremium && 'Asset premium '+rand(a.assetPremium)+' '+(a.assetPremiumPeriod?.toLowerCase() || '· Confirm frequency'),
           a.liabilityLimit && 'Liability limit '+rand(a.liabilityLimit)].filter(Boolean);
         return details.length ? complete(details.join(' · ')) : ready('Add the terms shown on the schedule');
       }
@@ -101,7 +101,17 @@ export function insuranceTile(title: InsuranceSection, a: Answers, recorded: boo
     }
   }
   const detail = summary();
-  const review=insuranceReview(title,a);
+  let review=insuranceReview(title,a);
+  if (title==='Sum insured' && a.insuranceStatus==='Insured' && a.listing==='Individually' && !liabilityOnly(a) &&
+      /^(replacement|replacement (cost|value))$/i.test(a.basis || '') &&
+      !coverTerms(a.coverTerms).some(t=>covers.includes(t.cover) && ['First loss','Specific limit'].includes(t.basis || ''))) {
+    const gap=replacementGap(scheduledAmountExVat(a.scheduledAmount,a.vatBasis),context.replacementPriceExVat);
+    if (gap) review={field:'scheduledAmount',review:gap};
+  }
+  if (title==='Policy details' && a.insuranceRenewalDate && !review) {
+    const days=(Date.parse(a.insuranceRenewalDate)-Date.parse(localDay()))/86400000;
+    if (days>=0 && days<=60) detail.caption+=(days ? ' · Renews in '+days+(days===1?' day':' days') : ' · Renewal due today');
+  }
   if (review) return {title,icon:icons[title],...detail,...review,state:'partial'};
   if (context.draft && detail.state==='complete' && title!=='Documents') {
     return {title,icon:icons[title],...partial(detail.caption+' · Save with asset')};

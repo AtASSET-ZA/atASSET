@@ -42,7 +42,7 @@ export default function LicenceAssetFacts({facts, licence=true, editing=false, e
   }
   if (!licence) return <div className={styles.assetPrimaryDetails}>{facts.map(row)}</div>;
   const values = Object.fromEntries(facts);
-  const primary = ['Registration','Serial / VIN','Engine number','Year','Owner','Titleholder','Status','Required licence type','Expiry'];
+  const primary = ['Check identity','Registration','Serial / VIN','Engine number','Year','Owner','Titleholder','Status','Required licence type','Expiry'];
   const more = facts.filter(([label])=>!primary.includes(label));
   const status = parseLicenceStatus(values.Status) ?? 'unknown';
   const renewable = licenceCanRenew(status);

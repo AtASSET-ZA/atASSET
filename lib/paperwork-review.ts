@@ -22,6 +22,8 @@ export function accountingReview(title:string,a:Answers):Review|undefined {
       return issue('start','Depreciation starts before acquisition. Check both dates.');
     if (a.start && a.disposition==='Disposed' && a.disposalDate && a.start>a.disposalDate)
       return issue('start','Depreciation starts after disposal');
+    if (a.available && a.acquisitionDate && a.available<a.acquisitionDate)
+      return issue('available','Ready for use before acquisition. Check both dates.');
   }
   if (title==='Depreciation terms' && a.residual && a.acquisitionCost && a.residualVat && a.residualVat!=='Unknown') {
     const net=a.residualVat==='Including VAT' ? purchaseExVat(a.residual) : a.residual;
@@ -58,6 +60,8 @@ export function financeReview(title:string,a:Answers,today=localDay()):Review|un
     return issue('released','Release date reached. Confirm release.');
   if (title==='Agreement terms' && a.agreementEnd && a.agreementStart && a.agreementEnd<a.agreementStart)
     return issue('agreementEnd','Agreement ends before it starts');
+  if (title==='Agreement terms' && Number(a.financeInterestRatePercent)>100)
+    return issue('financeInterestRatePercent','Annual interest exceeds 100%. Check the rate against the agreement.');
   if (title==='Agreement details' || title==='Settlement') {
     const problem=settlementDateIssue(a.settled,a.agreementStart,today);
     if (problem) return issue('settled',problem);

@@ -1,7 +1,7 @@
 'use client';
 import { financeUseReasons, type FinanceUseReason, assetFinanceStatus, normalizeFinanceStatusChoice, ownFinancePledge, financeLabels, financeQuestionApplies } from '../lib/asset-finance-status';
 import { licenceExpiryNotice } from '../lib/licence-summary';
-import { licenceLabels, licenceHasDetails, licenceCanRenew, licenceShowsRegistration, parseLicenceStatus } from '../lib/licence-share-readiness';
+import { licenceDuplicates, licenceLabels, licenceHasDetails, licenceCanRenew, licenceShowsRegistration, parseLicenceStatus } from '../lib/licence-share-readiness';
 import { Fragment, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {TermsSwitch,type AssetVatBasis} from './asset-register/AssetVatPicker';
 import {type BalloonBasis, percentageBalloon, agreementEndFromTerm, resolvePayments, repaymentTermsEstimate, sameDatedBalance, settlementChangeIssue, localFinanceDay, type DatedPayment, type RepaymentData,type PaymentEdits,type FacilityStatementRevision, scheduleIssue, balloonSummary, financeMoney, formatFinanceDate, rand} from '../lib/finance-repayments';
@@ -158,17 +158,19 @@ export function PaperworkPanel({section,children}: {section:Props['assetStatusEd
 }
 
 export default function AssetPaperworkFields(props: Props) {
+  const selected=props.ownerPaperwork && props.insuranceAssets?.find(asset=>asset.id===props.ownerPaperwork?.assetId);
+  const insuranceOverview=props.insuranceOverview && {...props.insuranceOverview,replacementPriceExVat:selected?.replacementPriceExVat};
   const { assetStatusEditView, assetStatusError, openAssetStatusEditView, assetLicenseApplicable, isSavingAssetStatus, summaries } = props;
   return (
     <PaperworkPanel section={assetStatusEditView}>
       {assetStatusError && <p role="alert" className={styles.assetStatusError}>{assetStatusError}</p>}
       {assetStatusEditView === 'hub' ? (
         <PaperworkHub key={props.ownerPaperwork?.assetId} assetId={props.ownerPaperwork?.assetId}
-          financeContext={props.financeOverview} insuranceContext={props.insuranceOverview}
+          financeContext={props.financeOverview} insuranceContext={insuranceOverview}
           draft={props.assetStatusDraft} summaries={summaries} showLicence={assetLicenseApplicable} busy={isSavingAssetStatus}
           onOpen={section=>section==='accounting' ? props.ownerPaperwork?.openAccounting() : openAssetStatusEditView(section)}/>
       ) : (assetStatusEditView !== 'license' || assetLicenseApplicable) && (
-        <PaperworkEditor key={`${props.ownerPaperwork?.assetId ?? ''}/${assetStatusEditView}`} form={props} section={assetStatusEditView} />
+        <PaperworkEditor key={`${props.ownerPaperwork?.assetId ?? ''}/${assetStatusEditView}`} form={{...props,insuranceOverview}} section={assetStatusEditView} />
       )}
     </PaperworkPanel>
   );
@@ -262,7 +264,9 @@ function PaperworkEditor(props: EditorProps) {
   const mayEstimateBooks = !accounting || record.allowedFields?.includes('carrying') &&
     Object.hasOwn(record.answers,'acquisitionCost') && (!accountingBoard ||
       record.allowedFields.includes('life') && (record.answers.disposition!=='Disposed' || record.allowedFields.includes('disposalDate')));
-  const straightLineBooks = section === 'accounting' && usesStraightLine(record.answers) &&
+  const diminishingBooks=accountingBoard && record.answers.depreciates==='Yes' && record.answers.method==='Diminishing balance' &&
+    (!accounting || record.allowedFields?.includes('depreciationRate'));
+  const estimatedBooks = section === 'accounting' && (usesStraightLine(record.answers) || diminishingBooks) &&
     Boolean((accountingBoard || accounting?.action==='books') && mayEstimateBooks);
   const lastTopic = useRef<BoardTopic>();
   const [termsChoice, setTermsChoice] = useState<boolean>();
@@ -490,7 +494,7 @@ function PaperworkEditor(props: EditorProps) {
   function accountingSectionHelp(topic: AccountingSection) {
     if (topic === 'Asset status' && record.answers.treatment === 'Fixed asset' && record.answers.disposition === 'Disposed' && !record.answers.inUse)
       return 'Confirm whether the business still uses this asset after disposal.';
-    if (topic === 'Value in your accounts' && straightLineBooks) return 'Choose a reporting date to estimate the figures, or enter the amounts from your accountant’s register.';
+    if (topic === 'Value in your accounts' && estimatedBooks) return 'Choose a reporting date to estimate the figures, or enter the amounts from your accountant’s register.';
     if (topic === 'Value in your accounts' && record.answers.treatment === 'Fixed asset' &&
         accounting?.field !== 'carrying' && visibleQuestion(bookFields[2], record.answers) &&
         (!accounting || record.allowedFields?.includes('accumulated'))) {
@@ -511,6 +515,10 @@ function PaperworkEditor(props: EditorProps) {
   const licenceAnswers:Answers = ownerPaperwork ? record.saved : {
     licenseRegistrationNumber:draft?.licenseRegistrationNumber || '', licenseRenewalDate:draft?.licenseRenewalDate || '', licenseNote:draft?.licenseNote || '',
   };
+  const identityCheck=licenceBoard && ownerContext && form?.insuranceAssets ? licenceDuplicates([
+    {registration:record.answers.licenseRegistrationNumber,serial:form.insuranceAssets.find(a=>a.id===ownerContext.assetId)?.serialNumber},
+    ...form.insuranceAssets.filter(a=>a.id!==ownerContext.assetId && !a.disposal).map(a=>({registration:a.licenseRegistrationNumber,serial:a.serialNumber})),
+  ])[0] : '';
   const nextLicenceStatus = licenceBoard && statusSelection ? parseLicenceStatus(statusSelection) : undefined;
   const clearsLicenceDetails = nextLicenceStatus && nextLicenceStatus !== licenceStatus &&
     paperworkFields.license.flat().some(field=>field.licenceStatuses && ['licenseRenewalDate','deregistrationDate','deregistrationReason'].includes(field.key) &&
@@ -805,7 +813,7 @@ function PaperworkEditor(props: EditorProps) {
       for (const group of groups.slice(start)) group.accountingTopic = topic;
     }
     if (!accountingBoard) accountingQuestions('Accounting treatment','Classification','treatment','assetClass');
-    if (straightLineBooks && endpoint && (!accounting?.field || bookFields.some(f=>f.key===accounting.field))) {
+    if (estimatedBooks && endpoint && (!accounting?.field || bookFields.some(f=>f.key===accounting.field))) {
       groups.push({accountingTopic:'Value in your accounts',title:'Value in your accounts',fields:
         <StraightLineBookValues key={endpoint+record.conflicts.join('|')} ref={bookEditor} endpoint={endpoint} answers={record.answers} onBlocked={setBookSaveBlocked}/>});
     } else if (visibleQuestion(bookFields[0],record.answers)) {
@@ -820,8 +828,9 @@ function PaperworkEditor(props: EditorProps) {
     accountingQuestions('Asset status','Asset status',...(accountingBoard ? ['assetClass'] : []),'disposition','inUse',...(!accountingBoard ? ['depreciates','fullyDepreciated'] : []));
     accountingQuestions('Disposal details','Disposal details','disposalDate','proceeds','disposalReference');
     // Keep the correction field mounted while the user resolves a saved date conflict.
-    const reviewAcquisition = accounting && accountingBoard && record.saved.start && record.saved.acquisitionDate &&
-      record.saved.start < record.saved.acquisitionDate && record.saved.earlyStartConfirmed !== 'Confirmed by accountant';
+    const reviewAcquisition = accountingBoard && record.saved.acquisitionDate && (
+      (record.saved.start && record.saved.start < record.saved.acquisitionDate && record.saved.earlyStartConfirmed !== 'Confirmed by accountant') ||
+      (record.saved.available && record.saved.available < record.saved.acquisitionDate));
     accountingQuestions('Depreciation setup','Depreciation setup',...(accountingBoard ? ['depreciates'] : []),
       ...(reviewAcquisition ? ['acquisitionDate'] : []),'available','start','earlyStartConfirmed','method','methodOther');
     const method=record.answers.method;
@@ -1149,7 +1158,7 @@ function PaperworkEditor(props: EditorProps) {
   const sharedEditor = Boolean(sharedRecord || form?.saveSharedDraft);
   const sectionEditor = Boolean(form?.saveSharedDraft) || (hasBoard ? Boolean(openTopic) : Boolean(ownerPaperwork));
   const securitySaveAvailable = !hasBoard && onlySecurityEdits && !busy && !loading;
-  const confirmingBooks = straightLineBooks && groups.some(g=>g.accountingTopic==='Value in your accounts') &&
+  const confirmingBooks = estimatedBooks && groups.some(g=>g.accountingTopic==='Value in your accounts') &&
     (Boolean(accountingBoard) || groups.length===1);
   function saveSection() {
     const books = bookEditor.current?.confirmedChanges();
@@ -1265,6 +1274,7 @@ function PaperworkEditor(props: EditorProps) {
           }
         }} />}
       <div ref={editor} className={ui.editor} data-overlay={overlay || undefined}>
+        {identityCheck && (atOverview || openTopic==='Licence details') && <p role="status" className={ui.reviewMessage}>Another asset has the same {identityCheck}. Check the licence disc.</p>}
         {detail?.review && <p role="status" className={ui.reviewMessage}>{detail.review}</p>}
         {atOverview ? !headerHost && <h4 className={ui.heading}>{editorTitle}</h4> :
           <PaperworkTaskHeader title={taskTitle || PAPERWORK_LABELS[section]+' paperwork'} hint={taskHint}/>}

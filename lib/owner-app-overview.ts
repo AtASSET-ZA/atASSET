@@ -16,7 +16,7 @@ export type OwnerAppOverviewItem = {
 
 type LicenseRow = {
   id: string; kind: string | null; is_licensed: boolean | null; license_registration_number: string | null;
-  specs_json: unknown; license_renewal_alert_noted_for_date: string | null;
+  specs_json: unknown; license_renewal_alert_noted_for_date: string | null; noted_day?:string|null;
 };
 
 export type SharedOverviewSourceKind = 'maintenance' | 'problem' | 'license';
@@ -84,7 +84,7 @@ async function buildOverview(
     listAssetMaintenanceRecords(ownerUserId, { status: 'upcoming' }),
     listOpenIssueNoteGroupsForAssets(ids),
     getDb().query<LicenseRow>(`select id::text as id, kind, is_licensed, license_registration_number,
-      coalesce(specs_json, '{}'::jsonb) as specs_json, license_renewal_alert_noted_for_date::text
+      coalesce(specs_json, '{}'::jsonb) as specs_json, license_renewal_alert_noted_for_date::text, (license_renewal_alert_noted_at AT TIME ZONE 'Africa/Johannesburg')::date::text as noted_day
       from public.asset_register_items where user_id = $1 and id::text = any($2::text[])`, [ownerUserId, ids]),
   ]);
   const result: OwnerAppOverviewItem[] = [];
@@ -115,7 +115,7 @@ async function buildOverview(
 
   licenses.rows.forEach((row) => {
     const asset = byId.get(row.id); if (!asset) return;
-    const alert = buildAssetLicenseRenewalAlert({ id: row.id, kind: row.kind, isLicensed: row.is_licensed, licenseRegistrationNumber: row.license_registration_number, specsJson: record(row.specs_json) }, row.license_renewal_alert_noted_for_date, today);
+    const alert = buildAssetLicenseRenewalAlert({ id: row.id, kind: row.kind, isLicensed: row.is_licensed, licenseRegistrationNumber: row.license_registration_number, specsJson: record(row.specs_json) }, row.license_renewal_alert_noted_for_date, today, row.noted_day);
     if (!alert) return;
     const days = dayDifference(alert.renewalDate, today);
     if (days === null || (horizon !== null && days > horizon && days >= 0)) return;

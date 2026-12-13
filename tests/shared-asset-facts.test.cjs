@@ -37,6 +37,7 @@ test('specialist share cards omit empty identity rows and preserve recorded zero
     '../lib/finance-summary':require('./helpers/load-ts.cjs')('lib/finance-summary.ts'),
     '../lib/financier-permissions':require('./helpers/load-ts.cjs')('lib/financier-permissions.ts'),
     '../lib/asset-finance-status':require('./helpers/load-ts.cjs')('lib/asset-finance-status.ts'),
+    '../lib/licence-share-readiness': require('./helpers/load-ts.cjs')('lib/licence-share-readiness.ts'),
     '../lib/register-paperwork': require('./helpers/load-ts.cjs')('lib/register-paperwork.ts'),
     '../lib/asset-display-details': require('./helpers/load-ts.cjs')('lib/asset-display-details.ts'),
     './asset-register/SharedAssetCards': { default: 'SharedAssetCards' },

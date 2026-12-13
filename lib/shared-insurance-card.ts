@@ -1,3 +1,4 @@
+import {replacementGap} from './insurance-schedule';
 import {reviewReplacement,type ReportRow} from './register-audience-report';
 import {savedDetail} from './asset-display-details';
 import {VAT_RATE} from './pricing-vat';
@@ -73,7 +74,7 @@ export function insuranceCard(row:ReportRow,today='') {
   if(active) {
     if(financeDay(today) && financeDay(row.Renewal)) {
       const days=(Date.parse(row.Renewal)-Date.parse(today))/86400000;
-      if(days<=30) {
+      if(days<=60) {
         urgent=true;
         renewalLabel=days<0 ? 'Confirm renewal · '+renewal : days===0 ? 'Renewal due today' : 'Renewal due in '+days+(days===1?' day':' days');
       }
@@ -88,7 +89,12 @@ export function insuranceCard(row:ReportRow,today='') {
       else if(row['Individual allocation']!=='No individual allocation') prompt('Confirm allocation','assetGroupAmount');
     }
     if(!liability && amount!==null && !vat && basis!=='No VAT') prompt('Confirm VAT basis',grouped?'assetGroupAmount':'scheduledAmount');
-    if(!liability && reviewReplacement(row)) prompt('Review sum insured against replacement value','scheduledAmount');
+    if(!liability && reviewReplacement(row)) {
+      const gap=replacementGap(net,row['Replacement value excl. VAT']);
+      if(gap) prompt(gap,'scheduledAmount');
+    }
+    if(cover && Object.entries(row).some(([k,v])=>k.startsWith('Cover terms · ') && String(v).startsWith('To confirm')))
+      prompt('Confirm outstanding cover limits','coverTerms');
   } else if(status==='Unknown') prompt('Confirm insurance status','insuranceStatus');
   const hasComparison=['Asset valuation excl. VAT','Replacement value excl. VAT'].some(key=>financeAmount(row[key])!==null);
   return {status,active,classification,renewal,renewalLabel,urgent,prompts,hasComparison,topics,grouped,liability,key,label,showAmount,netAmount,price};

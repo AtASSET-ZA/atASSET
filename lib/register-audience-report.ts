@@ -173,7 +173,7 @@ export function audienceRow(asset:AssetRegisterItem,audience:Audience,answers:An
 export function reviewReplacement(row:ReportRow) {
   return row.Status==='Insured' && Number.isFinite(Number(row['Individual sum insured excl. VAT'])) &&
     Number.isFinite(Number(row['Replacement value excl. VAT'])) &&
-    !Object.entries(row).some(([key,value])=>key.startsWith('Cover terms · ') && String(value).startsWith('First loss')) && row['How is it listed?']==='Individually' && ['Excluding VAT','Including VAT','No VAT'].includes(String(row['Scheduled amount VAT basis'])) &&
+    !Object.entries(row).some(([key,value])=>key.startsWith('Cover terms · ') && /^(First loss|Specific limit)/.test(String(value))) && row['How is it listed?']==='Individually' && ['Excluding VAT','Including VAT','No VAT'].includes(String(row['Scheduled amount VAT basis'])) &&
         /^(replacement|replacement (cost|value))$/i.test(String(row['Valuation basis'])) &&
         row['Individual sum insured excl. VAT']!==missing && row['Replacement value excl. VAT']!==missing &&
         Number(row['Individual sum insured excl. VAT'])!==Number(row['Replacement value excl. VAT']);

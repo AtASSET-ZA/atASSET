@@ -83,7 +83,7 @@ export default function InsuranceAssetFacts({values,model,included,editorFor,onE
         {row('Policy','Policy number','registration',text('Policy'),true)}
         {amountRow}
         {!liability && row('Valuation basis','Valuation basis','calculator')}
-        {row('Premium for this asset','Premium','recurring',premium('Premium for this asset','Asset premium frequency'))}
+        {row('Premium for this asset','Asset premium','recurring',premium('Premium for this asset','Asset premium frequency'))}
         {row('Excess for this asset','Excess','finance')}
         {row('Renewal','Renewal date','year',model.renewal,true)}
       </>}

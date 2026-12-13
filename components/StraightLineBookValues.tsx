@@ -3,7 +3,7 @@
 import {forwardRef, useEffect, useImperativeHandle, useState} from 'react';
 import {bookFields, type Answers} from '../lib/register-paperwork';
 import {accountingMoneyBasis} from '../lib/accounting-paperwork';
-import {straightLineEstimate} from '../lib/straight-line-estimate';
+import {bookEstimate} from '../lib/straight-line-estimate';
 import {PaperworkMoneyField} from './AccountingPaperworkField';
 import DateInput from './DateInput';
 import ui from './AssetPaperworkFields.module.css';
@@ -43,7 +43,7 @@ export default forwardRef<BookValueEditor,Props>(function StraightLineBookValues
 
   const result = lookupDate && lookup?.date === lookupDate ? lookup : undefined;
   const blocked = Boolean(lookupDate && (!result || 'error' in result));
-  const estimate = straightLineEstimate(answers,day);
+  const estimate = bookEstimate(answers,day);
   const snapshot = result && 'figures' in result ? result.figures : null;
   const recorded = Boolean(snapshot || (original && day && answers.carrying?.trim() && answers.bookDraft !== 'Yes'));
   const prior = original ? answers : snapshot ?? undatedEdits;
@@ -96,7 +96,8 @@ export default forwardRef<BookValueEditor,Props>(function StraightLineBookValues
       <div className={ui.estimateCopy} role="status">
         {blocked ? result && 'error' in result ? 'Couldn’t load the recorded figures for this date.' : 'Checking this reporting date…' :
           'message' in estimate ? estimate.message : <>
-            <strong>Straight-line estimate</strong>
+            <strong>{answers.method==='Diminishing balance' ? 'Diminishing balance estimate' : 'Straight-line estimate'}</strong>
+            {answers.method==='Diminishing balance' && <small>Annual rate on each opening balance, prorated for part years, down to residual value.</small>}
             <span>Net book value R {rand.format(Number(estimate.carrying))} · Accumulated depreciation R {rand.format(Number(estimate.accumulated))} · {estimate.basis}</span>
             <small>{agreed ? 'Estimate applied. Choose Confirm and save to record these figures.' :
               missingCarrying ? 'Enter a carrying amount or choose Agree to use the estimate.' :

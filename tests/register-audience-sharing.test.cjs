@@ -1495,7 +1495,8 @@ test('financier reports require a shared asset and an allowed report type',async
 test('folded licence cards distinguish renewal windows, missing dates and non-renewable assets', () => {
   const {licenceCardNotice} = load('lib/licence-summary.ts');
   const notice = (expiry, status='yes') => licenceCardNotice(status,expiry,'2026-12-12');
-  assert.deepEqual(notice('2027-01-12'), {tone:'success',label:'Licence up to date'});
+  assert.deepEqual(notice('2027-01-12'), {tone:'warning',label:'Renewal due in 31 days'});
+  assert.deepEqual(notice('2027-02-11'), {tone:'success',label:'Licence up to date'});
   assert.equal(notice('2027-01-11').label, 'Renewal due in 30 days');
   assert.equal(notice('2026-12-13').label, 'Renewal due in 1 day');
   assert.equal(notice('2026-12-12').label, 'Renewal due today');

@@ -89,9 +89,9 @@ export function accountingTile(title:AccountingSection, a:Answers, docs:Accounti
       case 'Depreciation terms': {
         if (a.fullyDepreciated==='Yes' && !hasDepreciationTerms(a)) return ready('Add terms from the asset schedule');
         if (a.method==='Straight-line') return Number(a.life)>0 ? complete('Useful life · '+a.life+(Number(a.life)===1 ? ' year' : ' years')) : partial('Enter a useful life greater than zero');
-        if (a.method==='Diminishing balance') return a.depreciationRate ? complete('Annual rate · '+a.depreciationRate+'%') : partial('Enter the annual rate');
+        if (a.method==='Diminishing balance') return Number(a.depreciationRate)>0 && Number(a.depreciationRate)<=100 ? complete('Annual rate · '+a.depreciationRate+'%') : partial('Enter an annual rate above 0% and up to 100%');
         if (a.method==='Units of production') {
-          if (!a.estimatedUnits) return partial('Enter expected lifetime usage');
+          if (!(Number(a.estimatedUnits)>0)) return partial('Enter expected lifetime usage greater than zero');
           if (!a.unitName) return partial('Enter the unit of measure');
           return complete(Number(a.estimatedUnits).toLocaleString('en-ZA')+' '+a.unitName);
         }

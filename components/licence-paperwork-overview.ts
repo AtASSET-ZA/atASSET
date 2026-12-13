@@ -1,6 +1,6 @@
 import {licenceReview} from '../lib/paperwork-review';
 import {licenceCanRenew, licenceLabels, type LicenceStatus} from '../lib/licence-share-readiness';
-import {licenceDisplayDate} from '../lib/licence-summary';
+import {licenceCardNotice,licenceDisplayDate} from '../lib/licence-summary';
 import type {Answers} from '../lib/register-paperwork';
 import type {SectionSummary, SectionTile} from './PaperworkSectionOverview';
 
@@ -32,6 +32,8 @@ export function licenceTile(title:LicenceSection,status:LicenceStatus,recorded:b
         if (!recorded) return ready('Choose the current licence status');
         if (status==='deregistration_pending') return partial('Deregistration pending · Confirm current status');
         if (status==='unknown') return partial('Confirm the licence status');
+        const notice=licenceCardNotice(status,a.licenseRenewalDate);
+        if (notice?.tone==='danger' || notice?.tone==='warning') return complete(notice.label);
         return complete(licenceLabels[status]);
       }
       case 'Licence details': {
@@ -54,7 +56,7 @@ export function licenceTile(title:LicenceSection,status:LicenceStatus,recorded:b
       case 'Notes': return a.licenseNote?.trim() ? complete(a.licenseNote.trim()) : optional('Add a licence note');
       case 'Documents':
         if (context.queuedDocuments) return partial('Documents awaiting upload');
-        return context.documents ? complete(context.documents+(context.documents===1 ? ' document attached' : ' documents attached')) : optional('Attach licence documents');
+        return context.documents ? complete(context.documents+(context.documents===1 ? ' document attached' : ' documents attached')) : optional(licenceCanRenew(status) ? 'No documents attached · Check renewal requirements' : 'Attach licence documents');
     }
   }
   const detail = summary();

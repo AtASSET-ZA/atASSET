@@ -819,7 +819,11 @@ function PaperworkEditor(props: EditorProps) {
     }
     accountingQuestions('Asset status','Asset status',...(accountingBoard ? ['assetClass'] : []),'disposition','inUse',...(!accountingBoard ? ['depreciates','fullyDepreciated'] : []));
     accountingQuestions('Disposal details','Disposal details','disposalDate','proceeds','disposalReference');
-    accountingQuestions('Depreciation setup','Depreciation setup',...(accountingBoard ? ['depreciates'] : []),'available','start','earlyStartConfirmed','method','methodOther');
+    // Keep the correction field mounted while the user resolves a saved date conflict.
+    const reviewAcquisition = accounting && accountingBoard && record.saved.start && record.saved.acquisitionDate &&
+      record.saved.start < record.saved.acquisitionDate && record.saved.earlyStartConfirmed !== 'Confirmed by accountant';
+    accountingQuestions('Depreciation setup','Depreciation setup',...(accountingBoard ? ['depreciates'] : []),
+      ...(reviewAcquisition ? ['acquisitionDate'] : []),'available','start','earlyStartConfirmed','method','methodOther');
     const method=record.answers.method;
     const termsRecorded=hasDepreciationTerms(record.answers);
     const methodChosen=Boolean(method && method!=='To confirm');

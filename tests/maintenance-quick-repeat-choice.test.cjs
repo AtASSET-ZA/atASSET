@@ -34,3 +34,12 @@ test('cancelled records are a separate report group, never scheduled work', () =
   assert.deepEqual(groups.find(g => g.key === 'cancelled').records, [cancelled]);
   assert.deepEqual(groups.find(g => g.key === 'scheduled').records.map(r => r.id), ['open']);
 });
+
+test('quick completion resets the positive switch and submits its value directly', () => {
+  const client = fs.readFileSync('app/maintenance/maintenance-client.tsx', 'utf8');
+  assert.match(client, /function openQuickClear[^}]*setScheduleNext\(true\)/);
+  assert.match(client, /role="switch" checked=\{scheduleNext\}.*setScheduleNext\(event.target.checked\)/);
+  assert.match(client, /quickComplete: true,\s+continueSchedule: scheduleNext/);
+  assert.match(client, /recordPendingQuickClear.recurringEnabled && <label/);
+  assert.match(client, /Saved reading[\s\S]*?formatUsage\(recordPendingQuickClear.currentUsage/);
+});

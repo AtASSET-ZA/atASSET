@@ -29,11 +29,11 @@ test('Owner and Dealer desktop maintenance use one mobile-inspired service form'
   assert.match(modal, /Usage at completion/);
   assert.match(modal, /<summary>Additional notes \(optional\)<\/summary>/);
   assert.match(modal, /<textarea aria-label="Additional notes \(optional\)"/);
-  assert.match(modal, /Which work was done\?/);
+  assert.match(modal, /What work did you complete\?/);
   assert.match(modal, /Complete scheduled/);
   assert.match(modal, /Other work/);
   assert.match(modal, /Record completed/);
-  assert.match(modalStyles, /\.saveChoices \{[\s\S]*?grid-template-columns: minmax\(0, 1fr\)/);
+  assert.match(modalStyles, /\.saveChoices \{[\s\S]*?grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/);
 });
 
 test('Dealer maintenance card actions stay in one row and use the copper service action', () => {
@@ -71,8 +71,8 @@ test('Service and check-up validation follows the app rules', () => {
 });
 
 test('scheduled and separate work explain different outcomes before saving', () => {
-  assert.match(modal, /Save to history\. Keep this/);
-  assert.match(modal, /Mark this \{actionName\} as done/);
+  assert.match(modal, /Keep the scheduled/);
+  assert.match(modal, /Complete the .*dueUsage/);
   assert.match(modal, /chooseSchedule\('separate'\)/);
   assert.match(modal, /chooseSchedule\('scheduled'\)/);
   assert.match(modal, /Complete scheduled \$\{actionName\}/);

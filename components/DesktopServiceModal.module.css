@@ -116,36 +116,6 @@
   gap: 3px;
 }
 
-.scheduleSummary {
-  display: grid;
-  gap: 5px;
-  padding: 18px 20px;
-  border: 1px solid var(--app-line, #c8e4da);
-  border-radius: 18px;
-  background: var(--app-surface-soft, #edf8f4);
-}
-
-.scheduleSummary > span {
-  color: var(--app-text, #25725b);
-  font-size: 11px;
-  font-weight: 900;
-  letter-spacing: .08em;
-  text-transform: uppercase;
-}
-
-.scheduleSummary > strong {
-  color: var(--app-text, #123f35);
-  font-family: var(--font-heading, 'Montserrat'), var(--font-body, 'Inter'), sans-serif;
-  font-size: 1.02rem;
-  font-weight: 800;
-}
-
-.scheduleSummary > small {
-  color: var(--app-muted, #627770);
-  font-size: 12px;
-  font-weight: 650;
-}
-
 .choiceComparison {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -536,7 +506,6 @@
 .saveChoices button:hover { border-color: var(--app-line, #6a9d88); background: var(--app-surface-soft, #eaf5ef); }
 .saveChoices button:focus-visible { outline: 3px solid var(--app-accent, #7db99d); outline-offset: 3px; }
 .saveChoices button:disabled { opacity: .6; cursor: wait; }
-.dealerChoiceOverlay .saveChoices { grid-template-columns: 1fr; }
 @media (max-width: 600px) { :global(:where(html:not(:has([data-website-canvas])))) .saveChoices { grid-template-columns: 1fr; } }
 
 .customWork { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .75rem; margin-top: 1.15rem; }
@@ -580,10 +549,7 @@
 
 /* One visual language for the schedule decision and completed-work form. */
 .saveChoiceModal.saveChoiceModal.saveChoiceModal { place-self: center; width: min(58rem, var(--website-dialog-reference-width, 100%), calc(var(--website-visible-width, 100vw) - 2rem)) !important; }
-.saveChoiceModal .saveChoices button { align-content: center; padding: 1rem 1.15rem; gap: .3rem; min-height: 0; border-radius: .9rem; }
-.saveChoiceModal .saveChoices button { background: var(--app-info-soft, #f5f8fb); border-color: var(--app-info-line, #d4e0ed); }
 .saveChoiceModal .saveChoices button:hover { background: var(--app-surface-soft, #edf6f1); border-color: var(--app-line, #8cbaa5); }
-.saveChoiceModal .scheduleSummary { padding: 0 0 1rem; border: 0; border-bottom: 1px solid var(--app-line, #dce7e1); border-radius: 0; background: transparent; }
 .completionModal.completionModal { width: min(64rem, var(--website-dialog-reference-width, 100%), calc(var(--website-visible-width, 100vw) - 3.5rem)); max-height: calc(var(--website-visible-height, 100dvh) - 3rem); border-radius: 1.55rem; background: var(--app-surface, #fff); }
 .completionModal .header { padding: 1.5rem 2rem 1.2rem; align-items: start; gap: 1.5rem; }
 .completionModal .header h2 { font-size: 2rem; line-height: 1.15; font-weight: 850; letter-spacing: -.035em; }
@@ -621,22 +587,26 @@
 }
 
 /* Match the Add asset cost chooser: icon tile, copy and a trailing arrow. */
-.saveChoiceModal .body { background: radial-gradient(circle at 100% 0%, var(--app-surface-soft, rgba(25,116,84,.05)), transparent 34%), linear-gradient(180deg,var(--app-surface, #fbfdfc),var(--app-surface, #f7faf9)); }
-.saveChoiceModal .saveChoices { gap: .85rem; }
-.saveChoiceModal .saveChoices button { grid-template-columns: 3rem minmax(0,1fr) 1.75rem; align-items: center; gap: 1rem; min-height: 5.5rem; padding: 1rem; border: 1px solid var(--app-info-line, #c2d3dc); border-radius: 1rem; background: var(--app-surface, #fff); box-shadow: 0 9px 20px var(--app-shadow-colour, rgba(18,55,45,.035)); }
+.saveChoiceModal .saveChoices { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.saveChoiceModal .saveChoices button {
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  text-align: center;
+  gap: .85rem;
+  padding: 1.6rem .9rem;
+  border: 1px solid var(--app-line, #9ec4b1);
+  border-radius: 1.15rem;
+  background: var(--app-surface, #fff);
+}
 .saveChoiceModal .saveChoices button:hover, .saveChoiceModal .saveChoices button:focus-visible { border-color: var(--app-accent, #7cb79c); background: linear-gradient(180deg,var(--app-surface, #fff),var(--app-surface-soft, #f2faf6)); }
 .saveChoiceModal .saveChoices .choiceIcon { display: grid; place-items: center; width: 3rem; height: 3rem; border: 1px solid var(--app-line, #b2d2c3); border-radius: .9rem; background: linear-gradient(180deg,var(--app-surface, #f3fbf6),var(--app-surface-soft, #e8f6ee)); color: var(--app-text, #126c4e); }
 .choiceIcon svg { width: 1.95rem; height: 1.95rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .saveChoiceModal .saveChoices .choiceCopy { display: grid; gap: .24rem; min-width: 0; }
-.saveChoiceModal .choiceCopy strong { color: var(--app-text, #12352d); font-size: 1rem; font-weight: 800; line-height: 1.35; }
+.saveChoiceModal .choiceCopy strong { color: var(--app-text, #12352d); font-size: 1.2rem; font-weight: 800; line-height: 1.35; }
 .saveChoiceModal .choiceCopy small { color: var(--app-muted, #64746a); font-size: .88rem; font-weight: 650; line-height: 1.5; }
-.saveChoiceModal .saveChoices .choiceArrow { display: grid; place-items: center; width: 1.75rem; height: 1.75rem; border: 1px solid var(--app-info-line, #cfdae0); border-radius: 50%; background: var(--app-surface, #fff); color: var(--app-text, #197454); }
-.choiceArrow svg { width: .95rem; height: .95rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.saveChoiceModal .saveChoices button:hover .choiceArrow { color: #fff; background: #197454; border-color: var(--app-line, #197454); }
-@media (max-width: 480px) {
-  :global(:where(html:not(:has([data-website-canvas])))) .saveChoiceModal .saveChoices button { grid-template-columns: 2.5rem minmax(0,1fr) 1.4rem; gap: .65rem; padding: .85rem; }
-  :global(:where(html:not(:has([data-website-canvas])))) .saveChoiceModal .saveChoices .choiceIcon { width: 2.5rem; height: 2.5rem; }
-  :global(:where(html:not(:has([data-website-canvas])))) .saveChoiceModal .saveChoices .choiceArrow { width: 1.4rem; height: 1.4rem; }
+@media (max-width: 600px) {
+  .saveChoiceModal .saveChoices { grid-template-columns: minmax(0, 1fr); }
+  .saveChoiceModal .saveChoices button { padding: .85rem; gap: .5rem; }
 }
 
 .body[tabindex] { outline: none; }
@@ -689,13 +659,4 @@
   :global(:where(html:not(:has([data-website-canvas])))) .workHeading { gap: .4rem; }
   :global(:where(html:not(:has([data-website-canvas])))) .workHeading > div { width:100%; justify-content:space-between; }
   :global(:where(html:not(:has([data-website-canvas])))) .footer { flex-wrap: wrap; }
-}
-
-.saveChoiceModal .scheduleSummary > small {
-  color: var(--app-text, #123f35);
-  font-family: var(--font-heading, 'Montserrat'), var(--font-body, 'Inter'), sans-serif;
-  font-size: 1.1rem;
-  font-weight: 750;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
 }

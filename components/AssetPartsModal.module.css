@@ -77,37 +77,36 @@
 
 .first { display:grid; justify-items:center; text-align:center; gap:.8rem; padding:.7rem 0; }
 .first svg { box-sizing:border-box; width:6rem; height:6rem; padding:1.35rem; border-radius:50%; }
-.first svg,.count { background:#def7e5; color:#105434; }
+.first svg { background:#def7e5; color:#105434; }
 .first h3 { margin:0; font-size:1.55rem; font-weight:800; }
 .first p { margin:0 0 .55rem; line-height:1.5; }
 .first button { font-size:1rem; padding-inline:1.5rem; }
-.count { display:inline-block; padding:.1rem .65rem; font-size:1rem; border-radius:.65rem; vertical-align:middle; }
 .download { display:inline-flex; align-items:center; justify-content:center; gap:.45rem; }
 .download:disabled { opacity:.5; }
-.list { max-height:21rem; overflow:auto; scrollbar-color:#608777 #edf3ef; }
+.modal.modal[data-saved-list=true] { width:min(var(--website-dialog-reference-width,100%),62rem)!important; }
+.list .rowActions { justify-content:flex-end; padding:0; gap:.4rem; }
+.notes { font-size:.85rem; font-weight:500; white-space:pre-wrap; }
+.notes summary { cursor:pointer; font-weight:650; }
+.list { max-height:22.5rem; overflow:auto; scrollbar-color:#608777 #edf3ef; }
+.list tbody tr { height:3.25rem; }
 .list table { table-layout:fixed; width:100%; border-spacing:0; border-collapse:separate; text-align:left; font-size:.95rem; }
 .list :is(td,th) { box-sizing:border-box; padding:.2rem .4rem; text-align:left; height:3rem; overflow-wrap:anywhere; border-bottom:1px solid var(--app-line,#d6e4dd); }
 .list thead th { position:sticky; top:0; z-index:1; font-size:.88rem; background:var(--app-surface-soft,#e8f2ec); }
 .list thead th:first-child { width:2.7rem; border-radius:.6rem 0 0 .6rem; }
-.list thead th:last-child { width:3.5rem; border-radius:0 .6rem .6rem 0; }
-.list [data-selected=true],.details { background:var(--app-surface-soft,#eff9f3); }
+.list thead th:last-child { width:7.25rem; border-radius:0 .6rem .6rem 0; }
+.list [data-selected=true] { background:var(--app-surface-soft,#eff9f3); }
 .modal.modal .list input { display:block; appearance:auto; width:1.15rem; height:1.15rem; padding:0; margin:auto; accent-color:#14553f; cursor:pointer; }
 .list .partName { font:inherit; font-weight:750; overflow-wrap:anywhere; }
 .list button,.list input { scroll-margin-top:3rem; cursor:pointer; }
-.details { display:flex; align-items:center; justify-content:space-between; padding:.4rem .7rem; gap:.5rem; }
-.details small { display:block; }
-.details p { margin:.25rem 0; white-space:pre-wrap; }
 @media(max-width:640px) {
-  :global(:where(html:not(:has([data-website-canvas])))) .toolbar .stepTitle { flex-basis:100%; }
+  :global(:where(html:not(:has([data-website-canvas])))) .modal[data-saved-list=true] .toolbar .filter { flex-basis:13rem; }
   :global(:where(html:not(:has([data-website-canvas])))) .toolbar .filter { min-width:7rem; }
   :global(:where(html:not(:has([data-website-canvas])))) .toolbar button { min-width:0; padding-inline:.6rem; }
-  :global(:where(html:not(:has([data-website-canvas])))) .list tr { display:grid; grid-template-columns:2rem minmax(0,1fr) 3rem; align-items:center; border-bottom:1px solid var(--app-line,#d6e4dd); padding:.4rem 0; }
+  :global(:where(html:not(:has([data-website-canvas])))) .list tr { height:auto; display:grid; grid-template-columns:2rem minmax(0,1fr) 6.25rem; align-items:center; border-bottom:1px solid var(--app-line,#d6e4dd); padding:.4rem 0; }
   :global(:where(html:not(:has([data-website-canvas])))) .list :is(th,td) { height:auto; border:0; padding:.15rem; }
   :global(:where(html:not(:has([data-website-canvas])))) .list thead { position:sticky; top:0; background:var(--app-surface-soft,#e8f2ec); }
   :global(:where(html:not(:has([data-website-canvas])))) .list :is(thead th:nth-child(n+3),td[data-empty=true]) { display:none; }
   :global(:where(html:not(:has([data-website-canvas])))) .list thead th:first-child { width:auto; }
   :global(:where(html:not(:has([data-website-canvas])))) .list td:first-child { grid-area:1/1/4; }
   :global(:where(html:not(:has([data-website-canvas])))) .list td:last-child { grid-area:1/3/4; }
-  :global(:where(html:not(:has([data-website-canvas])))) .list td[colspan] { grid-column:1/-1; }
-  :global(:where(html:not(:has([data-website-canvas])))) .details { flex-wrap:wrap; }
 }

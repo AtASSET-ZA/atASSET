@@ -1,5 +1,5 @@
 'use client';
-import { Fragment, useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useLeadDialog } from './leads/useLeadDialog';
 import maintenanceStyles from './MaintenanceDialog.module.css';
 import checklistStyles from './MaintenanceChecklistBrowser.module.css';
@@ -60,10 +60,19 @@ export default function AssetPartsModal({ endpoint, assetTitle, assetSubtitle, o
   const [actionsFor, setActionsFor] = useState<string | null>(null);
   const renaming = management?.item && !management.deleting;
   const subtitle = assetSubtitle?.replace(/^Year(?: Model)?:[^·•]*[·•]\s*/i, '');
+  const savedList = !management && !adding && data?.canView && data.parts.length > 0;
+  function goBack() {
+    if (busy) return;
+    setActionsFor(null);
+    setError('');
+    if (management) setManagement(null);
+    else if (adding && step > 0) setStep(step - 1);
+    else if (adding && data?.canView) cancel();
+    else onClose();
+  }
   const dialogRef = useLeadDialog(() => {
     if (actionsFor) setActionsFor(null);
-    else if (management) { setManagement(null); setError(''); }
-    else onClose();
+    else goBack();
   }, busy);
   useEffect(() => { const previous = document.body.style.overflow; document.body.style.overflow = 'hidden'; return () => { document.body.style.overflow = previous; }; }, []);
   async function load(signal?: AbortSignal) {
@@ -145,13 +154,13 @@ export default function AssetPartsModal({ endpoint, assetTitle, assetSubtitle, o
     else onClose();
   }
   const footer = data && <footer className={checklistStyles.footer}>
-    {management ? <><button type="button" disabled={busy} onClick={() => { setManagement(null); setError(''); }}>Cancel</button><button type="submit" form={`${id}-manage`} className={management.deleting ? checklistStyles.danger : undefined} data-primary-action disabled={busy}>{busy ? 'Saving…' : management.deleting ? 'Delete' : 'Save changes'}</button></> : adding && data.canAdd ? <>
-      <button type="button" className={styles.back} disabled={busy} onClick={() => { setError(''); if (step) setStep(step - 1); else cancel(); }}>Back</button>
+    {management ? <><button type="button" disabled={busy} onClick={goBack}>Cancel</button><button type="submit" form={`${id}-manage`} className={management.deleting ? checklistStyles.danger : undefined} data-primary-action disabled={busy}>{busy ? 'Saving…' : management.deleting ? 'Delete' : 'Save changes'}</button></> : adding && data.canAdd ? <>
+      <button type="button" className={styles.back} disabled={busy} onClick={goBack}>Back</button>
       <button type="button" disabled={busy} onClick={cancel}>Cancel</button>
       {step === 2 && <button type="button" disabled={busy} onClick={() => void save(true)}>Save &amp; add another</button>}
       {step > 0 && <button type="submit" form={`${id}-form`} data-primary-action disabled={busy || !draft}>{busy ? 'Saving…' : step === 2 ? 'Save part' : 'Next'}</button>}
     </> : <>
-      <button type="button" className={styles.back} disabled={busy} onClick={onClose}>Back</button>
+      <button type="button" className={styles.back} disabled={busy} onClick={goBack}>Back</button>
       {data.canView && data.parts.length > 0 && <button type="button" className={styles.download} disabled={busy || !selectedParts.length} onClick={downloadPdf}>
         <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>
         {busy ? 'Preparing PDF…' : 'Download PDF'}
@@ -159,9 +168,9 @@ export default function AssetPartsModal({ endpoint, assetTitle, assetSubtitle, o
       </button>}
     </>}
   </footer>;
-  return <div className={`${checklistStyles.overlay} ${styles.overlay}`} data-website-overlay onMouseDown={event => { if (event.target === event.currentTarget && !busy) onClose(); }}>
-    <section ref={dialogRef} tabIndex={-1} className={`${checklistStyles.dialog} ${maintenanceStyles.dialog} ${styles.modal}`} data-rename={!!renaming} role="dialog" aria-modal="true" aria-labelledby={`${id}-title`} aria-describedby={data && (management || !adding || step > 0) ? `${id}-context` : undefined}>
-      <header className={checklistStyles.header}><div><h2 id={`${id}-title`}>{renaming ? 'Rename part' : assetTitle}</h2>{renaming ? <p id={`${id}-context`}>{assetTitle}</p> : subtitle && <p>{subtitle}</p>}</div><button type="button" className={maintenanceStyles.close} onClick={onClose} disabled={busy} aria-label="Back to maintenance" data-modal-close="true">×</button></header>
+  return <div className={`${checklistStyles.overlay} ${styles.overlay}`} data-website-overlay onClick={event => { event.stopPropagation(); if (event.target === event.currentTarget) goBack(); }}>
+    <section ref={dialogRef} tabIndex={-1} className={`${checklistStyles.dialog} ${maintenanceStyles.dialog} ${styles.modal}`} data-saved-list={!!savedList} data-rename={!!renaming} role="dialog" aria-modal="true" aria-labelledby={`${id}-title`} aria-describedby={data && (management || (!adding && data.canView && !data.parts.length) || step > 0) ? `${id}-context` : undefined}>
+      <header className={checklistStyles.header}><div><h2 id={`${id}-title`}>{renaming ? 'Rename part' : assetTitle}</h2>{renaming ? <p id={`${id}-context`}>{assetTitle}</p> : subtitle && <p>{subtitle}</p>}</div><button type="button" className={maintenanceStyles.close} onClick={goBack} disabled={busy} aria-label={management || (adding && (step > 0 || data?.canView)) ? "Back to previous step" : "Back to maintenance"} data-modal-close="true">×</button></header>
       <div className={`${maintenanceStyles.body} ${styles.body}`}>
         {error && <p role="alert" className={styles.error}>{error}</p>}
         {notice && <p role="status" className={styles.notice}>{notice}</p>}
@@ -235,12 +244,10 @@ export default function AssetPartsModal({ endpoint, assetTitle, assetSubtitle, o
           </div>
         ) : <>
           <div className={styles.toolbar}>
-            <h3 id={`${id}-context`} className={styles.stepTitle}>Saved parts <span className={styles.count}>{data.parts.length}</span></h3>
             <label className={styles.filter}>
               <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
-              <input type="search" aria-label="Search saved parts by name, number or brand" placeholder="Search parts" value={search} onChange={event => {
+              <input type="search" aria-label="Search saved parts by name, number or brand" placeholder="Choose saved parts" value={search} onChange={event => {
                 setSearch(event.target.value);
-                setActionsFor(null);
                 if (listRef.current) listRef.current.scrollTop = 0;
               }}/>
             </label>
@@ -252,32 +259,23 @@ export default function AssetPartsModal({ endpoint, assetTitle, assetSubtitle, o
                 <th><input type="checkbox" aria-label="Select all matching parts for PDF" checked={allPartsSelected}
                   ref={node => { if (node) node.indeterminate = !allPartsSelected && parts.some(part => selected.has(part.id)); }}
                   disabled={busy} onChange={event => toggleSelection(parts, event.target.checked)}/></th>
-                <th>Part name</th><th>Part number</th><th>Brand</th><th aria-label="Details and actions"/>
+                <th>Part name</th><th>Part number</th><th>Brand</th><th aria-label="Actions"/>
               </tr></thead>
-              <tbody>{parts.map(part => {
-                const expanded = actionsFor === part.id;
-                return <Fragment key={part.id}>
-                  <tr data-selected={selected.has(part.id)}>
-                    <td><input type="checkbox" aria-label={`Select ${part.name}, ${part.partNumber}`} checked={selected.has(part.id)} disabled={busy} onChange={event => toggleSelection([part], event.target.checked)}/></td>
-                    <th scope="row">{part.canEdit ? <button type="button" className={styles.partName} disabled={busy} onClick={() => openManagement({ part })}>{part.name}</button> : part.name}</th>
-                    <td>{part.partNumber}</td><td data-empty={!part.brand}>{part.brand || '—'}</td>
-                    <td><button type="button" className={styles.more} disabled={busy} aria-label={`Actions for ${part.name}`} aria-expanded={expanded} onClick={() => setActionsFor(expanded ? null : part.id)}>⋮</button></td>
-                  </tr>
-                  {expanded && <tr><td colSpan={5}>
-                    <div className={styles.details}>
-                      <div>
-                        {part.itemLabel !== part.name && <small>{part.itemLabel}</small>}
-                        {part.notes && <p>{part.notes}</p>}
-                        <small>{part.addedBy} · {new Date(part.createdAt).toLocaleDateString('en-ZA')}</small>
-                      </div>
-                      {part.canEdit && <div className={styles.rowActions}>
-                        <ItemActionButton action="edit" name={part.name} disabled={busy} onClick={() => openManagement({ part })}/>
-                        <ItemActionButton action="delete" name={part.name} disabled={busy} onClick={() => openManagement({ part }, true)}/>
-                      </div>}
-                    </div>
-                  </td></tr>}
-                </Fragment>;
-              })}</tbody>
+              <tbody>{parts.map(part => (
+                <tr key={part.id} data-selected={selected.has(part.id)}>
+                  <td><input type="checkbox" aria-label={`Select ${part.name}, ${part.partNumber}`} checked={selected.has(part.id)} disabled={busy} onChange={event => toggleSelection([part], event.target.checked)}/></td>
+                  <th scope="row">
+                    {part.canEdit ? <button type="button" className={styles.partName} disabled={busy} onClick={() => openManagement({ part })}>{part.name}</button> : part.name}
+                    {part.notes && <details className={styles.notes}><summary>Notes</summary>{part.notes}</details>}
+                  </th>
+                  <td>{part.partNumber}</td>
+                  <td data-empty={!part.brand}>{part.brand || '—'}</td>
+                  <td>{part.canEdit && <div className={styles.rowActions}>
+                    <ItemActionButton action="edit" name={part.name} disabled={busy} onClick={() => openManagement({ part })}/>
+                    <ItemActionButton action="delete" name={part.name} disabled={busy} onClick={() => openManagement({ part }, true)}/>
+                  </div>}</td>
+                </tr>
+              ))}</tbody>
             </table>
           </div> : <p className={styles.empty}>No matching parts.</p>}
         </>)}

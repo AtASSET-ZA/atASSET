@@ -378,6 +378,13 @@ function maintenanceDueValue(record: MaintenanceRecord): string {
   return formatUsage(record.dueUsage, record.usageMetric ?? record.assetUsageMetric);
 }
 
+function repeatInterval(record: MaintenanceRecord): string {
+  const { recurringIntervalValue: value, recurringIntervalUnit: unit } = record;
+  if (!value || !unit) return '';
+  const label = intervalUnitLabel(unit);
+  return `Every ${numberText(value)}${label === '%' ? '%' : ' ' + (value === 1 ? label.replace(/s$/, '') : label)}`;
+}
+
 function maintenanceDueCaption(record: MaintenanceRecord): string {
   return record.triggerType === 'date' ? 'Due Date' : 'Due Usage';
 }
@@ -789,7 +796,7 @@ export default function MaintenanceClient({
   const [editingRecordId, setEditingRecordId] = useState<string | null>(null);
   const [recordPendingDelete, setRecordPendingDelete] = useState<MaintenanceRecord | null>(null);
   const [recordPendingComplete, setRecordPendingComplete] = useState<MaintenanceRecord | null>(null);
-  const [stopFutureRepeats, setStopFutureRepeats] = useState(false);
+  const [scheduleNext, setScheduleNext] = useState(true);
   const [recordPendingQuickClear, setRecordPendingQuickClear] = useState<MaintenanceRecord | null>(null);
   const [deletingRecordId, setDeletingRecordId] = useState<string | null>(null);
   const [busyCompleteId, setBusyCompleteId] = useState<string | null>(null);
@@ -1160,7 +1167,7 @@ export default function MaintenanceClient({
   function openQuickClear(record: MaintenanceRecord) {
     if (!desktop.allow('completeMaintenance')) return;
     setNotice(null);
-    setStopFutureRepeats(false);
+    setScheduleNext(true);
     setRecordPendingQuickClear(record);
     setModalMode('quick-clear');
   }
@@ -1227,7 +1234,7 @@ export default function MaintenanceClient({
           status: 'done',
           confirmedComplete: true,
           quickComplete: true,
-          continueSchedule: !stopFutureRepeats,
+          continueSchedule: scheduleNext,
         }),
       });
       const payload = (await response.json().catch(() => ({}))) as MaintenancePayload;
@@ -1241,7 +1248,7 @@ export default function MaintenanceClient({
         type: 'success',
         text: record.recurringEnabled && payload.nextRecord
           ? `Maintenance marked completed. The next recurring maintenance is due at ${maintenanceDueValue(payload.nextRecord)}.`
-          : stopFutureRepeats && record.recurringEnabled
+          : !scheduleNext && record.recurringEnabled
           ? 'Maintenance marked completed. Future repeats have stopped.'
           : 'Maintenance marked completed.',
       });
@@ -1733,8 +1740,9 @@ export default function MaintenanceClient({
             <header className={styles.modalHeader}>
               <div>
                 <h2 id="maintenance-quick-clear-title">
-                  Mark this {typeLabel(recordPendingQuickClear.maintenanceType).toLowerCase()} as completed?
+                  Mark {typeLabel(recordPendingQuickClear.maintenanceType).toLowerCase()} as complete?
                 </h2>
+                <p>{cleanMaintenanceAssetTitle(recordPendingQuickClear.assetTitle)}</p>
               </div>
               <button
                 className={`${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`}
@@ -1750,29 +1758,36 @@ export default function MaintenanceClient({
             <div className={styles.modalDivider} />
             <div className={styles.deleteConfirmBody}>
               <p id="maintenance-quick-clear-description">
-                Confirm only if the work is finished. This saves a basic completion record for today, without extra details.
+                This will record the {typeLabel(recordPendingQuickClear.maintenanceType).toLowerCase()} as completed today
+                {recordPendingQuickClear.triggerType === 'usage' && recordPendingQuickClear.currentUsage != null
+                  ? ` at ${formatUsage(recordPendingQuickClear.currentUsage, recordPendingQuickClear.usageMetric ?? recordPendingQuickClear.assetUsageMetric)}` : ''}.
               </p>
-              {recordPendingQuickClear.triggerType === 'usage' ? <p className={styles.maintenanceQuickClearNote}>The current saved usage reading will be used.</p> : null}
-              {recordPendingQuickClear.recurringEnabled ? <label className={styles.repeatChoice}>
-                <input type="checkbox" checked={stopFutureRepeats} disabled={busyCompleteId === recordPendingQuickClear.id} onChange={(event) => setStopFutureRepeats(event.target.checked)} />
-                <span><strong>Stop future repeats</strong><small>{stopFutureRepeats ? 'Save this completion without scheduling another. History stays in reports.' : 'Leave unchecked to create the next maintenance automatically.'}</small></span>
-              </label> : null}
+              <dl className={styles.completionReadings}>
+                <div><dt>Scheduled for</dt><dd>{maintenanceDueValue(recordPendingQuickClear)}</dd></div>
+                {recordPendingQuickClear.triggerType === 'usage' && <div>
+                  <dt>Saved reading</dt>
+                  <dd>{recordPendingQuickClear.currentUsage == null ? 'Not recorded' : formatUsage(recordPendingQuickClear.currentUsage, recordPendingQuickClear.usageMetric ?? recordPendingQuickClear.assetUsageMetric)}</dd>
+                </div>}
+              </dl>
+              {recordPendingQuickClear.recurringEnabled && <label className={styles.repeatChoice}>
+                <span>
+                  <strong>Schedule the next {typeLabel(recordPendingQuickClear.maintenanceType).toLowerCase()}</strong>
+                  <small>{scheduleNext ? repeatInterval(recordPendingQuickClear) : 'No further reminders will be scheduled.'}</small>
+                </span>
+                <input type="checkbox" role="switch" checked={scheduleNext} disabled={busyCompleteId === recordPendingQuickClear.id} onChange={(event) => setScheduleNext(event.target.checked)} />
+              </label>}
               {notice?.type === 'error' ? <p role="alert">{notice.text}</p> : null}
-              <div className={styles.deleteRecordSummary}>
-                <strong>{cleanMaintenanceAssetTitle(recordPendingQuickClear.assetTitle)}</strong>
-                <small>{typeLabel(recordPendingQuickClear.maintenanceType)} · {maintenanceDueValue(recordPendingQuickClear)} · {recordPendingQuickClear.assignedName || 'Unassigned'}</small>
-              </div>
             </div>
             <footer className={styles.modalFooter}>
               <button className={dialogStyles.cancelAction} type="button" onClick={closeModal} disabled={busyCompleteId === recordPendingQuickClear.id}>Cancel</button>
               <button
-                className={styles.primaryButton}
+                className={dialogStyles.primaryAction}
                 type="button"
                 onClick={() => void quickCompleteMaintenance(recordPendingQuickClear)}
                 disabled={busyCompleteId === recordPendingQuickClear.id}
                 aria-busy={busyCompleteId === recordPendingQuickClear.id}
               >
-                {busyCompleteId === recordPendingQuickClear.id ? 'Saving...' : 'Mark completed'}
+                {busyCompleteId === recordPendingQuickClear.id ? 'Saving...' : 'Mark complete'}
               </button>
             </footer>
           </section>

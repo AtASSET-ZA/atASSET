@@ -191,7 +191,11 @@ export default function DesktopServiceModal({
   const requiresUsageReading = !standalone && !isSeparateCompletion && record.triggerType === 'usage';
   const asksRecurrence = !dealerAppMode && !standalone && !isSeparateCompletion && !!record.recurringEnabled;
   const stageCount = asksRecurrence ? 4 : 3;
-  const dueLabel = record.triggerType === 'usage' && record.dueUsage != null ? `Due at ${record.dueUsage.toLocaleString('en-ZA')} ${unit}` : record.dueDate ? `Due ${new Date(record.dueDate.slice(0, 10) + 'T12:00:00').toLocaleDateString('en-ZA', { day: 'numeric', month: 'short', year: 'numeric' })}` : 'No due target set';
+  const scheduledDescription = record.triggerType === 'usage' && record.dueUsage != null
+    ? `Complete the ${record.dueUsage.toLocaleString('en-ZA')}${unit === '%' ? '%' : unit === 'hours' ? '-hour' : ' km'} ${actionName}.`
+    : record.dueDate
+      ? `Complete the ${actionName} due ${new Date(record.dueDate.slice(0, 10) + 'T12:00:00').toLocaleDateString('en-ZA', { day: 'numeric', month: 'short', year: 'numeric' })}.`
+      : `Complete the scheduled ${actionName}.`;
   const workOptions = [...options, ...customItems.map((label, index) => ({ id: `custom_${index}`, label, description: '' }))];
   const availableLabels = Array.from(new Set(workOptions.map(option => option.label)));
   const allSelected = availableLabels.length > 0 && availableLabels.every(label => selectedItems.includes(label));
@@ -311,29 +315,22 @@ export default function DesktopServiceModal({
         <section className={`${styles.modal} ${styles.saveChoiceModal} ${!dealerAppMode ? dialogStyles.dialog : ''}`} ref={dialogRef} tabIndex={-1} onKeyDown={dialogKeys} role="dialog" aria-modal="true" aria-labelledby="scheduled-service-choice-title">
           <header className={styles.header}>
             <div>
-              <h2 id="scheduled-service-choice-title">Which work was done?</h2>
+              <h2 id="scheduled-service-choice-title">What work did you complete?</h2>
               <p>{record.assetTitle}</p>
-              {assetDetails && <p>{assetDetails}</p>}
             </div>
             <button className={`${styles.closeButton} ${!dealerAppMode ? dialogStyles.close : ''}`} type="button" onClick={previousStage} aria-label="Close service choice" disabled={busy} data-modal-close="true">
               <CloseIcon />
             </button>
           </header>
           <div className={`${styles.body} ${!dealerAppMode ? dialogStyles.body : ''}`}>
-            <div className={styles.scheduleSummary}>
-              <strong>{record.title}</strong>
-              <small>{dueLabel}{record.recurringEnabled && intervalLabel(record) ? ` · ${intervalLabel(record)}` : ''}</small>
-            </div>
             <div className={styles.saveChoices}>
               <button type="button" onClick={() => chooseSchedule('scheduled')} disabled={busy}>
                 <span className={styles.choiceIcon} aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M7 3v4m10-4v4M3 10h18m-13 5 3 3 5-5" /></svg></span>
-                <span className={styles.choiceCopy}><strong>Scheduled {actionName}</strong><small>Mark this {actionName} as done.</small></span>
-                <span className={styles.choiceArrow} aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7" /></svg></span>
+                <span className={styles.choiceCopy}><strong>Scheduled {actionName}</strong><small>{scheduledDescription}</small></span>
               </button>
               <button type="button" onClick={() => chooseSchedule('separate')} disabled={busy}>
-                <span className={styles.choiceIcon} aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2.7 7M3 4v7h7m2-4v5l3 2" /></svg></span>
-                <span className={styles.choiceCopy}><strong>Other work</strong><small>Save to history. Keep this {actionName} open.</small></span>
-                <span className={styles.choiceArrow} aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7" /></svg></span>
+                <span className={styles.choiceIcon} aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-7.07 7.07a2.12 2.12 0 0 1-3-3l7.07-7.07a6 6 0 0 1 7.94-7.94z" /></svg></span>
+                <span className={styles.choiceCopy}><strong>Other work</strong><small>Keep the scheduled {actionName} open.</small></span>
               </button>
             </div>
           </div>

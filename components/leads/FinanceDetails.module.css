@@ -166,6 +166,12 @@ details[open] > .disclosureHeading .chevron { transform: rotate(-45deg); }
 .insurancePrompts > * { padding:7px 12px; border-radius:12px; border:1px solid #e3ca93; background:#fff8e9; color:#704408; font:inherit; font-size:.9rem; font-weight:650; }
 .insurancePrompts button { cursor:pointer; }
 .insurancePrompts button:hover { background:#ffedc5; }
+.accountingFacts { --asset-status-width: 14rem; }
+.accountingStatus { container: accounting-status / inline-size; }
+@container accounting-status (max-width: 13rem) {
+  .accountingStatus > span > svg { display: none; }
+  .accountingFacts .accountingStatus > span { min-width: 0; padding-inline: .45rem; white-space: normal; overflow-wrap: anywhere; }
+}
 .accountingNotice {
   display: flex;
   align-items: center;

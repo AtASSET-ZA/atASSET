@@ -520,6 +520,19 @@ test('the owner register combines separate paperwork sections, dated books and a
   assert.ok(!link.summary.some(row=>row.Metric==='Current value incl. VAT'));
   const accountingReport = scope => data.buildAudienceReport('owner',[landId,id],'Accountant','2026-12-01',scope);
   assert.equal((await accountingReport({token:'shared'})).cardDetails,undefined);
+  const pg = new PGlite();
+  try {
+    await pg.exec('CREATE TABLE asset_lifecycle_events(asset_register_item_id uuid,owner_user_id text,event_type text,effective_date date,amount_ex_vat numeric,created_at timestamptz)');
+    await pg.query(`INSERT INTO asset_lifecycle_events VALUES
+      ($1,'owner','existing_added','2026-01-08',100,'2026-01-09'),
+      ($1,'owner','acquired','2025-01-01',110,'2026-01-10'),
+      ($1,'owner','acquired','2024-01-01',120,'2026-12-02')`,[id]);
+    const original=db.query;
+    db.query=(sql,args)=>sql.includes('FROM asset_lifecycle_events') ? pg.query(sql,args) : original(sql,args);
+    const corrected=await accountingReport({token:'shared'});
+    assert.equal(corrected.rows.find(row=>row.Asset==='Landini')['Acquisition date'],'2025-01-01');
+    db.query=original;
+  } finally { await pg.close(); }
   const card = await accountingReport({token:'shared',includeCardDetails:true});
   assert.deepEqual(card.cardDetails[landId],[]);
   assert.equal(card.cardDetails[id].find(f=>f.icon==='year').value,'2024');

@@ -60,15 +60,16 @@ export default function AccountantAssetFacts({row,actions,onEdit}: {
   }
   function status(label:string,icon:string,value:unknown) {
     if(value!=='Yes' && value!=='No') return null;
-    return <div className={owner.assetStatusRow}><span className={card.detailLabel}>
+    return <div className={owner.assetStatusRow+' '+styles.accountingStatus}><span className={card.detailLabel}>
       <AssetDetailIcon kind={icon}/>{label}</span>{factStatusMark(value)}</div>;
   }
   const use=status('In use','status',row['Still in use?']);
   const depreciation=status('Depreciates','calculator',row['Does depreciation apply?']);
   const held=status('Held','cube',row['Disposal status']==='Held' ? 'Yes' : row['Disposal status']==='Disposed' ? 'No' : undefined);
+  const editAcquisition=sharedFactEditor('Accountant','Acquisition date',actions,'');
   const reviewDates=sharedFactEditor('Accountant','Depreciation start date',actions,'');
   return <>
-    <div className={owner.assetDetailsGrid+' '+card.statusFacts}>
+    <div className={owner.assetDetailsGrid+' '+styles.accountingFacts}>
       <div className={owner.assetPrimaryDetails}>
         {Object.hasOwn(row,'Owner') && detail({key:'Owner',label:'Owner',icon:'sharedBy',value:String(row.Owner || 'Not recorded')})}
         {rows.purchase.map(detail)}
@@ -80,6 +81,7 @@ export default function AccountantAssetFacts({row,actions,onEdit}: {
     {rows.draft.map(amount)}
     {rows.earlyStart && <div className={styles.accountingNotice}>
       <AssetDetailIcon kind="alert"/><span>Depreciation starts before acquisition.</span>
+      {editAcquisition && <button type="button" onClick={e=>onEdit({action:'accountingPaperwork',accountingTopic:'Acquisition details'},e.currentTarget)}>Edit acquisition date</button>}
       {reviewDates && <button type="button" onClick={e=>onEdit({action:'accountingPaperwork',accountingTopic:'Depreciation setup'},e.currentTarget)}>Review dates</button>}
     </div>}
     {rows.more.length>0 && <details className={styles.disclosure}>

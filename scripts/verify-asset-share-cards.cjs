@@ -3,7 +3,6 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
 const ts=require('typescript'),postcss=require('postcss'),puppeteer=require('puppeteer-core'),chromium=require('@sparticuz/chromium');
 const root=path.resolve(__dirname,'..'),modules={},sheets=[];
 let cssIndex=0;
-const stubs={'components/DateInput':'module.exports=()=>null;'};
 function cssModule(file){
  const prefix='c'+cssIndex+++'_',map={},sheet=postcss.parse(fs.readFileSync(path.join(root,file),'utf8'));
  sheet.walkRules(rule=>{
@@ -23,7 +22,6 @@ function cssModule(file){
 function add(file){
  if(Object.hasOwn(modules,file))return;
  if(file.endsWith('.css')){cssModule(file);return;}
- if(stubs[file]){modules[file]=stubs[file];return;}
  const filename=['.tsx','.ts','.json',''].map(ext=>path.join(root,file+ext)).find(fs.existsSync);
  if(!filename)throw Error('Missing module '+file);
  if(filename.endsWith('.json')){modules[file]='module.exports='+fs.readFileSync(filename,'utf8');return;}
@@ -654,7 +652,8 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    };
  });
  const font=fs.readFileSync(path.join(root,'public/fonts/montserrat-latin.woff')).toString('base64');
- const licenceFont=await page.addStyleTag({content:'@font-face{font-family:Montserrat;src:url(data:font/woff;base64,'+font+') format("woff");font-weight:100 900} :root{--font-heading:Montserrat;--font-body:Montserrat;--font-montserrat:Montserrat}body{font-family:Montserrat}'});
+ const applyMontserrat=()=>page.addStyleTag({content:'@font-face{font-family:Montserrat;src:url(data:font/woff;base64,'+font+') format("woff");font-weight:100 900} :root{--font-heading:Montserrat;--font-body:Montserrat;--font-montserrat:Montserrat}body{font-family:Montserrat}'});
+ const licenceFont=await applyMontserrat();
  await page.evaluate(()=>document.fonts.load('600 16px Montserrat'));
  const allLicenceActions=['assetIdentity','yearModel',...licenceActions,'serialNumber','addPhotos'];
  for (const [width,website] of [[1536,true],[320,false],[768,false],[1024,false],[390,false]]) {
@@ -1545,7 +1544,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
        {Asset:'Draft tractor','Accounting treatment':'Fixed asset','Carrying amount':'Not available','Draft carrying amount':1200,'Draft carrying amount VAT basis':'Including VAT'},
        {Asset:'Disposed equipment','Accounting treatment':'Expensed','Disposal status':'Disposed','Disposal date':'2026-11-15','Disposal proceeds':0,'Disposal proceeds VAT basis':'No VAT','Disposal reference':'SALE-09'}];
      const ids=['jd','landini','stock','draft','disposed'];
-     const answers={treatment:'Fixed asset',supplier:'Example Agri',reference:'',depreciates:'Yes',method:'Diminishing balance',life:'10'};
+     const answers={acquisitionDate:fixed['Acquisition date'],start:fixed['Depreciation start date'],treatment:'Fixed asset',supplier:'Example Agri',reference:'',depreciates:'Yes',method:'Diminishing balance',life:'10'};
      const previous=window.fetch;
      const render=(readOnly=false,actions=width===390 ? ['classify','books','dispose','history','upload'] : ['accountingDetails','depreciation','bookFigures','disposal','history','upload'])=>window.fixtureRoot.render(React.createElement(require('components/SharedAudienceRegister').default,{
        key:'accounting-'+width,ids,token:'accounting',report:{audience:'Accountant',date:'2026-12-04',rows,
@@ -1563,8 +1562,9 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
          if (options?.method==='PUT') {
            Object.assign(answers,JSON.parse(options.body).answers);
            fixed['Accounting reference']=answers.reference;
+           fixed['Acquisition date']=answers.acquisitionDate;
          }
-         return Response.json({version:answers.reference?'2':'1',answers,allowedFields:['reference','supplier','assetClass','treatment','acquisitionDate','acquisitionCost','vatBasis','depreciates','life','method','carrying','bookDate','disposition','disposalDate']});
+         return Response.json({version:answers.reference?'2':'1',answers,allowedFields:['start','reference','supplier','assetClass','treatment','acquisitionDate','acquisitionCost','vatBasis','depreciates','life','method','carrying','bookDate','disposition','disposalDate']});
        }
        return previous(url,options);
      };
@@ -1607,6 +1607,18 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    const accounting=card('jd')+' [aria-label="Accounting details"]';
    assert.equal(await page.$(card('jd')+' '+assetPanel),null);
    assert.equal(await page.$$eval(accounting+' [aria-label="Yes"]',els=>els.length),2);
+   await page.evaluate(()=>document.body.style.zoom='1.2');
+   const accountingFont=await applyMontserrat();
+   await page.evaluate(()=>document.fonts.load('600 16px Montserrat'));
+   const gap=await page.$eval(accounting,el=>{
+     const label=[...el.querySelectorAll('span')].find(s=>s.textContent==='Depreciates');
+     const range=document.createRange();
+     range.selectNodeContents(label.lastChild);
+     return label.nextElementSibling.getBoundingClientRect().left-range.getBoundingClientRect().right;
+   });
+   await page.evaluate(()=>document.body.style.zoom='');
+   await accountingFont.evaluate(node=>node.remove());
+   assert.ok(gap>=6,'Depreciates needs space before the tick at 120% zoom, got '+gap);
    await selectView('Asset view','John Deere 6135B');
    const identity=card('jd')+' '+assetPanel;
    await page.waitForSelector(identity);
@@ -1644,8 +1656,26 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    assert.equal(await animation(),'none');
    assert.doesNotMatch(await page.$eval(accounting,r=>r.innerText),/JD6135B-024/);
    assert.match(await body('jd'),/10%/);
-   await page.click('button[aria-label="Add reference"]');
+   await click('Review dates');
+   const setup='[role=dialog] fieldset[aria-label="Depreciation setup"]';
+   await page.waitForSelector(setup,{visible:true});
+   assert.equal(await page.$eval(setup+' input[placeholder="DD/MM/YYYY"]',el=>el.value),'01/12/2023');
+   await page.keyboard.press('Escape');
+   await page.waitForSelector('[data-accounting-overview]');
+   await click('Done');
+   await click('Edit acquisition date');
    const purchase='[role=dialog] fieldset[aria-label="Acquisition details"]';
+   await page.waitForSelector(purchase+' input');
+   const dateInput=purchase+' input[placeholder="DD/MM/YYYY"]';
+   await page.click(dateInput,{clickCount:3});
+   await page.type(dateInput,'01/01/2023');
+   await page.click('[data-paperwork-save]');
+   await page.waitForSelector('[data-accounting-overview]');
+   await click('Done');
+   await page.evaluate(()=>window.refreshFixture());
+   await page.waitForFunction(()=>document.querySelector('#asset-jd').innerText.includes('1 Jan 2023'));
+   assert.doesNotMatch(await body('jd'),/Review dates/);
+   await page.click('button[aria-label="Add reference"]');
    await page.waitForSelector(purchase+' input');
    await page.type(purchase+' label:last-child input','INV-42');
    await page.waitForSelector('[data-paperwork-save]:enabled');
@@ -1657,6 +1687,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='Edit accounting reference');
    await page.click('button[aria-label="Edit accounting reference"]');
    await page.waitForSelector(purchase+' input');
+   assert.equal(await page.$eval(dateInput,el=>el.value),'01/01/2023');
    assert.equal(await page.$eval(purchase+' label:last-child input',el=>el.value),'INV-42');
    await page.waitForSelector('[data-paperwork-save]:enabled');
    await page.click('[data-paperwork-save]');

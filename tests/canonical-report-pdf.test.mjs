@@ -107,10 +107,13 @@ test('normal report routes return their own HTML builders as canonical PDFs and 
 test('deployment keeps the compatible Chromium runtime external to the Next server bundle', async () => {
   const [packageJson, nextConfig] = await Promise.all([
     readFile(new URL('../package.json', import.meta.url), 'utf8').then(JSON.parse),
-    readFile(new URL('../next.config.mjs', import.meta.url), 'utf8'),
+    import('../next.config.mjs').then(module => module.default),
   ]);
 
   assert.equal(packageJson.dependencies['@sparticuz/chromium'], '138.0.2');
   assert.equal(packageJson.dependencies['puppeteer-core'], '24.15.0');
-  assert.match(nextConfig, /serverComponentsExternalPackages: \['@sparticuz\/chromium', 'puppeteer-core'\]/);
+  const packages = nextConfig.experimental.serverComponentsExternalPackages;
+  assert.ok(packages.includes('@sparticuz/chromium'));
+  assert.ok(packages.includes('puppeteer-core'));
+  assert.ok(packages.includes('@resvg/resvg-js'));
 });

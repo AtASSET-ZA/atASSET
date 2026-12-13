@@ -11,7 +11,7 @@ const footer = read('components/AppFooter.tsx');
 const publicBrandSources = [layout, homePage, aboutPage, footer].join('\n');
 
 test('uses the atASSET name in browser and social metadata', () => {
-  assert.match(layout, /atASSET \| Asset Intelligence, Management & Pricing/);
+  assert.match(layout, /atASSET \| Asset Management, Valuation & Cost Control/);
   assert.match(layout, /applicationName: 'atASSET'/);
   assert.match(layout, /openGraph:[\s\S]*?title: brandTitle[\s\S]*?description: brandDescription/);
   assert.match(layout, /twitter:[\s\S]*?title: brandTitle[\s\S]*?description: brandDescription/);
@@ -26,4 +26,19 @@ test('uses the brand consistently on core public pages', () => {
 test('removes the retired agricultural and industrial pricing expansion', () => {
   assert.doesNotMatch(publicBrandSources, /Agricultural & Industrial Machinery Pricing/i);
   assert.doesNotMatch(publicBrandSources, /Asset management for South Africa/i);
+});
+
+test('each public sitemap page has its own canonical URL', () => {
+  const sitemap = read('app/sitemap.ts');
+  const paths = [...sitemap.matchAll(/^  '(\/[^']*)',/gm)].map((match) => match[1]);
+  assert.ok(paths.includes('/valuation'));
+  assert.ok(paths.includes('/asset-discovery'));
+  assert.match(read('app/page.tsx'), /canonical: publicSiteUrl\('\/'\)/);
+  for (const path of paths.filter((path) => path !== '/')) {
+    const source = read(path === '/marketplace/browse'
+      ? 'app/marketplace/marketplace-browse-page.tsx'
+      : `app${path}/page.tsx`);
+    assert.ok(source.replace(/\s+/g, '').includes(`publicPageMetadata('${path}',`), path);
+  }
+  assert.match(read('lib/public-page-metadata.ts'), /alternates: \{ canonical \}/);
 });

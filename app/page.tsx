@@ -3,6 +3,9 @@ import AppHeader from '../components/AppHeader';
 import HomeHeroExperience from './home-hero-experience';
 import HomeRoleSelector from './home-role-selector';
 import styles from './page.module.css';
+import { publicSiteUrl } from '../lib/public-site-url';
+
+export const metadata = { alternates: { canonical: publicSiteUrl('/') } };
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';

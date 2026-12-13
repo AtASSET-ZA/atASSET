@@ -1,5 +1,5 @@
 import { ATASSET_CONTACT_EMAIL } from '../../lib/email-brand';
-import type { Metadata } from "next";
+import { publicPageMetadata } from '../../lib/public-page-metadata';
 import Image from "next/image";
 import Link from "next/link";
 import AppHeader from "../../components/AppHeader";
@@ -9,11 +9,11 @@ import styles from "./contact-us.module.css";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-  title: "Contact Us",
-  description:
-    `Contact atASSET for help getting started, using your account or managing your assets. Call 062 572 1650 or email ${ATASSET_CONTACT_EMAIL}.`,
-};
+export const metadata = publicPageMetadata(
+  '/contact-us',
+  "Contact Us",
+  `Contact atASSET for help getting started, using your account or managing your assets. Call 062 572 1650 or email ${ATASSET_CONTACT_EMAIL}.`,
+);
 
 function PhoneIcon() {
   return (

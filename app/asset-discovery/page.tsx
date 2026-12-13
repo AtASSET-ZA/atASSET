@@ -1,3 +1,4 @@
+import { publicPageMetadata } from '../../lib/public-page-metadata';
 import { getAccountProfile } from '../../lib/account-profile';
 import AppHeader from '../../components/AppHeader';
 import { getServerSession } from '../../lib/auth-session';
@@ -5,6 +6,12 @@ import AssetDiscoveryClient from './asset-discovery-client';
 import { workspaceStyles } from '../../components/WorkspacePrimitives';
 import leadStyles from '../leads/page.module.css';
 import styles from './page.module.css';
+
+export const metadata = publicPageMetadata(
+  '/asset-discovery',
+  'Find Machinery & Equipment Near You',
+  'Explore machinery and equipment that owners have chosen to share in South Africa. Find nearby assets and send an enquiry.',
+);
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';

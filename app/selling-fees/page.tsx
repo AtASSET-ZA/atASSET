@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import { publicPageMetadata } from '../../lib/public-page-metadata';
 import Link from 'next/link';
 import AppHeader from '../../components/AppHeader';
 import styles from './selling-fees.module.css';
@@ -6,10 +6,11 @@ import styles from './selling-fees.module.css';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export const metadata: Metadata = {
-  title: 'Asset Sale Fees',
-  description: 'Agreed flat fees for asset sales. Fair value for owners, a fair deal for buyers and realistic asset values that support fair trade.',
-};
+export const metadata = publicPageMetadata(
+  '/selling-fees',
+  'Asset Sale Fees',
+  'Agreed flat fees for asset sales. Fair value for owners, a fair deal for buyers and realistic asset values that support fair trade.',
+);
 
 const fees = [
   ['Up to R50,000', 'R2,500'],

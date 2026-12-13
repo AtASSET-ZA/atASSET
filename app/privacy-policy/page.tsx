@@ -1,5 +1,5 @@
 import { ATASSET_CONTACT_EMAIL } from '../../lib/email-brand';
-import type { Metadata } from 'next';
+import { publicPageMetadata } from '../../lib/public-page-metadata';
 import Link from 'next/link';
 import AppHeader from '../../components/AppHeader';
 import styles from '../legal-page.module.css';
@@ -9,11 +9,11 @@ export const dynamic = 'force-dynamic';
 
 const LAST_UPDATED = '19 September 2026';
 
-export const metadata: Metadata = {
-  title: 'Privacy Policy',
-  description:
-    'How atASSET handles personal information across accounts, Asset Registers, reports and permission-based collaboration.',
-};
+export const metadata = publicPageMetadata(
+  '/privacy-policy',
+  'Privacy Policy',
+  'How atASSET handles personal information across accounts, Asset Registers, reports and permission-based collaboration.',
+);
 
 const contents = [
   ['scope', 'Scope and responsibility'],

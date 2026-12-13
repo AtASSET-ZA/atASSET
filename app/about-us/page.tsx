@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import { publicPageMetadata } from '../../lib/public-page-metadata';
 import Image from "next/image";
 import Link from "next/link";
 import AppHeader from "../../components/AppHeader";
@@ -8,11 +8,11 @@ import styles from "./about-us.module.css";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-  title: "About Us",
-  description:
-    "atASSET - Asset Intelligence & Management. Connecting asset records, trusted businesses, reports and AI to help asset owners understand costs and protect long-term value.",
-};
+export const metadata = publicPageMetadata(
+  '/about-us',
+  "About Us",
+  "atASSET - Asset Intelligence & Management. Connecting asset records, trusted businesses, reports and AI to help asset owners understand costs and protect long-term value.",
+);
 
 export default async function AboutUsPage() {
   await redirectAdminToAdmin();

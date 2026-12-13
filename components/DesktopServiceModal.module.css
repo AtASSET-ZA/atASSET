@@ -698,3 +698,14 @@
   :global(:where(html:not(:has([data-website-canvas])))) .workHeading > div { width:100%; justify-content:space-between; }
   :global(:where(html:not(:has([data-website-canvas])))) .footer { flex-wrap: wrap; }
 }
+
+/* Match the page scrim inside the dialog, including gaps between inert rows. */
+.modal:has(.workEditor)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: var(--modal-backdrop-color);
+}
+.modal .workEditor { position: relative; z-index: 3; }

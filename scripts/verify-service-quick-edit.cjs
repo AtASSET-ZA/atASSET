@@ -109,6 +109,9 @@ export default function Page(){const [step,setStep]=useState('timing'),[result,s
           const dialog=document.querySelector('[role=dialog]');
           const editor=dialog.querySelector('[data-keyboard-flow]');
           const blurred = node => node.inert && getComputedStyle(node).filter.includes('blur');
+          const scrim = getComputedStyle(dialog, "::after");
+          const backdrop = dialog.parentElement.querySelector("button[aria-label='Close service form']");
+          if (scrim.backgroundColor !== getComputedStyle(backdrop).backgroundColor || Number(scrim.zIndex) >= Number(getComputedStyle(editor).zIndex)) return false;
           return !editor.closest('[inert]') && getComputedStyle(editor).filter==='none'
             && blurred(dialog.querySelector('header')) && blurred(dialog.querySelector('footer'))
             && blurred(dialog.querySelectorAll('button[aria-pressed]')[1].closest('[inert]'))

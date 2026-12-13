@@ -16,6 +16,8 @@ type FuelStorageUpdateRequest = {
   fuelType?: unknown;
   capacityLitres?: unknown;
   currentLitres?: unknown;
+  expectedCurrentLitres?: unknown;
+  auditReason?: unknown;
   reorderLevelLitres?: unknown;
   locationLabel?: unknown;
   notes?: unknown;

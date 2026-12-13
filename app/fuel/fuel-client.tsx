@@ -599,6 +599,104 @@ function IconBase(props: SVGProps<SVGSVGElement>) {
   return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props} />;
 }
 
+type TankAdjustment = { reading: string; reason: string };
+
+function formatTankNumber(value: number) {
+  return value.toLocaleString('en-US', { maximumFractionDigits: 3 }).replace(/,/g, ' ');
+}
+
+function tankLitres(value: number | null) {
+  return value !== null && Number.isFinite(value) ? formatTankNumber(value) + ' L' : '—';
+}
+
+function LitresField({ value, onChange, icon, required }: {
+  value: string;
+  onChange: (value: string) => void;
+  icon?: 'capacity' | 'reorder';
+  required?: boolean;
+}) {
+  const [editing, setEditing] = useState(false);
+  const display = !editing && /^\d+(\.\d{1,3})?$/.test(value)
+    ? formatTankNumber(Number(value))
+    : value;
+  return (
+    <span className={styles.storageInput}>
+      {icon && <StorageFieldIcon kind={icon} />}
+      <input inputMode="decimal" value={display} required={required} pattern="[0-9 ]+([.,][0-9]{1,3})?"
+        title="Enter litres with up to three decimal places" placeholder="Enter litres"
+        onFocus={event => event.target.select()} onBlur={() => setEditing(false)}
+        onChange={event => { setEditing(true); onChange(event.target.value.replace(/\s/g, '').replace(',', '.')); }} />
+      <span className={styles.litreSuffix}>L</span>
+    </span>
+  );
+}
+
+function TankLevels({ draft, adjustment, onAdjustment, onReorder }: {
+  draft: StorageDraft;
+  adjustment: TankAdjustment | null;
+  onAdjustment: (next: TankAdjustment | null) => void;
+  onReorder: (next: string) => void;
+}) {
+  const current = Number(draft.currentLitres);
+  const capacity = draft.capacityLitres ? Number(draft.capacityLitres) : null;
+  const percent = capacity && capacity > 0 ? Math.round(current / capacity * 100) : null;
+  if (adjustment) {
+    const reading = Number(adjustment.reading);
+    const delta = Math.round((reading - current) * 1000) / 1000;
+    return (
+      <section className={styles.tankLevels}>
+        <div className={styles.tankRow}>
+          <h3>Adjust stock</h3>
+          <button type="button" onClick={() => onAdjustment(null)}>Undo adjustment</button>
+        </div>
+        <div className={styles.tankRow}>
+          <span><strong>Current stock:</strong> {tankLitres(current)}</span>
+          <span><strong>Capacity:</strong> {tankLitres(capacity)}</span>
+        </div>
+        <div className={styles.adjustFields}>
+          <label>New stock level
+            <LitresField required value={adjustment.reading} onChange={reading => onAdjustment({ ...adjustment, reading })} />
+          </label>
+          <label>Reason for adjustment
+            <select required value={adjustment.reason} onChange={event => onAdjustment({ ...adjustment, reason: event.target.value })}>
+              <option value="">Select a reason</option>
+              <option>Physical dip reading</option>
+              <option>Meter correction</option>
+              <option>Recording error</option>
+              <option>Spillage or loss</option>
+              <option>Other</option>
+            </select>
+          </label>
+        </div>
+        <div className={styles.tankRow + ' ' + styles.tankDelta} aria-live="polite">
+          Stock adjustment
+          <strong data-loss={delta < 0}>{adjustment.reading && Number.isFinite(delta)
+            ? (delta > 0 ? '+' : delta < 0 ? '−' : '') + tankLitres(Math.abs(delta)) : '—'}</strong>
+        </div>
+      </section>
+    );
+  }
+  return (
+    <section className={styles.tankLevels}>
+      <div className={styles.tankRow}><h3>Fuel levels</h3></div>
+      <div className={styles.tankRow}>
+        <span><strong>{tankLitres(current)} available</strong>{capacity !== null && ' of ' + tankLitres(capacity)}</span>
+        {percent !== null && <strong>{percent}% full</strong>}
+      </div>
+      {percent !== null && <div className={styles.tankGauge} aria-hidden="true"><span style={{ width: Math.min(percent, 100) + '%' }} /></div>}
+      <div className={styles.tankRow}>
+        <button type="button" className={styles.adjustStock} onClick={() => onAdjustment({ reading: '', reason: '' })}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M3 21l5-1L21 7l-4-4L4 16zM14 6l4 4" /></svg>
+          Adjust stock
+        </button>
+        <label className={styles.reorderField}>Reorder at
+          <LitresField icon="reorder" value={draft.reorderLevelLitres} onChange={onReorder} />
+        </label>
+      </div>
+    </section>
+  );
+}
+
 function StorageFieldIcon({ kind }: { kind: 'name' | 'fuel' | 'capacity' | 'stock' | 'reorder' | 'location' | 'pin' | 'notes' }) {
   const paths = {
     name: <><ellipse cx="12" cy="5" rx="7" ry="3" /><path d="M5 5v14c0 4 14 4 14 0V5M5 12c0 4 14 4 14 0" /></>,
@@ -1681,6 +1779,8 @@ export default function FuelClient({
   const [selectedStorageId, setSelectedStorageId] = useState<string | null>(null);
   const [deleteCandidateStorage, setDeleteCandidateStorage] = useState<FuelLedgerStorage | null>(null);
   const [busyDeleteId, setBusyDeleteId] = useState<string | null>(null);
+  const [adjustment, setAdjustment] = useState<TankAdjustment | null>(null);
+  const [showNotes, setShowNotes] = useState(false);
   const [storageDraft, setStorageDraft] = useState<StorageDraft>(emptyStorageDraft);
   const [pinDraft, setPinDraft] = useState('');
   const [searchText, setSearchText] = useState('');
@@ -2251,6 +2351,8 @@ export default function FuelClient({
   function openEditStorage(storage: FuelLedgerStorage) {
     if (!desktop.allow('manageFuelStorage')) return;
     setSelectedStorageId(storage.id);
+    setAdjustment(null);
+    setShowNotes(false);
     setStorageDraft(buildStorageDraft(storage));
     setIsStorageFuelSelectOpen(false);
     setNotice(null);
@@ -2672,12 +2774,27 @@ export default function FuelClient({
     setNotice(null);
 
     try {
-      const isEdit = modalMode === 'edit-storage' && selectedStorage;
-      const response = await desktop.request(scopedApiUrl(isEdit ? `/api/fuel/storage/${selectedStorage.id}` : '/api/fuel'), {
+      const isEdit = modalMode === 'edit-storage';
+      if (isEdit && !selectedStorage) throw new Error('Reopen the tank to refresh its details.');
+      if (isEdit && storageDraft.reorderLevelLitres && !/^\d+(\.\d{1,3})?$/.test(storageDraft.reorderLevelLitres)) {
+        throw new Error('Check the reorder level. Enter litres with up to three decimal places.');
+      }
+      const body = buildApiBodyFromStorageDraft(storageDraft);
+      const correction = isEdit ? adjustment : null;
+      const level = correction ? Number(correction.reading) : body.currentLitres;
+      if (isEdit && level !== null && body.capacityLitres !== null && level > body.capacityLitres) {
+        throw new Error('Stock cannot exceed the tank capacity.');
+      }
+      const response = await desktop.request(scopedApiUrl(isEdit && selectedStorage ? `/api/fuel/storage/${selectedStorage.id}` : '/api/fuel'), {
         method: isEdit ? 'PATCH' : 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(buildApiBodyFromStorageDraft(storageDraft)),
+        body: JSON.stringify(isEdit ? {
+          ...body,
+          currentLitres: correction ? level : undefined,
+          expectedCurrentLitres: correction ? body.currentLitres : undefined,
+          auditReason: correction?.reason,
+        } : body),
       });
 
       await applyLedgerResponse(response);
@@ -4713,19 +4830,27 @@ export default function FuelClient({
       ) : null}
 
       {modalMode === 'create-storage' || modalMode === 'edit-storage' ? (
-        <div className={`${styles.modalOverlay} ${styles.accountFuelBackdrop} ${styles.storageEditorBackdrop}`} data-website-overlay role="dialog" aria-modal="true" aria-labelledby="storage-editor-title" aria-describedby="storage-editor-description">
-          <form className={`${styles.modalCard} ${styles.accountFuelModal} ${styles.storageEditor} ${accountStyles.modalTheme}`} onSubmit={handleStorageSubmit}>
+        <div className={`${styles.modalOverlay} ${styles.accountFuelBackdrop} ${styles.storageEditorBackdrop}`} data-website-overlay role="dialog" aria-modal="true" aria-labelledby="storage-editor-title" aria-describedby={modalMode === 'create-storage' ? 'storage-editor-description' : undefined}>
+          <form className={`${styles.modalCard} ${styles.accountFuelModal} ${styles.storageEditor} ${modalMode === 'edit-storage' ? styles.tankEditor : ''} ${accountStyles.modalTheme}`} onSubmit={handleStorageSubmit}>
             <div className={styles.modalHeader}>
               <div>
                 <h2 id="storage-editor-title">{modalMode === 'create-storage' ? 'Add Fuel Storage' : selectedStorage?.name ?? 'Manage Fuel Storage'}</h2>
-                <p id="storage-editor-description">{modalMode === 'create-storage' ? 'Set up your storage details, fuel levels and QR access.' : 'Update your storage details and fuel levels.'}</p>
+                {modalMode === 'create-storage' && <p id="storage-editor-description">Set up your storage details, fuel levels and QR access.</p>}
               </div>
               <button type="button" className={`${styles.closeButton} ${styles.accountFuelClose} ${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`} onClick={dismissModal} data-modal-close="true" aria-label="Close dialog"><span aria-hidden="true">×</span></button>
             </div>
 
+            {modalMode === 'edit-storage' && (
+              <div className={styles.tankRow}>
+                <h3>Tank details</h3>
+                <button type="button" aria-expanded={showNotes} onClick={() => setShowNotes(!showNotes)}>
+                  {showNotes ? 'Hide notes' : storageDraft.notes ? 'View notes' : '+ Add notes'}
+                </button>
+              </div>
+            )}
             <div className={`${styles.formGrid} ${styles.storageEditorGrid}`}>
               <label className={styles.storageNameField}>
-                Storage name
+                {modalMode === 'edit-storage' ? 'Tank name' : 'Storage name'}
                 <span className={styles.storageInput}>
                   <StorageFieldIcon kind="name" />
                   <input value={storageDraft.name} onChange={(event) => setStorageDraft((current) => ({ ...current, name: event.target.value }))} placeholder="Main diesel tank" required />
@@ -4735,7 +4860,7 @@ export default function FuelClient({
                 <span>Fuel type</span>
                 <StorageFuelTypeSelect value={storageDraft.fuelType} isOpen={isStorageFuelSelectOpen} onToggle={toggleStorageFuelSelect} onChange={selectStorageFuelType} />
               </div>
-              <label className={`${styles.locationLabelField} ${modalMode === 'edit-storage' ? styles.fullField : ''}`}>
+              <label className={styles.locationLabelField}>
                 Location
                 <span className={styles.storageInput}>
                   <StorageFieldIcon kind="location" />
@@ -4751,40 +4876,53 @@ export default function FuelClient({
                   </span>
                 </label>
               ) : null}
-              <label className={styles.storageAmountField}>
-                Capacity (litres)
-                <span className={styles.storageInput}>
-                  <StorageFieldIcon kind="capacity" />
-                  <input type="number" min="0" step="0.01" value={storageDraft.capacityLitres} onChange={(event) => setStorageDraft((current) => ({ ...current, capacityLitres: event.target.value }))} placeholder="10000" />
-                </span>
-              </label>
-              <label className={styles.storageAmountField}>
-                Current stock (litres)
-                <span className={styles.storageInput}>
-                  <StorageFieldIcon kind="stock" />
-                  <input type="number" min="0" step="0.01" value={storageDraft.currentLitres} onChange={(event) => setStorageDraft((current) => ({ ...current, currentLitres: event.target.value }))} placeholder="6500" />
-                </span>
-              </label>
-              <label className={styles.storageAmountField}>
-                Reorder at (litres)
-                <span className={styles.storageInput}>
-                  <StorageFieldIcon kind="reorder" />
-                  <input type="number" min="0" step="0.01" value={storageDraft.reorderLevelLitres} onChange={(event) => setStorageDraft((current) => ({ ...current, reorderLevelLitres: event.target.value }))} placeholder="1500" />
-                </span>
-              </label>
-              <label className={styles.fullField}>
-                Notes (optional)
-                <span className={styles.storageInput}>
-                  <StorageFieldIcon kind="notes" />
-                  <textarea value={storageDraft.notes} onChange={(event) => setStorageDraft((current) => ({ ...current, notes: event.target.value }))} placeholder="Optional storage notes" rows={2} />
-                </span>
-              </label>
+              {modalMode === 'edit-storage' ? (
+                <label>Capacity
+                  <LitresField icon="capacity" value={storageDraft.capacityLitres} onChange={capacityLitres => setStorageDraft(current => ({ ...current, capacityLitres }))} />
+                </label>
+              ) : <>
+                <label className={styles.storageAmountField}>
+                  Capacity (litres)
+                  <span className={styles.storageInput}>
+                    <StorageFieldIcon kind="capacity" />
+                    <input type="number" min="0" step="0.01" value={storageDraft.capacityLitres} onChange={(event) => setStorageDraft((current) => ({ ...current, capacityLitres: event.target.value }))} placeholder="10000" />
+                  </span>
+                </label>
+                <label className={styles.storageAmountField}>
+                  Current stock (litres)
+                  <span className={styles.storageInput}>
+                    <StorageFieldIcon kind="stock" />
+                    <input type="number" min="0" step="0.01" value={storageDraft.currentLitres} onChange={(event) => setStorageDraft((current) => ({ ...current, currentLitres: event.target.value }))} placeholder="6500" />
+                  </span>
+                </label>
+                <label className={styles.storageAmountField}>
+                  Reorder at (litres)
+                  <span className={styles.storageInput}>
+                    <StorageFieldIcon kind="reorder" />
+                    <input type="number" min="0" step="0.01" value={storageDraft.reorderLevelLitres} onChange={(event) => setStorageDraft((current) => ({ ...current, reorderLevelLitres: event.target.value }))} placeholder="1500" />
+                  </span>
+                </label>
+              </>}
+              {(modalMode === 'create-storage' || showNotes) && (
+                <label className={styles.fullField}>
+                  Notes (optional)
+                  <span className={styles.storageInput}>
+                    <StorageFieldIcon kind="notes" />
+                    <textarea value={storageDraft.notes} onChange={(event) => setStorageDraft((current) => ({ ...current, notes: event.target.value }))} placeholder="Optional storage notes" rows={2} />
+                  </span>
+                </label>
+              )}
             </div>
+            {modalMode === 'edit-storage' && (
+              <TankLevels draft={storageDraft} adjustment={adjustment} onAdjustment={next => { setNotice(null); setAdjustment(next); }}
+                onReorder={reorderLevelLitres => setStorageDraft(current => ({ ...current, reorderLevelLitres }))} />
+            )}
+            {notice?.tone === 'error' && <div role="alert" className={styles.noticeError}>{notice.message}</div>}
 
             <div className={styles.fuelModalFooter}>
               <button type="button" className={styles.fuelModalCancelButton} onClick={dismissModal} disabled={isSaving}>Cancel</button>
               {modalMode === 'edit-storage' ? (
-                <button type="submit" className={styles.fuelModalPrimaryButton} disabled={isSaving}>{isSaving ? 'Saving...' : 'Save Changes'}</button>
+                <button type="submit" className={styles.fuelModalPrimaryButton} disabled={isSaving}>{isSaving ? 'Saving...' : 'Save changes'}</button>
               ) : (
                 <button type="submit" className={styles.fuelModalPrimaryButton} disabled={isSaving}>{isSaving ? 'Saving...' : 'Save Storage'}</button>
               )}

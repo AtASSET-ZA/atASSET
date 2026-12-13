@@ -52,7 +52,7 @@
 }
 .manage {
   display: grid;
-  gap: 0.78rem;
+  gap: 0.6rem;
   min-width: 0;
   grid-template-columns: minmax(0, 1fr);
 }
@@ -88,7 +88,7 @@
   font-size: 1.55rem;
 }
 .tools {
-  grid-template-columns: 2fr 1fr 1fr;
+  grid-template-columns: 3fr 1fr 1fr;
   padding: 0.65rem;
 }
 .tools select,
@@ -117,13 +117,12 @@
 .row,
 .head {
   display: grid;
-  grid-template-columns: minmax(0, 2.1fr) minmax(0, 1.35fr) minmax(
-      10rem,
-      1fr
-    ) minmax(9rem, 0.72fr);
+  grid-template-columns:
+    minmax(0, 2.1fr) minmax(0, 1.35fr) minmax(10rem, 1fr)
+    minmax(9rem, 0.72fr);
   align-items: center;
   gap: 0.9rem;
-  padding: 1rem 1.25rem;
+  padding: 0.85rem 1.25rem;
 }
 .head {
   padding-block: 0.2rem;
@@ -144,7 +143,29 @@
   height: 1.24rem;
   flex: none;
   margin: 0;
-  accent-color: #096146;
+  appearance: none;
+  background: var(--paper);
+  border: 1.5px solid #768b86;
+  border-radius: 0.3rem;
+  display: grid;
+  place-items: center;
+}
+.manage input[type="checkbox"]:is(:checked, :indeterminate) {
+  background: #096146;
+  border-color: #096146;
+}
+.manage input[type="checkbox"]:checked::after {
+  content: "";
+  width: 0.35rem;
+  height: 0.65rem;
+  transform: translateY(-0.07rem) rotate(45deg);
+  border: solid white;
+  border-width: 0 2px 2px 0;
+}
+.manage input[type="checkbox"]:indeterminate::after {
+  content: "";
+  width: 0.65rem;
+  border-bottom: 2px solid white;
 }
 .row strong {
   font-size: 1.2rem;
@@ -269,6 +290,185 @@
   grid-template-columns: 1fr 1fr;
   gap: 0.6rem;
 }
+.manage .addOptions,
+.manage .editTags {
+  background: none;
+  border: 0;
+  padding: 0;
+  text-align: left;
+  border-radius: 0.7rem;
+}
+.manage .addOptions {
+  padding: 0.45rem 0.82rem;
+  border: 1px dashed currentColor;
+  color: var(--app-success-text, #106342);
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+.addOptions:hover,
+.choices label:hover {
+  background: var(--app-surface-soft, #edf8f1);
+}
+.editTags:hover {
+  outline: 1px solid #66a78a;
+  outline-offset: 3px;
+}
+.row .tags span {
+  border-radius: 0.65rem;
+  font-size: 0.93rem;
+  padding: 0.42rem 0.8rem;
+}
+.row:has(input:checked),
+.choices label:has(input:checked) {
+  border-color: #41996f;
+  background: color-mix(in srgb, var(--paper), #3eb578 9%);
+}
+.settings {
+  width: min(72rem, calc(var(--website-design-vw, 1vw) * 92));
+  padding: 1.7rem 2rem;
+}
+.settings .modalHeader {
+  border-bottom: 1px solid var(--edge);
+  padding-bottom: 1.1rem;
+  align-items: flex-start;
+}
+.settings .modalHeader p {
+  margin: 0.3rem 0 0;
+  font-weight: 550;
+}
+.settings h2 {
+  font-size: 1.75rem;
+  font-weight: 800;
+}
+.settings h3 {
+  font-size: 1.28rem;
+  margin: 0 0 0.85rem;
+}
+.columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2rem;
+}
+.columns > div {
+  display: grid;
+  grid-template-rows: auto 1fr;
+}
+.visibility {
+  display: grid;
+  grid-template-rows: repeat(2, 1fr);
+  padding: 0 1.1rem;
+  background: color-mix(in srgb, var(--paper), #509773 9%);
+  border-radius: 1rem;
+}
+.visibility .toggle {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 1rem;
+  justify-self: stretch;
+  text-align: left;
+  margin: 0;
+  padding: 0.9rem 0;
+  min-height: 4rem;
+  font-size: 1.07rem;
+}
+.visibility .toggle + .toggle {
+  border-top: 1px solid var(--edge);
+}
+.visibility small {
+  display: block;
+  margin-top: 0.28rem;
+  font-weight: 550;
+  font-size: 0.89rem;
+  line-height: 1.35;
+}
+.visibility .toggle:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+.columns .choices {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 0;
+  gap: 0.95rem;
+}
+.choices label {
+  margin: 0;
+  border: 1px solid var(--edge);
+  border-radius: 0.9rem;
+  padding: 0.85rem 1rem;
+}
+.columns ~ p {
+  margin: 1rem 0 0;
+}
+.settings footer {
+  align-items: center;
+  border-top: 1px solid var(--edge);
+  padding-top: 1.2rem;
+}
+.privacy {
+  display: flex;
+  gap: 0.7rem;
+  align-items: center;
+  font-weight: 550;
+  margin-right: auto;
+}
+.privacy svg {
+  flex: none;
+}
+@media (max-width: 1020px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .columns {
+    grid-template-columns: 1fr;
+    gap: 1rem;
+  }
+  :global(:where(html:not(:has([data-website-canvas])))) .settings {
+    max-width: 36rem;
+  }
+  :global(:where(html:not(:has([data-website-canvas])))) .settings footer {
+    flex-wrap: wrap;
+  }
+  :global(:where(html:not(:has([data-website-canvas])))) .privacy {
+    flex-basis: 100%;
+    font-size: 0.88rem;
+  }
+}
+@media (max-width: 600px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .settings {
+    font-size: 0.88rem;
+    width: 95%;
+  }
+  :global(:where(html:not(:has([data-website-canvas])))) .settings h2 {
+    font-size: 1.23rem;
+  }
+  :global(:where(html:not(:has([data-website-canvas])))) .settings h3 {
+    font-size: 1rem;
+    margin-bottom: 0.55rem;
+  }
+  :global(:where(html:not(:has([data-website-canvas])))) .visibility {
+    padding: 0 0.7rem;
+    grid-template-rows: auto auto;
+  }
+  :global(:where(html:not(:has([data-website-canvas])))) .visibility .toggle {
+    font-size: 0.88rem;
+    gap: 0.5rem;
+    min-height: 3rem;
+    padding: 0.65rem 0;
+  }
+  :global(:where(html:not(:has([data-website-canvas])))) .visibility small {
+    font-size: 0.8rem;
+  }
+  :global(:where(html:not(:has([data-website-canvas])))) .columns .choices {
+    gap: 0.45rem;
+  }
+  :global(:where(html:not(:has([data-website-canvas])))) .choices label {
+    padding: 0.6rem 0.4rem;
+    gap: 0.35rem;
+    font-size: 0.79rem;
+  }
+  :global(:where(html:not(:has([data-website-canvas])))) .settings footer {
+    margin-top: 0.8rem;
+    padding-top: 0.8rem;
+    gap: 0.65rem;
+  }
+}
 @media (max-width: 900px) {
   :global(:where(html:not(:has([data-website-canvas])))) .tabs button,
   :global(:where(html:not(:has([data-website-canvas])))) .metrics button {
@@ -343,18 +543,14 @@
   :global(:where(html:not(:has([data-website-canvas])))) .row > div:has(.tags) {
     padding-bottom: 0.4rem;
   }
-  :global(:where(html:not(:has([data-website-canvas])))) .row > div:not(:has(.tags)) {
-    display: none;
-  }
+
   :global(:where(html:not(:has([data-website-canvas])))) .row strong {
     font-size: 1.05rem;
   }
   :global(:where(html:not(:has([data-website-canvas])))) .row small {
     font-size: 0.83rem;
   }
-  :global(:where(html:not(:has([data-website-canvas])))) .choices {
-    grid-template-columns: 1fr;
-  }
+
   :global(:where(html:not(:has([data-website-canvas])))) .modal {
     padding: 1rem;
   }
@@ -369,24 +565,26 @@
   }
 }
 @media (max-width: 385px) {
-  :global(:where(html:not(:has([data-website-canvas])))) .metrics button, :global(:where(html:not(:has([data-website-canvas])))) .tabs button {
-    padding-inline: .18rem;
-    font-size: .71rem;
+  :global(:where(html:not(:has([data-website-canvas])))) .metrics button,
+  :global(:where(html:not(:has([data-website-canvas])))) .tabs button {
+    padding-inline: 0.18rem;
+    font-size: 0.71rem;
     overflow-wrap: anywhere;
   }
-  :global(:where(html:not(:has([data-website-canvas])))) .row > .action, :global(:where(html:not(:has([data-website-canvas])))) .row > .toggle {
-    font-size: .8rem;
-    gap: .35rem;
-    padding-inline: .25rem;
+  :global(:where(html:not(:has([data-website-canvas])))) .row > .action,
+  :global(:where(html:not(:has([data-website-canvas])))) .row > .toggle {
+    font-size: 0.8rem;
+    gap: 0.35rem;
+    padding-inline: 0.25rem;
   }
 }
 @media (max-width: 385px) {
   :global(:where(html:not(:has([data-website-canvas])))) .tools select {
-    font-size: .77rem;
-    padding-inline: .2rem;
+    font-size: 0.77rem;
+    padding-inline: 0.2rem;
   }
   :global(:where(html:not(:has([data-website-canvas])))) .metrics button {
-    padding-inline: .4rem;
+    padding-inline: 0.4rem;
   }
 }
 .modalHeader {

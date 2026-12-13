@@ -3,7 +3,6 @@ import { PageHelpHeading } from '../../components/PageHelp';
 import DiscoveryAppDetails, { DiscoveryFacts, PhotoNotice } from '../../components/DiscoveryAppDetails';
 import SettingsDetailIcon from '../../components/SettingsDetailIcon';
 import ListPagination from '../../components/ListPagination';
-import WorkspaceViewSwitch from "../../components/WorkspaceViewSwitch";
 import RecentAdvertGallery from "../../components/RecentAdvertGallery";
 import detailStyles from "../../components/DiscoveryDetails.module.css";
 import { discoveryTitle, knownDetail } from "../../lib/discovery-display";
@@ -1286,12 +1285,6 @@ export default function AssetDiscoveryClient({
       <section className={compactAppMode ? `${mobileStyles.overviewIntro} ${styles.discoveryOverviewIntro}` : workspaceStyles.titlePanel}>
         <div className={styles.discoveryTitleRow}>
           <PageHelpHeading enabled={!compactAppMode} topic={advertised ? "recentAdverts" : "discovery"}><h1>{compactAppMode && !managing ? "Discover assets" : "Discovery"}</h1></PageHelpHeading>
-          {allowRecentAdverts && !compactAppMode ? (
-            <WorkspaceViewSwitch
-              label={advertised ? "Browse available assets" : "View recent Marketplace adverts"}
-              onClick={() => changeDiscoveryView(advertised ? "discovery" : "recently-advertised")}
-            />
-          ) : null}
         </div>
       </section>
       {allowRecentAdverts && <nav className={manageStyles.tabs} aria-label="Discovery views">

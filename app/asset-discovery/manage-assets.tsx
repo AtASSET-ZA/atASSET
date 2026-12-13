@@ -63,11 +63,13 @@ function Switch({
   onClick,
   label,
   disabled = false,
+  detail,
 }: {
   checked: boolean;
   onClick: () => void;
   label: string;
   disabled?: boolean;
+  detail?: "eye" | "globe";
 }) {
   return (
     <button
@@ -79,8 +81,46 @@ function Switch({
       disabled={disabled}
       onClick={onClick}
     >
+      {detail && (
+        <>
+          <svg
+            width="25"
+            height="25"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.7"
+            aria-hidden="true"
+          >
+            {detail === "eye" ? (
+              <>
+                <path d="M2 12Q12 -3 22 12Q12 27 2 12Z" />
+                <circle cx="12" cy="12" r="3" />
+              </>
+            ) : (
+              <>
+                <circle cx="12" cy="12" r="10" />
+                <ellipse cx="12" cy="12" rx="4" ry="10" />
+                <path d="M3 8h18M3 16h18" />
+              </>
+            )}
+          </svg>
+          <strong>
+            {label}
+            {detail === "globe" && (
+              <small>
+                {disabled
+                  ? "Show the asset in Discovery first."
+                  : checked
+                    ? "Visitors can see basic details and your province."
+                    : "Only signed-in users can find this asset."}
+              </small>
+            )}
+          </strong>
+        </>
+      )}
       <span />
-      {checked ? "Visible" : "Hidden"}
+      {!detail && (checked ? "Visible" : "Hidden")}
     </button>
   );
 }
@@ -170,6 +210,12 @@ export default function ManageAssets() {
       return;
     }
     setPanel({ kind: "visibility", ids, visible });
+  }
+  function openSettings(asset: Asset) {
+    setDraft(asset.interests);
+    setVisible(asset.visible);
+    setPreview(asset.publicPreview);
+    setPanel({ kind: "settings", asset });
   }
   function filterBy(value: string) {
     setFilter(value);
@@ -294,11 +340,22 @@ export default function ManageAssets() {
             </span>
           </label>
           <div>
-            {shown(a) && a.interests.length ? (
-              <InterestTags values={a.interests} />
-            ) : (
-              "—"
-            )}
+            <button
+              type="button"
+              className={a.interests.length ? s.editTags : s.addOptions}
+              aria-label={
+                (a.interests.length
+                  ? "Edit options for "
+                  : "Add options for ") + title(a)
+              }
+              onClick={() => openSettings(a)}
+            >
+              {a.interests.length ? (
+                <InterestTags values={a.interests} />
+              ) : (
+                "+ Add options"
+              )}
+            </button>
           </div>
           <Switch
             label={"Discovery visibility for " + title(a)}
@@ -308,12 +365,7 @@ export default function ManageAssets() {
           <button
             className={s.action}
             aria-label={"Settings for " + title(a)}
-            onClick={() => {
-              setDraft(a.interests);
-              setVisible(a.visible);
-              setPreview(a.publicPreview);
-              setPanel({ kind: "settings", asset: a });
-            }}
+            onClick={() => openSettings(a)}
           >
             <svg
               viewBox="0 0 24 24"
@@ -334,7 +386,7 @@ export default function ManageAssets() {
       ))}
       <dialog
         ref={dialog}
-        className={s.modal}
+        className={selected ? s.modal + " " + s.settings : s.modal}
         aria-labelledby="manage-title"
         onCancel={(e) => {
           e.preventDefault();
@@ -342,17 +394,20 @@ export default function ManageAssets() {
         }}
       >
         <div className={s.modalHeader}>
-          <h2 id="manage-title">
-            {selected
-              ? title(selected)
-              : panel?.kind === "inbox"
-                ? "Enquiries"
-                : panel?.kind === "enable"
-                  ? "Turn on Discovery?"
-                  : panel?.kind === "visibility" && panel.visible
-                    ? "Show in Discovery?"
-                    : "Hide from Discovery?"}
-          </h2>
+          <div>
+            <h2 id="manage-title">
+              {selected
+                ? title(selected)
+                : panel?.kind === "inbox"
+                  ? "Enquiries"
+                  : panel?.kind === "enable"
+                    ? "Turn on Discovery?"
+                    : panel?.kind === "visibility" && panel.visible
+                      ? "Show in Discovery?"
+                      : "Hide from Discovery?"}
+            </h2>
+            {selected && <p>{meta(selected)}</p>}
+          </div>
           <button
             type="button"
             data-modal-close="true"
@@ -366,55 +421,53 @@ export default function ManageAssets() {
         <fieldset disabled={busy}>
           {selected && (
             <>
-              <p>{meta(selected)}</p>
-              {enabled || selected.visible ? (
-                <Switch
-                  label="Show in Discovery"
-                  checked={visible}
-                  onClick={() => setVisible(!visible)}
-                />
-              ) : (
+              <div className={s.columns}>
+                <div>
+                  <h3>Visibility</h3>
+                  <div className={s.visibility}>
+                    <Switch
+                      detail="eye"
+                      label="Show in Discovery"
+                      checked={visible}
+                      disabled={!enabled && !selected.visible}
+                      onClick={() => setVisible(!visible)}
+                    />
+                    <Switch
+                      detail="globe"
+                      label="Allow public preview"
+                      checked={visible && preview}
+                      disabled={!visible}
+                      onClick={() => setPreview(!preview)}
+                    />
+                  </div>
+                </div>
+                <div>
+                  <h3>Open to</h3>
+                  <div className={s.choices}>
+                    {interests.map((v) => (
+                      <label key={v}>
+                        <input
+                          type="checkbox"
+                          checked={draft.includes(v)}
+                          onChange={(e) =>
+                            setDraft(
+                              e.target.checked
+                                ? [...draft, v]
+                                : draft.filter((t) => t !== v),
+                            )
+                          }
+                        />
+                        {v}
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              </div>
+              {!enabled && (
                 <p>
-                  Discovery is off. These settings apply when you turn it on.
+                  Discovery is off. Your preferences apply when you turn it on.
                 </p>
               )}
-              <h3>Open to</h3>
-              <div className={s.choices}>
-                {interests.map((v) => (
-                  <label key={v}>
-                    <input
-                      type="checkbox"
-                      checked={draft.includes(v)}
-                      onChange={(e) =>
-                        setDraft(
-                          e.target.checked
-                            ? [...draft, v]
-                            : draft.filter((t) => t !== v),
-                        )
-                      }
-                    />
-                    {v}
-                  </label>
-                ))}
-              </div>
-              <p>
-                These labels tell people what you welcome. They do not create an
-                advert or limit access requests.
-              </p>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={preview}
-                  onChange={(e) => setPreview(e.target.checked)}
-                />
-                Allow public preview
-              </label>
-              <p>
-                {preview
-                  ? "Visitors can see basic details and your province."
-                  : "Only signed-in Discovery users can find this asset."}{" "}
-                Photos and contact details require approval in Discovery.
-              </p>
               {selected.visible && !visible && (
                 <p>
                   Hiding closes pending requests and ends Discovery approvals.
@@ -479,6 +532,23 @@ export default function ManageAssets() {
           )}
           {error && <p role="alert">{error}</p>}
           <footer>
+            {selected && (
+              <div className={s.privacy}>
+                <svg
+                  width="23"
+                  height="23"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.7"
+                  aria-hidden="true"
+                >
+                  <rect x="4" y="10" width="16" height="12" rx="2" />
+                  <path d="M7 10V7a5 5 0 0 1 10 0v3" />
+                </svg>
+                Photos and contact details require your approval.
+              </div>
+            )}
             <button className={s.action} onClick={close}>
               {panel?.kind === "inbox" ? "Close" : "Cancel"}
             </button>

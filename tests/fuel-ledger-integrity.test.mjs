@@ -270,3 +270,17 @@ test('tank editing shares the setup details page and supports direct stock adjus
   assert.match(edit, /desktop.allow\('manageFuelStorage'\)/);
   assert.match(fuelClient, /onAdjust=\{\(\) => openEditStorage\(selectedStorage, 'adjust'\)\}/);
 });
+
+test('past fuel use validates each screen and requires an explicit balance decision before saving', () => {
+  const wizard = missingFuelEntryModal.split('export function MissingFuelEntryModal')[1].split('export function ReconcileFuelBalanceModal')[0];
+  const advance = wizard.split('function advance()')[1].split('async function saveEntry')[0];
+  assert.match(advance, /step === 'details' \? validateIssue\(\) : validateUsage\(\)/);
+  assert.match(advance, /setTreatment\(''\);\s*setStep\(step === 'details' \? 'usage' : 'review'\)/);
+  assert.doesNotMatch(advance, /fetch\(/);
+  assert.match(wizard, /disabled=\{isSaving \|\| !treatment \|\| insufficient\}/);
+  for (const option of ['not_yet_reflected', 'already_reflected', 'not_sure']) {
+    assert.ok(wizard.includes("setTreatment('" + option + "')"));
+  }
+  assert.match(wizard, /tankBalanceTreatment: treatment/);
+  assert.match(wizard, /<FuelWorkField dropdown asset=\{selectedAsset\}/);
+});

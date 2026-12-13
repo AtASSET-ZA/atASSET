@@ -47,8 +47,9 @@ export default function ServiceWorkItem({ itemKey, value, description, selected,
       else requestAnimationFrame(() => nameInput.current?.focus());
     }
   }
-  return <div className={styles.workRow} data-selected={selected}>
-    <div className={styles.workRowMain}>
+  return <div className={styles.workRow} data-selected={selected}
+    ref={node => { if (node) node.inert = !!editor && !editing && !adding; }}>
+    <div className={styles.workRowMain} ref={node => { if (node) node.inert = editing || adding; }}>
       <button type="button" className={selected ? styles.checkOptionSelected : styles.checkOption} onClick={onToggle} aria-pressed={selected} disabled={busy}>
         <span className={styles.checkbox} aria-hidden="true">{selected ? <svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" strokeWidth="2" d="m5 12 4 4L19 7" /></svg> : null}</span>
         <span><strong>{value.label}</strong>{description ? <small>{description}</small> : null}

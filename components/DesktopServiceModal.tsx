@@ -197,10 +197,31 @@ export default function DesktopServiceModal({
     return () => { document.body.style.overflow = overflow; if (trigger?.isConnected) trigger.focus(); };
   }, []);
   useEffect(() => { dialogRef.current?.focus(); }, [scheduleDecision]);
+  // Keep the inline editor in the scrollable checklist and isolate its controls.
+  const editorTrigger = useRef<HTMLElement | null>(null);
+  function changeEditor(next: string | null) {
+    if (next && document.activeElement instanceof HTMLElement) editorTrigger.current = document.activeElement;
+    setWorkEditor(next);
+    setError('');
+  }
+  useEffect(() => {
+    if (!workEditor) {
+      editorTrigger.current?.focus({ preventScroll: true });
+      editorTrigger.current = null;
+      return;
+    }
+    const editor = stageRef.current?.querySelector<HTMLElement>('[data-keyboard-flow]');
+    if (!editor) { setWorkEditor(null); return; }
+    editor.querySelector<HTMLInputElement>('input')?.focus({ preventScroll: true });
+    editor.scrollIntoView({ block: 'nearest' });
+  }, [workEditor]);
+  function backgroundRef(element: HTMLElement | null) {
+    if (element) element.inert = !!workEditor;
+  }
   function dialogKeys(event: KeyboardEvent<HTMLElement>) {
     if (event.key === 'Escape' && !busy) { event.preventDefault(); event.stopPropagation(); previousStage(); }
     if (event.key !== 'Tab') return;
-    const controls = Array.from(dialogRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), a[href]') ?? []).filter(element => element.getClientRects().length > 0);
+    const controls = Array.from(dialogRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), a[href]') ?? []).filter(element => !element.closest('[inert]') && element.getClientRects().length > 0);
     const first = controls[0], last = controls[controls.length - 1];
     if (event.shiftKey && (document.activeElement === first || document.activeElement === dialogRef.current)) { event.preventDefault(); last?.focus(); }
     else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
@@ -251,8 +272,8 @@ export default function DesktopServiceModal({
 
   function stageError(current: number): string {
     if (current === 1 && workEditor) return 'Save or close the item editor before continuing.';
-    if (current === 1 && !selectedItems.length && !ownItem.trim() && !notes.trim()) {
-      return 'Select completed work or add a note.';
+    if (current === 1 && !selectedItems.length) {
+      return 'Select at least one completed item.';
     }
     if (current === 2) {
       if (!completedAt || !Number.isFinite(new Date(completedAt).getTime())) return `Select the date the ${actionName} was completed.`;
@@ -376,7 +397,7 @@ export default function DesktopServiceModal({
     <div className={styles.overlay} data-website-overlay role="presentation">
       <button className={`${styles.backdrop} ${!dealerAppMode ? dialogStyles.backdrop : ''}`} type="button" onClick={previousStage} aria-label="Close service form" disabled={busy} />
       <section className={`${styles.modal} ${!dealerAppMode ? styles.completionModal : ''}`} ref={dialogRef} tabIndex={-1} onKeyDown={dialogKeys} role="dialog" aria-modal="true" aria-labelledby="desktop-service-title">
-        <header className={styles.header}>
+        <header ref={backgroundRef} className={styles.header}>
           <div>
             <h2 id="desktop-service-title">{standalone || isSeparateCompletion ? `Record completed ${actionName}` : `Complete scheduled ${actionName}`}</h2>
             <p>{record.assetTitle}</p>
@@ -390,7 +411,7 @@ export default function DesktopServiceModal({
         <form noValidate onSubmit={(event) => void submit(event)}>
           <div className={styles.body} ref={stageRef} tabIndex={-1} aria-label={`Step ${stage} of ${stageCount}`}>
             {stage === 1 ? <section className={styles.section}>
-              <div className={styles.workHeading}>
+              <div ref={backgroundRef} className={styles.workHeading}>
                 <h3>{mode === 'checked' ? 'Select completed checks' : 'Select completed work'}</h3>
                 <div>
                   <span aria-live="polite">{selectedItems.length} selected</span>
@@ -400,8 +421,8 @@ export default function DesktopServiceModal({
                   </button>
                 </div>
               </div>
-              {savedChecklist.loading ? <p role="status">Loading your saved checklist items…</p> : null}
-              {savedChecklist.error ? <p role="alert">Your saved checklist items could not be loaded. <button type="button" onClick={savedChecklist.reload}>Try again</button></p> : null}
+              {savedChecklist.loading ? <p ref={backgroundRef} role="status">Loading your saved checklist items…</p> : null}
+              {savedChecklist.error ? <p ref={backgroundRef} role="alert">Your saved checklist items could not be loaded. <button type="button" onClick={savedChecklist.reload}>Try again</button></p> : null}
               <div className={styles.checklist}>
                 {workOptions.map(option => {
                   const custom = customItems.includes(option.label);
@@ -410,14 +431,14 @@ export default function DesktopServiceModal({
                     selected={selectedItems.includes(option.label)} busy={busy}
                     referenceParts={partsData?.parts ?? []} loadingParts={loadingParts}
                     saveReference={partsData?.canAdd ? saveReferencePart : undefined} partsError={partsError} reloadParts={() => setPartsReload(value => value + 1)}
-                    editor={workEditor} setEditor={setWorkEditor}
+                    editor={workEditor} setEditor={changeEditor}
                     onToggle={() => toggleItem(option.label)}
                     onChange={detail => { setWorkDetails(current => ({ ...current, [option.label]: detail })); setSelectedItems(current => current.includes(option.label) ? current : [...current, option.label]); }}
                     onRemove={custom ? () => { setCustomItems(items => items.filter(item => item !== option.label)); setSelectedItems(items => items.filter(item => item !== option.label)); setWorkDetails(current => { const next = { ...current }; delete next[option.label]; return next; }); setWorkEditor(null); } : undefined}
                   />;
                 })}
               </div>
-              <div className={styles.customWork}>
+              <div ref={backgroundRef} className={styles.customWork}>
                 <label className={styles.field}>
                   <span>{mode === 'checked' ? 'Add another check' : 'Add other work'}</span>
                   <input type="text" maxLength={160} value={ownItem} onChange={(event) => setOwnItem(event.target.value)} placeholder={mode === 'checked' ? 'e.g. Checked trailer brake lights' : 'e.g. Replaced hydraulic hose'} onKeyDown={(event) => {
@@ -426,7 +447,7 @@ export default function DesktopServiceModal({
                 </label>
                 <button type="button" className={styles.cancelButton} disabled={!ownItem.trim() || customItems.length >= 20 || busy} onClick={addWorkItem}>+ Add item</button>
               </div>
-              <details className={styles.workNotes} open={notesOpen} onToggle={event => setNotesOpen(event.currentTarget.open)}>
+              <details ref={backgroundRef} className={styles.workNotes} open={notesOpen} onToggle={event => setNotesOpen(event.currentTarget.open)}>
                 <summary>Additional notes (optional)</summary>
                 <label className={styles.field}>
                   <textarea aria-label="Additional notes (optional)" value={notes} onChange={(event) => setNotes(event.target.value)} placeholder={mode === 'checked' ? copy.checkedNotePlaceholder : copy.servicedNotePlaceholder} rows={3} />
@@ -486,13 +507,13 @@ export default function DesktopServiceModal({
               </div>
             </fieldset> : null}
 
-            {error ? <div className={styles.error} role="alert">{error}</div> : null}
+            {error ? <div ref={backgroundRef} className={styles.error} role="alert">{error}</div> : null}
           </div>
 
-          <footer className={styles.footer}>
+          <footer ref={backgroundRef} className={styles.footer}>
             {stage > 1 || onBack || askScheduleLink ? <button className={styles.cancelButton} type="button" disabled={busy} onClick={previousStage}>Back</button> : null}
             <button className={dialogStyles.cancelAction} type="button" onClick={previousStage} disabled={busy}>Cancel</button>
-            <button className={dialogStyles.primaryAction} type="submit" disabled={busy}>
+            <button className={dialogStyles.primaryAction} type="submit" disabled={busy || (stage === 1 && (!!workEditor || !selectedItems.length))}>
               {stage < stageCount ? 'Next' : busy
                 ? `Saving…`
                 : standalone || isSeparateCompletion

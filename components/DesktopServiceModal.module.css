@@ -659,7 +659,17 @@
 .partsAction:hover { background:var(--app-surface, #fff); border-color:var(--app-success, #187348); }
 .partsAction svg { width:1.25rem; height:1.25rem; }
 .partsAction:focus-visible { outline:2px solid currentColor; outline-offset:2px; }
-.workEditor { display:grid; gap:.8rem; padding:1rem; border-top:1px solid var(--app-line, #d6e2df); background:var(--app-surface-soft, #f5faf7); }
+.modal [inert] {
+  filter: blur(3px);
+  opacity: .62;
+  user-select: none;
+}
+.modal .footer button[type="submit"]:disabled {
+  opacity: .38;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+.workEditor { scroll-margin-block: .75rem; display:grid; gap:.8rem; padding:1rem; border-top:1px solid var(--app-line, #d6e2df); background:var(--app-surface-soft, #f5faf7); }
 .workEditor > small { color:var(--app-muted, #607168); }
 .workEditor select { width:100%; min-width:0; padding:.8rem; border:1px solid var(--app-line, #d6e2df); border-radius:.7rem; background:var(--app-surface, #fff); color:var(--app-text, #173f36); }
 .editorActions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:.6rem; }

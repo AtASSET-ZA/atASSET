@@ -47,6 +47,21 @@ export function financeDay(value:unknown):value is string {
 export function financeMoney(value:unknown):value is string {
   return typeof value==='string' && /^\d{1,12}(\.\d{1,2})?$/.test(value);
 }
+export function settlementDateIssue(day?:string, start?:string, today=localFinanceDay()) {
+  if (!day) return '';
+  if (!financeDay(day)) return 'Enter a valid settlement date.';
+  if (day>today) return 'Settlement date cannot be in the future.';
+  if (financeDay(start) && day<start) return 'Settlement predates the agreement';
+  return '';
+}
+
+type SettlementDates = {settled?:string; agreementStart?:string};
+export function settlementChangeIssue(previous:SettlementDates,next:SettlementDates) {
+  // Existing inconsistencies should not block unrelated paperwork updates.
+  if (previous.settled===next.settled && previous.agreementStart===next.agreementStart) return '';
+  return settlementDateIssue(next.settled,next.agreementStart);
+}
+
 export function statementDateIssue(day:unknown, previousDay:string, today=localFinanceDay()) {
   if (!financeDay(day) || day>today) return 'Enter a valid statement date up to today.';
   if (financeDay(previousDay) && previousDay<=today && day<previousDay)

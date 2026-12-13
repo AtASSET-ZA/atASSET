@@ -33,7 +33,8 @@ export function financeSectionSummary(section: FinanceSection, draft: AssetStatu
   const review=section==='Finance status' && status==='yes' && a.settled
     ? {review:'Check active finance against the settlement date',field:'financeStatus'}
     : financeReview(section,a);
-  return {...detail,...(review || (problem ? {review:problem,field:problem.includes('balloon')?'balloonAmount':'agreementEnd'} : undefined))};
+  const conflict=review || (problem ? {review:problem,field:problem.includes('balloon')?'balloonAmount':'agreementEnd'} : undefined);
+  return conflict ? {...detail,...conflict,state:'partial'} : detail;
 }
 
 function financeDetail(section:FinanceSection,draft:AssetStatusDraft,status:AssetFinanceStatus,a:Answers,context:FinanceOverviewContext):SectionSummary {

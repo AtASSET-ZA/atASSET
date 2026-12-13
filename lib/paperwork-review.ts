@@ -1,3 +1,4 @@
+import {settlementDateIssue} from './finance-repayments';
 import {purchaseExVat, depreciationDateIssue} from './accounting-paperwork';
 import type {Answers} from './register-paperwork';
 
@@ -56,6 +57,8 @@ export function financeReview(title:string,a:Answers,today=localDay()):Review|un
     return issue('released','Release date reached. Confirm release.');
   if (title==='Agreement terms' && a.agreementEnd && a.agreementStart && a.agreementEnd<a.agreementStart)
     return issue('agreementEnd','Agreement ends before it starts');
-  if (title==='Agreement details' && a.settled && a.agreementStart && a.settled<a.agreementStart)
-    return issue('settled','Settlement predates the agreement');
+  if (title==='Agreement details' || title==='Settlement') {
+    const problem=settlementDateIssue(a.settled,a.agreementStart,today);
+    if (problem) return issue('settled',problem);
+  }
 }

@@ -123,3 +123,35 @@ test('inconsistent repayment terms and incomplete balloons suppress projections 
     assert.ok(estimateBalance({plan,statement:{day:'',amount:''},firstDueConfirmed:true},'2026-02-01').issue);
   }
 });
+
+test('settlement can be entered in stages and must fall between agreement start and today inclusive',()=>{
+  const {settlementDateIssue}=load('lib/finance-repayments.ts');
+  const today='2026-12-13';
+  assert.equal(settlementDateIssue('',today,today),'');
+  assert.equal(settlementDateIssue(today,undefined,today),'');
+  assert.equal(settlementDateIssue(today,today,today),'');
+  assert.match(settlementDateIssue('2026-02-30',undefined,today),/valid/);
+  assert.match(financeReview('Settlement',{settled:'2026-12-14'},today).review,/future/);
+  assert.match(financeReview('Agreement details',{settled:'2026-12-12',agreementStart:today},today).review,/predates/);
+});
+
+test('a conflicting finance section cannot count as complete and gets first priority',()=>{
+  const ts=require('typescript');
+  const source=require('node:fs').readFileSync('components/FinancePaperworkOverview.tsx','utf8');
+  const overview={};
+  const compilerOptions={module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022};
+  new Function('require','exports',ts.transpileModule(source,{compilerOptions}).outputText)(
+    name=>name.startsWith('../lib/') ? load(name.slice(3)+'.ts') : {},overview);
+  const draft={financeStatus:'paid',financeType:'asset_specific',financierName:'Bank',financeReferenceNumber:'123'};
+  function progress(settled,pledged='No') {
+    const answers={agreementStart:'2025-01-01',settled,pledged};
+    return paperworkProgress(['Finance status','Agreement details','Security'].map(title=>({
+      title,...overview.financeSectionSummary(title,draft,'paid',answers,{savedDraft:draft,statusRecorded:true})
+    })));
+  }
+  for (const date of ['2099-01-01','2024-12-31']) {
+    assert.equal(progress(date).percent,67);
+    assert.equal(progress(date,'').next.field,'settled');
+  }
+  assert.equal(progress('2025-01-01').percent,100);
+});

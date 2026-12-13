@@ -240,8 +240,17 @@ export default function Page(){const [action,setAction]=useState('');return <><b
    const when='[data-finance-slide] fieldset input[placeholder="DD/MM/YYYY"]';
    await page.waitForSelector(when,{visible:true});
    assert.equal(await page.$$eval('[data-finance-slide] fieldset input[placeholder="DD/MM/YYYY"]',inputs=>inputs.length),1);
-   await page.type(when,'02/12/2026');
    const before=writes.length;
+   if (confirmation) {
+     await page.type(when,'02/12/2099');
+     await page.click('[data-paperwork-save]');
+     await page.waitForFunction(()=>document.body.innerText.includes('Settlement date cannot be in the future.'));
+     assert.equal(writes.length,before,'A future date must leave the active balance untouched');
+     assert.ok(!await page.evaluate(label=>document.body.innerText.includes(label),confirmation));
+     await page.click(when,{clickCount:3});
+     await page.keyboard.press('Backspace');
+   }
+   await page.type(when,'02/12/2026');
    await page.click('[data-paperwork-save]');
    if (confirmation) {
      const button=await page.waitForFunction(label=>[...document.querySelectorAll('[role=dialog] button')].find(b=>b.textContent===label),{},confirmation);

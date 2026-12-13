@@ -50,6 +50,43 @@ export default function Page(){const [step,setStep]=useState('timing'),[result,s
         assert.equal(backdrop.background,'rgba(8, 25, 23, 0.64)');assert.equal(backdrop.blur,'blur(9px)');await click(choice);
       }
       await page.waitForSelector('button[data-action=edit]');
+      // Headless Chromium can dispatch mouse events while reporting no pointer.
+      await page.evaluate(() => {
+        const mouse = '(hover: hover) and (pointer: fine)';
+        if (matchMedia(mouse).matches) return;
+        for (const sheet of document.styleSheets) {
+          if (sheet.href && new URL(sheet.href).origin !== location.origin) continue;
+          for (const group of sheet.cssRules) {
+            const rules = group.name === 'aim4price-action-hover' ? group.cssRules : [group];
+            for (const rule of rules) {
+              if (rule.media?.mediaText.includes(mouse) && rule.cssText.includes('--action-hover-shadow')) {
+                rule.media.mediaText = rule.media.mediaText.replace(mouse, '(min-width: 0px)');
+              }
+            }
+          }
+        }
+      });
+      const workButton = '[role=dialog] button[aria-pressed]';
+      for (const control of [workButton, 'button[data-action=edit]', 'button[aria-label^="Add parts to"]']) {
+        await page.hover(control);
+        if (control === workButton) await page.screenshot({path: path.join(root,'.next',`work-halo-${width}.png`)});
+        const halo = await page.$eval(workButton, button => {
+          const row = button.parentElement;
+          const css = getComputedStyle(row);
+          return {
+            shadow: css.boxShadow,
+            outline: css.outlineStyle,
+            inner: getComputedStyle(row.querySelector('button:hover')).boxShadow,
+            coversParts: row.getBoundingClientRect().right >= row.querySelector('button[aria-label^="Add parts to"]').getBoundingClientRect().right,
+          };
+        });
+        assert.notEqual(halo.shadow, 'none', control);
+        assert.equal(halo.outline, 'solid');
+        assert.equal(halo.inner, 'none');
+        assert.ok(halo.coversParts);
+      }
+      await page.mouse.move(0, 0);
+      assert.equal(await page.$eval(workButton, button => getComputedStyle(button.parentElement).boxShadow), 'none');
       const original=await page.$eval('button[data-action=edit]',e=>e.getAttribute('aria-label').slice(5));
       await page.click('button[data-action=edit]');await fill('input[aria-label="Work item name"]','Renamed work');await click('Save');
       await page.waitForSelector('button[aria-label="Edit Renamed work"]');

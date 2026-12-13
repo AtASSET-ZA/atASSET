@@ -7,7 +7,8 @@ import folded from '../asset-register/FoldedCard.module.css';
 import owner from '../../app/asset-register/page.module.css';
 import styles from '../asset-register/SharedAssetCards.module.css';
 
-export default function FinanceCardHeader({expanded, title,classification,status,position,value,followUp,actions,register,view,included,onToggle,amounts,headline,insurance}: {
+export default function FinanceCardHeader({expanded, title,classification,status,position,value,followUp,actions,register,view,included,onToggle,amounts,headline,insurance,accounting}: {
+  accounting?:{amount:string; caption:string; edit?:{label:string;onClick:(button:HTMLButtonElement)=>void}};
   insurance?:import('../../lib/shared-insurance-card').InsuranceCard;
   expanded: boolean;
   view:FinanceView; included:boolean; onToggle:()=>void; amounts:Record<string,number>; headline?:string;
@@ -20,23 +21,26 @@ export default function FinanceCardHeader({expanded, title,classification,status
   const canToggle=policy ? policy.hasComparison : assetView ? Object.keys(amounts).some(key=>key.startsWith('Replacement price') || /^Insured for (incl|excl)/.test(key))
     : Object.keys(amounts).some(key=>!key.startsWith('Insured for') && !/^(Asset valuation|Replacement price)/.test(key) && /VAT$|^Shared facility balance/.test(key));
   const paidOff = position?.startsWith('Paid off on ') && position;
+  const active=status==='Financed' || status==='Insured' || (accounting && (status==='In use' || status.includes('Still in use') || status==='Held'));
   const [bank, ...type] = classification.split(' · ');
   return <header className={styles.accountingHeader}>
     <div className={styles.accountingOverview}>
       <div className={owner.assetTitleBlock}>
         <h2>{title}</h2>
         <div className={styles.accountingIdentity}>
-          <strong className={status==='Financed' || status==='Insured' ? styles.financedPill : undefined}>{status}</strong>
+          {status && <strong className={active ? styles.financedPill : undefined}>{status}</strong>}
           {classification && (expanded
-            ? <span className={styles.expandedClassification}><AssetDetailIcon kind={insurance ? "insurance" : "finance"}/>{classification}</span>
+            ? <span className={styles.expandedClassification}><AssetDetailIcon kind={accounting ? "cube" : insurance ? "insurance" : "finance"}/>{classification}</span>
             : <span className={styles.bank}>
-                <AssetDetailIcon kind={insurance ? "insurance" : "bank"}/><span><b>{bank}</b>{type.length > 0 && ' · '+type.join(' · ')}</span>
+                <AssetDetailIcon kind={accounting ? "cube" : insurance ? "insurance" : "bank"}/><span><b>{bank}</b>{type.length > 0 && ' · '+type.join(' · ')}</span>
               </span>)}
         </div>
         {expanded && paidOff && <p>{paidOff}</p>}
         {expanded && followUp && <p>{followUp}</p>}
       </div>
-      {label ? <SharedCardValue finance register={register} value={amount} included={included} onToggle={onToggle}
+      {accounting ? <SharedCardValue finance register value={null} included={included} onToggle={onToggle}
+        label={accounting.caption} recorded={accounting}/>
+        : label ? <SharedCardValue finance register={register} value={amount} included={included} onToggle={onToggle}
         label={label} emptyValue={policy ? policy.price(included) : 'To confirm'} allowVat={canToggle}/>
         : canToggle && <CardVatToggle included={included} onToggle={onToggle} showBasis/>}
     </div>

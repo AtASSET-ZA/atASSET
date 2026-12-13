@@ -106,23 +106,6 @@ button.row:hover, summary.row:hover { border-color: var(--app-accent, #197458); 
 @container finance-card (min-width: 43.01rem) {
   .grid[data-accounting-layout] { grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); }
 }
-.compactFacts {
-  border: 1px solid var(--app-line, #d6e0da);
-  border-radius: .8rem;
-  overflow: hidden;
-}
-.grid[data-accounting-layout] .compactFacts .row {
-  min-height: 2.4rem;
-  border: 0;
-  border-radius: 0;
-}
-.grid[data-accounting-layout] .compactFacts .row + .row { border-top: 1px solid var(--app-line, #d6e0da); }
-.compactFacts .row > span { border-radius: 0; }
-.compactFacts button.row:focus-visible { outline-offset: -2px; }
-.grid[data-accounting-layout] .compactFacts .row > strong { justify-content: flex-start; text-align: start; }
-.grid[data-accounting-layout] section > .compactFacts { margin-block-start: .65rem; }
-.identityDisclosure { border: 1px solid var(--app-line, #c2d8cf); border-radius: .85rem; overflow: hidden; }
-.identityDisclosure > .compactFacts { border: 0; border-top: 1px solid var(--app-line, #d6e0da); border-radius: 0; }
 .disclosureHeading {
   display: flex;
   align-items: center;
@@ -141,7 +124,6 @@ button.row:hover, summary.row:hover { border-color: var(--app-accent, #197458); 
 .disclosureHeading::-webkit-details-marker { display: none; }
 .disclosureHeading:hover { border-color: var(--app-accent, #197458); }
 .disclosureHeading:focus-visible { outline: 2px solid var(--app-accent, #197458); outline-offset: -2px; }
-.identityDisclosure > .disclosureHeading { border: 0; border-radius: 0; }
 .indicator, .pulseIndicator {
   display: grid;
   place-items: center;
@@ -162,7 +144,6 @@ details[open] > .disclosureHeading .chevron { transform: rotate(-45deg); }
   to { box-shadow: 0 0 0 .45rem transparent; }
 }
 
-.compactFacts:empty { display: none; }
 
 .ownerBody.ownerBody { padding: 0; border-top: 0; }
 .ownerBody.ownerBody[data-gallery="false"] { grid-template-columns: minmax(0, 1fr); }
@@ -204,4 +185,3 @@ details[open] > .disclosureHeading .chevron { transform: rotate(-45deg); }
   cursor: pointer;
   text-decoration: underline;
 }
-.disclosure[open] > .compactFacts { margin-block-start: .45rem; }

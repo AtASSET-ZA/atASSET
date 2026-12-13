@@ -1835,8 +1835,14 @@ async function click(page, text) {
     assert.equal(insuranceAnswers.groupLimit || '','');
     assert.equal(await (await financeInput('Group reference')).evaluate(el=>el.getAttribute('aria-required')),'true');
     await (await financeInput('Group reference')).type('Fleet A');
+    await page.click('[data-paperwork-save]');
+    await page.waitForFunction(()=>document.querySelector('[data-asset-paperwork] [role=alert]')?.textContent.includes('exceeds the group limit'));
+    assert.equal(insuranceAnswers.groupLimit || '','');
+    const validLimit=await financeInput('Group insurance limit');
+    await validLimit.click({clickCount:3});
+    await validLimit.type('800000');
     await returnToOverview(page,'insurance');
-    assert.equal(insuranceAnswers.groupLimit,'0');
+    assert.equal(insuranceAnswers.groupLimit,'800000');
     assert.equal(insuranceAnswers.assetGroupAmount,'700000');
     assert.equal(insuranceAnswers.vatBasis,'Including VAT');
     assert.equal(insuranceAnswers.groupPremium,'7200');

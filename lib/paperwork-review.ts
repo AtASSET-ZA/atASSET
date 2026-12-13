@@ -1,3 +1,4 @@
+import {renewalBeforeStart,exceedsGroupLimit} from './insurance-validation';
 import {settlementDateIssue} from './finance-repayments';
 import {purchaseExVat, depreciationDateIssue} from './accounting-paperwork';
 import type {Answers} from './register-paperwork';
@@ -32,11 +33,11 @@ export function accountingReview(title:string,a:Answers):Review|undefined {
 
 export function insuranceReview(title:string,a:Answers,today=localDay()):Review|undefined {
   if (title==='Policy details' && a.insuranceRenewalDate) {
-    if (a.insuranceStartDate && a.insuranceRenewalDate<a.insuranceStartDate)
+    if (renewalBeforeStart(a))
       return issue('insuranceRenewalDate','Renewal predates policy start');
     if (a.insuranceRenewalDate<today) return issue('insuranceRenewalDate','Renewal date passed. Confirm current cover.');
   }
-  if (title==='Group cover' && a.groupLimit && Number(a.assetGroupAmount)>Number(a.groupLimit))
+  if (title==='Group cover' && exceedsGroupLimit(a))
     return issue('assetGroupAmount','Share exceeds group limit. Check VAT and amounts.');
   if (title==='Insurance status' && a.insuranceStatus==='Not insured' && (a.cover || a.scheduledAmount))
     return issue('insuranceStatus','Check status against recorded cover');

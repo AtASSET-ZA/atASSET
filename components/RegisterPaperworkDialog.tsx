@@ -1,4 +1,7 @@
 'use client';
+import PaperworkDiscardDialog from './PaperworkDiscardDialog';
+import {insuranceChangeIssue} from '../lib/insurance-validation';
+import {liabilityOnly} from '../lib/asset-insurance-cover';
 import SharedPaperworkDialog from './leads/SharedPaperworkDialog';
 import {insuranceReview} from '../lib/paperwork-review';
 import {usePaperworkGuidance} from './usePaperworkGuidance';
@@ -65,10 +68,14 @@ function InsurancePaperworkDialog({asset,section,onClose,onSaved,share,canUpload
     setRecord(previous => previous && {...previous,answers:{...previous.answers,[key]:value}});
     setError('');
   }
-  function exit() {
-    if (record && Object.keys(record.answers).some(key=>record.answers[key]!==initial.current[key])) void save();
-    else if (savedOnPage.current) onSaved();
+  const [discard,setDiscard]=useState(false);
+  function finish() {
+    if (savedOnPage.current) onSaved();
     else onClose();
+  }
+  function exit() {
+    if (record && permitted.some(key=>(record.answers[key] ?? '')!==(initial.current[key] ?? ''))) setDiscard(true);
+    else finish();
   }
   async function save(overrides:Answers = {}):Promise<boolean> {
     if (!record || saving.current || conflicts.length) return false;
@@ -80,6 +87,8 @@ function InsurancePaperworkDialog({asset,section,onClose,onSaved,share,canUpload
       const changes = Object.fromEntries(Object.entries(answers).filter(([key,value])=>value!==(initial.current[key] ?? '')));
       includeInsurancePremiumPeriods(changes,answers);
       validateAnswers(section,changes);
+      const issue=insuranceChangeIssue(initial.current,submitted);
+      if (issue) throw Error(issue);
       if (!Object.keys(changes).length) {
         if (needsRefresh.current && await refreshSavedRecord()) return true;
         if (savedOnPage.current) onSaved();
@@ -134,11 +143,13 @@ function InsurancePaperworkDialog({asset,section,onClose,onSaved,share,canUpload
   const editable=new Set(visibleFields.map(f=>f.key));
   const review=['Insurance status','Policy details','Group cover'].map(title=>insuranceReview(title,answers))
     .find(item=>item && editable.has(item.field));
-  const missing=['insuranceStatus','listing','cover','insuranceInsurerName','insurancePolicyNumber','insuranceRenewalDate','scheduledAmount','groupAllocation']
-    .find(key=>editable.has(key) && (!answers[key] || answers[key]==='Unknown'));
+  const missing=['insuranceStatus','listing','cover','agriculturalMotorLevel','insuranceInsurerName','insurancePolicyNumber','insuranceRenewalDate',
+    ...(liabilityOnly(answers) ? ['liabilityLimit'] : ['scheduledAmount','groupAllocation'])]
+    .find(key=>editable.has(key) && (!answers[key] || ['Unknown','To confirm'].includes(answers[key])));
   usePaperworkGuidance(editor,share.field || 'Insurance',review || missing ?
-    {state:'partial',caption:'',field:missing,...review} : undefined,answers,busy || Boolean(conflicts.length));
-  return createPortal(<PaperworkCardContext.Provider value><LeadActionDialog className={cards.categoryDialog} title="How is this asset listed and covered?" assetTitle="Use the details from the policy schedule." onClose={exit} busy={busy}
+    {state:'partial',caption:'',field:missing,...review} : undefined,answers,busy || discard || Boolean(conflicts.length));
+  return createPortal(<PaperworkCardContext.Provider value>
+    <LeadActionDialog className={cards.categoryDialog} title="How is this asset listed and covered?" assetTitle="Use the details from the policy schedule." onClose={exit} busy={busy || discard}
     footer={record && <button type="button" data-paperwork-save className={styles.primaryButton} disabled={busy || Boolean(conflicts.length)} onClick={()=>void save()}>{busy ? 'Saving…' : 'Save'}</button>}>
     {followUp && <p role="status">{followUp}</p>}
     {conflicts.length>0 && record && <div role="group">{conflicts.map(key=><p key={key}>{fields.find(f=>f.key===key)?.label || key} · Saved: {initial.current[key] || 'Empty'} · Yours: {record.answers[key] || 'Empty'}</p>)}
@@ -160,5 +171,7 @@ function InsurancePaperworkDialog({asset,section,onClose,onSaved,share,canUpload
             allowDownload={canDownload} endpoint={`/api/asset-share-links/${share.token}/assets/${asset.id}/documents`}/>
         </div>}
       </fieldset></div>}
-  </LeadActionDialog></PaperworkCardContext.Provider>,document.body);
+  </LeadActionDialog>
+    {discard && <PaperworkDiscardDialog onKeep={()=>setDiscard(false)} onDiscard={finish}/>}
+    </PaperworkCardContext.Provider>,document.body);
 }

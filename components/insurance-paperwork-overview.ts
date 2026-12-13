@@ -65,7 +65,8 @@ export function insuranceTile(title: InsuranceSection, a: Answers, recorded: boo
           a.groupPremium && 'Shared premium · '+rand(a.groupPremium)+' '+(a.groupPremiumPeriod?.toLowerCase() || '· Confirm frequency'),
         ].filter(Boolean).join('\n');
         if (liabilityOnly(a)) return ready(details);
-        if (a.groupAllocation==='No individual allocation' && !a.assetGroupAmount)
+        if (!share && a.groupAllocation==='To confirm') return deferred('Individual allocation to confirm');
+        if (a.groupAllocation==='No individual allocation' && !share)
           return complete(['No individual allocation',a.groupLimit && 'Group limit · '+rand(a.groupLimit)].filter(Boolean).join(' · '));
         if (share && (!a.vatBasis || a.vatBasis==='Unknown')) return deferred('Confirm VAT on the insured share');
         return a.groupLimit || share ? complete(details) : partial(details);
@@ -100,8 +101,10 @@ export function insuranceTile(title: InsuranceSection, a: Answers, recorded: boo
     }
   }
   const detail = summary();
+  const review=insuranceReview(title,a);
+  if (review) return {title,icon:icons[title],...detail,...review,state:'partial'};
   if (context.draft && detail.state==='complete' && title!=='Documents') {
     return {title,icon:icons[title],...partial(detail.caption+' · Save with asset')};
   }
-  return {title,icon:icons[title],...detail,...insuranceReview(title,a)};
+  return {title,icon:icons[title],...detail};
 }

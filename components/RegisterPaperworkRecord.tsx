@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import {insuranceChangeIssue} from '../lib/insurance-validation';
 import {insurancePolicyKey} from '../lib/insurance-policy-key';
 import {insuranceGroupScope} from '../lib/insurance-group-scope';
 import { depreciationMethods, bookFields, paperworkFields, visibleQuestion, includeInsurancePremiumPeriods, validateAnswers, validateDepreciationDates, validateDeregistrationDates, type Answers, type PaperworkSection, type PaperworkField } from '../lib/register-paperwork';
@@ -138,6 +139,10 @@ export function usePaperworkRecord(endpoint: string | undefined, section: Paperw
     if ('policyPremium' in updates && !insurancePolicyKey(next))
       throw Error('Enter the insurer and policy number before saving a policy premium.');
     const patch = validateAnswers(section, updates);
+    if (section==='insurance') {
+      const issue=insuranceChangeIssue(baseline,next);
+      if (issue) throw Error(issue);
+    }
     if (section === 'accounting') validateDepreciationDates(next, patch);
     if (section === 'license') validateDeregistrationDates(next, patch);
     const expected = sharedFinance || section==='insurance'

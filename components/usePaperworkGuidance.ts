@@ -28,9 +28,10 @@ export function usePaperworkGuidance(editor:RefObject<HTMLDivElement>,topic:stri
   detail:SectionSummary|undefined,answers:Answers,blocked:boolean) {
   const touched=useRef(false);
   const licence = topic==='Licence details' || topic==='Deregistration details' || topic==='license';
-  // Allow a newly applicable finance field to take over after the previous one was edited.
+  // Let the next applicable field take over as the user fills in a section.
   const financeField=topic && ['Agreement details','Agreement terms','Security','Balance','Settlement','Security release'].includes(topic) ? detail?.field : undefined;
-  useLayoutEffect(()=>{touched.current=false;},[topic,financeField]);
+  const insuranceField=topic==='Insurance' || topic==='Policy schedule' || topic==='Policy details' || topic==='Group cover' || topic==='Valuation, excess & premium' ? detail?.field : undefined;
+  useLayoutEffect(()=>{touched.current=false;},[topic,financeField,insuranceField]);
   useLayoutEffect(()=>{
     const root=editor.current;
     if (!root || blocked || !topic || touched.current || !detail ||

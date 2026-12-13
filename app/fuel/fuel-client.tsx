@@ -2389,12 +2389,12 @@ export default function FuelClient({
     setModalMode('manage-storage-choice');
   }
 
-  function openEditStorage(storage: FuelLedgerStorage) {
+  function openEditStorage(storage: FuelLedgerStorage, start: 'details' | 'adjust' = 'details') {
     if (!desktop.allow('manageFuelStorage')) return;
     setSelectedStorageId(storage.id);
-    setAdjustment(null);
+    setAdjustment(start === 'adjust' ? { reading: '', reason: '' } : null);
     setShowNotes(false);
-    setTankSecondStep(false);
+    setTankSecondStep(start === 'adjust');
     setStorageDraft(buildStorageDraft(storage));
     setIsStorageFuelSelectOpen(false);
     setNotice(null);
@@ -4173,7 +4173,9 @@ export default function FuelClient({
         <ManageFuelStorageChoiceModal
           storage={selectedStorage}
           onClose={dismissModal}
+          fuelTypeLabel={formatFuelType(selectedStorage.fuelType)}
           onManage={() => openEditStorage(selectedStorage)}
+          onAdjust={() => openEditStorage(selectedStorage, 'adjust')}
           onMissingEntry={() => openMissingFuelEntry(selectedStorage)}
           onReport={() => openStorageReport(selectedStorage)}
         />

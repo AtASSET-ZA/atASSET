@@ -100,8 +100,13 @@ function CloseIcon(props: SVGProps<SVGSVGElement>) {
   return <IconBase {...props}><path d="m6 6 12 12M18 6 6 18" /></IconBase>;
 }
 
-function ArrowRightIcon(props: SVGProps<SVGSVGElement>) {
-  return <IconBase {...props}><path d="M5 12h14M13 6l6 6-6 6" /></IconBase>;
+function GaugeIcon() {
+  return (
+    <IconBase>
+      <path d="M3.3 18a10 10 0 1 1 17.4 0M4 12h1M7 7l1 1M12 5v1M19 12h1M12 15l5-8" />
+      <circle cx="12" cy="15" r="1.5" />
+    </IconBase>
+  );
 }
 
 function ChevronDownIcon(props: SVGProps<SVGSVGElement>) {
@@ -241,10 +246,12 @@ function parseNumber(value: string): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-export function ManageFuelStorageChoiceModal({ storage, onClose, onManage, onMissingEntry, onReport }: {
+export function ManageFuelStorageChoiceModal({ storage, fuelTypeLabel, onClose, onManage, onAdjust, onMissingEntry, onReport }: {
   storage: MissingFuelStorage;
   onClose: () => void;
+  fuelTypeLabel: string;
   onManage: () => void;
+  onAdjust: () => void;
   onMissingEntry: () => void;
   onReport: () => void;
 }) {
@@ -258,25 +265,33 @@ export function ManageFuelStorageChoiceModal({ storage, onClose, onManage, onMis
     <div className={`${styles.fuelSlipFlowBackdrop} ${styles.accountFuelBackdrop}`} data-website-overlay role="dialog" aria-modal="true" aria-labelledby="manage-storage-choice-title">
       <div className={`${styles.downloadModal} ${styles.sourceChoiceModal} ${styles.manageStorageChoiceModal} ${styles.accountFuelModal} ${accountStyles.modalTheme}`}>
         <div className={styles.modalHeader}>
-          <div><h2 id="manage-storage-choice-title">{storage.name}</h2><p>Choose what you need to manage.</p></div>
+          <div>
+            <h2 id="manage-storage-choice-title">{storage.name}</h2>
+            <p className={styles.tankSummary}>
+              <span>{fuelTypeLabel}</span>
+              <strong>{formatLitres(storage.currentLitres)} available</strong>
+              {storage.capacityLitres !== null && <span>{formatLitres(storage.capacityLitres)} capacity</span>}
+            </p>
+          </div>
           <button type="button" className={`${styles.closeButton} ${styles.accountFuelClose} ${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`} onClick={onClose} aria-label="Close storage options" data-modal-close="true"><span aria-hidden="true">×</span></button>
         </div>
         <div className={styles.modalDivider} />
         <div className={styles.sourceChoiceGrid}>
           <button type="button" className={`${styles.sourceChoiceOption} ${styles.manageChoiceOption}`} onClick={onManage}>
             <span className={styles.choiceGraphic}><GearIcon /></span>
-            <span className={styles.choiceTitleBlock}><strong>Manage Storage</strong><small>Update the tank details and current balance.</small></span>
-            <span className={styles.manageChoiceArrow}><ArrowRightIcon /></span>
+            <span className={styles.choiceTitleBlock}><strong>Tank details</strong><small>Edit settings and alerts.</small></span>
+          </button>
+          <button type="button" className={`${styles.sourceChoiceOption} ${styles.manageChoiceOption}`} onClick={onAdjust}>
+            <span className={styles.choiceGraphic}><GaugeIcon /></span>
+            <span className={styles.choiceTitleBlock}><strong>Adjust stock</strong><small>Correct the fuel balance.</small></span>
           </button>
           <button type="button" className={`${styles.sourceChoiceOption} ${styles.manageChoiceOption} ${styles.desktopMissingEntryChoice}`} onClick={onMissingEntry}>
             <span className={styles.choiceGraphic}><HistoryFuelIcon /></span>
-            <span className={styles.choiceTitleBlock}><strong>Back Track Fuel</strong><small>Add fuel that was issued earlier but not recorded.</small></span>
-            <span className={styles.manageChoiceArrow}><ArrowRightIcon /></span>
+            <span className={styles.choiceTitleBlock}><strong>Record past fuel use</strong><small>Log fuel issued earlier.</small></span>
           </button>
           <button type="button" className={`${styles.sourceChoiceOption} ${styles.manageChoiceOption}`} onClick={onReport}>
             <span className={styles.choiceGraphic}><IconBase><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4" /></IconBase></span>
-            <span className={styles.choiceTitleBlock}><strong>Download report</strong><small>Export this storage’s fuel records.</small></span>
-            <span className={styles.manageChoiceArrow}><ArrowRightIcon /></span>
+            <span className={styles.choiceTitleBlock}><strong>Download report</strong><small>Export fuel records.</small></span>
           </button>
         </div>
         <div className={styles.modalFooter}><button type="button" className={styles.secondaryButton} onClick={onClose}>Cancel</button></div>
@@ -496,7 +511,7 @@ export function MissingFuelEntryModal({ storage, assets, addedByLabel, onClose, 
     <div className={`${styles.fuelSlipFlowBackdrop} ${styles.desktopMissingEntryModal} ${styles.accountFuelBackdrop}`} data-website-overlay role="dialog" aria-modal="true" aria-labelledby="missing-fuel-title">
       <div className={`${styles.missingEntryModal} ${saved ? styles.missingEntrySuccessModal : ''} ${styles.accountFuelModal} ${accountStyles.modalTheme} ${step === 'asset' && !saved ? pickerStyles.modal : ''}`} data-asset-choice-modal={step === 'asset' && !saved ? 'true' : undefined}>
         <header className={styles.missingEntryHeader} data-asset-choice-header={step === 'asset' && !saved ? 'true' : undefined}>
-          <div><h2 id="missing-fuel-title">Back Track Fuel</h2><p>{selectedAsset?.title ?? 'Choose an asset'}</p></div>
+          <div><h2 id="missing-fuel-title">Record past fuel use</h2><p>{selectedAsset?.title ?? 'Choose an asset'}</p></div>
           <button type="button" className={`${styles.closeButton} ${styles.accountFuelClose} ${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`} onClick={onClose} disabled={isSaving} aria-label="Close missing fuel entry" data-modal-close="true"><span aria-hidden="true">×</span></button>
         </header>
 

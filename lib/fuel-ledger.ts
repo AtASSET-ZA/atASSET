@@ -3124,6 +3124,7 @@ export async function updateFuelStorage(
     fuelType?: unknown;
     capacityLitres?: unknown;
     currentLitres?: unknown;
+    expectedCurrentLitres?: unknown;
     reorderLevelLitres?: unknown;
     locationLabel?: unknown;
     notes?: unknown;
@@ -3160,7 +3161,20 @@ export async function updateFuelStorage(
       throw new Error('Fuel storage not found.');
     }
 
-    const nextCurrentLitres = normalizeOptionalLitres(input.currentLitres);
+    const nextCurrentLitres = input.currentLitres == null ? null : normalizeMeasuredCurrentLitres(input.currentLitres);
+    const capacity = normalizeOptionalLitres(input.capacityLitres);
+    const reason = asText(input.auditReason);
+    if (nextCurrentLitres !== null) {
+      if (input.expectedCurrentLitres !== undefined && normalizeMeasuredCurrentLitres(input.expectedCurrentLitres) !== currentStorage.currentLitres) {
+        throw new Error('Stock has changed. Refresh the tank and check the latest reading before adjusting.');
+      }
+      if (nextCurrentLitres !== currentStorage.currentLitres && !reason) {
+        throw new Error('Choose a reason for the stock adjustment.');
+      }
+    }
+    if (capacity !== null && (nextCurrentLitres ?? currentStorage.currentLitres) > capacity) {
+      throw new Error('Stock cannot exceed the tank capacity.');
+    }
     const updated = await client.query<FuelStorageRow>(
       `
         update public.fuel_storage_units
@@ -3181,7 +3195,7 @@ export async function updateFuelStorage(
         storageId,
         name,
         normalizeFuelType(input.fuelType),
-        normalizeOptionalLitres(input.capacityLitres),
+        capacity,
         nextCurrentLitres,
         normalizeOptionalLitres(input.reorderLevelLitres),
         asText(input.locationLabel) || null,
@@ -3194,7 +3208,7 @@ export async function updateFuelStorage(
       throw new Error('Failed to update fuel storage.');
     }
 
-    if (nextCurrentLitres !== null && Math.abs(nextCurrentLitres - currentStorage.currentLitres) >= 0.01) {
+    if (nextCurrentLitres !== null && nextCurrentLitres !== currentStorage.currentLitres) {
       await client.query(
         `
           insert into public.fuel_storage_events (
@@ -3208,9 +3222,10 @@ export async function updateFuelStorage(
             note,
             created_at
           )
-          values ($1::uuid, $2, 'adjustment', $3::numeric, $4::numeric, $5::numeric, 'Owner adjustment', 'Manual storage balance correction from Fuel Ledger.', now())
+          values ($1::uuid, $2, 'adjustment', $3::numeric, $4::numeric, $5::numeric, $6, $7, now())
         `,
-        [storageId, userId, Math.abs(nextCurrentLitres - currentStorage.currentLitres), currentStorage.currentLitres, nextCurrentLitres],
+        [storageId, userId, roundLitres(Math.abs(nextCurrentLitres - currentStorage.currentLitres)),
+          currentStorage.currentLitres, nextCurrentLitres, asText(input.auditActorName) || 'Owner adjustment', reason],
       );
     }
 

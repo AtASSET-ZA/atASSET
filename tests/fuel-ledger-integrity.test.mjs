@@ -228,3 +228,17 @@ test('only existing owned fuel slips may detach automatic capture evidence', () 
   assert.match(loader, /where fs.user_id = \$1 and fs.id::text = \$2/);
   assert.match(loader, /if \(!row\) throw new Error\('Fuel slip not found.'\)/);
 });
+
+test('tank edits leave stock untouched unless a reasoned correction is submitted', () => {
+  const submit = fuelClient.slice(fuelClient.indexOf('async function handleStorageSubmit'), fuelClient.indexOf('function setFuelSlipField'));
+  assert.match(submit, /currentLitres: correction \? level : undefined/);
+  assert.match(submit, /expectedCurrentLitres: correction \? body.currentLitres : undefined/);
+  assert.match(submit, /auditReason: correction\?\.reason/);
+  assert.match(fuelClient, /onAdjustment\(null\).*Undo adjustment/);
+  const update = ledger.split('export async function updateFuelStorage(')[1].split('await client.query(\'COMMIT\')')[0];
+  assert.match(update, /for update[\s\S]+normalizeMeasuredCurrentLitres\(input.expectedCurrentLitres\) !== currentStorage.currentLitres/);
+  assert.match(update, /nextCurrentLitres !== currentStorage.currentLitres && !reason/);
+  assert.match(update, /\(nextCurrentLitres \?\? currentStorage.currentLitres\) > capacity/);
+  assert.match(update, /current_litres = coalesce\(\$6::numeric, current_litres\)/);
+  assert.match(update, /asText\(input.auditActorName\) \|\| 'Owner adjustment', reason/);
+});

@@ -245,13 +245,23 @@ test('tank edits leave stock untouched unless a reasoned correction is submitted
 
 test('tank setup advances without writing and keeps confirmation out of the request', () => {
   const submit = fuelClient.split('async function handleStorageSubmit')[1].split('function setFuelSlipField')[0];
-  assert.match(submit, /if \(!setupAccess\)[\s\S]*setSetupAccess\(true\);\s*return;/);
+  assert.match(submit, /if \(!tankSecondStep\)[\s\S]*setTankSecondStep\(true\);\s*return;/);
   assert.match(submit, /storageDraft.pin !== confirmPin[\s\S]*return;[\s\S]*desktop.request/);
   const payload = fuelClient.split('function buildApiBodyFromStorageDraft')[1].split('function isLowStorage')[0];
   assert.match(payload, /pin: draft.pin/);
   assert.doesNotMatch(payload, /confirmPin/);
   const form = fuelClient.split('id="storage-editor-title"')[1].split('</form>')[0];
   assert.match(form, /OpeningGauge draft=\{storageDraft\}/);
-  assert.match(form, /setSetupAccess\(false\); \}\}>Back<\/button>/);
-  assert.match(form, /setupAccess \? 'Create tank' : 'Next'/);
+  assert.match(form, /setTankSecondStep\(false\); \}\}>Back<\/button>/);
+  assert.match(form, /!tankSecondStep \? 'Next' : modalMode === 'edit-storage' \? 'Save changes' : 'Create tank'/);
+});
+
+test('tank editing shares the setup details page and only offers stock adjustments after Next', () => {
+  const form = fuelClient.split('id="storage-editor-title"')[1].split('</form>')[0];
+  assert.match(form, /tankSecondStep && modalMode === 'edit-storage' \? \(\s*<TankLevels/);
+  assert.match(form, /: tankSecondStep \? \([\s\S]*<OpeningGauge[\s\S]*: \([\s\S]*Tank name[\s\S]*Reorder at[\s\S]*Add notes/);
+  assert.match(form, /Update the tank details/);
+  const edit = fuelClient.split('function openEditStorage')[1].split('function openMissingFuelEntry')[0];
+  assert.match(edit, /setTankSecondStep\(false\)/);
+  assert.match(edit, /setAdjustment\(null\)/);
 });

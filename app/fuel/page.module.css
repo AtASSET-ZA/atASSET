@@ -8107,7 +8107,6 @@
   flex-wrap: wrap;
   gap: .6rem;
 }
-.tankRow h3 { margin: 0; font-size: 1.32rem; font-weight: 800; color: #103e30; }
 .tankRow button {
   display: inline-flex;
   align-items: center;
@@ -8134,16 +8133,15 @@
 }
 .tankGauge { height: .86rem; background: #dfe6ec; border-radius: 2rem; overflow: hidden; }
 .tankGauge span { display: block; height: 100%; background: linear-gradient(90deg,#106746,#119450); border-radius: inherit; }
-.adjustFields { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,16rem),1fr)); gap: 1rem; }
-.adjustFields label { display: grid; gap: .45rem; min-width: 0; font-size: .95rem; font-weight: 650; }
+.adjustFields { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,16rem),1fr)); margin-block: .65rem; gap: 1rem 1.5rem; }
+
 .tankEditor .storageInput > .storageFieldIcon, .tankEditor .storageFuelTypeButton > .storageFieldIcon {
   top: 50%;
   transform: translateY(-50%);
   color: #287251;
 }
 .accountFuelModal.storageEditor.tankEditor .storageInput > input,
-.accountFuelModal.storageEditor.tankEditor .storageFuelTypeButton,
-.tankEditor .adjustFields select {
+.accountFuelModal.storageEditor.tankEditor .storageFuelTypeButton {
   width: 100%;
   min-width: 0;
   height: 2.65rem !important;
@@ -8151,18 +8149,88 @@
   padding-block: .45rem !important;
   border-radius: .72rem !important;
 }
-.tankEditor .adjustFields select {
-  padding-inline: .9rem;
-  background: #edf5f0;
-  color: #234b3d;
-  font: inherit;
-  border: 1px solid #d4e2da;
-}
 .accountFuelModal.storageEditor.tankEditor .storageInput > input[inputmode="decimal"] { padding-right: 2rem !important; }
-.accountFuelModal.storageEditor.tankEditor .adjustFields .storageInput > input { padding-left: 1rem !important; }
 .litreSuffix { position: absolute; right: 1rem; top: 50%; transform: translateY(-50%); color: #256f50; pointer-events: none; }
-.tankDelta { border-radius: .65rem; padding: .6rem 1rem; background: #eff2ef; font-weight: 700; }
-.tankDelta strong[data-loss="true"] { color: #8a5504; }
+/* Keep the reading, preview and reason controls aligned to the same grid. */
+.accountFuelModal.storageEditor.tankEditor:has(.adjustFields) .modalHeader p { color: #194d3a; font-size: 1.08rem; font-weight: 700; }
+.tankLevels:has(.adjustFields) {
+  container-type: inline-size;
+  grid-template-columns: minmax(0, 1fr);
+  padding-block: .65rem 1rem;
+}
+.adjustFields > *, .adjustExplanation, .adjustReasons {
+  display: grid;
+  gap: .55rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: .95rem;
+  font-weight: 700;
+}
+.accountFuelModal.storageEditor.tankEditor .adjustFields .storageInput > input,
+.tankDelta {
+  box-sizing: border-box;
+  height: 3rem !important;
+  font-size: 1.16rem !important;
+  font-weight: 700 !important;
+  font-variant-numeric: tabular-nums;
+}
+.tankDelta, .adjustExplanation input {
+  display: flex;
+  align-items: center;
+  padding: 0 1rem;
+  min-width: 0;
+  min-height: 2.75rem;
+  border: 1px solid #d4e2da;
+  border-radius: .72rem;
+  background: #edf5f0;
+  color: #125a40;
+  font: inherit;
+}
+.tankDelta[data-loss="true"] { color: #814704; background: #f7f2ea; border-color: #e6dacc; }
+.adjustReasons legend { padding: 0; margin-bottom: .55rem; }
+.adjustReasons > div { display: grid; grid-template-columns: 1.3fr 1.1fr 1.05fr 1.05fr .6fr; gap: .6rem; }
+.adjustReasons label { position: relative; cursor: pointer; }
+.accountFuelModal .adjustReasons label > input[type="radio"] {
+  min-height: 0 !important;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.adjustReasons label > span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .45rem;
+  height: 100%;
+  min-height: 2.8rem;
+  padding: .45rem .5rem;
+  border: 1px solid #b7c9c1;
+  border-radius: .72rem;
+  color: #214339;
+  background: white;
+  font-size: .89rem;
+  font-weight: 600;
+  text-align: center;
+}
+.adjustReasons label:hover span { border-color: #148456; }
+.adjustReasons input:checked + span { background: #e3f6eb; color: #075533; border-color: #0c8148; }
+.adjustReasons input:checked + span::before { content: '✓'; font-weight: 800; }
+.adjustReasons input:focus-visible + span, .adjustExplanation input:focus-visible { outline: 2px solid #08754c; outline-offset: 2px; }
+.accountFuelModal.tankEditor:has(.adjustFields) .fuelModalFooter > button { flex-basis: min(11rem, calc(50% - .5rem)); }
+@container (max-width: 49rem) {
+  .adjustReasons > div { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .adjustReasons label:last-child { grid-column: 1 / -1; }
+
+}
+@container (max-width: 34rem) {
+  .adjustFields { margin-block: .2rem; }
+}
 .accountFuelModal.tankEditor .fuelModalCancelButton { background: #eaf4ff !important; border-color: #aacfee !important; color: #104d8b !important; }
 
 .tankEditor .setupNotes { align-self: end; min-height: 2.65rem; }

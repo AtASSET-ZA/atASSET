@@ -234,7 +234,10 @@ test('tank edits leave stock untouched unless a reasoned correction is submitted
   assert.match(submit, /currentLitres: correction \? level : undefined/);
   assert.match(submit, /expectedCurrentLitres: correction \? body.currentLitres : undefined/);
   assert.match(submit, /auditReason: correction\?\.reason/);
-  assert.match(fuelClient, /onAdjustment\(null\).*Undo adjustment/);
+  assert.match(submit, /correction\?\.reason === 'Other' && !correction.explanation\?\.trim\(\)/);
+  assert.match(submit, /'Other: ' \+ correction.explanation\?\.trim\(\) : correction\?\.reason/);
+  assert.match(fuelClient, /type="radio" name="adjustmentReason" required/);
+  assert.match(fuelClient, /if \(!adjustment.fromDetails\) return dismissModal\(\);\s*setNotice\(null\);\s*setAdjustment\(null\);/);
   const update = ledger.split('export async function updateFuelStorage(')[1].split('await client.query(\'COMMIT\')')[0];
   assert.match(update, /for update[\s\S]+normalizeMeasuredCurrentLitres\(input.expectedCurrentLitres\) !== currentStorage.currentLitres/);
   assert.match(update, /nextCurrentLitres !== currentStorage.currentLitres && !reason/);

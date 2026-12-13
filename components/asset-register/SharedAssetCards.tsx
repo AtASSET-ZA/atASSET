@@ -19,6 +19,8 @@ import type {Audience} from '../../lib/register-paperwork';
 import RoleAssetActions from '../RoleAssetActions';
 import SharedAssetValueDialog from "../leads/SharedAssetValueDialog";
 import AssetDetailIcon from "./AssetDetailIcon";
+import InsuranceAssetFacts from '../leads/InsuranceAssetFacts';
+import type {InsuranceCard} from '../../lib/shared-insurance-card';
 import FinanceCardHeader from '../leads/FinanceCardHeader';
 import FinanceViewButton, {ViewSwitcher} from '../leads/FinanceViewButton';
 import SharedCardValue from "../leads/SharedCardValue";
@@ -51,6 +53,7 @@ export type AudienceCardDetails = {
   identity?:AccountantIdentityFact[];
   actions?: string[];
   accounting?: {row:ReportRow;identity:AccountantIdentityFact[];needsBooks:boolean;classification:string;status:string};
+  insurance?:InsuranceCard;
   finance?: {note?:string;facilities?:import('../../lib/finance-summary').FacilityBalance[];amounts:Record<string,number>;headline?:string;classification:string;status:string;identity?:AccountantIdentityFact[]};
   photoCategory?: string;
   editorSubtitle?: string;
@@ -188,21 +191,22 @@ export default function SharedAssetCards({
     const audienceCard = audienceCards?.[index];
     const cardKey=(shareToken || panelPrefix)+':'+(item.assetId || index);
     const licensing = roleAccess?.audience==='Licence renewal partner' && !!audienceCard;
-    const included=vatIncluded[cardKey] ?? !licensing;
-    const toggleFinanceVat=()=>setVatIncluded(current=>({...current,[cardKey]:!(current[cardKey] ?? !licensing)}));
+    const insurance=audienceCard?.insurance;
+    const defaultVat=!licensing && !insurance;
+    const included=vatIncluded[cardKey] ?? defaultVat;
+    const toggleFinanceVat=()=>setVatIncluded(current=>({...current,[cardKey]:!(current[cardKey] ?? defaultVat)}));
     const finance = roleAccess?.audience==='Financier' && !!audienceCard;
     const accounting=audienceCard?.accounting;
-    const insurance=roleAccess?.audience==='Insurer' && !!audienceCard;
     const specialist=licensing ? 'Licensing' : accounting ? 'Accounting' : insurance ? 'Insurance' : 'Finance';
     const assetActions=audienceCard?.actions ?? roleAccess?.actions ?? [];
-    const canManage=(!accounting && !licensing && !finance) || assetActions.length>0;
+    const canManage=(!accounting && !licensing && !finance && !insurance) || assetActions.length>0;
     const canEdit=Boolean(shareToken && item.assetId && !roleAccess?.readOnly);
     const canUploadPhotos = canEdit && assetActions.includes('addPhotos');
-    const assetViewAvailable=insurance || !!accounting || Boolean(audienceCard?.finance && hasSharedAssetView(audienceCard.facts,
+    const assetViewAvailable=!!insurance || !!accounting || Boolean(audienceCard?.finance && hasSharedAssetView(audienceCard.facts,
       Boolean(audienceCard.finance.identity?.length || share.includesPhotos || item.photoUrls.length || canUploadPhotos || item.valueExVat!=null)));
     const financeView=opened===index && assetViewAvailable ? selectedView : 'finance';
     const assetMode=financeView==='asset';
-    const specialistPhotoPanel = finance || licensing || assetMode || (Boolean(accounting) && canUploadPhotos);
+    const specialistPhotoPanel = !!insurance || finance || licensing || assetMode || (Boolean(accounting) && canUploadPhotos);
     const editFact=(editor:FactEditor,button:HTMLButtonElement)=>{trigger.current=button;void openManage(index,editor);};
     const accountingFacts=(purchase:boolean)=>accounting && <AccountantAssetFacts row={accounting.row} purchase={purchase}
       actions={canEdit ? assetActions : []} onEdit={editFact}/>;
@@ -213,8 +217,9 @@ export default function SharedAssetCards({
         ? (label:string,value:string|number)=>sharedFactEditor(roleAccess.audience,label,audienceCard.actions ?? roleAccess.actions,value)
         : undefined;
       const onEdit = editFact;
+      if (insurance && !section) return <InsuranceAssetFacts model={insurance} included={included} values={Object.fromEntries(audienceCard.facts)} editorFor={editorFor} onEdit={onEdit}/>;
       return section ? <FinanceAssetFacts amounts={audienceCard.finance?.amounts ?? {}} included={included} identity={audienceCard.identity ?? audienceCard.finance?.identity} facts={finance ? audienceCard.facts : audienceCard.facts.filter(([key])=>['Serial / VIN','Registration','Engine number','Year','Usage','Condition'].includes(key))} section={section} editorFor={editorFor} onEdit={onEdit}/>
-        : <LicenceAssetFacts editing={managed!==null} facts={insurance ? audienceCard.facts.filter(([key])=>key!=='Engine number') : audienceCard.facts} licence={roleAccess.audience==='Licence renewal partner'} editorFor={editorFor} onEdit={onEdit}/>;
+        : <LicenceAssetFacts editing={managed!==null} facts={audienceCard.facts} licence={roleAccess.audience==='Licence renewal partner'} editorFor={editorFor} onEdit={onEdit}/>;
     };
     const gap = finance ? audienceCard.gap : undefined;
     const gapEditor = gap && shareToken && item.assetId && !roleAccess?.readOnly
@@ -271,7 +276,10 @@ export default function SharedAssetCards({
             header={licensing && audienceCard ? <LicenceCardHeader expanded={showDetails} title={item.title} facts={audienceCard.facts} actions={cardActions}/>
               : audienceCard?.finance ? <FinanceCardHeader expanded={showDetails} register view={financeView} included={included} onToggle={toggleFinanceVat} title={item.title} {...audienceCard.finance} position={audienceCard.position}
                   value={item.valueExVat} followUp={gapAction || gap?.caption} actions={cardActions}/>
-              : (insurance || (accounting && assetMode)) && audienceCard ? <header className={styles.accountingHeader}>
+              : insurance ? <FinanceCardHeader expanded={showDetails} register view={financeView} included={included} onToggle={toggleFinanceVat}
+                  title={item.title} status={insurance.status} classification={insurance.classification} insurance={insurance}
+                  amounts={{}} value={item.valueExVat} followUp={insurance.renewal && 'Renews '+insurance.renewal} actions={cardActions}/>
+              : accounting && assetMode && audienceCard ? <header className={styles.accountingHeader}>
                 <div className={styles.accountingOverview}>
                   <div className={assetStyles.assetTitleBlock}><h2>{item.title}</h2>
                     {!assetMode && details && <p>{details}</p>}
@@ -359,7 +367,7 @@ export default function SharedAssetCards({
               assetView={(finance || insurance || assetMode) && audienceFacts("asset")}
               financeDetails={accounting && <AccountantAssetIdentity facts={accounting.identity}/>}
               detailsLabel={licensing || assetViewAvailable ? specialist+" details" : undefined}
-              accountingLayout={Boolean(accounting || finance)} photoDetailsLabel={accounting || finance ? "Asset details" : undefined}
+              accountingLayout={Boolean(accounting || finance || insurance)} photoDetailsLabel={accounting || finance || insurance ? "Asset details" : undefined}
               details={accounting ? accountingFacts(false) : audienceCard && roleAccess ? audienceFacts(finance ? "finance" : undefined) : <>
                 {enquiry && item.assetId && (enquiry.permissions.loggedProblems || enquiry.access === 'owner') && ['owner','active','read-only'].includes(enquiry.access) && <SharedProblems endpoint={`/api/asset-share-links/${enquiry.token}/assets/${item.assetId}/problems`} assetTitle={item.title} notesOnly canWrite={enquiry.access !== 'read-only'}/>}
 
@@ -404,8 +412,8 @@ export default function SharedAssetCards({
     closeVisit();setManaged(null);setDirectEditor(undefined);setManageSuspended(false);
     trigger.current?.focus({preventScroll:true});
   }
-  const uploadInManage = !roleAccess?.readOnly && (['Licence renewal partner','Financier','Accountant'].includes(roleAccess?.audience ?? ''));
-  const roleActions = asset && audienceCards && roleAccess && shareToken && asset.assetId && <RoleAssetActions key={asset.assetId} licenceStatus={audienceCards[managed!]?.facts.find(([key])=>key==='Status')?.[1]} financeNote={audienceCards[managed!]?.finance?.note} facilities={audienceCards[managed!]?.finance?.facilities} financeVatIncluded={vatIncluded[shareToken+':'+asset.assetId] ?? true} token={shareToken} id={asset.assetId} title={asset.title} assetSubtitle={audienceCards[managed!]?.editorSubtitle || managedDetails} direct={directEditor} onDirectClose={directEditor ? closeManage : undefined} onDialogChange={directEditor ? undefined : setManageSuspended} {...roleAccess} licenceDocumentCount={audienceCards[managed!]?.licenceDocumentCount} canUploadDocuments={(audienceCards[managed!]?.actions ?? roleAccess.actions).includes('upload') && !roleAccess.readOnly} actions={audienceCards[managed!]?.actions ?? roleAccess.actions} guestReturnTo={guestReturnTo}/>;
+  const uploadInManage = !roleAccess?.readOnly && (['Licence renewal partner','Financier','Accountant','Insurer'].includes(roleAccess?.audience ?? ''));
+  const roleActions = asset && audienceCards && roleAccess && shareToken && asset.assetId && <RoleAssetActions key={asset.assetId} insurance={audienceCards[managed!]?.insurance} licenceStatus={audienceCards[managed!]?.facts.find(([key])=>key==='Status')?.[1]} financeNote={audienceCards[managed!]?.finance?.note} facilities={audienceCards[managed!]?.finance?.facilities} financeVatIncluded={vatIncluded[shareToken+':'+asset.assetId] ?? true} token={shareToken} id={asset.assetId} title={asset.title} assetSubtitle={audienceCards[managed!]?.editorSubtitle || managedDetails} direct={directEditor} onDirectClose={directEditor ? closeManage : undefined} onDialogChange={directEditor ? undefined : setManageSuspended} {...roleAccess} licenceDocumentCount={audienceCards[managed!]?.licenceDocumentCount} canUploadDocuments={(audienceCards[managed!]?.actions ?? roleAccess.actions).includes('upload') && !roleAccess.readOnly} actions={audienceCards[managed!]?.actions ?? roleAccess.actions} guestReturnTo={guestReturnTo}/>;
   return (
     <>
 

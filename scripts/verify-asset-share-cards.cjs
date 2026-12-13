@@ -715,7 +715,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.click('#asset-tractor details summary');
  const expiryHint='#asset-tractor button[aria-label="Edit Disc expiry: Not recorded"]';
  assert.deepEqual(await page.$$eval('#asset-tractor [data-guidance]',nodes=>nodes.map(n=>n.getAttribute('aria-label'))),['Edit Disc expiry: Not recorded']);
- assert.equal(await page.$eval(expiryHint,el=>getComputedStyle(el).animationDuration),'2.2s');
+ assert.equal(await page.$eval(expiryHint,el=>getComputedStyle(el).animationDuration),'2s');
  assert.ok(await page.$('#asset-tractor button[aria-label="Edit Required type: Code 10"]'));
  const modelShortcut='#asset-tractor button[aria-label="Edit Model: 5075E"]';
  await page.waitForSelector(modelShortcut);
@@ -981,6 +981,22 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  assert.equal(await page.evaluate(()=>window.licenceInvite.assetLinkAccess),'view-only');
  assert.equal(await page.evaluate(()=>window.licenceInvite.showAssetValue),undefined);
  assert.equal(await page.evaluate(()=>window.licenceInvite.audience),'Licence renewal partner');
+ await page.evaluate(()=>{
+   window.licenceInvite=null;
+   window.fixtureRoot.render(React.createElement(require('components/business-network/BusinessListingInvite').default,{
+     key:'insurance-invite',sendLink:true,assetIds:['tractor'],internalRecipient:{id:'broker',name:'Insurance broker',audience:'Insurer'}}));
+ });
+ await page.waitForSelector('button[aria-label="View only"]');
+ await page.click('button[aria-label="View only"]');
+ await page.waitForSelector('dialog textarea');
+ await click('Continue');
+ await page.waitForSelector('form input[type=checkbox]',{visible:true});
+ assert.deepEqual(await page.$$eval('form input[type=checkbox]',els=>els.map(el=>el.checked)),[false,false]);
+ await page.click('form input[type=checkbox]');
+ await page.$$eval('form input[type=checkbox]',els=>els[1].click());
+ await click('Share assets');
+ await page.waitForFunction(()=>Boolean(window.licenceInvite));
+ assert.equal(await page.evaluate(()=>window.licenceInvite.includeInsuranceAssetValue),true);
  // Only an authorised identity edit can change the shared owner.
  for (const [audience,action] of [['Accountant','accountingDetails'],['Insurer','cover']]) {
    for (const readOnly of [true,false]) {
@@ -1021,6 +1037,68 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
      await click('Cancel');
    }
  }
+ // Shared insurance uses the finance header and focused, permission-scoped editors.
+ await page.evaluate(()=>{
+   const row={Asset:'2022 John Deere 6135B',Status:'Insured',Insurer:'Santam',Policy:'0101','Serial / VIN':'123',
+     'How is it listed?':'Individually',Renewal:'2027-12-11','Policy start date':'2026-12-11',
+     'Confirmed cover type':'Machinery breakdown · Theft','Sum insured as recorded':'700000',
+     'Individual sum insured excl. VAT':700000,'Recorded scheduled amount excl. VAT':700000,
+     'Scheduled amount VAT basis':'Excluding VAT','Asset valuation excl. VAT':831600,
+     'Replacement value excl. VAT':1400000,'Valuation basis':'Agreed value','Excess for this asset':'R 10 000',
+     'Premium for this asset':'300','Asset premium frequency':'Monthly',Use:'Own work'};
+   const answers={insuranceStatus:'Insured',insuranceInsurerName:'Santam',insurancePolicyNumber:'0101',
+     listing:'Individually',scheduledAmount:'700000',vatBasis:'Excluding VAT',cover:'Theft',coverProfile:'tractor'};
+   const original=window.fetch;
+   window.fetch=async(url,opts)=>{
+     if(!String(url).endsWith('role-paperwork?action=cover'))return original(url,opts);
+     if(opts?.method==='PUT'){
+       window.insurancePatch=JSON.parse(opts.body).answers;
+       Object.assign(answers,window.insurancePatch);
+     }
+     return Response.json({version:'1',answers});
+   };
+   ReactDOM.flushSync(()=>window.fixtureRoot.render(React.createElement(require('components/SharedAudienceRegister').default,{
+     key:'insurance-card',ids:['insured'],token:'insured',actions:['cover','upload'],photos:[[]],includesPhotos:true,canDownload:false,showFiles:true,
+     report:{audience:'Insurer',date:'2026-12-01',ownership:{insured:{registeredOwner:'Vasbyt Pty Ltd'}},rows:[row]},
+   })));
+ });
+ const policyCard='#asset-insured';
+ const policyText=()=>page.$eval(policyCard,n=>n.innerText);
+ assert.match(await policyText(),/Renews 11 Dec 2027/);
+ assert.match(await policyText(),/R 700 000/);
+ await click('View details');
+ await page.waitForSelector(policyCard+' [aria-label="Insurance details"]');
+ assert.match(await policyText(),/R 300 \/ month/);
+ assert.doesNotMatch(await policyText(),/1400000|Policy start date|2027-12/);
+ await page.click(policyCard+' button[aria-label="Include VAT in card value"]');
+ assert.equal((await policyText()).match(/R 805 000/g)?.length,2);
+ await page.click(policyCard+' button[aria-label="Include VAT in card value"]');
+ await page.click(policyCard+' summary');
+ assert.equal(await page.$$eval(policyCard+' details details',nodes=>nodes.length),3);
+ await page.click(policyCard+' details details:nth-child(2) summary');
+ assert.match(await policyText(),/R 1 400 000/);
+ assert.match(await policyText(),/R 831 600/);
+ await page.click(policyCard+' button[aria-label="Manage 2022 John Deere 6135B"]');
+ await page.waitForSelector('[data-manage-actions]');
+ const menuLabels=await page.$$eval('[data-manage-actions] button strong',nodes=>nodes.map(n=>n.textContent));
+ assert.deepEqual(menuLabels,['Insurance status','Policy details','Policy schedule','Sum insured','Cover terms','Usual location','Notes','Documents','Owner']);
+ for(const [title,field] of [['Insurance status','insuranceStatus'],['Policy schedule','listing'],['Sum insured','scheduledAmount'],
+   ['Cover terms','basis'],['Usual location','usualLocation'],['Notes','insuranceNote']]){
+   await click(title);
+   await page.waitForSelector('[data-question="'+field+'"]');
+   assert.equal(await page.$('[data-question=insuranceInsurerName]'),null);
+   assert.ok(await page.$$eval('[data-guidance]',els=>els.length<=1));
+   await page.click('[data-paperwork-save]');
+   await page.waitForSelector('[data-paperwork-save]',{hidden:true});
+ }
+ await click('Policy details');
+ await page.waitForSelector('[data-question=insuranceInsurerName]');
+ assert.equal(await page.$('[data-question=scheduledAmount]'),null);
+ await page.type('[data-question=insurancePolicyNumber] + * input','X');
+ await page.click('[data-paperwork-save]');
+ await page.waitForFunction(()=>window.insurancePatch);
+ assert.deepEqual(await page.evaluate(()=>window.insurancePatch),{insurancePolicyNumber:'0101X'});
+ await page.waitForSelector('[data-paperwork-save]',{hidden:true});
  // The financier views use the owner layout and switch their headline and VAT together.
  await page.evaluate(()=>{
    const row={Asset:'Landini Super 110',Status:'Financed',Financier:'Farm Bank',Agreement:'Not available',Model:'Super 110',Year:2024,Registration:'CAW 001 001',
@@ -1374,13 +1452,13 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    ['Accountant','Carrying amount',700],['Licence renewal partner','Expiry','2027-01-31'],
  ]) {
    await page.evaluate(({audience,label,value})=>{
-     const row={Asset:'Fixture asset',[label]:value,...(audience==='Licence renewal partner' ? {Status:'Licensed'} : {}),...(audience==='Financier' ? {Status:'Financed','Outstanding balance excl. VAT':value} : {})};
+     const row={Asset:'Fixture asset',[label]:value,...(audience==='Insurer' ? {Status:'Insured','How is it listed?':'Individually'} : {}),...(audience==='Licence renewal partner' ? {Status:'Licensed'} : {}),...(audience==='Financier' ? {Status:'Financed','Outstanding balance excl. VAT':value} : {})};
      window.fixtureRoot.render(React.createElement(require('components/SharedAudienceRegister').default,{
        key:audience,ids:['a1'],token:'fixture',report:{audience,rows:[row],date:'2026-12-01'},
        photos:[[]],actions:[],canDownload:false,showFiles:false,
      }));
    },{audience,label,value});
-   await page.waitForFunction(label=>document.querySelector('[data-shared-register-card]')?.innerText.includes(label),{},audience==='Licence renewal partner' ? 'Disc expiry' : label);
+   await page.waitForFunction(label=>document.querySelector('[data-shared-register-card]')?.innerText.includes(label),{},audience==='Licence renewal partner' ? 'Disc expiry' : audience==='Insurer' ? 'Sum insured' : label);
    assert.equal(await page.$eval('button[aria-expanded]',b=>b.getAttribute('aria-expanded')),'false');
  }
  await page.evaluate(()=>{

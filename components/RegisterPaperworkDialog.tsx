@@ -1,5 +1,6 @@
 'use client';
 import PaperworkDiscardDialog from './PaperworkDiscardDialog';
+import {insuranceTopic,insuranceTopics} from '../lib/shared-insurance-card';
 import {insuranceChangeIssue} from '../lib/insurance-validation';
 import {liabilityOnly} from '../lib/asset-insurance-cover';
 import SharedPaperworkDialog from './leads/SharedPaperworkDialog';
@@ -17,8 +18,6 @@ import ui from './AssetPaperworkFields.module.css';
 import cards from '../app/my-invoices/cost-categories.module.css';
 import styles from '../app/asset-register/page.module.css';
 
-const insuranceGroups = [['insuranceStatus','listing'],['insuranceInsurerName','insurancePolicyNumber'],['insuranceStartDate','insuranceRenewalDate','section'],
-    ['cover','agriculturalMotorLevel'],['coverTerms'],['usualLocation'],['group','assetGroupAmount','groupAllocation'],['scheduledAmount'],['basis','excess','assetPremium','assetPremiumPeriod'],['liabilityLimit'],['insuranceNote']];
 type InsuranceRecord = {answers:Answers;version:string;allowedFields?:string[]};
 type Props = {
   asset:{id:string;title:string}; subtitle?:string; section:'insurance'|'finance'|'accounting'; canUploadDocuments?:boolean; canDownload?:boolean;
@@ -131,11 +130,12 @@ function InsurancePaperworkDialog({asset,section,onClose,onSaved,share,canUpload
     return Boolean(next);
   }
   const fields = paperworkFields.insurance.flat();
-  const focusedTopic = share.field ? insuranceGroups.find(keys=>keys.includes(share.field!)) : undefined;
+  const topic=share.field ? insuranceTopic(share.field) : undefined;
+  const topicFields=share.field ? topic?.fields ?? [] : insuranceTopics.flatMap(item=>[...item.fields]);
   function fieldsForRecord(current:InsuranceRecord) {
     const allowed=actionFields(section,share.action).filter(key=>!current.allowedFields || current.allowedFields.includes(key));
-    return (focusedTopic ? [focusedTopic] : insuranceGroups).flatMap(keys=>keys.flatMap(key=>fields.filter(field=>
-      field.key===key && allowed.includes(key) && visibleQuestion(field,current.answers) && (!share.field || (allowed.includes(share.field) && focusedTopic?.includes(field.key))))));
+    return topicFields.flatMap(key=>fields.filter(field=>
+      field.key===key && allowed.includes(key) && visibleQuestion(field,current.answers)));
   }
   const visibleFields=record ? fieldsForRecord(record) : [];
   const editor=useRef<HTMLDivElement>(null);
@@ -144,12 +144,12 @@ function InsurancePaperworkDialog({asset,section,onClose,onSaved,share,canUpload
   const review=['Insurance status','Policy details','Group cover'].map(title=>insuranceReview(title,answers))
     .find(item=>item && editable.has(item.field));
   const missing=['insuranceStatus','listing','cover','agriculturalMotorLevel','insuranceInsurerName','insurancePolicyNumber','insuranceRenewalDate',
-    ...(liabilityOnly(answers) ? ['liabilityLimit'] : ['scheduledAmount','groupAllocation'])]
+    ...(liabilityOnly(answers) ? ['liabilityLimit'] : ['scheduledAmount','groupAllocation','basis'])]
     .find(key=>editable.has(key) && (!answers[key] || ['Unknown','To confirm'].includes(answers[key])));
   usePaperworkGuidance(editor,share.field || 'Insurance',review || missing ?
     {state:'partial',caption:'',field:missing,...review} : undefined,answers,busy || discard || Boolean(conflicts.length));
   return createPortal(<PaperworkCardContext.Provider value>
-    <LeadActionDialog className={cards.categoryDialog} title="How is this asset listed and covered?" assetTitle="Use the details from the policy schedule." onClose={exit} busy={busy || discard}
+    <LeadActionDialog className={cards.categoryDialog} title={topic?.label ?? "How is this asset listed and covered?"} assetTitle={topic ? asset.title : "Use the details from the policy schedule."} onClose={exit} busy={busy || discard}
     footer={record && <button type="button" data-paperwork-save className={styles.primaryButton} disabled={busy || Boolean(conflicts.length)} onClick={()=>void save()}>{busy ? 'Saving…' : 'Save'}</button>}>
     {followUp && <p role="status">{followUp}</p>}
     {conflicts.length>0 && record && <div role="group">{conflicts.map(key=><p key={key}>{fields.find(f=>f.key===key)?.label || key} · Saved: {initial.current[key] || 'Empty'} · Yours: {record.answers[key] || 'Empty'}</p>)}
@@ -160,7 +160,7 @@ function InsurancePaperworkDialog({asset,section,onClose,onSaved,share,canUpload
     {!record ? error ? <button type="button" onClick={() => setAttempt(attempt+1)}>Retry</button> : <p role="status"><span aria-hidden="true" className={ui.spinner} />Loading paperwork…</p> :
       <div ref={editor} data-finance-slide className={ui.editor}>{review && <p className={ui.reviewMessage} role="status">{review.review}</p>}<fieldset className={ui.fields} disabled={busy}>
         {share.field && permitted.length>0 && !visibleFields.length && <p>This detail is no longer available to edit.</p>}
-        {visibleFields.filter(field=>field.key!=='assetPremiumPeriod').map(field =>
+        {visibleFields.filter(field=>field.key!=='assetPremiumPeriod' && field.key!=='vatBasis').map(field =>
           <Fragment key={field.key}><template data-question={field.key}/><RegisterPaperworkField insurance={{answers:record.answers,change,coverTermSave:{
             save:raw=>save({coverTerms:raw}),error,
           }}} coverProfile={record.answers.coverProfile} pagedChoices key={field.key} field={field} value={record.answers[field.key] ?? ''} onChange={value => change(field.key,value)} /></Fragment>

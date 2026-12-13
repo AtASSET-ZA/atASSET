@@ -179,3 +179,4 @@ details[open] > .disclosureHeading .chevron { transform: rotate(-45deg); }
 .ownerBody .viewPanel { min-width: 0; align-self: start; }
 .ownerGallery > div { display: grid; grid-template-rows: minmax(0,1fr); }
 .ownerGallery .emptyStage:has(button) .ownerPlaceholder { padding-block: 3.5rem 1rem; }
+.insuranceRow { --asset-fact-label-width: min(13.75rem, 45%); }

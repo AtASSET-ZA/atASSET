@@ -214,9 +214,10 @@ export async function readPublicAssetShare(token: string): Promise<PublicAssetSh
       const asset = byId.get(id)!;
       const item = assetShareSnapshot(asset, includePhotos);
       const financeValue = row.lead_details?.audience === 'Financier' && row.display_options?.valuation !== false;
+      const insuranceValue = row.lead_details?.audience === 'Insurer' && row.lead_details.includeInsuranceAssetValue === true && row.display_options?.valuation !== false;
       const sharesReplacementPrice = financeValue && item.fieldRules?.replacement !== false && row.display_options?.replacementPrice !== false;
       if (specialist) return {assetId:id,title:item.title,fieldRules:item.fieldRules,serialNumber:item.serialNumber,yearModel:null,usage:'',condition:'',
-        valueExVat:financeValue ? item.valueExVat : null,
+        valueExVat:financeValue || insuranceValue ? item.valueExVat : null,
         replacementPriceExVat:sharesReplacementPrice ? item.replacementPriceExVat : null,
         ...(sharesReplacementPrice ? {sharesReplacementPrice:true} : {}),photoUrls:row.display_options?.mainPhotoOnly ? item.photoUrls.slice(0,1) : item.photoUrls,publicUrl:null};
       if (marketAssessments[id]) item.marketAssessment = marketAssessments[id];

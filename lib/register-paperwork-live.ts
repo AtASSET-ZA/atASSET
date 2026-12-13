@@ -10,7 +10,8 @@ import type {PoolClient} from 'pg';
 import {getAssetRegisterItemById,updateAssetRegisterItemStatusDetails,type UpdateAssetRegisterItemStatusDetailsInput} from './asset-register-db';
 import {getAssetAcquisitionDetails,saveAssetAcquisitionDetails} from './asset-lifecycle';
 import {withDatabaseClient} from './db';
-import type {Answers,PaperworkSection} from './register-paperwork';
+import {settlementChangeIssue} from './finance-repayments';
+import {PaperworkValidationError,type Answers,type PaperworkSection} from './register-paperwork';
 
 const financeKeys=['financierName','financeReferenceNumber','financeCurrentOutstandingExVat','financeOriginalAmountExVat','financeMonthlyPaymentExVat',
   'financeInterestRatePercent','financeTermMonths','financeBalloonPaymentExVat','financeNote'];
@@ -74,6 +75,10 @@ export async function livePaperwork(owner:string,id:string,section:PaperworkSect
 }
 
 export async function applyLivePaperwork(db:PoolClient,owner:string,id:string,section:PaperworkSection,previous:Answers,next:Answers,confirmedStatus=false) {
+  if (section==='finance') {
+    const issue=settlementChangeIssue(previous,next);
+    if (issue) throw new PaperworkValidationError(issue);
+  }
   const specs:Record<string,unknown>={};
   const patch:UpdateAssetRegisterItemStatusDetailsInput={assetId:id,specsJson:specs};
   function pair(key:string,value:unknown){specs[key]=value;specs[key.replace(/[A-Z]/g,c=>'_'+c.toLowerCase())]=value;}

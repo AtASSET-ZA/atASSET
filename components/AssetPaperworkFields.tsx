@@ -4,7 +4,7 @@ import { licenceExpiryNotice } from '../lib/licence-summary';
 import { licenceLabels, licenceHasDetails, licenceCanRenew, licenceShowsRegistration, parseLicenceStatus } from '../lib/licence-share-readiness';
 import { Fragment, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {TermsSwitch,type AssetVatBasis} from './asset-register/AssetVatPicker';
-import {type BalloonBasis, percentageBalloon, agreementEndFromTerm, resolvePayments, repaymentTermsEstimate, sameDatedBalance, localFinanceDay, type DatedPayment, type RepaymentData,type PaymentEdits,type FacilityStatementRevision, scheduleIssue, balloonSummary, financeMoney, formatFinanceDate, rand} from '../lib/finance-repayments';
+import {type BalloonBasis, percentageBalloon, agreementEndFromTerm, resolvePayments, repaymentTermsEstimate, sameDatedBalance, settlementChangeIssue, localFinanceDay, type DatedPayment, type RepaymentData,type PaymentEdits,type FacilityStatementRevision, scheduleIssue, balloonSummary, financeMoney, formatFinanceDate, rand} from '../lib/finance-repayments';
 import {depreciationStatus, depreciationStatusChoices, isNewFixedAssetDisposal} from '../lib/accounting-paperwork';
 import {financeAnswerText} from '../lib/secured-facilities';
 import PaperworkTaskHeader from './PaperworkTaskHeader';
@@ -1008,6 +1008,13 @@ function PaperworkEditor(props: EditorProps) {
     if (navigating.current || isSavingAssetStatus || (saveTopic==='Agreement terms' && incompleteBalloon)) return false;
     if (!securityOnly && ownerContext?.assetSavePending && (record.dirty || overrides)) return false;
     if (!securityChoice && editor.current?.querySelector<HTMLInputElement>('input:invalid')?.reportValidity() === false) return false;
+    if (section==='finance' && !securityOnly) {
+      const issue=settlementChangeIssue(record.saved,{...record.answers,...overrides});
+      if (issue) {
+        record.setError(issue);
+        return false;
+      }
+    }
     if (partner && !confirmed && record.dirtyKeys.includes('settled') && record.answers.settled && record.saved.financeStatus==='Financed') {
       setConfirmEvent({proceed:async()=>{setConfirmEvent(undefined);await navigate(destination,overrides,true,saveTopic);}});
       return false;
@@ -1132,7 +1139,7 @@ function PaperworkEditor(props: EditorProps) {
     const missing=keys.find(key=>!record.saved[key] || record.saved[key]==='Unknown');
     return {state:missing ? title==='Notes' ? 'optional' : 'deferred' : 'complete',
       caption:missing ? prompt : values.join(' · '),field:missing,
-      ...(review && granted.includes(review.field) ? review : undefined)};
+      ...(review && granted.includes(review.field) ? {...review,state:'partial' as const} : undefined)};
   }
   function currentDetail():SectionSummary|undefined {
     if (!openTopic || sectionBlocked) return;
@@ -1249,6 +1256,7 @@ function PaperworkEditor(props: EditorProps) {
       {confirmEvent && <SettlementConfirmation busy={busy} error={record.error}
         onClose={()=>setConfirmEvent(undefined)} onConfirm={()=>void confirmEvent.proceed()}/>}
       {settlementOpen && <SettlementConfirmation
+        agreementStart={record.answers.agreementStart}
         date={ownerPaperwork && !groupFinance ? settlementDate : undefined} onDate={setSettlementDate}
         group={groupFinance} busy={busy || Boolean(ownerContext?.assetSavePending)}
         error={record.error} onClose={()=>setSettlementOpen(false)}

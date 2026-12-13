@@ -840,6 +840,13 @@ test('pledges survive reopening, release independently, and start fresh when ple
       assert.equal((await read()).financeStatus,financeStatus);
     }
     await assert.rejects(save({financeCurrentOutstandingExVat:'200'},confirmed,'statement'),/statement date/);
+    confirmed=await save({agreementStart:'2024-01-01'},confirmed);
+    for (const action of [undefined,'settlement']) {
+      await assert.rejects(save({settled:'2099-01-01'},confirmed,action),/future/);
+      await assert.rejects(save({settled:'2023-12-31'},confirmed,action),/predates/);
+      assert.equal((await read()).financeStatus,'Financed');
+      assert.equal(asset.isFinanced,true);
+    }
     const statement=await save({financeCurrentOutstandingExVat:'0',balanceDate:'2025-01-02'},confirmed,'statement',
       {financeCurrentOutstandingExVat:'',balanceDate:''});
     assert.equal(asset.specsJson.financeCurrentOutstandingExVat,0);
@@ -903,6 +910,12 @@ test('a new confirmed settlement clears the active balance, while release only c
     await applyLivePaperwork({},'owner',id,'finance',prior,next);
     return next;
   };
+  await assert.rejects(run({settled:'2099-01-01'}),/future/);
+  await assert.rejects(run({settled:'2025-01-01',agreementStart:'2025-01-02'}),/predates/);
+  const paid={financeStatus:'Paid off',settled:'2025-01-01'};
+  await assert.rejects(applyLivePaperwork({},'owner',id,'finance',paid,{...paid,agreementStart:'2025-01-02'}),/predates/);
+  const legacy={...paid,settled:'2099-01-01'};
+  await applyLivePaperwork({},'owner',id,'finance',legacy,{...legacy,quote:'400'});
   await run({quote:'400',quoteExpiry:'2026-12-09',agreementEnd:'2027-02-02'});
   assert.equal((await run({released:'2026-11-30'})).pledged,'No');
   assert.equal(patches.length,0);

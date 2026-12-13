@@ -101,8 +101,12 @@ async function main() {
       await page.screenshot({path:path.join(output,`${view}-maintenance-actions.png`)});
       await clickText('Checklists');
       await page.waitForSelector('[aria-labelledby="maintenance-checklists-title"]');
+      assert.equal(await page.$eval('#maintenance-checklists-title',e=>e.textContent),'Choose a checklist');
+      assert.equal(await page.$eval('#maintenance-checklists-title + p',e=>e.textContent),'Test plough');
+      await page.screenshot({path:path.join(output,`${view}-categories.png`)});
+      await page.click('[data-category="checked"]');
       await page.waitForFunction(()=>document.body.textContent.includes('Frame and welds condition'));
-      assert.equal(await page.$eval('[id="maintenance-checklists-title"]',e=>e.textContent),'Test plough');
+      assert.equal(await page.$eval('#maintenance-checklists-title',e=>e.textContent),'Checks');
       await page.screenshot({path:path.join(output,`${view}-checklists.png`)});
       await clickText('+ Add item');await page.type('#checklist-item-name',`${view} safety task`);await clickText('Save item');
       await page.waitForFunction(t=>document.body.textContent.includes(t),{},`${view} safety task`);

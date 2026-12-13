@@ -13,6 +13,14 @@ import { checklistOptions, type MaintenanceIdentity } from '../lib/maintenance-c
 import styles from './MaintenanceChecklistBrowser.module.css';
 import ItemActionButton from './ItemActionButton';
 
+const categories = {
+  checked: { title: 'Checks', icon: 'M9 5H6a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3 M9 3h6v4H9z M8 14l3 3 5-6' },
+  serviced: { title: 'Service', icon: 'M21 5.5 17 9l-2-2 3.5-4A6 6 0 0 0 11 10L3 18a2.12 2.12 0 0 0 3 3l8-8a6 6 0 0 0 7-7.5Z' },
+  repaired: { title: 'Repairs', icon: 'm3 3 4 1 2 3-2 2-3-2z M8 8l4 4 M14 14l2-2 6 6-4 4-6-6z M10 14l-7 7 M13 9a5 5 0 0 1 6-6l-3 3 2 2 3-3a5 5 0 0 1-6 6' },
+} as const;
+type ChecklistMode = keyof typeof categories;
+const modes = Object.keys(categories) as ChecklistMode[];
+
 type ChecklistAsset = { id: string; title: string; serialNumber?: string; meta?: string; headerMeta?: string; selectedMethod?: string; maintenanceIdentity?: MaintenanceIdentity };
 
 export default function MaintenanceChecklistBrowser({ assets, initialAssetId, onClose, onStartWork, endpoint, pdfEndpoint, canEdit = true, canRemove = canEdit, canRecord = true, canSchedule = true }: {
@@ -32,7 +40,7 @@ export default function MaintenanceChecklistBrowser({ assets, initialAssetId, on
   const [search, setSearch] = useState('');
   const filteredAssets = assets.filter((item) => `${item.title} ${item.serialNumber ?? ''} ${item.meta ?? ''}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()));
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [mode, setMode] = useState<'checked' | 'serviced' | 'repaired'>('checked');
+  const [mode, setMode] = useState<ChecklistMode | null>(null);
   const asset = assets.find((item) => item.id === assetId) ?? null;
   const baseChecklist = useMaintenanceChecklist(asset);
   const saved = useAssetChecklistItems(asset?.id, endpoint);
@@ -49,14 +57,14 @@ export default function MaintenanceChecklistBrowser({ assets, initialAssetId, on
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const options = checklistOptions(checklist, mode).filter(item => mode !== 'repaired' || item.id.startsWith('asset_custom_'));
-  const selectedKeys = (['checked', 'serviced', 'repaired'] as const).flatMap(section => checklistOptions(checklist, section).filter(item => (section !== 'repaired' || item.id.startsWith('asset_custom_')) && selected.has(`${section}:${item.id}`)).map(item => `${section}:${item.id}`));
+  const options = !mode ? [] : checklistOptions(checklist, mode).filter(item => mode !== 'repaired' || item.id.startsWith('asset_custom_'));
+  const selectedKeys = modes.flatMap(section => checklistOptions(checklist, section).filter(item => (section !== 'repaired' || item.id.startsWith('asset_custom_')) && selected.has(`${section}:${item.id}`)).map(item => `${section}:${item.id}`));
   function toggleItem(key: string) {
     setSelected(current => { const next = new Set(current); if (next.has(key)) next.delete(key); else next.add(key); return next; });
   }
   async function saveItem(event: React.FormEvent) {
     event.preventDefault();
-    if (!asset || busy) return;
+    if (!asset || busy || !mode) return;
     setError(''); setNotice('');
     try {
       const input = validateAssetChecklistItem({ mode, label, description });
@@ -96,7 +104,7 @@ export default function MaintenanceChecklistBrowser({ assets, initialAssetId, on
     dialogRef.current?.focus();
     return () => { document.body.style.overflow = overflow; if (trigger?.isConnected) trigger.focus(); };
   }, []);
-  useEffect(() => { dialogRef.current?.focus(); }, [choosingAsset]);
+  useEffect(() => { dialogRef.current?.focus(); }, [choosingAsset, mode]);
 
   return <div className={`${styles.overlay} ${choosingAsset ? pickerStyles.overlay : ''}`} data-website-overlay onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) { if (editing) cancelEditor(); else onClose(); } }}>
     <section className={`${styles.dialog} ${choosingAsset ? pickerStyles.modal : dialogStyles.dialog}`} data-asset-choice-surface={choosingAsset ? 'true' : undefined} data-asset-choice-modal={choosingAsset ? 'true' : undefined} ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="maintenance-checklists-title" onKeyDown={(event) => {
@@ -107,7 +115,8 @@ export default function MaintenanceChecklistBrowser({ assets, initialAssetId, on
       if (event.shiftKey && (document.activeElement === first || document.activeElement === dialogRef.current)) { event.preventDefault(); last?.focus(); }
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
     }}>
-      <header className={styles.header} data-asset-choice-header={choosingAsset ? 'true' : undefined}><div><h2 id="maintenance-checklists-title">{choosingAsset ? 'Maintenance checklists' : asset?.title}</h2>{choosingAsset || asset?.headerMeta ? <p>{choosingAsset ? 'Choose an asset to download its maintenance checklist.' : asset?.headerMeta}</p> : null}</div><button type="button" className={dialogStyles.close} disabled={!!busy} onClick={() => editing ? cancelEditor() : onClose()} aria-label="Close maintenance checklists" data-modal-close="true">×</button></header>
+      <header className={styles.header} data-asset-choice-header={choosingAsset ? 'true' : undefined}><div><h2 id="maintenance-checklists-title">{choosingAsset ? 'Maintenance checklists' : mode ? categories[mode].title : 'Choose a checklist'}</h2>
+        <p>{choosingAsset ? 'Choose an asset to download its maintenance checklist.' : asset?.title}</p></div><button type="button" className={dialogStyles.close} disabled={!!busy} onClick={() => editing ? cancelEditor() : onClose()} aria-label="Close maintenance checklists" data-modal-close="true">×</button></header>
       {choosingAsset ? <>
         <div data-asset-choice-toolbar="true">
           <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search assets..." aria-label="Search assets or serial numbers" />
@@ -128,12 +137,18 @@ export default function MaintenanceChecklistBrowser({ assets, initialAssetId, on
           <button type="button" onClick={onClose}>Cancel</button>
         </footer>
       </> : <>
-      <div className={`${styles.body} ${dialogStyles.body}`}>
-        {asset ? <>
-          <div hidden={editing} className={styles.tabs} aria-label="Checklist type">
-            {([['checked', 'Checks', 'Inspect condition and safety.'], ['serviced', 'Service', 'Routine servicing and upkeep.'], ['repaired', 'Repairs', 'Fix faults or damage.']] as const).map(([value, title, description]) => <button key={value} type="button" data-tooltip={description} disabled={!!busy || editing} aria-pressed={mode === value} onClick={() => setMode(value)}>{title}</button>)}
-          </div>
-          <div hidden={editing} className={styles.sectionHeading}><span className={styles.hint} role="status">{selectedKeys.length} selected</span><div className={styles.toolbar}><button className={styles.addButton} type="button" disabled={!!busy || saved.loading || !!saved.error || editing || !options.length} onClick={() => setSelected(current => { const next = new Set(current); const all = options.every(item => current.has(`${mode}:${item.id}`)); options.forEach(item => all ? next.delete(`${mode}:${item.id}`) : next.add(`${mode}:${item.id}`)); return next; })}>{options.length > 0 && options.every(item => selected.has(`${mode}:${item.id}`)) ? 'Deselect all' : 'Select all'}</button>{canEdit && <button className={styles.addButton} type="button" disabled={!!busy || saved.loading || !!saved.error || editing} data-tooltip="Add a custom checklist task" onClick={() => openEditor(null)}>+ Add item</button>}</div></div>
+      <div key={mode ?? 'categories'} className={`${styles.body} ${dialogStyles.body}`}>
+        {!mode ? <div className={styles.categories}>
+          {modes.map(key => (
+            <button key={key} type="button" data-category={key} onClick={() => setMode(key)}>
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                <path d={categories[key].icon} />
+              </svg>
+              {categories[key].title}
+            </button>
+          ))}
+        </div> : asset ? <>
+          <div hidden={editing} className={styles.sectionHeading}><span className={styles.hint} role="status">{selectedKeys.length} selected{selectedKeys.some(key => !key.startsWith(`${mode}:`)) ? ' across checklists' : ''}</span><div className={styles.toolbar}><button className={styles.addButton} type="button" disabled={!!busy || saved.loading || !!saved.error || editing || !options.length} onClick={() => setSelected(current => { const next = new Set(current); const all = options.every(item => current.has(`${mode}:${item.id}`)); options.forEach(item => all ? next.delete(`${mode}:${item.id}`) : next.add(`${mode}:${item.id}`)); return next; })}>{options.length > 0 && options.every(item => selected.has(`${mode}:${item.id}`)) ? 'Deselect all' : 'Select all'}</button>{canEdit && <button className={styles.addButton} type="button" disabled={!!busy || saved.loading || !!saved.error || editing} data-tooltip="Add a custom checklist task" onClick={() => openEditor(null)}>+ Add item</button>}</div></div>
           {saved.loading ? <p role="status">Loading your saved items…</p> : null}
           {saved.error ? <div role="alert" className={styles.error}>{saved.error} <button type="button" onClick={saved.reload}>Try again</button></div> : null}
           {error ? <p role="alert" className={styles.error}>{error}</p> : null}
@@ -146,10 +161,17 @@ export default function MaintenanceChecklistBrowser({ assets, initialAssetId, on
             </>}
           </form> : null}
           <ul hidden={editing} className={styles.items}>{options.map(item => <li key={item.id} data-selected={selected.has(`${mode}:${item.id}`)}><label className={styles.itemLabel}><input type="checkbox" checked={selected.has(`${mode}:${item.id}`)} disabled={!!busy || editing} onChange={() => toggleItem(`${mode}:${item.id}`)} /><span className={styles.itemCopy}><strong>{item.label}</strong>{item.description ? <span className={styles.itemDescription}>{item.description}</span> : null}</span></label>{canRemove ? <div className={styles.rowActions}><ItemActionButton action="edit" name={item.label} disabled={!!busy || editing} onClick={() => openEditor(item)} /><ItemActionButton action="delete" name={item.label} disabled={!!busy || editing} onClick={() => openEditor(item, true)} /></div> : null}</li>)}</ul>
-          {!editing && !options.length && !saved.loading ? <p className={styles.empty}>No items yet. Add a task.</p> : null}
+          {!editing && !options.length && !saved.loading ? <p className={styles.empty}>No items yet.{canEdit ? ' Add a task.' : ''}</p> : null}
         </> : null}
       </div>
-      <footer className={styles.footer}>{editing ? <><button type="button" disabled={!!busy} onClick={cancelEditor}>Cancel</button><button type="submit" form="checklist-item-editor" data-primary-action className={deleting ? styles.danger : styles.primary} disabled={!!busy}>{busy ? 'Saving…' : deleting ? 'Delete' : target ? 'Save changes' : 'Save item'}</button></> : <>{canSchedule && <button type="button" disabled={!asset || !!busy || editing} data-tooltip="Schedule upcoming maintenance" onClick={() => asset && onStartWork(asset.id, 'upcoming')}>Schedule</button>}{canRecord && <button type="button" disabled={!asset || !!busy || editing} data-tooltip="Record completed maintenance" onClick={() => asset && onStartWork(asset.id, 'done')}>Record work</button>}<button className={styles.primary} data-primary-action type="button" disabled={!asset || !!busy || editing || saved.loading || !!saved.error || !selectedKeys.length} data-tooltip="Download selected tasks as a PDF checklist" onClick={downloadPdf}>{busy === 'pdf' ? 'Preparing PDF…' : 'Download PDF'}</button></>}</footer>
+      <footer className={styles.footer}>
+        {!mode ? <button type="button" onClick={onClose}>Cancel</button> : editing ? <><button type="button" disabled={!!busy} onClick={cancelEditor}>Cancel</button><button type="submit" form="checklist-item-editor" data-primary-action className={deleting ? styles.danger : styles.primary} disabled={!!busy}>{busy ? 'Saving…' : deleting ? 'Delete' : target ? 'Save changes' : 'Save item'}</button></> : <>
+          <button className={styles.back} type="button" disabled={!!busy} onClick={() => {
+            setMode(null);
+            setNotice('');
+            setError('');
+          }}>Back</button>
+          {canSchedule && <button type="button" disabled={!asset || !!busy || editing} data-tooltip="Schedule upcoming maintenance" onClick={() => asset && onStartWork(asset.id, 'upcoming')}>Schedule</button>}{canRecord && <button type="button" disabled={!asset || !!busy || editing} data-tooltip="Record completed maintenance" onClick={() => asset && onStartWork(asset.id, 'done')}>Record work</button>}<button className={styles.primary} data-primary-action type="button" disabled={!asset || !!busy || editing || saved.loading || !!saved.error || !selectedKeys.length} data-tooltip="Download selected tasks as a PDF checklist" onClick={downloadPdf}>{busy === 'pdf' ? 'Preparing PDF…' : 'Download PDF'}</button></>}</footer>
       </>}
     </section>
   </div>;

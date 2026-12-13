@@ -386,6 +386,13 @@ function repeatInterval(record: MaintenanceRecord): string {
   return `Every ${numberText(value)}${label === '%' ? '%' : ' ' + (value === 1 ? label.replace(/s$/, '') : label)}`;
 }
 
+function nextServiceSummary(record: MaintenanceRecord): string {
+  const interval = repeatInterval(record);
+  if (record.triggerType !== 'usage' || !interval || !record.recurringIntervalValue || record.currentUsage == null) return interval;
+  const next = Math.round((record.currentUsage + record.recurringIntervalValue) * 100) / 100;
+  return `${interval} · Next due at ${formatUsage(next, record.usageMetric ?? record.assetUsageMetric)}`;
+}
+
 function maintenanceDueCaption(record: MaintenanceRecord): string {
   return record.triggerType === 'date' ? 'Due Date' : 'Due Usage';
 }
@@ -1792,22 +1799,19 @@ export default function MaintenanceClient({
             </header>
             <div className={styles.modalDivider} />
             <div className={styles.deleteConfirmBody}>
-              <p id="maintenance-quick-clear-description">
-                This will record the {typeLabel(recordPendingQuickClear.maintenanceType).toLowerCase()} as completed today
-                {recordPendingQuickClear.triggerType === 'usage' && recordPendingQuickClear.currentUsage != null
-                  ? ` at ${formatUsage(recordPendingQuickClear.currentUsage, recordPendingQuickClear.usageMetric ?? recordPendingQuickClear.assetUsageMetric)}` : ''}.
-              </p>
-              <dl className={styles.completionReadings}>
+              <dl id="maintenance-quick-clear-description" className={styles.completionReadings}>
+                <div>
+                  <dt>{recordPendingQuickClear.triggerType === 'usage' ? 'Completed today at' : 'Completion date'}</dt>
+                  <dd>{recordPendingQuickClear.triggerType === 'date' ? 'Today'
+                    : recordPendingQuickClear.currentUsage == null ? 'Not recorded'
+                    : formatUsage(recordPendingQuickClear.currentUsage, recordPendingQuickClear.usageMetric ?? recordPendingQuickClear.assetUsageMetric)}</dd>
+                </div>
                 <div><dt>Scheduled for</dt><dd>{maintenanceDueValue(recordPendingQuickClear)}</dd></div>
-                {recordPendingQuickClear.triggerType === 'usage' && <div>
-                  <dt>Saved reading</dt>
-                  <dd>{recordPendingQuickClear.currentUsage == null ? 'Not recorded' : formatUsage(recordPendingQuickClear.currentUsage, recordPendingQuickClear.usageMetric ?? recordPendingQuickClear.assetUsageMetric)}</dd>
-                </div>}
               </dl>
               {recordPendingQuickClear.recurringEnabled && <label className={styles.repeatChoice}>
                 <span>
-                  <strong>Schedule the next {typeLabel(recordPendingQuickClear.maintenanceType).toLowerCase()}</strong>
-                  <small>{scheduleNext ? repeatInterval(recordPendingQuickClear) : 'No further reminders will be scheduled.'}</small>
+                  <strong>Schedule next {typeLabel(recordPendingQuickClear.maintenanceType).toLowerCase()}</strong>
+                  <small>{scheduleNext ? nextServiceSummary(recordPendingQuickClear) : 'No further reminders will be scheduled.'}</small>
                 </span>
                 <input type="checkbox" role="switch" checked={scheduleNext} disabled={busyCompleteId === recordPendingQuickClear.id} onChange={(event) => setScheduleNext(event.target.checked)} />
               </label>}

@@ -1,0 +1,112 @@
+.dialog[role="dialog"] {
+  /* Keep a scannable minimum size when the website canvas is zoomed out. */
+  --qr-unit: max(1rem, calc(.85rem / var(--website-scale, 1)));
+  font-size: var(--qr-unit);
+  position: relative;
+  box-sizing: border-box;
+  width: min(var(--website-dialog-reference-width, 100%), 50em);
+  max-width: 100%;
+  max-height: calc(var(--website-visible-height, 100dvh) - 3em);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: clamp(1.125em, 4%, 2em);
+  border-radius: 1.55em;
+  background: var(--app-surface, #fff);
+  color: var(--app-text, #0b3425);
+  box-shadow: 0 24px 70px rgb(7 25 20 / 24%);
+  container-type: inline-size;
+}
+
+.header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 2.75em;
+  align-items: start;
+  gap: 1em;
+  padding-bottom: 1.25em;
+  border-bottom: 1px solid var(--app-line, #d4ded9);
+  overflow-wrap: anywhere;
+}
+
+.header h3 {
+  margin: 0;
+  font-size: clamp(1.35em, 4.5cqi, 1.9em);
+  font-weight: 800;
+  letter-spacing: -.035em;
+  line-height: 1.2;
+}
+
+.header p {
+  margin: .4em 0 0;
+  font-size: 1em;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.body {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  gap: 6%;
+  align-items: center;
+  padding-top: 1.75em;
+}
+
+.preview {
+  width: 100%;
+  max-width: 17.5em;
+  justify-self: center;
+  text-align: center;
+}
+
+.actions {
+  display: grid;
+  gap: 1em;
+}
+
+.actions button {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 1em;
+  min-height: 3.55em;
+  padding: .65em;
+  border: 1px solid var(--app-border, #8aa69a);
+  border-radius: .8em;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 1.125em;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.actions svg {
+  width: 1.3em;
+  height: 1.3em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.actions span { min-width: 8.5em; text-align: left; }
+.actions button:hover:enabled { background: var(--app-surface-soft, #eff7f3); }
+.actions .print { color: #fff; background: #06452e; border-color: #06452e; }
+.actions .print:hover:enabled { background: #095d40; }
+.actions button:focus-visible { outline: 3px solid #309b79; outline-offset: 3px; }
+.actions button:disabled { opacity: .5; cursor: default; }
+
+@container (max-width: 34em) {
+  .header { padding-bottom: .875em; gap: .5em; }
+  .header p { font-size: .9em; }
+  .body { grid-template-columns: 1fr; gap: 1em; padding-top: 1em; }
+  .preview { max-width: clamp(12em, calc(var(--website-visible-height, 100dvh) * .29), 14em); }
+  .actions { gap: .625em; }
+  .actions button { min-height: 3.25em; font-size: 1em; gap: .75em; }
+}
+
+/* The shared close button has a fixed size in rem. Match the dialog's minimum scale. */
+.header button[data-modal-close] {
+  transform-origin: top left;
+  transform: scale(max(1, calc(.85 / var(--website-scale, 1))));
+}

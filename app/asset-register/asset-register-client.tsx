@@ -142,7 +142,7 @@ import AssetFilterDialog, { ActiveAssetFilters, replaceFilterGroup, type FilterG
 import BusinessDirectoryTools from '../../components/business-network/BusinessDirectoryTools';
 import directoryStyles from '../../components/business-network/PartnerDirectory.module.css';
 import BusinessSharePreview from '../../components/business-network/BusinessSharePreview';
-import QrCodePreview from '../../components/QrCodePreview';
+import AssetQrDialog from '../../components/AssetQrDialog';
 import { resolveAssetUsage, averageUsageMetric, confirmedAssetUsage } from '../../lib/asset-usage';
 
 import { websiteLogicalRect, websiteVisibleViewport, currentWebsiteScale, WEBSITE_DESIGN_WIDTH } from '../../lib/website-canvas';
@@ -2148,15 +2148,6 @@ function QuoteMachineIcon({ className }: IconProps) {
   );
 }
 
-function CopyIcon({ className }: IconProps) {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={className} aria-hidden="true">
-      <rect x="9" y="9" width="11" height="11" rx="2" />
-      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-    </svg>
-  );
-}
-
 function QrIcon({ className }: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={className} aria-hidden="true">
@@ -2222,16 +2213,6 @@ function ProjectionIcon({ kind }: { kind: string }) {
     value: 'M3 17 9 11l4 4 8-8 M14 7h7v7',
   };
   return <span className={styles.projectionIcon} data-kind={kind} aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d={paths[kind] ?? paths.value} /></svg></span>;
-}
-
-function PrintIcon({ className }: IconProps) {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={className} aria-hidden="true">
-      <path d="M7 8V3h10v5" />
-      <path d="M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2" />
-      <path d="M7 14h10v7H7z" />
-    </svg>
-  );
 }
 
 function StoreIcon({ className }: IconProps) {
@@ -21489,54 +21470,17 @@ export default function AssetRegisterClient({
         <div className={`${styles.modalOverlay} ${styles.subModalOverlay}`} data-website-overlay data-account-asset-modal>
           <div className={styles.modalBackdrop} data-website-overlay onClick={closeQrDialog} />
 
-          <div className={`${styles.modalCard} ${styles.qrModal} ${styles.managementAccountModal} ${accountStyles.modalTheme}`} role="dialog" aria-modal="true" aria-labelledby="asset-qr-title">
-            <div className={`${styles.modalHeader} ${styles.qrModalHeader}`}>
-              <div className={styles.modalHeaderText}>
-                <h3 id="asset-qr-title">{activeAsset.title}</h3>
-                <p>Use this permanent QR for scan access. Public QR scans always ask for the farm PIN.</p>
-              </div>
-
-              <button type="button" className={`${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`} onClick={closeQrDialog} aria-label="Close QR code" data-modal-close="true">
-                <span aria-hidden="true">×</span>
-              </button>
-            </div>
-
-            <div className={`${styles.modalScrollBody} ${styles.qrModalScrollBody}`}>
-              <div className={styles.qrModalBody}>
-                <div className={styles.qrPreviewCard}>
-                  <span className={styles.qrPreviewEyebrow}>Permanent asset QR</span>
-                  <div className={styles.qrPreviewFrame}>
-                    {activeAsset.publicAssetCode ? (
-                      <QrCodePreview branded value={buildAssetScanUrl(activeAsset)} label={`QR code for ${activeAsset.title}`} />
-                    ) : (
-                      <p className={styles.qrPreviewFallback}>QR artwork is not ready for this asset yet.</p>
-                    )}
-                  </div>
-                </div>
-
-                <div className={styles.qrPrimaryActionsCard}>
-                  <button
-                    type="button"
-                    className={`${styles.qrPrimaryActionButton} ${copiedScanLinkAssetId === activeAsset.id ? styles.qrCopiedButton : ''}`}
-                    onClick={() => void handleCopyScanLink(activeAsset)}
-                  >
-                    <CopyIcon className={styles.buttonIcon} />
-                    <span>{copiedScanLinkAssetId === activeAsset.id ? 'Copied' : 'Copy scan link'}</span>
-                  </button>
-
-                  <button type="button" className={styles.qrPrimaryActionButton} onClick={() => handlePrintQrSheet(activeAsset)}>
-                    <PrintIcon className={styles.buttonIcon} />
-                    <span>Print QR label</span>
-                  </button>
-
-                  <button type="button" className={styles.qrPrimaryActionButton} onClick={() => void handleDownloadQr(activeAsset)}>
-                    <QrIcon className={styles.buttonIcon} />
-                    <span>Download QR</span>
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
+          <AssetQrDialog
+            titleId="asset-qr-title"
+            kind="asset"
+            title={activeAsset.title}
+            value={activeAsset.publicAssetCode ? buildAssetScanUrl(activeAsset) : null}
+            copied={copiedScanLinkAssetId === activeAsset.id}
+            onClose={closeQrDialog}
+            onPrint={() => handlePrintQrSheet(activeAsset)}
+            onDownload={() => void handleDownloadQr(activeAsset)}
+            onCopy={() => void handleCopyScanLink(activeAsset)}
+          />
         </div>
       ) : null}
 

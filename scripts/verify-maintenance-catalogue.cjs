@@ -54,9 +54,14 @@ async function main() {
       // Later stages must stay hidden until the current stage is complete.
       assert.equal(await page.$('input[aria-label="Completion date"]'), null);
       assert.equal(await page.$('input[placeholder="Name of person who checked the asset"]'), null);
-      await clickText('Next');
-      await page.waitForSelector('[role="alert"]');
+      const nextButton = 'footer button[type="submit"]';
+      assert.ok(await page.$eval(nextButton, e => e.disabled && Number(getComputedStyle(e).opacity) < .5));
+      await page.click(nextButton);
       assert.equal(await page.$('input[aria-label="Completion date"]'), null);
+      await clickText('Frame and welds condition');
+      assert.ok(await page.$eval(nextButton, e => !e.disabled && Number(getComputedStyle(e).opacity) === 1));
+      await clickText('Frame and welds condition');
+      assert.ok(await page.$eval(nextButton, e => e.disabled));
       await clickText('Frame and welds condition');
       await clickText('Next');
       await page.waitForSelector('input[aria-label="Completion date"]');

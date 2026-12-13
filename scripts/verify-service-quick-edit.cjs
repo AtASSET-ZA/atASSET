@@ -103,10 +103,29 @@ export default function Page(){const [step,setStep]=useState('timing'),[result,s
       }
       await page.mouse.move(0, 0);
       assert.equal(await page.$eval(workButton, button => getComputedStyle(button.parentElement).boxShadow), 'none');
+      async function checkEditor() {
+        await page.waitForFunction(()=>document.activeElement?.closest('[data-keyboard-flow]') !== null);
+        assert.ok(await page.evaluate(()=>{
+          const dialog=document.querySelector('[role=dialog]');
+          const editor=dialog.querySelector('[data-keyboard-flow]');
+          const blurred = node => node.inert && getComputedStyle(node).filter.includes('blur');
+          return !editor.closest('[inert]') && getComputedStyle(editor).filter==='none'
+            && blurred(dialog.querySelector('header')) && blurred(dialog.querySelector('footer'))
+            && blurred(dialog.querySelectorAll('button[aria-pressed]')[1].closest('[inert]'))
+            && dialog.querySelector('footer button[type=submit]').disabled;
+        }));
+      }
       const original=await page.$eval('button[data-action=edit]',e=>e.getAttribute('aria-label').slice(5));
+      await page.click('button[data-action=edit]');
+      await checkEditor();
+      await page.keyboard.press('Escape');
+      await page.waitForSelector('[data-keyboard-flow]',{hidden:true});
+      assert.ok(await page.$eval('footer button[type=submit]', e=>e.disabled && !e.closest('[inert]')));
       await page.click('button[data-action=edit]');await fill('input[aria-label="Work item name"]','Renamed work');await click('Save');
       await page.waitForSelector('button[aria-label="Edit Renamed work"]');
-      await page.click('button[aria-label="Add parts to Renamed work"]');await page.select('select[aria-label="Choose saved part"]','saved');
+      await page.click('button[aria-label="Add parts to Renamed work"]');
+      await checkEditor();
+      await page.select('select[aria-label="Choose saved part"]','saved');
       await fill('input[aria-label="Part name"]','Gasket');await fill('input[aria-label="Part number"]','G-123');await fill('input[aria-label="Part brand"]','OEM');const saveBox='[data-keyboard-flow] input[type=checkbox]';
       assert.ok(await page.$eval(saveBox,e=>e.checked));
       await click('+ Add another');

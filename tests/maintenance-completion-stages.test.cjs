@@ -9,10 +9,11 @@ function check(stage, overrides = {}) {
   const context = { workEditor: null, selectedItems: [], customItems: [], ownItem: '', notes: '', completedAt: '2026-09-01', today: '2026-09-16', actionName: 'service', completedUsage: '', requiresUsageReading: false, unit: 'hours', standalone: false, isSeparateCompletion: false, record: { currentUsage: 100 }, mode: 'serviced', inHouse: false, company: '', mechanic: '', copy: { companyLabel: 'Company', mechanicLabel: 'Mechanic' }, asksRecurrence: false, continueSchedule: null, ...overrides };
   return new Function(...Object.keys(context), code + ';return stageError(' + stage + ')')(...Object.values(context));
 }
-test('work stage requires completed items, custom work or notes', () => {
+test('work stage requires a selected checklist or custom item', () => {
   assert.ok(check(1));
-  for (const value of [{ selectedItems: ['Oil'] }, { customItems: ['Hose'], selectedItems: ['Hose'] }, { ownItem: 'Belt' }, { notes: 'Repaired leak' }]) assert.equal(check(1, value), '');
-  assert.ok(check(1, { notes: '  ', ownItem: ' ' }));
+  for (const value of [{ selectedItems: ['Oil'] }, { customItems: ['Hose'], selectedItems: ['Hose'] }]) assert.equal(check(1, value), '');
+  assert.ok(check(1, { notes: 'Repaired leak' }));
+  assert.ok(check(1, { ownItem: 'Belt' }));
   assert.ok(check(1, { customItems: ['Hose'], selectedItems: [] }));
   assert.match(check(1, { selectedItems: ['Oil'], workEditor: 'oil:edit' }), /close the item editor/);
 });

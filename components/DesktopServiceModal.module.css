@@ -192,12 +192,26 @@
   line-height: 1.45;
 }
 
-.section {
-  padding: 19px;
-  border: 1px solid var(--app-line, #dbe6e3);
-  border-radius: 20px;
-  background: var(--app-surface, #fff);
+.section { min-width: 0; }
+.workHeading, .workHeading > div {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  flex-wrap: wrap;
 }
+.workHeading { justify-content: space-between; margin-bottom: .75rem; }
+.workHeading span { font-size: .9rem; font-weight: 650; color: var(--app-muted, #415758); }
+.workHeading button {
+  background: transparent;
+  border: 0;
+  border-left: 1px solid var(--app-line, #cedad5);
+  color: var(--app-success, #10623c);
+  padding: .35rem 0 .35rem .8rem;
+  font: inherit;
+  font-weight: 750;
+  cursor: pointer;
+}
+.workHeading button:disabled { opacity: .6; cursor: default; }
 
 .sectionHeading {
   display: grid;
@@ -208,11 +222,12 @@
 }
 
 
+.workHeading h3,
 .sectionHeading h3 {
   margin: 1px 0 3px;
   color: var(--app-text, #14362e);
   font-family: var(--font-heading, 'Montserrat'), var(--font-body, 'Inter'), sans-serif;
-  font-size: 1rem;
+  font-size: 1.15rem;
   font-weight: 780;
   letter-spacing: -.015em;
 }
@@ -232,6 +247,8 @@
 }
 
 .field {
+  min-width: 0;
+  --typing-input-fill: var(--app-surface, #fff);
   display: grid;
   gap: 7px;
   color: var(--app-text, #294b43);
@@ -241,12 +258,6 @@
 
 .field > span small {
   color: var(--app-muted, #7c8e89);
-  font-weight: 650;
-}
-
-.fieldHint {
-  color: var(--app-muted, #71837d);
-  font-size: 11px;
   font-weight: 650;
 }
 
@@ -289,6 +300,8 @@
   position: relative;
 }
 
+.fieldGrid .field input { min-height: 3.2rem; font-weight: 620; }
+
 .usageInput input {
   padding-right: 68px;
 }
@@ -304,18 +317,16 @@
 
 .checklist {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 9px;
+  grid-template-columns: minmax(0,1fr);
+  border: 1px solid var(--app-line, #bed0c8);
+  border-radius: .9rem;
 }
-
-.cancelButton + .checklist {
-  margin-top: .75rem;
-}
-
-.checklist + .field {
-  margin-top: 1.25rem;
-  gap: .6rem;
-}
+.checklist:empty { display: none; }
+.workRow { min-width: 0; }
+.workRow + .workRow { border-top: 1px solid var(--app-line, #bed0c8); }
+.workRow:first-child .workRowMain { border-radius: .9rem .9rem 0 0; }
+.workRow:last-child .workRowMain { border-bottom-left-radius: .9rem; border-bottom-right-radius: .9rem; }
+.workRow[data-selected="true"] .workRowMain { background: var(--app-success-soft, #eaf7ed); }
 
 .checkOption,
 .checkOptionSelected {
@@ -323,8 +334,8 @@
   grid-template-columns: 24px minmax(0, 1fr);
   gap: 10px;
   align-items: center;
-  min-height: 68px;
-  padding: 12px;
+  min-height: 3rem;
+  padding: .55rem 1rem;
   border: 1px solid var(--app-accent, #d6e2df);
   border-radius: 14px;
   background: var(--app-surface, #fbfdfc);
@@ -458,7 +469,6 @@
   :global(:where(html:not(:has([data-website-canvas])))) .header { padding: 18px; }
   :global(:where(html:not(:has([data-website-canvas])))) .header p { max-width: 76vw; }
   :global(:where(html:not(:has([data-website-canvas])))) .body { padding: 16px; }
-  :global(:where(html:not(:has([data-website-canvas])))) .section { padding: 15px; }
   :global(:where(html:not(:has([data-website-canvas])))) .fieldGrid, :global(:where(html:not(:has([data-website-canvas])))) .checklist, :global(:where(html:not(:has([data-website-canvas])))) .choiceComparison { grid-template-columns: 1fr; }
   :global(:where(html:not(:has([data-website-canvas])))) .sectionHeading { grid-template-columns: minmax(0, 1fr); }
   :global(:where(html:not(:has([data-website-canvas])))) .footer { padding: 14px 16px; }
@@ -537,14 +547,44 @@
 .dealerChoiceOverlay .saveChoices { grid-template-columns: 1fr; }
 @media (max-width: 600px) { :global(:where(html:not(:has([data-website-canvas])))) .saveChoices { grid-template-columns: 1fr; } }
 
-.customWork { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .75rem; padding: 1rem; margin-bottom: 1rem; border: 1px solid var(--app-line, #bcdcca); border-radius: 1rem; background: var(--app-surface, #f3faf6); }
+.customWork { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .75rem; margin-top: 1.15rem; }
 .customWork > label { flex: 1 1 20rem; }
 .customWork > button { padding: .8rem 1rem; }
-.customWorkList { flex: 1 0 100%; margin: 0; padding: 0; list-style: none; display: grid; gap: .5rem; }
-.customWorkList li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .65rem .85rem; border: 1px solid var(--app-line, #d0e4d8); border-radius: .65rem; background: var(--app-surface, white); overflow-wrap: anywhere; }
-.customWorkList button { border: 0; background: transparent; color: var(--app-danger, #7b3933); font-size: 1.3rem; cursor: pointer; }
-.inHouseChoice { grid-column: 1 / -1; display: flex; align-items: center; gap: .65rem; color: var(--app-text, #14553f); font-weight: 650; }
-.inHouseChoice input { width: 1.15rem; height: 1.15rem; accent-color: #197454; }
+.workNotes { margin-top: 1rem; }
+.workNotes summary { width: fit-content; cursor: pointer; font-size: .9rem; font-weight: 700; }
+.workNotes textarea { margin-top: .65rem; }
+.providerChoices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0,1fr));
+  gap: 14px;
+  margin-bottom: 1rem;
+}
+.providerChoices label {
+  display: flex;
+  align-items: center;
+  gap: .7rem;
+  min-height: 3rem;
+  padding: .55rem 1rem;
+  border: 1px solid var(--app-line, #bed0c8);
+  border-radius: .8rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+.providerChoices label:has(:checked) {
+  background: var(--app-success-soft, #eaf7ed);
+  border-color: var(--app-success, #14734c);
+}
+.providerChoices input {
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+  flex: none;
+  accent-color: var(--app-success, #14734c);
+}
+.footer .cancelButton:first-child:not(:only-child) {
+  --app-info-soft: var(--app-success-soft, #e1f2e8);
+  --app-info-line: var(--app-success-line, #8cbaaa);
+}
 
 /* One visual language for the schedule decision and completed-work form. */
 .saveChoiceModal.saveChoiceModal.saveChoiceModal { place-self: center; width: min(58rem, var(--website-dialog-reference-width, 100%), calc(var(--website-visible-width, 100vw) - 2rem)) !important; }
@@ -552,16 +592,18 @@
 .saveChoiceModal .saveChoices button { background: var(--app-info-soft, #f5f8fb); border-color: var(--app-info-line, #d4e0ed); }
 .saveChoiceModal .saveChoices button:hover { background: var(--app-surface-soft, #edf6f1); border-color: var(--app-line, #8cbaa5); }
 .saveChoiceModal .scheduleSummary { padding: 0 0 1rem; border: 0; border-bottom: 1px solid var(--app-line, #dce7e1); border-radius: 0; background: transparent; }
-.completionModal.completionModal { width: min(64rem, var(--website-dialog-reference-width, 100%)); max-height: calc(var(--website-visible-height, 100dvh) - 3rem); border-radius: 1.55rem; background: var(--app-surface, #fff); }
-.completionModal .header { padding: 2rem; align-items: start; gap: 1.5rem; }
+.completionModal.completionModal { width: min(64rem, var(--website-dialog-reference-width, 100%), calc(var(--website-visible-width, 100vw) - 3.5rem)); max-height: calc(var(--website-visible-height, 100dvh) - 3rem); border-radius: 1.55rem; background: var(--app-surface, #fff); }
+.completionModal .header { padding: 1.5rem 2rem 1.2rem; align-items: start; gap: 1.5rem; }
 .completionModal .header h2 { font-size: 2rem; line-height: 1.15; font-weight: 850; letter-spacing: -.035em; }
-.completionModal .header p { font-size: .88rem; line-height: 1.5; margin-top: .5rem; }
+.completionModal .header p { font-size: .95rem; line-height: 1.35; margin-top: .35rem; }
+.completionModal .header h2 + p { font-size: 1.1rem; font-weight: 700; color: var(--app-text, #253b37); }
 .squareClose.squareClose { width: 2.75rem; height: 2.75rem; border-radius: .65rem; }
-.completionModal .body { padding: 1.5rem 2rem; gap: 1.25rem; scrollbar-width: thin; scrollbar-color: #8bad9d #f0f6f3; scrollbar-gutter: stable; overscroll-behavior: contain; }
+.completionModal .body { padding: 1.5rem 2rem; gap: 1.25rem; scrollbar-width: thin; scrollbar-color: #8bad9d #f0f6f3; scrollbar-gutter: auto; overscroll-behavior: contain; }
 .completionModal .body::-webkit-scrollbar { width: 10px; }
 .completionModal .body::-webkit-scrollbar-thumb { background: var(--app-surface-soft, #8bad9d); border: 2px solid var(--app-line, #f0f6f3); border-radius: 8px; }
-.completionModal .section { padding: 1.4rem; border-radius: 1.1rem; }
+
 .completionModal .sectionHeading { margin-bottom: 1.1rem; }
+.completionModal .footer .submitButton { box-shadow: none; }
 .completionModal .infoBanner { padding: 1.1rem 1.25rem; gap: .45rem; border-radius: 1rem; }
 .completionModal .footer { padding: 1.1rem 2rem 1.5rem; gap: .75rem; }
 .completionModal .footer button { min-height: 3rem; border-radius: .85rem; font-size: .9rem; }
@@ -582,7 +624,7 @@
   :global(:where(html:not(:has([data-website-canvas])))) .completionModal .header { padding: 1.25rem; }
   :global(:where(html:not(:has([data-website-canvas])))) .completionModal .header h2 { font-size: 1.5rem; }
   :global(:where(html:not(:has([data-website-canvas])))) .completionModal .body { padding: 1rem; }
-  :global(:where(html:not(:has([data-website-canvas])))) .completionModal .section { padding: 1rem; }
+
   :global(:where(html:not(:has([data-website-canvas])))) .recurrenceChoice > div { grid-template-columns: minmax(0,1fr); }
   :global(:where(html:not(:has([data-website-canvas])))) .completionModal .footer { padding: 1rem; flex-wrap: wrap; }
   :global(:where(html:not(:has([data-website-canvas])))) .completionModal .footer .submitButton { flex-basis: 100%; }
@@ -610,12 +652,34 @@
 .body[tabindex] { outline: none; }
 
 /* Quick edits share the checklist action icons; details stay beneath the name. */
-.workRow { min-width:0; border:1px solid var(--app-line, #d6e2df); border-radius:14px; background:var(--app-surface, #fff); overflow:hidden; }
 .workRowMain { display:flex; align-items:center; min-width:0; }
-.workRowMain > button { flex:1; min-width:0; border:0; border-radius:0; align-self:stretch; box-shadow:none; }
-.workActions { display:flex; align-items:center; gap:.3rem; padding:.4rem; flex-shrink:0; }
-.partsAction { display:inline-flex; align-items:center; justify-content:center; width:2.75rem; height:2.75rem; padding:0; border:1px solid transparent; border-radius:.65rem; background:#e8f6ee; color:#187348; cursor:pointer; }
-.partsAction:hover { background:#d3eddf; border-color:#9acfb0; }
+.workRowMain > button { flex:1; min-width:0; border:0; border-radius:inherit; align-self:stretch; box-shadow:none; background:transparent; }
+.workActions { display:flex; align-items:center; gap:.45rem; padding:.35rem .65rem .35rem 0; flex-shrink:0; }
+.workActions [data-action="edit"] {
+  --app-info: var(--app-success, #146142);
+  --app-info-line: var(--app-success-line, #9fc8b7);
+  --app-info-soft: var(--app-surface, #fff);
+}
+.workRow .workActions button[data-action="edit"], .partsAction {
+  color: var(--app-success, #146142);
+  border: 1px solid var(--app-success-line, #9fc8b7);
+  background: var(--app-surface, #fff);
+}
+.partsAction {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:.35rem;
+  height:2.75rem;
+  padding:0 .75rem;
+  border-radius:.65rem;
+  background:var(--app-success-soft, #e8f6ee);
+  font:inherit;
+  font-size:.9rem;
+  font-weight:700;
+  cursor:pointer;
+}
+.partsAction:hover { background:var(--app-surface, #fff); border-color:var(--app-success, #187348); }
 .partsAction svg { width:1.25rem; height:1.25rem; }
 .partsAction:focus-visible { outline:2px solid currentColor; outline-offset:2px; }
 .workEditor { display:grid; gap:.8rem; padding:1rem; border-top:1px solid var(--app-line, #d6e2df); background:var(--app-surface-soft, #f5faf7); }
@@ -627,7 +691,15 @@
 .attachedParts li { display:flex; align-items:center; justify-content:space-between; gap:.75rem; min-width:0; }
 .attachedParts li > span { min-width:0; overflow-wrap:anywhere; }
 .attachedParts small { display:block; margin-top:.2rem; color:var(--app-muted, #607168); }
-.checklist:has(.workRow) { grid-template-columns:1fr; }
+@media (max-width: 600px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .providerChoices { grid-template-columns: minmax(0,1fr); gap:.5rem; }
+  :global(:where(html:not(:has([data-website-canvas])))) .workRowMain { flex-wrap: wrap; }
+  :global(:where(html:not(:has([data-website-canvas])))) .workRowMain > button { flex-basis: 10rem; padding: .65rem; }
+  :global(:where(html:not(:has([data-website-canvas])))) .workActions { margin-left: auto; }
+  :global(:where(html:not(:has([data-website-canvas])))) .workHeading { gap: .4rem; }
+  :global(:where(html:not(:has([data-website-canvas])))) .workHeading > div { width:100%; justify-content:space-between; }
+  :global(:where(html:not(:has([data-website-canvas])))) .footer { flex-wrap: wrap; }
+}
 
 .saveChoiceModal .scheduleSummary > small {
   color: var(--app-text, #123f35);

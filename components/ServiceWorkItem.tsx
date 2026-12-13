@@ -26,7 +26,7 @@ export default function ServiceWorkItem({ itemKey, value, description, selected,
     onChange({ ...value, parts: [...value.parts, next] });
     setPart({ name: '', partNumber: '', brand: '' }); setError('');
   }
-  return <div className={styles.workRow}>
+  return <div className={styles.workRow} data-selected={selected}>
     <div className={styles.workRowMain}>
       <button type="button" className={selected ? styles.checkOptionSelected : styles.checkOption} onClick={onToggle} aria-pressed={selected} disabled={busy}>
         <span className={styles.checkbox} aria-hidden="true">{selected ? <svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" strokeWidth="2" d="m5 12 4 4L19 7" /></svg> : null}</span>
@@ -38,6 +38,7 @@ export default function ServiceWorkItem({ itemKey, value, description, selected,
         <ItemActionButton action="edit" name={value.label} disabled={busy} onClick={() => { setName(value.label); setError(''); setEditor(editing ? null : `${itemKey}:edit`); }} />
         <button type="button" className={styles.partsAction} aria-label={`Add parts to ${value.label}`} data-tooltip="Parts Used" aria-expanded={adding} disabled={busy} onClick={() => { setError(''); setEditor(adding ? null : `${itemKey}:parts`); }}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5Zm-9 5v9l9 5 9-5V8M12 13v9M7.5 5.5l9 5" /></svg>
+          Parts
         </button>
         {onRemove ? <ItemActionButton action="delete" name={value.label} disabled={busy} onClick={onRemove} /> : null}
       </div>

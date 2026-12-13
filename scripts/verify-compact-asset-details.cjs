@@ -1523,6 +1523,28 @@ async function click(page, text) {
     for (const label of ['What does this agreement cover?','Pledged as security?',
       'What is this asset used as security for?','Amount secured by this asset']) assert.ok(visitedFinance.has(label),label);
     console.log('PASS finance section navigation, mobile layout, separate notes and documents, and option captions');
+    Object.assign(financeAnswers,{securityAmountBasis:'Amount stated',securityPurpose:'This asset’s finance agreement'});
+    for (const [width,height] of [[1920,870],[1366,768],[390,844]]) {
+      await page.setViewport({width,height});
+      await openPaperwork('finance');
+      await openSectionTile(page,'Security');
+      await page.waitForSelector('fieldset[aria-label="Security"] input[placeholder="DD/MM/YYYY"]',{visible:true});
+      await checkPaperworkScroll(page,financeDialog);
+      if (width===390) continue;
+      const layout=await page.$eval('fieldset[aria-label="Security"]',form=>{
+        const body=form.closest('[class*="pagedBody"]');
+        const rows=new Map();
+        for (const field of form.children) {
+          if (!field.offsetHeight || field.tagName==='LEGEND') continue;
+          const top=field.offsetTop;
+          rows.set(top,[...(rows.get(top) || []),field.previousElementSibling?.dataset.question]);
+        }
+        return {rows:[...rows.values()],fits:body.scrollHeight<=body.clientHeight+2};
+      });
+      assert.deepEqual(layout,{rows:[['pledged','securityPurpose'],['securityHolder','facility'],
+        ['securityAmountBasis','securityAmount','released']],fits:true});
+    }
+    console.log('PASS security amount and release date share the final row without desktop scrolling');
     await page.setViewport({width:1920,height:1080});
     await openPaperwork('finance');
     await openSectionTile(page,'Security');

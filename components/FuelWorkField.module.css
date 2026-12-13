@@ -88,3 +88,38 @@
 .delete {
   composes: appRedAction from global;
 }
+
+.dropdownField .choices[hidden] { display: none; }
+.dropdownField .panel {
+  position: fixed;
+  inset: auto;
+  z-index: 10;
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  border: 1px solid var(--app-line, #cbded6);
+  border-radius: 14px;
+  background: var(--app-surface, white);
+  color: var(--app-text, #173c32);
+  box-shadow: 0 8px 24px rgb(14 54 40 / 14%);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.dropdownField .choices[open] .panel { display: flex; flex-direction: column; }
+.panel .toolbar { flex: none; border: 0; border-bottom: 1px solid #dce8e2; padding: .35rem .9rem; gap: .4rem; }
+.panel .toolbar .add { padding: 0; border: none; background: transparent; color: #176345; gap: .3rem; }
+.dropdownField .panel .list {
+  --activity-height: 2.75rem;
+  max-height: calc(5 * var(--activity-height));
+  min-height: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  padding: 0 .4rem;
+  scrollbar-color: #478569 #eef6f1;
+  scrollbar-width: thin;
+}
+.panel .list .row { height: var(--activity-height); border: none; padding: 0; gap: .2rem; border-radius: .55rem; }
+.panel .row:hover, .panel .row:focus-within { background: var(--app-surface-soft, #e7f4ed); }
+.panel .row .select { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 .55rem; }
+.panel .row .more { flex: 0 0 40px; font-size: 1.4rem; font-weight: 750; color: #176345; }
+.panel .manualToggle { flex: none; text-align: left; border-top: 1px solid #dce8e2; border-radius: 0; padding: .85rem .95rem; }

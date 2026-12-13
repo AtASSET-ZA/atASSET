@@ -367,3 +367,36 @@ test('operator N/A is explicit, restored on edit and does not bypass activity va
   assert.match(client, /operatorNotApplicable: slip\.operatorNotApplicable === true/);
   assert.match(client, /operatorName: fuelSlipDraft\.operatorNotApplicable \? null : fuelSlipDraft\.operatorName/);
 });
+
+test('any two purchase entries fill the third in either order at slip precision', () => {
+  const blank = { litres: '', pricePerLitre: '', totalAmount: '' };
+  const update = numberExports.updateFuelPurchase;
+  for (const [first, second, target, expected] of [
+    ['litres', 'pricePerLitre', 'totalAmount', '499.91'],
+    ['litres', 'totalAmount', 'pricePerLitre', '19.8334'],
+    ['pricePerLitre', 'totalAmount', 'litres', '25.214'],
+  ]) {
+    const inputs = { litres: '25,21', pricePerLitre: '1983', totalAmount: '500,00' };
+    for (const [a,b] of [[first,second],[second,first]]) {
+      const draft = update(update(blank, a, inputs[a]), b, inputs[b]);
+      assert.equal(draft[target], expected, target);
+      assert.equal(draft.calculatedField, target);
+    }
+  }
+});
+
+test('purchase calculation follows corrections, protects overrides and clears stale results', () => {
+  const update = numberExports.updateFuelPurchase;
+  const start = { litres: '1', pricePerLitre: '', totalAmount: '' };
+  const draft = update(start, 'pricePerLitre', '20.005');
+  assert.equal(draft.totalAmount, '20.01');
+  assert.equal(update(draft, 'litres', '4').totalAmount, '80.02');
+  for (const invalid of ['', '0', 'bad', '-3', '1,']) {
+    assert.equal(update(draft, 'litres', invalid).totalAmount, '');
+  }
+  const corrected = update(draft, 'totalAmount', '20.00');
+  assert.equal(update(corrected, 'litres', '2').totalAmount, '20.00');
+  assert.equal(update({ litres: '', totalAmount: '500', pricePerLitre: '' }, 'pricePerLitre', '0').litres, '');
+  assert.equal(update({ litres: '', totalAmount: '500', pricePerLitre: '' }, 'litres', '0').pricePerLitre, '');
+  assert.equal(update({ litres: '20', totalAmount: '500', pricePerLitre: '25' }, 'litres', '30').totalAmount, '500');
+});

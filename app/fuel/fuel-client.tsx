@@ -48,7 +48,7 @@ import costStyles from '../my-invoices/page.module.css';
 import { appRealmForPath } from '../../lib/app-realm';
 import accountStyles from '../account/page.module.css';
 import wizardStyles from '../../components/AimWizardModal.module.css';
-import { fuelSlipDecimalToInput, formatFuelSlipPriceInput, parseFuelSlipDecimal } from '../../lib/fuel-slip-number';
+import { fuelSlipDecimalToInput, updateFuelPurchase, type FuelPurchaseField, parseFuelSlipDecimal } from '../../lib/fuel-slip-number';
 import { ManageFuelStorageChoiceModal, MissingFuelEntryModal, ReconcileFuelBalanceModal, type MissingFuelLedgerPayload } from './missing-fuel-entry-modal';
 
 type FuelStorageStatus = 'active' | 'archived';
@@ -263,6 +263,7 @@ type FuelSlipDraft = {
   documentTime: string;
   fuelType: string;
   litres: string;
+  calculatedField?: FuelPurchaseField;
   pricePerLitre: string;
   totalAmount: string;
   vatAmount: string;
@@ -1519,6 +1520,7 @@ function applyExtractionToFuelSlipDraft(current: FuelSlipDraft, response: FuelSl
     documentDate: extracted.documentDate ?? current.documentDate,
     documentTime: extracted.documentTime ?? current.documentTime,
     fuelType: extracted.fuelType ?? current.fuelType,
+    calculatedField: undefined,
     litres: numberToInput(extracted.litres, 3) || current.litres,
     pricePerLitre: numberToInput(extracted.pricePerLitre, 4) || current.pricePerLitre,
     totalAmount: numberToInput(extracted.totalAmount, 2) || current.totalAmount,
@@ -2867,8 +2869,8 @@ export default function FuelClient({
     setFuelSlipDraft((current) => ({ ...current, [field]: value }));
   }
 
-  function setFuelSlipNumericField(field: 'litres' | 'pricePerLitre' | 'totalAmount', value: string) {
-    setFuelSlipDraft((current) => ({ ...current, [field]: field === 'pricePerLitre' ? formatFuelSlipPriceInput(value) : value }));
+  function setFuelSlipNumericField(field: FuelPurchaseField, value: string) {
+    setFuelSlipDraft(current => updateFuelPurchase(current, field, value));
   }
 
   function handleFuelSlipCardLast4Change(value: string) {

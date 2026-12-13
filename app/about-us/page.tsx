@@ -11,8 +11,27 @@ export const dynamic = "force-dynamic";
 export const metadata = publicPageMetadata(
   '/about-us',
   "About Us",
-  "atASSET - Asset Intelligence & Management. Connecting asset records, trusted businesses, reports and AI to help asset owners understand costs and protect long-term value.",
+  "Discover how atASSET grew from South African tractor valuations into a platform that helps owners manage assets, control costs and make better decisions.",
 );
+
+const principles = [
+  {
+    title: "Know what you own.",
+    detail: "Keep your assets, documents, photographs, specifications and ownership records organised in one place, accessible whenever you need them.",
+  },
+  {
+    title: "Know what it’s worth.",
+    detail: "Understand how age, usage, condition and market factors influence asset values. Keep track of current and replacement values throughout ownership.",
+  },
+  {
+    title: "Know what it’s costing you.",
+    detail: "Monitor fuel, maintenance, repairs and other ownership expenses. Compare actual expenditure against budgets, identify unnecessary costs and understand operating efficiency.",
+  },
+  {
+    title: "Know what to do next.",
+    detail: "Use your asset history, valuations, maintenance records and financial information to make informed decisions about servicing, repairing, insuring, replacing or selling your assets.",
+  },
+];
 
 export default async function AboutUsPage() {
   await redirectAdminToAdmin();
@@ -20,168 +39,156 @@ export default async function AboutUsPage() {
   return (
     <main className={styles.page}>
       <AppHeader active="none" />
+      <div className={styles.shell}>
+        <header className={styles.intro}>
+          <h1>About atASSET</h1>
+          <p>Asset Management, Valuation &amp; Cost Control</p>
+        </header>
 
-      <section className={styles.heroSection} aria-labelledby="about-title">
-        <div className={styles.shell}>
-          <div className={styles.heroPanel}>
-            <div className={styles.heroCopy}>
-              <p className={styles.pageLabel}>atASSET - Asset Intelligence &amp; Management</p>
-              <h1 id="about-title" className={styles.heroTitle}>
-                Why we started{" "}
-                <span>atASSET.</span>
-              </h1>
-              <div className={styles.storyText}>
-                <p>
-                  atASSET began by helping agricultural machinery dealers
-                  determine fair trade-in values. Our first tool focused on
-                  second-hand tractors, giving dealers and asset owners a clearer
-                  starting point for understanding what an asset could be worth.
-                </p>
-                <p>
-                  As we developed, we recognised that a valuation was only one
-                  part of a much bigger picture. Asset owners also needed to know what
-                  they owned, how its value changed over time and what it really
-                  cost to keep it working.
-                </p>
-                <p>
-                  Those answers were often scattered across invoices, service
-                  records, spreadsheets and paperwork. We built atASSET to bring
-                  asset details, values, fuel costs, budgets and maintenance
-                  together, creating a useful history for each asset.
-                </p>
-              </div>
+        <section className={styles.story} aria-labelledby="purpose">
+          <div>
+            <h2 id="purpose" className={styles.label}>Our purpose</h2>
+            <p className={styles.lead}>
+              To help asset owners save time, save money and make better decisions.
+            </p>
+            <p>
+              Whether you own a single vehicle, manage a farming operation or oversee a fleet of machinery and equipment,
+              understanding what you own, what it costs and how efficiently it operates is essential.
+            </p>
+            <p>
+              We built atASSET to give asset owners greater control over their assets, their expenses and the decisions
+              that affect their financial future.
+            </p>
+          </div>
+          <div className={styles.origin}>
+            <div>
+              <h2>Where it all started</h2>
+              <p>
+                atASSET began in South Africa’s agricultural industry, helping machinery dealers and asset owners
+                establish fair trade-in values for second-hand tractors.
+              </p>
+              <p>It started with one simple question.</p>
+              <p className={styles.question}>What is my asset worth?</p>
+              <p>
+                As we developed, we realised that understanding an asset’s value was only one part of a much bigger picture.
+              </p>
+              <p>
+                What is it costing me to operate? Am I maintaining it correctly? Is it performing efficiently?
+                Am I adequately insured? When should I repair, replace or sell it?
+              </p>
+              <p>
+                The information needed to answer these questions was often scattered across invoices, spreadsheets,
+                service records, paperwork and different businesses.
+              </p>
+              <p>That realisation shaped what atASSET is today.</p>
             </div>
-
-            <figure className={`${styles.founderPanel} ${styles.storyFounder}`}>
-              <div className={`${styles.portraitFrame} ${styles.storyPortrait}`}>
-                <Image
-                  src="/about/kuyler-geldenhuys.jpg"
-                  alt="Kuyler Chris Geldenhuys, founder of atASSET"
-                  fill
-                  priority
-                  sizes="260px"
-                  className={styles.portrait}
-                />
+            <figure>
+              <div className={styles.frame}>
+                <Image src="/about/kuyler-geldenhuys.jpg" alt="Kuyler Chris Geldenhuys, founder of atASSET"
+                  fill priority sizes="260px" className={styles.portrait} />
               </div>
-              <figcaption className={styles.founderCaption}>
-                <p className={styles.founderRole}>From our founder</p>
-                <p className={styles.founderName}>Kuyler Chris Geldenhuys</p>
+              <figcaption>
+                <strong>Kuyler Chris Geldenhuys</strong>
+                Founder of atASSET
               </figcaption>
             </figure>
-
-            <p className={styles.storyFocus}>
-              Today, our focus is helping asset owners across industries understand,
-              manage and protect the long-term value of what they own.
-            </p>
           </div>
+        </section>
+
+        <section className={styles.principles} aria-labelledby="principles">
+          <h2 id="principles">Four things every asset owner should know</h2>
+          <ol>
+            {principles.map(({ title, detail }, index) => (
+              <li key={title}>
+                <span aria-hidden="true">{String(index + 1).padStart(2, "0")}</span>
+                <h3>{title}</h3>
+                <p>{detail}</p>
+              </li>
+            ))}
+          </ol>
+        </section>
+
+        <div className={styles.ownership}>
+          <section>
+            <h2>Putting owners in control</h2>
+            <div>
+              <p>
+                Unexpected breakdowns, rising operating costs, missed maintenance and unplanned expenses can have
+                a significant impact on any household or business.
+              </p>
+              <p>
+                We believe asset owners should be able to identify potential problems earlier, plan future expenditure
+                and understand where their money is going.
+              </p>
+              <p>
+                Every feature we develop serves a practical purpose, whether that’s reducing administration,
+                preventing unnecessary expenditure, improving efficiency or supporting a better decision.
+              </p>
+            </div>
+          </section>
+          <section>
+            <h2>Connecting the people around your assets</h2>
+            <div>
+              <p>Asset ownership involves more than the owner alone.</p>
+              <p>
+                Dealers, workshops, suppliers, insurance brokers, financial service providers and other businesses
+                all play an important role throughout an asset’s lifetime.
+              </p>
+              <p>
+                atASSET brings these relationships together by allowing owners to share selected assets and
+                information with businesses they trust.
+              </p>
+              <p>
+                Owners remain in control of who they share with, what information is available and who can
+                contribute to their asset records.
+              </p>
+              <p>Better collaboration means more complete information, less duplication and better service for everyone involved.</p>
+            </div>
+          </section>
+          <section>
+            <h2>Making technology work for you</h2>
+            <div>
+              <p>We believe technology should simplify asset ownership.</p>
+              <p>
+                Through intelligent reporting, artificial intelligence and integrations with accounting, tracking
+                and communication platforms, we are working towards reducing manual administration and making
+                asset information more useful.
+              </p>
+              <p>
+                Our goal is to help owners spend less time capturing and searching for information and more time acting on it.
+              </p>
+            </div>
+          </section>
+          <section>
+            <h2>Where we’re heading</h2>
+            <div>
+              <p>Our vision is to build a connected ecosystem that supports asset owners throughout the entire ownership journey.</p>
+              <p>
+                From purchasing and financing an asset to operating, maintaining, insuring and eventually replacing or
+                selling it, we want to help owners achieve better financial and operational outcomes.
+              </p>
+              <p>
+                We see opportunities to help owners source parts, compare costs, access trusted service providers,
+                negotiate better terms, discover new opportunities and unlock more value from the assets they already own.
+              </p>
+              <p>As atASSET grows, our commitment remains the same.</p>
+            </div>
+          </section>
         </div>
-      </section>
 
-      <div className={`${styles.shell} ${styles.valueSections}`}>
-        <section className={styles.valueCard} aria-labelledby="sharing-title">
-          <h2 id="sharing-title" className={styles.sectionTitle}>
-            Build a clearer picture, together.
-          </h2>
-          <p>
-            An asset’s story involves more than its owner. Dealers, suppliers, mechanics
-            and other businesses all contribute knowledge that can help complete
-            the picture.
+        <section className={styles.mission} aria-labelledby="mission">
+          <h2 id="mission" className={styles.label}>Our mission</h2>
+          <p className={styles.lead}>
+            To simplify asset ownership, improve efficiency and help asset owners make their money and their assets work harder for them.
           </p>
-          <p>
-            atASSET lets asset owners share assets with trusted businesses and choose
-            what they can view or update. From adding maintenance records and
-            invoices to updating asset information, those contributions help build
-            a more complete record and support better decisions.
-          </p>
-        </section>
-
-        <section className={styles.valueCard} aria-labelledby="insights-title">
-          <h2 id="insights-title" className={styles.sectionTitle}>
-            Turn your asset records into answers.
-          </h2>
-          <p>
-            Reports bring asset values, running costs, fuel, maintenance and
-            budgets into a clearer view, helping asset owners review their records,
-            understand costs and share useful information with trusted partners.
-          </p>
-          <p>
-            AI connections offer another way to explore the register, asking
-            questions in everyday language about what is costing more, what needs
-            attention and where to look next. Together, reports and AI make the
-            information easier to understand and use. More complete records
-            provide a stronger foundation for both.
-          </p>
-        </section>
-
-        <section className={`${styles.valueCard} ${styles.lifecycleCard}`} aria-labelledby="value-title">
-          <div>
-            <h2 id="value-title" className={styles.sectionTitle}>
-              Understand value throughout ownership.
-            </h2>
-            <p>
-              Understanding an asset’s value means looking at how it typically
-              depreciates and how age, usage, condition, maintenance and market
-              demand influence what it may be worth.
-            </p>
-          </div>
-          <div className={styles.valuePerspectives}>
-            <p>
-              <strong>For asset owners,</strong> that helps guide decisions about
-              maintaining, repairing, replacing or selling.
-            </p>
-            <p>
-              <strong>For dealers and suppliers,</strong> it supports informed trade-ins,
-              buying and pricing.
-            </p>
-            <p>
-              <strong>For businesses that support those assets,</strong> it
-              provides context for recommending work and services that help
-              preserve their useful life and long-term value.
-            </p>
+          <p>Built in South Africa. Built around asset owners.</p>
+          <p><strong>Save time. Save money. Make better decisions.</strong></p>
+          <div className={styles.heroActions}>
+            <Link className={styles.primaryAction} href="/auth#signup">Get started</Link>
+            <Link className={styles.secondaryAction} href="/contact-us">Get in touch</Link>
           </div>
         </section>
       </div>
-
-      <section className={styles.directionSection} aria-labelledby="direction-title">
-        <div className={styles.shell}>
-          <div className={styles.directionPanel}>
-            <div className={styles.directionCopy}>
-              <h2 id="direction-title" className={styles.sectionTitle}>
-                Where we’re heading
-              </h2>
-              <p>
-                We’re working towards using better asset information to deliver
-                practical benefits for asset owners, from supplying the right parts and
-                negotiating with suppliers and service providers to helping
-                asset owners achieve the best possible price when it is time to sell.
-              </p>
-              <p>
-                We also believe that reliable asset records can help asset owners
-                present a clearer picture to insurers and financiers,
-                strengthening their position when seeking suitable cover and
-                competitive terms.
-              </p>
-            </div>
-            <div className={styles.directionClosing}>
-              <p>
-                Our ambition is simple.
-                <br />
-                Help all asset owners to get more from their assets, and help
-                the dealers, suppliers and other businesses around them deliver greater value
-                throughout ownership.
-              </p>
-              <div className={styles.heroActions}>
-                <Link href="/auth#signup" className={styles.primaryAction}>
-                  Get started
-                </Link>
-                <Link href="/contact-us" className={styles.secondaryAction}>
-                  Get in touch
-                </Link>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
     </main>
   );
 }

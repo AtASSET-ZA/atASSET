@@ -14,7 +14,7 @@ import { listAssetChecklistItems } from './asset-checklist-db';
 import { ensureAssetMaintenanceTables } from './asset-maintenance';
 import { ensureSharedAssetActivity, recordSharedAssetActivity } from './shared-asset-activity';
 import { ensureSharingFoundation, recordSharingUsage } from './sharing-foundation';
-import { validateAssetPart, type AssetPart } from './asset-parts';
+import { sameAssetPart, validateAssetPart, type AssetPart } from './asset-parts';
 
 let ready: Promise<void> | undefined;
 export function ensureAssetParts() {
@@ -172,6 +172,18 @@ export async function assetPartsRequest(request: NextRequest, target: Contributi
         }
         const record = await client.query('SELECT id FROM asset_maintenance_records WHERE id=$1::uuid AND user_id=$2 AND asset_register_item_id=$3::uuid FOR SHARE', [input.maintenanceId, scope.ownerId, scope.assetId]);
         if (!record.rows.length) throw new Error('Choose maintenance belonging to this asset.');
+      }
+      // The asset row is locked above. Concurrent service saves must check again
+      // here, before the insert, activity entry and credit debit.
+      if (body.reuseExisting === true && !input.maintenanceId) {
+        const existing = await client.query<Pick<AssetPart, 'partNumber' | 'brand'>>(
+          'SELECT part_number AS "partNumber", brand FROM asset_parts WHERE owner_id=$1 AND asset_id=$2::uuid',
+          [scope.ownerId, scope.assetId],
+        );
+        if (existing.rows.some(part => sameAssetPart(part, input))) {
+          await client.query('COMMIT');
+          return businessJson({ ok: true });
+        }
       }
       const partChoice = (await client.query('SELECT label, hidden FROM asset_part_choices WHERE owner_id=$1 AND asset_id=$2::uuid AND item_key=$3', [scope.ownerId,scope.assetId,input.itemKey])).rows[0];
       if (partChoice?.hidden) throw new Error('This part choice was removed. Reopen Parts.');

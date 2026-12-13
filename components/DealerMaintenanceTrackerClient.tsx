@@ -1853,7 +1853,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
           askScheduleLink={!serviceTarget.standalone}
           standalone={serviceTarget.standalone}
           checklistEndpoint={`/api/dealer/maintenance/${serviceTarget.asset.accessId}/checklist`}
-          partsEndpoint={serviceTarget.asset.permissions.canViewParts ? `/api/dealer/maintenance/${serviceTarget.asset.accessId}/parts` : undefined}
+          partsEndpoint={serviceTarget.asset.permissions.canViewParts || serviceTarget.asset.permissions.canAddParts ? `/api/dealer/maintenance/${serviceTarget.asset.accessId}/parts` : undefined}
           dealerAppMode={dealerAppMode}
           record={{
             ...serviceTarget.record,

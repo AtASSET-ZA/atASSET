@@ -48,6 +48,13 @@ test('parts persist against the live asset; permissions, ownership, record links
   assert.equal((await db.query('SELECT * FROM asset_parts')).rows.length,1);
   assert.equal(events.length,1);
   assert.deepEqual(debits,[{actor:'owner',key:'part:'+draft.requestId}]);
+  const reuse = {...draft,requestId:other,reuseExisting:true,partNumber:' AbC- 001 ',name:'Alternative label',brand:' example '};
+  assert.equal((await call('POST',reuse)).status,200);
+  assert.equal((await call('POST',{...reuse,brand:''})).status,200);
+  assert.equal((await db.query('SELECT * FROM asset_parts')).rows.length,1);
+  assert.equal(debits.length,1);
+  assert.equal(events.length,1);
+  assert.ok(!validation.sameAssetPart(draft,{...reuse,brand:'Different'}));
   blockDebit=true;
   const blocked={...draft,requestId:'22222222-3333-4444-8555-666666666666'};
   assert.equal((await call('POST',blocked)).status,400);

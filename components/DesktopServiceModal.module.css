@@ -614,6 +614,23 @@
 /* Quick edits share the checklist action icons; details stay beneath the name. */
 .workRowMain { display:flex; align-items:center; min-width:0; }
 .workRowMain > button { flex:1; min-width:0; border:0; border-radius:inherit; align-self:stretch; box-shadow:none; background:transparent; }
+/* A work row has several independent buttons but one continuous hover halo. */
+@media screen and (hover: hover) and (pointer: fine) and (forced-colors: none) {
+  .workRowMain:hover:has(> button:enabled):not(:has(button:active)) {
+    position: relative;
+    z-index: 1;
+    box-shadow: var(--action-hover-shadow);
+    outline: 2px solid var(--action-hover-outline);
+    outline-offset: 1px;
+  }
+  .workRowMain button {
+    --action-hover-shadow: none;
+    --action-hover-outline: transparent;
+  }
+  .workRowMain .workActions button:enabled:hover {
+    border-color: currentColor;
+  }
+}
 .workActions { display:flex; align-items:center; gap:.45rem; padding:.35rem .65rem .35rem 0; flex-shrink:0; }
 .workActions [data-action="edit"] {
   --app-info: var(--app-success, #146142);

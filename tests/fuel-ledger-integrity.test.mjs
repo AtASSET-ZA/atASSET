@@ -242,3 +242,16 @@ test('tank edits leave stock untouched unless a reasoned correction is submitted
   assert.match(update, /current_litres = coalesce\(\$6::numeric, current_litres\)/);
   assert.match(update, /asText\(input.auditActorName\) \|\| 'Owner adjustment', reason/);
 });
+
+test('tank setup advances without writing and keeps confirmation out of the request', () => {
+  const submit = fuelClient.split('async function handleStorageSubmit')[1].split('function setFuelSlipField')[0];
+  assert.match(submit, /if \(!setupAccess\)[\s\S]*setSetupAccess\(true\);\s*return;/);
+  assert.match(submit, /storageDraft.pin !== confirmPin[\s\S]*return;[\s\S]*desktop.request/);
+  const payload = fuelClient.split('function buildApiBodyFromStorageDraft')[1].split('function isLowStorage')[0];
+  assert.match(payload, /pin: draft.pin/);
+  assert.doesNotMatch(payload, /confirmPin/);
+  const form = fuelClient.split('id="storage-editor-title"')[1].split('</form>')[0];
+  assert.match(form, /OpeningGauge draft=\{storageDraft\}/);
+  assert.match(form, /setSetupAccess\(false\); \}\}>Back<\/button>/);
+  assert.match(form, /setupAccess \? 'Create tank' : 'Next'/);
+});

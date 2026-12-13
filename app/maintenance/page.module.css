@@ -5717,3 +5717,16 @@
   :global(:where(html:not(:has([data-website-canvas])))) .ownerSchedule .scheduleField > strong { min-height: auto; }
   :global(:where(html:not(:has([data-website-canvas])))) .ownerSchedule.ownerSchedule .modalFooter > button { flex: 1; width: auto; min-width: 0; padding-inline: .3rem; font-size: .8rem; }
 }
+
+/* Keep the shared Manage heading and tiles, with lighter maintenance action copy. */
+@layer registerActionLayout {
+  .ledgerManageBackdrop [role="dialog"] button > span > strong {
+    font-size: 1.0625rem !important;
+    font-weight: 700 !important;
+  }
+  .ledgerManageBackdrop [role="dialog"] button > span > small {
+    font-size: .9375rem !important;
+    font-weight: 500 !important;
+    white-space: normal !important;
+  }
+}

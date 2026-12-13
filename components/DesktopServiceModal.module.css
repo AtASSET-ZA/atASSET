@@ -426,6 +426,7 @@
 
 .footer {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 10px;
   padding: 18px 28px;
@@ -520,19 +521,10 @@
 .dealerChoiceOverlay .footer {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  justify-items: end;
   flex-shrink: 0;
   gap: 12px;
   padding: 18px 22px 22px;
-}
-.dealerChoiceOverlay .footer > button {
-  width: 100%;
-  min-height: 50px;
-  padding: 12px;
-  white-space: nowrap;
-  line-height: 1.25;
-}
-.dealerChoiceOverlay .footer .submitButton {
-  grid-row: 1;
 }
 
 /* Direct choices keep the scheduled-work decision short and easy to scan. */
@@ -603,10 +595,9 @@
 .completionModal .body::-webkit-scrollbar-thumb { background: var(--app-surface-soft, #8bad9d); border: 2px solid var(--app-line, #f0f6f3); border-radius: 8px; }
 
 .completionModal .sectionHeading { margin-bottom: 1.1rem; }
-.completionModal .footer .submitButton { box-shadow: none; }
 .completionModal .infoBanner { padding: 1.1rem 1.25rem; gap: .45rem; border-radius: 1rem; }
 .completionModal .footer { padding: 1.1rem 2rem 1.5rem; gap: .75rem; }
-.completionModal .footer button { min-height: 3rem; border-radius: .85rem; font-size: .9rem; }
+.completionModal .footer .cancelButton { min-height: 3rem; border-radius: .85rem; font-size: .9rem; }
 .completionModal .submitButton { background: linear-gradient(#1a5a45, #124233); }
 .recurrenceChoice { margin: 0; padding: 1.25rem; border: 1px solid var(--app-line, #cbded6); border-radius: 1rem; min-width: 0; }
 .recurrenceChoice legend { padding: 0 .4rem; font-size: 1rem; font-weight: 750; }
@@ -627,7 +618,6 @@
 
   :global(:where(html:not(:has([data-website-canvas])))) .recurrenceChoice > div { grid-template-columns: minmax(0,1fr); }
   :global(:where(html:not(:has([data-website-canvas])))) .completionModal .footer { padding: 1rem; flex-wrap: wrap; }
-  :global(:where(html:not(:has([data-website-canvas])))) .completionModal .footer .submitButton { flex-basis: 100%; }
 }
 
 /* Match the Add asset cost chooser: icon tile, copy and a trailing arrow. */
@@ -685,7 +675,7 @@
 .workEditor { display:grid; gap:.8rem; padding:1rem; border-top:1px solid var(--app-line, #d6e2df); background:var(--app-surface-soft, #f5faf7); }
 .workEditor > small { color:var(--app-muted, #607168); }
 .workEditor select { width:100%; min-width:0; padding:.8rem; border:1px solid var(--app-line, #d6e2df); border-radius:.7rem; background:var(--app-surface, #fff); color:var(--app-text, #173f36); }
-.editorActions { display:flex; justify-content:flex-end; gap:.6rem; }
+.editorActions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:.6rem; }
 .partEntry { display:grid; gap:.75rem; }
 .attachedParts { display:grid; gap:.5rem; list-style:none; margin:0; padding:0; }
 .attachedParts li { display:flex; align-items:center; justify-content:space-between; gap:.75rem; min-width:0; }

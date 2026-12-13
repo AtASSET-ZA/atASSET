@@ -337,7 +337,7 @@ export default function DesktopServiceModal({
               </button>
             </div>
           </div>
-          <footer className={styles.footer}><button className={styles.cancelButton} type="button" onClick={previousStage} disabled={busy}>Cancel</button></footer>
+          <footer className={styles.footer}><button className={dialogStyles.cancelAction} type="button" onClick={previousStage} disabled={busy}>Cancel</button></footer>
         </section>
       </div>
     );
@@ -397,9 +397,9 @@ export default function DesktopServiceModal({
                 <button type="button" className={styles.cancelButton} disabled={!ownItem.trim() || customItems.length >= 20 || busy} onClick={addWorkItem}>+ Add item</button>
               </div>
               <details className={styles.workNotes} open={notesOpen} onToggle={event => setNotesOpen(event.currentTarget.open)}>
-                <summary>Work details / notes</summary>
+                <summary>Additional notes (optional)</summary>
                 <label className={styles.field}>
-                  <textarea aria-label="Work details / notes" value={notes} onChange={(event) => setNotes(event.target.value)} placeholder={mode === 'checked' ? copy.checkedNotePlaceholder : copy.servicedNotePlaceholder} rows={3} />
+                  <textarea aria-label="Additional notes (optional)" value={notes} onChange={(event) => setNotes(event.target.value)} placeholder={mode === 'checked' ? copy.checkedNotePlaceholder : copy.servicedNotePlaceholder} rows={3} />
                 </label>
               </details>
             </section> : null}
@@ -461,8 +461,8 @@ export default function DesktopServiceModal({
 
           <footer className={styles.footer}>
             {stage > 1 || onBack || askScheduleLink ? <button className={styles.cancelButton} type="button" disabled={busy} onClick={previousStage}>Back</button> : null}
-            <button className={styles.cancelButton} type="button" onClick={previousStage} disabled={busy}>Cancel</button>
-            <button className={styles.submitButton} type="submit" disabled={busy}>
+            <button className={dialogStyles.cancelAction} type="button" onClick={previousStage} disabled={busy}>Cancel</button>
+            <button className={dialogStyles.primaryAction} type="submit" disabled={busy}>
               {stage < stageCount ? 'Next' : busy
                 ? `Saving…`
                 : standalone || isSeparateCompletion

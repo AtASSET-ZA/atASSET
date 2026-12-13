@@ -14,6 +14,7 @@ import type {
   DealerMaintenanceScheduleProposal,
   DealerMaintenanceTrackedAsset,
 } from '../lib/dealer-maintenance-tracker';
+import maintenanceStyles from './MaintenanceDialog.module.css';
 import styles from '../app/maintenance/page.module.css';
 import accountStyles from '../app/account/page.module.css';
 
@@ -465,7 +466,7 @@ export default function DealerMaintenanceScheduleModal({
             <div className={styles.emptyState}>{error || 'Loading…'}</div>
           </div>
           <footer className={styles.modalFooter}>
-            <button className={styles.secondaryButton} type="button" onClick={dismiss}>Cancel</button>
+            <button className={maintenanceStyles.cancelAction} type="button" onClick={dismiss}>Cancel</button>
           </footer>
         </section>
       </div>
@@ -504,7 +505,7 @@ export default function DealerMaintenanceScheduleModal({
           />
           <footer className={styles.modalFooter}>
             <button className={styles.secondaryButton} type="button" onClick={() => setStep('maintenance-type')}>Back</button>
-            <button className={styles.secondaryButton} type="button" onClick={dismiss}>Cancel</button>
+            <button className={maintenanceStyles.cancelAction} type="button" onClick={dismiss}>Cancel</button>
           </footer>
         </section>
       </div>
@@ -591,8 +592,8 @@ export default function DealerMaintenanceScheduleModal({
             </div>
         <footer className={styles.modalFooter}>
           {scheduleStep > 0 || (!initialRecord && !initialProposal) ? <button className={styles.secondaryButton} type="button" onClick={goBack} disabled={saving}>Back</button> : null}
-          <button className={styles.secondaryButton} type="button" onClick={dismiss} disabled={saving}>Cancel</button>
-          <button className={styles.primaryButton} data-primary-action type="button" disabled={saving} onClick={(event) => {
+          <button className={maintenanceStyles.cancelAction} type="button" onClick={dismiss} disabled={saving}>Cancel</button>
+          <button className={maintenanceStyles.primaryAction} data-primary-action type="button" disabled={saving} onClick={(event) => {
             if (scheduleStep === 0 && draft.triggerType === 'date' && !draft.dueDate) { setError('Choose a due date.'); return; }
             const fields = event.currentTarget.closest('section')?.querySelectorAll<HTMLInputElement>('input');
             if (fields && Array.from(fields).some((field) => !field.reportValidity())) return;

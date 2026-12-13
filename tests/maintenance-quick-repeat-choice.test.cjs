@@ -43,3 +43,17 @@ test('quick completion resets the positive switch and submits its value directly
   assert.match(client, /recordPendingQuickClear.recurringEnabled && <label/);
   assert.match(client, /Saved reading[\s\S]*?formatUsage\(recordPendingQuickClear.currentUsage/);
 });
+
+test('usage previews compare the target, current reading and reminder without rounding drift', () => {
+  const source = fs.readFileSync('app/maintenance/usage-preview.ts', 'utf8');
+  const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } });
+  const preview = new Function('exports', outputText + ';return exports.usagePreview;')({});
+  assert.deepEqual(preview(2850, 2802, '100'), { remaining: 48, reminder: 2750 });
+  assert.deepEqual(preview(2850, 2802, '25'), { remaining: 48, reminder: 2825 });
+  assert.deepEqual(preview(20000, 20005, '0'), { remaining: -5, reminder: 20000 });
+  assert.deepEqual(preview(51.1, 51, '0.05'), { remaining: 0.1, reminder: 51.05 });
+  assert.deepEqual(preview(50, null, ''), { remaining: null, reminder: null });
+  assert.deepEqual(preview(0, 0, '0'), { remaining: 0, reminder: 0 });
+  assert.equal(preview(null, 30, '10'), null);
+  assert.equal(preview(-5, 30, '10'), null);
+});

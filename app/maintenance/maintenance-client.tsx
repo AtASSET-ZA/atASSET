@@ -30,6 +30,7 @@ import { openCanonicalReportUrl } from '../../lib/report-open';
 import type { MaintenanceIdentity } from '../../lib/maintenance-catalogue';
 import DesktopServiceModal, { type DesktopServiceCompletion } from '../../components/DesktopServiceModal';
 import styles from './page.module.css';
+import { usagePreview } from './usage-preview';
 import ScheduleDatePicker from './ScheduleDatePicker';
 import accountStyles from '../account/page.module.css';
 import fuelStyles from '../fuel/page.module.css';
@@ -589,6 +590,7 @@ const FILTER_STATUS_OPTIONS: DropdownOption[] = [
 ];
 
 type MaintenanceDropdownProps = {
+  person?: boolean;
   label: string;
   value: string;
   options: DropdownOption[];
@@ -602,6 +604,7 @@ type MaintenanceDropdownProps = {
 };
 
 function MaintenanceDropdown({
+  person = false,
   label,
   value,
   options,
@@ -673,6 +676,7 @@ function MaintenanceDropdown({
           aria-expanded={isOpen}
           aria-label={label}
         >
+          {person && <CostDetailIcon kind="person" />}
           <span className={styles.customFilterSelectButtonText}>{selectedOption?.label ?? 'Choose option'}</span>
           <ChevronDownIcon className={styles.customFilterSelectChevron} />
         </button>
@@ -734,11 +738,97 @@ function MaintenanceDropdown({
   );
 }
 
-function ReadOnlyField({ label, value }: { label: string; value: string }) {
+function ScheduleFields({ step, draft, current, assignees, update }: {
+  step: number;
+  draft: MaintenanceDraft;
+  current: number | null;
+  assignees: DropdownOption[];
+  update: (change: Partial<MaintenanceDraft>) => void;
+}) {
+  const byDate = draft.triggerType === 'date';
+  const metric = draft.usageMetric;
+  const unit = usageUnitLabel(metric);
+  const work = draft.maintenanceType;
+  const target = draft.dueUsage === '' ? null : Number(draft.dueUsage);
+  const reading = (value: number | null) => formatUsage(value, metric).replace(/,(?=\d{3}\b)/g, ' ');
+  const due = byDate ? dateOnly(draft.dueDate) : reading(target);
+  const preview = byDate ? null : usagePreview(target, current, draft.alertBeforeValue);
+  const remaining = preview?.remaining;
+  const reminder = preview?.reminder;
+  const passed = reminder != null && (reminder < 0 || (current != null && reminder < current));
+  const remainingText = remaining == null ? '' : remaining === 0 ? 'Due now'
+    : `${reading(Math.abs(remaining))} ${remaining < 0 ? 'overdue' : 'remaining'}`;
+
+  if (step === 3) return <MaintenanceDropdown person label="Assign to (optional)" value={draft.assignedFieldManagerId}
+    options={assignees} onChange={assignedFieldManagerId => update({ assignedFieldManagerId })} />;
+
+  if (step === 4) return (
+    <label className={styles.scheduleField}>
+      <span>{typeLabel(work)} notes <small>(optional)</small></span>
+      <textarea aria-label="Notes" value={draft.notes} onChange={event => update({ notes: event.target.value })}
+        placeholder="e.g. Check the hydraulic hose for leaks." />
+    </label>
+  );
+
+  if (step === 0 && byDate) return <ScheduleDatePicker value={draft.dueDate} onChange={dueDate => update({ dueDate })} />;
+
+  const repeat = step === 2;
+  const amount = repeat ? draft.recurringIntervalValue : draft.alertBeforeValue;
+  const inputLabel = step === 0 ? 'Due usage' : repeat ? 'Repeat interval' : 'Reminder amount';
+  const value = step === 0 ? draft.dueUsage : amount;
+  const formatted = numberText(value).replace(/,(?=\d{3}\b)/g, ' ');
+  const input = <input aria-label={inputLabel} required type="number" inputMode={byDate ? 'numeric' : 'decimal'}
+    min={repeat ? (byDate ? 1 : 0.01) : 0} step={byDate ? 1 : 0.01}
+    value={value} aria-describedby={byDate ? undefined : "schedule-unit"}
+    onChange={({ target: { value } }) => update(step === 0 ? { dueUsage: value }
+      : repeat ? { recurringIntervalValue: value } : { alertBeforeValue: value })} />;
+
   return (
-    <div className={styles.maintenanceCurrentUsage}>
-      <span>{label}</span>
-      <strong>{value}</strong>
+    <div className={styles.schedulePair}>
+      {repeat ? (
+        <label className={styles.scheduleField}>
+          <span>Repeat {work}</span>
+          <span className={styles.scheduleSwitch}>
+            <input type="checkbox" role="switch" aria-label={`Repeat ${work}`} checked={draft.recurringEnabled}
+              onChange={event => update({ recurringEnabled: event.target.checked })} />
+            {draft.recurringEnabled ? 'On' : 'Off'}
+          </span>
+          <small>{draft.recurringEnabled ? `Turn off for a one-off ${work}.` : `One-off ${work}.`}</small>
+        </label>
+      ) : (
+        <div className={styles.scheduleField}>
+          <span>{step === 0 ? 'Current reading' : `${typeLabel(work)} due ${byDate ? 'on' : 'at'}`}</span>
+          <strong>{step === 0 ? (current == null ? 'Not recorded' : reading(current)) : due}</strong>
+          {step === 1 && remainingText && <small>{remainingText}</small>}
+        </div>
+      )}
+      {(!repeat || draft.recurringEnabled) && (
+        <div className={styles.scheduleField}>
+          <span>{step === 0 ? `${typeLabel(work)} due at` : repeat ? 'Repeat every' : byDate ? 'Remind me before' : 'Remind me'}</span>
+          {byDate ? (
+            <div className={styles.maintenanceInlineFields}>
+              {input}
+              <MaintenanceDropdown label={repeat ? 'Repeat unit' : 'Reminder unit'} hideLabel
+                value={repeat ? draft.recurringIntervalUnit : draft.alertBeforeUnit} options={DATE_UNIT_OPTIONS}
+                onChange={value => update(repeat ? { recurringIntervalUnit: value as DateIntervalUnit } : { alertBeforeUnit: value as DateIntervalUnit })} />
+            </div>
+          ) : (
+            <label className={styles.scheduleAmount}>
+              {input}
+              {Number(value) >= 1000 && <b aria-hidden="true">{formatted}</b>}
+              <span id="schedule-unit">{unit}{step === 1 ? ' before' : ''}</span>
+            </label>
+          )}
+          <div role="status" className={styles.scheduleHint} data-warning={step === 0 ? remaining != null && remaining < 0 : passed && !repeat}>
+            {step === 0 && remainingText && <><CostDetailIcon kind="clock" />{remainingText}</>}
+            {step === 1 && reminder != null && <><CostDetailIcon kind="clock" />
+              {reminder < 0 ? 'Choose a shorter reminder interval.' : passed ? `Already passed · ${reading(reminder)}`
+                : reminder === current ? 'Reminder due now' : `Reminder at ${reading(reminder)}`}
+            </>}
+            {repeat && <><CostDetailIcon kind="calendar" />First {work} {byDate ? 'on' : 'at'} {due}</>}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -1642,7 +1732,7 @@ export default function MaintenanceClient({
 
       {modalMode === 'form' && draft ? (
         <div className={styles.modalBackdrop} data-website-overlay role="dialog" aria-modal="true" aria-labelledby="maintenance-form-title">
-          <section className={`${styles.formModal} ${styles.schedulingDialog} ${styles.simpleScheduleDialog}`}>
+          <section className={`${styles.formModal} ${styles.schedulingDialog} ${styles.simpleScheduleDialog} ${styles.ownerSchedule}`}>
             <header className={styles.modalHeader}>
               <div>
                 <h2 id="maintenance-form-title">{`Schedule ${draft.maintenanceType}`}</h2>
@@ -1653,66 +1743,11 @@ export default function MaintenanceClient({
               </button>
             </header>
 
+            <span className={styles.scheduleHiddenLabel} role="status">Step {scheduleStep + 1} of 5 · {['Due', 'Reminder', 'Repeat', 'Assignment', 'Notes'][scheduleStep]}</span>
             <div key={scheduleStep} className={`${styles.formModalScrollBody} ${dialogStyles.body}`}>
-              <div className={styles.scheduleSectionHeading}>
-                <CostDetailIcon kind={(['calendar', 'clock', 'calendar', 'person', 'document'] as const)[scheduleStep]} />
-                <h3 aria-live="polite">{['When is it due?', 'When should we remind you?', 'Should this repeat?', 'Who is responsible?', 'Any notes?'][scheduleStep]}</h3>
-                <span className={styles.scheduleStepCount}>Step {scheduleStep + 1} of 5</span>
-              </div>
               <div className={styles.scheduleQuestion}>
-                {scheduleStep === 0 ? (
-                  <>
-                    {draft.triggerType === 'date' ? (
-                      <ScheduleDatePicker value={draft.dueDate} onChange={(dueDate) => updateDraft({ dueDate })} />
-                    ) : (
-                      <label className={styles.filterField}>
-                        <span>Due at ({usageUnitLabel(selectedDraftAsset?.usageMetric ?? draft.usageMetric)})</span>
-                        <input aria-label="Due usage" required type="number" min="0" step="0.01" value={draft.dueUsage} onChange={(event) => updateDraft({ dueUsage: event.target.value })} />
-                        <small>Current: {formatUsage(selectedDraftAsset?.usageReading ?? selectedDraftRecord?.currentUsage ?? null, selectedDraftAsset?.usageMetric ?? draft.usageMetric)}</small>
-                      </label>
-                    )}
-                  </>
-                ) : null}
-                {scheduleStep === 1 ? (
-                  <label className={styles.filterField}>
-                    <span>Remind me before</span>
-                    <div className={styles.maintenanceInlineFields}>
-                      <input aria-label="Reminder amount" required type="number" min="0" step={draft.triggerType === 'date' ? '1' : '0.01'} value={draft.alertBeforeValue} onChange={(event) => updateDraft({ alertBeforeValue: event.target.value })} />
-                      {draft.triggerType === 'date' ? (
-                        <MaintenanceDropdown label="Reminder unit" hideLabel value={draft.alertBeforeUnit} options={DATE_UNIT_OPTIONS} onChange={(value) => updateDraft({ alertBeforeUnit: value as DateIntervalUnit })} />
-                      ) : <ReadOnlyField label="Unit" value={usageUnitLabel(selectedDraftAsset?.usageMetric ?? draft.usageMetric)} />}
-                    </div>
-                  </label>
-                ) : null}
-                {scheduleStep === 2 ? (
-                  <>
-                    <fieldset className={styles.scheduleRepeat}>
-                      <legend className={styles.scheduleHiddenLabel}>Repeat this schedule?</legend>
-                      <div>
-                        <button type="button" aria-pressed={!draft.recurringEnabled} onClick={() => updateDraft({ recurringEnabled: false })}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="16" rx="3" /><path d="M8 3v4m8-4v4M4 10h16m-12 5 3 3 5-5" /></svg><span>Once only</span></button>
-                        <button type="button" aria-pressed={draft.recurringEnabled} onClick={() => updateDraft({ recurringEnabled: true })}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M19 7H7a4 4 0 0 0-4 4m2 6h12a4 4 0 0 0 4-4M16 4l3 3-3 3M8 14l-3 3 3 3" /></svg><span>Repeat</span></button>
-                      </div>
-                    </fieldset>
-                    {draft.recurringEnabled ? (
-                      <label className={styles.filterField}>
-                        <span>Repeat every</span>
-                        <div className={styles.maintenanceInlineFields}>
-                          <input aria-label="Repeat interval" required type="number" min={draft.triggerType === 'date' ? '1' : '0.01'} step={draft.triggerType === 'date' ? '1' : '0.01'} value={draft.recurringIntervalValue} onChange={(event) => updateDraft({ recurringIntervalValue: event.target.value })} />
-                          {draft.triggerType === 'date' ? (
-                            <MaintenanceDropdown label="Repeat unit" hideLabel value={draft.recurringIntervalUnit} options={DATE_UNIT_OPTIONS} onChange={(value) => updateDraft({ recurringIntervalUnit: value as DateIntervalUnit })} />
-                          ) : <ReadOnlyField label="Unit" value={usageUnitLabel(selectedDraftAsset?.usageMetric ?? draft.usageMetric)} />}
-                        </div>
-                      </label>
-                    ) : null}
-                  </>
-                ) : null}
-                {scheduleStep === 3 ? <MaintenanceDropdown label="Assign to (optional)" value={draft.assignedFieldManagerId} options={formAssigneeOptions} onChange={(value) => updateDraft({ assignedFieldManagerId: value })} /> : null}
-                {scheduleStep === 4 ? (
-                  <label className={styles.filterField}>
-                    <span>Notes (optional)</span>
-                    <textarea aria-label="Notes" value={draft.notes} onChange={(event) => updateDraft({ notes: event.target.value })} placeholder="Anything the team should know?" />
-                  </label>
-                ) : null}
+                <ScheduleFields step={scheduleStep} draft={draft} update={updateDraft} assignees={formAssigneeOptions}
+                  current={selectedDraftAsset?.usageReading ?? selectedDraftRecord?.currentUsage ?? null} />
               </div>
               {notice?.type === 'error' ? <p role="alert">{notice.text}</p> : null}
             </div>

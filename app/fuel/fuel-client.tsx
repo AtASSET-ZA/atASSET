@@ -609,10 +609,11 @@ function tankLitres(value: number | null) {
   return value !== null && Number.isFinite(value) ? formatTankNumber(value) + ' L' : '—';
 }
 
-function LitresField({ value, onChange, icon, required }: {
+function LitresField({ value, onChange, icon, required, placeholder = 'Enter litres' }: {
   value: string;
   onChange: (value: string) => void;
-  icon?: 'capacity' | 'reorder';
+  icon?: 'capacity' | 'reorder' | 'fuel';
+  placeholder?: string;
   required?: boolean;
 }) {
   const [editing, setEditing] = useState(false);
@@ -623,11 +624,57 @@ function LitresField({ value, onChange, icon, required }: {
     <span className={styles.storageInput}>
       {icon && <StorageFieldIcon kind={icon} />}
       <input inputMode="decimal" value={display} required={required} pattern="[0-9 ]+([.,][0-9]{1,3})?"
-        title="Enter litres with up to three decimal places" placeholder="Enter litres"
+        title="Enter litres with up to three decimal places" placeholder={placeholder}
         onFocus={event => event.target.select()} onBlur={() => setEditing(false)}
         onChange={event => { setEditing(true); onChange(event.target.value.replace(/\s/g, '').replace(',', '.')); }} />
       <span className={styles.litreSuffix}>L</span>
     </span>
+  );
+}
+
+function TankPinField({ label, value, onChange, hint }: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  hint?: string;
+}) {
+  const id = useId();
+  const [visible, setVisible] = useState(false);
+  return (
+    <div className={styles.tankPinField}>
+      <label htmlFor={id}>{label}</label>
+      <span className={styles.storageInput}>
+        <StorageFieldIcon kind="pin" />
+        <input id={id} type={visible ? 'text' : 'password'} autoComplete="new-password" inputMode="numeric"
+          required pattern="[0-9]{4,8}" title="Use 4 to 8 digits" value={value}
+          aria-describedby={hint ? id + '-hint' : undefined} onChange={event => onChange(event.target.value)} />
+        <button type="button" className={styles.tankPinToggle} aria-label={`${visible ? 'Hide' : 'Show'} ${label}`}
+          onClick={() => setVisible(!visible)}>
+          <IconBase width="20" height="20" aria-hidden="true">
+            <path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z" />
+            <circle cx="12" cy="12" r="3" />
+            {visible && <path d="M3 3l18 18" />}
+          </IconBase>
+        </button>
+      </span>
+      {hint && <small id={id + '-hint'}>{hint}</small>}
+    </div>
+  );
+}
+
+function OpeningGauge({ draft }: { draft: StorageDraft }) {
+  const capacity = Number(draft.capacityLitres);
+  const level = Number(draft.currentLitres);
+  const valid = capacity > 0 && Number.isFinite(level) && level >= 0;
+  const percent = valid ? Math.round(level / capacity * 100) : 0;
+  return (
+    <div className={styles.openingGauge} aria-live="polite">
+      <div className={styles.tankRow}>
+        <strong>{draft.capacityLitres ? tankLitres(capacity) + ' capacity' : 'Capacity not set'}</strong>
+        {valid && <strong>{level > capacity ? 'Above capacity' : percent + '% full'}</strong>}
+      </div>
+      {valid && <div className={styles.tankGauge} aria-hidden="true"><span style={{ width: Math.min(percent, 100) + '%' }} /></div>}
+    </div>
   );
 }
 
@@ -1780,6 +1827,8 @@ export default function FuelClient({
   const [deleteCandidateStorage, setDeleteCandidateStorage] = useState<FuelLedgerStorage | null>(null);
   const [busyDeleteId, setBusyDeleteId] = useState<string | null>(null);
   const [adjustment, setAdjustment] = useState<TankAdjustment | null>(null);
+  const [setupAccess, setSetupAccess] = useState(false);
+  const [confirmPin, setConfirmPin] = useState('');
   const [showNotes, setShowNotes] = useState(false);
   const [storageDraft, setStorageDraft] = useState<StorageDraft>(emptyStorageDraft);
   const [pinDraft, setPinDraft] = useState('');
@@ -2336,6 +2385,9 @@ export default function FuelClient({
     if (!desktop.allow('manageFuelStorage')) return;
     setSelectedStorageId(null);
     setStorageDraft(emptyStorageDraft);
+    setConfirmPin('');
+    setSetupAccess(false);
+    setShowNotes(false);
     setIsStorageFuelSelectOpen(false);
     setNotice(null);
     setModalMode('create-storage');
@@ -2677,6 +2729,9 @@ export default function FuelClient({
     setManagedFuelSlip(null);
     setSelectedStorageId(null);
     setStorageDraft(emptyStorageDraft);
+    setConfirmPin('');
+    setSetupAccess(false);
+    setShowNotes(false);
     setPinDraft('');
 
     setIsStorageFuelSelectOpen(false);
@@ -2770,6 +2825,23 @@ export default function FuelClient({
 
   async function handleStorageSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (isSaving) return;
+    if (modalMode === 'create-storage') {
+      if (!setupAccess) {
+        if (storageDraft.name.trim().length < 2) {
+          setNotice({ tone: 'error', message: 'Enter a tank name with at least two characters.' });
+          return;
+        }
+        setIsStorageFuelSelectOpen(false);
+        setNotice(null);
+        setSetupAccess(true);
+        return;
+      }
+      if (storageDraft.pin !== confirmPin) {
+        setNotice({ tone: 'error', message: 'The QR PINs do not match.' });
+        return;
+      }
+    }
     setIsSaving(true);
     setNotice(null);
 
@@ -2782,7 +2854,7 @@ export default function FuelClient({
       const body = buildApiBodyFromStorageDraft(storageDraft);
       const correction = isEdit ? adjustment : null;
       const level = correction ? Number(correction.reading) : body.currentLitres;
-      if (isEdit && level !== null && body.capacityLitres !== null && level > body.capacityLitres) {
+      if (level !== null && body.capacityLitres !== null && level > body.capacityLitres) {
         throw new Error('Stock cannot exceed the tank capacity.');
       }
       const response = await desktop.request(scopedApiUrl(isEdit && selectedStorage ? `/api/fuel/storage/${selectedStorage.id}` : '/api/fuel'), {
@@ -4831,11 +4903,11 @@ export default function FuelClient({
 
       {modalMode === 'create-storage' || modalMode === 'edit-storage' ? (
         <div className={`${styles.modalOverlay} ${styles.accountFuelBackdrop} ${styles.storageEditorBackdrop}`} data-website-overlay role="dialog" aria-modal="true" aria-labelledby="storage-editor-title" aria-describedby={modalMode === 'create-storage' ? 'storage-editor-description' : undefined}>
-          <form className={`${styles.modalCard} ${styles.accountFuelModal} ${styles.storageEditor} ${modalMode === 'edit-storage' ? styles.tankEditor : ''} ${accountStyles.modalTheme}`} onSubmit={handleStorageSubmit}>
+          <form className={`${styles.modalCard} ${styles.accountFuelModal} ${styles.storageEditor} ${styles.tankEditor} ${accountStyles.modalTheme}`} onSubmit={handleStorageSubmit}>
             <div className={styles.modalHeader}>
               <div>
-                <h2 id="storage-editor-title">{modalMode === 'create-storage' ? 'Add Fuel Storage' : selectedStorage?.name ?? 'Manage Fuel Storage'}</h2>
-                {modalMode === 'create-storage' && <p id="storage-editor-description">Set up your storage details, fuel levels and QR access.</p>}
+                <h2 id="storage-editor-title">{modalMode === 'create-storage' ? 'Add storage tank' : selectedStorage?.name ?? 'Manage Fuel Storage'}</h2>
+                {modalMode === 'create-storage' && <p id="storage-editor-description">{setupAccess ? 'Set the opening balance and QR PIN.' : 'Enter the tank details.'}</p>}
               </div>
               <button type="button" className={`${styles.closeButton} ${styles.accountFuelClose} ${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`} onClick={dismissModal} data-modal-close="true" aria-label="Close dialog"><span aria-hidden="true">×</span></button>
             </div>
@@ -4848,71 +4920,65 @@ export default function FuelClient({
                 </button>
               </div>
             )}
-            <div className={`${styles.formGrid} ${styles.storageEditorGrid}`}>
-              <label className={styles.storageNameField}>
-                {modalMode === 'edit-storage' ? 'Tank name' : 'Storage name'}
-                <span className={styles.storageInput}>
-                  <StorageFieldIcon kind="name" />
-                  <input value={storageDraft.name} onChange={(event) => setStorageDraft((current) => ({ ...current, name: event.target.value }))} placeholder="Main diesel tank" required />
-                </span>
-              </label>
-              <div className={styles.storageFuelTypeField}>
-                <span>Fuel type</span>
-                <StorageFuelTypeSelect value={storageDraft.fuelType} isOpen={isStorageFuelSelectOpen} onToggle={toggleStorageFuelSelect} onChange={selectStorageFuelType} />
+            {modalMode === 'create-storage' && setupAccess ? (
+              <div key="access" className={`${styles.formGrid} ${styles.storageEditorGrid} ${styles.tankAccess}`}>
+                <label>Opening balance
+                  <LitresField icon="fuel" placeholder="0" value={storageDraft.currentLitres}
+                    onChange={currentLitres => setStorageDraft(current => ({ ...current, currentLitres }))} />
+                </label>
+                <OpeningGauge draft={storageDraft} />
+                <TankPinField label="QR PIN" value={storageDraft.pin} hint="Use 4 to 8 digits."
+                  onChange={pin => setStorageDraft(current => ({ ...current, pin }))} />
+                <TankPinField label="Confirm QR PIN" value={confirmPin} onChange={setConfirmPin} />
               </div>
-              <label className={styles.locationLabelField}>
-                Location
-                <span className={styles.storageInput}>
-                  <StorageFieldIcon kind="location" />
-                  <input value={storageDraft.locationLabel} onChange={(event) => setStorageDraft((current) => ({ ...current, locationLabel: event.target.value }))} placeholder="Yard / Workshop / Farm 1" />
-                </span>
-              </label>
-              {modalMode === 'create-storage' ? (
-                <label>
-                  QR PIN
+            ) : (
+              <div className={`${styles.formGrid} ${styles.storageEditorGrid}`}>
+                <label className={styles.storageNameField}>
+                  Tank name
                   <span className={styles.storageInput}>
-                    <StorageFieldIcon kind="pin" />
-                    <input value={storageDraft.pin} onChange={(event) => setStorageDraft((current) => ({ ...current, pin: event.target.value }))} placeholder="4 to 8 digits" inputMode="numeric" required />
+                    <StorageFieldIcon kind="name" />
+                    <input value={storageDraft.name} onChange={(event) => setStorageDraft((current) => ({ ...current, name: event.target.value }))} placeholder="Main diesel tank" required />
                   </span>
                 </label>
-              ) : null}
-              {modalMode === 'edit-storage' ? (
+                <div className={styles.storageFuelTypeField}>
+                  <span>Fuel type</span>
+                  <StorageFuelTypeSelect value={storageDraft.fuelType} isOpen={isStorageFuelSelectOpen} onToggle={toggleStorageFuelSelect} onChange={selectStorageFuelType} />
+                </div>
+                <label className={styles.locationLabelField}>
+                  Location
+                  <span className={styles.storageInput}>
+                    <StorageFieldIcon kind="location" />
+                    <input value={storageDraft.locationLabel} onChange={(event) => setStorageDraft((current) => ({ ...current, locationLabel: event.target.value }))} placeholder="Yard / Workshop / Farm 1" />
+                  </span>
+                </label>
                 <label>Capacity
-                  <LitresField icon="capacity" value={storageDraft.capacityLitres} onChange={capacityLitres => setStorageDraft(current => ({ ...current, capacityLitres }))} />
+                  <LitresField icon="capacity" value={storageDraft.capacityLitres} placeholder="10 000"
+                    onChange={capacityLitres => setStorageDraft(current => ({ ...current, capacityLitres }))} />
                 </label>
-              ) : <>
-                <label className={styles.storageAmountField}>
-                  Capacity (litres)
-                  <span className={styles.storageInput}>
-                    <StorageFieldIcon kind="capacity" />
-                    <input type="number" min="0" step="0.01" value={storageDraft.capacityLitres} onChange={(event) => setStorageDraft((current) => ({ ...current, capacityLitres: event.target.value }))} placeholder="10000" />
-                  </span>
-                </label>
-                <label className={styles.storageAmountField}>
-                  Current stock (litres)
-                  <span className={styles.storageInput}>
-                    <StorageFieldIcon kind="stock" />
-                    <input type="number" min="0" step="0.01" value={storageDraft.currentLitres} onChange={(event) => setStorageDraft((current) => ({ ...current, currentLitres: event.target.value }))} placeholder="6500" />
-                  </span>
-                </label>
-                <label className={styles.storageAmountField}>
-                  Reorder at (litres)
-                  <span className={styles.storageInput}>
-                    <StorageFieldIcon kind="reorder" />
-                    <input type="number" min="0" step="0.01" value={storageDraft.reorderLevelLitres} onChange={(event) => setStorageDraft((current) => ({ ...current, reorderLevelLitres: event.target.value }))} placeholder="1500" />
-                  </span>
-                </label>
-              </>}
-              {(modalMode === 'create-storage' || showNotes) && (
-                <label className={styles.fullField}>
-                  Notes (optional)
-                  <span className={styles.storageInput}>
-                    <StorageFieldIcon kind="notes" />
-                    <textarea value={storageDraft.notes} onChange={(event) => setStorageDraft((current) => ({ ...current, notes: event.target.value }))} placeholder="Optional storage notes" rows={2} />
-                  </span>
-                </label>
-              )}
-            </div>
+                {modalMode === 'create-storage' && (
+                  <>
+                    <label>Reorder at
+                      <LitresField icon="reorder" value={storageDraft.reorderLevelLitres} placeholder="1 500"
+                        onChange={reorderLevelLitres => setStorageDraft(current => ({ ...current, reorderLevelLitres }))} />
+                    </label>
+                    <div className={`${styles.tankRow} ${styles.setupNotes}`}>
+                      <button type="button" aria-expanded={showNotes} onClick={() => setShowNotes(!showNotes)}>
+                        {showNotes ? 'Hide notes' : storageDraft.notes ? 'View notes' : '+ Add notes'}
+                      </button>
+                    </div>
+                  </>
+                )}
+                {showNotes && (
+                  <label className={styles.fullField}>
+                    Notes (optional)
+                    <span className={styles.storageInput}>
+                      <StorageFieldIcon kind="notes" />
+                      <textarea value={storageDraft.notes} onChange={(event) => setStorageDraft((current) => ({ ...current, notes: event.target.value }))} placeholder="Optional storage notes" rows={2} />
+                    </span>
+                  </label>
+                )}
+              </div>
+            )}
             {modalMode === 'edit-storage' && (
               <TankLevels draft={storageDraft} adjustment={adjustment} onAdjustment={next => { setNotice(null); setAdjustment(next); }}
                 onReorder={reorderLevelLitres => setStorageDraft(current => ({ ...current, reorderLevelLitres }))} />
@@ -4920,12 +4986,15 @@ export default function FuelClient({
             {notice?.tone === 'error' && <div role="alert" className={styles.noticeError}>{notice.message}</div>}
 
             <div className={styles.fuelModalFooter}>
-              <button type="button" className={styles.fuelModalCancelButton} onClick={dismissModal} disabled={isSaving}>Cancel</button>
-              {modalMode === 'edit-storage' ? (
-                <button type="submit" className={styles.fuelModalPrimaryButton} disabled={isSaving}>{isSaving ? 'Saving...' : 'Save changes'}</button>
+              {modalMode === 'create-storage' && setupAccess ? (
+                <button type="button" className={styles.fuelModalCancelButton} disabled={isSaving}
+                  onClick={() => { setNotice(null); setSetupAccess(false); }}>Back</button>
               ) : (
-                <button type="submit" className={styles.fuelModalPrimaryButton} disabled={isSaving}>{isSaving ? 'Saving...' : 'Save Storage'}</button>
+                <button type="button" className={styles.fuelModalCancelButton} onClick={dismissModal} disabled={isSaving}>Cancel</button>
               )}
+              <button type="submit" className={styles.fuelModalPrimaryButton} disabled={isSaving}>
+                {isSaving ? 'Saving...' : modalMode === 'edit-storage' ? 'Save changes' : setupAccess ? 'Create tank' : 'Next'}
+              </button>
             </div>
           </form>
         </div>

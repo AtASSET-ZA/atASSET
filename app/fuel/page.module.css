@@ -7757,7 +7757,6 @@
   font-weight: 650;
   letter-spacing: normal;
 }
-.accountFuelModal.storageEditor .storageEditorGrid > .storageAmountField { grid-column: span 2; }
 .accountFuelModal.storageEditor .storageEditorGrid > .fullField { grid-column: 1 / -1; }
 .storageInput { display: block; position: relative; min-width: 0; }
 .storageInput > .storageFieldIcon,
@@ -8204,3 +8203,28 @@
 .tankDelta { border-radius: .65rem; padding: .6rem 1rem; background: #eff2ef; font-weight: 700; }
 .tankDelta strong[data-loss="true"] { color: #8a5504; }
 .accountFuelModal.tankEditor .fuelModalCancelButton { background: #eaf4ff !important; border-color: #aacfee !important; color: #104d8b !important; }
+
+.tankEditor .setupNotes { align-self: end; min-height: 2.65rem; }
+.accountFuelModal.storageEditor .storageEditorGrid.tankAccess {
+  align-items: start;
+  row-gap: 1.45rem;
+  padding-block: .8rem 1.4rem;
+}
+.tankEditor .openingGauge { display: grid; align-self: end; padding-bottom: .5rem; }
+.tankPinField { display: grid; min-width: 0; }
+.tankPinField small { font-size: .89rem; color: #52695f; }
+.accountFuelModal.storageEditor.tankEditor .tankPinField .storageInput > input { padding-right: 3rem !important; }
+.tankPinToggle {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 100%;
+  border: 0;
+  border-radius: .7rem;
+  background: transparent;
+  color: #19533d;
+  cursor: pointer;
+}

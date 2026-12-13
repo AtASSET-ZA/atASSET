@@ -212,6 +212,18 @@ h3:has(+ .overviewHeader > .taskHeader),
 .fields.financeFields.financeFields:not(:has(> :only-child)) {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr));
 }
+/* Keep the stated amount and release date together on the full security form. */
+@container (min-width: 60rem) {
+  .fields.financeFields:has(> [data-question="securityAmount"]):has(> [data-question="released"]):has(> .field:nth-child(7 of .field):last-child) {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .fields.financeFields:has(> [data-question="securityAmount"]):has(> [data-question="released"]):has(> .field:nth-child(7 of .field):last-child) > .field {
+    grid-column: span 3;
+  }
+  .fields.financeFields:has(> [data-question="securityAmount"]):has(> [data-question="released"]):has(> .field:nth-child(7 of .field):last-child) > .field:nth-last-child(-n+3 of .field) {
+    grid-column: span 2;
+  }
+}
 /* Put agreement members first, then align the statement fields below. */
 .fields.financeFields.financeFields:has(> .facilityAssets) {
   grid-template-columns: minmax(0, 1fr);

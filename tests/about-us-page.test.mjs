@@ -14,12 +14,13 @@ test("publishes About Us with the existing public layout and account guard", () 
   assert.match(pageSource, /await redirectAdminToAdmin\(\)/);
   assert.doesNotMatch(pageSource, /<AppPatternBackground>/);
   assert.match(rootLayoutSource, /<AppPatternBackground>{children}<\/AppPatternBackground>/);
-  assert.match(pageSource, /href="\/auth#signup"/);
-  assert.match(pageSource, /href="\/contact-us"/);
+  assert.match(pageSource, /<article className=\{styles.panel\}/);
+  assert.equal(pageSource.match(/<section className=\{styles.row\}/g)?.length, 2);
+  assert.match(stylesSource, /\.row\s*\{[^}]*border-top: 1px solid/);
 });
 
 test("shares the approved origin story and attributes it to Kuyler Chris Geldenhuys", () => {
-  for (const detail of [/trade-in values/, /second-hand tractors/, /invoices/, /What is my asset worth/, /Founder of atASSET/]) {
+  for (const detail of [/share with permission/, /second-hand tractors/, /invoices/, /What is my asset worth/, /Founder of atASSET/]) {
     assert.match(pageSource, detail);
   }
   assert.match(pageSource, /South Africa’s agricultural industry/);
@@ -29,14 +30,15 @@ test("shares the approved origin story and attributes it to Kuyler Chris Geldenh
 });
 
 test("explains the four owner principles and closes with the mission", () => {
-  const titles = Array.from(pageSource.matchAll(/title: "([^"]+)"/g), match => match[1]);
-  assert.deepEqual(titles, [
-    "Know what you own.",
-    "Know what it’s worth.",
-    "Know what it’s costing you.",
-    "Know what to do next.",
+  const questions = Array.from(pageSource.matchAll(/<li>([^<]+)<\/li>/g), match => match[1]);
+  assert.deepEqual(questions, [
+    "What do I own?",
+    "What is it worth?",
+    "What is it costing me?",
+    "What should I do next?",
   ]);
-  assert.match(pageSource, /Owners remain in control/);
+  assert.match(pageSource, /owners decide what to share, who can see it and who can add to it/);
+  assert.match(pageSource, /take action, contribute to the asset’s\s+history or do both/);
   assert.match(pageSource, /Save time. Save money. Make better decisions./);
 });
 

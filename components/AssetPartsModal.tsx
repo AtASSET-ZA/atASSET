@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useId, useRef, useState } from 'react';
+import { Fragment, useEffect, useId, useRef, useState } from 'react';
 import { useLeadDialog } from './leads/useLeadDialog';
 import maintenanceStyles from './MaintenanceDialog.module.css';
 import checklistStyles from './MaintenanceChecklistBrowser.module.css';
@@ -20,6 +20,11 @@ export default function AssetPartsModal({ endpoint, assetTitle, assetSubtitle, o
   useEffect(() => { if (adding) stepHeading.current?.focus(); }, [step, adding]);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  useEffect(() => {
+    if (!notice) return;
+    const timeout = window.setTimeout(() => setNotice(''), 3500);
+    return () => window.clearTimeout(timeout);
+  }, [notice]);
   const [busy, setBusy] = useState(false);
   const [management, setManagement] = useState<{ part?: AssetPart; item?: PartSuggestion; deleting: boolean } | null>(null);
   const [editFields, setEditFields] = useState({ name: '', partNumber: '', brand: '', notes: '' });
@@ -47,7 +52,7 @@ export default function AssetPartsModal({ endpoint, assetTitle, assetSubtitle, o
     finally { setBusy(false); }
   }
   const [search, setSearch] = useState('');
-  const [page, setPage] = useState(0);
+  const listRef = useRef<HTMLDivElement>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const id = useId();
@@ -92,14 +97,30 @@ export default function AssetPartsModal({ endpoint, assetTitle, assetSubtitle, o
       setSearch('');
       setAdding(another || !data?.canView);
       setStep(0);
-      setPage(0);
       await load();
     } catch (error) {
       setError(error instanceof Error ? error.message : 'Could not save the part.');
     } finally { setBusy(false); }
   }
   const parts = (data?.parts || []).filter(part => `${part.name} ${part.partNumber} ${part.brand} ${part.itemLabel}`.toLowerCase().includes(search.trim().toLowerCase()));
-  useEffect(() => { setPage(current => Math.min(current, Math.max(0, Math.ceil(parts.length / 6) - 1))); }, [parts.length]);
+  function startAdding() {
+    setActionsFor(null);
+    setQuery('');
+    setAdding(true);
+    setStep(0);
+    setError('');
+    setNotice('');
+  }
+  function toggleSelection(rows: AssetPart[], checked: boolean) {
+    setSelected(current => {
+      const next = new Set(current);
+      for (const row of rows) {
+        if (checked) next.add(row.id);
+        else next.delete(row.id);
+      }
+      return next;
+    });
+  }
   const selectedParts = (data?.parts || []).filter(part => selected.has(part.id));
   const allPartsSelected = parts.length > 0 && parts.every(part => selected.has(part.id));
   const suggestions = (data?.suggestions ?? []).filter(item => item.label.toLowerCase().includes(query.trim().toLowerCase()));
@@ -119,7 +140,7 @@ export default function AssetPartsModal({ endpoint, assetTitle, assetSubtitle, o
     finally { setBusy(false); }
   }
   function cancel() {
-    setDraft(null); setError(''); setNotice(''); setStep(0);
+    setActionsFor(null); setDraft(null); setError(''); setNotice(''); setStep(0);
     if (data?.canView) setAdding(false);
     else onClose();
   }
@@ -129,7 +150,14 @@ export default function AssetPartsModal({ endpoint, assetTitle, assetSubtitle, o
       <button type="button" disabled={busy} onClick={cancel}>Cancel</button>
       {step === 2 && <button type="button" disabled={busy} onClick={() => void save(true)}>Save &amp; add another</button>}
       {step > 0 && <button type="submit" form={`${id}-form`} data-primary-action disabled={busy || !draft}>{busy ? 'Saving…' : step === 2 ? 'Save part' : 'Next'}</button>}
-    </> : <><button type="button" disabled={busy} onClick={onClose}>Back</button><button type="button" data-primary-action disabled={busy || !selectedParts.length} onClick={downloadPdf}>{busy ? 'Preparing PDF…' : 'Download PDF'}</button></>}
+    </> : <>
+      <button type="button" className={styles.back} disabled={busy} onClick={onClose}>Back</button>
+      {data.canView && data.parts.length > 0 && <button type="button" className={styles.download} disabled={busy || !selectedParts.length} onClick={downloadPdf}>
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>
+        {busy ? 'Preparing PDF…' : 'Download PDF'}
+        {selectedParts.length > 0 && <span>({selectedParts.length})</span>}
+      </button>}
+    </>}
   </footer>;
   return <div className={`${checklistStyles.overlay} ${styles.overlay}`} data-website-overlay onMouseDown={event => { if (event.target === event.currentTarget && !busy) onClose(); }}>
     <section ref={dialogRef} tabIndex={-1} className={`${checklistStyles.dialog} ${maintenanceStyles.dialog} ${styles.modal}`} data-rename={!!renaming} role="dialog" aria-modal="true" aria-labelledby={`${id}-title`} aria-describedby={data && (management || !adding || step > 0) ? `${id}-context` : undefined}>
@@ -194,25 +222,65 @@ export default function AssetPartsModal({ endpoint, assetTitle, assetSubtitle, o
               <p className={`${styles.info} ${styles.full}`}>Check fitment against the model and serial number or VIN.<br/>Saving this part won’t record costs or completed work.</p>
             </>}
           </fieldset>
-        </form> : data.canView && <>
-          <div className={checklistStyles.sectionHeading}><h3 id={`${id}-context`} className={styles.stepTitle}>Parts <small>· {data.parts.length}</small></h3>{data.canAdd && <button type="button" className={checklistStyles.addButton} disabled={busy} onClick={() => { setQuery(''); setAdding(true); setStep(0); setError(''); setNotice(''); }}>+ Add part</button>}</div>
-          <label className={styles.search} htmlFor={id}><span className={styles.srOnly}>Find a part</span><input id={id} type="search" value={search} placeholder="Search parts, numbers or brands" onChange={event => { setSearch(event.target.value); setPage(0); }}/></label>
-          <div className={checklistStyles.sectionHeading}><span className={styles.hint} role="status">{selectedParts.length} selected</span><button type="button" className={checklistStyles.addButton} disabled={busy || !parts.length} onClick={() => setSelected(current => { const next = new Set(current); parts.forEach(part => allPartsSelected ? next.delete(part.id) : next.add(part.id)); return next; })}>{allPartsSelected ? 'Deselect all' : 'Select all'}</button></div>
-          {parts.length ? <div className={styles.list}>{parts.slice(page * 6, (page + 1) * 6).map(part => <article className={`${styles.part} ${styles.selectable}`} data-selected={selected.has(part.id)} key={part.id}>
-            <input type="checkbox" aria-label={`Select ${part.name}, ${part.partNumber}`} checked={selected.has(part.id)} disabled={busy} onChange={() => setSelected(current => { const next = new Set(current); next.has(part.id) ? next.delete(part.id) : next.add(part.id); return next; })}/>
-            <div className={`${styles.partContent} ${styles.partMain}`}>
-              <div className={styles.partDetails}>
-                <h3>{part.canEdit ? <button type="button" className={styles.partName} disabled={busy} onClick={() => openManagement({ part })}>{part.name}</button> : part.name}</h3>
-                <span><strong className={styles.number}>{part.partNumber}</strong>{part.brand && <small> · {part.brand}</small>}</span>
-                {part.itemLabel !== part.name && <small>{part.itemLabel}</small>}
-                {part.notes && <p>{part.notes}</p>}
-                <small className={styles.audit}>{part.addedBy} · {new Date(part.createdAt).toLocaleDateString('en-ZA')}</small>
-              </div>
-              {part.canEdit && <div className={styles.rowActions}><ItemActionButton action="edit" name={part.name} disabled={busy} onClick={() => openManagement({ part })} /><ItemActionButton action="delete" name={part.name} disabled={busy} onClick={() => openManagement({ part }, true)} /></div>}
-            </div>
-          </article>)}</div> : <p className={styles.empty}>{search ? 'No matching parts.' : 'No parts yet.'}</p>}
-          {parts.length > 6 && <div className={styles.actions}><button type="button" className={checklistStyles.addButton} disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</button><span>{page + 1} / {Math.ceil(parts.length / 6)}</span><button type="button" className={checklistStyles.addButton} disabled={(page + 1) * 6 >= parts.length} onClick={() => setPage(page + 1)}>Next</button></div>}
-        </>}
+        </form> : data.canView && (data.parts.length === 0 ? (
+          <div className={styles.first}>
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round">
+              <path d="M12 2 22 7.5v10L12 23 2 17.5v-10ZM2 7.5 12 13l10-5.5M12 13v10M7 10.25v3.5M7 10.25 17 4.75"/>
+            </svg>
+            <h3 id={`${id}-context`}>No parts added yet</h3>
+            {data.canAdd && <>
+              <p>Save part numbers and brands here for future services.</p>
+              <button type="button" className={maintenanceStyles.primaryAction} disabled={busy} onClick={startAdding}>+ Add your first part</button>
+            </>}
+          </div>
+        ) : <>
+          <div className={styles.toolbar}>
+            <h3 id={`${id}-context`} className={styles.stepTitle}>Saved parts <span className={styles.count}>{data.parts.length}</span></h3>
+            <label className={styles.filter}>
+              <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+              <input type="search" aria-label="Search saved parts by name, number or brand" placeholder="Search parts" value={search} onChange={event => {
+                setSearch(event.target.value);
+                setActionsFor(null);
+                if (listRef.current) listRef.current.scrollTop = 0;
+              }}/>
+            </label>
+            {data.canAdd && <button type="button" className={maintenanceStyles.primaryAction} disabled={busy} onClick={startAdding}>+ Add part</button>}
+          </div>
+          {parts.length ? <div className={styles.list} ref={listRef}>
+            <table aria-label="Saved parts">
+              <thead><tr>
+                <th><input type="checkbox" aria-label="Select all matching parts for PDF" checked={allPartsSelected}
+                  ref={node => { if (node) node.indeterminate = !allPartsSelected && parts.some(part => selected.has(part.id)); }}
+                  disabled={busy} onChange={event => toggleSelection(parts, event.target.checked)}/></th>
+                <th>Part name</th><th>Part number</th><th>Brand</th><th aria-label="Details and actions"/>
+              </tr></thead>
+              <tbody>{parts.map(part => {
+                const expanded = actionsFor === part.id;
+                return <Fragment key={part.id}>
+                  <tr data-selected={selected.has(part.id)}>
+                    <td><input type="checkbox" aria-label={`Select ${part.name}, ${part.partNumber}`} checked={selected.has(part.id)} disabled={busy} onChange={event => toggleSelection([part], event.target.checked)}/></td>
+                    <th scope="row">{part.canEdit ? <button type="button" className={styles.partName} disabled={busy} onClick={() => openManagement({ part })}>{part.name}</button> : part.name}</th>
+                    <td>{part.partNumber}</td><td data-empty={!part.brand}>{part.brand || '—'}</td>
+                    <td><button type="button" className={styles.more} disabled={busy} aria-label={`Actions for ${part.name}`} aria-expanded={expanded} onClick={() => setActionsFor(expanded ? null : part.id)}>⋮</button></td>
+                  </tr>
+                  {expanded && <tr><td colSpan={5}>
+                    <div className={styles.details}>
+                      <div>
+                        {part.itemLabel !== part.name && <small>{part.itemLabel}</small>}
+                        {part.notes && <p>{part.notes}</p>}
+                        <small>{part.addedBy} · {new Date(part.createdAt).toLocaleDateString('en-ZA')}</small>
+                      </div>
+                      {part.canEdit && <div className={styles.rowActions}>
+                        <ItemActionButton action="edit" name={part.name} disabled={busy} onClick={() => openManagement({ part })}/>
+                        <ItemActionButton action="delete" name={part.name} disabled={busy} onClick={() => openManagement({ part }, true)}/>
+                      </div>}
+                    </div>
+                  </td></tr>}
+                </Fragment>;
+              })}</tbody>
+            </table>
+          </div> : <p className={styles.empty}>No matching parts.</p>}
+        </>)}
       </div>{footer}
     </section>
   </div>;

@@ -295,6 +295,7 @@ export default function SharedAssetCards({
                   <div className={assetStyles.assetTitleBlock}>
                     <h2>{item.title}</h2>
                     <div className={styles.accountingIdentity}>
+                      {!accounting.needsBooks && accounting.row['Book figure status']==='Draft' && <strong className={styles.draftBadge}>Draft available</strong>}
                       {accounting.classification && <span><AssetDetailIcon kind="replacement"/>{accounting.classification}</span>}
                       {accounting.status && <strong data-active={accounting.status==='In use' || accounting.status.includes('Still in use')}>{accounting.status}</strong>}
                     </div>
@@ -303,9 +304,12 @@ export default function SharedAssetCards({
                     {canEdit && Object.hasOwn(accounting.row,'Carrying amount') && (assetActions.includes('books') || assetActions.includes('bookFigures'))
                       ? <button type="button" className={styles.bookEdit} aria-label={accounting.needsBooks ? 'Add net book value' : 'Edit net book value'}
                           onClick={event=>editFact({action:'accountingPaperwork',accountingTopic:'Value in your accounts'},event.currentTarget)}>
-                          <strong>{audienceCard.value}</strong>{accounting.needsBooks && <span>+ Add net book value</span>}
+                          {audienceCard.value==='Not recorded'
+                            ? <span className={styles.bookPrompt}>+ Add net book value</span>
+                            : <strong>{audienceCard.value}</strong>}
                         </button>
-                      : <strong>{audienceCard.value}</strong>}
+                      : accounting.needsBooks && audienceCard.value==='Not recorded'
+                        ? <span>Not recorded</span> : <strong>{audienceCard.value}</strong>}
                     <span>{[audienceCard.valueLabel,audienceCard.date].filter(Boolean).join(' · ')}</span>
                   </div>
                 </div>
@@ -389,11 +393,11 @@ export default function SharedAssetCards({
                   endpoint={`/api/asset-share-links/${enquiry?.token}/assets/${item.assetId}`} sourceId={`${enquiry?.token}:${item.assetId}`} externalShare={enquiry && item.assetId ? {token:enquiry.token,assetId:item.assetId}:undefined} directUpdates={enquiry?.access==='owner'||enquiry?.permissions.directUpdates} onSaved={()=>router.refresh()}/>
               </>}
             >
+              {accounting && <section aria-label="Acquisition details">{accountingFacts(true)}</section>}
               {roleAccess && shareToken && item.assetId && (accounting || (finance ? Boolean(audienceCard?.licenceDocumentCount || roleAccess.actions.includes('viewDocuments')) : licensing ? Boolean(audienceCard?.licenceDocumentCount) : insurance ? assetActions.includes('viewDocuments') : roleAccess.showFiles) || assetActions.includes('upload')) && <SharedAssetDocuments key={shareToken+item.assetId}
                 assetId={item.assetId} title={item.title} endpoint={`/api/asset-share-links/${shareToken}/assets/${item.assetId}/documents`}
                 audience={roleAccess.audience} canDownload={roleAccess.canDownload} canView canAdd={assetActions.includes('upload') && !roleAccess.readOnly}
                 guestReturnTo={guestReturnTo}/>}
-              {accounting && <section aria-label="Acquisition details">{accountingFacts(true)}</section>}
               {enquiry && (enquiry.reply || enquiry.access==='owner' || guestReturnTo) && item.assetId && <SharedAssetSend creditTarget={creditToken?{token:creditToken,assetKey:item.assetId}:undefined} enquiry={enquiry} assetId={item.assetId} assetTitle={`${item.title}${senderName ? ` · ${senderName}` : ""}`}/>}
             </LeadAssetDetails>}
           </LeadAssetCard>
@@ -413,7 +417,7 @@ export default function SharedAssetCards({
     trigger.current?.focus({preventScroll:true});
   }
   const uploadInManage = !roleAccess?.readOnly && (['Licence renewal partner','Financier','Accountant','Insurer'].includes(roleAccess?.audience ?? ''));
-  const roleActions = asset && audienceCards && roleAccess && shareToken && asset.assetId && <RoleAssetActions key={asset.assetId} insurance={audienceCards[managed!]?.insurance} licenceStatus={audienceCards[managed!]?.facts.find(([key])=>key==='Status')?.[1]} financeNote={audienceCards[managed!]?.finance?.note} facilities={audienceCards[managed!]?.finance?.facilities} financeVatIncluded={vatIncluded[shareToken+':'+asset.assetId] ?? true} token={shareToken} id={asset.assetId} title={asset.title} assetSubtitle={audienceCards[managed!]?.editorSubtitle || managedDetails} direct={directEditor} onDirectClose={directEditor ? closeManage : undefined} onDialogChange={directEditor ? undefined : setManageSuspended} {...roleAccess} licenceDocumentCount={audienceCards[managed!]?.licenceDocumentCount} canUploadDocuments={(audienceCards[managed!]?.actions ?? roleAccess.actions).includes('upload') && !roleAccess.readOnly} actions={audienceCards[managed!]?.actions ?? roleAccess.actions} guestReturnTo={guestReturnTo}/>;
+  const roleActions = asset && audienceCards && roleAccess && shareToken && asset.assetId && <RoleAssetActions accountingRow={audienceCards[managed!]?.accounting?.row} key={asset.assetId} insurance={audienceCards[managed!]?.insurance} licenceStatus={audienceCards[managed!]?.facts.find(([key])=>key==='Status')?.[1]} financeNote={audienceCards[managed!]?.finance?.note} facilities={audienceCards[managed!]?.finance?.facilities} financeVatIncluded={vatIncluded[shareToken+':'+asset.assetId] ?? true} token={shareToken} id={asset.assetId} title={asset.title} assetSubtitle={audienceCards[managed!]?.editorSubtitle || managedDetails} direct={directEditor} onDirectClose={directEditor ? closeManage : undefined} onDialogChange={directEditor ? undefined : setManageSuspended} {...roleAccess} licenceDocumentCount={audienceCards[managed!]?.licenceDocumentCount} canUploadDocuments={(audienceCards[managed!]?.actions ?? roleAccess.actions).includes('upload') && !roleAccess.readOnly} actions={audienceCards[managed!]?.actions ?? roleAccess.actions} guestReturnTo={guestReturnTo}/>;
   return (
     <>
 

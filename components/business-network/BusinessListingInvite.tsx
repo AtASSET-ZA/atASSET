@@ -52,7 +52,7 @@ function BusinessListingInviteForm({ audience, onBackToRecipients, internalRecip
   const [fileError,setFileError]=useState(false);
   const [retryFiles,setRetryFiles]=useState(0);
   useEffect(()=>{
-    if(audience!=='Insurer' || !selection) return;
+    if((audience!=='Insurer' && audience!=='Accountant') || !selection) return;
     const controller=new AbortController();
     setFiles(undefined);setFileError(false);setDocumentIds([]);setAccepted(false);
     fetch('/api/asset-share-links/licence-documents',{method:'POST',signal:controller.signal,
@@ -117,7 +117,7 @@ function BusinessListingInviteForm({ audience, onBackToRecipients, internalRecip
         form.set('includePhotos', String(selection.includePhotos));
         if (selection.umbrellaId) form.set('umbrellaId', selection.umbrellaId);
         if (internalRecipient) form.set('internalRecipientId',internalRecipient.id);
-        form.set('details', JSON.stringify({ accessMode: 'signed-in', recipientName: '', recipientEmail: '', hasOpeningMessage: Boolean(message.trim()), request: message.trim() || 'Please open the shared assets.', replyPhone: '', allowReply: Boolean(audience), ...(audience ? {audience,registerName} : {}), assetLinkAccess, ...(audience==='Insurer' ? {documentIds,insuranceFileAccess:documentIds.length>0} : {}), ...(audience==='Insurer' && includeInsuranceAssetValue ? {includeInsuranceAssetValue:true} : {}) }));
+        form.set('details', JSON.stringify({ accessMode: 'signed-in', recipientName: '', recipientEmail: '', hasOpeningMessage: Boolean(message.trim()), request: message.trim() || 'Please open the shared assets.', replyPhone: '', allowReply: Boolean(audience), ...(audience ? {audience,registerName} : {}), assetLinkAccess, ...(audience==='Accountant' ? {documentIds,accountingFileAccess:documentIds.length>0} : {}), ...(audience==='Insurer' ? {documentIds,insuranceFileAccess:documentIds.length>0} : {}), ...(audience==='Insurer' && includeInsuranceAssetValue ? {includeInsuranceAssetValue:true} : {}) }));
         form.set('password', protectLink ? password : '');
         response = await fetch('/api/asset-share-links/leads', { method: 'POST', body: form });
       }
@@ -196,12 +196,12 @@ function BusinessListingInviteForm({ audience, onBackToRecipients, internalRecip
               }}/>
               Show asset value for comparison with the sum insured
             </label>}
-            {audience==='Insurer' && <>
-              <p>Shared details include policy information, premiums, group figures and replacement values where applicable.</p>
-              {fileError ? <p role="alert">Couldn’t load insurance documents. <button type="button" onClick={()=>setRetryFiles(n=>n+1)}>Retry</button></p>
-                : !files ? <p role="status">Checking insurance documents…</p> : files.length>0 &&
+            {(audience==='Insurer' || audience==='Accountant') && <>
+              {audience==='Accountant' ? <p>Select purchase invoices and accounting documents to share. Files are optional.</p> : <p>Shared details include policy information, premiums, group figures and replacement values where applicable.</p>}
+              {fileError ? <p role="alert">Couldn’t load {audience==='Accountant' ? 'accounting' : 'insurance'} documents. <button type="button" onClick={()=>setRetryFiles(n=>n+1)}>Retry</button></p>
+                : !files ? <p role="status">Checking {audience==='Accountant' ? 'accounting' : 'insurance'} documents…</p> : files.length>0 &&
                 <details className={styles.insuranceFiles}>
-                  <summary>Insurance documents · {documentIds.length} selected</summary>
+                  <summary>{audience==='Accountant' ? 'Accounting' : 'Insurance'} documents · {documentIds.length} selected</summary>
                   <p>Recipients can save a copy of each selected file, including with view-only access.</p>
                   {files.map(file=><label key={file.assetId+file.id} className={styles.insuranceValue}>
                     <input type="checkbox" checked={documentIds.includes(file.id)} onChange={e=>{

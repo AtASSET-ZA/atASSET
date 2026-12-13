@@ -1535,7 +1535,8 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    await page.setViewport({width,height:width===390 ? 844 : 1024});
    await page.evaluate(width=>{
      const fixed={Asset:'John Deere 6135B','Accounting treatment':'Fixed asset','Asset class':'Tractors','Still in use?':'Yes',
-       'Serial / VIN':'JD6135B-024','Acquisition date':'2023-12-01',Supplier:'Example Agri','Accounting reference':'Not available',
+       'Book figure status':'Draft','Draft carrying amount':345600,'Draft carrying amount VAT basis':'Including VAT',
+       'Depreciation start date':'2023-01-01','Serial / VIN':'JD6135B-024','Acquisition date':'2023-12-01',Supplier:'Example Agri','Accounting reference':'Not available',
        'Acquisition cost excl. VAT':'800000','Purchase VAT basis':'Excluding VAT','Accumulated depreciation':'240000','Depreciation VAT basis':'Excluding VAT',
        'Does depreciation apply?':'Yes','Depreciation method':'Diminishing balance','Annual rate (%)':'10','Useful life in years':10,
        'Carrying amount':'334474.89','Carrying amount VAT basis':'Excluding VAT','Book figure date':'2026-11-30'};
@@ -1603,6 +1604,10 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    assert.match(await body('draft'),/Draft carrying amount/);
    assert.match(await body('draft'),/Incl\. VAT/);
    await open('jd');
+   assert.match(await body('jd'),/Draft available/);
+   assert.match(await body('jd'),/R 345 600 · Incl. VAT/);
+   assert.match(await body('jd'),/Review dates/);
+   assert.doesNotMatch(await body('stock'),/Not recorded/);
    const columns=await page.$eval(card('jd'),el=>[...el.querySelectorAll('[aria-label="Acquisition details"],[aria-label="Asset details"]')].map(s=>s.getBoundingClientRect().left));
    assert.equal(Math.abs(columns[0]-columns[1])<2,width===390);
    const identity=card('jd')+' [aria-label="Asset details"]';
@@ -1620,7 +1625,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
      });
      assert.ok(layout.topDifference<10 && layout.actionTop>layout.captionBottom,'Aligned headline figures above the action row');
      assert.equal(layout.photoLeft,layout.identityLeft);
-     assert.ok(layout.purchaseTop>layout.documentsBottom);
+     assert.ok(layout.purchaseTop<layout.documentsBottom);
    } else {
      await page.setViewport({width:320,height:844});
      assert.ok(await page.$eval(card('jd'),el=>el.scrollWidth<=el.clientWidth+1),'Narrow accounting card fits the available width');
@@ -1664,39 +1669,22 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    const menu='[data-manage-actions]';
    await page.waitForSelector(menu,{visible:true});
    assert.equal(await page.$('[data-accounting-overview]'),null);
-   for (const name of ['Update acquisition and classification','Update value in accounts','Record disposal details','Upload accounting documents'])
-     assert.match(await page.$eval(menu,el=>el.innerText),new RegExp(name));
-   await click('Update acquisition and classification');
-   await page.waitForSelector(purchase+' input',{visible:true});
-   await click('Back to sections');
-   await page.waitForSelector('[data-accounting-section="Accounting treatment"]');
-   assert.equal(await page.$('[data-accounting-section="Value in your accounts"]'),null);
-   await click('Done');
+   const menuText=await page.$eval(menu,el=>el.innerText);
+   for (const name of ['Accounting treatment','Acquisition details','Asset status','Value in your accounts','Depreciation setup','Depreciation terms','Notes','Documents'])
+     assert.match(menuText,new RegExp(name));
+   assert.doesNotMatch(menuText,/Disposal details/);
+   await click('Accounting treatment');
+   await page.waitForFunction(()=>document.body.innerText.includes('How is this recorded in your books?'));
+   await page.keyboard.press('Escape');
    await page.waitForSelector(menu,{visible:true});
-   await click('Update value in accounts');
-   await page.waitForSelector('[role=dialog] fieldset[aria-label="Value in your accounts"]',{visible:true});
-   await page.waitForSelector('[data-paperwork-save]:enabled');
-   await page.click('[data-paperwork-save]');
-   if(width===390) {
-     // Older book grants also include depreciation. The related screens remain accessible.
-     await page.waitForSelector('[data-accounting-section="Depreciation terms"]');
-   } else {
+   for (const name of ['Acquisition details','Value in your accounts','Depreciation setup','Depreciation terms','Asset status']) {
+     await click(name);
+     const heading=name==='Depreciation terms' ? 'Diminishing balance details' : name;
+     await page.waitForSelector('fieldset[aria-label="'+heading+'"]',{visible:true});
+     await page.waitForSelector('[data-paperwork-save]:enabled');
+     await page.click('[data-paperwork-save]');
      await page.waitForSelector(menu,{visible:true});
-     await click('Update depreciation');
-     await page.waitForSelector('fieldset[aria-label="Depreciation setup"]',{visible:true});
-     await click('Back to sections');
    }
-   await page.click('[data-accounting-section="Depreciation terms"]');
-   await page.waitForSelector('[data-paperwork-save]:enabled');
-   await page.click('[data-paperwork-save]');
-   await page.waitForSelector('[data-accounting-overview]');
-   await click('Done');
-   await page.waitForSelector(menu,{visible:true});
-   await click('Record disposal details');
-   await page.waitForSelector('fieldset[aria-label="Asset status"]',{visible:true});
-   await page.click('[data-paperwork-save]:enabled');
-   await click('Done');
-   await page.waitForSelector(menu,{visible:true});
    await page.keyboard.press('Escape');
    await open('stock');
    assert.doesNotMatch(await body('stock'),/Accumulated depreciation|Useful life/);
@@ -1718,15 +1706,15 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    assert.match(await body('disposed'),/SALE-09/);
    assert.doesNotMatch(await body('disposed'),/Add net book value|Depreciation method/);
    await page.click(card('disposed')+' button[aria-label^="Manage"]');
-   await click('Record disposal details');
+   await click('Disposal details');
    await page.waitForSelector('fieldset[aria-label="Disposal details"]',{visible:true});
    assert.equal(await page.$eval('fieldset[aria-label="Disposal details"] label:last-child input',el=>el.value),'SALE-09');
    await page.click('[data-paperwork-save]:enabled');
-   await click('Done');
    await page.waitForSelector(menu,{visible:true});
    await page.keyboard.press('Escape');
    await page.evaluate(()=>window.readOnlyAccountant());
    await page.waitForFunction(()=>!document.querySelector('[aria-label="Add net book value"]'));
+   assert.doesNotMatch(await body('jd'),/Review dates/);
    assert.doesNotMatch(await body('disposed'),/Add reference|Add document|Edit net book value/);
    assert.ok(await page.$eval(card('disposed')+' [data-finance-photo]',el=>el.clientHeight<100));
    assert.equal(await page.$(card('disposed')+' button[aria-label^="Manage"]'),null);

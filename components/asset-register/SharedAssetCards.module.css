@@ -167,6 +167,7 @@
   font-size: .88em;
   background: var(--app-surface-soft);
 }
+.accountingIdentity .draftBadge { background: color-mix(in srgb, #d49420 18%, transparent); }
 .accountingIdentity strong[data-active=true] { background: #dff1e3; color: #155638; }
 
 .accountingIdentity .financedPill {
@@ -204,3 +205,15 @@
 .accountingIdentity .expandedClassification { order: -1; }
 .accountingHeader [data-tone] .financeGap { margin-block-start: 0; }
 .accountingHeader [data-tone]:has(.financeGap) > svg { display: none; }
+
+.bookPrompt {
+  display: inline-flex;
+  align-items: center;
+  padding: .55rem .95rem;
+  border: 1px solid currentColor;
+  border-radius: .85rem;
+  background: color-mix(in srgb, currentColor 7%, transparent);
+  font-size: 1rem;
+  font-weight: 750;
+}
+.bookEdit:hover .bookPrompt { background: color-mix(in srgb, currentColor 14%, transparent); }

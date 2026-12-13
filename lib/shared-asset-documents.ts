@@ -24,18 +24,22 @@ export async function sharedAssetDocuments(request:NextRequest,target:Contributi
   const scope=roleScope && 'token' in target ? {ownerId:roleScope.owner,user:roleScope.user,token:target.token,assetId:target.assetId,lock:roleScope.lock} : await contributionScope(target,request.method === 'GET' ? 'updateDetails' : 'addDocuments');
   if(request.method==='GET') {
    const fileId=request.nextUrl.searchParams.get('id');
-   const selected=roleScope?.audience==='Insurer' && roleScope.lead.details?.insuranceFileAccess===true ? roleScope.lead.details.documentIds : undefined;
+   const details=roleScope?.lead.details;
+   const fileAccess=roleScope?.audience==='Accountant' ? details?.accountingFileAccess : roleScope?.audience==='Insurer' && details?.insuranceFileAccess;
+   const selected=fileAccess===true ? details?.documentIds : undefined;
    if(fileId!==null) {
     const missing=()=>new ExternalLeadAccessError('Document unavailable.',404);
     if(!roleScope || !selected?.includes(fileId))throw missing();
     // Recheck the current grant, asset membership, category and live owner link for every file.
     const client=await getDb().connect();
     try {await roleScope.lock(client);} finally {client.release();}
-    const vault=await getDb().query(`SELECT d.upload_id AS "uploadId",d.file_name AS "fileName"
+    const vault=await getDb().query(`SELECT d.upload_id AS "uploadId",d.file_name AS "fileName",d.category,d.document_type
       FROM account_documents d JOIN account_document_asset_links l ON l.document_id=d.id
-      WHERE d.user_id=$1 AND d.id=$2 AND l.asset_id=$3 AND d.deleted_at IS NULL AND d.category='insurance'`,
+      WHERE d.user_id=$1 AND d.id=$2 AND l.asset_id=$3 AND d.deleted_at IS NULL`,
       [scope.ownerId,fileId,scope.assetId]);
-    const ref=vault.rows[0] ?? (await (await import('./register-share-documents')).embeddedShareDocuments(scope.ownerId,[scope.assetId],'Insurer')).find(d=>d.id===fileId);
+    const doc=vault.rows[0];
+    if(doc && !documentForAudience(roleScope.audience,doc.category,doc.document_type))throw missing();
+    const ref=doc ?? (await (await import('./register-share-documents')).embeddedShareDocuments(scope.ownerId,[scope.assetId],roleScope.audience)).find(d=>d.id===fileId);
     if(!ref) throw missing();
     const file=await resolveAssetRegisterUploadBytes(ref.uploadId);
     if(file.status==='unavailable')return businessJson({error:'Document temporarily unavailable.'},503);

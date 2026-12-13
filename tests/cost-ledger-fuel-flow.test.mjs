@@ -17,7 +17,7 @@ test('fuel-derived costs open the shared fuel editor instead of the manual cost 
 test('invoice lookup stays owner scoped, workspace filtered, and applies before the recent-slip limit', () => {
   const route = read('app/api/fuel/route.ts');
   assert.match(route, /resolveOwnerWorkspaceContext\(request, \{ ledger: 'fuel' \}\)/);
-  assert.match(route, /filterFuelLedgerForWorkspace\([\s\S]*?resolved.context,[\s\S]*?listFuelLedger\(resolved.context.ownerUserId, \{ assetInvoiceId:/);
+  assert.match(route, /filterFuelLedgerForWorkspace\([\s\S]*?resolved.context,[\s\S]*?listFuelLedger\(resolved.context.ownerUserId, \{[^}]*assetInvoiceId: request\.nextUrl\.searchParams\.get\('invoiceId'\)/);
   const ledger = read('lib/fuel-ledger.ts');
   const query = ledger.slice(ledger.indexOf('async function listFuelSlips('), ledger.indexOf('export async function listFuelSlipsForReport'));
   assert.match(query, /where fs.user_id = \$1 and fs.record_status = 'active'/);

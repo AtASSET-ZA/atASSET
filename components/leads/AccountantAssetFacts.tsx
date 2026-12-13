@@ -6,6 +6,10 @@ import owner from '../asset-register/AssetCardDetails.module.css';
 import styles from './FinanceDetails.module.css';
 
 const topicFor:Record<string,FactEditor['accountingTopic']> = {
+  'Accounting treatment':'Accounting treatment','Does depreciation apply?':'Depreciation setup',
+  'Available for use':'Depreciation setup','Depreciation start date':'Depreciation setup',
+  'Annual rate (%)':'Depreciation terms','Expected lifetime units':'Depreciation terms','Unit of measure':'Depreciation terms',
+  'Draft reporting date':'Value in your accounts','Draft carrying amount':'Value in your accounts','Draft accumulated depreciation':'Value in your accounts',
   'Acquisition date':'Acquisition details', 'Acquisition cost excl. VAT':'Acquisition details', Supplier:'Acquisition details',
   'Accounting reference':'Acquisition details','Accumulated depreciation':'Value in your accounts','Depreciation method':'Depreciation setup',
   'Useful life in years':'Depreciation terms','Residual value':'Depreciation terms','Accounting note':'Notes',
@@ -52,14 +56,20 @@ export default function AccountantAssetFacts({row,purchase,actions,onEdit}: {
     }
     return <div key={fact.key} className={styles.row}>{label}<strong>{fact.value || 'Not recorded'}</strong></div>;
   }
+  const reviewDates=sharedFactEditor('Accountant','Depreciation start date',actions,'');
   return <div className={purchase ? styles.compactFacts : styles.facts}>
     {!purchase && Object.hasOwn(row,'Owner') && (ownerEditor
       ? <button type="button" className={styles.row} aria-label="Edit owner" onClick={event=>onEdit(ownerEditor,event.currentTarget)}>{ownerContent}</button>
       : <div className={styles.row}>{ownerContent}</div>)}
+    {!purchase && rows.earlyStart && <div className={styles.accountingNotice}>
+      <AssetDetailIcon kind="alert"/><span>Depreciation starts before acquisition.</span>
+      {reviewDates && <button type="button" onClick={e=>onEdit({action:'accountingPaperwork',accountingTopic:'Depreciation setup'},e.currentTarget)}>Review dates</button>}
+    </div>}
     {(purchase ? rows.purchase : rows.primary).map(render)}
+    {!purchase && rows.draft.length>0 && <div className={styles.compactFacts} role="group" aria-label="Draft figures">{rows.draft.map(render)}</div>}
     {!purchase && <details className={styles.disclosure}>
       <DisclosureHeading label="See more accounting details" icon="info" pulse/>
-      <div className={styles.facts}>{rows.more.length ? rows.more.map(render) : <p>No further accounting details recorded.</p>}</div>
+      {rows.more.length ? <div className={styles.compactFacts}>{rows.more.map(render)}</div> : <p>No further accounting details recorded.</p>}
     </details>}
   </div>;
 }

@@ -11,7 +11,7 @@ const reportKeys: Partial<Record<Audience,Record<string,string>>> = {
   Insurer: {Status:'insuranceStatus',Insurer:'insuranceInsurerName',Policy:'insurancePolicyNumber',Renewal:'insuranceRenewalDate',
     'Sum insured as recorded':'scheduledAmount','Individual sum insured excl. VAT':'scheduledAmount','Recorded scheduled amount excl. VAT':'scheduledAmount'},
   Financier: {Status:'financeStatus',Agreement:'financeReferenceNumber'},
-  Accountant: {'Book figure date':'bookDate','Draft carrying amount':'carrying','Draft accumulated depreciation':'accumulated'},
+  Accountant: {'Draft reporting date':'bookDate','Book figure date':'bookDate','Draft carrying amount':'carrying','Draft accumulated depreciation':'accumulated'},
 };
 
 export function sharedFactEditor(audience:Audience, label:string, actions:string[], value:string|number):FactEditor | undefined {

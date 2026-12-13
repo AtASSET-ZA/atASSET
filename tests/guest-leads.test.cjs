@@ -168,6 +168,16 @@ test('a licence share persists only eligible selected documents independently of
    assert.equal(sharedPolicy.insuranceFileAccess,true);
    assert.deepEqual(sharedPolicy.roleActions,[]);
    await assert.rejects(insurance([disc]),/Choose current insurance documents/);
+   const invoice='f1d82929-0a77-49eb-9578-8b43a4c08622';
+   await pg.query("INSERT INTO account_documents VALUES ($1,'owner','Invoice','purchase.pdf','ownership','invoice-proof-of-purchase',NULL)",[invoice]);
+   await pg.query('INSERT INTO account_document_asset_links VALUES ($1,$2)',[invoice,A]);
+   const accounting=documentIds=>mod.createGuestLead('owner',[A],false,{...details,audience:'Accountant',accessMode:'signed-in',
+     assetLinkAccess:'view-only',accountingFileAccess:true,documentIds},[]);
+   const sharedInvoice=await current((await accounting([invoice,invoice])).token);
+   assert.deepEqual(sharedInvoice.documentIds,[invoice]);
+   assert.equal(sharedInvoice.accountingFileAccess,true);
+   assert.deepEqual(sharedInvoice.roleActions,[]);
+   await assert.rejects(accounting([policy]),/Choose current accounting documents/);
    const viewing=await current((await send([disc,disc])).token);
    assert.deepEqual(viewing.documentIds,[disc]);assert.deepEqual(viewing.roleActions,[]);
    const uploading=await current((await send([],['upload'])).token);

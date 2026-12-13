@@ -36,7 +36,7 @@ import AssetSerialNumber from '../../components/AssetSerialNumber';
 
 import DocumentFileLink from '../../components/DocumentFileLink';
 
-import QrCodePreview from '../../components/QrCodePreview';
+import AssetQrDialog from '../../components/AssetQrDialog';
 
 import DropdownOverlay from '../../components/DropdownOverlay';
 import { useId, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode, type SVGProps } from 'react';
@@ -804,25 +804,6 @@ function QrIcon(props: SVGProps<SVGSVGElement>) {
       <path d="M14 14h2v2h-2z" />
       <path d="M18 14h2v4h-2z" />
       <path d="M14 18h4v2h-4z" />
-    </IconBase>
-  );
-}
-
-function CopyIcon(props: SVGProps<SVGSVGElement>) {
-  return (
-    <IconBase {...props}>
-      <rect x="9" y="9" width="11" height="11" rx="2" />
-      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-    </IconBase>
-  );
-}
-
-function PrintIcon(props: SVGProps<SVGSVGElement>) {
-  return (
-    <IconBase {...props}>
-      <path d="M7 8V3h10v5" />
-      <path d="M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2" />
-      <path d="M7 14h10v7H7z" />
     </IconBase>
   );
 }
@@ -5028,52 +5009,17 @@ export default function FuelClient({
         <div className={`${styles.modalOverlay} ${styles.subModalOverlay} ${styles.accountFuelBackdrop}`} data-website-overlay>
           <div className={styles.modalBackdrop} onClick={dismissModal} />
 
-          <div className={`${styles.modalCard} ${styles.qrModal} ${styles.accountFuelModal} ${accountStyles.modalTheme}`} role="dialog" aria-modal="true" aria-labelledby="fuel-qr-title">
-            <div className={`${styles.modalHeader} ${styles.qrModalHeader}`}>
-              <div className={styles.modalHeaderText}>
-                <h3 id="fuel-qr-title">{selectedStorage.name}</h3>
-                <p>Use this permanent QR for fuel scan access. Public QR scans always ask for the fuel PIN.</p>
-              </div>
-
-              <button type="button" className={`${styles.modalCloseButton} ${styles.accountFuelClose} ${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`} onClick={dismissModal} aria-label="Close QR code" data-modal-close="true"><span aria-hidden="true">×</span></button>
-            </div>
-
-            <div className={`${styles.modalScrollBody} ${styles.qrModalScrollBody}`}>
-              <div className={styles.qrModalBody}>
-                <div className={styles.qrPreviewCard}>
-                  <span className={styles.qrPreviewEyebrow}>Permanent fuel QR</span>
-                  <div className={styles.qrPreviewFrame}>
-                    {selectedStorage.publicFuelStorageCode ? (
-                      <QrCodePreview branded value={buildFuelScanUrl(selectedStorage)} label={`QR code for ${selectedStorage.name}`} />
-                    ) : (
-                      <p className={styles.qrPreviewFallback}>QR artwork is not ready for this fuel storage unit yet.</p>
-                    )}
-                  </div>
-                </div>
-
-                <div className={styles.qrPrimaryActionsCard}>
-                  <button
-                    type="button"
-                    className={`${styles.qrPrimaryActionButton} ${copiedScanLinkStorageId === selectedStorage.id ? styles.qrCopiedButton : ''}`}
-                    onClick={() => void handleCopyFuelScanLink(selectedStorage)}
-                  >
-                    <CopyIcon className={styles.buttonIcon} />
-                    <span>{copiedScanLinkStorageId === selectedStorage.id ? 'Copied' : 'Copy scan link'}</span>
-                  </button>
-
-                  <button type="button" className={styles.qrPrimaryActionButton} onClick={() => handlePrintFuelQrLabel(selectedStorage)}>
-                    <PrintIcon className={styles.buttonIcon} />
-                    <span>Print QR label</span>
-                  </button>
-
-                  <button type="button" className={styles.qrPrimaryActionButton} onClick={() => void handleDownloadFuelQr(selectedStorage)}>
-                    <QrIcon className={styles.buttonIcon} />
-                    <span>Download QR</span>
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
+          <AssetQrDialog
+            titleId="fuel-qr-title"
+            kind="tank"
+            title={selectedStorage.name}
+            value={selectedStorage.publicFuelStorageCode ? buildFuelScanUrl(selectedStorage) : null}
+            copied={copiedScanLinkStorageId === selectedStorage.id}
+            onClose={dismissModal}
+            onPrint={() => handlePrintFuelQrLabel(selectedStorage)}
+            onDownload={() => void handleDownloadFuelQr(selectedStorage)}
+            onCopy={() => void handleCopyFuelScanLink(selectedStorage)}
+          />
         </div>
       ) : null}
 

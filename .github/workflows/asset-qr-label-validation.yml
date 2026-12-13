@@ -5,6 +5,11 @@ on:
     paths:
       - 'app/api/asset-register/qr/**'
       - 'lib/asset-qr-label*.ts'
+      - 'lib/asset-qr-artwork.ts'
+      - 'components/QrCodePreview.tsx'
+      - 'app/api/admin/users/*/qr-labels/**'
+      - 'app/api/fuel/storage/*/qr/**'
+      - 'scripts/load-qr-fixture.cjs'
       - 'lib/qr-image.ts'
       - 'lib/report-logo.ts'
       - 'tests/qr-rendering.test.cjs'

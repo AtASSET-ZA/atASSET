@@ -5,7 +5,7 @@ const nextConfig = {
   },
   experimental: {
     instrumentationHook: true,
-    serverComponentsExternalPackages: ['@sparticuz/chromium', 'puppeteer-core'],
+    serverComponentsExternalPackages: ['@resvg/resvg-js', '@sparticuz/chromium', 'puppeteer-core'],
   },
   async rewrites() {
     return {

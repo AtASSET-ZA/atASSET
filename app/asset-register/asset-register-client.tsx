@@ -21507,7 +21507,7 @@ export default function AssetRegisterClient({
                   <span className={styles.qrPreviewEyebrow}>Permanent asset QR</span>
                   <div className={styles.qrPreviewFrame}>
                     {activeAsset.publicAssetCode ? (
-                      <QrCodePreview value={buildAssetScanUrl(activeAsset)} label={`QR code for ${activeAsset.title}`} />
+                      <QrCodePreview branded value={buildAssetScanUrl(activeAsset)} label={`QR code for ${activeAsset.title}`} />
                     ) : (
                       <p className={styles.qrPreviewFallback}>QR artwork is not ready for this asset yet.</p>
                     )}

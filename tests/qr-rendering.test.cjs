@@ -1,11 +1,17 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const fs=require('node:fs'),path=require('node:path'),ts=require('typescript');
-function load(file,mocks={}){
- const filename=path.resolve(file),exports={};
- const code=ts.transpileModule(fs.readFileSync(filename,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020,esModuleInterop:true}}).outputText;
- const req=name=>Object.hasOwn(mocks,name)?mocks[name]:name.startsWith('.')?load(path.resolve(path.dirname(filename),name+'.ts'),mocks):require(name);
- new Function('require','exports','module',code)(req,exports,{exports});return exports;
+const load = require('../scripts/load-qr-fixture.cjs');
+const jsQR = require('jsqr');
+const { PNG } = require('pngjs');
+const { Resvg } = require('@resvg/resvg-js');
+
+function scan({ data, width, height }) {
+  return jsQR(new Uint8ClampedArray(data), width, height)?.data;
+}
+
+function scanSvg(svg, width) {
+  const image = new Resvg(svg, { fitTo: { mode: 'width', value: width } }).render();
+  return scan({ data: image.pixels, width, height: width });
 }
 const {NextRequest}=require('next/server');
 const asset={title:'2020 Toyota Hilux',publicAssetCode:'A4P-TEST123',plateLabel:'TEST'};
@@ -29,14 +35,20 @@ test('asset QR preview, download and print render locally without network calls'
   const route=routeFixture();
   const svg=await route.GET(request('svg'));
   assert.equal(svg.status,200);assert.match(svg.headers.get('content-type'),/image\/svg\+xml/);
-  assert.match(await svg.text(),/<svg[^>]+viewBox=/);
+  const expected = load('lib/public-site-origin.ts').configuredPublicSiteOrigin() + '/scan/A4P-TEST123';
+  const artwork = await svg.text();
+  assert.match(artwork, /<svg[^>]+viewBox=/);
+  assert.equal(scanSvg(artwork, 280), expected);
   const png=await route.GET(request('png'));
   assert.equal(png.status,200);
   const buffer=Buffer.from(await png.arrayBuffer());
+  assert.equal(scan(PNG.sync.read(buffer)), expected);
   assert.equal(buffer.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
   assert.equal(buffer.readUInt32BE(16),1200);assert.equal(buffer.readUInt32BE(20),1200);
   const print=await route.GET(request('print'));
-  assert.equal(print.status,200);assert.match(await print.text(),/data:image\/png;base64,/);
+  assert.equal(print.status,200);
+  const encoded = (await print.text()).match(/data:image\/png;base64,([^"]+)/)[1];
+  assert.equal(scan(PNG.sync.read(Buffer.from(encoded, 'base64'))), expected);
  }finally{global.fetch=originalFetch;}
 });
 test('printed asset label uses owner branding and only relevant identifying text',async()=>{
@@ -104,15 +116,21 @@ test('fuel QR preview and print use the same local renderer',async()=>{
  for(const format of ['svg','png','print']) {
   const response=await route.GET(new NextRequest('https://www.aim4price.com/api/fuel/storage/tank/qr?format='+format),{params:{storageId:'tank'}});
   assert.equal(response.status,200);
+  if (format === "png") assert.equal(scan(PNG.sync.read(Buffer.from(await response.arrayBuffer()))), load("lib/public-site-origin.ts").configuredPublicSiteOrigin() + "/fuel-scan/FUEL-123");
   if(format==='print'){const html=await response.text();assert.match(html,/data:image\/png;base64,/);assert.match(html,/Fuel tank label/);assert.match(html,/Tank owner/);assert.match(html,/Fuel PIN required/);assert.match(html,/1[\s,]?000 L/);assert.match(html,/class="printButton"/);}
  }
 });
 test('QR preview renders inline artwork without an image endpoint',()=>{
  const React=require('react'),{renderToStaticMarkup}=require('react-dom/server');
- const code=ts.transpileModule(fs.readFileSync('components/QrCodePreview.tsx','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;
- const component={exports:{}};
- new Function('require','exports','module',code)(require,component.exports,component);
- const render=value=>renderToStaticMarkup(React.createElement(component.exports.default,{value,label:'Asset QR'}));
+ const Preview = load('components/QrCodePreview.tsx').default;
+ const render=value=>renderToStaticMarkup(React.createElement(Preview,{value,label:'Asset QR', branded:true}));
+ for (const url of ['https://www.atasset.co.za/scan/A4P-TEST123', 'https://www.atasset.co.za/fuel-scan/FUEL-123',
+   'https://www.atasset.co.za/scan/' + 'a'.repeat(48)]) {
+   const svg = render(url);
+   assert.equal(scanSvg(svg, 220), url);
+   assert.equal(scanSvg(svg, 280), url);
+   assert.equal(svg.match(/<path /g).length, 4);
+ }
  const markup=render('https://www.aim4price.com/scan/A4P-TEST123');
  assert.match(markup,/<svg/);assert.match(markup,/role="img"/);assert.match(markup,/<path d="M/);
  assert.doesNotMatch(markup,/<img|\/api\/|<image/);
@@ -237,4 +255,40 @@ test('new verification links return recipients to their original shared asset on
  assert.equal(result.pathname, link.pathname);
  assert.equal(result.searchParams.get('token'), 'ex+a/m=ple');
  assert.equal(result.searchParams.get('callbackURL'), 'https://www.atasset.co.za' + target);
+});
+
+test('bulk PDFs embed the correct branded code for each selected asset in both layouts', async () => {
+  const rows = Array.from({ length: 2 }, (_, i) => ({
+    id: String(i), title: 'Tractor ' + i, public_asset_code: 'A4P-TRACTOR-' + i,
+  }));
+  const route = load('app/api/admin/users/[userId]/qr-labels/route.ts', {
+    '../../../../../../lib/auth-session': { getAnyServerSession: async () => ({ user: { id: 'owner' } }) },
+    '../../../../../../lib/account-constants': { isAim4priceAdminEmail: () => false },
+    '../../../../../../lib/admin-users': { findAdminUserEmail: async () => 'owner@example.com' },
+    '../../../../../../lib/asset-registers': { ensureAssetRegisterTables: async () => {} },
+    '../../../../../../lib/db': { getDb: () => ({ query: async () => ({ rows }) }) },
+    '../../../../../../lib/public-site-origin': { configuredPublicSiteOrigin: () => 'https://www.atasset.co.za' },
+  });
+  const { PDFDocument, PDFName, PDFRawStream } = require('pdf-lib');
+  for (const layout of ['small-qr-25mm', 'full-labels-10-per-page']) {
+    const response = await route.POST(new NextRequest('https://www.atasset.co.za/api/admin/users/owner/qr-labels', {
+      method: 'POST', body: JSON.stringify({ layout, assetIds: rows.map(row => row.id) }),
+    }), { params: { userId: 'owner' } });
+    assert.equal(response.status, 200);
+    const bytes = await response.arrayBuffer();
+    const pdf = await PDFDocument.load(bytes);
+    const images = pdf.context.enumerateIndirectObjects().map(([, object]) => object)
+      .filter(obj => obj instanceof PDFRawStream && obj.dict.get(PDFName.of('Subtype')) === PDFName.of('Image'));
+    assert.equal(images.length, rows.length);
+    images.forEach((image, index) => {
+      const grey = require('node:zlib').inflateSync(image.contents);
+      const width = image.dict.get(PDFName.of('Width')).asNumber();
+      const data = new Uint8ClampedArray(grey.length * 4);
+      for (let i = 0; i < grey.length; i++) {
+        data.fill(grey[i], i * 4, i * 4 + 3);
+        data[i * 4 + 3] = 255;
+      }
+      assert.equal(scan({ data, width, height: width }), 'https://www.atasset.co.za/scan/' + rows[index].public_asset_code);
+    });
+  }
 });

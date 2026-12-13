@@ -4,24 +4,23 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const ts = require('typescript');
+const load = require('./load-qr-fixture.cjs');
 const puppeteer = require('puppeteer-core');
 const chromium = require('@sparticuz/chromium');
-const QRCode = require('qrcode');
+const jsQR = require('jsqr');
+const { PNG } = require('pngjs');
 const { PDFDocument } = require('pdf-lib');
 
-const moduleFixture = { exports: {} };
-const source = fs.readFileSync(path.join(__dirname, '../lib/asset-qr-label-print.ts'), 'utf8');
-const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText;
-new Function('exports', 'module', code)(moduleFixture.exports, moduleFixture);
-const { buildAssetQrLabelHtml } = moduleFixture.exports;
+const { buildAssetQrLabelHtml } = load('lib/asset-qr-label-print.ts');
+const { renderQrImage } = load('lib/qr-image.ts');
 const evidence = path.join(__dirname, '../.next/qr-label-validation');
 
 (async () => {
   fs.mkdirSync(evidence, { recursive: true });
   const fallback = 'data:image/png;base64,' + fs.readFileSync(path.join(__dirname, '../public/brand/atasset-icon.png')).toString('base64');
   const customLogo = 'data:image/svg+xml;base64,' + Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120"><rect width="120" height="120" rx="16" fill="#10382f"/><text x="60" y="74" fill="white" font-family="Arial" font-size="36" text-anchor="middle">KG</text></svg>').toString('base64');
-  const qrImageUrl = await QRCode.toDataURL('https://www.aim4price.com/scan/A4P-LABEL-TEST', { width: 640, margin: 4, errorCorrectionLevel: 'M' });
+  const target = 'https://www.atasset.co.za/scan/A4P-LABEL-TEST';
+  const qrImageUrl = 'data:image/png;base64,' + Buffer.from(await renderQrImage(target, 'png', 640)).toString('base64');
   const options = { accountName: 'Kuyler Farms', assetTitle: '2022 New Holland TT4.90 4WD Openstation', yearModel: 2022, modelName: 'TT4.90 4WD Openstation', serialNumber: 'NH-TT490-2022-001309', qrImageUrl, logoUrl: customLogo, fallbackLogoUrl: fallback };
   const browser = await puppeteer.launch({ executablePath: process.env.CANVAS_BROWSER_PATH || await chromium.executablePath(), args: chromium.args, headless: true, pipe: true });
   try {
@@ -64,6 +63,9 @@ const evidence = path.join(__dirname, '../.next/qr-label-validation');
       await page.setViewport({ width, height: 1000, deviceScaleFactor: 1 });
       await open();
       await checkGeometry();
+      const qr = await page.$('#assetQr');
+      const image = PNG.sync.read(Buffer.from(await qr.screenshot()));
+      assert.equal(jsQR(new Uint8ClampedArray(image.data), image.width, image.height)?.data, target, 'Scan displayed QR at ' + width);
       await page.screenshot({ path: path.join(evidence, `label-${width}.png`), fullPage: true });
       await open({ ...options, assetTitle: 'Long asset title '.repeat(12), serialNumber: 'SERIAL'.repeat(18), accountName: 'Long account name '.repeat(8) });
       await checkGeometry();

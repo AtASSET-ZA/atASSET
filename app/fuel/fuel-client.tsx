@@ -5022,7 +5022,7 @@ export default function FuelClient({
                   <span className={styles.qrPreviewEyebrow}>Permanent fuel QR</span>
                   <div className={styles.qrPreviewFrame}>
                     {selectedStorage.publicFuelStorageCode ? (
-                      <QrCodePreview value={buildFuelScanUrl(selectedStorage)} label={`QR code for ${selectedStorage.name}`} />
+                      <QrCodePreview branded value={buildFuelScanUrl(selectedStorage)} label={`QR code for ${selectedStorage.name}`} />
                     ) : (
                       <p className={styles.qrPreviewFallback}>QR artwork is not ready for this fuel storage unit yet.</p>
                     )}

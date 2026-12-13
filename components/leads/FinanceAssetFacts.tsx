@@ -32,9 +32,9 @@ function fieldIcon(key:string) {
 
 export type FinanceFactSection = 'asset' | 'finance';
 
-export default function FinanceAssetFacts({facts,identity,section,amounts,included,editorFor,onEdit}: {
+export default function FinanceAssetFacts({facts,identity,showMakeModel=false,section,amounts,included,editorFor,onEdit}: {
   amounts:Record<string,number>; included:boolean;
-  identity?:AccountantIdentityFact[]; facts:[string,string|number][]; section:FinanceFactSection;
+  showMakeModel?:boolean; identity?:AccountantIdentityFact[]; facts:[string,string|number][]; section:FinanceFactSection;
   editorFor?:(label:string,value:string|number)=>FactEditor|undefined;
   onEdit?:(editor:FactEditor,trigger:HTMLButtonElement)=>void;
 }) {
@@ -100,7 +100,7 @@ export default function FinanceAssetFacts({facts,identity,section,amounts,includ
   return <>
     <div className={owner.assetDetailsGrid+' '+card.statusFacts}>
       <div className={owner.assetPrimaryDetails}>
-        {assetView ? identityKeys.filter(key=>key!=='Make' && key!=='Model').map(key=>{
+        {assetView ? identityKeys.filter(key=>showMakeModel || (key!=='Make' && key!=='Model')).map(key=>{
           if (key==='Engine number') return row(key,'Engine');
           const fact=identityLabels.get(key);
           if (identity && !fact && (key!=='Registration' || !savedDetail(values.Registration))) return null;

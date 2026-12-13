@@ -1576,63 +1576,63 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    const body=id=>page.$eval(card(id),el=>el.innerText);
    const open=async id=>{
      await page.click(card(id)+' button[aria-expanded=false]');
-     await page.waitForSelector(card(id)+' [aria-label="Acquisition details"]');
+     await page.waitForSelector(card(id)+' [aria-label="Accounting details"]');
    };
    await page.waitForSelector(card('landini'));
    assert.match(await body('landini'),/Fully depreciated · Still in use/);
    assert.match(await body('landini'),/R 0/);
    assert.match(await body('jd'),/R 334 474\.89/);
    const amountStyle=await page.$eval(card('jd'),el=>{
-     const owner=require('app/asset-register/page.module.css');
      const block=document.createElement('div');
-     block.className=owner.valueBlock;
-     const vatText=document.createElement('div');
-     vatText.className=owner.assetValueVatText;
-     const amountRow=document.createElement('div');
-     amountRow.className=owner.assetValueVatAmountRow;
-     amountRow.innerHTML='<strong>R 334 474.89</strong>';
-     vatText.append(amountRow);
-     block.append(vatText);
      el.append(block);
+     const reference=ReactDOM.createRoot(block);
+     ReactDOM.flushSync(()=>reference.render(React.createElement(require('components/leads/SharedCardValue').default,
+       {finance:true,register:true,label:'Outstanding balance',included:false,value:334474.89,onToggle:()=>{}})));
      const typography=node=>{const s=getComputedStyle(node);return [s.fontSize,s.fontWeight,s.letterSpacing,s.lineHeight];};
      const result=[typography(el.querySelector('[aria-label="Edit net book value"] strong')),typography(block.querySelector('strong'))];
+     reference.unmount();
      block.remove();
      return result;
    });
-   assert.deepEqual(...amountStyle,'The accounting figure uses the owner card typography');
+   assert.deepEqual(...amountStyle,'The accounting figure uses the Finance card typography');
    assert.match(await body('jd'),/Excl\. VAT · As at 30 Nov 2026/);
    assert.match(await body('draft'),/Draft carrying amount/);
    assert.match(await body('draft'),/Incl\. VAT/);
+   if(width===1440) await checkFoldedLayout(card('stock')+' header h2');
    await open('jd');
    assert.match(await body('jd'),/Draft available/);
-   assert.match(await body('jd'),/R 345 600 · Incl. VAT/);
+   assert.match(await body('jd'),/R 345 600\s*Incl\. VAT/);
    assert.match(await body('jd'),/Review dates/);
    assert.doesNotMatch(await body('stock'),/Not recorded/);
-   const columns=await page.$eval(card('jd'),el=>[...el.querySelectorAll('[aria-label="Acquisition details"],[aria-label="Asset details"]')].map(s=>s.getBoundingClientRect().left));
-   assert.equal(Math.abs(columns[0]-columns[1])<2,width===390);
-   const identity=card('jd')+' [aria-label="Asset details"]';
    const accounting=card('jd')+' [aria-label="Accounting details"]';
-   assert.deepEqual(await page.$$eval(identity+' details div [data-detail-icon]',icons=>icons.map(i=>i.dataset.detailIcon)),['cube','market','year','usage','condition','serial']);
-   assert.match(await page.$eval(identity,r=>r.innerText),/1 400 hours/);
+   assert.equal(await page.$(card('jd')+' '+assetPanel),null);
+   assert.equal(await page.$$eval(accounting+' [aria-label="Yes"]',els=>els.length),2);
+   await selectView('Asset view','John Deere 6135B');
+   const identity=card('jd')+' '+assetPanel;
+   await page.waitForSelector(identity);
+   const identityText=await page.$eval(identity,r=>r.innerText);
+   for (const value of ['1 400 hours','John Deere','6135B','2022','Good','JD6135B-024']) assert.ok(identityText.includes(value),value);
+   assert.match(await body('jd'),/JD6135B-024/);
+   assert.doesNotMatch(await body('jd'),/Acquisition cost|Carrying amount/);
+   await selectView('Accounting view','John Deere 6135B');
+   await page.waitForSelector(accounting);
    assert.equal(await page.$eval(accounting+' summary',s=>s.innerText),'See more accounting details');
    if (width===1440) {
      const layout=await page.$eval(card('jd'),el=>{
        const box=selector=>el.querySelector(selector).getBoundingClientRect();
        return {topDifference:Math.abs(box('header h2').top-box('[aria-label="Edit net book value"] strong').top),
-         actionTop:box('header button[aria-expanded]').top, captionBottom:box('header [aria-label="Edit net book value"] + span').bottom,
-         photoLeft:box('[data-finance-photo]').left, identityLeft:box('[aria-label="Asset details"]').left,
-         purchaseTop:box('[aria-label="Acquisition details"]').top, documentsBottom:box('[data-asset-return-action="add-document"]').bottom};
+         actionTop:box('header button[aria-expanded]').top, captionBottom:box('header [role=group][aria-label^="Carrying amount"] span').bottom,
+         photoRight:box('[data-finance-photo]').right, panelLeft:box('[aria-label="Accounting details"]').left,
+         purchaseTop:box('[aria-label="Add reference"]').top, documentsBottom:box('[data-asset-return-action="add-document"]').bottom};
      });
      assert.ok(layout.topDifference<10 && layout.actionTop>layout.captionBottom,'Aligned headline figures above the action row');
-     assert.equal(layout.photoLeft,layout.identityLeft);
+     assert.ok(layout.photoRight<layout.panelLeft);
      assert.ok(layout.purchaseTop<layout.documentsBottom);
    } else {
      await page.setViewport({width:320,height:844});
      assert.ok(await page.$eval(card('jd'),el=>el.scrollWidth<=el.clientWidth+1),'Narrow accounting card fits the available width');
      await page.setViewport({width,height:844});
    }
-   await page.click(identity+' summary');
-   assert.equal(await page.$eval(identity+' details',e=>e.open),false);
    assert.equal(await page.$eval(accounting+' details',e=>e.open),false);
    const indicator=accounting+' summary > [aria-hidden]';
    const animation=()=>page.$eval(indicator,el=>getComputedStyle(el).animationName);
@@ -1642,9 +1642,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'no-preference'}]);
    await page.click(accounting+' summary');
    assert.equal(await animation(),'none');
-   assert.equal(await page.$eval(identity+' details',e=>e.open),false);
    assert.doesNotMatch(await page.$eval(accounting,r=>r.innerText),/JD6135B-024/);
-   await page.click(identity+' summary');
    assert.match(await body('jd'),/10%/);
    await page.click('button[aria-label="Add reference"]');
    const purchase='[role=dialog] fieldset[aria-label="Acquisition details"]';
@@ -1688,9 +1686,11 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    await page.keyboard.press('Escape');
    await open('stock');
    assert.doesNotMatch(await body('stock'),/Accumulated depreciation|Useful life/);
+   await selectView('Asset view','Parts stock');
    const stockIdentity=await page.$eval(card('stock')+' [aria-label="Asset details"]',s=>s.innerText);
-   assert.match(stockIdentity,/Condition[\s\S]*Not recorded/);
+   assert.match(stockIdentity,/Condition[\s\S]*To confirm/);
    assert.doesNotMatch(stockIdentity,/Year model|Serial|hours/);
+   await selectView('Accounting view','Parts stock');
    await page.click(card('stock')+' button[aria-label="Add net book value"]');
    await page.waitForSelector('[role=dialog] fieldset[aria-label="Value in your accounts"]');
    assert.match(await page.$eval('[role=dialog]',el=>el.innerText),/Copy the reporting date and net book value/);
@@ -1716,11 +1716,11 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    await page.waitForFunction(()=>!document.querySelector('[aria-label="Add net book value"]'));
    assert.doesNotMatch(await body('jd'),/Review dates/);
    assert.doesNotMatch(await body('disposed'),/Add reference|Add document|Edit net book value/);
-   assert.ok(await page.$eval(card('disposed')+' [data-finance-photo]',el=>el.clientHeight<100));
+   assert.equal(await page.$(card('disposed')+' [data-finance-photo]'),null);
    assert.equal(await page.$(card('disposed')+' button[aria-label^="Manage"]'),null);
    await page.evaluate(()=>window.readOnlyAccountant([]));
    await page.waitForFunction(()=>!document.querySelector('#asset-disposed button[aria-label^="Manage"]'));
-   assert.ok(await page.$(card('disposed')+' [aria-label="Acquisition details"]'));
+   assert.ok(await page.$(card('disposed')+' [aria-label="Accounting details"]'));
  }
  // A long register message must scroll within its editor while both share actions stay visible.
  await page.setViewport({width: 1440, height: 650});

@@ -134,23 +134,15 @@
 }
 .accountingOverview h2 { margin: 0; overflow-wrap: anywhere; }
 .accountingOverview > * { min-width: 0; }
-.accountingActions, .financeActions {
+.financeActions {
   display: flex;
   justify-content: flex-end;
   margin-block-start: .85rem;
   padding-block-start: .8rem;
 }
-.accountingActions {
-  border-block-start: 1px solid var(--app-line, #d6e0da);
-}
-.accountingValue { display: grid; justify-items: end; gap: .15rem; text-align: end; }
-.accountingOverview .accountingValue > span { white-space: normal !important; font-weight: 650; color: var(--app-muted, #52645c); }
-.bookEdit { display: grid; justify-items: inherit; border: 0; padding: 0; background: transparent; color: var(--app-accent, #146443); font: inherit; font-weight: 650; cursor: pointer; }
 @container dealer-lead (max-width: 40rem) {
   .accountingOverview { grid-template-columns: minmax(0, 1fr); }
-  .accountingHeader .accountingValue { justify-self: start; justify-items: start; text-align: start; }
-  .accountingOverview .accountingValue > span { text-align: start !important; }
-  .accountingActions, .financeActions { justify-content: flex-start; margin-block-start: 0; }
+  .financeActions { justify-content: flex-start; margin-block-start: 0; }
 }
 
 .accountingIdentity, .accountingIdentity > span {
@@ -167,8 +159,6 @@
   font-size: .88em;
   background: var(--app-surface-soft);
 }
-.accountingIdentity .draftBadge { background: color-mix(in srgb, #d49420 18%, transparent); }
-.accountingIdentity strong[data-active=true] { background: #dff1e3; color: #155638; }
 
 .accountingIdentity .financedPill {
   display: inline-flex;
@@ -193,7 +183,7 @@
   background: currentColor;
 }
 
-.financeActions, .accountingActions { flex-wrap: wrap; gap: .75rem; }
+.financeActions { flex-wrap: wrap; gap: .75rem; }
 
 .accountingIdentity > .bank {
   padding-inline-start: .75rem;
@@ -205,15 +195,3 @@
 .accountingIdentity .expandedClassification { order: -1; }
 .accountingHeader [data-tone] .financeGap { margin-block-start: 0; }
 .accountingHeader [data-tone]:has(.financeGap) > svg { display: none; }
-
-.bookPrompt {
-  display: inline-flex;
-  align-items: center;
-  padding: .55rem .95rem;
-  border: 1px solid currentColor;
-  border-radius: .85rem;
-  background: color-mix(in srgb, currentColor 7%, transparent);
-  font-size: 1rem;
-  font-weight: 750;
-}
-.bookEdit:hover .bookPrompt { background: color-mix(in srgb, currentColor 14%, transparent); }

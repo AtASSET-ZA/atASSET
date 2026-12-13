@@ -1,8 +1,11 @@
-import {accountingRows, type AccountantIdentityFact} from '../../lib/accountant-card';
+import {accountingRows} from '../../lib/accountant-card';
 import type {ReportRow} from '../../lib/register-audience-report';
 import {sharedFactEditor,type FactEditor} from '../../lib/shared-fact-editor';
 import AssetDetailIcon from '../asset-register/AssetDetailIcon';
-import owner from '../asset-register/AssetCardDetails.module.css';
+import AssetPriceRow from '../asset-register/AssetPriceRow';
+import {factStatusMark} from './SharedAssetFacts';
+import owner from '../../app/asset-register/page.module.css';
+import card from '../asset-register/AssetCardDetails.module.css';
 import styles from './FinanceDetails.module.css';
 
 const topicFor:Record<string,FactEditor['accountingTopic']> = {
@@ -18,58 +21,70 @@ const topicFor:Record<string,FactEditor['accountingTopic']> = {
 
 export function DisclosureHeading({label, icon, pulse = false}: {label: string; icon: string; pulse?: boolean}) {
   return <summary className={styles.disclosureHeading}>
-    <span className={owner.detailLabel}><AssetDetailIcon kind={icon}/>{label}</span>
+    <span className={card.detailLabel}><AssetDetailIcon kind={icon}/>{label}</span>
     <span className={pulse ? styles.pulseIndicator : styles.indicator} aria-hidden="true"><i className={styles.chevron}/></span>
   </summary>;
 }
 
-export function AccountantAssetIdentity({facts}: {facts: AccountantIdentityFact[]}) {
-  if (!facts.length) return null;
-  return <details className={styles.identityDisclosure} open>
-    <DisclosureHeading label="Asset details" icon="cube"/>
-    <div className={styles.compactFacts}>
-      {facts.map(fact => <div key={fact.icon} className={styles.row}>
-        <span className={owner.detailLabel}><AssetDetailIcon kind={fact.icon}/>{fact.label}</span>
-        <strong>{fact.value || 'Not recorded'}</strong>
-      </div>)}
-    </div>
-  </details>;
-}
-
-export default function AccountantAssetFacts({row,purchase,actions,onEdit}: {
-  row:ReportRow; purchase:boolean; actions:string[];
+export default function AccountantAssetFacts({row,actions,onEdit}: {
+  row:ReportRow; actions:string[];
   onEdit:(editor:FactEditor,button:HTMLButtonElement)=>void;
 }) {
   const rows=accountingRows(row);
-  const ownerName=String(row['Owner'] || 'Not recorded');
-  const ownerEditor=sharedFactEditor('Accountant','Owner',actions,ownerName);
-  const ownerContent=<><span className={owner.detailLabel}><AssetDetailIcon kind="sharedBy"/>Owner</span><strong>{ownerName}</strong></>;
-  function render(fact:(typeof rows.purchase)[number]) {
-    const label=<span className={owner.detailLabel}><AssetDetailIcon kind={fact.icon}/>{fact.label}</span>;
-    const topic=topicFor[fact.key];
-    if (topic && sharedFactEditor('Accountant',fact.key,actions,fact.value)) {
-      const reference=fact.key==='Accounting reference' && !fact.value;
-      return <button key={fact.key} type="button" className={styles.row}
-        aria-label={reference ? 'Add reference' : 'Edit '+fact.label.toLowerCase()} onClick={e=>onEdit({action:'accountingPaperwork',accountingTopic:topic},e.currentTarget)}>
-        {label}<strong>{fact.value || <span className={styles.gapAction}>{reference ? '+ Add reference' : 'Add '+fact.label.toLowerCase()}</span>}</strong>
-      </button>;
-    }
-    return <div key={fact.key} className={styles.row}>{label}<strong>{fact.value || 'Not recorded'}</strong></div>;
+  type Fact=(typeof rows.primary)[number];
+  function editorFor({key,value}:Fact) {
+    const grant=sharedFactEditor('Accountant',key,actions,value);
+    if(key==='Owner') return grant;
+    const accountingTopic=topicFor[key];
+    return grant && accountingTopic ? {action:'accountingPaperwork',accountingTopic} : undefined;
   }
+  function detail(fact:Fact) {
+    const editor=editorFor(fact);
+    const label=fact.key==='Accounting reference' ? 'Reference' : fact.key==='Depreciation method' ? 'Method' : fact.label;
+    const action=fact.value ? 'Edit '+fact.label.toLowerCase() : 'Add '+label.toLowerCase();
+    const cells=<><span className={card.detailLabel} data-short-label={label==='Reference' || undefined}>
+      <AssetDetailIcon kind={fact.icon}/>{label}</span><strong>{fact.value || (editor ? '+ '+action : 'To confirm')}</strong></>;
+    const classes=owner.assetDetailRow+' '+styles.supportRow;
+    return editor ? <button type="button" key={fact.key} className={classes+' '+owner.assetDetailRowButton}
+      aria-label={action} onClick={e=>onEdit(editor,e.currentTarget)}>{cells}</button>
+      : <div className={classes} key={fact.key}>{cells}</div>;
+  }
+  function amount(fact:Fact) {
+    const editor=editorFor(fact);
+    const [value,basis]=fact.icon==='finance' ? fact.value.split(' · ') : [fact.value];
+    return <AssetPriceRow key={fact.key} label={fact.label} icon={fact.icon}
+      aria-label={editor ? (value ? 'Edit ' : 'Add ')+fact.label.toLowerCase() : undefined}
+      onClick={editor ? e=>onEdit(editor,e.currentTarget) : undefined}>
+      <strong>{value || 'To confirm'}</strong>{basis && <small>{basis}</small>}
+    </AssetPriceRow>;
+  }
+  function status(label:string,icon:string,value:unknown) {
+    if(value!=='Yes' && value!=='No') return null;
+    return <div className={owner.assetStatusRow}><span className={card.detailLabel}>
+      <AssetDetailIcon kind={icon}/>{label}</span>{factStatusMark(value)}</div>;
+  }
+  const use=status('In use','status',row['Still in use?']);
+  const depreciation=status('Depreciates','calculator',row['Does depreciation apply?']);
+  const held=status('Held','cube',row['Disposal status']==='Held' ? 'Yes' : row['Disposal status']==='Disposed' ? 'No' : undefined);
   const reviewDates=sharedFactEditor('Accountant','Depreciation start date',actions,'');
-  return <div className={purchase ? styles.compactFacts : styles.facts}>
-    {!purchase && Object.hasOwn(row,'Owner') && (ownerEditor
-      ? <button type="button" className={styles.row} aria-label="Edit owner" onClick={event=>onEdit(ownerEditor,event.currentTarget)}>{ownerContent}</button>
-      : <div className={styles.row}>{ownerContent}</div>)}
-    {!purchase && rows.earlyStart && <div className={styles.accountingNotice}>
+  return <>
+    <div className={owner.assetDetailsGrid+' '+card.statusFacts}>
+      <div className={owner.assetPrimaryDetails}>
+        {Object.hasOwn(row,'Owner') && detail({key:'Owner',label:'Owner',icon:'sharedBy',value:String(row.Owner || 'Not recorded')})}
+        {rows.purchase.map(detail)}
+        {rows.primary.filter(fact=>fact.icon!=='finance').map(detail)}
+      </div>
+      {(use || depreciation || held) && <div className={owner.assetStatusDetails}>{use}{depreciation}{held}</div>}
+    </div>
+    {rows.primary.filter(fact=>fact.icon==='finance').map(amount)}
+    {rows.draft.map(amount)}
+    {rows.earlyStart && <div className={styles.accountingNotice}>
       <AssetDetailIcon kind="alert"/><span>Depreciation starts before acquisition.</span>
       {reviewDates && <button type="button" onClick={e=>onEdit({action:'accountingPaperwork',accountingTopic:'Depreciation setup'},e.currentTarget)}>Review dates</button>}
     </div>}
-    {(purchase ? rows.purchase : rows.primary).map(render)}
-    {!purchase && rows.draft.length>0 && <div className={styles.compactFacts} role="group" aria-label="Draft figures">{rows.draft.map(render)}</div>}
-    {!purchase && <details className={styles.disclosure}>
-      <DisclosureHeading label="See more accounting details" icon="info" pulse/>
-      {rows.more.length ? <div className={styles.compactFacts}>{rows.more.map(render)}</div> : <p>No further accounting details recorded.</p>}
+    {rows.more.length>0 && <details className={styles.disclosure}>
+      <DisclosureHeading label="See more accounting details" icon="calculator" pulse/>
+      <div className={styles.supportingFacts}>{rows.more.map(amount)}</div>
     </details>}
-  </div>;
+  </>;
 }

@@ -37,3 +37,19 @@
 @media(max-width:760px) {
   :global(:where(html:not(:has([data-website-canvas])))) .value.financePrice strong { font-size:1.35rem !important; }
 }
+
+.editAmount {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+.editAmount:hover strong { text-decoration: underline; text-underline-offset: .12em; }
+.value .financeColumns > .recordedCaption {
+  max-width: 100%;
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+}

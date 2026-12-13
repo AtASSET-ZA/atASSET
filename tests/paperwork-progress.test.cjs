@@ -155,3 +155,26 @@ test('a conflicting finance section cannot count as complete and gets first prio
   }
   assert.equal(progress('2025-01-01').percent,100);
 });
+
+test('shared finance prioritises visible conflicts, conditional security and alternative term dates',()=>{
+  const {sharedFinanceSummary:summary}=load('lib/finance-guidance.ts');
+  const {actionFields}=load('lib/register-paperwork.ts');
+  const security=actionFields('finance','security');
+  const pledge={pledged:'Yes',securityPurpose:'Another loan or facility',securityAmountBasis:'Amount stated'};
+  const check=(changes={},keys=security)=>summary('Security',{...pledge,...changes},keys);
+  assert.equal(check().field,'securityPurposeOther');
+  pledge.securityPurposeOther='Farm loan';
+  assert.equal(check().field,'securityAmount');
+  assert.equal(check({securityAmountBasis:'Unknown'}).state,'deferred');
+  assert.equal(check({securityAmountBasis:'No separate amount stated'}).state,'complete');
+  assert.equal(check({securityAmount:'15000'}).state,'complete');
+  assert.equal(check({},security.filter(key=>!key.startsWith('securityAmount'))).state,'complete');
+  assert.equal(check({released:'2020-01-01'},[...security,'released']).field,'released');
+  assert.equal(check({pledged:'No'}).state,'complete');
+  const terms=actionFields('finance','agreementTerms');
+  const agreement={financeOriginalAmountExVat:'4000',financeInterestRatePercent:'0',agreementStart:'2025-01-01',financeTermMonths:'24'};
+  assert.equal(summary('Agreement terms',agreement,terms).state,'complete');
+  assert.equal(summary('Agreement terms',{...agreement,agreementStart:''},terms).field,'agreementStart');
+  assert.equal(summary('Agreement terms',{...agreement,agreementEnd:'2024-01-01'},terms).field,'agreementEnd');
+  assert.equal(summary('Agreement details',{financierName:'Bank'},actionFields('finance','agreementDetails')).state,'complete');
+});

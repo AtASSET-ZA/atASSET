@@ -50,6 +50,7 @@ const financeGroups = [
   {label:'Agreement details',description:'Financier & reference',icon:'details',tone:'purple',actions:['agreementDetails']},
   {label:'Agreement terms',description:'Amount, interest & term',icon:'finance',tone:'purple',actions:['agreementTerms']},
   {label:'Outstanding balance',description:'Balance & statement date',icon:'finance',tone:'blue',actions:['statement','facilityBalance']},
+  {label:'Record settlement',description:'Confirm the settlement date',icon:'finance',tone:'green',actions:['settlement']},
   {label:'Security',description:'Pledge & security holder',icon:'release',tone:'green',actions:['security','release']},
   {label:'Notes',description:'Manage finance notes',icon:'details',actions:['editNote','viewNote']},
   {label:'Documents',description:'Upload finance documents',icon:'documents',actions:['viewDocuments','upload']},

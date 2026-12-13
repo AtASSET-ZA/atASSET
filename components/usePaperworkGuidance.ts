@@ -28,7 +28,9 @@ export function usePaperworkGuidance(editor:RefObject<HTMLDivElement>,topic:stri
   detail:SectionSummary|undefined,answers:Answers,blocked:boolean) {
   const touched=useRef(false);
   const licence = topic==='Licence details' || topic==='Deregistration details' || topic==='license';
-  useLayoutEffect(()=>{touched.current=false;},[topic]);
+  // Allow a newly applicable finance field to take over after the previous one was edited.
+  const financeField=topic && ['Agreement details','Agreement terms','Security','Balance','Settlement','Security release'].includes(topic) ? detail?.field : undefined;
+  useLayoutEffect(()=>{touched.current=false;},[topic,financeField]);
   useLayoutEffect(()=>{
     const root=editor.current;
     if (!root || blocked || !topic || touched.current || !detail ||

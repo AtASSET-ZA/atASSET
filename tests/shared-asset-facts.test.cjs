@@ -33,6 +33,9 @@ test('specialist share cards omit empty identity rows and preserve recorded zero
   const exports = {};
   const dependencies = {
     react: React, 'react/jsx-runtime': require('react/jsx-runtime'),
+    '../lib/finance-summary':require('./helpers/load-ts.cjs')('lib/finance-summary.ts'),
+    '../lib/financier-permissions':require('./helpers/load-ts.cjs')('lib/financier-permissions.ts'),
+    '../lib/asset-finance-status':require('./helpers/load-ts.cjs')('lib/asset-finance-status.ts'),
     '../lib/register-paperwork': require('./helpers/load-ts.cjs')('lib/register-paperwork.ts'),
     '../lib/asset-display-details': require('./helpers/load-ts.cjs')('lib/asset-display-details.ts'),
     './asset-register/SharedAssetCards': { default: 'SharedAssetCards' },
@@ -55,4 +58,16 @@ test('specialist share cards omit empty identity rows and preserve recorded zero
     assert.equal(result.props.audienceCards[0].value,row.Expiry ?? '');
   }
 
+
+  function canSettle(Status,group=false,readOnly=false,actions=['settlement']) {
+    const row={Asset:'Tractor',Status,'Finance type':group?'Shared facility':'Asset-specific finance'};
+    const result=exports.default({report:{audience:'Financier',rows:[row]},ids:['tractor'],photos:[[]],actions,readOnly});
+    return result.props.audienceCards[0].actions.includes('settlement');
+  }
+  assert.equal(canSettle('Financed'),true);
+  assert.equal(canSettle('Paid off'),true);
+  assert.equal(canSettle('Financed',true),false);
+  assert.equal(canSettle('Financed',false,true),false);
+  assert.equal(canSettle('Financed',false,false,['release']),false);
+  for(const status of ['Unknown','Not applicable','Not financed','Bought outright']) assert.equal(canSettle(status),false);
 });

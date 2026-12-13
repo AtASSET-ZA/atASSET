@@ -7,6 +7,7 @@ async function main(){let server,browser;try{
 import {useState} from 'react';
 import Work from '../../../components/leads/SharedAssetWorkDialog';
 import Location from '../../../components/leads/SharedAssetLocationDialog';
+import RoleAssetActions from '../../../components/RoleAssetActions';
 import PartnerFinance from '../../../components/RegisterPaperworkDialog';
 import SharedStatement from '../../../components/leads/SharedStatementDialog';
 import OwnerPaperwork from '../../../components/AssetPaperworkFields';
@@ -21,12 +22,13 @@ function OwnerFinance(){
 export default function Page(){const [action,setAction]=useState('');return <><button onClick={()=>setAction('statement')}>Partner balance</button>
   {action==='statement' && <SharedStatement vatIncluded title="Sample tractor" endpoint="/api/asset-share-links/example/assets/sample" onSaved={()=>{}} onClose={()=>setAction('')}/>}
   <button onClick={()=>setAction('release')}>Record security release</button>
-  <button onClick={()=>setAction('settlement')}>Record settlement</button>
+  <button onClick={()=>setAction('finance-menu')}>Manage finance</button>
+  {action==='finance-menu' && <RoleAssetActions audience="Financier" id="sample" title="Sample tractor" token="example" financeVatIncluded actions={['settlement','security','confirmStatus']}/>}
   <button onClick={()=>setAction('insurer')}>Partner insurance</button>
   {action==='insurer' && <PartnerFinance section="insurance" asset={{id:'policy',title:'Test tractor'}} share={{token:'example',action:'cover'}} onSaved={()=>setAction('')} onClose={()=>setAction('')}/>}
   <button onClick={()=>setAction('owner-finance')}>Owner finance</button>
   {action==='owner-finance' && <OwnerFinance/>}
-  {['settlement','release'].includes(action) && <PartnerFinance section="finance" asset={{id:'sample',title:'Sample tractor'}} share={{token:'example',action}} onSaved={()=>setAction('')} onClose={()=>setAction('')}/>}
+  {action==='release' && <PartnerFinance section="finance" asset={{id:'sample',title:'Sample tractor'}} share={{token:'example',action}} onSaved={()=>setAction('')} onClose={()=>setAction('')}/>}
   <button onClick={()=>setAction('details')}>Details</button><button onClick={()=>setAction('location')}>Location</button>{action==='details'&&<Work endpoint="/api/fixture-settings" assetTitle="2023 Toyota Hilux" action="details" onClose={()=>setAction('')}/>} {action==='location'&&<Location endpoint="/api/fixture-settings" assetTitle="2023 Toyota Hilux" onClose={()=>setAction('')}/>}</>}`);
  server=spawn(process.execPath,['node_modules/next/dist/bin/next','dev','-p','3043'],{cwd:root,env:{...process.env,PGHOST:'127.0.0.1',PGPORT:'5432',PGUSER:'fixture',PGPASSWORD:'fixture-only',PGDATABASE:'fixture',BETTER_AUTH_SECRET:'fixture-only-shared-cost'},stdio:['ignore','pipe','pipe']});
  await new Promise((resolve,reject)=>{const timeout=setTimeout(()=>reject(Error('Next startup timed out')),90000);server.stdout.on('data',d=>{if(d.toString().includes('Ready')){clearTimeout(timeout);resolve();}});server.stderr.on('data',d=>process.stderr.write(d));server.once('exit',code=>{clearTimeout(timeout);reject(Error('Next exited '+code));});});
@@ -63,6 +65,7 @@ export default function Page(){const [action,setAction]=useState('');return <><b
  }
  if(u.pathname.endsWith('/role-paperwork')){
    const allowedFields={
+     confirmStatus:['financeStatus','financeUseReason'],security:['pledged','securityPurpose','securityAmountBasis','securityAmount'],
      statement:['financeCurrentOutstandingExVat','balanceDate'],settlement:['settled'],release:['released']
    }[u.searchParams.get('action')];
    if(!allowedFields) return r.respond({status:403,body:'{}'});
@@ -74,7 +77,10 @@ export default function Page(){const [action,setAction]=useState('');return <><b
      Object.assign(balanceAnswers,body.answers);
      balanceVersion++;
    }
-   return r.respond({contentType:'application/json',body:JSON.stringify({answers:balanceAnswers,version:String(balanceVersion),allowedFields})});
+   const answers=u.searchParams.get('action')==='security'
+     ? {financeStatus:'Financed',pledged:'Yes',securityPurpose:'An overdraft',securityAmountBasis:'Amount stated'}
+     : balanceAnswers;
+   return r.respond({contentType:'application/json',body:JSON.stringify({answers,version:String(balanceVersion),allowedFields})});
  }
  if(r.method()==='POST')writes.push({path:u.pathname,body:JSON.parse(r.postData()||'{}')});let data={ok:true};if(u.pathname.endsWith('/paperwork')&&r.method()==='GET')data={ok:true,draft,kind:'vehicle'};else if(u.pathname.endsWith('/location')&&r.method()==='GET')data={ok:true,location:{latitude:null,longitude:null,locationText:''}};else if(u.pathname.endsWith('/details'))data={asset:{id:'10000000-0000-4000-8000-000000000001',title:'2023 Toyota Hilux',kind:'vehicle',yearModel:2023,usageReading:100,usageMetric:'km',condition:'good'},permissions:{yearModel:true,usage:true,condition:true,updateDetails:canDetails}};return r.respond({status:200,contentType:'application/json',body:JSON.stringify(data)});});
  await page.evaluateOnNewDocument(()=>{Object.defineProperty(window,'outerWidth',{configurable:true,get:()=>innerWidth});localStorage.setItem('aim4price.website-canvas.v2.intro','seen');navigator.geolocation.getCurrentPosition=success=>success({coords:{latitude:-34,longitude:19,accuracy:5}});window.mapLayers=[];window.mapZoom=5;window.L={
@@ -236,9 +242,23 @@ export default function Page(){const [action,setAction]=useState('');return <><b
  await page.waitForSelector(statement,{hidden:true});
  assert.equal(writes.length,7,'Reviewing the saved statement does not create another write');
  for (const [choice,key,confirmation] of [['Record security release','released',null],['Record settlement','settled','Confirm paid off']]) {
+   if (confirmation) {
+     await click('Manage finance');
+     await click('Finance status');
+     const paid='[role="group"][aria-label="Finance status"] button[title="Finance paid off"]';
+     await page.waitForSelector(paid,{visible:true});
+     await page.click(paid);
+     await click('Save status');
+     await page.waitForFunction(()=>document.body.innerText.includes('Confirm paid off'));
+     await click('Cancel');
+     await page.waitForSelector(paid,{visible:true});
+     assert.equal(writes.length,8,'Cancelling a status change preserves the active balance');
+     await page.reload({waitUntil:'networkidle0'});
+     await click('Manage finance');
+   }
    await click(choice);
    const when='[data-finance-slide] fieldset input[placeholder="DD/MM/YYYY"]';
-   await page.waitForSelector(when,{visible:true});
+   await page.waitForSelector(when+'[data-guidance=pending]',{visible:true});
    assert.equal(await page.$$eval('[data-finance-slide] fieldset input[placeholder="DD/MM/YYYY"]',inputs=>inputs.length),1);
    const before=writes.length;
    if (confirmation) {
@@ -263,6 +283,13 @@ export default function Page(){const [action,setAction]=useState('');return <><b
    assert.deepEqual(writes.at(-1).body.expected,{[key]:''});
  }
  await page.setViewport({width:1920,height:1080});
+ await click('Security');
+ const guided='[data-finance-slide] [data-guidance]';
+ await page.waitForSelector('template[data-question="securityAmount"] + * input[data-guidance=pending]',{visible:true});
+ assert.equal(await page.$$eval(guided,nodes=>nodes.length),1);
+ assert.equal(await page.$('[data-question="released"]'),null);
+ await saveSection();
+ assert.equal(writes.length,9,'Reviewing incomplete security does not write any values');
  await click('Partner insurance');
  const insurerName='[data-finance-slide] fieldset label input';
  await page.waitForSelector('button[aria-label^="Insurance status"]');

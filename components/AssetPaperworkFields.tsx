@@ -29,7 +29,7 @@ import InsuranceGroupedAssets, {insuranceSelectionIds} from './InsuranceGroupedA
 import {insuranceTile,type InsuranceOverviewContext,type InsuranceSection} from './insurance-paperwork-overview';
 import {draftGuidance} from './paperworkDraftGuidance';
 import {usePaperworkGuidance} from './usePaperworkGuidance';
-import {financeReview} from '../lib/paperwork-review';
+import {sharedFinanceSummary} from '../lib/finance-guidance';
 import type {SectionSummary} from './PaperworkSectionOverview';
 import FinancePaperworkOverview, {financeSectionSummary, type FinanceOverviewContext, type FinanceSection} from './FinancePaperworkOverview';
 import AssetChoiceCards, {AssetChoiceDialog} from './asset-register/AssetChoiceCards';
@@ -176,14 +176,8 @@ export default function AssetPaperworkFields(props: Props) {
 
 type TextFieldKey = Exclude<keyof AssetStatusDraft, 'financeStatus' | 'insuranceStatus' | 'licenseStatus' | 'licenseStatusConfirmed' | 'financeType'>;
 type FieldOptions = { kind?: 'amount' | 'percent' | 'months' | 'registration'; placeholder?: string };
-const sharedFinanceSections = {
-  'Agreement details': {icon:'briefcase',fields:['financierName','financeReferenceNumber'],prompt:'Add the financier and agreement reference'},
-  'Agreement terms': {icon:'clock',fields:['financeOriginalAmountExVat','financeTermMonths','agreementEnd'],prompt:'Review the agreement terms'},
-  Security: {icon:'key',fields:['pledged','securityPurpose'],prompt:'Confirm what the asset secures'},
-  Balance: {icon:'finance',fields:['financeCurrentOutstandingExVat','balanceDate'],prompt:'Record a dated outstanding balance'},
-  Notes: {icon:'receipt',fields:['financeNote'],prompt:'Add a finance note'},
-} as const;
-type SharedFinanceTopic = keyof typeof sharedFinanceSections;
+const sharedFinanceIcons = {'Agreement details':'briefcase','Agreement terms':'clock',Security:'key',Balance:'finance',Notes:'receipt'} as const;
+type SharedFinanceTopic = keyof typeof sharedFinanceIcons;
 type BoardTopic = SharedFinanceTopic | FinanceSection | InsuranceSection | AccountingSection | LicenceSection;
 const taskQuestions: Partial<Record<BoardTopic,string>> = {
   'Agreement details':'What are the agreement details?',
@@ -460,7 +454,7 @@ function PaperworkEditor(props: EditorProps) {
             {value:'new',label:'Record a new pledge',description:'Enter the details of a new agreement'}]}
           confirmLabel="Save choice" onChange={choice=>{if (choice==='new') void saveChoice({pledged:'Yes'},false);}}/>;
       }
-      return <Fragment key={key}><template data-question={key}/><RegisterPaperworkField finance={section==='finance'} disabled={section==='finance' && Boolean(field.options) && (isSavingAssetStatus || (ownerContext?.assetSavePending && !isSecurityField(key)) || Boolean(partner && key==='pledged' && record.saved.pledged==='Yes'))} insurance={section==='insurance' ? {...record,assetTitle:groupedInsurance ? insuredAssetTitle || 'This asset' : undefined,openCoverTerms:openTopic==='Cover terms',onCloseTerms:returnToOverview,coverTermSave: insuranceBoard && ownerContext ? {
+      return <Fragment key={key}>{section!=='finance' && <template data-question={key}/>}<RegisterPaperworkField finance={section==='finance'} disabled={section==='finance' && Boolean(field.options) && (isSavingAssetStatus || (ownerContext?.assetSavePending && !isSecurityField(key)) || Boolean(partner && key==='pledged' && record.saved.pledged==='Yes'))} insurance={section==='insurance' ? {...record,assetTitle:groupedInsurance ? insuredAssetTitle || 'This asset' : undefined,openCoverTerms:openTopic==='Cover terms',onCloseTerms:returnToOverview,coverTermSave: insuranceBoard && ownerContext ? {
         save:raw=>navigate(returnToOverview,{coverTerms:raw},false,openTopic),error:record.error,
       } : undefined} : undefined} accounting={section==='accounting' ? record : undefined} coverProfile={record.answers.coverProfile} pagedChoices={section !== 'license' || Boolean(licenceBoard)} key={key} field={key === 'securityPurpose'
         ? {...field, options: field.options?.filter(option => option !== ownFinancePledge || ['yes','paid'].includes(statusChoice))} : field} value={record.answers[key] || (key==='disposition' && (record.answers.disposalDate || record.answers.proceeds || record.answers.disposalReference) ? 'Disposed' : '')}
@@ -1015,7 +1009,8 @@ function PaperworkEditor(props: EditorProps) {
         return false;
       }
     }
-    if (partner && !confirmed && record.dirtyKeys.includes('settled') && record.answers.settled && record.saved.financeStatus==='Financed') {
+    if (partner && !confirmed && record.saved.financeStatus==='Financed' &&
+        ((record.dirtyKeys.includes('settled') && record.answers.settled) || overrides?.financeStatus==='Paid off')) {
       setConfirmEvent({proceed:async()=>{setConfirmEvent(undefined);await navigate(destination,overrides,true,saveTopic);}});
       return false;
     }
@@ -1131,28 +1126,21 @@ function PaperworkEditor(props: EditorProps) {
 
   const waitingForFacility = board && groupFinance && !facilityTerms && (openTopic==='Agreement details' || openTopic==='Agreement terms');
   const sectionBlocked = busy || loading || Boolean(waitingForFacility || ownerContext?.assetSavePending);
-  function sharedSummary(title:SharedFinanceTopic):SectionSummary {
-    const {fields,prompt}=sharedFinanceSections[title];
-    const keys=fields.filter(key=>granted.includes(key) && (key!=='securityPurpose' || record.saved.pledged==='Yes'));
-    const values=keys.map(key=>record.saved[key]).filter(Boolean);
-    const review=financeReview(title,record.saved);
-    const missing=keys.find(key=>!record.saved[key] || record.saved[key]==='Unknown');
-    return {state:missing ? title==='Notes' ? 'optional' : 'deferred' : 'complete',
-      caption:missing ? prompt : values.join(' · '),field:missing,
-      ...(review && granted.includes(review.field) ? {...review,state:'partial' as const} : undefined)};
-  }
+  const singleTopic=partner?.action==='settlement' ? 'Settlement' : partner?.action==='release' ? 'Security release' : undefined;
   function currentDetail():SectionSummary|undefined {
-    if (!openTopic || sectionBlocked) return;
+    if (sectionBlocked) return;
+    if (singleTopic) return sharedFinanceSummary(singleTopic,record.answers,granted);
+    if (!openTopic) return;
     if (accountingBoard) return accountingTile(openTopic as AccountingSection,record.answers,accountingBoard);
     if (licenceBoard) return licenceTile(openTopic as LicenceSection,licenceStatus,licenceRecorded,ownerPaperwork ? record.answers : licenceAnswers,licenceBoard);
     if (insuranceBoard) return insuranceTile(openTopic as InsuranceSection,record.answers,insuranceRecorded,insuranceBoard);
     if (board && draft) return financeSectionSummary(openTopic as FinanceSection,draft,statusChoice,record.answers,{...board,statusRecorded:financeStatusRecorded,repayments:record.repayments});
-    if (financeSections) return sharedSummary(openTopic as SharedFinanceTopic);
+    if (financeSections) return sharedFinanceSummary(openTopic,record.answers,granted);
   }
   const basicDraft=!hasBoard && draft && !ownerPaperwork;
   const detail=basicDraft ? draftGuidance(section,draft) : currentDetail();
-  const overlay=Boolean(discardDestination || chooseTreatment || statusSelection!==undefined);
-  usePaperworkGuidance(editor,basicDraft ? section : openTopic,detail,{financeType:draft?.financeType || '',...record.answers},sectionBlocked || overlay);
+  const overlay=Boolean(discardDestination || chooseTreatment || statusSelection!==undefined || confirmEvent || settlementOpen);
+  usePaperworkGuidance(editor,basicDraft ? section : singleTopic ?? openTopic,detail,{financeType:draft?.financeType || '',...record.answers},sectionBlocked || overlay);
   const incompleteFacility = facilityReady === false && groups.some(group=>group.requiresFacility);
   const sharedEditor = Boolean(sharedRecord || form?.saveSharedDraft);
   const sectionEditor = Boolean(form?.saveSharedDraft) || (hasBoard ? Boolean(openTopic) : Boolean(ownerPaperwork));
@@ -1229,7 +1217,7 @@ function PaperworkEditor(props: EditorProps) {
             returnToOverview();
           }, ownerPaperwork ? {[key]:selected.label} : undefined);
         }}>Save status</button>} />}
-      {(board || sharedStatus) && statusSelection !== undefined && (choosingReason
+      {(board || sharedStatus) && !confirmEvent && statusSelection !== undefined && (choosingReason
         ? <AssetChoiceDialog key="finance-reason" title="Why is this asset on your register?"
             singleLine wrapDescriptions options={[...financeUseReasons]} value={useReason ?? ''} busy={sectionBlocked}
             error={record.error || form?.assetStatusError} onSelect={setUseReason}
@@ -1296,7 +1284,7 @@ function PaperworkEditor(props: EditorProps) {
           : financeSections && atOverview && sharedTopics.length>0 ? <PaperworkSectionOverview kind="Finance" busy={sectionBlocked} lastSection={lastTopic.current}
               onOpen={topic=>{lastTopic.current=topic;setOpenTopic(topic);}}
               tiles={sharedTopics.map(title=>{
-                return {title,icon:sharedFinanceSections[title].icon,...sharedSummary(title)};
+                return {title,icon:sharedFinanceIcons[title],...sharedFinanceSummary(title,record.saved,granted)};
               })}/>
           : licenceBoard && atOverview ? <PaperworkSectionOverview kind="Licence" busy={sectionBlocked} onOpen={openBoardTopic} lastSection={lastTopic.current}
             tiles={licenceTopics.map(topic=>licenceTile(topic,licenceStatus,licenceRecorded,licenceAnswers,licenceBoard))}/>

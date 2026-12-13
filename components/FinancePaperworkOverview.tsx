@@ -1,8 +1,9 @@
 'use client';
 
+import {securitySummary} from '../lib/finance-guidance';
 import {financeReview} from '../lib/paperwork-review';
 import {projectionIssue,scheduleIssue,instalmentProposal,isDated,rand,type RepaymentData} from '../lib/finance-repayments';
-import {financePaperworkLabel, financeLabels, ownFinancePledge, type AssetFinanceStatus} from '../lib/asset-finance-status';
+import {financePaperworkLabel, financeLabels, type AssetFinanceStatus} from '../lib/asset-finance-status';
 import type {Answers} from '../lib/register-paperwork';
 import type {AssetStatusDraft} from './AssetPaperworkFields';
 import PaperworkSectionOverview, {type SectionSummary} from './PaperworkSectionOverview';
@@ -81,21 +82,7 @@ function financeDetail(section:FinanceSection,draft:AssetStatusDraft,status:Asse
       if (facility.changed || pending(['financeType','financeStatus'])) return partial('Save the shared facility');
       return complete(facility.members + ' assets on this facility');
     }
-    case 'Security': {
-      if (a.pledged === 'No') return complete(a.released ? 'Released · ' + a.released : 'No current pledge');
-
-      if (a.pledged === 'Unknown') return deferred('Pledge to confirm with lender');
-      if (a.pledged !== 'Yes') return partial('Confirm whether this asset is pledged');
-      if (a.securityPurpose==='Unsure') return deferred('Security purpose to confirm');
-      if (!a.securityPurpose) return partial('Confirm what the asset secures');
-      if (a.securityPurpose === 'Another loan or facility' && !a.securityPurposeOther) return partial('Describe the secured facility');
-      if (a.securityAmountBasis === 'Amount stated' && !a.securityAmount) return partial('Add the secured amount');
-      if (a.securityAmountBasis === 'Unknown') return deferred('Secured amount to confirm');
-      if (!a.securityAmountBasis) return partial('Confirm the secured amount basis');
-      if (a.released) return complete('Release scheduled · ' + a.released);
-      return complete(a.securityPurpose === 'An overdraft' ? 'Pledged against an overdraft' :
-        a.securityPurpose === ownFinancePledge ? 'Secures this finance agreement' : a.securityPurposeOther || a.securityPurpose);
-    }
+    case 'Security': return securitySummary(a);
     case 'Notes':
       if (!draft.financeNote.trim()) return optional('Add a finance note');
       if (pending(['financeNote'])) return partial('Finance note awaiting save');

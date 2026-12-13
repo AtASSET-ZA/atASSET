@@ -36,7 +36,10 @@ export default function AssetPartsModal({ endpoint, assetTitle, assetSubtitle, o
       const { part, item, deleting } = management;
       const response = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: item ? (deleting ? 'deleteChoice' : 'renameChoice') : (deleting ? 'delete' : 'edit'), itemKey: item?.id, partId: part?.id, revision: part?.revision ?? 0, ...editFields }) });
       const result = await response.json(); if (!response.ok) { if (response.status === 409 || response.status === 404) await load(); throw new Error(result.error || 'Could not update the part.'); }
-      if (item) setDrafts(current => deleting ? current.filter(draft => draft.itemKey !== item.id) : current.map(draft => draft.itemKey === item.id && draft.name === item.label ? { ...draft, name: editFields.name.trim() } : draft));
+      if (item && draft?.itemKey === item.id) {
+        if (deleting) setDraft(null);
+        else if (draft.name === item.label) setDraft({ ...draft, name: editFields.name.trim() });
+      }
       if (part && deleting) setSelected(current => { const next = new Set(current); next.delete(part.id); return next; });
       setManagement(null); setNotice(deleting ? (item ? 'Part choice removed.' : 'Part deleted.') : 'Part updated.');
       await load();
@@ -45,9 +48,7 @@ export default function AssetPartsModal({ endpoint, assetTitle, assetSubtitle, o
   }
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(0);
-  const [drafts, setDrafts] = useState<Draft[]>([]);
-  // Successful request IDs remain stable until the whole batch succeeds.
-  const savedRequests = useRef(new Set<string>());
+  const [draft, setDraft] = useState<Draft | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const id = useId();
   const [query, setQuery] = useState('');
@@ -67,29 +68,34 @@ export default function AssetPartsModal({ endpoint, assetTitle, assetSubtitle, o
     setData(result); if (!result.canView && result.canAdd) setAdding(true);
   }
   useEffect(() => { const controller = new AbortController(); load(controller.signal).catch(error => { if (!controller.signal.aborted) setError(error.message); }); return () => controller.abort(); }, [endpoint]);
-  function update(requestId: string, key: 'name' | 'partNumber' | 'brand' | 'notes', value: string) {
-    setDrafts(current => current.map(draft => draft.requestId === requestId ? { ...draft, [key]: value } : draft));
+  function choosePart(itemKey: string, name: string) {
+    // Back and re-opening the same choice preserves the unsaved details.
+    if (draft?.itemKey !== itemKey) setDraft(newDraft(itemKey, name));
+    setActionsFor(null);
+    setNotice('');
+    setError('');
+    setStep(1);
   }
-  function toggleSuggestion(item: { id: string; label: string }) {
-    setDrafts(current => current.some(draft => draft.itemKey === item.id) ? current.filter(draft => draft.itemKey !== item.id) : [...current, newDraft(item.id, item.label)]);
+  function update(key: 'name' | 'partNumber' | 'brand' | 'notes', value: string) {
+    setDraft(current => current && { ...current, [key]: value });
   }
-  async function save() {
-    if (busy || !drafts.length) return;
+  async function save(another = false) {
+    if (busy || !draft) return;
     setBusy(true); setError(''); setNotice('');
     try {
-      for (const draft of drafts) {
-        if (savedRequests.current.has(draft.requestId)) continue;
-        const response = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(draft) });
-        const result = await response.json();
-        if (!response.ok) throw new Error(result.error || 'Could not save the part.');
-        savedRequests.current.add(draft.requestId);
-      }
-      setNotice(drafts.length === 1 ? 'Part saved.' : `${drafts.length} parts saved.`);
-      setDrafts([]); savedRequests.current.clear(); setAdding(false); setStep(0); setPage(0);
+      const response = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(draft) });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Could not save the part.');
+      setNotice('Part saved.');
+      setDraft(null);
+      setQuery('');
+      setSearch('');
+      setAdding(another || !data?.canView);
+      setStep(0);
+      setPage(0);
       await load();
     } catch (error) {
-      const count = savedRequests.current.size;
-      setError(`${count ? `${count} saved. Retry to save the remaining parts. ` : ''}${error instanceof Error ? error.message : 'Could not save parts.'}`);
+      setError(error instanceof Error ? error.message : 'Could not save the part.');
     } finally { setBusy(false); }
   }
   const parts = (data?.parts || []).filter(part => `${part.name} ${part.partNumber} ${part.brand} ${part.itemLabel}`.toLowerCase().includes(search.trim().toLowerCase()));
@@ -97,7 +103,6 @@ export default function AssetPartsModal({ endpoint, assetTitle, assetSubtitle, o
   const selectedParts = (data?.parts || []).filter(part => selected.has(part.id));
   const allPartsSelected = parts.length > 0 && parts.every(part => selected.has(part.id));
   const suggestions = (data?.suggestions ?? []).filter(item => item.label.toLowerCase().includes(query.trim().toLowerCase()));
-  const allSuggestionsSelected = suggestions.length > 0 && suggestions.every(item => drafts.some(draft => draft.itemKey === item.id));
   async function downloadPdf() {
     if (busy || !selectedParts.length) return;
     setBusy(true); setError('');
@@ -113,18 +118,21 @@ export default function AssetPartsModal({ endpoint, assetTitle, assetSubtitle, o
     } catch (error) { setError(error instanceof Error ? error.message : 'Could not download the PDF.'); }
     finally { setBusy(false); }
   }
-  const steps = ['Choose parts', 'Part details', drafts.length === 1 ? 'Review part' : 'Review parts'];
-  const cancel = () => { setError(''); if (data?.canView) { setAdding(false); if (savedRequests.current.size) void load().catch(error => setError(error.message)); } else onClose(); };
-  const hasSaved = savedRequests.current.size > 0;
+  function cancel() {
+    setDraft(null); setError(''); setNotice(''); setStep(0);
+    if (data?.canView) setAdding(false);
+    else onClose();
+  }
   const footer = data && <footer className={checklistStyles.footer}>
     {management ? <><button type="button" disabled={busy} onClick={() => { setManagement(null); setError(''); }}>Cancel</button><button type="submit" form={`${id}-manage`} className={management.deleting ? checklistStyles.danger : undefined} data-primary-action disabled={busy}>{busy ? 'Saving…' : management.deleting ? 'Delete' : 'Save changes'}</button></> : adding && data.canAdd ? <>
-      <button type="button" className={styles.back} disabled={busy || hasSaved} onClick={() => step ? setStep(step - 1) : cancel()}>Back</button>
+      <button type="button" className={styles.back} disabled={busy} onClick={() => { setError(''); if (step) setStep(step - 1); else cancel(); }}>Back</button>
       <button type="button" disabled={busy} onClick={cancel}>Cancel</button>
-      <button type="submit" form={`${id}-form`} data-primary-action disabled={busy || !drafts.length}>{busy ? 'Saving…' : step === 2 ? (hasSaved ? 'Retry remaining' : drafts.length === 1 ? 'Save part' : 'Save parts') : 'Next'}</button>
+      {step === 2 && <button type="button" disabled={busy} onClick={() => void save(true)}>Save &amp; add another</button>}
+      {step > 0 && <button type="submit" form={`${id}-form`} data-primary-action disabled={busy || !draft}>{busy ? 'Saving…' : step === 2 ? 'Save part' : 'Next'}</button>}
     </> : <><button type="button" disabled={busy} onClick={onClose}>Back</button><button type="button" data-primary-action disabled={busy || !selectedParts.length} onClick={downloadPdf}>{busy ? 'Preparing PDF…' : 'Download PDF'}</button></>}
   </footer>;
   return <div className={`${checklistStyles.overlay} ${styles.overlay}`} data-website-overlay onMouseDown={event => { if (event.target === event.currentTarget && !busy) onClose(); }}>
-    <section ref={dialogRef} tabIndex={-1} className={`${checklistStyles.dialog} ${maintenanceStyles.dialog} ${styles.modal}`} data-rename={!!renaming} role="dialog" aria-modal="true" aria-labelledby={`${id}-title`} aria-describedby={data ? `${id}-context` : undefined}>
+    <section ref={dialogRef} tabIndex={-1} className={`${checklistStyles.dialog} ${maintenanceStyles.dialog} ${styles.modal}`} data-rename={!!renaming} role="dialog" aria-modal="true" aria-labelledby={`${id}-title`} aria-describedby={data && (management || !adding || step > 0) ? `${id}-context` : undefined}>
       <header className={checklistStyles.header}><div><h2 id={`${id}-title`}>{renaming ? 'Rename part' : assetTitle}</h2>{renaming ? <p id={`${id}-context`}>{assetTitle}</p> : subtitle && <p>{subtitle}</p>}</div><button type="button" className={maintenanceStyles.close} onClick={onClose} disabled={busy} aria-label="Back to maintenance" data-modal-close="true">×</button></header>
       <div className={`${maintenanceStyles.body} ${styles.body}`}>
         {error && <p role="alert" className={styles.error}>{error}</p>}
@@ -137,31 +145,26 @@ export default function AssetPartsModal({ endpoint, assetTitle, assetSubtitle, o
             <label>Brand (optional)<input placeholder="e.g. John Deere" maxLength={120} disabled={busy} value={editFields.brand} onChange={event => setEditFields(current => ({ ...current, brand: event.target.value }))}/></label>
             <label className={styles.full}>Notes (optional)<textarea placeholder="Add any fitting or replacement notes" maxLength={2000} rows={2} disabled={busy} value={editFields.notes} onChange={event => setEditFields(current => ({ ...current, notes: event.target.value }))}/></label></>}
           </>}
-        </form> : !data ? <p>{error ? 'Close and reopen Parts to try again.' : 'Loading parts…'}</p> : adding && data.canAdd ? <form id={`${id}-form`} onSubmit={event => { event.preventDefault(); if (!drafts.length) return; if (step === 1 && drafts.some(draft => !draft.name.trim() || !draft.partNumber.trim())) { setError('Enter a name and part number for each part.'); return; } if (step < 2) { setError(''); setStep(step + 1); } else void save(); }}>
+        </form> : !data ? <p>{error ? 'Close and reopen Parts to try again.' : 'Loading parts…'}</p> : adding && data.canAdd ? <form id={`${id}-form`} onSubmit={event => { event.preventDefault(); if (!step || !draft) return;
+          if (!draft.name.trim() || !draft.partNumber.trim()) { setError('Enter a name and part number.'); return; }
+          if (step === 1) { setError(''); setStep(2); } else void save();
+        }}>
           <div className={styles.toolbar}>
-            <h3 id={`${id}-context`} ref={stepHeading} tabIndex={-1} className={styles.stepTitle}>{steps[step]}</h3>
-            {step === 0 && <>
-              <span className={styles.count} role="status">{drafts.length} selected</span>
+            {step > 0 ? <h3 id={`${id}-context`} ref={stepHeading} tabIndex={-1} className={styles.stepTitle}>{step === 1 ? 'Part details' : 'Review part'}</h3> : <>
               <label className={styles.filter}>
                 <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
                 <input type="search" aria-label="Search parts" placeholder="Search parts" value={query} onKeyDown={event => { if (event.key === 'Enter') event.preventDefault(); }} onChange={event => setQuery(event.target.value)} />
               </label>
-              <button type="button" className={styles.selectAll} disabled={!suggestions.length} onClick={() => setDrafts(current => allSuggestionsSelected
-                ? current.filter(draft => !suggestions.some(item => item.id === draft.itemKey))
-                : [...current, ...suggestions.filter(item => !current.some(draft => draft.itemKey === item.id)).map(item => newDraft(item.id, item.label))])}>{allSuggestionsSelected ? 'Deselect all' : 'Select all'}</button>
-              <button type="button" className={checklistStyles.addButton} onClick={() => setDrafts(current => [...current, newDraft('other', '')])}>+ Add part</button>
+              <button type="button" className={checklistStyles.addButton} onClick={() => choosePart('other', '')}>+ Add part</button>
             </>}
           </div>
-          <fieldset disabled={busy || hasSaved} className={styles.fields}>
+          <fieldset disabled={busy} className={styles.fields}>
             {step === 0 && <>
               {!suggestions.length && query && <p className={styles.full}>No matching parts.</p>}
               {suggestions.map(item => {
-                const checked = drafts.some(draft => draft.itemKey === item.id);
                 const expanded = actionsFor === item.id;
-                return <div key={item.id} className={styles.choiceRow} data-selected={checked}>
-                  <button type="button" className={styles.choice} aria-pressed={checked} onClick={() => toggleSuggestion(item)}>
-                    <span className={styles.tick} aria-hidden="true">{checked ? '✓' : ''}</span>{item.label}
-                  </button>
+                return <div key={item.id} className={styles.choiceRow}>
+                  <button type="button" className={styles.choice} onClick={() => choosePart(item.id, item.label)}>{item.label}</button>
                   {data.canManageChoices && <div className={styles.rowActions} onBlur={event => {
                     if (!event.currentTarget.contains(event.relatedTarget)) setActionsFor(null);
                   }}>
@@ -173,27 +176,26 @@ export default function AssetPartsModal({ endpoint, assetTitle, assetSubtitle, o
                   </div>}
                 </div>;
               })}
-              {drafts.filter(draft => draft.itemKey === 'other').map(draft => <div key={draft.requestId} className={`${checklistStyles.editor} ${styles.full}`}><label>Part description<input autoFocus required maxLength={160} value={draft.name} onChange={event => update(draft.requestId, 'name', event.target.value)} placeholder="e.g. Hydraulic hose"/></label><div className={styles.rowActions}><ItemActionButton action="delete" name={draft.name} onClick={() => setDrafts(current => current.filter(item => item.requestId !== draft.requestId))} /></div></div>)}
             </>}
-            {step === 1 && drafts.map(draft => <div key={draft.requestId} className={styles.full}>
-              <div className={styles.detailFields}><label>Part name<input required maxLength={160} value={draft.name} onChange={event => update(draft.requestId, 'name', event.target.value)}/></label>
-              <label>Part number<input required maxLength={120} value={draft.partNumber} onChange={event => update(draft.requestId, 'partNumber', event.target.value)} placeholder="e.g. RE504836"/></label>
-              <label>Brand (optional)<input placeholder="e.g. John Deere" maxLength={120} value={draft.brand} onChange={event => update(draft.requestId, 'brand', event.target.value)}/></label>
-              <label className={styles.full}>Notes (optional)<textarea placeholder="Add any fitting or replacement notes" maxLength={2000} rows={2} value={draft.notes} onChange={event => update(draft.requestId, 'notes', event.target.value)}/></label></div>
-            </div>)}
-            {step === 2 && <>
-              {drafts.map(draft => <article className={`${styles.review} ${styles.full}`} key={draft.requestId}>
+            {step === 1 && draft && <div className={styles.full}>
+              <div className={styles.detailFields}><label>Part name<input required maxLength={160} value={draft.name} onChange={event => update('name', event.target.value)}/></label>
+              <label>Part number<input required maxLength={120} value={draft.partNumber} onChange={event => update('partNumber', event.target.value)} placeholder="e.g. RE504836"/></label>
+              <label>Brand (optional)<input placeholder="e.g. John Deere" maxLength={120} value={draft.brand} onChange={event => update('brand', event.target.value)}/></label>
+              <label className={styles.full}>Notes (optional)<textarea placeholder="Add any fitting or replacement notes" maxLength={2000} rows={2} value={draft.notes} onChange={event => update('notes', event.target.value)}/></label></div>
+            </div>}
+            {step === 2 && draft && <>
+              <article className={`${styles.review} ${styles.full}`}>
                   <div>Part name<strong>{draft.name}</strong></div>
                   <div>Part number<strong>{draft.partNumber}</strong></div>
                   <div>Brand<strong>{draft.brand || '—'}</strong></div>
-                  <div className={styles.rowActions}><ItemActionButton action="edit" name={draft.name} onClick={() => setStep(1)} /><ItemActionButton action="delete" name={draft.name} onClick={() => setDrafts(current => current.filter(item => item.requestId !== draft.requestId))} /></div>
+                  <div className={styles.rowActions}><ItemActionButton action="edit" name={draft.name} onClick={() => setStep(1)} /><ItemActionButton action="delete" name={draft.name} onClick={() => { setDraft(null); setError(''); setStep(0); }} /></div>
                   {draft.notes && <p className={styles.full}>{draft.notes}</p>}
-              </article>)}
-              <p className={`${styles.info} ${styles.full}`}>Check fitment against the model and serial number or VIN.<br/>Saving {drafts.length === 1 ? 'this part' : 'these parts'} won’t record costs or completed work.</p>
+              </article>
+              <p className={`${styles.info} ${styles.full}`}>Check fitment against the model and serial number or VIN.<br/>Saving this part won’t record costs or completed work.</p>
             </>}
           </fieldset>
         </form> : data.canView && <>
-          <div className={checklistStyles.sectionHeading}><h3 id={`${id}-context`} className={styles.stepTitle}>Parts <small>· {data.parts.length}</small></h3>{data.canAdd && <button type="button" className={checklistStyles.addButton} disabled={busy} onClick={() => { setQuery(''); setAdding(true); setStep(hasSaved ? 2 : 0); setError(''); setNotice(''); }}>+ Add part</button>}</div>
+          <div className={checklistStyles.sectionHeading}><h3 id={`${id}-context`} className={styles.stepTitle}>Parts <small>· {data.parts.length}</small></h3>{data.canAdd && <button type="button" className={checklistStyles.addButton} disabled={busy} onClick={() => { setQuery(''); setAdding(true); setStep(0); setError(''); setNotice(''); }}>+ Add part</button>}</div>
           <label className={styles.search} htmlFor={id}><span className={styles.srOnly}>Find a part</span><input id={id} type="search" value={search} placeholder="Search parts, numbers or brands" onChange={event => { setSearch(event.target.value); setPage(0); }}/></label>
           <div className={checklistStyles.sectionHeading}><span className={styles.hint} role="status">{selectedParts.length} selected</span><button type="button" className={checklistStyles.addButton} disabled={busy || !parts.length} onClick={() => setSelected(current => { const next = new Set(current); parts.forEach(part => allPartsSelected ? next.delete(part.id) : next.add(part.id)); return next; })}>{allPartsSelected ? 'Deselect all' : 'Select all'}</button></div>
           {parts.length ? <div className={styles.list}>{parts.slice(page * 6, (page + 1) * 6).map(part => <article className={`${styles.part} ${styles.selectable}`} data-selected={selected.has(part.id)} key={part.id}>

@@ -123,7 +123,7 @@ async function main() {
       await page.click('[aria-labelledby="scan-editor-title"] [class*="editorHeader"] button');
 
       await clickText('Parts');await page.waitForSelector('input[type=search]');
-      await clickText('+ Add part');await clickText('Oil filter');await clickText('Next');
+      await clickText('+ Add part');await clickText('Oil filter');
       await page.type('input[placeholder="e.g. RE504836"]','001-APP');
       await clickText('Next');await clickText('Save part');
       await page.waitForFunction(()=>document.querySelector('[role=status]')?.textContent.includes('Part saved'));

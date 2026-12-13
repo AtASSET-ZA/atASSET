@@ -123,3 +123,9 @@
 .panel .row .select { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 .55rem; }
 .panel .row .more { flex: 0 0 40px; font-size: 1.4rem; font-weight: 750; color: #176345; }
 .panel .manualToggle { flex: none; text-align: left; border-top: 1px solid #dce8e2; border-radius: 0; padding: .85rem .95rem; }
+.panel .rename { display: flex; align-items: center; gap: .25rem; width: 100%; min-width: 0; }
+.panel .row .rename input { flex: 1; min-width: 0; min-height: 0 !important; height: 2.5rem; padding: .35rem .65rem !important; }
+.panel .rename button { display: grid; place-items: center; flex: 0 0 40px; color: var(--app-text, #173c32); }
+.panel .rename button:first-of-type { background: var(--app-accent, #176345); color: white; }
+.panel .rename svg { stroke-width: 2.2; }
+.panel button:disabled { cursor: default; }

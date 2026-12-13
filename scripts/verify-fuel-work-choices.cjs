@@ -109,13 +109,31 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
   assert.deepEqual(await measure(),six);
   await page.click('[aria-label="Actions for Three"]');
   await page.click('[aria-label="Edit Three"]');
-  await click('Cancel');
+  assert.deepEqual(await measure(),six);
+  await fill('[aria-label="Work choice name"]','Discarded');
+  await page.click('[aria-label="Cancel edit"]');
+  await page.click('[aria-label="Actions for Three"]');
+  await page.click('[aria-label="Edit Three"]');
+  await fill('[aria-label="Work choice name"]','Field maintenance');
+  await page.click('[aria-label="Save activity"]');
+  await page.waitForSelector('[aria-label="Actions for Field maintenance"]',{visible:true});
+  assert.ok(await page.evaluate(()=>window.saved.choices.some(c=>c.name==='Field maintenance')));
   await click('Enter activity manually');
   await page.waitForSelector('[aria-label="Work activity"]',{visible:true});
-  await page.evaluate(()=>document.querySelector('#app').style.paddingTop='600px');
+  await page.evaluate(()=>Object.assign(document.querySelector('#app').style,{paddingTop:'550px',zoom:'1.2'}));
   await click('Use saved activity');
   await page.waitForSelector('[popover]:popover-open');
   assert.ok(await page.evaluate(()=>document.querySelector('[popover]').getBoundingClientRect().bottom < document.querySelector('summary').getBoundingClientRect().top));
+  await page.click('[aria-label="Actions for One"]');
+  await page.click('[aria-label="Edit One"]');
+  assert.ok(await page.evaluate(()=>{
+    const panel=document.querySelector('[popover]').getBoundingClientRect();
+    const field=document.querySelector('summary').getBoundingClientRect();
+    const editor=document.querySelector('[aria-label="Work choice name"]').parentElement.getBoundingClientRect();
+    return Math.abs(panel.left-field.left)<1 && Math.abs(panel.width-field.width)<1 &&
+      editor.top>=panel.top && editor.bottom<=panel.bottom && editor.right<=innerWidth;
+  }),'Inline editor stays inside the aligned dropdown at 120% workspace zoom');
+  await page.keyboard.press('Escape');
   await click('Night work lighting');
   await page.waitForFunction(()=>!document.querySelector('details').open && document.querySelector('summary').textContent==='Night work lighting');
   console.log('PASS five-row dropdown, scroll, actions, manual entry, upward placement and selection');

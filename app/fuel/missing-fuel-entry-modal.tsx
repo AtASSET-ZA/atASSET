@@ -684,10 +684,10 @@ export function MissingFuelEntryModal({ storage, assets, addedByLabel, onClose, 
                   <h3 tabIndex={-1}>Fuel usage</h3>
                   <div className={styles.pastGrid}>
                     {(['assetFuelPercentBefore', 'assetFuelPercentAfter'] as const).map(key => (
-                      <label key={key}>Fuel level {key === 'assetFuelPercentBefore' ? 'before' : 'after'}
+                      <label key={key}>{key === 'assetFuelPercentBefore' ? 'Fuel level before (%)' : 'Fuel level after (%)'}
                         <span className={styles.pastInput}><DropIcon />
                           <input type="number" min="0" max="100" value={draft[key]} onChange={event => setDraft({ ...draft, [key]: event.target.value })} />
-                          <em>%</em>
+                          <em aria-hidden="true">%</em>
                         </span>
                       </label>
                     ))}

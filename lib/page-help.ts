@@ -356,7 +356,7 @@ export const pageHelp = {
     actions: [
       "Search and filter for the type of equipment you need.",
       "Open an asset to see the information the owner has chosen to share.",
-      "Use the available contact options to ask about it.",
+      "Choose Manage my assets to set visibility, enquiry preferences and public previews. This leaves adverts unchanged.",
     ],
     start: "Search for the equipment first, then check the asset’s details before making contact.",
   },

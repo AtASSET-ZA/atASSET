@@ -44,11 +44,12 @@ export default async function AssetDiscoveryPage({
     <main className={`${workspaceStyles.page} ${leadStyles.leadsPage} ${leadStyles.dealerOwnerParity} ${styles.page}`}>
       <AppHeader active="asset-discovery" />
       <AssetDiscoveryClient
+        allowManagement={['owner','dealer','business'].includes(activeAccountType)}
         initialOpenAssetId={firstSearchValue(searchParams?.openAsset)}
         initialView={
           firstSearchValue(searchParams?.view) === 'recently-advertised'
             ? 'recently-advertised'
-            : 'discovery'
+            : firstSearchValue(searchParams?.view) === 'manage' ? 'manage' : 'discovery'
         }
         allowRecentAdverts
       />

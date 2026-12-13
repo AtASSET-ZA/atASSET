@@ -53,6 +53,8 @@ test('every reviewed Basic family resolves consistently in JavaScript and Postgr
   } finally { await db.close(); }
 });
 
+const listingsMigration = readFileSync(new URL('../database/migrations/190-discovery-listings.sql', import.meta.url), 'utf8');
+
 async function setupDiscovery(db) {
   await db.exec(`
       create table "user" (id text, email text);
@@ -87,6 +89,7 @@ test('public Discovery lists Basic assets across sectors, filters by family, and
         [`00000000-0000-0000-0000-00000000000${index + 1}`, JSON.stringify(specs)]);
     }
     const discovery = load('asset-discovery', db, '\nexports.baseAssetWhere = baseAssetWhere;');
+    await db.exec(listingsMigration);
     const signedInWhere = discovery.baseAssetWhere({ viewerUserId: 'viewer', viewerAccountType: 'dealer' });
     const signedIn = await db.query(`select asset.id from asset_register_items asset
       join account_profiles owner on owner.user_id = asset.user_id
@@ -104,6 +107,12 @@ test('public Discovery lists Basic assets across sectors, filters by family, and
       assert.equal(filtered.assets.length, 1);
       assert.equal(filtered.assets[0].type, label);
     }
+    const manager = load('asset-discovery', db, '\nassetDiscoveryTablesPromise = Promise.resolve();');
+    const ids = result.assets.slice(0,2).map(asset=>asset.id);
+    assert.ok(await manager.changeDiscoveryListings('owner',{ids,visible:false}));
+    assert.equal((await manager.listPublicAssetDiscoveryAssets({})).assets.length,2);
+    assert.ok(await manager.changeDiscoveryListings('owner',{ids,visible:true}));
+    assert.equal((await manager.listPublicAssetDiscoveryAssets({})).assets.length,4);
     await db.exec("update asset_register_items set lifecycle_state = 'archived' where id = '00000000-0000-0000-0000-000000000001'");
     assert.equal((await discovery.listPublicAssetDiscoveryAssets({})).assets.length, 3);
     await db.exec('update account_profiles set discovery_participation_enabled = false');
@@ -128,6 +137,7 @@ test('business Discovery publishes only eligible assets in its own register and 
         values (gen_random_uuid(),$1,'publisher',1,$2,'equipment') returning id`, [register, method]);
       assets.push(rows[0].id);
     }
+    await db.exec(listingsMigration);
     const [own, hosted] = assets;
     const publicIds = async () => (await discovery.listPublicAssetDiscoveryAssets({})).assets.map(asset => asset.id);
     const toggle = enabled => discovery.setDiscoveryParticipation({userId:'publisher',enabled});
@@ -135,6 +145,17 @@ test('business Discovery publishes only eligible assets in its own register and 
     assert.deepEqual(await publicIds(), []);
     const enabled = await toggle(true);
     assert.equal(enabled.eligibleAssetCount, 1);
+    const change = patch => discovery.changeDiscoveryListings('publisher', { ids:[own], ...patch });
+    assert.deepEqual(await publicIds(), []);
+    assert.deepEqual((await discovery.ownDiscoveryAssets('publisher')).map(a=>a.id), [own]);
+    assert.equal(await change({ids:[own,hosted],visible:true}), false);
+    assert.equal(await discovery.changeDiscoveryListings('viewer',{ids:[own],visible:true}),false);
+    await assert.rejects(details(own), /not found/);
+    assert.equal(await change({visible:true, interests:['Hire']}), true);
+    assert.deepEqual(await publicIds(), []);
+    assert.equal((await details(own)).ownerContact, null);
+    assert.equal(await change({publicPreview:true}),true);
+    assert.deepEqual((await discovery.listPublicAssetDiscoveryAssets({})).assets[0].interests,['Hire']);
     assert.deepEqual(await publicIds(), [own]);
     for (const id of assets.slice(1)) {
       assert.equal(await discovery.findSafeAssetForEnquiry(id, 'viewer', 'dealer'), null);
@@ -165,6 +186,15 @@ test('business Discovery publishes only eligible assets in its own register and 
     await toggle(true);
     assert.equal((await details(own)).ownerContact, null);
     await db.exec("update account_profiles set account_type='dealer' where user_id='publisher'");
+    await db.query("update asset_discovery_enquiries set status='approved',approved_at=now() where id=$1",[enquiryId]);
+    assert.equal(await change({visible:false}),true);
+    await db.exec(listingsMigration);
+    assert.deepEqual(await publicIds(), []);
+    await assert.rejects(details(own),/not found/);
+    assert.equal(await discovery.findSafeAssetForEnquiry(own, 'viewer', 'dealer'), null);
+    await assert.rejects(discovery.getAssetDiscoveryEnquiryForUser({enquiryId,userId:'viewer',accountType:'dealer'}), /not found/);
+    assert.equal(await change({visible:true}),true);
+    assert.equal((await details(own)).ownerContact,null);
     assert.deepEqual(await publicIds(), [own]);
   } finally { await db.close(); }
 });
@@ -305,4 +335,16 @@ test('first-listing backfill and later publishes preserve advert order', async (
     const result = await db.query('select marketplace_published_at from asset_register_items');
     assert.equal(new Date(result.rows[0].marketplace_published_at).toISOString(), '2026-02-01T00:00:00.000Z');
   } finally { await db.close(); }
+});
+
+test('Discovery changes require unique asset IDs, explicit booleans and supported interests', () => {
+  const { validChange } = load('discovery-listing');
+  const id = '00000000-0000-0000-0000-00000000000a';
+  const ids = [id];
+  assert.ok(validChange({ids,visible:false}));
+  assert.ok(validChange({ids,interests:['Hire','Contracting'],publicPreview:true}));
+  for (const change of [{ids},{ids:[],visible:true},{ids:[id,id.toUpperCase()],visible:true},
+    {ids,visible:'false'},{ids,publicPreview:1},{ids,interests:['Hire','Hire']},{ids,interests:['Other']}]) {
+    assert.equal(validChange(change),false);
+  }
 });

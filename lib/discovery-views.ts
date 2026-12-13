@@ -185,6 +185,7 @@ export async function recordAssetDiscoveryView(input: {
       inner join public.account_profiles owner on owner.user_id = asset.user_id
       where asset.id = $2::uuid
         and coalesce(owner.discovery_participation_enabled, false) = true
+        and exists (select 1 from public.discovery_listings l where l.asset_id = asset.id and l.owner_id = asset.user_id and l.visible)
         and $3::text <> asset.user_id
         and coalesce(
           nullif(trim(to_jsonb(asset)->>'lifecycle_state'), ''),

@@ -54,8 +54,8 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
     window.saved={choices:[{id:'planting',name:'Planting'},{id:'spraying',name:'Spraying'}],revision:0};
     window.fetch=async(url,options)=>{if(options?.method==='PUT'){const body=JSON.parse(options.body);window.saved={choices:body.choices,revision:body.revision+1};}return {ok:true,json:async()=>window.saved};};
     const Field=require('components/FuelWorkField').default;
-    function Fixture({readonly}){const [value,setValue]=React.useState('Existing historical description');return React.createElement(Field,{asset:window.activityAsset || {kind:'tractor'},value,onChange:setValue,choices:readonly?window.saved.choices:undefined});}
-    const root=ReactDOM.createRoot(document.getElementById('app'));window.render=(readonly=false)=>root.render(React.createElement(Fixture,{key:String(readonly),readonly}));window.render();
+    function Fixture({readonly}){const [value,setValue]=React.useState('Existing historical description');return React.createElement(Field,{dropdown:window.dropdown,asset:window.activityAsset || {kind:'tractor'},value,onChange:setValue,choices:readonly?window.saved.choices:undefined});}
+    const root=ReactDOM.createRoot(document.getElementById('app'));window.render=(readonly=false)=>root.render(React.createElement(Fixture,{key:String(readonly)+String(window.dropdown),readonly}));window.render();
   `});
   await page.waitForSelector('button[aria-label="Edit Planting"]');await page.click('summary');
   assert.equal(await page.$eval('[aria-label="Edit Planting"]', button=>button.dataset.tooltip), 'Edit');
@@ -82,6 +82,43 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
   await page.waitForFunction(()=>Array.from(document.querySelectorAll('button')).some(b=>b.textContent==='Delivery'));
   assert.ok(!(await page.evaluate(()=>Array.from(document.querySelectorAll('button')).some(b=>b.textContent==='Ploughing'))));
   await click('Delivery');assert.equal(await page.$eval('input[aria-label="Work activity"]',n=>n.value),'Delivery');
+  await page.evaluate(()=>{
+    window.dropdown=true;
+    window.activityAsset={kind:'lighting tower'};
+    window.saved.choices=['One','Two'].map(name=>({id:name,name}));
+    window.render(false);
+  });
+  await page.waitForSelector('[aria-label="Actions for One"]');
+  await page.click('summary');
+  await page.waitForSelector('[popover]:popover-open');
+  const measure=()=>page.$eval('[popover]',panel=>{
+    const list=panel.querySelector('[aria-label="Actions for One"]').parentElement.parentElement;
+    return [list.clientHeight,list.scrollHeight,list.firstElementChild.offsetHeight,panel.firstElementChild.offsetTop,panel.lastElementChild.offsetTop];
+  });
+  const five=await measure();
+  assert.equal(five[0],5*five[2]);
+  assert.equal(five[1],five[0]);
+  await click('Add activity');
+  await fill('[aria-label="Work choice name"]','Three');
+  await click('Save activity');
+  await page.waitForSelector('[aria-label="Actions for Three"]',{visible:true});
+  const six=await measure();
+  assert.equal(six[0],5*six[2]);
+  assert.equal(six[1],6*six[2]);
+  await page.$eval('[aria-label="Actions for One"]',b=>b.parentElement.parentElement.scrollTop=100);
+  assert.deepEqual(await measure(),six);
+  await page.click('[aria-label="Actions for Three"]');
+  await page.click('[aria-label="Edit Three"]');
+  await click('Cancel');
+  await click('Enter activity manually');
+  await page.waitForSelector('[aria-label="Work activity"]',{visible:true});
+  await page.evaluate(()=>document.querySelector('#app').style.paddingTop='600px');
+  await click('Use saved activity');
+  await page.waitForSelector('[popover]:popover-open');
+  assert.ok(await page.evaluate(()=>document.querySelector('[popover]').getBoundingClientRect().bottom < document.querySelector('summary').getBoundingClientRect().top));
+  await click('Night work lighting');
+  await page.waitForFunction(()=>!document.querySelector('details').open && document.querySelector('summary').textContent==='Night work lighting');
+  console.log('PASS five-row dropdown, scroll, actions, manual entry, upward placement and selection');
   console.log('PASS asset-specific suggestions, saved work selection, editing, confirmed deletion, adding, draft preservation and read-only mobile entry');
  } finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exit(1);});

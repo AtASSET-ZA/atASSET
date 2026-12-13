@@ -19,6 +19,67 @@ export default function FuelWorkField({ value, onChange, choices: provided, asse
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const compact = dropdown && !guided;
+  const panelRef = useRef<HTMLDivElement>(null);
+  const [actionsFor, setActionsFor] = useState<string | null>(null);
+
+  useEffect(() => {
+    const chooser = chooserRef.current;
+    const panel = panelRef.current;
+    if (!compact || !chooser || !panel) return;
+    // The form can scroll inside a clipped modal. Keep the menu in the top layer.
+    panel.setAttribute('popover', 'manual');
+    function position() {
+      const trigger = summaryRef.current;
+      if (!trigger || !panel || !chooser?.open) return;
+      const rect = trigger.getBoundingClientRect();
+      const above = rect.top - 14;
+      const below = window.innerHeight - rect.bottom - 14;
+      panel.style.width = rect.width + 'px';
+      panel.style.left = rect.left + 'px';
+      // Measure the full menu even when its list was shortened by a small viewport.
+      panel.style.maxHeight = 'none';
+      const up = below < panel.offsetHeight && above > below;
+      panel.style.maxHeight = Math.max(0, up ? above : below) + 'px';
+      panel.style.top = up ? 'auto' : rect.bottom + 6 + 'px';
+      panel.style.bottom = up ? window.innerHeight - rect.top + 6 + 'px' : 'auto';
+    }
+    function reposition(event: Event) {
+      if (event.target instanceof Node && panel?.contains(event.target)) return;
+      position();
+    }
+    function dismiss(event: Event) {
+      if (chooser?.open && !chooser.contains(event.target as Node)) chooser.open = false;
+    }
+    const observer = new ResizeObserver(position);
+    function toggle() {
+      if (!chooser || !panel) return;
+      setActionsFor(null);
+      if (chooser.open) {
+        panel.showPopover?.();
+        position();
+        observer.observe(panel);
+        observer.observe(chooser);
+      } else {
+        panel.hidePopover?.();
+        observer.disconnect();
+      }
+    }
+    chooser.addEventListener('toggle', toggle);
+    document.addEventListener('pointerdown', dismiss);
+    document.addEventListener('focusin', dismiss);
+    window.addEventListener('resize', position);
+    window.addEventListener('scroll', reposition, true);
+    return () => {
+      observer.disconnect();
+      chooser.removeEventListener('toggle', toggle);
+      document.removeEventListener('pointerdown', dismiss);
+      document.removeEventListener('focusin', dismiss);
+      window.removeEventListener('resize', position);
+      window.removeEventListener('scroll', reposition, true);
+      panel.removeAttribute('popover');
+    };
+  }, [compact]);
   const headers = () => ({ 'Content-Type': 'application/json', 'x-aim4price-client-realm': appRealmForPath(window.location.pathname) ?? 'website' });
   useEffect(() => {
     if (provided) { setChoices(provided); return; }
@@ -58,29 +119,47 @@ export default function FuelWorkField({ value, onChange, choices: provided, asse
     <input aria-label="Work activity" aria-describedby={hintId} aria-invalid={invalid} data-fuel-slip-field="activityText" value={value} maxLength={120} onChange={event => onChange(event.target.value)} placeholder="Choose saved work or describe the job" autoFocus={autoFocus || ((dropdown || guided) && manual)} />
     <p id={hintId} className={styles.hint}>Describe the work, for example: {examples}. Add the job or destination if useful.</p>
     </> : null}
-    <details hidden={guided && entryMode !== 'saved'} ref={chooserRef} className={styles.choices} onKeyDown={event => { if (event.key === 'Escape' && chooserRef.current?.open) { event.stopPropagation(); chooserRef.current.open = false; summaryRef.current?.focus(); } }}>
+    <details hidden={(compact && manual) || guided && entryMode !== 'saved'} ref={chooserRef} className={styles.choices} onKeyDown={event => { if (event.key === 'Escape' && chooserRef.current?.open) { event.stopPropagation(); if (actionsFor) { setActionsFor(null); return; } chooserRef.current.open = false; summaryRef.current?.focus(); } }}>
       <summary ref={summaryRef} aria-label={dropdown || guided ? 'Choose saved activity' : undefined} aria-invalid={(dropdown || guided) && !manual ? invalid : undefined} data-fuel-slip-field={dropdown && !manual ? 'activityText' : undefined}>
         {dropdown || guided ? <><span>{value || 'Choose an activity'}</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></> : 'Saved Activities'}
       </summary>
-      <div className={styles.toolbar} hidden={Boolean(editing || deleting)}>
-        <strong>Saved activities</strong>
-        {editable ? <button type="button" className={styles.add} data-tooltip="Add activity" disabled={busy} onClick={() => { setName(''); setEditing({ id: crypto.randomUUID(), name: '', profile: fuelActivityProfile(asset) }); }}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg><span>Add activity</span>
-        </button> : null}
-      </div>
-      <div className={styles.list} hidden={Boolean(editing || deleting)}>
-        {visibleChoices.map(choice => <div className={styles.row} key={choice.id}>
-          <button type="button" className={styles.select} aria-pressed={guided ? value === choice.name : undefined} onClick={() => { onChange(choice.name); if (dropdown || guided) { setManual(false); if (chooserRef.current) chooserRef.current.open = false; summaryRef.current?.focus(); } }}>{choice.name}</button>
-          {editable && choices.some(c => c.id === choice.id) ? <><button type="button" className={styles.edit} data-tooltip="Edit" disabled={busy} aria-label={`Edit ${choice.name}`} onClick={() => { setEditing(choice); setDeleting(null); setName(choice.name); }}><svg viewBox="0 0 24 24"><path d="m15 4 5 5M4 20l5-1L20 8a2 2 0 0 0-5-5L4 14z" /></svg></button><button type="button" className={styles.delete} data-tooltip="Delete" disabled={busy} aria-label={`Delete ${choice.name}`} onClick={() => { setDeleting(choice); setEditing(null); }}><svg viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7" /></svg></button></> : null}
-        </div>)}
-        {!visibleChoices.length ? <p>No saved work yet. Use manual entry to describe the activity.</p> : null}
-      </div>
+      <div ref={panelRef} className={compact ? styles.panel : undefined}>
+        <div className={styles.toolbar} hidden={Boolean(editing || deleting)}>
+          <strong>Saved activities</strong>
+          {editable ? <button type="button" className={styles.add} data-tooltip="Add activity" disabled={busy} onClick={() => { setName(''); setEditing({ id: crypto.randomUUID(), name: '', profile: fuelActivityProfile(asset) }); }}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg><span>Add activity</span>
+          </button> : null}
+        </div>
+        <div className={styles.list} hidden={Boolean(editing || deleting)}>
+          {visibleChoices.map(choice => <div className={styles.row} key={choice.id}>
+            <button type="button" className={styles.select} title={compact ? choice.name : undefined} aria-pressed={guided ? value === choice.name : undefined} onClick={() => { onChange(choice.name); if (dropdown || guided) { setManual(false); if (chooserRef.current) chooserRef.current.open = false; summaryRef.current?.focus(); } }}>{choice.name}</button>
+            {editable && choices.some(c => c.id === choice.id) ? <>
+              {compact ? <button type="button" className={styles.more} aria-label={`Actions for ${choice.name}`}
+                aria-expanded={actionsFor === choice.id} disabled={busy}
+                onClick={() => setActionsFor(actionsFor === choice.id ? null : choice.id)}>
+                <span aria-hidden="true">⋮</span>
+              </button> : null}
+              {!compact || actionsFor === choice.id ? <><button type="button" className={styles.edit} data-tooltip="Edit" disabled={busy} aria-label={`Edit ${choice.name}`} onClick={() => { setActionsFor(null); setEditing(choice); setDeleting(null); setName(choice.name); }}><svg viewBox="0 0 24 24"><path d="m15 4 5 5M4 20l5-1L20 8a2 2 0 0 0-5-5L4 14z" /></svg></button><button type="button" className={styles.delete} data-tooltip="Delete" disabled={busy} aria-label={`Delete ${choice.name}`} onClick={() => { setActionsFor(null); setDeleting(choice); setEditing(null); }}><svg viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7" /></svg></button></> : null}
+            </> : null}
+          </div>)}
+          {!visibleChoices.length ? <p>No saved work yet. Use manual entry to describe the activity.</p> : null}
+        </div>
 
-      {editing ? <div className={styles.editor}><label className={styles.editorLabel}><span>{choices.some(c => c.id === editing.id) ? 'Edit activity' : 'Add activity'}</span><input autoFocus placeholder="For example, Delivery" aria-label="Work choice name" maxLength={120} value={name} onChange={e => setName(e.target.value)} disabled={busy} /></label><div className={styles.actions}><button type="button" disabled={busy} onClick={() => setEditing(null)}>Cancel</button><button type="button" className={styles.save} disabled={busy || name.trim().length < 2} onClick={() => void save(choices.some(c => c.id === editing.id) ? choices.map(c => c.id === editing.id ? { ...c, name } : c) : [...choices, { ...editing, name }])}>{busy ? 'Saving…' : 'Save activity'}</button></div></div> : null}
-      {deleting ? <div className={styles.editor}><p>Delete “{deleting.name}” from saved work? Existing fuel records stay unchanged.</p><div className={styles.actions}><button type="button" disabled={busy} onClick={() => setDeleting(null)}>Cancel</button><button type="button" className={styles.delete + ' appRedActionStrong'} disabled={busy} onClick={() => void save(choices.filter(c => c.id !== deleting.id))}>Delete</button></div></div> : null}
+        {editing ? <div className={styles.editor}><label className={styles.editorLabel}><span>{choices.some(c => c.id === editing.id) ? 'Edit activity' : 'Add activity'}</span><input autoFocus placeholder="For example, Delivery" aria-label="Work choice name" maxLength={120} value={name} onChange={e => setName(e.target.value)} disabled={busy} /></label><div className={styles.actions}><button type="button" disabled={busy} onClick={() => setEditing(null)}>Cancel</button><button type="button" className={styles.save} disabled={busy || name.trim().length < 2} onClick={() => void save(choices.some(c => c.id === editing.id) ? choices.map(c => c.id === editing.id ? { ...c, name } : c) : [...choices, { ...editing, name }])}>{busy ? 'Saving…' : 'Save activity'}</button></div></div> : null}
+        {deleting ? <div className={styles.editor}><p>Delete “{deleting.name}” from saved work? Existing fuel records stay unchanged.</p><div className={styles.actions}><button type="button" disabled={busy} onClick={() => setDeleting(null)}>Cancel</button><button type="button" className={styles.delete + ' appRedActionStrong'} disabled={busy} onClick={() => void save(choices.filter(c => c.id !== deleting.id))}>Delete</button></div></div> : null}
+        {compact && !editing && !deleting ? <button type="button" className={styles.manualToggle} onClick={() => {
+          if (chooserRef.current) chooserRef.current.open = false;
+          setManual(true);
+        }}>Enter activity manually</button> : null}
+        {compact && error ? <p className={styles.error} role="alert">{error}</p> : null}
+      </div>
     </details>
-    {dropdown && !guided ? <button type="button" className={styles.manualToggle} onClick={() => { setManual(!manual); if (!guided && chooserRef.current) chooserRef.current.open = false; }}>{manual ? 'Use saved activity' : 'Enter activity manually'}</button> : null}
+    {compact && manual ? <button type="button" className={styles.manualToggle} onClick={() => {
+      setManual(false);
+      if (chooserRef.current) chooserRef.current.open = true;
+      requestAnimationFrame(() => summaryRef.current?.focus());
+    }}>Use saved activity</button> : null}
     {guided && entryMode !== 'manual' && value ? <p className={styles.hint}>Selected activity: <strong>{value}</strong></p> : null}
-    {error ? <p className={styles.error} role="alert">{error}</p> : null}
+    {!compact && error ? <p className={styles.error} role="alert">{error}</p> : null}
   </div>;
 }

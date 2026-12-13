@@ -84,10 +84,10 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.click('button[aria-label="Edit Oil filter"]');await page.waitForSelector('form input');
  await page.$eval('form input',node=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(node,'Primary filter');node.dispatchEvent(new Event('input',{bubbles:true}));});await click('Save changes');await page.waitForSelector('button[aria-label="Delete Primary filter"]');
  await page.click('button[aria-label="Delete Primary filter"]');await click('Delete');await page.waitForFunction(()=>document.body.textContent.includes('No parts yet.'));
- await click('+ Add part');await page.click('button[aria-label="Edit Oil filter"]');await page.waitForSelector('form input');
- await page.$eval('form input',node=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(node,'Engine filter');node.dispatchEvent(new Event('input',{bubbles:true}));});await click('Save changes');await page.waitForSelector('button[aria-label="Delete Engine filter"]');
+ await click('+ Add part');await page.click('button[aria-label="Actions for Oil filter"]');await page.click('button[aria-label="Edit Oil filter"]');await page.waitForSelector('form input');
+ await page.$eval('form input',node=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(node,'Engine filter');node.dispatchEvent(new Event('input',{bubbles:true}));});await click('Save changes');await page.waitForSelector('button[aria-label="Actions for Engine filter"]');
  await page.setViewport({width:390,height:844});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),'Shared parts fit mobile');await page.screenshot({path:'/tmp/shared-parts-icons-mobile.png'});
- await page.click('button[aria-label="Delete Engine filter"]');await click('Delete');await page.waitForFunction(()=>!document.body.textContent.includes('Engine filter'));
+ await page.click('button[aria-label="Actions for Engine filter"]');await page.click('button[aria-label="Delete Engine filter"]');await click('Delete');await page.waitForFunction(()=>!document.body.textContent.includes('Engine filter'));
  await click('Cancel');await page.click('button[aria-label="Back to maintenance"]');await page.waitForSelector('[data-manage-action=viewParts]');
  // Manage stays mounted but hidden while a child dialog is open. Wait for
  // React's onDialogChange effect to restore it before checking visible dialogs.

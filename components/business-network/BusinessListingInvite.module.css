@@ -151,3 +151,13 @@ dialog.shareReceipt {
 .receiptDetails dd { margin: 0; color: var(--app-text, #173f31); font-weight: 750; overflow-wrap: anywhere; }
 .receiptFooter { display: flex; justify-content: flex-end; margin-top: 1.25rem; }
 .receiptFooter button { min-width: 6rem; }
+
+.insuranceValue {
+  display: flex;
+  gap: .75rem;
+  align-items: center;
+  min-height: 2.75rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.insuranceValue input { width: 1.35rem; height: 1.35rem; flex: none; accent-color: var(--app-accent, #197458); }

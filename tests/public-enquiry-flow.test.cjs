@@ -73,6 +73,7 @@ test('public enquiry renders an expandable Leads card for every selected asset',
     '../leads/FinanceViewButton':()=>{throw new Error('A general enquiry must not mount the financier view selector');},
     '../../lib/finance-summary':require('./helpers/load-ts.cjs')('lib/finance-summary.ts'),
     '../leads/FinanceCardHeader':()=>{throw new Error('A general enquiry must not mount a financier header');},
+    '../leads/InsuranceAssetFacts':()=>{throw new Error('A general enquiry must not mount insurance details');},
     '../leads/LicenceCardHeader':()=>{throw new Error('A general enquiry must use the standard asset header');},
     '../leads/LeadAssetDetails':load('components/leads/LeadAssetDetails.tsx',{
       '../asset-register/AssetDetailIcon':load('components/asset-register/AssetDetailIcon.tsx').default,

@@ -40,6 +40,7 @@ function BusinessListingInviteForm({ audience, onBackToRecipients, internalRecip
   const titleId = useId();
   const descriptionId = useId();
   const trigger = useRef<HTMLButtonElement>(null);
+  const [includeInsuranceAssetValue,setIncludeInsuranceAssetValue]=useState(false);
   const [assetLinkAccess,setAssetLinkAccess] = useState<AssetLinkAccess>('view-only');
   const [step, setStep] = useState<'permissions'|'password'|'message'|'recipient'>('permissions');
   const [busy, setBusy] = useState(false);
@@ -62,7 +63,7 @@ function BusinessListingInviteForm({ audience, onBackToRecipients, internalRecip
   function open() {
     if (!assetIds.length) { setError('Select the assets you want to include in this enquiry.'); return; }
     setSelection({assetIds: [...assetIds], includePhotos:true, ...(umbrellaId ? { umbrellaId } : {})});
-    setStep('permissions'); setAssetLinkAccess('view-only'); setMessage('');
+    setStep('permissions'); setAssetLinkAccess('view-only'); setIncludeInsuranceAssetValue(false); setMessage('');
     setAccepted(false); setLink(''); setProtectLink(false); setPassword(''); setError('');
   }
 
@@ -99,7 +100,7 @@ function BusinessListingInviteForm({ audience, onBackToRecipients, internalRecip
         form.set('includePhotos', String(selection.includePhotos));
         if (selection.umbrellaId) form.set('umbrellaId', selection.umbrellaId);
         if (internalRecipient) form.set('internalRecipientId',internalRecipient.id);
-        form.set('details', JSON.stringify({ accessMode: 'signed-in', recipientName: '', recipientEmail: '', hasOpeningMessage: Boolean(message.trim()), request: message.trim() || 'Please open the shared assets.', replyPhone: '', allowReply: Boolean(audience), ...(audience ? {audience,registerName} : {}), assetLinkAccess }));
+        form.set('details', JSON.stringify({ accessMode: 'signed-in', recipientName: '', recipientEmail: '', hasOpeningMessage: Boolean(message.trim()), request: message.trim() || 'Please open the shared assets.', replyPhone: '', allowReply: Boolean(audience), ...(audience ? {audience,registerName} : {}), assetLinkAccess, ...(audience==='Insurer' && includeInsuranceAssetValue ? {includeInsuranceAssetValue:true} : {}) }));
         form.set('password', protectLink ? password : '');
         response = await fetch('/api/asset-share-links/leads', { method: 'POST', body: form });
       }
@@ -171,6 +172,13 @@ function BusinessListingInviteForm({ audience, onBackToRecipients, internalRecip
         </div>}
         {!link && step === 'recipient' && <form className={styles.reviewForm} onSubmit={e=>{e.preventDefault();void prepare();}}>
           <fieldset disabled={busy}>
+            {audience==='Insurer' && <label className={styles.insuranceValue}>
+              <input type="checkbox" checked={includeInsuranceAssetValue} onChange={e=>{
+                setIncludeInsuranceAssetValue(e.target.checked);
+                setAccepted(false);
+              }}/>
+              Show asset value for comparison with the sum insured
+            </label>}
             <ShareDisclaimer standalone accepted={accepted} onChange={setAccepted} disabled={busy} assetAccess={assetLinkAccess} disclosure={internalRecipient
               ? `${internalRecipient.name} can open the selected assets in their atASSET account.`
               : `Anyone with this link can open the selected assets after signing in with an eligible business account${protectLink ? ' and entering the link password' : ''}.`} />

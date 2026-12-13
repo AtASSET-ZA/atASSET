@@ -1,6 +1,7 @@
 'use client';
 import {isFinanceReadPermission} from '../lib/financier-permissions';
 import type {SharedRegisterGroups} from '../lib/shared-register-groups';
+import {insuranceCard} from '../lib/shared-insurance-card';
 import {accountantCard} from '../lib/accountant-card';
 import {financeAmount,financeCardDetails} from '../lib/finance-summary';
 import {financeQuestionApplies} from '../lib/asset-finance-status';
@@ -25,7 +26,7 @@ export default function SharedAudienceRegister({fullFinance=false,report,ids,tok
   const assets = report.rows.map((row,index) => ({
     assetId:ids[index], title:String(row.Asset), photoUrls:photos[index] ?? [], publicUrl:null,
     serialNumber:savedDetail(row['Serial / VIN']), yearModel:null, usage:'', condition:'', replacementPriceExVat:audience==='Financier' ? financeAmount(row['Replacement price excl. VAT']) : null,
-    valueExVat:audience==='Financier' ? financeAmount(row['Asset valuation excl. VAT']) : null,
+    valueExVat:audience==='Financier' || audience==='Insurer' ? financeAmount(row['Asset valuation excl. VAT']) : null,
   }));
   const audienceCards = report.rows.map((row,index) => {
     const identity=report.ownership?.[ids[index]];
@@ -42,7 +43,8 @@ export default function SharedAudienceRegister({fullFinance=false,report,ids,tok
       : [serial, status];
     const pledged = row['Pledged as security?']==='Yes';
     const released = savedDetail(row['Security release date']);
-    if (audience==='Insurer' && savedDetail(row.Renewal)) summary.push('Renews ' + row.Renewal);
+    const insurance=audience==='Insurer' ? insuranceCard(row) : undefined;
+    if(insurance?.renewal) summary.push('Renews '+insurance.renewal);
     const accounting=audience==='Accountant' ? accountantCard(row) : undefined;
     const finance=audience==='Financier' ? financeCardDetails(row,report.facilitiesByAsset?.[ids[index]]) : undefined;
     const rawValue=row[valueLabel];
@@ -50,6 +52,7 @@ export default function SharedAudienceRegister({fullFinance=false,report,ids,tok
       ? new Intl.NumberFormat('en-ZA',{style:'currency',currency:'ZAR',maximumFractionDigits:2}).format(Number(rawValue))
       : rawValue === 'Not available' ? rawValue : savedDetail(rawValue);
     return {
+      insurance,
       identity:report.cardDetails?.[ids[index]],
       photoCategory:report.photoCategories?.[ids[index]],
       licenceDocumentCount:(audience==='Licence renewal partner' || audience==='Accountant' || audience==='Financier') ? (report.documents ?? []).filter(doc=>doc.assetId===ids[index]).length : undefined,
@@ -68,6 +71,9 @@ export default function SharedAudienceRegister({fullFinance=false,report,ids,tok
       }), ...(!readOnly && canDownload ? ['reports'] : []),
         ...(actions.includes('viewDocuments') || report.documents?.some(doc=>doc.assetId===ids[index]) ? ['viewDocuments'] : []),
         ...(row['Finance type']==='Shared facility' && report.facilitiesByAsset?.[ids[index]]?.length ? ['facilityBalance'] : [])]
+        : insurance ? [...(!readOnly && actions.includes('cover') ? ['cover'] : []),
+          ...(!readOnly && actions.includes('upload') ? ['upload'] : []),
+          ...(showFiles ? ['viewDocuments'] : [])]
         : readOnly ? [] : audience==='Accountant' ? actions.filter(action=>{
         const hasBooks=Object.hasOwn(row,'Carrying amount');
         const hasDepreciation=Object.hasOwn(row,'Does depreciation apply?');

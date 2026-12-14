@@ -35,7 +35,7 @@ export default async function AboutUsPage() {
           <figure>
             <div className={styles.frame}>
               <Image
-                src="/about/kuyler-geldenhuys.jpg"
+                src="/about/kuyler-geldenhuys-studio.jpg"
                 alt="Kuyler Chris Geldenhuys, founder of atASSET"
                 fill
                 priority

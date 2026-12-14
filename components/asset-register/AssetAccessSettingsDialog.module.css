@@ -430,3 +430,30 @@
   max-width: 100% !important;
 }
 .dialog .body > [data-share-history] { flex:1 1 auto; min-height:0; }
+
+/* Only the confirmation above sharing history gets a darker backdrop. */
+.backdrop:has(+ .dialog [data-share-confirmation]) {
+  --modal-backdrop-color:rgb(4 26 24 / 84%);
+  --modal-backdrop-filter:blur(12px);
+}
+.dialog.compactDialog:has([data-share-confirmation]) {
+  width:min(50rem, var(--website-dialog-reference-width,100%), 100%) !important;
+  padding:1.65rem 2rem !important;
+}
+.dialog.compactDialog:has([data-share-confirmation]) .header {
+  padding-bottom:1.35rem !important;
+  overflow-wrap:anywhere;
+}
+.dialog.compactDialog .body.body.body:has([data-share-confirmation]) {
+  margin:0;
+  padding:1.35rem 0 !important;
+}
+.dialog.compactDialog:has([data-share-confirmation]) .footer [data-access-actions] {
+  justify-content:flex-end !important;
+  gap:.75rem;
+}
+@media(max-width:600px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .dialog.compactDialog:has([data-share-confirmation]) {
+    padding:1rem !important;
+  }
+}

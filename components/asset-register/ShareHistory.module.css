@@ -48,7 +48,32 @@
   composes: appRedAction from global;
 }
 
-.explanation { margin:0; line-height:1.55; font-weight:600; }
+.explanation {
+  margin:0;
+  display:grid;
+  gap:1rem;
+  color:var(--app-text,#15392f);
+  font-size:1rem;
+  line-height:1.5;
+  font-weight:600;
+}
+.explanation p { margin:0; }
+.hint {
+  display:flex;
+  align-items:center;
+  gap:.75rem;
+  margin-top:.25rem;
+  padding:1rem 1.25rem;
+  border-radius:.85rem;
+  font-weight:800;
+  color:var(--app-text,#073e2e);
+  background:var(--app-success-soft,#def6eb);
+}
+.hint svg { width:1.5rem; flex:none; }
+.explanation[data-share-confirmation="remove"] .hint {
+  background:var(--app-red-soft-fill,#fbf1f1);
+  color:var(--app-red-soft-ink,#8d2931);
+}
 .panel[data-share-history] .list {
   margin:0;
   padding:.25rem .75rem .25rem .2rem;

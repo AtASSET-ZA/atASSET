@@ -55,6 +55,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  page.on('request',request=>request.respond({status:200,contentType:'text/html',body:'<html></html>'}));
  await page.goto('https://fixture.example.test/');
  await page.setContent('<style>*{box-sizing:border-box}body{margin:0;font-family:Arial}'+sheets.join('\n')+'</style><div id="app"></div>');
+ await page.addStyleTag({path:'public/app-theme.css'});
  await page.addScriptTag({content:react});await page.addScriptTag({content:reactDOM});
  await page.addScriptTag({content:runtime+`;const shares=Array.from({length:5},(_,i)=>({token:'test'+i,created_at:'2026-10-24T10:00:00Z',recipient_name:'Test recipient '+i,permissions:{}}));
  window.fetch=async(url,options={})=>{
@@ -96,6 +97,22 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    await action(label);
    await page.waitForSelector('[data-confirm-share]');
    assert(await page.$eval('[data-cancel]',b=>b===document.activeElement));
+   for(const width of [390,1440]){
+     await page.setViewport({width,height:width===390?720:900});
+     const layout=await page.$eval('[data-share-confirmation]',content=>{
+       const dialog=content.closest('[role=dialog]');
+       const rect=dialog.getBoundingClientRect();
+       const cancel=dialog.querySelector('[data-cancel]').getBoundingClientRect();
+       const submit=dialog.querySelector('[data-confirm-share]').getBoundingClientRect();
+       return {action:content.dataset.shareConfirmation,width:rect.width,
+         inside:rect.left>=0&&rect.right<=innerWidth&&submit.bottom<=innerHeight&&content.scrollWidth<=content.clientWidth,
+         gap:submit.left-cancel.right,hint:content.querySelector('strong').textContent};
+     });
+     assert(layout.inside,JSON.stringify(layout));
+     assert.match(layout.hint,label==='Delete'?/can’t be undone/:label==='Undo revoke'?/revoke access again/:/restore access/);
+     if(width===1440) assert(layout.width<=820&&layout.gap>0&&layout.gap<25,JSON.stringify(layout));
+     await page.screenshot({path:'/tmp/confirmation-'+layout.action+'-'+width+'.png'});
+   }
    await page.click('[data-confirm-share]');
    await page.waitForSelector('[data-confirm-share]',{hidden:true,timeout:3000});
  };

@@ -19,7 +19,7 @@ export default function AssetAccessSettingsDialog({licensing,title,assetTitle,on
   const ref=useLeadDialog(dismiss);
   useEffect(()=>{ref.current?.querySelector<HTMLElement>(showGuide?'[data-access-start]':focusSelector)?.focus();},[showGuide,focusSelector,ref]);
   return createPortal(<div className={`${styles.modalOverlay} ${styles.subModalOverlay} ${styles.quoteTrackingSettingsOverlay}`} data-website-overlay data-page-scroll-lock>
-    <div className={styles.modalBackdrop} data-website-overlay onClick={dismiss}/>
+    <div className={`${styles.modalBackdrop} ${layout.backdrop}`} data-website-overlay onClick={dismiss}/>
     <section ref={ref} tabIndex={-1} className={`${styles.modalCard} ${styles.pricingModal} ${styles.dealerTrackingModal} ${styles.quoteTrackingSettingsModal} ${layout.dialog} ${shareLayout ? flow.frame : ''} ${compactLayout && !showGuide ? layout.compactDialog : ''} ${documentsLayout ? layout.documentsDialog : ''} ${locationLayout ? `${styles.assetSettingsLocationModal} ${layout.locationDialog}` : ''} ${(showGuide || guideLayout) ? layout.guideDialog : ''} ${subjectHeader ? layout.subjectDialog : ''}`} role="dialog" aria-modal="true" aria-labelledby={titleId} data-asset-access-mode={onAllowUpdating ? true : undefined} data-asset-link-dialog={linkSettings || guideLayout || undefined}>
       <div className={`${styles.modalHeader} ${styles.pricingModalHeader} ${styles.dealerTrackingHeader} ${layout.header} ${shareLayout ? flow.heading : ''}`}>
         <div className={styles.modalHeaderText}><h3 id={titleId}>{title}</h3><p>{assetTitle}</p></div>

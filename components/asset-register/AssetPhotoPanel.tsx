@@ -3,7 +3,7 @@ import styles from './AssetCardDetails.module.css';
 
 type Props = {
   galleryId: string;
-  galleryClassName: string;
+  galleryClassName?: string;
   collapsed: boolean;
   onToggle: () => void;
   children: ReactNode;
@@ -26,7 +26,7 @@ export default function AssetPhotoPanel({ galleryId, galleryClassName, collapsed
           <path d="m3 18 5-5 4 4 5-6 5 5" />
         </svg>
       </button>
-      <div id={galleryId} className={`${galleryClassName} ${styles.gallery}`}>{children}</div>
+      <div id={galleryId} className={galleryClassName ? `${galleryClassName} ${styles.gallery}` : styles.sharedGallery}>{children}</div>
     </div>
   );
 }

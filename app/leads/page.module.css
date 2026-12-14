@@ -3218,7 +3218,8 @@
 .leadPreviewThumbRow {
   grid-auto-columns: 52px !important;
   gap: 0.46rem !important;
-  padding: 0.12rem 0.08rem 0.22rem !important;
+  padding: .65rem !important;
+  margin: -.65rem;
 }
 
 .leadPreviewThumbButton {
@@ -3875,6 +3876,8 @@
   }
 }
 
+.leadPreviewStage:has(.leadPreviewOpenButton) { overflow: visible; }
+.leadPreviewStage .leadPreviewOpenButton { --page-button-tilt: 0deg; }
 .leadPreviewOpenButton {
   position: relative;
   width: 100%;
@@ -5737,7 +5740,7 @@
   margin: 0 !important;
 }
 .dealerDesktopLeads:not(.dealerAppLeads) .leadAssetBody.leadAssetBody {
-  grid-template-columns: minmax(0, .9fr) 1px minmax(0, 1.1fr) !important;
+  grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
   gap: 1rem;
 }
 .dealerDesktopLeads:not(.dealerAppLeads) .leadAssetBody > * {

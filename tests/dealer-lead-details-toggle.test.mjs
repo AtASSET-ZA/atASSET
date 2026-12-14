@@ -11,9 +11,9 @@ test('dealer leads open with optional details and retain visible problem alerts'
   assert.match(source, /showLeadDetails = !isDealerLeadsMode \|\| expandedLeadDetailsId === lead.id/);
   assert.match(source, /aria-expanded=\{showLeadDetails\}/);
   assert.match(source, /aria-controls=\{`lead-details-\$\{lead.id\}`\}/);
-  assert.match(source, /hidden=\{!showLeadDetails\}>\s*\{showLeadDetails \? renderLeadDetails\(lead\) : null\}/);
+  assert.match(source, /hidden=\{!showLeadDetails\}>\s*\{standalone && showLeadDetails && [^}]+&&\s*<SharedProblems[^\n]+notesOnly detailsVisible\/>\}\s*\{showLeadDetails \? renderLeadDetails\(lead\) : null\}/);
   const alerts = source.indexOf('notesOnly detailsVisible={isLeadOpen}');
-  const card = source.indexOf('<LeadAssetCard expanded={showLeadDetails}');
+  const card = source.indexOf('<LeadAssetCard registerLayout={Boolean(standalone)} expanded={showLeadDetails}');
   assert.ok(alerts > 0 && alerts < card, 'problem alerts stay outside the collapsed asset details');
 });
 

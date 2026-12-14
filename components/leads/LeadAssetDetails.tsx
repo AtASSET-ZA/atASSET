@@ -1,5 +1,6 @@
 import { type ReactNode } from "react";
 import type {FinanceView} from '../../lib/finance-summary';
+import SharedPhotoLayout from "./SharedPhotoLayout";
 import AssetDetailIcon from '../asset-register/AssetDetailIcon';
 import cardLayout from '../asset-register/AssetCardDetails.module.css';
 import financeLayout from "./FinanceDetails.module.css";
@@ -87,6 +88,7 @@ export default function LeadAssetDetails({
                 type="button"
                 className={styles.leadPreviewOpenButton}
                 onClick={() => onOpenPhoto(photoIndex)}
+                data-tooltip="View photo"
                 aria-label={`Open ${title} photo ${photoIndex + 1}`}
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -108,6 +110,7 @@ export default function LeadAssetDetails({
                         (photoIndex - 1 + photos.length) % photos.length,
                       )
                     }
+                    data-tooltip="Previous photo"
                     aria-label="Show previous photo"
                   >
                     <ChevronLeftIcon className={assetStyles.buttonIcon} />
@@ -119,6 +122,7 @@ export default function LeadAssetDetails({
                     onClick={() =>
                       onPhotoIndexChange((photoIndex + 1) % photos.length)
                     }
+                    data-tooltip="Next photo"
                     aria-label="Show next photo"
                   >
                     <ChevronRightIcon className={assetStyles.buttonIcon} />
@@ -170,6 +174,7 @@ export default function LeadAssetDetails({
                     onPhotoIndexChange(index);
                     onOpenPhoto(index);
                   }}
+                  data-tooltip={`View photo ${index + 1}`}
                   aria-label={`Open photo ${index + 1}`}
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -187,12 +192,12 @@ export default function LeadAssetDetails({
 
   );
   if (singlePanel || assetView) return <div id={id} className={financeLayout.container}>
-    <div className={`${assetStyles.assetBody} ${cardLayout.body} ${financeLayout.ownerBody}`} data-gallery={showGallery} data-financier-view={view}>
-      {showGallery && <div className={financeLayout.ownerGallery} data-finance-photo>{gallery}</div>}
+    <SharedPhotoLayout className={`${assetStyles.assetBody} ${cardLayout.body} ${financeLayout.ownerBody}`} view={view}
+      gallery={showGallery && <div className={financeLayout.ownerGallery} data-finance-photo>{gallery}</div>}>
       <section aria-label={view==='asset' ? 'Asset details' : detailsLabel ?? 'Finance details'} className={`${assetStyles.assetDetailsPanel} ${cardLayout.details} ${financeLayout.viewPanel}`}>
         {view==='asset' ? assetView : <>{details}{children}</>}
       </section>
-    </div>
+    </SharedPhotoLayout>
   </div>;
   if (financeDetails) return <div id={id} className={financeLayout.container}>
     <div className={financeLayout.grid} data-accounting-layout={accountingLayout || undefined}>
@@ -209,14 +214,12 @@ export default function LeadAssetDetails({
     </div>
   </div>;
   return (
-    <div className={`${assetStyles.assetBody} ${styles.leadAssetBody}`} id={id}>
-      {gallery}
-      <div className={assetStyles.assetDetailDivider} aria-hidden="true" />
-
+    <SharedPhotoLayout id={id} className={`${assetStyles.assetBody} ${styles.leadAssetBody}`}
+      gallery={showGallery && gallery}>
       <div className={assetStyles.assetDetailsPanel}>
         {details}
         {children}
       </div>
-    </div>
+    </SharedPhotoLayout>
   );
 }

@@ -8460,3 +8460,11 @@
   :global(:where(html:not(:has([data-website-canvas])))) .tankChoiceRow > svg { grid-area: 1 / 3 / 3; }
   :global(:where(html:not(:has([data-website-canvas])))) .tankBalance { grid-column: 1 / 3; display: flex; gap: .5rem; align-items: baseline; flex-wrap: wrap; }
 }
+
+/* The activity picker supplies its own card and focus border. */
+.accountFuelModal.manualFuelSlipModal .fuelSlipWizardPanel:has([data-fuel-slip-field="activityText"]) {
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}

@@ -339,8 +339,8 @@ test('explicit N/A bypasses only usage validation, while missing and zero readin
   assert.equal(context.getFuelSlipMissingFields({ ...draft, usageNotApplicable: true }, 'asset', null, false).length, 0);
   assert.match(client, /usageNotApplicable: slip\.usageNotApplicable === true/);
   assert.match(client, /usageNotApplicable: fuelSlipDraft\.usageNotApplicable/);
-  assert.match(client, /odometerReading: fuelSlipDraft\.usageNotApplicable \? null/);
-  assert.match(client, /hourMeterReading: fuelSlipDraft\.usageNotApplicable \? null/);
+  assert.match(client, /odometerReading: fuelSlipDraft\.usageNotApplicable \|\| !showFuelSlipOdometer \? null/);
+  assert.match(client, /hourMeterReading: fuelSlipDraft\.usageNotApplicable \|\| !showFuelSlipHours \? null/);
 });
 
 test('reopening a fuel slip restores explicit N/A without inferring it from an empty reading', () => {
@@ -417,4 +417,42 @@ test('fuel slip review shows each streamlined step once and keeps attachment gui
   assert.match(evidence, /selectedLabel="Replace file"/);
   assert.match(evidence, /<DocumentFileLink[\s\S]*?fuelSlipDraft.originalFilename/);
   assert.match(evidence, />Remove<\/button>/);
+});
+
+test('review shows only the linked asset meters, including historical assets', () => {
+  const source = sliceBetween(client, '  const selectedFuelSlipAsset =', '  const fuelSlipSearchTerm');
+  function meters(asset, slips = [], type = 'asset') {
+    const context = {
+      selectedFuelSlipTarget: { type, asset, id: 'tractor' },
+      fuelSlipDraft: { id: 'receipt' }, recentFuelSlips: slips,
+    };
+    vm.runInNewContext(source + '\nresult = [showFuelSlipOdometer, showFuelSlipHours, selectedFuelSlipAssetResolved];', context);
+    return Array.from(context.result);
+  }
+  for (const [usageMetric, km, hours] of [
+    ['km', true, false], ['hours', false, true], ['both', true, true],
+    ['none', false, false], ['percentage', false, false],
+  ]) {
+    assert.deepEqual(meters({ usageMetric }), [km, hours, true]);
+  }
+  assert.deepEqual(meters(null, [], 'storage_tank'), [false, false, true]);
+  const historical = { id: 'receipt', assetId: 'tractor', assetUsageMetric: 'hours' };
+  assert.deepEqual(meters(null, [historical]), [false, true, true]);
+  assert.deepEqual(meters(null, [{ ...historical, assetId: 'other' }]), [false, false, false]);
+  assert.deepEqual(meters(null, []), [false, false, false]);
+});
+
+test('missing register links are looked up once per owner without adding historical assets to the picker', async () => {
+  const source = sliceBetween(read('lib/fuel-ledger.ts'), '  const activeIds = new Set(assets.map', '  const storages = storageResult.rows.map');
+  const assets = [{ id: 'active' }];
+  const fuelSlips = ['active', 'old', 'old', 'unknown'].map(assetId => ({ targetType: 'asset', assetId }));
+  const calls = [];
+  const queryFuelAssets = async (owner, _, ids) => {
+    calls.push([owner, ...ids]);
+    return [{ id: 'old', usageMetric: 'km' }];
+  };
+  await vm.runInNewContext('(async () => {' + source + '})()', { assets, fuelSlips, userId: 'owner', queryFuelAssets });
+  assert.deepEqual(calls, [['owner', 'old', 'unknown']]);
+  assert.deepEqual(fuelSlips.map(s => s.assetUsageMetric), [undefined, 'km', 'km', undefined]);
+  assert.deepEqual(assets, [{ id: 'active' }]);
 });

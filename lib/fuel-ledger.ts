@@ -126,6 +126,7 @@ export type FuelSlipTransaction = {
   sourceType: 'fuel_slip';
   sourceLabel: 'Fuel Slip';
   targetType: FuelSlipTargetType;
+  assetUsageMetric?: FuelLedgerAsset['usageMetric'];
   assetId: string;
   assetTitle: string;
   assetSerialNumber?: string;
@@ -2649,6 +2650,11 @@ async function getFuelStorageByPublicCode(publicFuelStorageCode: string): Promis
 
 export async function listFuelAssetsForUser(userId: string, disposedAssetId = ''): Promise<FuelLedgerAsset[]> {
   await ensureFuelLedgerTables();
+  return queryFuelAssets(userId, disposedAssetId);
+}
+
+// Historical slip links must not expand the set of assets available for new entries.
+async function queryFuelAssets(userId: string, disposedAssetId: string, linkedIds?: string[]): Promise<FuelLedgerAsset[]> {
   const db = getDb();
 
   const result = await db.query<FuelAssetRow>(
@@ -2694,10 +2700,10 @@ export async function listFuelAssetsForUser(userId: string, disposedAssetId = ''
       left join public.fuel_asset_exclusions fae
         on fae.user_id = a.user_id and fae.asset_register_item_id = a.id
       where a.user_id = $1
-        and (${operationalAssetSql('a')} OR (a.id::text=$2 AND a.lifecycle_state IN ('disposed','transfer_pending')))
+        and ${linkedIds ? 'a.id::text = ANY($2::text[])' : `(${operationalAssetSql('a')} OR (a.id::text=$2 AND a.lifecycle_state IN ('disposed','transfer_pending')))`}
       order by lower(coalesce(a.title, '')), a.id::text
     `,
-    [userId,disposedAssetId],
+    [userId, linkedIds ?? disposedAssetId],
   );
 
   return result.rows.map(mapFuelAssetRow);
@@ -2983,6 +2989,17 @@ export async function listFuelLedger(userId: string, options: { assetInvoiceId?:
       [userId],
     ),
   ]);
+
+  const activeIds = new Set(assets.map(asset => asset.id));
+  const missingIds = new Set(fuelSlips.flatMap(slip =>
+    slip.targetType === 'asset' && slip.assetId && !activeIds.has(slip.assetId) ? [slip.assetId] : []));
+  if (missingIds.size) {
+    const linked = await queryFuelAssets(userId, '', [...missingIds]);
+    const metrics = new Map(linked.map(asset => [asset.id, asset.usageMetric]));
+    for (const slip of fuelSlips) {
+      if (slip.targetType === 'asset' && metrics.has(slip.assetId)) slip.assetUsageMetric = metrics.get(slip.assetId);
+    }
+  }
 
   const storages = storageResult.rows.map(mapStorageRow);
   const activeStorages = storages.filter((storage) => storage.status === 'active');

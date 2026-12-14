@@ -1,3 +1,4 @@
+import PublicPageSchema from '../../components/PublicPageSchema';
 import { ATASSET_CONTACT_EMAIL } from '../../lib/email-brand';
 import { publicPageMetadata } from '../../lib/public-page-metadata';
 import Link from 'next/link';
@@ -536,6 +537,7 @@ export default async function PrivacyPolicyPage() {
           </article>
         </div>
       </section>
+      <PublicPageSchema path="/privacy-policy" />
     </main>
   );
 }

@@ -1,3 +1,4 @@
+import PublicPageSchema from '../../components/PublicPageSchema';
 import { publicPageMetadata } from '../../lib/public-page-metadata';
 import { getAnyServerSession } from "../../lib/auth-session";
 import { canUseEstimateBreakdown } from "../../lib/estimate-breakdown-access";
@@ -8,8 +9,8 @@ import badgeStyles from "./advanced-badge-corner.module.css";
 
 export const metadata = publicPageMetadata(
   '/valuation',
-  'Machinery & Vehicle Valuation in South Africa',
-  'Estimate the value of a tractor, truck, vehicle or other equipment in South Africa using its age, usage and condition.',
+  'Tractor, Vehicle & Machinery Valuations South Africa',
+  'Estimate what your tractor, truck, vehicle or machinery is worth in South Africa based on age, usage and condition.',
 );
 
 export const runtime = "nodejs";
@@ -28,6 +29,7 @@ export default async function ValuationPage({ searchParams }: { searchParams: Re
     <div className={badgeStyles.scope} data-public-photo="estimate">
       <ValuationFlowPolish />
       <ValuationClient breakdownAccess={breakdownAccess} welcomeEnabled={!hasAssetContext} />
+      <PublicPageSchema path="/valuation" />
     </div>
   );
 }

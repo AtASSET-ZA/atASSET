@@ -9,6 +9,7 @@ const publicPages = [
   '/marketplace/browse',
   '/asset-discovery',
   '/selling-fees',
+  '/pricing',
   '/about-us',
   '/contact-us',
   '/privacy-policy',

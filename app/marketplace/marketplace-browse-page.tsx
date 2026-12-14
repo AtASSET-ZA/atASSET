@@ -1,3 +1,4 @@
+import PublicPageSchema from '../../components/PublicPageSchema';
 import { publicPageMetadata } from '../../lib/public-page-metadata';
 import { isMiddlemanAccountSubtype } from '../../lib/middleman-account';
 import type { Metadata } from 'next';
@@ -168,16 +169,19 @@ export default async function MarketplacePage({ searchParams }: MarketplacePageP
   }
 
   return (
-    <MarketplaceClient
-      isSignedIn={Boolean(session?.user?.id)}
-      accountType={accountType}
-      middlemanMode={middlemanMode}
-      initialFilters={{
-        brand: pick(searchParams?.brand) || pick(searchParams?.query),
-        model: pick(searchParams?.model),
-        drive: pick(searchParams?.drive),
-        type: pick(searchParams?.type),
-      }}
-    />
+    <>
+      <MarketplaceClient
+        isSignedIn={Boolean(session?.user?.id)}
+        accountType={accountType}
+        middlemanMode={middlemanMode}
+        initialFilters={{
+          brand: pick(searchParams?.brand) || pick(searchParams?.query),
+          model: pick(searchParams?.model),
+          drive: pick(searchParams?.drive),
+          type: pick(searchParams?.type),
+        }}
+      />
+      {!pick(searchParams?.listing) && <PublicPageSchema path="/marketplace/browse" />}
+    </>
   );
 }

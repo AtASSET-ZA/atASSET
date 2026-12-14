@@ -80,6 +80,10 @@ export function middleware(request: NextRequest) {
     response.headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
     response.headers.set('Referrer-Policy', 'no-referrer');
   }
+  // Keep account, workspace and customer records out of search, including signed-out shells.
+  if (/^\/(?:account|admin|asset-registers?|asset-map|auth|billing|budgets|documents|drop-invoice|fuel|fuel-scan|leads|maintenance|my-invoices|parts-share|shared-disposal|shared-enquiries|valuations|workspace)(?:\/|$)/.test(path)) {
+    response.headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
+  }
   if (isAdminApi || ambiguousApi) response.headers.set('Cache-Control', 'private, no-store, max-age=0');
   return response;
 }

@@ -4,9 +4,10 @@ import { publicSiteUrl } from './public-site-url';
 
 export function publicPageMetadata(path: string, title: string, description: string): Metadata {
   const canonical = publicSiteUrl(path);
-  const social = { title: `${title} | atASSET`, description, images: [brandShareImage()] };
+  const brandedTitle = title.includes('atASSET') ? title : `${title} | atASSET`;
+  const social = { title: brandedTitle, description, images: [brandShareImage()] };
   return {
-    title,
+    title: { absolute: brandedTitle },
     description,
     alternates: { canonical },
     openGraph: { ...social, type: 'website', siteName: 'atASSET', url: canonical },

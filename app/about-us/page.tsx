@@ -1,3 +1,4 @@
+import PublicPageSchema from '../../components/PublicPageSchema';
 import Image from "next/image";
 import AppHeader from "../../components/AppHeader";
 import { redirectAdminToAdmin } from "../../lib/account-access";
@@ -9,8 +10,8 @@ export const dynamic = "force-dynamic";
 
 export const metadata = publicPageMetadata(
   '/about-us',
-  "About Us",
-  "See how atASSET helps owners share asset information with dealers, workshops and brokers while staying in control of who can view and update it.",
+  'About atASSET – South African Asset Management Platform',
+  'Learn how atASSET grew from tractor valuations in South Africa to helping owners manage costs and share asset information with trusted businesses.',
 );
 
 export default async function AboutUsPage() {
@@ -109,6 +110,7 @@ export default async function AboutUsPage() {
           <p>Built in South Africa. Built around asset owners.</p>
         </footer>
       </article>
+      <PublicPageSchema path="/about-us" />
     </main>
   );
 }

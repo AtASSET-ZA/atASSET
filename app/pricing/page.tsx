@@ -1,4 +1,5 @@
-import type { Metadata } from 'next';
+import PublicPageSchema from '../../components/PublicPageSchema';
+import { publicPageMetadata } from '../../lib/public-page-metadata';
 import AppHeader from '../../components/AppHeader';
 import { getAnyServerSession } from '../../lib/auth-session';
 import PricingContent from './pricing-content';
@@ -11,11 +12,11 @@ import styles from './pricing.module.css';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export const metadata: Metadata = {
-  title: 'Subscriptions',
-  description: 'Compare atASSET Owner, Free Business and Paid Business subscriptions, client hosting and optional assistance.',
-  robots: { index: false, follow: false },
-};
+export const metadata = publicPageMetadata(
+  '/pricing',
+  'Asset Management Software Pricing South Africa',
+  'Compare atASSET Owner, Free Business and Paid Business subscriptions, client hosting and optional assistance in South Africa.',
+);
 
 export default async function PricingPage({ searchParams }: { searchParams?: { audience?: string } }) {
   const session = await getAnyServerSession();
@@ -25,6 +26,7 @@ export default async function PricingPage({ searchParams }: { searchParams?: { a
     <main className={styles.page}>
       <AppHeader active="none" />
       <PricingContent signedIn={Boolean(session?.user?.id)} initialAudience={initialAudience} offers={offers} trialDays={terms.trial_days} freeBusinessCredits={terms.monthly_credits} referralCredits={terms.referral_credits} />
+      <PublicPageSchema path="/pricing" />
     </main>
   );
 }

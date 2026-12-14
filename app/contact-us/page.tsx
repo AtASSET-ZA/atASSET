@@ -1,3 +1,4 @@
+import PublicPageSchema from '../../components/PublicPageSchema';
 import { ATASSET_CONTACT_EMAIL } from '../../lib/email-brand';
 import { publicPageMetadata } from '../../lib/public-page-metadata';
 import Image from "next/image";
@@ -11,7 +12,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata = publicPageMetadata(
   '/contact-us',
-  "Contact Us",
+  'Contact atASSET – Support & Enquiries',
   `Contact atASSET for help getting started, using your account or managing your assets. Call 062 572 1650 or email ${ATASSET_CONTACT_EMAIL}.`,
 );
 
@@ -97,6 +98,7 @@ export default async function ContactUsPage() {
           style={{ filter: "url(#contact-wordmark-alpha)" }}
         />
       </section>
+      <PublicPageSchema path="/contact-us" />
     </main>
   );
 }

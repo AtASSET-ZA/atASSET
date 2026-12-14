@@ -12,6 +12,7 @@ import AssetFlowProgress from "../../components/asset-register/AssetFlowProgress
 import Link from "next/link";
 import {
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -265,6 +266,42 @@ function buildProfileLocation(profile: AccountProfile): string {
     .map((value) => String(value ?? "").trim())
     .filter(Boolean)
     .join(", ");
+}
+
+function ScanPinField({ label, placeholder, value, onChange, disabled }: {
+  label: string;
+  placeholder: string;
+  value: string;
+  onChange: (pin: string) => void;
+  disabled: boolean;
+}) {
+  const id = useId();
+  const [visible, setVisible] = useState(false);
+  return (
+    <div className={styles.pinField}>
+      <label htmlFor={id}>{label}</label>
+      <div className={styles.pinInput}>
+        <input
+          id={id}
+          type={visible ? "text" : "password"}
+          inputMode="numeric"
+          autoComplete="new-password"
+          value={value}
+          onChange={event => onChange(normalizePinInput(event.target.value))}
+          placeholder={placeholder}
+          disabled={disabled}
+        />
+        <button type="button" aria-label={`${visible ? "Hide" : "Show"} ${label}`}
+          aria-controls={id} onClick={() => setVisible(current => !current)} disabled={disabled}>
+          <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+            <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
+            <circle cx="12" cy="12" r="3" />
+            {visible && <path d="M3 3l18 18" />}
+          </svg>
+        </button>
+      </div>
+    </div>
+  );
 }
 
 function buildProfileDraft(profile: AccountProfile | null): ProfileDraft {
@@ -842,6 +879,8 @@ export default function AccountClient({
       passwordsMatch &&
       !isChangingPassword && !isSendingResetEmail,
   );
+  const scanPinBusy = isSavingScanPin || isDisablingScanPin;
+  const scanPinActive = !isLoadingScanPin && scanPinStatus.hasPin && scanPinStatus.enabled;
   const scanPinDisplayLabel = isLoadingScanPin
     ? "Loading"
     : scanPinStatus.hasPin
@@ -1056,6 +1095,7 @@ export default function AccountClient({
 
   async function handleScanPinSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (scanPinBusy || isLoadingScanPin) return;
     setActionModalNotice(null);
 
     const normalizedPin = normalizePinInput(scanPinDraft);
@@ -1126,6 +1166,7 @@ export default function AccountClient({
   }
 
   async function handleDisableScanPin() {
+    if (scanPinBusy || !scanPinActive) return;
     setIsDisablingScanPin(true);
     setActionModalNotice(null);
 
@@ -1695,7 +1736,7 @@ export default function AccountClient({
                 <span>
                   {isOwnerAccount ? "QR PIN status" : "Directory status"}
                 </span>
-                <strong className={!sharedAccount && isOwnerAccount && scanPinDisplayLabel === "Active" ? styles.activePin : undefined}>
+                <strong className={!sharedAccount && isOwnerAccount && scanPinActive ? styles.activePin : undefined}>
                   {sharedAccount ? directory.status : isOwnerAccount ? scanPinDisplayLabel : directoryStatusLabel}
                 </strong>
                 {metricChevron}
@@ -2370,93 +2411,36 @@ export default function AccountClient({
             <AccountModalScroller>
               <div className={styles.modalHeader}>
                 <h2 id="scan-pin-modal-title">Update QR PIN</h2>
-                <p>
-                  Create or update the 4 to 8 digit PIN used for QR scan updates.
-                </p>
-                <button type="button" className={styles.modalCloseButton} onClick={closeActionModal} aria-label="Close QR PIN editor" data-modal-close="true">×</button>
+                <p>Set a 4–8 digit PIN for QR scan updates.</p>
+                <button type="button" className={styles.modalCloseButton} onClick={closeActionModal} aria-label="Close QR PIN editor" data-modal-close="true" disabled={scanPinBusy}>×</button>
               </div>
 
               <ModalInlineNotice notice={actionModalNotice} />
-
-            <div className={styles.pinModalStatus}>
-              <span>Current PIN status</span>
-              <strong>{scanPinDisplayLabel}</strong>
-              <p>
-                {scanPinStatus.hasPin
-                  ? "A PIN is already saved for QR scan access."
-                  : "No PIN is saved yet."}
-              </p>
-            </div>
-
-              <form className={styles.modalForm} onSubmit={handleScanPinSubmit}>
-              <div className={styles.pinGrid}>
-                <label className={styles.field}>
-                  <span>New scan PIN</span>
-                  <input
-                    type="password"
-                    inputMode="numeric"
-                    autoComplete="new-password"
-                    value={scanPinDraft}
-                    onChange={(event) =>
-                      setScanPinDraft(normalizePinInput(event.target.value))
-                    }
-                    placeholder="4 to 8 digits"
-                  />
-                </label>
-
-                <label className={styles.field}>
-                  <span>Confirm scan PIN</span>
-                  <input
-                    type="password"
-                    inputMode="numeric"
-                    autoComplete="new-password"
-                    value={scanPinConfirmDraft}
-                    onChange={(event) =>
-                      setScanPinConfirmDraft(
-                        normalizePinInput(event.target.value),
-                      )
-                    }
-                    placeholder="Repeat PIN"
-                  />
-                </label>
-              </div>
-
-              <div className={styles.modalActions}>
-                <button
-                  type="button"
-                  className={styles.ghostButton}
-                  onClick={closeActionModal}
-                  disabled={isSavingScanPin || isDisablingScanPin}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  className={styles.secondaryButton}
-                  onClick={handleDisableScanPin}
-                  disabled={
-                    isDisablingScanPin ||
-                    isSavingScanPin ||
-                    isLoadingScanPin ||
-                    !scanPinStatus.hasPin
-                  }
-                >
-                  {isDisablingScanPin ? "Disabling..." : "Disable PIN"}
-                </button>
-                <button
-                  type="submit"
-                  className={styles.primaryButton}
-                  disabled={
-                    isSavingScanPin || isDisablingScanPin || isLoadingScanPin
-                  }
-                >
-                  {isSavingScanPin
-                    ? "Saving..."
-                    : scanPinStatus.hasPin
-                      ? "Update PIN"
-                      : "Save PIN"}
-                </button>
-              </div>
+              <form className={styles.pinForm} onSubmit={handleScanPinSubmit}>
+                <div className={styles.pinGrid}>
+                  <ScanPinField label="New PIN" placeholder="Enter 4–8 digits" value={scanPinDraft}
+                    onChange={setScanPinDraft} disabled={scanPinBusy} />
+                  <ScanPinField label="Confirm PIN" placeholder="Repeat new PIN" value={scanPinConfirmDraft}
+                    onChange={setScanPinConfirmDraft} disabled={scanPinBusy} />
+                </div>
+                <footer className={styles.pinFooter}>
+                  <div className={styles.pinStatus}>
+                    <strong className={scanPinActive ? styles.activePin : undefined}>{scanPinDisplayLabel}</strong>
+                    {scanPinActive && (
+                      <button type="button" onClick={handleDisableScanPin} disabled={scanPinBusy}>
+                        {isDisablingScanPin ? "Disabling…" : "Disable PIN"}
+                      </button>
+                    )}
+                  </div>
+                  <div className={styles.pinActions}>
+                    <button type="button" className={styles.ghostButton} onClick={closeActionModal} disabled={scanPinBusy}>
+                      Cancel
+                    </button>
+                    <button type="submit" className={styles.primaryButton} disabled={scanPinBusy || isLoadingScanPin}>
+                      {isSavingScanPin ? "Saving…" : scanPinStatus.hasPin ? "Update PIN" : "Save PIN"}
+                    </button>
+                  </div>
+                </footer>
               </form>
             </AccountModalScroller>
           </section>

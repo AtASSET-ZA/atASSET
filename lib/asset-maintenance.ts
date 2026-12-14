@@ -1170,6 +1170,7 @@ function summariseDealerServices(records:AssetMaintenanceRecord[]) {
           : magnitude.toLocaleString('en-ZA')+(metric==='km'?' km':magnitude===1?' hour':' hours');
         const reminder=remaining<0 ? 'Service overdue by '+distance
           : remaining===0 ? 'Service due now' : 'Next service in '+distance;
+        values['Service status']=record.computedStatusLabel;
         values['Service reminder']=record.estimatedUsage!=null ? 'Estimated · '+reminder : reminder;
       }
     }

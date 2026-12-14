@@ -318,7 +318,8 @@ export default function SharedAssetCards({
         <LeadAssetCard registerLayout expanded={showDetails}
             header={dealer ? <FinanceCardHeader expanded={showDetails} register view={financeView} title={item.title}
                 dealer={{label:assetValueMethodLabel(item.selectedMethod)+' value',onOpen:changeValue,
-                  allowVat:item.replacementPriceExVat!=null || !!item.marketAssessment,urgent:problems>0 || !!reminder}}
+                  allowVat:item.replacementPriceExVat!=null || !!item.marketAssessment,owner:share.senderName,sender:senderName,
+                  reminder,next:operational['Next service'],serviceStatus:operational['Service status'],problems}}
                 classification={dealerSummary} status="" amounts={{}} included={included} onToggle={toggleFinanceVat}
                 value={item.valueExVat} actions={cardActions} followUp={assetMode ? undefined : dealerNotice}/>
               : licensing && audienceCard ? <LicenceCardHeader expanded={showDetails} title={item.title} facts={audienceCard.facts} actions={cardActions}/>

@@ -335,14 +335,31 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    window.fetch=async()=>({ok:true,json:async()=>({ok:true,documents:[],items:[],assets:[{accessId:assetId,assetTitle:'John Deere',permissions:{canViewMaintenanceReports:true},
     completedMaintenanceRecords,maintenanceRecords:completedMaintenanceRecords,loggedProblems:[],usageMetric:'hours'}]})});
    const permissions={reports:true,allReports:true,maintenanceReports:true,loggedProblems:true,addMaintenance:true,addDocuments:true,updateDetails:true,addPhotos:true,location:true,addCosts:true,documents:true,suggestValue:true,marketPrice:true,replacementPrice:true};
-   ReactDOM.flushSync(()=>window.fixtureRoot.render(React.createElement(require('components/asset-register/SharedAssetCards').default,{
+   window.renderDealer=(service)=>ReactDOM.flushSync(()=>window.fixtureRoot.render(React.createElement(require('components/asset-register/SharedAssetCards').default,{
     key:'dealer'+width,shareToken:token,roleAccess:{readOnly:viewing,audience:'Dealer',actions:['upload'],showFiles:true,canDownload:true},senderName:'Vasbyt Pty Ltd',
     enquiry:{token,permissions,access:viewing?'read-only':'active',reports:[]},
-    dealerDetails:{[assetId]:[['Category','Tractors'],['Last completed service','02 Nov 2026 · 2 600 hours'],['Next service','2 850 hours'],['Service reminder','Next service in 48 hours'],['Unresolved problems',2],['Location','George']]},
+    dealerDetails:{[assetId]:[['Category','Tractors'],['Last completed service','02 Nov 2026 · 2 600 hours'],...service,['Unresolved problems',2],['Location','George']]},
     share:{senderName:'Vasbyt Pty Ltd',includesPhotos:true,createdAt:'2026-12-14',assets:[{assetId,selectedMethod:'aim4price',title:'2022 John Deere 6135B',yearModel:2022,usage:'2 802 hours',condition:'Good',serialNumber:'123',photoUrls:[],valueExVat:831600,replacementPriceExVat:1400000,financeStatus:'yes',insuranceStatus:'yes',licenseStatus:'yes',mapped:true}]}
    })));
+   window.renderDealer([]);
   },width);
-  assert.match(await page.$eval('article',e=>e.innerText),/Next service in 48 hours · 2 open problems/);
+  const service='article header strong[data-tone]';
+  assert.doesNotMatch(await page.$eval('article',e=>e.innerText),/Until next service|Next service|831\s?600/);
+  for(const [message,status,tone,label] of [
+    ['Estimated · Next service in 900 km','Upcoming','success','900 km Estimated · Until next service'],
+    ['Service overdue by 1 day','Overdue','danger','1 day Service overdue by'],
+    ['Service due now','Due','danger','Due now Next service'],
+    ['Next service in 48 hours','Due soon','warning','48 hours Until next service'],
+  ]) {
+    await page.evaluate((message,status)=>window.renderDealer([['Next service','2 850 hours'],['Service reminder',message],['Service status',status]]),message,status);
+    assert.deepEqual(await page.$eval(service,e=>[e.dataset.tone,e.parentElement.innerText.replace(/\s+/g,' ')]),[tone,label]);
+  }
+  const foldedDealer=await page.$eval('article',e=>e.innerText);
+  assert.match(foldedDealer,/48 hours\s+Until next service/);
+  assert.match(foldedDealer,/Owner\s+Vasbyt Pty Ltd/);
+  assert.match(foldedDealer,/2 open problems/);
+  assert.doesNotMatch(foldedDealer,/831\s?600|Next service in/);
+  await page.screenshot({path:'/tmp/folded-'+width+'.png',fullPage:true});
   await click('View details');await page.waitForSelector('[data-dealer-facts]');
   await page.$eval('[data-dealer-facts]',e=>e.scrollIntoView({block:'start'})); await new Promise(r=>setTimeout(r,350));
   await page.screenshot({path:'/tmp/dealer-'+width+'.png',fullPage:true});

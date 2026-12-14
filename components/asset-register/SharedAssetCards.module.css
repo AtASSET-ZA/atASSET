@@ -125,6 +125,25 @@
 .inlineBalance:hover, .inlineBalance:focus-visible { text-decoration: underline; }
 .inlineBalance:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 
+.dealerOwner { color: var(--app-text, #123b30); overflow-wrap: anywhere; }
+.dealerService {
+  display: grid;
+  justify-items: end;
+  text-align: end;
+  color: var(--app-muted, #52645c);
+  font-weight: 700;
+  font-size: .95rem;
+  overflow-wrap: anywhere;
+}
+.dealerService strong {
+  font-size: clamp(1.35rem, 2vw, 1.85rem);
+  font-weight: 800;
+  line-height: 1.2;
+}
+.dealerService strong svg { width: .9em; height: .9em; color: inherit; }
+@container dealer-lead (max-width: 40rem) {
+  .dealerService { justify-items: start; text-align: start; }
+}
 .accountingHeader { min-width: 0; }
 .accountingOverview {
   display: grid;

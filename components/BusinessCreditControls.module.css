@@ -86,14 +86,6 @@ dialog.shareDialog {
   font-size: clamp(1.5rem, 4.5cqi, 2rem);
   letter-spacing: -.035em;
 }
-.shareDescription {
-  margin: .55rem 0 0;
-  color: var(--app-muted, #52695e);
-  font-size: 1rem;
-  line-height: 1.5;
-  text-wrap: pretty;
-  overflow-wrap: anywhere;
-}
 
 .shareChoices {
   position: relative;

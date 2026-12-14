@@ -297,3 +297,22 @@ test('asset delivery offers three actions without a preview and preserves passwo
     assert.equal(html.includes('Send the link password separately.'), protectedLink);
   }
 });
+
+test('account invitation uses the three delivery cards and only the sign-up disclosure', () => {
+  const Delivery = load('components/asset-register/ShareLinkDelivery.tsx', {
+    '../../lib/asset-external-share': {
+      buildEmailShareUrl: copy => 'mailto:?body=' + copy.body,
+      buildWhatsAppShareUrl: copy => 'https://wa.me/?text=' + copy.body,
+    },
+  }).default;
+  const html = renderToStaticMarkup(React.createElement(Delivery, {
+    accountInvite: true, link: 'https://example.test/invite', descriptionId: 'privacy',
+    copy: {subject: 'Invite', body: 'https://example.test/invite'},
+  }));
+  assert.deepEqual([...html.matchAll(/<strong>(.*?)<\/strong>/g)].map(match => match[1]),
+    ['WhatsApp', 'Email', 'Copy link']);
+  assert.match(html, /href="https:\/\/wa.me\/\?text=https:\/\/example.test\/invite"/);
+  assert.match(html, /href="mailto:\?body=https:\/\/example.test\/invite"/);
+  assert.match(html, /id="privacy">People who use your link will see your name when they sign up\./);
+  assert.doesNotMatch(html, /<input|History|password|business account/);
+});

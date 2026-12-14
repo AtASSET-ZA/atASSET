@@ -42006,3 +42006,28 @@ button.documentOpenLink {
     row-gap: .6rem !important;
   }
 }
+
+/* The status column shares the height of three standard facts. Extra
+   identifiers and custom fields may wrap without truncating their values. */
+@media (min-width: 861px) {
+  @container register-facts (min-width: 56rem) {
+    .assetBody[data-photos-collapsed="true"] .assetDetailsGrid {
+      grid-template-columns: minmax(0, 1fr) 26%;
+      gap: 1rem;
+    }
+    .assetBody[data-photos-collapsed="true"] .assetPrimaryDetails {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-auto-rows: minmax(3.5rem, auto);
+      gap: .5rem 1rem;
+      --asset-fact-label-width: 42%;
+    }
+    .assetBody[data-photos-collapsed="true"] .assetPrimaryDetails:has(> :nth-child(5)):not(:has(> :nth-child(7))) {
+      grid-template-rows: repeat(3, minmax(3.5rem, auto));
+      grid-auto-flow: column;
+    }
+    .assetBody[data-photos-collapsed="true"] .assetStatusDetails { gap: .5rem; }
+    .assetBody[data-photos-collapsed="true"] .assetStatusRow { height: auto; min-height: 2.5rem; }
+    .assetBody[data-photos-collapsed="true"] .assetStatusRow > span { padding-block: .15rem; }
+    .assetBody[data-photos-collapsed="true"] .assetStatusMark { height: 2rem; min-height: 2rem; }
+  }
+}

@@ -1,0 +1,25 @@
+import type { NextRequest } from 'next/server';
+import { claimRequest } from '../../../../../../../lib/claim-request';
+import { registerShareAccess } from '../../../../../../../lib/register-share-access';
+import { ExternalLeadAccessError } from '../../../../../../../lib/external-lead-access';
+
+export const dynamic = 'force-dynamic';
+type Context = { params: { token: string; assetId: string } };
+
+function handle(request: NextRequest, context: Context) {
+  return claimRequest(request, async () => {
+    const { token, assetId } = await context.params;
+    const write = request.method === 'PUT';
+    const { owner, audience, lead, lock } = await registerShareAccess(
+      token,
+      assetId,
+      write ? 'cover' : 'files',
+      write,
+    );
+    if (audience !== 'Insurer') throw new ExternalLeadAccessError('Insurance share required.', 403);
+    const canEdit =
+      lead.details?.assetLinkAccess === 'allow-updating' && !!lead.details.roleActions?.includes('cover');
+    return { keys: [owner, assetId], canEdit, lock };
+  });
+}
+export { handle as GET, handle as PUT };

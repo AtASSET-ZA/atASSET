@@ -97,6 +97,6 @@ export function insuranceCard(row:ReportRow,today='') {
       prompt('Confirm outstanding cover limits','coverTerms');
   } else if(status==='Unknown') prompt('Confirm insurance status','insuranceStatus');
   const hasComparison=['Asset valuation excl. VAT','Replacement value excl. VAT'].some(key=>financeAmount(row[key])!==null);
-  return {status,active,classification,renewal,renewalLabel,urgent,prompts,hasComparison,topics,grouped,liability,key,label,showAmount,netAmount,price};
+  return {insurer:savedDetail(row.Insurer),policy:savedDetail(row.Policy),status,active,classification,renewal,renewalLabel,urgent,prompts,hasComparison,topics,grouped,liability,key,label,showAmount,netAmount,price};
 }
 export type InsuranceCard = ReturnType<typeof insuranceCard>;

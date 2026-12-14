@@ -76,7 +76,7 @@ export default function SharedAudienceRegister({fullFinance=false,report,ids,tok
       }), ...(!readOnly && canDownload ? ['reports'] : []),
         ...(actions.includes('viewDocuments') || report.documents?.some(doc=>doc.assetId===ids[index]) ? ['viewDocuments'] : []),
         ...(row['Finance type']==='Shared facility' && report.facilitiesByAsset?.[ids[index]]?.length ? ['facilityBalance'] : [])]
-        : insurance ? [...(!readOnly && actions.includes('cover') ? ['cover'] : []),
+        : insurance ? ['claims',...(!readOnly && actions.includes('cover') ? ['cover'] : []),
           ...(!readOnly && actions.includes('upload') ? ['upload'] : []),
           ...(report.documents?.some(doc=>doc.assetId===ids[index]) || (showFiles && !report.documents) ? ['viewDocuments'] : [])]
         : readOnly ? [] : audience==='Accountant' ? actions.filter(action=>{

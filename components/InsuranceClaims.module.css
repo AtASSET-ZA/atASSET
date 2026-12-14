@@ -26,8 +26,87 @@
   align-items: center;
 }
 .empty {
-  justify-items: center;
-  padding: 2rem;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: clamp(1rem, 2.5cqi, 2rem);
+  text-align: left;
+  padding: clamp(1rem, 3cqi, 2.4rem);
+}
+.empty strong {
+  font-size: clamp(1.15rem, 2.25cqi, 1.55rem);
+  font-weight: 800;
+  line-height: 1.2;
+}
+.empty p {
+  margin: 0.4rem 0 0;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.document {
+  width: clamp(3.5rem, 7cqi, 5rem);
+}
+.confirm {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  min-height: 3.2rem;
+  padding: 0.7rem 1rem;
+  border: 1.5px solid currentColor;
+  border-radius: 0.85rem;
+  color: #15573e;
+  background: white;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 750;
+}
+.confirm svg {
+  width: 1.4rem;
+  flex: none;
+}
+.confirm:hover {
+  background: #f1fff6;
+}
+.confirm:disabled {
+  cursor: wait;
+}
+.details {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: 1.1rem;
+  margin: 0.25rem 0;
+  overflow-wrap: anywhere;
+}
+.details dt {
+  font-weight: 800;
+}
+.details dd {
+  margin: 0.25rem 0 0;
+  white-space: pre-wrap;
+}
+.details a {
+  color: inherit;
+  text-decoration: underline;
+}
+@container (max-width: 760px) {
+  .empty {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .confirm {
+    grid-column: 2;
+    justify-self: start;
+  }
+}
+@container (max-width: 510px) {
+  .empty {
+    grid-template-columns: minmax(0, 1fr);
+    text-align: center;
+    justify-items: center;
+  }
+  .confirm {
+    grid-column: 1;
+    justify-self: center;
+    font-size: 0.94rem;
+  }
 }
 .summary {
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -227,5 +306,22 @@
   }
   .tile small {
     white-space: normal;
+  }
+}
+
+:global([data-claim-heading]):has(.header) {
+  grid-template-columns: minmax(0, 1fr) !important;
+}
+:global([data-claim-heading]):has(.header) > * {
+  grid-column: 1 !important;
+  grid-row: auto !important;
+}
+.controls.controls { justify-content: flex-end; }
+.controls.controls > button {
+  white-space: nowrap;
+}
+@media (max-width: 520px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .controls.controls > button {
+    flex: 1 1 auto;
   }
 }

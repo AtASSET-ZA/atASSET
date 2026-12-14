@@ -1334,6 +1334,7 @@ async function click(page, text) {
     assert.doesNotMatch(await agreementForm(),/What does this agreement cover|Financier|Agreement reference/i);
     await expectTaskTitle('What are the repayment terms?');
     const estimates=await page.waitForSelector('[data-finance-slide] aside[aria-label="Estimates"]',{visible:true});
+    await require('./assert-repayment-layout.cjs')(page);
     assert.deepEqual(await estimates.$$eval('section h4',heads=>heads.map(el=>el.textContent)),
       ['Annual instalment','Estimated balance']);
     assert.doesNotMatch(await estimates.evaluate(el=>el.textContent),/First (?:monthly |annual )?payment/i);

@@ -72,12 +72,13 @@ h3:has(+ .overviewHeader > .taskHeader),
 
 .fields > .wide { grid-column: 1 / -1; }
 
+/* Generic layouts must yield to the templates for individual paperwork sections. */
 @container (min-width: 32rem) {
-  .fields:has(> .field:nth-child(2 of :not(template))) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fields:where(:has(> .field:nth-child(2 of :not(template)))) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @container (min-width: 48rem) {
-  .fields:where(:not([data-insurance-layout])):has(> .field:nth-child(3 of :not(template))):not(:has(> .field:nth-child(4 of :not(template)), > .facilityAssets)) {
+  .fields:where(:not([data-insurance-layout]):has(> .field:nth-child(3 of :not(template))):not(:has(> .field:nth-child(4 of :not(template)), > .facilityAssets))) {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
@@ -96,12 +97,6 @@ h3:has(+ .overviewHeader > .taskHeader),
   font: inherit; font-weight: 700; color: var(--app-text, #173d32); background: var(--app-info-soft, #e8f1f8); cursor: pointer;
 }
 .pager button:disabled { opacity: .5; cursor: default; }
-
-
-@container (min-width: 27rem) {
-  :global([data-finance-slide]) .fields:has(> .field:nth-child(2 of :not(template))) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-
 
 .financeOptions {
   grid-column: 1 / -1;
@@ -209,7 +204,7 @@ h3:has(+ .overviewHeader > .taskHeader),
   .editor > .heading + .textAction { grid-area: 1 / 1; justify-self: end; }
 }
 
-.fields.financeFields.financeFields:not(:has(> :only-child)) {
+.fields.financeFields:where(:not(:has(> :only-child))) {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr));
 }
 /* Keep the stated amount and release date together on the full security form. */
@@ -471,13 +466,15 @@ h3:has(+ .overviewHeader > .taskHeader),
   background:var(--app-surface-soft,#edf5f0);
 }
 .termsEstimate h4 { margin:0; color:inherit; font:inherit; font-weight:750; line-height:1.25; }
-.estimateCard { min-width:0; display:grid; gap:.4rem; }
+.estimateCard { min-width:0; display:grid; grid-template-columns:minmax(0,1fr); gap:.4rem; }
+.estimateCard small { display:block; font-size:.85rem; font-weight:600; line-height:1.4; }
+.balanceCard > div > small { margin-top:.35rem; }
 .estimateCard + .balanceCard {
   margin-top:var(--estimate-separation,1rem); padding-top:var(--estimate-separation,1rem);
   border-top:1px solid var(--app-info-line,#cbded6);
 }
 .estimateRow { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.35rem .75rem; }
-.estimateRow output { font-size:2rem; font-weight:800; line-height:1.15; font-variant-numeric:tabular-nums; }
+.estimateRow output { overflow-wrap:anywhere; font-size:clamp(1.5rem, 2.5cqi, 2rem); font-weight:800; line-height:1.15; font-variant-numeric:tabular-nums; }
 .balanceCard { flex:1; align-content:space-between; gap:.9rem; }
 .balanceCard h4 { margin-bottom:.4rem; }
 .balanceCard .balanceDate {
@@ -489,7 +486,8 @@ h3:has(+ .overviewHeader > .taskHeader),
 .balanceCard > .termsSwitch:disabled { opacity:.55; cursor:default; }
 .fields > :is(.balloonAmount, .termsEstimate) { grid-column:1 / -1; }
 @container (min-width:54rem) {
-  .fields > .termsEstimate {
+  .fields.financeFields:has(> .termsEstimate) { grid-template-columns:repeat(2,minmax(0,1fr)) minmax(0,1.36fr); }
+  .fields.financeFields > .termsEstimate {
     grid-column:3; grid-row:1 / span 3;
     --estimate-separation:clamp(1.15rem, calc(var(--website-visible-height,100dvh) * .035), 2.25rem);
   }
@@ -629,10 +627,6 @@ h3:has(+ .overviewHeader > .taskHeader),
 }
 .fields:has(> .termsEstimate) .field { --paperwork-control-height:2.8rem; }
 .fields:has(> .termsEstimate) { gap:.65rem; }
-@container (min-width:54rem) {
-  .fields.financeFields.financeFields:has(> .termsEstimate) { grid-template-columns:repeat(2,minmax(0,1fr)) minmax(0,1.36fr); }
-}
-
 /* Inset calendar triggers within the shorter finance date controls. */
 .financeFields :global(button[aria-label="Open calendar"]) {
   box-sizing:border-box; width:2rem !important; height:2rem !important;
@@ -827,6 +821,8 @@ h3:has(+ .overviewHeader > .taskHeader),
   .fields.fields:not(:has(> [data-licence-identity="engineNumber"])) > .field[data-licence-identity] {grid-column:span 3;}
   .fields.fields:not(:has(> [data-question="type"])):has(> [data-licence-identity]) > [data-question="licenseRegistrationNumber"] + .field {grid-column:1/-1;}
   .fields.fields:has(> [data-licence-identity]):not(:has(> [data-question="licenseRenewalDate"])) > [data-question]:is([data-question="licenseRegistrationNumber"],[data-question="type"]) + .field {grid-column:span 3;}
+  /* With four visible fields, give the titleholder and expiry date a full row together. */
+  [data-paperwork-section="license"] .fields:has(> [data-licence-identity="titleholder"]:nth-child(4 of .field):last-child) > .field {grid-column:span 3;}
   .fields > .field[data-licence-identity] {align-content:end;}
 }
 /* The linked name is recorded data. Keep the read-only input as legible as its source. */

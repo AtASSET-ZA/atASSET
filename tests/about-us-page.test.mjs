@@ -26,8 +26,8 @@ test("shares the approved origin story and attributes it to Kuyler Chris Geldenh
   }
   assert.match(pageSource, /South Africa’s agricultural industry/);
   assert.match(pageSource, /Kuyler Chris Geldenhuys/);
-  assert.match(pageSource, /\/about\/kuyler-geldenhuys\.jpg/);
-  assert.ok(existsSync(new URL("../public/about/kuyler-geldenhuys.jpg", import.meta.url)));
+  assert.match(pageSource, /\/about\/kuyler-geldenhuys-studio\.jpg/);
+  assert.ok(existsSync(new URL("../public/about/kuyler-geldenhuys-studio.jpg", import.meta.url)));
 });
 
 test("explains the four owner principles and closes with the mission", () => {

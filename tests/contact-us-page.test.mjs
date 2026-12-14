@@ -7,15 +7,17 @@ const contactPage = read("app/contact-us/page.tsx");
 const contactStyles = read("app/contact-us/contact-us.module.css");
 const rootLayout = read("app/layout.tsx");
 
-test("publishes Contact Us with actionable founder details and the supplied portrait", () => {
+test("publishes Contact Us with direct links and the outlined atASSET wordmark", () => {
   assert.doesNotMatch(contactPage, /notFound\s*\(/);
-  assert.match(contactPage, /Kuyler Chris Geldenhuys/);
+  assert.doesNotMatch(contactPage, /Kuyler Chris Geldenhuys|contactLabel|<figure/);
+  assert.ok(contactPage.includes('href="https://wa.me/27625721650"'));
+  assert.match(contactPage, /Chat on WhatsApp/);
   assert.match(contactPage, /href="tel:\+27625721650"/);
   assert.match(contactPage, /062 572 1650/);
   assert.match(contactPage, /href=\{`mailto:\$\{ATASSET_CONTACT_EMAIL\}`\}/);
   assert.match(read("lib/email-brand.ts"), /ATASSET_CONTACT_EMAIL = 'hello@atasset\.co\.za'/);
-  assert.match(contactPage, /\/about\/kuyler-geldenhuys\.jpg/);
-  assert.ok(existsSync(new URL("../public/about/kuyler-geldenhuys.jpg", import.meta.url)));
+  assert.match(contactPage, /\/brand\/atasset-outline\.webp/);
+  assert.ok(existsSync(new URL("../public/brand/atasset-outline.webp", import.meta.url)));
 });
 
 test("keeps contact focused on support and links to About Us for product details", () => {

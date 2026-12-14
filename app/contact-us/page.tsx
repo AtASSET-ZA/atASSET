@@ -46,73 +46,46 @@ export default async function ContactUsPage() {
   return (
     <main className={styles.page}>
       <AppHeader active="none" />
+      <section className={styles.panel} aria-labelledby="contact-title">
+        <div>
+          <h1 id="contact-title">Contact us</h1>
+          <p className={styles.headline}>Let’s talk.</p>
+          <p>
+            Need help getting started or have a question about atASSET?<br />
+            Get in touch directly.
+          </p>
 
-      <section className={styles.heroSection} aria-labelledby="contact-title">
-        <div className={styles.shell}>
-          <div className={styles.heroPanel}>
-            <div className={styles.heroCopy}>
-              <h1 id="contact-title" className={styles.heroTitle}>
-                Let&apos;s talk.
-              </h1>
-              <p className={styles.heroText}>
-                Need help getting started, using atASSET or choosing the right
-                workspace?
-                <span className={styles.contactInvitation}>Get in touch.</span>
-              </p>
+          <address className={styles.contactDetails}>
+            <a href="tel:+27625721650" className={styles.contactLink} aria-label="Call 062 572 1650">
+              <span className={styles.contactIcon}><PhoneIcon /></span>
+              062 572 1650
+            </a>
+            <a href={`mailto:${ATASSET_CONTACT_EMAIL}`} className={styles.contactLink} aria-label={`Email ${ATASSET_CONTACT_EMAIL}`}>
+              <span className={styles.contactIcon}><EmailIcon /></span>
+              {ATASSET_CONTACT_EMAIL}
+            </a>
+            <a href="https://wa.me/27625721650" className={styles.contactLink} target="_blank" rel="noopener noreferrer">
+              <span className={styles.contactIcon}><WhatsAppIcon /></span>
+              Chat on WhatsApp
+            </a>
+          </address>
 
-              <address className={styles.contactDetails}>
-                <a href="tel:+27625721650" className={styles.contactLink}>
-                  <span className={`${styles.contactIcon} ${styles.phoneIcon}`}>
-                    <PhoneIcon />
-                  </span>
-                  <span className={styles.contactValue}>
-                    <span className={styles.contactLabel}>Call</span>
-                    062 572 1650
-                  </span>
-                </a>
-                <a href={`mailto:${ATASSET_CONTACT_EMAIL}`} className={styles.contactLink}>
-                  <span className={`${styles.contactIcon} ${styles.emailIcon}`}>
-                    <EmailIcon />
-                  </span>
-                  <span className={styles.contactValue}>
-                    <span className={styles.contactLabel}>Email</span>
-                    {ATASSET_CONTACT_EMAIL}
-                  </span>
-                </a>
-                <a href="https://wa.me/27625721650" className={styles.contactLink} target="_blank" rel="noopener noreferrer">
-                  <span className={`${styles.contactIcon} ${styles.whatsAppIcon}`}>
-                    <WhatsAppIcon />
-                  </span>
-                  <span className={styles.contactValue}><span className={styles.contactLabel}>WhatsApp</span>Chat to atASSET</span>
-                </a>
-              </address>
-
-              <p className={styles.contactNote}>
-                New to atASSET?{" "}
-                <Link href="/about-us" className={styles.textLink}>
-                  See what it does
-                </Link>
-              </p>
-            </div>
-
-            <figure className={styles.founderPanel}>
-              <div className={styles.portraitFrame}>
-                <Image
-                  src="/about/kuyler-geldenhuys.jpg"
-                  alt="Kuyler Chris Geldenhuys"
-                  fill
-                  priority
-                  sizes="260px"
-                  className={styles.portrait}
-                />
-              </div>
-              <figcaption className={styles.founderCaption}>
-                <p className={styles.founderName}>Kuyler Chris Geldenhuys</p>
-                <p className={styles.founderRole}>Founder · South Africa</p>
-              </figcaption>
-            </figure>
-          </div>
+          <p>
+            New to atASSET?{" "}
+            <Link href="/about-us" className={styles.textLink}>
+              About us <span aria-hidden="true">→</span>
+            </Link>
+          </p>
         </div>
+        <Image
+          src="/brand/atasset-outline.webp"
+          alt="atASSET"
+          width={1746}
+          height={901}
+          sizes="430px"
+          priority
+          className={styles.wordmark}
+        />
       </section>
     </main>
   );

@@ -23,6 +23,7 @@ test("publishes Contact Us with direct links and the outlined atASSET wordmark",
 test("keeps contact focused on support and links to About Us for product details", () => {
   assert.match(contactPage, /href="\/about-us"/);
   assert.match(contactPage, /Need help getting started/);
+  assert.doesNotMatch(contactPage, /Get in touch directly/i);
   assert.doesNotMatch(contactPage, /fairer financing|insurance pricing|better cover|OUR DIRECTION|WHY atASSET EXISTS/);
   assert.doesNotMatch(contactPage, />\s*(?:CONTACT atASSET|FOUNDER|PHONE|EMAIL)\s*</);
 });

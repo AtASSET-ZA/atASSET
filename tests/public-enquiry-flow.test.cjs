@@ -59,6 +59,7 @@ test('revoked and missing invitations do not offer a fabricated enquiry',async()
 });
 test('public enquiry renders an expandable Leads card for every selected asset',()=>{
   const Cards=load('components/asset-register/SharedAssetCards.tsx',{
+    '../DealerMaintenanceReportModal':()=>{throw new Error('A general enquiry must not mount a dealer maintenance report');},
     './AssetDetailIcon':load('components/asset-register/AssetDetailIcon.tsx').default,
     './ReceivedRegisterMember':{useReceivedMember:()=>undefined},
     './SharedRegisterWorkspace':({assets})=>React.createElement('section',null,assets.map(a=>a.card)),

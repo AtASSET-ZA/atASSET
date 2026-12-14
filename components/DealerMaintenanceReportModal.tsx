@@ -16,6 +16,7 @@ type ReportSelectKey = 'type' | 'year' | 'month';
 type ReportOption = { value: string; label: string };
 
 type Props = {
+  showHistory?:boolean;
   externalShare?: { token: string; assetId: string };
   accessId: string;
   pdfOnly?: boolean;
@@ -196,6 +197,7 @@ function ReportSelect({
 
 export default function DealerMaintenanceReportModal({
   accessId,
+  showHistory=false,
   externalShare,
   pdfOnly = false,
   onBack,
@@ -351,6 +353,21 @@ export default function DealerMaintenanceReportModal({
           ) : asset ? (
             !pdfOnly && step === 'format' ? (
               <>
+                {showHistory && <section aria-label="Completed maintenance">
+                  <h4>Service and repair history</h4>
+                  {!asset.completedMaintenanceRecords.length && <p>No completed work recorded.</p>}
+                  {asset.completedMaintenanceRecords.map(record=>{
+                    const metric=record.usageMetric ?? asset.usageMetric;
+                    const reading=record.completedUsage==null ? '' : record.completedUsage.toLocaleString('en-US').replace(/,/g,' ')+
+                      (metric==='percentage'?'%':metric==='km'?' km':' hours');
+                    const date=record.completedAtIso ? new Date(record.completedAtIso).toLocaleDateString('en-ZA',
+                      {day:'numeric',month:'short',year:'numeric',timeZone:'Africa/Johannesburg'}) : '';
+                    return <div className={assetStyles.assetDetailRow} key={record.id}>
+                      <span>{date || 'Completed'}</span>
+                      <strong>{[record.title.replace(/^next service$/i,'Service'),reading].filter(Boolean).join(' · ')}</strong>
+                    </div>;
+                  })}
+                </section>}
                 <div className={assetStyles.assetTimelineStageHeading}>
                   <strong>Choose export format</strong>
                   <span>Choose PDF or Excel.</span>

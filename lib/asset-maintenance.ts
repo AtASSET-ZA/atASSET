@@ -1140,8 +1140,7 @@ async function optionalCompletedScanHistory(assetIds:string[]):Promise<ScanMaint
 
 /** The same completed services and scheduled readings used in the maintenance register. */
 export async function dealerServiceFacts(owner:string,assets:AssetRegisterItem[]) {
-  const facts=new Map<string,Record<string,string>>();
-  if(!assets.length)return facts;
+  if(!assets.length)return new Map<string,Record<string,string>>();
   await ensureAssetMaintenanceTables();
   const ids=assets.map(asset=>asset.id);
   const [persisted,events]=await Promise.all([
@@ -1149,14 +1148,30 @@ export async function dealerServiceFacts(owner:string,assets:AssetRegisterItem[]
     optionalCompletedScanHistory(ids),
   ]);
   const records=mergeCompletedScanHistory(owner,assets.map(mapAssetOption),persisted.rows.map(mapMaintenanceRow),events,{});
+  return summariseDealerServices(records);
+}
+
+function summariseDealerServices(records:AssetMaintenanceRecord[]) {
+  const facts=new Map<string,Record<string,string>>();
   for(const record of records) {
     const values=facts.get(record.assetId) ?? {};
     const metric=record.usageMetric ?? record.assetUsageMetric;
     if(!values['Last completed service'] && assetMaintenanceRecordProcedureKind(record)==='serviced') {
-      values['Last completed service']=[record.title,record.completedAtIso?.slice(0,10),formatUsage(record.completedUsage,metric)].filter(Boolean).join(' · ');
+      values['Last completed service']=[formatDateLabel(record.completedAtIso?.slice(0,10)),formatUsage(record.completedUsage,metric)].filter(Boolean).join(' · ') || 'Completed';
     } else if(!values['Next service'] && record.status==='upcoming' && record.maintenanceType==='service' &&
         !/repair/i.test(record.title) && assetMaintenanceProcedureKindFromNote(record.notes)!=='repaired') {
-      values['Next service']=[record.title,record.dueDate,formatUsage(record.dueUsage,metric)].filter(Boolean).join(' · ');
+      values['Next service']=[formatDateLabel(record.dueDate),formatUsage(record.dueUsage,metric)].filter(Boolean).join(' · ') || 'Scheduled';
+      const days=record.daysUntilDue;
+      const remaining=days ?? record.remainingUsage;
+      if(remaining!=null) {
+        const magnitude=Math.abs(remaining);
+        const distance=days!=null ? magnitude+' day'+(magnitude===1?'':'s')
+          : metric==='percentage' ? magnitude+' percentage point'+(magnitude===1?'':'s')
+          : magnitude.toLocaleString('en-ZA')+(metric==='km'?' km':magnitude===1?' hour':' hours');
+        const reminder=remaining<0 ? 'Service overdue by '+distance
+          : remaining===0 ? 'Service due now' : 'Next service in '+distance;
+        values['Service reminder']=record.estimatedUsage!=null ? 'Estimated · '+reminder : reminder;
+      }
     }
     facts.set(record.assetId,values);
   }

@@ -27,7 +27,7 @@ type Asset={conditionApplicable?:boolean;id:string;title:string;kind:string;cate
 type Draft={title:string;brand:string;model:string;note:string;year:string;usage:string;condition:string};
 type Document={id:string;title:string;fileName:string};
 function draftFor(a:Asset):Draft{return {title:a.title,brand:a.brand||'',model:a.model||'',note:a.note||'',year:String(a.yearModel??''),usage:a.usageEstimated?'':String(a.usageReading??''),condition:a.condition||''};}
-export default function SharedAssetUpdateDialog({endpoint,assetTitle,onClose,onSaved,initialField}:{endpoint:string;assetTitle:string;onClose:()=>void;onSaved?:()=>void;initialField?:SharedUpdateField}) {
+export default function SharedAssetUpdateDialog({dealer,endpoint,assetTitle,onClose,onSaved,initialField}:{dealer?:boolean;endpoint:string;assetTitle:string;onClose:()=>void;onSaved?:()=>void;initialField?:SharedUpdateField}) {
  const router=useRouter();
  const [valueBasis,setValueBasis]=useState<AssetVatBasis>();
  const [valueField,setValueField]=useState<'current'|'replacement'|null>(initialField==='current'||initialField==='replacement'?initialField:null);
@@ -85,7 +85,7 @@ export default function SharedAssetUpdateDialog({endpoint,assetTitle,onClose,onS
  const useCompactDialog = isPaperworkEditor || section === 'documents';
  const shell=`${styles.modalCard} ${styles.assetFormModal} ${styles.managementAccountModal} ${account.modalTheme} ${styles.assetUpdateModal} ${section==='menu'?styles.assetUpdateMenuModal:''} ${section==='paperwork' && paperFocus==='hub' ? styles.paperworkOverviewModal : ''} ${local.shell} ${useCompactDialog ? refinements.pagedDialog : ''}`;
  const canDetails=Object.values(permissions).some(Boolean);
- const cards=[{key:'details',label:'Details',copy:'Edit shared asset details',icon:'details',allowed:canDetails},{key:'paperwork',label:'Paperwork',copy:'Finance, insurance & licensing',icon:'documents',allowed:permissions.updateDetails},{key:'documents',label:'Documents',copy:'Photos and document uploads',icon:'addPhotos',allowed:permissions.updateDetails||permissions.addDocuments||permissions.addPhotos}] as const;
+ const cards=[{key:'details',label:'Details',copy:'Edit shared asset details',icon:'details',allowed:canDetails},{key:'paperwork',label:'Paperwork',copy:'Finance, insurance & licensing',icon:'documents',allowed:!dealer && permissions.updateDetails},{key:'documents',label:'Documents',copy:'Photos and document uploads',icon:'addPhotos',allowed:permissions.updateDetails||permissions.addDocuments||permissions.addPhotos}] as const;
  return <div className={styles.modalOverlay} data-website-overlay data-account-asset-modal>
   <div className={styles.modalBackdrop} data-website-overlay onClick={()=>{if(!changed)close();}}/>
   <section ref={dialog} tabIndex={-1} className={shell} role="dialog" aria-modal="true" aria-label={section==='menu'?'Update asset':title}>

@@ -325,6 +325,44 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
   await page.click('button[aria-label="Include VAT in card value"][aria-pressed="true"]');
   if(access==='owner'){await page.addStyleTag({content:'*{animation:none!important;transition:none!important}button,input{font-family:inherit}'});await page.screenshot({path:'/tmp/shared-card-shortcuts.png'});}
  }
+ // Dealer cards prioritise service work and keep the ordinary asset view available.
+ for(const width of [1440,390,768]){
+  await page.setViewport({width,height:860});
+  await page.evaluate(width=>{
+   const token='d'.repeat(43),assetId='10000000-0000-4000-8000-000000000001';
+   const viewing=width===768;
+   const completedMaintenanceRecords=[{id:'a',title:'Next service',completedUsage:2600,completedAtIso:'2026-11-02'}];
+   window.fetch=async()=>({ok:true,json:async()=>({ok:true,documents:[],items:[],assets:[{accessId:assetId,assetTitle:'John Deere',permissions:{canViewMaintenanceReports:true},
+    completedMaintenanceRecords,maintenanceRecords:completedMaintenanceRecords,loggedProblems:[],usageMetric:'hours'}]})});
+   const permissions={reports:true,allReports:true,maintenanceReports:true,loggedProblems:true,addMaintenance:true,addDocuments:true,updateDetails:true,addPhotos:true,location:true,addCosts:true,documents:true,suggestValue:true,marketPrice:true,replacementPrice:true};
+   ReactDOM.flushSync(()=>window.fixtureRoot.render(React.createElement(require('components/asset-register/SharedAssetCards').default,{
+    key:'dealer'+width,shareToken:token,roleAccess:{readOnly:viewing,audience:'Dealer',actions:['upload'],showFiles:true,canDownload:true},senderName:'Vasbyt Pty Ltd',
+    enquiry:{token,permissions,access:viewing?'read-only':'active',reports:[]},
+    dealerDetails:{[assetId]:[['Category','Tractors'],['Last completed service','02 Nov 2026 · 2 600 hours'],['Next service','2 850 hours'],['Service reminder','Next service in 48 hours'],['Unresolved problems',2],['Location','George']]},
+    share:{senderName:'Vasbyt Pty Ltd',includesPhotos:true,createdAt:'2026-12-14',assets:[{assetId,selectedMethod:'aim4price',title:'2022 John Deere 6135B',yearModel:2022,usage:'2 802 hours',condition:'Good',serialNumber:'123',photoUrls:[],valueExVat:831600,replacementPriceExVat:1400000,financeStatus:'yes',insuranceStatus:'yes',licenseStatus:'yes',mapped:true}]}
+   })));
+  },width);
+  assert.match(await page.$eval('article',e=>e.innerText),/Next service in 48 hours · 2 open problems/);
+  await click('View details');await page.waitForSelector('[data-dealer-facts]');
+  await page.$eval('[data-dealer-facts]',e=>e.scrollIntoView({block:'start'})); await new Promise(r=>setTimeout(r,350));
+  await page.screenshot({path:'/tmp/dealer-'+width+'.png',fullPage:true});
+  assert.match(await page.$eval('article',e=>e.innerText),/02 Nov 2026/);
+  assert.equal(await page.$eval('[data-dealer-facts]',el=>el.scrollWidth<=el.clientWidth+1),true);
+  await click('Service history');
+  await page.waitForSelector('[aria-label="Completed maintenance"]');
+  assert.match(await page.$eval('[aria-label="Completed maintenance"]',el=>el.textContent),/Service · 2\s600 hours/);
+  await page.click('[aria-label="Close maintenance report"]');
+  await click('Asset view');await page.waitForFunction(()=>!document.querySelector('[data-dealer-facts]'));
+  assert.match(await page.$eval('article',e=>e.textContent),/Financed/);
+  await click('Dealer view');await page.waitForSelector('[data-dealer-facts]');
+  await click('Manage');await page.waitForSelector('[data-manage-actions]');
+  if(width===768){
+   assert.deepEqual(await page.$$eval('[data-manage-actions] [data-manage-action]',els=>els.map(e=>e.dataset.manageAction)),['loggedProblems','addDocuments','reports']);
+   continue;
+  }
+  assert.deepEqual(await page.$$eval('[data-manage-actions] [data-manage-action]',els=>els.map(e=>e.dataset.manageAction)),['details','maintenance','loggedProblems','addPhotos','location','addDocuments','addCosts','documents','reports','suggestValue']);
+  await click('Update values');await page.waitForSelector('[data-manage-action="marketPrice"]');
+ }
  console.log('PASS: shared dialogs, correction endpoint/stable asset ID, Escape return, report link, documents, verification gate and hidden permissions');
  } finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

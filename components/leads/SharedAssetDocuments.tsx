@@ -14,10 +14,10 @@ import layout from '../asset-register/AssetCardDetails.module.css';
 const DocumentUpload = dynamic(() => import('../../app/documents/documents-client').then(module => module.AssetDocumentUploadFlow), {ssr:false});
 type SharedFile = {downloadable?:boolean;id:string;title:string;fileName?:string;documentType?:string};
 
-export default function SharedAssetDocuments({assetId,title,endpoint,audience,canView=false,canAdd,guestReturnTo,onSaved,renderUploadAction,renderManageAction}:{
-  assetId:string;title:string;endpoint:string;audience?:Audience;canView?:boolean;canAdd:boolean;canDownload?:boolean;guestReturnTo?:string;onSaved?:()=>void;renderManageAction?:(onClick:()=>void)=>ReactNode;renderUploadAction?:(onClick:()=>void)=>ReactNode;
+export default function SharedAssetDocuments({onDismiss,assetId,title,endpoint,audience,canView=false,canAdd,guestReturnTo,onSaved,renderUploadAction,renderManageAction}:{
+  onDismiss?:()=>void;assetId:string;title:string;endpoint:string;audience?:Audience;canView?:boolean;canAdd:boolean;canDownload?:boolean;guestReturnTo?:string;onSaved?:()=>void;renderManageAction?:(onClick:()=>void)=>ReactNode;renderUploadAction?:(onClick:()=>void)=>ReactNode;
 }) {
-  const [panel,setPanel]=useState<'list'|'upload'|'sign-in'|null>(null);
+  const [panel,setPanel]=useState<'list'|'upload'|'sign-in'|null>(onDismiss?'list':null);
   const [files,setFiles]=useState<SharedFile[] | null>(null);
   const [error,setError]=useState('');
   const [revision,setRevision]=useState(0);
@@ -35,10 +35,10 @@ export default function SharedAssetDocuments({assetId,title,endpoint,audience,ca
       .catch(()=>{if(!controller.signal.aborted)setError('Could not load the shared files.');});
     return ()=>controller.abort();
   },[readFiles,endpoint,revision]);
-  const close=()=>setPanel(null);
+  const close=()=>{setPanel(null);onDismiss?.();};
   const open=(next:'list'|'upload')=>setPanel(guestReturnTo?'sign-in':next);
   return <>
-    {renderManageAction ? renderManageAction(()=>open(canView ? 'list' : 'upload')) : renderUploadAction ? canAdd && renderUploadAction(()=>open('upload')) :
+    {onDismiss ? null : renderManageAction ? renderManageAction(()=>open(canView ? 'list' : 'upload')) : renderUploadAction ? canAdd && renderUploadAction(()=>open('upload')) :
       <AssetDocumentsRow assetTitle={title} count={readFiles ? error ? '!' : files?.length ?? '…' : undefined}
       onView={canView ? ()=>open('list') : undefined} onAdd={canAdd ? ()=>open('upload') : undefined}/>}
     {panel==='sign-in' && guestReturnTo && createPortal(<LeadActionDialog title="Sign in to access asset documents" assetTitle={title} onClose={close}>

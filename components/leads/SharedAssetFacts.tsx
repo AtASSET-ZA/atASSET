@@ -18,7 +18,9 @@ import type {SharedMarketAssessment} from '../../lib/shared-market-assessment';
 import styles from '../../app/asset-register/page.module.css';
 export type FactField = 'serial'|'year'|'usage'|'condition'|'replacement'|'finance'|'insurance'|'license'|'location';
 export type FactPermissions = Partial<Record<FactField | 'market', boolean>>;
-export default function SharedAssetFacts({propertySize,fieldRules,financeStatus,documentTarget,assetTitle,serial,year,usage,condition,replacementPrice,marketAssessment,vatIncluded=false,statuses,permissions={},endpoint,sourceId,externalShare,directUpdates=false,correction,onSaved}: {
+export default function SharedAssetFacts({dealer,privatePaperwork,propertySize,fieldRules,financeStatus,documentTarget,assetTitle,serial,year,usage,condition,replacementPrice,marketAssessment,vatIncluded=false,statuses,permissions={},endpoint,sourceId,externalShare,directUpdates=false,correction,onSaved}: {
+ privatePaperwork?:boolean;
+ dealer?: {facts:Record<string,string|number>;owner?:string;sender?:string;history?:(button:HTMLButtonElement)=>void};
  propertySize?: string; fieldRules?: ExternalAssetShareItem['fieldRules']; financeStatus?:string;
  documentTarget?:{assetId:string;client:string;canView?:boolean};
  assetTitle:string;serial:string;year:ReactNode;usage:ReactNode;condition:ReactNode;replacementPrice:number|null;marketAssessment?:SharedMarketAssessment;vatIncluded?:boolean;
@@ -47,10 +49,15 @@ export default function SharedAssetFacts({propertySize,fieldRules,financeStatus,
  const price=replacementPrice==null?'Not saved':formatAssetCardPrice(replacementPrice, vatIncluded);
  return <>
   {readError&&<p role="alert">{readError}</p>}
+  {dealer ? <DealerFacts {...dealer}
+    serial={fieldRules?.serial!==false && row('serial',serialLabel,serial||'Not saved')}
+    usage={fieldRules?.usage!==false && row('usage','Usage',usage||'Not saved')}
+    condition={fieldRules?.condition!==false && row('condition','Condition',condition||'Not saved')}
+    mapped={row('location','Mapped',statuses.location,true)}/> :
   <div className={`${styles.assetDetailsGrid} ${cardLayout.statusFacts}`} data-shared-asset-facts>
    <div className={styles.assetPrimaryDetails}>{fieldRules?.serial !== false && row('serial',serialLabel,serial||'Not saved')}{fieldRules?.year !== false && row('year',fieldRules?.yearLabel || 'Year',year||'Not saved')}{fieldRules?.area && savedDetail(propertySize) && <div className={styles.assetDetailRow}><span className={cardLayout.detailLabel}><AssetDetailIcon kind="size"/>{fieldRules.areaLabel}</span><strong>{propertySize}</strong></div>}{fieldRules?.usage !== false && row('usage','Usage',usage||'Not saved')}{fieldRules?.condition !== false && row('condition','Condition',condition||'Not saved')}</div>
    <div className={styles.assetStatusDetails}>{row('finance',financeCardLabel(financeStatus),statuses.finance,true)}{row('insurance','Insured',statuses.insurance,true)}{fieldRules?.licensed !== false && row('license','Licensed',statuses.license,true)}{row('location','Mapped',statuses.location,true)}</div>
-  </div>
+  </div>}
   {fieldRules?.replacement !== false && (permissions.replacement || replacementPrice != null) && (
     <AssetPriceRow icon="replacement" label={fieldRules?.replacementLabel || 'Replacement price'}
       onClick={permissions.replacement ? ()=>setField('replacement') : undefined}
@@ -60,7 +67,7 @@ export default function SharedAssetFacts({propertySize,fieldRules,financeStatus,
   )}
   {fieldRules?.market !== false && (marketAssessment || permissions.market) && <SharedMarketPrice assessment={marketAssessment} assetTitle={assetTitle} vatIncluded={vatIncluded} editEndpoint={permissions.market ? `${endpoint}/market-price` : undefined} onSaved={saved}/>}
   {documentTarget && <SharedAssetDocuments key={endpoint} assetId={documentTarget.assetId} title={`${documentTarget.client} · ${assetTitle}`} endpoint={endpoint+'/documents'} canView={documentTarget.canView} canAdd onSaved={saved}/>}
-  {field && permissions[field] && createPortal(field==='replacement'?<SharedAssetValueDialog endpoint={endpoint} assetTitle={assetTitle} field="replacement" onClose={close} onSaved={saved}/>:field==='location'?<SharedAssetLocationDialog endpoint={endpoint} assetTitle={assetTitle} onClose={close} onSaved={saved}/>:<SharedAssetWorkDialog key={field} endpoint={endpoint} action="details" initialField={field} assetTitle={assetTitle} onClose={close} onSaved={saved}/>,document.body)}
+  {field && permissions[field] && createPortal(field==='replacement'?<SharedAssetValueDialog endpoint={endpoint} assetTitle={assetTitle} field="replacement" onClose={close} onSaved={saved}/>:field==='location'?<SharedAssetLocationDialog endpoint={endpoint} assetTitle={assetTitle} onClose={close} onSaved={saved}/>:<SharedAssetWorkDialog dealer={privatePaperwork} key={field} endpoint={endpoint} action="details" initialField={field} assetTitle={assetTitle} onClose={close} onSaved={saved}/>,document.body)}
  </>;
 }
 
@@ -70,4 +77,38 @@ export function factStatusMark(value?:string) {
  if(special) return <strong className={status==='expired'?styles.statusMarkNo:styles.statusMarkUnknown} title={special}>{special}</strong>;
  const yes=['outright','paid','yes','true','financed','insured','licensed','licenced'].includes(status),no=['no','false','not_financed','not_insured','not_licensed'].includes(status),na=status==='not_applicable';
  return <strong className={`${styles.assetStatusMark} ${yes?styles.statusMarkYes:no?styles.statusMarkNo:na?styles.statusMarkNotApplicable:styles.statusMarkUnknown}`} aria-label={yes?'Yes':no?'No':na?'Not applicable':'Not saved'}>{yes?'✓':no?'×':na?'—':'?'}</strong>;
+}
+
+
+function DealerFacts({facts,owner,sender,serial,usage,condition,mapped,history}:{
+ facts:Record<string,string|number>; owner?:string; sender?:string; serial:ReactNode; usage:ReactNode; condition:ReactNode;
+ mapped:ReactNode; history?:(button:HTMLButtonElement)=>void;
+}) {
+ const last=facts['Last completed service'];
+ const next=facts['Next service'];
+ const count=facts['Unresolved problems'];
+ const hasService=!!(last || next || history);
+ const label=(kind:Parameters<typeof AssetDetailIcon>[0]['kind'],text:string)=>
+   <span className={cardLayout.detailLabel}><AssetDetailIcon kind={kind}/>{text}</span>;
+ return <>
+   <div className={`${styles.assetDetailsGrid} ${cardLayout.statusFacts}`} data-dealer-facts>
+     <div className={styles.assetPrimaryDetails}>
+       {(owner || sender) && <div className={styles.assetDetailRow}>{label('sharedBy',owner?'Owner':'Shared by')}<strong>{owner || sender}</strong></div>}
+       {serial}{usage}{condition}
+     </div>
+     <div className={styles.assetStatusDetails}>
+       {hasService && <div className={styles.assetStatusRow}>{label('clock','Scheduled')}{factStatusMark(next?'yes':'unknown')}</div>}
+       {hasService && <div className={styles.assetStatusRow}>{label('maintenance','Serviced')}{factStatusMark(last?'yes':'unknown')}</div>}
+       {count!=null && <div className={styles.assetStatusRow}>{label('alert','Problems')}<strong aria-label={count+' open problems'} className={`${styles.assetStatusMark} ${Number(count)>0?styles.statusMarkNo:styles.statusMarkYes}`}>{count}</strong></div>}
+       {mapped}
+     </div>
+   </div>
+   {last && <div className={styles.assetDetailRow}>{label('maintenance','Last service')}<strong>{last}</strong></div>}
+   {next && <div className={styles.assetDetailRow}>{label('clock','Next service')}<strong>{next}</strong></div>}
+   {history && <button type="button" className={cardLayout.openDocuments} onClick={e=>history(e.currentTarget)}>
+     <AssetDetailIcon kind="maintenance"/>Service history ›
+   </button>}
+   {['Location','Valuation extras','Included in current value','Included in replacement value'].map(key=>facts[key] &&
+     <div key={key} className={styles.assetDetailRow}>{label(key==='Location'?'location':'cube',key)}<strong>{facts[key]}</strong></div>)}
+ </>
 }

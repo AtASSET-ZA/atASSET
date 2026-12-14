@@ -198,6 +198,11 @@ export async function buildAudienceReport(owner:string,ids:string[],audience:Aud
   }
   const index=new Map(ids.map((id,i)=>[id,i]));
   if(audience==='Dealer') {
+    if(scope?.includeCardDetails && scope.permissions?.location) {
+      for(const asset of assets) {
+        if(asset.lastKnownLocationText)rows[index.get(asset.id)!].Location=asset.lastKnownLocationText;
+      }
+    }
     const permitted=new Map(scope?.sharedValues?.filter(a=>a.valueExVat!=null || a.replacementPriceExVat!=null).map(a=>[a.assetId,a]));
     const valued=assets.filter(asset=>!scope || permitted.has(asset.id));
     const runs=valued.flatMap(a=>a.valuationRunId ? [a.valuationRunId] : []);
@@ -350,7 +355,7 @@ export async function buildAudienceReport(owner:string,ids:string[],audience:Aud
       audienceSummary(roleByTopic[topic.name],topic.rows,date).map(row=>({...row,Section:topic.name})));
     return {audience,date,rows,businessName,documents,topics,summary:[...overview,...topicMetrics,...summary.filter(row=>row.Section!=='Values')]};
   }
-  const sharePhotoCategory = audience === 'Financier' || audience === 'Insurer' || ((audience === 'Licence renewal partner' || audience === 'Accountant') && scope?.roleActions?.includes('addPhotos'));
+  const sharePhotoCategory = (audience==='Dealer' && scope?.includeCardDetails) || audience === 'Financier' || audience === 'Insurer' || ((audience === 'Licence renewal partner' || audience === 'Accountant') && scope?.roleActions?.includes('addPhotos'));
   const photoCategories = sharePhotoCategory && scope && !historical
     ? Object.fromEntries(assets.map(asset => [asset.id, assetPhotoCategory(asset)]))
     : undefined;

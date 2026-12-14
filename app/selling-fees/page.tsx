@@ -1,3 +1,4 @@
+import PublicPageSchema from '../../components/PublicPageSchema';
 import { publicPageMetadata } from '../../lib/public-page-metadata';
 import Link from 'next/link';
 import AppHeader from '../../components/AppHeader';
@@ -9,8 +10,8 @@ export const dynamic = 'force-dynamic';
 
 export const metadata = publicPageMetadata(
   '/selling-fees',
-  'Asset Sale Fees',
-  'Agreed flat fees for asset sales. Fair value for owners, a fair deal for buyers and realistic asset values that support fair trade.',
+  'Machinery & Equipment Selling Fees South Africa',
+  'Calculate your estimated proceeds from selling machinery or equipment in South Africa. Check flat success fees, included services and payment terms.',
 );
 
 export default function SellingFeesPage() {
@@ -42,6 +43,7 @@ export default function SellingFeesPage() {
           </details>
         </section>
       </div>
+      <PublicPageSchema path="/selling-fees" />
     </main>
   );
 }

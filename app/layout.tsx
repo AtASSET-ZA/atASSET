@@ -14,6 +14,7 @@ import KeyboardNavigation from '../components/KeyboardNavigation';
 import StepActionStyles from '../components/StepActionStyles';
 import HoverLabels from '../components/HoverLabels';
 import ScrollbarInteractionGuard from '../components/ScrollbarInteractionGuard';
+import { publicSiteUrl } from '../lib/public-site-url';
 import { brandShareImage } from '../lib/public-site-origin';
 import { WEB_APP_INSTALL_SCRIPT } from '../lib/web-app-install';
 import './globals.css';
@@ -22,9 +23,9 @@ import './hover-labels.css';
 import '../public/app-theme.css';
 import './asset-register-view-tuning.css';
 
-const brandTitle = 'atASSET | Asset Management, Valuation & Cost Control';
+const brandTitle = 'atASSET | Asset Management & Valuation Software South Africa';
 const brandDescription =
-  'Manage machinery, vehicles, equipment and property in one place. Track costs, monitor maintenance and understand the value of your assets in South Africa.';
+  'Value machinery and vehicles, track costs and maintenance, and share asset information with permission using atASSET’s South African asset management software.';
 
 const shareImage = brandShareImage();
 
@@ -39,6 +40,7 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, title: 'atASSET', statusBarStyle: 'default' },
   openGraph: {
     type: 'website',
+    url: publicSiteUrl('/'),
     siteName: 'atASSET',
     title: brandTitle,
     description: brandDescription,

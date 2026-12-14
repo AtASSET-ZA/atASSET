@@ -1,3 +1,4 @@
+import PublicPageSchema from '../../components/PublicPageSchema';
 import { publicPageMetadata } from '../../lib/public-page-metadata';
 import { PageHelpHeading } from '../../components/PageHelp';
 import { getServerSession } from '../../lib/auth-session';
@@ -59,8 +60,8 @@ export async function generateMetadata(
 
   return publicPageMetadata(
     '/marketplace',
-    'Machinery & Equipment Marketplace in South Africa',
-    'Discover owner-approved assets or browse machinery and equipment for sale across South Africa.',
+    'Used Machinery, Vehicles & Equipment South Africa',
+    'Explore the atASSET marketplace for used machinery, vehicles and equipment in South Africa. Browse listings or discover assets shared by owners.',
   );
 }
 
@@ -117,6 +118,7 @@ export default async function MarketplaceEntryPage({
           </div>
         </section>
       </div>
+      <PublicPageSchema path="/marketplace" />
     </main>
   );
 }

@@ -1,3 +1,4 @@
+import PublicPageSchema from '../components/PublicPageSchema';
 import { redirectAdminToAdmin } from '../lib/account-access';
 import AppHeader from '../components/AppHeader';
 import HomeHeroExperience from './home-hero-experience';
@@ -20,6 +21,7 @@ export default async function HomePage() {
       <HomeHeroExperience />
 
       <HomeRoleSelector />
+      <PublicPageSchema path="/" />
     </main>
   );
 }

@@ -46,6 +46,10 @@ export function installScrollbarInteractionGuard(): () => void {
       scrollbarGesture = onScrollbar;
     }
     if (onScrollbar || scrollbarGesture) {
+      // The menu cannot receive the original pointer event after this guard.
+      if (onScrollbar && event.type === 'pointerdown' && event.target instanceof HTMLElement) {
+        event.target.dispatchEvent(new Event('scrollbarpress'));
+      }
       // Never preventDefault: the browser must still drag the thumb / scroll the track.
       event.stopImmediatePropagation();
     }

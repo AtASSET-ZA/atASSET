@@ -6,6 +6,79 @@ const ts = require('typescript');
 const puppeteer = require('puppeteer-core');
 const chromiumModule = require('@sparticuz/chromium');
 const chromium = chromiumModule.default || chromiumModule;
+
+async function verifyMenuPulse(page) {
+  const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+  const grid = ts.transpileModule(read('components/WholeRowGrid.tsx'), {
+    compilerOptions: {module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX},
+  }).outputText;
+  await page.mouse.move(600,450);
+  await page.setContent(`<style>${read('app/modal-scrollbars.css')}
+    ${read('components/WholeRowGrid.module.css')}
+    body { margin:0 } .menu { display:grid; gap:12px; width:360px; max-height:220px; overflow:auto }
+    .body { max-height:220px; overflow:auto } .body .menu { max-height:none; overflow:visible }
+    button { height:80px }
+  </style><div id="root"></div>`);
+  for (const name of ['react','react-dom']) {
+    await page.addScriptTag({path:path.join(path.dirname(require.resolve(name+'/package.json')), 'umd', name+'.production.min.js')});
+  }
+  await page.evaluate(({source,grid}) => {
+    const guard = {};
+    new Function('exports',source)(guard);
+    guard.installScrollbarInteractionGuard();
+    const exports = {};
+    const modules = {react:React,'react/jsx-runtime':{jsx:React.createElement},'./WholeRowGrid.module.css':{default:{menu:'menu'}}};
+    new Function('exports','require',grid)(exports,name=>modules[name]);
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    let id=0;
+    window.show = (count=5,hidden=false,nested=false) => {
+      const menu = React.createElement(exports.default,null,...Array.from({length:count},(_,i)=>React.createElement('button',{key:i},i)));
+      ReactDOM.flushSync(()=>root.render(
+      React.createElement('div',{role:'dialog',key:++id,'data-hide-scrollbars':hidden||undefined},
+        nested ? React.createElement('div',{className:'body'},menu) : menu
+        )));
+    };
+    window.pulsing = () => document.querySelector('.menu').getAnimations().length;
+  },{source,grid});
+  const count = () => page.evaluate(()=>window.pulsing());
+  await page.evaluate(()=>window.show(2));
+  assert.equal(await count(),0,'No pulse when all rows fit');
+  await page.evaluate(()=>window.show());
+  const box = await page.$eval('.menu',el=>{
+    const animation=el.getAnimations()[0];
+    animation.pause();
+    animation.currentTime=500;
+    return [el.offsetWidth,el.clientWidth,animation.effect.getComputedTiming().endTime];
+  });
+  assert.equal(box[2],2000);
+  const thumb = async () => {
+    const {PNG} = require('pngjs');
+    const image=PNG.sync.read(await page.screenshot());
+    const offset=4*(30*image.width+box[0]-9);
+    return image.data.subarray(offset,offset+4).toString("hex");
+  };
+  assert.equal(await thumb(),'285840ff','Native scrollbar darkens at pulse peak');
+  await page.mouse.click(box[0]-9,30);
+  assert.equal(await count(),0,'A native scrollbar click stops the pulse');
+  await page.mouse.move(500,400);
+  assert.equal(await thumb(),'648e7dff','Thumb returns to its normal colour');
+  await page.evaluate(()=>window.show(5,false,true));
+  assert.equal(await page.$eval('.body',el=>el.getAnimations().length),1,'Pulse the parent when it scrolls');
+  assert.equal(await count(),0);
+  for (const type of ['pointerdown','wheel','touchstart','scroll','keydown']) {
+    await page.evaluate(()=>window.show(6,true));
+    assert.equal(await count(),1);
+    await page.$eval('.menu', (el,type)=>el.dispatchEvent(new Event(type)),type);
+    assert.equal(await count(),0,type);
+  }
+  await page.evaluate(()=>window.show());
+  await page.waitForFunction(()=>!window.pulsing(),{timeout:3500});
+  await page.evaluate(()=>window.dispatchEvent(new Event('resize')));
+  assert.equal(await count(),0,'No replay on resize');
+  await page.emulateMediaFeatures([{name:'prefers-reduced-motion', value:'reduce'}]);
+  await page.evaluate(()=>window.show());
+  assert.equal(await count(),0,'Reduced motion');
+}
 const source = ts.transpileModule(fs.readFileSync(path.join(__dirname, '../lib/scrollbar-interaction.ts'), 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
 }).outputText;
@@ -85,6 +158,7 @@ const source = ts.transpileModule(fs.readFileSync(path.join(__dirname, '../lib/s
       assert.equal(await page.evaluate(() => window.cardClosed), true);
       await page.evaluate(() => window.cleanup());
     }
-    console.log('PASS: viewport and nested scrollbar scrolling, zoom, drag release, outside dismissal and close button');
+    await verifyMenuPulse(page);
+    console.log('PASS: menu pulse, viewport and nested scrollbar scrolling, zoom, drag release, outside dismissal and close button');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

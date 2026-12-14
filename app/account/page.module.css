@@ -4520,3 +4520,9 @@ button.editProfile:focus-visible { outline: 2px solid white; outline-offset: 3px
   cursor: pointer;
 }
 .resetByEmail:disabled { cursor: wait; opacity: .65; }
+
+.phoneAlerts.notificationModalCard .modalHeader { border-bottom: 0; display: flex; align-items: center; min-height: 2.75rem; }
+.phoneAlerts.notificationModalCard.notificationModalCard .marketplaceActions .ghostButton {
+  background: var(--app-surface, #fff) !important;
+  border-color: var(--app-line-strong, #8aa79a) !important;
+}

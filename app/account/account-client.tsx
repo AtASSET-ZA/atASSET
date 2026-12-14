@@ -2417,13 +2417,12 @@ export default function AccountClient({
       {activeAccountModal === "notifications" ? (
         <div className={styles.modalBackdrop} data-website-overlay onClick={closeActionModal}>
           <section ref={activeDialogRef}
-            className={`${styles.modalCard} ${styles.accountActionModalCard} ${styles.accountScrollableModalCard} ${styles.marketplaceModalCard} ${styles.notificationModalCard} ${styles.polishedSettingsModal}`}
+            className={`${styles.modalCard} ${styles.accountActionModalCard} ${styles.accountScrollableModalCard} ${styles.marketplaceModalCard} ${styles.phoneAlerts} ${styles.notificationModalCard} ${styles.polishedSettingsModal}`}
             role="dialog" aria-modal="true" aria-labelledby="notifications-modal-title" tabIndex={-1}
             onClick={(event) => event.stopPropagation()}>
             <div className={styles.accountModalScrollContent}>
               <div className={styles.modalHeader}>
                 <h2 id="notifications-modal-title">Notifications</h2>
-                <p>Choose the phone alerts for your account.</p>
                 <button type="button" className={styles.modalCloseButton} disabled={isSavingNotifications}
                   onClick={closeActionModal} aria-label="Close notification settings" data-modal-close="true">×</button>
               </div>

@@ -51,17 +51,72 @@
   :global(:where(html:not(:has([data-website-canvas])))) .options .categories { grid-template-columns:minmax(0,1fr); }
 }
 
-/* Keep notification artwork distinct without changing the row or toggle layout. */
-.options .notificationIcon {
-  display: inline-grid;
-  place-items: center;
-  flex: 0 0 2.15rem;
-  width: 2.15rem;
-  height: 2.15rem;
-  border: 1px solid var(--app-line, #cce1d7);
-  border-radius: .7rem;
-  background: var(--app-surface-soft, #eaf4ef);
-  color: var(--app-accent, #237457);
-  pointer-events: none;
+/* Account alerts have their own controls. Team access and Discovery use the labelled switches above. */
+.alertOptions {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  container-type: inline-size;
+  padding: .25rem 2rem 1rem;
 }
-.notificationIcon svg { display:block; width:1.35rem; height:1.35rem; }
+.master, .alertRow {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .85rem;
+  width: 100%;
+  border: 0;
+  color: var(--app-text, #153e31);
+  background: transparent;
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  line-height: 1.35;
+  cursor: pointer;
+}
+.master {
+  padding: 1rem 1.15rem;
+  border-radius: 1rem;
+  font-size: 1.1rem;
+  background: var(--app-success-soft, #e5f5ec);
+}
+.master small { display: block; margin-top: .25rem; font-size: .92rem; font-weight: 500; }
+.alertHeading { margin: 1.3rem 0 .35rem; color: var(--app-text, #153e31); font-size: 1.1rem; font-weight: 800; }
+.alertGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 2.25rem; }
+.alertRow { min-height: 3.9rem; padding: .65rem .55rem; font-size: 1rem; }
+.alertRow:nth-child(n+3) { border-top: 1px solid var(--app-line, #dce6e1); }
+.notificationIcon { display: inline-flex; color: var(--app-accent, #176441); }
+.notificationIcon svg { width: 1.6rem; height: 1.6rem; overflow: visible; }
+.master .notificationIcon svg { width: 2.35rem; height: 2.35rem; }
+.switchTrack {
+  display: flex;
+  box-sizing: border-box;
+  align-items: center;
+  width: 3.1em;
+  height: 1.7em;
+  padding: .18em;
+  border-radius: 2em;
+  background: #697872;
+}
+.switchTrack::before {
+  content: "";
+  width: 1.34em;
+  height: 1.34em;
+  background: white;
+  border-radius: 50%;
+  box-shadow: 0 1px 3px #0002;
+}
+[aria-checked="true"] > .switchTrack { background: #117743; }
+[aria-checked="true"] > .switchTrack::before { transform: translateX(1.4em); }
+.alertOptions button:disabled { cursor: default; filter: grayscale(1); opacity: .58; }
+.alertOptions button:focus-visible { outline: 3px solid var(--app-accent, #197454); outline-offset: -3px; }
+.alertRow:hover:enabled { background: var(--app-surface-soft, #f5f9f7); }
+@media (prefers-reduced-motion: no-preference) {
+  .switchTrack::before { transition: transform .16s ease; }
+}
+@container (max-width: 39rem) {
+  .alertGrid { grid-template-columns: minmax(0, 1fr); }
+  .alertRow:nth-child(2) { border-top: 1px solid var(--app-line, #dce6e1); }
+  .master, .alertRow { gap: .55rem; padding: .7rem .5rem; }
+  .master .notificationIcon svg { width: 1.6rem; height: 1.6rem; }
+}

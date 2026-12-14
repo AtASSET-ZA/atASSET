@@ -7,6 +7,8 @@ import {TermsSwitch,type AssetVatBasis} from './asset-register/AssetVatPicker';
 import {type BalloonBasis, percentageBalloon, agreementEndFromTerm, resolvePayments, repaymentTermsEstimate, sameDatedBalance, settlementChangeIssue, localFinanceDay, type DatedPayment, type RepaymentData,type PaymentEdits,type FacilityStatementRevision, scheduleIssue, balloonSummary, financeMoney, formatFinanceDate, rand} from '../lib/finance-repayments';
 import {depreciationStatus, depreciationStatusChoices, isNewFixedAssetDisposal} from '../lib/accounting-paperwork';
 import {financeAnswerText} from '../lib/secured-facilities';
+import InsuranceClaims, {useClaimHistory} from './InsuranceClaims';
+import {claimCaption} from '../lib/insurance-claims';
 import PaperworkTaskHeader from './PaperworkTaskHeader';
 import PaperworkDiscardDialog from './PaperworkDiscardDialog';
 import {AgreementPayments,StatementBalanceAction,TermsSummary} from './AgreementPayments';
@@ -241,6 +243,8 @@ function PaperworkEditor(props: EditorProps) {
   const ownerPaperwork = sharedRecord ?? ownerContext;
   const board = section === 'finance' ? form?.financeOverview : undefined;
   const insuranceBoard = section === 'insurance' ? form?.insuranceOverview : undefined;
+  const claims = useClaimHistory(insuranceBoard && !sharedRecord ? ownerContext?.assetId : undefined);
+  const closeClaims = useRef<(() => void) | null>(null);
   const accountingBoard = section === 'accounting' ? ('form' in props ? props.form : props).accountingOverview : undefined;
   const licenceBoard = section === 'license' ? ('form' in props ? props.form : props).licenceOverview : undefined;
   const financeSections = partner && !partner.field && ['agreementDetails','agreementTerms','security','editNote'].includes(partner.action);
@@ -892,6 +896,10 @@ function PaperworkEditor(props: EditorProps) {
       if (insuranceTopic === 'Documents' && !insuranceRecorded && !insuranceBoard.documents && !insuranceBoard.queuedDocuments) continue;
       if (insuranceTopic && !insuranceTopics.includes(insuranceTopic)) insuranceTopics.push(insuranceTopic);
     }
+    if (claims.url) {
+      const location = insuranceTopics.indexOf('Usual location');
+      insuranceTopics.splice(location < 0 ? insuranceTopics.length : location + 1, 0, 'Claims history');
+    }
     groups = groups.filter(group=>group.insuranceTopic === openTopic);
   }
   const licenceTopics:LicenceSection[] = ['Licence status'];
@@ -1120,6 +1128,7 @@ function PaperworkEditor(props: EditorProps) {
   }
 
   function exitSection() {
+    if (openTopic==='Claims history') return closeClaims.current?.();
     if (busy || ownerContext?.assetSavePending) return;
     if (licenceEntry && !loading) return leaveOwnerEditor(finish);
     if (ownerContext && !loading) {
@@ -1177,6 +1186,9 @@ function PaperworkEditor(props: EditorProps) {
     {identityCheck && (atOverview || openTopic==='Licence details') && <p role="status" className={ui.reviewMessage}>Another asset has the same {identityCheck}. Check the licence disc.</p>}
     {detail?.review && <p role="status" className={ui.reviewMessage}>{detail.review}</p>}
   </>;
+  if (openTopic==='Claims history' && claims.url) return <InsuranceClaims source={claims} footerHost={footerHost}
+    closeRef={closeClaims} back={returnToOverview} insurer={record.saved.insuranceInsurerName || draft?.insuranceInsurerName || ''}
+    policy={record.saved.insurancePolicyNumber || draft?.insurancePolicyNumber || ''}/>;
   const navigation = (
     <div className={styles.assetUpdateFooterActions}>
       {ownerContext?.retryAssetSave && <button type="button" className={styles.secondaryButton} onClick={ownerContext.retryAssetSave}>Retry save</button>}
@@ -1314,7 +1326,10 @@ function PaperworkEditor(props: EditorProps) {
           : board && draft && atOverview ? <FinancePaperworkOverview topics={topics} draft={draft} status={statusChoice}
             answers={record.answers} context={{...board,statusRecorded:financeStatusRecorded,repayments:record.repayments}} busy={sectionBlocked} onOpen={openBoardTopic} lastSection={lastTopic.current}/>
           : insuranceBoard && draft && atOverview ? <PaperworkSectionOverview kind="Insurance" busy={sectionBlocked} onOpen={openBoardTopic} lastSection={lastTopic.current}
-            tiles={insuranceTopics.map(topic=>insuranceTile(topic, ownerContext ? record.saved : {
+            tiles={insuranceTopics.map(topic=>topic==='Claims history' ? {
+              title:topic, icon:'clock', state:claims.history?.confirmed || claims.history?.claims.length ? 'complete' : 'optional',
+              caption:claimCaption(claims.history),
+            } : insuranceTile(topic, ownerContext ? record.saved : {
               insuranceInsurerName:draft.insuranceInsurerName, insurancePolicyNumber:draft.insurancePolicyNumber, insuranceRenewalDate:draft.insuranceRenewalDate,
               insuranceNote:draft.insuranceNote, scheduledAmount:draft.insuredScheduleAmount ?? draft.insuredValueExVat, vatBasis:draft.insuredScheduleVatBasis || 'Excluding VAT', insuranceStatus:insuranceStatus || '',
             }, insuranceRecorded, insuranceBoard))}/>

@@ -5,7 +5,7 @@ export function completionPercentage(complete:number,total:number) {
 }
 
 export function paperworkProgress<T extends ProgressTile>(tiles:T[]) {
-  const applicable = tiles.filter(tile=>tile.state!=='optional' && tile.title!=='Notes' && tile.title!=='Documents');
+  const applicable = tiles.filter(tile=>tile.state!=='optional' && tile.title!=='Notes' && tile.title!=='Documents' && tile.title!=='Claims history');
   const pending = applicable.filter(tile=>tile.state==='partial' || tile.state==='ready');
   const waiting = applicable.filter(tile=>tile.state==='deferred');
   const review = applicable.find(tile=>tile.review);

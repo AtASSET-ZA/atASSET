@@ -126,7 +126,8 @@ async function checkRegisterActionDialogs(page, width) {
   const manage = '[aria-labelledby="asset-manage-title"]';
   const rows = await readActionLayout(page, manage, '[data-manage-actions] > :is(button,a)');
   if (width === 1920) {
-    await checkRows(page, manage + ' [data-manage-actions]', width, 700, 3);
+    await checkRows(page, manage + ' [data-manage-actions]', width, 700, 4);
+    await checkRows(page, manage + ' [data-manage-actions]', width, 600, 3);
     await page.setViewport(viewport);
   }
   for (const [action, title, choices, close] of [
@@ -137,7 +138,8 @@ async function checkRegisterActionDialogs(page, width) {
     await page.$eval(manage + ' [data-manage-action="' + action + '"]', e => e.click());
     rows.push(...await readActionLayout(page, '[aria-labelledby="' + title + '"]', choices));
     if (action === 'reports' && width === 1920) {
-      await checkRows(page, '[aria-labelledby="asset-report-title"] [data-download-grid]', width, 700, 2);
+      await checkRows(page, '[aria-labelledby="asset-report-title"] [data-download-grid]', width, 700, 3);
+      await checkRows(page, '[aria-labelledby="asset-report-title"] [data-download-grid]', width, 600, 2);
       await page.setViewport(viewport);
     }
     await page.$eval('[aria-label="' + close + '"]', e => e.click());

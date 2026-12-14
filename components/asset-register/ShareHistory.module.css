@@ -92,3 +92,48 @@
   :global(:where(html:not(:has([data-website-canvas])))) .panel[data-share-history] .status { grid-column:2; }
   :global(:where(html:not(:has([data-website-canvas])))) .panel[data-share-history] .actions { grid-column:1/-1; }
 }
+
+/* Asset history pages measure up to five candidates. Parts has its own list. */
+.panel[data-paged-links] .list {
+  overflow:clip;
+  scrollbar-gutter:auto;
+  padding:.25rem;
+  align-content:start;
+  grid-template-columns:minmax(0,1fr);
+}
+.panel[data-paged-links] .row[aria-hidden=true] { visibility:hidden; }
+.panel[data-paged-links] .details strong { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.panel[data-paged-links] .actions { min-width:0; }
+.panel[data-paged-links] { container:history / inline-size; }
+@container history (max-width:52rem) {
+  .panel[data-paged-links] .row.row { grid-template-columns:minmax(0,1fr) auto; gap:.5rem; padding:.75rem; }
+  .panel[data-paged-links] .linkIcon { display:none; }
+  .panel[data-paged-links] .status { grid-column:2; align-self:start; }
+  .panel[data-paged-links] .actions { grid-column:1/-1; gap:.35rem; }
+  .panel[data-paged-links] .actions > *, .panel[data-paged-links] footer button {
+    min-width:0; padding:.5rem .35rem; font-size:.82rem; min-height:2.5rem;
+  }
+  .panel[data-paged-links] footer { gap:.35rem; margin-top:.5rem; padding-top:.5rem; }
+  .panel[data-paged-links] .page { font-size:.8rem; }
+}
+@container history (max-width:23rem) {
+  .panel[data-paged-links] .intro { display:none; }
+  .panel[data-paged-links] .row.row { padding:.5rem; }
+  .panel[data-paged-links] .actions > *, .panel[data-paged-links] footer button { font-size:.75rem; padding-inline:.25rem; }
+}
+@media(max-height:500px) {
+  .panel[data-paged-links] .intro { display:none; }
+  .panel[data-paged-links] footer { margin-top:.25rem; padding-top:.25rem; }
+  .panel[data-paged-links] .row.row { padding:.35rem .5rem; gap:.25rem; }
+  .panel[data-paged-links] .details { row-gap:0; }
+}
+@media(max-height:500px) {
+  @container history (28rem <= width <= 52rem) {
+    .panel[data-paged-links] .details { grid-area:1 / 1 / 3 / 2; }
+    .panel[data-paged-links] .actions { grid-area:2 / 2; }
+    .panel[data-paged-links] .status { justify-self:end; }
+  }
+}
+@media(max-height:500px) {
+  .panel[data-paged-links] .notice { margin:0; font-size:.8rem; }
+}

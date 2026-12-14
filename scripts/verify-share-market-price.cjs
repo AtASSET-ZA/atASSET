@@ -57,7 +57,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.setContent('<style>*{box-sizing:border-box}body{margin:0;font-family:Arial}'+sheets.join('\n')+'</style><div id="app"></div>');
  await page.addStyleTag({path:'public/app-theme.css'});
  await page.addScriptTag({content:react});await page.addScriptTag({content:reactDOM});
- await page.addScriptTag({content:runtime+`;const shares=Array.from({length:5},(_,i)=>({token:'test'+i,created_at:'2026-10-24T10:00:00Z',recipient_name:'Test recipient '+i,permissions:{}}));
+ await page.addScriptTag({content:runtime+`;const shares=Array.from({length:8},(_,i)=>({token:'test'+i,protected:i===5,created_at:'2026-10-24T10:00:00Z',recipient_name:'Test recipient '+i,permissions:{}}));
  window.fetch=async(url,options={})=>{
    let data;
    if(url.endsWith('/messages') && options.method==='POST') {window.sent=JSON.parse(options.body);data={ok:true};}
@@ -71,7 +71,10 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
      if(url.endsWith('/history')&&options.method==='DELETE') shares.splice(index,1);
      else shares[index].revoked_at=options.method==='POST'?null:new Date().toISOString();
      data={ok:true,revokedAt:shares[index]?.revoked_at};
-   } else data={shares:structuredClone(shares),hasMore:false};
+   } else {
+     const offset=Number(new URL(url,location.href).searchParams.get('offset'));
+     data={shares:structuredClone(shares.slice(offset,offset+5)),hasMore:shares.length>offset+5};
+   }
    return {ok:true,json:async()=>data};
  };
  const root=ReactDOM.createRoot(document.getElementById('app'));
@@ -81,16 +84,33 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  assert(gap>=0&&gap<24,'History header gap: '+gap);
  await page.screenshot({path:'/tmp/share-history-fixed.png'});
  const action=label=>page.evaluate(text=>Array.from(document.querySelectorAll('button')).find(b=>b.textContent===text).click(),label);
- for(const width of [1152,390]){
-   await page.setViewport({width,height:680});
-   assert(await page.$eval('[aria-label="Shared links"]',list=>{
-     list.scrollTop=list.scrollHeight;
-     const visible=list.scrollTop>0 && getComputedStyle(list).scrollbarWidth!=='none' &&
-       list.lastElementChild.getBoundingClientRect().bottom<=list.getBoundingClientRect().bottom+1 &&
-       list.nextElementSibling.getBoundingClientRect().bottom<=innerHeight;
-     list.scrollTop=0;
-     return visible;
-   }), 'Scrollable history and visible footer at '+width);
+ for(const [width,height] of [[1152,680],[390,680],[320,568],[844,390],[667,375],[568,320],[1440,1000],[1024,600],[1280,720],[1920,1080]]){
+   await page.setViewport({width,height});
+   const seen=[];
+   let pages=0;
+   do {
+     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+     const state=await page.$eval('[aria-label="Shared links"]',list=>{
+       const rows=[...list.querySelectorAll('article[aria-hidden=false]')];
+       const box=list.getBoundingClientRect(),footer=list.nextElementSibling.getBoundingClientRect();
+       return {names:rows.map(row=>row.querySelector('strong').textContent),
+         overflow:getComputedStyle(list).overflowY, bottom:box.bottom, footer:footer.bottom,
+         last:rows.at(-1)?.getBoundingClientRect().bottom, wide:rows.some(row=>row.scrollWidth>row.clientWidth),
+         next:[...list.nextElementSibling.children].some(button=>button.textContent==='Next')};
+     });
+     assert(state.overflow==='clip'&&state.last<=state.bottom+0.5&&state.footer<=height+0.5&&!state.wide,JSON.stringify({width,height,state}));
+     seen.push(...state.names);
+     pages++;
+     if(!state.next) break;
+     assert(seen.length<8);
+     await action('Next');
+     await page.waitForFunction(n=>document.querySelector('article strong').textContent==='Test recipient '+n,{},seen.length);
+   } while(true);
+   assert.deepEqual(seen,Array.from({length:8},(_,i)=>'Test recipient '+i));
+   while(pages>1){
+     await action('Previous');
+     await page.waitForFunction(n=>document.querySelector('footer [aria-live]').textContent==='Page '+n&&document.querySelector('[aria-label="Shared links"]').ariaBusy==='false',{},--pages);
+   }
  }
  await page.setViewport({width:1440,height:1000});
  const confirm=async label=>{
@@ -130,17 +150,17 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.click('[data-cancel]');
  assert.equal((await page.$$('article')).length,5);
  await confirm('Delete');
- await page.waitForFunction(()=>document.querySelectorAll('article').length===4);
+ await page.waitForFunction(()=>document.querySelector("article strong").textContent==="Test recipient 1"&&document.querySelectorAll("article").length===5);
  await action('Who opened it');
  await page.waitForFunction(()=>document.body.textContent.includes('Guest opening'));
- assert.equal(await page.$$eval('[data-share-history] li button',buttons=>buttons.length),1);
+ assert.equal(await page.$$eval('[data-share-viewers] li button',buttons=>buttons.length),1);
  await action('Send message');
- await page.type('[data-share-history] textarea','Please confirm the tractor hours.');
+ await page.type('[data-share-viewers] textarea','Please confirm the tractor hours.');
  await action('Send message');
  await page.waitForFunction(()=>document.body.textContent.includes('Message sent to Test Farm.'));
  const sent=await page.evaluate(()=>window.sent);
  assert.equal(sent.recipient,'staff-account');assert.equal(sent.message,'Please confirm the tractor hours.');assert.match(sent.id,/^[0-9a-f-]{36}$/i);
- await action('Who opened it');
+ await action('Done');
  await page.evaluate(()=>Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Settings').click());
  await page.waitForSelector('[aria-label="View only"]');
  await page.click('[aria-label="Allow updating"]');

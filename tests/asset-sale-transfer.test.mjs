@@ -119,7 +119,7 @@ test('portable asset history moves while seller-private financial data is reset'
   assert.match(transferSource, /is_insured = false/);
   assert.match(transferSource, /portableDocuments/);
   assert.doesNotMatch(transferSource, /update public\.asset_invoices set user_id/);
-  assert.match(transferPage, /private invoices, finance, insurance and account access do not transfer/i);
+  assert.match(transferPage, /Stays private[\s\S]*sender’s invoices, finance, insurance and account access/i);
 });
 
 test('ownership updates use canonical specs JSON instead of a missing insurance column', () => {
@@ -180,8 +180,11 @@ test('Account exposes modal-based incoming and outgoing transfer management', ()
   assert.match(transferPage, /activeFlow === 'incoming'/);
   assert.match(transferPage, /activeFlow === 'outgoing'/);
   assert.match(transferPage, />Receive an asset</);
-  assert.match(transferPage, />Outgoing</);
-  assert.match(transferPage, /Claim an asset/);
+  assert.match(transferPage, />Outgoing assets</);
+  assert.match(transferPage, /Enter the details from the sender/);
+  assert.match(transferPage, /navigator\.clipboard\.readText\(\)/);
+  assert.match(transferPage, /No pending transfers/);
+  assert.doesNotMatch(transferPage, /Sent assets|Enter the transfer details/);
   assert.match(transferPage, /Replace code/);
   assert.match(transferPage, /Cancel & archive/);
   assert.match(transferPage, /autoComplete="one-time-code"/);

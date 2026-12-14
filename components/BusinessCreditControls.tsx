@@ -1,4 +1,6 @@
 'use client';
+import ShareLinkDelivery from './asset-register/ShareLinkDelivery';
+import deliveryStyles from './business-network/BusinessListingInvite.module.css';
 import ShareLinkActions from './ShareLinkActions';
 import { publicSiteUrl } from '../lib/public-site-url';
 import { useEffect,useId,useRef,useState,type ReactNode } from 'react';
@@ -69,10 +71,13 @@ function CreditBalance({plan}:{plan:BusinessSubscription}) {
  </span>;
 }
 
-function InviteActions({ inviteLink, showLabels = false }: { inviteLink: string; showLabels?: boolean }) {
+function InviteActions({ inviteLink, descriptionId }: { inviteLink: string; descriptionId?: string }) {
   const url = publicSiteUrl(inviteLink);
-  return <ShareLinkActions kind="invite" url={url} showLabels={showLabels}
-    copy={{ subject: 'Your atASSET invite', body: `Join me on atASSET to value and manage your assets: ${url}` }} />;
+  const copy = { subject: 'Your atASSET invite', body: `Join me on atASSET to value and manage your assets: ${url}` };
+  if (descriptionId) {
+    return <ShareLinkDelivery accountInvite link={url} copy={copy} descriptionId={descriptionId} linkLabel="Invite link" />;
+  }
+  return <ShareLinkActions kind="invite" url={url} showLabels={false} copy={copy} />;
 }
 
 export function ShareAim4priceButton({ inviteLink, className, icon }: { inviteLink: string; className: string; icon: ReactNode }) {
@@ -88,14 +93,14 @@ export function ShareAim4priceButton({ inviteLink, className, icon }: { inviteLi
       {open && (
         <ShareDisclosureDialog
           title="Share atASSET"
-          className={creditStyles.shareDialog}
+          shareLayout
+          className={deliveryStyles.deliveryDialog}
           titleId={titleId}
           descriptionId={descriptionId}
           closeLabel="Close"
           onClose={() => setOpen(false)}
-          subheader={<p id={descriptionId} className={creditStyles.shareDescription}>People who use your link will see your name when they sign up.</p>}
         >
-          <InviteActions inviteLink={inviteLink} showLabels />
+          <InviteActions inviteLink={inviteLink} descriptionId={descriptionId} />
         </ShareDisclosureDialog>
       )}
     </>

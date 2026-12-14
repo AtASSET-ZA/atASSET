@@ -3,6 +3,9 @@ const assert = require('node:assert/strict');
 // Exercise the existing dialog scroll area at the first, middle and last rows.
 module.exports = async function assertMenuRows(page, selector, width, height, expected) {
   await page.setViewport({width, height});
+  // Allow the resize event and the grid's ResizeObserver to update the rows
+  // before inspecting a scrollport that may still fit the previous viewport.
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
   await page.waitForFunction((selector, expected) => {
     const grid = document.querySelector(selector);
     const dialog = grid?.closest('[role=dialog]');
@@ -30,7 +33,8 @@ module.exports = async function assertMenuRows(page, selector, width, height, ex
     }
     if (grid.lastElementChild.getBoundingClientRect().bottom > bounds.bottom + 1) return 'Last row unreachable';
     body.scrollTop = 0;
-    if (before.bottom > innerHeight + 1 || before.top !== footer.getBoundingClientRect().top) return 'Footer moved or clipped';
+    if (before.bottom > innerHeight + 1) return 'Footer bottom ' + before.bottom + ' exceeds ' + innerHeight;
+    if (before.top !== footer.getBoundingClientRect().top) return 'Footer moved from ' + before.top + ' to ' + footer.getBoundingClientRect().top;
     return null;
   });
   assert.equal(result, null, selector + ' at ' + width + 'x' + height + ': ' + result);

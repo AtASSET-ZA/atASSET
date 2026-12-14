@@ -82,6 +82,7 @@ export default async function ContactUsPage() {
               <feComponentTransfer>
                 <feFuncA type="linear" slope="-1.1" intercept="1.05" />
               </feComponentTransfer>
+              <feComposite in2="SourceAlpha" operator="in" />
             </filter>
           </defs>
         </svg>

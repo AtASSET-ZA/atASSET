@@ -8,7 +8,7 @@ import { parseShareAssetIds } from '../../../../lib/asset-share-snapshot';
 import { requireBusinessOrigin, businessBody } from '../../../../lib/business-network-api';
 import { normalizeExternalPermissions } from '../../../../lib/external-share-permissions';
 import { audiences, specialistActions, licenceShareActions, parseLicenceDocumentIds } from '../../../../lib/register-paperwork';
-import { hashAssetSharePassword } from '../../../../lib/asset-share-links';
+import { hashAssetSharePassword, liveShareOwnershipSql, originalReportAssetsLiveSql } from '../../../../lib/asset-share-links';
 export const dynamic = 'force-dynamic';
 export async function GET(request: NextRequest) {
     const session = await getServerSession({ allowDealerApp: true, allowOwnerApp: true });
@@ -33,6 +33,35 @@ export async function GET(request: NextRequest) {
     }
     catch {
         return NextResponse.json({ error: 'Select saved assets to view sharing history.' }, { status: 400 });
+    }
+}
+
+// Restore only the revocation the owner saw. Keep the token, password and recipient exclusions.
+export async function POST(request: NextRequest) {
+    const session = await getServerSession({ requireActive: true, allowDealerApp: true, allowOwnerApp: true });
+    if (!session || !await getAssetRegisterAccountAccess(session))
+        return NextResponse.json({ error: 'Owner access required.' }, { status: 403 });
+    try {
+        requireBusinessOrigin(request);
+        const { token, revokedAt } = await businessBody(request);
+        if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token) ||
+            typeof revokedAt !== 'string' || !Number.isFinite(Date.parse(revokedAt)))
+            return NextResponse.json({ error: 'Choose a revoked link.' }, { status: 400 });
+        await ensureGuestLeadSchema();
+        const result = await getDb().query(`UPDATE asset_share_links AS s SET revoked_at=NULL
+            WHERE s.token=$1 AND s.user_id=$2 AND s.history_deleted_at IS NULL
+              AND s.revoked_at IS NOT NULL AND date_trunc('milliseconds',s.revoked_at)=$3::timestamptz
+              AND NOT EXISTS (SELECT 1 FROM business_network_requests r
+                  WHERE r.live_share_token=s.token AND r.revoked_at IS NOT NULL)
+              AND ${liveShareOwnershipSql()} AND ${originalReportAssetsLiveSql()}
+            RETURNING token`, [token, session.user.id, new Date(revokedAt)]);
+        if (!result.rows.length)
+            return NextResponse.json({ error: 'This link or its assets have changed. Reopen sharing history to check access.' }, { status: 409 });
+        return NextResponse.json({ ok: true });
+    } catch (err) {
+        if ((err as {code?:string})?.code === '23505')
+            return NextResponse.json({ error: 'A replacement link is already active. Use that link instead.' }, { status: 409 });
+        return NextResponse.json({ error: 'Unable to restore this link.' }, { status: 400 });
     }
 }
 

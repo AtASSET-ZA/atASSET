@@ -429,3 +429,4 @@
   width: min(92%, var(--website-dialog-reference-width, 100%)) !important;
   max-width: 100% !important;
 }
+.dialog .body > [data-share-history] { flex:1 1 auto; min-height:0; }

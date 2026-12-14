@@ -47,3 +47,23 @@
 .revoke {
   composes: appRedAction from global;
 }
+
+.explanation { margin:0; line-height:1.55; font-weight:600; }
+.panel[data-share-history] .list {
+  margin:0;
+  padding:.25rem .75rem .25rem .2rem;
+  grid-auto-rows:max-content;
+  scrollbar-gutter:stable;
+  scrollbar-width:auto;
+  scrollbar-color:#568573 #edf3ef;
+  overscroll-behavior:contain;
+}
+.panel[data-share-history] .list::-webkit-scrollbar { width:12px; }
+.panel[data-share-history] .list::-webkit-scrollbar-track { background:#edf3ef; border-radius:1rem; }
+.panel[data-share-history] .list::-webkit-scrollbar-thumb { background:#568573; border-radius:1rem; }
+.panel[data-share-history] footer { flex-wrap:wrap; }
+@media(max-width:900px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .panel[data-share-history] .row { grid-template-columns:1.4rem minmax(0,1fr); gap:.5rem; }
+  :global(:where(html:not(:has([data-website-canvas])))) .panel[data-share-history] .status { grid-column:2; }
+  :global(:where(html:not(:has([data-website-canvas])))) .panel[data-share-history] .actions { grid-column:1/-1; }
+}

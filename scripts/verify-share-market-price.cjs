@@ -56,23 +56,64 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.goto('https://fixture.example.test/');
  await page.setContent('<style>*{box-sizing:border-box}body{margin:0;font-family:Arial}'+sheets.join('\n')+'</style><div id="app"></div>');
  await page.addScriptTag({content:react});await page.addScriptTag({content:reactDOM});
- await page.addScriptTag({content:runtime+`;window.fetch=async(url,options={})=>{
+ await page.addScriptTag({content:runtime+`;const shares=Array.from({length:5},(_,i)=>({token:'test'+i,created_at:'2026-10-24T10:00:00Z',recipient_name:'Test recipient '+i,permissions:{}}));
+ window.fetch=async(url,options={})=>{
    let data;
    if(url.endsWith('/messages') && options.method==='POST') {window.sent=JSON.parse(options.body);data={ok:true};}
    else if(url.endsWith('/messages')) data={people:[
      {account_id:'staff-account',person:'Sam',business:'Test Farm',last_opened_at:'2026-10-24T10:00:00Z',can_message:true},
      {account_id:null,person:'Guest opening',business:'',last_opened_at:'2026-10-24T10:00:00Z',can_message:false}
    ]};
-   else data={shares:[{token:'test',created_at:'2026-10-24T10:00:00Z',recipient_name:'Test recipient',permissions:{}}],hasMore:false};
+   else if(options.method) {
+     const {token}=JSON.parse(options.body);
+     const index=shares.findIndex(row=>row.token===token);
+     if(url.endsWith('/history')&&options.method==='DELETE') shares.splice(index,1);
+     else shares[index].revoked_at=options.method==='POST'?null:new Date().toISOString();
+     data={ok:true,revokedAt:shares[index]?.revoked_at};
+   } else data={shares:structuredClone(shares),hasMore:false};
    return {ok:true,json:async()=>data};
  };
  const root=ReactDOM.createRoot(document.getElementById('app'));
- root.render(React.createElement(require('components/asset-register/AssetAccessSettingsDialog').default,{title:'Sharing history',assetTitle:'Test umbrella',onClose:()=>{}},React.createElement(require('components/asset-register/ShareHistory').default,{assetIds:['test'],subject:'Test umbrella',onBack:()=>{}})));`});
+ root.render(React.createElement(require('components/asset-register/AssetAccessSettingsDialog').default,{shareLayout:true,title:'Sharing history',assetTitle:'Test umbrella',onClose:()=>{}},React.createElement(require('components/asset-register/ShareHistory').default,{assetIds:['test'],subject:'Test umbrella',onBack:()=>{}})));`});
  await page.waitForSelector('[data-share-history] article');
  const gap=await page.$eval('[data-share-history]',panel=>{const header=panel.closest('[role=dialog]').querySelector('h3').parentElement.parentElement;return panel.querySelector('p').getBoundingClientRect().top-header.getBoundingClientRect().bottom;});
  assert(gap>=0&&gap<24,'History header gap: '+gap);
  await page.screenshot({path:'/tmp/share-history-fixed.png'});
  const action=label=>page.evaluate(text=>Array.from(document.querySelectorAll('button')).find(b=>b.textContent===text).click(),label);
+ for(const width of [1152,390]){
+   await page.setViewport({width,height:680});
+   assert(await page.$eval('[aria-label="Shared links"]',list=>{
+     list.scrollTop=list.scrollHeight;
+     const visible=list.scrollTop>0 && getComputedStyle(list).scrollbarWidth!=='none' &&
+       list.lastElementChild.getBoundingClientRect().bottom<=list.getBoundingClientRect().bottom+1 &&
+       list.nextElementSibling.getBoundingClientRect().bottom<=innerHeight;
+     list.scrollTop=0;
+     return visible;
+   }), 'Scrollable history and visible footer at '+width);
+ }
+ await page.setViewport({width:1440,height:1000});
+ const confirm=async label=>{
+   await action(label);
+   await page.waitForSelector('[data-confirm-share]');
+   assert(await page.$eval('[data-cancel]',b=>b===document.activeElement));
+   await page.click('[data-confirm-share]');
+   await page.waitForSelector('[data-confirm-share]',{hidden:true,timeout:3000});
+ };
+ await action('Revoke access');
+ await page.waitForSelector('[data-cancel]');
+ await page.keyboard.press('Escape');
+ await page.waitForSelector('[data-cancel]',{hidden:true});
+ assert.equal(await page.$$eval('article',rows=>rows.filter(row=>row.textContent.includes('Active')).length),5);
+ await confirm('Revoke access');
+ await confirm('Undo revoke');
+ await confirm('Revoke access');
+ await action('Delete');
+ await page.waitForSelector('[data-cancel]');
+ assert(await page.evaluate(()=>document.body.textContent.includes('This can’t be undone.')));
+ await page.click('[data-cancel]');
+ assert.equal((await page.$$('article')).length,5);
+ await confirm('Delete');
+ await page.waitForFunction(()=>document.querySelectorAll('article').length===4);
  await action('Who opened it');
  await page.waitForFunction(()=>document.body.textContent.includes('Guest opening'));
  assert.equal(await page.$$eval('[data-share-history] li button',buttons=>buttons.length),1);

@@ -181,8 +181,13 @@ export async function createAssetShareLink(userId: string, assetIds: unknown, in
 }
 export async function revokeAssetShareLink(userId: string, token: string) {
   await ensureAssetShareSchema();
-  await getDb().query('UPDATE asset_share_links SET revoked_at = now() WHERE user_id = $1 AND token = $2 AND revoked_at IS NULL', [userId, token]);
-  await getDb().query('DELETE FROM asset_share_sessions WHERE share_token=$1',[token]);
+  const result = await getDb().query(`WITH revoked AS (
+    UPDATE asset_share_links SET revoked_at = now()
+    WHERE user_id = $1 AND token = $2 AND revoked_at IS NULL RETURNING token, revoked_at
+  ), cleared AS (
+    DELETE FROM asset_share_sessions WHERE share_token IN (SELECT token FROM revoked)
+  ) SELECT revoked_at FROM revoked`, [userId, token]);
+  return result.rows[0]?.revoked_at;
 }
 export async function readPublicAssetShare(token: string): Promise<PublicAssetShare | null> {
   if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return null;

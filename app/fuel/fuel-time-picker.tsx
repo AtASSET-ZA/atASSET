@@ -51,12 +51,12 @@ export default function FuelTimePicker({ label, value, onChange }: {
   }}>
     <span className={styles.fuelEntryLabel}>{label}</span>
     <button type="button" ref={trigger} className={styles.timeTrigger} aria-label={label + ', ' + (value || 'Optional')}
-      aria-expanded={open} aria-haspopup="dialog" aria-controls={open ? id : undefined} onClick={open ? close : start}>
+      aria-expanded={open} aria-controls={open ? id : undefined} onClick={open ? close : start}>
       <FuelSlipDetailIcon kind="updated" />{value || 'Optional'}
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
       <span ref={anchor} className={styles.timeAnchor} />
     </button>
-    {draft && <DropdownOverlay id={id} anchorRef={anchor} role="dialog" aria-label={label} className={styles.timePopup}>
+    {draft && <DropdownOverlay id={id} anchorRef={anchor} role="group" aria-label={label} className={styles.timePopup}>
       {(['Hours', 'Minutes'] as const).map((label, index) => {
         const optionId = id + label;
         const count = index === 0 ? 24 : 60;

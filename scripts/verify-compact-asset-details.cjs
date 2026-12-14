@@ -1370,6 +1370,10 @@ async function click(page, text) {
     await term.click({clickCount:3});
     await term.type('2');
     await page.waitForFunction(input=>input.value==='31/03/2024',{},agreementEndInput);
+    // After testing month-end rollover, include the 2026 statement and first repayment in the agreement.
+    await term.click({clickCount:3});
+    await term.type('36');
+    await page.waitForFunction(input=>input.value==='31/01/2027',{},agreementEndInput);
     await (await financeInput('Original loan amount')).type('80000');
     await checkFinanceAmountInset();
     const calendarInsets=await page.$$eval('[data-finance-slide] button[aria-label="Open calendar"]',buttons=>

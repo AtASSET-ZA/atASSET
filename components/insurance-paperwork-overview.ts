@@ -9,7 +9,7 @@ import type {SectionSummary, SectionTile} from './PaperworkSectionOverview';
 
 const icons = {
   'Insurance status':'briefcase', 'Policy schedule':'receipt', 'Policy details':'briefcase',
-  'Sum insured':'tag', 'Group cover':'box', 'Valuation, excess & premium':'receipt', 'Cover terms':'receipt', 'Usual location':'place', Notes:'receipt', Documents:'box',
+  'Sum insured':'tag', 'Group cover':'box', 'Valuation, excess & premium':'receipt', 'Cover terms':'receipt', 'Usual location':'place', 'Claims history':'clock', Notes:'receipt', Documents:'box',
 } as const;
 export type InsuranceSection = keyof typeof icons;
 export type InsuranceOverviewContext = {replacementPriceExVat?:number|null; statusRecorded:boolean; documents:number; queuedDocuments:number; draft?:boolean};
@@ -94,6 +94,7 @@ export function insuranceTile(title: InsuranceSection, a: Answers, recorded: boo
         return ready('Add a cover limit or special terms');
       }
       case 'Usual location': return a.usualLocation ? complete(a.usualLocation) : ready('Confirm the insured location');
+      case 'Claims history': return ready('Record or review claims');
       case 'Notes': return a.insuranceNote?.trim() ? complete(a.insuranceNote.trim()) : ready('Add an insurance note');
       case 'Documents':
         if (context.queuedDocuments) return partial('Documents awaiting upload');

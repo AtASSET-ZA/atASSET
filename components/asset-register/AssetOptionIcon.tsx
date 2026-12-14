@@ -1,4 +1,7 @@
 const paths = {
+  calendar: "M4 5h16v16H4zM8 3v4m8-4v4M4 10h16M8 14h2m4 0h2m-8 3h2",
+  shield: "M12 2l8 3v6q0 6-8 11Q4 17 4 11V5z",
+  wallet: "M19 7V3L4 6q-1 0-1 2v11q0 2 2 2h16V7H4m17 5h-6v4h6",
   machine: 'M3 8h4l2-3h6v3h4v3h2v6h-3l-2 2H8l-3-3H3zM2 10v4M9 3h5',
   car: 'M3 11l2-6h13l3 6v7h-3m-12 0H3v-7h18M6 14h2m8 0h2M6 18v2m12-2v2',
   boat: 'M3 13l9-3 9 3-4 6H7zM7 12V6h10v6M12 6V3',

@@ -144,6 +144,13 @@ const evidence=path.join(root,'.next/ai-connection-validation');
   });
   assert.ok(manageFit, 'Both management actions must stay visible on a short desktop');
   await page.screenshot({path:path.join(evidence,'owner-empty-management.png')});
+  assert.equal(await page.$eval('#ai-manage-panel header p', e => e.textContent), 'Example Farm · owner@example.test');
+  assert.equal(await page.$eval('#ai-manage-panel h3', e => e.textContent), 'No active connections');
+  await page.setViewport({width:390,height:844});
+  assert.ok(await page.$eval('#ai-manage-panel', panel =>
+    [panel, panel.querySelector('header'), panel.querySelector('footer')].every(e => e.scrollWidth <= e.clientWidth + 1)
+  ), 'Account details and connection actions must fit at phone width');
+  await page.screenshot({path:path.join(evidence,'owner-empty-management-mobile.png')});
   await page.setViewport({width:1280,height:1000});
   await page.evaluate(()=>Array.from(document.querySelectorAll('#ai-manage-panel button')).find(e=>e.textContent==='Connect assistant').click());
   await page.waitForSelector('#ai-connect-panel');

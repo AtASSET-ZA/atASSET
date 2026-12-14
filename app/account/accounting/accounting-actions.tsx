@@ -3,6 +3,7 @@
 import { ATASSET_CONTACT_EMAIL } from '../../../lib/email-brand';
 import Link from 'next/link';
 import { useRef, useState } from 'react';
+import ConnectionEmptyState from '../ConnectionEmptyState';
 import AccountActionIcon from '../AccountActionIcon';
 import access from '../app-access-management.module.css';
 import styles from '../ai-connect/page.module.css';
@@ -27,7 +28,8 @@ export default function AccountingActions({ choices }: { choices: Choice[] }) {
   }
 
   const isBrand = view !== 'choose' && view !== 'manage' && view !== 'other';
-  const title = isBrand ? brands[view] : view === 'choose' ? 'Choose your accounting software' : view === 'other' ? 'Contact atASSET Admin' : 'Your connections';
+  const emptyManagement = view === 'manage' && !connections.length;
+  const title = isBrand ? brands[view] : view === 'choose' ? 'Choose your accounting software' : view === 'other' ? 'Contact atASSET Admin' : 'Accounting connections';
   const visible = view === 'manage' ? connections : choices.filter(choice => choice.brand === view);
 
   return <>
@@ -46,7 +48,7 @@ export default function AccountingActions({ choices }: { choices: Choice[] }) {
       } }}>
       <header className={access.modalHeader}>
         <h2 id="accounting-title" className={styles.flowTitle} ref={heading} tabIndex={-1}>{isBrand && <span className={styles.titleLogo}><img alt="" src={`/accounting/${view}.svg`} width="32" height="32" /></span>}{title}</h2>
-        <p>{view === 'choose' ? 'Which platform do you use for bookkeeping?' : view === 'manage' ? 'Open a connection to preview bills or disconnect.' : view === 'other' ? 'Tell us which accounting software you use so we can help.' : view === 'sage' ? 'Choose the Sage product you use.' : 'View setup for your accounting platform.'}</p>
+        {!emptyManagement && <p>{view === 'choose' ? 'Which platform do you use for bookkeeping?' : view === 'manage' ? 'Open a connection to preview bills or disconnect.' : view === 'other' ? 'Tell us which accounting software you use so we can help.' : view === 'sage' ? 'Choose the Sage product you use.' : 'View setup for your accounting platform.'}</p>}
         <button type="button" data-modal-close="true" className={access.closeButton} onClick={() => dialog.current?.close()} aria-label="Close accounting connections">×</button>
       </header>
       <div className={`${access.modalBody} ${styles.flowPanel}`}>
@@ -64,10 +66,10 @@ export default function AccountingActions({ choices }: { choices: Choice[] }) {
           <strong>{choice.label}</strong>
           {choice.company && <span>{choice.company}</span>}
           {choice.ready ? <Link prefetch={false} href={choice.href}>{choice.href.endsWith('sage-export') ? 'Preview a file' : choice.connected ? 'Manage connection' : 'Open setup'}</Link> : <span>Awaiting provider setup</span>}
-        </div>)}</div> : <div className={styles.empty}><h3>No active connections</h3><p>Choose your accounting software to get started.</p></div>}
+        </div>)}</div> : emptyManagement ? <ConnectionEmptyState kind="accounting" /> : <p>No setup available for this platform.</p>}
       </div>
       <footer className={styles.dialogFooter}><p>{view === 'other' ? 'You can edit the message before sending.' : 'Only the company you approve will be connected.'}</p>
-        {view !== 'choose' && <div className={styles.footerActions}><button type="button" onClick={() => show('choose')}>Choose software</button></div>}
+        {view !== 'choose' && <div className={styles.footerActions}><button type="button" className={emptyManagement ? styles.primary : undefined} onClick={() => show('choose')}>Choose software</button></div>}
       </footer>
     </dialog>
   </>;

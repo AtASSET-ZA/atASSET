@@ -1,4 +1,5 @@
 import { AIM4PRICE_ADMIN_EMAIL } from '../../../lib/account-constants';
+import ConnectionEmptyState from '../ConnectionEmptyState';
 import AccountActionIcon from '../AccountActionIcon';
 import Link from 'next/link';
 import VerifyAdminEmail from './verify-admin-email';
@@ -153,7 +154,6 @@ export default function ConnectionView({ account, connections, resource, proof, 
   }));
 
   const management = <>
-    {account && <div className={`${accessStyles.loginIdentity} ${styles.accountLine}`}><Icon kind="asset" /><div><strong>{account.name}</strong><span>{account.email}</span></div></div>}
     {connections?.length ? <div className={styles.connectionList}>
       {connections.map(c => <div className={styles.connection} key={c.id}>
         <span className={styles.connectionIcon}><Icon /></span>
@@ -164,14 +164,14 @@ export default function ConnectionView({ account, connections, resource, proof, 
         {c.disabled && <span className={styles.active}>Provider disabled</span>}
         <DisconnectButton id={c.id} audience={audience} />
       </div>)}
-    </div> : <div className={styles.empty}>
+    </div> : connections && !signInHref ? <ConnectionEmptyState kind="ai" /> : <div className={styles.empty}>
       <span className={styles.emptyIcon}><Icon kind="link" /></span>
-      <h3>{connections ? 'No active connections' : 'Connection details unavailable'}</h3>
-      <p>{connections ? 'Connect your assistant to ask about your records.' : signInHref ? 'Sign in to view and manage your connections.' : 'Your connections will appear here once your account is ready.'}</p>
+      <h3>Connection details unavailable</h3>
+      <p>{signInHref ? 'Sign in to view and manage your connections.' : 'Your connections will appear here once your account is ready.'}</p>
       {signInHref && <Link className={styles.primary} href={signInHref}>Sign in to atASSET</Link>}
     </div>}
     {!admin && connections?.some(c => c.expires_at) && <p className={styles.note}>Earlier approvals keep the expiry date shown above. Reconnect once to approve ongoing access.</p>}
-    <p className={styles.note}>{accessDuration} Disconnect at any time to stop future access. Information already shared may remain in your AI conversations.</p>
+    {(admin || !!connections?.length) && <p className={styles.note}>{accessDuration} Disconnect at any time to stop future access. Information already shared may remain in your AI conversations.</p>}
   </>;
 
   const sharingDisclosure = (
@@ -218,7 +218,7 @@ export default function ConnectionView({ account, connections, resource, proof, 
               <p className={styles.note}>{accessDuration} You can disconnect from this page at any time. Information already shared may remain in your AI conversations.</p>
               <div className={styles.actions}><button type="submit" name="decision" value="deny" formNoValidate>Cancel</button><button type="submit" className={styles.primary} name="decision" value="allow">{admin ? 'Allow read-only access' : 'Allow connection'}</button></div>
             </form>
-          </section> : !blocked ? <ConnectionActions admin={admin} assistantOptions={assistantOptions} setup={setup} management={management} count={connections?.length} /> : null}
+          </section> : !blocked ? <ConnectionActions account={account} admin={admin} assistantOptions={assistantOptions} setup={setup} management={management} count={connections?.length} /> : null}
           <div className={styles.safety} hidden={!!proof}><AccountActionIcon name="shield" /><p><strong>{admin ? 'Private admin access' : 'Read-only access'}</strong> Your assistant cannot add, edit or delete records.</p></div>
         </section>
         {!admin && !proof && !blocked && <details className={styles.examples} open>

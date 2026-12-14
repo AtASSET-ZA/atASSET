@@ -147,3 +147,16 @@ test('Fuel entry choices keep storage, slips and asset quick-add links distinct'
   accountType = 'dealer';
   await assert.rejects(page({}),/redirect:\/account/);
 });
+
+test('both fuel chooser slides share the maintenance layout and retain asset navigation', () => {
+  const chooser = fuelClient.slice(fuelClient.indexOf('function AssetFuelChooser('), fuelClient.indexOf('function buildFuelScanUrl('));
+  assert.match(chooser, /choiceStyles\.maintenanceChoiceGrid/);
+  assert.equal(chooser.match(/choiceStyles\.maintenanceChoiceCard/g)?.length, 2);
+  assert.match(chooser, /quickLaunchAsset\.title/);
+  assert.doesNotMatch(chooser, /quickLaunchAsset\.detailLine/);
+  assert.match(chooser, /tankLitres\(storage.currentLitres\)/);
+  assert.match(chooser, /buildFuelScanUrl\(storage\).*encodeURIComponent\(quickLaunchAsset.id\)/);
+  assert.match(chooser, /onClick=\{onBack\}>Back/);
+  assert.match(chooser, /onClick=\{onCancel\}>Cancel/);
+  assert.match(fuelClient, /if \(modalMode === 'asset-storage-choice'\) \{ setModalMode\('add-fuel-choice'\)/);
+});

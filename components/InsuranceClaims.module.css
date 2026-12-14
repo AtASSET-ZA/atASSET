@@ -321,7 +321,7 @@
   white-space: nowrap;
 }
 @media (max-width: 520px) {
-  .controls.controls > button {
+  :global(:where(html:not(:has([data-website-canvas])))) .controls.controls > button {
     flex: 1 1 auto;
   }
 }

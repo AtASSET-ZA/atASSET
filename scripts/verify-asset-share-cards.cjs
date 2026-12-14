@@ -1055,6 +1055,9 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
      listing:'Individually',scheduledAmount:'700000',vatBasis:'Excluding VAT',cover:'Theft',coverProfile:'tractor'};
    const original=window.fetch;
    window.fetch=async(url,opts)=>{
+     if(url==='/api/asset-share-links/insured/assets/insured/claims')return Response.json({
+       canEdit:!window.viewOnlyClaims,revision:0,confirmed:null,claims:[],
+     });
      if(!String(url).endsWith('role-paperwork?action=cover'))return original(url,opts);
      if(opts?.method==='PUT'){
        window.insurancePatch=JSON.parse(opts.body).answers;
@@ -1085,7 +1088,18 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.click(policyCard+' button[aria-label="Manage 2022 John Deere 6135B"]');
  await page.waitForSelector('[data-manage-actions]');
  const menuLabels=await page.$$eval('[data-manage-actions] button strong',nodes=>nodes.map(n=>n.textContent));
- assert.deepEqual(menuLabels,['Insurance status','Policy details','Policy schedule','Sum insured','Valuation, excess & premium','Cover terms','Usual location','Notes','Documents','Owner']);
+ assert.deepEqual(menuLabels,['Insurance status','Policy details','Policy schedule','Sum insured','Valuation, excess & premium','Cover terms','Usual location','Notes','Claims history','Documents','Owner']);
+ for(const viewOnly of [false,true]) {
+   await page.evaluate(value=>{window.viewOnlyClaims=value;},viewOnly);
+   await click('Claims history');
+   const dialog='[role="dialog"][aria-label="Claims history"]';
+   await page.waitForFunction(selector=>document.querySelector(selector)?.innerText.includes('No claims recorded'),{},dialog);
+   const text=await page.$eval(dialog,n=>n.innerText);
+   assert.equal(text.includes('Confirm no previous claims'),!viewOnly);
+   assert.equal(text.includes('Add claim'),!viewOnly);
+   await click('Back');
+   await page.waitForSelector(dialog,{hidden:true});
+ }
  await click('Insurance status');
  await page.waitForSelector('[data-paperwork-save]');
  assert.match(await page.evaluate(()=>document.body.innerText),/Is this asset insured/);

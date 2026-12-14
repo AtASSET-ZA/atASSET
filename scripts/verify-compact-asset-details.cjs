@@ -459,6 +459,9 @@ async function click(page, text) {
     page.on('request', request => {
       const url = new URL(request.url());
       if (url.pathname.startsWith('/api/')) {
+        if (request.method()==='GET' && /^\/api\/asset-register\/[^/]+\/claims$/.test(url.pathname)) {
+          return request.respond({contentType:'application/json',body:JSON.stringify({claims:[],confirmed:null,revision:0})});
+        }
         if(request.method() !== 'GET') mutations.push(request.method()+' '+url.pathname);
         if (request.method() === 'PUT' && url.pathname === '/api/asset-register') {
           if (rejectFirstValueSave) {
@@ -1723,7 +1726,10 @@ async function click(page, text) {
     insuranceAnswers = {insuranceStatus:'Not insured',coverProfile:'tractor',...siteContext(assets[0],'')};
     await openPaperwork('insurance');
     const tileNames=()=>page.$$eval('[data-insurance-section]',els=>els.map(el=>el.dataset.insuranceSection));
-    assert.deepEqual(await tileNames(),['Insurance status'],'An unconfirmed database default is not a recorded answer');
+    assert.deepEqual(await tileNames(),['Insurance status','Claims history']);
+    assert.equal(await page.$eval('[data-insurance-section="Insurance status"]',el=>el.dataset.state),'partial',
+      'An unconfirmed database default is not a recorded answer');
+    assert.equal(await page.$eval('[data-insurance-section="Claims history"]',el=>el.dataset.state),'optional');
     async function insuranceStatus(choice) {
       await openSectionTile(page,'Insurance status','insurance');
       const options='[role=group][aria-label="Insurance status"] button';
@@ -1752,7 +1758,7 @@ async function click(page, text) {
     await insuranceStatus('Not insured');
     await openPaperwork('insurance');
     assert.equal(await page.$eval('[data-insurance-section="Insurance status"]',el=>el.dataset.state),'complete');
-    assert.deepEqual(await tileNames(),['Insurance status','Notes','Documents']);
+    assert.deepEqual(await tileNames(),['Insurance status','Notes','Documents','Claims history']);
     await openSectionTile(page,'Notes','insurance');
     await page.type('[aria-label="Notes"] textarea','Review at renewal');
     await returnToOverview(page,'insurance');
@@ -2084,7 +2090,7 @@ async function click(page, text) {
     await insuranceStatus('Unknown');
     assert.equal(await page.$eval('[data-insurance-section="Insurance status"]',el=>el.dataset.state),'deferred');
     await insuranceStatus('Not applicable');
-    assert.deepEqual(await tileNames(),['Insurance status','Notes','Documents']);
+    assert.deepEqual(await tileNames(),['Insurance status','Notes','Documents','Claims history']);
     console.log('PASS owner insurance sections, explicit status, notes, documents, group and individual listing, zero and liability-only cover');
     assert.deepEqual(errors,[]);
     console.log('PASS details pages, visible controls, no scrolling at 1920/1366/430, back navigation, 106% tracking setup including 125% browser sizing, visible pairing headings, app sharing, back navigation and no accidental mutations');

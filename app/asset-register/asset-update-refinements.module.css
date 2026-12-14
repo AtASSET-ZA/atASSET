@@ -258,6 +258,10 @@
   scrollbar-gutter: auto !important;
   max-height: calc(var(--website-visible-height, 100dvh) - 1rem) !important;
 }
+/* Keep the claims footer inside the overlay's padded content area. */
+.pagedDialog.pagedDialog:has(:global([data-claim-heading])) {
+  max-height: min(100%, calc(var(--website-visible-height, 100dvh) - 1rem)) !important;
+}
 .pagedDialog .pagedBody > form {
   flex: 0 0 auto !important;
   min-height: 0 !important;

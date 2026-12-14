@@ -1,4 +1,5 @@
 /* Shared-link/Leads dialog checks with synthetic data; no real writes. */
+const assertMenuRows=require('./assert-menu-rows.cjs');
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const ts=require('typescript'),postcss=require('postcss'),puppeteer=require('puppeteer-core'),chromium=require('@sparticuz/chromium');
 const root=path.resolve(__dirname,'..'),modules={},sheets=[];
@@ -1056,7 +1057,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    const original=window.fetch;
    window.fetch=async(url,opts)=>{
      if(url==='/api/asset-share-links/insured/assets/insured/claims')return Response.json({
-       canEdit:!window.viewOnlyClaims,revision:0,confirmed:null,claims:[],
+       canEdit:!window.viewOnlyClaims,revision:0,confirmed:null,claims:window.testClaims??[],
      });
      if(!String(url).endsWith('role-paperwork?action=cover'))return original(url,opts);
      if(opts?.method==='PUT'){
@@ -1089,8 +1090,9 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.waitForSelector('[data-manage-actions]');
  const menuLabels=await page.$$eval('[data-manage-actions] button strong',nodes=>nodes.map(n=>n.textContent));
  assert.deepEqual(menuLabels,['Insurance status','Policy details','Policy schedule','Sum insured','Valuation, excess & premium','Cover terms','Usual location','Notes','Claims history','Documents','Owner']);
+ const insuranceViewport=page.viewport();
  for(const viewOnly of [false,true]) {
-   await page.evaluate(value=>{window.viewOnlyClaims=value;},viewOnly);
+   await page.evaluate(value=>{window.viewOnlyClaims=value;window.testClaims=[];},viewOnly);
    await click('Claims history');
    const dialog='[role="dialog"][aria-label="Claims history"]';
    await page.waitForFunction(selector=>document.querySelector(selector)?.innerText.includes('No claims recorded'),{},dialog);
@@ -1100,6 +1102,8 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    if(!viewOnly){
      await click('+ Add claim');
      await page.waitForSelector('[data-claim-overview]');
+     await assertMenuRows(page,'[data-claim-overview] [data-fit-grid]',390,650);
+     await page.setViewport(insuranceViewport);
      const claimSection=label=>'[data-claim-section="'+label+'"]';
      assert.equal(await page.$$eval('[data-claim-section]',buttons=>buttons.length),7);
      await page.click(claimSection('Incident details'));
@@ -1120,6 +1124,17 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    }
    await click('Back');
    await page.waitForSelector(dialog,{hidden:true});
+   await page.evaluate(()=>{
+     window.testClaims=Array.from({length:12},(_,i)=>({id:String(i),loss:'Storm damage',date:'2026-01-01',
+       insurer:'Santam',status:'Submitted',amount:'12345',files:[]}));
+   });
+   await click('Claims history');
+   await page.waitForSelector('[data-claim-history]');
+   await assertMenuRows(page,'[data-claim-history]',1250,690);
+   await assertMenuRows(page,'[data-claim-history]',390,600);
+   await page.setViewport(insuranceViewport);
+   await click('Back');
+   await page.waitForSelector(dialog,{hidden:true});
  }
  await click('Insurance status');
  await page.waitForSelector('[data-paperwork-save]');
@@ -1138,6 +1153,10 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
        return {width:r.width,right:modal.right-r.right,modal:modal.width};
      });
      await page.screenshot({path:'/tmp/insurance-schedule.png'});
+     await page.click('button[aria-label^="Policy sections and covers"]');
+     await assertMenuRows(page,'[role=group][aria-label="Policy sections and covers"]',390,600);
+     await page.click('[aria-label="Close Policy sections and covers choices"]');
+     await page.setViewport(insuranceViewport);
      assert.ok(rect.right<70 && rect.width<rect.modal*.35,JSON.stringify(rect));
    }
    assert.ok(await page.$$eval('[data-guidance]',els=>els.length<=1));

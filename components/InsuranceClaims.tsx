@@ -486,7 +486,7 @@ export default function InsuranceClaims({
                 ))}
               </div>
               {summary.total !== claims.length && <small>Drafts are excluded from totals.</small>}
-              <WholeRowGrid className={css.list}>
+              <WholeRowGrid data-fit-grid="" data-claim-history="" className={css.list}>
                 {claims.map((c) => {
                   const paid = c.status === 'Settled';
                   const amount = paid ? c.settlement : c.amount;
@@ -631,35 +631,39 @@ export default function InsuranceClaims({
                     }}
                   />
                 </label>
-                {edit.files.map((f) => (
-                  <div key={f.id} className={css.file}>
-                    <a href={url + '?file=' + f.id} download={f.name}>
-                      {f.name}
-                    </a>
-                    <button
-                      type="button"
-                      className={ui.textAction}
-                      onClick={() => change({ files: edit.files.filter((item) => item.id !== f.id) })}
-                    >
-                      Remove
-                    </button>
-                  </div>
-                ))}
-                {files.map((f, i) => (
-                  <div key={i} className={css.file}>
-                    {f.name}
-                    <button
-                      type="button"
-                      className={ui.textAction}
-                      onClick={() => {
-                        setFiles(files.filter((_, index) => index !== i));
-                        change({});
-                      }}
-                    >
-                      Remove
-                    </button>
-                  </div>
-                ))}
+                {count > 0 && (
+                  <WholeRowGrid data-fit-grid="" data-claim-files="" className={css.list}>
+                    {edit.files.map((f) => (
+                      <div key={f.id} className={css.file}>
+                        <a href={url + '?file=' + f.id} download={f.name}>
+                          {f.name}
+                        </a>
+                        <button
+                          type="button"
+                          className={ui.textAction}
+                          onClick={() => change({ files: edit.files.filter((item) => item.id !== f.id) })}
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    ))}
+                    {files.map((f, i) => (
+                      <div key={i} className={css.file}>
+                        <span title={f.name}>{f.name}</span>
+                        <button
+                          type="button"
+                          className={ui.textAction}
+                          onClick={() => {
+                            setFiles(files.filter((_, index) => index !== i));
+                            change({});
+                          }}
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    ))}
+                  </WholeRowGrid>
+                )}
               </>
             )}
           </div>

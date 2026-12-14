@@ -36,7 +36,7 @@ export default function PaperworkSectionOverview<T extends string>({kind, tiles,
   </p> : null;
   return <div className={ui.financeOverview} {...{['data-'+prefix+'-overview']:true}}>
     {headerHost ? createPortal(guidance,headerHost) : guidance}
-    <WholeRowGrid className={ui.financeTiles}>
+    <WholeRowGrid data-fit-grid={kind==='Claim'||kind==='Insurance'?'':undefined} className={ui.financeTiles}>
       {tiles.map(({title:topic, state, caption:detail, icon, review}, index) => {
         const caption=review || detail;
         const primary = kind!=='Claim' && index === 0;

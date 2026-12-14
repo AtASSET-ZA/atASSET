@@ -573,7 +573,10 @@
   grid-auto-columns: 72px;
   gap: 0.55rem;
   overflow-x: auto;
-  padding-bottom: 0.1rem;
+  /* Let the end thumbnails paint into the gallery gutter while scrolling. */
+  margin: -.68rem;
+  padding: .68rem;
+  scroll-padding-inline: .68rem;
   scrollbar-width: thin;
 }
 
@@ -21631,8 +21634,25 @@ button.documentOpenLink {
     0 0 0 6px var(--app-shadow-colour, rgba(22, 83, 64, 0.32)) !important;
 }
 
-.previewStageClickable:hover .previewImage,
-.previewStageClickable:hover .previewPlaceholder {
+/* Keep the hover effect inside the available space around each photo. */
+.previewWrap {
+  --action-hover-shadow: 0 0 0 4px rgb(22 163 74 / 28%), 0 0 6px 1px rgb(6 95 70 / 30%);
+}
+.previewWrap .previewStageClickable {
+  --page-button-tilt: 0deg;
+}
+.previewWrap :is(.previewNavButton, .previewUploadPill) {
+  --action-hover-shadow: 0 0 0 3px rgb(22 163 74 / 28%), 0 0 5px 1px rgb(6 95 70 / 30%);
+}
+.previewStageClickable:has(button:hover) {
+  --action-hover-shadow: none;
+  --action-hover-outline: transparent;
+}
+.previewStageClickable:has(button:hover) button {
+  --action-hover-outline: rgb(21 128 61 / 85%);
+}
+.previewStageClickable:hover:not(:has(button:hover)) .previewImage,
+.previewStageClickable:hover:not(:has(button:hover)) .previewPlaceholder {
   filter: saturate(1.03) brightness(0.98) !important;
 }
 
@@ -42014,6 +42034,14 @@ button.documentOpenLink {
   :global(:where(html:not(:has([data-website-canvas])))) .assetCardExpanded { container-name: none; }
 }
 @container register-card (min-width: 42rem) {
+  /* Use the header's actual action column, including at fractional zoom. */
+  @supports (grid-template-columns: subgrid) {
+    .page .assetCard:has(> .assetSideActions) > .assetBody[data-photos-collapsed="true"] {
+      grid-column: 1 / -1;
+      grid-template-columns: subgrid;
+      column-gap: inherit;
+    }
+  }
   @container register-facts (min-width: 56rem) {
     .assetBody[data-photos-collapsed="true"] .assetDetailsGrid {
       grid-template-columns: minmax(0, 1fr) 26%;

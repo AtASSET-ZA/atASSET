@@ -16804,6 +16804,7 @@ export default function AssetRegisterClient({
                                       onTouchStart={(event) => handleDetailPhotoTouchStart(event.changedTouches[0]?.clientX ?? 0)}
                                       onTouchEnd={(event) => handleDetailPhotoTouchEnd(asset, event.changedTouches[0]?.clientX ?? 0)}
                                       data-asset-return-action="photo-viewer"
+                                      data-tooltip={isDetailPhotoUploading ? undefined : canOpenPhotoViewer ? 'View photo' : canUseOwnerOnlyAssetActions ? 'Upload photos' : undefined}
                                       aria-label={canOpenPhotoViewer ? 'Open photo viewer' : canUseOwnerOnlyAssetActions ? 'Upload asset photos' : undefined}
                                     >
                                       {hasRealPhotos && detailPhoto ? (
@@ -16860,6 +16861,7 @@ export default function AssetRegisterClient({
                                           data-access-restricted={desktopAccess && !desktopAccess.data.permissions.uploadPhotos ? "true" : undefined}
                                           type="button"
                                           className={styles.previewUploadPill}
+                                          data-tooltip={hasRealPhotos ? 'Add photos' : 'Upload photos'}
                                           disabled={isDetailPhotoUploading}
                                           onClick={(event) => {
                                             event.stopPropagation();
@@ -16883,6 +16885,7 @@ export default function AssetRegisterClient({
                                               className={`${styles.previewThumbButton} ${isActivePhoto ? styles.previewThumbButtonActive : ''}`}
                                               onClick={() => setDetailPhotoIndex(asset.id, index)}
                                               aria-label={`View photo ${index + 1}`}
+                                              data-tooltip={`View photo ${index + 1}`}
                                             >
                                               <img src={photo} alt={`${asset.title} thumbnail ${index + 1}`} className={styles.previewThumbImage} />
                                             </button>

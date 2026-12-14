@@ -202,6 +202,10 @@ button.priceRow:focus-visible { outline:2px solid var(--app-accent,#197458); out
     grid-template-columns: calc(45% - 1.35rem) minmax(0, 1fr);
     column-gap: 3rem;
   }
+  .photoPanel .photoToggle {
+    --page-button-tilt: 0deg;
+    --action-hover-shadow: 0 0 0 3px rgb(22 163 74 / 28%), 0 0 6px 1px rgb(6 95 70 / 30%);
+  }
   .photoToggle {
     position: absolute;
     z-index: 2;

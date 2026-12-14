@@ -550,7 +550,7 @@ h3:has(+ .overviewHeader > .taskHeader),
   text-align:start;
 }
 .editor > .reviewMessage + .reviewMessage { margin-top:-.35rem; }
-.panel .fields > .field > :is(span,label):first-child:not(:has(input:not([type="checkbox"]))),
+.panel .fields > .field:where(:not([data-premium], [data-group-share])) > :is(span,label):first-child:not(:has(input:not([type="checkbox"]))),
 .panel .fieldBox:has(> .balloonSwitchRow) > strong,
 .panel .agreementPayments .field > :is(span,label):first-child,
 .panel .fieldBox .field > label:first-child {

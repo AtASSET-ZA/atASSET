@@ -400,3 +400,21 @@ test('purchase calculation follows corrections, protects overrides and clears st
   assert.equal(update({ litres: '', totalAmount: '500', pricePerLitre: '' }, 'litres', '0').pricePerLitre, '');
   assert.equal(update({ litres: '20', totalAmount: '500', pricePerLitre: '25' }, 'litres', '30').totalAmount, '500');
 });
+
+test('fuel slip review shows each streamlined step once and keeps attachment guidance', () => {
+  const copy = sliceBetween(client, 'const FUEL_SLIP_PAGE_COPY', 'type ReportFormat');
+  const steps = vm.runInNewContext(ts.transpileModule(copy + '\nFUEL_SLIP_PAGE_COPY;', {
+    compilerOptions: { target: ts.ScriptTarget.ES2020 },
+  }).outputText);
+  assert.match(reviewModal, />Review fuel slip<\/h2>/);
+  assert.equal(reviewModal.match(/FUEL_SLIP_PAGE_COPY\[fuelSlipFormPage\]\.title/g)?.length, 1);
+  for (const step of ['details', 'extra', 'payment', 'context', 'attachment']) {
+    assert.equal(steps[step].help, undefined);
+    assert.equal(steps[step].title.endsWith('· Optional'), ['payment', 'context', 'attachment'].includes(step));
+  }
+  const evidence = sliceBetween(client, 'function renderFuelSlipAttachment()', "['Asset / storage'");
+  assert.match(evidence, /Up to 25 MB · No credits used/);
+  assert.match(evidence, /selectedLabel="Replace file"/);
+  assert.match(evidence, /<DocumentFileLink[\s\S]*?fuelSlipDraft.originalFilename/);
+  assert.match(evidence, />Remove<\/button>/);
+});

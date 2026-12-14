@@ -7773,6 +7773,9 @@
 .fuelSlipFlowBackdrop .accountFuelModal.manualFuelSlipModal {
   width: min(1560px, var(--website-dialog-reference-width, 100%)) !important;
 }
+.fuelSlipFlowBackdrop .accountFuelModal.manualFuelSlipModal[aria-labelledby="fuel-slip-review-title"] {
+  width: min(1280px, var(--website-dialog-reference-width, 100%)) !important;
+}
 .accountFuelModal.manualFuelSlipModal .formGrid > :is(label, div) > .fuelEntryLabel,
 .accountFuelModal.manualFuelSlipModal .fuelWorkFieldGroup > .fuelEntryLabel {
   display: flex;
@@ -8047,6 +8050,8 @@
   scrollbar-gutter: auto;
 }
 .fuelEvidenceCard { display: grid; gap: 1rem; }
+.fuelEvidenceCard .fuelEvidenceRow { margin-top: 0; gap: .75rem; }
+.fuelEvidenceRow > svg { flex-shrink: 0; color: var(--app-text, #123f32); }
 .fuelEvidenceCard p { margin: 0; line-height: 1.5; }
 .fuelSlipReviewGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem 1.5rem; margin: 0; }
 .fuelSlipReviewGrid > div { min-width: 0; }

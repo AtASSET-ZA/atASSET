@@ -104,6 +104,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  const hoverTheme=await page.addStyleTag({content:theme.replaceAll(' and (hover: hover) and (pointer: fine)','')});
  const toggle='#photo-fixture [aria-controls="gallery"]';
  await page.waitForSelector(toggle);
+ const galleryLeft=await page.$eval('#gallery',el=>el.getBoundingClientRect().left);
  await page.evaluate(()=>window.selectedPhoto=document.querySelector('#selected-photo'));
  assert.equal(await page.$eval(toggle,b=>b.dataset.tooltip),'Hide photos');
  for(const edge of ['first','last']){
@@ -123,6 +124,10 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.$eval('#photo-fixture',node=>Promise.all(node.querySelector('[data-photos-collapsed]').getAnimations().map(animation=>animation.finished)));
  assert.equal(await page.$eval(toggle,b=>b.getAttribute('aria-expanded')),'false');
  assert.equal(await page.$eval(toggle,b=>b.dataset.tooltip),'Show photos');
+ assert(await page.$eval(toggle,(b,left)=>{
+  const rail=b.getBoundingClientRect(),icon=b.querySelector('svg').getBoundingClientRect();
+  return Math.abs(rail.left-left)<1 && icon.left-rail.left>=3 && rail.right-icon.right>=3;
+ },galleryLeft),'gallery aligns with the rail and chevrons have clearance on both sides');
  assert(await page.$eval(toggle,b=>{
   const rail=b.getBoundingClientRect();
   const flag=b.closest('article').querySelector('[class*="assetFlagButton"]').getBoundingClientRect();

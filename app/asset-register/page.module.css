@@ -42034,10 +42034,12 @@ button.documentOpenLink {
   :global(:where(html:not(:has([data-website-canvas])))) .assetCardExpanded { container-name: none; }
 }
 @container register-card (min-width: 42rem) {
+  .page .assetCard:has(> .assetSideActions) > .assetBody[data-photos-collapsed] {
+    grid-column: 1 / -1;
+  }
   /* Use the header's actual action column, including at fractional zoom. */
   @supports (grid-template-columns: subgrid) {
     .page .assetCard:has(> .assetSideActions) > .assetBody[data-photos-collapsed="true"] {
-      grid-column: 1 / -1;
       grid-template-columns: subgrid;
       column-gap: inherit;
     }

@@ -1999,6 +1999,7 @@ export default function FuelClient({
   const showFuelSlipOdometer = selectedFuelSlipUsageMetric === 'km' || selectedFuelSlipUsageMetric === 'both';
   const showFuelSlipHours = selectedFuelSlipUsageMetric === 'hours' || selectedFuelSlipUsageMetric === 'both';
   const slipPages = getFuelSlipFormPages(selectedFuelSlipTargetType === 'asset');
+  const activityQuestion = fuelSlipFormPage === 'activity' ? FUEL_SLIP_PAGE_COPY.activity.title : undefined;
   const slipProgress = <RecordingProgress index={slipPages.indexOf(fuelSlipFormPage)} count={slipPages.length} />;
   const optionalPageEmpty = fuelSlipFormPage === 'payment'
     ? ![fuelSlipDraft.cardLast4, fuelSlipDraft.slipNumber, fuelSlipDraft.transactionNumber, fuelSlipDraft.documentTime, fuelSlipDraft.paymentMethod, fuelSlipDraft.cardType].some(Boolean)
@@ -4805,7 +4806,9 @@ export default function FuelClient({
           id="fuel-slip-manual"
           title="Enter fuel slip manually"
           step={fuelSlipFormPage}
-          subtitle={<>{selectedFuelSlipTargetName} · {FUEL_SLIP_PAGE_COPY[fuelSlipFormPage].title} {slipProgress}</>}
+          progress={slipProgress}
+          question={activityQuestion}
+          subtitle={activityQuestion ? selectedFuelSlipTargetName : <>{selectedFuelSlipTargetName} · {FUEL_SLIP_PAGE_COPY[fuelSlipFormPage].title}</>}
           help={FUEL_SLIP_PAGE_COPY[fuelSlipFormPage].help}
           busy={isSaving || isUploadingFuelEvidence}
           onClose={() => closeFuelSlipFlow()}
@@ -4830,7 +4833,9 @@ export default function FuelClient({
           id="fuel-slip-review"
           title="Review fuel slip"
           step={fuelSlipFormPage}
-          subtitle={<>{FUEL_SLIP_PAGE_COPY[fuelSlipFormPage].title} {slipProgress}</>}
+          progress={slipProgress}
+          question={activityQuestion}
+          subtitle={activityQuestion ? selectedFuelSlipTargetName : FUEL_SLIP_PAGE_COPY[fuelSlipFormPage].title}
           help={FUEL_SLIP_PAGE_COPY[fuelSlipFormPage].help}
           busy={isSaving || isUploadingFuelEvidence}
           onClose={() => closeFuelSlipFlow()}

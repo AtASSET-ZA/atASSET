@@ -8423,13 +8423,44 @@
   box-shadow: none !important;
 }
 
-.recordingProgress {
-  display: inline-block;
-  margin-inline-start: .6rem;
-  color: var(--app-muted, #52695f);
-  font-size: .85rem;
-  font-weight: 600;
-  white-space: nowrap;
+.accountFuelModal.manualFuelSlipModal > .modalHeader {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) auto auto !important;
+  align-items: start !important;
+}
+.accountFuelModal.manualFuelSlipModal .recordingProgress {
+  display: grid; gap: .5rem; flex: none; width: 10rem; white-space: nowrap;
+  color: var(--app-text, #234b3d); font-size: .95rem; font-weight: 700;
+}
+.recordingProgress > span { display: flex; gap: .25rem; }
+.recordingProgress > span > span { flex: 1; height: .42rem; border-radius: 1rem; background: var(--app-line, #d3dfd9); }
+.recordingProgress > span > span[data-filled="true"] { background: var(--app-accent, #147042); }
+.fuelSlipFlowBackdrop .accountFuelModal.manualFuelSlipModal[data-activity-step] {
+  width: min(100%, 68rem) !important;
+}
+.accountFuelModal.manualFuelSlipModal .fuelSlipWizardPanel .activityQuestion {
+  margin: .3rem 0; color: var(--app-text, #123c30); font-size: 1.55rem; font-weight: 800; line-height: 1.2;
+}
+.activityFooter { margin-inline-end: auto; }
+.activityFooter:empty { display: none; }
+.fuelSlipFlowBackdrop .manualFuelSlipModal[data-activity-step] .modalFooter :is(.primaryButton, .secondaryButton) {
+  width: 8.75rem !important; min-width: 0 !important; flex: 0 1 8.75rem;
+}
+@media (max-width: 700px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .accountFuelModal.manualFuelSlipModal > .modalHeader { grid-template-columns: minmax(0, 1fr) auto !important; gap: .6rem !important; }
+  :global(:where(html:not(:has([data-website-canvas])))) .accountFuelModal.manualFuelSlipModal > .modalHeader > div:first-child { flex: 1 1 0; min-width: 0; }
+  :global(:where(html:not(:has([data-website-canvas])))) .accountFuelModal.manualFuelSlipModal .recordingProgress {
+    grid-row: 2; grid-column: 1 / -1; display: flex; align-items: center; width: 100%; font-size: .82rem;
+  }
+  :global(:where(html:not(:has([data-website-canvas])))) .recordingProgress > span { width: 7rem; }
+  :global(:where(html:not(:has([data-website-canvas])))) .accountFuelModal.manualFuelSlipModal .fuelSlipWizardPanel .activityQuestion { font-size: 1.2rem; }
+  :global(:where(html:not(:has([data-website-canvas])))) .fuelSlipFlowBackdrop .accountFuelModal.manualFuelSlipModal[data-activity-step] .modalFooter {
+    display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem !important;
+  }
+  :global(:where(html:not(:has([data-website-canvas])))) .activityFooter { grid-column: 1 / -1; width: 100%; }
+  :global(:where(html:not(:has([data-website-canvas])))) .fuelSlipFlowBackdrop .accountFuelModal.manualFuelSlipModal[data-activity-step] .modalFooter :is(.primaryButton, .secondaryButton) {
+    width: 100% !important;
+  }
 }
 .recordingContext, .recordingContext label {
   display: grid;

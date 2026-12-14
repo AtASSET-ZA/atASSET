@@ -41,5 +41,7 @@ export function RecordingContext({ draft, onChange, showLocation = true }: {
 }
 
 export function RecordingProgress({ index, count }: { index: number; count: number }) {
-  return <small className={styles.recordingProgress} aria-live="polite">Step {index + 1} of {count}</small>;
+  return <small className={styles.recordingProgress} aria-live="polite">Step {index + 1} of {count}
+    <span aria-hidden="true">{Array.from({ length: count }, (_, i) => <span key={i} data-filled={i <= index} />)}</span>
+  </small>;
 }

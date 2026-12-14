@@ -16,6 +16,8 @@ export function accountingReview(title:string,a:Answers):Review|undefined {
   if (title==='Disposal details' && a.disposition==='Disposed' && a.acquisitionDate && a.disposalDate && a.disposalDate<a.acquisitionDate)
     return issue('disposalDate','Disposal predates acquisition');
   if (title==='Depreciation setup') {
+    // Old dates may remain on file when the owner changes depreciation status.
+    if (a.depreciates && a.depreciates!=='Yes') return;
     const dateIssue=depreciationDateIssue(a);
     if (dateIssue) return issue('start',dateIssue);
     if (a.start && a.acquisitionDate && a.start<a.acquisitionDate && a.earlyStartConfirmed!=='Confirmed by accountant')

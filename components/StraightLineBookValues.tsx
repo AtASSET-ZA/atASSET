@@ -15,6 +15,8 @@ const rand = new Intl.NumberFormat('en-ZA',{minimumFractionDigits:2,maximumFract
 const amountFields = bookFields.filter(field=>field.type==='money');
 
 export default forwardRef<BookValueEditor,Props>(function StraightLineBookValues({answers,endpoint,onBlocked},ref) {
+  // Only manual edits belong to a reporting date. Fetch the saved baseline again on every visit.
+  const [drafts,setDrafts] = useState<Record<string,Answers>>({});
   const [selected,setSelected] = useState<string>();
   const [edits,setEdits] = useState<Answers>({});
   const [undatedEdits,setUndatedEdits] = useState<Answers>({});
@@ -55,15 +57,16 @@ export default forwardRef<BookValueEditor,Props>(function StraightLineBookValues
       values[accountingMoneyBasis[key]] = estimate.basis;
     }
   }
-  Object.assign(values,edits,{bookDate:day});
+  Object.assign(values,blocked ? {} : edits,{bookDate:day});
   const agreed = 'carrying' in estimate && edits.carrying === estimate.carrying &&
     edits.accumulated === estimate.accumulated && edits.carryingVat === estimate.basis && edits.accumulatedVat === estimate.basis;
   const missingCarrying = !blocked && !recorded && 'carrying' in estimate && !values.carrying?.trim();
   const saveBlocked = blocked || missingCarrying;
   useEffect(()=>{onBlocked(saveBlocked);return ()=>onBlocked(false);},[saveBlocked,onBlocked]);
 
-  const hasEdits = !original || Object.entries(edits).some(([key,value]) => (value ?? '') !== (prior[key] ?? ''));
-  useImperativeHandle(ref,()=>({hasEdits: () => hasEdits, confirmedChanges() {
+  const otherDates = Object.keys(drafts).filter(date=>date!==day);
+  const changed = Object.entries(edits).some(([key,value]) => (value ?? '') !== (prior[key] ?? ''));
+  useImperativeHandle(ref,()=>({hasEdits: () => !original || changed || otherDates.length>0, confirmedChanges() {
     if (saveBlocked) return null;
     const changes = Object.fromEntries(bookFields.filter(f=>(values[f.key] ?? '') !== (answers[f.key] ?? ''))
       .map(f=>[f.key,values[f.key] ?? '']));
@@ -76,7 +79,15 @@ export default forwardRef<BookValueEditor,Props>(function StraightLineBookValues
     const undated = !day && !answers.bookDate ? Object.fromEntries(bookFields
       .filter(f=>f.key!=='bookDate' && values[f.key]).map(f=>[f.key,values[f.key]])) : {};
     setUndatedEdits(undated);
-    setEdits({});
+    if (day && !blocked) {
+      setDrafts(previous=>{
+        const next={...previous};
+        if (changed) next[day]=edits;
+        else delete next[day];
+        return next;
+      });
+    }
+    setEdits(drafts[date] ?? {});
     setLookup(undefined);
     setSelected(date);
   }
@@ -92,6 +103,11 @@ export default forwardRef<BookValueEditor,Props>(function StraightLineBookValues
       <DateInput aria-label="Reporting date" value={day} onValueChange={selectDate}/>
     </div>
     {amountFields.map(field=><PaperworkMoneyField key={field.key} field={field} answers={values} change={change} disabled={blocked}/>)}
+    {otherDates.length>0 && <div className={ui.sectionHelp+' '+ui.wide+' '+ui.draftDates} role="status">
+      Saving keeps only the selected date. Return to unsaved figures
+      {otherDates.map(date=><button key={date} type="button" className={ui.textAction}
+        onClick={()=>selectDate(date)}>{date.split('-').reverse().join('/')}</button>)}
+    </div>}
     <div className={ui.estimate} data-book-estimate>
       <div className={ui.estimateCopy} role="status">
         {blocked ? result && 'error' in result ? 'Couldn’t load the recorded figures for this date.' : 'Checking this reporting date…' :

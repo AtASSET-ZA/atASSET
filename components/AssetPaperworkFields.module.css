@@ -1,6 +1,7 @@
 .editor {
   display: grid;
-  gap: 1rem;
+  gap: .85rem;
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   container-type: inline-size;
 }
@@ -19,7 +20,8 @@
 /* A section takes over the existing header slot. Returning to the overview restores the asset identity. */
 h3:has(+ .overviewHeader > .taskHeader),
 .overviewHeader:has(> .taskHeader) > h4 { display: none; }
-.taskHeader { display: grid; gap: .35rem; min-width: 0; }
+.taskHeader { display: grid; gap: .35rem; min-width:0; overflow-wrap:anywhere; }
+.taskHeader p { font-size:1rem; font-weight:600; line-height:1.4; }
 .taskHeader h3, .taskHeader p { margin: 0; }
 .taskHeader h3:focus { outline: none; }
 .heading:focus { outline: none; }
@@ -162,7 +164,7 @@ h3:has(+ .overviewHeader > .taskHeader),
 .vatChoices button { border: 1px solid var(--app-line, #b8c9c0); border-radius: .45rem; padding: .35rem .12rem; background: var(--app-surface, white); color: var(--app-text, #183e31); font: inherit; font-size: .8rem; font-weight: 700; white-space: nowrap; cursor: pointer; }
 .vatChoices button[aria-pressed=true] { color: white; border-color: #195e47; background: #195e47; }
 .vatChoices button:focus-visible { outline: 2px solid #357397; outline-offset: 2px; }
-.moneyHint { color: var(--app-text, #23483a); font-size: .8rem; white-space: nowrap; }
+.moneyHint { color: var(--app-text, #23483a); font-size: .85rem; font-weight:600; white-space:normal; overflow-wrap:anywhere; }
 
 .spinner {
   display: inline-block;
@@ -482,7 +484,7 @@ h3:has(+ .overviewHeader > .taskHeader),
 }
 .balanceDate > span:last-child { justify-self:end; max-width:16rem; }
 .balanceCard > .termsSwitch { justify-self:start; max-width:100%; text-align:start; }
-.balanceCard > .termsSwitch[role=switch] { white-space:normal; }
+.balanceCard > .termsSwitch.termsSwitch[role=switch] { white-space:normal; }
 .balanceCard > .termsSwitch:disabled { opacity:.55; cursor:default; }
 .fields > :is(.balloonAmount, .termsEstimate) { grid-column:1 / -1; }
 @container (min-width:54rem) {
@@ -533,7 +535,49 @@ h3:has(+ .overviewHeader > .taskHeader),
   color:#881d24 !important;
 }
 .hubCard:is([data-state=pending],[data-state=review]) :is(small,strong,b) { color:var(--action-ink) !important; }
-.reviewMessage { margin:.25rem auto; color:var(--app-danger,#b42727); font-weight:700; }
+.reviewMessage, .panel p[role="alert"], .balanceCorrection > p[role="alert"] {
+  grid-column:1 / -1;
+  margin:0;
+  padding:.7rem .9rem;
+  border:1px solid var(--app-danger-line, #e7c2c2);
+  border-radius:.8rem;
+  background:var(--app-danger-soft, rgba(180,48,48,.06));
+  color:var(--app-danger,#a12828);
+  font-size:.95rem;
+  font-weight:700;
+  line-height:1.4;
+  overflow-wrap:anywhere;
+  text-align:start;
+}
+.editor > .reviewMessage + .reviewMessage { margin-top:-.35rem; }
+.panel .fields > .field:where(:not([data-premium], [data-group-share])) > :is(span,label):first-child:not(:has(input:not([type="checkbox"]))),
+.panel .fieldBox:has(> .balloonSwitchRow) > strong,
+.panel .agreementPayments .field > :is(span,label):first-child,
+.panel .fieldBox .field > label:first-child {
+  font-size:.75rem !important;
+  font-weight:800 !important;
+  line-height:1.3 !important;
+  letter-spacing:.04em !important;
+  text-transform:uppercase;
+  overflow-wrap:anywhere;
+}
+.panel .fields .field :is(input:not([type]),input[type=text],input[type=number],textarea) {
+  font-weight:650 !important;
+}
+.panel :is(.field,.fieldBox,.estimateCopy,.agreementPayments) { min-inline-size:0; overflow-wrap:anywhere; }
+.panel .fields:has(> .termsEstimate) > :is(.field,.fieldBox:not(.balloonAmount)) { align-content:center; }
+.panel .estimateCard .textAction { margin-top:.45rem; text-align:start; font-size:.9rem; white-space:normal; }
+.draftDates { display:flex; flex-wrap:wrap; gap:.5rem; align-items:center; }
+.draftDates .textAction { font-size:inherit; }
+
+@container (max-width:32rem) {
+  .fields, .agreementPayments { gap:.65rem; }
+  .panel .fields > .field, .panel .fieldBox, .panel .termsEstimate { padding:.7rem; }
+  .panel .fields .termsSwitch[role=switch] { white-space:normal; max-width:100%; min-height:2.75rem; }
+  .panel .balanceCard .balanceDate { grid-template-columns:minmax(0,1fr); gap:.35rem; }
+  .panel .balanceDate > span:last-child { width:100%; max-width:none; }
+  .panel .estimateAction { width:100%; }
+}
 :global(html[data-app-theme="dark"]) .reviewMessage { color:#ffafaf; }
 /* Form inputs reserve box-shadow for their inset styling. Keep the ring
    independent and partially inset so it survives clipped input wrappers. */
@@ -582,7 +626,7 @@ h3:has(+ .overviewHeader > .taskHeader),
   display:grid; grid-template-columns:minmax(0,1fr); gap:1rem;
 }
 .balanceCorrection .loanRow { min-height:var(--paperwork-control-height); box-sizing:border-box; }
-.balanceCorrection > [role=alert] { grid-column:1 / -1; margin:0; color:var(--app-danger,#a12828); }
+
 @container (min-width: 54rem) {
   .fields > .agreementPayments { grid-template-columns:subgrid; }
   .fields.financeFields.financeFields:has(> .agreementPayments) { grid-template-columns: repeat(3,minmax(0,1fr)); }

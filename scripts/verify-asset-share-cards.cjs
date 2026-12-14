@@ -1113,6 +1113,13 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.waitForSelector('[data-question=insuranceInsurerName]');
  assert.equal(await page.$('[data-question=scheduledAmount]'),null);
  await page.type('[data-question=insurancePolicyNumber] + * input','X');
+ const renewal='[data-question=insuranceRenewalDate] + * input';
+ await page.type(renewal,'31/02/2027');
+ await page.click('[data-paperwork-save]');
+ assert.equal(await page.evaluate(()=>window.insurancePatch),undefined,'An invalid date must not clear renewal details or save other edits');
+ assert.equal(await page.$eval(renewal,input=>input.validity.valid),false);
+ await page.$eval(renewal,input=>{input.focus();input.select();});
+ await page.keyboard.press('Backspace');
  await page.click('[data-paperwork-save]');
  await page.waitForFunction(()=>window.insurancePatch);
  assert.deepEqual(await page.evaluate(()=>window.insurancePatch),{insurancePolicyNumber:'0101X'});

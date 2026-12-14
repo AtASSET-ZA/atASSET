@@ -81,8 +81,10 @@ export function accountingRows(row:ReportRow) {
   if (Object.hasOwn(row,'Useful life in years')) primary.push(fact('Useful life in years','Useful life','year',life && life+(Number(life)===1?' year':' years')));
   const start=savedDetail(row['Depreciation start date']);
   const available=savedDetail(row['Available for use']);
-  const earlyAvailability=Boolean(available && acquired && available<acquired);
-  const earlyStart=Boolean(start && acquired && start<acquired && row['Early depreciation start']!=='Confirmed by accountant');
+  const status=savedDetail(row['Does depreciation apply?']);
+  const reviewDates=!status || status==='Yes';
+  const earlyAvailability=Boolean(reviewDates && available && acquired && available<acquired);
+  const earlyStart=Boolean(reviewDates && start && acquired && start<acquired && row['Early depreciation start']!=='Confirmed by accountant');
   const missing=(key:string)=>Object.hasOwn(row,key) && !savedDetail(row[key]);
   if (missing('Accounting treatment')) primary.unshift(fact('Accounting treatment','Accounting treatment','status'));
   if (missing('Does depreciation apply?')) primary.push(fact('Does depreciation apply?','Depreciation status','calculator'));

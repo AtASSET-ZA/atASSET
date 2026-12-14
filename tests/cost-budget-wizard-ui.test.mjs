@@ -25,7 +25,7 @@ test('spending budget uses a guided five-step flow with a dedicated period step'
   assert.match(budgetModal, /styles\.invoiceDropCodeModal/);
   assert.match(budgetModal, /styles\.invoiceDropWizardPanel/);
   assert.match(budgetModal, /Which costs should count towards this budget\?/);
-  assert.match(budgetModal, /Choose the budget period/);
+  assert.match(budgetModal, /When should the spending limit reset/);
   assert.match(budgetModal, /Set the spending limit/);
   assert.match(budgetModal, /Review budget/);
   assert.match(budgetModal, /onClick=\{continueBudgetWizard\}/);
@@ -99,12 +99,12 @@ test('cost categories have a dedicated slide before selecting the period', () =>
   assert.match(categoryStep, /headingRef=\{budgetWizardStepHeadingRef\}/);
   assert.doesNotMatch(categoryStep, /<details|Budget reset period/);
   assert.doesNotMatch(periodStep, /costCategories\.map/);
-  assert.match(periodStep, /Choose the budget period/);
+  assert.match(periodStep, /When should the spending limit reset/);
   assert.match(periodStep, /role="group" aria-label="Budget reset period"/);
   assert.match(periodStep, /styles\.budgetWizardPeriodChoices/);
   assert.match(periodStep, /styles\.budgetWizardPeriodChoiceActive/);
-  assert.match(periodStep, /A fresh limit starts each month\./);
-  assert.match(periodStep, /A fresh limit starts each calendar year\./);
+  assert.match(periodStep, /Resets on the first day of each month\./);
+  assert.match(periodStep, /Resets on 1 January each year\./);
   assert.match(styles, /\.downloadModal\.budgetWizardModal\s*\{[^}]*width:\s*min\(1280px, 100%\) !important;/);
   assert.match(styles, /\.budgetWizardPeriodChoices\s*\{[^}]*grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\);/);
   assert.doesNotMatch(budgetModal, /styles\.budgetWizardProgressConnector/);

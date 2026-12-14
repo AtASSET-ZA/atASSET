@@ -5,6 +5,8 @@ import test from 'node:test';
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 const client = read('app/fuel/fuel-client.tsx');
+const shell = read('app/fuel/recording-wizard.tsx');
+const storage = read('app/fuel/missing-fuel-entry-modal.tsx');
 const styles = read('app/fuel/page.module.css');
 
 const sliceBetween = (source, startMarker, endMarker) => {
@@ -52,16 +54,21 @@ const reviewModal = sliceBetween(
 test('fuel entry and review surfaces share the canonical cost wizard shell', () => {
   assert.ok(client.includes("import wizardStyles from '../../components/AimWizardModal.module.css'"));
 
-  for (const modal of [manualModal, reviewModal]) {
-    for (const className of ['overlay', 'dialog', 'header', 'headerText', 'closeButton', 'body', 'panel', 'panelHeading', 'footer', 'secondaryAction', 'primaryAction']) {
-      assert.match(modal, new RegExp('wizardStyles\\.' + className), 'Expected wizardStyles.' + className);
-    }
-    assert.match(modal, /role="dialog"/);
-    assert.match(modal, /aria-modal="true"/);
+  for (const className of ['overlay', 'dialog', 'header', 'headerText', 'closeButton', 'body', 'panel', 'panelHeading', 'footer']) {
+    assert.ok(shell.includes('wizardStyles.' + className));
   }
-
-  assert.doesNotMatch(manualModal, /wizardStyles\.intro|renderFuelSlipWizardProgress/);
-  assert.match(manualModal, /styles\.manualFuelSlipModal/);
+  assert.match(shell, /role="dialog" aria-modal="true"/);
+  assert.match(shell, /styles\.manualFuelSlipModal/);
+  assert.doesNotMatch(shell, /wizardStyles\.intro|renderFuelSlipWizardProgress/);
+  for (const modal of [manualModal, reviewModal, storage]) {
+    assert.match(modal, /<RecordingWizard/);
+    assert.match(modal, /wizardStyles\.secondaryAction/);
+    assert.match(modal, /wizardStyles\.primaryAction/);
+  }
+  assert.doesNotMatch(storage + styles, /pastWizard|pastBody/);
+  assert.match(storage, /styles\.fuelUsageGrid/);
+  assert.match(storage, /<FuelSlipDetailIcon kind="operator"/);
+  assert.match(storage, /<RecordingProgress/);
   assert.match(manualModal, /FUEL_SLIP_PAGE_COPY\[fuelSlipFormPage\]/);
   assert.match(reviewModal, /FUEL_SLIP_PAGE_COPY\[fuelSlipFormPage\]/);
   assert.doesNotMatch(reviewModal, /Raw OCR and parser debug/);
@@ -92,7 +99,7 @@ test('asset uploads send gauge readings without requesting usage or operator det
 
 test('manual and review forms share the compact layout and save only after the final summary', () => {
   for (const modal of [manualModal, reviewModal]) {
-    assert.match(modal, /styles\.manualFuelSlipModal/);
+    assert.match(modal, /<RecordingWizard/);
     assert.doesNotMatch(modal, /wizardStyles\.intro|renderFuelSlipWizardProgress/);
     assert.match(modal, /renderFuelSlipCurrentPage\(\)/);
     assert.match(modal, /onClick=\{handleFuelSlipFormBack\}/);
@@ -416,7 +423,7 @@ test('fuel slip review shows each streamlined step once and keeps attachment gui
   const steps = vm.runInNewContext(ts.transpileModule(copy + '\nFUEL_SLIP_PAGE_COPY;', {
     compilerOptions: { target: ts.ScriptTarget.ES2020 },
   }).outputText);
-  assert.match(reviewModal, />Review fuel slip<\/h2>/);
+  assert.match(reviewModal, /title="Review fuel slip"/);
   assert.equal(reviewModal.match(/FUEL_SLIP_PAGE_COPY\[fuelSlipFormPage\]\.title/g)?.length, 1);
   for (const step of ['details', 'extra', 'payment', 'context', 'attachment']) {
     assert.equal(steps[step].help, undefined);

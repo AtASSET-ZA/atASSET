@@ -52,6 +52,8 @@ import maintenanceDialog from '../../components/MaintenanceDialog.module.css';
 import { useLeadDialog } from '../../components/leads/useLeadDialog';
 import CaptureChoiceModal from '../../components/CaptureChoiceModal';
 import accountStyles from '../account/page.module.css';
+import { RecordingWizard } from './recording-wizard';
+import { StorageFieldIcon, FuelSlipDetailIcon } from './recording-icons';
 import wizardStyles from '../../components/AimWizardModal.module.css';
 import { fuelSlipDecimalToInput, updateFuelPurchase, type FuelPurchaseField, parseFuelSlipDecimal } from '../../lib/fuel-slip-number';
 import { ManageFuelStorageChoiceModal, MissingFuelEntryModal, ReconcileFuelBalanceModal, type MissingFuelLedgerPayload } from './missing-fuel-entry-modal';
@@ -757,37 +759,6 @@ function TankLevels({ draft, adjustment, onAdjustment }: {
       )}
     </section>
   );
-}
-
-function StorageFieldIcon({ kind }: { kind: 'name' | 'fuel' | 'capacity' | 'stock' | 'reorder' | 'location' | 'pin' | 'notes' }) {
-  const paths = {
-    name: <><ellipse cx="12" cy="5" rx="7" ry="3" /><path d="M5 5v14c0 4 14 4 14 0V5M5 12c0 4 14 4 14 0" /></>,
-    fuel: <path d="M12 3s-7 8-7 12a7 7 0 0 0 14 0c0-4-7-12-7-12ZM9 15a3 3 0 0 0 3 3" />,
-    capacity: <><rect x="6" y="3" width="12" height="18" rx="2" /><path d="M6 7h5M6 12h4M6 17h5" /></>,
-    stock: <><path d="M5 3v16a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V3M5 12c3-3 11 3 14 0" /><path d="M9 16h6" /></>,
-    reorder: <><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" /></>,
-    location: <><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z" /><circle cx="12" cy="10" r="2.5" /></>,
-    pin: <><rect x="5" y="10" width="14" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3" /></>,
-    notes: <><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M8 8h8M8 12h8M8 16h5" /></>,
-  };
-  return <IconBase className={styles.storageFieldIcon} strokeWidth="1.7">{paths[kind]}</IconBase>;
-}
-
-function FuelSlipDetailIcon({kind}: {kind: 'target' | 'card' | 'work' | 'updated' | 'reference' | 'transaction' | 'supplier' | 'calendar' | 'operator' | 'gauge'}) {
-  const paths = {
-    supplier: <><path d="M3 10h18L19 3H5zM5 10v11h14V10M9 21v-7h6v7" /></>,
-    calendar: <><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M7 3v4m10-4v4M3 11h18M7 15h3m4 0h3" /></>,
-    operator: <><circle cx="12" cy="7" r="4" /><path d="M4 21v-3a8 8 0 0 1 16 0v3Z" /></>,
-    gauge: <><path d="M4 19a10 10 0 1 1 16 0ZM12 14l5-6M6 12H4M12 6V4M20 12h-2" /></>,
-
-    target: <><rect x="4" y="6" width="16" height="15" rx="2"/><path d="M9 6V3h6v3M8 11h8M8 15h5"/></>,
-    card: <><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/></>,
-    work: <><rect x="3" y="7" width="18" height="14" rx="2"/><path d="M8 7V3h8v4M3 12h18M10 12v3h4v-3"/></>,
-    updated: <><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></>,
-    reference: <><path d="M14 3H5v18h14V8zM14 3v5h5M8 12h8m-8 4h6"/></>,
-    transaction: <><path d="M4 7h16m-4-4 4 4-4 4M20 17H4m4-4-4 4 4 4"/></>,
-  };
-  return <IconBase className={styles.fuelSlipDetailIcon} strokeWidth="1.6" focusable="false">{paths[kind]}</IconBase>;
 }
 
 function StorageViewIcon(props: SVGProps<SVGSVGElement>) {
@@ -3701,7 +3672,7 @@ export default function FuelClient({
           ) : null}
           <div className={isAssetSlip ? fuelSlipFieldClassName('operatorName') : undefined}>
             <div className={styles.fuelUsageLabel}><label htmlFor="fuel-slip-operator">Operator / manager name</label></div>
-            <span className={`${styles.fuelEntryInput} ${styles.fuelInputWithNa}`}><FuelSlipDetailIcon kind="operator" /><input id="fuel-slip-operator" disabled={fuelSlipDraft.operatorNotApplicable} value={fuelSlipDraft.operatorNotApplicable ? 'N/A' : fuelSlipDraft.operatorName} onChange={(event) => setFuelSlipField('operatorName', event.target.value)} placeholder="Name of operator / manager" aria-invalid={isAssetSlip ? fuelSlipAriaInvalid('operatorName') : undefined} data-fuel-slip-field="operatorName" /><button type="button" className={styles.fuelUsageNa} aria-pressed={fuelSlipDraft.operatorNotApplicable} aria-label="Mark operator as not applicable" onClick={() => setFuelSlipDraft(current => ({ ...current, operatorNotApplicable: !current.operatorNotApplicable }))}>N/A</button></span>
+            <span className={`${styles.fuelEntryInput} ${styles.fuelInputWithNa}`}><FuelSlipDetailIcon kind="operator" /><input id="fuel-slip-operator" disabled={fuelSlipDraft.operatorNotApplicable} value={fuelSlipDraft.operatorNotApplicable ? 'N/A' : fuelSlipDraft.operatorName} onChange={(event) => setFuelSlipField('operatorName', event.target.value)} placeholder="Enter name" aria-invalid={isAssetSlip ? fuelSlipAriaInvalid('operatorName') : undefined} data-fuel-slip-field="operatorName" /><button type="button" className={styles.fuelUsageNa} aria-pressed={fuelSlipDraft.operatorNotApplicable} aria-label="Mark operator as not applicable" onClick={() => setFuelSlipDraft(current => ({ ...current, operatorNotApplicable: !current.operatorNotApplicable }))}>N/A</button></span>
             {isAssetSlip ? fuelSlipRequiredHint('operatorName') : null}
           </div>
         </div>
@@ -4830,89 +4801,67 @@ export default function FuelClient({
       ) : null}
 
       {modalMode === 'fuel-slip' && fuelSlipFlow === 'manual-form' ? (
-        <div className={`${styles.fuelSlipFlowBackdrop} ${wizardStyles.overlay} ${styles.accountFuelBackdrop}`} data-website-overlay>
-          <form className={`${styles.formModal} ${styles.costFormModal} ${styles.fuelSlipCostFormModal} ${styles.fuelSlipWizardModal} ${styles.manualFuelSlipModal} ${wizardStyles.dialog} ${styles.accountFuelModal} ${accountStyles.modalTheme}`} onSubmit={preventFuelSlipImplicitSubmit} role="dialog" aria-modal="true" aria-labelledby="fuel-slip-manual-title">
-            <div className={`${styles.modalHeader} ${wizardStyles.header}`}>
-              <div className={wizardStyles.headerText}>
-                <h2 id="fuel-slip-manual-title">Enter fuel slip manually</h2>
-                <p>{selectedFuelSlipTargetName} · {FUEL_SLIP_PAGE_COPY[fuelSlipFormPage].title} {slipProgress}</p>
-              </div>
-              <button type="button" className={`${styles.closeButton} ${wizardStyles.closeButton} ${styles.accountFuelClose} ${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`} onClick={() => closeFuelSlipFlow()} aria-label="Close" disabled={isSaving || isUploadingFuelEvidence} data-modal-close="true"><span aria-hidden="true">×</span></button>
-            </div>
-            <div className={`${styles.modalDivider} ${wizardStyles.divider}`} />
-            <div key={fuelSlipFormPage} className={`${styles.formModalScrollBody} ${wizardStyles.body}`} data-fuel-slip-scroll-body="true">
-              <section className={`${styles.fuelSlipWizardPanel} ${wizardStyles.panel}`}>
-                {FUEL_SLIP_PAGE_COPY[fuelSlipFormPage].help && (
-                  <div className={`${styles.fuelSlipWizardHeading} ${wizardStyles.panelHeading}`}>
-                    <p>{FUEL_SLIP_PAGE_COPY[fuelSlipFormPage].help}</p>
-                  </div>
-                )}
-                {costLedgerEntry && notice?.tone === 'error' ? <p className={styles.noticeError} role="alert">{notice.message}</p> : null}
-                {renderFuelSlipValidationNotice()}
-                {renderFuelSlipCurrentPage()}
-              </section>
-            </div>
-            <div className={`${styles.modalFooter} ${wizardStyles.footer}`}>
-              <button type="button" className={`${styles.secondaryButton} ${wizardStyles.secondaryAction}`} onClick={handleFuelSlipFormBack} disabled={isSaving || isUploadingFuelEvidence}>Back</button>
-              {fuelSlipFormPage !== 'confirm' ? (
-                <button type="button" className={`${styles.primaryButton} ${wizardStyles.primaryAction}`} onClick={handleFuelSlipNextPage} disabled={isSaving || isUploadingFuelEvidence || (fuelSlipFormPage === 'extra' && !selectedFuelSlipAssetResolved)}>{optionalPageEmpty ? 'Skip' : 'Next'}</button>
-              ) : (
-                <button type="button" className={`${styles.primaryButton} ${wizardStyles.primaryAction}`} onClick={handleFuelSlipSaveClick} disabled={isSaving || isUploadingFuelEvidence}>{isSaving ? 'Saving...' : 'Save fuel slip'}</button>
-              )}
-            </div>
-          </form>
-        </div>
+        <RecordingWizard
+          id="fuel-slip-manual"
+          title="Enter fuel slip manually"
+          step={fuelSlipFormPage}
+          subtitle={<>{selectedFuelSlipTargetName} · {FUEL_SLIP_PAGE_COPY[fuelSlipFormPage].title} {slipProgress}</>}
+          help={FUEL_SLIP_PAGE_COPY[fuelSlipFormPage].help}
+          busy={isSaving || isUploadingFuelEvidence}
+          onClose={() => closeFuelSlipFlow()}
+          onSubmit={preventFuelSlipImplicitSubmit}
+          actions={<>
+            <button type="button" className={`${styles.secondaryButton} ${wizardStyles.secondaryAction}`} onClick={handleFuelSlipFormBack} disabled={isSaving || isUploadingFuelEvidence}>Back</button>
+            {fuelSlipFormPage !== 'confirm' ? (
+              <button type="button" className={`${styles.primaryButton} ${wizardStyles.primaryAction}`} onClick={handleFuelSlipNextPage} disabled={isSaving || isUploadingFuelEvidence || (fuelSlipFormPage === 'extra' && !selectedFuelSlipAssetResolved)}>{optionalPageEmpty ? 'Skip' : 'Next'}</button>
+            ) : (
+              <button type="button" className={`${styles.primaryButton} ${wizardStyles.primaryAction}`} onClick={handleFuelSlipSaveClick} disabled={isSaving || isUploadingFuelEvidence}>{isSaving ? 'Saving...' : 'Save fuel slip'}</button>
+            )}
+          </>}
+        >
+          {costLedgerEntry && notice?.tone === 'error' ? <p className={styles.noticeError} role="alert">{notice.message}</p> : null}
+          {renderFuelSlipValidationNotice()}
+          {renderFuelSlipCurrentPage()}
+        </RecordingWizard>
       ) : null}
 
       {modalMode === 'fuel-slip' && fuelSlipFlow === 'review' ? (
-        <div className={`${styles.fuelSlipFlowBackdrop} ${wizardStyles.overlay} ${styles.accountFuelBackdrop}`} data-website-overlay>
-          <form className={`${styles.formModal} ${styles.costFormModal} ${styles.fuelSlipCostFormModal} ${styles.manualFuelSlipModal} ${styles.fuelSlipWizardModal} ${wizardStyles.dialog} ${styles.accountFuelModal} ${accountStyles.modalTheme}`} onSubmit={preventFuelSlipImplicitSubmit} role="dialog" aria-modal="true" aria-labelledby="fuel-slip-review-title" aria-describedby="fuel-slip-review-step">
-            <div className={`${styles.modalHeader} ${wizardStyles.header}`}>
-              <div className={wizardStyles.headerText}>
-                <h2 id="fuel-slip-review-title">Review fuel slip</h2>
-                <p id="fuel-slip-review-step" aria-live="polite">{FUEL_SLIP_PAGE_COPY[fuelSlipFormPage].title} {slipProgress}</p>
-              </div>
-              <button type="button" className={`${styles.closeButton} ${wizardStyles.closeButton} ${styles.accountFuelClose} ${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`} onClick={() => closeFuelSlipFlow()} aria-label="Close" disabled={isSaving || isUploadingFuelEvidence} data-modal-close="true"><span aria-hidden="true">×</span></button>
+        <RecordingWizard
+          id="fuel-slip-review"
+          title="Review fuel slip"
+          step={fuelSlipFormPage}
+          subtitle={<>{FUEL_SLIP_PAGE_COPY[fuelSlipFormPage].title} {slipProgress}</>}
+          help={FUEL_SLIP_PAGE_COPY[fuelSlipFormPage].help}
+          busy={isSaving || isUploadingFuelEvidence}
+          onClose={() => closeFuelSlipFlow()}
+          onSubmit={preventFuelSlipImplicitSubmit}
+          actions={<>
+            <button
+              type="button"
+              className={`${styles.secondaryButton} ${wizardStyles.secondaryAction}`}
+              onClick={handleFuelSlipFormBack}
+              disabled={isSaving || isUploadingFuelEvidence}
+            >
+              Back
+            </button>
+            {fuelSlipFormPage !== 'confirm' ? (
+              <button type="button" className={`${styles.primaryButton} ${wizardStyles.primaryAction}`} onClick={handleFuelSlipNextPage} disabled={isSaving || isUploadingFuelEvidence || (fuelSlipFormPage === 'extra' && !selectedFuelSlipAssetResolved)}>{optionalPageEmpty ? 'Skip' : 'Next'}</button>
+            ) : (
+              <button type="button" className={`${styles.primaryButton} ${wizardStyles.primaryAction}`} onClick={handleFuelSlipSaveClick} disabled={isSaving || isUploadingFuelEvidence}>{isSaving ? 'Saving...' : fuelSlipDraft.id ? 'Save changes' : 'Save fuel slip'}</button>
+            )}
+          </>}
+        >
+          {costLedgerEntry && notice?.tone === 'error' ? <p className={styles.noticeError} role="alert">{notice.message}</p> : null}
+          {renderFuelSlipValidationNotice()}
+
+          {fuelSlipFormPage === 'confirm' && visibleFuelSlipExtractionWarnings.length ? (
+            <div className={styles.warningBox}>
+              {visibleFuelSlipExtractionWarnings.map((warning) => <p key={warning}>{warning}</p>)}
             </div>
-            <div className={`${styles.modalDivider} ${wizardStyles.divider}`} />
-            <div key={fuelSlipFormPage} className={`${styles.formModalScrollBody} ${wizardStyles.body}`} data-fuel-slip-scroll-body="true">
-              <section className={`${styles.fuelSlipWizardPanel} ${wizardStyles.panel}`}>
-                {FUEL_SLIP_PAGE_COPY[fuelSlipFormPage].help && (
-                  <div className={`${styles.fuelSlipWizardHeading} ${wizardStyles.panelHeading}`}>
-                    <p>{FUEL_SLIP_PAGE_COPY[fuelSlipFormPage].help}</p>
-                  </div>
-                )}
-                {costLedgerEntry && notice?.tone === 'error' ? <p className={styles.noticeError} role="alert">{notice.message}</p> : null}
-                {renderFuelSlipValidationNotice()}
+          ) : null}
 
-                {fuelSlipFormPage === 'confirm' && visibleFuelSlipExtractionWarnings.length ? (
-                  <div className={styles.warningBox}>
-                    {visibleFuelSlipExtractionWarnings.map((warning) => <p key={warning}>{warning}</p>)}
-                  </div>
-                ) : null}
-
-                {renderFuelSlipCurrentPage()}
-
-
-              </section>
-            </div>
-            <div className={`${styles.modalFooter} ${wizardStyles.footer}`}>
-              <button
-                type="button"
-                className={`${styles.secondaryButton} ${wizardStyles.secondaryAction}`}
-                onClick={handleFuelSlipFormBack}
-                disabled={isSaving || isUploadingFuelEvidence}
-              >
-                Back
-              </button>
-              {fuelSlipFormPage !== 'confirm' ? (
-                <button type="button" className={`${styles.primaryButton} ${wizardStyles.primaryAction}`} onClick={handleFuelSlipNextPage} disabled={isSaving || isUploadingFuelEvidence || (fuelSlipFormPage === 'extra' && !selectedFuelSlipAssetResolved)}>{optionalPageEmpty ? 'Skip' : 'Next'}</button>
-              ) : (
-                <button type="button" className={`${styles.primaryButton} ${wizardStyles.primaryAction}`} onClick={handleFuelSlipSaveClick} disabled={isSaving || isUploadingFuelEvidence}>{isSaving ? 'Saving...' : fuelSlipDraft.id ? 'Save changes' : 'Save fuel slip'}</button>
-              )}
-            </div>
-          </form>
-        </div>
+          {renderFuelSlipCurrentPage()}
+        </RecordingWizard>
       ) : null}
 
       {modalMode === 'create-storage' || modalMode === 'edit-storage' ? (

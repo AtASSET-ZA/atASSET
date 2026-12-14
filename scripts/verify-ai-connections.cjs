@@ -62,7 +62,7 @@ const evidence=path.join(root,'.next/ai-connection-validation');
   assert.ok((await page.$eval('#ai-connect-panel',e=>e.textContent)).includes('Copy address'));
   await page.screenshot({path:path.join(evidence,'owner-published-handover.png')});
   await render(base,true);
-  // The launcher must keep the Owner App Users dimensions, without compact overrides.
+  // Match the compact account tools heading and cards while preserving the shell and icon sizes.
   const sizing = await page.evaluate(() => {
    const title = document.querySelector('h1');
    const card = document.querySelector('[aria-label="AI connection actions"] button[aria-haspopup="dialog"]');
@@ -74,8 +74,8 @@ const evidence=path.join(root,'.next/ai-connection-validation');
    };
   });
   assert.equal(sizing.shell,1180);
-  assert.ok(Math.abs(sizing.title-57.6)<.1);
-  assert.ok(Math.abs(sizing.card-179.2)<.1);
+  assert.ok(Math.abs(sizing.title-50.4)<.1);
+  assert.ok(Math.abs(sizing.card-160)<.1);
   assert.ok(Math.abs(sizing.icon-76.8)<.1);
   await page.click('[aria-label="AI connection actions"] button[aria-haspopup="dialog"]');await page.waitForSelector('[role="dialog"]');
   assert.equal(await page.$$eval('#ai-connect-panel img', icons => icons.length), 3);

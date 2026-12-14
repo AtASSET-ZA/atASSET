@@ -152,6 +152,22 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
     const row=btn.parentElement,list=row.parentElement;
     return list.clientHeight===5*row.offsetHeight && list.scrollHeight>list.clientHeight;
   }));
+  await page.addStyleTag({path:path.join(root,'public/app-theme.css')});
+  await page.keyboard.press("Tab");
+  for (const name of ['One','Five']) {
+    const selector='button[title="'+name+'"]';
+    await page.focus(selector);
+    assert.ok(await page.$eval(selector,btn=>{
+      const style=getComputedStyle(btn);
+      return style.getPropertyValue('--action-hover-shadow').includes('inset') &&
+        parseFloat(style.getPropertyValue('--action-hover-outline-offset'))<=-2 &&
+        parseFloat(style.outlineOffset)<=-2;
+    }), 'Activity hover and focus stay inside the scrollable list');
+  }
+  assert.ok(await page.$eval('[aria-label="Actions for One"]',btn=>{
+    const panel=btn.parentElement.parentElement.parentElement,manual=panel.lastElementChild;
+    return manual.textContent==='Enter manually' && manual.offsetWidth>=panel.clientWidth*.9 && manual.offsetHeight>=44;
+  }));
   await page.click('[aria-label="Actions for One"]');
   await page.click('[aria-label="Edit One"]');
   await fill('[aria-label="Work choice name"]','Renamed work');

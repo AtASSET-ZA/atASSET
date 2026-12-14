@@ -1255,9 +1255,8 @@ function formatFuelSlipDate(value: string): string {
   return new Intl.DateTimeFormat('en-ZA', { day: 'numeric', month: 'short', year: 'numeric' }).format(date);
 }
 
-function fuelSlipTargetLabel(slip: FuelSlipRecord): string {
-  if (slip.targetType === 'storage_tank') return slip.storageName || 'Storage tank';
-  return slip.assetTitle || 'Asset';
+function fuelSlipTargetLabel(slip: FuelSlipRecord, fallback = fuelSlipTargetTypeLabel(slip)): string {
+  return (slip.targetType === 'storage_tank' ? slip.storageName : slip.assetTitle)?.trim() || fallback;
 }
 
 function fuelSlipStatusLabel(slip: FuelSlipRecord): string {
@@ -3941,8 +3940,8 @@ export default function FuelClient({
                             <div className={`${styles.fuelSlipManagerSecondaryGrid} ${styles.fuelSlipDetailGrid} ${detailLayout.detailsGrid}`}>
                               <div className={detailLayout.detailGroup}>
 <span>
-                                <small><FuelSlipDetailIcon kind="target" />Target type</small>
-                                <strong>{fuelSlipTargetTypeLabel(slip)}</strong>
+                                <small><FuelSlipDetailIcon kind="target" />{fuelSlipTargetTypeLabel(slip)}</small>
+                                <strong>{fuelSlipTargetLabel(slip, 'Not recorded')}</strong>
                               </span>
 <span>
                                 <small><FuelSlipDetailIcon kind="work" />Work use</small>

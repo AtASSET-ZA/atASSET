@@ -56,7 +56,7 @@ export function licenceTile(title:LicenceSection,status:LicenceStatus,recorded:b
       case 'Notes': return a.licenseNote?.trim() ? complete(a.licenseNote.trim()) : optional('Add a licence note');
       case 'Documents':
         if (context.queuedDocuments) return partial('Documents awaiting upload');
-        return context.documents ? complete(context.documents+(context.documents===1 ? ' document attached' : ' documents attached')) : optional(licenceCanRenew(status) ? 'No documents attached · Check renewal requirements' : 'Attach licence documents');
+        return context.documents ? complete(context.documents+(context.documents===1 ? ' document attached' : ' documents attached')) : optional(licenceCanRenew(status) ? 'Check renewal requirements' : 'Attach licence documents');
     }
   }
   const detail = summary();

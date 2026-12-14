@@ -45,7 +45,8 @@ export default function ShareLinkPasswordStep({ choice, onChoiceChange, password
     remove: 'Open without a password.',
   };
   return <div data-parts-password={partsAudience || undefined} className={`${layout.guideBody} ${styles.passwordSlide}`}>
-    <div className={`${layout.accessChoices} ${styles.passwordChoices}`} data-link-password-choices role="group" aria-label={partsAudience ? "Parts link password protection" : "Asset link password protection"}>
+    <div className={`${layout.accessChoices} ${styles.passwordChoices}`} data-link-password-choices
+      data-asset-password={partsAudience ? undefined : protectedLink ? 'protected' : 'pair'} role="group" aria-label={partsAudience ? "Parts link password protection" : "Asset link password protection"}>
       {choices.map(option => <button key={option} type="button" className={`${layout.accessChoice} ${option === 'set' ? layout.permissionsChoice : layout.viewChoice}`} disabled={disabled} aria-pressed={choice === option} onClick={() => {
         setShowPassword(false);
         onChoiceChange(option);
@@ -53,6 +54,7 @@ export default function ShareLinkPasswordStep({ choice, onChoiceChange, password
         <span className={layout.choiceIcon}><PasswordIcon lock={option === 'keep' || option === 'set'} /></span>
         <strong className={layout.choiceTitle}>{protectedLink && option === 'set' ? 'Change password' : options[option].title}</strong>
         <span className={layout.choiceDescription}>{partsAudience ? partsDescriptions[option] : options[option].description}</span>
+        {!partsAudience && choice !== option && <span aria-hidden="true" className={layout.choiceChevron} />}
         {choice === option && <svg className={styles.selectedMark} aria-hidden="true" viewBox="0 0 24 24">
           <circle cx="12" cy="12" r="11" fill="currentColor"/>
           <path d="m7 12 3.5 3.5L17 9" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>

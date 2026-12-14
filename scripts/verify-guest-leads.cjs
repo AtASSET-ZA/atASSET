@@ -148,10 +148,17 @@ export default function Validation(){
    assert.notEqual(await page.evaluate(()=>getComputedStyle(document.body).overflowY),'hidden');
   }
   const historyWrites=()=>requests.filter(r=>r.path==='/api/asset-share-links/history'&&r.method==='PATCH').map(r=>JSON.parse(r.data));
+  const chooseAccess=async label=>{
+   const dialogWidth=()=>page.$eval('[data-asset-link-dialog]',el=>el.getBoundingClientRect().width);
+   await page.waitForSelector('[data-access-start]',{visible:true});
+   const settingsWidth=await dialogWidth();
+   await click(label);
+   await page.waitForSelector('[data-link-password-choices]',{visible:true});
+   assert.ok(Math.abs(settingsWidth-await dialogWidth())<1,'Password and access dialogs have the same width');
+  };
   const edit=async(protectedLink=false)=>{
    await click(protectedLink?'edit protected link':'edit link');
-   await page.waitForSelector('[data-access-start]',{visible:true});
-   await click('Allow updating');
+   await chooseAccess('Allow updating');
   };
   const saveButton='[data-access-footer] button:last-child';
   const passwordInput='input[autocomplete="new-password"]';
@@ -178,7 +185,7 @@ export default function Validation(){
   await edit(true);
   for(const width of [390,1024,1440,1920]) {
     await page.setViewport({width,height:900});
-    const overflowing=await page.$$eval('[data-link-password-choices] button > :is(strong,span:last-child)',nodes=>nodes.filter(node=>{
+    const overflowing=await page.$$eval('[data-link-password-choices] button > :is(strong,strong + span)',nodes=>nodes.filter(node=>{
       const range=document.createRange();
       range.selectNodeContents(node);
       return range.getClientRects().length!==1 || range.getBoundingClientRect().right>node.parentElement.getBoundingClientRect().right;
@@ -206,8 +213,8 @@ export default function Validation(){
   await page.screenshot({path:path.join(output,'send-link-options.png')});
   await click('Copy link');
   await page.waitForFunction(()=>document.body.textContent.includes('Who will receive this link?'));
-  await click('Finance & accounting');await click('Accountant');await page.click('[aria-label="View only"]');
-  await page.waitForSelector('[data-link-password-choices]');
+  await click('Finance & accounting');await click('Accountant');
+  await chooseAccess('View only');
   await click('Continue');
   await page.waitForSelector('dialog[open] textarea');
   await click('Continue');

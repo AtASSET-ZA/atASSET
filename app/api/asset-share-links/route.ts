@@ -54,6 +54,7 @@ export async function DELETE(request: NextRequest) {
   let token: unknown;
   try { token = (await request.json())?.token; } catch { /* invalid body */ }
   if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token)) return respond({ error: 'Invalid link.' }, 400);
-  await revokeAssetShareLink(userId, token);
-  return respond({ ok: true });
+  const revokedAt = await revokeAssetShareLink(userId, token);
+  if (!revokedAt) return respond({ error: 'This link is no longer active.' }, 409);
+  return respond({ ok: true, revokedAt });
 }

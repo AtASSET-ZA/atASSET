@@ -117,7 +117,7 @@ test('migration can be repeated without changing existing account usage',async()
  }finally{await x.pg.close();}
 });
 
-test('History deletion is owner-only, requires revocation and keeps the revoked link record',async()=>{
+test('History restore and deletion are owner-only and deletion permanently blocks restoration',async()=>{
  const {NextRequest}=require('next/server');const pg=new PGlite();
  const active='a'.repeat(43),revoked='r'.repeat(43),foreign='f'.repeat(43),assetId='10000000-0000-4000-8000-000000000001';
  let session={user:{id:'owner'}};let allowed=true;
@@ -135,8 +135,38 @@ test('History deletion is owner-only, requires revocation and keeps the revoked 
    '../../../../lib/db':{getDb:()=>pg},
    '../../../../lib/asset-share-snapshot':{parseShareAssetIds:ids=>ids},
    '../../../../lib/business-network-api':{requireBusinessOrigin:r=>{if(r.headers.get('origin')!=='https://aim4price.com')throw Error('Origin');},businessBody:r=>r.json()},
-   '../../../../lib/asset-share-links':{hashAssetSharePassword:async value=>value?`test-hash:${value}`:null},
+   '../../../../lib/asset-share-links':load('lib/asset-share-links.ts',{
+     './shared-market-assessment':{},'./asset-groups':{},'./asset-share-snapshot':{},'./asset-register-db':{},'./db':{getDb:()=>pg},
+   }),
   });
+  await pg.exec(`ALTER TABLE asset_share_links ADD disposed boolean DEFAULT false, ADD selection_key text;
+   CREATE TABLE business_network_requests(live_share_token text, revoked_at timestamptz);
+   CREATE UNIQUE INDEX active_links ON asset_share_links(user_id,selection_key) WHERE revoked_at IS NULL;
+   CREATE TABLE asset_register_items(id uuid,user_id text,lifecycle_state text);
+   CREATE TABLE asset_groups(id uuid,user_id text);
+   CREATE TABLE asset_group_members(group_id uuid,asset_id uuid);
+   UPDATE asset_share_links SET password_hash='protected', selection_key='same';
+   INSERT INTO asset_register_items VALUES('${assetId}','owner','active');`);
+  const timestamp=async token=>(await pg.query('SELECT revoked_at FROM asset_share_links WHERE token=$1',[token])).rows[0].revoked_at;
+  const restore=async(token,revokedAt,origin='https://aim4price.com')=>route.POST(new NextRequest('https://aim4price.com/api/asset-share-links/history',{
+   method:'POST',headers:{origin},body:JSON.stringify({token,revokedAt:revokedAt||await timestamp(token)})}));
+  const original=await timestamp(revoked);
+  assert.equal((await restore(revoked,original,'https://other.test')).status,400);
+  assert.equal((await restore(revoked)).status,409,'active replacement');
+  await pg.exec('UPDATE asset_share_links SET selection_key=token');
+  assert.equal((await restore(revoked,new Date(0))).status,409,'stale revocation');
+  assert.equal((await restore(foreign)).status,409);
+  await pg.exec("UPDATE asset_register_items SET lifecycle_state='disposed'");
+  assert.equal((await restore(revoked)).status,409);
+  await pg.exec("UPDATE asset_register_items SET lifecycle_state='active'");
+  await pg.query('INSERT INTO business_network_requests VALUES($1,now())',[revoked]);
+  assert.equal((await restore(revoked)).status,409,'revoked enquiry');
+  await pg.exec('DELETE FROM business_network_requests');
+  assert.equal((await restore(revoked)).status,200);
+  assert.equal(await timestamp(revoked),null);
+  assert.equal((await pg.query('SELECT password_hash FROM asset_share_links WHERE token=$1',[revoked])).rows[0].password_hash,'protected');
+  assert.equal((await restore(revoked,original)).status,409);
+  await pg.query('UPDATE asset_share_links SET revoked_at=now() WHERE token=$1',[revoked]);
   const remove=(token,origin='https://aim4price.com')=>route.DELETE(new NextRequest('https://aim4price.com/api/asset-share-links/history',{method:'DELETE',headers:{origin,'content-type':'application/json'},body:JSON.stringify({token})}));
   session=null;assert.equal((await remove(revoked)).status,403);session={user:{id:'owner'}};
   allowed=false;assert.equal((await remove(revoked)).status,403);allowed=true;
@@ -144,6 +174,7 @@ test('History deletion is owner-only, requires revocation and keeps the revoked 
   assert.equal((await remove(active)).status,409);assert.equal((await remove(foreign)).status,409);
   assert.equal((await remove('bad')).status,400);
   assert.equal((await remove(revoked)).status,200);assert.equal((await remove(revoked)).status,200);
+  assert.equal((await restore(revoked)).status,409,'deleted link');
   const rows=(await pg.query('SELECT * FROM asset_share_links ORDER BY token')).rows;
   assert.equal(rows.length,3);assert.ok(rows.find(r=>r.token===revoked).revoked_at);assert.ok(rows.find(r=>r.token===revoked).history_deleted_at);
   assert.equal(rows.find(r=>r.token===foreign).history_deleted_at,null);

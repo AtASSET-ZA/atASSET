@@ -122,18 +122,14 @@
   .panel[data-paged-links] .actions > *, .panel[data-paged-links] footer button { font-size:.75rem; padding-inline:.25rem; }
 }
 @media(max-height:500px) {
-  .panel[data-paged-links] .intro { display:none; }
-  .panel[data-paged-links] footer { margin-top:.25rem; padding-top:.25rem; }
-  .panel[data-paged-links] .row.row { padding:.35rem .5rem; gap:.25rem; }
-  .panel[data-paged-links] .details { row-gap:0; }
-}
-@media(max-height:500px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .panel[data-paged-links] .intro { display:none; }
+  :global(:where(html:not(:has([data-website-canvas])))) .panel[data-paged-links] footer { margin-top:.25rem; padding-top:.25rem; }
+  :global(:where(html:not(:has([data-website-canvas])))) .panel[data-paged-links] .row.row { padding:.35rem .5rem; gap:.25rem; }
+  :global(:where(html:not(:has([data-website-canvas])))) .panel[data-paged-links] .details { row-gap:0; }
   @container history (28rem <= width <= 52rem) {
-    .panel[data-paged-links] .details { grid-area:1 / 1 / 3 / 2; }
-    .panel[data-paged-links] .actions { grid-area:2 / 2; }
-    .panel[data-paged-links] .status { justify-self:end; }
+    :global(:where(html:not(:has([data-website-canvas])))) .panel[data-paged-links] .details { grid-area:1 / 1 / 3 / 2; }
+    :global(:where(html:not(:has([data-website-canvas])))) .panel[data-paged-links] .actions { grid-area:2 / 2; }
+    :global(:where(html:not(:has([data-website-canvas])))) .panel[data-paged-links] .status { justify-self:end; }
   }
-}
-@media(max-height:500px) {
-  .panel[data-paged-links] .notice { margin:0; font-size:.8rem; }
+  :global(:where(html:not(:has([data-website-canvas])))) .panel[data-paged-links] .notice { margin:0; font-size:.8rem; }
 }

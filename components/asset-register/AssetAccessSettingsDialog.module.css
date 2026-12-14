@@ -460,11 +460,11 @@
 }
 
 @media (max-height:500px) {
-  .dialog:has([data-paged-links]) {
+  :global(:where(html:not(:has([data-website-canvas])))) .dialog:has([data-paged-links]) {
     --share-block-inset:.4rem;
     --share-heading-size:1.15rem;
     --share-section-gap:.25rem;
     --share-text-size:.85rem;
   }
-  .dialog.dialog .body.body.body:has(> [data-paged-links]) { max-height:none !important; padding-block:.25rem !important; }
+  :global(:where(html:not(:has([data-website-canvas])))) .dialog.dialog .body.body.body:has(> [data-paged-links]) { max-height:none !important; padding-block:.25rem !important; }
 }

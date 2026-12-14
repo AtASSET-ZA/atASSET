@@ -780,10 +780,64 @@
   margin-top: 0.65rem;
 }
 
+.pinForm { container-type: inline-size; }
 .pinGrid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.7rem;
+  gap: 1.25rem;
+}
+.pinField { display: grid; gap: .55rem; font-weight: 750; }
+.pinInput { position: relative; }
+.pinInput input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 3.1rem;
+  padding: .7rem 3rem .7rem 1rem;
+  border: 1px solid var(--app-line-strong, #b9d6c8);
+  border-radius: .8rem;
+  background: var(--app-success-soft, #edf5f0);
+  color: var(--app-text, #173e33);
+  font: inherit;
+  font-weight: 600;
+}
+.pinInput input::placeholder { color: var(--app-muted, #536b60); opacity: 1; font-weight: 500; }
+.pinInput button, .pinStatus button {
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+  min-height: 44px;
+}
+.pinInput button {
+  position: absolute;
+  inset: 0 .2rem 0 auto;
+  width: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: .7rem;
+}
+.pinInput svg { width: 1.4rem; height: 1.4rem; }
+.pinForm :is(input, button):focus-visible { outline: 2px solid var(--app-accent, #197454); outline-offset: 2px; }
+.pinFooter, .pinStatus, .pinActions { display: flex; align-items: center; gap: .75rem; }
+.pinFooter {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-top: 1.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--app-line, #dce6df);
+}
+.pinStatus { font-size: .9375rem; font-weight: 600; }
+.pinStatus button { color: var(--app-danger, #9c2727); padding: 0; display: flex; align-items: center; gap: .75rem; }
+.pinStatus button::before { content: ""; height: 1.15rem; border-left: 1px solid var(--app-line-strong, #bdccc5); }
+.pinStatus button:hover { text-decoration: underline; }
+.pinActions { margin-left: auto; }
+.pinActions button { min-height: 3rem; padding-inline: 1.35rem; }
+.pinActions .ghostButton { background: var(--app-surface, white); color: var(--app-text, #154633); border-color: var(--app-line-strong, #8aa79a); }
+@container (max-width: 31rem) {
+  .pinGrid { grid-template-columns: 1fr; gap: .875rem; }
+  .pinActions { width: 100%; }
+  .pinActions button { flex: 1; padding-inline: .5rem; }
 }
 
 .inlineActions {
@@ -2612,8 +2666,7 @@
   margin-top: 1rem;
 }
 
-.accountActionIntro,
-.pinModalStatus {
+.accountActionIntro {
   min-width: 0;
   display: grid;
   gap: 0.35rem;
@@ -2625,8 +2678,7 @@
   box-shadow: inset 0 1px 0 var(--app-shadow-colour, rgba(255, 255, 255, 0.9));
 }
 
-.accountActionIntro strong,
-.pinModalStatus strong {
+.accountActionIntro strong {
   min-width: 0;
   overflow-wrap: anywhere;
   color: var(--app-text, #17362c);
@@ -2636,22 +2688,7 @@
   letter-spacing: -0.03em;
 }
 
-.pinModalStatus strong {
-  font-size: clamp(1.8rem, calc(var(--website-design-vw) * 3), 2.35rem);
-  line-height: 1;
-  letter-spacing: -0.055em;
-}
-
-.pinModalStatus span {
-  color: var(--app-muted, #7a8792);
-  font-size: 0.74rem;
-  font-weight: 780;
-  letter-spacing: 0.045em;
-  text-transform: uppercase;
-}
-
-.accountActionIntro p,
-.pinModalStatus p {
+.accountActionIntro p {
   margin: 0;
   color: var(--app-muted, #667586);
   font-size: 0.86rem;
@@ -3180,7 +3217,6 @@
   margin-top: 0.25rem;
 }
 
-.scanPinModalCard .pinModalStatus,
 .deleteAccountModalCard .confirmBox {
   margin-top: 0;
   border-radius: 1rem;

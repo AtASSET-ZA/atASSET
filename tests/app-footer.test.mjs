@@ -16,7 +16,7 @@ test('footer links match the signed-in account type', () => {
 });
 
 test('footer uses concise copy without decorative pills', () => {
-  assert.match(footer, /Asset Intelligence, Management &amp; Pricing/);
+  assert.match(footer, /Asset Management, Valuation &amp; Cost Control/);
   assert.match(footer, /One secure place to value, manage and share information for South African/);
   assert.match(footer, /machinery, vehicles, equipment and property/);
   assert.doesNotMatch(footer, /brandEyebrow|trustRow|Owner-controlled records|Permission-based collaboration/);
@@ -25,6 +25,7 @@ test('footer uses concise copy without decorative pills', () => {
 
 test('footer remains responsive and accessible', () => {
   assert.match(footer, /aria-label=\{isExpanded \? 'Collapse footer' : 'Open footer'\}/);
+  assert.ok(footer.includes("data-tooltip={isExpanded ? 'Close more' : 'View more'}"));
   assert.match(footer, /aria-expanded=\{isExpanded\}/);
   assert.match(styles, /@media \(max-width: 720px\)/);
   assert.match(styles, /@media \(prefers-reduced-motion: reduce\)/);

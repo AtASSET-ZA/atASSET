@@ -14,9 +14,20 @@ const compile=file=>ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOpt
   await page.addScriptTag({path:process.cwd()+'/node_modules/react/umd/react.development.js'});
   await page.addScriptTag({path:process.cwd()+'/node_modules/react-dom/umd/react-dom.development.js'});
   await page.addScriptTag({content:`window.modalPresence=(()=>{const exports={};${compile('lib/modal-presence.ts')}return exports;})();
-   (()=>{const exports={};const require=name=>name==='react'?React:name==='next/navigation'?{usePathname:()=>'/asset-register'}:name==='next/link'?{default:({children,...props})=>React.createElement('a',props,children)}:name.includes('header-session-cache')?{readCachedHeaderSession:()=>null,refreshCachedHeaderSession:async()=>null}:name.includes('modal-presence')?window.modalPresence:{default:new Proxy({},{get:(_,key)=>key})};${compile('components/AppFooter.tsx')}
-   ReactDOM.createRoot(document.querySelector('#footer-root')).render(React.createElement(exports.default));})();`});
+   (()=>{const exports={};const require=name=>name==='react'?React:name==='next/navigation'?{usePathname:()=>window.footerPath}:name==='next/link'?{default:({children,...props})=>React.createElement('a',props,children)}:name.includes('header-session-cache')?{readCachedHeaderSession:()=>null,refreshCachedHeaderSession:async()=>null}:name.includes('modal-presence')?window.modalPresence:{default:new Proxy({},{get:(_,key)=>key})};${compile('components/AppFooter.tsx')}
+   const root=ReactDOM.createRoot(document.querySelector('#footer-root'));
+   window.visitFooter=path=>{window.footerPath=path;root.render(React.createElement(exports.default));};
+   window.visitFooter('/asset-register');})();`});
   await page.waitForSelector('.footerToggle');
+  for(const path of ['/', '/workspace', '/about-us', '/account', '/contact-us', '/asset-register']){
+    const expanded=['/', '/about-us', '/contact-us'].includes(path);
+    await page.evaluate(path=>window.visitFooter(path),path);
+    await page.waitForFunction(expanded=>{
+      const button=document.querySelector('.footerToggle');
+      return button.getAttribute('aria-expanded')===String(expanded) &&
+        button.dataset.tooltip===(expanded?'Close more':'View more');
+    },{},expanded);
+  }
   const blocked=()=>page.$eval('.footer',el=>el.hasAttribute('inert')&&getComputedStyle(el).visibility==='hidden'&&getComputedStyle(el).pointerEvents==='none');
   const waitBlocked=async expected=>{await page.waitForFunction(expected=>{const el=document.querySelector('.footer');return (el.hasAttribute('inert')&&getComputedStyle(el).visibility==='hidden')===expected;},{},expected);assert.equal(await blocked(),expected);};
   const open=async(type,host='page')=>page.evaluate(({type,host})=>{
@@ -52,6 +63,10 @@ const compile=file=>ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOpt
   await page.click('.footerToggle');await page.waitForFunction(()=>document.querySelector('.footerToggle').getAttribute('aria-expanded')==='true');
   await open('dialog');await waitBlocked(true);await page.evaluate(()=>document.getElementById('fixture').remove());await waitBlocked(false);
   assert.equal(await page.$eval('.footerToggle',el=>el.getAttribute('aria-expanded')),'true','Footer state survives modal dismissal');
+  assert.equal(await page.$eval('.footerToggle',el=>el.dataset.tooltip),'Close more');
+  await page.focus('.footerToggle');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(()=>document.querySelector('.footerToggle').dataset.tooltip==='View more');
   assert.deepEqual(errors,[]);console.log('PASS footer layering: real component, desktop/mobile, hit targets, keyboard, portals, nested/hidden/native dialogs and restoration');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

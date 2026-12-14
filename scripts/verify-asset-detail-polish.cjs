@@ -77,6 +77,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
   const Panel=require('components/asset-register/AssetPhotoPanel').default;
   const fixture=document.createElement('div');
   fixture.id='photo-fixture';
+  fixture.className=s.assetCardExpanded;
   document.body.prepend(fixture);
   const details=document.querySelector('[class*="assetDetailsPanel"]').innerHTML;
   function Card(){
@@ -105,6 +106,13 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.setViewport({width:390,height:900});
  await page.waitForSelector('#gallery',{visible:true});
  await page.waitForSelector(toggle,{hidden:true});
+ // A zoomed website keeps a desktop canvas even in a narrow viewport.
+ await page.$eval('#photo-fixture',node=>{
+  node.setAttribute('data-website-canvas','');
+  node.style.width='1280px';
+ });
+ await page.waitForSelector(toggle,{visible:true});
+ await page.waitForSelector('#gallery',{hidden:true});
  await page.setViewport({width:1280,height:900});
  await page.focus(toggle);
  await page.keyboard.press('Enter');

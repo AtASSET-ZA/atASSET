@@ -42009,7 +42009,11 @@ button.documentOpenLink {
 
 /* The status column shares the height of three standard facts. Extra
    identifiers and custom fields may wrap without truncating their values. */
-@media (min-width: 861px) {
+.assetCardExpanded { container: register-card / inline-size; }
+@media (max-width: 860px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .assetCardExpanded { container-name: none; }
+}
+@container register-card (min-width: 42rem) {
   @container register-facts (min-width: 56rem) {
     .assetBody[data-photos-collapsed="true"] .assetDetailsGrid {
       grid-template-columns: minmax(0, 1fr) 26%;

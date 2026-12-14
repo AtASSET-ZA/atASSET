@@ -197,7 +197,7 @@ button.priceRow:focus-visible { outline:2px solid var(--app-accent,#197458); out
 .photoPanel { display: grid; min-width: 0; position: relative; }
 .photoToggle, .photoSymbol { display: none; }
 
-@media (min-width: 861px) {
+@container register-card (min-width: 42rem) {
   .body.body[data-photos-collapsed] {
     grid-template-columns: calc(45% - 1.35rem) minmax(0, 1fr);
     column-gap: 3rem;

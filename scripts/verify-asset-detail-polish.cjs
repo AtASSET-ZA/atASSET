@@ -43,6 +43,7 @@ function add(file){
 }
 
 
+add('components/asset-register/AssetPhotoPanel');
 add('components/asset-register/AssetMarketDetail');
 add('components/leads/SharedAssetFacts');
 add('components/asset-register/AssetDetailIcon');
@@ -71,6 +72,53 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
   await page.screenshot({path:'/tmp/asset-polish-'+width+'.png'});
  }
  await page.evaluate(()=>document.fonts.ready);
+ await page.setViewport({width:1280,height:900});
+ await page.evaluate(()=>{
+  const Panel=require('components/asset-register/AssetPhotoPanel').default;
+  const fixture=document.createElement('div');
+  fixture.id='photo-fixture';
+  fixture.className=s.assetCardExpanded;
+  document.body.prepend(fixture);
+  const details=document.querySelector('[class*="assetDetailsPanel"]').innerHTML;
+  function Card(){
+   const [collapsed,setCollapsed]=React.useState(false);
+   return h('div',{className:s.assetBody+' '+c.body,'data-photos-collapsed':collapsed},
+    h(Panel,{collapsed,onToggle:()=>setCollapsed(!collapsed),galleryId:'gallery',galleryClassName:s.previewWrap},
+     h('button',{id:'selected-photo'},'Photo 2')),
+    h('div',{className:s.assetDetailsPanel+' '+c.details,dangerouslySetInnerHTML:{__html:details}}));
+  }
+  ReactDOM.createRoot(fixture).render(h(Card));
+ });
+ const toggle='#photo-fixture [aria-controls="gallery"]';
+ await page.waitForSelector(toggle);
+ await page.evaluate(()=>window.selectedPhoto=document.querySelector('#selected-photo'));
+ await page.click(toggle);
+ await page.waitForSelector('#gallery',{hidden:true});
+ await page.$eval('#photo-fixture',node=>Promise.all(node.getAnimations({subtree:true}).map(animation=>animation.finished)));
+ assert.equal(await page.$eval(toggle,b=>b.getAttribute('aria-expanded')),'false');
+ assert(await page.$eval('#photo-fixture',node=>{
+  const facts=node.querySelector('[class*="assetPrimaryDetails"]');
+  const status=node.querySelector('[class*="assetStatusDetails"]');
+  const cells=[...facts.children].map(cell=>cell.getBoundingClientRect());
+  return cells[3].left>=cells[0].right && cells[3].top===cells[0].top &&
+   Math.abs(status.offsetHeight-facts.offsetHeight)<=1 && node.scrollWidth<=node.clientWidth;
+ }),'collapsed fact columns and status alignment');
+ await page.setViewport({width:390,height:900});
+ await page.waitForSelector('#gallery',{visible:true});
+ await page.waitForSelector(toggle,{hidden:true});
+ // A zoomed website keeps a desktop canvas even in a narrow viewport.
+ await page.$eval('#photo-fixture',node=>{
+  node.setAttribute('data-website-canvas','');
+  node.style.width='1280px';
+ });
+ await page.waitForSelector(toggle,{visible:true});
+ await page.waitForSelector('#gallery',{hidden:true});
+ await page.setViewport({width:1280,height:900});
+ await page.focus(toggle);
+ await page.keyboard.press('Enter');
+ await page.waitForSelector('#gallery',{visible:true});
+ assert(await page.evaluate(()=>window.selectedPhoto===document.querySelector('#selected-photo')));
+ await page.evaluate(()=>document.querySelector('#photo-fixture').remove());
  // Exercise the panel's available width independently of the browser width.
  await page.setViewport({width:1440,height:1000});
  for(const width of [750,570,540,530,480,390,320,260]) {
@@ -163,6 +211,6 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  }
  await page.evaluate(()=>window.renderShared('/api/asset-share-links/empty',false,false));
  await page.waitForFunction(()=>!document.querySelector('[class*="priceRow"]'));
- console.log('PASS: native and canvas layouts, 24 panel width/zoom combinations, identifier visibility, calculation action, stale value status, and signed-in and external share pricing, layout and permissions.');
+ console.log('PASS: photo folding and keyboard restore, native and canvas layouts, 24 panel width/zoom combinations, identifier visibility, calculation action, stale value status, and signed-in and external share pricing, layout and permissions.');
  } finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -35,6 +35,7 @@ import AssetPickerDetail from '../../components/AssetPickerDetail';
 
 import { automaticValuationPending, automaticValuationLabel, AUTOMATIC_VALUATION_NOTICE } from '../../lib/automatic-valuation-status';
 import AssetDetailIcon from '../../components/asset-register/AssetDetailIcon';
+import AssetPhotoPanel from '../../components/asset-register/AssetPhotoPanel';
 import AssetMarketDetail from '../../components/asset-register/AssetMarketDetail';
 import AssetContextFields, { readContextAnswers } from '../../components/asset-register/AssetContextFields';
 import PropertyAreaField from '../../components/asset-register/PropertyAreaField';
@@ -5996,6 +5997,7 @@ export default function AssetRegisterClient({
   const [vaultDocumentsLoadingByAssetId, setVaultDocumentsLoadingByAssetId] = useState<Record<string, boolean>>({});
   const vaultLoadSequence = useRef<Record<string,number>>({});
   const [vaultDocumentsErrorByAssetId, setVaultDocumentsErrorByAssetId] = useState<Record<string, string>>({});
+  const [photosCollapsed, setPhotosCollapsed] = useState(false);
   const [expandedAssetId, setExpandedAssetId] = useState<string | null>(null);
   const [detailPhotoIndexByAsset, setDetailPhotoIndexByAsset] = useState<Record<string, number>>({});
   const [editorPhotoUrl, setEditorPhotoUrl] = useState<string | null>(null);
@@ -16697,7 +16699,7 @@ export default function AssetRegisterClient({
                         </div>
 
                         {isExpanded ? (
-                          <div className={`${styles.assetBody} ${cardLayout.body}`} id={`asset-panel-${asset.id}`}>
+                          <div className={`${styles.assetBody} ${cardLayout.body}`} id={`asset-panel-${asset.id}`} data-photos-collapsed={photosCollapsed}>
                             {(() => {
                               const detailPhotos = getDetailPhotos(asset);
                               const detailPhotoIndex = getDetailPhotoIndex(asset);
@@ -16747,7 +16749,12 @@ export default function AssetRegisterClient({
 
                               return (
                                 <>
-                                  <div className={`${styles.previewWrap} ${cardLayout.gallery}`}>
+                                  <AssetPhotoPanel
+                                    galleryId={`asset-gallery-${asset.id}`}
+                                    galleryClassName={styles.previewWrap}
+                                    collapsed={photosCollapsed}
+                                    onToggle={() => setPhotosCollapsed(current => !current)}
+                                  >
                                     <input
                                       id={mediaInputId(asset.id, 'photo')}
                                       type="file"
@@ -16883,7 +16890,7 @@ export default function AssetRegisterClient({
                                         })}
                                       </div>
                                     ) : null}
-                                  </div>
+                                  </AssetPhotoPanel>
 
                                   <div className={`${styles.assetDetailsPanel} ${cardLayout.details}`}>
                                     <div className={`${styles.assetDetailsGrid} ${cardLayout.statusFacts}`}>

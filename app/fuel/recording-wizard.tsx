@@ -26,7 +26,7 @@ export function RecordingWizard({
   const [footer, setFooter] = useState<HTMLDivElement | null>(null);
   const isSlipSummary = step === 'confirm';
   return (
-    <div className={`${styles.fuelSlipFlowBackdrop} ${wizardStyles.overlay} ${styles.accountFuelBackdrop}`} data-website-overlay data-page-scroll-lock={isSlipSummary || undefined}>
+    <div className={`${styles.fuelSlipFlowBackdrop} ${wizardStyles.overlay} ${styles.accountFuelBackdrop}`} data-website-overlay data-page-scroll-lock data-fuel-recording>
       <form ref={formRef} data-activity-step={step === 'activity' ? true : undefined} data-recording-step={step}
         className={`${styles.formModal} ${styles.costFormModal} ${styles.fuelSlipCostFormModal} ${styles.fuelSlipWizardModal} ${styles.manualFuelSlipModal} ${wizardStyles.dialog} ${styles.accountFuelModal} ${accountStyles.modalTheme}`}
         onSubmit={onSubmit ?? (event => event.preventDefault())}

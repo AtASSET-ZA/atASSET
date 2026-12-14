@@ -1725,7 +1725,7 @@ function AssetFuelChooser({ quickLaunchAsset, storages, pastFuel, choosingStorag
   const tanks = storages.filter(storage => storage.publicFuelStorageCode?.trim());
   return (
     <div className={`${choiceStyles.page} ${choiceStyles.modalBackdrop} ${choiceStyles.maintenanceChoiceBackdrop}`}
-      data-website-overlay style={{ zIndex: 26000 }} role="dialog" aria-modal="true" aria-labelledby="asset-add-fuel-title"
+      data-fuel-recording data-website-overlay style={{ zIndex: 26000 }} role="dialog" aria-modal="true" aria-labelledby="asset-add-fuel-title"
       ref={node => { dialog.current = node; }} tabIndex={-1}>
       <section className={`${choiceStyles.formModal} ${choiceStyles.maintenanceStepModal} ${choiceStyles.schedulingDialog}`}>
         <header className={choiceStyles.modalHeader}>
@@ -4009,7 +4009,7 @@ export default function FuelClient({
   return (
     <>
       {costLedgerEntry && !modalMode ? (
-        <div className={`${styles.fuelSlipFlowBackdrop} ${wizardStyles.overlay} ${styles.accountFuelBackdrop}`} data-website-overlay>
+        <div className={`${styles.fuelSlipFlowBackdrop} ${wizardStyles.overlay} ${styles.accountFuelBackdrop}`} data-fuel-recording data-website-overlay>
           <div className={`${styles.formModal} ${wizardStyles.dialog} ${accountStyles.modalTheme}`} role="dialog" aria-modal="true" aria-label="Open fuel slip">
             <div className={wizardStyles.header}><h2>Fuel slip</h2><button type="button" className={accountStyles.modalCloseButton} onClick={costLedgerEntry.onClose} aria-label="Close" data-modal-close="true">×</button></div>
             <div className={wizardStyles.body}><p role={notice?.tone === 'error' ? 'alert' : 'status'}>{notice?.message || 'Loading fuel slip…'}</p></div>
@@ -4467,7 +4467,7 @@ export default function FuelClient({
       ) : null}
 
       {modalMode === 'fuel-slip-menu' ? (
-        <div className={`${styles.fuelSlipFlowBackdrop} ${styles.accountFuelBackdrop}`} data-website-overlay role="dialog" aria-modal="true" aria-label="Fuel slips">
+        <div className={`${styles.fuelSlipFlowBackdrop} ${styles.accountFuelBackdrop}`} data-fuel-recording data-website-overlay role="dialog" aria-modal="true" aria-label="Fuel slips">
           <div
             className={`${styles.downloadModal} ${styles.sourceChoiceModal} ${styles.fuelSlipChoiceModal} ${styles.fuelSlipMenuModal} ${styles.accountFuelModal} ${accountStyles.modalTheme}`}
             data-fuel-slip-choice-modal="menu"
@@ -4736,7 +4736,7 @@ export default function FuelClient({
       ) : null}
 
       {modalMode === 'fuel-slip' && (fuelSlipFlow === 'target-manual' || fuelSlipFlow === 'target-automatic') ? (
-        <div className={`${styles.fuelSlipFlowBackdrop} ${styles.accountFuelBackdrop}`} data-website-overlay>
+        <div className={`${styles.fuelSlipFlowBackdrop} ${styles.accountFuelBackdrop}`} data-fuel-recording data-website-overlay>
           <SavedAssetPicker className={`${styles.assetModal} ${styles.accountFuelModal} ${accountStyles.modalTheme}`}
             titleId="fuel-slip-target-title" title={fuelSlipTargetPickerTitle}
             description="Select an included asset or the storage tank this fuel slip belongs to."
@@ -4791,7 +4791,7 @@ export default function FuelClient({
 
       {captureAllowance.blocked ? <CaptureAllowanceModal endpoint={allowanceEndpoint} ledger="Fuel" onClose={() => closeFuelSlipFlow()} /> : null}
       {modalMode === 'fuel-slip' && fuelSlipFlow === 'upload' && !captureAllowance.blocked ? (
-        <div className={`${styles.fuelSlipFlowBackdrop} ${styles.accountFuelBackdrop} ${wizardStyles.overlay}`} data-website-overlay role="dialog" aria-modal="true" aria-labelledby="fuel-slip-upload-title">
+        <div className={`${styles.fuelSlipFlowBackdrop} ${styles.accountFuelBackdrop} ${wizardStyles.overlay}`} data-fuel-recording data-website-overlay role="dialog" aria-modal="true" aria-labelledby="fuel-slip-upload-title">
           <div className={`${styles.formModal} ${styles.costUploadModal} ${styles.accountFuelModal} ${accountStyles.modalTheme} ${wizardStyles.dialog} ${captureAttachmentStyles.dialog}`}>
             <div className={`${styles.modalHeader} ${wizardStyles.header} ${captureAttachmentStyles.header}`}>
               <div>
@@ -4902,7 +4902,7 @@ export default function FuelClient({
       ) : null}
 
       {modalMode === 'create-storage' || modalMode === 'edit-storage' ? (
-        <div className={`${styles.modalOverlay} ${styles.accountFuelBackdrop} ${styles.storageEditorBackdrop}`} data-website-overlay role="dialog" aria-modal="true" aria-labelledby="storage-editor-title" aria-describedby="storage-editor-description">
+        <div className={`${styles.modalOverlay} ${styles.accountFuelBackdrop} ${styles.storageEditorBackdrop}`} data-fuel-recording data-website-overlay role="dialog" aria-modal="true" aria-labelledby="storage-editor-title" aria-describedby="storage-editor-description">
           <form className={`${styles.modalCard} ${styles.accountFuelModal} ${styles.storageEditor} ${styles.tankEditor} ${accountStyles.modalTheme}`} onSubmit={handleStorageSubmit}>
             <div className={styles.modalHeader}>
               <div>
@@ -4999,7 +4999,7 @@ export default function FuelClient({
       ) : null}
 
       {modalMode === 'pin' && selectedStorage ? (
-        <div className={`${styles.modalOverlay} ${styles.accountFuelBackdrop}`} data-website-overlay role="dialog" aria-modal="true">
+        <div className={`${styles.modalOverlay} ${styles.accountFuelBackdrop}`} data-fuel-recording data-website-overlay role="dialog" aria-modal="true">
           <form className={`${styles.modalCardSmall} ${styles.accountFuelModal} ${accountStyles.modalTheme}`} onSubmit={handlePinSubmit}>
             <div className={styles.modalHeader}>
               <div>

@@ -1,5 +1,8 @@
 import styles from "./page.module.css";
 export type QuickActionIconName =
+  | "share"
+  | "ai"
+  | "accounting"
   | "connections"
   | "subscription"
   | "invoices"
@@ -37,6 +40,15 @@ export default function QuickActionIcon({ name }: { name: QuickActionIconName })
 
   return (
     <span className={styles.quickActionIcon} aria-hidden="true">
+      {name === "share" && <svg {...svgProps}>
+        <circle {...strokeProps} cx="5" cy="12" r="3" /><circle {...strokeProps} cx="18" cy="5" r="3" />
+        <circle {...strokeProps} cx="18" cy="19" r="3" /><path {...strokeProps} d="m8 10.5 7-4m-7 7 7 4" />
+      </svg>}
+      {name === "ai" && <svg {...svgProps}><path {...strokeProps} d="m10 4 2.3 6 5.7 2-5.7 2-2.3 6-2.3-6L2 12l5.7-2ZM19 2v6m-3-3h6m-3 11v5m-2.5-2.5h5" /></svg>}
+      {name === "accounting" && <svg {...svgProps}>
+        <rect {...strokeProps} x="4" y="2" width="16" height="20" rx="3" />
+        <path {...strokeProps} d="M8 7h8M8 12h.1m3.9 0h.1m3.9 0h.1M8 17h.1m3.9 0h.1m3.9 0h.1" />
+      </svg>}
       {name === "notifications" ? (
         <svg {...svgProps}><path {...strokeProps} d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9Z" /><path {...strokeProps} d="M10 21h4M12 2V1" /></svg>
       ) : name === "connections" ? (
@@ -91,30 +103,9 @@ export default function QuickActionIcon({ name }: { name: QuickActionIconName })
         </svg>
       ) : null}
 
-      {name === "pin" ? (
-        <svg {...svgProps}>
-          <rect
-            x="5"
-            y="10"
-            width="14"
-            height="10"
-            rx="2.25"
-            fill="currentColor"
-            opacity="0.14"
-          />
-          <rect
-            {...strokeProps}
-            x="5"
-            y="10"
-            width="14"
-            height="10"
-            rx="2.25"
-          />
-          <path {...strokeProps} d="M8.25 10V7.8a3.75 3.75 0 0 1 7.5 0V10" />
-          <path {...strokeProps} d="M12 14.25v1.9" />
-          <circle cx="12" cy="13.25" r="0.75" fill="currentColor" />
-        </svg>
-      ) : null}
+      {name === "pin" && <svg {...svgProps}>
+        {[5,12,19].flatMap(x => [5,12,19].map(y => <circle key={x*24+y} cx={x} cy={y} r="2" {...strokeProps} />))}
+      </svg>}
 
       {name === "fieldManager" ? (
         <svg {...svgProps}>
@@ -232,28 +223,9 @@ export default function QuickActionIcon({ name }: { name: QuickActionIconName })
         </svg>
       ) : null}
 
-      {name === "security" ? (
-        <svg {...svgProps}>
-          <path
-            d="M6.2 10.15V8.1a5.8 5.8 0 0 1 11.6 0v2.05"
-            fill="currentColor"
-            opacity="0.14"
-          />
-          <rect
-            x="4.8"
-            y="10.15"
-            width="14.4"
-            height="10"
-            rx="2.4"
-            fill="currentColor"
-            opacity="0.14"
-          />
-          <path {...strokeProps} d="M7.8 10.15V8.1a4.2 4.2 0 0 1 8.4 0v2.05" />
-          <rect {...strokeProps} x="4.8" y="10.15" width="14.4" height="10" rx="2.4" />
-          <circle cx="12" cy="14.65" r="1.05" fill="currentColor" />
-          <path {...strokeProps} d="M12 15.7v1.35" />
-        </svg>
-      ) : null}
+      {name === "security" && <svg {...svgProps}>
+        <path {...strokeProps} d="M14 13a6 6 0 1 0-3-3L2 19v3h4v-3h3v-3h2z" /><circle cx="17" cy="7" r="1.5" fill="currentColor" />
+      </svg>}
 
       {name === "reset" ? (
         <svg {...svgProps}>

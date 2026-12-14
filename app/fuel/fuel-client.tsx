@@ -52,6 +52,7 @@ import maintenanceDialog from '../../components/MaintenanceDialog.module.css';
 import { useLeadDialog } from '../../components/leads/useLeadDialog';
 import CaptureChoiceModal from '../../components/CaptureChoiceModal';
 import accountStyles from '../account/page.module.css';
+import FuelTimePicker from './fuel-time-picker';
 import { RecordingWizard } from './recording-wizard';
 import { StorageFieldIcon, FuelSlipDetailIcon } from './recording-icons';
 import wizardStyles from '../../components/AimWizardModal.module.css';
@@ -3626,10 +3627,7 @@ export default function FuelClient({
             <span className={styles.fuelEntryLabel}>Transaction number</span>
             <span className={styles.fuelEntryInput}><FuelSlipDetailIcon kind="transaction" /><input placeholder="Optional" value={fuelSlipDraft.transactionNumber} onChange={(event) => setFuelSlipField('transactionNumber', event.target.value)} /></span>
           </label>
-            <label>
-              <span className={styles.fuelEntryLabel}>Slip time</span>
-              <span className={styles.fuelEntryInput}><FuelSlipDetailIcon kind="updated" />{!fuelSlipDraft.documentTime && <span aria-hidden="true" className={styles.optionalTime}>Optional</span>}<input type="time" className={!fuelSlipDraft.documentTime ? styles.emptyTime : undefined} value={fuelSlipDraft.documentTime} onChange={(event) => setFuelSlipField('documentTime', event.target.value)} /></span>
-            </label>
+            <FuelTimePicker label="Slip time" value={fuelSlipDraft.documentTime} onChange={time => setFuelSlipField('documentTime', time)} />
             <label>
               <span className={styles.fuelEntryLabel}>Payment method</span>
               <span className={styles.fuelEntryInput}><FuelSlipDetailIcon kind="card" /><input placeholder="Optional" value={fuelSlipDraft.paymentMethod} onChange={(event) => setFuelSlipField('paymentMethod', event.target.value)} /></span>

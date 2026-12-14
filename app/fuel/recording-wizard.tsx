@@ -26,7 +26,7 @@ export function RecordingWizard({
   const [footer, setFooter] = useState<HTMLDivElement | null>(null);
   return (
     <div className={`${styles.fuelSlipFlowBackdrop} ${wizardStyles.overlay} ${styles.accountFuelBackdrop}`} data-website-overlay>
-      <form ref={formRef} data-activity-step={question ? true : undefined}
+      <form ref={formRef} data-activity-step={step === 'activity' ? true : undefined} data-recording-step={step}
         className={`${styles.formModal} ${styles.costFormModal} ${styles.fuelSlipCostFormModal} ${styles.fuelSlipWizardModal} ${styles.manualFuelSlipModal} ${wizardStyles.dialog} ${styles.accountFuelModal} ${accountStyles.modalTheme}`}
         onSubmit={onSubmit ?? (event => event.preventDefault())}
         role="dialog" aria-modal="true" aria-labelledby={id + '-title'} aria-describedby={id + '-step'}>
@@ -48,7 +48,7 @@ export function RecordingWizard({
           </section>
         </div>
         <div className={`${styles.modalFooter} ${wizardStyles.footer}`}>
-          {question && <div ref={setFooter} className={styles.activityFooter} />}
+          {step === 'activity' && <div ref={setFooter} className={styles.activityFooter} />}
           {actions}
         </div>
       </form>

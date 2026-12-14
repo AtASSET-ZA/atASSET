@@ -4,6 +4,7 @@ import AssetChooseIcon from '../../components/AssetChooseIcon';
 import AssetSerialNumber from '../../components/AssetSerialNumber';
 import AssetPickerDetail from '../../components/AssetPickerDetail';
 
+import FuelTimePicker from './fuel-time-picker';
 import { RecordingWizard } from './recording-wizard';
 import { StorageFieldIcon, FuelSlipDetailIcon } from './recording-icons';
 import wizardStyles from '../../components/AimWizardModal.module.css';
@@ -68,7 +69,7 @@ export type MissingFuelLedgerPayload = {
 
 type UsageMetric = 'hours' | 'km' | 'percentage' | 'none';
 type TankBalanceTreatment = 'already_reflected' | 'not_yet_reflected' | 'not_sure' | '';
-const issueSteps = ['asset', 'details', 'levels', 'usage', 'activity', 'context', 'review'] as const;
+const issueSteps = ['asset', 'details', 'levels', 'usage', 'activity', 'context', 'review', 'balance'] as const;
 type MissingEntryStep = typeof issueSteps[number];
 const issueTitles: Record<Exclude<MissingEntryStep, 'asset'>, string> = {
   details: 'Fuel issued',
@@ -76,7 +77,8 @@ const issueTitles: Record<Exclude<MissingEntryStep, 'asset'>, string> = {
   usage: 'Usage and operator',
   activity: 'What was the fuel used for?',
   context: 'Location and notes · Optional',
-  review: 'Check and save',
+  review: 'Review fuel use',
+  balance: 'Confirm tank balance',
 };
 
 type MissingEntryDraft = {
@@ -486,7 +488,7 @@ export function MissingFuelEntryModal({ storage, fuelTypeLabel, purchases, asset
     setError(validationError);
     if (validationError) return;
     setUsageMenuOpen(false);
-    setTreatment('');
+    if (step !== 'review') setTreatment('');
     setStep(issueSteps[stepIndex + 1]);
   }
 
@@ -551,6 +553,8 @@ export function MissingFuelEntryModal({ storage, fuelTypeLabel, purchases, asset
   const metric = selectedAsset?.usageMetric;
   const missingReading = draft.usageMetric === 'none';
   const insufficient = treatment === 'not_yet_reflected' && currentAfterDeduction < 0;
+  const heading = step === 'balance' ? `Deduct ${formatLitres(litres)} from the tank balance?`
+    : step === 'review' || step === 'activity' ? issueTitles[step] : undefined;
   if (!saved && step !== 'asset') {
     return (
       <RecordingWizard
@@ -559,9 +563,8 @@ export function MissingFuelEntryModal({ storage, fuelTypeLabel, purchases, asset
         title="Record past fuel use"
         step={step}
         progress={<RecordingProgress index={stepIndex - 1} count={issueSteps.length - 1} />}
-        question={step === 'activity' ? issueTitles.activity : undefined}
-        subtitle={<>{selectedAsset?.title} · {storage.name}{step !== 'activity' && <> · {issueTitles[step]}</>}</>}
-        help={step === 'review' ? 'Check the summary. You can go back to change any details.' : undefined}
+        question={heading}
+        subtitle={<>{selectedAsset?.title} · {storage.name}{!heading && <> · {issueTitles[step]}</>}</>}
         busy={isSaving}
         onClose={onClose}
         actions={<>
@@ -570,7 +573,7 @@ export function MissingFuelEntryModal({ storage, fuelTypeLabel, purchases, asset
             setUsageMenuOpen(false);
             setStep(issueSteps[stepIndex - 1]);
           }}>Back</button>
-          {step === 'review' ? (
+          {step === 'balance' ? (
             <button type="button" className={`${styles.primaryButton} ${wizardStyles.primaryAction}`} onClick={() => void saveEntry()}
               disabled={isSaving || !treatment || insufficient}>{isSaving ? 'Saving...' : 'Save entry'}</button>
           ) : <button type="button" className={`${styles.primaryButton} ${wizardStyles.primaryAction}`} onClick={advance}>{step === 'context' && !draft.note && !draft.workAreaText ? 'Skip' : 'Next'}</button>}
@@ -584,15 +587,8 @@ export function MissingFuelEntryModal({ storage, fuelTypeLabel, purchases, asset
                 <span className={styles.fuelEntryLabel}>Date issued</span>
                 <DateInput aria-label="Date issued" value={draft.issueDate} max={johannesburgDate()} onValueChange={issueDate => setDraft({ ...draft, issueDate })} />
               </label>
-              <label>
-                <span className={styles.fuelEntryLabel}>Time issued</span>
-                <span className={styles.fuelEntryInput}>
-                  <FuelSlipDetailIcon kind="updated" />
-                  {!draft.issueTime && <span aria-hidden="true" className={styles.optionalTime}>Optional</span>}
-                  <input type="time" className={!draft.issueTime ? styles.emptyTime : undefined} aria-label="Time issued" value={draft.issueTime}
-                    onChange={event => setDraft({ ...draft, issueTimeRecorded: !!event.target.value, issueTime: event.target.value })} />
-                </span>
-              </label>
+              <FuelTimePicker label="Time issued" value={draft.issueTime}
+                onChange={time => setDraft({ ...draft, issueTimeRecorded: !!time, issueTime: time })} />
               <label>
                 <span className={styles.fuelEntryLabel}>Litres issued</span>
                 <span className={styles.fuelEntryInput}><StorageFieldIcon kind="capacity" />
@@ -703,30 +699,37 @@ export function MissingFuelEntryModal({ storage, fuelTypeLabel, purchases, asset
         )}
         {step === 'review' && selectedAsset ? (
           <section className={styles.invoiceFormCard}>
-            <dl className={styles.fuelSlipReviewGrid}>
-              <div><dt>Fuel issued</dt><dd>{formatLitres(litres)} · {fuelTypeLabel}</dd></div>
-              <div><dt>Date issued</dt><dd>{draft.issueDate.split('-').reverse().join('/')} {draft.issueTimeRecorded && draft.issueTime}</dd></div>
-              <div><dt>Fuel levels</dt><dd>{draft.assetFuelPercentBefore}% → {draft.assetFuelPercentAfter}%</dd></div>
-              <div><dt>Usage / operator</dt><dd>{missingReading ? 'N/A' : draft.usageReading + ' ' + usageUnit(draft.usageMetric)} · {draft.operatorNotApplicable ? 'N/A' : draft.operatorName}</dd></div>
-              <div><dt>Activity</dt><dd>{draft.activityText}</dd></div>
-              {rate !== null && litres !== null && <div><dt>Estimated cost · last recorded purchase</dt><dd>{formatCurrency(rate * litres)} ({formatCurrency(rate)}/L)</dd></div>}
-              {draft.workAreaText && <div><dt>Location</dt><dd>{draft.workAreaText}</dd></div>}
-              {draft.note && <div><dt>Notes</dt><dd>{draft.note}</dd></div>}
+            <dl className={styles.issueReview}>
+              <div><dt><IconBase><path d="M3 21h12M5 21V3h9v18M5 10h9m0 2h2a2 2 0 0 1 2 2v3a2 2 0 0 0 4 0V8l-4-4" /></IconBase>Fuel issued</dt><dd>{formatLitres(litres)} · {fuelTypeLabel}</dd></div>
+              <div><dt><FuelSlipDetailIcon kind="calendar" />Date issued</dt><dd>{draft.issueDate.split('-').reverse().join('/')} {draft.issueTimeRecorded && draft.issueTime}</dd></div>
+              <div><dt><StorageFieldIcon kind="fuel" />Fuel levels</dt><dd>{draft.assetFuelPercentBefore}% → {draft.assetFuelPercentAfter}%</dd></div>
+              <div><dt><FuelSlipDetailIcon kind="gauge" />Usage / operator</dt><dd>{missingReading ? 'N/A' : formatNumber(parseNumber(draft.usageReading), 2) + ' ' + usageUnit(draft.usageMetric)} · {draft.operatorNotApplicable ? 'N/A' : draft.operatorName}</dd></div>
+              <div><dt><FuelSlipDetailIcon kind="target" />Activity</dt><dd>{draft.activityText}</dd></div>
+              {draft.workAreaText && <div><dt><StorageFieldIcon kind="location" />Location</dt><dd>{draft.workAreaText}</dd></div>}
+              {rate !== null && litres !== null && <div><dt><FuelSlipDetailIcon kind="card" />Estimated cost · last recorded purchase</dt><dd>{formatCurrency(rate * litres)} ({formatCurrency(rate)}/L)</dd></div>}
+              {draft.note && <div><dt><StorageFieldIcon kind="notes" />Notes</dt><dd>{draft.note}</dd></div>}
             </dl>
-            <h3 className={styles.balanceQuestion}>Deduct {formatLitres(litres)} from the tank balance?</h3>
+          </section>
+        ) : null}
+        {step === 'balance' && (
+          <section className={styles.invoiceFormCard}>
             <div className={styles.pastChoices}>
               <button type="button" disabled={isSaving} aria-pressed={treatment === 'not_yet_reflected'} onClick={() => { setTreatment('not_yet_reflected'); setError(''); }}>Yes, deduct {formatLitres(litres)}</button>
               <button type="button" disabled={isSaving} aria-pressed={treatment === 'already_reflected'} onClick={() => { setTreatment('already_reflected'); setError(''); }}>No, already deducted</button>
+              <button type="button" disabled={isSaving} aria-pressed={treatment === 'not_sure'} onClick={() => { setTreatment('not_sure'); setError(''); }}>I’m not sure</button>
             </div>
-            <button type="button" disabled={isSaving} className={styles.pastLink} aria-pressed={treatment === 'not_sure'} onClick={() => { setTreatment('not_sure'); setError(''); }}>I’m not sure</button>
-            <p className={styles.pastPreview} aria-live="polite">
-              {insufficient ? 'Insufficient stock. Choose “I’m not sure” to flag the tank for a balance check.'
-                : treatment === 'not_yet_reflected' ? <>Tank balance will change from {formatLitres(storage.currentLitres)} to <strong>{formatLitres(currentAfterDeduction)}</strong>.</>
-                : treatment ? <>Tank balance will stay at <strong>{formatLitres(storage.currentLitres)}</strong>.{treatment === 'not_sure' && ' The tank will be flagged for a balance check.'}</>
-                : <>Current tank balance <strong>{formatLitres(storage.currentLitres)}</strong>.</>}
-            </p>
+            <div aria-live="polite">
+              <div className={styles.tankPreview}>
+                <svg viewBox="0 0 64 40" aria-hidden="true"><rect x="3" y="7" width="58" height="27" rx="13"/><path d="M16 7v27M48 7v27M28 7V3h8v4M16 34v4M48 34v4"/></svg>
+                <div>Current balance<strong>{formatLitres(storage.currentLitres)}</strong></div>
+                <span>{treatment && (treatment === 'not_yet_reflected' ? '−' + formatLitres(litres) : '0 L')}<span aria-hidden="true">⟶</span></span>
+                <div>New balance<strong>{!treatment || insufficient ? '—' : formatLitres(currentAfterDeduction)}</strong></div>
+              </div>
+              {insufficient && <p role="alert">Insufficient stock. Choose “I’m not sure” to flag the tank for a balance check.</p>}
+              {treatment === 'not_sure' && <p>The tank balance will stay unchanged and be flagged for a balance check.</p>}
+            </div>
           </section>
-        ) : null}
+        )}
       </RecordingWizard>
     );
   }

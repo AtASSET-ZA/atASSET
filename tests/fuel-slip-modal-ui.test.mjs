@@ -249,7 +249,12 @@ test('purchase, payment and context are short pages without expanding accordions
   assert.match(allFields, /<RecordingContext draft=\{fuelSlipDraft\}/);
   assert.match(client, /<FuelLevelFields draft=\{fuelSlipDraft\}/);
   assert.equal(allFields.match(/placeholder="Optional"/g).length, 5);
-  assert.match(allFields, /optionalTime\}>Optional/);
+  assert.match(allFields, /<FuelTimePicker label="Slip time"/);
+  assert.match(storage, /<FuelTimePicker label="Time issued"/);
+  const picker = read('app/fuel/fuel-time-picker.tsx');
+  assert.match(picker, /\[.Hours., .Minutes.\]/);
+  assert.match(picker, /index === 0 \? 24 : 60/);
+  assert.match(picker, />Clear<[^]*>Done</);
   for (const field of ['cardLast4', 'slipNumber', 'transactionNumber', 'documentTime', 'paymentMethod', 'cardType', 'operatorName', 'odometerReading', 'hourMeterReading', 'activityText']) {
     assert.ok(allFields.includes('fuelSlipDraft.' + field), field + ' must remain available');
   }

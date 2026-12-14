@@ -5726,27 +5726,3 @@
   :global(:where(html:not(:has([data-website-canvas])))) .ownerSchedule .scheduleField > strong { min-height: auto; }
   :global(:where(html:not(:has([data-website-canvas])))) .ownerSchedule.ownerSchedule .modalFooter > button { flex: 1; width: auto; min-width: 0; padding-inline: .3rem; font-size: .8rem; }
 }
-
-/* Match the owner Manage subtitle and action text within maintenance only. */
-@layer registerActionLayout {
-  .ledgerManageBackdrop [role="dialog"] header p {
-    color: var(--app-text, #34564b) !important;
-    font-size: 1rem !important;
-    font-weight: 650 !important;
-    line-height: 1.5 !important;
-  }
-  .ledgerManageBackdrop [role="dialog"] button > span > strong {
-    font-size: 1rem !important;
-    font-weight: 800 !important;
-    line-height: 1.35 !important;
-    letter-spacing: -.025em !important;
-  }
-  .ledgerManageBackdrop [role="dialog"] button > span > small {
-    color: var(--app-text, #34564b) !important;
-    font-size: .9375rem !important;
-    font-weight: 600 !important;
-    line-height: 1.45 !important;
-    letter-spacing: normal !important;
-    white-space: normal !important;
-  }
-}

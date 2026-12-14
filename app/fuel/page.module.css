@@ -7476,7 +7476,8 @@
 .fuelSlipManagerRow.slipLedgerCard[data-needs-review='true'] { border-color: #e7b3ae; background: linear-gradient(120deg, #fff0ed, #fff 75%); }
 .slipLedgerHeader { display: grid; grid-template-columns: minmax(0,1fr) minmax(270px,auto); gap: 1.6rem; }
 .slipLedgerIdentity { min-width: 0; display: grid; align-content: start; gap: .7rem; }
-.slipLedgerIdentity h3 { margin: 0; color: #073b30; font-family: var(--font-heading, 'Montserrat'), var(--font-body, 'Inter'), sans-serif; font-size: clamp(1.42rem, calc(var(--website-design-vw, 1vw) * 1.9), 1.72rem); font-weight: 760; line-height: 1.08; letter-spacing: -.032em; overflow-wrap: anywhere; }
+.slipLedgerIdentity h3,
+.slipLedgerAmount strong { margin: 0; color: #073b30; font-family: var(--font-heading, 'Montserrat'), var(--font-body, 'Inter'), sans-serif; font-size: clamp(1.42rem, calc(var(--website-design-vw, 1vw) * 1.9), 1.72rem); font-weight: 760; line-height: 1.08; letter-spacing: -.032em; overflow-wrap: anywhere; }
 .slipLedgerMeta { margin: 0; line-height: 1.45; color: #627386; font-size: .9rem; font-weight: 650; }
 .slipLedgerFuel { margin: 0; color: #536d63; font-size: .9rem; line-height: 1.5; }
 .slipLedgerPills { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin-top: .35rem; }
@@ -7486,8 +7487,8 @@
 .slipLedgerPills .fuelSlipManagerStatusBadge { background: #fce9e7; border-color: #edc0bf; color: #934b47; }
 .slipLedgerPills .fuelSlipManagerStatusReview { background: #ffe1dc; border-color: #de9b94; color: #963d35; }
 .slipLedgerAside { display: flex; flex-direction: column; align-items: flex-end; justify-content: space-between; gap: 1.4rem; }
-.slipLedgerAmount { display: grid; gap: .16rem; padding-top: .12rem; text-align: right; }
-.slipLedgerAmount strong { font-size: clamp(1.5rem, calc(var(--website-design-vw, 1vw) * 2.05), 1.9rem); font-weight: 900; line-height: 1; letter-spacing: -.055em; color: #073b30; white-space: nowrap; }
+.slipLedgerAmount { display: grid; gap: .16rem; text-align: right; }
+.slipLedgerAmount strong { white-space: nowrap; }
 .slipLedgerAmount > span { font-size: .9rem; font-weight: 780; line-height: 1.15; color: #627386; }
 .slipLedgerActions { display: flex; align-items: center; justify-content: flex-end; gap: .72rem; flex-wrap: wrap; }
 .slipLedgerActions .fuelSlipManagerExpandButton { display: inline-flex; gap: .6rem; min-width: 10rem; min-height: 3.1rem; padding: .7rem 1rem; border: 1px solid #84baff; border-radius: 1rem; color: #17456d; background: linear-gradient(#fff,#edf6ff); font-size: .95rem; font-weight: 700; }

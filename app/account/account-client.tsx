@@ -268,26 +268,38 @@ function buildProfileLocation(profile: AccountProfile): string {
     .join(", ");
 }
 
-function ScanPinField({ label, placeholder, value, onChange, disabled }: {
+function SecretField({ label, placeholder, value, onChange, disabled, kind, autoFocus, hint, error }: {
+  kind: "pin" | "password";
+  autoFocus?: boolean;
+  hint?: string;
+  error?: string;
   label: string;
   placeholder: string;
   value: string;
-  onChange: (pin: string) => void;
+  onChange: (value: string) => void;
   disabled: boolean;
 }) {
   const id = useId();
   const [visible, setVisible] = useState(false);
   return (
-    <div className={styles.pinField}>
+    <div className={styles.secretField}>
       <label htmlFor={id}>{label}</label>
-      <div className={styles.pinInput}>
+      <div className={styles.secretInput}>
         <input
           id={id}
           type={visible ? "text" : "password"}
-          inputMode="numeric"
+          inputMode={kind === "pin" ? "numeric" : undefined}
+          autoFocus={autoFocus}
+          autoCapitalize="none"
+          spellCheck={false}
+          minLength={kind === "password" ? 8 : undefined}
+          maxLength={kind === "password" ? 128 : undefined}
+          required={kind === "password"}
+          aria-invalid={Boolean(error)}
+          aria-describedby={error || hint ? `${id}-help` : undefined}
           autoComplete="new-password"
           value={value}
-          onChange={event => onChange(normalizePinInput(event.target.value))}
+          onChange={event => onChange(kind === "pin" ? normalizePinInput(event.target.value) : event.target.value)}
           placeholder={placeholder}
           disabled={disabled}
         />
@@ -300,6 +312,10 @@ function ScanPinField({ label, placeholder, value, onChange, disabled }: {
           </svg>
         </button>
       </div>
+      {(error || hint) && (
+        <small id={`${id}-help`} className={error ? styles.securityFieldError : styles.securityFieldHint}
+          role={error ? "alert" : undefined}>{error || hint}</small>
+      )}
     </div>
   );
 }
@@ -2000,7 +2016,7 @@ export default function AccountClient({
                 <p id="change-password-modal-description">
                   {awaitingResetCode
                     ? `Enter the code sent to ${profile?.email}. It expires in 10 minutes.`
-                    : "Choose a new password. We’ll email you a code to confirm the change."}
+                    : "We’ll email you a code to confirm the change."}
                 </p>
                 <button
                   type="button"
@@ -2026,109 +2042,60 @@ export default function AccountClient({
               ) : null}
 
               <form
-                className={`${styles.modalForm} ${styles.passwordModalForm}`}
+                className={styles.secretForm}
                 onSubmit={handlePasswordChangeSubmit}
                 noValidate
               >
                 {awaitingResetCode ? (
-                  <>
-                    <label className={styles.modalField}>
-                      <span>Email code</span>
-                      <input
-                        autoFocus
-                        autoComplete="one-time-code"
-                        inputMode="numeric"
-                        maxLength={6}
-                        disabled={isChangingPassword || isSendingResetEmail}
-                        value={resetCode}
-                        onChange={event => { setResetCode(event.target.value); setPasswordModalNotice(null); }}
-                      />
-                    </label>
-                    <button type="button" className={styles.ghostButton} onClick={sendPasswordResetCode} disabled={isChangingPassword || isSendingResetEmail}>
-                      Send a new code
-                    </button>
-                  </>
+                  <label className={styles.modalField}>
+                    <span>Email code</span>
+                    <input
+                      autoFocus
+                      autoComplete="one-time-code"
+                      inputMode="numeric"
+                      maxLength={6}
+                      disabled={isChangingPassword || isSendingResetEmail}
+                      value={resetCode}
+                      onChange={event => { setResetCode(event.target.value); setPasswordModalNotice(null); }}
+                    />
+                  </label>
                 ) : (
-                  <>
-                    <label className={styles.modalField}>
-                      <span>New password</span>
-                      <input
-                        type="password"
-                        autoComplete="new-password"
-                        minLength={8}
-                        maxLength={128}
-                        required
-                        autoFocus
-                        disabled={isChangingPassword || isSendingResetEmail}
-                        value={newPassword}
-                        onChange={(event) => {
-                          setNewPassword(event.target.value);
-                          setPasswordModalNotice(null);
-                        }}
-                        placeholder="Enter new password"
-                        aria-describedby="password-requirements"
-                      />
-                      <small id="password-requirements" className={styles.securityFieldHint}>
-                        Use at least 8 characters.
-                      </small>
-                    </label>
-
-                    <label className={styles.modalField}>
-                      <span>Confirm new password</span>
-                      <input
-                        type="password"
-                        autoComplete="new-password"
-                        minLength={8}
-                        maxLength={128}
-                        required
-                        disabled={isChangingPassword || isSendingResetEmail}
-                        value={confirmNewPassword}
-                        onChange={(event) => {
-                          setConfirmNewPassword(event.target.value);
-                          setPasswordModalNotice(null);
-                        }}
-                        placeholder="Repeat new password"
-                        aria-invalid={!passwordsMatch}
-                        aria-describedby={!passwordsMatch ? "password-match-error" : undefined}
-                      />
-                      {!passwordsMatch ? (
-                        <small
-                          id="password-match-error"
-                          className={styles.securityFieldError}
-                          role="alert"
-                        >
-                          The new passwords do not match.
-                        </small>
-                      ) : null}
-                    </label>
-                  </>
+                  <div className={styles.secretGrid}>
+                    <SecretField kind="password" label="New password" placeholder="Enter new password"
+                      hint="Use at least 8 characters." autoFocus value={newPassword}
+                      disabled={isChangingPassword || isSendingResetEmail}
+                      onChange={value => { setNewPassword(value); setPasswordModalNotice(null); }} />
+                    <SecretField kind="password" label="Confirm password" placeholder="Repeat new password"
+                      error={passwordsMatch ? undefined : "The new passwords do not match."}
+                      value={confirmNewPassword} disabled={isChangingPassword || isSendingResetEmail}
+                      onChange={value => { setConfirmNewPassword(value); setPasswordModalNotice(null); }} />
+                  </div>
                 )}
 
-                {!awaitingResetCode && (
-                  <button type="button" className={styles.resetByEmail} onClick={handleSendSelfResetEmail}
-                    disabled={isSendingResetEmail || isChangingPassword || !profile?.email}>
-                    {isSendingResetEmail ? "Sending reset link…" : "Email a reset link"}
-                  </button>
-                )}
-                <div className={styles.modalActions}>
-                  <button
-                    type="button"
-                    className={styles.ghostButton}
-                    onClick={closeActionModal}
-                    disabled={isChangingPassword || isSendingResetEmail}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    className={styles.primaryButton}
-                    disabled={!canSubmitPasswordChange}
-                  >
-                    {awaitingResetCode
-                      ? (isChangingPassword ? "Resetting password…" : "Reset password")
-                      : (isChangingPassword ? "Sending code…" : "Send confirmation code")}
-                  </button>
-                </div>
+                <footer className={styles.secretFooter}>
+                  {awaitingResetCode ? (
+                    <button type="button" className={styles.resetByEmail} onClick={sendPasswordResetCode}
+                      disabled={isChangingPassword || isSendingResetEmail}>Send a new code</button>
+                  ) : (
+                    <button type="button" className={styles.resetByEmail} onClick={handleSendSelfResetEmail}
+                      disabled={isSendingResetEmail || isChangingPassword || !profile?.email}>
+                      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
+                        <rect x="2" y="4" width="20" height="16" rx="2.5" />
+                        <path d="m3 6 9 7 9-7" />
+                      </svg>
+                      {isSendingResetEmail ? "Sending reset link…" : "Email a reset link"}
+                    </button>
+                  )}
+                  <div className={styles.secretActions}>
+                    <button type="button" className={styles.ghostButton} onClick={closeActionModal}
+                      disabled={isChangingPassword || isSendingResetEmail}>Cancel</button>
+                    <button type="submit" className={styles.primaryButton} disabled={!canSubmitPasswordChange}>
+                      {awaitingResetCode
+                        ? (isChangingPassword ? "Resetting password…" : "Reset password")
+                        : (isChangingPassword ? "Sending code…" : "Send code")}
+                    </button>
+                  </div>
+                </footer>
               </form>
             </AccountModalScroller>
           </section>
@@ -2416,14 +2383,14 @@ export default function AccountClient({
               </div>
 
               <ModalInlineNotice notice={actionModalNotice} />
-              <form className={styles.pinForm} onSubmit={handleScanPinSubmit}>
-                <div className={styles.pinGrid}>
-                  <ScanPinField label="New PIN" placeholder="Enter 4–8 digits" value={scanPinDraft}
+              <form className={styles.secretForm} onSubmit={handleScanPinSubmit}>
+                <div className={styles.secretGrid}>
+                  <SecretField kind="pin" label="New PIN" placeholder="Enter 4–8 digits" value={scanPinDraft}
                     onChange={setScanPinDraft} disabled={scanPinBusy} />
-                  <ScanPinField label="Confirm PIN" placeholder="Repeat new PIN" value={scanPinConfirmDraft}
+                  <SecretField kind="pin" label="Confirm PIN" placeholder="Repeat new PIN" value={scanPinConfirmDraft}
                     onChange={setScanPinConfirmDraft} disabled={scanPinBusy} />
                 </div>
-                <footer className={styles.pinFooter}>
+                <footer className={styles.secretFooter}>
                   <div className={styles.pinStatus}>
                     <strong className={scanPinActive ? styles.activePin : undefined}>{scanPinDisplayLabel}</strong>
                     {scanPinActive && (
@@ -2432,7 +2399,7 @@ export default function AccountClient({
                       </button>
                     )}
                   </div>
-                  <div className={styles.pinActions}>
+                  <div className={styles.secretActions}>
                     <button type="button" className={styles.ghostButton} onClick={closeActionModal} disabled={scanPinBusy}>
                       Cancel
                     </button>

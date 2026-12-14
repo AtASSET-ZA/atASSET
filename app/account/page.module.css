@@ -774,21 +774,20 @@
   min-width: 9rem;
 }
 
-.pinForm {
+.secretForm {
   display: grid;
   gap: 0.78rem;
   margin-top: 0.65rem;
+  container-type: inline-size;
 }
-
-.pinForm { container-type: inline-size; }
-.pinGrid {
+.secretGrid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1.25rem;
 }
-.pinField { display: grid; gap: .55rem; font-weight: 750; }
-.pinInput { position: relative; }
-.pinInput input {
+.secretField { display: grid; align-content: start; gap: .55rem; font-weight: 750; }
+.secretInput { position: relative; }
+.secretInput input {
   box-sizing: border-box;
   width: 100%;
   min-height: 3.1rem;
@@ -800,8 +799,8 @@
   font: inherit;
   font-weight: 600;
 }
-.pinInput input::placeholder { color: var(--app-muted, #536b60); opacity: 1; font-weight: 500; }
-.pinInput button, .pinStatus button {
+.secretInput input::placeholder { color: var(--app-muted, #536b60); opacity: 1; font-weight: 500; }
+.secretInput button, .pinStatus button {
   background: transparent;
   border: 0;
   cursor: pointer;
@@ -809,7 +808,7 @@
   font: inherit;
   min-height: 44px;
 }
-.pinInput button {
+.secretInput button {
   position: absolute;
   inset: 0 .2rem 0 auto;
   width: 44px;
@@ -817,10 +816,10 @@
   place-items: center;
   border-radius: .7rem;
 }
-.pinInput svg { width: 1.4rem; height: 1.4rem; }
-.pinForm :is(input, button):focus-visible { outline: 2px solid var(--app-accent, #197454); outline-offset: 2px; }
-.pinFooter, .pinStatus, .pinActions { display: flex; align-items: center; gap: .75rem; }
-.pinFooter {
+.secretInput svg { width: 1.4rem; height: 1.4rem; }
+.secretForm :is(input, button):focus-visible { outline: 2px solid var(--app-accent, #197454); outline-offset: 2px; }
+.secretFooter, .pinStatus, .secretActions { display: flex; align-items: center; gap: .75rem; }
+.secretFooter {
   justify-content: space-between;
   flex-wrap: wrap;
   margin-top: 1.5rem;
@@ -831,13 +830,13 @@
 .pinStatus button { color: var(--app-danger, #9c2727); padding: 0; display: flex; align-items: center; gap: .75rem; }
 .pinStatus button::before { content: ""; height: 1.15rem; border-left: 1px solid var(--app-line-strong, #bdccc5); }
 .pinStatus button:hover { text-decoration: underline; }
-.pinActions { margin-left: auto; }
-.pinActions button { min-height: 3rem; padding-inline: 1.35rem; }
-.pinActions .ghostButton { background: var(--app-surface, white); color: var(--app-text, #154633); border-color: var(--app-line-strong, #8aa79a); }
+.secretActions { margin-left: auto; }
+.secretActions button { min-height: 3rem; padding-inline: 1.35rem; }
+.secretActions .ghostButton { background: var(--app-surface, white); color: var(--app-text, #154633); border-color: var(--app-line-strong, #8aa79a); }
 @container (max-width: 31rem) {
-  .pinGrid { grid-template-columns: 1fr; gap: .875rem; }
-  .pinActions { width: 100%; }
-  .pinActions button { flex: 1; padding-inline: .5rem; }
+  .secretGrid { grid-template-columns: 1fr; gap: .875rem; }
+  .secretActions { width: 100%; }
+  .secretActions button { flex: 1; padding-inline: .5rem; }
 }
 
 .inlineActions {
@@ -3084,6 +3083,7 @@
   width: min(var(--website-dialog-reference-width, 100%), 58rem) !important;
 }
 
+.passwordModalCard,
 .scanPinModalCard,
 .deleteAccountModalCard {
   width: min(var(--website-dialog-reference-width, 100%), 41rem) !important;
@@ -3795,15 +3795,6 @@ button.dangerZoneButton:focus-visible {
   box-shadow: none;
 }
 
-.passwordModalCard {
-  width: min(var(--website-dialog-reference-width, 100%), 46rem);
-}
-
-.passwordModalForm {
-  display: grid;
-  gap: 0.88rem;
-}
-
 .modalInlineNotice {
   margin-bottom: 0.85rem;
   padding: 0.72rem 0.82rem;
@@ -4512,7 +4503,13 @@ button.editProfile:focus-visible { outline: 2px solid white; outline-offset: 3px
   border-color: var(--app-line, #d9e7df);
   background: var(--app-surface, white);
 }
+.resetByEmail svg { width: 1.35rem; height: 1.35rem; }
 .resetByEmail {
+  display: inline-flex;
+  align-items: center;
+  gap: .6rem;
+  padding: 0;
+  text-underline-offset: .2em;
   min-height: 44px;
   border: 0;
   background: transparent;

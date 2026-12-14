@@ -22,15 +22,18 @@ dialog.dialog:not([open]) { display: none; }
   min-width: 0;
 }
 
+.cheatSheet > summary {
+  background: var(--app-surface, #fff);
+  padding: .7rem 1.2rem;
+}
+.sheetTitle strong { font-size: 1.2rem; letter-spacing: -.015em; }
 .bookIcon {
   display: grid;
   place-items: center;
-  flex: 0 0 2.65rem;
-  height: 2.65rem;
-  border-radius: .8rem;
-  background: #175541;
-  color: white;
+  flex: 0 0 2.4rem;
+  color: var(--app-text, #175541);
 }
+.bookIcon svg { width: 2rem; height: 2rem; }
 
 .sheetBody {
   padding: 1.2rem 1.5rem;

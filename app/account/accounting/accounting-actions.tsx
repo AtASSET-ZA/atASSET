@@ -3,6 +3,7 @@
 import { ATASSET_CONTACT_EMAIL } from '../../../lib/email-brand';
 import Link from 'next/link';
 import { useRef, useState } from 'react';
+import AccountActionIcon from '../AccountActionIcon';
 import access from '../app-access-management.module.css';
 import styles from '../ai-connect/page.module.css';
 import local from './accounting.module.css';
@@ -33,8 +34,8 @@ export default function AccountingActions({ choices }: { choices: Choice[] }) {
     <div className={access.actionGrid}>
       {(['choose', 'manage'] as const).map(action => <button key={action} type="button" aria-haspopup="dialog" onClick={() => show(action)}
         className={`${access.actionButton} ${action === 'choose' ? access.actionButtonNew : access.actionButtonManage} ${styles.actionButton}`}>
-        <span className={access.actionIcon}><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={action === 'choose' ? 'M12 5v14M5 12h14' : 'M12 3 4 6v6c0 5 8 9 8 9s8-4 8-9V6l-8-3Zm-4 9 3 3 5-6'} /></svg></span>
-        <span className={access.actionCopy}><strong>{action === 'choose' ? 'Connect software' : 'Manage'}</strong>
+        <span className={access.actionIcon}><AccountActionIcon name={action === 'choose' ? 'calculator' : 'settings'} /></span>
+        <span className={access.actionCopy}><strong>{action === 'choose' ? 'Connect software' : 'Manage connections'}</strong>
           <small>{action === 'choose' ? 'Choose your accounting platform.' : connections.length ? `${connections.length} active connection${connections.length === 1 ? '' : 's'}` : 'No active connections'}</small></span>
       </button>)}
     </div>

@@ -1,3 +1,4 @@
+import AccountActionIcon from '../AccountActionIcon';
 import local from './accounting.module.css';
 import { costCategories } from '../../../lib/cost-categories';
 import Link from 'next/link';
@@ -33,8 +34,8 @@ export default async function AccountingPage() {
   return <><AppHeader active="account" /><main className={styles.page}>
     <div className={`${page.shell} ${styles.shell}`}>
       <Link href="/account" className={page.backButton}>Back to account</Link>
-      <section className={`${access.launcher} ${styles.launcher}`}>
-        <div className={access.launcherIntro}><h1>Accounting connections</h1><p>Preview supplier bills and match costs to your assets by serial number or VIN.</p></div>
+      <section className={`${access.launcher} ${styles.launcher} ${access.accountTools}`}>
+        <div className={access.launcherIntro}><h1>Accounting connections</h1><p>Preview supplier bills and match costs to assets by serial number or VIN.</p></div>
         <AccountingActions choices={options} />
         <details className={`${styles.examples} ${local.cheatSheet}`}>
           <summary className={styles.exampleHeading}>
@@ -70,7 +71,7 @@ export default async function AccountingPage() {
             </dl>
           </div>
         </details>
-        <div className={styles.safety}><p><strong>Read-only preview.</strong> Previewing a bill leaves your Cost Ledger and bookkeeping records unchanged.</p></div>
+        <div className={styles.safety}><AccountActionIcon name="shield" /><p><strong>Read-only preview</strong> Previewing bills won’t change your Cost Ledger or accounting records.</p></div>
       </section>
     </div>
   </main></>;

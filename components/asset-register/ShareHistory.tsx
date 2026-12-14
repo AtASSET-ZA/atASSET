@@ -26,15 +26,21 @@ type Entry = {
 const actions = {
     revoke: {
         title: 'Revoke access?', label: 'Revoke access', success: 'Access revoked.',
-        message: 'Everyone using this link will lose access to all assets shared through it. Your register and other links stay unchanged. You can undo this from sharing history.',
+        message: 'Everyone using this link will immediately lose access to the shared assets.',
+        detail: 'Your assets and other shared links remain unaffected.',
+        hint: 'You can restore access from Sharing history.',
     },
     restore: {
         title: 'Restore access?', label: 'Restore access', success: 'Access restored.',
-        message: 'The original link will work again for everyone allowed by its previous settings.',
+        message: 'Everyone allowed by the previous settings will regain access through this link.',
+        detail: 'The original link and its access settings will stay the same.',
+        hint: 'You can revoke access again from Sharing history.',
     },
     remove: {
         title: 'Delete from sharing history?', label: 'Delete', success: 'Link deleted from sharing history.',
-        message: 'This permanently removes the link from your sharing history. Access stays revoked and your assets stay in your register.',
+        message: 'This permanently removes the revoked link from your sharing history.',
+        detail: 'Access stays revoked. Your assets and other shared links remain unaffected.',
+        hint: 'This can’t be undone.',
     },
 };
 type Action = keyof typeof actions;
@@ -134,9 +140,18 @@ export default function ShareHistory({ assetIds, umbrellaId, subject, onBack }: 
       <button type="button" data-confirm-share className={pending.action === 'restore' ? buttons.primaryButton : buttons.primaryButton + ' appRedActionStrong'}
         disabled={busy} onClick={confirmAction}>{busy ? 'Please wait…' : actions[pending.action].label}</button>
     </div>}>
-    <p className={styles.explanation}>{actions[pending.action].message}
-      {pending.action === 'remove' && <strong> This can’t be undone.</strong>}
-    </p>
+    <div className={styles.explanation} data-share-confirmation={pending.action}>
+      <p>{actions[pending.action].message}</p>
+      <p>{actions[pending.action].detail}</p>
+      <strong className={styles.hint}>
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          {pending.action === 'remove'
+            ? <><circle cx="12" cy="12" r="9"/><path d="M12 7v6m0 3v.1"/></>
+            : <path d="M8 4 3 9l5 5M3 9h12a5.5 5.5 0 0 1 0 11H9"/>}
+        </svg>
+        {actions[pending.action].hint}
+      </strong>
+    </div>
     {error && <p role="alert" className={styles.error}>{error}</p>}
   </AssetAccessSettingsDialog>}
   {editing && <ShareLinkSettings licensing={editing.audience==='Licence renewal partner'} token={editing.token} subject={subject} initialProtected={editing.protected} onClose={()=>setEditing(null)} onSaved={(permissions,protectedLink)=>{setRows(current=>current.map(row=>row.token===editing.token?{...row,permissions,protected:protectedLink}:row));setRevision(current=>current+1);setEditing(null);setNotice('Link settings updated.');}}/>}

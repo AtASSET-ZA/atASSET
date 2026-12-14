@@ -4556,7 +4556,7 @@ export default function FuelClient({
 
       {(modalMode === 'fuel-slip-manager' || isSlipsPage) && managedFuelSlip ? (
         <div className={`${styles.fuelSlipSubModalBackdrop} ${styles.accountFuelBackdrop} ${styles.slipManageBackdrop}`} data-website-overlay onClick={() => setManagedFuelSlip(null)}>
-          <section className={`${umbrellaStyles.accountModal} ${accountStyles.modalTheme} ${registerStyles.umbrellaAccountModal} ${registerStyles.optionsModal} ${umbrellaStyles.manageModal}`} ref={fuelSlipManagerChildDialogRef} role="dialog" aria-modal="true" aria-labelledby="fuel-slip-manage-title" onClick={(event) => event.stopPropagation()}>
+          <section className={`${umbrellaStyles.accountModal} ${accountStyles.modalTheme} ${registerStyles.umbrellaAccountModal} ${registerStyles.optionsModal} ${umbrellaStyles.manageModal} ${umbrellaStyles.manageTypography}`} ref={fuelSlipManagerChildDialogRef} role="dialog" aria-modal="true" aria-labelledby="fuel-slip-manage-title" onClick={(event) => event.stopPropagation()}>
             <header className={`${registerStyles.modalHeader} ${registerStyles.optionsModalHeader} ${umbrellaStyles.manageHeader}`}>
               <div className={registerStyles.modalHeaderText}><h2 id="fuel-slip-manage-title">Manage fuel slip</h2><p>{managedFuelSlip.supplierName || 'Fuel slip'} · {formatFuelSlipDate(managedFuelSlip.documentDate)}</p></div>
               <button type="button" className={`${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`} onClick={() => setManagedFuelSlip(null)} aria-label="Close manage fuel slip" data-modal-close="true">×</button>

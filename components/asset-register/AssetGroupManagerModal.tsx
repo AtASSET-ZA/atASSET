@@ -840,7 +840,7 @@ export default function AssetGroupManagerModal({
       ) : null}
       <section
         className={`${(group || view === 'create') ? `${styles.accountModal} ${accountStyles.modalTheme} ${registerStyles.umbrellaAccountModal} ${view === 'members' || view === 'create' ? styles.accountEditorModal : view === 'reports' ? styles.accountReportsModal : ''}` : ''} ${useManageModalDesign
-          ? `${registerStyles.optionsModal} ${styles.manageModal}`
+          ? `${registerStyles.optionsModal} ${styles.manageModal} ${styles.manageTypography}`
           : useReportModalDesign
             ? `${registerStyles.modalCard} ${registerStyles.assetReportModal}`
             : styles.dialog} ${view === 'reports' ? downloadStyles.dialog : ''} ${view === 'reports' && reportStep === 'categories' ? categoryStyles.dialog : ''} ${isAssetPickerStep ? `${pickerStyles.modal} ${styles.assetPickerModal}` : ''}`}
@@ -877,7 +877,7 @@ export default function AssetGroupManagerModal({
         {group && view === 'menu' ? (
           <div className={`${registerStyles.modalScrollBody} ${registerStyles.optionsScrollBody} ${styles.manageMenuBody}`} data-download-body="true">
             <div className={`${registerStyles.optionsContent} ${styles.manageMenuContent}`} data-download-body="true">
-              <div className={`${registerStyles.optionsGrid} ${registerStyles.assetOptionsGrid} ${styles.manageMenuGrid} ${registerActions.menu}`} data-download-grid="true">
+              <div className={`${registerStyles.optionsGrid} ${registerStyles.assetOptionsGrid} ${styles.manageMenuGrid}`} data-download-grid="true">
                 <button type="button" className={`${registerStyles.optionActionButton} ${registerStyles.optionFeaturedButton} ${styles.manageMenuAction}`} onClick={() => {
                   setEditorStep(1);
                   setView('members');

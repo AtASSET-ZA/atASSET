@@ -58,7 +58,9 @@ test("password controls are compact on the dashboard and edit inside a modal", a
     /activeAccountModal === "password"[\s\S]*?role="dialog"[\s\S]*?aria-modal="true"[\s\S]*?onSubmit=\{handlePasswordChangeSubmit\}/,
   );
   const passwordDialog = source.slice(source.indexOf('{activeAccountModal === "password" ?'), source.indexOf('{activeAccountModal === "email" &&'));
-  assert.equal((passwordDialog.match(/autoComplete="new-password"/g) ?? []).length, 2);
+  assert.equal((passwordDialog.match(/<SecretField kind="password"/g) ?? []).length, 2);
+  assert.match(source, /autoComplete="new-password"/);
+  assert.match(passwordDialog, /styles\.secretFooter[\s\S]*Email a reset link[\s\S]*styles\.secretActions[\s\S]*"Send code"/);
   assert.doesNotMatch(passwordDialog, /current-password|Secure every signed-in device/i);
   assert.match(passwordDialog, /autoComplete="one-time-code"/);
   assert.match(source, /className=\{`\$\{styles\.modalInlineNotice\}/);
@@ -211,6 +213,6 @@ test("profile and password actions keep the overview easy to scan", async () => 
   assert.equal((dashboard.match(/styles\.metricLink/g) ?? []).length, 2);
   assert.match(dashboard, /canEditSignInSettings \? openPasswordEditor : handleSendSelfResetEmail/);
   const password = source.slice(source.indexOf('{activeAccountModal === "password" ?'), source.indexOf('{activeAccountModal === "email" &&'));
-  assert.match(password, /!awaitingResetCode && [\s\S]*onClick=\{handleSendSelfResetEmail\}/);
+  assert.match(password, /awaitingResetCode \? [\s\S]*onClick=\{handleSendSelfResetEmail\}/);
   assert.match(password, /Email a reset link/);
 });

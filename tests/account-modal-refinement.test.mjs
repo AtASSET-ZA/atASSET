@@ -122,11 +122,11 @@ test("signup retains town and explicit directory participation", async () => {
 test("QR PIN editor keeps status in the footer and visibility local to each field", async () => {
   const source = await read("app/account/account-client.tsx");
   const modal = source.slice(source.indexOf('{activeAccountModal === "scanPin" ?'), source.indexOf('{activeAccountModal === "notifications" ?'));
-  assert.equal((modal.match(/<ScanPinField /g) ?? []).length, 2);
+  assert.equal((modal.match(/<SecretField kind="pin" /g) ?? []).length, 2);
   assert.match(modal, /<footer[^>]*>[\s\S]*scanPinDisplayLabel[\s\S]*scanPinActive &&[\s\S]*handleDisableScanPin/);
   assert.doesNotMatch(modal, /Current PIN status|pinModalStatus/);
-  const field = source.slice(source.indexOf("function ScanPinField("), source.indexOf("function buildProfileDraft("));
+  const field = source.slice(source.indexOf("function SecretField("), source.indexOf("function buildProfileDraft("));
   assert.match(field, /useState\(false\)/);
   assert.match(field, /type=\{visible \? "text" : "password"\}/);
-  assert.match(field, /onChange\(normalizePinInput\(event.target.value\)\)/);
+  assert.match(field, /kind === "pin" \? normalizePinInput\(event.target.value\) : event.target.value/);
 });

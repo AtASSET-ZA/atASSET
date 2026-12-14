@@ -287,6 +287,9 @@ button.priceRow:focus-visible { outline:2px solid var(--app-accent,#197458); out
   }
   .sharedBody[data-photos-collapsed="true"] .sharedGallery { display: none; }
   .sharedBody .photoPanel { align-self: stretch; min-height: 8rem; }
+  /* Match both sides of the row as disclosures and documents change height. */
+  .sharedBody .sharedGallery { align-content: stretch; grid-template-rows: minmax(0, 1fr); }
+  .sharedFrame > .sharedBody[data-gallery="true"] > :last-child { align-self: stretch; }
 }
 @media (max-width: 860px) {
   :global(:where(html:not(:has([data-website-canvas])))) .sharedFrame { container-name: none; }

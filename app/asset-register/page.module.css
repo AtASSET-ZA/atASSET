@@ -42044,6 +42044,20 @@ button.documentOpenLink {
       column-gap: inherit;
     }
   }
+  /* Only the photo stage grows. Thumbnails keep their natural height. */
+  [data-gallery="true"][data-photos-collapsed="false"] .previewWrap {
+    align-self: stretch !important;
+    grid-template-rows: minmax(18rem, 1fr);
+  }
+  [data-gallery="true"][data-photos-collapsed="false"] .previewStage {
+    aspect-ratio: auto !important;
+    height: 100% !important;
+    min-height: 0 !important;
+  }
+  [data-gallery="true"][data-photos-collapsed="false"] .previewStage > button:has(> .previewImage) {
+    position: absolute;
+    inset: 0;
+  }
   @container register-facts (min-width: 56rem) {
     [data-photos-collapsed="true"]:not([data-compact-gallery]) .assetDetailsGrid {
       grid-template-columns: minmax(0, 1fr) 26%;

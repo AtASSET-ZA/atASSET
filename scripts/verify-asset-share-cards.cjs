@@ -1,3 +1,4 @@
+const checkPhotoRail=require('./assert-shared-photo-rail.cjs');
 /* Shared-link/Leads dialog checks with synthetic data; no real writes. */
 const assertMenuRows=require('./assert-menu-rows.cjs');
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
@@ -600,6 +601,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.waitForSelector('#asset-saved [data-detail-icon="registration"]');
  assert.equal(await page.$eval('#asset-saved [data-detail-icon="serial"]',i=>i.parentElement.nextElementSibling.textContent),'VIN-123');
  await page.$eval('#asset-saved [aria-label="Show next photo"]',button=>button.click());
+ await checkPhotoRail(page,'Licensing');
  assert.equal(await page.$eval('#asset-saved img',img=>img.getAttribute('src')),'/api/asset-register/uploads/photo-b');
  assert.match(await page.$eval('#asset-saved',el=>el.innerText),/Test Farms/);
  const licensingPanel='section[aria-label="Licensing details"]';
@@ -1077,6 +1079,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  assert.match(await policyText(),/R 805 000/);
  await click('View details');
  await page.waitForSelector(policyCard+' [aria-label="Insurance details"]');
+ await checkPhotoRail(page,'Insurance');
  assert.match(await policyText(),/R 300 \/ month/);
  assert.doesNotMatch(await policyText(),/1400000|Policy start date|2027-12/);
  assert.equal((await policyText()).match(/R 805 000/g)?.length,2);
@@ -1311,6 +1314,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
      await selectView(mode==='asset'?'Asset view':'Finance view');
      const panel=mode==='asset' ? assetPanel : financePanel;
      await page.waitForSelector(panel,{visible:true});
+     await checkPhotoRail(page,mode+' view');
      const layout=await page.$eval(panel,el=>{
        const photo=document.querySelector('[data-finance-photo]').getBoundingClientRect();
        const body=el.getBoundingClientRect();
@@ -1477,6 +1481,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  assert.doesNotMatch(await expandedText(),/outstanding|Add reference|Add document/i);
  for (const width of [1440,390]) {
    await page.setViewport({width,height:950});
+   assert.equal(await page.$('[data-photos-collapsed]'),null,'Withheld photos have no rail');
    assert.equal(await page.$('[data-finance-photo]'),null,'Withheld photos take no space');
  }
  await page.setViewport({width:1440,height:1100});
@@ -1696,6 +1701,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    await page.waitForSelector(accounting);
    assert.equal(await page.$eval(accounting+' summary',s=>s.innerText),'See more accounting details');
    if (width===1440) {
+     await checkPhotoRail(page,'Accounting');
      const layout=await page.$eval(card('jd'),el=>{
        const box=selector=>el.querySelector(selector).getBoundingClientRect();
        return {topDifference:Math.abs(box('header h2').top-box('[aria-label="Edit net book value"] strong').top),

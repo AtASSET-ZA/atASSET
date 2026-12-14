@@ -34,6 +34,7 @@ import LeadCardSummary from '../../components/leads/LeadCardSummary';
 import LeadManageButton from '../../components/leads/LeadManageButton';
 import SharedCardValue from '../../components/leads/SharedCardValue';
 import AssetDetailIcon from '../../components/asset-register/AssetDetailIcon';
+import SharedPhotoLayout from '../../components/leads/SharedPhotoLayout';
 import cardLayout from '../../components/asset-register/AssetCardDetails.module.css';
 import {assetFieldRules} from '../../lib/asset-field-rules';
 import SharedAssetFacts from '../../components/leads/SharedAssetFacts';
@@ -3266,7 +3267,7 @@ export default function LeadsClient({
 
         <SharedAssetExport availabilityUrl={`/api/asset-leads/${lead.id}?asset=${encodeURIComponent(asText(asset.id))}`} title={snapshotTitle(asset)} photos={photos} asset={{fieldRules:rules,propertySize:savedPropertySize(specs ?? {}),serialNumber,yearModel:asNumber(asset.yearModel),usage:snapshotUsageValue(asset),condition:conditionLabel(asset.condition),valueExVat:snapshotAssetValue(asset),replacementPriceExVat:replacementPrice}}/>
 
-        <div className={styles.fullRegisterAssetBody}>
+        <SharedPhotoLayout className={styles.fullRegisterAssetBody} gallery={
           <div className={`${assetStyles.previewWrap} ${styles.leadPreviewWrap} ${styles.fullRegisterAssetPreview}`}>
             <div className={`${assetStyles.previewStage} ${styles.leadPreviewStage}`}>
               {photo ? (
@@ -3275,6 +3276,7 @@ export default function LeadsClient({
                     type="button"
                     className={styles.leadPreviewOpenButton}
                     onClick={() => openRegisterLeadAssetPhotoModal(lead, asset, assetIndex, photoIndex)}
+                    data-tooltip="View photo"
                     aria-label={`Open ${snapshotTitle(asset)} photo ${photoIndex + 1}`}
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -3288,6 +3290,7 @@ export default function LeadsClient({
                         type="button"
                         className={`${assetStyles.previewNavButton} ${assetStyles.previewNavPrev}`}
                         onClick={() => cycleRegisterLeadAssetPhoto(lead, asset, assetIndex, -1)}
+                        data-tooltip="Previous photo"
                         aria-label="Show previous photo"
                       >
                         <ChevronLeftIcon className={assetStyles.buttonIcon} />
@@ -3296,6 +3299,7 @@ export default function LeadsClient({
                         type="button"
                         className={`${assetStyles.previewNavButton} ${assetStyles.previewNavNext}`}
                         onClick={() => cycleRegisterLeadAssetPhoto(lead, asset, assetIndex, 1)}
+                        data-tooltip="Next photo"
                         aria-label="Show next photo"
                       >
                         <ChevronRightIcon className={assetStyles.buttonIcon} />
@@ -3324,6 +3328,7 @@ export default function LeadsClient({
                       setRegisterLeadAssetPhotoIndex(lead, asset, assetIndex, index);
                       openRegisterLeadAssetPhotoModal(lead, asset, assetIndex, index);
                     }}
+                    data-tooltip={`View photo ${index + 1}`}
                     aria-label={`Open ${snapshotTitle(asset)} photo ${index + 1}`}
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -3333,7 +3338,7 @@ export default function LeadsClient({
               </div>
             ) : null}
           </div>
-
+        }>
           <div className={`${styles.fullRegisterAssetInformation} ${assetStyles.assetDetailsPanel}`}>
             <div className={`${assetStyles.assetDetailsGrid} ${cardLayout.statusFacts}`}>
               <div className={assetStyles.assetPrimaryDetails}>
@@ -3377,7 +3382,7 @@ export default function LeadsClient({
               </div>
             ) : null}
           </div>
-        </div>
+        </SharedPhotoLayout>
       </article>
     );
   }

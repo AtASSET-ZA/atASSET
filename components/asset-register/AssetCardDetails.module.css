@@ -266,3 +266,28 @@ button.priceRow:focus-visible { outline:2px solid var(--app-accent,#197458); out
     }
   }
 }
+
+/* Shared cards can sit inside another register, so measure the inner card.
+   The original dealer and tracker grids reserve a third track for a divider. */
+.sharedFrame { container: register-card / inline-size; min-width: 0; }
+.sharedFrame > .sharedBody > :last-child { grid-column: auto; min-width: 0; }
+.sharedGallery { display: grid; align-content: start; min-width: 0; }
+.sharedFrame > .sharedBody.sharedBody[data-gallery] {
+  grid-template-columns: minmax(0, 1fr) !important;
+}
+@container register-card (min-width: 42rem) {
+  .sharedFrame > .sharedBody.sharedBody[data-gallery][data-photos-collapsed="false"] {
+    grid-template-columns: var(--shared-photo-width, minmax(0, .9fr)) minmax(0, 1.1fr) !important;
+    column-gap: 3rem;
+  }
+  .sharedBody[data-compact-gallery] { --shared-photo-width: min(30%, 17rem); }
+  .sharedFrame > .sharedBody.sharedBody[data-gallery][data-photos-collapsed="true"] {
+    grid-template-columns: 2.8rem minmax(0, 1fr) !important;
+    column-gap: 1rem;
+  }
+  .sharedBody[data-photos-collapsed="true"] .sharedGallery { display: none; }
+  .sharedBody .photoPanel { align-self: stretch; min-height: 8rem; }
+}
+@media (max-width: 860px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .sharedFrame { container-name: none; }
+}

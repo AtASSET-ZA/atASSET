@@ -1,3 +1,4 @@
+const checkPhotoRail=require('./assert-shared-photo-rail.cjs');
 /* Shared-link/Leads dialog checks with synthetic data; no real writes. */
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const ts=require('typescript'),postcss=require('postcss'),puppeteer=require('puppeteer-core'),chromium=require('@sparticuz/chromium');
@@ -315,9 +316,10 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
   await page.keyboard.press('Escape');await click('Exit');
  }
  for (const [access,permissions,expected] of [['read-only',{},0],['active',{usage:true},1],['owner',{},9]]) {
-  await page.evaluate(({access,permissions})=>window.fixtureRoot.render(React.createElement(require('components/asset-register/SharedAssetCards').default,{key:access,share:{createdAt:'2026-10-04',assets:[{assetId:'10000000-0000-4000-8000-000000000001',title:'2022 Test tractor',yearModel:2022,usage:'1 300 hours',condition:'Good',serialNumber:'ABC123',photoUrls:[],valueExVat:327133,replacementPriceExVat:475000,financeStatus:'no',insuranceStatus:'yes',licenseStatus:'unknown',mapped:false}]},enquiry:{token:'a'.repeat(43),access,permissions,reports:[]}})),{access,permissions});
+  await page.evaluate(({access,permissions})=>window.fixtureRoot.render(React.createElement(require('components/asset-register/SharedAssetCards').default,{key:access,share:{includesPhotos:true,createdAt:'2026-10-04',assets:[{assetId:'10000000-0000-4000-8000-000000000001',title:'2022 Test tractor',yearModel:2022,usage:'1 300 hours',condition:'Good',serialNumber:'ABC123',photoUrls:['/photo-a','/photo-b'],valueExVat:327133,replacementPriceExVat:475000,financeStatus:'no',insuranceStatus:'yes',licenseStatus:'unknown',mapped:false}]},enquiry:{token:'a'.repeat(43),access,permissions,reports:[]}})),{access,permissions});
   await click('View details');
   await page.waitForFunction(()=>document.body.textContent.includes('Mapped'));
+  await checkPhotoRail(page,access+' shared asset');
   assert.equal(await page.$$eval('button[aria-label^="Edit "]',els=>els.length),expected,`${access} card respects field permissions`);
   await page.click('button[aria-label="Include VAT in card value"][aria-pressed="false"]');
   await page.waitForFunction(()=>document.body.textContent.replace(/\s/g,' ').includes('376 203')&&document.body.textContent.replace(/\s/g,' ').includes('546 250'));
@@ -339,7 +341,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
     key:'dealer'+width,shareToken:token,roleAccess:{readOnly:viewing,audience:'Dealer',actions:['upload'],showFiles:true,canDownload:true},senderName:'Vasbyt Pty Ltd',
     enquiry:{token,permissions,access:viewing?'read-only':'active',reports:[]},
     dealerDetails:{[assetId]:[['Category','Tractors'],['Last completed service','02 Nov 2026 · 2 600 hours'],...service,['Unresolved problems',2],['Location','George']]},
-    share:{senderName:'Vasbyt Pty Ltd',includesPhotos:true,createdAt:'2026-12-14',assets:[{assetId,selectedMethod:'aim4price',title:'2022 John Deere 6135B',yearModel:2022,usage:'2 802 hours',condition:'Good',serialNumber:'123',photoUrls:[],valueExVat:831600,replacementPriceExVat:1400000,financeStatus:'yes',insuranceStatus:'yes',licenseStatus:'yes',mapped:true}]}
+    share:{senderName:'Vasbyt Pty Ltd',includesPhotos:true,createdAt:'2026-12-14',assets:[{assetId,selectedMethod:'aim4price',title:'2022 John Deere 6135B',yearModel:2022,usage:'2 802 hours',condition:'Good',serialNumber:'123',photoUrls:['/photo-a','/photo-b'],valueExVat:831600,replacementPriceExVat:1400000,financeStatus:'yes',insuranceStatus:'yes',licenseStatus:'yes',mapped:true}]}
    })));
    window.renderDealer([]);
   },width);
@@ -361,6 +363,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
   assert.doesNotMatch(foldedDealer,/831\s?600|Next service in/);
   await page.screenshot({path:'/tmp/folded-'+width+'.png',fullPage:true});
   await click('View details');await page.waitForSelector('[data-dealer-facts]');
+  await checkPhotoRail(page,'Dealer');
   await page.$eval('[data-dealer-facts]',e=>e.scrollIntoView({block:'start'})); await new Promise(r=>setTimeout(r,350));
   await page.screenshot({path:'/tmp/dealer-'+width+'.png',fullPage:true});
   assert.match(await page.$eval('article',e=>e.innerText),/02 Nov 2026/);
@@ -369,7 +372,12 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
   await page.waitForSelector('[aria-label="Completed maintenance"]');
   assert.match(await page.$eval('[aria-label="Completed maintenance"]',el=>el.textContent),/Service · 2\s600 hours/);
   await page.click('[aria-label="Close maintenance report"]');
+  if(width===1440) await page.click('[data-tooltip="Hide photos"]');
   await click('Asset view');await page.waitForFunction(()=>!document.querySelector('[data-dealer-facts]'));
+  if(width===1440) {
+   await page.waitForSelector('[data-tooltip="Show photos"]',{visible:true});
+   await page.click('[data-tooltip="Show photos"]');
+  }
   assert.match(await page.$eval('article',e=>e.textContent),/Financed/);
   await click('Dealer view');await page.waitForSelector('[data-dealer-facts]');
   await click('Manage');await page.waitForSelector('[data-manage-actions]');

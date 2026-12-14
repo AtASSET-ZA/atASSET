@@ -3,6 +3,7 @@ import WholeRowGrid from './WholeRowGrid';
 import registerActions from './asset-register/RegisterActionButton.module.css';
 import { assetDetailLine, savedDetail } from '../lib/asset-display-details';
 import AssetDetailIcon from './asset-register/AssetDetailIcon';
+import SharedPhotoLayout from './leads/SharedPhotoLayout';
 import cardLayout from './asset-register/AssetCardDetails.module.css';
 import MaintenanceDetailsCard from './MaintenanceDetailsCard';
 import { maintenanceLabel } from '../lib/maintenance-presentation';
@@ -1364,7 +1365,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
                         </div>
                       </div>
 
-                      <div className={`${assetStyles.assetBody} ${leadStyles.leadAssetBody} ${styles.trackerAssetBody}`}>
+                      <SharedPhotoLayout compact className={`${assetStyles.assetBody} ${leadStyles.leadAssetBody} ${styles.trackerAssetBody}`} gallery={
                         <div className={`${assetStyles.previewWrap} ${leadStyles.leadPreviewWrap} ${styles.trackerPhotoWrap}`}>
                           <div className={`${assetStyles.previewStage} ${leadStyles.leadPreviewStage} ${styles.trackerPhotoStage}`}>
                             {activePhotoUrl ? (
@@ -1373,6 +1374,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
                                   type="button"
                                   className={leadStyles.leadPreviewOpenButton}
                                   onClick={() => openPhotoModal(asset, photoIndex)}
+                                  data-tooltip="View photo"
                                   aria-label={`Open ${asset.assetTitle} photo ${photoIndex + 1}`}
                                 >
                                   <img
@@ -1389,6 +1391,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
                                       type="button"
                                       className={`${assetStyles.previewNavButton} ${assetStyles.previewNavPrev}`}
                                       onClick={() => cyclePhoto(asset, -1)}
+                                      data-tooltip="Previous photo"
                                       aria-label="Show previous photo"
                                     >
                                       <ChevronLeftIcon className={assetStyles.buttonIcon} />
@@ -1397,6 +1400,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
                                       type="button"
                                       className={`${assetStyles.previewNavButton} ${assetStyles.previewNavNext}`}
                                       onClick={() => cyclePhoto(asset, 1)}
+                                      data-tooltip="Next photo"
                                       aria-label="Show next photo"
                                     >
                                       <ChevronRightIcon className={assetStyles.buttonIcon} />
@@ -1429,6 +1433,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
                                     selectPhoto(asset, index);
                                     openPhotoModal(asset, index);
                                   }}
+                                  data-tooltip={`View photo ${index + 1}`}
                                   aria-label={`Open photo ${index + 1}`}
                                 >
                                   <img
@@ -1441,9 +1446,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
                             </div>
                           ) : null}
                         </div>
-
-                        <div className={assetStyles.assetDetailDivider} aria-hidden="true" />
-
+                      }>
                         <div className={`${assetStyles.assetDetailsPanel} ${styles.trackerDetailsPanel}`}>
                           <div className={`${assetStyles.assetDetailsGrid} ${styles.trackerDetailsGrid}`}>
                             <div className={assetStyles.assetPrimaryDetails}>
@@ -1471,7 +1474,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
                             </div>
                           </div>
                         </div>
-                      </div>
+                      </SharedPhotoLayout>
 
                       {!isCompletedCard && (activeProblems.length > 0 || pendingScheduleProposals.length > 0) ? (
                       <div className={styles.trackerSections}>

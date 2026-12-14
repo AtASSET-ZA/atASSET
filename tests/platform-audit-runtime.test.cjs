@@ -35,6 +35,9 @@ test('invalid tank, PIN, fuel issue and slip input never reserve pooled connecti
   await assert.rejects(ledger.recordFuelAssetIssue({ userId: 'owner', storageId: 'tank', assetId: 'asset', litres: 10 }), /percentage/);
   await assert.rejects(ledger.saveFuelSlipTransaction('owner', { targetType: 'asset' }), /Choose the asset/);
   await assert.rejects(ledger.saveFuelSlipTransaction('owner', { mode: 'automatic', targetType: 'asset', assetId: 'asset' }), /Upload/);
+  const fill = { targetType: 'asset', assetId: 'asset', assetFuelPercentAfter: 60 };
+  await assert.rejects(ledger.saveFuelSlipTransaction('owner', fill), /both fuel percentages/);
+  await assert.rejects(ledger.saveFuelSlipTransaction('owner', { ...fill, assetFuelPercentBefore: 90 }), /cannot be lower/);
   assert.deepEqual(counts(), { connections: 0, releases: 0 });
 });
 test('tank creation rejects over-capacity opening stock before reserving a connection', async () => {

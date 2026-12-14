@@ -10,6 +10,7 @@ import { getDb } from './db';
 import { hashScanPin, verifyScanPin } from './scan-pin';
 import { ensureAccountProfileColumns } from './account-profile';
 import { buildAssetRegisterUploadUrl } from './asset-register-uploads';
+import { fuelPercent } from './fuel-recording';
 import { parseFuelSlipDecimal } from './fuel-slip-number';
 import { getOwnerAppAccess, ownerAppCan, managerCanAccessTank } from './owner-app-access';
 import { resolveAssetUsage } from './asset-usage';
@@ -5305,8 +5306,11 @@ export async function saveFuelSlipTransaction(userId: string, input: SaveFuelSli
     : sanitizeFuelSlipTextField(input.locationText, 180) || null;
   const clientCapturedAt = normalizeClientCapturedAt(input.clientCapturedAt);
   const gpsAccuracyMeters = normalizeGpsAccuracyMeters(input.gpsAccuracyMeters);
-  const inputAssetFuelPercentBefore = normalizeFuelPercent(input.assetFuelPercentBefore);
-  const assetFuelPercentAfter = normalizeFuelPercent(input.assetFuelPercentAfter);
+  const assetFuelPercentBefore = targetType === 'asset' ? fuelPercent(input.assetFuelPercentBefore) : null;
+  const assetFuelPercentAfter = targetType === 'asset' ? fuelPercent(input.assetFuelPercentAfter) : null;
+  if (assetFuelPercentBefore !== null && assetFuelPercentAfter !== null && assetFuelPercentAfter < assetFuelPercentBefore) {
+    throw new Error('Fuel percentage after cannot be lower than fuel percentage before.');
+  }
   const ocrConfidence = normalizeRateValue(input.ocrConfidence);
   const rawExtractedText = maskStoredFuelSlipRawText(trimText(input.rawExtractedText, 20000));
   let extractionWarnings = normalizeExtractionWarnings(input.extractionWarnings);
@@ -5325,6 +5329,10 @@ export async function saveFuelSlipTransaction(userId: string, input: SaveFuelSli
 
   if (targetType === 'asset' && !assetId) {
     throw new Error('Choose the asset for this fuel slip.');
+  }
+
+  if (targetType === 'asset' && !offlineEventId && (assetFuelPercentBefore === null || assetFuelPercentAfter === null)) {
+    throw new Error('Enter both fuel percentages as whole numbers from 0 to 100.');
   }
 
   if (targetType === 'storage_tank' && !storageId) {
@@ -5362,7 +5370,6 @@ export async function saveFuelSlipTransaction(userId: string, input: SaveFuelSli
     let usageReading: number | null = null;
     let usageAdvanced = false;
     let assetHasSavedValuation = false;
-    let assetFuelPercentBefore: number | null = inputAssetFuelPercentBefore;
     const postingMissingReasons: string[] = [];
 
     if (targetType === 'asset') {
@@ -5425,7 +5432,9 @@ export async function saveFuelSlipTransaction(userId: string, input: SaveFuelSli
         if (!documentDate || !event.rows[0] || documentDate > event.rows[0].day) throw Error('Enter a fuel slip date on or before disposal.');
         if (!asset.canReceiveFuel || assetWorkUse.excluded) throw Error('This asset is excluded from fuel entry.');
       } else if (!preservesExistingAsset) assertFuelAssetAvailableForEntry(asset, assetWorkUse);
-      assetFuelPercentBefore = asset.fuelPercent ?? inputAssetFuelPercentBefore;
+      // A past fill must use the recorded gauge readings, never today's asset level.
+      if (assetFuelPercentBefore === null) postingMissingReasons.push('Fuel level before filling');
+      if (assetFuelPercentAfter === null) postingMissingReasons.push('Fuel level after filling');
 
       if (usageNotApplicable) {
         usageMetric = 'none';

@@ -1,3 +1,4 @@
+import { fuelPercent } from './fuel-recording';
 import { createHash } from 'node:crypto';
 import {
   createAssetRegisterUpload,
@@ -170,11 +171,6 @@ function requiredPositive(value: unknown, errorCode: string): number {
   return parsed;
 }
 
-function percentage(value: unknown): number | null {
-  const parsed = decimal(value);
-  return parsed === null ? null : Math.max(0, Math.min(100, Math.round(parsed)));
-}
-
 function invoiceUsageMetric(value: unknown): MyInvoiceUsageMetric {
   const normalized = text(value, 30).toLowerCase();
   if (normalized === 'hours' || normalized === 'km' || normalized === 'percentage') return normalized;
@@ -317,10 +313,10 @@ export function normalizeFuelCapturePayload(
     workAreaNotApplicable,
     note: firstText(capturedPayload, ['note'], 1_000)
       || firstText(candidatePayload, ['note'], 1_000),
-    assetFuelPercentBefore: percentage(
+    assetFuelPercentBefore: fuelPercent(
       capturedPayload.assetFuelPercentBefore ?? candidatePayload.assetFuelPercentBefore,
     ),
-    assetFuelPercentAfter: percentage(
+    assetFuelPercentAfter: fuelPercent(
       capturedPayload.assetFuelPercentAfter ?? candidatePayload.assetFuelPercentAfter,
     ),
   };
@@ -573,6 +569,10 @@ async function assertFuelOperationalFields(
   captured: NormalizedFuelCapture,
 ): Promise<void> {
   if (!request.assetId) return;
+  if (captured.assetFuelPercentBefore === null || captured.assetFuelPercentAfter === null ||
+      captured.assetFuelPercentAfter < captured.assetFuelPercentBefore) {
+    throw new Error('CAPTURE_FUEL_LEVELS_REQUIRED');
+  }
   if (!captured.operatorName && !captured.operatorNotApplicable) {
     throw new Error('CAPTURE_FUEL_OPERATOR_REQUIRED');
   }

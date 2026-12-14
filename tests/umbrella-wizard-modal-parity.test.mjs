@@ -6,7 +6,7 @@ const read = (path) =>
   readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 
 const invoices = read("app/my-invoices/my-invoices-client.tsx");
-const invoiceStyles = read("app/my-invoices/page.module.css");
+const captureChoices = read("components/CaptureChoiceModal.tsx");
 const documents = read("app/documents/documents-client.tsx");
 const assetRegister = read("app/asset-register/asset-register-client.tsx");
 const umbrella = read(
@@ -200,28 +200,13 @@ test("the shared wizard remains usable as a mobile bottom sheet", () => {
   );
 });
 
-test("atASSET capture is the full-width final choice in Add asset cost", () => {
-  const costChoices = slice(
-    invoices,
-    '{sourceChoiceOpen ? (',
-    '<div className={styles.modalFooter}>',
-  );
-  const manualIndex = costChoices.indexOf("Enter cost manually");
-  const recurringIndex = costChoices.indexOf("Add recurring cost");
-  const captureIndex = costChoices.indexOf("Automatic upload");
-
-  assert.ok(
-    manualIndex >= 0 && manualIndex < recurringIndex && recurringIndex < captureIndex,
-    "manual and recurring choices should appear before atASSET capture",
-  );
-  assert.match(
-    costChoices,
-    /styles\.aim4priceCaptureChoiceOption[\s\S]*?Automatic upload/,
-  );
-  assert.match(
-    invoiceStyles,
-    /\.costChoiceModal \.aim4priceCaptureChoiceOption\s*\{[^}]*grid-column:\s*1 \/ -1/,
-  );
+test("Automatic upload follows manual and optional recurring cost cards", () => {
+  const manual = captureChoices.indexOf("Enter cost manually");
+  const recurring = captureChoices.indexOf("Add recurring cost");
+  const upload = captureChoices.indexOf("Automatic upload");
+  assert.ok(manual >= 0 && recurring > manual && upload > recurring);
+  assert.match(captureChoices, /onRecurring && <button/);
+  assert.match(captureChoices, /onClick=\{onUpload\}/);
 });
 
 test("Create umbrella reuses the export asset picker hierarchy with one modal scroll", () => {

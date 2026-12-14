@@ -61,6 +61,7 @@ import { WorkspaceTitlePanel } from '../../components/WorkspacePrimitives';
 import styles from './page.module.css';
 import CostDetailIcon from '../../components/CostDetailIcon';
 import costDetailStyles from '../../components/CostDetailIcon.module.css';
+import CaptureChoiceModal from '../../components/CaptureChoiceModal';
 import accountStyles from '../account/page.module.css';
 import wizardStyles from '../../components/AimWizardModal.module.css';
 
@@ -563,16 +564,6 @@ function ManualInvoiceIcon(props: SVGProps<SVGSVGElement>) {
       <path d="M9 11h6" />
       <path d="M9 15h6" />
       <path d="M9 19h4" />
-    </IconBase>
-  );
-}
-
-function RecurringCommitmentIcon(props: SVGProps<SVGSVGElement>) {
-  return (
-    <IconBase {...props}>
-      <rect x="3" y="5" width="18" height="16" rx="2" />
-      <path d="M7 3v4M17 3v4M3 10h18" />
-      <path d="M8 14h8l-2-2M16 17H8l2 2" />
     </IconBase>
   );
 }
@@ -4023,65 +4014,18 @@ export default function MyInvoicesClient({
       ) : null}
 
       {sourceChoiceOpen ? (
-        <div className={`${styles.modalBackdrop} ${styles.accountCostBackdrop}`} data-website-overlay role="dialog" aria-modal="true" aria-label="Choose cost capture method">
-          <div
-            className={`${styles.downloadModal} ${styles.sourceChoiceModal} ${styles.costChoiceModal} ${styles.accountCostModal} ${accountStyles.modalTheme}`}
-            data-cost-choice-modal="true"
-          >
-            <div className={styles.modalHeader}>
-              <div>
-                <h2>{pastExpense ? 'Add past expense' : 'Add asset cost'}</h2>
-                <p>{dealerMode && selectedAsset ? selectedAsset.title : 'Choose how to capture a cost for a saved asset.'}</p>
-              </div>
-              <button type="button" className={`${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton} ${styles.accountCostClose}`} onClick={closeModal} aria-label="Close add asset cost" data-modal-close="true"><span aria-hidden="true">×</span></button>
-            </div>
-            <div className={styles.modalDivider} />
-            <div className={styles.sourceChoiceGrid}>
-              <button type="button" className={`${styles.sourceChoiceOption} ${styles.costChoiceOption} ${styles.manualChoiceOption}`} onClick={() => chooseCaptureMethod('manual')}>
-                <span className={styles.choiceGraphic}>
-                  <ManualInvoiceIcon />
-                </span>
-                <span className={styles.choiceTitleBlock}>
-                  <strong>Enter cost manually</strong>
-                  <small>Enter supplier, date, VAT and work details yourself.</small>
-                </span>
-                <span className={styles.costChoiceArrow} aria-hidden="true">
-                  <ChevronRightIcon />
-                </span>
-              </button>
-              {!dealerMode && !sharedFlow ? (
-                <button type="button" className={`${styles.sourceChoiceOption} ${styles.costChoiceOption} ${styles.recurringChoiceOption}`} onClick={() => chooseCaptureMethod('recurring')}>
-                  <span className={styles.choiceGraphic}>
-                    <RecurringCommitmentIcon />
-                  </span>
-                  <span className={styles.choiceTitleBlock}>
-                    <strong>Add recurring cost</strong>
-                    <small>Track future recurring asset costs.</small>
-                  </span>
-                  <span className={styles.costChoiceArrow} aria-hidden="true">
-                    <ChevronRightIcon />
-                  </span>
-                </button>
-              ) : null}
-              <button type="button" className={`${styles.sourceChoiceOption} ${styles.costChoiceOption} ${styles.aim4priceCaptureChoiceOption}`} onClick={() => chooseCaptureMethod('automatic')}>
-                <span className={styles.choiceGraphic}>
-                  <AutomaticInvoiceIcon />
-                </span>
-                <span className={styles.choiceTitleBlock}>
-                  <strong>Automatic upload</strong>
-                  <small>Upload a photo or PDF. atASSET captures and allocates it within 24 hours.</small>
-                </span>
-                <span className={styles.costChoiceArrow} aria-hidden="true">
-                  <ChevronRightIcon />
-                </span>
-              </button>
-            </div>
-            <div className={styles.modalFooter}>
-              {dealerMode && !quickLaunchActive ? <button type="button" className={styles.secondaryButton} onClick={() => setFlow('asset-first')}>Change asset</button> : null}
-              <button type="button" className={styles.secondaryButton} onClick={closeModal}>Cancel</button>
-            </div>
-          </div>
-        </div>
+        <CaptureChoiceModal
+          kind="cost"
+          title={pastExpense ? 'Add past expense' : 'Add asset cost'}
+          subtitle={dealerMode && selectedAsset ? selectedAsset.title : 'How would you like to capture this cost?'}
+          onManual={() => chooseCaptureMethod('manual')}
+          onRecurring={!dealerMode && !sharedFlow ? () => chooseCaptureMethod('recurring') : undefined}
+          onUpload={() => chooseCaptureMethod('automatic')}
+          onBack={dealerMode && !quickLaunchActive ? () => setFlow('asset-first') : undefined}
+          backLabel="Change asset"
+          onClose={closeModal}
+          onCancel={closeModal}
+        />
       ) : null}
 
       {recurringOpen ? (

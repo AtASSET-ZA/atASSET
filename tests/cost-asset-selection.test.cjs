@@ -15,6 +15,13 @@ function run(name, initial, args = []) {
   assert.ok(declaration);
   const state = {...initial};
   const context = {...initial, args};
+  if (name === 'confirmBudgetAssetPicker') {
+    // Include the derived selection rules used by the handler in the client.
+    const start = source.indexOf('const editingBudget = costBudgets.find');
+    declaration = source.slice(start, source.indexOf('function confirmBudgetAssetPicker()', start)) + declaration;
+    context.costBudgets = initial.costBudgets ?? [];
+    context.groupBudget = initial.groupBudget ?? false;
+  }
   for (const setter of declaration.match(/\bset[A-Z]\w+/g) ?? []) {
     const key = setter[3].toLowerCase() + setter.slice(4);
     context[setter] = value => { state[key] = typeof value === 'function' ? value(state[key]) : value; };

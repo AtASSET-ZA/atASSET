@@ -1,40 +1,15 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
-import reportTheme from './helpers/report-theme.cjs';
+import loadTs from './helpers/load-ts.cjs';
 
-async function loadGroupHelpers() {
-  const source = await readFile(new URL('../lib/asset-groups-shared.ts', import.meta.url), 'utf8');
-  const output = ts.transpileModule(source, {
-    compilerOptions: {
-      module: ts.ModuleKind.CommonJS,
-      target: ts.ScriptTarget.ES2022,
-    },
-  }).outputText;
-  const loadedModule = { exports: {} };
-  new Function('module', 'exports', 'require', output)(loadedModule, loadedModule.exports, (name) => {
-    assert.equal(name, './report-theme.ts');
-    return reportTheme;
-  });
-  return loadedModule.exports;
-}
-
-async function loadMaintenanceReportBuilders() {
-  const source = await readFile(new URL('../lib/asset-maintenance-report.ts', import.meta.url), 'utf8');
-  const output = ts.transpileModule(source, {
-    compilerOptions: {
-      module: ts.ModuleKind.CommonJS,
-      target: ts.ScriptTarget.ES2022,
-    },
-  }).outputText;
-  const loadedModule = { exports: {} };
-  new Function('module', 'exports', 'require', output)(loadedModule, loadedModule.exports, (name) => {
-    assert.equal(name, './report-theme.ts');
-    return reportTheme;
-  });
-  return loadedModule.exports;
-}
+const helpers = loadTs(fileURLToPath(new URL('../lib/asset-groups-shared.ts', import.meta.url)));
+const { buildAssetMaintenanceReportHtml, buildAssetMaintenanceWorkbook } =
+  loadTs(fileURLToPath(new URL('../lib/asset-maintenance-report.ts', import.meta.url)));
+const groupCard = await readFile(new URL('../components/asset-register/RegisterGroupCard.tsx', import.meta.url), 'utf8');
+const vatToggle = await readFile(new URL('../components/CardVatToggle.tsx', import.meta.url), 'utf8');
 
 const assets = [
   { id: 'trailer', value: 150_000 },
@@ -61,7 +36,6 @@ function group(valueMode) {
 }
 
 test('separate-value groups count every member and order the primary first', async () => {
-  const helpers = await loadGroupHelpers();
   const separateGroup = group('separate');
   assert.equal(helpers.registerValueForAssets(assets, [separateGroup]), 547_400);
   assert.equal(helpers.groupRegisterValue(separateGroup, assets), 472_400);
@@ -92,7 +66,6 @@ test('separate-value groups count every member and order the primary first', asy
 });
 
 test('umbrellas stay visible and unpaginated while standalone assets move between pages', async () => {
-  const helpers = await loadGroupHelpers();
   const groupedAssets = Array.from({ length: 7 }, (_, index) => ({
     id: `grouped-${index + 1}`,
     value: 1_000,
@@ -142,7 +115,6 @@ test('umbrellas stay visible and unpaginated while standalone assets move betwee
 });
 
 test('included-in-primary groups prevent register-value double counting', async () => {
-  const helpers = await loadGroupHelpers();
   const includedGroup = group('included_in_primary');
   const memberships = helpers.buildAssetGroupMembershipMap([includedGroup]);
   assert.equal(helpers.registerValueForAssets(assets, memberships), 197_400);
@@ -152,7 +124,6 @@ test('included-in-primary groups prevent register-value double counting', async 
 });
 
 test('ordinary umbrellas need no primary and count every grouped asset by default', async () => {
-  const helpers = await loadGroupHelpers();
   const tractorGroup = {
     ...group('separate'),
     id: 'tractor-group',
@@ -170,7 +141,6 @@ test('ordinary umbrellas need no primary and count every grouped asset by defaul
 });
 
 test('any member can be excluded without requiring a primary asset', async () => {
-  const helpers = await loadGroupHelpers();
   const groupedWithOneExcluded = {
     ...group('separate'),
     id: 'grouped-with-one-excluded',
@@ -187,7 +157,6 @@ test('any member can be excluded without requiring a primary asset', async () =>
 });
 
 test('a primary may include linked values while other independent assets still count', async () => {
-  const helpers = await loadGroupHelpers();
   const buildingGroup = {
     ...group('separate'),
     id: 'building-group',
@@ -205,7 +174,6 @@ test('a primary may include linked values while other independent assets still c
 });
 
 test('combined and one-asset umbrellas remain visible in their Asset Registers', async () => {
-  const helpers = await loadGroupHelpers();
   const combinedGroup = {
     ...group('separate'),
     id: 'combined-group',
@@ -232,6 +200,20 @@ test('combined and one-asset umbrellas remain visible in their Asset Registers',
   const singleAssetEntries = helpers.buildAssetGroupPageEntries([{ id: 'truck' }], singleAssetProjection);
   assert.equal(singleAssetEntries.length, 1);
   assert.equal(singleAssetEntries[0].kind, 'group');
+});
+
+test('combined totals match the exported rows even when the primary is filtered out', () => {
+  const combined = { ...group('included_in_primary'), registerId: null };
+  const visible = assets.filter(asset => asset.id !== 'truck');
+  for (const [rows, expected] of [[assets, 197_400], [visible, 75_000]]) {
+    const projected = helpers.projectAssetGroupsToAssets([combined], rows);
+    const exported = helpers.decorateAssetsWithGroups(rows, projected);
+    assert.equal(helpers.registerValueForAssets(rows, projected), expected);
+    assert.equal(helpers.registerValueForDecoratedAssets(exported), expected);
+    assert.equal(helpers.groupRegisterValue(projected[0], rows), expected - 75_000);
+  }
+  const excluded = assets.map(asset => ({ ...asset, registerIncludedInCombinedTotals: asset.id !== 'truck' }));
+  assert.equal(helpers.registerValueForAssets(excluded, [combined]), 75_000);
 });
 
 test('group persistence validates ownership, optional primaries, per-member counting, and safe unlink behavior', async () => {
@@ -294,12 +276,12 @@ test('the Asset Register exposes create, manage, collapse, search, and clear umb
   ]);
   assert.match(client, /AssetGroupManagerModal/);
   assert.match(client, /toggleAssetGroupCollapsed/);
-  assert.match(client, /document\.addEventListener\('pointerdown', handleOutsideUmbrellaPointerDown\)/);
+  assert.match(client, /document\.addEventListener\('pointerdown', handleOutsideCardPointerDown\)/);
   assert.match(client, /clickedUmbrella\?\.dataset\.assetGroupId === focusedAssetGroupId/);
-  assert.match(client, /data-asset-group-id=\{group\.id\}/);
+  assert.match(groupCard, /data-asset-group-id=\{group\.id\}/);
   assert.match(client, /data-asset-group-id=\{assetGroup\?\.id\}/);
   assert.match(client, /matchingGroupAssetIds/);
-  assert.match(client, /Counted value/);
+  assert.match(groupCard, /valueLabel='Combined value'/);
   assert.match(modal, /No primary asset/);
   assert.match(modal, /Choose a primary asset/);
   assert.match(modal, /Each asset has its own value/);
@@ -307,11 +289,11 @@ test('the Asset Register exposes create, manage, collapse, search, and clear umb
   assert.match(modal, /label: 'Linked to primary', detail: 'Already counted in the primary asset’s value'/);
   assert.match(modal, /Do not add to group total/);
   assert.doesNotMatch(modal, /label="Relationship"|RELATIONSHIP_OPTIONS|assetGroupRelationshipLabel/);
-  assert.match(modal, /without deleting their records|grouped asset records[\s\S]*?will remain unchanged/);
-  assert.match(client, /combinedMode=\{isCombinedRegisterView\}/);
+  assert.match(modal, /Asset values, maintenance history, documents and photos will stay with each asset/);
+  assert.match(client, /combinedMode=\{inGroupCombinedScope\}/);
   assert.match(client, /isResolvedCombinedGroup/);
-  assert.match(modal, /Combined value represented by this group/);
-  assert.match(modal, /any of your Asset Registers/);
+  assert.ok(modal.includes('money(countedValue)'));
+  assert.ok(modal.includes('combinedMode ? asset.registerName'));
 });
 
 test('quick controls use clear chevrons, balanced spacing, and concise hover labels', async () => {
@@ -319,14 +301,14 @@ test('quick controls use clear chevrons, balanced spacing, and concise hover lab
     readFile(new URL('../app/asset-register/asset-register-client.tsx', import.meta.url), 'utf8'),
     readFile(new URL('../app/asset-register/page.module.css', import.meta.url), 'utf8'),
   ]);
-  assert.match(client, /data-tooltip=\{isFlagged \? 'Remove flag' : 'Flag asset'\}/);
+  assert.match(client, /data-tooltip=\{flaggedUmbrella \? 'Unflag group' : isFlagged \? 'Remove flag' : 'Flag asset'\}/);
   assert.match(client, /data-tooltip="Move asset"/);
   assert.match(client, /data-tooltip="Switch asset register"/);
-  assert.match(client, /assetGroup\s+\? 'Manage asset group'/);
+  assert.match(client, /cardGroup\s+\? 'Manage asset group'/);
   assert.match(client, /isResolvedCombinedGroup\s+\? 'Open combined group'/);
   assert.match(client, /:\s+'Group assets'/);
-  assert.match(client, /'Show excl\. VAT' : 'Show incl\. VAT'/);
-  assert.match(await readFile(new URL('../components/asset-register/RegisterGroupCard.tsx', import.meta.url), 'utf8'), /className=\{`\$\{styles\.assetHeaderActions\} \$\{styles\.assetGroupHeaderActions\}`\}/);
+  assert.match(vatToggle, /'Show excl\. VAT' : 'Show incl\. VAT'/);
+  assert.match(groupCard, /className=\{`\$\{styles\.assetHeaderActions\} \$\{styles\.assetGroupHeaderActions\}`\}/);
   assert.match(client, /data-tooltip=\{isCollapsed \? 'Open group' : 'Close group'\}/);
   assert.match(client, /styles\.assetDetailsChevron/);
   assert.doesNotMatch(client, /assetGroupCollapseButton|assetGroupCollapseChevron/);
@@ -346,11 +328,11 @@ test('umbrella cards expose aligned actions and the Manage modal uses a clear op
 
   assert.match(client, /onClick=\{\(\) => openAssetGroupShare\(group\)\}/);
   assert.match(client, /onClick=\{\(\) => toggleAssetGroupCollapsed\(group\.id\)\}/);
-  assert.match(client, /const groupAnchorAsset = assetsById\.get\(primaryAssetId\)/);
-  assert.match(client, /onClick=\{\(\) => groupAnchorAsset && openAssetGroupManager\(groupAnchorAsset\)\}/);
-  assert.match(client, /<span>Share<\/span>[\s\S]*?<span>\{isCollapsed \? 'View details' : 'Hide details'\}<\/span>[\s\S]*?<span>Manage<\/span>/);
+  assert.match(client, /const groupAnchorAsset = disposedMode[\s\S]*?: assetsById\.get\(primaryAssetId\)/);
+  assert.ok(client.includes('groupAnchorAsset && void openManage(group.id, () => openAssetGroupManager(groupAnchorAsset))'));
+  assert.match(client, /<span>Share<\/span>[\s\S]*?<span>\{isCollapsed \? 'Open' : 'Hide details'\}<\/span>[\s\S]*?<span>Manage<\/span>/);
   assert.match(styles, /\.page \.assetGroupHeaderActions \{[\s\S]*?grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/);
-  assert.match(client, /<strong>Counted value \{money\(displayedGroupValue\)\}<\/strong>/);
+  assert.match(client, /valuesRestricted \? hiddenValue : disposedMode [^\n]*: money\(displayedGroupValue\)/);
   assert.doesNotMatch(client, /styles\.assetGroupValueLabel|styles\.assetGroupValueVat/);
   assert.match(styles, /\.assetGroupValue \{[\s\S]*?gap: 0\.18rem;[\s\S]*?text-align: right;/);
   assert.match(styles, /\.assetGroupValue strong \{[\s\S]*?font-size: clamp\(0\.96rem, calc\(var\(--website-design-vw(?:, 1vw)?\) \* 1\.25\), 1\.15rem\);/);
@@ -379,19 +361,19 @@ test('the umbrella Manage modal reuses the readable asset Manage and report-form
   assert.match(modal, /registerStyles\.modalOverlay/);
   assert.match(modal, /registerStyles\.optionFeaturedButton/);
   assert.match(modal, /registerStyles\.optionDangerButton/);
-  assert.match(modal, /Ungroup without deleting assets/);
+  assert.match(modal, /Permanently ungroup assets[\s\S]*?Shared group links will stop working/);
   assert.match(modal, /Group valuation/);
   assert.match(modal, /Maintenance report/);
   assert.match(modal, /Fuel report/);
   assert.match(modal, /Depreciation log/);
   assert.match(modal, /Cost of ownership/);
   assert.doesNotMatch(modal, /Saved documents|href="\/documents"/);
-  assert.match(modal, /registerStyles\.modalCloseButton/);
+  assert.match(modal, /accountStyles\.modalCloseButton/);
   assert.match(modal, /registerStyles\.assetTimelineFormatGrid/);
   assert.match(modal, /registerStyles\.modalCard/);
   assert.match(modal, /src="\/brand\/pdf\.png"/);
   assert.match(modal, /src="\/brand\/sheet\.png"/);
-  assert.match(modal, /registerStyles\.assetTimelineSecondaryButton/);
+  assert.match(modal, /accountStyles\.ghostButton/);
   assert.match(modal, /function AssetGroupMemberSelect/);
   assert.match(modal, /createPortal/);
   assert.match(modal, /type AssetGroupEditorStep = 1 \| 2 \| 3/);
@@ -415,7 +397,7 @@ test('the umbrella Manage modal reuses the readable asset Manage and report-form
   assert.doesNotMatch(modalStyles, /\.wizardPanel \{[\s\S]*?min-height: clamp\(20rem, (?:calc\(var\(--website-design-vh(?:, 1vh)?\) \* 43\)|calc\(var\(--website-visible-height(?:, 100vh)?\) \* 0\.43\)), 29rem\)/);
   assert.match(modalStyles, /\.wizardFooter/);
   assert.match(modalStyles, /\.stepNumber \{[\s\S]*?width: 46px;[\s\S]*?height: 46px;/);
-  assert.match(modalStyles, /\.stepCopy strong \{[\s\S]*?font-size: 19px/);
+  assert.match(modalStyles, /\.stepCopy strong \{[\s\S]*?font-size: 1\.375rem/);
   assert.match(modalStyles, /\.manageHeader h3 \{[\s\S]*?font-size: clamp\(2rem, calc\(var\(--website-design-vw(?:, 1vw)?\) \* 3\.1\), 2\.65rem\)/);
   assert.match(modalStyles, /\.manageMenuGrid \.manageMenuAction strong \{[\s\S]*?font-size: 1\.12rem/);
   assert.match(modalStyles, /\.manageMenuGrid \.manageMenuAction \.menuOptionSubtitle \{[\s\S]*?font-size: 0\.94rem/);
@@ -484,11 +466,11 @@ test('umbrella-aware pagination keeps every umbrella visible and the full header
     readFile(new URL('../app/asset-register/page.module.css', import.meta.url), 'utf8'),
   ]);
 
-  assert.match(client, /buildAssetGroupPageEntries\(groupedFilteredAssets, displayAssetGroups\)/);
+  assert.match(client, /buildAssetGroupPageEntries\(groupedFilteredAssets, individualView \? \[\] : displayAssetGroups\)/);
   assert.match(client, /paginateAssetGroupPageEntries\(registerPaginationEntries, numericPageSize, expandedAssetGroupIds\)/);
   assert.match(client, /umbrellaPaginationEntryCount/);
   assert.match(client, /Standalone assets per page/);
-  assert.match(client, /const registerRangeItems = filteredAssets\.length/);
+  assert.match(client, /const registerRangeItems = filteredRegisterRows\.length/);
   assert.match(client, /Standalone assets \$\{pageStart \+ 1\}–\$\{pageEnd\} of \$\{standalonePaginationEntryCount\}/);
   assert.match(client, /className=\{styles\.registerRangeSummary\} aria-label=\{registerRangeDescription\}/);
   assert.match(client, /className=\{styles\.registerRangeItem\}/);
@@ -501,7 +483,7 @@ test('umbrella-aware pagination keeps every umbrella visible and the full header
   assert.match(client, /onClick=\{\(event\) => \{[\s\S]*?toggleAssetGroupCollapsed\(group\.id\);/);
   assert.match(client, /const nextExpandedGroupIds = willExpand \? new Set\(\[groupId\]\) : new Set<string>\(\)/);
   assert.match(client, /compareUmbrellaAssetsByAttention/);
-  assert.match(client, /assets: \[\.\.\.entry\.assets\]\.sort\(compareUmbrellaAssetsByAttention\)/);
+  assert.match(client, /assets: \[\.\.\.entry\.assets\]\.sort\([\s\S]*?return compareUmbrellaAssetsByAttention\(a, b\)/);
   assert.match(client, /styles\.assetGroupHeaderRowMuted/);
   assert.match(styles, /\.assetGroupHeader \{[\s\S]*?cursor: pointer;/);
   assert.match(styles, /\.assetCardRowMuted,\s*\.assetGroupHeaderRowMuted/);
@@ -516,7 +498,7 @@ test('assets can be dragged into groups without breaking group integrity', async
   ]);
   assert.match(client, /draggable=\{canManageAssetGroups && !isSavingAssetGroup\}/);
   assert.match(client, /method: 'PATCH'/);
-  assert.match(client, /Drop asset here/);
+  assert.match(groupCard, /dropTarget && .*Drop asset here/);
   assert.match(route, /export async function PATCH/);
   assert.match(route, /moveAssetToGroup/);
   assert.match(persistence, /sourceMemberCount <= 1/);
@@ -545,7 +527,7 @@ test('the Switch flow can move an asset into an available umbrella', async () =>
   assert.match(styles, /\.assetRegisterMoveDestinationTabActive/);
 });
 
-test('umbrellas stay first, sort alphabetically, start folded, and expose their unnoted alert count', async () => {
+test('umbrellas stay first, sort alphabetically within attention priority, start folded, and expose their unnoted alert count', async () => {
   const [client, styles, helpers] = await Promise.all([
     readFile(new URL('../app/asset-register/asset-register-client.tsx', import.meta.url), 'utf8'),
     readFile(new URL('../app/asset-register/page.module.css', import.meta.url), 'utf8'),
@@ -553,10 +535,12 @@ test('umbrellas stay first, sort alphabetically, start folded, and expose their 
   ]);
 
   assert.match(client, /const \[expandedAssetGroupIds, setExpandedAssetGroupIds\] = useState<Set<string>>\(\(\) => new Set\(\)\)/);
-  assert.match(client, /const isCollapsed = !expandedAssetGroupIds\.has\(group\.id\)/);
-  assert.match(client, /const groupUnnotedAlertCount = group\.members\.reduce/);
-  assert.match(client, /assetUnnotedAlertCount\(memberAsset\)/);
-  assert.match(client, /styles\.registerChangeAlertBadge.*styles\.assetGroupAlertBadge/);
+  assert.ok(client.includes('expandedIds={expandedAssetGroupIds}'));
+  assert.ok(groupCard.includes('const expanded = expandedIds.has(group.id)'));
+  assert.ok(groupCard.includes('renderGroup(group, !expanded)'));
+  assert.ok(client.includes('umbrellaAttentionSummary('));
+  assert.ok(client.includes('byId.get(member.assetId)'));
+  assert.ok(groupCard.includes('{attention.updates} to note'));
   assert.match(styles, /\.assetGroupUmbrella \{[\s\S]*?position: relative;[\s\S]*?overflow: visible;/);
   assert.match(styles, /\.assetGroupAlertBadge \{/);
   assert.match(helpers, /left\.group\.name\.localeCompare\(right\.group\.name, 'en-ZA'/);
@@ -583,15 +567,37 @@ test('combined register creation always chooses a real owning register', async (
   ]);
 
   assert.match(client, /const canAddAssetsToActiveRegister = canUseOwnerOnlyAssetActions/);
-  assert.match(client, /if \(isCombinedRegisterView\) \{[\s\S]*?setIsAddAssetDestinationModalOpen\(true\)/);
-  assert.match(client, /Choose which Asset Register should own the new asset/);
-  assert.match(client, /label="Asset Register"[\s\S]*?options=\{addAssetRegisterOptions\}/);
+  const options = client.slice(client.indexOf('const addAssetRegisterOptions ='), client.indexOf('const addAssetTargetRegister ='));
+  assert.ok(options.includes('register.id && register.id !== COMBINED_REGISTER_ID'));
+  // Exercise the actual selection handler with only the React setters it uses.
+  const handler = client.slice(client.indexOf('function continueAddAssetForRegister('), client.indexOf('function closeAddAssetChoiceModal('));
+  const state = { target: null, notice: null, picker: true, choices: false };
+  const bindings = {
+    addAssetRegisterOptions: [{ value: 'farm' }, { value: 'fleet' }],
+    assetModalReturnRef: { current: null },
+    resetEditor() {}, createAcquisitionDraft() {}, setNewAssetAcquisitionDraft() {}, setResumeSingleAsset() {},
+    setNotice(value) { state.notice = value; },
+    setAddAssetTargetRegisterId(value) { state.target = value; },
+    setIsAddAssetDestinationModalOpen(value) { state.picker = value; },
+    setIsAddChoiceModalOpen(value) { state.choices = value; },
+  };
+  const select = new Function(...Object.keys(bindings), ts.transpile(handler) + '\nreturn continueAddAssetForRegister;')(...Object.values(bindings));
+  for (const invalid of ['', '__combined_asset_registers__', 'unknown']) {
+    select(invalid);
+    assert.equal(state.notice?.tone, 'error');
+    assert.equal(state.target, null);
+    assert.equal(state.picker, true);
+    assert.equal(state.choices, false);
+  }
+  select('fleet');
+  assert.deepEqual(state, { target: 'fleet', notice: null, picker: false, choices: true });
+  assert.match(client, /<AddAssetRegisterPicker\s+options=\{addAssetRegisterOptions\}\s+onSelect=\{continueAddAssetForRegister\}/);
   assert.match(client, /const destinationRegisterId = String\([\s\S]*?addAssetTargetRegisterId/);
   assert.match(client, /destinationRegisterId === COMBINED_REGISTER_ID/);
   assert.match(client, /registerId: destinationRegisterId \|\| null/);
   assert.match(client, /params\.set\('registerId', targetRegisterId\)/);
-  assert.match(valuationClient, /if \(accountantRegisterId\) \{\s*savePayload\.registerId = accountantRegisterId;/);
-  assert.match(valuationClient, /registerQuery\.set\('registerId', accountantRegisterId\)/);
+  assert.match(valuationClient, /if \(resolvedTargetRegisterId\) \{\s*savePayload\.registerId = resolvedTargetRegisterId;/);
+  assert.match(valuationClient, /registerQuery\.set\('registerId', resolvedTargetRegisterId\)/);
   assert.match(valuationRoute, /const targetRegister = targetRegisterId\s*\? await getAssetRegisterForUser/);
   assert.match(valuationRoute, /if \(targetRegisterId && !targetRegister\)/);
 });
@@ -610,38 +616,30 @@ test('umbrella creation is register-wide while member controls target the physic
   assert.match(modal, /if \(hasPrimaryAsset && !primaryAssetId\) \{[\s\S]*?setPrimaryAssetId\(asset\.id\)/);
 
   const groupHeaderBlock = client.slice(
-    client.indexOf("if (row.kind === 'group')"),
-    client.indexOf('const asset = row.asset;'),
+    client.indexOf('renderGroup={(group, isCollapsed)'),
+    client.indexOf('renderAsset={', client.indexOf('renderGroup={(group, isCollapsed)')),
   );
   assert.doesNotMatch(groupHeaderBlock, /assetGroupSideActions/);
   assert.match(groupHeaderBlock, /openAssetGroupShare\(group\)/);
   assert.match(groupHeaderBlock, /openAssetGroupManager\(groupAnchorAsset\)/);
 
-  const memberCardBlock = client.slice(
-    client.indexOf('assetGroupMemberActions'),
-    client.indexOf('<div className={styles.assetHeader}>', client.indexOf('assetGroupMemberActions')),
-  );
-  assert.match(memberCardBlock, /handleAssetFlagToggle\(asset\)/);
-  assert.match(memberCardBlock, /openAssetRegisterMoveManager\(asset\)/);
-  assert.match(memberCardBlock, /openAssetGroupManager\(asset\)/);
+  const assetStart = client.indexOf('const isMarkingLicenseRenewalAlertNoted');
+  const articleStart = client.indexOf('<article', assetStart);
+  const headerStart = client.indexOf('<div className={styles.assetHeader}', articleStart);
+  assert.ok(assetStart >= 0 && articleStart > assetStart && headerStart > articleStart);
+  assert.doesNotMatch(client.slice(assetStart, articleStart), /assetSideActions/);
+  const sharedInCardActions = client.slice(articleStart, headerStart);
+  assert.match(sharedInCardActions, /handleAssetFlagToggle\(asset\)/);
+  assert.match(sharedInCardActions, /openAssetRegisterMoveManager\(asset\)/);
+  assert.match(sharedInCardActions, /openAssetGroupManager\(asset\)/);
   assert.match(styles, /\.assetCardRow > \.assetCard \{[\s\S]*?padding-left:/);
   assert.match(styles, /\.assetGroupMemberActions\.assetSideActions/);
 
-  const standaloneActionArea = client.slice(
-    client.indexOf('return (', client.indexOf('const isMarkingLicenseRenewalAlertNoted')),
-    client.indexOf('<article', client.indexOf('const isMarkingLicenseRenewalAlertNoted')),
-  );
-  assert.doesNotMatch(standaloneActionArea, /assetSideActions/);
-
-  const sharedInCardActions = client.slice(
-    client.indexOf('<article', client.indexOf('const isMarkingLicenseRenewalAlertNoted')),
-    client.indexOf('<div className={styles.assetHeader}>', client.indexOf('const isMarkingLicenseRenewalAlertNoted')),
-  );
-  assert.match(sharedInCardActions, /canUseOwnerOnlyAssetActions \|\| isAccountantWorkspace/);
+  assert.match(sharedInCardActions, /canUseOwnerOnlyAssetActions \? \(/);
   assert.match(sharedInCardActions, /styles\.assetGroupMemberActions/);
-  assert.match(sharedInCardActions, /assetGroup \|\| isResolvedCombinedGroup/);
+  assert.match(sharedInCardActions, /cardGroup \|\| isResolvedCombinedGroup/);
   assert.doesNotMatch(modal, /disabled=\{unavailable \|\| asset\.id === anchorAsset\?\.id\}/);
-  assert.match(modal, /Currently in \$\{existingGroup\?\.name\} — select to move/);
+  assert.match(modal, /Currently in .*existingGroup.*Will move here when saved.*Select to move here/);
   assert.match(modal, /selectedAssetIds\.length < 1/);
 });
 
@@ -665,13 +663,18 @@ test('umbrella drag auto-scroll and asset discovery cover long registers and sav
   assert.match(client, /serialNumber: asset\.serialNumber/);
   assert.match(client, /registrationNumber: readLicenseRegistrationNumber\(asset\)/);
   assert.match(client, /searchableText: buildSearchableText\(asset\)/);
-  assert.match(modal, /function assetMatchesSearch/);
-  assert.match(modal, /asset\.notes/);
-  assert.match(modal, /asset\.searchableText/);
-  assert.match(modal, /Search name, category, serial, registration or notes/);
-  assert.match(modal, /asset\.categoryLabel/);
-  assert.match(modal, /Serial: \$\{asset\.serialNumber\}/);
-  assert.match(modal, /Reg: \$\{asset\.registrationNumber\}/);
+  assert.ok(modal.includes('<AssetSerialNumber value={asset.serialNumber}'));
+  assert.ok(modal.includes('assetMatchesSearch(asset, search)'));
+  const searchCode = modal.slice(modal.indexOf('function normalizeAssetSearch('), modal.indexOf('export default function AssetGroupManagerModal'));
+  const matches = new Function(ts.transpile(searchCode) + '\nreturn assetMatchesSearch;')();
+  const tractor = {
+    title: 'John Deere', categoryLabel: 'Tractor', serialNumber: 'SN-123',
+    registrationNumber: 'CA 456', notes: 'Orchard', searchableText: 'hydraulic', registerName: 'Farm',
+  };
+  for (const query of ['deere tractor', 'SN123', 'ca456', 'orchard', 'hydraulic', 'farm']) {
+    assert.ok(matches(tractor, query), query);
+  }
+  assert.equal(matches(tractor, 'deere trailer'), false);
 });
 
 test('umbrella create and manage forms keep their footer actions fully visible', async () => {
@@ -691,7 +694,7 @@ test('asset disposal uses a valid withdrawn marketplace state and reuses the umb
     readFile(new URL('../app/api/asset-register/route.ts', import.meta.url), 'utf8'),
   ]);
   const deleteHandler = route.slice(route.indexOf('export async function DELETE'));
-  const disposalModal = client.slice(client.indexOf('aria-labelledby="disposal-title"'), client.indexOf('{isExportModalOpen ? ('));
+  const disposalModal = client.slice(client.indexOf('{disposalCandidateAsset && !disposalUploadFiles'), client.indexOf('{isExportModalOpen ? ('));
 
   assert.doesNotMatch(lifecycle, /marketplace_status[\s\S]{0,120}'off'/);
   const transfers = await readFile(new URL('../lib/asset-transfers.ts', import.meta.url), 'utf8');
@@ -710,7 +713,7 @@ test('asset disposal uses a valid withdrawn marketplace state and reuses the umb
     assert.ok(disposalModal.includes(`disposalStyles.${className}`), `shared marketplace style: ${className}`);
   }
   assert.match(disposalModal, /className=\{disposalLayout\.form\}/);
-  assert.match(disposalModal, /<h2 id="disposal-title">\{savedDisposal \? 'Disposal details' : 'Sell or remove this asset'\}<\/h2>/);
+  assert.match(disposalModal, /<h2 id="disposal-title">\{savedDisposal \? 'Disposal details' : .*'Sell or remove this asset'\}<\/h2>/);
   assert.match(disposalModal, /<AssetFlowProgress\s+label="Asset outcome progress"/);
   assert.ok(disposalModal.indexOf('<AssetFlowProgress') < disposalModal.indexOf('disposalStyles.wizardBody'));
   assert.doesNotMatch(disposalModal, /groupModalStyles\.(stepNumber|intro|wizardProgress)/);
@@ -739,7 +742,7 @@ test('combined Asset Register groups are account-wide, preserve member counting,
   assert.match(persistence, /const storedRegisterId = registerId \|\| null/);
   assert.match(persistence, /input\.countsTowardTotalByAssetId/);
   assert.doesNotMatch(persistence, /const valueMode = isCombinedScope \? 'separate'/);
-  assert.match(client, /projectAssetGroupsToAssets\(assetGroups, assets\)/);
+  assert.match(client, /projectAssetGroupsToAssets\(assetGroups, registerRows\)/);
   assert.match(client, /window\.location\.assign\('\/asset-register'\)/);
   assert.match(client, /reportAssetGroups = projectAssetGroupsToAssets\(assetGroups, reportAssets\)/);
   assert.match(exportRoute, /combinedGroups = scope === 'combined'/);
@@ -791,13 +794,13 @@ test('umbrella and Maintenance page exports preserve completed maintenance histo
   assert.doesNotMatch(historyQuery, /limit \$\{/);
   assert.match(maintenance, /must never block the current[\s\S]*?maintenance report from opening/);
   assert.match(maintenance, /completed maintenance scan history could not be loaded/);
-  assert.match(maintenanceClient, /Total maintenance report[\s\S]*?All open and completed maintenance/);
-  assert.match(maintenanceClient, /Completed maintenance report/);
+  assert.match(maintenanceClient, /key:\s*'status',\s*label:\s*'Maintenance status',\s*initial:\s*'all'/);
+  assert.match(maintenanceClient, /value:\s*'done',\s*label:\s*'Completed maintenance'/);
+  assert.ok(maintenanceClient.includes("selection.fields.status === 'done' ? 'done' : selection.assetId !== 'all' ? 'asset' : 'total'"));
   assert.match(modal, /Services and repairs/);
 });
 
 test('maintenance PDF and Excel builders accept PostgreSQL Date timestamps', async () => {
-  const { buildAssetMaintenanceReportHtml, buildAssetMaintenanceWorkbook } = await loadMaintenanceReportBuilders();
   const databaseTimestamp = new Date('2026-07-30T08:15:00.000Z');
   const record = {
     id: 'scan-history:event-1',
@@ -847,5 +850,18 @@ test('maintenance PDF and Excel builders accept PostgreSQL Date timestamps', asy
   assert.match(html, /Historical service/);
   assert.match(html, /2013 Landini 5-100H/);
   assert.match(html, /30 Jul 2026/);
-  assert.equal(workbook[0].rows.at(-1)[0].value, '2013 Landini 5-100H');
+  assert.match(html, /10:15/);
+  const [headers, row] = workbook[0].rows.slice(-2);
+  const field = label => row[headers.findIndex(cell => cell.value === label)].value;
+  assert.equal(field('Asset'), record.assetTitle);
+  assert.equal(field('Maintenance Item'), record.title);
+  assert.equal(field('Completed By'), record.completedBy);
+  assert.equal(field('Completion Notes'), record.completedNotes);
+  // Excel has no timezone. Its serial value must display the same wall clock as the PDF.
+  assert.equal(field('Completed On (SAST)').toISOString(), '2026-07-30T10:15:00.000Z');
+
+  const late = { ...options, records: [{ ...record, completedAtIso: '2026-07-30T23:15:00Z' }] };
+  assert.match(buildAssetMaintenanceReportHtml(late), /31 Jul 2026.*01:15/);
+  const completedColumn = headers.findIndex(cell => cell.value === 'Completed On (SAST)');
+  assert.equal(buildAssetMaintenanceWorkbook(late)[0].rows.at(-1)[completedColumn].value.toISOString(), '2026-07-31T01:15:00.000Z');
 });

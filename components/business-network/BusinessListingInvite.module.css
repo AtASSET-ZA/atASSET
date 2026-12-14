@@ -170,8 +170,8 @@ dialog.shareReceipt {
 dialog.deliveryDialog {
   width: min(56rem, calc(100% - 2rem));
   --share-block-inset: var(--share-inline-inset);
-  --share-section-gap: clamp(1rem, 2.5vw, 1.5rem);
-  --share-heading-size: clamp(1.25rem, 3.2vw, 1.75rem);
+  --share-section-gap: clamp(1rem, calc(var(--website-design-vw, 1vw) * 2.5), 1.5rem);
+  --share-heading-size: clamp(1.25rem, calc(var(--website-design-vw, 1vw) * 3.2), 1.75rem);
   container-type: inline-size;
 }
 .deliveryDialog > header { border-bottom: none; align-items: center; }

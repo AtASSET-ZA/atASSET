@@ -146,7 +146,6 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
   await page.waitForSelector('[role="status"]');
   assert.match(await page.$eval('[role="status"]',n=>n.textContent),/Existing historical descriptionActivity selected/);
   await click('Change');
-  await page.click('[aria-label="How to enter the activity"] button:first-child');
   await page.waitForSelector('[aria-label="Actions for One"]');
   assert.ok(await page.$eval('[aria-label="Actions for One"]',btn=>{
     const row=btn.parentElement,list=row.parentElement;
@@ -165,24 +164,24 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
     }), 'Activity hover and focus stay inside the scrollable list');
   }
   assert.ok(await page.$eval('[aria-label="Actions for One"]',btn=>{
-    const panel=btn.parentElement.parentElement.parentElement,manual=panel.lastElementChild;
-    return manual.textContent==='Enter manually' && manual.offsetWidth>=panel.clientWidth*.9 && manual.offsetHeight>=44;
+    const panel=btn.parentElement.parentElement.parentElement,manual=panel.nextElementSibling;
+    return manual.textContent==='Enter manually' && manual.offsetWidth>0 && manual.offsetHeight>=44;
   }));
   await page.click('[aria-label="Actions for One"]');
   await page.click('[aria-label="Edit One"]');
   await fill('[aria-label="Work choice name"]','Renamed work');
   await page.click('[aria-label="Save activity"]');
   await click('Renamed work');
-  assert.equal(await page.$eval('[role="status"] strong',n=>n.textContent),'Renamed work');
-  await click('Change');
-  await page.click('[aria-label="How to enter the activity"] button:first-child');
-  assert.match(await page.$eval('[aria-pressed="true"]',n=>n.textContent),/Renamed work/);
+  assert.match(await page.$eval('[aria-pressed="true"]',n=>n.textContent),/Renamed workSelected/);
+  await click('Two');
+  assert.equal(await page.$$eval('[aria-pressed="true"]',nodes=>nodes.length),1);
+  assert.match(await page.$eval('[aria-pressed="true"]',n=>n.textContent),/TwoSelected/);
   await click('Enter manually');
   await page.waitForFunction(()=>document.activeElement.getAttribute('aria-label')==='Work activity');
   await page.keyboard.type('Collecting supplies');
   assert.equal(await page.$eval('[aria-label="Work activity"]',n=>n.value),'Collecting supplies');
   await click('Change');
-  await page.click('[aria-label="How to enter the activity"] button:last-child');
+  await click('Enter manually');
   assert.equal(await page.$eval('[aria-label="Work activity"]',n=>n.value),'Collecting supplies');
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   console.log('PASS guided selection, five rows, inline editing, change, manual focus and draft retention');

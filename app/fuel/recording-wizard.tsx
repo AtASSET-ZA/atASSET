@@ -1,4 +1,5 @@
-import type { FormEventHandler, ReactNode, Ref } from 'react';
+import { ActivityFooter } from '../../components/FuelWorkField';
+import { useState, type FormEventHandler, type ReactNode, type Ref } from 'react';
 import wizardStyles from '../../components/AimWizardModal.module.css';
 import accountStyles from '../account/page.module.css';
 import styles from './page.module.css';
@@ -8,6 +9,8 @@ type RecordingWizardProps = {
   title: string;
   step: string;
   subtitle: ReactNode;
+  progress: ReactNode;
+  question?: string;
   help?: string;
   busy: boolean;
   onClose: () => void;
@@ -18,11 +21,12 @@ type RecordingWizardProps = {
 };
 
 export function RecordingWizard({
-  id, title, step, subtitle, help, busy, onClose, onSubmit, formRef, children, actions,
+  id, title, step, subtitle, progress, question, help, busy, onClose, onSubmit, formRef, children, actions,
 }: RecordingWizardProps) {
+  const [footer, setFooter] = useState<HTMLDivElement | null>(null);
   return (
     <div className={`${styles.fuelSlipFlowBackdrop} ${wizardStyles.overlay} ${styles.accountFuelBackdrop}`} data-website-overlay>
-      <form ref={formRef}
+      <form ref={formRef} data-activity-step={question ? true : undefined}
         className={`${styles.formModal} ${styles.costFormModal} ${styles.fuelSlipCostFormModal} ${styles.fuelSlipWizardModal} ${styles.manualFuelSlipModal} ${wizardStyles.dialog} ${styles.accountFuelModal} ${accountStyles.modalTheme}`}
         onSubmit={onSubmit ?? (event => event.preventDefault())}
         role="dialog" aria-modal="true" aria-labelledby={id + '-title'} aria-describedby={id + '-step'}>
@@ -31,6 +35,7 @@ export function RecordingWizard({
             <h2 id={id + '-title'} tabIndex={-1}>{title}</h2>
             <p id={id + '-step'} aria-live="polite">{subtitle}</p>
           </div>
+          {progress}
           <button type="button" className={`${styles.closeButton} ${wizardStyles.closeButton} ${styles.accountFuelClose} ${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`}
             onClick={onClose} aria-label="Close" disabled={busy} data-modal-close="true"><span aria-hidden="true">×</span></button>
         </div>
@@ -38,10 +43,14 @@ export function RecordingWizard({
         <div key={step} className={`${styles.formModalScrollBody} ${wizardStyles.body}`} data-fuel-slip-scroll-body="true">
           <section className={`${styles.fuelSlipWizardPanel} ${wizardStyles.panel}`}>
             {help && <div className={`${styles.fuelSlipWizardHeading} ${wizardStyles.panelHeading}`}><p>{help}</p></div>}
-            {children}
+            {question && <h3 className={styles.activityQuestion}>{question}</h3>}
+            <ActivityFooter.Provider value={footer}>{children}</ActivityFooter.Provider>
           </section>
         </div>
-        <div className={`${styles.modalFooter} ${wizardStyles.footer}`}>{actions}</div>
+        <div className={`${styles.modalFooter} ${wizardStyles.footer}`}>
+          {question && <div ref={setFooter} className={styles.activityFooter} />}
+          {actions}
+        </div>
       </form>
     </div>
   );

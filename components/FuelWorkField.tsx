@@ -1,8 +1,11 @@
 'use client';
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { appRealmForPath } from '../lib/app-realm';
 import { DEFAULT_FUEL_WORK_CHOICES, fuelActivityChoices, fuelActivityProfile, fuelActivitySuggestions, type FuelActivityAsset, type FuelWorkChoice } from '../lib/fuel-work-choice-options';
 import styles from './FuelWorkField.module.css';
+
+export const ActivityFooter = createContext<HTMLDivElement | null>(null);
 
 export default function FuelWorkField({ value, onChange, choices: provided, asset, invalid, autoFocus = false, dropdown = false, guided = false }: {
   asset?: FuelActivityAsset | null; value: string; onChange: (value: string) => void; choices?: FuelWorkChoice[]; invalid?: boolean; autoFocus?: boolean; dropdown?: boolean; guided?: boolean;
@@ -11,7 +14,8 @@ export default function FuelWorkField({ value, onChange, choices: provided, asse
   const chooserRef = useRef<HTMLDetailsElement>(null);
   const summaryRef = useRef<HTMLElement>(null);
   const [manual, setManual] = useState(false);
-  const [entryMode, setEntryMode] = useState<'saved' | 'manual' | 'selected' | 'choose'>(value.trim() ? 'selected' : 'choose');
+  const footer = useContext(ActivityFooter);
+  const [entryMode, setEntryMode] = useState<'saved' | 'manual' | 'selected'>(value.trim() ? 'selected' : 'saved');
   const [choices, setChoices] = useState(provided ?? DEFAULT_FUEL_WORK_CHOICES);
   const [revision, setRevision] = useState<number | null>(null);
   const [editing, setEditing] = useState<FuelWorkChoice | null>(null);
@@ -125,6 +129,8 @@ export default function FuelWorkField({ value, onChange, choices: provided, asse
   const editable = provided === undefined && revision !== null;
   const pencil = <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="m15 4 5 5M4 20l5-1L20 8a2 2 0 0 0-5-5L4 14z" /></svg>;
   const guidedRef = useRef<HTMLDivElement>(null);
+  const savedMode = entryMode === 'saved' || (entryMode === 'selected' && visibleChoices.some(choice => choice.name === value));
+  const manualAction = <button type="button" className={styles.manualAction} disabled={busy || !!inlineEdit} onClick={() => switchMode('manual')}>{pencil}Enter manually</button>;
   function switchMode(mode: typeof entryMode) {
     setActionsFor(null);
     setEntryMode(mode);
@@ -136,10 +142,10 @@ export default function FuelWorkField({ value, onChange, choices: provided, asse
       root.querySelector('input')?.select();
       return;
     }
-    const target = root.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')
-      ?? root.querySelector<HTMLButtonElement>('button:not(:disabled)');
-    target?.focus();
-  }, [entryMode]);
+    const selected = root.querySelector<HTMLButtonElement>('button[aria-pressed="true"]');
+    if (selected) selected.scrollIntoView({ block: 'nearest' });
+    else if (!root.contains(document.activeElement)) root.focus({ preventScroll: true });
+  }, [entryMode, savedMode]);
   const activityPanel = (
       <div ref={panelRef} className={compactRows ? styles.panel : undefined}>
         <div className={styles.toolbar} hidden={hideList}>
@@ -169,13 +175,17 @@ export default function FuelWorkField({ value, onChange, choices: provided, asse
             </div> : <>
             <button type="button" disabled={!!inlineEdit} className={styles.select} title={compactRows ? choice.name : undefined} aria-pressed={guided ? value === choice.name : undefined} onClick={() => {
               onChange(choice.name);
-              if (guided) switchMode('selected');
+              if (guided) switchMode('saved');
               else if (dropdown) {
                 setManual(false);
                 if (chooserRef.current) chooserRef.current.open = false;
                 summaryRef.current?.focus();
               }
-            }}>{guided && value === choice.name && <span aria-hidden="true" className={styles.check}>✓</span>}{choice.name}</button>
+            }}>{guided ? <>
+              <span aria-hidden="true" className={styles.radio}>{value === choice.name && '✓'}</span>
+              <span className={styles.choiceName}>{choice.name}</span>
+              {value === choice.name && <span className={styles.selectedLabel}>Selected</span>}
+            </> : choice.name}</button>
             {editable && choices.some(c => c.id === choice.id) ? <>
               {compactRows ? <button type="button" className={styles.more} aria-label={`Actions for ${choice.name}`}
                 aria-expanded={actionsFor === choice.id} disabled={busy || !!inlineEdit}
@@ -191,7 +201,6 @@ export default function FuelWorkField({ value, onChange, choices: provided, asse
 
         {editing && !inlineEdit ? <div className={styles.editor}><label className={styles.editorLabel}><span>{choices.some(c => c.id === editing.id) ? 'Edit activity' : 'Add activity'}</span><input autoFocus placeholder="For example, Delivery" aria-label="Work choice name" maxLength={120} value={name} onChange={e => setName(e.target.value)} disabled={busy} /></label><div className={styles.actions}><button type="button" disabled={busy} onClick={() => setEditing(null)}>Cancel</button><button type="button" className={styles.save} disabled={busy || name.trim().length < 2} onClick={() => void save(choices.some(c => c.id === editing.id) ? choices.map(c => c.id === editing.id ? { ...c, name } : c) : [...choices, { ...editing, name }])}>{busy ? 'Saving…' : 'Save activity'}</button></div></div> : null}
         {deleting ? <div className={styles.editor}><p>Delete “{deleting.name}” from saved work? Existing fuel records stay unchanged.</p><div className={styles.actions}><button type="button" disabled={busy} onClick={() => setDeleting(null)}>Cancel</button><button type="button" className={styles.delete + ' appRedActionStrong'} disabled={busy} onClick={() => void save(choices.filter(c => c.id !== deleting.id))}>Delete</button></div></div> : null}
-        {guided && !hideList && <button type="button" className={styles.manualToggle} disabled={busy || !!inlineEdit} onClick={() => switchMode('manual')}>{pencil}Enter manually</button>}
         {compact && !hideList ? <button disabled={!!inlineEdit} type="button" className={styles.manualToggle} onClick={() => {
           if (chooserRef.current) chooserRef.current.open = false;
           setManual(true);
@@ -201,25 +210,19 @@ export default function FuelWorkField({ value, onChange, choices: provided, asse
   );
 
   if (guided) {
-    const change = <button type="button" className={styles.change} onClick={() => switchMode('choose')}>{pencil}Change</button>;
+    const change = <button type="button" className={styles.change} onClick={() => switchMode('saved')}>{pencil}Change</button>;
     return <div ref={guidedRef} tabIndex={-1} data-fuel-slip-field="activityText" aria-invalid={invalid}
       className={`${styles.field} ${styles.guidedField}`} onKeyDown={event => {
-        if (event.key !== 'Escape' || entryMode === 'choose') return;
+        if (event.key !== 'Escape' || (savedMode && !editing && !deleting && !actionsFor)) return;
         event.stopPropagation();
         if (busy) return;
         if (editing || deleting) { cancelRename(); setDeleting(null); }
         else if (actionsFor) setActionsFor(null);
-        else switchMode('choose');
+        else switchMode('saved');
       }}>
-      {entryMode === 'choose' && <div className={styles.entryModes} role="group" aria-label="How to enter the activity">
-        <button type="button" onClick={() => switchMode('saved')}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3" /><path d="M7 8h10M7 12h10M7 16h6" /></svg>
-          <span>Choose activity<small>Use a saved activity</small></span>
-        </button>
-        <button type="button" onClick={() => switchMode('manual')}>{pencil}<span>Enter manually<small>Describe the work</small></span></button>
-      </div>}
-      {entryMode === 'saved' && activityPanel}
-      {entryMode === 'selected' && <div className={styles.activityCard}>
+      {savedMode && activityPanel}
+      {savedMode && !hideList && (footer ? createPortal(manualAction, footer) : manualAction)}
+      {!savedMode && entryMode === 'selected' && <div className={styles.activityCard}>
         <span className={styles.check} aria-hidden="true">✓</span>
         <div role="status"><strong>{value}</strong><span>Activity selected</span></div>
         {change}
@@ -229,7 +232,7 @@ export default function FuelWorkField({ value, onChange, choices: provided, asse
           onChange={event => onChange(event.target.value)} placeholder="Describe the activity…" />
         {change}
       </div>}
-      {entryMode === 'saved' && error && <p className={styles.error} role="alert">{error}</p>}
+      {savedMode && error && <p className={styles.error} role="alert">{error}</p>}
     </div>;
   }
 

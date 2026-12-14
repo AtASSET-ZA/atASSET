@@ -558,7 +558,9 @@ export function MissingFuelEntryModal({ storage, fuelTypeLabel, purchases, asset
         id="missing-fuel"
         title="Record past fuel use"
         step={step}
-        subtitle={<>{selectedAsset?.title} · {storage.name} · {issueTitles[step]} <RecordingProgress index={stepIndex - 1} count={issueSteps.length - 1} /></>}
+        progress={<RecordingProgress index={stepIndex - 1} count={issueSteps.length - 1} />}
+        question={step === 'activity' ? issueTitles.activity : undefined}
+        subtitle={<>{selectedAsset?.title} · {storage.name}{step !== 'activity' && <> · {issueTitles[step]}</>}</>}
         help={step === 'review' ? 'Check the summary. You can go back to change any details.' : undefined}
         busy={isSaving}
         onClose={onClose}

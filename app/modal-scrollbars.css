@@ -89,6 +89,11 @@ body :is(dialog, [role='dialog'], [aria-modal='true']) * {
 
 /* Keep touch, wheel and keyboard scrolling in dialogs that hide scrollbar tracks.
    The outcome date picker opens in a separate native dialog. */
+/* Fuel recording menus and calendars can be portalled outside the wizard. */
+body [data-fuel-recording],
+body [data-fuel-recording] *,
+body:has([data-fuel-recording]) :is([data-dropdown-overlay], dialog[open]),
+body:has([data-fuel-recording]) :is([data-dropdown-overlay], dialog[open]) *,
 body dialog[data-hide-scrollbars],
 body [role='dialog'][data-hide-scrollbars],
 body [role='dialog'][data-hide-scrollbars] *,
@@ -97,6 +102,10 @@ body:has([data-asset-outcome-dialog]) :is([data-asset-outcome-dialog], dialog[op
   scrollbar-width: none !important;
   scrollbar-gutter: auto !important;
 }
+body [data-fuel-recording]::-webkit-scrollbar,
+body [data-fuel-recording] *::-webkit-scrollbar,
+body:has([data-fuel-recording]) :is([data-dropdown-overlay], dialog[open])::-webkit-scrollbar,
+body:has([data-fuel-recording]) :is([data-dropdown-overlay], dialog[open]) *::-webkit-scrollbar,
 body dialog[data-hide-scrollbars]::-webkit-scrollbar,
 body [role='dialog'][data-hide-scrollbars]::-webkit-scrollbar,
 body [role='dialog'][data-hide-scrollbars] *::-webkit-scrollbar,

@@ -41,7 +41,7 @@ export default function CaptureChoiceModal({ kind, title, subtitle, onManual, on
   const cost = kind === 'cost';
   return (
     <div className={`${choice.page} ${choice.modalBackdrop} ${choice.maintenanceChoiceBackdrop}`}
-      data-website-overlay data-dialog-initial-focus style={{ zIndex: 26000 }}
+      data-fuel-recording={cost ? undefined : true} data-website-overlay data-dialog-initial-focus style={{ zIndex: 26000 }}
       role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} ref={node => { modal.current = node; }}>
       <section className={`${choice.formModal} ${choice.maintenanceStepModal} ${choice.schedulingDialog} ${styles.captureDialog}`}
         data-cost-choice-modal={cost ? 'true' : undefined} data-fuel-slip-choice-modal={cost ? undefined : 'add'}

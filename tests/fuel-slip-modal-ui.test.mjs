@@ -535,7 +535,16 @@ test('purchase summary identifies the target once and keeps the private attachme
 
 test('the final slip summary owns keyboard scrolling between the header and footer', () => {
   assert.match(shell, /const isSlipSummary = step === 'confirm'/);
-  assert.match(shell, /data-page-scroll-lock=\{isSlipSummary \|\| undefined\}/);
+  assert.match(shell, /data-page-scroll-lock data-fuel-recording/);
   assert.match(shell, /data-fuel-slip-scroll-body="true"\s+tabIndex=\{isSlipSummary \? 0 : undefined\}/);
-  assert.match(styles, /\[data-recording-step="confirm"\] > \.formModalScrollBody\s*\{[^}]*overflow-y: scroll;[^}]*scrollbar-gutter: stable;/);
+  assert.match(styles, /\[data-recording-step="confirm"\] > \.formModalScrollBody\s*\{[^}]*overflow-y: auto;[^}]*overscroll-behavior-y: contain;/);
+});
+
+test('fuel recording hides tracks inside both flows and their portalled controls', () => {
+  const rules = read('app/modal-scrollbars.css');
+  assert.match(storage, /data-fuel-recording data-website-overlay/);
+  assert.match(client, /data-fuel-recording data-website-overlay/);
+  assert.match(rules, /body \[data-fuel-recording\] \*,[^{}]*\{\s*scrollbar-width: none !important;/);
+  assert.match(rules, /body \[data-fuel-recording\] \*::-webkit-scrollbar,[^{}]*\{\s*display: none !important;/);
+  assert.match(rules, /body:has\(\[data-fuel-recording\]\) :is\(\[data-dropdown-overlay\], dialog\[open\]\) \*::-webkit-scrollbar/);
 });

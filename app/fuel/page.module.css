@@ -8520,8 +8520,7 @@
   padding-block: var(--row);
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
-  scrollbar-color: #b6cfc5 transparent;
+  scrollbar-width: none;
   border-radius: 12px;
 }
 .timeColumn [role=option], .timeActions button {
@@ -8589,13 +8588,12 @@
   :global(:where(html:not(:has([data-website-canvas])))) .issueReview > div:nth-child(2) { border-top: 1px solid #dae7e0; }
 }
 
-/* Keep the purchase summary scrollable independently of the header and save actions. */
+/* Keep long summaries reachable on short screens without moving the save actions. */
 .manualFuelSlipModal[data-recording-step="confirm"] > .formModalScrollBody {
-  overflow-y: scroll;
-  scrollbar-gutter: stable;
+  overflow-y: auto;
   overscroll-behavior-y: contain;
-  scroll-padding-block: 1rem;
-  padding-bottom: 1.25rem !important;
+  scroll-padding-block: .75rem;
+  padding-block: .65rem !important;
 }
 .manualFuelSlipModal[data-recording-step="confirm"] > .formModalScrollBody:focus-visible {
   outline: 2px solid var(--modal-scrollbar-thumb, #648e7d);
@@ -8603,7 +8601,7 @@
 }
 
 .issueReview.purchaseSummary { column-gap: 0; padding: .2rem 1rem; }
-.purchaseSummary > div { padding: .65rem .8rem .65rem 3.3rem; }
+.purchaseSummary > div { padding: .46rem .8rem .46rem 3.3rem; }
 .purchaseSummary dt svg { left: .65rem; top: 50%; transform: translateY(-50%); width: 1.75rem; height: 1.75rem; color: var(--app-text, #164332); }
 .reviewPrice { font-size: .96em; font-weight: 550; }
 .reviewFullRow { grid-column: 1 / -1; }

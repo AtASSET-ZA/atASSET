@@ -267,6 +267,22 @@
   gap: 1rem;
   overflow-wrap: anywhere;
 }
+@container (min-width: 801px) {
+  .summary:has(~ .list[data-scroll-rows]) {
+    padding: 0.6rem;
+  }
+  .summary:has(~ .list[data-scroll-rows]) div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: center;
+    gap: 0.5rem;
+  }
+  .summary:has(~ .list[data-scroll-rows]) strong {
+    font-size: 1.2rem;
+    margin: 0;
+  }
+}
 @container (max-width: 800px) {
   .row small {
     margin-block: 0;

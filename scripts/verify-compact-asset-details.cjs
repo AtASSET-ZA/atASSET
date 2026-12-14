@@ -899,6 +899,12 @@ async function click(page, text) {
     for (const [section,status] of Object.entries({finance:'Financed',insurance:'Insured',license:'Licensed'})) {
       assert.equal(await page.$eval(hub+'[data-manage-action="'+section+'"] small',el=>el.textContent.trim()),status);
     }
+    const checkRows = require('./assert-paperwork-rows.cjs');
+    await openPaperwork('insurance');
+    for (const [height, rows] of [[645, 2], [770, 3], [900, 4]]) {
+      await checkRows(page, 'insurance', 1920, height, rows);
+    }
+    await page.setViewport({width:1920,height:1080});
     insuranceAnswers = initialPolicy;
     async function checkPaperworkDatePicker(scope) {
       const field=scope+' [data-paperwork-date]';

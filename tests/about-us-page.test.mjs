@@ -21,7 +21,7 @@ test("publishes About Us with the existing public layout and account guard", () 
 });
 
 test("shares the approved origin story and attributes it to Kuyler Chris Geldenhuys", () => {
-  for (const detail of [/trade-in values/, /second-hand tractors/, /invoices/, /What is my asset worth/, /Founder of atASSET/]) {
+  for (const detail of [/trade-in values/, /second-hand tractors/, /We built atASSET to change that/, /What is my asset worth/, /Founder of atASSET/]) {
     assert.match(pageSource, detail);
   }
   assert.match(pageSource, /South Africa’s agricultural industry/);
@@ -32,10 +32,11 @@ test("shares the approved origin story and attributes it to Kuyler Chris Geldenh
 
 test("connects records across industries to the right asset", () => {
   const copy = pageSource.replace(/\s+/g, " ");
-  assert.ok(copy.includes("Every asset has a story."));
-  assert.ok(copy.includes("identify exactly which asset"));
-  for (const phrase of ["accountants preparing financial records", "financiers assessing applications",
-    "insurers arranging cover", "administrators managing licence renewals", "with the owner’s permission"]) {
+  assert.ok(copy.includes("Every asset has a history, a value and a cost."));
+  assert.ok(copy.includes("identify the exact asset involved"));
+  for (const phrase of ["accounting and finance", "insurance, licensing and maintenance",
+    "Dealers, workshops, parts suppliers, insurers, financiers and accountants",
+    "Together, these contributions build a more complete asset history."]) {
     assert.ok(copy.includes(phrase), phrase);
   }
 });
@@ -43,12 +44,12 @@ test("connects records across industries to the right asset", () => {
 test("explains the four owner principles and closes with the mission", () => {
   const principles = Array.from(pageSource.matchAll(/<li><strong>([^<]+)<\/strong><\/li>/g), match => match[1]);
   assert.deepEqual(principles, [
-    "Know what they own.",
-    "Understand what it’s worth.",
-    "Control what it costs.",
-    "Manage and share asset information effectively.",
+    "What they own.",
+    "What it’s worth.",
+    "What it’s costing them.",
+    "How to manage and share their asset information effectively.",
   ]);
-  assert.match(pageSource, /Owners remain in control of what they share/);
+  assert.match(pageSource, /With the owner’s permission, information can be shared, used and updated/);
   assert.ok(pageSource.includes("<strong>take action, contribute information or do both.</strong>"));
   assert.ok(pageSource.includes("Save time. Save money. Make better decisions."));
   assert.ok(pageSource.includes("Capture once. Share with permission. Make every contribution count."));

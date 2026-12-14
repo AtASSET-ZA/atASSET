@@ -223,9 +223,9 @@ button.priceRow:focus-visible { outline:2px solid var(--app-accent,#197458); out
   }
   .chevrons {
     box-sizing: border-box;
-    width: 2.6rem;
-    height: 2.9rem;
-    padding: .6rem;
+    width: 2.15rem;
+    height: 2.4rem;
+    padding: .5rem;
     background: var(--app-surface, #fff);
     border: 1px solid var(--app-info-line, #b5d2c7);
     border-radius: .75rem;

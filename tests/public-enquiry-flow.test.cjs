@@ -226,6 +226,8 @@ test('Send link creates protected read-only enquiries, requires consent and hand
    assert.equal(details.accessMode,'signed-in');assert.equal(details.assetLinkAccess,'view-only');assert.equal(sent.body.get('includePhotos'),'true');
    if(failed){assert.ok(walk(view,n=>n.props?.role==='alert'));assert.ok(!button('Copy link'));}
    else {
+    assert.equal(walk(view,n=>n.type==="dialog").props.title,"How would you like to share?");
+    assert.equal(walk(view,n=>n.type==="share-delivery").props.assetDelivery,true);
     assert.equal(walk(view,n=>n.type==='share-delivery').props.link,`https://aim4price.test/asset-share/${token}`);
    }
    walk(view,n=>n.type==='dialog').props.onClose();
@@ -275,3 +277,23 @@ test('access summary distinguishes viewing from document submissions and standal
  await walk(view,n=>n.type==='button').props.onClick();render();
  assert.equal(walk(view,n=>n.type==='input').props.value,'https://example.test/shared');
  });
+
+test('asset delivery offers three actions without a preview and preserves password guidance', () => {
+  const Delivery = load('components/asset-register/ShareLinkDelivery.tsx', {
+    '../../lib/asset-external-share': {
+      buildEmailShareUrl: () => 'mailto:test',
+      buildWhatsAppShareUrl: () => 'https://wa.me/test',
+    },
+  }).default;
+  for (const protectedLink of [true, false]) {
+    const html = renderToStaticMarkup(React.createElement(Delivery, {
+      assetDelivery: true, protectedLink, link: 'https://example.test/shared',
+      descriptionId: 'permissions', copy: {subject: 'Shared', body: 'Link'},
+    }));
+    assert.deepEqual([...html.matchAll(/<strong>(.*?)<\/strong>/g)].slice(0, 3).map(match => match[1]),
+      ['WhatsApp', 'Email', 'Copy link']);
+    assert.equal((html.match(/<a /g) || []).length, 2);
+    assert.match(html, /id="permissions">Recipients sign in with a business account/);
+    assert.equal(html.includes('Send the link password separately.'), protectedLink);
+  }
+});

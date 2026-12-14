@@ -573,7 +573,6 @@ h3:has(+ .overviewHeader > .taskHeader),
 @container (max-width:32rem) {
   .fields, .agreementPayments { gap:.65rem; }
   .panel .fields > .field, .panel .fieldBox, .panel .termsEstimate { padding:.7rem; }
-  .panel .fields > .field { --paperwork-control-height:3.25rem; }
   .panel .fields .termsSwitch[role=switch] { white-space:normal; max-width:100%; min-height:2.75rem; }
   .panel .balanceCard .balanceDate { grid-template-columns:minmax(0,1fr); gap:.35rem; }
   .panel .balanceDate > span:last-child { width:100%; max-width:none; }

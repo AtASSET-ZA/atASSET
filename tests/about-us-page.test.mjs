@@ -30,13 +30,23 @@ test("shares the approved origin story and attributes it to Kuyler Chris Geldenh
   assert.ok(existsSync(new URL("../public/about/kuyler-geldenhuys-studio.jpg", import.meta.url)));
 });
 
+test("connects records across industries to the right asset", () => {
+  const copy = pageSource.replace(/\s+/g, " ");
+  assert.ok(copy.includes("Every asset has a story."));
+  assert.ok(copy.includes("identify exactly which asset"));
+  for (const phrase of ["accountants preparing financial records", "financiers assessing applications",
+    "insurers arranging cover", "administrators managing licence renewals", "with the owner’s permission"]) {
+    assert.ok(copy.includes(phrase), phrase);
+  }
+});
+
 test("explains the four owner principles and closes with the mission", () => {
   const principles = Array.from(pageSource.matchAll(/<li><strong>([^<]+)<\/strong><\/li>/g), match => match[1]);
   assert.deepEqual(principles, [
-    "What they own.",
-    "What it’s worth.",
-    "What it’s costing them.",
-    "What to do next.",
+    "Know what they own.",
+    "Understand what it’s worth.",
+    "Control what it costs.",
+    "Manage and share asset information effectively.",
   ]);
   assert.match(pageSource, /Owners remain in control of what they share/);
   assert.ok(pageSource.includes("<strong>take action, contribute information or do both.</strong>"));

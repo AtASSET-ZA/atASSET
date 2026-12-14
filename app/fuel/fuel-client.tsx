@@ -3520,7 +3520,8 @@ export default function FuelClient({
       const firstEditableField = scrollBody?.querySelector<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>(
         'input:not([disabled]), textarea:not([disabled]), select:not([disabled])',
       );
-      firstEditableField?.focus({ preventScroll: true });
+      if (firstEditableField) firstEditableField.focus({ preventScroll: true });
+      else if (scrollBody?.tabIndex === 0) scrollBody.focus({ preventScroll: true });
     });
   }
 

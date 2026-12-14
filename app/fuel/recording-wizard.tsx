@@ -24,8 +24,9 @@ export function RecordingWizard({
   id, title, step, subtitle, progress, question, help, busy, onClose, onSubmit, formRef, children, actions,
 }: RecordingWizardProps) {
   const [footer, setFooter] = useState<HTMLDivElement | null>(null);
+  const isSlipSummary = step === 'confirm';
   return (
-    <div className={`${styles.fuelSlipFlowBackdrop} ${wizardStyles.overlay} ${styles.accountFuelBackdrop}`} data-website-overlay>
+    <div className={`${styles.fuelSlipFlowBackdrop} ${wizardStyles.overlay} ${styles.accountFuelBackdrop}`} data-website-overlay data-page-scroll-lock={isSlipSummary || undefined}>
       <form ref={formRef} data-activity-step={step === 'activity' ? true : undefined} data-recording-step={step}
         className={`${styles.formModal} ${styles.costFormModal} ${styles.fuelSlipCostFormModal} ${styles.fuelSlipWizardModal} ${styles.manualFuelSlipModal} ${wizardStyles.dialog} ${styles.accountFuelModal} ${accountStyles.modalTheme}`}
         onSubmit={onSubmit ?? (event => event.preventDefault())}
@@ -40,10 +41,13 @@ export function RecordingWizard({
             onClick={onClose} aria-label="Close" disabled={busy} data-modal-close="true"><span aria-hidden="true">×</span></button>
         </div>
         <div className={`${styles.modalDivider} ${wizardStyles.divider}`} />
-        <div key={step} className={`${styles.formModalScrollBody} ${wizardStyles.body}`} data-fuel-slip-scroll-body="true">
+        <div key={step} className={`${styles.formModalScrollBody} ${wizardStyles.body}`} data-fuel-slip-scroll-body="true"
+          tabIndex={isSlipSummary ? 0 : undefined}
+          role={isSlipSummary ? 'region' : undefined}
+          aria-labelledby={isSlipSummary ? id + '-summary' : undefined}>
           <section className={`${styles.fuelSlipWizardPanel} ${wizardStyles.panel}`}>
             {help && <div className={`${styles.fuelSlipWizardHeading} ${wizardStyles.panelHeading}`}><p>{help}</p></div>}
-            {question && <h3 className={styles.activityQuestion}>{question}</h3>}
+            {question && <h3 id={isSlipSummary ? id + '-summary' : undefined} className={styles.activityQuestion}>{question}</h3>}
             <ActivityFooter.Provider value={footer}>{children}</ActivityFooter.Provider>
           </section>
         </div>

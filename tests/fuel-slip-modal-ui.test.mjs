@@ -532,3 +532,10 @@ test('purchase summary identifies the target once and keeps the private attachme
   assert.match(summary, /isAsset && <div><dt>.*Activity/);
   assert.match(summary, /draft\.documentFileUrl && \(\s*<DocumentFileLink[^]*fuelSource=\{draft\.documentFileUrl\}[^]*View slip/);
 });
+
+test('the final slip summary owns keyboard scrolling between the header and footer', () => {
+  assert.match(shell, /const isSlipSummary = step === 'confirm'/);
+  assert.match(shell, /data-page-scroll-lock=\{isSlipSummary \|\| undefined\}/);
+  assert.match(shell, /data-fuel-slip-scroll-body="true"\s+tabIndex=\{isSlipSummary \? 0 : undefined\}/);
+  assert.match(styles, /\[data-recording-step="confirm"\] > \.formModalScrollBody\s*\{[^}]*overflow-y: scroll;[^}]*scrollbar-gutter: stable;/);
+});

@@ -37,9 +37,11 @@ test('active umbrellas rise newest first while quiet umbrellas and standalone or
   assert.deepEqual(order(entries,new Map()), ['A','B','C','D','standalone']);
 });
 test('priority and pill summaries use all loaded members, even when a filter hides some', () => {
+  const card = readFileSync(new URL('../components/asset-register/RegisterGroupCard.tsx', import.meta.url), 'utf8');
+  assert.ok(source.includes('attention={attention}'));
   const summaryCode = source.slice(source.indexOf('  const umbrellaAttentionById ='),source.indexOf('  const registerPaginationEntries ='));
   assert.match(summaryCode,/new Map\(assets.map/);
   assert.doesNotMatch(summaryCode,/filteredAssets/);
-  assert.match(source,/attention\.updates\} to note/);
-  assert.match(source,/attention\.actions\} to update/);
+  assert.match(card,/attention\.updates\} to note/);
+  assert.match(card,/attention\.actions\} to update/);
 });

@@ -8,6 +8,7 @@ import type {
   AssetMaintenanceRecord,
   AssetMaintenanceSummary,
 } from './asset-maintenance';
+import { reportExcelDate } from './simple-xlsx.ts';
 import type { XlsxCellStyle, XlsxCellValue, XlsxSheet } from './simple-xlsx';
 
 export type AssetMaintenanceOwnerDetails = {
@@ -489,7 +490,7 @@ function recordRow(record: AssetMaintenanceRecord): XlsxCellValue[] {
     cell(formatRecurring(record), 'text'),
     cell(record.assignedName || 'Unassigned', 'text'),
     cell(record.notes || '-', 'note'),
-    cell(parseReportTimestamp(record.completedAtIso), 'dateTime'),
+    cell(reportExcelDate(parseReportTimestamp(record.completedAtIso)?.toISOString()), 'dateTime'),
     cell(formatUsage(record.completedUsage, record.usageMetric ?? record.assetUsageMetric), 'text'),
     cell(record.completedBy || '-', 'text'),
     cell(record.completedNotes || '-', 'note'),

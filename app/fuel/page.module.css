@@ -8632,3 +8632,51 @@
   :global(:where(html:not(:has([data-website-canvas])))) .purchaseSummary dt svg { left: 0; top: 1.05rem; transform: none; }
   :global(:where(html:not(:has([data-website-canvas])))) .reviewLink { grid-column: 1; grid-row: auto; justify-self: start; margin-top: .55rem; }
 }
+
+.accountFuelModal.manualFuelSlipModal .fuelSlipWizardPanel:has(> .paymentChoices) {
+  padding: 0 !important;
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+.paymentChoices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+  gap: 1rem;
+}
+.paymentChoices button {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 1.25rem 1.4rem;
+  text-align: left;
+  color: var(--app-text, #123c30);
+  background: var(--app-info-soft, #f2f6fa);
+  border: 1px solid var(--app-info-line, #cbd8e4);
+  border-radius: 1rem;
+  font: inherit;
+  cursor: pointer;
+}
+.paymentChoices [data-payment-choice] {
+  background: var(--app-surface-soft, #ecf7f1);
+  border-color: var(--app-line, #a9d9c4);
+}
+.paymentChoices button:is(:hover, :focus-visible) { border-color: currentColor; }
+.paymentChoices svg {
+  position: static;
+  color: inherit;
+  box-sizing: content-box;
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: .75rem;
+  border: 1px solid var(--app-line, #cdded6);
+  border-radius: .8rem;
+  background: var(--app-surface, white);
+}
+.paymentChoices span { font-size: .95rem; font-weight: 550; }
+.paymentChoices strong { display: block; margin-bottom: .25rem; font-size: 1.15rem; font-weight: 800; }
+@media (prefers-reduced-motion: no-preference) {
+  [data-recording-step="payment"] .invoiceFormCard { animation: revealPayment .18s ease-out; }
+}
+@keyframes revealPayment { from { opacity: 0; } to { opacity: 1; } }

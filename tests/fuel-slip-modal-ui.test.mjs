@@ -523,7 +523,7 @@ test('past issue cost estimates use only completed purchases for the same tank a
 test('purchase summary identifies the target once and keeps the private attachment link conditional', () => {
   for (const modal of [manualModal, reviewModal]) {
     assert.match(modal, /question=\{slipHeading\}/);
-    assert.match(modal, /subtitle=\{slipHeading \? selectedFuelSlipTargetName/);
+    assert.match(modal, /subtitle=\{fuelSlipFormPage === 'confirm'.*?\? selectedFuelSlipTargetName/);
   }
   const summary = sliceBetween(client, 'function renderFuelSlipConfirmation()', 'function renderFuelSlipCurrentPage()');
   assert.doesNotMatch(summary, /Asset \/ storage|selectedFuelSlipTargetName/);
@@ -547,4 +547,28 @@ test('fuel recording hides tracks inside both flows and their portalled controls
   assert.match(rules, /body \[data-fuel-recording\] \*,[^{}]*\{\s*scrollbar-width: none !important;/);
   assert.match(rules, /body \[data-fuel-recording\] \*::-webkit-scrollbar,[^{}]*\{\s*display: none !important;/);
   assert.match(rules, /body:has\(\[data-fuel-recording\]\) :is\(\[data-dropdown-overlay\], dialog\[open\]\) \*::-webkit-scrollbar/);
+});
+
+test('all recording steps have question headings and payment skips only on request', () => {
+  const copy = sliceBetween(client, 'const FUEL_SLIP_PAGE_COPY', 'type ReportFormat');
+  const issueCopy = sliceBetween(storage, 'const issueQuestions', 'type MissingEntryDraft');
+  const [slips, issues] = vm.runInNewContext(ts.transpileModule(copy + issueCopy + '\n;[FUEL_SLIP_PAGE_COPY, issueQuestions];', {
+    compilerOptions: { target: ts.ScriptTarget.ES2020 },
+  }).outputText);
+  assert.equal(Object.keys(slips).length, 8);
+  assert.equal(Object.keys(issues).length, 7);
+  for (const {question} of Object.values(slips)) assert.match(question, /\?$/);
+  for (const question of Object.values(issues)) assert.match(question, /\?$/);
+  for (const step of ['levels', 'activity', 'context']) assert.equal(issues[step], slips[step].question);
+  const choice = sliceBetween(client, 'const hasPaymentDetails =', 'const isTankPurchase =');
+  const showChoice = (fuelSlipDraft, paymentExpanded = false, fuelSlipFormPage = 'payment') =>
+    vm.runInNewContext(choice + '\nshowPaymentChoice;', {fuelSlipDraft, paymentExpanded, fuelSlipFormPage});
+  assert.equal(showChoice({}), true);
+  assert.equal(showChoice({}, true), false);
+  assert.equal(showChoice({}, false, 'context'), false);
+  for (const field of ['cardLast4', 'slipNumber', 'transactionNumber', 'documentTime', 'paymentMethod', 'cardType']) {
+    assert.equal(showChoice({[field]: '1234'}), false);
+  }
+  for (const modal of [manualModal, reviewModal]) assert.match(modal, /showPaymentChoice \? null/);
+  assert.match(client, /onClick=\{handleFuelSlipNextPage\}>\s*<svg[^]*?No, skip this step/);
 });

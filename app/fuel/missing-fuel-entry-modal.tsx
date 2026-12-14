@@ -71,14 +71,14 @@ type UsageMetric = 'hours' | 'km' | 'percentage' | 'none';
 type TankBalanceTreatment = 'already_reflected' | 'not_yet_reflected' | 'not_sure' | '';
 const issueSteps = ['asset', 'details', 'levels', 'usage', 'activity', 'context', 'review', 'balance'] as const;
 type MissingEntryStep = typeof issueSteps[number];
-const issueTitles: Record<Exclude<MissingEntryStep, 'asset'>, string> = {
-  details: 'Fuel issued',
-  levels: 'Fuel levels',
-  usage: 'Usage and operator',
+const issueQuestions: Record<Exclude<MissingEntryStep, 'asset'>, string> = {
+  details: 'How much fuel was issued and when?',
+  levels: 'What were the fuel levels before and after filling?',
+  usage: 'Who filled up and what was the reading?',
   activity: 'What was the fuel used for?',
-  context: 'Location and notes · Optional',
-  review: 'Review fuel use',
-  balance: 'Confirm tank balance',
+  context: 'Where was the fuel used?',
+  review: 'Is everything correct?',
+  balance: 'Should this fuel be deducted from the tank balance?',
 };
 
 type MissingEntryDraft = {
@@ -553,8 +553,6 @@ export function MissingFuelEntryModal({ storage, fuelTypeLabel, purchases, asset
   const metric = selectedAsset?.usageMetric;
   const missingReading = draft.usageMetric === 'none';
   const insufficient = treatment === 'not_yet_reflected' && currentAfterDeduction < 0;
-  const heading = step === 'balance' ? `Deduct ${formatLitres(litres)} from the tank balance?`
-    : step === 'review' || step === 'activity' ? issueTitles[step] : undefined;
   if (!saved && step !== 'asset') {
     return (
       <RecordingWizard
@@ -563,8 +561,8 @@ export function MissingFuelEntryModal({ storage, fuelTypeLabel, purchases, asset
         title="Record past fuel use"
         step={step}
         progress={<RecordingProgress index={stepIndex - 1} count={issueSteps.length - 1} />}
-        question={heading}
-        subtitle={<>{selectedAsset?.title} · {storage.name}{!heading && <> · {issueTitles[step]}</>}</>}
+        question={step === 'usage' && metric === 'none' ? 'Who filled up?' : issueQuestions[step]}
+        subtitle={<>{selectedAsset?.title} · {storage.name}{step === 'context' && ' · Location and notes · Optional'}</>}
         busy={isSaving}
         onClose={onClose}
         actions={<>

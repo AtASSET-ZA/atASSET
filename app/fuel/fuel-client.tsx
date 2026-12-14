@@ -71,15 +71,15 @@ function getFuelSlipFormPages(isAsset: boolean): FuelSlipFormPage[] {
   return ['details', ...(isAsset ? ['levels' as const] : []), 'extra', ...(isAsset ? ['activity' as const] : []), 'payment', 'context', 'attachment', 'confirm'];
 }
 
-const FUEL_SLIP_PAGE_COPY: Record<FuelSlipFormPage, { title: string; help?: string }> = {
-  details: { title: 'Fuel purchase' },
-  levels: { title: 'Fuel levels' },
-  extra: { title: 'Usage and operator' },
-  activity: { title: 'What was the fuel used for?' },
-  payment: { title: 'Payment details · Optional' },
-  context: { title: 'Location and notes · Optional' },
-  attachment: { title: 'Supporting slip · Optional' },
-  confirm: { title: 'Purchase summary' },
+const FUEL_SLIP_PAGE_COPY: Record<FuelSlipFormPage, { title: string; question: string }> = {
+  details: { title: 'Fuel purchase', question: 'What are the fuel purchase details?' },
+  levels: { title: 'Fuel levels', question: 'What were the fuel levels before and after filling?' },
+  extra: { title: 'Usage and operator', question: 'Who filled up and what was the reading?' },
+  activity: { title: 'Activity', question: 'What was the fuel used for?' },
+  payment: { title: 'Payment details · Optional', question: 'Do you have slip or payment details to add?' },
+  context: { title: 'Location and notes · Optional', question: 'Where was the fuel used?' },
+  attachment: { title: 'Supporting slip · Optional', question: 'Would you like to attach a fuel slip?' },
+  confirm: { title: 'Purchase summary', question: 'Is everything correct?' },
 };
 type ReportFormat = 'pdf' | 'xlsx';
 type FuelSlipManagerFilterKey = 'target' | 'capture' | 'year' | 'month';
@@ -1858,6 +1858,7 @@ export default function FuelClient({
   const [copiedScanLinkStorageId, setCopiedScanLinkStorageId] = useState<string | null>(null);
   const [fuelSlipDraft, setFuelSlipDraft] = useState<FuelSlipDraft>(emptyFuelSlipDraft);
   const [fuelSlipFlow, setFuelSlipFlow] = useState<FuelSlipFlowStep>(null);
+  const [paymentExpanded, setPaymentExpanded] = useState(false);
   const [fuelSlipFormPage, setFuelSlipFormPage] = useState<FuelSlipFormPage>('details');
   const [isUploadingFuelEvidence, setIsUploadingFuelEvidence] = useState(false);
   const [fuelEvidenceError, setFuelEvidenceError] = useState('');
@@ -2000,11 +2001,19 @@ export default function FuelClient({
   const showFuelSlipOdometer = selectedFuelSlipUsageMetric === 'km' || selectedFuelSlipUsageMetric === 'both';
   const showFuelSlipHours = selectedFuelSlipUsageMetric === 'hours' || selectedFuelSlipUsageMetric === 'both';
   const slipPages = getFuelSlipFormPages(selectedFuelSlipTargetType === 'asset');
-  const slipHeading = fuelSlipFormPage === 'activity' || fuelSlipFormPage === 'confirm'
-    ? FUEL_SLIP_PAGE_COPY[fuelSlipFormPage].title : undefined;
+  const hasPaymentDetails = [fuelSlipDraft.cardLast4, fuelSlipDraft.slipNumber, fuelSlipDraft.transactionNumber,
+    fuelSlipDraft.documentTime, fuelSlipDraft.paymentMethod, fuelSlipDraft.cardType].some(value => value?.trim());
+  const showPaymentChoice = fuelSlipFormPage === 'payment' && !paymentExpanded && !hasPaymentDetails;
+  const isTankPurchase = selectedFuelSlipTargetType === 'storage_tank';
+  const slipHeading = fuelSlipFormPage === 'payment' && !showPaymentChoice ? 'What are the slip or payment details?'
+    : fuelSlipFormPage === 'attachment' && (fuelSlipDraft.documentFileUrl || fuelSlipDraft.originalFilename) ? 'Is this the correct fuel slip?'
+    : fuelSlipFormPage === 'extra' && isTankPurchase ? 'Who filled the storage tank?'
+    : fuelSlipFormPage === 'context' && isTankPurchase ? 'Where was the fuel delivered?'
+    : fuelSlipFormPage === 'extra' && !showFuelSlipOdometer && !showFuelSlipHours ? 'Who filled up?'
+    : FUEL_SLIP_PAGE_COPY[fuelSlipFormPage].question;
   const slipProgress = <RecordingProgress index={slipPages.indexOf(fuelSlipFormPage)} count={slipPages.length} />;
   const optionalPageEmpty = fuelSlipFormPage === 'payment'
-    ? ![fuelSlipDraft.cardLast4, fuelSlipDraft.slipNumber, fuelSlipDraft.transactionNumber, fuelSlipDraft.documentTime, fuelSlipDraft.paymentMethod, fuelSlipDraft.cardType].some(Boolean)
+    ? !hasPaymentDetails
     : fuelSlipFormPage === 'context' ? !fuelSlipDraft.workAreaText && !fuelSlipDraft.note
     : fuelSlipFormPage === 'attachment' && !fuelSlipDraft.documentFileUrl && !fuelSlipDraft.originalFilename;
   const fuelSlipSearchTerm = fuelSlipPickerSearch.trim().toLowerCase();
@@ -3517,8 +3526,8 @@ export default function FuelClient({
       const scrollBody = document.querySelector<HTMLElement>('[data-fuel-slip-scroll-body="true"]');
       scrollBody?.scrollTo({ top: 0, left: 0, behavior: 'auto' });
 
-      const firstEditableField = scrollBody?.querySelector<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>(
-        'input:not([disabled]), textarea:not([disabled]), select:not([disabled])',
+      const firstEditableField = scrollBody?.querySelector<HTMLElement>(
+        'input:not([disabled]), textarea:not([disabled]), select:not([disabled]), button[data-payment-choice]',
       );
       if (firstEditableField) firstEditableField.focus({ preventScroll: true });
       else if (scrollBody?.tabIndex === 0) scrollBody.focus({ preventScroll: true });
@@ -3526,6 +3535,7 @@ export default function FuelClient({
   }
 
   function handleFuelSlipStepSelect(page: FuelSlipFormPage) {
+    setPaymentExpanded(page === 'payment' && hasPaymentDetails);
     setFuelSlipFormPage(page);
     setFuelEvidenceError('');
     focusFuelSlipFirstEditableField();
@@ -3614,6 +3624,25 @@ export default function FuelClient({
   }
 
   function renderFuelSlipPaymentFields() {
+    if (showPaymentChoice) {
+      return (
+        <div className={styles.paymentChoices}>
+          <button type="button" data-payment-choice disabled={isSaving || isUploadingFuelEvidence} onClick={() => {
+            setPaymentExpanded(true);
+            focusFuelSlipFirstEditableField();
+          }}>
+            <FuelSlipDetailIcon kind="card" />
+            <span><strong>Yes, add details</strong>Enter slip or card details</span>
+          </button>
+          <button type="button" disabled={isSaving || isUploadingFuelEvidence} onClick={handleFuelSlipNextPage}>
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M4 12h16m-7-7 7 7-7 7" />
+            </svg>
+            <span><strong>No, skip this step</strong>Continue to location and notes</span>
+          </button>
+        </div>
+      );
+    }
     return (
       <section className={styles.invoiceFormCard}>
           <div className={styles.formGrid}>
@@ -4840,14 +4869,13 @@ export default function FuelClient({
           step={fuelSlipFormPage}
           progress={slipProgress}
           question={slipHeading}
-          subtitle={slipHeading ? selectedFuelSlipTargetName : <>{selectedFuelSlipTargetName} · {FUEL_SLIP_PAGE_COPY[fuelSlipFormPage].title}</>}
-          help={FUEL_SLIP_PAGE_COPY[fuelSlipFormPage].help}
+          subtitle={fuelSlipFormPage === 'confirm' || fuelSlipFormPage === 'activity' ? selectedFuelSlipTargetName : <>{selectedFuelSlipTargetName} · {FUEL_SLIP_PAGE_COPY[fuelSlipFormPage].title}</>}
           busy={isSaving || isUploadingFuelEvidence}
           onClose={() => closeFuelSlipFlow()}
           onSubmit={preventFuelSlipImplicitSubmit}
           actions={<>
             <button type="button" className={`${styles.secondaryButton} ${wizardStyles.secondaryAction}`} onClick={handleFuelSlipFormBack} disabled={isSaving || isUploadingFuelEvidence}>Back</button>
-            {fuelSlipFormPage !== 'confirm' ? (
+            {showPaymentChoice ? null : fuelSlipFormPage !== 'confirm' ? (
               <button type="button" className={`${styles.primaryButton} ${wizardStyles.primaryAction}`} onClick={handleFuelSlipNextPage} disabled={isSaving || isUploadingFuelEvidence || (fuelSlipFormPage === 'extra' && !selectedFuelSlipAssetResolved)}>{optionalPageEmpty ? 'Skip' : 'Next'}</button>
             ) : (
               <button type="button" className={`${styles.primaryButton} ${wizardStyles.primaryAction}`} onClick={handleFuelSlipSaveClick} disabled={isSaving || isUploadingFuelEvidence}>{isSaving ? 'Saving...' : 'Save fuel slip'}</button>
@@ -4867,8 +4895,7 @@ export default function FuelClient({
           step={fuelSlipFormPage}
           progress={slipProgress}
           question={slipHeading}
-          subtitle={slipHeading ? selectedFuelSlipTargetName : FUEL_SLIP_PAGE_COPY[fuelSlipFormPage].title}
-          help={FUEL_SLIP_PAGE_COPY[fuelSlipFormPage].help}
+          subtitle={fuelSlipFormPage === 'confirm' || fuelSlipFormPage === 'activity' ? selectedFuelSlipTargetName : FUEL_SLIP_PAGE_COPY[fuelSlipFormPage].title}
           busy={isSaving || isUploadingFuelEvidence}
           onClose={() => closeFuelSlipFlow()}
           onSubmit={preventFuelSlipImplicitSubmit}
@@ -4881,7 +4908,7 @@ export default function FuelClient({
             >
               Back
             </button>
-            {fuelSlipFormPage !== 'confirm' ? (
+            {showPaymentChoice ? null : fuelSlipFormPage !== 'confirm' ? (
               <button type="button" className={`${styles.primaryButton} ${wizardStyles.primaryAction}`} onClick={handleFuelSlipNextPage} disabled={isSaving || isUploadingFuelEvidence || (fuelSlipFormPage === 'extra' && !selectedFuelSlipAssetResolved)}>{optionalPageEmpty ? 'Skip' : 'Next'}</button>
             ) : (
               <button type="button" className={`${styles.primaryButton} ${wizardStyles.primaryAction}`} onClick={handleFuelSlipSaveClick} disabled={isSaving || isUploadingFuelEvidence}>{isSaving ? 'Saving...' : fuelSlipDraft.id ? 'Save changes' : 'Save fuel slip'}</button>

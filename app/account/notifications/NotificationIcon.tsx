@@ -1,10 +1,10 @@
 import type { PushCategory } from '../../../lib/push-policy';
 import styles from './page.module.css';
 
-/** Decorative notification symbols share one size, stroke and quiet green tile. */
+/** Decorative notification symbols share one size, stroke and colour. */
 export default function NotificationIcon({ name }: { name: PushCategory | 'phone' }) {
   const paths = {
-    phone: <><rect x="4" y="2.5" width="11" height="19" rx="2.5" /><path d="M8 5h3m-2 13.5h1M18 6a5 5 0 0 1 0 9m2-12a9 9 0 0 1 0 15" /></>,
+    phone: <><rect x="7" y="2.5" width="10" height="19" rx="2.5" /><path d="M11 18.5h2M4 7a10 10 0 0 0 0 10M20 7a10 10 0 0 1 0 10M1.5 5a13 13 0 0 0 0 14M22.5 5a13 13 0 0 1 0 14" /></>,
     maintenance: <><path d="M14.5 3.5a5.5 5.5 0 0 0-6.9 6.9L3.5 14.5a3.5 3.5 0 0 0 5 5l4.1-4.1a5.5 5.5 0 0 0 6.9-6.9L16 12l-4-4Z" /><circle cx="6.5" cy="17.5" r=".8" fill="currentColor" stroke="none" /></>,
     licensing: <><rect x="3" y="5" width="18" height="16" rx="3" /><path d="M7 2.5v5m10-5v5M3 10h18m-13 5 3 3 5-5" /></>,
     enquiries: <><path d="M14 15H8l-4 3V6a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3h-3Z" /><path d="M8 7h8m-8 4h5m-3 8h6l4 3v-6" /></>,

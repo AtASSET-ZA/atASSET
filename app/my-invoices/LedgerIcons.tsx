@@ -31,3 +31,24 @@ export function ReportFileIcon(props: SVGProps<SVGSVGElement>) {
     </IconBase>
   );
 }
+
+export function BudgetChoiceIcon({ kind }: { kind: 'separate' | 'shared' | 'monthly' | 'annual' }) {
+  const cube = <path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10" />;
+  if (kind === 'separate') return <IconBase>{cube}</IconBase>;
+  if (kind === 'shared') return (
+    <IconBase viewBox="0 0 48 48" strokeWidth="2.5">
+      <g transform="translate(12)">{cube}</g>
+      <g transform="translate(1 23)">{cube}</g>
+      <g transform="translate(23 23)">{cube}</g>
+    </IconBase>
+  );
+  return (
+    <IconBase strokeWidth="1.7">
+      <rect x="3" y="4" width="18" height="18" rx="3" />
+      <path d="M7 2v4m10-4v4M3 9h18" />
+      {kind === 'monthly'
+        ? <path d="M8 13h.2m3.8 0h.2m3.8 0h.2M8 17h.2m3.8 0h.2m3.8 0h.2" strokeWidth="2.3" />
+        : <path d="M15.5 14A3.8 3.8 0 1 0 15 18m1-6v3h-3" />}
+    </IconBase>
+  );
+}

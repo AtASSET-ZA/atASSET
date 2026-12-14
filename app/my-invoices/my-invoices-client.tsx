@@ -1,6 +1,6 @@
 'use client';
 import PricingVatToggle from '../../components/PricingVatToggle';
-import { IconBase, ChevronDownIcon, ManageCostIcon, LinkedAssetIcon, ReportFileIcon } from './LedgerIcons';
+import { BudgetChoiceIcon, IconBase, ChevronDownIcon, ManageCostIcon, LinkedAssetIcon, ReportFileIcon } from './LedgerIcons';
 import { costCategories, costCategory, categorySummary, appendReportCategories } from '../../lib/cost-categories';
 import categoryStyles from './cost-categories.module.css';
 import { PageHelpHeading } from '../../components/PageHelp';
@@ -3723,19 +3723,24 @@ export default function MyInvoicesClient({
             </div>
           ) : (
             <form
+              data-budget-choice={budgetWizardStep === 0 || budgetWizardStep === 3 ? budgetWizardStep : undefined}
               className={[styles.downloadModal, styles.invoiceDropCodeModal, styles.budgetWizardModal, budgetWizardStep === 2 ? categoryStyles.categoryDialog : '', wizardStyles.dialog, styles.accountCostModal, accountStyles.modalTheme].join(' ')}
               onSubmit={(event) => event.preventDefault()}
             >
               <div className={[styles.modalHeader, styles.invoiceDropCodeHeader, wizardStyles.header].join(' ')}>
                 <div className={wizardStyles.headerText}>
                   <h2 className={reviewStyles.title} ref={budgetWizardStep === 5 ? budgetWizardStepHeadingRef : undefined} tabIndex={budgetWizardStep === 5 ? -1 : undefined} id="budget-modal-title">{budgetWizardStep === 5 ? 'Review budget' : editingBudgetId ? 'Edit budget' : budgetLaunchAssetId && budgetLaunchReturnTo.startsWith('/disposed-assets') ? 'Record past budget' : 'Spending budget'}</h2>
-                  <p>{budgetWizardStep === 0 ? 'Choose how the spending limit applies.' : budgetWizardStep === 2
+                  {budgetWizardStep === 0 ? (
+                    <h3 id="budget-type-title" className={styles.budgetChoiceQuestion} ref={budgetWizardStepHeadingRef} tabIndex={-1}>How should the spending limit apply?</h3>
+                  ) : <p>{budgetWizardStep === 2
                     ? 'Choose all costs or select specific categories.'
                     : budgetWizardStep === 3
-                      ? 'Choose when the spending limit resets.'
+                      ? (groupBudget ? `One shared limit for ${selectedBudgetAssets.length} assets.` : budgetRegisterName ? `One shared limit for ${budgetRegisterName}.`
+                        : selectedBudgetAssets.length > 1 ? `Separate limits for ${selectedBudgetAssets.length} assets.`
+                        : selectedBudgetAsset?.title || 'Applies to all saved assets.')
                       : budgetWizardStep === 4
                         ? 'Set the limit and warning level.'
-                        : 'Check the details before saving.'}</p>
+                        : 'Check the details before saving.'}</p>}
                 </div>
                 <button type="button" className={`${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton} ${styles.accountCostClose}`} onClick={closeBudgetModal} aria-label="Close budget" data-modal-close="true"><span aria-hidden="true">×</span></button>
               </div>
@@ -3743,24 +3748,20 @@ export default function MyInvoicesClient({
               <div ref={budgetWizardBodyRef} className={[styles.invoiceDropCodeBody, styles.budgetWizardBody, wizardStyles.body, budgetWizardStep === 5 ? reviewStyles.body : ''].join(' ')}>
 
                 {budgetWizardStep === 0 && (
-                  <section className={`${styles.invoiceDropWizardPanel} ${wizardStyles.panel}`} aria-labelledby="budget-type-title">
-                    <div className={`${styles.invoiceDropWizardHeading} ${wizardStyles.panelHeading}`}>
-                      <h3 id="budget-type-title" ref={budgetWizardStepHeadingRef} tabIndex={-1}>Is this budget for single assets or multiple assets?</h3>
-                    </div>
-                    <div className={styles.budgetWizardPeriodChoices} role="group" aria-labelledby="budget-type-title">
-                      {[false, true].map(group => (
-                        <button key={String(group)} type="button" aria-pressed={groupBudget === group}
-                          className={`${styles.budgetWizardPeriodChoice} ${groupBudget === group ? styles.budgetWizardPeriodChoiceActive : ''}`}
-                          onClick={() => setGroupBudget(group)}>
-                          <span className={styles.budgetWizardPeriodChoiceIndicator} aria-hidden="true">{groupBudget === group ? '✓' : ''}</span>
-                          <span className={styles.budgetWizardPeriodChoiceCopy}>
-                            <strong>{group ? 'Multiple assets' : 'Single assets'}</strong>
-                            <small>{group ? 'One shared limit for the group.' : 'A separate limit for each asset.'}</small>
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-                  </section>
+                  <div className={styles.budgetWizardPeriodChoices} role="group" aria-labelledby="budget-type-title">
+                    {[false, true].map(group => (
+                      <button key={String(group)} type="button" aria-pressed={groupBudget === group}
+                        className={`${styles.budgetWizardPeriodChoice} ${groupBudget === group ? styles.budgetWizardPeriodChoiceActive : ''}`}
+                        onClick={() => setGroupBudget(group)}>
+                        {groupBudget === group && <span className={styles.budgetWizardPeriodChoiceIndicator} aria-hidden="true">✓</span>}
+                        <span className={styles.budgetChoiceIcon}><BudgetChoiceIcon kind={group ? 'shared' : 'separate'} /></span>
+                        <span className={styles.budgetWizardPeriodChoiceCopy}>
+                          <strong>{group ? 'Shared limit' : 'Separate limits'}</strong>
+                          <small>{group ? 'All selected assets share one spending limit.' : 'Each asset has its own spending limit.'}</small>
+                        </span>
+                      </button>
+                    ))}
+                  </div>
                 )}
                 {budgetWizardStep === 2 ? (
                   <OwnershipReportCategories categoryColours
@@ -3781,13 +3782,8 @@ export default function MyInvoicesClient({
                 ) : null}
 
                 {budgetWizardStep === 3 ? (
-                  <section className={`${styles.invoiceDropWizardPanel} ${wizardStyles.panel}`} aria-labelledby="budget-period-title">
-                    <div className={`${styles.invoiceDropWizardHeading} ${wizardStyles.panelHeading}`}>
-                      <h3 ref={budgetWizardStepHeadingRef} id="budget-period-title" tabIndex={-1}>Choose the budget period</h3>
-                      <p>{groupBudget ? `One shared limit for ${selectedBudgetAssets.length} assets.` : budgetRegisterName ? `One shared limit for ${budgetRegisterName}.`
-                        : selectedBudgetAssets.length > 1 ? `Separate limits for ${selectedBudgetAssets.length} assets.`
-                        : selectedBudgetAsset?.title || 'Applies to all saved assets.'}</p>
-                    </div>
+                  <section aria-labelledby="budget-period-title">
+                    <h3 className={styles.budgetChoiceQuestion} ref={budgetWizardStepHeadingRef} id="budget-period-title" tabIndex={-1}>When should the spending limit reset?</h3>
                     <div className={styles.budgetWizardPeriodChoices} role="group" aria-label="Budget reset period">
                       {(['monthly', 'annual'] as const).map((period) => {
                         const unavailableCount = groupBudget ? 0 : budgetSelectedAssetIds.filter((id) => budgetUnavailableAssetIdsByPeriod[period].has(id)).length;
@@ -3810,7 +3806,8 @@ export default function MyInvoicesClient({
                             aria-pressed={periodActive}
                             disabled={budgetSaving || periodUnavailable}
                           >
-                            <span className={styles.budgetWizardPeriodChoiceIndicator} aria-hidden="true">{periodActive ? '✓' : ''}</span>
+                            {periodActive && !periodUnavailable && <span className={styles.budgetWizardPeriodChoiceIndicator} aria-hidden="true">✓</span>}
+                            <span className={styles.budgetChoiceIcon}><BudgetChoiceIcon kind={period} /></span>
                             <span className={styles.budgetWizardPeriodChoiceCopy}>
                               <strong>{period === 'monthly' ? 'Monthly' : 'Annual'}</strong>
                               <small>{periodUnavailable
@@ -3818,8 +3815,8 @@ export default function MyInvoicesClient({
                                   ? 'A budget already covers these costs for this scope.'
                                   : `${unavailableCount} selected ${unavailableCount === 1 ? 'asset already has' : 'assets already have'} this budget period.`
                                 : period === 'monthly'
-                                  ? 'A fresh limit starts each month.'
-                                  : 'A fresh limit starts each calendar year.'}</small>
+                                  ? 'Resets on the first day of each month.'
+                                  : 'Resets on 1 January each year.'}</small>
                             </span>
                           </button>
                         );

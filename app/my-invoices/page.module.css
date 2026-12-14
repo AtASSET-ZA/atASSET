@@ -5469,95 +5469,104 @@
   background: transparent;
 }
 
+.budgetWizardModal.downloadModal[data-budget-choice] {
+  width: min(56rem, var(--website-dialog-reference-width, 100%)) !important;
+}
+.budgetWizardModal[data-budget-choice] .budgetWizardBody {
+  padding: 1.25rem 1.75rem !important;
+  scrollbar-gutter: auto;
+}
+.budgetWizardModal[data-budget-choice] .budgetChoiceQuestion,
+.budgetWizardModal[data-budget-choice] .modalHeader p {
+  color: var(--app-text, #17362c) !important;
+  font-size: 1rem !important;
+  font-weight: 700 !important;
+  line-height: 1.35;
+  margin: .4rem 0 0;
+  outline: none;
+}
+.budgetWizardModal[data-budget-choice] .budgetWizardBody .budgetChoiceQuestion {
+  margin: 0 0 1rem;
+  font-size: 1.1rem !important;
+}
+.budgetWizardModal[data-budget-choice="3"] .budgetWizardFooter .secondaryButton {
+  --app-info-soft: var(--app-success-soft, #e2f6e8);
+  --app-info-line: var(--app-success-line, #82b9a5);
+  --app-info: var(--app-success, #105a38);
+}
 .budgetWizardPeriodChoices {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1rem;
+  gap: 1.1rem;
 }
-
 .budgetWizardPeriodChoice {
+  position: relative;
   min-width: 0;
-  min-height: 7rem;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 0.9rem;
+  min-height: 11.75rem;
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  padding: 1.1rem 1.2rem;
-  border: 1px solid var(--app-info-line, rgba(184, 207, 216, 0.98));
-  border-radius: 1.05rem;
-  color: var(--app-text, var(--brand-dark));
-  background: var(--app-surface, #ffffff);
+  justify-content: center;
+  gap: .9rem;
+  padding: 1.15rem .85rem;
+  border: 1px solid var(--app-line, #bfcac7);
+  border-radius: 1.2rem;
+  color: var(--app-text, #17362c);
+  background: var(--app-surface, #fff);
   font: inherit;
-  text-align: left;
-  box-shadow: 0 8px 20px var(--app-shadow-colour, rgba(17, 67, 52, 0.045));
+  text-align: center;
   cursor: pointer;
-  transition: border-color 150ms ease, background 150ms ease, box-shadow 150ms ease, transform 150ms ease;
 }
-
-.budgetWizardPeriodChoice:hover:not(:disabled),
+.budgetWizardPeriodChoice:hover:not(:disabled) { border-color: var(--app-accent, #168660); }
 .budgetWizardPeriodChoice:focus-visible {
-  border-color: var(--app-accent, rgba(22, 134, 96, 0.58));
-  background: var(--app-surface, #f7fcf9);
-  box-shadow: 0 0 0 4px var(--app-shadow-colour, rgba(22, 134, 96, 0.09)), 0 10px 24px var(--app-shadow-colour, rgba(17, 67, 52, 0.07));
-  outline: none;
-  transform: translateY(-1px);
+  outline: 3px solid var(--app-accent, #168660);
+  outline-offset: 3px;
 }
-
 .budgetWizardPeriodChoiceActive {
   border-color: var(--app-accent, #168660);
-  background: linear-gradient(180deg, var(--app-surface, #f5fcf8) 0%, var(--app-surface-soft, #ebf8f2) 100%);
-  box-shadow: 0 0 0 3px var(--app-shadow-colour, rgba(22, 134, 96, 0.1)), 0 10px 24px var(--app-shadow-colour, rgba(17, 67, 52, 0.065));
+  background: var(--app-surface-soft, #edf8f2);
+  box-shadow: inset 0 0 0 1px var(--app-accent, #168660);
 }
-
-.budgetWizardPeriodChoice:disabled {
-  cursor: not-allowed;
-}
-
+.budgetWizardPeriodChoice:disabled { cursor: not-allowed; }
 .budgetWizardPeriodChoiceUnavailable {
   border-color: var(--app-line, #d9e2df);
-  color: var(--app-muted, #60726c);
+  color: var(--app-muted, #52675f);
   background: var(--app-surface-soft, #f5f7f6);
   box-shadow: none;
-  opacity: 0.78;
 }
-
 .budgetWizardPeriodChoiceIndicator {
-  width: 2.1rem;
-  height: 2.1rem;
+  position: absolute;
+  top: .65rem;
+  right: .65rem;
   display: grid;
   place-items: center;
-  border: 1px solid var(--app-line, #b8d3c8);
-  border-radius: 999px;
-  color: transparent;
-  background: var(--app-surface, #ffffff);
-  font-size: 0.9rem;
-  font-weight: 950;
+  width: 1.9rem;
+  height: 1.9rem;
+  border-radius: 50%;
+  color: white;
+  background: #08804c;
+  font-weight: 800;
 }
-
-.budgetWizardPeriodChoiceActive .budgetWizardPeriodChoiceIndicator {
-  border-color: var(--app-accent, #168660);
-  color: #ffffff;
-  background: #168660;
-}
-
-.budgetWizardPeriodChoiceCopy {
-  min-width: 0;
+.budgetChoiceIcon {
   display: grid;
-  gap: 0.28rem;
+  place-items: center;
+  width: 3.85rem;
+  height: 3.85rem;
+  border-radius: .9rem;
+  color: var(--app-success, #10623c);
+  background: var(--app-success-soft, #dff2e7);
 }
+.budgetChoiceIcon svg { width: 2.4rem; height: 2.4rem; }
+.budgetWizardPeriodChoiceCopy { display: grid; gap: .45rem; text-wrap: balance; }
+.budgetWizardPeriodChoiceCopy strong { color: inherit; font-size: 1.25rem; font-weight: 800; line-height: 1.25; }
+.budgetWizardPeriodChoiceCopy small { color: inherit; font-size: .92rem; font-weight: 600; line-height: 1.4; }
 
-.budgetWizardPeriodChoiceCopy strong {
-  color: inherit;
-  font-size: 1.05rem;
-  font-weight: 900;
-  line-height: 1.2;
-}
-
-.budgetWizardPeriodChoiceCopy small {
-  color: var(--app-muted, #667b73);
-  font-size: 0.8rem;
-  font-weight: 650;
-  line-height: 1.45;
+@media (max-width: 720px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .budgetWizardModal[data-budget-choice] .budgetWizardBody { padding: 1rem !important; }
+  :global(:where(html:not(:has([data-website-canvas])))) .budgetWizardPeriodChoices { grid-template-columns: 1fr; gap: .75rem; }
+  :global(:where(html:not(:has([data-website-canvas])))) .budgetWizardPeriodChoice { min-height: 8rem; padding: .85rem; gap: .5rem; }
+  :global(:where(html:not(:has([data-website-canvas])))) .budgetChoiceIcon { width: 3rem; height: 3rem; }
+  :global(:where(html:not(:has([data-website-canvas])))) .budgetChoiceIcon svg { width: 1.9rem; height: 1.9rem; }
 }
 
 .budgetPeriodLabel {
@@ -5620,10 +5629,6 @@
 }
 
 @media (max-width: 520px) {
-  :global(:where(html:not(:has([data-website-canvas])))) .budgetWizardPeriodChoices {
-    grid-template-columns: 1fr;
-  }
-
   :global(:where(html:not(:has([data-website-canvas])))) .budgetReviewGrid {
     grid-template-columns: 1fr;
   }
@@ -6683,7 +6688,7 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)) !important;
   gap: 1rem !important;
 }
-.accountCostModal.accountCostModal .modalHeader h3 {
+.accountCostModal.accountCostModal .modalHeader h3:where(:not(.budgetChoiceQuestion)) {
   min-width: 0;
   margin: 0 !important;
   padding: 0 !important;

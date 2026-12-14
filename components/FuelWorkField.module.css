@@ -52,21 +52,6 @@
 .entryModes svg { width: 1.8rem; height: 1.8rem; flex-shrink: 0; }
 .entryModes span { display: grid; gap: .3rem; font-size: 1rem; font-weight: 750; }
 .entryModes small { font-size: .85rem; font-weight: 600; color: var(--app-muted, #52695f); }
-.guidedField .choices[hidden] { display: none; }
-.guidedField .choices summary { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 3.4rem; box-sizing: border-box; padding: .85rem 1rem; font: inherit; font-weight: 650; list-style: none; }
-.guidedField .choices summary::-webkit-details-marker { display: none; }
-.guidedField .choices summary svg { width: 1.1rem; height: 1.1rem; flex-shrink: 0; }
-.guidedField .choices[open] summary svg { transform: rotate(180deg); }
-.guidedField .row .select, .guidedField input { font: inherit; font-weight: 650; }
-.guidedField .row .select[aria-pressed="true"] { background: var(--app-surface-soft, #dceee2); }
-.guidedField .hint { font-weight: 600; }
-.guidedField .list[hidden] { display: none; }
-.guidedField .list { max-height: 13rem; overscroll-behavior: contain; }
-
-.entryModes[data-selected="true"] button { min-height: 3.5rem; padding: .65rem 1rem; }
-.entryModes[data-selected="true"] small { display: none; }
-
-
 /* Use the shared HoverLabels behaviour also used by the asset register. */
 .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .65rem .9rem; border-top: 1px solid var(--app-line, #dce8e2); }
 .toolbar[hidden], .list[hidden] { display: none; }
@@ -108,7 +93,7 @@
 .dropdownField .choices[open] .panel { display: flex; flex-direction: column; }
 .panel .toolbar { flex: none; border: 0; border-bottom: 1px solid #dce8e2; padding: .35rem .9rem; gap: .4rem; }
 .panel .toolbar .add { padding: 0; border: none; background: transparent; color: #176345; gap: .3rem; }
-.dropdownField .panel .list {
+.dropdownField .panel .list, .guidedField .panel .list {
   --activity-height: 2.75rem;
   max-height: calc(5 * var(--activity-height));
   min-height: 0;
@@ -129,3 +114,48 @@
 .panel .rename button:first-of-type { background: var(--app-accent, #176345); color: white; }
 .panel .rename svg { stroke-width: 2.2; }
 .panel button:disabled { cursor: default; }
+
+.guidedField { grid-template-columns: minmax(0, 1fr); }
+.guidedField .panel { overflow: hidden; border: 1px solid var(--app-line, #cbded6); border-radius: 1rem; background: var(--app-surface, white); }
+.guidedField .panel .toolbar strong { font-size: 1.05rem; color: inherit; }
+.guidedField .panel .list { padding: 0; --activity-height: max(44px, 2.75rem); }
+.guidedField .panel .row { box-sizing: border-box; padding-inline: .45rem; border-radius: 0; border-bottom: 1px solid var(--app-line, #dce8e2); }
+.guidedField .panel .row .select { font-size: 1rem; font-weight: 650; color: inherit; }
+.guidedField .row:has([aria-pressed="true"]) { background: var(--app-surface-soft, #def2e6); }
+.guidedField .manualToggle, .change { display: flex; align-items: center; gap: .6rem; color: var(--app-text, #176345); }
+.guidedField .manualToggle svg, .change svg { width: 1.25rem; height: 1.25rem; }
+.guidedField .panel .manualToggle { width: 100%; }
+.guidedField .panel .toolbar .add, .guidedField .panel .more { color: var(--app-accent, #176345); }
+.activityCard {
+  display: flex; align-items: center; gap: 1rem; min-height: 6rem; padding: 1rem 1.25rem;
+  background: var(--app-surface-soft, #e7f6ed); border: 1px solid var(--app-line, #87bd9f); border-radius: 1rem;
+}
+.activityCard > div { display: grid; gap: .2rem; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+.activityCard strong { font-size: 1.25rem; font-weight: 800; }
+.check {
+  display: inline-grid; place-items: center; flex: none; width: 2.6rem; height: 2.6rem;
+  color: white; background: #158044; border-radius: 50%; font-size: 1.5rem; font-weight: 750;
+}
+.select .check { width: 1.35rem; height: 1.35rem; font-size: .9rem; margin-right: .65rem; }
+.change {
+  flex: none; margin-left: auto; padding: .65rem 1rem; min-height: 44px; font: inherit; font-weight: 750;
+  border: 1px solid var(--app-accent, #25744e); background: var(--app-surface, white); border-radius: .8rem; cursor: pointer;
+}
+.guidedField .activityCard input {
+  flex: 1; min-width: 0; font-size: 1.1rem; font-weight: 600; color: inherit; caret-color: currentColor;
+  background: transparent; padding: 0; border: none; box-shadow: none;
+}
+.activityCard:has(input:focus) { outline: 2px solid var(--app-accent, #25744e); }
+.guidedField .activityCard input:focus { outline: none; }
+.guidedField[aria-invalid="true"] .activityCard { border-color: #c23c46; }
+@media (prefers-reduced-motion: no-preference) {
+  .guidedField > div { animation: activityFade 160ms ease-out; }
+}
+@keyframes activityFade { from { opacity: 0; } to { opacity: 1; } }
+@media (max-width: 600px) {
+  .entryModes { grid-template-columns: 1fr; }
+  .activityCard { gap: .5rem; padding: .65rem; }
+  .change { padding: .5rem; }
+  .change svg { display: none; }
+  .guidedField .panel .toolbar { flex-wrap: wrap; }
+}

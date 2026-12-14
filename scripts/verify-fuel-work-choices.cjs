@@ -54,8 +54,8 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
     window.saved={choices:[{id:'planting',name:'Planting'},{id:'spraying',name:'Spraying'}],revision:0};
     window.fetch=async(url,options)=>{if(options?.method==='PUT'){const body=JSON.parse(options.body);window.saved={choices:body.choices,revision:body.revision+1};}return {ok:true,json:async()=>window.saved};};
     const Field=require('components/FuelWorkField').default;
-    function Fixture({readonly}){const [value,setValue]=React.useState('Existing historical description');return React.createElement(Field,{dropdown:window.dropdown,asset:window.activityAsset || {kind:'tractor'},value,onChange:setValue,choices:readonly?window.saved.choices:undefined});}
-    const root=ReactDOM.createRoot(document.getElementById('app'));window.render=(readonly=false)=>root.render(React.createElement(Fixture,{key:String(readonly)+String(window.dropdown),readonly}));window.render();
+    function Fixture({readonly}){const [value,setValue]=React.useState('Existing historical description');return React.createElement(Field,{guided:window.guided,dropdown:window.dropdown,asset:window.activityAsset || {kind:'tractor'},value,onChange:setValue,choices:readonly?window.saved.choices:undefined});}
+    const root=ReactDOM.createRoot(document.getElementById('app'));window.render=(readonly=false)=>root.render(React.createElement(Fixture,{key:String(readonly)+String(window.dropdown)+String(window.guided),readonly}));window.render();
   `});
   await page.waitForSelector('button[aria-label="Edit Planting"]');await page.click('summary');
   assert.equal(await page.$eval('[aria-label="Edit Planting"]', button=>button.dataset.tooltip), 'Edit');
@@ -136,6 +136,40 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
   await page.keyboard.press('Escape');
   await click('Night work lighting');
   await page.waitForFunction(()=>!document.querySelector('details').open && document.querySelector('summary').textContent==='Night work lighting');
+  await page.evaluate(()=>{
+    document.querySelector('#app').removeAttribute('style');
+    window.guided=true;
+    window.dropdown=false;
+    window.saved.choices=['One','Two','Three','Four','Five','Six'].map(name=>({id:name,name}));
+    window.render();
+  });
+  await page.waitForSelector('[role="status"]');
+  assert.match(await page.$eval('[role="status"]',n=>n.textContent),/Existing historical descriptionActivity selected/);
+  await click('Change');
+  await page.click('[aria-label="How to enter the activity"] button:first-child');
+  await page.waitForSelector('[aria-label="Actions for One"]');
+  assert.ok(await page.$eval('[aria-label="Actions for One"]',btn=>{
+    const row=btn.parentElement,list=row.parentElement;
+    return list.clientHeight===5*row.offsetHeight && list.scrollHeight>list.clientHeight;
+  }));
+  await page.click('[aria-label="Actions for One"]');
+  await page.click('[aria-label="Edit One"]');
+  await fill('[aria-label="Work choice name"]','Renamed work');
+  await page.click('[aria-label="Save activity"]');
+  await click('Renamed work');
+  assert.equal(await page.$eval('[role="status"] strong',n=>n.textContent),'Renamed work');
+  await click('Change');
+  await page.click('[aria-label="How to enter the activity"] button:first-child');
+  assert.match(await page.$eval('[aria-pressed="true"]',n=>n.textContent),/Renamed work/);
+  await click('Enter manually');
+  await page.waitForFunction(()=>document.activeElement.getAttribute('aria-label')==='Work activity');
+  await page.keyboard.type('Collecting supplies');
+  assert.equal(await page.$eval('[aria-label="Work activity"]',n=>n.value),'Collecting supplies');
+  await click('Change');
+  await page.click('[aria-label="How to enter the activity"] button:last-child');
+  assert.equal(await page.$eval('[aria-label="Work activity"]',n=>n.value),'Collecting supplies');
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  console.log('PASS guided selection, five rows, inline editing, change, manual focus and draft retention');
   console.log('PASS five-row dropdown, scroll, actions, manual entry, upward placement and selection');
   console.log('PASS asset-specific suggestions, saved work selection, editing, confirmed deletion, adding, draft preservation and read-only mobile entry');
  } finally {await browser.close();}

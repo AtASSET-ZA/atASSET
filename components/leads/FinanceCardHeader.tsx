@@ -7,8 +7,30 @@ import folded from '../asset-register/FoldedCard.module.css';
 import owner from '../../app/asset-register/page.module.css';
 import styles from '../asset-register/SharedAssetCards.module.css';
 
+type DealerHeader = {
+  label:string; onOpen?:()=>void; allowVat:boolean; owner?:string; sender?:string;
+  reminder:string; next?:string|number; serviceStatus?:string|number; problems:number;
+};
+
+function DealerService({dealer}:{dealer:DealerHeader}) {
+  const {reminder,next,serviceStatus}=dealer;
+  if (!reminder && !next) return null;
+  const estimated=reminder.startsWith('Estimated · ');
+  const message=reminder.replace(/^Estimated · /,'');
+  const overdue=message.startsWith('Service overdue by ');
+  const due=message==='Service due now';
+  const upcoming=message.startsWith('Next service in ');
+  const amount=due ? 'Due now' : message.replace(/^(Service overdue by |Next service in )/,'') || next;
+  const caption=overdue ? 'Service overdue by' : upcoming ? 'Until next service' : 'Next service';
+  const tone=overdue || due ? 'danger' : !upcoming ? undefined : serviceStatus==='Upcoming' ? 'success' : 'warning';
+  return <div className={styles.dealerService}>
+    <strong className={folded.notice} data-tone={tone}><AssetDetailIcon kind="clock"/>{amount}</strong>
+    <span>{estimated && 'Estimated · '}{caption}</span>
+  </div>;
+}
+
 export default function FinanceCardHeader({expanded, title,classification,status,position,value,followUp,actions,register,view,included,onToggle,amounts,headline,insurance,accounting,dealer}: {
-  dealer?:{label:string; onOpen?:()=>void; allowVat:boolean; urgent:boolean};
+  dealer?:DealerHeader;
   accounting?:{amount:string; caption:string; edit?:{label:string;onClick:(button:HTMLButtonElement)=>void}};
   insurance?:import('../../lib/shared-insurance-card').InsuranceCard;
   expanded: boolean;
@@ -39,7 +61,7 @@ export default function FinanceCardHeader({expanded, title,classification,status
         {expanded && paidOff && <p>{paidOff}</p>}
         {expanded && followUp && <p>{followUp}</p>}
       </div>
-      {dealer ? (value!=null || dealer.onOpen ? <SharedCardValue finance register value={value} included={included} onToggle={onToggle}
+      {dealer && !expanded ? <DealerService dealer={dealer}/> : dealer ? (value!=null || dealer.onOpen ? <SharedCardValue finance register value={value} included={included} onToggle={onToggle}
         label={dealer.label} onOpen={dealer.onOpen} emptyValue="Add value"/> : dealer.allowVat && <CardVatToggle included={included} onToggle={onToggle} showBasis/>)
         : accounting ? <SharedCardValue finance register value={null} included={included} onToggle={onToggle}
         label={accounting.caption} recorded={accounting}/>
@@ -48,9 +70,18 @@ export default function FinanceCardHeader({expanded, title,classification,status
         : canToggle && <CardVatToggle included={included} onToggle={onToggle} showBasis/>}
     </div>
     <div className={expanded ? styles.financeActions : folded.footer}>
-      {!expanded && (paidOff || followUp) && <div className={folded.info}>
+      {!expanded && dealer && (dealer.owner || dealer.sender || dealer.problems>0) && <div className={folded.info}>
+        {(dealer.owner || dealer.sender) && <span className={folded.notice}>
+          <AssetDetailIcon kind="sharedBy"/>{dealer.owner ? 'Owner' : 'Shared by'}
+          <strong className={styles.dealerOwner}>{dealer.owner || dealer.sender}</strong>
+        </span>}
+        {dealer.problems>0 && <span className={folded.notice} data-tone="danger">
+          <AssetDetailIcon kind="alert"/>{dealer.problems} open {dealer.problems===1 ? 'problem' : 'problems'}
+        </span>}
+      </div>}
+      {!expanded && !dealer && (paidOff || followUp) && <div className={folded.info}>
         {paidOff && <span className={folded.notice} data-tone="success"><AssetDetailIcon kind="status"/>{paidOff}</span>}
-        {followUp && <span className={folded.notice} data-tone={dealer && !dealer.urgent || insurance && !insurance.urgent ? undefined : "warning"}><AssetDetailIcon kind="clock"/>{followUp}</span>}
+        {followUp && <span className={folded.notice} data-tone={insurance && !insurance.urgent ? undefined : "warning"}><AssetDetailIcon kind="clock"/>{followUp}</span>}
       </div>}
       {actions}
     </div>

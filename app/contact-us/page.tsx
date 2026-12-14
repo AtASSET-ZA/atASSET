@@ -50,10 +50,7 @@ export default async function ContactUsPage() {
         <div>
           <h1 id="contact-title">Contact us</h1>
           <p className={styles.headline}>Let’s talk.</p>
-          <p>
-            Need help getting started or have a question about atASSET?<br />
-            Get in touch directly.
-          </p>
+          <p>Need help getting started or have a question about atASSET?</p>
 
           <address className={styles.contactDetails}>
             <a href="tel:+27625721650" className={styles.contactLink} aria-label="Call 062 572 1650">
@@ -77,6 +74,18 @@ export default async function ContactUsPage() {
             </Link>
           </p>
         </div>
+        {/* Render the black artwork with transparent whites, including inside the letters. */}
+        <svg width="0" height="0" aria-hidden="true" style={{ position: "absolute" }}>
+          <defs>
+            <filter id="contact-wordmark-alpha" colorInterpolationFilters="sRGB">
+              <feColorMatrix type="luminanceToAlpha" />
+              <feComponentTransfer>
+                <feFuncA type="linear" slope="-1.1" intercept="1.05" />
+              </feComponentTransfer>
+              <feComposite in2="SourceAlpha" operator="in" />
+            </filter>
+          </defs>
+        </svg>
         <Image
           src="/brand/atasset-outline.webp"
           alt="atASSET"
@@ -85,6 +94,7 @@ export default async function ContactUsPage() {
           sizes="430px"
           priority
           className={styles.wordmark}
+          style={{ filter: "url(#contact-wordmark-alpha)" }}
         />
       </section>
     </main>

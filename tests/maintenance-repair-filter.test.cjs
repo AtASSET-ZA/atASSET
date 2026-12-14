@@ -58,3 +58,24 @@ test('list, report and completion endpoints accept the repair filter', () => {
     assert.equal(api.parseFilterType('invalid'), null);
   }
 });
+
+test('Dealer service rows separate completed work from active service targets', () => {
+  const {summarise} = load('lib/asset-maintenance.ts', {}, '\nexports.summarise = summariseDealerServices;');
+  const service = (props) => record({assetId:'tractor',usageMetric:'hours',title:'Next service',...props});
+  const facts = summarise([
+    service({status:'upcoming',title:'Repair',dueUsage:2810,remainingUsage:8}),
+    service({status:'upcoming',dueUsage:2850,remainingUsage:48}),
+    service({completedAtIso:'2026-11-02T10:00:00Z',completedUsage:2600}),
+    service({completedAtIso:'2026-01-02T10:00:00Z',completedUsage:2350}),
+  ]).get('tractor');
+  assert.match(facts['Last completed service'],/^02 Nov 2026 · 2\s600 hours$/);
+  assert.match(facts['Next service'],/^2\s850 hours$/);
+  assert.equal(facts['Service reminder'],'Next service in 48 hours');
+  for(const [fields,expected] of [
+    [{remainingUsage:-20,usageMetric:'km'},'Service overdue by 20 km'],
+    [{daysUntilDue:0},'Service due now'],
+    [{daysUntilDue:1},'Next service in 1 day'],
+    [{remainingUsage:7,estimatedUsage:120},'Estimated · Next service in 7 hours'],
+    [{remainingUsage:null},undefined],
+  ]) assert.equal(summarise([service({status:'upcoming',...fields})]).get('tractor')['Service reminder'],expected);
+});

@@ -10,6 +10,7 @@ import type {AssetOption} from '../../app/my-invoices/my-invoices-client';
 import type {MaintenanceIdentity} from '../../lib/maintenance-catalogue';
 
 type Props={
+ dealer?:boolean;
  endpoint:string;action:'details'|'maintenance'|'history';assetTitle:string;assetSubtitle?:string;
  onClose:()=>void;onSaved?:()=>void;onSchedule?:()=>void;initialField?:SharedUpdateField;completedOnly?:boolean;
 };

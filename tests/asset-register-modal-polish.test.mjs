@@ -23,17 +23,18 @@ test('header navigation arrows expose clear Previous and Next hover labels', () 
   assert.match(previousButton, /data-tooltip="Previous"/);
   assert.match(nextButton, /aria-label="Show next navigation items"/);
   assert.match(nextButton, /data-tooltip="Next"/);
-  assert.match(headerStyles, /\.navWindowButton::after\s*\{[\s\S]*?content:\s*attr\(data-tooltip\);[\s\S]*?top:\s*-0\.35rem;[\s\S]*?bottom:\s*auto;/);
+  assert.match(headerStyles, /\.navWindowButton::after,\s*\.themeToggle::after\s*\{[\s\S]*?content:\s*attr\(data-tooltip\);[\s\S]*?top:\s*-0\.35rem;[\s\S]*?bottom:\s*auto;/);
   assert.match(headerStyles, /\.navWindowButton:hover:not\(:disabled\)::after,[\s\S]*?\.navWindowButton:focus-visible::after/);
 });
 
-test('Manage uses the concise GPS location helper copy', () => {
+test('Manage opens the focused map and describes its location tools', () => {
   const manageMenu = assetRegisterClient.slice(
     assetRegisterClient.indexOf('styles.ownerCommandOverlay'),
     assetRegisterClient.indexOf('{activeAsset && ownerAssetCommandPanel', assetRegisterClient.indexOf('styles.ownerCommandOverlay')),
   );
 
-  assert.match(manageMenu, /'Add a GPS location\.'/);
+  assert.match(manageMenu, /Map, storage &amp; tracking/);
+  assert.match(manageMenu, /buildFocusedAssetMapHref\(activeAsset\)/);
   assert.doesNotMatch(manageMenu, /Add a GPS location to place it on the map/);
 });
 

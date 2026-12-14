@@ -1,8 +1,9 @@
 'use client';
 
+import WholeRowGrid from './WholeRowGrid';
 import {paperworkProgress} from '../lib/paperwork-progress';
 import {createPortal} from './WebsitePortal';
-import {PaperworkHeaderContext, useWholePaperworkRows} from './asset-register/paperworkCardLayout';
+import {PaperworkHeaderContext} from './asset-register/paperworkCardLayout';
 import {useContext, useLayoutEffect, useRef} from 'react';
 import AssetDetailIcon from './asset-register/AssetDetailIcon';
 import AssetOptionIcon from './asset-register/AssetOptionIcon';
@@ -20,7 +21,6 @@ export default function PaperworkSectionOverview<T extends string>({kind, tiles,
   kind:'Finance'|'Insurance'|'Accounting'|'Licence'; tiles:SectionTile<T>[]; busy:boolean; onOpen:(topic:T)=>void; lastSection?:string;
 }) {
   const headerHost = useContext(PaperworkHeaderContext);
-  const grid = useWholePaperworkRows();
   const returningButton = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
     returningButton.current?.focus({preventScroll:true});
@@ -36,7 +36,7 @@ export default function PaperworkSectionOverview<T extends string>({kind, tiles,
   </p> : null;
   return <div className={ui.financeOverview} {...{['data-'+prefix+'-overview']:true}}>
     {headerHost ? createPortal(guidance,headerHost) : guidance}
-    <div ref={grid} className={ui.financeTiles}>
+    <WholeRowGrid className={ui.financeTiles}>
       {tiles.map(({title:topic, state, caption:detail, icon, review}, index) => {
         const caption=review || detail;
         const primary = index === 0;
@@ -53,6 +53,6 @@ export default function PaperworkSectionOverview<T extends string>({kind, tiles,
             state === 'deferred' ? <AssetOptionIcon value="unknown"/> : state === 'partial' ? <AssetOptionIcon value="clock"/> : null}
         </button>;
       })}
-    </div>
+    </WholeRowGrid>
   </div>;
 }

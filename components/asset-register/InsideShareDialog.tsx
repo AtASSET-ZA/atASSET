@@ -1,4 +1,5 @@
 'use client';
+import WholeRowGrid from '../WholeRowGrid';
 import { useLeadDialog } from '../leads/useLeadDialog';
 import ShareModalCloseButton from './ShareModalCloseButton';
 
@@ -35,14 +36,14 @@ export default function InsideShareDialog({
           </div>
           <ShareModalCloseButton onClick={onClose} disabled={disabled} aria-label={closeLabel} />
         </header>
-        <div className={columns === 3 ? `${styles.grid} ${styles.destinationGrid}` : styles.grid}>
+        <WholeRowGrid className={columns === 3 ? `${styles.grid} ${styles.destinationGrid}` : styles.grid}>
           {options.map(option => (
             <button key={option.id} type="button" className={styles.card} data-tone={option.tone ?? option.id} onClick={option.onSelect} disabled={disabled}>
               <span className={styles.icon} aria-hidden="true">{option.icon}</span>
               <span className={styles.copy}><strong>{option.title}</strong><small>{option.description}</small></span>
             </button>
           ))}
-        </div>
+        </WholeRowGrid>
       </section>
     </div>
   );

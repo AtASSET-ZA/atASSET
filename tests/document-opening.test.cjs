@@ -58,12 +58,12 @@ test('storage outage differs from a genuinely missing original', async () => {
   assert.equal((await fixture({ status: 'unavailable' }).open('/api/asset-register/uploads/id')).status, 503);
   assert.equal((await fixture({ status: 'not_found' }).open('/api/asset-register/uploads/id')).status, 404);
 });
-test('file opener fetches with explicit app or website credentials before navigating', async () => {
+test('file opener uses the active realm without forwarding retired accountant scope', async () => {
   const prior = { window: global.window, fetch: global.fetch };
   try {
     for (const [pathname, realm] of [['/documents', 'website'], ['/owner-app/documents', 'owner']]) {
       const states = [], navigations = [], requests = [];
-      global.window = { location: { origin: 'https://www.aim4price.com', pathname, href: 'https://www.aim4price.com' + pathname + '?accountantShareId=share' },
+      global.window = { location: { origin: 'https://www.aim4price.com', pathname, href: 'https://www.aim4price.com' + pathname + '?accountantShareId=share&accountantRegisterId=old' },
         open: () => ({ document: { body: {} }, location: { replace: value => navigations.push(value) }, close() {} }),
         setTimeout: callback => { callback(); },
       };
@@ -77,7 +77,8 @@ test('file opener fetches with explicit app or website credentials before naviga
       assert.equal(requests[0].url.origin, 'https://www.aim4price.com');
       assert.equal(requests[0].options.headers['x-aim4price-client-realm'], realm);
       assert.equal(requests[0].options.credentials, 'include');
-      assert.equal(requests[0].url.searchParams.get('accountantShareId'), 'share');
+      assert.equal(requests[0].url.pathname, '/api/documents/doc/download');
+      assert.equal(requests[0].url.search, '');
       assert.match(navigations[0], /^blob:/);
       assert.deepEqual(states, ['', true, false]);
     }

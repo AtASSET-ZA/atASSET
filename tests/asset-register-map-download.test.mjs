@@ -4,10 +4,10 @@ import test from 'node:test';
 import ts from 'typescript';
 const source=readFileSync(new URL('../app/asset-register/asset-register-client.tsx',import.meta.url),'utf8');
 const code=source.slice(source.indexOf('  async function handleDownloadIndividualAssetMap('),source.indexOf('  async function handleDownloadFilteredMaintenanceReport('));
-function handler(download) {
+function handler(download, desktopAccess = null, allow = () => true) {
  const notices=[],busy=[],ref={current:false};let closed=0;
  const js=ts.transpileModule(code,{compilerOptions:{target:ts.ScriptTarget.ES2020}}).outputText;
- const run=Function('individualAssetMapDownloadRef','hasAssetGpsCoordinates','setNotice','setIsDownloadingIndividualAssetMap','downloadAssetMapReport','closeAssetReportDialog',`${js};return handleDownloadIndividualAssetMap;`)(ref,a=>a.mapped,n=>notices.push(n),s=>busy.push(s),download,()=>closed++);
+ const run=Function('desktopAccess','desktop','desktopUrl','externalShareReportScope','individualAssetMapDownloadRef','hasAssetGpsCoordinates','setNotice','setIsDownloadingIndividualAssetMap','downloadAssetMapReport','closeAssetReportDialog',`${js};return handleDownloadIndividualAssetMap;`)(desktopAccess,{allow},url=>url,null,ref,a=>a.mapped,n=>notices.push(n),s=>busy.push(s),download,()=>closed++);
  return {run,notices,busy,ref,get closed(){return closed;}};
 }
 test('the sixth report action uses the same downloader and scopes the PDF to one asset',async()=>{
@@ -36,4 +36,13 @@ test('repeated clicks cannot start overlapping downloads',async()=>{
  let resolve;let calls=0;const h=handler(()=>{calls++;return new Promise(r=>resolve=r);});
  const first=h.run({id:'one',mapped:true});await h.run({id:'one',mapped:true});
  assert.equal(calls,1);resolve();await first;
+});
+
+test('desktop map export stops before download when permission is denied', async () => {
+ const checks=[];
+ const h=handler(async()=>assert.fail('unexpected download'),{},key=>{checks.push(key);return false;});
+ await h.run({id:'one',mapped:true});
+ assert.deepEqual(checks,['exportMap']);
+ assert.equal(h.closed,0);
+ assert.deepEqual(h.busy,[]);
 });

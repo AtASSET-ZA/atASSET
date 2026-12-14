@@ -20,18 +20,15 @@ const trackerManage = trackerClient.slice(
 );
 
 test('dealer and shared role manage modals reuse the owner command design', () => {
-  for (const className of [
-    'ownerCommandOverlay',
-    'ownerCommandModal',
-    'ownerCommandScrollBody',
-    'ownerCommandGrid',
-    'ownerCommandAction',
-  ]) {
-    assert.match(leadManage, new RegExp(`assetStyles\\.${className}`));
-    assert.match(trackerManage, new RegExp(`assetStyles\\.${className}`));
+  const shell = readFileSync(new URL('../components/leads/LeadManageDialog.tsx', import.meta.url), 'utf8');
+  for (const name of ['ownerCommandOverlay', 'ownerCommandModal', 'ownerCommandScrollBody']) {
+    assert.ok(shell.includes('assetStyles.' + name));
   }
-
-  assert.match(leadManage, /actionClassName=\{`\$\{assetStyles\.optionActionButton\} \$\{assetStyles\.ownerCommandAction\}`\}/);
+  for (const menu of [leadManage, trackerManage]) {
+    assert.match(menu, /<LeadManageDialog\b/);
+    assert.match(menu, /assetStyles\.ownerCommandGrid/);
+    assert.match(menu, /assetStyles\.optionActionButton\} \$\{assetStyles\.ownerCommandAction/);
+  }
 
 });
 
@@ -42,7 +39,7 @@ test('role manage actions use concise sentence-case descriptions', () => {
     'Choose a report.',
     'Copy, print or download.',
     'Add asset photos.',
-    'Send for owner approval.',
+    'Add or review maintenance records.',
     'Record an expense for this asset.',
   ]) {
     assert.match(leadManage, new RegExp(copy.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
@@ -63,22 +60,16 @@ test('role manage actions use concise sentence-case descriptions', () => {
     'Message the owner.',
     'Call the owner.',
     'Email the owner.',
-    'Update the schedule.',
+    'Owner permission is required.',
     'Download maintenance history.',
     'Download a cost report.',
   ]) {
     assert.match(trackerManage, new RegExp(copy.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
   }
 
-  for (const copy of [
-    'Manage finance and payments.',
-    'Keep book and market values separate.',
-    'View or add documents.',
-    'Choose and download reports.',
-    'Record a sale, loss or transfer.',
-  ]) {
+  const actions = readFileSync(new URL('../components/AppMaintenanceActions.tsx', import.meta.url), 'utf8');
+  assert.match(actions, /scheduleLabel === 'Edit schedule' \? 'Update the schedule\.' : 'Plan upcoming work\.'/);
 
-  }
 });
 
 test('role manage layouts match the owner 3-2-1 responsive grid', () => {
@@ -92,16 +83,17 @@ test('role manage layouts match the owner 3-2-1 responsive grid', () => {
     assert.match(css, /grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\)\s*!important;/);
     assert.match(css, /grid-template-columns:\s*minmax\(0, 1fr\)\s*!important;/);
     assert.match(css, /min-height:\s*6\.25rem\s*!important;/);
-    assert.match(css, /white-space:\s*nowrap\s*!important;/);
+    const wrapping = css === ownerCommandCss ? 'nowrap' : 'normal';
+    assert.ok(css.includes('white-space: ' + wrapping + ' !important;'));
   }
 
   assert.match(roleCommandCss, /@media \(min-width: 701px\) and \(max-width: 1180px\)/);
-  assert.match(roleCommandCss, /@media \(min-width: 901px\)[\s\S]*?white-space:\s*nowrap\s*!important;/);
+  assert.match(roleCommandCss, /@media \(min-width: 901px\)[\s\S]*?white-space:\s*normal\s*!important;/);
   assert.match(roleCommandCss, /@media \(max-width: 700px\)/);
   assert.match(roleCommandCss, /padding:\s*clamp\(1\.35rem, calc\(var\(--website-design-vw(?:, 1vw)?\) \* 2\.15\), 1\.75rem\)\s*!important;/);
   assert.match(roleCommandCss, /padding:\s*0 0 1\.05rem\s*!important;/);
   assert.match(trackerCommandCss, /@media \(min-width: 701px\) and \(max-width: 1180px\)/);
-  assert.match(trackerCommandCss, /@media \(min-width: 901px\)[\s\S]*?white-space:\s*nowrap\s*!important;/);
+  assert.match(trackerCommandCss, /@media \(min-width: 901px\)[\s\S]*?white-space:\s*normal\s*!important;/);
   assert.match(trackerCommandCss, /@media \(max-width: 700px\)/);
   assert.match(trackerCommandCss, /padding:\s*clamp\(1\.35rem, calc\(var\(--website-design-vw(?:, 1vw)?\) \* 2\.15\), 1\.75rem\)\s*!important;/);
   assert.match(trackerCommandCss, /padding:\s*0 0 1\.05rem\s*!important;/);

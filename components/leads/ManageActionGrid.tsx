@@ -1,4 +1,5 @@
 'use client';
+import WholeRowGrid from '../WholeRowGrid';
 import { Children, Fragment, cloneElement, isValidElement, type ReactNode, type ReactElement } from 'react';
 import styles from './ManageActionGrid.module.css';
 
@@ -15,5 +16,5 @@ export default function ManageActionGrid({children,className}: {children:ReactNo
     const index=order.indexOf(action || '');
     return index < 0 ? order.length : index;
   };
-  return <div className={`${className} ${styles.grid}`} data-manage-actions>{flatten(children).sort((a,b)=>rank(a)-rank(b))}</div>;
+  return <WholeRowGrid className={`${className} ${styles.grid}`} data-manage-actions>{flatten(children).sort((a,b)=>rank(a)-rank(b))}</WholeRowGrid>;
 }

@@ -56,14 +56,14 @@ test('dealer Asset Register sends client management directly to the registers pa
 test('client registers reuse the complete owner Asset Register and keep client switching scoped', () => {
   assert.match(registerPage, /<AssetRegisterClient[\s\S]*dealerRegisterMode="client"/);
   assert.match(registerClient, /dealerRegisterMode\?: 'dealer' \| 'client'/);
-  assert.match(registerClient, /dealerRegisterMode === 'client' && register\.isPrimary/);
-  assert.match(registerClient, /Change Client Asset Register/);
-  assert.match(registerClient, /dealerView=\$\{dealerRegisterMode\}/);
+  assert.match(registerClient, /dealerRegisterMode && register\.id === COMBINED_REGISTER_ID\) return/);
+  assert.match(registerClient, /Choose your business register or a client register/);
+  assert.match(registerClient, /dealerRegisterMode \|\| \(targetRegisterId === dealerOwnedRegister\?\.id \? 'dealer' : 'client'\)/);
 });
 
 test('manual add chooses its destination without switching the current register', () => {
   assert.doesNotMatch(registerClient, /Where should this asset be added\?|dealerAddDestination|dealerClientRegisterOptions/);
-  const openChooser = registerClient.slice(registerClient.indexOf('  function openAddAssetChoiceModal()'), registerClient.indexOf('  function closeAddAssetDestinationModal()'));
+  const openChooser = registerClient.slice(registerClient.indexOf('  function openAddAssetChoiceModal('), registerClient.indexOf('  function closeAddAssetDestinationModal()'));
   assert.match(openChooser, /setIsAddAssetDestinationModalOpen\(true\)/);
   assert.match(openChooser, /option.value === currentRegisterId/);
   assert.doesNotMatch(openChooser, /window.location|router\.|isCombinedRegisterView/);
@@ -92,7 +92,7 @@ test('dealer estimates use one owner-style register action and route through a d
   assert.match(valuationClient, /aria-describedby="dealer-client-register-picker-description"/);
   assert.match(valuationClient, /aria-describedby="final-save-description"/);
   assert.match(valuationClient, /styles\.dealerClientRegisterPickerAction/);
-  assert.match(valuationClient, /styles\.finalSaveDestination/);
+  assert.match(valuationClient, /id="final-save-description" data-valuation-subheader>\{finalSaveDescription\}/);
   assert.doesNotMatch(valuationClient, /Add to Business Asset Register|Add to Client Asset Register|Client destination|Final save step/);
   assert.doesNotMatch(valuationClient, /data-result-action="(?:dealer-register|client-register)"|styles\.resultClientRegisterActionButton/);
 
@@ -116,7 +116,7 @@ test('shared umbrella assets appear as ordinary independent leads', () => {
   assert.match(leadsClient, /function isAssetGroupLead/);
   assert.match(leadsClient, /if \(isAssetGroupLead\(lead\)\) return false/);
   assert.match(leadsClient, /renderLeadDetails\(lead\)/);
-  assert.match(leadsClient, /Replacement Price/);
+  assert.match(leadsClient, /label: 'Replacement price', value: replacementPrice/);
   assert.match(leadsClient, /styles\.leadAssetIdentifier/);
   assert.doesNotMatch(leadsClient, /styles\.leadStatusBadge|leadStatusLabel|leadStatusClass/);
   assert.doesNotMatch(leadsStyles, /\.leadStatusBadge/);

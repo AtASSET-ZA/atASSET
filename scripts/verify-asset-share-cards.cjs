@@ -1676,7 +1676,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    await page.waitForSelector('[data-accounting-overview]');
    if (width > 1000) {
      const original = page.viewport();
-     await require("./assert-paperwork-rows.cjs")(page, "accounting", width, 545);
+     await require('./assert-menu-rows.cjs')(page, '[data-accounting-overview] > :last-child', width, 545);
      await page.setViewport(original);
    }
    await click('Done');
@@ -1802,5 +1802,13 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  assert.equal(layout.glyph, 'rgb(8, 117, 67)');
  assert.notEqual(layout.glyph, layout.label);
  console.log('PASS grouped asset identities, photo-to-asset mapping, multipage identity, editable outbound message, reset and preserved edits');
+ await page.setViewport({width:390, height:560});
+ await page.evaluate(()=>window.fixtureRoot.render(React.createElement(require('components/business-network/BusinessListingInvite').default,{
+   sendLink:true,assetIds:['tractor'],reportAssets:[{id:'tractor',title:'2023 Toyota Hilux'}]})));
+ await page.waitForSelector('[role=dialog] [data-scroll-rows]');
+ await require('./assert-menu-rows.cjs')(page, '[role=dialog] [data-scroll-rows]', 390, 560);
+ await page.click('[data-tone="license_renewal"]');
+ await page.waitForSelector('button[aria-label="View only"]');
+ console.log('PASS short mobile recipient menu and last action');
  }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

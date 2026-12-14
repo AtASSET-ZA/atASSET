@@ -1,5 +1,6 @@
 'use client';
 
+import WholeRowGrid from './WholeRowGrid';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useLeadDialog } from './leads/useLeadDialog';
 import maintenanceStyles from './MaintenanceDialog.module.css';
@@ -71,12 +72,12 @@ export default function MaintenanceEntryChoice(props: Props) {
           <span className={styles.maintenanceTransitionSpinner} aria-hidden="true" />
           <span>Loading question…</span>
         </div>}
-        <div className={styles.maintenanceChoiceGrid} style={transitioning ? { visibility: 'hidden' } : undefined}>
+        <WholeRowGrid className={styles.maintenanceChoiceGrid} style={transitioning ? { visibility: 'hidden' } : undefined}>
         {choices.map(choice => <button key={choice.label} className={styles.maintenanceChoiceCard} type="button" disabled={transitioning || !choice.onClick} onClick={() => transitionTo(choice.onClick)}>
           <span className={styles.maintenanceChoiceIcon} aria-hidden="true">{choice.icon}</span>
           <strong>{choice.label}</strong><small>{choice.description}</small>
         </button>)}
-      </div></div>
+      </WholeRowGrid></div>
       <footer className={styles.modalFooter}>
         {props.onBack && <button className={styles.secondaryButton} type="button" disabled={transitioning} onClick={() => transitionTo(props.onBack)}>Back</button>}
         <button className={maintenanceStyles.cancelAction} type="button" onClick={close}>Cancel</button>

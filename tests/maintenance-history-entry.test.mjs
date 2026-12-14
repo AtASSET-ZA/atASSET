@@ -11,11 +11,12 @@ function route(session = { user: { id: 'owner-1' } }) {
   const source = readFileSync(new URL('../app/api/maintenance/route.ts', import.meta.url), 'utf8');
   const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
   new Function('require', 'exports', code)((name) => {
+    if (name.endsWith('/business-credits')) return { maintenanceEntryDebit: owner => ({owner}) };
     if (name.endsWith('/team-maintenance')) return { teamMaintenanceResponse: async () => null };
     if (name.endsWith('/auth-session')) return { getServerSession: async () => session };
     if (name.endsWith('/asset-maintenance')) return {
-      recordStandaloneAssetMaintenanceCompletion: async (owner, input) => { calls.push({ kind: 'history', owner, input }); return { id: 'saved', status: 'done' }; },
-      createAssetMaintenanceRecord: async (owner, input) => { calls.push({ kind: 'schedule', owner, input }); return { id: 'scheduled' }; },
+      recordStandaloneAssetMaintenanceCompletion: async (owner, input, debit) => { assert.deepEqual(debit, {owner}); calls.push({ kind: 'history', owner, input }); return { id: 'saved', status: 'done' }; },
+      createAssetMaintenanceRecord: async (owner, input, debit) => { assert.deepEqual(debit, {owner}); calls.push({ kind: 'schedule', owner, input }); return { id: 'scheduled' }; },
       listAssetMaintenanceData: async () => ({ records: [], assets: [] }),
     };
     return require(name);

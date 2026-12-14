@@ -42,6 +42,7 @@ function add(file){
 
 add('app/asset-register/page.module.css');
 add('app/account/page.module.css');
+add('components/WholeRowGrid');
 add('components/MarketplaceOutcomeModal.module.css');
 add('components/asset-register/AssetDisposal.module.css');
 add('components/documents/PaperworkDocumentPicker');
@@ -76,6 +77,7 @@ const freshDraft=client.slice(client.indexOf('function createDisposalDraft()'),c
 const helpers=client.slice(client.indexOf('const DISPOSAL_WIZARD_STEPS'),client.indexOf('type PartnerDirectoryEntry'));
 const next=client.slice(client.indexOf('  function handleDisposalWizardNext()'),client.indexOf('  async function copyAssetTransferDetails()'));
 const source=`
+const WholeRowGrid=require('components/WholeRowGrid').default;
 const disposalStyles=require('components/MarketplaceOutcomeModal.module.css'),disposalLayout=require('components/asset-register/AssetDisposal.module.css');
 const PaperworkDocumentPicker=require('components/documents/PaperworkDocumentPicker').default;
 const SavedDocumentPreviewButton=require('components/documents/SavedDocumentPreviewButton').default;

@@ -1,4 +1,5 @@
 'use client';
+import WholeRowGrid from '../WholeRowGrid';
 import { useLeadDialog } from './useLeadDialog';
 import { useId, type ReactNode } from 'react';
 import assetStyles from '../../app/asset-register/page.module.css';
@@ -19,7 +20,7 @@ export default function LeadReportDialog({title, description, suspended = false,
         <div className={assetStyles.modalHeaderText}><h3 id={titleId}>{title}</h3><p>{description}</p></div>
         <ShareModalCloseButton onClick={onClose} disabled={busy} aria-label="Close PDF reports"/>
       </header>
-      <div className={`${assetStyles.modalScrollBody} ${assetStyles.assetReportModalBody}`} data-download-body="true"><div className={assetStyles.assetReportOptionsGrid} data-download-grid="true">{children}</div></div>
+      <div className={`${assetStyles.modalScrollBody} ${assetStyles.assetReportModalBody}`} data-download-body="true"><WholeRowGrid className={assetStyles.assetReportOptionsGrid} data-download-grid="true">{children}</WholeRowGrid></div>
       <footer data-download-footer="true"><button type="button" disabled={busy} onClick={onClose}>Cancel</button></footer>
     </section>
   </div>;

@@ -1,4 +1,5 @@
 'use client';
+import WholeRowGrid from '../WholeRowGrid';
 import registerActions from './RegisterActionButton.module.css';
 import OwnershipReportCategories from '../OwnershipReportCategories';
 import categoryStyles from '../../app/my-invoices/cost-categories.module.css';
@@ -877,7 +878,7 @@ export default function AssetGroupManagerModal({
         {group && view === 'menu' ? (
           <div className={`${registerStyles.modalScrollBody} ${registerStyles.optionsScrollBody} ${styles.manageMenuBody}`} data-download-body="true">
             <div className={`${registerStyles.optionsContent} ${styles.manageMenuContent}`} data-download-body="true">
-              <div className={`${registerStyles.optionsGrid} ${registerStyles.assetOptionsGrid} ${styles.manageMenuGrid}`} data-download-grid="true">
+              <WholeRowGrid className={`${registerStyles.optionsGrid} ${registerStyles.assetOptionsGrid} ${styles.manageMenuGrid}`} data-download-grid="true">
                 <button type="button" className={`${registerStyles.optionActionButton} ${registerStyles.optionFeaturedButton} ${styles.manageMenuAction}`} onClick={() => {
                   setEditorStep(1);
                   setView('members');
@@ -911,14 +912,14 @@ export default function AssetGroupManagerModal({
                     <small className={styles.menuOptionSubtitle}>Permanently ungroup assets.{!disposed && <><br />Shared group links will stop working.</>}</small>
                   </span>
                 </button>
-              </div>
+              </WholeRowGrid>
             </div>
             {error ? <p className={styles.error} role="alert">{error}</p> : null}
           </div>
         ) : group && view === 'reports' ? (
           <div className={`${registerStyles.modalScrollBody} ${registerStyles.assetReportModalBody}`} data-download-body="true">
             {reportStep === 'options' ? (
-              <div className={`${registerStyles.assetReportOptionsGrid} ${registerActions.menu}`} data-download-grid="true">
+              <WholeRowGrid className={`${registerStyles.assetReportOptionsGrid} ${registerActions.menu}`} data-download-grid="true">
                 <button type="button" className={registerStyles.assetReportOptionButton} onClick={() => chooseReport('valuation')} data-download-option="true">
                   <AssetReportTypeIcon kind="valuation" className={registerStyles.buttonIcon} />
                   <span><strong>Group valuation</strong><small>{isAttachingReport ? 'Asset valuation PDF.' : 'Grouped asset values.'}</small></span>
@@ -945,7 +946,7 @@ export default function AssetGroupManagerModal({
                     <span><strong>{mapBusy ? 'Preparing map…' : 'Asset map'}</strong><small>{canDownloadMap ? 'Saved asset locations.' : 'Add an asset location first.'}</small></span>
                   </button>
                 ) : null}
-              </div>
+              </WholeRowGrid>
             ) : reportStep === 'categories' ? (
               <OwnershipReportCategories selected={costCategories} onChange={setCostCategories} />
             ) : reportStep === 'format' ? (

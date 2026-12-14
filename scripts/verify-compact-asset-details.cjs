@@ -120,9 +120,16 @@ async function returnToOverview(page, section='finance') {
 
 }
 
+const checkRows = require('./assert-menu-rows.cjs');
 async function checkRegisterActionDialogs(page, width) {
+  const viewport = page.viewport();
   const manage = '[aria-labelledby="asset-manage-title"]';
   const rows = await readActionLayout(page, manage, '[data-manage-actions] > :is(button,a)');
+  if (width === 1920) {
+    await checkRows(page, manage + ' [data-manage-actions]', width, 700, 4);
+    await checkRows(page, manage + ' [data-manage-actions]', width, 600, 3);
+    await page.setViewport(viewport);
+  }
   for (const [action, title, choices, close] of [
     ['suggestValue', 'asset-pricing-title', '[data-manage-action]', 'Close pricing options'],
     ['addMaintenance', 'owner-command-choice-title', '[data-manage-action]', 'Close maintenance choices'],
@@ -130,6 +137,11 @@ async function checkRegisterActionDialogs(page, width) {
   ]) {
     await page.$eval(manage + ' [data-manage-action="' + action + '"]', e => e.click());
     rows.push(...await readActionLayout(page, '[aria-labelledby="' + title + '"]', choices));
+    if (action === 'reports' && width === 1920) {
+      await checkRows(page, '[aria-labelledby="asset-report-title"] [data-download-grid]', width, 700, 3);
+      await checkRows(page, '[aria-labelledby="asset-report-title"] [data-download-grid]', width, 600, 2);
+      await page.setViewport(viewport);
+    }
     await page.$eval('[aria-label="' + close + '"]', e => e.click());
   }
   await page.$eval(manage + ' [data-manage-action="details"]',e=>e.click());
@@ -899,10 +911,10 @@ async function click(page, text) {
     for (const [section,status] of Object.entries({finance:'Financed',insurance:'Insured',license:'Licensed'})) {
       assert.equal(await page.$eval(hub+'[data-manage-action="'+section+'"] small',el=>el.textContent.trim()),status);
     }
-    const checkRows = require('./assert-paperwork-rows.cjs');
+
     await openPaperwork('insurance');
     for (const [height, rows] of [[645, 2], [770, 3], [900, 4]]) {
-      await checkRows(page, 'insurance', 1920, height, rows);
+      await checkRows(page, '[data-insurance-overview] > :last-child', 1920, height, rows);
     }
     await page.setViewport({width:1920,height:1080});
     insuranceAnswers = initialPolicy;

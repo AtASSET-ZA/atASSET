@@ -10,9 +10,9 @@
 .shell {
   width: var(--website-page-width, min(1220px, calc(100% - 2rem)));
   margin: 0 auto;
-  padding: 1rem 0 4rem;
+  padding: 1.25rem 0 3rem;
   display: grid;
-  gap: 1rem;
+  gap: 1.4rem;
 }
 
 .backButton {
@@ -41,6 +41,17 @@
 
 .transferLauncher {
   min-height: 0;
+}
+
+.transferLauncher h1 {
+  font-size: clamp(2rem, calc(var(--website-design-vw, 1vw) * 4), 3.15rem);
+  letter-spacing: -.035em;
+  line-height: 1.06;
+}
+
+.transferLauncher button strong {
+  letter-spacing: -.035em;
+  font-weight: 850;
 }
 
 .transferLauncher .actionButtonWithoutMeta {
@@ -85,16 +96,16 @@
 
 .transferGuide strong {
   color: var(--app-text, #173f34);
-  font-size: 0.94rem;
-  font-weight: 900;
+  font-size: 1.1rem;
+  font-weight: 800;
 }
 
 .transferGuide p {
   max-width: 76rem;
   margin: 0;
   color: var(--app-muted, #62766e);
-  font-size: 0.84rem;
-  font-weight: 650;
+  font-size: .95rem;
+  font-weight: 550;
   line-height: 1.5;
 }
 
@@ -122,7 +133,6 @@
   background: var(--app-danger-soft, #fff4f4);
 }
 
-.outgoingHeading h3,
 .claimResult h3 {
   margin: 0;
   color: var(--app-text, #123b30);
@@ -133,7 +143,6 @@
   letter-spacing: -0.035em;
 }
 
-.outgoingHeading p,
 .claimResult p {
   margin: 0.28rem 0 0;
   color: var(--app-muted, #667970);
@@ -615,25 +624,60 @@
   opacity: 0.52;
 }
 
+.codeField {
+  display: grid;
+  gap: .42rem;
+  min-width: 0;
+}
+
+.codeBox { position: relative; }
+.claimForm .codeBox input { padding-right: 6rem; letter-spacing: .035em; }
+.codeBox button {
+  position: absolute;
+  inset: .25rem .35rem .25rem auto;
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  border: 0;
+  border-radius: .6rem;
+  padding: 0 .6rem;
+  color: var(--app-text, #10392e);
+  background: transparent;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+.codeField small { color: var(--app-danger, #962e30); }
+.codeBox svg, .privacyNote svg, .emptyState svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  width: 1.25em;
+  height: 1.25em;
+}
+
 .privacyNote {
   display: grid;
-  gap: 0.25rem;
-  border: 1px solid var(--app-info-line, rgba(54, 104, 194, 0.09));
-  border-radius: 0.9rem;
-  color: var(--app-info, #244f76);
-  background: var(--app-info-soft, #eef6fc);
-  padding: 0.9rem 0.95rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border: 1px solid var(--app-line, #dbe5e1);
+  border-radius: .9rem;
+  background: var(--app-surface-soft, #f1f6f4);
+  padding: 1rem 0;
+  color: var(--app-text, #163c32);
 }
+.privacyNote > div { padding: .25rem 1.4rem; }
+.privacyNote > div + div { border-left: 1px solid var(--app-line, #c3d2cb); }
+.privacyNote strong { display: flex; align-items: center; gap: .5rem; font-size: 1.12rem; font-weight: 800; }
+.privacyNote p { margin: .45rem 0 0; font-size: .92rem; font-weight: 550; line-height: 1.45; }
 
-.privacyNote strong {
-  font-size: 0.82rem;
-  font-weight: 900;
-}
-
-.privacyNote span {
-  font-size: 0.79rem;
-  font-weight: 650;
-  line-height: 1.48;
+@container (max-width: 36rem) {
+  .privacyNote { grid-template-columns: 1fr; padding: 0 1rem; }
+  .privacyNote > div { padding: .8rem 0; }
+  .privacyNote > div + div { border-left: 0; border-top: 1px solid var(--app-line, #c3d2cb); }
+  .codeBox button { font-size: .85rem; }
+  .claimForm .codeBox input { font-size: .82rem; letter-spacing: 0; padding-right: 5.2rem; }
 }
 
 .claimResult {
@@ -664,30 +708,6 @@
 
 .claimResult > div {
   max-width: 35rem;
-}
-
-.outgoingHeading {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 1rem;
-  padding-bottom: 0.9rem;
-  border-bottom: 1px solid var(--app-line, rgba(18, 72, 54, 0.09));
-}
-
-.outgoingHeading > div {
-  min-width: 0;
-}
-
-.outgoingHeading > span {
-  flex: 0 0 auto;
-  border: 1px solid var(--app-info-line, rgba(36, 79, 125, 0.11));
-  border-radius: 999px;
-  color: var(--app-info, #244f7d);
-  background: var(--app-info-soft, #eef5fb);
-  padding: 0.5rem 0.75rem;
-  font-size: 0.78rem;
-  font-weight: 850;
 }
 
 .transferList {
@@ -855,25 +875,31 @@
 }
 
 .emptyState {
-  min-height: 9rem;
   display: grid;
-  place-content: center;
   justify-items: center;
-  gap: 0.35rem;
-  border: 1px dashed var(--app-line, #cfdad5);
-  border-radius: 1rem;
-  color: var(--app-muted, #73827c);
-  background: var(--app-surface, #fafcfb);
-  padding: 1.2rem;
+  gap: .8rem;
+  padding: .65rem 0 1rem;
   text-align: center;
-  font-size: 0.86rem;
-  font-weight: 700;
+  color: var(--app-muted, #51655e);
+  font-size: 1.04rem;
+  font-weight: 550;
+  line-height: 1.4;
 }
-
+.emptyState svg {
+  width: 7.5rem;
+  height: 7.5rem;
+  box-sizing: border-box;
+  padding: 1.4rem;
+  overflow: visible;
+  border-radius: 50%;
+  stroke-width: 2.2;
+  color: var(--app-text, #104837);
+  background: var(--app-success-soft, #e5f8ed);
+}
 .emptyState strong {
-  color: var(--app-text, #334c43);
-  font-size: 1rem;
-  font-weight: 900;
+  color: var(--app-text, #10392e);
+  font-size: 1.55rem;
+  font-weight: 850;
 }
 
 .receiptGrid {
@@ -948,7 +974,6 @@
     height: 3rem;
   }
 
-  :global(:where(html:not(:has([data-website-canvas])))) .outgoingHeading,
   :global(:where(html:not(:has([data-website-canvas])))) .transferTitle {
     align-items: flex-start;
     flex-direction: column;
@@ -990,7 +1015,7 @@
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  width: min(var(--website-dialog-reference-width, 100%), calc(var(--website-visible-width, 100vw) - 3rem), 46rem);
+  width: min(var(--website-dialog-reference-width, 100%), calc(var(--website-visible-width, 100vw) - 3rem), 51rem);
   max-height: calc(var(--website-visible-height, 100dvh) - 3rem);
   min-height: 0;
   overflow: hidden;
@@ -1045,7 +1070,7 @@
   overflow-y: auto;
   overflow-x: hidden;
   overscroll-behavior: contain;
-  scrollbar-gutter: stable;
+  container-type: inline-size;
   scrollbar-width: thin;
   scrollbar-color: #aaa transparent;
   padding: 1.5rem 2rem;
@@ -1084,7 +1109,7 @@
   text-align: center;
   cursor: pointer;
 }
-.modalSecondaryAction { border-color: var(--app-info-line, #d2dfea); background: var(--app-info-soft, #f2f5f8); color: var(--app-text, #17362c); }
+.modalSecondaryAction { border-color: var(--app-line, #88a79b); background: var(--app-surface, #fff); color: var(--app-text, #17362c); }
 .modalPrimaryAction:hover:not(:disabled) { background: #123f30; }
 .modalSecondaryAction:hover:not(:disabled) { background: var(--app-info-soft, #e8eef3); }
 .modalDialog button:focus-visible,
@@ -1094,12 +1119,11 @@
 .modalCloseButton:disabled { opacity: .55; cursor: not-allowed; }
 .modalDialog .claimForm { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
 .modalDialog .claimForm label span,
-.modalDialog .registerPickerLabel { font-size: .9rem; font-weight: 700; }
-.modalDialog .claimForm input { border-radius: .9rem; background: var(--app-surface, #fff); font-weight: 600; }
+.modalDialog .codeField label,
+.modalDialog .registerPickerLabel { color: var(--app-text, #153b2f); font-size: 1rem; font-weight: 750; }
+.modalDialog .claimForm input { border-radius: .8rem; background: var(--app-surface-soft, #edf5f1); font-weight: 550; }
 .modalDialog .transferCard { border-color: var(--app-info-line, #d2dfea); border-radius: 1rem; background: var(--app-surface, #fff); box-shadow: none; }
 .modalDialog .secondaryButton { border-color: var(--app-info-line, #d2dfea); border-radius: 1rem; background: var(--app-info-soft, #f2f5f8); color: var(--app-text, #17362c); font-weight: 700; }
-.modalDialog .privacyNote { border-color: var(--app-info-line, #d2dfea); background: var(--app-info-soft, #f7f9fb); color: var(--app-text, #40564e); }
-.modalDialog .emptyState { min-height: 7rem; border: 1px solid var(--app-info-line, #d2dfea); background: var(--app-surface, #fff); font-weight: 550; }
 @media (max-width: 640px) {
   :global(:where(html:not(:has([data-website-canvas])))) .modalOverlay { padding: .75rem; }
   :global(:where(html:not(:has([data-website-canvas])))) .modalDialog { width: 100%; max-height: calc(100dvh - 1.5rem); }

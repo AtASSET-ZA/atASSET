@@ -456,6 +456,50 @@ function ShieldIcon() {
   );
 }
 
+function TransferCodeInput({ value, onChange, disabled }: { value: string; onChange: (code: string) => void; disabled: boolean }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [error, setError] = useState('');
+  const [reading, setReading] = useState(false);
+
+  async function paste() {
+    const field = input.current;
+    if (!field) return;
+    setReading(true);
+    setError('');
+    try {
+      const text = (await navigator.clipboard.readText()).trim().toUpperCase();
+      if (input.current !== field || field.value !== value || field.disabled) return;
+      const code = text.match(/(?:^|TRANSFER CODE:\s*)([A-Z0-9]{4}(?:[- ]?[A-Z0-9]{4}){3})$/m)?.[1];
+      if (code) onChange(code);
+      else setError('Copy the 16-character transfer code and try again.');
+    } catch {
+      setError('Paste the code directly into the transfer code field.');
+    } finally {
+      setReading(false);
+      field.focus();
+    }
+  }
+
+  return (
+    <div className={styles.codeField}>
+      <label htmlFor="transfer-code">Transfer code</label>
+      <div className={styles.codeBox}>
+        <input ref={input} id="transfer-code" value={value} disabled={disabled}
+          onChange={event => { setError(''); onChange(event.target.value.toUpperCase()); }}
+          placeholder="XXXX-XXXX-XXXX-XXXX" autoComplete="one-time-code" required />
+        <button type="button" onClick={paste} disabled={disabled || reading}>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="9" y="2" width="6" height="5" rx="1" />
+            <path d="M9 5H6a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3" />
+          </svg>
+          Paste
+        </button>
+      </div>
+      {error && <small role="alert">{error}</small>}
+    </div>
+  );
+}
+
 function TransferModal({
   open,
   title,
@@ -510,11 +554,11 @@ function TransferModal({
 
   return (
     <div className={styles.modalOverlay} data-website-overlay onMouseDown={(event) => { if (event.target === event.currentTarget && !closeDisabled) onClose(); }}>
-      <section ref={modalRef} className={styles.modalDialog} role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={descriptionId}>
+      <section ref={modalRef} className={styles.modalDialog} role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={description ? descriptionId : undefined}>
         <header className={styles.modalHeader}>
           <div className={styles.modalHeaderText}>
             <h2 id={titleId}>{title}</h2>
-            <p id={descriptionId}>{description}</p>
+            {description && <p id={descriptionId}>{description}</p>}
           </div>
           <button ref={closeRef} type="button" className={styles.modalCloseButton} onClick={onClose} disabled={closeDisabled} aria-label="Close dialog" data-modal-close="true">×</button>
         </header>
@@ -549,7 +593,6 @@ export default function AssetTransfersClient({
   const [claimed, setClaimed] = useState<ClaimedTransfer | null>(null);
   const [confirmingCancelId, setConfirmingCancelId] = useState('');
 
-  const pendingCount = useMemo(() => outgoing.filter((item) => item.status === 'pending' || item.status === 'expired').length, [outgoing]);
   const cancelTransfer = useMemo(() => outgoing.find((item) => item.id === confirmingCancelId) || null, [confirmingCancelId, outgoing]);
 
   async function loadOutgoing() {
@@ -715,7 +758,7 @@ export default function AssetTransfersClient({
     ? `Share these details with the ${receipt.transferReason === 'traded_in' ? 'dealer' : 'buyer'}. The previous code no longer works.`
     : cancelTransfer
       ? 'Review the asset before cancelling its one-time transfer code.'
-      : 'Manage assets waiting for a buyer, dealer or supplier.';
+      : outgoing.length ? 'Select a transfer to replace its code or cancel and archive it.' : '';
 
   return (
     <main className={styles.page}>
@@ -741,7 +784,7 @@ export default function AssetTransfersClient({
             <button type="button" className={`${launcherStyles.actionButton} ${launcherStyles.actionButtonManage}`} onClick={() => openFlow('outgoing')}>
               <span className={launcherStyles.actionIcon}><OutgoingIcon /></span>
               <span className={launcherStyles.actionCopy}>
-                <strong>Outgoing</strong>
+                <strong>Outgoing assets</strong>
                 <small>Manage transfers and codes.</small>
               </span>
               <span className={launcherStyles.actionMeta}>
@@ -762,7 +805,7 @@ export default function AssetTransfersClient({
       <TransferModal
         open={activeFlow === 'incoming'}
         title="Receive an asset"
-        description={isDealerAccount ? 'Choose exactly which Asset Register should receive this asset.' : 'Claim an asset into your selected Asset Register.'}
+        description={isDealerAccount ? 'Choose exactly which Asset Register should receive this asset.' : 'Enter the details from the sender to add this asset to your register.'}
         closeDisabled={Boolean(busyAction)}
         onClose={closeFlow}
         footer={claimed ? <>
@@ -793,10 +836,6 @@ export default function AssetTransfersClient({
             <div><h3>{claimed.assetTitle}</h3><p>The asset is ready in {claimed.registerName}.</p></div>
           </div>
         </section> : <section className={styles.modalPanel}>
-          <div className={styles.modalPanelHeading}>
-            <h3>Enter the transfer details</h3>
-            <p>Use the identifier and one-time code exactly as the sender shared them.</p>
-          </div>
           <form id="asset-transfer-claim-form" onSubmit={claim} className={styles.claimForm}>
             {isDealerAccount ? <>
               <ClaimRegisterPicker
@@ -810,10 +849,25 @@ export default function AssetTransfersClient({
                 <button className="appRedAction" type="button" onClick={() => void loadClaimRegisters()}>Try again</button>
               </div> : null}
             </> : null}
-            <label><span>Serial / VIN or atASSET Asset ID</span><input data-modal-initial-focus value={assetIdentifier} onChange={(event) => setAssetIdentifier(event.target.value)} placeholder="Enter the asset identifier" autoComplete="off" required /></label>
-            <label><span>Transfer code</span><input value={transferCode} onChange={(event) => setTransferCode(event.target.value.toUpperCase())} placeholder="XXXX-XXXX-XXXX-XXXX" autoComplete="one-time-code" required /></label>
+            <label><span>Serial number, VIN or atASSET ID</span><input data-modal-initial-focus disabled={Boolean(busyAction)} value={assetIdentifier} onChange={(event) => setAssetIdentifier(event.target.value)} placeholder="Enter asset identifier" autoComplete="off" required /></label>
+            <TransferCodeInput value={transferCode} onChange={setTransferCode} disabled={Boolean(busyAction)} />
           </form>
-          <div className={styles.privacyNote}><strong>What arrives with the asset</strong><span>Asset details, valuation and maintenance history, scan history, photos and saved asset documents. The sender’s private invoices, finance, insurance and account access do not transfer.</span></div>
+          <div className={styles.privacyNote}>
+            <div>
+              <strong>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="m7 12 3 3 7-7" /></svg>
+                Included
+              </strong>
+              <p>Asset details, valuation, maintenance and scan history, photos and documents.</p>
+            </div>
+            <div>
+              <strong>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="10" width="18" height="12" rx="2" /><path d="M7 10V7a5 5 0 0 1 10 0v3" /></svg>
+                Stays private
+              </strong>
+              <p>The sender’s invoices, finance, insurance and account access.</p>
+            </div>
+          </div>
         </section>}
       </TransferModal>
 
@@ -845,13 +899,6 @@ export default function AssetTransfersClient({
           </div>
           <dl className={styles.cancelDetails}><div><dt>{cancelTransfer.assetIdentifierLabel}</dt><dd>{cancelTransfer.assetIdentifier}</dd></div><div><dt>Current status</dt><dd>{transferStatusLabel(cancelTransfer)}</dd></div></dl>
         </section> : <section className={styles.modalPanel}>
-          <div className={styles.outgoingHeading}>
-            <div className={styles.modalPanelHeading}>
-              <h3>Sent assets</h3>
-              <p>Select a pending transfer to replace its code or cancel and archive it.</p>
-            </div>
-            <span>{pendingCount} waiting</span>
-          </div>
           {loading ? <div className={styles.emptyState}>Loading transfers…</div> : outgoing.length ? <div className={styles.transferList}>{outgoing.map((item) => (
             <article key={item.id} className={styles.transferCard}>
               <div className={styles.transferTitle}><div><strong>{item.assetTitle}</strong><span>{item.assetIdentifierLabel}: {item.assetIdentifier}</span></div><span className={`${styles.statusBadge} ${styles[`status_${item.status}`]}`}>{transferStatusLabel(item)}</span></div>
@@ -861,7 +908,15 @@ export default function AssetTransfersClient({
                 <button type="button" className={styles.archiveButton} onClick={() => { setConfirmingCancelId(item.id); setNotice(null); }} disabled={Boolean(busyAction)}>Cancel & archive</button>
               </div>
             </article>
-          ))}</div> : <div className={styles.emptyState}><strong>No pending outgoing assets</strong><span>Cancelled, claimed and archived transfers are removed from this list.</span></div>}
+          ))}</div> : notice?.tone === 'error' ? null : (
+            <div className={styles.emptyState}>
+              <svg viewBox="0 0 48 48" aria-hidden="true">
+                <path d="m4 20 15-8 15 8v16l-15 8-15-8zM4 20l15 8 15-8M19 28v16M11.5 24l15-8M34 14 44 4M35 4h9v9" />
+              </svg>
+              <strong>No pending transfers</strong>
+              <span>Assets you send will appear here until they’re claimed or cancelled.</span>
+            </div>
+          )}
         </section>}
       </TransferModal>
     </main>

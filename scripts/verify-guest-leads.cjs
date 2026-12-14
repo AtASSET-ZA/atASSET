@@ -224,7 +224,23 @@ export default function Validation(){
   await page.keyboard.press('Space');
   assert.equal(await page.$eval(consent, input => input.checked), true);
   await click('Create asset link');
-  await page.waitForSelector('dialog a[href^="/asset-share/"], dialog a[href*="/asset-share/"]');
+  await page.waitForSelector('dialog[open] a[href^="https://wa.me/"]',{visible:true});
+  const delivery=await page.$eval('dialog[open] a[href^="https://wa.me/"]',anchor=>{
+   const dialog=anchor.closest('dialog');
+   return {
+    title:dialog.querySelector('h2').textContent,
+    links:Array.from(dialog.querySelectorAll('a'),a=>a.href),
+    copy:!!Array.from(dialog.querySelectorAll('button')).find(b=>b.textContent.trim()==='Copy link'),
+   };
+  });
+  assert.equal(delivery.title,'How would you like to share?');
+  assert.ok(delivery.copy);
+  assert.equal(delivery.links.length,2);
+  const [whatsapp,email]=delivery.links.map(href=>new URL(href));
+  assert.equal(email.protocol,'mailto:');
+  for(const message of [whatsapp.searchParams.get('text'),email.searchParams.get('body')]){
+   assert.ok(message.includes('/asset-share/'+token));
+  }
   const selectedDetails=JSON.parse(await page.evaluate(()=>window.__selectedLeadDetails));
   assert.equal(selectedDetails.accessMode,'signed-in');
   assert.equal(selectedDetails.audience,'Accountant');

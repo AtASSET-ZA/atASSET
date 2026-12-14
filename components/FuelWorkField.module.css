@@ -153,9 +153,9 @@
 }
 @keyframes activityFade { from { opacity: 0; } to { opacity: 1; } }
 @media (max-width: 600px) {
-  .entryModes { grid-template-columns: 1fr; }
-  .activityCard { gap: .5rem; padding: .65rem; }
-  .change { padding: .5rem; }
-  .change svg { display: none; }
-  .guidedField .panel .toolbar { flex-wrap: wrap; }
+  :global(:where(html:not(:has([data-website-canvas])))) .entryModes { grid-template-columns: 1fr; }
+  :global(:where(html:not(:has([data-website-canvas])))) .activityCard { gap: .5rem; padding: .65rem; }
+  :global(:where(html:not(:has([data-website-canvas])))) .change { padding: .5rem; }
+  :global(:where(html:not(:has([data-website-canvas])))) .change svg { display: none; }
+  :global(:where(html:not(:has([data-website-canvas])))) .guidedField .panel .toolbar { flex-wrap: wrap; }
 }

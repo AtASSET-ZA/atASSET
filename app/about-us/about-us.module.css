@@ -29,7 +29,7 @@
 }
 
 .panel h1,
-.intro strong {
+.intro figcaption strong {
   font-size: 1.4rem;
 }
 
@@ -72,7 +72,7 @@
   margin: 0.8rem 0.35rem 0;
 }
 
-.intro strong,
+.intro figcaption strong,
 .closing strong {
   display: block;
   margin-bottom: 0.25rem;

@@ -25,11 +25,12 @@ export default async function AboutUsPage() {
             <h1 id="about-title">About atASSET</h1>
             <p className={styles.headline}>Save time. Save money. Make better decisions.</p>
             <p>
-              Every asset has a history, a value and a cost. Throughout its lifetime, different people and
-              businesses rely on that information to make decisions, provide services and create value.
+              Every asset has a story. From the day it’s purchased to the day it’s sold, its value, usage,
+              condition and costs continually change.
             </p>
             <p>
-              atASSET brings that information together, connecting asset owners with the industries that support them.
+              atASSET brings <strong>asset information</strong> together in one place, empowering owners and
+              the businesses that support them to share knowledge, work more efficiently and make better decisions.
             </p>
           </div>
           <figure>
@@ -62,8 +63,15 @@ export default async function AboutUsPage() {
             </p>
             <p>
               We recognised that the same asset information was being requested, captured and communicated repeatedly
-              across different industries. Valuable information was scattered across invoices, spreadsheets, paperwork
-              and businesses, costing everyone time and money.
+              across different industries. From accountants preparing financial records and financiers assessing
+              applications to insurers arranging cover and administrators managing licence renewals, everyone relied
+              on much of the same information.
+            </p>
+            <p>
+              Yet this information was often scattered across invoices, spreadsheets, policy schedules, finance
+              agreements and licence documents. Those working with it often had little context about the actual
+              asset, making it difficult to identify exactly which asset was being referred to. This led to
+              unnecessary administration, misunderstandings and costly mistakes, costing everyone time and money.
             </p>
             <p>We built atASSET to change that.</p>
           </div>
@@ -73,37 +81,40 @@ export default async function AboutUsPage() {
           <h2>One asset. Multiple industries.</h2>
           <div>
             <p>
-              Dealers, workshops, parts suppliers, insurers, financiers and accountants all work with assets.
-              Each requires different information, provides different services and has something valuable to contribute.
+              Throughout an asset’s lifetime, dealers, workshops, parts suppliers, insurers, financiers, accountants
+              and licensing authorities all rely on asset information. Each has different requirements, but all
+              benefit from knowing exactly which asset they are working with and having access to the relevant information.
             </p>
             <p>
-              We believe that once information has been captured, it should be available to those who need it,
+              We believe that once asset information has been captured, it should be available to those who need it,
               with the owner’s permission.
             </p>
             <p>
-              Whether it’s a dealer providing a valuation, a workshop recording a service or a broker arranging insurance,
-              atASSET empowers each authorised person to <strong>take action, contribute information or do both.</strong>
+              Whether it’s a dealer providing a valuation, a workshop recording a service, an accountant updating
+              financial records, a financier assessing an application, a broker arranging insurance or an administrator
+              renewing a licence, atASSET empowers each authorised person to <strong>take action, contribute information or do both.</strong>
             </p>
             <p>
-              Every contribution helps build a more complete asset history, making future decisions easier and more informed.
+              Every contribution builds a more complete and reliable asset history, reducing repetitive administration,
+              improving accuracy and helping everyone make better decisions.
             </p>
-            <p>Owners remain in control of what they share, with whom and what others can contribute.</p>
+            <p><strong>Owners remain in control of what they share, with whom and what others can contribute.</strong></p>
           </div>
         </section>
 
         <section className={styles.row}>
           <h2>Our purpose</h2>
           <div>
-            <p>To help asset owners understand four fundamental things.</p>
+            <p>To empower asset owners to:</p>
             <ul>
-              <li><strong>What they own.</strong></li>
-              <li><strong>What it’s worth.</strong></li>
-              <li><strong>What it’s costing them.</strong></li>
-              <li><strong>What to do next.</strong></li>
+              <li><strong>Know what they own.</strong></li>
+              <li><strong>Understand what it’s worth.</strong></li>
+              <li><strong>Control what it costs.</strong></li>
+              <li><strong>Manage and share asset information effectively.</strong></li>
             </ul>
             <p>
-              By connecting the right people with the right information, we aim to reduce repetitive administration,
-              improve efficiency and help everyone involved get more from every asset throughout its lifetime.
+              By connecting the right people with the right asset information, we aim to reduce repetitive administration,
+              improve efficiency and help everyone involved make better decisions throughout an asset’s lifetime.
             </p>
           </div>
         </section>

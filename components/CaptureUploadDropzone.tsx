@@ -8,13 +8,14 @@ type Props = {
   description: string;
   inputLabel: string;
   selectedCount: number;
+  selectedLabel?: string;
   multiple?: boolean;
   maxFileSizeMb?: number;
   disabled?: boolean;
   onFiles: (files: File[]) => void;
 };
 
-export default function CaptureUploadDropzone({ title, description, inputLabel, selectedCount, multiple = false, maxFileSizeMb = 12, disabled = false, onFiles }: Props) {
+export default function CaptureUploadDropzone({ title, description, inputLabel, selectedCount, selectedLabel = 'Change files', multiple = false, maxFileSizeMb = 12, disabled = false, onFiles }: Props) {
   const input = useRef<HTMLInputElement>(null);
   const descriptionId = useId();
   const [dragging, setDragging] = useState(false);
@@ -43,7 +44,7 @@ export default function CaptureUploadDropzone({ title, description, inputLabel, 
       <span className={styles.copy}><strong>{title}</strong><small id={descriptionId}>{description}</small></span>
       <input ref={input} className={styles.input} type="file" accept="application/pdf,image/jpeg,image/png,image/webp" multiple={multiple} disabled={disabled} aria-label={inputLabel} tabIndex={-1}
         onChange={event => { choose(Array.from(event.target.files ?? [])); event.target.value = ''; }} />
-      <button type="button" className={styles.browse} disabled={disabled} aria-describedby={descriptionId} onClick={() => input.current?.click()}>{selectedCount ? 'Change files' : 'Browse files'}</button>
+      <button type="button" className={styles.browse} disabled={disabled} aria-describedby={descriptionId} onClick={() => input.current?.click()}>{selectedCount ? selectedLabel : 'Browse files'}</button>
     </div>
     {error ? <p className={styles.error} role="alert">{error}</p> : null}
   </div>;

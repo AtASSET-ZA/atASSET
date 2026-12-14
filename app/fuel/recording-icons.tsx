@@ -19,8 +19,11 @@ export function StorageFieldIcon({ kind }: { kind: 'name' | 'fuel' | 'capacity' 
   return <IconBase className={styles.storageFieldIcon} strokeWidth="1.7">{paths[kind]}</IconBase>;
 }
 
-export function FuelSlipDetailIcon({kind}: {kind: 'target' | 'card' | 'work' | 'updated' | 'reference' | 'transaction' | 'supplier' | 'calendar' | 'operator' | 'gauge'}) {
+export function FuelSlipDetailIcon({kind}: {kind: 'pump' | 'receipt' | 'attachment' | 'target' | 'card' | 'work' | 'updated' | 'reference' | 'transaction' | 'supplier' | 'calendar' | 'operator' | 'gauge'}) {
   const paths = {
+    pump: <path d="M3 21h12M5 21V3h9v18M5 10h9m0 2h2a2 2 0 0 1 2 2v3a2 2 0 0 0 4 0V8l-4-4" />,
+    receipt: <path d="M4 22V3h16v19l-4-3-4 3-4-3-4 3ZM8 7h8M8 11h8M8 15h4" />,
+    attachment: <path d="m21.44 11.05-9.19 9.19a6.5 6.5 0 0 1-9.19-9.19l9.19-9.19a4.33 4.33 0 0 1 6.13 6.13l-9.2 9.19a2.17 2.17 0 0 1-3.06-3.06l8.48-8.48" />,
     supplier: <><path d="M3 10h18L19 3H5zM5 10v11h14V10M9 21v-7h6v7" /></>,
     calendar: <><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M7 3v4m10-4v4M3 11h18M7 15h3m4 0h3" /></>,
     operator: <><circle cx="12" cy="7" r="4" /><path d="M4 21v-3a8 8 0 0 1 16 0v3Z" /></>,

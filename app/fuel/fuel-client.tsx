@@ -79,7 +79,7 @@ const FUEL_SLIP_PAGE_COPY: Record<FuelSlipFormPage, { title: string; help?: stri
   payment: { title: 'Payment details · Optional' },
   context: { title: 'Location and notes · Optional' },
   attachment: { title: 'Supporting slip · Optional' },
-  confirm: { title: 'Check and save', help: 'Check the summary. You can go back to change any details.' },
+  confirm: { title: 'Purchase summary' },
 };
 type ReportFormat = 'pdf' | 'xlsx';
 type FuelSlipManagerFilterKey = 'target' | 'capture' | 'year' | 'month';
@@ -2000,7 +2000,8 @@ export default function FuelClient({
   const showFuelSlipOdometer = selectedFuelSlipUsageMetric === 'km' || selectedFuelSlipUsageMetric === 'both';
   const showFuelSlipHours = selectedFuelSlipUsageMetric === 'hours' || selectedFuelSlipUsageMetric === 'both';
   const slipPages = getFuelSlipFormPages(selectedFuelSlipTargetType === 'asset');
-  const activityQuestion = fuelSlipFormPage === 'activity' ? FUEL_SLIP_PAGE_COPY.activity.title : undefined;
+  const slipHeading = fuelSlipFormPage === 'activity' || fuelSlipFormPage === 'confirm'
+    ? FUEL_SLIP_PAGE_COPY[fuelSlipFormPage].title : undefined;
   const slipProgress = <RecordingProgress index={slipPages.indexOf(fuelSlipFormPage)} count={slipPages.length} />;
   const optionalPageEmpty = fuelSlipFormPage === 'payment'
     ? ![fuelSlipDraft.cardLast4, fuelSlipDraft.slipNumber, fuelSlipDraft.transactionNumber, fuelSlipDraft.documentTime, fuelSlipDraft.paymentMethod, fuelSlipDraft.cardType].some(Boolean)
@@ -3746,19 +3747,51 @@ export default function FuelClient({
   }
 
   function renderFuelSlipConfirmation() {
-    const items = [
-      ['Asset / storage', selectedFuelSlipTargetName],
-      ['Purchase', `${formatFuelSlipDate(fuelSlipDraft.documentDate)} · ${fuelSlipDraft.supplierName || 'Supplier not provided'}`],
-      ['Fuel', `${fuelSlipDraft.fuelType} · ${formatLitres(numberInputToValue(fuelSlipDraft.litres, 3))}`],
-      ['Total', formatCurrency(numberInputToValue(fuelSlipDraft.totalAmount, 2))],
-      ...(selectedFuelSlipTargetType === 'asset' ? [['Fuel levels', `${fuelSlipDraft.assetFuelPercentBefore}% → ${fuelSlipDraft.assetFuelPercentAfter}%`]] : []),
-      ['Usage / operator', [(showFuelSlipHours || showFuelSlipOdometer) && fuelSlipDraft.usageNotApplicable ? 'Usage: N/A' : [showFuelSlipOdometer && fuelSlipDraft.odometerReading && `${numberInputToValue(fuelSlipDraft.odometerReading, 2)?.toLocaleString('en-ZA')} km`, showFuelSlipHours && fuelSlipDraft.hourMeterReading && `${numberInputToValue(fuelSlipDraft.hourMeterReading, 2)?.toLocaleString('en-ZA')} hours`].filter(Boolean).join(' · '), fuelSlipDraft.operatorNotApplicable ? 'Operator: N/A' : fuelSlipDraft.operatorName].filter(Boolean).join(' · ') || 'Not provided'],
-      ...(selectedFuelSlipTargetType === 'asset' ? [['Activity', fuelSlipDraft.activityText]] : []),
-      ...(fuelSlipDraft.workAreaText ? [['Location', fuelSlipDraft.workAreaText]] : []),
-      ...(fuelSlipDraft.note ? [['Notes', fuelSlipDraft.note]] : []),
-      ['Supporting slip', fuelSlipDraft.originalFilename || (fuelSlipDraft.documentFileUrl ? 'Attached' : 'Not attached (optional)')],
-    ];
-    return <section className={styles.invoiceFormCard}><dl className={styles.fuelSlipReviewGrid}>{items.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl></section>;
+    const draft = fuelSlipDraft;
+    const isAsset = selectedFuelSlipTargetType === 'asset';
+    const price = numberInputToValue(draft.pricePerLitre, 4);
+    const total = numberInputToValue(draft.totalAmount, 2);
+    // Embedded browsers without en-ZA locale data fall back to US separators.
+    function rand(value: number, precision = 2) {
+      const amount = value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: precision });
+      return 'R' + amount.replace(/,/g, '\u00a0').replace('.', ',');
+    }
+    const reading = draft.usageNotApplicable ? '' : [
+      showFuelSlipOdometer && draft.odometerReading && `${numberInputToValue(draft.odometerReading, 2)?.toLocaleString('en-ZA')} km`,
+      showFuelSlipHours && draft.hourMeterReading && `${numberInputToValue(draft.hourMeterReading, 2)?.toLocaleString('en-ZA')} hours`,
+    ].filter(Boolean).join(' · ');
+    const operator = draft.operatorNotApplicable ? '' : draft.operatorName;
+    const usage = [reading, operator].filter(Boolean).join(' · ') || 'N/A';
+    const date = draft.documentDate.slice(0, 10).split('-').reverse().join('/');
+    return <dl className={`${styles.issueReview} ${styles.purchaseSummary}`}>
+      <div><dt><FuelSlipDetailIcon kind="supplier" />Supplier</dt><dd>{draft.supplierName || 'Supplier not provided'}</dd></div>
+      <div><dt><FuelSlipDetailIcon kind="calendar" />Purchase date</dt><dd>{date || 'Date not set'}</dd></div>
+      <div><dt><FuelSlipDetailIcon kind="pump" />Fuel purchased</dt><dd>{formatLitres(numberInputToValue(draft.litres, 3))} · {formatFuelType(draft.fuelType)}</dd></div>
+      <div>
+        <dt><FuelSlipDetailIcon kind="receipt" />Total amount</dt>
+        <dd>{total === null ? '—' : rand(total)}
+          {price !== null && <span className={styles.reviewPrice}> · {rand(price, 4)}/L</span>}
+        </dd>
+      </div>
+      {isAsset && <div><dt><StorageFieldIcon kind="fuel" />Fuel levels</dt><dd>{draft.assetFuelPercentBefore}% → {draft.assetFuelPercentAfter}%</dd></div>}
+      <div><dt><FuelSlipDetailIcon kind="gauge" />Usage / operator</dt><dd>{usage}</dd></div>
+      {isAsset && <div><dt><FuelSlipDetailIcon kind="target" />Activity</dt><dd>{draft.activityText}</dd></div>}
+      {draft.workAreaText && <div><dt><StorageFieldIcon kind="location" />Location</dt><dd>{draft.workAreaText}</dd></div>}
+      {draft.note && <div className={styles.reviewFullRow}><dt><StorageFieldIcon kind="notes" />Notes</dt><dd>{draft.note}</dd></div>}
+      <div className={styles.reviewFullRow}>
+        <dt><FuelSlipDetailIcon kind="attachment" />Supporting slip</dt>
+        <dd className={styles.reviewFile}>
+          <span>{draft.documentFileUrl ? draft.originalFilename || 'Attached' : 'Not attached'}</span>
+          {draft.documentFileUrl && (
+            <DocumentFileLink className={styles.reviewLink} href={desktop.url(draft.documentFileUrl)}
+              fuelDocument={!desktop.workspace && Boolean(draft.id)} fuelSource={draft.documentFileUrl} target="_blank" rel="noreferrer">
+              <IconBase><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" /></IconBase>
+              View slip
+            </DocumentFileLink>
+          )}
+        </dd>
+      </div>
+    </dl>;
   }
 
   function renderFuelSlipCurrentPage() {
@@ -4802,11 +4835,11 @@ export default function FuelClient({
       {modalMode === 'fuel-slip' && fuelSlipFlow === 'manual-form' ? (
         <RecordingWizard
           id="fuel-slip-manual"
-          title="Enter fuel slip manually"
+          title={fuelSlipFormPage === 'confirm' ? 'Review fuel slip' : 'Enter fuel slip manually'}
           step={fuelSlipFormPage}
           progress={slipProgress}
-          question={activityQuestion}
-          subtitle={activityQuestion ? selectedFuelSlipTargetName : <>{selectedFuelSlipTargetName} · {FUEL_SLIP_PAGE_COPY[fuelSlipFormPage].title}</>}
+          question={slipHeading}
+          subtitle={slipHeading ? selectedFuelSlipTargetName : <>{selectedFuelSlipTargetName} · {FUEL_SLIP_PAGE_COPY[fuelSlipFormPage].title}</>}
           help={FUEL_SLIP_PAGE_COPY[fuelSlipFormPage].help}
           busy={isSaving || isUploadingFuelEvidence}
           onClose={() => closeFuelSlipFlow()}
@@ -4832,8 +4865,8 @@ export default function FuelClient({
           title="Review fuel slip"
           step={fuelSlipFormPage}
           progress={slipProgress}
-          question={activityQuestion}
-          subtitle={activityQuestion ? selectedFuelSlipTargetName : FUEL_SLIP_PAGE_COPY[fuelSlipFormPage].title}
+          question={slipHeading}
+          subtitle={slipHeading ? selectedFuelSlipTargetName : FUEL_SLIP_PAGE_COPY[fuelSlipFormPage].title}
           help={FUEL_SLIP_PAGE_COPY[fuelSlipFormPage].help}
           busy={isSaving || isUploadingFuelEvidence}
           onClose={() => closeFuelSlipFlow()}

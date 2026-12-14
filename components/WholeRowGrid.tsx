@@ -52,7 +52,9 @@ export function useWholeMenuRows(enabled = true) {
     // entire dialog. Also support grids with their own scroll area.
     const scrolls = (el: HTMLElement) => ['auto','scroll'].includes(getComputedStyle(el).overflowY);
     const body = scrolls(grid) ? grid : scrolls(content) ? content : dialog;
-    const scrollGrid = body === grid || body === dialog;
+    // Sibling summaries, warnings and draft actions must stay outside the snap area.
+    const fitGrid = grid.hasAttribute('data-fit-grid');
+    const scrollGrid = fitGrid || body === grid || body === dialog;
 
     const properties = ['max-height', 'scroll-padding-block', 'scroll-snap-type', 'margin-block'];
     const original = properties.map(key => [key, body.style.getPropertyValue(key), body.style.getPropertyPriority(key)]);
@@ -67,7 +69,7 @@ export function useWholeMenuRows(enabled = true) {
       reset();
       const available = body.clientHeight;
       const total = body.scrollHeight;
-      if (total <= available + 1 || !grid.offsetHeight || grid.nextElementSibling?.matches('[role="alert"]')) return;
+      if (total <= available + 1 || !grid.offsetHeight || (!fitGrid && grid.nextElementSibling?.matches('[role="alert"]'))) return;
       const layout = getComputedStyle(grid);
       if (layout.display !== 'grid') return;
       const gap = parseFloat(layout.rowGap);
@@ -75,15 +77,25 @@ export function useWholeMenuRows(enabled = true) {
       if (!(first instanceof HTMLElement) || !first.offsetHeight || !Number.isFinite(gap)) return;
       const tracks = layout.gridTemplateRows.split(' ').map(parseFloat);
       if (tracks.length < 2 || !tracks.every(Number.isFinite)) return;
-      const step = Math.max(...tracks) + gap;
+      let step = Math.max(...tracks) + gap;
 
       if (scrollGrid) {
         // Reserve the space occupied by search, warnings, header and footer.
         // Equal tracks stay at their natural size even with a height limit.
         const inset = Math.min(6, gap / 2);
-        const room = body === grid ? available : grid.offsetHeight - (total - available);
+        // Measure again at the actual scrolling width. A gutter can change the
+        // number of columns or wrap a title onto another line.
+        if (fitGrid) {
+          grid.setAttribute('data-scroll-rows','');
+          grid.style.setProperty('--menu-inset', inset + 'px');
+          grid.style.setProperty('--menu-row','1fr');
+          grid.style.setProperty('--menu-height','none');
+          const rows = getComputedStyle(grid).gridTemplateRows.split(' ').map(parseFloat);
+          if (rows.every(Number.isFinite)) step = Math.max(...rows) + gap;
+        }
+        const room = body === grid ? available : grid.offsetHeight - (body.scrollHeight - body.clientHeight);
         const count = Math.floor((room + gap - 2 * inset) / step);
-        if (count < 1) return;
+        if (count < 1) {reset(); return;}
         grid.style.setProperty('--menu-row', (step - gap) + 'px');
         grid.style.setProperty('--menu-inset', inset + 'px');
         grid.style.setProperty('--menu-height', Math.round(count * step - gap + 2 * inset) + 'px');

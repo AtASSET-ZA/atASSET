@@ -84,7 +84,7 @@ export function AssetChoiceDialog<T extends string>({ title, groupLabel = title,
   return createPortal(<LeadActionDialog title={title} assetTitle={subtitle} busy={busy} className={`${cards.categoryDialog} ${styles.dialog} ${paged ? styles.financeChoices : ''} ${confirmAction ? styles.confirmChoice : ''}`}
       closeLabel={`Close ${title} choices`} onClose={onClose}
       footer={<>{beforeBackAction}<button type="button" className={styles.back} disabled={busy} onClick={onBack}>Back</button>{confirmAction}</>}>
-      <div ref={paged ? ref : menu} className={`${paged ? '' : rowStyles.menu} ${cards.cards} ${styles.grid} ${paperwork ? layout.paperworkGrid : ''}`} role="group" aria-label={groupLabel}>
+      <div data-fit-grid={paperwork?'':undefined} ref={paged ? ref : menu} className={`${paged ? '' : rowStyles.menu} ${cards.cards} ${styles.grid} ${paperwork ? layout.paperworkGrid : ''}`} role="group" aria-label={groupLabel}>
         {options.slice(start, start + pageSize).map((option, index) => {
           const action = renderOptionAction?.(option);
           const selected = selectedValues ? selectedValues.includes(option.value) : value === option.value;

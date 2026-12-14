@@ -160,7 +160,7 @@ export function TermsSummary({data,estimate,issue,balloon,balanceBasis,onBalance
         {!issue && 'amount' in balance && <>
           {!confirmed && !dated && balance.split && <small>Estimated capital {show(balance.split.capital,balanceBasis)} · Accrued interest {show(balance.split.interest,balanceBasis)}</small>}
           {remaining!==undefined && <small>{remaining} scheduled {remaining===1?'instalment':'instalments'} after this date</small>}
-          <small>Request a settlement quote from the lender for the final payoff amount.</small>
+          <small>Ask your lender for a settlement quote.</small>
         </>}
         {futureStatement ? <small>The saved statement is dated in the future.</small> :
           'issue' in balance && !issue && <small>{balance.issue}</small>}

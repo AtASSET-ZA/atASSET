@@ -1334,6 +1334,7 @@ async function click(page, text) {
     assert.doesNotMatch(await agreementForm(),/What does this agreement cover|Financier|Agreement reference/i);
     await expectTaskTitle('What are the repayment terms?');
     const estimates=await page.waitForSelector('[data-finance-slide] aside[aria-label="Estimates"]',{visible:true});
+    await require('./assert-repayment-layout.cjs')(page);
     assert.deepEqual(await estimates.$$eval('section h4',heads=>heads.map(el=>el.textContent)),
       ['Annual instalment','Estimated balance']);
     assert.doesNotMatch(await estimates.evaluate(el=>el.textContent),/First (?:monthly |annual )?payment/i);
@@ -1369,6 +1370,10 @@ async function click(page, text) {
     await term.click({clickCount:3});
     await term.type('2');
     await page.waitForFunction(input=>input.value==='31/03/2024',{},agreementEndInput);
+    // After testing month-end rollover, include the 2026 statement and first repayment in the agreement.
+    await term.click({clickCount:3});
+    await term.type('36');
+    await page.waitForFunction(input=>input.value==='31/01/2027',{},agreementEndInput);
     await (await financeInput('Original loan amount')).type('80000');
     await checkFinanceAmountInset();
     const calendarInsets=await page.$$eval('[data-finance-slide] button[aria-label="Open calendar"]',buttons=>

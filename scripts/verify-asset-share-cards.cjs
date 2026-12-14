@@ -1372,6 +1372,11 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.waitForSelector(licenceGrid,{visible:true});
  await click('Agreement terms');
  await page.waitForSelector('fieldset[aria-label="Agreement terms"] [aria-label="Estimates"]');
+ const termsViewport = page.viewport();
+ for (const width of [390, 960, termsViewport.width]) {
+   await page.setViewport({...termsViewport, width});
+   await require('./assert-repayment-layout.cjs')(page);
+ }
  await page.waitForSelector('button[aria-label="Balloon payment"]');
 
  await page.waitForSelector('[role="dialog"] [aria-label="Estimates"]');

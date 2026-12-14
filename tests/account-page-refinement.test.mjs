@@ -91,7 +91,7 @@ test("dangerous account removal sits in its own guarded bottom section", async (
     read("app/account/page.module.css"),
   ]);
 
-  assert.match(source, /styles\.accountDeleteCard\} \$\{styles\.dangerZone/);
+  assert.match(source, /className=\{styles\.accountDeleteCard\}/);
   assert.doesNotMatch(source, /styles\.dangerZoneEyebrow|>Danger zone<\/span>/);
   assert.doesNotMatch(styles, /\.dangerZoneEyebrow/);
   assert.match(source, /onClick=\{openDeleteDialog\}/);
@@ -108,14 +108,11 @@ test("dangerous account removal sits in its own guarded bottom section", async (
     source,
     /onClick=\{closeDeleteDialog\}[\s\S]*?disabled=\{isDeletingAccount\}[\s\S]*?autoFocus/,
   );
-  assert.match(
-    styles,
-    /\.dangerZoneButton \{[^}]*min-height: 3\.25rem;[^}]*border-radius: 0\.95rem;/,
-  );
-  assert.match(styles, /\.dangerZoneButtonIcon \{[^}]*width: 2\.3rem;[^}]*background:/);
+  assert.match(styles, /\.dangerZoneButton \{[^}]*min-height: 44px;[^}]*background: transparent;/);
+  assert.match(styles, /\.accountDeleteCard \{[^}]*justify-content: flex-end;/);
   assert.match(styles, /\.dangerZoneButtonIcon svg \{[^}]*width: 1\.16rem;[^}]*height: 1\.16rem;/);
   assert.match(source, /onClick=\{openDeleteDialog\}[^>]+data-tooltip-tone="danger"/);
-  assert.match(source, /styles\.dangerButton\} \$\{styles\.dangerZoneButton/);
+  assert.match(source, /className=\{styles\.dangerZoneButton\}/);
   assert.match(styles, /\.dangerButton\s*\{\s*composes: appRedAction from global;/);
 });
 
@@ -205,4 +202,15 @@ test("profile progress opens the first incomplete editable section", async () =>
  // Account type is displayed read-only; profile completion must not expose a type editor.
  assert.doesNotMatch(source, /<select[^>]*value=\{profileDraft\.accountType\}/);
  assert.doesNotMatch(source, /onChange=[^\n]*accountType:/);
+});
+
+test("profile and password actions keep the overview easy to scan", async () => {
+  const source = await read("app/account/account-client.tsx");
+  const dashboard = source.slice(source.indexOf("<main"), source.indexOf("styles.accountDeleteCard", source.indexOf("<main")));
+  assert.match(dashboard, /styles\.editProfile[^>]*onClick=\{\(\) => openOverviewDetails\(\)\}/);
+  assert.equal((dashboard.match(/styles\.metricLink/g) ?? []).length, 2);
+  assert.match(dashboard, /canEditSignInSettings \? openPasswordEditor : handleSendSelfResetEmail/);
+  const password = source.slice(source.indexOf('{activeAccountModal === "password" ?'), source.indexOf('{activeAccountModal === "email" &&'));
+  assert.match(password, /!awaitingResetCode && [\s\S]*onClick=\{handleSendSelfResetEmail\}/);
+  assert.match(password, /Email a reset link/);
 });

@@ -559,7 +559,7 @@ export default function AccountClient({
     isReadingLogo ||
     isSavingScanPin ||
     isDisablingScanPin ||
-    isChangingPassword;
+    isChangingPassword || isSendingResetEmail;
   deleteDialogBusyRef.current = isDeletingAccount;
 
   useEffect(() => {
@@ -840,7 +840,7 @@ export default function AccountClient({
       (!awaitingResetCode || /^\d{6}$/.test(resetCode)) &&
       confirmNewPassword &&
       passwordsMatch &&
-      !isChangingPassword,
+      !isChangingPassword && !isSendingResetEmail,
   );
   const scanPinDisplayLabel = isLoadingScanPin
     ? "Loading"
@@ -1439,16 +1439,19 @@ export default function AccountClient({
   }
 
   async function handleSendSelfResetEmail() {
+    if (isChangingPassword || isSendingResetEmail) return;
+    const report = activeAccountModal === "password" ? setPasswordModalNotice : setNotice;
     const email = profile?.email.trim();
 
     if (!email) {
-      setNotice({
+      report({
         tone: "error",
         message: "Account email is not available yet.",
       });
       return;
     }
 
+    report(null);
     setIsSendingResetEmail(true);
 
     try {
@@ -1472,13 +1475,13 @@ export default function AccountClient({
         );
       }
 
-      setNotice({
+      report({
         tone: "success",
         message:
           "Reset password email sent. Check your inbox for the secure link.",
       });
     } catch (error) {
-      setNotice({
+      report({
         tone: "error",
         message:
           error instanceof Error
@@ -1561,9 +1564,14 @@ export default function AccountClient({
     }
   }
 
+  const metricChevron = (
+    <svg className={styles.metricChevron} aria-hidden="true" viewBox="0 0 20 20" fill="none">
+      <path d="m7 4 6 6-6 6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
   const shareBelowOverview = !isMiddlemanAccount && (isOwnerAccount || normalizedAccountType === "business" || Boolean(subscription));
   const shareButton = inviteLink && (
-    <ShareAim4priceButton inviteLink={inviteLink} className={styles.quickActionButton} icon={<QuickActionIcon name="connections" />} />
+    <ShareAim4priceButton inviteLink={inviteLink} className={styles.quickActionButton} icon={<QuickActionIcon name="share" />} />
   );
 
   return (
@@ -1609,12 +1617,20 @@ export default function AccountClient({
             </div>
           </div>
 
-          <button type="button" className={styles.heroSignOut} onClick={handleSignOut} disabled={isSigningOut}>
-            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h5M9 12h12m-5-5 5 5-5 5" />
-            </svg>
-            {isSigningOut ? "Signing out…" : "Sign out"}
-          </button>
+          <div className={styles.heroActions}>
+            <button type="button" className={styles.editProfile} onClick={() => openOverviewDetails()} disabled={!profile}>
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round">
+                <path d="m4 16 12-12a2.8 2.8 0 0 1 4 4L8 20l-5 1zM14 6l4 4" />
+              </svg>
+              Edit profile
+            </button>
+            <button type="button" className={styles.heroSignOut} onClick={handleSignOut} disabled={isSigningOut}>
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h5M9 12h12m-5-5 5 5-5 5" />
+              </svg>
+              {isSigningOut ? "Signing out…" : "Sign out"}
+            </button>
+          </div>
         </section>
 
         {notice ? (
@@ -1642,7 +1658,6 @@ export default function AccountClient({
           <section className={`${styles.card} ${styles.overviewCard}`}>
             <div className={styles.compactCardHeader}>
               <h2>Account overview</h2>
-              <p>Your account at a glance</p>
             </div>
 
             <div className={styles.metricGrid}>
@@ -1651,9 +1666,10 @@ export default function AccountClient({
                 <strong>{subscription ? "Business" : accountTypeLabel}</strong>
               </div>
 
-              <button type="button" className={`${styles.metricTile} ${styles.metricTileButton}`} onClick={() => openOverviewDetails()} aria-label="Edit contact number" data-tooltip="Update the contact number saved on your profile." data-tooltip-style="description">
+              <button type="button" className={`${styles.metricTile} ${styles.metricTileButton} ${styles.metricLink}`} onClick={() => openOverviewDetails()} aria-label="Edit contact number" data-tooltip="Update the contact number saved on your profile." data-tooltip-style="description">
                 <span>Contact number</span>
-                <strong>{profileDraft.phone.trim() || "Not saved"}</strong>
+                <strong>{profileDraft.phone.trim().replace(/^(0\d{2})(\d{3})(\d{4})$/, "$1 $2 $3") || "Not saved"}</strong>
+                {metricChevron}
               </button>
 
               <button type="button" className={`${styles.metricTile} ${styles.metricTileButton}`} onClick={() => openOverviewDetails(true)} aria-label="Complete missing profile details" data-tooltip="Review your profile and fill in any missing details." data-tooltip-style="description">
@@ -1675,13 +1691,14 @@ export default function AccountClient({
                 </div>
               </button>
 
-              <button type="button" className={`${styles.metricTile} ${styles.metricTileButton}`} onClick={openOverviewAccess} disabled={sharedAccount && directory.loading} data-tooltip={sharedAccount ? "View and update your business directory listing." : isOwnerAccount ? "Manage the PIN used for QR access to your assets." : showPartnerDirectory ? "Manage how your business appears in the partner directory." : "Review and update your business details."} data-tooltip-style="description">
+              <button type="button" className={`${styles.metricTile} ${styles.metricTileButton} ${styles.metricLink}`} onClick={openOverviewAccess} disabled={sharedAccount && directory.loading} data-tooltip={sharedAccount ? "View and update your business directory listing." : isOwnerAccount ? "Manage the PIN used for QR access to your assets." : showPartnerDirectory ? "Manage how your business appears in the partner directory." : "Review and update your business details."} data-tooltip-style="description">
                 <span>
                   {isOwnerAccount ? "QR PIN status" : "Directory status"}
                 </span>
-                <strong>
+                <strong className={!sharedAccount && isOwnerAccount && scanPinDisplayLabel === "Active" ? styles.activePin : undefined}>
                   {sharedAccount ? directory.status : isOwnerAccount ? scanPinDisplayLabel : directoryStatusLabel}
                 </strong>
+                {metricChevron}
               </button>
             </div>
             {shareBelowOverview && shareButton && <div className={styles.overviewShare}>{shareButton}</div>}
@@ -1697,7 +1714,6 @@ export default function AccountClient({
               <PageHelpHeading topic={sharedAccount || normalizedAccountType === "business" ? "sharingAccount" : isMiddlemanAccount ? "middlemanAccount" : isDealerAccount ? "dealerAccount" : "account"}>
                 <div>
                   <h2>Quick actions</h2>
-                  <p>Everyday tasks first, account settings last.</p>
                 </div>
               </PageHelpHeading>
             </div>
@@ -1746,8 +1762,8 @@ export default function AccountClient({
                     {!isFreeBusiness && !(isOwnerAccount || isDealerAccount) && <Link className={styles.quickActionButton} href="/team/access" data-tooltip="View the workspaces and assets shared with you." data-tooltip-style="description"><QuickActionIcon name="connections" /><strong>My access</strong></Link>}
                     <Link className={styles.quickActionButton} href="/account/team-access" data-tooltip={canManageDesktopUsers ? "Manage team access and install atASSET on this device." : "Install atASSET on this device."} data-tooltip-style="description"><QuickActionIcon name="fieldManager" /><strong>Multiple users</strong></Link>
 
-                    {(isOwnerAccount || (isDealerAccount && !isMiddlemanAccount) || normalizedAccountType === "business") ? <Link className={styles.quickActionButton} href="/account/ai-connect" data-tooltip="Connect an AI assistant to read the atASSET data you allow." data-tooltip-style="description"><QuickActionIcon name="connections" /><strong>AI connections</strong></Link> : null}
-                    {showAccounting && <Link className={styles.quickActionButton} href="/account/accounting" prefetch={false}><QuickActionIcon name="connections" /><strong>Accounting connections</strong></Link>}
+                    {(isOwnerAccount || (isDealerAccount && !isMiddlemanAccount) || normalizedAccountType === "business") ? <Link className={styles.quickActionButton} href="/account/ai-connect" data-tooltip="Connect an AI assistant to read the atASSET data you allow." data-tooltip-style="description"><QuickActionIcon name="ai" /><strong>AI connections</strong></Link> : null}
+                    {showAccounting && <Link className={styles.quickActionButton} href="/account/accounting" prefetch={false}><QuickActionIcon name="accounting" /><strong>Accounting connections</strong></Link>}
                   </div>
                 </section>
 
@@ -1844,32 +1860,18 @@ export default function AccountClient({
           >
             <div className={styles.compactCardHeader}>
               <h2 id="password-security-title">Password & security</h2>
-              <p>Secure your sign-in and recovery options.</p>
             </div>
 
             <div className={styles.securityActionsGrid}>
               <button
                 type="button"
                 className={styles.securityActionCard}
-                onClick={openPasswordEditor} disabled={!canEditSignInSettings || !profile?.email} data-tooltip="Set a new password for your account." data-tooltip-style="description"
-              >
-                <QuickActionIcon name="security" />
-                <span className={styles.securityActionCopy}>
-                  <strong>Reset password</strong>
-                </span>
-              </button>
-
-              <button
-                type="button"
-                className={styles.securityActionCard}
-                onClick={handleSendSelfResetEmail} data-tooltip="Send a password reset link to your account email." data-tooltip-style="description"
+                onClick={canEditSignInSettings ? openPasswordEditor : handleSendSelfResetEmail}
                 disabled={isSendingResetEmail || !profile?.email}
               >
-                <QuickActionIcon name="reset" />
+                <QuickActionIcon name={canEditSignInSettings ? "security" : "reset"} />
                 <span className={styles.securityActionCopy}>
-                  <strong>
-                    {isSendingResetEmail ? "Sending reset link..." : "Email a reset link"}
-                  </strong>
+                  <strong>{canEditSignInSettings ? "Manage password" : isSendingResetEmail ? "Sending reset link…" : "Email a reset link"}</strong>
                 </span>
               </button>
               {showScanPinControls ? (
@@ -1888,20 +1890,10 @@ export default function AccountClient({
           </section>
         </section>
 
-        <section
-          className={`${styles.card} ${styles.accountDeleteCard} ${styles.dangerZone}`}
-          aria-labelledby="danger-zone-title"
-        >
-          <div className={styles.dangerZoneCopy}>
-            <h2 id="danger-zone-title">Delete account</h2>
-            <p>
-              Permanently delete your account and saved workspace.
-            </p>
-          </div>
-
+        <section className={styles.accountDeleteCard} aria-label="Account deletion">
           <button
             type="button"
-            className={`${styles.dangerButton} ${styles.dangerZoneButton}`}
+            className={styles.dangerZoneButton}
             onClick={openDeleteDialog}
             data-tooltip="Review the confirmation steps for permanently deleting your account."
             data-tooltip-style="description"
@@ -1963,7 +1955,7 @@ export default function AccountClient({
           >
             <AccountModalScroller>
               <div className={styles.modalHeader}>
-                <h2 id="change-password-modal-title">{awaitingResetCode ? "Confirm password reset" : "Reset password"}</h2>
+                <h2 id="change-password-modal-title">{awaitingResetCode ? "Confirm password reset" : "Manage password"}</h2>
                 <p id="change-password-modal-description">
                   {awaitingResetCode
                     ? `Enter the code sent to ${profile?.email}. It expires in 10 minutes.`
@@ -1974,7 +1966,7 @@ export default function AccountClient({
                   className={styles.modalCloseButton}
                   onClick={closeActionModal}
                   aria-label="Close password editor"
-                  disabled={isChangingPassword}
+                  disabled={isChangingPassword || isSendingResetEmail}
                   data-modal-close="true"
                 >
                   ×
@@ -2006,12 +1998,12 @@ export default function AccountClient({
                         autoComplete="one-time-code"
                         inputMode="numeric"
                         maxLength={6}
-                        disabled={isChangingPassword}
+                        disabled={isChangingPassword || isSendingResetEmail}
                         value={resetCode}
                         onChange={event => { setResetCode(event.target.value); setPasswordModalNotice(null); }}
                       />
                     </label>
-                    <button type="button" className={styles.ghostButton} onClick={sendPasswordResetCode} disabled={isChangingPassword}>
+                    <button type="button" className={styles.ghostButton} onClick={sendPasswordResetCode} disabled={isChangingPassword || isSendingResetEmail}>
                       Send a new code
                     </button>
                   </>
@@ -2026,7 +2018,7 @@ export default function AccountClient({
                         maxLength={128}
                         required
                         autoFocus
-                        disabled={isChangingPassword}
+                        disabled={isChangingPassword || isSendingResetEmail}
                         value={newPassword}
                         onChange={(event) => {
                           setNewPassword(event.target.value);
@@ -2048,7 +2040,7 @@ export default function AccountClient({
                         minLength={8}
                         maxLength={128}
                         required
-                        disabled={isChangingPassword}
+                        disabled={isChangingPassword || isSendingResetEmail}
                         value={confirmNewPassword}
                         onChange={(event) => {
                           setConfirmNewPassword(event.target.value);
@@ -2071,12 +2063,18 @@ export default function AccountClient({
                   </>
                 )}
 
+                {!awaitingResetCode && (
+                  <button type="button" className={styles.resetByEmail} onClick={handleSendSelfResetEmail}
+                    disabled={isSendingResetEmail || isChangingPassword || !profile?.email}>
+                    {isSendingResetEmail ? "Sending reset link…" : "Email a reset link"}
+                  </button>
+                )}
                 <div className={styles.modalActions}>
                   <button
                     type="button"
                     className={styles.ghostButton}
                     onClick={closeActionModal}
-                    disabled={isChangingPassword}
+                    disabled={isChangingPassword || isSendingResetEmail}
                   >
                     Cancel
                   </button>

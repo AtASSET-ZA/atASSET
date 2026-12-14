@@ -49,7 +49,7 @@ test('Cost Ledger sends uploaded invoices for verified capture without calling t
   assert.match(costClient, /CaptureRequestDecisionModal/);
 });
 
-test('Fuel assisted capture only needs the selected target and uploaded slip at intake', () => {
+test('Fuel assisted capture includes asset fuel levels with the target and slip', () => {
   const assistedHandler = fuelClient.slice(
     fuelClient.indexOf('async function handleFuelSlipExtract'),
     fuelClient.indexOf('function preventFuelSlipImplicitSubmit'),
@@ -58,12 +58,13 @@ test('Fuel assisted capture only needs the selected target and uploaded slip at 
   assert.match(assistedHandler, /formData\.append\('file', fuelSlipUploadFile\)/);
   assert.match(assistedHandler, /formData\.append\('targetType', targetType\)/);
   assert.match(assistedHandler, /formData\.append\('targetId', targetId\)/);
-  assert.doesNotMatch(assistedHandler, /customerFields|operatorName|activityText|workAreaText|submittedPayload/);
+  assert.doesNotMatch(assistedHandler, /customerFields|operatorName|activityText|workAreaText/);
+  assert.match(assistedHandler, /if \(targetType === 'asset'\) \{\s*formData\.append\('submittedPayload'[\s\S]*?assetFuelPercentBefore:[\s\S]*?assetFuelPercentAfter:/);
   assert.match(assistedHandler, /\/api\/capture-requests\/fuel-slip/);
   assert.doesNotMatch(assistedHandler, /\/api\/fuel\/slips\/extract/);
   assert.match(retiredFuelReader, /status: 410/);
   assert.doesNotMatch(retiredFuelReader, /extractFuelSlipFromUpload/);
-  assert.match(fuelClient, /Documents and photos/);
+  assert.match(fuelClient, /inputLabel="Choose fuel slip or photo"/);
   assert.match(fuelClient, /Automatic upload/);
   assert.doesNotMatch(fuelClient, /accept="[^"]*text\/plain/);
 });
@@ -95,7 +96,7 @@ test('owners can retract unfinished assisted captures from both ledgers with a c
     assert.match(handler, /current\.filter\(\(request\) => request\.id !== requestId\)/);
     assert.match(client, /onRetract=/);
   }
-  assert.match(costClient, /canRetractCaptureRequests = !dealerMode/);
+  assert.match(costClient, /canRetractCaptureRequests = !desktop.workspace && !dealerMode && !sharedFlow/);
   assert.match(fuelClient, /onRetract=\{retractCaptureRequest\}/);
   assert.match(ownerRetractionRoute, /status: 'cancelled'/);
 });

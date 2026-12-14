@@ -67,13 +67,14 @@ test('fuel entry and review surfaces share the canonical cost wizard shell', () 
   assert.doesNotMatch(reviewModal, /Raw OCR and parser debug/);
 });
 
-test('atASSET capture is an upload-only step with no operational-detail requirements', () => {
+test('asset uploads send gauge readings without requesting usage or operator details', () => {
   const extraction = sliceBetween(client, 'async function handleFuelSlipExtract()', 'function preventFuelSlipImplicitSubmit');
 
   assert.match(extraction, /formData\.append\('file', fuelSlipUploadFile\)/);
   assert.match(extraction, /formData\.append\('targetType', targetType\)/);
   assert.match(extraction, /formData\.append\('targetId', targetId\)/);
-  assert.doesNotMatch(extraction, /customerFields|missingCustomerFields|getFuelSlipMissingFields|submittedPayload/);
+  assert.doesNotMatch(extraction, /customerFields|missingCustomerFields|getFuelSlipMissingFields/);
+  assert.match(extraction, /if \(targetType === 'asset'\) \{\s*formData\.append\('submittedPayload'[\s\S]*?assetFuelPercentBefore:[\s\S]*?assetFuelPercentAfter:/);
   assert.match(uploadModal, /role="dialog"/);
   assert.match(uploadModal, /aria-modal="true"/);
   assert.match(uploadModal, /styles\.formModal[\s\S]*?styles\.costUploadModal/);
@@ -238,10 +239,19 @@ test('purchase, payment and context are short pages without expanding accordions
   assert.equal((fields.match(/className=\{styles\.fuelEntryLabel\}/g) ?? []).length, 6);
   const allFields = sliceBetween(client, 'function renderFuelSlipDetailsFields()', 'async function handleFuelEvidenceUpload');
   assert.doesNotMatch(allFields, /<details|type="file"/);
-  for (const field of ['cardLast4', 'slipNumber', 'transactionNumber', 'documentTime', 'paymentMethod', 'cardType', 'operatorName', 'odometerReading', 'hourMeterReading', 'activityText', 'workAreaText', 'assetFuelPercentAfter', 'note']) {
+  assert.match(allFields, /<RecordingContext draft=\{fuelSlipDraft\}/);
+  assert.match(client, /<FuelLevelFields draft=\{fuelSlipDraft\}/);
+  assert.equal(allFields.match(/placeholder="Optional"/g).length, 5);
+  assert.match(allFields, /optionalTime\}>Optional/);
+  for (const field of ['cardLast4', 'slipNumber', 'transactionNumber', 'documentTime', 'paymentMethod', 'cardType', 'operatorName', 'odometerReading', 'hourMeterReading', 'activityText']) {
     assert.ok(allFields.includes('fuelSlipDraft.' + field), field + ' must remain available');
   }
 });
+
+const recording = {};
+vm.runInNewContext(ts.transpileModule(read('lib/fuel-recording.ts'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+}).outputText, { exports: recording });
 
 const stepExports = {};
 const stepSource = sliceBetween(client, 'function getFuelSlipFormPages(', 'const FUEL_SLIP_PAGE_COPY') +
@@ -251,7 +261,7 @@ vm.runInNewContext(ts.transpileModule(stepSource + '\nexports.pages = getFuelSli
 }).outputText, { exports: stepExports });
 
 test('asset and storage flows include all stages and return validation to the relevant page', () => {
-  assert.equal(stepExports.pages(true).join(','), 'details,extra,activity,payment,context,attachment,confirm');
+  assert.equal(stepExports.pages(true).join(','), 'details,levels,extra,activity,payment,context,attachment,confirm');
   assert.equal(stepExports.pages(false).join(','), 'details,extra,payment,context,attachment,confirm');
   for (const field of ['documentDate', 'fuelType', 'litres', 'totalAmount']) assert.equal(stepExports.pageForField(field), 'details');
   for (const field of ['odometerReading', 'hourMeterReading', 'operatorName']) assert.equal(stepExports.pageForField(field), 'extra');
@@ -327,9 +337,9 @@ test('supporting dropzone accepts 25 MB while automatic upload retains its 12 MB
 
 test('explicit N/A bypasses only usage validation, while missing and zero readings stay distinct', () => {
   const source = sliceBetween(client, 'function hasFuelSlipPositiveNumber(', 'function getFuelSlipMissingFieldPage(');
-  const context = { parseFuelSlipDecimal: numberExports.parseFuelSlipDecimal };
+  const context = { parseFuelSlipDecimal: numberExports.parseFuelSlipDecimal, levelErrors: recording.levelErrors };
   vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText, context);
-  const draft = { documentDate: '2026-10-25', fuelType: 'Diesel', litres: '25', totalAmount: '500', odometerReading: '', hourMeterReading: '', operatorName: 'Driver', activityText: 'Delivery', usageNotApplicable: false };
+  const draft = { assetFuelPercentBefore: '0', assetFuelPercentAfter: '100', documentDate: '2026-10-25', fuelType: 'Diesel', litres: '25', totalAmount: '500', odometerReading: '', hourMeterReading: '', operatorName: 'Driver', activityText: 'Delivery', usageNotApplicable: false };
   for (const metric of ['km', 'hours', 'both']) {
     assert.ok(context.getFuelSlipMissingFields(draft, 'asset', metric, true).length > 0);
     assert.equal(context.getFuelSlipMissingFields({ ...draft, usageNotApplicable: true }, 'asset', metric, true).length, 0);
@@ -358,9 +368,9 @@ test('reopening a fuel slip restores explicit N/A without inferring it from an e
 });
 
 test('operator N/A is explicit, restored on edit and does not bypass activity validation', () => {
-  const context = { parseFuelSlipDecimal: numberExports.parseFuelSlipDecimal };
+  const context = { parseFuelSlipDecimal: numberExports.parseFuelSlipDecimal, levelErrors: recording.levelErrors };
   vm.runInNewContext(ts.transpileModule(sliceBetween(client, 'function hasFuelSlipPositiveNumber(', 'function getFuelSlipMissingFieldPage('), { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText, context);
-  const draft = { documentDate: '2026-10-25', fuelType: 'Diesel', litres: '25', totalAmount: '500', usageNotApplicable: true, operatorName: '', activityText: '' };
+  const draft = { assetFuelPercentBefore: '0', assetFuelPercentAfter: '100', documentDate: '2026-10-25', fuelType: 'Diesel', litres: '25', totalAmount: '500', usageNotApplicable: true, operatorName: '', activityText: '' };
   assert.equal(context.getFuelSlipMissingFields(draft, 'asset', 'km', true).join(','), 'operatorName,activityText');
   assert.equal(context.getFuelSlipMissingFields({ ...draft, operatorNotApplicable: true }, 'asset', 'km', true).join(','), 'activityText');
   assert.equal(context.getFuelSlipMissingFields({ ...draft, operatorNotApplicable: true, activityText: 'Delivery' }, 'asset', 'km', true).length, 0);
@@ -420,7 +430,7 @@ test('fuel slip review shows each streamlined step once and keeps attachment gui
 });
 
 test('review shows only the linked asset meters, including historical assets', () => {
-  const source = sliceBetween(client, '  const selectedFuelSlipAsset =', '  const fuelSlipSearchTerm');
+  const source = sliceBetween(client, '  const selectedFuelSlipAsset =', '  const slipPages =');
   function meters(asset, slips = [], type = 'asset') {
     const context = {
       selectedFuelSlipTarget: { type, asset, id: 'tractor' },
@@ -471,4 +481,29 @@ test('expanded slips show the asset or storage tank name beneath its label', () 
   assert.equal(context.fuelSlipTargetLabel({ ...asset, assetTitle: ' ' }, 'Not recorded'), 'Not recorded');
   assert.ok(sharedResults.includes('{fuelSlipTargetTypeLabel(slip)}</small>'));
   assert.ok(sharedResults.includes("<strong>{fuelSlipTargetLabel(slip, 'Not recorded')}</strong>"));
+});
+
+test('both percentages are required for asset fills only and invalid values return to levels', () => {
+  const source = sliceBetween(client, 'function hasFuelSlipPositiveNumber(', 'function getFuelSlipMissingFieldPage(');
+  const context = { parseFuelSlipDecimal: numberExports.parseFuelSlipDecimal, levelErrors: recording.levelErrors };
+  vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText, context);
+  const draft = { documentDate: '2026-10-25', fuelType: 'Diesel', litres: '25', totalAmount: '500', operatorName: 'Driver', activityText: 'Delivery' };
+  const missing = (before, after, target = 'asset') => Array.from(context.getFuelSlipMissingFields(
+    { ...draft, assetFuelPercentBefore: before, assetFuelPercentAfter: after }, target, 'none', true));
+  assert.deepEqual(missing('', ''), ['assetFuelPercentBefore', 'assetFuelPercentAfter']);
+  for (const key of missing('', '')) assert.equal(stepExports.pageForField(key), 'levels');
+  assert.deepEqual(missing('', '', 'storage_tank'), []);
+  assert.deepEqual(missing('0', '100'), []);
+  assert.deepEqual(missing('81', '80'), ['assetFuelPercentAfter']);
+  for (const value of ['-1', '101', '10.5', 'abc', null, ' ']) assert.equal(recording.fuelPercent(value), null);
+});
+
+test('past issue cost estimates use only completed purchases for the same tank at the time of issue', () => {
+  const purchase = { targetType: 'storage_tank', storageId: 'a', documentDate: '2026-07-01', documentTime: '09:00', litres: 50, totalAmount: 1000 };
+  const later = { ...purchase, documentDate: '2026-07-02', pricePerLitre: 22 };
+  const slips = [purchase, later, { ...later, documentTime: '08:30', reviewRequired: true }, { ...later, storageId: 'b', documentTime: '08:00' }];
+  assert.equal(recording.tankIssueRate(slips, 'a', '2026-07-02', '08:45'), 20);
+  assert.equal(recording.tankIssueRate(slips, 'a', '2026-07-02', '10:00'), 22);
+  assert.equal(recording.tankIssueRate(slips, 'a', '2026-07-01', ''), null);
+  assert.equal(recording.tankIssueRate(slips, 'c', '2026-07-03', ''), null);
 });

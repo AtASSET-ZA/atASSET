@@ -198,6 +198,7 @@ function friendlyCaptureError(message: string): string {
     CAPTURE_FUEL_OPERATOR_REQUIRED: "Enter the operator or choose N/A.",
     CAPTURE_FUEL_ACTIVITY_REQUIRED: "Enter the activity or choose N/A.",
     CAPTURE_FUEL_WORK_AREA_REQUIRED: "Enter the work area or choose N/A.",
+    CAPTURE_FUEL_LEVELS_REQUIRED: "Enter both fuel levels from 0 to 100%. The final level must be at least the starting level.",
     CAPTURE_FUEL_USAGE_REQUIRED: "Enter the asset usage reading or choose N/A.",
     CAPTURE_FUEL_FIELDS_INCOMPLETE: "Complete the required fuel fields or choose N/A where available.",
     CAPTURE_USAGE_READING_REQUIRED: "Enter the document usage reading before updating the Asset Register.",

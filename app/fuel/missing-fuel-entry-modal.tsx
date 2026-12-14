@@ -11,6 +11,8 @@ import DateInput from '../../components/DateInput';
 import DropdownOverlay from '../../components/DropdownOverlay';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type SVGProps } from 'react';
 import styles from './page.module.css';
+import { FuelLevelFields, RecordingContext, RecordingProgress } from './recording-fields';
+import { levelErrors, tankIssueRate, type TankPurchase } from '../../lib/fuel-recording';
 import accountStyles from '../account/page.module.css';
 
 export type MissingFuelStorage = {
@@ -63,7 +65,8 @@ export type MissingFuelLedgerPayload = {
 
 type UsageMetric = 'hours' | 'km' | 'percentage' | 'none';
 type TankBalanceTreatment = 'already_reflected' | 'not_yet_reflected' | 'not_sure' | '';
-type MissingEntryStep = 'asset' | 'details' | 'usage' | 'review';
+const issueSteps = ['asset', 'details', 'levels', 'usage', 'activity', 'context', 'review'] as const;
+type MissingEntryStep = typeof issueSteps[number];
 
 type MissingEntryDraft = {
   issueDate: string;
@@ -76,6 +79,9 @@ type MissingEntryDraft = {
   assetFuelPercentAfter: string;
   operatorName: string;
   activityText: string;
+  operatorNotApplicable: boolean;
+  workAreaText: string;
+  note: string;
 };
 
 type ReconcileDraft = {
@@ -166,7 +172,7 @@ function usageUnit(metric: UsageMetric): string {
 }
 
 function defaultMetric(asset: MissingFuelAsset): UsageMetric {
-  if (asset.usageMetric === 'both') return 'none';
+  if (asset.usageMetric === 'both') return asset.kind === 'vehicle' ? 'km' : 'hours';
   return asset.usageMetric;
 }
 
@@ -240,7 +246,7 @@ function emptyDraft(): MissingEntryDraft {
   return {
     issueDate: johannesburgDate(), issueTime: '', issueTimeRecorded: false,
     usageMetric: 'none', usageReading: '', assetFuelPercentBefore: '', litres: '', assetFuelPercentAfter: '',
-    operatorName: '', activityText: '',
+    operatorName: '', activityText: '', operatorNotApplicable: false, workAreaText: '', note: '',
   };
 }
 
@@ -305,8 +311,10 @@ export function ManageFuelStorageChoiceModal({ storage, fuelTypeLabel, onClose, 
   );
 }
 
-export function MissingFuelEntryModal({ storage, assets, addedByLabel, onClose, onLedgerUpdated, onReconcile }: {
+export function MissingFuelEntryModal({ storage, fuelTypeLabel, purchases, assets, addedByLabel, onClose, onLedgerUpdated, onReconcile }: {
   storage: MissingFuelStorage;
+  fuelTypeLabel: string;
+  purchases?: TankPurchase[];
   assets: MissingFuelAsset[];
   addedByLabel: string;
 
@@ -376,7 +384,7 @@ export function MissingFuelEntryModal({ storage, assets, addedByLabel, onClose, 
     setAssetId(asset.id);
     setTreatment('');
     if (asset.id !== assetId) {
-      setDraft(current => ({ ...current, usageMetric: defaultMetric(asset), usageReading: '' }));
+      setDraft({ ...emptyDraft(), usageMetric: defaultMetric(asset) });
     }
     setUsageMenuOpen(false);
     setError('');
@@ -438,38 +446,48 @@ export function MissingFuelEntryModal({ storage, assets, addedByLabel, onClose, 
     if (!selectedAsset) return 'Choose the asset that received the fuel.';
     if (!draft.issueDate || draft.issueDate > johannesburgDate()) return 'Fuel issue date must be today or earlier.';
     if (draft.issueTimeRecorded && !draft.issueTime) return 'Enter the historical fuel issue time or keep Time not recorded selected.';
-    const usage = parseNumber(draft.usageReading);
-    if (draft.usageMetric !== 'none' && (usage === null || usage < 0)) return `Enter the historical ${usageLabel(draft.usageMetric).toLowerCase()} reading or choose Not recorded.`;
-    if (draft.usageMetric === 'percentage' && usage !== null && (usage < 0 || usage > 100)) return 'Percentage usage must be between 0 and 100.';
     if (litres === null || litres <= 0) return 'Litres issued must be greater than zero.';
     return '';
   }
 
   function validateUsage(): string {
-    const before = parseNumber(draft.assetFuelPercentBefore);
-    const after = parseNumber(draft.assetFuelPercentAfter);
-    if (before === null || before < 0 || before > 100) return 'Fuel percentage before must be between 0 and 100.';
-    if (after === null || after < 0 || after > 100) return 'Fuel percentage after must be between 0 and 100.';
-    if (after < before) return 'Fuel percentage after cannot be lower than fuel percentage before.';
-    if (draft.operatorName.trim().length < 2) return 'Enter the operator or manager.';
-    if (draft.activityText.trim().length < 3) return 'Enter the specific activity the fuel was used for.';
+    const usage = parseNumber(draft.usageReading);
+    if (draft.usageMetric !== 'none' && (usage === null || usage < 0)) return `Enter the historical ${usageLabel(draft.usageMetric).toLowerCase()} reading or choose Not recorded.`;
+    if (draft.usageMetric === 'percentage' && usage !== null && (usage < 0 || usage > 100)) return 'Percentage usage must be between 0 and 100.';
+    if (!draft.operatorNotApplicable && draft.operatorName.trim().length < 2) return 'Enter the operator or manager, or select N/A.';
+    return '';
+  }
+
+  const stepIndex = issueSteps.indexOf(step);
+  const rate = purchases && step === 'review'
+    ? tankIssueRate(purchases, storage.id, draft.issueDate, draft.issueTimeRecorded ? draft.issueTime : '')
+    : null;
+
+  function validateStep(page: MissingEntryStep): string {
+    if (page === 'details') return validateIssue();
+    if (page === 'levels') return Object.values(levelErrors(draft))[0] || '';
+    if (page === 'usage') return validateUsage();
+    if (page === 'activity' && (draft.activityText.trim().length < 3 || /^(work|other|general|fuel|activity|n\/?a|none)$/i.test(draft.activityText.trim()))) {
+      return 'Enter the specific activity the fuel was used for.';
+    }
     return '';
   }
 
   function advance() {
-    const validationError = step === 'details' ? validateIssue() : validateUsage();
+    const validationError = validateStep(step);
     setError(validationError);
     if (validationError) return;
     setUsageMenuOpen(false);
     setTreatment('');
-    setStep(step === 'details' ? 'usage' : 'review');
+    setStep(issueSteps[stepIndex + 1]);
   }
 
   async function saveEntry() {
     if (isSaving) return;
-    const issueError = validateIssue();
-    const validationError = issueError || validateUsage();
-    if (validationError) { setError(validationError); setStep(issueError ? 'details' : 'usage'); return; }
+    for (const page of issueSteps) {
+      const message = validateStep(page);
+      if (message) { setError(message); setStep(page); return; }
+    }
     if (!treatment) { setError('Choose how the current tank balance should be handled.'); return; }
     if (treatment === 'not_yet_reflected' && currentAfterDeduction < 0) {
       setError('The current recorded tank stock is insufficient. Choose I’m not sure and reconcile the tank physically.');
@@ -490,7 +508,9 @@ export function MissingFuelEntryModal({ storage, assets, addedByLabel, onClose, 
         assetFuelPercentBefore: parseNumber(draft.assetFuelPercentBefore),
         litres,
         assetFuelPercentAfter: parseNumber(draft.assetFuelPercentAfter),
-        operatorName: draft.operatorName,
+        operatorName: draft.operatorNotApplicable ? 'N/A' : draft.operatorName,
+        workAreaText: draft.workAreaText,
+        note: draft.note,
         activityText: draft.activityText,
         tankBalanceTreatment: treatment,
         idempotencyKey,
@@ -535,12 +555,12 @@ export function MissingFuelEntryModal({ storage, assets, addedByLabel, onClose, 
       <button type="button" className={styles.secondaryButton} disabled={isSaving} onClick={() => {
         setError('');
         setUsageMenuOpen(false);
-        setStep(step === 'review' ? 'usage' : step === 'usage' ? 'details' : 'asset');
+        setStep(issueSteps[stepIndex - 1]);
       }}>Back</button>
       {step === 'review' ? (
         <button type="button" className={styles.primaryButton} onClick={() => void saveEntry()}
           disabled={isSaving || !treatment || insufficient}>{isSaving ? 'Saving...' : 'Save entry'}</button>
-      ) : <button type="button" className={styles.primaryButton} onClick={advance}>Next</button>}
+      ) : <button type="button" className={styles.primaryButton} onClick={advance}>{step === 'context' && !draft.note && !draft.workAreaText ? 'Skip' : 'Next'}</button>}
     </div>
   );
 
@@ -548,7 +568,7 @@ export function MissingFuelEntryModal({ storage, assets, addedByLabel, onClose, 
     <div className={`${styles.fuelSlipFlowBackdrop} ${styles.desktopMissingEntryModal} ${styles.accountFuelBackdrop}`} data-website-overlay role="dialog" aria-modal="true" aria-labelledby="missing-fuel-title">
       <div ref={wizardRef} className={`${styles.missingEntryModal} ${inWizard ? styles.pastWizard : ''} ${saved ? styles.missingEntrySuccessModal : ''} ${styles.accountFuelModal} ${accountStyles.modalTheme} ${step === 'asset' && !saved ? pickerStyles.modal : ''}`} data-asset-choice-modal={step === 'asset' && !saved ? 'true' : undefined}>
         <header className={styles.missingEntryHeader} data-asset-choice-header={step === 'asset' && !saved ? 'true' : undefined}>
-          <div><h2 id="missing-fuel-title">Record past fuel use</h2><p>{step === 'asset' ? 'Choose an asset' : selectedAsset?.title} • {storage.name}</p></div>
+          <div><h2 id="missing-fuel-title">Record past fuel use</h2><p>{step === 'asset' ? 'Choose an asset' : selectedAsset?.title} • {storage.name} {inWizard && <RecordingProgress index={stepIndex - 1} count={issueSteps.length - 1} />}</p></div>
           <button type="button" className={`${styles.closeButton} ${styles.accountFuelClose} ${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`} onClick={onClose} disabled={isSaving} aria-label="Close missing fuel entry" data-modal-close="true"><span aria-hidden="true">×</span></button>
         </header>
 
@@ -613,7 +633,24 @@ export function MissingFuelEntryModal({ storage, assets, addedByLabel, onClose, 
                         <em>L</em>
                       </span>
                     </label>
-                    <div>
+                    <label>Fuel type
+                      <span className={styles.pastInput}><DropIcon /><input readOnly value={fuelTypeLabel} /></span>
+                    </label>
+                  </div>
+                </section>
+              ) : null}
+              {step === 'levels' && <section>
+                <h3 tabIndex={-1}>Fuel levels</h3>
+                <FuelLevelFields draft={draft} attempted={!!error} onChange={(key, value) => {
+                  setDraft({ ...draft, [key]: value });
+                  setError('');
+                }} />
+              </section>}
+              {step === 'usage' && selectedAsset && (
+                <section>
+                  <h3 tabIndex={-1}>Usage and operator</h3>
+                  <div className={styles.pastGrid}>
+                    {metric !== 'none' && <div>
                       {metric === 'both' ? (
                         <div
                           className={`${styles.backtrackUsageSelect} ${usageMenuOpen ? styles.backtrackUsageSelectOpen : ''}`}
@@ -669,46 +706,54 @@ export function MissingFuelEntryModal({ storage, assets, addedByLabel, onClose, 
                       </div>
                       <div className={styles.pastHint}>
                         <span>Latest reading {savedUsageText(selectedAsset)}</span>
-                        {metric !== 'both' && metric !== 'none' && (
+                        {metric !== 'both' && (
                           <button type="button" className={styles.pastLink} aria-pressed={missingReading}
                             onClick={() => setDraft({ ...draft, usageMetric: missingReading ? defaultMetric(selectedAsset) : 'none', usageReading: '' })}>
                             {missingReading ? 'Enter reading' : 'Not recorded'}
                           </button>
                         )}
                       </div>
-                    </div>
-                  </div>
-                </section>
-              ) : null}
-              {step === 'usage' && selectedAsset ? (
-                <section>
-                  <h3 tabIndex={-1}>Fuel usage</h3>
-                  <div className={styles.pastGrid}>
-                    {(['assetFuelPercentBefore', 'assetFuelPercentAfter'] as const).map(key => (
-                      <label key={key}>{key === 'assetFuelPercentBefore' ? 'Fuel level before (%)' : 'Fuel level after (%)'}
-                        <span className={styles.pastInput}><DropIcon />
-                          <input type="number" min="0" max="100" value={draft[key]} onChange={event => setDraft({ ...draft, [key]: event.target.value })} />
-                          <em aria-hidden="true">%</em>
-                        </span>
-                      </label>
-                    ))}
-                    <label>Operator or manager
-                      <span className={styles.pastInput}>
+                    </div>}
+                    <div>
+                      <label htmlFor="issue-operator">Operator or manager</label>
+                      <span className={`${styles.pastInput} ${styles.fuelInputWithNa}`}>
                         <IconBase><circle cx="12" cy="7" r="4" /><path d="M4 21v-2a8 6 0 0 1 16 0v2Z" /></IconBase>
-                        <input value={draft.operatorName} onChange={event => setDraft({ ...draft, operatorName: event.target.value })} />
+                        <input id="issue-operator" maxLength={100} disabled={draft.operatorNotApplicable}
+                          value={draft.operatorNotApplicable ? 'N/A' : draft.operatorName}
+                          onChange={event => setDraft({ ...draft, operatorName: event.target.value })} />
+                        <button type="button" className={styles.fuelUsageNa} aria-label="Mark operator as not applicable" aria-pressed={draft.operatorNotApplicable}
+                          onClick={() => setDraft({ ...draft, operatorNotApplicable: !draft.operatorNotApplicable })}>N/A</button>
                       </span>
-                    </label>
-                    <div>Specific activity
-                      <div className={styles.pastInput}>
-                        <IconBase><rect x="8" y="2" width="8" height="4" rx="1" /><path d="M8 4H5v17h14V4h-3M9 11h6M9 15h6" /></IconBase>
-                        <FuelWorkField dropdown asset={selectedAsset} value={draft.activityText} onChange={activityText => setDraft({ ...draft, activityText })} />
-                      </div>
                     </div>
                   </div>
                 </section>
-              ) : null}
+              )}
+              {step === 'activity' && selectedAsset && (
+                <section>
+                  <h3 tabIndex={-1}>What was the fuel used for?</h3>
+                  <FuelWorkField guided asset={selectedAsset} value={draft.activityText} invalid={!!error}
+                    onChange={activityText => { setDraft({ ...draft, activityText }); setError(''); }} />
+                </section>
+              )}
+              {step === 'context' && (
+                <section>
+                  <h3 tabIndex={-1}>Location and notes · Optional</h3>
+                  <RecordingContext draft={draft} onChange={(key, value) => setDraft({ ...draft, [key]: value })} />
+                </section>
+              )}
               {step === 'review' && selectedAsset ? (
                 <section>
+                  <h3 tabIndex={-1}>Check and save</h3>
+                  <dl className={styles.fuelSlipReviewGrid}>
+                    <div><dt>Fuel issued</dt><dd>{formatLitres(litres)} · {fuelTypeLabel}</dd></div>
+                    <div><dt>Date issued</dt><dd>{draft.issueDate.split('-').reverse().join('/')} {draft.issueTimeRecorded && draft.issueTime}</dd></div>
+                    <div><dt>Fuel levels</dt><dd>{draft.assetFuelPercentBefore}% → {draft.assetFuelPercentAfter}%</dd></div>
+                    <div><dt>Usage / operator</dt><dd>{missingReading ? 'N/A' : draft.usageReading + ' ' + usageUnit(draft.usageMetric)} · {draft.operatorNotApplicable ? 'N/A' : draft.operatorName}</dd></div>
+                    <div><dt>Activity</dt><dd>{draft.activityText}</dd></div>
+                    {rate !== null && litres !== null && <div><dt>Estimated cost · last recorded purchase</dt><dd>{formatCurrency(rate * litres)} ({formatCurrency(rate)}/L)</dd></div>}
+                    {draft.workAreaText && <div><dt>Location</dt><dd>{draft.workAreaText}</dd></div>}
+                    {draft.note && <div><dt>Notes</dt><dd>{draft.note}</dd></div>}
+                  </dl>
                   <h3 tabIndex={-1}>Deduct {formatLitres(litres)} from the tank balance?</h3>
                   <div className={styles.pastChoices}>
                     <button type="button" disabled={isSaving} aria-pressed={treatment === 'not_yet_reflected'} onClick={() => { setTreatment('not_yet_reflected'); setError(''); }}>Yes, deduct {formatLitres(litres)}</button>

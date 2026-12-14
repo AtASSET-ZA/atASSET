@@ -1463,3 +1463,44 @@
 
 .ownerFooterSlot:empty { display:none; }
 .ownerFooterSlot { min-width:0; }
+
+/* Account connections and team access share a compact card layout. */
+.accountTools {
+  gap: 1.45rem;
+}
+.accountTools .launcherIntro h1 {
+  font-size: clamp(2rem, calc(var(--website-design-vw, 1vw) * 4), 3.15rem);
+  line-height: 1.08;
+  letter-spacing: -.035em;
+  font-weight: 850;
+}
+.accountTools .launcherIntro p { color: var(--app-muted, #4c615b); }
+.accountTools .actionButton {
+  min-height: 10rem;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 1.15rem;
+}
+.accountTools .actionButton:has(.actionMeta) { grid-template-columns: auto minmax(0, 1fr) auto; }
+.accountTools .actionCopy strong {
+  font-size: clamp(1.35rem, calc(var(--website-design-vw, 1vw) * 2.35), 2rem);
+  line-height: 1.12;
+  letter-spacing: -.035em;
+  font-weight: 850;
+}
+.accountTools .actionCopy small { font-size: 1rem; font-weight: 600; }
+.accountTools .actionIcon svg { width: 56%; height: 56%; }
+.teamLinks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  align-items: start;
+  gap: 1rem;
+}
+.teamLinks > button, .teamLinks > div > button {
+  width: 100%;
+  min-height: 4rem;
+  gap: .8rem;
+  font-size: 1.08rem;
+  font-weight: 750;
+}
+.teamLinks button > svg { flex-shrink: 0; }
+.teamLinks p { margin: .6rem 0 0; font-size: .92rem; }

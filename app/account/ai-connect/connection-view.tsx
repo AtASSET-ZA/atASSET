@@ -1,5 +1,5 @@
 import { AIM4PRICE_ADMIN_EMAIL } from '../../../lib/account-constants';
-import { PageHelpHeading } from '../../../components/PageHelp';
+import AccountActionIcon from '../AccountActionIcon';
 import Link from 'next/link';
 import VerifyAdminEmail from './verify-admin-email';
 import CopyQuestion from './copy-question';
@@ -189,9 +189,9 @@ export default function ConnectionView({ account, connections, resource, proof, 
     <main className={styles.page}>
       <div className={`${pageStyles.shell} ${styles.shell}`}>
         <Link href={admin ? "/admin" : "/account"} className={pageStyles.backButton}>Back to {admin ? 'admin' : 'account'}</Link>
-        <section className={`${accessStyles.launcher} ${styles.launcher}`} aria-labelledby="ai-connections-title">
+        <section className={`${accessStyles.launcher} ${styles.launcher} ${accessStyles.accountTools}`} aria-labelledby="ai-connections-title">
           <div className={accessStyles.launcherIntro}>
-            <PageHelpHeading topic="aiConnections" enabled={!admin}><h1 id="ai-connections-title">{admin ? 'Admin AI connections' : 'AI connections'}</h1></PageHelpHeading>
+            <h1 id="ai-connections-title">{admin ? 'Admin AI connections' : 'AI connections'}</h1>
             <p>{proof ? 'Review your account and approve read-only access.' : admin ? 'Ask about assets across atASSET accounts. Read-only oversight.' : partner ? 'Ask about your workspace and the client information shared with you.' : !account ? 'Connect your AI assistant to the atASSET information you can access.' : 'Ask your AI assistant about your assets, costs, fuel and maintenance.'}</p>
           </div>
           {message && !disabled && (admin && needsVerification ? (
@@ -219,7 +219,7 @@ export default function ConnectionView({ account, connections, resource, proof, 
               <div className={styles.actions}><button type="submit" name="decision" value="deny" formNoValidate>Cancel</button><button type="submit" className={styles.primary} name="decision" value="allow">{admin ? 'Allow read-only access' : 'Allow connection'}</button></div>
             </form>
           </section> : !blocked ? <ConnectionActions admin={admin} assistantOptions={assistantOptions} setup={setup} management={management} count={connections?.length} /> : null}
-          <div className={styles.safety} hidden={!!proof}><Icon kind="shield" /><p><strong>{admin ? 'Private admin access.' : 'Read-only access.'}</strong> Your assistant cannot add, edit or delete records.</p></div>
+          <div className={styles.safety} hidden={!!proof}><AccountActionIcon name="shield" /><p><strong>{admin ? 'Private admin access' : 'Read-only access'}</strong> Your assistant cannot add, edit or delete records.</p></div>
         </section>
         {!admin && !proof && !blocked && <details className={styles.examples} open>
           <summary className={styles.exampleHeading}>

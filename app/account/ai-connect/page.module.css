@@ -26,9 +26,9 @@
   border-radius: 1.15rem;
   background: var(--app-surface-soft, #e9f6ef);
 }
-.safety svg { flex-shrink: 0; }
-.safety p { margin: 0; font-size: .95rem; }
-.safety strong { font-weight: 800; }
+.safety svg { flex-shrink: 0; width: 2.4rem; height: 2.4rem; }
+.safety p { margin: 0; font-size: 1rem; font-weight: 550; line-height: 1.4; }
+.safety strong { display: block; font-size: 1.2rem; font-weight: 800; }
 .launcher .actionButton[aria-expanded="true"] {
   border-color: var(--app-accent, #208460);
   box-shadow: 0 0 0 2px var(--app-accent, #208460);

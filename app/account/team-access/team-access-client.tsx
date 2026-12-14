@@ -1,6 +1,6 @@
 'use client';
 import { publicSiteUrl } from '../../../lib/public-site-url';
-import { PageHelpHeading } from '../../../components/PageHelp';
+import AccountActionIcon from '../AccountActionIcon';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import accessStyles from '../app-access-management.module.css';
@@ -146,17 +146,17 @@ export default function TeamAccessClient({ accountKind = 'owner' }: { accountKin
     const icon = (name: string) => <span className={styles.smallIcon}><AccessSectionIcon name={name}/></span>;
     return <main className={baseStyles.shell}>
     <Link className={baseStyles.backButton} href="/account">Back to account</Link>
-    <section className={accessStyles.launcher} aria-labelledby="multiple-users-title">
-      <div className={accessStyles.launcherIntro}><PageHelpHeading topic="desktopUsers"><h1 id="multiple-users-title">Multiple users</h1></PageHelpHeading><p>Give each person their own workspace access. Choose their permissions and the assets they can use.</p>{commercial && <p>{accountKind === 'business' ? 'Choose assigned client work. Original client sharing limits still apply.' : 'Choose business-owned assets, stocklists and client work separately. Client sharing limits still apply.'}</p>}</div>
+    <section className={`${accessStyles.launcher} ${accessStyles.accountTools}`} aria-labelledby="multiple-users-title">
+      <div className={accessStyles.launcherIntro}><h1 id="multiple-users-title">Multiple users</h1><p>Choose who can access your workspace and which assets they can use.</p>{commercial && <p>{accountKind === 'business' ? 'Choose assigned client work. Original client sharing limits still apply.' : 'Choose business-owned assets, stocklists and client work separately. Client sharing limits still apply.'}</p>}</div>
       <div className={accessStyles.actionGrid}>
-        <button type="button" aria-label="Add user" className={`${accessStyles.actionButton} ${accessStyles.actionButtonNew}`} disabled={!data || busy} onClick={() => open()}><span className={accessStyles.actionIcon} aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M12 4v16M4 12h16"/></svg></span><span className={accessStyles.actionCopy}><strong>Add user</strong><small>Add a person and choose their access.</small></span></button>
-        <button type="button" aria-label="Manage users" className={`${accessStyles.actionButton} ${accessStyles.actionButtonManage}`} disabled={!data || busy} onClick={() => { setUserAdded(false); setNotice(''); setManaging(true); }}><span className={accessStyles.actionIcon} aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="9" cy="7" r="3"/><path d="M3 21v-3a6 6 0 0 1 12 0v3M16 4a3 3 0 0 1 0 6m2 4a5 5 0 0 1 3 4v3"/></svg></span><span className={accessStyles.actionCopy}><strong>Manage users</strong><small>Review permissions or remove access.</small></span><span className={accessStyles.actionMeta}><span className={accessStyles.countPill}>{data ? data.members.length : '…'}</span></span></button>
+        <button type="button" aria-label="Add user" className={`${accessStyles.actionButton} ${accessStyles.actionButtonNew}`} disabled={!data || busy} onClick={() => open()}><span className={accessStyles.actionIcon} aria-hidden="true"><AccountActionIcon name="addUser" /></span><span className={accessStyles.actionCopy}><strong>Add user</strong><small>Set permissions and assign assets.</small></span></button>
+        <button type="button" aria-label="Manage users" className={`${accessStyles.actionButton} ${accessStyles.actionButtonManage}`} disabled={!data || busy} onClick={() => { setUserAdded(false); setNotice(''); setManaging(true); }}><span className={accessStyles.actionIcon} aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="9" cy="7" r="3"/><path d="M3 21v-3a6 6 0 0 1 12 0v3M16 4a3 3 0 0 1 0 6m2 4a5 5 0 0 1 3 4v3"/></svg></span><span className={accessStyles.actionCopy}><strong>Manage users</strong><small>Edit permissions or remove access.</small></span><span className={accessStyles.actionMeta}><span className={accessStyles.countPill}>{data ? data.members.length : '…'}</span></span></button>
       </div>
       {userAdded && <p className={styles.notice} role="status">User added. Send them atASSET to get started.</p>}
-      <div className={styles.actions}>
+      <div className={accessStyles.teamLinks}>
         <ShareAppLink />
-        <InstallAtAsset label="Install on this device" />
-        <button className={styles.button} onClick={() => { void navigator.clipboard.writeText(publicSiteUrl('/auth#login')).then(() => setNotice('Sign-in link copied. Only authorised users can access your assets.')).catch(() => setError('Copy this link: ' + publicSiteUrl('/auth#login'))); }} data-tooltip={!commercial ? 'Copy the sign-in link for your team members.' : undefined} data-tooltip-style="description">Copy user sign-in link</button>
+        <InstallAtAsset label="Install on this device" icon={<AccountActionIcon name="install" />} />
+        <button className={styles.button} onClick={() => { void navigator.clipboard.writeText(publicSiteUrl('/auth#login')).then(() => setNotice('Sign-in link copied. Only authorised users can access your assets.')).catch(() => setError('Copy this link: ' + publicSiteUrl('/auth#login'))); }} data-tooltip={!commercial ? 'Copy the sign-in link for your team members.' : undefined} data-tooltip-style="description"><AccountActionIcon name="copy" />Copy user sign-in link</button>
       </div>
     </section>
     {notice && <p className={styles.notice} role="status">{notice}</p>}{error && !draft && !confirm && <p className={styles.error} role="alert">{error}</p>}

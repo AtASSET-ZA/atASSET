@@ -1,5 +1,6 @@
 'use client';
 
+import AccountActionIcon from '../AccountActionIcon';
 import { useState } from 'react';
 import QrCodePreview from '../../../components/QrCodePreview';
 import ShareLinkDelivery from '../../../components/asset-register/ShareLinkDelivery';
@@ -12,7 +13,7 @@ export default function ShareAppLink() {
   const [link, setLink] = useState('');
 
   return <>
-    <button type="button" className={styles.button} onClick={() => setLink(publicSiteUrl('/install'))}>Share app link</button>
+    <button type="button" className={styles.button} onClick={() => setLink(publicSiteUrl('/install'))}><AccountActionIcon name="share" />Share app link</button>
     {link && (
       <TeamModal ownerStyle title="Share app link" onClose={() => setLink('')}>
         <div className={styles.body}>

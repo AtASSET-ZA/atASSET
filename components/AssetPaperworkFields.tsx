@@ -1173,6 +1173,10 @@ function PaperworkEditor(props: EditorProps) {
       else if (!ownerContext?.assetSavePending) finish();
     },books,false,openTopic);
   }
+  const reviewMessages = <>
+    {identityCheck && (atOverview || openTopic==='Licence details') && <p role="status" className={ui.reviewMessage}>Another asset has the same {identityCheck}. Check the licence disc.</p>}
+    {detail?.review && <p role="status" className={ui.reviewMessage}>{detail.review}</p>}
+  </>;
   const navigation = (
     <div className={styles.assetUpdateFooterActions}>
       {ownerContext?.retryAssetSave && <button type="button" className={styles.secondaryButton} onClick={ownerContext.retryAssetSave}>Retry save</button>}
@@ -1279,8 +1283,7 @@ function PaperworkEditor(props: EditorProps) {
         }} />}
       <div ref={editor} className={ui.editor} data-overlay={overlay || undefined}>
         {ownerPaperwork && record.error && <p role="alert" className={styles.assetStatusError}>{record.error}</p>}
-        {identityCheck && (atOverview || openTopic==='Licence details') && <p role="status" className={ui.reviewMessage}>Another asset has the same {identityCheck}. Check the licence disc.</p>}
-        {detail?.review && <p role="status" className={ui.reviewMessage}>{detail.review}</p>}
+        {atOverview && headerHost ? createPortal(reviewMessages, headerHost) : reviewMessages}
         {atOverview ? !headerHost && <h4 className={ui.heading}>{editorTitle}</h4> :
           <PaperworkTaskHeader title={taskTitle || PAPERWORK_LABELS[section]+' paperwork'} hint={taskHint}/>}
         {showPurchaseUpload && !loading && <button type="button" className={ui.textAction} disabled={busy}

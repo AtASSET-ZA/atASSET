@@ -1674,6 +1674,11 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    assert.equal(await page.$eval(setup+' input[placeholder="DD/MM/YYYY"]',el=>el.value),'01/12/2023');
    await page.keyboard.press('Escape');
    await page.waitForSelector('[data-accounting-overview]');
+   if (width > 1000) {
+     const original = page.viewport();
+     await require("./assert-paperwork-rows.cjs")(page, "accounting", width, 545);
+     await page.setViewport(original);
+   }
    await click('Done');
    await click('Edit acquisition date');
    const purchase='[role=dialog] fieldset[aria-label="Acquisition details"]';

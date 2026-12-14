@@ -276,7 +276,12 @@ test('past fuel use validates each screen and requires an explicit balance decis
   const advance = wizard.split('function advance()')[1].split('async function saveEntry')[0];
   assert.match(advance, /validateStep\(step\)/);
   assert.match(advance, /setTreatment\(''\);\s*setStep\(issueSteps\[stepIndex \+ 1\]\)/);
-  assert.match(missingFuelEntryModal, /'asset', 'details', 'levels', 'usage', 'activity', 'context', 'review'/);
+  assert.match(missingFuelEntryModal, /'asset', 'details', 'levels', 'usage', 'activity', 'context', 'review', 'balance'/);
+  const review = wizard.slice(wizard.indexOf("{step === 'review' && selectedAsset"), wizard.indexOf("{step === 'balance' && ("));
+  assert.match(review, /styles\.issueReview/);
+  assert.doesNotMatch(review, /setTreatment|saveEntry/);
+  assert.match(wizard, /step === 'balance' \? \([\s\S]*?void saveEntry\(\)/);
+  assert.match(wizard, /!treatment \|\| insufficient \? '—' : formatLitres\(currentAfterDeduction\)/);
   assert.match(wizard, /for \(const page of issueSteps\)/);
   assert.match(wizard, /workAreaText: draft.workAreaText/);
   assert.match(wizard, /note: draft.note/);

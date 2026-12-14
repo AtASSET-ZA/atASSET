@@ -1,6 +1,6 @@
 .footer {
   position: relative;
-  margin-top: clamp(3rem, calc(var(--website-design-vw, 1vw) * 4), 4.25rem);
+  margin-top: 0.75rem;
   color: #ffffff;
   isolation: isolate;
   overflow: visible;
@@ -294,10 +294,6 @@
 }
 
 @media (max-width: 720px) {
-  :global(:where(html:not(:has([data-website-canvas])))) .footer {
-    margin-top: 2.75rem;
-  }
-
   :global(:where(html:not(:has([data-website-canvas])))) .topRow {
     gap: 2rem;
     padding: 2.25rem 0 1.65rem;

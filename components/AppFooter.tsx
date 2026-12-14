@@ -11,6 +11,7 @@ import {
 import styles from './AppFooter.module.css';
 import { observeModalPresence } from '../lib/modal-presence';
 
+const expandedPages = new Set(['/', '/about-us', '/contact-us']);
 const footerContentId = 'aim4price-footer-content';
 
 type FooterLink = {
@@ -88,7 +89,12 @@ export default function AppFooter() {
   const pathname = usePathname();
   const footerRef = useRef<HTMLElement | null>(null);
   const [session, setSession] = useState<HeaderSessionUser | null>();
-  const [isExpanded, setIsExpanded] = useState(false);
+  const [isExpanded, setIsExpanded] = useState(() => expandedPages.has(pathname));
+  const scrollTimer = useRef<number | undefined>(undefined);
+  useLayoutEffect(() => {
+    setIsExpanded(expandedPages.has(pathname));
+    return () => window.clearTimeout(scrollTimer.current);
+  }, [pathname]);
   const [modalOpen, setModalOpen] = useState(false);
   useLayoutEffect(() => observeModalPresence(setModalOpen), []);
   useLayoutEffect(() => {
@@ -140,8 +146,9 @@ export default function AppFooter() {
 
     setIsExpanded(nextExpanded);
 
+    window.clearTimeout(scrollTimer.current);
     if (nextExpanded) {
-      window.setTimeout(() => {
+      scrollTimer.current = window.setTimeout(() => {
         if (!footerRef.current?.inert) footerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
       }, 140);
     }
@@ -165,7 +172,7 @@ export default function AppFooter() {
                   </Link>
 
                   <p className={styles.brandText}>
-                    Asset Intelligence, Management &amp; Pricing.
+                    Asset Management, Valuation &amp; Cost Control.
                   </p>
 
                   <p className={styles.brandSupport}>
@@ -217,6 +224,7 @@ export default function AppFooter() {
           type="button"
           className={styles.footerToggle}
           aria-label={isExpanded ? 'Collapse footer' : 'Open footer'}
+          data-tooltip={isExpanded ? 'Close more' : 'View more'}
           aria-expanded={isExpanded}
           aria-controls={footerContentId}
           onClick={handleFooterToggle}

@@ -87,8 +87,8 @@ test('fuel slip choice modals use compact action cards without forced desktop wr
   );
 
   assert.match(choicesMarkup, /data-fuel-slip-choice-modal="menu"/);
-  assert.match(choicesMarkup, /data-fuel-slip-choice-modal="add"/);
-  assert.equal((choicesMarkup.match(/styles\.fuelSlipChoiceArrow/g) ?? []).length, 4);
+  assert.match(choicesMarkup, /<CaptureChoiceModal\s+kind="slip"/);
+  assert.equal((choicesMarkup.match(/styles\.fuelSlipChoiceArrow/g) ?? []).length, 2);
   assert.doesNotMatch(choicesMarkup, /<br\s*\/?\s*>/);
   assert.match(choicesStyles, /width: min\(100%, 1120px\)/);
   assert.match(choicesStyles, /grid-template-columns: 4\.1rem minmax\(0, 1fr\) 1\.75rem/);

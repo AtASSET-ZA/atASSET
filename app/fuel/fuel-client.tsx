@@ -49,6 +49,7 @@ import { appRealmForPath } from '../../lib/app-realm';
 import choiceStyles from '../maintenance/page.module.css';
 import maintenanceDialog from '../../components/MaintenanceDialog.module.css';
 import { useLeadDialog } from '../../components/leads/useLeadDialog';
+import CaptureChoiceModal from '../../components/CaptureChoiceModal';
 import accountStyles from '../account/page.module.css';
 import wizardStyles from '../../components/AimWizardModal.module.css';
 import { fuelSlipDecimalToInput, updateFuelPurchase, type FuelPurchaseField, parseFuelSlipDecimal } from '../../lib/fuel-slip-number';
@@ -4697,52 +4698,16 @@ export default function FuelClient({
       ) : null}
 
       {modalMode === 'fuel-slip' && fuelSlipFlow === 'source-choice' ? (
-        <div className={`${styles.fuelSlipFlowBackdrop} ${styles.accountFuelBackdrop}`} data-website-overlay role="dialog" aria-modal="true" aria-label="Add fuel slip">
-          <div
-            className={`${styles.downloadModal} ${styles.sourceChoiceModal} ${styles.fuelSlipChoiceModal} ${styles.fuelSlipAddModal} ${styles.accountFuelModal} ${accountStyles.modalTheme}`}
-            data-fuel-slip-choice-modal="add"
-          >
-            <div className={styles.modalHeader}>
-              <div>
-                <h2>{pastFuel ? 'Add old fuel slip' : 'Add fuel slip'}</h2>
-                <p>{quickLaunchAsset
-                  ? `Save this fuel slip against ${quickLaunchAsset.title}. Choose how you want to capture it.`
-                  : 'Choose how to capture a fuel slip for an included asset or storage tank.'}</p>
-              </div>
-              <button type="button" className={`${styles.closeButton} ${styles.accountFuelClose} ${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`} onClick={() => closeFuelSlipFlow()} aria-label="Close add fuel slip" data-modal-close="true"><span aria-hidden="true">×</span></button>
-            </div>
-            <div className={styles.modalDivider} />
-            <div className={styles.sourceChoiceGrid}>
-              <button type="button" className={`${styles.sourceChoiceOption} ${styles.fuelSlipChoiceOption}`} onClick={() => startFuelSlipFlow('manual')}>
-                <span className={styles.choiceGraphic}>
-                  <ManualFuelSlipIcon />
-                </span>
-                <span className={styles.choiceTitleBlock}>
-                  <strong>Enter slip manually</strong>
-                  <small>Enter supplier, date, litres and amount yourself.</small>
-                </span>
-                <span className={styles.fuelSlipChoiceArrow} aria-hidden="true">
-                  <ChevronRightIcon />
-                </span>
-              </button>
-              <button type="button" className={`${styles.sourceChoiceOption} ${styles.fuelSlipChoiceOption}`} onClick={() => startFuelSlipFlow('automatic')}>
-                <span className={styles.choiceGraphic}>
-                  <AutomaticFuelSlipIcon />
-                </span>
-                <span className={styles.choiceTitleBlock}>
-                  <strong>Automatic upload</strong>
-                  <small>atASSET captures and allocates within 24 hours.</small>
-                </span>
-                <span className={styles.fuelSlipChoiceArrow} aria-hidden="true">
-                  <ChevronRightIcon />
-                </span>
-              </button>
-            </div>
-            <div className={styles.modalFooter}>
-              <button type="button" className={styles.secondaryButton} onClick={quickLaunchAsset ? () => setModalMode('add-fuel-choice') : () => closeFuelSlipFlow()}>{quickLaunchAsset ? 'Back' : 'Cancel'}</button>
-            </div>
-          </div>
-        </div>
+        <CaptureChoiceModal
+          kind="slip"
+          title={pastFuel ? 'Add old fuel slip' : 'Add fuel slip'}
+          subtitle={quickLaunchAsset?.title || 'How would you like to capture your fuel slip?'}
+          onManual={() => startFuelSlipFlow('manual')}
+          onUpload={() => startFuelSlipFlow('automatic')}
+          onBack={quickLaunchAsset ? () => setModalMode('add-fuel-choice') : undefined}
+          onClose={() => closeFuelSlipFlow()}
+          onCancel={() => closeFuelSlipFlow({ force: true })}
+        />
       ) : null}
 
       {modalMode === 'fuel-slip' && (fuelSlipFlow === 'target-manual' || fuelSlipFlow === 'target-automatic') ? (

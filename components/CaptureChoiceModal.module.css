@@ -1,0 +1,36 @@
+.captureDialog.captureDialog[data-three-choices] {
+  width: min(var(--website-dialog-reference-width, 100%), 66rem, calc(var(--website-visible-width, 100vw) - 3rem));
+}
+.captureDialog[data-three-choices] .cards.cards {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.captureDialog .cards button small {
+  min-height: 2.9em;
+  text-wrap: balance;
+}
+@media (max-width: 900px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .captureDialog[data-three-choices] .cards.cards {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 720px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .captureDialog .cards.cards {
+    gap: .65rem;
+  }
+  :global(:where(html:not(:has([data-website-canvas])))) .captureDialog .cards.cards > button {
+    gap: .3rem;
+    padding: .7rem;
+  }
+  :global(:where(html:not(:has([data-website-canvas])))) .captureDialog .cards.cards > button > span {
+    width: 2.8rem;
+    height: 2.8rem;
+    margin: 0;
+  }
+  :global(:where(html:not(:has([data-website-canvas])))) .captureDialog .cards.cards svg {
+    width: 1.75rem;
+    height: 1.75rem;
+  }
+  :global(:where(html:not(:has([data-website-canvas])))) .captureDialog .cards button small {
+    min-height: 0;
+  }
+}

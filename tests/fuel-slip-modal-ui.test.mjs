@@ -456,3 +456,19 @@ test('missing register links are looked up once per owner without adding histori
   assert.deepEqual(fuelSlips.map(s => s.assetUsageMetric), [undefined, 'km', 'km', undefined]);
   assert.deepEqual(assets, [{ id: 'active' }]);
 });
+
+test('expanded slips show the asset or storage tank name beneath its label', () => {
+  const source = sliceBetween(client, 'function fuelSlipTargetLabel(', 'function fuelSlipStatusLabel(')
+    + sliceBetween(client, 'function fuelSlipTargetTypeLabel(', 'function buildFuelSlipDraftFromRecord(');
+  const context = {};
+  vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText, context);
+  const asset = { targetType: 'asset', assetTitle: '2001 BMW 3 Series Sedan' };
+  const tank = { ...asset, targetType: 'storage_tank', storageName: 'Main Diesel Tank' };
+  assert.equal(context.fuelSlipTargetTypeLabel(asset), 'Asset');
+  assert.equal(context.fuelSlipTargetLabel(asset), asset.assetTitle);
+  assert.equal(context.fuelSlipTargetTypeLabel(tank), 'Storage tank');
+  assert.equal(context.fuelSlipTargetLabel(tank), tank.storageName);
+  assert.equal(context.fuelSlipTargetLabel({ ...asset, assetTitle: ' ' }, 'Not recorded'), 'Not recorded');
+  assert.ok(sharedResults.includes('{fuelSlipTargetTypeLabel(slip)}</small>'));
+  assert.ok(sharedResults.includes("<strong>{fuelSlipTargetLabel(slip, 'Not recorded')}</strong>"));
+});

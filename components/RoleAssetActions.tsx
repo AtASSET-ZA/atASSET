@@ -159,6 +159,8 @@ export default function RoleAssetActions({accountingRow,insurance,licenceStatus,
       {isInsurance && actions.includes('cover') && (insurance?.topics ?? insuranceTopics).map(topic=>
         <SpecialistActionCard key={topic.key} card={topic} label={topic.label}
           onClick={()=>{setInsuranceField(topic.key);open('cover');}}/>)}
+      {isInsurance && actions.includes('claims') && <SpecialistActionCard label="Claims history"
+        card={{icon:'history',description:actions.includes('cover')?'View and update claims':'View insurance claims',tone:'green'}} onClick={()=>open('claims')}/>}
       {isInsurance && (canUploadDocuments || actions.includes('viewDocuments')) &&
         <SharedAssetDocuments assetId={id} title={title} endpoint={endpoint+'/documents'} audience={audience}
           canView={actions.includes('viewDocuments')} canAdd={canUploadDocuments} canDownload={canDownload} guestReturnTo={guestReturnTo}
@@ -189,6 +191,9 @@ export default function RoleAssetActions({accountingRow,insurance,licenceStatus,
   </div>)}
   {view && createPortal(<>
     {view==='sign-in' && guestReturnTo && <LeadActionDialog title="Oops, we need you to sign in..." assetTitle={title} onClose={close}><SharedEnquiryAccess embedded access="sign-in" returnTo={guestReturnTo}/></LeadActionDialog>}
+    {isInsurance && view==='claims' && actions.includes('claims') && <SharedPaperworkDialog title={title}
+      assetId={id} endpoint={endpoint} claims={{insurer:insurance?.insurer||'',policy:insurance?.policy||''}}
+      canDownload={canDownload} canUploadDocuments={false} onClose={close}/>}
     {isFinance && view==='reports' && canDownload && actions.includes('reports') &&
       <SharedLiveReports financier token={token} assetId={id} assetTitle={title} onClose={close}/>}
     {isFinance && view==='viewNote' && actions.includes(view) && <LeadActionDialog title="Notes" assetTitle={title} onClose={close}>
@@ -213,7 +218,7 @@ export default function RoleAssetActions({accountingRow,insurance,licenceStatus,
       licenceDocumentCount={licenceDocumentCount} canUploadDocuments={canUploadDocuments} canDownload={canDownload}
       onClose={saved=>{close();if(saved)router.refresh();}}/>}
     {isFinance && view==='statement' && actions.includes('statement') && <SharedStatementDialog vatIncluded title={title} endpoint={endpoint} onClose={close} onSaved={()=>router.refresh()}/>}
-    {section && view!=='reports' && view!=='statement' && section!=='accounting' && section!=='license' && actions.includes(view) && !['files','history','upload','assetIdentity','yearModel','serialNumber','addPhotos','viewDocuments','viewNote','facilityBalance'].includes(view) && <RegisterPaperworkDialog asset={{id,title}} subtitle={assetSubtitle} section={section}
+    {section && view!=='claims' && view!=='reports' && view!=='statement' && section!=='accounting' && section!=='license' && actions.includes(view) && !['files','history','upload','assetIdentity','yearModel','serialNumber','addPhotos','viewDocuments','viewNote','facilityBalance'].includes(view) && <RegisterPaperworkDialog asset={{id,title}} subtitle={assetSubtitle} section={section}
       share={{token,action:view,field:direct?.paperworkKey ?? insuranceField}} canUploadDocuments={canUploadDocuments} canDownload={canDownload} onClose={close} onSaved={()=>{close();router.refresh();}}/>}
   </>, document.body)}
   </>;

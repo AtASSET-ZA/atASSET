@@ -34,7 +34,7 @@ export async function registerShareAccess(token:string,id:string,action:string, 
       throw new ExternalLeadAccessError('Permission changed.',403);
     if(audience==='Financier' && action!=='files' && !required.every(key=>financierActions(result.rows[0].lead_details).includes(key)))
       throw new ExternalLeadAccessError('Permission changed.',403);
-    if(audience==='Financier' && result.rows[0].lead_details?.assetLinkAccess!==lead.details?.assetLinkAccess)
+    if((audience==='Financier' || audience==='Insurer') && result.rows[0].lead_details?.assetLinkAccess!==lead.details?.assetLinkAccess)
       throw new ExternalLeadAccessError('Access changed. Reopen the asset.',403);
     if(audience==='Financier' && (result.rows[0].lead_details?.includeFinanceFigures ?? true)!==(lead.details?.includeFinanceFigures ?? true))
       throw new ExternalLeadAccessError('Finance permissions changed. Reopen the asset.',403);

@@ -21,9 +21,9 @@ import styles from '../app/asset-register/page.module.css';
 import ui from './AssetPaperworkFields.module.css';
 import css from './InsuranceClaims.module.css';
 
-export function useClaimHistory(assetId?: string) {
-  const url = assetId ? '/api/asset-register/' + encodeURIComponent(assetId) + '/claims' : '';
-  const [history, setHistory] = useState<ClaimHistory>();
+export function useClaimHistory(assetId?: string, sharedUrl?: string) {
+  const url = sharedUrl ?? (assetId ? '/api/asset-register/' + encodeURIComponent(assetId) + '/claims' : '');
+  const [history, setHistory] = useState<ClaimHistory & { canEdit?: boolean }>();
   const [failed, setFailed] = useState(false);
   const [attempt, retry] = useState(0);
   useEffect(() => {
@@ -43,7 +43,14 @@ export function useClaimHistory(assetId?: string) {
       });
     return () => controller.abort();
   }, [url, attempt]);
-  return { url, history, setHistory, failed, reload: () => retry((n) => n + 1) };
+  return {
+    url,
+    history,
+    setHistory,
+    readOnly: !!sharedUrl && history?.canEdit !== true,
+    failed,
+    reload: () => retry((n) => n + 1),
+  };
 }
 
 const money = (value: string | number) =>
@@ -85,7 +92,7 @@ export default function InsuranceClaims({
   insurer: string;
   policy: string;
 }) {
-  const { history, url } = source;
+  const { history, url, readOnly } = source;
   const headerHost = useContext(PaperworkHeaderContext);
   const heading = useRef<HTMLHeadingElement>(null);
   const [edit, setEdit] = useState<Claim>();
@@ -99,7 +106,8 @@ export default function InsuranceClaims({
   const [remove, setRemove] = useState(false);
   const claims = history?.claims ?? [];
   const summary = claimSummary(claims);
-  const title = step || (edit ? (edit.id ? 'Edit claim' : 'Add claim') : 'Claims history');
+  const title =
+    step || (edit ? (readOnly ? 'Claim details' : edit.id ? 'Edit claim' : 'Add claim') : 'Claims history');
   useLayoutEffect(() => {
     heading.current?.focus({ preventScroll: true });
   }, [title]);
@@ -136,7 +144,7 @@ export default function InsuranceClaims({
     setError('');
   }
   async function save(action: 'save' | 'remove' | 'confirm' | 'clear') {
-    if (!history || busy) return;
+    if (readOnly || !history || busy) return;
     const body = new FormData();
     body.set('revision', String(history.revision));
     body.set('action', action);
@@ -225,7 +233,7 @@ export default function InsuranceClaims({
       <h4 className={ui.heading} tabIndex={-1} ref={heading}>
         {title}
       </h4>
-      {edit && !step && (
+      {edit && !step && !readOnly && (
         <p>
           {edit.id
             ? 'Update the claim details and status.'
@@ -235,11 +243,11 @@ export default function InsuranceClaims({
     </div>
   );
   const footer = (
-    <div className={styles.assetUpdateFooterActions}>
+    <div className={styles.assetUpdateFooterActions+" "+css.controls}>
       <button type="button" disabled={busy} className={styles.secondaryButton} onClick={goBack}>
         Back
       </button>
-      {step ? (
+      {readOnly ? null : step ? (
         <button type="button" className={styles.primaryButton} onClick={goBack}>
           Done
         </button>
@@ -324,22 +332,54 @@ export default function InsuranceClaims({
             </>
           ) : (
             <div className={css.empty}>
-              <AssetOptionIcon value="clock" className={css.icon} />
-              <strong>
-                {history.confirmed
-                  ? 'No previous claims confirmed on ' + displayDate(history.confirmed)
-                  : 'No claims recorded'}
-              </strong>
-              <button
-                className={ui.textAction}
-                type="button"
-                disabled={busy}
-                onClick={() => save(history.confirmed ? 'clear' : 'confirm')}
+              <svg
+                className={css.document}
+                viewBox="0 0 56 56"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
               >
-                {history.confirmed ? 'Undo confirmation' : 'Confirm no previous claims'}
-              </button>
+                <path d="M25 48H10a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4h23l11 11v9M32 4v12h12M15 22h16m-16 8h10m-10 8h6" />
+                <circle cx="39" cy="39" r="13" fill="#a9e5bf" stroke="#16563e" />
+                <path d="M39 32v7l5 3" stroke="#16563e" />
+              </svg>
+              <div>
+                <strong>{history.confirmed ? 'No previous claims confirmed' : 'No claims recorded'}</strong>
+                {history.confirmed ? (
+                  <p>Confirmed on {displayDate(history.confirmed)}</p>
+                ) : (
+                  !readOnly && <p>If this asset has never had a claim, confirm it here.</p>
+                )}
+              </div>
+              {!readOnly && (
+                <button
+                  className={css.confirm}
+                  type="button"
+                  disabled={busy}
+                  onClick={() => save(history.confirmed ? 'clear' : 'confirm')}
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <circle cx="12" cy="12" r="10" />
+                    <path d={history.confirmed ? 'M8 9h6a4 4 0 0 1 0 8h-2M11 6 8 9l3 3' : 'm7.5 12 3 3 6-6'} />
+                  </svg>
+                  {history.confirmed ? 'Undo confirmation' : 'Confirm no previous claims'}
+                </button>
+              )}
             </div>
           )
+        ) : readOnly ? (
+          <ClaimDetailsView claim={edit} url={url} />
         ) : !step ? (
           <>
             <WholeRowGrid className={css.grid}>
@@ -494,5 +534,46 @@ export default function InsuranceClaims({
       </div>
       {footerHost ? createPortal(footer, footerHost) : footer}
     </>
+  );
+}
+
+function ClaimDetailsView({ claim: c, url }: { claim: Claim; url: string }) {
+  const details = [
+    ['Type of loss', c.loss],
+    ['Incident date', displayDate(c.date)],
+    ['Location', c.location],
+    ['Claim status', c.status],
+    ['Insurer', c.insurer],
+    ['Policy number', c.policy],
+    ['Claim reference', c.reference],
+    ['Claim amount', c.amount && money(c.amount)],
+    ['Excess paid', c.excess && money(c.excess)],
+    ['Settlement', c.settlement && money(c.settlement)],
+    ['Description', c.description],
+    ['Notes', c.notes],
+  ];
+  return (
+    <dl className={css.details}>
+      {details
+        .filter(([, value]) => value)
+        .map(([label, value]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      {c.files.length > 0 && (
+        <div>
+          <dt>Photos & documents</dt>
+          {c.files.map((file) => (
+            <dd key={file.id}>
+              <a href={url + '?file=' + file.id} download={file.name}>
+                {file.name}
+              </a>
+            </dd>
+          ))}
+        </div>
+      )}
+    </dl>
   );
 }

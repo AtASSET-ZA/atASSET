@@ -199,6 +199,9 @@ test('accounting reviews dates and refuses zero rates or usage while allowing a 
   const {accountingTile}=load('components/accounting-paperwork-overview.ts');
   const a={treatment:'Fixed asset',depreciates:'Yes',start:'2026-01-08',available:'2025-01-01',acquisitionDate:'2026-01-08'};
   assert.equal(accountingReview('Depreciation setup',a).field,'available');
+  for (const depreciates of ['No','Unknown','Not started yet']) {
+    assert.equal(accountingReview('Depreciation setup',{...a,depreciates}),undefined);
+  }
   for(const [method,key] of [['Diminishing balance','depreciationRate'],['Units of production','estimatedUnits']]) {
     assert.throws(()=>validateAnswers('accounting',{[key]:'0.00'}),/greater than zero/);
     assert.equal(validateAnswers('accounting',{[key]:''})[key],'');

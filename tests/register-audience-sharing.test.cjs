@@ -1327,6 +1327,9 @@ test('accounting card uses the applicable dated record and keeps draft VAT separ
   assert.equal(accountingRows(recorded).draft.find(f=>f.key==='Draft carrying amount').value,'R 500 · Incl. VAT');
   const early=project({start:'2025-01-02',acquisitionDate:'2026-01-01'});
   assert.equal(accountingRows(early).earlyStart,true);
+  const inactive=accountingRows({...early,'Does depreciation apply?':'No','Available for use':'2001-01-01'});
+  assert.equal(inactive.earlyStart,false);
+  assert.equal(inactive.earlyAvailability,false);
   assert.equal(accountingRows({...early,'Early depreciation start':'Confirmed by accountant'}).earlyStart,false);
   assert.match(card.summary,/Fully depreciated · Still in use/);
   assert.doesNotMatch(accountantCard(project({carrying:'0'})).summary,/Fully depreciated/);

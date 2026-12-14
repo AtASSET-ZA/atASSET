@@ -1056,6 +1056,9 @@ async function click(page, text) {
     const depreciationInput=await page.$$(amounts);
     await depreciationInput[1].evaluate(el=>{el.focus();el.select();});
     await page.keyboard.type('20200');
+    await chooseBookDate('31/12/2025','70 000.00');
+    await chooseBookDate('31/12/2024','89 800');
+    assert.equal(await depreciationInput[1].evaluate(el=>el.value),'20 200','Return to both manual figures without saving another date');
     await accountingOverview();
     assert.equal(bookHistory.get('2024-12-31').carrying,'89800');
     await openAccounting('Value in your accounts');
@@ -1469,14 +1472,19 @@ async function click(page, text) {
     await enterStatement('12345,67','01/01/2026');
     assert.equal(assets[0].specsJson.financeCurrentOutstandingExVat,12345.67);
     assert.equal(financeAnswers.balanceDate,'2026-01-01');
-    async function reviewStatementDay() {
+    async function reviewStatementDay(useShortcut=false) {
       await openSectionTile(page,'Agreement terms');
       const date=await page.waitForSelector('[aria-label="Estimates"] input[placeholder="DD/MM/YYYY"]');
-      await date.click({clickCount:3});
-      await date.type('01/01/2026');
+      if (useShortcut) {
+        await click(page,'View statement ·');
+        await page.waitForFunction(input=>input.value==='01/01/2026',{},date);
+      } else {
+        await date.click({clickCount:3});
+        await date.type('01/01/2026');
+      }
       await page.waitForSelector(confirmationSwitch+':enabled');
     }
-    await reviewStatementDay();
+    await reviewStatementDay(true);
     const displayedAmount=await page.$eval('[aria-label="Outstanding balance"] output',el=>el.textContent);
     await page.click(confirmationSwitch);
     assert.equal(await page.$(statementLink),null);

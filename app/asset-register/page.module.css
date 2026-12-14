@@ -33777,6 +33777,15 @@ button.documentOpenLink {
   background: var(--app-surface-soft, #6d9e8a);
 }
 
+.assetUpdateModal:has([data-asset-paperwork]) .assetUpdateFooter > :last-child {
+  margin-inline-start:auto;
+  min-width:0;
+}
+.assetUpdateModal:has([data-asset-paperwork]) .assetUpdateFooterActions {
+  flex-wrap:wrap;
+  row-gap:.4rem;
+}
+.assetUpdateModal:has([data-asset-paperwork]) .assetUpdateSaveText:empty::before,
 .assetUpdateModal:has([data-facility-assets], [data-insurance-schedule-assets], [data-insurance-layout]) .assetUpdateSaveText:empty::before {
   content: none;
 }

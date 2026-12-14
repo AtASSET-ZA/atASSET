@@ -90,14 +90,17 @@ function firstIndex(anchor:number,frequency:string,from:number) {
 }
 export function nextScheduledDay(p:RepaymentPlan,on:string) {
   if (p.revolving || !financeDay(on)) return '';
-  if (isDated(p.frequency)) return p.dated.map(row=>row.day).filter(day=>day>=on).sort()[0] || '';
-  if (!p.due || !(p.frequency==='Weekly' || Object.hasOwn(months,p.frequency))) return '';
+  const end=p.end || agreementEndFromTerm(p.start,p.term);
+  if (end && (!financeDay(end) || on>end)) return '';
+  if (isDated(p.frequency)) return p.dated.map(row=>row.day)
+    .filter(day=>financeDay(day) && day>=on && (!p.start || day>=p.start) && (!end || day<=end)).sort()[0] || '';
+  if (!financeDay(p.due) || (p.start && p.due<p.start) || !(p.frequency==='Weekly' || Object.hasOwn(months,p.frequency))) return '';
   const first=Date.parse(p.due),target=Date.parse(on);
   let i=firstIndex(first,p.frequency,target);
   let due=regularDue(first,p.frequency,i);
   while (due<target) due=regularDue(first,p.frequency,++i);
   const day=new Date(due).toISOString().slice(0,10);
-  return p.end && day>p.end ? '' : day;
+  return end && day>end ? '' : day;
 }
 // Keep partial schedules saveable. A conflicting maturity needs review
 // before the term can be used for a projection.

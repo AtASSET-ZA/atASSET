@@ -36,9 +36,9 @@ export function AgreementPayments({data,edits,change,initialBasis='Including VAT
         options={frequencyOptions} placeholder={plan.frequency==='Seasonal' ? 'Seasonal (saved)' : undefined}
         onChange={frequency=>change({frequency,due:suggestedFirstDue(plan.start,frequency)})}/>
       {isDated(plan.frequency) ? <>
-        {plan.frequency==='Other' && <label className={`${ui.field} ${ui.fieldBox}`}>Payment schedule<input value={plan.description} onChange={e=>change({description:e.target.value})}/></label>}
+        {plan.frequency==='Other' && <label className={`${ui.field} ${ui.fieldBox}`}><span>Payment schedule</span><input maxLength={2000} value={plan.description} onChange={e=>change({description:e.target.value})}/></label>}
         {plan.dated.map((row,i)=><div className={ui.agreementPayments} key={i}>
-          <label className={`${ui.field} ${ui.fieldBox}`}>Payment date<DateInput value={row.day} onValueChange={day=>updateRow(i,{day})}/></label>
+          <label className={`${ui.field} ${ui.fieldBox}`}><span>Payment date</span><DateInput value={row.day} onValueChange={day=>updateRow(i,{day})}/></label>
           <AssetNetAmountField label="Payment amount" className={`${ui.field} ${ui.fieldBox}`} value={row.amount} onChange={amount=>updateRow(i,{amount})}/>
           <button type="button" className={ui.textAction} onClick={()=>change({dated:plan.dated.filter((_,n)=>i!==n)})}>Remove payment</button>
         </div>)}
@@ -138,8 +138,10 @@ export function TermsSummary({data,estimate,issue,balloon,balanceBasis,onBalance
   const balanceLabel=confirmed ? 'Balance on statement' : dated && asAt===saved.day ? 'Outstanding balance' : 'Estimated balance';
   const remaining=!issue && 'amount' in balance && Number(balance.amount)>0 ? remainingInstalments(plan,asAt) : undefined;
   const balloonDue=plan.balloonDate || plan.end || agreementEndFromTerm(plan.start,plan.term);
-  const daysToBalloon=(Date.parse(balloonDue)-Date.parse(localFinanceDay()))/86400000;
-  const futureStatement=dated && saved.day>localFinanceDay();
+  const today=localFinanceDay();
+  const daysToBalloon=(Date.parse(balloonDue)-Date.parse(today))/86400000;
+  const futureStatement=dated && saved.day>today;
+  const forecast=asAt>today && 'amount' in balance && !issue;
   return <aside aria-label="Estimates" className={ui.termsEstimate}>
     {!plan.revolving && !isDated(plan.frequency) && <section aria-label="Instalment estimate" className={ui.estimateCard}>
       <h4>{frequencyLabel(plan.frequency)} instalment</h4>
@@ -164,9 +166,13 @@ export function TermsSummary({data,estimate,issue,balloon,balanceBasis,onBalance
         </>}
         {futureStatement ? <small>The saved statement is dated in the future.</small> :
           'issue' in balance && !issue && <small>{balance.issue}</small>}
-        {dated && !futureStatement && <small>Statement · {formatFinanceDate(saved.day)}
-          {asAt!==saved.day ? ' · '+show(saved.amount,balanceBasis)
-            : !issue && scheduled && 'amount' in scheduled && ' · Estimate '+show(scheduled.amount,balanceBasis)}</small>}
+        {dated && !futureStatement && (asAt!==saved.day
+          ? <button type="button" className={ui.textAction} onClick={()=>onDateChange(saved.day)}>
+              View statement · {formatFinanceDate(saved.day)} · {show(saved.amount,balanceBasis)}
+            </button>
+          : <small>Statement · {formatFinanceDate(saved.day)}
+              {!issue && scheduled && 'amount' in scheduled && ' · Estimate '+show(scheduled.amount,balanceBasis)}</small>)}
+        {forecast && <small role="status">Future estimate only. Choose today or an earlier date to confirm.</small>}
       </div>
       {confirmation}
       {balloon && <div>Final balloon · <b>{balloon}</b>

@@ -152,7 +152,7 @@ type Props = {
 
 export function PaperworkPanel({section,children}: {section:Props['assetStatusEditView']; children:ReactNode}) {
   return <section data-asset-paperwork data-paperwork-section={section} data-finance-slide={section !== 'hub' || undefined}
-    className={`${styles.manualStageCard} ${styles.manualSingleStageCard} ${styles.manualCompactStageCard} ${styles.assetUpdateStageCard} ${styles.fullWidth} ${styles.assetStatusStageCard} ${styles.paperworkPanel}`}>
+    className={`${ui.panel} ${styles.manualStageCard} ${styles.manualSingleStageCard} ${styles.manualCompactStageCard} ${styles.assetUpdateStageCard} ${styles.fullWidth} ${styles.assetStatusStageCard} ${styles.paperworkPanel}`}>
     <PaperworkCardContext.Provider value={true}>{children}</PaperworkCardContext.Provider>
   </section>;
 }
@@ -828,7 +828,7 @@ function PaperworkEditor(props: EditorProps) {
     accountingQuestions('Asset status','Asset status',...(accountingBoard ? ['assetClass'] : []),'disposition','inUse',...(!accountingBoard ? ['depreciates','fullyDepreciated'] : []));
     accountingQuestions('Disposal details','Disposal details','disposalDate','proceeds','disposalReference');
     // Keep the correction field mounted while the user resolves a saved date conflict.
-    const reviewAcquisition = accountingBoard && record.saved.acquisitionDate && (
+    const reviewAcquisition = accountingBoard && record.answers.depreciates==='Yes' && record.saved.acquisitionDate && (
       (record.saved.start && record.saved.start < record.saved.acquisitionDate && record.saved.earlyStartConfirmed !== 'Confirmed by accountant') ||
       (record.saved.available && record.saved.available < record.saved.acquisitionDate));
     accountingQuestions('Depreciation setup','Depreciation setup',...(accountingBoard ? ['depreciates'] : []),
@@ -976,7 +976,9 @@ function PaperworkEditor(props: EditorProps) {
 
   const showPurchaseUpload = section === 'accounting' && documentsGroupData && groups.some(group=>group.title==='Acquisition details');
   const editorTitle = atOverview || !hasBoard ? PAPERWORK_LABELS[section]+' paperwork' : openTopic==='Depreciation terms' ? groups[0]?.title || openTopic : openTopic;
-  const taskTitle = openTopic ? taskQuestions[openTopic] || editorTitle : groups.length===1 ? groups[0].title : editorTitle;
+  const singleGroup = groups.length===1 ? groups[0] : undefined;
+  const taskTopic = openTopic || singleGroup?.sharedFinanceTopic || singleGroup?.accountingTopic || singleGroup?.licenceTopic || singleGroup?.insuranceTopic;
+  const taskTitle = (taskTopic && taskQuestions[taskTopic]) || (!openTopic && singleGroup ? singleGroup.title : editorTitle);
   const facilitySize = board?.facility?.members ?? 0;
   let taskHint: string | undefined;
   if (board && groupFinance && facilitySize>1 && ['Agreement details','Agreement terms'].includes(openTopic || '')) {
@@ -1144,6 +1146,8 @@ function PaperworkEditor(props: EditorProps) {
     if (sectionBlocked) return;
     if (singleTopic) return sharedFinanceSummary(singleTopic,record.answers,granted);
     if (!openTopic) return;
+    // The dated book editor reviews its live selection rather than the last saved date.
+    if (estimatedBooks && openTopic==='Value in your accounts') return;
     if (accountingBoard) return accountingTile(openTopic as AccountingSection,record.answers,accountingBoard);
     if (licenceBoard) return licenceTile(openTopic as LicenceSection,licenceStatus,licenceRecorded,ownerPaperwork ? record.answers : licenceAnswers,licenceBoard);
     if (insuranceBoard) return insuranceTile(openTopic as InsuranceSection,record.answers,insuranceRecorded,insuranceBoard);
@@ -1274,6 +1278,7 @@ function PaperworkEditor(props: EditorProps) {
           }
         }} />}
       <div ref={editor} className={ui.editor} data-overlay={overlay || undefined}>
+        {ownerPaperwork && record.error && <p role="alert" className={styles.assetStatusError}>{record.error}</p>}
         {identityCheck && (atOverview || openTopic==='Licence details') && <p role="status" className={ui.reviewMessage}>Another asset has the same {identityCheck}. Check the licence disc.</p>}
         {detail?.review && <p role="status" className={ui.reviewMessage}>{detail.review}</p>}
         {atOverview ? !headerHost && <h4 className={ui.heading}>{editorTitle}</h4> :
@@ -1284,7 +1289,6 @@ function PaperworkEditor(props: EditorProps) {
             else if (accountingBoard) void navigate(()=>openBoardTopic('Documents'),undefined,false,openTopic);
             else documentsGroup.current?.focus();
           }}>Attach a purchase document</button>}
-        {ownerPaperwork && record.error && <p role="alert" className={styles.assetStatusError}>{record.error}</p>}
         {partner && record.error && record.loaded && <button type="button" className={styles.secondaryButton} onClick={sharedRecord?.returnToPaperwork}>Leave without saving these edits</button>}
         {record.conflicts.length>0 && <div role="group">{record.conflicts.map(key=><p key={key}>{definitions.find(f=>f.key===key)?.label || key} · Saved: {financeAnswerText(key, record.saved[key]) || 'Empty'} · Yours: {financeAnswerText(key, record.answers[key]) || 'Empty'}</p>)}
           <button type="button" className={styles.secondaryButton} onClick={()=>record.resolveConflicts(false)}>Keep my edits</button>
@@ -1315,7 +1319,7 @@ function PaperworkEditor(props: EditorProps) {
               data-insurance-layout={ownerContext && (group.insuranceTopic==='Policy details' || group.insuranceTopic==='Group cover' || group.insuranceTopic==='Valuation, excess & premium') ? group.insuranceTopic : undefined} className={section === 'finance' ? `${ui.fields} ${ui.financeFields}` : ui.fields}
               ref={group===documentsGroupData ? documentsGroup : undefined} tabIndex={group===documentsGroupData ? -1 : undefined}
               disabled={isSavingAssetStatus || savingSection || Boolean(waitingForFacility)} aria-label={group.title}>
-              {!group.hideHeading && group.title!==editorTitle && group.title!==taskTitle && <legend className={ui.groupHeading}>{group.title}</legend>}
+              {!group.hideHeading && !(singleGroup && taskTopic) && group.title!==editorTitle && group.title!==taskTitle && <legend className={ui.groupHeading}>{group.title}</legend>}
               {accounting && !accountingBoard && group.accountingTopic && <p className={ui.sectionHelp+' '+ui.wide}>{accountingSectionHelp(group.accountingTopic)}</p>}
               {group.fields}
             </fieldset>)}

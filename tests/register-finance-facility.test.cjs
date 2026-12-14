@@ -85,6 +85,17 @@ const empty={amount:'',day:''};
 function estimate(day,changes={},statement=empty,confirmed=true) {
   return estimateBalance({plan:{...plan,...changes},statement,firstDueConfirmed:confirmed},day);
 }
+test('next repayments respect explicit and term-based maturity and ignore invalid dates',()=>{
+  const {nextScheduledDay}=load('lib/finance-repayments.ts');
+  const loan={...plan,start:'2024-01-31',term:'1',due:'2024-02-29'};
+  assert.equal(nextScheduledDay(loan,'2024-02-29'),'2024-02-29');
+  assert.equal(nextScheduledDay(loan,'2024-03-01'),'');
+  assert.equal(nextScheduledDay({...loan,due:'invalid'},'2024-02-01'),'');
+  const custom={...loan,frequency:'Other',dated:[{day:'2024-03-05'},{day:'2024-02-11'},{day:'2024-01-02'}]};
+  assert.equal(nextScheduledDay(custom,'2024-01-01'),'2024-02-11');
+  assert.equal(nextScheduledDay(custom,'2024-02-12'),'');
+  assert.equal(nextScheduledDay({...custom,term:'',end:'2024-02-10'},'2024-02-01'),'');
+});
 test('repayments fall on their actual calendar dates including leap days',()=>{
   assert.equal(estimate('2024-02-28').amount,'11000.00');
   assert.equal(estimate('2024-02-29').amount,'10000.00');

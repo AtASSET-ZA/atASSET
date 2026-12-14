@@ -83,6 +83,8 @@ function InsurancePaperworkDialog({asset,section,onClose,onSaved,share,canUpload
   }
   async function save(overrides:Answers = {}):Promise<boolean> {
     if (!record || saving.current || conflicts.length) return false;
+    // A partially typed date emits an empty value. Never submit that as a deletion.
+    if (editor.current?.querySelector<HTMLInputElement>('input:invalid')?.reportValidity()===false) return false;
     saving.current=true;
     setBusy(true);
     try {

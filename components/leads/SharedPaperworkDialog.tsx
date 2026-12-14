@@ -5,7 +5,7 @@ import type {LicenceSection} from '../licence-paperwork-overview';
 import type {AccountingSection} from '../accounting-paperwork-overview';
 import {useRouter} from 'next/navigation';
 import InsuranceClaims,{useClaimHistory} from '../InsuranceClaims';
-import {SharedPaperworkFields} from '../AssetPaperworkFields';
+import {PaperworkPanel, SharedPaperworkFields} from '../AssetPaperworkFields';
 import SharedPaperworkDocuments from '../documents/SharedPaperworkDocuments';
 import {useLeadDialog} from './useLeadDialog';
 import styles from '../../app/asset-register/page.module.css';
@@ -63,8 +63,8 @@ export default function SharedPaperworkDialog({claims,title,assetId,endpoint,fin
       <div className={`${styles.modalScrollBody} ${styles.manualStepScrollBody} ${layout.pagedBody}`}>
         <form className={`${styles.modalForm} ${styles.manualAssetForm} ${styles.manualStepForm}`} onSubmit={e=>e.preventDefault()}>
           <PaperworkHeaderContext.Provider value={header}>
-          {claims ? <InsuranceClaims source={history} footerHost={footer} closeRef={exit}
-            back={()=>onClose(false)} insurer={claims.insurer} policy={claims.policy}/> : <SharedPaperworkFields section={section} sharedRecord={{finance,accounting,endpoint:endpoint+'/role-paperwork?action='+encodeURIComponent(accounting?.action ?? finance?.action ?? 'licence'),
+          {claims ? <PaperworkPanel section="insurance"><InsuranceClaims source={history} footerHost={footer} closeRef={exit}
+            back={()=>onClose(false)} insurer={claims.insurer} policy={claims.policy}/></PaperworkPanel> : <SharedPaperworkFields section={section} sharedRecord={{finance,accounting,endpoint:endpoint+'/role-paperwork?action='+encodeURIComponent(accounting?.action ?? finance?.action ?? 'licence'),
             setSaving:setBusy,returnToPaperwork:()=>onClose(saved.current),onPersisted:()=>{saved.current=true;if(accounting?.action==='accountingPaperwork')router.refresh();}}}
             accountingOverview={accounting?.action==='accountingPaperwork' ? {documents:documentCount,queuedDocuments:0} : undefined}
             initialLicenceTopic={initialLicenceTopic} onLicenceStatus={onLicenceStatus}

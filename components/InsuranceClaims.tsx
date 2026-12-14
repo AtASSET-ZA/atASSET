@@ -14,6 +14,14 @@ import {
 } from '../lib/insurance-claims';
 import { PaperworkHeaderContext } from './asset-register/paperworkCardLayout';
 import { createPortal } from './WebsitePortal';
+import DateInput from './DateInput';
+import GroupedCurrencyInput from './GroupedCurrencyInput';
+import coverStyles from './InsuranceCoverTermsField.module.css';
+import { AssetChoiceDialog } from './asset-register/AssetChoiceCards';
+import PaperworkTaskHeader from './PaperworkTaskHeader';
+import PaperworkSectionOverview, { type SectionTile } from './PaperworkSectionOverview';
+import LeadActionDialog from './leads/LeadActionDialog';
+import dialogStyles from './AccountDialog.module.css';
 import PaperworkDiscardDialog from './PaperworkDiscardDialog';
 import AssetOptionIcon from './asset-register/AssetOptionIcon';
 import WholeRowGrid from './WholeRowGrid';
@@ -62,13 +70,22 @@ const incident = 'Incident details',
   documents = 'Photos & documents',
   status = 'Claim status';
 const sections = [
-  [incident, 'Date, location and type of loss', 'calendar'],
+  [incident, 'Add the date and type of loss', 'calendar'],
   [insurance, 'Insurer, policy and claim number', 'shield'],
   [description, 'What happened?', 'receipt'],
   [financial, 'Claim amount, excess and settlement', 'wallet'],
-  [documents, 'Add photos, quotes or reports', 'camera'],
   [status, 'Draft', 'clock'],
+  ['Notes', 'Add a claim note', 'receipt'],
+  [documents, 'Add photos, quotes or reports', 'camera'],
 ] as const;
+const questions: Record<string, string> = {
+  [incident]: 'When and where did the incident happen?',
+  [insurance]: 'Which policy covered the asset?',
+  [financial]: 'What are the claim amounts?',
+  [description]: 'What happened?',
+  Notes: 'Claim notes',
+  [documents]: 'Photos & documents',
+};
 function Badge({ value }: { value: string }) {
   return (
     <span className={css.badge} data-status={value}>
@@ -99,6 +116,10 @@ export default function InsuranceClaims({
   const [dirty, setDirty] = useState(false);
   const [discard, setDiscard] = useState(false);
   const [step, setStep] = useState('');
+  const [pendingStatus, setPendingStatus] = useState<Claim['status']>();
+  const lastSection = useRef<string>();
+  const sectionStart = useRef<{ claim: Claim; files: File[]; dirty: boolean }>();
+  const fields = useRef<HTMLDivElement>(null);
   const [files, setFiles] = useState<File[]>([]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -109,13 +130,16 @@ export default function InsuranceClaims({
   const title =
     step || (edit ? (readOnly ? 'Claim details' : edit.id ? 'Edit claim' : 'Add claim') : 'Claims history');
   useLayoutEffect(() => {
-    heading.current?.focus({ preventScroll: true });
-  }, [title]);
+    if (!step && !(edit && lastSection.current)) heading.current?.focus({ preventScroll: true });
+  }, [title, step, !!edit]);
   function open(value?: Claim) {
     if (conflict) {
       source.reload();
       setConflict(false);
     }
+    lastSection.current = undefined;
+    sectionStart.current = undefined;
+    setPendingStatus(undefined);
     setEdit(value);
     setDirty(false);
     setStep('');
@@ -124,11 +148,51 @@ export default function InsuranceClaims({
     setDiscard(false);
     setRemove(false);
   }
+  function openSection(label: string) {
+    if (!edit || busy || readOnly) return;
+    setError('');
+    setRemove(false);
+    lastSection.current = label;
+    if (label === status) {
+      setPendingStatus(edit.status);
+      return;
+    }
+    sectionStart.current = { claim: edit, files, dirty };
+    setStep(label);
+  }
+  function cancelSection() {
+    const start = sectionStart.current;
+    if (start) {
+      setEdit(start.claim);
+      setFiles(start.files);
+      setDirty(start.dirty);
+    }
+    sectionStart.current = undefined;
+    setStep('');
+    setDiscard(false);
+    setError('');
+  }
+  function applySection() {
+    if (!edit || fields.current?.querySelector<HTMLInputElement>('input:invalid')?.reportValidity() === false)
+      return;
+    const issue = claimIssue({ ...edit, status: 'Draft' });
+    if (issue) {
+      setError(issue);
+      return;
+    }
+    sectionStart.current = undefined;
+    setError('');
+    setStep('');
+  }
   function goBack() {
     if (busy) return;
     setError('');
-    if (step) setStep('');
-    else if (!edit) back();
+    if (remove) setRemove(false);
+    else if (pendingStatus) setPendingStatus(undefined);
+    else if (step) {
+      if (sectionStart.current?.claim !== edit || sectionStart.current?.files !== files) setDiscard(true);
+      else cancelSection();
+    } else if (!edit) back();
     else if (dirty) setDiscard(true);
     else open();
   }
@@ -184,22 +248,51 @@ export default function InsuranceClaims({
   }
   function field(key: keyof ClaimDetails, label: string, type = 'text') {
     if (!edit) return null;
-    const props = {
-      value: edit[key],
-      onChange: (e: { target: { value: string } }) => change({ [key]: e.target.value }),
-    };
+    const value = edit[key];
+    const onValueChange = (value: string) => change({ [key]: value });
+    const placeholder =
+      key === 'loss'
+        ? 'e.g. Accidental damage'
+        : key === 'settlement' && edit.status === 'Settled'
+          ? 'Enter amount'
+          : 'Optional';
+    if (type === 'date')
+      return (
+        <div className={ui.field}>
+          <span>{label}</span>
+          <DateInput aria-label={label} value={value} max={todayZA()} onValueChange={onValueChange} />
+        </div>
+      );
     return (
-      <label className={ui.field}>
+      <label
+        className={[ui.field, type === 'money' ? '' : styles.field, type === 'textarea' ? ui.wide : ''].join(' ')}
+      >
         <span>{label}</span>
-        {type === 'textarea' ? (
-          <textarea rows={5} maxLength={2000} {...props} />
+        {type === 'money' ? (
+          <span className={coverStyles.excessControl}>
+            <span aria-hidden="true">R</span>
+            <GroupedCurrencyInput
+              aria-label={label}
+              maxLength={19}
+              placeholder={placeholder}
+              value={value}
+              onValueChange={onValueChange}
+            />
+          </span>
+        ) : type === 'textarea' ? (
+          <textarea
+            rows={4}
+            maxLength={2000}
+            placeholder={placeholder}
+            value={value}
+            onChange={(e) => onValueChange(e.target.value)}
+          />
         ) : (
           <input
-            type={type === 'money' ? 'text' : type}
-            max={type === 'date' ? todayZA() : undefined}
-            inputMode={type === 'money' ? 'decimal' : undefined}
             maxLength={150}
-            {...props}
+            placeholder={placeholder}
+            value={value}
+            onChange={(e) => onValueChange(e.target.value)}
           />
         )}
       </label>
@@ -222,34 +315,48 @@ export default function InsuranceClaims({
             : c.excess
               ? 'Excess ' + money(c.excess)
               : '';
+      case 'Notes':
+        return c.notes.trim();
       case documents:
         return count ? count + ' file' + (count === 1 ? '' : 's') : '';
       case status:
         return c.status === 'Draft' ? '' : c.status;
     }
   }
+  function tiles(c: Claim): SectionTile<string>[] {
+    return sections.map(([title, hint, icon]) => {
+      const detail = caption(title, c);
+      if (title === incident && !detail) {
+        const partial = !!(c.date || c.loss.trim() || c.location.trim());
+        return {
+          title,
+          icon,
+          state: partial ? 'partial' : 'ready',
+          caption: c.date ? 'Add the type of loss' : c.loss.trim() ? 'Add the incident date' : hint,
+        };
+      }
+      if (title === financial && c.status === 'Settled' && !c.settlement)
+        return { title, icon, state: 'partial', caption: 'Add the settlement amount' };
+      if (title === status && !detail)
+        return { title, icon, state: 'ready' as const, caption: 'Draft · Choose a status' };
+      return { title, icon, state: detail ? 'complete' : 'optional', caption: detail || hint };
+    });
+  }
   const headingContent = (
     <div className={css.header}>
       <h4 className={ui.heading} tabIndex={-1} ref={heading}>
         {title}
       </h4>
-      {edit && !step && !readOnly && (
-        <p>
-          {edit.id
-            ? 'Update the claim details and status.'
-            : 'Start with the incident details. You can save a draft at any time.'}
-        </p>
-      )}
     </div>
   );
   const footer = (
-    <div className={styles.assetUpdateFooterActions+" "+css.controls}>
+    <div className={styles.assetUpdateFooterActions + ' ' + css.controls}>
       <button type="button" disabled={busy} className={styles.secondaryButton} onClick={goBack}>
         Back
       </button>
       {readOnly ? null : step ? (
-        <button type="button" className={styles.primaryButton} onClick={goBack}>
-          Done
+        <button type="button" className={styles.primaryButton} onClick={applySection}>
+          Apply
         </button>
       ) : edit ? (
         <button
@@ -276,8 +383,79 @@ export default function InsuranceClaims({
   );
   return (
     <>
-      {discard && <PaperworkDiscardDialog onKeep={() => setDiscard(false)} onDiscard={() => open()} />}
-      {headerHost ? createPortal(headingContent, headerHost) : headingContent}
+      {remove &&
+        createPortal(
+          <LeadActionDialog
+            compactConfirmation
+            busy={busy}
+            title="Delete this draft?"
+            assetTitle="The draft and its attachments will be permanently deleted."
+            onClose={() => setRemove(false)}
+            footer={
+              <>
+                <button
+                  type="button"
+                  className={styles.secondaryButton}
+                  disabled={busy}
+                  onClick={() => setRemove(false)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className={dialogStyles.discard}
+                  disabled={busy}
+                  onClick={() => {
+                    setRemove(false);
+                    void save('remove');
+                  }}
+                >
+                  Delete draft
+                </button>
+              </>
+            }
+          >
+            {null}
+          </LeadActionDialog>,
+          document.body,
+        )}
+      {discard && (
+        <PaperworkDiscardDialog
+          onKeep={() => setDiscard(false)}
+          onDiscard={() => (step ? cancelSection() : open())}
+        />
+      )}
+      {step ? (
+        <PaperworkTaskHeader title={questions[step] || step} />
+      ) : headerHost ? (
+        createPortal(headingContent, headerHost)
+      ) : (
+        headingContent
+      )}
+      {pendingStatus && (
+        <AssetChoiceDialog
+          title="What is the claim status?"
+          subtitle="This updates your records only. Nothing is sent to the insurer."
+          singleLine
+          value={pendingStatus}
+          options={statuses.map((value) => ({ value, label: value }))}
+          onSelect={(value) => setPendingStatus(value)}
+          onClose={() => setPendingStatus(undefined)}
+          onBack={() => setPendingStatus(undefined)}
+          confirmAction={
+            <button
+              type="button"
+              className={styles.primaryButton}
+              onClick={() => {
+                if (edit?.status !== pendingStatus) change({ status: pendingStatus });
+                setPendingStatus(undefined);
+              }}
+            >
+              Apply status
+            </button>
+          }
+        />
+      )}
       <div className={ui.editor}>
         {error && <p role="alert">{error}</p>}
         {conflict && !error && (
@@ -382,56 +560,26 @@ export default function InsuranceClaims({
           <ClaimDetailsView claim={edit} url={url} />
         ) : !step ? (
           <>
-            <WholeRowGrid className={css.grid}>
-              {sections.map(([label, hint, icon]) => {
-                const detail = caption(label, edit);
-                return (
-                  <button
-                    key={label}
-                    type="button"
-                    className={css.tile}
-                    disabled={busy}
-                    data-complete={!!detail}
-                    onClick={() => {
-                      setStep(label);
-                      setError('');
-                      setRemove(false);
-                    }}
-                  >
-                    <AssetOptionIcon value={icon} className={css.icon} />
-                    <span>
-                      <strong>{label}</strong>
-                      {label === status && !detail ? <Badge value="Draft" /> : <small>{detail || hint}</small>}
-                    </span>
-                    {detail ? <AssetOptionIcon value="yes" /> : <b aria-hidden="true">›</b>}
-                  </button>
-                );
-              })}
-            </WholeRowGrid>
-            <button type="button" disabled={busy} className={ui.textAction} onClick={() => setStep('Notes')}>
-              {edit.notes ? 'Edit notes' : '+ Add notes'}
-            </button>
+            <PaperworkSectionOverview
+              kind="Claim"
+              tiles={tiles(edit)}
+              busy={busy}
+              onOpen={openSection}
+              lastSection={lastSection.current}
+            />
             {edit.id && claims.find((c) => c.id === edit.id)?.status === 'Draft' && (
-              <div>
-                {remove ? 'Delete this draft and its attachments? ' : null}
-                <button
-                  type="button"
-                  disabled={busy}
-                  className={ui.textAction}
-                  onClick={() => (remove ? save('remove') : setRemove(true))}
-                >
-                  {remove ? 'Yes, delete' : 'Delete draft'}
-                </button>
-                {remove && (
-                  <button type="button" className={ui.textAction} onClick={() => setRemove(false)}>
-                    Cancel
-                  </button>
-                )}
-              </div>
+              <button
+                type="button"
+                disabled={busy || conflict}
+                className={ui.textAction}
+                onClick={() => setRemove(true)}
+              >
+                Delete draft
+              </button>
             )}
           </>
         ) : (
-          <div className={css.fields}>
+          <div ref={fields} className={step === documents ? css.attachments : ui.fields}>
             {step === incident && (
               <>
                 {field('date', 'Incident date', 'date')}
@@ -450,34 +598,19 @@ export default function InsuranceClaims({
             {step === 'Notes' && field('notes', 'Claim notes', 'textarea')}
             {step === financial && (
               <>
-                {field('amount', 'Claim amount (R)', 'money')}
-                {field('excess', 'Excess paid (R)', 'money')}
-                {field('settlement', 'Settlement paid out (R)', 'money')}
-              </>
-            )}
-            {step === status && (
-              <>
-                <p>Record the current status here. Saving won’t send anything to your insurer.</p>
-                <div className={css.grid}>
-                  {statuses.map((value) => (
-                    <button
-                      className={css.tile}
-                      type="button"
-                      key={value}
-                      aria-pressed={edit.status === value}
-                      data-complete={edit.status === value}
-                      onClick={() => change({ status: value })}
-                    >
-                      {value}
-                    </button>
-                  ))}
-                </div>
+                {field('amount', 'Claim amount', 'money')}
+                {field('excess', 'Excess paid', 'money')}
+                {field('settlement', 'Settlement paid out', 'money')}
               </>
             )}
             {step === documents && (
               <>
-                <label className={ui.field}>
-                  <span>PDF, JPEG or PNG · Up to 10 MB per save</span>
+                <label className={css.upload}>
+                  <AssetOptionIcon value="upload" className={css.icon} />
+                  <span>
+                    <strong>Add photos or documents</strong>
+                    <small>PDF, JPEG or PNG · Up to 10 MB per save</small>
+                  </span>
                   <input
                     type="file"
                     multiple
@@ -557,13 +690,13 @@ function ClaimDetailsView({ claim: c, url }: { claim: Claim; url: string }) {
       {details
         .filter(([, value]) => value)
         .map(([label, value]) => (
-          <div key={label}>
+          <div key={label} className={ui.fieldBox}>
             <dt>{label}</dt>
             <dd>{value}</dd>
           </div>
         ))}
       {c.files.length > 0 && (
-        <div>
+        <div className={ui.fieldBox}>
           <dt>Photos & documents</dt>
           {c.files.map((file) => (
             <dd key={file.id}>

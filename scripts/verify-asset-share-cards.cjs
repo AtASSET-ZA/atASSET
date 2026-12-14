@@ -1097,6 +1097,27 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    const text=await page.$eval(dialog,n=>n.innerText);
    assert.equal(text.includes('Confirm no previous claims'),!viewOnly);
    assert.equal(text.includes('Add claim'),!viewOnly);
+   if(!viewOnly){
+     await click('+ Add claim');
+     await page.waitForSelector('[data-claim-overview]');
+     const claimSection=label=>'[data-claim-section="'+label+'"]';
+     assert.equal(await page.$$eval('[data-claim-section]',buttons=>buttons.length),7);
+     await page.click(claimSection('Incident details'));
+     await page.waitForSelector('[aria-label="Open calendar"]');
+     await click('Back');
+     await page.waitForSelector(claimSection('Financial details'));
+     await page.click(claimSection('Financial details'));
+     await page.type('input[aria-label="Claim amount"]','125000');
+     assert.equal(await page.$eval('input[aria-label="Claim amount"]',field=>field.value),'125 000');
+     await click('Apply');
+     await page.waitForSelector(claimSection('Financial details')+'[data-state="complete"]');
+     await page.click(claimSection('Claim status'));
+     await click('Settled');
+     await click('Apply status');
+     await page.waitForSelector(claimSection('Financial details')+'[data-state="partial"]');
+     await click('Back');
+     await click('Discard changes');
+   }
    await click('Back');
    await page.waitForSelector(dialog,{hidden:true});
  }

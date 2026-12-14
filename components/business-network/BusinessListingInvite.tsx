@@ -162,7 +162,7 @@ function BusinessListingInviteForm({ audience, onBackToRecipients, internalRecip
       <span>{busy ? 'Preparing enquiry…' : 'Business not listed?'}</span><span aria-hidden="true">+</span>
     </button>}
     {error && !selection && <p role="alert">{error}</p>}
-    {selection && <Dialog licensing={audience==='Licence renewal partner'} key={link ? 'delivery' : step === 'message' ? 'message' : step === 'recipient' ? 'review' : step} shareLayout linkSettings={step==='permissions'} onViewOnly={()=>chooseAccess('view-only')} onAllowUpdating={step==='permissions' ? ()=>chooseAccess('allow-updating') : undefined} assetTitle={sendLink && internalRecipient && step === 'permissions' ? `${internalRecipient.name} · ${assetTitle}` : assetTitle} guideLayout={!link && step === 'password'} className={styles.inviteDialog} subheader={!link && (step === 'recipient' || step === 'message') ? <p className={assetStyles.assetLinkSubject}>{assetTitle}</p> : undefined} title={link ? (sendLink ? "Send link" : "Invite a business") : step === 'permissions' ? "Asset link settings" : step === 'password' ? "Protect your asset link" : step === 'message' ? "Add a message" : "Before you share"} titleId={titleId} descriptionId={step === 'permissions' || link ? descriptionId : undefined} closeLabel={sendLink ? "Back to share options" : "Close business invitation"} onClose={close} footer={!link && step === 'password' ? (<div data-access-actions className={`${assetStyles.formActions} ${assetStyles.exportActions} ${assetStyles.quoteTrackingSettingsActions}`}>
+    {selection && <Dialog licensing={audience==='Licence renewal partner'} key={link ? 'delivery' : step === 'message' ? 'message' : step === 'recipient' ? 'review' : step} shareLayout linkSettings={step==='permissions'} onViewOnly={()=>chooseAccess('view-only')} onAllowUpdating={step==='permissions' ? ()=>chooseAccess('allow-updating') : undefined} assetTitle={sendLink && internalRecipient && step === 'permissions' ? `${internalRecipient.name} · ${assetTitle}` : assetTitle} guideLayout={!link && step === 'password'} className={link && sendLink ? styles.deliveryDialog : styles.inviteDialog} subheader={!link && (step === 'recipient' || step === 'message') ? <p className={assetStyles.assetLinkSubject}>{assetTitle}</p> : undefined} title={link ? (sendLink ? "How would you like to share?" : "Invite a business") : step === 'permissions' ? "Asset link settings" : step === 'password' ? "Protect your asset link" : step === 'message' ? "Add a message" : "Before you share"} titleId={titleId} descriptionId={step === 'permissions' || link ? descriptionId : undefined} closeLabel={sendLink ? "Back to share options" : "Close business invitation"} onClose={close} footer={!link && step === 'password' ? (<div data-access-actions className={`${assetStyles.formActions} ${assetStyles.exportActions} ${assetStyles.quoteTrackingSettingsActions}`}>
             <button type="button" className={assetStyles.secondaryButton} onClick={()=>{setStep('permissions');setAccepted(false);}}>Back</button>
             <button type="button" className={assetStyles.primaryButton} disabled={protectLink && password.length < 8} onClick={()=>setStep(sendLink ? 'message' : 'recipient')}>Continue</button>
           </div>) : undefined}>
@@ -227,9 +227,16 @@ function BusinessListingInviteForm({ audience, onBackToRecipients, internalRecip
 
 
         {error && <p role="alert">{error}</p>}
-        {link && <>
-        <ShareLinkDelivery linkLabel={sendLink?"Asset link":"Business invitation link"} copiedMessage={sendLink?"Asset link copied.":"Invitation link copied."} descriptionId={descriptionId} link={link} copy={copy} description={`${selection.assetIds.length === 1 ? 'The selected asset' : `All ${selection.assetIds.length} selected assets`} will be shared with the same permissions.`} hint={`Choose the recipient in WhatsApp or your email app. ${protectLink?'Send the link password separately. ':''}Recipients sign in with a business account to view the assets and use the permissions you selected. New free accounts verify their email once. You can revoke the link in History.`} previewLabel="Preview enquiry" />
-        </>}
+        {link && (sendLink ? (
+          <ShareLinkDelivery assetDelivery protectedLink={protectLink} descriptionId={descriptionId}
+            link={link} copy={copy} linkLabel="Asset link" copiedMessage="Asset link copied." />
+        ) : (
+          <ShareLinkDelivery linkLabel="Business invitation link" copiedMessage="Invitation link copied."
+            descriptionId={descriptionId} link={link} copy={copy}
+            description={`${selection.assetIds.length === 1 ? 'The selected asset' : `All ${selection.assetIds.length} selected assets`} will be shared with the same permissions.`}
+            hint={`Choose the recipient in WhatsApp or your email app. ${protectLink?'Send the link password separately. ':''}Recipients sign in with a business account to view the assets and use the permissions you selected. New free accounts verify their email once. You can revoke the link in History.`}
+            previewLabel="Preview enquiry" />
+        ))}
       </Dialog>}
   </>;
 }

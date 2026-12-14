@@ -1,4 +1,5 @@
 'use client';
+import WholeRowGrid from '../../components/WholeRowGrid';
 import PricingVatToggle from '../../components/PricingVatToggle';
 import { publicSiteUrl } from '../../lib/public-site-url';
 import { marketplaceListingFacts } from '../../lib/marketplace-listing-facts';
@@ -3701,7 +3702,7 @@ export default function MarketplaceClient({
               </div>
             </div>
 
-            <div className={styles.marketplaceManageChoiceGrid}>
+            <WholeRowGrid className={styles.marketplaceManageChoiceGrid}>
               <button
                 type="button"
                 className={styles.marketplaceManageChoiceCard}
@@ -3749,7 +3750,7 @@ export default function MarketplaceClient({
                 </span>
                 <IconChevronRight />
               </button>
-            </div>
+            </WholeRowGrid>
 
             {manageListingFeedback ? (
               <p className={styles.marketplaceManageFeedback} role="status">{manageListingFeedback}</p>
@@ -3915,7 +3916,7 @@ function CreateAdvertChoices({ titleId, middlemanMode, manualHref, registerHref,
       <p>{middlemanMode ? 'Add the details yourself, or value an asset first.' : 'Add details yourself, use a saved asset, or value an asset first.'}</p>
     </div>
 
-    <div className={styles.createListingChoiceGrid}>
+    <WholeRowGrid className={styles.createListingChoiceGrid}>
       <a href={manualHref} className={styles.createListingChoiceCard}>
         <span className={`${styles.createListingChoiceIcon} ${styles.createListingRegisterIcon}`} aria-hidden="true"><StudioIcon name="edit" /></span>
         <span className={styles.createListingChoiceCopy}><strong>Manual</strong><small>Add details and photos. No valuation needed.</small></span>
@@ -3938,7 +3939,7 @@ function CreateAdvertChoices({ titleId, middlemanMode, manualHref, registerHref,
           <small>Value your asset, then create your advert.</small>
         </span>
       </button>
-    </div>
+    </WholeRowGrid>
   </>;
 }
 

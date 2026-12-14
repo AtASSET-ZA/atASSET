@@ -1,5 +1,6 @@
 'use client';
 
+import WholeRowGrid from './WholeRowGrid';
 import {draftGuidance} from './paperworkDraftGuidance';
 import type {PaperworkSection} from '../lib/register-paperwork';
 import {assetFinanceStatus, financeQuestionApplies, financeLabels} from '../lib/asset-finance-status';
@@ -116,7 +117,7 @@ export default function PaperworkHub(props:ProgressProps & {
   const priority=sections.find(key=>scores[key]?.review) ?? sections.find(key=>scores[key]?.next);
   const summary = {...props.summaries,...captions};
   return <div className={`${styles.assetUpdateMenuBody} ${styles.ownerCommandModal} ${actions.paperworkHub}`}>
-    <div className={`${styles.optionsGrid} ${styles.assetOptionsGrid} ${styles.ownerCommandGrid} ${actions.grid}`} data-manage-actions>
+    <WholeRowGrid className={`${styles.optionsGrid} ${styles.assetOptionsGrid} ${styles.ownerCommandGrid} ${actions.grid}`} data-manage-actions>
       {sections.map(section=><RegisterActionButton key={section} className={`${ui.hubCard} ${styles.optionActionButton} ${styles.ownerCommandAction}`}
         data-manage-action={section}
         data-state={scores[section]?.review ? 'review' : scores[section]?.next ? 'pending' : scores[section] ? 'complete' : undefined}
@@ -127,6 +128,6 @@ export default function PaperworkHub(props:ProgressProps & {
           {summary[section]}
         </small>{props.assetId && scores[section] && <CompletionPercent value={scores[section].percent}/>}</span>
       </RegisterActionButton>)}
-    </div>
+    </WholeRowGrid>
   </div>;
 }

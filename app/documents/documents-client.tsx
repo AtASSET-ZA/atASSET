@@ -1,4 +1,5 @@
 'use client';
+import WholeRowGrid from '../../components/WholeRowGrid';
 import { PageHelpHeading } from '../../components/PageHelp';
 import { useDesktopControls } from '../../components/DesktopWorkspace';
 import { createPortal } from '../../components/WebsitePortal';
@@ -1805,7 +1806,7 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
             </header>
             {uploadContext?.initialFiles?.length ? reviewFile : null}
             <input className={styles.documentTypeSearch} type="search" value={documentTypeSearch} onChange={(event) => setDocumentTypeSearch(event.target.value)} placeholder="Search types" aria-label="Search document types" data-modal-initial-focus="true" />
-            <div className={categoryStyles.cards} data-document-types data-disposal-types={uploadContext?.disposalLabels ? true : undefined}>
+            <WholeRowGrid className={categoryStyles.cards} data-document-types data-disposal-types={uploadContext?.disposalLabels ? true : undefined}>
               {visibleGroups.map(group => (
                 <button key={group} type="button" className={categoryStyles.card} data-category={documentIcons[group]} onClick={() => {
                   setTypeGroup(group);
@@ -1823,7 +1824,7 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
                   <span className={categoryStyles.copy}><strong>{label}</strong>{!uploadContext?.disposalLabels && <small>{option.description}</small>}</span>
                 </button>;
               })}
-            </div>
+            </WholeRowGrid>
             {!filteredDocumentTypes.length && <p role="status">No matches.</p>}
             <footer data-download-footer="true">
               <button data-document-back className={styles.typeBack} type="button" onClick={() => {

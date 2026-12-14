@@ -1,4 +1,5 @@
 'use client';
+import WholeRowGrid from '../WholeRowGrid';
 import ShareNextIcon from './ShareNextIcon';
 import { createAssetSharePdf } from '../../lib/asset-share-pdf';
 import { createAssetShareCards } from '../../lib/asset-share-cards';
@@ -180,7 +181,7 @@ export function AssetShareDestinationPicker({
   disabled?: boolean;
 }) {
   return (
-    <div className={`${choiceStyles.grid} ${choiceStyles.pickerGrid} ${choiceStyles.destinationGrid}`}>
+    <WholeRowGrid className={`${choiceStyles.grid} ${choiceStyles.pickerGrid} ${choiceStyles.destinationGrid}`}>
       <button type="button" className={choiceStyles.card} data-tone="link" onClick={onSendLink} disabled={disabled}>
         <span className={choiceStyles.icon} aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" /></svg></span>
         <span className={choiceStyles.copy}><strong>Copy link</strong><small>Copy a link to share this asset</small></span>
@@ -200,7 +201,7 @@ export function AssetShareDestinationPicker({
           <small>Share via WhatsApp or Email</small>
         </span>
       </button>
-    </div>
+    </WholeRowGrid>
   );
 }
 

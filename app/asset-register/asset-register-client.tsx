@@ -1,4 +1,5 @@
 'use client';
+import WholeRowGrid from '../../components/WholeRowGrid';
 import RegisterShareButton, { ShareIcon } from '../../components/asset-register/RegisterShareButton';
 import AssetNetAmountField from '../../components/asset-register/AssetNetAmountField';
 import PricingVatToggle from '../../components/PricingVatToggle';
@@ -17558,7 +17559,7 @@ export default function AssetRegisterClient({
               ) : (
                 <div className={styles.assetShareInsideFlow}>
                   <div className={styles.optionsContent}>
-                    <div className={`${styles.optionsGrid} ${styles.assetOptionsGrid} ${styles.assetQuoteChoiceGrid} ${styles.registerShareOptionGrid}`}>
+                    <WholeRowGrid className={`${styles.optionsGrid} ${styles.assetOptionsGrid} ${styles.assetQuoteChoiceGrid} ${styles.registerShareOptionGrid}`}>
                       <button
                         type="button"
                         className={`${styles.optionActionButton} ${styles.assetQuoteChoiceCard} ${styles.registerShareOptionCard} ${quoteToneClassForLeadType('finance')}`}
@@ -17618,7 +17619,7 @@ export default function AssetRegisterClient({
                           <small><span>Only assets with a renewal date can be shared.</span></small>
                         </span>
                       </button>
-                    </div>
+                    </WholeRowGrid>
                   </div>
                 </div>
               )}
@@ -17949,7 +17950,7 @@ export default function AssetRegisterClient({
 
             {showAssetUpdateMenu ? (
               <div className={`${styles.modalScrollBody} ${styles.assetUpdateMenuBody} ${styles.ownerCommandModal}`}>
-                <div className={`${styles.optionsGrid} ${styles.assetOptionsGrid} ${styles.ownerCommandGrid} ${actionColours.grid}`} data-manage-actions>
+                <WholeRowGrid className={`${styles.optionsGrid} ${styles.assetOptionsGrid} ${styles.ownerCommandGrid} ${actionColours.grid}`} data-manage-actions>
                   {ASSET_FORM_SECTION_TABS.map((section) => (
                     <RegisterActionButton key={section.step} type="button" className={`${styles.optionActionButton} ${styles.ownerCommandAction} ${section.step === 2 ? styles.optionFeaturedButton : ''}`}
                       data-manage-action={section.step === 2 ? 'details' : section.step === 3 ? 'documents' : 'addPhotos'}
@@ -17980,7 +17981,7 @@ export default function AssetRegisterClient({
                     <AssetUpdateSectionIcon section="settings" className={styles.buttonIcon} />
                     <span><strong>Advanced settings</strong><small>Type, usage &amp; tracking</small></span>
                   </RegisterActionButton>
-                </div>
+                </WholeRowGrid>
               </div>
             ) : (
             <div className={`${styles.modalScrollBody} ${styles.manualStepScrollBody} ${useCompactAssetDialog ? updateStyles.pagedBody : ''} ${manualAssetStep === 1 ? styles.manualStepScrollBodyNoScroll : ''}`}>
@@ -18020,7 +18021,7 @@ export default function AssetRegisterClient({
                         <input value={kindLabel(editingAsset.kind)} disabled readOnly />
                       </label>
                     ) : (
-                      <div className={`${styles.manualAssetTypeGrid} ${assetFlowStyles.typeGrid}`} role="group" aria-label="Choose an asset type">
+                      <WholeRowGrid className={`${styles.manualAssetTypeGrid} ${assetFlowStyles.typeGrid}`} role="group" aria-label="Choose an asset type">
                         {MANUAL_ASSET_TYPE_OPTIONS.map((option, index) => {
                           const isSelected = hasManualAssetKindSelection && assetFormKind === option.value;
 
@@ -18046,7 +18047,7 @@ export default function AssetRegisterClient({
                             </button>
                           );
                         })}
-                      </div>
+                      </WholeRowGrid>
                     )}
                   </section>
                 ) : null}
@@ -18896,7 +18897,7 @@ export default function AssetRegisterClient({
 
             <div className={`${styles.modalScrollBody} ${styles.assetSettingsBody} ${advancedStyles.body}`}>
               {assetSettingsView === 'menu' ? (
-                <div className={`${styles.assetSettingsMenuGrid} ${advancedStyles.menu} ${isSavedManualAsset(editingAsset) ? styles.assetSettingsMenuGridManual : ''}`}>
+                <WholeRowGrid className={`${styles.assetSettingsMenuGrid} ${advancedStyles.menu} ${isSavedManualAsset(editingAsset) ? styles.assetSettingsMenuGridManual : ''}`}>
                   <button
                     type="button"
                     className={styles.assetSettingsOptionButton}
@@ -18972,7 +18973,7 @@ export default function AssetRegisterClient({
                       </span>
                     </button>
                   ) : null}
-                </div>
+                </WholeRowGrid>
               ) : null}
 
               {assetSettingsView === 'average' && !desktopAccess && averageUsageMetric(editingAsset) ? <AssetAverageUsage assetId={editingAsset.id}/> : null}
@@ -19320,7 +19321,7 @@ export default function AssetRegisterClient({
                 ) : (
                   <div className={styles.assetShareInsideFlow}>
                     <div className={styles.optionsContent}>
-                      <div className={`${styles.optionsGrid} ${styles.assetOptionsGrid} ${styles.assetQuoteChoiceGrid}`}>
+                      <WholeRowGrid className={`${styles.optionsGrid} ${styles.assetOptionsGrid} ${styles.assetQuoteChoiceGrid}`}>
                         {availableAssetQuoteOptions.map((option) => {
                           const needsLicenceRenewalDate = option.leadType === 'license_renewal' && Boolean(quoteAsset) && (
                             licenceShareMissingDetails(quoteAsset!).length > 0
@@ -19344,7 +19345,7 @@ export default function AssetRegisterClient({
                           </button>
                           );
                         })}
-                      </div>
+                      </WholeRowGrid>
                     </div>
 
                   </div>
@@ -19842,7 +19843,7 @@ export default function AssetRegisterClient({
 
             <div className={`${styles.modalScrollBody} ${styles.optionsScrollBody} ${styles.ownerCommandScrollBody}`}>
               <div className={styles.optionsContent}>
-                <div className={`${styles.optionsGrid} ${styles.assetOptionsGrid} ${styles.ownerCommandGrid} ${actionColours.grid}`} data-manage-actions>
+                <WholeRowGrid className={`${styles.optionsGrid} ${styles.assetOptionsGrid} ${styles.ownerCommandGrid} ${actionColours.grid}`} data-manage-actions>
                   <RegisterActionButton data-manage-action="history" data-access-restricted={desktopAccess ? "true" : undefined} aria-disabled={Boolean(desktopAccess)} type="button" className={`${styles.optionActionButton} ${styles.ownerCommandAction}`} onClick={()=>setHistoryAsset({id:activeAsset.id,title:activeAsset.title,details:buildAssetMeta(activeAsset)})}><AssetActionIcon action="history" className={styles.buttonIcon} /><span><strong>History</strong><small>{disposedMode ? 'View asset history.' : 'View asset changes and corrections.'}</small></span></RegisterActionButton>
                   <RegisterActionButton data-manage-action="details" data-access-restricted={desktopAccess && !(desktopAccess.data.permissions.editDetails || desktopAccess.data.permissions.updateUsage || desktopAccess.data.permissions.uploadPhotos || desktopAccess.data.permissions.uploadDocuments) ? "true" : undefined}
                     type="button"
@@ -19987,7 +19988,7 @@ export default function AssetRegisterClient({
                       </span>
                     </RegisterActionButton>
                   ) : null}
-                </div>
+                </WholeRowGrid>
               </div>
             </div>
           </div>
@@ -20032,7 +20033,7 @@ export default function AssetRegisterClient({
             </div>
 
             <div className={styles.ownerCommandChoiceBody}>
-              <div className={`${styles.optionsGrid} ${styles.assetOptionsGrid} ${styles.ownerCommandGrid} ${styles.maintenanceMenuGrid} ${actionColours.grid} ${actionColours.maintenance}`} data-manage-actions>
+              <WholeRowGrid className={`${styles.optionsGrid} ${styles.assetOptionsGrid} ${styles.ownerCommandGrid} ${styles.maintenanceMenuGrid} ${actionColours.grid} ${actionColours.maintenance}`} data-manage-actions>
                 <RegisterActionButton data-manage-action="addMaintenance"
                   href={buildOwnerAssetPageHref('/maintenance', activeAsset.id, { add: true, maintenanceAction: 'record' }, ownerCommandReturnLocation)}
                   className={`${styles.optionActionButton} ${styles.ownerCommandAction}`}
@@ -20091,7 +20092,7 @@ export default function AssetRegisterClient({
                     </span>
                   </RegisterActionButton>
                 ) : null}
-              </div>
+              </WholeRowGrid>
             </div>
           </div>
         </div>
@@ -20165,7 +20166,7 @@ export default function AssetRegisterClient({
                 {valueInclusionError ? <p role="alert">{valueInclusionError}</p> : null}
                 {activeAsset.registerIncludedInCombinedTotals === false ? <p>This register is excluded from combined totals.</p> : null}
               </> : null}
-              <div className={`${styles.optionsGrid} ${styles.assetOptionsGrid} ${styles.ownerCommandGrid} ${actionColours.grid} ${actionColours.pricing} ${actionColours.ownerPricing}`} data-manage-actions>
+              <WholeRowGrid className={`${styles.optionsGrid} ${styles.assetOptionsGrid} ${styles.ownerCommandGrid} ${actionColours.grid} ${actionColours.pricing} ${actionColours.ownerPricing}`} data-manage-actions>
                 <RegisterActionButton data-manage-action="suggestValue" type="button" className={`${styles.optionActionButton} ${styles.ownerCommandAction}`} onClick={()=>setValueReviewAsset(activeAsset)}><ManageValuesIcon className={styles.buttonIcon}/><span><strong>Manage values</strong><small>Values and price history.</small></span></RegisterActionButton>
                 {canRefreshAssetEstimate(activeAsset) && (
                   <RegisterActionButton data-manage-action="suggestValue"
@@ -20209,7 +20210,7 @@ export default function AssetRegisterClient({
                     <small>Estimate a selling price.</small>
                   </span>
                 </RegisterActionButton>}
-              </div>
+              </WholeRowGrid>
 
             </div>
           </div>
@@ -20688,7 +20689,7 @@ export default function AssetRegisterClient({
                   </div>
                 </>
               ) : (
-                <div className={styles.assetReportOptionsGrid} data-download-grid="true">
+                <WholeRowGrid className={styles.assetReportOptionsGrid} data-download-grid="true">
                   <RegisterActionButton type="button" className={styles.assetReportOptionButton} data-access-restricted={desktopAccess && !desktopAccess.data.permissions.exportAssets ? "true" : undefined} onClick={() => handlePrintAssetSheet(reportAsset)} data-download-option="true">
                     <AssetReportTypeIcon kind="valuation" className={styles.buttonIcon} />
                     <span>
@@ -20749,7 +20750,7 @@ export default function AssetRegisterClient({
                         </RegisterActionButton>
                     </>
                   ) : null}
-                </div>
+                </WholeRowGrid>
               )}
             </div>
           {assetReportStep === 'options' ? <footer data-download-footer="true"><button type="button" onClick={closeAssetReportDialog}>Cancel</button></footer> : null}
@@ -20880,7 +20881,7 @@ export default function AssetRegisterClient({
                     <strong id="asset-disposal-outcome-title">What happened to this asset?</strong>
                     <small>{savedDisposal ? (savedDisposal.transferStatus ? 'Transfer outcome is fixed.' : 'Select an outcome.') : 'Choose what happened. Assets added by mistake can be deleted.'}</small>
                 </div>
-                <div className={`${disposalStyles.reasonGrid} ${disposalLayout.reasonGrid}`} role="group" aria-label="Reason for removing asset">
+                <WholeRowGrid className={`${disposalStyles.reasonGrid} ${disposalLayout.reasonGrid}`} role="group" aria-label="Reason for removing asset">
                   {([
                     ['sold', 'Sold'],
                     ['traded_in', 'Traded in'],
@@ -20905,7 +20906,7 @@ export default function AssetRegisterClient({
                   {savedDisposal && !['sold','traded_in','scrapped','written_off','mistake_duplicate','other'].includes(savedDisposal.reason) &&
                     <button type="button" className={disposalStyles.option} aria-pressed={disposalDraft.reason===savedDisposal.reason}
                       onClick={()=>setDisposalDraft(current=>({...current, documents: current.reason === savedDisposal.reason ? current.documents : [], reason:savedDisposal.reason as DisposalReason}))}>{outcomeLabel(savedDisposal.reason)}</button>}
-                </div>
+                </WholeRowGrid>
               </section> : null}
 
               {disposalStepId === 'details' ? <section className={`${disposalStyles.step} ${disposalLayout.step}`} aria-labelledby="asset-disposal-details-title">

@@ -1,5 +1,6 @@
 'use client';
 
+import WholeRowGrid from './WholeRowGrid';
 import { useId, type Ref } from 'react';
 import { allCostCategoriesSelected, costCategories, toggleCostCategory } from '../lib/cost-categories';
 import RecurringFieldIcon from '../app/my-invoices/RecurringFieldIcon';
@@ -40,7 +41,7 @@ export default function OwnershipReportCategories({
         </button>}
       </div>
     </div>
-    <div className={styles.cards}>
+    <WholeRowGrid className={styles.cards}>
       {costCategories.map(category => {
         const chosen = all || selected.includes(category.value);
         return <button type="button" key={category.value} className={styles.card}
@@ -54,6 +55,6 @@ export default function OwnershipReportCategories({
           </span>
         </button>;
       })}
-    </div>
+    </WholeRowGrid>
   </section>;
 }

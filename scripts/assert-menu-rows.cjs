@@ -1,24 +1,22 @@
 const assert = require('node:assert/strict');
 
 // Exercise the existing dialog scroll area at the first, middle and last rows.
-module.exports = async function assertPaperworkRows(page, kind, width, height, expected) {
+module.exports = async function assertMenuRows(page, selector, width, height, expected) {
   await page.setViewport({width, height});
-  const selector = '[data-' + kind + '-overview]';
   await page.waitForFunction((selector, expected) => {
-    const grid = document.querySelector(selector)?.lastElementChild;
+    const grid = document.querySelector(selector);
     const dialog = grid?.closest('[role=dialog]');
     if (!dialog) return false;
-    const body = [...dialog.children].find(child => child.contains(grid));
+    const body = grid.hasAttribute('data-scroll-rows') ? grid : [...dialog.children].find(child => child.contains(grid));
     const rect = body.getBoundingClientRect();
     const visible = [...grid.children].map(el => el.getBoundingClientRect())
       .filter(card => card.bottom > rect.top + 1 && card.top < rect.bottom - 1);
     return visible.length && visible.every(card => card.top >= rect.top - 1 && card.bottom <= rect.bottom + 1)
-      && (expected ? new Set(visible.map(card => Math.round(card.top))).size === expected : body.scrollHeight > body.clientHeight);
+      && (expected ? visible.filter((card,i) => !i || card.top - visible[i-1].top > 3).length === expected : body.scrollHeight > body.clientHeight);
   }, {timeout:5000}, selector, expected);
-  const result = await page.$eval(selector, overview => {
-    const grid = overview.lastElementChild;
-    const dialog = overview.closest('[role=dialog]');
-    const body = [...dialog.children].find(child => child.contains(grid));
+  const result = await page.$eval(selector, grid => {
+    const dialog = grid.closest('[role=dialog]');
+    const body = grid.hasAttribute('data-scroll-rows') ? grid : [...dialog.children].find(child => child.contains(grid));
     const bounds = body.getBoundingClientRect();
     const footer = dialog.lastElementChild;
     const before = footer.getBoundingClientRect();
@@ -35,5 +33,5 @@ module.exports = async function assertPaperworkRows(page, kind, width, height, e
     if (before.bottom > innerHeight + 1 || before.top !== footer.getBoundingClientRect().top) return 'Footer moved or clipped';
     return null;
   });
-  assert.equal(result, null, kind + ' at ' + width + 'x' + height + ': ' + result);
+  assert.equal(result, null, selector + ' at ' + width + 'x' + height + ': ' + result);
 };

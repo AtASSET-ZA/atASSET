@@ -12,7 +12,7 @@ const dealerTracker = read('lib/dealer-maintenance-tracker.ts');
 const scanEventRoute = read('app/api/scan/assets/[publicAssetCode]/event/route.ts');
 
 test('owner, Manager and approved dealer schedules remain owner-owned maintenance records', () => {
-  assert.match(ownerMaintenanceRoute, /createAssetMaintenanceRecord\(userId, body\)/);
+  assert.match(ownerMaintenanceRoute, /createAssetMaintenanceRecord\(userId, body, maintenanceEntryDebit\(userId\)\)/);
   assert.match(
     fieldManagerMaintenanceRoute,
     /createAssetMaintenanceRecord\(access\.ownerUserId, \{[\s\S]*assetId: params\.assetId/,

@@ -1,3 +1,4 @@
+import WholeRowGrid from './WholeRowGrid';
 import CostDetailIcon from './CostDetailIcon';
 import styles from '../app/maintenance/page.module.css';
 
@@ -11,7 +12,7 @@ export default function MaintenanceTriggerChoices({ maintenanceType, usageMetric
   const unit = usageMetric === 'km' ? 'kilometres' : usageMetric;
   return (
     <div className={styles.maintenanceChoiceBody}>
-      <div className={styles.maintenanceChoiceGrid}>
+      <WholeRowGrid className={styles.maintenanceChoiceGrid}>
         <button className={styles.maintenanceChoiceCard} type="button" onClick={() => onChoose('date')}>
           <span className={styles.maintenanceChoiceIcon} aria-hidden="true"><CostDetailIcon kind="calendar" /></span>
           <strong>By date</strong>
@@ -22,7 +23,7 @@ export default function MaintenanceTriggerChoices({ maintenanceType, usageMetric
           <strong>By usage</strong>
           <small>Set the {unit} for the next {maintenanceType}.</small>
         </button>
-      </div>
+      </WholeRowGrid>
     </div>
   );
 }

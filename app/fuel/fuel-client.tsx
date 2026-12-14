@@ -1,4 +1,5 @@
 'use client';
+import WholeRowGrid from '../../components/WholeRowGrid';
 import { PageHelpHeading } from '../../components/PageHelp';
 import TeamFuelEntry from '../../components/team/TeamFuelEntry';
 import { useDesktopControls } from '../../components/DesktopWorkspace';
@@ -1762,7 +1763,7 @@ function AssetFuelChooser({ quickLaunchAsset, storages, pastFuel, choosingStorag
         </header>
         <div className={choiceStyles.modalDivider} />
         <div className={choiceStyles.maintenanceChoiceBody} key={choosingStorage ? 'storage' : 'source'}>
-          <div className={choiceStyles.maintenanceChoiceGrid}>
+          <WholeRowGrid className={choiceStyles.maintenanceChoiceGrid}>
             {!choosingStorage ? <>
               <button type="button" className={choiceStyles.maintenanceChoiceCard} onClick={onSlip}>
                 <span className={choiceStyles.maintenanceChoiceIcon}><ManualFuelSlipIcon /></span>
@@ -1780,7 +1781,7 @@ function AssetFuelChooser({ quickLaunchAsset, storages, pastFuel, choosingStorag
                 <ChevronRightIcon />
               </a>
             )) : <p className={styles.noTankChoice}>No fuel storage is available yet. Add a tank in the Fuel Ledger first.</p>}
-          </div>
+          </WholeRowGrid>
         </div>
         <footer className={choiceStyles.modalFooter}>
           <button type="button" className={choiceStyles.secondaryButton} onClick={onBack}>Back</button>
@@ -4455,7 +4456,7 @@ export default function FuelClient({
               <button type="button" className={`${styles.closeButton} ${styles.accountFuelClose} ${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`} onClick={dismissModal} aria-label="Close fuel slips" data-modal-close="true"><span aria-hidden="true">×</span></button>
             </div>
             <div className={styles.modalDivider} />
-            <div className={styles.sourceChoiceGrid}>
+            <WholeRowGrid className={styles.sourceChoiceGrid}>
               <button type="button" className={`${styles.sourceChoiceOption} ${styles.fuelSlipChoiceOption}`} onClick={openFuelSlipManager}>
                 <span className={styles.choiceGraphic}>
                   <FuelSlipsIcon />
@@ -4480,7 +4481,7 @@ export default function FuelClient({
                   <ChevronRightIcon />
                 </span>
               </button>
-            </div>
+            </WholeRowGrid>
             <div className={styles.modalFooter}>
               <button type="button" className={styles.secondaryButton} onClick={dismissModal}>Cancel</button>
             </div>
@@ -4563,10 +4564,10 @@ export default function FuelClient({
             </header>
             <div className={`${registerStyles.modalScrollBody} ${registerStyles.optionsScrollBody} ${umbrellaStyles.manageMenuBody}`}>
               <div className={`${registerStyles.optionsContent} ${umbrellaStyles.manageMenuContent}`}>
-                <div className={`${registerStyles.optionsGrid} ${registerStyles.assetOptionsGrid} ${umbrellaStyles.manageMenuGrid}`}>
+                <WholeRowGrid className={`${registerStyles.optionsGrid} ${registerStyles.assetOptionsGrid} ${umbrellaStyles.manageMenuGrid}`}>
               {<button type="button" className={`${registerStyles.optionActionButton} ${registerStyles.optionFeaturedButton} ${umbrellaStyles.manageMenuAction}`} onClick={() => { const slip = managedFuelSlip; setManagedFuelSlip(null); openFuelSlipReview(slip); }}><i className={`${umbrellaStyles.manageMenuIconTile} ${umbrellaStyles.manageMenuEditIcon}`} aria-hidden="true"><svg className={umbrellaStyles.manageMenuIconGlyph} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m16 3 5 5M4 20l4-1L20 7a2.1 2.1 0 0 0-3-3L5 16l-1 4Z" /></svg></i><span><strong>{fuelSlipNeedsReview(managedFuelSlip) ? 'Review / complete' : 'Edit'}</strong><small className={umbrellaStyles.menuOptionSubtitle}>Check and update slip details.</small></span></button>}
               {<button type="button" className={`${registerStyles.optionActionButton} ${registerStyles.optionDangerButton} ${umbrellaStyles.manageMenuAction}`} onClick={() => { const trigger = fuelSlipManagerChildTriggerRef.current; const slip = managedFuelSlip; setManagedFuelSlip(null); openFuelSlipDeleteConfirm(slip); fuelSlipManagerChildTriggerRef.current = trigger; }}><i className={`${umbrellaStyles.manageMenuIconTile} ${umbrellaStyles.manageMenuRemoveIcon}`} aria-hidden="true"><svg className={umbrellaStyles.manageMenuIconGlyph} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7" /></svg></i><span><strong>Void</strong><small className={umbrellaStyles.menuOptionSubtitle}>Void this fuel slip.</small></span></button>}
-                </div>
+                </WholeRowGrid>
               </div>
             </div>
           </section>

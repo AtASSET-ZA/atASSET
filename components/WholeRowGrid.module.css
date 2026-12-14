@@ -1,0 +1,18 @@
+.menu { grid-auto-rows: 1fr; }
+.menu > * { scroll-snap-align: start; }
+
+/* When the entire dialog normally scrolls, keep its heading and controls
+   visible and scroll just the buttons. Leave room for the focus outline. */
+.menu.menu.menu.menu.menu[data-scroll-rows] {
+  box-sizing: border-box;
+  flex: none;
+  max-height: var(--menu-height) !important;
+  grid-auto-rows: var(--menu-row) !important;
+  overflow-y: auto !important;
+  overscroll-behavior: contain;
+  scroll-snap-type: y mandatory;
+  scroll-padding-block: var(--menu-inset);
+  padding-block: var(--menu-inset) !important;
+  padding-inline: .4rem !important;
+  scrollbar-gutter: stable;
+}

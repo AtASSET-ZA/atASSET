@@ -12,7 +12,8 @@ test("manage and delete offer the standard searchable register picker", () => {
   assert.match(client, /selectedAssets\.some\(\(asset\) => asset\.registerId !== register\.id\)/);
   assert.match(client, /searchText: registerExportSearchText\(register\)/);
   assert.match(picker, /type="search"/);
-  assert.match(picker, /visible\.map\(option=><RegisterPickerRow/);
+  assert.match(picker, /pageOptions=valuationFlow \? visible\.slice\(currentPage\*pageSize,\(currentPage\+1\)\*pageSize\) : visible/);
+  assert.match(picker, /pageOptions\.map\(option=><RegisterPickerRow/);
   assert.match(client, /onCreate=\{createRegister\}/);
 });
 

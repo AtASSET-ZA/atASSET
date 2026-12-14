@@ -1,4 +1,5 @@
 'use client';
+import WholeRowGrid from '../../components/WholeRowGrid';
 import AssetChooseIcon from '../../components/AssetChooseIcon';
 import AssetSerialNumber from '../../components/AssetSerialNumber';
 import AssetPickerDetail from '../../components/AssetPickerDetail';
@@ -280,7 +281,7 @@ export function ManageFuelStorageChoiceModal({ storage, fuelTypeLabel, onClose, 
           <button type="button" className={`${styles.closeButton} ${styles.accountFuelClose} ${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`} onClick={onClose} aria-label="Close storage options" data-modal-close="true"><span aria-hidden="true">×</span></button>
         </div>
         <div className={styles.modalDivider} />
-        <div className={styles.sourceChoiceGrid}>
+        <WholeRowGrid className={styles.sourceChoiceGrid}>
           <button type="button" className={`${styles.sourceChoiceOption} ${styles.manageChoiceOption}`} onClick={onManage}>
             <span className={styles.choiceGraphic}><GearIcon /></span>
             <span className={styles.choiceTitleBlock}><strong>Tank details</strong><small>Edit settings and alerts.</small></span>
@@ -297,7 +298,7 @@ export function ManageFuelStorageChoiceModal({ storage, fuelTypeLabel, onClose, 
             <span className={styles.choiceGraphic}><IconBase><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4" /></IconBase></span>
             <span className={styles.choiceTitleBlock}><strong>Download report</strong><small>Export fuel records.</small></span>
           </button>
-        </div>
+        </WholeRowGrid>
         <div className={styles.modalFooter}><button type="button" className={styles.secondaryButton} onClick={onClose}>Cancel</button></div>
       </div>
     </div>

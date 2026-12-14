@@ -291,9 +291,7 @@ h3:has(+ .overviewHeader > .taskHeader),
 .financeFields > button { align-self: center; justify-self: start; }
 
 .financeOverview { display: grid; gap: .7rem; min-width: 0; }
-.financeTiles > *, .paperworkGrid > * { scroll-snap-align: start; }
 .financeTiles, .paperworkGrid.paperworkGrid.paperworkGrid.paperworkGrid {
-  grid-auto-rows: 1fr;
   /* Use the rendered card width even when the standard website canvas is scaled down. */
   --paperwork-card-width: max(28rem, calc(28rem / var(--website-scale, 1)));
   display: grid;

@@ -1,0 +1,102 @@
+'use client';
+
+import {useLayoutEffect, useRef, type HTMLAttributes} from 'react';
+import styles from './WholeRowGrid.module.css';
+
+export default function WholeRowGrid({className, ...props}: HTMLAttributes<HTMLDivElement>) {
+  const ref = useWholeMenuRows();
+  return <div {...props} ref={ref} className={`${className || ''} ${styles.menu}`} />;
+}
+
+// Keep the dialog's native scroll area and fixed footer. Measure in layout pixels
+// so browser zoom and the website canvas scale don't change the row count twice.
+export function useWholeMenuRows(enabled = true) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const grid = ref.current;
+    const dialog = grid?.closest<HTMLElement>('[role="dialog"],dialog');
+    if (!enabled || !grid || !dialog) return;
+    const content = Array.from(dialog.children).find(child => child.contains(grid));
+    if (!(content instanceof HTMLElement)) return;
+    // Some menus scroll inside a fixed header/footer, others scroll the
+    // entire dialog. Also support grids with their own scroll area.
+    const scrolls = (el: HTMLElement) => ['auto','scroll'].includes(getComputedStyle(el).overflowY);
+    const body = scrolls(grid) ? grid : scrolls(content) ? content : dialog;
+    const scrollGrid = body === grid || body === dialog;
+
+    const properties = ['max-height', 'scroll-padding-block', 'scroll-snap-type', 'margin-block'];
+    const original = properties.map(key => [key, body.style.getPropertyValue(key), body.style.getPropertyPriority(key)]);
+    const reset = () => {
+      grid.removeAttribute('data-scroll-rows');
+      for (const name of ['--menu-height','--menu-row','--menu-inset','margin-block']) grid.style.removeProperty(name);
+      original.forEach(([key, value, priority]) => body.style.setProperty(key, value, priority));
+    };
+    const measure = () => {
+      const scroller = scrollGrid ? grid : body;
+      const position = scroller.scrollTop;
+      reset();
+      const available = body.clientHeight;
+      const total = body.scrollHeight;
+      if (total <= available + 1 || !grid.offsetHeight || grid.nextElementSibling?.matches('[role="alert"]')) return;
+      const layout = getComputedStyle(grid);
+      if (layout.display !== 'grid') return;
+      const gap = parseFloat(layout.rowGap);
+      const first = grid.firstElementChild;
+      if (!(first instanceof HTMLElement) || !first.offsetHeight || !Number.isFinite(gap)) return;
+      const tracks = layout.gridTemplateRows.split(' ').map(parseFloat);
+      if (tracks.length < 2 || !tracks.every(Number.isFinite)) return;
+      const step = Math.max(...tracks) + gap;
+
+      if (scrollGrid) {
+        // Reserve the space occupied by search, warnings, header and footer.
+        // Equal tracks stay at their natural size even with a height limit.
+        const inset = Math.min(6, gap / 2);
+        const room = body === grid ? available : grid.offsetHeight - (total - available);
+        const count = Math.floor((room + gap - 2 * inset) / step);
+        if (count < 1) return;
+        grid.style.setProperty('--menu-row', (step - gap) + 'px');
+        grid.style.setProperty('--menu-inset', inset + 'px');
+        grid.style.setProperty('--menu-height', Math.round(count * step - gap + 2 * inset) + 'px');
+        grid.setAttribute('data-scroll-rows', '');
+        grid.scrollTop = position;
+        return;
+      }
+
+      const hidden = Math.ceil((total - available - 0.5) / step);
+      if (hidden >= tracks.length) return;
+      const scale = grid.getBoundingClientRect().height / grid.offsetHeight;
+      if (!scale) return;
+      const top = Math.round((grid.getBoundingClientRect().top - body.getBoundingClientRect().top) / scale + body.scrollTop);
+      const bottom = total - grid.offsetHeight - top;
+      // Keep extra content (e.g. a validation message) reachable without snapping.
+      if (top < 0 || bottom < 0 || top > step / 2 || bottom > step / 2) return;
+      // Move excess padding outside the scrollport so adjacent rows cannot
+      // peek through the gap, without clipping the scrollbar or focus outline.
+      const inset = Math.min(top, bottom, gap / 2);
+      body.style.setProperty('margin-block', `${top - inset}px ${bottom - inset}px`, 'important');
+      grid.style.marginBlock = `${inset - top}px ${inset - bottom}px`;
+      const height = grid.offsetHeight - hidden * step + 2 * inset;
+      body.style.setProperty('max-height', Math.round(height + body.offsetHeight - body.clientHeight) + 'px', 'important');
+      body.style.scrollPaddingBlock = inset + 'px';
+      body.style.scrollSnapType = 'y mandatory';
+      body.scrollTop = position;
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(grid);
+    const changes = new MutationObserver(measure);
+    changes.observe(content, {childList: true, subtree: true, characterData: true});
+    for (const child of dialog.children) if (child !== content) observer.observe(child);
+    if (dialog.parentElement) observer.observe(dialog.parentElement);
+    window.addEventListener('resize', measure);
+    window.visualViewport?.addEventListener('resize', measure);
+    return () => {
+      observer.disconnect();
+      changes.disconnect();
+      window.removeEventListener('resize', measure);
+      window.visualViewport?.removeEventListener('resize', measure);
+      reset();
+    };
+  }, [enabled]);
+  return ref;
+}

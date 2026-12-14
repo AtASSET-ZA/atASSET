@@ -7,7 +7,9 @@ import type { ModalSelectOption } from '../AssetModalSelect';
 import cards from '../../app/my-invoices/cost-categories.module.css';
 import AssetOptionIcon from './AssetOptionIcon';
 import { useDialogPageSize } from './useDialogPageSize';
-import { PaperworkCardContext, useWholePaperworkRows } from './paperworkCardLayout';
+import {useWholeMenuRows} from '../WholeRowGrid';
+import rowStyles from '../WholeRowGrid.module.css';
+import { PaperworkCardContext } from './paperworkCardLayout';
 import actionStyles from './RegisterActionButton.module.css';
 import layout from '../AssetPaperworkFields.module.css';
 import field from '../AssetDetailChoiceField.module.css';
@@ -71,8 +73,8 @@ export function AssetChoiceDialog<T extends string>({ title, groupLabel = title,
   renderOptionAction?: (option: ModalSelectOption<T>) => ReactNode;
 }) {
   const paperwork = useContext(PaperworkCardContext);
-  const paperworkGrid = useWholePaperworkRows(paperwork);
   const paged = !paperwork && Boolean(singleLine);
+  const menu = useWholeMenuRows(!paged);
   const {ref, size} = useDialogPageSize(paged, 78, subtitle ? 260 : 216, 5, 273);
   const [first, setFirst] = useState(() => Math.max(0, options.findIndex(option => option.value === value)));
   const pageSize = paged ? size : Math.max(1, options.length);
@@ -82,7 +84,7 @@ export function AssetChoiceDialog<T extends string>({ title, groupLabel = title,
   return createPortal(<LeadActionDialog title={title} assetTitle={subtitle} busy={busy} className={`${cards.categoryDialog} ${styles.dialog} ${paged ? styles.financeChoices : ''} ${confirmAction ? styles.confirmChoice : ''}`}
       closeLabel={`Close ${title} choices`} onClose={onClose}
       footer={<>{beforeBackAction}<button type="button" className={styles.back} disabled={busy} onClick={onBack}>Back</button>{confirmAction}</>}>
-      <div ref={paperwork ? paperworkGrid : ref} className={`${cards.cards} ${styles.grid} ${paperwork ? layout.paperworkGrid : ''}`} role="group" aria-label={groupLabel}>
+      <div ref={paged ? ref : menu} className={`${paged ? '' : rowStyles.menu} ${cards.cards} ${styles.grid} ${paperwork ? layout.paperworkGrid : ''}`} role="group" aria-label={groupLabel}>
         {options.slice(start, start + pageSize).map((option, index) => {
           const action = renderOptionAction?.(option);
           const selected = selectedValues ? selectedValues.includes(option.value) : value === option.value;

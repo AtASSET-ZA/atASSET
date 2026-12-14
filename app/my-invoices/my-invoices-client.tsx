@@ -1,4 +1,5 @@
 'use client';
+import WholeRowGrid from '../../components/WholeRowGrid';
 import PricingVatToggle from '../../components/PricingVatToggle';
 import { BudgetChoiceIcon, IconBase, ChevronDownIcon, ManageCostIcon, LinkedAssetIcon, ReportFileIcon } from './LedgerIcons';
 import { costCategories, costCategory, categorySummary, appendReportCategories } from '../../lib/cost-categories';
@@ -3421,7 +3422,7 @@ export default function MyInvoicesClient({
             <div className={styles.modalDivider} />
 
             {budgetManagerView === 'choice' ? (
-            <div className={styles.sourceChoiceGrid}>
+            <WholeRowGrid className={styles.sourceChoiceGrid}>
                 <button type="button" className={`${styles.sourceChoiceOption} ${styles.costChoiceOption}`} onClick={openCreateBudget} disabled={budgetsLoading || Boolean(budgetLoadError)} data-budget-trigger="add">
                   <span className={styles.choiceGraphic} aria-hidden="true"><span className={styles.plusMark}>+</span></span>
                   <span className={styles.choiceTitleBlock}>
@@ -3440,7 +3441,7 @@ export default function MyInvoicesClient({
                 </button>
                 {budgetsLoading ? <p role="status">Loading budgets...</p> : null}
                 {budgetLoadError ? <p role="alert">Budgets could not be loaded. Open Manage budgets to try again.</p> : null}
-              </div>
+              </WholeRowGrid>
             ) : (
             <div className={`${styles.formModalScrollBody} ${styles.budgetManagerBody}`}>
               <section className={`${styles.budgetSection} ${styles.budgetManagerSection}`} aria-label="Spending budget overview">
@@ -3992,7 +3993,7 @@ export default function MyInvoicesClient({
               </div>
               <button type="button" onClick={changingCategory ? returnToCostForm : finishModal} aria-label="Close cost categories" data-modal-close="true">×</button>
             </header>
-            <div className={categoryStyles.cards}>
+            <WholeRowGrid className={categoryStyles.cards}>
               {(changingCategory ? costCategories : categoryOptions).map(category => (
                 <button key={category.value} type="button" className={categoryStyles.card} data-category={category.value} aria-pressed={changingCategory ? category.value === selectedCategory : undefined} onClick={() => chooseCostCategory(category.value)}>
                   <span className={changingCategory && category.value === selectedCategory ? categoryStyles.selectionCheck : categoryStyles.icon} aria-hidden="true">
@@ -4004,7 +4005,7 @@ export default function MyInvoicesClient({
                   </span>
                 </button>
               ))}
-            </div>
+            </WholeRowGrid>
             <footer data-download-footer="true"><button type="button" onClick={changingCategory ? returnToCostForm : closeModal}>{recurringBudget ? 'Cancel' : 'Back'}</button></footer>
           </section>
         </div>
@@ -4918,7 +4919,7 @@ export default function MyInvoicesClient({
             </header>
             <div className={`${registerStyles.modalScrollBody} ${registerStyles.optionsScrollBody} ${umbrellaStyles.manageMenuBody}`}>
               <div className={`${registerStyles.optionsContent} ${umbrellaStyles.manageMenuContent}`}>
-                <div className={`${registerStyles.optionsGrid} ${registerStyles.assetOptionsGrid} ${umbrellaStyles.manageMenuGrid}`}>
+                <WholeRowGrid className={`${registerStyles.optionsGrid} ${registerStyles.assetOptionsGrid} ${umbrellaStyles.manageMenuGrid}`}>
               <button type="button" className={`${registerStyles.optionActionButton} ${registerStyles.optionFeaturedButton} ${umbrellaStyles.manageMenuAction}`} onClick={() => beginCostAssetChoice(managedInvoice)}><i className={`${umbrellaStyles.manageMenuIconTile} ${umbrellaStyles.manageMenuEditIcon}`} aria-hidden="true"><svg className={umbrellaStyles.manageMenuIconGlyph} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m16 3 5 5M4 20l4-1L20 7a2.1 2.1 0 0 0-3-3L5 16l-1 4Z" /></svg></i><span><strong>Edit cost</strong><small className={umbrellaStyles.menuOptionSubtitle}>Update the cost details.</small></span></button>
               <button type="button" className={`${registerStyles.optionActionButton} ${umbrellaStyles.manageMenuAction} ${umbrellaStyles.manageMenuReport}`} onClick={() => {
                 if (!desktop.allow('exportCosts')) return;
@@ -4929,7 +4930,7 @@ export default function MyInvoicesClient({
                 <span><strong>Download cost</strong><small className={umbrellaStyles.menuOptionSubtitle}>Export this cost record.</small></span>
               </button>
               <button type="button" className={`${registerStyles.optionActionButton} ${registerStyles.optionDangerButton} ${umbrellaStyles.manageMenuAction}`} onClick={() => { setManagedInvoice(null); openDeleteInvoiceDialog(managedInvoice); }}><i className={`${umbrellaStyles.manageMenuIconTile} ${umbrellaStyles.manageMenuRemoveIcon}`} aria-hidden="true"><svg className={umbrellaStyles.manageMenuIconGlyph} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7" /></svg></i><span><strong>{dealerMode ? 'Remove cost' : 'Delete cost'}</strong><small className={umbrellaStyles.menuOptionSubtitle}>Remove this cost record.</small></span></button>
-                </div>
+                </WholeRowGrid>
               </div>
             </div>
           </div>

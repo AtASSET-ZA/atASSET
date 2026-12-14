@@ -10,10 +10,10 @@ test('Desktop quick clear safely records unknown completion details', () => {
   const desktopClient = source('app/maintenance/maintenance-client.tsx');
   const completionRoute = source('app/api/maintenance/[maintenanceId]/complete/route.ts');
 
-  assert.match(desktopClient, /type QuickClearStep = 'confirm' \| 'completion'/);
-  assert.match(desktopClient, /Was it completed\?/);
+  assert.match(desktopClient, /modalMode === 'quick-clear' && recordPendingQuickClear/);
+  assert.match(desktopClient, /confirmedComplete: true/);
   assert.match(desktopClient, /quickComplete: true/);
-  assert.match(desktopClient, /Yes saves a basic completed record\. <strong>Not sure<\/strong> leaves it open/);
+  assert.match(desktopClient, /continueSchedule: scheduleNext/);
   assert.match(completionRoute, /body\.quickComplete === true/);
   assert.match(completionRoute, /unknownMaintenanceCompletionNote\(scheduled\.maintenanceType\)/);
   assert.match(completionRoute, /completedBy: completedByFallback/);
@@ -40,7 +40,7 @@ test('Desktop maintenance keeps quick clear in Manage and exposes expandable det
   const styles = source('app/maintenance/page.module.css');
   const refinements = styles.slice(styles.indexOf('/* Desktop maintenance cards and quick-clear spacing. */'));
 
-  assert.match(desktopClient, /Clear this \{typeLabel\(recordPendingQuickClear\.maintenanceType\)\.toLowerCase\(\)\}\?/);
+  assert.match(desktopClient, /Mark \{typeLabel\(recordPendingQuickClear\.maintenanceType\)\.toLowerCase\(\)\} as complete\?/);
   assert.match(desktopClient, /aria-expanded=\{expanded\} aria-controls=\{detailsId\}/);
   assert.match(desktopClient, /setManagedRecord\(null\); openQuickClear\(managedRecord\)/);
   assert.match(desktopClient, /managedRecord\.status === 'upcoming'/);

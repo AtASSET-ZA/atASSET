@@ -1,5 +1,6 @@
 'use client';
 
+import WholeRowGrid from '../../../components/WholeRowGrid';
 import DateInput from '../../../components/DateInput';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { Allocation } from '../../../lib/accounting-allocations';
@@ -106,11 +107,11 @@ export default function AllocationCards({rows, assets, status, money, dateLabel,
         <button className={`${account.modalCloseButton} ${account.passwordModalCloseButton}`} data-modal-close="true" disabled={busy} onClick={()=>setItem(null)} aria-label="Close">×</button>
       </header>
       <div className={`${options.modalScrollBody} ${options.optionsScrollBody} ${manage.manageMenuBody}`}>
-        {step==='manage' ? <div className={`${options.optionsContent} ${manage.manageMenuContent}`}><div className={`${options.optionsGrid} ${options.assetOptionsGrid} ${manage.manageMenuGrid}`}>
+        {step==='manage' ? <div className={`${options.optionsContent} ${manage.manageMenuContent}`}><WholeRowGrid className={`${options.optionsGrid} ${options.assetOptionsGrid} ${manage.manageMenuGrid}`}>
           {choices.map(c=><button key={c.step} className={`${options.optionActionButton} ${c.step==='delete'?options.optionDangerButton:options.optionFeaturedButton} ${manage.manageMenuAction}`} onClick={()=>setStep(c.step)}>
             <i className={`${manage.manageMenuIconTile} ${c.step==='delete'?manage.manageMenuRemoveIcon:manage.manageMenuEditIcon}`}><IconBase className={manage.manageMenuIconGlyph}>{c.step==='allocate' ? <path d="M3 7h6l2 2h10v12H3z M13 4h8m-3-3 3 3-3 3"/> : c.step==='edit' ? <path d="m16 3 5 5M4 20l4-1L20 7a2.1 2.1 0 0 0-3-3L5 16l-1 4Z"/> : <path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/>}</IconBase></i><span><strong>{c.label}</strong><small className={manage.menuOptionSubtitle}>{c.sub}</small></span>
           </button>)}
-        </div></div> : <form onSubmit={submit} className={styles.invoiceFormCard}>
+        </WholeRowGrid></div> : <form onSubmit={submit} className={styles.invoiceFormCard}>
           {step==='allocate' && <><label className={styles.pickerToolbar}>Search assets<input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Asset name or serial number"/></label>
             <div className={styles.assetList}>{matchingAssets.map(a=><button type="button" className={styles.assetRow} aria-pressed={asset===a.id} key={a.id} onClick={()=>setAsset(a.id)}><span className={styles.assetInfo}><strong>{a.title}</strong><small>{[a.serialNumber,a.meta].filter(Boolean).join(' · ')}</small></span>{asset===a.id?'✓':''}</button>)}
               {!matchingAssets.length && <p>No matching assets.</p>}</div>

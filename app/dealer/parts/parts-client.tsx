@@ -1,4 +1,5 @@
 "use client";
+import WholeRowGrid from '../../../components/WholeRowGrid';
 import PricingVatToggle from '../../../components/PricingVatToggle';
 import { PageHelpHeading } from '../../../components/PageHelp';
 
@@ -907,7 +908,7 @@ export default function PartsClient({
             onClose={close}
             busy={busy}
           >
-            <div className={styles.manageGrid}>
+            <WholeRowGrid className={styles.manageGrid}>
               <button onClick={() => setModal("rename")}>
                 <Icon kind="edit" />
                 <span>
@@ -985,7 +986,7 @@ export default function PartsClient({
                   <small>Delete list and shared access.</small>
                 </span>
               </button>
-            </div>
+            </WholeRowGrid>
             {feedback}
           </Modal>
         )}
@@ -1298,12 +1299,12 @@ export default function PartsClient({
         {modal === "download" && <Modal title="Download parts" onClose={close} busy={busy} download>
           <div data-download-body="true">
             <label className={styles.downloadName}>PARTS LIST / REPORT NAME<input maxLength={150} value={reportName} disabled={busy} onChange={e=>setReportName(e.target.value)} /></label>
-            <div data-download-grid="true" aria-label="Parts download format">
+            <WholeRowGrid data-download-grid="true" aria-label="Parts download format">
               {(["pdf", "xlsx"] as const).map(format=><button key={format} type="button" data-download-option="true" aria-pressed={downloadFormat === format} disabled={busy} onClick={()=>setDownloadFormat(format)}>
                 <span data-download-icon="true"><img src={format === "pdf" ? "/brand/pdf.png" : "/brand/sheet.png"} alt="" /></span>
                 <span data-download-copy="true"><strong>{format === "pdf" ? "PDF report" : "XLSX workbook"}</strong><small>{format === "pdf" ? "Printable parts stock list." : "Parts records in Excel."}</small></span>
               </button>)}
-            </div>
+            </WholeRowGrid>
             <p className={styles.downloadScope}>{search.trim() ? `Matching parts for “${search.trim()}”` : "Complete parts list"} · {displayVatIncluded ? "Incl. VAT" : "Excl. VAT"}</p>
           </div>
           {feedback}

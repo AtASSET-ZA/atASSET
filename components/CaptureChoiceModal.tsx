@@ -1,5 +1,6 @@
 'use client';
 
+import WholeRowGrid from './WholeRowGrid';
 import { useId } from 'react';
 import { useLeadDialog } from './leads/useLeadDialog';
 import choice from '../app/maintenance/page.module.css';
@@ -52,7 +53,7 @@ export default function CaptureChoiceModal({ kind, title, subtitle, onManual, on
         </header>
         <div className={choice.modalDivider} />
         <div className={choice.maintenanceChoiceBody}>
-          <div className={`${choice.maintenanceChoiceGrid} ${styles.cards}`}>
+          <WholeRowGrid className={`${choice.maintenanceChoiceGrid} ${styles.cards}`}>
             <button type="button" className={choice.maintenanceChoiceCard} onClick={onManual}>
               <CaptureIcon type="manual" />
               <strong>{cost ? 'Enter cost manually' : 'Enter slip manually'}</strong>
@@ -68,7 +69,7 @@ export default function CaptureChoiceModal({ kind, title, subtitle, onManual, on
               <strong>Automatic upload</strong>
               <small>{cost ? 'Upload a photo or PDF for capture within 24 hours.' : 'atASSET captures and allocates your slip within 24 hours.'}</small>
             </button>
-          </div>
+          </WholeRowGrid>
         </div>
         <footer className={choice.modalFooter}>
           {onBack && <button type="button" className={choice.secondaryButton} onClick={onBack}>{backLabel}</button>}

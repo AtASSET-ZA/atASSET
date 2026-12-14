@@ -1,4 +1,5 @@
 'use client';
+import WholeRowGrid from './WholeRowGrid';
 import AssetChooseIcon from './AssetChooseIcon';
 import AssetPickerDetail from './AssetPickerDetail';
 
@@ -87,11 +88,11 @@ export default function ReportDownloadFlow({ pdfOnly = false, costStep, formatOp
     }}>
       <header data-download-header="true" data-asset-choice-header={step === 'asset' ? 'true' : undefined}><div><h2 id={titleId} ref={heading} tabIndex={-1}>{step === 'scope' ? title : step === 'asset' ? `Choose asset for ${title.replace(/ reports$/i, '').toLowerCase()}` : step === 'timeline' ? budgetPeriods ? 'Budget report options' : 'Choose report timeline' : selectedAsset?.title || title}</h2><p>{step === 'scope' ? 'Choose the records to include.' : step === 'asset' ? 'Choose a saved asset.' : step === 'format' && selectedAsset?.meta ? selectedAsset.meta : `${selectedAsset?.title || allLabel} · ${periodLabel}`}</p></div><button type="button" disabled={busy} onClick={costStep ? onClose : back} aria-label="Close download" data-modal-close="true"><span aria-hidden="true">×</span></button></header>
       <div className={step === 'asset' ? picker.contents : styles.body} data-download-body={step !== 'asset' ? 'true' : undefined}>
-        {step === 'scope' ? <div data-download-grid="true">
+        {step === 'scope' ? <WholeRowGrid data-download-grid="true">
           <button type="button" data-download-option="true" onClick={() => { setSelection(s=>({...s,assetId:'all',fields:Object.fromEntries(fields.map(field=>[field.key,field.initial]))})); setStep(costStep ? 'costs' : 'timeline'); }}><span data-download-icon="true"><ScopeIcon /></span><span data-download-copy="true"><strong>{allLabel}</strong><small>All records in your chosen period.</small></span></button>
           <button type="button" data-download-option="true" onClick={() => setStep('asset')}><span data-download-icon="true"><ScopeIcon kind="asset" /></span><span data-download-copy="true"><strong>Specific asset</strong><small>One asset’s records.</small></span></button>
           {scopes.map(scope => <button type="button" key={scope.value} data-download-option="true" onClick={() => {setSelection(s=>({...s,assetId:'all',fields:{...s.fields,[scope.field]:scope.value}}));setStep('timeline');}}><span data-download-icon="true"><ScopeIcon kind={scope.value} /></span><span data-download-copy="true"><strong>{scope.label}</strong><small>{scope.description}</small></span></button>)}
-        </div> : step === 'asset' ? <>
+        </WholeRowGrid> : step === 'asset' ? <>
           <div data-asset-choice-toolbar="true">
             <input aria-label="Search saved assets" placeholder="Search assets..." value={search} onChange={event=>setSearch(event.target.value)} />
             <button type="button" className={picker.secondary} onClick={()=>setSearch('')}>Clear</button>
@@ -109,7 +110,7 @@ export default function ReportDownloadFlow({ pdfOnly = false, costStep, formatOp
         </div> : <>
           {formatOptions?.(selection)}
           <div className={styles.formatHeading}><strong>Choose export format</strong><span>{pdfOnly ? 'Download the printable PDF report.' : 'Choose PDF or Excel.'}</span></div>
-          <div data-download-grid="true" aria-label="Report format">{(pdfOnly ? ['pdf'] as const : ['pdf','xlsx'] as const).map(format=><button key={format} type="button" disabled={busy} data-download-option="true" aria-pressed={selection.format === format} onClick={()=>instantDownload ? void submit(format) : setSelection(s=>({...s,format}))}><span data-download-icon="true"><img src={format === 'pdf' ? '/brand/pdf.png' : '/brand/sheet.png'} alt="" /></span><span data-download-copy="true"><strong>{format === 'pdf' ? 'PDF report' : 'XLSX workbook'}</strong><small>{format === 'pdf' ? 'Printable asset report.' : 'Selected records in Excel.'}</small></span></button>)}</div>
+          <WholeRowGrid data-download-grid="true" aria-label="Report format">{(pdfOnly ? ['pdf'] as const : ['pdf','xlsx'] as const).map(format=><button key={format} type="button" disabled={busy} data-download-option="true" aria-pressed={selection.format === format} onClick={()=>instantDownload ? void submit(format) : setSelection(s=>({...s,format}))}><span data-download-icon="true"><img src={format === 'pdf' ? '/brand/pdf.png' : '/brand/sheet.png'} alt="" /></span><span data-download-copy="true"><strong>{format === 'pdf' ? 'PDF report' : 'XLSX workbook'}</strong><small>{format === 'pdf' ? 'Printable asset report.' : 'Selected records in Excel.'}</small></span></button>)}</WholeRowGrid>
         </>}
         {busy ? <p role="status">Preparing report…</p> : null}{error ? <p role="alert" className={styles.error}>{error}</p> : null}
       </div>

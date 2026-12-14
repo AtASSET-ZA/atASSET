@@ -50,7 +50,7 @@ add('app/business/join/business-signup');
 const react=fs.readFileSync(path.join(path.dirname(require.resolve('react/package.json')),'umd/react.production.min.js'),'utf8');
 const reactDOM=fs.readFileSync(path.join(path.dirname(require.resolve('react-dom/package.json')),'umd/react-dom.production.min.js'),'utf8');
 const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
- 'function require(name){if(name==="react")return React;if(name==="next/dynamic")return ()=>()=>null;if(name==="react-dom")return ReactDOM;if(name==="next/link")return ({prefetch,...props})=>React.createElement("a",props);if(name==="next/navigation")return {useRouter:()=>({prefetch:()=>{},refresh:()=>{},push:()=>{}}),usePathname:()=>"/admin"};if(name==="react/jsx-runtime")return {jsx:(type,props,key)=>React.createElement(type,{...props,key}),jsxs:(type,props,key)=>React.createElement(type,{...props,key}),Fragment:React.Fragment};if(cache[name])return cache[name].exports;const module={exports:{}};cache[name]=module;if(!sources[name])throw Error("Missing module "+name);new Function("require","module","exports",sources[name])(require,module,module.exports);return module.exports;}';
+ 'function require(name){if(name==="react")return React;if(name==="next/image")return "img";if(name==="next/dynamic")return load=>{if(!String(load).includes("documents-client"))return ()=>null;const Component=React.lazy(()=>load().then(value=>({default:value})));return props=>React.createElement(React.Suspense,{fallback:null},React.createElement(Component,props));};if(name==="react-dom")return ReactDOM;if(name==="next/link")return ({prefetch,...props})=>React.createElement("a",props);if(name==="next/navigation")return {useRouter:()=>({prefetch:()=>{},refresh:()=>{},push:()=>{}}),usePathname:()=>"/admin"};if(name==="react/jsx-runtime")return {jsx:(type,props,key)=>React.createElement(type,{...props,key}),jsxs:(type,props,key)=>React.createElement(type,{...props,key}),Fragment:React.Fragment};if(cache[name])return cache[name].exports;const module={exports:{}};cache[name]=module;if(!sources[name])throw Error("Missing module "+name);new Function("require","module","exports",sources[name])(require,module,module.exports);return module.exports;}';
 
 
 (async()=>{
@@ -107,7 +107,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.screenshot({path:'/tmp/shared-live-maintenance-report.png'});await page.keyboard.press('Escape');
  await click('Cost of Ownership');await page.waitForFunction(()=>document.body.textContent.includes('PDF'));await page.keyboard.press('Escape');
  await page.click('[data-manage-action=maintenance]');await click('Schedule maintenance');await page.waitForFunction(()=>document.body.textContent.includes('Select maintenance type'));assert(await page.$eval('[role=dialog] h2',node=>{const r=node.getBoundingClientRect();return node.contains(document.elementFromPoint(r.x+5,r.y+5));}),'Schedule must be above Manage');await page.screenshot({path:'/tmp/shared-live-schedule.png'});await page.keyboard.press('Escape');await page.waitForSelector('[data-manage-action=maintenanceSchedules]');await page.keyboard.press('Escape');
- await click('Log problems');await click('Logged problems');await page.waitForFunction(()=>document.body.textContent.includes('No logged problems.'));await page.keyboard.press('Escape');
+ await click('Log problems');await click('Logged problems');await page.waitForFunction(()=>document.body.textContent.includes('No problems logged'));await page.keyboard.press('Escape');
  await page.evaluate(p=>window.renderFixture({...p,permissions:{reports:true,allReports:true,maintenanceReports:true,costOfOwnership:true,serialNumber:false,replacementPrice:false,documents:false}}),props);
  await page.waitForFunction(()=>!document.body.textContent.includes('Update asset details'));await click('Reports');
  await page.waitForFunction(()=>document.body.textContent.includes('Shared reports · latest asset information'));
@@ -116,51 +116,56 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  assert(!await page.evaluate(()=>document.body.textContent.includes('Choose report timeline')));await page.keyboard.press('Escape');
  await page.setViewport({width:1440,height:900});
  await page.addScriptTag({content:'window.fixtureRoot.render(React.createElement(require("components/business-network/BusinessListingInvite").default,{sendLink:true,assetIds:["10000000-0000-4000-8000-000000000001"],reportAssets:[{id:"10000000-0000-4000-8000-000000000001",title:"2023 Toyota Hilux"}]}));'});
- await page.waitForSelector('[data-asset-link-dialog]');
- await page.screenshot({path:'/tmp/asset-link-access-choice.png'});
- await click('View only');await page.waitForSelector('dialog[open] [data-share-consent]');
- assert.equal(await page.$('[aria-label="Selected link access"]'),null,'The repeated access summary is removed');
- assert.equal(await page.evaluate(()=>window.requests.filter(request=>String(request.url).includes('/api/asset-share-links/leads')).length),0,'Choosing access must not create a link');
+ await page.waitForSelector('button[data-tone="insurance"]');
+ await page.click('button[data-tone="insurance"]');
+ await page.waitForSelector('button[aria-label="View only"]');
+ assert.match(await page.$eval('[data-asset-link-dialog]',el=>el.textContent),/2023 Toyota Hilux/);
+ await page.click('button[aria-label="View only"]');
+ await page.waitForSelector('[data-link-password-choices]');
+ await click('Back');
+ await page.waitForSelector('button[aria-label="Allow updating"]');
+ await page.click('button[aria-label="Allow updating"]');
+ await page.waitForSelector('[data-link-password-choices]');
+ await click('No password');
+ await click('Continue');
+ await page.waitForSelector('dialog textarea');
+ await click('Continue');
+ await page.waitForSelector('dialog[open] [data-share-consent]');
+ assert.equal(await page.evaluate(()=>window.requests.filter(request=>String(request.url).includes('/api/asset-share-links/leads')).length),0,'No link before consent');
+ assert.match(await page.$eval('dialog[open]',el=>el.textContent),/Before you share/);
  await page.screenshot({path:'/tmp/asset-link-access-review.png'});
- await click('Back');await page.waitForSelector('[data-access-start]');await click('Choose permissions');
- const box=await page.$eval('[data-asset-link-dialog]',node=>({width:node.getBoundingClientRect().width,x:node.getBoundingClientRect().x,scrollHeight:node.scrollHeight,height:node.clientHeight,text:node.textContent}));
- assert.equal(Math.round(box.width),1280);assert.equal(Math.round(box.x),80);assert(box.scrollHeight<=box.height+1,'Settings fit without scrolling');
- assert(box.text.includes('Asset link settings'));assert(box.text.includes('2023 Toyota Hilux'));assert(!box.text.includes('Choose what this business/dealer can access'));
- assert.equal(await page.$$eval('[data-asset-link-dialog] input:checked:disabled',nodes=>nodes.length),0,'Report permissions are selectable');
- assert.equal(await page.$$eval('[data-asset-link-dialog] [data-permission-grid] input:checked',nodes=>nodes.length),0,'Permissions start off');
- await page.click('[data-asset-link-dialog] [data-permission-toolbar] input[type=checkbox]');
- assert.equal(await page.$$eval('[data-asset-link-dialog] [data-permission-grid] input:checked',nodes=>nodes.length),15,'Select all enables all settings');
- await page.click('[data-asset-link-dialog] [data-permission-toolbar] input[type=checkbox]');
- assert.ok(await page.$$eval('[data-permission-grid] small',nodes=>nodes.every(node=>node.offsetHeight<=parseFloat(getComputedStyle(node).lineHeight)*2+1 && node.scrollWidth<=node.clientWidth+1)), 'Settings descriptions fit within two lines without clipping');
- assert(!box.text.includes('Attach reports'));
- await page.screenshot({path:'/tmp/asset-link-settings.png'});
- await click('Continue view only');await page.waitForSelector('dialog[open]');
- assert(await page.evaluate(()=>document.querySelector('dialog').textContent.includes('Before you share')));
- // Existing link settings must round-trip the current-value permission.
+ // Exercise the two current access modes and explicit password choices.
  await page.evaluate(()=>{
   window.previousFetch=window.fetch;
-  window.fetch=async(url,options)=>{const body=JSON.parse(options.body);window.savedLink=body;return {ok:true,json:async()=>({permissions:body.permissions})};};
-  window.renderLinkSettings=(permissions)=>window.fixtureRoot.render(React.createElement(require('components/asset-register/ShareLinkSettings').default,{key:JSON.stringify(permissions),token:'a'.repeat(43),subject:'2022 New Holland TT4.90 4WD Openstation',initialPermissions:permissions,onClose:()=>{},onSaved:permissions=>{window.savedPermissions=permissions;}}));
-  window.renderLinkSettings({suggestValue:false});
+  window.fetch=async(url,options)=>{
+   const body=JSON.parse(options.body);
+   window.savedLink={url,method:options.method,body};
+   return Response.json({permissions:{suggestValue:body.assetLinkAccess==='allow-updating'},protected:body.password!==''});
+  };
+  window.renderLinkSettings=key=>window.fixtureRoot.render(React.createElement(require('components/asset-register/ShareLinkSettings').default,{
+    key,token:'a'.repeat(43),subject:'2022 New Holland TT4.90 4WD Openstation',initialProtected:true,
+    onClose:()=>{},onSaved:(permissions,protectedLink)=>{window.savedPermissions={...permissions,protectedLink};}
+  }));
  });
- await page.waitForSelector('[data-access-start]');await click('Choose permissions');
- await page.waitForFunction(()=>document.querySelector('[data-asset-link-dialog]')?.textContent.includes('Save changes'));
- const toggleValue=()=>page.$$eval('[data-permission-grid] label',nodes=>nodes.find(node=>node.querySelector('strong')?.textContent === 'Update current value').click());
- const valueChecked=()=>page.$$eval('[data-permission-grid] label',nodes=>nodes.find(node=>node.querySelector('strong')?.textContent === 'Update current value').querySelector('input').checked);
- await toggleValue(); assert.equal(await valueChecked(),true,'Value permission responds to a card click');
- await click('Save changes');await page.waitForFunction(()=>window.savedPermissions?.suggestValue===true);
- assert.equal(await page.evaluate(()=>window.savedLink.permissions.suggestValue),true);
- await page.evaluate(()=>window.renderLinkSettings(window.savedPermissions));
- await page.waitForSelector('[data-access-start]');await click('Choose permissions');
- await page.waitForSelector('[data-permission-grid]');assert.equal(await page.$('[aria-label="Selected link access"]'),null);assert.equal(await valueChecked(),true,'Saved value permission loads checked');
- const geometry=await page.$$eval('[data-permission-grid] label',nodes=>nodes.map(node=>{const r=node.getBoundingClientRect(),i=node.querySelector('input').getBoundingClientRect();return Math.abs((r.top+r.height/2)-(i.top+i.height/2));}));
- assert(geometry.every(offset=>offset<1),'Checkboxes are vertically centred in each card');
- await page.setViewport({width:1440,height:650});
- const shortLayout=await page.$eval('[data-asset-link-dialog]',node=>({top:node.getBoundingClientRect().top,bottom:node.getBoundingClientRect().bottom}));
- assert(shortLayout.top>=0 && shortLayout.bottom<=650,'Settings stay inside a shorter desktop viewport');
- await page.screenshot({path:'/tmp/asset-link-settings-edit.png'});
+ for (const [access,label,password] of [['allow-updating','Allow updating','Keep current password'],['view-only','View only','Remove password']]) {
+  await page.evaluate(key=>{window.savedPermissions=null;window.renderLinkSettings(key);},access);
+  const button='button[aria-label="'+label+'"]';
+  await page.waitForSelector(button);
+  await page.click(button);
+  await page.waitForSelector('[data-link-password-choices]');
+  await page.setViewport({width:1440,height:650});
+  const box=await page.$eval('[data-asset-link-dialog]',el=>el.getBoundingClientRect().toJSON());
+  assert(box.top>=-1 && box.bottom<=651,'Link settings fit a short desktop');
+  assert(await page.$eval('[data-access-actions] button:last-child',el=>el.disabled),'Require a password choice before saving');
+  await click(password);
+  await click('Save changes');
+  await page.waitForFunction(()=>window.savedPermissions);
+  const [request,result]=await page.evaluate(()=>[window.savedLink,window.savedPermissions]);
+  const keep=password==='Keep current password';
+  assert.deepEqual(request,{url:'/api/asset-share-links/history',method:'PATCH',body:{token:'a'.repeat(43),assetLinkAccess:access,...(keep?{}:{password:''})}});
+  assert.deepEqual(result,{suggestValue:access==='allow-updating',protectedLink:keep});
+ }
  await page.setViewport({width:1440,height:900});
- await toggleValue();await click('Save changes');await page.waitForFunction(()=>window.savedPermissions?.suggestValue===false);
  await page.evaluate(()=>{window.fetch=window.previousFetch;});
  // Owner map uses the same editor, with its real owner wrapper classes.
  await page.evaluate(()=>{
@@ -170,7 +175,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  });
  await page.waitForFunction(()=>document.querySelector('[role="dialog"]')?.textContent.includes('No location saved yet.'));
  const ownerMap=await page.$eval('[role="dialog"]',n=>{const buttons=[...n.querySelectorAll('button')].filter(b=>!b.getAttribute('aria-label')),r=n.getBoundingClientRect();return {width:r.width,scroll:n.scrollHeight>n.clientHeight+1,tops:buttons.map(b=>b.getBoundingClientRect().top)};});
- assert.equal(Math.round(ownerMap.width),1050);assert.equal(ownerMap.scroll,false);assert(ownerMap.tops.every(top=>Math.abs(top-ownerMap.tops[0])<1),'Owner location choices share one row');
+ assert.equal(Math.round(ownerMap.width),1152);assert.equal(ownerMap.scroll,false);assert(ownerMap.tops.every(top=>Math.abs(top-ownerMap.tops[0])<1),'Owner location choices share one row');
  await page.screenshot({path:'/tmp/owner-location-choices.png'});
  await click('Enter coordinates');await page.waitForSelector('input[placeholder="-33.924869"]');
  await page.type('input[placeholder="-33.924869"]','-34');await page.type('input[placeholder="18.424055"]','22');await click('Save location');await page.waitForFunction(()=>window.ownerLocationSaved?.latitude===-34);
@@ -181,13 +186,13 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  assert.equal(await page.$eval('[aria-label="Close lead management"]',n=>n.closest('[role="dialog"]').querySelector('header p').textContent),'Year Model: 2022 • Usage: 1 300 hours • Condition: Good');
  await page.evaluate(()=>window.fixtureRoot.render(React.createElement(require('components/SharedEnquiryLanding').default,{returnTo:'/asset-share/'+ 'a'.repeat(43)+'?open=1',access:'verify-email',prompt:true,summary:{senderName:'Example farm',assetCount:1}})));
  await page.waitForFunction(()=>document.querySelector('dialog[open]')?.textContent.includes('Verify your email'));
- const gate=await page.$eval('dialog[open]',node=>({scroll:node.scrollHeight,height:node.clientHeight,width:node.getBoundingClientRect().width,heading:node.querySelector('h2').getBoundingClientRect().height}));
- assert(gate.scroll<=gate.height+1);assert(gate.width>=700);assert(gate.heading<40,'Heading fits on one line');
+ const gate=await page.$eval('dialog[open]',node=>({scroll:node.scrollHeight,height:node.clientHeight,width:node.getBoundingClientRect().width,heading:node.querySelector('h2').getBoundingClientRect().height,lineHeight:parseFloat(getComputedStyle(node.querySelector('h2')).lineHeight)}));
+ assert(gate.scroll<=gate.height+1);assert(gate.width>=700);assert(gate.heading<=gate.lineHeight+1,'Heading fits on one line');
  await click('Resend verification email');await page.waitForFunction(()=>document.body.textContent.includes('Verification email sent'));
  assert(await page.evaluate(()=>window.requests.some(request=>request.url==='/api/shared-account/verification')));
  await page.screenshot({path:'/tmp/shared-email-verification.png'});
  await page.evaluate(()=>window.fixtureRoot.render(React.createElement(require('components/SharedEnquiryLanding').default,{returnTo:'/asset-share/'+ 'a'.repeat(43)+'?open=1',access:'sign-in',prompt:true,summary:{senderName:'Example farm',assetCount:1}})));
- await page.waitForFunction(()=>document.querySelector('dialog[open]')?.textContent.includes('Oops, we need you to sign in.'));
+ await page.waitForFunction(()=>document.querySelector('dialog[open]')?.textContent.includes('Oops, we need you to sign in'));
  const signInGate=await page.$eval('dialog[open]',node=>({width:node.getBoundingClientRect().width,scroll:node.scrollHeight>node.clientHeight+1}));
  assert(signInGate.width>=1000,'Sign-in dialog has the wider layout');assert.equal(signInGate.scroll,false);
  await page.screenshot({path:'/tmp/shared-sign-in.png'});
@@ -245,7 +250,8 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.waitForFunction(()=>document.body.textContent.includes('Open problems · 1'));
  assert(await page.evaluate(()=>document.body.textContent.includes('By George')));
  await page.screenshot({path:'/tmp/lead-problem-open.png'});
- await click('Mark resolved');await click('Mark resolved');
+ await click('Mark resolved'); await page.waitForSelector('[role=dialog] textarea');
+ await page.$$eval('[role=dialog] button',buttons=>buttons.find(button=>button.textContent.trim()==='Mark resolved').click());
  await page.waitForFunction(()=>!document.querySelector('[data-open-problems]'));
  assert.notEqual(await page.$eval('[data-test-problem-lead]',el=>getComputedStyle(el).backgroundImage),problemTint,'Resolving the last problem clears the red tint');
  // The normal update action starts with owner-style section cards; shortcuts bypass it.
@@ -255,7 +261,9 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  });
  await page.waitForSelector('[data-manage-action=details]');
  assert.deepEqual(await page.$$eval('[data-manage-actions] button strong',els=>els.map(el=>el.textContent)),['Details','Paperwork','Documents']);
- assert.equal(new Set(await page.$$eval('[data-manage-actions] > button',els=>els.map(el=>Math.round(el.getBoundingClientRect().top)))).size,1,'Update section cards share one row');
+ const menuRows=await page.$$eval('[data-manage-actions] > button',els=>els.map(el=>el.offsetTop));
+ assert.equal(menuRows[0],menuRows[1]);
+ assert.ok(menuRows[2]>menuRows[1],'Documents starts the second row');
  await page.screenshot({path:'/tmp/shared-update-menu.png'});
  await page.click('[data-manage-action=details]');await page.waitForSelector('[data-asset-detail-edit-target=year] input');
  const tops=await page.$$eval('[data-asset-detail-edit-target=year],[data-asset-detail-edit-target=usage],[data-asset-detail-edit-target=condition]',els=>els.map(el=>Math.round(el.getBoundingClientRect().top)));
@@ -269,20 +277,23 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await click('Done');await page.click('[data-manage-action=addPhotos]');await page.waitForSelector('input[type=file]',{visible:false});
  await page.screenshot({path:'/tmp/shared-owner-documents.png'});
  assert(await page.evaluate(()=>document.body.textContent.includes('no invoices')));
- await click('Add documents');await page.waitForSelector('#asset-document-type');
- await page.click('#asset-document-type');await page.waitForSelector('[role=option]');
- assert(!await page.evaluate(()=>[...document.querySelectorAll('[role=option]')].some(n=>n.textContent.includes('Invoice / proof'))),'Shared upload excludes invoice type');
+ await click('Add documents');await page.waitForSelector("#linked-asset-heading");await click("Next");await page.waitForSelector('[data-document-types] button');
+ assert.match(await page.$eval('[data-document-types]',node=>node.innerText),/Insurance/i);
+ await page.type('[aria-labelledby="document-type-title"] input[type="search"]','invoice');
+ await page.waitForFunction(()=>document.querySelector('[data-document-types] button[title], [data-document-types] + [role=status]'));
+ assert.equal(await page.$('[data-document-types] [title="Invoice / proof of purchase"]'),null);
+ assert.equal(await page.$('[data-document-types] [title="Sales invoice"]'),null);
  await page.screenshot({path:'/tmp/shared-owner-document-upload.png'});
  await page.keyboard.press('Escape');await page.keyboard.press('Escape');
  // Fact shortcuts keep all nine facts visible while enforcing edit permissions.
  await page.evaluate(()=>{
-  window.fetch=async(url)=>({ok:true,json:async()=>String(url).endsWith('/paperwork')?{kind:'tractor',draft:{financeStatus:'no',insuranceStatus:'no',licenseStatus:'no'}}:String(url).endsWith('/location')?{location:{latitude:null,longitude:null,locationText:''}}:{asset:{id:'asset',title:'Test tractor',kind:'tractor',yearModel:2022,usageReading:1300,usageMetric:'hours',condition:'good'},permissions:{updateDetails:true,serialNumber:true,replacementPrice:true,yearModel:true,usage:true,condition:true}}});
+  window.fetch=async(url)=>({ok:true,json:async()=>String(url).endsWith('/paperwork')?{kind:'tractor',draft:{financeStatus:'no',insuranceStatus:'no',licenseStatus:'no'}}:String(url).endsWith('/location')?{location:{latitude:null,longitude:null,locationText:''}}:{asset:{id:'asset',title:'Test tractor',kind:'tractor',serialNumber:'ABC123',usage:'1 300 hours',replacementPriceExVat:475000,yearModel:2022,usageReading:1300,usageMetric:'hours',condition:'good'},permissions:{updateDetails:true,serialNumber:true,replacementPrice:true,yearModel:true,usage:true,condition:true}}});
   window.renderFacts=(permissions)=>window.fixtureRoot.render(React.createElement(require('components/leads/SharedAssetFacts').default,{assetTitle:'Test tractor',serial:'ABC123',year:2022,usage:'1 300 hours',condition:'Good',replacementPrice:475000,statuses:{finance:'No',insurance:'Yes',license:'Yes',location:'No'},permissions,endpoint:'/api/asset-leads/test',sourceId:'test'}));
   window.renderFacts({});
  });
- await page.waitForFunction(()=>document.body.textContent.includes('Mapped'));
+ await page.waitForFunction(()=>document.body.textContent.includes('ABC123')&&document.body.textContent.includes('Mapped'));
  assert.equal(await page.$$eval('button[aria-label^="Edit "]',els=>els.length),0,'No permission means plain facts, not edit buttons');
- for(const label of ['Serial','Year','Usage','Condition','Replacement Price','Financed','Insured','Licensed','Mapped'])assert(await page.evaluate(label=>document.body.textContent.includes(label),label));
+ for(const label of ['Serial','Year','Usage','Condition','Replacement price','Financed','Insured','Licensed','Mapped'])assert(await page.evaluate(label=>document.body.textContent.includes(label),label));
  await page.evaluate(()=>window.renderFacts({serial:true,year:true,usage:true,condition:true,replacement:true,finance:true,insurance:true,license:true,location:true}));
  await page.waitForFunction(()=>document.querySelectorAll('button[aria-label^="Edit "]').length===9);
  await page.screenshot({path:'/tmp/shared-fact-shortcuts.png'});

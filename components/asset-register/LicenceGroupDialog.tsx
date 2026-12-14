@@ -1,4 +1,5 @@
 'use client';
+import WholeRowGrid from '../WholeRowGrid';
 import {useEffect, useId, useMemo, useState} from 'react';
 import {OutsideShareDialog} from '../leads/SharedAssetExport';
 import LeadActionDialog from '../leads/LeadActionDialog';
@@ -64,7 +65,7 @@ function GroupManageMenu({name, count, scope, selection, fileName, endpoint, sub
         </header>
         <div className={`${registerStyles.modalScrollBody} ${registerStyles.optionsScrollBody} ${styles.manageMenuBody}`} data-download-body="true">
           <div className={`${registerStyles.optionsContent} ${styles.manageMenuContent}`} data-download-body="true">
-            <div className={`${registerStyles.optionsGrid} ${registerStyles.assetOptionsGrid} ${styles.manageMenuGrid} ${registerActions.menu}`} data-download-grid="true">
+            <WholeRowGrid className={`${registerStyles.optionsGrid} ${registerStyles.assetOptionsGrid} ${styles.manageMenuGrid} ${registerActions.menu}`} data-download-grid="true">
               <button type="button" className={`${registerStyles.optionActionButton} ${styles.manageMenuAction}`}
                 data-download-option="true" disabled={busy || !selection.members.length} onClick={download}>
                 <i className={`${styles.manageMenuIconTile} ${styles.manageMenuReportIcon}`} aria-hidden="true">
@@ -75,7 +76,7 @@ function GroupManageMenu({name, count, scope, selection, fileName, endpoint, sub
                   <small className={styles.menuOptionSubtitle}>{subject} details for this group · PDF</small>
                 </span>
               </button>
-            </div>
+            </WholeRowGrid>
           </div>
           {error && <p className={styles.error} role="alert">{error}</p>}
         </div>

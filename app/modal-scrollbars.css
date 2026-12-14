@@ -1,3 +1,10 @@
+/* Interpolate the native thumb colour without animating the menu itself. */
+@property --modal-scrollbar-thumb {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #648e7d;
+}
+
 /* Layered important rules take precedence over older per-modal scrollbar
  * overrides, regardless of CSS-module loading order. */
 @layer modal-scrollbars {

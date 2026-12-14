@@ -77,25 +77,58 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
   const Panel=require('components/asset-register/AssetPhotoPanel').default;
   const fixture=document.createElement('div');
   fixture.id='photo-fixture';
-  fixture.className=s.assetCardExpanded;
+  const app=document.createElement('div');
+  app.className=s.page;
+  fixture.append(app);
   document.body.prepend(fixture);
   const details=document.querySelector('[class*="assetDetailsPanel"]').innerHTML;
   function Card(){
    const [collapsed,setCollapsed]=React.useState(false);
-   return h('div',{className:s.assetBody+' '+c.body,'data-photos-collapsed':collapsed},
+   const body=h('div',{className:s.assetBody+' '+c.body,'data-photos-collapsed':collapsed},
     h(Panel,{collapsed,onToggle:()=>setCollapsed(!collapsed),galleryId:'gallery',galleryClassName:s.previewWrap},
-     h('button',{id:'selected-photo'},'Photo 2')),
+     h('div',{className:s.previewStage+' '+s.previewStageClickable,role:'button'},'Photo 2'),
+     h('div',{className:s.previewThumbRow},Array.from({length:10},(_,i)=>
+      h('button',{key:i,className:s.previewThumbButton,id:i===1?'selected-photo':undefined,style:{height:68}},i+1)))),
+
     h('div',{className:s.assetDetailsPanel+' '+c.details,dangerouslySetInnerHTML:{__html:details}}));
+   return h('div',{className:s.assetCardRow},
+    h('article',{className:s.assetCard+' '+s.assetCardExpanded},
+     h('div',{className:s.assetSideActions+' '+s.assetGroupMemberActions},
+      h('button',{className:s.assetFlagButton},'⚐')),
+     h('div',{className:s.assetHeader},'Tractor'),body));
   }
-  ReactDOM.createRoot(fixture).render(h(Card));
+  ReactDOM.createRoot(app).render(h(Card));
  });
+ // Headless Chromium reports no fine pointer. Exercise the desktop hover rules explicitly.
+ const theme=fs.readFileSync(path.join(root,'public/app-theme.css'),'utf8');
+ const hoverTheme=await page.addStyleTag({content:theme.replaceAll(' and (hover: hover) and (pointer: fine)','')});
  const toggle='#photo-fixture [aria-controls="gallery"]';
  await page.waitForSelector(toggle);
  await page.evaluate(()=>window.selectedPhoto=document.querySelector('#selected-photo'));
+ assert.equal(await page.$eval(toggle,b=>b.dataset.tooltip),'Hide photos');
+ for(const edge of ['first','last']){
+  const thumb='#gallery [class*="previewThumbButton"]:'+edge+'-child';
+  await page.$eval(thumb,el=>el.scrollIntoView({inline:'nearest',block:'nearest'}));
+  await page.hover(thumb);
+  await page.waitForFunction(selector=>getComputedStyle(document.querySelector(selector)).boxShadow!=='none',{},thumb);
+  assert(await page.$eval(thumb,el=>{
+   const bounds=el.getBoundingClientRect(),row=el.parentElement,box=row.getBoundingClientRect();
+   return Math.min(bounds.left-box.left,box.right-bounds.right,bounds.top-box.top,
+    box.top+row.clientHeight-bounds.bottom)>=8;
+  }),edge+' thumbnail has space for the hover glow');
+ }
+ await hoverTheme.evaluate(el=>el.remove());
  await page.click(toggle);
  await page.waitForSelector('#gallery',{hidden:true});
- await page.$eval('#photo-fixture',node=>Promise.all(node.getAnimations({subtree:true}).map(animation=>animation.finished)));
+ await page.$eval('#photo-fixture',node=>Promise.all(node.querySelector('[data-photos-collapsed]').getAnimations().map(animation=>animation.finished)));
  assert.equal(await page.$eval(toggle,b=>b.getAttribute('aria-expanded')),'false');
+ assert.equal(await page.$eval(toggle,b=>b.dataset.tooltip),'Show photos');
+ assert(await page.$eval(toggle,b=>{
+  const rail=b.getBoundingClientRect();
+  const flag=b.closest('article').querySelector('[class*="assetFlagButton"]').getBoundingClientRect();
+  return Math.abs(rail.left+rail.width/2-flag.left-flag.width/2)<1;
+ }),'collapsed photo rail is centred under the flag');
+
  assert(await page.$eval('#photo-fixture',node=>{
   const facts=node.querySelector('[class*="assetPrimaryDetails"]');
   const status=node.querySelector('[class*="assetStatusDetails"]');

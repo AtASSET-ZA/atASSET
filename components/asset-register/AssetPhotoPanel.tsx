@@ -10,11 +10,11 @@ type Props = {
 };
 
 export default function AssetPhotoPanel({ galleryId, galleryClassName, collapsed, onToggle, children }: Props) {
-  const label = collapsed ? 'Show asset photos' : 'Hide asset photos';
+  const label = collapsed ? 'Show photos' : 'Hide photos';
   return (
     <div className={styles.photoPanel}>
       <button type="button" className={styles.photoToggle} onClick={onToggle}
-        aria-expanded={!collapsed} aria-controls={galleryId} aria-label={label} title={label}>
+        aria-expanded={!collapsed} aria-controls={galleryId} aria-label={label} data-tooltip={label}>
         <svg className={styles.chevrons} aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"
           strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
           <path d={collapsed ? 'M5 5l7 7-7 7M13 5l7 7-7 7' : 'M19 5l-7 7 7 7M11 5l-7 7 7 7'} />

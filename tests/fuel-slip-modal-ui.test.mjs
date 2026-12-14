@@ -434,7 +434,7 @@ test('fuel slip review shows each streamlined step once and keeps attachment gui
     assert.equal(steps[step].help, undefined);
     assert.equal(steps[step].title.endsWith('· Optional'), ['payment', 'context', 'attachment'].includes(step));
   }
-  const evidence = sliceBetween(client, 'function renderFuelSlipAttachment()', "['Asset / storage'");
+  const evidence = sliceBetween(client, 'function renderFuelSlipAttachment()', 'function renderFuelSlipConfirmation()');
   assert.match(evidence, /Up to 25 MB · No credits used/);
   assert.match(evidence, /selectedLabel="Replace file"/);
   assert.match(evidence, /<DocumentFileLink[\s\S]*?fuelSlipDraft.originalFilename/);
@@ -518,4 +518,17 @@ test('past issue cost estimates use only completed purchases for the same tank a
   assert.equal(recording.tankIssueRate(slips, 'a', '2026-07-02', '10:00'), 22);
   assert.equal(recording.tankIssueRate(slips, 'a', '2026-07-01', ''), null);
   assert.equal(recording.tankIssueRate(slips, 'c', '2026-07-03', ''), null);
+});
+
+test('purchase summary identifies the target once and keeps the private attachment link conditional', () => {
+  for (const modal of [manualModal, reviewModal]) {
+    assert.match(modal, /question=\{slipHeading\}/);
+    assert.match(modal, /subtitle=\{slipHeading \? selectedFuelSlipTargetName/);
+  }
+  const summary = sliceBetween(client, 'function renderFuelSlipConfirmation()', 'function renderFuelSlipCurrentPage()');
+  assert.doesNotMatch(summary, /Asset \/ storage|selectedFuelSlipTargetName/);
+  assert.match(summary, /styles\.issueReview/);
+  assert.match(summary, /isAsset && <div><dt>.*Fuel levels/);
+  assert.match(summary, /isAsset && <div><dt>.*Activity/);
+  assert.match(summary, /draft\.documentFileUrl && \(\s*<DocumentFileLink[^]*fuelSource=\{draft\.documentFileUrl\}[^]*View slip/);
 });

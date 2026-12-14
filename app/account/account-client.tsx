@@ -1,5 +1,4 @@
 "use client";
-import { PageHelpHeading } from '../../components/PageHelp';
 import {ShareAim4priceButton,BusinessSubscriptionButton, type BusinessSubscription} from '../../components/BusinessCreditControls';
 
 import { useAccountDirectoryListing } from "../../components/AccountDirectoryListing";
@@ -1768,11 +1767,7 @@ export default function AccountClient({
           )}
           <section className={`${styles.card} ${styles.quickActionsCard}`}>
             <div className={styles.compactCardHeader}>
-              <PageHelpHeading topic={sharedAccount || normalizedAccountType === "business" ? "sharingAccount" : isMiddlemanAccount ? "middlemanAccount" : isDealerAccount ? "dealerAccount" : "account"}>
-                <div>
-                  <h2>Quick actions</h2>
-                </div>
-              </PageHelpHeading>
+              <h2>Quick actions</h2>
             </div>
 
             <div className={styles.quickActionGroups}>

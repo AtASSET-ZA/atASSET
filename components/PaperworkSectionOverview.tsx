@@ -18,7 +18,7 @@ export type SectionTile<T extends string> = SectionSummary & {title:T; icon:stri
 const paperworkIcons = {Finance:'finance', Insurance:'insurance', Licence:'license', Accounting:'accounting'} as const;
 
 export default function PaperworkSectionOverview<T extends string>({kind, tiles, busy, onOpen, lastSection}: {
-  kind:'Finance'|'Insurance'|'Accounting'|'Licence'; tiles:SectionTile<T>[]; busy:boolean; onOpen:(topic:T)=>void; lastSection?:string;
+  kind:'Finance'|'Insurance'|'Accounting'|'Licence'|'Claim'; tiles:SectionTile<T>[]; busy:boolean; onOpen:(topic:T)=>void; lastSection?:string;
 }) {
   const headerHost = useContext(PaperworkHeaderContext);
   const returningButton = useRef<HTMLButtonElement>(null);
@@ -32,14 +32,14 @@ export default function PaperworkSectionOverview<T extends string>({kind, tiles,
   const stateLabels = {complete:'Complete',partial:'Needs detail',deferred:'To confirm',optional:'Optional',ready:''};
   const guidance = (headerHost || kind!=='Licence' || next) ? <p className={ui.guidance} aria-live="polite">
       {next?.review ? <button type="button" disabled={busy} onClick={()=>onOpen(next.title)}>Needs review · {next.review}</button> : next && needsDetail.length ? <>{needsDetail.length===1 ? 'One section to finish' : needsDetail.length+' sections to finish'} · <button type="button" disabled={busy} onClick={()=>onOpen(next.title)}>{next.caption}</button>{waiting.length>0 && ' · '+deferredText}</>
-        : next ? <>{deferredText} · <button type="button" disabled={busy} onClick={()=>onOpen(next.title)}>{next.caption}</button></> : kind==='Insurance' && tiles.some(tile=>tile.state==='optional') ? 'Required details recorded.' : 'All applicable details recorded.'}
+        : next ? <>{deferredText} · <button type="button" disabled={busy} onClick={()=>onOpen(next.title)}>{next.caption}</button></> : (kind==='Insurance'||kind==='Claim') && tiles.some(tile=>tile.state==='optional') ? 'Required details recorded.' : 'All applicable details recorded.'}
   </p> : null;
   return <div className={ui.financeOverview} {...{['data-'+prefix+'-overview']:true}}>
     {headerHost ? createPortal(guidance,headerHost) : guidance}
     <WholeRowGrid className={ui.financeTiles}>
       {tiles.map(({title:topic, state, caption:detail, icon, review}, index) => {
         const caption=review || detail;
-        const primary = index === 0;
+        const primary = kind!=='Claim' && index === 0;
         const stateLabel = review ? 'Needs review' : stateLabels[state];
         return <button type="button" aria-haspopup={primary ? 'dialog' : undefined} key={topic} ref={topic === lastSection ? returningButton : undefined} {...{['data-'+prefix+'-section']:topic}}
           className={`${cards.card} ${ui.paperworkCard}`} data-next={topic===next?.title || undefined} data-state={review ? 'review' : state} data-guidance={topic===next?.title && !busy ? review ? 'review' : 'pending' : undefined} title={[stateLabel,caption].filter(Boolean).join(' · ')} disabled={busy}

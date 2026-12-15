@@ -123,3 +123,69 @@ test('site keyboard navigation in a touch landscape viewport', async t => {
     assert.deepEqual(await actions(), []);
   });
 });
+
+test('mobile fuel wizard keeps the active label and value above a simulated keyboard', async t => {
+  const browser = await puppeteer.launch({
+    executablePath: process.env.CANVAS_BROWSER_PATH || await chromium.executablePath(),
+    args: ['--no-sandbox'], headless: true,
+  });
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.setViewport({width: 844, height: 390, isMobile: true, hasTouch: true, isLandscape: true});
+  const read = name => fs.readFileSync(path.join(__dirname, '..', name), 'utf8');
+  await page.setContent(`<meta name="viewport" content="width=device-width,initial-scale=1">
+    <style>${['app/globals.css','app/modal-scrollbars.css','components/AimWizardModal.module.css','app/fuel/page.module.css'].map(read).join('\n')}</style>
+    <div data-website-canvas data-website-scale="0.6" style="zoom:.6;width:1440px;--website-design-vw:14.4px;--website-dialog-reference-width:1392px">
+      <div data-website-overlay data-page-scroll-lock data-fuel-recording class="overlay fuelSlipFlowBackdrop accountFuelBackdrop">
+        <form class="dialog formModal accountFuelModal manualFuelSlipModal" role="dialog">
+          <div class="header modalHeader"><h2>Review fuel slip</h2></div>
+          <div class="body formModalScrollBody"><section class="panel fuelSlipWizardPanel">
+            <h3>What were the fuel levels before and after filling?</h3>
+            <label>Fuel level before filling (%)<span class="pastInput"><input id="before" inputmode="numeric"></span></label>
+            <label>Fuel level after filling (%)<span class="pastInput"><input id="after" inputmode="numeric"></span></label>
+          </section></div>
+          <div class="footer modalFooter"><button type="button">Next</button></div>
+        </form>
+      </div>
+    </div>`);
+  const compile = name => ts.transpileModule(read(name), {compilerOptions: {
+    module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022,
+  }}).outputText;
+  await page.addScriptTag({content: `{
+    const exports = {};
+    ${compile('lib/website-canvas.ts')}
+    const require = () => exports;
+    ${compile('lib/mobile-keyboard.ts')}
+    exports.installMobileKeyboard();
+  }`});
+  const resize = (height, top) => page.evaluate(async (h, y) => {
+    Object.defineProperties(visualViewport, {height: {configurable:true, value:h}, offsetTop: {configurable:true, value:y}});
+    document.querySelector('[data-website-canvas]').style.setProperty('--website-visible-height', h / .6 + 'px');
+    visualViewport.dispatchEvent(new Event('resize'));
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  }, height, top);
+  await page.focus('#before');
+  await resize(145, 0);
+  for (const id of ['before','after']) {
+    if (id === 'before') await resize(145, 35);
+    // Move to the next field without a browser scroll or another viewport resize.
+    await page.$eval('#' + id, el => el.focus({preventScroll:true}));
+    await page.keyboard.type('50');
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
+    const result = await page.$eval('#' + id, input => {
+      const r = input.closest('label').getBoundingClientRect();
+      const form = input.form.getBoundingClientRect();
+      return {top:r.top, bottom:r.bottom, formTop:form.top, formBottom:form.bottom, value:input.value};
+    });
+    assert.equal(result.value, '50');
+    assert.ok(result.top >= Math.max(35, result.formTop) && result.bottom <= Math.min(180, result.formBottom), JSON.stringify(result));
+  }
+  await resize(390, 0);
+  assert.equal(await page.$('[data-keyboard-open]'), null);
+  assert.equal(await page.$eval('#before', el => el.value), '50');
+  await resize(140, 0);
+  assert.ok(await page.$('[data-keyboard-open]'));
+  await page.evaluate(() => document.activeElement.blur());
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
+  assert.equal(await page.$('[data-keyboard-open]'), null);
+});

@@ -251,7 +251,7 @@ export default function SharedProblems({
           className={ui.modal}
           title={
             step === "log"
-              ? "Log problem"
+              ? "Log a problem"
               : step === "list"
                 ? "Logged problems"
                 : "Log problems"
@@ -286,7 +286,7 @@ export default function SharedProblems({
                     className={ui.primary}
                     onClick={() => setStep("log")}
                   >
-                    Log problem
+                    Log a problem
                   </button>
                 )}
               </>
@@ -309,9 +309,9 @@ export default function SharedProblems({
                   <span className={`${ui.icon} ${ui.warningIcon}`}>
                     <AssetActionIcon action="loggedProblems" />
                   </span>
-                  <strong>Log problem</strong>
+                  <strong>Log a problem</strong>
                   <span className={ui.copy}>
-                    Record an issue with this asset.
+                    Report a new issue
                   </span>
                 </button>
               )}
@@ -324,21 +324,21 @@ export default function SharedProblems({
                   <AssetActionIcon action="history" />
                 </span>
                 <strong>Logged problems</strong>
-                <span className={ui.copy}>View open and resolved issues.</span>
-                {!loading && !error && (
-                  <span className={ui.count}>
-                    {openProblems.length} open ·{" "}
-                    {items.length - openProblems.length} resolved
-                  </span>
-                )}
+                <span className={ui.copy}>
+                  {loading ? "Loading…" : error ? "View history" :
+                    `${openProblems.length} open · ${resolvedProblems.length} resolved`}
+                </span>
               </button>
             </div>
           ) : step === "log" ? (
             <div className={ui.form}>
               <label className={ui.field}>
-                <span>Describe the problem</span>
+                <span className={ui.fieldHeading}>
+                  Describe the problem
+                  <span className={ui.counter}>{note.length.toLocaleString("en-ZA")} / 4 000</span>
+                </span>
                 <textarea
-                  rows={5}
+                  rows={4}
                   maxLength={4000}
                   value={note}
                   disabled={busy}
@@ -347,8 +347,11 @@ export default function SharedProblems({
                 />
               </label>
               <p className={ui.hint}>
-                Include the symptoms and any useful details. This problem is visible to the owner and people with access to this asset’s logged problems.
-                <span>{note.length.toLocaleString("en-ZA")} / 4 000</span>
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+                  <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
+                  <circle cx="12" cy="12" r="3" />
+                </svg>
+                Visible to the owner and anyone with access to logged problems.
               </p>
             </div>
           ) : loading ? (

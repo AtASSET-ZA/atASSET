@@ -169,7 +169,8 @@ const runtime =
         {},
         text,
       );
-    await wait("0 open");
+    await wait("0 open · 0 resolved");
+    await wait("Report a new issue");
     await page.screenshot({ path: "/tmp/problems-choices.png" });
     await page.evaluate(() =>
       [...document.querySelectorAll("button")]
@@ -178,13 +179,17 @@ const runtime =
     );
     await wait("No problems logged");
     await page.screenshot({ path: "/tmp/problems-empty.png" });
-    await click("Log problem");
+    await click("Log a problem");
     await page.waitForSelector("textarea");
     assert(await page.$eval("footer button:last-child", (n) => n.disabled));
+    await wait("0 / 4 000");
+    await wait("Visible to the owner and anyone with access to logged problems.");
     await page.type(
       "textarea",
       "Hydraulic oil leaking near the rear coupling.",
     );
+    await wait("45 / 4 000");
+    assert.equal(await page.$eval("footer button:last-child", (n) => n.disabled), false);
     await page.screenshot({ path: "/tmp/problems-form.png" });
     await page.evaluate(() => (window.failSave = true));
     await click("Save problem");
@@ -235,7 +240,7 @@ const runtime =
     assert.equal(
       await page.evaluate(() =>
         [...document.querySelectorAll("button")].some(
-          (n) => n.textContent === "Log problem",
+          (n) => n.textContent === "Log a problem",
         ),
       ),
       false,

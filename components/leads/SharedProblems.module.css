@@ -21,7 +21,7 @@
   justify-content: flex-start;
   gap: 0.75rem;
   min-width: 0;
-  padding: 1.5rem 1rem;
+  padding: 1.2rem 1rem;
   border: 1px solid var(--app-line, #d6e3dd);
   border-radius: 1.15rem;
   background: linear-gradient(
@@ -71,17 +71,46 @@
 .copy,
 .hint,
 .meta,
-.count {
+.counter {
   margin: 0;
   color: var(--app-muted, #64746a);
   font-size: 0.88rem;
   font-weight: 650;
   line-height: 1.5;
 }
-.count {
-  padding: 0.3rem 0.75rem;
-  border-radius: 999px;
-  background: var(--app-surface, #fff);
+.choice > .copy,
+.hint {
+  color: var(--app-text, #173d31);
+}
+.fieldHeading {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+.counter {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.form .field textarea {
+  min-width: 0;
+  min-height: 8.5rem;
+  background: var(--app-accent-soft, #edf7f1);
+}
+.hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+}
+.hint svg {
+  flex: none;
+  width: 1.2rem;
+  height: 1.32rem;
+}
+.modal > footer .secondary {
+  color: var(--app-text, #173d31) !important;
+  background: var(--app-surface, #fff) !important;
+  border-color: var(--app-line, #ceded5) !important;
 }
 .form,
 .field,
@@ -115,7 +144,6 @@
   font-weight: 650;
   opacity: 1;
 }
-.hint,
 .problemFooter,
 .problemHeader {
   display: flex;

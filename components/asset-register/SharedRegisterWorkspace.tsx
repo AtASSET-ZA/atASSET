@@ -1,4 +1,5 @@
 'use client';
+import {shareVisitId} from '../../lib/share-visit-id';
 
 import {useRouter} from 'next/navigation';
 import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
@@ -139,7 +140,7 @@ export default function SharedRegisterWorkspace({businessName, assets, messages 
     if (!readOwner) return;
     // The landing component records the presented token itself.
     const sources = (JSON.parse(sourceIds) as string[]).filter(token=>token!==presented);
-    const visit = registerVisit.current ||= crypto.randomUUID();
+    const visit = registerVisit.current ||= shareVisitId();
     let stopped=false, started=false, attempts=0, timer:number|undefined;
     const mark = async () => {
       if (started || stopped || document.visibilityState !== 'visible') return;

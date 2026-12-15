@@ -1,4 +1,5 @@
 'use client';
+import {shareVisitId} from '../lib/share-visit-id';
 import { useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 
@@ -7,7 +8,7 @@ export default function SharedEnquiryLive({token,recordActivity=true}:{token:str
     const router = useRouter();
     const current = useRef({token:'',visit:''});
     useEffect(() => {
-        if (current.current.token !== token) current.current={token,visit:crypto.randomUUID()};
+        if (current.current.token !== token) current.current={token,visit:shareVisitId()};
         const {visit}=current.current;
         let stopped=false, recorded=false, pending=false, retries=0, timer:number|undefined;
         async function record() {

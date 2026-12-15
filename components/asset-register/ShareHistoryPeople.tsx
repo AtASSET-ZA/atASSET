@@ -1,4 +1,5 @@
 'use client';
+import {shareVisitId} from '../../lib/share-visit-id';
 import {useEffect,useId,useRef,useState} from 'react';
 import {websiteVisibleViewport} from '../../lib/website-canvas';
 import styles from './ShareHistory.module.css';
@@ -64,7 +65,7 @@ export default function ShareHistoryPeople({token,revoked,onClose}:{token:string
   function choose(p:Person,next:Action) {
     setMenu(null);setNotice('');setError('');setHistoryPage(0);setEvents(undefined);
     setTarget(p);setAction(next);setDraft('');
-    if (next==='message') messageId.current=crypto.randomUUID();
+    if (next==='message') messageId.current=shareVisitId();
   }
   function back() {
     setTarget(null);setAction(undefined);setError('');
@@ -132,7 +133,7 @@ export default function ShareHistoryPeople({token,revoked,onClose}:{token:string
     {target && action==='message' && <form onSubmit={e=>{e.preventDefault();void submit();}}>
       <label htmlFor={field}>Private message to {target.business || target.person}</label>
       <textarea id={field} autoFocus rows={3} maxLength={3000} value={draft} disabled={busy} onChange={e=>{
-        setDraft(e.target.value);messageId.current=crypto.randomUUID();setError('');
+        setDraft(e.target.value);messageId.current=shareVisitId();setError('');
       }}/>
       <footer><button type="button" disabled={busy} onClick={back}>Cancel</button>
         <button type="submit" disabled={busy || !draft.trim()}>{busy?'Sending…':'Send message'}</button></footer>

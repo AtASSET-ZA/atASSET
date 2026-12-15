@@ -170,9 +170,9 @@ const evidence=path.join(root,'.next/ai-connection-validation');
   assert.ok(!(await page.$eval('main', e => e.textContent)).includes('Questions you can ask'));
   await page.click('[aria-label="AI connection actions"] button[aria-haspopup="dialog"]');
   await page.waitForSelector('#ai-connect-panel');
-  await page.click('summary::-p-text(What information is shared?)');
-  await page.screenshot({path:path.join(evidence,'owner-sharing-details.png'),fullPage:true});
-  await page.click('summary::-p-text(What information is shared?)');
+  assert.equal(await page.$('#ai-connect-panel details'), null, 'The assistant picker has no sharing accordion');
+  assert.deepEqual(await page.$$eval('#ai-connect-panel button strong', nodes => nodes.map(node => node.textContent)),
+    ['ChatGPT', 'Claude', 'Gemini', 'Other']);
   await choose('ChatGPT');
   assert.ok(await page.$eval('#ai-connect-panel > div',e=>e.scrollHeight<=e.clientHeight+2));
   assert.equal(await page.$eval('#ai-connect-panel code', e=>e.textContent), base.resource);

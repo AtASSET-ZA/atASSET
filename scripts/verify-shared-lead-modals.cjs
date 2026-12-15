@@ -225,7 +225,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
   };
   window.fixtureRoot.render(React.createElement(require('components/leads/SharedProblems').default,{endpoint:'/api/test/problems',assetTitle:'2023 Toyota Hilux',canWrite:true,onClose:()=>{}}));
  });
- await click('Log problem');await page.waitForSelector('textarea');await page.type('textarea','Hydraulic leak');await click('Save problem');
+ await click('Log a problem');await page.waitForSelector('textarea');await page.type('textarea','Hydraulic leak');await click('Save problem');
  await page.waitForFunction(()=>Array.from(document.querySelectorAll('button')).some(button=>button.textContent==='Mark resolved'));
  await click('Mark resolved');await page.waitForFunction(()=>document.body.textContent.includes('Has this problem been fixed?'));
  assert.equal(await page.evaluate(()=>window.problemWrites.length),1,'Opening confirmation does not resolve');

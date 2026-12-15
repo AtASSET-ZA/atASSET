@@ -132,13 +132,6 @@
 .examples[open] > .exampleHeading { border-bottom: 1px solid var(--app-line, #dce7e2); }
 .examples > .exampleHeading:focus-visible { outline-offset: -4px; }
 .cardHeading { display: flex; align-items: center; gap: .8rem; }
-.sharingDetails { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.5rem; padding: 1rem 0; }
-.sharingDetails p { margin: .6rem 0 0; color: var(--app-muted, #60746d); font-size: .95rem; line-height: 1.7; }
-.sharingNote { margin: 0; padding: 1rem 1.15rem; border-radius: .85rem; background: var(--app-surface-soft, #f6faf8); color: var(--app-muted, #60746d); font-size: .9rem; }
-@media (max-width: 760px) {
-  :global(body:not(:has([data-website-canvas]))) .sharingDetails { grid-template-columns: 1fr; }
-}
-
 .chatgptStart { display: flex; align-items: center; flex-wrap: wrap; gap: .8rem 1.25rem; margin-top: 1.25rem; }
 .chatgptStart .primary { gap: .75rem; min-height: 48px; }
 .chatgptStart p { flex: 1; min-width: 16rem; margin: 0; font-size: .9rem; color: var(--app-muted, #60746d); line-height: 1.6; }
@@ -233,14 +226,6 @@
   :global(body:not(:has([data-website-canvas]))) .assistantChoice img { grid-row: 1 / 3; width: 2.75rem; height: 2.75rem; }
 }
 
-.sharingDetails { gap: .85rem; padding: .85rem 0; }
-.sharingDetails > div { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: start; align-items: center; gap: .75rem; padding: 1rem; border: 1px solid var(--app-line, #dce7e2); border-radius: .9rem; }
-.sharingIcon { display: grid; place-items: center; width: 2.2rem; height: 2.2rem; border-radius: .65rem; background: var(--app-surface-soft, #f3f8f5); color: var(--app-muted, #60746d); }
-.sharingIcon svg { width: 1.2rem; height: 1.2rem; }
-.sharingDetails h3 { font-size: .95rem; letter-spacing: -.02em; }
-.sharingDetails p { grid-column: 1 / -1; margin: 0; font-size: .85rem; line-height: 1.6; }
-.sharingNote { font-size: .82rem; line-height: 1.6; padding: .85rem 1rem; }
-
 /* Setup fits on a short desktop; manual help replaces rather than expands it. */
 .connectionModal .connectPanel { padding-top: 1.1rem; padding-bottom: 1.1rem; scrollbar-gutter: auto; }
 .connectPanel .setupLayout { gap: 1.5rem; align-items: stretch; }
@@ -271,18 +256,10 @@
   :global(body:not(:has([data-website-canvas]))) .manualView .serverAddress button { justify-self: start; }
 }
 
-/* Match both disclosures and give each category a clear, balanced symbol. */
-.disclosure > .disclosureHeading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .25rem 0; list-style: none; }
-.disclosureHeading::-webkit-details-marker { display: none; }
-.disclosureHeading::marker { content: ''; }
-.disclosureChevron { display: grid; place-items: center; flex: 0 0 2.75rem; height: 2.75rem; border: 1px solid var(--app-line, #dce7e2); border-radius: .85rem; background: var(--app-surface, #fff); }
-.disclosureHeading:hover .disclosureChevron, .exampleHeading:hover .exampleChevron { background: var(--app-surface-soft, #f3f8f5); border-color: var(--app-accent, #208460); }
-.disclosureChevron svg, .exampleChevron svg { transition: transform 160ms ease; }
-.disclosure[open] > .disclosureHeading .disclosureChevron svg { transform: rotate(180deg); }
-.sharingIcon { width: 2.4rem; height: 2.4rem; color: var(--app-accent, #187c59); }
-.sharingIcon svg { width: 1.4rem; height: 1.4rem; }
+.exampleHeading:hover .exampleChevron { background: var(--app-surface-soft, #f3f8f5); border-color: var(--app-accent, #208460); }
+.exampleChevron svg { transition: transform 160ms ease; }
 @media (prefers-reduced-motion: reduce) {
-  .disclosureChevron svg, .exampleChevron svg { transition: none; }
+  .exampleChevron svg { transition: none; }
 }
 
 /* Give the ChatGPT handoff balanced columns and short, readable instruction rows. */

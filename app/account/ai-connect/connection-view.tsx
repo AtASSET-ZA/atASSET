@@ -166,17 +166,6 @@ export default function ConnectionView({ account, connections, resource, proof, 
     {(admin || !!connections?.length) && <p className={styles.note}>{accessDuration} Disconnect at any time to stop future access. Information already shared may remain in your AI conversations.</p>}
   </>;
 
-  const sharingDisclosure = (
-    <details className={styles.disclosure}>
-    <summary className={styles.disclosureHeading}><span>What information is shared?</span><span className={styles.disclosureChevron} aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg></span></summary>
-    <div className={styles.sharingDetails}>
-      <div><span className={styles.sharingIcon}><Icon kind="account" /></span><h3>{partner ? 'Your permitted records' : 'Your account only'}</h3><p>{partner ? 'Your workspace and selected client records. Access is checked on every request. Untargeted links and asset group shares are not included in this pilot.' : 'Your account profile, assets, costs, budgets, fuel and maintenance. Other owners’ accounts are not accessible.'}</p></div>
-      <div><span className={styles.sharingIcon}><Icon kind="shield" /></span><h3>Read-only access</h3><p>Your assistant cannot add, edit or delete records. Stop future access at any time through Manage.</p></div>
-      <div><span className={styles.sharingIcon}><Icon kind="records" /></span><h3>Saved records</h3><p>Answers depend on what you have recorded. Missing information can leave gaps. Photos and document attachments are not shared.</p></div>
-    </div>
-    <p className={styles.sharingNote}>Requested information is shared with your AI provider. Disconnecting stops future access; information already shared may remain in your conversations.</p>
-  </details>
-  );
   return (
     <main className={styles.page}>
       <div className={`${pageStyles.shell} ${styles.shell}`}>
@@ -210,7 +199,7 @@ export default function ConnectionView({ account, connections, resource, proof, 
               <p className={styles.note}>{accessDuration} You can disconnect from this page at any time. Information already shared may remain in your AI conversations.</p>
               <div className={styles.actions}><button type="submit" name="decision" value="deny" formNoValidate>Cancel</button><button type="submit" className={styles.primary} name="decision" value="allow">{admin ? 'Allow read-only access' : 'Allow connection'}</button></div>
             </form>
-          </section> : !blocked ? <ConnectionActions sharingDisclosure={!admin && sharingDisclosure} account={account} admin={admin} assistantOptions={assistantOptions} setup={setup} management={management} count={connections?.length} /> : null}
+          </section> : !blocked ? <ConnectionActions account={account} admin={admin} assistantOptions={assistantOptions} setup={setup} management={management} count={connections?.length} /> : null}
           {admin && !proof && <div className={styles.safety}><AccountActionIcon name="shield" /><p><strong>Private admin access</strong> Your assistant cannot add, edit or delete records.</p></div>}
         </section>
       </div>

@@ -219,7 +219,36 @@
 .assistantChoice strong { font-size: 1.15rem; }
 .assistantChoice span { font-size: .8rem; font-weight: 550; color: var(--app-muted, #60746d); }
 .assistantChoice:hover { box-shadow: inset 0 0 0 1px var(--app-accent, #208460); }
-.flowPanel .changeAssistant { margin: 0 0 1rem; padding: .45rem .75rem; font-size: .85rem; }
+.connectionModal .methodHeader {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+.methodHeader p { grid-column: 1 / -1; }
+.methodHeader .titleLogo { background: transparent; border: none; }
+.methodHeader .titleLogo img { width: 100%; height: 100%; }
+.methodHeader .switchAssistant {
+  grid-area: 1 / 2;
+  display: inline-flex;
+  align-items: center;
+  gap: .65rem;
+  min-height: 2.75rem;
+  padding: 0 .45rem;
+  border: 0;
+  background: transparent;
+  color: var(--app-text, #103d30);
+  font: inherit;
+  font-weight: 750;
+  cursor: pointer;
+}
+.switchAssistant:hover { text-decoration: underline; text-underline-offset: .25em; }
+.connectionModal .connectPanel:has(.setupChoices) { padding-block: 1.35rem 1.75rem; }
+@media (max-width: 760px) {
+  :global(body:not(:has([data-website-canvas]))) .connectionModal .methodHeader { grid-template-columns: 1fr; padding-bottom: .45rem; }
+  :global(body:not(:has([data-website-canvas]))) .methodHeader .switchAssistant { grid-area: auto; justify-self: start; padding: 0; font-size: .9rem; }
+  :global(body:not(:has([data-website-canvas]))) .methodHeader .flowTitle { font-size: clamp(1rem, 5.5vw, 1.55rem); }
+  :global(body:not(:has([data-website-canvas]))) .methodHeader p { margin-right: -3rem; }
+  :global(body:not(:has([data-website-canvas]))) .connectionModal .connectPanel:has(.setupChoices) { padding-block: 1rem; }
+}
 @media (max-width: 600px) {
   :global(body:not(:has([data-website-canvas]))) .assistantChoices { grid-template-columns: 1fr; gap: .65rem; }
   :global(body:not(:has([data-website-canvas]))) .flowPanel .assistantChoice { display: grid; grid-template-columns: 3rem 1fr; text-align: left; min-height: 5rem; gap: .2rem 1rem; padding: .75rem 1rem; }
@@ -305,7 +334,9 @@
 .methodIcon, .contactIcon { display: grid; place-items: center; width: 3.3rem; height: 3.3rem; grid-row: 1 / 3; border: 1px solid var(--app-border, #d6e4de); border-radius: 1rem; background: #fff; color: #17684f; }
 .setupChoice strong, .contactChoice strong { font-size: 1.1rem; }
 .setupChoice > span:not([class]), .contactChoice > span:not([class]) { color: var(--app-muted, #60746d); font-size: .85rem; line-height: 1.55; font-weight: 500; }
-.flowPanel .setupChoice:last-child, .helpActions .contactChoice:last-child { background: #f4f7fb; }
+.flowPanel .setupChoice { background: var(--app-accent-soft, #edf8f3); border-color: #c5e6d7; }
+.flowPanel .setupChoice:last-child { background: var(--app-info-soft, #eff6ff); border-color: #c8dff7; }
+.helpActions .contactChoice:last-child { background: #f4f7fb; }
 .setupChoice:disabled { opacity: .6; cursor: not-allowed; }
 .setupChoice:not(:disabled):hover, .contactChoice:hover { box-shadow: inset 0 0 0 1px var(--app-accent, #208460); }
 .setupChoice:focus-visible, .assistantChoice:focus-visible, .contactChoice:focus-visible { outline: 3px solid var(--app-accent, #208460); outline-offset: 3px; }
@@ -382,7 +413,15 @@
   line-height: 1.4;
   font-weight: 650;
 }
-.setupChoice:last-child .methodAction, .contactChoice:last-child .contactAction { color: #2e577b; border-color: #d5e1ed; background: #e8eff7; }
+.setupChoice .methodAction { background: #006745; border-color: #006745; font-size: 1rem; font-weight: 750; }
+.setupChoice:last-child .methodAction { color: #073d7f; border: 2px solid #1666b5; background: #fff; padding-block: calc(.7rem - 1px); }
+.setupChoice:last-child .methodIcon { color: #105ba8; }
+.setupChoice .methodIcon svg { width: 1.95rem; height: 1.95rem; }
+.setupChoice > span:not([class]) { color: inherit; font-size: .92rem; }
+:global(html[data-background='dark']) .flowPanel .setupChoice { background: #19362e; color: #f1faf6; border-color: #39564e; }
+:global(html[data-background='dark']) .flowPanel .setupChoice:last-child { background: #172c40; border-color: #395775; }
+:global(html[data-background='dark']) .setupChoice:last-child .methodAction { background: transparent; border-color: #85bfff; color: #bbdcff; }
+.contactChoice:last-child .contactAction { color: #2e577b; border-color: #d5e1ed; background: #e8eff7; }
 .setupChoice:not(:disabled):hover, .contactChoice:hover { border-color: #9ebdad; box-shadow: 0 5px 16px rgb(20 62 48 / 8%); }
 .supportNote { background: transparent; border-top: 1px solid var(--app-border, #d6e4de); border-radius: 0; padding: 1rem 0 0; }
 .supportNote > svg { flex-shrink: 0; color: #28765b; width: 1.5rem; height: 1.5rem; margin-top: .1rem; }

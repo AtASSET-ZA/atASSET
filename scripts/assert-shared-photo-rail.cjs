@@ -14,6 +14,29 @@ module.exports = async function checkPhotoRail(page, name) {
     assert.equal(before.visible,false,name+' uses the stacked mobile gallery');
     return;
   }
+  const alignment=await page.$eval(toggle,button=>{
+    const panel=button.closest('[data-photos-collapsed]').lastElementChild;
+    const gallery=document.getElementById(button.getAttribute('aria-controls'));
+    const frame=gallery.querySelector('[class*="previewWrap"]');
+    const matches=()=>{
+      const left=frame.getBoundingClientRect(),right=panel.getBoundingClientRect();
+      const control=button.getBoundingClientRect();
+      const stage=frame.firstElementChild.getBoundingClientRect();
+      const bottom=frame.children.length>1 ? frame.lastElementChild.getBoundingClientRect().top : left.bottom;
+      if (bottom-stage.bottom>24 || stage.bottom>left.bottom+1) return false;
+      return Math.abs(left.top-right.top)<2 && Math.abs(left.bottom-right.bottom)<2 &&
+        Math.abs(control.top+control.height/2-right.top-right.height/2)<2;
+    };
+    const initial=matches();
+    const extra=document.createElement('div');
+    extra.style.height='24rem';
+    panel.append(extra);
+    const taller=matches();
+    extra.remove();
+    return {initial,taller,restored:matches()};
+  });
+  assert.deepEqual(alignment,{initial:true,taller:true,restored:true},name+' gallery follows the details height');
+  if(process.env.PHOTO_RAIL_OUTPUT) await page.screenshot({path:require('node:path').join(process.env.PHOTO_RAIL_OUTPUT,name+'-expanded.png'),fullPage:true});
   await page.click(toggle);
   await page.waitForSelector(show,{visible:true});
   const result=await page.$eval(show,async button=>{
@@ -23,7 +46,9 @@ module.exports = async function checkPhotoRail(page, name) {
     const rail=button.getBoundingClientRect();
     return {
       hidden:document.getElementById(button.getAttribute('aria-controls')).offsetWidth===0,
-      wider:panel.offsetWidth, aligned:rail.right<=panel.getBoundingClientRect().left && rail.width<60,
+      wider:panel.offsetWidth, aligned:rail.right<=panel.getBoundingClientRect().left && rail.width<60 &&
+        Math.abs(rail.top-panel.getBoundingClientRect().top)<2 &&
+        Math.abs(rail.bottom-panel.getBoundingClientRect().bottom)<2,
       fits:[body,panel,...panel.querySelectorAll('button,strong')].every(el=>el.scrollWidth<=el.clientWidth+2)
     };
   });

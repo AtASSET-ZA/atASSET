@@ -356,7 +356,6 @@
 .approval .consent { margin-top: 1.1rem; padding: 1rem; font-size: .85rem; line-height: 1.6; }
 .approval .note { font-size: .78rem; }
 .approval .actions { padding-top: 1rem; border-top: 1px solid var(--app-line, #dce7e2); justify-content: flex-end; }
-.safety[hidden] { display: none; }
 
 /* Assistant selection and guided setup share the account card design. */
 .flowTitle { display: flex; align-items: center; gap: .85rem; }

@@ -58,57 +58,6 @@
   grid-template-columns: auto minmax(0, 1fr);
 }
 
-.transferGuide {
-  min-width: 0;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: 0.95rem;
-  padding: 1rem 1.05rem;
-  border: 1px solid var(--app-info-line, rgba(36, 79, 125, 0.12));
-  border-radius: 1.15rem;
-  background: linear-gradient(135deg, var(--app-surface, rgba(255, 255, 255, 0.9)), var(--app-info-soft, rgba(239, 246, 252, 0.92)));
-  box-shadow: inset 0 1px 0 var(--app-shadow-colour, rgba(255, 255, 255, 0.96));
-}
-
-.guideIcon {
-  width: 3.3rem;
-  height: 3.3rem;
-  display: grid;
-  place-items: center;
-  border: 1px solid var(--app-info-line, rgba(54, 104, 194, 0.15));
-  border-radius: 1rem;
-  color: var(--app-info, #295b87);
-  background: var(--app-surface, #ffffff);
-  box-shadow: 0 10px 22px var(--app-shadow-colour, rgba(36, 79, 125, 0.08));
-}
-
-.guideIcon svg {
-  width: 1.65rem;
-  height: 1.65rem;
-}
-
-.transferGuide > div {
-  min-width: 0;
-  display: grid;
-  gap: 0.22rem;
-}
-
-.transferGuide strong {
-  color: var(--app-text, #173f34);
-  font-size: 1.1rem;
-  font-weight: 800;
-}
-
-.transferGuide p {
-  max-width: 76rem;
-  margin: 0;
-  color: var(--app-muted, #62766e);
-  font-size: .95rem;
-  font-weight: 550;
-  line-height: 1.5;
-}
-
 .successNotice,
 .errorNotice {
   margin-top: 1rem;
@@ -944,10 +893,6 @@
     grid-template-columns: 1fr;
   }
 
-  :global(:where(html:not(:has([data-website-canvas])))) .transferGuide {
-    align-items: flex-start;
-  }
-
   :global(:where(html:not(:has([data-website-canvas])))) .transferCard dl {
     grid-template-columns: 1fr;
   }
@@ -963,15 +908,6 @@
 @media (max-width: 560px) {
   :global(:where(html:not(:has([data-website-canvas])))) .backButton {
     width: 100%;
-  }
-
-  :global(:where(html:not(:has([data-website-canvas])))) .transferGuide {
-    grid-template-columns: 1fr;
-  }
-
-  :global(:where(html:not(:has([data-website-canvas])))) .guideIcon {
-    width: 3rem;
-    height: 3rem;
   }
 
   :global(:where(html:not(:has([data-website-canvas])))) .transferTitle {

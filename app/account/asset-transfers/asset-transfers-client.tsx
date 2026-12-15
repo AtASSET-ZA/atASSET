@@ -447,15 +447,6 @@ function OutgoingIcon() {
   );
 }
 
-function ShieldIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-      <path d="M12 3 5.5 5.7v5.6c0 4.1 2.6 7.6 6.5 9.7 3.9-2.1 6.5-5.6 6.5-9.7V5.7L12 3Z" strokeLinejoin="round" />
-      <path d="m9 12 2 2 4-4" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
 function TransferCodeInput({ value, onChange, disabled }: { value: string; onChange: (code: string) => void; disabled: boolean }) {
   const input = useRef<HTMLInputElement>(null);
   const [error, setError] = useState('');
@@ -791,11 +782,6 @@ export default function AssetTransfersClient({
                 <span className={launcherStyles.countPill}>{loading ? '…' : outgoing.length}</span>
               </span>
             </button>
-          </div>
-
-          <div className={styles.transferGuide}>
-            <span className={styles.guideIcon}><ShieldIcon /></span>
-            <div><strong>What transfers?</strong><p>The asset record and history transfer. Private records stay with the sender.</p></div>
           </div>
         </section>
 

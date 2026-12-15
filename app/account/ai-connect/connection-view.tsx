@@ -219,7 +219,7 @@ export default function ConnectionView({ account, connections, resource, proof, 
               <div className={styles.actions}><button type="submit" name="decision" value="deny" formNoValidate>Cancel</button><button type="submit" className={styles.primary} name="decision" value="allow">{admin ? 'Allow read-only access' : 'Allow connection'}</button></div>
             </form>
           </section> : !blocked ? <ConnectionActions account={account} admin={admin} assistantOptions={assistantOptions} setup={setup} management={management} count={connections?.length} /> : null}
-          <div className={styles.safety} hidden={!!proof}><AccountActionIcon name="shield" /><p><strong>{admin ? 'Private admin access' : 'Read-only access'}</strong> Your assistant cannot add, edit or delete records.</p></div>
+          {admin && !proof && <div className={styles.safety}><AccountActionIcon name="shield" /><p><strong>Private admin access</strong> Your assistant cannot add, edit or delete records.</p></div>}
         </section>
         {!admin && !proof && !blocked && <details className={styles.examples} open>
           <summary className={styles.exampleHeading}>

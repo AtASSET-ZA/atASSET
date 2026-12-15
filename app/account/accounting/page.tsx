@@ -32,7 +32,7 @@ export default async function AccountingPage() {
 
   return <><AppHeader active="account" /><main className={styles.page}>
     <div className={`${page.shell} ${styles.shell}`}>
-      <Link href="/account" className={page.backButton}><span aria-hidden="true">←&nbsp;</span>Back to account</Link>
+      <Link href="/account" className={page.backButton}>Back to account</Link>
       <section className={`${access.launcher} ${styles.launcher} ${access.accountTools}`}>
         <div className={access.launcherIntro}><h1>Accounting connections</h1><p>Preview supplier bills and match costs to assets by serial number or VIN.</p></div>
         <AccountingActions choices={options} />

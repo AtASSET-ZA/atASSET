@@ -117,3 +117,24 @@ body:has([data-asset-outcome-dialog]) :is([data-asset-outcome-dialog], dialog[op
 }
 
 }
+
+/* Keep the animated colour local to the active scrollbar, including nested panes. */
+@property --scroll-cue {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #648e7d;
+}
+@layer modal-scrollbars {
+  @supports selector(::-webkit-scrollbar) {
+    /* A custom scrollbar-color overrides WebKit thumb styling in Chromium. */
+    body [data-scroll-cue] { scrollbar-color: auto !important; }
+    body [data-scroll-cue]::-webkit-scrollbar-thumb {
+      background-color: var(--scroll-cue) !important;
+    }
+  }
+  @supports not selector(::-webkit-scrollbar) {
+    body [data-scroll-cue] {
+      scrollbar-color: var(--scroll-cue) var(--modal-scrollbar-track) !important;
+    }
+  }
+}

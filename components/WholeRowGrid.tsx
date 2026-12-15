@@ -8,40 +8,6 @@ export default function WholeRowGrid({className, ...props}: HTMLAttributes<HTMLD
   return <div {...props} ref={ref} className={`${className || ''} ${styles.menu}`} />;
 }
 
-function pulseScrollbar(scroller: HTMLElement, dialog: HTMLElement) {
-  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
-  if (reduced.matches || !scroller.animate) return () => {};
-  const css = getComputedStyle(scroller);
-  const thumb = css.getPropertyValue('--modal-scrollbar-thumb').trim() || '#648e7d';
-  const gutter = scroller.offsetWidth - scroller.clientWidth
-    - parseFloat(css.borderLeftWidth) - parseFloat(css.borderRightWidth);
-  // Touch devices and some dialogs hide native scrollbars. Use an inset
-  // indicator there without reserving space or intercepting a gesture.
-  const hidden = gutter < 2;
-  const rest = hidden ? 'transparent' : thumb;
-  // Two one-second beats per colour, returning to rest between peaks.
-  const colours = ['#dc2626', '#ea730c', '#159454'];
-  const frames: Keyframe[] = [rest, ...colours.flatMap(peak => [peak, rest, peak, rest])].map(colour => ({
-    easing: 'ease-in-out',
-    ...(hidden ? {boxShadow: `inset -4px 0 ${colour}`} : {'--modal-scrollbar-thumb': colour}),
-  }));
-  const animation = scroller.animate(frames, {duration: 6000});
-  const controller = new AbortController();
-  const options = {signal: controller.signal, passive: true, capture: true};
-  const stop = () => {
-    controller.abort();
-    animation.cancel();
-  };
-  for (const event of ['pointerdown', 'touchstart', 'wheel', 'keydown', 'click']) {
-    dialog.addEventListener(event, stop, options);
-  }
-  scroller.addEventListener('scrollbarpress', stop, options);
-  scroller.addEventListener('scroll', stop, options);
-  reduced.addEventListener('change', stop, options);
-  animation.onfinish = () => controller.abort();
-  return stop;
-}
-
 // Keep the dialog's native scroll area and fixed footer. Measure in layout pixels
 // so browser zoom and the website canvas scale don't change the row count twice.
 export function useWholeMenuRows(enabled = true) {
@@ -67,7 +33,7 @@ export function useWholeMenuRows(enabled = true) {
       for (const name of ['--menu-height','--menu-row','--menu-inset','margin-block']) grid.style.removeProperty(name);
       original.forEach(([key, value, priority]) => body.style.setProperty(key, value, priority));
     };
-    const fitRows = () => {
+    const measure = () => {
       const scroller = scrollGrid ? grid : body;
       const position = scroller.scrollTop;
       reset();
@@ -127,17 +93,6 @@ export function useWholeMenuRows(enabled = true) {
       body.style.scrollSnapType = 'y mandatory';
       body.scrollTop = position;
     };
-    // Re-measuring on resize or text changes must not restart the cue.
-    let stopPulse: (() => void) | undefined;
-    const measure = () => {
-      fitRows();
-      const scroller = grid.hasAttribute('data-scroll-rows') ? grid : body;
-      if (!scroller.clientHeight || scroller.scrollHeight <= scroller.clientHeight + 1) {
-        stopPulse?.();
-      } else if (!stopPulse && scroller.scrollTop === 0 && scrolls(scroller)) {
-        stopPulse = pulseScrollbar(scroller, dialog);
-      }
-    };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(grid);
@@ -148,7 +103,6 @@ export function useWholeMenuRows(enabled = true) {
     window.addEventListener('resize', measure);
     window.visualViewport?.addEventListener('resize', measure);
     return () => {
-      stopPulse?.();
       observer.disconnect();
       changes.disconnect();
       window.removeEventListener('resize', measure);

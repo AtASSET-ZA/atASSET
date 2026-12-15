@@ -9,6 +9,7 @@ const chromium = chromiumModule.default || chromiumModule;
 
 async function verifyMenuPulse(page) {
   const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+  const cues = ts.transpileModule(read('lib/scroll-cues.ts'), {compilerOptions: {module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020}}).outputText;
   const grid = ts.transpileModule(read('components/WholeRowGrid.tsx'), {
     compilerOptions: {module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX},
   }).outputText;
@@ -22,10 +23,12 @@ async function verifyMenuPulse(page) {
   for (const name of ['react','react-dom']) {
     await page.addScriptTag({path:path.join(path.dirname(require.resolve(name+'/package.json')), 'umd', name+'.production.min.js')});
   }
-  await page.evaluate(({source,grid}) => {
+  await page.evaluate(({source,grid,cues}) => {
     const guard = {};
     new Function('exports',source)(guard);
     guard.installScrollbarInteractionGuard();
+    new Function('exports',cues)(guard);
+    window.stopCues = guard.installScrollCues();
     const exports = {};
     const modules = {react:React,'react/jsx-runtime':{jsx:React.createElement},'./WholeRowGrid.module.css':{default:{menu:'menu'}}};
     new Function('exports','require',grid)(exports,name=>modules[name]);
@@ -39,11 +42,17 @@ async function verifyMenuPulse(page) {
         )));
     };
     window.pulsing = () => document.querySelector('.menu').getAnimations().length;
-  },{source,grid});
+  },{source,grid,cues});
+  const show = async (...args) => {
+    await page.evaluate(args=>window.show(...args),args);
+    await page.waitForSelector('[data-scroll-cue]');
+  };
+  const settle = () => page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())))));
   const count = () => page.evaluate(()=>window.pulsing());
   await page.evaluate(()=>window.show(2));
+  await settle();
   assert.equal(await count(),0,'No pulse when all rows fit');
-  await page.evaluate(()=>window.show());
+  await show();
   const box = await page.$eval('.menu',el=>{
     const animation=el.getAnimations()[0];
     animation.pause();
@@ -72,27 +81,54 @@ async function verifyMenuPulse(page) {
   assert.equal(await count(),0,'A native scrollbar click stops the pulse');
   await page.mouse.move(500,400);
   assert.equal(await thumb(),'648e7dff','Thumb returns to its normal colour');
-  await page.evaluate(()=>window.show(5,false,true));
+  await show(5,false,true);
   assert.equal(await page.$eval('.body',el=>el.getAnimations().length),1,'Pulse the parent when it scrolls');
   assert.equal(await count(),0);
-  await page.evaluate(()=>window.show(6,true));
+  await show(6,true);
   for (const [beat,colour] of peaks.entries()) {
     const rgb = 'rgb('+[...Buffer.from(colour,'hex')].join(', ')+')';
     assert.ok((await sample(beat)).includes(rgb),'Hidden scrollbar beat '+beat);
   }
   for (const type of ['pointerdown','wheel','touchstart','scroll','keydown','click']) {
-    await page.evaluate(()=>window.show(6,true));
+    await show(6,true);
     assert.equal(await count(),1);
     await page.$eval('.menu', (el,type)=>el.dispatchEvent(new Event(type)),type);
     assert.equal(await count(),0,type);
   }
-  await page.evaluate(()=>window.show());
+  await show();
   await page.waitForFunction(()=>!window.pulsing(),{timeout:8500});
   await page.evaluate(()=>window.dispatchEvent(new Event('resize')));
   assert.equal(await count(),0,'No replay on resize');
+  // Areas outside menus, including a horizontal table and an initially empty list.
+  await page.evaluate(()=>{
+    document.body.style.height='2000px';
+    document.body.insertAdjacentHTML('beforeend', `
+      <style>.pane {width:260px;height:90px;overflow:auto}</style>
+      <div class="pane" data-website-viewport><div style="height:300px"></div></div>
+      <div class="pane" id="table"><div style="width:800px;height:32px"></div></div>
+      <div class="pane" id="list"></div>
+      <div class="pane" id="later" style="position:absolute;top:1200px"><div style="height:300px"></div></div>
+    `);
+  });
+  const cued = () => page.$$eval('[data-scroll-cue]',nodes=>nodes.map(el=>el.id));
+  await page.waitForSelector('#table[data-scroll-cue]');
+  assert.deepEqual(await cued(),['table'],'Exclude document, viewport, offscreen and empty panes');
+  await page.$eval('#table',el=>{el.scrollLeft=100;});
+  await page.waitForFunction(()=>!document.querySelector('#table[data-scroll-cue]'));
+  await page.$eval('#list',el=>{el.innerHTML='<div style="height:300px"></div>';});
+  await page.waitForSelector('#list[data-scroll-cue]');
+  assert.deepEqual(await cued(),['list'],'Overflow added after mount');
+  await page.$eval('#list',el=>el.replaceChildren());
+  await page.waitForFunction(()=>!document.querySelector('#list[data-scroll-cue]'));
+  await page.$eval('#later',el=>el.scrollIntoView());
+  await page.waitForSelector('#later[data-scroll-cue]');
+  assert.deepEqual(await cued(),['later'],'Wait for the pane to enter the viewport');
+  await page.evaluate(()=>scrollTo(0,0));
   await page.emulateMediaFeatures([{name:'prefers-reduced-motion', value:'reduce'}]);
   await page.evaluate(()=>window.show());
+  await settle();
   assert.equal(await count(),0,'Reduced motion');
+  await page.evaluate(()=>window.stopCues());
 }
 const source = ts.transpileModule(fs.readFileSync(path.join(__dirname, '../lib/scrollbar-interaction.ts'), 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },

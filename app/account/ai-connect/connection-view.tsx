@@ -3,7 +3,6 @@ import ConnectionEmptyState from '../ConnectionEmptyState';
 import AccountActionIcon from '../AccountActionIcon';
 import Link from 'next/link';
 import VerifyAdminEmail from './verify-admin-email';
-import CopyQuestion from './copy-question';
 import DisconnectButton from './disconnect-button';
 import AccountSetup from './account-setup';
 import ConnectionActions, { ServerAddress, SetupGuide } from './connection-actions';
@@ -47,45 +46,38 @@ function Icon({ kind = 'spark' }: { kind?: string }) {
   return <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[kind] || paths.spark} /></svg>;
 }
 const permissions = [
-  ['asset', 'Assets & values', 'Your active assets, recorded hours or kilometres, condition and saved values.', 'How many active assets do I have, and what is my saved register value excluding VAT?'],
-  ['cost', 'Costs & budgets', 'Recorded costs, monthly and annual budgets, spending and remaining amounts.', 'For each monthly budget, how much have I spent and how much is left this month?'],
-  ['fuel', 'Fuel', 'Recorded fuel purchases, litres and fuel issued from storage to assets.', 'How many litres are recorded as issued from fuel storage this month?'],
-  ['service', 'Maintenance', 'Service schedules, maintenance activity and logged asset problems.', 'Which saved maintenance schedules are overdue or due soon?'],
+  ['asset', 'Assets & values', 'Your active assets, recorded hours or kilometres, condition and saved values.'],
+  ['cost', 'Costs & budgets', 'Recorded costs, monthly and annual budgets, spending and remaining amounts.'],
+  ['fuel', 'Fuel', 'Recorded fuel purchases, litres and fuel issued from storage to assets.'],
+  ['service', 'Maintenance', 'Service schedules, maintenance activity and logged asset problems.'],
 ];
 function date(value: string) {
   return new Date(value).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Africa/Johannesburg' });
 }
 
 const adminPermissions = [
-  ['asset', 'Asset oversight', 'Saved asset records across accounts, with full totals and account breakdowns.', 'How many active asset records are there across all accounts, and what is their saved value?'],
-  ['cost', 'Values & data gaps', 'Saved values excluding VAT, asset group exclusions and missing valuations.', 'Break down asset values by account and show missing valuations.'],
-  ['service', 'Asset comparisons', 'Search by brand, type, condition and lifecycle, with saved usage readings.', 'Show active New Holland tractors across accounts, including their recorded hours.'],
+  ['asset', 'Asset oversight', 'Saved asset records across accounts, with full totals and account breakdowns.'],
+  ['cost', 'Values & data gaps', 'Saved values excluding VAT, asset group exclusions and missing valuations.'],
+  ['service', 'Asset comparisons', 'Search by brand, type, condition and lifecycle, with saved usage readings.'],
 ];
-const questionNotes: Record<string, string> = {
-  asset: 'Saved values, not a new valuation.',
-  cost: 'Each budget uses its saved VAT setting.',
-  fuel: 'Recorded issues, not measured consumption.',
-  service: 'Based on saved dates and usage readings.',
-};
 
 const dealerPermissions = [
-  ['asset', 'Stock & client registers', 'Your own stock and the client registers you manage, kept separate.', 'List my registers, then summarise my active assets and saved values.'],
-  ['service', 'Authorised client records', 'Selected asset, maintenance, problem and cost information shared with your business.', 'Which client assets can I access, and what information is shared?'],
-  ['records', 'Shared Assets', 'Enquiries addressed to your verified account. Sharing an asset does not automatically create a task.', 'Summarise the enquiries addressed to my account.'],
-  ['cost', 'Parts listings', 'Saved parts quantities and prices from networks you can access.', 'Find this part number in my accessible parts listings and show when the data was uploaded.'],
+  ['asset', 'Stock & client registers', 'Your own stock and the client registers you manage, kept separate.'],
+  ['service', 'Authorised client records', 'Selected asset, maintenance, problem and cost information shared with your business.'],
+  ['records', 'Shared Assets', 'Enquiries addressed to your verified account. Sharing an asset does not automatically create a task.'],
+  ['cost', 'Parts listings', 'Saved parts quantities and prices from networks you can access.'],
 ];
 const businessPermissions = [
-  ['records', 'Client enquiries', 'Requests explicitly addressed to your verified account.', 'Summarise my received enquiries and what each client is asking for.'],
-  ['asset', 'Shared asset details', 'Selected details of assets included in those enquiries.', 'Summarise the asset information available for this enquiry.'],
-  ['service', 'Permitted records', 'Maintenance, problems and costs only where the client selected that access.', 'What maintenance information has this client shared with me?'],
+  ['records', 'Client enquiries', 'Requests explicitly addressed to your verified account.'],
+  ['asset', 'Shared asset details', 'Selected details of assets included in those enquiries.'],
+  ['service', 'Permitted records', 'Maintenance, problems and costs only where the client selected that access.'],
 ];
 
-function SharedInformation({ examples = false, admin = false, accountType }: { examples?: boolean; admin?: boolean; accountType?: string }) {
-  return <div className={examples ? styles.questionGrid : admin ? styles.adminPermissions : styles.permissions}>
-    {(admin ? adminPermissions : accountType === 'dealer' ? dealerPermissions : accountType === 'business' ? businessPermissions : permissions).map(([icon, title, detail, example]) => <div className={examples ? styles.questionCard : styles.permission} key={title} data-category={icon}>
+function SharedInformation({ admin = false, accountType }: { admin?: boolean; accountType?: string }) {
+  return <div className={admin ? styles.adminPermissions : styles.permissions}>
+    {(admin ? adminPermissions : accountType === 'dealer' ? dealerPermissions : accountType === 'business' ? businessPermissions : permissions).map(([icon, title, detail]) => <div className={styles.permission} key={title} data-category={icon}>
       <div className={styles.cardHeading}><span className={styles.permissionIcon}><Icon kind={icon} /></span><h3>{title}</h3></div>
-      {!examples && <p>{detail}</p>}
-      {examples && <div className={styles.question}><p>{example}</p>{!admin && (!accountType || accountType === 'owner') && <span className={styles.questionNote}>{questionNotes[icon]}</span>}<CopyQuestion question={example} category={title} /></div>}
+      <p>{detail}</p>
     </div>)}
   </div>;
 }
@@ -218,20 +210,9 @@ export default function ConnectionView({ account, connections, resource, proof, 
               <p className={styles.note}>{accessDuration} You can disconnect from this page at any time. Information already shared may remain in your AI conversations.</p>
               <div className={styles.actions}><button type="submit" name="decision" value="deny" formNoValidate>Cancel</button><button type="submit" className={styles.primary} name="decision" value="allow">{admin ? 'Allow read-only access' : 'Allow connection'}</button></div>
             </form>
-          </section> : !blocked ? <ConnectionActions account={account} admin={admin} assistantOptions={assistantOptions} setup={setup} management={management} count={connections?.length} /> : null}
+          </section> : !blocked ? <ConnectionActions sharingDisclosure={!admin && sharingDisclosure} account={account} admin={admin} assistantOptions={assistantOptions} setup={setup} management={management} count={connections?.length} /> : null}
           {admin && !proof && <div className={styles.safety}><AccountActionIcon name="shield" /><p><strong>Private admin access</strong> Your assistant cannot add, edit or delete records.</p></div>}
         </section>
-        {!admin && !proof && !blocked && <details className={styles.examples} open>
-          <summary className={styles.exampleHeading}>
-            <span className={styles.exampleHeadingCopy}><span className={styles.exampleTitle}>Questions you can ask</span><span>{partner ? 'Explore your workspace and authorised client records.' : 'Explore questions about assets, budgets, fuel and maintenance.'}</span></span>
-            <span className={styles.exampleChevron} aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg></span>
-          </summary>
-          <div className={styles.examplesBody}>
-            <p className={styles.questionHint}>Copy a question into your connected assistant and ask it to use atASSET.</p>
-            <SharedInformation examples accountType={account?.accountType} />
-            {sharingDisclosure}
-          </div>
-        </details>}
       </div>
     </main>
   );

@@ -1,5 +1,5 @@
 import local from './accounting.module.css';
-import { costCategories } from '../../../lib/cost-categories';
+import CostCodes from './cost-codes';
 import Link from 'next/link';
 import AppHeader from '../../../components/AppHeader';
 import { accountingOwner } from '../../../lib/accounting-owner';
@@ -14,8 +14,6 @@ import AccountingActions, { type Choice } from './accounting-actions';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Accounting connections | atASSET' };
-
-const categoriesByName = [...costCategories].sort((a, b) => a.label.localeCompare(b.label, 'en-ZA'));
 
 export default async function AccountingPage() {
   const owner = await accountingOwner();
@@ -56,18 +54,11 @@ export default async function AccountingPage() {
             <div className={local.invoiceExample}>
               <div>
                 <strong>Invoice line example</strong>
-                <p>In the line description, join the cost code to the asset’s serial or VIN with a hyphen.</p>
+                <p>Join the cost code and the asset’s serial number or VIN with a hyphen.</p>
               </div>
-              <samp>Oil service <code>MAIN-XYZ1234</code></samp>
+              <samp>Oil service <code>MAIN-<span>XYZ1234</span></code></samp>
             </div>
-            <dl className={local.codeList} aria-label="Cost categories and codes">
-              {categoriesByName.map(category => (
-                <div key={category.code}>
-                  <dt>{category.label}</dt>
-                  <dd><code>{category.code}</code></dd>
-                </div>
-              ))}
-            </dl>
+            <CostCodes />
           </div>
         </details>
       </section>

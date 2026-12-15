@@ -24,9 +24,10 @@ function SupportIcon({ kind }: { kind: 'whatsapp' | 'email' | 'shield' | 'guide'
   </svg>;
 }
 
-export default function ConnectionActions({ account, setup, management, count, assistantOptions = [], admin = false }: {
+export default function ConnectionActions({ sharingDisclosure, account, setup, management, count, assistantOptions = [], admin = false }: {
   admin?: boolean;
   assistantOptions?: { name: string; available: boolean; setup: ReactNode }[];
+  sharingDisclosure: ReactNode;
   setup: ReactNode;
   account?: { name: string; email: string };
   management: ReactNode;
@@ -161,13 +162,13 @@ export default function ConnectionActions({ account, setup, management, count, a
           <button type="button" data-dialog-close className={accessStyles.closeButton} onClick={close} aria-label={`Close ${flow === 'connect' ? 'connection setup' : 'your connections'}`} data-modal-close="true">×</button>
         </header>
         <div className={`${accessStyles.modalBody} ${styles.flowPanel} ${flow === 'manage' ? styles.managePanel : styles.connectPanel}`}>
-          {flow === 'connect' ? admin ? setup : choosingAssistant ? <div className={styles.assistantChoices}>
+          {flow === 'connect' ? admin ? setup : choosingAssistant ? <><div className={styles.assistantChoices}>
             {options.map(option => <button type="button" key={option.name} className={styles.assistantChoice}
               onClick={() => { setSelectedAssistant(option.name); setMethod(option.name === 'Other' ? 'help' : 'choose'); setChecked(false); panel.current?.querySelector<HTMLButtonElement>('[data-dialog-close]')?.focus(); }}>
               <span className={styles.assistantLogo}>{option.name === 'Other' ? <SetupIcon kind="other" /> : <img src={providerLogos[option.name]} alt="" width="56" height="56" />}</span>
               <strong>{option.name}</strong>
             </button>)}
-          </div> : method === 'help' ? <section className={styles.assistedSetup} aria-labelledby="ai-help-title">
+          </div>{sharingDisclosure}</> : method === 'help' ? <section className={styles.assistedSetup} aria-labelledby="ai-help-title">
             <div className={styles.helpIntro}><h3 id="ai-help-title">{assistant?.available ? `We’ll help you connect ${assistant.name}` : assistant?.name === 'Other' ? 'Which assistant would you like to connect?' : `Ask us about ${assistant?.name} setup`}</h3>
             <p>{assistant?.available ? 'Choose WhatsApp or email to arrange your setup.' : 'We’ll check compatibility and help you get started.'}</p></div>
             <div className={styles.helpActions}>

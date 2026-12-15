@@ -652,3 +652,19 @@
 }
 
 .filePickerPanel.filePickerPanel { margin: 0; }
+
+/* Let the title and actions move out of the way instead of squeezing the
+   editable area between two fixed rows in a short landscape viewport. */
+.overlay[data-keyboard-open] > .dialog.dialog.dialog {
+  max-height: calc(var(--keyboard-height) - 12px) !important;
+  overflow-y: auto !important;
+  overscroll-behavior: contain;
+}
+.overlay[data-keyboard-open] > .dialog.dialog > .body {
+  flex: none !important;
+  overflow: visible !important;
+  max-height: none !important;
+}
+.overlay[data-keyboard-open] > .dialog > :is(.header, .footer) {
+  position: static !important;
+}

@@ -540,3 +540,12 @@ html[data-background='dark'] body { background: #1d302b; }
   border-radius:14px; background:#165540; color:#fff; box-shadow:0 4px 20px #123d3033;
   font-weight:650; pointer-events:none;
 }
+
+/* Fixed overlays otherwise centre against the screen behind the phone keyboard. */
+body [data-website-overlay][data-keyboard-open] {
+  box-sizing: border-box;
+  top: var(--keyboard-top) !important;
+  bottom: auto !important;
+  height: var(--keyboard-height) !important;
+  padding-block: 6px !important;
+}

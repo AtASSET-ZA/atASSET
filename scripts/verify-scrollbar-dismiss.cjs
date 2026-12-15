@@ -50,14 +50,24 @@ async function verifyMenuPulse(page) {
     animation.currentTime=500;
     return [el.offsetWidth,el.clientWidth,animation.effect.getComputedTiming().endTime];
   });
-  assert.equal(box[2],2000);
+  assert.equal(box[2],6000);
   const thumb = async () => {
     const {PNG} = require('pngjs');
     const image=PNG.sync.read(await page.screenshot());
     const offset=4*(30*image.width+box[0]-9);
     return image.data.subarray(offset,offset+4).toString("hex");
   };
-  assert.equal(await thumb(),'285840ff','Native scrollbar darkens at pulse peak');
+  const peaks = ['dc2626','dc2626','ea730c','ea730c','159454','159454'];
+  const sample = beat => page.$eval('.menu',(el,time)=>{
+    const animation=el.getAnimations()[0];
+    animation.pause();
+    animation.currentTime=time;
+    return getComputedStyle(el).boxShadow;
+  },500+1000*beat);
+  for (const [beat,colour] of peaks.entries()) {
+    await sample(beat);
+    assert.equal(await thumb(),colour+'ff','Native thumb beat '+beat);
+  }
   await page.mouse.click(box[0]-9,30);
   assert.equal(await count(),0,'A native scrollbar click stops the pulse');
   await page.mouse.move(500,400);
@@ -65,14 +75,19 @@ async function verifyMenuPulse(page) {
   await page.evaluate(()=>window.show(5,false,true));
   assert.equal(await page.$eval('.body',el=>el.getAnimations().length),1,'Pulse the parent when it scrolls');
   assert.equal(await count(),0);
-  for (const type of ['pointerdown','wheel','touchstart','scroll','keydown']) {
+  await page.evaluate(()=>window.show(6,true));
+  for (const [beat,colour] of peaks.entries()) {
+    const rgb = 'rgb('+[...Buffer.from(colour,'hex')].join(', ')+')';
+    assert.ok((await sample(beat)).includes(rgb),'Hidden scrollbar beat '+beat);
+  }
+  for (const type of ['pointerdown','wheel','touchstart','scroll','keydown','click']) {
     await page.evaluate(()=>window.show(6,true));
     assert.equal(await count(),1);
     await page.$eval('.menu', (el,type)=>el.dispatchEvent(new Event(type)),type);
     assert.equal(await count(),0,type);
   }
   await page.evaluate(()=>window.show());
-  await page.waitForFunction(()=>!window.pulsing(),{timeout:3500});
+  await page.waitForFunction(()=>!window.pulsing(),{timeout:8500});
   await page.evaluate(()=>window.dispatchEvent(new Event('resize')));
   assert.equal(await count(),0,'No replay on resize');
   await page.emulateMediaFeatures([{name:'prefers-reduced-motion', value:'reduce'}]);

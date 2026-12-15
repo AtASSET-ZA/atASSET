@@ -13,22 +13,26 @@ function pulseScrollbar(scroller: HTMLElement, dialog: HTMLElement) {
   if (reduced.matches || !scroller.animate) return () => {};
   const css = getComputedStyle(scroller);
   const thumb = css.getPropertyValue('--modal-scrollbar-thumb').trim() || '#648e7d';
-  const active = css.getPropertyValue('--modal-scrollbar-active').trim() || '#285840';
   const gutter = scroller.offsetWidth - scroller.clientWidth
     - parseFloat(css.borderLeftWidth) - parseFloat(css.borderRightWidth);
   // Touch devices and some dialogs hide native scrollbars. Use an inset
   // indicator there without reserving space or intercepting a gesture.
-  const frames = gutter < 2
-    ? {boxShadow: ['inset -4px 0 transparent', `inset -4px 0 ${thumb}`, 'inset -4px 0 transparent']}
-    : {'--modal-scrollbar-thumb': [thumb, active, thumb]};
-  const animation = scroller.animate(frames, {duration: 1000, iterations: 2, easing: 'ease-in-out'});
+  const hidden = gutter < 2;
+  const rest = hidden ? 'transparent' : thumb;
+  // Two one-second beats per colour, returning to rest between peaks.
+  const colours = ['#dc2626', '#ea730c', '#159454'];
+  const frames: Keyframe[] = [rest, ...colours.flatMap(peak => [peak, rest, peak, rest])].map(colour => ({
+    easing: 'ease-in-out',
+    ...(hidden ? {boxShadow: `inset -4px 0 ${colour}`} : {'--modal-scrollbar-thumb': colour}),
+  }));
+  const animation = scroller.animate(frames, {duration: 6000});
   const controller = new AbortController();
   const options = {signal: controller.signal, passive: true, capture: true};
   const stop = () => {
     controller.abort();
     animation.cancel();
   };
-  for (const event of ['pointerdown', 'touchstart', 'wheel', 'keydown']) {
+  for (const event of ['pointerdown', 'touchstart', 'wheel', 'keydown', 'click']) {
     dialog.addEventListener(event, stop, options);
   }
   scroller.addEventListener('scrollbarpress', stop, options);

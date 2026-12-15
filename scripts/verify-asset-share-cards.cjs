@@ -1231,9 +1231,14 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.$eval(menu,el=>{
    const pulse=el.getAnimations().find(a=>a.animationName==='viewPulse');
    if (!pulse) throw new Error('Missing opening pulse');
-   pulse.currentTime=pulse.effect.getTiming().duration*.3;
-   if (getComputedStyle(el).boxShadow==='none') throw new Error('Missing view highlight');
-   pulse.finish();
+   if (pulse.effect.getComputedTiming().endTime!==6000) throw new Error('Expected a six-second pulse');
+   const colours=['rgb(220, 38, 38)','rgb(234, 115, 12)','rgb(21, 148, 84)'];
+   for (let beat=0;beat<6;beat++) {
+     pulse.currentTime=500+1000*beat;
+     const style=getComputedStyle(el);
+     if (style.borderColor!==colours[Math.floor(beat/2)] || style.boxShadow==='none')
+       throw new Error('Incorrect switcher pulse at beat '+beat);
+   }
  });
  await pausePulse.evaluate(style=>style.remove());
  assert.equal(await page.$eval(menu+' [aria-pressed=true]',el=>el.textContent),'Finance view');
@@ -1243,7 +1248,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.focus(menu+' button:last-child');
  await page.keyboard.press('Enter');
  await page.waitForSelector(assetPanel,{visible:true});
- assert.equal(await page.$eval(menu,el=>getComputedStyle(el).boxShadow),'none','Switching views leaves the pulse finished');
+ assert.equal(await page.$eval(menu,el=>getComputedStyle(el).animationName),'none','Keyboard selection stops the pulse');
  assert.match(await page.$eval(assetPanel,el=>el.innerText),/EN002/);
  assert.doesNotMatch(await page.$eval(assetPanel,el=>el.innerText),/Test Finance Owner/);
  assert.equal(await page.$('button[aria-label="Edit Owner"]'),null);
@@ -1257,6 +1262,8 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'no-preference'}]);
  await selectView('Finance view');
  await page.waitForSelector(financePanel,{visible:true});
+ await page.$eval(menu,el=>el.querySelector('button').dispatchEvent(new PointerEvent('pointerdown',{pointerType:'touch',bubbles:true})));
+ assert.equal(await page.$eval(menu,el=>getComputedStyle(el).animationName),'none','Touch stops the pulse before click');
  assert.match(await page.$eval(financePanel,el=>el.innerText),/Test Finance Owner/);
  assert.doesNotMatch(await page.$eval(financePanel,el=>el.innerText),/EN002/);
  await selectView('Hide details');

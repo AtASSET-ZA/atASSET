@@ -35,15 +35,27 @@
 .switcher > button[aria-pressed=false] svg { display: none; }
 
 @media (prefers-reduced-motion: no-preference) {
-  .switcher {
-    animation: viewPulse 2.2s ease-in-out;
+  .switcher:not([data-dismissed]) {
+    animation: viewPulse 6s ease-in-out;
   }
 }
 
+/* Two beats per colour. Fade to neutral between beats without moving the buttons. */
 @keyframes viewPulse {
-  0%, 100% { box-shadow: 0 0 0 0 rgb(57 156 122 / 0%); }
-  30% {
-    border-color: #399c7a;
-    box-shadow: 0 0 0 .3rem rgb(57 156 122 / 18%);
+  0%, 16.6667%, 33.3333%, 50%, 66.6667%, 83.3333%, 100% {
+    border-color: var(--app-line, #cadad5);
+    box-shadow: 0 0 0 0 transparent, 0 0 0 0 transparent;
+  }
+  8.3333%, 25% {
+    border-color: #dc2626;
+    box-shadow: 0 0 0 .28rem rgb(220 38 38 / 42%), 0 0 1rem .25rem rgb(220 38 38 / 34%);
+  }
+  41.6667%, 58.3333% {
+    border-color: #ea730c;
+    box-shadow: 0 0 0 .28rem rgb(234 115 12 / 46%), 0 0 1rem .25rem rgb(234 115 12 / 38%);
+  }
+  75%, 91.6667% {
+    border-color: #159454;
+    box-shadow: 0 0 0 .28rem rgb(21 148 84 / 44%), 0 0 1rem .25rem rgb(21 148 84 / 36%);
   }
 }

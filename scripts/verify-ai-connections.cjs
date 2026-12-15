@@ -56,7 +56,9 @@ const evidence=path.join(root,'.next/ai-connection-validation');
   await page.click('[aria-label="AI connection actions"] button[aria-haspopup="dialog"]');
   await page.waitForSelector('#ai-connect-panel');
   await page.evaluate(()=>Array.from(document.querySelectorAll('#ai-connect-panel button')).find(b=>b.querySelector('strong')?.textContent==='ChatGPT').click());
-  await page.click('button::-p-text(Connect yourself)');
+  await page.waitForSelector('button::-p-text(Set it up yourself)');
+  await page.screenshot({path:path.join(evidence,'connection-methods-light.png')});
+  await page.click('button::-p-text(Set it up yourself)');
   await page.waitForSelector('a[href="https://chatgpt.com/plugins/aim4price-test"]');
   assert.equal(await page.$eval('a[href="https://chatgpt.com/plugins/aim4price-test"]',e=>e.textContent),'Already have access to our plugin? Install atASSET instead.');
   assert.ok((await page.$eval('#ai-connect-panel',e=>e.textContent)).includes('Copy address'));
@@ -84,19 +86,22 @@ const evidence=path.join(root,'.next/ai-connection-validation');
   async function choose(name) {
     await page.evaluate(name => Array.from(document.querySelectorAll('#ai-connect-panel button')).find(button => button.querySelector('strong')?.textContent === name).click(), name);
     await page.waitForFunction(name => document.querySelector('#ai-connect-title')?.textContent === 'Connect ' + name, {}, name);
-    await page.click('button::-p-text(Connect yourself)');
+    assert.equal(await page.$eval('#ai-connect-panel header button', e => e.textContent.trim()), 'Change assistant');
+    assert.equal(await page.$('#ai-connect-panel footer'), null);
+    assert.equal(await page.$eval('#ai-connect-description', e => e.textContent), `How would you like to set up ${name}?`);
+    await page.click('button::-p-text(Set it up yourself)');
   }
   // Other is help-only; contact links carry the selection without sending anything.
   await page.click('button::-p-text(Other)');
   await page.waitForSelector('#ai-help-title');
-  assert.equal(await page.$('button::-p-text(Connect yourself)'), null);
+  assert.equal(await page.$('button::-p-text(Set it up yourself)'), null);
   assert.ok(await page.$eval('a[href^="https://wa.me/"]', a => new URL(a.href).searchParams.get('text').includes('assistant I use')));
   await page.screenshot({path:path.join(evidence,'other-assisted-setup.png')});
   await page.click('button::-p-text(Change assistant)');
   await page.click('button::-p-text(ChatGPT)');
-  await page.waitForSelector('button::-p-text(Connect yourself)');
+  await page.waitForSelector('button::-p-text(Set it up yourself)');
   await page.screenshot({path:path.join(evidence,'connection-methods.png')});
-  await page.click('button::-p-text(Connect with atASSET Admin)');
+  await page.click('button::-p-text(Get help from atASSET)');
   await page.waitForSelector('#ai-help-title');
   assert.ok(await page.$eval('a[href^="https://wa.me/"]', a => new URL(a.href).searchParams.get('text').includes('ChatGPT')));
   for (const viewport of [{width:1280,height:650},{width:390,height:844}]) {
@@ -105,7 +110,8 @@ const evidence=path.join(root,'.next/ai-connection-validation');
     await page.screenshot({path:path.join(evidence,`assisted-setup-${viewport.width}.png`)});
     await page.click('button::-p-text(Connection options)');
     await verifySetupFit('Connection options');
-    await page.click('button::-p-text(Connect with atASSET Admin)');
+    await page.screenshot({path:path.join(evidence,`connection-methods-${viewport.width}.png`)});
+    await page.click('button::-p-text(Get help from atASSET)');
   }
   await page.setViewport({width:1280,height:1000});
   await page.click('button::-p-text(Connection options)');
@@ -114,7 +120,7 @@ const evidence=path.join(root,'.next/ai-connection-validation');
   assert.equal(await page.$eval('#ai-connect-panel a[target="_blank"]', a=>a.href), 'https://gemini.google.com/customize/connectors');
   assert.ok((await page.$eval('#ai-connect-panel', e=>e.textContent)).includes('This provider is not enabled here yet.'));
   await page.click('button::-p-text(Connection options)');
-  await page.click('button::-p-text(Connect with atASSET Admin)');
+  await page.click('button::-p-text(Get help from atASSET)');
   assert.ok(await page.$eval('a[href^="mailto:"]', a => decodeURIComponent(a.href).includes('Gemini')));
   await page.click('button::-p-text(Connection options)');
   await page.click('button::-p-text(Change assistant)');

@@ -1,5 +1,6 @@
 'use client';
 import {useEffect,useId,useRef,useState} from 'react';
+import {websiteVisibleViewport} from '../../lib/website-canvas';
 import styles from './ShareHistory.module.css';
 
 type Person = {
@@ -29,10 +30,14 @@ export default function ShareHistoryPeople({token,revoked,onClose}:{token:string
   const field=useId();
   const url='/api/asset-share-links/'+encodeURIComponent(token)+'/messages';
   useEffect(()=>{
-    const resize=()=>setLimit(window.innerHeight<480 ? 1 : window.innerHeight<660 ? 2 : 3);
+    const resize=()=>{
+      const {height}=websiteVisibleViewport();
+      setLimit(height<480 ? 1 : height<660 ? 2 : 3);
+    };
     resize();
     window.addEventListener('resize',resize);
-    return ()=>window.removeEventListener('resize',resize);
+    window.addEventListener('aim4price:canvas-geometry',resize);
+    return ()=>{window.removeEventListener('resize',resize);window.removeEventListener('aim4price:canvas-geometry',resize);};
   },[]);
   useEffect(()=>{
     if (action && action!=='history') return;

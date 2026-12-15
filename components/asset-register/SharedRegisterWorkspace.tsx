@@ -134,24 +134,30 @@ export default function SharedRegisterWorkspace({businessName, assets, messages 
   const title = businessName.trim() || 'Shared Assets';
   function clearFilters() { setSelected([]); setSort('shared'); }
   const sourceIds = JSON.stringify(openedLinks ?? []);
-  const recordedOpening = useRef('');
+  const registerVisit = useRef('');
   useEffect(() => {
     if (!readOwner) return;
-    const mark = () => {
-      if (document.visibilityState !== 'visible') return;
-      const openingKey = JSON.stringify([readOwner,presented,sourceIds]);
-      if (recordedOpening.current === openingKey) return;
-      recordedOpening.current = openingKey;
-      const retryOpening = () => {
-        if (recordedOpening.current === openingKey) recordedOpening.current = '';
-      };
-      void fetch('/api/received-register/read', {method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({owner:readOwner,presented,openedLinks:JSON.parse(sourceIds),ids:[]})}).then(response=>{if (!response.ok) retryOpening();},retryOpening);
+    // The landing component records the presented token itself.
+    const sources = (JSON.parse(sourceIds) as string[]).filter(token=>token!==presented);
+    const visit = registerVisit.current ||= crypto.randomUUID();
+    let stopped=false, started=false, attempts=0, timer:number|undefined;
+    const mark = async () => {
+      if (started || stopped || document.visibilityState !== 'visible') return;
+      started=true;
+      try {
+        const response=await fetch('/api/received-register/read', {method:'POST',keepalive:true,
+          headers:{'Content-Type':'application/json','x-share-visit':visit},
+          body:JSON.stringify({owner:readOwner,presented,openedLinks:sources,ids:[]})});
+        if (response.ok || response.status<500) return;
+      } catch { /* Retry this same visit on transient failures. */ }
+      if (stopped) return;
+      started=false;
+      if (++attempts<=3) timer=window.setTimeout(mark,1000*attempts);
     };
-    mark();
+    void mark();
     window.addEventListener('focus',mark);
     document.addEventListener('visibilitychange',mark);
-    return () => {window.removeEventListener('focus',mark);document.removeEventListener('visibilitychange',mark);};
+    return () => {stopped=true;window.clearTimeout(timer);window.removeEventListener('focus',mark);document.removeEventListener('visibilitychange',mark);};
   },[readOwner,presented,sourceIds]);
   return <div className={ui.workspace} data-shared-register-workspace>
     <header className={owner.registerHeader}>

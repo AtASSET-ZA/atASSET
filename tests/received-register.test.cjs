@@ -51,6 +51,8 @@ test('recipient register retains messages while grants, activity and read receip
     const tractor=randomUUID(),trailer=randomUUID(),bakkie=randomUUID();
     for(const [id,title] of [[tractor,'Tractor'],[trailer,'Trailer'],[bakkie,'Bakkie']])await query('INSERT INTO asset_register_items VALUES($1,$2,$3,$4)',[id,'owner',title,title+' serial']);
     const invite=(token,date,ids,message,settings={})=>query('INSERT INTO asset_share_links(token,user_id,asset_ids,created_at,lead_details) VALUES($1,$2,$3,$4,$5)',[token,'owner',ids,date,{recipientEmail:viewer.email,request:message,...settings}]);
+    const visits=fs.readFileSync('database/migrations/192-share-opening-events.sql','utf8');
+    await pg.exec(visits);await pg.exec(visits);
     const history=load('lib/share-history-messages.ts',{...mocks,'./received-grants':grants});
     await t.test('bell counts one share per invitation and routes messages to the right account',async()=>{
       const bell=load('lib/shared-asset-notifications.ts',{...mocks,'./received-register':service});
@@ -146,7 +148,23 @@ test('recipient register retains messages while grants, activity and read receip
     assert.deepEqual((await history.shareAudience('owner','direct')).map(p=>p.person),['Sam']);
     await invite('open','2026-01-02',[tractor],'Public opening',{recipientEmail:''});
     await history.recordShareOpening(['open'],null);
-    assert.equal((await history.shareAudience('owner','open'))[0].can_message,false);
+    const visit=randomUUID();
+    const staff={user:{id:'dealer'},dealerApp:{staffId:'one',displayName:'Sam'}};
+    await history.recordShareOpening(['open'],staff,visit);
+    await history.recordShareOpening(['open'],staff,visit);
+    await history.recordShareOpening(['open'],staff,randomUUID());
+    await history.recordShareOpening(['open'],{...staff,dealerApp:{staffId:'two',displayName:'Alex'}},randomUUID());
+    assert.equal((await history.openingHistory('owner','open','dealer:one',0)).length,2);
+    assert.equal((await history.openingHistory('other','open','dealer:one',0)).length,0);
+    assert.equal((await history.shareAudience('owner','open')).length,3);
+    assert.equal(await history.revokeShareRecipient('other','open','dealer'),false);
+    assert.equal(await history.revokeShareRecipient('owner','open','absent'),false);
+    assert.equal(await history.revokeShareRecipient('owner','open','dealer'),true);
+    await history.recordShareOpening(['open'],staff,randomUUID());
+    assert.equal((await history.openingHistory('owner','open','dealer:one',0)).length,2);
+    assert.equal((await history.shareAudience('owner','open')).find(p=>p.person==='Alex').removed,true);
+    await pg.exec("UPDATE asset_share_links SET removed_recipient_ids='{}' WHERE token='open'");
+    assert.equal((await history.shareAudience('owner','open')).find(p=>!p.account_id).can_message,false);
     await query("INSERT INTO sharing_usage_events(account_id,token,metric) VALUES ('dealer','open','enquiry_opened'),('other','open','enquiry_opened')");
     await history.sendShareMessage('owner','open','dealer',randomUUID(),'For Sam only');
     const afterReshare=(await service.receivedRegisters(viewer))[0];

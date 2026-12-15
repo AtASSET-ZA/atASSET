@@ -5,42 +5,60 @@ import {ensureSharingFoundation} from './sharing-foundation';
 import {ensureReceivedGrantSchema,latestGrants,receivedGrants} from './received-grants';
 
 type Session = NonNullable<Awaited<ReturnType<typeof getServerSession>>>;
-type Participant = {account_id:string|null; person:string; business:string; last_opened_at:Date|null; can_message:boolean};
+type Participant = {viewer_key:string;removed:boolean;account_id:string|null; person:string; business:string; last_opened_at:Date|null; can_message:boolean};
 
-export async function recordShareOpening(tokens:string[], session:Session|null) {
+export async function recordShareOpening(tokens:string[], session:Session|null, visit?:string|null) {
   if (!tokens.length) return;
   const staff = session && ('dealerApp' in session ? session.dealerApp : 'ownerApp' in session ? session.ownerApp : null);
   const viewerKey = staff ? ('staffId' in staff ? 'dealer:'+staff.staffId : 'owner:'+staff.ownerAppUserId)
     : session ? 'account:'+session.user.id : 'guest';
-  await getDb().query(`INSERT INTO asset_share_openings(token,viewer_key,account_id,person)
-    SELECT token,$2,$3,$4 FROM asset_share_links WHERE token=ANY($1::text[]) AND revoked_at IS NULL
-      AND user_id IS DISTINCT FROM $3 AND ($3::text IS NULL OR NOT ($3=ANY(removed_recipient_ids)))
-    ON CONFLICT(token,viewer_key) DO UPDATE SET last_opened_at=excluded.last_opened_at,person=excluded.person`,
-    [tokens,viewerKey,session?.user.id ?? null,staff?.displayName || session?.user.name || '']);
+  const id = visit && /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(visit) ? visit : crypto.randomUUID();
+  // One SQL statement commits both the visit and its summary, including on retry.
+  await getDb().query(`WITH eligible AS (
+    SELECT token FROM asset_share_links WHERE token=ANY($1::text[]) AND revoked_at IS NULL
+      AND history_deleted_at IS NULL AND user_id IS DISTINCT FROM $3
+      AND ($3::text IS NULL OR NOT ($3=ANY(removed_recipient_ids)))
+    ORDER BY token FOR SHARE
+  ), previous AS (
+    INSERT INTO asset_share_opening_events(token,viewer_key,account_id,visit_id,opened_at)
+    SELECT o.token,o.viewer_key,o.account_id,'00000000-0000-0000-0000-000000000000',o.last_opened_at
+    FROM asset_share_openings o JOIN eligible USING(token)
+    WHERE o.viewer_key=$2 AND NOT EXISTS (
+      SELECT 1 FROM asset_share_opening_events e WHERE e.token=o.token AND e.viewer_key=$2
+    ) ON CONFLICT DO NOTHING
+  ), visits AS (
+    INSERT INTO asset_share_opening_events(token,viewer_key,account_id,visit_id)
+    SELECT token,$2,$3,$5::uuid FROM eligible
+    ON CONFLICT DO NOTHING RETURNING token,opened_at
+  )
+  INSERT INTO asset_share_openings(token,viewer_key,account_id,person,last_opened_at)
+    SELECT token,$2,$3,$4,opened_at FROM visits
+    ON CONFLICT(token,viewer_key) DO UPDATE SET last_opened_at=greatest(asset_share_openings.last_opened_at,excluded.last_opened_at),person=excluded.person`,
+    [tokens,viewerKey,session?.user.id ?? null,staff?.displayName || session?.user.name || '',id]);
 }
 
 // Historical opens were recorded once per session, before per-person last-open times existed.
 const participantsSql = `WITH link AS (
   SELECT * FROM asset_share_links WHERE token=$1 AND user_id=$2 AND history_deleted_at IS NULL
 ), people AS (
-  SELECT o.account_id,o.person,o.last_opened_at FROM asset_share_openings o JOIN link l USING(token)
+  SELECT o.viewer_key,o.account_id,o.person,o.last_opened_at FROM asset_share_openings o JOIN link l USING(token)
   UNION ALL
-  SELECT e.account_id,'' AS person,max(e.created_at) FROM sharing_usage_events e JOIN link l USING(token)
+  SELECT 'account:'||e.account_id,e.account_id,'' AS person,max(e.created_at) FROM sharing_usage_events e JOIN link l USING(token)
     WHERE e.metric='enquiry_opened' AND e.account_id<>l.user_id
       AND NOT EXISTS (SELECT 1 FROM asset_share_openings o WHERE o.token=l.token AND o.account_id=e.account_id)
     GROUP BY e.account_id
   UNION ALL
-  SELECT u.id,'',NULL::timestamptz FROM link l JOIN "user" u ON u.id=l.lead_details->>'recipientUserId'
+  SELECT 'account:'||u.id,u.id,'',NULL::timestamptz FROM link l JOIN "user" u ON u.id=l.lead_details->>'recipientUserId'
     WHERE NOT EXISTS(SELECT 1 FROM asset_share_openings o WHERE o.token=l.token AND o.account_id=u.id)
       AND NOT EXISTS(SELECT 1 FROM sharing_usage_events e WHERE e.token=l.token AND e.metric='enquiry_opened' AND e.account_id=u.id)
 )
-SELECT c.account_id,coalesce(nullif(c.person,''),nullif(u.name,''),u.email,'Guest opening') AS person,
+SELECT c.viewer_key,c.account_id,coalesce(c.account_id=ANY(l.removed_recipient_ids),false) AS removed,coalesce(nullif(c.person,''),nullif(u.name,''),u.email,'Guest opening') AS person,
   coalesce(nullif(p.business_name,''),nullif(p.display_name,''),u.email,'') AS business,c.last_opened_at,
   (u.id IS NOT NULL AND p.account_type <> 'owner' AND l.revoked_at IS NULL AND u.id<>l.user_id AND NOT(u.id=ANY(l.removed_recipient_ids))
     AND (coalesce(l.lead_details->>'recipientUserId','')='' OR l.lead_details->>'recipientUserId'=u.id)
     AND (coalesce(l.lead_details->>'recipientEmail','')='' OR lower(l.lead_details->>'recipientEmail')=lower(u.email))) AS can_message
 FROM people c CROSS JOIN link l LEFT JOIN "user" u ON u.id=c.account_id
-LEFT JOIN account_profiles p ON p.user_id=c.account_id ORDER BY c.last_opened_at DESC NULLS LAST,person`;
+LEFT JOIN account_profiles p ON p.user_id=c.account_id ORDER BY c.last_opened_at DESC NULLS LAST,person,c.viewer_key`;
 
 export async function shareAudience(owner:string,token:string) {
   await Promise.all([ensureGuestLeadSchema(),ensureSharingFoundation()]);
@@ -72,4 +90,26 @@ export async function sendShareMessage(owner:string,token:string,recipient:strin
     await db.query('ROLLBACK');
     throw error;
   } finally { db.release(); }
+}
+
+
+export async function openingHistory(owner:string,token:string,key:string,page:number) {
+  await ensureGuestLeadSchema();
+  const result = await getDb().query(`SELECT e.opened_at,count(*) OVER()::int AS total,
+      min(e.opened_at) OVER() AS first, max(e.opened_at) OVER() AS latest
+    FROM asset_share_opening_events e JOIN asset_share_links l USING(token)
+    WHERE l.user_id=$1 AND l.token=$2 AND l.history_deleted_at IS NULL AND e.viewer_key=$3
+    ORDER BY e.opened_at DESC,e.visit_id LIMIT 4 OFFSET $4`,[owner,token,key,page*4]);
+  return result.rows;
+}
+
+export async function revokeShareRecipient(owner:string,token:string,recipient:string) {
+  await Promise.all([ensureGuestLeadSchema(),ensureSharingFoundation()]);
+  const result=await getDb().query(`UPDATE asset_share_links s
+    SET removed_recipient_ids=array_append(s.removed_recipient_ids,$3)
+    WHERE s.user_id=$2 AND s.token=$1 AND s.revoked_at IS NULL AND s.history_deleted_at IS NULL
+      AND $3<>s.user_id AND NOT ($3=ANY(s.removed_recipient_ids))
+      AND EXISTS (SELECT 1 FROM (${participantsSql}) p WHERE p.account_id=$3 AND p.can_message AND p.last_opened_at IS NOT NULL)
+    RETURNING token`,[token,owner,recipient]);
+  return !!result.rows.length;
 }

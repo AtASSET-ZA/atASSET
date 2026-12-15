@@ -2,7 +2,7 @@ import type {NextRequest} from 'next/server';
 import {getServerSession} from '../../../../../lib/auth-session';
 import {getAssetRegisterAccountAccess} from '../../../../../lib/asset-register-account-access';
 import {businessBody,businessError,businessJson,requireBusinessOrigin} from '../../../../../lib/business-network-api';
-import {shareAudience,sendShareMessage} from '../../../../../lib/share-history-messages';
+import {openingHistory,revokeShareRecipient,shareAudience,sendShareMessage} from '../../../../../lib/share-history-messages';
 
 export const dynamic='force-dynamic';
 type Context={params:{token:string}};
@@ -10,9 +10,15 @@ async function sender() {
   const session=await getServerSession({requireActive:true,allowOwnerApp:true,allowDealerApp:true});
   return session && await getAssetRegisterAccountAccess(session) ? session.user.id : null;
 }
-export async function GET(_request:NextRequest,{params}:Context) {
+export async function GET(request:NextRequest,{params}:Context) {
   const owner=await sender();
   if (!owner) return businessJson({error:'Sign in to manage this share.'},403);
+  const key=request.nextUrl.searchParams.get('viewer');
+  if (key) {
+    const page=Number(request.nextUrl.searchParams.get('page') || 0);
+    if (!Number.isSafeInteger(page) || page<0 || !Number.isSafeInteger(page*4)) return businessJson({error:'Invalid page.'},400);
+    return businessJson({events:await openingHistory(owner,params.token,key,page)});
+  }
   const people=await shareAudience(owner,params.token);
   return people ? businessJson({people}) : businessJson({error:'Share unavailable.'},404);
 }
@@ -27,4 +33,16 @@ export async function POST(request:NextRequest,{params}:Context) {
     await sendShareMessage(owner,params.token,recipient,id,message.trim());
     return businessJson({ok:true});
   } catch (error) { return businessError(error); }
+}
+
+export async function DELETE(request:NextRequest,{params}:Context) {
+  try {
+    requireBusinessOrigin(request);
+    const owner=await sender();
+    if (!owner) return businessJson({error:'Sign in to manage this share.'},403);
+    const {recipient}=await businessBody(request);
+    if (typeof recipient!=='string' || !recipient) return businessJson({error:'Choose a viewer.'},400);
+    return await revokeShareRecipient(owner,params.token,recipient)
+      ? businessJson({ok:true}) : businessJson({error:'Access has changed. Refresh the viewer list.'},409);
+  } catch(error) { return businessError(error); }
 }

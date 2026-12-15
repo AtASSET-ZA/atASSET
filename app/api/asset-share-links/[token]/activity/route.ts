@@ -61,7 +61,7 @@ export async function POST(request: NextRequest, { params }: {
             return NextResponse.json({ error: 'Sign in again.' }, { status: 401 });
         const ids = lead.share.assets.flatMap(asset => asset.assetId ? [asset.assetId] : []);
         await recordReceivedLinkOpen(user, session.session.id, params.token, lead.ownerId, ids);
-        if (opening && ids.length) await recordShareOpening([params.token],session);
+        if (opening && ids.length) await recordShareOpening([params.token],session,request.headers.get('x-share-visit'));
     }
     return NextResponse.json({ ok: true }, { headers: { 'Cache-Control': 'private, no-store' } });
 }

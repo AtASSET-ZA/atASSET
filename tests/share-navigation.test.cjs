@@ -10,12 +10,13 @@ const handler=source.slice(start,source.indexOf('  async function loadQuotePartn
 function navigate(overrides={}) {
  const calls=[];
  const state={isSendingQuoteLead:false,isExporting:false,
-  quoteLeadStep:null,selectedQuoteOption:null,directoryShareReturnRef:{current:null},
+  financeChoice:null,quoteLeadStep:null,selectedQuoteOption:null,directoryShareReturnRef:{current:null},
   assetShareDestination:'inside',isRegisterShareModalOpen:false,...overrides};
- for(const name of ['goBackToQuoteLeadMessage','closeQuoteLeadStep','goBackToQuoteOptions','setQuoteAsset','setSelectedQuoteLeadType','setQuoteScope','setIsRegisterShareModalOpen','setAssetShareDestination','setQuoteDirectoryStage','closeRegisterShareModal','closeAssetQuoteModal'])state[name]=(...args)=>calls.push([name,...args]);
+ for(const name of ['setFinanceChoice','goBackToQuoteLeadMessage','closeQuoteLeadStep','goBackToQuoteOptions','setQuoteAsset','setSelectedQuoteLeadType','setQuoteScope','setIsRegisterShareModalOpen','setAssetShareDestination','setQuoteDirectoryStage','closeRegisterShareModal','closeAssetQuoteModal'])state[name]=(...args)=>calls.push([name,...args]);
  vm.runInNewContext(handler+'\nbackFromShareModal();',state);
  return calls;
 }
+test('finance chooser returns to sharing options first',()=>{assert.deepEqual(navigate({financeChoice:'choose'}),[['setFinanceChoice',null]]);});
 test('directory returns to partner options; inside/outside returns to destination choices',()=>{
  assert.deepEqual(navigate({selectedQuoteOption:{leadType:'replacement_quote'}}),[['goBackToQuoteOptions']]);
  for(const assetShareDestination of ['inside','outside'])for(const isRegisterShareModalOpen of [false,true])

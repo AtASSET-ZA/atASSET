@@ -183,6 +183,17 @@ test('History restore and deletion are owner-only and deletion permanently block
   const {shares}=await history.json();
   assert.deepEqual(shares.map(r=>r.token),[active]);
   assert.equal(shares[0].include_photos,false);
+  const page=async params=>(await route.GET(new NextRequest('https://aim4price.com/api/asset-share-links/history?assetId='+assetId+params))).json();
+  for(let i=0;i<8;i++) await pg.query(`INSERT INTO asset_share_links(token,user_id,asset_ids,created_at,selection_key,revoked_at)
+    VALUES ($1,'owner',$2,'2025-01-01',$1,$3)`,[String(i).repeat(43),[assetId],i===0?new Date():null]);
+  const first=await page('&filter=active');
+  assert.deepEqual(first.counts,{all:9,active:8,revoked:1});
+  assert.equal(first.shares.length,5);
+  await pg.query("UPDATE asset_share_links SET revoked_at=now() WHERE token=$1",[active]);
+  const next=await page('&filter=active&after='+first.shares.at(-1).token);
+  assert.equal(next.shares.length,3);
+  assert.equal(new Set([...first.shares,...next.shares].map(r=>r.token)).size,8);
+  assert.equal((await page('&filter=revoked')).shares.length,2);
  } finally {await pg.close();}
 });
 

@@ -54,6 +54,7 @@ export default async function ReceivedRegisterView({viewer,owner,ids,presented}:
     prepared.registrations?.forEach((number,id) => licenceRegistrations.set(id,number));
     sources.set(token,prepared.content);
   }));
+  const openedLinks=[...linkIds.keys()].filter(token=>Boolean(sources.get(token)));
   const paperworkCards = new Map<string,React.ReactElement>();
   const leadIds = available.filter(asset => asset.lead).map(asset => asset.id);
   if(leadIds.length){
@@ -79,10 +80,10 @@ export default async function ReceivedRegisterView({viewer,owner,ids,presented}:
     card:a.unavailable ? <SharedPaperworkCard id={a.id} title={a.title} unavailable={a.unavailable}/>
       : paperworkCards.get(a.id) ?? <ReceivedRegisterMember id={a.id}>{sources.get(a.source)}</ReceivedRegisterMember>}));
   return <SharedEnquiryLanding key={JSON.stringify([viewer.id,owner,presented,ids])} {...landing}>
-    {presented && <SharedEnquiryLive token={presented}/>}
+    {presented && <SharedEnquiryLive token={presented} recordActivity={openedLinks.includes(presented)}/>}
     <main className={ownerStyles.page+' '+leadStyles.leadsPage+' '+leadStyles.dealerOwnerParity+' '+leadStyles.dealerDesktopLeads}>
     <section className={ownerStyles.shell}><section className={ownerStyles.registerPanel+' '+sharedStyles.openedPanel}>
-      <SharedRegisterWorkspace accountingReports={accountingReports.sort((a,b)=>a.label.localeCompare(b.label))} businessName={register.sender} licensing={register.licensing} financing={register.financing} assets={rows} messages={register.messages} readOwner={owner} openedLinks={[...new Set(register.assets.filter(a=>!a.lead).map(a=>a.source))]} presented={presented} live={!presented}/>
+      <SharedRegisterWorkspace accountingReports={accountingReports.sort((a,b)=>a.label.localeCompare(b.label))} businessName={register.sender} licensing={register.licensing} financing={register.financing} assets={rows} messages={register.messages} readOwner={owner} openedLinks={openedLinks} presented={presented} live={!presented}/>
     </section></section></main>
   </SharedEnquiryLanding>;
 }

@@ -24,10 +24,11 @@ function SupportIcon({ kind }: { kind: 'whatsapp' | 'email' | 'shield' | 'guide'
   </svg>;
 }
 
-export default function ConnectionActions({ setup, management, count, assistantOptions = [], admin = false }: {
+export default function ConnectionActions({ account, setup, management, count, assistantOptions = [], admin = false }: {
   admin?: boolean;
   assistantOptions?: { name: string; available: boolean; setup: ReactNode }[];
   setup: ReactNode;
+  account?: { name: string; email: string };
   management: ReactNode;
   count?: number;
 }) {
@@ -155,8 +156,8 @@ export default function ConnectionActions({ setup, management, count, assistantO
         role="dialog" aria-modal="true" aria-labelledby={`ai-${flow}-title`}
         aria-describedby={`ai-${flow}-description`}>
         <header className={accessStyles.modalHeader}>
-          <h2 className={styles.flowTitle} id={`ai-${flow}-title`}>{flow === 'connect' && assistant && <span className={styles.titleLogo}>{method === 'help' ? <SupportIcon kind="support" /> : providerLogos[assistant.name] ? <img src={providerLogos[assistant.name]} alt="" width="32" height="32" /> : <SetupIcon kind="other" />}</span>}{flow === 'connect' ? choosingAssistant ? 'Choose your assistant' : assistant ? method === 'help' ? 'atASSET Admin' : `Connect ${assistant.name}` : 'Connect your assistant' : 'Your connections'}</h2>
-          <p id={`ai-${flow}-description`}>{flow === 'connect' ? admin ? 'Private, read-only reporting across accounts.' : choosingAssistant ? 'Which AI assistant would you like to use with atASSET?' : method === 'help' ? 'Personal help with your AI connection.' : method === 'choose' ? 'How would you like to get connected?' : 'Connect your account in three simple steps.' : 'View active connections or stop their access.'}</p>
+          <h2 className={styles.flowTitle} id={`ai-${flow}-title`}>{flow === 'connect' && assistant && <span className={styles.titleLogo}>{method === 'help' ? <SupportIcon kind="support" /> : providerLogos[assistant.name] ? <img src={providerLogos[assistant.name]} alt="" width="32" height="32" /> : <SetupIcon kind="other" />}</span>}{flow === 'connect' ? choosingAssistant ? 'Choose your assistant' : assistant ? method === 'help' ? 'atASSET Admin' : `Connect ${assistant.name}` : 'Connect your assistant' : 'AI connections'}</h2>
+          <p id={`ai-${flow}-description`}>{flow === 'connect' ? admin ? 'Private, read-only reporting across accounts.' : choosingAssistant ? 'Which AI assistant would you like to use with atASSET?' : method === 'help' ? 'Personal help with your AI connection.' : method === 'choose' ? 'How would you like to get connected?' : 'Connect your account in three simple steps.' : account ? [account.name, account.email].filter(Boolean).join(' · ') : 'View active connections or stop their access.'}</p>
           <button type="button" data-dialog-close className={accessStyles.closeButton} onClick={close} aria-label={`Close ${flow === 'connect' ? 'connection setup' : 'your connections'}`} data-modal-close="true">×</button>
         </header>
         <div className={`${accessStyles.modalBody} ${styles.flowPanel} ${flow === 'manage' ? styles.managePanel : styles.connectPanel}`}>
@@ -187,11 +188,11 @@ export default function ConnectionActions({ setup, management, count, assistantO
 
         </div>
         <footer className={styles.dialogFooter}>
-          <p role="status">{flow === 'connect' && !admin && choosingAssistant ? 'Only the atASSET account you approve will be connected.' : flow === 'connect' && !admin && method === 'choose' ? 'You approve read-only access to your own account.' : flow === 'connect' && !admin && method === 'help' ? 'Your message opens ready to review and send.' : checking ? 'Checking connection status…' : count === undefined ? 'Connection status unavailable.' : count > 0 ? `${count} approved connection${count === 1 ? '' : 's'}${flow === 'manage' ? '.' : ' across your assistants. View them in Manage.'}` : checked ? 'No approved connections yet. Complete setup in your assistant, then check again.' : flow === 'manage' ? 'Your approved connections will appear here.' : 'Approved access? Select Check connection.'}</p>
+          <p role="status">{flow === 'connect' && !admin && choosingAssistant ? 'Only the atASSET account you approve will be connected.' : flow === 'connect' && !admin && method === 'choose' ? 'You approve read-only access to your own account.' : flow === 'connect' && !admin && method === 'help' ? 'Your message opens ready to review and send.' : checking ? 'Checking connection status…' : count === undefined ? 'Connection status unavailable.' : count > 0 ? `${count} approved connection${count === 1 ? '' : 's'}${flow === 'manage' ? '.' : ' across your assistants. View them in Manage.'}` : checked ? 'No approved connections yet. Complete setup in your assistant, then check again.' : flow === 'manage' ? null : 'Approved access? Select Check connection.'}</p>
           <div className={styles.footerActions}>
           {flow === 'connect' && assistant && (method === 'choose' || assistant.name === 'Other') && <button type="button" className={styles.changeAssistant} onClick={() => { setSelectedAssistant(null); setMethod('choose'); setChecked(false); panel.current?.querySelector<HTMLButtonElement>('[data-dialog-close]')?.focus(); }}>Change assistant</button>}
           {flow === 'connect' && assistant && assistant.name !== 'Other' && method !== 'choose' && <button type="button" onClick={() => changeMethod('choose')}>Connection options</button>}
-          {(flow === 'manage' || admin || (assistant && method === 'self')) && <button type="button" disabled={checking} onClick={checkStatus}>{checking ? 'Checking…' : 'Check connection'}</button>}
+          {(flow === 'manage' || admin || (assistant && method === 'self')) && <button type="button" className={flow === 'manage' ? styles.checkConnection : undefined} disabled={checking} onClick={checkStatus}>{flow === 'manage' && <AccountActionIcon name="refresh" />}{checking ? 'Checking…' : 'Check connection'}</button>}
           {flow === 'manage' && count === 0 && <button type="button" className={styles.primary} onClick={() => { setSelectedAssistant(null); setMethod('choose'); setChecked(false); setFlow('connect'); }}>Connect assistant</button>}
           </div>
         </footer>

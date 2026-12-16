@@ -42080,8 +42080,7 @@ button.documentOpenLink {
   opacity: 1;
 }
 .page .assetCard[data-owner-folded] .assetTitleBlock > p {
-  border-block-start: 1px solid var(--app-line, #d6e0da);
-  padding-block-start: calc(.45rem - 1px);
+  padding-block-start: .45rem;
   font-size: .95rem;
   font-weight: 550;
 }

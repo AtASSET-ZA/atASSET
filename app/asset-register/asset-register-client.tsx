@@ -1,4 +1,7 @@
 'use client';
+import { OwnerDetailRow } from '../../components/asset-register/OwnerDetailRow';
+import { ownerViewDestination, type OwnerViewDestination } from '../../lib/owner-view-destinations';
+import { ownerInlineLengths, type OwnerInlineField } from '../../lib/owner-inline-fields';
 import { OwnerCardDetails, OwnerViewSelector, ViewLoadError, useOwnerViewRows } from '../../components/asset-register/OwnerViews';
 import { ownerViews, type OwnerView } from '../../lib/owner-view-types';
 import WholeRowGrid from '../../components/WholeRowGrid';
@@ -98,7 +101,7 @@ import AssetDocumentsRow,{AddDocumentButton} from '../../components/asset-regist
 import AssetAccessSettingsDialog from '../../components/asset-register/AssetAccessSettingsDialog';
 import LicenceShareReview from '../../components/asset-register/LicenceShareReview';
 import { loadOwnerLicenceFacts } from '../../lib/licence-report';
-import { licenceStatusCounts, assetLicenceStatus, licenceApplies, licenceCanRenew, licenceLabels, licenceShareMissingDetails, licenceShowsRegistration, type LicenceStatus } from '../../lib/licence-share-readiness';
+import { licenceStatusCounts, assetLicenceStatus, licenceApplies, licenceCanRenew, licenceHasDetails, licenceLabels, licenceShareMissingDetails, licenceShowsRegistration, type LicenceStatus } from '../../lib/licence-share-readiness';
 import ShareModalCloseButton from '../../components/asset-register/ShareModalCloseButton';
 import DateInput from '../../components/DateInput';
 import { disposedRegisterApiUrl, registerIdFromLocation, buildAssetRegisterApiUrl } from '../../lib/asset-register-location';
@@ -497,7 +500,7 @@ type StockMovement = 'one_location' | 'multiple_locations' | 'regular_transit' |
 type AssetStatusSection = 'finance' | 'insurance' | 'license';
 type AssetStatusEditView = 'hub' | PaperworkSection;
 type ManualAssetStep = 1 | 2 | 3 | 4;
-type AssetDetailEditTarget = 'engine' | 'serial' | 'year' | 'usage' | 'condition' | 'replacement' | 'notes';
+type AssetDetailEditTarget = 'area' | `sheet-${number}` | 'engine' | 'serial' | 'year' | 'usage' | 'condition' | 'replacement' | 'notes';
 type OwnerAssetCommandPanel = 'maintenance' | null;
 type AssetModalReturnOrigin = {
   asset: RegisterAsset;
@@ -2897,6 +2900,8 @@ function assetYearLabel(asset: RegisterAsset): string {
 }
 
 function canQuickEditAssetDetail(asset: RegisterAsset, target: AssetDetailEditTarget): boolean {
+  if (target === 'area') return assetFieldRules(asset.kind, asset.specsJson).area;
+  if (target.startsWith('sheet-')) return true;
   if (target === 'engine') return assetHasEngine(asset);
   if (target === 'notes') return true;
   const isStock = asset.kind === 'stock';
@@ -5868,7 +5873,12 @@ export default function AssetRegisterClient({
   const [assetDraft, setAssetDraft] = useState<AssetDraft>(initialAssetDraft);
   const [assetStatusDraft, setAssetStatusDraft] = useState<AssetStatusDraft>(initialAssetStatusDraft);
   const [assetDetailFocusTarget, setAssetDetailFocusTarget] = useState<AssetDetailEditTarget | null>(null);
-  const [assetStatusEditView, setAssetStatusEditView] = useState<AssetStatusEditView>('hub');
+  const [assetStatusEditView, setStatusView] = useState<AssetStatusEditView>('hub');
+  const [initialDestination, setInitialDestination] = useState<OwnerViewDestination>();
+  function setAssetStatusEditView(section: AssetStatusEditView, destination?: OwnerViewDestination) {
+    setStatusView(section);
+    setInitialDestination(destination);
+  }
   const [reportRequest,setReportRequest] = useState<{mode:'summary'|'download';audience?:Audience} | null>(null);
   const paperworkExitRef = useRef<(() => void) | null>(null);
   const [paperworkHeader,setPaperworkHeader] = useState<HTMLDivElement | null>(null);
@@ -9556,7 +9566,7 @@ export default function AssetRegisterClient({
     const focusTarget = typeof target === 'string' ? target : null;
     const photoUrl = typeof target === 'object' ? target?.photoUrl ?? null : null;
     setEditorPhotoUrl(photoUrl);
-    setAssetDetailsPage(focusTarget === 'notes' ? 'notes' : (returningToValues || focusTarget === 'replacement') ? 'values' : ['year', 'usage', 'condition'].includes(focusTarget ?? '') ? 'condition' : 'identity');
+    setAssetDetailsPage(focusTarget === 'notes' ? 'notes' : (returningToValues || focusTarget === 'replacement') ? 'values' : ['year', 'usage', 'condition', 'area'].includes(focusTarget ?? '') ? 'condition' : 'identity');
     setUsageTypeDialogOpen(false);
     setUsageTypeChangeConfirmed(false);
     setAssetUpdateMenuEnabled(!target);
@@ -10385,20 +10395,42 @@ export default function AssetRegisterClient({
     setAssetStatusError('');
   }
 
+  function inlineEditor(asset: RegisterAsset, field: OwnerInlineField, value: string) {
+    if (!hasOwnerViews) return;
+    return {
+      value,
+      maxLength: ownerInlineLengths[field],
+      async save(next: string, expected: string) {
+        if (!next.trim()) throw new Error('To clear a field, open Update asset.');
+        const response = await fetch(`/api/asset-register/${asset.id}/inline`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ field, value: next, expected }),
+        });
+        const data = await response.json().catch(() => null);
+        if (!response.ok || !data?.ok || data.item?.id !== asset.id) {
+          throw new Error(data?.error || 'Could not save this change. Please try again.');
+        }
+        syncUpdatedAsset({ ...asset, ...data.item });
+      },
+    };
+  }
+
   function openQuickAssetStatusEditor(
     asset: RegisterAsset,
-    section: AssetStatusSection,
+    section: PaperworkSection,
     trigger: HTMLElement | null = null,
+    destination?: OwnerViewDestination,
   ) {
     if (!canUseOwnerOnlyAssetActions) return;
     if (section === 'license' && !assetKindSupportsLicensing(asset.kind)) return;
 
-    rememberAssetModalReturn(asset, 'card', `status-${section}`, trigger);
+    rememberAssetModalReturn(asset, 'card', trigger?.dataset.assetReturnAction ?? `status-${section}`, trigger);
     setExpandedAssetId(asset.id);
     openUpdater(asset);
     setShowAssetUpdateMenu(false);
     setManualAssetStep(3);
-    setAssetStatusEditView(section);
+    setAssetStatusEditView(section, destination);
   }
 
 
@@ -16779,7 +16811,14 @@ export default function AssetRegisterClient({
                               ) => {
                                 const displayedValue = value || (target==='engine' ? 'Not recorded' : '—');
 
-                                if (canUseOwnerOnlyAssetActions && canQuickEditAssetDetail(asset, target)) {
+                                  if (canUseOwnerOnlyAssetActions && canQuickEditAssetDetail(asset, target)) {
+                                  if (hasOwnerViews && (target === 'serial' || target === 'engine' || target === 'area')) {
+                                    return <OwnerDetailRow label={label} icon={target === 'area' ? 'size' : target}
+                                      value={displayedValue} title={title} assetTitle={asset.title} returnAction={`detail-${target}`}
+                                      onOpen={trigger => openQuickAssetDetailEditor(asset, target, trigger)}
+                                      inline={target === 'area' ? undefined :
+                                        inlineEditor(asset, target === 'serial' ? 'serialNumber' : 'engineNumber', value || '')}/>;
+                                  }
                                   return (
                                     <button
                                       type="button"
@@ -16953,7 +16992,12 @@ export default function AssetRegisterClient({
 
                                   <div className={`${styles.assetDetailsPanel} ${cardLayout.details}`}>
                                     <OwnerCardDetails key={registerView} enabled={hasOwnerViews} registerView={registerView}
-                                      assetId={asset.id} page={viewPage} revision={assets}>
+                                      assetId={asset.id} page={viewPage} revision={assets} assetTitle={asset.title}
+                                      canLicense={assetKindSupportsLicensing(asset.kind)}
+                                      onPaperwork={(destination, trigger) => openQuickAssetStatusEditor(asset, destination.section, trigger, destination)}
+                                      onSerial={canQuickEditAssetDetail(asset, 'serial')
+                                        ? trigger => openQuickAssetDetailEditor(asset, 'serial', trigger) : undefined}
+                                      inlineEditor={(field, value) => inlineEditor(asset, field, value)}>
                                     <div className={`${styles.assetDetailsGrid} ${cardLayout.statusFacts}`}>
                                       <div className={styles.assetPrimaryDetails}>
                                         {rules.serial ? (
@@ -16962,7 +17006,15 @@ export default function AssetRegisterClient({
                                         {assetHasEngine(asset) && renderAssetDetailRow('engine', 'Engine',
                                           String(asset.specsJson.engineNumber ?? asset.specsJson.engine_number ?? ''))}
                                         {registrationNumber ? (
-                                          canUseOwnerOnlyAssetActions ? (
+                                          hasOwnerViews && assetKindSupportsLicensing(asset.kind) ? (
+                                            <OwnerDetailRow label="Registration" icon="registration" assetTitle={asset.title}
+                                              returnAction="registration-number" value={registrationNumber} tooltip="Update registration number"
+                                              ariaLabel={`Update registration number for ${asset.title}. Current value: ${registrationNumber}`}
+                                              onOpen={trigger => openQuickAssetStatusEditor(asset, 'license', trigger,
+                                                ownerViewDestination('licence', {destination: 'licenseRegistrationNumber'}))}
+                                              inline={licenceHasDetails(licenseStatus)
+                                                ? inlineEditor(asset, 'licenseRegistrationNumber', registrationNumber) : undefined}/>
+                                          ) : canUseOwnerOnlyAssetActions ? (
                                             <button
                                               type="button"
                                               className={`${styles.assetDetailRow} ${styles.assetDetailRowButton}`}
@@ -16992,6 +17044,7 @@ export default function AssetRegisterClient({
                                           asset.yearModel ? String(asset.yearModel) : 'Not provided',
                                         )}
                                         {rules.area ? (
+                                          hasOwnerViews ? renderAssetDetailRow('area', rules.areaLabel, propertySizeDisplay(asset)) :
                                           <div className={styles.assetDetailRow}>
                                             <span className={cardLayout.detailLabel}><AssetDetailIcon kind="size"/>{rules.areaLabel}</span>
                                             <strong title={propertySizeDisplay(asset)}>{propertySizeDisplay(asset)}</strong>
@@ -16999,7 +17052,10 @@ export default function AssetRegisterClient({
                                         ) : (
                                           rules.usage && (asset.kind !== 'manual' && asset.kind !== 'tools' && asset.kind !== 'other' || buildAssetUsageValue(asset) !== '—') && renderAssetDetailRow('usage', 'Usage', buildAssetUsageValue(asset))
                                         )}
-                                        {savedSheetDetails(asset.specsJson).filter(detail => detail.value).map(detail =>
+                                        {savedSheetDetails(asset.specsJson).map((detail, index) => !detail.value ? null : hasOwnerViews ?
+                                          <OwnerDetailRow key={detail.name} label={detail.name} icon="info" assetTitle={asset.title}
+                                            value={detail.value} returnAction={`detail-sheet-${index}`}
+                                            onOpen={trigger => openQuickAssetDetailEditor(asset, `sheet-${index}`, trigger)}/> :
                                           <div key={detail.name} className={styles.assetDetailRow}><span className={cardLayout.detailLabel}>{detail.name}</span>
                                             <strong title={detail.value}>{detail.value}</strong></div>)}
                                         {rules.condition && renderAssetDetailRow(
@@ -17117,7 +17173,11 @@ export default function AssetRegisterClient({
                                       />}
 
                                       {insuredValueExVat !== null ? (
-                                        <AssetPriceRow icon="insurance" label="Insured for">
+                                        <AssetPriceRow icon="insurance" label="Insured for"
+                                          onClick={hasOwnerViews && !valuesRestricted
+                                            ? event => openQuickAssetStatusEditor(asset, 'insurance', event.currentTarget,
+                                              ownerViewDestination('insurance', {destination: 'scheduledAmount'})) : undefined}
+                                          data-asset-return-action="insured-for" aria-label={`Edit insured amount for ${asset.title}`}>
                                           <strong>{valuesRestricted ? hiddenValue : formatAssetCardPrice(insuredValueExVat, assetValueVatMode === 'included')}</strong>
                                           <small>{assetValueVatLabel}</small>
                                         </AssetPriceRow>
@@ -18394,7 +18454,7 @@ export default function AssetRegisterClient({
                       ) : null}
 
                       {editingAsset && !desktopAccess && assetDraft.sheetDetails.length > 0 && <div className={`${styles.assetTripleGrid} ${updateStyles.compactGrid}`} data-details-section="identity">
-                        {assetDraft.sheetDetails.map((detail, index) => <label key={detail.name} className={styles.field}>
+                        {assetDraft.sheetDetails.map((detail, index) => <label data-asset-detail-edit-target={`sheet-${index}`} key={detail.name} className={styles.field}>
                           <span>{detail.name}</span><input value={detail.value} maxLength={250} onChange={event => {
                             const value = event.target.value;
                             setAssetDraft(current => ({ ...current, sheetDetails: current.sheetDetails.map((d, i) => i === index ? { ...d, value } : d) }));
@@ -18609,6 +18669,7 @@ export default function AssetRegisterClient({
                 {manualAssetStep === 3 ? (
                   <PaperworkHeaderContext.Provider value={paperworkHeader}>
                   <AssetPaperworkFields
+                    initialDestination={initialDestination}
                     ownerPaperwork={editingAsset && !desktopAccess ? {
                       assetId: editingAsset.id,
                       openAccounting: () => openAssetStatusEditView('accounting'),

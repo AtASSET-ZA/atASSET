@@ -19,6 +19,7 @@ import ui from './AssetPaperworkFields.module.css';
 import DateInput, {CalendarIcon} from './DateInput';
 import { RegisterPaperworkField, usePaperworkRecord } from './RegisterPaperworkRecord';
 import { actionFields, bookFields, paperworkFields, visibleQuestion, type Answers, type PaperworkSection } from '../lib/register-paperwork';
+import { availableOwnerTopic, type OwnerViewDestination, type OwnerViewField } from '../lib/owner-view-destinations';
 import type { RegisterAsset } from '../app/asset-register/asset-register-client';
 import AssetNetAmountField, {NetCurrencyInput} from './asset-register/AssetNetAmountField';
 import StraightLineBookValues, {type BookValueEditor} from './StraightLineBookValues';
@@ -104,6 +105,7 @@ type Section = Exclude<PaperworkSection, 'accounting'>;
 export const PAPERWORK_LABELS: Record<PaperworkSection, string> = { accounting: 'Accounting', finance: 'Finance', insurance: 'Insurance', license: 'Licence' };
 
 type Props = {
+  initialDestination?: OwnerViewDestination;
   assetStatusDraft: AssetStatusDraft;
   assetStatusEditView: PaperworkSection | 'hub';
   assetLicenseApplicable: boolean;
@@ -251,6 +253,9 @@ function PaperworkEditor(props: EditorProps) {
   const hasBoard = Boolean(financeSections || board || insuranceBoard || accountingBoard || licenceBoard);
   const licenceEntry = 'initialLicenceTopic' in props ? props.initialLicenceTopic : undefined;
   const licenceOpened = useRef(false);
+  const ownerEntry = ownerContext && form?.initialDestination?.section === section ? form.initialDestination : undefined;
+  const ownerOpened = useRef(false);
+  const [entryField,setEntryField] = useState<OwnerViewField>();
   const accountingFlow = 'accountingFlow' in props ? props.accountingFlow : undefined;
   const [chooseTreatment,setChooseTreatment] = useState(false);
   const [discardDestination,setDiscardDestination] = useState<(()=>void) | null>(null);
@@ -943,8 +948,19 @@ function PaperworkEditor(props: EditorProps) {
     if ('onLicenceStatus' in props && record.saved.licenseStatus) props.onLicenceStatus?.(record.saved.licenseStatus);
     if (licenceTopics.includes(licenceEntry)) openBoardTopic(licenceEntry);
   },[licenceEntry,record.loaded,record.saved.licenseStatus]);
+  useLayoutEffect(()=>{
+    if (!ownerEntry || !record.loaded || !hasBoard || ownerOpened.current) return;
+    ownerOpened.current = true;
+    const available = board ? topics : insuranceBoard ? insuranceTopics : licenceBoard ? licenceTopics : accountingTopics;
+    const topic = availableOwnerTopic(ownerEntry,available);
+    if (!topic) return;
+    openBoardTopic(topic);
+    if (topic === ownerEntry.topic) setEntryField(ownerEntry.field);
+    if (ownerEntry.field === 'financeUseReason' && statusChoice === 'not_applicable') setChoosingReason(true);
+  },[ownerEntry,record.loaded,hasBoard]);
   const atOverview = hasBoard && !openTopic;
   function returnToOverview() {
+    setEntryField(undefined);
     setPaymentEdits({});
     setBalanceEdit(undefined);
     setAddingGroupLimit(false);
@@ -954,6 +970,7 @@ function PaperworkEditor(props: EditorProps) {
     setOpenTopic(undefined);
   }
   function openBoardTopic(topic: BoardTopic) {
+    setEntryField(undefined);
     if (topic==='Agreement terms') {
       setBalanceVat('Including VAT');
       setBalanceDay(localFinanceDay());
@@ -1167,6 +1184,27 @@ function PaperworkEditor(props: EditorProps) {
   const detail=basicDraft ? draftGuidance(section,draft) : currentDetail();
   const overlay=Boolean(discardDestination || chooseTreatment || statusSelection!==undefined || confirmEvent || settlementOpen);
   usePaperworkGuidance(editor,basicDraft ? section : singleTopic ?? openTopic,detail,{financeType:draft?.financeType || '',...record.answers},sectionBlocked || overlay);
+  const statementField = !sectionBlocked && !overlay && payments && !payments.needsFacility && !balanceConfirmed &&
+    (entryField === 'financeCurrentOutstandingExVat' || entryField === 'balanceDate') ? entryField : undefined;
+  useEffect(()=>{
+    if (!entryField || !openTopic || sectionBlocked || overlay) return;
+    // Wait for the task heading's normal focus and any shared facility data.
+    // Consume the shortcut even if a conditional field is no longer visible.
+    const frame = requestAnimationFrame(()=>{
+      setEntryField(undefined);
+      if (statementField) return; // The statement dialog handles its own focus.
+      const key = entryField === 'sharedFacility' ? 'groupAssets'
+        : entryField === 'financeCurrentOutstandingExVat' || entryField === 'balanceDate' ? 'monthlyEstimate' : entryField;
+      const row = editor.current?.querySelector(`template[data-question="${key}"]`)?.nextElementSibling;
+      const control = row?.querySelector<HTMLElement>('input:enabled:not([type=hidden],[type=checkbox],[readonly]),textarea:enabled,select:enabled')
+        ?? row?.querySelector<HTMLElement>('button:enabled,input[type=checkbox]:enabled');
+      if (control?.getClientRects().length) {
+        control.focus({preventScroll:true});
+        control.scrollIntoView({block:'nearest'});
+      }
+    });
+    return ()=>cancelAnimationFrame(frame);
+  },[entryField,openTopic,sectionBlocked,overlay,statementField,headerHost]);
   const incompleteFacility = facilityReady === false && groups.some(group=>group.requiresFacility);
   const sharedEditor = Boolean(sharedRecord || form?.saveSharedDraft);
   const sectionEditor = Boolean(form?.saveSharedDraft) || (hasBoard ? Boolean(openTopic) : Boolean(ownerPaperwork));
@@ -1197,7 +1235,7 @@ function PaperworkEditor(props: EditorProps) {
       {((!hasBoard && exitRef) || (hasBoard && loading)) && <button type="button" className={styles.secondaryButton} disabled={busy || ownerContext?.assetSavePending} onClick={exitSection}>Exit</button>}
       {!hasBoard && !sharedEditor && onReturn && <button type="button" className={styles.secondaryButton} disabled={busy} onClick={()=>void navigate(onReturn)}>Back to paperwork</button>}
       {(sharedTerms || board && ownerContext) && payments && openTopic==='Agreement terms' && !balanceConfirmed && groups.some(group=>(sharedTerms ? group.sharedFinanceTopic : group.topic)===openTopic) &&
-        <StatementBalanceAction inclusiveDefault={!!partner} data={payments} balanceBasis={balanceVat} disabled={sectionBlocked} onSave={async (version,statement)=>{
+        <StatementBalanceAction initialField={statementField} inclusiveDefault={!!partner} data={payments} balanceBasis={balanceVat} disabled={sectionBlocked} onSave={async (version,statement)=>{
           if (sharedTerms) {await saveSharedPayment(version,{kind:'statement',statement});return;}
           const result=await record.saveRepaymentAction(version,{kind:'statement',statement});
           ownerContext?.onSaved(result.item,false,false,result);

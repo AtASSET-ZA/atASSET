@@ -20,7 +20,7 @@ export default function PropertyAreaField({value, onChange, land, label, classNa
     const scale = savedUnit && next !== savedUnit ? (next === 'ha' ? 0.0001 : 10000) : 1;
     onChange(scale === 1 ? amount + ' ' + next : Number((Number(numeric) * scale).toPrecision(15)) + ' ' + next);
   }
-  return <div className={className}>
+  return <div className={className} data-asset-detail-edit-target="area">
     <label className={styles.label} htmlFor={id}>{label}</label>
     <div className={styles.measurement}>
       <input id={id} value={amount} disabled={disabled} placeholder="Optional" inputMode="decimal" maxLength={240}

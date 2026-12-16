@@ -2,7 +2,7 @@ import { accountantCard, accountingRows } from './accountant-card';
 import { bookVatLabel } from './accounting-paperwork';
 import { savedDetail } from './asset-display-details';
 import { licenceDisplayDate } from './licence-summary';
-import type { OwnerViewSummary } from './owner-view-types';
+import type { OwnerViewFact, OwnerViewSummary } from './owner-view-types';
 import type { ReportRow } from './register-audience-report';
 
 // The report already selects the dated book snapshot and separates unfinished figures.
@@ -26,19 +26,25 @@ export function accountingView(row: ReportRow, _today: string): OwnerViewSummary
     .filter(Boolean).join(' • ');
 
   const facts: OwnerViewSummary['facts'] = [];
-  function add(label: string, value: string, icon: string) {
-    facts.push({ label, value: value || 'Not recorded', icon });
+  function add(label: string, value: string, icon: string, destination: OwnerViewFact['destination']) {
+    facts.push({ label, value: value || 'Not recorded', icon, destination });
   }
-  add('Classification', card.classification, 'cube');
+  add('Classification', card.classification, 'cube', 'treatment');
+  const fields: Record<string, OwnerViewFact['destination']> = {
+    'Acquisition date': 'acquisitionDate', 'Acquisition cost excl. VAT': 'acquisitionCost',
+    'Accumulated depreciation': 'accumulated', 'Draft accumulated depreciation': 'accumulated',
+    'Draft reporting date': 'bookDate', 'Draft carrying amount': 'carrying',
+  };
   for (const fact of [...rows.purchase, ...rows.primary]) {
-    if (['Acquisition date', 'Acquisition cost excl. VAT', 'Accumulated depreciation'].includes(fact.key))
-      add(fact.label, fact.value, fact.icon);
+    if (fields[fact.key]) add(fact.label, fact.value, fact.icon, fields[fact.key]);
   }
-  if (method || term) add('Depreciation', [method, term].filter(Boolean).join(' · '), 'calculator');
-  if (status) add('Status', status, 'status');
-  add(label, [card.value, basis].filter(Boolean).join(' · '), 'finance');
-  if (bookDate) add('Book value as at', licenceDisplayDate(bookDate), 'year');
-  for (const fact of rows.draft) add(fact.label, fact.value, fact.icon);
+  if (method || term) add('Depreciation', [method, term].filter(Boolean).join(' · '), 'calculator', 'method');
+  if (status) add('Status', status, 'status', status === 'Disposed' ? 'disposition'
+    : row['Still in use?'] === 'Yes' || row['Still in use?'] === 'No' ? 'inUse'
+    : row['Fully depreciated?'] === 'Yes' ? 'depreciates' : 'disposition');
+  add(label, [card.value, basis].filter(Boolean).join(' · '), 'finance', 'carrying');
+  if (bookDate) add('Book value as at', licenceDisplayDate(bookDate), 'year', 'bookDate');
+  for (const fact of rows.draft) add(fact.label, fact.value, fact.icon, fields[fact.key]);
 
   return {
     subtitle: subtitle || (bookDate ? 'Book value as at ' + licenceDisplayDate(bookDate) : 'Accounting classification not recorded'),

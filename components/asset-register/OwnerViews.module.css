@@ -138,7 +138,7 @@
   gap: .6rem;
   min-width: 0;
 }
-.facts > div > strong {
+.facts > :is(div, button) > strong {
   white-space: normal;
   overflow-wrap: anywhere;
   line-height: 1.35;

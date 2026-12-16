@@ -16714,7 +16714,7 @@ export default function AssetRegisterClient({
                             const target = event.target as Element;
                             // Inline fields own their double-click. Ignore portalled forms and menus.
                             if (!event.currentTarget.contains(target) || target.closest('[role="dialog"], [aria-keyshortcuts]')) return;
-                            if (target.closest('[data-asset-return-action], [data-summary-layout] button:not([aria-expanded])')) {
+                            if (target.closest('[data-asset-return-action]')) {
                               guardViewClick(event);
                             }
                           } : undefined}

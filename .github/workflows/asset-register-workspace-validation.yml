@@ -42,6 +42,7 @@ jobs:
         run: >-
           node --test --test-concurrency=2
           tests/paperwork-currency.test.cjs tests/paperwork-group-cover.test.cjs
+          tests/paperwork-input-copy.test.cjs tests/paperwork-progress.test.cjs
           tests/insurance-claims.test.cjs tests/shared-insurance-claims.test.cjs
           tests/finance-statement-and-dates.test.cjs tests/licence-renewal-confirmation.test.cjs
       - name: Site-wide keyboard navigation in mobile landscape

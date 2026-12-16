@@ -1,7 +1,8 @@
-import {bookVatLabel} from './accounting-paperwork';
+import {bookFieldLabel,bookVatLabel} from './accounting-paperwork';
 import type {AssetRegisterItem} from './asset-register-db';
 import {registerAssetFacts} from './asset-display-details';
 import {assetFieldRules} from './asset-field-rules';
+import {paperworkDate} from './paperwork-date';
 import type {ReportRow, ReportTopic} from './register-audience-report';
 
 const missing = 'Not available';
@@ -41,7 +42,7 @@ export function ownerOverview(assets:ReportRow[], topics:ReportTopic[], date:str
     deadlines.push({Section:'Overview',Metric:row.Asset+' · '+label+(value<date?' (past due)':''),Count:value});
   }
   function gap(index:number,row:ReportRow,labels:string[]) {
-    const missingLabels=labels.filter(label=>row[label]===missing);
+    const missingLabels=labels.filter(label=>row[label]===missing).map(bookFieldLabel);
     if(missingLabels.length) gaps.set(index,[...(gaps.get(index) ?? []),...missingLabels]);
   }
   for(const label of ['Current value excl. VAT','Current value incl. VAT','Replacement value excl. VAT']) total(label,assets,label);
@@ -49,7 +50,7 @@ export function ownerOverview(assets:ReportRow[], topics:ReportTopic[], date:str
   for(const topic of topics) {
     if(topic.name==='Accounting') {
       const bases = new Set(topic.rows.map(row=>bookVatLabel(row['Carrying amount VAT basis'])));
-      for(const basis of bases) total('Recorded carrying amounts · '+basis,
+      for(const basis of bases) total('Recorded net book values · '+basis,
         topic.rows.filter(row=>bookVatLabel(row['Carrying amount VAT basis'])===basis),'Carrying amount');
     }
     if(topic.name==='Finance') total('Recorded asset-specific balances excl. VAT',topic.rows,'Outstanding balance excl. VAT');
@@ -74,6 +75,6 @@ export function ownerOverview(assets:ReportRow[], topics:ReportTopic[], date:str
   overview.push({Section:'Overview',Metric:'Past-due dates',Count:deadlines.filter(row=>String(row.Count)<date).length},
     {Section:'Overview',Metric:'Dates due in the next 30 days (including today)',Count:deadlines.filter(row=>String(row.Count)>=date).length},
     {Section:'Overview',Metric:'Assets with missing information',Count:gaps.size});
-  return [...overview,...deadlines.map(row=>({...row,Section:'Dates to review'})),
+  return [...overview,...deadlines.map(row=>({...row,Section:'Dates to review',Count:paperworkDate(row.Count)})),
     ...Array.from(gaps,([i,labels])=>({Section:'Missing information',Metric:assets[i].Asset,Count:labels.join(', ')}))];
 }

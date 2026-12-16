@@ -1,5 +1,8 @@
 import { licenceDiscExpired, licenceCanRenew, licenceLabels, parseLicenceStatus, type LicenceStatus } from './licence-share-readiness';
+import { paperworkDate as licenceDisplayDate, reportDay } from './paperwork-date';
 import type { ReportRow } from './register-audience-report';
+
+export { licenceDisplayDate, reportDay };
 
 export const licenceSections = ['Overview', 'Renewals', 'Asset list'] as const;
 export type LicenceSection = typeof licenceSections[number];
@@ -13,18 +16,6 @@ export const licenceColumns: Record<LicenceSection, string[]> = {
 const windows = ['Expired', 'Due in 0–30 days', 'Due in 31–60 days', 'Due in 61–90 days',
   'Expiry date missing'] as const;
 const missing = 'Not available';
-const dateFormat = new Intl.DateTimeFormat('en-GB', {day:'numeric', month:'short', year:'numeric', timeZone:'UTC'});
-
-export function reportDay(value: unknown) {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
-  const time = Date.parse(value + 'T00:00:00Z');
-  return Number.isFinite(time) && new Date(time).toISOString().slice(0,10) === value ? time : null;
-}
-
-export function licenceDisplayDate(value: unknown) {
-  const day = reportDay(value);
-  return day === null ? missing : dateFormat.format(day);
-}
 
 export function licenceExpiryNotice(status: LicenceStatus, expiry: string) {
   return licenceCanRenew(status) && licenceDiscExpired(expiry) ? 'Disc expired '+licenceDisplayDate(expiry) : '';

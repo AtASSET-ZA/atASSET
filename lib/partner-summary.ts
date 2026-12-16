@@ -1,5 +1,6 @@
 import {financeSections,financeColumns} from './finance-summary';
 import {licenceSections,licenceColumns,licenceHighlights,licenceTables} from './licence-summary';
+import {paperworkDate} from './paperwork-date';
 import type {ReportRow} from './register-audience-report';
 import type {Audience} from './register-paperwork';
 
@@ -9,15 +10,16 @@ const recordColumns = {
   Accountant: ['Asset','Treatment','Book date','Carrying amount','VAT basis','Disposal date'],
 };
 export function recordSummaryRows(audience:RecordAudience,metrics:ReportRow[],assets:ReportRow[]):ReportRow[] {
+  const dateCell=(value:unknown)=>value == null || value==='—' ? '—' : paperworkDate(value);
   const rows = metrics.map((row):ReportRow=>row.Action
-    ? {Section:'Items to review',Asset:row.Asset,Action:row.Action,Date:row.Date}
+    ? {Section:'Items to review',Asset:row.Asset,Action:row.Action,Date:dateCell(row.Date)}
     : {Section:'Overview',Metric:row.Metric,Result:row.Count});
   const cell=(row:ReportRow,key:string)=>row[key] ?? '—';
   for (const row of assets) {
     rows.push(audience==='Insurer' ? {Section:'Asset list',Asset:row.Asset,Status:row.Status,
-      'Confirmed cover':cell(row,'Confirmed cover type'),'Cover terms':Object.entries(row).filter(([k])=>k.startsWith('Cover terms · ')).map(([k,v])=>k.slice('Cover terms · '.length)+' · '+v).join(' | ') || '—','Usual location':cell(row,'Usual location'),Renewal:cell(row,'Renewal')} :
-      {Section:'Asset list',Asset:row.Asset,Treatment:row['Accounting treatment'],'Book date':cell(row,'Book figure date'),
-        'Carrying amount':cell(row,'Carrying amount'),'VAT basis':cell(row,'Carrying amount VAT basis'),'Disposal date':cell(row,'Disposal date')});
+      'Confirmed cover':cell(row,'Confirmed cover type'),'Cover terms':Object.entries(row).filter(([k])=>k.startsWith('Cover terms · ')).map(([k,v])=>k.slice('Cover terms · '.length)+' · '+v).join(' | ') || '—','Usual location':cell(row,'Usual location'),Renewal:dateCell(row.Renewal)} :
+      {Section:'Asset list',Asset:row.Asset,Treatment:row['Accounting treatment'],'Book date':dateCell(row['Book figure date']),
+        'Carrying amount':cell(row,'Carrying amount'),'VAT basis':cell(row,'Carrying amount VAT basis'),'Disposal date':dateCell(row['Disposal date'])});
   }
   return rows;
 }
@@ -27,7 +29,7 @@ export function partnerSummary(audience:Audience,rows:ReportRow[]) {
     const insurance = audience === 'Insurer';
     const bySection = (name:string)=>rows.filter(row=>row.Section===name);
     const reviews=bySection('Items to review');
-    return {title:insurance ? 'Insurance summary' : 'Accounting summary',subtitle:insurance ? 'Cover and renewals' : 'Treatment and book value',
+    return {title:insurance ? 'Insurance summary' : 'Accounting summary',subtitle:insurance ? 'Cover and renewals' : 'Treatment and net book value',
       empty:'No items to review.',
       highlights:[{label:'Assets',count:bySection('Asset list').length},...(reviews.length ? [{label:'Items to review',count:reviews.length}] : [])],
       sections:financeSections.filter(name=>name!=='Items to review' || reviews.length>0).map(name=>({name,columns:name==='Asset list' ? recordColumns[audience] : financeColumns[name],

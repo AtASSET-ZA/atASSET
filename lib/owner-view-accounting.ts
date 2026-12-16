@@ -9,13 +9,13 @@ import type { ReportRow } from './register-audience-report';
 export function accountingView(row: ReportRow, _today: string): OwnerViewSummary {
   const card = accountantCard(row);
   const rows = accountingRows(row);
-  const draft = card.valueLabel === 'Draft carrying amount';
+  const draft = card.draftOnly;
   const amountKey = draft ? 'Draft carrying amount' : 'Carrying amount';
   const bookDate = savedDetail(row[draft ? 'Draft reporting date' : 'Book figure date']);
   const basis = savedDetail(row[amountKey])
     ? bookVatLabel(row[amountKey + ' VAT basis']).replace('Excluding VAT', 'Excl. VAT').replace('Including VAT', 'Incl. VAT')
     : '';
-  const label = draft ? 'Draft net book value' : 'Net book value';
+  const label = card.valueLabel;
   const method = rows.primary.find(f => f.key === 'Depreciation method')?.value;
   const rate = rows.more.find(f => f.key === 'Annual rate (%)')?.value;
   const life = rows.primary.find(f => f.key === 'Useful life in years')?.value;
@@ -43,11 +43,11 @@ export function accountingView(row: ReportRow, _today: string): OwnerViewSummary
     : row['Still in use?'] === 'Yes' || row['Still in use?'] === 'No' ? 'inUse'
     : row['Fully depreciated?'] === 'Yes' ? 'depreciates' : 'disposition');
   add(label, [card.value, basis].filter(Boolean).join(' · '), 'finance', 'carrying');
-  if (bookDate) add('Book value as at', licenceDisplayDate(bookDate), 'year', 'bookDate');
+  if (bookDate) add('Reporting date', licenceDisplayDate(bookDate), 'year', 'bookDate');
   for (const fact of rows.draft) add(fact.label, fact.value, fact.icon, fields[fact.key]);
 
   return {
-    subtitle: subtitle || (bookDate ? 'Book value as at ' + licenceDisplayDate(bookDate) : 'Accounting classification not recorded'),
+    subtitle: subtitle || (bookDate ? 'Net book value as at ' + licenceDisplayDate(bookDate) : 'Accounting classification not recorded'),
     figure: card.value,
     caption: [label, basis].filter(Boolean).join(' · '),
     facts,

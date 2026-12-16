@@ -1,4 +1,5 @@
 import {accountingReview} from '../lib/paperwork-review';
+import {paperworkDate as dated} from '../lib/paperwork-date';
 import {canDepreciate, depreciationDateIssue, depreciationStatus, depreciationStatusChoices, purchaseInclVat, treatmentLabel} from '../lib/accounting-paperwork';
 import type {Answers} from '../lib/register-paperwork';
 import type {SectionSummary, SectionTile} from './PaperworkSectionOverview';
@@ -44,7 +45,6 @@ const ready = (caption:string):SectionSummary => ({state:'optional',caption});
 const deferred = (caption:string):SectionSummary => ({state:'deferred',caption});
 const partial = (caption:string):SectionSummary => ({state:'partial',caption});
 const complete = (caption:string):SectionSummary => ({state:'complete',caption});
-const dated = (day:string) => day.split('-').reverse().join('/');
 const rand = (amount:string) => 'R '+Number(amount).toLocaleString('en-ZA',{maximumFractionDigits:2});
 
 export function accountingTile(title:AccountingSection, a:Answers, docs:AccountingDocuments):SectionTile<AccountingSection> {

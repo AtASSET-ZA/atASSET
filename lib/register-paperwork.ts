@@ -20,6 +20,8 @@ export function isRetiredPaperworkField(section: PaperworkSection, key: string) 
 export type PaperworkField = {
   key: string;
   label: string;
+  /** Preserve report column names when the form uses a friendlier label. */
+  reportKey?: string;
   type?: 'date' | 'money' | 'number';
   options?: readonly string[];
   when?: [string, string];
@@ -146,10 +148,10 @@ export const depreciationMethods = ['Straight-line','Diminishing balance','Units
 
 export type Answers = Record<string, string>;
 export const bookFields: PaperworkField[] = [
-  {key:'bookDate', label:'Reporting date', type:'date'},
-  {key:'carrying', label:'Carrying amount', type:'money'},
+  {key:'bookDate', label:'Reporting date', reportKey:'Book figure date', type:'date'},
+  {key:'carrying', label:'Net book value', reportKey:'Carrying amount', type:'money'},
   {key:'accumulated', label:'Accumulated depreciation', type:'money'},
-  {key:'carryingVat', label:'Carrying amount VAT basis', options:accountingVatOptions, basisFor:'carrying'},
+  {key:'carryingVat', label:'Net book value VAT basis', reportKey:'Carrying amount VAT basis', options:accountingVatOptions, basisFor:'carrying'},
   {key:'accumulatedVat', label:'Depreciation VAT basis', options:accountingVatOptions, basisFor:'accumulated'},
 ];
 

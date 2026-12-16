@@ -21,7 +21,7 @@ test('insurance keeps the cover level, schedule VAT basis and premium period', (
   assert.equal(card.figure, 'R 1 035 000');
   assert.equal(card.caption, 'Sum insured · Incl. VAT');
   assert.equal(fact(card, 'Sum insured'), 'R 1 035 000 · Incl. VAT');
-  assert.equal(fact(card, 'Renewal date'), '1 Jun 2027');
+  assert.equal(fact(card, 'Renewal date'), '01 Jun 2027');
   assert.equal(fact(card, 'Asset premium'), 'R 850 · Monthly');
 });
 

@@ -11,7 +11,7 @@ const reportKeys: Partial<Record<Audience,Record<string,string>>> = {
   Insurer: {Status:'insuranceStatus',Insurer:'insuranceInsurerName',Policy:'insurancePolicyNumber',Renewal:'insuranceRenewalDate',
     'Sum insured as recorded':'scheduledAmount','Individual sum insured excl. VAT':'scheduledAmount','Recorded scheduled amount excl. VAT':'scheduledAmount'},
   Financier: {Status:'financeStatus',Agreement:'financeReferenceNumber'},
-  Accountant: {'Draft reporting date':'bookDate','Book figure date':'bookDate','Draft carrying amount':'carrying','Draft accumulated depreciation':'accumulated'},
+  Accountant: {'Draft reporting date':'bookDate','Draft carrying amount':'carrying','Draft accumulated depreciation':'accumulated'},
 };
 
 export function sharedFactEditor(audience:Audience, label:string, actions:string[], value:string|number):FactEditor | undefined {
@@ -30,7 +30,7 @@ export function sharedFactEditor(audience:Audience, label:string, actions:string
     if (field==='serialNumber' && actions.includes('serialNumber')) return {action:'serialNumber'};
   }
   const fields = [...paperworkFields[section].flat(), ...(section==='accounting' ? bookFields : [])];
-  const key = reportKeys[audience]?.[label] ?? (section==='insurance' && label.startsWith('Cover terms · ') ? 'coverTerms' : fields.find(f=>f.label===label)?.key);
+  const key = reportKeys[audience]?.[label] ?? (section==='insurance' && label.startsWith('Cover terms · ') ? 'coverTerms' : fields.find(f=>f.label===label || f.reportKey===label)?.key);
   if (section==='finance' && key && ['paymentFrequency','paymentFrequencyOther','financeMonthlyPaymentExVat','scheduledInstalment','nextPayment'].includes(key))
     return actions.includes('repayments') ? {action:'repayments'} : key==='nextPayment' && actions.includes('agreementTerms') ? {action:'agreementTerms',paperworkKey:key} : undefined;
   const action = key && actions.find(a=>actionFields(section,a).includes(key));

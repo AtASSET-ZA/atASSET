@@ -1,5 +1,6 @@
 import {ownFinancePledge} from './asset-finance-status';
 import {financeReview} from './paperwork-review';
+import {paperworkDate} from './paperwork-date';
 import type {Answers} from './register-paperwork';
 
 type Summary = {state:'partial'|'deferred'|'complete'|'optional';caption:string;field?:string;review?:string};
@@ -8,7 +9,7 @@ const missing=(field:string,caption:string,waiting=false):Summary=>({state:waiti
 
 export function securitySummary(a:Answers, granted?:readonly string[]):Summary {
   const can=(key:string)=>!granted || granted.includes(key);
-  if (a.pledged==='No') return complete(a.released ? 'Released · '+a.released : 'No current pledge');
+  if (a.pledged==='No') return complete(a.released ? 'Released · '+paperworkDate(a.released) : 'No current pledge');
   if (a.pledged!=='Yes') return missing('pledged',a.pledged==='Unknown' ? 'Pledge to confirm with lender' : 'Confirm whether this asset is pledged',a.pledged==='Unknown');
   if (can('securityPurpose')) {
     if (a.securityPurpose==='Unsure') return missing('securityPurpose','Security purpose to confirm',true);
@@ -22,7 +23,7 @@ export function securitySummary(a:Answers, granted?:readonly string[]):Summary {
     if (a.securityAmountBasis==='Amount stated' && can('securityAmount') && !a.securityAmount)
       return missing('securityAmount','Add the secured amount');
   }
-  if (can('released') && a.released) return complete('Release scheduled · '+a.released);
+  if (can('released') && a.released) return complete('Release scheduled · '+paperworkDate(a.released));
   return complete(a.securityPurpose==='An overdraft' ? 'Pledged against an overdraft' :
     a.securityPurpose===ownFinancePledge ? 'Secures this finance agreement' : a.securityPurposeOther || a.securityPurpose || 'Pledged');
 }

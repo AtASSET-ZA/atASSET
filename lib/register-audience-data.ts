@@ -11,6 +11,7 @@ import {sharesFinanceNote} from './financier-permissions';
 import {financialPeriod} from './register-financial-period';
 import {ensureAssetRegisterTables} from './asset-registers';
 import {recordSummaryRows} from './partner-summary';
+import {paperworkDate,reportDay} from './paperwork-date';
 import {financeSummaryRows,type FacilityBalance} from './finance-summary';
 import { getAssetRegisterItemsByRefs } from './asset-register-db';
 import {dealerValuationExtras} from './dealer-asset-details';
@@ -326,12 +327,12 @@ export async function buildAudienceReport(owner:string,ids:string[],audience:Aud
         facilities.push(entry);
         for (const link of scoped) (facilitiesByAsset[link.assetId] ??= []).push(entry);
       }
-      else summary.push({Section:'Finance',Metric:'Facility · '+facility.agreementName+' · '+(facility.latestBalanceDate || 'Date not available'),Count:'R '+facility.outstandingBalance});
+      else summary.push({Section:'Finance',Metric:'Facility · '+facility.agreementName+' · '+(facility.latestBalanceDate ? paperworkDate(facility.latestBalanceDate) : 'Date not available'),Count:'R '+facility.outstandingBalance});
     }
   }
   if(audience==='Accountant' || fullOwner){
     for(const register of registers.values())summary.push({Section:'Accounting',Metric:'Reporting period · '+register.name,
-      Count:register.start+' – '+date});
+      Count:paperworkDate(register.start)+' – '+paperworkDate(date)});
   }
   const documents:Array<{assetIndex:number;assetId:string;id:string;title:string}>=[];
   // Card photos and documents come from the register. Avoid loading attachments and
@@ -362,7 +363,8 @@ export async function buildAudienceReport(owner:string,ids:string[],audience:Aud
     const overview = ownerOverview(rows,topics,date);
     const roleByTopic = {Finance:'Financier', Accounting:'Accountant', Insurance:'Insurer', Licensing:'Licence renewal partner'} as const;
     const topicMetrics = topics.flatMap(topic =>
-      audienceSummary(roleByTopic[topic.name],topic.rows,date).map(row=>({...row,Section:topic.name})));
+      audienceSummary(roleByTopic[topic.name],topic.rows,date).map(row=>({...row,Section:topic.name,
+        Count:reportDay(row.Count)===null ? row.Count : paperworkDate(row.Count)})));
     return {audience,date,rows,businessName,documents,topics,summary:[...overview,...topicMetrics,...summary.filter(row=>row.Section!=='Values')]};
   }
   const sharePhotoCategory = (audience==='Dealer' && scope?.includeCardDetails) || audience === 'Financier' || audience === 'Insurer' || ((audience === 'Licence renewal partner' || audience === 'Accountant') && scope?.roleActions?.includes('addPhotos'));

@@ -18,7 +18,7 @@ const initial = {
   residual:'100000', residualVat:'Excluding VAT',
 };
 const registerAmounts = {current:'Current value', replacement:'Replacement price'};
-const bookAmounts = {acquisitionCost:'Acquisition cost', residual:'Residual value', carrying:'Carrying amount', accumulated:'Accumulated depreciation'};
+const bookAmounts = {acquisitionCost:'Acquisition cost', residual:'Residual value', carrying:'Net book value', accumulated:'Accumulated depreciation'};
 
 export default function VatFixture() {
   const page = useSearchParams().get('page');

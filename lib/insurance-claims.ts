@@ -1,3 +1,5 @@
+import { paperworkDate } from './paperwork-date';
+
 export const statuses = [
   'Draft',
   'Submitted',
@@ -79,12 +81,5 @@ export function claimCaption(history?: ClaimHistory) {
   );
 }
 export function displayDate(date: string) {
-  return date
-    ? new Date(date).toLocaleDateString('en-GB', {
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric',
-        timeZone: 'UTC',
-      })
-    : 'Date pending';
+  return date ? paperworkDate(date) : 'Date pending';
 }

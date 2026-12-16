@@ -27,7 +27,7 @@ export default function LicenceAssetFacts({facts, licence=true, editing=false, e
 }) {
   function row([label,value]:[string,string|number]) {
     const caption = licence ? captions[label] ?? label : label;
-    const formatted = licence && label==='Expiry' ? licenceDisplayDate(value) : value;
+    const formatted = licence && (label==='Expiry' || label==='Confirmed deregistration date') ? licenceDisplayDate(value) : value;
     const display = licence && (formatted==='Not available' || formatted==='') ? 'Not recorded' : formatted;
     const editor = licence && label==='Registration' && !licenceHasDetails(status) ? undefined : editorFor?.(label,value);
     const content = <>

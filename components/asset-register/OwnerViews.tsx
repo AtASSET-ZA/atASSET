@@ -70,7 +70,7 @@ const viewHints: Record<OwnerView, string> = {
   asset: 'Year, usage and condition',
   insurance: 'Insurer, cover and premiums',
   finance: 'Lender, repayments and balance',
-  accounting: 'Book value and depreciation',
+  accounting: 'Net book value and depreciation',
   licence: 'Registration and licence expiry',
 };
 const viewIcons: Record<OwnerView, string> = {

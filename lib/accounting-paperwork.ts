@@ -5,6 +5,17 @@ export const accountingMoneyBasis: Record<string, string> = {
   residual: 'residualVat', proceeds: 'proceedsVat',
 };
 
+// Preserve the original keys in report data and use the form's labels on screen.
+export function bookFieldLabel(key: string) {
+  switch (key) {
+    case 'Carrying amount': return 'Net book value';
+    case 'Draft carrying amount': return 'Draft net book value';
+    case 'Book date':
+    case 'Book figure date': return 'Reporting date';
+    default: return key;
+  }
+}
+
 export function bookVatLabel(basis: unknown) {
   return typeof basis === 'string' && ['Including VAT','Excluding VAT','No VAT'].includes(basis) ? basis : 'VAT basis unknown';
 }

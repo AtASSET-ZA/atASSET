@@ -68,6 +68,7 @@ export async function audienceExport(report:AudienceReport,format:'pdf'|'xlsx',s
   const roleTitle = presentation ? presentation.title : audienceDisplayLabel(report.audience)+' '+(summary ? 'summary' : 'asset register');
   const title = !summary && reportName ? reportName+' · '+roleTitle : roleTitle;
   const topics = summary ? undefined : report.topics;
+  const dateLabel = summary ? licenceDisplayDate(report.date) : report.date;
   let buffer:Buffer;
   if (format==='xlsx') {
     const sheets = presentation ? presentation.sections.map(({name:section,groups}) => {
@@ -75,8 +76,8 @@ export async function audienceExport(report:AudienceReport,format:'pdf'|'xlsx',s
         const {Section, ...fields} = row;
         return fields;
       }));
-      return audienceSheet(section,title+' · '+section,report.date,entries);
-    }) : [audienceSheet('Register',title,report.date,rows)];
+      return audienceSheet(section,title+' · '+section,dateLabel,entries);
+    }) : [audienceSheet('Register',title,dateLabel,rows)];
     for (const topic of topics ?? []) sheets.push(audienceSheet(topic.name,topic.name,report.date,topic.rows));
     buffer=createXlsxWorkbook(sheets);
   } else if (presentation) {
@@ -105,7 +106,7 @@ export async function audienceExport(report:AudienceReport,format:'pdf'|'xlsx',s
     buffer=await renderReportHtmlToPdf(`<!doctype html><html><head><title>${escape(title)}</title><style>${REPORT_THEME_CSS}
       body{font:12px Arial;color:#173c32}section{break-inside:${topics?'auto':'avoid'}}h2,h3{break-after:avoid}
       table{width:100%;border-collapse:collapse}tr{break-inside:avoid}th,td{text-align:left;padding:4px 8px;border-bottom:1px solid #d6e4dd;overflow-wrap:anywhere}
-      </style></head><body><h1>${escape(title)}</h1><p>${report.businessName?escape(report.businessName)+' · ':''}${escape(report.date)}</p>${content}</body></html>`);
+      </style></head><body><h1>${escape(title)}</h1><p>${report.businessName?escape(report.businessName)+' · ':''}${escape(dateLabel)}</p>${content}</body></html>`);
   }
   return new Response(new Uint8Array(buffer),{headers:{'Content-Type':format==='xlsx'?'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'application/pdf',
     'Content-Disposition':`attachment; filename="atASSET-${roleTitle.replaceAll(' ','-')}.${format}"`,'Cache-Control':'private, no-store'}});

@@ -15702,6 +15702,11 @@ export default function AssetRegisterClient({
   const paperworkAutosavePending = isAssetAutosaveBusy || Boolean(editingAsset && !facilityAssetId && !financeEditAwaitingSave &&
     assetAutosaveBaselineRef.current && assetAutosaveBaselineRef.current !== currentAssetAutosaveSignature);
   const isAssetStatusFocusedView = manualAssetStep === 3 && assetStatusEditView !== 'hub';
+  const editingPaperworkHub = Boolean(editingAsset && !showAssetUpdateMenu && manualAssetStep === 3 && assetStatusEditView === 'hub');
+  const assetCloseLabel = editingPaperworkHub || isRegisterShortcut ? 'Close asset form'
+    : isAssetStatusFocusedView && !showAssetUpdateMenu ? 'Back to paperwork'
+    : assetUpdateMenuEnabled ? showAssetUpdateMenu ? 'Close update asset menu' : 'Back to update asset menu'
+    : 'Close asset form';
   const isPagedAssetForm = isPagedAssetDetails || (!showAssetUpdateMenu && isAssetStatusFocusedView);
   const isMediaStep = !showAssetUpdateMenu && manualAssetStep === 4;
   const useCompactAssetDialog = isPagedAssetForm || isMediaStep;
@@ -18092,9 +18097,10 @@ export default function AssetRegisterClient({
               <button
                 type="button"
                 className={`${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`}
-                onClick={navigateBackFromAssetForm}
-                aria-label={isRegisterShortcut ? 'Close asset form' : isAssetStatusFocusedView && !showAssetUpdateMenu ? 'Back to paperwork' : assetUpdateMenuEnabled ? showAssetUpdateMenu ? 'Close update asset menu' : 'Back to update asset menu' : 'Close asset form'}
-                disabled={isAssetAutosaveBusy || isSavingAssetStatus}
+                onClick={editingPaperworkHub ? closeAssetModal : navigateBackFromAssetForm}
+                aria-label={assetCloseLabel}
+                title={manualAssetStep === 3 && !showAssetUpdateMenu ? assetCloseLabel : undefined}
+                disabled={isAssetAutosaveBusy || isSavingAssetStatus || (editingPaperworkHub && (paperworkAutosavePending || assetAutosaveState === 'error'))}
                 data-modal-close="true"
               >
                 <span aria-hidden="true">×</span>
@@ -18941,10 +18947,6 @@ export default function AssetRegisterClient({
                 </span>
 
                 <div className={styles.assetUpdateFooterActions}>
-                  {editingAsset && manualAssetStep === 3 && assetStatusEditView === 'hub' && (
-                    <button type="button" className={styles.secondaryButton} onClick={closeAssetModal}
-                      disabled={paperworkAutosavePending || assetAutosaveState === 'error'}>Exit</button>
-                  )}
                   {hasLowerUsageDraft && isSavedAim4priceAsset(editingAsset) ? (
                     <button type="button" className={styles.secondaryButton} disabled={isSavingAsset} onClick={() => reviewLowerUsage('usage')}>Review lower reading</button>
                   ) : null}
@@ -18966,7 +18968,9 @@ export default function AssetRegisterClient({
                       {valuesAwaitingSave ? (assetAutosaveState === 'saving' ? 'Saving…' : 'Save') : detailsActionLabel}
                     </button>
                   </> : assetUpdateMenuEnabled ? (
-                    <button type="button" form="manual-asset-step-form" data-keyboard-action className={styles.primaryButton} onClick={returnToAssetUpdateMenu} disabled={isAssetAutosaveBusy || assetAutosaveState === 'error'}>Done</button>
+                    <button type="button" form="manual-asset-step-form" data-keyboard-action className={styles.primaryButton} onClick={returnToAssetUpdateMenu} disabled={isAssetAutosaveBusy || assetAutosaveState === 'error'}>
+                      {editingPaperworkHub ? 'Back to asset menu' : 'Done'}
+                    </button>
                   ) : manualAssetStep < 4 ? (
                     <button
                       type="button"

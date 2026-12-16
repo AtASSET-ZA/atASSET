@@ -175,6 +175,15 @@
     font-size: 12px;
     gap: 4px;
   }
+  .bulk .grid[data-review] th:nth-child(3) {
+    white-space: normal;
+  }
+  .bulk .grid[data-review] td:nth-child(2) :is(input, select, small) {
+    max-width: 39cqi;
+  }
+  .bulk .grid[data-review] td:nth-child(3) input:not([type='checkbox']) {
+    width: 31cqi;
+  }
   .bulk .grid td,
   .bulk .grid th {
     padding: 5px;

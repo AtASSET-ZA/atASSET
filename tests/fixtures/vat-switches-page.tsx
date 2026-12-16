@@ -5,6 +5,8 @@ import {useSearchParams} from 'next/navigation';
 import Register, {AssetVatValueField} from '../../app/asset-register/asset-register-client';
 import {PaperworkMoneyField} from '../../components/AccountingPaperworkField';
 import AssetNetAmountField from '../../components/asset-register/AssetNetAmountField';
+import SharedAssetVatField from '../../components/leads/SharedAssetVatField';
+import InsurancePremiumField from '../../components/InsurancePremiumField';
 import AssetSheetVat from '../../components/asset-register/AssetSheetVat';
 import type {SheetBasis} from '../../lib/asset-sheet';
 import ui from '../../components/AssetPaperworkFields.module.css';
@@ -43,6 +45,11 @@ export default function VatFixture() {
     <div className={ui.fields}>{Object.entries(bookAmounts).map(([key,label])=>
       <PaperworkMoneyField key={key} field={{key,label,type:'money'}} answers={values} change={change}/>)}</div>
     <AssetNetAmountField label="Payment amount" className="" value={values.payment ?? ''} onChange={value=>change('payment',value)}/>
+    <SharedAssetVatField label="Shared value" value={values.current} onChange={value=>change('current',value)}/>
+    <div className={ui.fields} data-insurance-layout="individual">
+      <InsurancePremiumField name="assetPremium" label="Premium" value="300" period={insurance.period}
+        onChange={(_,period)=>changeInsurance('period',period)}/>
+    </div>
     <output data-record>{JSON.stringify(values)}</output>
     <AssetSheetVat fields={['value','replacement','insuredValue']} basis={sheet} onChange={setSheet}/>
     <output data-sheet>{JSON.stringify(sheet)}</output>

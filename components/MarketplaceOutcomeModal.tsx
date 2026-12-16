@@ -462,7 +462,6 @@ export default function MarketplaceOutcomeModal({
                       {isCompletedDeal ? (
                         <div className={styles.textField}>
                           <label htmlFor={titleId + '-amount'}>{finalPriceLabel}</label>
-                          <div className={styles.amountVatRow}>
                           <div className={styles.moneyField}>
                             <span aria-hidden="true">R</span>
                             <input
@@ -478,8 +477,7 @@ export default function MarketplaceOutcomeModal({
                               disabled={submitting}
                               aria-label={finalPriceLabel}
                             />
-                          </div>
-                          <PricingVatToggle label="Entered price VAT basis" included={includesVat} disabled={submitting} onChange={setIncludesVat}/>
+                            <PricingVatToggle label="Entered price VAT basis" included={includesVat} disabled={submitting} onChange={setIncludesVat}/>
                           </div>
                           <small>{finalSalePriceExVat === null ? 'Reports use the final value excluding VAT.' : money(finalSalePriceExVat) + ' excluding VAT'}</small>
                         </div>

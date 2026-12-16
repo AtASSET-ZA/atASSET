@@ -108,25 +108,25 @@ async function check(browser, url) {
     await page.waitForSelector('button[aria-label="Change current value"]');
     for (const theme of ['light', 'dark']) {
       await page.evaluate(theme => document.documentElement.dataset.appTheme = theme, theme);
-      for (const label of ['Current value', 'Replacement price', 'Insured value', 'Sum insured', 'Acquisition cost', 'Residual value', 'Carrying amount', 'Accumulated depreciation', 'Payment amount']) {
-        const selector = '[role=switch][aria-label="' + label + ' VAT"]';
+      const amounts = ['Current value', 'Replacement price', 'Insured value', 'Sum insured', 'Acquisition cost',
+        'Residual value', 'Carrying amount', 'Accumulated depreciation', 'Payment amount', 'Shared value'];
+      for (const label of [...amounts.map(name => name + ' VAT'), 'Premium billed annually']) {
+        const selector = '[role=switch][aria-label="' + label + '"]';
         await page.$eval(selector, toggle => {
-          const entry = toggle.parentElement.closest('[class*=loanRow], [class*=vatValueRow]').querySelector('input, button[aria-haspopup="dialog"]');
+          const bar = toggle.closest('[class*=loanRow], [class*=vatValueRow]');
+          const entry = bar.querySelector('input, button[aria-haspopup="dialog"]');
           for (const focused of [false, true]) {
             if (focused) entry.focus(); else entry.blur();
             const inner = getComputedStyle(entry), frame = getComputedStyle(entry.parentElement);
-            const bar = entry.closest('[class*=loanRow]');
-            const unified = bar && (bar.closest('[data-details-section="values"]') || bar.closest('[class*=sumInsured]'));
-            if (unified) {
-              const style = getComputedStyle(bar);
-              if (style.backgroundColor === 'rgba(0, 0, 0, 0)' || style.flexWrap !== 'nowrap' ||
-                  frame.borderTopWidth !== '0px' || frame.backgroundColor !== 'rgba(0, 0, 0, 0)') {
-                throw Error(toggle.getAttribute('aria-label') + ' should share one input bar with its amount');
-              }
-            }
-            if (inner.backgroundColor !== 'rgba(0, 0, 0, 0)' || inner.backgroundImage !== 'none' ||
-              (!unified && frame.backgroundColor === 'rgba(0, 0, 0, 0)')) {
-              throw Error(toggle.getAttribute('aria-label') + ' has an inconsistent input background: ' + inner.backgroundColor + ' on ' + frame.backgroundColor);
+            const style = getComputedStyle(bar);
+            const row = bar.getBoundingClientRect(), amount = entry.getBoundingClientRect(), control = toggle.getBoundingClientRect();
+            const clear = 'rgba(0, 0, 0, 0)';
+            if (style.backgroundColor === clear || style.borderTopWidth === '0px' ||
+                frame.borderTopWidth !== '0px' || frame.backgroundColor !== clear ||
+                inner.backgroundColor !== clear || inner.backgroundImage !== 'none' ||
+                amount.width <= 0 || amount.right > control.left + 1 || control.right > row.right + 1 ||
+                amount.top >= control.bottom || amount.bottom <= control.top) {
+              throw Error(toggle.getAttribute('aria-label') + ' should share one input bar with its amount');
             }
           }
         });

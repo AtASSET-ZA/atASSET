@@ -30,13 +30,14 @@ export function formatAdminStorageGigabytes(value: number): string {
  * client-attributable file bytes. Metadata mirrors and internal URL references
  * are intentionally excluded so a client file is not counted twice.
  */
-export async function buildLogicalClientStorageSelect(): Promise<string> {
+export async function buildLogicalClientStorageSelect(scope: "all" | "account" = "all"): Promise<string> {
   const db = getDb();
   const storageSchemaResult = await db.query<StorageSchemaColumn>(`
     select table_name, column_name
     from information_schema.columns
     where table_schema = 'public'
       and table_name = any(array[
+        'asset_register_uploads',
         'asset_register_bucket_uploads',
         'account_user_messages',
         'asset_partner_notes',
@@ -54,15 +55,31 @@ export async function buildLogicalClientStorageSelect(): Promise<string> {
     columnNames.every((columnName) =>
       storageColumns.has(`${tableName}.${columnName}`),
     );
+  // Scope every source before expanding inline photos or measuring attachments.
+  const userFilter = scope === "account" ? "= $1" : "is not null";
+  // Admin needs the original totals by storage source, without MIME classification.
+  const kindColumn = (expression: string) =>
+    scope === "account" ? `${expression} as file_kind,` : "";
+  function fileKind(table: string, column = "content_type") {
+    if (!hasStorageColumns(table, column)) return "'other'::text";
+    return `case
+      when lower(${column}) like 'image/%' then 'photos'
+      when lower(${column}) like any(array[
+        'application/pdf%', 'text/%', 'application/msword%', 'application/vnd.ms-%',
+        'application/vnd.openxmlformats-%', 'application/vnd.oasis.opendocument%', 'application/rtf%'
+      ]) then 'documents'
+      else 'other' end`;
+  }
   const storageSelects: string[] = [
     `
       select
         user_id,
         byte_size::bigint as byte_size,
         'postgres'::text as storage_source,
+        ${kindColumn(fileKind("asset_register_uploads"))}
         created_at
       from public.asset_register_uploads
-      where user_id is not null
+      where user_id ${userFilter}
     `,
   ];
 
@@ -101,6 +118,7 @@ export async function buildLogicalClientStorageSelect(): Promise<string> {
     userColumn: string;
     sizeColumn: string;
     dataColumn: string;
+    kind: string;
   }) {
     if (!hasStorageColumns(input.tableName, input.userColumn)) {
       return;
@@ -122,9 +140,10 @@ export async function buildLogicalClientStorageSelect(): Promise<string> {
         ${input.alias}.${input.userColumn} as user_id,
         ${byteExpression} as byte_size,
         'postgres'::text as storage_source,
+        ${kindColumn(input.kind)}
         ${optionalCreatedAt(input.tableName, input.alias)} as created_at
       from public.${input.tableName} ${input.alias}
-      where ${input.alias}.${input.userColumn} is not null
+      where ${input.alias}.${input.userColumn} ${userFilter}
         and ${byteExpression} > 0
     `);
   }
@@ -135,6 +154,7 @@ export async function buildLogicalClientStorageSelect(): Promise<string> {
     userColumn: "sender_user_id",
     sizeColumn: "image_size_bytes",
     dataColumn: "image_bytes",
+    kind: "'photos'::text",
   });
   addBinaryStorageSelect({
     tableName: "account_user_messages",
@@ -142,6 +162,7 @@ export async function buildLogicalClientStorageSelect(): Promise<string> {
     userColumn: "sender_user_id",
     sizeColumn: "document_size_bytes",
     dataColumn: "document_bytes",
+    kind: "'documents'::text",
   });
   addBinaryStorageSelect({
     tableName: "asset_partner_notes",
@@ -149,6 +170,7 @@ export async function buildLogicalClientStorageSelect(): Promise<string> {
     userColumn: "partner_user_id",
     sizeColumn: "attachment_byte_size",
     dataColumn: "attachment_data",
+    kind: fileKind("asset_partner_notes", "attachment_content_type"),
   });
   addBinaryStorageSelect({
     tableName: "fuel_late_entry_evidence",
@@ -156,6 +178,7 @@ export async function buildLogicalClientStorageSelect(): Promise<string> {
     userColumn: "user_id",
     sizeColumn: "byte_size",
     dataColumn: "data",
+    kind: fileKind("fuel_late_entry_evidence"),
   });
 
   for (const [tableName, alias] of [
@@ -179,6 +202,7 @@ export async function buildLogicalClientStorageSelect(): Promise<string> {
           0
         )::bigint as byte_size,
         'postgres'::text as storage_source,
+        ${kindColumn("'photos'::text")}
         inline_logo.created_at
       from (
         select
@@ -186,7 +210,7 @@ export async function buildLogicalClientStorageSelect(): Promise<string> {
           split_part(${alias}.logo_url, ',', 2) as payload,
           null::timestamptz as created_at
         from public.${tableName} ${alias}
-        where ${alias}.user_id is not null
+        where ${alias}.user_id ${userFilter}
           and ${alias}.logo_url like 'data:image/%;base64,%'
       ) inline_logo
       where length(inline_logo.payload) > 2
@@ -207,6 +231,7 @@ export async function buildLogicalClientStorageSelect(): Promise<string> {
           0
         )::bigint as byte_size,
         'postgres'::text as storage_source,
+        ${kindColumn("'photos'::text")}
         inline_photo.created_at
       from (
         select
@@ -221,7 +246,7 @@ export async function buildLogicalClientStorageSelect(): Promise<string> {
             else '[]'::jsonb
           end
         ) extra_photo(photo_url)
-        where profile.user_id is not null
+        where profile.user_id ${userFilter}
           and extra_photo.photo_url like 'data:image/%;base64,%'
       ) inline_photo
       where length(inline_photo.payload) > 2
@@ -242,12 +267,47 @@ export async function buildLogicalClientStorageSelect(): Promise<string> {
         user_id,
         byte_size::bigint as byte_size,
         'bucket'::text as storage_source,
+        ${kindColumn(fileKind("asset_register_bucket_uploads"))}
         created_at
       from public.asset_register_bucket_uploads
-      where user_id is not null
+      where user_id ${userFilter}
         and storage_state = 'ready'
     `);
   }
 
   return storageSelects.join("\nunion all\n");
+}
+
+export type AccountStorageUsage = {
+  total: string;
+  photos: string;
+  documents: string;
+  other: string;
+};
+
+/** Only formatted totals for the server-resolved account reach the dashboard. */
+export async function getAccountStorageUsage(userId: string): Promise<AccountStorageUsage | null> {
+  try {
+    const files = await buildLogicalClientStorageSelect("account");
+    const { rows } = await getDb().query<{
+      file_kind: "photos" | "documents" | "other";
+      bytes: string;
+    }>(`
+      select file_kind, coalesce(sum(byte_size), 0)::bigint as bytes
+      from (${files}) uploads
+      group by file_kind
+    `, [userId]);
+    const usage = { photos: 0, documents: 0, other: 0 };
+    for (const row of rows) usage[row.file_kind] = Number(row.bytes);
+    return {
+      total: formatAdminStorageBytes(usage.photos + usage.documents + usage.other),
+      photos: formatAdminStorageBytes(usage.photos),
+      documents: formatAdminStorageBytes(usage.documents),
+      other: formatAdminStorageBytes(usage.other),
+    };
+  } catch (error) {
+    // File metadata may be unavailable during a storage migration. Never report a false zero.
+    console.error("Could not calculate account storage usage", error);
+    return null;
+  }
 }

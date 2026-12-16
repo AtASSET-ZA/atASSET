@@ -8,7 +8,14 @@ const read = (path) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
 test("account overview stays compact without redundant update metadata", async () => {
   const source = await read("app/account/account-client.tsx");
 
-  assert.equal((source.match(/styles\.metricTile\b/g) ?? []).length, 4);
+  const overview = source.slice(source.indexOf('id="account-overview-title"'), source.indexOf('aria-labelledby="assets-activity-actions-title"'));
+  assert.equal((overview.match(/styles\.quickActionButton\b/g) ?? []).length, 3);
+  assert.match(overview, /Contact number[\s\S]*openActionModal\("storage"\)[\s\S]*Storage used[\s\S]*storageUsage\?\.total \?\? "Unavailable"[\s\S]*Profile progress/);
+  assert.doesNotMatch(overview, /1\.24 GB|styles\.metricTile/);
+  const storageDialog = source.slice(source.indexOf('{activeAccountModal === "storage"'), source.indexOf('{activeAccountModal === "invoices" ||'));
+  assert.match(storageDialog, /role="dialog" aria-modal="true" aria-labelledby="storage-title"/);
+  assert.match(storageDialog, /storageUsage\.photos[\s\S]*storageUsage\.documents[\s\S]*storageUsage\.other[\s\S]*storageUsage\.total/);
+  assert.match(storageDialog, /temporarily unavailable/);
   assert.doesNotMatch(source, /styles\.overviewUpdated|updatedLabel|Last updated/);
   assert.doesNotMatch(source, /function formatDate/);
   assert.match(source, /role="progressbar"/);
@@ -18,7 +25,8 @@ test("account overview stays compact without redundant update metadata", async (
 test("quick actions keep their button treatment while gaining clear groups", async () => {
   const source = await read("app/account/account-client.tsx");
 
-  assert.match(source, /className=\{styles\.quickActionGroups\}/);
+  assert.match(source, /className=\{styles\.accountSections\}/);
+  assert.equal((source.match(/className=\{styles\.accountSection\}/g) ?? []).length, 6);
   assert.match(source, /Assets &amp; activity/);
   assert.match(source, /Access &amp; connections/);
   assert.match(source, /Marketplace &amp; visibility/);
@@ -34,9 +42,11 @@ test("quick actions keep their button treatment while gaining clear groups", asy
   assert.doesNotMatch(source, /Profile, registers and secure asset access/);
   assert.doesNotMatch(source, /People, marketplace and Discovery settings/);
 
-  const quickActionsStart = source.indexOf("styles.quickActionsCard");
-  const securityStart = source.indexOf("styles.securityCard", quickActionsStart);
-  const quickActionsMarkup = source.slice(quickActionsStart, securityStart);
+  const quickActionsStart = source.indexOf("styles.accountSections");
+  const deleteStart = source.indexOf("styles.accountDeleteCard", quickActionsStart);
+  const quickActionsMarkup = source.slice(quickActionsStart, deleteStart);
+  assert.match(quickActionsMarkup, /Claim or send an asset[\s\S]*Disposed assets[\s\S]*Notifications/);
+  assert.doesNotMatch(quickActionsMarkup, /Quick actions/);
 
   assert.doesNotMatch(quickActionsMarkup, /Delete account/);
   assert.doesNotMatch(quickActionsMarkup, /quickActionChevron\} aria-hidden="true"/);
@@ -70,20 +80,18 @@ test("password controls are compact on the dashboard and edit inside a modal", a
     6,
   );
   assert.match(source, /window\.location\.replace\("\/auth\?passwordReset=complete#login"\)/);
-  const securityStart = source.indexOf("styles.securityCard");
-  const dangerStart = source.indexOf("styles.accountDeleteCard", securityStart);
-  const securityMarkup = source.slice(securityStart, dangerStart);
+  const securityStart = source.indexOf('id="password-security-title"');
+  const marketplaceStart = source.indexOf('aria-labelledby="marketplace-visibility-actions-title"', securityStart);
+  const securityMarkup = source.slice(securityStart, marketplaceStart);
+  assert.match(securityMarkup, /Manage password[\s\S]*Update QR PIN[\s\S]*scanPinDisplayLabel[\s\S]*handleSignOut[\s\S]*Sign out/);
   assert.doesNotMatch(securityMarkup, /<small>/);
   assert.doesNotMatch(securityMarkup, />Use your current password</);
   assert.doesNotMatch(
     securityMarkup,
     /\{profile\?\.email \|\| "Your account email"\}/,
   );
-  assert.match(styles, /\.securityActionCard \{[^}]*min-height: 4rem;/);
-  assert.match(
-    styles,
-    /\.securityActionCard \{[^}]*grid-template-columns: auto minmax\(0, 1fr\);/,
-  );
+  assert.match(styles, /\.accountSection \.securityActionsGrid \{[^}]*grid-template-columns: minmax\(0, 1fr\);/);
+  assert.match(styles, /\.accountSection \.quickActionButton \{[^}]*min-height: max\(3\.23rem, var\(--tap-target-min, 44px\)\);/);
   assert.doesNotMatch(styles, /\.securityActionCopy small/);
 });
 
@@ -133,18 +141,18 @@ test("dashboard styling balances desktop cards and remains touch safe", async ()
 
   assert.match(
     styles,
-    /Account dashboard refinement, August 2026[\s\S]*?\.accountDashboard \{[\s\S]*?grid-template-areas:[\s\S]*?"overview quick"[\s\S]*?"security quick"/,
+    /\.accountSections \{[^}]*display: grid;[^}]*grid-template-columns: repeat\(auto-fit, minmax\(min\(100%, 22rem\), 1fr\)\)/,
   );
   assert.match(
     styles,
-    /\.quickActionGroups \{[\s\S]*?grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/,
+    /\.accountSection \.quickActionButton \+ \.quickActionButton \{[^}]*border-top: 1px solid/,
   );
   assert.doesNotMatch(styles, /\.overviewUpdated/);
   assert.doesNotMatch(styles, /\.quickActionGroupHeader p/);
   assert.doesNotMatch(styles, /\.quickActionChevron/);
   assert.match(
     styles,
-    /\.quickActionButton \{[\s\S]*?grid-template-columns: 2\.34rem minmax\(0, 1fr\);/,
+    /\.accountSection \.quickActionButton \{[^}]*display: flex;[^}]*align-items: center;/,
   );
   assert.match(styles, /\.heroAvatarEditBadge \{/);
   assert.match(
@@ -164,9 +172,8 @@ test("dashboard styling balances desktop cards and remains touch safe", async ()
   );
   assert.match(
     styles,
-    /\.quickActionGroup \.quickActionButton strong \{[^}]*overflow: hidden;[^}]*text-overflow: ellipsis;[^}]*white-space: nowrap;/,
+    /\.accountSection \.quickActionButton:is\(:hover, :focus-visible\)/,
   );
-  assertNoWebsiteReflow(styles);
   assertNoWebsiteReflow(styles);
   assert.match(styles, /min-height: var\(--tap-target-min, 44px\)/);
 });
@@ -186,7 +193,7 @@ test("logo editing and account feedback are always discoverable and announced", 
 test("profile progress opens the first incomplete editable section", async () => {
  const source = await read("app/account/account-client.tsx");
  const ts = (await import('typescript')).default;
- const start=source.indexOf('  function openOverviewDetails('), end=source.indexOf('  function openOverviewAccess(', start);
+ const start=source.indexOf('  function openOverviewDetails('), end=source.indexOf('  function openAssetTransfersPage(', start);
  const code=ts.transpileModule(source.slice(start,end),{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
  for (const [saved,expected] of [
   [{displayName:'Name',businessName:'Business',phone:'',marketplaceEmail:'mail@test.com',province:'',townCity:'',addressLine1:''},1],
@@ -210,7 +217,8 @@ test("profile and password actions keep the overview easy to scan", async () => 
   const source = await read("app/account/account-client.tsx");
   const dashboard = source.slice(source.indexOf("<main"), source.indexOf("styles.accountDeleteCard", source.indexOf("<main")));
   assert.match(dashboard, /styles\.editProfile[^>]*onClick=\{\(\) => openOverviewDetails\(\)\}/);
-  assert.equal((dashboard.match(/styles\.metricLink/g) ?? []).length, 2);
+  assert.match(dashboard.slice(0, dashboard.indexOf('styles.accountSections')), /styles\.heroShare/);
+  assert.doesNotMatch(dashboard, /styles\.(metricLink|metricChevron|overviewShare|heroSignOut)/);
   assert.match(dashboard, /canEditSignInSettings \? openPasswordEditor : handleSendSelfResetEmail/);
   const password = source.slice(source.indexOf('{activeAccountModal === "password" ?'), source.indexOf('{activeAccountModal === "email" &&'));
   assert.match(password, /awaitingResetCode \? [\s\S]*onClick=\{handleSendSelfResetEmail\}/);

@@ -171,10 +171,68 @@ test('resend verification uses the signed-in email and a safe return destination
  assert.equal(sent.callbackURL,returnTo);assert.equal(limited,2);
 });
 
+test('account storage matches Admin, counts ready files once and isolates the signed-in account', async () => {
+  const {PGlite} = require('@electric-sql/pglite');
+  const db = new PGlite();
+  const {getAccountStorageUsage, buildLogicalClientStorageSelect} = require('./helpers/load-ts.cjs')(
+    'lib/admin-storage-usage.ts', {'./db': {getDb: () => db}},
+  );
+  try {
+    await db.exec(`
+      create table asset_register_uploads (user_id text, byte_size int, content_type text, created_at timestamptz);
+      create table asset_register_bucket_uploads (like asset_register_uploads, storage_state text);
+      insert into asset_register_uploads values ('owner', 840000000, 'image/jpeg'), ('other', 1234, 'application/pdf');
+      insert into asset_register_bucket_uploads values
+        ('owner', 320000000, 'application/pdf', now(), 'ready'),
+        ('owner', 80000000, 'application/octet-stream', now(), 'ready'),
+        ('owner', 20000000, 'image/png', now(), 'failed'),
+        ('owner', 10000000, 'image/png', now(), 'pending'),
+        ('other', 900000000, 'image/jpeg', now(), 'ready');
+    `);
+    assert.deepEqual(await getAccountStorageUsage('new'), {photos:'0 B', documents:'0 B', other:'0 B', total:'0 B'});
+    assert.deepEqual(await getAccountStorageUsage('owner'), {
+      photos:'840.00 MB', documents:'320.00 MB', other:'80.00 MB', total:'1.24 GB',
+    });
+    await db.exec(`
+      create table account_profiles (user_id text, logo_url text, extra_photo_urls jsonb);
+      insert into account_profiles values
+        ('client', 'data:image/png;base64,AQID', '["data:image/png;base64,AQ==", "/api/uploads/photo"]'),
+        ('other', 'data:image/png;base64,AQID', '[]');
+      create table account_user_messages (sender_user_id text, image_size_bytes int, document_bytes bytea, document_size_bytes int);
+      insert into account_user_messages values ('client', 5, decode('aabb', 'hex'), 2), ('other', 9999, null, 0);
+      create table asset_partner_notes (partner_user_id text, attachment_content_type text, attachment_byte_size int);
+      insert into asset_partner_notes values ('client', 'text/csv', 10);
+      create table fuel_late_entry_evidence (user_id text, byte_size int);
+      insert into fuel_late_entry_evidence values ('client', 6);
+    `);
+    assert.deepEqual(await getAccountStorageUsage('client'), {
+      photos:'9 B', documents:'12 B', other:'6 B', total:'27 B',
+    });
+    const admin = await db.query(`select user_id, sum(byte_size)::text as bytes
+      from (${await buildLogicalClientStorageSelect()}) uploads group by user_id`);
+    assert.deepEqual(Object.fromEntries(admin.rows.map(row => [row.user_id, row.bytes])), {
+      owner:'1240000000', client:'27', other:'900011236',
+    });
+  } finally {
+    await db.close();
+  }
+});
+
+test('a storage failure leaves usage unavailable rather than showing zero bytes', async t => {
+  const error = new Error('Storage unavailable');
+  const log = t.mock.method(console, 'error', () => {});
+  const {getAccountStorageUsage} = require('./helpers/load-ts.cjs')('lib/admin-storage-usage.ts', {
+    './db': {getDb: () => ({query: async () => {throw error;}})},
+  });
+  assert.equal(await getAccountStorageUsage('owner'), null);
+  assert.equal(log.mock.calls[0].arguments[1], error);
+});
+
 test('free Business and Business account pages open the real account with invoices without Desktop access',async()=>{
  for(const role of ['business','dealer']) {
   const profile={accountType:role,accountStatus:'active',userId:'shared-user'};
   const page=load('app/account/page.tsx',{
+   '../../lib/admin-storage-usage':{getAccountStorageUsage:async id=>{assert.equal(id,'shared-user');return {total:'8 B'};}},
   '../../lib/middleman-account':load('lib/middleman-account.ts',{}),
    '../../lib/team-login':{getManagedTeamActor:async()=>null},
    '../../lib/team-access':{canManageTeamAccess:async()=>false},
@@ -186,10 +244,12 @@ test('free Business and Business account pages open the real account with invoic
    './account-client':{default:'AccountClient'},
   });
   const result=await page.default();assert.equal(result.type,'AccountClient');assert.equal(result.props.initialProfile,profile);assert.equal(result.props.sharedAccount,true);assert.equal(result.props.canManageDesktopUsers,false);assert.equal(result.props.sharedSettings,undefined);if(role==='business')assert.equal(result.props.subscription.remaining,417);
+  assert.equal(result.props.storageUsage.total,'8 B');
  }
 });
 test('suspended free accounts still follow the account access block',async()=>{
  const page=load('app/account/page.tsx',{
+  '../../lib/admin-storage-usage':{getAccountStorageUsage:async()=>assert.fail('Suspended accounts must not read storage')},
   '../../lib/middleman-account':load('lib/middleman-account.ts',{}),
    '../../lib/team-login':{getManagedTeamActor:async()=>null},
    '../../lib/team-access':{canManageTeamAccess:async()=>false},
@@ -267,6 +327,7 @@ test('Business opens its inbox directly and only reads shares for active verifie
 test('Admin opening a Free Business account sees that user’s subscription and credits', async () => {
   const profile = {accountType:'business', accountStatus:'active'};
   const page = load('app/account/page.tsx', {
+    '../../lib/admin-storage-usage':{getAccountStorageUsage:async id=>{assert.equal(id,'client');return {total:'25 B'};}},
     '../../lib/auth-session':{getAnyServerSession:async()=>({user:{id:'admin'}})},
     '../../lib/account-access':{requireActivePageAccess:async()=>({session:{user:{id:'client'}}})},
     '../../lib/account-profile':{getAccountProfile:async user=>user.id==='client'?profile:{accountType:'owner'}},
@@ -287,6 +348,7 @@ test('Admin opening a Free Business account sees that user’s subscription and 
   assert.equal(props.canManageDesktopUsers,false);
   assert.equal(props.subscription.fullAccess,false);
   assert.equal(props.subscription.remaining,495);
+  assert.equal(props.storageUsage.total,'25 B');
 });
 
 test('opening an inbox member inline keeps the selected asset and applies the share access checks',async()=>{
@@ -330,6 +392,7 @@ test('active Owners can open accounting from Account using their own desktop log
   const access = {requireActivePageAccess: async () => ({session: desktop?.adminSupport ? desktop : owner})};
   const navigation = {notFound: () => { throw Error('Not found'); }};
   const page = load('app/account/page.tsx', {
+    '../../lib/admin-storage-usage':{getAccountStorageUsage:async id=>{assert.equal(id,owner.user.id);return null;}},
     '../../lib/auth-session': auth,
     '../../lib/account-profile': profile,
     '../../lib/account-access': access,

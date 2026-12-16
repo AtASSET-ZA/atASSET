@@ -138,7 +138,7 @@ export const pageHelp = {
       "Use Access & connections to manage team members and available connections.",
       "Keep contact, directory, billing and security details current.",
     ],
-    start: "Open the relevant Quick actions option. For profile changes, start in Account overview.",
+    start: "Open Account overview to review your storage, or choose Edit profile to update your details.",
   },
   middlemanAccount: {
     title: "Middleman Account",
@@ -375,10 +375,10 @@ export const pageHelp = {
     purpose: "Give you one place to look after your profile and control who can work with your asset records.",
     actions: [
       "Keep your business and contact details up to date.",
-      "Use Quick actions for registers, transfers, team access and app connections.",
+      "Use Assets & activity for transfers and Access & connections to manage users and integrations.",
       "Review notifications, billing, passwords and security where available.",
     ],
-    start: "Start in Account overview for profile changes, or use Quick actions to manage access or assets.",
+    start: "Choose Edit profile to update your details or Storage used to see a breakdown by file type.",
   },
 } as const;
 

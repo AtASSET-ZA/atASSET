@@ -248,45 +248,26 @@
     calc(0.5rem + env(safe-area-inset-bottom))
     calc(0.5rem + env(safe-area-inset-left));
   color: #123b30;
-  background:
-    radial-gradient(circle at 18% 16%, rgba(43, 151, 113, 0.16) 0, rgba(43, 151, 113, 0) 25rem),
-    radial-gradient(circle at 88% 82%, rgba(16, 92, 70, 0.12) 0, rgba(16, 92, 70, 0) 28rem),
-    linear-gradient(145deg, #f7fbf8 0%, #edf6f1 52%, #f9fbfa 100%);
+  background: radial-gradient(ellipse at center, #d2f3e8, #e6f8f1);
+  overflow: auto;
+  grid-template-columns: minmax(0, 1fr);
   font-family: inherit;
   text-align: center;
-  -webkit-tap-highlight-color: transparent;
 }
 
 .landscapeGate:focus { outline: none; }
-
-.landscapeBackdropPattern {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  opacity: 0.32;
-  background-image:
-    linear-gradient(rgba(20, 91, 70, 0.045) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(20, 91, 70, 0.045) 1px, transparent 1px);
-  background-size: 2.35rem 2.35rem;
-}
 
 .landscapePanel {
   position: relative;
   box-sizing: border-box;
   display: grid;
   justify-items: center;
-  gap: clamp(0.4rem, 1.5cqh, 0.9rem);
+  gap: clamp(.6rem, 2.25cqh, 1.25rem);
   width: min(100%, 26rem);
-  padding: clamp(0.85rem, 2.6cqh, 1.5rem) clamp(1rem, 5cqw, 1.75rem);
-  border: 1px solid rgba(21, 91, 70, 0.12);
+  padding: clamp(1rem, 3.5cqh, 2rem) 6% clamp(1rem, 3cqh, 1.6rem);
   border-radius: 1.9rem;
-  background: rgba(255, 255, 255, 0.82);
-  box-shadow:
-    0 1.5rem 4.4rem rgba(18, 73, 57, 0.12),
-    inset 0 1px 0 rgba(255, 255, 255, 0.92);
-  backdrop-filter: blur(18px) saturate(1.08);
-  -webkit-backdrop-filter: blur(18px) saturate(1.08);
+  background: white;
+  box-shadow: 0 1rem 2rem rgba(18, 73, 57, .11);
 }
 
 .landscapePanel > :global([data-modal-close-row]) {
@@ -303,167 +284,78 @@
 
 .landscapeLogo {
   display: block;
-  width: clamp(3.4rem, 11cqh, 5.25rem);
+  width: min(37%, 8rem);
   height: auto;
-  margin: 0;
   object-fit: contain;
 }
 
 .landscapeTitle {
   margin: 0;
-  color: #102f27;
-  font-size: clamp(1.35rem, 4.4cqh, 1.9rem);
-  font-weight: 900;
-  line-height: 1.02;
-  letter-spacing: -0.045em;
+  color: #064532;
+  font-size: clamp(1.3rem, 7.5cqw, 1.9rem);
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -.04em;
 }
 
 .landscapeDescription {
-  max-width: 29ch;
   margin: 0;
-  color: #48675e;
-  font-size: 0.98rem;
-  font-weight: 580;
-  line-height: 1.38;
-  letter-spacing: -0.012em;
+  color: #242827;
+  font-size: clamp(.875rem, 4cqw, 1rem);
+  font-weight: 500;
+  line-height: 1.35;
+  letter-spacing: -.012em;
 }
 
 .landscapeRotateStage {
-  position: relative;
-  display: grid;
-  width: 12em;
-  height: 8.7em;
-  font-size: clamp(0.48rem, 1.7cqh, 0.95rem);
-  place-items: center;
-}
-
-.landscapeRotateArrow {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
+  display: block;
+  width: clamp(6rem, 18cqh, 10rem);
   overflow: visible;
-  fill: none;
-  stroke: rgba(20, 114, 86, 0.56);
-  stroke-width: 5;
-  stroke-linecap: round;
-  stroke-linejoin: round;
 }
 
 .landscapePhone {
-  position: relative;
-  z-index: 1;
-  width: 3.85em;
-  height: 6.8em;
-  padding: 0.42em 0.34em 0.38em;
-  border: 0.22em solid #164d3d;
-  border-radius: 1em;
-  background: #fcfefd;
-  box-shadow: 0 0.85em 1.7em rgba(13, 68, 51, 0.17);
   transform-origin: center;
-  animation: landscapePhoneTurn 2.85s cubic-bezier(0.65, 0, 0.35, 1) infinite;
-}
-
-.landscapePhoneSpeaker {
-  display: block;
-  width: 1em;
-  height: 0.14em;
-  margin: 0 auto 0.3em;
-  border-radius: 999px;
-  background: rgba(20, 77, 61, 0.45);
-}
-
-.landscapePhoneScreen {
-  display: grid;
-  height: calc(100% - 0.45em);
-  padding: 0.55em 0.44em;
-  align-content: start;
-  gap: 0.35em;
-  border-radius: 0.63em;
-  background:
-    linear-gradient(145deg, rgba(31, 135, 101, 0.12), rgba(31, 135, 101, 0.035)),
-    #eef6f2;
-}
-
-.landscapePhoneScreen > span {
-  display: block;
-  height: 0.42em;
-  border-radius: 999px;
-  background: rgba(22, 112, 84, 0.28);
-}
-
-.landscapePhoneScreen > span:first-child { width: 76%; }
-.landscapePhoneScreen > span:nth-child(2) { width: 100%; }
-.landscapePhoneScreen > span:nth-child(3) { width: 58%; }
-
-.portraitBypass {
-  appearance: none;
-  display: inline-flex;
-  min-height: max(44px, 2.8rem);
-  margin: 0;
-  padding: 0.7rem 1.15rem;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid rgba(18, 92, 70, 0.17);
-  border-radius: 0.86rem;
-  color: #34584e;
-  background: rgba(255, 255, 255, 0.58);
-  box-shadow: 0 0.35rem 0.9rem rgba(18, 73, 57, 0.055);
-  font: inherit;
-  font-size: 0.83rem;
-  font-weight: 730;
-  line-height: 1;
-  cursor: pointer;
-  transition:
-    background 150ms ease,
-    border-color 150ms ease,
-    color 150ms ease,
-    transform 150ms ease;
-}
-
-.portraitBypass:hover {
-  border-color: rgba(18, 92, 70, 0.29);
-  color: #174f3e;
-  background: rgba(255, 255, 255, 0.92);
-  transform: translateY(-1px);
-}
-
-.portraitBypass:focus-visible {
-  outline: 3px solid rgba(31, 133, 100, 0.24);
-  outline-offset: 3px;
+  transform: rotate(11deg);
+  animation: landscapePhoneTurn 3s ease-in-out infinite;
 }
 
 @keyframes landscapePhoneTurn {
-  0%, 18% { transform: rotate(0deg); }
-  48%, 72% { transform: rotate(-90deg); }
-  100% { transform: rotate(0deg); }
+  0%, 12%, 100% { transform: rotate(-90deg) scale(.64); }
+  45%, 68% { transform: rotate(11deg); }
 }
 
-/* Retain both actions and the instructions when browser chrome reduces the available height. */
+.rotateButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .75rem;
+  width: min(88%, 20rem);
+  min-height: max(44px, 3.1rem);
+  border: 1px solid transparent;
+  border-radius: .9rem;
+  background: #034c36;
+  color: white;
+  font: inherit;
+  font-size: 1.06rem;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.rotateButton:hover { background: #086249; }
+.rotateButton:focus-visible { outline: 3px solid #37a982; outline-offset: 3px; }
+
 @container rotation-entry (max-height: 30rem) {
   .landscapeRotateStage { display: none; }
+  .landscapePanel { gap: .6rem; padding-block: 1rem; }
 }
 
-@container rotation-entry (max-height: 18rem) {
+@container rotation-entry (max-height: 20rem) {
   .landscapeLogo { display: none; }
-  .landscapeTitle { padding-inline: 2.7rem; }
+  .landscapeTitle { padding-inline: 2.7rem; font-size: 1.2rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .landscapePhone,
-  .portraitBypass {
-    animation: none;
-    transition: none;
-  }
-
-  .landscapePhone { transform: rotate(-90deg); }
-}
-
-@media (forced-colors: active) {
-  .landscapePanel,
-  .portraitBypass,
-  .landscapePhone { border-color: CanvasText; }
-  .landscapeRotateArrow { stroke: CanvasText; }
+  .landscapePhone { animation: none; }
 }
 
 .zoomDialog {

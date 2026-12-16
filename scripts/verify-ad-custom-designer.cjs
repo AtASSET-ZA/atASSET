@@ -187,7 +187,7 @@ await page.evaluate(()=>sessionStorage.setItem('aim4price.website-landscape-entr
 await page.setViewport({width:390,height:844,isMobile:true,hasTouch:true});
 await page.goto('http://localhost:3147/designer-qa',{waitUntil:'networkidle2'});
 // Follow the website's existing landscape guidance when emulating a touch phone.
-await page.evaluate(()=>{const button=[...document.querySelectorAll('button')].find(b=>b.innerText.includes('Continue in portrait'));button?.click();});
+await page.evaluate(()=>document.querySelector('[data-mobile-landscape-entry] [data-modal-close]')?.click());
 await page.evaluate(()=>[...document.querySelectorAll('button')].find(b=>b.innerText.includes('Set your branding')).click());
 await click('Layout');await click('Open design editor');await page.waitForSelector('dialog[open]');
 await page.waitForFunction(()=>!document.querySelector('dialog[open]').innerText.includes('Updating preview'));

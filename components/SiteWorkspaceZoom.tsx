@@ -41,6 +41,7 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
   const pathname = usePathname() || '/';
   const native = isNativeWorkspace(pathname);
   const canvasRef = useRef<HTMLDivElement>(null);
+  const rotating = useRef(false);
   const landscapeDialogRef = useRef<HTMLElement>(null);
   const zoomDialogRef = useRef<HTMLDialogElement>(null);
   const [showZoom, setShowZoom] = useState(false);
@@ -195,6 +196,42 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
     }));
   }, [automaticScale]);
 
+  async function rotateScreen() {
+    if (rotating.current) return;
+    const dialog = landscapeDialogRef.current;
+    const orientation = window.screen.orientation as (ScreenOrientation & {
+      lock?: (mode: 'landscape') => Promise<void>;
+    }) | undefined;
+    const root = document.documentElement;
+    if (!dialog || !orientation?.lock || (!document.fullscreenElement && !root.requestFullscreen)) {
+      // Keep the manual rotation cue available without opening unsupported fullscreen.
+      dialog?.querySelector(`.${styles.landscapePhone}`)?.getAnimations?.().forEach(animation => {
+        animation.currentTime = 0;
+      });
+      return;
+    }
+
+    rotating.current = true;
+    let enteredFullscreen = false;
+    try {
+      if (!document.fullscreenElement) {
+        await root.requestFullscreen();
+        enteredFullscreen = true;
+      }
+      if (dialog === landscapeDialogRef.current) {
+        await orientation.lock('landscape');
+        return; // The geometry observer dismisses the prompt after rotation.
+      }
+    } catch {
+      // A browser can expose the API but deny rotation. Manual rotation still works.
+    } finally {
+      rotating.current = false;
+    }
+    if (enteredFullscreen && document.fullscreenElement === root) {
+      await document.exitFullscreen().catch(() => {});
+    }
+  }
+
   const continueInPortrait = useCallback(() => {
     landscapeBypassRef.current = true;
     setShowLandscapeEntry(false);
@@ -260,43 +297,44 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
       tabIndex={-1}
       data-mobile-landscape-entry
     >
-      <div className={styles.landscapeBackdropPattern} aria-hidden="true" />
       <div className={styles.landscapePanel}>
         <div data-modal-close-row style={{ justifyContent: 'flex-end' }}>
           <button type="button" data-modal-close="true" aria-label="Close rotation prompt and continue in portrait" onClick={continueInPortrait} />
         </div>
         <Image
-          src="/brand/atasset-icon.png"
+          src="/brand/atasset-wordmark.png"
           alt="atASSET"
-          width={300}
-          height={299}
+          width={540}
+          height={221}
           priority
           className={styles.landscapeLogo}
         />
-        <h2 id="aim4price-landscape-title" className={styles.landscapeTitle}>Turn screen sideways</h2>
+        <h2 id="aim4price-landscape-title" className={styles.landscapeTitle}>A wider view. <br />Better insights.</h2>
         <p id="aim4price-landscape-description" className={styles.landscapeDescription}>
-          Turn your phone for a wider view of tables and reports. The page opens automatically when you rotate.
+          atASSET is a data-rich platform. Rotate your phone to comfortably view detailed asset information, tables and reports.
         </p>
 
-        <div className={styles.landscapeRotateStage} aria-hidden="true">
-          <svg className={styles.landscapeRotateArrow} viewBox="0 0 180 118" focusable="false">
-            <g transform="translate(180 0) scale(-1 1)">
-              <path d="M46 82C49 43 84 24 118 34C134 39 145 50 151 64" />
-              <path d="M139 58L152 66L158 51" />
-            </g>
-          </svg>
-          <div className={styles.landscapePhone}>
-            <span className={styles.landscapePhoneSpeaker} />
-            <span className={styles.landscapePhoneScreen}>
-              <span />
-              <span />
-              <span />
-            </span>
-          </div>
-        </div>
+        <svg className={styles.landscapeRotateStage} viewBox="0 0 160 154" aria-hidden="true" focusable="false">
+          <g fill="none" stroke="#5ac997" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M41 23Q80 -6 122 26l-16 -1m16 1-6 -15" />
+            <path d="M119 131Q80 160 38 128l16 1m-16 -1 6 15" />
+          </g>
+          <g className={styles.landscapePhone}>
+            <rect x="10" y="45" width="140" height="64" rx="12" fill="white" stroke="#07533e" strokeWidth="3" />
+            <path d="M18 69v16" stroke="#07533e" strokeWidth="3" strokeLinecap="round" />
+            <rect x="25" y="51" width="118" height="52" rx="7" fill="#ebf8f2" />
+            <path d="M34 95V83h7v12zm11 0V75h7v20zm11 0V80h7v15z" fill="#60c79e" />
+            <path d="M67 95V61h7v34z" fill="#139362" />
+            <rect x="85" y="58" width="52" height="10" rx="3" fill="#60bc98" />
+            <path d="M88 75h21m12 0h13M88 84h14m19 0h13M88 93h19m14 0h13" stroke="#8bbcad" strokeWidth="3" strokeLinecap="round" />
+          </g>
+        </svg>
 
-        <button type="button" className={styles.portraitBypass} onClick={continueInPortrait}>
-          Continue in portrait
+        <button type="button" className={styles.rotateButton} onClick={rotateScreen}>
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M21 10a9 9 0 1 0 0 5M21 4v6h-6" />
+          </svg>
+          Rotate screen
         </button>
       </div>
     </section>,

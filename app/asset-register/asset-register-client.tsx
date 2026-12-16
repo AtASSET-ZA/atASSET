@@ -1,4 +1,6 @@
 'use client';
+import { OwnerCardDetails, OwnerViewSelector, ViewLoadError, useOwnerViewRows } from '../../components/asset-register/OwnerViews';
+import { ownerViews, type OwnerView } from '../../lib/owner-view-types';
 import WholeRowGrid from '../../components/WholeRowGrid';
 import RegisterShareButton, { ShareIcon } from '../../components/asset-register/RegisterShareButton';
 import AssetNetAmountField from '../../components/asset-register/AssetNetAmountField';
@@ -2776,10 +2778,10 @@ function wasUpdatedAfterCreate(asset: RegisterAsset): boolean {
   return updatedAt - createdAt > 1000;
 }
 
-function assetStatusDateLabel(asset: RegisterAsset): string {
+function assetStatusDateLabel(asset: RegisterAsset, specifyAsset = false): string {
   return wasUpdatedAfterCreate(asset)
-    ? `Updated ${formatDate(asset.updatedAtIso)}`
-    : `Saved ${formatDate(asset.createdAtIso)}`;
+    ? `${specifyAsset ? 'Asset updated' : 'Updated'} ${formatDate(asset.updatedAtIso)}`
+    : `${specifyAsset ? 'Asset saved' : 'Saved'} ${formatDate(asset.createdAtIso)}`;
 }
 
 function methodLabel(value: AssetMethod | string | null | undefined): string {
@@ -6028,6 +6030,7 @@ export default function AssetRegisterClient({
   const vaultLoadSequence = useRef<Record<string,number>>({});
   const [vaultDocumentsErrorByAssetId, setVaultDocumentsErrorByAssetId] = useState<Record<string, string>>({});
   const [photosCollapsed, setPhotosCollapsed] = useState(false);
+  const [selectedOwnerView, setSelectedOwnerView] = useState<OwnerView>('asset');
   const [expandedAssetId, setExpandedAssetId] = useState<string | null>(null);
   const [detailPhotoIndexByAsset, setDetailPhotoIndexByAsset] = useState<Record<string, number>>({});
   const [editorPhotoUrl, setEditorPhotoUrl] = useState<string | null>(null);
@@ -9186,6 +9189,14 @@ export default function AssetRegisterClient({
   const visiblePaginationEntries = paginationPages[safeCurrentPage - 1] ?? [];
   const visibleStandaloneEntryCount = visiblePaginationEntries.filter((entry) => entry.kind === 'asset').length;
   const pageEnd = pageStart + visibleStandaloneEntryCount;
+  const hasOwnerViews = !desktopAccess && !dealerRegisterMode && !disposedMode && accountProfile?.accountType === 'owner';
+  const registerView = hasOwnerViews ? selectedOwnerView : 'asset';
+  const specialist = registerView !== 'asset';
+  const viewAssetIds = specialist ? visiblePaginationEntries.flatMap(entry =>
+    entry.kind === 'group' && !expandedAssetGroupIds.has(entry.group.id) ? [] : entry.assets.map(asset => asset.id)
+  ) : [];
+  const viewPage = useOwnerViewRows(registerView, viewAssetIds, assets);
+
   const visibleAssets = useMemo(
     () => visiblePaginationEntries.flatMap((entry) => entry.assets),
     [visiblePaginationEntries],
@@ -16238,7 +16249,7 @@ export default function AssetRegisterClient({
                 className={styles.searchInput}
                 value={searchTerm}
                 onChange={(event) => setSearchTerm(event.target.value)}
-                placeholder="Search by name, brand, model or serial"
+                placeholder={hasOwnerViews ? "Search assets" : "Search by name, brand, model or serial"}
                 aria-label="Search asset register"
               />
 
@@ -16255,6 +16266,7 @@ export default function AssetRegisterClient({
             </label>
 
             <div className={styles.toolbarActions}>
+              {hasOwnerViews && <OwnerViewSelector view={registerView} onChange={setSelectedOwnerView}/>}
               {displayAssetGroups.length > 0 && (
                 <div className={styles.toolbarViewSwitch} role="group" aria-label="Asset list view">
                   {(['individual', 'grouped'] as const).map((layout) => (
@@ -16299,6 +16311,7 @@ export default function AssetRegisterClient({
             </div>
           </div>
 
+          {viewPage.failed && <ViewLoadError view={registerView} retry={viewPage.retry}/>}
           {registerLoadError && (
             <div className={`${styles.notice} ${styles.noticeError} ${styles.registerRetryNotice}`} role="alert">
               <span>{registerLoadError}</span>
@@ -16347,7 +16360,7 @@ export default function AssetRegisterClient({
                           <RegisterGroupCard name={group.name} collapsed={isCollapsed} flagged={group.isFlagged}
                             subtitle={`${group.members.length} grouped ${group.members.length === 1 ? 'asset' : 'assets'} · ${assetGroupValueModeLabel(group)}${group.registerId === null ? ' · Combined group' : ''}`}
                             preview={groupAnchorAsset?.title} additionalAssetCount={additionalAssetCount}
-                            valueLabel={disposedMode ? 'Disposal proceeds' : undefined}
+                            valueLabel={disposedMode ? 'Disposal proceeds' : specialist ? 'Combined asset value' : undefined}
                             attention={attention} dropTarget={isAssetGroupDropTarget}
                             value={disposedMode && !countedDisposals.length ? undefined : valuesRestricted ? hiddenValue : disposedMode ? disposalMoney(groupValueExVat, groupValueVatMode === 'included') : money(displayedGroupValue)}
                             vatIncluded={groupValueVatMode === 'included'} onToggleVat={() => handleAssetGroupValueVatToggle(group.id)}
@@ -16521,8 +16534,11 @@ export default function AssetRegisterClient({
                       : asset.value;
                     const assetValueVatLabel = assetValueVatMode === 'included' ? 'Incl. VAT' : 'Excl. VAT';
                     const assetValueVatToggleLabel = 'Include VAT in asset value';
-                    const showVatArrow = asset.disposal ? disposalShowsAmount(asset.disposal) : !disposedMode && !importPending(asset);
-                    const valueCaption = [showVatArrow && assetValueVatLabel, !disposedMode && estimateNeedsUpdate && 'Previous value'].filter(Boolean).join(' · ');
+                    const viewRow = viewPage.items?.[asset.id];
+                    const showVatArrow = asset.disposal ? disposalShowsAmount(asset.disposal) : !specialist && !disposedMode && !importPending(asset);
+                    const valueCaption = specialist ? viewRow?.caption ?? ownerViews[registerView] :
+                      [hasOwnerViews && showVatArrow && !estimateNeedsUpdate && 'Current value', showVatArrow && assetValueVatLabel,
+                        !disposedMode && estimateNeedsUpdate && 'Previous value'].filter(Boolean).join(' · ');
                     const maintenanceDoneLabel =
                       latestMaintenanceStatus?.kind === 'checked'
                         ? 'Maintenance checked'
@@ -16539,17 +16555,17 @@ export default function AssetRegisterClient({
                     // Owner details open below the existing summary without moving its actions.
                     const ownerSummary = canUseOwnerOnlyAssetActions && !disposedMode;
                     const summaryLayout = ownerSummary || (!isExpanded && !disposedMode);
-                    const showManualInfo = !disposedMode && isManualValueAsset && !importPending(asset);
+                    const showManualInfo = !specialist && !disposedMode && isManualValueAsset && !importPending(asset);
                     const updateInfo = (
                       <>
                         <div className={styles.assetMetaRow}>
                           {asset.disposal ? <span>{disposalDate(asset.disposal)}</span> : (
                             <>
                               <span className={styles.assetValueMethodLabel}>
-                                {isManualValueAsset ? 'Manual value' : asset.selectedMethod === 'aim4price' ? 'atASSET Value' : `${methodLabel(asset.selectedMethod)} value`}
+                                {specialist ? ownerViews[registerView] : isManualValueAsset ? 'Manual value' : asset.selectedMethod === 'aim4price' ? 'atASSET Value' : `${methodLabel(asset.selectedMethod)} value`}
                                 {ownerSummary && showManualInfo && <ManualValueInfo />}
                               </span>
-                              <span className={styles.assetSavedDateLabel}>{assetStatusDateLabel(asset)}</span>
+                              <span className={styles.assetSavedDateLabel}>{assetStatusDateLabel(asset, specialist)}</span>
                             </>
                           )}
                         </div>
@@ -16711,16 +16727,16 @@ export default function AssetRegisterClient({
                         <div className={styles.assetHeader} data-summary-layout={summaryLayout || undefined}>
                           <div className={styles.assetTitleBlock}>
                             <h2>{asset.title}</h2>{asset.specsJson?.includeInRegisterTotal === false ? <small>Excluded from register total</small> : asset.registerIncludedInCombinedTotals === false ? <small>Register excluded from combined totals</small> : null}
-                            <p>{buildAssetMeta(asset)}</p>
+                            <p>{specialist ? viewRow?.subtitle ?? (viewPage.failed ? 'Details unavailable' : 'Loading…') : buildAssetMeta(asset)}</p>
                             {!summaryLayout && updateInfo}
                           </div>
 
                           <div className={styles.assetHeaderAside}>
                             <div className={styles.valueBlock}>
                               <div className={styles.assetValueVatDisplay}>
-                                <div className={styles.assetValueVatText}>
+                                <div className={styles.assetValueVatText} data-owner-view={hasOwnerViews ? registerView : undefined}>
                                   <div className={styles.assetValueVatAmountRow}>
-                                    <strong>{asset.disposal ? disposalValue(asset.disposal, assetValueVatMode === 'included') : valuesRestricted ? hiddenValue : importPending(asset) ? 'Awaiting valuation' : money(displayedAssetValue)}</strong>
+                                    <strong>{specialist ? viewRow?.figure ?? '—' : asset.disposal ? disposalValue(asset.disposal, assetValueVatMode === 'included') : valuesRestricted ? hiddenValue : importPending(asset) ? 'Awaiting valuation' : money(displayedAssetValue)}</strong>
                                     {showVatArrow && <CardVatToggle included={assetValueVatMode === 'included'} onToggle={() => handleAssetValueVatToggle(asset.id)} label={assetValueVatToggleLabel} />}
                                   </div>
                                   {valueCaption && <span>{valueCaption}</span>}
@@ -16936,6 +16952,8 @@ export default function AssetRegisterClient({
                                   </AssetPhotoPanel>
 
                                   <div className={`${styles.assetDetailsPanel} ${cardLayout.details}`}>
+                                    <OwnerCardDetails key={registerView} enabled={hasOwnerViews} registerView={registerView}
+                                      assetId={asset.id} page={viewPage} revision={assets}>
                                     <div className={`${styles.assetDetailsGrid} ${cardLayout.statusFacts}`}>
                                       <div className={styles.assetPrimaryDetails}>
                                         {rules.serial ? (
@@ -17106,6 +17124,7 @@ export default function AssetRegisterClient({
                                       ) : null}
                                     </div>
 
+                                    </OwnerCardDetails>
                                     <AssetDocumentsRow assetTitle={asset.title}
                                       count={isVaultDocumentsLoading ? '…' : vaultDocumentsError ? '!' : vaultDocuments.length + detailDocuments.length}
                                       onView={() => {if(desktopAccess) desktopAccess.onManage(asset.id,"documents"); else setAssetDocumentListId(asset.id);}}
@@ -18633,7 +18652,11 @@ export default function AssetRegisterClient({
                         if (refreshMembers) void handleRefreshAssetRegister(true);
                         setPaperworkSavedAt(Date.now());
                         // Pledge answers live in the paperwork revision. Keep any unsaved asset draft.
-                        if (securityOnly) return;
+                        if (securityOnly) {
+                          // Refresh the read-only finance view without overwriting the edit in progress.
+                          setAssets(current => current.slice());
+                          return;
+                        }
                         const next = { ...editingAsset, ...item };
                         const draft = buildDraftFromAsset(next);
                         const status = buildAssetStatusDraftFromAsset(next);

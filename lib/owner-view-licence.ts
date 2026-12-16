@@ -1,0 +1,58 @@
+import { savedDetail } from './asset-display-details';
+import { licenceCanRenew, licenceHasDetails, licenceLabels, licenceShowsRegistration, parseLicenceStatus } from './licence-share-readiness';
+import { licenceDisplayDate, reportDay } from './licence-summary';
+import type { OwnerViewSummary } from './owner-view-types';
+import type { ReportRow } from './register-audience-report';
+
+export function licenceView(row: ReportRow, today: string): OwnerViewSummary {
+  const status = parseLicenceStatus(row.Status) ?? 'unknown';
+  const renewable = licenceCanRenew(status);
+  const registration = licenceShowsRegistration(status) ? savedDetail(row.Registration) : '';
+  const expiry = renewable ? reportDay(row.Expiry) : null;
+  const day = reportDay(today);
+  // Compare calendar days in the report's time zone. The disc is valid through its expiry day.
+  const days = expiry !== null && day !== null ? (expiry - day) / 86_400_000 : null;
+  const expired = status === 'expired' || (days !== null && days < 0);
+  const label = expired ? 'Expired' : status === 'unknown' ? 'Not recorded'
+    : days !== null ? 'Valid' : licenceLabels[status];
+  const figure = expiry !== null ? licenceDisplayDate(row.Expiry)
+    : renewable || status === 'unknown' ? 'Not recorded' : 'Not applicable';
+
+  const facts: OwnerViewSummary['facts'] = [];
+  if (licenceShowsRegistration(status)) {
+    facts.push({ label: 'Registration', value: registration || 'Not recorded', icon: 'registration' });
+  }
+  facts.push({ label: 'Licence status', value: label, icon: 'license' });
+  let timing = '';
+  if (renewable) {
+    facts.push({ label: 'Disc expiry', value: figure, icon: 'year' });
+    // An explicit Expired status takes precedence over an inconsistent future date.
+    if (days !== null && (!expired || days < 0)) {
+      const count = Math.abs(days);
+      timing = days === 0 ? 'Due today' : `${count} ${count === 1 ? 'day' : 'days'} ${days < 0 ? 'overdue' : 'remaining'}`;
+      facts.push({ label: 'Renewal', value: timing, icon: 'clock' });
+    } else if (expiry === null) {
+      timing = 'Expiry date to confirm';
+    }
+  }
+  if (licenceHasDetails(status)) {
+    const detail = (label: string, value: unknown, icon: string) => {
+      const text = savedDetail(value);
+      if (text) facts.push({ label, value: text, icon });
+    };
+    detail('Registered owner', row.Owner, 'sharedBy');
+    detail('Titleholder', row.Titleholder, 'sharedBy');
+    detail('Required type', row['Required licence type'], 'license');
+    detail('Serial / VIN', row['Serial / VIN'], 'serial');
+    if (status === 'deregistered') {
+      detail('Deregistered on', licenceDisplayDate(row['Confirmed deregistration date']), 'year');
+      detail('Reason', row['Reason for deregistration'], 'info');
+    }
+  }
+  return {
+    subtitle: [registration, status === 'unknown' ? 'Licence status not recorded' : label, timing].filter(Boolean).join(' • '),
+    figure,
+    caption: 'Disc expiry',
+    facts,
+  };
+}

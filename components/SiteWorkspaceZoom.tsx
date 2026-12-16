@@ -41,6 +41,8 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
   const pathname = usePathname() || '/';
   const native = isNativeWorkspace(pathname);
   const canvasRef = useRef<HTMLDivElement>(null);
+  const [showPinchGuide, setShowPinchGuide] = useState(false);
+  const pinchSeen = useRef(false);
   const rotating = useRef(false);
   const landscapeDialogRef = useRef<HTMLElement>(null);
   const zoomDialogRef = useRef<HTMLDialogElement>(null);
@@ -86,6 +88,7 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
   useLayoutEffect(() => {
     if (native) {
       setShowLandscapeEntry(false);
+      setShowPinchGuide(false);
       return;
     }
 
@@ -94,10 +97,41 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
 
     const coarsePointer = window.matchMedia('(any-pointer: coarse)');
     const syncLandscapeEntry = () => {
-      setShowLandscapeEntry(!landscapeBypassRef.current && phoneNeedsLandscape(coarsePointer));
+      const prompt = !landscapeBypassRef.current && phoneNeedsLandscape(coarsePointer);
+      setShowLandscapeEntry(prompt);
+      if (prompt) {
+        setShowPinchGuide(false);
+      } else if (landscapeDialogRef.current && !landscapeBypassRef.current && !pinchSeen.current) {
+        // Only follow an actual orientation change from the visible phone prompt.
+        const type = window.screen.orientation?.type;
+        const landscape = type ? type.startsWith('landscape') : window.innerWidth > window.innerHeight;
+        if (!landscape) return;
+        pinchSeen.current = true;
+        const key = WEBSITE_PREFERENCE_KEY + '.pinch-guide';
+        try {
+          if (sessionStorage.getItem(key)) return;
+          sessionStorage.setItem(key, 'seen');
+        } catch { /* Keep the in-memory flag when storage is unavailable. */ }
+        setShowPinchGuide(true);
+      }
     };
     return observePhoneGeometry(coarsePointer, syncLandscapeEntry);
   }, [native]);
+
+  useEffect(() => {
+    if (!showPinchGuide) return;
+    const hide = () => setShowPinchGuide(false);
+    const timer = window.setTimeout(hide, 4800);
+    window.addEventListener('pointerdown', hide, true);
+    window.addEventListener('touchstart', hide, { capture: true, passive: true });
+    window.addEventListener('keydown', hide, true);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('pointerdown', hide, true);
+      window.removeEventListener('touchstart', hide, true);
+      window.removeEventListener('keydown', hide, true);
+    };
+  }, [showPinchGuide]);
 
   // Restore interaction in the same commit that removes the rotation prompt.
   // A passive cleanup can leave a visible canvas inert for an extra frame.
@@ -282,7 +316,7 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
         title={preference.mode === 'auto' ? 'Page size is automatic' : 'Return to automatic page size'}>{percentage}%</button>
       <button type="button" className={styles.zoomButton} onClick={() => changeScale(WEBSITE_SCALE_STEP)}
         disabled={scale >= WEBSITE_MAX_MANUAL_SCALE} aria-haspopup="dialog" aria-expanded={showZoom} aria-label="Zoom in" data-tooltip="Zoom in">+</button>
-      {showIntro ? <span className={styles.introNote} role="status">Page size adjusts automatically. Use − or + if needed.</span> : null}
+      {showIntro && !showPinchGuide ? <span className={styles.introNote} role="status">Page size adjusts automatically. Use − or + if needed.</span> : null}
     </div>
   );
 
@@ -315,7 +349,7 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
         </p>
 
         <svg className={styles.landscapeRotateStage} viewBox="0 0 160 154" aria-hidden="true" focusable="false">
-          <g fill="none" stroke="#5ac997" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round">
+          <g transform="translate(160 0) scale(-1 1)" fill="none" stroke="#5ac997" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round">
             <path d="M41 23Q80 -6 122 26l-16 -1m16 1-6 -15" />
             <path d="M119 131Q80 160 38 128l16 1m-16 -1 6 15" />
           </g>
@@ -330,11 +364,11 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
           </g>
         </svg>
 
-        <button type="button" className={styles.rotateButton} onClick={rotateScreen}>
+        <button type="button" className={styles.rotateButton} onClick={rotateScreen} aria-label="Click here to rotate screen">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M21 10a9 9 0 1 0 0 5M21 4v6h-6" />
+            <path transform="translate(24 0) scale(-1 1)" d="M21 10a9 9 0 1 0 0 5M21 4v6h-6" />
           </svg>
-          Rotate screen
+          Click here
         </button>
       </div>
     </section>,
@@ -378,5 +412,28 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
       </div>
     </div>
     {landscapeEntry}
+    {showPinchGuide && createPortal(
+      <div className={styles.pinchGuide} role="status" data-pinch-guide>
+        <svg viewBox="0 0 180 86" aria-hidden="true" focusable="false">
+          <g className={styles.pinchChart}>
+            <rect x="67" y="16" width="46" height="40" rx="6" fill="#e0f6ec" />
+            <path d="M75 48V37h7v11zm11 0V25h7v23zm11 0V31h7v17z" fill="#20976d" />
+          </g>
+          {[false, true].map(right => (
+            <g key={String(right)} transform={right ? 'translate(180 0) scale(-1 1)' : undefined}>
+              <path className={styles.pinchArrow} d="M48 20H21l7-7m-7 7 7 7" fill="none" stroke="#137554" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+              <g className={styles.fingertip}>
+                <circle cx="60" cy="46" r="13" fill="#6fdcb2" opacity=".45" />
+                <path d="M28 73l26-31a7 7 0 0 1 11 9L47 79" fill="white" stroke="#07533e" strokeWidth="3" strokeLinecap="round" />
+                <path d="M55 51l3-4" stroke="#72c9a6" strokeWidth="5" strokeLinecap="round" />
+              </g>
+            </g>
+          ))}
+        </svg>
+        <strong>Zoom in and out</strong>
+        <span>Spread two fingers to zoom in.<br />Pinch to zoom out.</span>
+      </div>,
+      document.body,
+    )}
   </WebsiteCanvasContext.Provider>;
 }

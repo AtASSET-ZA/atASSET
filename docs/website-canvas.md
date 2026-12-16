@@ -51,7 +51,7 @@ Review screenshots: [Home at 1440](website-canvas-evidence/home-1440.png), [Home
 
 ## Checking phone entry
 
-Auto fits the same canonical composition to portrait or landscape; it does not load a different homepage. A saved manual percentage remains intentional until the percentage button restores Auto. Portrait phones show the sideways suggestion unless the prompt was closed in the current tab session. Rotating dismisses the suggestion automatically. Only tapping `Rotate screen` requests fullscreen and a landscape lock on supported browsers. If that fails, manual rotation and the close button remain available. Test a fresh tab session when checking the initial prompt.
+Auto fits the same canonical composition to portrait or landscape; it does not load a different homepage. A saved manual percentage remains intentional until the percentage button restores Auto. Portrait phones show the sideways suggestion unless the prompt was closed in the current tab session. Rotating dismisses the suggestion automatically. Only tapping the pulsing `Click here` button requests fullscreen and a landscape lock on supported browsers. If that fails, manual rotation and the close button remain available. The first rotation from this prompt per tab shows a non-blocking pinch demonstration for 4.8 seconds or until interaction. Reduced motion keeps the illustrations static. Test a fresh tab session when checking the initial prompt.
 
 Run `node scripts/verify-website-mobile-sizing.cjs` for isolated Chromium checks of the real canvas component, with a desktop outer window and touch viewport, rotation, saved manual sizing/Auto, pinch magnification, and desktop browser zoom.
 

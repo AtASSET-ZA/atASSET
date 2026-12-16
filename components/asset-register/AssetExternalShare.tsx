@@ -399,7 +399,9 @@ export default function AssetExternalShare({
   async function checkAvailability() {
     const response = await fetch(availabilityUrl!, {method:'HEAD', ...availabilityRequest, cache:'no-store'}).catch(() => null);
     if (response?.ok) return true;
-    setShareStatus(response?.status === 404 ? 'This asset is no longer available.' : 'Could not verify access. Please try again.');
+    setShareStatus(response?.status === 404 ? 'This asset is no longer available.'
+      : response?.status === 409 ? 'The shared details changed. Reopen the asset before sharing.'
+      : 'Could not verify access. Please try again.');
     return false;
   }
   async function sendShare(target: ShareTarget) {
@@ -577,10 +579,11 @@ export default function AssetExternalShare({
               if (!await checkAvailability()) return;
               const link=document.createElement('a'); link.href=url; link.download=file.name; link.click();
             }}>Download {usePdf ? 'PDF' : `${index + 1}: ${file.name}`}</a>)}
-          {availabilityRequest ? <button type="button" className={styles.messagePartLink} onClick={async () => {
+          {availabilityUrl ? <button type="button" className={styles.messagePartLink} onClick={async () => {
             if (!await checkAvailability()) return;
             if (pendingShare.target === 'email') window.location.assign(emailHref);
             else window.open(whatsappHref,'_blank','noopener,noreferrer');
+            if(onConfirmedShare)setAwaitingConfirmation(true);
           }}>Open {pendingShare.target === 'email' ? 'email draft' : 'WhatsApp'} · attach downloaded files</button>
           : <a onClick={()=>{if(onConfirmedShare)setAwaitingConfirmation(true);}} className={styles.messagePartLink} href={pendingShare.target === 'email' ? emailHref : whatsappHref} target={pendingShare.target === 'whatsapp' ? '_blank' : undefined} rel="noopener noreferrer">Open {pendingShare.target === 'email' ? 'email draft' : 'WhatsApp'} · attach downloaded files</a>}
           <p>The message is included. Downloaded files are not attached automatically.</p>

@@ -20,11 +20,14 @@ export async function sharedMarketPrice(request:NextRequest,target:{token:string
   const asset=await getAssetRegisterItemById(ownerId,target.assetId);
   if(!asset)throw new ExternalLeadAccessError('Asset unavailable.',404);
   if(!assetFieldRules(asset.kind,asset.specsJson).market)return businessJson({error:'Selling estimates are unavailable for this asset type.'},400);
-  if(request.method==='GET')return businessJson({assetId:asset.id,title:asset.title,valuationExVat:asset.value,basis:saleabilityBasis(asset),input:assetSaleabilityInput(asset),context:saleabilityContext(asset)});
+  // The legacy basis includes the asset's raw meter readings and condition.
+  const hideUsage=scope.lead.details?.permissionSelection && !scope.lead.details.permissionSelection.view.includes('usage');
+  const basis=hideUsage ? createHash('sha256').update(saleabilityBasis(asset)).digest('hex') : saleabilityBasis(asset);
+  if(request.method==='GET')return businessJson({assetId:asset.id,title:asset.title,valuationExVat:asset.value,basis,input:hideUsage ? {} : assetSaleabilityInput(asset),context:saleabilityContext(asset)});
   await limitBusinessAction(`shared-market-price:${scope.user.id}`,30);
   const body=await businessBody(request);
   if(!validCurrentSaleabilityAnswers(body.answers))return businessJson({error:'Complete all market price questions.'},400);
-  if(body.basis!==saleabilityBasis(asset))return businessJson({error:'Asset details changed. Reopen market price and review your answers.'},409);
+  if(body.basis!==basis)return businessJson({error:'Asset details changed. Reopen market price and review your answers.'},409);
   const assessment=assessSaleability(asset,body.answers);
   if(body.preview===true)return businessJson({quote:{priceExVat:assessment.priceExVat,resultLabel:assessment.resultLabel,modelVersion:assessment.modelVersion,...(assessment.ease?{ease:assessment.ease}:{})}});
   const db=getDb();

@@ -55,6 +55,18 @@ test('usage endpoint ignores supplied identity, rejects unauthorised reads and n
    assert.deepEqual(openings,[]);
  }
  details={accessMode:'signed-in',recipientUserId:'private'};assert.equal((await route.POST(request(undefined,'?opening=1'),{params:{token}})).status,403);assert.equal(openings.length,0);
+ const revalidate=(view,audience)=>route.HEAD(request(undefined,'?'+new URLSearchParams({asset:assetId,
+   ...(view?{permissionView:JSON.stringify(view)}:{}),...(audience?{exportAudience:audience}:{})})),{params:{token}});
+ details={audience:'Insurer',downloadReports:true,permissionSelection:{view:['policy'],update:[]}};
+ assert.equal((await revalidate(['claims'])).status,403);
+ access='active';
+ assert.equal((await revalidate()).status,409);
+ assert.equal((await revalidate(['policy','claims'],'Insurer')).status,409);
+ assert.equal((await revalidate(['policy'],'Insurer')).status,204);
+ assert.equal((await revalidate(['policy'],'Dealer')).status,403);
+ details.downloadReports=false;
+ assert.equal((await revalidate(['policy'],'Insurer')).status,403);
+ assert.equal((await revalidate(['policy'])).status,204);
  available=false;assert.equal((await call()).status,404);assert.equal(events.length,1);
 });
 
@@ -136,6 +148,7 @@ test('History restore and deletion are owner-only and deletion permanently block
    '../../../../lib/asset-share-snapshot':{parseShareAssetIds:ids=>ids},
    '../../../../lib/business-network-api':{requireBusinessOrigin:r=>{if(r.headers.get('origin')!=='https://aim4price.com')throw Error('Origin');},businessBody:r=>r.json()},
    '../../../../lib/asset-share-links':load('lib/asset-share-links.ts',{
+     './asset-permissions':load('lib/asset-permissions.ts',{}),
      './shared-market-assessment':{},'./asset-groups':{},'./asset-share-snapshot':{},'./asset-register-db':{},'./db':{getDb:()=>pg},
    }),
   });

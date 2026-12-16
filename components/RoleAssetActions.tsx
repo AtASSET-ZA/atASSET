@@ -10,6 +10,9 @@ import ManageActionGrid from './leads/ManageActionGrid';
 import registerActions from './asset-register/RegisterActionButton.module.css';
 import SharedAssetContributionDialog from './leads/SharedAssetContributionDialog';
 import SharedStatementDialog from './leads/SharedStatementDialog';
+import {canUpdate,canView,type PermissionSelection} from '../lib/asset-permissions';
+import {allowedPaperworkField} from '../lib/paperwork-permissions';
+import SharedAssetLocationDialog from './leads/SharedAssetLocationDialog';
 import {ownershipGrant} from '../lib/shared-ownership';
 import SharedIdentityDialog from './leads/SharedIdentityDialog';
 import {insuranceTopics,type InsuranceCard} from '../lib/shared-insurance-card';
@@ -79,8 +82,8 @@ function SpecialistActionCard({card,label,onClick}: {
   </button>;
 }
 
-export default function RoleAssetActions({accountingRow,insurance,licenceStatus,token,id,title,assetSubtitle,financeVatIncluded,financeNote,facilities,onDialogChange,direct,onDirectClose,audience,actions,contact,guestReturnTo,licenceDocumentCount,canUploadDocuments=false,canDownload=false}:{
-  accountingRow?:ReportRow; insurance?:InsuranceCard; licenceStatus?:string|number; financeNote?:string;facilities?:FacilityBalance[];financeVatIncluded:boolean;direct?:FactEditor;onDirectClose?:()=>void;token:string;id:string;title:string;assetSubtitle?:string;onDialogChange?:(open:boolean)=>void;audience:Audience;actions:string[];licenceDocumentCount?:number;canUploadDocuments?:boolean;canDownload?:boolean;contact?:string;guestReturnTo?:string;
+export default function RoleAssetActions({permissionSelection,accountingRow,insurance,licenceStatus,token,id,title,assetSubtitle,financeVatIncluded,financeNote,facilities,onDialogChange,direct,onDirectClose,audience,actions,contact,guestReturnTo,licenceDocumentCount,canUploadDocuments=false,canDownload=false}:{
+  permissionSelection?:PermissionSelection; accountingRow?:ReportRow; insurance?:InsuranceCard; licenceStatus?:string|number; financeNote?:string;facilities?:FacilityBalance[];financeVatIncluded:boolean;direct?:FactEditor;onDirectClose?:()=>void;token:string;id:string;title:string;assetSubtitle?:string;onDialogChange?:(open:boolean)=>void;audience:Audience;actions:string[];licenceDocumentCount?:number;canUploadDocuments?:boolean;canDownload?:boolean;contact?:string;guestReturnTo?:string;
 }) {
   const initialView = direct?.action ?? '';
   const [view,setView]=useState(initialView && guestReturnTo ? 'sign-in' : initialView);
@@ -101,15 +104,17 @@ export default function RoleAssetActions({accountingRow,insurance,licenceStatus,
   const [savedStatus,setSavedStatus] = useState<string>();
   const status = parseLicenceStatus(savedStatus ?? licenceStatus) ?? 'unknown';
   const [topic,setTopic] = useState<LicenceSection>(()=>licenceShortcut(direct?.paperworkKey));
-  const topics:LicenceSection[] = ['Licence status'];
-  if (licenceHasDetails(status)) topics.push('Licence details');
-  if (status==='deregistered') topics.push('Deregistration details');
-  if (licenceShowsRegistration(status)) topics.push('Notes');
+  const edits=(category:string)=>canUpdate(permissionSelection,category);
+  const topics:LicenceSection[] = [];
+  if (edits('licence')) topics.push('Licence status');
+  if (licenceHasDetails(status) || !canView(permissionSelection,'licence')) topics.push('Licence details');
+  if (edits('licence') && status==='deregistered') topics.push('Deregistration details');
+  if (edits('licence') && licenceShowsRegistration(status)) topics.push('Notes');
   if (canUploadDocuments || licenceDocumentCount) topics.push('Documents');
   const editIdentity = actions.includes('assetIdentity');
   const [accountingTopic,setAccountingTopic]=useState<AccountingSection | undefined>(
     direct?.accountingTopic==='Accounting treatment' ? direct.accountingTopic : undefined);
-  const allowed = isAccounting ? accountingEditFields(actions) : [];
+  const allowed = isAccounting ? accountingEditFields(actions).filter(key=>allowedPaperworkField(permissionSelection,'accounting',key)) : [];
   const hasAccountingEditor = isAccounting && view==='accountingPaperwork' && allowed.length>0;
   const menuActions=accountingCards.filter(card=>{
     if (!card.fields.some(key=>allowed.includes(key))) return false;
@@ -122,12 +127,15 @@ export default function RoleAssetActions({accountingRow,insurance,licenceStatus,
     return true;
   });
   useEffect(()=>{
-    if (!(isFinance || isAccounting || isInsurance) || !view || !onDialogChange) return;
+    if (!(isFinance || isAccounting || isInsurance || view==='location') || !view || !onDialogChange) return;
     onDialogChange(true);
     return ()=>onDialogChange(false);
   },[isFinance,isAccounting,isInsurance,view,onDialogChange]);
-  const showOwnerAction = !isLicence && !actions.includes('assetIdentity') && ownershipGrant(audience,'registeredOwner',actions);
-  const grant = view==='registeredOwner' || view==='engineNumber' ? ownershipGrant(audience,view,actions) : undefined;
+  const serialGrant=permissionSelection && (isInsurance || isAccounting) && actions.includes('serialNumber');
+  const showOwnerAction = !isLicence && !actions.includes('assetIdentity') && edits('identity') &&
+    (serialGrant || ownershipGrant(audience,'registeredOwner',actions));
+  const grant = view==='registeredOwner' || view==='engineNumber'
+    ? serialGrant ? 'serialNumber' : ownershipGrant(audience,view,actions) : undefined;
   const identityScope = !isFinance && view==='serialNumber' && actions.includes('assetIdentity') ? 'assetIdentity' : view;
   const identityField = view==='serialNumber' || view==='yearModel' ? view : direct?.field;
   const contactOwner = contact && (guestReturnTo
@@ -143,6 +151,9 @@ export default function RoleAssetActions({accountingRow,insurance,licenceStatus,
 
   return <>{!direct && (isLicence || isFinance || isAccounting || isInsurance ? <div className={styles.optionsContent}>
     <ManageActionGrid className={`${styles.optionsGrid} ${styles.assetOptionsGrid} ${styles.ownerCommandGrid} ${registerActions.menu}`}>
+      {actions.includes('location') && <SpecialistActionCard label="Asset location" card={{icon:'location',description:'Update where the asset is kept'}} onClick={()=>open('location')}/>}
+      {serialGrant && <SpecialistActionCard label="Update serial / VIN" card={{icon:'serialNumber',description:'Edit the identifier'}} onClick={()=>open('serialNumber')}/>}
+      {isInsurance && actions.includes('addPhotos') && <SpecialistActionCard label="Photos" card={{icon:'addPhotos',description:'View or add photos'}} onClick={()=>open('addPhotos')}/>}
       {isLicence && <>
         {editIdentity && <SpecialistActionCard label="Update asset" card={{icon:'updateDetails',description:'Edit asset details'}} onClick={()=>open('assetIdentity')}/>}
         {!editIdentity && actions.includes('serialNumber') && <SpecialistActionCard label="Update serial / VIN" card={{icon:'serialNumber',description:'Edit the identifier'}} onClick={()=>open('serialNumber')}/>}
@@ -151,16 +162,27 @@ export default function RoleAssetActions({accountingRow,insurance,licenceStatus,
         {actions.includes('licence') ? topics.map(name=>{
           const card = licenceTopics[name];
           const description = name==='Documents' && !canUploadDocuments ? 'View licence files'
-            : name==='Licence details' && !licenceCanRenew(status) ? 'Registration & ownership' : card.description;
+            : name==='Licence details' && permissionSelection
+              ? [edits('registration') && 'Registration',edits('ownership') && 'Ownership',edits('licence') && 'Expiry'].filter(Boolean).join(' & ')
+              : name==='Licence details' && !licenceCanRenew(status) ? 'Registration & ownership' : card.description;
           return <SpecialistActionCard key={name} label={name} card={{...card,description}} onClick={()=>{setTopic(name);open('licence');}}/>;
         }) : canUploadDocuments && <SharedAssetDocuments assetId={id} title={title} endpoint={endpoint+'/documents'} audience={audience} canAdd guestReturnTo={guestReturnTo}
           renderUploadAction={onClick=><SpecialistActionCard card={licenceTopics.Documents} label="Documents" onClick={onClick}/>} onSaved={()=>router.refresh()}/>}
       </>}
-      {isInsurance && actions.includes('cover') && (insurance?.topics ?? insuranceTopics).map(topic=>
-        <SpecialistActionCard key={topic.key} card={topic} label={topic.label}
-          onClick={()=>{setInsuranceField(topic.key);open('cover');}}/>)}
+      {isInsurance && actions.includes('cover') && (insurance?.topics ?? insuranceTopics).map(topic=>{
+        const field=allowedPaperworkField(permissionSelection,'insurance',topic.key) ? topic.key
+          : topic.fields.find(key=>allowedPaperworkField(permissionSelection,'insurance',key));
+        if(!field) return null;
+        const label=topic.key!=='basis' ? topic.label : !edits('insured') ? 'Asset premium'
+          : !edits('premiums') ? 'Valuation & excess' : topic.label;
+        const description=label==='Asset premium' ? 'Amount & frequency' : label==='Valuation & excess' ? 'Value basis, limits and excess'
+          : topic.key==='group' && !edits('policy') ? 'Group allocation'
+          : topic.key==='group' && !edits('insured') ? 'Group reference' : topic.description;
+        return <SpecialistActionCard key={topic.key} card={{...topic,description}} label={label}
+          onClick={()=>{setInsuranceField(field);open('cover');}}/>;
+      })}
       {isInsurance && actions.includes('claims') && <SpecialistActionCard label="Claims history"
-        card={{icon:'history',description:actions.includes('cover')?'View and update claims':'View insurance claims',tone:'green'}} onClick={()=>open('claims')}/>}
+        card={{icon:'history',description:(permissionSelection ? edits('claims') : actions.includes('cover'))?'View and update claims':'View insurance claims',tone:'green'}} onClick={()=>open('claims')}/>}
       {isInsurance && (canUploadDocuments || actions.includes('viewDocuments')) &&
         <SharedAssetDocuments assetId={id} title={title} endpoint={endpoint+'/documents'} audience={audience}
           canView={actions.includes('viewDocuments')} canAdd={canUploadDocuments} canDownload={canDownload} guestReturnTo={guestReturnTo}
@@ -202,13 +224,14 @@ export default function RoleAssetActions({accountingRow,insurance,licenceStatus,
       {facilities?.map(facility=><section key={facility.id || facility.name}><h3>{facility.name}</h3>
         <p>Shared facility balance · {rand(financeVatIncluded ? purchaseInclVat(String(facility.balance)) : String(facility.balance))} · {financeVatIncluded ? 'Incl. VAT' : 'Excl. VAT'}</p>
         {facility.date && <p>Statement date · {formatFinanceDate(facility.date)}</p>}</section>)}</LeadActionDialog>}
+    {view==='location' && actions.includes(view) && <SharedAssetLocationDialog endpoint={endpoint} assetTitle={title} onClose={close} onSaved={close}/>}
     {grant && <SharedIdentityDialog licenceLayout={isLicence} title={title} compactActions initialField={view==='registeredOwner' ? 'registeredOwner' : 'engineNumber'}
       endpoint={endpoint+'/identity?scope='+view+'&grant='+grant} onDialogChange={onDialogChange}
       onClose={close} onSaved={()=>{close();router.refresh();}}/>}
-    {(isLicence || isFinance) && ['assetIdentity','yearModel','serialNumber'].includes(view) && actions.includes(view) && <SharedIdentityDialog licenceLayout={isLicence} title={title} compactActions
+    {(isLicence || isFinance || serialGrant) && ['assetIdentity','yearModel','serialNumber'].includes(view) && actions.includes(view) && <SharedIdentityDialog licenceLayout={isLicence} title={title} compactActions
       endpoint={endpoint+'/identity'+(identityScope==='assetIdentity' && actions.includes('yearModel') ? '' : '?scope='+identityScope+(isFinance && view==='assetIdentity' && actions.includes('serialNumber') ? '&serial=1' : ''))}
       initialField={identityField} onDialogChange={onDialogChange} onClose={close} onSaved={()=>{close();router.refresh();}}/>}
-    {(isLicence || isFinance || isAccounting) && view==='addPhotos' && actions.includes(view) && <SharedAssetContributionDialog
+    {(isLicence || isFinance || isAccounting || isInsurance) && view==='addPhotos' && actions.includes(view) && <SharedAssetContributionDialog
       kind="photos" manageUploads endpoint={endpoint+(!isLicence ? '/photos?specialist=1' : '/photos?licence=1')} assetTitle={title} onClose={()=>{close();router.refresh();}}/>}
     {section==='license' && view==='licence' && actions.includes(view) && <SharedPaperworkDialog initialLicenceTopic={topic} onLicenceStatus={setSavedStatus} title={title} subtitle={assetSubtitle}
       assetId={id} endpoint={endpoint} licenceDocumentCount={licenceDocumentCount} canUploadDocuments={canUploadDocuments} canDownload={canDownload} onDialogChange={onDialogChange}
@@ -218,7 +241,7 @@ export default function RoleAssetActions({accountingRow,insurance,licenceStatus,
       licenceDocumentCount={licenceDocumentCount} canUploadDocuments={canUploadDocuments} canDownload={canDownload}
       onClose={saved=>{close();if(saved)router.refresh();}}/>}
     {isFinance && view==='statement' && actions.includes('statement') && <SharedStatementDialog vatIncluded={financeVatIncluded} title={title} endpoint={endpoint} onClose={close} onSaved={()=>router.refresh()}/>}
-    {section && view!=='claims' && view!=='reports' && view!=='statement' && section!=='accounting' && section!=='license' && actions.includes(view) && !['files','history','upload','assetIdentity','yearModel','serialNumber','addPhotos','viewDocuments','viewNote','facilityBalance'].includes(view) && <RegisterPaperworkDialog asset={{id,title}} subtitle={assetSubtitle} section={section}
+    {section && view!=='claims' && view!=='reports' && view!=='statement' && section!=='accounting' && section!=='license' && actions.includes(view) && !['location','files','history','upload','assetIdentity','yearModel','serialNumber','addPhotos','viewDocuments','viewNote','facilityBalance'].includes(view) && <RegisterPaperworkDialog asset={{id,title}} subtitle={assetSubtitle} section={section}
       share={{token,action:view,field:direct?.paperworkKey ?? insuranceField}} canUploadDocuments={canUploadDocuments} canDownload={canDownload} onClose={close} onSaved={()=>{close();router.refresh();}}/>}
   </>, document.body)}
   </>;

@@ -11,6 +11,7 @@ import {
   maxBytes,
   todayZA,
   type ClaimHistory,
+  type Claim,
   type ClaimDetails,
 } from './insurance-claims';
 
@@ -26,6 +27,18 @@ type ClaimScope = {
   lock?: (db: PoolClient) => Promise<void>;
   canEdit?: boolean;
 };
+// Draft authorship is internal. A recipient can resume their own unfinished
+// work, never the owner's or another business's draft (including its files).
+type StoredClaim = Claim & { draftActor?: string };
+function visibleClaim(claim: StoredClaim, scope: ClaimScope) {
+  return !scope.lock || claim.status !== 'Draft' || (scope.canEdit && claim.draftActor === scope.actor.id);
+}
+function projectHistory(history: ClaimHistory, scope: ClaimScope) {
+  const claims = history.claims.filter(c => visibleClaim(c, scope))
+    .map(({ draftActor: _private, ...claim }: StoredClaim) => claim);
+  return { ...history, claims, canEdit: scope.canEdit };
+}
+
 export async function claimRequest(request: NextRequest, resolve: () => Promise<ClaimScope | Response>) {
   const write = request.method === 'PUT';
   if (write && !isTrustedRequestOrigin(request.headers.get('origin'), request.nextUrl.origin))
@@ -52,10 +65,14 @@ export async function claimRequest(request: NextRequest, resolve: () => Promise<
   }
 }
 
-async function read(request: NextRequest, { keys, canEdit }: ClaimScope, db: Pick<PoolClient, 'query'>) {
+async function read(request: NextRequest, scope: ClaimScope, db: Pick<PoolClient, 'query'>) {
+  const { keys } = scope;
   const file = request.nextUrl.searchParams.get('file');
+  const result = await db.query<ClaimHistory>(select, keys);
+  const history = projectHistory(result.rows[0] ?? { revision: 0, confirmed: null, claims: [] }, scope);
   if (file !== null) {
     if (!uuid.test(file)) return error('Invalid file.');
+    if (!history.claims.some(claim => claim.files.some(f => f.id === file))) return error('File unavailable.', 404);
     const result = await db.query(
       'SELECT content FROM asset_claim_files WHERE owner_id=$1 AND asset_id=$2 AND id=$3',
       [...keys, file],
@@ -70,11 +87,7 @@ async function read(request: NextRequest, { keys, canEdit }: ClaimScope, db: Pic
       },
     });
   }
-  const result = await db.query<ClaimHistory>(select, keys);
-  return NextResponse.json(
-    { ...(result.rows[0] ?? { revision: 0, confirmed: null, claims: [] }), canEdit },
-    { headers },
-  );
+  return NextResponse.json(history, { headers });
 }
 
 function details(form: FormData) {
@@ -91,7 +104,8 @@ function details(form: FormData) {
   }
   return data;
 }
-async function save(request: NextRequest, { keys, actor, lock, canEdit }: ClaimScope) {
+async function save(request: NextRequest, scope: ClaimScope) {
+  const { keys, actor, lock } = scope;
   if (Number(request.headers.get('content-length')) > maxBytes + 128 * 1024)
     return error('Upload up to 10 MB at once.', 413);
   const form = await request.formData().catch(() => null);
@@ -145,7 +159,7 @@ async function save(request: NextRequest, { keys, actor, lock, canEdit }: ClaimS
     } else {
       const id = form.get('id');
       const existing = history.claims.find((c) => c.id === id);
-      if (id && !existing) return error('Claim unavailable.', 404);
+      if (id && (!existing || !visibleClaim(existing, scope))) return error('Claim unavailable.', 404);
       const claimId = existing?.id ?? randomUUID();
       history.claims = history.claims.filter((c) => c.id !== claimId);
       const recorded = existing && existing.status !== 'Draft' ? existing : undefined;
@@ -157,7 +171,8 @@ async function save(request: NextRequest, { keys, actor, lock, canEdit }: ClaimS
         if (issue) return error(issue);
         const files = [...retained, ...uploads.map(({ id, name }) => ({ id, name }))];
         if (files.length > 20) return error('Keep up to 20 files per claim.');
-        const claim = { ...data, id: claimId, files };
+        const claim: StoredClaim = { ...data, id: claimId, files };
+        if (claim.status === 'Draft' && lock) claim.draftActor = actor.id;
         if (claim.status !== 'Draft') {
           // Record the single affected claim in the owner's existing append-only history.
           // Snapshots reference attachments by ID and name. The bytes stay in asset_claim_files.
@@ -196,7 +211,7 @@ async function save(request: NextRequest, { keys, actor, lock, canEdit }: ClaimS
     );
     await db.query('COMMIT');
     committed = true;
-    return NextResponse.json({ ...history, canEdit }, { headers });
+    return NextResponse.json(projectHistory(history, scope), { headers });
   } catch (e) {
     if (e instanceof ExternalLeadAccessError) throw e;
     return error('Could not save the claim. Try again.', 500);

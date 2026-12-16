@@ -117,7 +117,7 @@ export default function FinanceAssetFacts({facts,identity,showMakeModel=false,se
       </div>}
     </div>
     {assetView ? <>{fullWidthFact(replacement,'Replacement price','replacement')}{insuredAmount && fullWidthFact(insuredAmount,'Insured for','insurance')}</> : <>
-      {financeStatus==='Financed' && values['Finance type']!=='Shared facility' && fullWidthFact(balance,'Outstanding balance')}
+      {(!financeStatus || financeStatus==='Financed') && values['Finance type']!=='Shared facility' && fullWidthFact(balance,'Outstanding balance')}
       {fullWidthFact(estimated,'Estimated balance')}
       {facilityRows.map(([key])=>fullWidthFact(key,key,'finance','Excl. VAT'))}
       {other.length>0 && <details className={styles.disclosure}>

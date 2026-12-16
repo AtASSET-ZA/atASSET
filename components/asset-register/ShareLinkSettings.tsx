@@ -1,32 +1,60 @@
 'use client';
 
 import { useState } from 'react';
+import { canView, defaultSelection, type PermissionSelection } from '../../lib/asset-permissions';
+import type { Audience } from '../../lib/register-paperwork';
+import AssetPermissionDialog from './AssetPermissionDialog';
+import LicenceDocumentSelection from './LicenceDocumentSelection';
 import type { AssetLinkAccess } from '../../lib/asset-link-access';
 import type { ExternalSharePermissions } from '../../lib/external-share-permissions';
 import AssetAccessSettingsDialog from './AssetAccessSettingsDialog';
 import ShareLinkPasswordStep, { type LinkPasswordChoice } from './ShareLinkPasswordStep';
 import styles from '../../app/asset-register/page.module.css';
 
-export default function ShareLinkSettings({licensing,token,subject,initialProtected=false,onClose,onSaved}: {
+function sameChoices(a:string[],b:string[]) {
+  return a.length===b.length && a.every(key=>b.includes(key));
+}
+
+export default function ShareLinkSettings({
+  licensing,token,subject,initialProtected=false,audience,initialSelection,legacyAccess,assetIds,initialDocuments,onClose,onSaved,
+}: {
+  audience?:Audience; initialSelection?:PermissionSelection; legacyAccess?:AssetLinkAccess; assetIds?:string[]; initialDocuments?:string[];
   licensing?:boolean; token:string; subject:string; initialProtected?:boolean; onClose:()=>void;
   onSaved:(permissions:ExternalSharePermissions, protectedLink:boolean)=>void;
 }) {
   const [access,setAccess] = useState<AssetLinkAccess | null>(null);
+  const [permissionSelection,setPermissionSelection] = useState(() => initialSelection ?? defaultSelection(audience));
+  const [documentIds,setDocumentIds] = useState(initialDocuments ?? []);
+  const [filesEdited,setFilesEdited] = useState(false);
+  const [passwordStep,setPasswordStep] = useState(false);
+  const editableDocuments = assetIds && assetIds.length > 0 && (audience==='Insurer' || audience==='Accountant' || audience==='Financier' || audience==='Licence renewal partner');
   const [choice,setChoice] = useState<LinkPasswordChoice | null>(null);
   const [password,setPassword] = useState('');
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
+  const preserveAccess = legacyAccess===access && initialSelection &&
+    sameChoices(initialSelection.view,permissionSelection.view) && sameChoices(initialSelection.update,permissionSelection.update) &&
+    (!filesEdited || sameChoices(initialDocuments ?? [],documentIds));
   const canSave = access && choice && (choice !== 'set' || (password.length >= 8 && password.length <= 128)) && !busy;
+
+  function choose(next: AssetLinkAccess) {
+    setAccess(next);
+    if (next === 'view-only') setPermissionSelection({...permissionSelection,update:[]});
+  }
 
   async function save() {
     if (!canSave) return;
     setBusy(true);
     setError('');
     const passwordChange = choice === 'set' ? { password } : choice === 'remove' ? { password:'' } : {};
+    const accessChange = preserveAccess ? {preserveAccess:true} : {
+      permissionSelection,
+      ...(editableDocuments ? {documentIds:canView(permissionSelection,'documents') ? documentIds : []} : {}),
+    };
     try {
       const response = await fetch('/api/asset-share-links/history', {
         method:'PATCH', headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({token,assetLinkAccess:access,...passwordChange}),
+        body:JSON.stringify({token,assetLinkAccess:access,...accessChange,...passwordChange}),
       });
       const data = await response.json();
       if (!response.ok) throw Error(data.error || 'Unable to update link settings.');
@@ -38,14 +66,29 @@ export default function ShareLinkSettings({licensing,token,subject,initialProtec
 
   if (!access) return <AssetAccessSettingsDialog key="access" title="Asset link settings" assetTitle={subject}
     licensing={licensing}
-    linkSettings onViewOnly={()=>setAccess('view-only')} onAllowUpdating={()=>setAccess('allow-updating')} onClose={onClose}>
+    linkSettings onViewOnly={()=>choose('view-only')} onAllowUpdating={()=>choose('allow-updating')} onClose={onClose}>
     {null}
   </AssetAccessSettingsDialog>;
+
+  if (!passwordStep) return <AssetPermissionDialog
+    subject={subject} audience={audience} access={access} selection={permissionSelection}
+    hint={legacyAccess ? preserveAccess ? 'Your current permissions will stay in place.' : 'Saving replaces the previous permissions.' : undefined}
+    onChange={next=>{
+      setPermissionSelection(next);
+      if (canView(permissionSelection,'documents') && !canView(next,'documents')) {
+        setFilesEdited(true);
+        setDocumentIds([]);
+      }
+    }}
+    onBack={()=>setAccess(null)} onClose={onClose} onContinue={()=>setPasswordStep(true)}>
+    {editableDocuments && canView(permissionSelection,'documents') &&
+      <LicenceDocumentSelection audience={audience} assetIds={assetIds} selected={documentIds} onChange={setDocumentIds} onFileEdit={()=>setFilesEdited(true)}/>}
+  </AssetPermissionDialog>;
 
   return <AssetAccessSettingsDialog key="password" title="Protect your asset link" assetTitle={subject} guideLayout
     focusSelector="[data-link-password-choices] button" onClose={()=>{if(!busy) onClose();}}
     footer={<div data-access-actions className={`${styles.formActions} ${styles.exportActions} ${styles.quoteTrackingSettingsActions}`}>
-      <button type="button" className={styles.secondaryButton} disabled={busy} onClick={()=>{setAccess(null);setError('');}}>Back</button>
+      <button type="button" className={styles.secondaryButton} disabled={busy} onClick={()=>{setPasswordStep(false);setError('');}}>Back</button>
       <button type="button" className={styles.primaryButton} disabled={!canSave} onClick={()=>void save()}>{busy ? 'Saving…' : 'Save changes'}</button>
     </div>}>
     <ShareLinkPasswordStep choice={choice} password={password} protectedLink={initialProtected} disabled={busy}

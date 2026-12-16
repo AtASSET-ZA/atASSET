@@ -57,6 +57,10 @@ test('owner can edit a live link in place, preserving recipient and non-editable
   assert.equal((await pg.query('SELECT password_hash FROM asset_share_links WHERE token=$1',[token])).rows[0].password_hash,null);
   assert.deepEqual(Object.fromEntries(['addPhotos','addCosts','reports','documents','directUpdates','allReports'].map(k=>[k,saved.lead_details.permissions[k]])),{addPhotos:false,addCosts:true,reports:true,documents:true,directUpdates:false,allReports:false});
   assert.equal((await response.json()).permissions.addCosts,true);
+  const before=(await pg.query('SELECT lead_details,include_photos FROM asset_share_links WHERE token=$1',[token])).rows[0];
+  assert.equal((await call({token,assetLinkAccess:'allow-updating',preserveAccess:true,password:'preserve-me'})).status,200);
+  assert.deepEqual((await pg.query('SELECT lead_details,include_photos FROM asset_share_links WHERE token=$1',[token])).rows[0],before);
+  assert.equal((await pg.query('SELECT password_hash FROM asset_share_links WHERE token=$1',[token])).rows[0].password_hash,'test-hash:preserve-me');
   const licence='l'.repeat(43);
   const finance='f'.repeat(43);
   await pg.query('INSERT INTO asset_share_links(token,user_id,asset_ids,lead_details) VALUES($1,$2,$3,$4)',[finance,'owner',[assetId],{...details,audience:'Financier',roleActions:['agreement','viewDocuments']}]);
@@ -134,6 +138,26 @@ test('owner can edit a live link in place, preserving recipient and non-editable
     assert.equal(saved.roleActions.includes('history'),false);
     assert.equal((await call(selectedFinance)).status,409);
   }
+  const changeAccess={token:finance,assetLinkAccess:'allow-updating',permissionSelection:{view:['agreement','documents'],update:['agreement']},documentIds:[agreement]};
+  assert.equal((await call(changeAccess)).status,200);
+  const fetchFinance=async()=>(await pg.query('SELECT lead_details,include_photos FROM asset_share_links WHERE token=$1',[finance])).rows[0];
+  const chosen=await fetchFinance();
+  assert.equal(chosen.include_photos,false);
+  assert.deepEqual(chosen.lead_details.permissionSelection,changeAccess.permissionSelection);
+  assert.deepEqual(chosen.lead_details.documentIds,[agreement]);
+  assert.ok(chosen.lead_details.roleActions.includes('agreementTerms'));
+  assert.equal(chosen.lead_details.roleActions.includes('security'),false);
+  assert.equal(chosen.lead_details.roleActions.includes('statement'),false);
+  assert.equal((await call({...changeAccess,documentIds:[disc]})).status,400);
+  assert.equal((await call({...changeAccess,assetLinkAccess:'view-only'})).status,400);
+  assert.equal((await call({token:finance,assetLinkAccess:'allow-updating'})).status,400);
+  assert.deepEqual(await fetchFinance(),chosen);
+  assert.equal((await call({...changeAccess,assetLinkAccess:'view-only',permissionSelection:{view:['photos'],update:[]}})).status,200);
+  const limited=await fetchFinance();
+  assert.deepEqual(limited.lead_details.roleActions,[]);
+  assert.deepEqual(limited.lead_details.documentIds,[]);
+  assert.equal(limited.lead_details.includeFinanceFigures,false);
+  assert.equal(limited.include_photos,true);
   for (const unavailable of [revoked,deleted]) assert.equal((await call({token:unavailable,assetLinkAccess:'allow-updating'})).status,409);
  } finally {await pg.close();}
 });

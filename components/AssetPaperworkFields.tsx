@@ -1,4 +1,5 @@
 'use client';
+import {editorQuestionVisible} from '../lib/paperwork-permissions';
 import { financeUseReasons, type FinanceUseReason, assetFinanceStatus, normalizeFinanceStatusChoice, ownFinancePledge, financeLabels, financeQuestionApplies } from '../lib/asset-finance-status';
 import { licenceExpiryNotice } from '../lib/licence-summary';
 import { licenceDuplicates, licenceLabels, licenceHasDetails, licenceCanRenew, licenceRenewalConflict, licenceShowsRegistration, parseLicenceStatus } from '../lib/licence-share-readiness';
@@ -402,6 +403,7 @@ function PaperworkEditor(props: EditorProps) {
     original:originalLoan || '',rate:(partner ? record.answers.financeInterestRatePercent : groupFinance ? facilityTerms?.rate : draft?.financeInterestRatePercent) || '',
     start:record.answers.agreementStart || '',end:record.answers.agreementEnd || '',term:termMonths,
   } : undefined;
+  const editBalance=!payments?.balanceAccess || payments.balanceAccess==='update';
   const estimate=payments && termsPlan && repaymentTermsEstimate({...payments,plan:termsPlan},balanceDay);
   const displayedBalance=estimate && 'amount' in estimate.balance && !incompleteBalloon &&
     !payments?.needsFacility && balanceDay<=localFinanceDay() ? {day:balanceDay,amount:estimate.balance.amount} : undefined;
@@ -409,7 +411,7 @@ function PaperworkEditor(props: EditorProps) {
   const pendingConfirmation=balanceEdit && sameDatedBalance(balanceEdit,displayedBalance) ? balanceEdit : undefined;
   const balanceConfirmed=pendingConfirmation ? pendingConfirmation.kind==='agree' : previouslyConfirmed;
   // Older confirmations may predate the corresponding statement entry.
-  const confirmationToSave=pendingConfirmation ?? (previouslyConfirmed && displayedBalance && !sameDatedBalance(displayedBalance,payments?.statement)
+  const confirmationToSave=!editBalance ? undefined : pendingConfirmation ?? (previouslyConfirmed && displayedBalance && !sameDatedBalance(displayedBalance,payments?.statement)
     ? {...displayedBalance,kind:'agree' as const} : undefined);
   function changePercentage(price:string,rate:string) {
     setEntryMode('percent');
@@ -421,7 +423,7 @@ function PaperworkEditor(props: EditorProps) {
     if (Number(basis.purchasePrice)===Number(originalLoan ?? '')) changePercentage(amount,percent);
   }
   const granted = partner ? record.allowedFields ?? [] : [];
-  const financeApplies = (key:string) => (!partner || granted.includes(key)) && financeQuestionApplies(key,
+  const financeApplies = (key:string) => partner && !record.saved.financeStatus ? granted.includes(key) : (!partner || granted.includes(key)) && financeQuestionApplies(key,
     partner && (key==='financeStatus' || key==='financeUseReason') ? record.saved.financeStatus : financeStatus, groupFinance,partner ? record.answers : undefined);
   const groupedInsurance = insuranceBoard && ownerContext && record.answers.listing === 'Under a group';
   const groupSize = groupedInsurance ? insuranceSelectionIds(ownerContext.assetId, record.answers.groupAssetIds).length : 0;
@@ -436,7 +438,7 @@ function PaperworkEditor(props: EditorProps) {
       const addingLimit = key === 'groupLimit' && ownerContext && insuranceBoard && (addingGroupLimit || record.saved.groupLimit) &&
         record.answers.insuranceStatus === 'Insured' && record.answers.listing === 'Under a group';
       if (key==='policyPremium' && !ownerContext) return [];
-      if (!field || (!addingLimit && !visibleQuestion(field, record.answers, Boolean(insuranceBoard || (licenceBoard && !sharedRecord))))) return [];
+      if (!field || (!addingLimit && !editorQuestionVisible(section, field, record.answers, record.allowedFields, Boolean(insuranceBoard || (licenceBoard && !sharedRecord))))) return [];
       if (section==='license' && key==='titleholder') {
         const linked = record.answers.titleholderSameAsOwner==='Yes';
         return <Fragment key={key}><template data-question={key}/>
@@ -554,7 +556,7 @@ function PaperworkEditor(props: EditorProps) {
     const active = statusChoice === 'yes';
     const loanHint = (partner || board && payments) && !payments?.plan.revolving ? completionHint : undefined;
     const paid = statusChoice === 'paid';
-    const securityApplies = active || paid || statusChoice==='no';
+    const securityApplies = active || paid || statusChoice==='no' || partner && !record.saved.financeStatus && granted.includes('pledged');
     const values = partner ? record.answers : draft;
     const includeTerms = selected('showPaymentTerms',termsChoice ?? [values?.financeOriginalAmountExVat,values?.financeMonthlyPaymentExVat,
       values?.financeInterestRatePercent,values?.financeTermMonths,values?.financeBalloonPaymentExVat,record.answers.agreementEnd,
@@ -648,10 +650,10 @@ function PaperworkEditor(props: EditorProps) {
         </div>;
         case 'agreementPayments': return payments && <AgreementPayments data={payments} edits={paymentEdits}
           change={patch=>setPaymentEdits(current=>({...current,...patch}))}/>;
-        case 'monthlyEstimate': return payments && estimate && <TermsSummary data={payments} estimate={estimate}
+        case 'monthlyEstimate': return payments && payments.balanceAccess!=='hidden' && estimate && <TermsSummary data={payments} estimate={estimate}
           issue={incompleteBalloon ? balloonHint : ''} balloon={Number(balloon)>0 ? balloonSummary(estimate.plan) : ''}
           balanceBasis={balanceVat} onBalanceBasisChange={setBalanceVat} asAt={balanceDay} onDateChange={setBalanceDay} confirmed={balanceConfirmed}
-          confirmation={<TermsSwitch label="Correct outstanding balance" caption="Correct outstanding balance"
+          confirmation={editBalance && <TermsSwitch label="Correct outstanding balance" caption="Correct outstanding balance"
             checked={balanceConfirmed} disabled={!displayedBalance} onChange={checked=>{
               setBalanceEdit(displayedBalance && checked!==previouslyConfirmed
                 ? {...displayedBalance,kind:checked ? 'agree' : 'clearAgreement'} : undefined);
@@ -683,7 +685,7 @@ function PaperworkEditor(props: EditorProps) {
       ...(paid && !partner ? ['settled'] : []),...(securityApplies && !partner ? ['pledged'] : []));
 
     const individual = draft?.financeType==='asset_specific';
-    const balanceKeys = active && !groupFinance ? ['financeCurrentOutstandingExVat','balanceDate'] : [];
+    const balanceKeys = active && !groupFinance || partner && !record.saved.financeStatus && granted.includes('balanceDate') ? ['financeCurrentOutstandingExVat','balanceDate'] : [];
     if (active || paid) financeGroup(board ? 'Agreement details' : 'Agreement',
       ...(partner?.action==='agreementDetails' ? ['sharedCoverage'] : []), ...(board && active ? ['financeType'] : []), ...(board && paid ? ['settled'] : []), 'financierName','financeReferenceNumber',
       ...(active && (partner?.action==='agreementDetails' && payments || board && ownerContext && openTopic==='Agreement details' && (individual || groupFinance)) ? ['agreementPayments'] : []),
@@ -695,7 +697,7 @@ function PaperworkEditor(props: EditorProps) {
         ...(partner && !sharedTerms ? ['financeBalloonPaymentExVat'] : []),...(ownerTerms ? ['balloonChoice','balloonAmount'] : []),...(sharedTerms || board && ownerContext && openTopic==='Agreement terms' ? ['monthlyEstimate'] : []));
       const instalment = ownerPaperwork && record.answers.paymentFrequency!=='Monthly' && (record.answers.paymentFrequency || !values?.financeMonthlyPaymentExVat)
         ? 'scheduledInstalment' : 'financeMonthlyPaymentExVat';
-      if (partner && !granted.includes('paymentFrequency')) financeGroup('Agreement terms','nextPayment');
+      if (partner && (!granted.includes('paymentFrequency') || partner.field==='nextPayment')) financeGroup('Agreement terms','nextPayment');
       if (!partner && !(board && ownerContext)) financeGroup('Repayments',...(board ? balanceKeys : []),'paymentFrequency','paymentFrequencyOther',instalment,'nextPayment','financeBalloonPaymentExVat');
     }
     if (!board) financeGroup('Balance',...balanceKeys);
@@ -916,7 +918,7 @@ function PaperworkEditor(props: EditorProps) {
     }
     groups = groups.filter(group=>group.insuranceTopic === openTopic);
   }
-  const licenceTopics:LicenceSection[] = ['Licence status'];
+  const licenceTopics:LicenceSection[] = sharedRecord && record.allowedFields && !record.allowedFields.includes('licenseStatus') ? [] : ['Licence status'];
   if (licenceBoard) {
     for (const {licenceTopic} of groups) {
       if (licenceTopic==='Documents' && !sharedRecord && !licenceRecorded && !licenceBoard.documents && !licenceBoard.queuedDocuments) continue;
@@ -1059,7 +1061,7 @@ function PaperworkEditor(props: EditorProps) {
         return false;
       }
     }
-    if (partner && !confirmed && record.saved.financeStatus==='Financed' &&
+    if (partner && !confirmed && (!record.saved.financeStatus || record.saved.financeStatus==='Financed') &&
         ((record.dirtyKeys.includes('settled') && record.answers.settled) || overrides?.financeStatus==='Paid off')) {
       setConfirmEvent({proceed:async()=>{setConfirmEvent(undefined);await navigate(destination,overrides,true,saveTopic);}});
       return false;
@@ -1280,7 +1282,7 @@ function PaperworkEditor(props: EditorProps) {
         disabled={sectionBlocked} onClick={exitSection}>Back to sections</button>}
       {!hasBoard && exitRef && <button type="button" className={styles.secondaryButton} disabled={busy || ownerContext?.assetSavePending} onClick={closeEditor}>Exit</button>}
       {!hasBoard && !sharedEditor && onReturn && <button type="button" className={styles.secondaryButton} disabled={busy} onClick={()=>void navigate(onReturn)}>Back to paperwork</button>}
-      {(sharedTerms || board && ownerContext) && payments && openTopic==='Agreement terms' && !balanceConfirmed && groups.some(group=>(sharedTerms ? group.sharedFinanceTopic : group.topic)===openTopic) &&
+      {(sharedTerms || board && ownerContext) && payments && editBalance && openTopic==='Agreement terms' && !balanceConfirmed && groups.some(group=>(sharedTerms ? group.sharedFinanceTopic : group.topic)===openTopic) &&
         <StatementBalanceAction initialField={statementField} onExitToCard={exitToCard} inclusiveDefault={!!partner} data={termsPlan ? {...payments,plan:termsPlan} : payments} balanceBasis={balanceVat} disabled={sectionBlocked} onSave={async (version,statement)=>{
           if (sharedTerms) {await saveSharedPayment(version,{kind:'statement',statement});return;}
           const result=await record.saveRepaymentAction(version,{kind:'statement',statement});

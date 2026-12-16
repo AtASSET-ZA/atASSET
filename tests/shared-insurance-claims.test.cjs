@@ -173,6 +173,43 @@ test('insurance claims follow the live share, asset, recipient and edit toggle',
   member = false;
   assert.equal((await call(null, file)).status, 403);
   member = true;
+  await t.test('scoped claims and attachments require View, and drafts remain private', async () => {
+    const select = async (view, update) => {
+      details = {
+        audience: 'Insurer', assetLinkAccess: 'allow-updating',
+        roleActions: update.includes('claims') ? ['claims'] : ['cover'],
+        permissionSelection: { view, update },
+      };
+      await db.query('UPDATE asset_share_links SET lead_details=$1', [JSON.stringify(details)]);
+    };
+    await select(['policy'], ['policy']);
+    assert.equal((await call()).status, 403);
+    assert.equal((await call(null, file)).status, 403);
+    assert.equal((await call(body)).status, 403);
+    await select(['claims', 'policy'], ['policy']);
+    assert.equal((await (await call()).json()).canEdit, false);
+    assert.equal((await call(body)).status, 403);
+    assert.equal(await (await call(null, file)).text(), '%PDF-test');
+    const draft = form('save', 6);
+    for (const [key, value] of Object.entries(load('lib/insurance-claims.ts').blankClaim)) draft.set(key, value);
+    draft.append('upload', new Blob(['%PDF-owner']), 'owner-private.pdf');
+    const added = await (await call(draft, '', assetId, owner)).json();
+    const pending = added.claims.find((claim) => claim.status === 'Draft');
+    const draftFile = '?file=' + pending.files[0].id;
+    await select(['claims'], ['claims']);
+    const scoped = await (await call()).json();
+    assert.equal(scoped.canEdit, true);
+    assert.deepEqual(scoped.claims.map(c => c.id), [saved.claims[0].id]);
+    assert.equal((await call(null, draftFile)).status, 404);
+    const remove = form('remove', 7);
+    remove.set('id', pending.id);
+    assert.equal((await call(remove)).status, 404);
+    assert.equal(await (await call(null, draftFile, assetId, owner)).text(), '%PDF-owner');
+    // Change only the fine-grained grant between initial resolution and the live query.
+    await db.exec(`UPDATE asset_share_links SET lead_details=jsonb_set(lead_details,'{permissionSelection,view}','[]')`);
+    assert.equal((await call(null, file)).status, 403);
+  });
+  await set('allow-updating');
   await db.exec('UPDATE asset_share_links SET revoked_at=now()');
   assert.equal((await call(null, file)).status, 403);
   assert.equal((await call()).status, 403);

@@ -26,7 +26,9 @@ export async function sharedAssetProblems(request:NextRequest,target:Contributio
  try {
   if(request.method==='GET') {
    const scope='token' in target ? await requireLiveSharedAsset(target.token,target.assetId,'loggedProblems') : await contributionScope(target,'loggedProblems');
-   return businessJson({items:await listIssueNotesForAssets([scope.assetId],{includeNoted:true})});
+   const selection='lead' in scope ? scope.lead.details?.permissionSelection : scope.permissionSelection;
+   const items=await listIssueNotesForAssets([scope.assetId],{includeNoted:true});
+   return businessJson({items: selection && !selection.view.includes('photos') ? items.map(item=>({...item,photoUrls:[]})) : items});
   }
   requireBusinessOrigin(request);
   const scope=await contributionScope(target,'loggedProblems');

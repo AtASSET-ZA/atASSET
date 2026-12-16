@@ -1,5 +1,7 @@
 'use client';
 import type { AssetLinkAccess } from '../../lib/asset-link-access';
+import { canView, defaultSelection, type PermissionSelection } from '../../lib/asset-permissions';
+import AssetPermissionDialog from '../asset-register/AssetPermissionDialog';
 import { publicSiteUrl } from '../../lib/public-site-url';
 import { audienceDisplayLabel } from '../../lib/asset-partner-labels';
 import { type ExternalShareFileSource } from '../../lib/external-file-share';
@@ -42,7 +44,11 @@ function BusinessListingInviteForm({ audience, onBackToRecipients, internalRecip
   const trigger = useRef<HTMLButtonElement>(null);
   const [includeInsuranceAssetValue,setIncludeInsuranceAssetValue]=useState(false);
   const [assetLinkAccess,setAssetLinkAccess] = useState<AssetLinkAccess>('view-only');
-  const [step, setStep] = useState<'permissions'|'password'|'message'|'recipient'>('permissions');
+  const [permissionSelection,setPermissionSelection] = useState(() => defaultSelection(audience ?? undefined));
+  const [step, setStep] = useState<'access'|'permissions'|'password'|'message'|'recipient'>('access');
+  const shareDocuments = canView(permissionSelection,'documents') &&
+    (audience==='Insurer' || audience==='Accountant' || audience==='Financier' || audience==='Licence renewal partner');
+  const documentLabel = audience==='Insurer' ? 'Insurance' : audience==='Accountant' ? 'Accounting' : audience==='Financier' ? 'Finance' : 'Licence';
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const opening = useRef(false);
@@ -52,7 +58,7 @@ function BusinessListingInviteForm({ audience, onBackToRecipients, internalRecip
   const [fileError,setFileError]=useState(false);
   const [retryFiles,setRetryFiles]=useState(0);
   useEffect(()=>{
-    if((audience!=='Insurer' && audience!=='Accountant') || !selection) return;
+    if(!shareDocuments || !selection) return;
     const controller=new AbortController();
     setFiles(undefined);setFileError(false);setDocumentIds([]);setAccepted(false);
     fetch('/api/asset-share-links/licence-documents',{method:'POST',signal:controller.signal,
@@ -63,7 +69,7 @@ function BusinessListingInviteForm({ audience, onBackToRecipients, internalRecip
         if(!controller.signal.aborted) setFiles(data.documents);
       }).catch(()=>{if(!controller.signal.aborted)setFileError(true);});
     return ()=>controller.abort();
-  },[audience,selection,retryFiles]);
+  },[audience,selection,retryFiles,shareDocuments]);
   const [message,setMessage] = useState('');
   const [accepted, setAccepted] = useState(false);
   const [protectLink, setProtectLink] = useState(false);
@@ -80,13 +86,14 @@ function BusinessListingInviteForm({ audience, onBackToRecipients, internalRecip
   function open() {
     if (!assetIds.length) { setError('Select the assets you want to include in this enquiry.'); return; }
     setSelection({assetIds: [...assetIds], includePhotos:true, ...(umbrellaId ? { umbrellaId } : {})});
-    setStep('permissions'); setAssetLinkAccess('view-only'); setIncludeInsuranceAssetValue(false); setMessage('');
+    setStep('access'); setAssetLinkAccess('view-only'); setIncludeInsuranceAssetValue(false); setMessage('');
+    setPermissionSelection(defaultSelection(audience ?? undefined)); setDocumentIds([]);
     setAccepted(false); setLink(''); setProtectLink(false); setPassword(''); setError('');
   }
 
   function close() {
     if (busy) return;
-    if (onBackToRecipients && !link && step === 'permissions') { onBackToRecipients(); return; }
+    if (onBackToRecipients && !link && step === 'access') { onBackToRecipients(); return; }
     if (!link && (step === 'recipient' || step === 'message')) { backFromReview(); return; }
     requestVersion.current++;
     setSelection(null); setLink(''); setAccepted(false);
@@ -114,10 +121,18 @@ function BusinessListingInviteForm({ audience, onBackToRecipients, internalRecip
       {
         const form = new FormData();
         form.set('assetIds', JSON.stringify(selection.assetIds));
-        form.set('includePhotos', String(selection.includePhotos));
+        form.set('includePhotos', String(selection.includePhotos && canView(permissionSelection,'photos')));
         if (selection.umbrellaId) form.set('umbrellaId', selection.umbrellaId);
         if (internalRecipient) form.set('internalRecipientId',internalRecipient.id);
-        form.set('details', JSON.stringify({ accessMode: 'signed-in', recipientName: '', recipientEmail: '', hasOpeningMessage: Boolean(message.trim()), request: message.trim() || 'Please open the shared assets.', replyPhone: '', allowReply: Boolean(audience), ...(audience ? {audience,registerName} : {}), assetLinkAccess, ...(audience==='Accountant' ? {documentIds,accountingFileAccess:documentIds.length>0} : {}), ...(audience==='Insurer' ? {documentIds,insuranceFileAccess:documentIds.length>0} : {}), ...(audience==='Insurer' && includeInsuranceAssetValue ? {includeInsuranceAssetValue:true} : {}) }));
+        form.set('details', JSON.stringify({
+          accessMode: 'signed-in', recipientName: '', recipientEmail: '', hasOpeningMessage: Boolean(message.trim()),
+          request: message.trim() || 'Please open the shared assets.', replyPhone: '', allowReply: Boolean(audience),
+          ...(audience ? {audience,registerName} : {}), assetLinkAccess, permissionSelection,
+          ...(shareDocuments ? {documentIds} : {}),
+          ...(shareDocuments && audience==='Accountant' ? {accountingFileAccess:documentIds.length>0} : {}),
+          ...(shareDocuments && audience==='Insurer' ? {insuranceFileAccess:documentIds.length>0} : {}),
+          ...(audience==='Insurer' && canView(permissionSelection,'insured') && includeInsuranceAssetValue ? {includeInsuranceAssetValue:true} : {}),
+        }));
         form.set('password', protectLink ? password : '');
         response = await fetch('/api/asset-share-links/leads', { method: 'POST', body: form });
       }
@@ -133,8 +148,16 @@ function BusinessListingInviteForm({ audience, onBackToRecipients, internalRecip
 
   function chooseAccess(access: AssetLinkAccess) {
     setAssetLinkAccess(access);
+    if (access === 'view-only') setPermissionSelection({...permissionSelection,update:[]});
     setAccepted(false);
-    setStep(internalRecipient ? 'message' : 'password');
+    setStep('permissions');
+  }
+
+  function changePermissions(next: PermissionSelection) {
+    setPermissionSelection(next);
+    setAccepted(false);
+    if (!canView(next,'documents')) setDocumentIds([]);
+    if (!canView(next,'insured')) setIncludeInsuranceAssetValue(false);
   }
   if (internalRecipient && link && selection) {
     const count = new Set(selection.assetIds.map(id => id.toLowerCase())).size;
@@ -156,13 +179,26 @@ function BusinessListingInviteForm({ audience, onBackToRecipients, internalRecip
   const assetTitle = reportUmbrellaName || (selection?.assetIds.length === 1
     ? reportAssets.find(asset => asset.id === selection.assetIds[0])?.title || 'Selected asset'
     : `${selection?.assetIds.length ?? 0} selected assets`);
-  const Dialog = !link && (step === 'permissions' || step === 'password') ? AssetAccessSettingsDialog : ShareDisclosureDialog;
+  const Dialog = !link && (step === 'access' || step === 'password') ? AssetAccessSettingsDialog : ShareDisclosureDialog;
   return <>
     {!sendLink && <button ref={trigger} type="button" className={styles.trigger} aria-haspopup="dialog" disabled={busy} onClick={() => void open()}>
       <span>{busy ? 'Preparing enquiry…' : 'Business not listed?'}</span><span aria-hidden="true">+</span>
     </button>}
     {error && !selection && <p role="alert">{error}</p>}
-    {selection && <Dialog licensing={audience==='Licence renewal partner'} key={link ? 'delivery' : step === 'message' ? 'message' : step === 'recipient' ? 'review' : step} shareLayout linkSettings={step==='permissions'} onViewOnly={()=>chooseAccess('view-only')} onAllowUpdating={step==='permissions' ? ()=>chooseAccess('allow-updating') : undefined} assetTitle={sendLink && internalRecipient && step === 'permissions' ? `${internalRecipient.name} · ${assetTitle}` : assetTitle} guideLayout={!link && step === 'password'} className={link && sendLink ? styles.deliveryDialog : styles.inviteDialog} subheader={!link && (step === 'recipient' || step === 'message') ? <p className={assetStyles.assetLinkSubject}>{assetTitle}</p> : undefined} title={link ? (sendLink ? "How would you like to share?" : "Invite a business") : step === 'permissions' ? "Asset link settings" : step === 'password' ? "Protect your asset link" : step === 'message' ? "Add a message" : "Before you share"} titleId={titleId} descriptionId={step === 'permissions' || link ? descriptionId : undefined} closeLabel={sendLink ? "Back to share options" : "Close business invitation"} onClose={close} footer={!link && step === 'password' ? (<div data-access-actions className={`${assetStyles.formActions} ${assetStyles.exportActions} ${assetStyles.quoteTrackingSettingsActions}`}>
+    {selection && step === 'permissions' && <AssetPermissionDialog
+      audience={audience ?? undefined} subject={assetTitle} access={assetLinkAccess} selection={permissionSelection}
+      onChange={changePermissions} onClose={close} onBack={()=>setStep('access')}
+      onContinue={()=>setStep(internalRecipient ? 'message' : 'password')}/>}
+    {selection && step !== 'permissions' && <Dialog licensing={audience==='Licence renewal partner'}
+      key={link ? 'delivery' : step} shareLayout linkSettings={step==='access'}
+      onViewOnly={()=>chooseAccess('view-only')} onAllowUpdating={step==='access' ? ()=>chooseAccess('allow-updating') : undefined}
+      assetTitle={sendLink && internalRecipient && step === 'access' ? `${internalRecipient.name} · ${assetTitle}` : assetTitle}
+      guideLayout={!link && step === 'password'} className={link && sendLink ? styles.deliveryDialog : styles.inviteDialog}
+      subheader={!link && (step === 'recipient' || step === 'message') ? <p className={assetStyles.assetLinkSubject}>{assetTitle}</p> : undefined}
+      title={link ? (sendLink ? "How would you like to share?" : "Invite a business") : step === 'access' ? "Asset link settings" : step === 'password' ? "Protect your asset link" : step === 'message' ? "Add a message" : "Before you share"}
+      titleId={titleId} descriptionId={step === 'access' || link ? descriptionId : undefined}
+      closeLabel={sendLink ? "Back to share options" : "Close business invitation"} onClose={close}
+      footer={!link && step === 'password' ? (<div data-access-actions className={`${assetStyles.formActions} ${assetStyles.exportActions} ${assetStyles.quoteTrackingSettingsActions}`}>
             <button type="button" className={assetStyles.secondaryButton} onClick={()=>{setStep('permissions');setAccepted(false);}}>Back</button>
             <button type="button" className={assetStyles.primaryButton} disabled={protectLink && password.length < 8} onClick={()=>setStep(sendLink ? 'message' : 'recipient')}>Continue</button>
           </div>) : undefined}>
@@ -189,20 +225,20 @@ function BusinessListingInviteForm({ audience, onBackToRecipients, internalRecip
         </div>}
         {!link && step === 'recipient' && <form className={styles.reviewForm} onSubmit={e=>{e.preventDefault();void prepare();}}>
           <fieldset disabled={busy}>
-            {audience==='Insurer' && <label className={styles.insuranceValue}>
+            {audience==='Insurer' && canView(permissionSelection,'insured') && <label className={styles.insuranceValue}>
               <input type="checkbox" checked={includeInsuranceAssetValue} onChange={e=>{
                 setIncludeInsuranceAssetValue(e.target.checked);
                 setAccepted(false);
               }}/>
               Show asset value for comparison with the sum insured
             </label>}
-            {(audience==='Insurer' || audience==='Accountant') && <>
-              {audience==='Accountant' ? <p>Select purchase invoices and accounting documents to share. Files are optional.</p> : <p>Shared details include policy information, premiums, group figures and replacement values where applicable.</p>}
-              {fileError ? <p role="alert">Couldn’t load {audience==='Accountant' ? 'accounting' : 'insurance'} documents. <button type="button" onClick={()=>setRetryFiles(n=>n+1)}>Retry</button></p>
-                : !files ? <p role="status">Checking {audience==='Accountant' ? 'accounting' : 'insurance'} documents…</p> : files.length>0 &&
+            {audience==='Insurer' && canView(permissionSelection,'claims') && <p>Recorded claims and their attachments are included. Draft claims stay private.</p>}
+            {shareDocuments && <>
+              {fileError ? <p role="alert">Couldn’t load {documentLabel.toLowerCase()} documents. <button type="button" onClick={()=>setRetryFiles(n=>n+1)}>Retry</button></p>
+                : !files ? <p role="status">Checking {documentLabel.toLowerCase()} documents…</p> : files.length>0 &&
                 <details className={styles.insuranceFiles}>
-                  <summary>{audience==='Accountant' ? 'Accounting' : 'Insurance'} documents · {documentIds.length} selected</summary>
-                  <p>Recipients can save a copy of each selected file, including with view-only access.</p>
+                  <summary>{documentLabel} documents · {documentIds.length} selected</summary>
+                  {(audience==='Insurer' || audience==='Accountant') && <p>Recipients can save a copy of each selected file, including with view-only access.</p>}
                   {files.map(file=><label key={file.assetId+file.id} className={styles.insuranceValue}>
                     <input type="checkbox" checked={documentIds.includes(file.id)} onChange={e=>{
                       setDocumentIds(e.target.checked ? [...documentIds,file.id] : documentIds.filter(id=>id!==file.id));
@@ -212,7 +248,7 @@ function BusinessListingInviteForm({ audience, onBackToRecipients, internalRecip
                   </label>)}
                 </details>}
             </>}
-            <ShareDisclaimer standalone accepted={accepted} onChange={setAccepted} disabled={busy} assetAccess={assetLinkAccess} disclosure={internalRecipient
+            <ShareDisclaimer standalone accepted={accepted} onChange={setAccepted} disabled={busy} assetAccess={permissionSelection.update.length ? assetLinkAccess : 'view-only'} disclosure={internalRecipient
               ? `${internalRecipient.name} can open the selected assets in their atASSET account.`
               : `Anyone with this link can open the selected assets after signing in with an eligible business account${protectLink ? ' and entering the link password' : ''}.`} />
             {message.trim() && <p className={styles.messagePreview}><strong>Your message</strong>{message.trim()}</p>}

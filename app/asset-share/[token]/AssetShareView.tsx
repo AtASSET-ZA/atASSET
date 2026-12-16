@@ -1,3 +1,4 @@
+import {canView} from '../../../lib/asset-permissions';
 import {savedDetail} from '../../../lib/asset-display-details';
 import {unsharedBusinessDetails} from '../../../lib/register-paperwork';
 import SharedAudienceRegister from '../../../components/SharedAudienceRegister';
@@ -29,8 +30,8 @@ export async function prepareAssetShare({resolved, params, searchParams, inline 
   const selected = typeof searchParams?.asset === 'string' && /^[0-9a-f-]{36}$/i.test(searchParams.asset) ? searchParams.asset : undefined;
   const returnTo=`/asset-share/${params.token}?open=1${selected ? '&asset='+selected : ''}`;
   const entryKey = JSON.stringify([params.token,selected,visibleIds?.slice().sort()]);
-  const selection = selected ? (visibleIds ?? [selected]).filter(id => id === selected) : visibleIds;
-  const passwordState = await getAssetSharePasswordState(params.token, selection);
+  const assetSelection = selected ? (visibleIds ?? [selected]).filter(id => id === selected) : visibleIds;
+  const passwordState = await getAssetSharePasswordState(params.token, assetSelection);
   if (passwordState.ownerId && passwordState.protected && !passwordState.unlocked) {
     if (embedded) return {content:null};
     const {access} = await externalLeadAccess({ownerId:passwordState.ownerId,details:null});
@@ -47,7 +48,7 @@ export async function prepareAssetShare({resolved, params, searchParams, inline 
   const {lead,viewer:{access,user,business,recipientProfile}}=opened;
   const {share,details,reports}=lead;
   const canOpen = ['owner','active','read-only'].includes(access);
-  const visible = share.assets.filter(asset => !selection || selection.includes(asset.assetId || ''));
+  const visible = share.assets.filter(asset => !assetSelection || assetSelection.includes(asset.assetId || ''));
   const summary = {senderName:share.senderName || details?.replyName || '',assetCount:visible.length};
   if (!canOpen) return {content:embedded ? null : <>{header}<SharedEnquiryLanding key={entryKey} returnTo={returnTo} access={access} summary={summary}/></>};
   function entry(content:ReactElement) {
@@ -69,7 +70,8 @@ export async function prepareAssetShare({resolved, params, searchParams, inline 
   if (!visible.length) return {content:<>{header}<SharedAssetCards share={null}/></>};
   const ids=visible.flatMap(asset=>asset.assetId?[asset.assetId]:[]);
   const canDownload=details?.downloadReports === true;
-  const readOnly=access==='read-only' || details?.assetLinkAccess==='view-only';
+  const selection=details?.permissionSelection;
+  const readOnly=access==='read-only' || details?.assetLinkAccess==='view-only' || selection?.update.length===0;
   const businessName = share.senderName || details?.replyName || '';
   const messages: SharedRegisterMessage[] = [];
   const request = details?.request?.trim();
@@ -83,8 +85,8 @@ export async function prepareAssetShare({resolved, params, searchParams, inline 
     if(register)messages.splice(0,messages.length,...register.messages);
   } else if (!embedded && user && ids.length) {
     const scoped = visible.flatMap(a => a.assetId ? [{id:a.assetId,title:a.title}] : []);
-    const problems = !specialist && (access === 'owner' || leadAllows(lead,'loggedProblems'));
-    const maintenance = !specialist && (access === 'owner' || leadAllows(lead,'maintenanceReports'));
+    const problems = !specialist && (selection ? canView(selection,'maintenance') : access === 'owner' || leadAllows(lead,'loggedProblems'));
+    const maintenance = !specialist && canView(selection,'maintenance') && (access === 'owner' || leadAllows(lead,'maintenanceReports'));
     if (problems || maintenance || details?.allowReply) {
       const {sharedRegisterActivity,sharedLinkNotes} = await import('../../../lib/shared-register-messages');
       const [activity,notes] = await Promise.all([
@@ -99,10 +101,10 @@ export async function prepareAssetShare({resolved, params, searchParams, inline 
   if (audience && specialist) {
     const scopedIds=visible.map(asset=>asset.assetId!);
     const report=await buildAudienceReport(lead.ownerId,scopedIds,audience,new Date().toLocaleDateString('en-CA',{timeZone:'Africa/Johannesburg'}),{...details,includeCardDetails:true,token:params.token,actorId:user?.id,sharedValues:visible});
-    const result = entry(<SharedAudienceRegister fullFinance={audience==="Financier" && details?.assetLinkAccess==="allow-updating"} financeExportVersions={audience==="Financier" && details && canDownload
+    const result = entry(<SharedAudienceRegister permissionSelection={selection} fullFinance={!selection && audience==="Financier" && details?.assetLinkAccess==="allow-updating"} financeExportVersions={audience==="Financier" && details && canDownload
       ? Object.fromEntries(visible.map(asset=>[asset.assetId!,financeExportVersion(details,asset.photoUrls)])) : undefined} groups={groups} report={report}
       fieldRules={visible.map(asset=>asset.fieldRules)} readOnly={readOnly}
-      businessName={businessName} umbrellaName={share.umbrellaName} messages={messages} ids={scopedIds} token={params.token} canDownload={canDownload} includesPhotos={share.includesPhotos} photos={visible.map(asset=>asset.photoUrls)} readOwner={!embedded && user && access!=='owner'?lead.ownerId:undefined} actions={details?.roleActions || []} showFiles={Boolean(details?.roleActions?.includes('viewDocuments') || details?.documentIds?.length || report.documents?.length)}/>);
+      businessName={businessName} umbrellaName={share.umbrellaName} messages={messages} ids={scopedIds} token={params.token} canDownload={canDownload} includesPhotos={share.includesPhotos} photos={visible.map(asset=>asset.photoUrls)} readOwner={!embedded && user && access!=='owner'?lead.ownerId:undefined} actions={details?.roleActions || []} showFiles={canView(selection,'documents') && Boolean(details?.roleActions?.includes('viewDocuments') || details?.documentIds?.length || report.documents?.length)}/>);
     if (embedded && audience === 'Licence renewal partner') {
       const registrations = new Map<string,string>();
       report.rows.forEach((row,index) => {
@@ -124,5 +126,5 @@ export async function prepareAssetShare({resolved, params, searchParams, inline 
       dealerDetails[ids[i]]=facts;
     });
   }
-  return entry(<SharedAssetCards dealerDetails={dealerDetails} groups={groups} workspaceMessages={messages} roleAccess={audience?{audience,canDownload,readOnly,actions:details?.roleActions || [],showFiles:Boolean(details?.documentIds?.length)}:undefined} readOwner={!embedded && user && access!=='owner'?lead.ownerId:undefined} initialAssetId={selected} trackViews={Boolean(user && business)} shareToken={params.token} creditToken={business ? params.token : undefined} share={selected || visibleIds ? {...share,assets:visible} : share} senderName={businessName} enquiry={details?{token:params.token,access,reports,reply:details.allowReply?{email:details.replyEmail,phone:details.replyPhone,name:details.replyName}:undefined,permissions:{...details.permissions,reports:leadAllows(lead,'reports'),documents:leadAllows(lead,'documents'),serialNumber:leadAllows(lead,'serialNumber'),replacementPrice:leadAllows(lead,'replacementPrice')}}:undefined}/>);
+  return entry(<SharedAssetCards permissionSelection={selection} dealerDetails={dealerDetails} groups={groups} workspaceMessages={messages} roleAccess={audience?{audience,canDownload,readOnly,actions:details?.roleActions || [],showFiles:Boolean(details?.documentIds?.length)}:undefined} readOwner={!embedded && user && access!=='owner'?lead.ownerId:undefined} initialAssetId={selected} trackViews={Boolean(user && business)} shareToken={params.token} creditToken={business ? params.token : undefined} share={selected || visibleIds ? {...share,assets:visible} : share} senderName={businessName} enquiry={details?{token:params.token,access,reports,reply:details.allowReply?{email:details.replyEmail,phone:details.replyPhone,name:details.replyName}:undefined,permissions:{...details.permissions,reports:leadAllows(lead,'reports'),documents:leadAllows(lead,'documents'),serialNumber:leadAllows(lead,'serialNumber'),replacementPrice:leadAllows(lead,'replacementPrice')}}:undefined}/>);
 }

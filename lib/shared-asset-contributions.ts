@@ -20,13 +20,13 @@ export async function contributionScope(target: ContributionTarget, permission: 
       if (permission !== 'addPhotos') throw new ExternalLeadAccessError('Photo permission required.',403);
       const {specialistIdentityAccess} = await import('./register-share-access');
       const scope = await specialistIdentityAccess(target.token,target.assetId,'addPhotos');
-      return {ownerId:scope.owner,assetId:target.assetId,user:scope.user,token:target.token,lock:async(client:PoolClient)=>{
+      return {permissionSelection:scope.lead?.details?.permissionSelection,ownerId:scope.owner,assetId:target.assetId,user:scope.user,token:target.token,lock:async(client:PoolClient)=>{
         await scope.lock(client);
         await setAssetHistoryActor(client,scope.user.id,scope.user.name || scope.user.email,'Shared link');
       }};
     }
     const scope = await requireLiveSharedAsset(target.token,target.assetId,permission,!['viewParts','history','maintenanceReports','costOfOwnership'].includes(permission));
-    return {ownerId:scope.lead.ownerId,assetId:scope.assetId,user:scope.user,token:target.token,lock:async(client:PoolClient)=>{await lockLiveSharedAsset(client,scope);await setAssetHistoryActor(client,scope.user.id,scope.user.name||scope.user.email,'Shared link');}};
+    return {permissionSelection:scope.lead?.details?.permissionSelection,ownerId:scope.lead.ownerId,assetId:scope.assetId,user:scope.user,token:target.token,lock:async(client:PoolClient)=>{await lockLiveSharedAsset(client,scope);await setAssetHistoryActor(client,scope.user.id,scope.user.name||scope.user.email,'Shared link');}};
   }
   const session = await getServerSession({allowBusiness:true,allowDealerApp:true});
   if (!session?.user?.id) throw new ExternalLeadAccessError('Sign in to add to this asset.',401);
@@ -56,7 +56,7 @@ export async function contributionScope(target: ContributionTarget, permission: 
     if('release' in client)await setAssetHistoryActor(client,user.id,user.name||user.email,'Leads');
   };
   await lock(getDb());
-  return {ownerId:lead.ownerUserId,assetId:lead.assetRegisterItemId,user,token:undefined,lock};
+  return {permissionSelection:undefined,ownerId:lead.ownerUserId,assetId:lead.assetRegisterItemId,user,token:undefined,lock};
 }
 function requestKey(value: unknown) {
   if (typeof value !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)) throw new Error('This request needs a valid save identifier.');
@@ -91,6 +91,8 @@ export async function addSharedPhotos(target:ContributionTarget, files:File[], k
 }
 export async function addSharedCost(target:ContributionTarget, input:MyInvoiceDraftInput, file?:File) {
   const scope = await contributionScope(target,'addCosts');
+  if (file && scope.permissionSelection && !scope.permissionSelection.update.includes('documents'))
+    throw new ExternalLeadAccessError('Document upload permission required.',403);
   const captureRequestId = requestKey(input.captureRequestId);
   function readAmount(value: unknown): number | null {
     const text = String(value ?? '').trim().replace(/\s/g, '');

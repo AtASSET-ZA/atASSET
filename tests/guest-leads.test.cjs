@@ -9,6 +9,7 @@ function load(file,mocks={}){
  const code=ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
  new Function('require','exports',code)(name=>{
   if(name in mocks)return mocks[name];
+  if(name==='./asset-permissions')return require('./helpers/load-ts.cjs')('lib/asset-permissions.ts');
   if(name==='./asset-link-access')return require('./helpers/load-ts.cjs')('lib/asset-link-access.ts');
   if(name==='./financier-permissions')return load('lib/financier-permissions.ts');
   if(name==='./received-grants')return load('lib/received-grants.ts',{...mocks,'./asset-registers':{ensureAssetRegisterTables:async()=>{}},'./partner-access':{ensurePartnerAccessTables:async()=>{}}});
@@ -111,6 +112,16 @@ test('enquiries allow confirmed WhatsApp-only recipients but restrict reports to
  try{
   for (const audience of ['Dealer','Financier','Accountant','Insurer','Licence renewal partner']) {
     const input={...details,audience,accessMode:'signed-in',roleActions:['release','upload'],permissions:{addDocuments:true},includeGroupFigures:false};
+    const selection={view:['identity'],update:[]};
+    const scoped=mod.validateLeadDetails({...input,assetLinkAccess:'view-only',permissionSelection:selection,includeInsuranceAssetValue:true,documentIds:[A]});
+    assert.deepEqual(scoped.permissionSelection,selection);
+    assert.deepEqual(scoped.roleActions,[]);
+    assert.ok(!scoped.permissions.addDocuments && !scoped.includeInsuranceAssetValue && !scoped.documentIds?.length);
+    assert.deepEqual(mod.validateLeadDetails(scoped),scoped);
+    const editor=mod.validateLeadDetails({...input,assetLinkAccess:'allow-updating',permissionSelection:{view:['photos'],update:['photos']}});
+    assert.deepEqual(mod.validateLeadDetails(editor),editor);
+    assert.equal(editor.roleActions.includes('release'),false);
+    assert.equal(editor.roleActions.includes('addPhotos')||editor.permissions.addPhotos,true);
     const read=mod.validateLeadDetails({...input,assetLinkAccess:'view-only'});
     const edit=mod.validateLeadDetails({...input,assetLinkAccess:'allow-updating'});
     assert.equal(read.permissions.directUpdates,false);

@@ -1,3 +1,5 @@
+import type {PermissionSelection} from '../../lib/asset-permissions';
+import {allowedPaperworkField} from '../../lib/paperwork-permissions';
 import type {ReportRow} from '../../lib/register-audience-report';
 import {savedDetail} from '../../lib/asset-display-details';
 import {financeAmount,financeCardMoney} from '../../lib/finance-summary';
@@ -9,7 +11,8 @@ import card from '../asset-register/AssetCardDetails.module.css';
 import owner from '../../app/asset-register/page.module.css';
 import styles from './FinanceDetails.module.css';
 
-export default function InsuranceAssetFacts({values,model,included,editorFor,onEdit}:{
+export default function InsuranceAssetFacts({values,model,included,editorFor,onEdit,permissionSelection}:{
+  permissionSelection?:PermissionSelection;
   values:ReportRow;model:InsuranceCard;included:boolean;
   editorFor?:(label:string,value:string|number)=>FactEditor|undefined;
   onEdit:(editor:FactEditor,trigger:HTMLButtonElement)=>void;
@@ -61,6 +64,7 @@ export default function InsuranceAssetFacts({values,model,included,editorFor,onE
     model.showAmount && !liability && row('Scheduled amount VAT basis','VAT basis','calculator',recordedValue ? recordedValue+' · '+recordedBasis : recordedBasis),
     !liability && row('Liability limit','Liability limit','insurance',insuranceMoney(values['Liability limit'])),
     grouped && row('Group limit','Group limit','finance',insuranceMoney(values['Group limit'])),
+    row('Total policy premium','Policy premium','recurring',premium('Total policy premium','Policy premium frequency')),
     grouped && row('Shared group premium','Group premium','recurring',premium('Shared group premium','Group premium frequency')),
     ...Object.keys(values).filter(k=>k.startsWith('Group limit · ')).map(k=>row(k,k,'insurance')),
   ];
@@ -70,22 +74,24 @@ export default function InsuranceAssetFacts({values,model,included,editorFor,onE
     {title:'Risk information',icon:'location',rows:risk}].filter(group=>group.rows.some(Boolean));
   return <>
     {model.prompts.length>0 && <div className={styles.insurancePrompts} aria-label="Insurance items to review">
-      {model.prompts.map(({field,label})=>editorFor
+      {model.prompts.map(({field,label})=>editorFor && allowedPaperworkField(permissionSelection,'insurance',field)
         ? <button key={label} type="button" onClick={event=>onEdit({action:'cover',paperworkKey:field},event.currentTarget)}>{label} ›</button>
         : <span key={label}>{label}</span>)}
     </div>}
     <div className={owner.assetPrimaryDetails}>
       {row('Owner','Owner','sharedBy',text('Owner'),Object.hasOwn(values,'Owner'))}
       {row('Serial / VIN','Serial / VIN','serial')}
+      {row('Engine number','Engine number','engine')}
+      {row('Location','Location','location')}
       {!active && row('Status','Status','status',model.status)}
       {active && <>
-        {row('Insurer','Insurer','insurance',text('Insurer'),true)}
-        {row('Policy','Policy number','registration',text('Policy'),true)}
+        {model.policyVisible && row('Insurer','Insurer','insurance',text('Insurer'),true)}
+        {model.policyVisible && row('Policy','Policy number','registration',text('Policy'),true)}
         {amountRow}
         {!liability && row('Valuation basis','Valuation basis','calculator')}
         {row('Premium for this asset','Asset premium','recurring',premium('Premium for this asset','Asset premium frequency'))}
         {row('Excess for this asset','Excess','finance')}
-        {row('Renewal','Renewal date','year',model.renewal,true)}
+        {model.policyVisible && row('Renewal','Renewal date','year',model.renewal,true)}
       </>}
     </div>
     {sections.length>0 && <details className={styles.disclosure}>

@@ -32,8 +32,18 @@ function paperwork(asset:NonNullable<Awaited<ReturnType<typeof getAssetRegisterI
 export async function sharedAssetSettings(request:NextRequest,target:ContributionTarget,action:'paperwork'|'location') {
  try {
   if(request.method!=='GET')requireBusinessOrigin(request);
-  if(action==='paperwork' && 'token' in target && (await readLeadPage(target.token))?.details?.audience==='Dealer')throw new ExternalLeadAccessError('Dealer or Supplier paperwork is private.',403);
-  const scope=await contributionScope(target,action==='paperwork'?'updateDetails':'location');
+  const details='token' in target ? (await readLeadPage(target.token))?.details : undefined;
+  if(action==='paperwork' && (details?.audience==='Dealer' || details?.permissionSelection))
+    throw new ExternalLeadAccessError('Use the shared paperwork section for this asset.',403);
+  const specialist='token' in target && action==='location' && details?.permissionSelection && details.audience && !['Dealer','Owner'].includes(details.audience)
+    ? await (await import('./register-share-access')).registerShareAccess(target.token,target.assetId,'location',true) : undefined;
+  const scope=specialist && 'token' in target ? {
+    ownerId:specialist.owner,user:specialist.user,token:target.token,assetId:target.assetId,
+    async lock(client: import('pg').PoolClient) {
+      await specialist.lock(client);
+      await (await import('./asset-history-schema')).setAssetHistoryActor(client,specialist.user.id,specialist.user.name || specialist.user.email,'Shared link');
+    },
+  } : await contributionScope(target,action==='paperwork'?'updateDetails':'location');
   const asset=await getAssetRegisterItemById(scope.ownerId,scope.assetId);
   if(!asset)throw new ExternalLeadAccessError('Asset unavailable.',404);
   if(request.method==='GET')return businessJson({ok:true,title:asset.title,kind:asset.kind,...(action==='paperwork'?{draft:paperwork(asset)}:{location:{latitude:asset.lastKnownLat,longitude:asset.lastKnownLng,locationText:asset.lastKnownLocationText}})});

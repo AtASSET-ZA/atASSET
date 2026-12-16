@@ -55,7 +55,7 @@ async function historyPage(owner:string, ids:string[], umbrella:string|null, fil
             (SELECT created_at,token FROM asset_share_links WHERE token=$5 AND user_id=$1))
           ORDER BY created_at DESC,token DESC LIMIT 5
         )
-        SELECT totals.*, b.position, s.token,s.asset_ids,s.lead_details->>'assetLinkAccess' AS access_mode,lead_details->'documentIds' AS document_ids,s.created_at,revoked_at,umbrella_name,(password_hash IS NOT NULL) AS protected,
+        SELECT totals.*, b.position, s.token,s.asset_ids,s.lead_details->>'assetLinkAccess' AS access_mode,s.lead_details->'permissionSelection' AS permission_selection,lead_details->'documentIds' AS document_ids,s.created_at,revoked_at,umbrella_name,(password_hash IS NOT NULL) AS protected,
     coalesce(include_photos,EXISTS(SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(snapshot)='array' THEN snapshot ELSE '[]'::jsonb END) item
       WHERE jsonb_typeof(item->'photoUrls')='array' AND item->'photoUrls'<>'[]'::jsonb)) AS include_photos,
     (lead_details->'financeSharingVersion') AS finance_sharing_version,(lead_details->'includeFinanceFigures') AS include_finance_figures, (lead_details->'includeGroupFigures') AS include_group_figures,
@@ -135,7 +135,7 @@ export async function PATCH(request: NextRequest) {
         const body = await businessBody(request);
         const { token, permissions } = body;
         if (body.assetLinkAccess !== undefined) {
-            const {assetLinkGrant,isAssetLinkAccess} = await import('../../../../lib/asset-link-access');
+            const {assetLinkGrant,selectedAssetLinkGrant,isAssetLinkAccess} = await import('../../../../lib/asset-link-access');
             if (!isAssetLinkAccess(body.assetLinkAccess) || typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token))
                 return NextResponse.json({error:'Choose a valid asset link and access option.'},{status:400});
             const changesPassword = Object.hasOwn(body,'password');
@@ -146,7 +146,7 @@ export async function PATCH(request: NextRequest) {
             const db = await getDb().connect();
             try {
                 await db.query('BEGIN');
-                const result = await db.query(`SELECT lead_details->>'audience' AS audience FROM asset_share_links
+                const result = await db.query(`SELECT lead_details->>'audience' AS audience,lead_details,asset_ids FROM asset_share_links
                     WHERE token=$1 AND user_id=$2 AND revoked_at IS NULL AND history_deleted_at IS NULL FOR UPDATE`,[token,session.user.id]);
                 if (!result.rows.length) {
                     await db.query('ROLLBACK');
@@ -155,15 +155,44 @@ export async function PATCH(request: NextRequest) {
                 const storedAudience = result.rows[0].audience;
                 const audience = audiences.find(value=>value===storedAudience);
                 if (storedAudience && !audience) throw Error('Invalid asset audience.');
-                const grant = assetLinkGrant(audience,body.assetLinkAccess);
+                const previous=result.rows[0].lead_details;
+                if (previous?.permissionSelection && body.permissionSelection===undefined)
+                    throw Error('Reopen this link to review its permissions.');
+                // Changing a password on an older link must not replace its bespoke grant.
+                if (body.preserveAccess === true) {
+                    if (previous?.permissionSelection || body.permissionSelection !== undefined ||
+                        previous?.assetLinkAccess && previous.assetLinkAccess !== body.assetLinkAccess)
+                        throw Error('Reopen this link to review its permissions.');
+                    const updated = await db.query(`UPDATE asset_share_links
+                        SET password_hash=CASE WHEN $3 THEN $4 ELSE password_hash END
+                        WHERE token=$1 AND user_id=$2 RETURNING password_hash IS NOT NULL AS protected`,
+                        [token,session.user.id,changesPassword,passwordHash]);
+                    if (changesPassword) await db.query('DELETE FROM asset_share_sessions WHERE share_token=$1',[token]);
+                    await db.query('COMMIT');
+                    return NextResponse.json({permissions:previous?.permissions,protected:updated.rows[0].protected},
+                        {headers:{'Cache-Control':'private, no-store'}});
+                }
+                const selected=body.permissionSelection===undefined ? undefined
+                    : selectedAssetLinkGrant(audience,body.assetLinkAccess,body.permissionSelection);
+                const shareFiles=selected?.permissionSelection.view.includes('documents') && audience && specialistActions[audience];
+                const documentIds=shareFiles ? parseLicenceDocumentIds(body.documentIds ?? previous?.documentIds ?? [],audience==='Insurer') : [];
+                if(documentIds.length) {
+                    const {validateLicenceDocumentSelection}=await import('../../../../lib/register-share-documents');
+                    await validateLicenceDocumentSelection(session.user.id,result.rows[0].asset_ids,documentIds,undefined,audience);
+                }
+                const grant = selected ? {...selected,documentIds,
+                    accountingFileAccess:audience==='Accountant' && documentIds.length>0,
+                    insuranceFileAccess:audience==='Insurer' && documentIds.length>0,
+                    includeInsuranceAssetValue:audience==='Insurer' && selected.permissionSelection.view.includes('insured') && previous?.includeInsuranceAssetValue===true,
+                } : assetLinkGrant(audience,body.assetLinkAccess);
                 const updated = await db.query(`UPDATE asset_share_links SET
                     lead_details=coalesce(lead_details,'{"accessMode":"signed-in"}'::jsonb) || $3::jsonb,
-                    include_photos=true, password_hash=CASE WHEN $4 THEN $5 ELSE password_hash END
+                    include_photos=$6, password_hash=CASE WHEN $4 THEN $5 ELSE password_hash END
                     WHERE token=$1 AND user_id=$2 RETURNING password_hash IS NOT NULL AS protected`,
-                    [token,session.user.id,JSON.stringify(grant),changesPassword,passwordHash]);
+                    [token,session.user.id,JSON.stringify(grant),changesPassword,passwordHash,selected?.permissionSelection.view.includes('photos') ?? true]);
                 if (changesPassword) await db.query('DELETE FROM asset_share_sessions WHERE share_token=$1',[token]);
                 await db.query('COMMIT');
-                return NextResponse.json({permissions:grant.permissions,protected:updated.rows[0].protected},{headers:{'Cache-Control':'private, no-store'}});
+                return NextResponse.json({permissions:grant.permissions,permissionSelection:selected?.permissionSelection,protected:updated.rows[0].protected},{headers:{'Cache-Control':'private, no-store'}});
             } catch (error) {
                 await db.query('ROLLBACK');
                 throw error;

@@ -468,3 +468,34 @@
   }
   :global(:where(html:not(:has([data-website-canvas])))) .dialog.dialog .body.body.body:has(> [data-paged-links]) { max-height:none !important; padding-block:.25rem !important; }
 }
+
+/* The permission list sits between the access and password screens. Keep
+   the same width, with its column labels in view when space is tight. */
+.dialog.guideDialog:has([data-share-permissions]) {
+  width: min(92%, var(--website-dialog-reference-width, 100%)) !important;
+  max-width: 100% !important;
+}
+.dialog.guideDialog .body.body:has([data-share-permissions]) {
+  padding: var(--share-section-gap) 0 !important;
+  scroll-padding-top: 5rem;
+}
+.dialog.guideDialog:has([data-share-permissions]) .footer {
+  background: transparent;
+  border-color: var(--app-line, #dce8e0);
+  margin: 0;
+}
+@media (max-height: 760px) {
+  .dialog.guideDialog:has([data-share-permissions]) {
+    --share-section-gap: .55rem;
+    --share-block-inset: .8rem;
+    --share-heading-size: 1.65rem;
+  }
+}
+@media (max-width: 620px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .dialog.guideDialog:has([data-share-permissions]) {
+    --share-inline-inset: .75rem;
+    --share-heading-size: 1.35rem;
+    --share-text-size: .9rem;
+    width: 100% !important;
+  }
+}

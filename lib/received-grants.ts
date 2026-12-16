@@ -1,4 +1,5 @@
 import type {PoolClient} from 'pg';
+import type {PermissionSelection} from './asset-permissions';
 import {getDb} from './db';
 import {ensureGuestLeadSchema} from './guest-lead-schema';
 import {ensurePartnerAccessTables} from './partner-access';
@@ -9,7 +10,7 @@ export type ShareViewer = {id:string; email:string};
 export type Grant = {
   owner_id:string; source:string; asset_id:string; sent_at:Date; enabled:boolean;
   password_hash:string|null; viewed:boolean; sender:string; title:string; serial:string; message:string;
-  settings:Record<string,unknown>|null; lead:boolean; batch:string|null;
+  settings:(Record<string,unknown> & {permissionSelection?:PermissionSelection})|null; lead:boolean; batch:string|null;
 };
 
 // Include withdrawn invitations when ranking. Withdrawing the newest invitation must

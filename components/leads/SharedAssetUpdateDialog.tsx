@@ -9,6 +9,7 @@ import SharedAssetExport from './SharedAssetExport';
 import {useEffect,useRef,useState} from 'react';
 import {useRouter} from 'next/navigation';
 import {useLeadDialog} from './useLeadDialog';
+import {canView,type PermissionSelection} from '../../lib/asset-permissions';
 import AssetDetailsFields from '../AssetDetailsFields';
 import AssetUpdateSectionIcon from '../asset-register/AssetUpdateSectionIcon';
 import SharedAssetValueDialog from './SharedAssetValueDialog';
@@ -27,7 +28,7 @@ type Asset={conditionApplicable?:boolean;id:string;title:string;kind:string;cate
 type Draft={title:string;brand:string;model:string;note:string;year:string;usage:string;condition:string};
 type Document={id:string;title:string;fileName:string};
 function draftFor(a:Asset):Draft{return {title:a.title,brand:a.brand||'',model:a.model||'',note:a.note||'',year:String(a.yearModel??''),usage:a.usageEstimated?'':String(a.usageReading??''),condition:a.condition||''};}
-export default function SharedAssetUpdateDialog({dealer,endpoint,assetTitle,onClose,onSaved,initialField}:{dealer?:boolean;endpoint:string;assetTitle:string;onClose:()=>void;onSaved?:()=>void;initialField?:SharedUpdateField}) {
+export default function SharedAssetUpdateDialog({permissionSelection,dealer,endpoint,assetTitle,onClose,onSaved,initialField}:{permissionSelection?:PermissionSelection;dealer?:boolean;endpoint:string;assetTitle:string;onClose:()=>void;onSaved?:()=>void;initialField?:SharedUpdateField}) {
  const router=useRouter();
  const [valueBasis,setValueBasis]=useState<AssetVatBasis>();
  const [valueField,setValueField]=useState<'current'|'replacement'|null>(initialField==='current'||initialField==='replacement'?initialField:null);
@@ -35,12 +36,12 @@ export default function SharedAssetUpdateDialog({dealer,endpoint,assetTitle,onCl
  const [paperDirty,setPaperDirty]=useState(false);
  const [paperworkFooter,setPaperworkFooter]=useState<HTMLDivElement|null>(null);
  const [paperFocus,setPaperFocus]=useState<'finance'|'insurance'|'license'|'hub'>(initialField==='finance'||initialField==='insurance'||initialField==='license'?initialField:'hub');
- const [section,setSection]=useState<'menu'|'details'|'paperwork'|'documents'>(initialField?['finance','insurance','license'].includes(initialField)?'paperwork':initialField==='documents'?'documents':'details':'menu');
+ const [section,setSection]=useState<'menu'|'details'|'paperwork'|'documents'>(permissionSelection?'details':initialField?['finance','insurance','license'].includes(initialField)?'paperwork':initialField==='documents'?'documents':'details':'menu');
  const [asset,setAsset]=useState<Asset|null>(null),[draft,setDraft]=useState<Draft|null>(null),[permissions,setPermissions]=useState<Record<string,boolean>>({});
  const [error,setError]=useState(''),[status,setStatus]=useState(''),[busy,setBusy]=useState(false),[upload,setUpload]=useState<{files?:File[]; allowedTypes?:string[]}|null>(null),[documents,setDocuments]=useState<Document[]>([]);
  const [serial,setSerial]=useState(''),[replacement,setReplacement]=useState(''),[correctionNotice,setCorrectionNotice]=useState('');
  const baseline=useRef<Draft|null>(null),requestId=useRef(crypto.randomUUID()),saving=useRef(false),photoInput=useRef<HTMLInputElement>(null);
- const close=()=>{if(!saving.current&&!changed&&!paperDirty){if(section==='menu')onClose();else {setPaperFocus('hub');setSection('menu');}}};
+ const close=()=>{if(!saving.current&&!changed&&!paperDirty){if(section==='menu' || permissionSelection)onClose();else {setPaperFocus('hub');setSection('menu');}}};
  const dialog=useLeadDialog(close,busy||paperDirty);
  const saved=()=>{router.refresh();onSaved?.();};
  useEffect(()=>{const controller=new AbortController();fetch(endpoint+'/details',{cache:'no-store',signal:controller.signal}).then(async r=>{const d=await r.json();if(!r.ok)throw Error(d.error||'Could not load this asset.');setAsset(d.asset);if(!d.asset||!d.permissions)throw Error('Could not load asset details.');setPermissions(d.permissions);const next=draftFor(d.asset);baseline.current=next;setDraft(next);setSerial(d.asset.serialNumber||'');setReplacement(String(d.asset.replacementPriceExVat??''));setStatus('Saved automatically');}).catch(e=>{if(!controller.signal.aborted)setError(e.message);});return()=>controller.abort();},[endpoint,valueRefresh]);
@@ -95,7 +96,7 @@ export default function SharedAssetUpdateDialog({dealer,endpoint,assetTitle,onCl
    </div>
    <div className={`${styles.modalScrollBody} ${section==='menu'?styles.assetUpdateMenuBody:styles.manualStepScrollBody} ${local.body} ${useCompactDialog ? refinements.pagedBody : ''}`}>
     {error&&<p role="alert" className={local.error}>{error}</p>}
-    {section==='details' && asset?.usageEstimated && <p role="note">Estimated usage: {asset.usageReading} {asset.usageMetric}. Last confirmed: {asset.lastConfirmedUsage ?? 'Not recorded'} {asset.usageMetric}. Enter the actual meter reading to replace the estimate; it may be lower than the estimate.</p>}
+    {section==='details' && canView(permissionSelection,'usage') && asset?.usageEstimated && <p role="note">Estimated usage: {asset.usageReading} {asset.usageMetric}. Last confirmed: {asset.lastConfirmedUsage ?? 'Not recorded'} {asset.usageMetric}. Enter the actual meter reading to replace the estimate; it may be lower than the estimate.</p>}
     {!asset||!draft?<p>Loading asset…</p>:section==='menu'?<WholeRowGrid className={`${styles.optionsGrid} ${styles.assetOptionsGrid} ${styles.ownerCommandGrid} ${colours.grid} ${local.menu} ${registerActions.menu}`} data-manage-actions>{cards.filter(c=>c.allowed).map(c=><button key={c.key} type="button" data-manage-action={c.icon} className={`${styles.optionActionButton} ${styles.ownerCommandAction}`} onClick={()=>setSection(c.key)}><AssetUpdateSectionIcon section={c.key} className={styles.buttonIcon} /><span><strong>{c.label}</strong><small>{c.copy}</small></span></button>)}</WholeRowGrid>:section==='paperwork'?<SharedAssetPaperwork key={endpoint} endpoint={endpoint} view={paperFocus} setView={setPaperFocus} footerHost={paperworkFooter} onDirtyChange={setPaperDirty} documents={permissions.addDocuments ? {assetId:asset.id,assetTitle:title,canView:permissions.updateDetails} : undefined} onSaved={saved}/>:section==='documents'?<>
      <p className={local.notice}><strong>Asset documents only — no invoices.</strong> Use Add cost for invoices and expenses.</p>
      {permissions.addPhotos && <input ref={photoInput} type="file" accept="image/jpeg,image/png,image/webp" multiple hidden disabled={busy} onChange={e=>void addPhotos(e.target.files)}/>}
@@ -122,17 +123,17 @@ export default function SharedAssetUpdateDialog({dealer,endpoint,assetTitle,onCl
       <div className={`${styles.assetFormDetailsStack} ${refinements.detailsStack}`}>
        <div className={styles.assetTitleRow}><label className={`${styles.field} ${styles.manualTitleField}`}><span>Asset title</span><input value={draft.title} maxLength={240} readOnly={!permissions.title} disabled={busy} onChange={e=>update('title',e.target.value)}/></label></div>
        <div className={`${styles.assetTripleGrid} ${refinements.compactGrid}`}>
-        <label className={styles.field} data-asset-detail-edit-target="serial"><span>Serial</span><input value={serial} readOnly={!permissions.serialNumber} disabled={busy} onChange={e=>setSerial(e.target.value)}/>{permissions.serialNumber&&serial!==(asset.serialNumber||'')&&<button className={styles.secondaryButton} disabled={busy||serial===(asset.serialNumber||'')} onClick={()=>void saveCorrection('serialNumber')}>Save serial number</button>}</label>
+        {canView(permissionSelection,'identity') && <label className={styles.field} data-asset-detail-edit-target="serial"><span>Serial</span><input value={serial} readOnly={!permissions.serialNumber} disabled={busy} onChange={e=>setSerial(e.target.value)}/>{permissions.serialNumber&&serial!==(asset.serialNumber||'')&&<button className={styles.secondaryButton} disabled={busy||serial===(asset.serialNumber||'')} onClick={()=>void saveCorrection('serialNumber')}>Save serial number</button>}</label>}
         {(['brand','model'] as const).map(key=><label key={key} className={styles.field}><span>{key==='brand'?'Brand':'Model'}</span><input value={draft[key]} maxLength={240} readOnly={!permissions[key]} disabled={busy} onChange={e=>update(key,e.target.value)}/></label>)}
        </div>
        <fieldset disabled={busy} className={local.fieldset}><AssetDetailsFields className={`${styles.assetTripleGrid} ${refinements.compactGrid}`} year={draft.year} usage={draft.usage} condition={draft.condition} canYear={permissions.yearModel} canUsage={permissions.usage&&asset.usageMetric!=='none'} canCondition={permissions.condition && asset.conditionApplicable !== false} conditionControl={asset.kind === 'stock' || asset.kind === 'property' ? <div data-asset-detail-edit-target="condition"><AssetChoiceCards label="Condition" value={draft.condition} options={asset.kind === 'stock' ? stockConditionOptions : [...propertyConditionOptions, ...(draft.condition==='used'?[{value:'used',label:'Used (previous rating)'}]:[])]} onChange={v=>update('condition',v)} /></div> : undefined} usageLabel={`Usage (${asset.usageMetric})`} onYear={v=>update('year',v)} onUsage={v=>update('usage',v)} onCondition={v=>update('condition',v)}/></fieldset>
-       <div className={`${styles.assetValueBoxGrid} ${refinements.valueGrid}`}>
+       {canView(permissionSelection,'values') && <div className={`${styles.assetValueBoxGrid} ${refinements.valueGrid}`}>
         <SharedAssetVatField label="Current value" value={asset.currentValue==null?'':String(asset.currentValue)} className={styles.manualCurrentValueField} onOpen={permissions.suggestValue||permissions.owner?basis=>{setValueBasis(basis);setValueField('current');}:undefined} disabled={busy||changed}/>
         <SharedAssetVatField label="Replacement price" target="replacement" value={replacement} onOpen={permissions.replacementPrice?basis=>{setValueBasis(basis);setValueField('replacement');}:undefined} disabled={busy||changed} className={styles.manualReplacementValueField}/>
-        <SharedAssetVatField label="Insured value" value={asset.insuredValue==null?'':String(asset.insuredValue)} className={styles.assetInsuredValueField}/>
-       </div>
+        {!permissionSelection && <SharedAssetVatField label="Insured value" value={asset.insuredValue==null?'':String(asset.insuredValue)} className={styles.assetInsuredValueField}/>}
+       </div>}
        {correctionNotice&&<p role="status">{correctionNotice}</p>}
-       <label className={`${styles.field} ${styles.fullWidth} ${styles.assetNotesField} ${refinements.notesField}`}><span>Notes</span><textarea rows={3} value={draft.note} readOnly={!permissions.note} disabled={busy} maxLength={4000} onChange={e=>update('note',e.target.value)}/></label>
+       {!permissionSelection && <label className={`${styles.field} ${styles.fullWidth} ${styles.assetNotesField} ${refinements.notesField}`}><span>Notes</span><textarea rows={3} value={draft.note} readOnly={!permissions.note} disabled={busy} maxLength={4000} onChange={e=>update('note',e.target.value)}/></label>}
       </div>
      </section>
     </form>}

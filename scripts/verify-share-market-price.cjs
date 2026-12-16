@@ -214,6 +214,8 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.evaluate(()=>Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Settings').click());
  await page.waitForSelector('[aria-label="View only"]');
  await page.click('[aria-label="Allow updating"]');
+ await page.waitForSelector('[data-share-permissions="allow-updating"]');
+ await action('Continue');
  await page.waitForSelector('[data-link-password-choices]');
  assert.deepEqual(errors,[]);console.log('PASS sharing history and update access selection');
  }finally{await browser.close();}

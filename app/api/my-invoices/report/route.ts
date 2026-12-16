@@ -229,7 +229,14 @@ export async function GET(request: NextRequest) {
     const workspaceData = await filterCostLedgerForWorkspace(workspace, unfilteredData);
     if (workspace.team && ((filters.assetId && !workspaceData.assets.some(asset=>asset.id===filters.assetId)) || (group && !group.members.some(member=>workspaceData.assets.some(asset=>asset.id===member.assetId))))) return NextResponse.json({error:'Report assets unavailable.'},{status:404});
     const groupMemberIds = new Set(group?.members.map((member) => member.assetId) ?? []);
-    const data = group
+    const selection=sharedScope?.lead.details?.permissionSelection;
+    const projection=selection ? await import('../../../../lib/shared-operational-fields') : undefined;
+    const visibleInvoices=workspaceData.invoices.filter(invoice=>!sharedScope || invoice.assetId===sharedScope.assetId);
+    const data = projection && sharedScope ? {
+      assets:workspaceData.assets.filter(item=>item.id===sharedScope.assetId).map(item=>projection.scopedOperationalFields(item,selection)),
+      invoices:visibleInvoices.map(invoice=>projection.scopedOperationalFields(invoice,selection)),
+      summary:calculateMyInvoiceSummary(visibleInvoices),
+    } : group
       ? {
           assets: workspaceData.assets.filter((asset) => groupMemberIds.has(asset.id)),
           invoices: workspaceData.invoices.filter((invoice) => groupMemberIds.has(invoice.assetId)),
@@ -248,7 +255,8 @@ export async function GET(request: NextRequest) {
     const reportBudgets = (workspace.team && !workspace.team.grant.permissions.viewBudgets ? [] : budgets).filter(budget => budget.assetId && allowedAssetIds.has(budget.assetId)
       && (!filters.assetId || budget.assetId === filters.assetId));
     const budgetInvoices = (allowedBudgetData?.invoices ?? []).filter(invoice => allowedAssetIds.has(invoice.assetId)
-      && (!filters.assetId || invoice.assetId === filters.assetId));
+      && (!filters.assetId || invoice.assetId === filters.assetId))
+      .map(invoice=>projection ? projection.scopedOperationalFields(invoice,selection) : invoice);
     const selectedAsset = entry ? data.assets.find(asset => asset.id === entry.assetId) ?? null : group ? null : findSelectedAsset(data.assets, filters);
     const ownerDetails = buildMyInvoicesOwnerDetails(profile, ownerFallbackUser);
     const assetLabel = group?.name ?? selectedAsset?.title ?? 'All selected assets';
@@ -269,7 +277,7 @@ export async function GET(request: NextRequest) {
       includeFuelSlipCosts: filters.includeFuelSlipCosts !== false,
       xlsxUrl: buildFormatUrl(request, 'xlsx'),
       hideXlsx: ownerAppMode || Boolean(workspace.team),
-      hideValues: Boolean(workspace.team && !workspace.team.grant.permissions.viewValues),
+      hideValues: Boolean((selection && !selection.view.includes('values')) || (workspace.team && !workspace.team.grant.permissions.viewValues)),
     };
 
     const extension = format;

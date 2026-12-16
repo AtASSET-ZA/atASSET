@@ -8,7 +8,8 @@ import owner from '../../app/asset-register/page.module.css';
 import card from '../asset-register/SharedAssetCards.module.css';
 import styles from './LicenceCardHeader.module.css';
 
-export default function LicenceCardHeader({expanded, title, facts, actions}: {
+export default function LicenceCardHeader({expanded, title, facts, actions, showStatus=true}: {
+  showStatus?:boolean;
   expanded: boolean;
   title: string;
   facts: [string, string | number][];
@@ -16,7 +17,7 @@ export default function LicenceCardHeader({expanded, title, facts, actions}: {
 }) {
   const {Status, Registration, Expiry} = Object.fromEntries(facts);
   const status = parseLicenceStatus(Status) ?? 'unknown';
-  const registration = licenceShowsRegistration(status) && savedDetail(Registration);
+  const registration = (!showStatus || licenceShowsRegistration(status)) && savedDetail(Registration);
   const notice = licenceCardNotice(status, Expiry);
   const displayStatus = notice?.tone === 'danger' ? 'expired' : status;
   const expiry = licenceDisplayDate(Expiry);
@@ -25,13 +26,13 @@ export default function LicenceCardHeader({expanded, title, facts, actions}: {
       <div className={owner.assetTitleBlock}>
         <h2>{title}</h2>
         <div className={card.accountingIdentity}>
-          <span className={styles.status} data-status={displayStatus}>
+          {showStatus && <span className={styles.status} data-status={displayStatus}>
             {status === 'unknown' ? 'Licence status not recorded' : licenceLabels[displayStatus]}
-          </span>
+          </span>}
           {registration && <span className={styles.registration}>{!expanded && <AssetDetailIcon kind="registration"/>}Registration <b>{registration}</b></span>}
         </div>
       </div>
-      {(licenceCanRenew(status) && <div className={styles.expiry} data-folded={!expanded || undefined}>
+      {(showStatus && licenceCanRenew(status) && <div className={styles.expiry} data-folded={!expanded || undefined}>
         <AssetDetailIcon kind="year"/>
         <div>
           {expiry === 'Not available' ? <strong>Not recorded</strong> : <time dateTime={String(Expiry)}>{expiry}</time>}
@@ -40,7 +41,7 @@ export default function LicenceCardHeader({expanded, title, facts, actions}: {
       </div>)}
     </div>
     <div className={expanded ? card.financeActions : folded.footer}>
-      {!expanded && notice && <div className={folded.info}>
+      {showStatus && !expanded && notice && <div className={folded.info}>
         <span className={folded.notice} data-tone={notice.tone}>
           <AssetDetailIcon kind={notice.tone === 'success' ? 'status' : notice.tone === 'danger' ? 'alert' : 'clock'}/>
           {notice.label}

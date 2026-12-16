@@ -7,7 +7,7 @@ import LeadActionDialog from './LeadActionDialog';
 import AssetActionIcon from '../asset-register/AssetActionIcon';
 import assetStyles from '../../app/asset-register/page.module.css';
 import styles from './SharedAssetPhotoDialog.module.css';
-function SharedAssetPhotoDialog({endpoint,assetTitle,onClose,onSaved,manageUploads=false}:{manageUploads?:boolean;kind:'photos'|'costs';endpoint:string;assetTitle:string;onClose:()=>void;onSaved?:()=>void}) {
+function SharedAssetPhotoDialog({endpoint,assetTitle,onClose,onSaved,manageUploads=false}:{canUploadDocuments?:boolean;manageUploads?:boolean;kind:'photos'|'costs';endpoint:string;assetTitle:string;onClose:()=>void;onSaved?:()=>void}) {
   const router=useRouter(), formId=useId(), picker=useRef<HTMLInputElement>(null);
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[saved,setSaved]=useState(false);
   const [deleting,setDeleting]=useState(false);

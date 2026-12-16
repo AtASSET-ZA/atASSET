@@ -974,11 +974,13 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  });
  await page.waitForSelector('button[aria-label="View only"]');
  await page.click('button[aria-label="View only"]');
+ await page.waitForSelector('[data-share-permissions="view-only"]');
+ await click('Continue');
  await page.waitForSelector('dialog textarea');
  assert.equal(await page.$('details input[type=checkbox]'),null);
  await click('Continue');
- await page.waitForSelector('form input[type=checkbox]',{visible:true});
- await page.click('form input[type=checkbox]');
+ await page.waitForSelector('form [data-share-consent]',{visible:true});
+ await page.click('form [data-share-consent]');
  await click('Share assets');
  await page.waitForFunction(()=>Boolean(window.licenceInvite));
  assert.equal(await page.evaluate(()=>window.licenceInvite.assetLinkAccess),'view-only');
@@ -991,6 +993,8 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  });
  await page.waitForSelector('button[aria-label="View only"]');
  await page.click('button[aria-label="View only"]');
+ await page.waitForSelector('[data-share-permissions="view-only"]');
+ await click('Continue');
  await page.waitForSelector('dialog textarea');
  await click('Continue');
  await page.waitForSelector('form input[type=checkbox]',{visible:true});

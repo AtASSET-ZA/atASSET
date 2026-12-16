@@ -55,6 +55,7 @@ export type DesktopServiceRecord = {
 };
 
 type Props = {
+  canUpdateUsage?: boolean;
   checklistEndpoint?: string;
   partsEndpoint?: string;
   record: DesktopServiceRecord;
@@ -97,6 +98,7 @@ function serviceAssetDetails(record: DesktopServiceRecord): string {
 
 export default function DesktopServiceModal({
   record,
+  canUpdateUsage = true,
   busy: submitting = false,
   askScheduleLink = false,
   checklistEndpoint,
@@ -238,7 +240,7 @@ export default function DesktopServiceModal({
   const metric = record.usageMetric ?? record.assetUsageMetric ?? 'hours';
   const unit = maintenanceUnit(metric);
   const isSeparateCompletion = scheduleDecision === 'separate';
-  const requiresUsageReading = !standalone && !isSeparateCompletion && record.triggerType === 'usage';
+  const requiresUsageReading = canUpdateUsage && !standalone && !isSeparateCompletion && record.triggerType === 'usage';
   const asksRecurrence = !dealerAppMode && !standalone && !isSeparateCompletion && !!record.recurringEnabled;
   const stageCount = asksRecurrence ? 4 : 3;
   const scheduledDescription = record.triggerType === 'usage' && record.dueUsage != null
@@ -275,7 +277,7 @@ export default function DesktopServiceModal({
     if (current === 2) {
       if (!completedAt || !Number.isFinite(new Date(completedAt).getTime())) return `Select the date the ${actionName} was completed.`;
       if (completedAt > today) return 'The completion date cannot be in the future.';
-      const usage = completedUsage.trim() === '' ? null : Number(completedUsage);
+      const usage = !canUpdateUsage || completedUsage.trim() === '' ? null : Number(completedUsage);
       if (requiresUsageReading && usage === null) return `Enter the final ${metric === 'hours' ? 'hour meter' : unit} reading for this usage-based maintenance.`;
       if (usage !== null && (!Number.isFinite(usage) || usage < 0)) return 'Enter a valid non-negative usage reading.';
       if (!standalone && !isSeparateCompletion && usage !== null && record.currentUsage !== null && usage < record.currentUsage) {
@@ -318,7 +320,7 @@ export default function DesktopServiceModal({
       const message = stageError(current);
       if (message) { setStage(current); setError(message); return; }
     }
-    const usage = completedUsage.trim() === '' ? null : Number(completedUsage);
+    const usage = !canUpdateUsage || completedUsage.trim() === '' ? null : Number(completedUsage);
 
     try {
       const ownWork = buildCustomMaintenanceWorkSnapshot(checklist, mode, [...customItems.filter(item => selectedItems.includes(item)), ownItem]);
@@ -461,13 +463,13 @@ export default function DesktopServiceModal({
                   <span>Completion date</span>
                   <DateInput aria-label="Completion date" value={completedAt} max={today} onValueChange={(value) => setCompletedAt(value)} required />
                 </label>
-                <label className={styles.field}>
+                {canUpdateUsage && <label className={styles.field}>
                   <span>Usage at completion <small>({requiresUsageReading ? 'required' : 'optional'})</small></span>
                   <div className={styles.usageInput}>
                     <input type="number" min={standalone || isSeparateCompletion ? 0 : record.currentUsage ?? 0} step="0.1" value={completedUsage} onChange={(event) => setCompletedUsage(event.target.value)} placeholder="Enter reading" required={requiresUsageReading} />
                     <b>{unit}</b>
                   </div>
-                </label>
+                </label>}
               </div>
             </section> : null}
 

@@ -1,3 +1,4 @@
+import {canView, type PermissionSelection} from './asset-permissions';
 import {amountIncludingVat,VAT_RATE} from './pricing-vat';
 import {pledgeLabels} from './secured-facilities';
 import {savedDetail} from './asset-display-details';
@@ -169,7 +170,9 @@ export function pledgeCaption(row:ReportRow, describePurpose=false) {
   return [pledge,detail,followUp].filter(Boolean).join(' · ');
 }
 
-export function financeSummaryRows(rows:ReportRow[], date:string, facilities:FacilityBalance[] = [],showIndividualFigures=true):ReportRow[] {
+export function financeSummaryRows(rows:ReportRow[], date:string, facilities:FacilityBalance[] = [],showIndividualFigures=true, selection?:PermissionSelection):ReportRow[] {
+  const showAgreement=canView(selection,'agreement');
+  const showBalance=canView(selection,'balance');
   const today = reportDay(date);
   if (today === null) throw Error('Invalid finance reporting date.');
   const details:ReportRow[] = [];
@@ -180,10 +183,10 @@ export function financeSummaryRows(rows:ReportRow[], date:string, facilities:Fac
   let recorded = 0;
   for (const row of rows) {
     const status = String(row.Status);
-    counts.set(status,(counts.get(status) ?? 0)+1);
-    const active = status === 'Financed';
-    const grouped = row['Finance type'] === 'Shared facility';
+    if (showAgreement) counts.set(status,(counts.get(status) ?? 0)+1);
     const raw = row['Outstanding balance excl. VAT'];
+    const active = showAgreement ? status === 'Financed' : raw !== undefined;
+    const grouped = row['Finance type'] === 'Shared facility' || raw === 'Shared facility';
     const hasBalance = active && !grouped && raw !== undefined && String(raw).trim() !== '' && Number.isFinite(Number(raw));
     if (hasBalance) {balanceCents += Math.round(Number(raw)*100); recorded++;}
     for (const [field,value] of Object.entries(row)) {
@@ -192,9 +195,11 @@ export function financeSummaryRows(rows:ReportRow[], date:string, facilities:Fac
       facts.push({Section:'Asset details',Asset:row.Asset,Detail:field,Value:financeDisplayValue(field,value)});
     }
     const agreement = active || status === 'Paid off';
-    details.push({Section:'Asset list',Asset:row.Asset,'Finance status':status,
-      Financier:agreement ? row.Financier ?? missing : '—',Agreement:agreement ? row.Agreement ?? missing : '—',
-      'Balance excl. VAT':!active ? '—' : grouped ? 'Shared facility' : !showIndividualFigures ? 'Not shared' : hasBalance ? currency.format(Number(raw)) : missing});
+    details.push({Section:'Asset list',Asset:row.Asset,
+      ...(showAgreement ? {'Finance status':status,Financier:agreement ? row.Financier ?? missing : '—',
+        Agreement:agreement ? row.Agreement ?? missing : '—'} : {}),
+      ...(showBalance ? {'Balance excl. VAT':!active ? '—' : grouped ? 'Shared facility'
+        : !showIndividualFigures ? 'Not shared' : hasBalance ? currency.format(Number(raw)) : missing} : {})});
     function follow(action:string, date?:string|number) {
       followups.push({Section:'Items to review',Asset:row.Asset,Action:action,Date:date ? displayDate(date) : '—',SortDate:date ?? '9999-12-31'});
     }
@@ -211,8 +216,9 @@ export function financeSummaryRows(rows:ReportRow[], date:string, facilities:Fac
   }
   const metric=(Metric:string,Result:number|string):ReportRow=>({Section:'Overview',Metric,Result});
   const byName=(a:ReportRow,b:ReportRow)=>String(a.Asset).localeCompare(String(b.Asset),'en-ZA',{numeric:true});
-  const overview=[metric('Total assets',rows.length),...Object.values(financeLabels).map(status=>metric(status,counts.get(status) ?? 0))];
-  if (showIndividualFigures) overview.push(metric('Assets with a recorded individual balance',recorded),
+  const overview=[metric('Total assets',rows.length)];
+  if (showAgreement) overview.push(...Object.values(financeLabels).map(status=>metric(status,counts.get(status) ?? 0)));
+  if (showBalance && showIndividualFigures) overview.push(metric('Assets with a recorded individual balance',recorded),
     metric('Recorded individual balances excl. VAT',recorded ? currency.format(balanceCents/100) : missing));
   for (const facility of facilities) {
     overview.push(metric('Facility · '+facility.name+' · '+displayDate(facility.date),currency.format(facility.balance)));

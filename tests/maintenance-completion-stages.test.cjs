@@ -7,7 +7,7 @@ const source = fs.readFileSync('components/DesktopServiceModal.tsx', 'utf8');
 const validator = source.slice(source.indexOf('  function stageError('), source.indexOf('  function nextStage('));
 const code = ts.transpileModule(validator, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
 function check(stage, overrides = {}) {
-  const context = { workEditor: null, selectedItems: [], customItems: [], ownItem: '', notes: '', completedAt: '2026-09-01', today: '2026-09-16', actionName: 'service', completedUsage: '', requiresUsageReading: false, metric: 'hours', unit: maintenanceUnit('hours'), maintenanceUnit, standalone: false, isSeparateCompletion: false, record: { currentUsage: 100 }, mode: 'serviced', inHouse: false, company: '', mechanic: '', copy: { companyLabel: 'Company', mechanicLabel: 'Mechanic' }, asksRecurrence: false, continueSchedule: null, ...overrides };
+  const context = { workEditor: null, selectedItems: [], customItems: [], ownItem: '', notes: '', completedAt: '2026-09-01', today: '2026-09-16', actionName: 'service', completedUsage: '', canUpdateUsage: true, requiresUsageReading: false, metric: 'hours', unit: maintenanceUnit('hours'), maintenanceUnit, standalone: false, isSeparateCompletion: false, record: { currentUsage: 100 }, mode: 'serviced', inHouse: false, company: '', mechanic: '', copy: { companyLabel: 'Company', mechanicLabel: 'Mechanic' }, asksRecurrence: false, continueSchedule: null, ...overrides };
   return new Function(...Object.keys(context), code + ';return stageError(' + stage + ')')(...Object.values(context));
 }
 test('work stage requires a selected checklist or custom item', () => {
@@ -25,6 +25,7 @@ test('date stage rejects missing/future dates and missing/invalid required usage
   assert.equal(check(2, { completedUsage: '100', requiresUsageReading: true }), '');
   assert.equal(check(2, { completedUsage: '50', isSeparateCompletion: true }), '');
   assert.equal(check(2, { completedUsage: '50', standalone: true }), '');
+  assert.equal(check(2, { canUpdateUsage: false, completedUsage: '50' }), '');
   assert.equal(check(2), '');
 });
 test('person stage requires provider and mechanic except for in-house and checkup work', () => {

@@ -1,3 +1,4 @@
+import type {PermissionSelection} from './asset-permissions';
 import {createHash} from 'node:crypto';
 import type {PoolClient} from 'pg';
 import {getDb} from './db';
@@ -79,7 +80,7 @@ export async function ownerRepayments(owner:string,assetId:string,answers:Answer
   return (await repaymentState(getDb(),owner,assetId,answers)).data;
 }
 
-type SharedRepaymentAccess = {actor:string; lock:(db:PoolClient)=>Promise<void>};
+type SharedRepaymentAccess = {actor:string; selection?:PermissionSelection; lock:(db:PoolClient)=>Promise<void>};
 type ScheduleEdits = {kind:'editSchedule'; edits:PaymentEdits};
 
 export async function readSharedRepayments(owner:string,assetId:string,access:SharedRepaymentAccess) {
@@ -175,7 +176,7 @@ export async function saveRepayment(owner:string,assetId:string,version:string,i
       }
     }
     const changes=Object.fromEntries(Object.entries(patch).filter(([key,value])=>value!==(record.answers[key] || '')));
-    if (Object.keys(changes).length) await writePaperwork(db,owner,assetId,access?.actor ?? owner,'finance',validateAnswers('finance',changes),record.version,{});
+    if (Object.keys(changes).length) await writePaperwork(db,owner,assetId,access?.actor ?? owner,'finance',validateAnswers('finance',changes),record.version,{selection:access?.selection});
     if (action.kind==='schedule' || !sameDatedBalance(agreed,data.agreed)) await db.query(`INSERT INTO asset_finance_repayment_history(owner_id,asset_id,facility_id,details,agreed)
       VALUES($1,$2,$3,$4,$5)`,[owner,facilityId ? null : assetId,facilityId,JSON.stringify(details),agreed ? JSON.stringify(agreed) : null]);
     await db.query('COMMIT');

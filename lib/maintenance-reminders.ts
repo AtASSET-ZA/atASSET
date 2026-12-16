@@ -1,3 +1,4 @@
+import { canView, canUpdate, type PermissionSelection } from './asset-permissions';
 import { maintenanceUnit } from './maintenance-units';
 import { maintenanceTaskTitle } from './notification-copy';
 import {maintenanceEmailsAllowed,maintenancePreferenceLink} from './maintenance-email-preferences';
@@ -27,16 +28,28 @@ export async function maintenanceSource(id:string):Promise<MaintenanceSource|nul
 export function reminderStage(record:Pick<AssetMaintenanceRecord,'status'|'computedStatus'>){return record.status!=='upcoming'?null:record.computedStatus==='due_soon'?'soon':['due','overdue'].includes(record.computedStatus)?'due':null;}
 export function reminderHref(id:string){return `/maintenance-reminder/${encodeURIComponent(id)}`;}
 export function maintenanceDueLabel(r:AssetMaintenanceRecord){return r.triggerType==='date'?`Due ${r.dueDate}`:`Due at ${r.dueUsage?.toLocaleString('en-ZA')} ${maintenanceUnit(r.usageMetric ?? r.assetUsageMetric, r.dueUsage)}`;}
-export async function schedulerPermission(source:MaintenanceSource,user:{id:string;email:string},write=false,client:Pick<PoolClient,'query'>=getDb()):Promise<boolean>{
- if(user.id!==source.scheduler_id)return false;
- const identity=(await client.query('SELECT id,name,email,\"emailVerified\" FROM \"user\" WHERE id=$1',[user.id])).rows[0];if(!identity)return false;
- const profile=await getAccountProfile(identity);if(profile.accountStatus!=='active')return false;
- const plan=await sharingPlan(identity.id,profile.accountType);if(plan==='free'&&identity.emailVerified!==true)return false;
- if(profile.accountType==='business'&&!await canBusinessRead(identity))return false;
- if(source.share_token){const lead=await readLeadPage(source.share_token);if(!lead||lead.ownerId!==source.owner_id||!lead.share.assets.some(a=>a.assetId===source.asset_id))return false;
- try{await lockLiveSharedAsset(client,{lead,user:user as any,token:source.share_token,assetId:source.asset_id,permission:write?'addMaintenance':'maintenanceSchedules'});return true;}catch{return false;}}
- if(!['dealer','business'].includes(profile.accountType))return false;
- const result=await client.query(`SELECT id FROM dealer_maintenance_access WHERE id=$1::uuid AND owner_user_id=$2 AND asset_register_item_id=$3::uuid AND dealer_user_id=$4 AND is_active=true AND ${write?'can_add_maintenance':'can_create_maintenance_schedules'}=true FOR SHARE`,[source.access_id,source.owner_id,source.asset_id,user.id]);return !!result.rows.length;
+export async function schedulerGrant(source:MaintenanceSource,user:{id:string;email:string},write=false,client:Pick<PoolClient,'query'>=getDb()):Promise<{permissionSelection?:PermissionSelection}|null>{
+ if(user.id!==source.scheduler_id)return null;
+ const identity=(await client.query('SELECT id,name,email,\"emailVerified\" FROM \"user\" WHERE id=$1',[user.id])).rows[0];if(!identity)return null;
+ const profile=await getAccountProfile(identity);if(profile.accountStatus!=='active')return null;
+ const plan=await sharingPlan(identity.id,profile.accountType);if(plan==='free'&&identity.emailVerified!==true)return null;
+ if(profile.accountType==='business'&&!await canBusinessRead(identity))return null;
+ if(source.share_token){
+   const lead=await readLeadPage(source.share_token);
+   if(!lead || lead.ownerId!==source.owner_id || !lead.share.assets.some(a=>a.assetId===source.asset_id))return null;
+   const selection=lead.details?.permissionSelection;
+   if(!canView(selection,'maintenance') || (write && !canUpdate(selection,'maintenance')))return null;
+   try{
+     await lockLiveSharedAsset(client,{lead,user:identity,token:source.share_token,assetId:source.asset_id,
+       permission:write?'addMaintenance':selection?'maintenanceReports':'maintenanceSchedules'});
+     return {permissionSelection:selection};
+   }catch{return null;}
+ }
+ if(!['dealer','business'].includes(profile.accountType))return null;
+ const result=await client.query(`SELECT id FROM dealer_maintenance_access WHERE id=$1::uuid AND owner_user_id=$2 AND asset_register_item_id=$3::uuid AND dealer_user_id=$4 AND is_active=true AND ${write?'can_add_maintenance':'can_create_maintenance_schedules'}=true FOR SHARE`,[source.access_id,source.owner_id,source.asset_id,user.id]);return result.rows.length ? {} : null;
+}
+export async function schedulerPermission(...args:Parameters<typeof schedulerGrant>) {
+ return !!await schedulerGrant(...args);
 }
 export async function reminderRecord(id:string){await ensureAssetMaintenanceTables();if(!/^[0-9a-f-]{36}$/i.test(id))return null;const row=(await getDb().query('SELECT user_id FROM asset_maintenance_records WHERE id=$1::uuid',[id])).rows[0];return row?getAssetMaintenanceRecordById(row.user_id,id):null;}
 const escape=(v:string)=>v.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
@@ -91,7 +104,23 @@ export function maintenanceReminderEmail(r:AssetMaintenanceRecord,serial:string,
  return {subject,text,html};
 }
 export async function listMaintenanceReminderNotifications(userId:string){await ensureAssetMaintenanceTables();await ensureMaintenanceReminders();const owners=(await getDb().query('SELECT DISTINCT owner_id FROM maintenance_reminder_sources WHERE scheduler_id=$1',[userId])).rows.map(r=>r.owner_id);const user=(await getDb().query('SELECT id,email FROM "user" WHERE id=$1',[userId])).rows[0];if(!user)return [];
- const items=[];for(const owner of new Set([userId,...owners]))for(const r of await listAssetMaintenanceRecords(owner,{status:'upcoming'})){const stage=reminderStage(r);if(!stage||!await maintenanceAssetAvailable(owner,r.assetId))continue;const source=await maintenanceSource(r.id);if(owner!==userId&&(!source||!await schedulerPermission(source,user)))continue;const who=source?(await getDb().query('SELECT name,email FROM "user" WHERE id=$1',[source.scheduler_id])).rows[0]:null;items.push({id:`maintenance-reminder:${r.id}:${stage}`,category:'maintenance' as const,tone:'warning' as const,title:r.computedStatus==='overdue'?'Maintenance overdue':stage==='soon'?'Maintenance due soon':'Maintenance due now',body:`${r.estimatedUsage != null ? 'Based on estimated usage. Confirm the actual reading. ' : ''}${r.assetTitle}: ${maintenanceTaskTitle(r)}. ${maintenanceDueLabel(r)}.${who?` Scheduled by ${who.name||who.email}.`:''}`,href:reminderHref(r.id),createdAtIso:r.updatedAtIso,assetId:r.assetId,actionRequired:true});}return items;}
+ const items=[];
+ for(const owner of new Set([userId,...owners]))for(const r of await listAssetMaintenanceRecords(owner,{status:'upcoming'})){
+   const stage=reminderStage(r);
+   if(!stage||!await maintenanceAssetAvailable(owner,r.assetId))continue;
+   const source=await maintenanceSource(r.id);
+   const grant=owner===userId ? {permissionSelection:undefined} : source && await schedulerGrant(source,user);
+   if(!grant)continue;
+   const showUsage=canView(grant.permissionSelection,'usage');
+   const who=source?(await getDb().query('SELECT name,email FROM "user" WHERE id=$1',[source.scheduler_id])).rows[0]:null;
+   const due=r.triggerType==='date'||showUsage ? ` ${maintenanceDueLabel(r)}.` : '';
+   items.push({id:`maintenance-reminder:${r.id}:${stage}`,category:'maintenance' as const,tone:'warning' as const,
+     title:r.computedStatus==='overdue'?'Maintenance overdue':stage==='soon'?'Maintenance due soon':'Maintenance due now',
+     body:`${showUsage&&r.estimatedUsage != null ? 'Based on estimated usage. Confirm the actual reading. ' : ''}${r.assetTitle}: ${maintenanceTaskTitle(r)}.${due}${who?` Scheduled by ${who.name||who.email}.`:''}`,
+     href:reminderHref(r.id),createdAtIso:r.updatedAtIso,assetId:r.assetId,actionRequired:true});
+ }
+ return items;
+}
 export const MAINTENANCE_TEST_EMAIL='kallageldenhuys@gmail.com';
 export function maintenanceReminderTestEnabled(){
  return process.env.MAINTENANCE_REMINDER_TEST_MODE==='true'&&Number.isFinite(Date.parse(process.env.MAINTENANCE_REMINDER_TEST_SINCE||''));

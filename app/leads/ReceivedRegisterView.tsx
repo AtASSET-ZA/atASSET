@@ -7,6 +7,7 @@ import {listAssetLeadsForUser} from '../../lib/partner-access';
 import {getAccountProfile} from '../../lib/account-profile';
 import {sharedRegisterGroups} from '../../lib/shared-register-groups';
 import {unsharedBusinessDetails} from '../../lib/register-paperwork';
+import {canView} from '../../lib/asset-permissions';
 import AssetShareView, {prepareAssetShare, resolveAssetShare} from '../asset-share/[token]/AssetShareView';
 import LeadsClient from './leads-client';
 import SharedRegisterWorkspace from '../../components/asset-register/SharedRegisterWorkspace';
@@ -40,7 +41,9 @@ export default async function ReceivedRegisterView({viewer,owner,ids,presented}:
         !unsharedBusinessDetails(resolved.viewer.recipientProfile,'Financier')) {
       const selected=new Set(visibleIds);
       for (const asset of resolved.lead.share.assets) {
-        if (asset.assetId && selected.has(asset.assetId)) financeValues.set(asset.assetId,asset.valueExVat);
+        if (asset.assetId && selected.has(asset.assetId)) {
+          financeValues.set(asset.assetId,canView(resolved.lead.details.permissionSelection,'collateral') ? asset.valueExVat : null);
+        }
       }
     }
     if (resolved?.lead.ownerId===owner && resolved.viewer.user?.id===viewer.id &&
@@ -51,7 +54,9 @@ export default async function ReceivedRegisterView({viewer,owner,ids,presented}:
         label:shared.map(a=>a.title).join(' · ')});
     }
     const prepared = await prepareAssetShare({inline:true, embedded:true, params:{token}, visibleIds, resolved});
-    prepared.registrations?.forEach((number,id) => licenceRegistrations.set(id,number));
+    if (canView(resolved?.lead.details?.permissionSelection,'registration')) {
+      prepared.registrations?.forEach((number,id) => licenceRegistrations.set(id,number));
+    }
     sources.set(token,prepared.content);
   }));
   const openedLinks=[...linkIds.keys()].filter(token=>Boolean(sources.get(token)));

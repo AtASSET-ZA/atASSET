@@ -37,7 +37,8 @@ function DealerService({dealer}:{dealer:DealerHeader}) {
   </div>;
 }
 
-export default function FinanceCardHeader({expanded, title,classification,status,position,value,followUp,actions,register,view,included,onToggle,amounts,headline,insurance,accounting,dealer}: {
+export default function FinanceCardHeader({expanded, title,classification,status,position,value,followUp,actions,register,view,included,onToggle,amounts,headline,insurance,accounting,dealer,hideValue}: {
+  hideValue?:boolean;
   dealer?:DealerHeader;
   accounting?:{amount:string; caption:string; edit?:{label:string;onClick:(button:HTMLButtonElement)=>void}};
   insurance?:import('../../lib/shared-insurance-card').InsuranceCard;
@@ -69,7 +70,7 @@ export default function FinanceCardHeader({expanded, title,classification,status
         {expanded && paidOff && <p>{paidOff}</p>}
         {expanded && followUp && <p>{followUp}</p>}
       </div>
-      {dealer && !expanded ? <DealerService dealer={dealer}/> : dealer ? (value!=null || dealer.onOpen ? <SharedCardValue finance register value={value} included={included} onToggle={onToggle}
+      {dealer && !expanded ? <DealerService dealer={dealer}/> : hideValue ? null : dealer ? (value!=null || dealer.onOpen ? <SharedCardValue finance register value={value} included={included} onToggle={onToggle}
         label={dealer.label} onOpen={dealer.onOpen} emptyValue="Add value"/> : dealer.allowVat && <CardVatToggle included={included} onToggle={onToggle} showBasis/>)
         : accounting ? <SharedCardValue finance register value={null} included={included} onToggle={onToggle}
         label={accounting.caption} recorded={accounting}/>

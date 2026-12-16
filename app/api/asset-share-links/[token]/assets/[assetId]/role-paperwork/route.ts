@@ -1,3 +1,5 @@
+import {allowedPaperworkField,sharedRepaymentFields} from '../../../../../../../lib/paperwork-permissions';
+import {canView} from '../../../../../../../lib/asset-permissions';
 import {sharesFinanceNote} from '../../../../../../../lib/financier-permissions';
 import {coverTerms} from '../../../../../../../lib/insurance-cover-terms';
 import {siteContextKeys} from '../../../../../../../lib/asset-site';
@@ -16,15 +18,16 @@ async function handle(request:NextRequest,{params}:Context) {
   try{
     if(request.method!=='GET')requireBusinessOrigin(request);
     const action=request.nextUrl.searchParams.get('action') || '';
-    const {owner,user,section,lock,lead}=await registerShareAccess(params.token,params.assetId,action);
+    const {owner,user,section,lock,lead}=await registerShareAccess(params.token,params.assetId,action,true);
     if(!section)return new Response(null,{status:403});
+    const selection=lead?.details?.permissionSelection;
     const showFigures=section!=='finance' || lead?.details?.includeFinanceFigures!==false;
     const showNote=section!=='finance' || sharesFinanceNote(lead.details ?? {});
-    const fieldVisible=(key:string)=>(showFigures || !financeFigureField(key)) && (showNote || key!=='financeNote');
+    const fieldVisible=(key:string)=>allowedPaperworkField(selection,section,key) && (showFigures || !financeFigureField(key)) && (showNote || key!=='financeNote');
     const board = section==='accounting' && action==='accountingPaperwork';
     const fullFinance=section==='finance' && lead.details?.assetLinkAccess==='allow-updating';
     const release=section==='finance' && action==='security' && lead.details?.roleActions?.includes('release')
-      ? await registerShareAccess(params.token,params.assetId,'release') : undefined;
+      ? await registerShareAccess(params.token,params.assetId,'release',true) : undefined;
     const extras=release ? ['released'] : fullFinance && action==='agreementDetails' ? ['financeType'] : [];
     const keys=(board ? accountingEditFields(lead.details?.roleActions) : actionFields(section,action)).concat(extras).filter(fieldVisible);
     const date=request.nextUrl.searchParams.get('bookDate');
@@ -32,7 +35,7 @@ async function handle(request:NextRequest,{params}:Context) {
       if(section!=='accounting' || !keys.includes('bookDate')) return new Response(null,{status:403});
       const {answers}=await readPaperwork(owner,params.assetId,section);
       const figures=await bookFiguresOnDate(owner,params.assetId,date);
-      const visible=bookFields.filter(field=>visibleQuestion(field,answers));
+      const visible=bookFields.filter(field=>keys.includes(field.key) && visibleQuestion(field,answers));
       return NextResponse.json({figures:figures && visible.length ? Object.fromEntries(visible.map(f=>[f.key,figures[f.key]])) : null},
         {headers:{'Cache-Control':'private, no-store'}});
     }
@@ -40,6 +43,8 @@ async function handle(request:NextRequest,{params}:Context) {
     async function projectedRecord(scope:NonNullable<typeof section>) {
       const value=await readPaperwork(owner,params.assetId,scope);
       const readOnlyKeys = scope === 'accounting' && action === 'classify' ? ['specialistTreatment'] : scope === 'insurance' ? ['coverProfile','siteProfile','siteAllowsNoBase',...(keys.includes('usualLocation') && value.answers.insuranceStatus === 'Insured' ? siteContextKeys : [])] : scope === 'finance' ? ['financeStatus','sharedFacility','pledged'] : [];
+      if (selection && scope==='insurance') readOnlyKeys.push('insuranceStatus','listing','cover','agriculturalMotorLevel');
+      if (selection && scope==='license') readOnlyKeys.push('licenseStatus');
       if (scope==='finance' && action==='statement' && value.answers.financeStatus==='Financed' && value.answers.sharedFacility!=='Yes')
         readOnlyKeys.push('agreementStart');
       if (scope==='accounting' && action==='books' && usesStraightLine(value.answers) && lead?.details?.roleActions?.includes('classify') &&
@@ -54,17 +59,37 @@ async function handle(request:NextRequest,{params}:Context) {
         if(keys.includes('treatment'))readOnlyKeys.push('specialistTreatment');
       }
       const fields=[...paperworkFields[scope].flat(),...bookFields];
-      const answers=Object.fromEntries(Object.entries(value.answers).filter(([key])=>(key!=='financeType' && keys.includes(key) && ((scope==='license' && key!=='licenseNote') || visibleQuestion(fields.find(field=>field.key===key)!,value.answers)) && (scope!=='finance' || (fullFinance && action==='confirmStatus' && value.answers.sharedFacility!=='Yes') || financeQuestionApplies(key,value.answers.financeStatus,value.answers.sharedFacility==='Yes',value.answers)) || readOnlyKeys.includes(key) || (action==='books' && key==='treatment')) && !(value.answers.sharedFacility==='Yes' && key==='financeCurrentOutstandingExVat') && !(value.answers.listing==='Under a group' && key==='insuredValueExVat')));
+      const current=value.answers;
+      const applies=(key:string)=>visibleQuestion(fields.find(field=>field.key===key)!,current);
+      // Resolve dependencies on the server if a controlling field is private.
+      const allowedFields=keys.filter(key=>{
+        if(!selection) return true;
+        if(scope==='insurance' && !canView(selection,'policy') || scope==='license' && !canView(selection,'licence')) return applies(key);
+        if(scope==='finance' && !canView(selection,'agreement')) return financeQuestionApplies(key,current.financeStatus,current.sharedFacility==='Yes');
+        if(scope==='accounting' && !canView(selection,'classification')) {
+          if(['depreciates','bookDate','carrying','carryingVat'].includes(key)) return applies(key);
+          if(['accumulated','accumulatedVat'].includes(key)) return applies('depreciates') && applies('bookDate');
+        }
+        return true;
+      });
+      const answers=Object.fromEntries(Object.entries(current).filter(([key])=>{
+        if(!allowedPaperworkField(selection,scope,key,'view')) return false;
+        if(current.sharedFacility==='Yes' && key==='financeCurrentOutstandingExVat' || current.listing==='Under a group' && key==='insuredValueExVat') return false;
+        if(readOnlyKeys.includes(key) || action==='books' && key==='treatment') return true;
+        if(!allowedFields.includes(key)) return false;
+        if(key==='financeType' || scope==='license' && key!=='licenseNote') return true;
+        return applies(key) && (scope!=='finance' || fullFinance && action==='confirmStatus' && current.sharedFacility!=='Yes'
+          || financeQuestionApplies(key,current.financeStatus,current.sharedFacility==='Yes',current));
+      }));
       if (scope==='insurance' && answers.coverTerms) {
         const terms=coverTerms(answers.coverTerms);
         answers.coverTerms=JSON.stringify(terms.filter(term=>term.scope!=='Group'));
         answers.ownerManagedCovers=JSON.stringify(terms.filter(term=>term.scope==='Group').map(term=>term.cover));
       }
-      if (keys.includes('financeType')) answers.financeType=value.answers.financeType;
       const repayments=fullFinance && showFigures && value.answers.financeStatus==='Financed' && value.answers.sharedFacility!=='Yes' &&
         ['agreementDetails','agreementTerms'].includes(action) && lead.details?.roleActions?.includes('agreementTerms')
-        ? await (await import('../../../../../../../lib/finance-repayments-db')).readSharedRepayments(owner,params.assetId,{actor:user.id,lock}) : undefined;
-      return NextResponse.json({...value,answers,repayments,...(scope==='insurance' && value.answers.scheduleEntryId ? {linkedSchedule:true} : {}),...((scope==='finance' || scope==='accounting') ? {allowedFields:keys} : {})},{headers:{'Cache-Control':'private, no-store'}});
+        ? sharedRepaymentFields(await (await import('../../../../../../../lib/finance-repayments-db')).readSharedRepayments(owner,params.assetId,{actor:user.id,lock}),selection) : undefined;
+      return NextResponse.json({...value,answers,repayments,...(scope==='insurance' && canView(selection,'policy') && value.answers.scheduleEntryId ? {linkedSchedule:true} : {}),...((selection || scope==='finance' || scope==='accounting') ? {allowedFields} : {})},{headers:{'Cache-Control':'private, no-store'}});
     }
     if(request.method==='GET')return await projectedRecord(section);
     const body=await request.json();
@@ -76,7 +101,7 @@ async function handle(request:NextRequest,{params}:Context) {
     if(expected!==undefined && (!expected || typeof expected!=='object' || Object.keys(answers).some(key=>typeof expected[key]!=='string')))
       return new Response(null,{status:400});
     const checkAccess:typeof lock=release ? async (db,ids)=>{await lock(db,ids);await release.lock(db,ids);} : lock;
-    const version=await savePaperwork(owner,params.assetId,user.id,section,answers,body.version,checkAccess,action,expected,undefined,undefined,undefined,lock,fullFinance);
+    const version=await savePaperwork(owner,params.assetId,user.id,section,answers,body.version,checkAccess,action,expected,undefined,undefined,undefined,lock,fullFinance,selection);
     // Dependent answers can change on save. Return the same scoped view as a fresh read.
     if(section==='finance' || section==='accounting' || (section==='license' && action==='licence'))return await projectedRecord(section);
     return NextResponse.json({version});

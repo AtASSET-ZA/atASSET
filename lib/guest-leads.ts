@@ -1,4 +1,5 @@
-import { assetLinkGrant, isAssetLinkAccess, type AssetLinkAccess } from './asset-link-access';
+import { canView, type PermissionSelection } from './asset-permissions';
+import { assetLinkGrant, selectedAssetLinkGrant, isAssetLinkAccess, type AssetLinkAccess } from './asset-link-access';
 import {currentSourceAssets} from './received-grants';
 import {collateralPermissions,financierActions,sharesFinanceNote} from './financier-permissions';
 import { licenceShareActions, parseLicenceDocumentIds, specialistActions, audiences, type Audience } from './register-paperwork';
@@ -15,10 +16,10 @@ import { assetShareSnapshot,parseShareAssetIds } from './asset-share-snapshot';
 import { shareLifecycleSql, shareSelection, readPublicAssetShare, liveShareOwnershipSql, originalReportAssetsLiveSql, hashAssetSharePassword, assetSharePasswordIsUnlocked } from './asset-share-links';
 import { getServerSession } from './auth-session';
 import { getAssetRegisterAccountAccess } from './asset-register-account-access';
-export type LeadDetails={accountingFileAccess?:boolean;insuranceFileAccess?:boolean;includeInsuranceAssetValue?:boolean;assetLinkAccess?:AssetLinkAccess;hasOpeningMessage?:boolean;audience?:Audience;registerName?:string;roleActions?:string[];documentIds?:string[];includeGroupFigures?:boolean;includeFinanceFigures?:boolean;financeSharingVersion?:number;downloadReports?:boolean;accessMode?:'owner-approval'|'signed-in';recipientUserId?:string;permissions?:ExternalSharePermissions;recipientName:string;recipientEmail:string;recipientWhatsApp?:string;allowSubmissions?:boolean;request:string;replyName:string;replyEmail:string;replyPhone:string;allowReply:boolean};
+export type LeadDetails={permissionSelection?:PermissionSelection;accountingFileAccess?:boolean;insuranceFileAccess?:boolean;includeInsuranceAssetValue?:boolean;assetLinkAccess?:AssetLinkAccess;hasOpeningMessage?:boolean;audience?:Audience;registerName?:string;roleActions?:string[];documentIds?:string[];includeGroupFigures?:boolean;includeFinanceFigures?:boolean;financeSharingVersion?:number;downloadReports?:boolean;accessMode?:'owner-approval'|'signed-in';recipientUserId?:string;permissions?:ExternalSharePermissions;recipientName:string;recipientEmail:string;recipientWhatsApp?:string;allowSubmissions?:boolean;request:string;replyName:string;replyEmail:string;replyPhone:string;allowReply:boolean};
 // Recheck the original disclosure before forwarding cached finance figures or photos.
 export function financeExportVersion(details:LeadDetails, photos:string[]) {
-  return createHash('sha256').update(JSON.stringify([details.includeFinanceFigures!==false,
+  return createHash('sha256').update(JSON.stringify([details.permissionSelection,details.includeFinanceFigures!==false,
     details.includeGroupFigures===true,sharesFinanceNote(details),details.documentIds ?? (details.roleActions?.includes('viewDocuments') ? 'all' : []),photos,...collateralPermissions.filter(key=>details.roleActions?.includes(key))])).digest('hex');
 }
 
@@ -28,9 +29,15 @@ export function validateLeadDetails(input:Record<string,unknown>):LeadDetails{
  const ownerApproval=input.accessMode==='owner-approval'||input.accessMode==='signed-in';
  const audience = audiences.find(value=>value===input.audience);
  if(input.audience && !audience) throw Error('Invalid share audience.');
+ if (input.permissionSelection!==undefined && !isAssetLinkAccess(input.assetLinkAccess)) throw Error('Choose a link access option.');
+ const selected=input.permissionSelection!==undefined && isAssetLinkAccess(input.assetLinkAccess)
+   ? selectedAssetLinkGrant(audience,input.assetLinkAccess,input.permissionSelection) : undefined;
  if (input.assetLinkAccess !== undefined) {
    if (!isAssetLinkAccess(input.assetLinkAccess) || input.accessMode !== 'signed-in') throw Error('Choose a valid asset link access option.');
-   input = {...input, ...assetLinkGrant(audience,input.assetLinkAccess),
+   input = selected ? {...input,...selected,
+     documentIds:canView(selected.permissionSelection,'documents') ? input.documentIds ?? [] : [],
+     includeInsuranceAssetValue:canView(selected.permissionSelection,'insured') && input.includeInsuranceAssetValue===true,
+   } : {...input, ...assetLinkGrant(audience,input.assetLinkAccess),
      ...((audience==='Insurer' || audience==='Accountant') && input.documentIds!==undefined ? {documentIds:input.documentIds} : {})};
  }
  const allowedActions = audience ? specialistActions[audience] ?? {upload:'Upload documents'} : {};
@@ -38,7 +45,7 @@ export function validateLeadDetails(input:Record<string,unknown>):LeadDetails{
  if(audience==='Financier' && input.financeSharingVersion===2 && requested.includes('viewDocuments'))
    throw Error('Choose the finance documents to share.');
  const financeActions = audience==='Financier' ? financierActions({roleActions:requested, financeSharingVersion:input.financeSharingVersion===2 ? 2 : undefined, includeFinanceFigures:input.includeFinanceFigures===true || requested.includes('balance')}) : [];
- const roleActions = audience==='Financier' ? financeActions.filter(key=>Object.hasOwn(allowedActions,key)) : audience==='Licence renewal partner' ? licenceShareActions(input.roleActions) : Array.isArray(input.roleActions) ? Object.keys(allowedActions).filter(key=>(input.roleActions as unknown[]).includes(key)) : [];
+ const roleActions = selected ? selected.roleActions : audience==='Financier' ? financeActions.filter(key=>Object.hasOwn(allowedActions,key)) : audience==='Licence renewal partner' ? licenceShareActions(input.roleActions) : Array.isArray(input.roleActions) ? Object.keys(allowedActions).filter(key=>(input.roleActions as unknown[]).includes(key)) : [];
  if(audience==='Financier' && input.includeFinanceFigures===false && roleActions.includes('statement'))
    throw Error('Enable finance figures to record a statement balance.');
  const registerName=typeof input.registerName==='string' ? input.registerName.trim().slice(0,200) : '';
@@ -46,7 +53,7 @@ export function validateLeadDetails(input:Record<string,unknown>):LeadDetails{
    ? {documentIds:parseLicenceDocumentIds(input.documentIds,audience==='Insurer')} : {};
  const accountingFileAccess=audience==='Accountant' && isAssetLinkAccess(input.assetLinkAccess)
    && selectedDocuments.documentIds?.length && input.accountingFileAccess===true;
- const details={...(accountingFileAccess ? {accountingFileAccess:true} : {}),...(audience==='Insurer' && selectedDocuments.documentIds?.length && input.insuranceFileAccess===true ? {insuranceFileAccess:true} : {}),...(audience==='Insurer' && input.includeInsuranceAssetValue===true ? {includeInsuranceAssetValue:true} : {}),...(isAssetLinkAccess(input.assetLinkAccess) ? {assetLinkAccess:input.assetLinkAccess} : {}),...selectedDocuments,...(input.hasOpeningMessage===true ? {hasOpeningMessage:true} : {}),...(audience?{audience,...(registerName ? {registerName} : {}),roleActions,...(audience==='Financier' ? {financeSharingVersion:2,includeFinanceFigures:input.includeFinanceFigures===true || roleActions.includes('statement')} : {}),includeGroupFigures:input.includeGroupFigures===true,downloadReports:input.downloadReports===true}:{}),...(ownerApproval?{accessMode:input.accessMode as 'owner-approval'|'signed-in'}:{}),recipientName:businessText(input.recipientName),recipientEmail:businessText(input.recipientEmail)?businessEmail(input.recipientEmail):'',recipientWhatsApp:businessText(input.recipientWhatsApp).replace(/[\s()-]/g,''),allowSubmissions:input.allowSubmissions===true,request:String(input.request||'').trim(),replyName:businessText(input.replyName),replyEmail:businessEmail(input.replyEmail),replyPhone:businessText(input.replyPhone),allowReply:input.allowReply===true};
+ const details={...(selected ? {permissionSelection:selected.permissionSelection} : {}),...(accountingFileAccess ? {accountingFileAccess:true} : {}),...(audience==='Insurer' && selectedDocuments.documentIds?.length && input.insuranceFileAccess===true ? {insuranceFileAccess:true} : {}),...(audience==='Insurer' && input.includeInsuranceAssetValue===true ? {includeInsuranceAssetValue:true} : {}),...(isAssetLinkAccess(input.assetLinkAccess) ? {assetLinkAccess:input.assetLinkAccess} : {}),...selectedDocuments,...(input.hasOpeningMessage===true ? {hasOpeningMessage:true} : {}),...(audience?{audience,...(registerName ? {registerName} : {}),roleActions,...(audience==='Financier' ? {financeSharingVersion:2,includeFinanceFigures:input.includeFinanceFigures===true || roleActions.includes('statement')} : {}),includeGroupFigures:input.includeGroupFigures===true,downloadReports:input.downloadReports===true}:{}),...(ownerApproval?{accessMode:input.accessMode as 'owner-approval'|'signed-in'}:{}),recipientName:businessText(input.recipientName),recipientEmail:businessText(input.recipientEmail)?businessEmail(input.recipientEmail):'',recipientWhatsApp:businessText(input.recipientWhatsApp).replace(/[\s()-]/g,''),allowSubmissions:input.allowSubmissions===true,request:String(input.request||'').trim(),replyName:businessText(input.replyName),replyEmail:businessEmail(input.replyEmail),replyPhone:businessText(input.replyPhone),allowReply:input.allowReply===true};
  if(!details.request||details.request.length>3000||!details.replyName||details.replyName.length>150||details.recipientName.length>200||details.replyPhone.length>40)throw new Error('Enter your request, name and valid contact details.');
  if(!ownerApproval&&!details.recipientEmail&&!details.recipientWhatsApp)throw new Error('Enter a recipient email or confirmed WhatsApp number.');
  if(details.recipientWhatsApp&&!/^\+[1-9]\d{7,14}$/.test(details.recipientWhatsApp))throw new Error('Enter the confirmed WhatsApp number with country code, for example +27821234567.');
@@ -71,7 +78,8 @@ export async function createGuestLead(ownerId:string,idsInput:unknown,includePho
  const ids=parseShareAssetIds(idsInput),safe=validateLeadDetails(details);
  if(recipientId)safe.recipientUserId=recipientId;
  if(safe.audience && !['Owner','Dealer'].includes(safe.audience) && reports.length) throw Error('Use the audience register report.');
- if(safe.permissions?.allReports) includePhotos=true;
+ if(safe.permissionSelection) includePhotos=includePhotos && canView(safe.permissionSelection,'photos');
+ else if(safe.permissions?.allReports) includePhotos=true;
  if(safe.permissions && reports.length && !safe.permissions.reports)throw new Error('Enable Reports before attaching reports.');
  if(safe.permissions?.reports && !safe.permissions.allReports && !reports.length)throw new Error('Choose at least one report or switch Reports off.');
  if(reports.length&&!safe.recipientEmail&&!['owner-approval','signed-in'].includes(safe.accessMode || ''))throw new Error('Enter the recipient email to restrict report access to their verified account.');
@@ -130,7 +138,7 @@ export async function readLeadPage(token:string){
    ? await currentSourceAssets(viewer.user,row.user_id,token,originalIds) : originalIds;
  const superseded=ids.length!==originalIds.length;
  const share=superseded ? {...original,assets:original.assets.filter(a=>ids.includes(a.assetId || ''))} : original;
- const reports=row.lead_details && !superseded ? (await getDb().query<LeadReport>(`SELECT r.id,r.label FROM asset_share_reports r JOIN asset_share_links s ON s.token=r.token WHERE r.token=$1 AND ${originalReportAssetsLiveSql()} ORDER BY r.label,r.id`,[token])).rows : [];
+ const reports=row.lead_details && !row.lead_details.permissionSelection && !superseded ? (await getDb().query<LeadReport>(`SELECT r.id,r.label FROM asset_share_reports r JOIN asset_share_links s ON s.token=r.token WHERE r.token=$1 AND ${originalReportAssetsLiveSql()} ORDER BY r.label,r.id`,[token])).rows : [];
  const details = row.lead_details as LeadDetails | null;
  if (details?.permissions?.history) details.permissions={...details.permissions,history:false};
  if (details?.roleActions?.includes('history')) details.roleActions=details.roleActions.filter(action=>action!=='history');
@@ -138,7 +146,7 @@ export async function readLeadPage(token:string){
    details.roleActions=financierActions(details);
    details.financeSharingVersion=2;
  }
- if (details?.audience === 'Licence renewal partner') details.roleActions = licenceShareActions(details.roleActions);
+ if (details?.audience === 'Licence renewal partner' && !details.permissionSelection) details.roleActions = licenceShareActions(details.roleActions);
  return {token,share,details,reports,disposed:row.disposed === true,ownerId:row.user_id as string,originalIds,indexAssetIds:row.asset_ids as string[],superseded};
 }
 export async function resolveLeadAccess(ownerId:string,recipientEmail:string):Promise<LeadAccess>{

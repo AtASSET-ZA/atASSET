@@ -20,7 +20,10 @@ export async function sharedAssetDocuments(request:NextRequest,target:Contributi
   if(request.method!=='GET')requireBusinessOrigin(request);
   const roleLead='token' in target ? await readLeadPage(target.token) : null;
   const role=roleLead?.details?.audience;
-  const roleScope=role && 'token' in target ? await registerShareAccess(target.token,target.assetId,request.method==='GET'?'files':'upload') : undefined;
+  const roleScope=role && 'token' in target ? await registerShareAccess(target.token,target.assetId,request.method==='GET'?'files':'upload',request.method!=='GET') : undefined;
+  const selection=roleScope?.lead.details?.permissionSelection;
+  if(selection && (!selection.view.includes('documents') || (request.method!=='GET' && !selection.update.includes('documents'))))
+    throw new ExternalLeadAccessError('Document permission required.',403);
   const scope=roleScope && 'token' in target ? {ownerId:roleScope.owner,user:roleScope.user,token:target.token,assetId:target.assetId,lock:roleScope.lock} : await contributionScope(target,request.method === 'GET' ? 'updateDetails' : 'addDocuments');
   if(request.method==='GET') {
    const fileId=request.nextUrl.searchParams.get('id');

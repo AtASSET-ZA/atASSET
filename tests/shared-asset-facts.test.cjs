@@ -33,6 +33,9 @@ test('specialist share cards omit empty identity rows and preserve recorded zero
   const exports = {};
   const dependencies = {
     react: React, 'react/jsx-runtime': require('react/jsx-runtime'),
+    '../lib/paperwork-permissions':require('./helpers/load-ts.cjs')('lib/paperwork-permissions.ts'),
+    '../lib/asset-permissions':require('./helpers/load-ts.cjs')('lib/asset-permissions.ts'),
+    '../lib/accountant-card':require('./helpers/load-ts.cjs')('lib/accountant-card.ts'),
     '../lib/shared-insurance-card':require('./helpers/load-ts.cjs')('lib/shared-insurance-card.ts'),
     '../lib/finance-summary':require('./helpers/load-ts.cjs')('lib/finance-summary.ts'),
     '../lib/financier-permissions':require('./helpers/load-ts.cjs')('lib/financier-permissions.ts'),

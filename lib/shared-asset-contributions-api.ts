@@ -41,6 +41,8 @@ export async function readSharedCostAsset(target:ContributionTarget) {
     const scope=await contributionScope(target,'addCosts');
     const asset=await getAssetRegisterItemById(scope.ownerId,scope.assetId);
     if(!asset)throw new ExternalLeadAccessError('This asset is no longer available.',404);
-    return businessJson({ok:true,asset:mapMyInvoiceAssetOption(asset)});
+    const option=mapMyInvoiceAssetOption(asset);
+    return businessJson({ok:true,asset:scope.permissionSelection
+      ? (await import('./shared-operational-fields')).scopedOperationalFields(option,scope.permissionSelection) : option});
   }catch(error){return error instanceof ExternalLeadAccessError?businessJson({error:error.message},error.status):businessError(error);}
 }

@@ -1,0 +1,225 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const load=require('./helpers/load-ts.cjs');
+const {selectedAssetLinkGrant}=load('lib/asset-link-access.ts');
+const {partnerSummary}=load('lib/partner-summary.ts');
+
+const id='aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+const date='2099-01-15';
+const asset={
+  id,title:'Tractor',brandName:'Brand',modelName:'Model',kind:'tractor',yearModel:2024,
+  serialNumber:'SERIAL-123',condition:'good',hours:435,isFinanced:true,
+  specsJson:{
+    insuranceStatus:'yes',insuranceInsurerName:'Private insurer',insurancePolicyNumber:'POL-1',insuranceRenewalDate:'2099-01-20',
+    financeStatus:'yes',financeType:'asset_specific',financeOriginalAmountExVat:222000,financeCurrentOutstandingExVat:888.23,
+    financeReferenceNumber:'REF-18',financierName:'Private Bank',valuationLastUpdatedAt:'2099-01-10',
+    registeredOwner:'Private owner',engineNumber:'ENG-1',licenseStatus:'yes',licenseRenewalDate:'2099-01-27',
+  },
+  insuredValueExVat:10000,lastKnownLocationText:'Zone 4',isLicensed:true,licenseRegistrationNumber:'REG-1',
+  value:222100,replacementPriceExVat:400000,photos:[],
+};
+const paperwork={
+  insurance:{listing:'Individually',scheduledAmount:'10000',vatBasis:'Excluding VAT',cover:'Fire',excess:'10',
+    assetPremium:'123.45',assetPremiumPeriod:'Monthly',usualLocation:'Private shed'},
+  finance:{agreementStart:'2098-01-01',agreementEnd:'2099-01-30',balanceDate:'2099-01-10',pledged:'Yes',securityHolder:'Private lender'},
+  accounting:{treatment:'Fixed asset',assetClass:'Machinery',acquisitionDate:'2098-01-01',acquisitionCost:'150000',
+    supplier:'Private supplier',depreciates:'Yes',disposition:'Disposed',disposalDate:'2099-01-12',proceeds:'4321'},
+  license:{titleholder:'Private titleholder',type:'Special licence'},
+};
+const fixtures=new Map();
+const db={query:async(sql,args)=>({rows:
+  sql.includes('asset_paperwork_revisions') ? Object.entries(fixtures.get(args[0]).answers).map(([section,answers])=>({asset_id:id,section,answers})) :
+  sql.includes('insurance_policy_premium_history') ? args[1].map(key=>({key,amount:'1999',period:'Annual'})) :
+  sql.includes('insurance_group_limit_history') ? JSON.parse(args[1]).map(scope=>({scope,amount:'54321'})) :
+  sql.includes('asset_accounting_value_snapshots') ? [{asset_id:id,amount:'1555',day:date,depreciation:'167',carrying_vat_basis:'Excluding VAT'}] : []})};
+const {buildAudienceReport}=load('lib/register-audience-data.ts',{
+  './db':{getDb:()=>db},
+  './asset-registers':{},
+  './asset-register-db':{getAssetRegisterItemsByRefs:async refs=>refs.map(ref=>fixtures.get(ref.userId).item)},
+  './accounting-collaboration':{listFinanceAgreements:async owner=>fixtures.get(owner).facilities},
+  './register-share-documents':{eligibleShareDocuments:async()=>[{assetId:id,id:'doc',title:'Confidential attachment'}]},
+  './asset-maintenance':{dealerServiceFacts:async()=>new Map(),attachUpcomingMaintenanceAlertsToAssets:async(_,assets)=>assets.map(asset=>({...asset,maintenanceAlerts:[]}))},
+  './asset-issue-notes':{attachOpenIssueNoteStatusToAssets:async assets=>assets.map(asset=>({...asset,issueNoteStatuses:[]}))},
+});
+function makeReport(item=asset,answers=paperwork,facilities=[]) {
+  const owner='owner-'+fixtures.size;
+  fixtures.set(owner,{item,answers,facilities});
+  return (audience,view,overrides={})=>buildAudienceReport(owner,[id],audience,date,{
+    token:'share',...selectedAssetLinkGrant(audience,'allow-updating',{view,update:[]}),documentIds:['doc'],includeCardDetails:true,
+    sharedValues:[{assetId:id,valueExVat:100000,replacementPriceExVat:400000}],...overrides,
+  });
+}
+const report=makeReport();
+
+test('insurance scope applies to premiums, policy identity, insured values, review dates and summaries',async()=>{
+  const policy=await report('Insurer',['policy']);
+  assert.equal(policy.rows[0].Policy,'POL-1');
+  assert.ok(policy.summary.some(r=>r.Action==='Policy renewal'));
+  assert.doesNotMatch(JSON.stringify(policy),/123\.45|1999|10000|400000|Zone 4|Private shed|Excess|SERIAL-123|Private owner|Confidential attachment/);
+  const insured=await report('Insurer',['insured']);
+  assert.equal(insured.rows[0]['Individual sum insured excl. VAT'],10000);
+  assert.ok(insured.summary.some(r=>r.Metric==='Individual sums insured excl. VAT'));
+  assert.doesNotMatch(JSON.stringify(insured),/Private insurer|POL-1|renewal|2099-01-20|Premium|Asset valuation|123\.45|1999/);
+  const valuation=await report('Insurer',['insured'],{includeInsuranceAssetValue:true});
+  assert.equal(valuation.rows[0]['Asset valuation excl. VAT'],100000);
+  const premium=await report('Insurer',['premiums']);
+  assert.equal(premium.rows[0]['Total policy premium'],'1999');
+  assert.equal(premium.rows[0]['Premium for this asset'],'123.45');
+  assert.ok(premium.summary.some(r=>r.Metric==='Whole policy premium · Tractor'));
+  assert.doesNotMatch(JSON.stringify(premium),/Private insurer|POL-1|2099-01-20|Fire|10000|Excess/);
+  const legacy=await report('Insurer',['premiums'],{permissionSelection:undefined});
+  assert.equal(legacy.rows[0].Policy,'POL-1');
+  assert.doesNotMatch(JSON.stringify(legacy),/1999|Whole policy premium/);
+});
+
+test('group limits and group premiums omit withheld policy references from summary labels',async()=>{
+  const grouped=makeReport(asset,{insurance:{...paperwork.insurance,listing:'Under a group',group:'Private group',groupPremium:'2345',groupPremiumPeriod:'Annual'}});
+  const insured=await grouped('Insurer',['insured']);
+  assert.equal(insured.rows[0]['Group limit'],'54321');
+  assert.ok(insured.summary.some(r=>r.Metric==='Group limit · Tractor'));
+  assert.doesNotMatch(JSON.stringify(insured),/Private group|Private insurer|POL-1|2345|1999/);
+  const premium=await grouped('Insurer',['premiums']);
+  assert.equal(premium.rows[0]['Shared group premium'],'2345');
+  assert.doesNotMatch(JSON.stringify(premium),/Private group|Private insurer|POL-1|54321/);
+});
+
+test('finance scope prevents hidden balances, agreement terms and collateral leaking through counts or ratios',async()=>{
+  const agreement=await report('Financier',['agreement']);
+  assert.equal(agreement.rows[0].Agreement,'REF-18');
+  assert.doesNotMatch(JSON.stringify(agreement),/888\.23|loan-to-value|Private lender|REG-1|100000|400000|Insured for/);
+  const balance=await report('Financier',['balance']);
+  assert.equal(balance.rows[0]['Outstanding balance excl. VAT'],888.23);
+  assert.doesNotMatch(JSON.stringify(balance),/Private Bank|REF-18|2099-01-30|Financed|loan-to-value|100000|Private lender/);
+  const collateral=await report('Financier',['collateral']);
+  assert.equal(collateral.rows[0]['Asset valuation excl. VAT'],100000);
+  assert.equal(collateral.rows[0]['Insurance status'],'Insured');
+  assert.doesNotMatch(JSON.stringify(collateral),/loan-to-value|888\.23|Private Bank|Private lender|POL-1/);
+  assert.equal((await report('Financier',['balance','collateral'])).rows[0]['Indicative loan-to-value %'],0.9);
+  const security=await report('Financier',['security']);
+  assert.equal(security.rows[0]['Security holder'],'Private lender');
+  assert.doesNotMatch(JSON.stringify(security),/888\.23|REG-1|100000|400000|Private Bank/);
+});
+
+test('facility balances do not disclose agreement names without agreement access',async()=>{
+  const grouped=makeReport({...asset,specsJson:{...asset.specsJson,financeType:'bulk_group'}},paperwork,[
+    {id:'f',agreementStatus:'active',agreementName:'Private facility',outstandingBalance:24680,latestBalanceDate:date,links:[{assetId:id}]},
+  ]);
+  const balance=await grouped('Financier',['balance']);
+  assert.equal(balance.facilitiesByAsset[id][0].balance,24680);
+  assert.doesNotMatch(JSON.stringify(balance),/Private facility|Private Bank|REF-18/);
+  assert.doesNotMatch(JSON.stringify(await grouped('Financier',['agreement'])),/24680/);
+});
+
+test('accounting totals and book values are independent of classification, purchase and disposal',async()=>{
+  const books=await report('Accountant',['books']);
+  assert.equal(books.rows[0]['Carrying amount'],'1555');
+  assert.doesNotMatch(JSON.stringify(books),/Machinery|Private supplier|150000|4321|Disposed|2099-01-12|undefined/);
+  const purchase=await report('Accountant',['purchase']);
+  assert.equal(purchase.rows[0].Supplier,'Private supplier');
+  assert.ok(purchase.summary.some(r=>r.Metric==='Acquisition cost excl. VAT'));
+  assert.doesNotMatch(JSON.stringify(purchase),/Machinery|1555|4321|Disposed|2099-01-12/);
+  const disposal=await report('Accountant',['disposal']);
+  assert.equal(disposal.rows[0]['Disposal proceeds'],'4321');
+  assert.doesNotMatch(JSON.stringify(disposal),/Private supplier|1555|Machinery/);
+});
+
+test('licence ownership, serial, registration and renewal are separate on cards and in exports',async()=>{
+  const role='Licence renewal partner';
+  const registration=await report(role,['registration']);
+  assert.equal(registration.rows[0].Registration,'REG-1');
+  assert.equal(registration.rows[0]['Engine number'],'ENG-1');
+  assert.doesNotMatch(JSON.stringify(registration),/Private owner|Private titleholder|2099-01-27|Special licence|SERIAL-123/);
+  assert.deepEqual(partnerSummary(role,registration.summary).highlights,[{label:'Assets',count:1}]);
+  const owner=await report(role,['ownership']);
+  assert.equal(owner.ownership[id].registeredOwner,'Private owner');
+  assert.equal(owner.rows[0].Titleholder,'Private titleholder');
+  assert.doesNotMatch(JSON.stringify(owner),/REG-1|ENG-1|2099-01-27|Special licence|SERIAL-123/);
+  const renewal=await report(role,['licence']);
+  assert.ok(renewal.summary.some(r=>r.Section==='Renewals'));
+  assert.doesNotMatch(JSON.stringify(renewal),/Private owner|Private titleholder|REG-1|ENG-1|SERIAL-123/);
+});
+
+test('supporting details are withheld across every audience even with selected file IDs and values',async()=>{
+  for(const audience of ['Accountant','Insurer','Financier','Licence renewal partner','Dealer']) {
+    const hidden=await report(audience,['photos']);
+    assert.doesNotMatch(JSON.stringify(hidden),/SERIAL-123|Private owner|ENG-1|REG-1|Zone 4|Private shed|Confidential attachment|100000|400000/);
+    const visible=await report(audience,['identity','location','documents']);
+    assert.equal(visible.rows[0]['Serial / VIN'],'SERIAL-123');
+    assert.equal(visible.rows[0][audience==='Insurer'?'Last known location':'Location'],'Zone 4');
+    assert.equal(visible.documents[0].title,'Confidential attachment');
+    assert.equal(visible.photoCategories,undefined);
+    if (['Accountant','Insurer','Financier'].includes(audience)) {
+      assert.equal(visible.ownership[id].registeredOwner,'Private owner');
+      assert.equal(visible.rows[0].Registration,'REG-1');
+    } else assert.equal(visible.rows[0].Registration,undefined);
+  }
+});
+
+test('a summary generated during a permission change is discarded before it is returned',async()=>{
+  const path='../../../../../lib/';
+  let view=['policy'];
+  const {POST}=load('app/api/asset-share-links/[token]/audience-report/route.ts',{
+    [path+'guest-leads']:{readLeadPage:async()=>({
+      ownerId:'owner',share:{assets:[{assetId:id}]},details:{audience:'Insurer',permissionSelection:{view,update:[]}},
+    })},
+    [path+'external-lead-access']:{externalLeadAccess:async()=>({access:'read-only'})},
+    [path+'trusted-request-origin']:{isTrustedRequestOrigin:()=>true},
+    [path+'register-audience-data']:{buildAudienceReport:async(owner,ids,role,date,scope)=>{
+      assert.deepEqual(scope.permissionSelection.view,['policy']);
+      view=['photos'];
+      return {summary:[{Renewal:'2099-01-20'}]};
+    }},
+    [path+'register-audience-export']:{},
+  });
+  const result=await POST({headers:new Headers(),nextUrl:new URL('https://example.test'),json:async()=>({date})},{params:{token:'test'}});
+  assert.equal(result.status,403);
+  assert.equal(await result.text(),'');
+});
+
+test('a group preview never includes unselected photos, and a change invalidates the previous PDF preview',async()=>{
+  const path='../../../lib/';
+  const token='a'.repeat(43);
+  let view=['licence'];
+  const audience='Licence renewal partner';
+  const {groupReport}=load('app/api/received-register/group-report.ts',{
+    [path+'db']:{},
+    [path+'guest-leads']:{readLeadPage:async()=>({
+      ownerId:'owner',details:{audience,downloadReports:true,permissionSelection:{view,update:[]}},
+      share:{umbrellaName:'Tractors',assets:[{assetId:id,photoUrls:['/confidential-photo']}]},
+    })},
+    [path+'external-lead-access']:{externalLeadAccess:async()=>({access:'active',user:{id:'recipient'}})},
+    [path+'trusted-request-origin']:{isTrustedRequestOrigin:()=>true},
+    [path+'register-audience-data']:{buildAudienceReport:async(owner,ids,role,date,scope)=>{
+      assert.deepEqual(scope.permissionSelection.view,view);
+      return {rows:[{Asset:'Tractor'}]};
+    }},
+    [path+'register-audience-export']:{audienceExport:async()=>{view=['licence'];return new Response('PDF');}},
+  });
+  const call=(action,version)=>groupReport({headers:new Headers(),nextUrl:new URL('https://example.test'),
+    json:async()=>({action,version,key:token,members:[{id,token}]})},audience);
+  const hidden=await (await call('preview')).json();
+  assert.deepEqual(hidden.entries[0].photos,[]);
+  view=['licence','photos'];
+  const shown=await (await call('preview')).json();
+  assert.deepEqual(shown.entries[0].photos,['/confidential-photo']);
+  assert.equal((await call('check',hidden.version)).status,409);
+  assert.equal((await call('pdf',shown.version)).status,409);
+});
+
+test('only documents selected by the owner or uploaded by this recipient can appear on scoped reports',async()=>{
+  const noFiles=await report('Financier',['documents'],{documentIds:undefined,roleActions:['viewDocuments']});
+  assert.deepEqual(noFiles.documents,[]);
+  assert.doesNotMatch(JSON.stringify(noFiles),/Confidential attachment/);
+  const dealer=await report('Dealer',['usage']);
+  assert.equal(dealer.rows[0].Condition,'good');
+  assert.doesNotMatch(JSON.stringify(dealer),/400000|222100|Private owner|Maintenance due/);
+});
+
+test('dynamic cover terms require both grants and future report columns stay private',()=>{
+  const {projectSharedRows}=load('lib/scoped-audience-report.ts');
+  const rows=[{Asset:'Tractor','Cover terms · Fire':'First loss','Group limit · Fire':'9999','Unclassified detail':'Private'}];
+  const project=view=>projectSharedRows(rows,'Insurer','insurance',{view,update:[]})[0];
+  assert.deepEqual(project(['policy']),{Asset:'Tractor'});
+  assert.deepEqual(project(['insured']),{Asset:'Tractor'});
+  assert.deepEqual(project(['policy','insured']),{Asset:'Tractor','Cover terms · Fire':'First loss','Group limit · Fire':'9999'});
+});

@@ -74,7 +74,21 @@ export async function HEAD(request: NextRequest, { params }: { params: { token: 
     const reports = request.nextUrl.searchParams.getAll('report');
     if (reports.some(id => !lead.reports.some(report => report.id === id))) return new NextResponse(null, {status:404});
     const { access, user, recipientProfile } = await externalLeadAccess(lead);
+    if (!['active', 'read-only', 'owner'].includes(access)) {
+        return new NextResponse(null, {status:403, headers:{'Cache-Control':'private, no-store'}});
+    }
     const details = lead.details;
+    // A recipient may still have an earlier card or export preview open after the
+    // owner changed the allowed fields without replacing the link.
+    const expectedView = details?.permissionSelection ? JSON.stringify(details.permissionSelection.view) : null;
+    if (request.nextUrl.searchParams.get('permissionView') !== expectedView) {
+        return new NextResponse(null,{status:409,headers:{'Cache-Control':'private, no-store'}});
+    }
+    const exportAudience = request.nextUrl.searchParams.get('exportAudience');
+    if (exportAudience !== null && (!user || !details?.downloadReports || exportAudience !== details.audience ||
+        unsharedBusinessDetails(recipientProfile,details.audience))) {
+        return new NextResponse(null,{status:403,headers:{'Cache-Control':'private, no-store'}});
+    }
     if (request.nextUrl.searchParams.has('accountingExport') && (!user || details?.audience!=='Accountant' || !details.downloadReports ||
         unsharedBusinessDetails(recipientProfile,details.audience))) return new NextResponse(null,{status:403});
     const financeVersion=request.nextUrl.searchParams.get('financeExport');
@@ -86,6 +100,5 @@ export async function HEAD(request: NextRequest, { params }: { params: { token: 
         (!user || details?.audience !== 'Licence renewal partner' || !details.downloadReports)) {
         return new NextResponse(null, {status:403, headers:{'Cache-Control':'private, no-store'}});
     }
-    const allowed = ['active', 'read-only', 'owner'].includes(access);
-    return new NextResponse(null, { status: allowed ? 204 : 403, headers: { 'Cache-Control': 'private, no-store' } });
+    return new NextResponse(null, { status: 204, headers: { 'Cache-Control': 'private, no-store' } });
 }

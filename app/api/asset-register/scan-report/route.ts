@@ -35,6 +35,7 @@ export const dynamic = 'force-dynamic';
 
 type PdfReportKind = 'fuel' | 'maintenance' | 'depreciation';
 type ReportFormat = 'pdf' | 'xlsx' | 'html';
+type SharedSelection = import('../../../../lib/asset-permissions').PermissionSelection;
 type ScopedScanEventRecord = ScanEventRecord & { reportAsset?: AssetRegisterItem };
 
 type AssetStatusChoice = 'yes' | 'no' | 'unknown' | 'not_applicable';
@@ -1217,7 +1218,8 @@ function formatEventUsage(
   return '-';
 }
 
-function formatMaintenanceEventUsage(asset: AssetRegisterItem, event: ScanEventRecord): string {
+function formatMaintenanceEventUsage(asset: AssetRegisterItem & {permissionSelection?: SharedSelection}, event: ScanEventRecord): string {
+  if (asset.permissionSelection && !asset.permissionSelection.view.includes('usage')) return '-';
   const reading = resolveMaintenanceMeterReading(event, getUsageUnit(asset));
 
   if (reading) {
@@ -1387,20 +1389,26 @@ function renderTable(options: { className?: string; headers: string[]; rows: str
   `;
 }
 
-function buildAssetDetailRows(asset: AssetRegisterItem): KeyValueRow[] {
+function buildAssetDetailRows(asset: AssetRegisterItem & {permissionSelection?: SharedSelection}): KeyValueRow[] {
+  const selection=asset.permissionSelection;
+  const visible=(category:string)=>!selection || selection.view.includes(category);
   return [
     { label: 'Category', value: formatAssetKind(asset) },
     { label: 'Brand', value: asset.brandName || asset.title || NOT_RECORDED },
     { label: 'Model', value: asset.modelName || asset.typedModelName || NOT_RECORDED },
     { label: 'Model year', value: typeof asset.yearModel === 'number' ? String(asset.yearModel) : NOT_RECORDED },
-    { label: 'Usage', value: formatLatestUsage(asset) === '-' ? NOT_RECORDED : formatLatestUsage(asset) },
-    { label: 'Condition', value: formatCondition(asset.condition) === '-' ? NOT_RECORDED : formatCondition(asset.condition) },
-    { label: 'Replacement price (excl. VAT)', value: recordedText(formatMoneyExVat(readAssetReplacementPriceExVat(asset))) },
-    { label: 'Serial number', value: asset.serialNumber || NOT_RECORDED },
-    { label: 'Financed', value: statusChoiceReportLabel(assetFinanceStatus(asset)) },
-    { label: 'Insured', value: statusChoiceReportLabel(readInsuranceStatusChoice(asset)) },
-    { label: 'Licensed', value: statusChoiceReportLabel(readLicenseStatusChoice(asset)) },
-    ...licenseRegistrationRows(asset),
+    ...(visible('usage') ? [
+      { label: 'Usage', value: formatLatestUsage(asset) === '-' ? NOT_RECORDED : formatLatestUsage(asset) },
+      { label: 'Condition', value: formatCondition(asset.condition) === '-' ? NOT_RECORDED : formatCondition(asset.condition) },
+    ] : []),
+    ...(visible('values') ? [{ label: 'Replacement price (excl. VAT)', value: recordedText(formatMoneyExVat(readAssetReplacementPriceExVat(asset))) }] : []),
+    ...(visible('identity') ? [{ label: 'Serial number', value: asset.serialNumber || NOT_RECORDED }] : []),
+    ...(selection ? [] : [
+      { label: 'Financed', value: statusChoiceReportLabel(assetFinanceStatus(asset)) },
+      { label: 'Insured', value: statusChoiceReportLabel(readInsuranceStatusChoice(asset)) },
+      { label: 'Licensed', value: statusChoiceReportLabel(readLicenseStatusChoice(asset)) },
+      ...licenseRegistrationRows(asset),
+    ]),
   ];
 }
 
@@ -3942,6 +3950,7 @@ export async function GET(request: NextRequest) {
   let ownerUserId = session.user.id;
   let isDealerMaintenanceReport = false;
   let mayReadCosts = true;
+  let selection: SharedSelection | undefined;
 
   if (shareToken) {
     if (groupId || dealerAccessId) return NextResponse.json({error:'Shared report access supports one asset.'},{status:403});
@@ -3950,6 +3959,7 @@ export async function GET(request: NextRequest) {
       if (reportKind === 'maintenance') {
         mayReadCosts = await requireLiveSharedAsset(shareToken,assetId,'costOfOwnership').then(() => true, () => false);
       }
+      selection = scope.lead.details?.permissionSelection;
       ownerUserId = scope.lead.ownerId;
       isDealerMaintenanceReport = reportKind === 'maintenance';
     } catch { return NextResponse.json({error:'Shared report access is no longer available.'},{status:403}); }
@@ -4012,7 +4022,15 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    reportAssets = [singleAsset];
+    if (selection) {
+      const {scopedOperationalFields}=await import('../../../../lib/shared-operational-fields');
+      const sharedAsset={
+        ...scopedOperationalFields(singleAsset,selection),permissionSelection:selection,
+        specsJson:selection.view.includes('usage') ? {usageMetric:getUsageUnit(singleAsset)} : {},
+        documents:[],insuredValueExVat:null,financeNote:'',
+      };
+      reportAssets=[sharedAsset];
+    } else reportAssets = [singleAsset];
   }
 
   // Existing single-asset owner links use the same source and renderer as Fuel Ledger.
@@ -4180,6 +4198,8 @@ export async function GET(request: NextRequest) {
     }
   }
 
+  const projection=selection ? await import('../../../../lib/shared-operational-fields') : undefined;
+  if (projection) maintenanceCosts=maintenanceCosts.map(row=>projection.scopedOperationalFields(row,selection));
   const eventGroups = await Promise.all(
     reportAssets.map(async (entry) => {
       const sourceEvents = await listScanEventsForAsset(entry.id, null, {
@@ -4188,6 +4208,7 @@ export async function GET(request: NextRequest) {
         onlyFuel: reportKind === 'fuel',
       });
 
+      if (projection) return sourceEvents.map(event=>projection.scopedMaintenanceRecord(event,selection));
       if (!groupId) return sourceEvents;
 
       return sourceEvents.map((event): ScopedScanEventRecord => ({

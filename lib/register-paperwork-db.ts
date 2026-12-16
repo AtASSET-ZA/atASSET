@@ -1,3 +1,5 @@
+import {allowedPaperworkField} from './paperwork-permissions';
+import {canView,type PermissionSelection} from './asset-permissions';
 import {insuranceChangeIssue,exceedsGroupLimit} from './insurance-validation';
 import {statementDateIssue} from './finance-repayments';
 import {readFinanceFacility} from './register-finance-facility';
@@ -115,13 +117,38 @@ function storedInsuranceAnswers(answers:Answers) {
   return stored;
 }
 
-async function saveLinkedInsurance(db:PoolClient,owner:string,id:string,actor:string,source:Answers,removed:boolean,limitChanged=false) {
+// Changing a status, classification or cover can implicitly erase other
+// categories. Verify the merged revision before it reaches any live asset.
+function protectUnsharedAnswers(selection:PermissionSelection|undefined,section:PaperworkSection,current:Answers,next:Answers) {
+  if (!selection) return;
+  const fields=section==='accounting' ? [...paperworkFields.accounting.flat(),...bookFields] : paperworkFields[section].flat();
+  for (const {key,type} of fields) {
+    if (allowedPaperworkField(selection,section,key) || (current[key] || '')===(next[key] || '')) continue;
+    if (type==='money' && current[key] && next[key] && Number(current[key])===Number(next[key])) {
+      next[key]=current[key];
+      continue;
+    }
+    // These are display-only values, resolved separately from stored data.
+    if (section==='license' && key==='titleholder' && current.titleholderSameAsOwner==='Yes') continue;
+    if (section==='insurance' && key==='groupLimit') continue;
+    if (!current[key]) {
+      // Reject implicit defaults for other categories while keeping the rest of the patch.
+      if (Object.hasOwn(current,key)) next[key]=current[key];
+      else delete next[key];
+      continue;
+    }
+    throw new PaperworkValidationError('This change affects fields outside your update permissions. Ask the owner to review it.');
+  }
+}
+
+async function saveLinkedInsurance(db:PoolClient,owner:string,id:string,actor:string,source:Answers,removed:boolean,limitChanged=false,selection?:PermissionSelection) {
   const current = await readAssetPaperwork(owner,id,'insurance',db);
   const next = removed ? {...withoutScheduleLink(current.answers), listing:'Unknown', group:''}
     : withScheduleDetails(current.answers,source,source.scheduleEntryId,source.scheduleCoverLimits);
   if (!removed && (limitChanged || current.answers.scheduleEntryId!==source.scheduleEntryId) &&
       exceedsGroupLimit({...next,groupLimit:source.groupLimit}))
     throw new PaperworkValidationError('Another asset’s share exceeds the group limit. Check the linked assets and VAT basis.');
+  protectUnsharedAnswers(selection,'insurance',current.answers,next);
   const stored = storedInsuranceAnswers(next);
   if (JSON.stringify(stored)===JSON.stringify(storedInsuranceAnswers(current.answers))) return;
   if (!current.version && [...scheduleFields,'scheduledAmount'].some(key=>current.answers[key] && current.answers[key]!==next[key])) {
@@ -145,11 +172,11 @@ export async function readOwnerPaperwork(owner:string,assetId:string,section:Pap
   return record;
 }
 
-export async function savePaperwork(owner: string, assetId: string, actor: string, section: PaperworkSection, answers: Answers, version: string, lock?: (db:PoolClient)=>Promise<void>, action?: string, expected?: Answers, expectedAssetSite?: string, expectedGroupLimit?: string, membership?:{ids:string[];expected:string}, authorizeMembers?:(db:PoolClient,ids:string[])=>Promise<void>, fullFinance=false) {
+export async function savePaperwork(owner: string, assetId: string, actor: string, section: PaperworkSection, answers: Answers, version: string, lock?: (db:PoolClient)=>Promise<void>, action?: string, expected?: Answers, expectedAssetSite?: string, expectedGroupLimit?: string, membership?:{ids:string[];expected:string}, authorizeMembers?:(db:PoolClient,ids:string[])=>Promise<void>, fullFinance=false, selection?:PermissionSelection) {
   const db = await getDb().connect();
   try {
     await db.query('BEGIN');
-    const result = await writePaperwork(db,owner,assetId,actor,section,answers,version,{lock,action,expected,expectedAssetSite,expectedGroupLimit,membership,authorizeMembers,fullFinance});
+    const result = await writePaperwork(db,owner,assetId,actor,section,answers,version,{lock,action,expected,expectedAssetSite,expectedGroupLimit,membership,authorizeMembers,fullFinance,selection});
     await db.query('COMMIT');
     return result;
   } catch (error) {
@@ -161,7 +188,7 @@ export async function savePaperwork(owner: string, assetId: string, actor: strin
 type MemberAccess = (db:PoolClient,ids:string[])=>Promise<void>;
 type WriteOptions = {
   lock?:(db:PoolClient)=>Promise<void>; action?:string; expected?:Answers; expectedAssetSite?:string;
-  expectedGroupLimit?:string; membership?:{ids:string[];expected:string}; authorizeMembers?:MemberAccess; fullFinance?:boolean;
+  expectedGroupLimit?:string; membership?:{ids:string[];expected:string}; authorizeMembers?:MemberAccess; fullFinance?:boolean; selection?:PermissionSelection;
 };
 
 export async function lockLinkedPaperwork(db:PoolClient,owner:string,section:string) {
@@ -191,7 +218,9 @@ export async function syncLinkedStatus(db:PoolClient,owner:string,actor:string,s
 }
 
 export async function writePaperwork(db:PoolClient,owner:string,assetId:string,actor:string,section:PaperworkSection,answers:Answers,version:string,
-    {lock,action,expected,expectedAssetSite,expectedGroupLimit,membership,authorizeMembers,fullFinance}:WriteOptions) {
+    {lock,action,expected,expectedAssetSite,expectedGroupLimit,membership,authorizeMembers,fullFinance,selection}:WriteOptions) {
+    if (selection && Object.keys(answers).some(key=>!allowedPaperworkField(selection,section,key)))
+      throw new PaperworkValidationError('These fields were not shared for updates.');
     if (section==='insurance' || section==='finance' && ['financeType','financierName','financeReferenceNumber','agreementStart','agreementEnd'].some(key=>Object.hasOwn(answers,key)))
       await lockLinkedPaperwork(db,owner,section);
     const asset = await db.query("SELECT id, to_jsonb(asset_register_items)->>'kind' AS kind FROM asset_register_items WHERE user_id=$1 AND id=$2 AND lifecycle_state='active' FOR UPDATE",[owner,assetId]);
@@ -218,6 +247,7 @@ export async function writePaperwork(db:PoolClient,owner:string,assetId:string,a
         (answers.financeCurrentOutstandingExVat && answers.balanceDate===undefined && current.answers.balanceDate))) {
       const day=action==='statement' ? answers.balanceDate : answers.balanceDate ?? current.answers.balanceDate;
       const issue=statementDateIssue(day,current.answers.balanceDate || '',undefined,answers.agreementStart ?? current.answers.agreementStart);
+      if (issue && !canView(selection,'agreement')) throw new PaperworkValidationError('Check the statement date against the current agreement.');
       if (issue || (action==='statement' && !answers.financeCurrentOutstandingExVat))
         throw new PaperworkValidationError(issue || 'Enter the balance on the lender statement.');
     }
@@ -493,14 +523,15 @@ export async function writePaperwork(db:PoolClient,owner:string,assetId:string,a
         await db.query('INSERT INTO insurance_group_limit_history(owner_id,scope,amount) VALUES($1,$2,$3)',[owner,scope,groupLimitPatch || null]);
       }
     }
+    protectUnsharedAnswers(selection,section,current.answers,answers);
     delete answers.policyPremium;
     delete answers.policyPremiumPeriod;
     for (const key of siteContextKeys) delete answers[key];
     delete answers.coverProfile;
     delete answers.specialistTreatment;
     if (syncSchedule && schedule) {
-      for (const id of removedMembers) await saveLinkedInsurance(db,owner,id,actor,answers,true);
-      for (const id of schedule.ids) if (id!==assetId) await saveLinkedInsurance(db,owner,id,actor,answers,false,groupLimitPatch!==undefined);
+      for (const id of removedMembers) await saveLinkedInsurance(db,owner,id,actor,answers,true,false,selection);
+      for (const id of schedule.ids) if (id!==assetId) await saveLinkedInsurance(db,owner,id,actor,answers,false,groupLimitPatch!==undefined,selection);
     }
     delete answers.groupLimit;
     await applyLivePaperwork(db,owner,assetId,section,physical.answers,answers,confirmedStatus);

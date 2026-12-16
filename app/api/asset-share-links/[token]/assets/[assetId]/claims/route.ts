@@ -1,5 +1,6 @@
 import type { NextRequest } from 'next/server';
 import { claimRequest } from '../../../../../../../lib/claim-request';
+import { canUpdate, canView } from '../../../../../../../lib/asset-permissions';
 import { registerShareAccess } from '../../../../../../../lib/register-share-access';
 import { ExternalLeadAccessError } from '../../../../../../../lib/external-lead-access';
 
@@ -13,12 +14,14 @@ function handle(request: NextRequest, context: Context) {
     const { owner, audience, lead, lock, user } = await registerShareAccess(
       token,
       assetId,
-      write ? 'cover' : 'files',
+      write ? 'claims' : 'files',
       write,
     );
     if (audience !== 'Insurer') throw new ExternalLeadAccessError('Insurance share required.', 403);
-    const canEdit =
-      lead.details?.assetLinkAccess === 'allow-updating' && !!lead.details.roleActions?.includes('cover');
+    const selection = lead.details?.permissionSelection;
+    if (!canView(selection, 'claims')) throw new ExternalLeadAccessError('Claims history was not shared.', 403);
+    const canEdit = lead.details?.assetLinkAccess === 'allow-updating' &&
+      !!lead.details.roleActions?.includes(selection ? 'claims' : 'cover') && canUpdate(selection, 'claims');
     return { keys: [owner, assetId], actor: user, canEdit, lock };
   });
 }

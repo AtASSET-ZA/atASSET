@@ -74,7 +74,7 @@ export function installPhoneDialogs() {
     if (event.type === 'pointerdown') {
       backdrop = null;
       const field = document.activeElement;
-      if (!(target instanceof HTMLElement) || !(field instanceof HTMLElement) || !field.matches('[data-phone-field]')) return;
+      if (!root.hasAttribute('data-phone-editing') || !(target instanceof HTMLElement) || !(field instanceof HTMLElement)) return;
       const layer = field.closest('[data-keyboard-open]');
       if (!layer) return;
       const shade = target.parentElement === layer && target.matches('[data-website-overlay]:empty, [data-download-shade]');

@@ -105,6 +105,7 @@ test('portrait phone entry offers landscape on request and a session dismissal',
   assert.match(css, /animation: rotatePulse/);
   assert.match(css, /@keyframes landscapePhoneTurn[^@]*rotate\(90deg\)[^@]*rotate\(0deg\)/);
   assert.match(host, /onClick=\{rotateScreen\}/);
+  assert.match(host, /onClick=\{stayInPortrait\}>\s*Stay in portrait/);
   assert.doesNotMatch(host, /Continue in portrait/);
   assert.match(host, /orientation\.lock\('landscape'\)/);
   assert.match(css, /\.landscapeGate\s*\{[\s\S]*position:\s*fixed;[\s\S]*inset:\s*0;/);

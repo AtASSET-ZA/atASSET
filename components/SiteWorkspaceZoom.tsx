@@ -313,6 +313,11 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
     catch { /* The escape hatch remains available even when storage is blocked. */ }
   }, []);
 
+  function stayInPortrait() {
+    continueInPortrait();
+    setShowPinchGuide(true);
+  }
+
   useEffect(() => {
     setShowIntro(false);
     if (native || pathname !== '/' || !controlHost || !loaded) return;
@@ -410,6 +415,9 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
           </svg>
           Click here
         </button>
+        <button type="button" className={styles.portraitButton} onClick={stayInPortrait}>
+          Stay in portrait
+        </button>
       </div>
     </section>,
     document.body,
@@ -455,25 +463,27 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
     </div>
     {landscapeEntry}
     {showPinchGuide && createPortal(
-      <div className={styles.pinchGuide} role="status" data-pinch-guide>
-        <svg viewBox="0 0 180 86" aria-hidden="true" focusable="false">
-          <g className={styles.pinchChart}>
-            <rect x="67" y="16" width="46" height="40" rx="6" fill="#e0f6ec" />
-            <path d="M75 48V37h7v11zm11 0V25h7v23zm11 0V31h7v17z" fill="#20976d" />
-          </g>
-          {[false, true].map(right => (
-            <g key={String(right)} transform={right ? 'translate(180 0) scale(-1 1)' : undefined}>
-              <path className={styles.pinchArrow} d="M48 20H21l7-7m-7 7 7 7" fill="none" stroke="#137554" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-              <g className={styles.fingertip}>
-                <circle cx="60" cy="46" r="13" fill="#6fdcb2" opacity=".45" />
-                <path d="M28 73l26-31a7 7 0 0 1 11 9L47 79" fill="white" stroke="#07533e" strokeWidth="3" strokeLinecap="round" />
-                <path d="M55 51l3-4" stroke="#72c9a6" strokeWidth="5" strokeLinecap="round" />
-              </g>
+      <div className={styles.pinchStage}>
+        <div className={styles.pinchGuide} role="status" data-pinch-guide>
+          <svg viewBox="0 0 180 86" aria-hidden="true" focusable="false">
+            <g className={styles.pinchChart}>
+              <rect x="67" y="16" width="46" height="40" rx="6" fill="#e0f6ec" />
+              <path d="M75 48V37h7v11zm11 0V25h7v23zm11 0V31h7v17z" fill="#20976d" />
             </g>
-          ))}
-        </svg>
-        <strong>Zoom in and out</strong>
-        <span>Spread two fingers to zoom in.<br />Pinch to zoom out.</span>
+            {[false, true].map(right => (
+              <g key={String(right)} transform={right ? 'translate(180 0) scale(-1 1)' : undefined}>
+                <path className={styles.pinchArrow} d="M48 20H21l7-7m-7 7 7 7" fill="none" stroke="#137554" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+                <g className={styles.fingertip}>
+                  <circle cx="60" cy="46" r="13" fill="#6fdcb2" opacity=".45" />
+                  <path d="M28 73l26-31a7 7 0 0 1 11 9L47 79" fill="white" stroke="#07533e" strokeWidth="3" strokeLinecap="round" />
+                  <path d="M55 51l3-4" stroke="#72c9a6" strokeWidth="5" strokeLinecap="round" />
+                </g>
+              </g>
+            ))}
+          </svg>
+          <strong>Zoom in and out</strong>
+          <span>Spread two fingers to zoom in.<br />Pinch to zoom out.</span>
+        </div>
       </div>,
       document.body,
     )}

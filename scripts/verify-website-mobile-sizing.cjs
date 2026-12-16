@@ -31,7 +31,9 @@ fs.mkdirSync(output, { recursive: true });
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
     await page.setRequestInterception(true);
-    page.on('request', request => request.respond({status:200,contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>*{box-sizing:border-box}body{margin:0}.viewport{width:100%}.canvas{margin-inline:auto}.landscapeGate{position:fixed;inset:0;background:white;z-index:100}header{display:flex;gap:24px}button{padding:12px}</style><div id="app"></div>'}));
+    page.on('request', request => request.url().endsWith('/brand/atasset-wordmark.png')
+      ? request.respond({status:200,contentType:'image/png',body:fs.readFileSync(path.join(root,'public/brand/atasset-wordmark.png'))})
+      : request.respond({status:200,contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>*{box-sizing:border-box}body{margin:0}.viewport{width:100%}.canvas{margin-inline:auto}.landscapeGate{position:fixed;inset:0;background:white;z-index:100}header{display:flex;gap:24px}button{padding:12px}</style><div id="app"></div>'}));
     await setViewport({width:1440,height:900,isMobile:false,hasTouch:false});
     await page.goto('https://canvas.test/');
     await page.addStyleTag({content:fs.readFileSync(path.join(root,'components/SiteWorkspaceZoom.module.css'),'utf8').replace(/:global\(([^)]+)\)/g,'$1')});
@@ -84,6 +86,16 @@ fs.mkdirSync(output, { recursive: true });
       window.mount();
     },{canvas,host,phone,background,pinch});
     const waitScale=async expected=>{try {await page.waitForFunction(value=>Math.abs(Number(document.querySelector('[data-website-canvas]')?.dataset.websiteScale)-value)<.001,{},expected);} catch(error) {console.error('Scale mismatch',expected,await page.evaluate(()=>({scale:document.querySelector('[data-website-canvas]')?.dataset.websiteScale,width:document.documentElement.clientWidth,coarse:matchMedia('(hover: none) and (pointer: coarse)').matches})),errors);throw error;}};
+    const waitPaint = () => page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    async function pinchAtCentre(from,to) {
+      const [x,y] = await page.evaluate(() => [innerWidth / 2, innerHeight / 2]);
+      const touch = (type,d) => cdp.send('Input.dispatchTouchEvent',{type,touchPoints:d ?
+        [-1,1].map((sign,i)=>({x:x+sign*d,y,id:i+1})) : []});
+      await touch('touchStart',from);
+      for(let i=1;i<=7;i++) await touch('touchMove',from+(to-from)*i/7);
+      await touch('touchEnd');
+      await waitPaint();
+    }
     await waitScale(1);
     await page.waitForSelector('[data-site-workspace-zoom-controls]');
     // CDP changes the mobile viewport while the browser's outer window stays 1440.
@@ -94,12 +106,20 @@ fs.mkdirSync(output, { recursive: true });
     assert.match(await page.$eval('#aim4price-landscape-description', e => e.textContent), /detailed asset information, tables and reports/);
     assert.equal(await page.$eval('[data-website-canvas]',e=>e.inert),true);
     assert.ok(await page.$eval('[data-website-canvas]',e=>e.getBoundingClientRect().width<=390.5));
-    await page.screenshot({path:path.join(output,'phone-entry.png')});
-    for (const [width, height] of [[280, 360], [320, 480], [360, 568], [390, 844]]) {
+    // Capture directly so Puppeteer doesn't reset the emulated phone viewport.
+    const capturePhone = async name => {
+      const {data} = await cdp.send('Page.captureScreenshot', {format:'png'});
+      fs.writeFileSync(path.join(output,name), Buffer.from(data,'base64'));
+    };
+    await capturePhone('phone-entry.png');
+    for (const [width, height] of [[280, 360], [320, 480], [360, 500], [360, 568], [390, 844]]) {
       await setViewport({width, height, hasTouch:true});
       await waitScale(width / 1440);
       const fits = await page.$eval('[data-mobile-landscape-entry]', gate => {
         const visible = [...gate.querySelectorAll('h2, p, button, img')].filter(el => el.getClientRects().length);
+        const [rotate, portrait] = gate.querySelectorAll('button:not([data-modal-close])');
+        if (portrait?.textContent.trim() !== 'Stay in portrait' ||
+            portrait.getBoundingClientRect().top <= rotate.getBoundingClientRect().bottom) return false;
         return gate.scrollHeight <= gate.clientHeight + 1 && gate.scrollWidth <= gate.clientWidth + 1 &&
           visible.every(el => {
             const r = el.getBoundingClientRect();
@@ -131,7 +151,7 @@ fs.mkdirSync(output, { recursive: true });
       document.exitFullscreen = async () => { window.rotationCalls.push('exit'); fullscreen = null; };
       screen.orientation.lock = async mode => { window.rotationCalls.push(mode); throw Error('Denied'); };
     });
-    const rotate = '[data-mobile-landscape-entry] button:not([data-modal-close])';
+    const rotate = '[data-mobile-landscape-entry] .rotateButton';
     assert.equal(await page.$eval(rotate, e => e.textContent.trim()), 'Click here');
     await page.click(rotate);
     assert.deepEqual(await page.evaluate(() => window.rotationCalls), ['fullscreen', 'landscape', 'exit']);
@@ -151,6 +171,7 @@ fs.mkdirSync(output, { recursive: true });
     await page.waitForSelector('[data-mobile-landscape-entry]');
     await page.click('[data-mobile-landscape-entry] [data-modal-close]');
     await page.waitForFunction(()=>!document.querySelector('[data-mobile-landscape-entry]'));
+    assert.equal(await page.$('[data-pinch-guide]'), null);
     await waitScale(390/1440);
     await cdp.send('Emulation.setPageScaleFactor',{pageScaleFactor:2});
     await new Promise(resolve=>setTimeout(resolve,200));
@@ -204,6 +225,34 @@ fs.mkdirSync(output, { recursive: true });
     await page.waitForSelector('[data-mobile-landscape-entry]');
     assert.equal(await page.evaluate(()=>document.documentElement.clientWidth),390);
     console.log('PASS fresh mobile entry uses phone layout viewport and shows rotation prompt');
+    await page.tap('.portraitButton');
+    await page.waitForSelector('[data-pinch-guide]');
+    assert.equal(await page.$('[data-mobile-landscape-entry]'), null);
+    assert.equal(await page.$eval('[data-website-canvas]', el => el.inert), false);
+    assert.equal(await page.evaluate(() => document.fullscreenElement), null);
+    const guideFits = await page.$eval('[data-pinch-guide]', el => {
+      const rect = el.getBoundingClientRect();
+      return getComputedStyle(el).pointerEvents === 'none' &&
+        Math.abs(rect.left + rect.width / 2 - innerWidth / 2) < 2 &&
+        Math.abs(rect.top + rect.height / 2 - innerHeight / 2) < 2 &&
+        rect.width < innerWidth && rect.height < innerHeight &&
+        el.querySelector('svg').getBoundingClientRect().width >= innerWidth * .65;
+    });
+    assert.ok(guideFits, 'Portrait guide should be large and centred in the phone viewport');
+    await page.waitForFunction(()=>Number(getComputedStyle(document.querySelector('[data-pinch-guide]')).opacity) > .95);
+    await capturePhone('portrait-guide.png');
+    await pinchAtCentre(38,126);
+    await page.waitForFunction(()=>visualViewport.scale > 1.2,{timeout:3000});
+    await page.waitForSelector('[data-pinch-guide]', {hidden:true,timeout:1000});
+    await pinchAtCentre(126,28);
+    await page.waitForFunction(()=>visualViewport.scale < 1.05,{timeout:3000});
+    await page.evaluate(()=>{window.fixtureRoot.unmount();window.mount()});
+    await waitScale(390/1440);
+    assert.equal(await page.$('[data-mobile-landscape-entry]'),null);
+    assert.equal(await page.$('[data-pinch-guide]'),null);
+    console.log('PASS Stay in portrait, guide placement, native pinch and session preference');
+    await page.evaluate(()=>{sessionStorage.clear();window.fixtureRoot.unmount();window.mount()});
+    await page.waitForSelector('[data-mobile-landscape-entry]');
     await setViewport({width:844,height:390,isMobile:true,hasTouch:true});
     await waitScale(844/1440);
     await page.waitForFunction(() => !document.querySelector('[data-mobile-landscape-entry]'));
@@ -265,15 +314,6 @@ fs.mkdirSync(output, { recursive: true });
       document.querySelector('main').style.height = '2400px';
       scrollTo({left:0,top:0,behavior:'instant'});
     }, {canvas, keys:compile('lib/mobile-keyboard.ts'), dialogs:compile('lib/phone-dialogs.ts')});
-    const waitPaint = () => page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
-    async function pinchAtCentre(from,to) {
-      const touch = (type,d) => cdp.send('Input.dispatchTouchEvent',{type,touchPoints:d ?
-        [-1,1].map((sign,i)=>({x:422+sign*d,y:195,id:i+1})) : []});
-      await touch('touchStart',from);
-      for(let i=1;i<=4;i++) await touch('touchMove',from+(to-from)*i/4);
-      await touch('touchEnd');
-      await waitPaint();
-    }
     await pinchAtCentre(60,105);
     await waitScale(fit*1.75);
     assert.equal(await page.$('[data-pinch-guide]'), null);
@@ -321,6 +361,11 @@ fs.mkdirSync(output, { recursive: true });
     assert.ok(afterPan[0]>pan[0]+20 && afterPan[1]===0,'Pan from inside the form must move only the overlay');
     await pinchAtCentre(105,60);
     await waitScale(fit);
+    const fieldSize = id => page.$eval(id, el => {
+      const {width,height} = el.getBoundingClientRect();
+      return [width,height,getComputedStyle(el).fontSize];
+    });
+    const beforeEditing = {price:await fieldSize('#price'),note:await fieldSize('#note')};
     await page.focus('#price');
     await page.keyboard.type('2500');
     await setViewport({width:844,height:160,isMobile:true,hasTouch:true});
@@ -328,25 +373,26 @@ fs.mkdirSync(output, { recursive: true });
     await waitPaint();
     assert.ok(Math.abs(await width()-baseWidth)<2);
     assert.ok(Math.abs(await page.$eval('.dialog',el=>el.getBoundingClientRect().height)-baseHeight)<2);
-    const checkField = async id => {
+    const checkField = async (id, initial) => {
       const info = await page.$eval(id, el=>{
         const r=el.getBoundingClientRect();
-        return [r.top,r.bottom,el.matches(':focus[data-phone-field]'),parseFloat(getComputedStyle(el).fontSize)];
+        return [r.top,r.bottom,el.matches(':focus')];
       });
-      assert.ok(info[0]>=-1 && info[1]<=161 && info[2] && info[3]>16, id+JSON.stringify(info));
+      assert.ok(info[0]>=-1 && info[1]<=161 && info[2], id+JSON.stringify(info));
+      assert.deepEqual(await fieldSize(id),initial, id+' must retain its size and font on focus');
     };
-    await checkField('#price');
+    await checkField('#price',beforeEditing.price);
     await page.focus('#note');
     await page.keyboard.type('New tyres');
     await waitPaint();
-    await checkField('#note');
+    await checkField('#note',beforeEditing.note);
     assert.equal(await page.$eval('#price', el=>el.value), '2500');
-    assert.equal(await page.$$eval('[data-phone-field]', els=>els.length),1);
+    assert.ok(await page.$('[data-keyboard-open]'));
     assert.equal(await page.$('[data-mobile-landscape-entry]'),null);
     await page.touchscreen.tap(5,5);
     await waitPaint();
     assert.equal(await page.$eval('#note', el=>el.value),'New tyres');
-    assert.equal(await page.$('[data-phone-field]'),null);
+    assert.equal(await page.$('[data-keyboard-open]'),null);
     await setViewport({width:844,height:390,isMobile:true,hasTouch:true});
     await waitPaint();
     assert.ok(Math.abs(await width()-baseWidth)<2);

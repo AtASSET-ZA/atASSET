@@ -23,7 +23,7 @@ function revealField(field: HTMLElement, viewport: VisualViewport, factor: numbe
       const bottom = Math.min((viewport.offsetTop + viewport.height) / factor, page ? Infinity : rect.bottom) - 5;
       const input = field.getBoundingClientRect();
       const group = label?.getBoundingClientRect();
-      // An inline label may be shorter than the enlarged control.
+      // An inline label may be shorter than its control.
       const bounds = group && { top: Math.min(group.top, input.top), bottom: Math.max(group.bottom, input.bottom) };
       const target = bounds && bounds.bottom - bounds.top <= bottom - top ? bounds : input;
       if (bottom > top && (target.top < top || target.bottom > bottom)) {
@@ -36,48 +36,15 @@ function revealField(field: HTMLElement, viewport: VisualViewport, factor: numbe
   }
 }
 
-const fieldVars = ['--edit-width', '--edit-height', '--edit-font', '--edit-x', '--edit-y'];
-function clearField(field: HTMLElement | null) {
-  if (!field) return;
-  field.removeAttribute('data-phone-field');
-  for (const key of fieldVars) field.style.removeProperty(key);
-}
-
-// Keep the actual control (selection, input events and password masking included).
-// Its layout box stays fixed. Only the painted field and its type grow.
-function enlargeField(field: HTMLElement, viewport: VisualViewport, factor: number) {
-  const rect = field.getBoundingClientRect();
-  if (!field.offsetWidth || !rect.width || !rect.height) return;
-  const css = getComputedStyle(field);
-  const font = parseFloat(css.fontSize);
-  const scale = rect.width / field.offsetWidth;
-  const pixels = scale * factor * (viewport.scale || 1);
-  // Keep the left edge anchored so an inline label remains readable. Do
-  // not grow over an adjacent currency, unit or VAT control.
-  const neighbour = field.nextElementSibling?.getBoundingClientRect();
-  const right = Math.min((viewport.offsetLeft + viewport.width) / factor,
-    field.parentElement?.getBoundingClientRect().right ?? Infinity,
-    neighbour && neighbour.top < rect.bottom && neighbour.left >= rect.right ? neighbour.left : Infinity);
-  const xRoom = Math.max(0, right - rect.right - 4);
-  const x = Math.min(1.12, 1 + xRoom / rect.width);
-  const y = field.matches('textarea,[contenteditable]') ? 1 : Math.min(1.24, Math.max(1.08, 34 / (rect.height * factor * (viewport.scale || 1))));
-  const size = Math.max(font, Math.min(field.clientHeight * .78, 18 / (pixels * Math.min(x, y))));
-  const values = [css.width, css.height, size + 'px', String(x), String(y)];
-  fieldVars.forEach((key, index) => field.style.setProperty(key, values[index]));
-  field.setAttribute('data-phone-field', '');
-}
-
 export function installMobileKeyboard() {
   const viewport = window.visualViewport;
   if (!viewport || !(navigator.maxTouchPoints || matchMedia('(pointer: coarse)').matches)) return;
   const root = document.documentElement;
   const phone = () => Math.min(screen.width || innerWidth, screen.height || innerHeight) <= WEBSITE_PHONE_SHORT_SIDE_MAX;
   let overlay: HTMLElement | null = null;
-  let active: HTMLElement | null = null;
   let frame = 0;
   let restingHeight = window.innerHeight;
   let width = window.innerWidth;
-  let fieldScale = 0;
   let settleTimer = 0;
 
   function reset() {
@@ -107,13 +74,6 @@ export function installMobileKeyboard() {
       width = window.innerWidth;
       restingHeight = window.innerHeight;
       if (rotated) release();
-    }
-    const visibleScale = scale * (viewport.scale || 1);
-    if (active !== field || rotated || Math.abs(visibleScale - fieldScale) > .01) {
-      clearField(active);
-      active = field;
-      fieldScale = visibleScale;
-      if (field && phone()) enlargeField(field, viewport, rectFactor(field, scale));
     }
     if (!field) {
       reset();
@@ -173,7 +133,6 @@ export function installMobileKeyboard() {
     viewport.removeEventListener('scroll', schedule);
     window.removeEventListener('resize', schedule);
     window.removeEventListener('aim4price:canvas-geometry', schedule);
-    clearField(active);
     reset();
     release();
   };

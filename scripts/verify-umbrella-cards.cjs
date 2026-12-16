@@ -382,6 +382,21 @@ async function check(browser, url) {
     assert.equal(await page.$eval(info,button=>button.getAttribute('aria-expanded')),'true');
     await page.keyboard.press('Tab');
     assert.equal(await page.$eval(info,button=>button.getAttribute('aria-expanded')),'false');
+    // Both the info button and the previous row can still be transitioning when
+    // the next card becomes visible. Measure the same resting state on both sides.
+    async function settleCardHeader(id) {
+      await page.mouse.move(2, 2);
+      await page.evaluate(async () => {
+        await document.fonts.ready;
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      });
+      await page.waitForFunction(selector => {
+        const card = document.querySelector(selector);
+        if (!card || getComputedStyle(card.parentElement).transform !== 'none') return false;
+        return !card.parentElement.getAnimations({subtree:true}).some(animation =>
+          animation instanceof CSSTransition && (animation.pending || animation.playState === 'running'));
+      }, {timeout:5000}, '#asset-card-'+id);
+    }
     // Measure relative to the card so scrolling it into view doesn't affect the comparison.
     const summaryBoxes = id => page.$eval('#asset-card-'+id, card => {
       const origin = card.getBoundingClientRect();
@@ -403,18 +418,16 @@ async function check(browser, url) {
     const cartFill = () => page.$eval('#asset-card-live '+cart, el => getComputedStyle(el).backgroundColor);
     assert.equal(await cartFill(), 'rgb(8, 115, 68)');
     for (const id of ['normal','live']) {
-      // Closing the previous asset restores the other rows from a scaled-down state.
-      await page.waitForFunction(selector => getComputedStyle(document.querySelector(selector).parentElement).transform === 'none',
-        {}, '#asset-card-'+id);
+      await settleCardHeader(id);
       const closed = await summaryBoxes(id);
       await click(details(id));
       await page.waitForSelector('#asset-panel-'+id, {visible:true});
-      await page.mouse.move(2, 2);
-      await delay(250);
+      await settleCardHeader(id);
       const opened = await summaryBoxes(id);
       assert.equal(opened.length, closed.length);
-      assert.ok(opened.every((value,i) => Math.abs(value-closed[i]) < 1),
-        id+' header shifted on expansion at '+width);
+      const deltas = opened.map((value,i) => Math.abs(value-closed[i]));
+      assert.ok(deltas.every(delta => delta < 1),
+        id+' header shifted on expansion at '+width+' (max change '+Math.max(...deltas)+'px)');
       assert.equal(await page.$eval(details(id), el => el.textContent.trim()), 'Hide details');
       if (id === 'live') {
         assert.equal(await cartFill(), 'rgb(8, 115, 68)');

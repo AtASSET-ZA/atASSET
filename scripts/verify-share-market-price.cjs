@@ -61,9 +61,10 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  window.fetch=async(url,options={})=>{
    let data;
    if(url.endsWith('/messages') && options.method==='POST') {window.sent=JSON.parse(options.body);data={ok:true};}
+   else if(url.includes('/messages?')) data={events:[{total:1,opened_at:'2026-10-24T10:00:00Z',first:'2026-10-24T10:00:00Z',latest:'2026-10-24T10:00:00Z'}]};
    else if(url.endsWith('/messages')) data={people:[
-     {account_id:'staff-account',person:'Sam',business:'Test Farm',last_opened_at:'2026-10-24T10:00:00Z',can_message:true},
-     {account_id:null,person:'Guest opening',business:'',last_opened_at:'2026-10-24T10:00:00Z',can_message:false}
+     {viewer_key:'dealer:one',account_id:'staff-account',person:'Sam',business:'Test Farm',last_opened_at:'2026-10-24T10:00:00Z',can_message:true},
+     {viewer_key:'guest',account_id:null,person:'Guest opening',business:'',last_opened_at:'2026-10-24T10:00:00Z',can_message:false}
    ]};
    else if(options.method) {
      const {token}=JSON.parse(options.body);
@@ -72,15 +73,19 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
      else shares[index].revoked_at=options.method==='POST'?null:new Date().toISOString();
      data={ok:true,revokedAt:shares[index]?.revoked_at};
    } else {
-     const offset=Number(new URL(url,location.href).searchParams.get('offset'));
-     data={shares:structuredClone(shares.slice(offset,offset+5)),hasMore:shares.length>offset+5};
+     const params=new URL(url,location.href).searchParams;
+     const filter=params.get('filter');
+     const matches=shares.filter(s=>filter==='all'||(filter==='revoked')===!!s.revoked_at);
+     const offset=matches.findIndex(s=>s.token===params.get('after'))+1;
+     matches.forEach((s,i)=>s.position=i+1);
+     data={counts:{all:shares.length,active:shares.filter(s=>!s.revoked_at).length,revoked:shares.filter(s=>s.revoked_at).length},shares:structuredClone(matches.slice(offset,offset+5)),hasMore:shares.length>offset+5};
    }
    return {ok:true,json:async()=>data};
  };
  const root=ReactDOM.createRoot(document.getElementById('app'));
  root.render(React.createElement(require('components/asset-register/AssetAccessSettingsDialog').default,{shareLayout:true,title:'Sharing history',assetTitle:'Test umbrella',onClose:()=>{}},React.createElement(require('components/asset-register/ShareHistory').default,{assetIds:['test'],subject:'Test umbrella',onBack:()=>{}})));`});
  await page.waitForSelector('[data-share-history] article');
- const gap=await page.$eval('[data-share-history]',panel=>{const header=panel.closest('[role=dialog]').querySelector('h3').parentElement.parentElement;return panel.querySelector('p').getBoundingClientRect().top-header.getBoundingClientRect().bottom;});
+ const gap=await page.$eval('[data-share-history]',panel=>{const header=panel.closest('[role=dialog]').querySelector('h3').parentElement.parentElement;return panel.querySelector('[aria-label="Link status"]').getBoundingClientRect().top-header.getBoundingClientRect().bottom;});
  assert(gap>=0&&gap<24,'History header gap: '+gap);
  await page.screenshot({path:'/tmp/share-history-fixed.png'});
  const action=label=>page.evaluate(text=>Array.from(document.querySelectorAll('button')).find(b=>b.textContent===text).click(),label);
@@ -109,7 +114,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    assert.deepEqual(seen,Array.from({length:8},(_,i)=>'Test recipient '+i));
    while(pages>1){
      await action('Previous');
-     await page.waitForFunction(n=>document.querySelector('footer [aria-live]').textContent==='Page '+n&&document.querySelector('[aria-label="Shared links"]').ariaBusy==='false',{},--pages);
+     await page.waitForFunction(n=>document.querySelector('footer [aria-live]').dataset.page===String(n)&&document.querySelector('[aria-label="Shared links"]').ariaBusy==='false',{},--pages);
    }
  }
  await page.setViewport({width:1440,height:1000});
@@ -142,6 +147,10 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.waitForSelector('[data-cancel]',{hidden:true});
  assert.equal(await page.$$eval('article',rows=>rows.filter(row=>row.textContent.includes('Active')).length),5);
  await confirm('Revoke access');
+ await action('Revoked (1)');
+ await page.waitForFunction(()=>document.querySelectorAll('article').length===1);
+ await action('All links (8)');
+ await page.waitForFunction(()=>document.querySelectorAll('article').length===5);
  await confirm('Undo revoke');
  await confirm('Revoke access');
  await action('Delete');
@@ -153,7 +162,28 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.waitForFunction(()=>document.querySelector("article strong").textContent==="Test recipient 1"&&document.querySelectorAll("article").length===5);
  await action('Who opened it');
  await page.waitForFunction(()=>document.body.textContent.includes('Guest opening'));
- assert.equal(await page.$$eval('[data-share-viewers] li button',buttons=>buttons.length),1);
+ await page.click('[aria-label="Actions for Sam"]');
+ for (const [width,height] of [[320,568],[390,680],[1440,900]]) {
+   await page.setViewport({width,height});
+   const visible=await page.$eval('[data-share-viewers]',panel=>{
+     const bounds=panel.closest('[role=dialog]').getBoundingClientRect();
+     return [...panel.querySelectorAll('button')].every(button=>{
+       const rect=button.getBoundingClientRect();
+       return rect.left>=bounds.left && rect.right<=bounds.right && rect.bottom<=bounds.bottom && button.scrollWidth<=button.clientWidth+1;
+     });
+   });
+   assert(visible,'Viewer menu overflow at '+width);
+ }
+ await action('View opening history');
+ await page.waitForFunction(()=>document.body.textContent.includes('1 recorded opening'));
+ await action('Back');
+ await page.waitForSelector('[aria-label="Actions for Sam"]');
+ await page.click('[aria-label="Actions for Sam"]');
+ await page.evaluate(()=>Array.from(document.querySelectorAll("[data-share-viewers] button")).find(b=>b.textContent==="Revoke access").click());
+ await page.waitForFunction(()=>document.querySelector('[data-share-viewers]').innerText.includes('entire account'));
+ await action('Cancel');
+ await page.waitForSelector('[aria-label="Actions for Sam"]');
+ await page.click('[aria-label="Actions for Sam"]');
  await action('Send message');
  await page.type('[data-share-viewers] textarea','Please confirm the tractor hours.');
  await action('Send message');

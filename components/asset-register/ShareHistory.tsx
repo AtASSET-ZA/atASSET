@@ -7,6 +7,8 @@ import ShareLinkSettings from './ShareLinkSettings';
 import type { ExternalSharePermissions } from '../../lib/external-share-permissions';
 import styles from './ShareHistory.module.css';
 type Entry = {
+    position: number;
+    access_mode: string | null;
     token: string;
     asset_ids:string[];
     document_ids:string[]|null;
@@ -44,7 +46,24 @@ const actions = {
     },
 };
 type Action = keyof typeof actions;
-const linkName = (row: Entry) => row.recipient_name || row.recipient_email || row.umbrella_name || 'Shared link';
+const categories: Record<string,string> = { Insurer:'Insurance', Financier:'Finance', Accountant:'Accounting', 'Licence renewal partner':'Licensing', Dealer:'Dealer', Owner:'Owner' };
+const category = (row:Entry) => categories[row.audience || ''];
+const linkName = (row: Entry) => [category(row),row.recipient_name || row.recipient_email || row.umbrella_name].filter(Boolean).join(' · ') || 'Shared link';
+const glyphs: Record<string,string> = {
+    Insurance:'M12 2 3 6v5q0 7 9 11 9-4 9-11V6Z',
+    Finance:'M2 9 12 3l10 6H2Zm3 3v6m5-6v6m4-6v6m5-6v6M2 21h20',
+    Accounting:'M5 2h14v20H5ZM8 6h8M9 11h.5m5 0h.5M9 15h.5m5 0h.5M9 18h.5m5 0h.5',
+    Licensing:'M2 5h20v14H2ZM6 10h3m-3 4h3m4-4h5m-5 4h5',
+    Dealer:'M3 9h18l-3-6H6L3 9Zm2 0v12h14V9m-9 12v-7h4v7',
+    Owner:'M4 21a8 8 0 0 1 16 0M8 7a4 4 0 1 0 8 0 4 4 0 1 0-8 0',
+};
+function accessLabel(row:Entry) {
+    if (row.access_mode==='allow-updating') return 'View & edit';
+    if (row.access_mode==='view-only') return 'View only';
+    return row.role_actions?.length || Object.values(row.permissions || {}).some(Boolean) ? 'Custom access' : 'View only';
+}
+const filters = {all:'All links',active:'Active',revoked:'Revoked'};
+type Filter = keyof typeof filters;
 const linkDate = (row: Entry) => new Date(row.created_at).toLocaleString('en-ZA', {dateStyle: 'medium', timeStyle: 'short'});
 
 export default function ShareHistory({ assetIds, umbrellaId, subject, onBack }: {
@@ -53,10 +72,15 @@ export default function ShareHistory({ assetIds, umbrellaId, subject, onBack }: 
     umbrellaId?: string;
     onBack: () => void;
 }) {
-    const [rows, setRows] = useState<Entry[]>([]), [starts, setStarts] = useState([0]), [more, setMore] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState('');
-    const offset = starts[starts.length - 1];
-    const list = useRef<HTMLDivElement>(null);
+    const [rows, setRows] = useState<Entry[]>([]), [starts, setStarts] = useState(['']), [busy, setBusy] = useState(true), [error, setError] = useState('');
+    const after = starts[starts.length - 1];
+    const [filter,setFilter] = useState<Filter>('all');
+    const [counts,setCounts] = useState<Record<Filter,number>>();
     const [count, setCount] = useState(1);
+    const first = rows[0]?.position ?? 0;
+    const last = first ? first + Math.min(count,rows.length) - 1 : 0;
+    const total = counts?.[filter] ?? 0;
+    const list = useRef<HTMLDivElement>(null);
     const [revision, setRevision] = useState(0);
     const [audience, setAudience] = useState<Entry | null>(null);
     const [editing,setEditing]=useState<Entry|null>(null);
@@ -81,7 +105,7 @@ export default function ShareHistory({ assetIds, umbrellaId, subject, onBack }: 
         return () => observer.disconnect();
     }, [rows]);
 
-    function navigate(next: number[]) {
+    function navigate(next: string[]) {
         setNotice('');
         setBusy(true);
         setStarts(next);
@@ -90,7 +114,8 @@ export default function ShareHistory({ assetIds, umbrellaId, subject, onBack }: 
         const controller = new AbortController();
         setBusy(true);
         setError('');
-        const query = new URLSearchParams({ offset: String(offset) });
+        const query = new URLSearchParams({ filter });
+        if (after) query.set('after',after);
         key.split(',').forEach(id => query.append('assetId', id));
         if (umbrellaId)
             query.set('umbrellaId', umbrellaId);
@@ -99,22 +124,22 @@ export default function ShareHistory({ assetIds, umbrellaId, subject, onBack }: 
                 const data = await response.json();
                 if (!response.ok) throw Error(data.error);
                 if (controller.signal.aborted) return;
-                if (!data.shares.length && offset > 0) {
+                if (!data.shares.length && after) {
                     setStarts(current => current.slice(0, -1));
                     return;
                 }
                 setRows(data.shares);
-                setMore(data.hasMore);
+                setCounts(data.counts);
             })
             .catch(e => {
                 if (controller.signal.aborted) return;
                 setRows([]);
-                setMore(false);
+                setCounts(undefined);
                 setError(e.message);
             })
             .finally(() => { if (!controller.signal.aborted) setBusy(false); });
         return () => controller.abort();
-    }, [key, umbrellaId, offset, revision]);
+    }, [key, umbrellaId, after, filter, revision]);
     function ask(action: Action, row: Entry) {
         setError('');
         setNotice('');
@@ -138,13 +163,7 @@ export default function ShareHistory({ assetIds, umbrellaId, subject, onBack }: 
             });
             const data = await response.json();
             if (!response.ok) throw Error(data.error || 'Could not update this link.');
-            if (action === 'remove') {
-                setRows(current => current.filter(item => item.token !== row.token));
-                setRevision(current => current + 1);
-            } else {
-                setRows(current => current.map(item => item.token === row.token
-                    ? { ...item, revoked_at: action === 'restore' ? null : data.revokedAt } : item));
-            }
+            setRevision(current => current + 1);
             setAudience(null);
             setNotice(actions[action].success);
             setPending(null);
@@ -155,11 +174,19 @@ export default function ShareHistory({ assetIds, umbrellaId, subject, onBack }: 
         }
     }
     return <div className={styles.panel} data-share-history data-paged-links>
-  {!notice && !error && <p className={styles.intro}>Manage your shared links and access.</p>}
+  <div className={styles.filters} role="group" aria-label="Link status">
+    {(Object.keys(filters) as Filter[]).map(value=><button key={value} type="button" disabled={busy}
+      aria-pressed={value===filter} onClick={()=>{if(value!==filter){setFilter(value);navigate(['']);}}}>
+      {filters[value]}{counts && ' ('+counts[value]+')'}
+    </button>)}
+  </div>
   {notice && <p className={styles.notice} role="status">{notice}</p>}
-  {error && !pending && <p role="alert" className={styles.error}>{error}</p>}
-  {!rows.length ? <p className={styles.empty} role="status">{busy ? 'Loading shared links…' : 'No shared links yet.'}</p> : <div ref={list} className={styles.list} role="region" aria-label="Shared links" aria-busy={busy}>{rows.map((row, index) => <article aria-hidden={index >= count} className={styles.row} key={row.token}>
-   <svg className={styles.linkIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7 .5l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7-.5l-3 3a5 5 0 0 0 7 7l2-2" /></svg><div className={styles.details}><strong title={linkName(row)}>{linkName(row)}</strong><small>{linkDate(row)}{row.protected?' · Password protected':''}</small><button className={styles.viewersButton} type="button" aria-haspopup="dialog" onClick={()=>setAudience(row)}>Who opened it</button></div><span className={styles.status} data-revoked={Boolean(row.revoked_at)}>{row.revoked_at ? 'Access revoked' : 'Active'}</span>
+  {error && !pending && <p role="alert" className={styles.error}>{error} <button type="button" onClick={()=>setRevision(r=>r+1)}>Retry</button></p>}
+  {error && !pending ? null : !rows.length ? <p className={styles.empty} role="status">{busy ? 'Loading shared links…' : filter==='all' ? 'No shared links yet.' : 'No '+filter+' links.'}</p> : <div ref={list} className={styles.list} role="region" aria-label="Shared links" aria-busy={busy}>{rows.map((row, index) => <article aria-hidden={index >= count} className={styles.row} key={row.token}>
+   <svg className={styles.linkIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={glyphs[category(row)] || "M10 13a5 5 0 0 0 7 .5l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7-.5l-3 3a5 5 0 0 0 7 7l2-2"} /></svg><div className={styles.details}><strong title={linkName(row)}>{linkName(row)}</strong><small>{linkDate(row)}{row.protected?' · Password protected':''}</small><button className={styles.viewersButton} type="button" aria-haspopup="dialog" onClick={()=>setAudience(row)}>Who opened it</button></div><span className={styles.permission}>
+     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+       {row.access_mode==='allow-updating' ? <path d="m3 21 5-1L21 7l-4-4L4 16Zm11-15 4 4"/> : <><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/></>}
+     </svg>{accessLabel(row)}</span><span className={styles.status} data-revoked={Boolean(row.revoked_at)}>{row.revoked_at ? 'Access revoked' : 'Active'}</span>
    <div className={styles.actions}>
     {row.revoked_at ? <>
       <button type="button" disabled={busy} onClick={() => ask('restore', row)}>Undo revoke</button>
@@ -173,15 +200,14 @@ export default function ShareHistory({ assetIds, umbrellaId, subject, onBack }: 
   </article>)}</div>}
   <footer>
     <button type="button" className={styles.backButton} onClick={onBack}>Share options</button>
-    <span className={styles.page} aria-live="polite">Page {starts.length}</span>
-    {offset > 0 && <button type="button" disabled={busy} onClick={() => navigate(starts.slice(0, -1))}>Previous</button>}
-    {(more || count < rows.length) && <button type="button" disabled={busy} onClick={() => navigate([...starts, offset + count])}>Next</button>}
+    <span className={styles.page} aria-live="polite" data-page={starts.length}>{first ? `${first}–${last} of ${total}` : ''}</span>
+    {(after || last<total) && <button type="button" disabled={busy || !after} onClick={() => navigate(starts.slice(0, -1))}>Previous</button>}
+    {last>0 && last<total && <button type="button" disabled={busy} onClick={() => navigate([...starts, rows[Math.min(count,rows.length)-1].token])}>Next</button>}
   </footer>
   {audience && <AssetAccessSettingsDialog compactLayout title="Who opened it"
-    assetTitle={linkName(audience)} onClose={() => setAudience(null)}>
+    assetTitle={[subject,category(audience)].filter(Boolean).join(' · ')} onClose={() => setAudience(null)}>
     <div className={styles.panel} data-share-viewers>
-      <ShareHistoryPeople token={audience.token} revoked={!!audience.revoked_at}/>
-      <button type="button" onClick={() => setAudience(null)}>Done</button>
+      <ShareHistoryPeople token={audience.token} revoked={!!audience.revoked_at} onClose={()=>setAudience(null)}/>
     </div>
   </AssetAccessSettingsDialog>}
   {pending && <AssetAccessSettingsDialog compactLayout title={actions[pending.action].title}

@@ -15,8 +15,8 @@ export async function POST(request:NextRequest) {
   if(!register)return new NextResponse(null,{status:404});
   if (Array.isArray(input.openedLinks) && session) {
     const links=new Set(input.openedLinks);
-    const opened=[...new Set(register.assets.filter(a=>!a.lead && links.has(a.source)).map(a=>a.source))];
-    if (opened.length) await (await import('../../../../lib/share-history-messages')).recordShareOpening(opened,session);
+    const opened=[...new Set(register.assets.filter(a=>!a.lead && !a.unavailable && links.has(a.source)).map(a=>a.source))];
+    if (opened.length) await (await import('../../../../lib/share-history-messages')).recordShareOpening(opened,session,request.headers.get('x-share-visit'));
   }
   const requested=new Set(input.ids);
   const ids=register.messages.filter(m=>requested.has(m.id)).map(m=>m.id);

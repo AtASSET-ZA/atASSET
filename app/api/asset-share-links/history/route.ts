@@ -19,20 +19,50 @@ export async function GET(request: NextRequest) {
         const umbrella = request.nextUrl.searchParams.get('umbrellaId') || null;
         if (umbrella && !/^[0-9a-f-]{36}$/i.test(umbrella))
             throw Error('Invalid asset group.');
-        const offset = Math.max(0, Math.min(10000, Number(request.nextUrl.searchParams.get('offset')) || 0));
+        const filter = request.nextUrl.searchParams.get('filter') || 'all';
+        const after = request.nextUrl.searchParams.get('after');
+        if (!['all','active','revoked'].includes(filter) || (after !== null && !/^[A-Za-z0-9_-]{43}$/.test(after)))
+            return NextResponse.json({error:'Invalid history page.'},{status:400});
+        return await historyPage(session.user.id, ids, umbrella, filter, after);
+    } catch {
+        return NextResponse.json({ error: 'Select saved assets to view sharing history.' }, { status: 400 });
+    }
+}
+
+async function historyPage(owner:string, ids:string[], umbrella:string|null, filter:string, after:string|null) {
+    try {
         await ensureGuestLeadSchema();
-        const rows = (await getDb().query(`SELECT token,asset_ids,lead_details->'documentIds' AS document_ids,created_at,revoked_at,umbrella_name,(password_hash IS NOT NULL) AS protected,
+        // Rank before applying the cursor. Newer inserts do not shift the next page.
+        const result = await getDb().query(`WITH matching AS (
+          SELECT token,created_at,revoked_at FROM asset_share_links
+          WHERE user_id=$1 AND history_deleted_at IS NULL
+            AND (asset_ids && $2::uuid[] OR ($3::uuid IS NOT NULL AND umbrella_id=$3::uuid))
+        ), totals AS (
+          SELECT count(*)::int AS total, (count(*) FILTER (WHERE revoked_at IS NULL))::int AS active FROM matching
+        ), ranked AS (
+          SELECT token, created_at, row_number() OVER (ORDER BY created_at DESC,token DESC)::int AS position
+          FROM matching WHERE $4='all' OR ($4='active')=(revoked_at IS NULL)
+        ), batch AS (
+          SELECT * FROM ranked WHERE $5::text IS NULL OR (created_at,token) <
+            (SELECT created_at,token FROM asset_share_links WHERE token=$5 AND user_id=$1)
+          ORDER BY created_at DESC,token DESC LIMIT 5
+        )
+        SELECT totals.*, b.position, s.token,s.asset_ids,s.lead_details->>'assetLinkAccess' AS access_mode,lead_details->'documentIds' AS document_ids,s.created_at,revoked_at,umbrella_name,(password_hash IS NOT NULL) AS protected,
     coalesce(include_photos,EXISTS(SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(snapshot)='array' THEN snapshot ELSE '[]'::jsonb END) item
       WHERE jsonb_typeof(item->'photoUrls')='array' AND item->'photoUrls'<>'[]'::jsonb)) AS include_photos,
     (lead_details->'financeSharingVersion') AS finance_sharing_version,(lead_details->'includeFinanceFigures') AS include_finance_figures, (lead_details->'includeGroupFigures') AS include_group_figures,
     lead_details->>'audience' AS audience,lead_details->'roleActions' AS role_actions,
     lead_details->'downloadReports' AS download_reports,lead_details->'permissions' AS permissions,lead_details->>'recipientName' AS recipient_name,lead_details->>'recipientEmail' AS recipient_email
-    FROM asset_share_links WHERE user_id=$1 AND history_deleted_at IS NULL AND (asset_ids && $2::uuid[] OR ($3::uuid IS NOT NULL AND umbrella_id=$3::uuid))
-    ORDER BY created_at DESC,token LIMIT 6 OFFSET $4`, [session.user.id, ids, umbrella, Math.floor(offset)])).rows;
-        return NextResponse.json({ shares: rows.slice(0, 5).map(row=>row.audience==='Financier' ? {...row,role_actions:financierActions({roleActions:row.role_actions,documentIds:row.document_ids,includeFinanceFigures:row.include_finance_figures,financeSharingVersion:row.finance_sharing_version})} : row), hasMore: rows.length > 5 }, { headers: { 'Cache-Control': 'private, no-store' } });
+    FROM totals LEFT JOIN batch b ON true LEFT JOIN asset_share_links s ON s.token=b.token
+    ORDER BY b.position`, [owner, ids, umbrella, filter, after]);
+        const {total,active} = result.rows[0];
+        const counts = {all:total,active,revoked:total-active};
+        const rows = result.rows.filter(r=>r.token).map(({total,active,...row})=>row);
+        const size = filter==='all' ? total : filter==='active' ? active : total-active;
+        return NextResponse.json({ counts, shares: rows.map(row=>row.audience==='Financier' ? {...row,role_actions:financierActions({roleActions:row.role_actions,documentIds:row.document_ids,includeFinanceFigures:row.include_finance_figures,financeSharingVersion:row.finance_sharing_version})} : row), hasMore: (rows.at(-1)?.position ?? 0) < size }, { headers: { 'Cache-Control': 'private, no-store' } });
     }
     catch {
-        return NextResponse.json({ error: 'Select saved assets to view sharing history.' }, { status: 400 });
+        return NextResponse.json({ error: 'Unable to load sharing history. Please try again.' }, { status: 500 });
     }
 }
 

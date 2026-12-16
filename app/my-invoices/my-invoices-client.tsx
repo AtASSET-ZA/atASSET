@@ -2,6 +2,7 @@
 import WholeRowGrid from '../../components/WholeRowGrid';
 import PricingVatToggle from '../../components/PricingVatToggle';
 import { BudgetChoiceIcon, IconBase, ChevronDownIcon, ManageCostIcon, LinkedAssetIcon, ReportFileIcon } from './LedgerIcons';
+import costCardStyles from './cost-card.module.css';
 import { costCategories, costCategory, categorySummary, appendReportCategories } from '../../lib/cost-categories';
 import categoryStyles from './cost-categories.module.css';
 import { PageHelpHeading } from '../../components/PageHelp';
@@ -12,6 +13,8 @@ import captureAttachmentStyles from '../../components/CaptureAttachment.module.c
 import attachmentStyles from '../my-invoices/manual-cost-attachment.module.css';
 import CaptureUploadDropzone from '../../components/CaptureUploadDropzone';
 import AssetPickerDetail from '../../components/AssetPickerDetail';
+import SavedAssetPicker from '../../components/SavedAssetPicker';
+import costPickerStyles from './cost-asset-picker.module.css';
 
 import recurringStyles from './recurring-wizard.module.css';
 import RecurringFieldIcon from './RecurringFieldIcon';
@@ -65,6 +68,10 @@ import costDetailStyles from '../../components/CostDetailIcon.module.css';
 import CaptureChoiceModal from '../../components/CaptureChoiceModal';
 import accountStyles from '../account/page.module.css';
 import wizardStyles from '../../components/AimWizardModal.module.css';
+import { fuelNext, useFuelGuidance } from '../../components/FuelGuidance';
+import { RecordingWizard } from '../fuel/recording-wizard';
+import { RecordingProgress } from '../fuel/recording-fields';
+import fuelStyles from '../fuel/page.module.css';
 
 type FlowMode = 'category' | 'form-category' | 'asset-first' | 'source-choice' | 'asset-manual' | 'asset-automatic' | 'manual-form' | 'upload' | 'review' | 'recurring' | null;
 const CostLedgerFuelEditor = dynamic(() => import('../fuel/fuel-client'), { ssr: false });
@@ -427,11 +434,7 @@ function CostEntryIcon({ kind }: { kind: 'supplier' | 'invoice' | 'maintenance' 
     repairs: <><path d="m14 4 6 6 2-2-6-6-2 2-3-1-4 4 4 4 3-3" /><path d="m10 10-7 7a2.1 2.1 0 0 0 3 3l7-7" /></>,
     notes: <><rect x="5" y="4" width="15" height="17" rx="2" /><path d="M9 2v4M16 2v4M3 10h4M3 15h4M10 11h6M10 15h6M10 18h4" /></>,
   };
-  const isWorkDetail = kind !== 'supplier' && kind !== 'invoice';
-  if (isWorkDetail) {
-    return <span className={styles.costWorkIcon} aria-hidden="true"><IconBase strokeWidth="1.8" focusable="false">{paths[kind]}</IconBase></span>;
-  }
-  return <IconBase className={styles.costEntryIcon} strokeWidth="1.7">{paths[kind]}</IconBase>;
+  return <IconBase strokeWidth="1.7">{paths[kind]}</IconBase>;
 }
 
 
@@ -937,6 +940,19 @@ function assetSearchText(asset: AssetOption): string {
   return `${asset.ownerName ?? ''} ${asset.title} ${asset.serialNumber ?? ''} ${asset.categoryLabel} ${asset.meta} ${asset.value}`.toLowerCase();
 }
 
+function costAssetChoices(eligible: AssetOption[], search: string, selectedId: string, dealerMode: boolean, ownerId: string) {
+  const query = search.trim().toLowerCase();
+  const visible = dealerMode ? eligible.filter(asset => ownerId && asset.ownerUserId === ownerId) : eligible;
+  // Keep the edit selection visible even when the search only matches another asset.
+  const selected = selectedId ? visible.find(asset => asset.id === selectedId) : undefined;
+  const matches = query ? visible.filter(asset => assetSearchText(asset).includes(query)) : visible;
+  return {
+    rows: selected ? [selected, ...matches.filter(asset => asset.id !== selected.id)] : matches,
+    selected,
+    noMatches: matches.length === 0,
+  };
+}
+
 function invoiceSearchText(invoice: InvoiceRecord): string {
   return [
     invoice.supplierName,
@@ -1039,6 +1055,7 @@ export default function MyInvoicesClient({
   const [selectedAssetId, setSelectedAssetId] = useState('');
   const [pickerSearch, setPickerSearch] = useState('');
   const [pickerOwnerId, setPickerOwnerId] = useState('');
+  const costPickerRef = useRef<HTMLDivElement>(null);
   const [invoiceSearch, setInvoiceSearch] = useState('');
   const [activeFilters, setActiveFilters] = useState<InvoiceFilterState>(initialReturnTo?.startsWith('/disposed-assets') && initialAssetId ? {...DEFAULT_FILTERS,assetId:initialAssetId} : DEFAULT_FILTERS);
   const [draftFilters, setDraftFilters] = useState<InvoiceFilterState>(DEFAULT_FILTERS);
@@ -1124,8 +1141,8 @@ export default function MyInvoicesClient({
   const recurringScopeTriggerRef = useRef<HTMLButtonElement>(null);
   const recurringWizardStepHeadingRef = useRef<HTMLHeadingElement>(null);
   const recurringWizardBodyRef = useRef<HTMLDivElement>(null);
-  const manualCostWizardStepHeadingRef = useRef<HTMLHeadingElement>(null);
-  const manualCostWizardBodyRef = useRef<HTMLDivElement>(null);
+  const costFormRef = useRef<HTMLFormElement>(null);
+  const [invoiceDateTyped, setInvoiceDateTyped] = useState(false);
   const budgetDeleteButtonRef = useRef<HTMLButtonElement>(null);
   const budgetDeleteCancelRef = useRef<HTMLButtonElement>(null);
   const budgetDeleteReturnFocusRef = useRef(false);
@@ -1342,14 +1359,14 @@ export default function MyInvoicesClient({
     return pickerBusinesses.filter((business) => business.name.toLowerCase().includes(query));
   }, [pickerBusinesses, pickerSearch]);
 
-  const filteredAssets = useMemo(() => {
-    const query = pickerSearch.trim().toLowerCase();
-    const visibleAssets = dealerMode
-      ? costEntryAssets.filter((asset) => Boolean(pickerOwnerId) && asset.ownerUserId === pickerOwnerId)
-      : costEntryAssets;
-    if (!query) return visibleAssets;
-    return visibleAssets.filter((asset) => assetSearchText(asset).includes(query));
-  }, [costEntryAssets, dealerMode, pickerOwnerId, pickerSearch]);
+  const pickerChoices = useMemo(
+    () => costAssetChoices(costEntryAssets, pickerSearch, editingAssetChoice ? selectedAssetId : '', dealerMode, pickerOwnerId),
+    [costEntryAssets, pickerSearch, editingAssetChoice, selectedAssetId, dealerMode, pickerOwnerId],
+  );
+  useEffect(() => {
+    const list = costPickerRef.current?.querySelector<HTMLElement>('[data-asset-choice-list]');
+    if (list) list.scrollTop = 0;
+  }, [pickerSearch, selectedAssetId, pickerOwnerId, editingAssetChoice]);
 
   const recurringAssets = useMemo(() => {
     if (!recurringBudget) return assets;
@@ -1572,12 +1589,42 @@ export default function MyInvoicesClient({
     });
   }, [manualAssetMetricLocked, selectedAsset]);
   const recurringOpen = flow === 'recurring';
+  const recurringSteps = assetLockedForFlow && recurringWizardStep !== 1 ? [3, 4, 5, 6] : [1, 3, 4, 5, 6];
+  const recurringErrors: Record<string, string> = {};
+  if (recurringOpen && !recurringAssetPickerOpen) {
+    if (recurringWizardStep === 1 && !recurringAssetIds.length) {
+      recurringErrors.assets = recurringAssets.length ? 'Choose at least one saved asset.' : 'Add an asset before creating a recurring cost.';
+    } else if (recurringWizardStep === 3) {
+      recurringErrors[recurringDraft.description.trim() ? 'amount' : 'description'] = recurringDetailsError();
+    } else if (recurringWizardStep === 5) {
+      recurringErrors[recurringDraft.startDate ? 'endDate' : 'startDate'] = recurringScheduleError();
+    }
+  }
+  const recurringGuide = useFuelGuidance(recurringErrors);
+  const { className: recurringAmountClass, ...recurringAmountProps } = recurringGuide.field('amount', fuelStyles.invoiceCurrencyInput);
   const flowTitle = editingAssetChoice ? 'Choose asset' : businessPickerOpen
     ? 'Choose client business'
     : flow === 'asset-first' ? 'Choose client asset' : flow === 'asset-automatic' ? 'Choose asset for uploaded cost' : 'Choose asset for manual cost';
   const manualCostReviewOpen = manualCostWizardOpen && manualCostWizardStep === 4;
   const pastExpense = quickLaunchActive && quickLaunchReturnTo.startsWith('/disposed-assets') && selectedAssetId === initialAssetId;
   const formTitle = manualCostReviewOpen ? 'Review cost' : flow === 'review' ? 'Review cost details' : pastExpense ? 'Add past expense' : 'Enter cost manually';
+  const invoiceFieldsVisible = flow === 'review' || (manualCostWizardOpen && manualCostWizardStep === 1);
+  const invoiceDateError = invoiceFieldsVisible && invoiceDateTyped && !draft.invoiceDate
+    ? 'Enter a valid invoice date as DD/MM/YYYY or clear the date.' : '';
+  // Manual entry requires a positive total. Automatic records retain their existing
+  // calculation rules, including the ability to derive the total from the VAT fields.
+  const totalError = manualCostWizardOpen && manualCostWizardStep === 1 ? manualCostInvoiceError() : '';
+  const costGuide = useFuelGuidance({
+    invoiceDate: invoiceDateError,
+    totalIncVat: totalError,
+    file: flow === 'upload' && captureUploadPage === 'files' && !automaticUploadFile
+      ? captureUploadError || 'Choose an invoice PDF or photos before continuing.' : '',
+  });
+  const { className: totalCue, ...totalControl } = costGuide.field('totalIncVat', fuelStyles.invoiceCurrencyInput);
+  const costStep = flow === 'upload' ? captureUploadPage
+    : flow === 'review' ? 'edit' : ['details', 'work', 'attachment', 'confirm'][manualCostWizardStep - 1];
+  const costUploadOpen = flow === 'upload' && !captureAllowance.blocked;
+  const costAction = (isSaving || isExtracting || manualCostWizardError || usageMetricDropdownOpen) ? '' : costGuide.action;
   const hasInvoiceSearch = invoiceSearch.trim().length > 0;
   const deleteConfirmOpen = Boolean(deleteCandidateInvoice);
 
@@ -1596,13 +1643,14 @@ export default function MyInvoicesClient({
   const selectedUsageMetricOption = USAGE_METRIC_OPTIONS.find((option) => option.value === draft.usageMetric) ?? USAGE_METRIC_OPTIONS[0];
 
   function closeManageCost() {
+    setConfirmingCostAsset(false);
     setManagedInvoice(null);
     window.requestAnimationFrame(() => manageCostTriggerRef.current?.focus());
   }
 
   useEffect(() => {
-    if (!managedInvoice) return;
-    const frame = window.requestAnimationFrame(() => manageCostRef.current?.querySelector<HTMLElement>(confirmingCostAsset ? 'input' : 'button')?.focus());
+    if (!managedInvoice || confirmingCostAsset) return;
+    const frame = window.requestAnimationFrame(() => manageCostRef.current?.querySelector<HTMLElement>('button')?.focus());
     function handleKey(event: KeyboardEvent) {
       if (event.key === 'Escape') { event.preventDefault(); closeManageCost(); }
       if (event.key !== 'Tab') return;
@@ -1800,6 +1848,7 @@ export default function MyInvoicesClient({
     });
 
     function handleKeyDown(event: KeyboardEvent) {
+      if (event.defaultPrevented || (event.target instanceof Element && event.target.closest('dialog[open]'))) return;
       if (event.key === 'Escape' && !isSaving) {
         event.preventDefault();
         if (changingCategory) returnToCostForm();
@@ -1832,24 +1881,31 @@ export default function MyInvoicesClient({
   }, [flow, isSaving, recurringAssetPickerOpen, recurringOpen, recurringWizardStep]);
 
   useEffect(() => {
-    if (!manualCostWizardOpen || usageMetricDropdownOpen) return undefined;
-    const focusFrame = window.requestAnimationFrame(() => {
-      manualCostWizardBodyRef.current?.scrollTo({ top: 0, left: 0 });
-      manualCostWizardStepHeadingRef.current?.focus({ preventScroll: true });
+    // RecordingWizard remounts its scrolling body for each new step.
+    costGuide.reset();
+    setInvoiceDateTyped(false);
+    if (!formOpen && !costUploadOpen) return;
+    const frame = requestAnimationFrame(() => {
+      costFormRef.current?.querySelector('h2')?.focus({ preventScroll: true });
     });
+    return () => cancelAnimationFrame(frame);
+  }, [costStep, formOpen, costUploadOpen]);
+
+  useEffect(() => {
+    if ((!formOpen && !costUploadOpen) || usageMetricDropdownOpen) return;
 
     function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape' && !isSaving) {
+      if (event.defaultPrevented || (event.target instanceof Element && event.target.closest('dialog[open]'))) return;
+      if (event.key === 'Escape' && !isSaving && !isExtracting) {
         event.preventDefault();
-        closeModal();
+        finishModal();
         return;
       }
       if (event.key !== 'Tab') return;
-
-      const dialog = manualCostWizardStepHeadingRef.current?.closest('[role="dialog"]');
+      const dialog = costFormRef.current;
       if (!dialog) return;
       const focusable = Array.from(dialog.querySelectorAll<HTMLElement>(
-        'button:not([disabled]), input:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        'button:not(:disabled), input:not(:disabled):not([type="hidden"]):not([tabindex="-1"]), textarea:not(:disabled), [tabindex="0"], summary',
       ));
       if (!focusable.length) return;
       const activeIndex = focusable.indexOf(document.activeElement as HTMLElement);
@@ -1861,13 +1917,9 @@ export default function MyInvoicesClient({
         focusable[0]?.focus();
       }
     }
-
     document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      window.cancelAnimationFrame(focusFrame);
-      document.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [isSaving, manualCostWizardOpen, manualCostWizardStep, usageMetricDropdownOpen]);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [isSaving, isExtracting, formOpen, costUploadOpen, usageMetricDropdownOpen, quickLaunchActive]);
 
   useEffect(() => {
     if (!recurringOpen || !recurringAssetPickerOpen) return undefined;
@@ -2352,18 +2404,11 @@ export default function MyInvoicesClient({
 
   function closeModal() {
     if (isSaving || isExtracting) return;
-    if (flow === 'manual-form') {
-      if (manualCostWizardStep > 1) goBackManualCostWizard();
-      else if (editingInvoiceId) finishModal();
-      else leaveManualCostWizard();
-      return;
-    }
     if (flow === 'category') {
       if (recurringBudget) finishModal();
       else setFlow('source-choice');
       return;
     }
-    if (flow === 'review') { setFlow('upload'); return; }
     if (flow === 'upload') { setFlow(assetLockedForFlow ? 'category' : 'asset-automatic'); return; }
     if (flow === 'asset-first') { finishModal(); return; }
     if (flow === 'asset-manual' || flow === 'asset-automatic') { setFlow('category'); return; }
@@ -2506,6 +2551,7 @@ export default function MyInvoicesClient({
 
   function startRecurringCommitment(category: string) {
     if (desktop.workspace) { desktop.unavailable(); return; }
+    recurringGuide.reset();
     if (recurringDraftStartedRef.current) {
       setRecurringDraft(current => ({ ...current, category }));
       setFlow('recurring');
@@ -2528,6 +2574,7 @@ export default function MyInvoicesClient({
 
   function openRecurringAssetPicker() {
     if (assetLockedForFlow) return;
+    recurringGuide.reset();
     setRecurringPickerAssetIds(recurringAssetIds);
     setRecurringAssetSearch('');
     setRecurringAssetPickerOpen(true);
@@ -2583,33 +2630,17 @@ export default function MyInvoicesClient({
 
   function continueRecurringWizard() {
     setRecurringError('');
+    if (!recurringGuide.validate()) return;
     if (recurringWizardStep === 1) {
-      if (!recurringAssetIds.length) {
-        setRecurringError(recurringAssets.length ? 'Choose at least one saved asset.' : 'Add an asset before creating a recurring cost.');
-        return;
-      }
       setRecurringWizardStep(3);
       return;
-    }
-    if (recurringWizardStep === 3) {
-      const validationError = recurringDetailsError();
-      if (validationError) {
-        setRecurringError(validationError);
-        return;
-      }
-    }
-    if (recurringWizardStep === 5) {
-      const validationError = recurringScheduleError();
-      if (validationError) {
-        setRecurringError(validationError);
-        return;
-      }
     }
     setRecurringWizardStep((current) => Math.min(6, current + 1) as RecurringWizardStep);
   }
 
   function goBackRecurringWizard() {
     setRecurringError('');
+    recurringGuide.reset();
     if (recurringWizardStep === 1 || (recurringWizardStep === 3 && assetLockedForFlow)) {
       setFlow('category');
       return;
@@ -2675,11 +2706,7 @@ export default function MyInvoicesClient({
   function continueManualCostWizard() {
     setManualCostWizardError('');
     if (manualCostWizardStep === 1) {
-      const validationError = manualCostInvoiceError();
-      if (validationError) {
-        setManualCostWizardError(validationError);
-        return;
-      }
+      if (!costGuide.validate()) return;
       setManualCostWizardStep(2);
       return;
     }
@@ -2826,6 +2853,12 @@ export default function MyInvoicesClient({
     return data.document;
   }
 
+  function continueCostUpload() {
+    if (!captureAllowance.ready || isExtracting || !costGuide.validate()) return;
+    if (captureUploadPage === 'files') setCaptureUploadPage('notes');
+    else void handleAutomaticExtract();
+  }
+
   async function handleAutomaticExtract() {
     if (isExtracting || !captureAllowance.ready || !selectedAssetId || !automaticUploadFile) return;
 
@@ -2878,7 +2911,7 @@ export default function MyInvoicesClient({
       return;
     }
 
-    void saveInvoiceDraft();
+    if (costGuide.validate()) void saveInvoiceDraft();
   }
 
   async function saveInvoiceDraft() {
@@ -2963,8 +2996,7 @@ export default function MyInvoicesClient({
       });
     } catch (error) {
       const message = error instanceof Error ? error.message : 'The cost record could not be saved.';
-      if (flow === 'manual-form') setManualCostWizardError(message);
-      else setNotice({ tone: 'error', message });
+      setManualCostWizardError(message);
     } finally {
       setIsSaving(false);
     }
@@ -3077,6 +3109,7 @@ export default function MyInvoicesClient({
   function handleAutomaticFiles(pages: File[]) {
     const error = validateInvoicePages(pages);
     setCaptureUploadError(error || '');
+    if (error) costGuide.reject('file');
     setAutomaticUploadPages(error ? [] : pages);
     setAutomaticUploadFile(error ? null : pages[0] ?? null);
 
@@ -3147,7 +3180,8 @@ export default function MyInvoicesClient({
   }
 
   return (
-    <main className={sharedFlow ? styles.sharedCostFlow : `${styles.page} ${dealerMode ? styles.dealerCostsPage : ''}`}>
+    <main className={sharedFlow ? styles.sharedCostFlow : `${styles.page} ${dealerMode ? styles.dealerCostsPage : ''}`}
+      data-cost-menu={sourceChoiceOpen || categoryPickerOpen || (managedInvoice && !confirmingCostAsset) || !!downloadEntry || deleteConfirmOpen || undefined}>
       {desktop.dialog}{shouldShowAppHeader ? <AppHeader active={dealerMode ? 'cost' : 'none'} /> : null}
       {!sharedFlow && <section ref={pageShellRef} className={styles.shell}>
         {notice ? <div className={`${styles.notice} ${styles[notice.tone === 'success' ? 'noticeSuccess' : 'noticeError']}`}>{notice.message}</div> : null}
@@ -3325,7 +3359,7 @@ export default function MyInvoicesClient({
                     </div>
                     <div className={styles.invoiceHeaderAside}>
                       <div className={styles.invoiceValueBlock}>
-                        <strong className={styles.invoicePrice}>{formatMoney(invoice.totalIncVat)}</strong>
+                        <strong className={`${styles.invoiceTitle} ${costCardStyles.amount}`}>{formatMoney(invoice.totalIncVat)}</strong>
                         <span className={styles.invoiceVatLabel}>Incl. VAT</span>
                       </div>
                       <div className={styles.rowActions}>
@@ -3991,7 +4025,7 @@ export default function MyInvoicesClient({
               <div><h2 id="cost-category-title" ref={recurringWizardStepHeadingRef} tabIndex={-1}>Choose a cost category</h2>
                 {recurringBudget && <p>{recurringBudget.assetTitle}</p>}
               </div>
-              <button type="button" onClick={changingCategory ? returnToCostForm : finishModal} aria-label="Close cost categories" data-modal-close="true">×</button>
+              <button type="button" onClick={finishModal} aria-label="Close cost categories" data-modal-close="true">×</button>
             </header>
             <WholeRowGrid className={categoryStyles.cards}>
               {(changingCategory ? costCategories : categoryOptions).map(category => (
@@ -4014,6 +4048,7 @@ export default function MyInvoicesClient({
       {sourceChoiceOpen ? (
         <CaptureChoiceModal
           kind="cost"
+          choicesClassName={costCardStyles.methods}
           title={pastExpense ? 'Add past expense' : 'Add asset cost'}
           subtitle={dealerMode && selectedAsset ? selectedAsset.title : 'How would you like to capture this cost?'}
           onManual={() => chooseCaptureMethod('manual')}
@@ -4021,26 +4056,27 @@ export default function MyInvoicesClient({
           onUpload={() => chooseCaptureMethod('automatic')}
           onBack={dealerMode && !quickLaunchActive ? () => setFlow('asset-first') : undefined}
           backLabel="Change asset"
-          onClose={closeModal}
-          onCancel={closeModal}
+          onClose={finishModal}
+          onCancel={finishModal}
         />
       ) : null}
 
       {recurringOpen ? (
         <div
-          className={`${styles.modalBackdrop} ${styles.accountCostBackdrop} ${recurringAssetPickerOpen ? styles.budgetAssetPickerBackdrop : wizardStyles.overlay}`} data-website-overlay
+          className={`${fuelStyles.accountFuelBackdrop} ${wizardStyles.overlay} ${recurringAssetPickerOpen ? '' : fuelStyles.fuelSlipFlowBackdrop}`}
+          data-website-overlay data-page-scroll-lock data-fuel-recording
           role="dialog"
           aria-modal="true"
           aria-labelledby={recurringAssetPickerOpen ? 'recurring-asset-picker-title' : 'recurring-modal-title'}
         >
           {recurringAssetPickerOpen ? (
-            <div className={[styles.assetModal, styles.budgetAssetPickerModal, styles.accountCostModal, styles.accountAssetPickerModal, pickerStyles.modal, accountStyles.modalTheme].join(' ')} data-asset-choice-surface="true" data-asset-choice-modal="true">
+            <div className={[styles.assetModal, styles.budgetAssetPickerModal, styles.accountCostModal, styles.accountAssetPickerModal, pickerStyles.modal, accountStyles.modalTheme, fuelStyles.accountFuelModal, costPickerStyles.picker, recurringStyles.picker].join(' ')} data-asset-choice-surface="true" data-asset-choice-modal="true">
               <div className={styles.modalHeader} data-asset-choice-header="true">
                 <div>
                   <h2 id="recurring-asset-picker-title">Choose Saved Assets</h2>
                   <p>Select every asset covered by this recurring cost.</p>
                 </div>
-                <button type="button" className={`${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton} ${styles.accountCostClose}`} onClick={closeRecurringAssetPicker} aria-label="Back to recurring cost" data-modal-close="true">
+                <button type="button" className={`${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton} ${styles.accountCostClose}`} onClick={finishModal} aria-label="Close recurring cost" data-modal-close="true">
                   <span aria-hidden="true">×</span>
                 </button>
               </div>
@@ -4084,7 +4120,7 @@ export default function MyInvoicesClient({
                       aria-pressed={isSelected}
                     >
                       <span className={styles.assetInfo} data-asset-choice-copy="true">
-                        {asset.ownerName ? <small data-asset-choice-meta="true">{asset.ownerName}</small> : null}
+                        {asset.ownerName && asset.ownerName !== asset.meta ? <small data-asset-choice-meta="true">{asset.ownerName}</small> : null}
                         <strong>{asset.title}</strong>
                         {asset.meta && <small data-asset-choice-meta="true">{asset.meta}</small>}
                         <AssetPickerDetail>{asset.categoryLabel} · {asset.selectedMethod === 'manual' ? 'Manual' : 'atASSET'}</AssetPickerDetail>
@@ -4110,17 +4146,20 @@ export default function MyInvoicesClient({
                   <button type="button" className={styles.secondaryButton} onClick={() => setRecurringPickerAssetIds([])}>Clear selection</button>
                 ) : null}
                 <button type="button" className={styles.secondaryButton} onClick={closeRecurringAssetPicker}>Cancel</button>
-                <button type="button" className={styles.primaryButton} data-asset-choice-action="primary" onClick={confirmRecurringAssetPicker} disabled={!recurringPickerAssetIds.length}>
+                <button type="button" className={`${styles.primaryButton} ${recurringPickerAssetIds.length ? fuelNext : ''}`} data-asset-choice-action="primary" onClick={confirmRecurringAssetPicker} disabled={!recurringPickerAssetIds.length}>
                   Done
                 </button>
               </div>
             </div>
           ) : (
             <form
-              className={[styles.downloadModal, styles.invoiceDropCodeModal, styles.budgetWizardModal, styles.recurringWizardModal, styles.accountCostModal, accountStyles.modalTheme, wizardStyles.dialog].join(' ')}
+              className={[styles.invoiceDropCodeModal, styles.budgetWizardModal, styles.recurringWizardModal,
+                fuelStyles.formModal, fuelStyles.costFormModal, fuelStyles.fuelSlipCostFormModal, fuelStyles.fuelSlipWizardModal,
+                fuelStyles.manualFuelSlipModal, fuelStyles.accountFuelModal, accountStyles.modalTheme, wizardStyles.dialog].join(' ')}
+              noValidate
               onSubmit={submitRecurringCommitment}
             >
-              <div className={[styles.modalHeader, styles.invoiceDropCodeHeader, wizardStyles.header].join(' ')}>
+              <div className={`${fuelStyles.modalHeader} ${wizardStyles.header}`}>
                 <div className={wizardStyles.headerText}>
                   <h2 className={recurringStyles.title} ref={recurringWizardStep > 1 ? recurringWizardStepHeadingRef : undefined} tabIndex={recurringWizardStep > 1 ? -1 : undefined} id="recurring-modal-title">{recurringWizardStep === 1 ? 'Add recurring cost' : recurringWizardStep === 3 ? 'Recurring cost details' : recurringWizardStep === 4 ? 'How often?' : recurringWizardStep === 5 ? 'Payment dates' : 'Review recurring cost'}</h2>
                   <p>{recurringBudget?.assetId ? `${recurringBudget.assetTitle} · ${recurringCategoryLabel}` : recurringWizardStep === 1 ? 'Choose which assets this cost covers.'
@@ -4129,24 +4168,22 @@ export default function MyInvoicesClient({
                     : recurringWizardStep === 5 ? 'Set the start date and any end or renewal dates.'
                     : 'Check the details before saving.'}</p>
                 </div>
-                <button type="button" className={`${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton} ${styles.accountCostClose}`} onClick={closeModal} disabled={isSaving} aria-label="Close recurring cost" data-modal-close="true">
+                <RecordingProgress index={recurringSteps.indexOf(recurringWizardStep)} count={recurringSteps.length} />
+                <button type="button" className={`${fuelStyles.closeButton} ${wizardStyles.closeButton} ${fuelStyles.accountFuelClose} ${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`} onClick={closeModal} disabled={isSaving} aria-label="Close recurring cost" data-modal-close="true">
                   <span aria-hidden="true">×</span>
                 </button>
               </div>
 
-              <div ref={recurringWizardBodyRef} className={[styles.invoiceDropCodeBody, styles.budgetWizardBody, styles.recurringWizardBody, wizardStyles.body, recurringStyles.body].join(' ')}>
+              <div ref={recurringWizardBodyRef} className={`${fuelStyles.formModalScrollBody} ${wizardStyles.body}`}>
 
                 {recurringWizardStep === 1 ? (
-                  <section className={`${styles.invoiceDropWizardPanel} ${wizardStyles.panel}`} aria-labelledby="recurring-coverage-title">
-                    <div className={`${styles.invoiceDropWizardHeading} ${wizardStyles.panelHeading}`}>
-                      <h3 ref={recurringWizardStepHeadingRef} id="recurring-coverage-title" tabIndex={-1}>What should this cost cover?</h3>
-                      <p>Choose one or more saved assets.</p>
-                    </div>
+                  <section className={`${styles.invoiceDropWizardPanel} ${fuelStyles.fuelSlipWizardPanel} ${wizardStyles.panel}`} aria-labelledby="recurring-coverage-title">
+                    <h3 className={fuelStyles.activityQuestion} ref={recurringWizardStepHeadingRef} id="recurring-coverage-title" tabIndex={-1}>What should this cost cover?</h3>
 
                     <button
                       ref={recurringScopeTriggerRef}
                       type="button"
-                      className={styles.budgetScopeTrigger}
+                      {...recurringGuide.field('assets', styles.budgetScopeTrigger)}
                       onClick={openRecurringAssetPicker}
                       disabled={isSaving || assetLockedForFlow || !recurringAssets.length}
                       aria-haspopup="dialog"
@@ -4165,29 +4202,36 @@ export default function MyInvoicesClient({
                       </span>
                       {assetLockedForFlow ? <span className={styles.budgetScopeAction}>Locked</span> : <AssetChooseIcon />}
                     </button>
+                    {recurringGuide.hint('assets')}
                   </section>
                 ) : null}
 
                 {recurringWizardStep === 3 ? (
-                  <section className={`${styles.recurringDetailsPanel} ${recurringStyles.panel}`} aria-labelledby="recurring-modal-title">
-                    <div className={recurringStyles.fields}>
-                      <label className={`${styles.budgetField} ${styles.recurringDescriptionField}`}>
-                        <span className={recurringStyles.fieldLabel}><RecurringFieldIcon kind="description" className={recurringStyles.fieldIcon} />Description</span>
-                        <input
-                          type="text"
-                          value={recurringDraft.description}
-                          onChange={(event) => setRecurringField('description', event.target.value)}
-                          placeholder="e.g. Monthly insurance premium"
-                          autoComplete="off"
-                          required
-                          disabled={isSaving}
-                        />
-                      </label>
-                      <label className={styles.budgetField}>
-                        <span className={recurringStyles.fieldLabel}><RecurringFieldIcon kind="amount" className={recurringStyles.fieldIcon} />Amount</span>
-                        <div className={styles.budgetMoneyInput}>
-                          <span>R</span>
+                  <section className={`${fuelStyles.fuelSlipWizardPanel} ${wizardStyles.panel}`} aria-labelledby="recurring-modal-title">
+                    <div className={`${fuelStyles.formGrid} ${fuelStyles.fuelUsageGrid}`}>
+                      <label>
+                        <span className={fuelStyles.fuelEntryLabel}>Description</span>
+                        <span className={fuelStyles.fuelEntryInput}>
+                          <RecurringFieldIcon kind="description" />
                           <input
+                            {...recurringGuide.field('description')}
+                            type="text"
+                            value={recurringDraft.description}
+                            onChange={(event) => setRecurringField('description', event.target.value)}
+                            placeholder="Monthly insurance premium"
+                            autoComplete="off"
+                            required
+                            disabled={isSaving}
+                          />
+                        </span>
+                        {recurringGuide.hint('description')}
+                      </label>
+                      <label className={fuelStyles.invoiceCurrencyField}>
+                        <span className={fuelStyles.fuelEntryLabel}>Amount</span>
+                        <div className={recurringAmountClass}>
+                          <span aria-hidden="true">R</span>
+                          <input
+                            {...recurringAmountProps}
                             type="text"
                             inputMode="decimal"
                             value={recurringDraft.amount}
@@ -4198,18 +4242,19 @@ export default function MyInvoicesClient({
                             disabled={isSaving}
                           />
                         </div>
+                        {recurringGuide.hint('amount')}
                       </label>
                     </div>
 
                     <details className={recurringStyles.optionalFields}>
                       <summary><RecurringFieldIcon kind="note" className={recurringStyles.fieldIcon} /><span>Reference &amp; note <small>(optional)</small></span><ChevronDownIcon className={recurringStyles.optionalChevron} /></summary>
-                      <div className={recurringStyles.fields}>
-                        <label className={`${styles.budgetField} ${styles.recurringWizardField}`}>
-                          <span className={recurringStyles.fieldLabel}><RecurringFieldIcon kind="reference" className={recurringStyles.fieldIcon} />Source / reference <small>(optional)</small></span>
+                      <div className={`${fuelStyles.formGrid} ${fuelStyles.fuelUsageGrid}`}>
+                        <label>
+                          <span className={fuelStyles.fuelEntryLabel}>Source / reference</span>
                           <input value={recurringDraft.sourceReference} onChange={(event) => setRecurringField('sourceReference', event.target.value)} placeholder="Policy or agreement number" autoComplete="off" disabled={isSaving} />
                         </label>
-                        <label className={`${styles.budgetField} ${styles.recurringWizardField}`}>
-                          <span className={recurringStyles.fieldLabel}><RecurringFieldIcon kind="note" className={recurringStyles.fieldIcon} />Note <small>(optional)</small></span>
+                        <label>
+                          <span className={fuelStyles.fuelEntryLabel}>Note</span>
                           <textarea value={recurringDraft.note} onChange={(event) => setRecurringField('note', event.target.value)} rows={2} placeholder="Anything useful to remember" disabled={isSaving} />
                         </label>
                       </div>
@@ -4243,25 +4288,27 @@ export default function MyInvoicesClient({
                 ) : null}
 
                 {recurringWizardStep === 5 ? (
-                  <section className={`${recurringStyles.panel} ${recurringStyles.datesPanel}`} aria-labelledby="recurring-modal-title">
-                    <div className={recurringStyles.fields}>
-                      <label className={styles.budgetField}>
-                        <span className={recurringStyles.fieldLabel}><RecurringFieldIcon kind="start" className={recurringStyles.fieldIcon} />Start date</span>
-                        <DateInput aria-label="Start date" value={recurringDraft.startDate} onValueChange={(value) => setRecurringField('startDate', value)} required disabled={isSaving} />
+                  <section className={`${fuelStyles.fuelSlipWizardPanel} ${wizardStyles.panel}`} aria-labelledby="recurring-modal-title">
+                    <div className={fuelStyles.formGrid}>
+                      <label>
+                        <span className={fuelStyles.fuelEntryLabel}>Start date</span>
+                        <DateInput {...recurringGuide.field('startDate')} aria-label="Start date" value={recurringDraft.startDate} onValueChange={(value) => setRecurringField('startDate', value)} required disabled={isSaving} />
+                        {recurringGuide.hint('startDate')}
                       </label>
-                      <label className={styles.budgetField}>
-                        <span className={recurringStyles.fieldLabel}><RecurringFieldIcon kind="end" className={recurringStyles.fieldIcon} />End date <small>(optional)</small></span>
-                        <DateInput aria-label="End date" value={recurringDraft.endDate} onValueChange={(value) => setRecurringField('endDate', value)} disabled={isSaving} />
+                      <label>
+                        <span className={fuelStyles.fuelEntryLabel}>End date <small>(optional)</small></span>
+                        <DateInput {...recurringGuide.field('endDate')} aria-label="End date" value={recurringDraft.endDate} onValueChange={(value) => setRecurringField('endDate', value)} disabled={isSaving} />
+                        {recurringGuide.hint('endDate')}
                       </label>
-                      <label className={styles.budgetField}>
-                        <span className={recurringStyles.fieldLabel}><RecurringFieldIcon kind="renewal" className={recurringStyles.fieldIcon} />Renewal date <small>(optional)</small></span>
+                      <label>
+                        <span className={fuelStyles.fuelEntryLabel}>Renewal date <small>(optional)</small></span>
                         <DateInput aria-label="Renewal date" value={recurringDraft.renewalDate} onValueChange={(value) => setRecurringField('renewalDate', value)} disabled={isSaving} />
                       </label>
                     </div>
 
                     <p className={recurringStyles.dateHint}>Past dates are welcome. For an existing commitment, enter its original start date.</p>
                     <p className={recurringStyles.scheduleSummary}>
-                      {formatMoney(recurringAmountValue)} {recurringDraft.frequency === 'monthly' ? 'every month' : recurringDraft.frequency === 'quarterly' ? 'every three months' : recurringDraft.frequency === 'six_monthly' ? 'every six months' : 'every year'}
+                      {formatReviewMoney(recurringAmountValue)} {recurringDraft.frequency === 'monthly' ? 'every month' : recurringDraft.frequency === 'quarterly' ? 'every three months' : recurringDraft.frequency === 'six_monthly' ? 'every six months' : 'every year'}
                       {recurringDraft.startDate ? `, starting ${new Date(`${recurringDraft.startDate}T12:00:00`).toLocaleDateString('en-ZA', { day: 'numeric', month: 'long', year: 'numeric' })}.` : '. Choose a start date.'}
                     </p>
                   </section>
@@ -4284,7 +4331,7 @@ export default function MyInvoicesClient({
                       </div>
                       <div className={recurringStyles.amount}>
                         <dt>Amount</dt>
-                        <dd>{formatMoney(recurringAmountValue)}</dd>
+                        <dd>{formatReviewMoney(recurringAmountValue)}</dd>
                       </div>
                       <div>
                         <dt>Frequency</dt>
@@ -4318,21 +4365,21 @@ export default function MyInvoicesClient({
                 {recurringError ? <div className={styles.budgetFormError} role="alert">{recurringError}</div> : null}
               </div>
 
-              <div className={[styles.modalFooter, styles.invoiceDropWizardFooter, styles.budgetWizardFooter, wizardStyles.footer].join(' ')}>
+              <div className={`${fuelStyles.modalFooter} ${wizardStyles.footer}`}>
                 <button
                   type="button"
-                  className={`${styles.secondaryButton} ${wizardStyles.secondaryAction}`}
+                  className={`${fuelStyles.secondaryButton} ${wizardStyles.secondaryAction}`}
                   onClick={goBackRecurringWizard}
                   disabled={isSaving}
                 >
                   Back
                 </button>
                 {recurringWizardStep < 6 ? (
-                  <button key="recurring-next" type="button" className={`${styles.primaryButton} ${wizardStyles.primaryAction}`} onClick={continueRecurringWizard} disabled={isSaving}>
+                  <button key="recurring-next" type="button" className={`${fuelStyles.primaryButton} ${wizardStyles.primaryAction} ${recurringError ? '' : recurringGuide.action}`} onClick={continueRecurringWizard} disabled={isSaving}>
                     Next
                   </button>
                 ) : (
-                  <button key="recurring-save" type="submit" className={`${styles.primaryButton} ${wizardStyles.primaryAction}`} disabled={isSaving}>
+                  <button key="recurring-save" type="submit" className={`${fuelStyles.primaryButton} ${wizardStyles.primaryAction} ${recurringError ? '' : recurringGuide.action}`} disabled={isSaving}>
                     {isSaving ? 'Saving...' : 'Save recurring cost'}
                   </button>
                 )}
@@ -4416,430 +4463,432 @@ export default function MyInvoicesClient({
         }} /> : null}
 
       {assetPickerOpen || editingAssetChoice ? (
-        <div className={`${styles.modalBackdrop} ${styles.accountCostBackdrop}`} data-website-overlay role="dialog" aria-modal="true" aria-label={flowTitle}>
-          <div ref={editingAssetChoice ? manageCostRef : undefined} className={`${styles.assetModal} ${styles.accountCostModal} ${styles.accountAssetPickerModal} ${pickerStyles.modal} ${accountStyles.modalTheme}`} data-asset-choice-surface="true" data-asset-choice-modal="true">
-            <div className={styles.modalHeader} data-asset-choice-header="true">
-              <div>
-                <h2>{flowTitle}</h2>
-                <p>{businessPickerOpen ? 'Select the business this cost belongs to.' : dealerMode ? pickerBusiness?.name : 'Select the saved asset this cost belongs to.'}</p>
-              </div>
-              <button type="button" className={`${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton} ${styles.accountCostClose}`} onClick={editingAssetChoice ? closeManageCost : closeModal} aria-label="Close" data-modal-close="true"><span aria-hidden="true">×</span></button>
-            </div>
-            <div className={styles.modalDivider} />
-            <div className={styles.pickerToolbar} data-asset-choice-toolbar="true">
-              <input
-                value={pickerSearch}
-                onChange={(event) => setPickerSearch(event.target.value)}
-                placeholder={businessPickerOpen ? 'Search businesses...' : 'Search assets...'}
-                aria-label={businessPickerOpen ? 'Search businesses' : 'Search assets'}
-              />
-              <button type="button" className={styles.secondaryButton} onClick={() => setPickerSearch('')}>Clear</button>
-            </div>
-            <div key={businessPickerOpen ? 'businesses' : pickerOwnerId} className={styles.assetList} data-asset-choice-list="true">
-              {isLoading ? (
-                <div className={styles.emptyState}>{businessPickerOpen ? 'Loading businesses...' : 'Loading assets...'}</div>
-              ) : businessPickerOpen ? (
-                filteredPickerBusinesses.length ? filteredPickerBusinesses.map((business) => (
-                  <button
-                    type="button"
-                    key={business.id}
-                    className={styles.assetRow}
-                    data-asset-choice-row="true"
-                    onClick={() => {
-                      setPickerOwnerId(business.id);
-                      setPickerSearch('');
-                    }}
-                  >
-                    <span className={styles.assetInfo} data-asset-choice-copy="true">
-                      <strong>{business.name}</strong>
-                      <small data-asset-choice-meta="true">{business.assetCount} shared {business.assetCount === 1 ? 'asset' : 'assets'}</small>
-                    </span>
-                  </button>
-                )) : <div className={styles.emptyState}>No matching businesses found. Ask the owner to share an asset with permission to add costs.</div>
-              ) : filteredAssets.length ? filteredAssets.map((asset) => (
+        <div ref={costPickerRef} className={`${fuelStyles.fuelSlipFlowBackdrop} ${fuelStyles.accountFuelBackdrop}`} data-fuel-recording data-website-overlay>
+          <SavedAssetPicker
+            key={businessPickerOpen ? 'businesses' : pickerOwnerId}
+            className={`${fuelStyles.assetModal} ${fuelStyles.accountFuelModal} ${accountStyles.modalTheme} ${costPickerStyles.picker}`}
+            titleId="cost-asset-picker-title"
+            title={flowTitle}
+            description={businessPickerOpen ? 'Select the business this cost belongs to.' : dealerMode && pickerBusiness ? pickerBusiness.name : 'Select the saved asset this cost belongs to.'}
+            searchLabel={businessPickerOpen ? 'Search businesses' : 'Search assets'}
+            search={pickerSearch}
+            onSearch={setPickerSearch}
+            onExit={editingAssetChoice ? closeManageCost : finishModal}
+            onCancel={editingAssetChoice ? closeManageCost : closeModal}
+            selectionActions={dealerMode && !businessPickerOpen && !editingAssetChoice ? (
+              <button type="button" onClick={() => {
+                setPickerOwnerId('');
+                setSelectedAssetId('');
+                setPickerSearch('');
+              }}>Back to businesses</button>
+            ) : editingAssetChoice && !isLoading && !pickerChoices.selected ? (
+              <span role="alert">The linked asset is unavailable. Select an available asset to continue.</span>
+            ) : null}
+            confirmAction={editingAssetChoice && managedInvoice && (
+              <button type="button" className={`${styles.primaryButton} ${pickerChoices.selected ? fuelNext : ''}`} data-asset-choice-action="primary"
+                disabled={!pickerChoices.selected}
+                onClick={() => { setManagedInvoice(null); editInvoice(managedInvoice); }}>Next</button>
+            )}
+          >
+            {isLoading ? (
+              <div className={styles.emptyState}>{businessPickerOpen ? 'Loading businesses...' : 'Loading assets...'}</div>
+            ) : businessPickerOpen ? (
+              filteredPickerBusinesses.length ? filteredPickerBusinesses.map((business) => (
                 <button
                   type="button"
-                  key={asset.id}
-                  className={styles.assetRow}
+                  key={business.id}
+                  className={fuelStyles.assetRow}
                   data-asset-choice-row="true"
-                  aria-pressed={editingAssetChoice ? selectedAssetId === asset.id : undefined}
-                  data-asset-choice-selected={editingAssetChoice && selectedAssetId === asset.id ? 'true' : undefined}
-                  onClick={() => editingAssetChoice ? setSelectedAssetId(asset.id) : selectAssetAndContinue(asset.id)}
+                  onClick={() => {
+                    setPickerOwnerId(business.id);
+                    setPickerSearch('');
+                  }}
                 >
-                  <span className={styles.assetInfo} data-asset-choice-copy="true">
-                    {asset.ownerName ? <small data-asset-choice-meta="true">{asset.ownerName}</small> : null}
-                    <strong>{asset.title}</strong>
-                    {flow === 'asset-manual' ? <ManualCostAssetDetails asset={asset} /> : (
-                      <>
-                    {asset.meta && <small data-asset-choice-meta="true">{asset.meta}</small>}
-                    <AssetPickerDetail>{asset.categoryLabel} · {asset.selectedMethod === 'manual' ? 'Manual' : 'atASSET'}</AssetPickerDetail>
-                    <AssetSerialNumber value={asset.serialNumber} />
-                      </>
-                    )}
-                  </span>
-                  <span className={styles.assetValue} data-asset-choice-value="true">
-                    {editingAssetChoice ? <span className={`${pickerStyles.select} ${pickerStyles.multi}`}><i aria-hidden="true">{selectedAssetId === asset.id ? '✓' : ''}</i><strong>{selectedAssetId === asset.id ? 'Selected' : 'Select'}</strong></span> : <AssetChooseIcon />}
+                  <span className={fuelStyles.assetInfo} data-asset-choice-copy="true">
+                    <strong>{business.name}</strong>
+                    <small data-asset-choice-meta="true">{business.assetCount} shared {business.assetCount === 1 ? 'asset' : 'assets'}</small>
                   </span>
                 </button>
-              )) : <div className={styles.emptyState}>{dealerMode ? <>No matching shared assets found. Ask the owner to share the asset with permission to add costs.</> : 'No matching assets found.'}</div>}
-            </div>
-            <div className={styles.modalFooter} data-asset-choice-footer="true">
-              {dealerMode && !businessPickerOpen && !editingAssetChoice ? (
-                <button type="button" className={styles.secondaryButton} onClick={() => {
-                  setPickerOwnerId('');
-                  setSelectedAssetId('');
-                  setPickerSearch('');
-                }}>Back to businesses</button>
-              ) : null}
-              <button type="button" className={styles.secondaryButton} onClick={editingAssetChoice ? closeManageCost : closeModal}>Cancel</button>
-              {editingAssetChoice && managedInvoice && <button type="button" className={styles.primaryButton} data-asset-choice-action="primary"
-                disabled={!costEntryAssets.some(asset => asset.id === selectedAssetId && (!dealerMode || asset.ownerUserId === pickerOwnerId))}
-                onClick={() => { setManagedInvoice(null); editInvoice(managedInvoice); }}>Next</button>}
-            </div>
-          </div>
+              )) : <div className={styles.emptyState}>No matching businesses found. Ask the owner to share an asset with permission to add costs.</div>
+            ) : pickerChoices.rows.map((asset) => (
+              <button
+                type="button"
+                key={asset.id}
+                className={fuelStyles.assetRow}
+                data-asset-choice-row="true"
+                aria-pressed={editingAssetChoice ? selectedAssetId === asset.id : undefined}
+                data-asset-choice-selected={editingAssetChoice && selectedAssetId === asset.id ? 'true' : undefined}
+                onClick={() => editingAssetChoice ? setSelectedAssetId(asset.id) : selectAssetAndContinue(asset.id)}
+              >
+                <span className={fuelStyles.assetInfo} data-asset-choice-copy="true">
+                  {asset.ownerName && asset.ownerName !== asset.meta && !dealerMode ? <small data-asset-choice-meta="true">{asset.ownerName}</small> : null}
+                  <strong>{asset.title}</strong>
+                  {flow === 'asset-manual' ? <ManualCostAssetDetails asset={asset} /> : (
+                    <>
+                      {asset.meta && <small data-asset-choice-meta="true">{asset.meta}</small>}
+                      <AssetPickerDetail>{asset.categoryLabel} · {asset.selectedMethod === 'manual' ? 'Manual' : 'atASSET'}</AssetPickerDetail>
+                      <AssetSerialNumber value={asset.serialNumber} />
+                    </>
+                  )}
+                </span>
+                <span className={fuelStyles.assetValue} data-asset-choice-value="true">
+                  {editingAssetChoice ? <span className={`${pickerStyles.select} ${pickerStyles.multi}`}><i aria-hidden="true">{selectedAssetId === asset.id ? '✓' : ''}</i><strong>{selectedAssetId === asset.id ? 'Selected' : 'Select'}</strong></span> : <AssetChooseIcon />}
+                </span>
+              </button>
+            ))}
+            {!isLoading && !businessPickerOpen && pickerChoices.noMatches && (
+              <div className={styles.emptyState} role="status">
+                {dealerMode && !pickerSearch.trim() ? 'No shared assets available. Ask the owner to share an asset with permission to add costs.' : 'No matching assets found.'}
+              </div>
+            )}
+          </SavedAssetPicker>
         </div>
       ) : null}
 
-      {captureAllowance.blocked ? <CaptureAllowanceModal endpoint={allowanceEndpoint} ledger="Cost" onClose={closeModal} /> : null}
-      {flow === 'upload' && !captureAllowance.blocked ? (
-        <div className={`${styles.modalBackdrop} ${styles.accountCostBackdrop} ${styles.captureUploadBackdrop} ${wizardStyles.overlay}`} data-website-overlay role="dialog" aria-modal="true" aria-label="Upload invoice/photo">
-          <div className={`${styles.formModal} ${styles.costUploadModal} ${styles.captureUploadDialog} ${styles.accountCostModal} ${accountStyles.modalTheme} ${wizardStyles.dialog} ${captureAttachmentStyles.dialog}`}>
-            <div className={`${styles.modalHeader} ${wizardStyles.header} ${captureAttachmentStyles.header}`}>
-              <div>
-                <h2>Automatic upload</h2>
-                <p>{selectedAsset?.title ?? 'Selected asset'} · {captureUploadPage === 'files' ? 'Invoice or photos' : 'Notes · Optional'}</p>
-              </div>
-              <button type="button" className={`${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton} ${styles.accountCostClose}`} onClick={closeModal} aria-label="Close" disabled={isExtracting} data-modal-close="true"><span aria-hidden="true">×</span></button>
-            </div>
-            <div className={`${styles.formModalScrollBody} ${wizardStyles.body} ${captureAttachmentStyles.body}`}>
-              <section className={captureAttachmentStyles.panel}>
-                {captureUploadPage === 'files' ? <>
-                <h3>Invoice or photos</h3>
-                <p>Upload the document for atASSET to capture and allocate.</p>
-                <CaptureUploadDropzone
-                  title="Drop invoice or photos here or browse"
-                  description="One PDF or up to 12 photos of the same invoice · PDF, JPG, PNG or WebP · 12 MB per file"
-                  inputLabel="Choose invoice or photos"
-                  selectedCount={automaticUploadPages.length}
-                  multiple
-                  disabled={isExtracting}
-                  onFiles={handleAutomaticFiles}
-                />
-                {automaticUploadPages.length ? <div className={captureAttachmentStyles.files} aria-label="Selected files">
+      {captureAllowance.blocked ? <CaptureAllowanceModal endpoint={allowanceEndpoint} ledger="Cost" onExit={finishModal} onClose={closeModal} /> : null}
+      {costUploadOpen ? (
+        <RecordingWizard
+          id="cost-upload"
+          formRef={costFormRef}
+          title="Automatic upload"
+          subtitle={selectedAsset?.title ?? 'Selected asset'}
+          step={costStep}
+          progress={<RecordingProgress index={captureUploadPage === 'files' ? 0 : 1} count={2} />}
+          question={captureUploadPage === 'files' ? 'Invoice or photos' : 'Notes · Optional'}
+          busy={isExtracting}
+          onClose={finishModal}
+          actions={<>
+            <button type="button" className={`${fuelStyles.secondaryButton} ${wizardStyles.secondaryAction}`}
+              disabled={isExtracting} onClick={() => captureUploadPage === 'notes' ? setCaptureUploadPage('files') : closeModal()}>Back</button>
+            <button type="button" className={`${fuelStyles.primaryButton} ${wizardStyles.primaryAction} ${costAction}`}
+              onClick={continueCostUpload} disabled={!captureAllowance.ready || isExtracting}>
+              {isExtracting ? 'Sending invoice/photo...' : captureUploadPage === 'files' ? 'Next' : 'Upload automatically'}
+            </button>
+          </>}
+        >
+          {captureUploadPage === 'files' ? <>
+              <CaptureUploadDropzone
+                clickableZone
+                browseProps={costGuide.field('file')}
+                title="Drop invoice or photos here or browse"
+                description="One PDF or up to 12 photos of the same invoice · PDF, JPG, PNG or WebP · 12 MB per file"
+                inputLabel="Upload invoice/photo"
+                selectedCount={automaticUploadPages.length}
+                multiple
+                disabled={isExtracting}
+                onFiles={handleAutomaticFiles}
+              />
+              {costGuide.hint('file')}
+              {automaticUploadPages.length ? <div className={captureAttachmentStyles.files} aria-label="Selected files">
                   {automaticUploadPages.map((file, index) => <div className={attachmentStyles.fileRow} key={`${file.name}-${index}`}>
-                    <span className={attachmentStyles.fileName}>{file.name}</span>
-                    <button type="button" disabled={isExtracting} aria-label={`Remove ${file.name}`} onClick={() => {
-                      const remaining = automaticUploadPages.filter((_, fileIndex) => fileIndex !== index);
-                      setAutomaticUploadPages(remaining);
-                      setAutomaticUploadFile(remaining[0] ?? null);
-                      setCaptureUploadError('');
-                    }}>Remove</button>
-                  </div>)}
+                      <span className={attachmentStyles.fileName}>{file.name}</span>
+                      <button type="button" disabled={isExtracting} aria-label={`Remove ${file.name}`} onClick={() => {
+                        const remaining = automaticUploadPages.filter((_, fileIndex) => fileIndex !== index);
+                        setAutomaticUploadPages(remaining);
+                        setAutomaticUploadFile(remaining[0] ?? null);
+                        setCaptureUploadError('');
+                      }}>Remove</button>
+                    </div>)}
                 </div> : null}
-                </> : (
-                <label className={captureAttachmentStyles.notes}>
-                  <span>Notes <small>Optional</small></span>
-                  <textarea value={captureNote} onChange={(event) => setCaptureNote(event.target.value)} maxLength={1000} rows={2} placeholder="For example, split between Tractor 1 and Tractor 2." disabled={isExtracting} />
-                </label>
-                )}
-                <div className={captureAttachmentStyles.info}><p>atASSET will capture, verify and allocate it within 24 hours.</p>
-                <p role="status">{captureAllowance.label}</p></div>
-                {captureAllowance.error ? <p role="alert">{captureAllowance.error} <button type="button" className={styles.secondaryButton} onClick={captureAllowance.retry}>Try again</button></p> : null}
-                {captureUploadError ? <p className={styles.noticeError} role="alert">{captureUploadError}</p> : null}
-              </section>
-            </div>
-            <div className={`${styles.modalFooter} ${wizardStyles.footer} ${captureAttachmentStyles.footer}`}>
-              <button type="button" className={styles.secondaryButton} disabled={isExtracting} onClick={() => captureUploadPage === 'notes' ? setCaptureUploadPage('files') : setFlow(assetLockedForFlow ? 'category' : 'asset-automatic')}>Back</button>
-              <button type="button" className={styles.primaryButton} onClick={() => { if (captureUploadPage === 'files') setCaptureUploadPage('notes'); else void handleAutomaticExtract(); }} disabled={!captureAllowance.ready || !automaticUploadFile || isExtracting}>
-                {isExtracting ? 'Sending invoice/photo...' : captureUploadPage === 'files' ? 'Continue' : 'Upload automatically'}
-              </button>
-            </div>
-          </div>
-        </div>
+          </> : (
+            <label className={captureAttachmentStyles.notes}>
+              <textarea aria-label="Notes" {...costGuide.field('captureNote')} value={captureNote} onChange={(event) => setCaptureNote(event.target.value)} maxLength={1000} rows={2} placeholder="For example, split between Tractor 1 and Tractor 2." disabled={isExtracting} />
+            </label>
+          )}
+          <div className={captureAttachmentStyles.info}><p>atASSET will capture, verify and allocate it within 24 hours.</p>
+            <p role="status">{captureAllowance.label}</p></div>
+          {captureAllowance.error ? <p role="alert">{captureAllowance.error} <button type="button" className={styles.secondaryButton} onClick={captureAllowance.retry}>Try again</button></p> : null}
+          {captureUploadPage === 'notes' && captureUploadError ? <p className={styles.noticeError} role="alert">{captureUploadError}</p> : null}
+        </RecordingWizard>
       ) : null}
 
       {formOpen ? (
-        <div className={`${styles.modalBackdrop} ${styles.accountCostBackdrop} ${manualCostWizardOpen ? wizardStyles.overlay : ''} ${manualCostReviewOpen ? costReviewStyles.overlay : ''}`} data-website-overlay role="dialog" aria-modal="true" aria-label={formTitle}>
-          <form
-            className={`${styles.formModal} ${styles.costFormModal} ${styles.accountCostModal} ${accountStyles.modalTheme} ${manualCostWizardOpen ? `${styles.manualCostWizardModal} ${styles.polishedCostEntry} ${wizardStyles.dialog} ${manualCostReviewOpen ? costReviewStyles.dialog : ''}` : ''}`}
-            onSubmit={handleInvoiceFormSubmit}
-          >
-            <div className={`${styles.modalHeader} ${manualCostWizardOpen ? wizardStyles.header : ''} ${manualCostReviewOpen ? costReviewStyles.header : ''}`}>
-              <div className={manualCostWizardOpen ? wizardStyles.headerText : undefined}>
-                <h2 ref={manualCostReviewOpen ? manualCostWizardStepHeadingRef : undefined} tabIndex={manualCostReviewOpen ? -1 : undefined}>{formTitle}</h2>
-                <p>
-                  {manualCostReviewOpen ? '' : `${selectedAsset?.title ?? 'Selected asset'} · `}{manualCostWizardOpen
-                    ? manualCostWizardStep === 1
-                      ? `Invoice details · ${categorySummary([selectedCategory])}`
-                      : manualCostWizardStep === 2
-                        ? 'Work details'
-                        : manualCostWizardStep === 3 ? 'Supporting document' : 'Check the details before saving'
-                    : captureMethodLabel(draft.source)}
-                </p>
-              </div>
-              <button type="button" className={`${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton} ${styles.accountCostClose}`} onClick={closeModal} aria-label="Close" data-modal-close="true"><span aria-hidden="true">×</span></button>
+        <RecordingWizard
+          id="cost-entry"
+          formRef={costFormRef}
+          title={formTitle}
+          subtitle={manualCostReviewOpen ? 'Check the details before saving' : `${selectedAsset?.title ?? 'Selected asset'} · ${categorySummary([selectedCategory])}`}
+          step={costStep}
+          progress={manualCostWizardOpen
+            ? <RecordingProgress index={manualCostWizardStep - 1} count={4} />
+            : <small className={`${fuelStyles.recordingProgress} ${costReviewStyles.source}`}>{captureMethodLabel(draft.source)}</small>}
+          question={!manualCostWizardOpen ? 'Invoice details' : manualCostWizardStep === 1 ? 'Add the invoice details'
+            : manualCostWizardStep === 2 ? 'Describe the work' : manualCostWizardStep === 3 ? 'Invoice or receipt · Optional' : undefined}
+          busy={isSaving}
+          onClose={finishModal}
+          onSubmit={handleInvoiceFormSubmit}
+          actions={<>
+            <button type="button" className={`${fuelStyles.secondaryButton} ${wizardStyles.secondaryAction}`}
+              onClick={() => {
+                if (!manualCostWizardOpen) finishModal();
+                else if (manualCostWizardStep === 1) leaveManualCostWizard();
+                else goBackManualCostWizard();
+              }} disabled={isSaving}>Back</button>
+            {manualCostWizardOpen && manualCostWizardStep < 4 ? (
+              <button type="button" className={`${fuelStyles.primaryButton} ${wizardStyles.primaryAction} ${costAction}`} onClick={continueManualCostWizard} disabled={isSaving}>
+                {manualCostWizardStep === 3 && !manualAttachment && !draft.invoiceDocumentId ? 'Skip for now' : 'Next'}
+              </button>
+            ) : manualCostWizardOpen ? (
+              <button type="button" className={`${fuelStyles.primaryButton} ${wizardStyles.primaryAction} ${costAction}`} onClick={() => void saveInvoiceDraft()} disabled={isSaving}>
+                {isSaving ? 'Saving...' : 'Save cost'}
+              </button>
+            ) : (
+              <button type="button" className={`${fuelStyles.primaryButton} ${wizardStyles.primaryAction} ${costAction}`}
+                onClick={() => { if (costGuide.validate()) void saveInvoiceDraft(); }} disabled={isSaving}>
+                {isSaving ? 'Saving...' : 'Save cost record'}
+              </button>
+            )}
+          </>}
+        >
+          {extractionWarnings.length ? (
+            <div className={styles.warningBox}>
+              {extractionWarnings.map((warning) => <p key={warning}>{warning}</p>)}
             </div>
-            <div className={`${styles.modalDivider} ${manualCostWizardOpen ? wizardStyles.divider : ''}`} />
+          ) : null}
 
-            <div ref={manualCostWizardOpen ? manualCostWizardBodyRef : undefined} className={`${styles.formModalScrollBody} ${manualCostWizardOpen ? wizardStyles.body : ''} ${manualCostWizardOpen && manualCostWizardStep === 4 ? costReviewStyles.body : ''}`}>
-              {extractionWarnings.length ? (
-                <div className={styles.warningBox}>
-                  {extractionWarnings.map((warning) => <p key={warning}>{warning}</p>)}
-                </div>
-              ) : null}
-
-              <section className={`${styles.invoiceFormCard} ${manualCostWizardOpen ? `${styles.invoiceDropWizardPanel} ${styles.manualCostWizardPanel} ${wizardStyles.panel} ${manualCostWizardStep === 4 ? costReviewStyles.panel : ''}` : ''}`}>
-                {manualCostWizardOpen && !manualCostReviewOpen ? (
-                  <div className={`${styles.invoiceDropWizardHeading} ${wizardStyles.panelHeading}`}>
-                    <h3 ref={manualCostWizardStepHeadingRef} tabIndex={-1}>
-                      {manualCostWizardStep === 1
-                        ? 'Add the invoice details'
-                        : manualCostWizardStep === 2
-                          ? 'Describe the work'
-                          : 'Invoice or receipt · Optional'}
-                    </h3>
-                    {manualCostWizardStep < 4 ? <p>{manualCostWizardStep === 1
-                      ? 'Capture the supplier, date, usage and totals.'
-                      : manualCostWizardStep === 2
-                        ? 'Add maintenance, repairs, parts and notes.'
-                        : 'Keep a photo or PDF with this cost.'}</p> : null}
-                  </div>
-                ) : null}
-
-                {!manualCostWizardOpen || manualCostWizardStep === 1 ? (
-                  <>
-                    <div className={`${styles.formGrid} ${manualCostWizardOpen ? styles.manualCostInvoiceGrid : ''}`}>
-                  <label>
-                    <span>Supplier name</span>
-                    <span className={styles.costEntryInput}>{manualCostWizardOpen ? <CostEntryIcon kind="supplier" /> : null}<input value={draft.supplierName} onChange={(event) => setDraftField('supplierName', event.target.value)} placeholder="Supplier" /></span>
-                  </label>
-                  <label>
-                    <span>Invoice number</span>
-                    <span className={styles.costEntryInput}>{manualCostWizardOpen ? <CostEntryIcon kind="invoice" /> : null}<input value={draft.invoiceNumber} onChange={(event) => setDraftField('invoiceNumber', event.target.value)} placeholder="Invoice no." /></span>
-                  </label>
-                  <label>
-                    <span>Invoice date</span>
-                    <DateInput value={draft.invoiceDate} onValueChange={(value) => setDraftField('invoiceDate', value)} />
-                  </label>
-                  <div className={styles.costUsageMetricField}>
-                    <span>Usage metric</span>
-                    {manualAssetMetricLocked ? (
-                      <input aria-label="Usage metric" value={selectedUsageMetricOption.label} readOnly title="Change usage type in Update asset" />
-                    ) : <div
-                      className={`${styles.customFilterSelect} ${usageMetricDropdownOpen ? styles.customFilterSelectOpen : ''}`}
-                      data-usage-metric-dropdown="true"
-                    >
-                      <button
-                        type="button"
-                        className={`${styles.customFilterSelectButton} ${usageMetricDropdownOpen ? styles.customFilterSelectButtonOpen : ''}`}
-                        onClick={() => setUsageMetricDropdownOpen((current) => !current)}
-                        aria-haspopup="listbox"
-                        aria-expanded={usageMetricDropdownOpen}
-                        aria-label="Usage metric"
-                      >
-                        <span className={styles.customFilterSelectButtonText}>{selectedUsageMetricOption.label}</span>
-                        <ChevronDownIcon className={styles.customFilterSelectChevron} />
-                      </button>
-
-                      {usageMetricDropdownOpen ? (
-                        <DropdownOverlay className={styles.customFilterSelectMenu} role="listbox" aria-label="Usage metric">
-                          {USAGE_METRIC_OPTIONS.map((option) => {
-                            const isSelected = option.value === draft.usageMetric;
-
-                            return (
-                              <button
-                                type="button"
-                                key={`usage-metric-${option.value}`}
-                                className={`${styles.customFilterSelectOption} ${isSelected ? styles.customFilterSelectOptionActive : ''}`}
-                                onClick={() => setUsageMetric(option.value)}
-                                role="option"
-                                aria-selected={isSelected}
-                              >
-                                <span className={styles.customFilterSelectOptionLabel}>{option.label}</span>
-                              </button>
-                            );
-                          })}
-                        </DropdownOverlay>
-                      ) : null}
-                    </div>}
-                  </div>
-                  <label>
-                    <span>Usage reading</span>
+          {invoiceFieldsVisible ? (
+            <section className={fuelStyles.invoiceFormCard}>
+              <div className={`${fuelStyles.formGrid} ${costReviewStyles.fields}`}>
+                <label>
+                  <span className={fuelStyles.fuelEntryLabel}>Supplier name</span>
+                  <span className={fuelStyles.fuelEntryInput}><CostEntryIcon kind="supplier" /><input {...costGuide.field('supplierName')} value={draft.supplierName} onChange={(event) => setDraftField('supplierName', event.target.value)} placeholder="Supplier name" /></span>
+                </label>
+                <label>
+                  <span className={fuelStyles.fuelEntryLabel}>Invoice number</span>
+                  <span className={fuelStyles.fuelEntryInput}><CostEntryIcon kind="invoice" /><input {...costGuide.field('invoiceNumber')} value={draft.invoiceNumber} onChange={(event) => setDraftField('invoiceNumber', event.target.value)} placeholder="Invoice no." /></span>
+                </label>
+                <label>
+                  <span className={fuelStyles.fuelEntryLabel}>Invoice date</span>
+                  <DateInput {...costGuide.field('invoiceDate')} aria-label="Invoice date" value={draft.invoiceDate}
+                    onInputCapture={event => setInvoiceDateTyped(Boolean(event.currentTarget.value))}
+                    onValueChange={value => setDraftField('invoiceDate', value)} />
+                  {costGuide.hint('invoiceDate')}
+                </label>
+                <label className={fuelStyles.invoiceCurrencyField}>
+                  <span className={fuelStyles.fuelEntryLabel}>Subtotal excl. VAT</span>
+                  <div className={fuelStyles.invoiceCurrencyInput}>
+                    <span aria-hidden="true">R</span>
                     <input
                       type="text"
-                      inputMode="numeric"
-                      value={draft.usageReading}
-                      disabled={draft.usageMetric === 'none'}
-                      onChange={(event) => setDraftField('usageReading', formatInvoiceUsageInput(event.target.value))}
-                      placeholder={draft.usageMetric === 'none' ? 'Not applicable' : 'Optional'}
+                      inputMode="decimal"
+                      {...costGuide.field('subtotalExVat')} value={draft.subtotalExVat}
+                      onChange={(event) => setDraftField('subtotalExVat', formatInvoiceMoneyInput(event.target.value))}
+                      placeholder="0.00"
                     />
-                  </label>
-                  <label className={styles.invoiceCurrencyField}>
-                    <span>Subtotal excl. VAT</span>
-                    <div className={styles.invoiceCurrencyInput}>
-                      <span aria-hidden="true">R</span>
-                      <input
-                        type="text"
-                        inputMode="decimal"
-                        value={draft.subtotalExVat}
-                        onChange={(event) => setDraftField('subtotalExVat', formatInvoiceMoneyInput(event.target.value))}
-                        placeholder="0"
-                      />
-                    </div>
-                  </label>
-                  <label className={styles.invoiceCurrencyField}>
-                    <span>VAT amount</span>
-                    <div className={styles.invoiceCurrencyInput}>
-                      <span aria-hidden="true">R</span>
-                      <input
-                        type="text"
-                        inputMode="decimal"
-                        value={draft.vatAmount}
-                        onChange={(event) => setDraftField('vatAmount', formatInvoiceMoneyInput(event.target.value))}
-                        placeholder="0"
-                      />
-                    </div>
-                  </label>
-                  <label className={styles.invoiceCurrencyField}>
-                    <span>Total incl. VAT</span>
-                    <div className={styles.invoiceCurrencyInput}>
-                      <span aria-hidden="true">R</span>
-                      <input
-                        type="text"
-                        inputMode="decimal"
-                        value={draft.totalIncVat}
-                        onChange={(event) => setDraftField('totalIncVat', formatInvoiceMoneyInput(event.target.value))}
-                        placeholder="Required"
-                      />
-                    </div>
-                  </label>
-                    </div>
-                  </>
-                ) : null}
-
-                {!manualCostWizardOpen || manualCostWizardStep === 2 ? (
-                  <>
-                    <button type="button" className={categoryStyles.card} data-category={selectedCategory}
-                      aria-haspopup="dialog" aria-label={`Change cost category: ${categorySummary([selectedCategory])}`}
-                      onClick={() => setFlow('form-category')}>
-                      <span className={categoryStyles.icon} aria-hidden="true"><RecurringFieldIcon kind={currentCategory?.icon ?? 'other'} /></span>
-                      <span className={categoryStyles.copy}>
-                        <strong>{categorySummary([selectedCategory])}</strong>
-                        <small>Change category</small>
-                      </span>
+                  </div>
+                </label>
+                <label className={fuelStyles.invoiceCurrencyField}>
+                  <span className={fuelStyles.fuelEntryLabel}>VAT amount</span>
+                  <div className={fuelStyles.invoiceCurrencyInput}>
+                    <span aria-hidden="true">R</span>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      {...costGuide.field('vatAmount')} value={draft.vatAmount}
+                      onChange={(event) => setDraftField('vatAmount', formatInvoiceMoneyInput(event.target.value))}
+                      placeholder="0.00"
+                    />
+                  </div>
+                </label>
+                <label className={fuelStyles.invoiceCurrencyField}>
+                  <span className={fuelStyles.fuelEntryLabel}>Total incl. VAT</span>
+                  <div className={totalCue}>
+                    <span aria-hidden="true">R</span>
+                    <input
+                      {...totalControl}
+                      aria-required={manualCostWizardOpen}
+                      type="text"
+                      inputMode="decimal"
+                      value={draft.totalIncVat}
+                      onChange={(event) => setDraftField('totalIncVat', formatInvoiceMoneyInput(event.target.value))}
+                      placeholder={manualCostWizardOpen ? 'Required' : '0.00'}
+                    />
+                  </div>
+                  {costGuide.hint('totalIncVat')}
+                </label>
+                <div className={fuelStyles.slipTypeField}>
+                  <span className={fuelStyles.fuelEntryLabel}>Usage metric</span>
+                  {manualAssetMetricLocked ? (
+                    <input aria-label="Usage metric" value={selectedUsageMetricOption.label} readOnly title="Change usage type in Update asset" />
+                  ) : <div
+                    className={fuelStyles.fuelSlipTypeSelect}
+                    data-usage-metric-dropdown="true"
+                  >
+                    <button
+                      type="button"
+                      className={fuelStyles.fuelSlipTypeTrigger}
+                      onClick={() => setUsageMetricDropdownOpen((current) => !current)}
+                      aria-haspopup="listbox"
+                      aria-expanded={usageMetricDropdownOpen}
+                      aria-label="Usage metric"
+                    >
+                      <span>{selectedUsageMetricOption.label}</span>
+                      <ChevronDownIcon className={styles.customFilterSelectChevron} />
                     </button>
-                    <div className={styles.textAreaGrid}>
-                  {(selectedCategory === 'service' || selectedCategory === 'repair' || Boolean(draft.maintenanceWorkDone || draft.repairWorkDone || draft.partsSupplied)) && <>
-                  <label>
-                    <span>Maintenance work done</span>
-                    <span className={styles.costEntryInput}>{manualCostWizardOpen ? <CostEntryIcon kind="maintenance" /> : null}<textarea value={draft.maintenanceWorkDone} onChange={(event) => setDraftField('maintenanceWorkDone', event.target.value)} rows={3} placeholder="Describe maintenance completed" /></span>
-                  </label>
-                  <label>
-                    <span>Parts supplied</span>
-                    <span className={styles.costEntryInput}>{manualCostWizardOpen ? <CostEntryIcon kind="parts" /> : null}<textarea value={draft.partsSupplied} onChange={(event) => setDraftField('partsSupplied', event.target.value)} rows={3} placeholder="List parts supplied" /></span>
-                  </label>
-                  <label>
-                    <span>Repair work done</span>
-                    <span className={styles.costEntryInput}>{manualCostWizardOpen ? <CostEntryIcon kind="repairs" /> : null}<textarea value={draft.repairWorkDone} onChange={(event) => setDraftField('repairWorkDone', event.target.value)} rows={3} placeholder="Describe repairs completed" /></span>
-                  </label>
-                  </>}
-                  <label className={styles.costNotesField}>
-                    <span>Description and notes</span>
-                    <span className={styles.costEntryInput}>{manualCostWizardOpen ? <CostEntryIcon kind="notes" /> : null}<textarea value={draft.notes} onChange={(event) => setDraftField('notes', event.target.value)} rows={3} placeholder="Additional notes" /></span>
-                  </label>
+
+                    {usageMetricDropdownOpen ? (
+                      <DropdownOverlay className={`${fuelStyles.storageFuelTypeMenu} ${fuelStyles.fuelSlipTypeMenu}`} role="listbox" aria-label="Usage metric" data-usage-metric-dropdown="true">
+                        {USAGE_METRIC_OPTIONS.map((option) => {
+                          const isSelected = option.value === draft.usageMetric;
+
+                          return (
+                            <button
+                              type="button"
+                              key={`usage-metric-${option.value}`}
+                              className={`${fuelStyles.storageFuelTypeOption} ${isSelected ? fuelStyles.storageFuelTypeOptionActive : ''}`}
+                              onClick={() => setUsageMetric(option.value)}
+                              role="option"
+                              aria-selected={isSelected}
+                            >
+                              <span>{option.label}</span>{isSelected && <span aria-hidden="true">✓</span>}
+                            </button>
+                          );
+                        })}
+                      </DropdownOverlay>
+                    ) : null}
+                  </div>}
                 </div>
-
-
-                {draft.source !== 'manual' && uploadedDocument?.uploadUrl ? (
-                  <DocumentFileLink className={styles.fileLink} href={accountScopedUrl(uploadedDocument.uploadUrl)} target="_blank" rel="noreferrer">Open attached invoice/photo: {uploadedDocument.fileName}</DocumentFileLink>
-                ) : null}
-
-                {rawTextPreview ? (
-                  <details className={styles.rawPreview}>
-                    <summary>Raw extraction preview</summary>
-                    <pre>{rawTextPreview}</pre>
-                  </details>
-                ) : null}
-                  </>
-                ) : null}
-
-                {draft.source === 'manual' && (!manualCostWizardOpen || manualCostWizardStep === 3) ? (
-                  <ManualCostAttachment
-                    fileName={manualAttachment?.name ?? (uploadedDocument?.id === draft.invoiceDocumentId ? uploadedDocument?.fileName : null)}
-                    disabled={isSaving}
-                    onFile={(file) => { setManualAttachment(file); setManualCostWizardError(''); }}
-                    onRemove={() => { setManualAttachment(null); setUploadedDocument(null); setDraftField('invoiceDocumentId', null); }}
+                <label>
+                  <span className={fuelStyles.fuelEntryLabel}>Usage reading</span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    {...costGuide.field('usageReading')} value={draft.usageReading}
+                    disabled={draft.usageMetric === 'none'}
+                    onChange={(event) => setDraftField('usageReading', formatInvoiceUsageInput(event.target.value))}
+                    placeholder={draft.usageMetric === 'none' ? 'Not applicable' : 'Optional'}
                   />
-                ) : null}
+                </label>
+              </div>
+            </section>
+          ) : null}
 
-                {manualCostWizardOpen && manualCostWizardStep === 4 ? (
-                  <div className={costReviewStyles.stack}>
-                    <dl className={costReviewStyles.grid}>
-                    <div className={costReviewStyles.asset}>
-                      <dt className={dealerMode ? costReviewStyles.visuallyHidden : costReviewStyles.assetIcon}>
-                        <span className={costReviewStyles.visuallyHidden}>Asset</span>
-                        {!dealerMode ? <LinkedAssetIcon aria-hidden="true" /> : null}
-                      </dt>
-                      <dd>{selectedAsset?.title ?? 'Selected asset'}</dd>
-                    </div>
+          {!manualCostWizardOpen || manualCostWizardStep === 2 ? (
+            <>
+              <button type="button" className={categoryStyles.card} data-category={selectedCategory}
+                aria-haspopup="dialog" aria-label={`Change cost category: ${categorySummary([selectedCategory])}`}
+                onClick={() => setFlow('form-category')}>
+                <span className={categoryStyles.icon} aria-hidden="true"><RecurringFieldIcon kind={currentCategory?.icon ?? 'other'} /></span>
+                <span className={categoryStyles.copy}>
+                  <strong>{categorySummary([selectedCategory])}</strong>
+                  <small>Change category</small>
+                </span>
+              </button>
+              <div className={`${fuelStyles.formGrid} ${costReviewStyles.workGrid}`}>
+                {(selectedCategory === 'service' || selectedCategory === 'repair' || Boolean(draft.maintenanceWorkDone || draft.repairWorkDone || draft.partsSupplied)) && <>
+                    <label>
+                      <span className={fuelStyles.fuelEntryLabel}>Maintenance work done</span>
+                      <span className={fuelStyles.fuelEntryInput}><CostEntryIcon kind="maintenance" /><textarea {...costGuide.field('maintenanceWorkDone')} value={draft.maintenanceWorkDone} onChange={(event) => setDraftField('maintenanceWorkDone', event.target.value)} rows={3} placeholder="Describe maintenance completed" /></span>
+                    </label>
+                    <label>
+                      <span className={fuelStyles.fuelEntryLabel}>Parts supplied</span>
+                      <span className={fuelStyles.fuelEntryInput}><CostEntryIcon kind="parts" /><textarea {...costGuide.field('partsSupplied')} value={draft.partsSupplied} onChange={(event) => setDraftField('partsSupplied', event.target.value)} rows={3} placeholder="List parts supplied" /></span>
+                    </label>
+                    <label>
+                      <span className={fuelStyles.fuelEntryLabel}>Repair work done</span>
+                      <span className={fuelStyles.fuelEntryInput}><CostEntryIcon kind="repairs" /><textarea {...costGuide.field('repairWorkDone')} value={draft.repairWorkDone} onChange={(event) => setDraftField('repairWorkDone', event.target.value)} rows={3} placeholder="Describe repairs completed" /></span>
+                    </label>
+                  </>}
+                <label>
+                  <span className={fuelStyles.fuelEntryLabel}>Description and notes</span>
+                  <span className={fuelStyles.fuelEntryInput}><CostEntryIcon kind="notes" /><textarea {...costGuide.field('notes')} value={draft.notes} onChange={(event) => setDraftField('notes', event.target.value)} rows={3} placeholder="Additional notes" /></span>
+                </label>
+              </div>
+
+              {draft.source !== 'manual' && uploadedDocument?.uploadUrl ? (
+                <DocumentFileLink className={styles.fileLink} href={accountScopedUrl(uploadedDocument.uploadUrl)} target="_blank" rel="noreferrer">Open attached invoice/photo: {uploadedDocument.fileName}</DocumentFileLink>
+              ) : null}
+
+              {rawTextPreview ? (
+                <details className={styles.rawPreview}>
+                  <summary>Raw extraction preview</summary>
+                  <pre>{rawTextPreview}</pre>
+                </details>
+              ) : null}
+            </>
+          ) : null}
+
+          {draft.source === 'manual' && (!manualCostWizardOpen || manualCostWizardStep === 3) ? (
+            <ManualCostAttachment
+              fileName={manualAttachment?.name ?? (uploadedDocument?.id === draft.invoiceDocumentId ? uploadedDocument?.fileName : null)}
+              disabled={isSaving}
+              onFile={(file) => { setManualAttachment(file); setManualCostWizardError(''); }}
+              onRemove={() => { setManualAttachment(null); setUploadedDocument(null); setDraftField('invoiceDocumentId', null); }}
+            />
+          ) : null}
+
+          {manualCostWizardOpen && manualCostWizardStep === 4 ? (
+            <div className={costReviewStyles.stack}>
+              <dl className={costReviewStyles.grid}>
+                <div className={costReviewStyles.asset}>
+                  <dt className={dealerMode ? costReviewStyles.visuallyHidden : costReviewStyles.assetIcon}>
+                    <span className={costReviewStyles.visuallyHidden}>Asset</span>
+                    {!dealerMode ? <LinkedAssetIcon aria-hidden="true" /> : null}
+                  </dt>
+                  <dd>{selectedAsset?.title ?? 'Selected asset'}</dd>
+                </div>
+              </dl>
+              <div className={costReviewStyles.columns}>
+                <div className={costReviewStyles.details}>
+                  <section className={costReviewStyles.group} aria-labelledby="cost-review-invoice-title">
+                    <h3 id="cost-review-invoice-title">Invoice details</h3>
+                    <dl className={`${costReviewStyles.grid} ${costReviewStyles.rows}`}>
+                      {draft.supplierName.trim() ? <div>
+                          <dt>Supplier</dt>
+                          <dd>{draft.supplierName.trim()}</dd>
+                        </div> : null}
+                      {draft.invoiceNumber.trim() ? <div>
+                          <dt>Invoice number</dt>
+                          <dd>{draft.invoiceNumber.trim()}</dd>
+                        </div> : null}
+                      <div>
+                        <dt>Cost category</dt>
+                        <dd>{categorySummary([selectedCategory])}</dd>
+                      </div>
+                      <div>
+                        <dt>Invoice date</dt>
+                        <dd>{formatDate(draft.invoiceDate)}</dd>
+                      </div>
+                      {draft.usageMetric !== 'none' && draft.usageReading.trim() ? <div>
+                          <dt>Usage</dt>
+                          <dd>{selectedUsageMetricOption.label} · {draft.usageReading}</dd>
+                        </div> : null}
                     </dl>
-                    <div className={costReviewStyles.columns}>
-                    <div className={costReviewStyles.details}>
-                    <section className={costReviewStyles.group} aria-labelledby="cost-review-invoice-title">
-                      <h3 id="cost-review-invoice-title">Invoice details</h3>
-                      <dl className={`${costReviewStyles.grid} ${costReviewStyles.rows}`}>
-                    {draft.supplierName.trim() ? <div>
-                      <dt>Supplier</dt>
-                      <dd>{draft.supplierName.trim()}</dd>
-                    </div> : null}
-                    {draft.invoiceNumber.trim() ? <div>
-                      <dt>Invoice number</dt>
-                      <dd>{draft.invoiceNumber.trim()}</dd>
-                    </div> : null}
-                    <div>
-                      <dt>Invoice date</dt>
-                      <dd>{formatDate(draft.invoiceDate)}</dd>
-                    </div>
-                    {draft.usageMetric !== 'none' && draft.usageReading.trim() ? <div>
-                      <dt>Usage</dt>
-                      <dd>{selectedUsageMetricOption.label} · {draft.usageReading}</dd>
-                    </div> : null}
+                  </section>
+                  {[draft.maintenanceWorkDone, draft.partsSupplied, draft.repairWorkDone, draft.notes].some((value) => value.trim()) ? (
+                    <section className={costReviewStyles.group} aria-labelledby="cost-review-work-title">
+                      <h3 id="cost-review-work-title">Work details</h3>
+                      <dl className={costReviewStyles.grid}>
+                        {draft.maintenanceWorkDone.trim() ? <div className={costReviewStyles.work}>
+                            <dt>Maintenance work</dt>
+                            <dd>{draft.maintenanceWorkDone}</dd>
+                          </div> : null}
+                        {draft.partsSupplied.trim() ? <div className={costReviewStyles.work}>
+                            <dt>Parts supplied</dt>
+                            <dd>{draft.partsSupplied}</dd>
+                          </div> : null}
+                        {draft.repairWorkDone.trim() ? <div className={costReviewStyles.work}>
+                            <dt>Repair work</dt>
+                            <dd>{draft.repairWorkDone}</dd>
+                          </div> : null}
+                        {draft.notes.trim() ? <div className={costReviewStyles.work}>
+                            <dt>Notes</dt>
+                            <dd>{draft.notes}</dd>
+                          </div> : null}
                       </dl>
                     </section>
-                    {[draft.maintenanceWorkDone, draft.partsSupplied, draft.repairWorkDone, draft.notes].some((value) => value.trim()) ? (
-                      <section className={costReviewStyles.group} aria-labelledby="cost-review-work-title">
-                        <h3 id="cost-review-work-title">Work details</h3>
-                        <dl className={costReviewStyles.grid}>
-                    {draft.maintenanceWorkDone.trim() ? <div className={costReviewStyles.work}>
-                      <dt>Maintenance work</dt>
-                      <dd>{draft.maintenanceWorkDone}</dd>
-                    </div> : null}
-                    {draft.partsSupplied.trim() ? <div className={costReviewStyles.work}>
-                      <dt>Parts supplied</dt>
-                      <dd>{draft.partsSupplied}</dd>
-                    </div> : null}
-                    {draft.repairWorkDone.trim() ? <div className={costReviewStyles.work}>
-                      <dt>Repair work</dt>
-                      <dd>{draft.repairWorkDone}</dd>
-                    </div> : null}
-                    {draft.notes.trim() ? <div className={costReviewStyles.work}>
-                      <dt>Notes</dt>
-                      <dd>{draft.notes}</dd>
-                    </div> : null}
-                        </dl>
-                      </section>
-                    ) : null}
-                    {manualAttachment || (uploadedDocument && uploadedDocument.id === draft.invoiceDocumentId) ? (
-                      <section className={costReviewStyles.group} aria-label="Attachment">
-                        <dl className={`${costReviewStyles.grid} ${costReviewStyles.rows}`}>
-                          <div><dt>Attachment</dt><dd>{manualAttachment?.name ?? uploadedDocument?.fileName}</dd></div>
-                        </dl>
-                      </section>
-                    ) : null}
-                    </div>
-                    <section className={costReviewStyles.summary} aria-labelledby="cost-review-amounts-title">
-                      <h3 id="cost-review-amounts-title">Cost summary</h3>
+                  ) : null}
+                  {manualAttachment || (uploadedDocument && uploadedDocument.id === draft.invoiceDocumentId) ? (
+                    <section className={costReviewStyles.group} aria-label="Attachment">
                       <dl className={`${costReviewStyles.grid} ${costReviewStyles.rows}`}>
+                        <div><dt>Attachment</dt><dd>{manualAttachment?.name ?? uploadedDocument?.fileName}</dd></div>
+                      </dl>
+                    </section>
+                  ) : null}
+                </div>
+                <section className={costReviewStyles.summary} aria-labelledby="cost-review-amounts-title">
+                  <h3 id="cost-review-amounts-title">Cost summary</h3>
+                  <dl className={`${costReviewStyles.grid} ${costReviewStyles.rows}`}>
                     <div className={costReviewStyles.amount}>
                       <dt>Subtotal excl. VAT</dt>
                       <dd>{formatReviewMoney(manualCostSubtotalValue)}</dd>
@@ -4852,50 +4901,16 @@ export default function MyInvoicesClient({
                       <dt>Total incl. VAT</dt>
                       <dd>{formatReviewMoney(manualCostTotalValue)}</dd>
                     </div>
-                      </dl>
-                    </section>
-                    </div>
-                  </div>
-                ) : null}
-
-                {manualCostWizardOpen && manualCostWizardError ? (
-                  <div className={styles.budgetFormError} role="alert">{manualCostWizardError}</div>
-                ) : null}
-              </section>
+                  </dl>
+                </section>
+              </div>
             </div>
+          ) : null}
 
-            <div className={`${styles.modalFooter} ${manualCostWizardOpen ? `${styles.manualCostWizardFooter} ${wizardStyles.footer}` : ''} ${manualCostReviewOpen ? costReviewStyles.footer : ''}`}>
-              <button
-                type="button"
-                className={`${styles.secondaryButton} ${manualCostWizardOpen ? wizardStyles.secondaryAction : ''}`}
-                onClick={() => {
-                  if (manualCostWizardOpen) {
-                    if (manualCostWizardStep === 1) leaveManualCostWizard();
-                    else goBackManualCostWizard();
-                  } else if (editingInvoiceId) closeModal();
-                  else if (flow === 'review') setFlow('upload');
-                  else closeModal();
-                }}
-                disabled={isSaving}
-              >
-                Back
-              </button>
-              {manualCostWizardOpen && manualCostWizardStep < 4 ? (
-                <button type="button" className={`${styles.primaryButton} ${wizardStyles.primaryAction}`} onClick={continueManualCostWizard} disabled={isSaving}>
-                  {manualCostWizardStep === 3 ? (manualAttachment || draft.invoiceDocumentId ? 'Continue' : 'Skip for now') : 'Next'}
-                </button>
-              ) : manualCostWizardOpen ? (
-                <button type="button" className={`${styles.primaryButton} ${wizardStyles.primaryAction}`} onClick={() => void saveInvoiceDraft()} disabled={isSaving}>
-                  {isSaving ? 'Saving...' : 'Save cost'}
-                </button>
-              ) : (
-                <button type="submit" className={styles.primaryButton} disabled={isSaving}>
-                  {isSaving ? 'Saving...' : 'Save cost record'}
-                </button>
-              )}
-            </div>
-          </form>
-        </div>
+          {manualCostWizardError ? (
+            <div className={styles.budgetFormError} role="alert">{manualCostWizardError}</div>
+          ) : null}
+        </RecordingWizard>
       ) : null}
 
       {fuelCostInvoiceId ? <CostLedgerFuelEditor key={fuelCostInvoiceId} addedByLabel="" costLedgerEntry={{
@@ -4911,25 +4926,25 @@ export default function MyInvoicesClient({
       }} /> : null}
 
       {managedInvoice && !confirmingCostAsset ? (
-        <div className={`${styles.modalBackdrop} ${styles.accountCostBackdrop}`} data-website-overlay onClick={closeManageCost}>
-          <div ref={manageCostRef} className={`${umbrellaStyles.accountModal} ${accountStyles.modalTheme} ${registerStyles.umbrellaAccountModal} ${registerStyles.optionsModal} ${umbrellaStyles.manageModal}`} role="dialog" aria-modal="true" aria-labelledby="manage-cost-title" aria-describedby="manage-cost-supplier" onClick={(event) => event.stopPropagation()}>
+        <div className={`${fuelStyles.fuelSlipSubModalBackdrop} ${fuelStyles.accountFuelBackdrop} ${fuelStyles.slipManageBackdrop}`} data-website-overlay onClick={closeManageCost}>
+          <div ref={manageCostRef} className={`${umbrellaStyles.accountModal} ${accountStyles.modalTheme} ${registerStyles.umbrellaAccountModal} ${registerStyles.optionsModal} ${umbrellaStyles.manageModal} ${umbrellaStyles.manageTypography}`} role="dialog" aria-modal="true" aria-labelledby="manage-cost-title" aria-describedby="manage-cost-supplier" onClick={(event) => event.stopPropagation()}>
             <header className={`${registerStyles.modalHeader} ${registerStyles.optionsModalHeader} ${umbrellaStyles.manageHeader}`}>
               <div className={registerStyles.modalHeaderText}><h2 id="manage-cost-title">Manage cost</h2><p id="manage-cost-supplier">{managedInvoice.supplierName || 'Unknown supplier'} · {formatMoney(managedInvoice.totalIncVat)}</p></div>
               <button type="button" className={`${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`} onClick={closeManageCost} aria-label="Close manage cost" data-modal-close="true"><span aria-hidden="true">×</span></button>
             </header>
-            <div className={`${registerStyles.modalScrollBody} ${registerStyles.optionsScrollBody} ${umbrellaStyles.manageMenuBody}`}>
+            <div className={`${registerStyles.modalScrollBody} ${registerStyles.optionsScrollBody} ${umbrellaStyles.manageMenuBody} ${costCardStyles.manageBody}`}>
               <div className={`${registerStyles.optionsContent} ${umbrellaStyles.manageMenuContent}`}>
-                <WholeRowGrid className={`${registerStyles.optionsGrid} ${registerStyles.assetOptionsGrid} ${umbrellaStyles.manageMenuGrid}`}>
-              <button type="button" className={`${registerStyles.optionActionButton} ${registerStyles.optionFeaturedButton} ${umbrellaStyles.manageMenuAction}`} onClick={() => beginCostAssetChoice(managedInvoice)}><i className={`${umbrellaStyles.manageMenuIconTile} ${umbrellaStyles.manageMenuEditIcon}`} aria-hidden="true"><svg className={umbrellaStyles.manageMenuIconGlyph} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m16 3 5 5M4 20l4-1L20 7a2.1 2.1 0 0 0-3-3L5 16l-1 4Z" /></svg></i><span><strong>Edit cost</strong><small className={umbrellaStyles.menuOptionSubtitle}>Update the cost details.</small></span></button>
+                <WholeRowGrid className={`${registerStyles.optionsGrid} ${registerStyles.assetOptionsGrid} ${umbrellaStyles.manageMenuGrid} ${costCardStyles.actions}`}>
+              <button type="button" className={`${registerStyles.optionActionButton} ${registerStyles.optionFeaturedButton} ${umbrellaStyles.manageMenuAction}`} onClick={() => beginCostAssetChoice(managedInvoice)}><i className={`${umbrellaStyles.manageMenuIconTile} ${umbrellaStyles.manageMenuEditIcon}`} aria-hidden="true"><svg className={umbrellaStyles.manageMenuIconGlyph} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m16 3 5 5M4 20l4-1L20 7a2.1 2.1 0 0 0-3-3L5 16l-1 4Z" /></svg></i><span><strong>Edit cost</strong><small className={umbrellaStyles.menuOptionSubtitle}>Update details.</small></span></button>
               <button type="button" className={`${registerStyles.optionActionButton} ${umbrellaStyles.manageMenuAction} ${umbrellaStyles.manageMenuReport}`} onClick={() => {
                 if (!desktop.allow('exportCosts')) return;
                 setDownloadEntry(managedInvoice);
                 setManagedInvoice(null);
               }}>
                 <i className={`${umbrellaStyles.manageMenuIconTile} ${umbrellaStyles.manageMenuReportIcon}`} aria-hidden="true"><DownloadIcon className={umbrellaStyles.manageMenuIconGlyph} /></i>
-                <span><strong>Download cost</strong><small className={umbrellaStyles.menuOptionSubtitle}>Export this cost record.</small></span>
+                <span><strong>Download cost</strong><small className={umbrellaStyles.menuOptionSubtitle}>Export a copy.</small></span>
               </button>
-              <button type="button" className={`${registerStyles.optionActionButton} ${registerStyles.optionDangerButton} ${umbrellaStyles.manageMenuAction}`} onClick={() => { setManagedInvoice(null); openDeleteInvoiceDialog(managedInvoice); }}><i className={`${umbrellaStyles.manageMenuIconTile} ${umbrellaStyles.manageMenuRemoveIcon}`} aria-hidden="true"><svg className={umbrellaStyles.manageMenuIconGlyph} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7" /></svg></i><span><strong>{dealerMode ? 'Remove cost' : 'Delete cost'}</strong><small className={umbrellaStyles.menuOptionSubtitle}>Remove this cost record.</small></span></button>
+              <button type="button" className={`${registerStyles.optionActionButton} ${registerStyles.optionDangerButton} ${umbrellaStyles.manageMenuAction}`} onClick={() => { setManagedInvoice(null); openDeleteInvoiceDialog(managedInvoice); }}><i className={`${umbrellaStyles.manageMenuIconTile} ${umbrellaStyles.manageMenuRemoveIcon}`} aria-hidden="true"><svg className={umbrellaStyles.manageMenuIconGlyph} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7" /></svg></i><span><strong>{dealerMode ? 'Remove cost' : 'Delete cost'}</strong><small className={umbrellaStyles.menuOptionSubtitle}>Remove this cost.</small></span></button>
                 </WholeRowGrid>
               </div>
             </div>

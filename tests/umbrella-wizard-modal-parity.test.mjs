@@ -6,6 +6,7 @@ const read = (path) =>
   readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 
 const invoices = read("app/my-invoices/my-invoices-client.tsx");
+const recordingWizard = read("app/fuel/recording-wizard.tsx");
 const captureChoices = read("components/CaptureChoiceModal.tsx");
 const documents = read("app/documents/documents-client.tsx");
 const assetRegister = read("app/asset-register/asset-register-client.tsx");
@@ -36,15 +37,16 @@ const recurringWizard = slice(invoices, "{recurringOpen ?", "{filterOpen ?");
 const manualCostWizard = slice(
   invoices,
   "{formOpen ?",
-  "{deleteCandidateInvoice ?",
+  "</RecordingWizard>",
 );
+const costUploadWizard = slice(invoices, "{costUploadOpen ?", "</RecordingWizard>");
 const uploadWizard = slice(
   documents,
   "{modalMode && !showAssetPicker && !showDocumentTypeOptions ?",
   "{showAssetPicker ?",
 );
 
-test("all four wizards retain shared structure with their approved close controls", () => {
+test("budget, recurring cost and document wizards retain shared structure and close controls", () => {
   assert.match(
     invoices,
     /import wizardStyles from '\.\.\/\.\.\/components\/AimWizardModal\.module\.css'/,
@@ -57,7 +59,6 @@ test("all four wizards retain shared structure with their approved close control
   for (const wizard of [
     budgetWizard,
     recurringWizard,
-    manualCostWizard,
     uploadWizard,
   ]) {
     assert.match(wizard, /wizardStyles\.overlay/);
@@ -79,6 +80,25 @@ test("all four wizards retain shared structure with their approved close control
     assert.match(wizard, /wizardStyles\.secondaryAction/);
     assert.match(wizard, /wizardStyles\.primaryAction/);
   }
+});
+
+test("manual cost and automatic upload share the fuel recording dialog and exit the full flow", () => {
+  assert.match(invoices, /import \{ RecordingWizard \} from '\.\.\/fuel\/recording-wizard'/);
+  assert.match(recordingWizard, /import wizardStyles from '\.\.\/\.\.\/components\/AimWizardModal\.module\.css'/);
+  for (const part of ["overlay", "dialog", "header", "body", "panel", "footer"]) {
+    assert.ok(recordingWizard.includes(`wizardStyles.${part}`), `Missing shared ${part}`);
+  }
+  assert.match(recordingWizard, /accountStyles\.modalCloseButton.*accountStyles\.passwordModalCloseButton/);
+  assert.match(recordingWizard, /onClick=\{onClose\} aria-label="Close" disabled=\{busy\} data-modal-close="true"/);
+  for (const wizard of [manualCostWizard, costUploadWizard]) {
+    assert.match(wizard, /<RecordingWizard\s/);
+    assert.match(wizard, /onClose=\{finishModal\}/);
+    assert.match(wizard, /<RecordingProgress /);
+    assert.match(wizard, /wizardStyles\.secondaryAction/);
+    assert.match(wizard, /wizardStyles\.primaryAction/);
+    assert.doesNotMatch(wizard, /wizardStyles\.(panelNumber|progress)|Your cost record is saved on the final step/);
+  }
+  assert.match(invoices, /function finishModal\(\) \{[\s\S]*?setFlow\(null\);/);
 });
 
 test("the shared shell carries the umbrella proportions, spacing and surfaces", () => {
@@ -150,10 +170,14 @@ test("every wizard restores the top spacing when its step changes", () => {
   for (const bodyRef of [
     "budgetWizardBodyRef",
     "recurringWizardBodyRef",
-    "manualCostWizardBodyRef",
   ]) {
     assert.match(invoices, new RegExp(`${bodyRef}\\.current\\?\\.scrollTo`));
   }
+  for (const wizard of [manualCostWizard, costUploadWizard]) {
+    assert.match(wizard, /step=\{costStep\}/);
+    assert.match(wizard, /formRef=\{costFormRef\}/);
+  }
+  assert.match(recordingWizard, /key=\{step\}[^>]*styles\.formModalScrollBody/);
   assert.match(documents, /uploadWizardBodyRef\.current\?\.scrollTo\(\{ top: 0, left: 0 \}\)/);
   assert.match(documents, /\[modalMode, showAssetPicker, uploadStep\]/);
 });

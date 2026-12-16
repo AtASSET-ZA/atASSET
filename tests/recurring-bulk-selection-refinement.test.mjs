@@ -4,7 +4,7 @@ import test from 'node:test';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const costs = read('app/my-invoices/my-invoices-client.tsx');
-const costStyles = read('app/my-invoices/page.module.css');
+const captureChoice = read('components/CaptureChoiceModal.tsx');
 
 const ownerRegister = read('app/asset-register/asset-register-client.tsx');
 
@@ -17,8 +17,9 @@ test('disposal keeps the duplicate warning but removes the normal orange disclai
 });
 
 test('recurring commitment uses concise copy and the shared saved-asset picker', () => {
-  assert.match(costs, /Track future recurring asset costs\./);
-  assert.match(costStyles, /\.recurringChoiceOption \.choiceTitleBlock small[\s\S]*?white-space: nowrap/);
+  assert.match(costs, /<CaptureChoiceModal\s+kind="cost"[\s\S]*?onRecurring=/);
+  assert.match(captureChoice, /<strong>Add recurring cost<\/strong>\s*<small>Set up a cost that repeats on a schedule\.<\/small>/);
+  assert.match(costs, /Actual paid invoices remain separate in the Cost Ledger\./);
   assert.doesNotMatch(costs, /This does not create an expense\. Add each actual invoice or payment/);
   assert.match(costs, /recurringAssetPickerOpen/);
   assert.match(costs, /Choose Saved Assets/);

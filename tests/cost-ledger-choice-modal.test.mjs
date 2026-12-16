@@ -21,3 +21,15 @@ test('cost and fuel capture share the maintenance cards and the original entry r
   assert.match(fuel, /onUpload=\{\(\) => startFuelSlipFlow\('automatic'\)/);
   assert.match(fuel, /onManual=\{\(\) => startFuelSlipFlow\('manual'\)/);
 });
+
+test('cost card titles and amounts share typography, and Manage uses the fuel action layout', () => {
+  const cardStyles = read('app/my-invoices/cost-card.module.css');
+  assert.match(cost, /<h2 className=\{styles\.invoiceTitle\}>\{invoice\.supplierName/);
+  assert.match(cost, /<strong className=\{`\$\{styles\.invoiceTitle\} \$\{costCardStyles\.amount\}\`\}>\{formatMoney\(invoice\.totalIncVat\)/);
+  const manage = cost.slice(cost.indexOf('{managedInvoice && !confirmingCostAsset ? ('), cost.indexOf('{deleteCandidateInvoice ? ('));
+  assert.match(manage, /fuelStyles\.slipManageBackdrop/);
+  assert.match(manage, /costCardStyles\.actions/);
+  assert.match(manage, /Edit cost[\s\S]*?Download cost[\s\S]*?Delete cost/);
+  assert.match(cardStyles, /\.manageBody \.actions\s*\{\s*grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/);
+  assert.match(cardStyles, /@container \(max-width: 50rem\)[\s\S]*?grid-template-columns: minmax\(0, 1fr\)/);
+});

@@ -1,0 +1,38 @@
+.amount {
+  display: block;
+  white-space: nowrap;
+}
+
+/* Size the three choices to the dialog's usable width at any workspace zoom. */
+.manageBody {
+  container-type: inline-size;
+}
+
+.manageBody .actions {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+}
+
+@container (max-width: 50rem) {
+  .manageBody .actions {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+
+@container costMenus (max-width: 35rem) {
+  .methods.methods.methods {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: .65rem;
+  }
+  .methods.methods.methods > button {
+    min-height: 0 !important;
+    padding: .8rem !important;
+    gap: .35rem !important;
+  }
+  .methods.methods.methods > button > span {
+    width: 2.5rem !important;
+    height: 2.5rem !important;
+    margin: 0 !important;
+  }
+  .methods.methods.methods > button svg { width: 1.6rem; height: 1.6rem; }
+  .methods.methods.methods > button small { min-height: 0 !important; }
+}

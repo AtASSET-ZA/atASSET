@@ -1,0 +1,22 @@
+/* Give long asset names the same space as Fuel's single-icon rows on phones. */
+@container fuelEntry (max-width: 35rem) {
+  .picker [data-asset-choice-value] {
+    align-self: start;
+  }
+
+  .picker [data-asset-choice-value] strong {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    white-space: nowrap;
+    clip-path: inset(50%);
+  }
+}
+
+@container fuelEntry (max-width: 22rem) {
+  .picker[data-asset-choice-modal] [data-asset-choice-list] button[data-asset-choice-row][aria-pressed] {
+    gap: .5rem !important;
+    padding: .75rem !important;
+  }
+}

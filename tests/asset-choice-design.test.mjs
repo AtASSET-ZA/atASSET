@@ -65,26 +65,28 @@ test('primary operational asset pickers opt into the shared design', () => {
 
 test('Maintenance asset search uses the Cost Tracking single-input toolbar', () => {
   const toolbarMarker = '<div className={styles.pickerToolbar} data-asset-choice-toolbar="true">';
-  const costToolbarStart = costClient.indexOf(toolbarMarker, costClient.indexOf('{assetPickerOpen ?'));
-  const costToolbarEnd = costClient.indexOf('</div>', costToolbarStart);
+  const savedPicker = read('../components/SavedAssetPicker.tsx');
+  const costToolbarStart = savedPicker.indexOf('<div data-asset-choice-toolbar="true">');
+  const costToolbarEnd = savedPicker.indexOf('</div>', costToolbarStart);
   const firstToolbarStart = maintenanceClient.indexOf(toolbarMarker);
   const firstToolbarEnd = maintenanceClient.indexOf('</div>', firstToolbarStart);
 
-
+  assert.match(costClient, /<SavedAssetPicker[\s\S]*?titleId="cost-asset-picker-title"[\s\S]*?searchLabel=\{businessPickerOpen \? 'Search businesses' : 'Search assets'\}[\s\S]*?search=\{pickerSearch\}[\s\S]*?onSearch=\{setPickerSearch\}/);
   assert.notEqual(costToolbarStart, -1);
   assert.notEqual(firstToolbarStart, -1);
   assert.match(maintenanceClient, /<ReportDownloadFlow/);
 
-  for (const toolbar of [
-    costClient.slice(costToolbarStart, costToolbarEnd),
-    maintenanceClient.slice(firstToolbarStart, firstToolbarEnd),
-  ]) {
-    assert.match(toolbar, /<input[\s\S]*?placeholder=[^>]*Search assets\.\.\./);
-    assert.match(toolbar, /className=\{styles\.secondaryButton\}/);
+  const costToolbar = savedPicker.slice(costToolbarStart, costToolbarEnd);
+  const primaryMaintenanceToolbar = maintenanceClient.slice(firstToolbarStart, firstToolbarEnd);
+  assert.match(costToolbar, /value=\{search\}[\s\S]*?onSearch\(event.target.value\)[\s\S]*?placeholder=\{searchLabel \+ '\.\.\.'\}/);
+  assert.match(costToolbar, /<button type="button" onClick=\{\(\) => onSearch\(''\)\}>Clear<\/button>/);
+  assert.match(primaryMaintenanceToolbar, /<input[\s\S]*?placeholder=[^>]*Search assets\.\.\./);
+  assert.match(primaryMaintenanceToolbar, /className=\{styles\.secondaryButton\}/);
+  for (const toolbar of [costToolbar, primaryMaintenanceToolbar]) {
+    assert.equal(toolbar.match(/<input/g)?.length, 1);
     assert.doesNotMatch(toolbar, /type="search"|disabled=|pickerSearchField|<SearchIcon|pickerClearButton/);
   }
 
-  const primaryMaintenanceToolbar = maintenanceClient.slice(firstToolbarStart, firstToolbarEnd);
   const reportPicker = read('../components/ReportDownloadFlow.tsx');
   assert.match(primaryMaintenanceToolbar, /value=\{pickerSearch\}[\s\S]*?setPickerSearch\(event\.target\.value\)[\s\S]*?setPickerSearch\(''\)/);
   assert.match(reportPicker, /data-asset-choice-toolbar/);
@@ -106,7 +108,9 @@ test('nested document and umbrella asset selectors share row typography without 
 });
 
 test('sharing, QR-label and app-access asset selectors use the shared design contract', () => {
-  for (const source of [dealerShareSelection, assetRegistersClient, adminClient, appAccessClient]) {
+  assert.match(appAccessClient, /<OwnerAccessPicker standardAssets=/);
+  const ownerAccessPicker = read('../app/account/owner-access-picker.tsx');
+  for (const source of [dealerShareSelection, assetRegistersClient, adminClient, ownerAccessPicker]) {
     assert.match(source, /data-asset-choice-surface="true"/);
     assert.match(source, /data-asset-choice-list="true"/);
     assert.match(source, /data-asset-choice-row="true"/);

@@ -5,17 +5,23 @@ import test from 'node:test';
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
 const client = read('app/my-invoices/my-invoices-client.tsx');
-const styles = read('app/my-invoices/page.module.css');
+const wizard = read('app/fuel/recording-wizard.tsx');
+const fuelStyles = read('app/fuel/page.module.css');
+const reviewStyles = read('app/my-invoices/cost-review.module.css');
 const modalStart = client.indexOf('{formOpen ? (');
-const modalEnd = client.indexOf('{deleteCandidateInvoice ?', modalStart);
+const modalEnd = client.indexOf('</RecordingWizard>', modalStart);
 const costFormModal = client.slice(modalStart, modalEnd);
+const uploadModal = client.slice(client.indexOf('{costUploadOpen ? ('), modalStart);
 
 test('manual costs use a guided four-step wizard', () => {
   assert.ok(modalStart >= 0 && modalEnd > modalStart, 'cost form modal should be present');
   assert.match(client, /type ManualCostWizardStep = 1 \| 2 \| 3 \| 4/);
   assert.match(client, /const \[manualCostWizardStep, setManualCostWizardStep\]/);
   assert.doesNotMatch(costFormModal, /styles\.invoiceDropWizardProgress/);
-  assert.match(costFormModal, /styles\.invoiceDropWizardPanel/);
+  assert.match(costFormModal, /<RecordingWizard\s+id="cost-entry"/);
+  assert.match(client, /\['details', 'work', 'attachment', 'confirm'\]\[manualCostWizardStep - 1\]/);
+  assert.match(costFormModal, /<RecordingProgress index=\{manualCostWizardStep - 1\} count=\{4\}/);
+  assert.match(wizard, /styles\.fuelSlipWizardPanel/);
   assert.match(costFormModal, /Add the invoice details/);
   assert.match(costFormModal, /Describe the work/);
   assert.match(costFormModal, /Invoice or receipt · Optional/);
@@ -27,10 +33,11 @@ test('manual wizard validates the total and saves only from review', () => {
   assert.match(client, /function manualCostInvoiceError\(\)/);
   assert.match(client, /manualCostTotalValue <= 0/);
   assert.match(client, /Enter the total amount including VAT before continuing/);
-  assert.match(client, /function handleInvoiceFormSubmit\(event: FormEvent<HTMLFormElement>\)[\s\S]*?if \(manualCostWizardOpen\)[\s\S]*?if \(manualCostWizardStep < 4\) continueManualCostWizard\(\);[\s\S]*?return;[\s\S]*?void saveInvoiceDraft\(\);/);
+  assert.match(client, /if \(manualCostWizardStep === 1\) \{\s*if \(!costGuide\.validate\(\)\) return;\s*setManualCostWizardStep\(2\)/);
+  assert.match(client, /function handleInvoiceFormSubmit\(event: FormEvent<HTMLFormElement>\) \{\s*event\.preventDefault\(\);\s*if \(manualCostWizardOpen\) \{\s*if \(manualCostWizardStep < 4\) continueManualCostWizard\(\);\s*return;\s*\}\s*if \(costGuide\.validate\(\)\) void saveInvoiceDraft\(\);/);
   assert.match(client, /async function saveInvoiceDraft\(\)[\s\S]*?if \(flow === 'manual-form' && manualCostWizardStep !== 4\)[\s\S]*?Review the cost record before saving/);
-  assert.match(client, /setManualCostWizardStep\(2\)/);
   assert.match(client, /setManualCostWizardStep\(3\)/);
+  assert.match(client, /if \(manualCostWizardStep === 3\) setManualCostWizardStep\(4\)/);
   assert.match(costFormModal, /onSubmit=\{handleInvoiceFormSubmit\}/);
   assert.match(costFormModal, /Skip for now/);
   assert.match(costFormModal, /manualCostWizardOpen \? \([\s\S]*?<button type="button"[^>]*onClick=\{\(\) => void saveInvoiceDraft\(\)\}[^>]*>[\s\S]*?Save cost/);
@@ -61,21 +68,60 @@ test('review preserves manual cost details with an optional attachment', () => {
   assert.match(client, /repairWorkDone: draft\.repairWorkDone/);
 });
 
-test('manual wizard manages focus, keyboard escape and visible errors', () => {
-  assert.match(client, /manualCostWizardStepHeadingRef/);
-  assert.match(client, /if \(!manualCostWizardOpen \|\| usageMetricDropdownOpen\) return undefined/);
-  assert.match(client, /manualCostWizardStepHeadingRef\.current\?\.focus\(\{ preventScroll: true \}\)/);
-  assert.match(client, /event\.key === 'Escape' && !isSaving/);
+test('entry and upload focus the dialog title and let open pickers handle Escape first', () => {
+  assert.match(client, /if \(\(!formOpen && !costUploadOpen\) \|\| usageMetricDropdownOpen\) return/);
+  assert.match(client, /costFormRef\.current\?\.querySelector\('h2'\)\?\.focus\(\{ preventScroll: true \}\)/);
+  assert.match(client, /closest\('dialog\[open\]'\)[^\n]*return;\s*if \(event\.key === 'Escape' && !isSaving && !isExtracting\) \{\s*event\.preventDefault\(\);\s*finishModal\(\)/);
   assert.match(costFormModal, /role="alert">\{manualCostWizardError\}/);
-  assert.match(costFormModal, /<h3 ref={manualCostWizardStepHeadingRef} tabIndex={-1}>/);
+  assert.match(wizard, /<h2 [^>]*tabIndex=\{-1\}>\{title\}<\/h2>/);
+  assert.match(wizard, /<h3 className=\{styles\.activityQuestion\}>\{question\}/);
 });
 
-test('manual wizard has responsive purpose-built styling', () => {
-  assert.match(styles, /\.manualCostWizardModal\s*\{[^}]*width:\s*min\(1120px, 100%\) !important/);
-  assert.match(styles, /\.manualCostWizardModal\s*\{[^}]*max-height:\s*min\(calc\(var\(--website-visible-height, 100dvh\) \* 0\.94\), 880px\)/);
-  assert.match(styles, /\.manualCostWizardModal \.manualCostInvoiceGrid\s*\{[^}]*repeat\(3, minmax\(0, 1fr\)\)/);
-  assert.match(styles, /\.manualCostReviewWide dd\s*\{[^}]*white-space:\s*normal/);
-  assert.match(styles, /@media \(max-width: 900px\)[\s\S]*?\.manualCostWizardModal \.manualCostInvoiceGrid\s*\{[^}]*grid-template-columns:\s*1fr/);
-  assert.match(styles, /\.manualCostWizardModal \.manualCostWizardFooter\s*\{[^}]*justify-content:\s*space-between/);
+test('fuel guidance targets the date, currency input and active action without requiring optional data', () => {
+  assert.match(client, /invoiceFieldsVisible && invoiceDateTyped && !draft\.invoiceDate/);
+  assert.match(client, /manualCostWizardOpen && manualCostWizardStep === 1 \? manualCostInvoiceError\(\) : ''/);
+  assert.match(client, /useFuelGuidance\(\{\s*invoiceDate: invoiceDateError,\s*totalIncVat: totalError,/);
+  assert.match(costFormModal, /<DateInput \{\.\.\.costGuide\.field\('invoiceDate'\)\}/);
+  assert.match(costFormModal, /costGuide\.hint\('invoiceDate'\)/);
+  assert.match(client, /className: totalCue, \.\.\.totalControl \} = costGuide\.field\('totalIncVat', fuelStyles\.invoiceCurrencyInput\)/);
+  assert.match(costFormModal, /<div className=\{totalCue\}>[\s\S]*?<input\s+\{\.\.\.totalControl\}\s+aria-required=\{manualCostWizardOpen\}/);
+  assert.match(costFormModal, /costGuide\.hint\('totalIncVat'\)/);
+  assert.match(client, /const costAction = .*costGuide\.action/);
+  const actions = costFormModal.match(/<button [^>]*wizardStyles\.primaryAction[^>]*>/g) ?? [];
+  assert.equal(actions.length, 3, 'Next, manual save and existing automatic record save');
+  for (const action of actions) {
+    assert.match(action, /costAction/);
+  }
+});
+
+test('both drop zones open the file picker and automatic capture requires a valid file before notes', () => {
+  const attachment = read('app/my-invoices/ManualCostAttachment.tsx');
+  const dropzone = read('components/CaptureUploadDropzone.tsx');
+  const dropzoneStyles = read('components/CaptureUploadDropzone.module.css');
+  for (const source of [attachment, uploadModal]) {
+    assert.match(source, /<CaptureUploadDropzone\s+clickableZone\b/);
+  }
+  assert.match(dropzone, /clickableZone \? styles\.clickableZone/);
+  assert.match(dropzone, /onClick=\{\(\) => input\.current\?\.click\(\)\}/);
+  assert.match(dropzoneStyles, /\.clickableZone:enabled::after\s*\{[^}]*position: absolute;[^}]*inset: 0;/);
+  assert.match(uploadModal, /browseProps=\{costGuide\.field\('file'\)\}/);
+  assert.match(uploadModal, /costGuide\.hint\('file'\)/);
+  assert.match(uploadModal, /wizardStyles\.primaryAction.*costAction[^>]*onClick=\{continueCostUpload\}/);
+  assert.match(client, /file: flow === 'upload' && captureUploadPage === 'files' && !automaticUploadFile/);
+  assert.match(client, /function continueCostUpload\(\) \{\s*if \(!captureAllowance\.ready \|\| isExtracting \|\| !costGuide\.validate\(\)\) return;\s*if \(captureUploadPage === 'files'\) setCaptureUploadPage\('notes'\);\s*else void handleAutomaticExtract\(\);/);
+});
+
+test('manual costs use the responsive fuel field layout and a scrollable review above the footer', () => {
+  assert.match(wizard, /data-fuel-recording/);
+  assert.match(wizard, /styles\.manualFuelSlipModal.*styles\.accountFuelModal/);
+  assert.match(fuelStyles, /--fuel-recording-width: 62rem/);
+  assert.match(costFormModal, /fuelStyles\.formGrid/);
+  assert.match(costFormModal, /fuelStyles\.fuelEntryLabel/);
+  assert.match(costFormModal, /fuelStyles\.fuelEntryInput/);
+  assert.match(fuelStyles, /@container fuelEntry \(max-width: 35rem\)[\s\S]*?\.accountFuelModal :is\(\.formGrid,[^{]*\{[^}]*grid-template-columns: minmax\(0, 1fr\)/);
+  assert.match(fuelStyles, /\[data-recording-step="confirm"\] > \.formModalScrollBody\s*\{[^}]*overflow-y: auto/);
+  assert.match(reviewStyles, /\.work dd\s*\{[^}]*white-space: pre-wrap/);
+  assert.match(reviewStyles, /@container fuelWizard \(max-width: 47\.5rem\)\s*\{\s*\.columns \{ grid-template-columns: minmax\(0, 1fr\)/);
+  assert.match(wizard, /<\/section>\s*<\/div>\s*<div [^>]*wizardStyles\.footer/);
 });
 

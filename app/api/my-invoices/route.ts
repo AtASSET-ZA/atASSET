@@ -1,8 +1,9 @@
+import { checkCosts, columns, maxCosts, type Row } from '../../../lib/cost-sheet';
 import { teamWriteGuard } from '../../../lib/team-write-guard';
 import { projectTeamCostRecord } from '../../../lib/team-workspace-policy';
 import { NextRequest, NextResponse } from 'next/server';
 import {
-  createMyInvoice,
+  createMyInvoice, saveCostSheet,
   listMyInvoicesData,
   type MyInvoiceDraftInput,
   type MyInvoiceListFilters,
@@ -87,6 +88,46 @@ export async function POST(request: NextRequest) {
   }
 
   try {
+    if (body && typeof body === 'object' && 'bulk' in body) {
+      const { bulk, requestId, confirmed } = body as { bulk: unknown; requestId?: string; confirmed?: boolean };
+      const invalid = (error: string) => NextResponse.json({ ok: false, error }, { status: 400 });
+      if (
+        typeof requestId !== 'string' ||
+        !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(requestId) ||
+        !Array.isArray(bulk) ||
+        !bulk.length ||
+        bulk.length > maxCosts
+      )
+        return invalid('Check the import size and try again.');
+      if (
+        bulk.some(
+          (row) =>
+            !row ||
+            typeof row.assetId !== 'string' ||
+            !row.assetId ||
+            columns.some((key) => row[key] != null && typeof row[key] !== 'string'),
+        )
+      )
+        return invalid('Check the asset and fields on each row.');
+      const data = await filterCostLedgerForWorkspace(context, await listMyInvoicesData(context.ownerUserId, {}));
+      const checked = checkCosts(
+        bulk.map((row: Row) => ({ ...row, excluded: false })),
+        data.assets,
+        data.invoices,
+        new Date().toLocaleDateString('sv-SE', { timeZone: 'Africa/Johannesburg' }),
+      );
+      if (checked.some((r) => Object.keys(r.errors).length || r.data.usageMetric !== bulk[r.i].usageMetric))
+        return invalid('An asset or cost changed. Reopen the sheet and check each row.');
+      await saveCostSheet(
+        context.ownerUserId,
+        requestId,
+        checked.map((r) => r.data),
+        (assetId) => teamWriteGuard(context, 'addCosts', { assetId }),
+        context.team ? context.actorName : null,
+        confirmed !== true && checked.some((r) => r.warnings.length),
+      );
+      return NextResponse.json({ ok: true, count: checked.length });
+    }
     if (context.team && (body.source === 'fuel_slip' || body.invoiceDocumentId)) return NextResponse.json({ok:false,error:'Create a manual cost record. Fuel entries and original documents use their own permissions.'},{status:403});
     await assertWorkspaceAssetAccess(context, body.assetId);
     const guard = teamWriteGuard(context,'addCosts',{assetId:String(body.assetId || '')});

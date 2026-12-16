@@ -9,7 +9,9 @@ const modal = read('components/CaptureChoiceModal.tsx');
 
 test('cost and fuel capture share the maintenance cards and the original entry routes', () => {
   assert.match(modal, /choice\.maintenanceChoiceGrid/);
-  assert.equal(modal.match(/choice\.maintenanceChoiceCard/g).length, 3);
+  assert.equal(modal.match(/choice\.maintenanceChoiceCard/g).length, 4);
+  assert.match(modal, /onBulk && <button[\s\S]*?Bulk upload/);
+  assert.match(cost, /onBulk=\{!dealerMode && !sharedFlow && !quickLaunchActive && !assetLockedForFlow/);
   assert.match(modal, /data-cost-choice-modal=/);
   assert.match(modal, /data-fuel-slip-choice-modal=/);
   assert.match(cost, /onManual=\{\(\) => chooseCaptureMethod\('manual'\)/);

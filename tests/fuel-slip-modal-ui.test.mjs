@@ -608,8 +608,8 @@ test('fuel pickers keep the shared asset scrollbar while other recording control
   assert.match(storage, /data-fuel-recording data-website-overlay[^]*data-asset-choice-list="true"/);
   assert.match(client, /data-fuel-recording data-website-overlay>\s*<SavedAssetPicker/);
   assert.match(read('components/SavedAssetPicker.tsx'), /data-asset-choice-list="true"/);
-  assert.match(rules, /body \[data-fuel-recording\] :not\(\[data-asset-choice-list='true'\]\),[^{}]*\{\s*scrollbar-width: none !important;/);
-  assert.match(rules, /body \[data-fuel-recording\] :not\(\[data-asset-choice-list='true'\]\)::-webkit-scrollbar,[^{}]*\{\s*display: none !important;/);
+  assert.match(rules, /body \[data-fuel-recording\] :not\(\[data-asset-choice-list='true'\]\):where\(:not\(\[data-cost-work-scroll\]\)\),[^{}]*\{\s*scrollbar-width: none !important;/);
+  assert.match(rules, /body \[data-fuel-recording\] :not\(\[data-asset-choice-list='true'\]\):where\(:not\(\[data-cost-work-scroll\]\)\)::-webkit-scrollbar,[^{}]*\{\s*display: none !important;/);
   assert.match(rules, /body:has\(\[data-fuel-recording\]\) :is\(\[data-dropdown-overlay\], dialog\[open\]\) \*::-webkit-scrollbar/);
 });
 

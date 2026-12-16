@@ -34,3 +34,16 @@
     min-height: 0;
   }
 }
+
+.captureDialog[data-bulk-choices] .cards.cards > button {
+  min-height: 0;
+  padding: 1rem;
+  gap: .4rem;
+}
+.captureDialog[data-bulk-choices] .cards.cards > button > span {
+  width: 3rem;
+  height: 3rem;
+  margin: 0;
+}
+.captureDialog[data-bulk-choices] .cards.cards svg { width: 1.8rem; height: 1.8rem; }
+.captureDialog[data-bulk-choices] .cards.cards { grid-template-columns: repeat(2,minmax(0,1fr)); }

@@ -76,7 +76,8 @@ import { RecordingWizard } from '../fuel/recording-wizard';
 import { RecordingProgress } from '../fuel/recording-fields';
 import fuelStyles from '../fuel/page.module.css';
 
-type FlowMode = 'category' | 'form-category' | 'review-asset' | 'asset-first' | 'source-choice' | 'asset-manual' | 'asset-automatic' | 'manual-form' | 'upload' | 'review' | 'recurring' | null;
+const BulkCosts = dynamic(() => import('./BulkCosts'), { ssr: false });
+type FlowMode = 'bulk' | 'category' | 'form-category' | 'review-asset' | 'asset-first' | 'source-choice' | 'asset-manual' | 'asset-automatic' | 'manual-form' | 'upload' | 'review' | 'recurring' | null;
 const CostLedgerFuelEditor = dynamic(() => import('../fuel/fuel-client'), { ssr: false });
 
 type InvoiceSource = 'manual' | 'automatic' | 'fuel_slip';
@@ -86,6 +87,7 @@ type NoticeTone = 'success' | 'error';
 type OwnerStorageStatus = 'owner' | 'pending' | 'approved' | 'declined';
 
 export type AssetOption = {
+  identifiers?: string[];
   id: string;
   registerId?: string | null;
   ownerUserId?: string;
@@ -125,6 +127,7 @@ type InvoiceBlock = {
 };
 
 type InvoiceRecord = {
+  accountingUsage?: import('../../lib/my-invoices').AccountingUsage | null;
   registerId?: string;
   costCategory?: string;
   id: string;
@@ -1745,7 +1748,7 @@ export default function MyInvoicesClient({
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty]);
-  const modalOpen = Boolean(fuelCostInvoiceId) || categoryPickerOpen || sourceChoiceOpen
+  const modalOpen = flow === 'bulk' || Boolean(fuelCostInvoiceId) || categoryPickerOpen || sourceChoiceOpen
     || assetPickerOpen || changingReviewAsset
     || flow === 'upload'
     || formOpen
@@ -3562,6 +3565,10 @@ export default function MyInvoicesClient({
                     <div className={`${styles.invoiceDetailsGrid} ${costDetailStyles.detailsGrid}`}>
                       <dl className={costDetailStyles.detailGroup}>
                       <div><dt><CostDetailIcon kind="asset" />Asset</dt><dd>{buildInvoiceAssetMeta(invoice).map((line, index, lines) => index === 0 ? <span className={styles.assetDetailsLine} key={index}>{line}</span> : index === 1 ? <span className={styles.assetDetailsLine} key={index}>{lines.slice(1).join(' · ')}</span> : null)}</dd></div>
+                      {invoice.accountingUsage && <div>
+                        <dt><CostDetailIcon kind="usage" />Usage at import · {invoice.accountingUsage.estimated ? 'Estimated' : 'Actual'}</dt>
+                        <dd>{formatAssetUsageReading(invoice.accountingUsage.value, invoice.accountingUsage.metric) || '0 ' + invoice.accountingUsage.metric} · {formatDate(invoice.accountingUsage.date)}</dd>
+                      </div>}
                       {invoice.usageMetric !== 'none' && invoice.usageReading !== null ? <div><dt><CostDetailIcon kind="usage" />Usage at capture</dt><dd>{formatAssetUsageReading(invoice.usageReading, invoice.usageMetric) || '0 ' + (invoice.usageMetric === 'km' ? 'km' : 'hours')}</dd></div> : null}
                       <div><dt><CostDetailIcon kind="document" />Source</dt><dd>{sourceLabel(invoice.source)}</dd></div>
                       {invoice.createdByDisplayName ? <div><dt><CostDetailIcon kind="person" />Added by</dt><dd>{invoice.createdByDisplayName}</dd></div> : null}
@@ -4230,6 +4237,20 @@ export default function MyInvoicesClient({
         </div>
       ) : null}
 
+      {flow === 'bulk' && <BulkCosts
+        load={() => fetchInvoiceData(DEFAULT_FILTERS)}
+        save={async payload => {
+          const result = await desktop.request(accountScopedUrl(apiRoot), {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+          });
+          const response = await result.json();
+          if (!result.ok || !response?.ok) throw Error(response?.error || 'Could not import costs.');
+          resetCostFlow();
+          setNotice({ tone: 'success', message: response.count === 1 ? '1 cost imported.' : response.count + ' costs imported.' });
+          void reloadData().catch(() => setNotice({ tone: 'error', message: 'Costs saved. Refresh to see the updated ledger.' }));
+        }}
+        onBack={() => setFlow('source-choice')} onClose={resetCostFlow}
+      />}
       {sourceChoiceOpen ? (
         <CaptureChoiceModal
           kind="cost"
@@ -4237,6 +4258,7 @@ export default function MyInvoicesClient({
           title={pastExpense ? 'Add past expense' : 'Add asset cost'}
           subtitle={dealerMode && selectedAsset ? selectedAsset.title : 'How would you like to capture this cost?'}
           onManual={() => chooseCaptureMethod('manual')}
+          onBulk={!dealerMode && !sharedFlow && !quickLaunchActive && !assetLockedForFlow ? () => setFlow('bulk') : undefined}
           onRecurring={!dealerMode && !sharedFlow ? () => chooseCaptureMethod('recurring') : undefined}
           onUpload={() => chooseCaptureMethod('automatic')}
           onBack={dealerMode && !quickLaunchActive ? () => setFlow('asset-first') : undefined}

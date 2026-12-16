@@ -1948,11 +1948,13 @@ async function click(page, text) {
     assert.equal(await (await financeInput('Insurer name')).evaluate(el=>el.value),savedInsurer || '');
     await (await financeInput('Insurer name')).type('Saved insurer');
     await (await financeInput('Policy number')).type('P-101');
+    await (await financeInput('Renewal date')).type('08/01/2099');
     await (await financeInput('Total policy premium')).type('3000.75');
     await page.click('[aria-label="Total policy premium billed annually"]');
     assert.equal(await page.$eval(policyHint,el=>el.textContent),'Enter the annual amount for the whole policy.');
     await returnToOverview(page,'insurance');
     assert.ok(insuranceAnswers.insuranceInsurerName.endsWith('Saved insurer'));
+    assert.equal(insuranceAnswers.insuranceRenewalDate,'2099-01-08');
     assert.equal(insuranceAnswers.policyPremium,'3000.75');
     assert.equal(insuranceAnswers.policyPremiumPeriod,'Annual');
     await chooseListing('Individually');

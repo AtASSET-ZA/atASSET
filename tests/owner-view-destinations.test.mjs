@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import load from './helpers/load-ts.cjs';
 
-const { ownerViewDestination, availableOwnerTopic } = load('lib/owner-view-destinations.ts');
+const { ownerViewDestination, availableOwnerTopic, resolveInsuredAmount } = load('lib/owner-view-destinations.ts');
 const { insuranceView } = load('lib/owner-view-insurance.ts');
 const { financeView } = load('lib/owner-view-finance.ts');
 const { accountingView } = load('lib/owner-view-accounting.ts');
@@ -77,4 +77,14 @@ test('unrecognised or cross-view fields are ignored and changed statuses route t
   assert.equal(availableOwnerTopic(amount, []), undefined);
   const terms = ownerViewDestination('finance', { destination: 'agreementEnd' });
   assert.equal(availableOwnerTopic(terms, ['Finance status', 'Agreement details']), 'Agreement details');
+});
+
+test('Insured for opens the live policy amount, including grouped and liability-only policies', () => {
+  const entry = ownerViewDestination('insurance', { destination: 'scheduledAmount' });
+  const group = resolveInsuredAmount(entry, { listing: 'Under a group' });
+  assert.deepEqual(group, { section: 'insurance', topic: 'Group cover', field: 'assetGroupAmount' });
+  assert.deepEqual(resolveInsuredAmount(group, { listing: 'Individually' }), entry);
+  assert.equal(resolveInsuredAmount(group, { listing: 'Under a group', cover: 'Third party only' }).field, 'liabilityLimit');
+  const insurer = ownerViewDestination('insurance', { destination: 'insuranceInsurerName' });
+  assert.deepEqual(resolveInsuredAmount(insurer, { listing: 'Under a group' }), insurer);
 });

@@ -19,7 +19,7 @@ import ui from './AssetPaperworkFields.module.css';
 import DateInput, {CalendarIcon} from './DateInput';
 import { RegisterPaperworkField, usePaperworkRecord } from './RegisterPaperworkRecord';
 import { actionFields, bookFields, paperworkFields, visibleQuestion, type Answers, type PaperworkSection } from '../lib/register-paperwork';
-import { availableOwnerTopic, type OwnerViewDestination, type OwnerViewField } from '../lib/owner-view-destinations';
+import { availableOwnerTopic, resolveInsuredAmount, type OwnerViewDestination, type OwnerViewField } from '../lib/owner-view-destinations';
 import type { RegisterAsset } from '../app/asset-register/asset-register-client';
 import AssetNetAmountField, {NetCurrencyInput} from './asset-register/AssetNetAmountField';
 import StraightLineBookValues, {type BookValueEditor} from './StraightLineBookValues';
@@ -952,10 +952,11 @@ function PaperworkEditor(props: EditorProps) {
     if (!ownerEntry || !record.loaded || !hasBoard || ownerOpened.current) return;
     ownerOpened.current = true;
     const available = board ? topics : insuranceBoard ? insuranceTopics : licenceBoard ? licenceTopics : accountingTopics;
-    const topic = availableOwnerTopic(ownerEntry,available);
+    const entry = resolveInsuredAmount(ownerEntry,record.answers);
+    const topic = availableOwnerTopic(entry,available);
     if (!topic) return;
     openBoardTopic(topic);
-    if (topic === ownerEntry.topic) setEntryField(ownerEntry.field);
+    if (topic === entry.topic) setEntryField(entry.field);
     if (ownerEntry.field === 'financeUseReason' && statusChoice === 'not_applicable') setChoosingReason(true);
   },[ownerEntry,record.loaded,hasBoard]);
   const atOverview = hasBoard && !openTopic;
@@ -1377,6 +1378,8 @@ function PaperworkEditor(props: EditorProps) {
               disabled={isSavingAssetStatus || savingSection || Boolean(waitingForFacility)} aria-label={group.title}>
               {!group.hideHeading && !(singleGroup && taskTopic) && group.title!==editorTitle && group.title!==taskTitle && <legend className={ui.groupHeading}>{group.title}</legend>}
               {accounting && !accountingBoard && group.accountingTopic && <p className={ui.sectionHelp+' '+ui.wide}>{accountingSectionHelp(group.accountingTopic)}</p>}
+              {ownerEntry && group.accountingTopic==='Value in your accounts' && record.saved.bookDraft==='Yes' &&
+                <p role="status" className={ui.sectionHelp+' '+ui.wide}>You’re editing a draft. Check the reporting date before saving.</p>}
               {group.fields}
             </fieldset>)}
       </div>

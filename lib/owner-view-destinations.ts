@@ -2,6 +2,7 @@ import type { AccountingSection } from '../components/accounting-paperwork-overv
 import type { FinanceSection } from '../components/FinancePaperworkOverview';
 import type { InsuranceSection } from '../components/insurance-paperwork-overview';
 import type { LicenceSection } from '../components/licence-paperwork-overview';
+import { liabilityOnly } from './asset-insurance-cover';
 import type { SpecialistView } from './owner-view-types';
 import type { PaperworkSection } from './register-paperwork';
 
@@ -81,6 +82,15 @@ export function ownerViewDestination(view: SpecialistView, { destination: field 
   if (!Object.hasOwn(fields, field)) return;
   const topic = fields[field];
   if (topic) return { section: view === 'licence' ? 'license' : view, topic, field };
+}
+
+// The standard card only knows the net amount. Use the current paperwork to
+// distinguish a standalone sum, an asset's share of a group and liability cover.
+export function resolveInsuredAmount(entry: OwnerViewDestination, answers: Record<string, string>): OwnerViewDestination {
+  if (entry.section !== 'insurance' || !['scheduledAmount', 'assetGroupAmount', 'liabilityLimit'].includes(entry.field)) return entry;
+  const destination = liabilityOnly(answers) ? 'liabilityLimit'
+    : answers.listing === 'Under a group' ? 'assetGroupAmount' : 'scheduledAmount';
+  return ownerViewDestination('insurance', {destination}) ?? entry;
 }
 
 // A refreshed record may have different gates from the card snapshot.

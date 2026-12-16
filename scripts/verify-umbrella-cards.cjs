@@ -221,7 +221,9 @@ async function check(browser, url) {
     const flagPoint=await page.$eval(flagSelector,e=>{const r=e.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};});
     await page.mouse.click(flagPoint.x,flagPoint.y);
     await page.waitForFunction(()=>document.querySelector('[aria-label="Unflag Asset umbrella"]'));
-    assert.equal(await page.$eval('#asset-card-normal [class*="assetGroupButton"]',e=>getComputedStyle(e).backgroundColor),'rgb(255, 255, 255)', 'standalone umbrella control stays neutral at rest');
+    const shortcutFills = await page.$$eval('#asset-card-normal [class*="assetSideActions"] > button',
+      buttons => buttons.map(button => getComputedStyle(button).backgroundColor));
+    assert.deepEqual(shortcutFills, Array(3).fill('rgba(0, 0, 0, 0)'), 'Folded flag, move and group shortcuts are transparent at rest');
     const groupDetails = '[class*="assetGroupHeaderRow"] [class*="cardViewDetailsButton"]';
     const outside = async () => {
       // Use an inert fixture target: viewport coordinates can hit a navigation

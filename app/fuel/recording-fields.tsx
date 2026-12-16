@@ -32,7 +32,8 @@ export function RecordingContext({ draft, onChange, guide, showLocation = true }
 }) {
   return <div className={styles.recordingContext}>
     {showLocation && <label>Location / route / work area
-      <input {...guide.field('workAreaText')} value={draft.workAreaText} maxLength={180} placeholder="Optional" onChange={e => onChange('workAreaText', e.target.value)} />
+      <input {...guide.field('workAreaText')} required data-fuel-slip-field="workAreaText" value={draft.workAreaText} maxLength={180} placeholder="Block 4 or Route 62" onChange={e => onChange('workAreaText', e.target.value)} />
+      {guide.hint('workAreaText')}
     </label>}
     <label>Notes
       <textarea {...guide.field('note')} value={draft.note} rows={3} maxLength={1000} placeholder="Optional" onChange={e => onChange('note', e.target.value)} />

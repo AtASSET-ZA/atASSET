@@ -4,6 +4,7 @@ import ListPagination from '../../../components/ListPagination';
 import Link from "next/link";
 import { adminQueueFilter, ADMIN_CAPTURE_PAGE_SIZE } from "../../../lib/admin-operations-shared";
 import AdminCaptureAssistance from "../../../components/AdminCaptureAssistance";
+import { useFuelGuidance } from "../../../components/FuelGuidance";
 import DateInput from '../../../components/DateInput';
 
 import DropdownOverlay from '../../../components/DropdownOverlay';
@@ -352,7 +353,9 @@ function normaliseDraft(request: CaptureDetail): CaptureDraft {
     assetDisplayName: request.assetDisplayName || cleanText(payload.assetDisplayName) || "",
     fuelStorageDisplayName:
       request.fuelStorageDisplayName || cleanText(payload.fuelStorageDisplayName) || "",
-    supplierName: formValue(payload.supplierName, payload.supplier),
+    supplierName: request.requestType === "fuel_slip"
+      ? formValue(payload.supplierName ?? payload.supplier)
+      : formValue(payload.supplierName, payload.supplier),
     invoiceNumber: formValue(payload.invoiceNumber, payload.documentNumber),
     slipNumber: formValue(payload.slipNumber, payload.invoiceNumber, payload.transactionNumber),
     documentDate: formValue(payload.documentDate, payload.invoiceDate),
@@ -382,10 +385,9 @@ function normaliseDraft(request: CaptureDetail): CaptureDraft {
       ? ""
       : formValue(payload.activityText, payload.activity, candidate.activityText),
     activityNotApplicable,
-    workAreaText: workAreaNotApplicable
-      ? ""
-      : formValue(payload.workAreaText, candidate.workAreaText),
-    workAreaNotApplicable,
+    workAreaText: workAreaNotApplicable ? "" : formValue(payload.workAreaText ?? candidate.workAreaText),
+    // Clear legacy N/A flags when the draft is saved so a correction can be posted.
+    workAreaNotApplicable: false,
     odometerReading: usageNotApplicable
       ? ""
       : formValue(payload.odometerReading, candidate.odometerReading),
@@ -483,6 +485,11 @@ export default function CaptureQueueClient({ initialStatus = "open", initialOwne
     detail && ["completed", "declined", "rejected", "cancelled"].includes(detail.status),
   );
   const isRequestEditable = Boolean(detail && detail.status !== "awaiting_owner" && !isTerminalRequest);
+  const editingFuel = isRequestEditable && detail?.requestType === "fuel_slip";
+  const fuelGuide = useFuelGuidance(editingFuel ? {
+    supplierName: draft.supplierName.trim() ? undefined : "Enter the supplier or garage name.",
+    workAreaText: draft.assetId && !draft.workAreaText.trim() ? "Enter the location, route or work area." : undefined,
+  } : {});
   const persistedTargetKey = detail ? targetKey(detail) : "";
   const hasUnconfirmedTargetChange = Boolean(
     detail && currentTargetKey !== persistedTargetKey && !isMatchConfirmed,
@@ -682,6 +689,7 @@ export default function CaptureQueueClient({ initialStatus = "open", initialOwne
   }, [loadQueue, search]);
 
   useEffect(() => {
+    fuelGuide.reset();
     void loadDetail(selectedId);
   }, [loadDetail, selectedId]);
 
@@ -770,8 +778,7 @@ export default function CaptureQueueClient({ initialStatus = "open", initialOwne
     key:
       | "usageNotApplicable"
       | "operatorNotApplicable"
-      | "activityNotApplicable"
-      | "workAreaNotApplicable",
+      | "activityNotApplicable",
     checked: boolean,
   ) {
     setDraft((current) => {
@@ -794,17 +801,10 @@ export default function CaptureQueueClient({ initialStatus = "open", initialOwne
           ...(checked ? { operatorName: "" } : {}),
         };
       }
-      if (key === "activityNotApplicable") {
-        return {
-          ...current,
-          activityNotApplicable: checked,
-          ...(checked ? { activityText: "" } : {}),
-        };
-      }
       return {
         ...current,
-        workAreaNotApplicable: checked,
-        ...(checked ? { workAreaText: "" } : {}),
+        activityNotApplicable: checked,
+        ...(checked ? { activityText: "" } : {}),
       };
     });
   }
@@ -884,6 +884,7 @@ export default function CaptureQueueClient({ initialStatus = "open", initialOwne
       )) return;
     }
     if (action === "complete" || action === "complete_direct") {
+      if (editingFuel && !fuelGuide.validate()) return;
       if (!confirmed) {
         setApprovalNote("");
         setCompletion(action);
@@ -1392,7 +1393,11 @@ export default function CaptureQueueClient({ initialStatus = "open", initialOwne
               ) : null}
 
               <fieldset className={styles.formGrid} disabled={!isRequestEditable}>
-                <label><span>Supplier</span><input value={draft.supplierName} onChange={(event) => updateDraft("supplierName", event.target.value)} autoComplete="off" /></label>
+                <label>
+                  <span>{detail.requestType === "fuel_slip" ? "Supplier / garage" : "Supplier"}</span>
+                  <input {...(editingFuel && fuelGuide.field("supplierName"))} required={editingFuel} value={draft.supplierName} onChange={(event) => updateDraft("supplierName", event.target.value)} autoComplete="off" />
+                  {fuelGuide.hint("supplierName")}
+                </label>
                 {detail.requestType === "fuel_slip" ? (
                   <label><span>Slip / transaction number</span><input value={draft.slipNumber} onChange={(event) => updateDraft("slipNumber", event.target.value)} autoComplete="off" /></label>
                 ) : (
@@ -1438,17 +1443,13 @@ export default function CaptureQueueClient({ initialStatus = "open", initialOwne
                         <span>Activity N/A</span>
                       </label>
                     </div>
-                    <div className={`${styles.fieldWithNa} ${styles.fullField}`}>
-                      <label><span>Work area (optional)</span><input value={draft.workAreaText} onChange={(event) => updateDraft("workAreaText", event.target.value)} disabled={draft.workAreaNotApplicable} /></label>
-                      <label className={styles.naControl}>
-                        <input
-                          type="checkbox"
-                          checked={draft.workAreaNotApplicable}
-                          onChange={(event) => updateNotApplicable("workAreaNotApplicable", event.target.checked)}
-                        />
-                        <span>Work area N/A</span>
+                    {draft.assetId && (
+                      <label className={styles.fullField}>
+                        <span>Location / route / work area</span>
+                        <input {...fuelGuide.field("workAreaText")} required maxLength={180} value={draft.workAreaText} onChange={(event) => updateDraft("workAreaText", event.target.value)} />
+                        {fuelGuide.hint("workAreaText")}
                       </label>
-                    </div>
+                    )}
                     <label><span>Fuel level before (%)</span><input type="number" min="0" max="100" step="1" value={draft.assetFuelPercentBefore} onChange={(event) => updateDraft("assetFuelPercentBefore", event.target.value)} /></label>
                     <label><span>Fuel level after (%)</span><input type="number" min="0" max="100" step="1" value={draft.assetFuelPercentAfter} onChange={(event) => updateDraft("assetFuelPercentAfter", event.target.value)} /></label>
                     <label className={styles.fullField}><span>Fuel slip note</span><textarea value={draft.note} onChange={(event) => updateDraft("note", event.target.value)} rows={3} /></label>

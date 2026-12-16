@@ -134,7 +134,16 @@ test("admin draft exposes every invoice and fuel field needed by canonical final
 
   assert.match(client, /const candidate = request\.candidatePayload \?\? \{\}/);
   assert.match(client, /formValue\(payload\.operatorName, candidate\.operatorName\)/);
-  assert.match(client, /formValue\(payload\.workAreaText, candidate\.workAreaText\)/);
+  assert.match(client, /formValue\(payload\.workAreaText \?\? candidate\.workAreaText\)/);
+});
+
+test("fuel capture requires supplier and asset work area at completion while allowing partial drafts", () => {
+  assert.match(client, /editingFuel && fuelGuide\.field\("supplierName"\)/);
+  assert.match(client, /draft\.assetId && !draft\.workAreaText\.trim\(\)/);
+  assert.match(client, /fuelGuide\.field\("workAreaText"\)\} required/);
+  assert.match(client, /if \(action === "complete" \|\| action === "complete_direct"\) \{\s+if \(editingFuel && !fuelGuide\.validate\(\)\) return/);
+  assert.doesNotMatch(client, /Work area \(optional\)|Work area N\/A|updateNotApplicable\("workAreaNotApplicable"/);
+  assert.match(itemRoute, /CAPTURE_FUEL_WORK_AREA_REQUIRED: "Enter the location, route or work area\."/);
 });
 
 test("matching uses an admin-scoped customer and destination search instead of raw IDs", () => {

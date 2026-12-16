@@ -19,6 +19,7 @@ export const FUEL_SCAN_COOKIE_NAME = 'aim4price_fuel_scan';
 export const FUEL_SCAN_SESSION_MAX_AGE_SECONDS = 60 * 60 * 12;
 
 export type FuelErrorField =
+  | 'supplierName' | 'workAreaText'
   | 'litres' | 'currentLitres' | 'reorderLevelLitres' | 'treatment'
   | 'issueDate' | 'issueTime' | 'measurementDate' | 'measurementTime' | 'usageReading';
 
@@ -4401,7 +4402,8 @@ export async function recordMissingFuelAssetIssue(
   const fuelPercentAfter = normalizeRequiredLateEntryFuelPercent(input.assetFuelPercentAfter, 'after');
   const operatorName = asText(input.operatorName).replace(/\s+/g, ' ').slice(0, 100);
   const activityText = validateLateEntryActivity(input.activityText);
-  const requestedWorkAreaText = asText(input.workAreaText).replace(/\s+/g, ' ').slice(0, 180);
+  const workAreaText = asText(input.workAreaText).replace(/\s+/g, ' ').slice(0, 180);
+  if (!workAreaText) throw new FuelFieldError('workAreaText', 'Enter the location, route or work area.');
   const lateEntryReason = asText(input.lateEntryReason).replace(/\s+/g, ' ').slice(0, 500);
   const note = asText(input.note).slice(0, 2000);
   const evidenceType = normalizeLateEntryEvidenceType(input.evidenceType);
@@ -4438,7 +4440,6 @@ export async function recordMissingFuelAssetIssue(
     );
     const storage = storageResult.rows[0] ? mapStorageRow(storageResult.rows[0]) : null;
     if (!storage) throw new Error('Fuel storage not found.');
-    const workAreaText = requestedWorkAreaText || null;
 
     const duplicate = await client.query<{ id: string }>(
       `select id::text from public.fuel_storage_events where user_id = $1 and idempotency_key = $2 limit 1`,
@@ -5338,6 +5339,7 @@ export async function saveFuelSlipTransaction(userId: string, input: SaveFuelSli
   let committed = false;
 
   const coreMissingReasons: string[] = [];
+  if (!supplierName) coreMissingReasons.push('Supplier / garage');
   if (!documentDate) coreMissingReasons.push('Slip date');
   if (!fuelType) coreMissingReasons.push('Fuel type');
   if (litres === null || litres <= 0) coreMissingReasons.push('Litres greater than 0');
@@ -5358,6 +5360,16 @@ export async function saveFuelSlipTransaction(userId: string, input: SaveFuelSli
 
   if (targetType === 'storage_tank' && !storageId) {
     throw new Error('Choose the storage tank for this fuel slip.');
+  }
+
+  // Older offline entries and incomplete extractions may still be kept for review.
+  // An edit or assisted capture must be complete before changing a saved record.
+  const automaticDraft = captureMode === 'automatic'
+    && (normalizeBoolean(input.reviewRequired) === true || normalizeFuelSlipExtractionStatus(input.extractionStatus) === 'needs_review');
+  const allowDraft = !existingFuelSlipId && !captureRequestId && (Boolean(offlineEventId) || automaticDraft);
+  if (!allowDraft) {
+    if (!supplierName) throw new FuelFieldError('supplierName', 'Enter the supplier or garage name.');
+    if (targetType === 'asset' && !workAreaText) throw new FuelFieldError('workAreaText', 'Enter the location, route or work area.');
   }
 
   const client = await db.connect();
@@ -5483,8 +5495,7 @@ export async function saveFuelSlipTransaction(userId: string, input: SaveFuelSli
 
       if (!operatorName && !operatorNotApplicable) postingMissingReasons.push('Operator / manager name');
       if (!activityText && !activityNotApplicable) postingMissingReasons.push('Activity / reason for fuel');
-      // The activity is sufficient for operational capture. An unrecorded work
-      // area stays blank; never substitute the supplier or require invented data.
+      if (!workAreaText) postingMissingReasons.push('Location / route / work area');
 
       const currentUsageReading = normalizeUsageReading(asRecord(asRecord(assetRow.specs_json).trackingUsage).estimated ? asRecord(asRecord(assetRow.specs_json).trackingUsage).baselineValue : assetRow.hours);
       if (updateAssetUsage && usageReading !== null && currentUsageReading !== null && usageReading < currentUsageReading) {

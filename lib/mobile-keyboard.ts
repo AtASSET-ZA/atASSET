@@ -3,22 +3,32 @@ import { currentWebsiteScale, WEBSITE_PHONE_SHORT_SIDE_MAX } from './website-can
 const editable = 'textarea:read-write, input:read-write:not([type=checkbox],[type=radio],[type=range],[type=file],[type=color],[type=date],[type=time],[type=month],[type=week],[type=datetime-local],[inputmode=none]), [contenteditable=true]';
 const modalSelector = '[data-website-overlay],dialog[open],[role=dialog],[role=alertdialog]';
 
-// Rects are rendered CSS pixels. Scroll offsets are in each scroller's own units.
-function revealField(field: HTMLElement, viewport: VisualViewport) {
+// Some WebKit versions return unzoomed client rects inside a CSS-zoomed
+// canvas. Calibrate against the known layout width, without user-agent checks.
+function rectFactor(field: HTMLElement, scale: number) {
+  const canvas = field.closest<HTMLElement>('[data-website-canvas]');
+  if (!canvas || scale === 1) return 1;
+  const width = canvas.getBoundingClientRect().width;
+  return width && canvas.offsetWidth ? scale * canvas.offsetWidth / width : 1;
+}
+
+function revealField(field: HTMLElement, viewport: VisualViewport, factor: number) {
   const label = field.closest('label');
   for (let node = field.parentElement; node; node = node.parentElement) {
     const page = node === document.scrollingElement;
     const style = getComputedStyle(node);
     const rect = node.getBoundingClientRect();
     if (node.scrollHeight > node.clientHeight && (page || /auto|scroll/.test(style.overflowY))) {
-      const top = Math.max(viewport.offsetTop, page ? 0 : rect.top) + 5;
-      const bottom = Math.min(viewport.offsetTop + viewport.height, page ? Infinity : rect.bottom) - 5;
+      const top = Math.max(viewport.offsetTop / factor, page ? 0 : rect.top) + 5;
+      const bottom = Math.min((viewport.offsetTop + viewport.height) / factor, page ? Infinity : rect.bottom) - 5;
       const input = field.getBoundingClientRect();
       const group = label?.getBoundingClientRect();
-      const target = group && group.height <= bottom - top ? group : input;
+      // An inline label may be shorter than the enlarged control.
+      const bounds = group && { top: Math.min(group.top, input.top), bottom: Math.max(group.bottom, input.bottom) };
+      const target = bounds && bounds.bottom - bounds.top <= bottom - top ? bounds : input;
       if (bottom > top && (target.top < top || target.bottom > bottom)) {
-        const delta = target.height > bottom - top ? target.top - top : (target.top + target.bottom - top - bottom) / 2;
-        const scale = page || !node.offsetWidth ? 1 : rect.width / node.offsetWidth;
+        const delta = target.bottom - target.top > bottom - top ? target.top - top : (target.top + target.bottom - top - bottom) / 2;
+        const scale = page ? 1 / factor : node.offsetWidth ? rect.width / node.offsetWidth : 1;
         if (scale) node.scrollBy({ top: delta / scale, behavior: 'instant' });
       }
     }
@@ -35,22 +45,22 @@ function clearField(field: HTMLElement | null) {
 
 // Keep the actual control (selection, input events and password masking included).
 // Its layout box stays fixed. Only the painted field and its type grow.
-function enlargeField(field: HTMLElement, viewport: VisualViewport) {
+function enlargeField(field: HTMLElement, viewport: VisualViewport, factor: number) {
   const rect = field.getBoundingClientRect();
   if (!field.offsetWidth || !rect.width || !rect.height) return;
   const css = getComputedStyle(field);
   const font = parseFloat(css.fontSize);
   const scale = rect.width / field.offsetWidth;
-  const pixels = scale * (viewport.scale || 1);
+  const pixels = scale * factor * (viewport.scale || 1);
   // Keep the left edge anchored so an inline label remains readable. Do
   // not grow over an adjacent currency, unit or VAT control.
   const neighbour = field.nextElementSibling?.getBoundingClientRect();
-  const right = Math.min(viewport.offsetLeft + viewport.width,
+  const right = Math.min((viewport.offsetLeft + viewport.width) / factor,
     field.parentElement?.getBoundingClientRect().right ?? Infinity,
     neighbour && neighbour.top < rect.bottom && neighbour.left >= rect.right ? neighbour.left : Infinity);
   const xRoom = Math.max(0, right - rect.right - 4);
   const x = Math.min(1.12, 1 + xRoom / rect.width);
-  const y = field.matches('textarea,[contenteditable]') ? 1 : Math.min(1.24, Math.max(1.08, 34 / (rect.height * (viewport.scale || 1))));
+  const y = field.matches('textarea,[contenteditable]') ? 1 : Math.min(1.24, Math.max(1.08, 34 / (rect.height * factor * (viewport.scale || 1))));
   const size = Math.max(font, Math.min(field.clientHeight * .78, 18 / (pixels * Math.min(x, y))));
   const values = [css.width, css.height, size + 'px', String(x), String(y)];
   fieldVars.forEach((key, index) => field.style.setProperty(key, values[index]));
@@ -103,7 +113,7 @@ export function installMobileKeyboard() {
       clearField(active);
       active = field;
       fieldScale = visibleScale;
-      if (field && phone()) enlargeField(field, viewport);
+      if (field && phone()) enlargeField(field, viewport, rectFactor(field, scale));
     }
     if (!field) {
       reset();
@@ -137,7 +147,7 @@ export function installMobileKeyboard() {
       host.style.setProperty('--keyboard-height', Math.max(1, viewport.height) / scale + 'px');
       host.style.setProperty('--website-rest-height', restingHeight / scale + 'px');
     }
-    revealField(field, viewport);
+    revealField(field, viewport, rectFactor(field, scale));
   };
   const schedule = () => {
     cancelAnimationFrame(frame);

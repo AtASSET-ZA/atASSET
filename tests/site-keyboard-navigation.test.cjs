@@ -189,3 +189,54 @@ test('mobile fuel wizard keeps the active label and value above a simulated keyb
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
   assert.equal(await page.$('[data-keyboard-open]'), null);
 });
+
+test('a short inline label cannot hide the enlarged field behind the keyboard', async t => {
+  const browser = await puppeteer.launch({
+    executablePath: process.env.CANVAS_BROWSER_PATH || await chromium.executablePath(),
+    args: chromium.args, headless: true,
+  });
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.setViewport({width:800,height:360,isMobile:true,hasTouch:true,isLandscape:true});
+  const read = name => fs.readFileSync(path.join(__dirname, '..', name), 'utf8');
+  const css = ['app/globals.css','app/modal-scrollbars.css','app/dealer/dealer.module.css'].map(read).join('\n');
+  await page.setContent(`<meta name="viewport" content="width=device-width,initial-scale=1">
+    <style>${css}</style>
+    <div role="dialog" class="editListingOverlay">
+      <button data-download-shade onclick="this.parentElement.remove()" style="position:absolute;inset:0"></button>
+      <section class="editListingModal" style="position:relative">
+        <h2>Update asset</h2>
+        <div style="overflow-y:auto;min-height:0">
+          <div style="height:450px"></div>
+          <label>Amount<input id="value" inputmode="decimal" style="width:220px;height:46px;font-size:15px"></label>
+          <div style="height:160px"></div>
+        </div>
+        <button>Next</button>
+      </section>
+    </div>`);
+  const modules = ['lib/website-canvas.ts','lib/mobile-keyboard.ts','lib/phone-dialogs.ts'].map(file =>
+    ts.transpileModule(read(file), {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText);
+  await page.evaluate(sources => {
+    const api = {};
+    for (const source of sources) new Function('exports','require',source)(api,()=>api);
+    api.installMobileKeyboard();
+    api.installPhoneDialogs();
+  }, modules);
+  await page.focus('#value');
+  await page.keyboard.type('204.5');
+  await page.evaluate(() => {
+    Object.defineProperty(visualViewport,'height',{value:147,configurable:true});
+    visualViewport.dispatchEvent(new Event('resize'));
+  });
+  await page.waitForSelector('[data-keyboard-open]');
+  const field = await page.$eval('#value', input => {
+    const r=input.getBoundingClientRect();
+    return {top:r.top,bottom:r.bottom,size:parseFloat(getComputedStyle(input).fontSize)};
+  });
+  assert.ok(field.top>=0 && field.bottom<=147 && field.size>15, JSON.stringify(field));
+  await page.touchscreen.tap(4,4);
+  assert.equal(await page.$eval('#value', el=>el.value),'204.5');
+  await page.waitForSelector('[data-keyboard-open]', {hidden:true});
+  await page.touchscreen.tap(4,4);
+  await page.waitForSelector('[role=dialog]', {hidden:true,timeout:2000});
+});

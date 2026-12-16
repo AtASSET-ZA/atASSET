@@ -105,12 +105,27 @@ async function main() {
               const before = await input.evaluate(el => el.parentElement.getBoundingClientRect().width);
               await page.setViewportSize({width:844,height:165});
               await page.waitForSelector('[data-keyboard-open]');
-              const state = await input.evaluate(el => ({
-                width: el.parentElement.getBoundingClientRect().width,
-                visible: el.getBoundingClientRect().top >= -1 && el.getBoundingClientRect().bottom <= innerHeight + 1,
-                enlarged: parseFloat(getComputedStyle(el).fontSize)>14,
-                focused: document.activeElement === el,
-                value: el.value,
+              // Check the painted intersection (including clipping ancestors).
+              // WebKit may express a zoomed client rect in logical CSS pixels.
+              const state = await input.evaluate(el => new Promise(resolve => {
+                const observer = new IntersectionObserver(([entry]) => {
+                  observer.disconnect();
+                  const host = el.closest('[data-website-overlay]');
+                  const canvas = el.closest('[data-website-canvas]');
+                  resolve({
+                    width: el.parentElement.getBoundingClientRect().width,
+                    visible: entry.intersectionRatio >= .99,
+                    ratio: entry.intersectionRatio,
+                    rect: el.getBoundingClientRect().toJSON(),
+                    viewport: [innerHeight, visualViewport.height, visualViewport.scale],
+                    scroll: [host.scrollTop,host.clientHeight,host.scrollHeight],
+                    canvas: [canvas.dataset.websiteScale,canvas.getBoundingClientRect().width],
+                    enlarged: parseFloat(getComputedStyle(el).fontSize)>14,
+                    focused: document.activeElement === el,
+                    value: el.value,
+                  });
+                });
+                requestAnimationFrame(() => requestAnimationFrame(() => observer.observe(el)));
               }));
               assert.ok(state.visible && state.focused && state.enlarged && Math.abs(before-state.width)<2, JSON.stringify(state));
               assert.equal(state.value,'1750.50');

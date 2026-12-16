@@ -75,9 +75,11 @@ export function installPhoneDialogs() {
       backdrop = null;
       const field = document.activeElement;
       if (!(target instanceof HTMLElement) || !(field instanceof HTMLElement) || !field.matches('[data-phone-field]')) return;
-      const layer = field.closest('[data-website-overlay],dialog[open]');
-      if (!layer || target !== layer || !layer.hasAttribute('data-keyboard-open')) return;
-      backdrop = layer;
+      const layer = field.closest('[data-keyboard-open]');
+      if (!layer) return;
+      const shade = target.parentElement === layer && target.matches('[data-website-overlay]:empty, [data-download-shade]');
+      if (target !== layer && !shade) return;
+      backdrop = target;
       field.blur();
     }
     if (backdrop && target === backdrop && !(event.type === 'click' && !event.detail)) {

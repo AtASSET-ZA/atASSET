@@ -42125,3 +42125,14 @@ button.documentOpenLink {
     [data-photos-collapsed="true"]:not([data-compact-gallery]) .assetStatusMark { height: 2rem; min-height: 2rem; }
   }
 }
+
+/* Specialist amounts may include a basis or carry a status instead of a number. */
+.page .assetCard .assetValueVatText[data-owner-view] > span,
+.page .assetCard .assetValueVatText[data-owner-view]:not([data-owner-view="asset"]) strong {
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+}
+.page .assetCard .assetTitleBlock:has(+ .assetHeaderAside [data-owner-view]) > p {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

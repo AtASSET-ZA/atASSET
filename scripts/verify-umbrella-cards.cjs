@@ -12,6 +12,59 @@ const output = process.env.CANVAS_OUTPUT_DIR || path.join(root, '.next/canvas-va
 const user = { id:'canvas-fixture', name:'Canvas Test Owner', email:'canvas@example.invalid', accountType:'owner', accountSubtype:null };
 const profile = { userId:user.id,name:user.name,displayName:user.name,email:user.email,accountType:'owner',accountSubtype:'',logoUrl:'',extraPhotoUrls:[],businessName:'Test farm',phone:'',province:'Gauteng',townCity:'Test town',addressLine1:'',addressLine2:'',websiteUrl:'',vatNumber:'',notes:'',marketplaceSellerName:'',marketplacePhone:'',marketplaceEmail:'',marketplaceLocation:'',partnerServices:'',partnerBrandFocus:'',partnerDescription:'',partnerDirectoryStatus:'inactive',partnerLatitude:null,partnerLongitude:null,partnerServiceRadiusKm:null,discoveryParticipationEnabled:false,partnerDirectoryEnabled:false,createdAtIso:null,updatedAtIso:null };
 const delay = ms => new Promise(resolve=>setTimeout(resolve,ms));
+const viewSamples = {
+  insurance: ['Santam', 'R 900 000', 'Sum insured', 'Policy', 'POL-123'],
+  finance: ['WesBank', 'R 420 000', 'Outstanding balance', 'Term remaining', '24 months'],
+  accounting: ['Machinery', 'R 650 000', 'Net book value', 'Method', 'Straight-line'],
+  licence: ['CA 123 456', '31 Jan 2027', 'Disc expiry', 'Status', 'Valid'],
+};
+
+async function checkOwnerViews(page, click, assets) {
+  const register = 'select[aria-label="Register view"]';
+  const panel = '#asset-panel-normal';
+  const local = panel+' select[aria-label="View for this asset"]';
+  const toggle = '#asset-card-normal [class*="cardViewDetailsButton"]';
+  const header = '#asset-card-normal [data-summary-layout]';
+  const text = selector => page.$eval(selector, el => el.textContent);
+  const selected = selector => page.$eval(selector, el => el.value);
+  const original = await text(header);
+  assert.equal(await selected(register), 'asset');
+  assert.equal(await page.$(local), null);
+  for (const view of ['licence','accounting','finance','insurance']) {
+    const [subtitle,figure,caption] = viewSamples[view];
+    await page.select(register, view);
+    // Distinct subtitles catch a batched response being applied to the wrong card.
+    await page.waitForFunction((ids,subtitle,figure,caption) => ids.every(id => {
+      const summary = document.querySelector('#asset-card-'+id+' [data-summary-layout]')?.textContent;
+      return summary?.includes(subtitle+' · '+id) && summary.includes(figure) && summary.includes(caption);
+    }), {}, assets.map(asset=>asset.id), subtitle, figure, caption);
+  }
+  const checkPanel = async view => {
+    const [, , ,label,value] = viewSamples[view];
+    await page.waitForFunction((selector,label,value) => {
+      const content = document.querySelector(selector)?.textContent;
+      return content?.includes(label) && content.includes(value);
+    }, {}, panel, label, value);
+    assert.equal(await selected(local), view);
+    assert.ok(await page.$(panel+' [aria-label^="View documents for"]'), 'Owner documents remain available');
+  };
+  await click(toggle);
+  await checkPanel('insurance');
+  const insuranceHeader = await text(header);
+  await page.select(local, 'finance');
+  await checkPanel('finance');
+  assert.equal(await selected(register), 'insurance');
+  assert.equal(await text(header), insuranceHeader, 'Changing this asset leaves its insurance header in place');
+  await click(toggle);
+  await page.waitForSelector(panel, {hidden:true});
+  await click(toggle);
+  await checkPanel('insurance');
+  await click(toggle);
+  await page.waitForSelector(panel, {hidden:true});
+  await page.select(register, 'asset');
+  await page.waitForFunction((selector,original)=>document.querySelector(selector)?.textContent === original, {}, header, original);
+}
+
 async function check(browser, url) {
   const page=await browser.newPage(); page.on('framenavigated',frame=>{if(frame===page.mainFrame())console.log('PAGE',frame.url())}); page.on('console',m=>{if(/refresh|reload|CLICK_TARGET/i.test(m.text()))console.log('BROWSER',m.text())}); const errors=[];page.on('pageerror',e=>errors.push(e.message));
   const make=(id,title,value,extra={})=>({id,userId:user.id,registerId:'canvas-register',title,kind:'tractor',value,selectedValueExVat:value,aim4priceValueExVat:value,replacementPriceExVat:500000,selectedMethod:'aim4price',specsJson:{},brandName:'New Holland',modelName:'TT4.90',equipmentFamilyKey:'tractor',equipmentFamilyLabel:'Tractors',yearModel:2022,hours:1276,condition:'good',note:'',serialNumber:'',marketplaceStatus:'draft',photos:[],documents:[],createdAtIso:'2026-09-13T00:00:00Z',updatedAtIso:'2026-09-13T00:00:00Z',...extra});
@@ -28,6 +81,14 @@ async function check(browser, url) {
     const target=new URL(request.url());
     if(request.isNavigationRequest() && request.frame()===page.mainFrame())console.log('NAV_REQUEST',request.url(),JSON.stringify(request.initiator()));
     if(target.pathname.startsWith('/api/')) {
+      if (target.pathname === '/api/asset-register/views' && request.method() === 'POST') {
+        const {view,assetIds} = JSON.parse(request.postData());
+        const [subtitle,figure,caption,label,value] = viewSamples[view];
+        const items = Object.fromEntries(assetIds.map(id => [id, {
+          subtitle:subtitle+' · '+id, figure, caption, facts:[{label,value,icon:'status'}]
+        }]));
+        return request.respond({status:200,contentType:'application/json',body:JSON.stringify({ok:true,view,items})});
+      }
       if (target.pathname === '/api/asset-register' && failRegisterRefresh) {
         failRegisterRefresh = false;
         return request.respond({status:503,contentType:'application/json',body:JSON.stringify({ok:false,error:'Register temporarily unavailable.'})});
@@ -54,6 +115,7 @@ async function check(browser, url) {
     assert.equal(await page.$('[data-asset-group-id="umbrella"]'), null);
     for (const {id} of assets) assert.equal(await page.$$eval('#asset-card-'+id, cards=>cards.length), 1);
     assert.ok(await page.$('#asset-card-member [data-tooltip="Manage asset group"]'));
+    await checkOwnerViews(page, click, assets);
     await page.reload({waitUntil:'networkidle2'});
     await page.waitForSelector('#asset-card-member');
     assert.equal(await page.$eval(viewSwitch+' button[value="individual"]', el=>el.getAttribute('aria-pressed')), 'true');

@@ -39,9 +39,11 @@ export async function accountingDisposals(owner:string,registerIds:string[],date
   return getAssetRegisterItemsByRefs(result.rows.map(row=>({userId:owner,assetId:row.id})));
 }
 
-export async function buildAudienceReport(owner:string,ids:string[],audience:Audience,date:string,scope?:{disposed?:boolean;includeCardDetails?:boolean;permissions?:ExternalSharePermissions;includeGroupFigures?:boolean;includeFinanceFigures?:boolean;financeSharingVersion?:number;roleActions?:string[];documentIds?:string[];token:string;actorId?:string;sharedValues?:ReadonlyArray<{assetId?:string;valueExVat?:number|null;replacementPriceExVat?:number|null;sharesReplacementPrice?:boolean;photoUrls?:string[]}>}) {
+export async function buildAudienceReport(owner:string,ids:string[],audience:Audience,date:string,scope?:{disposed?:boolean;includeCardDetails?:boolean;permissions?:ExternalSharePermissions;includeGroupFigures?:boolean;includeFinanceFigures?:boolean;financeSharingVersion?:number;roleActions?:string[];documentIds?:string[];token:string;actorId?:string;sharedValues?:ReadonlyArray<{assetId?:string;valueExVat?:number|null;replacementPriceExVat?:number|null;sharesReplacementPrice?:boolean;photoUrls?:string[]}>}, ownerCards = false) {
+  // Owner cards reuse the live specialist projections, never a recipient's permission scope.
+  if (ownerCards && (scope || !specialistSection[audience])) throw Error('Invalid owner card view.');
   const db = getDb();
-  const assets = await getAssetRegisterItemsByRefs(ids.map(assetId => ({userId:owner,assetId})),scope ? (scope.disposed ? 'disposed' : true) : 'available');
+  const assets = await getAssetRegisterItemsByRefs(ids.map(assetId => ({userId:owner,assetId})),scope ? (scope.disposed ? 'disposed' : true) : ownerCards ? true : 'available');
   if (assets.length !== ids.length) throw Error('Asset selection changed.');
   const registerIds=[...new Set(assets.flatMap(a=>a.registerId ? [a.registerId] : []))];
   const registers = new Map<string,{name:string;start:string;end:string}>();
@@ -151,7 +153,7 @@ export async function buildAudienceReport(owner:string,ids:string[],audience:Aud
       else rows[i]['Replacement price excl. VAT']='Not available';
     }
   }
-  if (audience==='Financier' && scope && scope.includeFinanceFigures!==false && !historical) {
+  if (audience==='Financier' && (ownerCards || (scope && scope.includeFinanceFigures!==false)) && !historical) {
     const individual=ids.filter((_,index)=>rows[index].Status==='Financed' && rows[index]['Finance type']!=='Shared facility');
     if (individual.length) {
       const schedules=await db.query(`SELECT DISTINCT ON (asset_id) asset_id,details FROM asset_finance_repayment_history
@@ -243,11 +245,11 @@ export async function buildAudienceReport(owner:string,ids:string[],audience:Aud
   }
   const facilities:FacilityBalance[]=[];
   const facilitiesByAsset:Record<string,FacilityBalance[]>={};
-  const summary = audience === 'Licence renewal partner' ? licenceSummaryRows(rows,date) : audience === 'Financier' ? [] : audienceSummary(audience,rows,date);
+  const summary = ownerCards ? [] : audience === 'Licence renewal partner' ? licenceSummaryRows(rows,date) : audience === 'Financier' ? [] : audienceSummary(audience,rows,date);
   if ((audience==='Insurer' || fullOwner) && includeGroupFigures) {
     // A whole-policy figure may include assets outside the recipient's share.
     // Include it once in owner-generated reports, separately from schedule and asset breakdowns.
-    if (!scope) {
+    if (!scope && !ownerCards) {
       const policies = new Map<string,typeof insuranceRows[number]>();
       for (const row of insuranceRows) {
         if (row.Status!=='Insured' || row.Insurer==='Not available' || row.Policy==='Not available') continue;
@@ -269,7 +271,7 @@ export async function buildAudienceReport(owner:string,ids:string[],audience:Aud
       if (row.Status!=='Insured' || row['How is it listed?']!=='Under a group') return;
       const policy = paperwork.insurance.get(ids[i]);
       const entry = policy?.scheduleEntryId || ids[i];
-      if (policy?.groupPremium && (scope?.includeCardDetails || !reportedPremiums.has(entry))) {
+      if (policy?.groupPremium && (ownerCards || scope?.includeCardDetails || !reportedPremiums.has(entry))) {
         row['Shared group premium'] = policy.groupPremium;
         row['Group premium frequency'] = policy.groupPremiumPeriod;
         reportedPremiums.add(entry);
@@ -291,7 +293,7 @@ export async function buildAudienceReport(owner:string,ids:string[],audience:Aud
         const group=groups.get(JSON.stringify(limit.scope));
         if (!group || limit.amount==null) continue;
         // Cards need the shared limit on every member. Exports and totals count it once.
-        for(const member of scope?.includeCardDetails ? group.members : [group.row]) member['Group limit']=limit.amount;
+        for(const member of ownerCards || scope?.includeCardDetails ? group.members : [group.row]) member['Group limit']=limit.amount;
         const name=[group.row['Group reference'],group.row.Insurer,group.row.Policy].filter(v=>v && v!=='Not available').join(' · ');
         summary.push({...(fullOwner ? {Section:'Insurance'} : {}),Metric:'Group limit · '+name,Count:'R '+Number(limit.amount).toLocaleString('en-ZA')});
       }
@@ -307,7 +309,7 @@ export async function buildAudienceReport(owner:string,ids:string[],audience:Aud
         const i=index.get(link.assetId);
         if (i===undefined) return false;
         const row=financeRows[i];
-        return link.linkRole === 'collateral_only' ? row['Pledged as security?']==='Yes' :
+        return link.linkRole === 'collateral_only' ? !ownerCards && row['Pledged as security?']==='Yes' :
           row.Status === 'Financed' && row['Finance type']!=='Asset-specific finance';
       });
       if(!scoped.length || facility.outstandingBalance===null)continue;
@@ -327,6 +329,9 @@ export async function buildAudienceReport(owner:string,ids:string[],audience:Aud
       Count:register.start+' – '+date});
   }
   const documents:Array<{assetIndex:number;assetId:string;id:string;title:string}>=[];
+  // Card photos and documents come from the register. Avoid loading attachments and
+  // aggregating report totals on every page turn.
+  if (ownerCards) return {audience,date,rows,businessName,documents,facilitiesByAsset,summary:[]};
   const selected=new Set(scope?.documentIds);
   if(scope?.actorId) {
     const own=await db.query('SELECT document_id FROM asset_share_uploaded_documents WHERE token=$1 AND actor_id=$2 AND asset_id=ANY($3::uuid[])',[scope.token,scope.actorId,ids]);

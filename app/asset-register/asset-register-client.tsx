@@ -2015,7 +2015,7 @@ function RecalculateIcon({ className }: IconProps) {
   );
 }
 
-function ChangeRegisterIcon({ className }: IconProps) {
+function ChangeRegisterIcon({ className, wide = false }: IconProps & { wide?: boolean }) {
   return (
     <svg
       viewBox="0 0 24 24"
@@ -2027,10 +2027,8 @@ function ChangeRegisterIcon({ className }: IconProps) {
       className={className}
       aria-hidden="true"
     >
-      <path d="M7 7h10" />
-      <path d="m14 4 3 3-3 3" />
-      <path d="M17 17H7" />
-      <path d="m10 14-3 3 3 3" />
+      <path d={wide ? 'M4 7h16 M17 4l3 3-3 3' : 'M7 7h10 M14 4l3 3-3 3'} />
+      <path d={wide ? 'M20 17H4 M7 14l-3 3 3 3' : 'M17 17H7 M10 14l-3 3 3 3'} />
     </svg>
   );
 }
@@ -4651,9 +4649,9 @@ function FoldedAssetFacts({ asset }: { asset: RegisterAsset }) {
   return (
     <p className={styles.foldedFacts}>
       {facts.map(({ key, label, value }) => (
-        <span key={key}>
+        <span key={key} data-fact={key}>
           <AssetDetailIcon kind={key === 'condition' ? 'status' : key} />
-          <span>{label}: {value}</span>
+          <span>{label}: <strong>{value}</strong></span>
         </span>
       ))}
     </p>
@@ -16690,7 +16688,7 @@ export default function AssetRegisterClient({
                               aria-label={`Move ${asset.title} to another asset register`}
                               data-tooltip="Move asset"
                             >
-                              <ChangeRegisterIcon className={styles.assetRegisterMoveIcon} />
+                              <ChangeRegisterIcon wide={ownerFolded} className={styles.assetRegisterMoveIcon} />
                             </button>
 
                             {canManageAssetGroups ? (

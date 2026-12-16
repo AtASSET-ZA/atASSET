@@ -42043,8 +42043,10 @@ button.documentOpenLink {
   box-shadow: none;
   backdrop-filter: none;
 }
-.page .assetCard[data-owner-folded] > .assetSideActions:has(> :nth-child(4)) {
+.page .assetCardRow > .assetCard[data-owner-folded] > .assetSideActions:has(> :nth-child(4)) {
   --shortcut-size: 2.05rem;
+  /* Leave room to line up with the second footer line on listed assets. */
+  max-height: 11rem;
   gap: .25rem;
 }
 .page .assetCard[data-owner-folded] > .assetSideActions > :is(button, a) {
@@ -42052,10 +42054,20 @@ button.documentOpenLink {
   height: var(--shortcut-size);
   min-width: var(--shortcut-size);
   min-height: var(--shortcut-size);
+  border: 0;
+  box-shadow: none;
+}
+.page .assetCard[data-owner-folded] > .assetSideActions > :is(button, a):not(:hover, :focus-visible, [aria-pressed=true], .assetGroupButtonActive) {
+  background: transparent !important;
+  color: var(--app-accent, #195e47) !important;
+}
+.page .assetCard[data-owner-folded] > .assetSideActions > :is(button, a):focus-visible {
+  outline: 2px solid var(--app-accent, #195e47);
+  outline-offset: 2px;
 }
 .page .assetCard[data-owner-folded] > .assetSideActions > :is(button, a) > svg {
-  width: 1.25rem;
-  height: 1.25rem;
+  width: 1.45rem;
+  height: 1.45rem;
 }
 .page .assetCard[data-owner-folded] .assetTitleBlock h2,
 .page .assetCard[data-owner-folded] .assetValueVatAmountRow > strong {
@@ -42067,14 +42079,21 @@ button.documentOpenLink {
   outline-color: currentColor;
   opacity: 1;
 }
-.page .assetCard[data-owner-folded] .assetTitleBlock > p,
+.page .assetCard[data-owner-folded] .assetTitleBlock > p {
+  border-block-start: 1px solid var(--app-line, #d6e0da);
+  padding-block-start: calc(.45rem - 1px);
+  font-size: .95rem;
+  font-weight: 550;
+}
 .page .assetCard[data-owner-folded] .assetValueVatText > span {
+  padding-block-start: .45rem;
   font-size: 1.05rem;
 }
 .foldedFacts {
+  --fact-gap: 3rem;
   display: flex;
   flex-wrap: wrap;
-  gap: .35rem 1.65rem;
+  gap: .35rem var(--fact-gap);
   /* Hide the separator before the first fact of each wrapped line. */
   overflow: clip;
 }
@@ -42084,17 +42103,32 @@ button.documentOpenLink {
   align-items: center;
   gap: .5rem;
   min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* Align common readings across cards, allowing longer values to grow and wrap. */
+.foldedFacts > [data-fact=year]:not(:last-child) {
+  min-inline-size: min(100%, 7.25rem);
+}
+.foldedFacts > :is([data-fact=usage], [data-fact=size]):not(:last-child) {
+  min-inline-size: min(100%, 11.75rem);
+}
+.foldedFacts strong {
+  color: var(--app-text, #143f33);
+  font-weight: 750;
 }
 .foldedFacts > span + span::before {
   content: "";
   width: .2rem;
   height: .2rem;
   position: absolute;
-  inset-inline-start: -.925rem;
+  inset-inline-start: calc(var(--fact-gap) / -2 - .1rem);
   border-radius: 50%;
   background: currentColor;
 }
 .foldedFacts > span > svg {
+  width: 1.2rem;
+  height: 1.2rem;
+  flex-basis: 1.2rem;
   color: var(--app-accent, #195e47);
 }
 .page .assetCard[data-owner-folded] .assetHeader > :last-child {
@@ -42103,7 +42137,8 @@ button.documentOpenLink {
 }
 .page .assetCard[data-owner-folded] .assetMetaRow :is(.assetValueMethodLabel, .assetSavedDateLabel) {
   color: var(--app-muted, #576a78) !important;
-  font-size: 1rem !important;
+  font-size: .92rem !important;
+  font-weight: 500 !important;
 }
 .page .assetCard[data-owner-folded] .assetValueMethodLabel {
   display: inline-flex;

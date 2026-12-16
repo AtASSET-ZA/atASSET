@@ -1,4 +1,7 @@
 'use client';
+import LeadActionDialog from '../../components/leads/LeadActionDialog';
+import dialogStyles from '../../components/AccountDialog.module.css';
+import { duplicateCost, ledgerTotal, readingConflict } from './ledger-checks';
 import WholeRowGrid from '../../components/WholeRowGrid';
 import PricingVatToggle from '../../components/PricingVatToggle';
 import { BudgetChoiceIcon, IconBase, ChevronDownIcon, ManageCostIcon, LinkedAssetIcon, ReportFileIcon } from './LedgerIcons';
@@ -1087,6 +1090,9 @@ export default function MyInvoicesClient({
   const manageCostTriggerRef = useRef<HTMLButtonElement | null>(null);
   const [captureMethod, setCaptureMethod] = useState<'manual' | 'recurring' | 'automatic'>('manual');
   const [selectedCategory, setSelectedCategory] = useState('other');
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [originalInvoice, setOriginalInvoice] = useState<InvoiceRecord | null>(null);
+  const [initialRecurring, setInitialRecurring] = useState<RecurringCommitmentDraft | null>(null);
   const [flow, setFlow] = useState<FlowMode>(null);
   const [selectedAssetId, setSelectedAssetId] = useState('');
   const [pickerSearch, setPickerSearch] = useState('');
@@ -1537,6 +1543,7 @@ export default function MyInvoicesClient({
     });
   }, [activeFilters.source, focusedBudget, invoiceSearch, invoices]);
 
+  const matchingTotal = useMemo(() => ledgerTotal(visibleInvoices), [visibleInvoices]);
   const invoiceLimit = invoicePageSize === 'all' ? Math.max(1, visibleInvoices.length) : invoicePageSize;
   const totalInvoicePages = useMemo(() => Math.max(1, Math.ceil(visibleInvoices.length / invoiceLimit)), [visibleInvoices.length, invoiceLimit]);
   const safeInvoicePage = Math.min(currentInvoicePage, totalInvoicePages);
@@ -1642,7 +1649,43 @@ export default function MyInvoicesClient({
     ? 'Choose client business'
     : flow === 'asset-first' ? 'Choose client asset' : flow === 'asset-automatic' ? 'Choose asset for uploaded cost' : 'Choose asset for manual cost';
   const manualCostReviewOpen = manualCostWizardOpen && manualCostWizardStep === 4;
-  const discrepancy = manualCostReviewOpen ? reviewDiscrepancy(draft) : null;
+  // A filtered view can omit both duplicate invoices and neighbouring readings.
+  // Keep this lookup separate from the visible ledger and its totals.
+  const [history, setHistory] = useState<InvoicesResponse | null>(null);
+  const needsHistory = formOpen && !sharedFlow && (activeFilters.year !== 'all' || activeFilters.month !== 'all'
+    || activeFilters.assetId !== 'all' || activeFilters.ownerId !== 'all');
+  const historyOwner = dealerMode ? selectedAsset?.ownerUserId : undefined;
+  useEffect(() => {
+    if (!needsHistory) { setHistory(null); return; }
+    let cancelled = false;
+    fetchInvoiceData({ ...DEFAULT_FILTERS, ownerId: historyOwner || 'all' })
+      .then(data => { if (!cancelled) setHistory(data); })
+      .catch(() => { if (!cancelled) setHistory(null); });
+    return () => { cancelled = true; };
+  }, [needsHistory, historyOwner]);
+  const otherCosts = useMemo(() => {
+    if (!formOpen || !selectedAsset || sharedFlow) return [];
+    const ownerAssets = dealerMode && historyOwner
+      ? new Set((history?.assets ?? assets).filter(asset => asset.ownerUserId === historyOwner).map(asset => asset.id))
+      : null;
+    return (history?.invoices ?? invoices).filter(row => row.id !== editingInvoiceId &&
+      (!dealerMode || row.assetId === selectedAsset.id || ownerAssets?.has(row.assetId)));
+  }, [history, assets, invoices, selectedAsset, editingInvoiceId, formOpen, sharedFlow, dealerMode, historyOwner]);
+  const duplicate = useMemo(() => draft.totalIncVat.trim()
+    ? duplicateCost(otherCosts, draft, manualCostTotalValue) : undefined,
+    [otherCosts, draft.supplierName, draft.invoiceNumber, draft.totalIncVat, manualCostTotalValue]);
+  const usageWarning = useMemo(() => selectedAsset && draft.usageReading.trim()
+    ? readingConflict(otherCosts, selectedAsset, draft.invoiceDate, draft.usageMetric,
+      Number(draft.usageReading.replace(/\s/g, '')), new Date().toLocaleDateString('sv-SE', { timeZone: 'Africa/Johannesburg' }))
+    : undefined, [otherCosts, selectedAsset, draft.usageReading, draft.usageMetric, draft.invoiceDate]);
+  const discrepancy = formOpen ? reviewDiscrepancy(draft) : null;
+  const costWarnings = <>
+    {duplicate && <div className={costReviewStyles.warning} role="status">
+      Possible duplicate. The same supplier, invoice number and total already appear on {duplicate.assetTitle}
+      {duplicate.invoiceDate ? ' (' + formatDate(duplicate.invoiceDate) + ')' : ''}.
+    </div>}
+    {usageWarning && <div className={costReviewStyles.warning} role="status">{usageWarning}</div>}
+  </>;
   // A newly uploaded file after a failed save is still scoped to the original asset.
   const hasPendingUpload = Boolean(manualCostReviewOpen && draft.invoiceDocumentId && !manualAttachment &&
     !invoices.some(invoice => invoice.id === editingInvoiceId && invoice.invoiceDocumentId === draft.invoiceDocumentId));
@@ -1674,8 +1717,34 @@ export default function MyInvoicesClient({
   const costUploadOpen = flow === 'upload' && !captureAllowance.blocked;
   const costAction = (isSaving || isExtracting || manualCostWizardError) ? '' : costGuide.action;
   const hasInvoiceSearch = invoiceSearch.trim().length > 0;
+  const filteredLedger = Boolean(hasInvoiceSearch || activeFilterCount > 0 || focusedBudget);
   const deleteConfirmOpen = Boolean(deleteCandidateInvoice);
 
+  const sourceDraftsRef = useRef<Partial<Record<InvoiceSource, { assetId: string; draft: InvoiceDraft }>>>({});
+  const originalDraft = useMemo(() => originalInvoice && selectedAsset
+    ? draftFromInvoice(originalInvoice, selectedAsset) : null, [originalInvoice, selectedAsset]);
+  const dirty = Boolean(flow && (
+    manualAttachment || automaticUploadPages.length || captureNote.trim() || (invoiceDateTyped && !draft.invoiceDate)
+    || (originalInvoice && (originalInvoice.assetId !== selectedAssetId || (originalInvoice.costCategory ?? '') !== selectedCategory))
+    || draftChanged(draft, originalDraft)
+    || Object.values(sourceDraftsRef.current).some(saved =>
+      saved && saved.draft.source !== draft.source && draftChanged(saved.draft, null))
+    || (initialRecurring && (JSON.stringify(initialRecurring) !== JSON.stringify(recurringDraft)
+      || (!assetLockedForFlow && recurringAssetIds.length)))
+  ));
+  // Escape handlers and pickers may retain the callback from the start of this step.
+  const dirtyRef = useRef(false);
+  dirtyRef.current = dirty;
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      if (!dirtyRef.current) return;
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
   const modalOpen = Boolean(fuelCostInvoiceId) || categoryPickerOpen || sourceChoiceOpen
     || assetPickerOpen || changingReviewAsset
     || flow === 'upload'
@@ -2439,7 +2508,22 @@ export default function MyInvoicesClient({
     finishModal();
   }
 
+  function draftChanged(value: InvoiceDraft, original: InvoiceDraft | null) {
+    const baseline = original ?? buildEmptyDraft(value.source, dealerMode ? dealerDefaults.supplierName : '');
+    return (Object.keys(baseline) as (keyof InvoiceDraft)[]).some(key =>
+      (original || key !== 'usageMetric') && value[key] !== baseline[key]);
+  }
+
   function finishModal() {
+    if (dirtyRef.current) { setConfirmDiscard(true); return; }
+    resetCostFlow();
+  }
+
+  function resetCostFlow() {
+    dirtyRef.current = false;
+    setConfirmDiscard(false);
+    setOriginalInvoice(null);
+    setInitialRecurring(null);
     setReviewEdit(null);
     setReviewAssetId('');
     sourceDraftsRef.current = {};
@@ -2482,7 +2566,6 @@ export default function MyInvoicesClient({
     }
   }
 
-  const sourceDraftsRef = useRef<Partial<Record<InvoiceSource, { assetId: string; draft: InvoiceDraft }>>>({});
   const recurringDraftStartedRef = useRef(false);
   function openAddInvoiceModal(assetId = '') {
     if (!desktop.allow('addCosts')) return;
@@ -2585,7 +2668,9 @@ export default function MyInvoicesClient({
       ? [selectedAssetId]
       : [];
     setNotice(null);
-    setRecurringDraft({ ...buildRecurringCommitmentDraft(), category });
+    const initial = { ...buildRecurringCommitmentDraft(), category };
+    setInitialRecurring(initial);
+    setRecurringDraft(initial);
     setRecurringAssetIds(presetAssetIds);
     setRecurringPickerAssetIds(presetAssetIds);
     setRecurringAssetPickerOpen(false);
@@ -2709,7 +2794,7 @@ export default function MyInvoicesClient({
       });
       const payload = await response.json() as RecurringCommitmentResponse;
       if (!response.ok || !payload.ok) throw new Error(payload.error || 'The recurring cost could not be saved.');
-      finishModal();
+      resetCostFlow();
       setNotice({ tone: 'success', message: 'Recurring cost saved.' });
       if (budgetsPage) void reloadBudgets().catch(() => setBudgetLoadError('Refresh budgets to see the saved recurring cost.'));
     } catch (error) {
@@ -2833,7 +2918,10 @@ export default function MyInvoicesClient({
       return;
     }
 
-    setDraft(buildDraftForAsset('manual', assetId));
+    const metric = defaultUsageMetricForAsset(assetId);
+    setDraft(current => current.source === 'manual' && !editingInvoiceId
+      ? { ...current, usageMetric: metric, usageReading: current.usageMetric === metric ? current.usageReading : '' }
+      : buildDraftForAsset('manual', assetId));
     setFlow('manual-form');
   }
 
@@ -2956,7 +3044,7 @@ export default function MyInvoicesClient({
       }
 
       setCaptureRequests((current) => [data.request!, ...current.filter((request) => request.id !== data.request!.id)]);
-      finishModal();
+      resetCostFlow();
       setNotice({
         tone: 'success',
         message: `${data.request.referenceCode} received. atASSET will capture, verify and allocate it within 24 hours.`,
@@ -3053,7 +3141,7 @@ export default function MyInvoicesClient({
       await Promise.all([reloadData(), reloadBudgets()]);
       if (canManageBudgets) dispatchCostLedgerUpdated();
       const duplicateText = data.duplicateWarnings?.length ? ` ${data.duplicateWarnings.join(' ')}` : '';
-      finishModal();
+      resetCostFlow();
       setNotice({
         tone: 'success',
         message: dealerMode
@@ -3099,6 +3187,7 @@ export default function MyInvoicesClient({
     if (!desktop.allow('editCosts')) return;
     if (invoice.source === 'fuel_slip') { setFuelCostInvoiceId(invoice.id); return; }
     setNotice(null);
+    setOriginalInvoice(invoice);
     setEditingInvoiceId(invoice.id);
     setManualAttachment(null);
     setAutomaticUploadFile(null);
@@ -3408,12 +3497,19 @@ export default function MyInvoicesClient({
           </div>
         ) : null}
 
+        {!isLoading && filteredLedger && (
+          <div className={costCardStyles.resultTotal} role="status">
+            <span>{visibleInvoices.length.toLocaleString('en-ZA')} matching {visibleInvoices.length === 1 ? 'cost' : 'costs'}</span>
+            <strong>Total incl. VAT <span>{formatReviewMoney(matchingTotal)}</span></strong>
+          </div>
+        )}
         <section className={styles.invoicePanel} aria-label="Saved cost records">
           <div className={styles.invoiceList}>
             {isLoading ? <div className={styles.emptyState}>Loading saved cost records...</div> : null}
 
             {!isLoading && !visibleInvoices.length ? (
-              <div className={styles.emptyState}>No asset costs saved yet. Add a manual cost or upload an invoice/photo.</div>
+              <div className={styles.emptyState}>{filteredLedger
+                ? 'No costs match your search or filters.' : 'No asset costs saved yet. Add a manual cost or upload an invoice/photo.'}</div>
             ) : null}
 
             {!isLoading ? paginatedInvoices.map((invoice) => {
@@ -4833,6 +4929,12 @@ export default function MyInvoicesClient({
                   </label>
                 ) : null}
               </div>
+              {costWarnings}
+              {discrepancy !== null && (
+                <div className={costReviewStyles.warning} role="status">
+                  Subtotal and VAT add up to {formatReviewMoney(discrepancy)}. Check the total.
+                </div>
+              )}
               {reviewEdit?.section === 'invoice' && <div className={costReviewStyles.editCategory}>{costCategoryControl}</div>}
             </section>
           ) : null}
@@ -4893,6 +4995,7 @@ export default function MyInvoicesClient({
                   </button>
                 )}
               </div>
+              {costWarnings}
               <div className={costReviewStyles.columns}>
                 <section className={costReviewStyles.group} aria-labelledby="cost-review-invoice-title">
                   <div className={costReviewStyles.heading}>
@@ -5091,6 +5194,14 @@ export default function MyInvoicesClient({
         </div>
       ) : null}
 
+      {confirmDiscard && (
+        <LeadActionDialog title="Discard unsaved changes?" assetTitle="Your changes to this cost haven’t been saved."
+          compactConfirmation closeLabel="Close and keep editing" className={costCardStyles.discardPrompt}
+          onClose={() => setConfirmDiscard(false)} footer={<>
+            <button type="button" className={dialogStyles.discard} onClick={resetCostFlow}>Discard changes</button>
+            <button type="button" autoFocus className={styles.primaryButton} onClick={() => setConfirmDiscard(false)}>Keep editing</button>
+          </>}>{null}</LeadActionDialog>
+      )}
     </main>
   );
 }

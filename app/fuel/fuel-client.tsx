@@ -55,7 +55,7 @@ import CaptureChoiceModal from '../../components/CaptureChoiceModal';
 import accountStyles from '../account/page.module.css';
 import FuelTimePicker from './fuel-time-picker';
 import { RecordingWizard } from './recording-wizard';
-import { StorageFieldIcon, FuelSlipDetailIcon } from './recording-icons';
+import { ActivityNextIcon, StorageFieldIcon, FuelSlipDetailIcon } from './recording-icons';
 import wizardStyles from '../../components/AimWizardModal.module.css';
 import { fuelSlipDecimalToInput, updateFuelPurchase, type FuelPurchaseField, parseFuelSlipDecimal } from '../../lib/fuel-slip-number';
 import { ManageFuelStorageChoiceModal, MissingFuelEntryModal, ReconcileFuelBalanceModal, type MissingFuelLedgerPayload } from './missing-fuel-entry-modal';
@@ -72,15 +72,15 @@ function getFuelSlipFormPages(isAsset: boolean): FuelSlipFormPage[] {
   return ['details', ...(isAsset ? ['levels' as const] : []), 'extra', ...(isAsset ? ['activity' as const] : []), 'payment', 'context', 'attachment', 'confirm'];
 }
 
-const FUEL_SLIP_PAGE_COPY: Record<FuelSlipFormPage, { title: string; question: string }> = {
+const FUEL_SLIP_PAGE_COPY: Record<FuelSlipFormPage, { title: string; question?: string }> = {
   details: { title: 'Fuel purchase', question: 'What are the fuel purchase details?' },
   levels: { title: 'Fuel levels', question: 'What were the fuel levels before and after filling?' },
   extra: { title: 'Usage and operator', question: 'Who filled up and what was the reading?' },
   activity: { title: 'Activity', question: 'What was the fuel used for?' },
-  payment: { title: 'Payment details · Optional', question: 'Do you have slip or payment details to add?' },
+  payment: { title: 'Payment details · Optional', question: 'Add slip or payment details?' },
   context: { title: 'Location and notes', question: 'Where was the fuel used?' },
   attachment: { title: 'Supporting slip · Optional', question: 'Would you like to attach a fuel slip?' },
-  confirm: { title: 'Purchase summary', question: 'Is everything correct?' },
+  confirm: { title: 'Purchase summary' },
 };
 type ReportFormat = 'pdf' | 'xlsx';
 type FuelSlipManagerFilterKey = 'target' | 'capture' | 'year' | 'month';
@@ -263,6 +263,7 @@ type StorageDraft = {
 
 type FuelSlipDraft = {
   id: string;
+  pendingAttachment?: boolean;
   mode: 'manual' | 'automatic';
   targetKey: string;
   uploadId: string;
@@ -2071,6 +2072,8 @@ export default function FuelClient({
   const slipProgress = <RecordingProgress index={slipPages.indexOf(fuelSlipFormPage)} count={slipPages.length} />;
   const slipStepTitle = fuelSlipFormPage === 'context' && isTankPurchase
     ? 'Delivery notes · Optional' : FUEL_SLIP_PAGE_COPY[fuelSlipFormPage].title;
+  // The fuel download endpoint only resolves attachments already linked to a saved slip.
+  const useSavedFuelDocument = !desktop.workspace && Boolean(fuelSlipDraft.id) && !fuelSlipDraft.pendingAttachment;
   const optionalPageEmpty = fuelSlipFormPage === 'payment'
     ? !hasPaymentDetails
     : fuelSlipFormPage === 'context' ? isTankPurchase && !fuelSlipDraft.note.trim()
@@ -2087,6 +2090,10 @@ export default function FuelClient({
   const selectedFuelSlipTargetName = selectedFuelSlipTarget?.type === 'storage_tank'
     ? selectedFuelSlipTarget.storage?.name ?? 'Selected storage tank'
     : selectedFuelSlipTarget?.asset?.title || linkedSlip?.assetTitle || 'Selected asset or storage tank';
+
+  const slipSubtitle = fuelSlipFormPage === 'confirm' || fuelSlipFormPage === 'activity' || showPaymentChoice
+    ? selectedFuelSlipTargetName
+    : fuelSlipFlow === 'review' ? slipStepTitle : <>{selectedFuelSlipTargetName} · {slipStepTitle}</>;
   const fuelSlipTargetPickerTitle = 'Choose Saved Asset';
   const fuelSlipMissingFields = useMemo(
     () => getFuelSlipMissingFields(fuelSlipDraft, selectedFuelSlipTargetType, selectedFuelSlipUsageMetric, selectedFuelSlipAssetResolved),
@@ -3674,12 +3681,10 @@ export default function FuelClient({
             focusFuelSlipFirstEditableField();
           }}>
             <FuelSlipDetailIcon kind="card" />
-            <span><strong>Yes, add details</strong>Enter slip or card details</span>
+            <span><strong>Yes, add details</strong>Slip number, time or card details</span>
           </button>
           <button type="button" disabled={isSaving || isUploadingFuelEvidence} onClick={handleFuelSlipNextPage}>
-            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M4 12h16m-7-7 7 7-7 7" />
-            </svg>
+            <StorageFieldIcon kind="location" />
             <span><strong>No, skip this step</strong>Continue to {isTankPurchase ? 'delivery notes' : 'location and notes'}</span>
           </button>
         </div>
@@ -3782,7 +3787,7 @@ export default function FuelClient({
       const upload = result.uploads?.[0];
       if (!response.ok || !upload?.uploadId || !upload?.url) throw new Error(result.error || 'The attachment could not be uploaded. Try again.');
       if (requestId !== fuelEvidenceRequestRef.current) return;
-      setFuelSlipDraft(current => ({ ...current, uploadId: upload.uploadId, documentFileUrl: upload.url,
+      setFuelSlipDraft(current => ({ ...current, pendingAttachment: true, uploadId: upload.uploadId, documentFileUrl: upload.url,
         originalFilename: upload.fileName, contentType: upload.contentType, byteSize: upload.byteSize }));
     } catch (error) {
       if (requestId === fuelEvidenceRequestRef.current) setFuelEvidenceError(error instanceof Error ? error.message : 'The attachment could not be uploaded.');
@@ -3794,6 +3799,7 @@ export default function FuelClient({
   function renderFuelSlipAttachment() {
     return <section className={`${styles.invoiceFormCard} ${styles.fuelEvidenceCard}`}>
       <CaptureUploadDropzone
+        clickableZone
         title="Drop a slip here or browse"
         description="PDF, JPG, PNG or WebP · Up to 25 MB · No credits used"
         selectedLabel="Replace file"
@@ -3807,10 +3813,10 @@ export default function FuelClient({
         <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
           <path d="m21.44 11.05-9.19 9.19a6.5 6.5 0 0 1-9.19-9.19l9.19-9.19a4.33 4.33 0 0 1 6.13 6.13l-9.2 9.19a2.17 2.17 0 0 1-3.06-3.06l8.48-8.48" />
         </svg>
-        <DocumentFileLink className={attachmentStyles.fileName} href={desktop.url(fuelSlipDraft.documentFileUrl)} fuelDocument={!desktop.workspace && Boolean(fuelSlipDraft.id)} fuelSource={fuelSlipDraft.documentFileUrl} target="_blank" rel="noreferrer">{fuelSlipDraft.originalFilename || 'Uploaded file'}</DocumentFileLink>
+        <DocumentFileLink className={attachmentStyles.fileName} href={desktop.url(fuelSlipDraft.documentFileUrl)} fuelDocument={useSavedFuelDocument} fuelSource={fuelSlipDraft.documentFileUrl} target="_blank" rel="noreferrer">{fuelSlipDraft.originalFilename || 'Uploaded file'}</DocumentFileLink>
         <button type="button" disabled={isUploadingFuelEvidence || isSaving} onClick={() => {
           setFuelEvidenceError('');
-          setFuelSlipDraft(current => ({ ...current, uploadId: '', documentFileUrl: '', originalFilename: '', contentType: '', byteSize: null }));
+          setFuelSlipDraft(current => ({ ...current, pendingAttachment: false, uploadId: '', documentFileUrl: '', originalFilename: '', contentType: '', byteSize: null }));
         }}>Remove</button>
       </div> : null}
       {isUploadingFuelEvidence ? <p role="status">Uploading supporting file…</p> : null}
@@ -3834,36 +3840,38 @@ export default function FuelClient({
     ].filter(Boolean).join(' · ');
     const operator = draft.operatorNotApplicable ? '' : draft.operatorName;
     const usage = [reading, operator].filter(Boolean).join(' · ') || 'N/A';
-    const date = draft.documentDate.slice(0, 10).split('-').reverse().join('/');
-    return <dl className={`${styles.issueReview} ${styles.purchaseSummary}`}>
-      <div><dt><FuelSlipDetailIcon kind="supplier" />Supplier</dt><dd>{draft.supplierName || 'Supplier not provided'}</dd></div>
-      <div><dt><FuelSlipDetailIcon kind="calendar" />Purchase date</dt><dd>{date || 'Date not set'}</dd></div>
-      <div><dt><FuelSlipDetailIcon kind="pump" />Fuel purchased</dt><dd>{formatLitres(numberInputToValue(draft.litres, 3))} · {formatFuelType(draft.fuelType)}</dd></div>
-      <div>
-        <dt><FuelSlipDetailIcon kind="receipt" />Total amount</dt>
-        <dd>{total === null ? '—' : rand(total)}
-          {price !== null && <span className={styles.reviewPrice}> · {rand(price, 4)}/L</span>}
-        </dd>
+    return <>
+      <div className={styles.purchaseSummary}>
+        <div>
+          <strong>{draft.supplierName || 'Supplier not provided'}</strong>
+          <span>{formatFuelSlipDate(draft.documentDate)}</span>
+        </div>
+        <div>
+          <strong>{total === null ? '—' : rand(total)}</strong>
+          <span>{formatLitres(numberInputToValue(draft.litres, 3))} {formatFuelType(draft.fuelType)}{price !== null && ` at ${rand(price, 4)}/L`}</span>
+        </div>
       </div>
-      {isAsset && <div><dt><StorageFieldIcon kind="fuel" />Fuel levels</dt><dd>{draft.assetFuelPercentBefore}% → {draft.assetFuelPercentAfter}%</dd></div>}
-      <div><dt><FuelSlipDetailIcon kind="gauge" />Usage / operator</dt><dd>{usage}</dd></div>
-      {isAsset && <div><dt><FuelSlipDetailIcon kind="target" />Activity</dt><dd>{draft.activityText}</dd></div>}
-      {draft.workAreaText && <div><dt><StorageFieldIcon kind="location" />Location</dt><dd>{draft.workAreaText}</dd></div>}
-      {draft.note && <div className={styles.reviewFullRow}><dt><StorageFieldIcon kind="notes" />Notes</dt><dd>{draft.note}</dd></div>}
-      <div className={styles.reviewFullRow}>
-        <dt><FuelSlipDetailIcon kind="attachment" />Supporting slip</dt>
-        <dd className={styles.reviewFile}>
-          <span>{draft.documentFileUrl ? draft.originalFilename || 'Attached' : 'Not attached'}</span>
-          {draft.documentFileUrl && (
-            <DocumentFileLink className={styles.reviewLink} href={desktop.url(draft.documentFileUrl)}
-              fuelDocument={!desktop.workspace && Boolean(draft.id)} fuelSource={draft.documentFileUrl} target="_blank" rel="noreferrer">
-              <IconBase><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" /></IconBase>
-              View slip
-            </DocumentFileLink>
-          )}
-        </dd>
+      <dl className={styles.purchaseDetails}>
+        {isAsset && <div><dt>Fuel levels</dt><dd>{draft.assetFuelPercentBefore}% to {draft.assetFuelPercentAfter}%</dd></div>}
+        <div><dt>Usage / operator</dt><dd>{usage}</dd></div>
+        {isAsset && <div><dt>Activity</dt><dd>{draft.activityText}</dd></div>}
+        {draft.workAreaText && <div><dt>Location</dt><dd>{draft.workAreaText}</dd></div>}
+        {draft.note && <div><dt>Notes</dt><dd>{draft.note}</dd></div>}
+      </dl>
+    </>;
+  }
+
+  function renderFuelSlipReviewLink() {
+    const draft = fuelSlipDraft;
+    if (fuelSlipFormPage !== 'confirm' || !draft.documentFileUrl) return null;
+    return (
+      <div className={styles.reviewFile}>
+        <DocumentFileLink className={styles.reviewLink} href={desktop.url(draft.documentFileUrl)}
+          fuelDocument={useSavedFuelDocument} fuelSource={draft.documentFileUrl} target="_blank" rel="noreferrer">
+          <FuelSlipDetailIcon kind="attachment" />View slip
+        </DocumentFileLink>
       </div>
-    </dl>;
+    );
   }
 
   function renderFuelSlipCurrentPage() {
@@ -4881,6 +4889,7 @@ export default function FuelClient({
                 <p>atASSET captures, verifies and allocates your fuel slip within 24 hours.</p>
                 <div role="group" aria-label="Fuel slip attachment">
                   <CaptureUploadDropzone
+                    clickableZone
                     browseProps={slipGuide.field('file')}
                     title="Drop fuel slip here or browse"
                     description="One PDF or photo · PDF, JPG, PNG or WebP · 12 MB per file"
@@ -4913,66 +4922,39 @@ export default function FuelClient({
         </div>
       ) : null}
 
-      {modalMode === 'fuel-slip' && fuelSlipFlow === 'manual-form' ? (
+      {modalMode === 'fuel-slip' && (fuelSlipFlow === 'manual-form' || fuelSlipFlow === 'review') ? (
         <RecordingWizard
-          id="fuel-slip-manual"
-          title={fuelSlipFormPage === 'confirm' ? 'Review fuel slip' : 'Enter fuel slip manually'}
+          id={fuelSlipFlow === 'review' ? 'fuel-slip-review' : 'fuel-slip-manual'}
+          title={fuelSlipFlow === 'review' || fuelSlipFormPage === 'confirm' ? 'Review fuel slip' : 'Enter fuel slip manually'}
           step={fuelSlipFormPage}
           progress={slipProgress}
           question={slipHeading}
-          subtitle={fuelSlipFormPage === 'confirm' || fuelSlipFormPage === 'activity' ? selectedFuelSlipTargetName : <>{selectedFuelSlipTargetName} · {slipStepTitle}</>}
+          paymentOptions={showPaymentChoice}
+          subtitle={slipSubtitle}
           busy={isSaving || isUploadingFuelEvidence}
           onClose={exitFuelFlow}
           onSubmit={preventFuelSlipImplicitSubmit}
           actions={<>
+            {renderFuelSlipReviewLink()}
             <button type="button" className={`${styles.secondaryButton} ${wizardStyles.secondaryAction}`} onClick={handleFuelSlipFormBack} disabled={isSaving || isUploadingFuelEvidence}>Back</button>
             {showPaymentChoice ? null : fuelSlipFormPage !== 'confirm' ? (
-              <button type="button" className={`${styles.primaryButton} ${wizardStyles.primaryAction} ${slipAction}`} onClick={handleFuelSlipNextPage} disabled={isSaving || isUploadingFuelEvidence || (fuelSlipFormPage === 'extra' && !selectedFuelSlipAssetResolved)}>{optionalPageEmpty ? 'Skip' : 'Next'}</button>
+              <button type="button" className={`${styles.primaryButton} ${wizardStyles.primaryAction} ${slipAction}`} onClick={handleFuelSlipNextPage}
+                disabled={isSaving || isUploadingFuelEvidence || (fuelSlipFormPage === 'extra' && !selectedFuelSlipAssetResolved)}>
+                {optionalPageEmpty ? 'Skip' : 'Next'}{fuelSlipFormPage === 'activity' && <ActivityNextIcon />}
+              </button>
             ) : (
-              <button type="button" className={`${styles.primaryButton} ${wizardStyles.primaryAction} ${slipAction}`} onClick={handleFuelSlipSaveClick} disabled={isSaving || isUploadingFuelEvidence}>{isSaving ? 'Saving...' : 'Save fuel slip'}</button>
+              <button type="button" className={`${styles.primaryButton} ${wizardStyles.primaryAction} ${slipAction}`} onClick={handleFuelSlipSaveClick} disabled={isSaving || isUploadingFuelEvidence}>
+                {isSaving ? 'Saving...' : fuelSlipDraft.id ? 'Save changes' : 'Save fuel slip'}
+              </button>
             )}
           </>}
         >
           {notice?.tone === 'error' ? <p className={styles.noticeError} role="alert">{notice.message}</p> : null}
-          {renderFuelSlipCurrentPage()}
-        </RecordingWizard>
-      ) : null}
-
-      {modalMode === 'fuel-slip' && fuelSlipFlow === 'review' ? (
-        <RecordingWizard
-          id="fuel-slip-review"
-          title="Review fuel slip"
-          step={fuelSlipFormPage}
-          progress={slipProgress}
-          question={slipHeading}
-          subtitle={fuelSlipFormPage === 'confirm' || fuelSlipFormPage === 'activity' ? selectedFuelSlipTargetName : slipStepTitle}
-          busy={isSaving || isUploadingFuelEvidence}
-          onClose={exitFuelFlow}
-          onSubmit={preventFuelSlipImplicitSubmit}
-          actions={<>
-            <button
-              type="button"
-              className={`${styles.secondaryButton} ${wizardStyles.secondaryAction}`}
-              onClick={handleFuelSlipFormBack}
-              disabled={isSaving || isUploadingFuelEvidence}
-            >
-              Back
-            </button>
-            {showPaymentChoice ? null : fuelSlipFormPage !== 'confirm' ? (
-              <button type="button" className={`${styles.primaryButton} ${wizardStyles.primaryAction} ${slipAction}`} onClick={handleFuelSlipNextPage} disabled={isSaving || isUploadingFuelEvidence || (fuelSlipFormPage === 'extra' && !selectedFuelSlipAssetResolved)}>{optionalPageEmpty ? 'Skip' : 'Next'}</button>
-            ) : (
-              <button type="button" className={`${styles.primaryButton} ${wizardStyles.primaryAction} ${slipAction}`} onClick={handleFuelSlipSaveClick} disabled={isSaving || isUploadingFuelEvidence}>{isSaving ? 'Saving...' : fuelSlipDraft.id ? 'Save changes' : 'Save fuel slip'}</button>
-            )}
-          </>}
-        >
-          {notice?.tone === 'error' ? <p className={styles.noticeError} role="alert">{notice.message}</p> : null}
-
-          {fuelSlipFormPage === 'confirm' && visibleFuelSlipExtractionWarnings.length ? (
+          {fuelSlipFlow === 'review' && fuelSlipFormPage === 'confirm' && visibleFuelSlipExtractionWarnings.length ? (
             <div className={styles.warningBox}>
               {visibleFuelSlipExtractionWarnings.map((warning) => <p key={warning}>{warning}</p>)}
             </div>
           ) : null}
-
           {renderFuelSlipCurrentPage()}
         </RecordingWizard>
       ) : null}

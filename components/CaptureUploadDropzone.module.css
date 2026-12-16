@@ -41,6 +41,12 @@
 }
 .browse:focus-visible { outline: none; }
 .browse:disabled { cursor: default; }
+/* Extend the native button's hit area to the positioned dropzone. */
+.clickableZone:enabled::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
 .error { color: var(--app-danger, #a72f31); margin: .6rem 0 0; font-size: .85rem; line-height: 1.5; }
 @media (max-width: 600px) {
   :global(:where(html:not(:has([data-website-canvas])))) .dropzone { grid-template-columns: auto minmax(0, 1fr); }

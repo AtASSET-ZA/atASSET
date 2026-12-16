@@ -2,6 +2,8 @@
 const applyGlobalCompositions = require('../tests/helpers/global-css-compositions.cjs');
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const ts=require('typescript'),postcss=require('postcss'),puppeteer=require('puppeteer-core'),chromium=require('@sparticuz/chromium');
+const jsQR = require('jsqr');
+const { PNG } = require('pngjs');
 const root=path.resolve(__dirname,'..'),modules={},sheets=[];
 let cssIndex=0;
 const cssMaps={};
@@ -140,14 +142,49 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.evaluate(() => window.dispatchEvent(new Event('appinstalled')));
  await page.waitForFunction(() => ![...document.querySelectorAll('button')].some(b => b.textContent === 'Install on this device'));
  await click('Share app link');
+ await page.waitForFunction(() => document.activeElement.matches('[role=dialog] [data-modal-close]'));
+ await page.keyboard.press('Escape');
+ await page.waitForSelector('[role=dialog]', {hidden:true});
+ await click('Share app link');
  const share = await page.$('[role=dialog]');
+ const linkField = 'input[readonly][aria-label="App installation link"]';
+ assert.equal(await share.$eval(linkField, e => e.value), installUrl.replace('https://', ''));
+ const shareText = await share.evaluate(el => el.innerText);
+ for (const label of ['Share app link', 'Send via', 'WhatsApp', 'Email', 'Copy link', 'Scan with your phone', 'Open install page', 'Each person signs in with their own username or email.']) {
+   assert(shareText.includes(label), 'Missing share dialog text: ' + label);
+ }
  const messageBody = await share.$eval('a[href^="https://wa.me/"]', a => new URL(a.href).searchParams.get('text'));
  assert.equal(new URL(await share.$eval('a[href^="mailto:"]', a => a.href)).searchParams.get('body'), messageBody);
  assert.deepEqual(messageBody.match(/https?:\/\/\S+/g), [installUrl]);
  assert.equal(await share.$eval('a[href$="/install"]', a => a.href), installUrl);
- assert(await share.$('svg[aria-label="QR code to install atASSET"] path'));
+ const qr = await share.$('svg[aria-label="QR code to install atASSET"]');
+ for (const [width, height] of [[1440, 1000], [390, 844]]) {
+   await page.setViewport({width, height});
+   await share.evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)));
+   await assertFits();
+   assert(await share.evaluate(el => [el, ...el.querySelectorAll('a,button,input,svg')].every(node => {
+     const bounds = node.getBoundingClientRect();
+     return bounds.left >= 0 && bounds.right <= innerWidth + 1 && bounds.top >= 0 && bounds.bottom <= innerHeight + 1;
+   })), 'Share controls fit at ' + width);
+   const image = PNG.sync.read(Buffer.from(await qr.screenshot()));
+   if (width === 1440) assert(image.width >= 200, 'The desktop QR should have a prominent scan area');
+   assert.equal(jsQR(new Uint8ClampedArray(image.data), image.width, image.height)?.data, installUrl, 'Scan the displayed install QR at ' + width);
+   await page.screenshot({path: '.next/team-access-validation/share-app-' + width + '.png'});
+ }
+ await page.setViewport({width:1440,height:1000});
+ await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {configurable:true, value:{
+   writeText: async () => { throw new DOMException('Blocked', 'NotAllowedError'); }
+ }}));
  await click('Copy link');
- assert.equal(await share.$eval('input[readonly]', e => e.value), installUrl);
+ await page.waitForFunction((selector, url) => {
+   const field = document.querySelector(selector);
+   return field && document.activeElement === field && field.value.slice(field.selectionStart, field.selectionEnd) === url;
+ }, {}, linkField, installUrl);
+ await page.evaluate(() => { navigator.clipboard.writeText = async value => { window.copiedLink = value; }; });
+ await click('Copy link');
+ await page.waitForFunction(() => document.querySelector('[role=dialog]').innerText.includes('Copied'));
+ assert.equal(await page.evaluate(() => window.copiedLink), installUrl);
+ await page.evaluate(() => { delete navigator.clipboard; });
  await page.keyboard.press('Escape');
  await click('Manage users');
  await assertFits();

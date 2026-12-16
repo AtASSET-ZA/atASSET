@@ -283,7 +283,7 @@
  :global(:where(html:not(:has([data-website-canvas])))) .refined .settingsNav .backToUsers { margin:0; padding:.65rem; border-bottom:0; border-right:1px solid var(--app-line,#d8e5dd); }
 }
 
-/* Scale these two short dialogs with the available canvas height. */
+/* Scale short team dialogs with the available canvas height. */
 .accessDialog[role=dialog][aria-modal=true] {
   font-size:clamp(1rem, calc(var(--website-visible-height,100dvh) * .023), 1.35rem);
   width:min(var(--website-dialog-reference-width,100%), calc(var(--website-visible-width,100vw) - 3rem), var(--team-dialog-width,58em));

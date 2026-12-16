@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from '../WebsitePortal';
 import styles from './team.module.css';
 import accessStyles from '../../app/account/app-access-management.module.css';
@@ -12,22 +12,24 @@ export default function TeamModal({ title, subtitle, children, onClose, busy = f
     ownerStyle?: boolean;
     className?: string;
 }) {
-    const ref = useRef<HTMLDivElement>(null);
+    const [dialog, setDialog] = useState<HTMLDivElement | null>(null);
     const closeRef = useRef(onClose);
     closeRef.current = onClose;
     useEffect(() => {
+        // The website portal can mount its contents after TeamModal's first render.
+        if (!dialog) return;
         const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
         const overflow = document.body.style.overflow;
         document.body.style.overflow = 'hidden';
-        ref.current?.querySelector<HTMLElement>('button,input,select,textarea')?.focus();
+        dialog.querySelector<HTMLElement>('button:not(:disabled),input,select,textarea,a[href]')?.focus();
         return () => { document.body.style.overflow = overflow; if (previous?.isConnected)
             previous.focus(); };
-    }, []);
+    }, [dialog]);
     const surface = ownerStyle ? `${accessStyles.modal} ${accessStyles.notificationStyle} ${styles.ownerModal}` : styles.modal;
     return createPortal(<div className={ownerStyle ? `${accessStyles.modalOverlay} ${styles.overlayTheme}` : styles.overlay} data-website-overlay data-account-asset-modal>
     <div className={ownerStyle ? accessStyles.modalBackdrop : styles.backdrop} onClick={() => { if (!busy)
         onClose(); }}/>
-    <div ref={ref} className={`${surface} ${className}`} role="dialog" aria-modal="true" aria-labelledby="team-modal-title" onKeyDown={event => {
+    <div ref={setDialog} className={`${surface} ${className}`} role="dialog" aria-modal="true" aria-labelledby="team-modal-title" onKeyDown={event => {
             // Portalled calendars handle their own keyboard navigation and dismissal.
             if (!event.currentTarget.contains(event.target as Node)) return;
             if (event.key === 'Escape') {
@@ -37,7 +39,7 @@ export default function TeamModal({ title, subtitle, children, onClose, busy = f
             }
             if (event.key !== 'Tab')
                 return;
-            const nodes = Array.from(ref.current?.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),a[href],summary') || []);
+            const nodes = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),a[href],summary'));
             const first = nodes[0], last = nodes[nodes.length - 1];
             if (event.shiftKey && document.activeElement === first) {
                 event.preventDefault();

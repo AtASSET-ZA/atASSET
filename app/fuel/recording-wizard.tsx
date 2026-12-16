@@ -26,8 +26,8 @@ export function RecordingWizard({
 }: RecordingWizardProps) {
   const [footer, setFooter] = useState<HTMLDivElement | null>(null);
   const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null);
-  const isSlipSummary = step === 'confirm';
-  const isDecision = step === 'activity' || paymentOptions || isSlipSummary;
+  const isSummary = step === 'confirm' || step === 'review';
+  const isDecision = step === 'activity' || paymentOptions || isSummary || step === 'balance';
   return (
     <div className={`${styles.fuelSlipFlowBackdrop} ${wizardStyles.overlay} ${styles.accountFuelBackdrop}`} data-website-overlay data-page-scroll-lock data-fuel-recording>
       <form ref={formRef} data-activity-step={step === 'activity' ? true : undefined} data-recording-step={step} data-payment-options={paymentOptions || undefined}
@@ -45,9 +45,9 @@ export function RecordingWizard({
         </div>
         <div className={`${styles.modalDivider} ${wizardStyles.divider}`} />
         <div key={step} className={`${styles.formModalScrollBody} ${wizardStyles.body}`} data-fuel-slip-scroll-body="true"
-          tabIndex={isSlipSummary ? 0 : undefined}
-          role={isSlipSummary ? 'region' : undefined}
-          aria-labelledby={isSlipSummary ? id + '-title' : undefined}>
+          tabIndex={isSummary ? 0 : undefined}
+          role={isSummary ? 'region' : undefined}
+          aria-labelledby={isSummary ? id + '-title' : undefined}>
           <section className={`${styles.fuelSlipWizardPanel} ${wizardStyles.panel}`}>
             {help && <div className={`${styles.fuelSlipWizardHeading} ${wizardStyles.panelHeading}`}><p>{help}</p></div>}
             {step === 'activity' ? (

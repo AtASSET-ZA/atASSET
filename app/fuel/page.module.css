@@ -7572,10 +7572,6 @@
   min-height: 0;
   overflow-y: auto;
 }
-.accountFuelModal.manualFuelSlipModal .fuelSlipWizardPanel {
-  padding: 1.3rem 1.4rem 1.4rem;
-  gap: 1.1rem;
-}
 .accountFuelModal.manualFuelSlipModal .formGrid {
   gap: 1rem;
   align-items: start;
@@ -7756,10 +7752,6 @@
 }
 
 /* Manual fuel inputs follow the Cost Ledger's inset icons and quiet labels. */
-.accountFuelModal.manualFuelSlipModal .fuelSlipWizardPanel {
-  padding: 1.15rem !important;
-  gap: 1.1rem !important;
-}
 .accountFuelModal.manualFuelSlipModal .formGrid {
   gap: 1.25rem 1.65rem !important;
 }
@@ -7860,8 +7852,9 @@
   width: .9rem;
 }
 .accountFuelModal.manualFuelSlipModal .fuelSlipWizardPanel {
+  margin-top: 0;
   padding: 1rem 1.15rem !important;
-  gap: .8rem !important;
+  gap: 1rem !important;
 }
 .accountFuelModal.manualFuelSlipModal .formGrid {
   gap: 1rem 1.65rem !important;
@@ -7995,14 +7988,14 @@
 .fuelEvidenceRow > svg { flex-shrink: 0; color: var(--app-text, #123f32); }
 .fuelEvidenceCard p { margin: 0; line-height: 1.5; }
 
-.fuelUsageLabel { display: flex; align-items: center; justify-content: space-between; gap: .75rem; min-height: 2rem; margin-bottom: .45rem; }
+.fuelUsageLabel { display: flex; align-items: center; justify-content: space-between; gap: .75rem; min-height: 1.25rem; margin-bottom: .45rem; }
 .fuelUsageLabel > label { font: inherit; font-weight: 650; color: var(--app-text, #234b3d); }
 .accountFuelModal.manualFuelSlipModal .fuelUsageNa { min-height: 2rem; padding: .25rem .8rem; border: 1px solid var(--app-line, #b8d5c7); border-radius: .65rem; color: var(--app-text, #234b3d); background: var(--app-surface-soft, #edf5f0); font: inherit; font-size: .85rem; font-weight: 750; cursor: pointer; }
 .accountFuelModal.manualFuelSlipModal .fuelUsageNa[aria-pressed="true"] { color: #fff; background: #176345; border-color: #176345; }
 .accountFuelModal.manualFuelSlipModal .fuelUsageNa:focus-visible { outline: 2px solid var(--app-accent, #267659); outline-offset: 3px; }
 .fuelEntryInput input:disabled { opacity: .7; cursor: not-allowed; }
 .accountFuelModal.manualFuelSlipModal .fuelUsageLabel > label { display: block; min-height: 0; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; font-size: .95rem; font-weight: 700; }
-.accountFuelModal.manualFuelSlipModal .fuelUsageGrid > :is(label, .timeField) > .fuelEntryLabel { min-height: 2rem; }
+.fuelUsageGrid:has(.backtrackUsageSelect) .fuelUsageLabel { min-height: 2rem; }
 
 .accountFuelModal.manualFuelSlipModal .fuelInputWithNa > input { padding-inline-end: 5.2rem !important; }
 .accountFuelModal.manualFuelSlipModal .fuelInputWithNa > .fuelUsageNa { position: absolute; inset-inline-end: .7rem; top: 50%; transform: translateY(-50%); z-index: 2; margin: 0; }
@@ -8290,7 +8283,7 @@
   border-radius: 50%;
   border: 1.5px solid #698078;
 }
-.pastChoices button[aria-pressed="true"] { border-color: #138247; background: #e6f7ec; }
+.pastChoices button[aria-pressed="true"] { border-color: #138247; box-shadow: inset 0 0 0 .5px #138247; background: #e6f9ed; }
 .pastChoices button[aria-pressed="true"]::before { content: '✓'; background: #087a3c; color: white; border-color: transparent; }
 
 @media (max-width: 740px) {
@@ -8339,12 +8332,6 @@
 }
 
 /* The activity picker supplies its own card and focus border. */
-.accountFuelModal.manualFuelSlipModal .fuelSlipWizardPanel:has([data-fuel-slip-field="activityText"]) {
-  padding: 0 !important;
-  border: 0 !important;
-  background: transparent !important;
-  box-shadow: none !important;
-}
 
 .accountFuelModal.manualFuelSlipModal > .modalHeader {
   display: grid !important;
@@ -8359,7 +8346,12 @@
 .recordingProgress > span > span { flex: 1; height: .42rem; border-radius: 1rem; background: var(--app-line, #d3dfd9); }
 .recordingProgress > span > span[data-filled="true"] { background: var(--app-accent, #147042); }
 .accountFuelModal.manualFuelSlipModal .fuelSlipWizardPanel .activityQuestion {
-  margin: .3rem 0; color: var(--app-text, #123c30); font-size: 1.55rem; font-weight: 800; line-height: 1.2;
+  margin: 0;
+  text-wrap: balance;
+  color: var(--app-text, #123c30);
+  font-size: 1.55rem;
+  font-weight: 800;
+  line-height: 1.2;
 }
 .activityHeading {
   display: flex;
@@ -8377,10 +8369,10 @@
   gap: .25rem 1.4rem;
 }
 .activityQuestion small { font-size: .65em; font-weight: 700; color: var(--app-muted, #526c62); }
-.fuelSlipFlowBackdrop .manualFuelSlipModal:is([data-activity-step], [data-recording-step="confirm"]) .modalFooter :is(.primaryButton, .secondaryButton) {
+.fuelSlipFlowBackdrop .manualFuelSlipModal:is([data-activity-step], [data-recording-step="confirm"], [data-recording-step="review"]) .modalFooter :is(.primaryButton, .secondaryButton) {
   width: 8.75rem !important; min-width: 0 !important; flex: 0 1 8.75rem;
 }
-.fuelSlipFlowBackdrop .manualFuelSlipModal[data-recording-step="confirm"] .modalFooter .primaryButton {
+.fuelSlipFlowBackdrop .manualFuelSlipModal:is([data-recording-step="confirm"], [data-recording-step="review"]) .modalFooter .primaryButton {
   flex-basis: 11.25rem;
   width: 11.25rem !important;
 }
@@ -8391,15 +8383,19 @@
     border-color: var(--app-accent, #216747) !important;
     background: var(--app-surface-soft, #e2eee9) !important;
   }
-  .slipDecision[data-recording-step="confirm"] .modalFooter .secondaryButton {
+  .slipDecision:is([data-recording-step="confirm"], [data-recording-step="review"], [data-recording-step="balance"]) .modalFooter .secondaryButton {
     border-color: transparent !important;
   }
   @container fuelWizard (max-width: 35rem) {
     .slipDecision .modalFooter .secondaryButton { width: 100% !important; }
   }
 }
-.accountFuelBackdrop .accountFuelModal.manualFuelSlipModal:is([data-activity-step], [data-recording-step="confirm"]) .modalFooter .primaryButton {
+.accountFuelBackdrop .accountFuelModal.manualFuelSlipModal.slipDecision .modalFooter .primaryButton {
   background: #005533 !important;
+}
+.manualFuelSlipModal[data-recording-step="balance"] .modalFooter .primaryButton:disabled {
+  opacity: .55;
+  cursor: not-allowed;
 }
 .accountFuelBackdrop .accountFuelModal.manualFuelSlipModal[data-activity-step] .modalFooter .primaryButton {
   background: #007236 !important;
@@ -8413,11 +8409,11 @@
   }
   :global(:where(html:not(:has([data-website-canvas])))) .recordingProgress > span { width: 7rem; }
   :global(:where(html:not(:has([data-website-canvas])))) .accountFuelModal.manualFuelSlipModal .fuelSlipWizardPanel .activityQuestion { font-size: 1.2rem; }
-  :global(:where(html:not(:has([data-website-canvas])))) .fuelSlipFlowBackdrop .accountFuelModal.manualFuelSlipModal:is([data-activity-step], [data-recording-step="confirm"]) .modalFooter {
+  :global(:where(html:not(:has([data-website-canvas])))) .fuelSlipFlowBackdrop .accountFuelModal.manualFuelSlipModal:is([data-activity-step], [data-recording-step="confirm"], [data-recording-step="review"]) .modalFooter {
     display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem !important;
   }
   :global(:where(html:not(:has([data-website-canvas])))) .activityFooter { grid-column: 1 / -1; width: 100%; }
-  :global(:where(html:not(:has([data-website-canvas])))) .fuelSlipFlowBackdrop .accountFuelModal.manualFuelSlipModal:is([data-activity-step], [data-recording-step="confirm"]) .modalFooter :is(.primaryButton, .secondaryButton) {
+  :global(:where(html:not(:has([data-website-canvas])))) .fuelSlipFlowBackdrop .accountFuelModal.manualFuelSlipModal:is([data-activity-step], [data-recording-step="confirm"], [data-recording-step="review"]) .modalFooter :is(.primaryButton, .secondaryButton) {
     width: 100% !important;
   }
 }
@@ -8515,26 +8511,6 @@
 .timeColumn [role=option]:hover { background: #e5f3ed; }
 .timeColumn [aria-selected=true][role=option], .timeActions button:last-child { background: #105c43; color: white; }
 
-.accountFuelModal.manualFuelSlipModal:is([data-recording-step="confirm"], [data-recording-step="review"], [data-recording-step="balance"]) .fuelSlipWizardPanel {
-  padding: 0 !important;
-  border: none !important;
-  background: transparent !important;
-  box-shadow: none !important;
-}
-.issueReview {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  column-gap: 2rem;
-  border: 1px solid #d5e4de;
-  border-radius: 1.2rem;
-  margin: 0;
-  padding: .25rem 1.3rem;
-}
-.issueReview > div { position: relative; padding: .85rem 0 .85rem 2.3rem; overflow-wrap: anywhere; }
-.issueReview > div:nth-child(n+3) { border-top: 1px solid #dae7e0; }
-.issueReview dt { font-size: .9rem; font-weight: 600; color: var(--app-muted, #49635b); }
-.issueReview dt svg { position: absolute; left: 0; top: 1rem; width: 1.45rem; height: 1.45rem; color: #13704d; }
-.issueReview dd { margin: .2rem 0 0; font-size: 1.08rem; font-weight: 750; }
 .tankPreview {
   display: grid;
   grid-template-columns: auto 1fr auto 1fr;
@@ -8549,34 +8525,31 @@
   border-radius: 1rem;
   font-weight: 600;
 }
+.tankPreview + p { margin: .75rem 0 0; line-height: 1.4; }
 .tankPreview > svg { width: 4rem; stroke: currentColor; stroke-width: 2; fill: none; }
 .tankPreview strong { display: block; font-size: 1.45rem; margin-top: .25rem; }
-.tankPreview > div:last-child strong, .tankPreview > span { color: #087544; }
-.tankPreview > span > span { display: block; font-size: 2rem; line-height: 1; }
+.tankPreview > span { color: #087544; font-size: 2rem; line-height: 1; }
 @media (max-width: 850px) {
   :global(:where(html:not(:has([data-website-canvas])))) .pastChoices { grid-template-columns: 1fr; gap: .6rem; }
   :global(:where(html:not(:has([data-website-canvas])))) .tankPreview { grid-template-columns: 1fr auto 1fr; gap: .5rem; padding: 1rem .4rem; font-size: .85rem; }
   :global(:where(html:not(:has([data-website-canvas])))) .tankPreview > svg { display: none; }
   :global(:where(html:not(:has([data-website-canvas])))) .tankPreview strong { font-size: 1.1rem; }
 }
-@media (max-width: 560px) {
-  :global(:where(html:not(:has([data-website-canvas])))) .issueReview { grid-template-columns: 1fr; padding: .15rem .8rem; }
-  :global(:where(html:not(:has([data-website-canvas])))) .issueReview > div:nth-child(2) { border-top: 1px solid #dae7e0; }
-}
-
 /* Keep long summaries reachable on short screens without moving the save actions. */
+.manualFuelSlipModal[data-recording-step="review"] > .formModalScrollBody,
 .manualFuelSlipModal[data-recording-step="confirm"] > .formModalScrollBody {
   overflow-y: auto;
   overscroll-behavior-y: contain;
   scroll-padding-block: .75rem;
   padding-block: .65rem !important;
 }
+.manualFuelSlipModal[data-recording-step="review"] > .formModalScrollBody:focus-visible,
 .manualFuelSlipModal[data-recording-step="confirm"] > .formModalScrollBody:focus-visible {
   outline: 2px solid var(--modal-scrollbar-thumb, #648e7d);
   outline-offset: -2px;
 }
 
-/* Purchase totals are the focal point. Long details wrap without displacing the actions. */
+/* Purchase and tank summaries share the same layout. Long details wrap above the actions. */
 .purchaseSummary, .purchaseDetails {
   min-width: 0;
   margin: 0;
@@ -8617,12 +8590,6 @@
 .reviewLink .fuelSlipDetailIcon { position: static; width: 1.35em; height: 1.35em; color: inherit; }
 .reviewLink:hover, .reviewLink:focus-visible { text-decoration: underline; }
 
-.accountFuelModal.manualFuelSlipModal[data-payment-options] .fuelSlipWizardPanel {
-  padding: 0 !important;
-  border: none !important;
-  background: transparent !important;
-  box-shadow: none !important;
-}
 .paymentChoices {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
@@ -8666,11 +8633,22 @@
   container: fuelWizard / inline-size;
   background: var(--app-surface, white) !important;
 }
+/* Choice and review steps sit directly on the dialog surface. */
 .accountFuelModal.manualFuelSlipModal.slipDecision .fuelSlipWizardPanel {
-  margin-top: 0;
   min-width: 0;
+  padding: 0 !important;
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+.accountFuelModal.manualFuelSlipModal:is([data-activity-step], [data-payment-options], [data-recording-step="balance"]) .formModalScrollBody {
+  padding-block: 1.75rem 1.2rem !important;
 }
 .accountFuelModal.manualFuelSlipModal.slipDecision .modalHeader p { overflow-wrap: anywhere; }
+@container fuelWizard (min-width: 36rem) {
+  /* Let the 44px Manage activities target use part of the question's surrounding space. */
+  .activityHeading:has(> div:not(:empty)) { margin-block: -.4rem; }
+}
 @container fuelWizard (min-width: 56rem) {
   .accountFuelBackdrop .accountFuelModal.manualFuelSlipModal.slipDecision .modalFooter {
     padding-inline: 0 !important;
@@ -8702,7 +8680,7 @@
     min-width: 0 !important;
     max-height: calc(var(--keyboard-height, var(--website-visible-height)) * var(--website-scale) - 1.75rem) !important;
   }
-  .accountFuelBackdrop[data-fuel-recording] .accountFuelModal :is(.formGrid, .pastGrid, .pastChoices, .missingFormGrid, .sourceChoiceGrid, .issueReview) {
+  .accountFuelBackdrop[data-fuel-recording] .accountFuelModal :is(.formGrid, .pastGrid, .pastChoices, .missingFormGrid, .sourceChoiceGrid) {
     grid-template-columns: minmax(0, 1fr) !important;
     gap: .75rem !important;
   }
@@ -8724,7 +8702,7 @@
   }
   .accountFuelBackdrop[data-fuel-recording] .recordingProgress > span { flex: 1; }
   .accountFuelBackdrop[data-fuel-recording] .accountFuelModal .fuelSlipWizardPanel {
-    margin-top: 0;
+    gap: .75rem !important;
     padding: .7rem !important;
   }
   .accountFuelBackdrop[data-fuel-recording] .accountFuelModal .fuelSlipWizardPanel .activityQuestion {
@@ -8744,10 +8722,20 @@
     font-size: .95rem !important;
     white-space: normal;
   }
-  .accountFuelBackdrop[data-fuel-recording] .manualFuelSlipModal[data-payment-options] .modalFooter { grid-template-columns: 1fr; }
+  .accountFuelBackdrop[data-fuel-recording] .manualFuelSlipModal[data-payment-options] .modalFooter {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  }
+  .accountFuelBackdrop[data-fuel-recording] .reconcileBalanceModal .missingEntryScrollBody {
+    padding-block: .85rem !important;
+  }
+  .accountFuelBackdrop[data-fuel-recording] .reconcileBalanceModal .missingFormGrid > label {
+    padding: .65rem .75rem;
+  }
   .accountFuelBackdrop[data-fuel-recording] .manualFuelSlipModal.slipDecision .fuelSlipWizardPanel {
     padding: 0 !important;
-    margin-top: 0;
+  }
+  .accountFuelBackdrop[data-fuel-recording] .manualFuelSlipModal.slipDecision .formModalScrollBody {
+    padding-block: 1rem !important;
   }
   .accountFuelBackdrop[data-fuel-recording] .activityHeading { row-gap: 0; }
   .accountFuelBackdrop[data-fuel-recording] .activityQuestion small { font-size: .85rem; }
@@ -8769,7 +8757,12 @@
   .accountFuelBackdrop[data-fuel-recording] .accountFuelModal.costUploadModal > :is(.modalHeader, .formModalScrollBody) {
     padding: .85rem 1rem !important;
   }
+  .accountFuelBackdrop[data-fuel-recording] .pastChoices button {
+    min-height: 3rem;
+    padding-block: .6rem;
+  }
   .accountFuelBackdrop[data-fuel-recording] .tankPreview {
+    margin-top: .25rem;
     grid-template-columns: 1fr auto 1fr;
     gap: .4rem;
     padding: .75rem .4rem;
@@ -8795,8 +8788,6 @@
   }
   .accountFuelBackdrop[data-fuel-recording] .manualFuelSlipModal .formGrid > * { gap: .25rem !important; }
   .accountFuelBackdrop[data-fuel-recording] .modalHeader p { margin-top: .3rem !important; }
-  .accountFuelBackdrop[data-fuel-recording] .accountFuelModal .issueReview { gap: 0 !important; }
-  .accountFuelBackdrop[data-fuel-recording] .issueReview > div:nth-child(2) { border-top: 1px solid var(--app-line, #dae7e0); }
   .accountFuelBackdrop[data-fuel-recording] .accountFuelModal .storageEditorGrid,
   .accountFuelBackdrop[data-fuel-recording] .accountFuelModal .tankLevels {
     overflow-y: auto;

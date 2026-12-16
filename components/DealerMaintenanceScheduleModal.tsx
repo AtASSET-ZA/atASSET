@@ -1,4 +1,5 @@
 'use client';
+import { maintenanceUnit } from '../lib/maintenance-units';
 import { assetDetailLine } from '../lib/asset-display-details';
 import MaintenanceTriggerChoices from './MaintenanceTriggerChoices';
 import MaintenanceEntryChoice from './MaintenanceEntryChoice';
@@ -161,18 +162,12 @@ function draftFromRecord(
   };
 }
 
-function usageUnitLabel(metric: DealerMaintenanceTrackedAsset['usageMetric']): string {
-  if (metric === 'km') return 'km';
-  if (metric === 'percentage') return '%';
-  return 'hours';
-}
-
 function formatUsage(value: number | null, metric: DealerMaintenanceTrackedAsset['usageMetric']): string {
   if (value === null || !Number.isFinite(value)) return '-';
   if (metric === 'percentage') {
     return `${value.toLocaleString('en-ZA', { maximumFractionDigits: 2 })}%`;
   }
-  return `${value.toLocaleString('en-ZA', { maximumFractionDigits: 2 })} ${usageUnitLabel(metric)}`;
+  return `${value.toLocaleString('en-ZA', { maximumFractionDigits: 2 })} ${maintenanceUnit(metric, value)}`;
 }
 
 function selectedAssetLabel(asset: DealerMaintenanceTrackedAsset): string {
@@ -541,7 +536,7 @@ export default function DealerMaintenanceScheduleModal({
                       <ScheduleDatePicker value={draft.dueDate} onChange={(dueDate) => updateDraft({ dueDate })} />
                     ) : (
                       <label className={styles.filterField}>
-                        <span>Due at ({usageUnitLabel(asset.usageMetric)})</span>
+                        <span>Due at ({maintenanceUnit(asset.usageMetric)})</span>
                         <input aria-label="Due usage" required type="number" min="0" step="0.01" value={draft.dueUsage} onChange={(event) => updateDraft({ dueUsage: event.target.value })} />
                         <small>Current: {formatUsage(asset.currentUsage, asset.usageMetric)}</small>
                       </label>
@@ -555,7 +550,7 @@ export default function DealerMaintenanceScheduleModal({
                       <input aria-label="Reminder amount" required type="number" min="0" step={draft.triggerType === 'date' ? '1' : '0.01'} value={draft.alertBeforeValue} onChange={(event) => updateDraft({ alertBeforeValue: event.target.value })} />
                       {draft.triggerType === 'date' ? (
                         <ProposalDropdown label="Reminder unit" hideLabel value={draft.alertBeforeUnit} options={DATE_UNIT_OPTIONS} onChange={(value) => updateDraft({ alertBeforeUnit: value as DateIntervalUnit })} />
-                      ) : <ReadOnlyField label="Unit" value={usageUnitLabel(asset.usageMetric)} />}
+                      ) : <ReadOnlyField label="Unit" value={maintenanceUnit(asset.usageMetric)} />}
                     </div>
                   </label>
                 ) : null}
@@ -575,7 +570,7 @@ export default function DealerMaintenanceScheduleModal({
                           <input aria-label="Repeat interval" required type="number" min={draft.triggerType === 'date' ? '1' : '0.01'} step={draft.triggerType === 'date' ? '1' : '0.01'} value={draft.recurringIntervalValue} onChange={(event) => updateDraft({ recurringIntervalValue: event.target.value })} />
                           {draft.triggerType === 'date' ? (
                             <ProposalDropdown label="Repeat unit" hideLabel value={draft.recurringIntervalUnit} options={DATE_UNIT_OPTIONS} onChange={(value) => updateDraft({ recurringIntervalUnit: value as DateIntervalUnit })} />
-                          ) : <ReadOnlyField label="Unit" value={usageUnitLabel(asset.usageMetric)} />}
+                          ) : <ReadOnlyField label="Unit" value={maintenanceUnit(asset.usageMetric)} />}
                         </div>
                       </label>
                     ) : null}

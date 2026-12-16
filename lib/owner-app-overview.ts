@@ -1,3 +1,4 @@
+import { maintenanceUnit } from './maintenance-units';
 import { buildAssetLicenseRenewalAlert, johannesburgDateKey, parseAssetLicenseDateKey } from './asset-license-renewal';
 import { listAssetMaintenanceRecords, type AssetMaintenanceRecord } from './asset-maintenance';
 import { listOpenIssueNoteGroupsForAssets } from './asset-issue-notes';
@@ -45,7 +46,7 @@ function dateLabel(value: string) {
 }
 function usage(value: number | null, metric: string | null) {
   if (value === null || !Number.isFinite(value)) return '';
-  return metric === 'percentage' ? `${value}%` : `${value.toLocaleString('en-ZA')} ${metric === 'km' ? 'km' : 'hours'}`;
+  return metric === 'percentage' ? `${value}%` : `${value.toLocaleString('en-ZA')} ${maintenanceUnit(metric ?? 'hours', value)}`;
 }
 
 function maintenanceItem(item: AssetMaintenanceRecord, asset: OwnerAppAssetSummary): OwnerAppOverviewItem {

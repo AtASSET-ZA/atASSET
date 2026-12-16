@@ -1,4 +1,5 @@
 'use client';
+import { maintenanceUnit } from '../lib/maintenance-units';
 import { assetDetailLine, assetDisplayFacts } from '../lib/asset-display-details';
 import { sameAssetPart, type PartsData } from '../lib/asset-parts';
 import DateInput from './DateInput';
@@ -72,16 +73,11 @@ function todayInputValue(): string {
   return local.toISOString().slice(0, 10);
 }
 
-function usageUnit(metric: DesktopServiceRecord['usageMetric']): string {
-  if (metric === 'km') return 'km';
-  if (metric === 'percentage') return '%';
-  return 'hours';
-}
-
 function intervalLabel(record: DesktopServiceRecord): string {
   if (!record.recurringEnabled || !record.recurringIntervalValue || !record.recurringIntervalUnit) return '';
   const value = record.recurringIntervalValue;
-  const unit = value === 1 ? record.recurringIntervalUnit.replace(/s$/, '') : record.recurringIntervalUnit;
+  const interval = maintenanceUnit(record.recurringIntervalUnit, value);
+  const unit = value === 1 ? interval.replace(/s$/, '') : interval;
   return `Every ${value.toLocaleString('en-ZA', { maximumFractionDigits: 2 })} ${unit}`;
 }
 
@@ -93,7 +89,7 @@ function serviceAssetDetails(record: DesktopServiceRecord): string {
   if (record.assetMeta != null) return record.assetMeta;
   const metric = record.assetUsageMetric ?? record.usageMetric;
   const usage = record.currentUsage != null && metric
-    ? `${record.currentUsage.toLocaleString('en-ZA')} ${metric === 'percentage' ? '%' : metric}`
+    ? `${record.currentUsage.toLocaleString('en-ZA')} ${maintenanceUnit(metric, record.currentUsage)}`
     : '';
   const condition = record.assetCondition?.replace(/[_-]+/g, ' ').replace(/\b\w/g, letter => letter.toUpperCase());
   return assetDetailLine(assetDisplayFacts({ yearModel: record.assetYearModel, usage, condition }));
@@ -239,13 +235,14 @@ export default function DesktopServiceModal({
     setError('');
   }
   const actionName = record.maintenanceType === 'checkup' ? 'check-up' : 'service';
-  const unit = usageUnit(record.usageMetric ?? record.assetUsageMetric ?? null);
+  const metric = record.usageMetric ?? record.assetUsageMetric ?? 'hours';
+  const unit = maintenanceUnit(metric);
   const isSeparateCompletion = scheduleDecision === 'separate';
   const requiresUsageReading = !standalone && !isSeparateCompletion && record.triggerType === 'usage';
   const asksRecurrence = !dealerAppMode && !standalone && !isSeparateCompletion && !!record.recurringEnabled;
   const stageCount = asksRecurrence ? 4 : 3;
   const scheduledDescription = record.triggerType === 'usage' && record.dueUsage != null
-    ? `Complete the ${record.dueUsage.toLocaleString('en-ZA')}${unit === '%' ? '%' : unit === 'hours' ? '-hour' : ' km'} ${actionName}.`
+    ? `Complete the ${actionName} due at ${record.dueUsage.toLocaleString('en-ZA')}${unit === '%' ? '%' : ' ' + maintenanceUnit(metric, record.dueUsage)}.`
     : record.dueDate
       ? `Complete the ${actionName} due ${new Date(record.dueDate.slice(0, 10) + 'T12:00:00').toLocaleDateString('en-ZA', { day: 'numeric', month: 'short', year: 'numeric' })}.`
       : `Complete the scheduled ${actionName}.`;
@@ -279,10 +276,10 @@ export default function DesktopServiceModal({
       if (!completedAt || !Number.isFinite(new Date(completedAt).getTime())) return `Select the date the ${actionName} was completed.`;
       if (completedAt > today) return 'The completion date cannot be in the future.';
       const usage = completedUsage.trim() === '' ? null : Number(completedUsage);
-      if (requiresUsageReading && usage === null) return `Enter the final ${unit} reading for this usage-based maintenance.`;
+      if (requiresUsageReading && usage === null) return `Enter the final ${metric === 'hours' ? 'hour meter' : unit} reading for this usage-based maintenance.`;
       if (usage !== null && (!Number.isFinite(usage) || usage < 0)) return 'Enter a valid non-negative usage reading.';
       if (!standalone && !isSeparateCompletion && usage !== null && record.currentUsage !== null && usage < record.currentUsage) {
-        return `The completed reading cannot be lower than the saved ${record.currentUsage.toLocaleString('en-ZA')} ${unit}.`;
+        return `The completed reading cannot be lower than the saved ${record.currentUsage.toLocaleString('en-ZA')} ${maintenanceUnit(metric, record.currentUsage)}.`;
       }
     }
     if (current === 3) {

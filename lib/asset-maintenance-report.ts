@@ -1,4 +1,5 @@
 // Shared Montserrat typography and layout also used by the checklist PDF.
+import { maintenanceUnit } from './maintenance-units.ts';
 import { MAINTENANCE_REPORT_FONT_CSS, MAINTENANCE_REPORT_LAYOUT_CSS } from './maintenance-report-style.ts';
 import { REPORT_THEME_CSS, REPORT_TOOLBAR_CSS, REPORT_TOOLBAR_HTML } from './report-theme.ts';
 import type { AccountProfile } from './account-profile';
@@ -130,7 +131,7 @@ function formatStatus(value: AssetMaintenanceComputedStatus | string | null | un
 
 function formatUsage(value: number | null | undefined, metric?: string | null): string {
   if (typeof value !== 'number' || !Number.isFinite(value)) return '-';
-  return `${formatNumber(value)} ${asText(metric) || 'usage'}`;
+  return `${formatNumber(value)} ${maintenanceUnit(asText(metric), value) || 'usage'}`;
 }
 
 function maintenanceSourceLabel(record: AssetMaintenanceRecord): string {
@@ -167,13 +168,13 @@ function maintenancePhotoLabel(record: AssetMaintenanceRecord): string {
 
 function formatAlert(record: AssetMaintenanceRecord): string {
   if (typeof record.alertBeforeValue !== 'number' || !record.alertBeforeUnit) return '-';
-  return `${formatNumber(record.alertBeforeValue)} ${record.alertBeforeUnit} before`;
+  return `${formatNumber(record.alertBeforeValue)} ${maintenanceUnit(record.alertBeforeUnit, record.alertBeforeValue)} before`;
 }
 
 function formatRecurring(record: AssetMaintenanceRecord): string {
   if (!record.recurringEnabled) return 'No';
   if (typeof record.recurringIntervalValue !== 'number' || !record.recurringIntervalUnit) return 'Yes';
-  return `Every ${formatNumber(record.recurringIntervalValue)} ${record.recurringIntervalUnit}`;
+  return `Every ${formatNumber(record.recurringIntervalValue)} ${maintenanceUnit(record.recurringIntervalUnit, record.recurringIntervalValue)}`;
 }
 
 function formatDue(record: AssetMaintenanceRecord): string {

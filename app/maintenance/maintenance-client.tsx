@@ -1,4 +1,5 @@
 'use client';
+import { maintenanceUnit } from '../../lib/maintenance-units';
 import WholeRowGrid from '../../components/WholeRowGrid';
 import { PageHelpHeading } from '../../components/PageHelp';
 import { useDesktopControls } from '../../components/DesktopWorkspace';
@@ -353,16 +354,8 @@ function triggerLabel(value: TriggerType | string): string {
   return value === 'date' ? 'Specific date' : 'Usage';
 }
 
-function usageUnitLabel(metric: UsageMetric | string | null | undefined): string {
-  if (metric === 'km') return 'km';
-  if (metric === 'percentage') return '%';
-  return 'hours';
-}
-
-function intervalUnitLabel(unit: IntervalUnit | string | null | undefined): string {
-  if (unit === 'percentage') return '%';
-  if (unit === 'km') return 'km';
-  if (unit === 'hours') return 'hours';
+function intervalUnitLabel(unit: IntervalUnit | string | null | undefined, value: number): string {
+  if (unit === 'percentage' || unit === 'km' || unit === 'hours') return maintenanceUnit(unit, value);
   if (unit === 'days') return 'days';
   if (unit === 'weeks') return 'weeks';
   if (unit === 'months') return 'months';
@@ -372,7 +365,7 @@ function intervalUnitLabel(unit: IntervalUnit | string | null | undefined): stri
 function formatUsage(value: number | null | undefined, metric: UsageMetric | string | null | undefined): string {
   if (typeof value !== 'number' || !Number.isFinite(value)) return '-';
   if (metric === 'percentage') return `${value.toLocaleString('en-ZA', { maximumFractionDigits: 2 })}%`;
-  return `${value.toLocaleString('en-ZA', { maximumFractionDigits: 2 })} ${usageUnitLabel(metric)}`;
+  return `${value.toLocaleString('en-ZA', { maximumFractionDigits: 2 })} ${maintenanceUnit(metric, value)}`;
 }
 
 function maintenanceDueValue(record: MaintenanceRecord): string {
@@ -383,7 +376,7 @@ function maintenanceDueValue(record: MaintenanceRecord): string {
 function repeatInterval(record: MaintenanceRecord): string {
   const { recurringIntervalValue: value, recurringIntervalUnit: unit } = record;
   if (!value || !unit) return '';
-  const label = intervalUnitLabel(unit);
+  const label = intervalUnitLabel(unit, value);
   return `Every ${numberText(value)}${label === '%' ? '%' : ' ' + (value === 1 ? label.replace(/s$/, '') : label)}`;
 }
 
@@ -431,7 +424,10 @@ function maintenanceDisplayTitle(record: MaintenanceRecord): string {
   if (record.status === 'done' && ((!title && record.maintenanceType === 'service') || /^(next|scheduled) service$/i.test(title || ''))) return 'Completed service';
   if (record.status === 'done' && (!title || /^(next|scheduled) check[- ]?up$/i.test(title))) return 'Completed check-up';
   if (record.status === 'upcoming' && (!title || /^(next|scheduled) (service|check[- ]?up)$/i.test(title)) && record.recurringEnabled && record.recurringIntervalValue && record.recurringIntervalUnit) {
-    const unit = record.recurringIntervalUnit === 'hours' ? 'hour' : record.recurringIntervalUnit === 'percentage' ? '% life' : record.recurringIntervalUnit.replace(/s$/, '');
+    if (record.recurringIntervalUnit === 'hours') {
+      return `${record.maintenanceType === 'checkup' ? 'Check-up' : 'Service'} every ${numberText(record.recurringIntervalValue)} ${maintenanceUnit('hours', record.recurringIntervalValue)}`;
+    }
+    const unit = record.recurringIntervalUnit === 'percentage' ? '% life' : record.recurringIntervalUnit.replace(/s$/, '');
     return `${numberText(record.recurringIntervalValue)}-${unit} ${record.maintenanceType === 'checkup' ? 'check-up' : 'service'}`;
   }
   return title || (record.maintenanceType === 'checkup' ? 'Maintenance check-up' : 'Scheduled service');
@@ -452,7 +448,7 @@ function arrangeMaintenanceTimeline(records: MaintenanceRecord[]): MaintenanceRe
 
 function maintenanceAlertLabel(record: MaintenanceRecord): string {
   if (record.alertBeforeValue !== null && record.alertBeforeUnit) {
-    return `Alert before ${numberText(record.alertBeforeValue)} ${intervalUnitLabel(record.alertBeforeUnit)}`;
+    return `Alert before ${numberText(record.alertBeforeValue)} ${intervalUnitLabel(record.alertBeforeUnit, record.alertBeforeValue)}`;
   }
 
   return 'Alert before -';
@@ -755,7 +751,6 @@ function ScheduleFields({ step, draft, current, assignees, update }: {
 }) {
   const byDate = draft.triggerType === 'date';
   const metric = draft.usageMetric;
-  const unit = usageUnitLabel(metric);
   const work = draft.maintenanceType;
   const target = draft.dueUsage === '' ? null : Number(draft.dueUsage);
   const reading = (value: number | null) => formatUsage(value, metric).replace(/,(?=\d{3}\b)/g, ' ');
@@ -824,16 +819,16 @@ function ScheduleFields({ step, draft, current, assignees, update }: {
             <label className={styles.scheduleAmount}>
               {input}
               {Number(value) >= 1000 && <b aria-hidden="true">{formatted}</b>}
-              <span id="schedule-unit">{unit}{step === 1 ? ' before' : ''}</span>
+              <span id="schedule-unit">{maintenanceUnit(metric, Number(value))}{step === 1 ? ' before' : ''}</span>
             </label>
           )}
           <div role="status" className={styles.scheduleHint} data-warning={step === 0 ? remaining != null && remaining < 0 : passed && !repeat}>
-            {step === 0 && remainingText && <><CostDetailIcon kind="clock" />{remainingText}</>}
-            {step === 1 && reminder != null && <><CostDetailIcon kind="clock" />
+            {step === 0 && remainingText && <><CostDetailIcon kind="usage" />{remainingText}</>}
+            {step === 1 && reminder != null && <><CostDetailIcon kind="usage" />
               {reminder < 0 ? 'Choose a shorter reminder interval.' : passed ? `Already passed · ${reading(reminder)}`
                 : reminder === current ? 'Reminder due now' : `Reminder at ${reading(reminder)}`}
             </>}
-            {repeat && <><CostDetailIcon kind="calendar" />First {work} {byDate ? 'on' : 'at'} {due}</>}
+            {repeat && <><CostDetailIcon kind={byDate ? "calendar" : "usage"} />First {work} {byDate ? 'on' : 'at'} {due}</>}
           </div>
         </div>
       )}
@@ -1583,7 +1578,7 @@ export default function MaintenanceClient({
                             {record.completedUsage !== null ? <div><dt><CostDetailIcon kind="usage" />Usage at completion</dt><dd>{formatUsage(record.completedUsage, record.usageMetric ?? record.assetUsageMetric)}</dd></div> : null}
                           </> : canComplete ? <>
                             <div><dt><CostDetailIcon kind={record.triggerType === 'date' ? 'calendar' : 'usage'} />{maintenanceCardCaption(record)}</dt><dd>{maintenanceDueValue(record)}</dd></div>
-                            {record.alertBeforeValue !== null && record.alertBeforeUnit ? <div><dt><CostDetailIcon kind="clock" />Reminder</dt><dd>{maintenanceAlertLabel(record)}</dd></div> : null}
+                            {record.alertBeforeValue !== null && record.alertBeforeUnit ? <div><dt><CostDetailIcon kind={record.triggerType === "usage" ? "usage" : "clock"} />Reminder</dt><dd>{maintenanceAlertLabel(record)}</dd></div> : null}
                           </> : null}
                           {record.recurringEnabled && record.recurringIntervalValue && record.recurringIntervalUnit ? <div><dt><CostDetailIcon kind="calendar" />Interval</dt><dd>Every {record.recurringIntervalValue} {record.recurringIntervalUnit}</dd></div> : null}
                           <div><dt><CostDetailIcon kind="clock" />Updated</dt><dd>{dateOnly(record.updatedAtIso)}</dd></div>

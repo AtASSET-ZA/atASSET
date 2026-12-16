@@ -1,3 +1,4 @@
+import { maintenanceUnit } from './maintenance-units';
 import type { DealerStaffRole } from './dealer-app';
 import { listDealerStaff } from './dealer-app';
 import { dealerStaffRoleLabel } from './dealer-app-access';
@@ -108,7 +109,7 @@ function maintenanceDetail(record: DealerMaintenanceRecordSummary, asset: Dealer
   }
   if (record.dueUsage !== null) {
     const metric = record.usageMetric || asset.usageMetric;
-    return `Due at ${record.dueUsage.toLocaleString('en-ZA')} ${metric === 'km' ? 'km' : metric === 'percentage' ? '%' : 'hours'}`;
+    return `Due at ${record.dueUsage.toLocaleString('en-ZA')} ${maintenanceUnit(metric, record.dueUsage)}`;
   }
   return 'Review the saved maintenance schedule.';
 }

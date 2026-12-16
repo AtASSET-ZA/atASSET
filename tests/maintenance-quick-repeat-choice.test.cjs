@@ -59,13 +59,13 @@ test('usage previews compare the target, current reading and reminder without ro
 });
 
 test('repeat preview starts at the completion reading and handles missing readings and date schedules', () => {
-  const summary = loadFunction('app/maintenance/maintenance-client.tsx', 'function nextServiceSummary(', 'function maintenanceDueCaption(', {
-    repeatInterval: r => 'Every ' + r.recurringIntervalValue + ' ' + r.recurringIntervalUnit,
-    formatUsage: (value, unit) => value + ' ' + unit,
-  });
+  const source = fs.readFileSync('app/maintenance/maintenance-client.tsx', 'utf8');
+  const helpers = source.slice(source.indexOf('function intervalUnitLabel('), source.indexOf('function maintenanceDueCaption('));
+  const {maintenanceUnit} = require('./helpers/load-ts.cjs')('lib/maintenance-units.ts');
+  const summary = new Function('maintenanceUnit', 'numberText', ts.transpile(helpers) + ';return nextServiceSummary;')(maintenanceUnit, String);
   const record = {triggerType: 'usage', currentUsage: 2802, dueUsage: 2850, recurringIntervalValue: 250, recurringIntervalUnit: 'hours', usageMetric: 'hours'};
-  assert.equal(summary(record), 'Every 250 hours · Next due at 3052 hours');
-  assert.equal(summary({...record, currentUsage: 0}), 'Every 250 hours · Next due at 250 hours');
-  assert.equal(summary({...record, currentUsage: null}), 'Every 250 hours');
+  assert.equal(summary(record), 'Every 250 machine hours · Next due at 3\u00a0052 machine hours');
+  assert.equal(summary({...record, currentUsage: 0}), 'Every 250 machine hours · Next due at 250 machine hours');
+  assert.equal(summary({...record, currentUsage: null}), 'Every 250 machine hours');
   assert.equal(summary({...record, triggerType: 'date', recurringIntervalUnit: 'days'}), 'Every 250 days');
 });

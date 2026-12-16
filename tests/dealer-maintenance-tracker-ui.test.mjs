@@ -59,7 +59,7 @@ test('maintenance tracker proximity filters support days, hours and kilometres',
   assert.match(tracker, /record\.remainingUsage <= hourLimit/);
   assert.match(tracker, /record\.remainingUsage <= kilometreLimit/);
   assert.match(tracker, /label="Due within how many days\?"/);
-  assert.match(tracker, /label="Due within how many hours\?"/);
+  assert.match(tracker, /label="Due within how many machine hours\?"/);
   assert.match(tracker, /label="Due within how many kilometres\?"/);
   assert.match(tracker, /<FilterThresholdQuestion/g);
 });

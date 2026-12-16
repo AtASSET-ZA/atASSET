@@ -1,3 +1,4 @@
+import { serviceIcon } from '../../lib/maintenance-units';
 import type {ReactNode} from 'react';
 import AssetDetailIcon from '../asset-register/AssetDetailIcon';
 import SharedCardValue from './SharedCardValue';
@@ -9,7 +10,7 @@ import styles from '../asset-register/SharedAssetCards.module.css';
 
 type DealerHeader = {
   label:string; onOpen?:()=>void; allowVat:boolean; owner?:string; sender?:string;
-  reminder:string; next?:string|number; serviceStatus?:string|number; problems:number;
+  reminder:string; reading?:string; next?:string|number; serviceStatus?:string|number; problems:number;
 };
 
 function DealerService({dealer}:{dealer:DealerHeader}) {
@@ -23,8 +24,15 @@ function DealerService({dealer}:{dealer:DealerHeader}) {
   const amount=due ? 'Due now' : message.replace(/^(Service overdue by |Next service in )/,'') || next;
   const caption=overdue ? 'Service overdue by' : upcoming ? 'Until next service' : 'Next service';
   const tone=overdue || due ? 'danger' : !upcoming ? undefined : serviceStatus==='Upcoming' ? 'success' : 'warning';
-  return <div className={styles.dealerService}>
-    <strong className={folded.notice} data-tone={tone}><AssetDetailIcon kind="clock"/>{amount}</strong>
+  const icon = serviceIcon(due ? next : amount);
+  const target = next && next !== 'Scheduled' && (upcoming || overdue || due)
+    ? [
+        `Next service ${icon === 'usage' ? 'at' : 'on'} ${next}`,
+        icon === 'usage' && dealer.reading && `Current reading: ${dealer.reading}`,
+      ].filter(Boolean).join('\n')
+    : undefined;
+  return <div className={styles.dealerService} title={target}>
+    <strong className={folded.notice} data-tone={tone}><AssetDetailIcon kind={icon}/>{amount}</strong>
     <span>{estimated && 'Estimated · '}{caption}</span>
   </div>;
 }

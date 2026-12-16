@@ -1,4 +1,5 @@
 'use client';
+import { maintenanceUnit } from '../lib/maintenance-units';
 import WholeRowGrid from './WholeRowGrid';
 import registerActions from './asset-register/RegisterActionButton.module.css';
 import { assetDetailLine, savedDetail } from '../lib/asset-display-details';
@@ -204,7 +205,7 @@ function HistoryRecordIcon({ type, className = '' }: { type: HistoryRecordType; 
 function formatUsage(value: number | null, metric: string | null): string {
   if (value === null || !Number.isFinite(value)) return 'Not recorded';
   if (metric === 'percentage') return `${value.toLocaleString('en-US', { maximumFractionDigits: 1 }).replaceAll(',', ' ')}%`;
-  return `${value.toLocaleString('en-US', { maximumFractionDigits: 1 }).replaceAll(',', ' ')} ${metric === 'km' ? 'km' : 'hours'}`;
+  return `${value.toLocaleString('en-US', { maximumFractionDigits: 1 }).replaceAll(',', ' ')} ${maintenanceUnit(metric ?? 'hours', value)}`;
 }
 
 function trackingAssetMeta(asset: DealerMaintenanceTrackedAsset): string {
@@ -269,7 +270,7 @@ function remainingLabel(record: DealerMaintenanceRecordSummary, fallbackMetric: 
 function recurringLabel(record: DealerMaintenanceRecordSummary): string {
   if (!record.recurringEnabled) return 'Not recurring';
   if (record.recurringIntervalValue === null || !record.recurringIntervalUnit) return 'Recurring';
-  return `Every ${record.recurringIntervalValue.toLocaleString('en-US').replaceAll(',', ' ')} ${record.recurringIntervalUnit}`;
+  return `Every ${record.recurringIntervalValue.toLocaleString('en-US').replaceAll(',', ' ')} ${maintenanceUnit(record.recurringIntervalUnit, record.recurringIntervalValue)}`;
 }
 
 function needsAttention(status: DealerMaintenanceTrackerStatus): boolean {
@@ -1819,7 +1820,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
           <FilterQuestion label="Which asset owner?" value={draftOwnerFilter} options={ownerOptions} onChange={setDraftOwnerFilter} searchable searchPlaceholder="Search owners" />
           <FilterQuestion label="Which maintenance status?" value={draftStatusFilter} options={statusOptions} onChange={(value) => setDraftStatusFilter(value as TrackerStatusFilter)} />
           <FilterThresholdQuestion label="Due within how many days?" unit="days" value={draftProximityFilters.days} presets={[7, 30, 90]} onChange={(value) => setDraftProximityFilters((current) => ({ ...current, days: value }))} />
-          <FilterThresholdQuestion label="Due within how many hours?" unit="hours" value={draftProximityFilters.hours} presets={[50, 100, 250]} onChange={(value) => setDraftProximityFilters((current) => ({ ...current, hours: value }))} />
+          <FilterThresholdQuestion label="Due within how many machine hours?" unit="machine hours" value={draftProximityFilters.hours} presets={[50, 100, 250]} onChange={(value) => setDraftProximityFilters((current) => ({ ...current, hours: value }))} />
           <FilterThresholdQuestion label="Due within how many kilometres?" unit="kilometres" value={draftProximityFilters.km} presets={[500, 1000, 5000]} onChange={(value) => setDraftProximityFilters((current) => ({ ...current, km: value }))} />
 
         </FilterFlow>

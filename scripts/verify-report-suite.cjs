@@ -15,7 +15,7 @@ fs.mkdirSync(out, { recursive: true });
 
 const pure = new Set([
   'email-brand',
-  'fuel-report', 'report-theme', 'maintenance-report-style', 'report-print', 'simple-xlsx', 'usage-readings',
+  'fuel-report', 'report-theme', 'maintenance-report-style', 'maintenance-units', 'report-print', 'simple-xlsx', 'usage-readings',
   'asset-finance-status', 'asset-insurance-cover', 'licence-share-readiness', 'licence-report', 'accounting-paperwork', 'register-paperwork', 'asset-sheet', 'asset-field-rules', 'general-asset-catalogue', 'asset-groups-shared', 'admin-work-tracker-shared', 'report-chronology',
   'asset-depreciation-timeline', 'depreciation-umbrella-summary',
   'ownership-budget-tracker',
@@ -111,6 +111,7 @@ async function fixtures() {
     })),
   };
   reports.maintenance = maintenance.buildAssetMaintenanceReportHtml(maintenanceOptions);
+  assert.match(reports.maintenance, /machine hours/);
   const workbook = load('lib/simple-xlsx.ts').createXlsxWorkbook(maintenance.buildAssetMaintenanceWorkbook(maintenanceOptions));
   assert.equal(Buffer.from(workbook).subarray(0,2).toString(), 'PK');
   fs.writeFileSync(path.join(out, 'maintenance.xlsx'), workbook);
@@ -167,6 +168,7 @@ async function fixtures() {
     note: 'Serviced\nWork done: Oil and filter replacement\nCompany: Demo Service\nMechanic: Demo mechanic\nNotes/Problems: Verified service record '+i,
   }));
   reports['asset-maintenance'] = scan.buildMaintenanceReport(asset, maintenanceEvents, ownerDetails, generatedAt, logo);
+  assert.match(reports['asset-maintenance'], /machine hours/);
   assert.ok(reports['asset-maintenance'].includes('Oil and filter replacement'), 'maintenance fixture contains parsed work');
   saveWorkbook('asset-maintenance', scan.buildMaintenanceReportWorkbook(asset, maintenanceEvents, ownerDetails, generatedAt));
   const depreciation = load('lib/asset-depreciation-timeline.ts');

@@ -1,3 +1,4 @@
+import { maintenanceUnit } from './maintenance-units';
 import { maintenanceTaskTitle } from './notification-copy';
 import {maintenanceEmailsAllowed,maintenancePreferenceLink} from './maintenance-email-preferences';
 import {maintenanceAssetAvailable} from './maintenance-asset-lifecycle';
@@ -25,7 +26,7 @@ export async function saveMaintenanceSource(client:PoolClient,source:Maintenance
 export async function maintenanceSource(id:string):Promise<MaintenanceSource|null>{await ensureMaintenanceReminders();return (await getDb().query(`WITH RECURSIVE chain AS (SELECT id,generated_from_maintenance_id,0 AS depth FROM asset_maintenance_records WHERE id=$1::uuid UNION ALL SELECT r.id,r.generated_from_maintenance_id,c.depth+1 FROM asset_maintenance_records r JOIN chain c ON r.id=c.generated_from_maintenance_id WHERE c.depth<100) SELECT s.* FROM chain JOIN maintenance_reminder_sources s ON s.record_id=chain.id ORDER BY depth LIMIT 1`,[id])).rows[0]||null;}
 export function reminderStage(record:Pick<AssetMaintenanceRecord,'status'|'computedStatus'>){return record.status!=='upcoming'?null:record.computedStatus==='due_soon'?'soon':['due','overdue'].includes(record.computedStatus)?'due':null;}
 export function reminderHref(id:string){return `/maintenance-reminder/${encodeURIComponent(id)}`;}
-export function maintenanceDueLabel(r:AssetMaintenanceRecord){return r.triggerType==='date'?`Due ${r.dueDate}`:`Due at ${r.dueUsage?.toLocaleString('en-ZA')} ${r.usageMetric==='percentage'?'%':r.usageMetric}`;}
+export function maintenanceDueLabel(r:AssetMaintenanceRecord){return r.triggerType==='date'?`Due ${r.dueDate}`:`Due at ${r.dueUsage?.toLocaleString('en-ZA')} ${maintenanceUnit(r.usageMetric ?? r.assetUsageMetric, r.dueUsage)}`;}
 export async function schedulerPermission(source:MaintenanceSource,user:{id:string;email:string},write=false,client:Pick<PoolClient,'query'>=getDb()):Promise<boolean>{
  if(user.id!==source.scheduler_id)return false;
  const identity=(await client.query('SELECT id,name,email,\"emailVerified\" FROM \"user\" WHERE id=$1',[user.id])).rows[0];if(!identity)return false;
@@ -42,13 +43,13 @@ const escape=(v:string)=>v.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 export function maintenanceReminderEmail(r:AssetMaintenanceRecord,serial:string,scheduler:string,url:string,preferences?:{asset:string;account:string;all?:string}){
  const estimate=r.estimatedUsage != null;
  const status=(estimate?'Estimated · ':'')+(r.computedStatus==='overdue'?'Maintenance overdue':reminderStage(r)==='soon'?'Maintenance almost due':'Maintenance due');
- const unit=r.usageMetric==='percentage'?'%':r.usageMetric||r.assetUsageMetric;
+ const metric = r.usageMetric ?? r.assetUsageMetric;
  const rows:[string,string][]=[['Asset',r.assetTitle],['Work required',r.title],['Due',maintenanceDueLabel(r).replace(/^Due(?: at)? /,'')]];
  if(serial)rows.push(['Serial / VIN',serial]);
- if(r.triggerType==='usage'&&r.currentUsage!==null)rows.push(['Last recorded usage',`${r.currentUsage.toLocaleString('en-ZA')} ${unit}`]);
- if(estimate)rows.push(['Estimated current usage',`${r.estimatedUsage!.toLocaleString('en-ZA')} ${unit}`]);
+ if(r.triggerType==='usage'&&r.currentUsage!==null)rows.push(['Last recorded usage',`${r.currentUsage.toLocaleString('en-ZA')} ${maintenanceUnit(metric, r.currentUsage)}`]);
+ if(estimate)rows.push(['Estimated current usage',`${r.estimatedUsage!.toLocaleString('en-ZA')} ${maintenanceUnit(metric, r.estimatedUsage)}`]);
  if(r.estimatedDueDate)rows.push(['Estimated service date',r.estimatedDueDate]);
- if(r.recurringEnabled&&r.recurringIntervalValue&&r.recurringIntervalUnit)rows.push(['Repeats',`Every ${r.recurringIntervalValue.toLocaleString('en-ZA')} ${r.recurringIntervalUnit==='percentage'?'%':r.recurringIntervalUnit}`]);
+ if(r.recurringEnabled&&r.recurringIntervalValue&&r.recurringIntervalUnit)rows.push(['Repeats',`Every ${r.recurringIntervalValue.toLocaleString('en-ZA')} ${maintenanceUnit(r.recurringIntervalUnit, r.recurringIntervalValue)}`]);
  if(r.assignedName)rows.push(['Assigned to',r.assignedName]);
  if(scheduler)rows.push(['Scheduled by',scheduler]);
  const guidance=estimate?'This service reminder is based on average usage. Confirm the actual meter reading before arranging the work.':r.triggerType==='usage'?'This reminder uses your last recorded usage. Update the reading in atASSET if it has changed.':'Review the scheduled work and record it once completed.';
@@ -58,7 +59,15 @@ export function maintenanceReminderEmail(r:AssetMaintenanceRecord,serial:string,
  const text=`${status}\n\n${rows.map(([label,value])=>label+': '+value).join('\n')}\n\n${guidance}\n\nView maintenance: ${url}\n\nSign in to view the latest status. If this work is already completed, record it in atASSET to stop reminders.${preferenceText}`;
  const badge=(estimate?'Estimated · ':'')+(r.computedStatus==='overdue'?'Overdue':reminderStage(r)==='soon'?'Due soon':'Due now');
  const accent=r.computedStatus==='overdue'?'#a63832':'#a65315';
- const summary=estimate?`Approximately ${Math.abs((r.dueUsage??0)-r.estimatedUsage!).toLocaleString('en-ZA')} ${unit} ${(r.dueUsage??0)<r.estimatedUsage!?'past the service reading':'remaining'}`:r.triggerType==='usage'&&typeof r.dueUsage==='number'&&typeof r.currentUsage==='number'?`${Math.abs(r.dueUsage-r.currentUsage).toLocaleString('en-ZA')} ${unit==='%'?'percentage points':unit} ${r.dueUsage<r.currentUsage?'overdue':r.dueUsage===r.currentUsage?'— due now':'remaining'}`:maintenanceDueLabel(r);
+ const reading = r.estimatedUsage ?? r.currentUsage;
+ let summary = maintenanceDueLabel(r);
+ if (r.triggerType === 'usage' && r.dueUsage != null && reading != null) {
+   const remaining = r.dueUsage - reading;
+   const amount = Math.abs(remaining);
+   const unit = metric === 'percentage' ? (amount === 1 ? 'percentage point' : 'percentage points') : maintenanceUnit(metric, amount);
+   const state = remaining < 0 ? (estimate ? 'past the service reading' : 'overdue') : 'remaining';
+   summary = remaining === 0 ? 'Due now' : `${estimate ? 'Approximately ' : ''}${amount.toLocaleString('en-ZA')} ${unit} ${state}`;
+ }
  const html=`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>@media only screen and (max-width:620px){.reminder-body{padding:20px 18px!important}.reminder-title{font-size:23px!important}.reminder-action{width:100%!important}}</style></head>
  <body style="margin:0;background:#f2f6f3;font-family:${AIM4PRICE_EMAIL_FONT_STACK};color:#173c32">
  <table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center" style="padding:24px 12px">

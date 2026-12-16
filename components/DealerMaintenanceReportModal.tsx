@@ -1,4 +1,5 @@
 'use client';
+import { maintenanceUnit } from '../lib/maintenance-units';
 import { useLeadDialog } from './leads/useLeadDialog';
 import downloadStyles from "./ReportDownload.module.css";
 
@@ -359,7 +360,7 @@ export default function DealerMaintenanceReportModal({
                   {asset.completedMaintenanceRecords.map(record=>{
                     const metric=record.usageMetric ?? asset.usageMetric;
                     const reading=record.completedUsage==null ? '' : record.completedUsage.toLocaleString('en-US').replace(/,/g,' ')+
-                      (metric==='percentage'?'%':metric==='km'?' km':' hours');
+                      (metric==='percentage'?'%':' '+maintenanceUnit(metric, record.completedUsage));
                     const date=record.completedAtIso ? new Date(record.completedAtIso).toLocaleDateString('en-ZA',
                       {day:'numeric',month:'short',year:'numeric',timeZone:'Africa/Johannesburg'}) : '';
                     return <div className={assetStyles.assetDetailRow} key={record.id}>

@@ -1,4 +1,5 @@
 'use client';
+import { serviceIcon } from '../../lib/maintenance-units';
 import { financeCardLabel } from '../../lib/asset-finance-status';
 import AssetPriceRow from '../asset-register/AssetPriceRow';
 import { savedDetail } from '../../lib/asset-display-details';
@@ -97,14 +98,14 @@ function DealerFacts({facts,owner,sender,serial,usage,condition,mapped,history}:
        {serial}{usage}{condition}
      </div>
      <div className={styles.assetStatusDetails}>
-       {hasService && <div className={styles.assetStatusRow}>{label('clock','Scheduled')}{factStatusMark(next?'yes':'unknown')}</div>}
+       {hasService && <div className={styles.assetStatusRow}>{label(serviceIcon(next),'Scheduled')}{factStatusMark(next?'yes':'unknown')}</div>}
        {hasService && <div className={styles.assetStatusRow}>{label('maintenance','Serviced')}{factStatusMark(last?'yes':'unknown')}</div>}
        {count!=null && <div className={styles.assetStatusRow}>{label('alert','Problems')}<strong aria-label={count+' open problems'} className={`${styles.assetStatusMark} ${Number(count)>0?styles.statusMarkNo:styles.statusMarkYes}`}>{count}</strong></div>}
        {mapped}
      </div>
    </div>
    {last && <div className={styles.assetDetailRow}>{label('maintenance','Last service')}<strong>{last}</strong></div>}
-   {next && <div className={styles.assetDetailRow}>{label('clock','Next service')}<strong>{next}</strong></div>}
+   {next && <div className={styles.assetDetailRow}>{label(serviceIcon(next),'Next service')}<strong>{next}</strong></div>}
    {history && <button type="button" className={cardLayout.openDocuments} onClick={e=>history(e.currentTarget)}>
      <AssetDetailIcon kind="maintenance"/>Service history ›
    </button>}

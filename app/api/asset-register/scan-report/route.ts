@@ -1,3 +1,4 @@
+import { maintenanceUnit } from '../../../../lib/maintenance-units';
 import { assetFinanceStatus, financeLabels } from '../../../../lib/asset-finance-status';
 import { listMyInvoices, type MyInvoiceRecord } from '../../../../lib/my-invoices';
 import { teamCanAccessAsset } from '../../../../lib/team-access-policy';
@@ -1220,7 +1221,7 @@ function formatMaintenanceEventUsage(asset: AssetRegisterItem, event: ScanEventR
   const reading = resolveMaintenanceMeterReading(event, getUsageUnit(asset));
 
   if (reading) {
-    return `${formatNumber(reading.value)} ${reading.unit}`;
+    return `${formatNumber(reading.value)} ${maintenanceUnit(reading.unit, reading.value)}`;
   }
 
   return formatEventUsage(asset, event);

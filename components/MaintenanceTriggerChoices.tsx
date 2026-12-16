@@ -9,7 +9,7 @@ type Props = {
 };
 
 export default function MaintenanceTriggerChoices({ maintenanceType, usageMetric, onChoose }: Props) {
-  const unit = usageMetric === 'km' ? 'kilometres' : usageMetric;
+  const unit = usageMetric === 'km' ? 'kilometres' : usageMetric === 'hours' ? 'machine hours' : usageMetric;
   return (
     <div className={styles.maintenanceChoiceBody}>
       <WholeRowGrid className={styles.maintenanceChoiceGrid}>

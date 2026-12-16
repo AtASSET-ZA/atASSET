@@ -1,4 +1,5 @@
 'use client';
+import { maintenanceUnit } from '../../lib/maintenance-units';
 import LeadActionDialog from '../../components/leads/LeadActionDialog';
 import messageStyles from '../../components/asset-register/AssetMessageReader.module.css';
 import { disposedRegisterApiUrl, registerIdFromLocation, buildAssetRegisterApiUrl } from '../../lib/asset-register-location';
@@ -132,7 +133,7 @@ function dateLabel(value: string | null | undefined): string {
 function usageLabel(value: number | null, metric: MaintenanceAlert['usageMetric']): string {
   if (value === null || !Number.isFinite(value)) return '';
   if (metric === 'percentage') return `${value}%`;
-  return `${value.toLocaleString('en-ZA')} ${metric === 'km' ? 'km' : 'hours'}`;
+  return `${value.toLocaleString('en-ZA')} ${maintenanceUnit(metric ?? 'hours', value)}`;
 }
 
 function maintenanceMeta(alert: MaintenanceAlert): string {

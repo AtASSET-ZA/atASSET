@@ -271,6 +271,7 @@ test('maintenance workbook exposes QR location and every captured photo URL', ()
   assert.ok(headers.includes('Recorded Location'));
   assert.ok(headers.includes('Photo Evidence URLs'));
   assert.ok(values.includes('Workshop'));
+  assert.match(values.join(' '), /14[ ,\u00a0]?056 machine hours/);
   assert.ok(values.includes(2));
   assert.ok(values.includes('https://example.com/photo-1.jpg\nhttps://example.com/photo-2.jpg'));
 });

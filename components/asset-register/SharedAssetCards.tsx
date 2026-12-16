@@ -212,7 +212,8 @@ export default function SharedAssetCards({
     const problems=Number(operational['Unresolved problems'] ?? 0);
     const reminder=String(operational['Service reminder'] || '');
     const dealerNotice=[reminder,problems>0 && problems+' open problem'+(problems===1?'':'s')].filter(Boolean).join(' · ');
-    const dealerSummary=dealer ? [...assetDisplayFacts(item).filter(f=>f.key!=='year').map(f=>f.value),operational.Category].filter(Boolean).join(' · ') : '';
+    const dealerFacts = dealer ? assetDisplayFacts(item) : [];
+    const dealerSummary=dealer ? [...dealerFacts.filter(f=>f.key!=='year').map(f=>f.value),operational.Category].filter(Boolean).join(' · ') : '';
     const specialist=dealer ? 'Dealer' : licensing ? 'Licensing' : accounting ? 'Accounting' : insurance ? 'Insurance' : 'Finance';
     const assetActions=audienceCard?.actions ?? roleAccess?.actions ?? [];
     const viewingDealer=dealer && enquiry?.access!=='owner' && (roleAccess.readOnly || enquiry?.access==='read-only');
@@ -319,7 +320,7 @@ export default function SharedAssetCards({
             header={dealer ? <FinanceCardHeader expanded={showDetails} register view={financeView} title={item.title}
                 dealer={{label:assetValueMethodLabel(item.selectedMethod)+' value',onOpen:changeValue,
                   allowVat:item.replacementPriceExVat!=null || !!item.marketAssessment,owner:share.senderName,sender:senderName,
-                  reminder,next:operational['Next service'],serviceStatus:operational['Service status'],problems}}
+                  reminder,reading:dealerFacts.find(f=>f.key==='usage')?.value,next:operational['Next service'],serviceStatus:operational['Service status'],problems}}
                 classification={dealerSummary} status="" amounts={{}} included={included} onToggle={toggleFinanceVat}
                 value={item.valueExVat} actions={cardActions} followUp={assetMode ? undefined : dealerNotice}/>
               : licensing && audienceCard ? <LicenceCardHeader expanded={showDetails} title={item.title} facts={audienceCard.facts} actions={cardActions}/>

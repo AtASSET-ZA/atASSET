@@ -62,12 +62,14 @@
 
 @layer modal-scrollbars {
   :global(html):has(.frame) { scrollbar-gutter: auto !important; }
-  .frame:is(dialog, [role="dialog"]), .frame:is(dialog, [role="dialog"]) > * {
+  /* Keep the standard modal scrollbar on the long permissions step. */
+  .frame:is(dialog, [role="dialog"]),
+  .frame:is(dialog, [role="dialog"]) > :where(:not(:has(> [data-share-permissions]))) {
     scrollbar-width: none !important;
     scrollbar-gutter: auto !important;
   }
   .frame:is(dialog, [role="dialog"])::-webkit-scrollbar,
-  .frame:is(dialog, [role="dialog"]) > *::-webkit-scrollbar { display: none !important; }
+  .frame:is(dialog, [role="dialog"]) > :where(:not(:has(> [data-share-permissions])))::-webkit-scrollbar { display: none !important; }
 }
 
 @media (max-height: 450px) {

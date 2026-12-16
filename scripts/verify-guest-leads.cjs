@@ -10,6 +10,44 @@ const fixture = path.join(root, 'app/business-network/guest-validation');
 const canonicalFixture = path.join(root, 'app/business/send-link-validation');
 const output = path.join(root, '.next/guest-lead-validation');
 const token = 'g'.repeat(43);
+
+async function checkDealerPermissionScroll(page) {
+ const viewport=page.viewport();
+ try {
+  await page.setViewport({...viewport,height:480});
+  await page.waitForFunction(()=>{
+   const body=document.querySelector('[data-share-permissions]')?.parentElement;
+   return body && body.scrollHeight>body.clientHeight &&
+     body.closest('[data-asset-link-dialog]').getBoundingClientRect().bottom<=innerHeight+1;
+  },{timeout:5000});
+  const layout=await page.$eval('[data-share-permissions]',list=>{
+   const body=list.parentElement;
+   const dialog=list.closest('[data-asset-link-dialog]');
+   const heading=dialog.querySelector('h3'),footer=dialog.querySelector('[data-access-footer]');
+   const style=getComputedStyle(body),rail=getComputedStyle(body,'::-webkit-scrollbar');
+   const top=el=>el.getBoundingClientRect().top;
+   const headingTop=top(heading),footerTop=top(footer);
+   body.scrollTo({top:body.scrollHeight,behavior:'instant'});
+   const last=list.querySelector('tbody tr:last-child').getBoundingClientRect();
+   return {
+    widthRem:parseFloat(getComputedStyle(dialog).width)/parseFloat(getComputedStyle(document.documentElement).fontSize),
+    scrollable:['auto','scroll'].includes(style.overflowY) && body.scrollTop>0,
+    rail:style.scrollbarWidth!=='none' && rail.display!=='none' && parseFloat(rail.width)>=16,
+    gutter:style.scrollbarGutter,
+    lastVisible:last.top>=list.querySelector('thead').getBoundingClientRect().bottom-1 && last.bottom<=body.getBoundingClientRect().bottom+1,
+    fixed:Math.abs(headingTop-top(heading))<1 && Math.abs(footerTop-top(footer))<1 &&
+      headingTop>=0 && footer.getBoundingClientRect().bottom<=innerHeight+1,
+   };
+  });
+  assert.ok(layout.widthRem<=60,'The permissions step uses the compact link dialog width');
+  assert.ok(layout.rail && layout.gutter.includes('stable'),'Reserve a visible standard scrollbar beside the permissions');
+  assert.ok(layout.scrollable && layout.lastVisible,'The last dealer permission is fully reachable');
+  assert.ok(layout.fixed,'The heading and actions stay visible while scrolling permissions');
+ } finally {
+  await page.setViewport(viewport);
+ }
+}
+
 async function main() {
  let server, browser;
  const pdf=await require('pdf-lib').PDFDocument.create();pdf.addPage();const reportPdf=Buffer.from(await pdf.save());
@@ -177,6 +215,7 @@ export default function Validation(){
   assert.equal(await page.$eval(saveButton,button=>button.disabled),true,'A short password cannot be saved');
   await click('Back');
   await page.waitForSelector('[data-share-permissions]');
+  await checkDealerPermissionScroll(page);
   await click('Back');
   await chooseAccess('Allow updating');
   assert.equal(await page.$eval(passwordInput,input=>input.value),'short','Next restores the password draft');

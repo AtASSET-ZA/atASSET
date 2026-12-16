@@ -5726,3 +5726,10 @@
   :global(:where(html:not(:has([data-website-canvas])))) .ownerSchedule .scheduleField > strong { min-height: auto; }
   :global(:where(html:not(:has([data-website-canvas])))) .ownerSchedule.ownerSchedule .modalFooter > button { flex: 1; width: auto; min-width: 0; padding-inline: .3rem; font-size: .8rem; }
 }
+
+@container fuelEntry (max-width: 35rem) {
+  .maintenanceChoiceBackdrop[data-fuel-recording] .schedulingDialog { --choice-edge: 1rem; }
+  .maintenanceChoiceBackdrop[data-fuel-recording] .modalHeader h2 { font-size: 1.35rem; }
+  .maintenanceChoiceBackdrop[data-fuel-recording] .schedulingDialog .maintenanceChoiceGrid { grid-template-columns: minmax(0, 1fr); gap: .7rem; }
+  .maintenanceChoiceBackdrop[data-fuel-recording] .schedulingDialog .maintenanceChoiceCard { min-height: 7rem; padding: .75rem; }
+}

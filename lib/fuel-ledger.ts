@@ -10,13 +10,24 @@ import { getDb } from './db';
 import { hashScanPin, verifyScanPin } from './scan-pin';
 import { ensureAccountProfileColumns } from './account-profile';
 import { buildAssetRegisterUploadUrl } from './asset-register-uploads';
-import { fuelPercent } from './fuel-recording';
+import { fuelPercent, refillCapacityError } from './fuel-recording';
 import { parseFuelSlipDecimal } from './fuel-slip-number';
 import { getOwnerAppAccess, ownerAppCan, managerCanAccessTank } from './owner-app-access';
 import { resolveAssetUsage } from './asset-usage';
 
 export const FUEL_SCAN_COOKIE_NAME = 'aim4price_fuel_scan';
 export const FUEL_SCAN_SESSION_MAX_AGE_SECONDS = 60 * 60 * 12;
+
+export type FuelErrorField =
+  | 'litres' | 'currentLitres' | 'reorderLevelLitres' | 'treatment'
+  | 'issueDate' | 'issueTime' | 'measurementDate' | 'measurementTime' | 'usageReading';
+
+export class FuelFieldError extends Error {
+  constructor(readonly field: FuelErrorField, message: string) {
+    super(message);
+    this.name = 'FuelFieldError';
+  }
+}
 
 export type FuelStorageStatus = 'active' | 'archived';
 export type FuelStorageEventType = 'opening_balance' | 'stock_in' | 'asset_issue' | 'dip' | 'adjustment';
@@ -554,7 +565,7 @@ function normalizePositiveLitres(value: unknown): number {
   const parsed = asNumber(value);
 
   if (parsed === null || parsed <= 0) {
-    throw new Error('Enter litres greater than 0.');
+    throw new FuelFieldError('litres', 'Enter litres greater than 0.');
   }
 
   return roundLitres(parsed);
@@ -568,6 +579,14 @@ function normalizeOptionalLitres(value: unknown): number | null {
   }
 
   return Math.max(0, roundLitres(parsed));
+}
+
+function normalizeReorderLevel(value: unknown, capacity: number | null): number | null {
+  const level = normalizeOptionalLitres(value);
+  if (capacity !== null && level !== null && level > capacity) {
+    throw new FuelFieldError('reorderLevelLitres', 'The reorder level cannot exceed the tank capacity.');
+  }
+  return level;
 }
 
 function normalizeFuelPercent(value: unknown): number | null {
@@ -835,10 +854,11 @@ function johannesburgDateParts(value = new Date()): { date: string; time: string
   };
 }
 
-function normalizeHistoricalIssueDate(value: unknown): string {
+function normalizeHistoricalIssueDate(value: unknown, field: 'issueDate' | 'measurementDate'): string {
   const date = asText(value);
+  const label = field === 'issueDate' ? 'fuel issue date' : 'measurement date';
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-    throw new Error('Choose a valid fuel issue date.');
+    throw new FuelFieldError(field, `Choose a valid ${label}.`);
   }
 
   const [year, month, day] = date.split('-').map((part) => Number(part));
@@ -851,17 +871,17 @@ function normalizeHistoricalIssueDate(value: unknown): string {
     || parsed.getUTCMonth() !== month - 1
     || parsed.getUTCDate() !== day
   ) {
-    throw new Error('Choose a valid fuel issue date.');
+    throw new FuelFieldError(field, `Choose a valid ${label}.`);
   }
 
   if (date > johannesburgDateParts().date) {
-    throw new Error('Fuel issue date cannot be in the future.');
+    throw new FuelFieldError(field, 'Choose today or an earlier date.');
   }
 
   return date;
 }
 
-function normalizeHistoricalIssueTime(value: unknown, recordedValue: unknown): { time: string | null; recorded: boolean } {
+function normalizeHistoricalIssueTime(value: unknown, recordedValue: unknown, field: 'issueTime' | 'measurementTime'): { time: string | null; recorded: boolean } {
   const explicitlyNotRecorded = recordedValue === false || String(recordedValue ?? '').trim().toLowerCase() === 'false';
   const text = asText(value);
 
@@ -870,7 +890,7 @@ function normalizeHistoricalIssueTime(value: unknown, recordedValue: unknown): {
   }
 
   if (!/^([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(text)) {
-    throw new Error('Enter a valid fuel issue time or choose Time not recorded.');
+    throw new FuelFieldError(field, field === 'issueTime' ? 'Choose a valid issue time or clear it.' : 'Enter a valid measurement time.');
   }
 
   return { time: text.length === 5 ? `${text}:00` : text, recorded: true };
@@ -3052,7 +3072,7 @@ export async function createFuelStorage(
   const fuelType = normalizeFuelType(input.fuelType);
   const capacityLitres = normalizeOptionalLitres(input.capacityLitres);
   const currentLitres = normalizeOptionalLitres(input.currentLitres) ?? 0;
-  const reorderLevelLitres = normalizeOptionalLitres(input.reorderLevelLitres);
+  const reorderLevelLitres = normalizeReorderLevel(input.reorderLevelLitres, capacityLitres);
   if (capacityLitres !== null && currentLitres > capacityLitres) {
     throw new Error('Starting fuel cannot exceed the tank capacity.');
   }
@@ -3154,13 +3174,15 @@ export async function updateFuelStorage(
 ): Promise<FuelLedgerStorage> {
   await ensureFuelLedgerTables();
   const db = getDb();
-  const client = await db.connect();
 
   const name = asText(input.name);
   if (name.length < 2) {
     throw new Error('Name the fuel storage unit.');
   }
 
+  const capacity = normalizeOptionalLitres(input.capacityLitres);
+  const reorderLevelLitres = normalizeReorderLevel(input.reorderLevelLitres, capacity);
+  const client = await db.connect();
   try {
     await client.query('BEGIN');
 
@@ -3180,7 +3202,6 @@ export async function updateFuelStorage(
     }
 
     const nextCurrentLitres = input.currentLitres == null ? null : normalizeMeasuredCurrentLitres(input.currentLitres);
-    const capacity = normalizeOptionalLitres(input.capacityLitres);
     const reason = asText(input.auditReason);
     if (nextCurrentLitres !== null) {
       if (input.expectedCurrentLitres !== undefined && normalizeMeasuredCurrentLitres(input.expectedCurrentLitres) !== currentStorage.currentLitres) {
@@ -3215,7 +3236,7 @@ export async function updateFuelStorage(
         normalizeFuelType(input.fuelType),
         capacity,
         nextCurrentLitres,
-        normalizeOptionalLitres(input.reorderLevelLitres),
+        reorderLevelLitres,
         asText(input.locationLabel) || null,
         asText(input.notes) || null,
       ],
@@ -4275,7 +4296,7 @@ function normalizeRequiredLateEntryFuelPercent(value: unknown, label: 'before' |
 
 function normalizeMeasuredCurrentLitres(value: unknown): number {
   const parsed = asNumber(value);
-  if (parsed === null || parsed < 0) throw new Error('Enter the physically measured current litres.');
+  if (parsed === null || parsed < 0) throw new FuelFieldError('currentLitres', 'Enter the physically measured current litres.');
   return roundLitres(parsed);
 }
 
@@ -4325,10 +4346,10 @@ async function validateChronologicalLateEntryUsage(
     const reading = normalizeUsageReading(row.reading);
     if (reading === null) continue;
     if (row.relation === 'previous' && input.usageReading < reading) {
-      throw new Error(`The historical usage reading is lower than the nearest earlier fuel reading (${reading.toLocaleString('en-ZA')}).`);
+      throw new FuelFieldError('usageReading', `The historical usage reading is lower than the nearest earlier fuel reading (${reading.toLocaleString('en-ZA')}).`);
     }
     if (row.relation === 'next' && input.usageReading > reading) {
-      throw new Error(`The historical usage reading is higher than the nearest later fuel reading (${reading.toLocaleString('en-ZA')}).`);
+      throw new FuelFieldError('usageReading', `The historical usage reading is higher than the nearest later fuel reading (${reading.toLocaleString('en-ZA')}).`);
     }
   }
 }
@@ -4367,11 +4388,11 @@ export async function recordMissingFuelAssetIssue(
   const userId = asText(input.userId);
   const storageId = asText(input.storageId);
   const assetId = asText(input.assetId);
-  const issueDate = normalizeHistoricalIssueDate(input.issueDate);
-  const issueTime = normalizeHistoricalIssueTime(input.issueTime, input.issueTimeRecorded);
+  const issueDate = normalizeHistoricalIssueDate(input.issueDate, 'issueDate');
+  const issueTime = normalizeHistoricalIssueTime(input.issueTime, input.issueTimeRecorded, 'issueTime');
   const issueAtIso = buildJohannesburgIssueIso(issueDate, issueTime.time);
   if (issueTime.recorded && new Date(issueAtIso).getTime() > Date.now()) {
-    throw new Error('Fuel issue date and time cannot be in the future.');
+    throw new FuelFieldError('issueTime', 'Fuel issue date and time cannot be in the future.');
   }
   const usageMetric = normalizeFuelUsageMetric(input.usageMetric);
   const usageReading = normalizeLateEntryUsageReading(usageMetric, input.usageReading);
@@ -4483,7 +4504,7 @@ export async function recordMissingFuelAssetIssue(
     });
 
     if (tankBalanceTreatment === 'not_yet_reflected' && storage.currentLitres + 0.0001 < litres) {
-      throw new Error('The current recorded tank stock is not enough for this deduction. Choose I’m not sure and reconcile the tank physically.');
+      throw new FuelFieldError('treatment', 'The current recorded tank stock is not enough for this deduction. Choose I’m not sure and reconcile the tank physically.');
     }
 
     const eventInsert = await client.query<{ id: string }>(
@@ -4645,12 +4666,12 @@ export async function reconcileFuelStorageBalance(
   const userId = asText(input.userId);
   const storageId = asText(input.storageId);
   const currentLitres = normalizeMeasuredCurrentLitres(input.currentLitres);
-  const measurementDate = normalizeHistoricalIssueDate(input.measurementDate);
+  const measurementDate = normalizeHistoricalIssueDate(input.measurementDate, 'measurementDate');
   const measurementTimeText = asText(input.measurementTime);
-  const measurementTime = normalizeHistoricalIssueTime(measurementTimeText, true);
-  if (!measurementTime.recorded || !measurementTime.time) throw new Error('Enter the physical measurement time.');
+  const measurementTime = normalizeHistoricalIssueTime(measurementTimeText, true, 'measurementTime');
+  if (!measurementTime.recorded || !measurementTime.time) throw new FuelFieldError('measurementTime', 'Enter the physical measurement time.');
   const measuredAtIso = buildJohannesburgIssueIso(measurementDate, measurementTime.time);
-  if (new Date(measuredAtIso).getTime() > Date.now()) throw new Error('Measurement date and time cannot be in the future.');
+  if (new Date(measuredAtIso).getTime() > Date.now()) throw new FuelFieldError('measurementTime', 'Measurement date and time cannot be in the future.');
   const note = asText(input.note).slice(0, 1000);
   const addedByName = asText(input.addedByName).slice(0, 160);
   const addedByEmail = asText(input.addedByEmail).slice(0, 240);
@@ -4682,7 +4703,7 @@ export async function reconcileFuelStorageBalance(
 
     if (!storage.balanceNeedsChecking) throw new Error('This tank is not currently flagged for reconciliation.');
     if (storage.capacityLitres !== null && currentLitres > storage.capacityLitres + 0.001) {
-      throw new Error(`Measured litres cannot exceed the fixed tank capacity of ${storage.capacityLitres.toLocaleString('en-ZA')} L.`);
+      throw new FuelFieldError('currentLitres', `Measured litres cannot exceed the fixed tank capacity of ${storage.capacityLitres.toLocaleString('en-ZA')} L.`);
     }
 
     const linkedMissingEventId = storage.balanceCheckSourceEventId || null;
@@ -5488,10 +5509,8 @@ export async function saveFuelSlipTransaction(userId: string, input: SaveFuelSli
       if (!storage) throw new Error('Fuel storage tank not found.');
 
       if (coreComplete && litres !== null) {
-        const storageAfter = roundLitres(storage.currentLitres + litres);
-        if (storage.capacityLitres !== null && storageAfter > storage.capacityLitres + 0.001) {
-          throw new Error(`Storage refill exceeds tank capacity. Capacity is ${storage.capacityLitres.toLocaleString('en-ZA', { maximumFractionDigits: 3 })} L.`);
-        }
+        const overfill = refillCapacityError(storage, litres);
+        if (overfill) throw new FuelFieldError('litres', overfill);
       }
     }
 

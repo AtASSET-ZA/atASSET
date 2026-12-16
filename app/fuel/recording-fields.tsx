@@ -24,17 +24,18 @@ export function FuelLevelFields({ draft, onChange, guide }: {
   </div>;
 }
 
-export function RecordingContext({ draft, onChange, showLocation = true }: {
+export function RecordingContext({ draft, onChange, guide, showLocation = true }: {
+  guide: FuelGuide;
   draft: { note: string; workAreaText: string };
   onChange: (key: 'workAreaText' | 'note', value: string) => void;
   showLocation?: boolean;
 }) {
   return <div className={styles.recordingContext}>
     {showLocation && <label>Location / route / work area
-      <input value={draft.workAreaText} maxLength={180} placeholder="Optional" onChange={e => onChange('workAreaText', e.target.value)} />
+      <input {...guide.field('workAreaText')} value={draft.workAreaText} maxLength={180} placeholder="Optional" onChange={e => onChange('workAreaText', e.target.value)} />
     </label>}
     <label>Notes
-      <textarea value={draft.note} rows={3} maxLength={1000} placeholder="Optional" onChange={e => onChange('note', e.target.value)} />
+      <textarea {...guide.field('note')} value={draft.note} rows={3} maxLength={1000} placeholder="Optional" onChange={e => onChange('note', e.target.value)} />
     </label>
   </div>;
 }

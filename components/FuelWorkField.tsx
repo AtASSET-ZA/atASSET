@@ -8,8 +8,8 @@ import styles from './FuelWorkField.module.css';
 
 export const ActivityFooter = createContext<HTMLDivElement | null>(null);
 
-export default function FuelWorkField({ value, onChange, choices: provided, asset, guidance, invalid = guidance?.['aria-invalid'], autoFocus = false, dropdown = false, guided = false }: {
-  guidance?: ReturnType<FuelGuide['field']>;
+export default function FuelWorkField({ value, onChange, choices: provided, asset, guidance, invalid, autoFocus = false, dropdown = false, guided = false }: {
+  guidance?: FuelGuide;
   asset?: FuelActivityAsset | null; value: string; onChange: (value: string) => void; choices?: FuelWorkChoice[]; invalid?: boolean; autoFocus?: boolean; dropdown?: boolean; guided?: boolean;
 }) {
   const hintId = useId();
@@ -212,9 +212,16 @@ export default function FuelWorkField({ value, onChange, choices: provided, asse
   );
 
   if (guided) {
+    const isManual = entryMode === 'manual';
+    const control = guidance?.field('activityText', '', { choice: !isManual });
+    const activityProps = {
+      ...control,
+      'data-fuel-slip-field': 'activityText',
+      'aria-invalid': invalid ?? control?.['aria-invalid'],
+    };
     const change = <button type="button" className={styles.change} onClick={() => switchMode('saved')}>{pencil}Change</button>;
-    return <div {...guidance} ref={guidedRef} tabIndex={-1} data-fuel-slip-field="activityText" aria-invalid={invalid}
-      className={`${styles.field} ${styles.guidedField} ${guidance?.className ?? ''}`} onKeyDown={event => {
+    return <div {...(!isManual && activityProps)} ref={guidedRef} tabIndex={-1}
+      className={`${styles.field} ${styles.guidedField}`} onKeyDown={event => {
         if (event.key !== 'Escape' || (savedMode && !editing && !deleting && !actionsFor)) return;
         event.stopPropagation();
         if (busy) return;
@@ -229,8 +236,8 @@ export default function FuelWorkField({ value, onChange, choices: provided, asse
         <div role="status"><strong>{value}</strong><span>Activity selected</span></div>
         {change}
       </div>}
-      {entryMode === 'manual' && <div className={styles.activityCard}>
-        <input autoFocus aria-label="Work activity" aria-describedby={guidance?.['aria-describedby']} aria-invalid={invalid} value={value} maxLength={120}
+      {isManual && <div className={styles.activityCard}>
+        <input {...activityProps} autoFocus aria-label="Work activity" value={value} maxLength={120}
           onChange={event => onChange(event.target.value)} placeholder="Describe the activity…" />
         {change}
       </div>}

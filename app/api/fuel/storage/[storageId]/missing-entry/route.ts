@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { listFuelLedger, recordMissingFuelAssetIssue } from '../../../../../../lib/fuel-ledger';
+import { FuelFieldError, listFuelLedger, recordMissingFuelAssetIssue } from '../../../../../../lib/fuel-ledger';
 import {
   assertWorkspaceAssetAccess,
   filterFuelLedgerForWorkspace,
@@ -56,6 +56,9 @@ export async function POST(request: NextRequest, context: RouteContext) {
     );
     return NextResponse.json({ ok: true, ...result, ...ledger, message: 'Missing fuel entry saved' });
   } catch (error) {
-    return NextResponse.json({ ok: false, error: errorMessage(error, 'Failed to save the missing fuel entry.') }, { status: 400 });
+    return NextResponse.json({
+      ok: false, error: errorMessage(error, 'Failed to save the missing fuel entry.'),
+      field: error instanceof FuelFieldError ? error.field : undefined,
+    }, { status: 400 });
   }
 }

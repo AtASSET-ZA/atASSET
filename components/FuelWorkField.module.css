@@ -172,9 +172,8 @@
   border: 1px solid var(--app-line, #87bd9f);
   box-shadow: none;
 }
-.activityCard:has(input:focus) { outline: 2px solid var(--app-accent, #25744e); outline-offset: -2px; }
-.guidedField .activityCard input:focus { outline: none; }
-.guidedField[aria-invalid="true"] .activityCard { border-color: #c23c46; }
+.guidedField .activityCard input:focus { outline: 2px solid var(--app-accent, #25744e); outline-offset: 1px; }
+.guidedField .activityCard input[aria-invalid="true"] { border-color: #c23c46; outline-color: #c23c46; }
 @media (prefers-reduced-motion: no-preference) {
   .guidedField > div { animation: activityFade 160ms ease-out; }
 }
@@ -184,4 +183,11 @@
   :global(:where(html:not(:has([data-website-canvas])))) .change { padding: .5rem; }
   :global(:where(html:not(:has([data-website-canvas])))) .change svg { display: none; }
   :global(:where(html:not(:has([data-website-canvas])))) .guidedField .panel .toolbar { flex-wrap: wrap; }
+}
+
+@container fuelEntry (max-width: 35rem) {
+  .guidedField .panel .toolbar { flex-wrap: wrap; gap: .45rem; }
+  .guidedField .activityCard { gap: .6rem; padding: .65rem; flex-wrap: wrap; }
+  .guidedField .activityCard input { flex-basis: 100%; }
+  .manualAction { width: 100%; }
 }

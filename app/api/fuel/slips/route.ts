@@ -1,7 +1,7 @@
 import { teamWriteGuard } from '../../../../lib/team-write-guard';
 import { assertTeamFuelTarget } from '../../../../lib/owner-workspace-access';
 import { NextResponse } from 'next/server';
-import { listFuelLedger, saveFuelSlipTransaction } from '../../../../lib/fuel-ledger';
+import { FuelFieldError, listFuelLedger, saveFuelSlipTransaction } from '../../../../lib/fuel-ledger';
 import {
   assertWorkspaceAssetAccess,
   filterFuelLedgerForWorkspace,
@@ -56,7 +56,7 @@ export async function POST(request: Request) {
   } catch (error) {
     console.error('atASSET fuel slip save failed.', error);
     return NextResponse.json(
-      { ok: false, error: error instanceof Error ? error.message : 'The fuel slip could not be saved.' },
+      { ok: false, field: error instanceof FuelFieldError ? error.field : undefined, error: error instanceof Error ? error.message : 'The fuel slip could not be saved.' },
       { status: 400 },
     );
   }

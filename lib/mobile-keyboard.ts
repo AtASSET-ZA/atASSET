@@ -15,7 +15,10 @@ function revealField(field: HTMLElement, viewport: VisualViewport, scale: number
       const target = group && group.height <= bottom - top ? group : input;
       if (bottom > top && (target.top < top || target.bottom > bottom)) {
         const delta = target.height > bottom - top ? target.top - top : (target.top + target.bottom - top - bottom) / 2;
-        node.scrollTop += delta / (page ? 1 : scale);
+        // Compact fuel dialogs can be independently scaled inside the website canvas.
+        const localScale = node.closest('[data-fuel-recording]') && node.offsetWidth && rect.width
+          ? rect.width / node.offsetWidth : scale;
+        node.scrollTop += delta / (page ? 1 : localScale);
       }
     }
     if (style.position === 'fixed') break;

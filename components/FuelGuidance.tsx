@@ -1,55 +1,101 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import styles from './FuelGuidance.module.css';
 
 export type FuelErrors = Record<string, string | undefined>;
 export type FuelGuide = ReturnType<typeof useFuelGuidance>;
+type Prompts = Record<string, boolean>;
 export const fuelNext = styles.next;
 
-// Supply errors in screen order. The same rules guide entry and guard navigation.
-export function useFuelGuidance(errors: FuelErrors, review = false) {
+// Prompts follow the order of the visible inputs. Only errors block continuation.
+export function useFuelGuidance(errors: FuelErrors, review = false, prompts: Prompts = {}) {
   const prefix = useId();
   const [attempted, setAttempted] = useState(false);
-  const first = Object.keys(errors).find(key => errors[key]);
-  const visible = attempted || review;
+  const [through, setThrough] = useState(-1);
+  const [typing, setTyping] = useState(false);
+  const [rejection, setRejection] = useState<{ key: string; message: string } | null>(null);
+  const idle = useRef<ReturnType<typeof setTimeout>>();
+  useEffect(() => () => clearTimeout(idle.current), []);
 
-  function field(key: string, base = '') {
-    const invalid = visible && !!errors[key];
-    const cue = invalid ? styles.invalid : key === first ? styles.next : '';
+  const issues = rejection ? { ...errors, [rejection.key]: rejection.message } : errors;
+  const first = Object.keys(issues).find(key => issues[key]);
+  const visible = attempted || review;
+  const order = Object.keys(prompts);
+  const next = visible && first ? first : order.find((key, index) =>
+    issues[key] || (index > through && prompts[key])) ?? first;
+
+  function finishTyping() {
+    clearTimeout(idle.current);
+    setTyping(false);
+  }
+
+  function reset() {
+    finishTyping();
+    setThrough(-1);
+    setAttempted(false);
+    setRejection(null);
+  }
+
+  function clearRejection(...keys: string[]) {
+    setRejection(current => current && keys.includes(current.key) ? null : current);
+  }
+
+  function field(key: string, base = '', { choice = false } = {}) {
+    const invalid = visible && !!issues[key];
+    const index = order.indexOf(key);
+    const cue = choice ? '' : invalid ? styles.invalid : !typing && key === next ? styles.next : '';
     return {
-      className: [base, cue].filter(Boolean).join(' ') || undefined,
+      className: [base, cue, !choice && invalid && !typing && key === first && styles.attention].filter(Boolean).join(' ') || undefined,
       'data-fuel-control': prefix + key,
       'aria-invalid': invalid || undefined,
       'aria-describedby': invalid ? prefix + key + '-error' : undefined,
+      onFocusCapture: () => {
+        if (index > 0) setThrough(current => Math.max(current, index - 1));
+      },
+      onInput: (event: React.FormEvent<HTMLElement>) => {
+        if (rejection?.key === key) setRejection(null);
+        if (choice || !event.currentTarget.matches('input:not([type=radio], [type=checkbox], [type=file]), textarea')) return;
+        // A first digit can make a value valid while the user is still typing.
+        clearTimeout(idle.current);
+        setTyping(true);
+        idle.current = setTimeout(() => setTyping(false), 1100);
+      },
+      onBlurCapture: () => {
+        finishTyping();
+        if (index >= 0) setThrough(current => Math.max(current, index));
+      },
     };
   }
 
   function hint(key: string) {
-    return visible && errors[key]
-      ? <small className={styles.hint} id={prefix + key + '-error'} role="alert">{errors[key]}</small>
+    return visible && issues[key]
+      ? <small className={styles.hint} id={prefix + key + '-error'} role="alert">{issues[key]}</small>
       : null;
   }
 
-  function reject(key: string) {
+  function reject(key: string, message?: string) {
+    finishTyping();
     setAttempted(true);
+    if (message) setRejection({ key, message });
     // Wait for a returned step or a newly rendered error to be in the dialog.
     requestAnimationFrame(() => {
-      const field = document.querySelector<HTMLElement>(`[data-fuel-control="${prefix + key}"]`);
-      if (!field) return;
-      const control = field.matches('input, button, select, textarea') ? field
-        : field.querySelector<HTMLElement>('input:not([type=file], :disabled)')
-          ?? (field.hasAttribute('tabindex') ? field : field.querySelector<HTMLElement>('button:not(:disabled)'));
+      const target = document.querySelector<HTMLElement>(`[data-fuel-control="${prefix + key}"]`);
+      if (!target) return;
+      const control = target.matches('input, button, select, textarea') ? target
+        : target.querySelector<HTMLElement>('input:not([type=file], :disabled)')
+          ?? (target.hasAttribute('tabindex') ? target : target.querySelector<HTMLElement>('button:not(:disabled)'));
       control?.focus({ preventScroll: true });
-      field.scrollIntoView({ block: 'nearest' });
+      // Keep a wrapping field's label and error visible together on narrow screens.
+      (target.closest('label') ?? target).scrollIntoView({ block: 'nearest' });
     });
   }
 
   function validate() {
     if (first) { reject(first); return false; }
-    setAttempted(false);
+    reset();
     return true;
   }
 
-  return { field, hint, validate, reject, reset: () => setAttempted(false), action: first ? '' : fuelNext };
+  return { field, hint, validate, reject, reset, clearRejection, action: typing || next ? '' : fuelNext };
 }

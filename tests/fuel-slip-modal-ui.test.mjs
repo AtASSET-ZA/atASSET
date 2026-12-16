@@ -600,6 +600,8 @@ test('tank guidance covers only the visible fields and validates before saving',
   const fields = (...args) => Object.keys(validate(...args));
   assert.deepEqual(fields({ ...tank, name: '  ', capacityLitres: 'a', reorderLevelLitres: '-1' }, true, false, null, ''), ['name', 'capacityLitres', 'reorderLevelLitres']);
   assert.deepEqual(fields({ ...tank, pin: '' }, true, false, null, ''), []);
+  assert.deepEqual(fields({ ...tank, reorderLevelLitres: '101' }, true, false, null, ''), ['reorderLevelLitres']);
+  assert.deepEqual(fields({ ...tank, reorderLevelLitres: '100' }, false, false, null, ''), []);
   assert.deepEqual(fields({ ...tank, pin: 'xyz', currentLitres: '110' }, true, true, null, ''), ['reading', 'pin', 'confirmPin']);
   assert.deepEqual(fields(tank, true, true, null, '1234'), ['confirmPin']);
   assert.deepEqual(fields(tank, true, true, null, '0123'), []);
@@ -627,23 +629,37 @@ test('past use requires an explicit balance decision and accepts zero meter read
 
 test('guidance moves from the first missing field to the action and clears errors as fields are fixed', () => {
   const source = read('components/FuelGuidance.tsx');
-  let attempted = false;
   let focused = '';
+  let index = 0;
+  const state = [];
+  const idle = {};
+  let pending;
   const context = {
     exports: {},
     require(name) {
-      if (name === 'react') return { useId: () => 'entry-', useState: () => [attempted, value => { attempted = value; }] };
+      if (name === 'react') return {
+        useId: () => 'entry-',
+        useRef: () => idle,
+        useEffect() {},
+        useState(initial) {
+          const key = index++;
+          if (!(key in state)) state[key] = initial;
+          return [state[key], value => { state[key] = typeof value === 'function' ? value(state[key]) : value; }];
+        },
+      };
       if (name === 'react/jsx-runtime') return { jsx: (tag, props) => ({ tag, ...props }) };
-      if (name === './FuelGuidance.module.css') return { default: { next: 'next', invalid: 'invalid', hint: 'hint' } };
+      if (name === './FuelGuidance.module.css') return { default: { next: 'next', invalid: 'invalid', attention: 'pulse', hint: 'hint' } };
       throw new Error(name);
     },
+    setTimeout(run) { pending = run; return 1; },
+    clearTimeout() { pending = undefined; },
     requestAnimationFrame: run => run(),
-    document: { querySelector: selector => ({ matches: () => true, focus: () => { focused = selector; }, scrollIntoView() {} }) },
+    document: { querySelector: selector => ({ matches: () => true, closest: () => null, focus: () => { focused = selector; }, scrollIntoView() {} }) },
   };
   vm.runInNewContext(ts.transpileModule(source, { fileName: 'FuelGuidance.tsx', compilerOptions: {
     jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS,
   } }).outputText, context);
-  const guide = context.exports.useFuelGuidance;
+  const guide = (...args) => { index = 0; return context.exports.useFuelGuidance(...args); };
   const missing = { litres: 'Enter litres.', pin: 'Enter a PIN.' };
   const initial = guide(missing);
   assert.equal(initial.field('litres').className, 'next');
@@ -654,15 +670,72 @@ test('guidance moves from the first missing field to the action and clears error
   assert.equal(focused, '[data-fuel-control="entry-litres"]');
   const failed = guide(missing);
   for (const key of Object.keys(missing)) {
-    assert.equal(failed.field(key).className, 'invalid');
+    assert.equal(failed.field(key).className, key === 'litres' ? 'invalid pulse' : 'invalid');
     assert.equal(failed.field(key)['aria-invalid'], true);
     assert.equal(failed.field(key)['aria-describedby'], failed.hint(key).id);
     assert.equal(failed.hint(key).children, missing[key]);
   }
   const corrected = guide({ pin: missing.pin });
   assert.equal(corrected.hint('litres'), null);
-  assert.equal(corrected.field('pin').className, 'invalid');
+  assert.equal(corrected.field('pin').className, 'invalid pulse');
   assert.equal(guide({}).action, 'next');
   assert.equal(guide({}).validate(), true);
   assert.equal(guide({ pin: missing.pin }).field('pin').className, 'next');
+
+  const purchase = { supplierName: true, documentDate: true, litres: true };
+  const blank = guide(missing, false, purchase);
+  assert.equal(blank.field('supplierName').className, 'next');
+  assert.equal(blank.field('litres').className, undefined);
+  blank.field('supplierName').onBlurCapture();
+  assert.equal(guide(missing, false, purchase).field('documentDate').className, 'next');
+  guide({}).reset();
+  const amount = guide({ totalAmount: 'Enter a price or total.' }, false, { pricePerLitre: true, totalAmount: true });
+  assert.equal(amount.field('pricePerLitre').className, 'next');
+  amount.field('pricePerLitre').onInput({currentTarget:{matches:()=>true}});
+  assert.equal(guide({}).action, '');
+  pending();
+  assert.equal(guide({}).action, 'next');
+  assert.equal(guide({}, false, { supplierName: true }).validate(), true, 'prompts do not make optional fields mandatory');
+
+  const contextFields = { workAreaText: true, note: false };
+  const note = guide({}, false, contextFields).field('note');
+  note.onFocusCapture();
+  note.onInput({ currentTarget: { matches: () => true } });
+  assert.equal(guide({}, false, contextFields).action, '');
+  pending();
+  assert.equal(guide({}, false, contextFields).action, 'next', 'typing notes skips previous optional prompts');
+  guide({}).reset();
+
+  const choice = guide({ treatment: 'Choose a balance action.' });
+  assert.equal(choice.field('treatment', '', { choice: true }).className, undefined);
+  assert.equal(choice.validate(), false);
+  const invalidChoice = guide({ treatment: 'Choose a balance action.' });
+  assert.equal(invalidChoice.field('treatment', '', { choice: true }).className, undefined);
+  assert.equal(invalidChoice.hint('treatment').children, 'Choose a balance action.');
+  invalidChoice.reset();
+
+  guide({}).reject('litres', 'Only 10 L will fit.');
+  assert.equal(guide({}).hint('litres').children, 'Only 10 L will fit.');
+  assert.equal(guide({}).action, '');
+  guide({}).clearRejection('litres');
+  assert.equal(guide({}).hint('litres'), null);
+});
+
+test('a tank refill counts only the amount added by this slip correction', () => {
+  const tank = { capacityLitres: 1000, currentLitres: 200 };
+  assert.equal(recording.refillCapacityError(tank, 800), undefined);
+  assert.match(recording.refillCapacityError(tank, 850), /800 L/);
+  assert.equal(recording.refillCapacityError(tank, 850, 50), undefined);
+  assert.match(recording.refillCapacityError(tank, 1001, 300), /will fit/);
+  assert.equal(recording.refillCapacityError({ ...tank, capacityLitres: null }, 2000), undefined);
+  assert.equal(recording.refillCapacityError({capacityLitres: 0.3, currentLitres: 0.2}, 0.1), undefined);
+  assert.match(recording.refillCapacityError({capacityLitres: 0.3, currentLitres: 0.2}, 0.101), /will fit/);
+});
+
+test('fuel guidance is attached to the next input and never to whole pickers or Skip', () => {
+  assert.match(client, /<input .*slipGuide.field\('supplierName'\).*placeholder="Supplier name"/);
+  assert.match(client, /browseProps=\{slipGuide.field\('file'\)\}/);
+  assert.match(client, /optionalPageEmpty .*\? '' : slipGuide.action/);
+  assert.doesNotMatch(client + storage, /(?:choicesClassName|listClassName|nextClassName)=\{fuelNext|Grid\} .*fuelNext|assetList\} .*fuelNext/);
+  assert.match(storage, /skip \? '' : guide.action/);
 });

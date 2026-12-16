@@ -86,6 +86,19 @@ test('paste and CSV mapping preserve identifiers and reject duplicate fields, ex
     ['c', 'd'],
   ]);
 });
+test('pasting into existing costs keeps blank rows and decimal commas aligned', () => {
+  const cells = workbook.parseRange('115,50\r\n\r\n230,00\r\n');
+  assert.deepEqual(workbook.convert(cells, ['totalIncVat']), [
+    { totalIncVat: '115,50' },
+    { totalIncVat: '' },
+    { totalIncVat: '230,00' },
+  ]);
+  assert.deepEqual(workbook.parseRange('001\tWorkshop\n\t\n002\tParts'), [
+    ['001', 'Workshop'], ['', ''], ['002', 'Parts'],
+  ]);
+  assert.equal(workbook.hasHeadings(['001', 'Parts', 'INV-1', '13/11/2026', 'Repairs']), false);
+  assert.equal(workbook.hasHeadings(['Asset', 'Supplier', 'Custom']), true);
+});
 test('generated Excel template round trips with dates, text IDs and hidden category list', async () => {
   let url;
   const original = global.document,

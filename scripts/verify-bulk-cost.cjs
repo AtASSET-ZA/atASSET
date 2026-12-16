@@ -114,8 +114,9 @@ export default function Page(){return <Client showAppHeader={false}/>}`,
         timeout: 150000,
       });
       await page.evaluate(() =>
-        [...document.querySelectorAll('[data-mobile-landscape-entry] button')].at(-1)?.click(),
+        document.querySelector('[data-mobile-landscape-entry] [data-modal-close]')?.click(),
       );
+      await page.waitForSelector('[data-mobile-landscape-entry]', { hidden: true });
       await click('Add Cost');
       await page.waitForSelector('[data-bulk-choices]');
       const cols = await page.$$eval(
@@ -162,6 +163,7 @@ export default function Page(){return <Client showAppHeader={false}/>}`,
       await page.focus('textarea[aria-label="Paste spreadsheet cells"]');
       await page.keyboard.sendCharacter(data);
       await click('Check columns');
+      assert.equal(await page.$('[aria-label=Worksheet]'), null);
       await click('Edit sheet');
       await fits();
       await page.waitForSelector('[data-match=many]');
@@ -169,6 +171,7 @@ export default function Page(){return <Client showAppHeader={false}/>}`,
       await page.click('[aria-label="Include row 2"]');
       await click('Review costs');
       await fits();
+      assert.equal(await page.$('[aria-label="Invoice number row 1"]'), null);
       await click('Import 1 cost');
       await page.waitForFunction(() => !document.querySelector('#bulk-title'));
       assert.equal(writes.length, 1);
@@ -184,10 +187,12 @@ export default function Page(){return <Client showAppHeader={false}/>}`,
         'Asset,Supplier,Date,Category,Total,VAT\nTEST-001,Workshop,13/11/2026,Repairs,115,15',
       );
       await (await page.waitForSelector('[aria-label="Upload cost file"]')).uploadFile(file);
+      assert.equal(await page.$('[aria-label=Worksheet]'), null);
       await click('Edit sheet');
       await fits();
       await click('Review costs');
       await fits();
+      assert.equal(await page.$('[aria-label="Invoice number row 1"]'), null);
       await click('Import 1 cost');
       await page.waitForFunction(() => !document.querySelector('#bulk-title'));
       assert.equal(writes.length, 2);

@@ -18,7 +18,7 @@ import {
   type SheetAsset,
 } from '../../lib/cost-sheet';
 import { costCategories } from '../../lib/cost-categories';
-import { convert, downloadTemplate, parseText, readFile, type Sheet } from './cost-workbook';
+import { convert, downloadTemplate, hasHeadings, parseRange, parseText, readFile, type Sheet } from './cost-workbook';
 import register from '../asset-register/page.module.css';
 import parts from '../dealer/parts/parts.module.css';
 import css from '../../components/asset-register/AssetSheetDialog.module.css';
@@ -67,6 +67,7 @@ export default function BulkCosts({ load, save, onBack, onClose }: Props) {
   const [mapping, setMapping] = useState<(Key | '')[]>([]);
   const [rows, setRows] = useState<Row[]>([{}]);
   const [page, setPage] = useState(0);
+  const [reviewColumns, setReviewColumns] = useState(columns);
   const [confirmed, setConfirmed] = useState(false);
   const [discard, setDiscard] = useState<'exit' | 'back'>();
   const request = useRef('');
@@ -76,6 +77,7 @@ export default function BulkCosts({ load, save, onBack, onClose }: Props) {
   const sheet = sheets[sheetIndex];
   const editing = stage === 'edit' || stage === 'review';
   const review = stage === 'review';
+  const visibleColumns = review ? reviewColumns : columns;
   const dirty = !!(sheets.length || text.trim() || rows.some((row) => columns.some((k) => row[k]?.trim())));
   useEffect(() => {
     let cancelled = false;
@@ -126,7 +128,7 @@ export default function BulkCosts({ load, save, onBack, onClose }: Props) {
     for (const { data } of included) {
       const other = key === 'vatAmount' ? data.subtotalExVat : data.vatAmount;
       const n = data[key] ?? (other === null ? null : Math.max(0, data.totalIncVat - other));
-      if (n === null || !Number.isFinite(n)) return 'Incomplete';
+      if (n === null || !Number.isFinite(n)) return '—';
       cents += Math.round(n * 100);
     }
     return money.format(cents / 100);
@@ -176,7 +178,7 @@ export default function BulkCosts({ load, save, onBack, onClose }: Props) {
     const cells = list[index]?.rows ?? [];
     const width = cells.reduce((max, r) => Math.max(max, r.length), 0);
     if (!width || width > 100) throw Error('Choose a populated worksheet with up to 100 columns.');
-    const header = hasHeaders ?? cells[0].filter((v) => heading(v)).length >= 2;
+    const header = hasHeaders ?? hasHeadings(cells[0]);
     setHeaders(header);
     setSheets(list);
     setSheetIndex(index);
@@ -202,16 +204,19 @@ export default function BulkCosts({ load, save, onBack, onClose }: Props) {
     if (!/[\t\r\n]/.test(raw)) return;
     event.preventDefault();
     void run(() => {
-      const cells = parseText(raw);
+      const cells = parseRange(raw);
       const heads = cells[0].map(heading);
-      const named = heads.filter(Boolean).length >= 2;
+      const named = hasHeadings(cells[0]);
       if (named && heads.some((h, j) => !h && cells.some((r) => r[j]?.trim())))
         throw Error('Use Import file → Paste cells to match unknown headings.');
+      if (review && named && heads.some((h) => h && !visibleColumns.includes(h)))
+        throw Error('Go back to the full sheet to paste additional columns.');
+      const start = visibleColumns.indexOf(key);
       const values = convert(
         named ? cells.slice(1) : cells,
         named
           ? heads
-          : columns.slice(columns.indexOf(key), columns.indexOf(key) + Math.max(...cells.map((r) => r.length))),
+          : visibleColumns.slice(start, start + Math.max(...cells.map((r) => r.length))),
       );
       if (i + values.length > maxCosts) throw Error('Use up to ' + maxCosts + ' costs per import.');
       const next = rows.slice();
@@ -230,6 +235,14 @@ export default function BulkCosts({ load, save, onBack, onClose }: Props) {
     if (first) setPage(Math.floor(first.i / pageSize));
     if (!guide.validate()) return;
     if (!review) {
+      // Keep the layout stable while the owner edits the reviewed values.
+      setReviewColumns([
+        'asset',
+        'totalIncVat',
+        ...columns.filter((k) =>
+          k !== 'asset' && k !== 'totalIncVat' && (required.includes(k) || rows.some((r) => r[k]?.trim())),
+        ),
+      ]);
       go('review');
       return;
     }
@@ -299,7 +312,7 @@ export default function BulkCosts({ load, save, onBack, onClose }: Props) {
                 : stage === 'edit'
                   ? 'Enter one cost per row. Fields marked * are required.'
                   : review
-                    ? 'Check the included costs before saving.'
+                    ? 'Check the assets and amounts before importing.'
                     : stage === 'map'
                       ? 'Choose where each column belongs. Skipped columns will be ignored.'
                       : 'Upload a spreadsheet or paste your costs.'}
@@ -323,8 +336,9 @@ export default function BulkCosts({ load, save, onBack, onClose }: Props) {
             {editing && (
               <div className={styles.toolbar}>
                 <span>
-                  {included.length - attention} ready · {attention} need attention ·{' '}
-                  {rows.length - included.length} excluded
+                  {included.length - attention} ready
+                  {attention > 0 && <> · {attention} need attention</>}
+                  {rows.length > included.length && <> · {rows.length - included.length} excluded</>}
                 </span>
                 {review ? (
                   <>
@@ -458,20 +472,22 @@ export default function BulkCosts({ load, save, onBack, onClose }: Props) {
                 {stage === 'map' && sheet && (
                   <>
                     <div className={styles.toolbar}>
-                      <select
-                        aria-label="Worksheet"
-                        value={sheetIndex}
-                        onChange={(e) => {
-                          const n = Number(e.target.value);
-                          void run(() => chooseSheet(sheets, n));
-                        }}
-                      >
-                        {sheets.map((s, i) => (
-                          <option key={i} value={i}>
-                            {s.name}
-                          </option>
-                        ))}
-                      </select>
+                      {sheets.length > 1 && (
+                        <select
+                          aria-label="Worksheet"
+                          value={sheetIndex}
+                          onChange={(e) => {
+                            const n = Number(e.target.value);
+                            void run(() => chooseSheet(sheets, n));
+                          }}
+                        >
+                          {sheets.map((s, i) => (
+                            <option key={i} value={i}>
+                              {s.name}
+                            </option>
+                          ))}
+                        </select>
+                      )}
                       <label>
                         <input
                           type="checkbox"
@@ -507,12 +523,12 @@ export default function BulkCosts({ load, save, onBack, onClose }: Props) {
                   </>
                 )}
                 {editing && (
-                  <table className={styles.grid}>
+                  <table className={styles.grid} data-review={review || undefined}>
                     <thead>
                       <tr>
                         <th>Include</th>
-                        {columns.map((k) => (
-                          <th key={k}>{fieldName(k)}</th>
+                        {visibleColumns.map((k) => (
+                          <th key={k}>{review && k === 'asset' ? 'Asset *' : fieldName(k)}</th>
                         ))}
                       </tr>
                     </thead>
@@ -538,7 +554,7 @@ export default function BulkCosts({ load, save, onBack, onClose }: Props) {
                               </button>
                             )}
                           </td>
-                          {columns.map((k) => {
+                          {visibleColumns.map((k) => {
                             const value = row[k] ?? '';
                             const props = {
                               ...guide.field(i + k),
@@ -600,17 +616,13 @@ export default function BulkCosts({ load, save, onBack, onClose }: Props) {
                                         </option>
                                       ))}
                                     </select>
-                                    <small
-                                      data-match={
-                                        asset ? 'yes' : errors.asset?.startsWith('Review') ? 'many' : 'no'
-                                      }
-                                    >
-                                      {asset
-                                        ? '✓ Matched · ' + asset.usageMetric
-                                        : value
-                                          ? errors.asset
-                                          : 'Enter an identifier or choose an asset'}
-                                    </small>
+                                    {asset ? (
+                                      <small data-match="yes">✓ Matched · {asset.usageMetric}</small>
+                                    ) : value && !props['aria-invalid'] ? (
+                                      <small data-match={errors.asset?.startsWith('Review') ? 'many' : 'no'}>
+                                        {errors.asset}
+                                      </small>
+                                    ) : null}
                                   </>
                                 )}
                                 {k === 'usageReading' && asset && (
@@ -623,7 +635,7 @@ export default function BulkCosts({ load, save, onBack, onClose }: Props) {
                         </tr>
                         {!row.excluded && notes.length > 0 && (
                           <tr>
-                            <td colSpan={columns.length + 1}>
+                            <td colSpan={visibleColumns.length + 1}>
                               <div className={styles.warning}>
                                 Row {i + 1} · {notes.join(' ')}
                               </div>
@@ -657,7 +669,7 @@ export default function BulkCosts({ load, save, onBack, onClose }: Props) {
             )}
             <footer className={parts.entryFooter}>
               <button disabled={busy} onClick={() => leave('back')}>
-                Back
+                {review ? 'Edit full sheet' : 'Back'}
               </button>
               {(stage === 'choose' || stage === 'file') && (
                 <button className={css.template} disabled={busy} onClick={() => void run(downloadTemplate)}>

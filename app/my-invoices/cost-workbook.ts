@@ -1,5 +1,5 @@
 import { costCategories } from '../../lib/cost-categories';
-import { columns, labels, maxCosts, required, type Key, type Row } from '../../lib/cost-sheet';
+import { amount, columns, heading, labels, maxCosts, required, type Key, type Row } from '../../lib/cost-sheet';
 import { MAX_PARTS_CSV_BYTES, readPartsCsv } from '../../lib/parts-network-csv';
 import { readPartsExcel } from '../../lib/parts-network-excel';
 
@@ -7,6 +7,20 @@ export type Sheet = { name: string; rows: string[][] };
 export function parseText(text: string) {
   if (!text.trim()) throw Error('Paste at least one cost.');
   return readPartsCsv(text, text.includes('\t') ? { delimiter: '\t' } : {});
+}
+// A pasted range overlays existing rows. Keep blank cells in place and
+// treat a column of decimal-comma amounts as one field per line.
+export function parseRange(text: string) {
+  const numeric = text.split(/\r?\n/).every((v) => !Number.isNaN(amount(v)));
+  return readPartsCsv(text, {
+    preserveEmptyRows: true,
+    delimiter: text.includes('\t') || numeric ? '\t' : undefined,
+  });
+}
+export function hasHeadings(row: string[]) {
+  // A supplier and category can themselves be aliases, e.g. Parts and Repairs.
+  const fields = row.map(heading).filter(Boolean);
+  return fields.length >= 2 && fields.length > row.filter(Boolean).length / 2;
 }
 export async function readFile(file: File): Promise<Sheet[]> {
   if (/\.xlsx$/i.test(file.name) && file.size <= 5000000)

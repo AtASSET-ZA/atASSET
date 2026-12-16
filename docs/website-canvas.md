@@ -68,3 +68,11 @@ These engine/feature tests do not certify every branded browser, old browser ver
 ## Admin workspace
 
 All Admin routes use the shared 1440-pixel canvas and Page size dialog. The toolbar is attached to the workspace header through `data-admin-zoom-host`. Admin geometry is held at the 1440-pixel composition; native responsive fallbacks remain scoped outside the canvas. The sidebar follows the visible viewport height and canvas origin. Account picker portals use logical canvas coordinates and respond to zoom changes. `ADMIN_CANONICAL_QA=1 node scripts/verify-admin-review.cjs` checks the real Admin components with synthetic data across screen sizes, plus the shared zoom dialog and recovery controls.
+
+## Phone interaction checks
+
+Normal browser pinch remains native. In document fullscreen on phones, a two-finger gesture uses the same 15–200% preference as Page size. The focal point follows the fingertips within the scrollable range. Pinching close to fit restores Auto. Maps, embedded media and controls marked `data-native-gestures` retain their own handling. The dedicated mobile routes keep their native viewport.
+
+The keyboard has a separate visible area. On phones the pre-edit layout height remains the basis for dialog sizing and pagination. Editable controls grow in place, keeping their original DOM nodes. A first tap on the active keyboard backdrop hides the keyboard. The close button and form actions remain available. Phone dialogs use a stable dim layer and keep scroll positions in memory during a continuous dialog sequence.
+
+Run `node scripts/verify-website-mobile-sizing.cjs` for Chromium multi-touch in actual fullscreen with emulated device rotation, modal panning, field focus, Back navigation and keyboard sizing. Run `node --test tests/site-keyboard-navigation.test.cjs` for keyboard actions and fuel entry. The browser rotation suite also checks focus and simulated keyboard resizing in the full site shell. Physical device tests are still valuable, especially for OS-level keyboard behaviour.

@@ -2,7 +2,7 @@
 
 import Image from 'next/image';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import { usePathname } from 'next/navigation';
 import {
   WEBSITE_DESIGN_WIDTH, WEBSITE_DESIGN_HEIGHT, WEBSITE_MIN_MANUAL_SCALE,
@@ -12,6 +12,7 @@ import {
   type WebsitePreference,
 } from '../lib/website-canvas';
 import { listenToMediaQuery, observePhoneGeometry, phoneNeedsLandscape } from '../lib/website-phone';
+import { installFullscreenPinch } from '../lib/fullscreen-pinch';
 import styles from './SiteWorkspaceZoom.module.css';
 import { WebsiteCanvasContext } from './WebsitePortal';
 import { AppViewportBackground } from './AppPatternBackground';
@@ -30,7 +31,10 @@ function availableUnzoomedWidth(coarsePointer: boolean): number {
 function syncOverlayWidth(overlay: HTMLElement) {
   const style = getComputedStyle(overlay);
   const padding = (Number.parseFloat(style.paddingLeft) || 0) + (Number.parseFloat(style.paddingRight) || 0);
-  overlay.style.setProperty('--website-dialog-reference-width', `${WEBSITE_DESIGN_WIDTH - padding}px`);
+  const width = `${WEBSITE_DESIGN_WIDTH - padding}px`;
+  if (overlay.style.getPropertyValue('--website-dialog-reference-width') !== width) {
+    overlay.style.setProperty('--website-dialog-reference-width', width);
+  }
 }
 
 export default function SiteWorkspaceZoom({ children, footer, operational }: {
@@ -40,6 +44,7 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
 }) {
   const pathname = usePathname() || '/';
   const native = isNativeWorkspace(pathname);
+  const rotatedHere = useRef(false);
   const canvasRef = useRef<HTMLDivElement>(null);
   const [showPinchGuide, setShowPinchGuide] = useState(false);
   const pinchSeen = useRef(false);
@@ -60,12 +65,34 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
   const scale = preference.mode === 'manual' ? preference.scale : automaticScale;
 
   useLayoutEffect(() => {
+    if (native) {
+      // Dedicated mobile routes use browser magnification and no website canvas.
+      if (rotatedHere.current && document.fullscreenElement === document.documentElement) {
+        void document.exitFullscreen().catch(() => {});
+      }
+      rotatedHere.current = false;
+      return;
+    }
+    if (!canvasRef.current) return;
+    return installFullscreenPinch(canvasRef.current, next => {
+      // Commit once per animation frame before measuring the new focal point.
+      flushSync(() => setPreference(next));
+    });
+  }, [native]);
+
+  useLayoutEffect(() => {
     if (native) return;
     // Manual adjustments last only for this visit; never restore a stale device size.
     setPreference({ mode: 'auto' });
     try { localStorage.removeItem(WEBSITE_PREFERENCE_KEY); } catch { /* Storage is optional. */ }
     const coarsePointer = window.matchMedia('(hover: none) and (pointer: coarse)');
-    const syncAutomaticScale = () => setAutomaticScale(calculateWebsiteScale(availableUnzoomedWidth(coarsePointer.matches)));
+    let lastWidth = 0;
+    const syncAutomaticScale = () => {
+      const width = availableUnzoomedWidth(coarsePointer.matches);
+      if (width <= 1 || width === lastWidth) return;
+      lastWidth = width;
+      setAutomaticScale(calculateWebsiteScale(width));
+    };
     const resetForVisit = () => {
       setPreference({ mode: 'auto' });
       setShowZoom(false);
@@ -97,6 +124,7 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
 
     const coarsePointer = window.matchMedia('(any-pointer: coarse)');
     const syncLandscapeEntry = () => {
+      if (document.documentElement.hasAttribute('data-phone-editing')) return;
       const prompt = !landscapeBypassRef.current && phoneNeedsLandscape(coarsePointer);
       setShowLandscapeEntry(prompt);
       if (prompt) {
@@ -170,24 +198,35 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
       const canvas = canvasRef.current;
       if (canvas) canvas.style.setProperty('--website-canvas-left', `${canvas.getBoundingClientRect().left / scale}px`);
     };
+    let previousHeight = 0, previousWidth = 0;
     const syncViewport = () => {
-      const height = websiteLayoutHeight();
+      const height = Math.round(websiteLayoutHeight());
+      const width = document.documentElement.getBoundingClientRect().width;
+      if (height < 1 || width < 1 || (previousHeight === height && previousWidth === width)) return;
+      previousHeight = height;
       canvasRef.current?.style.setProperty('--website-visible-height', `${height / scale}px`);
-      canvasRef.current?.style.setProperty('--website-visible-width', `${document.documentElement.getBoundingClientRect().width / scale}px`);
+      // A zoomed editor should grow with its contents. Pan the enclosing
+      // overlay instead of shrinking its body between the title and actions.
+      canvasRef.current?.style.setProperty('--website-dialog-rest-height', `${height / Math.min(scale, automaticScale)}px`);
+      canvasRef.current?.style.setProperty('--website-visible-width', `${width / scale}px`);
       syncCanvasOrigin();
-      syncOverlayWidths();
+      // Overlay padding is in logical pixels and only changes with layout width.
+      if (previousWidth && previousWidth !== width) syncOverlayWidths();
+      previousWidth = width;
       window.dispatchEvent(new Event('aim4price:canvas-geometry'));
     };
     syncViewport();
+    window.addEventListener('aim4price:keyboard-settled', syncViewport);
     window.addEventListener('resize', syncViewport);
     window.addEventListener('scroll', syncCanvasOrigin, { passive: true });
     window.visualViewport?.addEventListener('resize', syncViewport);
     return () => {
+      window.removeEventListener('aim4price:keyboard-settled', syncViewport);
       window.removeEventListener('resize', syncViewport);
       window.removeEventListener('scroll', syncCanvasOrigin);
       window.visualViewport?.removeEventListener('resize', syncViewport);
     };
-  }, [native, scale, syncOverlayWidths]);
+  }, [native, scale, automaticScale, syncOverlayWidths]);
 
   useLayoutEffect(() => {
     setControlHost(null);
@@ -251,6 +290,7 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
       if (!document.fullscreenElement) {
         await root.requestFullscreen();
         enteredFullscreen = true;
+        rotatedHere.current = true;
       }
       if (dialog === landscapeDialogRef.current) {
         await orientation.lock('landscape');
@@ -379,6 +419,8 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
     <div className={styles.viewport} data-website-viewport>
       <AppViewportBackground />
       <div ref={canvasRef} className={styles.canvas} style={canvasStyle}
+        data-phone-initial={!loaded ? '' : undefined}
+        data-magnified={scale > automaticScale + .001 ? '' : undefined}
         data-website-canvas data-website-scale={scale}>
         {children}
         {operational}

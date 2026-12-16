@@ -15,6 +15,7 @@ export default function ManualCostAttachment({ fileName, disabled, onFile, onRem
   return (
     <div className={styles.section}>
       <CaptureUploadDropzone
+        clickableZone
         title="Drop invoice or receipt here or browse"
         description="One PDF or photo · PDF, JPG, PNG or WebP · Up to 12 MB"
         inputLabel="Attach invoice or receipt"

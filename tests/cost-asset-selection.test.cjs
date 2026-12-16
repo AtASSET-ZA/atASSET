@@ -5,6 +5,39 @@ const vm = require('node:vm');
 const ts = require('typescript');
 const source = readFileSync('app/my-invoices/my-invoices-client.tsx', 'utf8');
 const ast = ts.createSourceFile('client.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+const pickerCode = ast.statements.filter(node => ts.isFunctionDeclaration(node)
+  && ['assetSearchText', 'costAssetChoices'].includes(node.name?.text)).map(node => node.getText(ast)).join('\n');
+const choices = vm.runInNewContext(ts.transpile(pickerCode) + '\ncostAssetChoices');
+const rowIds = result => Array.from(result.rows, asset => asset.id);
+
+test('cost editing pins the selection while retaining order, serial search and an honest empty result', () => {
+  const assets = Object.freeze([
+    { id: 'tractor', title: 'Tractor', serialNumber: 'ABC-123' },
+    { id: 'truck', title: 'Truck' },
+    { id: 'pivot', title: 'Zimmatic pivot' },
+  ]);
+  const edit = (query, id = 'pivot') => choices(assets, query, id, false, '');
+  assert.deepEqual(rowIds(edit('')), ['pivot', 'tractor', 'truck']);
+  assert.deepEqual(rowIds(edit('  abc-123 ')), ['pivot', 'tractor']);
+  assert.deepEqual(rowIds(edit('ZIMMA')), ['pivot']);
+  assert.equal(edit('ZIMMA').noMatches, false);
+  assert.deepEqual(rowIds(edit('missing')), ['pivot']);
+  assert.equal(edit('missing').noMatches, true);
+  assert.deepEqual(rowIds(edit('', 'truck')), ['truck', 'tractor', 'pivot']);
+  assert.deepEqual(rowIds(edit('truck', '')), ['truck']);
+});
+
+test('pinning never restores an unavailable or out-of-scope asset', () => {
+  const assets = [{id: 'one', ownerUserId: 'farm'}, {id: 'two', ownerUserId: 'estate'}];
+  for (const id of ['revoked', 'two']) {
+    const result = choices(assets, '', id, true, 'farm');
+    assert.equal(result.selected, undefined);
+    assert.deepEqual(rowIds(result), ['one']);
+  }
+  assert.deepEqual(rowIds(choices(assets, '', 'one', true, '')), []);
+  assert.equal(choices(assets, '', 'one', true, 'farm').selected.id, 'one');
+});
+
 function run(name, initial, args = []) {
   let declaration;
   function visit(node) {

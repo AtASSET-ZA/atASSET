@@ -6,6 +6,7 @@ const client = readFileSync(
   new URL('../app/my-invoices/my-invoices-client.tsx', import.meta.url),
   'utf8',
 );
+const recordingWizard = readFileSync(new URL('../app/fuel/recording-wizard.tsx', import.meta.url), 'utf8');
 
 const slice = (start, end) => {
   const startIndex = client.indexOf(start);
@@ -52,14 +53,17 @@ test('wizard steps reset their scroll position without focus-induced jumps', () 
   for (const bodyRef of [
     'budgetWizardBodyRef',
     'recurringWizardBodyRef',
-    'manualCostWizardBodyRef',
   ]) {
     assert.match(client, new RegExp(`${bodyRef}\\.current\\?\\.scrollTo\\(\\{ top: 0, left: 0 \\}\\)`));
   }
 
   assert.match(client, /budgetWizardStepHeadingRef\.current\)\?\.focus\(\{ preventScroll: true \}\)/);
   assert.match(client, /recurringWizardStepHeadingRef\.current;[\s\S]*?target\?\.focus\(\{ preventScroll: true \}\)/);
-  assert.match(client, /manualCostWizardStepHeadingRef\.current\?\.focus\(\{ preventScroll: true \}\)/);
+  // A fresh scroll area starts at the top while the dialog heading stays mounted.
+  assert.match(recordingWizard, /<div key=\{step\}[^>]*data-fuel-slip-scroll-body="true"/);
+  assert.match(recordingWizard, /<h2 [^>]*tabIndex=\{-1\}/);
+  assert.match(client, /costFormRef\.current\?\.querySelector\('h2'\)\?\.focus\(\{ preventScroll: true \}\)/);
+  assert.match(client, /\[costStep, formOpen, costUploadOpen\]/);
 });
 
 test('editing starts at asset selection with the existing asset retained', () => {

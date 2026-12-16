@@ -7528,3 +7528,45 @@ button[aria-expanded='true'] .invoiceDetailsChevron { transform: rotate(180deg);
 .dangerButtonSmall {
   composes: appRedActionStrong from global;
 }
+
+/* Match the recording wizard's touch scale even for entry menus with their own layout. */
+@media (pointer: coarse) {
+  :global([data-website-viewport]):has(:is(.page, .sharedCostFlow)[data-cost-menu]) {
+    container: costMenus / inline-size;
+  }
+}
+@container costMenus (max-width: 35rem) {
+  :is(.page, .sharedCostFlow)[data-cost-menu] > [data-website-overlay] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  :is(.page, .sharedCostFlow)[data-cost-menu] > [data-website-overlay] > :is([role="dialog"][aria-modal], [role="alertdialog"], [data-cost-choice-modal], section[data-download-dialog][role="dialog"]) {
+    zoom: calc(1 / var(--website-scale));
+    box-sizing: border-box;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-height: calc(var(--website-visible-height) * var(--website-scale) - 1.75rem) !important;
+  }
+  :is(.page, .sharedCostFlow)[data-cost-menu] > [data-website-overlay] > section[data-download-dialog][role="dialog"] {
+    padding: 1rem !important;
+    gap: .8rem !important;
+  }
+  .deleteConfirmModal.accountCostModal {
+    --cost-dialog-padding: 1rem;
+  }
+  .deleteConfirmModal.accountCostModal .modalHeader h3 {
+    font-size: 1.35rem !important;
+  }
+  .deleteConfirmModal .deleteConfirmContent {
+    grid-template-columns: minmax(0, 1fr);
+    overflow-wrap: anywhere;
+  }
+  .deleteConfirmModal .deleteConfirmActions > button {
+    width: 100%;
+    height: auto;
+    white-space: normal !important;
+    padding: .6rem;
+  }
+  :is(.page, .sharedCostFlow)[data-cost-menu] > [data-website-overlay] :is(header, [data-cost-choice-modal] > div:first-child) h2 {
+    font-size: 1.35rem !important;
+  }
+}

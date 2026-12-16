@@ -1,7 +1,5 @@
 .title:focus { outline: none; }
-.body.body.body.body.body { padding: 20px 30px !important; overflow-y: auto; scrollbar-gutter: auto; }
-.panel { display: grid; min-width: 0; gap: 24px; margin: 0; padding: 0; border: 0; background: transparent; }
-.fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+.panel { display: grid; min-width: 0; gap: 24px; margin: 0; padding: 0; border: 0; background: transparent; container-type: inline-size; }
 .scheduleSummary { margin: 0; padding: 14px 18px; border-radius: 14px; color: var(--app-text, #123f32); background: var(--app-surface-soft, #eff6f2); font-size: 1rem; line-height: 1.5; }
 .frequencyGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
 .frequencyCard { display: grid; justify-items: start; align-content: center; gap: 8px; min-width: 0; min-height: 152px; padding: 22px; border: 1px solid var(--app-line, #d8e6de); border-radius: 20px; background: var(--app-surface, #fff); color: var(--app-text, #123f32); text-align: left; font: inherit; cursor: pointer; transition: background .15s, border-color .15s, box-shadow .15s; }
@@ -20,23 +18,13 @@
 .review .wide:first-child dd { font-size: 1.2rem; }
 .review > div:nth-child(3), .review .amount, .review > div:nth-child(5) { background: var(--app-surface-soft, #eff6f2); border-color: transparent; }
 .amount dd { font-size: 1.3rem; font-weight: 800; }
-@media (max-width: 600px) {
-  :global(:where(html:not(:has([data-website-canvas])))) .body.body.body.body.body { padding: 16px 18px !important; }
-  :global(:where(html:not(:has([data-website-canvas])))) .frequencyGrid { gap: 12px; }
-  :global(:where(html:not(:has([data-website-canvas])))) .frequencyCard { padding: 16px; min-height: 148px; }
-  :global(:where(html:not(:has([data-website-canvas])))) .review { grid-template-columns: minmax(0, 1fr); }
-  :global(:where(html:not(:has([data-website-canvas])))) .review > div { grid-column: 1 / -1; }
-}
-
-.categoryLabel.categoryLabel { display: flex; align-items: center; gap: 14px; }
-.fieldLabel.fieldLabel { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
 .fieldIcon { width: 22px; height: 22px; flex: 0 0 22px; color: var(--app-accent, #28765a); }
 .optionalFields { border: 1px solid var(--app-line, #d8e6de); border-radius: 16px; background: var(--app-surface-soft, #eff6f2); }
 .optionalFields summary { display: flex; align-items: center; gap: 12px; padding: 16px 18px; list-style: none; cursor: pointer; font-weight: 700; color: var(--app-text, #123f32); }
 .optionalFields summary::-webkit-details-marker { display: none; }
 .optionalFields summary small { font-weight: 500; color: var(--app-muted, #62786e); }
 .optionalFields summary:focus-visible { outline: 2px solid var(--app-accent, #28765a); outline-offset: 3px; border-radius: 16px; }
-.optionalFields > .fields { padding: 4px 18px 18px; }
+.optionalFields > div { padding: 4px 18px 18px; }
 .optionalChevron { margin-left: auto; width: 20px; height: 20px; flex: 0 0 20px; }
 .optionalFields[open] .optionalChevron { transform: rotate(180deg); }
 .frequencyCard { position: relative; gap: 10px; }
@@ -52,9 +40,28 @@
 .iconTile .frequencyIcon { width:30px; height:30px; }
 .frequencyCard[aria-pressed="true"] .iconTile { background:var(--app-surface,#fff); border-color:var(--app-accent,#28765a); }
 .selectionMark svg { width:20px; height:20px; }
-.datesPanel { gap:14px; }
-.datesPanel .fields { gap:14px; }
-.datesPanel .fieldLabel { gap:8px; }
-.datesPanel .fieldIcon { width:20px; height:20px; flex-basis:20px; }
-.datesPanel .scheduleSummary { padding:12px 16px; }
-.datesPanel .dateHint { font-size:.85rem; line-height:1.4; }
+@container (max-width: 36rem) {
+  .frequencyGrid { grid-template-columns: minmax(0, 1fr); gap: .75rem; }
+  .frequencyCard { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .25rem .75rem; padding: .8rem; min-height: 0; }
+  .frequencyCard strong { overflow-wrap: anywhere; font-size: 1rem; }
+  .frequencyCard small { grid-column: 2; }
+  .iconTile { grid-row: 1 / 3; width: 2.5rem; height: 2.5rem; margin: 0; }
+  .selectionMark { position: static; grid-area: 1 / 3 / 3 / 4; }
+  .review { grid-template-columns: minmax(0, 1fr); gap: .75rem; }
+  .panel .review > div { grid-column: 1 / -1; }
+}
+
+/* Keep each row of bulk actions together so that the list can still scroll on small phones. */
+@container fuelEntry (max-width: 35rem) {
+  .picker [data-asset-choice-footer] > span { flex-basis: 100%; }
+  .picker[data-asset-choice-modal] [data-asset-choice-toolbar] input { flex-basis: 100% !important; }
+  .picker[data-asset-choice-modal][data-asset-choice-surface] :is([data-asset-choice-toolbar], [data-asset-choice-footer]) button[type="button"] {
+    padding-inline: .5rem !important;
+  }
+}
+@container fuelEntry (max-width: 22rem) {
+  .picker[data-asset-choice-modal][data-asset-choice-surface] :is([data-asset-choice-toolbar], [data-asset-choice-footer]) button[type="button"] {
+    padding-inline: .4rem !important;
+    font-size: .825rem !important;
+  }
+}

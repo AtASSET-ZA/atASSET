@@ -18,9 +18,9 @@ function SetupIcon({ help = false, kind }: { help?: boolean; kind?: 'other' | 'e
   </svg>;
 }
 
-function SupportIcon({ kind }: { kind: 'whatsapp' | 'email' | 'shield' | 'guide' | 'support' }) {
+function SupportIcon({ kind }: { kind: 'whatsapp' | 'email' | 'guide' | 'support' }) {
   return <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    {kind === 'guide' ? <><rect x="5" y="3" width="14" height="18" rx="3" /><path d="m8 8 1 1 2-2m2 1h3m-8 5 1 1 2-2m2 1h3M8 18h8" /></> : kind === 'support' ? <><path d="M4 14v-3a8 8 0 0 1 16 0v3M20 17v1a3 3 0 0 1-3 3h-3" /><rect x="3" y="11" width="4" height="7" rx="2" /><rect x="17" y="11" width="4" height="7" rx="2" /><path d="M11 21h3" /></> : kind === 'whatsapp' ? <path fill="currentColor" stroke="none" d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.009-.371-.011-.57-.011-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479s1.065 2.875 1.213 3.074c.149.198 2.095 3.2 5.076 4.487.709.306 1.262.489 1.693.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 0 1-5.031-1.378l-.361-.214-3.741.981.998-3.648-.235-.374a9.86 9.86 0 0 1-1.51-5.26c.002-5.45 4.436-9.884 9.892-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 0 1 2.893 6.994c-.003 5.45-4.437 9.884-9.892 9.884m8.413-18.297A11.815 11.815 0 0 0 12.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.14 1.588 5.945L.057 24l6.3-1.654a11.882 11.882 0 0 0 5.69 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 0 0-3.48-8.413Z" /> : kind === 'email' ? <><rect x="3" y="5" width="18" height="14" rx="3" /><path d="m3.5 6.5 7.3 5.8a2 2 0 0 0 2.4 0l7.3-5.8" /></> : <><path d="m12 3 8 3v6c0 4-5 7.5-8 9-3-1.5-8-5-8-9V6l8-3Z" /><path d="m8 12 2.5 2.5L16 9" /></>}
+    {kind === 'guide' ? <><rect x="5" y="3" width="14" height="18" rx="3" /><path d="m8 8 1 1 2-2m2 1h3m-8 5 1 1 2-2m2 1h3M8 18h8" /></> : kind === 'support' ? <><path d="M4 14v-3a8 8 0 0 1 16 0v3M20 17v1a3 3 0 0 1-3 3h-3" /><rect x="3" y="11" width="4" height="7" rx="2" /><rect x="17" y="11" width="4" height="7" rx="2" /><path d="M11 21h3" /></> : kind === 'whatsapp' ? <path fill="currentColor" stroke="none" d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.009-.371-.011-.57-.011-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479s1.065 2.875 1.213 3.074c.149.198 2.095 3.2 5.076 4.487.709.306 1.262.489 1.693.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 0 1-5.031-1.378l-.361-.214-3.741.981.998-3.648-.235-.374a9.86 9.86 0 0 1-1.51-5.26c.002-5.45 4.436-9.884 9.892-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 0 1 2.893 6.994c-.003 5.45-4.437 9.884-9.892 9.884m8.413-18.297A11.815 11.815 0 0 0 12.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.14 1.588 5.945L.057 24l6.3-1.654a11.882 11.882 0 0 0 5.69 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 0 0-3.48-8.413Z" /> : <><rect x="3" y="5" width="18" height="14" rx="3" /><path d="m3.5 6.5 7.3 5.8a2 2 0 0 0 2.4 0l7.3-5.8" /></>}
   </svg>;
 }
 
@@ -45,7 +45,12 @@ export default function ConnectionActions({ account, setup, management, count, a
     startTransition(() => router.refresh());
   }
   const [flow, setFlow] = useState<Flow | null>(null);
-  const choosingMethod = flow === 'connect' && !admin && !!assistant && method === 'choose';
+  const showSetupHeader = flow === 'connect' && !admin && !!assistant && method !== 'self';
+  const helpDescription = assistant?.name === 'Other'
+    ? 'Tell us which AI assistant you use so we can check compatibility.'
+    : assistant?.available
+      ? `Contact our team for help connecting ${assistant.name}.`
+      : `Contact our team to check compatibility with ${assistant?.name}.`;
   const panel = useRef<HTMLElement | null>(null);
   const attachPanel = useCallback((element: HTMLElement | null) => {
     panel.current = element;
@@ -161,10 +166,10 @@ export default function ConnectionActions({ account, setup, management, count, a
         className={`${accessStyles.modal} ${accessStyles.notificationStyle} ${styles.connectionModal}`}
         role="dialog" aria-modal="true" aria-labelledby={`ai-${flow}-title`}
         aria-describedby={`ai-${flow}-description`}>
-        <header className={`${accessStyles.modalHeader} ${choosingMethod ? styles.methodHeader : ''}`}>
-          <h2 className={styles.flowTitle} id={`ai-${flow}-title`}>{flow === 'connect' && assistant && <span className={styles.titleLogo}>{method === 'help' ? <SupportIcon kind="support" /> : providerLogos[assistant.name] ? <img src={providerLogos[assistant.name]} alt="" width="32" height="32" /> : <SetupIcon kind="other" />}</span>}{flow === 'connect' ? choosingAssistant ? 'Choose your assistant' : assistant ? method === 'help' ? 'atASSET Admin' : `Connect ${assistant.name}` : 'Connect your assistant' : 'AI connections'}</h2>
-          <p id={`ai-${flow}-description`}>{flow === 'connect' ? admin ? 'Private, read-only reporting across accounts.' : choosingAssistant ? 'Which AI assistant would you like to use with atASSET?' : method === 'help' ? 'Personal help with your AI connection.' : method === 'choose' ? `How would you like to set up ${assistant?.name}?` : 'Connect your account in three simple steps.' : account ? [account.name, account.email].filter(Boolean).join(' · ') : 'View active connections or stop their access.'}</p>
-          {choosingMethod && <button type="button" className={styles.switchAssistant} onClick={changeAssistant}>
+        <header className={`${accessStyles.modalHeader} ${showSetupHeader ? styles.methodHeader : ''}`}>
+          <h2 className={styles.flowTitle} id={`ai-${flow}-title`}>{flow === 'connect' && assistant && <span className={styles.titleLogo}>{method === 'help' ? <SupportIcon kind="support" /> : providerLogos[assistant.name] ? <img src={providerLogos[assistant.name]} alt="" width="32" height="32" /> : <SetupIcon kind="other" />}</span>}{flow === 'connect' ? choosingAssistant ? 'Choose your assistant' : assistant ? method === 'help' ? 'Get help from atASSET' : `Connect ${assistant.name}` : 'Connect your assistant' : 'AI connections'}</h2>
+          <p id={`ai-${flow}-description`}>{flow === 'connect' ? admin ? 'Private, read-only reporting across accounts.' : choosingAssistant ? 'Which AI assistant would you like to use with atASSET?' : method === 'help' ? helpDescription : method === 'choose' ? `How would you like to set up ${assistant?.name}?` : 'Connect your account in three simple steps.' : account ? [account.name, account.email].filter(Boolean).join(' · ') : 'View active connections or stop their access.'}</p>
+          {showSetupHeader && <button type="button" className={styles.switchAssistant} onClick={changeAssistant}>
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M3 7h18l-4-4M21 17H3l4 4" />
             </svg>
@@ -179,15 +184,16 @@ export default function ConnectionActions({ account, setup, management, count, a
               <span className={styles.assistantLogo}>{option.name === 'Other' ? <SetupIcon kind="other" /> : <img src={providerLogos[option.name]} alt="" width="56" height="56" />}</span>
               <strong>{option.name}</strong>
             </button>)}
-          </div> : method === 'help' ? <section className={styles.assistedSetup} aria-labelledby="ai-help-title">
-            <div className={styles.helpIntro}><h3 id="ai-help-title">{assistant?.available ? `We’ll help you connect ${assistant.name}` : assistant?.name === 'Other' ? 'Which assistant would you like to connect?' : `Ask us about ${assistant?.name} setup`}</h3>
-            <p>{assistant?.available ? 'Choose WhatsApp or email to arrange your setup.' : 'We’ll check compatibility and help you get started.'}</p></div>
-            <div className={styles.helpActions}>
-              <a className={styles.contactChoice} href={`https://wa.me/27625721650?text=${encodeURIComponent(helpMessage)}`} target="_blank" rel="noopener noreferrer"><span className={styles.contactIcon}><SupportIcon kind="whatsapp" /></span><strong>WhatsApp</strong><span>Start a chat with our team.</span><span className={styles.contactAction}>Open WhatsApp</span></a>
-              <a className={styles.contactChoice} href={`mailto:${ATASSET_CONTACT_EMAIL}?subject=${encodeURIComponent('AI connection setup help')}&body=${encodeURIComponent(helpMessage)}`}><span className={styles.contactIcon}><SupportIcon kind="email" /></span><strong>Email</strong><span>Send us your setup request.</span><span className={styles.contactAction}>Write an email</span></a>
-            </div>
-            <div className={styles.supportNote}><SupportIcon kind="shield" /><div><strong>You stay in control</strong><p>You sign in and approve access. Remote help is available.</p></div></div>
-          </section> : method === 'choose' ? <div className={styles.setupChoices}>
+          </div> : method === 'help' ? <div className={styles.setupChoices}>
+            <a className={styles.setupChoice} href={`https://wa.me/27625721650?text=${encodeURIComponent(helpMessage)}`} target="_blank" rel="noopener noreferrer">
+              <span className={styles.methodIcon}><SupportIcon kind="whatsapp" /></span><strong>WhatsApp</strong>
+              <span>Chat with our team.</span><span className={styles.methodAction}>Open WhatsApp</span>
+            </a>
+            <a className={styles.setupChoice} href={`mailto:${ATASSET_CONTACT_EMAIL}?subject=${encodeURIComponent('AI connection setup help')}&body=${encodeURIComponent(helpMessage)}`}>
+              <span className={styles.methodIcon}><SupportIcon kind="email" /></span><strong>Email</strong>
+              <span>Send a setup request.</span><span className={styles.methodAction}>Write an email</span>
+            </a>
+          </div> : method === 'choose' ? <div className={styles.setupChoices}>
             <button type="button" className={styles.setupChoice} onClick={() => changeMethod('self')}>
               <span className={styles.methodIcon}><SupportIcon kind="guide" /></span><strong>Set it up yourself</strong>
               <span>Follow the step-by-step guide.</span><span className={styles.methodAction}>Open setup guide</span>
@@ -199,11 +205,10 @@ export default function ConnectionActions({ account, setup, management, count, a
           </div> : assistant?.setup : management}
 
         </div>
-        {!choosingMethod && <footer className={styles.dialogFooter}>
-          <p role="status">{flow === 'connect' && !admin && choosingAssistant ? 'Only the atASSET account you approve will be connected.' : flow === 'connect' && !admin && method === 'help' ? 'Your message opens ready to review and send.' : checking ? 'Checking connection status…' : count === undefined ? 'Connection status unavailable.' : count > 0 ? `${count} approved connection${count === 1 ? '' : 's'}${flow === 'manage' ? '.' : ' across your assistants. View them in Manage.'}` : checked ? 'No approved connections yet. Complete setup in your assistant, then check again.' : flow === 'manage' ? null : 'Approved access? Select Check connection.'}</p>
+        {!showSetupHeader && <footer className={styles.dialogFooter}>
+          <p role="status">{flow === 'connect' && !admin && choosingAssistant ? 'Only the atASSET account you approve will be connected.' : checking ? 'Checking connection status…' : count === undefined ? 'Connection status unavailable.' : count > 0 ? `${count} approved connection${count === 1 ? '' : 's'}${flow === 'manage' ? '.' : ' across your assistants. View them in Manage.'}` : checked ? 'No approved connections yet. Complete setup in your assistant, then check again.' : flow === 'manage' ? null : 'Approved access? Select Check connection.'}</p>
           <div className={styles.footerActions}>
-          {flow === 'connect' && assistant?.name === 'Other' && <button type="button" className={styles.changeAssistant} onClick={changeAssistant}>Change assistant</button>}
-          {flow === 'connect' && assistant && assistant.name !== 'Other' && method !== 'choose' && <button type="button" onClick={() => changeMethod('choose')}>Connection options</button>}
+          {flow === 'connect' && assistant && method === 'self' && <button type="button" onClick={() => changeMethod('choose')}>Connection options</button>}
           {(flow === 'manage' || admin || (assistant && method === 'self')) && <button type="button" className={flow === 'manage' ? styles.checkConnection : undefined} disabled={checking} onClick={checkStatus}>{flow === 'manage' && <AccountActionIcon name="refresh" />}{checking ? 'Checking…' : 'Check connection'}</button>}
           {flow === 'manage' && count === 0 && <button type="button" className={styles.primary} onClick={() => { setSelectedAssistant(null); setMethod('choose'); setChecked(false); setFlow('connect'); }}>Connect assistant</button>}
           </div>

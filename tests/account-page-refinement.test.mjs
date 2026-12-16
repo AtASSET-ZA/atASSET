@@ -12,6 +12,9 @@ test("account overview stays compact without redundant update metadata", async (
   assert.equal((overview.match(/styles\.metricTile\b/g) ?? []).length, 4);
   assert.match(overview, /Account type[\s\S]*Assets in register[\s\S]*assetCount[\s\S]*Profile progress[\s\S]*completionPercentage/);
   assert.match(overview, /openActionModal\("storage"\)[\s\S]*Storage used[\s\S]*storageUsage\?\.total \?\? "Unavailable"[\s\S]*ShareAim4priceButton/);
+  const storageButton = overview.split('openActionModal("storage")')[1].split('</button>')[0];
+  assert.match(storageButton, /aria-haspopup="dialog"/);
+  assert.doesNotMatch(storageButton, /QuickActionIcon|<svg|<img/);
   assert.doesNotMatch(overview, /Contact number|QR PIN status|metricChevron|30\.88 MB|>24</);
   const storageDialog = source.slice(source.indexOf('{activeAccountModal === "storage"'), source.indexOf('{activeAccountModal === "invoices" ||'));
   assert.match(storageDialog, /role="dialog" aria-modal="true" aria-labelledby="storage-title"/);
@@ -21,6 +24,12 @@ test("account overview stays compact without redundant update metadata", async (
   assert.doesNotMatch(source, /function formatDate/);
   assert.match(source, /role="progressbar"/);
   assert.match(source, /aria-valuenow=\{completionPercentage\}/);
+});
+
+test("overview tiles share the Quick actions heading and value typography", async () => {
+  const styles = await read("app/account/page.module.css");
+  assert.match(styles, /\.overviewCard \.metricTile > span:first-child,\s*\.quickActionGroupHeader h3 \{[^}]*text-transform: none;/);
+  assert.match(styles, /\.overviewCard \.metricTile > strong,\s*\.quickActionGroup \.quickActionButton strong,[^{]*\{[^}]*font-size:[^}]*font-weight:/);
 });
 
 test("quick actions keep their button treatment while gaining clear groups", async () => {

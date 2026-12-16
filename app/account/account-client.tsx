@@ -1744,7 +1744,7 @@ export default function AccountClient({
               </button>
               <button
                 type="button"
-                className={`${styles.metricTile} ${styles.metricTileButton} ${styles.storageTile}`}
+                className={`${styles.metricTile} ${styles.metricTileButton}`}
                 onClick={() => openActionModal("storage")}
                 aria-haspopup="dialog"
                 data-tooltip="View storage by file type."
@@ -1752,7 +1752,6 @@ export default function AccountClient({
               >
                 <span>Storage used</span>
                 <strong>{storageUsage?.total ?? "Unavailable"}</strong>
-                <QuickActionIcon name="storage" />
               </button>
             </div>
             {inviteLink && (

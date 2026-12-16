@@ -4644,6 +4644,52 @@ function buildAssetMeta(asset: RegisterAsset): string {
   return registerAssetDetailLine(asset) || assetFamilyLabel(asset);
 }
 
+function FoldedAssetFacts({ asset }: { asset: RegisterAsset }) {
+  const facts = registerAssetFacts(asset);
+  if (!facts.length) return <p>{assetFamilyLabel(asset)}</p>;
+
+  return (
+    <p className={styles.foldedFacts}>
+      {facts.map(({ key, label, value }) => (
+        <span key={key}>
+          <AssetDetailIcon kind={key === 'condition' ? 'status' : key} />
+          <span>{label}: {value}</span>
+        </span>
+      ))}
+    </p>
+  );
+}
+
+function ManualValueInfo() {
+  const explanation = 'Manual values stay fixed until you change them.';
+  const [open, setOpen] = useState(false);
+  return (
+    <button
+      type="button"
+      className={styles.manualValueInfo}
+      aria-label="About manual value"
+      aria-expanded={open}
+      aria-description={explanation}
+      data-tooltip={open ? undefined : explanation}
+      data-tooltip-style="description"
+      onClick={event => {
+        event.currentTarget.focus({ preventScroll: true });
+        setOpen(current => !current);
+      }}
+      onBlur={() => setOpen(false)}
+      onKeyDown={event => {
+        if (event.key === 'Escape' && open) {
+          event.stopPropagation();
+          setOpen(false);
+        }
+      }}
+    >
+      <AssetDetailIcon kind="info" />
+      {open && <span>{explanation}</span>}
+    </button>
+  );
+}
+
 function buildMarketplaceListingTitle(asset: RegisterAsset): string {
   return (
     String(asset.title ?? '').trim() ||
@@ -16507,11 +16553,20 @@ export default function AssetRegisterClient({
                       : false;
 
                     const folded = !isExpanded && !disposedMode;
+                    const ownerFolded = folded && canUseOwnerOnlyAssetActions;
+                    const showManualInfo = !disposedMode && isManualValueAsset && !importPending(asset);
                     const updateInfo = (
                       <>
                         <div className={styles.assetMetaRow}>
-                          {asset.disposal ? <span>{disposalDate(asset.disposal)}</span> : <><span className={styles.assetValueMethodLabel}>{asset.selectedMethod === 'manual' ? 'Manual value' : asset.selectedMethod === 'aim4price' ? 'atASSET Value' : `${methodLabel(asset.selectedMethod)} value`}</span>
-                          <span className={styles.assetSavedDateLabel}>{assetStatusDateLabel(asset)}</span></>}
+                          {asset.disposal ? <span>{disposalDate(asset.disposal)}</span> : (
+                            <>
+                              <span className={styles.assetValueMethodLabel}>
+                                {isManualValueAsset ? 'Manual value' : asset.selectedMethod === 'aim4price' ? 'atASSET Value' : `${methodLabel(asset.selectedMethod)} value`}
+                                {ownerFolded && showManualInfo && <ManualValueInfo />}
+                              </span>
+                              <span className={styles.assetSavedDateLabel}>{assetStatusDateLabel(asset)}</span>
+                            </>
+                          )}
                         </div>
 
                         {isFlagged || costBudgetStatus ? (
@@ -16524,7 +16579,7 @@ export default function AssetRegisterClient({
                           <span className={styles.marketplaceLiveStatus}><span aria-hidden="true" />Live on Marketplace</span>
                         ) : null}
 
-                        {!disposedMode && isManualValueAsset && !importPending(asset) ? (
+                        {!ownerFolded && showManualInfo ? (
                           <div className={styles.manualValueNotice} role="note">
                             <span className={styles.manualValueNoticeIcon} aria-hidden="true">i</span>
                             <span>Manual value is fixed — it will not automatically update by itself.</span>
@@ -16603,6 +16658,7 @@ export default function AssetRegisterClient({
                       >
                         <article
                           id={`asset-card-${asset.id}`}
+                          data-owner-folded={ownerFolded || undefined}
                           className={`${styles.assetCard} ${styles.cardToggleSurface} ${isExpanded ? styles.assetCardExpanded : ''} ${isFlagged ? styles.assetCardFlagged : ''} ${costBudgetStatus ? styles.assetCardBudgetWarning : ''} ${estimateNeedsUpdate ? styles.assetCardEstimateStale : ''} ${openPartnerNote ? `${styles.assetCardPartnerNote} ${partnerNoteToneClass}` : ''} ${maintenanceAlert || licenseRenewalAlert ? styles.assetCardMaintenanceUpcoming : ''} ${latestMaintenanceStatus ? styles.assetCardMaintenanceDone : ''} ${latestIssueNoteStatus ? styles.assetCardIssueNote : ''} ${dealerAssetCorrection ? styles.assetCardDealerCorrection : ''} ${dealerCorrectionRevaluationAlert ? styles.assetCardDealerCorrectionWarning : ''}`}
                           data-cost-budget-status={costBudgetStatus || undefined}
                           onClick={(event) => {
@@ -16671,7 +16727,7 @@ export default function AssetRegisterClient({
                         <div className={styles.assetHeader} data-folded={folded || undefined}>
                           <div className={styles.assetTitleBlock}>
                             <h2>{asset.title}</h2>{asset.specsJson?.includeInRegisterTotal === false ? <small>Excluded from register total</small> : asset.registerIncludedInCombinedTotals === false ? <small>Register excluded from combined totals</small> : null}
-                            <p>{buildAssetMeta(asset)}</p>
+                            {ownerFolded ? <FoldedAssetFacts asset={asset} /> : <p>{buildAssetMeta(asset)}</p>}
                             {!folded && updateInfo}
                           </div>
 
@@ -17150,7 +17206,7 @@ export default function AssetRegisterClient({
                             <summary className={styles.assetActivitySummary}>
                               <span className={styles.badgeRow}>
                                 {latestIssueNoteStatus && <span className={`${styles.badge} ${styles.badgeIssueNote}`}>{issues.length === 1 ? '1 open issue' : `${issues.length} open issues`}</span>}
-                                {openPartnerNote && <span className={`${styles.badge} ${styles.badgeInfo} ${partnerNoteToneClass}`}>{partnerNotes.length === 1 ? partnerNoteLabel : `${partnerNotes.length} partner notes`}</span>}
+                                {openPartnerNote && <span data-partner-note={ownerFolded || undefined} className={`${styles.badge} ${styles.badgeInfo} ${partnerNoteToneClass}`}>{partnerNotes.length === 1 ? partnerNoteLabel : `${partnerNotes.length} partner notes`}</span>}
                                 {maintenanceAlert && <span className={`${styles.badge} ${styles.badgeMaintenanceUpcoming}`}>{maintenanceReminders.length > 1 ? `${maintenanceReminders.length} maintenance reminders` : maintenanceAlert.heading || 'Maintenance upcoming'}</span>}
                                 {licenseRenewalAlert && <span className={`${styles.badge} ${styles.badgeMaintenanceUpcoming}`}>Licence renewal upcoming</span>}
                                 {latestMaintenanceStatus && <span className={`${styles.badge} ${styles.badgeMaintenanceDone}`}>{maintenanceUpdates.length === 1 ? maintenanceDoneLabel : `${maintenanceUpdates.length} maintenance updates`}</span>}

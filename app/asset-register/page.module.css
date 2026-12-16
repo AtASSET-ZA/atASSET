@@ -42027,6 +42027,161 @@ button.documentOpenLink {
   }
 }
 
+/* Owner card summaries. The expanded and team views keep their existing layout. */
+.page .assetCardRow > .assetCard[data-owner-folded]:has(> .assetSideActions) {
+  padding: 1.1rem 1.3rem !important;
+  column-gap: 1.25rem;
+}
+.page .assetCard[data-owner-folded] > .assetSideActions {
+  --shortcut-size: 2.5rem;
+  width: 2.5rem;
+  justify-items: center;
+  padding: 0;
+  gap: .4rem;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+.page .assetCard[data-owner-folded] > .assetSideActions:has(> :nth-child(4)) {
+  --shortcut-size: 2.05rem;
+  gap: .25rem;
+}
+.page .assetCard[data-owner-folded] > .assetSideActions > :is(button, a) {
+  width: var(--shortcut-size);
+  height: var(--shortcut-size);
+  min-width: var(--shortcut-size);
+  min-height: var(--shortcut-size);
+}
+.page .assetCard[data-owner-folded] > .assetSideActions > :is(button, a) > svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+.page .assetCard[data-owner-folded] .assetTitleBlock h2,
+.page .assetCard[data-owner-folded] .assetValueVatAmountRow > strong {
+  font-size: 2rem;
+  line-height: 1.12;
+}
+.page .assetCard[data-owner-folded] .assetValueVatAmountRow > button[aria-pressed] {
+  color: var(--app-text, #073b30);
+  outline-color: currentColor;
+  opacity: 1;
+}
+.page .assetCard[data-owner-folded] .assetTitleBlock > p,
+.page .assetCard[data-owner-folded] .assetValueVatText > span {
+  font-size: 1.05rem;
+}
+.foldedFacts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem 1.65rem;
+  /* Hide the separator before the first fact of each wrapped line. */
+  overflow: clip;
+}
+.foldedFacts > span {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  min-width: 0;
+}
+.foldedFacts > span + span::before {
+  content: "";
+  width: .2rem;
+  height: .2rem;
+  position: absolute;
+  inset-inline-start: -.925rem;
+  border-radius: 50%;
+  background: currentColor;
+}
+.foldedFacts > span > svg {
+  color: var(--app-accent, #195e47);
+}
+.page .assetCard[data-owner-folded] .assetHeader > :last-child {
+  margin-block-start: .8rem;
+  padding-block-start: .7rem;
+}
+.page .assetCard[data-owner-folded] .assetMetaRow :is(.assetValueMethodLabel, .assetSavedDateLabel) {
+  color: var(--app-muted, #576a78) !important;
+  font-size: 1rem !important;
+}
+.page .assetCard[data-owner-folded] .assetValueMethodLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: .25rem;
+  position: relative;
+}
+.assetValueMethodLabel .manualValueInfo {
+  display: inline-grid;
+  place-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: 50%;
+  color: var(--app-text, #143f33);
+  width: 1.6rem;
+  height: 1.6rem;
+  padding: 0;
+  cursor: pointer;
+}
+.manualValueInfo:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+.manualValueInfo > span {
+  position: absolute;
+  z-index: 2;
+  inset-inline-start: 0;
+  inset-block-end: calc(100% + .25rem);
+  box-sizing: border-box;
+  width: min(24rem, calc(60 * var(--website-design-vw, 1vw)));
+  padding: .65rem .85rem;
+  border-radius: .65rem;
+  background: #124c3c;
+  color: white;
+  font-family: inherit;
+  font-size: .95rem;
+  font-weight: 650;
+  line-height: 1.4;
+  text-align: start;
+  white-space: normal;
+}
+.page .assetCard[data-owner-folded] .assetHeaderActions {
+  width: 34rem !important;
+  grid-template-columns: .9fr 1fr 1fr !important;
+  gap: .65rem !important;
+}
+.page .assetCard[data-owner-folded] .assetHeaderActions > :is(.cardOptionsButton, .cardViewDetailsButton, .cardManageButton) {
+  height: 3rem !important;
+  min-height: 3rem !important;
+  font-size: 1.05rem !important;
+}
+.page .assetCard[data-owner-folded] .assetHeaderActions .buttonIcon {
+  width: 1.2rem;
+  height: 1.2rem;
+}
+.page .assetCard[data-owner-folded] > .assetActivity {
+  margin-block-start: .8rem;
+}
+.page .assetCard[data-owner-folded] .assetActivitySummary > .badgeRow {
+  gap: .45rem .7rem;
+}
+.page .assetCard[data-owner-folded] .assetActivitySummary .badge {
+  font-size: .9rem;
+  padding: .45rem .9rem;
+}
+.page .assetCard[data-owner-folded] .assetActivitySummary .badge::before {
+  flex-basis: 1.1rem;
+  width: 1.1rem;
+  height: 1.1rem;
+}
+.page .assetActivitySummary .badgeInfo[data-partner-note] {
+  --register-pill-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linejoin='round'%3E%3Cpath d='M8 19l-5 3 1-6a5 5 0 0 1-1-3V8a5 5 0 0 1 5-5h8a5 5 0 0 1 5 5v6a5 5 0 0 1-5 5Z'/%3E%3C/svg%3E");
+  order: 1;
+  color: var(--app-info, #114570) !important;
+  border-color: var(--app-info-line, #85b0dc) !important;
+  background: var(--app-info-soft, #e5eef7) !important;
+}
+
 /* The status column shares the height of three standard facts. Extra
    identifiers and custom fields may wrap without truncating their values. */
 .assetCardExpanded { container: register-card / inline-size; }

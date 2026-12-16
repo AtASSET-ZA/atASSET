@@ -5,6 +5,7 @@ import {purchaseInclVat} from '../lib/accounting-paperwork';
 import AssetNetAmountField from './asset-register/AssetNetAmountField';
 import {VatSwitch,type AssetVatBasis} from './asset-register/AssetVatPicker';
 import AssetChoiceCards from './asset-register/AssetChoiceCards';
+import {pulseRegisterField} from './asset-register/RegisterFieldPulse';
 import {usePaperworkGuidance} from './usePaperworkGuidance';
 import DateInput from './DateInput';
 import ui from './AssetPaperworkFields.module.css';
@@ -60,14 +61,17 @@ function StatementFields({children,field,initialField,review,busy}:{children:Rea
   useEffect(()=>{
     if (!initialField) return;
     const frame = requestAnimationFrame(()=>{
-      editor.current?.querySelector<HTMLInputElement>(`template[data-question="${initialField}"] + * input:enabled:not([type=hidden])`)?.focus();
+      const control = editor.current?.querySelector<HTMLInputElement>(`template[data-question="${initialField}"] + * input:enabled:not([type=hidden])`);
+      control?.focus();
+      pulseRegisterField(control);
     });
     return ()=>cancelAnimationFrame(frame);
   },[initialField]);
   return <div ref={editor} className={ui.balanceCorrection}>{children}</div>;
 }
 
-export function StatementEditor({data,initialBasis,initialField,onSave,onClose,assetTitle}:{
+export function StatementEditor({data,initialBasis,initialField,onExitToCard,onSave,onClose,assetTitle}:{
+  onExitToCard?: (dirty:boolean)=>void;
   initialField?:StatementField;
   assetTitle?:string; data:Pick<RepaymentData,'statement'|'version'|'shared'>; initialBasis:AssetVatBasis; onSave:SaveStatement; onClose:()=>void;
 }) {
@@ -103,7 +107,8 @@ export function StatementEditor({data,initialBasis,initialField,onSave,onClose,a
   }
   return createPortal(<LeadActionDialog title="Statement balance"
     assetTitle={assetTitle || (data.shared ? 'Applies to every asset on this agreement.' : '')}
-    busy={busy} onClose={onClose} closeLabel="Close statement balance" footer={<>
+    busy={busy} closeLabel="Close statement balance"
+    onClose={onExitToCard ? ()=>onExitToCard(entry.amount!==original.statement.amount || entry.day!==savedDay) : onClose} footer={<>
       <button type="button" className={styles.secondaryButton} disabled={busy} onClick={onClose}>Cancel</button>
       <button type="button" className={styles.primaryButton} disabled={busy} onClick={()=>void save()}>{busy ? 'Saving…' : 'Save balance'}</button>
     </>}>
@@ -120,7 +125,8 @@ export function StatementEditor({data,initialBasis,initialField,onSave,onClose,a
   </LeadActionDialog>,document.body);
 }
 
-export function StatementBalanceAction({data, balanceBasis, disabled, onSave, inclusiveDefault=false, initialField}:{
+export function StatementBalanceAction({data, balanceBasis, disabled, onSave, inclusiveDefault=false, initialField, onExitToCard}:{
+  onExitToCard?: (dirty:boolean)=>void;
   initialField?:StatementField;
   data:RepaymentData; balanceBasis:AssetVatBasis; disabled:boolean; onSave:SaveStatement; inclusiveDefault?:boolean;
 }) {
@@ -135,7 +141,7 @@ export function StatementBalanceAction({data, balanceBasis, disabled, onSave, in
       {hasStatement ? 'Edit statement balance' : 'Enter correct balance'}
     </button>
     {editing && <StatementEditor data={data} initialField={editing===true ? undefined : editing} initialBasis={hasStatement || inclusiveDefault ? balanceBasis : 'Excluding VAT'}
-      onSave={onSave} onClose={()=>setEditing(false)}/>}
+      onExitToCard={editing===true ? undefined : onExitToCard} onSave={onSave} onClose={()=>setEditing(false)}/>}
   </>;
 }
 
@@ -165,7 +171,7 @@ export function TermsSummary({data,estimate,issue,balloon,balanceBasis,onBalance
       {(issue || !proposal) && <small>{issue || 'Check the loan amount, annual rate and agreement dates.'}</small>}
       {!data.automaticInstalment && data.plan.instalment && proposal && Number(data.plan.instalment)!==Number(proposal.instalment) && <small>Recorded instalment · {show(data.plan.instalment,basis)}</small>}
     </section>}
-    <section aria-label={balanceLabel} className={`${ui.estimateCard} ${ui.balanceCard}`}>
+    <section data-agreement-balance aria-label={balanceLabel} className={`${ui.estimateCard} ${ui.balanceCard}`}>
       <div>
         <h4>{balanceLabel}</h4>
         <div className={ui.estimateRow}>

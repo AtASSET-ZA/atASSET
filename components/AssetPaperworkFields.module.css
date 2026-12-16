@@ -586,20 +586,21 @@ h3:has(+ .overviewHeader > .taskHeader),
   inherits: false;
   initial-value: .85;
 }
+/* The card's destination takes priority over the next unanswered question. */
 @keyframes paperworkPulse {
   0%,100% { --paperwork-opacity: .14; }
   40%,60% { --paperwork-opacity: .9; }
 }
-:is(.hubCard,.paperworkCard,.sharedExpiry,.editor:not([data-overlay]) [data-guidance],.balanceCorrection [data-guidance])[data-guidance]:enabled:not(:focus,:active) {
+:is(.hubCard,.paperworkCard,.sharedExpiry,.editor:not([data-overlay]) [data-guidance],.balanceCorrection [data-guidance])[data-guidance]:enabled:not(:focus,:active,.panel:has([data-register-pulse]) *) {
   --paperwork-color: 225 129 15;
   outline: 8px solid rgb(var(--paperwork-color) / var(--paperwork-opacity, .85)) !important;
   outline-offset: -4px !important;
 }
-:is(.hubCard,.paperworkCard,.sharedExpiry,.editor:not([data-overlay]) [data-guidance],.balanceCorrection [data-guidance])[data-guidance=review]:enabled:not(:focus,:active) {
+:is(.hubCard,.paperworkCard,.sharedExpiry,.editor:not([data-overlay]) [data-guidance],.balanceCorrection [data-guidance])[data-guidance=review]:enabled:not(:focus,:active,.panel:has([data-register-pulse]) *) {
   --paperwork-color: 215 48 48;
 }
 @media (prefers-reduced-motion:no-preference) {
-  :is(.hubCard,.paperworkCard,.sharedExpiry,.editor:not([data-overlay]) [data-guidance],.balanceCorrection [data-guidance])[data-guidance]:enabled:not(:focus,:active) {
+  :is(.hubCard,.paperworkCard,.sharedExpiry,.editor:not([data-overlay]) [data-guidance],.balanceCorrection [data-guidance])[data-guidance]:enabled:not(:focus,:active,.panel:has([data-register-pulse]) *) {
     animation:paperworkPulse 2s ease-in-out infinite;
   }
 }

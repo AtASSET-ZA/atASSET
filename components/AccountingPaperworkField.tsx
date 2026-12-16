@@ -158,7 +158,8 @@ export function AccountingTreatmentField({answers, change}: Omit<Props,'field'>)
 
 const choiceLabel = (value:string) => value==='Needs review' ? 'Ask my accountant' : value;
 
-export function AccountingTreatmentDialog({answers,onSave,onClose,busy=false,error}: {
+export function AccountingTreatmentDialog({answers,onSave,onClose,onExitToCard,busy=false,error}: {
+  onExitToCard?: (dirty:boolean)=>void;
   answers:Answers; onSave:(value:string,custom:string)=>void; onClose:()=>void; busy?:boolean; error?:string;
 }) {
   const current = answers.treatment || '';
@@ -166,17 +167,18 @@ export function AccountingTreatmentDialog({answers,onSave,onClose,busy=false,err
   const [pending,setPending] = useState(current);
   const [name,setName] = useState(answers.customTreatment || '');
   const id = useId();
+  const exit = onExitToCard ? () => onExitToCard(pending !== current || name !== (answers.customTreatment || '')) : onClose;
   const options=treatmentChoices(answers.specialistTreatment,current).map(value=>({value,label:choiceLabel(value),description:descriptions[value]}));
   if (stage==='choice') return <AssetChoiceDialog title="How is this recorded in your books?" subtitle="Choose the treatment used for this asset in your accounts."
-    singleLine wrapDescriptions value={pending} options={options} busy={busy} error={error} onClose={onClose} onBack={onClose}
+    singleLine wrapDescriptions value={pending} options={options} busy={busy} error={error} pulseOnOpen={Boolean(onExitToCard)} onClose={exit} onBack={onClose}
     onSelect={value=>{setPending(value);if(value==='Other')setStage('other');}}
     confirmAction={<button type="button" className={choice.confirmButton} disabled={busy || !pending} onClick={()=>pending==='Other' ? setStage('other') : onSave(pending,'')}>Save choice</button>}/>;
   if (stage==='other') return <AssetChoiceDialog title="Other treatment" subtitle="Select the saved treatment or enter its name as it appears in the books."
     singleLine wrapDescriptions busy={busy} error={error} value="" options={[
       ...(answers.customTreatment ? [{value:'saved',label:answers.customTreatment,description:'Current treatment'}] : []),
       {value:'manual',label:'Enter manually',description:'Enter the treatment name'},
-    ]} onSelect={value=>value==='saved' ? onSave('Other',answers.customTreatment) : setStage('manual')} onBack={()=>setStage('choice')} onClose={onClose}/>;
-  return createPortal(<LeadActionDialog title="Enter treatment" assetTitle="Use the name shown in the accounting records." busy={busy} onClose={onClose}
+    ]} onSelect={value=>value==='saved' ? onSave('Other',answers.customTreatment) : setStage('manual')} onBack={()=>setStage('choice')} onClose={exit}/>;
+  return createPortal(<LeadActionDialog title="Enter treatment" assetTitle="Use the name shown in the accounting records." busy={busy} onClose={exit}
     footer={<><button type="button" disabled={busy} className={choice.back} onClick={()=>setStage('other')}>Back</button>
       <button type="submit" form={id} className={choice.confirmButton} disabled={busy || !name.trim()}>Save treatment</button></>}>
     <form id={id} onSubmit={event=>{event.preventDefault();if(!busy && name.trim())onSave('Other',name.trim());}}>

@@ -2,6 +2,9 @@ import { assertNoWebsiteReflow } from './helpers/site-layout-audit.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import vm from 'node:vm';
+import ts from 'typescript';
+import loadTs from './helpers/load-ts.cjs';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const ledger = read('lib/fuel-ledger.ts');
@@ -296,4 +299,76 @@ test('past fuel use validates each screen and requires an explicit balance decis
   }
   assert.match(wizard, /tankBalanceTreatment: treatment/);
   assert.match(wizard, /<FuelWorkField guided asset=\{selectedAsset\}/);
+});
+
+function section(start, end) {
+  const from = missingFuelEntryModal.indexOf(start);
+  const to = missingFuelEntryModal.indexOf(end, from);
+  assert.ok(from >= 0 && to > from, start);
+  return missingFuelEntryModal.slice(from, to);
+}
+
+// Run the same form guards as the wizard without using the host machine's time zone.
+const source = section('function johannesburgNow(', 'function useJohannesburgClock(') +
+  section('function parseNumber(', 'export function ManageFuelStorageChoiceModal(') +
+  section('  function validateStep(', '  const guide = useFuelGuidance(') +
+  'function reconciliation() {' +
+  section('  const currentLitres = parseNumber(draft.currentLitres)', '  const guide = useFuelGuidance(errors)') +
+  'return errors; }';
+const context = { litres: 10, storage: { capacityLitres: 1000 } };
+vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText, context);
+
+test('Johannesburg midnight changes the day and permits earlier dates even with a late issue time', () => {
+  context.now = context.johannesburgNow(new Date('2026-12-15T22:01:00Z'));
+  assert.equal(context.now.date, '2026-12-16');
+  assert.equal(context.now.time, '00:01');
+  function issues(issueDate, issueTime) {
+    context.draft = { issueDate, issueTime, issueTimeRecorded: !!issueTime };
+    return Object.keys(context.validateStep('details'));
+  }
+  assert.deepEqual(issues('2026-12-15', '23:59'), []);
+  assert.deepEqual(issues('2026-12-16', ''), []);
+  assert.deepEqual(issues('2026-12-16', '00:01'), []);
+  assert.deepEqual(issues('2026-12-16', '00:02'), ['issueTime']);
+  assert.deepEqual(issues('2026-12-17', '00:00'), ['issueDate']);
+});
+
+test('reconciliation requires a time and rejects future measurements before saving', () => {
+  context.now = context.johannesburgNow(new Date('2026-12-16T09:00:00Z'));
+  function issues(measurementDate, measurementTime) {
+    context.draft = { measurementDate, measurementTime, currentLitres: '0' };
+    return Object.keys(context.reconciliation());
+  }
+  assert.deepEqual(issues('2026-12-15', '23:59'), []);
+  assert.deepEqual(issues('2026-12-16', ''), ['measurementTime']);
+  assert.deepEqual(issues('2026-12-16', '11:00'), []);
+  assert.deepEqual(issues('2026-12-16', '11:01'), ['measurementTime']);
+  assert.deepEqual(issues('2026-12-17', '00:00'), ['measurementDate']);
+});
+
+const fuelApi = loadTs('lib/fuel-ledger.ts', {
+  './db': { getDb: () => ({ query: async () => ({ rows: [] }), connect: async () => { throw Error('Reached transaction'); } }) },
+  './asset-history-schema': { installAssetHistoryTriggers: async () => {} },
+  './scan-pin': { hashScanPin: async () => 'test-pin' },
+  './account-profile': {}, './asset-register-uploads': {}, './owner-app-access': {},
+});
+
+test('tank create and update reject a reorder level higher than capacity, permitting equality and unknown capacity', async () => {
+  for (const save of [input => fuelApi.createFuelStorage('owner', input), input => fuelApi.updateFuelStorage('owner', 'tank', input)]) {
+    const tank = { name: 'Yard', capacityLitres: 1000, reorderLevelLitres: 1200 };
+    await assert.rejects(save(tank), { name: 'FuelFieldError', field: 'reorderLevelLitres' });
+    await assert.rejects(save({ ...tank, reorderLevelLitres: 1000 }), /Reached transaction/);
+    await assert.rejects(save({ ...tank, capacityLitres: null }), /Reached transaction/);
+    await assert.rejects(save({ ...tank, reorderLevelLitres: null }), /Reached transaction/);
+  }
+});
+
+test('server validation identifies the exact field for issue and measurement errors', async () => {
+  const issue = { issueDate: '2999-01-01', issueTimeRecorded: true, issueTime: '10:00' };
+  const reading = { measurementDate: '2999-01-01', measurementTime: '10:00', currentLitres: 0 };
+  await assert.rejects(fuelApi.recordMissingFuelAssetIssue(issue), { field: 'issueDate' });
+  await assert.rejects(fuelApi.recordMissingFuelAssetIssue({ ...issue, issueDate: '2020-01-01', issueTime: '24:00' }), { field: 'issueTime' });
+  await assert.rejects(fuelApi.reconcileFuelStorageBalance(reading), { field: 'measurementDate' });
+  await assert.rejects(fuelApi.reconcileFuelStorageBalance({ ...reading, measurementDate: '2020-01-01', measurementTime: '' }), { field: 'measurementTime' });
+  await assert.rejects(fuelApi.reconcileFuelStorageBalance({ ...reading, currentLitres: -1 }), { field: 'currentLitres' });
 });

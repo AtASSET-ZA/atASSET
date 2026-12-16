@@ -61,7 +61,7 @@ import { fuelSlipDecimalToInput, updateFuelPurchase, type FuelPurchaseField, par
 import { ManageFuelStorageChoiceModal, MissingFuelEntryModal, ReconcileFuelBalanceModal, type MissingFuelLedgerPayload } from './missing-fuel-entry-modal';
 
 import { FuelLevelFields, RecordingContext, RecordingProgress } from './recording-fields';
-import { levelErrors, fuelPercent } from '../../lib/fuel-recording';
+import { levelErrors, fuelPercent, refillCapacityError } from '../../lib/fuel-recording';
 
 type FuelStorageStatus = 'active' | 'archived';
 type ModalMode = 'add-fuel-choice' | 'asset-storage-choice' | 'create-storage' | 'edit-storage' | 'manage-storage-choice' | 'missing-entry' | 'reconcile-balance' | 'pin' | 'report' | 'qr' | 'fuel-slip' | 'fuel-slip-menu' | 'fuel-slip-manager' | 'exclusions' | null;
@@ -236,6 +236,7 @@ type FuelLedgerResponse = {
   assets?: FuelLedgerAsset[];
   summary?: FuelLedgerSummary;
   error?: string;
+  field?: string;
   pendingReview?: boolean;
   message?: string;
 };
@@ -587,7 +588,7 @@ function getFuelSlipMissingFields(
       const hasHours = hasFuelSlipNonNegativeNumber(draft.hourMeterReading, 2);
 
       if (!hasOdometer && !hasHours) {
-        missing.push('odometerReading', 'hourMeterReading');
+        missing.push('odometerReading');
       }
     }
 
@@ -632,6 +633,9 @@ function tankFieldErrors(draft: StorageDraft, creating: boolean, secondStep: boo
     if (draft.name.trim().length < 2) errors.name = 'Enter a tank name with at least two characters.';
     if (draft.capacityLitres && !validLitres(draft.capacityLitres)) errors.capacityLitres = litresMessage;
     if (draft.reorderLevelLitres && !validLitres(draft.reorderLevelLitres)) errors.reorderLevelLitres = litresMessage;
+    else if (draft.capacityLitres && Number(draft.reorderLevelLitres) > Number(draft.capacityLitres)) {
+      errors.reorderLevelLitres = 'The reorder level cannot exceed the tank capacity.';
+    }
     return errors;
   }
   const reading = correction ? correction.reading : draft.currentLitres;
@@ -767,7 +771,7 @@ function TankLevels({ guide, draft, adjustment, onAdjustment }: {
           </div>
           <fieldset className={styles.adjustReasons}>
             <legend>Reason for adjustment</legend>
-            <div {...guide.field('reason')} role="radiogroup" aria-label="Reason for adjustment">
+            <div {...guide.field('reason', '', { choice: true })} role="radiogroup" aria-label="Reason for adjustment">
               {adjustmentReasons.map(reason => (
                 <label key={reason}>
                   <input type="radio" name="adjustmentReason" required checked={adjustment.reason === reason}
@@ -1148,7 +1152,7 @@ function FuelSlipTypeSelect({ value, onChange, guide }: { value: string; onChang
       onKeyDown={(event) => { if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); setOpen(true); } }}>
       <StorageFieldIcon kind="fuel" /><span>{value || 'Choose fuel type'}</span><ChevronDownIcon />
     </button>
-    {open ? <DropdownOverlay id={menuId} anchorRef={trigger} className={`${styles.storageFuelTypeMenu} ${styles.fuelSlipTypeMenu}`} role="listbox" aria-label="Fuel type"
+    {open ? <DropdownOverlay id={menuId} maxHeight={1100} anchorRef={trigger} className={`${styles.storageFuelTypeMenu} ${styles.fuelSlipTypeMenu}`} role="listbox" aria-label="Fuel type"
       onKeyDown={(event) => {
         const index = options.current.indexOf(document.activeElement as HTMLButtonElement);
         if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setOpen(false); trigger.current?.focus(); }
@@ -1181,7 +1185,7 @@ function StorageFuelTypeSelect({ value, isOpen, onToggle, onChange }: StorageFue
       </button>
 
       {isOpen ? (
-        <DropdownOverlay className={styles.storageFuelTypeMenu} role="listbox" aria-label="Fuel type">
+        <DropdownOverlay maxHeight={1100} className={styles.storageFuelTypeMenu} role="listbox" aria-label="Fuel type">
           {FUEL_TYPE_OPTIONS.map((option) => (
             <button
               key={option.value}
@@ -1774,7 +1778,7 @@ function AssetFuelChooser({ quickLaunchAsset, storages, pastFuel, choosingStorag
         </header>
         <div className={choiceStyles.modalDivider} />
         <div className={choiceStyles.maintenanceChoiceBody} key={choosingStorage ? 'storage' : 'source'}>
-          <WholeRowGrid className={`${choiceStyles.maintenanceChoiceGrid} ${!choosingStorage || tanks.length ? fuelNext : ''}`}>
+          <WholeRowGrid className={choiceStyles.maintenanceChoiceGrid}>
             {!choosingStorage ? <>
               <button type="button" className={choiceStyles.maintenanceChoiceCard} onClick={onSlip}>
                 <span className={choiceStyles.maintenanceChoiceIcon}><ManualFuelSlipIcon /></span>
@@ -1891,7 +1895,16 @@ export default function FuelClient({
   const [pinDraft, setPinDraft] = useState('');
   const tankGuide = useFuelGuidance(modalMode === 'pin'
     ? { pin: /^\d{4,8}$/.test(pinDraft) ? undefined : 'Enter a PIN of 4 to 8 digits.' }
-    : tankFieldErrors(storageDraft, modalMode === 'create-storage', tankSecondStep, adjustingStock ? adjustment : null, confirmPin));
+    : tankFieldErrors(storageDraft, modalMode === 'create-storage', tankSecondStep, adjustingStock ? adjustment : null, confirmPin),
+    false, modalMode !== 'create-storage' ? undefined : tankSecondStep ? {
+      reading: !storageDraft.currentLitres,
+    } : {
+      name: !storageDraft.name.trim(),
+      locationLabel: !storageDraft.locationLabel.trim(),
+      capacityLitres: !storageDraft.capacityLitres,
+      reorderLevelLitres: !storageDraft.reorderLevelLitres,
+      notes: false,
+    });
   const [searchText, setSearchText] = useState('');
 
   const [isStorageFuelSelectOpen, setIsStorageFuelSelectOpen] = useState(false);
@@ -2074,6 +2087,11 @@ export default function FuelClient({
     () => getFuelSlipMissingFields(fuelSlipDraft, selectedFuelSlipTargetType, selectedFuelSlipUsageMetric, selectedFuelSlipAssetResolved),
     [fuelSlipDraft, selectedFuelSlipAssetResolved, selectedFuelSlipTargetType, selectedFuelSlipUsageMetric],
   );
+  const originalPurchase = isTankPurchase && fuelSlipDraft.id
+    ? recentFuelSlips.find(slip => slip.id === fuelSlipDraft.id && slip.storageId === selectedFuelSlipTarget?.id && slip.fuelStorageEventId)
+    : undefined;
+  const overfill = refillCapacityError(selectedFuelSlipTarget?.storage,
+    numberInputToValue(fuelSlipDraft.litres, 3), originalPurchase?.litres ?? 0);
   const slipErrors: FuelErrors = {};
   if (fuelSlipFlow === 'upload') {
     if (!fuelSlipUploadFile) slipErrors.file = 'Choose a fuel slip photo or PDF.';
@@ -2086,7 +2104,7 @@ export default function FuelClient({
       documentDate: 'Enter a valid slip date.',
       fuelType: 'Choose a fuel type.',
       litres: 'Enter more than 0 litres.',
-      totalAmount: 'Enter a total of R0 or more.',
+      totalAmount: 'Enter the price per litre or the total amount.',
       odometerReading: eitherReading ? 'Enter km or hours, or select N/A.' : 'Enter the odometer reading or select N/A.',
       hourMeterReading: eitherReading ? 'Enter km or hours, or select N/A.' : 'Enter the hours or select N/A.',
       operatorName: 'Enter a name or select N/A.',
@@ -2096,8 +2114,31 @@ export default function FuelClient({
       if (getFuelSlipMissingFieldPage(field) === fuelSlipFormPage) slipErrors[field] = messages[field];
     }
   }
+  if (overfill && fuelSlipFormPage === 'details' && fuelSlipFlow !== 'upload') slipErrors.litres = overfill;
+
+  const prompts: Record<string, boolean> = {};
+  if (fuelSlipFlow !== 'upload') {
+    if (fuelSlipFormPage === 'details') {
+      prompts.supplierName = !fuelSlipDraft.supplierName.trim();
+      prompts.documentDate = !fuelSlipDraft.documentDate;
+      prompts.fuelType = !fuelSlipDraft.fuelType;
+      prompts.litres = !fuelSlipDraft.litres;
+      prompts.pricePerLitre = !fuelSlipDraft.pricePerLitre && !fuelSlipDraft.totalAmount;
+      prompts.totalAmount = !fuelSlipDraft.totalAmount;
+    } else if (fuelSlipFormPage === 'extra' && isTankPurchase) {
+      prompts.operatorName = !fuelSlipDraft.operatorName.trim() && !fuelSlipDraft.operatorNotApplicable;
+    } else if (fuelSlipFormPage === 'payment' && !showPaymentChoice) {
+      for (const key of ['cardLast4', 'slipNumber', 'transactionNumber', 'documentTime', 'paymentMethod', 'cardType'] as const) {
+        prompts[key] = !fuelSlipDraft[key].trim();
+      }
+    } else if (fuelSlipFormPage === 'context') {
+      if (!isTankPurchase) prompts.workAreaText = !fuelSlipDraft.workAreaText.trim();
+      prompts.note = false;
+    }
+  }
   const slipGuide = useFuelGuidance(slipErrors, fuelSlipFlow === 'review' &&
-    (fuelSlipDraft.reviewRequired || fuelSlipDraft.extractionStatus === 'needs_review'));
+    (fuelSlipDraft.reviewRequired || fuelSlipDraft.extractionStatus === 'needs_review'), prompts);
+  const slipAction = notice?.tone === 'error' || optionalPageEmpty || fuelEvidenceError ? '' : slipGuide.action;
   const visibleFuelSlipExtractionWarnings = useMemo(
     () => getVisibleFuelSlipExtractionWarnings(fuelSlipDraft.extractionWarnings),
     [fuelSlipDraft.extractionWarnings],
@@ -2895,7 +2936,7 @@ export default function FuelClient({
     const data = (await response.json()) as FuelLedgerResponse;
 
     if (!response.ok || !data.ok) {
-      throw new Error(data.error || 'Fuel Ledger action failed.');
+      throw Object.assign(new Error(data.error || 'Fuel Ledger action failed.'), { field: data.field });
     }
 
     applyLedgerData(data);
@@ -2947,6 +2988,7 @@ export default function FuelClient({
   }
 
   function setFuelSlipNumericField(field: FuelPurchaseField, value: string) {
+    if (field === 'litres' || fuelSlipDraft.calculatedField === 'litres') slipGuide.clearRejection('litres');
     setFuelSlipDraft(current => updateFuelPurchase(current, field, value));
   }
 
@@ -3122,6 +3164,12 @@ export default function FuelClient({
       selectedFuelSlipAssetResolved,
     );
 
+    if (overfill) {
+      setFuelSlipFormPage('details');
+      slipGuide.reject('litres');
+      return;
+    }
+
     if (missingFields.length) {
       const firstMissingField = missingFields[0];
       setFuelSlipFormPage(getFuelSlipMissingFieldPage(firstMissingField));
@@ -3245,7 +3293,12 @@ export default function FuelClient({
       setFuelSlipReturnToManager(false);
       setModalMode('fuel-slip-manager');
     } catch (error) {
-      setNotice({ tone: 'error', message: error instanceof Error ? error.message : 'Failed to save fuel slip.' });
+      if (error instanceof Error && 'field' in error && error.field === 'litres') {
+        setFuelSlipFormPage('details');
+        slipGuide.reject('litres', error.message);
+      } else {
+        setNotice({ tone: 'error', message: error instanceof Error ? error.message : 'Failed to save fuel slip.' });
+      }
     } finally {
       setIsSaving(false);
     }
@@ -3498,6 +3551,11 @@ export default function FuelClient({
   function handleFuelSlipFormBack() {
     if (isUploadingFuelEvidence) return;
     slipGuide.reset();
+    if (fuelSlipFormPage === 'payment' && paymentExpanded && !hasPaymentDetails) {
+      setPaymentExpanded(false);
+      focusFuelSlipFirstEditableField();
+      return;
+    }
     const pages = getFuelSlipFormPages(selectedFuelSlipTargetType === 'asset');
     const index = pages.indexOf(fuelSlipFormPage);
     if (index > 0) {
@@ -3555,13 +3613,14 @@ export default function FuelClient({
   }
 
   function renderFuelSlipDetailsFields() {
+    const { className: priceCue, ...priceProps } = slipGuide.field('pricePerLitre', styles.invoiceCurrencyInput);
     const { className: amountCue, ...amountProps } = slipGuide.field('totalAmount', styles.invoiceCurrencyInput);
     return (
       <section className={styles.invoiceFormCard}>
         <div className={styles.formGrid}>
           <label>
             <span className={styles.fuelEntryLabel}>Supplier / garage</span>
-            <span className={styles.fuelEntryInput}><FuelSlipDetailIcon kind="supplier" /><input value={fuelSlipDraft.supplierName} onChange={(event) => setFuelSlipField('supplierName', event.target.value)} placeholder="Supplier name" /></span>
+            <span className={styles.fuelEntryInput}><FuelSlipDetailIcon kind="supplier" /><input {...slipGuide.field('supplierName')} value={fuelSlipDraft.supplierName} onChange={(event) => setFuelSlipField('supplierName', event.target.value)} placeholder="Supplier name" /></span>
           </label>
           <label>
             <span className={styles.fuelEntryLabel}>Slip date</span>
@@ -3580,9 +3639,9 @@ export default function FuelClient({
           </label>
           <label className={styles.invoiceCurrencyField}>
             <span className={styles.fuelEntryLabel}>Price per litre</span>
-            <div className={styles.invoiceCurrencyInput}>
+            <div className={priceCue}>
               <span aria-hidden="true">R</span>
-              <input type="text" inputMode="decimal" value={fuelSlipDraft.pricePerLitre} onChange={(event) => setFuelSlipNumericField('pricePerLitre', event.target.value)} placeholder="19.83" />
+              <input {...priceProps} type="text" inputMode="decimal" value={fuelSlipDraft.pricePerLitre} onChange={(event) => setFuelSlipNumericField('pricePerLitre', event.target.value)} placeholder="19.83" />
             </div>
           </label>
           <label className={styles.invoiceCurrencyField}>
@@ -3603,7 +3662,7 @@ export default function FuelClient({
   function renderFuelSlipPaymentFields() {
     if (showPaymentChoice) {
       return (
-        <div className={`${styles.paymentChoices} ${fuelNext}`}>
+        <div className={styles.paymentChoices}>
           <button type="button" data-payment-choice disabled={isSaving || isUploadingFuelEvidence} onClick={() => {
             setPaymentExpanded(true);
             focusFuelSlipFirstEditableField();
@@ -3625,24 +3684,24 @@ export default function FuelClient({
           <div className={styles.formGrid}>
           <label>
             <span className={styles.fuelEntryLabel}>Last 4 card digits</span>
-            <span className={styles.fuelEntryInput}><FuelSlipDetailIcon kind="card" /><input placeholder="Optional" value={fuelSlipDraft.cardLast4} onChange={(event) => handleFuelSlipCardLast4Change(event.target.value)} inputMode="numeric" maxLength={4} pattern="[0-9]{0,4}" /></span>
+            <span className={styles.fuelEntryInput}><FuelSlipDetailIcon kind="card" /><input {...slipGuide.field('cardLast4')} placeholder="Optional" value={fuelSlipDraft.cardLast4} onChange={(event) => handleFuelSlipCardLast4Change(event.target.value)} inputMode="numeric" maxLength={4} pattern="[0-9]{0,4}" /></span>
           </label>
           <label>
             <span className={styles.fuelEntryLabel}>Reference number</span>
-            <span className={styles.fuelEntryInput}><FuelSlipDetailIcon kind="reference" /><input placeholder="Optional" value={fuelSlipDraft.slipNumber} onChange={(event) => setFuelSlipField('slipNumber', event.target.value)} /></span>
+            <span className={styles.fuelEntryInput}><FuelSlipDetailIcon kind="reference" /><input {...slipGuide.field('slipNumber')} placeholder="Optional" value={fuelSlipDraft.slipNumber} onChange={(event) => setFuelSlipField('slipNumber', event.target.value)} /></span>
           </label>
           <label>
             <span className={styles.fuelEntryLabel}>Transaction number</span>
-            <span className={styles.fuelEntryInput}><FuelSlipDetailIcon kind="transaction" /><input placeholder="Optional" value={fuelSlipDraft.transactionNumber} onChange={(event) => setFuelSlipField('transactionNumber', event.target.value)} /></span>
+            <span className={styles.fuelEntryInput}><FuelSlipDetailIcon kind="transaction" /><input {...slipGuide.field('transactionNumber')} placeholder="Optional" value={fuelSlipDraft.transactionNumber} onChange={(event) => setFuelSlipField('transactionNumber', event.target.value)} /></span>
           </label>
-            <FuelTimePicker label="Slip time" value={fuelSlipDraft.documentTime} onChange={time => setFuelSlipField('documentTime', time)} />
+            <FuelTimePicker label="Slip time" guide={slipGuide} value={fuelSlipDraft.documentTime} onChange={time => setFuelSlipField('documentTime', time)} />
             <label>
               <span className={styles.fuelEntryLabel}>Payment method</span>
-              <span className={styles.fuelEntryInput}><FuelSlipDetailIcon kind="card" /><input placeholder="Optional" value={fuelSlipDraft.paymentMethod} onChange={(event) => setFuelSlipField('paymentMethod', event.target.value)} /></span>
+              <span className={styles.fuelEntryInput}><FuelSlipDetailIcon kind="card" /><input {...slipGuide.field('paymentMethod')} placeholder="Optional" value={fuelSlipDraft.paymentMethod} onChange={(event) => setFuelSlipField('paymentMethod', event.target.value)} /></span>
             </label>
             <label>
               <span className={styles.fuelEntryLabel}>Card type</span>
-              <span className={styles.fuelEntryInput}><FuelSlipDetailIcon kind="card" /><input placeholder="Optional" value={fuelSlipDraft.cardType} onChange={(event) => setFuelSlipField('cardType', event.target.value)} /></span>
+              <span className={styles.fuelEntryInput}><FuelSlipDetailIcon kind="card" /><input {...slipGuide.field('cardType')} placeholder="Optional" value={fuelSlipDraft.cardType} onChange={(event) => setFuelSlipField('cardType', event.target.value)} /></span>
             </label>
           </div>
       </section>
@@ -3689,14 +3748,14 @@ export default function FuelClient({
 
   function renderFuelSlipActivityFields() {
     return <section className={styles.invoiceFormCard}>
-      <FuelWorkField guided asset={selectedFuelSlipAsset} value={fuelSlipDraft.activityText} onChange={value => setFuelSlipField('activityText', value)} guidance={slipGuide.field('activityText')} />
+      <FuelWorkField guided asset={selectedFuelSlipAsset} value={fuelSlipDraft.activityText} onChange={value => setFuelSlipField('activityText', value)} guidance={slipGuide} />
       {slipGuide.hint('activityText')}
     </section>;
   }
 
   function renderFuelSlipContextFields() {
     return <section className={styles.invoiceFormCard}>
-      <RecordingContext draft={fuelSlipDraft} onChange={setFuelSlipField} showLocation={selectedFuelSlipTargetType === 'asset'} />
+      <RecordingContext draft={fuelSlipDraft} guide={slipGuide} onChange={setFuelSlipField} showLocation={selectedFuelSlipTargetType === 'asset'} />
     </section>;
   }
 
@@ -4320,7 +4379,7 @@ export default function FuelClient({
             {notice ? <div className={`${styles.exclusionNotice} ${notice.tone === 'error' ? styles.noticeError : styles.noticeSuccess}`}>{notice.message}</div> : null}
 
             {exclusionGroup === null ? (
-              <div className={`${styles.exclusionChoiceGrid} ${fuelNext}`}>
+              <div className={styles.exclusionChoiceGrid}>
                 <button type="button" className={styles.exclusionChoiceCard} onClick={() => chooseExclusionGroup('included')}>
                   <span className={styles.exclusionChoiceIcon} aria-hidden="true"><IconBase><circle cx="12" cy="12" r="9" /><path d="m8 12 3 3 5-6" /></IconBase></span>
                   <strong>Included</strong>
@@ -4399,7 +4458,7 @@ export default function FuelClient({
                   </button>
                   <button type="button" className={styles.secondaryButton} onClick={() => setExclusionSearch('')}>Clear</button>
                 </div>
-                <div className={`${styles.assetList} ${!selectedExclusionAssets.length && filteredExclusionAssets.length ? fuelNext : ''}`} data-asset-choice-list="true">
+                <div className={styles.assetList} data-asset-choice-list="true">
                   {isLoading ? <div className={styles.emptyState}>Loading saved assets...</div> : filteredExclusionAssets.length ? filteredExclusionAssets.map((asset) => {
                     const isSelected = selectedExclusionAssetIdSet.has(asset.id);
                     return (
@@ -4489,7 +4548,7 @@ export default function FuelClient({
               <button type="button" className={`${styles.closeButton} ${styles.accountFuelClose} ${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`} onClick={dismissModal} aria-label="Close fuel slips" data-modal-close="true"><span aria-hidden="true">×</span></button>
             </div>
             <div className={styles.modalDivider} />
-            <WholeRowGrid className={`${styles.sourceChoiceGrid} ${fuelNext}`}>
+            <WholeRowGrid className={styles.sourceChoiceGrid}>
               <button type="button" className={`${styles.sourceChoiceOption} ${styles.fuelSlipChoiceOption}`} onClick={openFuelSlipManager}>
                 <span className={styles.choiceGraphic}>
                   <FuelSlipsIcon />
@@ -4608,7 +4667,7 @@ export default function FuelClient({
       ) : null}
 
       {(modalMode === 'fuel-slip-manager' || isSlipsPage) && fuelSlipManagerFilterOpen ? (
-        <FilterFlow title="Filter fuel slips" onClose={closeFuelSlipManagerFilterPanel} onExit={exitFuelFlow} nextClassName={fuelNext} onClear={clearFuelSlipManagerFilters} onApply={applyFuelSlipManagerFilters} dialogRef={fuelSlipManagerChildDialogRef}>
+        <FilterFlow title="Filter fuel slips" onClose={closeFuelSlipManagerFilterPanel} onExit={exitFuelFlow} onClear={clearFuelSlipManagerFilters} onApply={applyFuelSlipManagerFilters} dialogRef={fuelSlipManagerChildDialogRef}>
           <FilterQuestion
             assetPicker={{title: "Choose asset for fuel slip filters", assets: reportAssets.map(asset=>({...asset,id:`asset:${asset.id}`}))}}
             label="Which asset or storage tank?"
@@ -4642,7 +4701,7 @@ export default function FuelClient({
 
       {(modalMode === 'fuel-slip-manager' || isSlipsPage) && fuelSlipDownloadOpen ? <ReportDownloadFlow pdfOnly={Boolean(desktop.workspace)} instantDownload compactTimeline title="Fuel slip reports" allLabel="All fuel slips" assets={reportAssets}
         fields={[{key:'capture',label:'Source / status',initial:'all',options:FUEL_SLIP_CAPTURE_FILTER_OPTIONS},{key:'storage',allAssetsOnly:true,label:'Storage tank',initial:'all',options:[{value:'all',label:'All targets'},...storages.map(storage=>({value:storage.id,label:storage.name}))]}]}
-        nextClassName={fuelNext} onExit={exitFuelFlow} onClose={closeFuelSlipDownloadPanel} onDownload={async selection => {
+        onExit={exitFuelFlow} onClose={closeFuelSlipDownloadPanel} onDownload={async selection => {
           const response = await desktop.request(scopedApiUrl('/api/fuel/slips/export'), {method:'POST',credentials:'include',headers:{'Content-Type':'application/json','x-aim4price-client-realm':appRealmForPath(window.location.pathname) ?? 'website'},body:JSON.stringify({format:selection.format,filters:{assetId:selection.assetId,year:selection.year,month:selection.month,capture:selection.fields.capture,storageId:selection.assetId === 'all' ? selection.fields.storage : 'all'}})});
           if(!response.ok) { const payload = await response.json(); throw new Error(payload.error || 'Unable to download fuel slips.'); }
           const assetName = assets.find(asset=>asset.id === selection.assetId)?.title || 'all';
@@ -4739,7 +4798,6 @@ export default function FuelClient({
           onManual={() => startFuelSlipFlow('manual')}
           onUpload={() => startFuelSlipFlow('automatic')}
           onBack={quickLaunchAsset ? () => setModalMode('add-fuel-choice') : undefined}
-          choicesClassName={fuelNext}
           onClose={exitFuelFlow}
           onCancel={() => closeFuelSlipFlow({ force: true })}
         />
@@ -4752,7 +4810,6 @@ export default function FuelClient({
             description="Select an included asset or the storage tank this fuel slip belongs to."
             searchLabel="Search assets or storage tanks" search={fuelSlipPickerSearch} onSearch={setFuelSlipPickerSearch}
             onExit={exitFuelFlow}
-            listClassName={filteredFuelSlipAssets.length || filteredFuelSlipStorages.length ? fuelNext : undefined}
             onCancel={() => closeFuelSlipFlow()}>
             {isLoading ? (
               <div className={styles.emptyState}>Loading assets and storage tanks...</div>
@@ -4816,8 +4873,9 @@ export default function FuelClient({
               <section className={captureAttachmentStyles.panel}>
                 <h3>Fuel slip or photo</h3>
                 <p>atASSET captures, verifies and allocates your fuel slip within 24 hours.</p>
-                <div {...slipGuide.field('file')} role="group" aria-label="Fuel slip attachment">
+                <div role="group" aria-label="Fuel slip attachment">
                   <CaptureUploadDropzone
+                    browseProps={slipGuide.field('file')}
                     title="Drop fuel slip here or browse"
                     description="One PDF or photo · PDF, JPG, PNG or WebP · 12 MB per file"
                     inputLabel="Choose fuel slip or photo"
@@ -4841,7 +4899,7 @@ export default function FuelClient({
             </div>
             <div className={`${styles.modalFooter} ${wizardStyles.footer} ${captureAttachmentStyles.footer}`}>
               <button type="button" className={styles.secondaryButton} onClick={handleFuelSlipUploadBack} disabled={isExtractingFuelSlip}>Back</button>
-              <button type="button" className={`${styles.primaryButton} ${slipGuide.action}`} onClick={handleFuelSlipExtract} disabled={!captureAllowance.ready || isExtractingFuelSlip}>
+              <button type="button" className={`${styles.primaryButton} ${slipAction}`} onClick={handleFuelSlipExtract} disabled={!captureAllowance.ready || isExtractingFuelSlip}>
                 {isExtractingFuelSlip ? 'Sending fuel slip/photo...' : 'Upload automatically'}
               </button>
             </div>
@@ -4863,9 +4921,9 @@ export default function FuelClient({
           actions={<>
             <button type="button" className={`${styles.secondaryButton} ${wizardStyles.secondaryAction}`} onClick={handleFuelSlipFormBack} disabled={isSaving || isUploadingFuelEvidence}>Back</button>
             {showPaymentChoice ? null : fuelSlipFormPage !== 'confirm' ? (
-              <button type="button" className={`${styles.primaryButton} ${wizardStyles.primaryAction} ${slipGuide.action}`} onClick={handleFuelSlipNextPage} disabled={isSaving || isUploadingFuelEvidence || (fuelSlipFormPage === 'extra' && !selectedFuelSlipAssetResolved)}>{optionalPageEmpty ? 'Skip' : 'Next'}</button>
+              <button type="button" className={`${styles.primaryButton} ${wizardStyles.primaryAction} ${slipAction}`} onClick={handleFuelSlipNextPage} disabled={isSaving || isUploadingFuelEvidence || (fuelSlipFormPage === 'extra' && !selectedFuelSlipAssetResolved)}>{optionalPageEmpty ? 'Skip' : 'Next'}</button>
             ) : (
-              <button type="button" className={`${styles.primaryButton} ${wizardStyles.primaryAction} ${slipGuide.action}`} onClick={handleFuelSlipSaveClick} disabled={isSaving || isUploadingFuelEvidence}>{isSaving ? 'Saving...' : 'Save fuel slip'}</button>
+              <button type="button" className={`${styles.primaryButton} ${wizardStyles.primaryAction} ${slipAction}`} onClick={handleFuelSlipSaveClick} disabled={isSaving || isUploadingFuelEvidence}>{isSaving ? 'Saving...' : 'Save fuel slip'}</button>
             )}
           </>}
         >
@@ -4895,9 +4953,9 @@ export default function FuelClient({
               Back
             </button>
             {showPaymentChoice ? null : fuelSlipFormPage !== 'confirm' ? (
-              <button type="button" className={`${styles.primaryButton} ${wizardStyles.primaryAction} ${slipGuide.action}`} onClick={handleFuelSlipNextPage} disabled={isSaving || isUploadingFuelEvidence || (fuelSlipFormPage === 'extra' && !selectedFuelSlipAssetResolved)}>{optionalPageEmpty ? 'Skip' : 'Next'}</button>
+              <button type="button" className={`${styles.primaryButton} ${wizardStyles.primaryAction} ${slipAction}`} onClick={handleFuelSlipNextPage} disabled={isSaving || isUploadingFuelEvidence || (fuelSlipFormPage === 'extra' && !selectedFuelSlipAssetResolved)}>{optionalPageEmpty ? 'Skip' : 'Next'}</button>
             ) : (
-              <button type="button" className={`${styles.primaryButton} ${wizardStyles.primaryAction} ${slipGuide.action}`} onClick={handleFuelSlipSaveClick} disabled={isSaving || isUploadingFuelEvidence}>{isSaving ? 'Saving...' : fuelSlipDraft.id ? 'Save changes' : 'Save fuel slip'}</button>
+              <button type="button" className={`${styles.primaryButton} ${wizardStyles.primaryAction} ${slipAction}`} onClick={handleFuelSlipSaveClick} disabled={isSaving || isUploadingFuelEvidence}>{isSaving ? 'Saving...' : fuelSlipDraft.id ? 'Save changes' : 'Save fuel slip'}</button>
             )}
           </>}
         >
@@ -4964,7 +5022,7 @@ export default function FuelClient({
                   Location
                   <span className={styles.storageInput}>
                     <StorageFieldIcon kind="location" />
-                    <input value={storageDraft.locationLabel} onChange={(event) => setStorageDraft((current) => ({ ...current, locationLabel: event.target.value }))} placeholder="Yard / Workshop / Farm 1" />
+                    <input {...tankGuide.field('locationLabel')} value={storageDraft.locationLabel} onChange={(event) => setStorageDraft((current) => ({ ...current, locationLabel: event.target.value }))} placeholder="Yard / Workshop / Farm 1" />
                   </span>
                 </label>
                 <label>Capacity
@@ -4985,7 +5043,7 @@ export default function FuelClient({
                     Notes (optional)
                     <span className={styles.storageInput}>
                       <StorageFieldIcon kind="notes" />
-                      <textarea value={storageDraft.notes} onChange={(event) => setStorageDraft((current) => ({ ...current, notes: event.target.value }))} placeholder="Optional storage notes" rows={2} />
+                      <textarea {...tankGuide.field('notes')} value={storageDraft.notes} onChange={(event) => setStorageDraft((current) => ({ ...current, notes: event.target.value }))} placeholder="Optional storage notes" rows={2} />
                     </span>
                   </label>
                 )}
@@ -5059,7 +5117,7 @@ export default function FuelClient({
 
       {modalMode === 'report' ? <ReportDownloadFlow pdfOnly={Boolean(desktop.workspace)} instantDownload compactTimeline title={reportStorage ? `${reportStorage.name} report` : "Fuel reports"} allLabel={reportStorage ? "All storage records" : "All fuel records"} assets={reportAssets} years={yearOptions}
         fields={reportStorage ? [] : [{key:'source',label:'Fuel source',initial:REPORT_SOURCE_ALL_WITH_SLIPS,options:reportStorageOptions}]}
-        nextClassName={fuelNext} onExit={exitFuelFlow} onClose={() => reportStorage ? openManageStorageChoice(reportStorage) : dismissModal()} onDownload={async selection => {
+        onExit={exitFuelFlow} onClose={() => reportStorage ? openManageStorageChoice(reportStorage) : dismissModal()} onDownload={async selection => {
           const url = new URL(buildReportUrl(reportStorage?.id ?? selection.fields.source,selection.year,selection.month,selection.format,),window.location.origin);
           if (desktop.workspace) url.searchParams.set('desktopMembershipId', desktop.workspace.membershipId);
           if(selection.assetId !== 'all') url.searchParams.set('assetId',selection.assetId);

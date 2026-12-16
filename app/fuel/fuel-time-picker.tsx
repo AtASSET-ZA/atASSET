@@ -2,13 +2,15 @@
 
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import DropdownOverlay from '../../components/DropdownOverlay';
+import type { FuelGuide } from '../../components/FuelGuidance';
 import { FuelSlipDetailIcon } from './recording-icons';
 import styles from './page.module.css';
 
 const digits = (value: number) => String(value).padStart(2, '0');
 
-export default function FuelTimePicker({ label, value, onChange }: {
+export default function FuelTimePicker({ label, value, onChange, guide, field = 'documentTime' }: {
   label: string; value: string; onChange: (time: string) => void;
+  guide: FuelGuide; field?: 'issueTime' | 'documentTime';
 }) {
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
@@ -50,13 +52,14 @@ export default function FuelTimePicker({ label, value, onChange }: {
     if (open && event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); }
   }}>
     <span className={styles.fuelEntryLabel}>{label}</span>
-    <button type="button" ref={trigger} className={styles.timeTrigger} aria-label={label + ', ' + (value || 'Optional')}
+    <button type="button" ref={trigger} {...guide.field(field, styles.timeTrigger)} aria-label={label + ', ' + (value || 'Optional')}
       aria-expanded={open} aria-controls={open ? id : undefined} onClick={open ? close : start}>
       <FuelSlipDetailIcon kind="updated" />{value || 'Optional'}
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
       <span ref={anchor} className={styles.timeAnchor} />
     </button>
-    {draft && <DropdownOverlay id={id} anchorRef={anchor} role="group" aria-label={label} className={styles.timePopup}>
+    {guide.hint(field)}
+    {draft && <DropdownOverlay id={id} maxHeight={1100} anchorRef={anchor} role="group" aria-label={label} className={styles.timePopup}>
       {(['Hours', 'Minutes'] as const).map((label, index) => {
         const optionId = id + label;
         const count = index === 0 ? 24 : 60;

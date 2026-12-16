@@ -1,5 +1,6 @@
 'use client';
-import { fuelNext, useFuelGuidance, type FuelErrors } from '../../components/FuelGuidance';
+import { useFuelGuidance, type FuelErrors } from '../../components/FuelGuidance';
+import type { FuelErrorField } from '../../lib/fuel-ledger';
 import WholeRowGrid from '../../components/WholeRowGrid';
 import AssetChooseIcon from '../../components/AssetChooseIcon';
 import AssetSerialNumber from '../../components/AssetSerialNumber';
@@ -64,6 +65,7 @@ export type MissingFuelLedgerPayload = {
   recentFuelSlips?: unknown[];
   summary?: unknown;
   error?: string;
+  field?: FuelErrorField;
   message?: string;
   event?: { id?: string; entryAddedAtIso?: string; addedByName?: string };
 };
@@ -72,6 +74,9 @@ type UsageMetric = 'hours' | 'km' | 'percentage' | 'none';
 type TankBalanceTreatment = 'already_reflected' | 'not_yet_reflected' | 'not_sure' | '';
 const issueSteps = ['asset', 'details', 'levels', 'usage', 'activity', 'context', 'review', 'balance'] as const;
 type MissingEntryStep = typeof issueSteps[number];
+const issueFieldStep: Partial<Record<FuelErrorField, MissingEntryStep>> = {
+  issueDate: 'details', issueTime: 'details', litres: 'details', usageReading: 'usage', treatment: 'balance',
+};
 const issueQuestions: Record<Exclude<MissingEntryStep, 'asset'>, string> = {
   details: 'How much fuel was issued and when?',
   levels: 'What were the fuel levels before and after filling?',
@@ -148,10 +153,23 @@ function createIdempotencyKey(prefix: string): string {
   return `${prefix}:${Date.now()}:${Math.random().toString(36).slice(2)}`;
 }
 
-function johannesburgDate(): string {
-  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Johannesburg', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
+function johannesburgNow(at = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Africa/Johannesburg', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).formatToParts(at);
   const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
-  return `${values.year}-${values.month}-${values.day}`;
+  return { date: `${values.year}-${values.month}-${values.day}`, time: `${values.hour}:${values.minute}` };
+}
+
+// Recheck a future time when the minute changes, even if the user has stopped typing.
+function useJohannesburgClock() {
+  const [now, setNow] = useState(() => johannesburgNow());
+  useEffect(() => {
+    const timer = window.setTimeout(() => setNow(johannesburgNow()), 60_000 - Date.now() % 60_000);
+    return () => window.clearTimeout(timer);
+  }, [now]);
+  return now;
 }
 
 function formatNumber(value: number | null | undefined, maximumFractionDigits = 1): string {
@@ -248,7 +266,7 @@ function assetPickerDetail(asset: MissingFuelAsset): string {
 
 function emptyDraft(): MissingEntryDraft {
   return {
-    issueDate: johannesburgDate(), issueTime: '', issueTimeRecorded: false,
+    issueDate: johannesburgNow().date, issueTime: '', issueTimeRecorded: false,
     usageMetric: 'none', usageReading: '', assetFuelPercentBefore: '', litres: '', assetFuelPercentAfter: '',
     operatorName: '', activityText: '', operatorNotApplicable: false, workAreaText: '', note: '',
   };
@@ -291,7 +309,7 @@ export function ManageFuelStorageChoiceModal({ storage, fuelTypeLabel, onClose, 
           <button type="button" className={`${styles.closeButton} ${styles.accountFuelClose} ${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`} onClick={onClose} aria-label="Close storage options" data-modal-close="true"><span aria-hidden="true">×</span></button>
         </div>
         <div className={styles.modalDivider} />
-        <WholeRowGrid className={`${styles.sourceChoiceGrid} ${fuelNext}`}>
+        <WholeRowGrid className={styles.sourceChoiceGrid}>
           <button type="button" className={`${styles.sourceChoiceOption} ${styles.manageChoiceOption}`} onClick={onManage}>
             <span className={styles.choiceGraphic}><GearIcon /></span>
             <span className={styles.choiceTitleBlock}><strong>Tank details</strong><small>Edit settings and alerts.</small></span>
@@ -335,6 +353,7 @@ export function MissingFuelEntryModal({ storage, fuelTypeLabel, purchases, asset
   const [assetId, setAssetId] = useState('');
   const [search, setSearch] = useState('');
   const [draft, setDraft] = useState<MissingEntryDraft>(() => emptyDraft());
+  const now = useJohannesburgClock();
   const [treatment, setTreatment] = useState<TankBalanceTreatment>('');
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState('');
@@ -443,6 +462,7 @@ export function MissingFuelEntryModal({ storage, fuelTypeLabel, purchases, asset
   }
 
   function chooseUsageOption(option: UsageOption) {
+    if (option.value !== draft.usageMetric) guide.clearRejection('usageReading');
     setDraft({ ...draft, usageMetric: option.value, usageReading: option.value === draft.usageMetric ? draft.usageReading : '' });
     setUsageMenuOpen(false);
     window.requestAnimationFrame(() => usageButtonRef.current?.focus());
@@ -457,7 +477,10 @@ export function MissingFuelEntryModal({ storage, fuelTypeLabel, purchases, asset
   function validateStep(page: MissingEntryStep): FuelErrors {
     const errors: FuelErrors = {};
     if (page === 'details') {
-      if (!draft.issueDate || draft.issueDate > johannesburgDate()) errors.issueDate = 'Choose today or an earlier date.';
+      if (!draft.issueDate || draft.issueDate > now.date) errors.issueDate = 'Choose today or an earlier date.';
+      if (draft.issueDate === now.date && draft.issueTimeRecorded && draft.issueTime > now.time) {
+        errors.issueTime = 'Choose the current time or an earlier time, or clear it if unknown.';
+      }
       if (litres === null || litres <= 0) errors.litres = 'Enter more than 0 litres.';
     }
     if (page === 'levels') return levelErrors(draft);
@@ -484,7 +507,9 @@ export function MissingFuelEntryModal({ storage, fuelTypeLabel, purchases, asset
     return errors;
   }
 
-  const guide = useFuelGuidance(validateStep(step), step === 'balance' && insufficient);
+  const guide = useFuelGuidance(validateStep(step), step === 'balance' && insufficient,
+    step === 'context' ? { workAreaText: !draft.workAreaText.trim(), note: false } : undefined);
+  const skip = step === 'context' && !draft.note.trim() && !draft.workAreaText.trim();
 
   function advance() {
     if (!selectedAsset) { setStep('asset'); setError('Choose the asset that received the fuel.'); return; }
@@ -501,6 +526,7 @@ export function MissingFuelEntryModal({ storage, fuelTypeLabel, purchases, asset
       const [first] = Object.keys(validateStep(page));
       if (first) { setStep(page); guide.reject(first); return; }
     }
+    if (!guide.validate()) return;
 
     setIsSaving(true);
     setError('');
@@ -526,7 +552,15 @@ export function MissingFuelEntryModal({ storage, fuelTypeLabel, purchases, asset
         method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
       });
       const data = await response.json() as MissingFuelLedgerPayload;
-      if (!response.ok || !data.ok) throw new Error(data.error || 'Failed to save the missing fuel entry.');
+      if (!response.ok || !data.ok) {
+        const page = data.field && issueFieldStep[data.field];
+        if (page && data.field && data.error) {
+          setStep(page);
+          guide.reject(data.field, data.error);
+          return;
+        }
+        throw new Error(data.error || 'Failed to save the missing fuel entry.');
+      }
       onLedgerUpdated(data);
       setSaved(true);
     } catch (saveError) {
@@ -544,7 +578,7 @@ export function MissingFuelEntryModal({ storage, fuelTypeLabel, purchases, asset
     dialog.scrollTop = 0;
     const body = dialog.querySelector('[data-fuel-slip-scroll-body]');
     if (body) body.scrollTop = 0;
-    if (!error) dialog.querySelector('h2')?.focus({ preventScroll: true });
+    if (!error && !dialog.querySelector('[aria-invalid="true"]')) dialog.querySelector('h2')?.focus({ preventScroll: true });
   }, [step, error, saved]);
 
   const metric = selectedAsset?.usageMetric;
@@ -571,7 +605,7 @@ export function MissingFuelEntryModal({ storage, fuelTypeLabel, purchases, asset
           {step === 'balance' ? (
             <button type="button" className={`${styles.primaryButton} ${wizardStyles.primaryAction} ${guide.action}`} onClick={() => void saveEntry()}
               disabled={isSaving || insufficient}>{isSaving ? 'Saving...' : 'Save entry'}</button>
-          ) : <button type="button" className={`${styles.primaryButton} ${wizardStyles.primaryAction} ${guide.action}`} onClick={advance}>{step === 'context' && !draft.note && !draft.workAreaText ? 'Skip' : 'Next'}</button>}
+          ) : <button type="button" className={`${styles.primaryButton} ${wizardStyles.primaryAction} ${skip ? '' : guide.action}`} onClick={advance}>{skip ? 'Skip' : 'Next'}</button>}
         </>}
       >
         {error && <div className={styles.fuelSlipValidationNotice} role="alert">{error}</div>}
@@ -580,11 +614,12 @@ export function MissingFuelEntryModal({ storage, fuelTypeLabel, purchases, asset
             <div className={`${styles.formGrid} ${styles.fuelUsageGrid}`}>
               <label>
                 <span className={styles.fuelEntryLabel}>Date issued</span>
-                <DateInput {...guide.field('issueDate')} aria-label="Date issued" value={draft.issueDate} max={johannesburgDate()} onValueChange={issueDate => setDraft({ ...draft, issueDate })} />
+                <DateInput {...guide.field('issueDate')} aria-label="Date issued" value={draft.issueDate} max={now.date}
+                  onValueChange={issueDate => { guide.clearRejection('issueDate', 'issueTime'); setDraft({ ...draft, issueDate }); }} />
                 {guide.hint('issueDate')}
               </label>
-              <FuelTimePicker label="Time issued" value={draft.issueTime}
-                onChange={time => setDraft({ ...draft, issueTimeRecorded: !!time, issueTime: time })} />
+              <FuelTimePicker label="Time issued" value={draft.issueTime} guide={guide} field="issueTime"
+                onChange={time => { guide.clearRejection('issueTime'); setDraft({ ...draft, issueTimeRecorded: !!time, issueTime: time }); }} />
               <label>
                 <span className={styles.fuelEntryLabel}>Litres issued</span>
                 <span className={styles.fuelEntryInput}><StorageFieldIcon kind="capacity" />
@@ -661,7 +696,7 @@ export function MissingFuelEntryModal({ storage, fuelTypeLabel, purchases, asset
                     onChange={event => setDraft({ ...draft, usageReading: event.target.value })} />
                   {metric !== 'both' && (
                     <button type="button" className={styles.fuelUsageNa} aria-label="Mark usage as not applicable" aria-pressed={missingReading}
-                      onClick={() => setDraft({ ...draft, usageMetric: missingReading ? defaultMetric(selectedAsset) : 'none', usageReading: '' })}>N/A</button>
+                      onClick={() => { guide.clearRejection('usageReading'); setDraft({ ...draft, usageMetric: missingReading ? defaultMetric(selectedAsset) : 'none', usageReading: '' }); }}>N/A</button>
                   )}
                 </span>
                 {guide.hint('usageReading')}
@@ -684,14 +719,14 @@ export function MissingFuelEntryModal({ storage, fuelTypeLabel, purchases, asset
         )}
         {step === 'activity' && selectedAsset && (
           <section className={styles.invoiceFormCard}>
-            <FuelWorkField guided asset={selectedAsset} value={draft.activityText} guidance={guide.field('activityText')}
+            <FuelWorkField guided asset={selectedAsset} value={draft.activityText} guidance={guide}
               onChange={activityText => setDraft({ ...draft, activityText })} />
             {guide.hint('activityText')}
           </section>
         )}
         {step === 'context' && (
           <section className={styles.invoiceFormCard}>
-            <RecordingContext draft={draft} onChange={(key, value) => setDraft({ ...draft, [key]: value })} />
+            <RecordingContext draft={draft} guide={guide} onChange={(key, value) => setDraft({ ...draft, [key]: value })} />
           </section>
         )}
         {step === 'review' && selectedAsset ? (
@@ -710,10 +745,10 @@ export function MissingFuelEntryModal({ storage, fuelTypeLabel, purchases, asset
         ) : null}
         {step === 'balance' && (
           <section className={styles.invoiceFormCard}>
-            <div {...guide.field('treatment', styles.pastChoices)} role="group" aria-label="Tank balance decision">
+            <div {...guide.field('treatment', styles.pastChoices, { choice: true })} role="group" aria-label="Tank balance decision">
               <button type="button" disabled={isSaving} aria-pressed={treatment === 'not_yet_reflected'} onClick={() => { setTreatment('not_yet_reflected'); setError(''); }}>Yes, deduct {formatLitres(litres)}</button>
-              <button type="button" disabled={isSaving} aria-pressed={treatment === 'already_reflected'} onClick={() => { setTreatment('already_reflected'); setError(''); }}>No, already deducted</button>
-              <button type="button" disabled={isSaving} aria-pressed={treatment === 'not_sure'} onClick={() => { setTreatment('not_sure'); setError(''); }}>I’m not sure</button>
+              <button type="button" disabled={isSaving} aria-pressed={treatment === 'already_reflected'} onClick={() => { guide.clearRejection('treatment'); setTreatment('already_reflected'); setError(''); }}>No, already deducted</button>
+              <button type="button" disabled={isSaving} aria-pressed={treatment === 'not_sure'} onClick={() => { guide.clearRejection('treatment'); setTreatment('not_sure'); setError(''); }}>I’m not sure</button>
             </div>
             {guide.hint('treatment')}
             <div aria-live="polite">
@@ -733,7 +768,7 @@ export function MissingFuelEntryModal({ storage, fuelTypeLabel, purchases, asset
 
   const footer = saved ? (
     <div className={`${styles.missingEntryFooter} ${styles.missingEntrySuccessFooter}`}>
-      <button type="button" className={`${styles.primaryButton} ${fuelNext}`} onClick={onClose}>Done</button>
+      <button type="button" className={styles.primaryButton} onClick={onClose}>Done</button>
     </div>
   ) : (
     <div className={styles.missingEntryFooter} data-asset-choice-footer="true">
@@ -766,7 +801,7 @@ export function MissingFuelEntryModal({ storage, fuelTypeLabel, purchases, asset
                     <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search assets..." aria-label="Search eligible assets" />
                     <button type="button" className={styles.secondaryButton} onClick={() => setSearch('')}>Clear</button>
                   </div>
-                  <div className={`${styles.assetList} ${styles.backtrackAssetList} ${filteredAssets.length ? fuelNext : ''}`} data-asset-choice-list="true">
+                  <div className={`${styles.assetList} ${styles.backtrackAssetList}`} data-asset-choice-list="true">
                     {filteredAssets.map((asset) => (
                       <button key={asset.id} type="button" className={styles.assetRow} data-asset-choice-row="true" onClick={() => chooseAsset(asset)}>
                         <span className={styles.assetInfo} data-asset-choice-copy="true">
@@ -799,7 +834,8 @@ export function ReconcileFuelBalanceModal({ storage, onClose, onExit, onLedgerUp
   onExit: () => void;
   onLedgerUpdated: (payload: MissingFuelLedgerPayload) => void;
 }) {
-  const [draft, setDraft] = useState<ReconcileDraft>({ currentLitres: '', measurementDate: johannesburgDate(), measurementTime: '', note: '' });
+  const now = useJohannesburgClock();
+  const [draft, setDraft] = useState<ReconcileDraft>({ currentLitres: '', measurementDate: now.date, measurementTime: '', note: '' });
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState('');
   const [idempotencyKey] = useState(() => createIdempotencyKey('fuel-reconciliation'));
@@ -814,8 +850,9 @@ export function ReconcileFuelBalanceModal({ storage, onClose, onExit, onLedgerUp
   const errors: FuelErrors = {};
   if (currentLitres === null || currentLitres < 0) errors.currentLitres = 'Enter the measured litres, including zero if empty.';
   else if (storage.capacityLitres !== null && currentLitres > storage.capacityLitres) errors.currentLitres = `Enter no more than ${formatLitres(storage.capacityLitres)}.`;
-  if (!draft.measurementDate || draft.measurementDate > johannesburgDate()) errors.measurementDate = 'Choose today or an earlier date.';
+  if (!draft.measurementDate || draft.measurementDate > now.date) errors.measurementDate = 'Choose today or an earlier date.';
   if (!draft.measurementTime) errors.measurementTime = 'Enter the measurement time.';
+  else if (draft.measurementDate === now.date && draft.measurementTime > now.time) errors.measurementTime = 'Choose the current time or an earlier measurement time.';
   const guide = useFuelGuidance(errors);
 
   async function save() {
@@ -827,7 +864,13 @@ export function ReconcileFuelBalanceModal({ storage, onClose, onExit, onLedgerUp
         body: JSON.stringify({ currentLitres, measurementDate: draft.measurementDate, measurementTime: draft.measurementTime, note: draft.note, idempotencyKey }),
       });
       const data = await response.json() as MissingFuelLedgerPayload;
-      if (!response.ok || !data.ok) throw new Error(data.error || 'Failed to reconcile the tank balance.');
+      if (!response.ok || !data.ok) {
+        if (data.error && (data.field === 'currentLitres' || data.field === 'measurementDate' || data.field === 'measurementTime')) {
+          guide.reject(data.field, data.error);
+          return;
+        }
+        throw new Error(data.error || 'Failed to reconcile the tank balance.');
+      }
       onLedgerUpdated(data); onClose();
     } catch (saveError) { setError(saveError instanceof Error ? saveError.message : 'Failed to reconcile the tank balance.'); }
     finally { setIsSaving(false); }
@@ -843,9 +886,11 @@ export function ReconcileFuelBalanceModal({ storage, onClose, onExit, onLedgerUp
           <div className={styles.reconcileCurrentCard}><span>Current book balance</span><strong>{formatLitres(storage.currentLitres)}</strong><small>Fixed capacity: {formatLitres(storage.capacityLitres)}</small></div>
           <div className={styles.missingFormGrid}>
             <label><span>Physically measured current litres *</span><div className={styles.inputWithSuffix}><input {...guide.field('currentLitres')} type="number" min="0" max={storage.capacityLitres ?? undefined} step="0.001" value={draft.currentLitres} onChange={(event) => setDraft({ ...draft, currentLitres: event.target.value })} /><em>L</em></div>{guide.hint('currentLitres')}</label>
-            <label><span>Measurement date *</span><DateInput {...guide.field('measurementDate')} max={johannesburgDate()} value={draft.measurementDate} onValueChange={(value) => setDraft({ ...draft, measurementDate: value })} />{guide.hint('measurementDate')}</label>
-            <label><span>Measurement time *</span><input {...guide.field('measurementTime')} type="time" value={draft.measurementTime} onChange={(event) => setDraft({ ...draft, measurementTime: event.target.value })} />{guide.hint('measurementTime')}</label>
-            <label className={styles.fullWidthField}><span>Reconciliation note</span><textarea rows={3} value={draft.note} onChange={(event) => setDraft({ ...draft, note: event.target.value })} placeholder="Optional measurement or reconciliation note" /></label>
+            <label><span>Measurement date *</span><DateInput {...guide.field('measurementDate')} max={now.date} value={draft.measurementDate}
+              onValueChange={measurementDate => { guide.clearRejection('measurementDate', 'measurementTime'); setDraft({ ...draft, measurementDate }); }} />{guide.hint('measurementDate')}</label>
+            <label><span>Measurement time *</span><input {...guide.field('measurementTime')} type="time" max={draft.measurementDate === now.date ? now.time : undefined}
+              value={draft.measurementTime} onChange={(event) => setDraft({ ...draft, measurementTime: event.target.value })} />{guide.hint('measurementTime')}</label>
+            <label className={styles.fullWidthField}><span>Reconciliation note</span><textarea {...guide.field('note')} rows={3} value={draft.note} onChange={(event) => setDraft({ ...draft, note: event.target.value })} placeholder="Optional measurement or reconciliation note" /></label>
           </div>
           <div className={styles.lateEntryAuditNotice}><strong>Separate audit event</strong><span>Saving creates a present-day reconciliation record with the previous and new current litres. It does not create or count another fuel issue.</span></div>
         </div>

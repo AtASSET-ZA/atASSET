@@ -2,16 +2,33 @@
 import {useState} from 'react';
 import {useDesktopControls} from '../DesktopWorkspace';
 import { useFuelGuidance, type FuelErrors } from '../FuelGuidance';
+import { refillCapacityError } from '../../lib/fuel-recording';
+import type { FuelLedgerStorage } from '../../lib/fuel-ledger';
 import TeamModal from './TeamModal';
 import styles from './team.module.css';
-export default function TeamFuelEntry({tanks,assets,onSaved}:{tanks:{id:string;name:string}[];assets:{id:string;title:string}[];onSaved:()=>Promise<void>}) {
+
+type TeamTank = Pick<FuelLedgerStorage, 'id' | 'name' | 'capacityLitres' | 'currentLitres'> & { balanceNeedsChecking?: boolean };
+
+export default function TeamFuelEntry({tanks,assets,onSaved}:{tanks:TeamTank[];assets:{id:string;title:string}[];onSaved:()=>Promise<void>}) {
   const desktop=useDesktopControls();
   const [mode,setMode]=useState<'issue'|'stock_in'|'dip'|null>(null),[tank,setTank]=useState(''),[asset,setAsset]=useState(''),[litres,setLitres]=useState(''),[percent,setPercent]=useState(''),[activity,setActivity]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false),[eventId,setEventId]=useState('');
   const errors: FuelErrors = {};
+  const selected = tank ? tanks.find(entry => entry.id === tank) : undefined;
   if (!tank) errors.tank = 'Choose a fuel tank.';
   if (mode === 'issue' && !asset) errors.asset = 'Choose the asset that received the fuel.';
   if (!/^\d+(\.\d{1,3})?$/.test(litres) || !Number.isFinite(Number(litres)) || (mode !== 'dip' && Number(litres) <= 0)) {
     errors.litres = mode === 'dip' ? 'Enter the measured litres, including zero if empty.' : 'Enter more than 0 litres with up to three decimal places.';
+  } else if (selected && navigator.onLine) {
+    const { capacityLitres, currentLitres } = selected;
+    const amount = Number(litres);
+    const knownBalance = !selected.balanceNeedsChecking && Number.isFinite(currentLitres);
+    if (mode === 'stock_in' && knownBalance) {
+      errors.litres = refillCapacityError(selected, amount);
+    } else if (mode === 'issue' && knownBalance && amount > currentLitres) {
+      errors.litres = `Only ${currentLitres.toLocaleString('en-ZA')} L available. Check the amount or update the tank balance.`;
+    } else if (mode !== 'issue' && capacityLitres != null && amount > capacityLitres) {
+      errors.litres = `The tank holds ${capacityLitres.toLocaleString('en-ZA')} L. Enter that amount or less.`;
+    }
   }
   if (mode === 'issue') {
     if (!percent || !Number.isInteger(Number(percent)) || Number(percent) < 0 || Number(percent) > 100) {
@@ -74,7 +91,7 @@ export default function TeamFuelEntry({tanks,assets,onSaved}:{tanks:{id:string;n
         {error && <p role="alert" className={styles.error}>{error}</p>}
         <div className={styles.actions}>
           <button type="button" className={styles.button} disabled={busy} onClick={()=>setMode(null)}>Cancel</button>
-          <button className={`${styles.primary} ${guide.action}`} disabled={busy}>{busy?'Saving…':'Save entry'}</button>
+          <button className={`${styles.primary} ${busy || error ? '' : guide.action}`} disabled={busy}>{busy?'Saving…':'Save entry'}</button>
         </div>
       </form>
     </TeamModal>}</section>;

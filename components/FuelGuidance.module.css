@@ -2,7 +2,7 @@
 .next:not(:disabled),
 .invalid {
   --fuel-ring: #23855e;
-  outline: 2.5px solid var(--fuel-ring) !important;
+  outline: 2px solid var(--fuel-ring) !important;
   outline-offset: 1px;
   scroll-margin-block: 1.6rem;
 }
@@ -20,10 +20,10 @@ div.next, div.invalid { border-radius: 1rem; }
   line-height: 1.3;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .next:not(:disabled) { animation: fuelCue 1.8s ease-in-out infinite; }
-  .invalid { animation: fuelCue 1.15s ease-in-out infinite; }
+  .next:not(:disabled) { animation: fuelCue 1.8s ease-in-out 3; }
+  .invalid.attention { animation: fuelCue 1.15s ease-in-out 3; }
 }
 @keyframes fuelCue {
   0%, 100% { outline-offset: 0; }
-  50% { outline-offset: 3px; box-shadow: 0 0 0 5px color-mix(in srgb, var(--fuel-ring) 18%, transparent); }
+  50% { outline-offset: 2px; box-shadow: 0 0 0 4px color-mix(in srgb, var(--fuel-ring) 18%, transparent); }
 }

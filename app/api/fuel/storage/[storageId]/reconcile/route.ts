@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { listFuelLedger, reconcileFuelStorageBalance } from '../../../../../../lib/fuel-ledger';
+import { FuelFieldError, listFuelLedger, reconcileFuelStorageBalance } from '../../../../../../lib/fuel-ledger';
 import { filterFuelLedgerForWorkspace, resolveOwnerWorkspaceContext } from '../../../../../../lib/owner-workspace-access';
 
 export const runtime = 'nodejs';
@@ -38,6 +38,9 @@ export async function POST(request: NextRequest, context: RouteContext) {
     );
     return NextResponse.json({ ok: true, ...result, ...ledger, message: 'Tank balance reconciled.' });
   } catch (error) {
-    return NextResponse.json({ ok: false, error: errorMessage(error, 'Failed to reconcile the tank balance.') }, { status: 400 });
+    return NextResponse.json({
+      ok: false, error: errorMessage(error, 'Failed to reconcile the tank balance.'),
+      field: error instanceof FuelFieldError ? error.field : undefined,
+    }, { status: 400 });
   }
 }

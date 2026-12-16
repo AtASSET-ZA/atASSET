@@ -33,3 +33,18 @@ export function tankIssueRate(slips: TankPurchase[], storageId: string, date: st
   return purchase.pricePerLitre ?? (purchase.litres && purchase.totalAmount !== null
     ? purchase.totalAmount / purchase.litres : null);
 }
+
+// Correcting a posted purchase reverses its original stock movement first.
+export function refillCapacityError(
+  storage: { capacityLitres: number | null; currentLitres: number } | null | undefined,
+  litres: number | null,
+  replacedLitres = 0,
+): string | undefined {
+  if (storage?.capacityLitres == null || litres == null || litres <= 0) return;
+  const existing = Math.max(0, storage.currentLitres - replacedLitres);
+  const available = Math.max(0, Math.round((storage.capacityLitres - existing) * 1000));
+  if (Math.round(litres * 1000) > available) {
+    return available === 0 ? 'This tank is full. Check the tank or its current balance.'
+      : `Only ${(available / 1000).toLocaleString('en-ZA', { maximumFractionDigits: 3 })} L will fit. Enter a smaller quantity or check the tank balance.`;
+  }
+}

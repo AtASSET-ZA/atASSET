@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { resolveAssetUsage } from './asset-usage';
 import { registerAssetDetailLine } from './asset-display-details';
 import { costCategory } from './cost-categories';
 import type { WorkspaceWriteGuard } from './team-write-guard';
@@ -28,6 +30,7 @@ export type MyInvoiceAssetOption = {
   value: number;
   selectedMethod: string;
   serialNumber?: string;
+  identifiers?: string[];
   meta: string;
 };
 
@@ -63,6 +66,7 @@ export type MyInvoiceBlock = {
 };
 
 export type MyInvoiceRecord = {
+  accountingUsage?: AccountingUsage | null;
   registerId?: string;
   costCategory?: string;
   id: string;
@@ -156,7 +160,20 @@ export type MyInvoiceDraftInput = {
   notes?: unknown;
 };
 
+export type AccountingUsage = {
+  assetId: string; date: string; value: number; metric: 'km' | 'hours' | 'percentage'; estimated: boolean;
+};
+
+export async function accountingUsageAtImport(owner: string, assetId: string, date: string): Promise<AccountingUsage | null> {
+  const asset = await getAssetRegisterItemById(owner, assetId);
+  if (!asset) return null;
+  const { value, metric, estimated } = resolveAssetUsage(asset);
+  if (metric === 'not_applicable' || value == null || !Number.isFinite(value) || value < 0) return null;
+  return {assetId, date, value, metric, estimated: Boolean(estimated)};
+}
+
 export type MyInvoiceActorContext = {
+  accountingUsage?: AccountingUsage | null;
   dealerUserId?: string | null;
   dealerStaffId?: string | null;
   displayName?: string | null;
@@ -202,6 +219,7 @@ type MyInvoiceRow = {
   subtotal_ex_vat: string | number | null;
   vat_amount: string | number | null;
   total_inc_vat: string | number | null;
+  accounting_usage?: AccountingUsage | null;
   usage_reading: string | number | null;
   usage_metric: string | null;
   source: string | null;
@@ -533,6 +551,9 @@ export function mapMyInvoiceAssetOption(asset: AssetRegisterItem): MyInvoiceAsse
     value: Math.round(asset.selectedValueExVat || asset.value || 0),
     selectedMethod: asset.selectedMethod,
     serialNumber: asset.serialNumber || '',
+    identifiers: [...new Set([asset.publicAssetCode, asset.plateLabel, asset.licenseRegistrationNumber,
+      asset.specsJson?.vin, asset.specsJson?.registrationNumber, asset.specsJson?.assetReference,
+      asset.specsJson?.assetNumber].filter((value): value is string => typeof value === 'string' && !!value.trim()))],
     meta: registerAssetDetailLine(asset),
   };
 }
@@ -668,6 +689,7 @@ function mapInvoiceRow(row: MyInvoiceRow, document: MyInvoiceDocument | null, bl
     subtotalExVat: asNumber(row.subtotal_ex_vat),
     vatAmount: asNumber(row.vat_amount),
     totalIncVat: Math.max(0, asNumber(row.total_inc_vat) ?? 0),
+    accountingUsage: row.accounting_usage?.assetId === row.asset_register_item_id ? row.accounting_usage : null,
     usageReading: asNumber(row.usage_reading),
     usageMetric: normalizeUsageMetric(row.usage_metric),
     source: normalizeSource(row.source),
@@ -762,6 +784,7 @@ async function ensureMyInvoiceTablesOnce(): Promise<void> {
   `);
   await db.query(`
     alter table public.asset_invoices
+      add column if not exists accounting_usage jsonb,
       add column if not exists cost_category text,
       add column if not exists created_by_dealer_user_id text,
       add column if not exists created_by_dealer_staff_id text,
@@ -846,6 +869,11 @@ async function ensureMyInvoiceTablesOnce(): Promise<void> {
   await db.query(`create index if not exists asset_invoices_user_id_idx on public.asset_invoices (user_id)`);
   await db.query(`create index if not exists asset_invoices_asset_register_item_id_idx on public.asset_invoices (asset_register_item_id)`);
   await db.query(`create index if not exists asset_invoices_dealer_idx on public.asset_invoices (created_by_dealer_user_id, created_at desc)`);
+  await db.query(`create table if not exists public.cost_sheet_receipts (
+    owner_id text not null references public."user"(id) on delete cascade,
+    request_id uuid not null, digest text not null, created_at timestamptz not null default now(),
+    primary key (owner_id, request_id)
+  )`);
   await db.query(`create unique index if not exists asset_invoices_capture_request_uidx on public.asset_invoices (capture_request_id) where capture_request_id is not null`);
   await db.query(`
     create index if not exists asset_invoices_owner_storage_pending_idx
@@ -1630,8 +1658,8 @@ export async function createMyInvoice(
           usage_reading,
           usage_metric,
           source,
-          notes, cost_category
-        ) values ($1, $2::uuid, $3, $4, $5, $6, case when $6 = 'approved' then now() else null end, $7::uuid, $8::uuid, $9, $10, $11::date, $12, $13, $14, $15, $16, $17, $18, $19)
+          notes, cost_category, accounting_usage
+        ) values ($1, $2::uuid, $3, $4, $5, $6, case when $6 = 'approved' then now() else null end, $7::uuid, $8::uuid, $9, $10, $11::date, $12, $13, $14, $15, $16, $17, $18, $19, $20::jsonb)
         on conflict (capture_request_id) where capture_request_id is not null do nothing
         returning id
       `,
@@ -1655,6 +1683,7 @@ export async function createMyInvoice(
         draft.source,
         draft.notes || null,
         draft.costCategory,
+        actor.accountingUsage ?? null,
       ],
     );
 
@@ -1861,4 +1890,78 @@ export async function requestDealerMyInvoiceDeletion(
   );
 
   return (result.rowCount ?? 0) > 0;
+}
+
+// The same normalization and work blocks as manual entry, with one commit per reviewed sheet.
+export async function saveCostSheet(
+  owner: string,
+  requestId: string,
+  rows: MyInvoiceDraftInput[],
+  guardFor: (assetId: string) => WorkspaceWriteGuard,
+  displayName: string | null,
+  needsReview: boolean,
+) {
+  await ensureMyInvoiceTables();
+  const drafts = rows.map((row) =>
+    normalizeInvoiceDraft({ ...row, source: 'manual', invoiceDocumentId: null }),
+  );
+  const digest = createHash('sha256').update(JSON.stringify(drafts)).digest('hex');
+  const client = await getDb().connect();
+  try {
+    await client.query('begin');
+    const receipt = await client.query(
+      `insert into public.cost_sheet_receipts(owner_id,request_id,digest)
+      values ($1,$2,$3) on conflict do nothing returning request_id`,
+      [owner, requestId, digest],
+    );
+    if (!receipt.rowCount) {
+      const previous = await client.query(
+        'select digest from public.cost_sheet_receipts where owner_id=$1 and request_id=$2',
+        [owner, requestId],
+      );
+      if (previous.rows[0]?.digest !== digest)
+        throw Error('This import was already saved. Refresh the ledger.');
+    } else {
+      if (needsReview) throw Error('Review possible duplicates, readings and totals before importing.');
+      const guards = drafts.map((d) => guardFor(d.assetId));
+      for (const guard of guards) await guard.before?.(client);
+      const ids = [...new Set(drafts.map((d) => d.assetId))];
+      const locked = await client.query(
+        'select id from public.asset_register_items where user_id=$1 and id=any($2::uuid[]) order by id for share',
+        [owner, ids],
+      );
+      if (locked.rowCount !== ids.length) throw Error('An asset is no longer available. Review your sheet.');
+      for (const [index, d] of drafts.entries()) {
+        const result = await client.query<{ id: string }>(
+          `insert into public.asset_invoices
+          (user_id,asset_register_item_id,created_by_display_name,source,cost_category,supplier_name,
+           invoice_number,invoice_date,subtotal_ex_vat,vat_amount,total_inc_vat,usage_metric,usage_reading,notes)
+          values($1,$2,$3,'manual',$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) returning id`,
+          [
+            owner,
+            d.assetId,
+            displayName,
+            d.costCategory,
+            d.supplierName,
+            d.invoiceNumber || null,
+            d.invoiceDate,
+            d.subtotalExVat,
+            d.vatAmount,
+            d.totalIncVat,
+            d.usageMetric,
+            d.usageReading,
+            d.notes || null,
+          ],
+        );
+        await replaceInvoiceBlocks(client, result.rows[0].id, buildBlocksFromDraft(d));
+        await guards[index].after?.(client);
+      }
+    }
+    await client.query('commit');
+  } catch (error) {
+    await client.query('rollback').catch(() => null);
+    throw error;
+  } finally {
+    client.release();
+  }
 }

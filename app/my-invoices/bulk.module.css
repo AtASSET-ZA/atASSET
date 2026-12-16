@@ -1,0 +1,196 @@
+.overlay.overlay {
+  z-index: 26000 !important;
+}
+.bulk.bulk {
+  container-type: inline-size;
+  overflow: hidden;
+  color: var(--app-text, #173e34);
+}
+.bulk progress {
+  height: 0.5rem;
+  accent-color: #13764a;
+  max-width: 100%;
+}
+.bulk footer {
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+.bulk footer button {
+  min-width: min(8.75rem, 100%);
+}
+.bulk footer button:last-child:not(:first-child) {
+  min-width: min(12rem, 100%);
+}
+.toolbar,
+.ack {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  font-weight: 600;
+  font-size: 14px;
+  padding: 6px 0 12px;
+}
+.toolbar {
+  justify-content: space-between;
+}
+.toolbar button,
+.grid button {
+  font: inherit;
+  border: 1px solid #9fbdb2;
+  border-radius: 10px;
+  background: var(--app-surface, #fff);
+  color: inherit;
+  cursor: pointer;
+  padding: 8px;
+}
+.mapping {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 16px;
+}
+.mapping label,
+.grid small,
+.grid select {
+  display: block;
+}
+.mapping label {
+  display: grid;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+.mapping small {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.bulk .mapping select,
+.toolbar select {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+.bulk .grid {
+  width: max-content;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.grid td {
+  vertical-align: top;
+}
+.grid th,
+.grid td:first-child {
+  position: sticky;
+  background: var(--app-surface, #fff);
+  z-index: 2;
+}
+.grid th {
+  top: 0;
+}
+.grid td:first-child,
+.grid th:first-child {
+  left: 0;
+}
+.grid th:first-child {
+  z-index: 3;
+}
+.grid td:first-child button {
+  display: block;
+  font-size: 0.8rem;
+  margin-top: 6px;
+}
+.bulk input[type='checkbox'] {
+  min-height: 0;
+  width: 18px;
+  height: 18px;
+  accent-color: #166240;
+  vertical-align: middle;
+}
+.bulk .grid input:not([type='checkbox']),
+.bulk select {
+  width: 14rem;
+  background: var(--app-input-bg, #eff6f2);
+  border: 1px solid var(--app-border, #bfd2c9);
+  color: inherit;
+  font: inherit;
+  border-radius: 0.7rem;
+  padding: 10px;
+}
+.bulk .grid td:nth-child(2) :is(input, select) {
+  width: 18rem;
+  max-width: 60cqi;
+}
+.grid small {
+  white-space: normal;
+  max-width: 14rem;
+  margin-top: 5px;
+  font-weight: 600;
+}
+.grid [data-match='yes'] {
+  color: var(--app-success, #157347);
+}
+.grid [data-match='many'],
+.warning {
+  color: #905408;
+  background: #fff1cf;
+}
+.grid [data-match='no'],
+.error {
+  color: var(--app-danger, #ab3535);
+}
+.grid .warning {
+  position: sticky;
+  left: 0;
+  width: fit-content;
+  max-width: 85cqi;
+  white-space: normal;
+  padding: 8px;
+  border-radius: 8px;
+  font-weight: 600;
+}
+.ack {
+  flex-wrap: nowrap;
+  padding-bottom: 0;
+}
+.ack input {
+  flex-shrink: 0;
+}
+@container (max-width:35rem) {
+  .bulk footer button,
+  .bulk footer button:last-child:not(:first-child) {
+    min-width: 0;
+    flex: 1;
+    padding: 8px;
+  }
+  .bulk footer {
+    gap: 6px;
+  }
+  .bulk header h2 {
+    font-size: 1.4rem;
+  }
+  .bulk header p {
+    font-size: 0.9rem;
+  }
+  .bulk .toolbar {
+    font-size: 12px;
+    gap: 4px;
+  }
+  .bulk .grid td,
+  .bulk .grid th {
+    padding: 5px;
+  }
+}
+@media (pointer: coarse) {
+  :global([data-website-viewport]):has(.bulk) {
+    container-type: inline-size;
+  }
+}
+@container (max-width:35rem) {
+  :global([data-website-viewport]) .bulk[role='dialog'] {
+    zoom: calc(1 / var(--website-scale));
+    width: 100% !important;
+    max-width: 100% !important;
+    max-height: calc(var(--website-visible-height) * var(--website-scale) - 1.75rem) !important;
+    padding: 16px;
+  }
+}

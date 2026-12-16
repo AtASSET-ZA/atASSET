@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { getDb } from './db';
-import { createMyInvoice } from './my-invoices';
+import { accountingUsageAtImport, createMyInvoice, type AccountingUsage } from './my-invoices';
 import { costCategory } from './cost-categories';
 
 export type AllocationDetails = {
@@ -31,7 +31,8 @@ async function ensureTable() {
     state text not null default 'pending' check(state in ('pending','posted','deleted')),
     version integer not null default 1,
     unique(owner_id,provider,company,bill_key,line_key)
-  )`).then(() => undefined).catch(error => { ready = undefined; throw error; });
+  )`).then(() => getDb().query(`alter table public.accounting_cost_imports
+    add column if not exists imported_day date, add column if not exists usage_snapshot jsonb`)).then(() => undefined).catch(error => { ready = undefined; throw error; });
   return ready;
 }
 
@@ -65,16 +66,25 @@ export async function dismissAllocation(owner: string, id: string, version: numb
   if (!r.rowCount) throw new Error('This cost has changed. Reopen the allocation list.');
 }
 
+function importDay() {
+  return new Date().toLocaleDateString('sv-SE', { timeZone: 'Africa/Johannesburg' });
+}
+
 export async function postAllocation(owner: string, id: string, version: number, assetId: string, category?: string) {
   await ensureTable();
-  const item = (await getDb().query<Allocation>(`select ${fields} from public.accounting_cost_imports
+  const item = (await getDb().query<Allocation & {snapshot: AccountingUsage | null; day: string | null}>(`select ${fields},
+    usage_snapshot as snapshot, to_char(imported_day,'YYYY-MM-DD') as day from public.accounting_cost_imports
     where id=$1 and owner_id=$2 and state='pending' and version=$3`,[id,owner,version])).rows[0];
   if (!item) throw new Error('This cost has changed. Reopen the allocation list.');
   if (item.needsCategory && !costCategory(category)) throw new Error('Choose a cost category.');
+  // An approval on a later day cannot supply the original day's meter reading.
+  const accountingUsage = item.snapshot?.assetId === assetId ? item.snapshot
+    : item.day && item.day === importDay() && item.suggestedAsset !== assetId
+      ? await accountingUsageAtImport(owner, assetId, item.day) : null;
   await createMyInvoice(owner,{
     captureRequestId:id,assetId,source:'automatic',supplierName:item.supplier,invoiceNumber:item.invoice,
     invoiceDate:item.date,totalIncVat:item.total,vatAmount:item.vat,costCategory:item.needsCategory ? category : item.category,notes:item.description,
-  }, {displayName:item.provider}, {
+  }, {displayName:item.provider, accountingUsage}, {
     before: async client => {
       const locked = await client.query(`select id from public.accounting_cost_imports
         where id=$1 and owner_id=$2 and version=$3 and state='pending' for update`,[id,owner,version]);
@@ -96,13 +106,15 @@ export async function importAccountingLine(owner: string, source: ImportSource, 
     and company=$3 and bill_key=$4 and line_key=$5`,params.slice(0,5));
   if (prior.rowCount) return 'This line has already been imported.';
   const id=randomUUID();
+  const day=importDay();
+  const accountingUsage=assetId ? await accountingUsageAtImport(owner, assetId, day) : null;
   const insert = `insert into public.accounting_cost_imports
-    (owner_id,provider,company,bill_key,line_key,supplier,invoice,invoice_date,description,category,total,vat,id,state,suggested_asset,needs_category)
-    select $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16
-    ${sageConnection ? 'where exists (select 1 from public.sage_za_connections where owner_id=$1 and connection_id=$17 and company_id::text=$3 and sync_register is not null for share)' : ''}
+    (owner_id,provider,company,bill_key,line_key,supplier,invoice,invoice_date,description,category,total,vat,id,state,suggested_asset,needs_category,imported_day,usage_snapshot)
+    select $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17::date,$18::jsonb
+    ${sageConnection ? 'where exists (select 1 from public.sage_za_connections where owner_id=$1 and connection_id=$19 and company_id::text=$3 and sync_register is not null for share)' : ''}
     on conflict(owner_id,provider,company,bill_key,line_key) do nothing returning id`;
   if (!assetId || needsCategory) {
-    const r=await getDb().query(insert,[...params,id,'pending',assetId,needsCategory,...(sageConnection ? [sageConnection] : [])]);
+    const r=await getDb().query(insert,[...params,id,'pending',assetId,needsCategory,day,accountingUsage,...(sageConnection ? [sageConnection] : [])]);
     return r.rowCount ? 'Added to Needs approval for allocation.' : 'This line has already been imported.';
   }
   // Reserve the provider line and write the ledger cost in the same transaction.
@@ -113,9 +125,9 @@ export async function importAccountingLine(owner: string, source: ImportSource, 
       assetId,captureRequestId:id,source:'automatic',supplierName:details.supplier,
       invoiceNumber:details.invoice,invoiceDate:details.date,totalIncVat:details.total,vatAmount:details.vat,
       costCategory:details.category,notes:details.description,
-    },{displayName:source.provider},{
+    },{displayName:source.provider,accountingUsage},{
       before:async client=>{
-        const r=await client.query(insert,[...params,id,'posted',assetId,false,...(sageConnection ? [sageConnection] : [])]);
+        const r=await client.query(insert,[...params,id,'posted',assetId,false,day,accountingUsage,...(sageConnection ? [sageConnection] : [])]);
         if (!r.rowCount) throw duplicate;
       },
       after:async()=>{},

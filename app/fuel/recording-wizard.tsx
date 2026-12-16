@@ -46,6 +46,7 @@ export function RecordingWizard({
         <div className={`${styles.modalDivider} ${wizardStyles.divider}`} />
         <div key={step} className={`${styles.formModalScrollBody} ${wizardStyles.body}`} data-fuel-slip-scroll-body="true"
           tabIndex={isSummary ? 0 : undefined}
+          data-cost-work-scroll={id === 'cost-entry' && step === 'work' || undefined}
           role={isSummary ? 'region' : undefined}
           aria-labelledby={isSummary ? id + '-title' : undefined}>
           <section className={`${styles.fuelSlipWizardPanel} ${wizardStyles.panel}`}>

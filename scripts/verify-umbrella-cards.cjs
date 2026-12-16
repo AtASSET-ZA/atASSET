@@ -15,7 +15,7 @@ const delay = ms => new Promise(resolve=>setTimeout(resolve,ms));
 async function check(browser, url) {
   const page=await browser.newPage(); page.on('framenavigated',frame=>{if(frame===page.mainFrame())console.log('PAGE',frame.url())}); page.on('console',m=>{if(/refresh|reload|CLICK_TARGET/i.test(m.text()))console.log('BROWSER',m.text())}); const errors=[];page.on('pageerror',e=>errors.push(e.message));
   const make=(id,title,value,extra={})=>({id,userId:user.id,registerId:'canvas-register',title,kind:'tractor',value,selectedValueExVat:value,aim4priceValueExVat:value,replacementPriceExVat:500000,selectedMethod:'aim4price',specsJson:{},brandName:'New Holland',modelName:'TT4.90',equipmentFamilyKey:'tractor',equipmentFamilyLabel:'Tractors',yearModel:2022,hours:1276,condition:'good',note:'',serialNumber:'',marketplaceStatus:'draft',photos:[],documents:[],createdAtIso:'2026-09-13T00:00:00Z',updatedAtIso:'2026-09-13T00:00:00Z',...extra});
-  const assets=[make('member','2018 Massey Ferguson 4708',194438,{serialNumber:'SKB 19',isLicensed:true,licenseRegistrationNumber:'CAW 35092'}),make('member2','Farm trailer',15000,{specsJson:{assetFlagged:true}}),make('normal','2022 New Holland TT4.90 4WD Openstation',327133,{latestIssueNoteStatus:{id:'issue-1',note:'Rear light needs checking',operatorName:'Test owner',createdAtIso:'2026-09-13T00:00:00Z'},latestMaintenanceStatus:{id:'maintenance-1',summary:'Changed engine oil',operatorName:'Test mechanic',createdAtIso:'2026-09-13T00:00:00Z',photoUrls:[]}}),make('live','Year Unknown Zimmatic 6-Tower + Overhang',459000,{hours:129800,specsJson:{usageMetric:'km'},selectedMethod:'manual',marketplaceStatus:'live',isPublishedToMarketplace:true})];
+  const assets=[make('member','2018 Massey Ferguson 4708',194438,{serialNumber:'SKB 19',isLicensed:true,licenseRegistrationNumber:'CAW 35092'}),make('member2','Farm trailer',15000,{specsJson:{assetFlagged:true}}),make('normal','2022 New Holland TT4.90 4WD Openstation',327133,{latestIssueNoteStatus:{id:'issue-1',note:'Rear light needs checking',operatorName:'Test owner',createdAtIso:'2026-09-13T00:00:00Z'},latestMaintenanceStatus:{id:'maintenance-1',summary:'Changed engine oil',operatorName:'Test mechanic',createdAtIso:'2026-09-13T00:00:00Z',photoUrls:[]}}),make('live','Year Unknown Zimmatic 6-Tower + Overhang',459000,{selectedMethod:'manual',marketplaceStatus:'live',isPublishedToMarketplace:true})];
   let groups=[{id:'umbrella',userId:user.id,registerId:'canvas-register',name:'Asset umbrella',valueMode:'separate',isFlagged:false,members:[{assetId:'member',role:'primary',relationship:'primary',countsTowardTotal:true,sortOrder:0},{assetId:'member2',role:'member',relationship:'works_with',countsTowardTotal:true,sortOrder:1}],createdAtIso:'2026-09-13T00:00:00Z',updatedAtIso:'2026-09-13T00:00:00Z'}];
   await page.evaluateOnNewDocument(()=>{Object.defineProperty(window,'outerWidth',{configurable:true,get:()=>innerWidth}); localStorage.setItem('aim4price.website-canvas.v2',JSON.stringify({mode:'auto'}));});
   // Locator clicks wait for a stable, enabled target after canvas scrolling.
@@ -98,35 +98,23 @@ async function check(browser, url) {
     }
     assert.ok(geometry.some(g=>g.hasSummary && g.actionCount===3),'three-action asset covered');
     assert.ok(geometry.some(g=>g.hasSummary && g.actionCount===4),'four-action asset covered');
-    let factOffsets;
     for (const id of ['normal','live']) {
       const alignment = await page.$eval('#asset-card-'+id, card => {
         const header = card.querySelector('[data-folded]');
         const price = header.querySelector('[class*="assetValueVatAmountRow"] strong');
         const footer = header.lastElementChild;
-        const facts = [...header.querySelectorAll('[data-fact]')];
-        const shortcuts = [...card.querySelectorAll('[class*="assetSideActions"] > :is(button, a)')];
         const centre = el => {
           const rect = el.getBoundingClientRect();
           return (rect.top + rect.bottom) / 2;
         };
         return {
           weight: getComputedStyle(price).fontWeight,
-          offsets: facts.map(fact => fact.getBoundingClientRect().left - header.getBoundingClientRect().left),
-          valuesStandOut: facts.every(fact => Number(getComputedStyle(fact.querySelector('strong')).fontWeight) > Number(getComputedStyle(fact).fontWeight)),
-          borderless: shortcuts.length >= 3 && shortcuts.every(button => getComputedStyle(button).borderTopWidth === '0px'),
           captionOffset: Math.abs(centre(header.querySelector('p')) - centre(header.querySelector('[class*="assetValueVatText"] > span'))),
           footerOffset: Math.abs(centre(footer.firstElementChild) - centre(footer.lastElementChild)),
           railOffset: Math.abs(header.getBoundingClientRect().bottom - card.querySelector('[class*="assetSideActions"]').getBoundingClientRect().bottom),
         };
       });
       assert.equal(alignment.weight, '800', 'Owner value matches Finance');
-      assert.ok(alignment.borderless, 'Folded shortcuts keep their icons without individual frames');
-      assert.ok(alignment.valuesStandOut, 'Folded values are bolder than their labels');
-      assert.equal(alignment.offsets.length, 3);
-      factOffsets ??= alignment.offsets;
-      assert.ok(alignment.offsets.every((left, i) => Math.abs(left - factOffsets[i]) < 1),
-        'Year, usage and condition align across different readings at '+width);
       assert.ok(alignment.captionOffset < 2 && alignment.footerOffset < 2 && alignment.railOffset < 2,
         id+' at '+width+': '+JSON.stringify(alignment));
     }
@@ -144,11 +132,22 @@ async function check(browser, url) {
     assert.ok(Math.abs(noticeLayout.noticeRight - noticeLayout.summaryRight) < 2, 'activity aligns with the right edge of the summary');
     const details = id => `#asset-card-${id} [class*="cardViewDetailsButton"]`;
     const isOpen = async id => page.$eval(details(id), e => e.getAttribute('aria-expanded') === 'true');
-    const facts = '#asset-card-normal [data-folded] p';
-    assert.deepEqual(await page.$$eval(facts+' svg',icons=>icons.map(icon=>icon.dataset.detailIcon)), ['year','usage','status']);
     const info = '#asset-card-live button[aria-label="About manual value"]';
     assert.equal(await page.$('#asset-card-normal button[aria-label="About manual value"]'),null);
     assert.equal(await page.$eval(info,button=>button.getAttribute('aria-expanded')),'false');
+    assert.equal(await page.$('#asset-card-live [class*="manualValueNotice"]'), null);
+    assert.ok(await page.$eval(info, button => button.parentElement.textContent.trim() === 'Manual value'),
+      'Manual value has an inline explanation');
+    for (const id of ['normal','live']) {
+      const detail = await page.$eval('#asset-card-'+id+' [data-folded] p', line => ({
+        text: line.textContent, icon: Boolean(line.querySelector('svg')), border: getComputedStyle(line).borderTopWidth
+      }));
+      assert.match(detail.text, /Year: 2022.*Usage: .*Condition: Good/);
+      assert.equal(detail.icon, false, 'Keep the original plain text detail row');
+      assert.equal(detail.border, '0px', 'Title and details belong together');
+      assert.ok(await page.$eval('#asset-card-'+id+' [data-folded] > :last-child',
+        footer => parseFloat(getComputedStyle(footer).borderTopWidth) > 0), 'Keep the divider above the actions');
+    }
     const closedHeight = await page.$eval('#asset-card-live',card=>card.getBoundingClientRect().height);
     await page.focus(info);
     await page.keyboard.press('Enter');
@@ -221,9 +220,7 @@ async function check(browser, url) {
     const flagPoint=await page.$eval(flagSelector,e=>{const r=e.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};});
     await page.mouse.click(flagPoint.x,flagPoint.y);
     await page.waitForFunction(()=>document.querySelector('[aria-label="Unflag Asset umbrella"]'));
-    const shortcutFills = await page.$$eval('#asset-card-normal [class*="assetSideActions"] > button',
-      buttons => buttons.map(button => getComputedStyle(button).backgroundColor));
-    assert.deepEqual(shortcutFills, Array(3).fill('rgba(0, 0, 0, 0)'), 'Folded flag, move and group shortcuts are transparent at rest');
+    assert.equal(await page.$eval('#asset-card-normal [class*="assetGroupButton"]',e=>getComputedStyle(e).backgroundColor),'rgb(255, 255, 255)', 'standalone umbrella control stays neutral at rest');
     const groupDetails = '[class*="assetGroupHeaderRow"] [class*="cardViewDetailsButton"]';
     const outside = async () => {
       // Use an inert fixture target: viewport coordinates can hit a navigation

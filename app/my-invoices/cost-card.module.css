@@ -36,3 +36,8 @@
   .methods.methods.methods > button svg { width: 1.6rem; height: 1.6rem; }
   .methods.methods.methods > button small { min-height: 0 !important; }
 }
+
+.detailTotal.detailTotal dd {
+  color: var(--app-text, #123f32);
+  font-weight: 800;
+}

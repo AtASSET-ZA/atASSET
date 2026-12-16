@@ -185,3 +185,34 @@ test('cancel restores the review snapshot and Done retains just the draft change
     }
   }
 });
+
+test('category search matches names, descriptions and related keywords', () => {
+  const categories = {};
+  vm.runInNewContext(ts.transpile(readFileSync('lib/cost-categories.ts', 'utf8'), {module: ts.ModuleKind.CommonJS}), {exports: categories});
+  const searchCode = source.slice(source.indexOf('const categoryKeywords:'), source.indexOf('function CostEntryIcon'));
+  const matches = vm.runInNewContext(ts.transpile(searchCode) + '\nmatchesCostCategory');
+  const results = term => Array.from(categories.costCategories.filter(c => matches(c, term)), c => c.value);
+  assert.equal(results(' ').length, 16);
+  for (const [term, value] of [[' GPS ', 'tracking'], ['diesel', 'fuel'], ['breakdown', 'repair'], ['premium', 'insurance'], ['tire', 'tyres']]) {
+    assert.deepEqual(results(term), [value]);
+  }
+  assert.deepEqual(results('impossible category'), []);
+});
+
+test('asset changes never silently relabel an existing reading', () => {
+  const code = ast.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === 'draftFromInvoice').getText(ast);
+  const draft = vm.runInNewContext(ts.transpile(code) + '\ndraftFromInvoice', {
+    formatInvoiceMoneyInput: String, formatMoneyWithCents: String, formatInvoiceUsageInput: String,
+  });
+  const invoice = {assetId: 'a', usageMetric: 'km', usageReading: 0};
+  const asset = {id: 'a', usageMetric: 'hours'};
+  assert.equal(draft(invoice, asset).usageMetric, 'km');
+  assert.equal(draft(invoice, asset).usageReading, '0');
+  assert.equal(draft({...invoice, usageReading: null}, asset).usageMetric, 'hours');
+  assert.equal(draft(invoice, {...asset, id: 'b'}).usageReading, '');
+  assert.equal(draft(invoice, {id: 'b'}).usageMetric, 'none');
+});
+
+test('expanded cost details show the recorded VAT-inclusive total', () => {
+  assert.match(source, /costCardStyles\.detailTotal[^\n]*Total incl\. VAT<\/dt><dd>\{formatMoney\(invoice\.totalIncVat\)\}/);
+});

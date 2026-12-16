@@ -426,13 +426,24 @@ const DEALER_SOURCE_FILTER_OPTIONS: FilterSelectOption[] = [
   { value: 'automatic', label: 'Uploaded invoice/photo records' },
 ];
 
-const USAGE_METRIC_OPTIONS: Array<{ value: UsageMetric; label: string }> = [
-  { value: 'none', label: 'No usage reading' },
-  { value: 'hours', label: 'Hours reading' },
-  { value: 'km', label: 'Kilometre reading' },
-  { value: 'percentage', label: 'Percentage reading' },
-];
+const usageLabels: Record<UsageMetric, string> = {
+  none: '', hours: 'Machine hours', km: 'Odometer (km)', percentage: 'Usage (%)',
+};
 
+const categoryKeywords: Partial<Record<typeof costCategories[number]['value'], string>> = {
+  service: 'maintenance oil filter servicing', repair: 'fix breakdown workshop spare parts',
+  tyres: 'tire tires puncture', fuel: 'petrol gasoline electricity ev', licence: 'license registration disc',
+  insurance: 'cover insurer', finance: 'bank loan financing', rental: 'rent hire',
+  transport: 'delivery freight tow', storage: 'warehouse garage', tracking: 'telematics tracker',
+  subscription: 'membership',
+};
+
+function matchesCostCategory(category: typeof costCategories[number], search: string) {
+  const terms = search.toLowerCase().trim().split(/[\s_-]+/);
+  const text = [category.value, category.label, category.subtitle, categoryKeywords[category.value]]
+    .join(' ').toLowerCase().replace(/[_-]/g, ' ');
+  return terms.every(term => text.includes(term));
+}
 
 function CostEntryIcon({ kind }: { kind: 'supplier' | 'invoice' | 'maintenance' | 'parts' | 'repairs' | 'notes' }) {
   const paths = {
@@ -937,7 +948,12 @@ function draftFromExtraction(
   };
 }
 
-function draftFromInvoice(invoice: InvoiceRecord): InvoiceDraft {
+function draftFromInvoice(invoice: InvoiceRecord, asset: AssetOption): InvoiceDraft {
+  const metric = asset.usageMetric ?? 'none';
+  // A historical reading belongs to the unit in which it was recorded.
+  const savedMetric = invoice.usageMetric ?? 'none';
+  const keepReading = invoice.usageReading != null && savedMetric !== 'none'
+    && (asset.id === invoice.assetId || savedMetric === metric);
   return {
     supplierName: invoice.supplierName ?? '',
     invoiceNumber: invoice.invoiceNumber ?? '',
@@ -945,8 +961,8 @@ function draftFromInvoice(invoice: InvoiceRecord): InvoiceDraft {
     subtotalExVat: formatInvoiceMoneyInput(formatMoneyWithCents(invoice.subtotalExVat)),
     vatAmount: formatInvoiceMoneyInput(formatMoneyWithCents(invoice.vatAmount)),
     totalIncVat: formatInvoiceMoneyInput(formatMoneyWithCents(invoice.totalIncVat)),
-    usageReading: invoice.usageReading === null || typeof invoice.usageReading === 'undefined' ? '' : formatInvoiceUsageInput(invoice.usageReading),
-    usageMetric: invoice.usageMetric ?? 'none',
+    usageReading: keepReading ? formatInvoiceUsageInput(invoice.usageReading) : '',
+    usageMetric: keepReading ? savedMetric : metric,
     maintenanceWorkDone: invoice.maintenanceWorkDone ?? '',
     partsSupplied: invoice.partsSupplied ?? '',
     repairWorkDone: invoice.repairWorkDone ?? '',
@@ -1084,7 +1100,7 @@ export default function MyInvoicesClient({
   const [invoicePageSize, setInvoicePageSize] = useState<ListPageSize>(6);
   const [currentInvoicePage, setCurrentInvoicePage] = useState(1);
   const [openFilterDropdown, setOpenFilterDropdown] = useState<FilterDropdownKey | null>(null);
-  const [usageMetricDropdownOpen, setUsageMetricDropdownOpen] = useState(false);
+  const [categorySearch, setCategorySearch] = useState('');
   const [filterAssetSearch, setFilterAssetSearch] = useState('');
   const [filterOwnerSearch, setFilterOwnerSearch] = useState('');
   const [downloadCategories, setDownloadCategories] = useState<string[]>(['all']);
@@ -1405,6 +1421,9 @@ export default function MyInvoicesClient({
   const categoryOptions = budgetCategories?.length && !budgetCategories.includes('all')
     ? costCategories.filter(category => budgetCategories.includes(category.value))
     : costCategories;
+  const visibleCategories = (changingCategory ? costCategories : categoryOptions)
+    .filter(category => matchesCostCategory(category, categorySearch));
+  useEffect(() => { if (!categoryPickerOpen) setCategorySearch(''); }, [categoryPickerOpen]);
   const recurringSelectedAssets = useMemo(
     () => recurringAssets.filter(asset => recurringAssetIds.includes(asset.id)),
     [recurringAssets, recurringAssetIds],
@@ -1603,15 +1622,8 @@ export default function MyInvoicesClient({
   const assetPickerOpen = flow === 'asset-first' || flow === 'asset-manual' || flow === 'asset-automatic';
   const formOpen = flow === 'manual-form' || flow === 'review';
   const manualCostWizardOpen = flow === 'manual-form';
-  const manualAssetMetricLocked = manualCostWizardOpen && selectedAsset?.selectedMethod === 'manual';
-  useEffect(() => {
-    if (!manualAssetMetricLocked || !selectedAsset) return;
-    const metric = selectedAsset.usageMetric ?? 'none';
-    setUsageMetricDropdownOpen(false);
-    setDraft(current => current.usageMetric === metric ? current : {
-      ...current, usageMetric: metric, usageReading: '',
-    });
-  }, [manualAssetMetricLocked, selectedAsset]);
+  const assetMetric = selectedAsset?.usageMetric ?? 'none';
+  const historicalReading = draft.usageReading && draft.usageMetric !== assetMetric;
   const recurringOpen = flow === 'recurring';
   const recurringSteps = assetLockedForFlow && recurringWizardStep !== 1 ? [3, 4, 5, 6] : [1, 3, 4, 5, 6];
   const recurringErrors: Record<string, string> = {};
@@ -1642,22 +1654,25 @@ export default function MyInvoicesClient({
   }[reviewEdit.section] : manualCostReviewOpen ? 'Review cost' : flow === 'review' ? 'Review cost details'
     : pastExpense ? 'Add past expense' : 'Enter cost manually';
   const invoiceFieldsVisible = flow === 'review' || (manualCostWizardOpen && manualCostWizardStep === 1);
-  const invoiceDateError = invoiceFieldsVisible && invoiceDateTyped && !draft.invoiceDate
-    ? 'Enter a valid invoice date as DD/MM/YYYY or clear the date.' : '';
-  // Manual entry requires a positive total. Automatic records retain their existing
-  // calculation rules, including the ability to derive the total from the VAT fields.
-  const totalError = manualCostWizardOpen && manualCostWizardStep === 1 ? manualCostInvoiceError() : '';
+  const identityVisible = invoiceFieldsVisible && reviewEdit?.section !== 'amounts';
+  const amountsVisible = invoiceFieldsVisible && reviewEdit?.section !== 'invoice';
+  const categoryVisible = flow === 'review' || (manualCostWizardOpen && (manualCostWizardStep === 2 || reviewEdit?.section === 'invoice'));
+  const invoiceDateError = identityVisible && !draft.invoiceDate
+    ? invoiceDateTyped ? 'Enter a valid invoice date as DD/MM/YYYY.' : 'Enter the invoice date.' : '';
   const costGuide = useFuelGuidance({
+    supplierName: identityVisible && !draft.supplierName.trim() ? 'Enter the supplier name.' : '',
     invoiceDate: invoiceDateError,
-    totalIncVat: totalError,
+    totalIncVat: amountsVisible ? invoiceTotalError() : '',
+    category: categoryVisible && !currentCategory ? 'Choose a cost category.' : '',
     file: flow === 'upload' && captureUploadPage === 'files' && !automaticUploadFile
       ? captureUploadError || 'Choose an invoice PDF or photos before continuing.' : '',
   });
+  const { className: categoryCue, ...categoryControl } = costGuide.field('category', categoryStyles.card);
   const { className: totalCue, ...totalControl } = costGuide.field('totalIncVat', fuelStyles.invoiceCurrencyInput);
   const costStep = flow === 'upload' ? captureUploadPage
     : flow === 'review' ? 'edit' : ['details', 'work', 'attachment', 'confirm'][manualCostWizardStep - 1];
   const costUploadOpen = flow === 'upload' && !captureAllowance.blocked;
-  const costAction = (isSaving || isExtracting || manualCostWizardError || usageMetricDropdownOpen) ? '' : costGuide.action;
+  const costAction = (isSaving || isExtracting || manualCostWizardError) ? '' : costGuide.action;
   const hasInvoiceSearch = invoiceSearch.trim().length > 0;
   const deleteConfirmOpen = Boolean(deleteCandidateInvoice);
 
@@ -1673,7 +1688,13 @@ export default function MyInvoicesClient({
     || budgetManagerOpen
     || budgetModalOpen
     || Boolean(budgetDeleteCandidate);
-  const selectedUsageMetricOption = USAGE_METRIC_OPTIONS.find((option) => option.value === draft.usageMetric) ?? USAGE_METRIC_OPTIONS[0];
+  const missingChoice = editingAssetChoice && !isLoading && !pickerChoices.selected;
+  const assetGuide = useFuelGuidance({ asset: missingChoice && pickerChoices.rows.length ? 'Select an asset to continue.' : '' });
+  useEffect(() => { assetGuide.reset(); }, [editingAssetChoice, pickerSelectionId]);
+  const previousReading = changingReviewAsset ? draft : managedInvoice;
+  const changingUnit = previousReading && previousReading.usageReading != null && previousReading.usageReading !== ''
+    && pickerChoices.selected && pickerSelectionId !== (changingReviewAsset ? selectedAssetId : managedInvoice?.assetId)
+    && (pickerChoices.selected.usageMetric ?? 'none') !== previousReading.usageMetric;
 
   function closeManageCost() {
     setConfirmingCostAsset(false);
@@ -1925,7 +1946,7 @@ export default function MyInvoicesClient({
   }, [costStep, formOpen, costUploadOpen]);
 
   useEffect(() => {
-    if ((!formOpen && !costUploadOpen) || usageMetricDropdownOpen) return;
+    if (!formOpen && !costUploadOpen) return;
 
     function handleKeyDown(event: KeyboardEvent) {
       if (event.defaultPrevented || (event.target instanceof Element && event.target.closest('dialog[open]'))) return;
@@ -1952,7 +1973,7 @@ export default function MyInvoicesClient({
     }
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [isSaving, isExtracting, formOpen, costUploadOpen, usageMetricDropdownOpen, quickLaunchActive]);
+  }, [isSaving, isExtracting, formOpen, costUploadOpen, quickLaunchActive]);
 
   useEffect(() => {
     if (!recurringOpen || !recurringAssetPickerOpen) return undefined;
@@ -1996,36 +2017,6 @@ export default function MyInvoicesClient({
       document.removeEventListener('keydown', handleKeyDown);
     };
   }, [downloadOpen, filterOpen, openFilterDropdown]);
-
-  useEffect(() => {
-    if (!formOpen) setUsageMetricDropdownOpen(false);
-  }, [formOpen]);
-
-  useEffect(() => {
-    if (!usageMetricDropdownOpen) return undefined;
-
-    function handlePointerDown(event: MouseEvent) {
-      const target = event.target;
-      if (!(target instanceof Element)) return;
-      if (!target.closest('[data-usage-metric-dropdown="true"]')) {
-        setUsageMetricDropdownOpen(false);
-      }
-    }
-
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') {
-        setUsageMetricDropdownOpen(false);
-      }
-    }
-
-    document.addEventListener('mousedown', handlePointerDown);
-    document.addEventListener('keydown', handleKeyDown);
-
-    return () => {
-      document.removeEventListener('mousedown', handlePointerDown);
-      document.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [usageMetricDropdownOpen]);
 
   async function fetchInvoiceData(filters: InvoiceFilterState): Promise<InvoicesResponse> {
     const response = await desktop.request(accountScopedUrl(buildInvoiceListUrl(filters, apiRoot)), { cache: 'no-store' });
@@ -2473,7 +2464,6 @@ export default function MyInvoicesClient({
     setUploadedDocument(null);
     setRawTextPreview('');
     setExtractionWarnings([]);
-    setUsageMetricDropdownOpen(false);
     setManualCostWizardStep(1);
     setManualCostWizardError('');
     setAssetLockedForFlow(false);
@@ -2513,7 +2503,6 @@ export default function MyInvoicesClient({
     setUploadedDocument(null);
     setRawTextPreview('');
     setExtractionWarnings([]);
-    setUsageMetricDropdownOpen(false);
     setManualCostWizardStep(1);
     setManualCostWizardError('');
     setAssetLockedForFlow(Boolean(normalizedAssetId));
@@ -2554,7 +2543,6 @@ export default function MyInvoicesClient({
     setEditingInvoiceId(null);
     setCaptureUploadError('');
     setExtractionWarnings([]);
-    setUsageMetricDropdownOpen(false);
     setManualCostWizardStep(1);
     setManualCostWizardError('');
     const saved = sourceDraftsRef.current[source];
@@ -2746,7 +2734,6 @@ export default function MyInvoicesClient({
       setManualAttachment(reviewEdit.attachment);
       setUploadedDocument(reviewEdit.document);
     }
-    setUsageMetricDropdownOpen(false);
     setManualCostWizardError('');
     setReviewEdit(null);
     setManualCostWizardStep(4);
@@ -2773,8 +2760,8 @@ export default function MyInvoicesClient({
     returnToCostForm();
   }
 
-  function manualCostInvoiceError(): string {
-    if (!Number.isFinite(manualCostTotalValue) || manualCostTotalValue <= 0) {
+  function invoiceTotalError(): string {
+    if (!draft.totalIncVat.trim() || !Number.isFinite(manualCostTotalValue) || (manualCostWizardOpen && manualCostTotalValue <= 0)) {
       return 'Enter the total amount including VAT before continuing.';
     }
     return '';
@@ -2792,7 +2779,7 @@ export default function MyInvoicesClient({
       return;
     }
     if (manualCostWizardStep === 2) {
-      setUsageMetricDropdownOpen(false);
+      if (!costGuide.validate()) return;
       setManualCostWizardStep(3);
       return;
     }
@@ -2801,13 +2788,11 @@ export default function MyInvoicesClient({
 
   function goBackManualCostWizard() {
     setManualCostWizardError('');
-    setUsageMetricDropdownOpen(false);
     setManualCostWizardStep((current) => (current === 4 ? 3 : current === 3 ? 2 : 1));
   }
 
   function leaveManualCostWizard() {
     setManualCostWizardError('');
-    setUsageMetricDropdownOpen(false);
     if (editingInvoiceId) {
       finishModal();
       return;
@@ -3001,13 +2986,13 @@ export default function MyInvoicesClient({
       return;
     }
 
-    if (!selectedAssetId) {
-      setNotice({ tone: 'error', message: 'Choose an asset before saving the cost record.' });
+    if (!selectedAsset || !currentCategory) {
+      setManualCostWizardError(!selectedAsset ? 'Choose an asset before saving the cost record.' : 'Choose a cost category.');
       return;
     }
 
     if (flow === 'manual-form') {
-      const validationError = manualCostInvoiceError();
+      const validationError = invoiceTotalError();
       if (validationError) {
         setManualCostWizardStep(1);
         setManualCostWizardError(validationError);
@@ -3110,7 +3095,7 @@ export default function MyInvoicesClient({
     setConfirmingCostAsset(true);
   }
 
-  function editInvoice(invoice: InvoiceRecord) {
+  function editInvoice(invoice: InvoiceRecord, asset: AssetOption) {
     if (!desktop.allow('editCosts')) return;
     if (invoice.source === 'fuel_slip') { setFuelCostInvoiceId(invoice.id); return; }
     setNotice(null);
@@ -3126,8 +3111,8 @@ export default function MyInvoicesClient({
     setExtractionWarnings(invoice.document?.extractionWarnings ?? []);
     setManualCostWizardStep(1);
     setManualCostWizardError('');
-    setSelectedCategory(invoice.costCategory ?? 'other');
-    setDraft(draftFromInvoice(invoice));
+    setSelectedCategory(invoice.costCategory ?? '');
+    setDraft(draftFromInvoice(invoice, asset));
     setFlow(invoice.source === 'automatic' ? 'review' : 'manual-form');
   }
 
@@ -3169,17 +3154,6 @@ export default function MyInvoicesClient({
     } finally {
       setDeletingInvoiceId(null);
     }
-  }
-
-  function setUsageMetric(value: UsageMetric) {
-    if (manualAssetMetricLocked) return;
-    setManualCostWizardError('');
-    setDraft((current) => ({
-      ...current,
-      usageMetric: value,
-      usageReading: value === 'none' ? '' : current.usageReading,
-    }));
-    setUsageMetricDropdownOpen(false);
   }
 
   function setDraftField<K extends keyof InvoiceDraft>(key: K, value: InvoiceDraft[K]) {
@@ -3261,17 +3235,21 @@ export default function MyInvoicesClient({
   }
 
   const costCategoryControl = (
-    <button type="button" className={categoryStyles.card} data-category={selectedCategory}
-      aria-haspopup="dialog" aria-label={`Change cost category: ${categorySummary([selectedCategory])}`}
-      onClick={() => {
-        if (!invoiceDateError || costGuide.validate()) setFlow('form-category');
-      }}>
-      <span className={categoryStyles.icon} aria-hidden="true"><RecurringFieldIcon kind={currentCategory?.icon ?? 'other'} /></span>
-      <span className={categoryStyles.copy}>
-        <strong>{categorySummary([selectedCategory])}</strong>
-        <small>Change category</small>
-      </span>
-    </button>
+    <>
+      <button type="button" {...categoryControl} className={categoryCue} data-category={selectedCategory}
+        aria-haspopup="dialog" aria-label={currentCategory ? `Change cost category: ${currentCategory.label}` : 'Choose a cost category'}
+        onClick={() => {
+          if (!invoiceDateTyped || !invoiceDateError) setFlow('form-category');
+          else costGuide.validate();
+        }}>
+        <span className={categoryStyles.icon} aria-hidden="true"><RecurringFieldIcon kind={currentCategory?.icon ?? 'other'} /></span>
+        <span className={categoryStyles.copy}>
+          <strong>{currentCategory?.label ?? 'Choose a cost category'}</strong>
+          <small>{currentCategory ? 'Change category' : 'Required'}</small>
+        </span>
+      </button>
+      {costGuide.hint('category')}
+    </>
   );
 
   function reviewEditButton(section: ReviewSection, label: string) {
@@ -3500,6 +3478,7 @@ export default function MyInvoicesClient({
                       <dl className={costDetailStyles.detailGroup}>
                       <div><dt><CostDetailIcon kind="money" />Excl. VAT</dt><dd>{invoice.subtotalExVat !== null ? formatMoney(invoice.subtotalExVat) : 'Not recorded'}</dd></div>
                       <div><dt><CostDetailIcon kind="percent" />VAT</dt><dd>{invoice.vatAmount !== null ? formatMoney(invoice.vatAmount) : 'Not recorded'}</dd></div>
+                      <div className={costCardStyles.detailTotal}><dt><CostDetailIcon kind="money" />Total incl. VAT</dt><dd>{formatMoney(invoice.totalIncVat)}</dd></div>
                       </dl>
                     </div>
                     {invoice.blocks.length ? <div className={`${styles.invoiceBreakdown} ${costDetailStyles.descriptions}`}>
@@ -4125,14 +4104,20 @@ export default function MyInvoicesClient({
       {categoryPickerOpen ? (
         <div className={`${styles.modalBackdrop} ${downloadStyles.backdrop}`} data-website-overlay>
           <section className={`${downloadStyles.dialog} ${categoryStyles.dialog}`} data-download-dialog="true" role="dialog" aria-modal="true" aria-labelledby="cost-category-title">
-            <header data-download-header="true">
+            <header className={categoryStyles.categoryHeader} data-download-header="true">
               <div><h2 id="cost-category-title" ref={recurringWizardStepHeadingRef} tabIndex={-1}>Choose a cost category</h2>
                 {recurringBudget && <p>{recurringBudget.assetTitle}</p>}
               </div>
+              <div className={categoryStyles.search}>
+                <SearchIcon aria-hidden="true" />
+                <input type="search" aria-label="Search cost categories" placeholder="Search cost categories..."
+                  value={categorySearch} onChange={event => setCategorySearch(event.target.value)} />
+                {categorySearch && <button type="button" onClick={() => setCategorySearch('')}>Clear</button>}
+              </div>
               <button type="button" onClick={finishModal} aria-label="Close cost categories" data-modal-close="true">×</button>
             </header>
-            <WholeRowGrid className={categoryStyles.cards}>
-              {(changingCategory ? costCategories : categoryOptions).map(category => (
+            {visibleCategories.length ? <WholeRowGrid className={categoryStyles.cards}>
+              {visibleCategories.map(category => (
                 <button key={category.value} type="button" className={categoryStyles.card} data-category={category.value} aria-pressed={changingCategory ? category.value === selectedCategory : undefined} onClick={() => chooseCostCategory(category.value)}>
                   <span className={changingCategory && category.value === selectedCategory ? categoryStyles.selectionCheck : categoryStyles.icon} aria-hidden="true">
                     {changingCategory && category.value === selectedCategory ? '✓' : <RecurringFieldIcon kind={category.icon} />}
@@ -4143,7 +4128,7 @@ export default function MyInvoicesClient({
                   </span>
                 </button>
               ))}
-            </WholeRowGrid>
+            </WholeRowGrid> : <p className={categoryStyles.empty} role="status">No matching categories. Try another search.</p>}
             <footer data-download-footer="true"><button type="button" onClick={changingCategory ? returnToCostForm : closeModal}>{recurringBudget ? 'Cancel' : 'Back'}</button></footer>
           </section>
         </div>
@@ -4573,7 +4558,7 @@ export default function MyInvoicesClient({
             className={`${fuelStyles.assetModal} ${fuelStyles.accountFuelModal} ${accountStyles.modalTheme} ${costPickerStyles.picker}`}
             titleId="cost-asset-picker-title"
             title={flowTitle}
-            description={changingReviewAsset && draft.usageReading && pickerChoices.selected && pickerChoices.selected.id !== selectedAssetId && (pickerChoices.selected.usageMetric ?? 'none') !== draft.usageMetric
+            description={changingUnit
               ? 'This asset uses a different unit. The current usage reading will be cleared.'
               : businessPickerOpen ? 'Select the business this cost belongs to.' : dealerMode && pickerBusiness ? pickerBusiness.name : 'Select the saved asset this cost belongs to.'}
             searchLabel={businessPickerOpen ? 'Search businesses' : 'Search assets'}
@@ -4592,10 +4577,15 @@ export default function MyInvoicesClient({
             ) : null}
             confirmAction={editingAssetChoice && (
               <button type="button" className={`${styles.primaryButton} ${pickerChoices.selected ? fuelNext : ''}`} data-asset-choice-action="primary"
-                disabled={!pickerChoices.selected}
+                disabled={isLoading || !pickerChoices.rows.length}
                 onClick={() => {
+                  if (!pickerChoices.selected) {
+                    assetGuide.validate();
+                    costPickerRef.current?.querySelector<HTMLButtonElement>('[data-asset-choice-row]')?.focus();
+                    return;
+                  }
                   if (changingReviewAsset) confirmReviewAsset();
-                  else if (managedInvoice) { setManagedInvoice(null); editInvoice(managedInvoice); }
+                  else if (managedInvoice) { setManagedInvoice(null); editInvoice(managedInvoice, pickerChoices.selected); }
                 }}>{changingReviewAsset ? 'Done' : 'Next'}</button>
             )}
           >
@@ -4619,7 +4609,7 @@ export default function MyInvoicesClient({
                   </span>
                 </button>
               )) : <div className={styles.emptyState}>No matching businesses found. Ask the owner to share an asset with permission to add costs.</div>
-            ) : pickerChoices.rows.map((asset) => (
+            ) : pickerChoices.rows.map((asset, index) => (
               <button
                 type="button"
                 key={asset.id}
@@ -4645,7 +4635,7 @@ export default function MyInvoicesClient({
                   )}
                 </span>
                 <span className={fuelStyles.assetValue} data-asset-choice-value="true">
-                  {editingAssetChoice ? <span className={`${pickerStyles.select} ${pickerStyles.multi}`}><i aria-hidden="true">{pickerSelectionId === asset.id ? '✓' : ''}</i><strong>{pickerSelectionId === asset.id ? 'Selected' : 'Select'}</strong></span> : <AssetChooseIcon />}
+                  {editingAssetChoice ? <span className={`${pickerStyles.select} ${pickerStyles.multi}`}><i {...(missingChoice && index === 0 ? assetGuide.field('asset') : {})} aria-hidden="true">{pickerSelectionId === asset.id ? '✓' : ''}</i><strong>{pickerSelectionId === asset.id ? 'Selected' : 'Select'}</strong></span> : <AssetChooseIcon />}
                 </span>
               </button>
             ))}
@@ -4763,10 +4753,11 @@ export default function MyInvoicesClient({
           {invoiceFieldsVisible ? (
             <section className={fuelStyles.invoiceFormCard}>
               <div className={`${fuelStyles.formGrid} ${costReviewStyles.fields}`}>
-                {reviewEdit?.section !== 'amounts' && <>
+                {identityVisible && <>
                   <label>
                     <span className={fuelStyles.fuelEntryLabel}>Supplier name</span>
-                    <span className={fuelStyles.fuelEntryInput}><CostEntryIcon kind="supplier" /><input {...costGuide.field('supplierName')} value={draft.supplierName} onChange={(event) => setDraftField('supplierName', event.target.value)} placeholder="Supplier name" /></span>
+                    <span className={fuelStyles.fuelEntryInput}><CostEntryIcon kind="supplier" /><input {...costGuide.field('supplierName')} aria-required="true" value={draft.supplierName} onChange={(event) => setDraftField('supplierName', event.target.value)} placeholder="Supplier name" /></span>
+                    {costGuide.hint('supplierName')}
                   </label>
                   <label>
                     <span className={fuelStyles.fuelEntryLabel}>Invoice number</span>
@@ -4776,12 +4767,12 @@ export default function MyInvoicesClient({
                     if (event.target instanceof HTMLInputElement) setInvoiceDateTyped(Boolean(event.target.value));
                   }}>
                     <span className={fuelStyles.fuelEntryLabel}>Invoice date</span>
-                    <DateInput {...costGuide.field('invoiceDate')} aria-label="Invoice date" value={draft.invoiceDate}
+                    <DateInput {...costGuide.field('invoiceDate')} aria-required="true" aria-label="Invoice date" value={draft.invoiceDate}
                       onValueChange={value => setDraftField('invoiceDate', value)} />
                     {costGuide.hint('invoiceDate')}
                   </label>
                 </>}
-                {reviewEdit?.section !== 'invoice' && <>
+                {amountsVisible && <>
                   <label className={fuelStyles.invoiceCurrencyField}>
                     <span className={fuelStyles.fuelEntryLabel}>Subtotal excl. VAT</span>
                     <div className={fuelStyles.invoiceCurrencyInput}>
@@ -4814,72 +4805,33 @@ export default function MyInvoicesClient({
                       <span aria-hidden="true">R</span>
                       <input
                         {...totalControl}
-                        aria-required={manualCostWizardOpen}
+                        aria-required="true"
                         type="text"
                         inputMode="decimal"
                         value={draft.totalIncVat}
                         onChange={(event) => setDraftField('totalIncVat', formatInvoiceMoneyInput(event.target.value))}
-                        placeholder={manualCostWizardOpen ? 'Required' : '0.00'}
+                        placeholder="Required"
                       />
                     </div>
                     {costGuide.hint('totalIncVat')}
                   </label>
                 </>}
-                {reviewEdit?.section !== 'amounts' && <>
-                  <div className={fuelStyles.slipTypeField}>
-                    <span className={fuelStyles.fuelEntryLabel}>Usage metric</span>
-                    {manualAssetMetricLocked ? (
-                      <input aria-label="Usage metric" value={selectedUsageMetricOption.label} readOnly title="Change usage type in Update asset" />
-                    ) : <div
-                      className={fuelStyles.fuelSlipTypeSelect}
-                      data-usage-metric-dropdown="true"
-                    >
-                      <button
-                        type="button"
-                        className={fuelStyles.fuelSlipTypeTrigger}
-                        onClick={() => setUsageMetricDropdownOpen((current) => !current)}
-                        aria-haspopup="listbox"
-                        aria-expanded={usageMetricDropdownOpen}
-                        aria-label="Usage metric"
-                      >
-                        <span>{selectedUsageMetricOption.label}</span>
-                        <ChevronDownIcon className={styles.customFilterSelectChevron} />
-                      </button>
-
-                      {usageMetricDropdownOpen ? (
-                        <DropdownOverlay className={`${fuelStyles.storageFuelTypeMenu} ${fuelStyles.fuelSlipTypeMenu}`} role="listbox" aria-label="Usage metric" data-usage-metric-dropdown="true">
-                          {USAGE_METRIC_OPTIONS.map((option) => {
-                            const isSelected = option.value === draft.usageMetric;
-
-                            return (
-                              <button
-                                type="button"
-                                key={`usage-metric-${option.value}`}
-                                className={`${fuelStyles.storageFuelTypeOption} ${isSelected ? fuelStyles.storageFuelTypeOptionActive : ''}`}
-                                onClick={() => setUsageMetric(option.value)}
-                                role="option"
-                                aria-selected={isSelected}
-                              >
-                                <span>{option.label}</span>{isSelected && <span aria-hidden="true">✓</span>}
-                              </button>
-                            );
-                          })}
-                        </DropdownOverlay>
-                      ) : null}
-                    </div>}
+                {identityVisible && historicalReading ? (
+                  <div>
+                    <strong>Recorded {usageLabels[draft.usageMetric].toLowerCase()} · {draft.usageReading}</strong>
+                    <button type="button" className={costReviewStyles.edit}
+                      onClick={() => setDraft(current => ({ ...current, usageMetric: assetMetric, usageReading: '' }))}>
+                      {assetMetric === 'none' ? 'Remove reading' : 'Replace reading'}
+                    </button>
                   </div>
+                ) : identityVisible && assetMetric !== 'none' ? (
                   <label>
-                    <span className={fuelStyles.fuelEntryLabel}>Usage reading</span>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      {...costGuide.field('usageReading')} value={draft.usageReading}
-                      disabled={draft.usageMetric === 'none'}
+                    <span className={fuelStyles.fuelEntryLabel}>{usageLabels[assetMetric]}</span>
+                    <input type="text" inputMode="numeric" {...costGuide.field('usageReading')} value={draft.usageReading}
                       onChange={(event) => setDraftField('usageReading', formatInvoiceUsageInput(event.target.value))}
-                      placeholder={draft.usageMetric === 'none' ? 'Not applicable' : 'Optional'}
-                    />
+                      placeholder="Optional" />
                   </label>
-                </>}
+                ) : null}
               </div>
               {reviewEdit?.section === 'invoice' && <div className={costReviewStyles.editCategory}>{costCategoryControl}</div>}
             </section>
@@ -4953,7 +4905,7 @@ export default function MyInvoicesClient({
                     <div><dt>Invoice date</dt><dd>{formatDate(draft.invoiceDate)}</dd></div>
                     <div><dt>Cost category</dt><dd>{categorySummary([selectedCategory])}</dd></div>
                     {draft.usageMetric !== 'none' && draft.usageReading.trim() && (
-                      <div><dt>Usage</dt><dd>{selectedUsageMetricOption.label} · {draft.usageReading}</dd></div>
+                      <div><dt>Usage</dt><dd>{usageLabels[draft.usageMetric]} · {draft.usageReading}</dd></div>
                     )}
                   </dl>
                 </section>

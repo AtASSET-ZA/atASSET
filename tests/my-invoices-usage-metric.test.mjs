@@ -8,9 +8,11 @@ const backend = read('lib/my-invoices.ts');
 const migration = read('database/migrations/95-asset-invoice-usage-metrics.sql');
 const client = read('app/my-invoices/my-invoices-client.tsx');
 
-test('Cost Ledger accepts every usage metric offered by manual entry', () => {
+test('Cost Ledger uses asset units without offering a second metric selector', () => {
+  assert.doesNotMatch(client, /USAGE_METRIC_OPTIONS|usageMetricDropdownOpen|>Usage metric</);
+  assert.match(client, /usageLabels\[assetMetric\]/);
   for (const metric of ['none', 'hours', 'km', 'percentage']) {
-    assert.match(client, new RegExp(`value: '${metric}'`));
+    assert.match(client, new RegExp(`\\b${metric}: '`));
     assert.match(migration, new RegExp(`'${metric}'`));
   }
   assert.match(migration, /asset_invoices_usage_metric_check/);

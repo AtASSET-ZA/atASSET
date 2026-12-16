@@ -603,13 +603,19 @@ test('both fuel summaries own keyboard scrolling between the header and footer',
   }
 });
 
-test('fuel recording hides tracks inside both flows and their portalled controls', () => {
+test('fuel pickers keep the shared asset scrollbar while other recording controls hide their tracks', () => {
   const rules = read('app/modal-scrollbars.css');
-  assert.match(storage, /data-fuel-recording data-website-overlay/);
-  assert.match(client, /data-fuel-recording data-website-overlay/);
-  assert.match(rules, /body \[data-fuel-recording\] \*,[^{}]*\{\s*scrollbar-width: none !important;/);
-  assert.match(rules, /body \[data-fuel-recording\] \*::-webkit-scrollbar,[^{}]*\{\s*display: none !important;/);
+  assert.match(storage, /data-fuel-recording data-website-overlay[^]*data-asset-choice-list="true"/);
+  assert.match(client, /data-fuel-recording data-website-overlay>\s*<SavedAssetPicker/);
+  assert.match(read('components/SavedAssetPicker.tsx'), /data-asset-choice-list="true"/);
+  assert.match(rules, /body \[data-fuel-recording\] :not\(\[data-asset-choice-list='true'\]\),[^{}]*\{\s*scrollbar-width: none !important;/);
+  assert.match(rules, /body \[data-fuel-recording\] :not\(\[data-asset-choice-list='true'\]\)::-webkit-scrollbar,[^{}]*\{\s*display: none !important;/);
   assert.match(rules, /body:has\(\[data-fuel-recording\]\) :is\(\[data-dropdown-overlay\], dialog\[open\]\) \*::-webkit-scrollbar/);
+});
+
+test('only the two fuel recording pickers opt into a slightly wider desktop limit', () => {
+  assert.match(read('components/AssetPicker.module.css'), /width: min\([^;]*var\(--asset-picker-max-width, 58rem\)/);
+  assert.match(styles, /\.accountFuelBackdrop\[data-fuel-recording\] > \.accountFuelModal\[data-asset-choice-modal\] \{\s*--asset-picker-max-width: 62rem;/);
 });
 
 test('entry steps have question headings and payment skips only on request', () => {

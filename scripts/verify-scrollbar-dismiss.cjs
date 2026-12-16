@@ -81,6 +81,24 @@ async function verifyMenuPulse(page) {
   assert.equal(await count(),0,'A native scrollbar click stops the pulse');
   await page.mouse.move(500,400);
   assert.equal(await thumb(),'648e7dff','Thumb returns to its normal colour');
+  // The fuel wizard hides other tracks, but its saved-asset list must use the native thumb.
+  await page.evaluate(() => {
+    document.getElementById('root').setAttribute('data-fuel-recording', '');
+    window.show(2);
+    document.querySelector('.menu').setAttribute('data-asset-choice-list', 'true');
+  });
+  await settle();
+  assert.equal(await count(),0,'A short fuel asset list needs no pulse');
+  await page.$eval('.menu', el => el.insertAdjacentHTML('beforeend','<button>Another asset</button>'));
+  await page.waitForSelector('[data-asset-choice-list][data-scroll-cue]');
+  assert.equal(await page.$eval('.menu',el=>el.offsetWidth-el.clientWidth),18,'The fuel asset list has a visible scrollbar');
+  await sample(0);
+  assert.equal(await thumb(),'dc2626ff','The fuel picker pulses its thumb');
+  await page.mouse.click(box[0]-9,30);
+  assert.equal(await count(),0,'Interacting with the fuel list stops the pulse');
+  await show();
+  assert.equal(await page.$eval('.menu',el=>el.offsetWidth-el.clientWidth),0,'Other fuel controls retain hidden tracks');
+  await page.evaluate(()=>document.getElementById('root').removeAttribute('data-fuel-recording'));
   await show(5,false,true);
   assert.equal(await page.$eval('.body',el=>el.getAnimations().length),1,'Pulse the parent when it scrolls');
   assert.equal(await count(),0);

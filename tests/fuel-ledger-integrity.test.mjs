@@ -234,7 +234,7 @@ test('tank edits leave stock untouched unless a reasoned correction is submitted
   assert.match(submit, /currentLitres: correction \? level : undefined/);
   assert.match(submit, /expectedCurrentLitres: correction \? body.currentLitres : undefined/);
   assert.match(submit, /auditReason: correction\?\.reason/);
-  assert.match(submit, /correction\?\.reason === 'Other' && !correction.explanation\?\.trim\(\)/);
+  assert.match(fuelClient, /correction\?\.reason === 'Other' && !correction.explanation\?\.trim\(\)/);
   assert.match(submit, /'Other: ' \+ correction.explanation\?\.trim\(\) : correction\?\.reason/);
   assert.match(fuelClient, /type="radio" name="adjustmentReason" required/);
   assert.match(fuelClient, /if \(!adjustment.fromDetails\) return dismissModal\(\);\s*setNotice\(null\);\s*setAdjustment\(null\);/);
@@ -249,7 +249,8 @@ test('tank edits leave stock untouched unless a reasoned correction is submitted
 test('tank setup advances without writing and keeps confirmation out of the request', () => {
   const submit = fuelClient.split('async function handleStorageSubmit')[1].split('function setFuelSlipField')[0];
   assert.match(submit, /if \(!tankSecondStep\)[\s\S]*setTankSecondStep\(true\);\s*return;/);
-  assert.match(submit, /storageDraft.pin !== confirmPin[\s\S]*return;[\s\S]*desktop.request/);
+  assert.match(fuelClient, /draft.pin !== confirmPin\) errors.confirmPin/);
+  assert.match(submit, /!tankGuide.validate\(\)\) return;[\s\S]*desktop.request/);
   const payload = fuelClient.split('function buildApiBodyFromStorageDraft')[1].split('function isLowStorage')[0];
   assert.match(payload, /pin: draft.pin/);
   assert.doesNotMatch(payload, /confirmPin/);
@@ -274,7 +275,8 @@ test('tank editing shares the setup details page and supports direct stock adjus
 test('past fuel use validates each screen and requires an explicit balance decision before saving', () => {
   const wizard = missingFuelEntryModal.split('export function MissingFuelEntryModal')[1].split('export function ReconcileFuelBalanceModal')[0];
   const advance = wizard.split('function advance()')[1].split('async function saveEntry')[0];
-  assert.match(advance, /validateStep\(step\)/);
+  assert.match(wizard, /useFuelGuidance\(validateStep\(step\)/);
+  assert.match(advance, /if \(!guide.validate\(\)\) return;/);
   assert.match(advance, /setTreatment\(''\);\s*setStep\(issueSteps\[stepIndex \+ 1\]\)/);
   assert.match(missingFuelEntryModal, /'asset', 'details', 'levels', 'usage', 'activity', 'context', 'review', 'balance'/);
   const review = wizard.slice(wizard.indexOf("{step === 'review' && selectedAsset"), wizard.indexOf("{step === 'balance' && ("));
@@ -286,7 +288,9 @@ test('past fuel use validates each screen and requires an explicit balance decis
   assert.match(wizard, /workAreaText: draft.workAreaText/);
   assert.match(wizard, /note: draft.note/);
   assert.doesNotMatch(advance, /fetch\(/);
-  assert.match(wizard, /disabled=\{isSaving \|\| !treatment \|\| insufficient\}/);
+  assert.match(wizard, /if \(!treatment\) errors.treatment/);
+  assert.match(wizard, /Object.keys\(validateStep\(page\)\)[\s\S]*guide.reject\(first\); return;[\s\S]*await fetch/);
+  assert.match(wizard, /disabled=\{isSaving \|\| insufficient\}/);
   for (const option of ['not_yet_reflected', 'already_reflected', 'not_sure']) {
     assert.ok(wizard.includes("setTreatment('" + option + "')"));
   }

@@ -3,8 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 import styles from '../app/my-invoices/page.module.css';
 import accountStyles from '../app/account/page.module.css';
 
-type Props = { endpoint: string; ledger: 'Cost' | 'Fuel'; onClose: () => void };
-export default function CaptureAllowanceModal({ endpoint, ledger, onClose }: Props) {
+type Props = { endpoint: string; ledger: 'Cost' | 'Fuel'; onExit?: () => void; onClose: () => void };
+export default function CaptureAllowanceModal({ endpoint, ledger, onClose, onExit }: Props) {
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
@@ -45,7 +45,7 @@ export default function CaptureAllowanceModal({ endpoint, ledger, onClose }: Pro
       }}>
       <div className={styles.modalHeader}>
         <div><h2 id="capture-allowance-title">{sent ? 'Request received' : 'Need help with more documents?'}</h2><p>{ledger} Ledger · 10 daily upload credits</p></div>
-        <button type="button" disabled={busy} className={`${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton} ${styles.accountCostClose}`} onClick={onClose} aria-label="Close" data-modal-close="true"><span aria-hidden="true">×</span></button>
+        <button type="button" disabled={busy} className={`${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton} ${styles.accountCostClose}`} onClick={onExit ?? onClose} aria-label="Close" data-modal-close="true"><span aria-hidden="true">×</span></button>
       </div>
       <div className={styles.modalDivider} />
       <div className={styles.formModalScrollBody}><section className={styles.uploadPanel}>

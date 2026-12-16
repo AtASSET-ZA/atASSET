@@ -5024,53 +5024,6 @@
   line-height: 1.35;
 }
 
-.fuelSlipFlowBackdrop .formGrid label.fuelSlipFieldMissing {
-  border-color: rgba(220, 73, 73, 0.9) !important;
-  background:
-    radial-gradient(circle at top left, rgba(220, 73, 73, 0.07), transparent 42%),
-    linear-gradient(180deg, #ffffff 0%, #fff5f5 100%) !important;
-  box-shadow:
-    0 10px 22px rgba(151, 42, 42, 0.06),
-    inset 0 1px 0 rgba(255, 255, 255, 0.96) !important;
-}
-
-.fuelSlipFlowBackdrop .formGrid label.fuelSlipFieldMissing > span,
-.fuelSlipFlowBackdrop .formGrid label.fuelSlipFieldMissing .fuelSlipRequiredHint {
-  color: #b13434 !important;
-}
-
-.fuelSlipFlowBackdrop .formGrid label.fuelSlipFieldMissing input,
-.fuelSlipFlowBackdrop .formGrid label.fuelSlipFieldMissing select,
-.fuelSlipFlowBackdrop .formGrid label.fuelSlipFieldMissing textarea,
-.fuelSlipFlowBackdrop .formGrid label.fuelSlipFieldMissing .invoiceCurrencyInput {
-  border-color: rgba(220, 73, 73, 0.88) !important;
-  background: #fffafa !important;
-  box-shadow:
-    0 0 0 3px rgba(220, 73, 73, 0.08),
-    inset 0 1px 0 rgba(255, 255, 255, 0.96) !important;
-}
-
-.fuelSlipFlowBackdrop .formGrid label.fuelSlipFieldMissing input:focus,
-.fuelSlipFlowBackdrop .formGrid label.fuelSlipFieldMissing select:focus,
-.fuelSlipFlowBackdrop .formGrid label.fuelSlipFieldMissing textarea:focus,
-.fuelSlipFlowBackdrop .formGrid label.fuelSlipFieldMissing .invoiceCurrencyInput:focus-within {
-  border-color: rgba(190, 46, 46, 0.98) !important;
-  box-shadow:
-    0 0 0 4px rgba(220, 73, 73, 0.12),
-    inset 0 1px 0 rgba(255, 255, 255, 0.96) !important;
-}
-
-.fuelSlipRequiredHint {
-  display: inline-flex;
-  width: fit-content;
-  align-items: center;
-  gap: 0.28rem;
-  margin-top: -0.1rem;
-  font-size: 0.78rem;
-  font-weight: 900;
-  line-height: 1.25;
-}
-
 .fuelSlipFlowBackdrop .fuelSlipCostFormModal .formModalScrollBody {
   overflow-y: auto;
   pointer-events: auto;
@@ -7886,12 +7839,6 @@
   color: var(--app-muted, #637d71) !important;
   font-weight: 400 !important;
 }
-.accountFuelModal.manualFuelSlipModal .formGrid label.fuelSlipFieldMissing :is(input, textarea),
-.accountFuelModal.manualFuelSlipModal .formGrid label.fuelSlipFieldMissing .invoiceCurrencyInput,
-.accountFuelModal.manualFuelSlipModal .fuelEntryInput input[aria-invalid="true"] {
-  border-color: #bf3b35 !important;
-}
-
 /* Keep the field surfaces behind their inset icons and calendar trigger. */
 .fuelSlipFlowBackdrop .manualFuelSlipModal .formGrid :is(input, select, textarea) {
   z-index: auto;
@@ -7987,7 +7934,8 @@
   :global(:where(html:not(:has([data-website-canvas])))) .exclusionChoiceCard { min-height: 12.5rem; }
 }
 
-.fuelSlipTypeSelect { margin-top: .45rem; }
+.slipTypeField { display: grid; gap: .5rem; min-width: 0; }
+.fuelSlipTypeSelect { min-width: 0; }
 .accountFuelModal.manualFuelSlipModal .fuelSlipTypeTrigger {
   width: 100%;
   min-height: 3.4rem;
@@ -8152,6 +8100,8 @@
 }
 .tankGauge { height: .86rem; background: #dfe6ec; border-radius: 2rem; overflow: hidden; }
 .tankGauge span { display: block; height: 100%; background: linear-gradient(90deg,#106746,#119450); border-radius: inherit; }
+.accountFuelModal.storageEditor.tankEditor .storageEditorGrid > :is(label, div),
+.adjustFields > * { align-content: start; }
 .adjustFields { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,16rem),1fr)); margin-block: .65rem; gap: 1rem 1.5rem; }
 
 .tankEditor .storageInput > .storageFieldIcon, .tankEditor .storageFuelTypeButton > .storageFieldIcon {

@@ -8,7 +8,7 @@ import AssetPickerDetail from '../../components/AssetPickerDetail';
 
 import FuelTimePicker from './fuel-time-picker';
 import { RecordingWizard } from './recording-wizard';
-import { StorageFieldIcon, FuelSlipDetailIcon } from './recording-icons';
+import { ActivityNextIcon, StorageFieldIcon, FuelSlipDetailIcon } from './recording-icons';
 import wizardStyles from '../../components/AimWizardModal.module.css';
 import pickerStyles from '../../components/AssetPicker.module.css';
 import FuelWorkField from '../../components/FuelWorkField';
@@ -606,7 +606,7 @@ export function MissingFuelEntryModal({ storage, fuelTypeLabel, purchases, asset
           {step === 'balance' ? (
             <button type="button" className={`${styles.primaryButton} ${wizardStyles.primaryAction} ${guide.action}`} onClick={() => void saveEntry()}
               disabled={isSaving || insufficient}>{isSaving ? 'Saving...' : 'Save entry'}</button>
-          ) : <button type="button" className={`${styles.primaryButton} ${wizardStyles.primaryAction} ${guide.action}`} onClick={advance}>Next</button>}
+          ) : <button type="button" className={`${styles.primaryButton} ${wizardStyles.primaryAction} ${guide.action}`} onClick={advance}>Next{step === 'activity' && <ActivityNextIcon />}</button>}
         </>}
       >
         {error && <div className={styles.fuelSlipValidationNotice} role="alert">{error}</div>}

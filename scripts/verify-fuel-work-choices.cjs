@@ -47,15 +47,20 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  try {
   const page=await browser.newPage();await page.setViewport({width:430,height:900});
   if (process.env.FUEL_TEST_CPU_THROTTLE) await page.emulateCPUThrottling(Number(process.env.FUEL_TEST_CPU_THROTTLE));
-  await page.setContent('<style>body{font-family:Arial;padding:20px;margin:0}*{box-sizing:border-box}'+sheets.join('\n')+'</style><div id="app"></div>');
+  await page.setContent('<style>body{font-family:Arial;padding:20px;margin:0}*{box-sizing:border-box}'+sheets.join('\n')+'</style><div id="toolbar"></div><div id="app"></div><div id="footer"></div>');
   await page.addScriptTag({content:react});await page.addScriptTag({content:reactDOM});
   await page.addScriptTag({content:runtime+`
     crypto.randomUUID ??= ()=>'11111111-1111-4111-8111-111111111111';
     window.saved={choices:[{id:'planting',name:'Planting'},{id:'spraying',name:'Spraying'}],revision:0};
     window.fetch=async(url,options)=>{if(options?.method==='PUT'){const body=JSON.parse(options.body);window.saved={choices:body.choices,revision:body.revision+1};}return {ok:true,json:async()=>window.saved};};
-    const Field=require('components/FuelWorkField').default;
-    function Fixture({readonly}){const [value,setValue]=React.useState('Existing historical description');return React.createElement(Field,{guided:window.guided,dropdown:window.dropdown,asset:window.activityAsset || {kind:'tractor'},value,onChange:setValue,choices:readonly?window.saved.choices:undefined});}
-    const root=ReactDOM.createRoot(document.getElementById('app'));window.render=(readonly=false)=>root.render(React.createElement(Fixture,{key:String(readonly)+String(window.dropdown)+String(window.guided),readonly}));window.render();
+    const {default:Field,ActivityToolbar,ActivityFooter}=require('components/FuelWorkField');
+    function Fixture({readonly}){
+      const [value,setValue]=React.useState(window.initialActivity ?? 'Existing historical description');
+      const field=React.createElement(Field,{guided:window.guided,dropdown:window.dropdown,asset:window.activityAsset || {kind:'tractor'},value,onChange:setValue,choices:readonly?window.saved.choices:undefined});
+      return window.slots ? React.createElement(ActivityToolbar.Provider,{value:document.querySelector('#toolbar')},
+        React.createElement(ActivityFooter.Provider,{value:document.querySelector('#footer')},field)) : field;
+    }
+    const root=ReactDOM.createRoot(document.getElementById('app'));window.render=(readonly=false)=>root.render(React.createElement(Fixture,{key:String(readonly)+String(window.dropdown)+String(window.guided)+String(window.slots),readonly}));window.render();
   `});
   await page.waitForSelector('button[aria-label="Edit Planting"]');await page.click('summary');
   assert.equal(await page.$eval('[aria-label="Edit Planting"]', button=>button.dataset.tooltip), 'Edit');
@@ -140,17 +145,18 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
     document.querySelector('#app').removeAttribute('style');
     window.guided=true;
     window.dropdown=false;
-    window.saved.choices=['One','Two','Three','Four','Five','Six'].map(name=>({id:name,name}));
+    window.saved.choices=['One','Two','Three','Four','Five','Six'].map(name=>({id:name,name:name==='Six'?'M'.repeat(120):name}));
     window.render();
   });
   await page.waitForSelector('[role="status"]');
   assert.match(await page.$eval('[role="status"]',n=>n.textContent),/Existing historical descriptionActivity selected/);
   await click('Change');
-  await page.waitForSelector('[aria-label="Actions for One"]');
-  assert.ok(await page.$eval('[aria-label="Actions for One"]',btn=>{
+  await page.waitForSelector('#app button[aria-expanded="false"]');
+  assert.ok(await page.$eval('button[title="One"]',btn=>{
     const row=btn.parentElement,list=row.parentElement;
-    return list.clientHeight===5*row.offsetHeight && list.scrollHeight>list.clientHeight;
-  }));
+    return list.clientWidth===row.offsetWidth && list.scrollHeight>list.clientHeight;
+  }),'Single-column mobile picker scrolls for a long list');
+  assert.equal(await page.$('[aria-label^="Actions for "], [aria-label^="Edit "], [aria-label^="Delete "]'),null);
   await page.addStyleTag({path:path.join(root,'public/app-theme.css')});
   await page.keyboard.press("Tab");
   for (const name of ['One','Five']) {
@@ -163,19 +169,40 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
         parseFloat(style.outlineOffset)<=-2;
     }), 'Activity hover and focus stay inside the scrollable list');
   }
-  assert.ok(await page.$eval('[aria-label="Actions for One"]',btn=>{
+  assert.ok(await page.$eval('button[title="One"]',btn=>{
     const panel=btn.parentElement.parentElement.parentElement,manual=panel.nextElementSibling;
     return manual.textContent==='Enter manually' && manual.offsetWidth>0 && manual.offsetHeight>=44;
   }));
-  await page.click('[aria-label="Actions for One"]');
+  await click('Manage activities');
+  await page.click('[aria-label^="Delete MMMM"]');
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Long names wrap in the delete confirmation');
+  await click('Cancel');
+  await page.click('[aria-label="Edit One"]');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('[aria-label="Edit One"]');
+  assert.equal(await page.evaluate(()=>document.activeElement.title),'One');
   await page.click('[aria-label="Edit One"]');
   await fill('[aria-label="Work choice name"]','Renamed work');
   await page.click('[aria-label="Save activity"]');
+  await click('Done');
   await click('Renamed work');
-  assert.match(await page.$eval('[aria-pressed="true"]',n=>n.textContent),/Renamed workSelected/);
+  assert.equal(await page.$eval('[aria-pressed="true"]',n=>n.textContent),'Renamed work');
   await click('Two');
   assert.equal(await page.$$eval('[aria-pressed="true"]',nodes=>nodes.length),1);
-  assert.match(await page.$eval('[aria-pressed="true"]',n=>n.textContent),/TwoSelected/);
+  assert.equal(await page.$eval('[aria-pressed="true"]',n=>n.textContent),'Two');
+  await click('Manage activities');
+  await page.click('[aria-label="Delete Renamed work"]');
+  await click('Cancel');
+  await page.click('[aria-label="Delete Renamed work"]');
+  await click('Delete');
+  await click('Done');
+  assert.equal(await page.$('[title="Renamed work"]'),null);
+  assert.equal(await page.$eval('[aria-pressed="true"]',n=>n.textContent),'Two');
+  await click('Add activity');
+  await fill('[aria-label="Work choice name"]','Evening shift');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('[title="Evening shift"][aria-pressed="true"]');
+  assert.equal(await page.evaluate(()=>document.activeElement.title),'Evening shift');
   await click('Enter manually');
   await page.waitForFunction(()=>document.activeElement.getAttribute('aria-label')==='Work activity');
   await page.keyboard.type('Collecting supplies');
@@ -184,7 +211,44 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
   await click('Enter manually');
   assert.equal(await page.$eval('[aria-label="Work activity"]',n=>n.value),'Collecting supplies');
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-  console.log('PASS guided selection, five rows, inline editing, change, manual focus and draft retention');
+  await page.setViewport({width:1080,height:780});
+  await page.evaluate(()=>{
+    window.slots=true;
+    window.initialActivity='';
+    window.activityAsset={kind:'tractor'};
+    window.saved.choices=require('lib/fuel-work-choice-options').DEFAULT_FUEL_WORK_CHOICES;
+    window.render();
+  });
+  await page.waitForSelector('#toolbar button');
+  assert.equal(await page.$eval('#toolbar button',n=>n.textContent),'Manage activities');
+  assert.equal(await page.$eval('#footer button',n=>n.textContent),'Enter manually');
+  assert.ok(await page.$eval('[title="Ploughing"]',button=>{
+    const list=button.parentElement.parentElement, tiles=[...list.children];
+    const positions=tiles.map(tile=>tile.getBoundingClientRect());
+    return tiles.length===8 && new Set(positions.map(rect=>rect.top)).size===4 &&
+      new Set(positions.map(rect=>rect.left)).size===2 && list.scrollHeight===list.clientHeight &&
+      tiles[7].textContent==='Add activity' && getComputedStyle(tiles[7]).borderStyle==='dashed';
+  }),'Seven tractor activities and the Add tile fit in two columns and four rows');
+  await page.focus('[title="Ploughing"]');
+  await page.keyboard.press('Space');
+  await page.waitForSelector('[title="Ploughing"][aria-pressed="true"] svg');
+  await page.evaluate(()=>Promise.all(document.getAnimations().map(animation=>animation.finished)));
+  await page.screenshot({path:'/tmp/fuel-work-guided.png'});
+  await click('Manage activities');
+  await page.click('[aria-label="Edit Ploughing"]');
+  await fill('[aria-label="Work choice name"]','Ploughing a field');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('[title="Ploughing a field"][aria-pressed="true"]');
+  assert.equal(await page.$('[title="Ploughing"]'),null,'A renamed default does not appear twice');
+  await click('Done');
+  await page.evaluate(()=>window.render(true));
+  await page.waitForFunction(()=>!document.querySelector('#toolbar button'));
+  assert.equal(await page.evaluate(()=>[...document.querySelectorAll('button')].some(b=>b.textContent==='Add activity')),false);
+  await click('Planting');
+  await page.waitForSelector('[title="Planting"][aria-pressed="true"]');
+  await click('Enter manually');
+  await page.waitForFunction(()=>document.activeElement.getAttribute('aria-label')==='Work activity');
+  console.log('PASS guided activity grid, mobile scrolling, management, keyboard, portal placement, read-only, manual focus and draft retention');
   console.log('PASS five-row dropdown, scroll, actions, manual entry, upward placement and selection');
   console.log('PASS asset-specific suggestions, saved work selection, editing, confirmed deletion, adding, draft preservation and read-only mobile entry');
  } finally {await browser.close();}

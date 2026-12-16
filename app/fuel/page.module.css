@@ -8365,17 +8365,64 @@
 .recordingProgress > span { display: flex; gap: .25rem; }
 .recordingProgress > span > span { flex: 1; height: .42rem; border-radius: 1rem; background: var(--app-line, #d3dfd9); }
 .recordingProgress > span > span[data-filled="true"] { background: var(--app-accent, #147042); }
-.fuelSlipFlowBackdrop .accountFuelModal.manualFuelSlipModal[data-activity-step] {
-  width: min(100%, 68rem) !important;
+/* Keep the activity and payment choices wide, and the shorter review easy to scan. */
+.fuelSlipFlowBackdrop .accountFuelModal.manualFuelSlipModal:is([data-activity-step], [data-payment-options]) {
+  width: min(100%, 78rem) !important;
 }
 .accountFuelModal.manualFuelSlipModal .fuelSlipWizardPanel .activityQuestion {
   margin: .3rem 0; color: var(--app-text, #123c30); font-size: 1.55rem; font-weight: 800; line-height: 1.2;
 }
-.activityFooter { margin-inline-end: auto; }
-.activityFooter:empty { display: none; }
-.fuelSlipFlowBackdrop .manualFuelSlipModal:is([data-activity-step], [data-recording-step="confirm"]) .modalFooter :is(.primaryButton, .secondaryButton) {
-  width: 8.75rem !important; min-width: 0 !important; flex: 0 1 8.75rem;
+.activityHeading {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .15rem 1rem;
+  align-items: center;
+  justify-content: space-between;
 }
+.activityHeading > div:empty, .activityFooter:empty { display: none; }
+.activityFooter { margin-inline-end: auto; }
+.manualFuelSlipModal[data-payment-options] .activityQuestion {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: .25rem 1.4rem;
+}
+.activityQuestion small { font-size: .65em; font-weight: 700; color: var(--app-muted, #526c62); }
+.fuelSlipFlowBackdrop .manualFuelSlipModal:is([data-activity-step], [data-recording-step="confirm"]) .modalFooter :is(.primaryButton, .secondaryButton) {
+  width: 10rem !important; min-width: 0 !important; flex: 0 1 10rem;
+}
+.fuelSlipFlowBackdrop .manualFuelSlipModal[data-recording-step="confirm"] .modalFooter .primaryButton {
+  flex-basis: 13.5rem;
+  width: 13.5rem !important;
+}
+/* Match the shared Back control's cascade layer without changing other dialogs. */
+@layer aim4price-step-actions {
+  .slipDecision .modalFooter .secondaryButton {
+    color: var(--app-text, #164332) !important;
+    border-color: var(--app-accent, #216747) !important;
+    background: var(--app-surface-soft, #e2eee9) !important;
+  }
+  .slipDecision[data-recording-step="confirm"] .modalFooter .secondaryButton {
+    border-color: transparent !important;
+  }
+  @container fuelWizard (min-width: 56rem) {
+    .slipDecision .modalFooter .secondaryButton {
+      width: 10rem !important;
+      min-height: 3.5rem !important;
+      font-size: 1.25rem !important;
+    }
+  }
+  @container fuelWizard (max-width: 35rem) {
+    .slipDecision .modalFooter .secondaryButton { width: 100% !important; }
+  }
+}
+.accountFuelBackdrop .accountFuelModal.manualFuelSlipModal:is([data-activity-step], [data-recording-step="confirm"]) .modalFooter .primaryButton {
+  background: #005533 !important;
+}
+.accountFuelBackdrop .accountFuelModal.manualFuelSlipModal[data-activity-step] .modalFooter .primaryButton {
+  background: #007236 !important;
+}
+.manualFuelSlipModal[data-activity-step] .modalFooter .primaryButton svg { width: 1.25em; height: 1.25em; }
 @media (max-width: 700px) {
   :global(:where(html:not(:has([data-website-canvas])))) .accountFuelModal.manualFuelSlipModal > .modalHeader { grid-template-columns: minmax(0, 1fr) auto !important; gap: .6rem !important; }
   :global(:where(html:not(:has([data-website-canvas])))) .accountFuelModal.manualFuelSlipModal > .modalHeader > div:first-child { flex: 1 1 0; min-width: 0; }
@@ -8550,40 +8597,48 @@
   outline-offset: -2px;
 }
 
-.issueReview.purchaseSummary { column-gap: 0; padding: .2rem 1rem; }
-.purchaseSummary > div { padding: .46rem .8rem .46rem 3.3rem; }
-.purchaseSummary dt svg { left: .65rem; top: 50%; transform: translateY(-50%); width: 1.75rem; height: 1.75rem; color: var(--app-text, #164332); }
-.reviewPrice { font-size: .96em; font-weight: 550; }
-.reviewFullRow { grid-column: 1 / -1; }
-.reviewFullRow:has(.reviewLink) { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 1rem; }
-.reviewFullRow:has(.reviewLink) .reviewFile { display: contents; }
-.reviewFile > span { grid-column: 1; min-width: 0; overflow-wrap: anywhere; }
-.reviewFile > span[role=alert] { grid-column: 1 / -1; color: var(--app-danger, #af343b); font-size: .9rem; }
+/* Purchase totals are the focal point. Long details wrap without displacing the actions. */
+.purchaseSummary, .purchaseDetails {
+  min-width: 0;
+  margin: 0;
+  color: var(--app-text, #0c392a);
+  font-size: 1.1rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.purchaseSummary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: baseline;
+  column-gap: 1.25rem;
+  padding-bottom: 1.25rem;
+  border-bottom: 1px solid var(--app-line, #cfded7);
+}
+.purchaseSummary > div:last-child { text-align: right; }
+.purchaseSummary strong { display: block; font-weight: 800; font-size: 1.38em; line-height: 1.16; }
+.purchaseSummary > div:last-child strong { font-size: 1.88em; }
+.purchaseSummary span, .purchaseDetails dt { color: var(--app-muted, #51675f); font-weight: 600; }
+.purchaseSummary span { display: block; margin-top: .45rem; }
+.purchaseDetails { display: grid; gap: .7rem; padding-block: .4rem .75rem; }
+.purchaseDetails > div { display: flex; justify-content: space-between; gap: 1rem; }
+.purchaseDetails dt { flex: none; max-width: 45%; }
+.purchaseDetails dd { margin: 0; text-align: right; font-weight: 700; white-space: pre-line; }
+.reviewFile { grid-column: 1 / -1; margin-inline-end: auto; min-width: 0; flex: 1 1 8rem; }
+.reviewFile > span[role=alert] { display: block; color: var(--app-danger, #af343b); font-size: .9rem; }
 .reviewLink {
-  grid-column: 2;
-  grid-row: 1 / 3;
-  align-self: center;
   display: inline-flex;
   align-items: center;
-  gap: .55rem;
-  padding: .55rem 1rem;
-  border: 1px solid currentColor;
-  border-radius: .7rem;
+  min-height: 44px;
+  gap: .85rem;
   color: var(--app-text, #164332);
-  font-weight: 700;
-  font-size: .95rem;
+  font-weight: 600;
+  font-size: 1.15rem;
   text-decoration: none;
 }
-.reviewLink svg { width: 1.2rem; height: 1.2rem; }
-.reviewLink:hover { background: #14805214; }
-@media (max-width: 560px) {
-  :global(:where(html:not(:has([data-website-canvas])))) .issueReview.purchaseSummary { padding: .2rem .65rem; }
-  :global(:where(html:not(:has([data-website-canvas])))) .purchaseSummary > div { padding-inline: 2.4rem .1rem; }
-  :global(:where(html:not(:has([data-website-canvas])))) .purchaseSummary dt svg { left: 0; top: 1.05rem; transform: none; }
-  :global(:where(html:not(:has([data-website-canvas])))) .reviewLink { grid-column: 1; grid-row: auto; justify-self: start; margin-top: .55rem; }
-}
+.reviewLink .fuelSlipDetailIcon { position: static; width: 1.35em; height: 1.35em; color: inherit; }
+.reviewLink:hover, .reviewLink:focus-visible { text-decoration: underline; }
 
-.accountFuelModal.manualFuelSlipModal .fuelSlipWizardPanel:has(> .paymentChoices) {
+.accountFuelModal.manualFuelSlipModal[data-payment-options] .fuelSlipWizardPanel {
   padding: 0 !important;
   border: none !important;
   background: transparent !important;
@@ -8591,41 +8646,110 @@
 }
 .paymentChoices {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
-  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: 1.15rem;
 }
 .paymentChoices button {
   display: flex;
   align-items: center;
-  gap: 1rem;
-  padding: 1.25rem 1.4rem;
+  gap: 1.1rem;
+  padding: 1.15rem 1.5rem;
   text-align: left;
   color: var(--app-text, #123c30);
-  background: var(--app-info-soft, #f2f6fa);
-  border: 1px solid var(--app-info-line, #cbd8e4);
+  background: var(--app-surface, white);
+  border: 1px solid var(--app-line, #cbd8d2);
   border-radius: 1rem;
   font: inherit;
   cursor: pointer;
 }
 .paymentChoices [data-payment-choice] {
-  background: var(--app-surface-soft, #ecf7f1);
+  background: var(--app-surface-soft, #e0f4e9);
   border-color: var(--app-line, #a9d9c4);
 }
-.paymentChoices button:is(:hover, :focus-visible) { border-color: currentColor; }
+.paymentChoices button:is(:hover, :focus-visible) { border-color: var(--app-accent, #138149); }
 .paymentChoices svg {
   position: static;
-  color: inherit;
+  color: var(--app-accent, #0e8341);
   box-sizing: content-box;
   flex: none;
-  width: 1.5rem;
-  height: 1.5rem;
-  padding: .75rem;
+  width: 2.45rem;
+  height: 2.45rem;
+  padding: .95rem;
   border: 1px solid var(--app-line, #cdded6);
-  border-radius: .8rem;
-  background: var(--app-surface, white);
+  border-radius: .95rem;
+  background: var(--app-surface-soft, #ecf6f0);
 }
-.paymentChoices span { font-size: .95rem; font-weight: 550; }
-.paymentChoices strong { display: block; margin-bottom: .25rem; font-size: 1.15rem; font-weight: 800; }
+.paymentChoices [data-payment-choice] svg { background: var(--app-surface, white); }
+.paymentChoices span { font-size: 1.15rem; font-weight: 550; line-height: 1.35; }
+.paymentChoices strong { display: block; margin-bottom: .25rem; font-size: 1.25em; font-weight: 800; }
+
+.accountFuelModal.manualFuelSlipModal.slipDecision {
+  container: fuelWizard / inline-size;
+  background: var(--app-surface, white) !important;
+  --fuel-step-space: clamp(.8rem, calc(var(--website-visible-height, 100dvh) * .06 - 1.5rem), 1.9rem);
+}
+.accountFuelModal.manualFuelSlipModal.slipDecision .fuelSlipWizardPanel {
+  margin-top: 0;
+  min-width: 0;
+}
+.accountFuelModal.manualFuelSlipModal.slipDecision .modalHeader p { overflow-wrap: anywhere; }
+@container fuelWizard (min-width: 56rem) {
+  .manualFuelSlipModal.slipDecision > * { --fuel-dialog-padding: 2.45rem; }
+  .manualFuelSlipModal.slipDecision[data-recording-step="confirm"] > * { --fuel-dialog-padding: 3rem; }
+  .accountFuelBackdrop .manualFuelSlipModal.slipDecision .accountFuelClose {
+    width: 3.6rem !important;
+    height: 3.6rem !important;
+  }
+  .accountFuelBackdrop .manualFuelSlipModal.slipDecision .formModalScrollBody {
+    padding-inline: var(--fuel-dialog-padding) !important;
+  }
+  .accountFuelBackdrop .manualFuelSlipModal.slipDecision .modalHeader {
+    margin-top: var(--fuel-step-space) !important;
+    padding-bottom: var(--fuel-step-space) !important;
+  }
+  .accountFuelBackdrop .manualFuelSlipModal.slipDecision .modalHeader h2 {
+    font-size: 2.55rem !important;
+  }
+  .accountFuelBackdrop .manualFuelSlipModal.slipDecision .modalHeader p {
+    font-size: 1.3rem !important;
+  }
+  .accountFuelBackdrop .manualFuelSlipModal.slipDecision .recordingProgress {
+    width: 14rem;
+    font-size: 1.28rem;
+    gap: .65rem;
+  }
+  .accountFuelBackdrop .manualFuelSlipModal.slipDecision .recordingProgress > span > span {
+    height: .58rem;
+  }
+  .accountFuelBackdrop .manualFuelSlipModal:is([data-activity-step], [data-payment-options]) .formModalScrollBody {
+    padding-block: var(--fuel-step-space) !important;
+  }
+  .accountFuelBackdrop .manualFuelSlipModal:is([data-activity-step], [data-payment-options]) .fuelSlipWizardPanel {
+    gap: 1.4rem !important;
+  }
+  .accountFuelBackdrop .manualFuelSlipModal:is([data-activity-step], [data-payment-options]) .fuelSlipWizardPanel .activityQuestion {
+    font-size: 1.95rem;
+  }
+  .accountFuelBackdrop .manualFuelSlipModal[data-recording-step="confirm"] .formModalScrollBody {
+    padding-block: 1.3rem !important;
+  }
+  .purchaseSummary, .purchaseDetails { font-size: 1.45rem; }
+  .purchaseSummary > div:last-child strong { font-size: 1.95em; }
+  .purchaseDetails { gap: .88rem; }
+  .reviewLink { font-size: 1.4rem; }
+  .accountFuelBackdrop .manualFuelSlipModal.slipDecision .activityHeading > div,
+  .accountFuelBackdrop .manualFuelSlipModal.slipDecision .activityFooter { font-size: 1.25rem; }
+  .accountFuelBackdrop .manualFuelSlipModal.slipDecision .activityFooter button { min-height: 3.5rem; }
+  .accountFuelBackdrop .accountFuelModal.manualFuelSlipModal.slipDecision .modalFooter {
+    padding: 1.35rem 0 var(--fuel-step-space) !important;
+    width: auto;
+    margin-inline: var(--fuel-dialog-padding) !important;
+  }
+  .accountFuelBackdrop .accountFuelModal.manualFuelSlipModal.slipDecision .modalFooter .primaryButton {
+    min-height: 3.5rem !important;
+    font-size: 1.25rem !important;
+  }
+}
 @media (prefers-reduced-motion: no-preference) {
   [data-recording-step="payment"] .invoiceFormCard { animation: revealPayment .18s ease-out; }
 }
@@ -8692,7 +8816,25 @@
     font-size: .95rem !important;
     white-space: normal;
   }
-  .accountFuelBackdrop[data-fuel-recording] .activityFooter { grid-column: 1 / -1; }
+  .accountFuelBackdrop[data-fuel-recording] .manualFuelSlipModal[data-payment-options] .modalFooter { grid-template-columns: 1fr; }
+  .accountFuelBackdrop[data-fuel-recording] .manualFuelSlipModal.slipDecision .fuelSlipWizardPanel {
+    padding: 0 !important;
+    margin-top: 0;
+  }
+  .accountFuelBackdrop[data-fuel-recording] .activityHeading { row-gap: 0; }
+  .accountFuelBackdrop[data-fuel-recording] .activityQuestion small { font-size: .85rem; }
+  .paymentChoices { gap: .7rem; }
+  .paymentChoices button { gap: .75rem; padding: .9rem; }
+  .paymentChoices svg { width: 1.6rem; height: 1.6rem; padding: .6rem; }
+  .paymentChoices span { font-size: .9rem; }
+  .purchaseSummary, .purchaseDetails { font-size: .95rem; }
+  .purchaseSummary { grid-template-columns: minmax(0, 1fr); gap: .8rem; padding-bottom: 1rem; }
+  .purchaseSummary > div:last-child { text-align: left; }
+  .purchaseSummary strong { font-size: 1.2em; }
+  .purchaseSummary span { margin-top: .2rem; }
+  .purchaseDetails { padding-block: 0; }
+  .reviewLink { font-size: 1rem; }
+  .accountFuelBackdrop[data-fuel-recording] .activityFooter { grid-column: 1 / -1; width: 100%; }
   .accountFuelBackdrop[data-fuel-recording] .accountFuelModal.formModal > .modalFooter {
     padding: .65rem 1rem !important;
   }

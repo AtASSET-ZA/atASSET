@@ -35,21 +35,13 @@ const downloadModal = sliceBetween(
   "(modalMode === 'fuel-slip-manager' || isSlipsPage) && historyFuelSlip",
 );
 // Anchor the JSX block: the allowance hook uses the same flow condition.
+const slipFormStart = "modalMode === 'fuel-slip' && (fuelSlipFlow === 'manual-form' || fuelSlipFlow === 'review')";
 const uploadModal = sliceBetween(
   client,
   "{modalMode === 'fuel-slip' && fuelSlipFlow === 'upload'",
-  "modalMode === 'fuel-slip' && fuelSlipFlow === 'manual-form'",
+  slipFormStart,
 );
-const manualModal = sliceBetween(
-  client,
-  "modalMode === 'fuel-slip' && fuelSlipFlow === 'manual-form'",
-  "modalMode === 'fuel-slip' && fuelSlipFlow === 'review'",
-);
-const reviewModal = sliceBetween(
-  client,
-  "modalMode === 'fuel-slip' && fuelSlipFlow === 'review'",
-  "modalMode === 'create-storage'",
-);
+const slipModal = sliceBetween(client, slipFormStart, "modalMode === 'create-storage'");
 
 test('fuel entry and review surfaces share the canonical cost wizard shell', () => {
   assert.ok(client.includes("import wizardStyles from '../../components/AimWizardModal.module.css'"));
@@ -60,7 +52,7 @@ test('fuel entry and review surfaces share the canonical cost wizard shell', () 
   assert.match(shell, /role="dialog" aria-modal="true"/);
   assert.match(shell, /styles\.manualFuelSlipModal/);
   assert.doesNotMatch(shell, /wizardStyles\.intro|renderFuelSlipWizardProgress/);
-  for (const modal of [manualModal, reviewModal, storage]) {
+  for (const modal of [slipModal, storage]) {
     assert.match(modal, /<RecordingWizard/);
     assert.match(modal, /wizardStyles\.secondaryAction/);
     assert.match(modal, /wizardStyles\.primaryAction/);
@@ -69,9 +61,8 @@ test('fuel entry and review surfaces share the canonical cost wizard shell', () 
   assert.match(storage, /styles\.fuelUsageGrid/);
   assert.match(storage, /<FuelSlipDetailIcon kind="operator"/);
   assert.match(storage, /<RecordingProgress/);
-  assert.match(manualModal, /slipStepTitle/);
-  assert.match(reviewModal, /slipStepTitle/);
-  assert.doesNotMatch(reviewModal, /Raw OCR and parser debug/);
+  assert.match(slipModal, /subtitle=\{slipSubtitle\}/);
+  assert.doesNotMatch(slipModal, /Raw OCR and parser debug/);
 });
 
 test('asset uploads send gauge readings without requesting usage or operator details', () => {
@@ -98,15 +89,13 @@ test('asset uploads send gauge readings without requesting usage or operator det
 });
 
 test('manual and review forms share the compact layout and save only after the final summary', () => {
-  for (const modal of [manualModal, reviewModal]) {
-    assert.match(modal, /<RecordingWizard/);
-    assert.doesNotMatch(modal, /wizardStyles\.intro|renderFuelSlipWizardProgress/);
-    assert.match(modal, /renderFuelSlipCurrentPage\(\)/);
-    assert.match(modal, /onClick=\{handleFuelSlipFormBack\}/);
-    assert.match(modal, /fuelSlipFormPage !== 'confirm'[\s\S]*?onClick=\{handleFuelSlipNextPage\}[\s\S]*?onClick=\{handleFuelSlipSaveClick\}/);
-  }
-  assert.match(manualModal, /Save fuel slip/);
-  assert.match(reviewModal, /fuelSlipDraft\.id \? 'Save changes' : 'Save fuel slip'/);
+  assert.match(slipModal, /<RecordingWizard/);
+  assert.doesNotMatch(slipModal, /wizardStyles\.intro|renderFuelSlipWizardProgress/);
+  assert.match(slipModal, /renderFuelSlipCurrentPage\(\)/);
+  assert.match(slipModal, /onClick=\{handleFuelSlipFormBack\}/);
+  assert.match(slipModal, /fuelSlipFormPage !== 'confirm'[\s\S]*?onClick=\{handleFuelSlipNextPage\}[\s\S]*?onClick=\{handleFuelSlipSaveClick\}/);
+  assert.match(slipModal, /Save fuel slip/);
+  assert.match(slipModal, /fuelSlipDraft\.id \? 'Save changes' : 'Save fuel slip'/);
   assert.match(client, /function handleFuelSlipStepSelect[\s\S]*?focusFuelSlipFirstEditableField\(\)/);
 });
 
@@ -290,7 +279,7 @@ test('supporting attachment upload is owner scoped and separate from credit-base
   assert.match(route, /resolveOwnerWorkspaceContext\(request, \{ ledger: 'fuel' \}\)/);
   assert.match(route, /userId: resolved.context.ownerUserId/);
   assert.match(route, /contentType !== 'application\/pdf'/);
-  for (const modal of [manualModal, reviewModal]) assert.match(modal, /disabled=\{isSaving \|\| isUploadingFuelEvidence\}/);
+  assert.match(slipModal, /disabled=\{isSaving \|\| isUploadingFuelEvidence\}/);
 });
 
 test('evidence upload preserves entry values and handles failure, invalid files and stale responses', async () => {
@@ -316,6 +305,7 @@ test('evidence upload preserves entry values and handles failure, invalid files 
   assert.equal(draft.litres, '25');
   assert.equal(draft.documentFileUrl, '/new');
   assert.equal(draft.originalFilename, 'slip.pdf');
+  assert.equal(draft.pendingAttachment, true);
   assert.equal(busy, false);
   response = { ok: false, json: async () => ({ error: 'Upload failed' }) };
   await context.handleFuelEvidenceUpload({ type: 'image/jpeg', size: 123 });
@@ -428,13 +418,16 @@ test('fuel slip review shows each streamlined step once and keeps attachment gui
   const steps = vm.runInNewContext(ts.transpileModule(copy + '\nFUEL_SLIP_PAGE_COPY;', {
     compilerOptions: { target: ts.ScriptTarget.ES2020 },
   }).outputText);
-  assert.match(reviewModal, /title="Review fuel slip"/);
-  assert.equal(reviewModal.match(/slipStepTitle/g)?.length, 1);
+  assert.match(slipModal, /title=\{fuelSlipFlow === 'review' \|\| fuelSlipFormPage === 'confirm' \? 'Review fuel slip' : 'Enter fuel slip manually'/);
+  assert.match(client, /const slipSubtitle = fuelSlipFormPage === 'confirm' \|\| fuelSlipFormPage === 'activity' \|\| showPaymentChoice\s+\? selectedFuelSlipTargetName/);
+  assert.match(slipModal, /fuelSlipFlow === 'review' && fuelSlipFormPage === 'confirm' && visibleFuelSlipExtractionWarnings/);
   for (const step of ['details', 'extra', 'payment', 'context', 'attachment']) {
     assert.equal(steps[step].help, undefined);
     assert.equal(steps[step].title.endsWith('· Optional'), ['payment', 'attachment'].includes(step));
   }
   const evidence = sliceBetween(client, 'function renderFuelSlipAttachment()', 'function renderFuelSlipConfirmation()');
+  for (const zone of [uploadModal, evidence]) assert.match(zone, /<CaptureUploadDropzone\s+clickableZone/);
+  assert.match(read('components/CaptureUploadDropzone.module.css'), /\.clickableZone:enabled::after\s*\{[^}]*position: absolute;[^}]*inset: 0;/);
   assert.match(evidence, /Up to 25 MB · No credits used/);
   assert.match(evidence, /selectedLabel="Replace file"/);
   assert.match(evidence, /<DocumentFileLink[\s\S]*?fuelSlipDraft.originalFilename/);
@@ -521,16 +514,31 @@ test('past issue cost estimates use only completed purchases for the same tank a
 });
 
 test('purchase summary identifies the target once and keeps the private attachment link conditional', () => {
-  for (const modal of [manualModal, reviewModal]) {
-    assert.match(modal, /question=\{slipHeading\}/);
-    assert.match(modal, /subtitle=\{fuelSlipFormPage === 'confirm'.*?\? selectedFuelSlipTargetName/);
-  }
-  const summary = sliceBetween(client, 'function renderFuelSlipConfirmation()', 'function renderFuelSlipCurrentPage()');
-  assert.doesNotMatch(summary, /Asset \/ storage|selectedFuelSlipTargetName/);
-  assert.match(summary, /styles\.issueReview/);
-  assert.match(summary, /isAsset && <div><dt>.*Fuel levels/);
-  assert.match(summary, /isAsset && <div><dt>.*Activity/);
-  assert.match(summary, /draft\.documentFileUrl && \(\s*<DocumentFileLink[^]*fuelSource=\{draft\.documentFileUrl\}[^]*View slip/);
+  assert.match(slipModal, /question=\{slipHeading\}/);
+  assert.match(slipModal, /actions=\{<>\s*\{renderFuelSlipReviewLink\(\)\}/);
+  const summary = sliceBetween(client, 'function renderFuelSlipConfirmation()', 'function renderFuelSlipReviewLink()');
+  assert.doesNotMatch(summary, /Asset \/ storage|selectedFuelSlipTargetName|originalFilename|FuelSlipDetailIcon|StorageFieldIcon/);
+  assert.match(summary, /styles\.purchaseSummary[^]*draft\.supplierName[^]*formatFuelSlipDate\(draft\.documentDate\)[^]*rand\(total\)[^]*formatLitres[^]*formatFuelType[^]*rand\(price, 4\)\}\/L/);
+  assert.match(summary, /isAsset && <div><dt>Fuel levels.*% to /);
+  assert.match(summary, /isAsset && <div><dt>Activity/);
+  assert.match(summary, /draft\.workAreaText && <div><dt>Location/);
+  assert.match(summary, /draft\.note && <div><dt>Notes/);
+  const link = sliceBetween(client, 'function renderFuelSlipReviewLink()', 'function renderFuelSlipCurrentPage()');
+  assert.match(link, /fuelSlipFormPage !== 'confirm' \|\| !draft\.documentFileUrl\) return null/);
+  assert.match(link, /<DocumentFileLink[^]*fuelSource=\{draft\.documentFileUrl\}[^]*kind="attachment" \/>View slip/);
+});
+
+test('both preview links use the saved download route only for an existing attachment', () => {
+  const source = sliceBetween(client, 'const useSavedFuelDocument =', 'const optionalPageEmpty =');
+  const isSaved = (draft, workspace = false) => vm.runInNewContext(source + 'useSavedFuelDocument', {
+    fuelSlipDraft: draft, desktop: { workspace },
+  });
+  assert.equal(isSaved({ id: 'slip' }), true);
+  assert.equal(isSaved({ id: 'slip', pendingAttachment: true }), false);
+  assert.equal(isSaved({ id: '' }), false);
+  assert.equal(isSaved({ id: 'slip' }, true), false);
+  const previews = sliceBetween(client, 'function renderFuelSlipAttachment()', 'function renderFuelSlipCurrentPage()');
+  assert.equal(previews.match(/fuelDocument=\{useSavedFuelDocument\}/g)?.length, 2);
 });
 
 test('the final slip summary owns keyboard scrolling between the header and footer', () => {
@@ -549,7 +557,7 @@ test('fuel recording hides tracks inside both flows and their portalled controls
   assert.match(rules, /body:has\(\[data-fuel-recording\]\) :is\(\[data-dropdown-overlay\], dialog\[open\]\) \*::-webkit-scrollbar/);
 });
 
-test('all recording steps have question headings and payment skips only on request', () => {
+test('entry steps have question headings and payment skips only on request', () => {
   const copy = sliceBetween(client, 'const FUEL_SLIP_PAGE_COPY', 'type ReportFormat');
   const issueCopy = sliceBetween(storage, 'const issueQuestions', 'type MissingEntryDraft');
   const [slips, issues] = vm.runInNewContext(ts.transpileModule(copy + issueCopy + '\n;[FUEL_SLIP_PAGE_COPY, issueQuestions];', {
@@ -557,7 +565,9 @@ test('all recording steps have question headings and payment skips only on reque
   }).outputText);
   assert.equal(Object.keys(slips).length, 8);
   assert.equal(Object.keys(issues).length, 7);
-  for (const {question} of Object.values(slips)) assert.match(question, /\?$/);
+  assert.equal(slips.confirm.question, undefined);
+  assert.equal(slips.payment.question, 'Add slip or payment details?');
+  for (const [step, {question}] of Object.entries(slips)) if (step !== 'confirm') assert.match(question, /\?$/);
   for (const question of Object.values(issues)) assert.match(question, /\?$/);
   for (const step of ['levels', 'activity', 'context']) assert.equal(issues[step], slips[step].question);
   const choice = sliceBetween(client, 'const hasPaymentDetails =', 'const isTankPurchase =');
@@ -569,8 +579,11 @@ test('all recording steps have question headings and payment skips only on reque
   for (const field of ['cardLast4', 'slipNumber', 'transactionNumber', 'documentTime', 'paymentMethod', 'cardType']) {
     assert.equal(showChoice({[field]: '1234'}), false);
   }
-  for (const modal of [manualModal, reviewModal]) assert.match(modal, /showPaymentChoice \? null/);
-  assert.match(client, /onClick=\{handleFuelSlipNextPage\}>\s*<svg[^]*?No, skip this step/);
+  assert.match(slipModal, /showPaymentChoice \? null/);
+  assert.match(shell, /paymentOptions && <small>Optional<\/small>/);
+  assert.match(slipModal, /paymentOptions=\{showPaymentChoice\}/);
+  assert.match(client, /Yes, add details<\/strong>Slip number, time or card details/);
+  assert.match(client, /onClick=\{handleFuelSlipNextPage\}>\s*<StorageFieldIcon kind="location" \/>[^]*?No, skip this step/);
 });
 
 test('fuel exits dismiss the whole flow while Back keeps its own navigation', () => {
@@ -579,10 +592,8 @@ test('fuel exits dismiss the whole flow while Back keeps its own navigation', ()
   assert.match(exit, /costLedgerEntry.onClose\(\)/);
   assert.match(exit, /closeModal\(\)/);
   assert.doesNotMatch(exit, /handleFuelSlipFormBack|setModalMode/);
-  for (const form of [manualModal, reviewModal]) {
-    assert.match(form, /onClose=\{exitFuelFlow\}/);
-    assert.match(form, /onClick=\{handleFuelSlipFormBack\}/);
-  }
+  assert.match(slipModal, /onClose=\{exitFuelFlow\}/);
+  assert.match(slipModal, /onClick=\{handleFuelSlipFormBack\}/);
   assert.match(uploadModal, /onClick=\{exitFuelFlow\} aria-label="Close"/);
   assert.match(client, /<SavedAssetPicker[\s\S]*?onExit=\{exitFuelFlow\}/);
   assert.match(storage, /<RecordingWizard[\s\S]*?onClose=\{onExit\}/);

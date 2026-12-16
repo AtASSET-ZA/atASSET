@@ -1,4 +1,4 @@
-import { ActivityFooter } from '../../components/FuelWorkField';
+import { ActivityFooter, ActivityToolbar } from '../../components/FuelWorkField';
 import { useState, type FormEventHandler, type ReactNode, type Ref } from 'react';
 import wizardStyles from '../../components/AimWizardModal.module.css';
 import accountStyles from '../account/page.module.css';
@@ -11,6 +11,7 @@ type RecordingWizardProps = {
   subtitle: ReactNode;
   progress: ReactNode;
   question?: string;
+  paymentOptions?: boolean;
   help?: string;
   busy: boolean;
   onClose: () => void;
@@ -21,14 +22,16 @@ type RecordingWizardProps = {
 };
 
 export function RecordingWizard({
-  id, title, step, subtitle, progress, question, help, busy, onClose, onSubmit, formRef, children, actions,
+  id, title, step, subtitle, progress, question, paymentOptions, help, busy, onClose, onSubmit, formRef, children, actions,
 }: RecordingWizardProps) {
   const [footer, setFooter] = useState<HTMLDivElement | null>(null);
+  const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null);
   const isSlipSummary = step === 'confirm';
+  const isDecision = step === 'activity' || paymentOptions || isSlipSummary;
   return (
     <div className={`${styles.fuelSlipFlowBackdrop} ${wizardStyles.overlay} ${styles.accountFuelBackdrop}`} data-website-overlay data-page-scroll-lock data-fuel-recording>
-      <form ref={formRef} data-activity-step={step === 'activity' ? true : undefined} data-recording-step={step}
-        className={`${styles.formModal} ${styles.costFormModal} ${styles.fuelSlipCostFormModal} ${styles.fuelSlipWizardModal} ${styles.manualFuelSlipModal} ${wizardStyles.dialog} ${styles.accountFuelModal} ${accountStyles.modalTheme}`}
+      <form ref={formRef} data-activity-step={step === 'activity' ? true : undefined} data-recording-step={step} data-payment-options={paymentOptions || undefined}
+        className={`${styles.formModal} ${styles.costFormModal} ${styles.fuelSlipCostFormModal} ${styles.fuelSlipWizardModal} ${styles.manualFuelSlipModal} ${isDecision ? styles.slipDecision : ''} ${wizardStyles.dialog} ${styles.accountFuelModal} ${accountStyles.modalTheme}`}
         onSubmit={onSubmit ?? (event => event.preventDefault())}
         role="dialog" aria-modal="true" aria-labelledby={id + '-title'} aria-describedby={id + '-step'}>
         <div className={`${styles.modalHeader} ${wizardStyles.header}`}>
@@ -44,11 +47,20 @@ export function RecordingWizard({
         <div key={step} className={`${styles.formModalScrollBody} ${wizardStyles.body}`} data-fuel-slip-scroll-body="true"
           tabIndex={isSlipSummary ? 0 : undefined}
           role={isSlipSummary ? 'region' : undefined}
-          aria-labelledby={isSlipSummary ? id + '-summary' : undefined}>
+          aria-labelledby={isSlipSummary ? id + '-title' : undefined}>
           <section className={`${styles.fuelSlipWizardPanel} ${wizardStyles.panel}`}>
             {help && <div className={`${styles.fuelSlipWizardHeading} ${wizardStyles.panelHeading}`}><p>{help}</p></div>}
-            {question && <h3 id={isSlipSummary ? id + '-summary' : undefined} className={styles.activityQuestion}>{question}</h3>}
-            <ActivityFooter.Provider value={footer}>{children}</ActivityFooter.Provider>
+            {step === 'activity' ? (
+              <div className={styles.activityHeading}>
+                <h3 className={styles.activityQuestion}>{question}</h3>
+                <div ref={setToolbar} />
+              </div>
+            ) : question && (
+              <h3 className={styles.activityQuestion}>{question}{paymentOptions && <small>Optional</small>}</h3>
+            )}
+            <ActivityToolbar.Provider value={toolbar}>
+              <ActivityFooter.Provider value={footer}>{children}</ActivityFooter.Provider>
+            </ActivityToolbar.Provider>
           </section>
         </div>
         <div className={`${styles.modalFooter} ${wizardStyles.footer}`}>

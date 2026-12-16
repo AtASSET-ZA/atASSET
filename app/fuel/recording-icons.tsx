@@ -38,3 +38,7 @@ export function FuelSlipDetailIcon({kind}: {kind: 'pump' | 'receipt' | 'attachme
   };
   return <IconBase className={styles.fuelSlipDetailIcon} strokeWidth="1.6" focusable="false">{paths[kind]}</IconBase>;
 }
+
+export function ActivityNextIcon() {
+  return <IconBase><path d="M4 12h16m-7-7 7 7-7 7" /></IconBase>;
+}

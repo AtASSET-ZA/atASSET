@@ -1,7 +1,10 @@
 'use client';
 
-import {useEffect, useState, type ReactNode} from 'react';
+import {useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode} from 'react';
 import {ownerViews, type OwnerView, type OwnerViewSummary} from '../../lib/owner-view-types';
+import {currentWebsiteScale} from '../../lib/website-canvas';
+import DropdownOverlay from '../DropdownOverlay';
+import switcher from '../leads/FinanceViewButton.module.css';
 import AssetDetailIcon from './AssetDetailIcon';
 import card from './AssetCardDetails.module.css';
 import register from '../../app/asset-register/page.module.css';
@@ -58,20 +61,116 @@ export function useOwnerViewRows(view: OwnerView, ids: string[], revision: reado
 
 type ViewSelectorProps = {view: OwnerView; onChange: (view: OwnerView) => void; local?: boolean};
 
+const viewKeys = Object.keys(ownerViews) as OwnerView[];
+const viewIcons: Record<OwnerView, string> = {
+  asset: 'cube', insurance: 'insurance', finance: 'finance', accounting: 'calculator', licence: 'license',
+};
+
 export function OwnerViewSelector({view, onChange, local}: ViewSelectorProps) {
-  return (
-    <label className={styles.selector} data-local={local || undefined}>
+  const label = local ? 'View for this asset' : 'Register view';
+  const menuId = useId();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [dismissed, setDismissed] = useState(false);
+  const [active, setActive] = useState<OwnerView | null>(null);
+  const [menuScale, setMenuScale] = useState(1);
+  const open = active !== null;
+  const activeId = open ? `${menuId}-${active}` : undefined;
+
+  // On phones the website fits a desktop canvas into the screen. Keep the
+  // open options at least finger-sized without changing the toolbar layout.
+  useLayoutEffect(() => {
+    if (!open) return;
+    const measure = () => setMenuScale(Math.max(1, 1 / currentWebsiteScale()));
+    measure();
+    window.addEventListener('aim4price:canvas-geometry', measure);
+    return () => window.removeEventListener('aim4price:canvas-geometry', measure);
+  }, [open]);
+
+  // Keep keyboard focus on the trigger while navigating the portalled list.
+  useEffect(() => {
+    if (!activeId) return;
+    const frame = requestAnimationFrame(() => {
+      document.getElementById(activeId)?.scrollIntoView({block: 'nearest'});
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [activeId]);
+
+  function choose(next: OwnerView) {
+    setActive(null);
+    trigger.current?.focus({preventScroll: true});
+    onChange(next);
+  }
+
+  function handleKeys(event: KeyboardEvent<HTMLButtonElement>) {
+    setDismissed(true);
+    if (event.key === 'Tab' || event.ctrlKey || event.metaKey) return;
+    const index = viewKeys.indexOf(active ?? view);
+    switch (event.key) {
+      case 'Escape':
+        if (!open) return;
+        setActive(null);
+        break;
+      case 'Enter':
+      case ' ':
+        if (open) choose(active);
+        else setActive(view);
+        break;
+      case 'ArrowUp':
+      case 'ArrowDown': {
+        const step = event.key === 'ArrowDown' ? 1 : -1;
+        setActive(open ? viewKeys[(index + step + viewKeys.length) % viewKeys.length] : view);
+        break;
+      }
+      case 'Home': setActive(viewKeys[0]); break;
+      case 'End': setActive(viewKeys[viewKeys.length - 1]); break;
+      default: {
+        if (event.key.length !== 1 || event.altKey) return;
+        const ordered = [...viewKeys.slice(index + 1), ...viewKeys.slice(0, index + 1)];
+        const match = ordered.find(key => key.startsWith(event.key.toLowerCase()));
+        if (!match) return;
+        setActive(match);
+      }
+    }
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
+  return <>
+    <button type="button" ref={trigger} role="combobox" value={view}
+      className={`${styles.selector} ${switcher.viewTrigger}`} data-local={local || undefined}
+      aria-label={label} aria-haspopup="listbox" aria-expanded={open}
+      aria-controls={open ? menuId : undefined} aria-activedescendant={activeId}
+      data-dismissed={dismissed || undefined} onPointerDown={() => setDismissed(true)}
+      onKeyDown={handleKeys} onBlur={() => setActive(null)}
+      onClick={event => {
+        event.stopPropagation();
+        setDismissed(true);
+        event.currentTarget.focus({preventScroll: true});
+        setActive(open ? null : view);
+      }}>
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>
       </svg>
-      <span aria-hidden="true">{ownerViews[view]} view</span>
+      <span>{ownerViews[view]} view</span>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-      <select aria-label={local ? 'View for this asset' : 'Register view'} value={view}
-        onChange={event => onChange(event.target.value as OwnerView)}>
-        {Object.entries(ownerViews).map(([key, label]) => <option key={key} value={key}>{label} view</option>)}
-      </select>
-    </label>
-  );
+    </button>
+    {open && <DropdownOverlay id={menuId} anchorRef={trigger} minimumWidth={252 * menuScale}
+      maxHeight={320 * menuScale} gap={8 * menuScale} style={{fontSize: `${menuScale}rem`}}
+      role="listbox" aria-label={label} className={styles.menu}
+      onMouseDown={event => event.preventDefault()} onClick={event => event.stopPropagation()}>
+      {viewKeys.map(key => (
+        <button key={key} id={`${menuId}-${key}`} role="option" value={key} type="button" tabIndex={-1}
+          className={styles.option} aria-selected={key === view} data-active={key === active || undefined}
+          onClick={() => choose(key)}>
+          <AssetDetailIcon kind={viewIcons[key]}/>
+          {ownerViews[key]} view
+          {key === view && <svg className={styles.check} viewBox="0 0 24 24" aria-hidden="true">
+            <path d="m5 12 4 4 10-10"/>
+          </svg>}
+        </button>
+      ))}
+    </DropdownOverlay>}
+  </>;
 }
 
 export function ViewLoadError({view, retry}: {view: OwnerView; retry: () => void}) {

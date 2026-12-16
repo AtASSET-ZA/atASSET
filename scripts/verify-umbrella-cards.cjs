@@ -15,7 +15,7 @@ const delay = ms => new Promise(resolve=>setTimeout(resolve,ms));
 async function check(browser, url) {
   const page=await browser.newPage(); page.on('framenavigated',frame=>{if(frame===page.mainFrame())console.log('PAGE',frame.url())}); page.on('console',m=>{if(/refresh|reload|CLICK_TARGET/i.test(m.text()))console.log('BROWSER',m.text())}); const errors=[];page.on('pageerror',e=>errors.push(e.message));
   const make=(id,title,value,extra={})=>({id,userId:user.id,registerId:'canvas-register',title,kind:'tractor',value,selectedValueExVat:value,aim4priceValueExVat:value,replacementPriceExVat:500000,selectedMethod:'aim4price',specsJson:{},brandName:'New Holland',modelName:'TT4.90',equipmentFamilyKey:'tractor',equipmentFamilyLabel:'Tractors',yearModel:2022,hours:1276,condition:'good',note:'',serialNumber:'',marketplaceStatus:'draft',photos:[],documents:[],createdAtIso:'2026-09-13T00:00:00Z',updatedAtIso:'2026-09-13T00:00:00Z',...extra});
-  const assets=[make('member','2018 Massey Ferguson 4708',194438,{serialNumber:'SKB 19',isLicensed:true,licenseRegistrationNumber:'CAW 35092'}),make('member2','Farm trailer',15000,{specsJson:{assetFlagged:true}}),make('normal','2022 New Holland TT4.90 4WD Openstation',327133,{latestIssueNoteStatus:{id:'issue-1',note:'Rear light needs checking',operatorName:'Test owner',createdAtIso:'2026-09-13T00:00:00Z'},latestMaintenanceStatus:{id:'maintenance-1',summary:'Changed engine oil',operatorName:'Test mechanic',createdAtIso:'2026-09-13T00:00:00Z',photoUrls:[]}}),make('live','Year Unknown Zimmatic 6-Tower + Overhang',459000,{selectedMethod:'manual',marketplaceStatus:'live',isPublishedToMarketplace:true})];
+  const assets=[make('member','2018 Massey Ferguson 4708',194438,{serialNumber:'SKB 19',isLicensed:true,licenseRegistrationNumber:'CAW 35092'}),make('member2','Farm trailer',15000,{specsJson:{assetFlagged:true}}),make('normal','2022 New Holland TT4.90 4WD Openstation',327133,{latestIssueNoteStatus:{id:'issue-1',note:'Rear light needs checking',operatorName:'Test owner',createdAtIso:'2026-09-13T00:00:00Z'},latestMaintenanceStatus:{id:'maintenance-1',summary:'Changed engine oil',operatorName:'Test mechanic',createdAtIso:'2026-09-13T00:00:00Z',photoUrls:[]}}),make('live','Year Unknown Zimmatic 6-Tower + Overhang',459000,{hours:129800,specsJson:{usageMetric:'km'},selectedMethod:'manual',marketplaceStatus:'live',isPublishedToMarketplace:true})];
   let groups=[{id:'umbrella',userId:user.id,registerId:'canvas-register',name:'Asset umbrella',valueMode:'separate',isFlagged:false,members:[{assetId:'member',role:'primary',relationship:'primary',countsTowardTotal:true,sortOrder:0},{assetId:'member2',role:'member',relationship:'works_with',countsTowardTotal:true,sortOrder:1}],createdAtIso:'2026-09-13T00:00:00Z',updatedAtIso:'2026-09-13T00:00:00Z'}];
   await page.evaluateOnNewDocument(()=>{Object.defineProperty(window,'outerWidth',{configurable:true,get:()=>innerWidth}); localStorage.setItem('aim4price.website-canvas.v2',JSON.stringify({mode:'auto'}));});
   // Locator clicks wait for a stable, enabled target after canvas scrolling.
@@ -98,23 +98,35 @@ async function check(browser, url) {
     }
     assert.ok(geometry.some(g=>g.hasSummary && g.actionCount===3),'three-action asset covered');
     assert.ok(geometry.some(g=>g.hasSummary && g.actionCount===4),'four-action asset covered');
+    let factOffsets;
     for (const id of ['normal','live']) {
       const alignment = await page.$eval('#asset-card-'+id, card => {
         const header = card.querySelector('[data-folded]');
         const price = header.querySelector('[class*="assetValueVatAmountRow"] strong');
         const footer = header.lastElementChild;
+        const facts = [...header.querySelectorAll('[data-fact]')];
+        const shortcuts = [...card.querySelectorAll('[class*="assetSideActions"] > :is(button, a)')];
         const centre = el => {
           const rect = el.getBoundingClientRect();
           return (rect.top + rect.bottom) / 2;
         };
         return {
           weight: getComputedStyle(price).fontWeight,
+          offsets: facts.map(fact => fact.getBoundingClientRect().left - header.getBoundingClientRect().left),
+          valuesStandOut: facts.every(fact => Number(getComputedStyle(fact.querySelector('strong')).fontWeight) > Number(getComputedStyle(fact).fontWeight)),
+          borderless: shortcuts.length >= 3 && shortcuts.every(button => getComputedStyle(button).borderTopWidth === '0px'),
           captionOffset: Math.abs(centre(header.querySelector('p')) - centre(header.querySelector('[class*="assetValueVatText"] > span'))),
           footerOffset: Math.abs(centre(footer.firstElementChild) - centre(footer.lastElementChild)),
           railOffset: Math.abs(header.getBoundingClientRect().bottom - card.querySelector('[class*="assetSideActions"]').getBoundingClientRect().bottom),
         };
       });
       assert.equal(alignment.weight, '800', 'Owner value matches Finance');
+      assert.ok(alignment.borderless, 'Folded shortcuts keep their icons without individual frames');
+      assert.ok(alignment.valuesStandOut, 'Folded values are bolder than their labels');
+      assert.equal(alignment.offsets.length, 3);
+      factOffsets ??= alignment.offsets;
+      assert.ok(alignment.offsets.every((left, i) => Math.abs(left - factOffsets[i]) < 1),
+        'Year, usage and condition align across different readings at '+width);
       assert.ok(alignment.captionOffset < 2 && alignment.footerOffset < 2 && alignment.railOffset < 2,
         id+' at '+width+': '+JSON.stringify(alignment));
     }

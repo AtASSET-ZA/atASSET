@@ -65,7 +65,10 @@
   min-height: 3rem;
   font-size: 1rem;
 }
-@media (pointer: coarse) and (max-width: 35rem) {
+@media (pointer: coarse) {
+  :global([data-website-viewport]):has(.discardPrompt) { container-type: inline-size; }
+}
+@container (max-width: 35rem) {
   :global([data-website-viewport]) .discardPrompt.discardPrompt[role="dialog"] {
     zoom: calc(1 / var(--website-scale));
     --account-dialog-padding: 1rem;

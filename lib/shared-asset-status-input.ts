@@ -1,6 +1,6 @@
 import {matchingBalloonBasis} from './finance-repayments';
 import { readFinanceUseReason, parseFinanceMoney, normalizeFinanceStatusChoice, type AssetFinanceStatus } from './asset-finance-status';
-import { licenceApplies, parseLicenceStatus, licenceCanRenew, licenceShowsRegistration } from './licence-share-readiness';
+import { confirmLicenceRenewal, licenceApplies, licenceRenewalConflict, parseLicenceStatus, licenceCanRenew, licenceShowsRegistration } from './licence-share-readiness';
 type AssetStatusChoice = 'yes' | 'no' | 'unknown' | 'not_applicable' | 'expired' | 'deregistered' | 'deregistration_pending';
 type FinanceStatusChoice = AssetFinanceStatus;
 type StatusSection = 'finance' | 'insurance' | 'license';
@@ -259,6 +259,7 @@ function buildLicenseSpecsUpdate(body: StatusRequestBody, licenseStatus: AssetSt
   const isLicensed = !isPropertyAsset;
   const registrationNumber = isLicensed ? normalizeLicenseRegistrationNumber(body.licenseRegistrationNumber) : '';
   const renewalDate = licenceCanRenew(resolvedStatus) ? normalizeOptionalDate(body.licenseRenewalDate, 'License renewal date') : '';
+  if (licenceRenewalConflict(resolvedStatus,renewalDate)) throw Error(confirmLicenceRenewal);
 
   const specs: Record<string, unknown> = {};
 

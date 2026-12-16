@@ -77,12 +77,26 @@ export function licenceShareRenewalDate(asset: LicenceAsset): string {
   return String(specs.licenseRenewalDate || specs.license_renewal_date || specs.licenceRenewalDate || specs.licence_renewal_date || '').trim();
 }
 
-export function licenceShareMissingDetails(asset: LicenceAsset): string[] {
-  const missing: string[] = [];
-  if (!licenceCanRenew(assetLicenceStatus(asset))) missing.push('Licensed or expired status');
-  const date = licenceShareRenewalDate(asset);
+function validDiscDate(date: string) {
   const parsed = new Date(`${date}T00:00:00Z`);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0,10) !== date) missing.push('Valid renewal / expiry date');
+  return /^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0,10) === date;
+}
+
+export function licenceRenewalConflict(status: string | undefined, expiry?: string,
+  today = new Date().toLocaleDateString('en-CA',{timeZone:'Africa/Johannesburg'})) {
+  // A disc remains valid through its expiry date. Only the user can confirm a renewal.
+  return status === 'expired' && !!expiry && validDiscDate(expiry) && expiry >= today;
+}
+
+export const confirmLicenceRenewal = 'Mark the disc as Licensed or correct the expiry date.';
+
+export function licenceShareMissingDetails(asset: LicenceAsset, today?: string): string[] {
+  const missing: string[] = [];
+  const status = assetLicenceStatus(asset);
+  if (!licenceCanRenew(status)) missing.push('Licensed or expired status');
+  const date = licenceShareRenewalDate(asset);
+  if (!validDiscDate(date)) missing.push('Valid renewal / expiry date');
+  else if (licenceRenewalConflict(status,date,today)) missing.push('Licence status matching the expiry date');
   return missing;
 }
 
@@ -100,8 +114,7 @@ export function licenceDuplicates(rows:{registration?:string;serial?:string}[]) 
 }
 
 export function licenceDiscExpired(expiry: string, date = new Date().toLocaleDateString('en-CA',{timeZone:'Africa/Johannesburg'})) {
-  const parsed = new Date(expiry+'T00:00:00Z');
-  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0,10) === expiry && expiry < date;
+  return validDiscDate(expiry) && expiry < date;
 }
 
 export function reportedLicenceStatus(asset:LicenceAsset, date?:string):LicenceStatus {

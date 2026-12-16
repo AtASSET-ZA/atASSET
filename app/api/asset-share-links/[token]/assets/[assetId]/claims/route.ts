@@ -10,7 +10,7 @@ function handle(request: NextRequest, context: Context) {
   return claimRequest(request, async () => {
     const { token, assetId } = await context.params;
     const write = request.method === 'PUT';
-    const { owner, audience, lead, lock } = await registerShareAccess(
+    const { owner, audience, lead, lock, user } = await registerShareAccess(
       token,
       assetId,
       write ? 'cover' : 'files',
@@ -19,7 +19,7 @@ function handle(request: NextRequest, context: Context) {
     if (audience !== 'Insurer') throw new ExternalLeadAccessError('Insurance share required.', 403);
     const canEdit =
       lead.details?.assetLinkAccess === 'allow-updating' && !!lead.details.roleActions?.includes('cover');
-    return { keys: [owner, assetId], canEdit, lock };
+    return { keys: [owner, assetId], actor: user, canEdit, lock };
   });
 }
 export { handle as GET, handle as PUT };

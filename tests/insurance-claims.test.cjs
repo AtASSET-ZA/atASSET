@@ -1,7 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const load = require('./helpers/load-ts.cjs');
-const { blankClaim, claimIssue, claimSummary, claimCaption } = load('lib/insurance-claims.ts');
+const { blankClaim, claimIssue, claimSummary, claimCaption, claimStatuses, statuses } = load('lib/insurance-claims.ts');
 const { paperworkProgress } = load('lib/paperwork-progress.ts');
 
 test('claim records and no-claims declarations never affect insurance completeness', () => {
@@ -28,6 +28,16 @@ test('drafts permit missing details but settled claims require a dated loss and 
     { status: 'Bad' },
   ])
     assert.ok(claimIssue({ ...settled, ...patch }));
+});
+test('only unrecorded claims can be saved as drafts, and other corrections remain available', () => {
+  assert.deepEqual(claimStatuses(), statuses);
+  assert.deepEqual(claimStatuses('Draft'), statuses);
+  for (const status of statuses.filter((s) => s !== 'Draft')) {
+    assert.equal(claimStatuses(status).includes('Draft'), false);
+    assert.match(claimIssue(blankClaim, status), /cannot return to Draft/);
+    assert.doesNotMatch(claimIssue({ ...blankClaim, status }, status), /select Draft/);
+    assert.equal(claimIssue({ ...blankClaim, date: '2025-04-05', loss: 'Fire', status: 'Withdrawn' }, status), undefined);
+  }
 });
 test('only settled payments count, including cents, with outstanding and closed claims separate', () => {
   const claims = ['Draft', 'Submitted', 'Under assessment', 'Approved', 'Withdrawn', 'Declined'].map((status) => ({

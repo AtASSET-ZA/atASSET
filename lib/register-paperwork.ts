@@ -2,7 +2,7 @@ import {financeUseReasons, pledgeQuestion, pledgePurposes} from './asset-finance
 import {coverTerms} from './insurance-cover-terms';
 import {accountingTreatments, accountingVatOptions, canDepreciate, depreciationDateIssue, hasBookValue} from './accounting-paperwork';
 import {agriculturalMotor, agriculturalMotorLevels, liabilityOnly} from './asset-insurance-cover';
-import { licenceLabels, parseLicenceStatus, type LicenceStatus } from './licence-share-readiness';
+import { confirmLicenceRenewal, licenceLabels, licenceRenewalConflict, parseLicenceStatus, type LicenceStatus } from './licence-share-readiness';
 export const audiences = ['Owner', 'Dealer', 'Insurer', 'Financier', 'Accountant', 'Licence renewal partner'] as const;
 export type Audience = typeof audiences[number];
 export type FinanceAudience = Extract<Audience, 'Financier' | 'Accountant'>;
@@ -195,7 +195,10 @@ export function validateDepreciationDates(answers: Answers, changes: Answers) {
   }
 }
 
-export function validateDeregistrationDates(answers: Answers, changes: Answers) {
+export function validateLicenceDates(answers: Answers, changes: Answers) {
+  if (licenceRenewalConflict(parseLicenceStatus(answers.licenseStatus), changes.licenseRenewalDate)) {
+    throw new PaperworkValidationError(confirmLicenceRenewal);
+  }
   if (answers.licenseStatus === 'Deregistered' && changes.deregistrationDate &&
       changes.deregistrationDate > new Date().toLocaleDateString('en-CA',{timeZone:'Africa/Johannesburg'})) {
     throw new PaperworkValidationError('The confirmation date cannot be in the future.');

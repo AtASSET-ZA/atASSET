@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import {insuranceChangeIssue} from '../lib/insurance-validation';
 import {insurancePolicyKey} from '../lib/insurance-policy-key';
 import {insuranceGroupScope} from '../lib/insurance-group-scope';
-import { depreciationMethods, bookFields, paperworkFields, visibleQuestion, includeInsurancePremiumPeriods, validateAnswers, validateDepreciationDates, validateDeregistrationDates, type Answers, type PaperworkSection, type PaperworkField } from '../lib/register-paperwork';
+import { depreciationMethods, bookFields, paperworkFields, visibleQuestion, includeInsurancePremiumPeriods, validateAnswers, validateDepreciationDates, validateLicenceDates, type Answers, type PaperworkSection, type PaperworkField } from '../lib/register-paperwork';
 import type { RegisterAsset } from '../app/asset-register/asset-register-client';
 import {RecordedVatBasis} from './asset-register/AssetVatPicker';
 import AssetNetAmountField from './asset-register/AssetNetAmountField';
@@ -149,7 +149,7 @@ export function usePaperworkRecord(endpoint: string | undefined, section: Paperw
       if (issue) throw Error(issue);
     }
     if (section === 'accounting') validateDepreciationDates(next, patch);
-    if (section === 'license') validateDeregistrationDates(next, patch);
+    if (section === 'license') validateLicenceDates(next, patch);
     const expected = sharedFinance || section==='insurance'
       ? Object.fromEntries(Object.keys(patch).map(key=>[key,record.answers[key] ?? ''])) : undefined;
     if (expected && 'policyPremium' in patch) {

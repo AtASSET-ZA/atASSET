@@ -33,6 +33,42 @@ test('straight-line estimates use completed service years and actual days throug
   for (const changes of [{method:'Units of production'},{depreciates:'No'},{treatment:'Inventory'}]) assert.equal(usesStraightLine({...asset,...changes}),false);
 });
 
+test('manual overrides flag only the remaining auto-filled figure, including VAT-only changes',()=>{
+  const {bookEstimate,estimatedCompanion}=load('lib/straight-line-estimate.ts');
+  const estimate=bookEstimate({acquisitionCost:'100000',start:'2024-01-01',life:'5',residual:'0',vatBasis:'Excluding VAT'},'2025-12-31');
+  const auto={carrying:'60000.00',accumulated:'40000.00',carryingVat:'Excluding VAT',accumulatedVat:'Excluding VAT'};
+  const review=(edits,prior={})=>estimatedCompanion(estimate,{...auto,...prior,...edits},prior,edits);
+  assert.equal(review({}),undefined);
+  assert.equal(review({carrying:'60000'}),undefined);
+  assert.equal(review({carrying:'50000'}),'accumulated');
+  assert.equal(review({accumulated:'0'}),'carrying');
+  assert.equal(review({carryingVat:'Including VAT'}),'accumulated');
+  assert.equal(review({accumulatedVat:'No VAT'}),'carrying');
+  assert.equal(review({carrying:'50000',accumulated:'50000'}),undefined);
+  assert.equal(review({carrying:'50000',accumulated:'40000'}),undefined);
+  assert.equal(review({carrying:'50000'},auto),undefined);
+  assert.equal(review({carrying:''}),undefined);
+  assert.equal(estimatedCompanion({message:'No estimate'},auto,{},{}),undefined);
+});
+
+test('estimate setup prompts for missing residual terms without requiring book values',()=>{
+  const {accountingTile}=load('components/accounting-paperwork-overview.ts');
+  const {paperworkProgress}=load('lib/paperwork-progress.ts');
+  for (const method of ['Straight-line','Diminishing balance']) {
+    const a={treatment:'Fixed asset',depreciates:'Yes',method,life:'5',depreciationRate:'20'};
+    const progress=changes=>paperworkProgress(['Depreciation terms','Value in your accounts'].map(title=>
+      accountingTile(title,{...a,...changes},{documents:0,queuedDocuments:0})));
+    assert.equal(progress({}).next.field,'residual');
+    assert.equal(progress({}).percent,0);
+    assert.match(progress({}).next.caption,/R0/);
+    assert.equal(progress({residual:'0'}).percent,100);
+    assert.equal(progress({residual:'0.00',residualVat:'Unknown'}).next,undefined);
+    assert.equal(progress({residual:'1000',residualVat:'Unknown'}).waiting[0].field,'residual');
+    assert.equal(progress({residual:'1000',residualVat:'No VAT'}).next,undefined);
+    assert.equal(progress({fullyDepreciated:'Yes'}).next,undefined);
+  }
+});
+
 test('cover follows the actual type and subtype, including legacy catalogue keys',()=>{
   for(const [kind,specs,cover] of [
     ['tractor',{},'Agricultural motor'],['vehicle',{},'Third party only'],['equipment',{basic_family_label:'Centre pivot'},'Irrigation equipment'],

@@ -5,7 +5,7 @@ import {readFinanceSecurity} from './secured-facilities';
 import {liabilityOnly} from './asset-insurance-cover';
 import {coverTerms,withoutVehicleValues} from './insurance-cover-terms';
 import {scheduleMembers,updateScheduleMembers} from './insurance-schedule-members';
-import {scheduleFields, sharedCoverLimits, withScheduleDetails, withoutScheduleLink} from './insurance-schedule-details';
+import {clearLiabilityOnlyValues, scheduleFields, sharedCoverLimits, withScheduleDetails, withoutScheduleLink} from './insurance-schedule-details';
 import {insurancePolicyKey} from './insurance-policy-key';
 import {readPolicyPremiums,writePolicyPremium} from './insurance-policy-premiums';
 import {insuranceGroupScope} from './insurance-group-scope';
@@ -19,7 +19,7 @@ import type { PoolClient } from 'pg';
 import { getDb } from './db';
 import {applyLivePaperwork,livePaperwork} from './register-paperwork-live';
 import {setAssetHistoryActor} from './asset-history-schema';
-import { PaperworkValidationError, validateDepreciationDates, validateDeregistrationDates, isRetiredPaperworkField, paperworkFields, visibleQuestion, bookFields, validateAnswers, type Answers, type PaperworkSection } from './register-paperwork';
+import { PaperworkValidationError, validateDepreciationDates, validateLicenceDates, isRetiredPaperworkField, paperworkFields, visibleQuestion, bookFields, validateAnswers, type Answers, type PaperworkSection } from './register-paperwork';
 
 export async function readBookFigures(owner: string, assetId: string, asAt?: string, db: Pick<PoolClient,'query'> = getDb()): Promise<Answers> {
   const {rows} = await db.query(`SELECT amount::text, depreciation::text, day::text, carrying_vat_basis, depreciation_vat_basis FROM (
@@ -55,6 +55,7 @@ async function readAssetPaperwork(owner: string, assetId: string, section: Paper
     delete answers.insuredScheduleAmount;
     delete answers.insuredScheduleVatBasis;
     Object.assign(answers, insuranceSchedule(saved, live.insuredValueExVat, live));
+    clearLiabilityOnlyValues(answers);
   }
   if (includeFacility && section==='finance' && answers.sharedFacility==='Yes' && answers.financeStatus==='Financed') {
     const facility=await readFinanceFacility(owner,assetId,db);
@@ -123,7 +124,7 @@ async function saveLinkedInsurance(db:PoolClient,owner:string,id:string,actor:st
     throw new PaperworkValidationError('Another asset’s share exceeds the group limit. Check the linked assets and VAT basis.');
   const stored = storedInsuranceAnswers(next);
   if (JSON.stringify(stored)===JSON.stringify(storedInsuranceAnswers(current.answers))) return;
-  if (!current.version && scheduleFields.some(key=>current.answers[key] && current.answers[key]!==next[key])) {
+  if (!current.version && [...scheduleFields,'scheduledAmount'].some(key=>current.answers[key] && current.answers[key]!==next[key])) {
     await db.query("INSERT INTO asset_paperwork_revisions(owner_id,asset_id,section,answers,actor_id) VALUES($1,$2,'insurance',$3,$4)",
       [owner,id,JSON.stringify(storedInsuranceAnswers(current.answers)),actor]);
   }
@@ -213,19 +214,17 @@ export async function writePaperwork(db:PoolClient,owner:string,assetId:string,a
     let removedMembers:string[] = [];
     let syncSchedule = false;
     if (current.version !== version || expected && Object.keys(answers).some(key=>(current.answers[key] ?? '')!==expected[key])) throw Error('Another user updated these details. Reopen the section to review their changes.');
-    if(section==='finance' && action==='statement') {
-      const issue=statementDateIssue(answers.balanceDate,current.answers.balanceDate || '');
-      if (!answers.financeCurrentOutstandingExVat || issue)
+    if (section==='finance' && (action==='statement' || answers.balanceDate ||
+        (answers.financeCurrentOutstandingExVat && answers.balanceDate===undefined && current.answers.balanceDate))) {
+      const day=action==='statement' ? answers.balanceDate : answers.balanceDate ?? current.answers.balanceDate;
+      const issue=statementDateIssue(day,current.answers.balanceDate || '',undefined,answers.agreementStart ?? current.answers.agreementStart);
+      if (issue || (action==='statement' && !answers.financeCurrentOutstandingExVat))
         throw new PaperworkValidationError(issue || 'Enter the balance on the lender statement.');
     }
     if(section==='finance' && action==='confirmStatus' && (
       !['Financed','Paid off','Bought outright','Not applicable'].includes(answers.financeStatus) ||
       (answers.financeStatus==='Not applicable')!==Boolean(answers.financeUseReason))) {
       throw new PaperworkValidationError('Choose a finance status and select a reason when finance is not applicable.');
-    }
-    if (section==='finance' && answers.balanceDate && answers.balanceDate!==current.answers.balanceDate) {
-      const issue=statementDateIssue(answers.balanceDate,current.answers.balanceDate || '');
-      if (issue) throw new PaperworkValidationError(issue);
     }
     const changingCover=section==='finance' && Object.hasOwn(answers,'financeType');
     if (changingCover && (!fullFinance || action!=='agreementDetails' || current.answers.financeStatus!=='Financed'))
@@ -356,9 +355,12 @@ export async function writePaperwork(db:PoolClient,owner:string,assetId:string,a
             throw Error('This field does not apply to the current insurance record.');
           await writeAssetSite(db,owner,assetId,expectedAssetSite,next.usualLocation);
         }
-        if (next.insuranceStatus==='Insured' && next.listing==='Under a group' && !liabilityOnly(next)) {
-          next.scheduledAmount = answers.assetGroupAmount ?? next.scheduledAmount ?? '';
-          next.assetGroupAmount = next.scheduledAmount;
+        if (next.insuranceStatus==='Insured' && next.listing==='Under a group') {
+          if (liabilityOnly(next)) clearLiabilityOnlyValues(next);
+          else {
+            next.scheduledAmount = answers.assetGroupAmount ?? next.scheduledAmount ?? '';
+            next.assetGroupAmount = next.scheduledAmount;
+          }
         }
         // A change of policy or group can select a different limit. Never use the old scope's amount.
         if (next.insuranceStatus==='Insured' && next.listing==='Under a group' && next.group && groupLimitPatch===undefined &&
@@ -401,7 +403,7 @@ export async function writePaperwork(db:PoolClient,owner:string,assetId:string,a
       }
       // Resolve linked names from the live owner on read, never store a second copy.
       if (next.titleholderSameAsOwner==='Yes') next.titleholder='';
-      validateDeregistrationDates(next, answers);
+      validateLicenceDates(next, answers);
       if (!current.version && current.answers.licenseStatus && next.licenseStatus !== current.answers.licenseStatus &&
           Object.entries(current.answers).some(([key,value]) => key !== 'licenseStatus' && value)) {
         await db.query('INSERT INTO asset_paperwork_revisions(owner_id,asset_id,section,answers,actor_id) VALUES($1,$2,$3,$4,$5)',

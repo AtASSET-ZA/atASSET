@@ -217,7 +217,7 @@ export default function RoleAssetActions({accountingRow,insurance,licenceStatus,
       accounting={{action:'accountingPaperwork'}} initialAccountingTopic={accountingTopic ? undefined : direct?.accountingTopic} accountingFlow={accountingTopic ? [accountingTopic] : undefined}
       licenceDocumentCount={licenceDocumentCount} canUploadDocuments={canUploadDocuments} canDownload={canDownload}
       onClose={saved=>{close();if(saved)router.refresh();}}/>}
-    {isFinance && view==='statement' && actions.includes('statement') && <SharedStatementDialog vatIncluded title={title} endpoint={endpoint} onClose={close} onSaved={()=>router.refresh()}/>}
+    {isFinance && view==='statement' && actions.includes('statement') && <SharedStatementDialog vatIncluded={financeVatIncluded} title={title} endpoint={endpoint} onClose={close} onSaved={()=>router.refresh()}/>}
     {section && view!=='claims' && view!=='reports' && view!=='statement' && section!=='accounting' && section!=='license' && actions.includes(view) && !['files','history','upload','assetIdentity','yearModel','serialNumber','addPhotos','viewDocuments','viewNote','facilityBalance'].includes(view) && <RegisterPaperworkDialog asset={{id,title}} subtitle={assetSubtitle} section={section}
       share={{token,action:view,field:direct?.paperworkKey ?? insuranceField}} canUploadDocuments={canUploadDocuments} canDownload={canDownload} onClose={close} onSaved={()=>{close();router.refresh();}}/>}
   </>, document.body)}

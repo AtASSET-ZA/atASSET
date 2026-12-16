@@ -1,6 +1,8 @@
 'use client';
 import PaperworkDiscardDialog from './PaperworkDiscardDialog';
 import {insuranceTopic,insuranceTopics} from '../lib/shared-insurance-card';
+import {formatCurrencyInput} from '../lib/grouped-currency';
+import {scheduleVatLabel} from '../lib/insurance-schedule';
 import {insuranceChangeIssue} from '../lib/insurance-validation';
 import {liabilityOnly} from '../lib/asset-insurance-cover';
 import SharedPaperworkDialog from './leads/SharedPaperworkDialog';
@@ -24,6 +26,12 @@ import ui from './AssetPaperworkFields.module.css';
 import styles from '../app/asset-register/page.module.css';
 
 type InsuranceRecord = {answers:Answers;version:string;linkedSchedule?:boolean;allowedFields?:string[]};
+
+function conflictValue(key:string, answers:Answers) {
+  if (key!=='scheduledAmount' && key!=='assetGroupAmount') return answers[key] || 'Empty';
+  const amount=answers[key] ? 'R '+formatCurrencyInput(answers[key]) : 'No amount';
+  return amount+' '+scheduleVatLabel(answers.vatBasis);
+}
 type Props = {
   asset:{id:string;title:string}; subtitle?:string; section:'insurance'|'finance'|'accounting'; canUploadDocuments?:boolean; canDownload?:boolean;
   onClose:()=>void; onSaved:(asset?:RegisterAsset)=>void; share:{token:string;action:string;field?:string};
@@ -92,6 +100,14 @@ function InsurancePaperworkDialog({asset,section,onClose,onSaved,share,canUpload
       const answers = Object.fromEntries(Object.entries(submitted).filter(([key])=>permitted.includes(key) && fields.some(field=>field.key===key && visibleQuestion(field,submitted))));
       const changes = Object.fromEntries(Object.entries(answers).filter(([key,value])=>value!==(initial.current[key] ?? '')));
       includeInsurancePremiumPeriods(changes,answers);
+      // A different VAT basis changes the meaning of the amount, even when only one field was edited.
+      const amountKey=submitted.listing==='Under a group' ? 'assetGroupAmount' : 'scheduledAmount';
+      const amountPair=[amountKey,'vatBasis'];
+      const editsAmount=amountPair.some(key=>Object.hasOwn(changes,key));
+      if (editsAmount) {
+        if (!amountPair.every(key=>permitted.includes(key))) throw Error('Reopen the asset to check your insurance permissions.');
+        for (const key of amountPair) changes[key]=answers[key] ?? '';
+      }
       validateAnswers(section,changes);
       const issue=insuranceChangeIssue(initial.current,submitted);
       if (issue) throw Error(issue);
@@ -101,14 +117,23 @@ function InsurancePaperworkDialog({asset,section,onClose,onSaved,share,canUpload
         else onClose();
         return true;
       }
+      const expected=editsAmount ? Object.fromEntries(Object.keys(changes).map(key=>[key,initial.current[key] ?? ''])) : undefined;
       const response = await fetch(endpoint,{method:'PUT',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({version:record.version,answers:changes})});
+        body:JSON.stringify({version:record.version,answers:changes,expected})});
       const result = await response.json();
       if (response.status===409) {
         const latest=await fetch(endpoint,{cache:'no-store'});
         if (!latest.ok) throw Error(result.error);
-        const fresh=await latest.json();
+        const fresh:InsuranceRecord=await latest.json();
         const clash=Object.keys(changes).filter(key=>(fresh.answers[key] || '')!==(initial.current[key] || '') && (fresh.answers[key] || '')!==changes[key]);
+        if (editsAmount && (fresh.answers.listing!==submitted.listing || fresh.answers.insuranceStatus!=='Insured' || liabilityOnly(fresh.answers))) {
+          initial.current=fresh.answers;
+          setRecord(fresh);
+          throw Error('The policy cover or listing changed. Reopen the asset to review the current amount.');
+        }
+        if (editsAmount && amountPair.some(key=>clash.includes(key))) {
+          for (const key of amountPair) if (!clash.includes(key)) clash.push(key);
+        }
         initial.current=fresh.answers;
         setRecord({...fresh,answers:{...fresh.answers,...changes}});
         setConflicts(clash);
@@ -186,12 +211,18 @@ function InsurancePaperworkDialog({asset,section,onClose,onSaved,share,canUpload
           <form className={`${styles.modalForm} ${styles.manualAssetForm} ${styles.manualStepForm}`} onSubmit={e=>e.preventDefault()}>
           <PaperworkPanel section="insurance">
             {followUp && <p role="status">{followUp}</p>}
-            {conflicts.length>0 && record && <div role="group">{conflicts.map(key=><p key={key}>{fields.find(f=>f.key===key)?.label || key} · Saved: {initial.current[key] || 'Empty'} · Yours: {record.answers[key] || 'Empty'}</p>)}
-              <button type="button" onClick={()=>{setConflicts([]);setError('');}}>Keep my edits</button>
-              <button type="button" onClick={()=>{setRecord({...record,answers:{...record.answers,...Object.fromEntries(conflicts.map(key=>[key,initial.current[key] || '']))}});setConflicts([]);setError('');}}>Use saved values</button></div>}
             {error && <p role="alert">{error}</p>}
-            {error && record && !busy && <button type="button" className={styles.secondaryButton} onClick={()=>savedOnPage.current ? onSaved() : onClose()}>Leave without saving these edits</button>}
+            {error && record && !busy && !conflicts.length && <button type="button" className={styles.secondaryButton} onClick={()=>savedOnPage.current ? onSaved() : onClose()}>Leave without saving these edits</button>}
             {!record ? error ? <button type="button" onClick={() => setAttempt(attempt+1)}>Retry</button> : <p role="status"><span aria-hidden="true" className={ui.spinner} />Loading paperwork…</p> :
+              conflicts.length ? <div role="group" aria-label="Review changes" className={ui.editor}>
+                {conflicts.filter(key=>key!=='vatBasis').map(key=><div key={key}>
+                  <strong>{fields.find(f=>f.key===key)?.label || key}</strong>
+                  <p>Saved · {conflictValue(key,initial.current)}</p>
+                  <p>Yours · {conflictValue(key,record.answers)}</p>
+                </div>)}
+                <button type="button" className={styles.secondaryButton} onClick={()=>{setConflicts([]);setError('');}}>Keep my edits</button>
+                <button type="button" className={styles.secondaryButton} onClick={()=>{setRecord({...record,answers:{...record.answers,...Object.fromEntries(conflicts.map(key=>[key,initial.current[key] || '']))}});setConflicts([]);setError('');}}>Use saved values</button>
+              </div> :
               <div ref={editor} className={ui.editor}>{review && <p className={ui.reviewMessage} role="status">{review.review}</p>}<fieldset aria-label={topic?.label} data-insurance-layout={topic && ['insuranceInsurerName','group','basis'].includes(topic.key) ? topic.label : undefined} className={ui.fields} disabled={busy}>
                 {share.field && permitted.length>0 && !visibleFields.length && <p>This detail is no longer available to edit.</p>}
                 {visibleFields.filter(field=>field.key!=='assetPremiumPeriod' && field.key!=='vatBasis').map(field =>

@@ -16,7 +16,7 @@ async function scope(context: Context) {
     return error('Sign in to your register.', 403);
   if (!uuid.test(assetId) || !(await getAssetRegisterItemById(session.user.id, assetId)))
     return error('Asset unavailable.', 404);
-  return { keys: [session.user.id, assetId] };
+  return { keys: [session.user.id, assetId], actor: session.user };
 }
 
 function handle(request: NextRequest, context: Context) {

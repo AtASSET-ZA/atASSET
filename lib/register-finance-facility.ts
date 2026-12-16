@@ -107,6 +107,7 @@ export async function saveFinanceFacility(owner: string, input: UpdateAssetRegis
     const ref = String(input.specsJson?.financeReferenceNumber ?? '').trim();
     const lender = String(input.specsJson?.financierName ?? '').trim();
     let facilityId = current.id;
+    let agreementStart = current.details?.agreementStart;
     if (facilityId) {
       await db.query(`UPDATE asset_finance_agreements SET agreement_reference=$3,financier_name=$4,updated_at=now(),updated_by_user_id=$1
         WHERE id=$2 AND owner_user_id=$1`,[owner,facilityId,ref || null,lender || null]);
@@ -116,9 +117,10 @@ export async function saveFinanceFacility(owner: string, input: UpdateAssetRegis
         agreement_status,created_by_user_id,updated_by_user_id,start_date,maturity_date)
         SELECT $1,$2,$3,$4,'active',$1,$1,NULLIF(r.answers->>'agreementStart','')::date,NULLIF(r.answers->>'agreementEnd','')::date
         FROM (SELECT 1) anchor LEFT JOIN LATERAL (SELECT answers FROM asset_paperwork_revisions
-          WHERE owner_id=$1 AND asset_id=$5 AND section='finance' ORDER BY id DESC LIMIT 1) r ON true RETURNING id`,
+          WHERE owner_id=$1 AND asset_id=$5 AND section='finance' ORDER BY id DESC LIMIT 1) r ON true RETURNING id,start_date::text`,
         [owner,name,ref || null,lender || null,input.assetId]);
       facilityId = result.rows[0].id;
+      agreementStart = result.rows[0].start_date;
     }
     if (terms) {
       await db.query(`UPDATE asset_finance_agreements SET original_amount=$3,interest_rate=$4,
@@ -138,7 +140,7 @@ export async function saveFinanceFacility(owner: string, input: UpdateAssetRegis
     if (selection.balance !== undefined && (Boolean(selection.balance)!==Boolean(current.balance) || Number(selection.balance)!==Number(current.balance) || selection.day!==current.day)) {
       if (selection.balance || selection.day) {
         if (!financeMoney(selection.balance)) throw new FinanceFacilityError('Enter a valid facility balance.');
-        const issue=statementDateIssue(selection.day,current.day);
+        const issue=statementDateIssue(selection.day,current.day,undefined,agreementStart);
         if (issue) throw new FinanceFacilityError(issue);
       }
       await db.query(`INSERT INTO asset_finance_agreement_snapshots(owner_user_id,finance_agreement_id,outstanding_balance,

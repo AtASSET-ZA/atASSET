@@ -563,7 +563,7 @@ test('licence questions, summaries, partner eligibility and download rows agree 
     assert.equal('Application reference' in row,false);
     assert.equal('Reason for deregistration' in row,status==='deregistered');
     assert.equal('Confirmed deregistration date' in row,status==='deregistered');
-    assert.equal(licenceShareMissingDetails(asset).length===0,renewable);
+    assert.equal(licenceShareMissingDetails(asset,'2026-11-01').length===0,renewable);
     const visible=policy.paperworkFields.license.flat().filter(field=>policy.visibleQuestion(field,{...answers,licenseStatus:row.Status}));
     assert.equal(visible.some(field=>field.key==='licenseRenewalDate'),renewable);
     if (status==='no') assert.deepEqual(visible.map(field=>field.key),['licenseStatus','licenseNote']);

@@ -62,10 +62,18 @@ export function settlementChangeIssue(previous:SettlementDates,next:SettlementDa
   return settlementDateIssue(next.settled,next.agreementStart);
 }
 
-export function statementDateIssue(day:unknown, previousDay:string, today=localFinanceDay()) {
+export function statementDateMinimum(previousDay:string, start?:string, today=localFinanceDay()) {
+  // An old future-dated entry must not prevent correcting the record.
+  const previous=financeDay(previousDay) && previousDay<=today ? previousDay : '';
+  return financeDay(start) && start>previous ? start : previous;
+}
+
+export function statementDateIssue(day:unknown, previousDay:string, today=localFinanceDay(), start?:string) {
+  const minimum=statementDateMinimum(previousDay,start,today);
+  if (minimum>today) return 'The agreement has not started yet.';
+  if (minimum && (!financeDay(day) || day<minimum))
+    return 'Use a statement dated on or after '+formatFinanceDate(minimum)+(minimum===start ? ' (agreement start).' : '.');
   if (!financeDay(day) || day>today) return 'Enter a valid statement date up to today.';
-  if (financeDay(previousDay) && previousDay<=today && day<previousDay)
-    return 'Use a statement dated on or after '+formatFinanceDate(previousDay)+'.';
   return '';
 }
 export type FacilityStatementRevision = {before:string; after:string};
@@ -260,6 +268,8 @@ export function estimateBalance(data:Pick<RepaymentData,'plan'|'statement'|'firs
   const statement=data.statement;
   // Partially captured statements must never replace the loan schedule.
   const useStatement=financeDay(statement.day) && financeMoney(statement.amount);
+  if (useStatement && p.start && statement.day<p.start)
+    return {issue:'The statement predates the agreement. Check the start date or update the statement.'};
   const base=useStatement ? statement : {day:p.start,amount:p.original};
   if (!financeDay(base.day) || !financeMoney(base.amount)) return {issue:'Enter a dated lender statement or the original loan amount and start date.'};
   const source=(useStatement ? 'Lender statement' : 'Original loan')+' · '+base.day;

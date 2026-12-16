@@ -1,5 +1,5 @@
 import {accountingReview} from '../lib/paperwork-review';
-import {depreciationDateIssue, depreciationStatus, depreciationStatusChoices, purchaseInclVat, treatmentLabel} from '../lib/accounting-paperwork';
+import {canDepreciate, depreciationDateIssue, depreciationStatus, depreciationStatusChoices, purchaseInclVat, treatmentLabel} from '../lib/accounting-paperwork';
 import type {Answers} from '../lib/register-paperwork';
 import type {SectionSummary, SectionTile} from './PaperworkSectionOverview';
 
@@ -88,8 +88,18 @@ export function accountingTile(title:AccountingSection, a:Answers, docs:Accounti
       }
       case 'Depreciation terms': {
         if (a.fullyDepreciated==='Yes' && !hasDepreciationTerms(a)) return ready('Add terms from the asset schedule');
-        if (a.method==='Straight-line') return Number(a.life)>0 ? complete('Useful life · '+a.life+(Number(a.life)===1 ? ' year' : ' years')) : partial('Enter a useful life greater than zero');
-        if (a.method==='Diminishing balance') return Number(a.depreciationRate)>0 && Number(a.depreciationRate)<=100 ? complete('Annual rate · '+a.depreciationRate+'%') : partial('Enter an annual rate above 0% and up to 100%');
+        if (a.method==='Straight-line' || a.method==='Diminishing balance') {
+          const straight=a.method==='Straight-line';
+          if (straight && !(Number(a.life)>0)) return partial('Enter a useful life greater than zero');
+          if (!straight && !(Number(a.depreciationRate)>0 && Number(a.depreciationRate)<=100))
+            return partial('Enter an annual rate above 0% and up to 100%');
+          if (canDepreciate(a.treatment) && a.depreciates==='Yes' && a.fullyDepreciated!=='Yes') {
+            if (!a.residual?.trim()) return {...partial('Add residual value for estimates (R0 if zero)'),field:'residual'};
+            if (Number(a.residual)>0 && (!a.residualVat || a.residualVat==='Unknown'))
+              return {...deferred('Confirm the residual value VAT basis'),field:'residual'};
+          }
+          return complete(straight ? 'Useful life · '+a.life+(Number(a.life)===1 ? ' year' : ' years') : 'Annual rate · '+a.depreciationRate+'%');
+        }
         if (a.method==='Units of production') {
           if (!(Number(a.estimatedUnits)>0)) return partial('Enter expected lifetime usage greater than zero');
           if (!a.unitName) return partial('Enter the unit of measure');

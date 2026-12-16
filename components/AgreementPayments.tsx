@@ -1,6 +1,6 @@
 'use client';
 import {useEffect,useRef,useState,type ReactNode} from 'react';
-import {remainingInstalments,agreementEndFromTerm,type repaymentTermsEstimate,formatFinanceDate,financeDay,financeMoney,statementDateIssue,resolvePayments,type PaymentEdits,isDated,localFinanceDay,rand,suggestedFirstDue,type RepaymentData,type DatedPayment} from '../lib/finance-repayments';
+import {remainingInstalments,agreementEndFromTerm,type repaymentTermsEstimate,formatFinanceDate,financeDay,financeMoney,statementDateIssue,statementDateMinimum,resolvePayments,type PaymentEdits,isDated,localFinanceDay,rand,suggestedFirstDue,type RepaymentData,type DatedPayment} from '../lib/finance-repayments';
 import {purchaseInclVat} from '../lib/accounting-paperwork';
 import AssetNetAmountField from './asset-register/AssetNetAmountField';
 import {VatSwitch,type AssetVatBasis} from './asset-register/AssetVatPicker';
@@ -73,9 +73,9 @@ function StatementFields({children,field,initialField,review,busy}:{children:Rea
 export function StatementEditor({data,initialBasis,initialField,onExitToCard,onSave,onClose,assetTitle}:{
   onExitToCard?: (dirty:boolean)=>void;
   initialField?:StatementField;
-  assetTitle?:string; data:Pick<RepaymentData,'statement'|'version'|'shared'>; initialBasis:AssetVatBasis; onSave:SaveStatement; onClose:()=>void;
+  assetTitle?:string; data:Pick<RepaymentData,'statement'|'version'|'shared'> & {plan:{start:string}}; initialBasis:AssetVatBasis; onSave:SaveStatement; onClose:()=>void;
 }) {
-  const [original]=useState(()=>({statement:data.statement,version:data.version}));
+  const [original]=useState(()=>({statement:data.statement,version:data.version,start:data.plan.start}));
   const [entry,setEntry]=useState(original.statement);
   const [basis,setBasis]=useState(initialBasis);
   const [error,setError]=useState('');
@@ -83,8 +83,8 @@ export function StatementEditor({data,initialBasis,initialField,onExitToCard,onS
   const saving=useRef(false);
   const today=localFinanceDay();
   const savedDay=original.statement.day;
-  const minimum=financeDay(savedDay) && savedDay<=today ? savedDay : undefined;
-  const dateIssue=statementDateIssue(entry.day,savedDay,today);
+  const minimum=statementDateMinimum(savedDay,original.start,today);
+  const dateIssue=statementDateIssue(entry.day,savedDay,today,original.start);
   const field=!financeMoney(entry.amount) ? 'financeCurrentOutstandingExVat' : dateIssue ? 'balanceDate' : undefined;
   async function save() {
     if (saving.current) return;

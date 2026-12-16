@@ -5,7 +5,7 @@ import {
   claimIssue,
   claimSummary,
   displayDate,
-  statuses,
+  claimStatuses,
   todayZA,
   maxBytes,
   type Claim,
@@ -126,6 +126,8 @@ export default function InsuranceClaims({
   const [conflict, setConflict] = useState(false);
   const [remove, setRemove] = useState(false);
   const claims = history?.claims ?? [];
+  const saved = edit?.id ? claims.find((claim) => claim.id === edit.id) : undefined;
+  const recorded = saved && saved.status !== 'Draft';
   const summary = claimSummary(claims);
   const title =
     step || (edit ? (readOnly ? 'Claim details' : edit.id ? 'Edit claim' : 'Add claim') : 'Claims history');
@@ -215,7 +217,7 @@ export default function InsuranceClaims({
     if (edit) {
       body.set('id', edit.id);
       if (action === 'save') {
-        const issue = claimIssue(edit);
+        const issue = claimIssue(edit, saved?.status);
         if (issue) {
           setError(issue);
           return;
@@ -438,7 +440,7 @@ export default function InsuranceClaims({
           subtitle="This updates your records only. Nothing is sent to the insurer."
           singleLine
           value={pendingStatus}
-          options={statuses.map((value) => ({ value, label: value }))}
+          options={claimStatuses(saved?.status).map((value) => ({ value, label: value }))}
           onSelect={(value) => setPendingStatus(value)}
           onClose={() => setPendingStatus(undefined)}
           onBack={() => setPendingStatus(undefined)}
@@ -567,7 +569,7 @@ export default function InsuranceClaims({
               onOpen={openSection}
               lastSection={lastSection.current}
             />
-            {edit.id && claims.find((c) => c.id === edit.id)?.status === 'Draft' && (
+            {saved?.status === 'Draft' && edit.status === 'Draft' && (
               <button
                 type="button"
                 disabled={busy || conflict}
@@ -631,6 +633,7 @@ export default function InsuranceClaims({
                     }}
                   />
                 </label>
+                {recorded && edit.files.length > 0 && <small>Saved files stay with the recorded claim.</small>}
                 {count > 0 && (
                   <WholeRowGrid data-fit-grid="" data-claim-files="" className={css.list}>
                     {edit.files.map((f) => (
@@ -638,13 +641,15 @@ export default function InsuranceClaims({
                         <a href={url + '?file=' + f.id} download={f.name}>
                           {f.name}
                         </a>
-                        <button
-                          type="button"
-                          className={ui.textAction}
-                          onClick={() => change({ files: edit.files.filter((item) => item.id !== f.id) })}
-                        >
-                          Remove
-                        </button>
+                        {!recorded && (
+                          <button
+                            type="button"
+                            className={ui.textAction}
+                            onClick={() => change({ files: edit.files.filter((item) => item.id !== f.id) })}
+                          >
+                            Remove
+                          </button>
+                        )}
                       </div>
                     ))}
                     {files.map((f, i) => (

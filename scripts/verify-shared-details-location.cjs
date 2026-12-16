@@ -32,8 +32,11 @@ export default function Page(){const [action,setAction]=useState('');return <><b
   {action==='statement' && <SharedStatement vatIncluded title="Sample tractor" endpoint="/api/asset-share-links/example/assets/sample" onSaved={()=>{}} onClose={()=>setAction('')}/>}
   <button onClick={()=>setAction('release')}>Record security release</button>
   <button onClick={()=>setAction('finance-menu')}>Manage finance</button>
-  {action==='finance-menu' && <RoleAssetActions audience="Financier" id="sample" title="Sample tractor" token="example" financeVatIncluded actions={['settlement','security','confirmStatus']}/>}
+  {action==='finance-menu' && <RoleAssetActions audience="Financier" id="sample" title="Sample tractor" token="example" financeVatIncluded={false} actions={['statement','settlement','security','confirmStatus']}/>}
   <button onClick={()=>setAction('insurer')}>Partner insurance</button>
+  <button onClick={()=>setAction('scheduledAmount')}>Partner sum insured</button>
+  <button onClick={()=>setAction('assetGroupAmount')}>Partner allocation</button>
+  {['scheduledAmount','assetGroupAmount'].includes(action) && <PartnerFinance section="insurance" asset={{id:'policy',title:'Test tractor'}} share={{token:'example',action:'cover',field:action}} onSaved={()=>setAction('')} onClose={()=>setAction('')}/>}
   {action==='insurer' && <PartnerFinance section="insurance" asset={{id:'policy',title:'Test tractor'}} share={{token:'example',action:'cover'}} onSaved={()=>setAction('')} onClose={()=>setAction('')}/>}
   <button onClick={()=>setAction('owner-finance')}>Owner finance</button>
   {action==='owner-finance' && <OwnerFinance/>}
@@ -49,7 +52,7 @@ export default function Page(){const [action,setAction]=useState('');return <><b
  const pledgeWrites=[],ownerAnswers={financeStatus:'Paid off'};
  const balanceAnswers={financeStatus:'Financed',sharedFacility:'No',pledged:'Yes'};
  let balanceVersion=0;
- const policy={insuranceStatus:'Unknown'},policyWrites=[];
+ const policy={insuranceStatus:'Unknown'},policyWrites=[],policyRequests=[];
  let failPledgeOnce=true;
  page.on('request',r=>{const u=new URL(r.url());if(!u.pathname.startsWith('/api/'))return r.continue();
  if(u.pathname==='/api/asset-register/owner-paid/paperwork'){
@@ -66,11 +69,14 @@ export default function Page(){const [action,setAction]=useState('');return <><b
  }
  if(u.pathname.endsWith('/assets/policy/role-paperwork')){
    if (r.method()==='PUT') {
-     const patch=JSON.parse(r.postData()).answers;
+     const body=JSON.parse(r.postData());
+     policyRequests.push(body);
+     if(body.version!==String(policyWrites.length))return r.respond({status:409,contentType:'application/json',body:'{}'});
+     const patch=body.answers;
      policyWrites.push(patch);Object.assign(policy,patch);
    }
    const allowedFields=policy.cover ? ['insuranceStatus','listing','insuranceInsurerName','insurancePolicyNumber','insuranceRenewalDate',
-     'cover','agriculturalMotorLevel','scheduledAmount','vatBasis'] : policy.insuranceStatus==='Insured' ? ['insuranceStatus','insuranceInsurerName'] : ['insuranceStatus'];
+     'cover','agriculturalMotorLevel','scheduledAmount','assetGroupAmount','vatBasis'] : policy.insuranceStatus==='Insured' ? ['insuranceStatus','insuranceInsurerName'] : ['insuranceStatus'];
    return r.respond({contentType:'application/json',body:JSON.stringify({version:String(policyWrites.length),answers:{...policy},allowedFields})});
  }
  if(u.pathname.endsWith('/role-paperwork')){
@@ -264,6 +270,13 @@ export default function Page(){const [action,setAction]=useState('');return <><b
  assert.equal(await page.$eval(dayField,el=>el.value),'01/12/2026');
  await click('Cancel');
  await page.waitForSelector(statement,{hidden:true});
+ await click('Manage finance');
+ await click('Outstanding balance');
+ await page.waitForSelector(balanceField,{visible:true});
+ assert.equal(await page.$eval(statement+' [aria-label="Balance on statement VAT"]',el=>el.getAttribute('aria-checked')),'false');
+ assert.equal(await page.$eval(balanceField,el=>el.value),'12 500','Editing from an excl. VAT card keeps the same amount and basis');
+ await click('Cancel');
+ await page.waitForSelector(statement,{hidden:true});
  assert.equal(writes.length,7,'Reviewing the saved statement does not create another write');
  for (const [choice,key,confirmation] of [['Record security release','released',null],['Record settlement','settled','Confirm paid off']]) {
    if (confirmation) {
@@ -350,6 +363,37 @@ export default function Page(){const [action,setAction]=useState('');return <><b
  assert.equal(await page.$$eval(guided,nodes=>nodes.length),1);
  await saveSection();
  assert.equal(policyWrites.length,2);
+ // Simulate another editor changing only the VAT basis while this editor changes the amount.
+ for (const [open,key,choice] of [['Partner sum insured','scheduledAmount','Keep my edits'],['Partner allocation','assetGroupAmount','Use saved values']]) {
+   Object.assign(policy,{listing:key==='scheduledAmount'?'Individually':'Under a group',[key]:'115000',vatBasis:'Including VAT'});
+   await click(open);
+   const amount='template[data-question="'+key+'"] + * input[inputmode="decimal"]';
+   await page.waitForSelector(amount,{visible:true});
+   await page.click(amount,{clickCount:3});
+   await page.type(amount,'230000');
+   policy.vatBasis='Excluding VAT';
+   policyWrites.push({vatBasis:policy.vatBasis});
+   const before=policyWrites.length;
+   await page.click('[data-paperwork-save]:enabled');
+   const review='[role="group"][aria-label="Review changes"]';
+   await page.waitForSelector(review,{visible:true});
+   assert.deepEqual(policyRequests.at(-1).expected,{[key]:'115000',vatBasis:'Including VAT'});
+   assert.deepEqual(policyRequests.at(-1).answers,{[key]:'230000',vatBasis:'Including VAT'});
+   assert.match(await page.$eval(review,el=>el.textContent),/Saved · R 115 000 excl\. VAT/);
+   assert.match(await page.$eval(review,el=>el.textContent),/Yours · R 230 000 incl\. VAT/);
+   assert.ok(await page.$eval('[data-paperwork-save]',button=>button.disabled));
+   await click(choice);
+   await page.waitForSelector(amount,{visible:true});
+   await saveSection();
+   if(choice==='Keep my edits'){
+     assert.deepEqual(policyRequests.at(-1).expected,{[key]:'115000',vatBasis:'Excluding VAT'});
+     assert.deepEqual(policyWrites.at(-1),{[key]:'230000',vatBasis:'Including VAT'});
+   }else{
+     assert.equal(policyWrites.length,before,'Using the saved pair must not send a mixed amount and VAT basis');
+     assert.equal(policy[key],'115000');
+     assert.equal(policy.vatBasis,'Excluding VAT');
+   }
+ }
  await click('Owner finance');
  const pledge='button[aria-label^="Pledged as security? —"]';
  const date='fieldset input[placeholder="DD/MM/YYYY"]';

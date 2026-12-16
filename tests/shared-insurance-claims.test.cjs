@@ -26,6 +26,12 @@ test('insurance claims follow the live share, asset, recipient and edit toggle',
       return { ...res, rowCount: res.rows.length };
     },
   };
+  const database = {
+    getDb: () => ({
+      connect: async () => client,
+      query: (sql, args) => args ? client.query(sql, args) : db.exec(sql),
+    }),
+  };
   let access = 'active',
     member = true,
     details;
@@ -50,13 +56,26 @@ test('insurance claims follow the live share, asset, recipient and edit toggle',
     './financier-permissions': {},
     './register-paperwork': { unsharedBusinessDetails: () => false },
     './trusted-request-origin': { isTrustedRequestOrigin: () => true },
-    './db': { getDb: () => ({ connect: async () => client }) },
+    './db': database,
   });
-  const call = (body, query = '', id = assetId) => {
+  const ownerPrefix = '../../../../../lib/';
+  const owner = load('app/api/asset-register/[assetId]/claims/route.ts', {
+    'next/server': { NextResponse: Response },
+    [ownerPrefix + 'auth-session']: {
+      getServerSession: async () => ({ user: { id: 'owner', name: 'Owner' } }),
+      isOwnerAppSession: () => false,
+    },
+    [ownerPrefix + 'asset-register-account-access']: { getAssetRegisterAccountAccess: async () => true },
+    [ownerPrefix + 'asset-register-db']: { getAssetRegisterItemById: async () => ({ id: assetId }) },
+    './external-lead-access': external,
+    './trusted-request-origin': { isTrustedRequestOrigin: () => true },
+    './db': database,
+  });
+  const call = (body, query = '', id = assetId, target = route) => {
     const method = body ? 'PUT' : 'GET';
     const req = new Request('https://test.invalid/claims' + query, { method, body });
     req.nextUrl = new URL(req.url);
-    return route[method](req, { params: { assetId: id, token: 'link' } });
+    return target[method](req, { params: { assetId: id, token: 'link' } });
   };
   const form = (action, revision) => {
     const body = new FormData();
@@ -80,10 +99,67 @@ test('insurance claims follow the live share, asset, recipient and edit toggle',
   assert.equal(saved.claims[0].loss, 'Fire');
   const file = '?file=' + saved.claims[0].files[0].id;
   assert.equal((await call(body)).status, 409);
+  await t.test('owner and insurer retain claim evidence, reject demotion and preserve corrections', async () => {
+    const update = (revision, status) => {
+      const result = form('save', revision);
+      for (const [key, value] of body) if (!['upload', 'revision'].includes(key)) result.set(key, value);
+      result.set('id', saved.claims[0].id);
+      result.set('status', status);
+      result.set('settlement', '70000.99');
+      return result;
+    };
+    // A normal edit omitting the list of retained files cannot remove a recorded attachment.
+    const settled = await (await call(update(2, 'Settled'), '', assetId, owner)).json();
+    assert.equal(settled.claims[0].status, 'Settled');
+    assert.deepEqual(settled.claims[0].files, saved.claims[0].files);
+    for (const target of [owner, route]) {
+      const rejected = await call(update(3, 'Draft'), '', assetId, target);
+      assert.equal(rejected.status, 400);
+      assert.match((await rejected.json()).error, /cannot return to Draft/);
+      const remove = form('remove', 3);
+      remove.set('id', saved.claims[0].id);
+      assert.equal((await call(remove, '', assetId, target)).status, 400);
+      assert.equal((await call(form('confirm', 3), '', assetId, target)).status, 400);
+      assert.equal(await (await call(null, file, assetId, target)).text(), '%PDF-test');
+      const current = await (await call(null, '', assetId, target)).json();
+      assert.equal(current.revision, 3);
+      assert.equal(current.confirmed, null);
+      assert.deepEqual(current.claims, settled.claims);
+    }
+    const correction = update(3, 'Settled');
+    correction.set('settlement', '71000.25');
+    assert.equal((await call(correction)).status, 200);
+    assert.equal(await (await call(null, file, assetId, owner)).text(), '%PDF-test');
+    const { listUnifiedAssetHistory } = load('lib/asset-history.ts', { './db': database });
+    const { items } = await listUnifiedAssetHistory('owner', assetId);
+    assert.equal(items.length, 3);
+    assert.equal(items[0].action, 'Insurance claim updated');
+    assert.deepEqual(items[0].before, { settlement_paid: 'R 70000.99' });
+    assert.deepEqual(items[0].after, { settlement_paid: 'R 71000.25' });
+    assert.deepEqual(items[2].after.attachments, ['quote.pdf']);
+    assert.ok(!JSON.stringify(items).includes(saved.claims[0].files[0].id));
+    const shared = await listUnifiedAssetHistory('owner', assetId, {
+      owner: false, actorId: 'reader', detailFields: ['settlement_paid', 'claim_status'],
+    });
+    assert.deepEqual(shared.items, []);
+  });
+  await t.test('a genuine draft and its own files can still be deleted', async () => {
+    const draft = form('save', 4);
+    for (const [key, value] of Object.entries(load('lib/insurance-claims.ts').blankClaim)) draft.set(key, value);
+    draft.append('upload', new Blob(['%PDF-draft']), 'draft.pdf');
+    const added = await (await call(draft)).json();
+    const pending = added.claims.find((claim) => claim.status === 'Draft');
+    const remove = form('remove', 5);
+    remove.set('id', pending.id);
+    assert.equal((await call(remove)).status, 200);
+    assert.equal((await call(null, '?file=' + pending.files[0].id)).status, 404);
+    assert.equal(await (await call(null, file)).text(), '%PDF-test');
+    assert.equal((await call(form('confirm', 6))).status, 400);
+  });
   await db.exec(
     `UPDATE asset_share_links SET lead_details=jsonb_set(lead_details,'{assetLinkAccess}','"view-only"')`,
   );
-  assert.equal((await call(form('clear', 2))).status, 403);
+  assert.equal((await call(form('clear', 6))).status, 403);
   await set('view-only');
   assert.equal((await (await call()).json()).claims[0].loss, 'Fire');
   assert.equal(await (await call(null, file)).text(), '%PDF-test');

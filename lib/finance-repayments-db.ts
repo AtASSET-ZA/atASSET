@@ -43,6 +43,14 @@ export function individualBalanceEstimate(answers:Answers,extra:StoredSchedule,s
   return scheduled && 'amount' in scheduled ? scheduled : balance;
 }
 
+// The stored next date is a snapshot from the last schedule edit. Recompute only
+// while it still matches, so a manual due date (including arrears) stays intact.
+export function individualNextPayment(answers:Answers,extra:StoredSchedule,date:string) {
+  if (!extra.scheduleNext || extra.scheduleNext!==answers.nextPayment) return answers.nextPayment;
+  const {plan}=repaymentInputs(answers,extra,undefined);
+  return nextScheduledDay(plan,date);
+}
+
 async function repaymentState(db:Db,owner:string,assetId:string,answers:Answers,knownFacility?:Awaited<ReturnType<typeof readFinanceFacility>>) {
   const shared=answers.sharedFacility==='Yes';
   const facility=shared ? knownFacility ?? await readFinanceFacility(owner,assetId,db) : null;
@@ -123,7 +131,7 @@ export async function saveRepayment(owner:string,assetId:string,version:string,i
     if (action.kind==='statement' || action.kind==='agree') {
       const entry=action.kind==='statement' ? action.statement : action;
       if (!entry || !financeMoney(entry.amount)) fail('Enter a valid statement balance.');
-      const issue=statementDateIssue(entry.day,data.statement.day);
+      const issue=statementDateIssue(entry.day,data.statement.day,undefined,data.plan.start);
       if (issue) fail(issue);
       if (action.kind==='agree') {
         const estimate=repaymentTermsEstimate(data,entry.day).balance;

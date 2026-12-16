@@ -11,7 +11,7 @@ export function draftGuidance(section:PaperworkSection,d:AssetStatusDraft):Secti
     if (d.licenseStatus==='unknown' || d.licenseStatus==='deregistration_pending') return pending('licenseStatus','Confirm licence status');
     if (licenceHasDetails(d.licenseStatus)) {
       const review=licenceReview('Licence details',d.licenseStatus,{licenseRenewalDate:d.licenseRenewalDate});
-      if (review) return {...review,caption:review.review,state:'complete'};
+      if (review) return {...review,caption:review.review,state:'partial'};
       if (!d.licenseRegistrationNumber) return pending('licenseRegistrationNumber','Add registration number');
       if (licenceCanRenew(d.licenseStatus) && !d.licenseRenewalDate) return pending('licenseRenewalDate','Add disc expiry date');
     }

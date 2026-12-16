@@ -280,7 +280,21 @@ fs.mkdirSync(output, { recursive: true });
     assert.equal(await page.$eval('.zoomValue', node => node.textContent), '103%');
     const centre = await page.evaluate(()=>[scrollX,scrollY,visualViewport.scale]);
     assert.ok(Math.abs(centre[0]-316.5)<4 && Math.abs(centre[1]-146.25)<4 && centre[2]===1, JSON.stringify(centre));
-    await pinchAtCentre(105,60);
+    async function dragLeft() {
+      const finger = (type,x) => cdp.send('Input.dispatchTouchEvent',{type,touchPoints:x?[{x,y:180,id:1}]:[]});
+      await finger('touchStart',460);
+      for (const x of [438,420,399,377,362,343,340,340]) {
+        await finger('touchMove',x);
+        await new Promise(resolve=>setTimeout(resolve,60));
+      }
+      await finger('touchEnd');
+      await waitPaint();
+    }
+    await dragLeft();
+    assert.ok(await page.evaluate(()=>scrollX) > centre[0]+30,'Zoomed page pans with one finger');
+    await pinchAtCentre(60,180);
+    await waitScale(2);
+    await pinchAtCentre(160,47);
     await waitScale(fit);
     assert.equal(await page.$eval('[data-zoom-preference]',e=>e.dataset.zoomPreference),'auto');
     console.log('PASS fullscreen pinch during the guide, focal point, percentage and zoom out to Auto');
@@ -302,6 +316,9 @@ fs.mkdirSync(output, { recursive: true });
     assert.ok(Math.abs(await width()-baseWidth*1.75)<4);
     const pan = await page.$eval('.overlay',el=>[el.scrollLeft,el.scrollWidth,el.clientWidth,window.scrollY]);
     assert.ok(pan[0]>0 && pan[1]>pan[2] && pan[3]===0, 'Modal has its own pan range '+JSON.stringify(pan));
+    await dragLeft();
+    const afterPan = await page.$eval('.overlay',el=>[el.scrollLeft,window.scrollX]);
+    assert.ok(afterPan[0]>pan[0]+20 && afterPan[1]===0,'Pan from inside the form must move only the overlay');
     await pinchAtCentre(105,60);
     await waitScale(fit);
     await page.focus('#price');

@@ -205,6 +205,9 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
       if (height < 1 || width < 1 || (previousHeight === height && previousWidth === width)) return;
       previousHeight = height;
       canvasRef.current?.style.setProperty('--website-visible-height', `${height / scale}px`);
+      // A zoomed editor should grow with its contents. Pan the enclosing
+      // overlay instead of shrinking its body between the title and actions.
+      canvasRef.current?.style.setProperty('--website-dialog-rest-height', `${height / Math.min(scale, automaticScale)}px`);
       canvasRef.current?.style.setProperty('--website-visible-width', `${width / scale}px`);
       syncCanvasOrigin();
       // Overlay padding is in logical pixels and only changes with layout width.
@@ -223,7 +226,7 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
       window.removeEventListener('scroll', syncCanvasOrigin);
       window.visualViewport?.removeEventListener('resize', syncViewport);
     };
-  }, [native, scale, syncOverlayWidths]);
+  }, [native, scale, automaticScale, syncOverlayWidths]);
 
   useLayoutEffect(() => {
     setControlHost(null);

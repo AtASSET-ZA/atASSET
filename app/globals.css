@@ -607,7 +607,8 @@ html[data-phone-ui] [data-website-overlay] {
   backdrop-filter: none !important;
 }
 html[data-phone-ui] [data-website-canvas][data-magnified] [data-website-overlay]:not(:empty) {
-  justify-content: safe center;
+  --website-visible-height: var(--website-dialog-rest-height);
+  justify-content: safe center !important;
   overflow: auto !important;
   align-items: safe center !important;
   justify-items: safe center !important;
@@ -616,4 +617,10 @@ html[data-phone-ui] [data-website-canvas][data-magnified] [data-website-overlay]
 html[data-phone-ui] [data-website-canvas][data-magnified] [data-website-overlay] > :is([role='dialog'], [role='alertdialog']) {
   flex-shrink: 0 !important;
   max-width: var(--website-dialog-reference-width) !important;
+}
+
+/* A nested vertical list must allow horizontal drags to reach the modal,
+   while the outer overlay still contains scrolling away from the page. */
+html[data-phone-ui] :is([data-magnified] [data-website-overlay], [data-keyboard-open]) :not([data-website-overlay]) {
+  overscroll-behavior: auto !important;
 }

@@ -2015,7 +2015,7 @@ function RecalculateIcon({ className }: IconProps) {
   );
 }
 
-function ChangeRegisterIcon({ className, wide = false }: IconProps & { wide?: boolean }) {
+function ChangeRegisterIcon({ className }: IconProps) {
   return (
     <svg
       viewBox="0 0 24 24"
@@ -2027,8 +2027,10 @@ function ChangeRegisterIcon({ className, wide = false }: IconProps & { wide?: bo
       className={className}
       aria-hidden="true"
     >
-      <path d={wide ? 'M4 7h16 M17 4l3 3-3 3' : 'M7 7h10 M14 4l3 3-3 3'} />
-      <path d={wide ? 'M20 17H4 M7 14l-3 3 3 3' : 'M17 17H7 M10 14l-3 3 3 3'} />
+      <path d="M7 7h10" />
+      <path d="m14 4 3 3-3 3" />
+      <path d="M17 17H7" />
+      <path d="m10 14-3 3 3 3" />
     </svg>
   );
 }
@@ -4640,22 +4642,6 @@ function buildAssetUsageMeta(asset: RegisterAsset): string {
 
 function buildAssetMeta(asset: RegisterAsset): string {
   return registerAssetDetailLine(asset) || assetFamilyLabel(asset);
-}
-
-function FoldedAssetFacts({ asset }: { asset: RegisterAsset }) {
-  const facts = registerAssetFacts(asset);
-  if (!facts.length) return <p>{assetFamilyLabel(asset)}</p>;
-
-  return (
-    <p className={styles.foldedFacts}>
-      {facts.map(({ key, label, value }) => (
-        <span key={key} data-fact={key}>
-          <AssetDetailIcon kind={key === 'condition' ? 'status' : key} />
-          <span>{label}: <strong>{value}</strong></span>
-        </span>
-      ))}
-    </p>
-  );
 }
 
 function ManualValueInfo() {
@@ -16656,7 +16642,6 @@ export default function AssetRegisterClient({
                       >
                         <article
                           id={`asset-card-${asset.id}`}
-                          data-owner-folded={ownerFolded || undefined}
                           className={`${styles.assetCard} ${styles.cardToggleSurface} ${isExpanded ? styles.assetCardExpanded : ''} ${isFlagged ? styles.assetCardFlagged : ''} ${costBudgetStatus ? styles.assetCardBudgetWarning : ''} ${estimateNeedsUpdate ? styles.assetCardEstimateStale : ''} ${openPartnerNote ? `${styles.assetCardPartnerNote} ${partnerNoteToneClass}` : ''} ${maintenanceAlert || licenseRenewalAlert ? styles.assetCardMaintenanceUpcoming : ''} ${latestMaintenanceStatus ? styles.assetCardMaintenanceDone : ''} ${latestIssueNoteStatus ? styles.assetCardIssueNote : ''} ${dealerAssetCorrection ? styles.assetCardDealerCorrection : ''} ${dealerCorrectionRevaluationAlert ? styles.assetCardDealerCorrectionWarning : ''}`}
                           data-cost-budget-status={costBudgetStatus || undefined}
                           onClick={(event) => {
@@ -16688,7 +16673,7 @@ export default function AssetRegisterClient({
                               aria-label={`Move ${asset.title} to another asset register`}
                               data-tooltip="Move asset"
                             >
-                              <ChangeRegisterIcon wide={ownerFolded} className={styles.assetRegisterMoveIcon} />
+                              <ChangeRegisterIcon className={styles.assetRegisterMoveIcon} />
                             </button>
 
                             {canManageAssetGroups ? (
@@ -16725,7 +16710,7 @@ export default function AssetRegisterClient({
                         <div className={styles.assetHeader} data-folded={folded || undefined}>
                           <div className={styles.assetTitleBlock}>
                             <h2>{asset.title}</h2>{asset.specsJson?.includeInRegisterTotal === false ? <small>Excluded from register total</small> : asset.registerIncludedInCombinedTotals === false ? <small>Register excluded from combined totals</small> : null}
-                            {ownerFolded ? <FoldedAssetFacts asset={asset} /> : <p>{buildAssetMeta(asset)}</p>}
+                            <p>{buildAssetMeta(asset)}</p>
                             {!folded && updateInfo}
                           </div>
 
@@ -17204,7 +17189,7 @@ export default function AssetRegisterClient({
                             <summary className={styles.assetActivitySummary}>
                               <span className={styles.badgeRow}>
                                 {latestIssueNoteStatus && <span className={`${styles.badge} ${styles.badgeIssueNote}`}>{issues.length === 1 ? '1 open issue' : `${issues.length} open issues`}</span>}
-                                {openPartnerNote && <span data-partner-note={ownerFolded || undefined} className={`${styles.badge} ${styles.badgeInfo} ${partnerNoteToneClass}`}>{partnerNotes.length === 1 ? partnerNoteLabel : `${partnerNotes.length} partner notes`}</span>}
+                                {openPartnerNote && <span className={`${styles.badge} ${styles.badgeInfo} ${partnerNoteToneClass}`}>{partnerNotes.length === 1 ? partnerNoteLabel : `${partnerNotes.length} partner notes`}</span>}
                                 {maintenanceAlert && <span className={`${styles.badge} ${styles.badgeMaintenanceUpcoming}`}>{maintenanceReminders.length > 1 ? `${maintenanceReminders.length} maintenance reminders` : maintenanceAlert.heading || 'Maintenance upcoming'}</span>}
                                 {licenseRenewalAlert && <span className={`${styles.badge} ${styles.badgeMaintenanceUpcoming}`}>Licence renewal upcoming</span>}
                                 {latestMaintenanceStatus && <span className={`${styles.badge} ${styles.badgeMaintenanceDone}`}>{maintenanceUpdates.length === 1 ? maintenanceDoneLabel : `${maintenanceUpdates.length} maintenance updates`}</span>}

@@ -7271,6 +7271,9 @@
 .accountFuelModal.fuelSlipManagerModal { width: min(var(--website-dialog-reference-width, 100%), 84rem) !important; }
 .accountFuelModal.assetModal,
 .accountFuelModal.missingEntryModal { width: min(var(--website-dialog-reference-width, 100%), 70rem) !important; }
+.accountFuelBackdrop[data-fuel-recording] > .accountFuelModal[data-asset-choice-modal] {
+  --asset-picker-max-width: 62rem;
+}
 .accountFuelModal.costUploadModal,
 .accountFuelModal.sourceChoiceModal:not(.manageStorageChoiceModal),
 .accountFuelModal.modalCardSmall { width: min(var(--website-dialog-reference-width, 100%), 46rem) !important; }

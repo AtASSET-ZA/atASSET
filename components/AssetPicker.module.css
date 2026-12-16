@@ -1,6 +1,6 @@
 /* Shared saved-asset chooser, matching the map asset chooser. */
 .modal.modal.modal {
-  width: min(var(--website-dialog-reference-width, 100%), calc(var(--website-visible-width, 100vw) - 3rem), 58rem) !important;
+  width: min(var(--website-dialog-reference-width, 100%), calc(var(--website-visible-width, 100vw) - 3rem), var(--asset-picker-max-width, 58rem)) !important;
 }
 .modal.modal.modal[data-asset-choice-modal] [data-asset-choice-toolbar] {
   flex: 0 0 auto !important;

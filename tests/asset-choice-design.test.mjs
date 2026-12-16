@@ -16,7 +16,6 @@ const dealerShareSelection = read('../components/DealerAssetShareSelection.tsx')
 const assetRegistersClient = read('../app/asset-registers/asset-registers-client.tsx');
 const adminClient = read('../app/admin/admin-client.tsx');
 const appAccessClient = read('../app/account/app-access-management-client.tsx');
-const ownerAccessPicker = read('../app/account/owner-access-picker.tsx');
 const header = read('../components/AppHeader.tsx');
 
 test('shared asset-choice typography matches the Export Asset Register contract', () => {
@@ -107,8 +106,7 @@ test('nested document and umbrella asset selectors share row typography without 
 });
 
 test('sharing, QR-label and app-access asset selectors use the shared design contract', () => {
-  assert.match(appAccessClient, /<OwnerAccessPicker\s+standardAssets=\{picker === 'assetIds'\}/);
-  for (const source of [dealerShareSelection, assetRegistersClient, adminClient, ownerAccessPicker]) {
+  for (const source of [dealerShareSelection, assetRegistersClient, adminClient, appAccessClient]) {
     assert.match(source, /data-asset-choice-surface="true"/);
     assert.match(source, /data-asset-choice-list="true"/);
     assert.match(source, /data-asset-choice-row="true"/);

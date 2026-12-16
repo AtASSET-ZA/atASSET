@@ -3,13 +3,14 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from '../WebsitePortal';
 import styles from './team.module.css';
 import accessStyles from '../../app/account/app-access-management.module.css';
-export default function TeamModal({ title, subtitle, children, onClose, busy = false, ownerStyle = false }: {
+export default function TeamModal({ title, subtitle, children, onClose, busy = false, ownerStyle = false, className = '' }: {
     title: string;
     subtitle?: string;
     children: ReactNode;
     onClose: () => void;
     busy?: boolean;
     ownerStyle?: boolean;
+    className?: string;
 }) {
     const ref = useRef<HTMLDivElement>(null);
     const closeRef = useRef(onClose);
@@ -22,10 +23,11 @@ export default function TeamModal({ title, subtitle, children, onClose, busy = f
         return () => { document.body.style.overflow = overflow; if (previous?.isConnected)
             previous.focus(); };
     }, []);
+    const surface = ownerStyle ? `${accessStyles.modal} ${accessStyles.notificationStyle} ${styles.ownerModal}` : styles.modal;
     return createPortal(<div className={ownerStyle ? `${accessStyles.modalOverlay} ${styles.overlayTheme}` : styles.overlay} data-website-overlay data-account-asset-modal>
     <div className={ownerStyle ? accessStyles.modalBackdrop : styles.backdrop} onClick={() => { if (!busy)
         onClose(); }}/>
-    <div ref={ref} className={ownerStyle ? `${accessStyles.modal} ${accessStyles.notificationStyle} ${styles.ownerModal}` : styles.modal} role="dialog" aria-modal="true" aria-labelledby="team-modal-title" onKeyDown={event => {
+    <div ref={ref} className={`${surface} ${className}`} role="dialog" aria-modal="true" aria-labelledby="team-modal-title" onKeyDown={event => {
             // Portalled calendars handle their own keyboard navigation and dismissal.
             if (!event.currentTarget.contains(event.target as Node)) return;
             if (event.key === 'Escape') {

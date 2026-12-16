@@ -1,7 +1,7 @@
 'use client';
 import { financeUseReasons, type FinanceUseReason, assetFinanceStatus, normalizeFinanceStatusChoice, ownFinancePledge, financeLabels, financeQuestionApplies } from '../lib/asset-finance-status';
 import { licenceExpiryNotice } from '../lib/licence-summary';
-import { licenceDuplicates, licenceLabels, licenceHasDetails, licenceCanRenew, licenceShowsRegistration, parseLicenceStatus } from '../lib/licence-share-readiness';
+import { licenceDuplicates, licenceLabels, licenceHasDetails, licenceCanRenew, licenceRenewalConflict, licenceShowsRegistration, parseLicenceStatus } from '../lib/licence-share-readiness';
 import { Fragment, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {TermsSwitch,type AssetVatBasis} from './asset-register/AssetVatPicker';
 import {type BalloonBasis, percentageBalloon, agreementEndFromTerm, resolvePayments, repaymentTermsEstimate, sameDatedBalance, settlementChangeIssue, localFinanceDay, type DatedPayment, type RepaymentData,type PaymentEdits,type FacilityStatementRevision, scheduleIssue, balloonSummary, financeMoney, formatFinanceDate, rand} from '../lib/finance-repayments';
@@ -526,6 +526,11 @@ function PaperworkEditor(props: EditorProps) {
   const licenceAnswers:Answers = ownerPaperwork ? record.saved : {
     licenseRegistrationNumber:draft?.licenseRegistrationNumber || '', licenseRenewalDate:draft?.licenseRenewalDate || '', licenseNote:draft?.licenseNote || '',
   };
+  const renewalConflict = section==='license' && (!licenceBoard || openTopic==='Licence details') &&
+    licenceRenewalConflict(licenceStatus,ownerPaperwork ? record.answers.licenseRenewalDate : licenceAnswers.licenseRenewalDate);
+  // Legacy inconsistencies still permit unrelated corrections. A new expiry and the
+  // user's explicit status choice must reach the owner together, in a single save.
+  const confirmRenewal = renewalConflict && (!ownerPaperwork || record.dirtyKeys.includes('licenseRenewalDate'));
   const identityCheck=licenceBoard && ownerContext && form?.insuranceAssets ? licenceDuplicates([
     {registration:record.answers.licenseRegistrationNumber,serial:form.insuranceAssets.find(a=>a.id===ownerContext.assetId)?.serialNumber},
     ...form.insuranceAssets.filter(a=>a.id!==ownerContext.assetId && !a.disposal).map(a=>({registration:a.licenseRegistrationNumber,serial:a.serialNumber})),
@@ -1066,7 +1071,8 @@ function PaperworkEditor(props: EditorProps) {
         try {
           const item = await record.save(overrides, securityOnly ? isSecurityField : undefined);
           if (item) ownerContext?.onSaved(item, securityOnly, section==='insurance' && Boolean(record.answers.groupAssetIds?.includes(',') || record.saved.groupAssetIds?.includes(',')));
-          if (licenceEntry && overrides?.licenseStatus && 'onLicenceStatus' in props) props.onLicenceStatus?.(overrides.licenseStatus);
+          if (licenceEntry && 'onLicenceStatus' in props && (overrides?.licenseStatus || record.dirtyKeys.includes('licenseStatus')))
+            props.onLicenceStatus?.(overrides?.licenseStatus || record.answers.licenseStatus);
           sharedRecord?.onPersisted();
         } catch (error) {
           record.setError(error instanceof Error ? error.message : 'Could not save paperwork. Try again.');
@@ -1252,7 +1258,15 @@ function PaperworkEditor(props: EditorProps) {
   }
   const reviewMessages = <>
     {identityCheck && (atOverview || openTopic==='Licence details') && <p role="status" className={ui.reviewMessage}>Another asset has the same {identityCheck}. Check the licence disc.</p>}
-    {detail?.review && <p role="status" className={ui.reviewMessage}>{detail.review}</p>}
+    {renewalConflict ? <p role="status" className={ui.reviewMessage}>
+      This disc is marked Expired. Check the expiry date or{' '}
+      <button type="button" className={ui.textAction} disabled={sectionBlocked} onClick={()=>{
+        if (ownerPaperwork) record.change('licenseStatus',licenceLabels.yes);
+        else form?.setAssetLicenseStatus('yes');
+      }}>Mark as Licensed</button>
+    </p> : detail?.review && <p role="status" className={ui.reviewMessage}>{detail.review}</p>}
+    {section==='license' && openTopic==='Licence details' && record.saved.licenseStatus===licenceLabels.expired &&
+      licenceStatus==='yes' && !detail?.review && <p role="status" className={ui.guidance}>Save to mark this disc as Licensed.</p>}
   </>;
   if (openTopic==='Claims history' && claims.url) return <InsuranceClaims source={claims} footerHost={footerHost}
     closeRef={closeClaims} back={returnToOverview} insurer={record.saved.insuranceInsurerName || draft?.insuranceInsurerName || ''}
@@ -1265,13 +1279,13 @@ function PaperworkEditor(props: EditorProps) {
       {((!hasBoard && exitRef) || (hasBoard && loading)) && <button type="button" className={styles.secondaryButton} disabled={busy || ownerContext?.assetSavePending} onClick={closeEditor}>Exit</button>}
       {!hasBoard && !sharedEditor && onReturn && <button type="button" className={styles.secondaryButton} disabled={busy} onClick={()=>void navigate(onReturn)}>Back to paperwork</button>}
       {(sharedTerms || board && ownerContext) && payments && openTopic==='Agreement terms' && !balanceConfirmed && groups.some(group=>(sharedTerms ? group.sharedFinanceTopic : group.topic)===openTopic) &&
-        <StatementBalanceAction initialField={statementField} onExitToCard={exitToCard} inclusiveDefault={!!partner} data={payments} balanceBasis={balanceVat} disabled={sectionBlocked} onSave={async (version,statement)=>{
+        <StatementBalanceAction initialField={statementField} onExitToCard={exitToCard} inclusiveDefault={!!partner} data={termsPlan ? {...payments,plan:termsPlan} : payments} balanceBasis={balanceVat} disabled={sectionBlocked} onSave={async (version,statement)=>{
           if (sharedTerms) {await saveSharedPayment(version,{kind:'statement',statement});return;}
           const result=await record.saveRepaymentAction(version,{kind:'statement',statement});
           ownerContext?.onSaved(result.item,false,false,result);
         }}/>}
       {sectionEditor ? <button type="button" data-paperwork-save className={styles.primaryButton}
-        disabled={(sectionBlocked && !securitySaveAvailable) || incompleteFacility || incompleteBalloon || bookSaveBlocked} onClick={saveSection}>
+        disabled={(sectionBlocked && !securitySaveAvailable) || incompleteFacility || incompleteBalloon || bookSaveBlocked || confirmRenewal} onClick={saveSection}>
         {savingSection || isSavingAssetStatus ? 'Saving…' : confirmingBooks ? 'Confirm and save' : 'Save'}
       </button> : <button type="button" className={styles.primaryButton} disabled={sectionBlocked || incompleteFacility}
         onClick={()=>void navigate(finish)}>

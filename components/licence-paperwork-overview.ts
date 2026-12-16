@@ -64,5 +64,7 @@ export function licenceTile(title:LicenceSection,status:LicenceStatus,recorded:b
     detail.caption+=' · Save with asset';
     if (status!=='no') detail.state='partial';
   }
-  return {title,icon:icons[title],...detail,...licenceReview(title,status,a)};
+  const review = licenceReview(title,status,a);
+  if (review && detail.state==='complete') detail.state='partial';
+  return {title,icon:icons[title],...detail,...review};
 }

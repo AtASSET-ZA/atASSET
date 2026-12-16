@@ -1,6 +1,7 @@
 import {renewalBeforeStart,exceedsGroupLimit} from './insurance-validation';
 import {settlementDateIssue} from './finance-repayments';
 import {purchaseExVat, depreciationDateIssue} from './accounting-paperwork';
+import {licenceRenewalConflict} from './licence-share-readiness';
 import type {Answers} from './register-paperwork';
 
 export type Review = {review:string; field:string};
@@ -49,7 +50,7 @@ export function insuranceReview(title:string,a:Answers,today=localDay()):Review|
 
 export function licenceReview(title:string,status:string,a:Answers,today=localDay()):Review|undefined {
   if (title==='Licence details' && a.licenseRenewalDate) {
-    if (status==='expired' && a.licenseRenewalDate>=today) return issue('licenseRenewalDate','Disc date conflicts with Expired status');
+    if (licenceRenewalConflict(status,a.licenseRenewalDate,today)) return issue('licenseRenewalDate','Disc date conflicts with Expired status');
     if (status==='yes' && a.licenseRenewalDate<today)
       return issue('licenseRenewalDate','Disc expired. Update the date or status.');
   }

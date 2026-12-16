@@ -33,6 +33,17 @@ export function bookEstimate(a: Answers, day: string): Estimate {
   return estimateBooks(a,day,a.method==='Diminishing balance');
 }
 
+// A mixed entry needs a separate decision about the figure still supplied by the calculator.
+export function estimatedCompanion(estimate: Estimate, values: Answers, prior: Answers, edits: Answers) {
+  if ('message' in estimate || !values.carrying?.trim()) return;
+  const matches = (key:'carrying'|'accumulated') => Boolean(values[key]?.trim()) &&
+    Number(values[key])===Number(estimate[key]) && values[key+'Vat']===estimate.basis;
+  const carrying=matches('carrying');
+  if (carrying===matches('accumulated')) return;
+  const key=carrying ? 'carrying' : 'accumulated';
+  if (!prior[key]?.trim() && !Object.hasOwn(edits,key)) return key;
+}
+
 function estimateBooks(a: Answers, day: string, diminishing:boolean): Estimate {
   for (const topic of ['Depreciation setup','Depreciation terms','Disposal details']) {
     const problem=accountingReview(topic,a);
@@ -45,7 +56,7 @@ function estimateBooks(a: Answers, day: string, diminishing:boolean): Estimate {
   if (diminishing) {
     if (!(Number(a.depreciationRate)>0 && Number(a.depreciationRate)<=100)) missing.push('annual rate above 0% and up to 100%');
   } else if (!Number.isFinite(Number(a.life)) || !(Number(a.life) > 0)) missing.push('useful life in years');
-  if (!a.residual?.trim()) missing.push('residual value (enter R0 if zero)');
+  if (!a.residual?.trim()) missing.push('residual value in Depreciation terms (enter R0 if zero)');
   if (missing.length) return {message:'To estimate, enter '+missing.join(', ')+'.'};
   if (!day) return {message:'Choose a reporting date to see the estimate.'};
   const start = utcDay(a.start);

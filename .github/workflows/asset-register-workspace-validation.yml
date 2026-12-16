@@ -38,6 +38,12 @@ jobs:
       - run: npm ci
       - name: Verify audience-scoped sharing and dated paperwork
         run: node --test tests/disposed-register.test.cjs tests/register-audience-sharing.test.cjs tests/register-finance-facility.test.cjs tests/insurance-accounting-paperwork.test.cjs tests/asset-usual-location.test.cjs
+      - name: Verify paperwork amounts, coverage, claims, statement dates and licence renewals
+        run: >-
+          node --test --test-concurrency=2
+          tests/paperwork-currency.test.cjs tests/paperwork-group-cover.test.cjs
+          tests/insurance-claims.test.cjs tests/shared-insurance-claims.test.cjs
+          tests/finance-statement-and-dates.test.cjs tests/licence-renewal-confirmation.test.cjs
       - name: Site-wide keyboard navigation in mobile landscape
         run: node --test tests/site-keyboard-navigation.test.cjs
       - run: npm run typecheck

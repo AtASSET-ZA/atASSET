@@ -4,6 +4,7 @@ import type { PoolClient } from 'pg';
 import { ExternalLeadAccessError } from './external-lead-access';
 import { isTrustedRequestOrigin } from './trusted-request-origin';
 import { getDb } from './db';
+import { ensureAssetHistorySchema } from './asset-history-schema';
 import {
   blankClaim,
   claimIssue,
@@ -19,7 +20,12 @@ const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const select =
   'SELECT revision, confirmed_on::text AS confirmed, claims FROM asset_claim_history WHERE owner_id=$1 AND asset_id=$2';
 
-type ClaimScope = { keys: string[]; lock?: (db: PoolClient) => Promise<void>; canEdit?: boolean };
+type ClaimScope = {
+  keys: string[];
+  actor: { id: string; name?: string | null };
+  lock?: (db: PoolClient) => Promise<void>;
+  canEdit?: boolean;
+};
 export async function claimRequest(request: NextRequest, resolve: () => Promise<ClaimScope | Response>) {
   const write = request.method === 'PUT';
   if (write && !isTrustedRequestOrigin(request.headers.get('origin'), request.nextUrl.origin))
@@ -85,7 +91,7 @@ function details(form: FormData) {
   }
   return data;
 }
-async function save(request: NextRequest, { keys, lock, canEdit }: ClaimScope) {
+async function save(request: NextRequest, { keys, actor, lock, canEdit }: ClaimScope) {
   if (Number(request.headers.get('content-length')) > maxBytes + 128 * 1024)
     return error('Upload up to 10 MB at once.', 413);
   const form = await request.formData().catch(() => null);
@@ -120,6 +126,7 @@ async function save(request: NextRequest, { keys, lock, canEdit }: ClaimScope) {
       bytes,
     });
   }
+  if (action === 'save' && data && data.status !== 'Draft') await ensureAssetHistorySchema();
   let committed = false;
   const db = await getDb().connect();
   try {
@@ -141,21 +148,40 @@ async function save(request: NextRequest, { keys, lock, canEdit }: ClaimScope) {
       if (id && !existing) return error('Claim unavailable.', 404);
       const claimId = existing?.id ?? randomUUID();
       history.claims = history.claims.filter((c) => c.id !== claimId);
-      const retained =
-        action === 'save' ? (existing?.files.filter((f) => form.getAll('keep').includes(f.id)) ?? []) : [];
+      const recorded = existing && existing.status !== 'Draft' ? existing : undefined;
+      // Only drafts can discard previously saved files. A partial edit must never erase evidence.
+      const retained = recorded?.files ??
+        (action === 'save' ? (existing?.files.filter((f) => form.getAll('keep').includes(f.id)) ?? []) : []);
       if (action === 'save' && data) {
-        const issue = claimIssue(data);
+        const issue = claimIssue(data, existing?.status);
         if (issue) return error(issue);
         const files = [...retained, ...uploads.map(({ id, name }) => ({ id, name }))];
         if (files.length > 20) return error('Keep up to 20 files per claim.');
-        history.claims.unshift({ ...data, id: claimId, files });
+        const claim = { ...data, id: claimId, files };
+        if (claim.status !== 'Draft') {
+          // Record the single affected claim in the owner's existing append-only history.
+          // Snapshots reference attachments by ID and name. The bytes stay in asset_claim_files.
+          await db.query(
+            `INSERT INTO asset_history_events
+              (owner_id,asset_id,category,record_table,record_id,operation,actor_id,actor_name,source,before_data,after_data)
+             SELECT $1,$2,'details','asset_claim_history',$3,$4,$5,$6,$7,$8::jsonb,$9::jsonb
+             WHERE $8::jsonb IS DISTINCT FROM $9::jsonb`,
+            [
+              ...keys, claimId, recorded ? 'UPDATE' : 'INSERT', actor.id, actor.name || null,
+              lock ? 'Shared insurance' : 'Insurance paperwork',
+              JSON.stringify({ claim: recorded }), JSON.stringify({ claim }),
+            ],
+          );
+        }
+        history.claims.unshift(claim);
         history.claims.sort((a, b) => b.date.localeCompare(a.date));
         history.confirmed = null;
       } else if (action !== 'remove' || existing?.status !== 'Draft') return error('Invalid claim action.');
-      await db.query(
-        'DELETE FROM asset_claim_files WHERE owner_id=$1 AND asset_id=$2 AND claim_id=$3 AND NOT(id=ANY($4::uuid[]))',
-        [...keys, claimId, retained.map((f) => f.id)],
-      );
+      if (existing?.status === 'Draft')
+        await db.query(
+          'DELETE FROM asset_claim_files WHERE owner_id=$1 AND asset_id=$2 AND claim_id=$3 AND NOT(id=ANY($4::uuid[]))',
+          [...keys, claimId, retained.map((f) => f.id)],
+        );
       if (action === 'save')
         for (const file of uploads)
           await db.query(

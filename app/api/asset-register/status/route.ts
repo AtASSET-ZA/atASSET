@@ -3,7 +3,7 @@ import {lockLinkedPaperwork,syncLinkedStatus} from '../../../../lib/register-pap
 import { buildFinanceSpecsUpdate } from '../../../../lib/shared-asset-status-input';
 import { normalizeFinanceStatusChoice } from '../../../../lib/asset-finance-status';
 import { FinanceFacilityError, readFinanceFacility, saveFinanceFacility, type FacilitySelection } from '../../../../lib/register-finance-facility';
-import { assetLicenceStatus, licenceApplies, licenceCanRenew, licenceShowsRegistration, parseLicenceStatus } from '../../../../lib/licence-share-readiness';
+import { assetLicenceStatus, confirmLicenceRenewal, licenceApplies, licenceCanRenew, licenceRenewalConflict, licenceShowsRegistration, parseLicenceStatus } from '../../../../lib/licence-share-readiness';
 import { NextRequest, NextResponse } from 'next/server';
 import { recordAdminUsageEventSafely } from '../../../../lib/admin-usage-events';
 import { getServerSession, isAdminSupportSession } from '../../../../lib/auth-session';
@@ -209,6 +209,7 @@ function buildLicenseSpecsUpdate(body: StatusRequestBody, licenseStatus: AssetSt
   const resolvedStatus: AssetStatusChoice = isPropertyAsset ? 'not_applicable' : licenseStatus;
   const registrationNumber = !isPropertyAsset ? normalizeLicenseRegistrationNumber(body.licenseRegistrationNumber) : '';
   const renewalDate = licenceCanRenew(resolvedStatus) ? normalizeOptionalDate(body.licenseRenewalDate, 'License renewal date') : '';
+  if (licenceRenewalConflict(resolvedStatus,renewalDate)) throw Error(confirmLicenceRenewal);
 
   const specs: Record<string, unknown> = {};
 
@@ -372,7 +373,7 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ ok: false, error: 'Asset not found.' }, { status: 404 });
     }
 
-    if (error instanceof Error && /must be a valid|must be a whole/.test(error.message)) {
+    if (error instanceof Error && (error.message === confirmLicenceRenewal || /must be a valid|must be a whole/.test(error.message))) {
       return NextResponse.json({ ok: false, error: error.message }, { status: 400 });
     }
 

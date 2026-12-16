@@ -40,6 +40,8 @@ async function handle(request:NextRequest,{params}:Context) {
     async function projectedRecord(scope:NonNullable<typeof section>) {
       const value=await readPaperwork(owner,params.assetId,scope);
       const readOnlyKeys = scope === 'accounting' && action === 'classify' ? ['specialistTreatment'] : scope === 'insurance' ? ['coverProfile','siteProfile','siteAllowsNoBase',...(keys.includes('usualLocation') && value.answers.insuranceStatus === 'Insured' ? siteContextKeys : [])] : scope === 'finance' ? ['financeStatus','sharedFacility','pledged'] : [];
+      if (scope==='finance' && action==='statement' && value.answers.financeStatus==='Financed' && value.answers.sharedFacility!=='Yes')
+        readOnlyKeys.push('agreementStart');
       if (scope==='accounting' && action==='books' && usesStraightLine(value.answers) && lead?.details?.roleActions?.includes('classify') &&
           (value.answers.disposition!=='Disposed' || lead.details.roleActions.includes('dispose'))) {
         readOnlyKeys.push('acquisitionDate','acquisitionCost','vatBasis');

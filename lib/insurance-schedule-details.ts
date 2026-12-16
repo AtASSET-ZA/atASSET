@@ -1,8 +1,17 @@
+import {liabilityOnly} from './asset-insurance-cover';
 import {coverTerms, type CoverTerm} from './insurance-cover-terms';
 import type {Answers} from './register-paperwork';
 
 export const scheduleFields = ['insuranceInsurerName','insurancePolicyNumber','insuranceStartDate','insuranceRenewalDate',
   'section','group','groupPremium','groupPremiumPeriod','cover','agriculturalMotorLevel'] as const;
+
+// Changing the shared cover never turns an old asset value into a liability limit.
+// This applies to both the editing asset and each member projected from the schedule.
+export function clearLiabilityOnlyValues(answers: Answers) {
+  if (answers.listing !== 'Under a group' || !liabilityOnly(answers)) return;
+  for (const key of ['scheduledAmount','assetGroupAmount','insuredValueExVat','vatBasis','basis','groupAllocation'])
+    answers[key] = '';
+}
 
 // “Applies to” describes the limit. Special wording, excess and effective dates are entered per asset.
 const limitFields = ['basis','basisWording','scope','period','limit','percent','percentOf','declared'] as const;
@@ -27,6 +36,7 @@ export function withScheduleDetails(local: Answers, source: Answers, entryId: st
   const next: Answers = {...local, insuranceStatus:'Insured', listing:'Under a group', scheduleEntryId:entryId, scheduleCoverLimits:limits};
   next.assetGroupAmount = local.scheduledAmount ?? local.assetGroupAmount ?? '';
   for (const key of scheduleFields) next[key] = source[key] || '';
+  clearLiabilityOnlyValues(next);
   const terms = new Map(coverTerms(local.coverTerms).map(term=>[term.cover,{...term}]));
   for (const term of terms.values()) {
     if (term.scope==='Group') for (const key of limitFields) delete term[key];

@@ -133,7 +133,11 @@ export function PaperworkMoneyField({field, answers, change, disabled, shareTitl
     {purchase && basis === 'Unknown' && <small className={ui.moneyHint}>Enter the VAT-exclusive amount</small>}
     {insurance && !groupShare && basis === 'Including VAT' && amount && <small className={ui.moneyHint}>R {formatCurrencyInput(scheduledAmountExVat(amount,basis))} excl. VAT at 15%</small>}
     {insurance && basis === 'Unknown' && <small className={ui.moneyHint}>Excluded from VAT-exclusive totals</small>}
-    {residual ? <small id={id+'-hint'} className={ui.fieldHelp}>Enter the estimated value at the end of the asset’s useful life, if recorded.</small> :
+    {residual ? <small id={id+'-hint'} className={ui.fieldHelp}>
+      {answers.fullyDepreciated!=='Yes' && ['Straight-line','Diminishing balance'].includes(answers.method)
+        ? 'For estimates, enter the value at the end of useful life. Enter R0 if zero.'
+        : 'Enter the estimated value at the end of the asset’s useful life, if recorded.'}
+    </small> :
       !purchase && !insurance && <small id={id+'-hint'} className={ui.moneyHint}>{amountHint}</small>}
   </div>;
 }

@@ -30,6 +30,9 @@ const complete = (caption: string): SectionSummary => ({state:'complete', captio
 export function financeSectionSummary(section: FinanceSection, draft: AssetStatusDraft, status: AssetFinanceStatus, a: Answers, context: FinanceOverviewContext): SectionSummary {
   const detail=financeDetail(section,draft,status,a,context);
   const plan=context.repayments?.plan;
+  const statementDay=context.repayments?.statement.day;
+  if (section==='Agreement terms' && statementDay && plan?.start && statementDay<plan.start)
+    return {...detail,state:'partial',field:'monthlyEstimate',review:'Statement predates the agreement. Check the dates.'};
   const problem=section==='Agreement terms' && plan && !plan.revolving && (scheduleIssue(plan) || (plan.balloonDate && !Number(plan.balloon) ? '' : projectionIssue(plan)));
   const review=section==='Finance status' && status==='yes' && a.settled
     ? {review:'Check active finance against the settlement date',field:'financeStatus'}

@@ -1,5 +1,6 @@
 import { assetDocumentColumns, assetPhotoColumns } from './asset-register-attachment-columns';
 import {insuredScheduleSpecs} from './insurance-schedule';
+import {liabilityOnly} from './asset-insurance-cover';
 import { valuationUsageMetric } from './equipment-types';
 import { valuationKind, valuedAssetTypeChange, type RegisterTypeChoice } from './valued-asset-type';
 import { editReplacementPrice } from './asset-edit-replacement';
@@ -251,6 +252,7 @@ type AssetRegisterRow = {
   is_financed: boolean | null;
   is_insured: boolean | null;
   insured_value_ex_vat: string | number | null;
+  grouped_cover?: Record<string, string> | null;
   is_licensed: boolean | null;
   license_registration_number: string | null;
   finance_note: string | null;
@@ -281,6 +283,7 @@ type AssetRegisterRow = {
 };
 
 type ColumnMetaRow = {
+  has_paperwork: boolean;
   column_name: string;
   data_type: string;
   udt_name: string;
@@ -289,6 +292,7 @@ type ColumnMetaRow = {
 };
 
 type TableSchema = {
+  hasPaperwork: boolean;
   columnNames: Set<string>;
   columns: Map<string, ColumnMetaRow>;
 };
@@ -1746,7 +1750,15 @@ function mapAssetRegisterRow(row: AssetRegisterRow): AssetRegisterItem {
     normalizeReplacementPriceExVat(row.user_replacement_price_ex_vat) ??
     replacementPriceFromSpecs(specsJson);
   const lifeWorkedPercent = asNumber(row.life_worked_percent) ?? percentFromSpecs(specsJson);
-  const insuredValueExVat = normalizeInsuredValueExVat(row.insured_value_ex_vat) ?? insuredValueFromSpecs(specsJson);
+  // Old grouped liability-only policies may still have a value in the register
+  // or any of its legacy aliases. Suppress it without changing stored history.
+  const recordedInsuredValue = normalizeInsuredValueExVat(row.insured_value_ex_vat) ?? insuredValueFromSpecs(specsJson);
+  const liabilityGroup = row.grouped_cover && liabilityOnly(row.grouped_cover);
+  if (liabilityGroup) {
+    for (const key of INSURED_VALUE_SPEC_KEYS) delete specsJson[key];
+    delete specsJson.insuredScheduleAmount;
+    delete specsJson.insuredScheduleVatBasis;
+  }
   const rawBrandName =
     readFirstKnownText(specsJson, GENERIC_MANUAL_BRAND_SPEC_KEYS) ||
     readFirstCleanText(specsJson, ['brandName', 'brand_name', 'brand']) ||
@@ -1798,8 +1810,8 @@ function mapAssetRegisterRow(row: AssetRegisterRow): AssetRegisterItem {
     note: cleanAssetRegisterNote(row.note),
     serialNumber: asText(row.serial_number),
     isFinanced: Boolean(row.is_financed),
-    isInsured: Boolean(row.is_insured) || insuredValueExVat !== null,
-    insuredValueExVat,
+    isInsured: Boolean(row.is_insured) || recordedInsuredValue !== null,
+    insuredValueExVat: liabilityGroup ? null : recordedInsuredValue,
     isLicensed: Boolean(row.is_licensed),
     licenseRegistrationNumber: normalizeLicenseRegistrationNumber(row.license_registration_number) || readLicenseRegistrationFromSpecs(specsJson),
     financeNote: asText(row.finance_note),
@@ -1840,6 +1852,7 @@ async function getTableSchema(tableName: string): Promise<TableSchema> {
       .query<ColumnMetaRow>(
         `
           select
+            to_regclass('public.asset_paperwork_revisions') is not null as has_paperwork,
             column_name,
             data_type,
             udt_name,
@@ -1852,6 +1865,7 @@ async function getTableSchema(tableName: string): Promise<TableSchema> {
         [tableName],
       )
       .then((result) => ({
+        hasPaperwork: result.rows[0]?.has_paperwork === true,
         columnNames: new Set(result.rows.map((row) => row.column_name)),
         columns: new Map(result.rows.map((row) => [row.column_name, row])),
       }));
@@ -2094,6 +2108,23 @@ function buildSelectList(schema: TableSchema): string {
     updatedAtColumn ? `${updatedAtColumn} as updated_at` : 'now() as updated_at',
   ];
 
+  if (schema.hasPaperwork && userIdColumn && (insuredValueColumn || specsJsonColumn)) {
+    // Only inspect assets carrying an amount. The existing paperwork index
+    // finds the latest revision. Check its listing *after* selecting it so a
+    // former group membership cannot suppress a newer individual policy.
+    const hasAmount = [
+      insuredValueColumn && `${insuredValueColumn} is not null`,
+      specsJsonColumn && `coalesce(${[...INSURED_VALUE_SPEC_KEYS,'insuredScheduleAmount'].map(key =>
+        `nullif(${specsJsonColumn}->>'${key}', '')`).join(', ')}) is not null`,
+    ].filter(Boolean).join(' or ');
+    selectParts.push(`case when ${hasAmount} then (
+      select case when r.answers->>'listing' = 'Under a group' then
+        jsonb_build_object('cover',r.answers->>'cover','agriculturalMotorLevel',r.answers->>'agriculturalMotorLevel') end
+      from public.asset_paperwork_revisions r
+      where r.owner_id=asset_register_items.${userIdColumn}::text and r.asset_id=asset_register_items.id
+        and r.section='insurance' order by r.id desc limit 1
+    ) end as grouped_cover`);
+  }
   return selectParts.join(',\n        ');
 }
 

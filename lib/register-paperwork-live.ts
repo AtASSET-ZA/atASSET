@@ -3,7 +3,7 @@ import {pledgeOnDate} from './secured-facilities';
 import {siteContext} from './asset-site';
 import {readAssetSite} from './asset-site-db';
 import {specialistTreatment} from './accounting-paperwork';
-import {insuranceCoverProfile,insuranceStatusLabel} from './asset-insurance-cover';
+import {insuranceCoverProfile,insuranceStatusLabel,liabilityOnly} from './asset-insurance-cover';
 import {normalizeFinanceStatusChoice,assetFinanceStatus,financeUseReasons,financeLabels,isGroupFinance} from './asset-finance-status';
 import { assetLicenceStatus, licenceLabels, licenceShareRenewalDate } from './licence-share-readiness';
 import type {PoolClient} from 'pg';
@@ -81,13 +81,21 @@ export async function applyLivePaperwork(db:PoolClient,owner:string,id:string,se
   }
   const specs:Record<string,unknown>={};
   const patch:UpdateAssetRegisterItemStatusDetailsInput={assetId:id,specsJson:specs};
+  // Earlier versions retained hidden sums. Replace the physical amount when
+  // leaving liability-only cover even if the visible amount was already blank.
+  const liabilityGroup = section==='insurance' && next.listing==='Under a group' && liabilityOnly(next);
+  const resetGroupValue = section==='insurance' && previous.listing==='Under a group' &&
+    liabilityOnly(previous) && !liabilityGroup;
+  // A legacy member's status might have been inferred solely from the sum.
+  if (liabilityGroup && previous.insuredValueExVat) confirmedStatus = true;
   function pair(key:string,value:unknown){specs[key]=value;specs[key.replace(/[A-Z]/g,c=>'_'+c.toLowerCase())]=value;}
   for(const key of liveKeys[section]) {
     // An undated invoice stays in paperwork until its acquisition date is confirmed.
     if (section==='accounting' && key==='acquisitionCost' && !next.acquisitionDate) continue;
     const confirmingPurchase=section==='accounting' && key==='acquisitionCost' && !previous.acquisitionDate && next.acquisitionDate && next.acquisitionCost;
     // Persist explicit status choices even when they match an inferred default.
-    if(!confirmingPurchase && !(key===section+'Status' && confirmedStatus) && (previous[key] || '')===(next[key] || ''))continue;
+    if(!confirmingPurchase && !(key===section+'Status' && confirmedStatus) &&
+       !(key==='insuredValueExVat' && resetGroupValue) && (previous[key] || '')===(next[key] || ''))continue;
     const text=next[key] || '';
     if (key==='financeBalloonPaymentExVat' && Number(previous[key])!==Number(text)) specs.financeBalloonBasis=null;
     if(key===section+'Status') {
@@ -111,7 +119,7 @@ export async function applyLivePaperwork(db:PoolClient,owner:string,id:string,se
     else if(key==='acquisitionCost')pair('financeBoughtForExVat',text?Number(text):null);
     else pair(key,text || null);
   }
-  if (section==='insurance' && (previous.scheduledAmount !== next.scheduledAmount || previous.vatBasis !== next.vatBasis)) {
+  if (section==='insurance' && (resetGroupValue || previous.scheduledAmount !== next.scheduledAmount || previous.vatBasis !== next.vatBasis)) {
     specs.insuredScheduleAmount=next.scheduledAmount || '';
     specs.insuredScheduleVatBasis=next.vatBasis || '';
   }

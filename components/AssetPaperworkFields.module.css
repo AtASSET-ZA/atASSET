@@ -363,6 +363,11 @@ h3:has(+ .overviewHeader > .taskHeader),
 }
 .estimate small { font-size: .88rem; }
 .estimateCopy { display: grid; flex: 1 1 25rem; gap: .35rem; min-width: 0; }
+.bookCheck { display:flex; align-items:center; gap:.5rem; cursor:pointer; font-weight:700; }
+.bookCheck input[type=checkbox] {
+  flex:none; width:1.3rem; height:1.3rem; min-height:0; margin:0; padding:0;
+  accent-color:var(--app-accent,#197458); cursor:pointer;
+}
 .estimateAction {
   composes: secondaryButton from '../app/asset-register/page.module.css';
   min-width: 7rem;

@@ -5,7 +5,7 @@ import {accountantIdentityFacts} from './accountant-card';
 import {assetPhotoCategory} from './asset-display-details';
 import {coverTerms} from './insurance-cover-terms';
 import {liveFinanceAnswers} from './register-paperwork-live';
-import {individualBalanceEstimate} from './finance-repayments-db';
+import {individualBalanceEstimate,individualNextPayment} from './finance-repayments-db';
 import {financierCollateral} from './financier-collateral';
 import {sharesFinanceNote} from './financier-permissions';
 import {financialPeriod} from './register-financial-period';
@@ -153,8 +153,11 @@ export async function buildAudienceReport(owner:string,ids:string[],audience:Aud
       else rows[i]['Replacement price excl. VAT']='Not available';
     }
   }
-  if (audience==='Financier' && (ownerCards || (scope && scope.includeFinanceFigures!==false)) && !historical) {
-    const individual=ids.filter((_,index)=>rows[index].Status==='Financed' && rows[index]['Finance type']!=='Shared facility');
+  const financeRows = fullOwner ? rowsFor('Financier') : rows;
+  if ((audience==='Financier' || fullOwner) && !historical) {
+    const includeEstimates=audience==='Financier' && (ownerCards || (scope && scope.includeFinanceFigures!==false));
+    const individual=ids.filter((id,index)=>financeRows[index].Status==='Financed' && financeRows[index]['Finance type']!=='Shared facility'
+      && (includeEstimates || paperwork.finance.get(id)?.nextPayment));
     if (individual.length) {
       const schedules=await db.query(`SELECT DISTINCT ON (asset_id) asset_id,details FROM asset_finance_repayment_history
         WHERE owner_id=$1 AND asset_id=ANY($2::uuid[]) ORDER BY asset_id,id DESC`,[owner,individual]);
@@ -164,7 +167,10 @@ export async function buildAudienceReport(owner:string,ids:string[],audience:Aud
         if (!individualIds.has(id)) continue;
         const asset=records.get(id)!;
         const answers={...paperwork.finance.get(id),...liveFinanceAnswers(asset)};
-        const estimate=individualBalanceEstimate(answers,byAsset.get(id) ?? {},asset.specsJson.financeBalloonBasis,date);
+        const schedule=byAsset.get(id) ?? {};
+        if (answers.nextPayment) financeRows[index]['Next payment due']=individualNextPayment(answers,schedule,date) || 'Not available';
+        if (!includeEstimates) continue;
+        const estimate=individualBalanceEstimate(answers,schedule,asset.specsJson.financeBalloonBasis,date);
         if ('amount' in estimate) {
           rows[index]['Estimated balance excl. VAT']=estimate.amount;
           rows[index]['Estimate as at']=date;
@@ -183,7 +189,6 @@ export async function buildAudienceReport(owner:string,ids:string[],audience:Aud
   }
   const topics: ReportTopic[] = [];
   const insuranceRows = fullOwner ? rowsFor('Insurer') : rows;
-  const financeRows = fullOwner ? rowsFor('Financier') : rows;
   if (fullOwner) {
     for (const [i,id] of ids.entries()) {
       if (!historical) ownerAssetDetails(rows[i],records.get(id)!);

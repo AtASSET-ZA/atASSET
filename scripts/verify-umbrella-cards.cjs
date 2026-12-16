@@ -41,6 +41,8 @@ async function checkOwnerViews(page, click, assets, inlineWrites) {
     const options = await page.$$eval(menu+' button[role="option"]', elements => elements.map(el => ({
       value:el.value, selected:el.getAttribute('aria-selected'), icons:el.querySelectorAll('[data-detail-icon]').length,
     })));
+    const hints = await page.$$eval(menu+' [role="option"]', nodes=>nodes.map(node=>node.dataset.tooltip));
+    assert.ok(hints.every(Boolean) && new Set(hints).size === 5, 'Each view explains what it shows');
     const current = await selected(trigger);
     assert.deepEqual(options, ['asset','insurance','finance','accounting','licence'].map(value => ({
       value, selected:String(value === current), icons:1,
@@ -56,6 +58,7 @@ async function checkOwnerViews(page, click, assets, inlineWrites) {
     assert.equal(await selected(trigger), view);
   };
   const original = await text(header);
+  assert.equal(await page.$eval(register, el=>el.dataset.tooltip), 'Change view for all assets');
   assert.equal(await selected(register), 'asset');
   assert.equal(await page.$eval(register, el => getComputedStyle(el).animationDuration), '6s');
   assert.equal(await page.$(local), null);
@@ -127,6 +130,7 @@ async function checkOwnerViews(page, click, assets, inlineWrites) {
     return timing.iterations === 1 && timing.endTime === 6000;
   }));
   assert.ok(await pulsing(), 'Opening details pulses the local view selector once for six seconds');
+  assert.equal(await page.$eval(local, el=>el.dataset.tooltip), 'Change view for this asset');
   const insuranceHeader = await text(header);
   await choose(local, 'finance');
   await checkPanel('finance');
@@ -136,6 +140,19 @@ async function checkOwnerViews(page, click, assets, inlineWrites) {
   assert.equal(await selected(register), 'insurance');
   assert.equal(await text(header), insuranceHeader, 'Changing this asset leaves its insurance header in place');
   assert.equal(await page.$eval(fact('term remaining'), el=>el.dataset.tooltip), 'Click to update');
+  // The second press can land on a different element with a fresh click count.
+  const point = await page.$eval(fact('term remaining'), el=>{
+    el.scrollIntoView({block:'center',behavior:'instant'});
+    const box = el.getBoundingClientRect();
+    return {x:box.right-12, y:box.top+box.height/2};
+  });
+  await page.mouse.click(point.x, point.y);
+  await delay(90);
+  await page.mouse.click(point.x, point.y);
+  await page.waitForSelector(dialog+' [data-register-pulse]', {visible:true});
+  await click(dialog+' button[data-modal-close="true"]');
+  await page.waitForSelector(dialog, {hidden:true});
+  await checkPanel('finance');
   await checkPaperwork('finance', 'financier', 'financierName', 'WesBank');
   await click(toggle);
   await page.waitForSelector(panel, {hidden:true});

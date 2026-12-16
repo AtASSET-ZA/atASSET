@@ -9,14 +9,25 @@
   height: var(--register-toolbar-height, 3.55rem);
   padding: 0 1rem;
   white-space: nowrap;
-  border: 1px solid color-mix(in srgb, var(--app-accent, #11664e) 55%, var(--app-line, #cfdfda));
   border-radius: 1.15rem;
-  background: color-mix(in srgb, var(--app-accent, #148557) 8%, var(--app-surface, white));
-  color: var(--app-text, #123b30);
   font-family: inherit;
   font-size: 1rem;
   font-weight: 780;
   cursor: pointer;
+}
+/* Match the register's View details action, leaving the in-card picker neutral. */
+.selector:not([data-local]) {
+  color: var(--app-info, var(--action-blue-text));
+  background: linear-gradient(180deg, var(--app-surface, #fff) 0%, var(--app-info-soft, var(--action-blue-bg)) 100%);
+  border: 1.5px solid var(--app-info-line, var(--action-blue-border));
+  box-shadow: 0 10px 22px var(--app-shadow-colour, rgb(15 59 100 / 8.5%)),
+    inset 0 1px 0 var(--app-shadow-colour, rgb(255 255 255 / 98%));
+}
+.selector:not([data-local]):is(:hover, [aria-expanded=true]) {
+  background: linear-gradient(180deg, var(--app-surface, #fff) 0%, var(--app-info-soft, var(--action-blue-bg-hover)) 100%);
+  border-color: var(--app-info-line, var(--action-blue-border-hover));
+  box-shadow: 0 14px 28px var(--app-shadow-colour, rgb(15 59 100 / 11.5%)),
+    inset 0 1px 0 var(--app-shadow-colour, #fff);
 }
 .selector svg {
   width: 1.35rem;
@@ -34,10 +45,11 @@
   height: 2.8rem;
   font-size: .93rem;
   border-radius: .85rem;
+  color: var(--app-text, #123b30);
   background: var(--app-surface, white);
-  border-color: var(--app-line, #cfdfda);
+  border: 1px solid var(--app-line, #cfdfda);
 }
-.selector:hover, .selector[aria-expanded=true] { border-color: var(--app-accent, #11664e); }
+.selector[data-local]:is(:hover, [aria-expanded=true]) { border-color: var(--app-accent, #11664e); }
 .selector:focus-visible { outline: 2px solid var(--app-accent, #11664e); outline-offset: 3px; }
 .menu[data-dropdown-overlay] {
   box-sizing: border-box;

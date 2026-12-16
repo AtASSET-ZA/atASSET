@@ -42043,8 +42043,10 @@ button.documentOpenLink {
   box-shadow: none;
   backdrop-filter: none;
 }
-.page .assetCard[data-owner-folded] > .assetSideActions:has(> :nth-child(4)) {
+.page .assetCardRow > .assetCard[data-owner-folded] > .assetSideActions:has(> :nth-child(4)) {
   --shortcut-size: 2.05rem;
+  /* Leave room to line up with the second footer line on listed assets. */
+  max-height: 11rem;
   gap: .25rem;
 }
 .page .assetCard[data-owner-folded] > .assetSideActions > :is(button, a) {

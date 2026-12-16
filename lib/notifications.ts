@@ -1,3 +1,4 @@
+import { maintenanceUnit } from './maintenance-units';
 import { maintenanceTaskTitle } from './notification-copy';
 import { listDealerProblemNotifications } from './dealer-problem-notifications';
 import {listMaintenanceReminderNotifications} from './maintenance-reminders';
@@ -302,11 +303,7 @@ function maintenanceDueText(record: AssetMaintenanceRecord): string {
   }
 
   if (record.triggerType === 'usage' && record.dueUsage !== null) {
-    const unit = record.usageMetric === 'km'
-      ? 'km'
-      : record.usageMetric === 'percentage'
-        ? '%'
-        : 'hours';
+    const unit = maintenanceUnit(record.usageMetric ?? 'hours', record.dueUsage);
     return `Due at ${new Intl.NumberFormat('en-ZA', { maximumFractionDigits: 2 }).format(record.dueUsage)} ${unit}.`;
   }
 
@@ -325,11 +322,7 @@ function proposedScheduleDueText(proposal: DealerMaintenanceScheduleProposal): s
     return `Due ${label}.`;
   }
   if (proposal.triggerType === 'usage' && proposal.dueUsage !== null) {
-    const unit = proposal.usageMetric === 'km'
-      ? 'km'
-      : proposal.usageMetric === 'percentage'
-        ? '%'
-        : 'hours';
+    const unit = maintenanceUnit(proposal.usageMetric ?? 'hours', proposal.dueUsage);
     return `Due at ${new Intl.NumberFormat('en-ZA', { maximumFractionDigits: 2 }).format(proposal.dueUsage)} ${unit}.`;
   }
   return 'Open the proposal to review its due target.';

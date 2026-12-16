@@ -1,4 +1,5 @@
 'use client';
+import { maintenanceUnit } from '../../../../lib/maintenance-units';
 import AssetNetAmountField from '../../../../components/asset-register/AssetNetAmountField';
 import CardVatToggle from '../../../../components/CardVatToggle';
 import PricingVatToggle from '../../../../components/PricingVatToggle';
@@ -194,7 +195,7 @@ function dateOnly(value: string | null | undefined) {
 function maintenanceDueLabel(record: Maintenance) {
   if (record.triggerType === 'date' && record.dueDate) return dateOnly(record.dueDate);
   if (record.triggerType === 'usage' && record.dueUsage !== null) {
-    const unit = record.usageMetric === 'km' ? 'km' : record.usageMetric === 'percentage' ? '%' : 'hours';
+    const unit = maintenanceUnit(record.usageMetric ?? 'hours', record.dueUsage);
     return `${new Intl.NumberFormat('en-ZA', { maximumFractionDigits: 2 }).format(record.dueUsage)} ${unit}`;
   }
   return record.computedStatusLabel;

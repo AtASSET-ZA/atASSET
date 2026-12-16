@@ -66,7 +66,7 @@ test('Service and check-up validation follows the app rules', () => {
   assert.match(modal, /!inHouse && !company\.trim\(\).*Enter the company or workshop name/);
   assert.match(modal, /!mechanic\.trim\(\)[\s\S]*Enter who did the work.*Enter the technician name/);
   assert.match(modal, /cannot be lower than the saved/);
-  assert.match(modal, /final \$\{unit\} reading for this usage-based maintenance/);
+  assert.match(modal, /final \$\{metric === 'hours' \? 'hour meter' : unit\} reading for this usage-based maintenance/);
   assert.match(modal, /completion date cannot be in the future/i);
 });
 

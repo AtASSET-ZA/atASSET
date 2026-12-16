@@ -60,7 +60,7 @@ test('list, report and completion endpoints accept the repair filter', () => {
 });
 
 test('Dealer service rows separate completed work from active service targets', () => {
-  const {summarise} = load('lib/asset-maintenance.ts', {}, '\nexports.summarise = summariseDealerServices;');
+  const {summarise} = load('lib/asset-maintenance.ts', {'./maintenance-units':load('lib/maintenance-units.ts')}, '\nexports.summarise = summariseDealerServices;');
   const service = (props) => record({assetId:'tractor',usageMetric:'hours',title:'Next service',...props});
   const facts = summarise([
     service({status:'upcoming',title:'Repair',dueUsage:2810,remainingUsage:8}),
@@ -68,14 +68,18 @@ test('Dealer service rows separate completed work from active service targets', 
     service({completedAtIso:'2026-11-02T10:00:00Z',completedUsage:2600}),
     service({completedAtIso:'2026-01-02T10:00:00Z',completedUsage:2350}),
   ]).get('tractor');
-  assert.match(facts['Last completed service'],/^02 Nov 2026 · 2\s600 hours$/);
-  assert.match(facts['Next service'],/^2\s850 hours$/);
-  assert.equal(facts['Service reminder'],'Next service in 48 hours');
+  assert.match(facts['Last completed service'],/^02 Nov 2026 · 2\s600 machine hours$/);
+  assert.match(facts['Next service'],/^2\s850 machine hours$/);
+  assert.equal(facts['Service reminder'],'Next service in 48 machine hours');
   for(const [fields,expected] of [
+    [{remainingUsage:1},'Next service in 1 machine hour'],
+    [{remainingUsage:-1},'Service overdue by 1 machine hour'],
+    [{remainingUsage:-3.5},'Service overdue by 3,5 machine hours'],
+    [{remainingUsage:2,usageMetric:'percentage'},'Next service in 2 percentage points'],
     [{remainingUsage:-20,usageMetric:'km'},'Service overdue by 20 km'],
     [{daysUntilDue:0},'Service due now'],
     [{daysUntilDue:1},'Next service in 1 day'],
-    [{remainingUsage:7,estimatedUsage:120},'Estimated · Next service in 7 hours'],
+    [{remainingUsage:7,estimatedUsage:120},'Estimated · Next service in 7 machine hours'],
     [{remainingUsage:null},undefined],
   ]) assert.equal(summarise([service({status:'upcoming',...fields})]).get('tractor')['Service reminder'],expected);
 });

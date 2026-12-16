@@ -1,3 +1,4 @@
+import { maintenanceUnit } from './maintenance-units';
 import { registerAssetDetailLine } from './asset-display-details';
 import {estimatedServiceDate} from './average-usage-math';
 import {installMaintenanceAssetLifecycle} from './maintenance-asset-lifecycle';
@@ -562,8 +563,8 @@ function formatUsage(value: number | null | undefined, metric: AssetMaintenanceU
     return `${value.toLocaleString('en-ZA', { maximumFractionDigits: 1 })}%`;
   }
 
-  const unit = metric === 'km' ? 'km' : 'hours';
-  return `${Math.round(value).toLocaleString('en-ZA')} ${unit}`;
+  const reading = Math.round(value);
+  return `${reading.toLocaleString('en-ZA')} ${maintenanceUnit(metric, reading)}`;
 }
 
 function formatDateLabel(value: string | null | undefined): string {
@@ -1167,7 +1168,7 @@ function summariseDealerServices(records:AssetMaintenanceRecord[]) {
         const magnitude=Math.abs(remaining);
         const distance=days!=null ? magnitude+' day'+(magnitude===1?'':'s')
           : metric==='percentage' ? magnitude+' percentage point'+(magnitude===1?'':'s')
-          : magnitude.toLocaleString('en-ZA')+(metric==='km'?' km':magnitude===1?' hour':' hours');
+          : magnitude.toLocaleString('en-ZA')+' '+maintenanceUnit(metric, magnitude);
         const reminder=remaining<0 ? 'Service overdue by '+distance
           : remaining===0 ? 'Service due now' : 'Next service in '+distance;
         values['Service status']=record.computedStatusLabel;

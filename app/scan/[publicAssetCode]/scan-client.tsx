@@ -1,4 +1,5 @@
 "use client";
+import { maintenanceUnit } from '../../../lib/maintenance-units';
 import { assetDetailLine, assetDisplayFacts, savedDetail } from '../../../lib/asset-display-details';
 import OwnerAppNav from '../../owner-app/owner-app-nav';
 import type { AssetPart } from '../../../lib/asset-parts';
@@ -658,11 +659,7 @@ function maintenanceOptionDueLabel(option: ScanMaintenanceOption): string {
     }).format(new Date(`${option.dueDate}T00:00:00`))}`;
   }
   if (option.dueUsage !== null && Number.isFinite(option.dueUsage)) {
-    const unit = option.usageMetric === "km"
-      ? "km"
-      : option.usageMetric === "percentage"
-        ? "%"
-        : "hours";
+    const unit = maintenanceUnit(option.usageMetric ?? "hours", option.dueUsage);
     return `Due at ${new Intl.NumberFormat("en-ZA").format(option.dueUsage)} ${unit}`;
   }
   return option.computedStatusLabel || "Scheduled";

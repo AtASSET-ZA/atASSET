@@ -1,4 +1,5 @@
 'use client';
+import { maintenanceUnit } from '../../lib/maintenance-units';
 import MaintenanceDetailsCard from '../MaintenanceDetailsCard';
 import { useLedgerCardFocus } from '../../lib/use-ledger-card-focus';
 import AppMaintenanceActions from '../AppMaintenanceActions';
@@ -96,7 +97,7 @@ function usageLabel(asset: ManagerAsset): string {
         return 'kilometres';
     if (asset.usageMode === 'percent')
         return 'percentage';
-    return 'hours';
+    return 'machine hours';
 }
 function maintenanceTypeLabel(maintenanceType: MaintenanceType): string {
     return maintenanceType === 'checkup' ? 'checkup' : 'service';
@@ -111,7 +112,7 @@ function ownerMaintenanceDueLabel(record: OwnerMaintenanceRecord): string {
         }).format(new Date(`${record.dueDate.slice(0, 10)}T00:00:00Z`))}`;
     }
     if (record.triggerType === 'usage' && record.dueUsage !== null) {
-        const unit = record.usageMetric === 'km' ? 'km' : record.usageMetric === 'percentage' ? '%' : 'hours';
+        const unit = maintenanceUnit(record.usageMetric ?? 'hours', record.dueUsage);
         return `Due at ${new Intl.NumberFormat('en-ZA', { maximumFractionDigits: 2 }).format(record.dueUsage)} ${unit}`;
     }
     return 'Due target unavailable';
@@ -122,7 +123,7 @@ function usageNotificationLabel(asset: ManagerAsset, maintenanceType: Maintenanc
         return `Notify kilometers before ${maintenanceLabel}`;
     if (asset.usageMode === 'percent')
         return `Notify percentage points before ${maintenanceLabel}`;
-    return `Notify hours before ${maintenanceLabel}`;
+    return `Notify machine hours before ${maintenanceLabel}`;
 }
 function ownerAssetForSchedule(item: NonNullable<AssetResponse['item']>): ManagerAsset {
     const usage = resolveAssetUsage(item);

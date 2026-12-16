@@ -340,7 +340,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    window.renderDealer=(service)=>ReactDOM.flushSync(()=>window.fixtureRoot.render(React.createElement(require('components/asset-register/SharedAssetCards').default,{
     key:'dealer'+width,shareToken:token,roleAccess:{readOnly:viewing,audience:'Dealer',actions:['upload'],showFiles:true,canDownload:true},senderName:'Vasbyt Pty Ltd',
     enquiry:{token,permissions,access:viewing?'read-only':'active',reports:[]},
-    dealerDetails:{[assetId]:[['Category','Tractors'],['Last completed service','02 Nov 2026 · 2 600 hours'],...service,['Unresolved problems',2],['Location','George']]},
+    dealerDetails:{[assetId]:[['Category','Tractors'],['Last completed service','02 Nov 2026 · 2 600 machine hours'],...service,['Unresolved problems',2],['Location','George']]},
     share:{senderName:'Vasbyt Pty Ltd',includesPhotos:true,createdAt:'2026-12-14',assets:[{assetId,selectedMethod:'aim4price',title:'2022 John Deere 6135B',yearModel:2022,usage:'2 802 hours',condition:'Good',serialNumber:'123',photoUrls:['/photo-a','/photo-b'],valueExVat:831600,replacementPriceExVat:1400000,financeStatus:'yes',insuranceStatus:'yes',licenseStatus:'yes',mapped:true}]}
    })));
    window.renderDealer([]);
@@ -351,13 +351,15 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
     ['Estimated · Next service in 900 km','Upcoming','success','900 km Estimated · Until next service'],
     ['Service overdue by 1 day','Overdue','danger','1 day Service overdue by'],
     ['Service due now','Due','danger','Due now Next service'],
-    ['Next service in 48 hours','Due soon','warning','48 hours Until next service'],
+    ['Next service in 48 machine hours','Due soon','warning','48 machine hours Until next service'],
   ]) {
-    await page.evaluate((message,status)=>window.renderDealer([['Next service','2 850 hours'],['Service reminder',message],['Service status',status]]),message,status);
+    await page.evaluate((message,status)=>window.renderDealer([['Next service','2 850 machine hours'],['Service reminder',message],['Service status',status]]),message,status);
+    assert.equal(await page.$eval(service,e=>e.querySelector('[data-detail-icon]').dataset.detailIcon),message.includes('day')?'clock':'usage');
     assert.deepEqual(await page.$eval(service,e=>[e.dataset.tone,e.parentElement.innerText.replace(/\s+/g,' ')]),[tone,label]);
   }
+  assert.equal(await page.$eval(service, e=>e.parentElement.title),'Next service at 2 850 machine hours\nCurrent reading: 2 802 hours');
   const foldedDealer=await page.$eval('article',e=>e.innerText);
-  assert.match(foldedDealer,/48 hours\s+Until next service/);
+  assert.match(foldedDealer,/48 machine hours\s+Until next service/);
   assert.match(foldedDealer,/Owner\s+Vasbyt Pty Ltd/);
   assert.match(foldedDealer,/2 open problems/);
   assert.doesNotMatch(foldedDealer,/831\s?600|Next service in/);
@@ -370,7 +372,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
   assert.equal(await page.$eval('[data-dealer-facts]',el=>el.scrollWidth<=el.clientWidth+1),true);
   await click('Service history');
   await page.waitForSelector('[aria-label="Completed maintenance"]');
-  assert.match(await page.$eval('[aria-label="Completed maintenance"]',el=>el.textContent),/Service · 2\s600 hours/);
+  assert.match(await page.$eval('[aria-label="Completed maintenance"]',el=>el.textContent),/Service · 2\s600 machine hours/);
   await page.click('[aria-label="Close maintenance report"]');
   if(width===1440) await page.click('[data-tooltip="Hide photos"]');
   await click('Asset view');await page.waitForFunction(()=>!document.querySelector('[data-dealer-facts]'));

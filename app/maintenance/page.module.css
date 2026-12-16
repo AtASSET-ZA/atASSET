@@ -5689,7 +5689,7 @@
   cursor: text;
 }
 .ownerSchedule .scheduleAmount:focus-within { outline: 2px solid var(--app-accent, #377e60); outline-offset: 2px; }
-.ownerSchedule .scheduleAmount > span { flex: none; font-size: .95rem; font-weight: 700; color: var(--app-muted, #456857); }
+.ownerSchedule .scheduleAmount > span { max-width: 12ch; text-align: end; font-size: .95rem; font-weight: 700; color: var(--app-muted, #456857); }
 .ownerSchedule .scheduleQuestion .scheduleAmount input {
   grid-area: 1 / 1;
   background: transparent;

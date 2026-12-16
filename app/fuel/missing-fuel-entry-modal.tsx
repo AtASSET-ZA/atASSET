@@ -75,7 +75,7 @@ type TankBalanceTreatment = 'already_reflected' | 'not_yet_reflected' | 'not_sur
 const issueSteps = ['asset', 'details', 'levels', 'usage', 'activity', 'context', 'review', 'balance'] as const;
 type MissingEntryStep = typeof issueSteps[number];
 const issueFieldStep: Partial<Record<FuelErrorField, MissingEntryStep>> = {
-  issueDate: 'details', issueTime: 'details', litres: 'details', usageReading: 'usage', treatment: 'balance',
+  issueDate: 'details', issueTime: 'details', litres: 'details', usageReading: 'usage', workAreaText: 'context', treatment: 'balance',
 };
 const issueQuestions: Record<Exclude<MissingEntryStep, 'asset'>, string> = {
   details: 'How much fuel was issued and when?',
@@ -500,6 +500,9 @@ export function MissingFuelEntryModal({ storage, fuelTypeLabel, purchases, asset
     if (page === 'activity' && (draft.activityText.trim().length < 3 || /^(work|other|general|fuel|activity|n\/?a|none)$/i.test(draft.activityText.trim()))) {
       errors.activityText = 'Choose or describe the specific activity.';
     }
+    if (page === 'context' && !draft.workAreaText.trim()) {
+      errors.workAreaText = 'Enter the location, route or work area.';
+    }
     if (page === 'balance') {
       if (!treatment) errors.treatment = 'Choose how to update the tank balance.';
       else if (insufficient) errors.treatment = 'Insufficient stock. Choose “I’m not sure” to flag the tank for a balance check.';
@@ -507,9 +510,7 @@ export function MissingFuelEntryModal({ storage, fuelTypeLabel, purchases, asset
     return errors;
   }
 
-  const guide = useFuelGuidance(validateStep(step), step === 'balance' && insufficient,
-    step === 'context' ? { workAreaText: !draft.workAreaText.trim(), note: false } : undefined);
-  const skip = step === 'context' && !draft.note.trim() && !draft.workAreaText.trim();
+  const guide = useFuelGuidance(validateStep(step), step === 'balance' && insufficient);
 
   function advance() {
     if (!selectedAsset) { setStep('asset'); setError('Choose the asset that received the fuel.'); return; }
@@ -542,7 +543,7 @@ export function MissingFuelEntryModal({ storage, fuelTypeLabel, purchases, asset
         litres,
         assetFuelPercentAfter: parseNumber(draft.assetFuelPercentAfter),
         operatorName: draft.operatorNotApplicable ? 'N/A' : draft.operatorName,
-        workAreaText: draft.workAreaText,
+        workAreaText: draft.workAreaText.trim(),
         note: draft.note,
         activityText: draft.activityText,
         tankBalanceTreatment: treatment,
@@ -592,7 +593,7 @@ export function MissingFuelEntryModal({ storage, fuelTypeLabel, purchases, asset
         step={step}
         progress={<RecordingProgress index={stepIndex - 1} count={issueSteps.length - 1} />}
         question={step === 'usage' && metric === 'none' ? 'Who filled up?' : issueQuestions[step]}
-        subtitle={<>{selectedAsset?.title} · {storage.name}{step === 'context' && ' · Location and notes · Optional'}</>}
+        subtitle={<>{selectedAsset?.title} · {storage.name}</>}
         busy={isSaving}
         onClose={onExit}
         actions={<>
@@ -605,7 +606,7 @@ export function MissingFuelEntryModal({ storage, fuelTypeLabel, purchases, asset
           {step === 'balance' ? (
             <button type="button" className={`${styles.primaryButton} ${wizardStyles.primaryAction} ${guide.action}`} onClick={() => void saveEntry()}
               disabled={isSaving || insufficient}>{isSaving ? 'Saving...' : 'Save entry'}</button>
-          ) : <button type="button" className={`${styles.primaryButton} ${wizardStyles.primaryAction} ${skip ? '' : guide.action}`} onClick={advance}>{skip ? 'Skip' : 'Next'}</button>}
+          ) : <button type="button" className={`${styles.primaryButton} ${wizardStyles.primaryAction} ${guide.action}`} onClick={advance}>Next</button>}
         </>}
       >
         {error && <div className={styles.fuelSlipValidationNotice} role="alert">{error}</div>}

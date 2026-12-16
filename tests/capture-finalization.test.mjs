@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
+import loadTs from './helpers/load-ts.cjs';
 
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 
@@ -246,13 +247,51 @@ test('fuel capture N/A choices suppress hints and satisfy only their matching op
 
   assert.match(operationalValidation, /!captured\.operatorName && !captured\.operatorNotApplicable/);
   assert.match(operationalValidation, /!captured\.activityText && !captured\.activityNotApplicable/);
-  assert.doesNotMatch(operationalValidation, /CAPTURE_FUEL_WORK_AREA_REQUIRED/);
+  assert.match(operationalValidation, /if \(!captured\.workAreaText\) \{\s*throw new Error\('CAPTURE_FUEL_WORK_AREA_REQUIRED'\)/);
   assert.match(operationalValidation, /if \(captured\.usageNotApplicable\) return/);
   assert.ok(
     operationalValidation.indexOf('if (captured.usageNotApplicable) return')
       < operationalValidation.indexOf("asset.usageMetric === 'km'"),
   );
   assert.match(fuelOutput, /saveFuelSlipTransaction\(request\.ownerUserId, \{[\s\S]*?updateAssetUsage: false/);
+});
+
+test('fuel review checks the supplier and the asset work area before approval or posting', async () => {
+  const actor = { userId: 'admin' };
+  const request = {
+    id: '12345678-1234-4234-8234-123456789012', status: 'in_progress', requestType: 'fuel_slip',
+    assignedAdminUserId: actor.userId, submissionChannel: 'public_drop', events: [],
+    ownerUserId: 'owner', assetId: 'asset', candidatePayload: { workAreaText: 'Earlier location' },
+  };
+  const fuel = {
+    supplierName: 'Garage', documentDate: '2026-01-01', fuelType: 'Diesel', litres: 100, totalAmount: 2200,
+    assetFuelPercentBefore: 20, assetFuelPercentAfter: 80, usageNotApplicable: true,
+    operatorName: 'Operator', activityText: 'Harvesting', workAreaText: 'Field 2',
+  };
+  const transitions = [];
+  const api = loadTs('lib/capture-finalization.ts', {
+    './asset-register-uploads': {}, './capture-quarantine-storage': {}, './my-invoices': {},
+    './db': { getDb: () => ({ connect: async () => ({ query: async () => ({}), release() {} }) }) },
+    './fuel-ledger': { listFuelAssetsForUser: async () => [{ id: request.assetId }] },
+    './capture-requests': {
+      getCaptureRequestDetail: async () => request,
+      transitionCaptureRequest: async (_id, status) => { transitions.push(status); return request; },
+    },
+  });
+  const finalize = fields => {
+    request.capturedPayload = { ...fuel, ...fields };
+    return api.finalizeCaptureRequestForAdmin(request.id, actor);
+  };
+  await assert.rejects(finalize({ supplierName: '  ', supplier: 'Old garage' }), /CAPTURE_FUEL_SUPPLIER_REQUIRED/);
+  await assert.rejects(finalize({ workAreaText: '   ' }), /CAPTURE_FUEL_WORK_AREA_REQUIRED/);
+  await assert.rejects(finalize({ workAreaNotApplicable: true }), /CAPTURE_FUEL_WORK_AREA_REQUIRED/);
+  assert.deepEqual(transitions, []);
+  await finalize({});
+  request.assetId = null;
+  request.fuelStorageId = 'tank';
+  await assert.rejects(finalize({ supplierName: '' }), /CAPTURE_FUEL_SUPPLIER_REQUIRED/);
+  await finalize({ workAreaText: '' });
+  assert.deepEqual(transitions, ['awaiting_owner', 'awaiting_owner']);
 });
 
 test('explicitly blank reviewed fuel fields do not resurrect candidate hints', async () => {

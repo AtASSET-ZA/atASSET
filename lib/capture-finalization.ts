@@ -231,7 +231,7 @@ export function normalizeFuelCapturePayload(
   capturedPayload: Record<string, unknown>,
   candidatePayload: Record<string, unknown> = {},
 ): NormalizedFuelCapture {
-  const supplierName = firstText(capturedPayload, ['supplierName', 'supplier'], 180);
+  const supplierName = text(capturedPayload.supplierName ?? capturedPayload.supplier, 180);
   const documentDate = dateOnly(capturedPayload.documentDate ?? capturedPayload.invoiceDate);
   const fuelType = firstText(capturedPayload, ['fuelType'], 120);
   if (!supplierName) throw new Error('CAPTURE_FUEL_SUPPLIER_REQUIRED');
@@ -578,6 +578,9 @@ async function assertFuelOperationalFields(
   }
   if (!captured.activityText && !captured.activityNotApplicable) {
     throw new Error('CAPTURE_FUEL_ACTIVITY_REQUIRED');
+  }
+  if (!captured.workAreaText) {
+    throw new Error('CAPTURE_FUEL_WORK_AREA_REQUIRED');
   }
   const assets = await listFuelAssetsForUser(request.ownerUserId ?? '');
   const asset = assets.find((entry) => entry.id === request.assetId);

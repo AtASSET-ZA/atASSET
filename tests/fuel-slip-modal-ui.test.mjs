@@ -69,8 +69,8 @@ test('fuel entry and review surfaces share the canonical cost wizard shell', () 
   assert.match(storage, /styles\.fuelUsageGrid/);
   assert.match(storage, /<FuelSlipDetailIcon kind="operator"/);
   assert.match(storage, /<RecordingProgress/);
-  assert.match(manualModal, /FUEL_SLIP_PAGE_COPY\[fuelSlipFormPage\]/);
-  assert.match(reviewModal, /FUEL_SLIP_PAGE_COPY\[fuelSlipFormPage\]/);
+  assert.match(manualModal, /slipStepTitle/);
+  assert.match(reviewModal, /slipStepTitle/);
   assert.doesNotMatch(reviewModal, /Raw OCR and parser debug/);
 });
 
@@ -351,7 +351,7 @@ test('explicit N/A bypasses only usage validation, while missing and zero readin
   const source = sliceBetween(client, 'function hasFuelSlipPositiveNumber(', 'function getFuelSlipMissingFieldPage(');
   const context = { parseFuelSlipDecimal: numberExports.parseFuelSlipDecimal, levelErrors: recording.levelErrors };
   vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText, context);
-  const draft = { assetFuelPercentBefore: '0', assetFuelPercentAfter: '100', documentDate: '2026-10-25', fuelType: 'Diesel', litres: '25', totalAmount: '500', odometerReading: '', hourMeterReading: '', operatorName: 'Driver', activityText: 'Delivery', usageNotApplicable: false };
+  const draft = { supplierName: 'Depot', workAreaText: 'Field 3', assetFuelPercentBefore: '0', assetFuelPercentAfter: '100', documentDate: '2026-10-25', fuelType: 'Diesel', litres: '25', totalAmount: '500', odometerReading: '', hourMeterReading: '', operatorName: 'Driver', activityText: 'Delivery', usageNotApplicable: false };
   for (const metric of ['km', 'hours', 'both']) {
     assert.ok(context.getFuelSlipMissingFields(draft, 'asset', metric, true).length > 0);
     assert.equal(context.getFuelSlipMissingFields({ ...draft, usageNotApplicable: true }, 'asset', metric, true).length, 0);
@@ -382,7 +382,7 @@ test('reopening a fuel slip restores explicit N/A without inferring it from an e
 test('operator N/A is explicit, restored on edit and does not bypass activity validation', () => {
   const context = { parseFuelSlipDecimal: numberExports.parseFuelSlipDecimal, levelErrors: recording.levelErrors };
   vm.runInNewContext(ts.transpileModule(sliceBetween(client, 'function hasFuelSlipPositiveNumber(', 'function getFuelSlipMissingFieldPage('), { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText, context);
-  const draft = { assetFuelPercentBefore: '0', assetFuelPercentAfter: '100', documentDate: '2026-10-25', fuelType: 'Diesel', litres: '25', totalAmount: '500', usageNotApplicable: true, operatorName: '', activityText: '' };
+  const draft = { supplierName: 'Depot', workAreaText: 'Field 3', assetFuelPercentBefore: '0', assetFuelPercentAfter: '100', documentDate: '2026-10-25', fuelType: 'Diesel', litres: '25', totalAmount: '500', usageNotApplicable: true, operatorName: '', activityText: '' };
   assert.equal(context.getFuelSlipMissingFields(draft, 'asset', 'km', true).join(','), 'operatorName,activityText');
   assert.equal(context.getFuelSlipMissingFields({ ...draft, operatorNotApplicable: true }, 'asset', 'km', true).join(','), 'activityText');
   assert.equal(context.getFuelSlipMissingFields({ ...draft, operatorNotApplicable: true, activityText: 'Delivery' }, 'asset', 'km', true).length, 0);
@@ -429,10 +429,10 @@ test('fuel slip review shows each streamlined step once and keeps attachment gui
     compilerOptions: { target: ts.ScriptTarget.ES2020 },
   }).outputText);
   assert.match(reviewModal, /title="Review fuel slip"/);
-  assert.equal(reviewModal.match(/FUEL_SLIP_PAGE_COPY\[fuelSlipFormPage\]\.title/g)?.length, 1);
+  assert.equal(reviewModal.match(/slipStepTitle/g)?.length, 1);
   for (const step of ['details', 'extra', 'payment', 'context', 'attachment']) {
     assert.equal(steps[step].help, undefined);
-    assert.equal(steps[step].title.endsWith('· Optional'), ['payment', 'context', 'attachment'].includes(step));
+    assert.equal(steps[step].title.endsWith('· Optional'), ['payment', 'attachment'].includes(step));
   }
   const evidence = sliceBetween(client, 'function renderFuelSlipAttachment()', 'function renderFuelSlipConfirmation()');
   assert.match(evidence, /Up to 25 MB · No credits used/);
@@ -499,7 +499,7 @@ test('both percentages are required for asset fills only and invalid values retu
   const source = sliceBetween(client, 'function hasFuelSlipPositiveNumber(', 'function getFuelSlipMissingFieldPage(');
   const context = { parseFuelSlipDecimal: numberExports.parseFuelSlipDecimal, levelErrors: recording.levelErrors };
   vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText, context);
-  const draft = { documentDate: '2026-10-25', fuelType: 'Diesel', litres: '25', totalAmount: '500', operatorName: 'Driver', activityText: 'Delivery' };
+  const draft = { supplierName: 'Depot', workAreaText: 'Field 3', documentDate: '2026-10-25', fuelType: 'Diesel', litres: '25', totalAmount: '500', operatorName: 'Driver', activityText: 'Delivery' };
   const missing = (before, after, target = 'asset') => Array.from(context.getFuelSlipMissingFields(
     { ...draft, assetFuelPercentBefore: before, assetFuelPercentAfter: after }, target, 'none', true));
   assert.deepEqual(missing('', ''), ['assetFuelPercentBefore', 'assetFuelPercentAfter']);
@@ -619,6 +619,11 @@ test('past use requires an explicit balance decision and accepts zero meter read
   assert.deepEqual(fields('usage'), ['operatorName']);
   context.draft = { usageMetric: 'none', operatorNotApplicable: true, usageReading: '' };
   assert.deepEqual(fields('usage'), []);
+  context.draft.workAreaText = '   ';
+  context.draft.note = 'Notes cannot replace the location';
+  assert.deepEqual(fields('context'), ['workAreaText']);
+  context.draft.workAreaText = 'Field 3';
+  assert.deepEqual(fields('context'), []);
   assert.deepEqual(fields('balance'), ['treatment']);
   context.treatment = 'not_yet_reflected';
   context.insufficient = true;
@@ -683,11 +688,15 @@ test('guidance moves from the first missing field to the action and clears error
   assert.equal(guide({ pin: missing.pin }).field('pin').className, 'next');
 
   const purchase = { supplierName: true, documentDate: true, litres: true };
-  const blank = guide(missing, false, purchase);
+  const required = { supplierName: 'Enter a supplier.', documentDate: 'Enter a date.' };
+  const blank = guide(required, false, purchase);
   assert.equal(blank.field('supplierName').className, 'next');
   assert.equal(blank.field('litres').className, undefined);
   blank.field('supplierName').onBlurCapture();
-  assert.equal(guide(missing, false, purchase).field('documentDate').className, 'next');
+  assert.equal(guide(required, false, purchase).field('supplierName').className, 'next');
+  assert.equal(guide(required, false, purchase).validate(), false);
+  assert.equal(guide(required, false, purchase).field('supplierName').className, 'invalid pulse');
+  assert.equal(guide({ documentDate: required.documentDate }, false, purchase).field('documentDate').className, 'invalid pulse');
   guide({}).reset();
   const amount = guide({ totalAmount: 'Enter a price or total.' }, false, { pricePerLitre: true, totalAmount: true });
   assert.equal(amount.field('pricePerLitre').className, 'next');
@@ -695,15 +704,18 @@ test('guidance moves from the first missing field to the action and clears error
   assert.equal(guide({}).action, '');
   pending();
   assert.equal(guide({}).action, 'next');
-  assert.equal(guide({}, false, { supplierName: true }).validate(), true, 'prompts do not make optional fields mandatory');
+  assert.equal(guide({}, false, { paymentMethod: true }).validate(), true, 'prompts do not make optional fields mandatory');
 
-  const contextFields = { workAreaText: true, note: false };
-  const note = guide({}, false, contextFields).field('note');
+  const areaError = { workAreaText: 'Enter a work area.' };
+  const note = guide(areaError).field('note');
   note.onFocusCapture();
   note.onInput({ currentTarget: { matches: () => true } });
-  assert.equal(guide({}, false, contextFields).action, '');
+  assert.equal(guide(areaError).action, '');
   pending();
-  assert.equal(guide({}, false, contextFields).action, 'next', 'typing notes skips previous optional prompts');
+  assert.equal(guide(areaError).action, '');
+  assert.equal(guide(areaError).field('workAreaText').className, 'next');
+  assert.equal(guide(areaError).validate(), false);
+  assert.equal(focused, '[data-fuel-control="entry-workAreaText"]');
   guide({}).reset();
 
   const choice = guide({ treatment: 'Choose a balance action.' });
@@ -737,5 +749,36 @@ test('fuel guidance is attached to the next input and never to whole pickers or 
   assert.match(client, /browseProps=\{slipGuide.field\('file'\)\}/);
   assert.match(client, /optionalPageEmpty .*\? '' : slipGuide.action/);
   assert.doesNotMatch(client + storage, /(?:choicesClassName|listClassName|nextClassName)=\{fuelNext|Grid\} .*fuelNext|assetList\} .*fuelNext/);
-  assert.match(storage, /skip \? '' : guide.action/);
+  assert.doesNotMatch(storage, /Location and notes · Optional|>Skip<|'Skip'/);
+  assert.match(client, /fuelSlipFormPage === 'context' \? isTankPurchase && !fuelSlipDraft.note.trim/);
+});
+
+test('every purchase requires a supplier and an asset fill also requires a work area, including during review', () => {
+  const source = sliceBetween(client, 'function hasFuelSlipPositiveNumber(', 'function getFuelSlipMissingFieldPage(');
+  const context = { parseFuelSlipDecimal: numberExports.parseFuelSlipDecimal, levelErrors: recording.levelErrors };
+  vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText, context);
+  const draft = {
+    supplierName: '  ', workAreaText: '  ', note: 'A note', documentDate: '2026-12-16',
+    fuelType: 'Diesel', litres: '20', totalAmount: '420', usageNotApplicable: true,
+    assetFuelPercentBefore: '20', assetFuelPercentAfter: '75', operatorNotApplicable: true, activityText: 'Delivery',
+  };
+  const missing = (target, values = {}) => Array.from(context.getFuelSlipMissingFields({ ...draft, ...values }, target, 'km', true));
+  assert.deepEqual(missing('asset'), ['supplierName', 'workAreaText']);
+  assert.deepEqual(missing('asset', { supplierName: 'Garage' }), ['workAreaText']);
+  assert.deepEqual(missing('asset', { workAreaText: 'Route 62' }), ['supplierName']);
+  assert.deepEqual(missing('asset', { supplierName: 'Garage', workAreaText: 'Route 62' }), []);
+  assert.deepEqual(missing('storage_tank'), ['supplierName']);
+  assert.deepEqual(missing('storage_tank', { supplierName: 'Garage' }), []);
+  assert.equal(stepExports.pageForField('supplierName'), 'details');
+  assert.equal(stepExports.pageForField('workAreaText'), 'context');
+  assert.match(client, /slipGuide.hint\('supplierName'\)/);
+  assert.match(read('app/fuel/recording-fields.tsx'), /guide.hint\('workAreaText'\)/);
+});
+
+test('fuel cues persist until the next action, with a steady outline for reduced motion', () => {
+  const css = read('components/FuelGuidance.module.css');
+  assert.match(css, /prefers-reduced-motion: no-preference/);
+  assert.match(css, /\.next:not\(:disabled\) \{ animation: fuelCue [^;]+ infinite;/);
+  assert.match(css, /\.invalid\.attention \{ animation: fuelCue [^;]+ infinite;/);
+  assert.doesNotMatch(css, /transform:|opacity:/);
 });

@@ -201,12 +201,12 @@ test('fuel-slip operational N/A choices are structured, nullable and migration-b
   assert.match(ledger, /slip\.operatorNotApplicable \? 'N\/A'/);
 });
 
-test('fuel-slip posting requires operational details but permits an unrecorded work area', () => {
+test('asset fuel-slip posting requires operational details and a recorded work area', () => {
   const saveFuelSlip = ledger.slice(ledger.indexOf('export async function saveFuelSlipTransaction'));
   assert.match(saveFuelSlip, /if \(usageNotApplicable\) \{\s+usageMetric = 'none';\s+usageReading = null;\s+usageComplete = true;/);
   assert.match(saveFuelSlip, /if \(!operatorName && !operatorNotApplicable\) postingMissingReasons\.push/);
   assert.match(saveFuelSlip, /if \(!activityText && !activityNotApplicable\) postingMissingReasons\.push/);
-  assert.doesNotMatch(saveFuelSlip, /if \(!workAreaText && !workAreaNotApplicable\) postingMissingReasons\.push/);
+  assert.match(saveFuelSlip, /if \(!workAreaText\) postingMissingReasons\.push/);
 });
 
 test('fuel-slip usage updates are explicit, monotonic and stale valuation only after an advance', () => {
@@ -346,11 +346,77 @@ test('reconciliation requires a time and rejects future measurements before savi
   assert.deepEqual(issues('2026-12-17', '00:00'), ['measurementDate']);
 });
 
-const fuelApi = loadTs('lib/fuel-ledger.ts', {
-  './db': { getDb: () => ({ query: async () => ({ rows: [] }), connect: async () => { throw Error('Reached transaction'); } }) },
-  './asset-history-schema': { installAssetHistoryTriggers: async () => {} },
-  './scan-pin': { hashScanPin: async () => 'test-pin' },
-  './account-profile': {}, './asset-register-uploads': {}, './owner-app-access': {},
+function loadFuelApi(connect) {
+  return loadTs('lib/fuel-ledger.ts', {
+    './db': { getDb: () => ({ query: async () => ({ rows: [] }), connect }) },
+    './asset-history-schema': { installAssetHistoryTriggers: async () => {} },
+    './scan-pin': { hashScanPin: async () => 'test-pin' },
+    './asset-register-uploads': { buildAssetRegisterUploadUrl: id => id ? '/uploads/' + id : '' },
+    './account-profile': {}, './owner-app-access': {},
+  });
+}
+const fuelApi = loadFuelApi(async () => { throw Error('Reached transaction'); });
+
+const purchase = { fuelType: 'Diesel', litres: 10, totalAmount: 220, documentDate: '2026-01-01' };
+const tankSlip = { ...purchase, targetType: 'storage_tank', storageId: 'tank' };
+const assetSlip = {
+  ...purchase, targetType: 'asset', assetId: 'asset', assetFuelPercentBefore: 25, assetFuelPercentAfter: 50,
+  usageNotApplicable: true, operatorName: 'Operator', activityText: 'Moving feed',
+};
+
+test('slips require supplier on both targets and work area on assets before reserving a transaction', async () => {
+  const save = input => fuelApi.saveFuelSlipTransaction('owner', input);
+  for (const slip of [assetSlip, tankSlip]) {
+    for (const supplierName of [undefined, '', '  \t ']) {
+      await assert.rejects(save({ ...slip, supplierName }), { name: 'FuelFieldError', field: 'supplierName' });
+    }
+  }
+  const asset = { ...assetSlip, supplierName: 'Yard Garage', locationText: 'GPS 1, 2', note: 'North field' };
+  for (const workAreaText of [undefined, '', '   ', '\n']) {
+    await assert.rejects(save({ ...asset, workAreaText }), { name: 'FuelFieldError', field: 'workAreaText' });
+  }
+  await assert.rejects(save({ ...asset, workAreaText: 'North field', workAreaNotApplicable: true }), { field: 'workAreaText' });
+  const draft = { ...asset, mode: 'automatic', uploadId: 'photo', reviewRequired: true };
+  await assert.rejects(save({ ...draft, id: 'editing' }), { field: 'workAreaText' });
+  await assert.rejects(save({ ...draft, captureRequestId: '99999999-9999-4999-8999-999999999999' }), { field: 'workAreaText' });
+  await assert.rejects(save({ ...draft, id: 'editing', workAreaText: 'North field' }), /Reached transaction/);
+  await assert.rejects(save({ ...tankSlip, supplierName: 'Yard Garage' }), /Reached transaction/);
+});
+
+test('incomplete automatic and offline drafts cannot post stock, usage or costs', async () => {
+  const api = loadFuelApi(async () => ({
+    release() {},
+    async query(sql, values) {
+      assert.doesNotMatch(sql, /update public\.(fuel_storage_units|asset_register_items)|insert into public\.(fuel_storage_events|asset_invoices)/i);
+      if (sql.includes('from public.fuel_storage_units')) return { rows: [{ id: 'tank', current_litres: 100 }] };
+      if (sql.includes('from public.asset_register_items')) return { rows: [{ id: 'asset', kind: 'vehicle', family_is_propelled: true }] };
+      if (sql.includes('insert into public.fuel_slips')) {
+        assert.equal(values[37], 'needs_review');
+        assert.equal(values[39], true);
+        return { rows: [{ id: 'draft' }] };
+      }
+      if (sql.includes('from public.fuel_slips fs')) return { rows: [{ id: 'draft', review_required: true }] };
+      return { rows: [] };
+    },
+  }));
+  for (const input of [
+    { ...tankSlip, mode: 'automatic', uploadId: 'photo', extractionStatus: 'needs_review' },
+    { ...assetSlip, supplierName: 'Depot', mode: 'automatic', uploadId: 'photo', reviewRequired: true },
+    { ...assetSlip, supplierName: 'Depot', offlineEventId: 'a'.repeat(64) },
+  ]) {
+    const result = await api.saveFuelSlipTransaction('owner', input);
+    assert.equal(result.pendingReview, true);
+    assert.equal(result.event, null);
+  }
+});
+
+test('recording past fuel use needs its own work area even when a tank or note is known', async () => {
+  const issue = {
+    ...assetSlip, userId: 'owner', storageId: 'tank', usageMetric: 'none', issueDate: '2020-01-01',
+    tankBalanceTreatment: 'not_sure', note: 'North field', idempotencyKey: 'test-issue',
+  };
+  await assert.rejects(fuelApi.recordMissingFuelAssetIssue({ ...issue, workAreaText: '   ' }), { field: 'workAreaText' });
+  await assert.rejects(fuelApi.recordMissingFuelAssetIssue({ ...issue, workAreaText: 'North field' }), /Reached transaction/);
 });
 
 test('tank create and update reject a reorder level higher than capacity, permitting equality and unknown capacity', async () => {

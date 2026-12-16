@@ -78,7 +78,7 @@ const FUEL_SLIP_PAGE_COPY: Record<FuelSlipFormPage, { title: string; question: s
   extra: { title: 'Usage and operator', question: 'Who filled up and what was the reading?' },
   activity: { title: 'Activity', question: 'What was the fuel used for?' },
   payment: { title: 'Payment details · Optional', question: 'Do you have slip or payment details to add?' },
-  context: { title: 'Location and notes · Optional', question: 'Where was the fuel used?' },
+  context: { title: 'Location and notes', question: 'Where was the fuel used?' },
   attachment: { title: 'Supporting slip · Optional', question: 'Would you like to attach a fuel slip?' },
   confirm: { title: 'Purchase summary', question: 'Is everything correct?' },
 };
@@ -309,6 +309,7 @@ type FuelSlipDraft = {
 };
 
 type FuelSlipMissingFieldKey =
+  | 'supplierName'
   | 'assetFuelPercentBefore'
   | 'assetFuelPercentAfter'
   | 'documentDate'
@@ -570,6 +571,7 @@ function getFuelSlipMissingFields(
 ): FuelSlipMissingFieldKey[] {
   const missing: FuelSlipMissingFieldKey[] = [];
 
+  if (!draft.supplierName.trim()) missing.push('supplierName');
   if (!draft.documentDate.trim()) missing.push('documentDate');
   if (!draft.fuelType.trim()) missing.push('fuelType');
   if (!hasFuelSlipPositiveNumber(draft.litres, 3)) missing.push('litres');
@@ -594,6 +596,7 @@ function getFuelSlipMissingFields(
 
     if (!draft.operatorNotApplicable && !draft.operatorName.trim()) missing.push('operatorName');
     if (!draft.activityText.trim()) missing.push('activityText');
+    if (!draft.workAreaText.trim()) missing.push('workAreaText');
   }
 
   return missing;
@@ -601,7 +604,7 @@ function getFuelSlipMissingFields(
 
 function getFuelSlipMissingFieldPage(field: FuelSlipMissingFieldKey): FuelSlipFormPage {
   if (field === 'assetFuelPercentBefore' || field === 'assetFuelPercentAfter') return 'levels';
-  return field === 'documentDate' || field === 'fuelType' || field === 'litres' || field === 'totalAmount'
+  return field === 'supplierName' || field === 'documentDate' || field === 'fuelType' || field === 'litres' || field === 'totalAmount'
     ? 'details'
     : field === 'activityText' ? 'activity' : field === 'workAreaText' ? 'context' : 'extra';
 }
@@ -2062,13 +2065,15 @@ export default function FuelClient({
   const slipHeading = fuelSlipFormPage === 'payment' && !showPaymentChoice ? 'What are the slip or payment details?'
     : fuelSlipFormPage === 'attachment' && (fuelSlipDraft.documentFileUrl || fuelSlipDraft.originalFilename) ? 'Is this the correct fuel slip?'
     : fuelSlipFormPage === 'extra' && isTankPurchase ? 'Who filled the storage tank?'
-    : fuelSlipFormPage === 'context' && isTankPurchase ? 'Where was the fuel delivered?'
+    : fuelSlipFormPage === 'context' && isTankPurchase ? 'Any notes about this delivery?'
     : fuelSlipFormPage === 'extra' && !showFuelSlipOdometer && !showFuelSlipHours ? 'Who filled up?'
     : FUEL_SLIP_PAGE_COPY[fuelSlipFormPage].question;
   const slipProgress = <RecordingProgress index={slipPages.indexOf(fuelSlipFormPage)} count={slipPages.length} />;
+  const slipStepTitle = fuelSlipFormPage === 'context' && isTankPurchase
+    ? 'Delivery notes · Optional' : FUEL_SLIP_PAGE_COPY[fuelSlipFormPage].title;
   const optionalPageEmpty = fuelSlipFormPage === 'payment'
     ? !hasPaymentDetails
-    : fuelSlipFormPage === 'context' ? !fuelSlipDraft.workAreaText && !fuelSlipDraft.note
+    : fuelSlipFormPage === 'context' ? isTankPurchase && !fuelSlipDraft.note.trim()
     : fuelSlipFormPage === 'attachment' && !fuelSlipDraft.documentFileUrl && !fuelSlipDraft.originalFilename;
   const fuelSlipSearchTerm = fuelSlipPickerSearch.trim().toLowerCase();
   const filteredFuelSlipAssets = useMemo(
@@ -2101,6 +2106,7 @@ export default function FuelClient({
   } else {
     const eitherReading = selectedFuelSlipUsageMetric === 'both';
     const messages: FuelErrors = {
+      supplierName: 'Enter the supplier or garage name.',
       documentDate: 'Enter a valid slip date.',
       fuelType: 'Choose a fuel type.',
       litres: 'Enter more than 0 litres.',
@@ -2109,6 +2115,7 @@ export default function FuelClient({
       hourMeterReading: eitherReading ? 'Enter km or hours, or select N/A.' : 'Enter the hours or select N/A.',
       operatorName: 'Enter a name or select N/A.',
       activityText: 'Choose an activity or enter one manually.',
+      workAreaText: 'Enter the location, route or work area.',
     };
     for (const field of fuelSlipMissingFields) {
       if (getFuelSlipMissingFieldPage(field) === fuelSlipFormPage) slipErrors[field] = messages[field];
@@ -2131,9 +2138,6 @@ export default function FuelClient({
       for (const key of ['cardLast4', 'slipNumber', 'transactionNumber', 'documentTime', 'paymentMethod', 'cardType'] as const) {
         prompts[key] = !fuelSlipDraft[key].trim();
       }
-    } else if (fuelSlipFormPage === 'context') {
-      if (!isTankPurchase) prompts.workAreaText = !fuelSlipDraft.workAreaText.trim();
-      prompts.note = false;
     }
   }
   const slipGuide = useFuelGuidance(slipErrors, fuelSlipFlow === 'review' &&
@@ -3195,7 +3199,7 @@ export default function FuelClient({
         originalFilename: fuelSlipDraft.originalFilename || null,
         contentType: fuelSlipDraft.contentType || null,
         byteSize: fuelSlipDraft.byteSize,
-        supplierName: fuelSlipDraft.supplierName,
+        supplierName: fuelSlipDraft.supplierName.trim(),
         supplierVatNumber: fuelSlipDraft.supplierVatNumber,
         slipNumber: fuelSlipDraft.slipNumber,
         transactionNumber: fuelSlipDraft.transactionNumber,
@@ -3221,7 +3225,7 @@ export default function FuelClient({
         operatorNotApplicable: fuelSlipDraft.operatorNotApplicable,
         operatorName: fuelSlipDraft.operatorNotApplicable ? null : fuelSlipDraft.operatorName,
         activityText: fuelSlipDraft.activityText,
-        workAreaText: fuelSlipDraft.workAreaText,
+        workAreaText: fuelSlipDraft.workAreaText.trim(),
         note: fuelSlipDraft.note,
         assetFuelPercentBefore: fuelPercent(fuelSlipDraft.assetFuelPercentBefore),
         assetFuelPercentAfter: fuelPercent(fuelSlipDraft.assetFuelPercentAfter),
@@ -3293,9 +3297,10 @@ export default function FuelClient({
       setFuelSlipReturnToManager(false);
       setModalMode('fuel-slip-manager');
     } catch (error) {
-      if (error instanceof Error && 'field' in error && error.field === 'litres') {
-        setFuelSlipFormPage('details');
-        slipGuide.reject('litres', error.message);
+      if (error instanceof Error && 'field' in error &&
+        (error.field === 'litres' || error.field === 'supplierName' || error.field === 'workAreaText')) {
+        setFuelSlipFormPage(getFuelSlipMissingFieldPage(error.field));
+        slipGuide.reject(error.field, error.message);
       } else {
         setNotice({ tone: 'error', message: error instanceof Error ? error.message : 'Failed to save fuel slip.' });
       }
@@ -3620,7 +3625,8 @@ export default function FuelClient({
         <div className={styles.formGrid}>
           <label>
             <span className={styles.fuelEntryLabel}>Supplier / garage</span>
-            <span className={styles.fuelEntryInput}><FuelSlipDetailIcon kind="supplier" /><input {...slipGuide.field('supplierName')} value={fuelSlipDraft.supplierName} onChange={(event) => setFuelSlipField('supplierName', event.target.value)} placeholder="Supplier name" /></span>
+            <span className={styles.fuelEntryInput}><FuelSlipDetailIcon kind="supplier" /><input {...slipGuide.field('supplierName')} required maxLength={180} data-fuel-slip-field="supplierName" value={fuelSlipDraft.supplierName} onChange={(event) => setFuelSlipField('supplierName', event.target.value)} placeholder="Supplier name" /></span>
+            {slipGuide.hint('supplierName')}
           </label>
           <label>
             <span className={styles.fuelEntryLabel}>Slip date</span>
@@ -3674,7 +3680,7 @@ export default function FuelClient({
             <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M4 12h16m-7-7 7 7-7 7" />
             </svg>
-            <span><strong>No, skip this step</strong>Continue to location and notes</span>
+            <span><strong>No, skip this step</strong>Continue to {isTankPurchase ? 'delivery notes' : 'location and notes'}</span>
           </button>
         </div>
       );
@@ -4914,7 +4920,7 @@ export default function FuelClient({
           step={fuelSlipFormPage}
           progress={slipProgress}
           question={slipHeading}
-          subtitle={fuelSlipFormPage === 'confirm' || fuelSlipFormPage === 'activity' ? selectedFuelSlipTargetName : <>{selectedFuelSlipTargetName} · {FUEL_SLIP_PAGE_COPY[fuelSlipFormPage].title}</>}
+          subtitle={fuelSlipFormPage === 'confirm' || fuelSlipFormPage === 'activity' ? selectedFuelSlipTargetName : <>{selectedFuelSlipTargetName} · {slipStepTitle}</>}
           busy={isSaving || isUploadingFuelEvidence}
           onClose={exitFuelFlow}
           onSubmit={preventFuelSlipImplicitSubmit}
@@ -4939,7 +4945,7 @@ export default function FuelClient({
           step={fuelSlipFormPage}
           progress={slipProgress}
           question={slipHeading}
-          subtitle={fuelSlipFormPage === 'confirm' || fuelSlipFormPage === 'activity' ? selectedFuelSlipTargetName : FUEL_SLIP_PAGE_COPY[fuelSlipFormPage].title}
+          subtitle={fuelSlipFormPage === 'confirm' || fuelSlipFormPage === 'activity' ? selectedFuelSlipTargetName : slipStepTitle}
           busy={isSaving || isUploadingFuelEvidence}
           onClose={exitFuelFlow}
           onSubmit={preventFuelSlipImplicitSubmit}

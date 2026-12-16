@@ -3,6 +3,7 @@ import AppAssetChoice from '../../../../../components/AppAssetChoice';
 import { fuelGaugeError } from '../../../../../lib/fuel-gauge';
 import { DEFAULT_FUEL_WORK_CHOICES, type FuelWorkChoice } from '../../../../../lib/fuel-work-choice-options';
 import FuelWorkField from '../../../../../components/FuelWorkField';
+import { useFuelGuidance, type FuelErrors } from '../../../../../components/FuelGuidance';
 import DateInput from '../../../../../components/DateInput';
 import { useCallback, useEffect, useMemo, useState, type ChangeEvent } from 'react';
 import FuelLocationModal, { type FuelLocationCoordinates } from '../../../../../components/FuelLocationModal';
@@ -45,6 +46,7 @@ type UploadResponse = {
 };
 type SaveResponse = {
     ok?: boolean;
+    field?: string;
     pendingReview?: boolean;
     message?: string;
     error?: string;
@@ -75,6 +77,13 @@ function numberValue(value: string): number | null {
         return null;
     const parsed = Number(value);
     return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
+}
+function stationErrors(stationName: string, workAreaText: string, activityText: string): FuelErrors {
+    const errors: FuelErrors = {};
+    if (stationName.trim().length < 2) errors.supplierName = 'Enter the supplier or garage name.';
+    if (!workAreaText.trim()) errors.workAreaText = 'Enter the location, route or work area.';
+    if (activityText.trim().length < 2) errors.activityText = 'Describe the work this fuel is for.';
+    return errors;
 }
 function assetName(asset: FuelAsset): string {
     return asset.title || [asset.brandName, asset.modelName].filter(Boolean).join(' ') || 'Saved asset';
@@ -132,10 +141,12 @@ export default function PetrolStationFuelClient({ operatorName, }: PetrolStation
     const [litres, setLitres] = useState('');
     const [totalAmount, setTotalAmount] = useState('');
     const [stationName, setStationName] = useState('');
+    const [workAreaText, setWorkAreaText] = useState('');
     const [slipNumber, setSlipNumber] = useState('');
     const [documentDate, setDocumentDate] = useState(todayDate);
     const [workChoices, setWorkChoices] = useState(DEFAULT_FUEL_WORK_CHOICES);
     const [activityText, setActivityText] = useState('');
+    const stationGuide = useFuelGuidance(stationErrors(stationName, workAreaText, activityText));
     const [note, setNote] = useState('');
     const [receipt, setReceipt] = useState<File | null>(null);
     const [receiptPreview, setReceiptPreview] = useState('');
@@ -251,15 +262,10 @@ export default function PetrolStationFuelClient({ operatorName, }: PetrolStation
             return fuelGaugeError(fuelBefore);
         if (step === 'after')
             return fuelGaugeError(fuelBefore, fuelAfter);
-        if (step === 'activity') {
-            if (stationName.trim().length < 2)
-                return 'Enter the petrol station name.';
-            if (activityText.trim().length < 2)
-                return 'Describe the work this fuel is for.';
-        }
         return '';
     }
     function nextStep() {
+        if (step === 'activity' && !stationGuide.validate()) return;
         const error = validateStep();
         if (error) {
             setNotice(error);
@@ -270,6 +276,7 @@ export default function PetrolStationFuelClient({ operatorName, }: PetrolStation
         window.scrollTo({ top: 0, behavior: 'smooth' });
     }
     function previousStep() {
+        stationGuide.reset();
         setNotice('');
         setStep(STEPS[Math.max(stepIndex - 1, 0)]);
         window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -281,6 +288,11 @@ export default function PetrolStationFuelClient({ operatorName, }: PetrolStation
         event.target.value = '';
     }
     async function saveFuelCost() {
+        if (!stationGuide.validate()) {
+            setStep('activity');
+            setNotice('');
+            return;
+        }
         const validationError = validateStep() || fuelGaugeError(fuelBefore, fuelAfter);
         if (validationError) {
             setNotice(validationError);
@@ -342,9 +354,7 @@ export default function PetrolStationFuelClient({ operatorName, }: PetrolStation
                     hourMeterReading: unit === 'hours' ? reading : null,
                     operatorName: operatorName.trim() || ('Owner'),
                     activityText: activityText.trim(),
-                    // The station is the supplier, not the asset's work area.
-                    // Any job location can be included in the activity without another step.
-                    workAreaText: '',
+                    workAreaText: workAreaText.trim(),
                     note: note.trim(),
                     assetFuelPercentBefore: Number(clampFuel(fuelBefore)),
                     assetFuelPercentAfter: Number(clampFuel(fuelAfter)),
@@ -361,6 +371,11 @@ export default function PetrolStationFuelClient({ operatorName, }: PetrolStation
             const response = await fetch('/api/fuel/slips', saveOptions);
             const payload = (await response.json().catch(() => null)) as SaveResponse | null;
             if (!response.ok || !payload?.ok || payload.pendingReview) {
+                if (payload?.error && (payload.field === 'supplierName' || payload.field === 'workAreaText')) {
+                    setStep('activity');
+                    stationGuide.reject(payload.field, payload.error);
+                    return;
+                }
                 throw new Error(payload?.error || payload?.message || 'The fuel cost could not be saved.');
             }
             setIsDone(true);
@@ -385,6 +400,7 @@ export default function PetrolStationFuelClient({ operatorName, }: PetrolStation
         setLitres('');
         setTotalAmount('');
         setStationName('');
+        setWorkAreaText('');
         setSlipNumber('');
         setDocumentDate(todayDate());
         setActivityText('');
@@ -457,10 +473,23 @@ export default function PetrolStationFuelClient({ operatorName, }: PetrolStation
             return renderSlider(fuelAfter, setFuelAfter);
         if (step === 'activity') {
             return (<div className={styles.formGrid}>
-          <label className={styles.field}><span>Petrol station</span><input value={stationName} onChange={(event) => setStationName(event.target.value)} placeholder="Example: Engen George"/></label>
-          <label className={styles.field}><span>Slip number (optional)</span><input value={slipNumber} onChange={(event) => setSlipNumber(event.target.value)} placeholder="Receipt or transaction number"/></label>
-          <div className={styles.field}><span>What work is this fuel for?</span><FuelWorkField asset={selectedAsset} value={activityText} onChange={setActivityText} choices={undefined}/></div>
-          <label className={styles.field}><span>Note (optional)</span><textarea rows={3} value={note} onChange={(event) => setNote(event.target.value)} placeholder="Add a short note"/></label>
+          <label className={styles.field}>
+            <span>Supplier / garage</span>
+            <input {...stationGuide.field('supplierName')} required maxLength={180} value={stationName} onChange={(event) => setStationName(event.target.value)} placeholder="Engen George"/>
+            {stationGuide.hint('supplierName')}
+          </label>
+          <label className={styles.field}>
+            <span>Location / route / work area</span>
+            <input {...stationGuide.field('workAreaText')} required maxLength={180} value={workAreaText} onChange={(event) => setWorkAreaText(event.target.value)} placeholder="George to Mossel Bay"/>
+            {stationGuide.hint('workAreaText')}
+          </label>
+          <div className={styles.field}>
+            <span>What work is this fuel for?</span>
+            <FuelWorkField asset={selectedAsset} value={activityText} onChange={setActivityText} guidance={stationGuide}/>
+            {stationGuide.hint('activityText')}
+          </div>
+          <label className={styles.field}><span>Slip number (optional)</span><input {...stationGuide.field('slipNumber')} value={slipNumber} onChange={(event) => setSlipNumber(event.target.value)} placeholder="Receipt or transaction number"/></label>
+          <label className={styles.field}><span>Note (optional)</span><textarea {...stationGuide.field('note')} rows={3} value={note} onChange={(event) => setNote(event.target.value)} placeholder="Add a short note"/></label>
         </div>);
         }
         return (<div className={styles.receiptBlock}>
@@ -508,7 +537,7 @@ export default function PetrolStationFuelClient({ operatorName, }: PetrolStation
             {step === 'fuel' ? 'Choose the fuel added to the asset.' : null}
             {step === 'amount' ? 'Record the litres and amount paid.' : null}
             {step === 'after' ? 'Set the fuel gauge after filling.' : null}
-            {step === 'activity' ? 'Add the station and describe the work.' : null}
+            {step === 'activity' ? 'Enter the supplier and where the fuel will be used.' : null}
             {step === 'slip' ? 'Take a photo so the cost keeps its proof.' : null}
           </p>
         </div>
@@ -521,7 +550,7 @@ export default function PetrolStationFuelClient({ operatorName, }: PetrolStation
             <button type="button" className={styles.secondaryButton} onClick={previousStep} disabled={isSaving}>Back</button>
             {step === 'slip' ? (<button type="button" className={styles.primaryButton} data-keyboard-action onClick={() => void saveFuelCost()} disabled={isSaving}>
                 {isSaving ? 'Saving…' : 'Save fuel cost'}
-              </button>) : (<button type="button" className={styles.primaryButton} data-keyboard-action onClick={nextStep}>Continue</button>)}
+              </button>) : (<button type="button" className={`${styles.primaryButton} ${step === 'activity' ? stationGuide.action : ''}`} data-keyboard-action onClick={nextStep}>Continue</button>)}
           </div>) : null}
       </section>
     </section>);

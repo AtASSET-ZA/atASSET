@@ -245,9 +245,10 @@ export default function FuelWorkField({ value, onChange, choices: provided, asse
     </div>;
   }
 
+  const activityControl = guidance?.field('activityText');
   return <div className={`${styles.field} ${dropdown ? styles.dropdownField : ''}`}>
     {!dropdown || manual ? <>
-    <input aria-label="Work activity" aria-describedby={hintId} aria-invalid={invalid} data-fuel-slip-field="activityText" value={value} maxLength={120} onChange={event => onChange(event.target.value)} placeholder="Choose saved work or describe the job" autoFocus={autoFocus || (dropdown && manual)} />
+    <input {...activityControl} aria-label="Work activity" aria-describedby={activityControl?.['aria-describedby'] ?? hintId} aria-invalid={invalid ?? activityControl?.['aria-invalid']} data-fuel-slip-field="activityText" value={value} maxLength={120} onChange={event => onChange(event.target.value)} placeholder="Choose saved work or describe the job" autoFocus={autoFocus || (dropdown && manual)} />
     <p id={hintId} className={styles.hint}>Describe the work, for example: {examples}. Add the job or destination if useful.</p>
     </> : null}
     <details hidden={(compact && manual)} ref={chooserRef} className={styles.choices} onKeyDown={event => { if (event.key === 'Escape' && chooserRef.current?.open) { event.stopPropagation(); if (inlineEdit) { cancelRename(); return; } if (actionsFor) { setActionsFor(null); return; } chooserRef.current.open = false; summaryRef.current?.focus(); } }}>

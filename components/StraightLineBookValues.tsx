@@ -1,6 +1,6 @@
 'use client';
 
-import {forwardRef, useEffect, useImperativeHandle, useState} from 'react';
+import {Fragment, forwardRef, useEffect, useImperativeHandle, useState} from 'react';
 import {bookFields, type Answers} from '../lib/register-paperwork';
 import {accountingMoneyBasis} from '../lib/accounting-paperwork';
 import {bookEstimate} from '../lib/straight-line-estimate';
@@ -99,10 +99,13 @@ export default forwardRef<BookValueEditor,Props>(function StraightLineBookValues
   }
 
   return <>
+    <template data-question="bookDate"/>
     <div className={ui.field}><span>Reporting date</span>
       <DateInput aria-label="Reporting date" value={day} onValueChange={selectDate}/>
     </div>
-    {amountFields.map(field=><PaperworkMoneyField key={field.key} field={field} answers={values} change={change} disabled={blocked}/>)}
+    {amountFields.map(field=><Fragment key={field.key}><template data-question={field.key}/>
+      <PaperworkMoneyField field={field} answers={values} change={change} disabled={blocked}/>
+    </Fragment>)}
     {otherDates.length>0 && <div className={ui.sectionHelp+' '+ui.wide+' '+ui.draftDates} role="status">
       Saving keeps only the selected date. Return to unsaved figures
       {otherDates.map(date=><button key={date} type="button" className={ui.textAction}

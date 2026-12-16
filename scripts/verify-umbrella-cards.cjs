@@ -13,13 +13,13 @@ const user = { id:'canvas-fixture', name:'Canvas Test Owner', email:'canvas@exam
 const profile = { userId:user.id,name:user.name,displayName:user.name,email:user.email,accountType:'owner',accountSubtype:'',logoUrl:'',extraPhotoUrls:[],businessName:'Test farm',phone:'',province:'Gauteng',townCity:'Test town',addressLine1:'',addressLine2:'',websiteUrl:'',vatNumber:'',notes:'',marketplaceSellerName:'',marketplacePhone:'',marketplaceEmail:'',marketplaceLocation:'',partnerServices:'',partnerBrandFocus:'',partnerDescription:'',partnerDirectoryStatus:'inactive',partnerLatitude:null,partnerLongitude:null,partnerServiceRadiusKm:null,discoveryParticipationEnabled:false,partnerDirectoryEnabled:false,createdAtIso:null,updatedAtIso:null };
 const delay = ms => new Promise(resolve=>setTimeout(resolve,ms));
 const viewSamples = {
-  insurance: ['Santam', 'R 900 000', 'Sum insured', 'Policy', 'POL-123'],
-  finance: ['WesBank', 'R 420 000', 'Outstanding balance', 'Term remaining', '24 months'],
-  accounting: ['Machinery', 'R 650 000', 'Net book value', 'Method', 'Straight-line'],
-  licence: ['CA 123 456', '31 Jan 2027', 'Disc expiry', 'Status', 'Valid'],
+  insurance: ['Santam', 'R 900 000', 'Sum insured', 'Insurer', 'Santam', 'insuranceInsurerName'],
+  finance: ['WesBank', 'R 420 000', 'Outstanding balance', 'Term remaining', '24 months', 'financeTermMonths'],
+  accounting: ['Machinery', 'R 650 000', 'Net book value', 'Depreciation', 'Straight-line', 'method'],
+  licence: ['CA 123 456', '31 Jan 2027', 'Disc expiry', 'Licence status', 'Valid', 'licenseStatus'],
 };
 
-async function checkOwnerViews(page, click, assets) {
+async function checkOwnerViews(page, click, assets, inlineWrites) {
   const register = 'button[role="combobox"][aria-label="Register view"]';
   const panel = '#asset-panel-normal';
   const local = panel+' button[role="combobox"][aria-label="View for this asset"]';
@@ -88,6 +88,20 @@ async function checkOwnerViews(page, click, assets) {
     assert.equal(await selected(local), view);
     assert.ok(await page.$(panel+' [aria-label^="View documents for"]'), 'Owner documents remain available');
   };
+  const dialog = '[role="dialog"][aria-label="Update asset"]';
+  const fact = label => panel+' button[aria-label^="Edit '+label+' for "]';
+  const checkPaperwork = async (view, label, key, expected) => {
+    await click(fact(label));
+    const field = dialog+' [data-paperwork-section="'+view+'"] template[data-question="'+key+'"] + label input:focus';
+    await page.waitForSelector(field, {visible:true});
+    assert.equal(await selected(field), expected, 'The exact saved field is ready to edit');
+    // Follow the normal back path through the topic, section, hub and update menu.
+    for (let level=0; level<4 && await page.$(dialog); level++) {
+      await click(dialog+' button[data-modal-close="true"]');
+    }
+    await page.waitForSelector(dialog, {hidden:true});
+    await checkPanel(view);
+  };
   // Pause at mount so even a slow runner can inspect the full one-shot animation.
   const pausePulse = await page.addStyleTag({content:local+' { animation-play-state: paused !important; }'});
   await click(toggle);
@@ -105,10 +119,37 @@ async function checkOwnerViews(page, click, assets) {
   await pausePulse.evaluate(style => style.remove());
   assert.equal(await selected(register), 'insurance');
   assert.equal(await text(header), insuranceHeader, 'Changing this asset leaves its insurance header in place');
+  await checkPaperwork('finance', 'financier', 'financierName', 'WesBank');
   await click(toggle);
   await page.waitForSelector(panel, {hidden:true});
   await click(toggle);
   await checkPanel('insurance');
+  await checkPaperwork('insurance', 'insurer', 'insuranceInsurerName', 'Santam');
+  const policy = fact('policy number');
+  const input = panel+' input[aria-label="Policy number"]';
+  const expected = assets.find(asset=>asset.id==='normal').specsJson.insurancePolicyNumber;
+  const before = inlineWrites.length;
+  await page.$eval(policy, el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+  await page.locator(policy).click({count:2});
+  await page.waitForSelector(input+':focus');
+  assert.equal(await selected(input), expected);
+  await page.keyboard.type('X');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector(policy, {visible:true});
+  assert.ok((await text(policy)).includes(expected));
+  assert.equal(inlineWrites.length, before, 'Escape discards the edit without saving');
+  await page.focus(policy);
+  await page.keyboard.press('F2');
+  await page.waitForSelector(input+':focus');
+  assert.equal(await selected(input), expected);
+  await page.$eval(input, el=>el.select());
+  const value = '00'+page.viewport().width;
+  await page.keyboard.type(value);
+  await page.keyboard.press('Enter');
+  await page.waitForFunction((selector, value)=>document.querySelector(selector)?.textContent.includes(value), {}, policy, value);
+  assert.deepEqual(inlineWrites.slice(before), [{field:'insurancePolicyNumber', expected, value}]);
+  assert.equal(await page.$(dialog), null, 'Inline editing leaves the asset form closed');
+  assert.equal(await selected(local), 'insurance');
   await click(toggle);
   await page.waitForSelector(panel, {hidden:true});
   await page.mouse.move(2, 2);
@@ -126,6 +167,12 @@ async function check(browser, url) {
   const page=await browser.newPage(); page.on('framenavigated',frame=>{if(frame===page.mainFrame())console.log('PAGE',frame.url())}); page.on('console',m=>{if(/refresh|reload|CLICK_TARGET/i.test(m.text()))console.log('BROWSER',m.text())}); const errors=[];page.on('pageerror',e=>errors.push(e.message));
   const make=(id,title,value,extra={})=>({id,userId:user.id,registerId:'canvas-register',title,kind:'tractor',value,selectedValueExVat:value,aim4priceValueExVat:value,replacementPriceExVat:500000,selectedMethod:'aim4price',specsJson:{},brandName:'New Holland',modelName:'TT4.90',equipmentFamilyKey:'tractor',equipmentFamilyLabel:'Tractors',yearModel:2022,hours:1276,condition:'good',note:'',serialNumber:'',marketplaceStatus:'draft',photos:[],documents:[],createdAtIso:'2026-09-13T00:00:00Z',updatedAtIso:'2026-09-13T00:00:00Z',...extra});
   const assets=[make('member','2018 Massey Ferguson 4708',194438,{serialNumber:'SKB 19',isLicensed:true,licenseRegistrationNumber:'CAW 35092'}),make('member2','Farm trailer',15000,{specsJson:{assetFlagged:true}}),make('normal','2022 New Holland TT4.90 4WD Openstation',327133,{latestIssueNoteStatus:{id:'issue-1',note:'Rear light needs checking',operatorName:'Test owner',createdAtIso:'2026-09-13T00:00:00Z'},latestMaintenanceStatus:{id:'maintenance-1',summary:'Changed engine oil',operatorName:'Test mechanic',createdAtIso:'2026-09-13T00:00:00Z',photoUrls:[]}}),make('live','Year Unknown Zimmatic 6-Tower + Overhang',459000,{selectedMethod:'manual',marketplaceStatus:'live',isPublishedToMarketplace:true})];
+  const normal = assets.find(asset=>asset.id==='normal');
+  normal.specsJson = {
+    insuranceStatus:'yes', insuranceInsurerName:'Santam', insurancePolicyNumber:'POL-123',
+    financeStatus:'yes', financeType:'asset_specific', financierName:'WesBank',
+  };
+  const inlineWrites = [];
   let groups=[{id:'umbrella',userId:user.id,registerId:'canvas-register',name:'Asset umbrella',valueMode:'separate',isFlagged:false,members:[{assetId:'member',role:'primary',relationship:'primary',countsTowardTotal:true,sortOrder:0},{assetId:'member2',role:'member',relationship:'works_with',countsTowardTotal:true,sortOrder:1}],createdAtIso:'2026-09-13T00:00:00Z',updatedAtIso:'2026-09-13T00:00:00Z'}];
   await page.evaluateOnNewDocument(()=>{Object.defineProperty(window,'outerWidth',{configurable:true,get:()=>innerWidth}); localStorage.setItem('aim4price.website-canvas.v2',JSON.stringify({mode:'auto'}));});
   // Locator clicks wait for a stable, enabled target after canvas scrolling.
@@ -138,12 +185,33 @@ async function check(browser, url) {
     const target=new URL(request.url());
     if(request.isNavigationRequest() && request.frame()===page.mainFrame())console.log('NAV_REQUEST',request.url(),JSON.stringify(request.initiator()));
     if(target.pathname.startsWith('/api/')) {
+      if (target.pathname === '/api/asset-register/normal/paperwork' && request.method() === 'GET') {
+        const answers = target.searchParams.get('section') === 'finance'
+          ? {financeStatus:'Financed', financeType:'asset_specific', financierName:'WesBank'}
+          : {insuranceStatus:'Insured', listing:'Individually', insuranceInsurerName:'Santam', insurancePolicyNumber:normal.specsJson.insurancePolicyNumber};
+        return request.respond({status:200,contentType:'application/json',body:JSON.stringify({answers,version:'test'})});
+      }
+      if (target.pathname === '/api/asset-register/normal/inline' && request.method() === 'PATCH') {
+        const patch = JSON.parse(request.postData());
+        inlineWrites.push(patch);
+        normal.specsJson.insurancePolicyNumber = patch.value;
+        return request.respond({status:200,contentType:'application/json',body:JSON.stringify({ok:true,item:normal})});
+      }
       if (target.pathname === '/api/asset-register/views' && request.method() === 'POST') {
         const {view,assetIds} = JSON.parse(request.postData());
-        const [subtitle,figure,caption,label,value] = viewSamples[view];
-        const items = Object.fromEntries(assetIds.map(id => [id, {
-          subtitle:subtitle+' · '+id, figure, caption, facts:[{label,value,icon:'status'}]
-        }]));
+        const [subtitle,figure,caption,label,value,destination] = viewSamples[view];
+        const items = Object.fromEntries(assetIds.map(id => {
+          const facts = [{label,value,icon:'status',destination}];
+          if (id==='normal' && view==='insurance') {
+            const policy = normal.specsJson.insurancePolicyNumber;
+            facts[0].inlineValue = value;
+            facts.push({label:'Policy number',value:policy,icon:'registration',destination:'insurancePolicyNumber',inlineValue:policy});
+          }
+          if (id==='normal' && view==='finance') {
+            facts.push({label:'Financier',value:subtitle,icon:'bank',destination:'financierName',inlineValue:subtitle});
+          }
+          return [id, {subtitle:subtitle+' · '+id, figure, caption, facts}];
+        }));
         return request.respond({status:200,contentType:'application/json',body:JSON.stringify({ok:true,view,items})});
       }
       if (target.pathname === '/api/asset-register' && failRegisterRefresh) {
@@ -172,7 +240,7 @@ async function check(browser, url) {
     assert.equal(await page.$('[data-asset-group-id="umbrella"]'), null);
     for (const {id} of assets) assert.equal(await page.$$eval('#asset-card-'+id, cards=>cards.length), 1);
     assert.ok(await page.$('#asset-card-member [data-tooltip="Manage asset group"]'));
-    await checkOwnerViews(page, click, assets);
+    await checkOwnerViews(page, click, assets, inlineWrites);
     await page.reload({waitUntil:'networkidle2'});
     await page.waitForSelector('#asset-card-member');
     assert.equal(await page.$eval(viewSwitch+' button[value="individual"]', el=>el.getAttribute('aria-pressed')), 'true');

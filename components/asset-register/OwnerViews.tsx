@@ -1,7 +1,10 @@
 'use client';
 
 import {useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode} from 'react';
-import {ownerViews, type OwnerView, type OwnerViewSummary} from '../../lib/owner-view-types';
+import {ownerViews, type OwnerView, type OwnerViewSummary, type OwnerViewFact} from '../../lib/owner-view-types';
+import {ownerViewDestination, type OwnerViewDestination} from '../../lib/owner-view-destinations';
+import {ownerInlineLengths, type OwnerInlineField} from '../../lib/owner-inline-fields';
+import {OwnerDetailRow} from './OwnerDetailRow';
 import {currentWebsiteScale} from '../../lib/website-canvas';
 import DropdownOverlay from '../DropdownOverlay';
 import switcher from '../leads/FinanceViewButton.module.css';
@@ -182,7 +185,13 @@ export function ViewLoadError({view, retry}: {view: OwnerView; retry: () => void
 
 // Mounted only while this card is open. The key in the register resets local choices
 // when the register view changes, without resetting the gallery or document actions.
-export function OwnerCardDetails({enabled, assetId, registerView, page, revision, children}: {
+export function OwnerCardDetails({enabled, assetId, registerView, page, revision, children, assetTitle,
+  onPaperwork, onSerial, canLicense, inlineEditor}: {
+  assetTitle: string;
+  onPaperwork: (destination: OwnerViewDestination, trigger: HTMLButtonElement) => void;
+  onSerial?: (trigger: HTMLButtonElement) => void;
+  canLicense: boolean;
+  inlineEditor: (field: OwnerInlineField, value: string) => React.ComponentProps<typeof OwnerDetailRow>['inline'];
   enabled: boolean; assetId: string; registerView: OwnerView;
   page: ReturnType<typeof useOwnerViewRows>; revision: readonly unknown[]; children: ReactNode;
 }) {
@@ -199,12 +208,25 @@ export function OwnerCardDetails({enabled, assetId, registerView, page, revision
     </div>
     {view === 'asset' ? children : row ? (
       <div className={styles.facts}>
-        {row.facts.map(({label, value, icon}, index) => (
-          <div key={label + index} className={register.assetDetailRow}>
-            <span className={card.detailLabel}><AssetDetailIcon kind={icon}/>{label}</span>
-            <strong>{value}</strong>
-          </div>
-        ))}
+        {row.facts.map((fact: OwnerViewFact, index) => {
+          const {label, icon, value, inlineValue, destination: field} = fact;
+          const destination = ownerViewDestination(view, fact);
+          const key = `${view}-${field}-${index}`;
+          const open = destination && (destination.section !== 'license' || canLicense)
+            ? (trigger: HTMLButtonElement) => onPaperwork(destination, trigger)
+            : view === 'licence' && field === 'serial' ? onSerial : undefined;
+          if (!open) return (
+            <div key={key} className={register.assetDetailRow}>
+              <span className={card.detailLabel}><AssetDetailIcon kind={icon}/>{label}</span>
+              <strong>{value}</strong>
+            </div>
+          );
+          const editable = field === 'serial' ? 'serialNumber' : field;
+          return <OwnerDetailRow key={key} label={label} icon={icon} value={value} assetTitle={assetTitle}
+            returnAction={field === 'serial' ? 'detail-serial' : key} onOpen={open}
+            inline={typeof inlineValue === 'string' && Object.hasOwn(ownerInlineLengths, editable)
+              ? inlineEditor(editable as OwnerInlineField, inlineValue) : undefined}/>;
+        })}
       </div>
     ) : source.failed ? <ViewLoadError view={view} retry={source.retry}/> :
       <div role="status" className={styles.loading}>Loading {ownerViews[view].toLowerCase()} details…</div>}

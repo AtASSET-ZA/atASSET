@@ -1,5 +1,5 @@
 'use client';
-import {useRef,useState,type ReactNode} from 'react';
+import {useEffect,useRef,useState,type ReactNode} from 'react';
 import {remainingInstalments,agreementEndFromTerm,type repaymentTermsEstimate,formatFinanceDate,financeDay,financeMoney,statementDateIssue,resolvePayments,type PaymentEdits,isDated,localFinanceDay,rand,suggestedFirstDue,type RepaymentData,type DatedPayment} from '../lib/finance-repayments';
 import {purchaseInclVat} from '../lib/accounting-paperwork';
 import AssetNetAmountField from './asset-register/AssetNetAmountField';
@@ -52,14 +52,23 @@ export function AgreementPayments({data,edits,change,initialBasis='Including VAT
 }
 
 type SaveStatement = (version:string, statement:DatedPayment)=>Promise<void>;
+type StatementField = 'financeCurrentOutstandingExVat' | 'balanceDate';
 
-function StatementFields({children,field,review,busy}:{children:ReactNode; field?:string; review?:string; busy:boolean}) {
+function StatementFields({children,field,initialField,review,busy}:{children:ReactNode; field?:string; initialField?:StatementField; review?:string; busy:boolean}) {
   const editor=useRef<HTMLDivElement>(null);
   usePaperworkGuidance(editor,'Balance',field ? {state:'partial',field,caption:'',review} : undefined,{},busy);
+  useEffect(()=>{
+    if (!initialField) return;
+    const frame = requestAnimationFrame(()=>{
+      editor.current?.querySelector<HTMLInputElement>(`template[data-question="${initialField}"] + * input:enabled:not([type=hidden])`)?.focus();
+    });
+    return ()=>cancelAnimationFrame(frame);
+  },[initialField]);
   return <div ref={editor} className={ui.balanceCorrection}>{children}</div>;
 }
 
-export function StatementEditor({data,initialBasis,onSave,onClose,assetTitle}:{
+export function StatementEditor({data,initialBasis,initialField,onSave,onClose,assetTitle}:{
+  initialField?:StatementField;
   assetTitle?:string; data:Pick<RepaymentData,'statement'|'version'|'shared'>; initialBasis:AssetVatBasis; onSave:SaveStatement; onClose:()=>void;
 }) {
   const [original]=useState(()=>({statement:data.statement,version:data.version}));
@@ -98,7 +107,7 @@ export function StatementEditor({data,initialBasis,onSave,onClose,assetTitle}:{
       <button type="button" className={styles.secondaryButton} disabled={busy} onClick={onClose}>Cancel</button>
       <button type="button" className={styles.primaryButton} disabled={busy} onClick={()=>void save()}>{busy ? 'Saving…' : 'Save balance'}</button>
     </>}>
-    <StatementFields field={field} review={field==='balanceDate' && entry.day ? dateIssue : undefined} busy={busy}>
+    <StatementFields initialField={initialField} field={field} review={field==='balanceDate' && entry.day ? dateIssue : undefined} busy={busy}>
       <template data-question="financeCurrentOutstandingExVat"/>
       <AssetNetAmountField className={`${ui.field} ${ui.fieldBox}`} inlineVat label="Balance on statement" placeholder="Enter amount"
         basis={basis} onBasisChange={setBasis} disabled={busy} value={entry.amount}
@@ -111,17 +120,21 @@ export function StatementEditor({data,initialBasis,onSave,onClose,assetTitle}:{
   </LeadActionDialog>,document.body);
 }
 
-export function StatementBalanceAction({data, balanceBasis, disabled, onSave, inclusiveDefault=false}:{
+export function StatementBalanceAction({data, balanceBasis, disabled, onSave, inclusiveDefault=false, initialField}:{
+  initialField?:StatementField;
   data:RepaymentData; balanceBasis:AssetVatBasis; disabled:boolean; onSave:SaveStatement; inclusiveDefault?:boolean;
 }) {
-  const [editing,setEditing]=useState(false);
+  const [editing,setEditing]=useState<boolean | StatementField>(false);
+  useEffect(()=>{
+    if (initialField && !disabled && !data.needsFacility) setEditing(initialField);
+  },[initialField,disabled,data.needsFacility]);
   const hasStatement=Boolean(data.statement.amount || data.statement.day);
   return <>
     <button type="button" className={ui.textAction} data-statement-editor aria-haspopup="dialog"
       disabled={disabled || data.needsFacility} onClick={()=>setEditing(true)}>
       {hasStatement ? 'Edit statement balance' : 'Enter correct balance'}
     </button>
-    {editing && <StatementEditor data={data} initialBasis={hasStatement || inclusiveDefault ? balanceBasis : 'Excluding VAT'}
+    {editing && <StatementEditor data={data} initialField={editing===true ? undefined : editing} initialBasis={hasStatement || inclusiveDefault ? balanceBasis : 'Excluding VAT'}
       onSave={onSave} onClose={()=>setEditing(false)}/>}
   </>;
 }

@@ -7254,9 +7254,17 @@
   backdrop-filter: var(--modal-backdrop-filter) !important;
 }
 .accountFuelBackdrop > .modalBackdrop { background: transparent !important; backdrop-filter: none !important; }
+/* Keep the opening choices, asset pickers and recording steps aligned. */
+.accountFuelBackdrop[data-fuel-recording],
+.page ~ [data-fuel-recording] {
+  --fuel-recording-width: 62rem;
+}
+.page ~ [data-fuel-recording] > section {
+  width: min(var(--website-dialog-reference-width, 100%), var(--fuel-recording-width), calc(var(--website-visible-width, 100vw) - 3rem));
+}
 .accountFuelModal.accountFuelModal {
   --fuel-dialog-padding: clamp(1.25rem, calc(var(--website-design-vw, 1vw) * 2.2), 2rem);
-  width: min(var(--website-dialog-reference-width, 100%), 58rem) !important;
+  width: min(var(--website-dialog-reference-width, 100%), var(--fuel-recording-width, 58rem)) !important;
   max-width: 100% !important;
   max-height: calc(var(--website-visible-height, 100dvh) - 3rem) !important;
   min-height: 0 !important;
@@ -7272,11 +7280,11 @@
 .accountFuelModal.assetModal,
 .accountFuelModal.missingEntryModal { width: min(var(--website-dialog-reference-width, 100%), 70rem) !important; }
 .accountFuelBackdrop[data-fuel-recording] > .accountFuelModal[data-asset-choice-modal] {
-  --asset-picker-max-width: 62rem;
+  --asset-picker-max-width: var(--fuel-recording-width);
 }
-.accountFuelModal.costUploadModal,
+.accountFuelModal.costUploadModal { width: min(var(--website-dialog-reference-width, 100%), 46rem) !important; }
 .accountFuelModal.sourceChoiceModal:not(.manageStorageChoiceModal),
-.accountFuelModal.modalCardSmall { width: min(var(--website-dialog-reference-width, 100%), 46rem) !important; }
+.accountFuelModal.modalCardSmall { width: min(var(--website-dialog-reference-width, 100%), 49rem) !important; }
 .accountFuelModal :is(.modalHeader, .fuelSlipManagerHeader, .missingEntryHeader) {
   display: grid !important;
   grid-template-columns: minmax(0, 1fr) 2.75rem !important;
@@ -8216,7 +8224,7 @@
   cursor: pointer;
 }
 
-/* Tank creation and editing inherit the standard 58rem account dialog width. */
+/* Tank creation and editing inherit the fuel recording width. */
 .accountFuelModal.tankEditor .fuelModalFooter > button {
   box-sizing: border-box;
   flex: 0 1 min(8.75rem, 47%);

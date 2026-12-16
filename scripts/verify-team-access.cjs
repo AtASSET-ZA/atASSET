@@ -106,6 +106,12 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  }
  async function click(text){await page.waitForFunction(t=>Array.from(document.querySelectorAll('button')).some(b=>!b.disabled&&(b.textContent.trim()===t||b.getAttribute('aria-label')===t||b.querySelector('strong')?.textContent.trim()===t)),{},text);await page.evaluate(t=>Array.from(document.querySelectorAll('button')).find(b=>!b.disabled&&(b.textContent.trim()===t||b.getAttribute('aria-label')===t||b.querySelector('strong')?.textContent.trim()===t)).click(),text);}
  async function fillLabel(label,value){await page.evaluate((label)=>{const node=Array.from(document.querySelectorAll('label')).find(l=>l.childNodes[0]?.textContent.trim()===label);node.querySelector('input,textarea').setAttribute('data-fill','true');},label);await page.locator('[data-fill=true]').fill(value);await page.$eval('[data-fill=true]',e=>e.removeAttribute('data-fill'));}
+ async function fillNewUser(name,username,password) {
+   await page.locator('[role=dialog] input[maxlength="100"]').fill(name);
+   await page.locator('[role=dialog] input[maxlength="40"]').fill(username);
+   assert.equal(await page.$$eval('[role=dialog] button',buttons=>buttons.find(button=>button.textContent.trim()==='Set permissions').disabled),true);
+   await page.locator('[role=dialog] input[autocomplete="new-password"]').fill(password);
+ }
  async function assertFits(){assert(await page.$eval('[role=dialog]',el=>{const r=el.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1;}),'Dialog bounds');}
  await mount('login');await fillLabel('Username','staff@farm');await fillLabel('Password','Initial-password-123');await page.evaluate(()=>{window.fetch=async(url,init)=>{window.loginRequest=JSON.parse(init.body);return {ok:false,json:async()=>({error:'Incorrect username or password.'})}}});await click('Sign in');await page.waitForFunction(()=>document.body.textContent.includes('Incorrect username or password.'));assert.deepEqual(await page.evaluate(()=>window.loginRequest),{username:'staff@farm',password:'Initial-password-123',business:'owner-a'});
  await mount('install', 390);
@@ -143,7 +149,32 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await click('Copy link');
  assert.equal(await share.$eval('input[readonly]', e => e.value), installUrl);
  await page.keyboard.press('Escape');
- await click('Manage users');await assertFits();await click('View activity');await page.waitForFunction(()=>document.querySelector('[role=dialog] h2')?.textContent==='Team activity');await click('Back to users');await click('Manage');await page.waitForFunction(()=>document.querySelector('[role=dialog] h2')?.textContent === 'Manage Existing user');assert.equal(await page.$$eval('nav[aria-label="User settings"] button',els=>els.length),6);
+ await click('Manage users');
+ await assertFits();
+ const userSearch='[role=dialog] input[type=search][aria-label="Search users"]';
+ await page.waitForSelector(userSearch);
+ assert.equal(await page.$eval('[role=dialog] h2',el=>el.textContent),'Manage users');
+ assert.equal(await page.$eval(userSearch,el=>el.placeholder),'Search users');
+ assert(await page.$eval(userSearch,input=>{
+   const search=input.getBoundingClientRect();
+   const add=[...input.closest('[role=dialog]').querySelectorAll('button')].find(button=>button.textContent.trim()==='Add user').getBoundingClientRect();
+   return search.right<=add.left && Math.abs(search.top+search.height/2-add.top-add.height/2)<3;
+ }),'Search and Add user share a row on desktop');
+ await page.locator(userSearch).fill('unknown');
+ await page.waitForFunction(()=>document.querySelector('[role=dialog]').textContent.includes('No matching users.'));
+ await page.locator(userSearch).fill('existing@example');
+ await page.waitForFunction(()=>document.querySelector('[role=dialog]').textContent.includes('Existing user'));
+ await page.$eval(userSearch,input=>input.select());
+ await page.keyboard.press('Backspace');
+ const teamLoads=()=>page.evaluate(()=>window.requests.filter(r=>r.method==='GET'&&r.url==='/api/team-access').length);
+ const beforeRefresh=await teamLoads();
+ await click('Refresh');
+ assert.equal(await teamLoads(),beforeRefresh+1);
+ await page.$$eval('[role=dialog] button',buttons=>buttons.find(button=>button.textContent.trim()==='Add user').click());
+ await page.waitForFunction(()=>document.querySelector('[role=dialog] h2')?.textContent==='New user');
+ await click('Cancel');
+ await page.waitForSelector(userSearch);
+ await click('View activity');await page.waitForFunction(()=>document.querySelector('[role=dialog] h2')?.textContent==='Team activity');await click('Back to users');await click('Manage');await page.waitForFunction(()=>document.querySelector('[role=dialog] h2')?.textContent === 'Manage Existing user');assert.equal(await page.$$eval('nav[aria-label="User settings"] button',els=>els.length),6);
  // Editing actions stay visible even when all permission groups are expanded.
  async function assertEditorControlsVisible(){
    assert(await page.evaluate(()=>{
@@ -169,7 +200,25 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await fillLabel('Name','Updated user');await click('Permissions');await page.waitForSelector('input[type=checkbox]');await click('Login details');assert.equal(await page.$eval('input[maxlength="100"]',el=>el.value),'Updated user');
  acceptDiscard=false;await click('All users');assert(await page.$('nav[aria-label="User settings"]'));acceptDiscard=true;
  await click('Save access');await page.waitForFunction(()=>document.body.textContent.includes('Desktop access saved.'));assert(await page.$('nav[aria-label="User settings"]'));assert.equal(await page.$eval('input[maxlength="100"]',el=>el.value),'Updated user');
- await click('All users');await page.evaluate(()=>{window.requests=[];window.saved=null;});await page.waitForFunction(()=>document.body.textContent.includes('Choose a person to manage.'));await page.evaluate(async()=>{await Promise.all(document.getAnimations().map(a=>a.finished.catch(()=>{})))});await page.screenshot({path:'.next/team-access-validation/desktop-users-manager.png'});await page.keyboard.press('Escape');await page.waitForFunction(()=>!document.querySelector('[role=dialog]'));await page.screenshot({path:'.next/team-access-validation/desktop-users-launcher.png'});await click('Add user');await page.evaluate(async()=>{await Promise.all(document.getAnimations().map(a=>a.finished.catch(()=>{})))});assert.equal(await page.evaluate(()=>document.body.textContent.includes('How will they sign in?')),false);await fillLabel('Name','Workshop staff');await fillLabel('Username','staff@farm');assert.equal(await page.$$eval('button',els=>els.find(el=>el.textContent.trim()==='Continue').disabled),true);await fillLabel('Initial password','Initial-password-123');await page.setViewport({width:1440,height:800});await assertFits();
+ await click('All users');
+ await page.evaluate(()=>{window.requests=[];window.saved=null;});
+ await page.waitForFunction(()=>document.querySelector('[role=dialog] h2')?.textContent==='Manage users');
+ await page.evaluate(async()=>{await Promise.all(document.getAnimations().map(a=>a.finished.catch(()=>{})))});
+ await page.screenshot({path:'.next/team-access-validation/desktop-users-manager.png'});
+ await page.keyboard.press('Escape');
+ await page.waitForFunction(()=>!document.querySelector('[role=dialog]'));
+ await page.screenshot({path:'.next/team-access-validation/desktop-users-launcher.png'});
+ await click('Add user');
+ await page.evaluate(async()=>{await Promise.all(document.getAnimations().map(a=>a.finished.catch(()=>{})))});
+ const loginText=await page.$eval('[role=dialog]',el=>el.innerText);
+ assert.doesNotMatch(loginText,/How will they sign in[?]|Login details/);
+ for(const text of ['Create a separate atASSET login for this person.', 'Full name', 'Username', '3–40 characters', 'Initial password', '10–128 characters', 'Access expires', '(optional)']) {
+   assert(loginText.includes(text),'Expected New user form to include '+text);
+ }
+ const expiryInput='[role=dialog] input[maxlength="10"]';
+ assert.equal(await page.$eval(expiryInput,el=>el.placeholder),'No expiry');
+ await fillNewUser('Workshop staff','staff@farm','Initial-password-123');
+ await page.setViewport({width:1440,height:800});await assertFits();
  assert(await page.$eval('input[autocomplete="new-password"]',input=>{const a=input.getBoundingClientRect(),b=input.parentElement.querySelector('button').getBoundingClientRect();return b.top>=a.top&&b.bottom<=a.bottom&&Math.abs((a.top+a.bottom-b.top-b.bottom)/2)<2;}),'Password toggle stays centred inside the input');
  await page.screenshot({path:'.next/team-access-validation/create-desktop-login.png'});await page.setViewport({width:1440,height:1000});
  assert.equal(await page.$eval('input[autocomplete="new-password"]',el=>el.type),'password');
@@ -178,7 +227,12 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  assert.equal(await page.evaluate(()=>window.requests.filter(r=>r.method==='POST').length),0);
  await click('Hide password');assert.equal(await page.$eval('input[autocomplete="new-password"]',el=>el.type),'password');
  await page.screenshot({path:'.next/team-access-validation/password-preview.png'});
- await click('Show password');await click('Continue');await click('Previous step');
+ await page.locator(expiryInput).fill('31/02/2090');
+ await click('Set permissions');
+ assert(await page.$eval(expiryInput,el=>!el.validity.valid),'An invalid date must not silently become no expiry');
+ await page.$eval(expiryInput,input=>input.select());
+ await page.keyboard.press('Backspace');
+ await click('Show password');await click('Set permissions');await click('Previous step');
  assert.equal(await page.$eval('input[autocomplete="new-password"]',el=>el.type),'password');
 
  await click('Open calendar');await page.waitForSelector('dialog[open]');
@@ -193,10 +247,10 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  const expiry=await page.$eval('dialog[open] [aria-pressed=true]',el=>el.dataset.date);
  await page.screenshot({path:'.next/team-access-validation/expiry-calendar.png'});
  await click('Confirm date');await page.waitForFunction(()=>!document.querySelector('dialog[open]'));
- assert.equal(await page.$eval('input[placeholder="DD/MM/YYYY"]',el=>el.value),expiry.split('-').reverse().join('/'));
+ assert.equal(await page.$eval(expiryInput,el=>el.value),expiry.split('-').reverse().join('/'));
  await click('Open calendar');await page.waitForSelector('dialog[open]');await click('Close calendar');
- assert.equal(await page.$eval('input[placeholder="DD/MM/YYYY"]',el=>el.value),expiry.split('-').reverse().join('/'));
- await click('Continue');await click('Operations manager');
+ assert.equal(await page.$eval(expiryInput,el=>el.value),expiry.split('-').reverse().join('/'));
+ await click('Set permissions');await click('Operations manager');
  assert.equal(await page.evaluate(()=>Array.from(document.querySelectorAll('label')).find(l=>l.textContent.includes('View asset values')).querySelector('input').checked),false);
  await click('Workshop');
  assert.equal(await page.evaluate(()=>Array.from(document.querySelectorAll('label')).find(l=>l.textContent.includes('View asset values')).querySelector('input').checked),false);
@@ -231,7 +285,9 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await click('Share app link');
  assert(await page.$('a[href$="/install"]'));
  await page.keyboard.press('Escape');
- await page.setViewport({width:390,height:844});await click('Add user');await assertFits();await fillLabel('Name','Mobile user');await fillLabel('Username','mobile.user');await fillLabel('Initial password','Mobile-password-123');await click('Continue');await page.waitForSelector('input[type=checkbox]');await page.screenshot({path:'.next/team-access-validation/owner-permissions-mobile.png'});
+ await page.setViewport({width:390,height:844});await click('Add user');await assertFits();await fillNewUser('Mobile user','mobile.user','Mobile-password-123');
+ await page.screenshot({path:'.next/team-access-validation/create-mobile-login.png'});
+ await click('Set permissions');await page.waitForSelector('input[type=checkbox]');await page.screenshot({path:'.next/team-access-validation/owner-permissions-mobile.png'});
  await page.keyboard.press('Escape');await page.waitForFunction(()=>!document.querySelector('[role=dialog]'));
  await mount('owner');await click('Manage users');await click('Manage');await page.evaluate(async()=>{await Promise.all(document.getAnimations().map(a=>a.finished.catch(()=>{})))});await page.screenshot({path:'.next/team-access-validation/manage-overview.png'});await page.setViewport({width:390,height:844});await assertFits();await page.screenshot({path:'.next/team-access-validation/manage-overview-mobile.png'});await page.setViewport({width:1440,height:1000});await click('Login status');await page.screenshot({path:'.next/team-access-validation/login-status.png'});await click('Remove user');
  await page.waitForFunction(()=>document.querySelector('[role=dialog] h2')?.textContent==='Remove user?');

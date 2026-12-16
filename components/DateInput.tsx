@@ -169,7 +169,7 @@ export default function DateInput({ value, defaultValue = '', onValueChange, min
   return (
     <>
       <span className={styles.dateField} data-paperwork-date={paperwork || undefined}>
-        <input {...props} ref={input} className={`${styles.input} ${className ?? ''}`} aria-label={props['aria-label']} type="text" inputMode="text" placeholder="DD/MM/YYYY" required={required} disabled={disabled} readOnly={readOnly} maxLength={10} value={text} onChange={(event) => editDate(event.target.value)} />
+        <input {...props} ref={input} className={`${styles.input} ${className ?? ''}`} aria-label={props['aria-label']} type="text" inputMode="text" placeholder={props.placeholder ?? 'DD/MM/YYYY'} required={required} disabled={disabled} readOnly={readOnly} maxLength={10} value={text} onChange={(event) => editDate(event.target.value)} />
         {name ? <input type="hidden" name={name} value={isoValue} disabled={disabled} /> : null}
         <button type="button" disabled={disabled || readOnly} aria-label="Open calendar" aria-haspopup="dialog" onClick={openCalendar}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3" /><path d="M7 3v4m10-4v4M3 11h18m-13 4h2m4 0h2m-8 3h2" /></svg>

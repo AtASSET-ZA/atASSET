@@ -13,16 +13,10 @@ import teamStyles from '../../../components/team/team.module.css';
 import InstallAtAsset from '../../../components/InstallAtAsset';
 import ShareAppLink from './ShareAppLink';
 import desktopStyles from './desktop-access.module.css';
-import ownerStyles from '../owner-login-sections.module.css';
 import { AccessSectionIcon } from '../owner-login-sections';
 const styles = { ...teamStyles, ...desktopStyles };
 import { accountTeamPermissions, teamTemplates, teamPermissionGroups, type TeamAccountKind } from '../../../lib/team-account-policy';
 import { isDesktopUsername, TEAM_PERMISSIONS, updateTeamPermission, teamDocumentAccessLabel, type TeamDocumentAccess, EMPTY_TEAM_PERMISSIONS, teamCanAccessAsset, type TeamGrant, type TeamPermissions } from '../../../lib/team-access-policy';
-function LoginFieldIcon({ kind }: { kind: 'person' | 'email' | 'lock' | 'clock' }) {
-    return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-      {kind === 'person' ? <><circle cx="12" cy="7" r="3.5"/><path d="M5 21v-3a7 7 0 0 1 14 0v3"/></> : kind === 'email' ? <><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 7 8 6 8-6"/></> : kind === 'lock' ? <><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></> : <><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></>}
-    </svg>;
-}
 type Data = {
     fuelTanks: {id:string;name:string}[];
     partsLists: {id:string;name:string}[];
@@ -89,7 +83,10 @@ export default function TeamAccessClient({ accountKind = 'owner' }: { accountKin
 
     const bodyRef = useRef<HTMLDivElement>(null);
     const headingRef = useRef<HTMLHeadingElement>(null);
-    useEffect(() => { bodyRef.current?.scrollTo(0, 0); headingRef.current?.focus(); }, [tab]);
+    useEffect(() => {
+        bodyRef.current?.scrollTo(0, 0);
+        (headingRef.current ?? bodyRef.current?.querySelector('input'))?.focus();
+    }, [tab]);
     const [confirmAction, setConfirmAction] = useState<'revoke' | 'remove'>('revoke');
     const [showPassword, setShowPassword] = useState(false);
     useEffect(() => { setShowPassword(false); }, [tab, draft?.id, Boolean(draft)]);
@@ -137,9 +134,16 @@ export default function TeamAccessClient({ accountKind = 'owner' }: { accountKin
     const assetSummary = draft?.scope === 'all' ? 'All current and future assets' : [draft?.registerIds.length ? countLabel(draft.registerIds.length, 'register') : '', draft?.assetIds.length ? countLabel(draft.assetIds.length, 'individual asset') : ''].filter(Boolean).join(' · ') || 'No assets selected';
     const documentSummary = draft ? teamDocumentAccessLabel(draft.documentAccess, draft.documentIds.length, draft.excludedDocumentIds.length) : '';
     const selectedDocs = draft?.documentIds.filter(id => allowedDocs.some(d => d.id === id)) || [];
+    const newLogin = !draft?.id && tab === 'Person';
+    const query = search.trim().toLowerCase();
+    const members = data?.members ?? [];
+    const matchingMembers = managing && query ? members.filter(member =>
+        `${member.displayName} ${member.email} ${member.username || ''}`.toLowerCase().includes(query)
+    ) : members;
     const usernameLogin = draft?.loginType === 'managed' && (!draft.id || Boolean(draft.username));
     const personValid = Boolean(draft?.loginType && draft.displayName.trim() && (usernameLogin ? isDesktopUsername(draft.username || '') : /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(draft.email)) && (draft.loginType === 'existing' || ((draft.id && !draft.password) || (draft.password && draft.password.length >= 10 && draft.password.length <= 128))) && (!draft.expiresAt || new Date(draft.expiresAt + 'T21:59:59.000Z').getTime() > Date.now()));
     const assetsValid = commercial || draft?.scope === 'all' || Boolean(draft?.registerIds.length || draft?.assetIds.length);
+    const canAdvance = (tab !== 'Person' || personValid) && (tab !== 'Assets' || assetsValid);
     const steps = ['Person', 'Permissions', ...(accountKind === 'business' ? [] : ['Assets']), ...(commercial ? ['Clients'] : []), ...(accountKind === 'business' ? [] : ['Documents']), 'Review'];
     const stageTitle = tab === 'Person' ? 'Login details' : tab === 'Assets' ? 'Asset access' : tab === 'Clients' ? 'Client work' : tab === 'Review' ? 'Review access' : tab;
     function status(m: TeamGrant) { return m.expiresAt && new Date(m.expiresAt) < new Date() ? 'Expired' : m.status === 'active' ? 'Active' : m.status === 'revoked' ? 'Inactive' : 'Login setup needed'; }
@@ -159,22 +163,74 @@ export default function TeamAccessClient({ accountKind = 'owner' }: { accountKin
         <button className={styles.button} onClick={() => { void navigator.clipboard.writeText(publicSiteUrl('/auth#login')).then(() => setNotice('Sign-in link copied. Only authorised users can access your assets.')).catch(() => setError('Copy this link: ' + publicSiteUrl('/auth#login'))); }} data-tooltip={!commercial ? 'Copy the sign-in link for your team members.' : undefined} data-tooltip-style="description"><AccountActionIcon name="copy" />Copy user sign-in link</button>
       </div>
     </section>
-    {notice && <p className={styles.notice} role="status">{notice}</p>}{error && !draft && !confirm && <p className={styles.error} role="alert">{error}</p>}
+    {!managing && !draft && !confirm && <>
+      {notice && <p className={styles.notice} role="status">{notice}</p>}
+      {error && <p className={styles.error} role="alert">{error}</p>}
+    </>}
     {!data && !error && <p role="status">Loading users…</p>}
-    {managing && !draft && !confirm && !activityOpen && <TeamModal ownerStyle title="Multiple users" subtitle="Choose a person to manage." onClose={() => setManaging(false)} busy={busy}><div className={`${styles.body} ${styles.refined}`}><div className={styles.directoryToolbar}><strong>{data?.members.length || 0} {data?.members.length === 1 ? 'user' : 'users'}</strong><div className={ownerStyles.listActions}><button className={styles.button} disabled={busy} onClick={() => void refresh().catch(e => setError(e.message))} data-tooltip={!commercial ? 'Refresh the latest team members and access details.' : undefined} data-tooltip-style="description">Refresh</button><button className={styles.primary} onClick={() => open()}>Add user</button></div></div>
-{error && <p className={styles.error} role="alert">{error}</p>}{notice && <p className={styles.notice} role="status">{notice}</p>}{!data ? <p role="status">Loading team access…</p> : <><label className={styles.field}>Search users<input className={styles.input} type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search by name, email or username"/></label>{data.members.length > 0 && !data.members.some(member => `${member.displayName} ${member.email} ${member.username || ''}`.toLowerCase().includes(search.trim().toLowerCase())) && <p className={styles.muted}>No matching users.</p>}<div className={styles.list} style={{ marginTop: '1rem' }}>{data.members.filter(member => `${member.displayName} ${member.email} ${member.username || ''}`.toLowerCase().includes(search.trim().toLowerCase())).map(member => <article className={`${accessStyles.directoryCard} ${styles.userCard}`} key={member.id}>
-      <div className={accessStyles.loginSummary}><div className={accessStyles.loginIdentity}><span className={ownerStyles.icon}><AccessSectionIcon name="details"/></span><div><strong>{member.displayName}</strong><span>{member.username || member.email}</span></div></div>
-      <div className={accessStyles.loginActions}><span className={styles.statusPill} data-status={status(member)}>{status(member)}</span><button type="button" className={`${accessStyles.loginManageButton} ${styles.manageButton}`} disabled={busy} onClick={() => open(member)}><span className={styles.smallIcon}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 3v8m0 4v6M12 3v2m0 4v12M19 3v10m0 4v4"/><circle cx="5" cy="13" r="2"/><circle cx="12" cy="7" r="2"/><circle cx="19" cy="15" r="2"/></svg></span>Manage</button></div></div>
-    </article>)}</div>{!data.members.length && <p className={styles.notice}>No users yet. Add a user to get started.</p>}
-    <button type="button" className={styles.activityButton} onClick={() => setActivityOpen(true)}>{icon('clock')}View activity</button></>}
-    </div></TeamModal>}
-    {draft && data && <TeamModal ownerStyle title={draft.id ? `Manage ${draft.displayName}` : 'New user'} subtitle={draft.id ? draft.username || draft.email : 'Give this person access to your business.'} onClose={closeEditor} busy={busy}>
-      <form className={`${styles.editorForm} ${styles.refined}`} onSubmit={e => { e.preventDefault(); if (!draft.id && tab !== 'Review') { if ((tab !== 'Person' || personValid) && (tab !== 'Assets' || assetsValid)) setTab(steps[steps.indexOf(tab) + 1]); return; } if (!personValid || !assetsValid) return; void submit({ ...draft, action: 'save', expiresAt: draft.expiresAt ? draft.expiresAt + 'T21:59:59.000Z' : null, documentIds: draft.documentIds.filter(id => allowedDocs.some(d => d.id === id)), excludedDocumentIds: draft.excludedDocumentIds.filter(id => data.documents.some(d => d.id === id)) }); }}>
+    {managing && !draft && !confirm && !activityOpen && <TeamModal ownerStyle className={styles.accessDialog} title="Manage users" onClose={() => setManaging(false)} busy={busy}>
+      <div className={styles.directoryToolbar}>
+        <div className={styles.userSearch}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+            <circle cx="10.5" cy="10.5" r="8"/><path d="m17 17 5 5"/>
+          </svg>
+          <input className={styles.input} type="search" aria-label="Search users" placeholder="Search users" value={search} onChange={e => setSearch(e.target.value)}/>
+        </div>
+        <button type="button" className={styles.primary} disabled={!data || busy} onClick={() => open()}>Add user</button>
+      </div>
+      <div className={`${styles.body} ${styles.directory}`}>
+        {error && <p className={styles.error} role="alert">{error}</p>}
+        {notice && <p className={styles.notice} role="status">{notice}</p>}
+        {!data && !error && <p role="status">Loading team access…</p>}
+        {data && !matchingMembers.length && <p role="status" className={styles.muted}>
+          {members.length ? 'No matching users.' : 'No users yet. Add a user to get started.'}
+        </p>}
+        {matchingMembers.map(member => {
+          const userStatus = status(member);
+          return <article className={styles.userRow} key={member.id}>
+            <div className={styles.userIdentity}>
+              <strong>{member.displayName}</strong>
+              <span>{member.username || member.email}</span>
+            </div>
+            <span className={styles.userStatus} data-status={userStatus}>{userStatus}</span>
+            <button type="button" className={`${styles.button} ${styles.manageButton}`} disabled={busy} onClick={() => open(member)} aria-label={`Manage ${member.displayName}`}>Manage</button>
+          </article>;
+        })}
+      </div>
+      <footer className={styles.directoryFooter}>
+        <button type="button" disabled={!data || busy} onClick={() => setActivityOpen(true)}>View activity</button>
+        <button type="button" disabled={busy} onClick={() => {
+          setError('');
+          void refresh().catch(e => setError(e.message));
+        }} data-tooltip={!commercial ? 'Refresh the latest team members and access details.' : undefined} data-tooltip-style="description">Refresh</button>
+      </footer>
+    </TeamModal>}
+    {draft && data && <TeamModal ownerStyle
+      className={newLogin ? styles.accessDialog : undefined}
+      title={draft.id ? `Manage ${draft.displayName}` : 'New user'}
+      subtitle={draft.id ? draft.username || draft.email : newLogin ? 'Create a separate atASSET login for this person.' : 'Give this person access to your business.'}
+      onClose={closeEditor} busy={busy}
+    >
+      <form className={`${styles.editorForm} ${styles.refined} ${newLogin ? styles.newLogin : ''}`} onSubmit={e => {
+        e.preventDefault();
+        if (busy) return;
+        if (!draft.id && tab !== 'Review') {
+          if (canAdvance) setTab(steps[steps.indexOf(tab) + 1]);
+          return;
+        }
+        if (!personValid || !assetsValid) return;
+        void submit({
+          ...draft, action: 'save',
+          expiresAt: draft.expiresAt ? draft.expiresAt + 'T21:59:59.000Z' : null,
+          documentIds: draft.documentIds.filter(id => allowedDocs.some(d => d.id === id)),
+          excludedDocumentIds: draft.excludedDocumentIds.filter(id => data.documents.some(d => d.id === id))
+        });
+      }}>
       <div className={`${styles.body} ${styles.editorBody}`} ref={bodyRef}>
       <div className={draft.id ? styles.settingsLayout : undefined}>
       {draft.id && <nav className={styles.settingsNav} aria-label="User settings"><button className={styles.backToUsers} type="button" disabled={busy} onClick={closeEditor}>All users</button>{settingsTabs.map(item => <button type="button" key={item.id} aria-current={tab === item.id ? 'page' : undefined} disabled={busy} onClick={() => setTab(item.id)}>{item.label}</button>)}</nav>}
       <div className={`${styles.settingsContent} ${tab === 'Person' ? styles.loginDetails : ''}`}>
-      <div className={styles.sectionHeading}><h3 ref={headingRef} tabIndex={-1} className={styles.sectionTitle}>{stageTitle === 'Status' ? 'Login status' : stageTitle}</h3>{member && <span className={styles.statusPill} data-status={status(member)}>{status(member)}</span>}</div>
+      {!newLogin && <div className={styles.sectionHeading}><h3 ref={headingRef} tabIndex={-1} className={styles.sectionTitle}>{stageTitle === 'Status' ? 'Login status' : stageTitle}</h3>{member && <span className={styles.statusPill} data-status={status(member)}>{status(member)}</span>}</div>}
       {tab === 'Status' && <div className={styles.statusSections}>
         <div className={styles.statusRow}><div><strong>Sign-in link</strong><p>{draft.managedLogin ? 'Share this link and their login details yourself.' : 'They use their existing atASSET email and password.'}</p></div><button type="button" className={styles.button} disabled={busy} onClick={() => { const link = publicSiteUrl(draft.managedLogin ? '/team?business=' + encodeURIComponent(data.businessId) : '/team'); void navigator.clipboard.writeText(link).then(() => setNotice('Sign-in link copied.')).catch(() => setError('Copy this link: ' + link)); }}>Copy sign-in link</button></div>
         <div className={styles.statusRow}><div><strong>{member?.status === 'revoked' ? 'Reactivate access' : 'Deactivate access'}</strong><p>{member?.status === 'revoked' ? 'Allow this person to use the workspace again.' : 'Stop access to this business. You can reactivate it later.'}</p></div>{member?.status === 'revoked' ? <button type="button" className={styles.button} disabled={busy} onClick={() => { if (!dirty || window.confirm('Discard unsaved changes?')) void submit({ action: 'reinvite', id: draft.id, version: draft.version }); }}>Reactivate access</button> : <button type="button" className={styles.danger} disabled={busy} onClick={() => { if (dirty && !window.confirm('Discard unsaved changes?')) return; const member = data.members.find(m => m.id === draft.id); if (member) { setConfirmAction('revoke'); setDraft(null); setConfirm(member); } }}>Revoke access</button>}</div>
@@ -183,12 +239,44 @@ export default function TeamAccessClient({ accountKind = 'owner' }: { accountKin
       </div>}
       {error && <p className={styles.error} role="alert">{error}</p>}{notice && <p className={styles.notice} role="status">{notice}</p>}
       {tab === 'Person' && <>
-        <p className={styles.muted}>{draft.loginType === 'existing' ? 'They sign in with their existing atASSET account. Their password stays private.' : usernameLogin ? 'Use these details on the atASSET login page. Each person should have their own login.' : 'This existing desktop login still uses its email and business password.'}</p>
+        {draft.id && <p className={styles.muted}>{draft.loginType === 'existing' ? 'They sign in with their existing atASSET account. Their password stays private.' : usernameLogin ? 'Use these details on the atASSET login page. Each person should have their own login.' : 'This existing desktop login still uses its email and business password.'}</p>}
         <div className={styles.fields}>
-          <label className={styles.field}>Name<span className={styles.inputWithIcon}><LoginFieldIcon kind="person"/><input className={styles.input} required maxLength={100} value={draft.displayName} onChange={e => setDraft({ ...draft, displayName: e.target.value })}/></span></label>
-          {usernameLogin ? <label className={styles.field}>Username<span className={styles.inputWithIcon}><LoginFieldIcon kind="person"/><input className={styles.input} required autoComplete="off" autoCapitalize="none" spellCheck={false} minLength={3} maxLength={40} disabled={Boolean(draft.id)} value={draft.username || ''} placeholder="e.g. kuyler@skimmelkrans" onChange={e => setDraft({ ...draft, username: e.target.value.toLowerCase() })}/></span><small className={styles.muted}>{draft.id ? 'Username cannot be changed.' : '3–40 characters, including @business.'}</small></label> : <label className={styles.field}>Email address<span className={styles.inputWithIcon}><LoginFieldIcon kind="email"/><input className={styles.input} type="email" required disabled={Boolean(draft.id)} value={draft.email} onChange={e => setDraft({ ...draft, email: e.target.value })}/></span></label>}
-          {draft.loginType === 'managed' && <label className={styles.field}>{draft.id ? 'New password (optional)' : 'Initial password'}<span className={`${styles.inputWithIcon} ${styles.passwordField}`}><LoginFieldIcon kind="lock"/><input className={styles.input} required={!draft.id} type={showPassword ? 'text' : 'password'} autoComplete="new-password" minLength={10} maxLength={128} value={draft.password || ''} onChange={e => setDraft({ ...draft, password: e.target.value })}/><button type="button" className={styles.passwordToggle} aria-label={showPassword ? 'Hide password' : 'Show password'} title={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword} disabled={busy} onClick={() => setShowPassword(value => !value)}>{showPassword ? 'Hide' : 'Show'}</button></span><small className={styles.muted}>{draft.id ? 'Leave blank to keep the current password.' : '10–128 characters.'}</small></label>}
-          <label className={styles.field}>Access expires (optional)<DateInput className={styles.input} value={draft.expiresAt} onValueChange={expiresAt => setDraft({ ...draft, expiresAt })}/><small className={styles.muted}>Leave blank for no expiry.</small></label>
+          <label className={styles.field}>
+            {draft.id ? 'Name' : 'Full name'}
+            <input className={styles.input} required maxLength={100} value={draft.displayName} onChange={e => setDraft({ ...draft, displayName: e.target.value })}/>
+          </label>
+          {usernameLogin ? <div className={styles.field}>
+            <div className={styles.fieldCaption}>
+              <label htmlFor="team-username">Username</label>
+              {!draft.id && <small id="team-username-hint" className={styles.muted}>3–40 characters</small>}
+            </div>
+            <input id="team-username" aria-describedby="team-username-hint" className={styles.input} required autoComplete="off" autoCapitalize="none" spellCheck={false} minLength={3} maxLength={40} disabled={Boolean(draft.id)} value={draft.username || ''} placeholder="e.g. kuyler@skimmelkrans" onChange={e => setDraft({ ...draft, username: e.target.value.toLowerCase() })}/>
+            {draft.id && <small id="team-username-hint" className={styles.muted}>Username cannot be changed.</small>}
+          </div> : <label className={styles.field}>
+            Email address
+            <input className={styles.input} type="email" required disabled={Boolean(draft.id)} value={draft.email} onChange={e => setDraft({ ...draft, email: e.target.value })}/>
+          </label>}
+          {draft.loginType === 'managed' && <div className={styles.field}>
+            <div className={styles.fieldCaption}>
+              <label htmlFor="team-password">{draft.id ? 'New password (optional)' : 'Initial password'}</label>
+              {!draft.id && <small id="team-password-hint" className={styles.muted}>10–128 characters</small>}
+            </div>
+            <div className={styles.passwordField}>
+              <input id="team-password" aria-describedby="team-password-hint" className={styles.input} required={!draft.id} type={showPassword ? 'text' : 'password'} autoComplete="new-password" minLength={10} maxLength={128} value={draft.password || ''} onChange={e => setDraft({ ...draft, password: e.target.value })}/>
+              <button type="button" className={styles.passwordToggle} aria-label={showPassword ? 'Hide password' : 'Show password'} title={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword} disabled={busy} onClick={() => setShowPassword(value => !value)}>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>
+                  {showPassword && <path d="M3 3l18 18"/>}
+                </svg>
+              </button>
+            </div>
+            {draft.id && <small id="team-password-hint" className={styles.muted}>Leave blank to keep the current password.</small>}
+          </div>}
+          <div className={styles.field}>
+            <label htmlFor="team-expiry">Access expires <span className={styles.optional}>(optional)</span></label>
+            <DateInput id="team-expiry" className={styles.input} value={draft.expiresAt} placeholder={draft.id ? undefined : 'No expiry'} onValueChange={expiresAt => setDraft({ ...draft, expiresAt })}/>
+            {draft.id && <small className={styles.muted}>Leave blank for no expiry.</small>}
+          </div>
         </div>
       </>}
       {tab === 'Permissions' && <div className={styles.permissionPanel}>
@@ -236,7 +324,19 @@ export default function TeamAccessClient({ accountKind = 'owner' }: { accountKin
         <p className={styles.muted}>{draft.loginType === 'managed' ? 'No email is sent. Share the sign-in link, username and password yourself.' : 'No email is sent. Share the workspace link yourself, or choose Send access email under Login status.'}</p>
       </div>}
       </div></div></div>
-      {tab !== 'Status' && <footer className={styles.footer}>{!draft.id && <button className={styles.button} type="button" onClick={() => tab === 'Person' ? closeEditor() : setTab(steps[steps.indexOf(tab) - 1])} disabled={busy}>{tab === 'Person' ? 'Cancel' : 'Previous step'}</button>}{!draft.id && tab !== 'Review' ? <button type="button" className={styles.primary} disabled={busy || (tab === 'Person' && !personValid) || (tab === 'Assets' && !assetsValid)} onClick={() => setTab(steps[steps.indexOf(tab) + 1])}>Continue</button> : <><span className={styles.saveHint} role="status">{dirty ? 'Unsaved changes' : 'All changes saved'}</span><button type="submit" className={styles.primary} disabled={busy || !personValid || !assetsValid || Boolean(draft.id && !dirty)}>{busy ? 'Saving…' : draft.id ? 'Save access' : 'Create user'}</button></>}</footer>}
+      {tab !== 'Status' && <footer className={styles.footer}>
+        {!draft.id && <button className={styles.button} type="button" onClick={() => newLogin ? closeEditor() : setTab(steps[steps.indexOf(tab) - 1])} disabled={busy}>
+          {newLogin ? 'Cancel' : 'Previous step'}
+        </button>}
+        {!draft.id && tab !== 'Review' ? <button type="submit" className={styles.primary} disabled={busy || !canAdvance}>
+          {newLogin ? 'Set permissions' : 'Continue'}
+        </button> : <>
+          <span className={styles.saveHint} role="status">{dirty ? 'Unsaved changes' : 'All changes saved'}</span>
+          <button type="submit" className={styles.primary} disabled={busy || !personValid || !assetsValid || Boolean(draft.id && !dirty)}>
+            {busy ? 'Saving…' : draft.id ? 'Save access' : 'Create user'}
+          </button>
+        </>}
+      </footer>}
       </form>
     </TeamModal>}
     {picker && draft && data && <AssetAccessPicker kind={picker} options={picker === 'umbrellas' ? (data.groups || []).map(g => ({id:g.id,title:g.name,detail:'Current assets only',count:g.memberCount})) : picker === 'registers' ? data.registers.map(r => ({id:r.id,title:r.name,detail:'Includes future assets',count:data.assets.filter(a => a.registerId === r.id).length})) : data.assets.map(a => assetAccessChoice({ ...a, registerName: data.registers.find(r => r.id === a.registerId)?.name }))} selected={picker === 'umbrellas' ? [] : picker === 'registers' ? draft.registerIds : draft.assetIds} onClose={() => setPicker(null)} onConfirm={ids => { setDraft({ ...draft, ...(picker === 'umbrellas' ? {assetIds:[...new Set([...draft.assetIds, ...(data.groups || []).filter(g => ids.includes(g.id)).flatMap(g => g.memberAssetIds)])]} : picker === 'registers' ? {registerIds:ids} : {assetIds:ids}) }); setPicker(null); }}/>}

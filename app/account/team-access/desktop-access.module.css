@@ -20,8 +20,6 @@
 .input { width:100%; min-width:0; box-sizing:border-box; height:3.35rem; border:1px solid var(--app-line,#d8e5dd); border-radius:.8rem; padding:.85rem 1rem; background:var(--app-surface-soft,#f3f8f5); color:var(--app-text,#173f31); font:inherit; }
 .input:focus { outline:2px solid var(--app-accent,#28815f); outline-offset:2px; }
 .primary { composes: primary from '../../../components/team/team.module.css'; background:var(--app-accent,#195440); border-radius:.8rem; }
-.directoryToolbar { display:flex; align-items:center; justify-content:space-between; gap:1rem; margin-bottom:1rem; }
-.directoryToolbar strong { font-weight:800; }
 .smallIcon { display:flex; width:1.15rem; height:1.15rem; }
 .smallIcon svg { width:100%; height:100%; }
 .activity { margin-top:1.5rem; color:var(--app-muted,#65796f); }
@@ -33,16 +31,17 @@
   :global(:where(html:not(:has([data-website-canvas])))) .fields { grid-template-columns:1fr; }
   :global(:where(html:not(:has([data-website-canvas])))) .body { padding:1rem 1.1rem 1.25rem; }
   :global(:where(html:not(:has([data-website-canvas])))) .footer { padding:1rem 1.1rem; }
-  :global(:where(html:not(:has([data-website-canvas])))) .directoryToolbar { flex-wrap:wrap; }
 }
 
-.inputWithIcon { position:relative; display:block; min-width:0; }
-.inputWithIcon > svg { position:absolute; top:50%; left:1rem; width:1.15rem; height:1.15rem; transform:translateY(-50%); color:var(--app-muted,#65796f); opacity:.55; pointer-events:none; }
-.inputWithIcon .input { padding-left:2.9rem; }
 
-.passwordField .input { padding-right:3.5rem; }
-.passwordField .passwordToggle { position:absolute; top:50%; right:.4rem; transform:translateY(-50%); display:grid; place-items:center; width:2.5rem; height:2.5rem; min-height:0; padding:.5rem; border:0; border-radius:.65rem; background:transparent; color:var(--app-muted,#65796f); cursor:pointer; }
-.passwordToggle svg { width:1.25rem; height:1.25rem; }
+.passwordField { position:relative; min-width:0; }
+.passwordField .input { padding-right:3.75rem; }
+.passwordField .passwordToggle {
+  position:absolute; inset:0 .45rem 0 auto; margin:auto 0; display:grid; place-items:center;
+  width:2.75rem; height:2.5rem; min-height:0; padding:0; border:0; border-radius:.65rem;
+  background:transparent; color:var(--app-text,#173f31); cursor:pointer;
+}
+.passwordToggle svg { width:1.6rem; height:1.6rem; }
 .passwordToggle:hover:not(:disabled) { background:var(--app-success-soft,#e8f3ec); color:var(--app-accent,#28815f); }
 .passwordToggle:focus-visible { outline:2px solid var(--app-accent,#28815f); outline-offset:2px; }
 .passwordToggle:disabled { opacity:.5; cursor:not-allowed; }
@@ -72,12 +71,11 @@
 .review > div { display:flex; justify-content:space-between; align-items:center; gap:1rem; padding:1rem 0; border-bottom:1px solid var(--app-line,#d8e5dd); }
 .review > div > span { display:grid; gap:.35rem; min-width:0; overflow-wrap:anywhere; }
 .review small,.review > div > span > span { color:var(--app-muted,#65796f); font-size:.85rem; }
-.manager button:has(> span > strong), .body .userCard { background:var(--app-surface-soft,#f3f8f5); border-color:var(--app-line,#d8e5dd); }
+.manager button:has(> span > strong) { background:var(--app-surface-soft,#f3f8f5); border-color:var(--app-line,#d8e5dd); }
 .body .statusPill { display:inline-flex; align-items:center; flex:none; gap:.4rem; border-radius:999px; padding:.35rem .65rem; background:var(--app-surface-soft,#edf3f0); color:var(--app-muted,#65796f); font-size:.8rem; font-weight:750; }
 .statusPill::before { content:''; width:.4rem; height:.4rem; border-radius:50%; background:currentColor; }
 .body .statusPill[data-status=Active] { color:var(--app-accent,#195440); background:var(--app-success-soft,#edf7f1); }
 .body .statusPill[data-status="Login setup needed"] { color:var(--app-warning-text,#88601c); background:var(--app-warning-soft,#fff5de); }
-.body .activityButton { display:flex; align-items:center; gap:.6rem; margin-top:1.25rem; border:1px solid var(--app-line,#d8e5dd); border-radius:.8rem; background:var(--app-surface,#fff); color:var(--app-muted,#65796f); padding:.7rem 1rem; font:inherit; font-weight:650; cursor:pointer; }
 .activity { margin:0; }
 .activity article { flex-wrap:nowrap; padding:1rem 0; align-items:flex-start; }
 .activity article > div { flex:1; min-width:0; overflow-wrap:anywhere; }
@@ -133,8 +131,6 @@
 .assetAccess .templates .assetCard small { white-space:nowrap; }
 
 /* Desktop user management: consistent action cards and a separate account-action row. */
-.body .manageButton { gap:.6rem; }
-.body .manageButton .smallIcon { width:1.2rem; height:1.2rem; color:var(--app-accent,#267254); }
 .manageOverview { display:grid; gap:1rem; }
 .manageOverview > h3 { margin:0; }
 .manager .manageCard {
@@ -173,11 +169,8 @@
 .refined .settingsContent { min-width:0; min-height:20rem; display:flex; flex-direction:column; gap:1.25rem; }
 .refined .settingsContent > h3 { margin:0; }
 .refined .editorToolbar { display:flex; justify-content:space-between; align-items:center; gap:1rem; margin-bottom:1.25rem; }
-.refined .smallIcon,.refined .assetCardIcon,.refined .inputWithIcon > svg { display:none; }
-.refined .inputWithIcon .input { padding-left:1rem; }
-.refined .passwordField .input { padding-right:4.75rem; }
-.refined .passwordToggle { width:4rem; font:inherit; font-size:.85rem; }
-.refined .button,.refined .activityButton { background:var(--app-success-soft,#e8f2ed); }
+.refined .smallIcon,.refined .assetCardIcon { display:none; }
+.refined .button { background:var(--app-success-soft,#e8f2ed); }
 .refined .choice,.refined .permission { background:var(--app-surface-soft,#f2f6f4); }
 .refined .assetCard { min-height:0; padding:1rem; background:var(--app-surface-soft,#f2f6f4); box-shadow:none; }
 .refined .assetCard[aria-pressed=true] { background:var(--app-success-soft,#e8f2ed); border-color:var(--app-accent,#28815f); }
@@ -192,8 +185,6 @@
 .refined button:hover:not(:disabled) { box-shadow:none!important; transform:none; }
 .refined button:focus-visible,.refined .permission:has(input:focus-visible) { outline:2px solid var(--app-accent,#28815f); outline-offset:3px; }
 .refined .permission:focus-within:not(:has(input:focus-visible)) { outline:none; }
-.refined .userCard { padding:.75rem 1rem; }
-.refined .userCard svg,.refined .userCard span:has(> svg) { display:none; }
 @media(max-width:760px) {
  :global(:where(html:not(:has([data-website-canvas])))) .refined .settingsLayout { grid-template-columns:1fr; gap:1.25rem; }
  :global(:where(html:not(:has([data-website-canvas])))) .refined .settingsNav { grid-template-columns:repeat(2,minmax(0,1fr)); }
@@ -219,11 +210,8 @@
 .refined .loginDetails .field { align-content:start; gap:.45rem; }
 .refined .loginDetails .field small { margin:0; line-height:1.4; font-size:.85rem; }
 .refined .loginDetails .footer { margin-top:.25rem; }
-.refined .loginDetails .passwordField { display:flex; align-items:center; }
-.refined .loginDetails .passwordField .passwordToggle {
-  inset:0 .45rem 0 auto; margin:auto 0; transform:none;
-  width:3.8rem; height:2.25rem; padding:.25rem; line-height:1;
-}
+.fieldCaption { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:.25rem; }
+.fieldCaption small,.optional { color:var(--app-muted,#63766f); font-weight:550; }
 
 /* Native disclosure groups keep the permissions editor light and keyboard accessible. */
 .permissionIntro { margin:0; color:var(--app-muted,#63766f); line-height:1.5; font-size:.88rem; }
@@ -293,4 +281,106 @@
 @media(max-width:760px) {
  :global(:where(html:not(:has([data-website-canvas])))) .refined .settingsNav { grid-template-columns:repeat(6,max-content); }
  :global(:where(html:not(:has([data-website-canvas])))) .refined .settingsNav .backToUsers { margin:0; padding:.65rem; border-bottom:0; border-right:1px solid var(--app-line,#d8e5dd); }
+}
+
+/* Scale these two short dialogs with the available canvas height. */
+.accessDialog[role=dialog][aria-modal=true] {
+  font-size:clamp(1rem, calc(var(--website-visible-height,100dvh) * .023), 1.35rem);
+  width:min(var(--website-dialog-reference-width,100%), calc(var(--website-visible-width,100vw) - 3rem), var(--team-dialog-width,58em));
+  border-radius:1.9em;
+}
+.accessDialog:has(> .newLogin) { --team-dialog-width:62em; }
+.accessDialog[role=dialog] > header { margin:2em 2.4em 0; padding-bottom:1.45em; }
+.accessDialog[role=dialog] > header h2 { font-size:2.5em; font-weight:800; letter-spacing:-.025em; }
+.accessDialog[role=dialog] > header p { font-size:1.16em; line-height:1.35; }
+
+/* The directory toolbar and actions stay visible while the list scrolls. */
+.directoryToolbar, .directoryFooter {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:1em;
+  margin-inline:2.4em;
+  flex:none;
+}
+.directoryToolbar { padding-top:2em; }
+.userSearch { position:relative; min-width:0; flex:1; }
+.userSearch svg {
+  position:absolute; top:50%; left:1.35em; transform:translateY(-50%);
+  width:1.55em; height:1.55em; color:var(--app-text,#173f31); pointer-events:none;
+}
+.directoryToolbar .userSearch .input {
+  height:2.55em; padding:.45em 1em .45em 3em; background:var(--app-success-soft,#e8f2ed); border-color:transparent;
+  font-size:1.3em; font-weight:500;
+}
+.directoryToolbar .primary { height:2.55em; }
+.directoryToolbar .primary, .userRow .manageButton { min-width:7.5em; font-size:1.3em; padding:.45em .85em; border-radius:.6em; }
+.body.directory { padding:1.1em 2.4em; scrollbar-gutter:auto; }
+.userRow {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto auto;
+  gap:.45em 2.5em;
+  align-items:center;
+  padding:1.55em 0;
+  color:var(--app-text,#173f31);
+}
+.userRow + .userRow { border-top:1px solid var(--app-line,#d8e5dd); }
+.userIdentity { display:grid; gap:.2em; min-width:0; overflow-wrap:anywhere; }
+.userIdentity strong { font-size:1.65em; font-weight:750; }
+.userIdentity span { font-size:1.3em; color:var(--app-muted,#63766f); font-weight:500; }
+.userStatus {
+  display:inline-flex; align-items:center; gap:.55em;
+  color:var(--app-muted,#63766f); font-size:1.22em; font-weight:700;
+}
+.userStatus::before { content:''; flex:none; width:.55em; height:.55em; border-radius:50%; background:currentColor; }
+.userStatus[data-status=Active] { color:var(--app-text,#173f31); }
+.userStatus[data-status=Active]::before { background:var(--app-success,#148457); }
+.userStatus[data-status="Login setup needed"] { color:var(--app-warning-text,#88601c); }
+.directoryFooter { border-top:1px solid var(--app-line,#d8e5dd); padding:1.05em 0 1.85em; }
+.directoryFooter button {
+  padding:.45em 0; border:0; background:none; color:var(--app-text,#173f31);
+  font:inherit; font-size:1.3em; font-weight:700; cursor:pointer;
+}
+.directoryFooter button:last-child { color:var(--app-muted,#63766f); font-weight:600; }
+.directoryFooter button:hover { text-decoration:underline; text-underline-offset:.25em; }
+
+/* Keep the first step short, with each length hint beside its label. */
+.newLogin .body.editorBody { padding:1.7em 2.4em 2.1em; scrollbar-gutter:auto; }
+.newLogin .loginDetails .fields { gap:1.75em 2.2em; margin:0; }
+.newLogin .loginDetails .field { gap:.5em; font-size:1.17em; font-weight:750; line-height:1.3; }
+.newLogin .loginDetails .field small { font-size:.9em; line-height:1.3; }
+.newLogin .fields .input { height:2.85em; font-size:1em; font-weight:550; padding-left:1.25em; }
+.newLogin .field button { right:.85em; background:transparent; }
+.newLogin .field button svg { width:1.5em; height:1.5em; }
+.newLogin .field input[type=password] { letter-spacing:.2em; }
+.editorForm.newLogin > .footer { margin-inline:2.4em; padding:1.2em 0 1.55em; }
+.newLogin .footer button { min-height:2.65em; min-width:7.25em; padding-inline:1.25em; font-size:1.17em; }
+.userRow .manageButton { min-height:2.25em; }
+.userRow .manageButton, .newLogin .footer .button {
+  background:var(--app-surface,#fff);
+  border:1px solid color-mix(in srgb,var(--app-accent,#195440) 65%,var(--app-line,#d8e5dd));
+  border-radius:.6em;
+}
+@media (max-width:760px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .accessDialog[role=dialog][aria-modal=true] { font-size:1rem; width:100%; }
+  :global(:where(html:not(:has([data-website-canvas])))) .accessDialog[role=dialog] > header { margin:1.1rem 1.1rem 0; padding-bottom:1rem; }
+  :global(:where(html:not(:has([data-website-canvas])))) .accessDialog[role=dialog] > header h2 { font-size:1.55rem; }
+  :global(:where(html:not(:has([data-website-canvas])))) .accessDialog[role=dialog] > header p { font-size:.9rem; }
+  :global(:where(html:not(:has([data-website-canvas])))) .newLogin .loginDetails .field,
+  :global(:where(html:not(:has([data-website-canvas])))) .userIdentity span,
+  :global(:where(html:not(:has([data-website-canvas])))) .userStatus,
+  :global(:where(html:not(:has([data-website-canvas])))) .directoryFooter button { font-size:1rem; }
+  :global(:where(html:not(:has([data-website-canvas])))) .directoryToolbar,
+  :global(:where(html:not(:has([data-website-canvas])))) .directoryFooter,
+  :global(:where(html:not(:has([data-website-canvas])))) .editorForm.newLogin > .footer { margin-inline:1.1rem; padding:.8rem 0; gap:.6rem; }
+  :global(:where(html:not(:has([data-website-canvas])))) .body.directory,
+  :global(:where(html:not(:has([data-website-canvas])))) .newLogin .body.editorBody { padding:1rem 1.1rem; }
+  :global(:where(html:not(:has([data-website-canvas])))) .newLogin .loginDetails .fields { grid-template-columns:1fr; gap:1rem; }
+  :global(:where(html:not(:has([data-website-canvas])))) .directoryToolbar .primary,
+  :global(:where(html:not(:has([data-website-canvas])))) .userRow .manageButton,
+  :global(:where(html:not(:has([data-website-canvas])))) .newLogin .footer button { font-size:.9rem; min-width:0; min-height:2.9rem; padding-inline:.85rem; }
+  :global(:where(html:not(:has([data-website-canvas])))) .userRow { grid-template-columns:minmax(0,1fr) auto; column-gap:.75rem; padding-block:1rem; }
+  :global(:where(html:not(:has([data-website-canvas])))) .userRow .manageButton { grid-column:2; grid-row:1 / span 2; }
+  :global(:where(html:not(:has([data-website-canvas])))) .userSearch svg { left:.65rem; width:1rem; }
+  :global(:where(html:not(:has([data-website-canvas])))) .directoryToolbar .userSearch .input { padding-inline:2rem .3rem; font-size:.9rem; height:2.9rem; }
 }

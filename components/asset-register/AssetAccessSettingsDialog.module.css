@@ -274,13 +274,14 @@
   padding-block: .875rem 0;
 }
 
-/* Permission choices fit the desktop dialog without a separate scrollbar.
-   Preserve wheel, touch and keyboard scrolling on shorter screens. */
 .dialog.guideDialog .body.body.body,
 .dialog.dialog .body.body:has([data-permission-groups]) {
   margin: 0 !important;
   padding: var(--share-section-gap, 1rem) 0 !important;
   scroll-padding-block: .75rem;
+}
+.dialog.guideDialog .body:not(:has(> [data-share-permissions])),
+.dialog.dialog .body.body:has([data-permission-groups]) {
   scrollbar-width: none !important;
   scrollbar-gutter: auto !important;
 }
@@ -362,9 +363,10 @@
 .dialog [data-parts-permissions] label:has(input:focus-visible) { outline:3px solid var(--choice-ink); outline-offset:2px; }
 .dialog [data-parts-permissions] .choiceDescription { color:var(--app-text,#183f30); }
 
-/* Link choices use the same header and footer scale as the rest of sharing. */
+/* Keep the same standard width when stepping from access to permissions to password. */
 .dialog.guideDialog[data-asset-link-dialog] {
   width: min(var(--website-dialog-reference-width, 100%), 100%, 60rem) !important;
+  max-width: 100% !important;
 }
 .dialog :is([data-access-choices], [data-asset-password="pair"]) {
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -425,11 +427,6 @@
   padding-block: .625rem !important;
 }
 
-.dialog.guideDialog[data-asset-access-mode],
-.dialog.guideDialog:has([data-asset-password]) {
-  width: min(92%, var(--website-dialog-reference-width, 100%)) !important;
-  max-width: 100% !important;
-}
 .dialog .body > [data-share-history] { flex:1 1 auto; min-height:0; }
 
 /* Only the confirmation above sharing history gets a darker backdrop. */
@@ -469,26 +466,33 @@
   :global(:where(html:not(:has([data-website-canvas])))) .dialog.dialog .body.body.body:has(> [data-paged-links]) { max-height:none !important; padding-block:.25rem !important; }
 }
 
-/* The permission list sits between the access and password screens. Keep
-   the same width, with its column labels in view when space is tight. */
+/* Keep the title and actions in place. Only the permission list scrolls. */
 .dialog.guideDialog:has([data-share-permissions]) {
-  width: min(92%, var(--website-dialog-reference-width, 100%)) !important;
-  max-width: 100% !important;
+  --share-block-inset: 1.125rem;
+  --share-inline-inset: 1.5rem;
+  --share-heading-size: 1.625rem;
+  --share-text-size: .9375rem;
+  --share-section-gap: .75rem;
+  max-height: min(38rem, calc(var(--website-visible-height, 100dvh) * .8)) !important;
 }
-.dialog.guideDialog .body.body:has([data-share-permissions]) {
-  padding: var(--share-section-gap) 0 !important;
-  scroll-padding-top: 5rem;
+.dialog.guideDialog .body.body.body:has(> [data-share-permissions]) {
+  /* Keep the gap outside the scroll area so rows can't show above the sticky headings. */
+  margin-block: var(--share-section-gap) !important;
+  padding: 0 .5rem 0 0 !important;
+  scrollbar-gutter: stable;
+  scroll-padding-top: 4.5rem;
 }
 .dialog.guideDialog:has([data-share-permissions]) .footer {
   background: transparent;
   border-color: var(--app-line, #dce8e0);
   margin: 0;
+  padding-top: var(--share-section-gap);
 }
-@media (max-height: 760px) {
+@media (max-height: 540px), (max-width: 620px) and (max-height: 760px) {
   :global(:where(html:not(:has([data-website-canvas])))) .dialog.guideDialog:has([data-share-permissions]) {
     --share-section-gap: .55rem;
     --share-block-inset: .8rem;
-    --share-heading-size: 1.65rem;
+    max-height: calc(var(--website-visible-height, 100dvh) - 3rem) !important;
   }
 }
 @media (max-width: 620px) {

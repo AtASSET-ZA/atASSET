@@ -1249,6 +1249,26 @@ export async function getSelectedAssetRegister(userId: string): Promise<AssetReg
   return { ...primary, isSelected: true };
 }
 
+/** Same item scope as listAssetRegisters, without loading values, alerts or changing register selection. */
+export async function countActiveRegisterAssets(userId: string): Promise<number | null> {
+  try {
+    const result = await getDb().query<{ count: number }>(
+      `
+        select count(*)::integer as count
+        from public.asset_registers ar
+        join public.asset_register_items ai
+          on ai.user_id = ar.user_id and ai.register_id = ar.id
+        where ar.user_id = $1 and coalesce(ai.lifecycle_state, 'active') = 'active'
+      `,
+      [userId],
+    );
+    return result.rows[0].count;
+  } catch (error) {
+    console.error('Failed to count active register assets', error);
+    return null;
+  }
+}
+
 export async function listAssetRegisters(userId: string): Promise<AssetRegisterSummary[]> {
   const db = getDb();
   await getOrCreatePrimaryAssetRegister(userId);

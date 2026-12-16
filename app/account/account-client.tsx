@@ -9,6 +9,8 @@ import AccountModalScroller from "./account-modal-scroller";
 import AssetFlowProgress from "../../components/asset-register/AssetFlowProgress";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import type { AccountStorageUsage } from "../../lib/admin-storage-usage";
 import {
   useEffect,
   useId,
@@ -47,6 +49,7 @@ const directoryHints = {
 };
 type PartnerDirectoryStep = 1 | 2 | 3 | 4 | 5 | 6;
 type AccountActionModal =
+  | "storage"
   | "subscription"
   | "invoices"
   | "notifications"
@@ -113,6 +116,7 @@ type ScanPinApiResponse = {
 };
 
 type AccountClientProps = {
+  storageUsage?: AccountStorageUsage | null;
   showAccounting?: boolean;
   canManageDesktopUsers?: boolean;
   inviteLink?: string;
@@ -534,6 +538,7 @@ function ModalInlineNotice({ notice }: { notice: AccountNotice | null }) {
 }
 
 export default function AccountClient({
+  storageUsage,
   showAccounting = false,
   canManageDesktopUsers = false,
   subscription, inviteLink, ownerBilling,
@@ -543,6 +548,7 @@ export default function AccountClient({
   initialProfile = null,
   initialScanPinStatus = null,
 }: AccountClientProps) {
+  const router = useRouter();
   const [profile, setProfile] =
     useState<AccountProfile | null>(initialProfile);
   useEffect(() => { if (sharedAccount && initialProfile) { setProfile(initialProfile); setProfileDraft(buildProfileDraft(initialProfile)); } }, [sharedAccount, initialProfile]);
@@ -998,7 +1004,11 @@ export default function AccountClient({
 
       setProfile(data.profile);
       setProfileDraft(buildProfileDraft(data.profile));
-      if (data.profile.logoUrl !== savedLogoUrl) {
+      const logoChanged = data.profile.logoUrl !== savedLogoUrl;
+      if (logoChanged || profile?.extraPhotoUrls?.length !== data.profile.extraPhotoUrls?.length) {
+        router.refresh();
+      }
+      if (logoChanged) {
         window.dispatchEvent(new Event("aim4price-account-profile-updated"));
       }
       setNotice({ tone: "success", message: successMessage });
@@ -1331,12 +1341,6 @@ export default function AccountClient({
     }
   }
 
-  function openOverviewAccess() {
-    if (isOwnerAccount) openScanPinEditor();
-    else if (showPartnerDirectory) openPartnerDirectory();
-    else openBusinessEditor();
-  }
-
   function openAssetTransfersPage() {
     window.location.assign("/account/asset-transfers");
   }
@@ -1620,16 +1624,6 @@ export default function AccountClient({
     }
   }
 
-  const metricChevron = (
-    <svg className={styles.metricChevron} aria-hidden="true" viewBox="0 0 20 20" fill="none">
-      <path d="m7 4 6 6-6 6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-  const shareBelowOverview = !isMiddlemanAccount && (isOwnerAccount || normalizedAccountType === "business" || Boolean(subscription));
-  const shareButton = inviteLink && (
-    <ShareAim4priceButton inviteLink={inviteLink} className={styles.quickActionButton} icon={<QuickActionIcon name="share" />} />
-  );
-
   return (
     <main className={styles.page}>
       <AppHeader active="none" />
@@ -1665,11 +1659,12 @@ export default function AccountClient({
             </div>
 
             <div className={styles.heroCopy}>
-              <h1>{accountDisplayName}</h1>
+              <div className={styles.identityHeading}>
+                <h1>{accountDisplayName}</h1>
+                <span>{businessPlanLabel ?? accountTypeLabel + " account"}</span>
+              </div>
               <p>{profile?.email || "Loading email"}</p>
-              <small>
-                {businessPlanLabel ?? accountTypeLabel + " account"}&nbsp; • &nbsp;{memberSinceLabel}
-              </small>
+              <small>{memberSinceLabel}</small>
             </div>
           </div>
 
@@ -1680,12 +1675,13 @@ export default function AccountClient({
               </svg>
               Edit profile
             </button>
-            <button type="button" className={styles.heroSignOut} onClick={handleSignOut} disabled={isSigningOut}>
-              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h5M9 12h12m-5-5 5 5-5 5" />
-              </svg>
-              {isSigningOut ? "Signing out…" : "Sign out"}
-            </button>
+            {inviteLink && (
+              <ShareAim4priceButton
+                inviteLink={inviteLink}
+                className={styles.heroShare}
+                icon={<QuickActionIcon name="share" />}
+              />
+            )}
           </div>
         </section>
 
@@ -1710,237 +1706,188 @@ export default function AccountClient({
           </div>
         ) : null}
 
-        <section className={`${styles.accountDashboard} ${isFreeBusiness ? styles.dashboardWithCredits : ""}`}>
-          <section className={`${styles.card} ${styles.overviewCard}`}>
-            <div className={styles.compactCardHeader}>
-              <h2>Account overview</h2>
-            </div>
-
-            <div className={styles.metricGrid}>
-              <div className={styles.metricTile}>
-                <span>Account type</span>
-                <strong>{subscription ? "Business" : accountTypeLabel}</strong>
-              </div>
-
-              <button type="button" className={`${styles.metricTile} ${styles.metricTileButton} ${styles.metricLink}`} onClick={() => openOverviewDetails()} aria-label="Edit contact number" data-tooltip="Update the contact number saved on your profile." data-tooltip-style="description">
-                <span>Contact number</span>
-                <strong>{profileDraft.phone.trim().replace(/^(0\d{2})(\d{3})(\d{4})$/, "$1 $2 $3") || "Not saved"}</strong>
-                {metricChevron}
-              </button>
-
-              <button type="button" className={`${styles.metricTile} ${styles.metricTileButton}`} onClick={() => openOverviewDetails(true)} aria-label="Complete missing profile details" data-tooltip="Review your profile and fill in any missing details." data-tooltip-style="description">
-                <span>Profile progress</span>
-                <strong>
-                  {completedFields}/{sharedAccount ? 2 : PROFILE_COMPLETION_TOTAL}
-                </strong>
-                <small>{completionPercentage}% complete</small>
-                <div
-                  className={styles.progressTrack}
-                  role="progressbar"
-                  aria-label="Profile completion"
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  aria-valuenow={completionPercentage}
-                  aria-valuetext={`${completionPercentage}% complete`}
-                >
-                  <span style={{ width: `${completionPercentage}%` }} />
-                </div>
-              </button>
-
-              <button type="button" className={`${styles.metricTile} ${styles.metricTileButton} ${styles.metricLink}`} onClick={openOverviewAccess} disabled={sharedAccount && directory.loading} data-tooltip={sharedAccount ? "View and update your business directory listing." : isOwnerAccount ? "Manage the PIN used for QR access to your assets." : showPartnerDirectory ? "Manage how your business appears in the partner directory." : "Review and update your business details."} data-tooltip-style="description">
-                <span>
-                  {isOwnerAccount ? "QR PIN status" : "Directory status"}
-                </span>
-                <strong className={!sharedAccount && isOwnerAccount && scanPinActive ? styles.activePin : undefined}>
-                  {sharedAccount ? directory.status : isOwnerAccount ? scanPinDisplayLabel : directoryStatusLabel}
-                </strong>
-                {metricChevron}
-              </button>
-            </div>
-            {shareBelowOverview && shareButton && <div className={styles.overviewShare}>{shareButton}</div>}
+        {isFreeBusiness && subscription && (
+          <section id="business-credits" className={styles.creditBarCard} aria-label="Business credits">
+            <BusinessSubscriptionButton plan={subscription} inviteLink={inviteLink} credits className={styles.card} />
           </section>
+        )}
 
-          {isFreeBusiness && subscription && (
-            <section id="business-credits" className={styles.creditBarCard} aria-label="Business credits">
-              <BusinessSubscriptionButton plan={subscription} inviteLink={inviteLink} credits className={styles.card} />
-            </section>
-          )}
-          <section className={`${styles.card} ${styles.quickActionsCard}`}>
-            <div className={styles.compactCardHeader}>
-              <h2>Quick actions</h2>
-            </div>
-
-            <div className={styles.quickActionGroups}>
-              {/* Task order is shared by every account: daily work, access, visibility, then administration. */}
-              {isOwnerAccount || isDealerAccount || isFreeBusiness ? (
-                <section
-                  className={styles.quickActionGroup}
-                  aria-labelledby="assets-activity-actions-title"
-                >
-                  <div className={styles.quickActionGroupHeader}>
-                    <h3 id="assets-activity-actions-title">Assets &amp; activity</h3>
-                  </div>
-                  <div className={styles.quickActionList}>
-                    {isAssetRegisterAccount && <a className={styles.quickActionButton} href="/disposed-assets" target="_blank" rel="noopener noreferrer">
-                      <QuickActionIcon name="registers" /><strong>Disposed assets</strong>
-                    </a>}
-                    {isAssetRegisterAccount ? (
-                      <button
-                        type="button"
-                        className={styles.quickActionButton}
-                        onClick={openAssetTransfersPage} data-tooltip="Claim an asset or send it to a different atASSET account." data-tooltip-style="description"
-                      >
-                        <QuickActionIcon name="claim" />
-                        <strong>Claim or send an asset</strong>
-                      </button>
-                    ) : null}
-
-                    {isFreeBusiness || isOwnerAccount || isDealerAccount ? <button type="button" className={styles.quickActionButton} onClick={() => openActionModal("notifications")} data-tooltip="Choose which account and asset updates you receive." data-tooltip-style="description">
-                      <QuickActionIcon name="notifications" />
-                      <strong>Notifications</strong>
-                    </button> : null}
-                  </div>
-                </section>
-              ) : null}
-
-                <section
-                  className={styles.quickActionGroup}
-                  aria-labelledby="apps-connections-actions-title"
-                >
-                  <div className={styles.quickActionGroupHeader}>
-                    <h3 id="apps-connections-actions-title">Access &amp; connections</h3>
-                  </div>
-                  <div className={styles.quickActionList}>
-                    {!isFreeBusiness && !(isOwnerAccount || isDealerAccount) && <Link className={styles.quickActionButton} href="/team/access" data-tooltip="View the workspaces and assets shared with you." data-tooltip-style="description"><QuickActionIcon name="connections" /><strong>My access</strong></Link>}
-                    <Link className={styles.quickActionButton} href="/account/team-access" data-tooltip={canManageDesktopUsers ? "Manage team access and install atASSET on this device." : "Install atASSET on this device."} data-tooltip-style="description"><QuickActionIcon name="fieldManager" /><strong>Multiple users</strong></Link>
-
-                    {(isOwnerAccount || (isDealerAccount && !isMiddlemanAccount) || normalizedAccountType === "business") ? <Link className={styles.quickActionButton} href="/account/ai-connect" data-tooltip="Connect an AI assistant to read the atASSET data you allow." data-tooltip-style="description"><QuickActionIcon name="ai" /><strong>AI connections</strong></Link> : null}
-                    {showAccounting && <Link className={styles.quickActionButton} href="/account/accounting" prefetch={false}><QuickActionIcon name="accounting" /><strong>Accounting connections</strong></Link>}
-                  </div>
-                </section>
-
-              {isOwnerAccount || showMarketplaceContact || sharedAccount || showPartnerDirectory ? (
-                <section
-                  className={styles.quickActionGroup}
-                  aria-labelledby="marketplace-visibility-actions-title"
-                >
-                  <div className={styles.quickActionGroupHeader}>
-                    <h3 id="marketplace-visibility-actions-title">Marketplace &amp; visibility</h3>
-                  </div>
-                  <div className={styles.quickActionList}>
-                    {isOwnerAccount ? (
-                      <Link href="/my-showroom" data-tooltip="Manage the business showroom customers see in the marketplace." data-tooltip-style="description" className={styles.quickActionButton}>
-                        <QuickActionIcon name="showroom" />
-                        <strong>Manage my showroom</strong>
-                      </Link>
-                    ) : null}
-
-                    {showMarketplaceContact ? (
-                      <button
-                        type="button"
-                        className={styles.quickActionButton}
-                        onClick={openMarketplaceEditor} data-tooltip="Choose the contact details customers see on your marketplace listings." data-tooltip-style="description"
-                        aria-label="Marketplace contact details"
-                      >
-                        <QuickActionIcon name="marketplace" />
-                        <strong>Marketplace contact</strong>
-                      </button>
-                    ) : null}
-
-                    {showDiscoverySettings ? (
-                      <button
-                        type="button"
-                        className={styles.quickActionButton}
-                        onClick={openDiscoveryEditor}
-                       data-tooltip="Choose whether your eligible assets appear in Discovery." data-tooltip-style="description">
-                        <QuickActionIcon name="discovery" />
-                        <strong>Discovery settings</strong>
-                      </button>
-                    ) : null}
-
-                    {showPartnerDirectory ? (
-                      <button
-                        type="button"
-                        className={styles.quickActionButton}
-                        onClick={openPartnerDirectory} disabled={sharedAccount && directory.loading} data-tooltip="Choose your directory visibility and update your services and contact details." data-tooltip-style="description"
-                      >
-                        <QuickActionIcon name="directory" />
-                        <strong>Partner directory</strong>
-                      </button>
-                    ) : null}
-                  </div>
-                </section>
-              ) : null}
-
-              <section
-                className={styles.quickActionGroup}
-                aria-labelledby="account-billing-actions-title"
-              >
-                <div className={styles.quickActionGroupHeader}>
-                  <h3 id="account-billing-actions-title">Account &amp; billing</h3>
-                </div>
-                <div className={styles.quickActionList}>
-                  {sharedAccount ? <button type="button" className={styles.quickActionButton} onClick={openBusinessEditor} data-tooltip="View and update your business details." data-tooltip-style="description"><QuickActionIcon name="business"/><strong>Business details</strong></button> : <button
-                    type="button"
-                    className={styles.quickActionButton}
-                    onClick={openBusinessEditor} data-tooltip="Update your business name, contact details, address and logo." data-tooltip-style="description"
+        <div className={styles.accountSections}>
+          <section className={styles.accountSection} aria-labelledby="account-overview-title">
+            <h2 id="account-overview-title">Account overview</h2>
+            <div className={styles.quickActionList}>
+              <button type="button" className={styles.quickActionButton} onClick={() => openOverviewDetails()}
+                data-tooltip="Edit your contact number." data-tooltip-style="description">
+                <QuickActionIcon name="phone" />
+                <strong>Contact number</strong>
+                <span className={styles.rowValue}>{profileDraft.phone.trim().replace(/^(0\d{2})(\d{3})(\d{4})$/, "$1 $2 $3") || "Not saved"}</span>
+              </button>
+              <button type="button" className={styles.quickActionButton} onClick={() => openActionModal("storage")}
+                aria-haspopup="dialog" data-tooltip="View storage by file type." data-tooltip-style="description">
+                <QuickActionIcon name="storage" />
+                <strong>Storage used</strong>
+                <span className={styles.rowValue}>{storageUsage?.total ?? "Unavailable"}</span>
+              </button>
+              <button type="button" className={styles.quickActionButton} onClick={() => openOverviewDetails(true)}
+                data-tooltip="Review your profile and fill in any missing details." data-tooltip-style="description">
+                <QuickActionIcon name="progress" />
+                <span className={styles.profileProgress}>
+                  <strong>Profile progress</strong>
+                  <span className={styles.rowValue}>{completionPercentage}%</span>
+                  <span
+                    className={styles.progressTrack}
+                    role="progressbar"
+                    aria-label="Profile completion"
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={completionPercentage}
+                    aria-valuetext={`${completionPercentage}% complete`}
                   >
-                    <QuickActionIcon name="business" />
-                    <strong>Edit business details</strong>
-                  </button>}
-
-                  {!shareBelowOverview && shareButton}
-                  {isMiddlemanAccount || isMiddlemanAccountSubtype(initialProfile?.accountSubtype) ? <Link href="/contact-us" className={styles.quickActionButton}><QuickActionIcon name="subscription" /><strong>Contact atASSET</strong></Link>
-                    : ownerBilling || (subscription && (subscription.fullAccess ?? subscription.paidSince)) ? <button type="button" className={styles.quickActionButton} onClick={() => openActionModal("subscription")}><QuickActionIcon name="subscription" /><strong>Manage subscription</strong></button>
-                    : subscription ? <BusinessSubscriptionButton plan={subscription} className={styles.quickActionButton} icon={<QuickActionIcon name="subscription" />} />
-                    : isOwnerAccount && initialProfile?.trialEndsAt && <Link href="/account/owner-trial" className={styles.quickActionButton}><QuickActionIcon name="subscription" /><strong>Subscribe</strong></Link>}
-
-                  <button type="button" className={styles.quickActionButton} onClick={() => openActionModal("invoices")} data-tooltip="View and download your atASSET invoices." data-tooltip-style="description">
-                    <QuickActionIcon name="invoices" />
-                    <strong>atASSET invoices</strong>
-                  </button>
-
-                </div>
-              </section>
+                    <span style={{ width: `${completionPercentage}%` }} />
+                  </span>
+                </span>
+              </button>
             </div>
           </section>
 
+          {isOwnerAccount || isDealerAccount || isFreeBusiness ? (
+            <section className={styles.accountSection} aria-labelledby="assets-activity-actions-title">
+              <h2 id="assets-activity-actions-title">Assets &amp; activity</h2>
+              <div className={styles.quickActionList}>
+                {isAssetRegisterAccount && (
+                  <>
+                    <button type="button" className={styles.quickActionButton} onClick={openAssetTransfersPage}
+                      data-tooltip="Claim an asset or send it to a different atASSET account." data-tooltip-style="description">
+                      <QuickActionIcon name="transfer" />
+                      <strong>Claim or send an asset</strong>
+                    </button>
+                    <a className={styles.quickActionButton} href="/disposed-assets" target="_blank" rel="noopener noreferrer">
+                      <QuickActionIcon name="archive" />
+                      <strong>Disposed assets</strong>
+                    </a>
+                  </>
+                )}
+                <button type="button" className={styles.quickActionButton} onClick={() => openActionModal("notifications")}
+                  data-tooltip="Choose which account and asset updates you receive." data-tooltip-style="description">
+                  <QuickActionIcon name="notifications" />
+                  <strong>Notifications</strong>
+                </button>
+              </div>
+            </section>
+          ) : null}
 
-          <section
-            className={`${styles.card} ${styles.securityCard}`}
-            aria-labelledby="password-security-title"
-          >
-            <div className={styles.compactCardHeader}>
-              <h2 id="password-security-title">Password & security</h2>
+          <section className={styles.accountSection} aria-labelledby="apps-connections-actions-title">
+            <h2 id="apps-connections-actions-title">Access &amp; connections</h2>
+            <div className={styles.quickActionList}>
+              {!isFreeBusiness && !(isOwnerAccount || isDealerAccount) && <Link className={styles.quickActionButton} href="/team/access" data-tooltip="View the workspaces and assets shared with you." data-tooltip-style="description"><QuickActionIcon name="connections" /><strong>My access</strong></Link>}
+              <Link className={styles.quickActionButton} href="/account/team-access" data-tooltip={canManageDesktopUsers ? "Manage team access and install atASSET on this device." : "Install atASSET on this device."} data-tooltip-style="description"><QuickActionIcon name="fieldManager" /><strong>Multiple users</strong></Link>
+
+              {(isOwnerAccount || (isDealerAccount && !isMiddlemanAccount) || normalizedAccountType === "business") ? <Link className={styles.quickActionButton} href="/account/ai-connect" data-tooltip="Connect an AI assistant to read the atASSET data you allow." data-tooltip-style="description"><QuickActionIcon name="ai" /><strong>AI connections</strong></Link> : null}
+              {showAccounting && <Link className={styles.quickActionButton} href="/account/accounting" prefetch={false}><QuickActionIcon name="accounting" /><strong>Accounting connections</strong></Link>}
             </div>
+          </section>
 
+          <section className={styles.accountSection} aria-labelledby="password-security-title">
+            <h2 id="password-security-title">Password & security</h2>
             <div className={styles.securityActionsGrid}>
               <button
                 type="button"
-                className={styles.securityActionCard}
+                className={styles.quickActionButton}
                 onClick={canEditSignInSettings ? openPasswordEditor : handleSendSelfResetEmail}
                 disabled={isSendingResetEmail || !profile?.email}
               >
                 <QuickActionIcon name={canEditSignInSettings ? "security" : "reset"} />
-                <span className={styles.securityActionCopy}>
-                  <strong>{canEditSignInSettings ? "Manage password" : isSendingResetEmail ? "Sending reset link…" : "Email a reset link"}</strong>
-                </span>
+                <strong>{canEditSignInSettings ? "Manage password" : isSendingResetEmail ? "Sending reset link…" : "Email a reset link"}</strong>
               </button>
-              {showScanPinControls ? (
-                <button
-                  type="button"
-                  className={styles.securityActionCard}
-                  onClick={openScanPinEditor} data-tooltip="Change the PIN used to access your assets through QR codes." data-tooltip-style="description"
-                >
+              {showScanPinControls && (
+                <button type="button" className={styles.quickActionButton} onClick={openScanPinEditor}
+                  data-tooltip="Change the PIN used to access your assets through QR codes." data-tooltip-style="description">
                   <QuickActionIcon name="pin" />
-                  <span className={styles.securityActionCopy}>
-                    <strong>Update QR PIN</strong>
-                  </span>
+                  <strong>Update QR PIN</strong>
+                  <span className={`${styles.rowStatus} ${scanPinActive ? styles.activePin : ""}`}>{scanPinDisplayLabel}</span>
                 </button>
-              ) : null}
+              )}
+              <button type="button" className={styles.quickActionButton} onClick={handleSignOut} disabled={isSigningOut}>
+                <QuickActionIcon name="signOut" />
+                <strong>{isSigningOut ? "Signing out…" : "Sign out"}</strong>
+              </button>
             </div>
           </section>
-        </section>
+
+          {isOwnerAccount || showMarketplaceContact || sharedAccount || showPartnerDirectory ? (
+            <section className={styles.accountSection} aria-labelledby="marketplace-visibility-actions-title">
+              <h2 id="marketplace-visibility-actions-title">Marketplace &amp; visibility</h2>
+              <div className={styles.quickActionList}>
+                {isOwnerAccount ? (
+                  <Link href="/my-showroom" data-tooltip="Manage the business showroom customers see in the marketplace." data-tooltip-style="description" className={styles.quickActionButton}>
+                    <QuickActionIcon name="showroom" />
+                    <strong>Manage my showroom</strong>
+                  </Link>
+                ) : null}
+
+                {showMarketplaceContact ? (
+                  <button
+                    type="button"
+                    className={styles.quickActionButton}
+                    onClick={openMarketplaceEditor} data-tooltip="Choose the contact details customers see on your marketplace listings." data-tooltip-style="description"
+                    aria-label="Marketplace contact details"
+                  >
+                    <QuickActionIcon name="marketplace" />
+                    <strong>Marketplace contact</strong>
+                  </button>
+                ) : null}
+
+                {showDiscoverySettings ? (
+                  <button
+                    type="button"
+                    className={styles.quickActionButton}
+                    onClick={openDiscoveryEditor}
+                    data-tooltip="Choose whether your eligible assets appear in Discovery." data-tooltip-style="description">
+                    <QuickActionIcon name="discovery" />
+                    <strong>Discovery settings</strong>
+                  </button>
+                ) : null}
+
+                {showPartnerDirectory ? (
+                  <button
+                    type="button"
+                    className={styles.quickActionButton}
+                    onClick={openPartnerDirectory} disabled={sharedAccount && directory.loading} data-tooltip="Choose your directory visibility and update your services and contact details." data-tooltip-style="description"
+                  >
+                    <QuickActionIcon name="directory" />
+                    <strong>Partner directory</strong>
+                    <span className={styles.rowStatus}>{sharedAccount ? directory.status : directoryStatusLabel}</span>
+                  </button>
+                ) : null}
+              </div>
+            </section>
+          ) : null}
+
+          <section className={styles.accountSection} aria-labelledby="account-billing-actions-title">
+            <h2 id="account-billing-actions-title">Account &amp; billing</h2>
+            <div className={styles.quickActionList}>
+              {sharedAccount ? <button type="button" className={styles.quickActionButton} onClick={openBusinessEditor} data-tooltip="View and update your business details." data-tooltip-style="description"><QuickActionIcon name="business"/><strong>Business details</strong></button> : <button
+                type="button"
+                className={styles.quickActionButton}
+                onClick={openBusinessEditor} data-tooltip="Update your business name, contact details, address and logo." data-tooltip-style="description"
+              >
+                <QuickActionIcon name="business" />
+                <strong>Edit business details</strong>
+              </button>}
+
+              {isMiddlemanAccount || isMiddlemanAccountSubtype(initialProfile?.accountSubtype) ? <Link href="/contact-us" className={styles.quickActionButton}><QuickActionIcon name="subscription" /><strong>Contact atASSET</strong></Link>
+                : ownerBilling || (subscription && (subscription.fullAccess ?? subscription.paidSince)) ? <button type="button" className={styles.quickActionButton} onClick={() => openActionModal("subscription")}><QuickActionIcon name="subscription" /><strong>Manage subscription</strong></button>
+                : subscription ? <BusinessSubscriptionButton plan={subscription} className={styles.quickActionButton} icon={<QuickActionIcon name="subscription" />} />
+                : isOwnerAccount && initialProfile?.trialEndsAt && <Link href="/account/owner-trial" className={styles.quickActionButton}><QuickActionIcon name="subscription" /><strong>Subscribe</strong></Link>}
+
+              <button type="button" className={styles.quickActionButton} onClick={() => openActionModal("invoices")} data-tooltip="View and download your atASSET invoices." data-tooltip-style="description">
+                <QuickActionIcon name="invoices" />
+                <strong>atASSET invoices</strong>
+              </button>
+
+            </div>
+          </section>
+        </div>
 
         <section className={styles.accountDeleteCard} aria-label="Account deletion">
           <button
@@ -1963,6 +1910,34 @@ export default function AccountClient({
           </button>
         </section>
       </section>
+
+      {activeAccountModal === "storage" && (
+        <div className={styles.modalBackdrop} data-website-overlay onClick={closeActionModal}>
+          <section ref={activeDialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="storage-title"
+            className={`${styles.modalCard} ${styles.accountScrollableModalCard} ${styles.billingModal} ${styles.storageModal}`}
+            onClick={event => event.stopPropagation()}>
+            <div className={styles.modalHeader}>
+              <h2 id="storage-title">Storage used</h2>
+              <button type="button" className={styles.modalCloseButton} onClick={closeActionModal} aria-label="Close storage" data-modal-close="true">×</button>
+            </div>
+            <div className={styles.billingScrollBody}>
+              {storageUsage ? (
+                <dl className={styles.storageBreakdown}>
+                  <div><dt>Photos</dt><dd>{storageUsage.photos}</dd></div>
+                  <div><dt>Documents</dt><dd>{storageUsage.documents}</dd></div>
+                  <div><dt>Other files</dt><dd>{storageUsage.other}</dd></div>
+                  <div><dt>Total storage used</dt><dd>{storageUsage.total}</dd></div>
+                </dl>
+              ) : (
+                <p role="status">Storage usage is temporarily unavailable. Please try again later.</p>
+              )}
+            </div>
+            <div className={styles.modalActions}>
+              <button type="button" className={styles.primaryButton} onClick={closeActionModal}>Done</button>
+            </div>
+          </section>
+        </div>
+      )}
 
       {activeAccountModal === "invoices" || activeAccountModal === "subscription" ? (
         <div className={styles.modalBackdrop} data-website-overlay onClick={closeActionModal}>

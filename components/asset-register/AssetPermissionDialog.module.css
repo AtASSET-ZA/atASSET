@@ -171,3 +171,9 @@
   .footer [data-access-actions] > button { min-width: 0; flex: 1; }
   .hint { font-size: .85rem; }
 }
+@media (max-height: 450px) {
+  @container permission-footer (min-width: 29rem) and (max-width: 42rem) {
+    :global(:where(html:not(:has([data-website-canvas])))) .footer [data-access-actions] { width: 46%; }
+    :global(:where(html:not(:has([data-website-canvas])))) .hint { max-width: 50%; }
+  }
+}

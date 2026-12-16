@@ -485,7 +485,7 @@
   margin: 0;
 }
 @media (max-height: 760px) {
-  .dialog.guideDialog:has([data-share-permissions]) {
+  :global(:where(html:not(:has([data-website-canvas])))) .dialog.guideDialog:has([data-share-permissions]) {
     --share-section-gap: .55rem;
     --share-block-inset: .8rem;
     --share-heading-size: 1.65rem;
@@ -498,4 +498,14 @@
     --share-text-size: .9rem;
     width: 100% !important;
   }
+}
+@media (max-height: 450px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .dialog.guideDialog:has([data-share-permissions]) {
+    --share-block-inset: .45rem;
+    --share-section-gap: .35rem;
+    --share-heading-size: 1.1rem;
+    --share-text-size: .84rem;
+    max-height: calc(var(--website-visible-height, 100dvh) - 1.5rem) !important;
+  }
+  :global(:where(html:not(:has([data-website-canvas])))) .dialog.guideDialog:has([data-share-permissions]) .footer { padding-top: .4rem; }
 }

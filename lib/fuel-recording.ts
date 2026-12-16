@@ -1,6 +1,13 @@
 export type LevelKey = 'assetFuelPercentBefore' | 'assetFuelPercentAfter';
 export type FuelLevels = Record<LevelKey, string>;
 
+export function formatFuelSlipDate(value: string): string {
+  if (!value) return 'Date not set';
+  const date = new Date(`${value.slice(0, 10)}T00:00:00`);
+  if (Number.isNaN(date.getTime())) return value;
+  return new Intl.DateTimeFormat('en-ZA', { day: 'numeric', month: 'short', year: 'numeric' }).format(date);
+}
+
 export function fuelPercent(value: unknown): number | null {
   if (typeof value !== 'string' && typeof value !== 'number') return null;
   const text = String(value).trim();

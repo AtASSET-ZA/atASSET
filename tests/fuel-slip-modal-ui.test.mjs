@@ -2,6 +2,8 @@ import { assertNoWebsiteReflow } from './helpers/site-layout-audit.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 const client = read('app/fuel/fuel-client.tsx');
@@ -541,11 +543,64 @@ test('both preview links use the saved download route only for an existing attac
   assert.equal(previews.match(/fuelDocument=\{useSavedFuelDocument\}/g)?.length, 2);
 });
 
-test('the final slip summary owns keyboard scrolling between the header and footer', () => {
-  assert.match(shell, /const isSlipSummary = step === 'confirm'/);
+// Render the last two steps with the wizard's own calculations and formatting.
+const pastUseSource = sliceBetween(storage, 'function formatNumber(', 'function defaultMetric(') +
+  sliceBetween(storage, 'function parseNumber(', 'export function ManageFuelStorageChoiceModal(') +
+  sliceBetween(storage, 'const currentAfterDeduction =', ';') + ';\n' +
+  sliceBetween(storage, 'const insufficient =', ';') + ';\n' +
+  sliceBetween(storage, 'const missingReading =', ';') + ';\n' +
+  '<>' + sliceBetween(storage, "{step === 'review' && selectedAsset", '</RecordingWizard>') + '</>';
+const pastUseScript = new vm.Script(ts.transpileModule(pastUseSource, {
+  fileName: 'past-use.tsx',
+  compilerOptions: { target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.React },
+}).outputText);
+function renderPastUse(step, props) {
+  return renderToStaticMarkup(pastUseScript.runInNewContext({
+    React, styles: {}, guide: { field() {}, hint() {} }, isSaving: false, step,
+    formatFuelSlipDate: recording.formatFuelSlipDate, selectedAsset: { title: 'Massey Ferguson' },
+    storage: { name: 'Main Diesel Tank', currentLitres: 7000 }, fuelTypeLabel: 'Diesel',
+    draft: {}, rate: null, treatment: '', ...props,
+  })).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+test('past fuel review keeps the asset in the header and the issue details in the summary', () => {
+  const header = sliceBetween(storage, '<RecordingWizard', 'busy={isSaving}');
+  assert.match(header, /title=\{step === 'review' \? 'Review fuel use'/);
+  assert.match(header, /subtitle=\{step === 'review' \? selectedAsset\?\.title/);
+  const draft = {
+    issueDate: '2026-12-16', issueTime: '08:30', assetFuelPercentBefore: '30', assetFuelPercentAfter: '100',
+    usageMetric: 'hours', usageReading: '3200', operatorName: 'Kuyler', activityText: 'Field maintenance', workAreaText: '1',
+  };
+  const review = renderPastUse('review', { draft, litres: 100 });
+  assert.match(review, /^Main Diesel Tank 16 Dec 2026 100 L Diesel Fuel levels 30% to 100%/);
+  assert.match(review, /Usage \/ operator 3 200 hours · Kuyler Activity Field maintenance Location 1$/);
+  const detailed = renderPastUse('review', {
+    draft: { ...draft, issueTimeRecorded: true, usageMetric: 'none', operatorNotApplicable: true, note: 'West field' },
+    litres: 100, rate: 20,
+  });
+  assert.match(detailed, /16 Dec 2026 · 08:30 .*Usage \/ operator N\/A Activity/);
+  assert.match(detailed, /Estimated cost .*R2 000,00 .*Notes West field$/);
+});
+
+test('tank preview deducts only unrecorded fuel and never displays negative stock', () => {
+  const preview = (treatment, litres = 1) => renderPastUse('balance', { treatment, litres });
+  assert.match(preview(''), /New balance —$/);
+  assert.match(preview('not_yet_reflected'), /Yes, deduct 1 L .*Current balance 7 000 L \D*New balance 6 999 L$/);
+  assert.match(preview('not_yet_reflected', 7000), /New balance 0 L$/);
+  assert.match(preview('not_yet_reflected', 7001), /New balance —$/);
+  assert.match(preview('already_reflected'), /Current balance 7 000 L \D*New balance 7 000 L$/);
+  assert.match(preview('not_sure'), /New balance 7 000 L .*balance check/);
+});
+
+test('both fuel summaries own keyboard scrolling between the header and footer', () => {
+  assert.match(shell, /const isSummary = step === 'confirm' \|\| step === 'review'/);
   assert.match(shell, /data-page-scroll-lock data-fuel-recording/);
-  assert.match(shell, /data-fuel-slip-scroll-body="true"\s+tabIndex=\{isSlipSummary \? 0 : undefined\}/);
-  assert.match(styles, /\[data-recording-step="confirm"\] > \.formModalScrollBody\s*\{[^}]*overflow-y: auto;[^}]*overscroll-behavior-y: contain;/);
+  assert.match(shell, /data-fuel-slip-scroll-body="true"\s+tabIndex=\{isSummary \? 0 : undefined\}/);
+  assert.match(shell, /role=\{isSummary \? 'region' : undefined\}/);
+  for (const step of ['review', 'confirm']) {
+    const rule = sliceBetween(styles, '[data-recording-step="' + step + '"] > .formModalScrollBody', '}');
+    assert.match(rule, /overflow-y: auto;[^}]*overscroll-behavior-y: contain;/);
+  }
 });
 
 test('fuel recording hides tracks inside both flows and their portalled controls', () => {
@@ -564,7 +619,9 @@ test('entry steps have question headings and payment skips only on request', () 
     compilerOptions: { target: ts.ScriptTarget.ES2020 },
   }).outputText);
   assert.equal(Object.keys(slips).length, 8);
-  assert.equal(Object.keys(issues).length, 7);
+  assert.equal(Object.keys(issues).length, 6);
+  assert.equal(issues.review, undefined);
+  assert.equal(issues.balance, 'Should this fuel be deducted from the tank balance?');
   assert.equal(slips.confirm.question, undefined);
   assert.equal(slips.payment.question, 'Add slip or payment details?');
   for (const [step, {question}] of Object.entries(slips)) if (step !== 'confirm') assert.match(question, /\?$/);

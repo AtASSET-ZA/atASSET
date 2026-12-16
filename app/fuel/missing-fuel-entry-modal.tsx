@@ -18,7 +18,7 @@ import DropdownOverlay from '../../components/DropdownOverlay';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type SVGProps } from 'react';
 import styles from './page.module.css';
 import { FuelLevelFields, RecordingContext, RecordingProgress } from './recording-fields';
-import { levelErrors, tankIssueRate, type TankPurchase } from '../../lib/fuel-recording';
+import { formatFuelSlipDate, levelErrors, tankIssueRate, type TankPurchase } from '../../lib/fuel-recording';
 import accountStyles from '../account/page.module.css';
 
 export type MissingFuelStorage = {
@@ -77,13 +77,12 @@ type MissingEntryStep = typeof issueSteps[number];
 const issueFieldStep: Partial<Record<FuelErrorField, MissingEntryStep>> = {
   issueDate: 'details', issueTime: 'details', litres: 'details', usageReading: 'usage', workAreaText: 'context', treatment: 'balance',
 };
-const issueQuestions: Record<Exclude<MissingEntryStep, 'asset'>, string> = {
+const issueQuestions: Record<Exclude<MissingEntryStep, 'asset' | 'review'>, string> = {
   details: 'How much fuel was issued and when?',
   levels: 'What were the fuel levels before and after filling?',
   usage: 'Who filled up and what was the reading?',
   activity: 'What was the fuel used for?',
   context: 'Where was the fuel used?',
-  review: 'Is everything correct?',
   balance: 'Should this fuel be deducted from the tank balance?',
 };
 
@@ -589,11 +588,11 @@ export function MissingFuelEntryModal({ storage, fuelTypeLabel, purchases, asset
       <RecordingWizard
         formRef={wizardRef}
         id="missing-fuel"
-        title="Record past fuel use"
+        title={step === 'review' ? 'Review fuel use' : 'Record past fuel use'}
         step={step}
         progress={<RecordingProgress index={stepIndex - 1} count={issueSteps.length - 1} />}
-        question={step === 'usage' && metric === 'none' ? 'Who filled up?' : issueQuestions[step]}
-        subtitle={<>{selectedAsset?.title} · {storage.name}</>}
+        question={step === 'review' ? undefined : step === 'usage' && metric === 'none' ? 'Who filled up?' : issueQuestions[step]}
+        subtitle={step === 'review' ? selectedAsset?.title : <>{selectedAsset?.title} · {storage.name}</>}
         busy={isSaving}
         onClose={onExit}
         actions={<>
@@ -731,18 +730,32 @@ export function MissingFuelEntryModal({ storage, fuelTypeLabel, purchases, asset
           </section>
         )}
         {step === 'review' && selectedAsset ? (
-          <section className={styles.invoiceFormCard}>
-            <dl className={styles.issueReview}>
-              <div><dt><IconBase><path d="M3 21h12M5 21V3h9v18M5 10h9m0 2h2a2 2 0 0 1 2 2v3a2 2 0 0 0 4 0V8l-4-4" /></IconBase>Fuel issued</dt><dd>{formatLitres(litres)} · {fuelTypeLabel}</dd></div>
-              <div><dt><FuelSlipDetailIcon kind="calendar" />Date issued</dt><dd>{draft.issueDate.split('-').reverse().join('/')} {draft.issueTimeRecorded && draft.issueTime}</dd></div>
-              <div><dt><StorageFieldIcon kind="fuel" />Fuel levels</dt><dd>{draft.assetFuelPercentBefore}% → {draft.assetFuelPercentAfter}%</dd></div>
-              <div><dt><FuelSlipDetailIcon kind="gauge" />Usage / operator</dt><dd>{missingReading ? 'N/A' : formatNumber(parseNumber(draft.usageReading), 2) + ' ' + usageUnit(draft.usageMetric)} · {draft.operatorNotApplicable ? 'N/A' : draft.operatorName}</dd></div>
-              <div><dt><FuelSlipDetailIcon kind="target" />Activity</dt><dd>{draft.activityText}</dd></div>
-              {draft.workAreaText && <div><dt><StorageFieldIcon kind="location" />Location</dt><dd>{draft.workAreaText}</dd></div>}
-              {rate !== null && litres !== null && <div><dt><FuelSlipDetailIcon kind="card" />Estimated cost · last recorded purchase</dt><dd>{formatCurrency(rate * litres)} ({formatCurrency(rate)}/L)</dd></div>}
-              {draft.note && <div><dt><StorageFieldIcon kind="notes" />Notes</dt><dd>{draft.note}</dd></div>}
+          <>
+            <div className={styles.purchaseSummary}>
+              <div>
+                <strong>{storage.name}</strong>
+                <span>{formatFuelSlipDate(draft.issueDate)}{draft.issueTimeRecorded && ' · ' + draft.issueTime}</span>
+              </div>
+              <div>
+                <strong>{formatLitres(litres)}</strong>
+                <span>{fuelTypeLabel}</span>
+              </div>
+            </div>
+            <dl className={styles.purchaseDetails}>
+              <div><dt>Fuel levels</dt><dd>{draft.assetFuelPercentBefore}% to {draft.assetFuelPercentAfter}%</dd></div>
+              <div>
+                <dt>Usage / operator</dt>
+                <dd>{[
+                  !missingReading && formatNumber(parseNumber(draft.usageReading), 2) + ' ' + usageUnit(draft.usageMetric),
+                  !draft.operatorNotApplicable && draft.operatorName,
+                ].filter(Boolean).join(' · ') || 'N/A'}</dd>
+              </div>
+              <div><dt>Activity</dt><dd>{draft.activityText}</dd></div>
+              {draft.workAreaText && <div><dt>Location</dt><dd>{draft.workAreaText}</dd></div>}
+              {rate !== null && litres !== null && <div><dt>Estimated cost · last recorded purchase</dt><dd>{formatCurrency(rate * litres)} ({formatCurrency(rate)}/L)</dd></div>}
+              {draft.note && <div><dt>Notes</dt><dd>{draft.note}</dd></div>}
             </dl>
-          </section>
+          </>
         ) : null}
         {step === 'balance' && (
           <section className={styles.invoiceFormCard}>
@@ -756,7 +769,7 @@ export function MissingFuelEntryModal({ storage, fuelTypeLabel, purchases, asset
               <div className={styles.tankPreview}>
                 <svg viewBox="0 0 64 40" aria-hidden="true"><rect x="3" y="7" width="58" height="27" rx="13"/><path d="M16 7v27M48 7v27M28 7V3h8v4M16 34v4M48 34v4"/></svg>
                 <div>Current balance<strong>{formatLitres(storage.currentLitres)}</strong></div>
-                <span>{treatment && (treatment === 'not_yet_reflected' ? '−' + formatLitres(litres) : '0 L')}<span aria-hidden="true">⟶</span></span>
+                <span aria-hidden="true">⟶</span>
                 <div>New balance<strong>{!treatment || insufficient ? '—' : formatLitres(currentAfterDeduction)}</strong></div>
               </div>
               {treatment === 'not_sure' && <p>The tank balance will stay unchanged and be flagged for a balance check.</p>}

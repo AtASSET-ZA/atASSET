@@ -61,7 +61,7 @@ import { fuelSlipDecimalToInput, updateFuelPurchase, type FuelPurchaseField, par
 import { ManageFuelStorageChoiceModal, MissingFuelEntryModal, ReconcileFuelBalanceModal, type MissingFuelLedgerPayload } from './missing-fuel-entry-modal';
 
 import { FuelLevelFields, RecordingContext, RecordingProgress } from './recording-fields';
-import { levelErrors, fuelPercent, refillCapacityError } from '../../lib/fuel-recording';
+import { formatFuelSlipDate, levelErrors, fuelPercent, refillCapacityError } from '../../lib/fuel-recording';
 
 type FuelStorageStatus = 'active' | 'archived';
 type ModalMode = 'add-fuel-choice' | 'asset-storage-choice' | 'create-storage' | 'edit-storage' | 'manage-storage-choice' | 'missing-entry' | 'reconcile-balance' | 'pin' | 'report' | 'qr' | 'fuel-slip' | 'fuel-slip-menu' | 'fuel-slip-manager' | 'exclusions' | null;
@@ -1271,13 +1271,6 @@ function formatFuelType(value: string): string {
 function formatCurrency(value: number | null | undefined): string {
   if (value === null || typeof value === 'undefined' || !Number.isFinite(value)) return '—';
   return `R${value.toLocaleString('en-ZA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-}
-
-function formatFuelSlipDate(value: string): string {
-  if (!value) return 'Date not set';
-  const date = new Date(`${value.slice(0, 10)}T00:00:00`);
-  if (Number.isNaN(date.getTime())) return value;
-  return new Intl.DateTimeFormat('en-ZA', { day: 'numeric', month: 'short', year: 'numeric' }).format(date);
 }
 
 function fuelSlipTargetLabel(slip: FuelSlipRecord, fallback = fuelSlipTargetTypeLabel(slip)): string {

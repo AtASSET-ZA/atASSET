@@ -31,7 +31,15 @@ export default function Page(){const [open,setOpen]=useState(true);return <><but
    fits:dialog.scrollWidth<=dialog.clientWidth+1 && dialog.scrollHeight<=dialog.clientHeight+1};
  });
  assert.deepEqual(layout,{count:16,singleLine:true,columns:4,rows:4,closeInside:true,fits:true});
+ await page.type('input[aria-label="Search cost categories"]','GPS');
+ assert.deepEqual(await page.$$eval('[data-category]',items=>items.map(item=>item.dataset.category)),['tracking']);
+ await click('Clear');
  await click('Services');await page.waitForFunction(()=>document.body.textContent.includes('Add the invoice details'));
+ assert.equal(await page.$('[aria-label="Usage metric"]'),null);
+ await click('Next');
+ await page.waitForSelector('input[aria-invalid="true"][placeholder="Supplier name"]');
+ await page.type('input[placeholder="Supplier name"]','Fixture Supplier');
+ await page.type('input[aria-label="Invoice date"]','14/12/2026');
  const numberFields = await page.$$('form input:is([inputmode="decimal"],[inputmode="numeric"]):enabled');
  assert.equal(numberFields.length,4);
  for (const field of numberFields) {

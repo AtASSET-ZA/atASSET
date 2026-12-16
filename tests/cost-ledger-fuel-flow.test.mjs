@@ -6,7 +6,7 @@ const cost = read('app/my-invoices/my-invoices-client.tsx');
 const fuel = read('app/fuel/fuel-client.tsx');
 
 test('fuel-derived costs open the shared fuel editor instead of the manual cost draft', () => {
-  assert.match(cost, /function editInvoice\(invoice: InvoiceRecord\) \{\s*if \(!desktop.allow\('editCosts'\)\) return;\s*if \(invoice.source === 'fuel_slip'\).*setFuelCostInvoiceId\(invoice.id\); return;/);
+  assert.match(cost, /function editInvoice\(invoice: InvoiceRecord, asset: AssetOption\) \{\s*if \(!desktop.allow\('editCosts'\)\) return;\s*if \(invoice.source === 'fuel_slip'\).*setFuelCostInvoiceId\(invoice.id\); return;/);
   assert.match(cost, /CostLedgerFuelEditor key=\{fuelCostInvoiceId\}/);
   assert.match(fuel, /item.assetInvoiceId === costLedgerEntry.invoiceId/);
   assert.match(fuel, /if \(slip\) openFuelSlipReview\(slip\)/);
@@ -31,6 +31,6 @@ test('invoice lookup stays owner scoped, workspace filtered, and applies before 
   assert.doesNotMatch(manager, /setFuelCostInvoiceId/);
   assert.match(cost, /beginCostAssetChoice\(managedInvoice\)/);
   assert.match(cost, /assetPickerOpen \|\| editingAssetChoice/);
-  assert.match(cost, /setManagedInvoice\(null\); editInvoice\(managedInvoice\)/);
+  assert.match(cost, /setManagedInvoice\(null\); editInvoice\(managedInvoice, pickerChoices.selected\)/);
   assert.match(cost, /setManagedInvoice\(null\); openDeleteInvoiceDialog\(managedInvoice\)/);
 });

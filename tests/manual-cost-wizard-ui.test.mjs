@@ -30,7 +30,7 @@ test('manual costs use a guided four-step wizard', () => {
 });
 
 test('manual wizard validates the total and saves only from review', () => {
-  assert.match(client, /function manualCostInvoiceError\(\)/);
+  assert.match(client, /function invoiceTotalError\(\)/);
   assert.match(client, /manualCostTotalValue <= 0/);
   assert.match(client, /Enter the total amount including VAT before continuing/);
   assert.match(client, /if \(manualCostWizardStep === 1\) \{\s*if \(!costGuide\.validate\(\)\) return;\s*setManualCostWizardStep\(2\)/);
@@ -69,7 +69,7 @@ test('review preserves manual cost details with an optional attachment', () => {
 });
 
 test('entry and upload focus the dialog title and let open pickers handle Escape first', () => {
-  assert.match(client, /if \(\(!formOpen && !costUploadOpen\) \|\| usageMetricDropdownOpen\) return/);
+  assert.match(client, /if \(!formOpen && !costUploadOpen\) return/);
   assert.match(client, /costFormRef\.current\?\.querySelector\('h2'\)\?\.focus\(\{ preventScroll: true \}\)/);
   assert.match(client, /closest\('dialog\[open\]'\)[^\n]*return;\s*if \(event\.key === 'Escape' && !isSaving && !isExtracting\) \{\s*event\.preventDefault\(\);\s*finishModal\(\)/);
   assert.match(costFormModal, /role="alert">\{manualCostWizardError\}/);
@@ -78,13 +78,15 @@ test('entry and upload focus the dialog title and let open pickers handle Escape
 });
 
 test('fuel guidance targets the date, currency input and active action without requiring optional data', () => {
-  assert.match(client, /invoiceFieldsVisible && invoiceDateTyped && !draft\.invoiceDate/);
-  assert.match(client, /manualCostWizardOpen && manualCostWizardStep === 1 \? manualCostInvoiceError\(\) : ''/);
-  assert.match(client, /useFuelGuidance\(\{\s*invoiceDate: invoiceDateError,\s*totalIncVat: totalError,/);
+  assert.match(client, /identityVisible && !draft\.invoiceDate/);
+  assert.match(client, /supplierName: identityVisible && !draft\.supplierName\.trim\(\)/);
+  assert.match(client, /invoiceDate: invoiceDateError,\s*totalIncVat: amountsVisible \? invoiceTotalError\(\)/);
+  assert.match(client, /category: categoryVisible && !currentCategory/);
+  assert.match(costFormModal, /costGuide\.hint\('supplierName'\)/);
   assert.match(costFormModal, /<DateInput \{\.\.\.costGuide\.field\('invoiceDate'\)\}/);
   assert.match(costFormModal, /costGuide\.hint\('invoiceDate'\)/);
   assert.match(client, /className: totalCue, \.\.\.totalControl \} = costGuide\.field\('totalIncVat', fuelStyles\.invoiceCurrencyInput\)/);
-  assert.match(costFormModal, /<div className=\{totalCue\}>[\s\S]*?<input\s+\{\.\.\.totalControl\}\s+aria-required=\{manualCostWizardOpen\}/);
+  assert.match(costFormModal, /<div className=\{totalCue\}>[\s\S]*?<input\s+\{\.\.\.totalControl\}\s+aria-required="true"/);
   assert.match(costFormModal, /costGuide\.hint\('totalIncVat'\)/);
   assert.match(client, /const costAction = .*costGuide\.action/);
   const actions = costFormModal.match(/<button [^>]*wizardStyles\.primaryAction[^>]*>/g) ?? [];

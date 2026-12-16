@@ -16,6 +16,7 @@ import HoverLabels from '../components/HoverLabels';
 import ScrollbarInteractionGuard from '../components/ScrollbarInteractionGuard';
 import { publicSiteUrl } from '../lib/public-site-url';
 import { brandShareImage } from '../lib/public-site-origin';
+import { WEBSITE_AUTO_MAX_SCALE, WEBSITE_DESIGN_WIDTH } from '../lib/website-canvas';
 import { WEB_APP_INSTALL_SCRIPT } from '../lib/web-app-install';
 import './globals.css';
 import './modal-close.css';
@@ -75,6 +76,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
+        {/* Match Auto before hydration so a fresh phone page never paints at desktop size. */}
+        <script dangerouslySetInnerHTML={{ __html: `if(matchMedia('(hover: none) and (pointer: coarse)').matches){document.documentElement.style.setProperty('--phone-initial-scale',Math.min(${WEBSITE_AUTO_MAX_SCALE},(document.documentElement.clientWidth||innerWidth)/${WEBSITE_DESIGN_WIDTH}))}` }} />
         <script dangerouslySetInnerHTML={{ __html: WEB_APP_INSTALL_SCRIPT }} />
         <script dangerouslySetInnerHTML={{ __html: BACKGROUND_PREFERENCE_SCRIPT }} />
         <script dangerouslySetInnerHTML={{ __html: APP_THEME_SCRIPT }} />

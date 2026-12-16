@@ -90,6 +90,37 @@ async function main() {
             assert.equal(await guide.evaluate(el => getComputedStyle(el).pointerEvents), 'none');
             await page.mouse.click(12, 12);
             await guide.waitFor({ state: 'hidden', timeout: 1000 });
+            if (profile === 'modern') {
+              // Use the mounted app, including global CSS and keyboard listeners.
+              await page.evaluate(() => {
+                const overlay = document.createElement('div');
+                overlay.setAttribute('data-website-overlay', '');
+                overlay.style.cssText='position:fixed;inset:0;display:grid;place-items:center;z-index:9000';
+                overlay.innerHTML='<section role="dialog" style="width:600px;height:420px;background:white"><h2>Asset cost</h2><div style="height:220px"></div><input id="phone-cost" type="text" inputmode="decimal" style="font-size:14px;width:260px;height:46px"></section>';
+                document.querySelector('[data-website-canvas]').append(overlay);
+              });
+              const input = page.locator('#phone-cost');
+              await input.fill('1750.50');
+              await page.waitForSelector('[data-phone-field]');
+              const before = await input.evaluate(el => el.parentElement.getBoundingClientRect().width);
+              await page.setViewportSize({width:844,height:165});
+              await page.waitForSelector('[data-keyboard-open]');
+              const state = await input.evaluate(el => ({
+                width: el.parentElement.getBoundingClientRect().width,
+                visible: el.getBoundingClientRect().top >= -1 && el.getBoundingClientRect().bottom <= innerHeight + 1,
+                enlarged: parseFloat(getComputedStyle(el).fontSize)>14,
+                focused: document.activeElement === el,
+                value: el.value,
+              }));
+              assert.ok(state.visible && state.focused && state.enlarged && Math.abs(before-state.width)<2, JSON.stringify(state));
+              assert.equal(state.value,'1750.50');
+              assert.equal(await page.locator(gate).count(),0);
+              await input.blur();
+              await page.setViewportSize({width:844,height:390});
+              await page.waitForSelector('[data-phone-field]',{state:'detached'});
+              await page.waitForFunction(()=>!document.documentElement.hasAttribute('data-phone-editing'));
+              await input.evaluate(el=>el.closest('[data-website-overlay]').remove());
+            }
             await page.setViewportSize({ width: 390, height: 844 });
             await page.evaluate(() => window.rotateTestPhone(false));
             await page.locator(gate).waitFor({ state: 'visible' });

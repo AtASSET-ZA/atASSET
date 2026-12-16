@@ -542,10 +542,78 @@ html[data-background='dark'] body { background: #1d302b; }
 }
 
 /* Fixed overlays otherwise centre against the screen behind the phone keyboard. */
-body [data-website-overlay][data-keyboard-open] {
+body [data-keyboard-open] {
   box-sizing: border-box;
   top: var(--keyboard-top) !important;
   bottom: auto !important;
   height: var(--keyboard-height) !important;
   padding-block: 6px !important;
+}
+
+
+/* On phones, scroll the available window over a stable dialog instead of
+   squeezing the editor between a fixed title and footer. */
+@layer modal-scrollbars {
+  html[data-phone-editing] body [data-keyboard-open] {
+    --website-visible-height: var(--website-rest-height);
+    overflow: auto !important;
+    overscroll-behavior: contain;
+    align-items: safe center !important;
+    justify-items: safe center !important;
+    scroll-behavior: auto !important;
+    overflow-anchor: none;
+  }
+  html[data-phone-editing] [data-keyboard-open] > :is([role="dialog"],[role="alertdialog"],form) {
+    flex-shrink: 0 !important;
+    align-self: safe center !important;
+  }
+  body [data-phone-field]:focus {
+    width: var(--edit-width) !important;
+    height: var(--edit-height) !important;
+    font-size: var(--edit-font) !important;
+    line-height: 1.15 !important;
+    padding-block: 1px !important;
+    position: relative;
+    z-index: 2;
+    transform-origin: left center;
+    scale: var(--edit-x) var(--edit-y);
+    outline: 2px solid var(--app-accent, #23835f);
+    outline-offset: 1px;
+    transition: none !important;
+  }
+}
+
+/* Hand off to the measured React scale before the first client paint. */
+[data-website-canvas][data-phone-initial] {
+  zoom: var(--phone-initial-scale, 1) !important;
+}
+
+html:fullscreen, html::backdrop { background-color: #f1f7f3; }
+html[data-background='dark']:fullscreen, html[data-background='dark']::backdrop,
+html[data-app-theme='dark']:fullscreen, html[data-app-theme='dark']::backdrop { background-color: #1d302b; }
+
+/* Avoid repeatedly rasterising a full-screen blur during phone step changes. */
+html[data-phone-ui] {
+  --modal-backdrop-filter: none;
+  --modal-backdrop-color: rgba(12, 29, 24, .48);
+}
+html[data-phone-ui] :is([data-website-overlay], [role='dialog'], [role='alertdialog'], dialog[open]) {
+  animation: none !important;
+  transition: none !important;
+  overflow-anchor: none;
+}
+html[data-phone-ui] [data-website-overlay] {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+html[data-phone-ui] [data-website-canvas][data-magnified] [data-website-overlay]:not(:empty) {
+  justify-content: safe center;
+  overflow: auto !important;
+  align-items: safe center !important;
+  justify-items: safe center !important;
+  overscroll-behavior: contain;
+}
+html[data-phone-ui] [data-website-canvas][data-magnified] [data-website-overlay] > :is([role='dialog'], [role='alertdialog']) {
+  flex-shrink: 0 !important;
+  max-width: var(--website-dialog-reference-width) !important;
 }

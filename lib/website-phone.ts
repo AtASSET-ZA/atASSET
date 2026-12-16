@@ -62,6 +62,7 @@ export function observePhoneGeometry(query: MediaQueryList, sync: () => void): (
   const viewport = window.visualViewport;
   window.addEventListener('resize', update);
   window.addEventListener('orientationchange', update);
+  window.addEventListener('aim4price:keyboard-settled', update);
   window.addEventListener('pageshow', update);
   document.addEventListener('visibilitychange', update);
   orientation?.addEventListener?.('change', update);
@@ -73,6 +74,7 @@ export function observePhoneGeometry(query: MediaQueryList, sync: () => void): (
     clearTimeout(timer);
     window.removeEventListener('resize', update);
     window.removeEventListener('orientationchange', update);
+    window.removeEventListener('aim4price:keyboard-settled', update);
     window.removeEventListener('pageshow', update);
     document.removeEventListener('visibilitychange', update);
     orientation?.removeEventListener?.('change', update);

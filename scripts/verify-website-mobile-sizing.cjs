@@ -13,6 +13,7 @@ const compile = file => ts.transpileModule(fs.readFileSync(path.join(root, file)
 }).outputText;
 const canvas = compile('lib/website-canvas.ts');
 const host = compile('components/SiteWorkspaceZoom.tsx');
+const pinch = compile('lib/fullscreen-pinch.ts');
 const phone = compile('lib/website-phone.ts');
 const background = compile('components/AppPatternBackground.tsx');
 const output = path.join(root, '.next/mobile-sizing-validation');
@@ -25,7 +26,7 @@ fs.mkdirSync(output, { recursive: true });
     const setViewport=async ({width,height,deviceScaleFactor=1,isMobile=false,hasTouch=false})=>{
       // Direct CDP updates do not reload and discard this isolated fixture.
       await cdp.send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor,mobile:isMobile,screenWidth:width,screenHeight:height,screenOrientation:{type:height>width?'portraitPrimary':'landscapePrimary',angle:height>width?0:90}});
-      await cdp.send('Emulation.setTouchEmulationEnabled',{enabled:hasTouch,maxTouchPoints:1});
+      await cdp.send('Emulation.setTouchEmulationEnabled',{enabled:hasTouch,maxTouchPoints:5});
     };
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
@@ -47,7 +48,7 @@ fs.mkdirSync(output, { recursive: true });
     await page.addStyleTag({content:backgroundCss});
     await page.addScriptTag({content:fs.readFileSync(path.join(path.dirname(require.resolve('react')),'umd/react.development.js'),'utf8')});
     await page.addScriptTag({content:fs.readFileSync(path.join(path.dirname(require.resolve('react-dom')),'umd/react-dom.development.js'),'utf8')});
-    await page.evaluate(({canvas,host,phone,background}) => {
+    await page.evaluate(({canvas,host,phone,background,pinch}) => {
       Object.defineProperty(window,'outerWidth',{configurable:true,get:()=>1440});
       localStorage.clear(); sessionStorage.clear();
       localStorage.setItem('aim4price.website-canvas.v2.intro','seen');
@@ -63,12 +64,14 @@ fs.mkdirSync(output, { recursive: true });
         if(name==='./WebsitePortal')return {WebsiteCanvasContext:context};
         if(name.endsWith('.module.css'))return {default:new Proxy({},{get:(_,key)=>key})};
         if(name==='../lib/website-canvas'||name==='./website-canvas')return modules.canvas;
+        if(name==='../lib/fullscreen-pinch')return modules.pinch;
         if(name==='../lib/website-phone')return modules.phone;
         if(name==='./AppPatternBackground')return modules.background;
         throw Error('Unexpected module '+name);
       }
       function evaluate(source) {const module={exports:{}};new Function('require','module','exports','React',source)(require,module,module.exports,React);return module.exports;}
       modules.canvas=evaluate(canvas);
+      modules.pinch=evaluate(pinch);
       modules.phone=evaluate(phone);
       modules.background=evaluate(background);
       const Host=evaluate(host).default;
@@ -79,7 +82,7 @@ fs.mkdirSync(output, { recursive: true });
           React.createElement('main',null,React.createElement('h1',null,'Home'))));
       };
       window.mount();
-    },{canvas,host,phone,background});
+    },{canvas,host,phone,background,pinch});
     const waitScale=async expected=>{try {await page.waitForFunction(value=>Math.abs(Number(document.querySelector('[data-website-canvas]')?.dataset.websiteScale)-value)<.001,{},expected);} catch(error) {console.error('Scale mismatch',expected,await page.evaluate(()=>({scale:document.querySelector('[data-website-canvas]')?.dataset.websiteScale,width:document.documentElement.clientWidth,coarse:matchMedia('(hover: none) and (pointer: coarse)').matches})),errors);throw error;}};
     await waitScale(1);
     await page.waitForSelector('[data-site-workspace-zoom-controls]');
@@ -232,6 +235,129 @@ fs.mkdirSync(output, { recursive: true });
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => !document.querySelector('dialog[open]'));
     console.log('PASS landscape dialog retains its dimensions at 200% pinch and its form remains operable');
+    // Send real multi-touch input. Overriding pageScaleFactor alone bypasses
+    // Chromium's decision to suppress native pinch inside fullscreen.
+    await cdp.send('Emulation.setPageScaleFactor', {pageScaleFactor:1});
+    await setViewport({width:390,height:844,isMobile:true,hasTouch:true});
+    await page.waitForSelector('[data-mobile-landscape-entry]');
+    await page.evaluate(() => {
+      sessionStorage.removeItem('aim4price.website-canvas.v2.pinch-guide');
+      window.fixtureRoot.unmount();
+      window.mount();
+      // The browser is really fullscreen. Emulate only the OS rotation.
+      screen.orientation.lock = async () => {};
+    });
+    await page.waitForSelector('.rotateButton');
+    await page.click('.rotateButton');
+    await page.waitForFunction(() => document.fullscreenElement === document.documentElement);
+    await setViewport({width:844,height:390,isMobile:true,hasTouch:true});
+    const fit = 844 / 1440;
+    await waitScale(fit);
+    await page.waitForSelector('[data-pinch-guide]');
+    const styles = ['app/globals.css','app/modal-scrollbars.css','components/AimWizardModal.module.css'];
+    await page.addStyleTag({content:styles.map(file=>fs.readFileSync(path.join(root,file),'utf8')).join('\n').replace(/@import [^;]+;/g,'')});
+    await page.evaluate(({canvas,keys,dialogs}) => {
+      const exports = {};
+      new Function('exports',canvas)(exports);
+      for (const source of [keys,dialogs]) new Function('exports','require',source)(exports,()=>exports);
+      exports.installPhoneDialogs();
+      exports.installMobileKeyboard();
+      document.querySelector('main').style.height = '2400px';
+      scrollTo({left:0,top:0,behavior:'instant'});
+    }, {canvas, keys:compile('lib/mobile-keyboard.ts'), dialogs:compile('lib/phone-dialogs.ts')});
+    const waitPaint = () => page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    async function pinchAtCentre(from,to) {
+      const touch = (type,d) => cdp.send('Input.dispatchTouchEvent',{type,touchPoints:d ?
+        [-1,1].map((sign,i)=>({x:422+sign*d,y:195,id:i+1})) : []});
+      await touch('touchStart',from);
+      for(let i=1;i<=4;i++) await touch('touchMove',from+(to-from)*i/4);
+      await touch('touchEnd');
+      await waitPaint();
+    }
+    await pinchAtCentre(60,105);
+    await waitScale(fit*1.75);
+    assert.equal(await page.$('[data-pinch-guide]'), null);
+    assert.equal(await page.$eval('.zoomValue', node => node.textContent), '103%');
+    const centre = await page.evaluate(()=>[scrollX,scrollY,visualViewport.scale]);
+    assert.ok(Math.abs(centre[0]-316.5)<4 && Math.abs(centre[1]-146.25)<4 && centre[2]===1, JSON.stringify(centre));
+    await pinchAtCentre(105,60);
+    await waitScale(fit);
+    assert.equal(await page.$eval('[data-zoom-preference]',e=>e.dataset.zoomPreference),'auto');
+    console.log('PASS fullscreen pinch during the guide, focal point, percentage and zoom out to Auto');
+    await page.evaluate(() => {
+      const overlay = document.createElement('div');
+      overlay.setAttribute('data-website-overlay','');
+      overlay.setAttribute('data-page-scroll-lock','');
+      overlay.className='overlay';
+      overlay.innerHTML='<section role="dialog" class="dialog"><header class="header"><h2>Update asset</h2></header><div class="body"><section class="panel"><div style="height:480px"></div><label>Cost<input id="price" type="number" style="width:260px;height:48px;font-size:16px"></label><label>Description<textarea id="note" style="width:300px;height:70px"></textarea></label><div style="height:120px"></div></section></div><footer class="footer"><button>Next</button></footer></section>';
+      overlay.addEventListener('click',e=>{if(e.target===overlay)overlay.remove()});
+      document.getElementById('aim4price-website-overlays').append(overlay);
+    });
+    await waitPaint();
+    const width = () => page.$eval('.dialog',el=>el.getBoundingClientRect().width);
+    const baseWidth=await width();
+    const baseHeight=await page.$eval('.dialog',el=>el.getBoundingClientRect().height);
+    await pinchAtCentre(60,105);
+    await waitScale(fit*1.75);
+    assert.ok(Math.abs(await width()-baseWidth*1.75)<4);
+    const pan = await page.$eval('.overlay',el=>[el.scrollLeft,el.scrollWidth,el.clientWidth,window.scrollY]);
+    assert.ok(pan[0]>0 && pan[1]>pan[2] && pan[3]===0, 'Modal has its own pan range '+JSON.stringify(pan));
+    await pinchAtCentre(105,60);
+    await waitScale(fit);
+    await page.focus('#price');
+    await page.keyboard.type('2500');
+    await setViewport({width:844,height:160,isMobile:true,hasTouch:true});
+    await page.waitForSelector('[data-keyboard-open]');
+    await waitPaint();
+    assert.ok(Math.abs(await width()-baseWidth)<2);
+    assert.ok(Math.abs(await page.$eval('.dialog',el=>el.getBoundingClientRect().height)-baseHeight)<2);
+    const checkField = async id => {
+      const info = await page.$eval(id, el=>{
+        const r=el.getBoundingClientRect();
+        return [r.top,r.bottom,el.matches(':focus[data-phone-field]'),parseFloat(getComputedStyle(el).fontSize)];
+      });
+      assert.ok(info[0]>=-1 && info[1]<=161 && info[2] && info[3]>16, id+JSON.stringify(info));
+    };
+    await checkField('#price');
+    await page.focus('#note');
+    await page.keyboard.type('New tyres');
+    await waitPaint();
+    await checkField('#note');
+    assert.equal(await page.$eval('#price', el=>el.value), '2500');
+    assert.equal(await page.$$eval('[data-phone-field]', els=>els.length),1);
+    assert.equal(await page.$('[data-mobile-landscape-entry]'),null);
+    await page.touchscreen.tap(5,5);
+    await waitPaint();
+    assert.equal(await page.$eval('#note', el=>el.value),'New tyres');
+    assert.equal(await page.$('[data-phone-field]'),null);
+    await setViewport({width:844,height:390,isMobile:true,hasTouch:true});
+    await waitPaint();
+    assert.ok(Math.abs(await width()-baseWidth)<2);
+    // Mimic Back after a child editor replaced the scrolled parent.
+    await page.evaluate(() => {
+      const body = document.querySelector('.dialog .body');
+      body.scrollTop=170;
+    });
+    await waitPaint();
+    const savedTop = await page.$eval('.dialog .body', el=>el.scrollTop);
+    assert.ok(savedTop>100);
+    await page.evaluate(() => {
+      const parent = document.querySelector('.overlay');
+      window.previousScreen=parent.cloneNode(true);
+      const child=document.createElement('div');
+      child.setAttribute('role','dialog');
+      child.innerHTML='<h2>Choose a category</h2>';
+      parent.replaceWith(child);
+    });
+    await waitPaint();
+    await page.evaluate(()=>document.querySelector('[role="dialog"]').replaceWith(window.previousScreen));
+    await waitPaint();
+    assert.ok(Math.abs(await page.$eval('.dialog .body', el=>el.scrollTop)-savedTop)<2);
+    console.log('PASS parent modal scroll position on Back');
+    await page.evaluate(()=>document.querySelector('.overlay').remove());
+    await page.evaluate(()=>document.exitFullscreen());
+    await waitPaint();
+    console.log('PASS independent modal pan, keyboard resize, focus, field values and backdrop protection');
     assert.deepEqual(errors,[]);
   } finally { await browser.close(); }
 })().catch(error=>{console.error(error);process.exitCode=1});

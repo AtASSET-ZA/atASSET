@@ -73,8 +73,10 @@ export function websiteLogicalRect(rect: Pick<DOMRect, 'left' | 'top' | 'right' 
   };
 }
 
-/** Undo native magnification for layout while retaining space lost to the keyboard. */
+/** Keep pagination and dialog dimensions stable. The keyboard gets its own scroll window. */
 export function websiteLayoutHeight() {
+  const resting = typeof document !== 'undefined' && Number(document.documentElement.dataset.phoneEditing);
+  if (resting) return resting;
   const viewport = window.visualViewport;
   return viewport ? Math.min(window.innerHeight, viewport.height * (viewport.scale || 1)) : window.innerHeight;
 }

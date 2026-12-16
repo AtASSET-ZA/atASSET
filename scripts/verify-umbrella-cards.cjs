@@ -15,7 +15,7 @@ const delay = ms => new Promise(resolve=>setTimeout(resolve,ms));
 async function check(browser, url) {
   const page=await browser.newPage(); page.on('framenavigated',frame=>{if(frame===page.mainFrame())console.log('PAGE',frame.url())}); page.on('console',m=>{if(/refresh|reload|CLICK_TARGET/i.test(m.text()))console.log('BROWSER',m.text())}); const errors=[];page.on('pageerror',e=>errors.push(e.message));
   const make=(id,title,value,extra={})=>({id,userId:user.id,registerId:'canvas-register',title,kind:'tractor',value,selectedValueExVat:value,aim4priceValueExVat:value,replacementPriceExVat:500000,selectedMethod:'aim4price',specsJson:{},brandName:'New Holland',modelName:'TT4.90',equipmentFamilyKey:'tractor',equipmentFamilyLabel:'Tractors',yearModel:2022,hours:1276,condition:'good',note:'',serialNumber:'',marketplaceStatus:'draft',photos:[],documents:[],createdAtIso:'2026-09-13T00:00:00Z',updatedAtIso:'2026-09-13T00:00:00Z',...extra});
-  const assets=[make('member','2018 Massey Ferguson 4708',194438,{serialNumber:'SKB 19',isLicensed:true,licenseRegistrationNumber:'CAW 35092'}),make('member2','Farm trailer',15000,{specsJson:{assetFlagged:true}}),make('normal','2022 New Holland TT4.90 4WD Openstation',327133,{latestIssueNoteStatus:{id:'issue-1',note:'Rear light needs checking',operatorName:'Test owner',createdAtIso:'2026-09-13T00:00:00Z'},latestMaintenanceStatus:{id:'maintenance-1',summary:'Changed engine oil',operatorName:'Test mechanic',createdAtIso:'2026-09-13T00:00:00Z',photoUrls:[]}}),make('live','Year Unknown Zimmatic 6-Tower + Overhang',459000,{marketplaceStatus:'live',isPublishedToMarketplace:true})];
+  const assets=[make('member','2018 Massey Ferguson 4708',194438,{serialNumber:'SKB 19',isLicensed:true,licenseRegistrationNumber:'CAW 35092'}),make('member2','Farm trailer',15000,{specsJson:{assetFlagged:true}}),make('normal','2022 New Holland TT4.90 4WD Openstation',327133,{latestIssueNoteStatus:{id:'issue-1',note:'Rear light needs checking',operatorName:'Test owner',createdAtIso:'2026-09-13T00:00:00Z'},latestMaintenanceStatus:{id:'maintenance-1',summary:'Changed engine oil',operatorName:'Test mechanic',createdAtIso:'2026-09-13T00:00:00Z',photoUrls:[]}}),make('live','Year Unknown Zimmatic 6-Tower + Overhang',459000,{selectedMethod:'manual',marketplaceStatus:'live',isPublishedToMarketplace:true})];
   let groups=[{id:'umbrella',userId:user.id,registerId:'canvas-register',name:'Asset umbrella',valueMode:'separate',isFlagged:false,members:[{assetId:'member',role:'primary',relationship:'primary',countsTowardTotal:true,sortOrder:0},{assetId:'member2',role:'member',relationship:'works_with',countsTowardTotal:true,sortOrder:1}],createdAtIso:'2026-09-13T00:00:00Z',updatedAtIso:'2026-09-13T00:00:00Z'}];
   await page.evaluateOnNewDocument(()=>{Object.defineProperty(window,'outerWidth',{configurable:true,get:()=>innerWidth}); localStorage.setItem('aim4price.website-canvas.v2',JSON.stringify({mode:'auto'}));});
   // Locator clicks wait for a stable, enabled target after canvas scrolling.
@@ -132,6 +132,23 @@ async function check(browser, url) {
     assert.ok(Math.abs(noticeLayout.noticeRight - noticeLayout.summaryRight) < 2, 'activity aligns with the right edge of the summary');
     const details = id => `#asset-card-${id} [class*="cardViewDetailsButton"]`;
     const isOpen = async id => page.$eval(details(id), e => e.getAttribute('aria-expanded') === 'true');
+    const facts = '#asset-card-normal [data-folded] p';
+    assert.deepEqual(await page.$$eval(facts+' svg',icons=>icons.map(icon=>icon.dataset.detailIcon)), ['year','usage','status']);
+    const info = '#asset-card-live button[aria-label="About manual value"]';
+    assert.equal(await page.$('#asset-card-normal button[aria-label="About manual value"]'),null);
+    assert.equal(await page.$eval(info,button=>button.getAttribute('aria-expanded')),'false');
+    const closedHeight = await page.$eval('#asset-card-live',card=>card.getBoundingClientRect().height);
+    await page.focus(info);
+    await page.keyboard.press('Enter');
+    assert.match(await page.$eval(info,button=>button.textContent), /Manual values stay fixed/);
+    assert.equal(await isOpen('live'),false,'the explanation leaves the asset folded');
+    assert.equal(await page.$eval('#asset-card-live',card=>card.getBoundingClientRect().height),closedHeight);
+    await page.keyboard.press('Escape');
+    assert.equal(await page.$eval(info,button=>button.getAttribute('aria-expanded')),'false');
+    await click(info);
+    assert.equal(await page.$eval(info,button=>button.getAttribute('aria-expanded')),'true');
+    await page.keyboard.press('Tab');
+    assert.equal(await page.$eval(info,button=>button.getAttribute('aria-expanded')),'false');
     const activity = '#asset-card-normal details:has(> summary [class*="badgeRow"])';
     const toggleActivity = activity+' > summary';
     assert.equal(await page.$eval(activity,e=>e.open),false,'activity starts folded');

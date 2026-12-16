@@ -35,7 +35,8 @@
 .switcher > button[aria-pressed=false] svg { display: none; }
 
 @media (prefers-reduced-motion: no-preference) {
-  .switcher:not([data-dismissed]) {
+  .switcher:not([data-dismissed]),
+  .viewTrigger[role=combobox]:not([data-dismissed]) {
     animation: viewPulse 6s ease-in-out;
   }
 }

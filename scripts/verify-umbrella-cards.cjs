@@ -20,19 +20,59 @@ const viewSamples = {
 };
 
 async function checkOwnerViews(page, click, assets) {
-  const register = 'select[aria-label="Register view"]';
+  const register = 'button[role="combobox"][aria-label="Register view"]';
   const panel = '#asset-panel-normal';
-  const local = panel+' select[aria-label="View for this asset"]';
+  const local = panel+' button[role="combobox"][aria-label="View for this asset"]';
   const toggle = '#asset-card-normal [class*="cardViewDetailsButton"]';
   const header = '#asset-card-normal [data-summary-layout]';
   const text = selector => page.$eval(selector, el => el.textContent);
   const selected = selector => page.$eval(selector, el => el.value);
+  const menuFor = async trigger => {
+    await page.waitForSelector(trigger+'[aria-expanded="true"]');
+    const id = await page.$eval(trigger, el => el.getAttribute('aria-controls'));
+    assert.ok(id, 'Expanded selector points to its listbox');
+    const menu = '[role="listbox"][id="'+id+'"]';
+    await page.waitForSelector(menu, {visible:true});
+    assert.ok(await page.$eval(menu, el => {
+      const box = el.getBoundingClientRect();
+      return box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight &&
+        [...el.children].every(option => option.getBoundingClientRect().height >= 44);
+    }), 'The open view menu stays on screen with comfortable tap targets at either canvas scale');
+    const options = await page.$$eval(menu+' button[role="option"]', elements => elements.map(el => ({
+      value:el.value, selected:el.getAttribute('aria-selected'), icons:el.querySelectorAll('[data-detail-icon]').length,
+    })));
+    const current = await selected(trigger);
+    assert.deepEqual(options, ['asset','insurance','finance','accounting','licence'].map(value => ({
+      value, selected:String(value === current), icons:1,
+    })));
+    return menu;
+  };
+  const choose = async (trigger, view) => {
+    await page.$eval(trigger, el => el.scrollIntoView({block:'center',behavior:'instant'}));
+    await click(trigger);
+    const menu = await menuFor(trigger);
+    await click(menu+' button[role="option"][value="'+view+'"]');
+    await page.waitForSelector(menu, {hidden:true});
+    assert.equal(await selected(trigger), view);
+  };
   const original = await text(header);
   assert.equal(await selected(register), 'asset');
+  assert.equal(await page.$eval(register, el => getComputedStyle(el).animationDuration), '6s');
   assert.equal(await page.$(local), null);
+  await page.mouse.move(2, 2);
+  await page.focus(register);
+  await page.keyboard.press('Enter');
+  const menu = await menuFor(register);
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await page.$eval(register, el => document.activeElement === el &&
+    document.getElementById(el.getAttribute('aria-activedescendant'))?.value), 'insurance');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector(menu, {hidden:true});
+  assert.equal(await selected(register), 'asset', 'Escape cancels keyboard navigation');
+  assert.equal(await page.$eval(register, el => el.dataset.dismissed), 'true');
   for (const view of ['licence','accounting','finance','insurance']) {
     const [subtitle,figure,caption] = viewSamples[view];
-    await page.select(register, view);
+    await choose(register, view);
     // Distinct subtitles catch a batched response being applied to the wrong card.
     await page.waitForFunction((ids,subtitle,figure,caption) => ids.every(id => {
       const summary = document.querySelector('#asset-card-'+id+' [data-summary-layout]')?.textContent;
@@ -48,11 +88,21 @@ async function checkOwnerViews(page, click, assets) {
     assert.equal(await selected(local), view);
     assert.ok(await page.$(panel+' [aria-label^="View documents for"]'), 'Owner documents remain available');
   };
+  // Pause at mount so even a slow runner can inspect the full one-shot animation.
+  const pausePulse = await page.addStyleTag({content:local+' { animation-play-state: paused !important; }'});
   await click(toggle);
   await checkPanel('insurance');
+  const pulsing = () => page.$eval(local, el => el.getAnimations().some(animation => {
+    const timing = animation.effect.getComputedTiming();
+    return timing.iterations === 1 && timing.endTime === 6000;
+  }));
+  assert.ok(await pulsing(), 'Opening details pulses the local view selector once for six seconds');
   const insuranceHeader = await text(header);
-  await page.select(local, 'finance');
+  await choose(local, 'finance');
   await checkPanel('finance');
+  assert.equal(await page.$eval(local, el => el.dataset.dismissed), 'true', 'Selecting a view dismisses the pulse');
+  assert.equal(await pulsing(), false, 'Interaction stops the pulse before it finishes');
+  await pausePulse.evaluate(style => style.remove());
   assert.equal(await selected(register), 'insurance');
   assert.equal(await text(header), insuranceHeader, 'Changing this asset leaves its insurance header in place');
   await click(toggle);
@@ -61,7 +111,14 @@ async function checkOwnerViews(page, click, assets) {
   await checkPanel('insurance');
   await click(toggle);
   await page.waitForSelector(panel, {hidden:true});
-  await page.select(register, 'asset');
+  await page.mouse.move(2, 2);
+  await page.focus(register);
+  await page.keyboard.press('Space');
+  const resetMenu = await menuFor(register);
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector(resetMenu, {hidden:true});
+  assert.equal(await selected(register), 'asset', 'Enter applies the highlighted view');
   await page.waitForFunction((selector,original)=>document.querySelector(selector)?.textContent === original, {}, header, original);
 }
 

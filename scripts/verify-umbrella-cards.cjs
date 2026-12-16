@@ -100,7 +100,7 @@ async function check(browser, url) {
     assert.ok(geometry.some(g=>g.hasSummary && g.actionCount===4),'four-action asset covered');
     for (const id of ['normal','live']) {
       const alignment = await page.$eval('#asset-card-'+id, card => {
-        const header = card.querySelector('[data-folded]');
+        const header = card.querySelector('[data-summary-layout]');
         const price = header.querySelector('[class*="assetValueVatAmountRow"] strong');
         const footer = header.lastElementChild;
         const centre = el => {
@@ -139,13 +139,13 @@ async function check(browser, url) {
     assert.ok(await page.$eval(info, button => button.parentElement.textContent.trim() === 'Manual value'),
       'Manual value has an inline explanation');
     for (const id of ['normal','live']) {
-      const detail = await page.$eval('#asset-card-'+id+' [data-folded] p', line => ({
+      const detail = await page.$eval('#asset-card-'+id+' [data-summary-layout] p', line => ({
         text: line.textContent, icon: Boolean(line.querySelector('svg')), border: getComputedStyle(line).borderTopWidth
       }));
       assert.match(detail.text, /Year: 2022.*Usage: .*Condition: Good/);
       assert.equal(detail.icon, false, 'Keep the original plain text detail row');
       assert.equal(detail.border, '0px', 'Title and details belong together');
-      assert.ok(await page.$eval('#asset-card-'+id+' [data-folded] > :last-child',
+      assert.ok(await page.$eval('#asset-card-'+id+' [data-summary-layout] > :last-child',
         footer => parseFloat(getComputedStyle(footer).borderTopWidth) > 0), 'Keep the divider above the actions');
     }
     const closedHeight = await page.$eval('#asset-card-live',card=>card.getBoundingClientRect().height);
@@ -160,6 +160,47 @@ async function check(browser, url) {
     assert.equal(await page.$eval(info,button=>button.getAttribute('aria-expanded')),'true');
     await page.keyboard.press('Tab');
     assert.equal(await page.$eval(info,button=>button.getAttribute('aria-expanded')),'false');
+    // Measure relative to the card so scrolling it into view doesn't affect the comparison.
+    const summaryBoxes = id => page.$eval('#asset-card-'+id, card => {
+      const origin = card.getBoundingClientRect();
+      const header = card.querySelector('[data-summary-layout]');
+      const elements = [
+        ...card.querySelectorAll('[class*="assetSideActions"] > *'),
+        header, header.querySelector('h2'), header.querySelector('p'),
+        header.querySelector('[class*="assetValueVatAmountRow"] strong'),
+        header.querySelector('[class*="assetValueVatText"] > span'), header.lastElementChild,
+        ...header.querySelectorAll('[class*="assetMetaRow"], [class*="marketplaceLiveStatus"], button')
+      ];
+      return elements.flatMap(el => {
+        const r = el.getBoundingClientRect();
+        return [r.left - origin.left, r.top - origin.top, r.width, r.height];
+      });
+    });
+    const cart = 'a[data-tooltip="View on Marketplace"]';
+    assert.equal(await page.$('#asset-card-normal '+cart), null);
+    const cartFill = () => page.$eval('#asset-card-live '+cart, el => getComputedStyle(el).backgroundColor);
+    assert.equal(await cartFill(), 'rgb(8, 115, 68)');
+    for (const id of ['normal','live']) {
+      // Closing the previous asset restores the other rows from a scaled-down state.
+      await page.waitForFunction(selector => getComputedStyle(document.querySelector(selector).parentElement).transform === 'none',
+        {}, '#asset-card-'+id);
+      const closed = await summaryBoxes(id);
+      await click(details(id));
+      await page.waitForSelector('#asset-panel-'+id, {visible:true});
+      await page.mouse.move(2, 2);
+      await delay(250);
+      const opened = await summaryBoxes(id);
+      assert.equal(opened.length, closed.length);
+      assert.ok(opened.every((value,i) => Math.abs(value-closed[i]) < 1),
+        id+' header shifted on expansion at '+width);
+      assert.equal(await page.$eval(details(id), el => el.textContent.trim()), 'Hide details');
+      if (id === 'live') {
+        assert.equal(await cartFill(), 'rgb(8, 115, 68)');
+        assert.ok(await page.$(info), 'Manual value help stays in the expanded header');
+      }
+      await click(details(id));
+      await page.waitForSelector('#asset-panel-'+id, {hidden:true});
+    }
     const activity = '#asset-card-normal details:has(> summary [class*="badgeRow"])';
     const toggleActivity = activity+' > summary';
     assert.equal(await page.$eval(activity,e=>e.open),false,'activity starts folded');

@@ -16536,8 +16536,9 @@ export default function AssetRegisterClient({
                       ? busyLicenseRenewalAssetId === asset.id
                       : false;
 
-                    const folded = !isExpanded && !disposedMode;
-                    const ownerFolded = folded && canUseOwnerOnlyAssetActions;
+                    // Owner details open below the existing summary without moving its actions.
+                    const ownerSummary = canUseOwnerOnlyAssetActions && !disposedMode;
+                    const summaryLayout = ownerSummary || (!isExpanded && !disposedMode);
                     const showManualInfo = !disposedMode && isManualValueAsset && !importPending(asset);
                     const updateInfo = (
                       <>
@@ -16546,7 +16547,7 @@ export default function AssetRegisterClient({
                             <>
                               <span className={styles.assetValueMethodLabel}>
                                 {isManualValueAsset ? 'Manual value' : asset.selectedMethod === 'aim4price' ? 'atASSET Value' : `${methodLabel(asset.selectedMethod)} value`}
-                                {ownerFolded && showManualInfo && <ManualValueInfo />}
+                                {ownerSummary && showManualInfo && <ManualValueInfo />}
                               </span>
                               <span className={styles.assetSavedDateLabel}>{assetStatusDateLabel(asset)}</span>
                             </>
@@ -16563,7 +16564,7 @@ export default function AssetRegisterClient({
                           <span className={styles.marketplaceLiveStatus}><span aria-hidden="true" />Live on Marketplace</span>
                         ) : null}
 
-                        {!ownerFolded && showManualInfo ? (
+                        {!ownerSummary && showManualInfo ? (
                           <div className={styles.manualValueNotice} role="note">
                             <span className={styles.manualValueNoticeIcon} aria-hidden="true">i</span>
                             <span>Manual value is fixed — it will not automatically update by itself.</span>
@@ -16707,11 +16708,11 @@ export default function AssetRegisterClient({
                             ) : null}
                           </div>
                         ) : null}
-                        <div className={styles.assetHeader} data-folded={folded || undefined}>
+                        <div className={styles.assetHeader} data-summary-layout={summaryLayout || undefined}>
                           <div className={styles.assetTitleBlock}>
                             <h2>{asset.title}</h2>{asset.specsJson?.includeInRegisterTotal === false ? <small>Excluded from register total</small> : asset.registerIncludedInCombinedTotals === false ? <small>Register excluded from combined totals</small> : null}
                             <p>{buildAssetMeta(asset)}</p>
-                            {!folded && updateInfo}
+                            {!summaryLayout && updateInfo}
                           </div>
 
                           <div className={styles.assetHeaderAside}>
@@ -16727,9 +16728,9 @@ export default function AssetRegisterClient({
                               </div>
                             </div>
 
-                            {!folded && headerActions}
+                            {!summaryLayout && headerActions}
                           </div>
-                          {folded && (
+                          {summaryLayout && (
                             <div className={foldedCard.footer}>
                               <div className={foldedCard.info}>{updateInfo}</div>
                               {headerActions}

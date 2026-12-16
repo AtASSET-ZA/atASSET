@@ -41585,16 +41585,18 @@ button.documentOpenLink {
   place-items: center;
   padding: 0;
   text-decoration: none;
+  color: #fff;
+  background: #087344;
+  border-color: #087344;
 }
 .assetSideActions .assetMarketplaceButton:hover,
 .assetSideActions .assetMarketplaceButton:focus-visible {
-  color: #075985 !important;
-  border-color: #7dd3fc !important;
-  background: #e0f2fe !important;
-  box-shadow: 0 0 0 1px rgba(125, 211, 252, .4), 0 0 12px rgba(56, 189, 248, .25) !important;
+  color: #fff;
+  background: #065a37;
+  border-color: #065a37;
 }
 .assetSideActions .assetMarketplaceButton:focus-visible {
-  outline: 2px solid #38bdf8;
+  outline: 2px solid var(--app-accent, #087344);
   outline-offset: 2px;
 }
 /* Match the card rule's specificity so the four-action rail has breathing room. */
@@ -41990,13 +41992,13 @@ button.documentOpenLink {
 }
 
 /* Keep the quick actions together even on tall, wrapped cards. */
-.page .assetCard:has(> .assetHeader[data-folded]) > .assetSideActions:has(> :nth-child(3)) {
+.page .assetCard:has(> .assetHeader[data-summary-layout]) > .assetSideActions:has(> :nth-child(3)) {
   align-self: stretch;
   align-content: space-between;
   max-height: 10rem;
 }
 /* Keep the summary and its action row inside the same inset, clear of the icon rail. */
-.page .assetCard > .assetHeader[data-folded] {
+.page .assetCard > .assetHeader[data-summary-layout] {
   display: grid !important;
   grid-template-columns: minmax(0, 1fr) fit-content(44%) !important;
   align-items: first baseline !important;
@@ -42004,22 +42006,22 @@ button.documentOpenLink {
   align-self: stretch;
   grid-template-rows: auto 1fr;
 }
-.page .assetCard > .assetHeader[data-folded] :is(.assetTitleBlock, .assetValueVatText) {
+.page .assetCard > .assetHeader[data-summary-layout] :is(.assetTitleBlock, .assetValueVatText) {
   row-gap: .45rem;
 }
-.page .assetCard > .assetHeader[data-folded] :is(.assetTitleBlock > p, .assetValueVatText > span) {
+.page .assetCard > .assetHeader[data-summary-layout] :is(.assetTitleBlock > p, .assetValueVatText > span) {
   line-height: 1.35rem;
 }
-.page .assetCard > .assetHeader[data-folded] > :last-child {
+.page .assetCard > .assetHeader[data-summary-layout] > :last-child {
   grid-column: 1 / -1;
   min-width: 0;
   align-self: stretch;
 }
-.page .assetCard .assetHeader[data-folded] :is(.assetMetaRow, .badgeRow, .marketplaceLiveStatus, .manualValueNotice, .assetHeaderActions) {
+.page .assetCard .assetHeader[data-summary-layout] :is(.assetMetaRow, .badgeRow, .marketplaceLiveStatus, .manualValueNotice, .assetHeaderActions) {
   margin-block: 0 !important;
 }
 @media (max-width: 900px) {
-  :global(:where(html:not(:has([data-website-canvas])))) .page .assetCard > .assetHeader[data-folded] {
+  :global(:where(html:not(:has([data-website-canvas])))) .page .assetCard > .assetHeader[data-summary-layout] {
     grid-template-columns: minmax(0, 1fr) !important;
     grid-template-rows: auto;
     align-self: start;

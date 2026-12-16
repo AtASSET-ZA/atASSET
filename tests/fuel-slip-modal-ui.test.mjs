@@ -613,9 +613,15 @@ test('fuel pickers keep the shared asset scrollbar while other recording control
   assert.match(rules, /body:has\(\[data-fuel-recording\]\) :is\(\[data-dropdown-overlay\], dialog\[open\]\) \*::-webkit-scrollbar/);
 });
 
-test('only the two fuel recording pickers opt into a slightly wider desktop limit', () => {
+test('fuel slip and storage steps keep the wider picker width through review', () => {
+  assert.match(styles, /\.accountFuelBackdrop\[data-fuel-recording\],\s*\.page ~ \[data-fuel-recording\] \{\s*--fuel-recording-width: 62rem;/);
+  assert.match(styles, /\.page ~ \[data-fuel-recording\] > section \{\s*width: min\([^;]*var\(--fuel-recording-width\)/);
+  assert.match(styles, /\.accountFuelModal\.accountFuelModal \{[^}]*width: min\([^;]*var\(--fuel-recording-width, 58rem\)/);
+  assert.match(shell, /styles\.accountFuelBackdrop[^>]*data-fuel-recording>\s*<form[^]*?styles\.accountFuelModal/);
+  assert.match(client, /styles\.accountFuelModal\} \$\{styles\.storageEditor/);
   assert.match(read('components/AssetPicker.module.css'), /width: min\([^;]*var\(--asset-picker-max-width, 58rem\)/);
-  assert.match(styles, /\.accountFuelBackdrop\[data-fuel-recording\] > \.accountFuelModal\[data-asset-choice-modal\] \{\s*--asset-picker-max-width: 62rem;/);
+  assert.match(styles, /\.accountFuelBackdrop\[data-fuel-recording\] > \.accountFuelModal\[data-asset-choice-modal\] \{\s*--asset-picker-max-width: var\(--fuel-recording-width\);/);
+  assert.match(styles, /@container fuelEntry \(max-width: 35rem\)[^]*?\.accountFuelModal \{[^}]*width: 100% !important;/);
 });
 
 test('entry steps have question headings and payment skips only on request', () => {

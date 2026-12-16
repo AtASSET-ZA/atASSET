@@ -100,9 +100,19 @@ async function main() {
                 document.querySelector('[data-website-canvas]').append(overlay);
               });
               const input = page.locator('#phone-cost');
+              // A zoomed canvas can change the browser's minimum rendered font
+              // size. Compare against the same field before it receives focus.
+              const before = await input.evaluate(el => {
+                const rect = el.getBoundingClientRect();
+                return {
+                  dialogWidth: el.parentElement.getBoundingClientRect().width,
+                  width: rect.width, height: rect.height,
+                  font: getComputedStyle(el).fontSize,
+                  scale: getComputedStyle(el).scale,
+                };
+              });
               await input.fill('1750.50');
               await page.waitForSelector('html[data-phone-editing]');
-              const before = await input.evaluate(el => el.parentElement.getBoundingClientRect().width);
               await page.setViewportSize({width:844,height:165});
               await page.waitForSelector('[data-keyboard-open]');
               // Check the painted intersection (including clipping ancestors).
@@ -128,9 +138,11 @@ async function main() {
                 });
                 requestAnimationFrame(() => requestAnimationFrame(() => observer.observe(el)));
               }));
-              assert.ok(state.visible && state.focused && Math.abs(before-state.width)<2, JSON.stringify(state));
-              assert.equal(state.font,'14px');
-              assert.equal(state.scale,'none');
+              assert.ok(state.visible && state.focused && Math.abs(before.dialogWidth-state.width)<2, JSON.stringify(state));
+              assert.equal(state.font, before.font);
+              assert.equal(state.scale, before.scale);
+              assert.ok(Math.abs(state.rect.width-before.width)<1 && Math.abs(state.rect.height-before.height)<1,
+                JSON.stringify({before,state}));
               assert.equal(state.value,'1750.50');
               assert.equal(await page.locator(gate).count(),0);
               await input.blur();

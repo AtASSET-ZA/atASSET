@@ -476,7 +476,9 @@
   max-height: min(38rem, calc(var(--website-visible-height, 100dvh) * .8)) !important;
 }
 .dialog.guideDialog .body.body.body:has(> [data-share-permissions]) {
-  padding: var(--share-section-gap) .5rem var(--share-section-gap) 0 !important;
+  /* Keep the gap outside the scroll area so rows can't show above the sticky headings. */
+  margin-block: var(--share-section-gap) !important;
+  padding: 0 .5rem 0 0 !important;
   scrollbar-gutter: stable;
   scroll-padding-top: 4.5rem;
 }

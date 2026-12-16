@@ -34,6 +34,7 @@ async function checkDealerPermissionScroll(page) {
     scrollable:['auto','scroll'].includes(style.overflowY) && body.scrollTop>0,
     rail:style.scrollbarWidth!=='none' && rail.display!=='none' && parseFloat(rail.width)>=16,
     gutter:style.scrollbarGutter,
+    pinned:Math.abs(top(list.querySelector('thead'))-top(body))<2,
     lastVisible:last.top>=list.querySelector('thead').getBoundingClientRect().bottom-1 && last.bottom<=body.getBoundingClientRect().bottom+1,
     fixed:Math.abs(headingTop-top(heading))<1 && Math.abs(footerTop-top(footer))<1 &&
       headingTop>=0 && footer.getBoundingClientRect().bottom<=innerHeight+1,
@@ -41,6 +42,7 @@ async function checkDealerPermissionScroll(page) {
   });
   assert.ok(layout.widthRem<=60,'The permissions step uses the compact link dialog width');
   assert.ok(layout.rail && layout.gutter.includes('stable'),'Reserve a visible standard scrollbar beside the permissions');
+  assert.ok(layout.pinned,'Rows cannot scroll into a gap above the permission headings');
   assert.ok(layout.scrollable && layout.lastVisible,'The last dealer permission is fully reachable');
   assert.ok(layout.fixed,'The heading and actions stay visible while scrolling permissions');
  } finally {

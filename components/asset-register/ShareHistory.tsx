@@ -72,14 +72,24 @@ export default function ShareHistory({ assetIds, umbrellaId, subject, onBack }: 
     umbrellaId?: string;
     onBack: () => void;
 }) {
-    const [rows, setRows] = useState<Entry[]>([]), [starts, setStarts] = useState(['']), [busy, setBusy] = useState(true), [error, setError] = useState('');
-    const after = starts[starts.length - 1];
+    const [rows,setRows] = useState<Entry[]>([]);
+    const [busy,setBusy] = useState(true);
+    const [error,setError] = useState('');
     const [filter,setFilter] = useState<Filter>('all');
     const [counts,setCounts] = useState<Record<Filter,number>>();
-    const [count, setCount] = useState(1);
-    const first = rows[0]?.position ?? 0;
-    const last = first ? first + Math.min(count,rows.length) - 1 : 0;
+    const [capacity,setCapacity] = useState(3);
+    const [selectedIndex,setSelectedIndex] = useState(0);
+    const newest = useRef<string | undefined>(undefined);
+    const page = Math.floor(selectedIndex / capacity) + 1;
+    const start = (page-1) * capacity + 1;
     const total = counts?.[filter] ?? 0;
+    const pages = Math.ceil(total / capacity);
+    const visible = rows.slice(0,capacity);
+    const first = visible[0]?.position ?? 0;
+    const last = visible.at(-1)?.position ?? 0;
+    const range = first===last ? String(first) : `${first}–${last}`;
+    const firstButton = Math.max(1, Math.min(page-2,pages-4));
+    const numbers = Array.from({length: Math.min(5,pages)}, (_,index)=>firstButton+index);
     const list = useRef<HTMLDivElement>(null);
     const [revision, setRevision] = useState(0);
     const [audience, setAudience] = useState<Entry | null>(null);
@@ -87,35 +97,62 @@ export default function ShareHistory({ assetIds, umbrellaId, subject, onBack }: 
     const [notice,setNotice]=useState('');
     const [pending, setPending] = useState<{action: Action; row: Entry} | null>(null);
     const key = assetIds.join(',');
-    // Keep the API batch in layout for measurement, including wrapped recipient names.
+    useEffect(()=>{
+        newest.current=undefined;
+        setSelectedIndex(0);
+    },[key,umbrellaId]);
+    // Measure the space up to the dialog's maximum height, even when the
+    // last page has just one card. Hidden cards never take up space.
     useLayoutEffect(() => {
         const element = list.current;
-        if (!element) return;
-        const cards = Array.from(element.children);
+        const dialog = element?.closest<HTMLElement>('[role="dialog"]');
+        const card = element?.querySelector('article');
+        if (!element || !dialog || !card) return;
         function measure() {
-            if (!element) return;
-            const bottom = element.getBoundingClientRect().bottom;
-            const firstOverflow = cards.findIndex(card => card.getBoundingClientRect().bottom > bottom);
-            setCount(firstOverflow < 0 ? cards.length : Math.max(1, firstOverflow));
+            if (!element || !dialog || !card) return;
+            const maxHeight = parseFloat(getComputedStyle(dialog).maxHeight);
+            if (!Number.isFinite(maxHeight)) return;
+            const style = getComputedStyle(element);
+            const gap = parseFloat(style.rowGap);
+            const available = maxHeight - dialog.offsetHeight + element.clientHeight
+                - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+            const fit = Math.floor((available + gap - 2) / (card.offsetHeight + gap));
+            setCapacity(Math.max(1,Math.min(3,fit)));
         }
         measure();
         const observer = new ResizeObserver(measure);
+        observer.observe(dialog);
         observer.observe(element);
-        cards.forEach(card => observer.observe(card));
-        return () => observer.disconnect();
+        observer.observe(card);
+        window.addEventListener('resize',measure);
+        window.addEventListener('aim4price:canvas-geometry',measure);
+        return () => {
+            observer.disconnect();
+            window.removeEventListener('resize',measure);
+            window.removeEventListener('aim4price:canvas-geometry',measure);
+        };
     }, [rows]);
 
-    function navigate(next: string[]) {
+    function navigate(next:number) {
+        if (busy || page===next || next<1 || next>pages) return;
         setNotice('');
         setBusy(true);
-        setStarts(next);
+        setSelectedIndex((next-1)*capacity);
+    }
+    function changeFilter(value:Filter) {
+        if (value===filter || busy) return;
+        newest.current=undefined;
+        setNotice('');
+        setBusy(true);
+        setSelectedIndex(0);
+        setFilter(value);
     }
     useEffect(() => {
         const controller = new AbortController();
         setBusy(true);
         setError('');
-        const query = new URLSearchParams({ filter });
-        if (after) query.set('after',after);
+        const query = new URLSearchParams({filter,start:String(start)});
+        if (newest.current) query.set('through',newest.current);
         key.split(',').forEach(id => query.append('assetId', id));
         if (umbrellaId)
             query.set('umbrellaId', umbrellaId);
@@ -124,10 +161,11 @@ export default function ShareHistory({ assetIds, umbrellaId, subject, onBack }: 
                 const data = await response.json();
                 if (!response.ok) throw Error(data.error);
                 if (controller.signal.aborted) return;
-                if (!data.shares.length && after) {
-                    setStarts(current => current.slice(0, -1));
+                if (!data.shares.length && start>1) {
+                    setSelectedIndex(Math.max(0,data.counts[filter]-1));
                     return;
                 }
+                if (start===1) newest.current=data.newest;
                 setRows(data.shares);
                 setCounts(data.counts);
             })
@@ -139,7 +177,7 @@ export default function ShareHistory({ assetIds, umbrellaId, subject, onBack }: 
             })
             .finally(() => { if (!controller.signal.aborted) setBusy(false); });
         return () => controller.abort();
-    }, [key, umbrellaId, after, filter, revision]);
+    }, [key, umbrellaId, start, filter, revision]);
     function ask(action: Action, row: Entry) {
         setError('');
         setNotice('');
@@ -176,14 +214,16 @@ export default function ShareHistory({ assetIds, umbrellaId, subject, onBack }: 
     return <div className={styles.panel} data-share-history data-paged-links>
   <div className={styles.filters} role="group" aria-label="Link status">
     {(Object.keys(filters) as Filter[]).map(value=><button key={value} type="button" disabled={busy}
-      aria-pressed={value===filter} onClick={()=>{if(value!==filter){setFilter(value);navigate(['']);}}}>
+      aria-pressed={value===filter} onClick={()=>changeFilter(value)}>
       {filters[value]}{counts && ' ('+counts[value]+')'}
     </button>)}
   </div>
   {notice && <p className={styles.notice} role="status">{notice}</p>}
   {error && !pending && <p role="alert" className={styles.error}>{error} <button type="button" onClick={()=>setRevision(r=>r+1)}>Retry</button></p>}
-  {error && !pending ? null : !rows.length ? <p className={styles.empty} role="status">{busy ? 'Loading shared links…' : filter==='all' ? 'No shared links yet.' : 'No '+filter+' links.'}</p> : <div ref={list} className={styles.list} role="region" aria-label="Shared links" aria-busy={busy}>{rows.map((row, index) => <article aria-hidden={index >= count} className={styles.row} key={row.token}>
-   <svg className={styles.linkIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={glyphs[category(row)] || "M10 13a5 5 0 0 0 7 .5l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7-.5l-3 3a5 5 0 0 0 7 7l2-2"} /></svg><div className={styles.details}><strong title={linkName(row)}>{linkName(row)}</strong><small>{linkDate(row)}{row.protected?' · Password protected':''}</small><button className={styles.viewersButton} type="button" aria-haspopup="dialog" onClick={()=>setAudience(row)}>Who opened it</button></div><span className={styles.permission}>
+  {error && !pending ? null : !rows.length ? <p className={styles.empty} role="status">{busy ? 'Loading shared links…' : filter==='all' ? 'No shared links yet.' : 'No '+filter+' links.'}</p> : <div ref={list} className={styles.list} role="region" aria-label="Shared links" aria-busy={busy}>{visible.map(row => <article className={styles.row} key={row.token}>
+   <svg className={styles.linkIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={glyphs[category(row)] || "M10 13a5 5 0 0 0 7 .5l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7-.5l-3 3a5 5 0 0 0 7 7l2-2"} /></svg><div className={styles.details}><strong title={linkName(row)}>{linkName(row)}</strong><small>{linkDate(row)}{row.protected && <span className={styles.protected} title="Password protected">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-label="Password protected" role="img"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+    <span aria-hidden="true"> · Password protected</span></span>}</small><button className={styles.viewersButton} type="button" disabled={busy} aria-haspopup="dialog" onClick={()=>setAudience(row)}>Who opened it</button></div><span className={styles.permission}>
      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
        {row.access_mode==='allow-updating' ? <path d="m3 21 5-1L21 7l-4-4L4 16Zm11-15 4 4"/> : <><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/></>}
      </svg>{accessLabel(row)}</span><span className={styles.status} data-revoked={Boolean(row.revoked_at)}>{row.revoked_at ? 'Access revoked' : 'Active'}</span>
@@ -200,9 +240,18 @@ export default function ShareHistory({ assetIds, umbrellaId, subject, onBack }: 
   </article>)}</div>}
   <footer>
     <button type="button" className={styles.backButton} onClick={onBack}>Share options</button>
-    <span className={styles.page} aria-live="polite" data-page={starts.length}>{first ? `${first}–${last} of ${total}` : ''}</span>
-    {(after || last<total) && <button type="button" disabled={busy || !after} onClick={() => navigate(starts.slice(0, -1))}>Previous</button>}
-    {last>0 && last<total && <button type="button" disabled={busy} onClick={() => navigate([...starts, rows[Math.min(count,rows.length)-1].token])}>Next</button>}
+    {pages>1 && <nav className={styles.pagination} aria-label="Sharing history pages">
+      <button type="button" aria-label="Previous page" disabled={busy || page===1} onClick={()=>navigate(page-1)}>
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M13 4 7 10l6 6"/></svg>
+      </button>
+      {numbers.map(n=><button key={n} type="button" aria-label={`Page ${n}`}
+        aria-current={page===n?'page':undefined} disabled={busy}
+        data-distant={Math.abs(n-page)>1} onClick={()=>navigate(n)}>{n}</button>)}
+      <button type="button" aria-label="Next page" disabled={busy || page===pages} onClick={()=>navigate(page+1)}>
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m7 4 6 6-6 6"/></svg>
+      </button>
+    </nav>}
+    <span className={styles.page} aria-live="polite">{first ? `${range} of ${total}` : ''}</span>
   </footer>
   {audience && <AssetAccessSettingsDialog compactLayout title="Who opened it"
     assetTitle={[subject,category(audience)].filter(Boolean).join(' · ')} onClose={() => setAudience(null)}>

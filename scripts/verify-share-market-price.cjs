@@ -57,7 +57,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.setContent('<style>*{box-sizing:border-box}body{margin:0;font-family:Arial}'+sheets.join('\n')+'</style><div id="app"></div>');
  await page.addStyleTag({path:'public/app-theme.css'});
  await page.addScriptTag({content:react});await page.addScriptTag({content:reactDOM});
- await page.addScriptTag({content:runtime+`;const shares=Array.from({length:8},(_,i)=>({token:'test'+i,protected:i===5,created_at:'2026-10-24T10:00:00Z',recipient_name:'Test recipient '+i,permissions:{}}));
+ await page.addScriptTag({content:runtime+`;const shares=Array.from({length:13},(_,i)=>({token:'test'+i,protected:i===5,created_at:'2026-10-24T10:00:00Z',recipient_name:'Test recipient '+i,permissions:{}}));
  window.fetch=async(url,options={})=>{
    let data;
    if(url.endsWith('/messages') && options.method==='POST') {window.sent=JSON.parse(options.body);data={ok:true};}
@@ -76,9 +76,9 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
      const params=new URL(url,location.href).searchParams;
      const filter=params.get('filter');
      const matches=shares.filter(s=>filter==='all'||(filter==='revoked')===!!s.revoked_at);
-     const offset=matches.findIndex(s=>s.token===params.get('after'))+1;
+     const offset=Number(params.get('start'))-1;
      matches.forEach((s,i)=>s.position=i+1);
-     data={counts:{all:shares.length,active:shares.filter(s=>!s.revoked_at).length,revoked:shares.filter(s=>s.revoked_at).length},shares:structuredClone(matches.slice(offset,offset+5)),hasMore:shares.length>offset+5};
+     data={newest:shares[0]?.token,counts:{all:shares.length,active:shares.filter(s=>!s.revoked_at).length,revoked:shares.filter(s=>s.revoked_at).length},shares:structuredClone(matches.slice(offset,offset+5)),hasMore:shares.length>offset+5};
    }
    return {ok:true,json:async()=>data};
  };
@@ -88,7 +88,26 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  const gap=await page.$eval('[data-share-history]',panel=>{const header=panel.closest('[role=dialog]').querySelector('h3').parentElement.parentElement;return panel.querySelector('[aria-label="Link status"]').getBoundingClientRect().top-header.getBoundingClientRect().bottom;});
  assert(gap>=0&&gap<24,'History header gap: '+gap);
  await page.screenshot({path:'/tmp/share-history-fixed.png'});
- const action=label=>page.evaluate(text=>Array.from(document.querySelectorAll('button')).find(b=>b.textContent===text).click(),label);
+ const action=label=>page.evaluate(text=>Array.from(document.querySelectorAll('button')).find(b=>b.textContent===text || b.getAttribute('aria-label')===text).click(),label);
+ const go=async (label,number)=>{
+   await action(label);
+   await page.waitForFunction(n=>document.querySelector('footer [aria-current="page"]')?.textContent===String(n)&&document.querySelector('[aria-label="Shared links"]').ariaBusy==='false',{},number);
+ };
+ assert.equal(await page.$eval('footer [aria-live]',e=>e.textContent),'1–3 of 13');
+ const fullHeight=await page.$eval('[role=dialog]',e=>e.offsetHeight);
+ await go('Page 5',5);
+ assert.equal(await page.$eval('footer [aria-live]',e=>e.textContent),'13 of 13');
+ assert.equal(await page.$eval('article strong',e=>e.textContent),'Test recipient 12');
+ assert(await page.$eval('[role=dialog]',e=>e.offsetHeight)<fullHeight-120,'Last page should collapse around its single card');
+ assert(await page.$eval('[aria-label="Next page"]',e=>e.disabled));
+ await go('Page 2',2);
+ assert.equal(await page.$eval('article strong',e=>e.textContent),'Test recipient 3');
+ await go('Page 1',1);
+ await action('Revoked (0)');
+ await page.waitForFunction(()=>document.body.innerText.includes('No revoked links.'));
+ assert.equal(await page.$('footer nav'),null);
+ await action('All links (13)');
+ await page.waitForSelector('[aria-label="Previous page"]');
  for(const [width,height] of [[1152,680],[390,680],[320,568],[844,390],[667,375],[568,320],[1440,1000],[1024,600],[1280,720],[1920,1080]]){
    await page.setViewport({width,height});
    const seen=[];
@@ -96,25 +115,26 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    do {
      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
      const state=await page.$eval('[aria-label="Shared links"]',list=>{
-       const rows=[...list.querySelectorAll('article[aria-hidden=false]')];
+       const rows=[...list.querySelectorAll('article')];
        const box=list.getBoundingClientRect(),footer=list.nextElementSibling.getBoundingClientRect();
        return {names:rows.map(row=>row.querySelector('strong').textContent),
          overflow:getComputedStyle(list).overflowY, bottom:box.bottom, footer:footer.bottom,
          last:rows.at(-1)?.getBoundingClientRect().bottom, wide:rows.some(row=>row.scrollWidth>row.clientWidth),
-         next:[...list.nextElementSibling.children].some(button=>button.textContent==='Next')};
+         gap:footer.top-rows.at(-1).getBoundingClientRect().bottom,
+         footerWide:list.nextElementSibling.scrollWidth>list.nextElementSibling.clientWidth+1,
+         next:!!list.nextElementSibling.querySelector('[aria-label="Next page"]:enabled')};
      });
-     assert(state.overflow==='clip'&&state.last<=state.bottom+0.5&&state.footer<=height+0.5&&!state.wide,JSON.stringify({width,height,state}));
+     assert(state.gap<24 && !state.footerWide && state.overflow==='clip'&&state.last<=state.bottom+0.5&&state.footer<=height+0.5&&!state.wide,JSON.stringify({width,height,state}));
      seen.push(...state.names);
      pages++;
      if(!state.next) break;
-     assert(seen.length<8);
-     await action('Next');
+     assert(seen.length<13);
+     await go('Next page',pages+1);
      await page.waitForFunction(n=>document.querySelector('article strong').textContent==='Test recipient '+n,{},seen.length);
    } while(true);
-   assert.deepEqual(seen,Array.from({length:8},(_,i)=>'Test recipient '+i));
+   assert.deepEqual(seen,Array.from({length:13},(_,i)=>'Test recipient '+i));
    while(pages>1){
-     await action('Previous');
-     await page.waitForFunction(n=>document.querySelector('footer [aria-live]').dataset.page===String(n)&&document.querySelector('[aria-label="Shared links"]').ariaBusy==='false',{},--pages);
+     await go('Previous page',--pages);
    }
  }
  await page.setViewport({width:1440,height:1000});
@@ -145,21 +165,21 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.waitForSelector('[data-cancel]');
  await page.keyboard.press('Escape');
  await page.waitForSelector('[data-cancel]',{hidden:true});
- assert.equal(await page.$$eval('article',rows=>rows.filter(row=>row.textContent.includes('Active')).length),5);
+ assert.equal(await page.$$eval('article',rows=>rows.filter(row=>row.textContent.includes('Active')).length),3);
  await confirm('Revoke access');
  await action('Revoked (1)');
  await page.waitForFunction(()=>document.querySelectorAll('article').length===1);
- await action('All links (8)');
- await page.waitForFunction(()=>document.querySelectorAll('article').length===5);
+ await action('All links (13)');
+ await page.waitForFunction(()=>document.querySelectorAll('article').length===3);
  await confirm('Undo revoke');
  await confirm('Revoke access');
  await action('Delete');
  await page.waitForSelector('[data-cancel]');
  assert(await page.evaluate(()=>document.body.textContent.includes('This can’t be undone.')));
  await page.click('[data-cancel]');
- assert.equal((await page.$$('article')).length,5);
+ assert.equal((await page.$$('article')).length,3);
  await confirm('Delete');
- await page.waitForFunction(()=>document.querySelector("article strong").textContent==="Test recipient 1"&&document.querySelectorAll("article").length===5);
+ await page.waitForFunction(()=>document.querySelector("article strong").textContent==="Test recipient 1"&&document.querySelectorAll("article").length===3);
  await action('Who opened it');
  await page.waitForFunction(()=>document.body.textContent.includes('Guest opening'));
  await page.click('[aria-label="Actions for Sam"]');

@@ -142,7 +142,8 @@ export function installScrollCues() {
   window.addEventListener('resize', refresh);
   document.addEventListener('input', content, true);
   document.addEventListener('load', content, true);
-  reduced.addEventListener('change', motion);
+  if (typeof reduced.addEventListener === 'function') reduced.addEventListener('change', motion);
+  else reduced.addListener?.(motion);
   scan(document.body);
   return () => {
     changes.disconnect();
@@ -154,6 +155,7 @@ export function installScrollCues() {
     window.removeEventListener('resize', refresh);
     document.removeEventListener('input', content, true);
     document.removeEventListener('load', content, true);
-    reduced.removeEventListener('change', motion);
+    if (typeof reduced.removeEventListener === 'function') reduced.removeEventListener('change', motion);
+    else reduced.removeListener?.(motion);
   };
 }

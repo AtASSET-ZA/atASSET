@@ -88,11 +88,11 @@ async function main() {
             await page.setViewportSize({ width: 390, height: 844 });
             await page.evaluate(() => window.rotateTestPhone(false));
             await page.locator(gate).waitFor({ state: 'visible' });
-            if (profile === 'close-button') {
-              await page.getByRole('button', { name: 'Close rotation prompt and continue in portrait', exact: true }).click();
-            } else {
-              await page.getByRole('button', { name: 'Continue in portrait', exact: true }).click();
+            if (profile !== 'close-button') {
+              await page.getByRole('button', { name: 'Rotate screen', exact: true }).click();
+              assert.equal(await page.locator(gate).count(), 1, 'Unsupported rotation preserves the manual prompt');
             }
+            await page.getByRole('button', { name: 'Close rotation prompt and continue in portrait', exact: true }).click();
             await page.locator(gate).waitFor({ state: 'hidden' });
             await page.evaluate(() => { window.dispatchEvent(new Event('pageshow')); window.rotateTestPhone(false); });
             await page.waitForTimeout(350);

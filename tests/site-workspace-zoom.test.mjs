@@ -72,7 +72,7 @@ test('native product and operational routes are excluded with exact path boundar
   }
   for (const route of ['/admin', '/admin/billing', '/admin/work-tracker', '/', '/account', '/dealer-costs', '/asset-register', '/account/owner-app', '/scan-help', '/tracker', '/tracker/pair-help', '/business-network/accept', '/business-network/example', '/business-network/accept/', '/asset-share', '/asset-share/example-token']) assert.equal(isNativeWorkspace(route), false);
 });
-test('portrait phone entry strongly recommends landscape without locking orientation', async () => {
+test('portrait phone entry offers landscape on request and a session dismissal', async () => {
   assert.equal(WEBSITE_PHONE_SHORT_SIDE_MAX, 560);
   assert.equal(WEBSITE_LANDSCAPE_BYPASS_KEY, 'aim4price.website-landscape-entry.v1');
 
@@ -99,9 +99,11 @@ test('portrait phone entry strongly recommends landscape without locking orienta
   assert.match(host, /canvas\?\.setAttribute\('inert', ''\)/);
   assert.match(host, /data-mobile-landscape-entry/);
   assert.match(host, /document\.body/);
-  assert.match(host, /Turn screen sideways/);
-  assert.match(host, /Continue in portrait/);
-  assert.doesNotMatch(host, /screen\.orientation\.lock|requestFullscreen/);
+  assert.match(host, /A wider view.*Better insights/);
+  assert.match(host, /atasset-wordmark\.png/);
+  assert.match(host, /onClick=\{rotateScreen\}/);
+  assert.doesNotMatch(host, /Continue in portrait/);
+  assert.match(host, /orientation\.lock\('landscape'\)/);
   assert.match(css, /\.landscapeGate\s*\{[\s\S]*position:\s*fixed;[\s\S]*inset:\s*0;/);
   assert.match(css, /prefers-reduced-motion:[\s]*reduce[\s\S]*\.landscapePhone/);
 });

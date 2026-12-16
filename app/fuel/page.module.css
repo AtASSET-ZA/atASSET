@@ -1149,7 +1149,8 @@
 }
 
 .fuelModalPrimaryButton {
-  min-width: 13rem;
+  min-width: 12rem;
+  padding-inline: .75rem;
   color: #ffffff !important;
   background: linear-gradient(180deg, #14664d 0%, #073f31 100%) !important;
   border: 1px solid #0b513e !important;
@@ -7344,7 +7345,8 @@
   padding: 1rem 0 0 !important;
   background: transparent !important;
 }
-.accountFuelModal :is(.primaryButton, .secondaryButton, .fuelModalPrimaryButton, .fuelModalCancelButton, .uploadButton) {
+.accountFuelModal :is(.primaryButton, .secondaryButton, .fuelModalPrimaryButton, .fuelModalCancelButton, .uploadButton),
+.accountFuelBackdrop[data-fuel-recording] .accountFuelModal .modalFooter > :is(.primaryButton, .secondaryButton) {
   min-height: 3rem !important;
   border-radius: 1rem !important;
   font-size: 0.95rem !important;
@@ -7353,6 +7355,20 @@
 }
 .accountFuelModal :is(.secondaryButton, .fuelModalCancelButton) { color: #17362c !important; background: #f2f5f8 !important; border-color: #d8e1ea !important; }
 .accountFuelModal :is(.primaryButton, .fuelModalPrimaryButton) { color: #fff !important; background: linear-gradient(180deg, #1a5a45, #124233) !important; border-color: transparent !important; }
+/* Use the same actions for recording, activity selection and review. */
+.accountFuelBackdrop[data-fuel-recording] .accountFuelModal :is(.modalFooter, .missingEntryFooter, .fuelModalFooter) > :is(.secondaryButton, .fuelModalCancelButton),
+.accountFuelBackdrop[data-fuel-recording] .accountFuelModal[data-asset-choice-modal] [data-asset-choice-footer] > button:only-child {
+  width: min(8.75rem, 100%) !important;
+  min-width: 0;
+  color: var(--app-text, #17392f) !important;
+  background: var(--app-info-soft, #e5eef7) !important;
+  border-color: var(--app-info-line, #80aff0) !important;
+}
+.accountFuelBackdrop[data-fuel-recording] .accountFuelModal :is(.modalFooter, .missingEntryFooter, .fuelModalFooter) > :is(.primaryButton, .fuelModalPrimaryButton) {
+  min-width: min(12rem, 100%);
+  background: linear-gradient(180deg, #1a5a45, #124233) !important;
+  white-space: normal;
+}
 .accountFuelModal :is(.deleteConfirmButton, .exclusionDangerButton) { background: linear-gradient(180deg, #c94d4d, #a93636) !important; }
 .accountFuelModal :is(input:not([type='checkbox']):not([type='file']), textarea, .customFilterSelectButton, .reportSelectButton) {
   min-height: 3.2rem !important;
@@ -7611,10 +7627,6 @@
 @media (max-width: 900px) {
   :global(:where(html:not(:has([data-website-canvas])))) .manualFuelSlipModal .formGrid { grid-template-columns: 1fr; }
   :global(:where(html:not(:has([data-website-canvas])))) .manualFuelSlipModal .fuelSlipWizardPanel { padding: 1rem; }
-}
-
-.fuelSlipFlowBackdrop .accountFuelModal.manualFuelSlipModal .modalFooter .primaryButton {
-  background: linear-gradient(180deg, #1a5a45, #124233) !important;
 }
 
 .fuelWorkFieldGroup { display: grid; align-content: start; gap: .55rem; min-width: 0; }
@@ -8188,7 +8200,6 @@
 .adjustReasons input:checked + span { background: #e3f6eb; color: #075533; border-color: #0c8148; }
 .adjustReasons input:checked + span::before { content: '✓'; font-weight: 800; }
 .adjustReasons input:focus-visible + span, .adjustExplanation input:focus-visible { outline: 2px solid #08754c; outline-offset: 2px; }
-.accountFuelModal.tankEditor:has(.adjustFields) .fuelModalFooter > button { flex-basis: min(11rem, calc(50% - .5rem)); }
 @container (max-width: 49rem) {
   .adjustReasons > div { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .adjustReasons label:last-child { grid-column: 1 / -1; }
@@ -8197,7 +8208,6 @@
 @container (max-width: 34rem) {
   .adjustFields { margin-block: .2rem; }
 }
-.accountFuelModal.tankEditor .fuelModalCancelButton { background: #eaf4ff !important; border-color: #aacfee !important; color: #104d8b !important; }
 
 .tankEditor .setupNotes { align-self: end; min-height: 2.65rem; }
 .accountFuelModal.storageEditor .storageEditorGrid.tankAccess {
@@ -8224,23 +8234,7 @@
   cursor: pointer;
 }
 
-/* Tank creation and editing inherit the fuel recording width. */
-.accountFuelModal.tankEditor .fuelModalFooter > button {
-  box-sizing: border-box;
-  flex: 0 1 min(8.75rem, 47%);
-  min-width: 0;
-  min-height: 3rem;
-  padding-inline: .75rem;
-  white-space: normal;
-}
-
 .accountFuelModal.manageStorageChoiceModal { gap: 0; }
-.accountFuelModal.manageStorageChoiceModal .modalFooter .secondaryButton {
-  min-width: min(8.75rem, 100%);
-  background: #eaf4ff !important;
-  border-color: #aacfee !important;
-  color: #104d8b !important;
-}
 
 /* Gauge fields and storage balance choices */
 .pastGrid, .pastChoices {
@@ -8380,38 +8374,10 @@
   gap: .25rem 1.4rem;
 }
 .activityQuestion small { font-size: .65em; font-weight: 700; color: var(--app-muted, #526c62); }
-.fuelSlipFlowBackdrop .manualFuelSlipModal:is([data-activity-step], [data-recording-step="confirm"], [data-recording-step="review"]) .modalFooter :is(.primaryButton, .secondaryButton) {
-  width: 8.75rem !important; min-width: 0 !important; flex: 0 1 8.75rem;
-}
-.fuelSlipFlowBackdrop .manualFuelSlipModal:is([data-recording-step="confirm"], [data-recording-step="review"]) .modalFooter .primaryButton {
-  flex-basis: 11.25rem;
-  width: 11.25rem !important;
-}
-/* Match the shared Back control's cascade layer without changing other dialogs. */
-@layer aim4price-step-actions {
-  .slipDecision .modalFooter .secondaryButton {
-    color: var(--app-text, #164332) !important;
-    border-color: var(--app-accent, #216747) !important;
-    background: var(--app-surface-soft, #e2eee9) !important;
-  }
-  .slipDecision:is([data-recording-step="confirm"], [data-recording-step="review"], [data-recording-step="balance"]) .modalFooter .secondaryButton {
-    border-color: transparent !important;
-  }
-  @container fuelWizard (max-width: 35rem) {
-    .slipDecision .modalFooter .secondaryButton { width: 100% !important; }
-  }
-}
-.accountFuelBackdrop .accountFuelModal.manualFuelSlipModal.slipDecision .modalFooter .primaryButton {
-  background: #005533 !important;
-}
 .manualFuelSlipModal[data-recording-step="balance"] .modalFooter .primaryButton:disabled {
   opacity: .55;
   cursor: not-allowed;
 }
-.accountFuelBackdrop .accountFuelModal.manualFuelSlipModal[data-activity-step] .modalFooter .primaryButton {
-  background: #007236 !important;
-}
-.manualFuelSlipModal[data-activity-step] .modalFooter .primaryButton svg { width: 1.25em; height: 1.25em; }
 @media (max-width: 700px) {
   :global(:where(html:not(:has([data-website-canvas])))) .accountFuelModal.manualFuelSlipModal > .modalHeader { grid-template-columns: minmax(0, 1fr) auto !important; gap: .6rem !important; }
   :global(:where(html:not(:has([data-website-canvas])))) .accountFuelModal.manualFuelSlipModal > .modalHeader > div:first-child { flex: 1 1 0; min-width: 0; }
@@ -8671,6 +8637,13 @@
   [data-recording-step="payment"] .invoiceFormCard { animation: revealPayment .18s ease-out; }
 }
 @keyframes revealPayment { from { opacity: 0; } to { opacity: 1; } }
+
+/* Allow the global Back style to fill its grid cell on narrow screens. */
+@layer aim4price-step-actions {
+  @container fuelEntry (max-width: 35rem) {
+    .accountFuelBackdrop[data-fuel-recording] .accountFuelModal [data-step-action="back"] { width: 100% !important; }
+  }
+}
 
 /* Measure the unscaled space available to touch users. Apply the correction only
    to fuel dialogs so their fixed backdrops and keyboard insets stay in canvas units. */

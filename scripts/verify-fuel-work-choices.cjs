@@ -229,6 +229,13 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
       new Set(positions.map(rect=>rect.left)).size===2 && list.scrollHeight===list.clientHeight &&
       tiles[7].textContent==='Add activity' && getComputedStyle(tiles[7]).borderStyle==='dashed';
   }),'Seven tractor activities and the Add tile fit in two columns and four rows');
+  await click('Add activity');
+  await fill('[aria-label="Work choice name"]','Test activity');
+  const actions=await page.$$eval('#app button',buttons=>buttons
+    .filter(button=>button.textContent==='Cancel'||button.textContent==='Save activity')
+    .map(button=>[button.textContent,button.offsetWidth,button.offsetHeight]));
+  assert.deepEqual(actions,[['Cancel',140,48],['Save activity',192,48]],'Activity controls match the recording footer');
+  await click('Cancel');
   await page.focus('[title="Ploughing"]');
   await page.keyboard.press('Space');
   await page.waitForSelector('[title="Ploughing"][aria-pressed="true"] svg');

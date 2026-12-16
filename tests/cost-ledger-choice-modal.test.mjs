@@ -33,3 +33,12 @@ test('cost card titles and amounts share typography, and Manage uses the fuel ac
   assert.match(cardStyles, /\.manageBody \.actions\s*\{\s*grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/);
   assert.match(cardStyles, /@container \(max-width: 50rem\)[\s\S]*?grid-template-columns: minmax\(0, 1fr\)/);
 });
+
+test('single and recurring cost pickers use wizard-sized footer actions on desktop and phones', () => {
+  const picker = read('app/my-invoices/cost-asset-picker.module.css');
+  assert.match(cost, /<SavedAssetPicker\s+[^>]*costPickerStyles\.picker/);
+  assert.match(cost, /costPickerStyles\.picker, recurringStyles\.picker/);
+  assert.match(picker, /\[data-asset-choice-footer\] > button\s*\{\s*min-width: min\(8\.75rem, 100%\)/);
+  assert.match(picker, /button\[data-asset-choice-action="primary"\]\s*\{\s*min-width: min\(12rem, 100%\)/);
+  assert.match(picker, /@container fuelEntry \(max-width: 35rem\)[\s\S]*?grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1\.5fr\)[\s\S]*?min-width: 0/);
+});

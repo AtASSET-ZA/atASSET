@@ -2651,6 +2651,7 @@
 }
 
 .deleteConfirmActions .secondaryButton {
+  min-width: min(8.75rem, 100%);
   border: 1px solid var(--app-info-line, rgba(197, 214, 228, 0.98));
   background: linear-gradient(180deg, var(--app-surface, #ffffff) 0%, var(--app-info-soft, #f5f9fd) 100%);
   color: var(--app-info, #11335a);
@@ -2659,7 +2660,7 @@
 .deleteConfirmButton,
 .deleteConfirmActions .deleteConfirmButton,
 .deleteConfirmActions .deleteConfirmButton:disabled {
-  min-width: 0;
+  min-width: min(12rem, 100%);
   color: #ffffff;
   background: linear-gradient(180deg, var(--app-danger-soft, #dc3f3f) 0%, #b42318 100%);
   border: 1px solid var(--app-danger-line, rgba(180, 35, 24, 0.78));
@@ -7559,6 +7560,10 @@ button[aria-expanded='true'] .invoiceDetailsChevron { transform: rotate(180deg);
   .deleteConfirmModal .deleteConfirmContent {
     grid-template-columns: minmax(0, 1fr);
     overflow-wrap: anywhere;
+  }
+  .deleteConfirmModal .deleteConfirmActions {
+    position: sticky;
+    bottom: 0;
   }
   .deleteConfirmModal .deleteConfirmActions > button {
     width: 100%;

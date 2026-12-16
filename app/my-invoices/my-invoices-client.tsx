@@ -73,7 +73,7 @@ import { RecordingWizard } from '../fuel/recording-wizard';
 import { RecordingProgress } from '../fuel/recording-fields';
 import fuelStyles from '../fuel/page.module.css';
 
-type FlowMode = 'category' | 'form-category' | 'asset-first' | 'source-choice' | 'asset-manual' | 'asset-automatic' | 'manual-form' | 'upload' | 'review' | 'recurring' | null;
+type FlowMode = 'category' | 'form-category' | 'review-asset' | 'asset-first' | 'source-choice' | 'asset-manual' | 'asset-automatic' | 'manual-form' | 'upload' | 'review' | 'recurring' | null;
 const CostLedgerFuelEditor = dynamic(() => import('../fuel/fuel-client'), { ssr: false });
 
 type InvoiceSource = 'manual' | 'automatic' | 'fuel_slip';
@@ -314,6 +314,15 @@ type InvoiceDraft = {
   notes: string;
   source: InvoiceSource;
   invoiceDocumentId: string | null;
+};
+
+type ReviewSection = 'invoice' | 'amounts' | 'work' | 'attachment';
+type ReviewEdit = {
+  section: ReviewSection;
+  draft: InvoiceDraft;
+  category: string;
+  attachment: File | null;
+  document: InvoiceDocument | null;
 };
 
 type InvoiceFilterState = {
@@ -727,6 +736,17 @@ function formatReviewMoney(value: number | null | undefined): string {
   return `R ${value.toLocaleString('en-ZA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
+// Compare the three entered amounts in cents. Missing figures may be derived on save.
+function reviewDiscrepancy(draft: InvoiceDraft): number | null {
+  const cents = [draft.subtotalExVat, draft.vatAmount, draft.totalIncVat].map(value =>
+    value.trim() ? Math.round(Number(value.replace(/\s/g, '').replace(',', '.')) * 100) : NaN,
+  );
+  if (!cents.every(Number.isSafeInteger)) return null;
+  const [subtotal, vat, total] = cents;
+  const sum = subtotal + vat;
+  return Number.isSafeInteger(sum) && sum !== total ? sum / 100 : null;
+}
+
 function formatGroupedInteger(value: unknown): string {
   const digits = String(value ?? '').replace(/[^0-9]/g, '').replace(/^0+(?=\d)/, '');
   if (!digits) return '';
@@ -1075,6 +1095,8 @@ export default function MyInvoicesClient({
   const [dealerDefaults, setDealerDefaults] = useState<DealerDefaults>(initialDealerDefaults);
   const [draft, setDraft] = useState<InvoiceDraft>(buildEmptyDraft('manual', initialDealerDefaults.supplierName));
   const [manualCostWizardStep, setManualCostWizardStep] = useState<ManualCostWizardStep>(1);
+  const [reviewEdit, setReviewEdit] = useState<ReviewEdit | null>(null);
+  const [reviewAssetId, setReviewAssetId] = useState('');
   const [manualCostWizardError, setManualCostWizardError] = useState('');
   const [recurringBudget, setRecurringBudget] = useState<TrackedBudget | null>(null);
   const recurringBudgetTrigger = useRef<HTMLElement | null>(null);
@@ -1352,7 +1374,9 @@ export default function MyInvoicesClient({
     return Array.from(businesses.values()).sort((left, right) => left.name.localeCompare(right.name));
   }, [costEntryAssets]);
   const pickerBusiness = pickerBusinesses.find((business) => business.id === pickerOwnerId);
-  const editingAssetChoice = Boolean(managedInvoice && confirmingCostAsset);
+  const changingReviewAsset = flow === 'review-asset';
+  const editingAssetChoice = changingReviewAsset || Boolean(managedInvoice && confirmingCostAsset);
+  const pickerSelectionId = changingReviewAsset ? reviewAssetId : selectedAssetId;
   const businessPickerOpen = dealerMode && !pickerBusiness && !editingAssetChoice;
   const filteredPickerBusinesses = useMemo(() => {
     const query = pickerSearch.trim().toLowerCase();
@@ -1360,13 +1384,13 @@ export default function MyInvoicesClient({
   }, [pickerBusinesses, pickerSearch]);
 
   const pickerChoices = useMemo(
-    () => costAssetChoices(costEntryAssets, pickerSearch, editingAssetChoice ? selectedAssetId : '', dealerMode, pickerOwnerId),
-    [costEntryAssets, pickerSearch, editingAssetChoice, selectedAssetId, dealerMode, pickerOwnerId],
+    () => costAssetChoices(costEntryAssets, pickerSearch, editingAssetChoice ? pickerSelectionId : '', dealerMode, pickerOwnerId),
+    [costEntryAssets, pickerSearch, editingAssetChoice, pickerSelectionId, dealerMode, pickerOwnerId],
   );
   useEffect(() => {
     const list = costPickerRef.current?.querySelector<HTMLElement>('[data-asset-choice-list]');
     if (list) list.scrollTop = 0;
-  }, [pickerSearch, selectedAssetId, pickerOwnerId, editingAssetChoice]);
+  }, [pickerSearch, pickerSelectionId, pickerOwnerId, editingAssetChoice]);
 
   const recurringAssets = useMemo(() => {
     if (!recurringBudget) return assets;
@@ -1606,8 +1630,17 @@ export default function MyInvoicesClient({
     ? 'Choose client business'
     : flow === 'asset-first' ? 'Choose client asset' : flow === 'asset-automatic' ? 'Choose asset for uploaded cost' : 'Choose asset for manual cost';
   const manualCostReviewOpen = manualCostWizardOpen && manualCostWizardStep === 4;
+  const discrepancy = manualCostReviewOpen ? reviewDiscrepancy(draft) : null;
+  // A newly uploaded file after a failed save is still scoped to the original asset.
+  const hasPendingUpload = Boolean(manualCostReviewOpen && draft.invoiceDocumentId && !manualAttachment &&
+    !invoices.some(invoice => invoice.id === editingInvoiceId && invoice.invoiceDocumentId === draft.invoiceDocumentId));
+  const canChangeReviewAsset = !sharedFlow && !quickLaunchActive && !hasPendingUpload
+    && (!assetLockedForFlow || dealerMode) && (!dealerMode || Boolean(pickerBusiness));
   const pastExpense = quickLaunchActive && quickLaunchReturnTo.startsWith('/disposed-assets') && selectedAssetId === initialAssetId;
-  const formTitle = manualCostReviewOpen ? 'Review cost' : flow === 'review' ? 'Review cost details' : pastExpense ? 'Add past expense' : 'Enter cost manually';
+  const formTitle = reviewEdit ? {
+    invoice: 'Edit invoice details', amounts: 'Edit cost summary', work: 'Edit work details', attachment: 'Edit attachment',
+  }[reviewEdit.section] : manualCostReviewOpen ? 'Review cost' : flow === 'review' ? 'Review cost details'
+    : pastExpense ? 'Add past expense' : 'Enter cost manually';
   const invoiceFieldsVisible = flow === 'review' || (manualCostWizardOpen && manualCostWizardStep === 1);
   const invoiceDateError = invoiceFieldsVisible && invoiceDateTyped && !draft.invoiceDate
     ? 'Enter a valid invoice date as DD/MM/YYYY or clear the date.' : '';
@@ -1629,7 +1662,7 @@ export default function MyInvoicesClient({
   const deleteConfirmOpen = Boolean(deleteCandidateInvoice);
 
   const modalOpen = Boolean(fuelCostInvoiceId) || categoryPickerOpen || sourceChoiceOpen
-    || assetPickerOpen
+    || assetPickerOpen || changingReviewAsset
     || flow === 'upload'
     || formOpen
     || recurringOpen
@@ -2416,6 +2449,8 @@ export default function MyInvoicesClient({
   }
 
   function finishModal() {
+    setReviewEdit(null);
+    setReviewAssetId('');
     sourceDraftsRef.current = {};
     recurringDraftStartedRef.current = false;
     setRecurringBudget(null);
@@ -2696,6 +2731,48 @@ export default function MyInvoicesClient({
     }
   }
 
+  function beginReviewEdit(section: ReviewSection) {
+    if (isSaving || !manualCostReviewOpen) return;
+    setManualCostWizardError('');
+    setReviewEdit({ section, draft, category: selectedCategory, attachment: manualAttachment, document: uploadedDocument });
+    setManualCostWizardStep(section === 'attachment' ? 3 : section === 'work' ? 2 : 1);
+  }
+
+  function returnToReview(cancel: boolean) {
+    if (!reviewEdit) return;
+    if (cancel) {
+      setDraft(reviewEdit.draft);
+      setSelectedCategory(reviewEdit.category);
+      setManualAttachment(reviewEdit.attachment);
+      setUploadedDocument(reviewEdit.document);
+    }
+    setUsageMetricDropdownOpen(false);
+    setManualCostWizardError('');
+    setReviewEdit(null);
+    setManualCostWizardStep(4);
+  }
+
+  function chooseReviewAsset() {
+    if (isSaving || !manualCostReviewOpen || !canChangeReviewAsset) return;
+    setPickerSearch('');
+    setReviewAssetId(selectedAssetId);
+    setFlow('review-asset');
+  }
+
+  function confirmReviewAsset() {
+    const next = pickerChoices.selected;
+    if (!changingReviewAsset || !canChangeReviewAsset || !next) return;
+    if (next.id !== selectedAssetId) {
+      setSelectedAssetId(next.id);
+      // Never transfer a reading into a different unit.
+      if ((next.usageMetric ?? 'none') !== draft.usageMetric) {
+        setDraft(current => ({ ...current, usageMetric: next.usageMetric ?? 'none', usageReading: '' }));
+      }
+      setManualCostWizardError('');
+    }
+    returnToCostForm();
+  }
+
   function manualCostInvoiceError(): string {
     if (!Number.isFinite(manualCostTotalValue) || manualCostTotalValue <= 0) {
       return 'Enter the total amount including VAT before continuing.';
@@ -2705,6 +2782,10 @@ export default function MyInvoicesClient({
 
   function continueManualCostWizard() {
     setManualCostWizardError('');
+    if (reviewEdit) {
+      if (costGuide.validate()) returnToReview(false);
+      return;
+    }
     if (manualCostWizardStep === 1) {
       if (!costGuide.validate()) return;
       setManualCostWizardStep(2);
@@ -3177,6 +3258,29 @@ export default function MyInvoicesClient({
     if (requests) setCaptureRequests(requests);
     if (invoiceData) applyInvoiceData(invoiceData);
     if (canManageBudgets) dispatchCostLedgerUpdated();
+  }
+
+  const costCategoryControl = (
+    <button type="button" className={categoryStyles.card} data-category={selectedCategory}
+      aria-haspopup="dialog" aria-label={`Change cost category: ${categorySummary([selectedCategory])}`}
+      onClick={() => {
+        if (!invoiceDateError || costGuide.validate()) setFlow('form-category');
+      }}>
+      <span className={categoryStyles.icon} aria-hidden="true"><RecurringFieldIcon kind={currentCategory?.icon ?? 'other'} /></span>
+      <span className={categoryStyles.copy}>
+        <strong>{categorySummary([selectedCategory])}</strong>
+        <small>Change category</small>
+      </span>
+    </button>
+  );
+
+  function reviewEditButton(section: ReviewSection, label: string) {
+    return (
+      <button type="button" className={costReviewStyles.edit} aria-label={label} disabled={isSaving}
+        onClick={() => beginReviewEdit(section)}>
+        <EditIcon /> Edit
+      </button>
+    );
   }
 
   return (
@@ -4469,12 +4573,14 @@ export default function MyInvoicesClient({
             className={`${fuelStyles.assetModal} ${fuelStyles.accountFuelModal} ${accountStyles.modalTheme} ${costPickerStyles.picker}`}
             titleId="cost-asset-picker-title"
             title={flowTitle}
-            description={businessPickerOpen ? 'Select the business this cost belongs to.' : dealerMode && pickerBusiness ? pickerBusiness.name : 'Select the saved asset this cost belongs to.'}
+            description={changingReviewAsset && draft.usageReading && pickerChoices.selected && pickerChoices.selected.id !== selectedAssetId && (pickerChoices.selected.usageMetric ?? 'none') !== draft.usageMetric
+              ? 'This asset uses a different unit. The current usage reading will be cleared.'
+              : businessPickerOpen ? 'Select the business this cost belongs to.' : dealerMode && pickerBusiness ? pickerBusiness.name : 'Select the saved asset this cost belongs to.'}
             searchLabel={businessPickerOpen ? 'Search businesses' : 'Search assets'}
             search={pickerSearch}
             onSearch={setPickerSearch}
-            onExit={editingAssetChoice ? closeManageCost : finishModal}
-            onCancel={editingAssetChoice ? closeManageCost : closeModal}
+            onExit={managedInvoice ? closeManageCost : finishModal}
+            onCancel={changingReviewAsset ? returnToCostForm : editingAssetChoice ? closeManageCost : closeModal}
             selectionActions={dealerMode && !businessPickerOpen && !editingAssetChoice ? (
               <button type="button" onClick={() => {
                 setPickerOwnerId('');
@@ -4484,10 +4590,13 @@ export default function MyInvoicesClient({
             ) : editingAssetChoice && !isLoading && !pickerChoices.selected ? (
               <span role="alert">The linked asset is unavailable. Select an available asset to continue.</span>
             ) : null}
-            confirmAction={editingAssetChoice && managedInvoice && (
+            confirmAction={editingAssetChoice && (
               <button type="button" className={`${styles.primaryButton} ${pickerChoices.selected ? fuelNext : ''}`} data-asset-choice-action="primary"
                 disabled={!pickerChoices.selected}
-                onClick={() => { setManagedInvoice(null); editInvoice(managedInvoice); }}>Next</button>
+                onClick={() => {
+                  if (changingReviewAsset) confirmReviewAsset();
+                  else if (managedInvoice) { setManagedInvoice(null); editInvoice(managedInvoice); }
+                }}>{changingReviewAsset ? 'Done' : 'Next'}</button>
             )}
           >
             {isLoading ? (
@@ -4516,9 +4625,13 @@ export default function MyInvoicesClient({
                 key={asset.id}
                 className={fuelStyles.assetRow}
                 data-asset-choice-row="true"
-                aria-pressed={editingAssetChoice ? selectedAssetId === asset.id : undefined}
-                data-asset-choice-selected={editingAssetChoice && selectedAssetId === asset.id ? 'true' : undefined}
-                onClick={() => editingAssetChoice ? setSelectedAssetId(asset.id) : selectAssetAndContinue(asset.id)}
+                aria-pressed={editingAssetChoice ? pickerSelectionId === asset.id : undefined}
+                data-asset-choice-selected={editingAssetChoice && pickerSelectionId === asset.id ? 'true' : undefined}
+                onClick={() => {
+                  if (changingReviewAsset) setReviewAssetId(asset.id);
+                  else if (editingAssetChoice) setSelectedAssetId(asset.id);
+                  else selectAssetAndContinue(asset.id);
+                }}
               >
                 <span className={fuelStyles.assetInfo} data-asset-choice-copy="true">
                   {asset.ownerName && asset.ownerName !== asset.meta && !dealerMode ? <small data-asset-choice-meta="true">{asset.ownerName}</small> : null}
@@ -4532,7 +4645,7 @@ export default function MyInvoicesClient({
                   )}
                 </span>
                 <span className={fuelStyles.assetValue} data-asset-choice-value="true">
-                  {editingAssetChoice ? <span className={`${pickerStyles.select} ${pickerStyles.multi}`}><i aria-hidden="true">{selectedAssetId === asset.id ? '✓' : ''}</i><strong>{selectedAssetId === asset.id ? 'Selected' : 'Select'}</strong></span> : <AssetChooseIcon />}
+                  {editingAssetChoice ? <span className={`${pickerStyles.select} ${pickerStyles.multi}`}><i aria-hidden="true">{pickerSelectionId === asset.id ? '✓' : ''}</i><strong>{pickerSelectionId === asset.id ? 'Selected' : 'Select'}</strong></span> : <AssetChooseIcon />}
                 </span>
               </button>
             ))}
@@ -4607,12 +4720,12 @@ export default function MyInvoicesClient({
           id="cost-entry"
           formRef={costFormRef}
           title={formTitle}
-          subtitle={manualCostReviewOpen ? 'Check the details before saving' : `${selectedAsset?.title ?? 'Selected asset'} · ${categorySummary([selectedCategory])}`}
+          subtitle={manualCostReviewOpen ? 'Check the details before saving.' : `${selectedAsset?.title ?? 'Selected asset'} · ${categorySummary([selectedCategory])}`}
           step={costStep}
           progress={manualCostWizardOpen
-            ? <RecordingProgress index={manualCostWizardStep - 1} count={4} />
+            ? <RecordingProgress index={reviewEdit ? 3 : manualCostWizardStep - 1} count={4} />
             : <small className={`${fuelStyles.recordingProgress} ${costReviewStyles.source}`}>{captureMethodLabel(draft.source)}</small>}
-          question={!manualCostWizardOpen ? 'Invoice details' : manualCostWizardStep === 1 ? 'Add the invoice details'
+          question={reviewEdit ? undefined : !manualCostWizardOpen ? 'Invoice details' : manualCostWizardStep === 1 ? 'Add the invoice details'
             : manualCostWizardStep === 2 ? 'Describe the work' : manualCostWizardStep === 3 ? 'Invoice or receipt · Optional' : undefined}
           busy={isSaving}
           onClose={finishModal}
@@ -4620,13 +4733,14 @@ export default function MyInvoicesClient({
           actions={<>
             <button type="button" className={`${fuelStyles.secondaryButton} ${wizardStyles.secondaryAction}`}
               onClick={() => {
-                if (!manualCostWizardOpen) finishModal();
+                if (reviewEdit) returnToReview(true);
+                else if (!manualCostWizardOpen) finishModal();
                 else if (manualCostWizardStep === 1) leaveManualCostWizard();
                 else goBackManualCostWizard();
-              }} disabled={isSaving}>Back</button>
+              }} disabled={isSaving}>{reviewEdit ? 'Cancel' : 'Back'}</button>
             {manualCostWizardOpen && manualCostWizardStep < 4 ? (
               <button type="button" className={`${fuelStyles.primaryButton} ${wizardStyles.primaryAction} ${costAction}`} onClick={continueManualCostWizard} disabled={isSaving}>
-                {manualCostWizardStep === 3 && !manualAttachment && !draft.invoiceDocumentId ? 'Skip for now' : 'Next'}
+                {reviewEdit ? 'Done' : manualCostWizardStep === 3 && !manualAttachment && !draft.invoiceDocumentId ? 'Skip for now' : 'Next'}
               </button>
             ) : manualCostWizardOpen ? (
               <button type="button" className={`${fuelStyles.primaryButton} ${wizardStyles.primaryAction} ${costAction}`} onClick={() => void saveInvoiceDraft()} disabled={isSaving}>
@@ -4649,131 +4763,131 @@ export default function MyInvoicesClient({
           {invoiceFieldsVisible ? (
             <section className={fuelStyles.invoiceFormCard}>
               <div className={`${fuelStyles.formGrid} ${costReviewStyles.fields}`}>
-                <label>
-                  <span className={fuelStyles.fuelEntryLabel}>Supplier name</span>
-                  <span className={fuelStyles.fuelEntryInput}><CostEntryIcon kind="supplier" /><input {...costGuide.field('supplierName')} value={draft.supplierName} onChange={(event) => setDraftField('supplierName', event.target.value)} placeholder="Supplier name" /></span>
-                </label>
-                <label>
-                  <span className={fuelStyles.fuelEntryLabel}>Invoice number</span>
-                  <span className={fuelStyles.fuelEntryInput}><CostEntryIcon kind="invoice" /><input {...costGuide.field('invoiceNumber')} value={draft.invoiceNumber} onChange={(event) => setDraftField('invoiceNumber', event.target.value)} placeholder="Invoice no." /></span>
-                </label>
-                <label>
-                  <span className={fuelStyles.fuelEntryLabel}>Invoice date</span>
-                  <DateInput {...costGuide.field('invoiceDate')} aria-label="Invoice date" value={draft.invoiceDate}
-                    onInputCapture={event => setInvoiceDateTyped(Boolean(event.currentTarget.value))}
-                    onValueChange={value => setDraftField('invoiceDate', value)} />
-                  {costGuide.hint('invoiceDate')}
-                </label>
-                <label className={fuelStyles.invoiceCurrencyField}>
-                  <span className={fuelStyles.fuelEntryLabel}>Subtotal excl. VAT</span>
-                  <div className={fuelStyles.invoiceCurrencyInput}>
-                    <span aria-hidden="true">R</span>
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      {...costGuide.field('subtotalExVat')} value={draft.subtotalExVat}
-                      onChange={(event) => setDraftField('subtotalExVat', formatInvoiceMoneyInput(event.target.value))}
-                      placeholder="0.00"
-                    />
-                  </div>
-                </label>
-                <label className={fuelStyles.invoiceCurrencyField}>
-                  <span className={fuelStyles.fuelEntryLabel}>VAT amount</span>
-                  <div className={fuelStyles.invoiceCurrencyInput}>
-                    <span aria-hidden="true">R</span>
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      {...costGuide.field('vatAmount')} value={draft.vatAmount}
-                      onChange={(event) => setDraftField('vatAmount', formatInvoiceMoneyInput(event.target.value))}
-                      placeholder="0.00"
-                    />
-                  </div>
-                </label>
-                <label className={fuelStyles.invoiceCurrencyField}>
-                  <span className={fuelStyles.fuelEntryLabel}>Total incl. VAT</span>
-                  <div className={totalCue}>
-                    <span aria-hidden="true">R</span>
-                    <input
-                      {...totalControl}
-                      aria-required={manualCostWizardOpen}
-                      type="text"
-                      inputMode="decimal"
-                      value={draft.totalIncVat}
-                      onChange={(event) => setDraftField('totalIncVat', formatInvoiceMoneyInput(event.target.value))}
-                      placeholder={manualCostWizardOpen ? 'Required' : '0.00'}
-                    />
-                  </div>
-                  {costGuide.hint('totalIncVat')}
-                </label>
-                <div className={fuelStyles.slipTypeField}>
-                  <span className={fuelStyles.fuelEntryLabel}>Usage metric</span>
-                  {manualAssetMetricLocked ? (
-                    <input aria-label="Usage metric" value={selectedUsageMetricOption.label} readOnly title="Change usage type in Update asset" />
-                  ) : <div
-                    className={fuelStyles.fuelSlipTypeSelect}
-                    data-usage-metric-dropdown="true"
-                  >
-                    <button
-                      type="button"
-                      className={fuelStyles.fuelSlipTypeTrigger}
-                      onClick={() => setUsageMetricDropdownOpen((current) => !current)}
-                      aria-haspopup="listbox"
-                      aria-expanded={usageMetricDropdownOpen}
-                      aria-label="Usage metric"
+                {reviewEdit?.section !== 'amounts' && <>
+                  <label>
+                    <span className={fuelStyles.fuelEntryLabel}>Supplier name</span>
+                    <span className={fuelStyles.fuelEntryInput}><CostEntryIcon kind="supplier" /><input {...costGuide.field('supplierName')} value={draft.supplierName} onChange={(event) => setDraftField('supplierName', event.target.value)} placeholder="Supplier name" /></span>
+                  </label>
+                  <label>
+                    <span className={fuelStyles.fuelEntryLabel}>Invoice number</span>
+                    <span className={fuelStyles.fuelEntryInput}><CostEntryIcon kind="invoice" /><input {...costGuide.field('invoiceNumber')} value={draft.invoiceNumber} onChange={(event) => setDraftField('invoiceNumber', event.target.value)} placeholder="Invoice no." /></span>
+                  </label>
+                  <label onInput={event => {
+                    if (event.target instanceof HTMLInputElement) setInvoiceDateTyped(Boolean(event.target.value));
+                  }}>
+                    <span className={fuelStyles.fuelEntryLabel}>Invoice date</span>
+                    <DateInput {...costGuide.field('invoiceDate')} aria-label="Invoice date" value={draft.invoiceDate}
+                      onValueChange={value => setDraftField('invoiceDate', value)} />
+                    {costGuide.hint('invoiceDate')}
+                  </label>
+                </>}
+                {reviewEdit?.section !== 'invoice' && <>
+                  <label className={fuelStyles.invoiceCurrencyField}>
+                    <span className={fuelStyles.fuelEntryLabel}>Subtotal excl. VAT</span>
+                    <div className={fuelStyles.invoiceCurrencyInput}>
+                      <span aria-hidden="true">R</span>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        {...costGuide.field('subtotalExVat')} value={draft.subtotalExVat}
+                        onChange={(event) => setDraftField('subtotalExVat', formatInvoiceMoneyInput(event.target.value))}
+                        placeholder="0.00"
+                      />
+                    </div>
+                  </label>
+                  <label className={fuelStyles.invoiceCurrencyField}>
+                    <span className={fuelStyles.fuelEntryLabel}>VAT amount</span>
+                    <div className={fuelStyles.invoiceCurrencyInput}>
+                      <span aria-hidden="true">R</span>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        {...costGuide.field('vatAmount')} value={draft.vatAmount}
+                        onChange={(event) => setDraftField('vatAmount', formatInvoiceMoneyInput(event.target.value))}
+                        placeholder="0.00"
+                      />
+                    </div>
+                  </label>
+                  <label className={fuelStyles.invoiceCurrencyField}>
+                    <span className={fuelStyles.fuelEntryLabel}>Total incl. VAT</span>
+                    <div className={totalCue}>
+                      <span aria-hidden="true">R</span>
+                      <input
+                        {...totalControl}
+                        aria-required={manualCostWizardOpen}
+                        type="text"
+                        inputMode="decimal"
+                        value={draft.totalIncVat}
+                        onChange={(event) => setDraftField('totalIncVat', formatInvoiceMoneyInput(event.target.value))}
+                        placeholder={manualCostWizardOpen ? 'Required' : '0.00'}
+                      />
+                    </div>
+                    {costGuide.hint('totalIncVat')}
+                  </label>
+                </>}
+                {reviewEdit?.section !== 'amounts' && <>
+                  <div className={fuelStyles.slipTypeField}>
+                    <span className={fuelStyles.fuelEntryLabel}>Usage metric</span>
+                    {manualAssetMetricLocked ? (
+                      <input aria-label="Usage metric" value={selectedUsageMetricOption.label} readOnly title="Change usage type in Update asset" />
+                    ) : <div
+                      className={fuelStyles.fuelSlipTypeSelect}
+                      data-usage-metric-dropdown="true"
                     >
-                      <span>{selectedUsageMetricOption.label}</span>
-                      <ChevronDownIcon className={styles.customFilterSelectChevron} />
-                    </button>
+                      <button
+                        type="button"
+                        className={fuelStyles.fuelSlipTypeTrigger}
+                        onClick={() => setUsageMetricDropdownOpen((current) => !current)}
+                        aria-haspopup="listbox"
+                        aria-expanded={usageMetricDropdownOpen}
+                        aria-label="Usage metric"
+                      >
+                        <span>{selectedUsageMetricOption.label}</span>
+                        <ChevronDownIcon className={styles.customFilterSelectChevron} />
+                      </button>
 
-                    {usageMetricDropdownOpen ? (
-                      <DropdownOverlay className={`${fuelStyles.storageFuelTypeMenu} ${fuelStyles.fuelSlipTypeMenu}`} role="listbox" aria-label="Usage metric" data-usage-metric-dropdown="true">
-                        {USAGE_METRIC_OPTIONS.map((option) => {
-                          const isSelected = option.value === draft.usageMetric;
+                      {usageMetricDropdownOpen ? (
+                        <DropdownOverlay className={`${fuelStyles.storageFuelTypeMenu} ${fuelStyles.fuelSlipTypeMenu}`} role="listbox" aria-label="Usage metric" data-usage-metric-dropdown="true">
+                          {USAGE_METRIC_OPTIONS.map((option) => {
+                            const isSelected = option.value === draft.usageMetric;
 
-                          return (
-                            <button
-                              type="button"
-                              key={`usage-metric-${option.value}`}
-                              className={`${fuelStyles.storageFuelTypeOption} ${isSelected ? fuelStyles.storageFuelTypeOptionActive : ''}`}
-                              onClick={() => setUsageMetric(option.value)}
-                              role="option"
-                              aria-selected={isSelected}
-                            >
-                              <span>{option.label}</span>{isSelected && <span aria-hidden="true">✓</span>}
-                            </button>
-                          );
-                        })}
-                      </DropdownOverlay>
-                    ) : null}
-                  </div>}
-                </div>
-                <label>
-                  <span className={fuelStyles.fuelEntryLabel}>Usage reading</span>
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    {...costGuide.field('usageReading')} value={draft.usageReading}
-                    disabled={draft.usageMetric === 'none'}
-                    onChange={(event) => setDraftField('usageReading', formatInvoiceUsageInput(event.target.value))}
-                    placeholder={draft.usageMetric === 'none' ? 'Not applicable' : 'Optional'}
-                  />
-                </label>
+                            return (
+                              <button
+                                type="button"
+                                key={`usage-metric-${option.value}`}
+                                className={`${fuelStyles.storageFuelTypeOption} ${isSelected ? fuelStyles.storageFuelTypeOptionActive : ''}`}
+                                onClick={() => setUsageMetric(option.value)}
+                                role="option"
+                                aria-selected={isSelected}
+                              >
+                                <span>{option.label}</span>{isSelected && <span aria-hidden="true">✓</span>}
+                              </button>
+                            );
+                          })}
+                        </DropdownOverlay>
+                      ) : null}
+                    </div>}
+                  </div>
+                  <label>
+                    <span className={fuelStyles.fuelEntryLabel}>Usage reading</span>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      {...costGuide.field('usageReading')} value={draft.usageReading}
+                      disabled={draft.usageMetric === 'none'}
+                      onChange={(event) => setDraftField('usageReading', formatInvoiceUsageInput(event.target.value))}
+                      placeholder={draft.usageMetric === 'none' ? 'Not applicable' : 'Optional'}
+                    />
+                  </label>
+                </>}
               </div>
+              {reviewEdit?.section === 'invoice' && <div className={costReviewStyles.editCategory}>{costCategoryControl}</div>}
             </section>
           ) : null}
 
           {!manualCostWizardOpen || manualCostWizardStep === 2 ? (
             <>
-              <button type="button" className={categoryStyles.card} data-category={selectedCategory}
-                aria-haspopup="dialog" aria-label={`Change cost category: ${categorySummary([selectedCategory])}`}
-                onClick={() => setFlow('form-category')}>
-                <span className={categoryStyles.icon} aria-hidden="true"><RecurringFieldIcon kind={currentCategory?.icon ?? 'other'} /></span>
-                <span className={categoryStyles.copy}>
-                  <strong>{categorySummary([selectedCategory])}</strong>
-                  <small>Change category</small>
-                </span>
-              </button>
+              {costCategoryControl}
               <div className={`${fuelStyles.formGrid} ${costReviewStyles.workGrid}`}>
                 {(selectedCategory === 'service' || selectedCategory === 'repair' || Boolean(draft.maintenanceWorkDone || draft.repairWorkDone || draft.partsSupplied)) && <>
                     <label>
@@ -4819,91 +4933,94 @@ export default function MyInvoicesClient({
 
           {manualCostWizardOpen && manualCostWizardStep === 4 ? (
             <div className={costReviewStyles.stack}>
-              <dl className={costReviewStyles.grid}>
-                <div className={costReviewStyles.asset}>
-                  <dt className={dealerMode ? costReviewStyles.visuallyHidden : costReviewStyles.assetIcon}>
-                    <span className={costReviewStyles.visuallyHidden}>Asset</span>
-                    {!dealerMode ? <LinkedAssetIcon aria-hidden="true" /> : null}
-                  </dt>
-                  <dd>{selectedAsset?.title ?? 'Selected asset'}</dd>
-                </div>
-              </dl>
+              <div className={costReviewStyles.asset}>
+                <strong><span className={costReviewStyles.visuallyHidden}>Asset</span>{selectedAsset?.title ?? 'Selected asset'}</strong>
+                {canChangeReviewAsset && (
+                  <button type="button" className={costReviewStyles.edit} onClick={chooseReviewAsset} disabled={isSaving}>
+                    <EditIcon /> Change asset
+                  </button>
+                )}
+              </div>
               <div className={costReviewStyles.columns}>
-                <div className={costReviewStyles.details}>
-                  <section className={costReviewStyles.group} aria-labelledby="cost-review-invoice-title">
+                <section className={costReviewStyles.group} aria-labelledby="cost-review-invoice-title">
+                  <div className={costReviewStyles.heading}>
                     <h3 id="cost-review-invoice-title">Invoice details</h3>
-                    <dl className={`${costReviewStyles.grid} ${costReviewStyles.rows}`}>
-                      {draft.supplierName.trim() ? <div>
-                          <dt>Supplier</dt>
-                          <dd>{draft.supplierName.trim()}</dd>
-                        </div> : null}
-                      {draft.invoiceNumber.trim() ? <div>
-                          <dt>Invoice number</dt>
-                          <dd>{draft.invoiceNumber.trim()}</dd>
-                        </div> : null}
-                      <div>
-                        <dt>Cost category</dt>
-                        <dd>{categorySummary([selectedCategory])}</dd>
-                      </div>
-                      <div>
-                        <dt>Invoice date</dt>
-                        <dd>{formatDate(draft.invoiceDate)}</dd>
-                      </div>
-                      {draft.usageMetric !== 'none' && draft.usageReading.trim() ? <div>
-                          <dt>Usage</dt>
-                          <dd>{selectedUsageMetricOption.label} · {draft.usageReading}</dd>
-                        </div> : null}
-                    </dl>
-                  </section>
-                  {[draft.maintenanceWorkDone, draft.partsSupplied, draft.repairWorkDone, draft.notes].some((value) => value.trim()) ? (
-                    <section className={costReviewStyles.group} aria-labelledby="cost-review-work-title">
-                      <h3 id="cost-review-work-title">Work details</h3>
-                      <dl className={costReviewStyles.grid}>
-                        {draft.maintenanceWorkDone.trim() ? <div className={costReviewStyles.work}>
-                            <dt>Maintenance work</dt>
-                            <dd>{draft.maintenanceWorkDone}</dd>
-                          </div> : null}
-                        {draft.partsSupplied.trim() ? <div className={costReviewStyles.work}>
-                            <dt>Parts supplied</dt>
-                            <dd>{draft.partsSupplied}</dd>
-                          </div> : null}
-                        {draft.repairWorkDone.trim() ? <div className={costReviewStyles.work}>
-                            <dt>Repair work</dt>
-                            <dd>{draft.repairWorkDone}</dd>
-                          </div> : null}
-                        {draft.notes.trim() ? <div className={costReviewStyles.work}>
-                            <dt>Notes</dt>
-                            <dd>{draft.notes}</dd>
-                          </div> : null}
-                      </dl>
-                    </section>
-                  ) : null}
-                  {manualAttachment || (uploadedDocument && uploadedDocument.id === draft.invoiceDocumentId) ? (
-                    <section className={costReviewStyles.group} aria-label="Attachment">
-                      <dl className={`${costReviewStyles.grid} ${costReviewStyles.rows}`}>
-                        <div><dt>Attachment</dt><dd>{manualAttachment?.name ?? uploadedDocument?.fileName}</dd></div>
-                      </dl>
-                    </section>
-                  ) : null}
-                </div>
+                    {reviewEditButton('invoice', 'Edit invoice details')}
+                  </div>
+                  <dl className={costReviewStyles.rows}>
+                    {draft.supplierName.trim() && <div><dt>Supplier</dt><dd>{draft.supplierName.trim()}</dd></div>}
+                    {draft.invoiceNumber.trim() && <div><dt>Invoice number</dt><dd>{draft.invoiceNumber.trim()}</dd></div>}
+                    <div><dt>Invoice date</dt><dd>{formatDate(draft.invoiceDate)}</dd></div>
+                    <div><dt>Cost category</dt><dd>{categorySummary([selectedCategory])}</dd></div>
+                    {draft.usageMetric !== 'none' && draft.usageReading.trim() && (
+                      <div><dt>Usage</dt><dd>{selectedUsageMetricOption.label} · {draft.usageReading}</dd></div>
+                    )}
+                  </dl>
+                </section>
                 <section className={costReviewStyles.summary} aria-labelledby="cost-review-amounts-title">
-                  <h3 id="cost-review-amounts-title">Cost summary</h3>
-                  <dl className={`${costReviewStyles.grid} ${costReviewStyles.rows}`}>
-                    <div className={costReviewStyles.amount}>
+                  <div className={costReviewStyles.heading}>
+                    <h3 id="cost-review-amounts-title">Cost summary</h3>
+                    {reviewEditButton('amounts', 'Edit cost summary')}
+                  </div>
+                  <dl className={costReviewStyles.rows}>
+                    <div>
                       <dt>Subtotal excl. VAT</dt>
-                      <dd>{formatReviewMoney(manualCostSubtotalValue)}</dd>
+                      <dd>{draft.subtotalExVat.trim() ? formatReviewMoney(manualCostSubtotalValue) : 'Not entered'}</dd>
                     </div>
-                    <div className={costReviewStyles.amount}>
+                    <div>
                       <dt>VAT amount</dt>
-                      <dd>{formatReviewMoney(manualCostVatValue)}</dd>
+                      <dd>{draft.vatAmount.trim() ? formatReviewMoney(manualCostVatValue) : 'Not entered'}</dd>
                     </div>
-                    <div className={`${costReviewStyles.amount} ${costReviewStyles.total}`}>
+                    <div className={costReviewStyles.total}>
                       <dt>Total incl. VAT</dt>
                       <dd>{formatReviewMoney(manualCostTotalValue)}</dd>
                     </div>
                   </dl>
+                  {discrepancy !== null && (
+                    <div className={costReviewStyles.warning} role="status">
+                      <IconBase aria-hidden="true">
+                        <path d="M10.3 4a2 2 0 0 1 3.4 0l8.1 14a2 2 0 0 1-1.7 3H3.9a2 2 0 0 1-1.7-3z" />
+                        <path d="M12 9v4m0 4h.01" />
+                      </IconBase>
+                      <span>Subtotal and VAT add up to {formatReviewMoney(discrepancy)}. Check the total.</span>
+                    </div>
+                  )}
                 </section>
               </div>
+              {[draft.maintenanceWorkDone, draft.partsSupplied, draft.repairWorkDone, draft.notes].some((value) => value.trim()) ? (
+                <section className={costReviewStyles.group} aria-labelledby="cost-review-work-title">
+                  <div className={costReviewStyles.heading}>
+                    <h3 id="cost-review-work-title">Work details</h3>
+                    {reviewEditButton('work', 'Edit work details')}
+                  </div>
+                  <dl className={costReviewStyles.grid}>
+                    {draft.maintenanceWorkDone.trim() ? <div className={costReviewStyles.work}>
+                        <dt>Maintenance work</dt>
+                        <dd>{draft.maintenanceWorkDone}</dd>
+                      </div> : null}
+                    {draft.partsSupplied.trim() ? <div className={costReviewStyles.work}>
+                        <dt>Parts supplied</dt>
+                        <dd>{draft.partsSupplied}</dd>
+                      </div> : null}
+                    {draft.repairWorkDone.trim() ? <div className={costReviewStyles.work}>
+                        <dt>Repair work</dt>
+                        <dd>{draft.repairWorkDone}</dd>
+                      </div> : null}
+                    {draft.notes.trim() ? <div className={costReviewStyles.work}>
+                        <dt>Notes</dt>
+                        <dd>{draft.notes}</dd>
+                      </div> : null}
+                  </dl>
+                </section>
+              ) : null}
+              {manualAttachment || (uploadedDocument && uploadedDocument.id === draft.invoiceDocumentId) ? (
+                <section className={costReviewStyles.attachment} aria-label="Attachment">
+                  <dl className={`${costReviewStyles.grid} ${costReviewStyles.rows}`}>
+                    <div><dt>Attachment</dt><dd>{manualAttachment?.name ?? uploadedDocument?.fileName}</dd></div>
+                  </dl>
+                  {reviewEditButton('attachment', 'Edit attachment')}
+                </section>
+              ) : null}
             </div>
           ) : null}
 

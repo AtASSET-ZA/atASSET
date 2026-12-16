@@ -126,7 +126,24 @@
 .manage:focus-visible, .manualAction:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .guidedField .panel { min-width: 0; }
 .guidedField .editor p { overflow-wrap: anywhere; }
-.guidedField .editor .actions { flex-wrap: wrap; }
+.guidedField .editor .actions { gap: .65rem; }
+.guidedField .editor .actions button {
+  flex: 0 1 8.75rem;
+  min-width: 0;
+  min-height: 3rem;
+  padding: .6rem;
+  border-radius: 1rem;
+  font-size: .95rem;
+}
+.guidedField .editor .actions button:first-child {
+  color: var(--app-text, #17392f);
+  background: var(--app-info-soft, #e5eef7);
+  border-color: var(--app-info-line, #80aff0);
+}
+.guidedField .editor .actions .save {
+  flex-basis: 12rem;
+  background: linear-gradient(180deg, #1a5a45, #124233);
+}
 .guidedField .panel .list:not([hidden]) {
   --tile-height: 3rem;
   --tile-gap: .65rem;

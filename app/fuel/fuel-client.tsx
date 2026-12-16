@@ -55,7 +55,7 @@ import CaptureChoiceModal from '../../components/CaptureChoiceModal';
 import accountStyles from '../account/page.module.css';
 import FuelTimePicker from './fuel-time-picker';
 import { RecordingWizard } from './recording-wizard';
-import { ActivityNextIcon, StorageFieldIcon, FuelSlipDetailIcon } from './recording-icons';
+import { StorageFieldIcon, FuelSlipDetailIcon } from './recording-icons';
 import wizardStyles from '../../components/AimWizardModal.module.css';
 import { fuelSlipDecimalToInput, updateFuelPurchase, type FuelPurchaseField, parseFuelSlipDecimal } from '../../lib/fuel-slip-number';
 import { ManageFuelStorageChoiceModal, MissingFuelEntryModal, ReconcileFuelBalanceModal, type MissingFuelLedgerPayload } from './missing-fuel-entry-modal';
@@ -4933,7 +4933,7 @@ export default function FuelClient({
             {showPaymentChoice ? null : fuelSlipFormPage !== 'confirm' ? (
               <button type="button" className={`${styles.primaryButton} ${wizardStyles.primaryAction} ${slipAction}`} onClick={handleFuelSlipNextPage}
                 disabled={isSaving || isUploadingFuelEvidence || (fuelSlipFormPage === 'extra' && !selectedFuelSlipAssetResolved)}>
-                {optionalPageEmpty ? 'Skip' : 'Next'}{fuelSlipFormPage === 'activity' && <ActivityNextIcon />}
+                {optionalPageEmpty ? 'Skip' : 'Next'}
               </button>
             ) : (
               <button type="button" className={`${styles.primaryButton} ${wizardStyles.primaryAction} ${slipAction}`} onClick={handleFuelSlipSaveClick} disabled={isSaving || isUploadingFuelEvidence}>

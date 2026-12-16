@@ -120,3 +120,68 @@ test('changing the selected asset clears attachments; reselecting it preserves t
   assert.equal(same.draft.totalIncVat,'1150');
   assert.equal(same.manualAttachment,'old.pdf');
 });
+
+test('review compares only supplied amounts, at cent precision, without changing the draft', () => {
+  const declaration = ast.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === 'reviewDiscrepancy');
+  const check = vm.runInNewContext(ts.transpile(declaration.getText(ast)) + '\nreviewDiscrepancy');
+  for (const [subtotalExVat, vatAmount, totalIncVat, expected] of [
+    ['5', '5', '5', 10],
+    ['0.10', '0.20', '0.30', null],
+    ['1 234,56', '0,01', '1 234,56', 1234.57],
+    ['1 234,56', '0,01', '1 234,57', null],
+    ['0', '0', '5', 0],
+    ['5', '', '10', null],
+    ['', '2', '10', null],
+    ['5', '1', '', null],
+    ['5', 'invalid', '10', null],
+  ]) {
+    assert.equal(check(Object.freeze({subtotalExVat, vatAmount, totalIncVat})), expected);
+  }
+});
+
+test('review asset changes stay local until confirmed and respect scoped picker results', () => {
+  const draft = Object.freeze({supplierName:'Supplier', totalIncVat:'1150', usageMetric:'km', usageReading:'9200', notes:'Kept'});
+  const initial = {
+    selectedAssetId:'truck', manualCostReviewOpen:true, isSaving:false, canChangeReviewAsset:true,
+    draft, manualAttachment:{name:'invoice.pdf'},
+  };
+  const picker = run('chooseReviewAsset', initial);
+  assert.equal(picker.flow, 'review-asset');
+  assert.equal(picker.reviewAssetId, 'truck');
+  assert.equal(picker.selectedAssetId, 'truck');
+  assert.equal(run('chooseReviewAsset', {...initial, canChangeReviewAsset:false}).flow, undefined);
+  let returned = 0;
+  const confirm = (selected, options = {}) => run('confirmReviewAsset', {
+    ...picker, changingReviewAsset:true, pickerChoices:{selected}, returnToCostForm:() => returned++, ...options,
+  });
+  const car = {id:'car', usageMetric:'km'};
+  assert.equal(confirm(undefined).selectedAssetId, 'truck');
+  assert.equal(confirm(car, {canChangeReviewAsset:false}).selectedAssetId, 'truck');
+  assert.equal(returned, 0);
+  const sameUnit = confirm(car);
+  assert.equal(sameUnit.selectedAssetId, 'car');
+  assert.equal(sameUnit.draft, draft);
+  assert.equal(sameUnit.manualAttachment, initial.manualAttachment);
+  const tractor = confirm({id:'tractor',usageMetric:'hours'});
+  assert.deepEqual({...tractor.draft}, {...draft, usageReading:'', usageMetric:'hours'});
+  assert.equal(tractor.manualAttachment, initial.manualAttachment);
+  assert.equal(returned, 2);
+});
+
+test('cancel restores the review snapshot and Done retains just the draft changes', () => {
+  const initial = {
+    manualCostReviewOpen:true, isSaving:false, draft:{invoiceNumber:'1'}, selectedCategory:'service',
+    manualAttachment:{name:'invoice.pdf'}, uploadedDocument:null,
+  };
+  for (const [section, step] of Object.entries({invoice:1, amounts:1, work:2, attachment:3})) {
+    const edit = run('beginReviewEdit', initial, [section]);
+    assert.equal(edit.manualCostWizardStep, step);
+    const modified = {...edit, draft:{invoiceNumber:'2'}, selectedCategory:'other', manualAttachment:null};
+    for (const cancel of [true, false]) {
+      const review = run('returnToReview', modified, [cancel]);
+      assert.equal(review.manualCostWizardStep, 4);
+      assert.equal(review.reviewEdit, null);
+      for (const key of ['draft','manualAttachment','selectedCategory']) assert.equal(review[key], (cancel ? initial : modified)[key]);
+    }
+  }
+});

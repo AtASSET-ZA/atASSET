@@ -51,16 +51,15 @@
   .panel .review > div { grid-column: 1 / -1; }
 }
 
-/* Keep each row of bulk actions together so that the list can still scroll on small phones. */
+/* Keep bulk actions together above the scrollable list on small phones. */
 @container fuelEntry (max-width: 35rem) {
-  .picker [data-asset-choice-footer] > span { flex-basis: 100%; }
   .picker[data-asset-choice-modal] [data-asset-choice-toolbar] input { flex-basis: 100% !important; }
-  .picker[data-asset-choice-modal][data-asset-choice-surface] :is([data-asset-choice-toolbar], [data-asset-choice-footer]) button[type="button"] {
+  .picker[data-asset-choice-modal][data-asset-choice-surface] [data-asset-choice-toolbar] button[type="button"] {
     padding-inline: .5rem !important;
   }
 }
 @container fuelEntry (max-width: 22rem) {
-  .picker[data-asset-choice-modal][data-asset-choice-surface] :is([data-asset-choice-toolbar], [data-asset-choice-footer]) button[type="button"] {
+  .picker[data-asset-choice-modal][data-asset-choice-surface] [data-asset-choice-toolbar] button[type="button"] {
     padding-inline: .4rem !important;
     font-size: .825rem !important;
   }

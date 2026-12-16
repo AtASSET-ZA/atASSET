@@ -1,3 +1,35 @@
+/* Keep chooser navigation aligned with the recording wizard without sizing toolbar buttons. */
+@layer aim4price-step-actions {
+  .picker [data-asset-choice-footer] > button {
+    min-width: min(8.75rem, 100%) !important;
+  }
+
+  .picker [data-asset-choice-footer] > button[data-asset-choice-action="primary"] {
+    min-width: min(12rem, 100%) !important;
+    background: linear-gradient(180deg, #1a5a45, #124233) !important;
+    border-color: transparent !important;
+  }
+
+  @container fuelEntry (max-width: 35rem) {
+    .picker [data-asset-choice-footer]:has([data-asset-choice-action="primary"]) {
+      display: grid !important;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+      gap: .6rem !important;
+    }
+
+    /* Without Clear selection, the count or error gets its own row above Cancel and Done. */
+    .picker [data-asset-choice-footer] > span:nth-last-child(3) {
+      grid-column: 1 / -1;
+    }
+
+    .picker [data-asset-choice-footer]:has([data-asset-choice-action="primary"]) > button {
+      min-width: 0 !important;
+      padding-inline: .6rem !important;
+      white-space: normal !important;
+    }
+  }
+}
+
 /* Give long asset names the same space as Fuel's single-icon rows on phones. */
 @container fuelEntry (max-width: 35rem) {
   .picker [data-asset-choice-value] {

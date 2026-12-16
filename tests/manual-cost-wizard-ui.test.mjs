@@ -20,7 +20,7 @@ test('manual costs use a guided four-step wizard', () => {
   assert.doesNotMatch(costFormModal, /styles\.invoiceDropWizardProgress/);
   assert.match(costFormModal, /<RecordingWizard\s+id="cost-entry"/);
   assert.match(client, /\['details', 'work', 'attachment', 'confirm'\]\[manualCostWizardStep - 1\]/);
-  assert.match(costFormModal, /<RecordingProgress index=\{manualCostWizardStep - 1\} count=\{4\}/);
+  assert.match(costFormModal, /<RecordingProgress index=\{reviewEdit \? 3 : manualCostWizardStep - 1\} count=\{4\}/);
   assert.match(wizard, /styles\.fuelSlipWizardPanel/);
   assert.match(costFormModal, /Add the invoice details/);
   assert.match(costFormModal, /Describe the work/);
@@ -125,3 +125,15 @@ test('manual costs use the responsive fuel field layout and a scrollable review 
   assert.match(wizard, /<\/section>\s*<\/div>\s*<div [^>]*wizardStyles\.footer/);
 });
 
+
+test('review links edit the draft directly without starting a new entry or submitting the form', () => {
+  const review = costFormModal.slice(costFormModal.indexOf('className={costReviewStyles.stack}'));
+  assert.doesNotMatch(review, /LinkedAssetIcon|assetIcon/);
+  assert.match(review, /canChangeReviewAsset &&[\s\S]*?type="button"[^>]*onClick=\{chooseReviewAsset\}/);
+  for (const label of ['Edit invoice details', 'Edit cost summary', 'Edit work details', 'Edit attachment']) {
+    assert.ok(review.includes(label));
+  }
+  assert.match(review, /discrepancy !== null &&[\s\S]*?role="status"[\s\S]*?formatReviewMoney\(discrepancy\)/);
+  assert.match(client, /if \(reviewEdit\) \{\s*if \(costGuide\.validate\(\)\) returnToReview\(false\);\s*return;/);
+  assert.match(client, /onCancel=\{changingReviewAsset \? returnToCostForm/);
+});

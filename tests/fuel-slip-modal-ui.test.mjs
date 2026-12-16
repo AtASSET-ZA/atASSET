@@ -572,3 +572,97 @@ test('all recording steps have question headings and payment skips only on reque
   for (const modal of [manualModal, reviewModal]) assert.match(modal, /showPaymentChoice \? null/);
   assert.match(client, /onClick=\{handleFuelSlipNextPage\}>\s*<svg[^]*?No, skip this step/);
 });
+
+test('fuel exits dismiss the whole flow while Back keeps its own navigation', () => {
+  const exit = sliceBetween(client, 'function exitFuelFlow()', 'function dismissModal()');
+  assert.match(exit, /isSaving \|\| isExtractingFuelSlip \|\| isUploadingFuelEvidence/);
+  assert.match(exit, /costLedgerEntry.onClose\(\)/);
+  assert.match(exit, /closeModal\(\)/);
+  assert.doesNotMatch(exit, /handleFuelSlipFormBack|setModalMode/);
+  for (const form of [manualModal, reviewModal]) {
+    assert.match(form, /onClose=\{exitFuelFlow\}/);
+    assert.match(form, /onClick=\{handleFuelSlipFormBack\}/);
+  }
+  assert.match(uploadModal, /onClick=\{exitFuelFlow\} aria-label="Close"/);
+  assert.match(client, /<SavedAssetPicker[\s\S]*?onExit=\{exitFuelFlow\}/);
+  assert.match(storage, /<RecordingWizard[\s\S]*?onClose=\{onExit\}/);
+  assert.match(client, /id="storage-editor-title"[\s\S]*?onClick=\{exitFuelFlow\}/);
+  const finish = sliceBetween(client, 'function closeFuelSlipFlow(', 'function clearSearch()');
+  assert.match(finish, /fuelSlipExtractionRequestRef.current \+= 1;\s*setIsExtractingFuelSlip\(false\)/);
+});
+
+test('tank guidance covers only the visible fields and validates before saving', () => {
+  const source = sliceBetween(client, 'function tankFieldErrors(', 'function formatTankNumber(');
+  const validate = vm.runInNewContext(ts.transpileModule(source + '\ntankFieldErrors;', {
+    compilerOptions: { target: ts.ScriptTarget.ES2020 },
+  }).outputText);
+  const tank = { name: 'Yard', capacityLitres: '100', currentLitres: '', pin: '0123' };
+  const fields = (...args) => Object.keys(validate(...args));
+  assert.deepEqual(fields({ ...tank, name: '  ', capacityLitres: 'a', reorderLevelLitres: '-1' }, true, false, null, ''), ['name', 'capacityLitres', 'reorderLevelLitres']);
+  assert.deepEqual(fields({ ...tank, pin: '' }, true, false, null, ''), []);
+  assert.deepEqual(fields({ ...tank, pin: 'xyz', currentLitres: '110' }, true, true, null, ''), ['reading', 'pin', 'confirmPin']);
+  assert.deepEqual(fields(tank, true, true, null, '1234'), ['confirmPin']);
+  assert.deepEqual(fields(tank, true, true, null, '0123'), []);
+  assert.deepEqual(fields(tank, false, true, { reading: '', reason: '' }, ''), ['reading', 'reason']);
+  assert.deepEqual(fields(tank, false, true, { reading: '0', reason: 'Other', explanation: ' ' }, ''), ['explanation']);
+  assert.deepEqual(fields(tank, false, true, { reading: '0', reason: 'Physical dip reading' }, ''), []);
+});
+
+test('past use requires an explicit balance decision and accepts zero meter readings and N/A', () => {
+  const source = sliceBetween(storage, 'function parseNumber(', 'export function ManageFuelStorageChoiceModal(') +
+    sliceBetween(storage, '  function validateStep(', '  const guide = useFuelGuidance(');
+  const context = { draft: { usageMetric: 'km', operatorName: '', usageReading: '0' }, treatment: '', insufficient: false };
+  vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText, context);
+  const fields = step => Object.keys(context.validateStep(step));
+  assert.deepEqual(fields('usage'), ['operatorName']);
+  context.draft = { usageMetric: 'none', operatorNotApplicable: true, usageReading: '' };
+  assert.deepEqual(fields('usage'), []);
+  assert.deepEqual(fields('balance'), ['treatment']);
+  context.treatment = 'not_yet_reflected';
+  context.insufficient = true;
+  assert.deepEqual(fields('balance'), ['treatment']);
+  context.insufficient = false;
+  assert.deepEqual(fields('balance'), []);
+});
+
+test('guidance moves from the first missing field to the action and clears errors as fields are fixed', () => {
+  const source = read('components/FuelGuidance.tsx');
+  let attempted = false;
+  let focused = '';
+  const context = {
+    exports: {},
+    require(name) {
+      if (name === 'react') return { useId: () => 'entry-', useState: () => [attempted, value => { attempted = value; }] };
+      if (name === 'react/jsx-runtime') return { jsx: (tag, props) => ({ tag, ...props }) };
+      if (name === './FuelGuidance.module.css') return { default: { next: 'next', invalid: 'invalid', hint: 'hint' } };
+      throw new Error(name);
+    },
+    requestAnimationFrame: run => run(),
+    document: { querySelector: selector => ({ matches: () => true, focus: () => { focused = selector; }, scrollIntoView() {} }) },
+  };
+  vm.runInNewContext(ts.transpileModule(source, { fileName: 'FuelGuidance.tsx', compilerOptions: {
+    jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS,
+  } }).outputText, context);
+  const guide = context.exports.useFuelGuidance;
+  const missing = { litres: 'Enter litres.', pin: 'Enter a PIN.' };
+  const initial = guide(missing);
+  assert.equal(initial.field('litres').className, 'next');
+  assert.equal(initial.field('pin').className, undefined);
+  assert.equal(initial.hint('pin'), null);
+  assert.equal(initial.action, '');
+  assert.equal(initial.validate(), false);
+  assert.equal(focused, '[data-fuel-control="entry-litres"]');
+  const failed = guide(missing);
+  for (const key of Object.keys(missing)) {
+    assert.equal(failed.field(key).className, 'invalid');
+    assert.equal(failed.field(key)['aria-invalid'], true);
+    assert.equal(failed.field(key)['aria-describedby'], failed.hint(key).id);
+    assert.equal(failed.hint(key).children, missing[key]);
+  }
+  const corrected = guide({ pin: missing.pin });
+  assert.equal(corrected.hint('litres'), null);
+  assert.equal(corrected.field('pin').className, 'invalid');
+  assert.equal(guide({}).action, 'next');
+  assert.equal(guide({}).validate(), true);
+  assert.equal(guide({ pin: missing.pin }).field('pin').className, 'next');
+});

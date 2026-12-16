@@ -9,6 +9,8 @@ type Props = {
   search: string;
   onSearch: (search: string) => void;
   onCancel: () => void;
+  onExit?: () => void;
+  listClassName?: string;
   className: string;
   children: ReactNode;
   selectionActions?: ReactNode;
@@ -31,7 +33,7 @@ export function SavedAssetSelectionRow({ selected, included, onToggle, children 
 }
 
 export default function SavedAssetPicker({
-  titleId, title, description, searchLabel, search, onSearch, onCancel,
+  titleId, title, description, searchLabel, search, onSearch, onCancel, onExit, listClassName,
   className, children, selectionActions, confirmAction,
 }: Props) {
   const heading = useRef<HTMLHeadingElement>(null);
@@ -78,14 +80,14 @@ export default function SavedAssetPicker({
           <h2 id={titleId} tabIndex={-1} ref={heading}>{title}</h2>
           <p id={titleId + '-help'}>{description}</p>
         </div>
-        <button type="button" aria-label="Close" data-modal-close="true" onClick={onCancel}>×</button>
+        <button type="button" aria-label="Close" data-modal-close="true" onClick={onExit ?? onCancel}>×</button>
       </div>
       <div data-asset-choice-toolbar="true">
         <input value={search} onChange={event => onSearch(event.target.value)}
           aria-label={searchLabel} placeholder={searchLabel + '...'} />
         <button type="button" onClick={() => onSearch('')}>Clear</button>
       </div>
-      <div data-asset-choice-list="true">{children}</div>
+      <div data-asset-choice-list="true" className={listClassName}>{children}</div>
       <div data-asset-choice-footer="true">
         {selectionActions}
         <button type="button" onClick={onCancel}>Cancel</button>

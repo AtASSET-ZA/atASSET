@@ -1,28 +1,24 @@
-import { fuelPercent, levelErrors, type LevelKey, type FuelLevels } from '../../lib/fuel-recording';
+import type { FuelGuide } from '../../components/FuelGuidance';
+import { type LevelKey, type FuelLevels } from '../../lib/fuel-recording';
 import styles from './page.module.css';
 
-export function FuelLevelFields({ draft, onChange, attempted }: {
+export function FuelLevelFields({ draft, onChange, guide }: {
   draft: FuelLevels;
   onChange: (key: LevelKey, value: string) => void;
-  attempted: boolean;
+  guide: FuelGuide;
 }) {
-  const errors = levelErrors(draft);
   return <div className={styles.pastGrid}>
     {(['assetFuelPercentBefore', 'assetFuelPercentAfter'] as const).map(key => {
-      const error = attempted && errors[key];
       return <label key={key}>
         {key === 'assetFuelPercentBefore' ? 'Fuel level before filling (%)' : 'Fuel level after filling (%)'}
         <span className={styles.pastInput}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path d="M12 2C9 7 5 11 5 15a7 7 0 0 0 14 0c0-4-4-8-7-13Z" /></svg>
           <input required type="text" inputMode="numeric" value={draft[key]} placeholder="0 – 100"
-            data-fuel-slip-field={key} aria-invalid={!!error} aria-describedby={error ? key + '-error' : undefined}
-            onChange={e => {
-              const next = e.target.value;
-              if (!next || fuelPercent(next) !== null) onChange(key, next.trim());
-            }} />
+            data-fuel-slip-field={key} {...guide.field(key)}
+            onChange={event => onChange(key, event.target.value.trim())} />
           <em aria-hidden="true">%</em>
         </span>
-        {error && <small className={styles.fuelSlipRequiredHint} id={key + '-error'}>{error}</small>}
+        {guide.hint(key)}
       </label>;
     })}
   </div>;

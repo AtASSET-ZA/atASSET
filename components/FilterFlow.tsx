@@ -11,10 +11,12 @@ import AssetSerialNumber from './AssetSerialNumber';
 type FilterAssetPicker = { title: string; assets: Array<{ id: string; title: string; meta?: string; serialNumber?: string; selectedMethod?: string; categoryLabel?: string }> };
 
 /** Shared filter dialog: keep choices in the caller so Back never loses an answer. */
-export default function FilterFlow({ title, children, onClose, onClear, onApply, dialogRef, showCancelAndClear = false, overview = false, applyLabel = 'Apply filters' }: {
+export default function FilterFlow({ title, children, onClose, onExit, nextClassName, onClear, onApply, dialogRef, showCancelAndClear = false, overview = false, applyLabel = 'Apply filters' }: {
   title: string;
   children: ReactNode;
   onClose: () => void;
+  onExit?: () => void;
+  nextClassName?: string;
   onClear: () => void;
   onApply: () => void;
   dialogRef?: Ref<HTMLDivElement>;
@@ -62,7 +64,7 @@ export default function FilterFlow({ title, children, onClose, onClear, onApply,
       }}>
         <header className={styles.header} data-asset-choice-header={assetPicker ? "true" : undefined}>
           <div><h2 id={titleId}>{assetPicker?.title || title}</h2>{assetPicker ? <p>Choose a saved asset, or include all assets.</p> : null}</div>
-          <button className={styles.close} type="button" onClick={onClose} aria-label="Close filters" data-modal-close="true">×</button>
+          <button className={styles.close} type="button" onClick={onExit ?? onClose} aria-label="Close filters" data-modal-close="true">×</button>
         </header>
         <div className={assetPicker ? picker.contents : styles.body} ref={bodyRef} tabIndex={-1} key={currentStep}>
           {!assetPicker && !overview ? <p className={styles.progress}>Question {currentStep + 1} of {steps.length}</p> : null}
@@ -73,8 +75,8 @@ export default function FilterFlow({ title, children, onClose, onClear, onApply,
           <button type="button" className={styles.clear} onClick={() => { onClear(); if (!overview) onClose(); }}>Clear filters</button>
           {!overview && currentStep > 0 ? <button type="button" onClick={() => setStep(currentStep - 1)}>Back</button> : null}
           {showCancelAndClear && <button type="button" onClick={onClose}>Cancel</button>}
-          {overview || currentStep === steps.length - 1 ? <button type="button" className={styles.apply} onClick={onApply}>{applyLabel}</button> : null}
-          {!overview && currentStep < steps.length - 1 ? <button type="button" className={styles.next} onClick={() => setStep(currentStep + 1)}>Next</button> : null}
+          {overview || currentStep === steps.length - 1 ? <button type="button" className={`${styles.apply} ${nextClassName ?? ''}`} onClick={onApply}>{applyLabel}</button> : null}
+          {!overview && currentStep < steps.length - 1 ? <button type="button" className={`${styles.next} ${nextClassName ?? ''}`} onClick={() => setStep(currentStep + 1)}>Next</button> : null}
           </>}
         </footer>
       </div>

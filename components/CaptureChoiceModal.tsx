@@ -16,6 +16,7 @@ type Props = {
   onUpload: () => void;
   onRecurring?: () => void;
   onBack?: () => void;
+  choicesClassName?: string;
   backLabel?: string;
   onClose: () => void;
   onCancel: () => void;
@@ -35,7 +36,7 @@ function CaptureIcon({ type }: { type: 'manual' | 'recurring' | 'upload' }) {
   </span>;
 }
 
-export default function CaptureChoiceModal({ kind, title, subtitle, onManual, onRecurring, onUpload, onBack, backLabel = 'Back', onClose, onCancel }: Props) {
+export default function CaptureChoiceModal({ kind, title, subtitle, onManual, onRecurring, onUpload, onBack, choicesClassName, backLabel = 'Back', onClose, onCancel }: Props) {
   const titleId = useId();
   const modal = useLeadDialog(onClose);
   const cost = kind === 'cost';
@@ -53,7 +54,7 @@ export default function CaptureChoiceModal({ kind, title, subtitle, onManual, on
         </header>
         <div className={choice.modalDivider} />
         <div className={choice.maintenanceChoiceBody}>
-          <WholeRowGrid className={`${choice.maintenanceChoiceGrid} ${styles.cards}`}>
+          <WholeRowGrid className={`${choice.maintenanceChoiceGrid} ${styles.cards} ${choicesClassName ?? ''}`}>
             <button type="button" className={choice.maintenanceChoiceCard} onClick={onManual}>
               <CaptureIcon type="manual" />
               <strong>{cost ? 'Enter cost manually' : 'Enter slip manually'}</strong>

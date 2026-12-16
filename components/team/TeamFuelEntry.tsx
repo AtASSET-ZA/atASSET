@@ -1,15 +1,29 @@
 'use client';
 import {useState} from 'react';
 import {useDesktopControls} from '../DesktopWorkspace';
+import { useFuelGuidance, type FuelErrors } from '../FuelGuidance';
 import TeamModal from './TeamModal';
 import styles from './team.module.css';
 export default function TeamFuelEntry({tanks,assets,onSaved}:{tanks:{id:string;name:string}[];assets:{id:string;title:string}[];onSaved:()=>Promise<void>}) {
   const desktop=useDesktopControls();
   const [mode,setMode]=useState<'issue'|'stock_in'|'dip'|null>(null),[tank,setTank]=useState(''),[asset,setAsset]=useState(''),[litres,setLitres]=useState(''),[percent,setPercent]=useState(''),[activity,setActivity]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false),[eventId,setEventId]=useState('');
+  const errors: FuelErrors = {};
+  if (!tank) errors.tank = 'Choose a fuel tank.';
+  if (mode === 'issue' && !asset) errors.asset = 'Choose the asset that received the fuel.';
+  if (!/^\d+(\.\d{1,3})?$/.test(litres) || !Number.isFinite(Number(litres)) || (mode !== 'dip' && Number(litres) <= 0)) {
+    errors.litres = mode === 'dip' ? 'Enter the measured litres, including zero if empty.' : 'Enter more than 0 litres with up to three decimal places.';
+  }
+  if (mode === 'issue') {
+    if (!percent || !Number.isInteger(Number(percent)) || Number(percent) < 0 || Number(percent) > 100) {
+      errors.percent = 'Enter a whole percentage from 0 to 100.';
+    }
+    if (activity.trim().length < 2) errors.activity = 'Describe the activity using at least two characters.';
+  }
+  const guide = useFuelGuidance(errors);
   if (!desktop.workspace || !desktop.can('recordFuelIssues') && !desktop.can('refillFuel')) return null;
-  function open(next:'issue'|'stock_in'|'dip') {setMode(next);setTank('');setAsset('');setLitres('');setPercent('');setActivity('');setError('');setEventId(crypto.randomUUID());}
+  function open(next:'issue'|'stock_in'|'dip') {guide.reset();setMode(next);setTank('');setAsset('');setLitres('');setPercent('');setActivity('');setError('');setEventId(crypto.randomUUID());}
   async function save(e:React.FormEvent) {
-    e.preventDefault();if(busy || !mode)return;setBusy(true);setError('');
+    e.preventDefault();if(busy || !mode || !guide.validate())return;setBusy(true);setError('');
     try {
       let location: {latitude?:number;longitude?:number}={};
       if(mode==='issue') {
@@ -25,11 +39,43 @@ export default function TeamFuelEntry({tanks,assets,onSaved}:{tanks:{id:string;n
     {desktop.can('recordFuelIssues') && <button className={styles.button} onClick={()=>open('issue')}>Record fuel issued</button>}
     {desktop.can('refillFuel') && <><button className={styles.button} onClick={()=>open('stock_in')}>Record tank refill</button><button className={styles.button} onClick={()=>open('dip')}>Record dip reading</button></>}
     </div>{mode && <TeamModal ownerStyle title={mode==='issue'?'Record fuel issued':mode==='dip'?'Record dip reading':'Record tank refill'} onClose={()=>{if(!busy)setMode(null);}} busy={busy}>
-      <form onSubmit={save} className={styles.body}><div className={styles.grid}>
-        <label className={styles.field}>Fuel tank<select className={styles.input} required value={tank} onChange={e=>setTank(e.target.value)}><option value="">Choose a tank</option>{tanks.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
-        {mode==='issue' && <label className={styles.field}>Asset<select className={styles.input} required value={asset} onChange={e=>setAsset(e.target.value)}><option value="">Choose an asset</option>{assets.map(a=><option key={a.id} value={a.id}>{a.title}</option>)}</select></label>}
-        <label className={styles.field}>{mode==='dip'?'Measured tank level (litres)':'Litres'}<input className={styles.input} type="number" min={mode==='dip'?0:0.001} step="0.001" required value={litres} onChange={e=>setLitres(e.target.value)}/></label>
-        {mode==='issue' && <><label className={styles.field}>Asset fuel level after filling (%)<input className={styles.input} type="number" min="0" max="100" required value={percent} onChange={e=>setPercent(e.target.value)}/></label><label className={styles.field}>Activity<input className={styles.input} required minLength={2} maxLength={120} value={activity} onChange={e=>setActivity(e.target.value)}/></label></>}
-      </div>{mode==='issue' && <p>Your location is recorded with this fuel issue.</p>}{error && <p role="alert" className={styles.error}>{error}</p>}<div className={styles.actions}><button type="button" className={styles.button} disabled={busy} onClick={()=>setMode(null)}>Cancel</button><button className={styles.primary} disabled={busy}>{busy?'Saving…':'Save entry'}</button></div></form>
+      <form noValidate onSubmit={save} className={styles.body}>
+        <div className={styles.grid}>
+          <label className={styles.field}>Fuel tank
+            <select {...guide.field('tank', styles.input)} required value={tank} onChange={e=>setTank(e.target.value)}>
+              <option value="">Choose a tank</option>
+              {tanks.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}
+            </select>
+            {guide.hint('tank')}
+          </label>
+          {mode==='issue' && <label className={styles.field}>Asset
+            <select {...guide.field('asset', styles.input)} required value={asset} onChange={e=>setAsset(e.target.value)}>
+              <option value="">Choose an asset</option>
+              {assets.map(a=><option key={a.id} value={a.id}>{a.title}</option>)}
+            </select>
+            {guide.hint('asset')}
+          </label>}
+          <label className={styles.field}>{mode==='dip'?'Measured tank level (litres)':'Litres'}
+            <input {...guide.field('litres', styles.input)} type="number" min={mode==='dip'?0:0.001} step="0.001" required value={litres} onChange={e=>setLitres(e.target.value)}/>
+            {guide.hint('litres')}
+          </label>
+          {mode==='issue' && <>
+            <label className={styles.field}>Asset fuel level after filling (%)
+              <input {...guide.field('percent', styles.input)} type="number" min="0" max="100" required value={percent} onChange={e=>setPercent(e.target.value)}/>
+              {guide.hint('percent')}
+            </label>
+            <label className={styles.field}>Activity
+              <input {...guide.field('activity', styles.input)} required minLength={2} maxLength={120} value={activity} onChange={e=>setActivity(e.target.value)}/>
+              {guide.hint('activity')}
+            </label>
+          </>}
+        </div>
+        {mode==='issue' && <p>Your location is recorded with this fuel issue.</p>}
+        {error && <p role="alert" className={styles.error}>{error}</p>}
+        <div className={styles.actions}>
+          <button type="button" className={styles.button} disabled={busy} onClick={()=>setMode(null)}>Cancel</button>
+          <button className={`${styles.primary} ${guide.action}`} disabled={busy}>{busy?'Saving…':'Save entry'}</button>
+        </div>
+      </form>
     </TeamModal>}</section>;
 }

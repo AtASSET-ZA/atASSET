@@ -1,4 +1,5 @@
 'use client';
+import type { FuelGuide } from './FuelGuidance';
 import { createPortal } from 'react-dom';
 import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { appRealmForPath } from '../lib/app-realm';
@@ -7,7 +8,8 @@ import styles from './FuelWorkField.module.css';
 
 export const ActivityFooter = createContext<HTMLDivElement | null>(null);
 
-export default function FuelWorkField({ value, onChange, choices: provided, asset, invalid, autoFocus = false, dropdown = false, guided = false }: {
+export default function FuelWorkField({ value, onChange, choices: provided, asset, guidance, invalid = guidance?.['aria-invalid'], autoFocus = false, dropdown = false, guided = false }: {
+  guidance?: ReturnType<FuelGuide['field']>;
   asset?: FuelActivityAsset | null; value: string; onChange: (value: string) => void; choices?: FuelWorkChoice[]; invalid?: boolean; autoFocus?: boolean; dropdown?: boolean; guided?: boolean;
 }) {
   const hintId = useId();
@@ -211,8 +213,8 @@ export default function FuelWorkField({ value, onChange, choices: provided, asse
 
   if (guided) {
     const change = <button type="button" className={styles.change} onClick={() => switchMode('saved')}>{pencil}Change</button>;
-    return <div ref={guidedRef} tabIndex={-1} data-fuel-slip-field="activityText" aria-invalid={invalid}
-      className={`${styles.field} ${styles.guidedField}`} onKeyDown={event => {
+    return <div {...guidance} ref={guidedRef} tabIndex={-1} data-fuel-slip-field="activityText" aria-invalid={invalid}
+      className={`${styles.field} ${styles.guidedField} ${guidance?.className ?? ''}`} onKeyDown={event => {
         if (event.key !== 'Escape' || (savedMode && !editing && !deleting && !actionsFor)) return;
         event.stopPropagation();
         if (busy) return;
@@ -228,7 +230,7 @@ export default function FuelWorkField({ value, onChange, choices: provided, asse
         {change}
       </div>}
       {entryMode === 'manual' && <div className={styles.activityCard}>
-        <input autoFocus aria-label="Work activity" aria-invalid={invalid} value={value} maxLength={120}
+        <input autoFocus aria-label="Work activity" aria-describedby={guidance?.['aria-describedby']} aria-invalid={invalid} value={value} maxLength={120}
           onChange={event => onChange(event.target.value)} placeholder="Describe the activity…" />
         {change}
       </div>}

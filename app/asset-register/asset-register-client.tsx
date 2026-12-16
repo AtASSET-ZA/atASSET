@@ -18084,7 +18084,7 @@ export default function AssetRegisterClient({
                 type="button"
                 className={`${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`}
                 onClick={navigateBackFromAssetForm}
-                aria-label={isRegisterShortcut ? 'Close and return to asset' : isAssetStatusFocusedView && !showAssetUpdateMenu ? 'Back to paperwork' : assetUpdateMenuEnabled ? showAssetUpdateMenu ? 'Close update asset menu' : 'Back to update asset menu' : 'Close asset form'}
+                aria-label={isRegisterShortcut ? 'Close asset form' : isAssetStatusFocusedView && !showAssetUpdateMenu ? 'Back to paperwork' : assetUpdateMenuEnabled ? showAssetUpdateMenu ? 'Close update asset menu' : 'Back to update asset menu' : 'Close asset form'}
                 disabled={isAssetAutosaveBusy || isSavingAssetStatus}
                 data-modal-close="true"
               >

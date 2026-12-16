@@ -80,6 +80,7 @@ const normalizeSettingsUsageAmountInput=v=>String(v).trim()!==''&&Number.isFinit
 const normalizeSettingsLifeWorkedInput=v=>{const n=normalizeSettingsUsageAmountInput(v);return n!==null&&n<=100?n:null};
 ${helpers}
 export default function Fixture({mode='hours'}) {
+ const readingInputRef=React.useRef(null);
  const life=mode==='lifetime',settingsUsageMode=life?'hours':mode,settingsUsageCurrentValue=life?2802:mode==='percent'?25:2600;
  const [assetLifetimeInput,setAssetLifetimeInput]=useState('14 000');
  const lifetimeMetric='hours', getLifetimeUnitLabel=()=>lifetimeMetric,getLifetimeShortUnit=getLifetimeUnitLabel;

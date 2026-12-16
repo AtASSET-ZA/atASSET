@@ -56,7 +56,9 @@ export default function ExternalLeadActions({ dealerReadOnly, dealer, dealerFile
     costOfOwnership:suppliedPermissions.costOfOwnership,viewParts:suppliedPermissions.viewParts,
     replacementPrice:false,serialNumber:false,documents:false,
   } : access === 'owner' ? {...suppliedPermissions,viewParts:true,addParts:true,history:true,suggestValue:true,updateDetails:true,location:true,yearModel:true,usage:true,condition:true,addMaintenance:true,addPhotos:true,addCosts:true,serialNumber:true,replacementPrice:true,maintenanceSchedules:true,loggedProblems:true,maintenanceReports:true,costOfOwnership:true,directUpdates:true} : {...suppliedPermissions,history:false};
-  const [action, setAction] = useState<ExternalSharePermission | 'access' | 'history' | 'maintenance' | 'values' | null>(null);
+  const showRecipientAccess = !dealer && access === 'owner';
+  const [selectedAction, setAction] = useState<ExternalSharePermission | 'access' | 'history' | 'maintenance' | 'values' | null>(null);
+  const action = selectedAction === 'access' && !showRecipientAccess ? null : selectedAction;
   const sharedAsset = assetId ? {token,assetId} : undefined;
   const canRead = ['active','read-only','owner'].includes(access);
   const canCorrect = !viewing && ['active','owner'].includes(access) && Boolean(assetId);
@@ -85,7 +87,7 @@ export default function ExternalLeadActions({ dealerReadOnly, dealer, dealerFile
         </button>)}
         {(permissions.updateDetails||permissions.yearModel||permissions.usage||permissions.condition||permissions.suggestValue||permissions.serialNumber||permissions.replacementPrice)&&<button data-manage-action="details" type="button" className={actionClassName} onClick={()=>setAction('yearModel')}><AssetActionIcon action="details" className={assetStyles.buttonIcon} /><span><strong>Update asset details</strong><small>{dealer?'Year, usage, condition and serial number.':'Details, finance, insurance and licensing.'}</small></span></button>}
 
-        {access === 'owner' && <button data-manage-action="access" type="button" className={actionClassName} onClick={() => setAction('access')}><AssetActionIcon action="access" className={assetStyles.buttonIcon} /><span><strong>Recipient access</strong><small>See who can view and update.</small></span></button>}
+        {showRecipientAccess && <button data-manage-action="access" type="button" className={actionClassName} onClick={() => setAction('access')}><AssetActionIcon action="access" className={assetStyles.buttonIcon} /><span><strong>Recipient access</strong><small>See who can view and update.</small></span></button>}
         {(permissions.addMaintenance || permissions.maintenanceSchedules || permissions.viewParts || permissions.addParts) && <button data-manage-action="maintenance" type="button" className={actionClassName} onClick={() => { setMaintenanceMenuOpen(true); setAction('maintenance'); }}><AssetActionIcon action="addMaintenance" className={assetStyles.buttonIcon}/><span><strong>Maintenance</strong><small>Add or review maintenance records.</small></span></button>}
       </ManageActionGrid>
     </div>
@@ -112,7 +114,7 @@ export default function ExternalLeadActions({ dealerReadOnly, dealer, dealerFile
       {reports.map(report => <a className={assetStyles.assetReportOptionButton} data-download-option="true" key={report.id} href={`/api/asset-share-links/${token}/reports/${report.id}`} target="_blank" rel="noreferrer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6M9 16h6"/></svg><span><strong>{report.label}</strong><small>Open shared report</small></span></a>)}
       {!reports.length && <p>No reports were attached.</p>}
     </LeadReportDialog> : <LeadActionDialog title={title} assetTitle={assetTitle} onClose={close} className={action === 'access' ? styles.accessModal : undefined}>
-      {action === 'access' && access === 'owner' ? <ExternalAccessRequests token={token}/> : !allowed && access === 'read-only' ? <div className={styles.gate}><p>Verify your business to send documents or proposed updates.</p><a className={styles.primary} href={`/business?details=1&returnTo=${encodeURIComponent(`/asset-share/${token}?open=1`)}`}>Verify business</a></div> : !allowed ? <SharedEnquiryAccess returnTo={`/asset-share/${token}?open=1`} access={access} embedded/> : action === 'documents' ? <LeadDocuments embedded token={token} owner={access === 'owner'}/> : <p className={styles.hint}>{permissions.directUpdates ? 'The approved recipient can save this change directly to your live asset.' : 'The recipient sends proposed changes from this action. You review them in your asset register before the asset changes.'}</p>}
+      {action === 'access' ? <ExternalAccessRequests token={token}/> : !allowed && access === 'read-only' ? <div className={styles.gate}><p>Verify your business to send documents or proposed updates.</p><a className={styles.primary} href={`/business?details=1&returnTo=${encodeURIComponent(`/asset-share/${token}?open=1`)}`}>Verify business</a></div> : !allowed ? <SharedEnquiryAccess returnTo={`/asset-share/${token}?open=1`} access={access} embedded/> : action === 'documents' ? <LeadDocuments embedded token={token} owner={access === 'owner'}/> : <p className={styles.hint}>{permissions.directUpdates ? 'The approved recipient can save this change directly to your live asset.' : 'The recipient sends proposed changes from this action. You review them in your asset register before the asset changes.'}</p>}
     </LeadActionDialog>, document.body)}
   </>;
 }

@@ -1,6 +1,5 @@
 import styles from "./page.module.css";
 export type QuickActionIconName =
-  | "storage"
   | "share"
   | "ai"
   | "accounting"
@@ -41,10 +40,6 @@ export default function QuickActionIcon({ name }: { name: QuickActionIconName })
 
   return (
     <span className={styles.quickActionIcon} aria-hidden="true">
-      {name === "storage" && <svg {...svgProps}>
-        <ellipse {...strokeProps} cx="12" cy="5" rx="8" ry="3" />
-        <path {...strokeProps} d="M4 5v14a8 3 0 0 0 16 0V5M4 12a8 3 0 0 0 16 0" />
-      </svg>}
       {name === "share" && <svg {...svgProps}>
         <circle {...strokeProps} cx="5" cy="12" r="3" /><circle {...strokeProps} cx="18" cy="5" r="3" />
         <circle {...strokeProps} cx="18" cy="19" r="3" /><path {...strokeProps} d="m8 10.5 7-4m-7 7 7 4" />

@@ -94,8 +94,13 @@
 .dialog .amountField { gap: .4rem; }
 .dialog .amountLabel { margin-bottom: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem .6rem; color: var(--app-text, #254d40); font-size: 1rem; font-weight: 800; line-height: 1.35; }
 .dialog .amountLabel small { margin: 0; }
-.amountControl { display: flex; flex-wrap:wrap; gap:.25rem .5rem; padding-inline-end:.4rem; align-items: center; min-width: 0; border: 1px solid var(--app-line, #cddbd5); border-radius: .75rem; overflow: hidden; background: var(--app-surface, #fff); }
-.amountControl > span { flex: 1 1 8rem; min-width: 0; }
+.amountControl { display: flex; flex-wrap:nowrap; gap:.5rem; padding-inline-end:.7rem; align-items: center; min-width: 0; border: 1px solid var(--app-line, #cddbd5); border-radius: .75rem; overflow: hidden; background: var(--app-surface, #fff); }
+.amountControl > span {
+  --typing-field-surface: transparent;
+  --typing-field-focus: transparent;
+  flex: 1 1 0%; min-width: 0;
+}
+.amountControl > span > input { box-sizing: border-box; min-width: 0; }
 .dialog .amountControl input { border: 0; background: transparent; border-radius: .75rem 0 0 .75rem; }
 .amountControl:focus-within { border-color: var(--app-accent, #4f8c76); box-shadow: 0 0 0 3px var(--app-shadow-colour, rgba(22, 95, 73, .1)); }
 .dialog .amountControl input:focus { box-shadow: none; }

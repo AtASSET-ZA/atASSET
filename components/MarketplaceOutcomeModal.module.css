@@ -384,7 +384,6 @@
   line-height: 1.5;
 }
 
-.textField input:focus,
 .textField textarea:focus {
   border-color: var(--app-accent, #4f8c76);
   box-shadow: 0 0 0 3px var(--app-shadow-colour, rgba(22, 95, 73, 0.1));
@@ -399,7 +398,9 @@
 
 .moneyField {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  padding-inline-end: .8rem;
+  min-width: 0;
   align-items: center;
   min-height: 3.35rem;
   overflow: hidden;
@@ -421,6 +422,9 @@
 }
 
 .moneyField input {
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
   min-height: 3.8rem;
   border: 0;
   border-radius: 0;
@@ -796,6 +800,3 @@
 .removeButton {
   composes: appRedAction from global;
 }
-
-.amountVatRow { display:flex; flex-wrap:wrap; align-items:center; gap:.4rem .7rem; }
-.amountVatRow .moneyField { flex:1 1 10rem; min-width:0; }

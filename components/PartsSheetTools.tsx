@@ -1,5 +1,6 @@
 "use client";
 import PricingVatToggle from './PricingVatToggle';
+import priceStyles from "./asset-register/AssetDisposal.module.css";
 import VatPriceInput from './VatPriceInput';
 import SheetColumnCards from './SheetColumnCards';
 import { useEffect, useRef, useState } from "react";
@@ -158,10 +159,12 @@ export default function PartsSheetTools({ tool, rows, selected, hidden, vatInclu
             ]}/>
             {operation !== "clear" && (field === 3 ? <div className={styles.bulkValue}>
               <label htmlFor="bulk-parts-price">Unit price</label>
-              <VatPriceInput id="bulk-parts-price" included={bulkPriceIncluded} vatRate={0.15}
-                valueExVat={value ? String(Number(value)/(vatIncluded ? 1.15 : 1)) : ''}
-                onValueChange={net=>setValue(net ? (Number(net)*(vatIncluded ? 1.15 : 1)).toFixed(2) : '')}/>
-              <PricingVatToggle label="Bulk unit price VAT" included={bulkPriceIncluded} onChange={setBulkPriceIncluded}/>
+              <div className={`${priceStyles.amountControl} ${styles.partEditPriceControl}`}>
+                <VatPriceInput id="bulk-parts-price" included={bulkPriceIncluded} vatRate={0.15}
+                  valueExVat={value ? String(Number(value)/(vatIncluded ? 1.15 : 1)) : ''}
+                  onValueChange={net=>setValue(net ? (Number(net)*(vatIncluded ? 1.15 : 1)).toFixed(2) : '')}/>
+                <PricingVatToggle label="Bulk unit price VAT" included={bulkPriceIncluded} onChange={setBulkPriceIncluded}/>
+              </div>
             </div> : <label className={styles.bulkValue}>New value<input value={value} inputMode={field===2 ? 'decimal' : undefined} onChange={e=>setValue(e.target.value)}/></label>)}
           </> : <>
             <PartsChoice hideLabel label="Part number action" value={numberMode} onChange={mode => setNumberMode(mode === "add" ? "add" : "remove")} options={[

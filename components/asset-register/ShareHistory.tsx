@@ -4,6 +4,9 @@ import AssetAccessSettingsDialog from './AssetAccessSettingsDialog';
 import buttons from '../../app/asset-register/page.module.css';
 import ShareHistoryPeople from './ShareHistoryPeople';
 import ShareLinkSettings from './ShareLinkSettings';
+import { shareHistoryPermissions } from './shareHistoryPermissions';
+import type { Audience } from '../../lib/register-paperwork';
+import type { PermissionSelection } from '../../lib/asset-permissions';
 import type { ExternalSharePermissions } from '../../lib/external-share-permissions';
 import styles from './ShareHistory.module.css';
 type Entry = {
@@ -13,7 +16,8 @@ type Entry = {
     asset_ids:string[];
     document_ids:string[]|null;
     permissions: ExternalSharePermissions;
-    audience: string | null;
+    audience: Audience | null;
+    permission_selection?: PermissionSelection | null;
     include_photos: boolean;
     include_finance_figures?:boolean; include_group_figures?:boolean;
     role_actions: string[] | null;
@@ -58,6 +62,7 @@ const glyphs: Record<string,string> = {
     Owner:'M4 21a8 8 0 0 1 16 0M8 7a4 4 0 1 0 8 0 4 4 0 1 0-8 0',
 };
 function accessLabel(row:Entry) {
+    if (row.permission_selection) return row.permission_selection.update.length ? 'View & edit' : 'View only';
     if (row.access_mode==='allow-updating') return 'View & edit';
     if (row.access_mode==='view-only') return 'View only';
     return row.role_actions?.length || Object.values(row.permissions || {}).some(Boolean) ? 'Custom access' : 'View only';
@@ -225,7 +230,7 @@ export default function ShareHistory({ assetIds, umbrellaId, subject, onBack }: 
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-label="Password protected" role="img"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
     <span aria-hidden="true"> · Password protected</span></span>}</small><button className={styles.viewersButton} type="button" disabled={busy} aria-haspopup="dialog" onClick={()=>setAudience(row)}>Who opened it</button></div><span className={styles.permission}>
      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-       {row.access_mode==='allow-updating' ? <path d="m3 21 5-1L21 7l-4-4L4 16Zm11-15 4 4"/> : <><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/></>}
+       {accessLabel(row)==='View & edit' ? <path d="m3 21 5-1L21 7l-4-4L4 16Zm11-15 4 4"/> : <><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/></>}
      </svg>{accessLabel(row)}</span><span className={styles.status} data-revoked={Boolean(row.revoked_at)}>{row.revoked_at ? 'Access revoked' : 'Active'}</span>
    <div className={styles.actions}>
     {row.revoked_at ? <>
@@ -281,6 +286,14 @@ export default function ShareHistory({ assetIds, umbrellaId, subject, onBack }: 
     </div>
     {error && <p role="alert" className={styles.error}>{error}</p>}
   </AssetAccessSettingsDialog>}
-  {editing && <ShareLinkSettings licensing={editing.audience==='Licence renewal partner'} token={editing.token} subject={subject} initialProtected={editing.protected} onClose={()=>setEditing(null)} onSaved={(permissions,protectedLink)=>{setRows(current=>current.map(row=>row.token===editing.token?{...row,permissions,protected:protectedLink}:row));setRevision(current=>current+1);setEditing(null);setNotice('Link settings updated.');}}/>}
+  {editing && <ShareLinkSettings licensing={editing.audience==='Licence renewal partner'} token={editing.token}
+    audience={editing.audience ?? undefined} subject={subject} initialProtected={editing.protected}
+    {...shareHistoryPermissions(editing)} assetIds={editing.asset_ids} initialDocuments={editing.document_ids ?? undefined}
+    onClose={()=>setEditing(null)} onSaved={(permissions,protectedLink)=>{
+      setRows(current=>current.map(row=>row.token===editing.token?{...row,permissions,protected:protectedLink}:row));
+      setRevision(current=>current+1);
+      setEditing(null);
+      setNotice('Link settings updated.');
+    }}/>}
  </div>;
 }

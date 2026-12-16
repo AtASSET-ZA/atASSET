@@ -1729,14 +1729,29 @@ export async function getLiveSharedTrackedAsset(token: string, assetId: string, 
     asset.maintenanceRecords=[]; asset.openMaintenanceRecords=[]; asset.completedMaintenanceRecords=[]; asset.nextMaintenance=null;
   }
   if (!asset.permissions.canViewMaintenanceReports) { asset.completedMaintenanceRecords=[]; asset.maintenanceRecords=asset.openMaintenanceRecords; }
-  return asset;
+  const selection=scope.lead.details?.permissionSelection;
+  if (!selection) return asset;
+  const {scopedOperationalFields,scopedMaintenanceRecord}=await import('./shared-operational-fields');
+  const safe=scopedOperationalFields(asset,selection);
+  safe.detailFacts=safe.detailFacts.filter(fact=>fact.key==='year' ||
+    (fact.key==='size' ? selection.view.includes('identity') : selection.view.includes('usage')));
+  if (!selection.view.includes('maintenance')) {
+    safe.loggedProblems=[]; safe.scheduleProposals=[]; safe.status='no_open'; safe.statusLabel='';
+  }
+  safe.loggedProblems=safe.loggedProblems.map(note=>scopedOperationalFields(note,selection));
+  safe.scheduleProposals=safe.scheduleProposals.map(item=>scopedMaintenanceRecord(item,selection));
+  safe.maintenanceRecords=safe.maintenanceRecords.map(item=>scopedMaintenanceRecord(item,selection));
+  safe.openMaintenanceRecords=safe.openMaintenanceRecords.map(item=>scopedMaintenanceRecord(item,selection));
+  safe.completedMaintenanceRecords=safe.completedMaintenanceRecords.map(item=>scopedMaintenanceRecord(item,selection));
+  if (safe.nextMaintenance) safe.nextMaintenance=scopedMaintenanceRecord(safe.nextMaintenance,selection);
+  return safe;
 }
 
 function sharedAccessRow(scope: Awaited<ReturnType<typeof requireLiveSharedAsset>>): DealerMaintenanceAccessRow {
-  const p=scope.user.id === scope.lead.ownerId ? {loggedProblems:true,maintenanceReports:true,costOfOwnership:true,maintenanceSchedules:true,serialNumber:true,replacementPrice:true} : scope.lead.details?.permissions;
+  const p=scope.user.id === scope.lead.ownerId && !scope.lead.details?.permissionSelection ? {loggedProblems:true,maintenanceReports:true,costOfOwnership:true,maintenanceSchedules:true,serialNumber:true,replacementPrice:true} : scope.lead.details?.permissions;
   return {id:scope.assetId,owner_user_id:scope.lead.ownerId,dealer_user_id:scope.user.id,asset_register_item_id:scope.assetId,
     granted_by_name:scope.lead.share.senderName || '',created_at:null,updated_at:null,
-    can_view_logged_problems:p?.loggedProblems===true,can_view_maintenance_reports:p?.maintenanceReports===true,
+    can_view_logged_problems:scope.lead.details?.permissionSelection ? p?.maintenanceReports===true : p?.loggedProblems===true,can_view_maintenance_reports:p?.maintenanceReports===true,
     can_view_cost_of_ownership:p?.costOfOwnership===true,can_create_maintenance_schedules:p?.maintenanceSchedules===true,
     can_update_serial:p?.serialNumber===true,can_update_replacement_price:p?.replacementPrice===true,
     has_maintenance_records:null,owner_display_name:scope.lead.share.senderName||'',owner_business_name:null,

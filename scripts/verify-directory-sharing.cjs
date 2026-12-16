@@ -47,6 +47,8 @@ async function check(browser, url) {
         if (expectedScope === 'register') assert.ok(details.registerName?.trim(), 'Register shares carry their display name');
         else assert.equal(details.registerName, undefined);
         assert.equal(details.assetLinkAccess,'allow-updating');
+        assert.deepEqual(details.permissionSelection.update,['photos']);
+        assert.ok(details.permissionSelection.view.includes('photos'));
         return request.respond({status:200, contentType:'application/json', body:JSON.stringify({share:{token:'fixture-share'}})});
       }
       if(target.pathname==='/api/asset-groups' && request.method()==='PATCH') {const data=JSON.parse(request.postData());groups=groups.map(g=>({...g,isFlagged:data.isFlagged}));}
@@ -221,12 +223,15 @@ async function check(browser, url) {
         if (checkReceipt) {
           const consent = 'dialog[open] [data-share-consent]';
           await page.click('[aria-label="Allow updating"]');
+          await page.waitForSelector('[data-share-permissions="allow-updating"]');
+          await page.click('[data-permission="photos"] [data-column="update"] input');
+          await clickText('Continue');
           await page.waitForSelector('dialog[open] textarea');
           await page.type('dialog[open] textarea','Please review the selected assets.');
           await clickText('Continue');
           await page.waitForSelector(consent, {visible:true});
           if (width === 1440) await assertDesktopShareHeader(consent);
-          assert.equal(await page.$$eval('dialog[open] input[type="checkbox"]', inputs=>inputs.length), 1);
+          assert.equal(await page.$$eval('dialog[open] input[type="checkbox"]', inputs=>inputs.length), role==='Insurer' ? 2 : 1);
           assert.equal(await page.$eval('dialog[open] button[type="submit"]', button=>button.disabled), true);
           await page.click(consent);
           await clickText('Share assets');
@@ -278,6 +283,8 @@ async function check(browser, url) {
           }
           await assertChoiceLayout();
           await page.click('[aria-label="View only"]');
+          await page.waitForSelector('[data-share-permissions="view-only"]');
+          await clickText('Continue');
           await page.waitForSelector('[data-link-password-choices]');
           if (width === 1440) {
             await assertDesktopShareHeader('[data-link-password-choices] button');
@@ -297,10 +304,18 @@ async function check(browser, url) {
           await page.click('[aria-label="Hide password"]');
           assert.equal(await page.$eval(passwordField, input => input.type), 'password');
           await clickText('Back');
+          await page.waitForSelector('[data-share-permissions]');
+          await clickText('Back');
+          await page.waitForSelector('[aria-label="Allow updating"]');
         }
         await page.click('[aria-label="Allow updating"]');
+        await page.waitForSelector('[data-share-permissions="allow-updating"]');
+        await clickText('Continue');
         await page.waitForSelector('[data-link-password-choices]');
         await clickText('Back');
+        await page.waitForSelector('[data-share-permissions]');
+        await clickText('Back');
+        await page.waitForSelector('[aria-label="Close Asset link settings"]');
         await page.click('[aria-label="Close Asset link settings"]');
         if (finance) {
           await assertFinanceChoices();

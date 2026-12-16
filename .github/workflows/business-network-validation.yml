@@ -2,6 +2,17 @@ name: Business network validation
 on:
   pull_request:
     paths:
+      - 'components/asset-register/AssetPermissionDialog*'
+      - 'lib/asset-permissions.ts'
+      - 'lib/paperwork-permissions.ts'
+      - 'lib/scoped-audience-report.ts'
+      - 'lib/shared-operational-fields.ts'
+      - 'tests/scoped-audience-report.test.cjs'
+      - 'tests/scoped-operational-permissions.test.cjs'
+      - 'tests/scoped-recipient-ui.test.cjs'
+      - 'tests/asset-permissions.test.cjs'
+      - 'tests/share-history-permissions.test.cjs'
+      - 'tests/paperwork-permissions.test.cjs'
       - 'components/LeadPhotoViewerModal.tsx'
       - 'components/PhotoViewerActions*'
       - 'scripts/verify-photo-viewer.cjs'
@@ -179,6 +190,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run typecheck
+      - run: node --test tests/scoped-audience-report.test.cjs tests/scoped-operational-permissions.test.cjs tests/scoped-recipient-ui.test.cjs tests/asset-permissions.test.cjs tests/share-history-permissions.test.cjs tests/paperwork-permissions.test.cjs
       - run: node --test tests/received-register.test.cjs tests/asset-external-share.test.mjs tests/admin-dashboard-accounts.test.mjs tests/account-directory.test.cjs tests/shared-history-access.test.cjs tests/maintenance-reminders.test.cjs tests/asset-history-report.test.cjs tests/asset-history.test.cjs tests/asset-history-record-correction.test.cjs tests/asset-history-presentation.test.cjs tests/shared-asset-documents.test.cjs tests/shared-asset-facts.test.cjs tests/shared-market-price.test.cjs tests/approved-value-baseline.test.cjs tests/shared-asset-settings.test.cjs tests/shared-asset-problems.test.cjs tests/shared-asset-work.test.cjs tests/shared-asset-notes.test.cjs tests/shared-cost-capture.test.cjs tests/shared-asset-contributions.test.cjs tests/business-credits.test.cjs tests/sharing-admin.test.cjs tests/sharing-foundation.test.cjs tests/share-link-settings.test.cjs tests/business-network.test.mjs tests/workspace-retirement.test.mjs tests/umbrella-lead-unbundling.test.mjs tests/guest-leads.test.cjs tests/guest-enquiry-credits.test.cjs tests/asset-share-links.test.cjs tests/business-acceptance-search.test.cjs tests/public-enquiry-flow.test.cjs tests/external-share-permissions.test.cjs tests/invitation-report-handoff.test.cjs tests/partner-directory.test.cjs tests/business-accounts.test.cjs tests/business-workspaces.test.cjs tests/basic-business-access.test.cjs tests/shared-account-page.test.cjs
       - run: node scripts/verify-large-share-pdf.cjs
       - run: node scripts/verify-asset-share-cards.cjs

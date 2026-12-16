@@ -193,8 +193,8 @@ export function audienceSummary(audience:Audience,rows:Row[],date:string): Row[]
   for (const row of rows) {
     if (row.Status) count(String(row.Status));
     if (audience === 'Insurer') {
-      if (row.Status !== 'Insured') continue;
-      count('Listing · '+row['How is it listed?']);
+      if (row.Status !== 'Insured' && !Object.hasOwn(row,'Individual sum insured excl. VAT')) continue;
+      if (row['How is it listed?']) count('Listing · '+row['How is it listed?']);
       amount('Individual sums insured excl. VAT',row['Individual sum insured excl. VAT']);
       if (reviewReplacement(row)) {
         count('Scheduled amount differs from replacement value');follow(row,'Review scheduled amount',row.Renewal);
@@ -218,11 +218,11 @@ export function audienceSummary(audience:Audience,rows:Row[],date:string): Row[]
       if (row['Pledged as security?'] === 'Yes') count('Pledged');
       if (row.Status === 'Financed' && row['Balance as at'] === missing) count('Statement date missing');
     } else if (audience === 'Accountant') {
-      const assetClass=String(row['Asset class']);
-      count('Class · '+assetClass);
-      if (row['Acquisition date'] && row['Acquisition date']!==missing) amount(assetClass+' · Acquisition cost excl. VAT',row['Acquisition cost excl. VAT']);
-      amount(assetClass+' · Net book value · '+bookVatLabel(row['Carrying amount VAT basis']),row['Carrying amount']);
-      amount(assetClass+' · Accumulated depreciation · '+bookVatLabel(row['Depreciation VAT basis']),row['Accumulated depreciation']);
+      const prefix=row['Asset class'] ? row['Asset class']+' · ' : '';
+      if (row['Asset class']) count('Class · '+row['Asset class']);
+      if (row['Acquisition date'] && row['Acquisition date']!==missing) amount(prefix+'Acquisition cost excl. VAT',row['Acquisition cost excl. VAT']);
+      amount(prefix+'Net book value · '+bookVatLabel(row['Carrying amount VAT basis']),row['Carrying amount']);
+      amount(prefix+'Accumulated depreciation · '+bookVatLabel(row['Depreciation VAT basis']),row['Accumulated depreciation']);
       const periodStart = String(row['Financial period start'] || yearStart);
       if(String(row['Acquisition date'])>=periodStart && String(row['Acquisition date'])<=date)count('Additions year to date');
       if(String(row['Disposal date'])>=periodStart && String(row['Disposal date'])<=date)count('Disposals year to date');
@@ -239,7 +239,9 @@ export function audienceSummary(audience:Audience,rows:Row[],date:string): Row[]
       if(Number(row['Maintenance due'])>0)count('Assets with maintenance due');
       if(Number(row['Unresolved problems'])>0)count('Assets with unresolved problems');
       if(audience==='Owner'){
-        for(const key of ['Insurance status','Finance status','Licence status','Asset type','Valuation method'])count(key+' · '+row[key]);
+        for(const key of ['Insurance status','Finance status','Licence status','Asset type','Valuation method']) {
+          if(row[key]) count(key+' · '+row[key]);
+        }
         amount('Current value incl. VAT',row['Current value incl. VAT']);
         if(row.Mapped==='Yes')count('Mapped assets');
       }

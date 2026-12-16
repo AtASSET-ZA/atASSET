@@ -1,3 +1,4 @@
+import {canView, type PermissionSelection} from './asset-permissions';
 import { licenceDiscExpired, licenceCanRenew, licenceLabels, parseLicenceStatus, type LicenceStatus } from './licence-share-readiness';
 import { paperworkDate as licenceDisplayDate, reportDay } from './paperwork-date';
 import type { ReportRow } from './register-audience-report';
@@ -46,7 +47,9 @@ function renewalWindow(expired: boolean, days: number | null) {
 }
 
 /** Project only the licence fields needed by both the summary dialog and its export. */
-export function licenceSummaryRows(rows: ReportRow[], date: string): ReportRow[] {
+export function licenceSummaryRows(rows: ReportRow[], date: string, selection?:PermissionSelection): ReportRow[] {
+  const showStatus=canView(selection,'licence');
+  const showRegistration=canView(selection,'registration');
   const today = reportDay(date);
   if (today === null) throw Error('Invalid licence reporting date.');
   const counts = new Map<string, number>();
@@ -60,7 +63,12 @@ export function licenceSummaryRows(rows: ReportRow[], date: string): ReportRow[]
     const expired = savedStatus === 'expired' || (days !== null && days < 0);
     const status = expired ? licenceLabels.expired : licenceLabels[savedStatus];
     counts.set(status, (counts.get(status) ?? 0) + 1);
-    const identity = {Asset: row.Asset, Registration: row.Registration ?? (savedStatus === 'unknown' ? missing : '—')};
+    const identity = {Asset: row.Asset, ...(showRegistration ?
+      {Registration: row.Registration ?? (savedStatus === 'unknown' ? missing : '—')} : {})};
+    if (!showStatus) {
+      assets.push({Section:'Asset list',...identity});
+      continue;
+    }
     const expiryLabel = renewable ? licenceDisplayDate(row.Expiry) : '—';
     assets.push({Section:'Asset list', ...identity, 'Required licence type':row['Required licence type'] ?? row['Licence type'] ?? (renewable ? missing : '—'),
       'Licence status':status, 'Expiry date':expiryLabel});
@@ -75,7 +83,7 @@ export function licenceSummaryRows(rows: ReportRow[], date: string): ReportRow[]
   assets.sort(byName);
   renewals.sort((a,b) => String(a.SortDate).localeCompare(String(b.SortDate)) || byName(a,b));
   const overview: ReportRow[] = [{Section:'Overview', 'Licence status':'Total assets', Assets:rows.length}];
-  for (const label of Object.values(licenceLabels)) {
+  for (const label of showStatus ? Object.values(licenceLabels) : []) {
     if (label===licenceLabels.deregistration_pending && !counts.has(label)) continue;
     overview.push({Section:'Overview', 'Licence status':label, Assets:counts.get(label) ?? 0});
   }

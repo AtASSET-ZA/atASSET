@@ -1,3 +1,4 @@
+import { canView, type PermissionSelection } from './asset-permissions';
 import { sharedMarketAssessments } from './shared-market-assessment';
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
@@ -210,23 +211,36 @@ export async function readPublicAssetShare(token: string): Promise<PublicAssetSh
   if (!assets.length) return null;
   const byId = new Map(assets.map(asset => [asset.id, asset]));
   ids = ids.filter(id => byId.has(id));
-  const includePhotos = row.include_photos ?? (Array.isArray(row.snapshot) && row.snapshot.some((asset: ExternalAssetShareItem) => asset.photoUrls?.length));
+  const selection:PermissionSelection|undefined = row.lead_details?.permissionSelection;
+  const includePhotos = canView(selection,'photos') && (row.include_photos ?? (Array.isArray(row.snapshot) && row.snapshot.some((asset: ExternalAssetShareItem) => asset.photoUrls?.length)));
   const specialist = row.lead_details?.audience && !['Owner','Dealer'].includes(row.lead_details.audience);
-  const marketAssessments = specialist ? {} : await sharedMarketAssessments(row.user_id, assets, row.display_options?.valuation !== false);
+  const marketAssessments = specialist || !canView(selection,'values') ? {} : await sharedMarketAssessments(row.user_id, assets, row.display_options?.valuation !== false);
   return {
     includesPhotos: Boolean(includePhotos),
     assets: ids.map(id => {
       const asset = byId.get(id)!;
       const item = assetShareSnapshot(asset, includePhotos);
-      const financeValue = row.lead_details?.audience === 'Financier' && row.display_options?.valuation !== false;
-      const insuranceValue = row.lead_details?.audience === 'Insurer' && row.lead_details.includeInsuranceAssetValue === true && row.display_options?.valuation !== false;
+      if (!canView(selection,'identity')) {
+        item.serialNumber='';
+        delete item.propertySize;
+      }
+      const financeValue = row.lead_details?.audience === 'Financier' && canView(selection,'collateral') && row.display_options?.valuation !== false;
+      const insuranceValue = row.lead_details?.audience === 'Insurer' && canView(selection,'insured') && row.lead_details.includeInsuranceAssetValue === true && row.display_options?.valuation !== false;
       const sharesReplacementPrice = financeValue && item.fieldRules?.replacement !== false && row.display_options?.replacementPrice !== false;
       if (specialist) return {assetId:id,title:item.title,fieldRules:item.fieldRules,serialNumber:item.serialNumber,yearModel:null,usage:'',condition:'',
         valueExVat:financeValue || insuranceValue ? item.valueExVat : null,
         replacementPriceExVat:sharesReplacementPrice ? item.replacementPriceExVat : null,
         ...(sharesReplacementPrice ? {sharesReplacementPrice:true} : {}),photoUrls:row.display_options?.mainPhotoOnly ? item.photoUrls.slice(0,1) : item.photoUrls,publicUrl:null};
+      if (selection) {
+        // Operational links never grant the owner's specialist paperwork via the base card.
+        delete item.financeStatus;
+        delete item.insuranceStatus;
+        delete item.licenseStatus;
+        if (!canView(selection,'location')) delete item.mapped;
+        if (!canView(selection,'usage')) { item.usage=''; item.condition=''; }
+      }
       if (marketAssessments[id]) item.marketAssessment = marketAssessments[id];
-      if (row.display_options?.valuation === false) { item.valueExVat = null; item.replacementPriceExVat = null; }
+      if (!canView(selection,'values') || row.display_options?.valuation === false) { item.valueExVat = null; item.replacementPriceExVat = null; }
       if (row.display_options?.replacementPrice === false) item.replacementPriceExVat = null;
       if (row.display_options?.mainPhotoOnly === true) item.photoUrls = item.photoUrls.slice(0, 1);
       return { ...item, assetId: id, updatedAtIso: asset.updatedAtIso,

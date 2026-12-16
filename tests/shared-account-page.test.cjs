@@ -5,6 +5,7 @@ function load(file,mocks){const exports={};mocks={ '../../lib/billing':{getBilli
 const token='a'.repeat(43);
 const lead={share:{senderName:'Private sender',assets:[{title:'Private tractor',serialNumber:'PRIVATE-SERIAL'}]},details:{recipientEmail:'private@example.test',request:'Private request'},reports:[{id:'report',label:'Private report'}]};
 const mocks={
+ '../../../lib/asset-permissions':require('./helpers/load-ts.cjs')('lib/asset-permissions.ts'),
  '../../../lib/asset-display-details':require('./helpers/load-ts.cjs')('lib/asset-display-details.ts'),
  '../../../lib/register-paperwork':require('./helpers/load-ts.cjs')('lib/register-paperwork.ts'),
  '../../../lib/received-register':{receivedRegisters:async()=>[]},
@@ -535,9 +536,13 @@ test('combined register search indexes registration only from an accessible lice
    }},
  });
  assert.deepEqual([...(await view.prepareAssetShare(props)).registrations],[[assetId,'CAW 001 001']]);
+ sharing.details.permissionSelection={view:['licence'],update:[]};
+ assert.equal((await view.prepareAssetShare(props)).registrations,undefined);
+ sharing.details.permissionSelection.view.push('registration');
+ assert.deepEqual([...(await view.prepareAssetShare(props)).registrations],[[assetId,'CAW 001 001']]);
  locked=true;
  assert.deepEqual(await view.prepareAssetShare(props),{content:null});
  locked=false;access='wrong-recipient';
  assert.deepEqual(await view.prepareAssetShare(props),{content:null});
- assert.equal(reports,1);
+ assert.equal(reports,3);
 });

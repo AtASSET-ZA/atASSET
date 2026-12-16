@@ -3,18 +3,19 @@ import {useEffect,useState,type Dispatch,type SetStateAction} from 'react';
 import styles from '../DealerMaintenanceAccessSettings.module.css';
 
 export type LicenceDocumentSelectionProps = {
-  audience?:'Financier'|'Accountant'|'Licence renewal partner';
+  audience?:'Financier'|'Accountant'|'Insurer'|'Licence renewal partner';
   assetIds:string[];
   selected:string[];
   onChange:Dispatch<SetStateAction<string[]>>;
+  onFileEdit?:()=>void;
 };
 
 type DocumentOption = {id:string;title:string;assetId:string;assetTitle:string};
-export default function LicenceDocumentSelection({assetIds,selected,onChange,audience='Licence renewal partner'}:LicenceDocumentSelectionProps) {
+export default function LicenceDocumentSelection({assetIds,selected,onChange,onFileEdit,audience='Licence renewal partner'}:LicenceDocumentSelectionProps) {
   const [options,setOptions]=useState<DocumentOption[]>();
   const [error,setError]=useState(false);
   const [attempt,setAttempt]=useState(0);
-  const kind=audience==='Accountant' ? 'accounting' : audience==='Financier' ? 'finance' : 'licence';
+  const kind=audience==='Insurer' ? 'insurance' : audience==='Accountant' ? 'accounting' : audience==='Financier' ? 'finance' : 'licence';
   const requestBody=JSON.stringify({assetIds,audience});
   useEffect(()=>{
     const controller=new AbortController();
@@ -55,6 +56,7 @@ export default function LicenceDocumentSelection({assetIds,selected,onChange,aud
         {Array.from(documents,([id,doc])=><label key={id} className={selected.includes(id) ? styles.permission+' '+styles.permissionEnabled : styles.permission}>
           <input type="checkbox" checked={selected.includes(id)} onChange={event=>{
             const checked=event.target.checked;
+            onFileEdit?.();
             onChange(current=>checked ? [...current,id] : current.filter(value=>value!==id));
           }}/>
           <span><strong>{doc.title}</strong>{assetIds.length>1 && <small>{doc.assets.join(' · ')}</small>}</span>

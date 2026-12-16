@@ -16,6 +16,8 @@ function load(file, mocks = {}) {
   }
   if (file.endsWith('BusinessListingInvite.tsx')) {
     const loadTs = require('./helpers/load-ts.cjs');
+    roleComponents['../asset-register/AssetPermissionDialog'] = 'permission-dialog';
+    roleComponents['../../lib/asset-permissions'] = loadTs('lib/asset-permissions.ts');
     roleComponents['../../lib/public-site-url'] = loadTs('lib/public-site-url.ts');
     roleComponents['../../lib/register-paperwork'] = loadTs('lib/register-paperwork.ts');
     roleComponents['../asset-register/SpecialistPermissionPicker'] = load('components/asset-register/SpecialistPermissionPicker.tsx', {
@@ -63,6 +65,7 @@ test('public enquiry renders an expandable Leads card for every selected asset',
     './AssetDetailIcon':load('components/asset-register/AssetDetailIcon.tsx').default,
     './ReceivedRegisterMember':{useReceivedMember:()=>undefined},
     './SharedRegisterWorkspace':({assets})=>React.createElement('section',null,assets.map(a=>a.card)),
+    '../../lib/asset-permissions':require('./helpers/load-ts.cjs')('lib/asset-permissions.ts'),
     '../../lib/shared-fact-editor':require('./helpers/load-ts.cjs')('lib/shared-fact-editor.ts'),
     '../../lib/asset-display-details':require('./helpers/load-ts.cjs')('lib/asset-display-details.ts'),
     '../BusinessCreditControls':{CreditNotice:()=>null},
@@ -125,7 +128,7 @@ test('invitation requires consent, freezes all selected assets and handles failu
     for(const failed of [false,true]){
       let cursor=0,sent,view;
       const slots=[];
-      const hook=initial=>{const index=cursor++;if(!(index in slots))slots[index]=initial;return [slots[index],value=>{slots[index]=value}];};
+      const hook=initial=>{const index=cursor++;if(!(index in slots))slots[index]=typeof initial==='function'?initial():initial;return [slots[index],value=>{slots[index]=value}];};
       const Disclaimer=()=>null;
       global.fetch=async(url,options)=>{sent=options.body;return{ok:!failed,json:async()=>failed?{error:'Unable to share selected assets'}:{share:{token}}};};
       const Invite=load('components/business-network/BusinessListingInvite.tsx',{
@@ -150,6 +153,7 @@ test('invitation requires consent, freezes all selected assets and handles failu
       assert.equal(sent,undefined,'Opening the invite does not publish asset data');
       assert.ok(!button('Create invitation link'),'Permission selection comes first');
       walk(view,n=>n.type==='dialog').props.onViewOnly();render();
+      walk(view,n=>n.type==='permission-dialog').props.onContinue();render();
       button('Continue').props.onClick();render();
       assert.equal(button('Create invitation link').props.disabled,true);
       await walk(view,node=>node.type==='form').props.onSubmit({preventDefault(){}});
@@ -164,6 +168,7 @@ test('invitation requires consent, freezes all selected assets and handles failu
       walk(view,node=>node.type==='dialog').props.onClose();render();
       walk(view,node=>node.type==='button').props.onClick();render();
       walk(view,n=>n.type==='dialog').props.onViewOnly();render();
+      walk(view,n=>n.type==='permission-dialog').props.onContinue();render();
       button('Continue').props.onClick();render();
       assert.equal(button('Create invitation link').props.disabled,true,'Reopening requires fresh consent');
     }
@@ -206,6 +211,14 @@ test('Send link creates protected read-only enquiries, requires consent and hand
    assert.equal(view.props.financeStep,true);
    view.props.onSelect('Accountant');render(['asset-b']);
    walk(view,n=>n.type==='dialog').props.onViewOnly();render();
+   const picker=()=>walk(view,n=>n.type==='permission-dialog').props;
+   assert.equal(picker().access,'view-only');
+   assert.equal(picker().audience,'Accountant');
+   picker().onChange({view:['books'],update:[]});render();
+   picker().onContinue();render();
+   button('Back').props.onClick();render();
+   assert.deepEqual(picker().selection,{view:['books'],update:[]});
+   picker().onContinue();render();
    walk(view,n=>n.type===ShareLinkPasswordStep).props.onChoiceChange('set');render();
    assert.equal(button('Continue').props.disabled,true);
    walk(view,n=>n.type===ShareLinkPasswordStep).props.onPasswordChange('fixture-pass');render();
@@ -227,7 +240,8 @@ test('Send link creates protected read-only enquiries, requires consent and hand
    assert.deepEqual(JSON.parse(sent.body.get('assetIds')),['asset-a']);
    const details=JSON.parse(sent.body.get('details'));
    assert.equal(details.audience,'Accountant');assert.equal(details.request,'Please quote on these assets.');
-   assert.equal(details.accessMode,'signed-in');assert.equal(details.assetLinkAccess,'view-only');assert.equal(sent.body.get('includePhotos'),'true');
+   assert.equal(details.accessMode,'signed-in');assert.equal(details.assetLinkAccess,'view-only');assert.equal(sent.body.get('includePhotos'),'false');
+   assert.deepEqual(details.permissionSelection,{view:['books'],update:[]});
    if(failed){assert.ok(walk(view,n=>n.props?.role==='alert'));assert.ok(!button('Copy link'));}
    else {
     assert.equal(walk(view,n=>n.type==="dialog").props.title,"How would you like to share?");

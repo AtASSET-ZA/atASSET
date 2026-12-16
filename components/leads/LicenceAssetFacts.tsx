@@ -29,7 +29,7 @@ export default function LicenceAssetFacts({facts, licence=true, editing=false, e
     const caption = licence ? captions[label] ?? label : label;
     const formatted = licence && (label==='Expiry' || label==='Confirmed deregistration date') ? licenceDisplayDate(value) : value;
     const display = licence && (formatted==='Not available' || formatted==='') ? 'Not recorded' : formatted;
-    const editor = licence && label==='Registration' && !licenceHasDetails(status) ? undefined : editorFor?.(label,value);
+    const editor = licence && label==='Registration' && Object.hasOwn(values,'Status') && !licenceHasDetails(status) ? undefined : editorFor?.(label,value);
     const content = <>
       {licence ? <span className={layout.detailLabel}><AssetDetailIcon kind={icons[label] || 'info'}/>{caption}</span> : <span>{label}</span>}
       <strong>{display}{editor && onEdit && <span className={layout.factEdit} aria-hidden="true"><AssetActionIcon action="details"/> Edit</span>}</strong>

@@ -35,7 +35,7 @@ export function ensureAssetParts() {
   return ready;
 }
 const columns = `id::text, item_key AS "itemKey", item_label AS "itemLabel", name, part_number AS "partNumber", brand, notes, maintenance_id::text AS "maintenanceId", added_by AS "addedBy", created_at AS "createdAt", revision`;
-export type AssetPartsScope = { canManageAllParts?: boolean; ownerId: string; assetId: string; user: { id: string; name?: string | null; email: string }; token?: string; sharingAccountId?: string; lock: (client: PoolClient) => Promise<void> };
+export type AssetPartsScope = { permissionSelection?: import('./asset-permissions').PermissionSelection; canManageAllParts?: boolean; ownerId: string; assetId: string; user: { id: string; name?: string | null; email: string }; token?: string; sharingAccountId?: string; lock: (client: PoolClient) => Promise<void> };
 async function optionalScope(target: ContributionTarget, permission: 'viewParts' | 'addParts' | 'maintenanceReports' | 'addMaintenance') {
   try { return await contributionScope(target, permission); }
   catch (error) { if (error instanceof ExternalLeadAccessError && error.status === 403) return null; throw error; }
@@ -88,7 +88,7 @@ export async function assetPartsRequest(request: NextRequest, target: Contributi
         // Recheck ownership on shared reads as well as writes (including asset transfers).
         const owned = await client.query('SELECT id FROM asset_register_items WHERE id=$1::uuid AND user_id=$2 FOR SHARE', [scope.assetId, scope.ownerId]);
         if (!owned.rows.length) throw new ExternalLeadAccessError('Asset unavailable.', 404);
-        const parts = canView ? (await client.query<AssetPart & { actorId: string }>(`SELECT ${columns}, actor_id AS "actorId" FROM asset_parts WHERE owner_id=$1 AND asset_id=$2::uuid ORDER BY created_at DESC, id`, [scope.ownerId, scope.assetId])).rows.map(({ actorId, ...part }) => ({ ...part, canEdit: canAdd && (canManageAll || actorId === scope.user.id) })) : [];
+        const parts = canView ? (await client.query<AssetPart & { actorId: string }>(`SELECT ${columns}, actor_id AS "actorId" FROM asset_parts WHERE owner_id=$1 AND asset_id=$2::uuid ORDER BY created_at DESC, id`, [scope.ownerId, scope.assetId])).rows.map(({ actorId, ...part }) => ({ ...part, maintenanceId:canReadMaintenance ? part.maintenanceId : null, canEdit: canAdd && (canManageAll || actorId === scope.user.id) })) : [];
         const maintenance = canReadMaintenance ? (await client.query(`SELECT id::text, coalesce(nullif(title,''),maintenance_type) AS title, status FROM asset_maintenance_records WHERE user_id=$1 AND asset_register_item_id=$2::uuid ORDER BY created_at DESC LIMIT 100`, [scope.ownerId, scope.assetId])).rows : [];
         const choices = (await client.query<{ itemKey: string; label: string; hidden: boolean }>('SELECT item_key AS "itemKey", label, hidden FROM asset_part_choices WHERE owner_id=$1 AND asset_id=$2::uuid', [scope.ownerId, scope.assetId])).rows;
         const suggestions = baseSuggestions.map(item => { const choice = choices.find(choice => choice.itemKey === item.id); return { ...item, label: choice?.label || item.label, hidden: choice?.hidden }; }).filter(item => !item.hidden).map(({ hidden, ...item }) => item);
@@ -103,7 +103,9 @@ export async function assetPartsRequest(request: NextRequest, target: Contributi
         const selected = result.parts.filter(part => ids.has(part.id));
         if (!selected.length || selected.length !== ids.size) throw new Error('This selection includes unavailable parts. Reopen Parts and try again.');
         const { assetPartsPdfResponse } = await import('./asset-parts-pdf');
-        return assetPartsPdfResponse(request, scope.ownerId, asset, selected, result.maintenance);
+        const header=scope.permissionSelection && !scope.permissionSelection.view.includes('identity')
+          ? {title:asset.title, registerId:asset.registerId} : asset;
+        return assetPartsPdfResponse(request, scope.ownerId, header, selected, result.maintenance);
       }
       return businessJson(result);
     }

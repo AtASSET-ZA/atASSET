@@ -245,6 +245,7 @@ type DealerDefaults = {
 };
 
 export type SharedCostFlow = {
+  canUploadDocuments?: boolean;
   asset: AssetOption;
   allowanceEndpoint: string;
   save: (draft: Record<string, unknown>, file: File | null) => Promise<void>;
@@ -1628,6 +1629,7 @@ export default function MyInvoicesClient({
 
   const allowanceEndpoint = sharedFlow?.allowanceEndpoint || accountScopedUrl(`/api/capture-allowance?type=invoice${dealerMode ? `&dealer=1&assetId=${encodeURIComponent(selectedAssetId)}` : ''}`);
   const captureAllowance = useCaptureAllowance(flow === 'upload' && Boolean(selectedAsset) && (!dealerMode || selectedAsset?.canAddCosts === true), allowanceEndpoint);
+  const manualOnly = sharedFlow?.canUploadDocuments === false;
   const sourceChoiceOpen = flow === 'source-choice';
   const assetPickerOpen = flow === 'asset-first' || flow === 'asset-manual' || flow === 'asset-automatic';
   const formOpen = flow === 'manual-form' || flow === 'review';
@@ -2501,7 +2503,7 @@ export default function MyInvoicesClient({
   function closeModal() {
     if (isSaving || isExtracting) return;
     if (flow === 'category') {
-      if (recurringBudget) finishModal();
+      if (recurringBudget || manualOnly) finishModal();
       else setFlow('source-choice');
       return;
     }
@@ -2593,7 +2595,7 @@ export default function MyInvoicesClient({
     setManualCostWizardError('');
     setAssetLockedForFlow(Boolean(normalizedAssetId));
     setDraft(buildEmptyDraft('manual', dealerMode ? dealerDefaults.supplierName : ''));
-    setFlow(dealerMode && !normalizedAssetId ? 'asset-first' : 'source-choice');
+    setFlow(manualOnly ? 'category' : dealerMode && !normalizedAssetId ? 'asset-first' : 'source-choice');
   }
 
   function chooseCaptureMethod(method: typeof captureMethod) {
@@ -2808,7 +2810,7 @@ export default function MyInvoicesClient({
   }
 
   function beginReviewEdit(section: ReviewSection) {
-    if (isSaving || !manualCostReviewOpen) return;
+    if (isSaving || !manualCostReviewOpen || (manualOnly && section === 'attachment')) return;
     setManualCostWizardError('');
     setReviewEdit({ section, draft, category: selectedCategory, attachment: manualAttachment, document: uploadedDocument });
     setManualCostWizardStep(section === 'attachment' ? 3 : section === 'work' ? 2 : 1);
@@ -2868,7 +2870,8 @@ export default function MyInvoicesClient({
     }
     if (manualCostWizardStep === 2) {
       if (!costGuide.validate()) return;
-      setManualCostWizardStep(3);
+      if (manualOnly) setManualCostWizardStep(4);
+      else setManualCostWizardStep(3);
       return;
     }
     if (manualCostWizardStep === 3) setManualCostWizardStep(4);
@@ -2876,7 +2879,7 @@ export default function MyInvoicesClient({
 
   function goBackManualCostWizard() {
     setManualCostWizardError('');
-    setManualCostWizardStep((current) => (current === 4 ? 3 : current === 3 ? 2 : 1));
+    setManualCostWizardStep((current) => (current === 4 ? (manualOnly ? 2 : 3) : current === 3 ? 2 : 1));
   }
 
   function leaveManualCostWizard() {
@@ -4831,7 +4834,9 @@ export default function MyInvoicesClient({
           subtitle={manualCostReviewOpen ? 'Check the details before saving.' : `${selectedAsset?.title ?? 'Selected asset'} · ${categorySummary([selectedCategory])}`}
           step={costStep}
           progress={manualCostWizardOpen
-            ? <RecordingProgress index={reviewEdit ? 3 : manualCostWizardStep - 1} count={4} />
+            ? manualOnly
+              ? <RecordingProgress index={reviewEdit || manualCostReviewOpen ? 2 : manualCostWizardStep - 1} count={3} />
+              : <RecordingProgress index={reviewEdit ? 3 : manualCostWizardStep - 1} count={4} />
             : <small className={`${fuelStyles.recordingProgress} ${costReviewStyles.source}`}>{captureMethodLabel(draft.source)}</small>}
           question={reviewEdit ? undefined : !manualCostWizardOpen ? 'Invoice details' : manualCostWizardStep === 1 ? 'Add the invoice details'
             : manualCostWizardStep === 2 ? 'Describe the work' : manualCostWizardStep === 3 ? 'Invoice or receipt · Optional' : undefined}
@@ -4998,7 +5003,7 @@ export default function MyInvoicesClient({
             </>
           ) : null}
 
-          {draft.source === 'manual' && (!manualCostWizardOpen || manualCostWizardStep === 3) ? (
+          {!manualOnly && draft.source === 'manual' && (!manualCostWizardOpen || manualCostWizardStep === 3) ? (
             <ManualCostAttachment
               fileName={manualAttachment?.name ?? (uploadedDocument?.id === draft.invoiceDocumentId ? uploadedDocument?.fileName : null)}
               disabled={isSaving}
@@ -5090,7 +5095,7 @@ export default function MyInvoicesClient({
                   </dl>
                 </section>
               ) : null}
-              {manualAttachment || (uploadedDocument && uploadedDocument.id === draft.invoiceDocumentId) ? (
+              {!manualOnly && (manualAttachment || (uploadedDocument && uploadedDocument.id === draft.invoiceDocumentId)) ? (
                 <section className={costReviewStyles.attachment} aria-label="Attachment">
                   <dl className={`${costReviewStyles.grid} ${costReviewStyles.rows}`}>
                     <div><dt>Attachment</dt><dd>{manualAttachment?.name ?? uploadedDocument?.fileName}</dd></div>

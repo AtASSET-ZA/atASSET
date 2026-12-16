@@ -15,12 +15,14 @@ import {formatAssetCardPrice} from '../../lib/pricing-vat';
 import AssetDetailIcon from '../asset-register/AssetDetailIcon';
 import cardLayout from '../asset-register/AssetCardDetails.module.css';
 import SharedMarketPrice from './SharedMarketPrice';
+import {canView,type PermissionSelection} from '../../lib/asset-permissions';
 import type {SharedMarketAssessment} from '../../lib/shared-market-assessment';
 import styles from '../../app/asset-register/page.module.css';
 export type FactField = 'serial'|'year'|'usage'|'condition'|'replacement'|'finance'|'insurance'|'license'|'location';
 export type FactPermissions = Partial<Record<FactField | 'market', boolean>>;
-export default function SharedAssetFacts({dealer,privatePaperwork,propertySize,fieldRules,financeStatus,documentTarget,assetTitle,serial,year,usage,condition,replacementPrice,marketAssessment,vatIncluded=false,statuses,permissions={},endpoint,sourceId,externalShare,directUpdates=false,correction,onSaved}: {
+export default function SharedAssetFacts({permissionSelection,dealer,privatePaperwork,propertySize,fieldRules,financeStatus,documentTarget,assetTitle,serial,year,usage,condition,replacementPrice,marketAssessment,vatIncluded=false,statuses,permissions={},endpoint,sourceId,externalShare,directUpdates=false,correction,onSaved}: {
  privatePaperwork?:boolean;
+ permissionSelection?:PermissionSelection;
  dealer?: {facts:Record<string,string|number>;owner?:string;sender?:string;history?:(button:HTMLButtonElement)=>void};
  propertySize?: string; fieldRules?: ExternalAssetShareItem['fieldRules']; financeStatus?:string;
  documentTarget?:{assetId:string;client:string;canView?:boolean};
@@ -41,6 +43,8 @@ export default function SharedAssetFacts({dealer,privatePaperwork,propertySize,f
  const [field,setField]=useState<FactField|null>(null);
  const close=()=>setField(null);
  function row(key:FactField,label:string,value:ReactNode,status=false){
+  const category = key==='serial' ? 'identity' : key==='condition' ? 'usage' : key;
+  if (key!=='year' && !canView(permissionSelection,category)) return null;
   if (!status && !permissions[key] && !savedDetail(value)) return null;
   const classes=status?styles.assetStatusRow:styles.assetDetailRow;
   const contents=<><span className={cardLayout.detailLabel}><AssetDetailIcon kind={key}/ >{label}</span>{status?value:<strong>{value}</strong>}</>;
@@ -59,16 +63,16 @@ export default function SharedAssetFacts({dealer,privatePaperwork,propertySize,f
    <div className={styles.assetPrimaryDetails}>{fieldRules?.serial !== false && row('serial',serialLabel,serial||'Not saved')}{fieldRules?.year !== false && row('year',fieldRules?.yearLabel || 'Year',year||'Not saved')}{fieldRules?.area && savedDetail(propertySize) && <div className={styles.assetDetailRow}><span className={cardLayout.detailLabel}><AssetDetailIcon kind="size"/>{fieldRules.areaLabel}</span><strong>{propertySize}</strong></div>}{fieldRules?.usage !== false && row('usage','Usage',usage||'Not saved')}{fieldRules?.condition !== false && row('condition','Condition',condition||'Not saved')}</div>
    <div className={styles.assetStatusDetails}>{row('finance',financeCardLabel(financeStatus),statuses.finance,true)}{row('insurance','Insured',statuses.insurance,true)}{fieldRules?.licensed !== false && row('license','Licensed',statuses.license,true)}{row('location','Mapped',statuses.location,true)}</div>
   </div>}
-  {fieldRules?.replacement !== false && (permissions.replacement || replacementPrice != null) && (
+  {canView(permissionSelection,'values') && fieldRules?.replacement !== false && (permissions.replacement || replacementPrice != null) && (
     <AssetPriceRow icon="replacement" label={fieldRules?.replacementLabel || 'Replacement price'}
       onClick={permissions.replacement ? ()=>setField('replacement') : undefined}
       aria-label={`Edit replacement price for ${assetTitle}`}>
       <strong>{price}</strong><small>{vatIncluded?'Incl. VAT':'Excl. VAT'}</small>
     </AssetPriceRow>
   )}
-  {fieldRules?.market !== false && (marketAssessment || permissions.market) && <SharedMarketPrice assessment={marketAssessment} assetTitle={assetTitle} vatIncluded={vatIncluded} editEndpoint={permissions.market ? `${endpoint}/market-price` : undefined} onSaved={saved}/>}
+  {canView(permissionSelection,'values') && fieldRules?.market !== false && (marketAssessment || permissions.market) && <SharedMarketPrice assessment={marketAssessment} assetTitle={assetTitle} vatIncluded={vatIncluded} editEndpoint={permissions.market ? `${endpoint}/market-price` : undefined} onSaved={saved}/>}
   {documentTarget && <SharedAssetDocuments key={endpoint} assetId={documentTarget.assetId} title={`${documentTarget.client} · ${assetTitle}`} endpoint={endpoint+'/documents'} canView={documentTarget.canView} canAdd onSaved={saved}/>}
-  {field && permissions[field] && createPortal(field==='replacement'?<SharedAssetValueDialog endpoint={endpoint} assetTitle={assetTitle} field="replacement" onClose={close} onSaved={saved}/>:field==='location'?<SharedAssetLocationDialog endpoint={endpoint} assetTitle={assetTitle} onClose={close} onSaved={saved}/>:<SharedAssetWorkDialog dealer={privatePaperwork} key={field} endpoint={endpoint} action="details" initialField={field} assetTitle={assetTitle} onClose={close} onSaved={saved}/>,document.body)}
+  {field && permissions[field] && createPortal(field==='replacement'?<SharedAssetValueDialog endpoint={endpoint} assetTitle={assetTitle} field="replacement" onClose={close} onSaved={saved}/>:field==='location'?<SharedAssetLocationDialog endpoint={endpoint} assetTitle={assetTitle} onClose={close} onSaved={saved}/>:<SharedAssetWorkDialog permissionSelection={permissionSelection} dealer={privatePaperwork} key={field} endpoint={endpoint} action="details" initialField={field} assetTitle={assetTitle} onClose={close} onSaved={saved}/>,document.body)}
  </>;
 }
 

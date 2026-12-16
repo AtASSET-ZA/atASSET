@@ -1,3 +1,5 @@
+import {canView,type PermissionSelection} from './asset-permissions';
+import {allowedPaperworkField} from './paperwork-permissions';
 import {replacementGap} from './insurance-schedule';
 import {reviewReplacement,type ReportRow} from './register-audience-report';
 import {savedDetail} from './asset-display-details';
@@ -32,30 +34,36 @@ export function insuranceMoney(value:unknown) {
 }
 
 // Only use the recipient's report. A group limit never represents an individual sum.
-export function insuranceCard(row:ReportRow,today='') {
-  const status=String(row.Status || 'Unknown');
-  const active=status==='Insured';
-  const listing=active ? savedDetail(row['How is it listed?']) : '';
-  const grouped=listing==='Under a group';
+export function insuranceCard(row:ReportRow,today='',selection?:PermissionSelection) {
+  const policyVisible=canView(selection,'policy');
+  const insuredVisible=canView(selection,'insured');
+  const status=policyVisible ? String(row.Status || 'Unknown') : '';
+  // Disclosing a premium or a limit does not require disclosing the policy.
+  const active=status==='Insured' || (!policyVisible && (insuredVisible || canView(selection,'premiums') || canView(selection,'location')));
+  const listing=active && policyVisible ? savedDetail(row['How is it listed?']) : '';
+  const grouped=listing==='Under a group' || (!policyVisible && (row['Sum insured as recorded']==='Group cover' ||
+    ['This asset’s share','Individual allocation','Shared group premium'].some(k=>Object.hasOwn(row,k))));
+  const individual=listing==='Individually' || (!policyVisible && !grouped &&
+    ['Individual sum insured excl. VAT','Sum insured as recorded','Recorded scheduled amount excl. VAT'].some(k=>Object.hasOwn(row,k)));
   const cover=savedDetail(row['Confirmed cover type']).split(' · ').map(name=>
     name.startsWith(agriculturalMotor+' (') ? agriculturalMotor : name).join('\n');
   const liability=active && (liabilityOnly({cover,agriculturalMotorLevel:savedDetail(row['Agricultural motor cover level'])}) ||
     (!Object.hasOwn(row,'Sum insured as recorded') && Object.hasOwn(row,'Liability limit')));
-  const classification=active ? [savedDetail(row.Insurer),listing==='Individually' ? 'Individually listed' : grouped ? 'Group cover' : listing].filter(Boolean).join(' · ') : '';
-  const renewal=active ? insuranceDate(savedDetail(row.Renewal)) : '';
+  const classification=active && policyVisible ? [savedDetail(row.Insurer),listing==='Individually' ? 'Individually listed' : grouped ? 'Group cover' : listing].filter(Boolean).join(' · ') : '';
+  const renewal=active && policyVisible ? insuranceDate(savedDetail(row.Renewal)) : '';
   const topics=insuranceTopics.filter(({key})=>{
     if(!active) return key==='insuranceStatus';
     if(key==='coverTerms') return Boolean(cover);
     if(key==='group') return grouped;
-    if(key==='scheduledAmount') return listing==='Individually' && !liability;
+    if(key==='scheduledAmount') return individual && !liability;
     return true;
   });
-  const showAmount=active && (liability || grouped || listing==='Individually');
+  const showAmount=active && insuredVisible && (liability || grouped || individual);
   const key=liability ? 'Liability limit' : grouped ? 'This asset’s share' : 'Sum insured as recorded';
   const label=liability ? 'Liability limit' : grouped ? 'Asset allocation' : 'Sum insured';
   const basis=String(row['Scheduled amount VAT basis'] || '');
   const raw=showAmount ? financeAmount(row[key]) : null;
-  const net=active && listing==='Individually' && !liability ? financeAmount(row['Individual sum insured excl. VAT']) : null;
+  const net=showAmount && individual && !liability ? financeAmount(row['Individual sum insured excl. VAT'] ?? row['Recorded scheduled amount excl. VAT']) : null;
   const amount=raw ?? net;
   const vat=!liability && amount!==null && (raw===null || basis==='Including VAT' || basis==='Excluding VAT');
   const amountKey=raw!==null && basis==='Including VAT' ? 'incl. VAT' : 'excl. VAT';
@@ -68,11 +76,13 @@ export function insuranceCard(row:ReportRow,today='') {
     return money.value+' · '+money.basis;
   }
   const prompts:{label:string;field:string}[]=[];
-  const prompt=(label:string,field:string)=>prompts.push({label,field});
+  const prompt=(label:string,field:string)=>{
+    if(allowedPaperworkField(selection,'insurance',field,'view')) prompts.push({label,field});
+  };
   let renewalLabel=renewal ? 'Renews '+renewal : '';
   let urgent=false;
   if(active) {
-    if(financeDay(today) && financeDay(row.Renewal)) {
+    if(policyVisible && financeDay(today) && financeDay(row.Renewal)) {
       const days=(Date.parse(row.Renewal)-Date.parse(today))/86400000;
       if(days<=60) {
         urgent=true;
@@ -96,7 +106,7 @@ export function insuranceCard(row:ReportRow,today='') {
     if(cover && Object.entries(row).some(([k,v])=>k.startsWith('Cover terms · ') && String(v).startsWith('To confirm')))
       prompt('Confirm outstanding cover limits','coverTerms');
   } else if(status==='Unknown') prompt('Confirm insurance status','insuranceStatus');
-  const hasComparison=['Asset valuation excl. VAT','Replacement value excl. VAT'].some(key=>financeAmount(row[key])!==null);
-  return {insurer:savedDetail(row.Insurer),policy:savedDetail(row.Policy),status,active,classification,renewal,renewalLabel,urgent,prompts,hasComparison,topics,grouped,liability,key,label,showAmount,netAmount,price};
+  const hasComparison=insuredVisible && ['Asset valuation excl. VAT','Replacement value excl. VAT'].some(key=>financeAmount(row[key])!==null);
+  return {policyVisible,insurer:policyVisible ? savedDetail(row.Insurer) : '',policy:policyVisible ? savedDetail(row.Policy) : '',status,active,classification,renewal,renewalLabel,urgent,prompts,hasComparison,topics,grouped,liability,key,label,showAmount,netAmount,price};
 }
 export type InsuranceCard = ReturnType<typeof insuranceCard>;

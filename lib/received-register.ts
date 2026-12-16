@@ -1,6 +1,7 @@
 import {createHash} from 'node:crypto';
 import {getAccountProfile} from './account-profile';
 import {accountAudience,unsharedBusinessDetails} from './register-paperwork';
+import {canView} from './asset-permissions';
 import {externalLeadAccess} from './external-lead-access';
 import type {LeadDetails} from './guest-leads';
 import {getDb} from './db';
@@ -87,7 +88,7 @@ async function registerCards(viewer:ShareViewer, history:Grant[]):Promise<Regist
     if(!register){register={...(viewerAudience==='Licence renewal partner' ? {licensing:true} : viewerAudience==='Financier' ? {financing:true} : {}),owner:g.owner_id,sender:g.sender,date:new Date(g.sent_at).toISOString(),assets:[],viewed:opened.has(g.owner_id),unread:0,messages:[]};registers.set(g.owner_id,register);}
     const unavailable = unsharedBusinessDetails(profile, g.settings?.audience);
     register.assets.push({id:g.asset_id,title:g.title || 'Shared asset',source:g.source,lead:g.lead,
-      serial:unavailable ? '' : g.serial || '', unavailable,
+      serial:unavailable || !canView(g.settings?.permissionSelection,'identity') ? '' : g.serial || '', unavailable,
       ...(!unavailable && !g.lead && g.settings?.audience === 'Licence renewal partner' && g.settings.downloadReports === true
         ? {licenceExportToken:g.source} : {}),
       ...(!unavailable && !g.lead && g.settings?.audience==='Financier' && g.settings.downloadReports===true ? {financeExportToken:g.source} : {})});
@@ -128,11 +129,14 @@ async function loadRegisterUpdates(viewer:ShareViewer, {registers,current,histor
     const t=tracking.rows.find(t=>t.asset_register_item_id===g.asset_id && t.owner_user_id===g.owner_id);
     const settings=g.settings as {permissions?:Record<string,boolean>;audience?:string;maintenanceTrackingEnabled?:boolean}|null;
     const p=settings?.permissions;
-    const regular=!settings?.audience || ['Dealer','Owner'].includes(settings.audience);
+    const regular=(!settings?.audience || ['Dealer','Owner'].includes(settings.audience)) &&
+      canView(g.settings?.permissionSelection,'maintenance');
     const tracked=regular && g.lead && settings?.maintenanceTrackingEnabled!==false;
-    return {id:g.asset_id,title:g.title,problems:tracked ? !!t?.can_view_logged_problems : regular && !!p?.loggedProblems,
+    // The new category controls visibility. The old action flags only grant writes on these links.
+    const readMaintenance=!!g.settings?.permissionSelection && !!p?.maintenanceReports;
+    return {id:g.asset_id,title:g.title,problems:tracked ? !!t?.can_view_logged_problems : regular && (readMaintenance || !!p?.loggedProblems),
       maintenance:tracked ? !!t?.can_view_maintenance_reports : regular && !!p?.maintenanceReports,
-      schedules:tracked ? !!t?.can_create_maintenance_schedules : regular && !!p?.maintenanceSchedules};
+      schedules:tracked ? !!t?.can_create_maintenance_schedules : regular && (readMaintenance || !!p?.maintenanceSchedules)};
   });
   const deliveries=new Map<string,Map<string,Grant>>();
   for(const g of history){
@@ -163,7 +167,7 @@ async function loadRegisterUpdates(viewer:ShareViewer, {registers,current,histor
   for(const row of schedules.rows){
     if(byAsset.get(row.asset_register_item_id)?.owner_id!==row.user_id)continue;
     const planned=row.status==='upcoming';
-    const due=planned && (row.due || (row.due_usage!=null ? [row.due_usage,row.usage_metric].filter(Boolean).join(' ') : ''));
+    const due=planned && (row.due || (row.due_usage!=null && canView(byAsset.get(row.asset_register_item_id)?.settings?.permissionSelection,'usage') ? [row.due_usage,row.usage_metric].filter(Boolean).join(' ') : ''));
     events.push({kind:planned?'schedule':'maintenance',id:(planned?'schedule:':'service:')+row.id,assetId:row.asset_register_item_id,assetTitle:'',
       title:planned?'Maintenance scheduled':'Maintenance completed',text:[row.title || 'Maintenance',due].filter(Boolean).join(' · '),
       author:'',date:new Date(row.event_date).toISOString()});

@@ -15,6 +15,7 @@ test('every prepared attachment has a download, including selections below the P
 test('downloads require current consent and ready files, but do not require native sharing to fail first', () => {
   assert.match(component, /\{accepted && pendingShare\.key === consentKey && !isPreparing && preparation\.status === 'ready' && downloadFiles\.length > 0 && <div/);
   assert.match(component, /href=\{pendingShare\.target === 'email' \? emailHref : whatsappHref\}/);
+  assert.match(component, /availabilityUrl \? <button[\s\S]*?if \(!await checkAvailability\(\)\) return;\s*if \(pendingShare\.target === 'email'\) window\.location\.assign\(emailHref\)/);
   assert.match(component, /Downloaded files are not attached automatically/);
   assert.match(component, /navigator\.canShare\(shareData\)/);
   assert.match(component, /await navigator\.share\(shareData\)/);

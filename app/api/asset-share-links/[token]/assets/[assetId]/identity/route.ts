@@ -17,16 +17,17 @@ type IdentityPatch = Partial<Record<TextField,string>> & {yearModel?:number|null
 
 type Scope = OwnershipField|'updateAsset'|'assetIdentity'|'yearModel'|'serialNumber';
 
-function identity(asset: AssetRegisterItem, scope: Scope, allowIdentitySerial:boolean) {
+function identity(asset: AssetRegisterItem, scope: Scope, allowIdentitySerial:boolean, permitted:{registeredOwner:boolean;engineNumber:boolean}) {
   const rules = assetFieldRules(asset.kind, asset.specsJson);
   const editIdentity = scope==='updateAsset' || scope==='assetIdentity';
   const editYear = scope==='updateAsset' || scope==='yearModel';
+  const ownership = assetOwnership(asset);
   const record = {
     ...(scope!=='yearModel' && {kind:asset.kind, family:asset.equipmentFamilyLabel}),
     fields: {
-      ...(scope==='registeredOwner' && {registeredOwner:assetOwnership(asset).registeredOwner}),
-      ...(scope==='engineNumber' && {engineNumber:assetOwnership(asset).engineNumber}),
-      ...(editIdentity && {title:asset.title,...assetOwnership(asset)}),
+      ...((scope==='registeredOwner' || editIdentity) && permitted.registeredOwner && {registeredOwner:ownership.registeredOwner}),
+      ...((scope==='engineNumber' || editIdentity) && permitted.engineNumber && ownership.engineNumber!==undefined && {engineNumber:ownership.engineNumber}),
+      ...(editIdentity && {title:asset.title}),
       ...(rules.serial && ((editIdentity && allowIdentitySerial) || scope==='serialNumber') && {serialNumber:asset.serialNumber}),
       ...(rules.serial && editIdentity && {brand:asset.brandName, model:asset.modelName}),
       ...(rules.year && editYear && {yearModel:String(asset.yearModel ?? '')}),
@@ -45,7 +46,15 @@ async function handle(request: NextRequest, {params}: Context) {
     const grant=new URL(request.url).searchParams.get('grant') ?? '';
     const scope = ownership ? await registerShareAccess(params.token,params.assetId,grant,true)
       : await specialistIdentityAccess(params.token, params.assetId, editor);
-    if (ownership && (!grant || ownershipGrant(scope.audience,editor,[grant])!==grant))
+    const selection=scope.lead?.details?.permissionSelection;
+    const canEdit=(key:string)=>!selection || (selection.view.includes(key) && selection.update.includes(key));
+    const licence=scope.audience==='Licence renewal partner';
+    const permitted={
+      registeredOwner:canEdit(licence ? 'ownership' : 'identity'),
+      engineNumber:canEdit(licence ? 'registration' : 'identity'),
+    };
+    const identityGrant=selection && grant==='serialNumber' && ['Insurer','Accountant'].includes(scope.audience);
+    if (ownership ? (!permitted[editor] || !grant || (!identityGrant && ownershipGrant(scope.audience,editor,[grant])!==grant)) : !canEdit('identity'))
       throw new ExternalLeadAccessError('Permission required.',403);
     const serialScope=scope.audience==='Financier' && editor==='assetIdentity' && new URL(request.url).searchParams.get('serial')==='1'
       ? await specialistIdentityAccess(params.token,params.assetId,'serialNumber') : null;
@@ -58,7 +67,7 @@ async function handle(request: NextRequest, {params}: Context) {
       if (!asset) throw new ExternalLeadAccessError('Asset unavailable.',404);
       await scope.lock(client);
       if (serialScope) await serialScope.lock(client);
-      const current = identity(asset,editor,allowIdentitySerial);
+      const current = identity(asset,editor,allowIdentitySerial,permitted);
       if (editor==='engineNumber' && current.fields.engineNumber===undefined)
         throw new ExternalLeadAccessError('Engine number does not apply to this asset.',403);
       if (!body) return businessJson(current);
@@ -95,7 +104,7 @@ async function handle(request: NextRequest, {params}: Context) {
       const actorName = scope.user.name || scope.user.email;
       await setAssetHistoryActor(client,scope.user.id,actorName,'Shared link');
       const saved = await updateSharedAssetDetails(client,scope.owner,params.assetId,patch);
-      const updated = identity(saved.item,editor,allowIdentitySerial);
+      const updated = identity(saved.item,editor,allowIdentitySerial,permitted);
       const id = randomUUID();
       const keys = Object.keys(patch) as (keyof IdentityPatch)[];
       await recordSharedAssetActivity(client,{id,ownerId:scope.owner,assetId:params.assetId,actorId:scope.user.id,actorName,action:'Asset details updated',

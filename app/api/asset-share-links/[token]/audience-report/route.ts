@@ -23,13 +23,17 @@ export async function POST(request:NextRequest,{params}:{params:{token:string}})
   if([...selected].some(id=>typeof id!=='string'||!ids.includes(id)))return new Response(null,{status:403});
   const report=await buildAudienceReport(lead.ownerId,ids.filter(id=>selected.has(id)),audience,body.date,{...lead.details,disposed:lead.disposed,token:params.token,actorId:user?.id,sharedValues:lead.share.assets});
   if(body.format && body.summary && JSON.stringify(report.summary)!==JSON.stringify(body.expectedSummary))return NextResponse.json({error:'The summary changed. Refresh it before downloading.'},{status:409});
-  if (body.format) {
-    const file=await audienceExport({...report, businessName:report.businessName || lead.share.senderName || lead.details?.replyName},body.format,body.summary===true,'', new URL('/api/asset-share-links/'+encodeURIComponent(params.token)+'/assets/',request.headers.get('origin')!).href);
+  const file=body.format
+    ? await audienceExport({...report, businessName:report.businessName || lead.share.senderName || lead.details?.replyName},body.format,body.summary===true,'', new URL('/api/asset-share-links/'+encodeURIComponent(params.token)+'/assets/',request.headers.get('origin')!).href)
+    : null;
+  // A narrower permission choice may be saved while the summary or file is built.
+  if (file || lead.details?.permissionSelection) {
     const current=await readLeadPage(params.token);
-    if(!current?.details?.downloadReports || JSON.stringify(current.details)!==JSON.stringify(lead.details) || JSON.stringify(current.share.assets)!==JSON.stringify(lead.share.assets) || current.details.audience!==audience || [...selected].some(id=>!current.share.assets.some(asset=>asset.assetId===id)))return new Response(null,{status:403});
+    if(!current?.details || (file && !current.details.downloadReports) || current.ownerId!==lead.ownerId ||
+       JSON.stringify(current.details)!==JSON.stringify(lead.details) || JSON.stringify(current.share.assets)!==JSON.stringify(lead.share.assets))
+      return new Response(null,{status:403});
     const viewer=await externalLeadAccess(current);
     if ((checkRecipientType && unsharedBusinessDetails(viewer.recipientProfile,audience)) || !['active','owner','read-only'].includes(viewer.access))return new Response(null,{status:403});
-    return file;
   }
-  return NextResponse.json({audience,date:report.date,summary:report.summary},{headers:{'Cache-Control':'private, no-store'}});
+  return file ?? NextResponse.json({audience,date:report.date,summary:report.summary},{headers:{'Cache-Control':'private, no-store'}});
 }

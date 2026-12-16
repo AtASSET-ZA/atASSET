@@ -6,7 +6,7 @@ import type { AssetOption } from '../../app/my-invoices/my-invoices-client';
 import LeadActionDialog from './LeadActionDialog';
 import styles from './SharedAssetContributionDialog.module.css';
 const OwnerCostWizard = dynamic(()=>import('../../app/my-invoices/my-invoices-client'),{ssr:false});
-export default function SharedOwnerCostDialog({endpoint,assetTitle,onClose,onSaved}:{endpoint:string;assetTitle:string;onClose:()=>void;onSaved?:()=>void}) {
+export default function SharedOwnerCostDialog({endpoint,assetTitle,onClose,onSaved,canUploadDocuments}:{canUploadDocuments?:boolean;endpoint:string;assetTitle:string;onClose:()=>void;onSaved?:()=>void}) {
   const router=useRouter();
   const [asset,setAsset]=useState<AssetOption|null>(null);
   const [error,setError]=useState('');
@@ -21,7 +21,7 @@ export default function SharedOwnerCostDialog({endpoint,assetTitle,onClose,onSav
   }
   function saved(text:string){setMessage(text);router.refresh();onSaved?.();}
   if(!asset||message)return <LeadActionDialog title="Add asset cost" assetTitle={assetTitle} onClose={onClose}><div className={styles.success}>{error?<p role="alert">{error}</p>:message?<><p role="status">{message}</p><button type="button" onClick={onClose}>Done</button></>:<p role="status">Loading cost options…</p>}</div></LeadActionDialog>;
-  return <Suspense fallback={null}><OwnerCostWizard initialAssetId={asset.id} initialOpenAdd sharedFlow={{asset,allowanceEndpoint:`${endpoint}/allowance`,onClose,onSaved:saved,
+  return <Suspense fallback={null}><OwnerCostWizard initialAssetId={asset.id} initialOpenAdd sharedFlow={{asset,canUploadDocuments,allowanceEndpoint:`${endpoint}/allowance`,onClose,onSaved:saved,
     save:async(draft,file)=>{const form=new FormData();form.set('draft',JSON.stringify(draft));if(file)form.set('file',file);await send(endpoint,form);},
     capture:async(file,note,category)=>{const form=new FormData();form.set('file',file);form.set('note',note);form.set('costCategory',category);return (await send(`${endpoint}/capture`,form)).request;},
   }}/></Suspense>;

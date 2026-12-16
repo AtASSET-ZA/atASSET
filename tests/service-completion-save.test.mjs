@@ -11,7 +11,8 @@ test('service completion can be saved when an asset has no captured usage', () =
     modal,
     /final \$\{unit\} reading for this usage-based maintenance/,
   );
-  assert.match(modal, /Current \$\{unit\} \(optional\)/);
+  assert.match(modal, /requiresUsageReading = canUpdateUsage && !standalone && !isSeparateCompletion && record.triggerType === 'usage'/);
+  assert.match(modal, /canUpdateUsage && <label[^>]*>\s*<span>Usage at completion <small>\(\{requiresUsageReading \? 'required' : 'optional'\}\)/);
   assert.doesNotMatch(
     maintenance,
     /throw new Error\('COMPLETION_USAGE_REQUIRED'\)/,

@@ -1,3 +1,4 @@
+import {canView} from '../../../lib/asset-permissions';
 import {createHash} from 'node:crypto';
 import {NextRequest, NextResponse} from 'next/server';
 import {readLeadPage} from '../../../lib/guest-leads';
@@ -52,7 +53,7 @@ async function loadGroup(key:string, members:Member[], date:string, audience:Gro
           } else reportedFacilities.add(facility.id);
         }
       }
-      byId.set(id,{row,photos:selected.get(id)!.photoUrls});
+      byId.set(id,{row,photos:canView(lead.details?.permissionSelection,'photos') ? selected.get(id)!.photoUrls : []});
     });
   }
   if (!name) {

@@ -1,11 +1,12 @@
 'use client';
 
+import {editorQuestionVisible} from '../lib/paperwork-permissions';
 import { useEffect, useState } from 'react';
 import {paperworkPlaceholder} from './paperwork-input-copy';
 import {insuranceChangeIssue} from '../lib/insurance-validation';
 import {insurancePolicyKey} from '../lib/insurance-policy-key';
 import {insuranceGroupScope} from '../lib/insurance-group-scope';
-import { depreciationMethods, bookFields, paperworkFields, visibleQuestion, includeInsurancePremiumPeriods, validateAnswers, validateDepreciationDates, validateLicenceDates, type Answers, type PaperworkSection, type PaperworkField } from '../lib/register-paperwork';
+import { depreciationMethods, bookFields, paperworkFields, includeInsurancePremiumPeriods, validateAnswers, validateDepreciationDates, validateLicenceDates, type Answers, type PaperworkSection, type PaperworkField } from '../lib/register-paperwork';
 import type { RegisterAsset } from '../app/asset-register/asset-register-client';
 import {RecordedVatBasis} from './asset-register/AssetVatPicker';
 import AssetNetAmountField from './asset-register/AssetNetAmountField';
@@ -103,7 +104,7 @@ export function usePaperworkRecord(endpoint: string | undefined, section: Paperw
     if (conflicts.length) throw Error('Review the conflicting edits before saving.');
 
     const updates = Object.fromEntries(Object.entries({ ...changes, ...overrides })
-      .filter(([key]) => !includeField || includeField(key)));
+      .filter(([key]) => (!includeField || includeField(key)) && (!record.allowedFields || record.allowedFields.includes(key))));
     const next = { ...baseline, ...updates };
     if (section === 'insurance' && next.insuranceStatus === 'Insured' && next.listing === 'Under a group' && next.groupLimit && !next.group?.trim() &&
         (Object.hasOwn(updates, 'groupLimit') || Object.hasOwn(updates, 'group'))) {
@@ -111,7 +112,7 @@ export function usePaperworkRecord(endpoint: string | undefined, section: Paperw
     }
     for (const field of [...paperworkFields[section].flat(), ...(section==='accounting' ? bookFields : [])]) {
       if (section==='insurance' && field.key==='groupLimit' && updates.groupLimit==='' && next.listing==='Under a group') continue;
-      if (!visibleQuestion(field,next,ownerNotes) || section==='finance' && field.key.startsWith('security') && next.pledged!=='Yes' && !record.answers.released) delete updates[field.key];
+      if (!editorQuestionVisible(section,field,next,record.allowedFields,ownerNotes) || section==='finance' && field.key.startsWith('security') && next.pledged!=='Yes' && !record.answers.released) delete updates[field.key];
     }
     const updateAssetSite = saveSiteToAsset && (!includeField || includeField('usualLocation')) && section==='insurance' && next.insuranceStatus==='Insured' && Boolean(edits.usualLocation);
     if (updateAssetSite) updates.usualLocation=edits.usualLocation;
@@ -125,7 +126,7 @@ export function usePaperworkRecord(endpoint: string | undefined, section: Paperw
     }
     if (section === 'accounting' && bookFields.some(({ key }) => key in updates)) {
       for (const field of bookFields) {
-        if ((!record.allowedFields || record.allowedFields.includes(field.key)) && visibleQuestion(field,next)) updates[field.key] = next[field.key] ?? '';
+        if (editorQuestionVisible(section,field,next,record.allowedFields)) updates[field.key] = next[field.key] ?? '';
       }
     }
     setError('');

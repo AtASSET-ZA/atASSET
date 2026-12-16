@@ -155,6 +155,9 @@ export default function Validation(){
    await page.waitForSelector('[data-access-start]',{visible:true});
    const settingsWidth=await dialogWidth();
    await click(label);
+   await page.waitForSelector('[data-share-permissions]',{visible:true});
+   assert.ok(Math.abs(settingsWidth-await dialogWidth())<1,'Permissions and access dialogs have the same width');
+   await click('Continue');
    await page.waitForSelector('[data-link-password-choices]',{visible:true});
    assert.ok(Math.abs(settingsWidth-await dialogWidth())<1,'Password and access dialogs have the same width');
   };
@@ -173,7 +176,9 @@ export default function Validation(){
   await page.type(passwordInput,'short');
   assert.equal(await page.$eval(saveButton,button=>button.disabled),true,'A short password cannot be saved');
   await click('Back');
-  await click('Allow updating');
+  await page.waitForSelector('[data-share-permissions]');
+  await click('Back');
+  await chooseAccess('Allow updating');
   assert.equal(await page.$eval(passwordInput,input=>input.value),'short','Next restores the password draft');
   await page.type(passwordInput,'-fixture');
   await save();
@@ -353,6 +358,9 @@ export default function Validation(){
    assert.ok(!(await page.evaluate(()=>document.body.textContent)).includes('Invitations & history'));
    const invitationRequests=requests.filter(r=>r.path.startsWith('/api/business-network/')).length;
    await page.click('button[aria-haspopup="dialog"]:has(span)');await page.waitForSelector('[data-asset-link-dialog]');await click('View only');
+   await page.waitForSelector('[data-share-permissions]');
+   await click('Continue');
+   await page.waitForSelector('[data-link-password-choices]');
    await click('Continue');
    await page.waitForSelector('dialog[open] [data-share-consent]',{visible:true});
    assert.equal(await page.$eval('dialog [data-share-consent]',e=>e.checked),false,'Each invitation requires acknowledgement');
@@ -377,6 +385,9 @@ export default function Validation(){
    assert.ok(await page.$eval('[data-asset-access-mode]',el=>el.scrollWidth<=el.clientWidth+1),'Access choices fit the viewport');
    await page.screenshot({path:path.join(output,`asset-access-${width}.png`),fullPage:true});
    await click('Allow updating');
+   await page.waitForSelector('[data-share-permissions]');
+   await click('Continue');
+   await page.waitForSelector('[data-link-password-choices]');
    await click('Continue');
    await page.waitForSelector('dialog[open] [data-share-consent]',{visible:true});
    assert.equal(await page.$('dialog input[type=email]'),null);
@@ -390,6 +401,9 @@ export default function Validation(){
 
    assert.equal(await page.evaluate(()=>document.activeElement?.getAttribute('aria-haspopup')),'dialog','Focus returns to the directory trigger');
    await page.click('button[aria-haspopup="dialog"]:has(span)');await page.waitForSelector('[data-asset-link-dialog]');await click('View only');
+   await page.waitForSelector('[data-share-permissions]');
+   await click('Continue');
+   await page.waitForSelector('[data-link-password-choices]');
    await click('Continue');
    await page.waitForSelector('dialog[open] [data-share-consent]',{visible:true});
    assert.equal(await page.$eval('dialog [data-share-consent]',e=>e.checked),false,'Each invitation requires acknowledgement');

@@ -122,10 +122,47 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.waitForSelector('button[aria-label="View only"]');
  assert.match(await page.$eval('[data-asset-link-dialog]',el=>el.textContent),/2023 Toyota Hilux/);
  await page.click('button[aria-label="View only"]');
+ const matrix='[data-share-permissions]';
+ await page.waitForSelector('[data-share-permissions="view-only"]');
+ assert.equal(await page.$$eval(matrix+' tbody input',nodes=>nodes.length),8);
+ assert.equal(await page.$(matrix+' [data-column=update]'),null);
+ const checked=column=>page.$$eval(matrix+' [data-column='+column+'] input:checked',nodes=>nodes.map(node=>node.closest('tr').dataset.permission));
+ assert.equal((await checked('view')).length,7);
+ await page.click('[data-permission="premiums"] input');
+ await page.screenshot({path:'/tmp/asset-link-insurance-view.png'});
+ await click('Continue');
  await page.waitForSelector('[data-link-password-choices]');
+ await click('Back');
+ await page.waitForSelector(matrix);
+ assert.equal((await checked('view')).includes('premiums'),false,'Back retains the owner’s selection');
  await click('Back');
  await page.waitForSelector('button[aria-label="Allow updating"]');
  await page.click('button[aria-label="Allow updating"]');
+ await page.waitForSelector('[data-share-permissions="allow-updating"]');
+ assert.equal(await page.$$eval(matrix+' tbody input',nodes=>nodes.length),16);
+ assert.deepEqual(await checked('update'),[]);
+ await page.click('[data-permission="claims"] [data-column=update] input');
+ assert.ok((await checked('view')).includes('claims'),'Updating also grants view access');
+ await page.click('[data-permission="claims"] [data-column=view] input');
+ assert.deepEqual(await checked('update'),[],'Removing view access removes update access');
+ await page.click('[aria-label="Select all update permissions"]');
+ assert.equal((await checked('view')).length,8);
+ assert.equal((await checked('update')).length,8);
+ await page.click('[aria-label="Clear all view permissions"]');
+ assert.deepEqual(await checked('view'),[]);
+ assert.deepEqual(await checked('update'),[]);
+ await page.click('[aria-label="Select all view permissions"]');
+ await page.click('[data-permission="claims"] [data-column=view] input');
+ for(const key of ['policy','insured','premiums','documents']){
+  await page.click('[data-permission="'+key+'"] [data-column=update] input');
+ }
+ await page.screenshot({path:'/tmp/asset-link-insurance-update.png'});
+ await page.setViewport({width:390,height:740});
+ assert.ok(await page.$eval(matrix,el=>el.scrollWidth<=el.clientWidth+1),'Permission columns fit a phone');
+ assert.ok(await page.$eval('[data-access-actions] button:last-child',el=>el.getBoundingClientRect().bottom<=innerHeight),'Continue stays within reach');
+ await page.screenshot({path:'/tmp/asset-link-insurance-mobile.png'});
+ await page.setViewport({width:1440,height:900});
+ await click('Continue');
  await page.waitForSelector('[data-link-password-choices]');
  await click('No password');
  await click('Continue');
@@ -140,11 +177,16 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
   window.previousFetch=window.fetch;
   window.fetch=async(url,options)=>{
    const body=JSON.parse(options.body);
+   if(url==='/api/asset-share-links/licence-documents') return Response.json({documents:[
+     {id:'policy-file',assetId:'tractor',assetTitle:'Tractor',title:'Current schedule'}
+   ]});
    window.savedLink={url,method:options.method,body};
    return Response.json({permissions:{suggestValue:body.assetLinkAccess==='allow-updating'},protected:body.password!==''});
   };
   window.renderLinkSettings=key=>window.fixtureRoot.render(React.createElement(require('components/asset-register/ShareLinkSettings').default,{
-    key,token:'a'.repeat(43),subject:'2022 New Holland TT4.90 4WD Openstation',initialProtected:true,
+    key,token:'a'.repeat(43),audience:'Insurer',assetIds:['tractor'],
+    legacyAccess:key==='legacy' ? 'allow-updating' : undefined,initialDocuments:[key==='legacy' ? 'old-file' : 'policy-file'],
+    initialSelection:{view:['policy','insured','documents'],update:['policy']},subject:'2022 New Holland TT4.90 4WD Openstation',initialProtected:true,
     onClose:()=>{},onSaved:(permissions,protectedLink)=>{window.savedPermissions={...permissions,protectedLink};}
   }));
  });
@@ -153,6 +195,21 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
   const button='button[aria-label="'+label+'"]';
   await page.waitForSelector(button);
   await page.click(button);
+  await page.waitForSelector(matrix);
+  assert.deepEqual(await checked('view'),['policy','insured','documents']);
+  const selectedFile='[data-asset-link-dialog] details input';
+  await page.waitForSelector(selectedFile);
+  assert.ok(await page.$eval(selectedFile,input=>input.checked),'Existing files stay selected');
+  await page.click('[data-permission="documents"] [data-column=view] input');
+  assert.equal(await page.$(selectedFile),null,'Hidden documents have no file picker');
+  if(access==='allow-updating'){
+   await page.click('[data-permission="documents"] [data-column=view] input');
+   await page.waitForSelector(selectedFile);
+   assert.equal(await page.$eval(selectedFile,input=>input.checked),false,'Removing access clears file selections');
+   await page.click('[data-asset-link-dialog] details summary');
+   await page.click(selectedFile);
+  }
+  await click('Continue');
   await page.waitForSelector('[data-link-password-choices]');
   await page.setViewport({width:1440,height:650});
   const box=await page.$eval('[data-asset-link-dialog]',el=>el.getBoundingClientRect().toJSON());
@@ -163,9 +220,23 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
   await page.waitForFunction(()=>window.savedPermissions);
   const [request,result]=await page.evaluate(()=>[window.savedLink,window.savedPermissions]);
   const keep=password==='Keep current password';
-  assert.deepEqual(request,{url:'/api/asset-share-links/history',method:'PATCH',body:{token:'a'.repeat(43),assetLinkAccess:access,...(keep?{}:{password:''})}});
+  assert.deepEqual(request,{url:'/api/asset-share-links/history',method:'PATCH',body:{
+   token:'a'.repeat(43),assetLinkAccess:access,documentIds:keep?['policy-file']:[],
+   permissionSelection:{view:keep?['policy','insured','documents']:['policy','insured'],update:keep?['policy']:[]},
+   ...(keep?{}:{password:''})
+  }});
   assert.deepEqual(result,{suggestValue:access==='allow-updating',protectedLink:keep});
  }
+ // A password-only change keeps legacy access even if a previously shared file has since disappeared.
+ await page.evaluate(()=>{window.savedPermissions=null;window.renderLinkSettings('legacy');});
+ await page.waitForSelector('button[aria-label="Allow updating"]');
+ await page.click('button[aria-label="Allow updating"]');
+ await page.waitForSelector('[data-asset-link-dialog] details input');
+ await click('Continue');
+ await click('Remove password');
+ await click('Save changes');
+ await page.waitForFunction(()=>window.savedPermissions);
+ assert.deepEqual(await page.evaluate(()=>window.savedLink.body),{token:'a'.repeat(43),assetLinkAccess:'allow-updating',preserveAccess:true,password:''});
  await page.setViewport({width:1440,height:900});
  await page.evaluate(()=>{window.fetch=window.previousFetch;});
  // Owner map uses the same editor, with its real owner wrapper classes.

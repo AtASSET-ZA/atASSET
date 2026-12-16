@@ -40,6 +40,7 @@ test('SQL reuses live links, enforces owner scope, revocation and asset lifecycl
   let title = 'Original tractor';
   const db = { query: (sql, params) => params ? pg.query(sql, params) : pg.exec(sql) };
   const mod = load('lib/asset-share-links.ts', {
+    './asset-permissions':require('./helpers/load-ts.cjs')('lib/asset-permissions.ts'),
     './shared-market-assessment':{sharedMarketAssessments:async(owner,assets,shared)=>shared?Object.fromEntries(assets.map(asset=>[asset.id,{priceExVat:50000,assessedAt:'2026-10-22T10:00:00Z',needsReview:false}])):{}},
     './asset-groups':{getAssetGroupById:async()=>({id:'30000000-0000-4000-8000-000000000001',name:'Tractor fleet',members:[{assetId:A}]})},
     './db': { getDb: () => db }, './asset-share-snapshot': snapshot,
@@ -64,6 +65,24 @@ test('SQL reuses live links, enforces owner scope, revocation and asset lifecycl
     await pg.exec('ALTER TABLE asset_share_links ADD COLUMN IF NOT EXISTS lead_details jsonb');
     await pg.query('UPDATE asset_share_links SET lead_details=$1 WHERE token=$2',[{audience:'Financier',includeFinanceFigures:false},first.token]);
     const finance=(await mod.readPublicAssetShare(first.token)).assets[0];
+    for (const audience of ['Financier','Accountant','Insurer','Dealer','Licence renewal partner']) {
+      const restricted={audience,permissionSelection:{view:[],update:[]},includeInsuranceAssetValue:true};
+      await pg.query('UPDATE asset_share_links SET lead_details=$1,include_photos=true WHERE token=$2',[restricted,first.token]);
+      const basic=await mod.readPublicAssetShare(first.token);
+      assert.equal(basic.includesPhotos,false);
+      const preview=basic.assets[0];
+      assert.equal(preview.title,finance.title);
+      assert.equal(preview.valueExVat,null);
+      assert.equal(preview.replacementPriceExVat,null);
+      assert.equal(preview.serialNumber,'');
+      assert.equal(preview.condition,'');
+      assert.equal(preview.usage,'');
+      assert.equal(preview.mapped,undefined);
+      assert.equal(preview.financeStatus,undefined);
+      assert.equal(preview.marketAssessment,undefined);
+      assert.deepEqual(preview.photoUrls,[]);
+    }
+    await pg.query('UPDATE asset_share_links SET lead_details=$1,include_photos=false WHERE token=$2',[{audience:'Financier',includeFinanceFigures:false},first.token]);
     assert.equal(finance.valueExVat,asset.value);assert.equal(finance.replacementPriceExVat,asset.replacementPriceExVat);
     await pg.query('UPDATE asset_share_links SET display_options=$1 WHERE token=$2',[{replacementPrice:false},first.token]);
     assert.equal((await mod.readPublicAssetShare(first.token)).assets[0].replacementPriceExVat,null);

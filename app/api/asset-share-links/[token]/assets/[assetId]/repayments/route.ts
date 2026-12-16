@@ -1,3 +1,5 @@
+import {canUpdate} from '../../../../../../../lib/asset-permissions';
+import {sharedRepaymentFields} from '../../../../../../../lib/paperwork-permissions';
 import type {NextRequest} from 'next/server';
 import {businessBody,businessJson,requireBusinessOrigin} from '../../../../../../../lib/business-network-api';
 import {registerShareAccess} from '../../../../../../../lib/register-share-access';
@@ -24,17 +26,19 @@ async function handle(request:NextRequest,{params}:{params:{token:string;assetId
   try {
     const writing=request.method==='PUT';
     if (writing) requireBusinessOrigin(request);
-    const scope=await registerShareAccess(params.token,params.assetId,'agreementTerms');
-    if (scope.audience!=='Financier' || scope.lead.details?.includeFinanceFigures===false)
+    const scope=await registerShareAccess(params.token,params.assetId,'agreementTerms',true);
+    const selection=scope.lead.details?.permissionSelection;
+    if (!canUpdate(selection,'agreement') || scope.audience!=='Financier' || scope.lead.details?.includeFinanceFigures===false)
       throw new ExternalLeadAccessError('Repayment figures were not shared.',403);
-    const access={actor:scope.user.id,lock:scope.lock};
-    if (!writing) return businessJson(await readSharedRepayments(scope.owner,params.assetId,access));
+    const access={actor:scope.user.id,lock:scope.lock,selection};
+    if (!writing) return businessJson(sharedRepaymentFields(await readSharedRepayments(scope.owner,params.assetId,access),selection));
     const body=await businessBody(request,32768);
     const action=sharedAction(body.action);
     if (typeof body.version!=='string' || !action)
       return businessJson({error:'Choose a repayment action.'},400);
     if (action.kind!=='editSchedule') {
-      const statement=await registerShareAccess(params.token,params.assetId,'statement');
+      if (!canUpdate(selection,'balance')) throw new ExternalLeadAccessError('Balance updates were not shared.',403);
+      const statement=await registerShareAccess(params.token,params.assetId,'statement',true);
       access.lock=async db=>{await scope.lock(db);await statement.lock(db);};
     }
     await saveRepayment(scope.owner,params.assetId,body.version,action,access);

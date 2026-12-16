@@ -52,7 +52,8 @@ export async function sharedAssetWork(request: NextRequest, target: Contribution
         const scope = historyScope || (action === 'maintenance' || action === 'checklist' ? maintenance : scopes.find(Boolean) || maintenance || locationScope || Object.values(extras).find(Boolean));
         if (!scope)
             throw new ExternalLeadAccessError('The owner has not enabled this action.', 403);
-        const audience = 'token' in target ? (await readLeadPage(target.token))?.details?.audience : undefined;
+        const lead = 'token' in target ? await readLeadPage(target.token) : null;
+        const audience = lead?.details?.audience;
         const showPaperwork=Boolean(detailsScope) && audience!=='Dealer';
         const asset = await getAssetRegisterItemById(scope.ownerId, scope.assetId);
         if (!asset)
@@ -84,7 +85,12 @@ export async function sharedAssetWork(request: NextRequest, target: Contribution
                 catch (error) { if (!(error instanceof ExternalLeadAccessError)) throw error; }
             }
             const usage = resolveAssetUsage(asset);
-            return businessJson({ asset: { ...mapMyInvoiceAssetOption(asset), usageMetric: usage.metric === 'not_applicable' ? 'none' : usage.metric, usageReading: action === 'maintenance' && usage.estimated ? Number((asset.specsJson?.trackingUsage as {baselineValue?:number}|undefined)?.baselineValue ?? 0) : usage.value, usageEstimated: usage.estimated === true, lastConfirmedUsage: (asset.specsJson?.trackingUsage as {baselineValue?:number}|undefined)?.baselineValue ?? null, conditionApplicable:assetFieldRules(asset.kind,asset.specsJson).condition, condition: asset.kind === 'stock' ? String(asset.specsJson?.stockCondition ?? '') : asset.condition || '', title:asset.title, serialNumber:asset.serialNumber, brand:asset.brandName, model:asset.modelName, note:detailsScope?asset.note:'', replacementPriceExVat:asset.replacementPriceExVat, currentValue:asset.selectedValueExVat, manual:asset.selectedMethod==='manual',revision:asset.updatedAtIso, insuredValue:showPaperwork?asset.insuredValueExVat:null, photos:asset.photos, maintenanceIdentity: maintenanceIdentity(asset) }, permissions: {...Object.fromEntries(fields.map((f, i) => [f, Boolean(scopes[i])])), updateDetails: Boolean(detailsScope), addPhotos: Boolean(extras.addPhotos), serialNumber:Boolean(extras.serialNumber), replacementPrice:Boolean(extras.replacementPrice), addDocuments:canAddDocuments, suggestValue:Boolean(extras.suggestValue), owner:scope.user.id===scope.ownerId} });
+            const fieldsForAsset={ ...mapMyInvoiceAssetOption(asset), usageMetric: usage.metric === 'not_applicable' ? 'none' : usage.metric, usageReading: action === 'maintenance' && usage.estimated ? Number((asset.specsJson?.trackingUsage as {baselineValue?:number}|undefined)?.baselineValue ?? 0) : usage.value, usageEstimated: usage.estimated === true, lastConfirmedUsage: (asset.specsJson?.trackingUsage as {baselineValue?:number}|undefined)?.baselineValue ?? null, conditionApplicable:assetFieldRules(asset.kind,asset.specsJson).condition, condition: asset.kind === 'stock' ? String(asset.specsJson?.stockCondition ?? '') : asset.condition || '', title:asset.title, serialNumber:asset.serialNumber, brand:asset.brandName, model:asset.modelName, note:detailsScope?asset.note:'', replacementPriceExVat:asset.replacementPriceExVat, currentValue:asset.selectedValueExVat, manual:asset.selectedMethod==='manual',revision:asset.updatedAtIso, insuredValue:showPaperwork?asset.insuredValueExVat:null, photos:asset.photos, maintenanceIdentity: maintenanceIdentity(asset) };
+            const selection=scope.permissionSelection;
+            const shared=selection ? (await import('./shared-operational-fields')).scopedOperationalFields(fieldsForAsset,selection) : fieldsForAsset;
+            if (selection) shared.photos=selection.view.includes('photos') ? lead?.share.assets.find(item=>item.assetId===scope.assetId)?.photoUrls ?? [] : [];
+            if (action==='maintenance' && selection && !selection.update.includes('usage')) shared.usageMetric='none';
+            return businessJson({ asset:shared, permissions: {...Object.fromEntries(fields.map((f, i) => [f, Boolean(scopes[i])])), updateDetails: Boolean(detailsScope), addPhotos: Boolean(extras.addPhotos), serialNumber:Boolean(extras.serialNumber), replacementPrice:Boolean(extras.replacementPrice), addDocuments:canAddDocuments, suggestValue:Boolean(extras.suggestValue), owner:scope.user.id===scope.ownerId} });
         }
         await limitBusinessAction(`shared-work:${scope.user.id}`, 30);
         const body = await businessBody(request), id = String(body.requestId || body.clientEventId || '');
@@ -101,6 +107,8 @@ export async function sharedAssetWork(request: NextRequest, target: Contribution
                 throw new Error('Enter a valid completion date that is not in the future.');
             if (body.completedUsage != null && (typeof body.completedUsage !== 'number' || !Number.isFinite(body.completedUsage) || body.completedUsage < 0))
                 throw new Error('Enter a valid usage reading.');
+            if (body.completedUsage != null && scope.permissionSelection && !scope.permissionSelection.update.includes('usage'))
+                throw new ExternalLeadAccessError('Usage update permission required.',403);
             const record = await recordStandaloneAssetMaintenanceCompletion(scope.ownerId, { assetId: scope.assetId, maintenanceType: body.maintenanceType, completedAt: date, completedUsage: body.completedUsage, completedNotes: body.completedNotes, completedBy: body.completedBy, maintenanceWork: body.maintenanceWork, sourceScanEventId: id }, { before: async (client) => {
                     await scope.lock(client);
                     const owned = await client.query('SELECT id FROM asset_register_items WHERE id=$1::uuid AND user_id=$2 FOR SHARE', [scope.assetId, scope.ownerId]);
@@ -114,7 +122,8 @@ export async function sharedAssetWork(request: NextRequest, target: Contribution
                     if (event && (event.owner_id !== scope.ownerId || event.asset_id !== scope.assetId || event.actor_id !== scope.user.id || event.action !== 'Maintenance completed'))
                         throw new Error('Invalid save identifier.');
                 }, after: async (client, record) => { await recordSharedAssetActivity(client, { ...base, action: 'Maintenance completed', after: { recordId: record.id, title: record.title, date } }); await recordSharingUsage({ accountId: scope.user.id, actorId: scope.user.id, assetId: scope.assetId, token: scope.token, metric: 'contribution', eventKey: `maintenance:${record.id}` }, client); } });
-            return businessJson({ ok: true, record });
+            return businessJson({ ok: true, record:scope.permissionSelection
+                ? (await import('./shared-operational-fields')).scopedMaintenanceRecord(record,scope.permissionSelection) : record });
         }
         if (action !== 'details')
             throw new Error('Invalid action.');

@@ -8,7 +8,9 @@ export default function SharedStatementDialog({endpoint,title,vatIncluded,onClos
   endpoint:string; title:string; vatIncluded:boolean; onClose:()=>void; onSaved:()=>void;
 }) {
   const record=usePaperworkRecord(endpoint+'/role-paperwork?action=statement','finance',true);
-  if (!record.loaded || record.saved.financeStatus!=='Financed' || record.saved.sharedFacility==='Yes') {
+  const applicable=record.saved.financeStatus ? record.saved.financeStatus==='Financed' && record.saved.sharedFacility!=='Yes'
+    : record.allowedFields?.includes('financeCurrentOutstandingExVat');
+  if (!record.loaded || !applicable) {
     return createPortal(<LeadActionDialog title="Statement balance" assetTitle={title} onClose={onClose}>
       <p>{record.error || (record.loaded ? 'An individual financed asset is required.' : 'Loading statement…')}</p>
     </LeadActionDialog>,document.body);

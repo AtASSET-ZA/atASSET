@@ -54,6 +54,29 @@ test('recipient register retains messages while grants, activity and read receip
     const visits=fs.readFileSync('database/migrations/192-share-opening-events.sql','utf8');
     await pg.exec(visits);await pg.exec(visits);
     const history=load('lib/share-history-messages.ts',{...mocks,'./received-grants':grants});
+    await t.test('one register respects different selections on each invitation, including the inbox and scheduled updates',async()=>{
+      await query('BEGIN');
+      try {
+        const grant=(token,id,view)=>invite(token,new Date(),[id],'',{audience:'Dealer',
+          permissionSelection:{view,update:[]},permissions:{maintenanceReports:true}});
+        await grant('limited',tractor,['photos']);
+        await grant('shared',trailer,['identity','maintenance']);
+        await query(`INSERT INTO asset_maintenance_records(id,user_id,asset_register_item_id,status,title,due_date,created_at) VALUES
+          ($1,'owner',$2,'upcoming','Hidden service','2026-02-01',now()),($3,'owner',$4,'upcoming','Visible service','2026-02-01',now())`,
+          [randomUUID(),tractor,randomUUID(),trailer]);
+        const [register]=await service.receivedRegisters(viewer);
+        assert.equal(register.assets.find(a=>a.id===tractor).serial,'');
+        assert.equal(register.assets.find(a=>a.id===trailer).serial,'Trailer serial');
+        assert.ok(register.messages.some(m=>m.text.includes('Visible service')));
+        assert.doesNotMatch(JSON.stringify(register),/Hidden service|Tractor serial/);
+        await query("UPDATE asset_share_links SET lead_details=jsonb_set(lead_details,'{permissionSelection}', $1::jsonb) WHERE token='shared'",[{view:['photos'],update:[]}]);
+        const inbox=await service.registerInbox(viewer);
+        await inbox.unreadCounts;
+        assert.equal(inbox.shares[0].assets.length,2);
+        assert.ok(inbox.shares[0].assets.every(asset=>asset.serial===''));
+        assert.doesNotMatch(JSON.stringify(await service.receivedRegisters(viewer)),/Visible service|Hidden service|Tractor serial|Trailer serial/);
+      } finally {await query('ROLLBACK');}
+    });
     await t.test('bell counts one share per invitation and routes messages to the right account',async()=>{
       const bell=load('lib/shared-asset-notifications.ts',{...mocks,'./received-register':service});
       const list=(id,email,type)=>bell.listSharedAssetNotifications({id,email},type);

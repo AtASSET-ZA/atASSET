@@ -1362,7 +1362,7 @@ export function buildMyInvoicesWorkbook(options: MyInvoicesReportOptions): XlsxS
         [styled('Model year', 'metaLabel'), styled(options.selectedAsset.yearModel, 'year')],
         [styled('Usage', 'metaLabel'), styled(formatUsage(options.selectedAsset) === '-' ? NOT_RECORDED : formatUsage(options.selectedAsset), 'metaValue')],
         [styled('Condition', 'metaLabel'), styled(formatCondition(options.selectedAsset.condition), 'metaValue')],
-        [styled('Current value (excl. VAT)', 'metaLabel'), styled(options.selectedAsset.value, 'currency')],
+        [styled('Current value (excl. VAT)', 'metaLabel'), styled(options.hideValues ? 'Hidden' : options.selectedAsset.value, 'currency')],
       ]
     : [
         [styled('Report scope', 'metaLabel'), styled('All selected assets', 'metaValue')],

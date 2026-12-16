@@ -1,4 +1,5 @@
 'use client';
+import {editorQuestionVisible} from '../lib/paperwork-permissions';
 import PaperworkDiscardDialog from './PaperworkDiscardDialog';
 import {insuranceTopic,insuranceTopics} from '../lib/shared-insurance-card';
 import {formatCurrencyInput} from '../lib/grouped-currency';
@@ -20,7 +21,7 @@ import layout from '../app/asset-register/asset-update-refinements.module.css';
 import account from '../app/account/page.module.css';
 import { RegisterPaperworkField } from './RegisterPaperworkRecord';
 import type {RegisterAsset} from '../app/asset-register/asset-register-client';
-import { actionFields, paperworkFields, includeInsurancePremiumPeriods, validateAnswers, visibleQuestion, type Answers } from '../lib/register-paperwork';
+import { actionFields, paperworkFields, includeInsurancePremiumPeriods, validateAnswers, type Answers } from '../lib/register-paperwork';
 import ui from './AssetPaperworkFields.module.css';
 
 import styles from '../app/asset-register/page.module.css';
@@ -97,11 +98,11 @@ function InsurancePaperworkDialog({asset,section,onClose,onSaved,share,canUpload
     setBusy(true);
     try {
       const submitted={...record.answers,...overrides};
-      const answers = Object.fromEntries(Object.entries(submitted).filter(([key])=>permitted.includes(key) && fields.some(field=>field.key===key && visibleQuestion(field,submitted))));
+      const answers = Object.fromEntries(Object.entries(submitted).filter(([key])=>permitted.includes(key) && fields.some(field=>field.key===key && editorQuestionVisible(section,field,submitted,record.allowedFields))));
       const changes = Object.fromEntries(Object.entries(answers).filter(([key,value])=>value!==(initial.current[key] ?? '')));
       includeInsurancePremiumPeriods(changes,answers);
       // A different VAT basis changes the meaning of the amount, even when only one field was edited.
-      const amountKey=submitted.listing==='Under a group' ? 'assetGroupAmount' : 'scheduledAmount';
+      const amountKey=submitted.listing==='Under a group' || (!submitted.listing && record.allowedFields?.includes('assetGroupAmount')) ? 'assetGroupAmount' : 'scheduledAmount';
       const amountPair=[amountKey,'vatBasis'];
       const editsAmount=amountPair.some(key=>Object.hasOwn(changes,key));
       if (editsAmount) {
@@ -167,7 +168,7 @@ function InsurancePaperworkDialog({asset,section,onClose,onSaved,share,canUpload
   function fieldsForRecord(current:InsuranceRecord) {
     const allowed=actionFields(section,share.action).filter(key=>!current.allowedFields || current.allowedFields.includes(key));
     return topicFields.flatMap(key=>fields.filter(field=>
-      field.key===key && allowed.includes(key) && visibleQuestion(field,current.answers)));
+      field.key===key && allowed.includes(key) && editorQuestionVisible(section,field,current.answers,current.allowedFields)));
   }
   const visibleFields=record ? fieldsForRecord(record) : [];
   const editor=useRef<HTMLDivElement>(null);

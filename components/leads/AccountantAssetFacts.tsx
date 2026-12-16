@@ -1,3 +1,4 @@
+import {canView,type PermissionSelection} from '../../lib/asset-permissions';
 import {accountingRows} from '../../lib/accountant-card';
 import type {ReportRow} from '../../lib/register-audience-report';
 import {sharedFactEditor,type FactEditor} from '../../lib/shared-fact-editor';
@@ -26,14 +27,16 @@ export function DisclosureHeading({label, icon, pulse = false}: {label: string; 
   </summary>;
 }
 
-export default function AccountantAssetFacts({row,actions,onEdit}: {
+export default function AccountantAssetFacts({row,actions,onEdit,permissionSelection}: {
+  permissionSelection?:PermissionSelection;
   row:ReportRow; actions:string[];
   onEdit:(editor:FactEditor,button:HTMLButtonElement)=>void;
 }) {
   const rows=accountingRows(row);
+  const purchase=canView(permissionSelection,'purchase');
   type Fact=(typeof rows.primary)[number];
   function editorFor({key,value}:Fact) {
-    const grant=sharedFactEditor('Accountant',key,actions,value);
+    const grant=sharedFactEditor('Accountant',key,actions,value,permissionSelection);
     if(key==='Owner') return grant;
     const accountingTopic=topicFor[key];
     return grant && accountingTopic ? {action:'accountingPaperwork',accountingTopic} : undefined;
@@ -66,18 +69,19 @@ export default function AccountantAssetFacts({row,actions,onEdit}: {
   const use=status('In use','status',row['Still in use?']);
   const depreciation=status('Depreciates','calculator',row['Does depreciation apply?']);
   const held=status('Held','cube',row['Disposal status']==='Held' ? 'Yes' : row['Disposal status']==='Disposed' ? 'No' : undefined);
-  const editAcquisition=sharedFactEditor('Accountant','Acquisition date',actions,'');
-  const reviewDates=sharedFactEditor('Accountant','Depreciation start date',actions,'');
+  const editAcquisition=sharedFactEditor('Accountant','Acquisition date',actions,'',permissionSelection);
+  const reviewDates=sharedFactEditor('Accountant','Depreciation start date',actions,'',permissionSelection);
   return <>
     <div className={owner.assetDetailsGrid+' '+styles.accountingFacts}>
       <div className={owner.assetPrimaryDetails}>
         {Object.hasOwn(row,'Owner') && detail({key:'Owner',label:'Owner',icon:'sharedBy',value:String(row.Owner || 'Not recorded')})}
-        {rows.purchase.map(detail)}
+        {row.Location && detail({key:'Location',label:'Location',icon:'location',value:String(row.Location)})}
+        {purchase && rows.purchase.map(detail)}
         {rows.primary.filter(fact=>fact.icon!=='finance').map(detail)}
       </div>
       {(use || depreciation || held) && <div className={owner.assetStatusDetails}>{use}{depreciation}{held}</div>}
     </div>
-    {rows.primary.filter(fact=>fact.icon==='finance').map(amount)}
+    {rows.primary.filter(fact=>fact.icon==='finance' && (purchase || fact.key!=='Acquisition cost excl. VAT')).map(amount)}
     {rows.draft.map(amount)}
     {(rows.earlyStart || rows.earlyAvailability) && <div className={styles.accountingNotice}>
       <AssetDetailIcon kind="alert"/><span>{rows.earlyStart ? 'Depreciation starts before acquisition.' : 'Ready for use before acquisition.'}</span>

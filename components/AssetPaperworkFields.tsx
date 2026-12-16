@@ -30,6 +30,7 @@ import PaperworkSectionOverview from './PaperworkSectionOverview';
 import {licenceStatusOptions, licenceTile, type LicenceOverviewContext, type LicenceSection} from './licence-paperwork-overview';
 import InsuranceGroupedAssets, {insuranceSelectionIds} from './InsuranceGroupedAssets';
 import {insuranceTile,type InsuranceOverviewContext,type InsuranceSection} from './insurance-paperwork-overview';
+import {completionHint, paperworkPlaceholder} from './paperwork-input-copy';
 import {draftGuidance} from './paperworkDraftGuidance';
 import {usePaperworkGuidance} from './usePaperworkGuidance';
 import {sharedFinanceSummary} from '../lib/finance-guidance';
@@ -304,7 +305,7 @@ function PaperworkEditor(props: EditorProps) {
     const node=textControl(key,label,options);
     return section==='finance' ? node : <Fragment key={key}><template data-question={key}/>{node}</Fragment>;
   }
-  function textControl(key: TextFieldKey, label: string, { kind, placeholder = 'Optional' }: FieldOptions = {}) {
+  function textControl(key: TextFieldKey, label: string, { kind, placeholder = paperworkPlaceholder(key) }: FieldOptions = {}) {
     if (!form && !partner) return null;
     const sharedTerm = key==='financeTermMonths' && groupFinance && !!board && !!ownerContext;
     const value = sharedTerm ? termMonths : partner ? record.answers[key] ?? '' : draft?.[key] ?? '';
@@ -312,7 +313,7 @@ function PaperworkEditor(props: EditorProps) {
     if (kind === 'amount') {
       const sumInsured = key==='insuredValueExVat';
       const vatProps = key==='financeOriginalAmountExVat' && (partner || board && ownerContext) ? loanVatProps : {inlineVat:sumInsured || !!partner,initialInclusive:!!partner};
-      return <AssetNetAmountField {...vatProps} explainBasis={section === 'finance' || Boolean(insuranceBoard)} wholeRand={section === 'insurance'} key={key} label={label.replace(/ (excl\.|excluding) VAT$/i,'')} value={value} className={sumInsured ? [ui.field,ui.inlineMoneyField,ui.sumInsured].join(' ') : ui.field}
+      return <AssetNetAmountField {...vatProps} placeholder={placeholder} explainBasis={section === 'finance' || Boolean(insuranceBoard)} wholeRand={section === 'insurance'} key={key} label={label.replace(/ (excl\.|excluding) VAT$/i,'')} value={value} className={sumInsured ? [ui.field,ui.inlineMoneyField,ui.sumInsured].join(' ') : ui.field}
         onChange={value=>{
           if (key==='insuredValueExVat') form?.handleInsuredValueChange(value);
           else {
@@ -334,7 +335,7 @@ function PaperworkEditor(props: EditorProps) {
     }
     return (
       <label className={`${styles.field} ${ui.field}`}>
-        <span>{label} {section !== 'finance' && <small>(optional)</small>}</span>
+        <span>{label}</span>
         <input value={value} onChange={event => change(event.target.value)} placeholder={placeholder}
           type={numeric ? 'number' : 'text'} min={numeric ? 0 : undefined}
           step={numeric ? (kind === 'months' ? 1 : 0.01) : undefined} />
@@ -347,7 +348,7 @@ function PaperworkEditor(props: EditorProps) {
     const update = form.updateAssetStatusDraftField;
     return (
       <Fragment key={key}><template data-question={key}/><label className={`${styles.field} ${ui.field}`}>
-        <span>{label} {section !== 'finance' && <small>(optional)</small>}</span>
+        <span>{label}</span>
         <DateInput value={draft[key]} onValueChange={value => update(key, value)} />
       </label></Fragment>
     );
@@ -444,7 +445,7 @@ function PaperworkEditor(props: EditorProps) {
               <label><input type="checkbox" checked={linked} onChange={event=>
                 record.change('titleholderSameAsOwner',event.target.checked ? 'Yes' : 'No')}/>Same as owner</label>
             </span>
-            <input aria-label="Titleholder" placeholder={linked ? 'Owner not recorded' : 'Optional'} readOnly={linked}
+            <input aria-label="Titleholder" placeholder={linked ? 'Owner not recorded' : completionHint} readOnly={linked}
               value={(linked ? record.answers.registeredOwner : record.answers.titleholder) || ''}
               maxLength={250} onChange={event=>record.change(key,event.target.value)}/>
           </div>
@@ -469,7 +470,7 @@ function PaperworkEditor(props: EditorProps) {
             {value:'new',label:'Record a new pledge',description:'Enter the details of a new agreement'}]}
           confirmLabel="Save choice" onChange={choice=>{if (choice==='new') void saveChoice({pledged:'Yes'},false);}}/>;
       }
-      return <Fragment key={key}>{section!=='finance' && <template data-question={key}/>}<RegisterPaperworkField finance={section==='finance'} disabled={section==='finance' && Boolean(field.options) && (isSavingAssetStatus || (ownerContext?.assetSavePending && !isSecurityField(key)) || Boolean(partner && key==='pledged' && record.saved.pledged==='Yes'))} insurance={section==='insurance' ? {...record,assetTitle:groupedInsurance ? insuredAssetTitle || 'This asset' : undefined,openCoverTerms:openTopic==='Cover terms',onCloseTerms:returnToOverview,coverTermSave: insuranceBoard && ownerContext ? {
+      return <Fragment key={key}>{section!=='finance' && <template data-question={key}/>}<RegisterPaperworkField finance={section==='finance' ? record.answers : undefined} disabled={section==='finance' && Boolean(field.options) && (isSavingAssetStatus || (ownerContext?.assetSavePending && !isSecurityField(key)) || Boolean(partner && key==='pledged' && record.saved.pledged==='Yes'))} insurance={section==='insurance' ? {...record,assetTitle:groupedInsurance ? insuredAssetTitle || 'This asset' : undefined,openCoverTerms:openTopic==='Cover terms',onCloseTerms:returnToOverview,coverTermSave: insuranceBoard && ownerContext ? {
         save:raw=>navigate(returnToOverview,{coverTerms:raw},false,openTopic),error:record.error,
       } : undefined} : undefined} accounting={section==='accounting' ? record : undefined} coverProfile={record.answers.coverProfile} pagedChoices={section !== 'license' || Boolean(licenceBoard)} key={key} field={key === 'securityPurpose'
         ? {...field, options: field.options?.filter(option => option !== ownFinancePledge || ['yes','paid'].includes(statusChoice))} : field} value={record.answers[key] || (key==='disposition' && (record.answers.disposalDate || record.answers.proceeds || record.answers.disposalReference) ? 'Disposed' : '')}
@@ -551,6 +552,7 @@ function PaperworkEditor(props: EditorProps) {
   }
   if (section === 'finance') {
     const active = statusChoice === 'yes';
+    const loanHint = (partner || board && payments) && !payments?.plan.revolving ? completionHint : undefined;
     const paid = statusChoice === 'paid';
     const securityApplies = active || paid || statusChoice==='no';
     const values = partner ? record.answers : draft;
@@ -582,21 +584,21 @@ function PaperworkEditor(props: EditorProps) {
         case 'showPaymentTerms': return <FinanceOption title="Payment terms" caption="Instalments, interest and dates" checked={includeTerms}
           onChange={checked=>ownerPaperwork ? record.change(key,checked?'Yes':'No') : setTermsChoice(checked)}/>;
         case 'groupAssets': return bulkFinanceControl;
-        case 'facilityOriginal': return facilityTerms && <AssetNetAmountField {...loanVatProps} className={ui.field} label="Original loan amount" explainBasis
+        case 'facilityOriginal': return facilityTerms && <AssetNetAmountField {...loanVatProps} className={ui.field} label="Original loan amount" explainBasis placeholder={loanHint}
           value={facilityTerms.original} onChange={value=>{
             facilityTerms.change('original',value);
             syncBalloonPrice(value);
           }}/>;
         case 'facilityRate': return facilityTerms && <label className={`${styles.field} ${ui.field}`}><span>Interest rate %</span>
-          <input type="number" min="0" max="1000" step="any" placeholder="Optional" value={facilityTerms.rate}
+          <input type="number" min="0" max="1000" step="any" placeholder={loanHint} value={facilityTerms.rate}
             onChange={event=>facilityTerms.change('rate',event.target.value)}/></label>;
         case 'financierName': return field(key,'Financier',{placeholder:'Bank or finance house'});
         case 'financeReferenceNumber': return field(key,'Agreement reference');
-        case 'financeCurrentOutstandingExVat': return field(key,'Outstanding balance',{kind:'amount'});
-        case 'financeOriginalAmountExVat': return field(key,'Original loan amount',{kind:'amount'});
+        case 'financeCurrentOutstandingExVat': return field(key,'Outstanding balance',{kind:'amount',placeholder:partner ? completionHint : 'Optional'});
+        case 'financeOriginalAmountExVat': return field(key,'Original loan amount',{kind:'amount',placeholder:loanHint});
         case 'financeMonthlyPaymentExVat': return field(key,record.answers.paymentFrequency==='Monthly' ? 'Monthly instalment excl. VAT' : 'Instalment excl. VAT',{kind:'amount'});
-        case 'financeInterestRatePercent': return field(key,'Interest rate %',{kind:'percent'});
-        case 'financeTermMonths': return field(key,'Finance term (months)',{kind:'months'});
+        case 'financeInterestRatePercent': return field(key,'Interest rate %',{kind:'percent',placeholder:loanHint});
+        case 'financeTermMonths': return field(key,'Finance term (months)',{kind:'months',placeholder:loanHint && !record.answers.agreementEnd ? 'Enter term or end date' : 'Optional'});
         case 'financeBalloonPaymentExVat': return field(key,'Balloon excl. VAT',{kind:'amount'});
         case 'balloonChoice': return <div className={ui.fieldBox}>
           <strong>Balloon payment</strong>
@@ -641,7 +643,7 @@ function PaperworkEditor(props: EditorProps) {
             <div className={ui.balloonTotal}><strong>Final balloon <small>excl. VAT</small></strong>
               <output>{Number(balloon)>0 ? rand(balloon) : '—'}</output>
             </div>
-          </> : <AssetNetAmountField className={ui.field} label="Final balloon amount" explainBasis
+          </> : <AssetNetAmountField className={ui.field} label="Final balloon amount" explainBasis placeholder={completionHint}
             value={Number(balloon)>0 ? balloon : ''} onChange={amount=>{setEnteringBalloon(true);changeBalloon(amount,null);}}/>}
         </div>;
         case 'agreementPayments': return payments && <AgreementPayments data={payments} edits={paymentEdits}
@@ -1276,7 +1278,7 @@ function PaperworkEditor(props: EditorProps) {
       {ownerContext?.retryAssetSave && <button type="button" className={styles.secondaryButton} onClick={ownerContext.retryAssetSave}>Retry save</button>}
       {openTopic && ((financeSections && sharedTopics.length>1) || (accountingFlow && accountingTopics.length>1)) && <button type="button" className={styles.secondaryButton}
         disabled={sectionBlocked} onClick={exitSection}>Back to sections</button>}
-      {((!hasBoard && exitRef) || (hasBoard && loading)) && <button type="button" className={styles.secondaryButton} disabled={busy || ownerContext?.assetSavePending} onClick={closeEditor}>Exit</button>}
+      {!hasBoard && exitRef && <button type="button" className={styles.secondaryButton} disabled={busy || ownerContext?.assetSavePending} onClick={closeEditor}>Exit</button>}
       {!hasBoard && !sharedEditor && onReturn && <button type="button" className={styles.secondaryButton} disabled={busy} onClick={()=>void navigate(onReturn)}>Back to paperwork</button>}
       {(sharedTerms || board && ownerContext) && payments && openTopic==='Agreement terms' && !balanceConfirmed && groups.some(group=>(sharedTerms ? group.sharedFinanceTopic : group.topic)===openTopic) &&
         <StatementBalanceAction initialField={statementField} onExitToCard={exitToCard} inclusiveDefault={!!partner} data={termsPlan ? {...payments,plan:termsPlan} : payments} balanceBasis={balanceVat} disabled={sectionBlocked} onSave={async (version,statement)=>{
@@ -1287,9 +1289,11 @@ function PaperworkEditor(props: EditorProps) {
       {sectionEditor ? <button type="button" data-paperwork-save className={styles.primaryButton}
         disabled={(sectionBlocked && !securitySaveAvailable) || incompleteFacility || incompleteBalloon || bookSaveBlocked || confirmRenewal} onClick={saveSection}>
         {savingSection || isSavingAssetStatus ? 'Saving…' : confirmingBooks ? 'Confirm and save' : 'Save'}
-      </button> : <button type="button" className={styles.primaryButton} disabled={sectionBlocked || incompleteFacility}
+      </button> : ownerContext && atOverview && !hasPendingEdits ? (
+        <button type="button" className={styles.primaryButton} disabled={busy} onClick={exitSection}>Back to paperwork</button>
+      ) : <button type="button" className={styles.primaryButton} disabled={sectionBlocked || incompleteFacility}
         onClick={()=>void navigate(finish)}>
-        {loading ? 'Loading…' : ownerContext?.assetAutosaving || isSavingAssetStatus ? 'Saving…' : 'Done'}
+        {loading ? 'Loading…' : ownerContext?.assetAutosaving || isSavingAssetStatus ? 'Saving…' : ownerContext && atOverview ? 'Save and return' : 'Done'}
       </button>}
     </div>
   );

@@ -20,6 +20,13 @@ const partial = (caption:string):SectionSummary=>({state:'partial',caption});
 const complete = (caption:string):SectionSummary=>({state:'complete',caption});
 const rand = (value:string) => 'R '+formatCurrencyInput(value);
 
+function premium(amount:string, period?:string) {
+  const price = rand(amount).replace(/\.\d$/, cents => cents+'0').replace(/\.00$/, '');
+  if (period === 'Monthly') return price + '/month';
+  if (period === 'Annual') return price + '/year';
+  return price + ' · Confirm frequency';
+}
+
 export function insuredAmountCaption(amount:string, basis:string) {
   return 'Insured for '+rand(amount)+' '+scheduleVatLabel(basis);
 }
@@ -48,7 +55,7 @@ export function insuranceTile(title: InsuranceSection, a: Answers, recorded: boo
         if (!a.insuranceInsurerName) return partial('Add the insurer');
         if (!a.insurancePolicyNumber) return partial('Add the policy number');
         if (!a.insuranceRenewalDate) return partial('Add the renewal date');
-        return complete([a.insuranceInsurerName,a.insurancePolicyNumber,a.policyPremium && 'Policy premium '+rand(a.policyPremium)+' '+(a.policyPremiumPeriod?.toLowerCase() || '· Confirm frequency')].filter(Boolean).join(' · '));
+        return complete([a.insuranceInsurerName,a.insurancePolicyNumber,a.policyPremium && 'Policy premium '+premium(a.policyPremium,a.policyPremiumPeriod)].filter(Boolean).join(' · '));
       case 'Sum insured':
         if (!a.scheduledAmount) return partial('Add this asset’s scheduled amount');
         if (a.vatBasis==='Unknown') return deferred('Sum insured VAT basis to confirm');
@@ -62,7 +69,7 @@ export function insuranceTile(title: InsuranceSection, a: Answers, recorded: boo
           [a.group, members>1 && members+' assets'].filter(Boolean).join(' · '),
           !liabilityOnly(a) && ('This asset’s share · '+(share ? rand(share)+' '+scheduleVatLabel(a.vatBasis) : 'Not recorded')),
           'Group limit · '+(a.groupLimit ? rand(a.groupLimit) : 'Not recorded'),
-          a.groupPremium && 'Group premium · '+rand(a.groupPremium)+' '+(a.groupPremiumPeriod?.toLowerCase() || '· Confirm frequency'),
+          a.groupPremium && 'Group premium · '+premium(a.groupPremium,a.groupPremiumPeriod),
         ].filter(Boolean).join('\n');
         if (liabilityOnly(a)) return ready(details);
         if (!share && a.groupAllocation==='To confirm') return deferred('Individual allocation to confirm');
@@ -75,7 +82,7 @@ export function insuranceTile(title: InsuranceSection, a: Answers, recorded: boo
         if (liabilityOnly(a) && !a.liabilityLimit) return partial('Add the liability limit from the schedule');
         if (a.basis==='Unsure') return deferred('Valuation basis to confirm');
         const details = [a.basis,a.excess && 'Excess '+formatInsuranceExcess(a.excess),
-          a.assetPremium && 'Asset premium '+rand(a.assetPremium)+' '+(a.assetPremiumPeriod?.toLowerCase() || '· Confirm frequency'),
+          a.assetPremium && 'Asset premium '+premium(a.assetPremium,a.assetPremiumPeriod),
           a.liabilityLimit && 'Liability limit '+rand(a.liabilityLimit)].filter(Boolean);
         return details.length ? complete(details.join(' · ')) : ready('Add the terms shown on the schedule');
       }

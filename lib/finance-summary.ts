@@ -2,7 +2,7 @@ import {amountIncludingVat,VAT_RATE} from './pricing-vat';
 import {pledgeLabels} from './secured-facilities';
 import {savedDetail} from './asset-display-details';
 import { financeLabels, ownFinancePledge, pledgePurpose, pledgeQuestion } from './asset-finance-status';
-import { licenceDisplayDate as displayDate, reportDay } from './licence-summary';
+import { paperworkDate as displayDate, reportDay } from './paperwork-date';
 import type { ReportRow } from './register-audience-report';
 
 export const financeSections = ['Overview','Items to review','Asset list'] as const;
@@ -17,7 +17,7 @@ function cardAmount(value:number) {
 }
 
 const missing = 'Not available';
-const valuationDateFormat = new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'Africa/Johannesburg'});
+const valuationDateFormat = new Intl.DateTimeFormat('en-GB',{day:'2-digit',month:'short',year:'numeric',timeZone:'Africa/Johannesburg'});
 const currency = new Intl.NumberFormat('en-ZA',{style:'currency',currency:'ZAR',maximumFractionDigits:2});
 export type FinanceView = 'asset' | 'finance';
 // Financier shares always have a finance summary. Offer the asset view when the
@@ -39,8 +39,14 @@ export function financeCardMoney(amount:number,key:string,included:boolean) {
 function monetaryField(field:string) {
   return field.startsWith('Insured for (') || /(?:incl|excl)\. VAT$|amount as stated \(R\)$|^Settlement quote amount$|^Facility · /.test(field);
 }
+function financeDateValue(field:string,value:string|number) {
+  if (field==='Valuation date' && typeof value==='string' && /^\d{4}-\d{2}-\d{2}T/.test(value) && Number.isFinite(Date.parse(value))) {
+    return valuationDateFormat.format(new Date(value));
+  }
+  return /date|as at|expiry|payment due/i.test(field) && reportDay(value)!==null ? displayDate(value) : value;
+}
 export function financeDisplayValue(field:string,value:string|number) {
-  return monetaryField(field) && String(value).trim()!=='' && Number.isFinite(Number(value)) ? currency.format(Number(value)) : value;
+  return monetaryField(field) && String(value).trim()!=='' && Number.isFinite(Number(value)) ? currency.format(Number(value)) : financeDateValue(field,value);
 }
 export type FacilityBalance = {id?:string; name:string; balance:number; date:string | null};
 
@@ -111,10 +117,7 @@ export function financeCardDetails(row:ReportRow, facilities:FacilityBalance[] =
     if (cell===undefined || (!['Status','Insurance status','Licence status'].includes(key) && !savedDetail(cell) && !essentials.has(key))) continue;
     const numeric=financeAmount(cell);
     if (numeric!==null && monetaryField(key)) amounts[key]=numeric;
-    let value=numeric!==null && monetaryField(key) ? cardAmount(numeric) : cell;
-    if (key==='Valuation date' && typeof cell==='string' && /^\d{4}-\d{2}-\d{2}T/.test(cell) && Number.isFinite(Date.parse(cell))) {
-      value=valuationDateFormat.format(new Date(cell));
-    } else if (/date|as at|expiry|payment due/i.test(key) && reportDay(cell)!==null) value=displayDate(cell);
+    const value=numeric!==null && monetaryField(key) ? cardAmount(numeric) : financeDateValue(key,cell);
     facts.push([key,value]);
   }
   for (const facility of facilities) {

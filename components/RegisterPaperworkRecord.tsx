@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import {paperworkPlaceholder} from './paperwork-input-copy';
 import {insuranceChangeIssue} from '../lib/insurance-validation';
 import {insurancePolicyKey} from '../lib/insurance-policy-key';
 import {insuranceGroupScope} from '../lib/insurance-group-scope';
@@ -251,11 +252,12 @@ export function usePaperworkRecord(endpoint: string | undefined, section: Paperw
 
 export function RegisterPaperworkField({ field, value, onChange, coverProfile, accounting, finance, insurance, disabled, pagedChoices = false }: {
   disabled?: boolean;
-  finance?: boolean;
+  finance?: Answers;
   insurance?: {answers: Answers; assetTitle?:string; openCoverTerms?:boolean; onCloseTerms?:()=>void; coverTermSave?:CoverTermSaveControls; change: (key: string, value: string) => void; changeSite?:(site:string,alsoSave:boolean)=>void};
   accounting?: {answers: Answers; change: (key: string, value: string) => void};
   field: PaperworkField; value: string; onChange: (value: string) => void; pagedChoices?: boolean; coverProfile?: string;
 }) {
+  const placeholder = paperworkPlaceholder(field.key, finance ?? insurance?.answers ?? accounting?.answers);
   if (insurance && field.key==='usualLocation') return <InsuranceLocationField value={value} context={insurance.answers} allowAssetUpdate={Boolean(insurance.changeSite)} onChange={insurance.changeSite || onChange}/>;
   if (accounting && field.key === 'treatment') return <AccountingTreatmentField {...accounting} />;
   if (insurance && (field.key==='assetPremium' || field.key==='groupPremium' || field.key==='policyPremium')) {
@@ -289,7 +291,7 @@ export function RegisterPaperworkField({ field, value, onChange, coverProfile, a
   if (insurance && field.key==='liabilityLimit') return <label className={ui.field}>
     <span>{field.label}</span>
     <span className={coverStyles.excessControl}><span aria-hidden="true">R</span>
-      <GroupedCurrencyInput name="liabilityLimit" value={value} maxLength={19} placeholder="Optional" disabled={disabled} onValueChange={onChange}/>
+      <GroupedCurrencyInput name="liabilityLimit" value={value} maxLength={19} placeholder={placeholder} disabled={disabled} onValueChange={onChange}/>
     </span>
   </label>;
   if (insurance && field.key==='basis') return <InsuranceValuationBasisField value={value} profile={coverProfile} onChange={onChange}/>;
@@ -307,11 +309,11 @@ export function RegisterPaperworkField({ field, value, onChange, coverProfile, a
     value={field.key==='listing' && value==='Unknown' ? '' : value}
     options={field.options.map(value => ({ value, label: field.key === 'securityPurpose' ? pledgeLabels[value] : field.key==='listing' && value==='Under a group' ? 'Listed together with other assets' : value, description:accounting ? accountingChoiceCaption(field.key,value) : choiceCopy?.captions[value] }))} confirmLabel="Save choice" onChange={onChange} />;
   if (field.type === 'money' && (field.key.endsWith('ExVat') || field.key === 'scheduledInstalment')) {
-    return <AssetNetAmountField explainBasis={finance} label={field.label.replace(/ (excl\.|excluding) VAT$/i,'')} value={value}
+    return <AssetNetAmountField explainBasis={Boolean(finance)} label={field.label.replace(/ (excl\.|excluding) VAT$/i,'')} value={value}
       className={ui.field} disabled={disabled} onChange={onChange}/>;
   }
   if (field.type === 'money') return <label className={`${styles.field} ${ui.field}`}>
-    <span>{field.label}</span><GroupedCurrencyInput name="liabilityLimit" value={value} maxLength={19} placeholder="Optional" onValueChange={onChange}/>
+    <span>{field.label}</span><GroupedCurrencyInput name={field.key} value={value} maxLength={19} placeholder={placeholder} onValueChange={onChange}/>
   </label>;
   const note = field.key === 'financeNote' || field.key === 'note' || field.key === 'licenseNote' || field.key === 'insuranceNote';
   const term=accounting ? termCopy[field.key] : undefined;
@@ -325,7 +327,7 @@ export function RegisterPaperworkField({ field, value, onChange, coverProfile, a
     {field.type === 'date' ? <DateInput value={value} onValueChange={onChange} /> : note
       ? <textarea rows={3} value={value} maxLength={2000} placeholder="Optional" onChange={event => onChange(event.target.value)} />
       : <input value={value} aria-required={needsReference || undefined} inputMode={field.type ? 'decimal' : 'text'} maxLength={2000}
-        placeholder={needsReference ? 'Required for a group limit' : groupReference ? 'e.g. Fleet A' : term?.[0] || (field.key === 'securityHolder' ? 'e.g. ABSA + Nedbank' : field.key === 'assetClass' ? 'e.g. Plant and machinery' : 'Optional')} onChange={event => onChange(field.key === 'licenseRegistrationNumber' ? event.target.value.toUpperCase() : event.target.value)} />}
+        placeholder={needsReference ? 'Required for a group limit' : groupReference ? 'e.g. Fleet A' : term?.[0] || placeholder} onChange={event => onChange(field.key === 'licenseRegistrationNumber' ? event.target.value.toUpperCase() : event.target.value)} />}
     {term && <small className={ui.fieldHelp}>{term[1]}</small>}
   </label>;
 }

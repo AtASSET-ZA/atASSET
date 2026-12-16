@@ -1,3 +1,6 @@
+import {paperworkDate as formatFinanceDate} from './paperwork-date';
+
+export {formatFinanceDate};
 export const repaymentFrequencies = ['Monthly','Weekly','Quarterly','Twice yearly','Annually','Seasonal','Other'] as const;
 export type DatedPayment = {day:string; amount:string};
 export function sameDatedBalance(a?:DatedPayment|null,b?:DatedPayment|null) {
@@ -200,10 +203,6 @@ export function calculatedInstalment(p:RepaymentPlan):string {
 export function agreementEndFromTerm(start:string,term:string) {
   if (!financeDay(start) || !/^[1-9]\d{0,3}$/.test(term) || Number(term)>1200) return '';
   return new Date(advanceMonths(Date.parse(start),Number(term))).toISOString().slice(0,10);
-}
-
-export function formatFinanceDate(day:string) {
-  return new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}).format(new Date(day));
 }
 
 export function balloonDetails(plan:RepaymentPlan) {

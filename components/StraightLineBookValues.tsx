@@ -4,6 +4,7 @@ import {Fragment, forwardRef, useEffect, useImperativeHandle, useState} from 're
 import {bookFields, type Answers} from '../lib/register-paperwork';
 import {accountingMoneyBasis} from '../lib/accounting-paperwork';
 import {bookEstimate, estimatedCompanion} from '../lib/straight-line-estimate';
+import {paperworkDate} from '../lib/paperwork-date';
 import {PaperworkMoneyField} from './AccountingPaperworkField';
 import DateInput from './DateInput';
 import ui from './AssetPaperworkFields.module.css';
@@ -120,7 +121,7 @@ export default forwardRef<BookValueEditor,Props>(function StraightLineBookValues
     {otherDates.length>0 && <div className={ui.sectionHelp+' '+ui.wide+' '+ui.draftDates} role="status">
       Saving keeps only the selected date. Return to unsaved figures
       {otherDates.map(date=><button key={date} type="button" className={ui.textAction}
-        onClick={()=>selectDate(date)}>{date.split('-').reverse().join('/')}</button>)}
+        onClick={()=>selectDate(date)}>{paperworkDate(date)}</button>)}
     </div>}
     <div className={ui.estimate} data-book-estimate>
       <div className={ui.estimateCopy} role="status">
@@ -133,7 +134,7 @@ export default forwardRef<BookValueEditor,Props>(function StraightLineBookValues
               <input type="checkbox" checked={keepEstimate} onChange={event=>setKeepEstimate(event.target.checked)}/>
               Keep estimated {companion==='carrying' ? 'net book value' : 'depreciation'} of R {rand.format(Number(estimate[companion]))}
             </label> : <small>{agreed ? 'Estimate applied. Choose Confirm and save to record these figures.' :
-              missingCarrying ? 'Enter a carrying amount or choose Agree to use the estimate.' :
+              missingCarrying ? 'Enter the net book value or choose Agree to use the estimate.' :
               recorded && !Object.keys(edits).length ? 'The fields above show the recorded figures for this date. Choose Agree to use the estimate.' :
               'Calculated daily through the reporting date. Choose Agree to use the estimate, or edit the figures above.'}</small>}
           </>}

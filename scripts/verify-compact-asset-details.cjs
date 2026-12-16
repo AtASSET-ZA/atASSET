@@ -269,7 +269,7 @@ async function checkRegisterActionDialogs(page, width) {
         await checkPaperworkLabels();
         await returnToOverview(page,section);
       }
-      await click(page,'Done');
+      await click(page,'Back to paperwork');
       await page.waitForSelector(paperworkChoices);
       continue;
     }
@@ -305,7 +305,7 @@ async function checkRegisterActionDialogs(page, width) {
         assert.equal(await page.$eval('[data-asset-paperwork] fieldset button',el=>el.textContent),'Browse files');
         await returnToOverview(page,section);
       }
-      await click(page,'Done');
+      await click(page,'Back to paperwork');
       await page.waitForSelector(paperworkChoices);
       continue;
     }
@@ -323,11 +323,13 @@ async function checkRegisterActionDialogs(page, width) {
       if (topic==='Documents') assert.equal(await page.$eval('fieldset[aria-label="Documents"] button',el=>el.textContent),'Browse files');
       await returnToOverview(page,'licence');
     }
-    await click(page,'Done');
+    await click(page,'Back to paperwork');
     await page.waitForSelector(paperworkChoices, {visible:true});
   }
   assert.equal(new Set(Array.from(colours.values(), fill=>JSON.stringify(fill))).size,colours.size,'Each paperwork state has a distinct fill');
-  await page.click('[aria-label="Back to update asset menu"]');
+  assert.deepEqual(await page.$$eval('[role=dialog][aria-label="Update asset"] > :last-child button', buttons =>
+    buttons.map(b=>b.textContent.trim())), ['Back to asset menu'], 'One unambiguous paperwork footer action');
+  await click(page,'Back to asset menu');
   await page.waitForSelector('[data-asset-update-section="2"]');
   const reference = rows.find(row => row.label === 'Manage values');
   for (const row of rows) {
@@ -915,6 +917,11 @@ async function click(page, text) {
       assert.equal(await page.$eval(hub+'[data-manage-action="'+section+'"] small',el=>el.textContent.trim()),status);
     }
 
+    const beforeHubExit = mutations.length;
+    await page.click('[role=dialog][aria-label="Update asset"] [aria-label="Close asset form"]');
+    await page.waitForSelector('[aria-labelledby="asset-manage-title"]',{visible:true});
+    assert.equal(mutations.length,beforeHubExit,'Exiting the paperwork hub is read-only');
+
     await openPaperwork('insurance');
     for (const [height, rows] of [[645, 2], [770, 3], [900, 4]]) {
       await checkRows(page, '[data-insurance-overview] > :last-child', 1920, height, rows);
@@ -960,10 +967,10 @@ async function click(page, text) {
     await expectAccountingStep('Value in your accounts');
     const accountValueHelp = 'Choose a reporting date to estimate the figures';
     assert.ok((await page.$eval('[data-paperwork-header]',el=>el.textContent)).includes(accountValueHelp));
-    const carryingSwitch='[role=switch][aria-label="Carrying amount VAT"]';
+    const carryingSwitch='[role=switch][aria-label="Net book value VAT"]';
     await page.focus(carryingSwitch);
     await page.keyboard.press('ArrowDown');
-    const vatChoices='[role=group][aria-label="Carrying amount VAT basis"]';
+    const vatChoices='[role=group][aria-label="Net book value VAT basis"]';
     await page.waitForSelector(vatChoices);
     assert.deepEqual(await page.$$eval(vatChoices+' button',buttons=>buttons.map(button=>button.title)),
       ['Choose VAT','Excluding VAT','Including VAT','No VAT','Unknown']);
@@ -1587,6 +1594,7 @@ async function click(page, text) {
       await openSectionTile(page,'Security');
       await page.waitForSelector('fieldset[aria-label="Security"] input[placeholder="DD/MM/YYYY"]',{visible:true});
       await checkPaperworkScroll(page,financeDialog);
+      assert.equal(await page.$eval('fieldset[aria-label="Security"] input[name="securityAmount"]',el=>el.placeholder),'Required to complete');
       if (width===390) continue;
       const layout=await page.$eval('fieldset[aria-label="Security"]',form=>{
         const body=form.closest('[class*="pagedBody"]');
@@ -2003,6 +2011,18 @@ async function click(page, text) {
     assert.equal(insuranceAnswers.excess,'R 10 000');
     assert.equal(Number(insuranceAnswers.assetPremium),425.5);
     assert.equal(insuranceAnswers.assetPremiumPeriod,'Monthly');
+    for (const width of [1920,1366,390]) {
+      await page.setViewport({width,height:900});
+      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+      for (const [topic,price] of [['Valuation, excess & premium','R 425.50/month'],['Policy details','R 3 000.75/year']]) {
+        const summary=await page.$eval('[data-insurance-section="'+topic+'"] small',el=>({
+          text:el.textContent, fits:el.scrollWidth<=el.clientWidth+1 && el.scrollHeight<=el.clientHeight+1,
+        }));
+        assert.ok(summary.text.includes(price),summary.text);
+        assert.ok(summary.fits,width+'px shows the entire '+topic+' summary');
+      }
+    }
+    await page.setViewport({width:1920,height:1080});
     const limitDialog='[role=dialog]:has(> footer button[data-cover-terms-save])';
     async function openCoverLimit() {
       await openSectionTile(page,'Cover terms','insurance');

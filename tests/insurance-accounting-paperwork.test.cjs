@@ -326,7 +326,7 @@ test('accountant and owner totals keep separately recorded VAT bases and zeroes'
   const owner=ownerOverview(rows,[{name:'Accounting',rows}],'2026-12-02');
   const accountant=audienceSummary('Accountant',rows,'2026-12-02');
   for (const [basis,amount] of [['Including VAT','R11500'],['Excluding VAT','R10000'],['No VAT','R0'],['VAT basis unknown','R300']]) {
-    for(const [metrics,key] of [[owner,'Recorded carrying amounts'],[accountant,'Tractors · Carrying amount'],[accountant,'Tractors · Accumulated depreciation']]) {
+    for(const [metrics,key] of [[owner,'Recorded net book values'],[accountant,'Tractors · Net book value'],[accountant,'Tractors · Accumulated depreciation']]) {
       assert.equal(metrics.find(r=>r.Metric===key+' · '+basis).Count.replace(/\s/g,''),amount);
     }
   }
@@ -470,11 +470,52 @@ test('paperwork overviews preserve the purchase basis and distinguish deferred, 
   }
 });
 
+test('premium summaries keep the scope, full amount and billing period distinct',()=>{
+  const {insuranceTile}=load('components/insurance-paperwork-overview.ts');
+  const caption=(title,answers)=>insuranceTile(title,answers,true,{statusRecorded:true}).caption;
+  const individual={basis:'Agreed value',excess:'10000',assetPremium:'300.00',assetPremiumPeriod:'Monthly'};
+  assert.equal(caption('Valuation, excess & premium',individual),'Agreed value · Excess R 10 000 · Asset premium R 300/month');
+  assert.equal(caption('Valuation, excess & premium',{assetPremium:'0'}),'Asset premium R 0 · Confirm frequency');
+  assert.match(caption('Policy details',{insuranceInsurerName:'Insurer',insurancePolicyNumber:'123',insuranceRenewalDate:'2099-12-31',
+    policyPremium:'4000.55',policyPremiumPeriod:'Annual'}),/Policy premium R 4 000\.55\/year$/);
+  assert.match(caption('Group cover',{group:'A',groupLimit:'10000',groupPremium:'450.50',groupPremiumPeriod:'Monthly'}),
+    /Group premium · R 450\.50\/month$/);
+});
+
+test('dates on owner and shared paperwork summaries use the same calendar day without changing the saved record',()=>{
+  const {paperworkDate}=load('lib/paperwork-date.ts');
+  const {accountingTile}=load('components/accounting-paperwork-overview.ts');
+  const {licenceTile}=load('components/licence-paperwork-overview.ts');
+  const {securitySummary}=load('lib/finance-guidance.ts');
+  const {describeCoverTerm}=load('lib/insurance-cover-terms.ts');
+  const {claimCaption}=load('lib/insurance-claims.ts');
+  const day='2026-01-08';
+  assert.equal(paperworkDate(day),'08 Jan 2026');
+  assert.equal(paperworkDate('2024-02-29'),'29 Feb 2024');
+  assert.equal(paperworkDate('2026-02-29'),'Not available');
+  assert.equal(paperworkDate(''),'Not available');
+  assert.equal(licenceTile('Deregistration details','deregistered',true,{deregistrationDate:day},{}).caption,'Confirmed 08 Jan 2026');
+  assert.equal(securitySummary({pledged:'No',released:day}).caption,'Released · 08 Jan 2026');
+  assert.equal(describeCoverTerm({cover:'Theft',effective:day,confirmed:day}),'Effective 08 Jan 2026 · Confirmed 08 Jan 2026');
+  assert.equal(claimCaption({claims:[],confirmed:day}),'No previous claims · 08 Jan 2026');
+  const accounting={acquisitionDate:day,acquisitionCost:'100',vatBasis:'No VAT',bookDate:day,carrying:'0',carryingVat:'No VAT',disposalDate:day};
+  for (const title of ['Acquisition details','Value in your accounts','Disposal details'])
+    assert.match(accountingTile(title,accounting,{}).caption,/08 Jan 2026/);
+  const policy={Asset:'Tractor',Renewal:day};
+  const [review,insurance]=recordSummaryRows('Insurer',[{Asset:policy.Asset,Action:'Policy renewal',Date:day}],[policy]);
+  assert.equal(insurance.Renewal,'08 Jan 2026');
+  assert.equal(review.Date,insurance.Renewal);
+  assert.equal(policy.Renewal,day);
+  const [asset]=recordSummaryRows('Accountant',[],[{Asset:'Tractor','Book figure date':day}]);
+  assert.equal(asset['Book date'],'08 Jan 2026');
+  assert.equal(asset['Disposal date'],'—');
+});
+
 test('depreciation setup and method-specific terms report progress independently',()=>{
   const {accountingTile}=load('components/accounting-paperwork-overview.ts');
   const base={depreciates:'Yes',method:'Straight-line',start:'2025-01-01'};
   const tile=(topic,answers)=>accountingTile(topic,{...base,...answers},{documents:0,queuedDocuments:0});
-  assert.equal(tile('Depreciation setup',{}).caption,'Straight-line · From 01/01/2025');
+  assert.equal(tile('Depreciation setup',{}).caption,'Straight-line · From 01 Jan 2025');
   assert.equal(tile('Depreciation terms',{residual:'0'}).state,'partial');
   assert.equal(tile('Depreciation setup',{available:'2025-01-02'}).state,'partial');
   for (const life of ['0','0.00']) {

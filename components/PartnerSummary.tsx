@@ -2,6 +2,7 @@
 
 import { useDialogPageSize } from './asset-register/useDialogPageSize';
 import { useId, useRef, useState, type KeyboardEvent } from 'react';
+import { bookFieldLabel } from '../lib/accounting-paperwork';
 import type { partnerSummary } from '../lib/partner-summary';
 import register from '../app/asset-register/page.module.css';
 import styles from './LicenceSummary.module.css';
@@ -43,9 +44,9 @@ export default function PartnerSummary({summary}:{summary:NonNullable<ReturnType
       {tables.map(group => <section className={styles.group} key={group.title}>
         <header><h3>{group.title}</h3>{section !== 'Overview' && <small>{group.rows.length} {(section === 'Items to review' || section === 'Asset details') ? (group.rows.length === 1 ? 'item' : 'items') : group.rows.length === 1 ? 'asset' : 'assets'}</small>}</header>
         {group.rows.length ? <table className={section === 'Overview' ? styles.counts : styles.details} aria-label={group.title}>
-          <thead><tr>{columns.map(col => <th scope="col" key={col}>{col}</th>)}</tr></thead>
+          <thead><tr>{columns.map(col => <th scope="col" key={col}>{bookFieldLabel(col)}</th>)}</tr></thead>
           <tbody>{(finance ? group.rows.slice(first,first+layout.size) : group.rows).map((row,i) => <tr key={i}>{columns.map((col,j) => j === 0
-            ? <th key={col} scope="row">{row[col]}</th> : <td data-label={col} key={col}>{row[col]}</td>)}</tr>)}</tbody>
+            ? <th key={col} scope="row">{row[col]}</th> : <td data-label={bookFieldLabel(col)} key={col}>{row[col]}</td>)}</tr>)}</tbody>
         </table> : <p>No assets in this selection.</p>}
       </section>)}
       {finance && pages>1 && <nav aria-label="Summary pages" className={styles.paging}>

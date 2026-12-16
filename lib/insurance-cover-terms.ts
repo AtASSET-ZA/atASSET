@@ -1,4 +1,5 @@
 import {formatInsuranceExcess} from './insurance-excess';
+import {paperworkDate} from './paperwork-date';
 
 export const coverTermChoices = {
   basis:['Full value','First loss','Specific limit','No separate limit shown','Other','To confirm'],
@@ -46,7 +47,7 @@ export function describeCoverTerm(term:CoverTerm) {
   const rand=(amount:string)=>'R '+Number(amount).toLocaleString('en-ZA',{maximumFractionDigits:2}).replace(/[,\u00a0\u202f]/g,' ');
   return [term.basis,term.basisWording,term.limit && rand(term.limit),term.percent && term.percent+'%'+(term.percentOf ? ' of '+term.percentOf : ''),term.scope,term.period,
     term.declared && 'Declared value '+rand(term.declared),term.excess && (term.excessMode==='Additional' ? 'Additional excess ' : term.excessMode==='Replaces' ? 'Replacement excess ' : 'Excess ')+formatInsuranceExcess(term.excess),term.wording,
-    term.effective && 'Effective '+term.effective,term.confirmed && 'Confirmed '+term.confirmed].filter(Boolean).join(' · ');
+    term.effective && 'Effective '+paperworkDate(term.effective),term.confirmed && 'Confirmed '+paperworkDate(term.confirmed)].filter(Boolean).join(' · ');
 }
 
 // Vehicle values belong to the previous own-damage cover; wording and dates still apply.

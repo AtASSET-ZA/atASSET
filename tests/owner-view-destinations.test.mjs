@@ -62,8 +62,9 @@ test('classification, acquisition and dated figures open their respective accoun
   assert.equal(card.Classification.topic, 'Accounting treatment');
   assert.equal(card.Acquired.topic, 'Acquisition details');
   assert.equal(card['Net book value'].topic, 'Value in your accounts');
+  assert.equal(card['Reporting date'].field, 'bookDate');
   assert.equal(card['Draft reporting date'].field, 'bookDate');
-  assert.equal(card['Draft carrying amount'].field, 'carrying');
+  assert.equal(card['Draft net book value'].field, 'carrying');
 });
 
 test('unrecognised or cross-view fields are ignored and changed statuses route to available prerequisites', () => {

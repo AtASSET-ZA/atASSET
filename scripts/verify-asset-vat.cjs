@@ -63,7 +63,7 @@ async function check(browser, url) {
       }
     }
     assert.deepEqual(await record(),initial,'Display switches restore the original figures');
-    for (const label of ['Carrying amount','Accumulated depreciation']) {
+    for (const label of ['Net book value','Accumulated depreciation']) {
       const selectedSwitch='[role=switch][aria-label="'+label+' VAT"]';
       const choices='[role=group][aria-label="'+label+' VAT basis"]';
       assert.equal(await page.$eval(selectedSwitch,button=>button.textContent),'Excl. VAT');
@@ -109,7 +109,7 @@ async function check(browser, url) {
     for (const theme of ['light', 'dark']) {
       await page.evaluate(theme => document.documentElement.dataset.appTheme = theme, theme);
       const amounts = ['Current value', 'Replacement price', 'Insured value', 'Sum insured', 'Acquisition cost',
-        'Residual value', 'Carrying amount', 'Accumulated depreciation', 'Payment amount', 'Shared value'];
+        'Residual value', 'Net book value', 'Accumulated depreciation', 'Payment amount', 'Shared value'];
       for (const label of [...amounts.map(name => name + ' VAT'), 'Premium billed annually']) {
         const selector = '[role=switch][aria-label="' + label + '"]';
         await page.$eval(selector, toggle => {

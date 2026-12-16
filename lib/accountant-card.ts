@@ -1,7 +1,7 @@
 import {registerAssetFacts, savedDetail} from './asset-display-details';
 import {assetFieldRules} from './asset-field-rules';
 import type {AssetRegisterItem} from './asset-register-db';
-import {bookVatLabel} from './accounting-paperwork';
+import {bookFieldLabel, bookVatLabel} from './accounting-paperwork';
 import {licenceDisplayDate} from './licence-summary';
 import type {ReportRow} from './register-audience-report';
 
@@ -33,7 +33,8 @@ export function accountantCard(row:ReportRow) {
     classification:[savedDetail(row['Accounting treatment']),savedDetail(row['Asset class'])].filter(Boolean).join(' · '),
     status,
     summary:[savedDetail(row['Accounting treatment']),savedDetail(row['Asset class']),status].filter(Boolean).join(' · '),
-    valueLabel:draftOnly ? 'Draft carrying amount' : 'Carrying amount',
+    draftOnly,
+    valueLabel:bookFieldLabel(draftOnly ? 'Draft carrying amount' : 'Carrying amount'),
     value:complete || (draftOnly ? draft || 'Draft · Amount missing' : applies ? 'Not recorded' : 'Not applicable'),
     date:[basis,date && 'As at '+licenceDisplayDate(date)].filter(Boolean).join(' · '),
     needsBooks:applies && !complete,
@@ -106,7 +107,7 @@ export function accountingRows(row:ReportRow) {
     if (/date$|Available for use/.test(key)) value=licenceDisplayDate(value);
     if (key==='Annual rate (%)') value+='%';
     const icon=bases[key] ? 'finance' : /date$|Available for use/.test(key) ? 'year' : icons[key] || 'info';
-    return [fact(key,key,icon,value)];
+    return [fact(key,bookFieldLabel(key),icon,value)];
   });
   const draft=more.filter(item=>item.key.startsWith('Draft '));
   const showDraft=Boolean(money(row['Carrying amount']) && draft.length);

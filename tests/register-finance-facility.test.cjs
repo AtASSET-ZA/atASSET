@@ -323,7 +323,7 @@ test('agreement and repayment views use the same balloon and maturity for the Jo
   const terms={...plan,original:'1200000',start:'2024-12-05',end:'2029-12-05',rate:'11',due:'',frequency:''};
   const withBalloon=monthlyInstalmentProposal({...terms,balloon:'200000'});
   assert.equal(withBalloon.instalment,'23577.16');
-  assert.equal(balloonSummary(withBalloon),'R 200 000 · Due 5 Dec 2029');
+  assert.equal(balloonSummary(withBalloon),'R 200 000 · Due 05 Dec 2029');
   assert.equal(balloonSummary({...withBalloon,balloonDate:'2029-11-30'}),'R 200 000 · Due 30 Nov 2029');
   const without=monthlyInstalmentProposal({...terms,balloon:'0'});
   assert.equal(without.instalment,'26091.64');
@@ -341,7 +341,7 @@ test('percentage balloons use the purchase price, round once and preserve a matc
   assert.equal(matchingBalloonBasis(basis,'60001'),undefined);
   const p={...plan,original:'1000000',rate:'11',start:'2024-12-05',end:'2029-12-05',due:'2025-01-05',
     balloonBasis:basis,balloon:percentageBalloon(basis)};
-  assert.match(balloonSummary(p),/R 60 000 · 5% of R 1 200 000 excl. VAT · Due 5 Dec 2029/);
+  assert.match(balloonSummary(p),/R 60 000 · 5% of R 1 200 000 excl. VAT · Due 05 Dec 2029/);
   assert.equal(monthlyInstalmentProposal(p).instalment,monthlyInstalmentProposal({...p,balloonBasis:undefined,balloon:'60000'}).instalment);
 });
 

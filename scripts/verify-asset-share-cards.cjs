@@ -1554,7 +1554,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
        photos:[[]],actions:[],canDownload:false,showFiles:false,
      }));
    },{audience,label,value});
-   await page.waitForFunction(label=>document.querySelector('[data-shared-register-card]')?.innerText.includes(label),{},audience==='Licence renewal partner' ? 'Disc expiry' : audience==='Insurer' ? 'Sum insured' : label);
+   await page.waitForFunction(label=>document.querySelector('[data-shared-register-card]')?.innerText.includes(label),{},audience==='Licence renewal partner' ? 'Disc expiry' : audience==='Insurer' ? 'Sum insured' : audience==='Accountant' ? 'Net book value' : label);
    assert.equal(await page.$eval('button[aria-expanded]',b=>b.getAttribute('aria-expanded')),'false');
  }
  await page.evaluate(()=>{
@@ -1567,7 +1567,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  });
  await page.waitForSelector('[data-shared-register-group]');
  assert.doesNotMatch(await page.$eval('[data-shared-register-group]',el=>el.innerText),/Combined value|Share(?:$|\n)|R 800/);
- await click('Open');assert.match(await page.$eval('[data-shared-register-card]',el=>el.innerText),/Carrying amount/);
+ await click('Open');assert.match(await page.$eval('[data-shared-register-card]',el=>el.innerText),/Net book value/);
  // The finance group keeps the full authorised value when filtered. Its debt is never added to collateral.
  await page.evaluate(()=>{
    const originalFetch=window.fetch;
@@ -1674,7 +1674,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    });
    assert.deepEqual(...amountStyle,'The accounting figure uses the Finance card typography');
    assert.match(await body('jd'),/Excl\. VAT · As at 30 Nov 2026/);
-   assert.match(await body('draft'),/Draft carrying amount/);
+   assert.match(await body('draft'),/Draft net book value/);
    assert.match(await body('draft'),/Incl\. VAT/);
    if(width===1440) await checkFoldedLayout(card('stock')+' header h2');
    await open('jd');
@@ -1703,7 +1703,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    const identityText=await page.$eval(identity,r=>r.innerText);
    for (const value of ['1 400 hours','John Deere','6135B','2022','Good','JD6135B-024']) assert.ok(identityText.includes(value),value);
    assert.match(await body('jd'),/JD6135B-024/);
-   assert.doesNotMatch(await body('jd'),/Acquisition cost|Carrying amount/);
+   assert.doesNotMatch(await body('jd'),/Acquisition cost|Carrying amount|Net book value/);
    await selectView('Accounting view','John Deere 6135B');
    await page.waitForSelector(accounting);
    assert.equal(await page.$eval(accounting+' summary',s=>s.innerText),'See more accounting details');
@@ -1712,7 +1712,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
      const layout=await page.$eval(card('jd'),el=>{
        const box=selector=>el.querySelector(selector).getBoundingClientRect();
        return {topDifference:Math.abs(box('header h2').top-box('[aria-label="Edit net book value"] strong').top),
-         actionTop:box('header button[aria-expanded]').top, captionBottom:box('header [role=group][aria-label^="Carrying amount"] span').bottom,
+         actionTop:box('header button[aria-expanded]').top, captionBottom:box('header [role=group][aria-label^="Net book value"] span').bottom,
          photoRight:box('[data-finance-photo]').right, panelLeft:box('[aria-label="Accounting details"]').left,
          purchaseTop:box('[aria-label="Add reference"]').top, documentsBottom:box('[data-asset-return-action="add-document"]').bottom};
      });
@@ -1757,7 +1757,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    await page.waitForSelector('[data-accounting-overview]');
    await click('Done');
    await page.evaluate(()=>window.refreshFixture());
-   await page.waitForFunction(()=>document.querySelector('#asset-jd').innerText.includes('1 Jan 2023'));
+   await page.waitForFunction(()=>document.querySelector('#asset-jd').innerText.includes('01 Jan 2023'));
    assert.doesNotMatch(await body('jd'),/Review dates/);
    await page.click('button[aria-label="Add reference"]');
    await page.waitForSelector(purchase+' input');
@@ -1809,7 +1809,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    await page.click(card('stock')+' button[aria-label="Add net book value"]');
    await page.waitForSelector('[role=dialog] fieldset[aria-label="Value in your accounts"]');
    assert.match(await page.$eval('[role=dialog]',el=>el.innerText),/Copy the reporting date and net book value/);
-   assert.match(await page.$eval('[role=dialog] fieldset',el=>el.innerText),/Reporting date[\s\S]*Carrying amount/i);
+   assert.match(await page.$eval('[role=dialog] fieldset',el=>el.innerText),/Reporting date[\s\S]*Net book value[\s\S]*Carrying amount on the reporting date/i);
    await page.waitForSelector('[data-paperwork-save]:enabled');
    await page.click('[data-paperwork-save]');
    await page.waitForSelector('[data-paperwork-save]',{hidden:true});

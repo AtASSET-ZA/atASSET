@@ -1,5 +1,6 @@
 'use client';
 
+import {paperworkPlaceholder} from './paperwork-input-copy';
 import {scheduledAmountExVat} from '../lib/insurance-schedule';
 import {useId, useRef, useState} from 'react';
 import {accountingMoneyBasis, purchaseExVat, purchaseInclVat, treatmentChoices} from '../lib/accounting-paperwork';
@@ -112,10 +113,10 @@ export function PaperworkMoneyField({field, answers, change, disabled, shareTitl
     change(field.key, stored);
   }
   const residual=field.key==='residual';
-  const amountHint = field.key === 'carrying' ? 'Net book value on the reporting date.' :
+  const amountHint = field.key === 'carrying' ? 'Carrying amount on the reporting date.' :
     field.key === 'accumulated' ? 'Total depreciation recorded up to that date.' : 'Amount as recorded';
   const amountInput=<div className={inline ? ui.loanAmount : layout.currencyControl}><span aria-hidden="true">R</span>
-    <GroupedCurrencyInput disabled={disabled} id={id} maxLength={19} placeholder={residual ? 'Enter amount' : 'Optional'} aria-describedby={residual || (!purchase && !insurance) ? id+'-hint' : undefined}
+    <GroupedCurrencyInput disabled={disabled} id={id} maxLength={19} placeholder={paperworkPlaceholder(field.key, answers)} aria-describedby={residual || (!purchase && !insurance) ? id+'-hint' : undefined}
       value={draft?.amount === amount && draft.basis === basis ? draft.text : display}
       onBlur={()=>setDraft(undefined)} onValueChange={enter}/>
   </div>;

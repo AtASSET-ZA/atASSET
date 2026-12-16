@@ -107,7 +107,7 @@ export function audienceRow(asset:AssetRegisterItem,audience:Audience,answers:An
   if (audience==='Accountant' && answers.acquisitionCost && !answers.acquisitionDate) row['Purchase figure']='Provisional · acquisition date to confirm';
   if (audience === 'Accountant') return {...row,'Accounting treatment':display(treatmentLabel(answers.treatment,answers.customTreatment)),'Acquisition date':display(answers.acquisitionDate ?? spec(asset,'financeBoughtWhen')),
     'Acquisition cost excl. VAT':display(answers.acquisitionCost ?? spec(asset,'financeBoughtForExVat')),
-    ...Object.fromEntries(bookFields.filter(field=>visibleQuestion(field,answers)).map(field=>[field.key==='bookDate'?'Book figure date':field.label,display(answers[field.key])]))};
+    ...Object.fromEntries(bookFields.filter(field=>visibleQuestion(field,answers)).map(field=>[field.reportKey ?? field.label,display(answers[field.key])]))};
   const context=readContextAnswers(asset.specsJson.contextAnswers);
   const valuationDate=display(spec(asset,'valuationLastUpdatedAt'));
   if (audience === 'Insurer') {
@@ -221,13 +221,13 @@ export function audienceSummary(audience:Audience,rows:Row[],date:string): Row[]
       const assetClass=String(row['Asset class']);
       count('Class · '+assetClass);
       if (row['Acquisition date'] && row['Acquisition date']!==missing) amount(assetClass+' · Acquisition cost excl. VAT',row['Acquisition cost excl. VAT']);
-      amount(assetClass+' · Carrying amount · '+bookVatLabel(row['Carrying amount VAT basis']),row['Carrying amount']);
+      amount(assetClass+' · Net book value · '+bookVatLabel(row['Carrying amount VAT basis']),row['Carrying amount']);
       amount(assetClass+' · Accumulated depreciation · '+bookVatLabel(row['Depreciation VAT basis']),row['Accumulated depreciation']);
       const periodStart = String(row['Financial period start'] || yearStart);
       if(String(row['Acquisition date'])>=periodStart && String(row['Acquisition date'])<=date)count('Additions year to date');
       if(String(row['Disposal date'])>=periodStart && String(row['Disposal date'])<=date)count('Disposals year to date');
       if (row['Carrying amount'] === missing) {
-        count('Carrying amount missing');
+        count('Net book value missing');
       }
       else if (row['Book figure date'] && String(row['Book figure date'])<date) count('Earlier book figure');
       if (row['Fully depreciated?'] === 'Yes' && row['Still in use?'] === 'Yes') count('Fully depreciated and still in use');

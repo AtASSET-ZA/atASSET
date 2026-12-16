@@ -493,7 +493,7 @@ test('the owner register combines separate paperwork sections, dated books and a
   assert.equal(report.rows[0]['Land area'],'20 ha');
   assert.equal(report.rows[1].Documents,'Invoice');
   assert.equal(report.summary[0].Section,'Overview');
-  assert.equal(report.summary.find(r=>r.Metric==='Recorded carrying amounts · VAT basis unknown').Count,'R 0');
+  assert.equal(report.summary.find(r=>r.Metric==='Recorded net book values · VAT basis unknown').Count,'R 0');
   assert.equal(report.summary.find(r=>r.Metric==='Past-due dates').Count,1);
   assert.equal(report.summary.find(r=>r.Metric.includes('next 30 days')).Count,1);
   assert.ok(!report.summary.some(r=>r.Section==='Missing information' && r.Metric==='North field'));
@@ -687,7 +687,7 @@ test('licence summary PDF uses the preview tables and only the selected licence 
   const pdf = await audienceExport(report,'pdf',true);
   const html = await pdf.text();
   assert.match(pdf.headers.get('Content-Disposition'),/Licence-summary\.pdf/);
-  for(const label of ['Farm &amp; Co','Licence summary','1 Dec 2026','Overview','Renewals','Asset list','CAW 35092','30 Nov 2026','Tractor &lt;A&gt;','Powered by atASSET'])
+  for(const label of ['Farm &amp; Co','Licence summary','01 Dec 2026','Overview','Renewals','Asset list','CAW 35092','30 Nov 2026','Tractor &lt;A&gt;','Powered by atASSET'])
     assert.ok(html.includes(label),label);
   assert.doesNotMatch(html,/Renewal submitted|29 Nov 2026|private\.pdf|700000|Current value excl\. VAT|Tractor <A>/);
 });
@@ -1164,7 +1164,7 @@ test('finance cards keep individual balances, facility balances and status-only 
   }
   assert.equal(financeCardDetails({...row,'Outstanding balance excl. VAT':'Not available'}).gap.prompt,'Add outstanding balance');
   const dated=financeCardDetails({...row,'Valuation date':'2026-11-02T23:30:00.000Z','Serial / VIN':'2026-11-02'});
-  assert.equal(Object.fromEntries(dated.facts)['Valuation date'],'3 Nov 2026');
+  assert.equal(Object.fromEntries(dated.facts)['Valuation date'],'03 Nov 2026');
   assert.equal(Object.fromEntries(dated.facts)['Serial / VIN'],'2026-11-02');
   const group={...row,'Finance type':'Shared facility','Outstanding balance excl. VAT':'Shared facility'};
   assert.equal(financeCardDetails(group).position,'Shared facility');
@@ -1175,11 +1175,11 @@ test('finance cards keep individual balances, facility balances and status-only 
   const visible=financeCardDetails(group,[{name:'Fleet',balance:400,date:'2026-11-01'}]);
   assert.equal(visible.position,'Shared facility balance R 400');
   assert.equal(Object.fromEntries(visible.facts)['Shared facility balance'],'R 400');
-  assert.equal(Object.fromEntries(visible.facts)['Facility statement date'],'1 Nov 2026');
+  assert.equal(Object.fromEntries(visible.facts)['Facility statement date'],'01 Nov 2026');
   assert.equal(Object.hasOwn(Object.fromEntries(financeCardDetails(group).facts),'Shared facility balance'),false);
   assert.match(visible.expandedSummary,/Financed · Shared facility balance.*400/);
   assert.doesNotMatch(visible.expandedSummary,/outstanding/);
-  assert.equal(visible.balanceAsAt,'1 Nov 2026');
+  assert.equal(visible.balanceAsAt,'01 Nov 2026');
   assert.ok(visible.facts.every(([field])=>field!=='Outstanding balance excl. VAT'));
 });
 
@@ -1312,17 +1312,31 @@ test('accountant card identity includes only applicable owner facts and keeps a 
   assert.deepEqual(stock,[{icon:'condition',label:'Condition',value:'Used'}]);
 });
 
+test('net book value labels retain report keys and shared editing grants',()=>{
+  const {sharedFactEditor}=load('lib/shared-fact-editor.ts');
+  const row=audienceRow(item,'Accountant',{treatment:'Fixed asset',carrying:'0',carryingVat:'No VAT',bookDate:'2026-11-30'});
+  assert.equal(row['Carrying amount'],'0');
+  assert.equal(row['Carrying amount VAT basis'],'No VAT');
+  assert.equal(row['Book figure date'],'2026-11-30');
+  assert.equal(row['Net book value'],undefined);
+  for (const label of ['Net book value','Net book value VAT basis','Reporting date','Carrying amount','Carrying amount VAT basis','Book figure date']) {
+    assert.deepEqual(sharedFactEditor('Accountant',label,['bookFigures'],'0'),{action:'bookFigures'});
+    assert.equal(sharedFactEditor('Accountant',label,[],'0'),undefined);
+  }
+});
+
 test('accounting card uses the applicable dated record and keeps draft VAT separate',()=>{
   const {accountantCard,accountingRows}=load('lib/accountant-card.ts');
   const answers={treatment:'Fixed asset',assetClass:'Tractors',depreciates:'Yes',inUse:'Yes',bookDraft:'Yes',provisionalBookStatus:'Draft',
     provisionalCarrying:'500',provisionalCarryingVat:'Including VAT',method:'Units of production',estimatedUnits:'5000',unitName:'Hours'};
   const project=overrides=>audienceRow(item,'Accountant',{...answers,...overrides});
   const draft=accountantCard(project({}));
-  assert.equal(draft.valueLabel,'Draft carrying amount');
+  assert.equal(draft.valueLabel,'Draft net book value');
   assert.match(draft.date,/Incl\. VAT/);
   const recorded=project({carrying:'0',bookDate:'2026-11-30',carryingVat:'No VAT',fullyDepreciated:'Yes'});
   const card=accountantCard(recorded);
   assert.equal(card.value,'R 0');
+  assert.equal(card.valueLabel,'Net book value');
   assert.equal(card.date,'No VAT · As at 30 Nov 2026');
   assert.equal(accountingRows(recorded).draft.find(f=>f.key==='Draft carrying amount').value,'R 500 · Incl. VAT');
   const early=project({start:'2025-01-02',acquisitionDate:'2026-01-01'});

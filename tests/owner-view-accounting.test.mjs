@@ -10,7 +10,7 @@ const view = answers => accountingView(audienceRow(asset, 'Accountant', answers,
 const fact = (card, label) => card.facts.find(f => f.label === label)?.value;
 const machinery = { treatment: 'Fixed asset', assetClass: 'Machinery', depreciates: 'Yes' };
 
-test('owner accounting view shows the recorded carrying amount, purchase basis and depreciation terms', () => {
+test('owner accounting view shows the recorded net book value, purchase basis and depreciation terms', () => {
   const card = view({
     ...machinery, method: 'Straight-line', life: '5', acquisitionDate: '2022-01-01',
     acquisitionCost: '1000000', vatBasis: 'Including VAT', accumulated: '350000',
@@ -19,10 +19,10 @@ test('owner accounting view shows the recorded carrying amount, purchase basis a
   assert.equal(card.subtitle, 'Machinery • Straight-line • 5 years');
   assert.equal(card.figure, 'R 650 000');
   assert.equal(card.caption, 'Net book value · Excl. VAT');
-  assert.equal(fact(card, 'Book value as at'), '30 Nov 2026');
+  assert.equal(fact(card, 'Reporting date'), '30 Nov 2026');
   assert.equal(fact(card, 'Acquisition cost'), 'R 1 150 000 · Incl. VAT');
   assert.equal(fact(card, 'Accumulated depreciation'), 'R 350 000 · Excl. VAT');
-  assert.equal(fact(card, 'Acquired'), '1 Jan 2022');
+  assert.equal(fact(card, 'Acquired'), '01 Jan 2022');
 });
 
 test('a confirmed zero outranks a draft and each keeps its own date and VAT basis', () => {
@@ -35,17 +35,17 @@ test('a confirmed zero outranks a draft and each keeps its own date and VAT basi
   assert.equal(provisional.subtitle, 'Machinery • Diminishing balance • 20% per year');
   assert.equal(provisional.figure, 'R 100.25');
   assert.equal(provisional.caption, 'Draft net book value · Incl. VAT');
-  assert.equal(fact(provisional, 'Book value as at'), '16 Dec 2026');
+  assert.equal(fact(provisional, 'Reporting date'), '16 Dec 2026');
   const confirmed = view({ ...draft, carrying: '0', bookDate: '2026-11-30', carryingVat: 'No VAT' });
   assert.equal(confirmed.figure, 'R 0');
   assert.equal(confirmed.caption, 'Net book value · No VAT');
-  assert.equal(fact(confirmed, 'Book value as at'), '30 Nov 2026');
-  assert.equal(fact(confirmed, 'Draft carrying amount'), 'R 100.25 · Incl. VAT');
+  assert.equal(fact(confirmed, 'Reporting date'), '30 Nov 2026');
+  assert.equal(fact(confirmed, 'Draft net book value'), 'R 100.25 · Incl. VAT');
   assert.equal(fact(confirmed, 'Draft reporting date'), '16 Dec 2026');
 });
 
 test('unrecorded or inapplicable book figures never fall back to market or purchase values', () => {
-  assert.equal(view({ carrying: '650000', bookDate: '2026-11-30' }).subtitle, 'Book value as at 30 Nov 2026');
+  assert.equal(view({ carrying: '650000', bookDate: '2026-11-30' }).subtitle, 'Net book value as at 30 Nov 2026');
   const missing = view({ acquisitionCost: '4000', treatment: 'Inventory' });
   assert.equal(missing.figure, 'Not recorded');
   assert.equal(missing.caption, 'Net book value');

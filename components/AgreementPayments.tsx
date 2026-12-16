@@ -40,7 +40,7 @@ export function AgreementPayments({data,edits,change,initialBasis='Including VAT
         {plan.frequency==='Other' && <label className={`${ui.field} ${ui.fieldBox}`}><span>Payment schedule</span><input maxLength={2000} value={plan.description} onChange={e=>change({description:e.target.value})}/></label>}
         {plan.dated.map((row,i)=><div className={ui.agreementPayments} key={i}>
           <label className={`${ui.field} ${ui.fieldBox}`}><span>Payment date</span><DateInput value={row.day} onValueChange={day=>updateRow(i,{day})}/></label>
-          <AssetNetAmountField label="Payment amount" className={`${ui.field} ${ui.fieldBox}`} value={row.amount} onChange={amount=>updateRow(i,{amount})}/>
+          <AssetNetAmountField label="Payment amount" placeholder="Enter amount" className={`${ui.field} ${ui.fieldBox}`} value={row.amount} onChange={amount=>updateRow(i,{amount})}/>
           <button type="button" className={ui.textAction} onClick={()=>change({dated:plan.dated.filter((_,n)=>i!==n)})}>Remove payment</button>
         </div>)}
         <button type="button" className={ui.textAction} onClick={()=>change({dated:[...plan.dated,{day:'',amount:''}]})}>Add dated payment</button>

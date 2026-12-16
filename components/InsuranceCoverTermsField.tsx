@@ -13,7 +13,8 @@ import InsuranceExcessInput from './InsuranceExcessInput';
 import {formatInsuranceExcess} from '../lib/insurance-excess';
 import {scheduleVatLabel} from '../lib/insurance-schedule';
 import GroupedCurrencyInput, {formatCurrencyInput} from './GroupedCurrencyInput';
-import DateInput, {displayDate} from './DateInput';
+import {paperworkDate} from '../lib/paperwork-date';
+import DateInput from './DateInput';
 import controls from '../app/asset-register/page.module.css';
 import ui from './AssetPaperworkFields.module.css';
 import cards from '../app/my-invoices/cost-categories.module.css';
@@ -224,7 +225,7 @@ export default function InsuranceCoverTermsField({covers,value,onChange,allowGro
             ['Schedule group',policy.listing==='Under a group' && policy.group],
             ['Group limit',policy.listing==='Under a group' && policy.groupLimit && 'R '+formatCurrencyInput(policy.groupLimit)],
           ].map(([label,detail])=>detail ? <div key={String(label)}><dt>{label}</dt><dd>{detail}</dd></div> : null)}
-          {(draft.effective || policyDate) && <div><dt>Effective from</dt><dd>{displayDate(draft.effective || policyDate)}
+          {(draft.effective || policyDate) && <div><dt>Effective from</dt><dd>{paperworkDate(draft.effective || policyDate)}
             {!draft.effective && <small>Policy start date</small>}</dd></div>}
         </dl>
         {draft.scope==='Group' && policy.groupAssetIds?.includes(',') &&
@@ -275,8 +276,8 @@ export default function InsuranceCoverTermsField({covers,value,onChange,allowGro
             </OptionalCoverField>
           </div>
         </TermGroup>
-        {draft.confirmed && <small>Last confirmed · {draft.confirmed}</small>}
-        {draft.updated && <small>Last updated · {draft.updated}</small>}
+        {draft.confirmed && <small>Last confirmed · {paperworkDate(draft.confirmed)}</small>}
+        {draft.updated && <small>Last updated · {paperworkDate(draft.updated)}</small>}
         </fieldset>
         {(error || coverTermSave?.error) && <p className={ui.fieldError} role="alert">{error || coverTermSave?.error}</p>}
       </form>

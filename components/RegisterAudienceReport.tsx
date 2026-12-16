@@ -21,7 +21,7 @@ const reportAudiences = [
   { id: 'Owner', tone: 'owner', description: 'All relevant asset details', icon: <AssetOptionIcon value="home" /> },
   { id: 'Dealer', tone: 'replacement_quote', description: dealerOrSupplier.description, icon: renderQuoteOptionIcon('replacement_quote') },
   { id: 'Financier', tone: 'finance', description: 'Agreements and balances', icon: renderQuoteOptionIcon('finance') },
-  { id: 'Accountant', tone: 'finance', description: 'Book values and depreciation', icon: <AssetDetailIcon kind="calculator" /> },
+  { id: 'Accountant', tone: 'finance', description: 'Net book values and depreciation', icon: <AssetDetailIcon kind="calculator" /> },
   { id: 'Insurer', tone: 'insurance', description: 'Cover and insured values', icon: renderQuoteOptionIcon('insurance') },
   { id: 'Licence renewal partner', tone: 'license_renewal', description: 'Registration and expiry dates', icon: renderQuoteOptionIcon('license_renewal') },
 ] as const satisfies ReadonlyArray<{ id: Audience; tone: string; description: string; icon: ReactNode }>;

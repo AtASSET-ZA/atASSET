@@ -322,6 +322,13 @@ h3:has(+ .overviewHeader > .taskHeader),
 }
 .paperworkCard[data-insurance-section="Group cover"][data-state] > span > small {
   white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+/* Keep the billing period and any renewal warning visible on narrow cards. */
+.paperworkCard[data-state=complete]:is([data-insurance-section="Policy details"], [data-insurance-section="Valuation, excess & premium"]) > span > small {
+  white-space: normal;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
 }
 .financeTiles > button:hover { box-shadow: 0 2px 7px #123c3024; }
 .financeTiles > button:focus-visible { outline: 3px solid #4285ae; outline-offset: 2px; }

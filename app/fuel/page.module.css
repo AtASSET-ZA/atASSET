@@ -7722,13 +7722,6 @@
   }
 }
 
-/* Match the wide Cost Ledger entry surface without changing the website canvas. */
-.fuelSlipFlowBackdrop .accountFuelModal.manualFuelSlipModal {
-  width: min(1560px, var(--website-dialog-reference-width, 100%)) !important;
-}
-.fuelSlipFlowBackdrop .accountFuelModal.manualFuelSlipModal[aria-labelledby="fuel-slip-review-title"] {
-  width: min(1280px, var(--website-dialog-reference-width, 100%)) !important;
-}
 .accountFuelModal.manualFuelSlipModal .formGrid > :is(label, div) > .fuelEntryLabel,
 .accountFuelModal.manualFuelSlipModal .fuelWorkFieldGroup > .fuelEntryLabel {
   display: flex;
@@ -8275,16 +8268,16 @@
 .pastChoices button {
   display: flex;
   align-items: center;
-  gap: .95rem;
-  min-height: 4.2rem;
-  padding: .9rem 1.2rem;
+  gap: .75rem;
+  min-height: 3.5rem;
+  padding: .8rem .85rem;
   text-align: left;
   border: 1px solid #b6c9c2;
   border-radius: .85rem;
   color: #153a30;
   background: white;
   font: inherit;
-  font-size: 1.08rem;
+  font-size: 1rem;
   font-weight: 750;
 }
 .pastChoices button::before {
@@ -8365,10 +8358,6 @@
 .recordingProgress > span { display: flex; gap: .25rem; }
 .recordingProgress > span > span { flex: 1; height: .42rem; border-radius: 1rem; background: var(--app-line, #d3dfd9); }
 .recordingProgress > span > span[data-filled="true"] { background: var(--app-accent, #147042); }
-/* Keep the activity and payment choices wide, and the shorter review easy to scan. */
-.fuelSlipFlowBackdrop .accountFuelModal.manualFuelSlipModal:is([data-activity-step], [data-payment-options]) {
-  width: min(100%, 78rem) !important;
-}
 .accountFuelModal.manualFuelSlipModal .fuelSlipWizardPanel .activityQuestion {
   margin: .3rem 0; color: var(--app-text, #123c30); font-size: 1.55rem; font-weight: 800; line-height: 1.2;
 }
@@ -8389,11 +8378,11 @@
 }
 .activityQuestion small { font-size: .65em; font-weight: 700; color: var(--app-muted, #526c62); }
 .fuelSlipFlowBackdrop .manualFuelSlipModal:is([data-activity-step], [data-recording-step="confirm"]) .modalFooter :is(.primaryButton, .secondaryButton) {
-  width: 10rem !important; min-width: 0 !important; flex: 0 1 10rem;
+  width: 8.75rem !important; min-width: 0 !important; flex: 0 1 8.75rem;
 }
 .fuelSlipFlowBackdrop .manualFuelSlipModal[data-recording-step="confirm"] .modalFooter .primaryButton {
-  flex-basis: 13.5rem;
-  width: 13.5rem !important;
+  flex-basis: 11.25rem;
+  width: 11.25rem !important;
 }
 /* Match the shared Back control's cascade layer without changing other dialogs. */
 @layer aim4price-step-actions {
@@ -8404,13 +8393,6 @@
   }
   .slipDecision[data-recording-step="confirm"] .modalFooter .secondaryButton {
     border-color: transparent !important;
-  }
-  @container fuelWizard (min-width: 56rem) {
-    .slipDecision .modalFooter .secondaryButton {
-      width: 10rem !important;
-      min-height: 3.5rem !important;
-      font-size: 1.25rem !important;
-    }
   }
   @container fuelWizard (max-width: 35rem) {
     .slipDecision .modalFooter .secondaryButton { width: 100% !important; }
@@ -8533,9 +8515,6 @@
 .timeColumn [role=option]:hover { background: #e5f3ed; }
 .timeColumn [aria-selected=true][role=option], .timeActions button:last-child { background: #105c43; color: white; }
 
-.fuelSlipFlowBackdrop .accountFuelModal.manualFuelSlipModal:is([data-recording-step="confirm"], [data-recording-step="review"], [data-recording-step="balance"]) {
-  width: min(100%, 68rem) !important;
-}
 .accountFuelModal.manualFuelSlipModal:is([data-recording-step="confirm"], [data-recording-step="review"], [data-recording-step="balance"]) .fuelSlipWizardPanel {
   padding: 0 !important;
   border: none !important;
@@ -8647,13 +8626,13 @@
 .paymentChoices {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
-  gap: 1.15rem;
+  gap: 1rem;
 }
 .paymentChoices button {
   display: flex;
   align-items: center;
-  gap: 1.1rem;
-  padding: 1.15rem 1.5rem;
+  gap: .85rem;
+  padding: 1rem 1.15rem;
   text-align: left;
   color: var(--app-text, #123c30);
   background: var(--app-surface, white);
@@ -8672,21 +8651,20 @@
   color: var(--app-accent, #0e8341);
   box-sizing: content-box;
   flex: none;
-  width: 2.45rem;
-  height: 2.45rem;
-  padding: .95rem;
+  width: 1.75rem;
+  height: 1.75rem;
+  padding: .65rem;
   border: 1px solid var(--app-line, #cdded6);
   border-radius: .95rem;
   background: var(--app-surface-soft, #ecf6f0);
 }
 .paymentChoices [data-payment-choice] svg { background: var(--app-surface, white); }
-.paymentChoices span { font-size: 1.15rem; font-weight: 550; line-height: 1.35; }
-.paymentChoices strong { display: block; margin-bottom: .25rem; font-size: 1.25em; font-weight: 800; }
+.paymentChoices span { font-size: .95rem; font-weight: 550; line-height: 1.35; }
+.paymentChoices strong { display: block; margin-bottom: .25rem; font-size: 1.2em; font-weight: 800; }
 
 .accountFuelModal.manualFuelSlipModal.slipDecision {
   container: fuelWizard / inline-size;
   background: var(--app-surface, white) !important;
-  --fuel-step-space: clamp(.8rem, calc(var(--website-visible-height, 100dvh) * .06 - 1.5rem), 1.9rem);
 }
 .accountFuelModal.manualFuelSlipModal.slipDecision .fuelSlipWizardPanel {
   margin-top: 0;
@@ -8694,60 +8672,10 @@
 }
 .accountFuelModal.manualFuelSlipModal.slipDecision .modalHeader p { overflow-wrap: anywhere; }
 @container fuelWizard (min-width: 56rem) {
-  .manualFuelSlipModal.slipDecision > * { --fuel-dialog-padding: 2.45rem; }
-  .manualFuelSlipModal.slipDecision[data-recording-step="confirm"] > * { --fuel-dialog-padding: 3rem; }
-  .accountFuelBackdrop .manualFuelSlipModal.slipDecision .accountFuelClose {
-    width: 3.6rem !important;
-    height: 3.6rem !important;
-  }
-  .accountFuelBackdrop .manualFuelSlipModal.slipDecision .formModalScrollBody {
-    padding-inline: var(--fuel-dialog-padding) !important;
-  }
-  .accountFuelBackdrop .manualFuelSlipModal.slipDecision .modalHeader {
-    margin-top: var(--fuel-step-space) !important;
-    padding-bottom: var(--fuel-step-space) !important;
-  }
-  .accountFuelBackdrop .manualFuelSlipModal.slipDecision .modalHeader h2 {
-    font-size: 2.55rem !important;
-  }
-  .accountFuelBackdrop .manualFuelSlipModal.slipDecision .modalHeader p {
-    font-size: 1.3rem !important;
-  }
-  .accountFuelBackdrop .manualFuelSlipModal.slipDecision .recordingProgress {
-    width: 14rem;
-    font-size: 1.28rem;
-    gap: .65rem;
-  }
-  .accountFuelBackdrop .manualFuelSlipModal.slipDecision .recordingProgress > span > span {
-    height: .58rem;
-  }
-  .accountFuelBackdrop .manualFuelSlipModal:is([data-activity-step], [data-payment-options]) .formModalScrollBody {
-    padding-block: var(--fuel-step-space) !important;
-  }
-  .accountFuelBackdrop .manualFuelSlipModal:is([data-activity-step], [data-payment-options]) .fuelSlipWizardPanel {
-    gap: 1.4rem !important;
-  }
-  .accountFuelBackdrop .manualFuelSlipModal:is([data-activity-step], [data-payment-options]) .fuelSlipWizardPanel .activityQuestion {
-    font-size: 1.95rem;
-  }
-  .accountFuelBackdrop .manualFuelSlipModal[data-recording-step="confirm"] .formModalScrollBody {
-    padding-block: 1.3rem !important;
-  }
-  .purchaseSummary, .purchaseDetails { font-size: 1.45rem; }
-  .purchaseSummary > div:last-child strong { font-size: 1.95em; }
-  .purchaseDetails { gap: .88rem; }
-  .reviewLink { font-size: 1.4rem; }
-  .accountFuelBackdrop .manualFuelSlipModal.slipDecision .activityHeading > div,
-  .accountFuelBackdrop .manualFuelSlipModal.slipDecision .activityFooter { font-size: 1.25rem; }
-  .accountFuelBackdrop .manualFuelSlipModal.slipDecision .activityFooter button { min-height: 3.5rem; }
   .accountFuelBackdrop .accountFuelModal.manualFuelSlipModal.slipDecision .modalFooter {
-    padding: 1.35rem 0 var(--fuel-step-space) !important;
+    padding-inline: 0 !important;
     width: auto;
     margin-inline: var(--fuel-dialog-padding) !important;
-  }
-  .accountFuelBackdrop .accountFuelModal.manualFuelSlipModal.slipDecision .modalFooter .primaryButton {
-    min-height: 3.5rem !important;
-    font-size: 1.25rem !important;
   }
 }
 @media (prefers-reduced-motion: no-preference) {

@@ -36,6 +36,7 @@ import {sharedFinanceSummary} from '../lib/finance-guidance';
 import type {SectionSummary} from './PaperworkSectionOverview';
 import FinancePaperworkOverview, {financeSectionSummary, type FinanceOverviewContext, type FinanceSection} from './FinancePaperworkOverview';
 import AssetChoiceCards, {AssetChoiceDialog} from './asset-register/AssetChoiceCards';
+import {pulseRegisterField} from './asset-register/RegisterFieldPulse';
 import {PaperworkCardContext, PaperworkHeaderContext} from './asset-register/paperworkCardLayout';
 import styles from '../app/asset-register/page.module.css';
 export type AssetStatusChoice = 'yes'|'no'|'unknown'|'not_applicable'|'expired'|'deregistered' | 'deregistration_pending';
@@ -106,6 +107,7 @@ export const PAPERWORK_LABELS: Record<PaperworkSection, string> = { accounting: 
 
 type Props = {
   initialDestination?: OwnerViewDestination;
+  onExitToCard?: () => void;
   assetStatusDraft: AssetStatusDraft;
   assetStatusEditView: PaperworkSection | 'hub';
   assetLicenseApplicable: boolean;
@@ -956,7 +958,7 @@ function PaperworkEditor(props: EditorProps) {
     const topic = availableOwnerTopic(entry,available);
     if (!topic) return;
     openBoardTopic(topic);
-    if (topic === entry.topic) setEntryField(entry.field);
+    setEntryField(entry.field);
     if (ownerEntry.field === 'financeUseReason' && statusChoice === 'not_applicable') setChoosingReason(true);
   },[ownerEntry,record.loaded,hasBoard]);
   const atOverview = hasBoard && !openTopic;
@@ -970,6 +972,11 @@ function PaperworkEditor(props: EditorProps) {
     setStatusSelection(undefined);
     setOpenTopic(undefined);
   }
+  const initialStatus = licenceBoard
+    ? licenceRecorded && licenceStatusOptions.some(option => option.value === licenceStatus) ? licenceStatus : ''
+    : insuranceBoard
+      ? insuranceRecorded ? QUICK_INSURANCE_STATUS_OPTIONS.find(o=>o.label===insuranceStatus)?.value ?? 'unknown' : ''
+      : statusChoice==='unknown' || statusChoice==='no' ? '' : statusChoice;
   function openBoardTopic(topic: BoardTopic) {
     setEntryField(undefined);
     if (topic==='Agreement terms') {
@@ -980,18 +987,13 @@ function PaperworkEditor(props: EditorProps) {
     setEntryMode(undefined);
     lastTopic.current = topic;
     if (topic === 'Accounting treatment') setChooseTreatment(true);
-    else if (topic === 'Finance status') {
-      setChoosingReason(false);
-      setUseReason(draft?.financeUseReason);
-      setStatusSelection(statusChoice==='unknown' || statusChoice==='no' ? '' : statusChoice);
-    }
-    else if (topic === 'Licence status') {
-      const selectable = licenceStatusOptions.some(option => option.value === licenceStatus);
-      setStatusSelection(licenceRecorded && selectable ? licenceStatus : '');
-    }
-    else if (topic === 'Insurance status') setStatusSelection(insuranceRecorded ?
-      QUICK_INSURANCE_STATUS_OPTIONS.find(o=>o.label===insuranceStatus)?.value ?? 'unknown' : '');
-    else setOpenTopic(topic);
+    else if (topic === 'Finance status' || topic === 'Licence status' || topic === 'Insurance status') {
+      if (topic === 'Finance status') {
+        setChoosingReason(false);
+        setUseReason(draft?.financeUseReason);
+      }
+      setStatusSelection(initialStatus);
+    } else setOpenTopic(topic);
   }
 
   function cancelStatusChoice() {
@@ -1139,8 +1141,8 @@ function PaperworkEditor(props: EditorProps) {
     } finally { navigating.current=false; }
   }
 
-  function leaveOwnerEditor(destination:()=>void) {
-    if (pendingConfirmation || paymentDirty || record.dirty || (section==='finance' && ownerContext?.financeDirty) || bookEditor.current?.hasEdits()) {
+  function leaveOwnerEditor(destination:()=>void, dialogDirty = false) {
+    if (dialogDirty || pendingConfirmation || paymentDirty || record.dirty || (section==='finance' && ownerContext?.financeDirty) || bookEditor.current?.hasEdits()) {
       setDiscardDestination(()=>destination);
     } else destination();
   }
@@ -1160,9 +1162,21 @@ function PaperworkEditor(props: EditorProps) {
     } else void navigate(finish);
   }
 
+  // A card shortcut skips the menu and overview on entry. Only its close
+  // action should skip them on return. Explicit Back buttons keep their path.
+  const returnToCard = ownerContext && form?.onExitToCard;
+  const exitToCard = returnToCard ? (dialogDirty = false) => {
+    if (busy || ownerContext?.assetSavePending || discardDestination) return;
+    if (openTopic==='Claims history') return closeClaims.current?.();
+    leaveOwnerEditor(returnToCard,dialogDirty);
+  } : undefined;
+  const closeEditor = exitToCard ? () => exitToCard() : exitSection;
+  const closeChoice = entryField && exitToCard ? () => exitToCard(
+    statusSelection!==initialStatus || Boolean(board && choosingReason && useReason!==draft?.financeUseReason),
+  ) : undefined;
   useLayoutEffect(() => {
     if (!exitRef) return;
-    exitRef.current = exitSection;
+    exitRef.current = closeEditor;
     return () => { exitRef.current = null; };
   });
 
@@ -1185,6 +1199,19 @@ function PaperworkEditor(props: EditorProps) {
   const detail=basicDraft ? draftGuidance(section,draft) : currentDetail();
   const overlay=Boolean(discardDestination || chooseTreatment || statusSelection!==undefined || confirmEvent || settlementOpen);
   usePaperworkGuidance(editor,basicDraft ? section : singleTopic ?? openTopic,detail,{financeType:draft?.financeType || '',...record.answers},sectionBlocked || overlay);
+  // The three status links on the standard Asset card open the section overview.
+  useEffect(()=>{
+    if (!returnToCard || ownerEntry || ownerOpened.current || !atOverview || sectionBlocked || overlay) return;
+    const frame = requestAnimationFrame(()=>{
+      const kind = section==='license' ? 'licence' : section;
+      const tile = editor.current?.querySelector<HTMLElement>(`button[data-${kind}-section$=" status"]`);
+      if (!tile) return;
+      ownerOpened.current = true;
+      tile.scrollIntoView({block:'nearest'});
+      pulseRegisterField(tile);
+    });
+    return ()=>cancelAnimationFrame(frame);
+  },[returnToCard,ownerEntry,atOverview,sectionBlocked,overlay,section]);
   const statementField = !sectionBlocked && !overlay && payments && !payments.needsFacility && !balanceConfirmed &&
     (entryField === 'financeCurrentOutstandingExVat' || entryField === 'balanceDate') ? entryField : undefined;
   useEffect(()=>{
@@ -1199,10 +1226,12 @@ function PaperworkEditor(props: EditorProps) {
       const row = editor.current?.querySelector(`template[data-question="${key}"]`)?.nextElementSibling;
       const control = row?.querySelector<HTMLElement>('input:enabled:not([type=hidden],[type=checkbox],[readonly]),textarea:enabled,select:enabled')
         ?? row?.querySelector<HTMLElement>('button:enabled,input[type=checkbox]:enabled');
-      if (control?.getClientRects().length) {
-        control.focus({preventScroll:true});
-        control.scrollIntoView({block:'nearest'});
-      }
+      const target = key==='monthlyEstimate' ? row?.querySelector<HTMLElement>('[data-agreement-balance]')
+        : control?.getClientRects().length ? control : undefined;
+      const destination = target ?? (row instanceof HTMLElement ? row : editor.current?.querySelector('fieldset'));
+      if (destination === control) control?.focus({preventScroll:true});
+      destination?.scrollIntoView({block:'nearest'});
+      pulseRegisterField(destination);
     });
     return ()=>cancelAnimationFrame(frame);
   },[entryField,openTopic,sectionBlocked,overlay,statementField,headerHost]);
@@ -1233,10 +1262,10 @@ function PaperworkEditor(props: EditorProps) {
       {ownerContext?.retryAssetSave && <button type="button" className={styles.secondaryButton} onClick={ownerContext.retryAssetSave}>Retry save</button>}
       {openTopic && ((financeSections && sharedTopics.length>1) || (accountingFlow && accountingTopics.length>1)) && <button type="button" className={styles.secondaryButton}
         disabled={sectionBlocked} onClick={exitSection}>Back to sections</button>}
-      {((!hasBoard && exitRef) || (hasBoard && loading)) && <button type="button" className={styles.secondaryButton} disabled={busy || ownerContext?.assetSavePending} onClick={exitSection}>Exit</button>}
+      {((!hasBoard && exitRef) || (hasBoard && loading)) && <button type="button" className={styles.secondaryButton} disabled={busy || ownerContext?.assetSavePending} onClick={closeEditor}>Exit</button>}
       {!hasBoard && !sharedEditor && onReturn && <button type="button" className={styles.secondaryButton} disabled={busy} onClick={()=>void navigate(onReturn)}>Back to paperwork</button>}
       {(sharedTerms || board && ownerContext) && payments && openTopic==='Agreement terms' && !balanceConfirmed && groups.some(group=>(sharedTerms ? group.sharedFinanceTopic : group.topic)===openTopic) &&
-        <StatementBalanceAction initialField={statementField} inclusiveDefault={!!partner} data={payments} balanceBasis={balanceVat} disabled={sectionBlocked} onSave={async (version,statement)=>{
+        <StatementBalanceAction initialField={statementField} onExitToCard={exitToCard} inclusiveDefault={!!partner} data={payments} balanceBasis={balanceVat} disabled={sectionBlocked} onSave={async (version,statement)=>{
           if (sharedTerms) {await saveSharedPayment(version,{kind:'statement',statement});return;}
           const result=await record.saveRepaymentAction(version,{kind:'statement',statement});
           ownerContext?.onSaved(result.item,false,false,result);
@@ -1259,7 +1288,7 @@ function PaperworkEditor(props: EditorProps) {
         setDiscardDestination(null);
         discardDestination();
       }}/>}
-      {accountingBoard && chooseTreatment && <AccountingTreatmentDialog answers={record.saved} busy={sectionBlocked} error={record.error}
+      {accountingBoard && chooseTreatment && <AccountingTreatmentDialog onExitToCard={entryField ? exitToCard : undefined} answers={record.saved} busy={sectionBlocked} error={record.error}
         onClose={()=>{record.discardChange('treatment');record.discardChange('customTreatment');returnToOverview();}}
         onSave={(value,custom)=>{
           if (record.saved.treatment===value && (record.saved.customTreatment || '')===custom && !record.dirty) {
@@ -1272,7 +1301,7 @@ function PaperworkEditor(props: EditorProps) {
         subtitle={licenceBoard ? (clearsLicenceDetails ? 'Saving this status clears details specific to the previous status. Your registration number, notes and documents stay with the asset.' : 'Choose the current status from the asset’s licensing records.') : insuranceStatus === 'Insured' && statusSelection !== 'yes' ?
           'Saving this status clears the current policy and cover details. Your notes and documents stay with the asset.' : ''}
         singleLine wrapDescriptions options={licenceBoard ? licenceStatusOptions : QUICK_INSURANCE_STATUS_OPTIONS} value={statusSelection} busy={sectionBlocked}
-        onSelect={setStatusSelection} onBack={cancelStatusChoice} onClose={cancelStatusChoice}
+        pulseOnOpen={!!entryField} onSelect={setStatusSelection} onBack={cancelStatusChoice} onClose={closeChoice ?? cancelStatusChoice}
         error={record.error} confirmAction={<button type="button" className={styles.primaryButton} disabled={sectionBlocked || !statusSelection} onClick={()=>{
           const choices=licenceBoard ? licenceStatusOptions : QUICK_INSURANCE_STATUS_OPTIONS;
           const selected=choices.find(option=>option.value===statusSelection);
@@ -1293,13 +1322,15 @@ function PaperworkEditor(props: EditorProps) {
         ? <AssetChoiceDialog key="finance-reason" title="Why is this asset on your register?"
             singleLine wrapDescriptions options={[...financeUseReasons]} value={useReason ?? ''} busy={sectionBlocked}
             error={record.error || form?.assetStatusError} onSelect={setUseReason}
-            onBack={()=>setChoosingReason(false)} onClose={sharedStatus ? finish : ()=>setStatusSelection(undefined)}
+            pulseOnOpen={entryField==='financeUseReason'}
+            onBack={()=>setChoosingReason(false)} onClose={closeChoice ?? (sharedStatus ? finish : ()=>setStatusSelection(undefined))}
             confirmAction={<button type="button" className={styles.primaryButton} disabled={sectionBlocked || !useReason}
               onClick={()=>useReason && void saveFinanceChoice('not_applicable',useReason)}>Save status</button>}/>
         : <AssetChoiceDialog key="finance-status" groupLabel="Finance status" title="How was this asset financed?"
             singleLine wrapDescriptions options={[...currentFinanceOptions]} value={statusSelection}
             busy={sectionBlocked} error={record.error || form?.assetStatusError} onSelect={setStatusSelection}
-            onBack={sharedStatus ? finish : ()=>setStatusSelection(undefined)} onClose={sharedStatus ? finish : ()=>setStatusSelection(undefined)}
+            pulseOnOpen={!!entryField && entryField!=='financeUseReason'}
+            onBack={sharedStatus ? finish : ()=>setStatusSelection(undefined)} onClose={closeChoice ?? (sharedStatus ? finish : ()=>setStatusSelection(undefined))}
             beforeBackAction={<button type="button" className={ui.textAction} disabled={sectionBlocked} onClick={()=>{
                 if (sharedStatus) return finish();
                 if (statusChoice==='unknown' && ownerContext && !financeStatusRecorded) {

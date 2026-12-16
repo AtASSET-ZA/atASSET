@@ -1,0 +1,26 @@
+@property --register-field-ring {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: #159454;
+}
+
+/* Keep part of the ring inside clipped inputs. Never move the field or its cursor. */
+.target[data-register-pulse] {
+  outline: 6px solid var(--register-field-ring, #159454) !important;
+  outline-offset: -3px !important;
+  box-shadow: 0 0 1rem .28rem color-mix(in srgb, var(--register-field-ring, #159454) 46%, transparent) !important;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .target[data-register-pulse] {
+    animation: registerFieldPulse 6s ease-in-out !important;
+  }
+}
+
+/* Two beats of each colour, matching the Shared Assets view switch. */
+@keyframes registerFieldPulse {
+  0%, 16.6667%, 33.3333%, 50%, 66.6667%, 83.3333%, 100% { --register-field-ring: rgb(21 148 84 / 12%); }
+  8.3333%, 25% { --register-field-ring: #dc2626; }
+  41.6667%, 58.3333% { --register-field-ring: #ea730c; }
+  75%, 91.6667% { --register-field-ring: #159454; }
+}

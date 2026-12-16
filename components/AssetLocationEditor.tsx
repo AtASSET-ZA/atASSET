@@ -2,6 +2,7 @@
 import dynamic from 'next/dynamic';
 import trackingStyles from './asset-register/AssetTrackingPanel.module.css';
 import {useEffect, useRef, useState} from 'react';
+import {pulseRegisterField} from './asset-register/RegisterFieldPulse';
 import {createPortal} from './WebsitePortal';
 import type {AssetMovementSetting} from '../lib/asset-tracking';
 import AssetUsualSiteControl from './AssetUsualSiteControl';
@@ -37,9 +38,10 @@ type LocationEditorProps = {
   fixedLocation?: boolean;
   onModeChange?: (item: FixedLocationUpdate) => void;
   statusHost?: HTMLSpanElement | null;
+  fromRegisterCard?: boolean;
 };
 export default function AssetLocationEditor({location, onSave, siteEndpoint, showLocationSummary = true, viewMapHref,
-  onTracking, trackingAssetId, modeAssetId, fixedLocation = false, onModeChange, statusHost}: LocationEditorProps) {
+  onTracking, trackingAssetId, modeAssetId, fixedLocation = false, onModeChange, statusHost, fromRegisterCard}: LocationEditorProps) {
  const [view, setView] = useState<LocationView>('choice');
  const [lat, setLat] = useState(String(location.latitude ?? ''));
  const [lng, setLng] = useState(String(location.longitude ?? ''));
@@ -50,6 +52,8 @@ export default function AssetLocationEditor({location, onSave, siteEndpoint, sho
  const [confirmDevice, setConfirmDevice] = useState<string | null>(null);
  const firstAction = useRef<HTMLButtonElement>(null), movementButton = useRef<HTMLButtonElement>(null);
  const heading = useRef<HTMLHeadingElement>(null);
+ const movementChoices = useRef<HTMLDivElement>(null);
+ const highlighted = useRef(false);
  const endpoint = modeAssetId ? `/api/asset-register/${encodeURIComponent(modeAssetId)}/tracking` : '';
  const fixed = setting?.fixedLocation ?? fixedLocation;
  const hasMenu = Boolean(siteEndpoint || modeAssetId || onTracking || trackingAssetId);
@@ -81,6 +85,13 @@ export default function AssetLocationEditor({location, onSave, siteEndpoint, sho
  useEffect(() => {
    if (screen === 'movement' || screen === 'methods') heading.current?.focus({preventScroll:true});
  }, [screen, confirmDevice]);
+ useEffect(() => {
+   if (!fromRegisterCard || highlighted.current || screen === 'loading') return;
+   const target = screen === 'movement' ? movementChoices.current : firstAction.current;
+   if (!target) return;
+   highlighted.current = true;
+   pulseRegisterField(target);
+ }, [fromRegisterCard, screen]);
 
  function navigate(next: LocationView) {
    setError('');
@@ -139,7 +150,7 @@ export default function AssetLocationEditor({location, onSave, siteEndpoint, sho
          <button type="button" disabled={busy} onClick={() => void changeMode(true, confirmDevice)}>Stop tracking and use fixed location</button>
        </div>
      </div> : <>
-       <div className={editorStyles.movementOptions} role="group" aria-label="Asset movement">
+       <div ref={movementChoices} className={editorStyles.movementOptions} role="group" aria-label="Asset movement">
          {movementOptions.map(option => <button key={option.label} type="button" aria-pressed={setting?.confirmed ? fixed === option.fixed : undefined}
            disabled={busy} onClick={() => void changeMode(option.fixed)}>
            <svg viewBox="0 0 24 24" aria-hidden="true" className={editorStyles.radioIcon}>

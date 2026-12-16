@@ -46,23 +46,29 @@ export default function Page(){const [open,setOpen]=useState(true);return <><but
  await click('Next');await page.waitForFunction(()=>document.body.textContent.includes('Describe the work'));
  const workFields = await page.$eval('textarea[placeholder="Additional notes"]', notes => {
   const grid = notes.closest('label').parentElement;
-  const bounds = grid.getBoundingClientRect();
-  return [...grid.querySelectorAll('textarea')].map(field => {
-   const box = field.getBoundingClientRect();
-   return Math.abs(box.left - bounds.left) < 2 && Math.abs(box.width - bounds.width) < 2;
+  // Each text control fills its grid cell, including the leading field icon.
+  const cells = [...grid.querySelectorAll('textarea')].map(field => {
+   const surface = field.parentElement.getBoundingClientRect();
+   const cell = field.closest('label').getBoundingClientRect();
+   return {x:cell.left, y:cell.top, fits:field.clientWidth>0 && Math.abs(surface.left-cell.left)<2 && Math.abs(surface.width-cell.width)<2};
   });
+  return {columns:new Set(cells.map(cell=>cell.x)).size, rows:new Set(cells.map(cell=>cell.y)).size, fits:cells.map(cell=>cell.fits)};
  });
- assert.deepEqual(workFields, [true, true, true, true]);
+ assert.deepEqual(workFields, {columns:2, rows:2, fits:[true,true,true,true]});
  await click('Next');
  // Manual costs now offer an optional supporting document before review.
- await page.waitForFunction(()=>document.body.textContent.includes('Supporting document'));
- await click('Skip for now');await page.waitForSelector('[role="dialog"][aria-label="Review cost"]');await click('Save cost');await page.waitForFunction(()=>document.body.textContent.includes('Cost record saved to the asset.'));
+ await page.waitForSelector('form[data-recording-step="attachment"] input[type=file]');
+ await click('Skip for now');
+ await page.waitForSelector('[role="dialog"][data-recording-step="confirm"][aria-labelledby="cost-entry-title"]');
+ assert.equal(await page.$eval('#cost-entry-title', el=>el.textContent.trim()), 'Review cost');
+ await click('Save cost');await page.waitForFunction(()=>document.body.textContent.includes('Cost record saved to the asset.'));
  assert.equal(writes.filter(r=>r.path==='/api/fixture-cost').length,1);assert(!writes.some(r=>r.path.startsWith('/api/my-invoices')));
  await open(1440,900);await click('Automatic upload');await page.waitForSelector('#cost-category-title');await click('Services');await page.waitForSelector('input[type=file]');await page.waitForFunction(()=>document.body.textContent.includes('0 of 10'));
  const pdf=await require('pdf-lib').PDFDocument.create();pdf.addPage();await fs.writeFile('/tmp/shared-owner-invoice.pdf',await pdf.save());await (await page.$('input[type=file]')).uploadFile('/tmp/shared-owner-invoice.pdf');await page.screenshot({path:'/tmp/shared-owner-capture.png'});
+ await page.waitForSelector('[aria-label="Remove shared-owner-invoice.pdf"]');
  // Continue from file selection to the capture notes/review screen.
- await page.waitForFunction(()=>Array.from(document.querySelectorAll('button')).some(b=>b.textContent.trim()==='Continue'&&!b.disabled));
- await click('Continue');
+ await page.waitForFunction(()=>Array.from(document.querySelectorAll('button')).some(b=>b.textContent.trim()==='Next'&&!b.disabled));
+ await click('Next');
  await page.waitForFunction(()=>Array.from(document.querySelectorAll('button')).some(b=>b.textContent.trim()==='Upload automatically'&&!b.disabled));
  await click('Upload automatically');await page.waitForFunction(()=>document.body.textContent.includes('A4P-INV-TEST123456 received'));
  assert.equal(writes.filter(r=>r.path==='/api/fixture-cost/capture').length,1);

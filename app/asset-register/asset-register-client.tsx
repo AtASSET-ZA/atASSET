@@ -1,4 +1,5 @@
 'use client';
+import { pulseRegisterField } from '../../components/asset-register/RegisterFieldPulse';
 import { OwnerDetailRow } from '../../components/asset-register/OwnerDetailRow';
 import { ownerViewDestination, type OwnerViewDestination } from '../../lib/owner-view-destinations';
 import { ownerInlineLengths, type OwnerInlineField } from '../../lib/owner-inline-fields';
@@ -6213,6 +6214,9 @@ export default function AssetRegisterClient({
   const assetAutosaveLatestSignatureRef = useRef('');
   const assetAutosaveAttemptedSignatureRef = useRef('');
   const assetModalReturnRef = useRef<AssetModalReturnOrigin | null>(null);
+  // A shortcut has an actual field to return to. Reminders and Manage use their normal navigation.
+  const isRegisterShortcut = assetModalReturnRef.current?.origin === 'card' && !!assetModalReturnRef.current.trigger;
+  const readingInputRef = useRef<HTMLInputElement>(null);
   const documentUploadReturnAssetIdRef = useRef<string | null>(null);
   const assetDragPointerYRef = useRef<number | null>(null);
   const assetDragAutoScrollFrameRef = useRef<number | null>(null);
@@ -8827,11 +8831,22 @@ export default function AssetRegisterClient({
       );
       const focusControl = textControl ?? field.querySelector<HTMLElement>('button:not(:disabled)');
       focusControl?.focus({ preventScroll: true });
+      if (isRegisterShortcut) pulseRegisterField(focusControl ?? field);
       setAssetDetailFocusTarget(null);
     });
 
     return () => window.cancelAnimationFrame(animationFrame);
-  }, [assetDetailFocusTarget, isAssetModalOpen, manualAssetStep]);
+  }, [assetDetailFocusTarget, isAssetModalOpen, manualAssetStep, isRegisterShortcut]);
+
+  useEffect(() => {
+    if (!isAssetSettingsModalOpen || assetSettingsView !== 'usage' ||
+        assetModalReturnRef.current?.action !== 'detail-usage' || !isRegisterShortcut) return;
+    const frame = requestAnimationFrame(() => {
+      readingInputRef.current?.focus({ preventScroll: true });
+      pulseRegisterField(readingInputRef.current);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [isAssetSettingsModalOpen, assetSettingsView, isRegisterShortcut]);
 
   const savedUsageDraft = useMemo(() => editingAsset ? buildDraftFromAsset(editingAsset) : null, [editingAsset]);
   const sameUsageMetric = assetDraft.usageMetric === savedUsageDraft?.usageMetric;
@@ -9555,7 +9570,7 @@ export default function AssetRegisterClient({
       paperworkExitRef.current();
       return;
     }
-    if (licenceReviewAssetIds) { closeAssetModal(); return; }
+    if (licenceReviewAssetIds || isRegisterShortcut) { closeAssetModal(); return; }
     if (assetUpdateMenuEnabled && !showAssetUpdateMenu) returnToAssetUpdateMenu();
     else closeAssetModal();
   }
@@ -9623,8 +9638,11 @@ export default function AssetRegisterClient({
   ) {
     if (!canUseOwnerOnlyAssetActions || !canQuickEditAssetDetail(asset, target)) return;
 
-    if(target==='replacement'){openConfirmedValue(asset,'replacement');return;}
     rememberAssetModalReturn(asset, 'card', `detail-${target}`, trigger);
+    if (target === 'replacement') {
+      openConfirmedValue(asset, 'replacement');
+      return;
+    }
     setExpandedAssetId(asset.id);
     if (target === 'usage' && isSavedAim4priceAsset(asset)) {
       openAssetSettingsModalForAsset(asset, 'usage');
@@ -16814,7 +16832,7 @@ export default function AssetRegisterClient({
                                   if (canUseOwnerOnlyAssetActions && canQuickEditAssetDetail(asset, target)) {
                                   if (hasOwnerViews && (target === 'serial' || target === 'engine' || target === 'area')) {
                                     return <OwnerDetailRow label={label} icon={target === 'area' ? 'size' : target}
-                                      value={displayedValue} title={title} assetTitle={asset.title} returnAction={`detail-${target}`}
+                                      value={displayedValue} assetTitle={asset.title} returnAction={`detail-${target}`}
                                       onOpen={trigger => openQuickAssetDetailEditor(asset, target, trigger)}
                                       inline={target === 'area' ? undefined :
                                         inlineEditor(asset, target === 'serial' ? 'serialNumber' : 'engineNumber', value || '')}/>;
@@ -16825,7 +16843,7 @@ export default function AssetRegisterClient({
                                       className={`${styles.assetDetailRow} ${styles.assetDetailRowButton}`}
                                       onClick={(event) => openQuickAssetDetailEditor(asset, target, event.currentTarget)}
                                       data-asset-return-action={`detail-${target}`}
-                                      data-tooltip={`Update ${label.toLowerCase()}`}
+                                      data-tooltip={hasOwnerViews ? 'Click to update' : `Update ${label.toLowerCase()}`}
                                       aria-label={`Edit ${label.toLowerCase()} for ${asset.title}. Current value: ${displayedValue}`}
                                     >
                                       <span className={cardLayout.detailLabel}><AssetDetailIcon kind={target}/>{label}</span>
@@ -17008,7 +17026,7 @@ export default function AssetRegisterClient({
                                         {registrationNumber ? (
                                           hasOwnerViews && assetKindSupportsLicensing(asset.kind) ? (
                                             <OwnerDetailRow label="Registration" icon="registration" assetTitle={asset.title}
-                                              returnAction="registration-number" value={registrationNumber} tooltip="Update registration number"
+                                              returnAction="registration-number" value={registrationNumber}
                                               ariaLabel={`Update registration number for ${asset.title}. Current value: ${registrationNumber}`}
                                               onOpen={trigger => openQuickAssetStatusEditor(asset, 'license', trigger,
                                                 ownerViewDestination('licence', {destination: 'licenseRegistrationNumber'}))}
@@ -17073,7 +17091,7 @@ export default function AssetRegisterClient({
                                             className={`${styles.assetStatusRow} ${styles.assetStatusRowButton}`}
                                             onClick={(event) => openQuickAssetStatusEditor(asset, 'finance', event.currentTarget)}
                                             data-asset-return-action="status-finance"
-                                      data-tooltip="Update finance details"
+                                      data-tooltip={hasOwnerViews ? 'Click to update' : 'Update finance details'}
                                             aria-label={`Update finance status for ${asset.title}`}
                                           >
                                             <span className={cardLayout.detailLabel}><AssetDetailIcon kind="finance"/>{financeCardLabel(readFinanceStatusChoice(asset))}</span>
@@ -17092,7 +17110,7 @@ export default function AssetRegisterClient({
                                             className={`${styles.assetStatusRow} ${styles.assetStatusRowButton}`}
                                             onClick={(event) => openQuickAssetStatusEditor(asset, 'insurance', event.currentTarget)}
                                             data-asset-return-action="status-insurance"
-                                      data-tooltip="Update insurance details"
+                                      data-tooltip={hasOwnerViews ? 'Click to update' : 'Update insurance details'}
                                             aria-label={`Update insurance status for ${asset.title}`}
                                           >
                                             <span className={cardLayout.detailLabel}><AssetDetailIcon kind="insurance"/>Insured</span>
@@ -17112,7 +17130,7 @@ export default function AssetRegisterClient({
                                               className={`${styles.assetStatusRow} ${styles.assetStatusRowButton}`}
                                               onClick={(event) => openQuickAssetStatusEditor(asset, 'license', event.currentTarget)}
                                               data-asset-return-action="status-license"
-                                      data-tooltip="Update license details"
+                                      data-tooltip={hasOwnerViews ? 'Click to update' : 'Update license details'}
                                               aria-label={`Update license status for ${asset.title}`}
                                             >
                                               <span className={cardLayout.detailLabel}><AssetDetailIcon kind="license"/>Licensed</span>
@@ -17132,7 +17150,7 @@ export default function AssetRegisterClient({
                                             className={`${styles.assetStatusRow} ${styles.assetStatusRowButton}`}
                                             onClick={(event) => openMappedStatusEditor(asset, event.currentTarget)}
                                             data-asset-return-action="status-mapped"
-                                      data-tooltip="Update asset location"
+                                      data-tooltip={hasOwnerViews ? 'Click to update' : 'Update asset location'}
                                             aria-label={`Update mapped location status for ${asset.title}`}
                                           >
                                             <span className={cardLayout.detailLabel}><AssetDetailIcon kind="location"/>Mapped</span>
@@ -17155,7 +17173,7 @@ export default function AssetRegisterClient({
                                         <AssetPriceRow icon="replacement" label={rules.replacementLabel}
                                           onClick={canUseOwnerOnlyAssetActions && canQuickEditAssetDetail(asset, 'replacement')
                                             ? event => openQuickAssetDetailEditor(asset, 'replacement', event.currentTarget) : undefined}
-                                          data-asset-return-action="detail-replacement" data-tooltip="Update replacement price"
+                                          data-asset-return-action="detail-replacement" data-tooltip={hasOwnerViews ? 'Click to update' : 'Update replacement price'}
                                           aria-label={`Edit replacement price for ${asset.title}`}>
                                           <strong>{valuesRestricted ? hiddenValue : replacementPrice ? formatAssetCardPrice(replacementPrice, assetValueVatMode === 'included') : 'Not set'}</strong>
                                           <small>{assetValueVatLabel}</small>
@@ -17177,7 +17195,8 @@ export default function AssetRegisterClient({
                                           onClick={hasOwnerViews && !valuesRestricted
                                             ? event => openQuickAssetStatusEditor(asset, 'insurance', event.currentTarget,
                                               ownerViewDestination('insurance', {destination: 'scheduledAmount'})) : undefined}
-                                          data-asset-return-action="insured-for" aria-label={`Edit insured amount for ${asset.title}`}>
+                                          data-asset-return-action="insured-for" data-tooltip={hasOwnerViews && !valuesRestricted ? 'Click to update' : undefined}
+                                          aria-label={`Edit insured amount for ${asset.title}`}>
                                           <strong>{valuesRestricted ? hiddenValue : formatAssetCardPrice(insuredValueExVat, assetValueVatMode === 'included')}</strong>
                                           <small>{assetValueVatLabel}</small>
                                         </AssetPriceRow>
@@ -17246,7 +17265,7 @@ export default function AssetRegisterClient({
                                         <button type="button" className={cardLayout.notesButton}
                                           onClick={(event) => openQuickAssetDetailEditor(asset, 'notes', event.currentTarget)}
                                           data-asset-return-action="detail-notes"
-                                      data-tooltip="Update notes"
+                                      data-tooltip={hasOwnerViews ? 'Click to update' : 'Update notes'}
                                           aria-label={`Edit notes for ${asset.title}`} aria-haspopup="dialog">
                                           <strong className={cardLayout.notesLabel}>Notes</strong>
                                           <span className={cardLayout.notesText}>{manualAssetNote}</span>
@@ -18065,7 +18084,7 @@ export default function AssetRegisterClient({
                 type="button"
                 className={`${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`}
                 onClick={navigateBackFromAssetForm}
-                aria-label={isAssetStatusFocusedView && !showAssetUpdateMenu ? 'Back to paperwork' : assetUpdateMenuEnabled ? showAssetUpdateMenu ? 'Close update asset menu' : 'Back to update asset menu' : 'Close asset form'}
+                aria-label={isRegisterShortcut ? 'Close asset form' : isAssetStatusFocusedView && !showAssetUpdateMenu ? 'Back to paperwork' : assetUpdateMenuEnabled ? showAssetUpdateMenu ? 'Close update asset menu' : 'Back to update asset menu' : 'Close asset form'}
                 disabled={isAssetAutosaveBusy || isSavingAssetStatus}
                 data-modal-close="true"
               >
@@ -18670,6 +18689,7 @@ export default function AssetRegisterClient({
                   <PaperworkHeaderContext.Provider value={paperworkHeader}>
                   <AssetPaperworkFields
                     initialDestination={initialDestination}
+                    onExitToCard={isRegisterShortcut ? closeAssetModal : undefined}
                     ownerPaperwork={editingAsset && !desktopAccess ? {
                       assetId: editingAsset.id,
                       openAccounting: () => openAssetStatusEditView('accounting'),
@@ -19149,7 +19169,7 @@ export default function AssetRegisterClient({
               ) : null}
 
               {['location','locationManual','locationMap'].includes(assetSettingsView) ? (
-                <AssetLocationEditor statusHost={locationStatusHost} siteEndpoint={canUseOwnerOnlyAssetActions || desktopAccess?.data.permissions.updateLocation ? desktopUrl(`/api/asset-register/${editingAsset.id}/usual-site`,desktopAccess?.membership) : undefined} modeAssetId={canUseOwnerOnlyAssetActions && editingAsset.kind !== 'property' ? editingAsset.id : undefined} fixedLocation={editingAsset.kind === 'property' || editingAsset.fixedLocation} onModeChange={item=>setAssets(current=>current.map(asset=>asset.id===editingAsset.id?{...asset,...item}:asset))} onTracking={canUseOwnerOnlyAssetActions ? () => setAssetSettingsView('tracking') : undefined} viewMapHref={buildFocusedAssetMapHref(editingAsset)} key={editingAsset.id} location={{latitude:editingAsset.lastKnownLat,longitude:editingAsset.lastKnownLng,locationText:editingAsset.lastKnownLocationText}}
+                <AssetLocationEditor fromRegisterCard={isRegisterShortcut && assetModalReturnRef.current?.action === 'status-mapped'} statusHost={locationStatusHost} siteEndpoint={canUseOwnerOnlyAssetActions || desktopAccess?.data.permissions.updateLocation ? desktopUrl(`/api/asset-register/${editingAsset.id}/usual-site`,desktopAccess?.membership) : undefined} modeAssetId={canUseOwnerOnlyAssetActions && editingAsset.kind !== 'property' ? editingAsset.id : undefined} fixedLocation={editingAsset.kind === 'property' || editingAsset.fixedLocation} onModeChange={item=>setAssets(current=>current.map(asset=>asset.id===editingAsset.id?{...asset,...item}:asset))} onTracking={canUseOwnerOnlyAssetActions ? () => setAssetSettingsView('tracking') : undefined} viewMapHref={buildFocusedAssetMapHref(editingAsset)} key={editingAsset.id} location={{latitude:editingAsset.lastKnownLat,longitude:editingAsset.lastKnownLng,locationText:editingAsset.lastKnownLocationText}}
                   onSave={async input => { await persistAssetSettingsGpsPosition({...input,assetId:editingAsset.id,clientCapturedAt:new Date().toISOString()}); }} />
               ) : null}
 
@@ -19194,7 +19214,7 @@ export default function AssetRegisterClient({
                             <input type={settingsUsageMode === 'percent' ? 'number' : 'text'} inputMode={settingsUsageMode === 'percent' ? 'decimal' : 'numeric'}
                               min={settingsUsageMode === 'percent' ? 0 : undefined} max={settingsUsageMode === 'percent' ? 100 : undefined}
                               step={settingsUsageMode === 'percent' ? '0.1' : undefined}
-                              value={assetSettingsUsageInput} placeholder={assetSettingsUsagePlaceholder(settingsUsageMode, settingsUsageCurrentValue)}
+                              ref={readingInputRef} value={assetSettingsUsageInput} placeholder={assetSettingsUsagePlaceholder(settingsUsageMode, settingsUsageCurrentValue)}
                               onChange={event => {
                                 setAssetSettingsUsageInput(settingsUsageMode === 'percent' ? event.target.value : formatUsageAmountInput(event.target.value));
                                 setAssetSettingsError('');
@@ -19905,7 +19925,13 @@ export default function AssetRegisterClient({
         setUsageTypeChangeConfirmed(true);
         setAssetDraft(current => ({...current, usageMetric, hours: usageMetric === 'hours' || usageMetric === 'km' ? reading : '', lifeWorkedPercent: usageMetric === 'percentage' ? reading : ''}));
       }}/>}
-      {valueReviewAsset&&createPortal(<AssetValueDialog endpoint={`/api/asset-register/${valueReviewAsset.id}/value`} assetTitle={valueReviewAsset.title} initialVatBasis={valueReviewBasis} initialView={valueReviewInitial} returnToDetails={!!valueEditorReturn.current} initialReplacement={valueReviewReplacement} legacyCorrectionId={valueReviewCorrectionId} onClose={()=>{setValueReviewBasis(undefined);setValueReviewAsset(null);setValueReviewReplacement(undefined);setValueReviewCorrectionId(undefined);setValueReviewInitial(undefined);if(valueEditorReturn.current){openUpdater(valueEditorReturn.current);setAssetUpdateMenuEnabled(true);setShowAssetUpdateMenu(false);valueEditorReturn.current=null;}}} onSaved={item=>{if(item){syncUpdatedAsset(item);if(valueEditorReturn.current)valueEditorReturn.current=item;}void reloadValueRequests();}}/>,document.body)}
+      {valueReviewAsset&&createPortal(<AssetValueDialog endpoint={`/api/asset-register/${valueReviewAsset.id}/value`} assetTitle={valueReviewAsset.title} initialVatBasis={valueReviewBasis} initialView={valueReviewInitial} fromRegisterCard={isRegisterShortcut && assetModalReturnRef.current?.action === 'detail-replacement'} returnToDetails={!!valueEditorReturn.current} initialReplacement={valueReviewReplacement} legacyCorrectionId={valueReviewCorrectionId} onClose={()=>{setValueReviewBasis(undefined);setValueReviewAsset(null);setValueReviewReplacement(undefined);setValueReviewCorrectionId(undefined);setValueReviewInitial(undefined);
+        if (assetModalReturnRef.current?.action === 'detail-replacement') {
+          const origin = assetModalReturnRef.current;
+          assetModalReturnRef.current = null;
+          restoreAssetCardOrigin(origin);
+        }
+        if(valueEditorReturn.current){openUpdater(valueEditorReturn.current);setAssetUpdateMenuEnabled(true);setShowAssetUpdateMenu(false);valueEditorReturn.current=null;}}} onSaved={item=>{if(item){syncUpdatedAsset(item);if(valueEditorReturn.current)valueEditorReturn.current=item;}void reloadValueRequests();}}/>,document.body)}
       {replacementPriceRevaluePrompt ? (
         <div className={`${styles.modalOverlay} ${styles.assetSettingsConfirmOverlay}`} data-website-overlay>
           <div className={styles.modalBackdrop} data-website-overlay onClick={closeReplacementPriceRevaluePrompt} />

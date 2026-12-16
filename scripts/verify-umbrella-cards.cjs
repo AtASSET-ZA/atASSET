@@ -90,17 +90,33 @@ async function checkOwnerViews(page, click, assets, inlineWrites) {
   };
   const dialog = '[role="dialog"][aria-label="Update asset"]';
   const fact = label => panel+' button[aria-label^="Edit '+label+' for "]';
-  const checkPaperwork = async (view, label, key, expected) => {
-    await click(fact(label));
-    const field = dialog+' [data-paperwork-section="'+view+'"] template[data-question="'+key+'"] + label input:focus';
-    await page.waitForSelector(field, {visible:true});
+  const checkPaperwork = async (view, label, key, expected, discard = false) => {
+    const trigger = fact(label);
+    assert.equal(await page.$eval(trigger, el=>el.dataset.tooltip), 'Double-click to edit');
+    await click(trigger);
+    const field = dialog+' [data-paperwork-section="'+view+'"] template[data-question="'+key+'"] + label input';
+    await page.waitForSelector(field+':focus', {visible:true});
     assert.equal(await selected(field), expected, 'The exact saved field is ready to edit');
-    // Follow the normal back path through the topic, section, hub and update menu.
-    for (let level=0; level<4 && await page.$(dialog); level++) {
-      await click(dialog+' button[data-modal-close="true"]');
+    await page.waitForSelector(dialog+' [data-register-pulse]');
+    assert.ok(await page.$eval(field, el => {
+      const target = el.closest('[data-register-pulse]');
+      return target && target.getAnimations({subtree:true}).some(animation => animation.effect.getComputedTiming().endTime === 6000);
+    }), 'The shortcut pulses the field that received focus');
+    if (discard) {
+      await page.keyboard.type('X');
+      await page.waitForSelector(dialog+' [data-register-pulse]', {hidden:true});
+      assert.notEqual(await selected(field), expected);
+    }
+    // One exit from a card shortcut bypasses the topic, section, hub and update menu.
+    await click(dialog+' button[data-modal-close="true"]');
+    if (discard) {
+      await page.waitForSelector('button[aria-label="Close and keep editing"]', {visible:true});
+      await click('button::-p-text(Discard changes)');
     }
     await page.waitForSelector(dialog, {hidden:true});
     await checkPanel(view);
+    assert.equal(await selected(register), 'insurance', 'The register keeps its own view');
+    if (!discard) await page.waitForSelector(trigger+':focus');
   };
   // Pause at mount so even a slow runner can inspect the full one-shot animation.
   const pausePulse = await page.addStyleTag({content:local+' { animation-play-state: paused !important; }'});
@@ -119,11 +135,13 @@ async function checkOwnerViews(page, click, assets, inlineWrites) {
   await pausePulse.evaluate(style => style.remove());
   assert.equal(await selected(register), 'insurance');
   assert.equal(await text(header), insuranceHeader, 'Changing this asset leaves its insurance header in place');
+  assert.equal(await page.$eval(fact('term remaining'), el=>el.dataset.tooltip), 'Click to update');
   await checkPaperwork('finance', 'financier', 'financierName', 'WesBank');
   await click(toggle);
   await page.waitForSelector(panel, {hidden:true});
   await click(toggle);
   await checkPanel('insurance');
+  await checkPaperwork('insurance', 'insurer', 'insuranceInsurerName', 'Santam', true);
   await checkPaperwork('insurance', 'insurer', 'insuranceInsurerName', 'Santam');
   const policy = fact('policy number');
   const input = panel+' input[aria-label="Policy number"]';

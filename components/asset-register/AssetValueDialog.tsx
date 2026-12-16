@@ -9,6 +9,7 @@ import layout from '../../app/asset-register/asset-update-refinements.module.css
 import {pricingVatAmount,pricingInputExVat} from '../../lib/pricing-vat';
 import LeadActionDialog from '../leads/LeadActionDialog';
 import styles from './AssetValueDialog.module.css';
+import {pulseRegisterField} from './RegisterFieldPulse';
 import advancedStyles from './AdvancedSettings.module.css';
 import assetStyles from '../../app/asset-register/page.module.css';
 const money=(v:unknown)=>v===null||v===undefined?'Not saved':new Intl.NumberFormat('en-ZA',{style:'currency',currency:'ZAR',maximumFractionDigits:0}).format(Number(v)).replace(/[,\s]/g,' ');
@@ -64,7 +65,7 @@ type RecalculationEditor = {
  onPreview: (draft: RecalculationPriceDraft & {priceExVat: number}) => void;
 };
 
-export default function AssetValueDialog({endpoint,assetTitle,onClose,onSaved,suggest=false,initialReplacement,legacyCorrectionId,initialView,initialVatBasis='Excluding VAT',replacementSuggestion,initialRequestId,returnToDetails=false,recalculation}: {recalculation?:RecalculationEditor;initialVatBasis?:AssetVatBasis;returnToDetails?:boolean;initialRequestId?:string;endpoint:string;assetTitle:string;onClose:()=>void;onSaved?:(item?:any)=>void;suggest?:boolean;initialReplacement?:number;legacyCorrectionId?:string;initialView?:'override'|'replacement';replacementSuggestion?:{readEndpoint:string;endpoint:string;sourceId:string;assetId?:string;current:number|null}}) {
+export default function AssetValueDialog({endpoint,assetTitle,onClose,onSaved,suggest=false,initialReplacement,legacyCorrectionId,initialView,initialVatBasis='Excluding VAT',replacementSuggestion,initialRequestId,returnToDetails=false,fromRegisterCard=false,recalculation}: {recalculation?:RecalculationEditor;initialVatBasis?:AssetVatBasis;returnToDetails?:boolean;fromRegisterCard?:boolean;initialRequestId?:string;endpoint:string;assetTitle:string;onClose:()=>void;onSaved?:(item?:any)=>void;suggest?:boolean;initialReplacement?:number;legacyCorrectionId?:string;initialView?:'override'|'replacement';replacementSuggestion?:{readEndpoint:string;endpoint:string;sourceId:string;assetId?:string;current:number|null}}) {
  const router=useRouter();const [review,setReview]=useState<Review|null>(null),[current,setCurrent]=useState<number|null>(null),[amount,setAmount]=useState(''),[reason,setReason]=useState(recalculation?.initialReason ?? ''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
  const [view,setView]=useState<'menu'|'override'|'replacement'|'review'|'history'|'reset'|'restore'|'complete'>(initialView||(initialReplacement?'replacement':'menu')),[selected,setSelected]=useState<RequestItem|null>(null),[replacement,setReplacementExVat]=useState(String(initialReplacement??'')),[preview,setPreview]=useState<{revision:string;currentValue:number;recalculatedValue:number|null;replacementPrice?:number;previousReplacementPrice?:number|null}|null>(null);
  const savedValues = recalculation?.savedValues ?? review?.asset;
@@ -97,6 +98,15 @@ export default function AssetValueDialog({endpoint,assetTitle,onClose,onSaved,su
  const summaryMoney=(value:unknown)=>value==null?'Not saved':money(pricingVatAmount(Number(value),summaryVat));
  const ownerMoney=(value:unknown)=>value==null?'Not saved':money(pricingVatAmount(Number(value),valueVat));
  const bodyRef=useRef<HTMLDivElement>(null);
+ const highlighted=useRef(false);
+ useEffect(()=>{
+   if(!fromRegisterCard || highlighted.current || !savedValues || !editingValue) return;
+   const input=bodyRef.current?.querySelector<HTMLInputElement>('#'+inputId);
+   if(!input) return;
+   highlighted.current=true;
+   input.focus({preventScroll:true});
+   pulseRegisterField(input);
+ },[fromRegisterCard,savedValues,editingValue,inputId]);
  useEffect(()=>{if(bodyRef.current?.parentElement)bodyRef.current.parentElement.scrollTop=0;},[view,replacementReview]);
  const suggestedAmount=Number(amount);
  const [requestId,setRequestId]=useState(()=>crypto.randomUUID());

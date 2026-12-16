@@ -1,6 +1,6 @@
 'use client';
 
-import { useContext, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from '../WebsitePortal';
 import LeadActionDialog from '../leads/LeadActionDialog';
 import type { ModalSelectOption } from '../AssetModalSelect';
@@ -9,6 +9,7 @@ import AssetOptionIcon from './AssetOptionIcon';
 import { useDialogPageSize } from './useDialogPageSize';
 import {useWholeMenuRows} from '../WholeRowGrid';
 import rowStyles from '../WholeRowGrid.module.css';
+import { pulseRegisterField } from './RegisterFieldPulse';
 import { PaperworkCardContext } from './paperworkCardLayout';
 import actionStyles from './RegisterActionButton.module.css';
 import layout from '../AssetPaperworkFields.module.css';
@@ -54,9 +55,10 @@ export default function AssetChoiceCards<T extends string>({ label, fieldLabel, 
   </div>;
 }
 
-export function AssetChoiceDialog<T extends string>({ title, groupLabel = title, subtitle = '', singleLine, wrapDescriptions, value, selectedValues, options, busy = false, onClose, onBack, onSelect, renderOptionAction, beforeBackAction, confirmAction, error }: {
+export function AssetChoiceDialog<T extends string>({ title, pulseOnOpen, groupLabel = title, subtitle = '', singleLine, wrapDescriptions, value, selectedValues, options, busy = false, onClose, onBack, onSelect, renderOptionAction, beforeBackAction, confirmAction, error }: {
   title: string;
   groupLabel?: string;
+  pulseOnOpen?: boolean;
   subtitle?: string;
   selectedValues?: readonly string[];
   singleLine?: boolean;
@@ -75,6 +77,15 @@ export function AssetChoiceDialog<T extends string>({ title, groupLabel = title,
   const paperwork = useContext(PaperworkCardContext);
   const paged = !paperwork && Boolean(singleLine);
   const menu = useWholeMenuRows(!paged);
+  useEffect(() => {
+    if (!pulseOnOpen || !paperwork) return;
+    const frame = requestAnimationFrame(() => {
+      const selected = menu.current?.querySelector<HTMLElement>('button[aria-pressed="true"]');
+      selected?.scrollIntoView({block:'nearest'});
+      pulseRegisterField(selected ?? menu.current);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [pulseOnOpen, paperwork, menu]);
   const {ref, size} = useDialogPageSize(paged, 78, subtitle ? 260 : 216, 5, 273);
   const [first, setFirst] = useState(() => Math.max(0, options.findIndex(option => option.value === value)));
   const pageSize = paged ? size : Math.max(1, options.length);

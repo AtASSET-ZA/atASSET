@@ -10,11 +10,9 @@ type OwnerDetailRowProps = {
   label: string;
   icon: string;
   value: string;
-  title?: string;
   assetTitle: string;
   returnAction: string;
   ariaLabel?: string;
-  tooltip?: string;
   onOpen: (trigger: HTMLButtonElement) => void;
   inline?: {
     value: string;
@@ -26,7 +24,7 @@ type OwnerDetailRowProps = {
 const doubleClickMs = 320;
 
 export function OwnerDetailRow({
-  label, icon, value, title, assetTitle, returnAction, ariaLabel, tooltip, onOpen, inline,
+  label, icon, value, assetTitle, returnAction, ariaLabel, onOpen, inline,
 }: OwnerDetailRowProps) {
   const button = useRef<HTMLButtonElement>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -166,11 +164,10 @@ export function OwnerDetailRow({
     );
   }
 
-  const hint = tooltip ?? `Update ${field}`;
   return (
     <button type="button" ref={button} className={`${register.assetDetailRow} ${register.assetDetailRowButton} ${styles.row}`}
       data-asset-return-action={returnAction} aria-haspopup="dialog"
-      data-tooltip={inline ? `${hint}. Double-click or press F2 to edit here.` : hint}
+      data-tooltip={inline ? 'Double-click to edit' : 'Click to update'}
       aria-label={ariaLabel ?? `Edit ${field} for ${assetTitle}. Current value: ${value}`}
       aria-keyshortcuts={inline ? 'F2' : undefined} onClick={activate}
       onBlur={() => cancelOpen.current?.()}
@@ -185,7 +182,7 @@ export function OwnerDetailRow({
         }
       }}>
       {caption}
-      <strong title={title}>{value}</strong>
+      <strong>{value}</strong>
     </button>
   );
 }

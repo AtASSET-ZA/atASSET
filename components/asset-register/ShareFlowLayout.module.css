@@ -8,6 +8,16 @@
   --share-section-gap: 1rem;
 }
 
+/* Keep Sharing history compact even when only the last link remains. */
+.frame:has([data-paged-links]) {
+  --share-block-inset: 1rem;
+  --share-section-gap: .55rem;
+  height: auto !important;
+  min-height: 0 !important;
+}
+.frame:has([data-paged-links]) > .heading { border-bottom: 0 !important; }
+.frame.frame > :has(> [data-paged-links]) { flex: 0 1 auto; min-height: 0; max-height: none !important; }
+
 /* Edge cards meet the scrollport. Paint feedback inside their rounded borders. */
 .frame,
 .sharingPanel,

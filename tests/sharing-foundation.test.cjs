@@ -189,6 +189,17 @@ test('History restore and deletion are owner-only and deletion permanently block
   const first=await page('&filter=active');
   assert.deepEqual(first.counts,{all:9,active:8,revoked:1});
   assert.equal(first.shares.length,5);
+  const direct=await page('&filter=active&start=7&through='+active);
+  assert.deepEqual(direct.shares.map(row=>row.position),[7,8]);
+  await pg.query("INSERT INTO asset_share_links(token,user_id,asset_ids,created_at,selection_key) VALUES ($1,'owner',$2,now()+interval '1 day',$1)",['n'.repeat(43),[assetId]]);
+  const stable=await page('&filter=active&start=7&through='+active);
+  assert.deepEqual(stable,direct);
+  assert.equal((await page('&filter=active&start=10001')).shares.length,0);
+  for (const invalid of ['start=0','start=-1','start=1.5','start=abc','through=bad']) {
+    const response=await route.GET(new NextRequest('https://aim4price.com/api/asset-share-links/history?assetId='+assetId+'&'+invalid));
+    assert.equal(response.status,400);
+  }
+  await pg.query('DELETE FROM asset_share_links WHERE token=$1',['n'.repeat(43)]);
   await pg.query("UPDATE asset_share_links SET revoked_at=now() WHERE token=$1",[active]);
   const next=await page('&filter=active&after='+first.shares.at(-1).token);
   assert.equal(next.shares.length,3);

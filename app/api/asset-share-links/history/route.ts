@@ -21,30 +21,38 @@ export async function GET(request: NextRequest) {
             throw Error('Invalid asset group.');
         const filter = request.nextUrl.searchParams.get('filter') || 'all';
         const after = request.nextUrl.searchParams.get('after');
-        if (!['all','active','revoked'].includes(filter) || (after !== null && !/^[A-Za-z0-9_-]{43}$/.test(after)))
+        const through = request.nextUrl.searchParams.get('through');
+        const start = Number(request.nextUrl.searchParams.get('start') ?? '1');
+        if (!['all','active','revoked'].includes(filter) || !Number.isSafeInteger(start) || start < 1 ||
+            [after,through].some(token=>token!==null && !/^[A-Za-z0-9_-]{43}$/.test(token)))
             return NextResponse.json({error:'Invalid history page.'},{status:400});
-        return await historyPage(session.user.id, ids, umbrella, filter, after);
+        return await historyPage(session.user.id, ids, umbrella, filter, after, through, start);
     } catch {
         return NextResponse.json({ error: 'Select saved assets to view sharing history.' }, { status: 400 });
     }
 }
 
-async function historyPage(owner:string, ids:string[], umbrella:string|null, filter:string, after:string|null) {
+async function historyPage(owner:string, ids:string[], umbrella:string|null, filter:string, after:string|null, through:string|null, start:number) {
     try {
         await ensureGuestLeadSchema();
-        // Rank before applying the cursor. Newer inserts do not shift the next page.
+        // A numbered jump stays in the same list even if newer links are created.
+        // Retain the existing cursor for clients walking the history sequentially.
         const result = await getDb().query(`WITH matching AS (
           SELECT token,created_at,revoked_at FROM asset_share_links
           WHERE user_id=$1 AND history_deleted_at IS NULL
             AND (asset_ids && $2::uuid[] OR ($3::uuid IS NOT NULL AND umbrella_id=$3::uuid))
+            AND ($6::text IS NULL OR (created_at,token) <=
+              (SELECT created_at,token FROM asset_share_links WHERE token=$6 AND user_id=$1))
         ), totals AS (
-          SELECT count(*)::int AS total, (count(*) FILTER (WHERE revoked_at IS NULL))::int AS active FROM matching
+          SELECT count(*)::int AS total, (count(*) FILTER (WHERE revoked_at IS NULL))::int AS active,
+            (SELECT token FROM matching ORDER BY created_at DESC,token DESC LIMIT 1) AS newest
+          FROM matching
         ), ranked AS (
           SELECT token, created_at, row_number() OVER (ORDER BY created_at DESC,token DESC)::int AS position
           FROM matching WHERE $4='all' OR ($4='active')=(revoked_at IS NULL)
         ), batch AS (
-          SELECT * FROM ranked WHERE $5::text IS NULL OR (created_at,token) <
-            (SELECT created_at,token FROM asset_share_links WHERE token=$5 AND user_id=$1)
+          SELECT * FROM ranked WHERE position >= $7::bigint AND ($5::text IS NULL OR (created_at,token) <
+            (SELECT created_at,token FROM asset_share_links WHERE token=$5 AND user_id=$1))
           ORDER BY created_at DESC,token DESC LIMIT 5
         )
         SELECT totals.*, b.position, s.token,s.asset_ids,s.lead_details->>'assetLinkAccess' AS access_mode,lead_details->'documentIds' AS document_ids,s.created_at,revoked_at,umbrella_name,(password_hash IS NOT NULL) AS protected,
@@ -54,12 +62,12 @@ async function historyPage(owner:string, ids:string[], umbrella:string|null, fil
     lead_details->>'audience' AS audience,lead_details->'roleActions' AS role_actions,
     lead_details->'downloadReports' AS download_reports,lead_details->'permissions' AS permissions,lead_details->>'recipientName' AS recipient_name,lead_details->>'recipientEmail' AS recipient_email
     FROM totals LEFT JOIN batch b ON true LEFT JOIN asset_share_links s ON s.token=b.token
-    ORDER BY b.position`, [owner, ids, umbrella, filter, after]);
-        const {total,active} = result.rows[0];
+    ORDER BY b.position`, [owner, ids, umbrella, filter, after, through, start]);
+        const {total,active,newest} = result.rows[0];
         const counts = {all:total,active,revoked:total-active};
-        const rows = result.rows.filter(r=>r.token).map(({total,active,...row})=>row);
+        const rows = result.rows.filter(r=>r.token).map(({total,active,newest,...row})=>row);
         const size = filter==='all' ? total : filter==='active' ? active : total-active;
-        return NextResponse.json({ counts, shares: rows.map(row=>row.audience==='Financier' ? {...row,role_actions:financierActions({roleActions:row.role_actions,documentIds:row.document_ids,includeFinanceFigures:row.include_finance_figures,financeSharingVersion:row.finance_sharing_version})} : row), hasMore: (rows.at(-1)?.position ?? 0) < size }, { headers: { 'Cache-Control': 'private, no-store' } });
+        return NextResponse.json({ counts, newest, shares: rows.map(row=>row.audience==='Financier' ? {...row,role_actions:financierActions({roleActions:row.role_actions,documentIds:row.document_ids,includeFinanceFigures:row.include_finance_figures,financeSharingVersion:row.finance_sharing_version})} : row), hasMore: (rows.at(-1)?.position ?? 0) < size }, { headers: { 'Cache-Control': 'private, no-store' } });
     }
     catch {
         return NextResponse.json({ error: 'Unable to load sharing history. Please try again.' }, { status: 500 });

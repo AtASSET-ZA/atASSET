@@ -12,7 +12,8 @@ test('matched lines post once and unassigned lines stay outside totals until all
       insert into asset_register_items values('10000000-0000-4000-8000-000000000001','owner');
       create table ledger(id uuid primary key,total numeric,asset_id uuid);`);
     const db={query:async(sql,args)=>{const r=await pg.query(sql,args);return {...r,rowCount:r.affectedRows||r.rows.length};}};
-    let fail=false;
+    let fail=false, reading=750, captured;
+    const accountingUsageAtImport=async(owner,assetId,date)=>({assetId,date,metric:'hours',estimated:true,value:reading});
     const createMyInvoice=async(owner,draft,actor,tx)=>{
       const owned=await db.query('select id from asset_register_items where id=$1 and user_id=$2',[draft.assetId,owner]);
       if (!owned.rowCount) throw Error('asset');
@@ -21,11 +22,11 @@ test('matched lines post once and unassigned lines stay outside totals until all
         await tx.before(db);
         if(fail)throw Error('interrupted');
         await db.query('insert into ledger values($1,$2,$3)',[draft.captureRequestId,draft.totalIncVat,draft.assetId]);
-        await tx.after(db,draft.captureRequestId);
+        await tx.after(db,draft.captureRequestId); captured=actor.accountingUsage;
         await pg.exec('commit');
       } catch(e) {await pg.exec('rollback');throw e;}
     };
-    const mocks={'./db':{getDb:()=>db},'./cost-categories':{costCategory:k=>k==='repair'},'./my-invoices':{createMyInvoice}};
+    const mocks={'./db':{getDb:()=>db},'./cost-categories':{costCategory:k=>k==='repair'},'./my-invoices':{createMyInvoice,accountingUsageAtImport}};
     const service={};
     const code=ts.transpileModule(fs.readFileSync('lib/accounting-allocations.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
     new Function('require','exports',code)(n=>mocks[n]??require(n),service);
@@ -50,12 +51,15 @@ test('matched lines post once and unassigned lines stay outside totals until all
     await add('dismiss',null);const [del]=await pending();await service.dismissAllocation('owner',del.id,1);
     await add('dismiss',asset);assert.equal((await pending()).length,0);assert.deepEqual(await amounts(),[120,150]);
     await service.importAccountingLine('owner',{...source,line:'uncategorised'},{...details,vat:15},asset,true);
+    reading=900;
     const [uncategorised]=await pending();
     assert.equal(uncategorised.suggestedAsset,asset);
+    await pg.exec("update accounting_cost_imports set imported_day='2026-01-01' where state='pending'");
     assert.equal(uncategorised.vat,15);
     await assert.rejects(service.postAllocation('owner',uncategorised.id,1,asset),/category/);
     await service.postAllocation('owner',uncategorised.id,1,asset,'repair');
     assert.equal((await pending()).length,0);
+    assert.equal(captured.value,750);assert.equal(captured.estimated,true);
     assert.deepEqual(await amounts(),[120,120,150]);
     await pg.exec(`create table sage_za_connections(owner_id text,connection_id uuid,company_id integer,sync_register text);
       insert into sage_za_connections values('owner','30000000-0000-4000-8000-000000000001',17,'selected')`);
@@ -69,5 +73,14 @@ test('matched lines post once and unassigned lines stay outside totals until all
     await sync('after-disconnect',asset); await sync('unmatched-after-disconnect',null);
     assert.equal((await pending()).length,1);
     assert.deepEqual(await amounts(),[120,120,120,150]);
+    const [past]=await pending();
+    await pg.exec("update accounting_cost_imports set imported_day='2026-01-01' where state='pending'");
+    await service.postAllocation('owner',past.id,1,asset);
+    assert.equal(captured,null,'a later allocation must never invent an import-day reading');
+    await add('legacy',null);
+    const [legacy]=await pending();
+    await pg.exec("update accounting_cost_imports set imported_day=null where state='pending'");
+    await service.postAllocation('owner',legacy.id,1,asset);
+    assert.equal(captured,null,'legacy rows have no import-day reading');
   }finally{await pg.close();}
 });

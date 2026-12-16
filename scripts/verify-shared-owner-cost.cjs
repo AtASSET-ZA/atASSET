@@ -5,7 +5,7 @@ async function main(){let server,browser;try{
  await fs.mkdir(fixture,{recursive:true});await fs.writeFile(path.join(fixture,'page.tsx'),`'use client';
 import {useState} from 'react';
 import SharedAssetContributionDialog from '../../../components/leads/SharedAssetContributionDialog';
-export default function Page(){const [open,setOpen]=useState(true);return <><button onClick={()=>setOpen(true)}>Open cost</button>{open&&<SharedAssetContributionDialog kind="costs" endpoint="/api/fixture-cost" assetTitle="2023 Toyota Hilux" onClose={()=>setOpen(false)}/>}</>}`);
+export default function Page(){const [open,setOpen]=useState(true);const [files,setFiles]=useState(true);return <><button onClick={()=>{setFiles(false);setOpen(true)}}>Cost without files</button><button onClick={()=>setOpen(true)}>Open cost</button>{open&&<SharedAssetContributionDialog key={String(files)} canUploadDocuments={files} kind="costs" endpoint="/api/fixture-cost" assetTitle="2023 Toyota Hilux" onClose={()=>setOpen(false)}/>}</>}`);
  server=spawn(process.execPath,['node_modules/next/dist/bin/next','dev','-p','3038'],{cwd:root,env:{...process.env,PGHOST:'127.0.0.1',PGPORT:'5432',PGUSER:'fixture',PGPASSWORD:'fixture-only',PGDATABASE:'fixture',BETTER_AUTH_SECRET:'fixture-only-shared-cost'},stdio:['ignore','pipe','pipe']});
  await new Promise((resolve,reject)=>{const timeout=setTimeout(()=>reject(Error('Next startup timed out')),90000);server.stdout.on('data',d=>{if(d.toString().includes('Ready')){clearTimeout(timeout);resolve();}});server.stderr.on('data',d=>process.stderr.write(d));});
  browser=await puppeteer.launch({executablePath:process.env.CANVAS_BROWSER_PATH||await require('@sparticuz/chromium').executablePath(),args:['--no-sandbox','--disable-dev-shm-usage','--disable-gpu','--no-zygote'],headless:true});
@@ -71,6 +71,24 @@ export default function Page(){const [open,setOpen]=useState(true);return <><but
  assert.equal(await page.$eval('#cost-entry-title', el=>el.textContent.trim()), 'Review cost');
  await click('Save cost');await page.waitForFunction(()=>document.body.textContent.includes('Cost record saved to the asset.'));
  assert.equal(writes.filter(r=>r.path==='/api/fixture-cost').length,1);assert(!writes.some(r=>r.path.startsWith('/api/my-invoices')));
+ // A business may record a cost without permission to add a file.
+ await click('Cost without files');
+ await page.waitForSelector('#cost-category-title');
+ assert.equal(await page.$('[data-cost-choice-modal]'),null);
+ await click('Services');await page.waitForFunction(()=>document.body.textContent.includes('Add the invoice details'));
+ await page.type('input[placeholder="Supplier name"]','Fixture Supplier');
+ await page.type('input[aria-label="Invoice date"]','14/12/2026');
+ for(const field of await page.$$('form input:is([inputmode="decimal"],[inputmode="numeric"]):enabled')){
+   await field.click({clickCount:3});await field.type('1123');
+ }
+ await click('Next');await page.waitForFunction(()=>document.body.textContent.includes('Describe the work'));
+ await click('Next');await page.waitForSelector('[role="dialog"][data-recording-step="confirm"]');
+ assert.equal(await page.$('form[data-recording-step="attachment"],form input[type=file]'),null);
+ await click('Back');await page.waitForFunction(()=>document.body.textContent.includes('Describe the work'));
+ await click('Next');await page.waitForSelector('[role="dialog"][data-recording-step="confirm"]');
+ await click('Save cost');await page.waitForFunction(()=>document.body.textContent.includes('Cost record saved to the asset.'));
+ assert.equal(writes.filter(r=>r.path==='/api/fixture-cost').length,2);
+ assert.equal(writes.filter(r=>r.path==='/api/fixture-cost/capture').length,0);
  await open(1440,900);await click('Automatic upload');await page.waitForSelector('#cost-category-title');await click('Services');await page.waitForSelector('input[type=file]');await page.waitForFunction(()=>document.body.textContent.includes('0 of 10'));
  const pdf=await require('pdf-lib').PDFDocument.create();pdf.addPage();await fs.writeFile('/tmp/shared-owner-invoice.pdf',await pdf.save());await (await page.$('input[type=file]')).uploadFile('/tmp/shared-owner-invoice.pdf');await page.screenshot({path:'/tmp/shared-owner-capture.png'});
  await page.waitForSelector('[aria-label="Remove shared-owner-invoice.pdf"]');

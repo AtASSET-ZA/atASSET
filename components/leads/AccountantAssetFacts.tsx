@@ -37,7 +37,7 @@ export default function AccountantAssetFacts({row,actions,onEdit,permissionSelec
   type Fact=(typeof rows.primary)[number];
   function editorFor({key,value}:Fact) {
     const grant=sharedFactEditor('Accountant',key,actions,value,permissionSelection);
-    if(key==='Owner' || key==='Engine number') return grant;
+    if(key==='Owner') return grant;
     const accountingTopic=topicFor[key];
     return grant && accountingTopic ? {action:'accountingPaperwork',accountingTopic} : undefined;
   }
@@ -75,7 +75,6 @@ export default function AccountantAssetFacts({row,actions,onEdit,permissionSelec
     <div className={owner.assetDetailsGrid+' '+styles.accountingFacts}>
       <div className={owner.assetPrimaryDetails}>
         {Object.hasOwn(row,'Owner') && detail({key:'Owner',label:'Owner',icon:'sharedBy',value:String(row.Owner || 'Not recorded')})}
-        {row['Engine number'] && detail({key:'Engine number',label:'Engine number',icon:'engine',value:String(row['Engine number'])})}
         {row.Location && detail({key:'Location',label:'Location',icon:'location',value:String(row.Location)})}
         {purchase && rows.purchase.map(detail)}
         {rows.primary.filter(fact=>fact.icon!=='finance').map(detail)}

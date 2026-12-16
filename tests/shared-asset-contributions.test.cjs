@@ -21,7 +21,7 @@ async function setup(){
  Object.assign(assetDb, {appendSharedAssetPhotos:appendix.appendSharedAssetPhotos,readSharedPhotoAsset:appendix.readSharedPhotoAsset,saveSharedPhotoList:appendix.saveSharedPhotoList});
  const upload={ALLOWED_ASSET_REGISTER_IMAGE_TYPES:new Set(['image/jpeg','image/png','image/webp']),MAX_ASSET_REGISTER_UPLOAD_BYTES:5242880,buildAssetRegisterUploadUrl:id=>`/uploads/${id}`,normalizeUploadId:v=>v,createAssetRegisterUpload:async({file})=>{state.uploads++;return{id:randomUUID(),url:`photo-${state.uploads}.jpg`,fileName:file.name,contentType:file.type,byteSize:file.size};}};
  const foundation=load('lib/sharing-foundation.ts',{'./business-credits':{spendBusinessCredit:async()=>{}},'./db':{getDb:()=>db}});
- const invoices=load('lib/my-invoices.ts',{'./asset-display-details':require('./helpers/load-ts.cjs')('lib/asset-display-details.ts'),'./cost-categories':load('lib/cost-categories.ts'),'./db':{getDb:()=>db},'./asset-register-db':assetDb,'./asset-registers':{listAssetRegisters:async()=>[]},'./asset-register-uploads':upload});
+ const invoices=load('lib/my-invoices.ts',{'./asset-usage':load('lib/asset-usage.ts'),'./asset-display-details':require('./helpers/load-ts.cjs')('lib/asset-display-details.ts'),'./cost-categories':load('lib/cost-categories.ts'),'./db':{getDb:()=>db},'./asset-register-db':assetDb,'./asset-registers':{listAssetRegisters:async()=>[]},'./asset-register-uploads':upload});
  const service=load('lib/shared-asset-contributions.ts',{'./register-share-access':{specialistIdentityAccess:async(_token,id,action)=>{
    if(!state.allow || id!==A || action!=='addPhotos')throw new AccessError('not allowed',403);
    return {owner:'owner',user:state.user,lock:async()=>{if(!state.active)throw new AccessError('revoked',403);}};

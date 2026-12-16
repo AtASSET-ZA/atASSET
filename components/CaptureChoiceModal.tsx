@@ -14,6 +14,7 @@ type Props = {
   subtitle: string;
   onManual: () => void;
   onUpload: () => void;
+  onBulk?: () => void;
   onRecurring?: () => void;
   onBack?: () => void;
   choicesClassName?: string;
@@ -22,7 +23,7 @@ type Props = {
   onCancel: () => void;
 };
 
-function CaptureIcon({ type }: { type: 'manual' | 'recurring' | 'upload' }) {
+function CaptureIcon({ type }: { type: 'manual' | 'recurring' | 'upload' | 'bulk' }) {
   return <span className={choice.maintenanceChoiceIcon}>
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       {type === 'manual' ? <>
@@ -31,12 +32,12 @@ function CaptureIcon({ type }: { type: 'manual' | 'recurring' | 'upload' }) {
       </> : type === 'recurring' ? <>
         <rect x="3" y="5" width="18" height="16" rx="3" />
         <path d="M7 3v4m10-4v4M3 10h18M15.5 14a4 4 0 1 0 0 3M16 12v3h-3" />
-      </> : <path d="M7 18H6a5 5 0 0 1-.6-10A7 7 0 0 1 19 10a4 4 0 0 1-1 8h-1m-5 3V11m-4 4 4-4 4 4" />}
+      </> : type === 'bulk' ? <path d="M3 3h18v18H3z M3 9h18M3 15h18M9 3v18" /> : <path d="M7 18H6a5 5 0 0 1-.6-10A7 7 0 0 1 19 10a4 4 0 0 1-1 8h-1m-5 3V11m-4 4 4-4 4 4" />}
     </svg>
   </span>;
 }
 
-export default function CaptureChoiceModal({ kind, title, subtitle, onManual, onRecurring, onUpload, onBack, choicesClassName, backLabel = 'Back', onClose, onCancel }: Props) {
+export default function CaptureChoiceModal({ kind, title, subtitle, onManual, onBulk, onRecurring, onUpload, onBack, choicesClassName, backLabel = 'Back', onClose, onCancel }: Props) {
   const titleId = useId();
   const modal = useLeadDialog(onClose);
   const cost = kind === 'cost';
@@ -46,7 +47,7 @@ export default function CaptureChoiceModal({ kind, title, subtitle, onManual, on
       role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} ref={node => { modal.current = node; }}>
       <section className={`${choice.formModal} ${choice.maintenanceStepModal} ${choice.schedulingDialog} ${styles.captureDialog}`}
         data-cost-choice-modal={cost ? 'true' : undefined} data-fuel-slip-choice-modal={cost ? undefined : 'add'}
-        data-three-choices={onRecurring ? 'true' : undefined}>
+        data-bulk-choices={onBulk ? true : undefined} data-three-choices={onRecurring && !onBulk ? 'true' : undefined}>
         <header className={choice.modalHeader}>
           <div><h2 id={titleId}>{title}</h2><p>{subtitle}</p></div>
           <button type="button" className={`${account.modalCloseButton} ${account.passwordModalCloseButton}`}
@@ -70,6 +71,11 @@ export default function CaptureChoiceModal({ kind, title, subtitle, onManual, on
               <strong>Automatic upload</strong>
               <small>{cost ? 'Upload a photo or PDF for capture within 24 hours.' : 'atASSET captures and allocates your slip within 24 hours.'}</small>
             </button>
+            {onBulk && <button type="button" className={choice.maintenanceChoiceCard} onClick={onBulk}>
+              <CaptureIcon type="bulk" />
+              <strong>Bulk upload</strong>
+              <small>Enter multiple costs in a sheet or import CSV or Excel.</small>
+            </button>}
           </WholeRowGrid>
         </div>
         <footer className={choice.modalFooter}>

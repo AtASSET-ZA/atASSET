@@ -81,7 +81,6 @@ export default function InsuranceAssetFacts({values,model,included,editorFor,onE
     <div className={owner.assetPrimaryDetails}>
       {row('Owner','Owner','sharedBy',text('Owner'),Object.hasOwn(values,'Owner'))}
       {row('Serial / VIN','Serial / VIN','serial')}
-      {row('Engine number','Engine number','engine')}
       {row('Location','Location','location')}
       {!active && row('Status','Status','status',model.status)}
       {active && <>

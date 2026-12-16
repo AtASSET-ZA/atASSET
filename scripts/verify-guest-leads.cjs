@@ -28,6 +28,7 @@ import ShareDestinationDialog from '../../../components/asset-register/ShareDest
 import InsideShareDialog from '../../../components/asset-register/InsideShareDialog';
 import AssetExternalShare from '../../../components/asset-register/AssetExternalShare';
 import GuestLeadComposer from '../../../components/asset-register/GuestLeadComposer';
+import ExternalLeadActions from '../../../components/asset-register/ExternalLeadActions';
 import SharedAssetCards from '../../../components/asset-register/SharedAssetCards';
 import BusinessAcceptanceForm from '../../../components/business-network/BusinessAcceptanceForm';
 import BusinessDirectoryTools from '../../../components/business-network/BusinessDirectoryTools';
@@ -39,7 +40,7 @@ export default function Validation(){
  const reportAsset={id:'10000000-0000-4000-8000-000000000001',registerId:null,title:'Test bakkie',kind:'vehicle',value:1000,createdAtIso:'2025-09-01',updatedAtIso:'2026-09-01',lastScannedAtIso:null};
  const finishReport=(kind:string,format='pdf',filters:any={})=>{const params=new URLSearchParams({assetId:reportAsset.id,report:kind,format,year:filters.year||'all',month:filters.month||'all'});reportDone.current?.({id:params.toString(),kind:'report',label:kind+' · '+format,fileName:kind+'.'+format,url:'/api/asset-register/scan-report?'+params,contentType:'application/pdf'});setReportOpen(false);};
  const details={allowSubmissions:true,recipientName:'George Workshop',recipientEmail:'business@example.com',request:'Please quote for servicing.',replyName:'Asset Owner',replyEmail:'owner@example.com',replyPhone:'',allowReply:true};
- return <main data-hydrated={hydrated} style={{maxWidth:900,margin:'auto',padding:16}}><nav>{['accept','compose','recipient','admin','external','find','asset','register','umbrella','edit link','edit protected link','locked enquiry'].map(x=><button key={x} onClick={()=>setMode(x)}>{x}</button>)}</nav>
+ return <main data-hydrated={hydrated} style={{maxWidth:900,margin:'auto',padding:16}}><nav>{['accept','compose','recipient','dealer actions','admin','external','find','asset','register','umbrella','edit link','edit protected link','locked enquiry'].map(x=><button key={x} onClick={()=>setMode(x)}>{x}</button>)}</nav>
  {['asset','register','umbrella'].includes(mode)&&<ShareDestinationDialog kind={mode as any} titleId="fixture-share" subject="Test asset" onClose={()=>setMode('find')} onSendLink={()=>setMode('link')} onInside={()=>setMode('inside')} onOutside={()=>setMode('external')}/>}
  {['edit link','edit protected link'].includes(mode)&&<ShareLinkSettings token={'g'.repeat(43)} subject="Test asset" initialProtected={mode==='edit protected link'} onClose={()=>setMode('find')} onSaved={()=>setMode('find')}/>}
  {mode==='locked enquiry'&&<SharedAssetPasswordGate token={'g'.repeat(43)} senderName="Example Farm" assetCount={5}/>}
@@ -47,6 +48,7 @@ export default function Validation(){
  {mode==='inside'&&<InsideShareDialog titleId="fixture-inside" subject="Test asset" onClose={()=>setMode('find')} options={['finance','insurance','replacement_quote','license_renewal'].map((id,i)=>({id,title:['Finance & accounting','Insurance','Dealer or Supplier','Licence renewal'][i],description:['Accountant, financier or bank','Insurer or broker','Sold or looks after your asset','Renewal date required'][i],icon:<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M4 20V8l8-5 8 5v12ZM9 20v-8h6v8"/></svg>,onSelect:()=>setMode('find')}))}/>}
  {mode==='accept'&&<BusinessAcceptanceForm/>}
  {mode==='compose'&&<><button onClick={()=>{setSelection('two');setLink('')}}>Change report selection</button><GuestLeadComposer selectionKey={selection} assetIds={['10000000-0000-4000-8000-000000000001']} includePhotos={true} recipient={{name:'George Workshop',email:'business@example.com',phone:''}} reports={[{label:'Valuation report',file:new File(['%PDF-1.4 fixture'],'valuation.pdf',{type:'application/pdf'})}]} ready onChange={setLink}/><output data-link>{link}</output></>}
+ {mode==='dealer actions'&&<ExternalLeadActions dealer access="owner" assetTitle="Test bakkie" assetId={reportAsset.id} assetIndex={0} serialNumber="TEST-1" replacementPrice={300000} token={'g'.repeat(43)} reports={[]} permissions={{reports:true,documents:true,serialNumber:true,replacementPrice:true}}/>}
  {mode==='recipient'&&<><button onClick={()=>setAccess('approval-required')}>Fixture verified</button><button onClick={()=>setAccess('read-only')}>Fixture read-only</button><button onClick={()=>setAccess('request-access')}>Fixture request access</button><button onClick={()=>setAccess('active')}>Fixture activated</button><button onClick={()=>setAccess('owner')}>Fixture owner</button><SharedAssetCards request={<SharedEnquiryRequest sender="atASSET" request="Please review the shared assets."/>} share={{createdAt:'2026-09-26',assets:[{assetId:reportAsset.id,title:'Test bakkie',serialNumber:'TEST-1',yearModel:2022,usage:'100 km',condition:'Good',valueExVat:200000,replacementPriceExVat:300000,photoUrls:[],publicUrl:null}]}} enquiry={{token:'g'.repeat(43),permissions:{reports:true,serialNumber:true,replacementPrice:true,documents:true},reports:[{id:'10000000-0000-4000-8000-000000000002',label:'Valuation report'}],access}}/></>}
 
  {mode==='external'&&<AssetExternalShare shareName="Test tractor" assets={[{assetId:'10000000-0000-4000-8000-000000000001',title:'Test tractor',photoUrls:[],serialNumber:'TEST-1',yearModel:2022,usage:'120 hours',condition:'Good',replacementPriceExVat:500000,valueExVat:300000,publicUrl:null}]} recipient={{name:'George Workshop',email:'business@example.com',phone:'27820000000'}} reportFiles={[{id:'pdf',kind:'report',label:'Valuation report',description:'Selected report',fileName:'valuation.pdf',url:'/api/fixture-pdf',contentType:'application/pdf'}]} onAddAim4priceReport={()=>{}} onRemoveAim4priceReport={()=>{}}/>}
@@ -493,6 +495,9 @@ export default function Validation(){
    assert.equal(documents[0].status,'accepted');
    await page.screenshot({path:path.join(output,`review-${width}.png`),fullPage:true});
    await closeChild();await page.click('[aria-label="Close lead management"]');
+   await click('dealer actions');
+   await page.waitForSelector('[data-manage-action="loggedProblems"]');
+   assert.equal(await page.$('[data-manage-action="access"]'),null,'Dealer and supplier menus omit recipient access even for the owner');
    await click('admin');await page.waitForFunction(()=>document.body.textContent.includes('Business acceptances (1)'));
    await page.$$eval('details',els=>els.forEach(e=>e.open=true));await click('Prepare listing');
    await page.type('input[aria-label="Access expiry"]','31/12/2099');

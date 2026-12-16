@@ -42062,6 +42062,11 @@ button.documentOpenLink {
   font-size: 2rem;
   line-height: 1.12;
 }
+.page .assetCard[data-owner-folded] .assetValueVatAmountRow > button[aria-pressed] {
+  color: var(--app-text, #073b30);
+  outline-color: currentColor;
+  opacity: 1;
+}
 .page .assetCard[data-owner-folded] .assetTitleBlock > p,
 .page .assetCard[data-owner-folded] .assetValueVatText > span {
   font-size: 1.05rem;

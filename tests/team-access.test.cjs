@@ -511,6 +511,7 @@ test('Account sends managed staff to My access without reading the main account 
  let session=null,managed={id:'desktop:grant',email:'staff@example.com'},profileReads=0,managedReads=0;
  const page=load('app/account/page.tsx',{
   '../../lib/admin-storage-usage':{getAccountStorageUsage:async()=>assert.fail('Managed staff must not read account storage')},
+  '../../lib/asset-registers':{countActiveRegisterAssets:async()=>assert.fail('Managed staff must not read account asset counts')},
   '../../lib/billing':{getBillingAgreement:async()=>null,isAccountBillingHeld:()=>false},
   '../../lib/middleman-account':load('lib/middleman-account.ts',{}),
   '../../components/BusinessCredits':()=>null,

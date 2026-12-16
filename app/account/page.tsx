@@ -7,6 +7,7 @@ import { getAnyServerSession, isAdminSupportSession } from '../../lib/auth-sessi
 import { redirect } from 'next/navigation';
 import { getAccountProfile, getAccountScanPinStatus } from "../../lib/account-profile";
 import { getAccountStorageUsage } from "../../lib/admin-storage-usage";
+import { countActiveRegisterAssets } from "../../lib/asset-registers";
 import { requireActivePageAccess } from "../../lib/account-access";
 import { getManagedTeamActor } from "../../lib/team-login";
 import { isMiddlemanAccountSubtype } from '../../lib/middleman-account';
@@ -17,10 +18,11 @@ export const dynamic = "force-dynamic";
 
 async function sharedAccountPage(user: NonNullable<Awaited<ReturnType<typeof getAnyServerSession>>>["user"], profile: Awaited<ReturnType<typeof getAccountProfile>>, canManageDesktopUsers: boolean, canEditSignInSettings = true) {
   const businessAccount = profile.accountType === 'business' || (profile.accountType === 'dealer' && !isMiddlemanAccountSubtype(profile.accountSubtype));
-  const [business, credits, storageUsage] = await Promise.all([
+  const [business, credits, storageUsage, assetCount] = await Promise.all([
     profile.accountType === 'business' ? readBusinessAccount(user) : null,
     businessAccount ? getBusinessCredits(user.id) : null,
     getAccountStorageUsage(user.id),
+    businessAccount ? countActiveRegisterAssets(user.id) : undefined,
   ]);
   const subscription = credits ? {
     allowance: credits.workspace.monthly_allowance, reward: credits.workspace.referral_reward,
@@ -29,7 +31,7 @@ async function sharedAccountPage(user: NonNullable<Awaited<ReturnType<typeof get
   const personalInvite = profile.inviteId ? 'account-' + profile.inviteId : undefined;
   const invite = credits?.workspace.owner_invite_id || personalInvite;
   const inviteLink = invite ? '/auth?accountType=owner&invite=' + invite + '#signup' : undefined;
-  return <AccountClient storageUsage={storageUsage} inviteLink={inviteLink} canManageDesktopUsers={canManageDesktopUsers} initialProfile={initialProfile} sharedAccount canEditSignInSettings={canEditSignInSettings} directoryEmailVerified={user.emailVerified === true} subscription={subscription} />;
+  return <AccountClient assetCount={assetCount} storageUsage={storageUsage} inviteLink={inviteLink} canManageDesktopUsers={canManageDesktopUsers} initialProfile={initialProfile} sharedAccount canEditSignInSettings={canEditSignInSettings} directoryEmailVerified={user.emailVerified === true} subscription={subscription} />;
 }
 
 export default async function AccountPage() {
@@ -49,18 +51,19 @@ export default async function AccountPage() {
     if (profile.accountStatus !== 'active') redirect('/pending-payment');
     return sharedAccountPage(session.user, profile, false, false);
   }
-  const [scanPinStatus, storageUsage, ownerBilling] = await Promise.all([
+  const fullBusiness = profile.accountType === 'dealer' && !isMiddlemanAccountSubtype(profile.accountSubtype);
+  const [scanPinStatus, storageUsage, assetCount, ownerBilling] = await Promise.all([
     getAccountScanPinStatus(session.user.id),
     getAccountStorageUsage(session.user.id),
+    profile.accountType === 'owner' || fullBusiness ? countActiveRegisterAssets(session.user.id) : undefined,
     profile.accountType === 'owner' && !profile.trialEndsAt
       ? Promise.all([getBillingAgreement(session.user.id), isAccountBillingHeld(session.user.id)])
           .then(([agreement, held]) => ({ interval: agreement?.interval ?? null, held }))
       : undefined,
   ]);
 
-  const fullBusiness = profile.accountType === 'dealer' && !isMiddlemanAccountSubtype(profile.accountSubtype);
   const subscription = fullBusiness ? { fullAccess:true, paidSince:null, pending:false, owner:true, remaining:0, limit:0 } : undefined;
   const workspaceInvite = fullBusiness ? (await getBusinessCredits(session.user.id))?.workspace.owner_invite_id : null;
   const invite = workspaceInvite || (profile.inviteId ? 'account-' + profile.inviteId : undefined);
-  return <AccountClient storageUsage={storageUsage} ownerBilling={ownerBilling} inviteLink={invite ? '/auth?accountType=owner&invite='+invite+'#signup' : undefined} subscription={subscription} showAccounting={profile.accountType === 'owner' && !isAdminSupportSession(session)} canManageDesktopUsers={canManageDesktopUsers} initialProfile={profile} initialScanPinStatus={scanPinStatus} />;
+  return <AccountClient assetCount={assetCount} storageUsage={storageUsage} ownerBilling={ownerBilling} inviteLink={invite ? '/auth?accountType=owner&invite='+invite+'#signup' : undefined} subscription={subscription} showAccounting={profile.accountType === 'owner' && !isAdminSupportSession(session)} canManageDesktopUsers={canManageDesktopUsers} initialProfile={profile} initialScanPinStatus={scanPinStatus} />;
 }

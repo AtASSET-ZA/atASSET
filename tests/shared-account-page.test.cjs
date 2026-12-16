@@ -228,11 +228,39 @@ test('a storage failure leaves usage unavailable rather than showing zero bytes'
   assert.equal(log.mock.calls[0].arguments[1], error);
 });
 
+test('account overview counts active items only in the current user’s own registers', async t => {
+  const {PGlite} = require('@electric-sql/pglite');
+  const db = new PGlite();
+  const {countActiveRegisterAssets} = require('./helpers/load-ts.cjs')(
+    'lib/asset-registers.ts', {'./db': {getDb: () => db}},
+  );
+  try {
+    await db.exec(`
+      create table asset_registers (id int primary key, user_id text);
+      create table asset_register_items (user_id text, register_id int, lifecycle_state text);
+      insert into asset_registers values (1,'owner'), (2,'owner'), (3,'other');
+      insert into asset_register_items values
+        ('owner',1,'active'), ('owner',2,'active'), ('owner',2,null),
+        ('owner',1,'disposed'), ('owner',2,'transfer_pending'),
+        ('other',3,'active'), ('other',1,'active'), ('owner',3,'active');
+    `);
+    assert.equal(await countActiveRegisterAssets('owner'), 3);
+    assert.equal(await countActiveRegisterAssets('other'), 1);
+    assert.equal(await countActiveRegisterAssets('new'), 0);
+    await db.exec('drop table asset_register_items');
+    t.mock.method(console, 'error', () => {});
+    assert.equal(await countActiveRegisterAssets('owner'), null);
+  } finally {
+    await db.close();
+  }
+});
+
 test('free Business and Business account pages open the real account with invoices without Desktop access',async()=>{
  for(const role of ['business','dealer']) {
   const profile={accountType:role,accountStatus:'active',userId:'shared-user'};
   const page=load('app/account/page.tsx',{
    '../../lib/admin-storage-usage':{getAccountStorageUsage:async id=>{assert.equal(id,'shared-user');return {total:'8 B'};}},
+   '../../lib/asset-registers':{countActiveRegisterAssets:async id=>{assert.equal(id,'shared-user');return 6;}},
   '../../lib/middleman-account':load('lib/middleman-account.ts',{}),
    '../../lib/team-login':{getManagedTeamActor:async()=>null},
    '../../lib/team-access':{canManageTeamAccess:async()=>false},
@@ -245,11 +273,13 @@ test('free Business and Business account pages open the real account with invoic
   });
   const result=await page.default();assert.equal(result.type,'AccountClient');assert.equal(result.props.initialProfile,profile);assert.equal(result.props.sharedAccount,true);assert.equal(result.props.canManageDesktopUsers,false);assert.equal(result.props.sharedSettings,undefined);if(role==='business')assert.equal(result.props.subscription.remaining,417);
   assert.equal(result.props.storageUsage.total,'8 B');
+  assert.equal(result.props.assetCount,6);
  }
 });
 test('suspended free accounts still follow the account access block',async()=>{
  const page=load('app/account/page.tsx',{
   '../../lib/admin-storage-usage':{getAccountStorageUsage:async()=>assert.fail('Suspended accounts must not read storage')},
+  '../../lib/asset-registers':{countActiveRegisterAssets:async()=>assert.fail('Suspended accounts must not read asset counts')},
   '../../lib/middleman-account':load('lib/middleman-account.ts',{}),
    '../../lib/team-login':{getManagedTeamActor:async()=>null},
    '../../lib/team-access':{canManageTeamAccess:async()=>false},
@@ -328,6 +358,7 @@ test('Admin opening a Free Business account sees that user’s subscription and 
   const profile = {accountType:'business', accountStatus:'active'};
   const page = load('app/account/page.tsx', {
     '../../lib/admin-storage-usage':{getAccountStorageUsage:async id=>{assert.equal(id,'client');return {total:'25 B'};}},
+    '../../lib/asset-registers':{countActiveRegisterAssets:async id=>{assert.equal(id,'client');return 12;}},
     '../../lib/auth-session':{getAnyServerSession:async()=>({user:{id:'admin'}})},
     '../../lib/account-access':{requireActivePageAccess:async()=>({session:{user:{id:'client'}}})},
     '../../lib/account-profile':{getAccountProfile:async user=>user.id==='client'?profile:{accountType:'owner'}},
@@ -349,6 +380,7 @@ test('Admin opening a Free Business account sees that user’s subscription and 
   assert.equal(props.subscription.fullAccess,false);
   assert.equal(props.subscription.remaining,495);
   assert.equal(props.storageUsage.total,'25 B');
+  assert.equal(props.assetCount,12);
 });
 
 test('opening an inbox member inline keeps the selected asset and applies the share access checks',async()=>{
@@ -380,19 +412,25 @@ test('active Owners can open accounting from Account using their own desktop log
   const owner = {user: {id: 'ordinary-owner', email: 'farm@example.test'}};
   let desktop = owner;
   let accountType = 'owner';
+  let accountSubtype = '';
   const auth = {
     getAnyServerSession: async () => owner,
     getServerSession: async () => desktop,
     isAdminSupportSession: session => Boolean(session?.adminSupport),
   };
   const profile = {
-    getAccountProfile: async () => ({accountType, accountStatus: 'active'}),
+    getAccountProfile: async () => ({accountType, accountSubtype, accountStatus: 'active'}),
     getAccountScanPinStatus: async () => null,
   };
   const access = {requireActivePageAccess: async () => ({session: desktop?.adminSupport ? desktop : owner})};
   const navigation = {notFound: () => { throw Error('Not found'); }};
   const page = load('app/account/page.tsx', {
     '../../lib/admin-storage-usage':{getAccountStorageUsage:async id=>{assert.equal(id,owner.user.id);return null;}},
+    '../../lib/asset-registers':{countActiveRegisterAssets:async id=>{
+      assert.equal(id,owner.user.id);
+      assert.notEqual(accountSubtype,'middleman');
+      return 0;
+    }},
     '../../lib/auth-session': auth,
     '../../lib/account-profile': profile,
     '../../lib/account-access': access,
@@ -408,14 +446,22 @@ test('active Owners can open accounting from Account using their own desktop log
     'next/navigation': navigation,
   });
 
-  assert.equal((await page.default()).props.showAccounting, true);
+  const overview = await page.default();
+  assert.equal(overview.props.showAccounting, true);
+  assert.equal(overview.props.assetCount, 0);
   assert.equal(await accountingOwner(), owner.user.id);
   for (const role of ['dealer', 'business']) {
     accountType = role;
-    assert.ok(!(await page.default()).props.showAccounting);
+    const overview = await page.default();
+    assert.ok(!overview.props.showAccounting);
+    assert.equal(overview.props.assetCount, 0);
     await assert.rejects(accountingOwner(), /Not found/);
   }
 
+  accountType = 'dealer';
+  accountSubtype = 'middleman';
+  assert.equal((await page.default()).props.assetCount, undefined);
+  accountSubtype = '';
   accountType = 'owner';
   desktop = {...owner, adminSupport: {adminUserId: 'admin', targetUserId: owner.user.id}};
   assert.equal((await page.default()).props.showAccounting, false);

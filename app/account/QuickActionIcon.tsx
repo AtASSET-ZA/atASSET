@@ -1,11 +1,6 @@
 import styles from "./page.module.css";
 export type QuickActionIconName =
-  | "phone"
   | "storage"
-  | "progress"
-  | "signOut"
-  | "transfer"
-  | "archive"
   | "share"
   | "ai"
   | "accounting"
@@ -46,26 +41,9 @@ export default function QuickActionIcon({ name }: { name: QuickActionIconName })
 
   return (
     <span className={styles.quickActionIcon} aria-hidden="true">
-      {name === "phone" && <svg {...svgProps}>
-        <path {...strokeProps} d="M5 3h3l2 5-2.5 2.5a15 15 0 0 0 6 6L16 14l5 2v3a2 2 0 0 1-2 2C10.2 20.2 3.8 13.8 3 5a2 2 0 0 1 2-2Z" />
-      </svg>}
       {name === "storage" && <svg {...svgProps}>
         <ellipse {...strokeProps} cx="12" cy="5" rx="8" ry="3" />
         <path {...strokeProps} d="M4 5v14a8 3 0 0 0 16 0V5M4 12a8 3 0 0 0 16 0" />
-      </svg>}
-      {name === "progress" && <svg {...svgProps}>
-        <circle {...strokeProps} cx="12" cy="12" r="9" />
-        <path {...strokeProps} d="m8 12 2.5 2.5L16 9" />
-      </svg>}
-      {name === "signOut" && <svg {...svgProps}>
-        <path {...strokeProps} d="M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h5M9 12h12m-5-5 5 5-5 5" />
-      </svg>}
-      {name === "transfer" && <svg {...svgProps}>
-        <path {...strokeProps} d="M21 7H3l4-4M3 7l4 4M3 17h18l-4 4m4-4-4-4" />
-      </svg>}
-      {name === "archive" && <svg {...svgProps}>
-        <rect {...strokeProps} x="3" y="4" width="18" height="4" rx="1" />
-        <path {...strokeProps} d="M5 8v12h14V8M10 12h4" />
       </svg>}
       {name === "share" && <svg {...svgProps}>
         <circle {...strokeProps} cx="5" cy="12" r="3" /><circle {...strokeProps} cx="18" cy="5" r="3" />

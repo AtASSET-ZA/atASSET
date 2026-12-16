@@ -3982,8 +3982,16 @@ button.dangerZoneButton:focus-visible {
 .invoiceFoldToggle:hover { background:#f5faf7; }.invoiceFoldToggle:focus-visible,.invoiceListToolbar button:focus-visible { outline:2px solid #267152; outline-offset:-3px; }
 .invoiceFoldBody { border-top:1px solid #e0e9e3; }
 
-.creditBarCard { min-width: 0; scroll-margin-top: 9rem; }
+.accountDashboard.dashboardWithCredits {
+  grid-template-areas: "overview quick" "credits quick" "security quick";
+  grid-template-rows: auto auto 1fr;
+}
+.creditBarCard { grid-area: credits; min-width: 0; scroll-margin-top: 9rem; }
 
+
+.metricTileButton { width:100%; font:inherit; text-align:left; cursor:pointer; transition:background .15s,border-color .15s; }
+.metricTileButton:hover { background:var(--app-success-soft,#e8f3ed); border-color:var(--app-accent,#318469); }
+.metricTileButton:focus-visible { outline:3px solid var(--app-accent,#318469); outline-offset:3px; }
 .businessDetailsModalCard .field input:not(:disabled),.businessDetailsModalCard .field textarea { background:var(--app-success-soft,#edf5f0); color:var(--app-text,#173e33); border-color:var(--app-line-strong,#a9c4b7); font-weight:650; }
 .businessDetailsModalCard .field input:focus,.businessDetailsModalCard .field textarea:focus { background:var(--app-info-soft,#e8f2ed); border-color:var(--app-accent,#27816a); box-shadow:0 0 0 3px var(--app-success-soft,#dcece3); }
 .businessDetailsModalCard .field input::placeholder { color:var(--app-muted,#536b60); opacity:1; font-weight:500; }
@@ -4362,7 +4370,7 @@ button.dangerZoneButton:focus-visible {
 }
 
 button.editProfile,
-button.heroShare {
+button.heroSignOut {
   flex: 0 0 auto;
   align-self: center;
   display: inline-flex;
@@ -4384,28 +4392,28 @@ button.heroShare {
 }
 
 .editProfile svg,
-.heroShare svg {
+.heroSignOut svg {
   width: 1.15rem;
   height: 1.15rem;
   flex: none;
 }
 
-.heroShare:focus-visible {
+.heroSignOut:focus-visible {
   border-color: #fff;
   background: #164936;
   outline: 2px solid white;
   outline-offset: 3px;
 }
 
-button.heroShare { border-color: rgba(255, 255, 255, .9); }
-.heroShare:hover:enabled { background: rgba(255, 255, 255, .15); }
-.heroShare .quickActionIcon {
-  width: auto;
-  height: auto;
-  background: none;
-  color: inherit;
-  border: 0;
-  box-shadow: none;
+.heroSignOut:hover:enabled {
+  background: var(--app-red-action-fill);
+  border-color: #f0a4aa;
+  --action-hover-outline: #f0a4aa;
+  --action-hover-shadow: 0 0 0 4px rgb(205 67 79 / 28%), 0 4px 24px 4px rgb(137 36 46 / 30%);
+}
+
+.heroSignOut:disabled {
+  cursor: wait;
 }
 
 /* Account action rows share one icon column and label baseline. */
@@ -4441,12 +4449,21 @@ button.heroShare { border-color: rgba(255, 255, 255, .9); }
 }
 .securityCard { align-content: start; }
 .securityCard > .compactCardHeader { margin-bottom: 0; }
+.overviewShare {
+  margin-top: 0.85rem;
+}
+
+.overviewShare > button {
+  width: 100%;
+}
+
 .quickActionDanger,
 .dangerButton {
   composes: appRedAction from global;
 }
 
 .heroActions {
+  max-width: 100%;
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
@@ -4454,140 +4471,62 @@ button.heroShare { border-color: rgba(255, 255, 255, .9); }
   flex: none;
 }
 .heroCopy h1 { font-weight: 800; letter-spacing: -.04em; }
+.accountHero:has(.heroActions) {
+  flex-wrap: wrap;
+  background: linear-gradient(115deg, #104e39, #0c402f);
+}
+.accountHero:has(.heroActions) .heroCopy p,
+.accountHero:has(.heroActions) .heroCopy small {
+  color: #f3faf6;
+}
 button.editProfile { color: #103e31; background: #fff; }
 button.editProfile:hover { background: #eaf6ee; }
 button.editProfile:focus-visible { outline: 2px solid white; outline-offset: 3px; }
 
-/* Account holder dashboard. The restricted team view keeps its own layout. */
-.accountHero:has(.identityHeading) {
-  flex-wrap: wrap;
-  padding-block: 1rem;
-  min-height: 7.5rem;
-  background: linear-gradient(115deg, #074c37, #073d30);
+.overviewCard .metricTile,
+.quickActionGroups .quickActionGroup {
+  background: linear-gradient(135deg, var(--app-surface, white), color-mix(in srgb, var(--app-accent, #168258) 9%, var(--app-surface, white)));
+  border-color: var(--app-line, #d9e7df);
 }
-.identityHeading {
-  display: flex;
-  flex-wrap: wrap;
+.overviewCard button.metricTile:hover { border-color: var(--app-accent, #168258); }
+
+.overviewCard .metricTile > span:first-child {
+  color: var(--app-text, #233e34);
+  font-size: .83rem;
+  letter-spacing: 0;
+}
+.overviewCard .metricTile strong {
+  color: var(--app-text, #0d372b);
+  font-size: 1.45rem;
+  font-weight: 800;
+  letter-spacing: -.03em;
+}
+.overviewCard .progressTrack {
+  margin-top: .34rem;
+  height: .46rem;
+  background: var(--app-line, #d9e7df);
+}
+.storageTile {
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: .45rem 1rem;
 }
-.identityHeading > span {
-  border-radius: .85rem;
-  padding: .35rem .8rem;
-  background: rgba(105, 210, 147, .22);
-  color: #fff;
-  font-size: .9rem;
-  font-weight: 650;
-}
-.identityHeading ~ p,
-.identityHeading ~ small {
-  color: #f1faf6;
-  font-weight: 600;
-  margin-top: .1rem;
-}
-.identityHeading ~ small { font-size: 1rem; }
-.accountHero:has(.identityHeading) .heroActions { max-width: 100%; }
-
-.accountSections {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
-  gap: 1.15rem;
-}
-
-.accountSection {
-  padding: 1.1rem 1.3rem .8rem;
-  border-radius: 1.35rem;
-  background: var(--app-surface, #fff);
-  color: var(--app-text, #10382c);
-  box-shadow: 0 10px 26px var(--app-shadow-colour, rgba(12, 47, 36, .10)),
-    0 2px 6px var(--app-shadow-colour, rgba(12, 47, 36, .04));
-}
-.accountSection h2 {
-  margin: 0 0 .55rem;
-  font-size: 1.55rem;
-  line-height: 1.15;
-  letter-spacing: -.045em;
-  font-weight: 850;
-}
-.accountSection .quickActionList,
-.accountSection .securityActionsGrid {
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0;
-}
-
-.accountSection .quickActionButton {
-  display: flex;
-  align-items: center;
-  gap: 1.08rem;
-  padding: .4rem 0;
-  min-height: max(3.23rem, var(--tap-target-min, 44px));
-  color: var(--app-text, #12251f);
-  background: transparent;
+.storageTile > span:first-child { grid-column: 1 / -1; }
+.storageTile > .quickActionIcon {
+  width: 1.6rem;
+  height: 1.6rem;
+  color: var(--app-text, #104b38);
+  background: none;
   border: 0;
-  border-radius: 0;
   box-shadow: none;
-  font: inherit;
-  font-size: 1.06rem;
-  font-weight: 700;
-  letter-spacing: -.025em;
 }
-.accountSection .quickActionButton + .quickActionButton {
-  border-top: 1px solid var(--app-line, #d9e3de);
+.storageTile > .quickActionIcon svg { width: 100%; height: 100%; }
+.quickActionGroup .directoryAction {
+  grid-template-columns: 2.34rem minmax(0, 1fr) auto;
 }
-.accountSection .quickActionButton strong {
-  font: inherit;
-  line-height: 1.25;
-  letter-spacing: inherit;
-}
-.accountSection .quickActionIcon {
-  flex: 0 0 2.5rem;
-  height: 2.4rem;
-  border: none;
-  border-radius: .73rem;
-  background: linear-gradient(165deg, var(--app-surface-soft, #f3faf5), var(--app-success-soft, #dbf0e3));
-  box-shadow: 0 2px 4px var(--app-shadow-colour, rgba(17, 59, 43, .09));
-  color: var(--app-text, #095b3e);
-}
-.accountSection .quickActionIcon svg { width: 1.48rem; height: 1.48rem; }
-.accountSection .quickActionButton:disabled {
-  cursor: default;
-  opacity: .65;
-}
-.accountSection .quickActionButton:is(:hover, :focus-visible):not(:disabled) {
-  transform: none;
-  background: var(--app-surface-soft, #f4faf6);
-  border-radius: .65rem;
-}
-.rowValue, .rowStatus {
-  margin-left: auto;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-.rowStatus {
-  padding: .32rem .65rem;
+.directoryStatus {
+  font-size: .8rem;
   color: var(--app-muted, #45564e);
-  background: var(--app-surface-soft, #eff4f1);
-  border-radius: 999px;
-  font-size: .84rem;
 }
-.rowStatus.activePin {
-  background: var(--app-success-soft, #e4f5e9);
-  color: var(--app-accent, #076733);
-}
-.profileProgress {
-  flex: 1;
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: center;
-  gap: .35rem;
-}
-.profileProgress .progressTrack {
-  grid-column: 1 / -1;
-  height: .44rem;
-  margin: 0;
-}
-.profileProgress .progressTrack > span { background: var(--app-accent, #11914a); }
-.profileProgress .rowValue { color: var(--app-accent, #08783a); }
 
 .billingModal.storageModal { max-width: 35rem; }
 .storageModal .modalHeader { min-height: 3.9rem; }
@@ -4609,10 +4548,6 @@ button.editProfile:focus-visible { outline: 2px solid white; outline-offset: 3px
   font-weight: 800;
   color: var(--app-accent, #08673c);
 }
-.quickActionGroups .quickActionGroup {
-  background: linear-gradient(135deg, var(--app-surface, white), color-mix(in srgb, var(--app-accent, #168258) 9%, var(--app-surface, white)));
-  border-color: var(--app-line, #d9e7df);
-}
 .activePin::before {
   content: "";
   display: inline-block;
@@ -4621,6 +4556,10 @@ button.editProfile:focus-visible { outline: 2px solid white; outline-offset: 3px
   margin-right: .45em;
   border-radius: 50%;
   background: var(--app-accent, #15834a);
+}
+.overviewShare > button.quickActionButton {
+  border-color: var(--app-line, #d9e7df);
+  background: var(--app-surface, white);
 }
 .resetByEmail svg { width: 1.35rem; height: 1.35rem; }
 .resetByEmail {

@@ -1,4 +1,5 @@
 'use client';
+import { guardViewClick } from '../../components/asset-register/guardViewClick';
 import { pulseRegisterField } from '../../components/asset-register/RegisterFieldPulse';
 import { OwnerDetailRow } from '../../components/asset-register/OwnerDetailRow';
 import { ownerViewDestination, type OwnerViewDestination } from '../../lib/owner-view-destinations';
@@ -16709,6 +16710,14 @@ export default function AssetRegisterClient({
                       >
                         <article
                           id={`asset-card-${asset.id}`}
+                          onClickCapture={hasOwnerViews ? event => {
+                            const target = event.target as Element;
+                            // Inline fields own their double-click. Ignore portalled forms and menus.
+                            if (!event.currentTarget.contains(target) || target.closest('[role="dialog"], [aria-keyshortcuts]')) return;
+                            if (target.closest('[data-asset-return-action]')) {
+                              guardViewClick(event);
+                            }
+                          } : undefined}
                           className={`${styles.assetCard} ${styles.cardToggleSurface} ${isExpanded ? styles.assetCardExpanded : ''} ${isFlagged ? styles.assetCardFlagged : ''} ${costBudgetStatus ? styles.assetCardBudgetWarning : ''} ${estimateNeedsUpdate ? styles.assetCardEstimateStale : ''} ${openPartnerNote ? `${styles.assetCardPartnerNote} ${partnerNoteToneClass}` : ''} ${maintenanceAlert || licenseRenewalAlert ? styles.assetCardMaintenanceUpcoming : ''} ${latestMaintenanceStatus ? styles.assetCardMaintenanceDone : ''} ${latestIssueNoteStatus ? styles.assetCardIssueNote : ''} ${dealerAssetCorrection ? styles.assetCardDealerCorrection : ''} ${dealerCorrectionRevaluationAlert ? styles.assetCardDealerCorrectionWarning : ''}`}
                           data-cost-budget-status={costBudgetStatus || undefined}
                           onClick={(event) => {

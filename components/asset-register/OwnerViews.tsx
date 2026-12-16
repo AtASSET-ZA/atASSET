@@ -4,6 +4,7 @@ import {useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent,
 import {ownerViews, type OwnerView, type OwnerViewSummary, type OwnerViewFact} from '../../lib/owner-view-types';
 import {ownerViewDestination, type OwnerViewDestination} from '../../lib/owner-view-destinations';
 import {ownerInlineLengths, type OwnerInlineField} from '../../lib/owner-inline-fields';
+import {guardViewClick} from './guardViewClick';
 import {OwnerDetailRow} from './OwnerDetailRow';
 import {currentWebsiteScale} from '../../lib/website-canvas';
 import DropdownOverlay from '../DropdownOverlay';
@@ -65,6 +66,13 @@ export function useOwnerViewRows(view: OwnerView, ids: string[], revision: reado
 type ViewSelectorProps = {view: OwnerView; onChange: (view: OwnerView) => void; local?: boolean};
 
 const viewKeys = Object.keys(ownerViews) as OwnerView[];
+const viewHints: Record<OwnerView, string> = {
+  asset: 'Year, usage and condition',
+  insurance: 'Insurer, cover and premiums',
+  finance: 'Lender, repayments and balance',
+  accounting: 'Book value and depreciation',
+  licence: 'Registration and licence expiry',
+};
 const viewIcons: Record<OwnerView, string> = {
   asset: 'cube', insurance: 'insurance', finance: 'finance', accounting: 'calculator', licence: 'license',
 };
@@ -141,12 +149,14 @@ export function OwnerViewSelector({view, onChange, local}: ViewSelectorProps) {
   return <>
     <button type="button" ref={trigger} role="combobox" value={view}
       className={`${styles.selector} ${switcher.viewTrigger}`} data-local={local || undefined}
+      data-tooltip={open ? undefined : local ? 'Change view for this asset' : 'Change view for all assets'}
       aria-label={label} aria-haspopup="listbox" aria-expanded={open}
       aria-controls={open ? menuId : undefined} aria-activedescendant={activeId}
       data-dismissed={dismissed || undefined} onPointerDown={() => setDismissed(true)}
       onKeyDown={handleKeys} onBlur={() => setActive(null)}
       onClick={event => {
         event.stopPropagation();
+        if (!open) guardViewClick(event);
         setDismissed(true);
         event.currentTarget.focus({preventScroll: true});
         setActive(open ? null : view);
@@ -164,7 +174,7 @@ export function OwnerViewSelector({view, onChange, local}: ViewSelectorProps) {
       {viewKeys.map(key => (
         <button key={key} id={`${menuId}-${key}`} role="option" value={key} type="button" tabIndex={-1}
           className={styles.option} aria-selected={key === view} data-active={key === active || undefined}
-          onClick={() => choose(key)}>
+          data-tooltip={viewHints[key]} onClick={event => { guardViewClick(event); choose(key); }}>
           <AssetDetailIcon kind={viewIcons[key]}/>
           {ownerViews[key]} view
           {key === view && <svg className={styles.check} viewBox="0 0 24 24" aria-hidden="true">

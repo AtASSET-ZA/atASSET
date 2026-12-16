@@ -89,7 +89,7 @@ export default function FinanceCardHeader({expanded, title,classification,status
       </div>}
       {!expanded && !dealer && (paidOff || followUp) && <div className={folded.info}>
         {paidOff && <span className={folded.notice} data-tone="success"><AssetDetailIcon kind="status"/>{paidOff}</span>}
-        {followUp && <span className={folded.notice} data-tone={insurance && !insurance.urgent ? undefined : "warning"}><AssetDetailIcon kind={icon}/>{followUp}</span>}
+        {followUp && <span className={folded.notice} data-tone={insurance && !insurance.urgent ? undefined : "warning"}><AssetDetailIcon kind="clock"/>{followUp}</span>}
       </div>}
       {actions}
     </div>

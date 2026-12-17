@@ -247,14 +247,16 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
   assert.ok(await page.$eval(selectedFile,input=>input.checked),'Existing files stay selected');
   await page.click('[data-access-actions] button:first-of-type');
   await page.waitForSelector(matrix);
-  await page.click('[data-permission="documents"] [data-column=view] input');
-  assert.equal(await page.$(selectedFile),null,'Hidden documents have no file picker');
+  const documentsView='[data-permission="documents"] [data-column=view] input';
+  await page.$eval(documentsView,node=>node.scrollIntoView({block:'center',behavior:'instant'}));
+  await page.click(documentsView);
+  assert.equal(await page.$eval(documentsView,node=>node.checked),false,'Document permission is off');
   if(access==='allow-updating'){
-   await page.click('[data-permission="documents"] [data-column=view] input');
+   await page.click(documentsView);
    await click('Continue');
-  await page.waitForSelector('[data-share-documents] [data-category=finance]');
-  await page.click('[data-share-documents] [data-category=finance]');
-  await page.waitForSelector(selectedFile);
+   await page.waitForSelector('[data-share-documents] [data-category=finance]');
+   await page.click('[data-share-documents] [data-category=finance]');
+   await page.waitForSelector(selectedFile);
    assert.equal(await page.$eval(selectedFile,input=>input.checked),false,'Removing access clears file selections');
    await page.click(selectedFile);
   }

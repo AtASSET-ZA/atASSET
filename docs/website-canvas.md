@@ -53,9 +53,11 @@ Review screenshots: [Home at 1440](website-canvas-evidence/home-1440.png), [Home
 
 Auto fits the same website layout in portrait and landscape. The percentage button restores Auto after a manual adjustment.
 
-In portrait, the rotation prompt appears on arrival and on entering a different wide section such as Asset Register, Cost Ledger, Maintenance or Shared Assets. A choice or dismissal pauses reminders for ten minutes in this tab. `Stay in portrait` also saves the cooldown on this device. Older permanent preferences expire on upgrade. The timer never opens a prompt by itself. Editing, visible modals and rotation on the same page do not trigger reminders.
+In portrait, the rotation prompt appears on arrival and on entering a different wide section such as Asset Register, Cost Ledger, Maintenance or Shared Assets. A choice or dismissal pauses reminders for ten minutes in this tab. `Stay in portrait` also saves the cooldown on this device. Older permanent preferences expire on upgrade. The timer never opens a prompt by itself. Editing, visible modals and rotation on the same page do not trigger reminders. Sign-in, password resets, contact forms, invoice drop-off, messages and uploads skip the reminder. Wide sections include budgets, annual review, valuations, disposed assets and parts.
 
-The pulsing `Click here` button requests a temporary landscape lock. The bottom-right shortcut requests either orientation in fullscreen and keeps the selection until another choice or fullscreen exit. If unavailable, a short cue suggests turning the device. The shortcut shrinks to an icon beside Fit to screen and hides during typing, the guide and page-size controls.
+The pulsing `Click here` button and bottom-right shortcut share one rotation controller. The button requests fullscreen when available and asks the browser to lock the selected orientation. It waits for the phone to report the target before showing success. A failed or unanswered request releases the lock and any fullscreen session it started, shows a short manual turning cue and allows another tap. The deadline is three seconds. A successful lock stays in effect until the user switches direction, exits fullscreen or chooses **Page size → Use phone rotation**.
+
+The shortcut shrinks to a single icon after 4.5 seconds or when Fit to screen appears. One tap still rotates. The controls hide during typing, the guide and page-size controls. Native modal dialogs host them in the active dialog so they remain tappable.
 
 The guide plays once on the first landscape entry or portrait selection. It fits the current orientation, uses larger artwork in portrait, and disappears on the first interaction or after 4.8 seconds. Gestures pass through to the page. Reduced motion keeps the illustrations static. Use **Page size → Replay zoom guide** to see it again. To test first use, start with both site storage areas empty.
 
@@ -78,6 +80,10 @@ All Admin routes use the shared 1440-pixel canvas and Page size dialog. The tool
 ## Phone interaction checks
 
 Two-finger gestures on the phone website canvas use the same 15–200% scale as Page size in both normal and fullscreen views. The focal point follows the fingertips within the scrollable range. Pinching back to the fitted width restores Auto. Maps, embedded media, existing browser magnification and controls marked `data-native-gestures` retain their own handling. Dedicated mobile routes keep their native viewport.
+
+Double-tapping reading content zooms to twice the fitted size around the touch point. Double-tapping magnified content returns to Auto. Controls, editors, media, maps and interactive rows keep their original behaviour. Short messages confirm fitting and zoom limits.
+
+The phone remembers each wide workspace's zoom relative to fitted width during client-side navigation. The ratio survives orientation changes within the 15–200% page limits. A fresh visit resets it. While a stack of dialogs is open, the page keeps one in-memory checkpoint of its zoom and scroll offsets. Closing the last dialog restores the checkpoint on the same URL. The checkpoint stores no form or asset data.
 
 At 125% of the fitted width, a floating **Fit to screen** action appears at the bottom right of the visible phone screen. It stays out of the way during editing, the guide and the Page size dialog. Tapping it restores Auto, resets horizontal scrolling and keeps the current vertical reading position where possible.
 

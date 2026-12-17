@@ -61,8 +61,77 @@ function anchorAt(point: ReturnType<typeof fingers>, canvas: HTMLElement) {
   };
 }
 
+// Only reading surfaces accept a double tap. Never take a second tap away
+// from a form, an existing control, a map or a selectable editor.
+function installReadingTaps(canvas: HTMLElement, commit: (value: WebsitePreference) => void) {
+  type Tap = { x: number; y: number; time: number; element: Element };
+  let first: Tap | undefined;
+  let down: Tap | undefined;
+  function clear() { first = down = undefined; }
+  function start(event: TouchEvent) {
+    const element = event.target;
+    if (event.touches.length !== 1 || event.defaultPrevented || !(element instanceof Element)
+      || !canvas.contains(element) || !element.closest('main,article,table,[role="table"],[role="grid"]')
+      || element.closest('a,button,label,summary,select,input,textarea,form,[contenteditable],[tabindex],[onclick],[draggable=true],'
+        + '[role="button"],[role="link"],[role="menuitem"],[role="option"],[role="switch"],[role="checkbox"],'
+        + 'dialog,[role="dialog"],[data-website-overlay],canvas,iframe,video,audio,img,svg,[data-native-gestures],'
+        + '.leaflet-container,.maplibregl-map,.gm-style')
+      || document.documentElement.hasAttribute('data-phone-editing')
+      || (window.visualViewport?.scale ?? 1) > 1.01
+      || (document.fullscreenElement && document.fullscreenElement !== document.documentElement)) {
+      clear();
+      return;
+    }
+    // React can attach a click handler to a row without an HTML attribute.
+    for (let node: Element | null = element; node && node !== canvas; node = node.parentElement) {
+      if (node instanceof HTMLElement && node.onclick) {
+        clear();
+        return;
+      }
+    }
+    const touch = event.touches[0];
+    down = { x: touch.clientX, y: touch.clientY, time: event.timeStamp, element };
+  }
+  function end(event: TouchEvent) {
+    const tap = down;
+    down = undefined;
+    if (!tap || event.touches.length || !event.cancelable || event.defaultPrevented ||
+      event.timeStamp - tap.time > 240 || window.getSelection()?.isCollapsed === false) {
+      clear();
+      return;
+    }
+    if (!first || first.element !== tap.element || tap.time - first.time > 340 ||
+        Math.hypot(tap.x - first.x, tap.y - first.y) > 24) {
+      first = tap;
+      return;
+    }
+    clear();
+    event.preventDefault();
+    const point = { x: tap.x, y: tap.y, distance: 1 };
+    const anchor = anchorAt(point, canvas);
+    const fit = calculateWebsiteScale(document.documentElement.clientWidth);
+    const auto = currentWebsiteScale() > fit * 1.05;
+    const next = auto ? fit : clampManualWebsiteScale(fit * 2);
+    commit(auto ? { mode: 'auto' } : { mode: 'manual', scale: next });
+    anchor(point, next);
+  }
+  document.addEventListener('touchstart', start, { passive: true, capture: true });
+  document.addEventListener('touchmove', clear, { passive: true, capture: true });
+  document.addEventListener('touchcancel', clear, true);
+  document.addEventListener('touchend', end, { passive: false, capture: true });
+  window.addEventListener('resize', clear);
+  return () => {
+    document.removeEventListener('touchstart', start, true);
+    document.removeEventListener('touchmove', clear, true);
+    document.removeEventListener('touchcancel', clear, true);
+    document.removeEventListener('touchend', end, true);
+    window.removeEventListener('resize', clear);
+  };
+}
+
 /** Use the same recoverable page scale for phone pinches with and without fullscreen. */
 export function installPhonePinch(canvas: HTMLElement, commit: (value: WebsitePreference) => void) {
+  const stopTaps = installReadingTaps(canvas, commit);
   let frame = 0;
   let pan: { dialog: HTMLDialogElement; touch: Touch } | undefined;
   function drag(event: TouchEvent) {
@@ -167,15 +236,18 @@ export function installPhonePinch(canvas: HTMLElement, commit: (value: WebsitePr
   }
   document.addEventListener('close', resetDialog, true);
   window.addEventListener('resize', realign);
+  window.addEventListener('aim4price:canvas-geometry', realign);
   document.addEventListener('touchstart', start, { passive: false, capture: true });
   document.addEventListener('touchend', finish, true);
   document.addEventListener('touchcancel', cancel, true);
   window.addEventListener('orientationchange', cancel);
   document.addEventListener('fullscreenchange', cancel);
   return () => {
+    stopTaps();
     cancel();
     document.removeEventListener('close', resetDialog, true);
     window.removeEventListener('resize', realign);
+    window.removeEventListener('aim4price:canvas-geometry', realign);
     document.removeEventListener('touchstart', start, true);
     document.removeEventListener('touchend', finish, true);
     document.removeEventListener('touchcancel', cancel, true);

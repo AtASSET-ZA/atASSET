@@ -68,3 +68,16 @@ test('portrait reminders respect cooldowns and section boundaries', () => {
   assert.equal(remind('/account', '/maintenance', 0, now), false);
   assert.equal(remind('/maintenance-reminder', '/', 0, now), false);
 });
+
+test('phone reminders skip short tasks and include reporting workspaces', () => {
+  const {shouldRemindRotation: remind, phoneWorkspace} = exports;
+  for (const path of ['/auth', '/reset-password', '/drop-invoice', '/contact-us', '/leads/messages', '/asset-register/photos']) {
+    assert.equal(remind(path, null, 0, 1000), false);
+    assert.equal(remind(path, '/workspace', 0, 1000), false);
+  }
+  for (const section of ['budgets','annual-review','valuations','parts']) {
+    assert.equal(remind('/' + section, '/workspace', 0, 1000), true);
+    assert.equal(phoneWorkspace('/' + section + '/details'), section);
+  }
+  assert.equal(phoneWorkspace('/auth'), null);
+});

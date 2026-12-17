@@ -93,7 +93,8 @@ export default function BudgetAssetSpending({ budget, onRefresh }: { budget: Tra
             </div>}</td>
             <td>{money(row.spent)}</td>
           </tr>
-          {open && <tr><td colSpan={3} id={id} className={styles.entryPanel}>
+          {/* Keep touch browsers from redirecting taps on an entry to the adjacent asset button at small scales. */}
+          {open && <tr><td colSpan={3} id={id} className={styles.entryPanel} onClick={event => event.stopPropagation()}>
             <AssetEntries key={`${budget.periodKey}-${budget.revision}-${row.spent}`} budget={budget} assetId={row.id} onRefresh={onRefresh} />
           </td></tr>}
         </Fragment>;

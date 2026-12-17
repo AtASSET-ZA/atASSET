@@ -55,9 +55,9 @@ async function mount(page,audience) {
   },audience);
 }
 
-async function click(page,label){
-  const handle=await page.waitForFunction(label=>Array.from(document.querySelectorAll('button'))
-    .find(b=>!b.disabled && b.textContent.trim()===label),{},label);
+async function click(page,label,index=0){
+  const handle=await page.waitForFunction(({label,index})=>Array.from(document.querySelectorAll('button'))
+    .filter(b=>!b.disabled && (b.textContent.trim()===label || b.title===label || b.getAttribute('aria-label')?.startsWith(label+',')))[index],{},{label,index});
   await handle.asElement().click();
   await handle.dispose();
 }
@@ -106,16 +106,17 @@ async function verify(page){
     }
     if(audience!=='Insurer') await close(page);
   }
-  // Only the second of the two identically named assets needs attention.
-  await click(page,'Upcoming renewals');
-  await page.waitForFunction(()=>document.querySelector('[role="tabpanel"]')?.textContent.includes('Policy renewal'));
-  await click(page,'Tractor');
+  // Identical titles must still lead to distinct assets.
+  assert.doesNotMatch(await page.$eval(dialog,el=>el.innerText),/review|renewal|attention/i);
+  await click(page,'Insured');
+  await page.waitForSelector('input[aria-label="Search assets"]');
+  await click(page,'Tractor',1);
   await page.waitForSelector('#asset-second button[aria-expanded="true"]');
   assert.equal(await page.$('#asset-first button[aria-expanded="true"]'),null);
   assert.equal(await page.$(dialog),null,'View-only jumps open the card without an editor');
   await click(page,'Back to summary');
-  await page.waitForFunction(()=>document.querySelector('[role="tabpanel"]')?.textContent.includes('Policy renewal'));
-  assert.equal(await page.$eval('[role="tab"][aria-selected="true"]',el=>el.textContent),'Items to review');
+  await page.waitForSelector('input[aria-label="Search assets"]');
+  assert.equal(await page.$$('button[title="Tractor"]').then(rows=>rows.length),2);
   assert.ok(await page.$('[aria-label="Remove filter: 2022"]'));
   await close(page);
 

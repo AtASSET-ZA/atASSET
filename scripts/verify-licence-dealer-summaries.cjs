@@ -57,8 +57,8 @@ module.exports=async function verifyLicenceDealerSummaries(page,click) {
       await page.waitForSelector('[role="dialog"] tbody tr');
       assert.equal(await page.$eval('[role="dialog"] h2',e=>e.textContent),licence?'Licence summary':'Dealer or Supplier summary');
       assert.deepEqual(await page.evaluate(()=>window.requests.at(-1).ids),single?['second']:['first','second']);
-      await click(page,licence?'Renewals':single?'Identification missing':'Maintenance');
-      await click(page,'Tractor');
+      await click(page,licence?'Licensed':single?'All assets':'Service due');
+      await click(page,'Tractor',licence && !single ? 1 : 0);
       if(single) {
         await page.waitForSelector(licence?'[data-question="licenseRenewalDate"] + * input:not([type=hidden])':'[data-asset-detail-edit-target="serial"] input');
         await page.click('[role="dialog"] [data-modal-close]');
@@ -69,8 +69,8 @@ module.exports=async function verifyLicenceDealerSummaries(page,click) {
         assert.equal(await page.$('[role="dialog"]'),null);
         await click(page,'Back to summary');
       }
-      await page.waitForSelector('[role="tabpanel"] tbody tr');
-      assert.equal(await page.$eval('[role="tab"][aria-selected="true"]',e=>e.textContent),licence?'Renewals':single?'Asset list':'Maintenance');
+      await page.waitForSelector('input[aria-label="Search assets"]');
+      assert.ok(await page.$('button[title="Tractor"]'));
       await page.click('[role="dialog"] [data-modal-close]');
       await page.waitForSelector('[role="dialog"]',{hidden:true});
     }

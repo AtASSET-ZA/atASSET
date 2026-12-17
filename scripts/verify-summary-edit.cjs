@@ -37,8 +37,8 @@ module.exports=async function verifySummaryEdit(page,click) {
       token:'one',permissionSelection:selection,actions:['cover'],photos:[[]],report:report()})));
   });
   await click(page,'Summary');
-  await click(page,'Missing policy number');
-  const review=()=>page.waitForFunction(()=>document.querySelector('[role="tabpanel"]')?.textContent.includes('Add policy number'));
+  await click(page,'Insured');
+  const review=()=>page.waitForSelector('button[title="Test tractor"]');
   await review();
   const input='[data-question="insurancePolicyNumber"] + label input';
   await click(page,'Test tractor');
@@ -49,8 +49,8 @@ module.exports=async function verifySummaryEdit(page,click) {
   await page.waitForSelector(input);
   await page.type(input,'TEST-123');
   await page.click('[data-paperwork-save]');
-  await page.waitForFunction(()=>document.querySelector('[role="tabpanel"]')?.textContent.includes('Add renewal date'));
-  assert.doesNotMatch(await page.$eval('[role="tabpanel"]',el=>el.textContent),/Add policy number/);
+  await review();
+  assert.doesNotMatch(await page.$eval('[role="dialog"]',el=>el.textContent),/Add policy number|TEST-123/);
   assert.deepEqual(await page.evaluate(()=>window.writes),[{version:'0',answers:{insurancePolicyNumber:'TEST-123'}}]);
-  console.log('PASS insurance summary opens the right editor and restores current review items after close and save');
+  console.log('PASS insurance summary opens the right editor and restores the title list after close and save');
 };

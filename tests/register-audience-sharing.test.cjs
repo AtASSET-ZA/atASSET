@@ -572,7 +572,7 @@ test('the owner register combines separate paperwork sections, dated books and a
   assert.equal((await accountingReport({token:'shared'})).cardDetails,undefined);
   const pg = new PGlite();
   try {
-    await pg.exec('CREATE TABLE asset_lifecycle_events(asset_register_item_id uuid,owner_user_id text,event_type text,effective_date date,amount_ex_vat numeric,created_at timestamptz)');
+    await pg.exec('CREATE TABLE asset_lifecycle_events(asset_register_item_id uuid,owner_user_id text,event_type text,effective_date date,amount_ex_vat numeric,created_at timestamptz,reason text)');
     await pg.query(`INSERT INTO asset_lifecycle_events VALUES
       ($1,'owner','existing_added','2026-01-08',100,'2026-01-09'),
       ($1,'owner','acquired','2025-01-01',110,'2026-01-10'),

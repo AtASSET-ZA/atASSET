@@ -1,22 +1,31 @@
 import { WEBSITE_PHONE_SHORT_SIDE_MAX } from './website-canvas';
 
 /** Avoid user-agent sniffing: desktop mode and embedded browsers can disguise it. */
-export function shouldShowPhoneLandscapeEntry(input: {
+type PhoneGeometry = {
   width: number; height: number; screenWidth: number; screenHeight: number;
   touch: boolean; orientation?: string; legacyAngle?: number;
-}): boolean {
+};
+
+export function phoneOrientation(input: PhoneGeometry): 'portrait' | 'landscape' | null {
   const { width, height, screenWidth, screenHeight, touch, orientation, legacyAngle } = input;
-  if (!touch) return false;
+  if (!touch) return null;
   const valid = (value: number) => Number.isFinite(value) && value > 0;
   const hasScreen = valid(screenWidth) && valid(screenHeight);
   // Physical CSS screen size survives desktop mode, keyboards and pinch zoom.
   const shortSide = hasScreen ? Math.min(screenWidth, screenHeight) : Math.min(width, height);
-  if (!valid(shortSide) || shortSide > WEBSITE_PHONE_SHORT_SIDE_MAX) return false;
-  if (orientation?.startsWith('portrait')) return true;
-  if (orientation?.startsWith('landscape')) return false;
+  if (!valid(shortSide) || shortSide > WEBSITE_PHONE_SHORT_SIDE_MAX) return null;
+  if (orientation?.startsWith('portrait')) return 'portrait';
+  if (orientation?.startsWith('landscape')) return 'landscape';
   // Older iPhone/WebView implementations expose an angle instead of a type.
-  if (typeof legacyAngle === 'number' && Number.isFinite(legacyAngle)) return Math.abs(legacyAngle % 180) === 0;
-  return valid(width) && valid(height) && height > width;
+  if (typeof legacyAngle === 'number' && Number.isFinite(legacyAngle)) {
+    return legacyAngle % 180 === 0 ? 'portrait' : 'landscape';
+  }
+  if (!valid(width) || !valid(height) || width === height) return null;
+  return height > width ? 'portrait' : 'landscape';
+}
+
+export function shouldShowPhoneLandscapeEntry(input: PhoneGeometry): boolean {
+  return phoneOrientation(input) === 'portrait';
 }
 
 export function listenToMediaQuery(query: MediaQueryList, listener: () => void): () => void {
@@ -35,8 +44,8 @@ export function hasTouchInput(query: MediaQueryList): boolean {
   return query.matches || navigator.maxTouchPoints > 0 || 'ontouchstart' in window;
 }
 
-export function phoneNeedsLandscape(query: MediaQueryList): boolean {
-  return shouldShowPhoneLandscapeEntry({
+export function currentPhoneOrientation(query: MediaQueryList) {
+  return phoneOrientation({
     width: document.documentElement.clientWidth || window.innerWidth,
     height: document.documentElement.clientHeight || window.innerHeight,
     screenWidth: window.screen.width,

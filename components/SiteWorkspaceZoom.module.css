@@ -2,6 +2,10 @@
 
 .viewport { width: 100%; min-width: 0; flex: 1 0 auto; position: relative; isolation: isolate; }
 
+/* Prevent mobile browsers from expanding the layout viewport to the zoomed
+   width. The document still owns vertical scrolling and fullscreen panning. */
+:global(html:not(:fullscreen)) .viewport[data-phone-pan] { overflow-x: auto; }
+
 .canvas { margin-inline: auto; position: relative; z-index: 1; }
 
 .controls {
@@ -364,7 +368,10 @@
 
 .pinchStage {
   position: fixed;
-  inset: 0;
+  top: var(--phone-top, 0px);
+  left: var(--phone-left, 0px);
+  width: var(--phone-width, 100%);
+  height: var(--phone-height, 100%);
   z-index: 2147483000;
   pointer-events: none;
   user-select: none;
@@ -486,3 +493,64 @@
 :global(html[data-background='dark']) .fitButton,
 :global(html[data-background='dark']) .stepButton,
 :global(html[data-background='dark']) .zoomClose { color: #f0f8f4; background: #244d3d; border-color: #57987e; }
+
+/* Keep both phone actions at a usable touch size at every canvas percentage. */
+.zoomDialog[data-phone-zoom] {
+  inset: auto;
+  left: calc(var(--phone-left, 0px) + var(--phone-width, 100%) / 2);
+  top: calc(var(--phone-top, 0px) + var(--phone-height, 100%) / 2);
+  transform: translate(-50%, -50%);
+  margin: 0;
+  width: min(23rem, calc(var(--phone-width, 100%) * .94));
+  max-height: calc(var(--phone-height, 100%) * .94);
+}
+.zoomDialog[data-phone-zoom] .zoomPanel { padding: .75rem 1.25rem; }
+.zoomDialog[data-phone-zoom] .zoomStepper { margin-top: .5rem; }
+.zoomDialog[data-phone-zoom] .zoomHeading h2 { font-size: 1.35rem; }
+.zoomDialog[data-phone-zoom] .sliderLabel { margin-top: .5rem; }
+.zoomDialog[data-phone-zoom] .zoomReadout { font-size: 1.75rem; }
+.zoomDialog[data-phone-zoom] .zoomSlider { margin: .25rem 0; }
+
+.replayGuide {
+  margin-top: .25rem;
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  background: transparent;
+  border: 0;
+  border-radius: .8rem;
+  font: inherit;
+  font-size: .94rem;
+  font-weight: 700;
+  color: inherit;
+  cursor: pointer;
+}
+.replayGuide:hover { text-decoration: underline; }
+
+.floatingFit {
+  position: fixed;
+  left: calc(var(--phone-left, 0px) + var(--phone-width, 100%) - .75rem - env(safe-area-inset-right));
+  top: calc(var(--phone-top, 0px) + var(--phone-height, 100%) - .75rem - env(safe-area-inset-bottom));
+  transform: translate(-100%, -100%);
+  z-index: 2147482900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  gap: .4rem;
+  padding: .55rem .9rem;
+  border: 1px solid #ffffff70;
+  border-radius: 999px;
+  background: #064532;
+  color: white;
+  box-shadow: 0 .2rem .75rem #07281c38;
+  font: inherit;
+  font-weight: 700;
+  font-size: .875rem;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.floatingFit:focus-visible { outline: 3px solid #37a982; outline-offset: 3px; }
+:global(html[data-phone-editing]) .floatingFit { display: none; }

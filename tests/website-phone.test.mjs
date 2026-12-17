@@ -6,7 +6,7 @@ const source = typescript.transpileModule(await read('lib/website-phone.ts'), {
 }).outputText;
 const exports = {};
 new Function('require', 'exports', source)(() => websiteCanvas, exports);
-const { shouldShowPhoneLandscapeEntry: show, listenToMediaQuery } = exports;
+const { phoneOrientation, shouldShowPhoneLandscapeEntry: show, listenToMediaQuery } = exports;
 const phone = { width: 390, height: 844, screenWidth: 390, screenHeight: 844, touch: true };
 
 test('orientation survives keyboards, zoom, desktop mode and delayed viewport rotation', () => {
@@ -40,4 +40,14 @@ test('modern and legacy media query subscriptions clean up the exact listener', 
     assert.deepEqual(calls, modern ? [['change', callback], ['change', callback]] : [[callback], [callback]]);
   }
   assert.doesNotThrow(() => listenToMediaQuery({}, () => {})());
+});
+
+test('only valid phone geometry counts as an initial landscape visit', () => {
+  assert.equal(phoneOrientation({...phone, orientation:'landscape-primary'}), 'landscape');
+  assert.equal(phoneOrientation({...phone, legacyAngle:-90}), 'landscape');
+  assert.equal(phoneOrientation({...phone, width:844, height:390}), 'landscape');
+  assert.equal(phoneOrientation({...phone, touch:false}), null);
+  assert.equal(phoneOrientation({...phone, width:390, height:390}), null);
+  assert.equal(phoneOrientation({...phone, width:0, height:0}), null);
+  assert.equal(phoneOrientation({...phone, screenWidth:1024, screenHeight:768, orientation:'landscape-primary'}), null);
 });

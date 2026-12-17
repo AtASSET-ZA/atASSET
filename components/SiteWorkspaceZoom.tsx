@@ -11,11 +11,24 @@ import {
   stepWebsiteScale, isNativeWorkspace, websiteLayoutHeight,
   type WebsitePreference,
 } from '../lib/website-canvas';
-import { listenToMediaQuery, observePhoneGeometry, phoneNeedsLandscape } from '../lib/website-phone';
-import { installFullscreenPinch } from '../lib/fullscreen-pinch';
+import { listenToMediaQuery, observePhoneGeometry, currentPhoneOrientation } from '../lib/website-phone';
+import { installPhonePinch } from '../lib/fullscreen-pinch';
 import styles from './SiteWorkspaceZoom.module.css';
 import { WebsiteCanvasContext } from './WebsitePortal';
 import { AppViewportBackground } from './AppPatternBackground';
+
+const PINCH_GUIDE_KEY = WEBSITE_PREFERENCE_KEY + '.pinch-guide';
+const FIT_BUTTON_RATIO = 1.25;
+
+function readPhoneChoice(storage: 'localStorage' | 'sessionStorage', key: string) {
+  try { return window[storage].getItem(key); }
+  catch { return null; }
+}
+
+function savePhoneChoice(storage: 'localStorage' | 'sessionStorage', key: string, value: string) {
+  try { window[storage].setItem(key, value); }
+  catch { /* Keep using this page's in-memory choice. */ }
+}
 
 function availableUnzoomedWidth(coarsePointer: boolean): number {
   // Touch browsers and device emulation must fit the layout viewport. The outer
@@ -49,10 +62,14 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
   const [showPinchGuide, setShowPinchGuide] = useState(false);
   const pinchSeen = useRef(false);
   const rotating = useRef(false);
+  const pendingUnlock = useRef<ScreenOrientation | null>(null);
   const landscapeDialogRef = useRef<HTMLElement>(null);
   const zoomDialogRef = useRef<HTMLDialogElement>(null);
+  const fitRef = useRef<HTMLButtonElement>(null);
+  const pinchStageRef = useRef<HTMLDivElement>(null);
   const [showZoom, setShowZoom] = useState(false);
-  const landscapeBypassRef = useRef(false);
+  const [isPhone, setIsPhone] = useState(false);
+  const entryComplete = useRef(false);
   const syncOverlayWidths = useCallback(() => {
     canvasRef.current?.querySelectorAll<HTMLElement>('[data-website-overlay]').forEach(syncOverlayWidth);
   }, []);
@@ -63,6 +80,33 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
   const [showIntro, setShowIntro] = useState(false);
   const [showLandscapeEntry, setShowLandscapeEntry] = useState(false);
   const scale = preference.mode === 'manual' ? preference.scale : automaticScale;
+  const showFit = isPhone && !showLandscapeEntry && !showZoom && !showPinchGuide &&
+    scale >= automaticScale * FIT_BUTTON_RATIO;
+
+  useLayoutEffect(() => {
+    if (!isPhone || native) return;
+    const control = fitRef.current ?? zoomDialogRef.current ?? pinchStageRef.current;
+    if (!control) return;
+    // A mobile browser can enlarge its fixed positioning area to the width
+    // of the zoomed page. Keep controls inside the part actually on screen.
+    const viewport = window.visualViewport;
+    const place = () => {
+      const root = document.documentElement;
+      control.style.setProperty('--phone-width', `${viewport?.width ?? root.clientWidth}px`);
+      control.style.setProperty('--phone-height', `${viewport?.height ?? root.clientHeight}px`);
+      control.style.setProperty('--phone-left', `${viewport?.offsetLeft ?? 0}px`);
+      control.style.setProperty('--phone-top', `${viewport?.offsetTop ?? 0}px`);
+    };
+    place();
+    viewport?.addEventListener('scroll', place);
+    viewport?.addEventListener('resize', place);
+    window.addEventListener('resize', place);
+    return () => {
+      viewport?.removeEventListener('scroll', place);
+      viewport?.removeEventListener('resize', place);
+      window.removeEventListener('resize', place);
+    };
+  }, [isPhone, native, showFit, showZoom, showPinchGuide]);
 
   useLayoutEffect(() => {
     if (native) {
@@ -73,12 +117,12 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
       rotatedHere.current = false;
       return;
     }
-    if (!canvasRef.current) return;
-    return installFullscreenPinch(canvasRef.current, next => {
+    if (!isPhone || !canvasRef.current) return;
+    return installPhonePinch(canvasRef.current, next => {
       // Commit once per animation frame before measuring the new focal point.
       flushSync(() => setPreference(next));
     });
-  }, [native]);
+  }, [native, isPhone]);
 
   useLayoutEffect(() => {
     if (native) return;
@@ -112,39 +156,59 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
     };
   }, [native]);
 
+  const playPinchGuide = useCallback((replay = false) => {
+    if (!replay && pinchSeen.current) return;
+    pinchSeen.current = true;
+    // Honour an earlier tab-only view when upgrading the same visit.
+    const seen = readPhoneChoice('localStorage', PINCH_GUIDE_KEY) === 'seen'
+      || readPhoneChoice('sessionStorage', PINCH_GUIDE_KEY) === 'seen';
+    savePhoneChoice('localStorage', PINCH_GUIDE_KEY, 'seen');
+    savePhoneChoice('sessionStorage', PINCH_GUIDE_KEY, 'seen');
+    if (!replay && seen) return;
+    setShowIntro(false);
+    setShowZoom(false);
+    setShowPinchGuide(true);
+  }, []);
+
+  const finishEntry = useCallback((choice: 'landscape' | 'portrait' | 'dismissed') => {
+    entryComplete.current = true;
+    setShowLandscapeEntry(false);
+    savePhoneChoice('sessionStorage', WEBSITE_LANDSCAPE_BYPASS_KEY, choice);
+    if (choice === 'portrait') savePhoneChoice('localStorage', WEBSITE_LANDSCAPE_BYPASS_KEY, choice);
+    if (choice !== 'dismissed') playPinchGuide();
+  }, [playPinchGuide]);
+
   useLayoutEffect(() => {
     if (native) {
+      setIsPhone(false);
       setShowLandscapeEntry(false);
       setShowPinchGuide(false);
       return;
     }
-
-    try { landscapeBypassRef.current = sessionStorage.getItem(WEBSITE_LANDSCAPE_BYPASS_KEY) === 'portrait'; }
-    catch { /* Preserve the in-memory choice when storage is blocked. */ }
-
     const coarsePointer = window.matchMedia('(any-pointer: coarse)');
     const syncLandscapeEntry = () => {
       if (document.documentElement.hasAttribute('data-phone-editing')) return;
-      const prompt = !landscapeBypassRef.current && phoneNeedsLandscape(coarsePointer);
-      setShowLandscapeEntry(prompt);
-      if (prompt) {
-        setShowPinchGuide(false);
-      } else if (landscapeDialogRef.current && !landscapeBypassRef.current && !pinchSeen.current) {
-        // Only follow an actual orientation change from the visible phone prompt.
-        const type = window.screen.orientation?.type;
-        const landscape = type ? type.startsWith('landscape') : window.innerWidth > window.innerHeight;
-        if (!landscape) return;
-        pinchSeen.current = true;
-        const key = WEBSITE_PREFERENCE_KEY + '.pinch-guide';
-        try {
-          if (sessionStorage.getItem(key)) return;
-          sessionStorage.setItem(key, 'seen');
-        } catch { /* Keep the in-memory flag when storage is unavailable. */ }
-        setShowPinchGuide(true);
+      const orientation = currentPhoneOrientation(coarsePointer);
+      setIsPhone(!!orientation);
+      if (!orientation || entryComplete.current) {
+        setShowLandscapeEntry(false);
+        return;
+      }
+      const visit = readPhoneChoice('sessionStorage', WEBSITE_LANDSCAPE_BYPASS_KEY);
+      if (visit === 'landscape' || visit === 'portrait' || visit === 'dismissed') {
+        entryComplete.current = true;
+        setShowLandscapeEntry(false);
+      } else if (orientation === 'landscape') {
+        // Includes arriving with the phone already turned.
+        finishEntry('landscape');
+      } else if (readPhoneChoice('localStorage', WEBSITE_LANDSCAPE_BYPASS_KEY) === 'portrait') {
+        finishEntry('portrait');
+      } else {
+        setShowLandscapeEntry(true);
       }
     };
     return observePhoneGeometry(coarsePointer, syncLandscapeEntry);
-  }, [native]);
+  }, [native, finishEntry]);
 
   useEffect(() => {
     if (!showPinchGuide) return;
@@ -180,6 +244,10 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
       html.style.overflow = previousHtmlOverflow;
       body.style.overflow = previousBodyOverflow;
       canvas?.removeAttribute('inert');
+      // Some browsers resolve lock() before reporting the new geometry.
+      // Wait until the prompt has actually closed before releasing the lock.
+      try { pendingUnlock.current?.unlock?.(); } catch { /* Already released. */ }
+      pendingUnlock.current = null;
     };
   }, [native, showLandscapeEntry]);
 
@@ -190,10 +258,11 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
     return () => {
       if (previousFocus instanceof HTMLElement) queueMicrotask(() => previousFocus.focus({ preventScroll: true }));
     };
-  }, [showZoom, native]);
+  }, [showZoom, native, isPhone]);
 
   useLayoutEffect(() => {
     if (native) return;
+    const viewportElement = canvasRef.current?.parentElement;
     const syncCanvasOrigin = () => {
       const canvas = canvasRef.current;
       if (canvas) canvas.style.setProperty('--website-canvas-left', `${canvas.getBoundingClientRect().left / scale}px`);
@@ -219,11 +288,13 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
     window.addEventListener('aim4price:keyboard-settled', syncViewport);
     window.addEventListener('resize', syncViewport);
     window.addEventListener('scroll', syncCanvasOrigin, { passive: true });
+    viewportElement?.addEventListener('scroll', syncCanvasOrigin, { passive: true });
     window.visualViewport?.addEventListener('resize', syncViewport);
     return () => {
       window.removeEventListener('aim4price:keyboard-settled', syncViewport);
       window.removeEventListener('resize', syncViewport);
       window.removeEventListener('scroll', syncCanvasOrigin);
+      viewportElement?.removeEventListener('scroll', syncCanvasOrigin);
       window.visualViewport?.removeEventListener('resize', syncViewport);
     };
   }, [native, scale, automaticScale, syncOverlayWidths]);
@@ -294,7 +365,9 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
       }
       if (dialog === landscapeDialogRef.current) {
         await orientation.lock('landscape');
-        return; // The geometry observer dismisses the prompt after rotation.
+        if (dialog === landscapeDialogRef.current) pendingUnlock.current = orientation;
+        else orientation.unlock?.();
+        return;
       }
     } catch {
       // A browser can expose the API but deny rotation. Manual rotation still works.
@@ -306,16 +379,17 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
     }
   }
 
-  const continueInPortrait = useCallback(() => {
-    landscapeBypassRef.current = true;
-    setShowLandscapeEntry(false);
-    try { sessionStorage.setItem(WEBSITE_LANDSCAPE_BYPASS_KEY, 'portrait'); }
-    catch { /* The escape hatch remains available even when storage is blocked. */ }
-  }, []);
-
-  function stayInPortrait() {
-    continueInPortrait();
-    setShowPinchGuide(true);
+  function fitToScreen() {
+    if (!isPhone) {
+      setPreference({ mode: 'auto' });
+      return;
+    }
+    // Keep the same section of a long page in view as the canvas shrinks.
+    const viewport = window.visualViewport;
+    const middle = (viewport?.height ?? document.documentElement.clientHeight) / 2;
+    const top = ((viewport?.pageTop ?? window.scrollY) + middle) * automaticScale / scale - middle;
+    flushSync(() => setPreference({ mode: 'auto' }));
+    window.scrollTo({ top: Math.max(0, top), left: 0, behavior: 'instant' });
   }
 
   useEffect(() => {
@@ -365,6 +439,36 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
     </div>
   );
 
+  // Keep the replay and fit actions at touch size even when the canvas is very small.
+  const zoomDialog = showZoom ? (
+    <dialog ref={zoomDialogRef} className={styles.zoomDialog} data-phone-zoom={isPhone ? '' : undefined}
+      aria-labelledby="website-zoom-title" onCancel={() => setShowZoom(false)}
+      onClick={(event) => { if (event.target === event.currentTarget) setShowZoom(false); }}>
+      <div className={styles.zoomPanel}>
+        <div className={styles.zoomHeading}>
+          <h2 id="website-zoom-title">Page size</h2>
+          <button type="button" className={styles.zoomClose} data-modal-close="true" aria-label="Close page size" onClick={() => setShowZoom(false)}>×</button>
+        </div>
+        <label className={styles.sliderLabel} htmlFor="website-zoom-slider">Adjust page size</label>
+        <div className={styles.zoomStepper} role="group" aria-label="Adjust page size">
+          <button type="button" className={styles.stepButton} onClick={() => changeScale(-WEBSITE_SCALE_STEP)}
+            disabled={scale <= WEBSITE_MIN_MANUAL_SCALE} aria-label="Decrease page size">−</button>
+          <output className={styles.zoomReadout} aria-live="polite">{percentage}%</output>
+          <button type="button" className={styles.stepButton} onClick={() => changeScale(WEBSITE_SCALE_STEP)}
+            disabled={scale >= WEBSITE_MAX_MANUAL_SCALE} aria-label="Increase page size">+</button>
+        </div>
+        <input id="website-zoom-slider" className={styles.zoomSlider} type="range"
+          min={WEBSITE_MIN_MANUAL_SCALE * 100} max={WEBSITE_MAX_MANUAL_SCALE * 100} step="1"
+          value={percentage} aria-valuetext={`${percentage} percent`}
+          onChange={(event) => setPreference({ mode: 'manual', scale: Number(event.target.value) / 100 })} />
+        <button type="button" className={styles.fitButton} onClick={fitToScreen}>Fit to screen</button>
+        {isPhone && <button type="button" className={styles.replayGuide} onClick={() => playPinchGuide(true)}>
+          Replay zoom guide
+        </button>}
+      </div>
+    </dialog>
+  ) : null;
+
   const landscapeEntry = showLandscapeEntry && typeof document !== 'undefined' ? createPortal(
     <section
       ref={landscapeDialogRef}
@@ -378,7 +482,7 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
     >
       <div className={styles.landscapePanel}>
         <div data-modal-close-row style={{ justifyContent: 'flex-end' }}>
-          <button type="button" data-modal-close="true" aria-label="Close rotation prompt and continue in portrait" onClick={continueInPortrait} />
+          <button type="button" data-modal-close="true" aria-label="Close rotation prompt and continue in portrait" onClick={() => finishEntry('dismissed')} />
         </div>
         <Image
           src="/brand/atasset-wordmark.png"
@@ -415,7 +519,7 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
           </svg>
           Click here
         </button>
-        <button type="button" className={styles.portraitButton} onClick={stayInPortrait}>
+        <button type="button" className={styles.portraitButton} onClick={() => finishEntry('portrait')}>
           Stay in portrait
         </button>
       </div>
@@ -424,7 +528,7 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
   ) : null;
 
   return <WebsiteCanvasContext.Provider value={true}>
-    <div className={styles.viewport} data-website-viewport>
+    <div className={styles.viewport} data-website-viewport data-phone-pan={isPhone && scale > automaticScale ? '' : undefined}>
       <AppViewportBackground />
       <div ref={canvasRef} className={styles.canvas} style={canvasStyle}
         data-phone-initial={!loaded ? '' : undefined}
@@ -434,36 +538,24 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
         {operational}
         {footer}
         <div id={WEBSITE_OVERLAY_ROOT_ID}>
-          {showZoom ? <dialog ref={zoomDialogRef} className={styles.zoomDialog}
-            aria-labelledby="website-zoom-title" onCancel={() => setShowZoom(false)}
-            onClick={(event) => { if (event.target === event.currentTarget) setShowZoom(false); }}>
-            <div className={styles.zoomPanel}>
-              <div className={styles.zoomHeading}>
-                <h2 id="website-zoom-title">Page size</h2>
-                <button type="button" className={styles.zoomClose} data-modal-close="true" aria-label="Close page size" onClick={() => setShowZoom(false)}>×</button>
-              </div>
-              <label className={styles.sliderLabel} htmlFor="website-zoom-slider">Adjust page size</label>
-              <div className={styles.zoomStepper} role="group" aria-label="Adjust page size">
-                <button type="button" className={styles.stepButton} onClick={() => changeScale(-WEBSITE_SCALE_STEP)}
-                  disabled={scale <= WEBSITE_MIN_MANUAL_SCALE} aria-label="Decrease page size">−</button>
-                <output className={styles.zoomReadout} aria-live="polite">{percentage}%</output>
-                <button type="button" className={styles.stepButton} onClick={() => changeScale(WEBSITE_SCALE_STEP)}
-                  disabled={scale >= WEBSITE_MAX_MANUAL_SCALE} aria-label="Increase page size">+</button>
-              </div>
-              <input id="website-zoom-slider" className={styles.zoomSlider} type="range"
-                min={WEBSITE_MIN_MANUAL_SCALE * 100} max={WEBSITE_MAX_MANUAL_SCALE * 100} step="1"
-                value={percentage} aria-valuetext={`${percentage} percent`}
-                onChange={(event) => setPreference({ mode: 'manual', scale: Number(event.target.value) / 100 })} />
-              <button type="button" className={styles.fitButton} onClick={() => setPreference({ mode: 'auto' })}>Fit to screen</button>
-            </div>
-          </dialog> : null}
+          {isPhone && zoomDialog ? createPortal(zoomDialog, document.body) : zoomDialog}
         </div>
         {controlHost ? createPortal(controls, controlHost) : null}
       </div>
     </div>
     {landscapeEntry}
+    {showFit && createPortal(
+      <button ref={fitRef} type="button" className={styles.floatingFit} data-floating-fit onClick={fitToScreen}>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
+          strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M3 9V4h5m8 0h5v5m0 6v5h-5m-8 0H3v-5M3 4l6 6m12 10-6-6" />
+        </svg>
+        Fit to screen
+      </button>,
+      document.body,
+    )}
     {showPinchGuide && createPortal(
-      <div className={styles.pinchStage}>
+      <div ref={pinchStageRef} className={styles.pinchStage}>
         <div className={styles.pinchGuide} role="status" data-pinch-guide>
           <svg viewBox="0 0 180 86" aria-hidden="true" focusable="false">
             <g className={styles.pinchChart}>

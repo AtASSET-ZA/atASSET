@@ -44,3 +44,12 @@
   min-height: 2rem;
   font-size: .86rem;
 }
+
+.detail {
+  display: block;
+  margin-top: .28rem;
+  color: var(--app-muted, #50665d);
+  font-size: .82rem;
+  font-weight: 550;
+  line-height: 1.4;
+}

@@ -1,7 +1,11 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const load=require('./helpers/load-ts.cjs');
-const {combineAudienceReports}=load('lib/combine-audience-reports.ts');
+// The test loader isolates module state by default. Share the same server-side
+// book checks between the projection and the combined report, as in the app.
+const accounting={'./accounting-summary':load('lib/accounting-summary.ts')};
+const {combineAudienceReports}=load('lib/combine-audience-reports.ts',accounting);
+const {projectSharedRows}=load('lib/scoped-audience-report.ts',accounting);
 const {summaryOptions}=load('lib/shared-summary-scope.ts');
 const {rowTarget,markFacility}=load('lib/summary-target.ts');
 const date='2026-12-31';
@@ -85,6 +89,23 @@ test('combined accounting keeps each fiscal period and book basis, with no promp
   assert.ok(!summary.some(r=>r.Metric==='Net book value missing'));
 });
 
+test('a private purchase date still disqualifies an earlier snapshot from book and depreciation totals',()=>{
+  const source={Asset:'Tractor','Acquisition date':'2026-10-01','Book figure date':'2026-08-01',
+    'Carrying amount':'100000','Carrying amount VAT basis':'No VAT',
+    'Accumulated depreciation':'15000','Depreciation VAT basis':'No VAT'};
+  const valid=part('Accountant','a',['books'],{...source,'Book figure date':date,'Carrying amount':'5000','Accumulated depreciation':'1000'});
+  valid.report.rows=projectSharedRows(valid.report.rows,'Accountant','accounting',valid.selection);
+  for(const view of [['books'],['books','purchase']]){
+    const earlier=part('Accountant','b',view,source);
+    earlier.report.rows=projectSharedRows(earlier.report.rows,'Accountant','accounting',earlier.selection);
+    const report=combineAudienceReports([valid,earlier]);
+    assert.equal(money(report.summary,'Net book value · No VAT'),5000);
+    assert.equal(money(report.summary,'Accumulated depreciation · No VAT'),1000);
+    assert.equal(rowTarget(report.summary.find(r=>r.Action==='Check reporting date')).index,1);
+    if(!view.includes('purchase')) assert.doesNotMatch(JSON.stringify(report),/2026-10-01|Oct|Acquisition|addition/i);
+  }
+});
+
 test('overview destinations restore filtered reviews and asset lists without matching on the machine name',()=>{
   const {readFileSync}=require('node:fs'),ts=require('typescript'),React=require('react');
   const {renderToStaticMarkup}=require('react-dom/server');
@@ -127,4 +148,17 @@ test('overview destinations restore filtered reviews and asset lists without mat
   assert.match(afterSave,/Review claims/);
   assert.doesNotMatch(afterSave,/Show all items/);
   assert.doesNotMatch(render('Items to review','Upcoming renewals',[]),/Items to review/);
+});
+
+test('the compact asset list keeps only the shared columns and formats zero and stored amounts',()=>{
+  const {summaryDisplayColumns,summaryDisplayLines}=load('lib/summary-display.ts');
+  const columns=summaryDisplayColumns('Accounting summary','Asset list',['Asset','Carrying amount','VAT basis']);
+  assert.deepEqual(columns.map(c=>c.label),['Asset','Net book value']);
+  const value=amount=>summaryDisplayLines({'Carrying amount':amount,'VAT basis':'No VAT'},columns[1].fields);
+  assert.match(value('15500')[0].replace(/\s/g,''),/^R15500/);
+  assert.match(value(0)[0],/^R\s*0/);
+  assert.deepEqual(summaryDisplayLines({},columns[1].fields),['—']);
+  const claims=summaryDisplayColumns('Insurance summary','Asset list',['Asset','Outstanding claims']);
+  assert.deepEqual(claims.map(c=>c.label),['Asset','Outstanding claims']);
+  assert.deepEqual(summaryDisplayLines({'Outstanding claims':0},claims[1].fields),['0']);
 });

@@ -2,7 +2,7 @@
 
 import { useDialogPageSize } from './asset-register/useDialogPageSize';
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
-import { bookFieldLabel } from '../lib/accounting-paperwork';
+import { summaryDisplayColumns, summaryDisplayLines } from '../lib/summary-display';
 import type { partnerSummary } from '../lib/partner-summary';
 import type { ReportRow } from '../lib/register-audience-report';
 import register from '../app/asset-register/page.module.css';
@@ -22,6 +22,8 @@ export default function PartnerSummary({summary,targets,initialView,onJump,busy}
   const [selected,setSelected] = useState(initialView?.section ?? 'Overview');
   const index = Math.max(0,summary.sections.findIndex(entry=>entry.name===selected));
   const {name:section,columns,groups} = summary.sections[index];
+  const displayColumns=summaryDisplayColumns(summary.title,section,columns);
+  const specialist=summary.title!=='Licence summary';
   const reviewIndex=summary.sections.findIndex(entry=>entry.name==='Items to review');
   const assetIndex=summary.sections.findIndex(entry=>entry.name==='Asset list');
   // Actions take precedence when a count also describes a set of assets.
@@ -84,7 +86,7 @@ export default function PartnerSummary({summary,targets,initialView,onJump,busy}
     return ()=>onJump(destination,{section,filter,firstRow:first,scrollTop:body.current?.scrollTop ?? 0});
   }
 
-  return <div ref={setContent} className={styles.content} data-finance={finance || undefined}>
+  return <div ref={setContent} className={styles.content} data-finance={finance || undefined} data-specialist={specialist || undefined} data-tabs={summary.sections.length}>
     <div className={register.summarySectionTabs+' '+styles.tabs} role="tablist" aria-label={summary.title+' sections'}>
       {summary.sections.map(({name},index) => <button type="button" key={name} role="tab" id={id+'-tab-'+index}
         ref={el => { tabs.current[index] = el; }} aria-controls={id+'-panel'} aria-selected={section === name}
@@ -100,20 +102,24 @@ export default function PartnerSummary({summary,targets,initialView,onJump,busy}
           <dd>{count}</dd>
         </div>;
       })}</dl>}
-      {tables.map(group => <section className={styles.group} key={group.title}>
+      {tables.map(group => <section className={styles.group} key={group.title} data-grouped={specialist && section==='Asset list' || undefined}>
         <header><h3>{filter || group.title}</h3>
           {filter && <button className={actions.clear} type="button" onClick={()=>selectTab(index)}>{index===assetIndex ? 'Show all assets' : 'Show all items'}</button>}
           {section !== 'Overview' && <small>{group.rows.length} {(section === 'Items to review' || section === 'Asset details') ? (group.rows.length === 1 ? 'item' : 'items') : group.rows.length === 1 ? 'asset' : 'assets'}</small>}
         </header>
         {group.rows.length ? <table className={section === 'Overview' ? styles.counts : styles.details} aria-label={filter || group.title}>
-          <thead><tr>{columns.map(col => <th scope="col" key={col}>{bookFieldLabel(col)}</th>)}</tr></thead>
+          <thead><tr>{displayColumns.map(({label}) => <th scope="col" key={label}>{label}</th>)}</tr></thead>
           <tbody>{(finance ? group.rows.slice(first,first+layout.size) : group.rows).map((row,i) => {
             const activate=rowAction(row);
-            return <tr key={i} className={activate ? actions.row : undefined}>{columns.map((col,j) => j===0
-              ? <th key={col} scope="row">{activate ?
+            return <tr key={i} className={activate ? actions.row : undefined}>{displayColumns.map(({label,fields},j)=>{
+              const [main,...others]=summaryDisplayLines(row,fields);
+              const details=others.map((line,k)=><span className={actions.detail} key={k}>{line}</span>);
+              if (j>0) return <td data-label={label} key={label}><div>{main}{details}</div></td>;
+              return <th key={label} scope="row">{activate ?
                 <button type="button" className={actions.link} disabled={busy} onClick={activate}
-                  aria-label={row.Action ? [row.Asset,row.Reference,row.Action].filter(Boolean).join(' · ') : undefined}>{row[col]}</button> : row[col]}</th>
-              : <td data-label={bookFieldLabel(col)} key={col}>{row[col] ?? '—'}</td>)}</tr>;
+                  aria-label={row.Asset ? [row.Asset,row.Reference,row.Action ?? row.Detail].filter(Boolean).join(' · ') : undefined}>{main}</button>
+                : main}{details}</th>;
+            })}</tr>;
           })}</tbody>
         </table> : <p>No assets in this selection.</p>}
       </section>)}

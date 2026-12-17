@@ -129,13 +129,15 @@ export default function RegisterAudienceReport({ids,audience,mode,onClose,token,
       setTimeout(()=>URL.revokeObjectURL(url),1000);
     } catch(e){setError((e as Error).message);} finally {setBusy(false);}
   }
-  const count=typeof totalAssets==='number' ? scopedIds.length+' of '+totalAssets+' '+(totalAssets===1 ? 'asset' : 'assets') : '';
+  const count=typeof totalAssets==='number' && scopedIds.length!==totalAssets
+    ? scopedIds.length+' of '+totalAssets+' '+(totalAssets===1 ? 'asset' : 'assets')
+    : scopedIds.length+' '+(scopedIds.length===1 ? 'asset' : 'assets');
   const subtitle=presentation && [count,presentation.subtitle+(date ? ' as at '+licenceDisplayDate(date) : '')].filter(Boolean).join(' · ');
   return <LeadActionDialog title={presentation ? presentation.title : audienceDisplayLabel(audience)+(mode==='summary'?' summary':' register download')}
     className={presentation ? licenceStyles.dialog : undefined}
-    assetTitle={subtitle || count || scopedIds.length+' assets'} onClose={onClose} busy={busy}
-    footer={<>{canDownload && <button type="button" disabled={busy || editingYearEnd || !archiveReady || empty || !date || (mode==='summary' && !report)} className={styles.primaryButton} onClick={()=>download('pdf')}>{busy && mode==='summary' ? 'Preparing PDF…' : mode==='summary'?'Download PDF':'PDF report'}</button>}
-      {canDownload && mode==='download' && <button type="button" className={styles.secondaryButton} disabled={busy || editingYearEnd || !archiveReady || empty || !date} onClick={()=>download('xlsx')}>Excel workbook</button>}</>}>
+    assetTitle={subtitle || count} onClose={onClose} busy={busy}
+    footer={canDownload && <><button type="button" disabled={busy || editingYearEnd || !archiveReady || empty || !date || (mode==='summary' && !report)} className={styles.primaryButton} onClick={()=>download('pdf')}>{busy && mode==='summary' ? 'Preparing PDF…' : mode==='summary'?'Download PDF':'PDF report'}</button>
+      {mode==='download' && <button type="button" className={styles.secondaryButton} disabled={busy || editingYearEnd || !archiveReady || empty || !date} onClick={()=>download('xlsx')}>Excel workbook</button>}</>}>
     {scopePicker}
     {audience==='Accountant' && <label>Reporting date<DateInput value={date} onValueChange={setDate} disabled={busy}/></label>}
     {audience==='Accountant' && !shareToken && onSaveYearEnd && yearEndRegisters && <AccountantYearEnd

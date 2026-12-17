@@ -1576,3 +1576,42 @@ test('licensing grants ignore legacy value requests', () => {
       [...visibility,'assetIdentity','yearModel','licence','upload','serialNumber','addPhotos'].sort());
   }
 });
+
+test('specialist summary PDFs keep wide asset lists legible without dropping fields or formatting XLSX cells as text', async()=>{
+  const {audienceExport}=load('lib/register-audience-export.ts',{
+    './report-logo':{getFallbackReportLogoUrl:async()=>''},
+    './maintenance-report-style':{MAINTENANCE_REPORT_FONT_CSS:''},
+    './report-pdf':{renderReportHtmlToPdf:async html=>Buffer.from(html)},
+  });
+  const cases={
+    Insurer:{Status:'Insured',Insurer:'Test Insurance',Policy:'P-9042','Insured amount':'R 329 000 · Incl. VAT',Renewal:'02 Feb 2027',
+      'Confirmed cover':'Comprehensive','Cover terms':'Flood & theft','Usual location':'East yard','Outstanding claims':3},
+    Accountant:{Reference:'AC-300',Treatment:'Plant','Book status':'Confirmed','Book date':'31 Dec 2026',
+      'Carrying amount':15500,'VAT basis':'Excluding VAT',Depreciation:'R 4 500','Disposal date':'—'},
+    Financier:{'Finance status':'Financed',Financier:'Farm Bank',Agreement:'FIN-412','Balance excl. VAT':'R 125 000',
+      'Statement date':'14 Dec 2026','Estimate excl. VAT':'R 123 000 · 31 Dec 2026','Next payment due':'10 Jan 2027'},
+  };
+  for(const [audience,fields] of Object.entries(cases)) {
+    const summary=[{Section:'Asset list',Asset:'Tractor <A>',...fields}];
+    const report={audience,summary,date:'2026-12-31',rows:[{Asset:'Private tractor'}]};
+    const html=await (await audienceExport(report,'pdf',true)).text();
+    const list=html.split('<h2>Asset list</h2>')[1].split('</section>')[0];
+    const headings=list.match(/<th scope="col">/g);
+    assert.ok(headings.length<=4,audience);
+    assert.match(list,/Tractor &lt;A&gt;/);
+    assert.doesNotMatch(html,/Private tractor/);
+    for (const [key,value] of Object.entries(fields)) {
+      if(value==='—' || key==='Carrying amount') continue;
+      assert.ok(list.includes(String(value).replace('&','&amp;')),key);
+    }
+    if(audience==='Accountant'){
+      assert.match(list,/Net book value/);
+      assert.match(list,/R\s15\s500/);
+      const wb=new (require('exceljs').Workbook)();
+      await wb.xlsx.load(await (await audienceExport(report,'xlsx',true)).arrayBuffer());
+      const sheet=wb.getWorksheet('Asset list');
+      assert.equal(sheet.getRow(3).cellCount,9);
+      assert.equal(sheet.getCell('F4').value,15500);
+    }
+  }
+});

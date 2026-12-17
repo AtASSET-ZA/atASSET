@@ -1,5 +1,5 @@
 import {canView} from '../../../lib/asset-permissions';
-import {savedDetail} from '../../../lib/asset-display-details';
+import {savedDetail,sharedAssetFilterDetails} from '../../../lib/asset-display-details';
 import {unsharedBusinessDetails} from '../../../lib/register-paperwork';
 import SharedAudienceRegister from '../../../components/SharedAudienceRegister';
 import {buildAudienceReport} from '../../../lib/register-audience-data';
@@ -114,13 +114,7 @@ export async function prepareAssetShare({resolved, params, searchParams, inline 
       return {...result, registrations};
     }
     if (embedded && (audience==='Financier' || audience==='Insurer' || audience==='Accountant')) {
-      const filters=new Map(scopedIds.map((id,i)=>{
-        const facts=report.cardDetails?.[id] ?? [];
-        const year=facts.find(f=>f.icon==='year')?.value || savedDetail(report.rows[i].Year);
-        const search=[...facts.filter(f=>f.icon==='cube' || f.icon==='market').map(f=>f.value),
-          savedDetail(report.rows[i]['Accounting reference']),savedDetail(report.rows[i].Registration)].join(' ');
-        return [id,{year,search}] as const;
-      }));
+      const filters=new Map(scopedIds.map((id,i)=>[id,sharedAssetFilterDetails(report.rows[i],report.cardDetails?.[id])]));
       return {...result,filters};
     }
     return result;

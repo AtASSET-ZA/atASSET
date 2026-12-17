@@ -56,6 +56,7 @@ const cardDate = new Intl.DateTimeFormat('en-ZA', {
 const openedJumps = new WeakSet<SummaryJump>();
 
 export type AudienceCardDetails = {
+  filters?:{year:string;search:string};
   identity?:AccountantIdentityFact[];
   actions?: string[];
   accounting?: {row:ReportRow;identity:AccountantIdentityFact[];needsBooks:boolean;bookReminder?:string;classification:string;status:string};
@@ -459,8 +460,8 @@ export default function SharedAssetCards({
       </article>
     );
     const serial = audienceCard?.facts.find(([key]) => key === 'Serial / VIN')?.[1] ?? item.serialNumber;
-    return [{id:item.assetId || String(index),title:item.title,year:item.yearModel?.toString(),condition:visible('usage') ? item.condition : undefined,
-      search:[item.brandName,item.modelName,visible('identity') ? serial : '',licensing && visible('registration') ? audienceCard?.facts.find(([key])=>key==='Registration')?.[1] : ''].join(' '), value:showValues ? item.valueExVat : null,card,
+    return [{id:item.assetId || String(index),title:item.title,year:audienceCard?.filters?.year || item.yearModel?.toString(),condition:visible('usage') ? item.condition : undefined,
+      search:[item.brandName,item.modelName,audienceCard?.filters?.search,visible('identity') ? serial : '',licensing && visible('registration') ? audienceCard?.facts.find(([key])=>key==='Registration')?.[1] : ''].join(' '), value:showValues ? item.valueExVat : null,card,
       shareControl:roleAccess && !roleAccess.canDownload && !guestReturnTo ? undefined : shareControl,
       licenceExportToken:roleAccess?.audience === 'Licence renewal partner' && roleAccess.canDownload && !guestReturnTo ? shareToken : undefined,
       financeExportToken:roleAccess?.audience==='Financier' && roleAccess.canDownload && !guestReturnTo ? shareToken : undefined,

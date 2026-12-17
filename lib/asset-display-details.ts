@@ -35,6 +35,14 @@ export function savedDetail(value: unknown): string {
   return /^(?:[-–—]|n\/?a|unknown|(?:year|usage|condition|percentage|hours|km) (?:unknown|not set|not saved)|not (?:applicable|assessed|available|captured|provided|recorded|saved|set)|none)$/i.test(text) ? '' : text;
 }
 
+// Single-link and combined registers search the same projected card data.
+export function sharedAssetFilterDetails(row:Record<string,string|number>,facts:readonly {icon:string;value:string}[]=[]) {
+  const year=facts.find(f=>f.icon==='year')?.value || savedDetail(row.Year);
+  const search=[...facts.filter(f=>f.icon==='cube' || f.icon==='market').map(f=>f.value),
+    savedDetail(row['Accounting reference']),savedDetail(row.Registration)].join(' ');
+  return {year,search};
+}
+
 export function assetPhotoCategory(asset: {kind?:unknown; equipmentFamilyLabel?:unknown; specsJson?:Record<string,unknown>}) {
   const specs = asset.specsJson ?? {};
   const kind = savedDetail(asset.kind);

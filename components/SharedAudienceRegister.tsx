@@ -9,7 +9,7 @@ import {accountantCard} from '../lib/accountant-card';
 import {financeAmount,financeCardDetails} from '../lib/finance-summary';
 import {financeQuestionApplies} from '../lib/asset-finance-status';
 import {actionFields, licenceShareActions} from '../lib/register-paperwork';
-import { savedDetail } from '../lib/asset-display-details';
+import { savedDetail, sharedAssetFilterDetails } from '../lib/asset-display-details';
 import type {SharedRegisterMessage} from '../lib/shared-register-messages';
 import type {Audience} from '../lib/register-paperwork';
 import type {AudienceReport} from '../lib/register-audience-report';
@@ -79,6 +79,7 @@ export default function SharedAudienceRegister({fullFinance=false,permissionSele
     return {
       insurance,
       identity:report.cardDetails?.[ids[index]],
+      filters:licence ? undefined : sharedAssetFilterDetails(row,report.cardDetails?.[ids[index]]),
       photoCategory:report.photoCategories?.[ids[index]],
       licenceDocumentCount:visible('documents') && (audience==='Licence renewal partner' || audience==='Accountant' || audience==='Financier') ? (report.documents ?? []).filter(doc=>doc.assetId===ids[index]).length : undefined,
       editorSubtitle:finance ? [savedDetail(row.Financier),savedDetail(row.Agreement),savedDetail(row['Finance type'])].filter(Boolean).join(' · ') || status : audience==='Licence renewal partner' && savedDetail(row.Year) ? `Year model: ${row.Year}` : undefined,

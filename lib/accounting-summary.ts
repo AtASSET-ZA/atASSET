@@ -14,12 +14,23 @@ type BookStatus = {
   accumulatedBasis?:string;
 };
 
-// Keep the active-book cutoff through permission filtering without returning
-// the hidden disposal status, date or proceeds in a card, response or download.
+// Keep the book checks through permission filtering without returning
+// hidden purchase or disposal details in a card, response or download.
 const inactive=new WeakSet<ReportRow>();
-export function markInactiveBooks(row:ReportRow) {inactive.add(row);}
-export function disposedAt(row:ReportRow,date:string) {
+const invalidBookDates=new WeakSet<ReportRow>();
+function disposedAt(row:ReportRow,date:string) {
   return reportDay(row['Disposal date'])!==null ? String(row['Disposal date'])<=date : row['Disposal status']==='Disposed';
+}
+function predatesPurchase(row:ReportRow) {
+  const acquired=reportDay(row['Acquisition date']);
+  const book=reportDay(row['Book figure date']);
+  return acquired!==null && book!==null && book<acquired;
+}
+export function preserveBookChecks(source:ReportRow,projected:ReportRow) {
+  if (!Object.hasOwn(projected,'Disposal date') && disposedAt(source,String(source['Reporting date'] || '9999-12-31'))) {
+    inactive.add(projected);
+  }
+  if (predatesPurchase(source)) invalidBookDates.add(projected);
 }
 
 function available(value:unknown) {
@@ -60,7 +71,7 @@ export function accountingSummaryStatus(row:ReportRow,date:string):BookStatus {
     (reportDay(draftDate)===null || String(draftDate)<=date);
   const day=String(row['Book figure date'] || '');
   if (amount(row['Carrying amount']) && (reportDay(day)===null || day<=date)) {
-    const dated=reportDay(day)!==null && (!hasPurchaseDate || day>=String(acquired));
+    const dated=reportDay(day)!==null && !invalidBookDates.has(row) && !predatesPurchase(row);
     return {label: !dated ? 'Date to confirm' : day===date ? 'Confirmed' : 'Earlier',draft,
       day:reportDay(day)!==null ? day : undefined,carrying:row['Carrying amount'],basis:bookVatLabel(row['Carrying amount VAT basis']),
       ...(amount(row['Accumulated depreciation']) ? {accumulated:row['Accumulated depreciation'],

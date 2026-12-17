@@ -485,8 +485,11 @@ type TankScan = {
 };
 
 function assertScannedTank(storage: FuelLedgerStorage, scan?: TankScan) {
-  if (scan && (storage.status !== 'active' || (scan.pinRevision &&
-      (!storage.pinEnabled || storage.pinUpdatedAtIso !== scan.pinRevision)))) {
+  if (!scan) return;
+  const revision = parsePinUpdatedAtMs(storage.pinUpdatedAtIso);
+  const pinChanged = scan.pinRevision !== undefined &&
+    (!storage.pinEnabled || revision === null || revision !== parsePinUpdatedAtMs(scan.pinRevision));
+  if (storage.status !== 'active' || pinChanged) {
     throw new Error('Scan access changed. Scan the tank again.');
   }
 }
@@ -996,9 +999,9 @@ function readFuelScanSessionToken(token: string): FuelStorageSessionClaims | nul
   }
 }
 
-function parsePinUpdatedAtMs(value: string | null): number | null {
+function parsePinUpdatedAtMs(value: string | Date | null): number | null {
   if (!value) return null;
-  const parsed = Date.parse(value);
+  const parsed = value instanceof Date ? value.getTime() : Date.parse(value);
   return Number.isFinite(parsed) ? parsed : null;
 }
 

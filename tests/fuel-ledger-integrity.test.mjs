@@ -439,3 +439,71 @@ test('server validation identifies the exact field for issue and measurement err
   await assert.rejects(fuelApi.reconcileFuelStorageBalance({ ...reading, measurementDate: '2020-01-01', measurementTime: '' }), { field: 'measurementTime' });
   await assert.rejects(fuelApi.reconcileFuelStorageBalance({ ...reading, currentLitres: -1 }), { field: 'currentLitres' });
 });
+
+test('scanned tank changes accept equivalent PostgreSQL timestamps and reject a replaced PIN', async () => {
+  const { PGlite } = await import('@electric-sql/pglite');
+  const { NextRequest, NextResponse } = await import('next/server.js');
+  const db = new PGlite();
+  const client = {
+    query: (query, params) => query.includes('create extension if not exists pgcrypto;')
+      ? db.exec(query.replace('create extension if not exists pgcrypto;', ''))
+      : db.query(query, params),
+    connect: async () => client,
+    release() {},
+  };
+  const api = loadTs('lib/fuel-ledger.ts', {
+    './db': { getDb: () => client },
+    './asset-history-schema': { installAssetHistoryTriggers: async () => {} },
+    './asset-register-uploads': {}, './account-profile': {}, './owner-app-access': {},
+  });
+  try {
+    const tank = 'cccccccc-aaaa-4ddd-bbbb-cccccccccccc';
+    const asset = 'dddddddd-aaaa-4ddd-bbbb-cccccccccccc';
+    const code = 'FUEL-123';
+    await db.exec(`
+      create table asset_register_items(id uuid primary key, user_id text, title text, kind text, brand_name text,
+        model_name text, typed_model_name text, hours numeric, specs_json jsonb, valuation_run_id uuid, equipment_family_id uuid);
+      create table valuation_runs(id uuid primary key, equipment_family_id uuid);
+      create table equipment_families(id uuid primary key, family_key text, family_label text, is_propelled boolean);
+      insert into equipment_families values ('${asset}', 'tractor', 'Tractor', true);
+      insert into asset_register_items(id,user_id,title,kind,equipment_family_id)
+        values ('${asset}', 'owner', 'Test', 'tractor', '${asset}');
+    `);
+    await api.ensureFuelLedgerTables();
+    await db.query(`insert into fuel_storage_units(id,user_id,name,fuel_type,capacity_litres,current_litres,public_fuel_storage_code,pin_enabled)
+      values ($1,'owner','Tank A','Diesel',1000,600,$2,false)`, [tank, code]);
+    await api.saveFuelStoragePin('owner', tank, '1234');
+    const verified = await api.verifyFuelStoragePin(code, '1234');
+    assert.ok(verified.ok);
+    const response = NextResponse.json({ ok: true });
+    api.applyFuelStorageSessionCookie(response, { storageId: tank, ownerUserId: 'owner', publicFuelStorageCode: code,
+      pinUpdatedAtIso: verified.pinUpdatedAtIso }, true);
+    const request = new NextRequest('https://www.atasset.co.za/api/fuel-scan/storage/FUEL-123/desktop',
+      { headers: { cookie: response.cookies.toString() } });
+    const access = await api.authorizeFuelStorageScanAccess(request, code, { desktopTank: true });
+    assert.ok(access.ok);
+    assert.equal((await api.authorizeFuelStorageScanAccess(request, code)).ok, false);
+    const location = { latitude: -33, longitude: 19, capturedAtIso: new Date().toISOString() };
+    const scan = { location, pinRevision: access.storage.pinUpdatedAtIso };
+    const draft = { name: 'Updated tank', fuelType: 'Diesel', capacityLitres: 1200, reorderLevelLitres: 100,
+      expectedCurrentLitres: 600, currentLitres: 650, auditReason: 'Correction', auditActorName: 'Tank PIN' };
+    await api.updateFuelStorage('owner', tank, draft, scan);
+    const issue = { userId: 'owner', addedByName: 'Tank PIN', storageId: tank, assetId: asset, usageMetric: 'none',
+      issueDate: '2020-01-01', tankBalanceTreatment: 'not_sure', idempotencyKey: 'test-issue', litres: 15,
+      assetFuelPercentBefore: 20, assetFuelPercentAfter: 55, operatorName: 'Operator', activityText: 'Moving feed', workAreaText: 'Field' };
+    const result = await api.recordMissingFuelAssetIssue(issue, scan);
+    assert.equal(result.storage.balanceNeedsChecking, true);
+    assert.equal(result.event.latitude, -33);
+    assert.equal((await api.recordMissingFuelAssetIssue(issue, scan)).event.id, result.event.id);
+    const reconciled = await api.reconcileFuelStorageBalance({ userId: 'owner', storageId: tank, currentLitres: 635,
+      addedByName: 'Tank PIN', measurementDate: '2020-01-03', measurementTime: '08:00', idempotencyKey: 'test-reconcile' }, scan);
+    assert.equal(reconciled.storage.currentLitres, 635);
+    assert.equal((await db.query('select actor_type from asset_scan_events')).rows[0].actor_type, 'scan_pin');
+    assert.equal((await db.query('select * from fuel_storage_events where latitude=-33 and longitude=19')).rows.length, 3);
+    await api.saveFuelStoragePin('owner', tank, '6879');
+    await assert.rejects(api.updateFuelStorage('owner', tank, draft, scan), /access changed/);
+    assert.equal((await api.authorizeFuelStorageScanAccess(request, code, { desktopTank: true })).ok, false);
+  } finally {
+    await db.close();
+  }
+});

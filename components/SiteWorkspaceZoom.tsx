@@ -296,7 +296,7 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
     const coarsePointer = window.matchMedia('(any-pointer: coarse)');
     const syncLandscapeEntry = () => {
       if (document.documentElement.hasAttribute('data-phone-editing')) {
-        previousPath.current = pathname;
+        if (!tankScan) previousPath.current = pathname;
         return;
       }
       const orientation = currentPhoneOrientation(coarsePointer);
@@ -317,8 +317,13 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
       if (previousPath.current === pathname) return;
       previousPath.current = pathname;
       if (tankScan && new URLSearchParams(window.location.search).get('resume') === '1') {
-        setReadyScan(pathname);
-        return;
+        try {
+          const code = pathname.split('/')[2].toUpperCase();
+          if (sessionStorage.getItem('tank-login:' + code)) {
+            setReadyScan(pathname);
+            return;
+          }
+        } catch { /* Without a login handoff, run the normal scan introduction. */ }
       }
       if (!tankScan && (isQuietPhoneRoute(pathname) || phoneDialogOpen())) {
         setShowLandscapeEntry(false);

@@ -50,7 +50,7 @@ export default function TankScan({ code, tankId, name, account, pinEnabled, star
 
   async function authenticate(event: FormEvent) {
     event.preventDefault();
-    if (busy || !location) return;
+    if (mode !== 'pin' || busy || !location) return;
     setError('');
     setBusy(true);
     try {

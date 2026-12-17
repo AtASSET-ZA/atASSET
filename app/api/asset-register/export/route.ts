@@ -1583,13 +1583,14 @@ async function renderRegisterSummaryReportHtml(
   generatedAt: Date,
   requestUrl: string,
   fullReport?: { sectionsHtml: string },
+  statusOwner?:string,
 ): Promise<string> {
   const summary = buildRegisterBasicExportSummary(items);
   const ownerName = buildOwnerName(profile);
   const ownerAddress = buildOwnerAddress(profile);
   const ownerEmail = cleanText(profile?.email || profile?.marketplaceEmail) || ATASSET_CONTACT_EMAIL;
   const logoUrl = await resolveReportLogoUrl(profile, requestUrl);
-  const sheet = !fullReport && !reportVisibility.getStore() ? new URL(requestUrl).searchParams.get('statusSheet') : null;
+  const sheet = statusOwner && !fullReport && !reportVisibility.getStore() ? new URL(requestUrl).searchParams.get('statusSheet') : null;
   const {all,replacement,sections:overviewSections}=summary.overview;
   const simple = sheet==='information' || sheet==='assets';
   const sections: RegisterSummaryPdfSection[] = simple ? [{
@@ -1597,6 +1598,12 @@ async function renderRegisterSummaryReportHtml(
     rows:(sheet==='information' ? informationRows(all.assets,overviewSections.supporting.rows,item=>usageDisplay(item).value!=null)
       : overviewSections.types.rows.filter(row=>row.assets.length)).map(row=>({label:row.label,count:String(row.assets.length)})),
   }] : buildRegisterSummaryPdfSections(summary);
+  if(sheet==='information' && statusOwner) {
+    const {coverageRows}=await import('../../../../lib/owner-status-coverage');
+    const {classifiedAssets}=await import('../../../../lib/owner-accounting-status');
+    const classified=new Set(await classifiedAssets(statusOwner,all.assets.map(asset=>asset.id)));
+    sections[0].rows.push(...coverageRows(all.assets,classified).map(row=>({label:row.label,count:String(row.assets.length)})));
+  }
   const generatedLabel = formatPdfDate(generatedAt);
   const registerValueExVat = formatPdfMoney(summary.currentValueExVat);
   const registerValueInclVat = formatPdfMoney(moneyInclVatTotal(summary.currentValueExVat));
@@ -2180,6 +2187,8 @@ async function renderRegisterSummaryReportHtml(
             ${sheet==='assets' ? `<div class="assetReportValueMeta">
               <div><span>Current value excl. VAT</span><strong>${all.amount==null?'—':escapeHtml(registerValueExVat)}</strong></div>
               <div><span>Replacement value excl. VAT</span><strong>${replacement.amount==null?'—':escapeHtml(formatPdfMoney(replacement.amount))}</strong></div>
+              <div><span>Realistic selling price excl. VAT</span><strong>${summary.realistic.count?escapeHtml(formatPdfMoney(summary.realistic.value)):'—'}</strong></div>
+              <div><span>Eligible assets assessed</span><strong>${summary.realistic.count} of ${all.assets.filter(item=>exportAssetCountsTowardRegisterTotal(item) && assetFieldRules(item.kind,item.specsJson).market).length}</strong></div>
             </div>` : ''}` : `
             <h2>Ideal value</h2>
             <strong class="assetReportValue">${escapeHtml(registerValueExVat)}</strong>
@@ -3049,6 +3058,7 @@ export async function GET(request: NextRequest) {
       const {recordBusinessReport} = await import('../../../../lib/business-credits');
       await recordBusinessReport(sharedScope?.user.id || ownerUserId,'Generated a register report');
     };
+    const statusOwner = !sharedScope && resolved?.ok && !resolved.context.team && (!ownerAppAccess || ownerAppAccess.permissions.includes('manage_assets')) ? ownerUserId : undefined;
     const includeLicenceDetails = reportKind === 'full' && !sharedScope && resolved?.ok && !resolved.context.team && (!ownerAppAccess || ownerAppAccess.permissions.includes('manage_assets'));
     const scopeParam = cleanText(params.get('scope')).toLowerCase();
     const isScopedExport = scopeParam === 'all' || scopeParam === 'single' || scopeParam === 'combined';
@@ -3164,7 +3174,7 @@ export async function GET(request: NextRequest) {
       if (format === 'html') {
         const summaryItems = bundles.flatMap((bundle) => registerSummaryAssets(bundle.register, bundle.items));
         const html = reportKind === 'summary'
-          ? await renderRegisterSummaryReportHtml(summaryItems, exportProfile, generatedAt, request.url)
+          ? await renderRegisterSummaryReportHtml(summaryItems, exportProfile, generatedAt, request.url, undefined, statusOwner)
           : await renderFullRegisterReportHtml(bundles, exportProfile, generatedAt, request.url, licenceRows);
         const fileName = `atASSET-register-summary-${ownerSlug}-${filenameDate}.html`;
 
@@ -3176,7 +3186,7 @@ export async function GET(request: NextRequest) {
       if (format === 'pdf') {
         if (reportKind === 'summary') {
           const summaryItems = bundles.flatMap((bundle) => registerSummaryAssets(bundle.register, bundle.items));
-          const html = await renderRegisterSummaryReportHtml(summaryItems, exportProfile, generatedAt, request.url);
+          const html = await renderRegisterSummaryReportHtml(summaryItems, exportProfile, generatedAt, request.url, undefined, statusOwner);
           const pdf = await renderReportHtmlToPdf(html, {
             baseUrl: request.url,
             cookie: request.headers.get('cookie') ?? '',
@@ -3302,7 +3312,7 @@ export async function GET(request: NextRequest) {
     if (format === 'html') {
       const ownerSlug = pdfFileSlug(buildOwnerName(exportProfile));
       const html = reportKind === 'summary'
-        ? await renderRegisterSummaryReportHtml(items, exportProfile, generatedAt, request.url)
+        ? await renderRegisterSummaryReportHtml(items, exportProfile, generatedAt, request.url, undefined, statusOwner)
         : await renderFullRegisterReportHtml([{ register, items }], exportProfile, generatedAt, request.url, licenceRows);
       const fileName = `atASSET-register-summary-${ownerSlug}-${filenameDate}.html`;
 
@@ -3315,7 +3325,7 @@ export async function GET(request: NextRequest) {
       const ownerSlug = pdfFileSlug(buildOwnerName(exportProfile));
 
       if (reportKind === 'summary') {
-        const html = await renderRegisterSummaryReportHtml(items, exportProfile, generatedAt, request.url);
+        const html = await renderRegisterSummaryReportHtml(items, exportProfile, generatedAt, request.url, undefined, statusOwner);
         const pdf = await renderReportHtmlToPdf(html, {
           baseUrl: request.url,
           cookie: request.headers.get('cookie') ?? '',

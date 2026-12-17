@@ -113,3 +113,12 @@ test('multi-link exports honour every grant, preserve destination IDs and reject
     assert.equal((await call(file)).status,403);
   }
 });
+
+test('expiry lists include today through day 60 once and preserve original targets',()=>{
+  const {statusSummary}=load('lib/status-summary.ts');
+  const parts=[-1,0,30,31,60,61,17].map((day,i)=>part(licence,String(i),i===6?['registration']:['licence'],
+    {Status:'Licensed',Expiry:new Date(Date.parse(date)+day*86400000).toISOString().slice(0,10)}));
+  const {summary}=combineAudienceReports(parts);
+  const windows=statusSummary(licence,summary).groups.filter(g=>g.section);
+  assert.deepEqual(windows.map(g=>g.rows.map(r=>rowTarget(r).index)),[[1,2],[3,4]]);
+});

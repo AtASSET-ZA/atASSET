@@ -107,6 +107,8 @@ import AssetDocumentsRow,{AddDocumentButton} from '../../components/asset-regist
 import AssetAccessSettingsDialog from '../../components/asset-register/AssetAccessSettingsDialog';
 import LicenceShareReview from '../../components/asset-register/LicenceShareReview';
 import { loadOwnerLicenceFacts } from '../../lib/licence-report';
+import {coverageRows} from '../../lib/owner-status-coverage';
+import type {StatusTotal} from '../../lib/status-summary';
 import { informationRows, registerOverview, insuredAmountNote, hasRegisterCoordinates, hasRegisterValuation, type OverviewMetric } from '../../lib/register-overview';
 import overviewStyles from './register-overview.module.css';
 import { reportedLicenceStatus, assetLicenceStatus, licenceApplies, licenceCanRenew, licenceHasDetails, licenceLabels, licenceShareMissingDetails, licenceShowsRegistration, type LicenceStatus } from '../../lib/licence-share-readiness';
@@ -8667,32 +8669,62 @@ export default function AssetRegisterClient({
   const heroMetricValue = (metric: OverviewMetric<RegisterAsset>, inclVat = false) => valuesRestricted ? hiddenValue
     : metric.amount == null ? '—' : money(inclVat ? summaryValueInclVat(metric.amount) : metric.amount);
 
+  const coverageKey=isSummaryModalOpen && informationOnly && !summaryAssetOpen ?
+    JSON.stringify({audience:'Owner',statusCoverage:true,ids:registerBasicSummary.all.assets.map(asset=>asset.id),
+      date:new Date().toLocaleDateString('en-CA',{timeZone:'Africa/Johannesburg'})}) : '';
+  const [coverage,setCoverage]=useState<{key:string;classified?:Set<string>}>();
+  useEffect(()=>{
+    setCoverage(undefined);
+    if(!coverageKey)return;
+    const controller=new AbortController();
+    fetch('/api/asset-register/audience-report',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:coverageKey,signal:controller.signal}).then(async response=>{
+        if(!response.ok)throw Error();
+        const data=await response.json();
+        if(!controller.signal.aborted)setCoverage({key:coverageKey,classified:new Set(data.classified)});
+      }).catch(()=>{if(!controller.signal.aborted)setCoverage({key:coverageKey});});
+    return ()=>controller.abort();
+  },[coverageKey]);
   const ownerOverview = useMemo(()=>{
     if(!isSummaryModalOpen)return null;
     const {all,replacement,sections}=registerBasicSummary;
     const targets=new Map<ReportRow,SummaryDestination>();
-    const group=(label:string,items:RegisterAsset[],field='Details')=>({
-      label,rows:items.map(asset=>{
+    const group=(label:string,items:RegisterAsset[],field='Details',section=informationOnly?'Location & files':'Asset types')=>({
+      label,section,rows:items.map(asset=>{
         const row={Asset:asset.title};
         targets.set(row,{assetId:asset.id,field});
         return row;
       }),
     });
     const groups=[group('All assets',all.assets)];
-    const totals:{label:string;value:string}[]=[];
+    const totals:StatusTotal[]=[];
     if(informationOnly) {
-      for(const metric of informationRows(all.assets,sections.supporting.rows,asset=>buildAssetUsageValue(asset)!=='—')) {
-        groups.push(group(metric.label,metric.assets,metric.field));
-      }
+      const details=informationRows(all.assets,sections.supporting.rows,asset=>buildAssetUsageValue(asset)!=='—');
+      const status=coverageRows(all.assets,coverage?.key===coverageKey?coverage.classified:undefined);
+      for(const metric of details.slice(0,6))groups.push(group(metric.label,metric.assets,metric.field));
+      for(const metric of [...details.slice(6),...status])groups.push(group(metric.label,metric.assets,metric.field,'Asset records'));
     } else {
       for(const metric of sections.types.rows)if(metric.assets.length)groups.push(group(metric.label,metric.assets));
-      if(!valuesRestricted)for(const metric of [all,replacement]) {
-        totals.push({label:(metric===all?'Current':'Replacement')+' value excl. VAT',
-          value:metric.amount==null?'—':money(metric.amount)});
+      if(!valuesRestricted) {
+        const members=buildAssetGroupMembershipMap(projectAssetGroupsToAssets(assetGroups,all.assets));
+        const counted=all.assets.filter(asset=>assetCountsTowardRegisterTotal(asset,members));
+        for(const metric of [all,replacement]) {
+          totals.push({label:(metric===all?'Current':'Replacement')+' value excl. VAT',
+            value:metric.amount==null?'—':money(metric.amount),note:metric.included+' of '+counted.length+' counted assets'});
+        }
+        const eligible=counted.filter(asset=>assetFieldRules(asset.kind,asset.specsJson).market);
+        const assessed=eligible.flatMap(asset=>{
+          const price=reportSellingAssessment(asset,savedSaleability[asset.id]);
+          return price && !price.needsReview?[price.priceExVat]:[];
+        });
+        totals.push({label:'Realistic selling price excl. VAT',
+          value:saleabilityLoading?'Loading…':saleabilityLoadError?'Unavailable':assessed.length?money(assessed.reduce((a,b)=>a+b,0)):'—',
+          note:saleabilityLoading || saleabilityLoadError?undefined:assessed.length+' of '+eligible.length+' eligible assets assessed'});
       }
     }
     return {groups,totals,targets};
-  },[isSummaryModalOpen,registerBasicSummary,informationOnly,valuesRestricted]);
+  },[isSummaryModalOpen,registerBasicSummary,informationOnly,valuesRestricted,assetGroups,savedSaleability,
+    saleabilityLoading,saleabilityLoadError,coverage,coverageKey]);
 
   const groupedFilteredAssets = useMemo(
     () => individualView ? filteredRegisterRows : orderAssetsByGroups(filteredRegisterRows, displayAssetGroups),
@@ -17317,6 +17349,7 @@ export default function AssetRegisterClient({
               <PdfIcon className={styles.buttonIcon}/> Download PDF
             </button>
           </>}>
+          {coverageKey && (!coverage || !coverage.classified) && <small role="status">{coverage?'Paperwork statuses unavailable.':'Loading paperwork statuses…'}</small>}
           <PartnerSummary {...ownerOverview} initialView={ownerList.current}
             onJump={(item,view)=>{ownerList.current=view;openOwnerSummaryAsset(item,'Owner');}}/>
         </LeadActionDialog>}

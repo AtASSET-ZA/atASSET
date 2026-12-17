@@ -27,6 +27,8 @@ export default function PartnerSummary({groups,totals,targets,busy,initialView,o
     else if(last.current) returning.current?.focus();
     last.current=section;
   },[section]);
+  const sections=[...new Set(groups.map(group=>group.section ?? 'Status'))];
+  const premiumsOverlap=totals.filter(total=>total.label.endsWith('premiums per month')).length>1;
   return <div className={styles.summary}>
     {selected ? <>
       <div className={styles.toolbar}>
@@ -54,9 +56,10 @@ export default function PartnerSummary({groups,totals,targets,busy,initialView,o
         <span aria-live="polite">{start+1}–{Math.min(matches.length,start+pageSize)} of {matches.length}</span>
         <button type="button" disabled={start+pageSize>=matches.length} onClick={()=>setOffset(start+pageSize)}>Next</button>
       </div>}
-    </> : <div className={styles.scroller}>
-      <table><thead><tr><th scope="col">Status</th><th scope="col">Assets</th></tr></thead>
-        <tbody>{groups.map(({label,rows})=><tr key={label}>
+    </> : <div className={styles.panels}>
+      {sections.map(heading=><div className={styles.scroller} key={heading}>
+      <table><thead><tr><th scope="col">{heading}</th><th scope="col">Assets</th></tr></thead>
+        <tbody>{groups.filter(group=>(group.section ?? 'Status')===heading).map(({label,rows})=><tr key={label}>
           <th scope="row">{label}</th><td>{rows.length ?
             <button type="button" ref={last.current===label ? returning : undefined}
               aria-label={label+', '+rows.length+(rows.length===1?' asset':' assets')} disabled={busy}
@@ -64,10 +67,16 @@ export default function PartnerSummary({groups,totals,targets,busy,initialView,o
               {rows.length} <span aria-hidden="true">›</span>
             </button> : 0}</td>
         </tr>)}</tbody>
-        {!!totals.length && <tfoot>{totals.map(({label,value})=><tr key={label}>
-          <th scope="row">{label}</th><td>{value}</td>
-        </tr>)}</tfoot>}
       </table>
+      </div>)}
+      {!!totals.length && <aside className={styles.figures} aria-label="Key figures">
+        <dl>{totals.map(({label,value,note})=><div key={label}>
+          <dt>{label}</dt>
+          <dd>{value}</dd>
+          {note && <dd className={styles.note}>{note}</dd>}
+        </div>)}</dl>
+        {premiumsOverlap && <p className={styles.note}>Premiums can overlap. Each level is shown separately.</p>}
+      </aside>}
     </div>}
   </div>;
 }

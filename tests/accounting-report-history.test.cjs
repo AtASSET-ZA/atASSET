@@ -31,6 +31,9 @@ test('an October disposal remains in June holdings, then moves to period disposa
       ($1,'owner',$2,'disposed','2026-10-03','2026-10-03',56200)`,[id,register]);
     await pg.query(`INSERT INTO asset_paperwork_revisions VALUES
       ($1,'owner','accounting','{"disposition":"Held","treatment":"Fixed asset","depreciates":"Yes"}','2025-01-01',1)`,[id]);
+    const {classifiedAssets}=load('lib/owner-accounting-status.ts',{'./db':{getDb:()=>pg}});
+    assert.deepEqual(await classifiedAssets('owner',[id]),[id]);
+    assert.deepEqual(await classifiedAssets('other',[id]),[]);
     await pg.query(`INSERT INTO asset_accounting_value_snapshots VALUES
       ('owner',$1,80000,20000,'2026-02-28','2026-02-28','No VAT','No VAT'),
       ('owner',$1,70000,30000,'2026-06-30','2026-06-30','No VAT','No VAT')`,[id]);

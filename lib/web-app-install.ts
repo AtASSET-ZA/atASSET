@@ -7,6 +7,7 @@ window.addEventListener('beforeinstallprompt', function (event) {
 window.addEventListener('appinstalled', function () {
   window.atAssetInstallPrompt = undefined;
   window.atAssetInstalled = true;
+  try { localStorage.setItem('atasset.installed', 'yes'); } catch {}
 });
 `;
 
@@ -18,4 +19,44 @@ declare global {
     };
     atAssetInstalled?: boolean;
   }
+}
+
+export function appleMobile() {
+  return /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+}
+
+export function runningAsApp() {
+  return !!(window.atAssetInstalled || (navigator as Navigator & { standalone?: boolean }).standalone ||
+    window.matchMedia('(display-mode: standalone), (display-mode: minimal-ui)').matches ||
+    (!document.fullscreenElement && window.matchMedia('(display-mode: fullscreen)').matches));
+}
+
+export function canOfferInstall() {
+  if (runningAsApp()) return false;
+  try { if (localStorage.getItem('atasset.installed') === 'yes') return false; }
+  catch { return false; }
+  return !!window.atAssetInstallPrompt || (appleMobile() && /Safari/.test(navigator.userAgent));
+}
+
+export function installInstructions() {
+  if (appleMobile()) return 'Open atASSET in Safari. Tap Share, then Add to Home Screen. If shown, turn on Open as Web App, then tap Add.';
+  return /Android/.test(navigator.userAgent)
+    ? 'In Chrome, open the browser menu and choose Install app or Add to Home screen.'
+    : 'Open atASSET in Chrome or Edge and choose the install option in the address bar or browser menu.';
+}
+
+// Consume the browser event synchronously in the user's button handler.
+export async function requestAppInstall() {
+  const prompt = window.atAssetInstallPrompt;
+  if (!prompt) return 'instructions';
+  delete window.atAssetInstallPrompt;
+  try {
+    await prompt.prompt();
+    const { outcome } = await prompt.userChoice;
+    if (outcome === 'accepted') {
+      try { localStorage.setItem('atasset.installed', 'yes'); } catch { /* Storage is optional. */ }
+    }
+    return outcome;
+  } catch { return 'instructions'; }
 }

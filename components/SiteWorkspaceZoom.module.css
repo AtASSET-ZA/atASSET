@@ -603,3 +603,45 @@
   .phoneActions > .phoneAction { transition: none; }
 }
 @media print { .phoneActions { display: none; } }
+
+/* A small invitation above the phone controls, outside the scaled page. */
+.installInvite {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + .625rem);
+  box-sizing: border-box;
+  width: min(22rem, calc(var(--phone-width, 20rem) - 1.5rem - env(safe-area-inset-left) - env(safe-area-inset-right)));
+  max-height: calc(var(--phone-height, 24rem) - 6rem - env(safe-area-inset-bottom) - env(safe-area-inset-top));
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 1rem;
+  background: #fff;
+  border: 1px solid #c7ded5;
+  border-radius: 1.1rem;
+  box-shadow: 0 .4rem 1.8rem #052f2433;
+  font: 550 .875rem/1.4 var(--font-heading, sans-serif);
+  color: #163c32;
+  white-space: normal;
+}
+.installHeading { display: flex; align-items: center; gap: .75rem; }
+.installHeading img { flex-shrink: 0; border-radius: .6rem; }
+.installHeading strong { font-size: 1rem; font-weight: 800; }
+.installInvite p { margin: .5rem 0 0; }
+.installHeading p { margin-top: .15rem; }
+.installButtons { display: grid; grid-template-columns: 1fr 1.55fr; gap: .5rem; }
+.installInvite button {
+  width: 100%;
+  margin-top: .85rem;
+  padding: .5rem .375rem;
+  min-height: 44px;
+  border: 1px solid #bed5cc;
+  border-radius: .8rem;
+  color: #103f34;
+  background: #edf6f2;
+  font: inherit;
+  font-weight: 750;
+  cursor: pointer;
+}
+.installInvite button:last-child { color: white; background: #064532; border-color: #064532; }
+.installInvite button:focus-visible { outline: 3px solid #38ac83; outline-offset: 2px; }
+:global(html[data-background='dark']) .installInvite { background: #142a23; color: #f3faf7; border-color: #53796e; }

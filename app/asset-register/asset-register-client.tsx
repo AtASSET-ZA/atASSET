@@ -88,6 +88,7 @@ import {PaperworkHeaderContext} from '../../components/asset-register/paperworkC
 import AssetPaperworkFields, {PAPERWORK_LABELS, type AssetStatusDraft} from '../../components/AssetPaperworkFields';
 import AssetActionIcon, { DownloadIcon } from '../../components/asset-register/AssetActionIcon';
 import type {ReportRow} from '../../lib/register-audience-report';
+import SummaryDialog from '../../components/SummaryDialog';
 import PartnerSummary, {type SummaryView,type SummaryDestination} from '../../components/PartnerSummary';
 import statusStyles from '../../components/StatusSummary.module.css';
 import LeadActionDialog from '../../components/leads/LeadActionDialog';
@@ -17349,22 +17350,20 @@ export default function AssetRegisterClient({
       ) : null}
 
       {ownerOverview && !summaryAssetOpen && !pricingPreview &&
-        <LeadActionDialog title={informationOnly?'Asset information':'Assets'} className={statusStyles.frame}
+        <SummaryDialog initialView={ownerList.current} title={informationOnly?'Asset information':'Assets'} className={statusStyles.frame}
           assetTitle={filteredAssets.length+(filteredAssets.length===1?' asset':' assets')} onClose={closeSummaryModal}
           closeLabel="Back to summary categories"
-          footer={<>
-            {informationOnly && <button type="button" className={statusStyles.viewAll} disabled={!filteredAssets.length}
+          overviewNote={informationOnly && <button type="button" className={statusStyles.viewAll} disabled={!filteredAssets.length}
               onClick={()=>showAllRef.current?.()}>View all {filteredAssets.length} {filteredAssets.length===1?'asset':'assets'} ›</button>}
-            <button type="button" className={accountStyles.primaryButton}
+          footer={<button type="button" className={accountStyles.primaryButton}
               onClick={handleDownloadRegisterSummary} disabled={isLoading || isExporting || !filteredAssets.length}>
               <PdfIcon className={styles.buttonIcon}/> Download PDF
-            </button>
-          </>}>
+            </button>}>
           {coverageKey && (!coverage || !coverage.classified) && <small role="status">{coverage?'Paperwork statuses unavailable.':'Loading paperwork statuses…'}</small>}
           <PartnerSummary {...ownerOverview} variant={informationOnly?'Information':'Owner'}
             showAllRef={informationOnly ? showAllRef : undefined} initialView={ownerList.current}
             onJump={(item,view)=>{ownerList.current=view;openOwnerSummaryAsset(item,'Owner');}}/>
-        </LeadActionDialog>}
+        </SummaryDialog>}
 
       {summaryRecord && !resolveIssue && <OwnerSummaryRecord entry={summaryRecord}
         onClose={()=>setSummaryRecord(null)}

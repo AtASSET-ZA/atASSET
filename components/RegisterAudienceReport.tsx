@@ -1,7 +1,7 @@
 'use client';
 import { audienceDisplayLabel, dealerOrSupplier } from '../lib/asset-partner-labels';
 import { useEffect, useId, useState, type ReactNode } from 'react';
-import LeadActionDialog from './leads/LeadActionDialog';
+import SummaryDialog from './SummaryDialog';
 import InsideShareDialog from './asset-register/InsideShareDialog';
 import AssetDetailIcon from './asset-register/AssetDetailIcon';
 import AssetOptionIcon from './asset-register/AssetOptionIcon';
@@ -166,18 +166,16 @@ export default function RegisterAudienceReport({ids,audience,mode,onClose,onBack
     : 'Asset premiums may already be included in policy premiums.');
   const back=mode==='summary' && onBack;
   const pdfDisabled=busy || editingYearEnd || !archiveReady || empty || !date || (mode==='summary' && !report);
-  return <LeadActionDialog title={presentation ? presentation.title : audienceDisplayLabel(audience)+(mode==='summary'?' summary':' register download')}
+  return <SummaryDialog initialView={mode==='summary' && date===initialState?.date ? initialState : undefined} title={presentation ? presentation.title : audienceDisplayLabel(audience)+(mode==='summary'?' summary':' register download')}
     className={presentation ? statusStyles.frame : undefined}
     assetTitle={subtitle} onClose={back || onClose} closeLabel={back?'Back to summary categories':undefined} busy={busy}
-    footer={mode==='summary' ? (canDownload || overlap ? <>
-      {overlap && <span className={statusStyles.footerNote}>{overlap}</span>}
-      {canDownload && <button type="button" disabled={pdfDisabled} className={styles.primaryButton} onClick={()=>download('pdf')}>
+    overviewNote={overlap && <span className={statusStyles.footerNote}>{overlap}</span>}
+    footer={mode==='summary' ? (canDownload && <button type="button" disabled={pdfDisabled} className={styles.primaryButton} onClick={()=>download('pdf')}>
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
           <path d="M6 3h8l5 5v13H6zM14 3v5h5M9 13h7m-7 4h7"/>
         </svg>
         {busy?'Preparing PDF…':'Download PDF'}
-      </button>}
-    </> : undefined) : canDownload && <>
+      </button>) : canDownload && <>
       <button type="button" disabled={pdfDisabled} className={styles.primaryButton} onClick={()=>download('pdf')}>PDF report</button>
       <button type="button" className={styles.secondaryButton} disabled={busy || editingYearEnd || !archiveReady || empty || !date} onClick={()=>download('xlsx')}>Excel workbook</button>
     </>}>
@@ -200,5 +198,5 @@ export default function RegisterAudienceReport({ids,audience,mode,onClose,onBack
             ...(!shareToken && {row:report.rows?.[scopedIds.indexOf(destination.assetId)]})});
         })}/> : <table className={styles.summaryDataTable}><thead><tr><th>Metric</th><th>Result</th></tr></thead>
       <tbody>{report.summary.filter(row=>audience!=='Owner' || row.Section===visibleSection).map((row,index)=><tr key={index}><th>{row.Metric}</th><td>{row.Count}</td></tr>)}</tbody></table> : !error && <p role="status">Loading summary…</p>)}
-  </LeadActionDialog>;
+  </SummaryDialog>;
 }

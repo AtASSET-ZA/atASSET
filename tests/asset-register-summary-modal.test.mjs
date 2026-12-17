@@ -31,7 +31,7 @@ test('accessible counts open title-only lists and preserve the return view',()=>
   assert.match(table,/returning.current.*focus/);
   assert.match(summaryModal,/initialView=\{ownerList.current\}/);
   assert.match(summaryHandlers,/summaryTriggerRef.current\?\.focus/);
-  assert.match(summaryModal,/<LeadActionDialog/);
+  assert.match(summaryModal,/<SummaryDialog/);
   assert.doesNotMatch(table,/Serial|Reference|VIN/);
 });
 

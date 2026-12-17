@@ -4,21 +4,56 @@
 .scroller, .list { border:1px solid var(--app-line,#dce6e0); border-radius:.8rem; }
 .summary table { width:100%; border-collapse:collapse; white-space:nowrap; }
 .summary :is(th,td) { text-align:left; padding:.18rem 1rem; height:2.55rem; font-size:.96rem; font-weight:650; }
-.summary tr + tr, .summary tbody, .summary tfoot, .list button + button { border-top:1px solid var(--app-line,#dce6e0); }
+.summary tr + tr, .summary tbody, .summary tfoot, .list > button + button { border-top:1px solid var(--app-line,#dce6e0); }
 .summary tr > :last-child { text-align:right; }
 .summary :is(thead,tfoot) { background:var(--app-surface-soft,#e9f5ef); }
 .summary :is(thead,tfoot) :is(td,th) { font-weight:800; }
-.summary button, .toolbar input { font:inherit; font-weight:700; color:inherit; padding:.5rem .85rem; border:1px solid var(--app-line,#cee4d8); border-radius:.55rem; background:var(--app-surface-soft,#e5f4ed); cursor:pointer; }
+.summary button { font:inherit; font-weight:700; color:inherit; padding:.5rem .85rem; border:1px solid var(--app-line,#cee4d8); border-radius:.55rem; background:var(--app-surface-soft,#e5f4ed); cursor:pointer; }
 .summary button:enabled:hover { background:#16805a22; }
 .summary button:focus-visible { outline:2px solid #16805a; outline-offset:-3px; }
-.toolbar,.list button { display:flex; align-items:center; justify-content:space-between; gap:1rem; }
-.toolbar { flex-wrap:wrap; }
-.toolbar input { width:min(100%,20rem); cursor:text; font-weight:500; background:transparent; }
-.list { margin-block:.8rem; overflow:hidden; }
-.list button { width:100%; background:transparent; border:0; border-radius:0; padding:1rem; text-align:left; }
-.list span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.listFrame { container-type:inline-size; }
+.listFrame.frame > header:has(.back):has(.search):has([data-modal-close]) {
+  grid-template-columns:2.75rem minmax(0,1fr) minmax(12rem,42%) 2.75rem !important;
+  align-items:center !important;
+  gap:1rem !important;
+  border-bottom:0 !important;
+  padding-bottom:0 !important;
+}
+.listFrame header p:empty { display:none; }
+.back, .listHeader button {
+  display:grid; place-items:center; cursor:pointer; color:inherit; font:inherit;
+  width:2.75rem; height:2.75rem; font-size:1.5rem; font-weight:700;
+  background:var(--app-info-soft,#e6f1fa); border:1px solid var(--app-info-line,#96b9d7); border-radius:.8rem;
+}
+.back:enabled:hover { background:var(--app-surface-soft,#d5e9fa); }
+.search {
+  display:flex; align-items:center; gap:.65rem; height:2.75rem; min-width:0;
+  border:1px solid var(--app-line,#a4bcb3); border-radius:.65rem; padding-inline:.85rem;
+}
+.search svg { width:1.15rem; height:1.15rem; flex:none; }
+.search input { min-width:0; width:100%; color:inherit; background:transparent; font:inherit; border:0; padding:0; outline:none; }
+.search:focus-within,.back:focus-visible { outline:2px solid #16805a; outline-offset:2px; }
+.list { overflow:hidden; }
+.listHeader,.list > button { display:flex; align-items:center; gap:.65rem; padding:.55rem 1.2rem; }
+.listHeader { background:var(--app-surface-soft,#e9f5ef); min-height:3.25rem; border-bottom:1px solid var(--app-line,#dce6e0); }
+.listHeader strong { font-weight:800; font-size:1.08rem; margin-right:auto; }
+.listHeader span { white-space:nowrap; font-weight:700; }
+.listHeader button { flex:none; width:2.3rem; height:2.3rem; font-size:1.35rem; padding:0; background:var(--app-surface,#fff); }
+.listHeader button:disabled { opacity:.45; cursor:default; }
+.list > button { justify-content:space-between; width:100%; min-height:3.15rem; background:transparent; border:0; border-radius:0; text-align:left; }
+.list > button span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.list > button span:last-child[aria-hidden] { font-size:1.35rem; flex:none; }
 .list p { padding:1rem; }
-.toolbar button:disabled { opacity:.55; cursor:default; }
+@container (max-width:48rem) {
+  .listFrame.frame > header:has(.back):has(.search):has([data-modal-close]) {
+    grid-template-columns:2.75rem minmax(0,1fr) 2.75rem !important;
+    gap:.6rem !important;
+    --account-dialog-title-size:clamp(1rem,4cqi,1.55rem);
+  }
+  .search { grid-column:1/-1; grid-row:2; }
+  .listHeader,.list > button { padding-inline:.65rem; gap:.45rem; }
+  .listHeader { flex-wrap:wrap; }
+}
 .frame.frame > footer {
   display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap;
 }

@@ -12,7 +12,7 @@ import RegisterAudienceReport, {AudiencePicker,type SummaryState} from '../Regis
 import {SummaryJumpContext,type SummaryJump} from './SummaryJump';
 import {isSharedSummaryAudience,summaryOptions,type SharedReportSource} from '../../lib/shared-summary-scope';
 import { createPortal } from '../WebsitePortal';
-import LeadActionDialog from '../leads/LeadActionDialog';
+import SummaryDialog from '../SummaryDialog';
 import RegisterHeaderButton from './RegisterHeaderButton';
 import SharedRegisterMessages from './SharedRegisterMessages';
 import type { Audience } from '../../lib/register-paperwork';
@@ -278,12 +278,12 @@ export default function SharedRegisterWorkspace({businessName, assets, messages 
       : summaryPage==='report' && report ? <RegisterAudienceReport onBack={backToPicker} totalAssets={assets.length} ids={visible.map(a => a.id)} {...report}
           onJump={jumpToAsset} initialState={summaryState.current} onStateChange={state=>{summaryState.current=state;}}
           mode={dialog} onClose={close}/>
-      : <LeadActionDialog className={statusStyles.frame} title="Assets" assetTitle={title+' · '+plural(visible.length,'asset')}
+      : <SummaryDialog initialView={summaryState.current} className={statusStyles.frame} title="Assets" assetTitle={title+' · '+plural(visible.length,'asset')}
           closeLabel="Back to summary categories" onClose={backToPicker}>
           {!visible.length ? <p role="status">No shared assets match this selection.</p> :
             <PartnerSummary groups={[{label:'All assets',rows:simpleRows}]} totals={[]}
               targets={new Map(simpleRows.map(row=>[row,{assetId:row.id}]))} initialView={summaryState.current}
               onJump={(item,view)=>{summaryState.current={...view,date:''};jumpToAsset(item);}}/>}
-        </LeadActionDialog>, document.body)}
+        </SummaryDialog>, document.body)}
   </div>;
 }

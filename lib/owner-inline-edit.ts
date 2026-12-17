@@ -40,7 +40,7 @@ export function parseInlineEdit(input: unknown): Edit | null {
   return { field, value: text, expected: expected.trim() };
 }
 
-function checkOriginal(current: unknown, edit: Edit) {
+export function checkOriginal(current: unknown, edit: Edit) {
   const value = String(current ?? '').trim();
   if (value !== edit.expected && !(edit.expected === '' && !savedDetail(value))) {
     throw new InlineEditError('This value has changed. Refresh the register and review it before editing.');
@@ -68,7 +68,8 @@ async function checkFacility(db: PoolClient, owner: string, id: string) {
   if (linked.rowCount) throw new InlineEditError('Open Update asset to edit this linked finance agreement.');
 }
 
-async function savePaperworkField(db: PoolClient, owner: string, actorId: string, id: string,
+/** Call only after authorising the field and locking linked paperwork and the asset. */
+export async function savePaperworkField(db: PoolClient, owner: string, actorId: string, id: string,
     section: 'insurance' | 'finance' | 'license', edit: Edit) {
   const { field, value } = edit;
   if (section === 'finance') await checkFacility(db, owner, id);

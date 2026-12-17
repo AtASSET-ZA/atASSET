@@ -163,7 +163,8 @@ export function AccountingTreatmentField({answers, change}: Omit<Props,'field'>)
 
 const choiceLabel = (value:string) => value==='Needs review' ? 'Ask my accountant' : value;
 
-export function AccountingTreatmentDialog({answers,onSave,onClose,onExitToCard,busy=false,error}: {
+export function AccountingTreatmentDialog({answers,onSave,onClose,onExitToCard,pulseOnOpen,busy=false,error}: {
+  pulseOnOpen?:boolean;
   onExitToCard?: (dirty:boolean)=>void;
   answers:Answers; onSave:(value:string,custom:string)=>void; onClose:()=>void; busy?:boolean; error?:string;
 }) {
@@ -175,7 +176,7 @@ export function AccountingTreatmentDialog({answers,onSave,onClose,onExitToCard,b
   const exit = onExitToCard ? () => onExitToCard(pending !== current || name !== (answers.customTreatment || '')) : onClose;
   const options=treatmentChoices(answers.specialistTreatment,current).map(value=>({value,label:choiceLabel(value),description:descriptions[value]}));
   if (stage==='choice') return <AssetChoiceDialog title="How is this recorded in your books?" subtitle="Choose the treatment used for this asset in your accounts."
-    singleLine wrapDescriptions value={pending} options={options} busy={busy} error={error} pulseOnOpen={Boolean(onExitToCard)} onClose={exit} onBack={onClose}
+    singleLine wrapDescriptions value={pending} options={options} busy={busy} error={error} pulseOnOpen={pulseOnOpen || Boolean(onExitToCard)} onClose={exit} onBack={onClose}
     onSelect={value=>{setPending(value);if(value==='Other')setStage('other');}}
     confirmAction={<button type="button" className={choice.confirmButton} disabled={busy || !pending} onClick={()=>pending==='Other' ? setStage('other') : onSave(pending,'')}>Save choice</button>}/>;
   if (stage==='other') return <AssetChoiceDialog title="Other treatment" subtitle="Select the saved treatment or enter its name as it appears in the books."

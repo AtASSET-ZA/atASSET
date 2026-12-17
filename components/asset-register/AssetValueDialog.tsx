@@ -99,15 +99,16 @@ export default function AssetValueDialog({endpoint,assetTitle,onClose,onSaved,su
  const ownerMoney=(value:unknown)=>value==null?'Not saved':money(pricingVatAmount(Number(value),valueVat));
  const bodyRef=useRef<HTMLDivElement>(null);
  const highlighted=useRef(false);
+ useEffect(()=>{if(bodyRef.current?.parentElement)bodyRef.current.parentElement.scrollTop=0;},[view,replacementReview]);
  useEffect(()=>{
-   if(!fromRegisterCard || highlighted.current || !savedValues || !editingValue) return;
-   const input=bodyRef.current?.querySelector<HTMLInputElement>('#'+inputId);
+   if(!fromRegisterCard || highlighted.current || (!suggest && (!savedValues || !editingValue))) return;
+   const input=bodyRef.current?.querySelector<HTMLInputElement>(suggest ? '#suggested-value-input' : '#'+inputId);
    if(!input) return;
    highlighted.current=true;
    input.focus({preventScroll:true});
+   if(suggest) input.scrollIntoView({block:'nearest'});
    pulseRegisterField(input);
- },[fromRegisterCard,savedValues,editingValue,inputId]);
- useEffect(()=>{if(bodyRef.current?.parentElement)bodyRef.current.parentElement.scrollTop=0;},[view,replacementReview]);
+ },[fromRegisterCard,savedValues,editingValue,inputId,suggest]);
  const suggestedAmount=Number(amount);
  const [requestId,setRequestId]=useState(()=>crypto.randomUUID());
  const refresh=useCallback(async()=>{if(replacementSuggestion){const r=await fetch(replacementSuggestion.readEndpoint,{cache:'no-store'});const d=await r.json();if(!r.ok)throw Error(d.error||'Could not reload this asset.');setCurrent(d.asset.replacementPriceExVat);setManual(d.asset.manual===true);setSharedRevision(d.asset.revision||'');return;}const r=await fetch(initialRequestId?`${endpoint}?valueRequest=${encodeURIComponent(initialRequestId)}`:endpoint,{cache:'no-store'});const d=await r.json();if(!r.ok)throw Error(d.error);if(suggest){setCurrent(d.value);setManual(d.manual===true);setSharedRevision(d.revision||'');}else {setReview(d);if(initialView==='replacement'&&!replacementLoaded.current){setReplacement(String(d.asset.replacementPrice??''));replacementLoaded.current=true;}}},[endpoint,suggest,replacementSuggestion,initialRequestId]);

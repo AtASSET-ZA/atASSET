@@ -436,15 +436,20 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.evaluate(()=>window.renderFacts({serial:true,year:true,usage:true,condition:true,replacement:true,finance:true,insurance:true,license:true,location:true}));
  await page.waitForFunction(()=>document.querySelectorAll('button[aria-label^="Edit "]').length===9);
  await page.screenshot({path:'/tmp/shared-fact-shortcuts.png'});
- for(const [label,field] of [['year','year'],['usage','usage'],['condition','condition']]){
-  await page.click(`button[aria-label="Edit ${label} for Test tractor"]`);
+ for(const field of ['year','usage','condition','serial']){
+  await page.click(`button[aria-label="Edit ${field} for Test tractor"]`);
   await page.waitForFunction(field=>document.activeElement?.closest(`[data-asset-detail-edit-target="${field}"]`),{},field);
+  assert.ok(await page.evaluate(()=>document.activeElement.matches('[data-register-pulse]') &&
+    document.querySelectorAll('[data-register-pulse]').length===1),field+' shortcut pulses only its focused editor');
+  await page.keyboard.press('Tab');
+  assert.equal(await page.$('[data-register-pulse]'),null,'Keyboard input ends the shortcut pulse');
   await page.keyboard.press('Escape');await click('Exit');
  }
- for(const [label,heading] of [['serial','Serial'],['replacement price','Replacement price'],['mapped','Asset location']]){
+ for(const [label,heading] of [['replacement price','Replacement price'],['mapped','Asset location']]){
   await page.click(`button[aria-label="Edit ${label} for Test tractor"]`);
   await page.waitForFunction(heading=>Array.from(document.querySelectorAll('[role=dialog]')).some(dialog=>dialog.getClientRects().length && dialog.textContent.includes(heading)),{},heading);
-  await page.keyboard.press('Escape');if(label==='serial')await click('Exit');
+  await page.waitForFunction(()=>document.activeElement?.closest('[data-register-pulse]'));
+  await page.keyboard.press('Escape');
  }
  for(const [label,section] of [['financed','finance'],['insured','insurance'],['licensed','license']]){
   await page.click(`button[aria-label="Edit ${label} for Test tractor"]`);

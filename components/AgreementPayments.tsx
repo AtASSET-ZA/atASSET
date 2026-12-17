@@ -33,10 +33,12 @@ export function AgreementPayments({data,edits,change,initialBasis='Including VAT
   }
   if (plan.revolving) return null;
   return <div className={ui.agreementPayments}>
+      {showFirstDue && <template data-question="paymentFrequency"/>}
       <AssetChoiceCards label="How often do you pay?" className={`${ui.field} ${ui.fieldBox}`} singleLine subtitle="Choose the payment frequency in your agreement." confirmLabel="Save choice" value={plan.frequency}
         options={frequencyOptions} placeholder={plan.frequency==='Seasonal' ? 'Seasonal (saved)' : undefined}
         onChange={frequency=>change({frequency,due:suggestedFirstDue(plan.start,frequency)})}/>
       {isDated(plan.frequency) ? <>
+        {showFirstDue && plan.frequency==='Other' && <template data-question="paymentFrequencyOther"/>}
         {plan.frequency==='Other' && <label className={`${ui.field} ${ui.fieldBox}`}><span>Payment schedule</span><input maxLength={2000} value={plan.description} onChange={e=>change({description:e.target.value})}/></label>}
         {plan.dated.map((row,i)=><div className={ui.agreementPayments} key={i}>
           <label className={`${ui.field} ${ui.fieldBox}`}><span>Payment date</span><DateInput value={row.day} onValueChange={day=>updateRow(i,{day})}/></label>
@@ -47,6 +49,7 @@ export function AgreementPayments({data,edits,change,initialBasis='Including VAT
       </> : <>
       {showFirstDue && <label className={`${ui.field} ${ui.fieldBox}`}><span>First payment date</span>
         <DateInput aria-label="First payment date" min={plan.start} max={plan.end || agreementEndFromTerm(plan.start,plan.term)} required value={edits.due ?? plan.due} onValueChange={due=>change({due})}/></label>}
+      {showFirstDue && <template data-question="scheduledInstalment"/>}
       <div className={ui.fieldBox}>
         <AssetNetAmountField className={ui.field} inlineVat explainBasis label={frequencyLabel(plan.frequency)+' instalment'} value={plan.instalment}
           basis={basis} onBasisChange={setBasis} onChange={instalment=>change({instalment})}/>

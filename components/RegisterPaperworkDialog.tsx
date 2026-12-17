@@ -8,7 +8,7 @@ import {insuranceChangeIssue} from '../lib/insurance-validation';
 import {liabilityOnly} from '../lib/asset-insurance-cover';
 import SharedPaperworkDialog from './leads/SharedPaperworkDialog';
 import {insuranceReview} from '../lib/paperwork-review';
-import {usePaperworkGuidance} from './usePaperworkGuidance';
+import {usePaperworkGuidance,useSharedPaperworkShortcut} from './usePaperworkGuidance';
 import { Fragment, useEffect, useState, useRef } from 'react';
 import { createPortal } from './WebsitePortal';
 import SharedPaperworkDocuments from './documents/SharedPaperworkDocuments';
@@ -34,6 +34,7 @@ function conflictValue(key:string, answers:Answers) {
   return amount+' '+scheduleVatLabel(answers.vatBasis);
 }
 type Props = {
+  shortcutField?:string;
   asset:{id:string;title:string}; subtitle?:string; section:'insurance'|'finance'|'accounting'; canUploadDocuments?:boolean; canDownload?:boolean;
   onClose:()=>void; onSaved:(asset?:RegisterAsset)=>void; share:{token:string;action:string;field?:string};
 };
@@ -41,7 +42,7 @@ type Props = {
 export default function RegisterPaperworkDialog(props:Props) {
   if (props.section==='finance' || props.section==='accounting') {
     const {asset,share,onClose,onSaved}=props;
-    return <SharedPaperworkDialog title={asset.title} subtitle={props.subtitle} assetId={asset.id}
+    return <SharedPaperworkDialog shortcutField={props.shortcutField} title={asset.title} subtitle={props.subtitle} assetId={asset.id}
       endpoint={'/api/asset-share-links/'+share.token+'/assets/'+asset.id} finance={props.section==='finance' ? share : undefined} accounting={props.section==='accounting' ? share : undefined}
       canUploadDocuments={Boolean(props.canUploadDocuments)} canDownload={Boolean(props.canDownload)}
       onClose={saved=>saved ? onSaved() : onClose()}/>;
@@ -49,7 +50,7 @@ export default function RegisterPaperworkDialog(props:Props) {
   return <InsurancePaperworkDialog {...props} section={props.section}/>;
 }
 
-function InsurancePaperworkDialog({asset,section,onClose,onSaved,share,canUploadDocuments=false,canDownload=false}:Props & {section:'insurance'}) {
+function InsurancePaperworkDialog({shortcutField,asset,section,onClose,onSaved,share,canUploadDocuments=false,canDownload=false}:Props & {section:'insurance'}) {
   const [record,setRecord] = useState<InsuranceRecord | null>(null);
   const initial=useRef<Answers>({});
   const saving=useRef(false);
@@ -181,6 +182,7 @@ function InsurancePaperworkDialog({asset,section,onClose,onSaved,share,canUpload
     .find(key=>editable.has(key) && (!answers[key] || ['Unknown','To confirm'].includes(answers[key])));
   usePaperworkGuidance(editor,share.field || 'Insurance',review || missing ?
     {state:'partial',caption:'',field:missing,...review} : undefined,answers,busy || discard || Boolean(conflicts.length));
+  useSharedPaperworkShortcut(editor,shortcutField,Boolean(record && !busy && !discard && !conflicts.length));
   const dialog=useLeadDialog(exit,busy || discard);
   const title=topic ? taskQuestions[topic.label] || topic.label : 'Insurance paperwork';
   const linked=record?.linkedSchedule && ['insuranceInsurerName','listing','group'].includes(topic?.key || '');
@@ -190,7 +192,7 @@ function InsurancePaperworkDialog({asset,section,onClose,onSaved,share,canUpload
     disabled={busy || Boolean(conflicts.length) || !visibleFields.length} onClick={()=>void save()}>{busy ? 'Saving…' : topic?.key==='insuranceStatus' ? 'Save status' : 'Save'}</button>;
   if(record && topic?.key==='insuranceStatus' && visibleFields.length && !conflicts.length) {
     const choice=QUICK_INSURANCE_STATUS_OPTIONS.find(o=>o.label===answers.insuranceStatus)?.value || '';
-    return <PaperworkCardContext.Provider value><AssetChoiceDialog title="Is this asset insured?" groupLabel="Insurance status" singleLine wrapDescriptions
+    return <PaperworkCardContext.Provider value><AssetChoiceDialog pulseOnOpen={shortcutField==='insuranceStatus'} title="Is this asset insured?" groupLabel="Insurance status" singleLine wrapDescriptions
       options={QUICK_INSURANCE_STATUS_OPTIONS} value={choice} busy={busy} error={error}
       subtitle={initial.current.insuranceStatus==='Insured' && choice!=='yes' ? 'Saving this status clears the current policy and cover details. Your notes and documents stay with the asset.' : ''}
       onSelect={value=>change('insuranceStatus',QUICK_INSURANCE_STATUS_OPTIONS.find(o=>o.value===value)!.label)}
@@ -228,7 +230,8 @@ function InsurancePaperworkDialog({asset,section,onClose,onSaved,share,canUpload
                 {!visibleFields.length && <p>This detail is no longer available to edit.</p>}
                 {visibleFields.filter(field=>field.key!=='assetPremiumPeriod' && field.key!=='vatBasis').map(field =>
                   <Fragment key={field.key}><template data-question={field.key}/><RegisterPaperworkField insurance={{answers:record.answers,change,assetTitle:answers.listing==='Under a group' ? asset.title : undefined,
-                    openCoverTerms:topic?.key==='coverTerms',onCloseTerms:exit,coverTermSave:{
+                    openCoverTerms:topic?.key==='coverTerms',onCloseTerms:exit,
+                    coverShortcut:topic?.key==='coverTerms' ? shortcutField : undefined,coverTermSave:{
                     save:raw=>save({coverTerms:raw}),error,
                   }}} coverProfile={record.answers.coverProfile} pagedChoices key={field.key} field={field} value={record.answers[field.key] ?? ''} onChange={value => change(field.key,value)} /></Fragment>
                 )}

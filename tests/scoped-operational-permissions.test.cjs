@@ -171,3 +171,96 @@ test('cost reports scope rows by asset and withhold other sections from both exp
     assert.equal(JSON.parse(output).hideValues,true);
   }
 });
+
+test('specialist inline edits check live grants, stale values and linked records before writing one field',async()=>{
+  const base='../../../../../../../lib/';
+  let lead,access='active',revoked=false,linked=false,premium=false;
+  const writes=[],activity=[],usage=[],actors=[];
+  const asset={kind:'tractor',equipmentFamilyKey:'tractors',serialNumber:'VIN',specsJson:{registeredOwner:'Owner',engineNumber:'ENG'}};
+  const records={
+    insurance:{insuranceStatus:'Insured',listing:'Individually',insurancePolicyNumber:'POL',insuranceInsurerName:'Insurer'},
+    finance:{financeStatus:'Financed',financeReferenceNumber:'REF',financierName:'Bank'},
+    license:{licenseStatus:'Licensed',licenseRegistrationNumber:'CA 1',titleholder:'Owner'},
+  };
+  const db={query:async(sql,args)=>{
+    if(sql.includes('FROM asset_finance_agreement_assets')) return {rowCount:linked?1:0};
+    if(sql.includes('SELECT kind FROM asset_register_items')) return {rowCount:1,rows:[asset]};
+    if(sql.includes('FROM asset_register_items a')) return {rowCount:revoked?0:1};
+    if(sql.includes('SELECT token,umbrella_id')) return {rowCount:1,rows:[{lead_details:lead.details}]};
+    if(sql.includes('INSERT INTO asset_paperwork_revisions')) return writes.push({section:args[2],record:JSON.parse(args[3]),actor:args[4]});
+    throw Error(sql);
+  }};
+  const mocks={
+    'business-network-api':api,
+    'asset-share-links':{shareLifecycleSql:()=>'true'},
+    'guest-leads':{readLeadPage:async()=>lead},
+    'external-lead-access':{externalLeadAccess:async()=>({access,user:{id:'partner',name:'Partner'}}),ExternalLeadAccessError:Denied},
+    'received-grants':{currentSourceAssets:async()=>['asset']},
+    'asset-register-db':{withAssetInputTransaction:run=>run(db),getAssetRegisterItemById:async()=>asset,
+      prepareAssetRegisterRevaluation:async()=>{},updateSharedAssetDetails:async(_,owner,id,patch)=>writes.push({owner,id,patch})},
+    'asset-history-schema':{setAssetHistoryActor:async(_,actor)=>actors.push(actor)},
+    'shared-asset-activity':{ensureSharedAssetActivity:async()=>{},recordSharedAssetActivity:async(_,record)=>activity.push(record)},
+    'sharing-foundation':{ensureSharingFoundation:async()=>{},recordSharingUsage:async entry=>usage.push(entry)},
+    'register-paperwork-db':{lockLinkedPaperwork:async()=>{},readPaperwork:async(_,id,section)=>({answers:records[section]})},
+    'insurance-schedule-members':{scheduleMembers:async()=>({entryId:linked?'group':null})},
+    'insurance-policy-premiums':{readPolicyPremiums:async()=>new Map(premium?[['policy',100]]:[])},
+    'register-paperwork-live':{applyLivePaperwork:async()=>{}},
+  };
+  const route=load('app/api/asset-share-links/[token]/assets/[assetId]/inline/route.ts',
+    Object.fromEntries(Object.entries(mocks).flatMap(([name,value])=>[[base+name,value],['./'+name,value]])));
+  const save=(field,expected,value='New',assetId='asset')=>route.POST({body:{field,value,expected}},{params:{assetId,token:'token'}});
+  for(const role of ['Insurer','Financier','Accountant','Licence renewal partner']) {
+    lead=leadFor(role,['identity'],['identity']);
+    assert.equal((await save('serialNumber','VIN','New','other')).status,404);
+    assert.equal((await save('serialNumber','old')).status,409);
+    assert.equal((await save('serialNumber','VIN','')).status,400);
+    assert.deepEqual((await save('serialNumber','VIN')).data,{ok:true});
+    assert.deepEqual(writes.at(-1),{owner:'owner',id:'asset',patch:{serialNumber:'New'}});
+    assert.equal((await save('registeredOwner','Owner')).status,role==='Licence renewal partner'?403:200);
+    assert.equal((await save('engineNumber','ENG')).status,role==='Licence renewal partner'?403:200);
+    assert.equal((await save('insurancePolicyNumber','POL')).status,403);
+  }
+  assert.equal(activity.length,10);
+  assert.equal(usage.length,10);
+  assert.ok(activity.every(entry=>entry.actorId==='partner' && Object.keys(entry.after).length===1));
+  assert.ok(actors.every(actor=>actor==='partner'));
+  for(const [role,category,section,field,expected] of [
+    ['Insurer','policy','insurance','insurancePolicyNumber','POL'],
+    ['Insurer','policy','insurance','insuranceInsurerName','Insurer'],
+    ['Financier','agreement','finance','financierName','Bank'],
+    ['Financier','agreement','finance','financeReferenceNumber','REF'],
+    ['Licence renewal partner','registration','license','licenseRegistrationNumber','CA 1'],
+    ['Licence renewal partner','ownership','license','titleholder','Owner'],
+  ]) {
+    lead=leadFor(role,[category],[]);
+    const count=writes.length;
+    assert.equal((await save(field,expected)).status,403);
+    lead=leadFor(role,[category],[category]);
+    access='read-only';
+    assert.equal((await save(field,expected)).status,403);
+    access='active';revoked=true;
+    assert.equal((await save(field,expected)).status,403);
+    revoked=false;
+    assert.equal((await save(field,'stale')).status,409);
+    if (section!=='license') {
+      linked=true;
+      assert.equal((await save(field,expected)).status,409);
+      linked=false;
+    }
+    if (section==='insurance') {
+      premium=true;
+      assert.equal((await save(field,expected)).status,409);
+      premium=false;
+    }
+    assert.equal(writes.length,count);
+    assert.deepEqual((await save(field,expected)).data,{ok:true});
+    assert.deepEqual(writes.at(-1),{section,record:{...records[section],[field]:field==='licenseRegistrationNumber'?'NEW':'New'},actor:'partner'});
+  }
+  records.license.titleholderSameAsOwner='Yes';
+  assert.equal((await save('titleholder','Owner')).status,409);
+  assert.equal((await save('licenseRegistrationNumber','CA 1')).status,403);
+  lead=leadFor('Insurer',['policy','insured'],['insured']);
+  assert.equal((await save('insuranceInsurerName','Insurer')).status,403);
+  lead=leadFor('Dealer',['identity'],['identity']);
+  assert.equal((await save('serialNumber','VIN')).status,403);
+});

@@ -19,12 +19,13 @@ type Props = {
   title:string; subtitle?:string; assetId:string; endpoint:string;
   accounting?:{action:string;field?:string;scope?:string}; finance?:{action:string;field?:string};
   licenceDocumentCount?:number; canUploadDocuments:boolean; canDownload:boolean;
+  shortcutField?:string;
   initialLicenceTopic?:LicenceSection; onLicenceStatus?:(status:string)=>void;
   initialAccountingTopic?:AccountingSection; accountingFlow?:readonly AccountingSection[];
   onDialogChange?:(open:boolean)=>void; onClose:(saved:boolean)=>void;
 };
 
-export default function SharedPaperworkDialog({claims,title,assetId,endpoint,finance,accounting,initialLicenceTopic,onLicenceStatus,initialAccountingTopic,accountingFlow,licenceDocumentCount=0,canUploadDocuments,canDownload,onDialogChange,onClose}:Props) {
+export default function SharedPaperworkDialog({shortcutField,claims,title,assetId,endpoint,finance,accounting,initialLicenceTopic,onLicenceStatus,initialAccountingTopic,accountingFlow,licenceDocumentCount=0,canUploadDocuments,canDownload,onDialogChange,onClose}:Props) {
   const router=useRouter();
   const history=useClaimHistory(undefined,claims ? endpoint+'/claims' : undefined);
   const exit = useRef<(()=>void)|null>(null);
@@ -64,7 +65,7 @@ export default function SharedPaperworkDialog({claims,title,assetId,endpoint,fin
         <form className={`${styles.modalForm} ${styles.manualAssetForm} ${styles.manualStepForm}`} onSubmit={e=>e.preventDefault()}>
           <PaperworkHeaderContext.Provider value={header}>
           {claims ? <PaperworkPanel section="insurance"><InsuranceClaims source={history} footerHost={footer} closeRef={exit}
-            back={()=>onClose(false)} insurer={claims.insurer} policy={claims.policy}/></PaperworkPanel> : <SharedPaperworkFields section={section} sharedRecord={{finance,accounting,endpoint:endpoint+'/role-paperwork?action='+encodeURIComponent(accounting?.action ?? finance?.action ?? 'licence'),
+            back={()=>onClose(false)} insurer={claims.insurer} policy={claims.policy}/></PaperworkPanel> : <SharedPaperworkFields shortcutField={shortcutField} section={section} sharedRecord={{finance,accounting,endpoint:endpoint+'/role-paperwork?action='+encodeURIComponent(accounting?.action ?? finance?.action ?? 'licence'),
             setSaving:setBusy,returnToPaperwork:()=>onClose(saved.current),onPersisted:()=>{saved.current=true;if(accounting?.action==='accountingPaperwork')router.refresh();}}}
             accountingOverview={accounting?.action==='accountingPaperwork' ? {documents:documentCount,queuedDocuments:0} : undefined}
             initialLicenceTopic={initialLicenceTopic} onLicenceStatus={onLicenceStatus}

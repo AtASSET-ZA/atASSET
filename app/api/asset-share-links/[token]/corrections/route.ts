@@ -29,7 +29,7 @@ export async function POST(request: NextRequest, { params }: {
         if (!asset?.assetId) return businessJson({ error: 'Choose a currently shared asset.' }, 400);
         await limitBusinessAction(`external-correction:${user.id}`, 30);
         const profile = await getAccountProfile(user);
-        const correction = await createOrUpdateDealerAssetCorrection({ dealerUserId: user.id, dealerName: profile.businessName || user.name, actorName: user.name, sourceType: 'external', sourceId: `${params.token}:${asset.assetId}`, field, licenceScope, previousSerial:licenceSerial ? body.previousSerial as string : undefined, confirmed:body.confirmed===true,revision:typeof body.revision==='string'?body.revision:undefined,reason: typeof body.reason==='string'?body.reason.trim().slice(0,1500):undefined, value: body.value });
+        const correction = await createOrUpdateDealerAssetCorrection({ dealerUserId: user.id, dealerName: profile.businessName || user.name, actorName: user.name, sourceType: 'external', sourceId: `${params.token}:${asset.assetId}`, field, licenceScope, previousSerial:field==='serialNumber' && typeof body.previousSerial==='string' ? body.previousSerial : undefined, confirmed:body.confirmed===true,revision:typeof body.revision==='string'?body.revision:undefined,reason: typeof body.reason==='string'?body.reason.trim().slice(0,1500):undefined, value: body.value });
         if (licenceScope || lead.details?.permissionSelection) {
             return businessJson({ correction:{
                 id:correction.id, status:correction.status,

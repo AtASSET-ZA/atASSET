@@ -267,6 +267,10 @@ export default function SharedAssetCards({
     const canManage=viewingDealer ? !!(dealerFiles || (!permissionSelection && enquiry?.permissions.reports) || enquiry?.permissions.maintenanceReports ||
       enquiry?.permissions.loggedProblems || enquiry?.permissions.costOfOwnership || enquiry?.permissions.viewParts) : (!accounting && !licensing && !finance && !insurance) || assetActions.length>0;
     const canEdit=Boolean(shareToken && item.assetId && !roleAccess?.readOnly);
+    const inlineTarget=canEdit && roleAccess && !dealer && !guestReturnTo ? {
+      endpoint:`/api/asset-share-links/${shareToken}/assets/${item.assetId}/inline`,
+      assetTitle:item.title, onSaved:()=>router.refresh(),
+    } : undefined;
     const canUploadPhotos = canEdit && canUpdate(permissionSelection,'photos') && assetActions.includes('addPhotos');
     const showValues=Boolean(insurance && visible('valuation')) || visible(finance ? 'collateral' : insurance ? 'insured' : 'values');
     const assetViewAvailable=dealer || !!insurance || !!accounting || Boolean(audienceCard?.finance && hasSharedAssetView(audienceCard.facts,
@@ -277,7 +281,7 @@ export default function SharedAssetCards({
     const editFact=(editor:FactEditor,button:HTMLButtonElement)=>{trigger.current=button;void openManage(index,editor);};
     const editBooks=accounting && !assetMode && canEdit && canUpdate(permissionSelection,'books') && Object.hasOwn(accounting.row,'Carrying amount') &&
       (assetActions.includes('books') || assetActions.includes('bookFigures'))
-      ? (button:HTMLButtonElement)=>editFact({action:'accountingPaperwork',accountingTopic:'Value in your accounts'},button) : undefined;
+      ? (button:HTMLButtonElement)=>editFact({action:'accountingPaperwork',accountingTopic:'Value in your accounts',paperworkKey:'carrying'},button) : undefined;
     const bookReminder=accounting?.bookReminder;
     const isOpen = opened === index;
     const audienceFacts = (section?:FinanceFactSection) => {
@@ -286,9 +290,9 @@ export default function SharedAssetCards({
         ? (label:string,value:string|number)=>sharedFactEditor(roleAccess.audience,label,audienceCard.actions ?? roleAccess.actions,value,permissionSelection)
         : undefined;
       const onEdit = editFact;
-      if (insurance && !section) return <InsuranceAssetFacts permissionSelection={permissionSelection} model={insurance} included={included} values={Object.fromEntries(audienceCard.facts)} editorFor={editorFor} onEdit={onEdit}/>;
-      return section ? <FinanceAssetFacts showMakeModel={!!accounting} amounts={audienceCard.finance?.amounts ?? {}} included={included} identity={audienceCard.identity ?? audienceCard.finance?.identity} facts={finance ? audienceCard.facts : audienceCard.facts.filter(([key])=>['Serial / VIN','Registration','Engine number','Year','Usage','Condition'].includes(key))} section={section} editorFor={editorFor} onEdit={onEdit}/>
-        : <LicenceAssetFacts editing={managed!==null} facts={audienceCard.facts} licence={roleAccess.audience==='Licence renewal partner'} editorFor={editorFor} onEdit={onEdit}/>;
+      if (insurance && !section) return <InsuranceAssetFacts inlineTarget={inlineTarget} permissionSelection={permissionSelection} model={insurance} included={included} values={Object.fromEntries(audienceCard.facts)} editorFor={editorFor} onEdit={onEdit}/>;
+      return section ? <FinanceAssetFacts inlineTarget={inlineTarget} showMakeModel={!!accounting} amounts={audienceCard.finance?.amounts ?? {}} included={included} identity={audienceCard.identity ?? audienceCard.finance?.identity} facts={finance ? audienceCard.facts : audienceCard.facts.filter(([key])=>['Serial / VIN','Registration','Engine number','Year','Usage','Condition'].includes(key))} section={section} editorFor={editorFor} onEdit={onEdit}/>
+        : <LicenceAssetFacts inlineTarget={inlineTarget} editing={managed!==null} facts={audienceCard.facts} licence={roleAccess.audience==='Licence renewal partner'} editorFor={editorFor} onEdit={onEdit}/>;
     };
     const gap = finance ? audienceCard.gap : undefined;
     const gapEditor = gap && shareToken && item.assetId && !roleAccess?.readOnly
@@ -444,7 +448,7 @@ export default function SharedAssetCards({
               singlePanel={licensing}
               assetView={dealer ? generalFacts : (finance || insurance || accounting || assetMode) && audienceFacts("asset")}
               detailsLabel={licensing || assetViewAvailable ? specialist+" details" : undefined}
-              details={accounting ? <AccountantAssetFacts permissionSelection={permissionSelection} row={accounting.row} actions={canEdit ? assetActions : []} onEdit={editFact}/> : audienceCard && roleAccess ? audienceFacts(finance ? "finance" : undefined) : <>
+              details={accounting ? <AccountantAssetFacts inlineTarget={inlineTarget} permissionSelection={permissionSelection} row={accounting.row} actions={canEdit ? assetActions : []} onEdit={editFact}/> : audienceCard && roleAccess ? audienceFacts(finance ? "finance" : undefined) : <>
                 {enquiry && item.assetId && (enquiry.permissions.loggedProblems || ownerAccess || (permissionSelection && enquiry.permissions.maintenanceReports)) && ['owner','active','read-only'].includes(enquiry.access) && <SharedProblems endpoint={`/api/asset-share-links/${enquiry.token}/assets/${item.assetId}/problems`} assetTitle={item.title} notesOnly canWrite={ownerAccess || (['active','owner'].includes(enquiry.access) && Boolean(enquiry.permissions.loggedProblems) && !roleAccess?.readOnly)}/>}
 
 
@@ -485,7 +489,7 @@ export default function SharedAssetCards({
     <>
 
       {creditError&&<CreditNotice message={creditError} onClose={()=>setCreditError('')}/>}
-      {valueAsset&&enquiry&&createPortal(<SharedAssetValueDialog endpoint={`/api/asset-share-links/${enquiry.token}/assets/${valueAsset.id}`} assetTitle={valueAsset.title} field="current" onClose={()=>setValueAsset(null)} onSaved={()=>router.refresh()}/>,document.body)}
+      {valueAsset&&enquiry&&createPortal(<SharedAssetValueDialog fromRegisterCard endpoint={`/api/asset-share-links/${enquiry.token}/assets/${valueAsset.id}`} assetTitle={valueAsset.title} field="current" onClose={()=>setValueAsset(null)} onSaved={()=>router.refresh()}/>,document.body)}
       {member ? rows.map(row=>row.card) : <main className={`${assetStyles.page} ${leadStyles.leadsPage} ${leadStyles.dealerOwnerParity} ${leadStyles.dealerDesktopLeads} ${styles.page}`}>
       <section className={`${assetStyles.shell} ${workspaceStyles.shell}`}>
       {!share ? (

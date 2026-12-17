@@ -25,6 +25,14 @@ const root=path.resolve(__dirname,'..');
   window.fixtureRoot.render(React.createElement(require('components/asset-register/AssetExternalShare').default,{shareName:'Farm tractors',assets:window.assets,reportFiles:[{id:'group-report',kind:'report',label:'Fleet report',description:'Group report',fileName:'fleet-report.pdf',url:'https://photo.test/fleet.pdf'}],onAddAim4priceReport:()=>{},onRemoveAim4priceReport:()=>{}}));
  });
  const click=async text=>{await page.waitForFunction(text=>[...document.querySelectorAll('button')].some(b=>(b.textContent.trim()===text||b.querySelector('strong')?.textContent===text)&&!b.disabled),{},text);await page.evaluate(text=>[...document.querySelectorAll('button')].find(b=>b.textContent.trim()===text||b.querySelector('strong')?.textContent===text).click(),text);};
+ async function assertShortcut(selector) {
+   await page.waitForSelector(selector+':focus[data-register-pulse]',{visible:true,timeout:5000});
+   assert.ok(await page.$eval(selector,el=>{
+     const rect=el.getBoundingClientRect();
+     return el.getAnimations().some(a=>a.effect.getComputedTiming().endTime===6000)
+       && rect.bottom>0 && rect.top<innerHeight && document.querySelectorAll('[data-register-pulse]').length===1;
+   }),'The clicked detail alone receives the six-second pulse: '+selector);
+ }
  await page.waitForSelector('textarea');await page.$eval('textarea',e=>{e.focus();e.setSelectionRange(e.value.length,e.value.length);});await page.keyboard.type('\nPlease quote for these tractors.');
  await page.click('input[type="checkbox"]');await page.waitForFunction(()=>!document.body.textContent.includes('Preparing attachments')&&document.body.textContent.includes('3 photos'));
  assert((await page.$eval('textarea',e=>e.value)).endsWith('Please quote for these tractors.'),'Attachment selection preserves edits');
@@ -614,6 +622,8 @@ const root=path.resolve(__dirname,'..');
        if(options?.method==='DELETE') window.licencePhotos=window.licencePhotos.filter(photo=>photo.id!==path.searchParams.get('id'));
        return Response.json({photos:window.licencePhotos});
      }
+     if(path.pathname.endsWith('/role-paperwork') && path.searchParams.get('action')==='licence')
+       return Response.json({version:'1',answers:{licenseStatus:'Licensed',licenseRegistrationNumber:'CAW 001'}});
      if(!path.pathname.endsWith('/identity')) return original(url,options);
      const scope=path.searchParams.get('scope');
      if(options?.method==='PATCH') window.savedIdentity=JSON.parse(options.body);
@@ -687,11 +697,17 @@ const root=path.resolve(__dirname,'..');
  assert.deepEqual(await page.$$eval('#asset-tractor [data-guidance]',nodes=>nodes.map(n=>n.getAttribute('aria-label'))),['Edit Disc expiry: Not recorded']);
  assert.equal(await page.$eval(expiryHint,el=>getComputedStyle(el).animationDuration),'2s');
  assert.ok(await page.$('#asset-tractor button[aria-label="Edit Required type: Code 10"]'));
+ await page.click(expiryHint);
+ await assertShortcut('[data-question="licenseRenewalDate"] + * input:not([type=hidden])');
+ assert.ok(await page.$$eval('[role=dialog] [data-guidance]',els=>els.every(el=>!el.getAnimations().length)),
+   'Pending fields do not compete with the chosen expiry field');
+ await page.keyboard.press('Escape');
+ await page.waitForSelector('[role=dialog]',{hidden:true});
  const modelShortcut='#asset-tractor button[aria-label="Edit Model: 5075E"]';
  await page.waitForSelector(modelShortcut);
  await page.focus(modelShortcut);
  await page.keyboard.press('Enter');
- await page.waitForFunction(()=>document.activeElement?.name==='model');
+ await assertShortcut('[role=dialog] input[name=model]');
  assert.equal(await page.$('#asset-tractor [data-guidance]'),null,'Hide expiry guidance while editing');
  assert.equal(await page.$$eval('[role="dialog"]',nodes=>nodes.filter(n=>n.getClientRects().length).length),1);
  assert.deepEqual(await page.$$eval('[role="dialog"] input',nodes=>nodes.map(n=>n.name)),['title','serialNumber','brand','model','engineNumber']);
@@ -703,7 +719,7 @@ const root=path.resolve(__dirname,'..');
  await page.click('#asset-tractor button[aria-label^="Edit Year"]');
  const directYear='[role="dialog"] [data-asset-detail-edit-target="year"] input';
  await page.waitForSelector(directYear,{visible:true});
- assert.equal(await page.$eval(directYear,input=>input===document.activeElement),true);
+ await assertShortcut(directYear);
  assert.equal(await page.$$eval('[role="dialog"] form input',inputs=>inputs.length),1);
  assert.equal(await page.$eval('[role="dialog"]',d=>/usage|condition|valuation|price|machine hours/i.test(d.innerText)),false);
  await page.click(directYear,{clickCount:3});await page.keyboard.type('1799');
@@ -1110,6 +1126,16 @@ const root=path.resolve(__dirname,'..');
  await page.click(policyCard+' details details:nth-child(2) summary');
  assert.match(await policyText(),/R 1 400 000/);
  assert.match(await policyText(),/R 831 600/);
+ await page.click(policyCard+' button[aria-label="Edit VAT basis"]');
+ await assertShortcut('[data-question="scheduledAmount"] + * button[role=switch]');
+ await page.keyboard.press('Escape');
+ await page.waitForSelector('[role=dialog]',{hidden:true});
+ await page.click(policyCard+' button[aria-label="Edit Policy number"]');
+ await assertShortcut('[data-question="insurancePolicyNumber"] + * input');
+ await page.keyboard.press('ArrowRight');
+ assert.equal(await page.$('[data-register-pulse]'),null,'Interaction stops the shortcut pulse');
+ await page.keyboard.press('Escape');
+ await page.waitForSelector('[role=dialog]',{hidden:true});
  await page.click(policyCard+' button[aria-label="Manage 2022 John Deere 6135B"]');
  await page.waitForSelector('[data-manage-actions]');
  const menuLabels=await page.$$eval('[data-manage-actions] button strong',nodes=>nodes.map(n=>n.textContent));
@@ -1414,13 +1440,6 @@ const root=path.resolve(__dirname,'..');
  assert.equal(detailLayout.caption,'Excl. VAT');
  assert.ok(detailLayout.under);
  assert.doesNotMatch(await expandedText(),/Settlement quote expiry/);
- await click('Manage');
- await page.waitForSelector(licenceGrid);
- assert.deepEqual(await page.$$eval(licenceGrid+' button strong',els=>els.map(e=>e.textContent).sort()),
-   ['Agreement details','Agreement terms','Documents','Finance status','Notes','Outstanding balance','Photos','Record settlement','Reports','Security','Update asset']);
- assert.deepEqual(await page.$$eval(licenceGrid+' button strong',els=>els.map(e=>e.textContent)),
-   ['Update asset','Photos','Reports','Finance status','Agreement details','Agreement terms','Outstanding balance','Record settlement','Security','Notes','Documents']);
- assert.equal(await page.$$eval(licenceGrid+' button small',els=>els.filter(e=>e.textContent).length),11);
  await page.evaluate(()=>{
    const originalFetch=window.fetch;
    window.fetch=async(url,options)=>{
@@ -1439,7 +1458,8 @@ const root=path.resolve(__dirname,'..');
      }
      if (String(url).endsWith('/role-paperwork?action=agreementTerms')) {
        const answers={financeStatus:'Financed',sharedFacility:'No',financeOriginalAmountExVat:'12000',financeInterestRatePercent:'0',
-         financeTermMonths:'12',agreementStart:'2026-01-01',agreementEnd:'2027-01-01',financeBalloonPaymentExVat:'0'};
+         financeTermMonths:'12',agreementStart:'2026-01-01',agreementEnd:'2027-01-01',financeBalloonPaymentExVat:'0',
+         paymentFrequency:'Monthly',financeMonthlyPaymentExVat:'1000',nextPayment:'2026-12-19'};
        return Response.json({version:'1',answers,allowedFields:Object.keys(answers),repayments:await (await window.fetch('/assets/a1/repayments')).json()});
      }
      if (String(url).endsWith('/role-paperwork?action=agreementDetails') && options?.method==='PUT') window.savedCover=JSON.parse(options.body);
@@ -1450,6 +1470,23 @@ const root=path.resolve(__dirname,'..');
      return originalFetch(url,options);
    };
  });
+ for(const [label,selector] of [
+   ['next payment due','[data-question="nextPayment"] + * input:not([type=hidden])'],
+   ['payment frequency','[data-question="paymentFrequency"] + * button'],
+   ['monthly instalment','[data-question="scheduledInstalment"] + * input:not([type=hidden])'],
+ ]){
+   await page.click(financePanel+' button[aria-label="Edit '+label+'"]');
+   await assertShortcut(selector);
+   await page.keyboard.press('Escape');
+   await page.waitForSelector('[role=dialog]',{hidden:true});
+ }
+ await click('Manage');
+ await page.waitForSelector(licenceGrid);
+ assert.deepEqual(await page.$$eval(licenceGrid+' button strong',els=>els.map(e=>e.textContent).sort()),
+   ['Agreement details','Agreement terms','Documents','Finance status','Notes','Outstanding balance','Photos','Record settlement','Reports','Security','Update asset']);
+ assert.deepEqual(await page.$$eval(licenceGrid+' button strong',els=>els.map(e=>e.textContent)),
+   ['Update asset','Photos','Reports','Finance status','Agreement details','Agreement terms','Outstanding balance','Record settlement','Security','Notes','Documents']);
+ assert.equal(await page.$$eval(licenceGrid+' button small',els=>els.filter(e=>e.textContent).length),11);
  await click('Update asset');
  await page.waitForSelector('[role=dialog] input[name=serialNumber]');
  assert.equal(await page.$eval('[role=dialog] input[name=engineNumber]',el=>el.value),'EN002');
@@ -1777,6 +1814,7 @@ const root=path.resolve(__dirname,'..');
    await click('Edit acquisition date');
    const purchase='[role=dialog] fieldset[aria-label="Acquisition details"]';
    await page.waitForSelector(purchase+' input');
+   await assertShortcut(purchase+' [data-question="acquisitionDate"] + * input:not([type=hidden])');
    const dateInput=purchase+' input[placeholder="DD/MM/YYYY"]';
    await page.click(dateInput,{clickCount:3});
    await page.type(dateInput,'01/01/2023');
@@ -1788,6 +1826,7 @@ const root=path.resolve(__dirname,'..');
    assert.doesNotMatch(await body('jd'),/Review dates/);
    await page.click('button[aria-label="Add reference"]');
    await page.waitForSelector(purchase+' input');
+   await assertShortcut(purchase+' [data-question="reference"] + * input');
    await page.type(purchase+' label:last-child input','INV-42');
    await page.waitForSelector('[data-paperwork-save]:enabled');
    await page.click('[data-paperwork-save]');
@@ -1835,6 +1874,7 @@ const root=path.resolve(__dirname,'..');
    await selectView('Accounting view','Parts stock');
    await page.click(card('stock')+' button[aria-label="Add net book value"]');
    await page.waitForSelector('[role=dialog] fieldset[aria-label="Value in your accounts"]');
+   await assertShortcut('[data-question="carrying"] + * input:not([type=hidden])');
    assert.match(await page.$eval('[role=dialog]',el=>el.innerText),/Copy the reporting date and net book value/);
    assert.match(await page.$eval('[role=dialog] fieldset',el=>el.innerText),/Reporting date[\s\S]*Net book value[\s\S]*Carrying amount on the reporting date/i);
    await page.waitForSelector('[data-paperwork-save]:enabled');
@@ -1904,5 +1944,6 @@ const root=path.resolve(__dirname,'..');
  await page.click('[data-tone="license_renewal"]');
  await page.waitForSelector('button[aria-label="View only"]');
  console.log('PASS short mobile recipient menu and last action');
+ await require('./assert-shared-inline.cjs')(page);
  }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

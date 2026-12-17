@@ -1385,7 +1385,8 @@ test('net book value labels retain report keys and shared editing grants',()=>{
   assert.equal(row['Book figure date'],'2026-11-30');
   assert.equal(row['Net book value'],undefined);
   for (const label of ['Net book value','Net book value VAT basis','Reporting date','Carrying amount','Carrying amount VAT basis','Book figure date']) {
-    assert.deepEqual(sharedFactEditor('Accountant',label,['bookFigures'],'0'),{action:'bookFigures'});
+    const paperworkKey=label.includes('VAT') ? 'carryingVat' : label.includes('date') ? 'bookDate' : 'carrying';
+    assert.deepEqual(sharedFactEditor('Accountant',label,['bookFigures'],'0'),{action:'bookFigures',paperworkKey});
     assert.equal(sharedFactEditor('Accountant',label,[],'0'),undefined);
   }
 });

@@ -1,6 +1,6 @@
 'use client';
 
-import {useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent} from 'react';
+import {useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type MouseEvent} from 'react';
 import register from '../../app/asset-register/page.module.css';
 import AssetDetailIcon from './AssetDetailIcon';
 import card from './AssetCardDetails.module.css';
@@ -11,7 +11,9 @@ type OwnerDetailRowProps = {
   icon: string;
   value: string;
   assetTitle: string;
-  returnAction: string;
+  returnAction?: string;
+  buttonClassName?: string;
+  children?: ReactNode;
   ariaLabel?: string;
   onOpen: (trigger: HTMLButtonElement) => void;
   inline?: {
@@ -24,7 +26,7 @@ type OwnerDetailRowProps = {
 const doubleClickMs = 320;
 
 export function OwnerDetailRow({
-  label, icon, value, assetTitle, returnAction, ariaLabel, onOpen, inline,
+  label, icon, value, assetTitle, returnAction, buttonClassName, children, ariaLabel, onOpen, inline,
 }: OwnerDetailRowProps) {
   const button = useRef<HTMLButtonElement>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -165,7 +167,7 @@ export function OwnerDetailRow({
   }
 
   return (
-    <button type="button" ref={button} className={`${register.assetDetailRow} ${register.assetDetailRowButton} ${styles.row}`}
+    <button type="button" ref={button} className={`${register.assetDetailRow} ${register.assetDetailRowButton} ${styles.row} ${buttonClassName ?? ''}`}
       data-asset-return-action={returnAction} aria-haspopup="dialog"
       data-tooltip={inline ? 'Double-click to edit' : 'Click to update'}
       aria-label={ariaLabel ?? `Edit ${field} for ${assetTitle}. Current value: ${value}`}
@@ -181,8 +183,7 @@ export function OwnerDetailRow({
           cancelOpen.current();
         }
       }}>
-      {caption}
-      <strong>{value}</strong>
+      {children ?? <>{caption}<strong>{value}</strong></>}
     </button>
   );
 }

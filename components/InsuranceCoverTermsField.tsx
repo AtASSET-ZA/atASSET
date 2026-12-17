@@ -1,6 +1,7 @@
 'use client';
 import PaperworkDiscardDialog from './PaperworkDiscardDialog';
-import {useId,useRef,useState, type ReactNode} from 'react';
+import {useEffect,useId,useRef,useState, type ReactNode} from 'react';
+import {pulseRegisterField} from './asset-register/RegisterFieldPulse';
 import type {Answers} from '../lib/register-paperwork';
 import {agriculturalMotor,liabilityOnly} from '../lib/asset-insurance-cover';
 import {termCopy} from './insurance-paperwork-copy';
@@ -115,16 +116,29 @@ function OptionalCoverField({action,value,children}:{action:string;value?:string
   </div>;
 }
 
-export default function InsuranceCoverTermsField({covers,value,onChange,allowGroup,policy,openOnMount,onExit,coverTermSave}:{
+export default function InsuranceCoverTermsField({covers,value,onChange,allowGroup,policy,openOnMount,shortcut,onExit,coverTermSave}:{
   covers:string; value:string; onChange:(value:string)=>void; allowGroup:boolean; policy:Answers;
-  openOnMount?:boolean; onExit?:()=>void; coverTermSave?:CoverTermSaveControls;
+  openOnMount?:boolean; shortcut?:string; onExit?:()=>void; coverTermSave?:CoverTermSaveControls;
 }) {
   const formId=useId();
   const names=covers.split('\n').filter(Boolean);
   const singleCover=names.length===1 ? names[0] : '';
   const terms=coverTerms(value);
-  const [view,setView]=useState<'closed'|'choose'|'edit'>(openOnMount ? (singleCover ? 'edit' : 'choose') : 'closed');
-  const [draft,setDraft]=useState<CoverTerm>(()=>terms.find(t=>t.cover===singleCover) || {cover:singleCover});
+  // Only a cover that still belongs to this recipient's live record can be opened directly.
+  const requested=shortcut?.startsWith('Cover terms · ') ? shortcut.slice('Cover terms · '.length) : '';
+  const entry=requested ? names.find(name=>name===requested) || '' : singleCover;
+  const [view,setView]=useState<'closed'|'choose'|'edit'>(openOnMount ? (entry ? 'edit' : 'choose') : 'closed');
+  const [draft,setDraft]=useState<CoverTerm>(()=>terms.find(t=>t.cover===entry) || {cover:entry});
+  useEffect(()=>{
+    if (!shortcut || !entry) return;
+    const frame=requestAnimationFrame(()=>{
+      const target=document.getElementById(formId)?.querySelector<HTMLElement>('details[open] button:enabled,details:not([open]) summary');
+      target?.focus({preventScroll:true});
+      target?.scrollIntoView({block:'nearest'});
+      pulseRegisterField(target);
+    });
+    return ()=>cancelAnimationFrame(frame);
+  },[shortcut,entry,formId]);
   const [error,setError]=useState('');
   const [confirmDiscard,setConfirmDiscard]=useState(false);
   const savingRef=useRef(false);
@@ -204,7 +218,7 @@ export default function InsuranceCoverTermsField({covers,value,onChange,allowGro
     {!openOnMount && <button type="button" className={controls.secondaryButton} onClick={()=>singleCover ? editCover(singleCover) : setView('choose')}>
       {singleCover ? 'Edit '+singleCover+' terms' : 'Choose cover'}
     </button>}
-    {view==='choose' && <AssetChoiceDialog title="Cover terms" subtitle="Choose a confirmed cover to record its limits, wording or dates." singleLine wrapDescriptions value="" options={names.map(name=>({value:name,label:name,description:terms.find(t=>t.cover===name)?.basis || (terms.some(t=>t.cover===name) ? 'Review recorded terms' : 'Add terms from the schedule')}))}
+    {view==='choose' && <AssetChoiceDialog pulseOnOpen={!!shortcut} title="Cover terms" subtitle="Choose a confirmed cover to record its limits, wording or dates." singleLine wrapDescriptions value="" options={names.map(name=>({value:name,label:name,description:terms.find(t=>t.cover===name)?.basis || (terms.some(t=>t.cover===name) ? 'Review recorded terms' : 'Add terms from the schedule')}))}
       onSelect={editCover} onClose={close} onBack={close}/>}
     {view==='edit' && createPortal(<LeadActionDialog className={cards.categoryDialog+' '+editor.dialog}
       title={draft.cover+' terms'} assetTitle="Use the terms on your policy schedule."

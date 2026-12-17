@@ -33,7 +33,7 @@ import InsuranceGroupedAssets, {insuranceSelectionIds} from './InsuranceGroupedA
 import {insuranceTile,type InsuranceOverviewContext,type InsuranceSection} from './insurance-paperwork-overview';
 import {completionHint, paperworkPlaceholder} from './paperwork-input-copy';
 import {draftGuidance} from './paperworkDraftGuidance';
-import {usePaperworkGuidance} from './usePaperworkGuidance';
+import {usePaperworkGuidance,useSharedPaperworkShortcut} from './usePaperworkGuidance';
 import {sharedFinanceSummary} from '../lib/finance-guidance';
 import type {SectionSummary} from './PaperworkSectionOverview';
 import FinancePaperworkOverview, {financeSectionSummary, type FinanceOverviewContext, type FinanceSection} from './FinancePaperworkOverview';
@@ -109,6 +109,7 @@ export const PAPERWORK_LABELS: Record<PaperworkSection, string> = { accounting: 
 
 type Props = {
   initialDestination?: OwnerViewDestination;
+  shortcutField?: string;
   onExitToCard?: () => void;
   assetStatusDraft: AssetStatusDraft;
   assetStatusEditView: PaperworkSection | 'hub';
@@ -222,7 +223,7 @@ function FinanceOption({title, caption, checked, onChange}: {
   </label>;
 }
 
-type EditorControls = Pick<Props,'documentControls'|'accountingOverview'|'licenceOverview'|'isSavingAssetStatus'|'footerHost'|'exitRef'|'onReturn'> & {initialLicenceTopic?:LicenceSection; onLicenceStatus?:(status:string)=>void; accountingFlow?:readonly AccountingSection[]; initialAccountingTopic?:AccountingSection};
+type EditorControls = Pick<Props,'shortcutField'|'documentControls'|'accountingOverview'|'licenceOverview'|'isSavingAssetStatus'|'footerHost'|'exitRef'|'onReturn'> & {initialLicenceTopic?:LicenceSection; onLicenceStatus?:(status:string)=>void; accountingFlow?:readonly AccountingSection[]; initialAccountingTopic?:AccountingSection};
 type SharedPaperworkRecord = Pick<NonNullable<Props['ownerPaperwork']>, 'returnToPaperwork'|'setSaving'> & {
   endpoint:string; onPersisted:()=>void; accounting?:{action:string;field?:string;scope?:string}; finance?:{action:string; field?:string};
 };
@@ -237,6 +238,7 @@ function PaperworkEditor(props: EditorProps) {
   const {section} = props;
   const form = 'form' in props ? props.form : undefined;
   const sharedRecord = 'sharedRecord' in props ? props.sharedRecord : undefined;
+  const shortcutField = 'form' in props ? props.form.shortcutField : props.shortcutField;
   const {documentControls, isSavingAssetStatus, footerHost, onReturn, exitRef} = 'form' in props ? props.form : props;
   const draft = form?.assetStatusDraft;
   const {bulkFinanceControl, facilityTerms, facilityReady} = form ?? {};
@@ -1219,6 +1221,7 @@ function PaperworkEditor(props: EditorProps) {
   const detail=basicDraft ? draftGuidance(section,draft) : currentDetail();
   const overlay=Boolean(discardDestination || chooseTreatment || statusSelection!==undefined || confirmEvent || settlementOpen);
   usePaperworkGuidance(editor,basicDraft ? section : singleTopic ?? openTopic,detail,{financeType:draft?.financeType || '',...record.answers},sectionBlocked || overlay);
+  useSharedPaperworkShortcut(editor,shortcutField,!atOverview && !sectionBlocked && !overlay);
   // The three status links on the standard Asset card open the section overview.
   useEffect(()=>{
     if (!returnToCard || ownerEntry || ownerOpened.current || !atOverview || sectionBlocked || overlay) return;
@@ -1318,7 +1321,7 @@ function PaperworkEditor(props: EditorProps) {
         setDiscardDestination(null);
         discardDestination();
       }}/>}
-      {accountingBoard && chooseTreatment && <AccountingTreatmentDialog onExitToCard={entryField ? exitToCard : undefined} answers={record.saved} busy={sectionBlocked} error={record.error}
+      {accountingBoard && chooseTreatment && <AccountingTreatmentDialog pulseOnOpen={shortcutField==='treatment'} onExitToCard={entryField ? exitToCard : undefined} answers={record.saved} busy={sectionBlocked} error={record.error}
         onClose={()=>{record.discardChange('treatment');record.discardChange('customTreatment');returnToOverview();}}
         onSave={(value,custom)=>{
           if (record.saved.treatment===value && (record.saved.customTreatment || '')===custom && !record.dirty) {
@@ -1331,7 +1334,7 @@ function PaperworkEditor(props: EditorProps) {
         subtitle={licenceBoard ? (clearsLicenceDetails ? 'Saving this status clears details specific to the previous status. Your registration number, notes and documents stay with the asset.' : 'Choose the current status from the asset’s licensing records.') : insuranceStatus === 'Insured' && statusSelection !== 'yes' ?
           'Saving this status clears the current policy and cover details. Your notes and documents stay with the asset.' : ''}
         singleLine wrapDescriptions options={licenceBoard ? licenceStatusOptions : QUICK_INSURANCE_STATUS_OPTIONS} value={statusSelection} busy={sectionBlocked}
-        pulseOnOpen={!!entryField} onSelect={setStatusSelection} onBack={cancelStatusChoice} onClose={closeChoice ?? cancelStatusChoice}
+        pulseOnOpen={!!entryField || shortcutField==='licenseStatus'} onSelect={setStatusSelection} onBack={cancelStatusChoice} onClose={closeChoice ?? cancelStatusChoice}
         error={record.error} confirmAction={<button type="button" className={styles.primaryButton} disabled={sectionBlocked || !statusSelection} onClick={()=>{
           const choices=licenceBoard ? licenceStatusOptions : QUICK_INSURANCE_STATUS_OPTIONS;
           const selected=choices.find(option=>option.value===statusSelection);
@@ -1359,7 +1362,7 @@ function PaperworkEditor(props: EditorProps) {
         : <AssetChoiceDialog key="finance-status" groupLabel="Finance status" title="How was this asset financed?"
             singleLine wrapDescriptions options={[...currentFinanceOptions]} value={statusSelection}
             busy={sectionBlocked} error={record.error || form?.assetStatusError} onSelect={setStatusSelection}
-            pulseOnOpen={!!entryField && entryField!=='financeUseReason'}
+            pulseOnOpen={shortcutField==='financeStatus' || (!!entryField && entryField!=='financeUseReason')}
             onBack={sharedStatus ? finish : ()=>setStatusSelection(undefined)} onClose={closeChoice ?? (sharedStatus ? finish : ()=>setStatusSelection(undefined))}
             beforeBackAction={<button type="button" className={ui.textAction} disabled={sectionBlocked} onClick={()=>{
                 if (sharedStatus) return finish();

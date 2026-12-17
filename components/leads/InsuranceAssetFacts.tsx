@@ -1,3 +1,4 @@
+import SharedDetailRow,{type InlineTarget} from './SharedDetailRow';
 import type {PermissionSelection} from '../../lib/asset-permissions';
 import {allowedPaperworkField} from '../../lib/paperwork-permissions';
 import type {ReportRow} from '../../lib/register-audience-report';
@@ -11,10 +12,11 @@ import card from '../asset-register/AssetCardDetails.module.css';
 import owner from '../../app/asset-register/page.module.css';
 import styles from './FinanceDetails.module.css';
 
-export default function InsuranceAssetFacts({values,model,included,editorFor,onEdit,permissionSelection}:{
+export default function InsuranceAssetFacts({inlineTarget,values,model,included,editorFor,onEdit,permissionSelection}:{
   permissionSelection?:PermissionSelection;
   values:ReportRow;model:InsuranceCard;included:boolean;
   editorFor?:(label:string,value:string|number)=>FactEditor|undefined;
+  inlineTarget?:InlineTarget;
   onEdit:(editor:FactEditor,trigger:HTMLButtonElement)=>void;
 }) {
   const text=(key:string)=>savedDetail(values[key]);
@@ -25,8 +27,9 @@ export default function InsuranceAssetFacts({values,model,included,editorFor,onE
     const cells=<><span className={card.detailLabel}><AssetDetailIcon kind={icon}/>{label}</span>
       <strong>{value || 'Not recorded'}</strong></>;
     const classes=owner.assetDetailRow+' '+styles.insuranceRow;
-    return editor ? <button key={key} type="button" className={classes+' '+owner.assetDetailRowButton}
-      aria-label={(value ? 'Edit ' : 'Add ')+label} onClick={e=>onEdit(editor,e.currentTarget)}>{cells}</button>
+    return editor ? <SharedDetailRow key={key} target={model.grouped && editor.action==='cover' ? undefined : inlineTarget}
+      editor={key==='Scheduled amount VAT basis' ? {...editor,focusKey:'vatBasis'} : editor} value={values[editKey] ?? ''} label={label} icon={icon} className={classes+' '+owner.assetDetailRowButton}
+      ariaLabel={(value ? 'Edit ' : 'Add ')+label} onEdit={onEdit}>{cells}</SharedDetailRow>
       : <div key={key} className={classes}>{cells}</div>;
   }
   function premium(key:string,period:string) {

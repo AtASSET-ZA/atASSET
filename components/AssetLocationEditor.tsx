@@ -87,11 +87,15 @@ export default function AssetLocationEditor({location, onSave, siteEndpoint, sho
  }, [screen, confirmDevice]);
  useEffect(() => {
    if (!fromRegisterCard || highlighted.current || screen === 'loading') return;
-   const target = screen === 'movement' ? movementChoices.current : firstAction.current;
+   const target = screen === 'movement' || (!hasMenu && screen === 'methods') ? movementChoices.current : firstAction.current;
    if (!target) return;
    highlighted.current = true;
+   if (screen === 'methods') {
+     target.focus({preventScroll:true});
+     target.scrollIntoView({block:'nearest'});
+   }
    pulseRegisterField(target);
- }, [fromRegisterCard, screen]);
+ }, [fromRegisterCard, screen, hasMenu]);
 
  function navigate(next: LocationView) {
    setError('');
@@ -194,7 +198,7 @@ export default function AssetLocationEditor({location, onSave, siteEndpoint, sho
    </button>}
  </div> : <>
    {hasMenu && <h4 ref={heading} tabIndex={-1}>{pinLabel}</h4>}
-   <div data-movement-menu={hasMenu || undefined} className={gridClass}>
+   <div ref={movementChoices} tabIndex={fromRegisterCard && !hasMenu ? -1 : undefined} role="group" aria-label="Choose a location method" data-movement-menu={hasMenu || undefined} className={gridClass}>
      {([['device','Use device location','Use this device’s GPS.'],['map','Choose on map','Drop a pin.'],['manual','Enter coordinates','Latitude & longitude.']] as const).map(([method,label,description]) =>
        <button type="button" className={styles.assetSettingsOptionButton} disabled={busy} data-location-action={method} key={method}
          onClick={() => { if (method === 'device') {setError('');setSaved(false);device();} else navigate(method); }}>

@@ -162,8 +162,9 @@ test('the next payment and schedule shortcuts require agreement updates on both 
   for(const link of [assetLinkGrant('Financier','allow-updating'),
     selectedAssetLinkGrant('Financier','allow-updating',{view:['agreement'],update:['agreement']})]) {
     assert.deepEqual(editor(link),{action:'agreementTerms',paperworkKey:'nextPayment'});
-    for(const field of ['Payment frequency','Payment schedule','Monthly instalment excl. VAT','Instalment excl. VAT'])
-      assert.deepEqual(editor(link,field),{action:'agreementTerms',paperworkKey:'agreementPayments'});
+    for(const [field,focusKey] of [['Payment frequency','paymentFrequency'],['Payment schedule','paymentFrequencyOther'],
+      ['Monthly instalment excl. VAT','financeMonthlyPaymentExVat'],['Instalment excl. VAT','scheduledInstalment']])
+      assert.deepEqual(editor(link,field),{action:'agreementTerms',paperworkKey:'agreementPayments',focusKey});
   }
   for(const link of [assetLinkGrant('Financier','view-only'),
     selectedAssetLinkGrant('Financier','allow-updating',{view:['agreement','balance'],update:['balance']}),

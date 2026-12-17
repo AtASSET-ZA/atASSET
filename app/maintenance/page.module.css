@@ -4824,7 +4824,7 @@
 .schedulingDialog.schedulingDialog {
   align-self: center;
   box-sizing: border-box;
-  width: min(46rem, 100%, calc(var(--website-visible-width, 100vw) - 2rem));
+  width: min(46rem, var(--website-dialog-reference-width, 100%), calc(var(--website-visible-width, 100vw) - 2rem));
   max-width: 100%;
   max-height: calc(var(--website-visible-height, 100dvh) - 3rem);
   min-height: 0;
@@ -5035,7 +5035,7 @@
   -webkit-backdrop-filter: var(--modal-backdrop-filter);
   backdrop-filter: var(--modal-backdrop-filter);
 }
-.schedulingDialog.ledgerManageModal { width: min(100%, 66rem); align-self: center; overflow-y: auto; }
+.schedulingDialog.ledgerManageModal { width: min(var(--website-dialog-reference-width, 100%), 66rem); align-self: center; overflow-y: auto; }
 .ledgerManageActions { display: flex; flex-wrap: wrap; gap: 1rem; padding: 1.6rem 2rem 2rem; }
 .ledgerManageActions button { flex: 1 1 10rem; min-width: 0; min-height: 3.6rem; border-radius: 1rem; }
 .ledgerCard button:focus-visible, .ledgerManageActions button:focus-visible { outline: 3px solid var(--app-info-line, #176f9e); outline-offset: 4px; }
@@ -5177,7 +5177,7 @@
 }
 
 /* Simple scheduling: timing first, then repeat, assignment and optional notes. */
-.schedulingDialog.simpleScheduleDialog { width: min(52rem, 100%, calc(var(--website-visible-width, 100vw) - 2rem)); }
+.schedulingDialog.simpleScheduleDialog { width: min(52rem, var(--website-dialog-reference-width, 100%), calc(var(--website-visible-width, 100vw) - 2rem)); }
 .simpleScheduleDialog .modalHeader { border-bottom: 1px solid var(--app-line, #e0e9e5); }
 .simpleScheduleDialog .scheduleSectionHeading { display: flex; align-items: center; gap: .75rem; margin-bottom: 1.2rem; color: var(--app-text, #12352d); }
 .scheduleSectionHeading svg { width: 1.4rem; height: 1.4rem; color: var(--app-text, #197454); }
@@ -5228,7 +5228,7 @@
 
 /* Keep both maintenance entry steps legible over the asset workspace. */
 .maintenanceChoiceBackdrop.maintenanceChoiceBackdrop.maintenanceChoiceBackdrop {
-  background: rgba(8, 25, 23, .64) !important;
+  background: var(--phone-modal-backdrop, rgba(8, 25, 23, .64)) !important;
   -webkit-backdrop-filter: blur(9px) !important;
   backdrop-filter: blur(9px) !important;
 }

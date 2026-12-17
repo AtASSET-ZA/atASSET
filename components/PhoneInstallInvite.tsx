@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { canInviteInstall, recordInstallInvite } from '../lib/phone-prompts';
+import { hasShown, markShown } from '../lib/phone-prompts';
 import { phoneDialogOpen } from '../lib/website-phone';
 import { canOfferInstall, installInstructions, requestAppInstall } from '../lib/web-app-install';
 import styles from './SiteWorkspaceZoom.module.css';
@@ -11,26 +11,27 @@ export default function PhoneInstallInvite() {
   const card = useRef<HTMLElement>(null);
 
   useEffect(() => {
-    if (stage !== 'waiting' || !canInviteInstall()) return;
+    if (stage !== 'waiting' || hasShown('install')) return;
     // Wait for time in a workspace AND a pause in the user's interaction.
-    let earliest = Date.now() + 30_000;
+    let earliest = Date.now() + 12_000;
     let timer = 0;
     function offer() {
-      if (document.hidden || !canInviteInstall() || !canOfferInstall() ||
+      if (document.hidden || hasShown('install') || !canOfferInstall() ||
         (window.visualViewport?.scale ?? 1) > 1.01 || (window.visualViewport?.height ?? innerHeight) < 280 ||
         phoneDialogOpen() || document.documentElement.hasAttribute('data-phone-editing') ||
         document.querySelector('input:focus, textarea:focus, select:focus, [contenteditable]:focus, [aria-expanded="true"][aria-haspopup]')) return;
-      if (recordInstallInvite()) setStage('invite');
+      markShown('install');
+      setStage('invite');
     }
     function schedule() {
       clearTimeout(timer);
       if (!document.hidden) timer = window.setTimeout(offer, Math.max(3000, earliest - Date.now()));
     }
     function visibility() {
-      earliest = Date.now() + 30_000;
+      earliest = Date.now() + 12_000;
       schedule();
     }
-    const events = ['pointerdown', 'scroll', 'keydown', 'beforeinstallprompt'] as const;
+    const events = ['pointerdown', 'scroll', 'keydown', 'focusout', 'beforeinstallprompt'] as const;
     for (const name of events) window.addEventListener(name, schedule, true);
     document.addEventListener('visibilitychange', visibility);
     schedule();
@@ -69,14 +70,12 @@ export default function PhoneInstallInvite() {
   }, [stage]);
 
   function dismiss() {
-    recordInstallInvite(true);
     setStage('closed');
   }
 
   async function install() {
     setStage('prompt');
     const outcome = await requestAppInstall();
-    if (outcome !== 'accepted') recordInstallInvite(true);
     setStage(outcome === 'instructions' ? 'instructions' : 'closed');
   }
 

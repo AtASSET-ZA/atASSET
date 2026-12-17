@@ -52,114 +52,54 @@ test('only valid phone geometry counts as an initial landscape visit', () => {
   assert.equal(phoneOrientation({...phone, screenWidth:1024, screenHeight:768, orientation:'landscape-primary'}), null);
 });
 
-test('portrait reminders respect cooldowns and section boundaries', () => {
-  const {shouldRemindRotation: remind, ROTATION_COOLDOWN_MS: cooldown} = exports;
-  const now = 2000000;
-  assert.equal(cooldown, 600000);
-  assert.equal(remind('/', null, 0, now), true);
-  assert.equal(remind('/', null, now - 1, now), false);
-  assert.equal(remind('/', null, now - cooldown, now), true);
-  for (const section of ['asset-register','asset-registers','my-invoices','dealer-costs','fuel','maintenance','tracking','leads','shared-enquiries','asset-share']) {
-    const route = '/' + section;
-    assert.equal(remind(route, '/', now - cooldown, now), true);
-    assert.equal(remind(route, '/', now - cooldown + 1, now), false);
-    assert.equal(remind(route + '/detail', route, 0, now), false);
-  }
-  assert.equal(remind('/account', '/maintenance', 0, now), false);
-  assert.equal(remind('/maintenance-reminder', '/', 0, now), false);
-});
-
-test('phone reminders skip short tasks and include reporting workspaces', () => {
-  const {shouldRemindRotation: remind, phoneWorkspace} = exports;
+test('phone entry defers short tasks and recognises data workspaces', () => {
   for (const path of ['/auth', '/reset-password', '/drop-invoice', '/contact-us', '/leads/messages', '/asset-register/photos']) {
     assert.equal(exports.isQuietPhoneRoute(path), true);
-    assert.equal(remind(path, null, 0, 1000), false);
-    assert.equal(remind(path, '/workspace', 0, 1000), false);
   }
-  for (const section of ['budgets','annual-review','valuations','parts']) {
-    assert.equal(remind('/' + section, '/workspace', 0, 1000), true);
-    assert.equal(phoneWorkspace('/' + section + '/details'), section);
+  for (const section of ['asset-register','asset-registers','my-invoices','dealer-costs','fuel','maintenance','tracking','leads','shared-enquiries','asset-share','budgets','annual-review','valuations','parts']) {
+    assert.equal(exports.isQuietPhoneRoute('/' + section), false);
+    assert.equal(exports.phoneWorkspace('/' + section + '/detail'), section);
   }
-  assert.equal(phoneWorkspace('/auth'), null);
+  assert.equal(exports.phoneWorkspace('/auth'), null);
 });
 
 const promptSource = typescript.transpileModule(await read('lib/phone-prompts.ts'), {
   compilerOptions: { module: typescript.ModuleKind.CommonJS, target: typescript.ScriptTarget.ES2022 },
 }).outputText;
-function promptDevice(blocked = false) {
+function promptDevice(sessionStorage) {
   const prompts = {};
-  let now = 1800000000000;
-  const storage = () => {
-    const entries = new Map();
-    return {getItem: key => {
-      if (blocked) throw Error('Storage blocked');
-      return entries.get(key) ?? null;
-    },setItem:(key,value)=>entries.set(key,value), clear:()=>entries.clear()};
-  };
-  const device = storage();
-  const session = storage();
-  new Function('require','exports','localStorage','sessionStorage','Date',promptSource)(
-    () => websiteCanvas,prompts,device,session,{now:()=>now},
-  );
-  return {...prompts, device, nextVisit(days) { session.clear(); now += days * 86400000; }};
+  new Function('require','exports','sessionStorage',promptSource)(() => websiteCanvas,prompts,sessionStorage);
+  return prompts;
 }
 
-test('new visitors learn zoom first, with spaced refreshers only on wide pages', () => {
-  const p = promptDevice();
-  p.notePhoneVisit();
-  assert.equal(p.canInviteInstall(),false);
-  assert.equal(p.allowZoomGuide('/'),true);
-  assert.equal(p.allowZoomGuide('/asset-register'),false);
-  p.nextVisit(.5);
-  assert.equal(p.allowZoomGuide('/maintenance'),false);
-  p.nextVisit(.5);
-  assert.equal(p.allowZoomGuide('/'),false);
-  assert.equal(p.allowZoomGuide('/asset-register'),true);
-  assert.equal(p.canInviteInstall(),false);
-  p.nextVisit(0);
-  assert.equal(p.canInviteInstall(),false, 'A new tab keeps the quiet period');
-  p.nextVisit(6);
-  assert.equal(p.allowZoomGuide('/fuel'),false);
-  p.nextVisit(1);
-  assert.equal(p.allowZoomGuide('/my-invoices'),true);
-  p.nextVisit(40);
-  assert.equal(p.allowZoomGuide('/asset-register'),false);
-  assert.equal(p.allowZoomGuide('/asset-register',true),true);
+test('each prompt runs independently once per session and resets even on same-day visits', () => {
+  const values = new Map();
+  const session = {getItem: key => values.get(key), setItem: (key,value) => values.set(key,value)};
+  const p = promptDevice(session);
+  for (let visit = 0; visit < 5; visit++) {
+    values.clear();
+    for (const key of ['rotation','guide','install']) {
+      assert.equal(p.hasShown(key),false);
+      p.markShown(key);
+      assert.equal(p.hasShown(key),true);
+      assert.equal(promptDevice(session).hasShown(key),true,'Reload keeps the current session');
+    }
+  }
 });
 
-test('previous guide history migrates and successful zoom stops reminders, preserving replay', () => {
-  const p = promptDevice();
-  p.device.setItem(websiteCanvas.WEBSITE_PREFERENCE_KEY + '.pinch-guide','seen');
-  assert.equal(p.allowZoomGuide('/'),false);
-  assert.equal(p.allowZoomGuide('/asset-register'),true);
-  p.noteZoomUsed();
-  p.nextVisit(40);
-  assert.equal(p.allowZoomGuide('/asset-register'),false);
-  assert.equal(p.allowZoomGuide('/asset-register',true),true);
-  p.nextVisit(40);
-  assert.equal(p.allowZoomGuide('/asset-register'),false);
+test('blocked session storage keeps independent markers in memory', () => {
+  const p = promptDevice({getItem() {throw Error('blocked')}, setItem() {throw Error('blocked')}});
+  for (const key of ['rotation','guide','install']) {
+    assert.equal(p.hasShown(key),false);
+    p.markShown(key);
+    assert.equal(p.hasShown(key),true);
+  }
 });
 
-test('install invitations avoid sensitive pages and pause for 14 days or 30 after dismissal', () => {
-  const p=promptDevice();
+test('install invitation includes home and workspaces but skips sensitive pages', () => {
+  const p = promptDevice();
   for (const route of ['/auth','/install','/asset-share/abc','/asset-register/photos','/fuel-scan','/admin']) {
     assert.equal(p.isInstallPage(route),false);
   }
-  assert.equal(p.isInstallPage('/workspace'),true);
-  p.notePhoneVisit();
-  p.nextVisit(1);
-  assert.equal(p.canInviteInstall(),true);
-  p.recordInstallInvite();
-  p.nextVisit(0);
-  assert.equal(p.allowZoomGuide('/asset-register'),false);
-  p.nextVisit(13);
-  assert.equal(p.canInviteInstall(),false);
-  p.nextVisit(1);
-  assert.equal(p.canInviteInstall(),true);
-  p.recordInstallInvite(true);
-  p.nextVisit(29);
-  assert.equal(p.canInviteInstall(),false);
-  p.nextVisit(1);
-  assert.equal(p.canInviteInstall(),true);
-  assert.equal(promptDevice(true).canInviteInstall(),false);
+  for (const route of ['/','/workspace','/asset-register','/fuel']) assert.equal(p.isInstallPage(route),true);
 });

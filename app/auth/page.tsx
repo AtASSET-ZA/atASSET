@@ -16,6 +16,8 @@ export const dynamic = "force-dynamic";
 
 export default async function AuthPage({ searchParams }: { searchParams?: { invite?: string; switchAccount?: string; returnTo?: string; accountAccess?: string; reauth?: string } }) {
   const session = await getAnyServerSession();
+  const tankScan = typeof searchParams?.returnTo === 'string' && /^\/fuel-scan\/FUEL-[A-Z0-9-]{1,100}$/.test(searchParams.returnTo)
+    ? searchParams.returnTo : undefined;
 
   // Render the normal password form for an AI approval even when a session exists.
   // The consent endpoint independently checks the new session's creation time.
@@ -57,6 +59,7 @@ export default async function AuthPage({ searchParams }: { searchParams?: { invi
 
     if (access.isActive) {
       const returnTo = sharedEnquiryReturnTo(searchParams?.returnTo);
+      if (tankScan) redirect(tankScan);
       if (returnTo) redirect(returnTo);
       const profile = await getAccountProfile({ id: session.user.id, name: session.user.name, email: session.user.email });
       redirect(
@@ -72,5 +75,5 @@ export default async function AuthPage({ searchParams }: { searchParams?: { invi
   }
 
   const returnTo = sharedEnquiryReturnTo(searchParams?.returnTo);
-  return <AuthClient sender={await signupIntroducer(searchParams?.invite, returnTo)} businessSignup={Boolean(returnTo) && searchParams?.accountAccess !== 'desktop'} returnTo={returnTo}/>;
+  return <AuthClient tankScan={tankScan} sender={await signupIntroducer(searchParams?.invite, returnTo)} businessSignup={Boolean(returnTo) && searchParams?.accountAccess !== 'desktop'} returnTo={returnTo}/>;
 }

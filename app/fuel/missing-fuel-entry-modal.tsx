@@ -285,7 +285,7 @@ export function ManageFuelStorageChoiceModal({ storage, fuelTypeLabel, onClose, 
   onManage: () => void;
   onAdjust: () => void;
   onMissingEntry: () => void;
-  onReport: () => void;
+  onReport?: () => void;
 }) {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose(); };
@@ -321,10 +321,12 @@ export function ManageFuelStorageChoiceModal({ storage, fuelTypeLabel, onClose, 
             <span className={styles.choiceGraphic}><HistoryFuelIcon /></span>
             <span className={styles.choiceTitleBlock}><strong>Record past fuel use</strong><small>Log fuel issued earlier.</small></span>
           </button>
-          <button type="button" className={`${styles.sourceChoiceOption} ${styles.manageChoiceOption}`} onClick={onReport}>
-            <span className={styles.choiceGraphic}><IconBase><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4" /></IconBase></span>
-            <span className={styles.choiceTitleBlock}><strong>Download report</strong><small>Export fuel records.</small></span>
-          </button>
+          {onReport && (
+            <button type="button" className={`${styles.sourceChoiceOption} ${styles.manageChoiceOption}`} onClick={onReport}>
+              <span className={styles.choiceGraphic}><IconBase><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4" /></IconBase></span>
+              <span className={styles.choiceTitleBlock}><strong>Download report</strong><small>Export fuel records.</small></span>
+            </button>
+          )}
         </WholeRowGrid>
         <div className={styles.modalFooter}><button type="button" className={styles.secondaryButton} onClick={onClose}>Cancel</button></div>
       </div>

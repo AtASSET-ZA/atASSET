@@ -233,12 +233,13 @@ async function check(browser, url) {
           }), 'The Photos checkbox can be reached above Select all');
           await page.click(photos);
           await clickText('Continue');
+          await page.waitForSelector('[data-share-documents]',{visible:true}); await clickText('Continue');
           await page.waitForSelector('dialog[open] textarea');
           await page.type('dialog[open] textarea','Please review the selected assets.');
           await clickText('Continue');
           await page.waitForSelector(consent, {visible:true});
           if (width === 1440) await assertDesktopShareHeader(consent);
-          assert.equal(await page.$$eval('dialog[open] input[type="checkbox"]', inputs=>inputs.length), role==='Insurer' ? 2 : 1);
+          assert.equal(await page.$$eval('dialog[open] input[type="checkbox"]', inputs=>inputs.length), 1);
           assert.equal(await page.$eval('dialog[open] button[type="submit"]', button=>button.disabled), true);
           await page.click(consent);
           await clickText('Share assets');
@@ -292,6 +293,7 @@ async function check(browser, url) {
           await page.click('[aria-label="View only"]');
           await page.waitForSelector('[data-share-permissions="view-only"]');
           await clickText('Continue');
+          await page.waitForSelector('[data-share-documents]',{visible:true}); await clickText('Continue');
           await page.waitForSelector('[data-link-password-choices]');
           if (width === 1440) {
             await assertDesktopShareHeader('[data-link-password-choices] button');
@@ -311,6 +313,7 @@ async function check(browser, url) {
           await page.click('[aria-label="Hide password"]');
           assert.equal(await page.$eval(passwordField, input => input.type), 'password');
           await clickText('Back');
+          await page.waitForSelector('[data-share-documents]',{visible:true}); await clickText('Back');
           await page.waitForSelector('[data-share-permissions]');
           await clickText('Back');
           await page.waitForSelector('[aria-label="Allow updating"]');
@@ -318,8 +321,10 @@ async function check(browser, url) {
         await page.click('[aria-label="Allow updating"]');
         await page.waitForSelector('[data-share-permissions="allow-updating"]');
         await clickText('Continue');
+        await page.waitForSelector('[data-share-documents]',{visible:true}); await clickText('Continue');
         await page.waitForSelector('[data-link-password-choices]');
         await clickText('Back');
+        await page.waitForSelector('[data-share-documents]',{visible:true}); await clickText('Back');
         await page.waitForSelector('[data-share-permissions]');
         await clickText('Back');
         await page.waitForSelector('[aria-label="Close Asset link settings"]');

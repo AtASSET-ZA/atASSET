@@ -1,5 +1,7 @@
 'use client';
 import {useEffect,useState,type Dispatch,type SetStateAction} from 'react';
+import AssetAccessSettingsDialog from './AssetAccessSettingsDialog';
+import buttons from '../../app/asset-register/page.module.css';
 import dynamic from 'next/dynamic';
 import {ACCOUNT_DOCUMENT_TYPES} from '../../lib/account-document-taxonomy';
 import CategoryIcon from '../../app/my-invoices/RecurringFieldIcon';
@@ -23,6 +25,7 @@ function topicFor(doc:DocumentOption) {
 }
 
 export type LicenceDocumentSelectionProps = {
+  standalone?:boolean;
   onAdd?:(asset:UploadAsset)=>void;
   audience?:'Dealer'|'Financier'|'Accountant'|'Insurer'|'Licence renewal partner';
   assetIds:string[];
@@ -32,7 +35,7 @@ export type LicenceDocumentSelectionProps = {
 };
 
 type DocumentOption = {category?:string;documentType?:string;id:string;title:string;assetId:string;assetTitle:string};
-export default function LicenceDocumentSelection({assetIds,selected,onChange,onFileEdit,onAdd,audience='Licence renewal partner'}:LicenceDocumentSelectionProps) {
+export default function LicenceDocumentSelection({standalone,assetIds,selected,onChange,onFileEdit,onAdd,audience='Licence renewal partner'}:LicenceDocumentSelectionProps) {
   const [options,setOptions]=useState<DocumentOption[]>();
   const [error,setError]=useState(false);
   const [attempt,setAttempt]=useState(0);
@@ -80,8 +83,7 @@ export default function LicenceDocumentSelection({assetIds,selected,onChange,onF
     : topic==='all' || (topic==='selected' ? selected.includes(id) : file.label===topic));
   const changeTopic=(next:string)=>{setTopic(next);setQuery('');};
   const asset=assets.length===1 ? assets[0] : assets.find(a=>a.id===target);
-  return <details className={styles.picker}>
-    <summary>Select documents the recipient can view · {selected.length} selected</summary>
+  const content=<>
     {error ? <p role="alert">Could not load documents. <button type="button" onClick={()=>setAttempt(value=>value+1)}>Try again</button></p>
       : !options ? <p role="status">Loading documents…</p> : <div className={styles.body}>
         {documents.size>0 ? <>
@@ -122,5 +124,29 @@ export default function LicenceDocumentSelection({assetIds,selected,onChange,onF
           {documents.size>0 && <button type="button" onClick={()=>changeTopic('all')}>All types</button>}
         </div>
       </div>}
+  </>;
+  return standalone ? content : <details className={styles.picker}>
+    <summary>Select documents the recipient can view · {selected.length} selected</summary>
+    {content}
   </details>;
+}
+
+
+export function ShareDocumentStep({subject,onBack,onContinue,onClose,...picker}:LicenceDocumentSelectionProps & {
+  subject:string; onBack:()=>void; onContinue:()=>void; onClose:()=>void;
+}) {
+  const [upload,setUpload]=useState<UploadAsset>();
+  if(upload) return <ShareDocumentUpload asset={upload} close={()=>setUpload(undefined)}/>;
+  return <AssetAccessSettingsDialog title="Select documents" assetTitle={subject} guideLayout onClose={onClose}
+    focusSelector="[data-share-documents]" footer={
+      <div data-access-actions className={`${buttons.formActions} ${buttons.exportActions} ${buttons.quoteTrackingSettingsActions}`}>
+        <span className={styles.count} aria-live="polite">{picker.selected.length} selected</span>
+        <button type="button" className={buttons.secondaryButton} onClick={onBack}>Back</button>
+        <button type="button" className={buttons.primaryButton} onClick={onContinue}>Continue</button>
+      </div>}>
+    <div data-share-documents tabIndex={-1}>
+      <p className={styles.hint}>Choose the files the recipient can view, or continue without documents.</p>
+      <LicenceDocumentSelection {...picker} standalone onAdd={setUpload}/>
+    </div>
+  </AssetAccessSettingsDialog>;
 }

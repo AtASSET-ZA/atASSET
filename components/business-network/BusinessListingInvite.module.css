@@ -246,3 +246,5 @@ dialog.deliveryDialog {
 .reviewForm > .reviewScroll {display:block;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:auto;scrollbar-color:#648e80 #edf5f1;scrollbar-gutter:stable;padding-right:.5rem;}
 .reviewScroll > p {margin-top:.8rem;}
 .reviewForm .confirmActions {flex:none;flex-wrap:wrap;}
+.documentReview {display:flex;align-items:center;justify-content:space-between;gap:.75rem;padding:.6rem 1rem;border-radius:1rem;background:var(--app-surface-soft,#eff7f4);}
+.documentReview > button {min-width:5rem;min-height:2.5rem;}

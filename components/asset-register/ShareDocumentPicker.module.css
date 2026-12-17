@@ -11,3 +11,6 @@
 .file:has(:checked) {background:var(--app-surface-soft,#eaf7ef);}
 .file input {width:1.4rem;height:1.4rem;accent-color:#176b50;flex:none;}
 .file small {display:block;font-weight:550;margin-top:.2rem;}
+
+.hint {margin:0 .9rem 1rem;font-weight:600;}
+.count {margin-right:auto;font-weight:700;white-space:nowrap;}

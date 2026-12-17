@@ -527,13 +527,30 @@
 }
 .replayGuide:hover { text-decoration: underline; }
 
-.floatingFit {
+.phoneActions {
   position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  overflow: visible;
+  border: none;
+  width: max-content;
+  height: max-content;
+  gap: .5rem;
   left: calc(var(--phone-left, 0px) + var(--phone-width, 100%) - .75rem - env(safe-area-inset-right));
   top: calc(var(--phone-top, 0px) + var(--phone-height, 100%) - .75rem - env(safe-area-inset-bottom));
   transform: translate(-100%, -100%);
   z-index: 2147482900;
+  display: flex;
+  align-items: center;
+}
+
+.phoneActions > .phoneAction {
   display: inline-flex;
+  min-width: 44px;
+  opacity: .84;
+  transition: opacity .15s ease;
   align-items: center;
   justify-content: center;
   min-height: 44px;
@@ -552,5 +569,25 @@
   cursor: pointer;
   touch-action: manipulation;
 }
-.floatingFit:focus-visible { outline: 3px solid #37a982; outline-offset: 3px; }
-:global(html[data-phone-editing]) .floatingFit { display: none; }
+.phoneActions > .phoneAction:only-of-type { padding-inline: .9rem; }
+.phoneActions > .phoneAction[data-floating-rotate]:not(:only-of-type) { padding: 0; }
+.phoneActions > .phoneAction:is(:focus, :hover, :active) { opacity: 1; }
+.phoneActions > .phoneAction:focus-visible { outline: 3px solid #37a982; outline-offset: 3px; }
+.turnHint {
+  position: absolute;
+  bottom: calc(100% + .55rem);
+  right: 0;
+  padding: .65rem .85rem;
+  width: max-content;
+  max-width: calc(var(--phone-width, 18rem) - 3rem);
+  border-radius: .8rem;
+  color: #fff;
+  background: #064532;
+  font: 650 .875rem/1.4 var(--font-body, sans-serif);
+  pointer-events: none;
+}
+:global(html[data-phone-editing]) .phoneActions { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .phoneActions > .phoneAction { transition: none; }
+}
+@media print { .phoneActions { display: none; } }

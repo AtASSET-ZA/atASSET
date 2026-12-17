@@ -11,7 +11,7 @@ import {
   stepWebsiteScale, isNativeWorkspace, websiteLayoutHeight,
   type WebsitePreference,
 } from '../lib/website-canvas';
-import { listenToMediaQuery, observePhoneGeometry, currentPhoneOrientation } from '../lib/website-phone';
+import { listenToMediaQuery, observePhoneGeometry, currentPhoneOrientation, shouldRemindRotation } from '../lib/website-phone';
 import { installPhonePinch } from '../lib/fullscreen-pinch';
 import styles from './SiteWorkspaceZoom.module.css';
 import { WebsiteCanvasContext } from './WebsitePortal';
@@ -62,14 +62,20 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
   const [showPinchGuide, setShowPinchGuide] = useState(false);
   const pinchSeen = useRef(false);
   const rotating = useRef(false);
+  const shortcutLock = useRef<ScreenOrientation | null>(null);
   const pendingUnlock = useRef<ScreenOrientation | null>(null);
   const landscapeDialogRef = useRef<HTMLElement>(null);
   const zoomDialogRef = useRef<HTMLDialogElement>(null);
-  const fitRef = useRef<HTMLButtonElement>(null);
+  const actionsRef = useRef<HTMLDivElement>(null);
+  const [actionHost, setActionHost] = useState<HTMLDialogElement | null>(null);
+  const [manualHint, setManualHint] = useState(false);
   const pinchStageRef = useRef<HTMLDivElement>(null);
   const [showZoom, setShowZoom] = useState(false);
-  const [isPhone, setIsPhone] = useState(false);
-  const entryComplete = useRef(false);
+  const [phoneOrientation, setPhoneOrientation] = useState<'portrait' | 'landscape' | null>(null);
+  const isPhone = !!phoneOrientation;
+  const target = phoneOrientation === 'portrait' ? 'landscape' : 'portrait';
+  const previousPath = useRef<string | null>(null);
+  const lastChoice = useRef(0);
   const syncOverlayWidths = useCallback(() => {
     canvasRef.current?.querySelectorAll<HTMLElement>('[data-website-overlay]').forEach(syncOverlayWidth);
   }, []);
@@ -80,12 +86,37 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
   const [showIntro, setShowIntro] = useState(false);
   const [showLandscapeEntry, setShowLandscapeEntry] = useState(false);
   const scale = preference.mode === 'manual' ? preference.scale : automaticScale;
-  const showFit = isPhone && !showLandscapeEntry && !showZoom && !showPinchGuide &&
-    scale >= automaticScale * FIT_BUTTON_RATIO;
+  const showActions = isPhone && !native && !showLandscapeEntry && !showZoom && !showPinchGuide;
+  const showFit = showActions && scale >= automaticScale * FIT_BUTTON_RATIO;
+
+  // A showModal() dialog makes controls outside it inert. Keep the controls
+  // inside the active dialog, above its scrolling and clipping regions.
+  useLayoutEffect(() => {
+    if (!showActions) return;
+    const sync = () => {
+      const dialogs = document.querySelectorAll<HTMLDialogElement>('dialog[open]:not([data-phone-zoom])');
+      setActionHost(dialogs[dialogs.length - 1] ?? null);
+    };
+    sync();
+    const observer = new MutationObserver(records => {
+      if (records.some(record => record.type === 'attributes' ||
+        [...record.addedNodes, ...record.removedNodes].some(node => node instanceof Element &&
+          (node.matches('dialog[open]') || node.querySelector('dialog[open]'))))) sync();
+    });
+    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['open'] });
+    return () => observer.disconnect();
+  }, [showActions]);
+
+  useLayoutEffect(() => {
+    const actions = actionsRef.current;
+    if (!showActions || !actions || !actionHost || !actions.showPopover) return;
+    actions.setAttribute('popover', 'manual');
+    if (actions.isConnected) actions.showPopover();
+  }, [actionHost, showActions]);
 
   useLayoutEffect(() => {
     if (!isPhone || native) return;
-    const control = fitRef.current ?? zoomDialogRef.current ?? pinchStageRef.current;
+    const control = actionsRef.current ?? zoomDialogRef.current ?? pinchStageRef.current;
     if (!control) return;
     // A mobile browser can enlarge its fixed positioning area to the width
     // of the zoomed page. Keep controls inside the part actually on screen.
@@ -106,7 +137,7 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
       viewport?.removeEventListener('resize', place);
       window.removeEventListener('resize', place);
     };
-  }, [isPhone, native, showFit, showZoom, showPinchGuide]);
+  }, [isPhone, native, showActions, actionHost, showZoom, showPinchGuide]);
 
   useLayoutEffect(() => {
     if (native) {
@@ -190,45 +221,68 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
     setShowPinchGuide(true);
   }, []);
 
+  const snooze = useCallback((remember: boolean) => {
+    lastChoice.current = Date.now();
+    const stamp = String(lastChoice.current);
+    savePhoneChoice('sessionStorage', WEBSITE_LANDSCAPE_BYPASS_KEY, stamp);
+    if (remember) savePhoneChoice('localStorage', WEBSITE_LANDSCAPE_BYPASS_KEY, stamp);
+  }, []);
+
   const finishEntry = useCallback((choice: 'landscape' | 'portrait' | 'dismissed') => {
-    entryComplete.current = true;
     setShowLandscapeEntry(false);
-    savePhoneChoice('sessionStorage', WEBSITE_LANDSCAPE_BYPASS_KEY, choice);
-    if (choice === 'portrait') savePhoneChoice('localStorage', WEBSITE_LANDSCAPE_BYPASS_KEY, choice);
+    snooze(choice === 'portrait');
     if (choice !== 'dismissed') playPinchGuide();
-  }, [playPinchGuide]);
+  }, [playPinchGuide, snooze]);
 
   useLayoutEffect(() => {
     if (native) {
-      setIsPhone(false);
+      previousPath.current = null;
+      setPhoneOrientation(null);
       setShowLandscapeEntry(false);
       setShowPinchGuide(false);
       return;
     }
     const coarsePointer = window.matchMedia('(any-pointer: coarse)');
     const syncLandscapeEntry = () => {
-      if (document.documentElement.hasAttribute('data-phone-editing')) return;
+      if (document.documentElement.hasAttribute('data-phone-editing')) {
+        previousPath.current = pathname;
+        return;
+      }
       const orientation = currentPhoneOrientation(coarsePointer);
-      setIsPhone(!!orientation);
-      if (!orientation || entryComplete.current) {
+      setPhoneOrientation(orientation);
+      if (!orientation) {
+        previousPath.current = null;
         setShowLandscapeEntry(false);
         return;
       }
-      const visit = readPhoneChoice('sessionStorage', WEBSITE_LANDSCAPE_BYPASS_KEY);
-      if (visit === 'landscape' || visit === 'portrait' || visit === 'dismissed') {
-        entryComplete.current = true;
+      const previous = previousPath.current;
+      previousPath.current = pathname;
+      if (orientation === 'landscape') {
+        if (landscapeDialogRef.current) finishEntry('landscape');
+        else if (previous === null) playPinchGuide();
         setShowLandscapeEntry(false);
-      } else if (orientation === 'landscape') {
-        // Includes arriving with the phone already turned.
-        finishEntry('landscape');
-      } else if (readPhoneChoice('localStorage', WEBSITE_LANDSCAPE_BYPASS_KEY) === 'portrait') {
-        finishEntry('portrait');
-      } else {
+        return;
+      }
+      if (previous === pathname) return;
+      // Old permanent "portrait" flags have no timestamp and expire on upgrade.
+      const last = Math.max(lastChoice.current,
+        Number(readPhoneChoice('sessionStorage', WEBSITE_LANDSCAPE_BYPASS_KEY)) || 0,
+        Number(readPhoneChoice('localStorage', WEBSITE_LANDSCAPE_BYPASS_KEY)) || 0);
+      if (shouldRemindRotation(pathname, previous, last, Date.now()) &&
+        !Array.from(document.querySelectorAll('dialog[open], [aria-modal="true"], [data-page-scroll-lock]'))
+          .some(el => el.getClientRects().length > 0)) {
         setShowLandscapeEntry(true);
       }
     };
     return observePhoneGeometry(coarsePointer, syncLandscapeEntry);
-  }, [native, finishEntry]);
+  }, [native, pathname, finishEntry, playPinchGuide]);
+
+  useEffect(() => { setManualHint(false); }, [phoneOrientation, pathname]);
+  useEffect(() => {
+    if (!manualHint) return;
+    const timer = window.setTimeout(() => setManualHint(false), 3200);
+    return () => window.clearTimeout(timer);
+  }, [manualHint]);
 
   useEffect(() => {
     if (!showPinchGuide) return;
@@ -360,14 +414,34 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
     }));
   }, [automaticScale]);
 
+  useLayoutEffect(() => {
+    if (native) return;
+    const release = () => {
+      try { shortcutLock.current?.unlock?.(); } catch { /* Already released. */ }
+      shortcutLock.current = null;
+    };
+    const onFullscreen = () => {
+      if (!document.fullscreenElement) {
+        release();
+        rotatedHere.current = false;
+      }
+    };
+    document.addEventListener('fullscreenchange', onFullscreen);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFullscreen);
+      release();
+    };
+  }, [native]);
+
   async function rotateScreen() {
     if (rotating.current) return;
     const dialog = landscapeDialogRef.current;
     const orientation = window.screen.orientation as (ScreenOrientation & {
-      lock?: (mode: 'landscape') => Promise<void>;
+      lock?: (mode: 'landscape' | 'portrait') => Promise<void>;
     }) | undefined;
     const root = document.documentElement;
-    if (!dialog || !orientation?.lock || (!document.fullscreenElement && !root.requestFullscreen)) {
+    if (!orientation?.lock || (!document.fullscreenElement && !root.requestFullscreen)) {
+      if (!dialog) setManualHint(true);
       // Keep the manual rotation cue available without opening unsupported fullscreen.
       dialog?.querySelector(`.${styles.landscapePhone}`)?.getAnimations?.().forEach(animation => {
         animation.currentTime = 0;
@@ -383,14 +457,19 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
         enteredFullscreen = true;
         rotatedHere.current = true;
       }
-      if (dialog === landscapeDialogRef.current) {
-        await orientation.lock('landscape');
-        if (dialog === landscapeDialogRef.current) pendingUnlock.current = orientation;
+      if (dialog === landscapeDialogRef.current && canvasRef.current) {
+        await orientation.lock(target);
+        if (!canvasRef.current) orientation.unlock?.();
+        else if (!dialog) {
+          shortcutLock.current = orientation;
+          snooze(false);
+          setManualHint(false);
+        } else if (dialog === landscapeDialogRef.current) pendingUnlock.current = orientation;
         else orientation.unlock?.();
         return;
       }
     } catch {
-      // A browser can expose the API but deny rotation. Manual rotation still works.
+      if (!dialog) setManualHint(true);
     } finally {
       rotating.current = false;
     }
@@ -564,15 +643,32 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
       </div>
     </div>
     {landscapeEntry}
-    {showFit && createPortal(
-      <button ref={fitRef} type="button" className={styles.floatingFit} data-floating-fit onClick={fitToScreen}>
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
-          strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="M3 9V4h5m8 0h5v5m0 6v5h-5m-8 0H3v-5M3 4l6 6m12 10-6-6" />
-        </svg>
-        Fit to screen
-      </button>,
-      document.body,
+    {showActions && createPortal(
+      <div ref={actionsRef} className={styles.phoneActions} data-phone-actions
+        style={actionHost ? { zoom: 1 / scale } : undefined}>
+        {manualHint && <span role="status" className={styles.turnHint}>
+          {target === 'landscape' ? 'Turn your phone sideways' : 'Turn your phone upright'}
+        </span>}
+        <button type="button" className={styles.phoneAction} data-floating-rotate
+          aria-label={`Rotate to ${target}`} title={`Rotate to ${target}`} onClick={rotateScreen}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
+            strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <g transform={target === 'portrait' ? 'translate(24 0) rotate(90)' : undefined}>
+              <rect x="8" y="3" width="10" height="18" rx="2.5"/><path d="M12 18h2"/>
+            </g>
+            {target === 'landscape' ? <path d="M6 4Q2 6 2 12m-1.5-2 1.5 2 2.5-2"/> : <path d="M15 2q5 0 7 4m-4 0h4V2"/>}
+          </svg>
+          {!showFit && <span>Rotate to {target}</span>}
+        </button>
+        {showFit && <button type="button" className={styles.phoneAction} data-floating-fit onClick={fitToScreen}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
+            strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M3 9V4h5m8 0h5v5m0 6v5h-5m-8 0H3v-5M3 4l6 6m12 10-6-6" />
+          </svg>
+          Fit to screen
+        </button>}
+      </div>,
+      actionHost ?? document.body,
     )}
     {showPinchGuide && createPortal(
       <div ref={pinchStageRef} className={styles.pinchStage}>

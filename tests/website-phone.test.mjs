@@ -51,3 +51,20 @@ test('only valid phone geometry counts as an initial landscape visit', () => {
   assert.equal(phoneOrientation({...phone, width:0, height:0}), null);
   assert.equal(phoneOrientation({...phone, screenWidth:1024, screenHeight:768, orientation:'landscape-primary'}), null);
 });
+
+test('portrait reminders respect cooldowns and section boundaries', () => {
+  const {shouldRemindRotation: remind, ROTATION_COOLDOWN_MS: cooldown} = exports;
+  const now = 2000000;
+  assert.equal(cooldown, 600000);
+  assert.equal(remind('/', null, 0, now), true);
+  assert.equal(remind('/', null, now - 1, now), false);
+  assert.equal(remind('/', null, now - cooldown, now), true);
+  for (const section of ['asset-register','asset-registers','my-invoices','dealer-costs','fuel','maintenance','tracking','leads','shared-enquiries','asset-share']) {
+    const route = '/' + section;
+    assert.equal(remind(route, '/', now - cooldown, now), true);
+    assert.equal(remind(route, '/', now - cooldown + 1, now), false);
+    assert.equal(remind(route + '/detail', route, 0, now), false);
+  }
+  assert.equal(remind('/account', '/maintenance', 0, now), false);
+  assert.equal(remind('/maintenance-reminder', '/', 0, now), false);
+});

@@ -72,6 +72,7 @@ async function main() {
           await page.goto(base + '/phone-rotation-validation', { waitUntil: 'networkidle', timeout: 120000 });
           await page.waitForSelector('[data-website-canvas]');
           if (profile === 'desktop' || profile === 'tablet') {
+            assert.equal(await page.locator('[data-floating-rotate]').count(), 0);
             assert.equal(await page.locator(gate).count(), 0, `${engine}/${profile} must not show phone gate`);
           } else {
             await page.locator(gate).waitFor({ state: 'visible' });
@@ -90,6 +91,7 @@ async function main() {
             assert.equal(await guide.evaluate(el => getComputedStyle(el).pointerEvents), 'none');
             await page.mouse.click(12, 12);
             await guide.waitFor({ state: 'hidden', timeout: 1000 });
+            await page.locator('[data-floating-rotate][aria-label="Rotate to portrait"]').waitFor({state:'visible'});
             if (profile === 'modern') {
               // Use the mounted app, including global CSS and keyboard listeners.
               await page.evaluate(() => {
@@ -155,6 +157,7 @@ async function main() {
             await page.waitForTimeout(350);
             assert.equal(await page.locator(gate).count(), 0, 'Returning to portrait stays uninterrupted');
             assert.equal(await guide.count(), 0);
+            await page.locator('[data-floating-rotate][aria-label="Rotate to landscape"]').waitFor({state:'visible'});
             // A new visit forgets landing in landscape. Preserve the device's
             // guide history except when testing the fresh portrait path.
             const fresh = profile === 'modern' || profile === 'blocked-storage';
@@ -196,6 +199,14 @@ async function main() {
               await page.reload({ waitUntil: 'networkidle' });
               assert.equal(await page.locator(gate).count(), close ? 1 : 0, 'Only Stay in portrait persists across visits');
               assert.equal(await guide.count(), 0, 'A new visit remembers the first guide');
+              if (profile === 'modern') {
+                await page.evaluate(() => {
+                  sessionStorage.clear();
+                  localStorage.setItem('aim4price.website-landscape-entry.v1', String(Date.now()-601000));
+                });
+                await page.reload({ waitUntil: 'networkidle' });
+                await page.locator(gate).waitFor({state:'visible'});
+              }
             }
           }
           assert.deepEqual(errors, [], `${engine}/${profile} runtime errors`);

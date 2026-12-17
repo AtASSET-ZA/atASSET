@@ -61,7 +61,7 @@ fs.mkdirSync(output, { recursive: true });
       function require(name) {
         if(name==='react')return React;
         if(name==='react-dom')return window.ReactDOM;
-        if(name==='next/navigation')return {usePathname:()=> '/'};
+        if(name==='next/navigation')return {usePathname:()=> window.fixturePath || '/'};
         if(name==='next/image')return {default:({priority,...props})=>React.createElement('img',props)};
         if(name==='./WebsitePortal')return {WebsiteCanvasContext:context};
         if(name.endsWith('.module.css'))return {default:new Proxy({},{get:(_,key)=>key})};
@@ -79,6 +79,10 @@ fs.mkdirSync(output, { recursive: true });
       const Host=evaluate(host).default;
       window.mount=()=> {
         window.fixtureRoot=ReactDOM.createRoot(document.getElementById('app'));
+        window.renderRoute('/');
+      };
+      window.renderRoute=path=>{
+        window.fixturePath=path;
         window.fixtureRoot.render(React.createElement(Host,{footer:React.createElement('footer',null,'Footer'),operational:null},
           React.createElement('header',null,React.createElement('a',{'aria-label':'Go to atASSET home',href:'/'},'atASSET'),React.createElement('div',{'data-website-zoom-host':''})),
           React.createElement('main',null,React.createElement('h1',null,'Home'))));
@@ -191,6 +195,14 @@ fs.mkdirSync(output, { recursive: true });
 
     await setViewport({width:844,height:390,isMobile:false,hasTouch:true});
     await page.waitForFunction(()=>!document.querySelector('[data-mobile-landscape-entry]'));
+    const shortcut = '[data-floating-rotate]';
+    await page.waitForSelector('[data-floating-rotate][aria-label="Rotate to portrait"]');
+    await page.click(shortcut);
+    await page.waitForFunction(()=>window.rotationCalls.at(-1)==='portrait');
+    await setViewport({width:390,height:844,isMobile:false,hasTouch:true});
+    await page.waitForSelector('[data-floating-rotate][aria-label="Rotate to landscape"]');
+    await page.click(shortcut);
+    await page.waitForFunction(()=>window.rotationCalls.at(-1)==='landscape');
     await page.evaluate(() => {
       if (document.querySelector('[data-pinch-guide]')) throw Error('Guide repeated after rotation');
       delete document.fullscreenElement;
@@ -199,7 +211,7 @@ fs.mkdirSync(output, { recursive: true });
       delete screen.orientation.lock;
       delete screen.orientation.unlock;
     });
-    assert.deepEqual(await page.evaluate(() => window.rotationCalls), ['fullscreen', 'landscape', 'exit', 'fullscreen', 'landscape', 'unlock']);
+    assert.deepEqual(await page.evaluate(() => window.rotationCalls), ['fullscreen', 'landscape', 'exit', 'fullscreen', 'landscape', 'unlock', 'portrait', 'landscape']);
     await setViewport({width:390,height:844,isMobile:false,hasTouch:true});
     await waitScale(390/1440);
     await expectNoEntry();
@@ -308,7 +320,8 @@ fs.mkdirSync(output, { recursive: true });
         const {offsetLeft, offsetTop, width, height} = visualViewport;
         const right = offsetLeft + width - rect.right;
         const bottom = offsetTop + height - rect.bottom;
-        return !el.closest('[data-website-canvas]') && rect.height >= 44 &&
+        const rotate = document.querySelector('[data-floating-rotate]').getBoundingClientRect();
+        return rotate.left >= offsetLeft && rotate.right < rect.left && rotate.height >= 44 && !el.closest('[data-website-canvas]') && rect.height >= 44 &&
           rect.left >= offsetLeft && rect.top >= offsetTop &&
           right >= 0 && bottom >= 0 && right < 32 && bottom < 32;
       });
@@ -575,6 +588,11 @@ fs.mkdirSync(output, { recursive: true });
         await pinchAtCentre(40,76);
         await check(1.9);
         if (name === 'dateDialog') {
+          const hit = await page.$eval('#entry-probe [data-floating-rotate]', el => {
+            const r = el.getBoundingClientRect();
+            return {height:r.height, x:r.left, y:r.top, active:el.contains(document.elementFromPoint(r.left+20,r.top+20))};
+          });
+          assert.ok(hit.active && Math.abs(hit.height-44)<1,JSON.stringify(hit));
           const left = () => page.$eval('#entry-probe', el => el.getBoundingClientRect().left);
           const before = await left();
           const finger = (type,x) => cdp.send('Input.dispatchTouchEvent',{type,touchPoints:x ? [{x,y:height/2,id:1}] : []});
@@ -591,6 +609,32 @@ fs.mkdirSync(output, { recursive: true });
       await styles.evaluate(el => el.remove());
       console.log('PASS canonical portrait, landscape and manual pinch sizing',name);
     }
+    await setViewport({width:390,height:844,isMobile:false,hasTouch:true});
+    await newVisit(true);
+    const closePrompt = gate + ' [data-modal-close]';
+    await page.waitForSelector(closePrompt);
+    await page.click(closePrompt);
+    await page.evaluate(()=>window.renderRoute('/asset-register'));
+    await expectNoEntry();
+    await page.evaluate(()=>{
+      const now = Date.now;
+      Date.now = () => now() + 601000;
+      window.renderRoute('/asset-register/detail');
+    });
+    await expectNoEntry();
+    await page.evaluate(()=>window.renderRoute('/my-invoices'));
+    await page.waitForSelector(closePrompt,{timeout:3000});
+    await page.click(closePrompt);
+    await page.evaluate(()=>{
+      const now = Date.now;
+      Date.now = () => now() + 601000;
+      const modal=document.createElement('dialog');
+      document.body.append(modal);
+      modal.showModal();
+      window.renderRoute('/maintenance');
+    });
+    await expectNoEntry();
+    console.log('PASS portrait reminders respect dismissal, section changes and active dialogs');
     assert.deepEqual(errors,[]);
   } finally { await browser.close(); }
 })().catch(error=>{console.error(error);process.exitCode=1});

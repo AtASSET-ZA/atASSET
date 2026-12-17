@@ -1,4 +1,4 @@
-/* Shared-link/Leads dialog checks with synthetic data; no real writes. */
+/* Equipment picker with synthetic data. Selection never saves an asset. */
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const ts=require('typescript'),postcss=require('postcss'),puppeteer=require('puppeteer-core'),chromium=require('@sparticuz/chromium');
 const root=path.resolve(__dirname,'..'),modules={},sheets=[];
@@ -123,6 +123,33 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  await page.screenshot({path:'/tmp/equipment-picker-mobile.png'});
  await page.keyboard.press('Escape');await page.waitForFunction(()=>!document.querySelector('[role=dialog]'));
- assert.deepEqual(errors,[]);console.log('PASS alphabetical browsing, categories, empty recovery, styled category keyboard controls, normalised search, original selection, mobile fit and Escape');
+ // The website portal must forward a translated search to the original button,
+ // including when search ranking changes the visual order.
+ await page.evaluate(()=>{
+   const choices=document.getElementById('choices');
+   choices.replaceChildren();
+   for(const [key,label,aliases,group] of [
+     ['rotary_tiller','Tiller - Rotary','rotavator','Soil Preparation'],
+     ['orchard_vineyard_tractor','Tractor - Orchard & Vineyard','boordtrekker|wingerdtrekker','Tractors'],
+     ['field_cultivator','Tiller - Tine (Field Cultivator)','ghrop|tine tiller|field cultivator','Soil Preparation'],
+   ]){
+     const b=document.createElement('button');
+     Object.assign(b.dataset,{familyLabel:label,familyAliases:aliases,familyGroup:group});
+     b.append(document.createElement('span'));
+     b.firstChild.textContent=label;
+     b.onclick=()=>{window.selectedFamily=key;document.getElementById('trigger').setAttribute('aria-expanded','false')};
+     choices.append(b);
+   }
+ });
+ for(const [term,expected] of [['ghrop','field_cultivator'],['boord trekker','orchard_vineyard_tractor']]){
+   await page.click('#trigger');
+   await page.waitForSelector('[role=dialog] input[type=search]');
+   await page.type('[role=dialog] input[type=search]',term);
+   await page.waitForFunction(()=>document.querySelectorAll('[role=dialog] button strong').length===1);
+   await page.click('[role=dialog] button strong');
+   await page.waitForFunction(()=>!document.querySelector('[role=dialog]'));
+   assert.equal(await page.evaluate(()=>window.selectedFamily),expected);
+ }
+ assert.deepEqual(errors,[]);console.log('PASS bilingual aliases, alphabetical browsing, categories, empty recovery, styled category keyboard controls, normalised search, original selection, mobile fit and Escape');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -32,6 +32,7 @@ import { useDealerAppRoot } from '../../lib/use-dealer-app-root';
 import DealerNav from '../dealer/dealer-nav';
 import OwnerAppNav from '../owner-app/owner-app-nav';
 
+import { createBasicTypeSearch, type BasicType } from '../../lib/basic-type-search';
 import { resolveCatalogueGuide, type BasicCatalogueIdentity } from '../../lib/basic-catalogue-guide';
 import { useWebsiteStyles } from '../../components/useWebsiteStyles';
 import website_dealerStyles from '../../components/website-styles/DealerControls.module.css';
@@ -140,6 +141,7 @@ type AdvancedAssumptionsRequest = {
 type EquipmentFamilyRecord = {
   optionId?: string;
   managedOption?: boolean;
+  basicType?: BasicType;
   basicCatalogue?: BasicCatalogueIdentity;
   id: number;
   sectorId: number;
@@ -2254,7 +2256,13 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
         ? normalizeText(typedModelName)
         : '';
   const shouldSaveGenericModelCandidate = genericModelMode === 'manual' && !selectedBrandIsUnknown && Boolean(normalizeText(typedModelName));
+  const basicTypeSearch = useMemo(() => basicEstimateActive ? createBasicTypeSearch(families, family => ({
+    label: family.basicType?.label ?? family.familyLabel,
+    aliases: family.basicType?.aliases ?? [family.familyKey],
+    group: `${family.basicCatalogue?.groupLabel ?? ''} ${family.sectorLabel}`,
+  })) : null, [basicEstimateActive, families]);
   const filteredFamilies = useMemo(() => {
+    if (basicTypeSearch) return basicTypeSearch(familySearch);
     const query = familySearch.trim().toLowerCase();
     const matches = families.filter((family) =>
       searchIncludes(`${family.familyLabel} ${family.familyKey} ${family.sectorLabel} ${family.basicCatalogue?.groupLabel ?? ''}`, familySearch),
@@ -2275,7 +2283,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
     }
 
     return [...matches].sort((a, b) => scoreFamily(a) - scoreFamily(b) || a.sortOrder - b.sortOrder || a.familyLabel.localeCompare(b.familyLabel));
-  }, [families, familySearch]);
+  }, [families, familySearch, basicTypeSearch]);
   const filteredBrands = useMemo(() => {
     const query = brandSearch.trim().toLowerCase();
     const realMatches = brandsWithUnknown.filter((brand) => {
@@ -6357,7 +6365,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
         {!compactAppMode ? (
           <div className={styles.equipmentStageIntro}>
             <h2 className={styles.stepTitle}>Choose {getAssetTypeLabel(selectedSector)}</h2>
-            <p className={styles.stepText}>Search or select the {getAssetTypeLabel(selectedSector)}.</p>
+            <p className={styles.stepText}>{basicEstimateActive ? 'Search in English or Afrikaans.' : `Search or select the ${getAssetTypeLabel(selectedSector)}.`}</p>
           </div>
         ) : null}
 
@@ -6378,7 +6386,8 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
                 setEquipmentDropdownOpen(true);
               }}
               onFocus={() => setEquipmentDropdownOpen(true)}
-              placeholder={getSearchPlaceholder(selectedSector, 'family')}
+              aria-label={`Search ${getAssetTypeLabel(selectedSector)}`}
+              placeholder={basicEstimateActive && compactAppMode ? 'Search in English or Afrikaans' : getSearchPlaceholder(selectedSector, 'family')}
               autoComplete="off"
             />
           </label>
@@ -6392,7 +6401,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
               aria-expanded={equipmentDropdownOpen}
               data-selected={Boolean(selectedFamily)}
             >
-              <span>{selectedFamily ? selectedFamily.familyLabel : familiesLoading ? `Loading ${getAssetTypeLabel(selectedSector)}s...` : `Select ${getAssetTypeLabel(selectedSector)}...`}</span>
+              <span>{selectedFamily ? selectedFamily.basicType?.label ?? selectedFamily.familyLabel : familiesLoading ? `Loading ${getAssetTypeLabel(selectedSector)}s...` : `Select ${getAssetTypeLabel(selectedSector)}...`}</span>
               <span className={styles.equipmentDropdownChevron} aria-hidden="true">
                 <svg viewBox="0 0 20 20" focusable="false">
                   <path d="M5.5 7.5 10 12l4.5-4.5" />
@@ -6408,11 +6417,13 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
                       key={family.optionId ?? family.familyKey}
                       type="button"
                       className={`${styles.equipmentDropdownOption} ${familyKey === (family.optionId ?? family.familyKey) ? styles.equipmentDropdownOptionActive : ''}`}
-                      data-family-label={family.familyLabel}
+                      data-family-label={family.basicType?.label ?? family.familyLabel}
+                      data-family-aliases={family.basicType?.aliases.join('|')}
+                      data-family-sector={family.basicType ? family.sectorLabel : undefined}
                       data-family-group={family.basicCatalogue?.groupLabel ?? ''}
                       onClick={() => handleFamilySelection(family.optionId ?? family.familyKey)}
                     >
-                      <span>{family.familyLabel}</span>
+                      <span>{family.basicType?.label ?? family.familyLabel}</span>
                     </button>
                   ))
                 ) : (
@@ -6425,7 +6436,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
           {familiesLoading ? <p className={styles.fieldHint}>Loading {getAssetTypeLabel(selectedSector)}s...</p> : null}
 
           {!filteredFamilies.length && !familiesLoading ? (
-            <p className={styles.message}>No matching {getAssetTypeLabel(selectedSector)} found. Clear the search or import it into the {getCatalogImportLabel(selectedSector)}.</p>
+            <p className={styles.message}>No matching {getAssetTypeLabel(selectedSector)} found. {basicEstimateActive ? 'Try a shorter name in English or Afrikaans.' : `Clear the search or import it into the ${getCatalogImportLabel(selectedSector)}.`}</p>
           ) : null}
         </div>
       </div>
@@ -6454,7 +6465,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
     return (
       <div className={`${styles.stepBlock} ${styles.basicFamilyContextStage}`}>
         <div className={`${styles.equipmentStageTop} ${styles.equipmentStageTopSolo}`}>
-          {selectedFamily ? <span className={styles.selectedSummaryPill}>{selectedFamily.familyLabel}</span> : null}
+          {selectedFamily ? <span className={styles.selectedSummaryPill}>{selectedFamily.basicType?.label ?? selectedFamily.familyLabel}</span> : null}
         </div>
 
         <div>
@@ -6543,7 +6554,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
     return (
       <div className={`${styles.stepBlock} ${styles.basicFamilyContextStage}`}>
         <div className={`${styles.equipmentStageTop} ${styles.equipmentStageTopSolo}`}>
-          {selectedFamily ? <span className={styles.selectedSummaryPill}>{selectedFamily.familyLabel}</span> : null}
+          {selectedFamily ? <span className={styles.selectedSummaryPill}>{selectedFamily.basicType?.label ?? selectedFamily.familyLabel}</span> : null}
         </div>
         <div>
           <h2 className={styles.stepTitle}>Specification level</h2>
@@ -6794,7 +6805,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
     return (
       <div className={styles.equipmentStage}>
         <div className={`${styles.equipmentStageTop} ${styles.equipmentStageTopSolo}`}>
-          {selectedFamily ? <span className={styles.selectedSummaryPill}>{selectedFamily.familyLabel}</span> : null}
+          {selectedFamily ? <span className={styles.selectedSummaryPill}>{selectedFamily.basicType?.label ?? selectedFamily.familyLabel}</span> : null}
         </div>
 
         <div className={styles.equipmentStageIntro}>
@@ -6993,7 +7004,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
     return (
       <div className={styles.equipmentStage}>
         <div className={`${styles.equipmentStageTop} ${styles.equipmentStageTopSolo}`}>
-          {selectedFamily ? <span className={styles.selectedSummaryPill}>{selectedFamily.familyLabel}</span> : null}
+          {selectedFamily ? <span className={styles.selectedSummaryPill}>{selectedFamily.basicType?.label ?? selectedFamily.familyLabel}</span> : null}
           {selectedMotorSubtypeOption ? (
             <button
               type="button"
@@ -8580,7 +8591,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
       <div className={basicEstimateActive ? styles.basicFamilyContextStage : undefined}>
         {basicEstimateActive && selectedFamily ? (
           <div className={`${styles.equipmentStageTop} ${styles.equipmentStageTopSolo}`}>
-            <span className={styles.selectedSummaryPill}>{selectedFamily.familyLabel}</span>
+            <span className={styles.selectedSummaryPill}>{selectedFamily.basicType?.label ?? selectedFamily.familyLabel}</span>
           </div>
         ) : null}
         <h2 className={styles.stepTitle}>{detailsTitle}</h2>
@@ -9172,11 +9183,13 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
     const genericBrandNameForResult = getDisplayBrandName(genericResult?.brand ?? selectedBrand, genericResult?.specsJson, unlistedBrandName);
     const genericFamilyLabelForResult = genericResult?.family.label ?? selectedFamily?.familyLabel ?? getAssetNounTitle(selectedSector);
     const resultBrandIsUnknown = isUnknownBrandSlug(genericResult?.brand.slug ?? selectedBrand?.slug);
-    const machineTitle = isGeneric
+    const resultTitle = (label: string) => isGeneric
       ? resultBrandIsUnknown
-        ? `${genericBrandNameForResult} ${genericModelNameForResult || genericFamilyLabelForResult}`.trim()
-        : `${genericFamilyLabelForResult} • ${genericBrandNameForResult}${genericModelNameForResult ? ` • ${genericModelNameForResult}` : ''}`
+        ? `${genericBrandNameForResult} ${genericModelNameForResult || label}`.trim()
+        : `${label} • ${genericBrandNameForResult}${genericModelNameForResult ? ` • ${genericModelNameForResult}` : ''}`
       : `${tractorResult?.model.brandName ?? ''} ${tractorResult?.model.modelName ?? ''}`.trim();
+    // Keep the existing title for saleability sessions keyed by the original catalogue name.
+    const machineTitle = resultTitle(genericFamilyLabelForResult);
     const resultCondition = isGeneric ? genericResult?.condition ?? condition : condition;
     const resultYear = isGeneric ? genericResult?.year ?? calculationYear : calculationYear;
     const yearSummary = yearModelUnknown ? 'Unknown' : String(resultYear);
@@ -9216,7 +9229,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
               {!basicEstimateActive ? <span className={`${styles.resultConfidenceBadge} ${getConfidenceClass(resultState, confidenceContext)}`}>{confidenceText}</span> : null}
             </div> : null}
             <div className={styles.resultHeroHeader}><div className={styles.resultHeroHeading}>{renderDetailIcon('brand')}<h2 id="valuation-result-heading" tabIndex={-1}>atASSET Ideal Value</h2></div><ValuationResultTour /></div>
-            <p className={styles.resultMachineTitle}>{machineTitle}</p>
+            <p className={styles.resultMachineTitle}>{selectedFamily?.basicType ? resultTitle(selectedFamily.basicType.label) : machineTitle}</p>
             <div data-value-tour-focus className={`${styles.resultValueLine} ${resultValueSizeClass}`}>
               <strong className={styles.resultValue}>{money(headlineDisplayValue)}</strong>
               {headlineValue !== null ? (

@@ -7,6 +7,7 @@ import { submitCanonicalReportForm } from '../../lib/report-open';
 
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { createBasicTypeSearch } from '../../lib/basic-type-search';
 import { BASIC_REPLACEMENT_SLIDER_STEP } from '../../lib/basic-estimate';
 import {
   SALEABILITY_PDF_PLAN_SESSION_KEY,
@@ -100,7 +101,8 @@ type FamilyOption = {
   label: string;
   meta: string;
   selected: boolean;
-  searchText: string;
+  aliases?: string;
+  sector?: string;
 };
 
 function findFamilyPicker(): FamilyPickerNodes | null {
@@ -162,6 +164,8 @@ function sameOptions(left: FamilyOption[], right: FamilyOption[]): boolean {
       && option.id === candidate.id
       && option.label === candidate.label
       && option.meta === candidate.meta
+      && option.aliases === candidate.aliases
+      && option.sector === candidate.sector
       && option.selected === candidate.selected;
   });
 }
@@ -224,14 +228,23 @@ export default function ValuationFlowPolish() {
   const modalSearchRef = useRef<HTMLInputElement | null>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
 
+  const basicTypeSearch = useMemo(() => familyOptions.some(option => option.aliases !== undefined)
+    ? createBasicTypeSearch(familyOptions, option => ({
+        label: option.label,
+        aliases: option.aliases?.split('|') ?? [],
+        group: `${option.meta} ${option.sector ?? ''}`,
+      }))
+    : null, [familyOptions]);
+
   const searchMatchedOptions = useMemo(() => {
+    if (basicTypeSearch) return basicTypeSearch(familySearch);
     const normalise = (text: string) => text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[-_/]/g, ' ').replace(/\s+/g, ' ').trim();
     const query = normalise(familySearch);
     const terms = query.split(' ').filter(Boolean);
-    return familyOptions.filter(option => terms.every(term => normalise(option.searchText).includes(term)))
+    return familyOptions.filter(option => terms.every(term => normalise(`${option.label} ${option.meta}`).includes(term)))
       .sort((a, b) => Number(normalise(b.label) === query) - Number(normalise(a.label) === query)
         || a.label.localeCompare(b.label, 'en', {numeric: true, sensitivity: 'base'}));
-  }, [familyOptions, familySearch]);
+  }, [familyOptions, familySearch, basicTypeSearch]);
   const categoryCounts = useMemo(() => {
     const counts: Record<string, number> = {};
     searchMatchedOptions.forEach(option => { if (option.meta) counts[option.meta] = (counts[option.meta] ?? 0) + 1; });
@@ -336,7 +349,8 @@ export default function ValuationFlowPolish() {
           label,
           meta,
           selected: button.className.includes('equipmentDropdownOptionActive') || button.getAttribute('aria-pressed') === 'true',
-          searchText: `${label} ${meta}`.toLowerCase(),
+          aliases: button.dataset.familyAliases,
+          sector: button.dataset.familySector,
         } satisfies FamilyOption;
       });
 
@@ -496,7 +510,7 @@ export default function ValuationFlowPolish() {
         <header className={styles.familyModalHeader}>
           <div className={styles.familyModalHeading}>
             <h2 data-estimate-modal-title id={FAMILY_MODAL_TITLE_ID}>{modalTitle}</h2>
-            <p className={valuationStyles.subheader} id={FAMILY_MODAL_DESCRIPTION_ID}>Choose the closest match to your asset.</p>
+            <p className={valuationStyles.subheader} id={FAMILY_MODAL_DESCRIPTION_ID}>{basicTypeSearch ? 'Search in English or Afrikaans.' : 'Choose the closest match to your asset.'}</p>
           </div>
           <button
             type="button"

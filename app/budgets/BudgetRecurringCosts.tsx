@@ -8,7 +8,6 @@ import deleteStyles from '../../components/asset-register/AssetLocationHistoryDi
 import type { BudgetRecurringCost } from '../../lib/budget-expected';
 import { budgetAmountLabel, formatBudgetMoney, type TrackedBudget } from '../../lib/budget-tracking';
 import styles from './page.module.css';
-import ledgerStyles from '../my-invoices/page.module.css';
 
 const frequencies = {monthly:'Monthly', quarterly:'Quarterly', six_monthly:'Every six months', annual:'Annual'};
 const dateLabel = (date: string) => new Date(date + 'T12:00:00Z').toLocaleDateString('en-ZA',{day:'numeric',month:'short',timeZone:'UTC'});
@@ -68,40 +67,39 @@ function CostEditor({ cost, busy, onSave, onDelete, canEdit, canDelete }: {
   </form>;
 }
 
-export default function BudgetRecurringCosts({budget, onAdd, busy, save}: {
+export default function BudgetRecurringCosts({budget, controls}: {
   budget: TrackedBudget;
-  onAdd: () => void;
-  busy: boolean;
-  save: (url: string, body: object, method?: 'PATCH' | 'DELETE') => Promise<boolean>;
+  controls?: {
+    onAdd: () => void;
+    busy: boolean;
+    save: (url: string, body: object, method?: 'PATCH' | 'DELETE') => Promise<boolean>;
+  };
 }) {
   const desktop = useDesktopControls();
-  const [manage, setManage] = useState(false);
-  const listId = useId();
   const costs = budget.recurringCosts ?? [];
   const scheduledTotal = budgetAmountLabel(budget.expected ?? 0);
   const due = costs.filter(cost => !cost.paused && cost.count > 0);
-  const canManage = (desktop.can('editCosts') || desktop.can('deleteCosts')) && costs.some(cost => cost.editableAmount !== null);
-  const visible = manage ? costs : due;
+  const manage = controls && (desktop.can('editCosts') || desktop.can('deleteCosts'));
+  const visible = controls ? costs : due;
   return <div className={styles.recurringContent}>
-    <div className={styles.recurringBar}>
+    {controls && <div className={styles.recurringBar}>
       <span>Scheduled payments for {budget.periodLabel} total <strong>{scheduledTotal}</strong>.</span>
       <div className={styles.recurringActions}>
-        {canManage && <button className={styles.manageCosts} type="button" aria-expanded={manage} aria-controls={listId} disabled={busy} onClick={() => setManage(!manage)}>{manage ? 'Done' : 'Manage recurring costs'}</button>}
-        {!desktop.workspace && <button type="button" className={ledgerStyles.primaryButton} disabled={busy} onClick={onAdd}>Add recurring cost</button>}
+        {!desktop.workspace && <button type="button" className={styles.addPayment} disabled={controls.busy} onClick={controls.onAdd}>Add recurring cost</button>}
       </div>
-    </div>
-    <div id={listId}>
+    </div>}
+    <div>
       {visible.length > 0 && <ul className={styles.recurringList}>{visible.map(cost => <li key={cost.id}>
         <div><strong>{cost.description}</strong><small>{[frequencies[cost.frequency],cost.paused ? 'Paused' : cost.nextDue ? 'Due ' + dateLabel(cost.nextDue) : 'No payment due this period',cost.count > 1 && !cost.paused ? cost.count + ' payments' : '',cost.shared ? 'Shared cost' : ''].filter(Boolean).join(' · ')}</small>
           {manage && cost.shared && cost.editableAmount !== null && <small>Edits apply to all linked assets.</small>}</div>
         <strong>{cost.allocationNeeded ? 'Allocation needed' : formatBudgetMoney(manage ? cost.editableAmount ?? cost.instalment : cost.expected)}</strong>
-        {manage && (desktop.can('editCosts') || desktop.can('deleteCosts')) && <CostEditor key={String(cost.editableAmount) + String(cost.paused)} cost={cost} busy={busy}
+        {controls && manage && <CostEditor key={String(cost.editableAmount) + String(cost.paused)} cost={cost} busy={controls.busy}
           canEdit={desktop.can('editCosts')} canDelete={desktop.can('deleteCosts')}
-          onDelete={deleteSaved => save('/api/recurring-commitments/' + cost.id,{deleteSaved,previousAmount:cost.editableAmount,previousPaused:cost.paused},'DELETE')}
-          onSave={(amount, paused) => save('/api/recurring-commitments/' + cost.id,{amount,paused,previousAmount:cost.editableAmount,previousPaused:cost.paused})} />}
+          onDelete={deleteSaved => controls.save('/api/recurring-commitments/' + cost.id,{deleteSaved,previousAmount:cost.editableAmount,previousPaused:cost.paused},'DELETE')}
+          onSave={(amount, paused) => controls.save('/api/recurring-commitments/' + cost.id,{amount,paused,previousAmount:cost.editableAmount,previousPaused:cost.paused})} />}
       </li>)}</ul>}
     </div>
     {due.some(cost => cost.allocationNeeded) && <p className={styles.detailsNote}>Available funds exclude unallocated shares.</p>}
-    {!visible.length && <p className={styles.detailsNote}>{manage ? 'No recurring costs saved.' : 'No payments due this period.'}</p>}
+    {!visible.length && <p className={styles.detailsNote}>{controls ? 'No recurring costs saved.' : 'No payments due this period.'}</p>}
   </div>;
 }

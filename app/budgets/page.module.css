@@ -61,11 +61,11 @@
 .recurringActions > button { min-height: 2.75rem; }
 .recurringBar > span { color: var(--app-text,#25483c); font-size: .96rem; font-weight: 600; line-height: 1.45; }
 .recurringBar strong { white-space: nowrap; font-weight: 750; font-variant-numeric: tabular-nums; }
-.manageCosts, .costControls button, .resetChoice {
+.addPayment, .costControls button, .resetChoice {
   padding: .65rem 1rem; border-radius: .8rem; border: 1px solid var(--app-line,#b7d2c3); color: var(--app-accent,#155a40);
   background: var(--app-surface,#fff); font: inherit; font-size: .9rem; font-weight: 750; cursor: pointer;
 }
-.manageCosts:hover, .costControls button:hover, .resetChoice:hover { background: var(--app-surface-soft,#eff7f2); }
+.addPayment:hover, .costControls button:hover, .resetChoice:hover { background: var(--app-surface-soft,#eff7f2); }
 .recurringList { list-style: none; margin: .7rem 0 0; padding: 0; }
 .recurringList li { padding: .8rem .35rem; border-top: 1px solid var(--app-line,#cfdfd6); }
 .recurringList li > div:first-child { flex: 1 1 13rem; min-width: 0; display: grid; gap: .2rem; }
@@ -75,8 +75,8 @@
 .editCost { width: 100%; justify-content: flex-end; }
 .editCost label { display: grid; gap: .35rem; color: var(--app-text,#123f32); font-weight: 700; }
 .editCost input { width: 12rem; max-width: 100%; padding: .65rem; color: var(--app-text,#123f32); background: var(--app-surface,#fff); border: 1px solid var(--app-line,#b7d2c3); border-radius: .65rem; font: inherit; }
-.costControls .saveCost { background: #145c43; color: white; }
-.costControls .saveCost:hover { background: #104c37; }
+.paymentSettings .recurringActions .addPayment, .costControls .saveCost { background: #145c43; color: white; }
+.paymentSettings .recurringActions .addPayment:hover, .costControls .saveCost:hover { background: #104c37; }
 .details .negative { color: var(--app-danger,#a83333); }
 .reportSwitch { margin-bottom: 1rem; }
 .resetChoice { margin-top: .45rem; }
@@ -108,17 +108,23 @@
 .card[data-status=warning] { --budget-color: var(--app-warning, #90560c); }
 .card[data-status=over_budget] { --budget-color: var(--app-danger, #aa3434); }
 .cardHeading { display: flex; align-items: flex-start; justify-content: space-between; gap: 1.3rem; }
+.cardHeading:not([data-folded]) { padding-bottom: 1.1rem; border-bottom: 1px solid var(--budget-line); }
 .cardHeading[data-folded] {
   display: grid;
   grid-template-columns: minmax(0, 1fr) fit-content(50%);
   align-items: center;
-  gap: 1.2rem 1.55rem;
+  gap: 1rem 1.55rem;
+}
+.cardHeading[data-folded]::before {
+  content: '';
+  grid-area: 2 / 1 / 3 / -1;
+  border-top: 1px solid var(--budget-line);
 }
 .spentBlock { display: grid; justify-items: end; gap: .35rem; overflow-wrap: anywhere; }
 .foldedProgress { min-width: 0; }
 .foldedProgress .progressLabels { font-size: .85rem; color: var(--app-muted, #515f6e); margin-top: .4rem; }
 .foldedProgress .track { height: .46rem; }
-.foldedProgress .track i { inset-block: 0; width: 2px; background: var(--app-muted, #515f6e); }
+.foldedProgress .track i { width: 2px; }
 .identity { min-width: 0; display: grid; gap: .45rem; }
 .identity p { display: block; color: var(--app-muted, #515f6e); font-size: .98rem; }
 .cardActions { display: grid; grid-template-columns: repeat(2, 1fr); gap: .7rem; flex-shrink: 0; }
@@ -127,19 +133,23 @@
 button[aria-expanded=true] .chevron { transform: rotate(180deg); }
 .metrics {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: 1.25fr 1fr 1fr;
   margin: 1.35rem 0;
   background: var(--app-surface-soft, #eef7f3);
   border-radius: 1rem;
   overflow: hidden;
 }
-.metrics > div { position: relative; display: flex; flex-direction: column; justify-content: space-between; gap: .45rem; padding: 1rem 1.3rem; min-width: 0; }
+.metrics:where([data-reserved]) { grid-template-columns: 1.3fr 1fr .85fr 1.15fr; }
+.metrics > div { position: relative; display: flex; flex-direction: column; justify-content: center; gap: .45rem; padding: 1rem 1.3rem; min-width: 0; }
 .metrics > div + div::before { content: ''; position: absolute; inset: 1rem auto 1rem 0; width: 1px; background: var(--app-line, #bdd6cb); }
 .metrics dt, .spending thead { color: var(--app-muted, #455562); font-size: .97rem; font-weight: 700; line-height: 1.35; }
-.metrics dd { margin: 0; font-size: 1.6rem; font-weight: 800; line-height: 1.15; letter-spacing: -.025em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.metrics dd { margin: 0; font-size: 1.5rem; font-weight: 750; line-height: 1.15; letter-spacing: -.025em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .metrics[data-wide-amounts] dd { font-size: 1.15rem; }
 .metrics[data-wide-amounts] > div { padding-inline: .85rem; }
 .balance { background: color-mix(in srgb, var(--app-accent, #2bb466) 11%, transparent); }
+.metrics .balance dt { color: inherit; font-weight: 750; }
+.metrics .balance dd { font-size: 2.15rem; font-weight: 800; }
+.metrics[data-wide-amounts] .balance dd { font-size: 1.4rem; }
 .balance dd { color: var(--app-accent, #04733e); }
 .balance[data-shortfall] { background: var(--app-danger-soft, #ffeded); }
 .balance[data-shortfall] dd { color: var(--app-danger, #a83333); }
@@ -149,18 +159,19 @@ button[aria-expanded=true] .chevron { transform: rotate(180deg); }
 .track i { position: absolute; inset-block: -.14rem; width: 3px; background: var(--app-warning, #ed9a20); transform: translateX(-50%); }
 .progressLabels { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .4rem 1rem; margin-top: .6rem; font-weight: 700; line-height: 1.35; }
 .progressLabels strong { color: var(--budget-color); }
-.details { border-top: 1px solid var(--budget-line); margin-top: 1.25rem; cursor: default; }
-.detailControls, .disclosures { display: flex; align-items: center; flex-wrap: wrap; gap: 1rem; }
-.detailControls { justify-content: space-between; padding-top: 1.1rem; }
-.disclosures button {
-  display: flex; align-items: center; gap: .55rem; min-height: 2.75rem;
-  padding: .4rem 0; background: transparent; color: var(--app-info,#164c77);
-  border: 0; font: inherit; font-size: 1.04rem; font-weight: 750; cursor: pointer;
+.details { cursor: default; }
+.details:not(:empty) { margin-top: 1rem; }
+.disclosure, .paymentSettings { border-top: 1px solid var(--budget-line, var(--app-line,#bdd6cb)); }
+.disclosure > button {
+  display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 1rem;
+  width: 100%; padding: .9rem 0; background: transparent; color: inherit;
+  border: 0; font: inherit; font-size: 1.06rem; font-weight: 750; text-align: left; cursor: pointer;
 }
-.disclosures button + button { border-left: 1px solid var(--budget-line); padding-left: 1rem; }
-.disclosures button:hover:enabled, .disclosures button[aria-expanded=true] {
-  text-decoration: underline; text-underline-offset: .25rem;
-}
+.disclosure > button span { color: var(--app-muted,#455562); font-size: .96rem; font-weight: 600; text-align: right; }
+.disclosure > button:hover, .disclosure > button[aria-expanded=true] { color: var(--app-accent,#04733e); }
+.paymentSettings { margin-top: 1rem; width: 100%; color: var(--app-text,#083a2e); }
+.paymentSettings summary { padding: 1rem 0; font-weight: 750; cursor: pointer; }
+.paymentSettings .negative { color: var(--app-danger,#a83333); }
 .spending { width: 100%; margin-top: 1rem; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums; }
 .spending th, .spending td { text-align: left; padding: .8rem .55rem; overflow-wrap: anywhere; }
 .spending thead th:first-child { width: 36%; }
@@ -190,16 +201,18 @@ button[aria-expanded=true] .chevron { transform: rotate(180deg); }
 .entryPages, .entryMessage { display: flex; align-items: center; justify-content: center; gap: .7rem; padding: .6rem 0; flex-wrap: wrap; }
 @media(max-width: 900px) {
   :global(:where(html:not(:has([data-website-canvas])))) .metrics { grid-template-columns: 1fr 1fr; }
-  :global(:where(html:not(:has([data-website-canvas])))) .metrics > div:nth-child(3)::before { display: none; }
+  :global(:where(html:not(:has([data-website-canvas])))) .metrics:not([data-reserved]) .balance { grid-column: 1 / -1; }
+  :global(:where(html:not(:has([data-website-canvas])))) .metrics[data-reserved] > div:nth-child(3)::before { display: none; }
   :global(:where(html:not(:has([data-website-canvas])))) .cardHeading { flex-direction: column; gap: 1rem; }
 }
 @media(max-width: 600px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .cardHeading[data-folded]::before { grid-row: 3; }
+  :global(:where(html:not(:has([data-website-canvas])))) .disclosure > button { grid-template-columns: 1fr auto; gap: .3rem; }
+  :global(:where(html:not(:has([data-website-canvas])))) .disclosure > button span { grid-row: 2; text-align: left; }
   :global(:where(html:not(:has([data-website-canvas])))) .cardHeading[data-folded] { grid-template-columns: minmax(0, 1fr); }
   :global(:where(html:not(:has([data-website-canvas])))) .spentBlock { justify-items: start; }
   :global(:where(html:not(:has([data-website-canvas])))) .cardActions { align-self: stretch; }
   :global(:where(html:not(:has([data-website-canvas])))) .cardActions button { min-width: 0; padding-inline: .4rem; }
-  :global(:where(html:not(:has([data-website-canvas])))) .disclosures { align-items: flex-start; flex-direction: column; gap: .25rem; }
-  :global(:where(html:not(:has([data-website-canvas])))) .disclosures button + button { border: 0; padding-left: 0; }
   :global(:where(html:not(:has([data-website-canvas])))) .metrics > div { padding: .75rem; }
   :global(:where(html:not(:has([data-website-canvas])))) .metrics dd { font-size: 1.2rem; }
   :global(:where(html:not(:has([data-website-canvas])))) .share { grid-template-columns: 1fr; gap: .4rem; }

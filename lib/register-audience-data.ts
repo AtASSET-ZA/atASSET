@@ -1,3 +1,4 @@
+import {outstandingClaimStatuses} from './insurance-claims';
 import {canView, type PermissionSelection} from './asset-permissions';
 import {projectSharedRows} from './scoped-audience-report';
 import {insurancePolicyKey} from './insurance-policy-key';
@@ -373,6 +374,16 @@ export async function buildAudienceReport(owner:string,ids:string[],audience:Aud
     }
   }
   const permittedRows=selection ? projectSharedRows(rows,audience,section,selection) : rows;
+  // Only a count is needed. Keep claim text, private drafts and files out
+  // of the report, including when a recipient can update recorded claims.
+  if (audience==='Insurer' && scope && visible('claims') && !historical && !scope.includeCardDetails && ids.length) {
+    const claims=await db.query(`SELECT h.asset_id, count(*)::int AS outstanding
+      FROM asset_claim_history h CROSS JOIN LATERAL jsonb_array_elements(h.claims) AS c
+      WHERE h.owner_id=$1 AND h.asset_id=ANY($2::uuid[]) AND c->>'status'=ANY($3::text[])
+        AND c->>'date' <= $4 GROUP BY h.asset_id`,[owner,ids,outstandingClaimStatuses,date]);
+    const counts=new Map(claims.rows.map(r=>[r.asset_id,Number(r.outstanding)]));
+    for (const [i,id] of ids.entries()) permittedRows[i]['Outstanding claims']=counts.get(id) ?? 0;
+  }
   const summary = ownerCards ? [] : audience === 'Licence renewal partner' ? licenceSummaryRows(permittedRows,date,selection)
     : audience === 'Financier' ? [] : audienceSummary(audience,permittedRows,date);
   summary.push(...additional);

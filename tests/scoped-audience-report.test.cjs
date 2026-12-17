@@ -28,6 +28,7 @@ const paperwork={
 };
 const fixtures=new Map();
 const db={query:async(sql,args)=>({rows:
+  sql.includes('asset_claim_history') ? await fixtures.get(args[0]).claimRows(sql,args) :
   sql.includes('asset_paperwork_revisions') ? Object.entries(fixtures.get(args[0]).answers).map(([section,answers])=>({asset_id:id,section,answers})) :
   sql.includes('insurance_policy_premium_history') ? args[1].map(key=>({key,amount:'1999',period:'Annual'})) :
   sql.includes('insurance_group_limit_history') ? JSON.parse(args[1]).map(scope=>({scope,amount:'54321'})) :
@@ -41,15 +42,52 @@ const {buildAudienceReport}=load('lib/register-audience-data.ts',{
   './asset-maintenance':{dealerServiceFacts:async()=>new Map(),attachUpcomingMaintenanceAlertsToAssets:async(_,assets)=>assets.map(asset=>({...asset,maintenanceAlerts:[]}))},
   './asset-issue-notes':{attachOpenIssueNoteStatusToAssets:async assets=>assets.map(asset=>({...asset,issueNoteStatuses:[]}))},
 });
-function makeReport(item=asset,answers=paperwork,facilities=[]) {
+function makeReport(item=asset,answers=paperwork,facilities=[],claimRows) {
   const owner='owner-'+fixtures.size;
-  fixtures.set(owner,{item,answers,facilities});
+  fixtures.set(owner,{item,answers,facilities,claimRows});
   return (audience,view,overrides={})=>buildAudienceReport(owner,[id],audience,date,{
     token:'share',...selectedAssetLinkGrant(audience,'allow-updating',{view,update:[]}),documentIds:['doc'],includeCardDetails:true,
     sharedValues:[{assetId:id,valueExVat:100000,replacementPriceExVat:400000}],...overrides,
   });
 }
 const report=makeReport();
+
+test('claim follow-up counts use only explicitly shared, outstanding claims and never expose claim details',async t=>{
+  const {PGlite}=require('@electric-sql/pglite');
+  const claimsDb=new PGlite();
+  t.after(()=>claimsDb.close());
+  await claimsDb.exec('CREATE TABLE asset_claim_history (owner_id text, asset_id uuid, claims jsonb)');
+  const histories=['Draft','Submitted','Under assessment','Approved','Settled','Declined','Withdrawn'].map(status=>({
+    status,date:'2026-10-01',notes:'Private claim note',description:'Confidential incident',files:[{name:'claim-file.pdf'}],
+  }));
+  histories.push({status:'Submitted',date:'2099-02-01'});
+  let allowed=false;
+  const owner='owner-'+fixtures.size;
+  const claimant=makeReport(asset,paperwork,[],async (sql,args)=>{
+    assert.ok(allowed,'Do not read claims without explicit permission');
+    return (await claimsDb.query(sql,args)).rows;
+  });
+  await claimsDb.query(`INSERT INTO asset_claim_history VALUES ($1,$2,$3),('other-owner',$2,$3),
+    ($1,'88888888-8888-8888-8888-888888888888',$3)`,[owner,id,JSON.stringify(histories)]);
+  for(const hidden of [
+    await claimant('Insurer',['policy','documents'],{includeCardDetails:false}),
+    await claimant('Insurer',[],{includeCardDetails:false,permissionSelection:undefined}),
+    await claimant('Insurer',['claims'],{includeCardDetails:true}),
+  ]){
+    assert.doesNotMatch(JSON.stringify(hidden),/Outstanding claims|Claims requiring attention|Review claims|Private claim note|Confidential incident|claim-file\.pdf/);
+  }
+  allowed=true;
+  const summary=async expected=>{
+    const result=await claimant('Insurer',['claims'],{includeCardDetails:false});
+    assert.equal(result.summary.find(r=>r.Metric==='Claims requiring attention')?.Result,expected);
+    assert.equal(result.summary.filter(r=>r.Action==='Review claims').length,expected ? 1 : 0);
+    assert.doesNotMatch(JSON.stringify(result),/Draft|Private claim note|Confidential incident|claim-file\.pdf|Private insurer|POL-1/);
+  };
+  await summary(3);
+  await claimsDb.query('UPDATE asset_claim_history SET claims=$3 WHERE owner_id=$1 AND asset_id=$2',
+    [owner,id,JSON.stringify([histories[0]])]);
+  await summary(0);
+});
 
 test('insurance scope applies to premiums, policy identity, insured values, review dates and summaries',async()=>{
   const policy=await report('Insurer',['policy']);

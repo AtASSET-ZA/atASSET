@@ -1,3 +1,4 @@
+import {targetRow} from './summary-target';
 import {renewalDays,reportDay} from './paperwork-date';
 import {formatInsuranceExcess} from './insurance-excess';
 import {additionalFacilities, pledgeLabels, readFinanceSecurity} from './secured-facilities';
@@ -205,22 +206,44 @@ export function audienceSummary(audience:Audience,rows:Row[],date:string): Row[]
   const near=(value:Cell)=>typeof value==='string' && value>=date && value<=horizon;
   const yearStart=date.slice(0,4)+'-01-01';
   const followups:Row[]=[];
-  const follow=(row:Row,reason:string,when:Cell)=>followups.push({Metric:String(row.Asset)+' · '+reason,Count:when,...(audience==='Insurer' || audience==='Accountant' ? {Asset:row.Asset,Action:reason,Date:when} : {})});
-  for (const row of rows) {
+  for (const [index,row] of rows.entries()) {
+    const follow=(row:Row,reason:string,when:Cell,field?:string,metric?:string)=>followups.push(targetRow({
+      Metric:String(row.Asset)+' · '+reason,Count:when,...(audience==='Insurer' || audience==='Accountant' ? {Asset:row.Asset,Action:reason,Date:when} : {})
+    },{index,field,metric}));
     if (row.Status) count(String(row.Status));
     if (audience === 'Insurer') {
+      if (Object.hasOwn(row,'Outstanding claims')) {
+        const claims=Number(row['Outstanding claims']);
+        metrics.set('Claims requiring attention',(metrics.get('Claims requiring attention') ?? 0)+claims);
+        if (claims>0) follow(row,'Review claims','—','Claims history','Claims requiring attention');
+      }
+      if (row.Status==='Unknown') follow(row,'Confirm insurance status','—','Status','Unknown');
       if (row.Status !== 'Insured' && !Object.hasOwn(row,'Individual sum insured excl. VAT')) continue;
-      if (row['How is it listed?']) count('Listing · '+row['How is it listed?']);
+      const listing=row['How is it listed?'];
+      if (listing && listing!==missing) count('Listing · '+listing);
       amount('Individual sums insured excl. VAT',row['Individual sum insured excl. VAT']);
       if (reviewReplacement(row)) {
-        count('Scheduled amount differs from replacement value');follow(row,'Review scheduled amount',row.Renewal);
+        const metric='Scheduled amount differs from replacement value';
+        count(metric);follow(row,'Review scheduled amount',row.Renewal,'Sum insured as recorded',metric);
       }
       const days=renewalDays(row.Renewal,date);
       if (days!==null) {
-        count(days<0 ? 'Renewals to confirm' : 'Upcoming renewals');
-        follow(row,days<0 ? 'Confirm renewed policy' : 'Policy renewal',row.Renewal);
+        const metric=days<0 ? 'Renewals to confirm' : 'Upcoming renewals';
+        count(metric);follow(row,days<0 ? 'Confirm renewed policy' : 'Policy renewal',row.Renewal,'Renewal',metric);
       }
-      if (row['How is it listed?']==='Individually' && row['Sum insured as recorded'] === missing) count('Insured amount missing');
+      const check=(field:string,metric:string,action:string)=>{
+        if (!Object.hasOwn(row,field) || (row[field]!==missing && row[field]!=='')) return;
+        count(metric);follow(row,action,'—',field,metric);
+      };
+      check('Insurer','Missing insurer','Add insurer');
+      check('Policy','Missing policy number','Add policy number');
+      check('Renewal','Missing renewal date','Add renewal date');
+      check('How is it listed?','Listing to confirm','Confirm policy listing');
+      check('Confirmed cover type','Cover to confirm','Confirm cover');
+      if (listing==='Individually' || (!listing && row['Sum insured as recorded']!=='Group cover')) {
+        check('Sum insured as recorded','Insured amount missing','Add sum insured');
+      }
+      if (!Object.hasOwn(row,'Sum insured as recorded')) check('Liability limit','Liability limit missing','Add liability limit');
     } else if (audience === 'Licence renewal partner') {
       if (row.Status === 'Deregistration pending') follow(row,'Deregistration pending',missing);
       if (row.Status === 'Licensed' || row.Status === 'Expired') {

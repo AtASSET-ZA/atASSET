@@ -1,5 +1,6 @@
+import {rowTarget,targetRow} from './summary-target';
 import {canView,type PermissionSelection} from './asset-permissions';
-import {financeSections,financeColumns} from './finance-summary';
+import {financeSections,financeColumns,financeAmount,financeCardMoney} from './finance-summary';
 import {licenceSections,licenceColumns,licenceHighlights,licenceTables} from './licence-summary';
 import {paperworkDate} from './paperwork-date';
 import type {ReportRow} from './register-audience-report';
@@ -7,25 +8,43 @@ import type {Audience} from './register-paperwork';
 
 type RecordAudience = 'Insurer' | 'Accountant';
 const recordColumns = {
-  Insurer: ['Asset','Status','Confirmed cover','Cover terms','Usual location','Renewal'],
+  Insurer: ['Asset','Status','Insurer','Policy','Insured amount','Renewal','Confirmed cover','Cover terms','Usual location','Outstanding claims'],
   Accountant: ['Asset','Treatment','Book date','Carrying amount','VAT basis','Disposal date'],
 };
+function insuredAmount(row:ReportRow) {
+  const group=row['Sum insured as recorded']==='Group cover';
+  const liability=!Object.hasOwn(row,'Sum insured as recorded') && Object.hasOwn(row,'Liability limit');
+  const raw=row[liability ? 'Liability limit' : group ? 'This asset’s share' : 'Sum insured as recorded'];
+  if (raw===undefined && !group) return '—';
+  const amount=financeAmount(raw);
+  if(amount===null) return group ? 'Group cover' : 'To confirm';
+  const value=financeCardMoney(amount,'',false).value;
+  if(liability) return 'Liability limit · '+value;
+  const basis=row['Scheduled amount VAT basis'];
+  const vat=basis==='Including VAT' ? 'Incl. VAT' : basis==='Excluding VAT' ? 'Excl. VAT' : basis==='No VAT' ? 'No VAT' : 'VAT to confirm';
+  return (group ? 'Allocation · ' : '')+value+' · '+vat;
+}
+
 export function recordSummaryRows(audience:RecordAudience,metrics:ReportRow[],assets:ReportRow[],selection?:PermissionSelection):ReportRow[] {
   const dateCell=(value:unknown)=>value == null || value==='—' ? '—' : paperworkDate(value);
   const rows = metrics.map((row):ReportRow=>row.Action
-    ? {Section:'Items to review',Asset:row.Asset,Action:row.Action,Date:dateCell(row.Date)}
+    ? targetRow({Section:'Items to review',Asset:row.Asset,Action:row.Action,Date:dateCell(row.Date)},rowTarget(row))
     : {Section:'Overview',Metric:row.Metric,Result:row.Count});
   const cell=(row:ReportRow,key:string)=>row[key] ?? '—';
   const visible=(key:string)=>canView(selection,key);
-  for (const row of assets) {
+  for (const [index,row] of assets.entries()) {
     const entry:ReportRow={Section:'Asset list',Asset:row.Asset};
     if (audience==='Insurer') {
       if (visible('policy')) {
         entry.Status=row.Status;
+        entry.Insurer=cell(row,'Insurer');
+        entry.Policy=cell(row,'Policy');
         entry['Confirmed cover']=cell(row,'Confirmed cover type');
         if (visible('insured')) entry['Cover terms']=Object.entries(row).filter(([k])=>k.startsWith('Cover terms · '))
           .map(([k,v])=>k.slice('Cover terms · '.length)+' · '+v).join(' | ') || '—';
       }
+      if (visible('insured')) entry['Insured amount']=insuredAmount(row);
+      if (visible('claims') && Object.hasOwn(row,'Outstanding claims')) entry['Outstanding claims']=row['Outstanding claims'];
       if (visible('location')) entry['Usual location']=cell(row,'Usual location');
       if (visible('policy')) entry.Renewal=dateCell(row.Renewal);
     } else {
@@ -37,7 +56,7 @@ export function recordSummaryRows(audience:RecordAudience,metrics:ReportRow[],as
       }
       if (visible('disposal')) entry['Disposal date']=dateCell(row['Disposal date']);
     }
-    rows.push(entry);
+    rows.push(targetRow(entry,{index}));
   }
   return rows;
 }
@@ -52,7 +71,7 @@ export function partnerSummary(audience:Audience,rows:ReportRow[]) {
     const insurance = audience === 'Insurer';
     const bySection = (name:string)=>rows.filter(row=>row.Section===name);
     const reviews=bySection('Items to review');
-    return {title:insurance ? 'Insurance summary' : 'Accounting summary',subtitle:insurance ? 'Cover and renewals' : 'Treatment and net book value',
+    return {title:insurance ? 'Insurance summary' : 'Accounting summary',subtitle:insurance ? 'Cover and renewals within 60 days' : 'Treatment and net book value',
       empty:'No items to review.',
       highlights:[{label:'Assets',count:bySection('Asset list').length},...(reviews.length ? [{label:'Items to review',count:reviews.length}] : [])],
       sections:financeSections.filter(name=>name!=='Items to review' || reviews.length>0).map(name=>({name,columns:columns(name,name==='Asset list' ? recordColumns[audience] : financeColumns[name]),

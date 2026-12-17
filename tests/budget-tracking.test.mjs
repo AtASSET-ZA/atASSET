@@ -132,6 +132,7 @@ test('folded budgets keep usage visible and reserve the four figures for details
   '../../lib/budget-tracking': tracking,
   '../../components/DesktopWorkspace': {},
   '../../components/RecurringCostsSwitch': {},
+  '../my-invoices/page.module.css': { default: {} },
   './BudgetAssetSpending': {},
   './BudgetRecurringCosts': {},
   './page.module.css': { default: {} },
@@ -159,6 +160,7 @@ test('group budgets retain asset spending when scheduled payments are excluded',
   '../../lib/budget-tracking': tracking,
   '../../components/DesktopWorkspace': { useDesktopControls: () => ({ can: () => true }) },
   '../../components/RecurringCostsSwitch': { default: ({ hint }) => hint },
+  '../my-invoices/page.module.css': { default: {} },
   './BudgetAssetSpending': {},
   './BudgetRecurringCosts': {},
   './page.module.css': { default: {} },
@@ -180,4 +182,34 @@ test('group budgets retain asset spending when scheduled payments are excluded',
  const excluded = render({ members, recurringCosts, includeRecurringCosts: false });
  assert.match(excluded, /Spending by asset/);
  assert.doesNotMatch(excluded, /Upcoming payments/);
+});
+
+test('payment manager separates instalments from period totals and respects workspace access', () => {
+ const { renderToStaticMarkup } = require('react-dom/server');
+ const desktop = { workspace: null, can: () => true };
+ const { default: Costs } = load('app/budgets/BudgetRecurringCosts.tsx', {
+  '../../lib/budget-tracking': tracking,
+  '../../components/DesktopWorkspace': { useDesktopControls: () => desktop },
+  '../../components/asset-register/AssetAccessSettingsDialog': {},
+  '../../components/asset-register/DeleteAllHistoryDialog': {},
+  '../../components/asset-register/AssetLocationHistoryDialog.module.css': {},
+  '../my-invoices/LedgerIcons': { ManageCostIcon: () => null },
+  '../my-invoices/page.module.css': { default: {} },
+  './page.module.css': { default: {} },
+ });
+ const diesel = { id: 'fuel', frequency: 'monthly', description: 'Diesel', count: 2,
+  nextDue: '2026-11-27', editableAmount: 2000, instalment: 2000, expected: 4000 };
+ const budget = { ...base, period: 'annual', expected: 4000, recurringCosts: [
+  diesel, { ...diesel, id: 'cover', description: 'Insurance', paused: true, expected: 0 },
+ ] };
+ const render = controls => renderToStaticMarkup(require('react').createElement(Costs, { budget, controls }));
+ const manager = render({});
+ assert.match(manager, /Remaining this year.*R 4 000/);
+ assert.match(manager, /Diesel.*27 Nov 2026.*R 2 000.*Manage Diesel/);
+ assert.match(manager, /Insurance.*Paused/);
+ assert.match(manager, /Add recurring cost/);
+ assert.doesNotMatch(render(), /Insurance|Manage Diesel|Add recurring cost/);
+ desktop.workspace = {};
+ desktop.can = () => false;
+ assert.doesNotMatch(render({}), /Manage Diesel|Add recurring cost/);
 });

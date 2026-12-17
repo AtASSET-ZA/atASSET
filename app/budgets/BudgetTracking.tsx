@@ -26,6 +26,9 @@ import styles from './page.module.css';
 import maintenanceStyles from '../maintenance/page.module.css';
 import accountStyles from '../account/page.module.css';
 function Icon({ kind }: { kind: string }) {
+  if (kind === 'calendar') return <svg className={umbrellaStyles.manageMenuIconGlyph} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+    <rect x="3" y="5" width="18" height="16" rx="2" /><path d="M7 3v4m10-4v4M3 10h18M8 14h.1m4 0h.1m4 0h.1M8 17h.1m4 0h.1" />
+  </svg>;
   if (kind === 'edit') return <svg className={umbrellaStyles.manageMenuIconGlyph} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m16 3 5 5M4 20l4-1L20 7a2.1 2.1 0 0 0-3-3L5 16l-1 4Z" /></svg>;
   if (kind === 'delete') return <svg className={umbrellaStyles.manageMenuIconGlyph} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7" /></svg>;
   if (kind === 'search') return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 4 4" /></svg>;
@@ -55,7 +58,7 @@ function Dialog({ title, onClose, children, report = false, subtitle }: { subtit
   </div>;
 }
 export default function BudgetTracking({ budgets, loading, error, onRetry, onRefresh, onAddRecurring, onAdd, onEdit, onDelete, scopeAssetId = '', reportAssets = [] }: {
-  onRefresh: () => Promise<void>; onAddRecurring: (budget: TrackedBudget) => void;
+  onRefresh: () => Promise<void>; onAddRecurring: (budget: TrackedBudget, onSaved: () => void) => void;
   scopeAssetId?: string;
   reportAssets?: Array<{ id: string; title: string; serialNumber?: string; meta?: string }>;
   budgets: TrackedBudget[]; loading: boolean; error: string; onRetry: () => void;
@@ -89,6 +92,7 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
   }, [expandedId]);
   const [filters, setFilters] = useState(EMPTY_BUDGET_FILTERS);
   const [draftFilters, setDraftFilters] = useState<typeof filters | null>(null);
+  const [paymentsId, setPaymentsId] = useState<string | null>(null);
   const [manageId, setManageId] = useState<string | null>(null);
   const [download, setDownload] = useState<{ budget?: TrackedBudget } | null>(null);
 
@@ -118,6 +122,7 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
   const hasExpandedCard = pagedBudgets.some(budget => budget.id === expandedId);
   const attention = budgets.filter(b => b.status !== 'on_track').length;
   const count = Object.values(filters).filter(v => v !== 'all').length;
+  const payments = budgets.find(b => b.id === paymentsId);
   const selected = budgets.find(b => b.id === manageId);
   const ready = !loading && !error;
 
@@ -182,9 +187,14 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
     /> : null}
     {selected ? (
       <Dialog title="Manage budget" subtitle={`${selected.assetTitle} · ${selected.periodLabel}`} onClose={() => setManageId(null)}>
-        <WholeRowGrid className={`${registerStyles.optionsGrid} ${registerStyles.assetOptionsGrid} ${umbrellaStyles.manageMenuGrid} ${costCardStyles.actions}`}>
+        <WholeRowGrid className={`${registerStyles.optionsGrid} ${registerStyles.assetOptionsGrid} ${umbrellaStyles.manageMenuGrid} ${styles.budgetMenu}`}>
           <button type="button" className={`${registerStyles.optionActionButton} ${registerStyles.optionFeaturedButton} ${umbrellaStyles.manageMenuAction}`} onClick={() => { setManageId(null); onEdit(selected.id); }}>
             <i className={`${umbrellaStyles.manageMenuIconTile} ${umbrellaStyles.manageMenuEditIcon}`} aria-hidden="true"><Icon kind="edit" /></i><span><strong>Edit budget &amp; alerts</strong><small className={umbrellaStyles.menuOptionSubtitle}>Set limits and alerts.</small></span>
+          </button>
+          <button type="button" className={`${registerStyles.optionActionButton} ${registerStyles.optionFeaturedButton} ${umbrellaStyles.manageMenuAction}`}
+            onClick={() => { setManageId(null); setPaymentsId(selected.id); }}>
+            <i className={`${umbrellaStyles.manageMenuIconTile} ${umbrellaStyles.manageMenuEditIcon}`} aria-hidden="true"><Icon kind="calendar" /></i>
+            <span><strong>Recurring costs</strong><small className={umbrellaStyles.menuOptionSubtitle}>Manage scheduled payments.</small></span>
           </button>
           <button type="button" className={`${registerStyles.optionActionButton} ${umbrellaStyles.manageMenuAction} ${umbrellaStyles.manageMenuReport}`} onClick={() => {
             if (!desktop.allow('exportCosts')) return;
@@ -199,8 +209,16 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
             <i className={`${umbrellaStyles.manageMenuIconTile} ${umbrellaStyles.manageMenuRemoveIcon}`} aria-hidden="true"><Icon kind="delete" /></i><span><strong>Delete budget</strong><small className={umbrellaStyles.menuOptionSubtitle}>Remove this budget.</small></span>
           </button>
         </WholeRowGrid>
-        <BudgetPaymentSettings key={selected.id} budget={selected} onRefresh={onRefresh}
-          onAddRecurring={() => { setManageId(null); onAddRecurring(selected); }} />
+      </Dialog>
+    ) : null}
+    {payments ? (
+      <Dialog title="Recurring costs" subtitle={`${payments.assetTitle} · ${payments.periodLabel}`} onClose={() => setPaymentsId(null)}>
+        <BudgetPaymentSettings key={payments.id} budget={payments} onRefresh={onRefresh}
+          onBack={() => { setPaymentsId(null); setManageId(payments.id); }}
+          onAddRecurring={() => {
+            setPaymentsId(null);
+            onAddRecurring(payments, () => setPaymentsId(payments.id));
+          }} />
       </Dialog>
     ) : null}
     {draftFilters && <FilterFlow showCancelAndClear title="Filter budgets"

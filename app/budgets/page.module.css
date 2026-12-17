@@ -56,11 +56,9 @@
 
 
 .recurringBar, .recurringList li, .editCost { display: flex; flex-wrap: wrap; align-items: center; gap: .7rem 1.25rem; }
-.recurringBar { justify-content: space-between; padding: .8rem .35rem .1rem; }
-.recurringActions { display: flex; flex-wrap: wrap; align-items: stretch; gap: .6rem; }
-.recurringActions > button { min-height: 2.75rem; }
+.recurringBar { justify-content: space-between; padding: 1rem 0; margin-top: 1.2rem; border-top: 1px solid var(--app-line,#cfdfd6); }
 .recurringBar > span { color: var(--app-text,#25483c); font-size: .96rem; font-weight: 600; line-height: 1.45; }
-.recurringBar strong { white-space: nowrap; font-weight: 750; font-variant-numeric: tabular-nums; }
+.recurringBar strong { display: block; font-size: 1.85rem; color: var(--app-text,#073b30); font-weight: 750; font-variant-numeric: tabular-nums; }
 .manageCosts, .addPayment, .costControls button, .resetChoice {
   padding: .65rem 1rem; border-radius: .8rem; border: 1px solid var(--app-line,#b7d2c3); color: var(--app-accent,#155a40);
   background: var(--app-surface,#fff); font: inherit; font-size: .9rem; font-weight: 750; cursor: pointer;
@@ -75,8 +73,8 @@
 .editCost { width: 100%; justify-content: flex-end; }
 .editCost label { display: grid; gap: .35rem; color: var(--app-text,#123f32); font-weight: 700; }
 .editCost input { width: 12rem; max-width: 100%; padding: .65rem; color: var(--app-text,#123f32); background: var(--app-surface,#fff); border: 1px solid var(--app-line,#b7d2c3); border-radius: .65rem; font: inherit; }
-.paymentSettings .recurringActions .addPayment, .costControls .saveCost { background: #145c43; color: white; }
-.paymentSettings .recurringActions .addPayment:hover, .costControls .saveCost:hover { background: #104c37; }
+.paymentSettings .recurringBar .addPayment, .costControls .saveCost { background: #145c43; color: white; }
+.paymentSettings .recurringBar .addPayment:hover, .costControls .saveCost:hover { background: #104c37; }
 .details .negative { color: var(--app-danger,#a83333); }
 .reportSwitch { margin-bottom: 1rem; }
 .resetChoice { margin-top: .45rem; }
@@ -161,7 +159,7 @@ button[aria-expanded=true] .chevron { transform: rotate(180deg); }
 .progressLabels strong { color: var(--budget-color); }
 .details { cursor: default; }
 .details:not(:empty) { margin-top: 1rem; }
-.disclosure, .paymentSettings { border-top: 1px solid var(--budget-line, var(--app-line,#bdd6cb)); }
+.disclosure { border-top: 1px solid var(--budget-line, var(--app-line,#bdd6cb)); }
 .disclosure > button {
   display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 1rem;
   width: 100%; padding: .9rem 0; background: transparent; color: inherit;
@@ -169,8 +167,7 @@ button[aria-expanded=true] .chevron { transform: rotate(180deg); }
 }
 .disclosure > button span { color: var(--app-muted,#455562); font-size: .96rem; font-weight: 600; text-align: right; }
 .disclosure > button:hover, .disclosure > button[aria-expanded=true] { color: var(--app-accent,#04733e); }
-.paymentSettings { margin-top: 1rem; width: 100%; color: var(--app-text,#083a2e); }
-.paymentSettings summary { padding: 1rem 0; font-weight: 750; cursor: pointer; }
+.paymentSettings { container-type: inline-size; width: 100%; color: var(--app-text,#083a2e); }
 .paymentSettings .negative { color: var(--app-danger,#a83333); }
 .spending { width: 100%; margin-top: 1rem; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums; }
 .spending th, .spending td { text-align: left; padding: .8rem .55rem; overflow-wrap: anywhere; }
@@ -248,4 +245,31 @@ button[aria-expanded=true] .chevron { transform: rotate(180deg); }
 @keyframes budgetCue {
   0%, 100% { box-shadow: none; }
   45% { box-shadow: 0 0 0 .3rem color-mix(in srgb, var(--app-accent,#087446) 24%, transparent); }
+}
+
+.budgetMenu.budgetMenu { grid-template-columns: repeat(2, minmax(0,1fr)) !important; }
+.paymentSettings .addPayment { min-height: 3rem; font-size: 1rem; }
+.paymentTable {
+  width: 100%; border-spacing: 0; border: 1px solid var(--app-line,#cfdfd6);
+  border-radius: .85rem; overflow: hidden; text-align: left; font-weight: 600;
+}
+.paymentTable :is(td,th) { padding: .8rem 1rem; overflow-wrap: anywhere; }
+.paymentTable thead { background: var(--app-surface-soft,#edf7f2); }
+.paymentTable tbody :is(td,th) { border-top: 1px solid var(--app-line,#cfdfd6); }
+.paymentTable small { display: block; color: var(--app-muted,#455562); }
+.paymentTable tr > :nth-child(4) { font-weight: 800; font-variant-numeric: tabular-nums; }
+.paymentTable tr > :nth-child(5) { width: 1%; white-space: nowrap; text-align: right; }
+.paymentEditor { background: var(--app-surface-soft,#edf7f2); }
+.paymentEditor .costControls { justify-content: flex-end; }
+.paymentFooter { display: flex; justify-content: flex-end; border-top: 1px solid var(--app-line,#cfdfd6); margin-top: 1.3rem; padding-top: 1.1rem; }
+.paymentFooter button { min-width: 9rem; }
+@container (max-width: 50rem) {
+  .budgetMenu.budgetMenu { grid-template-columns: minmax(0,1fr) !important; }
+  .paymentTable, .paymentTable tbody { display: block; }
+  .paymentTable thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .paymentTable tr { display: grid; grid-template-columns: 1fr 1fr; align-items: center; padding: .5rem; }
+  .paymentTable tr + tr { border-top: 1px solid var(--app-line,#cfdfd6); }
+  .paymentTable tbody :is(td,th) { padding: .4rem; border: none; }
+  .paymentTable tr > :nth-child(5) { width: auto; }
+  .paymentTable :is(th,.paymentEditor) { grid-column: 1 / -1; }
 }

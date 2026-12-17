@@ -195,7 +195,7 @@ export default function Validation(){
    assert.notEqual(await page.evaluate(()=>getComputedStyle(document.body).overflowY),'hidden');
   }
   const historyWrites=()=>requests.filter(r=>r.path==='/api/asset-share-links/history'&&r.method==='PATCH').map(r=>JSON.parse(r.data));
-  const chooseAccess=async label=>{
+  const chooseAccess=async (label,documents=false)=>{
    const dialogWidth=()=>page.$eval('[data-asset-link-dialog]',el=>el.getBoundingClientRect().width);
    await page.waitForSelector('[data-access-start]',{visible:true});
    const settingsWidth=await dialogWidth();
@@ -203,6 +203,7 @@ export default function Validation(){
    await page.waitForSelector('[data-share-permissions]',{visible:true});
    assert.ok(Math.abs(settingsWidth-await dialogWidth())<1,'Permissions and access dialogs have the same width');
    await click('Continue');
+   if(documents){await page.waitForSelector('[data-share-documents]');await click('Continue');}
    await page.waitForSelector('[data-link-password-choices]',{visible:true});
    assert.ok(Math.abs(settingsWidth-await dialogWidth())<1,'Password and access dialogs have the same width');
   };
@@ -267,7 +268,7 @@ export default function Validation(){
   await click('Copy link');
   await page.waitForFunction(()=>document.body.textContent.includes('Who will receive this link?'));
   await click('Finance & accounting');await click('Accountant');
-  await chooseAccess('View only');
+  await chooseAccess('View only',true);
   await click('Continue');
   await page.waitForSelector('dialog[open] textarea');
   await click('Continue');

@@ -131,8 +131,10 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.click('[data-permission="premiums"] input');
  await page.screenshot({path:'/tmp/asset-link-insurance-view.png'});
  await click('Continue');
+ await page.waitForSelector('[data-share-documents]',{visible:true}); await click('Continue');
  await page.waitForSelector('[data-link-password-choices]');
  await click('Back');
+ await page.waitForSelector('[data-share-documents]',{visible:true}); await click('Back');
  await page.waitForSelector(matrix);
  assert.equal((await checked('view')).includes('premiums'),false,'Back retains the owner’s selection');
  await click('Back');
@@ -164,6 +166,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.screenshot({path:'/tmp/asset-link-insurance-mobile.png'});
  await page.setViewport({width:1440,height:900});
  await click('Continue');
+ await page.waitForSelector('[data-share-documents]',{visible:true}); await click('Continue');
  await page.waitForSelector('[data-link-password-choices]');
  await click('No password');
  await click('Continue');
@@ -236,19 +239,21 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
   await page.click(button);
   await page.waitForSelector(matrix);
   assert.deepEqual(await checked('view'),['policy','insured','documents']);
-  const selectedFile='[data-asset-link-dialog] details input[type=checkbox]';
-  await page.click('[data-asset-link-dialog] details summary');
-  await page.waitForSelector('details [data-category=finance]');
-  await page.click('details [data-category=finance]');
+  const selectedFile='[data-share-documents] input[type=checkbox]';
+  await click('Continue');
+  await page.waitForSelector('[data-share-documents] [data-category=finance]');
+  await page.click('[data-share-documents] [data-category=finance]');
   await page.waitForSelector(selectedFile);
   assert.ok(await page.$eval(selectedFile,input=>input.checked),'Existing files stay selected');
+  await page.click('[data-access-actions] button:first-of-type');
+  await page.waitForSelector(matrix);
   await page.click('[data-permission="documents"] [data-column=view] input');
   assert.equal(await page.$(selectedFile),null,'Hidden documents have no file picker');
   if(access==='allow-updating'){
    await page.click('[data-permission="documents"] [data-column=view] input');
-   await page.click('[data-asset-link-dialog] details summary');
-  await page.waitForSelector('details [data-category=finance]');
-  await page.click('details [data-category=finance]');
+   await click('Continue');
+  await page.waitForSelector('[data-share-documents] [data-category=finance]');
+  await page.click('[data-share-documents] [data-category=finance]');
   await page.waitForSelector(selectedFile);
    assert.equal(await page.$eval(selectedFile,input=>input.checked),false,'Removing access clears file selections');
    await page.click(selectedFile);
@@ -275,7 +280,9 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.evaluate(()=>{window.savedPermissions=null;window.renderLinkSettings('legacy');});
  await page.waitForSelector('button[aria-label="Allow updating"]');
  await page.click('button[aria-label="Allow updating"]');
- await page.waitForSelector('[data-asset-link-dialog] details input');
+ await page.waitForSelector(matrix);
+ await click('Continue');
+ await page.waitForSelector('[data-share-documents] input');
  await click('Continue');
  await click('Remove password');
  await click('Save changes');

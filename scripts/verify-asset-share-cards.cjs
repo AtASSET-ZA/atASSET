@@ -912,7 +912,7 @@ const root=path.resolve(__dirname,'..');
  assert.equal(await page.$$eval(licenceGrid+' > button',nodes=>nodes.length),1);
  await page.click(licenceGrid+' [data-manage-action="documents"]');
  await page.waitForFunction(()=>document.body.innerText.includes('Sign in to access asset documents'));
- // Choosing view-only goes straight to the message and consent for this recipient.
+ // A recipient can receive a link with no files selected.
  await page.evaluate(()=>{
    const originalFetch=window.fetch;
    window.fetch=async(url,options)=>{
@@ -929,6 +929,8 @@ const root=path.resolve(__dirname,'..');
  await page.waitForSelector('button[aria-label="View only"]');
  await page.click('button[aria-label="View only"]');
  await page.waitForSelector('[data-share-permissions="view-only"]');
+ await click('Continue');
+ await page.waitForSelector('[data-share-documents]');
  await click('Continue');
  await page.waitForSelector('dialog textarea');
  assert.equal(await page.$('details input[type=checkbox]'),null);
@@ -952,23 +954,35 @@ const root=path.resolve(__dirname,'..');
  assert.equal(await page.$eval(valuation,node=>node.checked),false);
  await page.click(valuation);
  await click('Continue');
- await page.waitForSelector('dialog textarea');
- await click('Continue');
- await page.waitForSelector('form input[type=checkbox]',{visible:true});
- await page.waitForSelector('form details summary');
- await page.click('form details summary');
- await page.waitForSelector('form details [data-category=rental]');
- await page.click('form details [data-category=rental]');
- const fileChoice='form details input[type=checkbox]';
+ const topic='[data-share-documents] [data-category=rental]';
+ await page.waitForSelector(topic);
+ await page.click(topic);
+ const fileChoice='[data-share-documents] input[type=checkbox]';
  assert.equal(await page.$eval(fileChoice,node=>node.checked),false);
  await page.click(fileChoice);
- assert.ok(await page.$eval('form fieldset',fieldset=>{
-   const scroller=fieldset.parentElement;
+ assert.ok(await page.$eval('[data-share-documents]',content=>{
+   const scroller=content.parentElement;
    scroller.scrollTop=scroller.scrollHeight;
-   const consent=fieldset.querySelector('[data-share-consent]').getBoundingClientRect();
-   const footer=fieldset.closest('form').querySelector('footer').getBoundingClientRect();
-   return scroller.scrollTop>0 && consent.bottom<=footer.top && footer.bottom<=innerHeight+1;
- }),'The consent and footer stay reachable after a long file list');
+   const footer=document.querySelector('[data-access-footer]').getBoundingClientRect();
+   return scroller.scrollTop>0 && scroller.getBoundingClientRect().bottom<=footer.top+1 && footer.bottom<=innerHeight+1;
+ }),'Files scroll above the document footer');
+ await click('Continue');
+ await page.waitForSelector('dialog textarea');
+ await page.type('dialog textarea','Please check the invoice.');
+ await click('Continue');
+ await page.waitForSelector('[data-document-review]');
+ assert.match(await page.$eval('[data-document-review]',el=>el.textContent),/1 document selected/);
+ await page.click('form [data-share-consent]');
+ await page.click('[data-document-review] button');
+ await page.waitForSelector(topic);
+ await page.click(topic);
+ assert.equal(await page.$eval(fileChoice,node=>node.checked),true);
+ await page.click(fileChoice);
+ await page.click(fileChoice);
+ await click('Continue');
+ await page.waitForSelector('form [data-share-consent]');
+ assert.equal(await page.$eval('form [data-share-consent]',el=>el.checked),false);
+ assert.match(await page.$eval('form',el=>el.innerText),/Please check the invoice/);
  await page.click('form [data-share-consent]');
  await click('Share assets');
  await page.waitForFunction(()=>Boolean(window.licenceInvite));

@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { canView, defaultSelection, type PermissionSelection } from '../../lib/asset-permissions';
 import type { Audience } from '../../lib/register-paperwork';
 import AssetPermissionDialog from './AssetPermissionDialog';
-import LicenceDocumentSelection, {ShareDocumentUpload,type UploadAsset} from './LicenceDocumentSelection';
+import {ShareDocumentStep} from './LicenceDocumentSelection';
 import type { AssetLinkAccess } from '../../lib/asset-link-access';
 import type { ExternalSharePermissions } from '../../lib/external-share-permissions';
 import AssetAccessSettingsDialog from './AssetAccessSettingsDialog';
@@ -26,7 +26,7 @@ export default function ShareLinkSettings({
   const [permissionSelection,setPermissionSelection] = useState(() => initialSelection ?? defaultSelection(audience));
   const [documentIds,setDocumentIds] = useState(initialDocuments ?? []);
   const [filesEdited,setFilesEdited] = useState(false);
-  const [passwordStep,setPasswordStep] = useState(false);
+  const [step,setStep] = useState<'permissions'|'documents'|'password'>('permissions');
   const editableDocuments = assetIds && assetIds.length > 0 && (audience==='Dealer' || audience==='Insurer' || audience==='Accountant' || audience==='Financier' || audience==='Licence renewal partner');
   const [choice,setChoice] = useState<LinkPasswordChoice | null>(null);
   const [password,setPassword] = useState('');
@@ -64,15 +64,18 @@ export default function ShareLinkSettings({
     } finally { setBusy(false); }
   }
 
-  const [upload,setUpload]=useState<UploadAsset>();
-  if(upload) return <ShareDocumentUpload asset={upload} close={()=>setUpload(undefined)}/>;
   if (!access) return <AssetAccessSettingsDialog key="access" title="Asset link settings" assetTitle={subject}
     licensing={licensing}
     linkSettings onViewOnly={()=>choose('view-only')} onAllowUpdating={()=>choose('allow-updating')} onClose={onClose}>
     {null}
   </AssetAccessSettingsDialog>;
 
-  if (!passwordStep) return <AssetPermissionDialog
+  const showDocuments=editableDocuments && canView(permissionSelection,'documents');
+  if (step==='documents' && showDocuments) return <ShareDocumentStep
+    subject={subject} audience={audience} assetIds={assetIds} selected={documentIds} onChange={setDocumentIds}
+    onFileEdit={()=>setFilesEdited(true)} onBack={()=>setStep('permissions')} onContinue={()=>setStep('password')} onClose={onClose}/>;
+
+  if (step==='permissions') return <AssetPermissionDialog
     subject={subject} audience={audience} access={access} selection={permissionSelection}
     hint={legacyAccess ? preserveAccess ? 'Your current permissions will stay in place.' : 'Saving replaces the previous permissions.' : undefined}
     onChange={next=>{
@@ -82,15 +85,12 @@ export default function ShareLinkSettings({
         setDocumentIds([]);
       }
     }}
-    onBack={()=>setAccess(null)} onClose={onClose} onContinue={()=>setPasswordStep(true)}>
-    {editableDocuments && canView(permissionSelection,'documents') &&
-      <LicenceDocumentSelection audience={audience} assetIds={assetIds} selected={documentIds} onChange={setDocumentIds} onAdd={setUpload} onFileEdit={()=>setFilesEdited(true)}/>}
-  </AssetPermissionDialog>;
+    onBack={()=>setAccess(null)} onClose={onClose} onContinue={()=>setStep(showDocuments ? 'documents' : 'password')}/>;
 
   return <AssetAccessSettingsDialog key="password" title="Protect your asset link" assetTitle={subject} guideLayout
     focusSelector="[data-link-password-choices] button" onClose={()=>{if(!busy) onClose();}}
     footer={<div data-access-actions className={`${styles.formActions} ${styles.exportActions} ${styles.quoteTrackingSettingsActions}`}>
-      <button type="button" className={styles.secondaryButton} disabled={busy} onClick={()=>{setPasswordStep(false);setError('');}}>Back</button>
+      <button type="button" className={styles.secondaryButton} disabled={busy} onClick={()=>{setStep(showDocuments ? 'documents' : 'permissions');setError('');}}>Back</button>
       <button type="button" className={styles.primaryButton} disabled={!canSave} onClick={()=>void save()}>{busy ? 'Saving…' : 'Save changes'}</button>
     </div>}>
     <ShareLinkPasswordStep choice={choice} password={password} protectedLink={initialProtected} disabled={busy}

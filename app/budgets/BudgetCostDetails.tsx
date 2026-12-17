@@ -43,7 +43,7 @@ export function BudgetSummary({ budget, folded = false }: { budget: TrackedBudge
     <dl className={styles.metrics} data-wide-amounts={wideAmounts || undefined}>
       <div><dt>{budget.period === 'monthly' ? 'Monthly budget' : 'Annual budget'}</dt><dd>{limit}</dd></div>
       <div><dt>Spent</dt><dd>{spent}</dd></div>
-      <div><dt>{included ? 'Reserved for recurring costs' : 'Recurring costs excluded'}</dt><dd>{reserve}</dd></div>
+      <div><dt>{included ? 'Reserved' : 'Recurring costs excluded'}</dt><dd>{reserve}</dd></div>
       <div className={styles.balance} data-shortfall={available < 0 || undefined}>
         <dt>{available >= 0 ? 'Available to spend' : reserved ? 'Shortfall after reserves' : 'Over budget'}</dt>
         <dd>{balance}</dd>
@@ -70,7 +70,7 @@ export default function BudgetCostDetails({ budget, onRefresh, onAddRecurring }:
   const included = budget.includeRecurringCosts !== false;
   const hasMembers = Boolean(budget.members?.length);
   const hint = included
-    ? `Set aside scheduled payments through ${budgetThroughDate(budget.periodEnd)}.`
+    ? `Set aside payments due by ${budgetThroughDate(budget.periodEnd)}.`
     : 'Scheduled payments are excluded from the available balance.';
 
   async function save(url: string, body: object, method: 'PATCH' | 'DELETE' = 'PATCH') {
@@ -103,17 +103,19 @@ export default function BudgetCostDetails({ budget, onRefresh, onAddRecurring }:
   }
 
   return <>
-    <RecurringCostsSwitch plain checked={included} disabled={busy || !desktop.can('manageBudgets')} hint={hint}
-      onChange={async value => {
-        if (await save('/api/my-invoices/budgets/' + budget.id, {includeRecurringCosts: value}) && !value) {
-          setSection(current => current === 'recurring' ? null : current);
-        }
-      }} />
+    <div className={styles.detailControls}>
+      <RecurringCostsSwitch plain checked={included} disabled={busy || !desktop.can('manageBudgets')} hint={hint}
+        onChange={async value => {
+          if (await save('/api/my-invoices/budgets/' + budget.id, {includeRecurringCosts: value}) && !value) {
+            setSection(current => current === 'recurring' ? null : current);
+          }
+        }} />
+      {(hasMembers || included) && <div className={styles.disclosures}>
+        {hasMembers && disclosure('assets', 'Spending by asset')}
+        {included && disclosure('recurring', 'View payments')}
+      </div>}
+    </div>
     {error && <p role="alert" className={styles.negative}>{error}</p>}
-    {(hasMembers || included) && <div className={styles.disclosures}>
-      {hasMembers && disclosure('assets', 'Spending by asset')}
-      {included && disclosure('recurring', 'Recurring costs')}
-    </div>}
     {hasMembers && <section id={panelId + '-assets-panel'} aria-labelledby={panelId + '-assets'} hidden={section !== 'assets'}>
       {section === 'assets' && <BudgetAssetSpending budget={budget} onRefresh={onRefresh} />}
     </section>}

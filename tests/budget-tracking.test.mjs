@@ -149,3 +149,27 @@ test('folded budgets keep usage visible and reserve the four figures for details
   assert.match(html, /50% used/);
  }
 });
+
+test('group budgets retain asset spending when scheduled payments are excluded', () => {
+ const { renderToStaticMarkup } = require('react-dom/server');
+ const { default: Details } = load('app/budgets/BudgetCostDetails.tsx', {
+  '../../lib/budget-tracking': tracking,
+  '../../components/DesktopWorkspace': { useDesktopControls: () => ({ can: () => true }) },
+  '../../components/RecurringCostsSwitch': { default: ({ hint }) => hint },
+  './BudgetAssetSpending': {},
+  './BudgetRecurringCosts': {},
+  './page.module.css': { default: {} },
+ });
+ const render = options => renderToStaticMarkup(require('react').createElement(Details, {
+  budget: { ...base, periodEnd: '2026-10-01', ...options },
+ }));
+ const members = [{ assetId: 'tractor', spent: 500 }];
+ const single = render({});
+ assert.match(single, /Set aside payments due by 30 Sept? 2026/);
+ assert.match(single, /View payments/);
+ assert.doesNotMatch(single, /Spending by asset/);
+ assert.match(render({ members }), /Spending by asset.*View payments/);
+ const excluded = render({ members, includeRecurringCosts: false });
+ assert.match(excluded, /Spending by asset/);
+ assert.doesNotMatch(excluded, /View payments/);
+});

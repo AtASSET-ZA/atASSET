@@ -65,6 +65,12 @@ const dialog='[role="dialog"]';
 const search='input[aria-label="Search shared assets"]';
 async function close(page){
   await page.click(dialog+' [data-modal-close]');
+  await page.waitForSelector('[aria-label="Close audience selection"]');
+  assert.equal((await page.$$('[role="dialog"] button strong')).length,6);
+  const available=await page.$$eval('[role="dialog"] button:enabled strong',items=>items.map(item=>item.textContent));
+  assert.equal(available.length,2,'Only the shared specialist and the asset list should be available');
+  assert.equal(available[0],'Assets');
+  await page.click('[aria-label="Close audience selection"]');
   await page.waitForSelector(dialog,{hidden:true});
 }
 async function summary(page,title){

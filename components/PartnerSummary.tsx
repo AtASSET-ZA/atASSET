@@ -1,6 +1,6 @@
 'use client';
 
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useRef,useState,useImperativeHandle,type Ref} from 'react';
 import type {StatusGroup,StatusTotal} from '../lib/status-summary';
 import type {ReportRow} from '../lib/register-audience-report';
 import styles from './StatusSummary.module.css';
@@ -9,7 +9,29 @@ export type SummaryView={section:string;filter:string;firstRow:number;scrollTop:
 export type SummaryDestination={assetId:string;field?:string;metric?:string};
 const pageSize=6;
 
-export default function PartnerSummary({groups,totals,targets,busy,initialView,onJump}:{
+function Figure({total,compact,finance}:{total:StatusTotal;compact:boolean;finance:boolean}) {
+  const [coverage,detail]=total.note?.split(' · ') ?? [];
+  const facility=detail?.match(/^(\d+) of (\d+) facilities$/);
+  const missing=facility ? Number(facility[2])-Number(facility[1]) : 0;
+  const explanation=detail==='Facilities counted once' ? 'Shared facilities are counted once.'
+    : facility && missing ? missing+(missing===1?' shared facility':' shared facilities')+' excluded from this total.' : undefined;
+  const label=total.label.replace(/^(.+) premiums per month$/,(_,level)=>'Monthly '+level.toLowerCase()+' premiums')
+    .replace(' · Excluding VAT',' excl. VAT').replace(' · Including VAT',' incl. VAT');
+  const note=compact ? total.note?.replace(' counted assets',' assets').replace(' eligible assets assessed',' assessed')
+    .replace(' assets included',' assets').replace(' whole ',' ')
+    : finance && explanation && (!facility || facility[1]==='0') ? coverage : total.note;
+  const value=compact ? total.value.replace(/,00$/,'') :
+    /^R[\d\s]+$/.test(total.value) ? total.value+',00' : total.value;
+  return <div>
+    <dt>{label}</dt>
+    <dd>{value}</dd>
+    {note && <dd className={styles.note}>{note}</dd>}
+    {explanation && <dd className={styles.explanation}>{explanation}</dd>}
+  </div>;
+}
+
+export default function PartnerSummary({groups,totals,targets,busy,initialView,onJump,showAllRef,variant}:{
+  showAllRef?:Ref<()=>void>;variant?:string;
   groups:StatusGroup[];totals:StatusTotal[];targets?:Map<ReportRow,SummaryDestination>;
   busy?:boolean;initialView?:SummaryView;onJump?:(destination:SummaryDestination,view:SummaryView)=>void;
 }) {
@@ -27,8 +49,20 @@ export default function PartnerSummary({groups,totals,targets,busy,initialView,o
     else if(last.current) returning.current?.focus();
     last.current=section;
   },[section]);
-  const sections=[...new Set(groups.map(group=>group.section ?? 'Status'))];
-  const premiumsOverlap=totals.filter(total=>total.label.endsWith('premiums per month')).length>1;
+  function open(label:string) {
+    setSection(label);setFilter('');setOffset(0);
+  }
+  useImperativeHandle(showAllRef,()=>()=>open('All assets'),[]);
+  const expiries=groups.filter(group=>group.section==='Upcoming expiries');
+  const upcoming=expiries.reduce((sum,group)=>sum+group.rows.length,0);
+  const tables=groups.filter(group=>group.section!=='Upcoming expiries' && !(showAllRef && group.label==='All assets'));
+  const sections=[...new Set(tables.map(group=>group.section ?? 'Status'))];
+  function count({label,rows}:StatusGroup) {
+    return rows.length ? <button type="button" ref={last.current===label ? returning : undefined}
+      aria-label={label+', '+rows.length+(rows.length===1?' asset':' assets')} disabled={busy}
+      onClick={()=>open(label)}>{rows.length} <span aria-hidden="true">›</span></button>
+      : <span className={styles.zero}>0</span>;
+  }
   return <div className={styles.summary}>
     {selected ? <>
       <div className={styles.toolbar}>
@@ -56,26 +90,25 @@ export default function PartnerSummary({groups,totals,targets,busy,initialView,o
         <span aria-live="polite">{start+1}–{Math.min(matches.length,start+pageSize)} of {matches.length}</span>
         <button type="button" disabled={start+pageSize>=matches.length} onClick={()=>setOffset(start+pageSize)}>Next</button>
       </div>}
-    </> : <div className={styles.panels}>
+    </> : <div className={styles.panels} data-variant={variant}>
       {sections.map(heading=><div className={styles.scroller} key={heading}>
-      <table><thead><tr><th scope="col">{heading}</th><th scope="col">Assets</th></tr></thead>
-        <tbody>{groups.filter(group=>(group.section ?? 'Status')===heading).map(({label,rows})=><tr key={label}>
-          <th scope="row">{label}</th><td>{rows.length ?
-            <button type="button" ref={last.current===label ? returning : undefined}
-              aria-label={label+', '+rows.length+(rows.length===1?' asset':' assets')} disabled={busy}
-              onClick={()=>{setSection(label);setFilter('');setOffset(0);}}>
-              {rows.length} <span aria-hidden="true">›</span>
-            </button> : 0}</td>
-        </tr>)}</tbody>
-      </table>
+        <table><thead><tr><th scope="col">{heading}</th><th scope="col">Assets</th></tr></thead>
+          <tbody>{tables.filter(group=>(group.section ?? 'Status')===heading).map(group=><tr key={group.label}>
+            <th scope="row">{group.label}</th><td>{count(group)}</td>
+          </tr>)}</tbody>
+        </table>
       </div>)}
       {!!totals.length && <aside className={styles.figures} aria-label="Key figures">
-        <dl>{totals.map(({label,value,note})=><div key={label}>
-          <dt>{label}</dt>
-          <dd>{value}</dd>
-          {note && <dd className={styles.note}>{note}</dd>}
-        </div>)}</dl>
-        {premiumsOverlap && <p className={styles.note}>Premiums can overlap. Each level is shown separately.</p>}
+        <dl>{totals.map(total=><Figure key={total.label} total={total}
+          compact={variant==='Insurer' || variant==='Owner'} finance={variant==='Financier'}/>)}</dl>
+      </aside>}
+      {!!expiries.length && <aside className={styles.expiry} aria-label="Upcoming expiries">
+        <h3>Upcoming expiries</h3>
+        {expiries.map(group=><div key={group.label}><span>{group.label}</span>{count(group)}</div>)}
+        <p><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
+          <rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18M8 14h1m3 0h1m3 0h1M8 17h1m3 0h1"/>
+        </svg>{upcoming ? upcoming+(upcoming===1?' licence expires':' licences expire')+' in the next 60 days.'
+          : 'No recorded expiries in the next 60 days.'}</p>
       </aside>}
     </div>}
   </div>;

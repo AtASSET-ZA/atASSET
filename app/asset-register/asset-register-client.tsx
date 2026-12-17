@@ -5924,6 +5924,7 @@ export default function AssetRegisterClient({
   const [isSummaryModalOpen, setIsSummaryModalOpen] = useState(false);
   const [informationOnly,setInformationOnly]=useState(false);
   const ownerList=useRef<SummaryView>();
+  const showAllRef=useRef<(()=>void) | null>(null);
   const summaryTriggerRef = useRef<HTMLButtonElement | null>(null);
   const [isRegisterShareModalOpen, setIsRegisterShareModalOpen] = useState(false);
   const [directoryBusiness, setDirectoryBusiness] = useState<PartnerDirectoryEntry | null>(null);
@@ -8701,8 +8702,11 @@ export default function AssetRegisterClient({
     if(informationOnly) {
       const details=informationRows(all.assets,sections.supporting.rows,asset=>buildAssetUsageValue(asset)!=='—');
       const status=coverageRows(all.assets,coverage?.key===coverageKey?coverage.classified:undefined);
-      for(const metric of details.slice(0,6))groups.push(group(metric.label,metric.assets,metric.field));
-      for(const metric of [...details.slice(6),...status])groups.push(group(metric.label,metric.assets,metric.field,'Asset records'));
+      const labels:Record<string,string>={'With usage':'With usage readings','Without usage':'Without usage readings',
+        'atASSET valuations':'Valued by atASSET','Manual values':'Manually valued'};
+      // Each source supplies a present/absent pair for the same asset population.
+      [...details,...status].forEach((metric,index)=>groups.push(group(labels[metric.label] ?? metric.label,
+        metric.assets,metric.field,index%2===0?'Recorded':'Other statuses')));
     } else {
       for(const metric of sections.types.rows)if(metric.assets.length)groups.push(group(metric.label,metric.assets));
       if(!valuesRestricted) {
@@ -14186,6 +14190,13 @@ export default function AssetRegisterClient({
 
   function closeSummaryModal() {
     setIsSummaryModalOpen(false);
+    ownerList.current=undefined;
+    summaryViewRef.current=undefined;
+    setReportRequest({mode:'summary'});
+  }
+
+  function closeSummaryPicker() {
+    setReportRequest(null);
     window.requestAnimationFrame(() => summaryTriggerRef.current?.focus());
   }
 
@@ -17340,17 +17351,18 @@ export default function AssetRegisterClient({
       {ownerOverview && !summaryAssetOpen && !pricingPreview &&
         <LeadActionDialog title={informationOnly?'Asset information':'Assets'} className={statusStyles.frame}
           assetTitle={filteredAssets.length+(filteredAssets.length===1?' asset':' assets')} onClose={closeSummaryModal}
+          closeLabel="Back to summary categories"
           footer={<>
-            <button type="button" className={styles.secondaryButton} onClick={()=>{
-              setIsSummaryModalOpen(false);setReportRequest({mode:'summary'});
-            }}>Categories</button>
+            {informationOnly && <button type="button" className={statusStyles.viewAll} disabled={!filteredAssets.length}
+              onClick={()=>showAllRef.current?.()}>View all {filteredAssets.length} {filteredAssets.length===1?'asset':'assets'} ›</button>}
             <button type="button" className={accountStyles.primaryButton}
               onClick={handleDownloadRegisterSummary} disabled={isLoading || isExporting || !filteredAssets.length}>
               <PdfIcon className={styles.buttonIcon}/> Download PDF
             </button>
           </>}>
           {coverageKey && (!coverage || !coverage.classified) && <small role="status">{coverage?'Paperwork statuses unavailable.':'Loading paperwork statuses…'}</small>}
-          <PartnerSummary {...ownerOverview} initialView={ownerList.current}
+          <PartnerSummary {...ownerOverview} variant={informationOnly?'Information':'Owner'}
+            showAllRef={informationOnly ? showAllRef : undefined} initialView={ownerList.current}
             onJump={(item,view)=>{ownerList.current=view;openOwnerSummaryAsset(item,'Owner');}}/>
         </LeadActionDialog>}
 
@@ -17367,7 +17379,7 @@ export default function AssetRegisterClient({
         yearEndRegisters={reportRegisterScope} onSaveYearEnd={canManageRegisterStructure ? saveReportYearEnd : undefined}
         filterDisposals={filterAccountingDisposals} ids={filteredAssets.map(asset=>asset.id)}
         onClose={()=>{summaryViewRef.current=undefined;setReportRequest(null);}}/> :
-        <AudiencePicker mode={reportRequest.mode} onInformation={()=>{setReportRequest(null);openSummaryModal(true);}} onClose={()=>setReportRequest(null)} onSelect={audience=>{
+        <AudiencePicker mode={reportRequest.mode} onInformation={()=>{setReportRequest(null);openSummaryModal(true);}} onClose={closeSummaryPicker} onSelect={audience=>{
           if (reportRequest.mode === 'download') {
             setReportRequest(null);
             openExportModal(audience);

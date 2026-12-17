@@ -916,7 +916,7 @@ const root=path.resolve(__dirname,'..');
  await page.evaluate(()=>{
    const originalFetch=window.fetch;
    window.fetch=async(url,options)=>{
-     if (url==='/api/asset-share-links/licence-documents')return Response.json({documents:[{assetId:'tractor',assetTitle:'Tractor',title:'Policy schedule',id:'12345678-1234-1234-1234-123456789012'}]});
+     if (url==='/api/asset-share-links/licence-documents')return Response.json({documents:[{assetId:'tractor',assetTitle:'Tractor',title:'Purchase invoice',category:'ownership',id:'12345678-1234-1234-1234-123456789012'},...Array.from({length:20},(_,i)=>({assetTitle:'Tractor',category:'ownership',id:String(i),title:'Other file '+i}))]});
      if (url==='/api/asset-share-links/leads') {
        window.licenceInvite=JSON.parse(options.body.get('details'));
        return Response.json({share:{token:'licence-invite'}});
@@ -948,19 +948,32 @@ const root=path.resolve(__dirname,'..');
  await page.waitForSelector('button[aria-label="View only"]');
  await page.click('button[aria-label="View only"]');
  await page.waitForSelector('[data-share-permissions="view-only"]');
+ const valuation='[data-permission="valuation"] input';
+ assert.equal(await page.$eval(valuation,node=>node.checked),false);
+ await page.click(valuation);
  await click('Continue');
  await page.waitForSelector('dialog textarea');
  await click('Continue');
  await page.waitForSelector('form input[type=checkbox]',{visible:true});
  await page.waitForSelector('form details summary');
- assert.deepEqual(await page.$$eval('form input[type=checkbox]',els=>els.map(el=>el.checked)),[false,false,false]);
- await page.click('form input[type=checkbox]');
  await page.click('form details summary');
- await page.click('form details input');
+ await page.waitForSelector('form details [data-category=rental]');
+ await page.click('form details [data-category=rental]');
+ const fileChoice='form details input[type=checkbox]';
+ assert.equal(await page.$eval(fileChoice,node=>node.checked),false);
+ await page.click(fileChoice);
+ assert.ok(await page.$eval('form fieldset',fieldset=>{
+   const scroller=fieldset.parentElement;
+   scroller.scrollTop=scroller.scrollHeight;
+   const consent=fieldset.querySelector('[data-share-consent]').getBoundingClientRect();
+   const footer=fieldset.closest('form').querySelector('footer').getBoundingClientRect();
+   return scroller.scrollTop>0 && consent.bottom<=footer.top && footer.bottom<=innerHeight+1;
+ }),'The consent and footer stay reachable after a long file list');
  await page.click('form [data-share-consent]');
  await click('Share assets');
  await page.waitForFunction(()=>Boolean(window.licenceInvite));
  assert.equal(await page.evaluate(()=>window.licenceInvite.includeInsuranceAssetValue),true);
+ assert.equal(await page.evaluate(()=>window.licenceInvite.linkedDocuments),true);
  assert.equal(await page.evaluate(()=>window.licenceInvite.insuranceFileAccess),true);
  assert.deepEqual(await page.evaluate(()=>window.licenceInvite.documentIds),['12345678-1234-1234-1234-123456789012']);
  // Only an authorised identity edit can change the shared owner.

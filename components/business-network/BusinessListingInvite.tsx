@@ -199,18 +199,18 @@ function BusinessListingInviteForm({ audience, onBackToRecipients, internalRecip
           onPasswordChange={value => { setPassword(value); setAccepted(false); }}
         />}
         {!link && step === 'message' && <div className={styles.reviewForm}>
-          <label className={styles.messageField}>Message (optional)
+          <div className={styles.reviewScroll}><label className={styles.messageField}>Message (optional)
             <textarea autoFocus rows={4} maxLength={3000} value={message} onChange={e=>{setMessage(e.target.value);setAccepted(false);}}
               placeholder="Please quote on the assets I’ve shared."/>
           </label>
-          <p>{internalRecipient ? `Shown to ${internalRecipient.name} in Messages & Notes.` : 'Anyone who can open this link can read this message.'}</p>
+          <p>{internalRecipient ? `Shown to ${internalRecipient.name} in Messages & Notes.` : 'Anyone who can open this link can read this message.'}</p></div>
           <div className={styles.confirmActions}>
             <button type="button" className={assetStyles.secondaryButton} disabled={busy} onClick={backFromReview}>Back</button>
             <button type="button" className={assetStyles.primaryButton} onClick={()=>setStep('recipient')}>Continue</button>
           </div>
         </div>}
         {!link && step === 'recipient' && <form className={styles.reviewForm} onSubmit={e=>{e.preventDefault();void prepare();}}>
-          <fieldset disabled={busy}>
+          <div className={styles.reviewScroll}><fieldset disabled={busy}>
             {audience==='Insurer' && canView(permissionSelection,'claims') && <p>Recorded claims include their notes and attachments. Draft claims stay private.</p>}
             {shareDocuments && <LicenceDocumentSelection audience={audience} assetIds={selection.assetIds}
               selected={documentIds} onChange={setDocumentIds} onFileEdit={()=>setAccepted(false)}
@@ -219,7 +219,7 @@ function BusinessListingInviteForm({ audience, onBackToRecipients, internalRecip
               ? `${internalRecipient.name} can open the selected assets in their atASSET account.`
               : `Anyone with this link can open the selected assets after signing in with an eligible business account${protectLink ? ' and entering the link password' : ''}.`} />
             {message.trim() && <p className={styles.messagePreview}><strong>Your message</strong>{message.trim()}</p>}
-            </fieldset>
+            </fieldset></div>
             <footer className={styles.confirmActions}>
               <button type="button" className={assetStyles.secondaryButton} disabled={busy} onClick={backFromReview}>Back</button>
               <button type="submit" data-step-action="primary" className={assetStyles.primaryButton} disabled={!accepted || busy}>

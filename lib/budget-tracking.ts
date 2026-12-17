@@ -18,6 +18,18 @@ export function filterTrackedBudgets(budgets: TrackedBudget[], query: string, fi
 
 export const formatBudgetMoney = (value: number) => `R ${value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace(/,/g, ' ').replace('.', ',')}`;
 
+// Spending is recorded in cents. A fractional-cent threshold is first reached at the next cent.
+export function budgetWarningPreview(amount: number, percent: number) {
+  const cents = Math.round(amount * 100);
+  const warningCents = Math.floor(cents / 100) * percent + Math.ceil((cents % 100) * percent / 100);
+  const display = (value: number) => formatBudgetMoney(value / 100).replace(/,00$/, '');
+  return {
+    limit: display(cents),
+    warning: display(warningCents),
+    remaining: display(cents - warningCents),
+  };
+}
+
 export function availableBudget(budget: TrackedBudget, includeRecurring: boolean) {
   return Math.round((budget.amount - budget.spent - (includeRecurring ? budget.expected ?? 0 : 0)) * 100) / 100;
 }

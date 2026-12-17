@@ -16,6 +16,12 @@ const reports = load('lib/budget-tracking-report.ts', { './cost-categories': loa
 const base = { id:'one', assetId:'tractor', assetTitle:'Tractor', period:'monthly',periodLabel:'September 2026',periodKey:'2026-09',amount:1000,spent:500,remaining:500,overBy:0,percentUsed:50,warningPercent:80,includeFuelSlipCosts:false,status:'on_track' };
 const warning = { ...base, id:'two',assetId:null, assetTitle:'All saved assets',status:'warning',spent:850,remaining:150,percentUsed:85 };
 const over = { ...base,id:'three',period:'annual',status:'over_budget',spent:1250,remaining:0,overBy:250,percentUsed:125 };
+test('warning preview keeps cents and shows the first spend that reaches the percentage', () => {
+  assert.deepEqual(tracking.budgetWarningPreview(500000, 80), {limit:'R 500 000', warning:'R 400 000', remaining:'R 100 000'});
+  assert.deepEqual(tracking.budgetWarningPreview(100.01, 25), {limit:'R 100,01', warning:'R 25,01', remaining:'R 75'});
+  assert.deepEqual(tracking.budgetWarningPreview(250.50, 80), {limit:'R 250,50', warning:'R 200,40', remaining:'R 50,10'});
+  assert.deepEqual(tracking.budgetWarningPreview(1, 99), {limit:'R 1', warning:'R 0,99', remaining:'R 0,01'});
+});
 test('budget filters combine search, scope, period and attention without mixing overall budgets', () => {
  assert.deepEqual(tracking.filterTrackedBudgets([base,warning,over],'tractor',{asset:'tractor',period:'annual',status:'attention'}),[over]);
  assert.deepEqual(tracking.filterTrackedBudgets([base,warning,over],'',{...tracking.EMPTY_BUDGET_FILTERS,asset:'overall'}),[warning]);

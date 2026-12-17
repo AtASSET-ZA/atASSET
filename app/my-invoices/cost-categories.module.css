@@ -98,6 +98,18 @@
   cursor: pointer;
 }
 .reportToolbar button:disabled { cursor: not-allowed; border-style: dashed; }
+@media (prefers-reduced-motion: no-preference) {
+  .reportToggles[data-pulse] > button:enabled { animation: budgetTogglePulse 6s ease-in-out; }
+}
+
+/* Match the view switcher's two beats per colour without changing the selected state. */
+@keyframes budgetTogglePulse {
+  0%, 16.6667%, 33.3333%, 50%, 66.6667%, 83.3333%, 100% { box-shadow: 0 0 0 0 transparent; }
+  8.3333%, 25% { box-shadow: 0 0 0 .24rem rgb(220 38 38 / 52%); }
+  41.6667%, 58.3333% { box-shadow: 0 0 0 .24rem rgb(234 115 12 / 56%); }
+  75%, 91.6667% { box-shadow: 0 0 0 .24rem rgb(21 148 84 / 54%); }
+}
+
 .reportCategories .card {
   min-height: 4rem;
   padding-block: .45rem;

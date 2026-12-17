@@ -8,6 +8,7 @@ import AssetMediaPanel from '../asset-register/AssetMediaPanel';
 import SharedAssetExport from './SharedAssetExport';
 import {useEffect,useRef,useState} from 'react';
 import {useRouter} from 'next/navigation';
+import {pulseRegisterField} from '../asset-register/RegisterFieldPulse';
 import {useLeadDialog} from './useLeadDialog';
 import {canView,type PermissionSelection} from '../../lib/asset-permissions';
 import AssetDetailsFields from '../AssetDetailsFields';
@@ -28,7 +29,7 @@ type Asset={conditionApplicable?:boolean;id:string;title:string;kind:string;cate
 type Draft={title:string;brand:string;model:string;note:string;year:string;usage:string;condition:string};
 type Document={id:string;title:string;fileName:string};
 function draftFor(a:Asset):Draft{return {title:a.title,brand:a.brand||'',model:a.model||'',note:a.note||'',year:String(a.yearModel??''),usage:a.usageEstimated?'':String(a.usageReading??''),condition:a.condition||''};}
-export default function SharedAssetUpdateDialog({permissionSelection,dealer,endpoint,assetTitle,onClose,onSaved,initialField}:{permissionSelection?:PermissionSelection;dealer?:boolean;endpoint:string;assetTitle:string;onClose:()=>void;onSaved?:()=>void;initialField?:SharedUpdateField}) {
+export default function SharedAssetUpdateDialog({permissionSelection,dealer,endpoint,assetTitle,onClose,onSaved,initialField,fromRegisterCard}:{permissionSelection?:PermissionSelection;dealer?:boolean;endpoint:string;assetTitle:string;onClose:()=>void;onSaved?:()=>void;initialField?:SharedUpdateField;fromRegisterCard?:boolean}) {
  const router=useRouter();
  const [valueBasis,setValueBasis]=useState<AssetVatBasis>();
  const [valueField,setValueField]=useState<'current'|'replacement'|null>(initialField==='current'||initialField==='replacement'?initialField:null);
@@ -45,7 +46,17 @@ export default function SharedAssetUpdateDialog({permissionSelection,dealer,endp
  const dialog=useLeadDialog(close,busy||paperDirty);
  const saved=()=>{router.refresh();onSaved?.();};
  useEffect(()=>{const controller=new AbortController();fetch(endpoint+'/details',{cache:'no-store',signal:controller.signal}).then(async r=>{const d=await r.json();if(!r.ok)throw Error(d.error||'Could not load this asset.');setAsset(d.asset);if(!d.asset||!d.permissions)throw Error('Could not load asset details.');setPermissions(d.permissions);const next=draftFor(d.asset);baseline.current=next;setDraft(next);setSerial(d.asset.serialNumber||'');setReplacement(String(d.asset.replacementPriceExVat??''));setStatus('Saved automatically');}).catch(e=>{if(!controller.signal.aborted)setError(e.message);});return()=>controller.abort();},[endpoint,valueRefresh]);
- useEffect(()=>{if(!asset||!initialField||section!=='details')return;const target=(dialog.current?.querySelector<HTMLElement>(`[data-asset-detail-edit-target="${initialField}"] input`) || dialog.current?.querySelector<HTMLElement>(`[data-asset-detail-edit-target="${initialField}"] button`));target?.focus();target?.scrollIntoView({block:'nearest'});},[asset,initialField,section,dialog]);
+ const openedField=useRef(false);
+ useEffect(()=>{
+  if(!asset || !initialField || section!=='details' || openedField.current)return;
+  const row=dialog.current?.querySelector(`[data-asset-detail-edit-target="${initialField}"]`);
+  const target=row?.querySelector<HTMLElement>('input:enabled:not([readonly],[type=hidden]),button:enabled');
+  if(!target)return;
+  openedField.current=true;
+  target.focus({preventScroll:true});
+  target.scrollIntoView({block:'nearest'});
+  if(fromRegisterCard)pulseRegisterField(target);
+ },[asset,initialField,section,dialog,fromRegisterCard]);
  async function loadDocuments(){const r=await fetch(endpoint+'/documents',{cache:'no-store'}),d=await r.json();if(!r.ok)throw Error(d.error);setDocuments(d.documents);}
  useEffect(()=>{if(section==='documents'&&permissions.updateDetails)void loadDocuments().catch(e=>setError(e.message));},[section,permissions.updateDetails,endpoint]);
  // Only the granted details are autosaved. Serial and price retain their existing approval flow.
@@ -80,7 +91,7 @@ export default function SharedAssetUpdateDialog({permissionSelection,dealer,endp
   try{const body=new FormData();body.set('requestId',crypto.randomUUID());Array.from(files).forEach(f=>body.append('files',f));const r=await fetch(endpoint+'/photos',{method:'POST',body}),d=await r.json();if(!r.ok)throw Error(d.error||'Could not upload photos.');const fresh=await fetch(endpoint+'/details',{cache:'no-store'}),data=await fresh.json();if(fresh.ok)setAsset(data.asset);setStatus('Photos saved');saved();}
   catch(e){setError(e instanceof Error?e.message:'Could not upload photos.');}finally{saving.current=false;setBusy(false);if(photoInput.current)photoInput.current.value='';}
  }
- if(valueField)return <SharedAssetValueDialog endpoint={endpoint} assetTitle={assetTitle} field={valueField} initialVatBasis={valueBasis} onClose={()=>{if(initialField===valueField)onClose();else {setValueField(null);setValueRefresh(v=>v+1);}}} onSaved={saved}/>;
+ if(valueField)return <SharedAssetValueDialog fromRegisterCard={fromRegisterCard && initialField===valueField} endpoint={endpoint} assetTitle={assetTitle} field={valueField} initialVatBasis={valueBasis} onClose={()=>{if(initialField===valueField)onClose();else {setValueField(null);setValueRefresh(v=>v+1);}}} onSaved={saved}/>;
  const title=draft?.title.trim()||assetTitle;
  const isPaperworkEditor = section === 'paperwork' && paperFocus !== 'hub';
  const useCompactDialog = isPaperworkEditor || section === 'documents';
@@ -97,7 +108,7 @@ export default function SharedAssetUpdateDialog({permissionSelection,dealer,endp
    <div className={`${styles.modalScrollBody} ${section==='menu'?styles.assetUpdateMenuBody:styles.manualStepScrollBody} ${local.body} ${useCompactDialog ? refinements.pagedBody : ''}`}>
     {error&&<p role="alert" className={local.error}>{error}</p>}
     {section==='details' && canView(permissionSelection,'usage') && asset?.usageEstimated && <p role="note">Estimated usage: {asset.usageReading} {asset.usageMetric}. Last confirmed: {asset.lastConfirmedUsage ?? 'Not recorded'} {asset.usageMetric}. Enter the actual meter reading to replace the estimate; it may be lower than the estimate.</p>}
-    {!asset||!draft?<p>Loading asset…</p>:section==='menu'?<WholeRowGrid className={`${styles.optionsGrid} ${styles.assetOptionsGrid} ${styles.ownerCommandGrid} ${colours.grid} ${local.menu} ${registerActions.menu}`} data-manage-actions>{cards.filter(c=>c.allowed).map(c=><button key={c.key} type="button" data-manage-action={c.icon} className={`${styles.optionActionButton} ${styles.ownerCommandAction}`} onClick={()=>setSection(c.key)}><AssetUpdateSectionIcon section={c.key} className={styles.buttonIcon} /><span><strong>{c.label}</strong><small>{c.copy}</small></span></button>)}</WholeRowGrid>:section==='paperwork'?<SharedAssetPaperwork key={endpoint} endpoint={endpoint} view={paperFocus} setView={setPaperFocus} footerHost={paperworkFooter} onDirtyChange={setPaperDirty} documents={permissions.addDocuments ? {assetId:asset.id,assetTitle:title,canView:permissions.updateDetails} : undefined} onSaved={saved}/>:section==='documents'?<>
+    {!asset||!draft?<p>Loading asset…</p>:section==='menu'?<WholeRowGrid className={`${styles.optionsGrid} ${styles.assetOptionsGrid} ${styles.ownerCommandGrid} ${colours.grid} ${local.menu} ${registerActions.menu}`} data-manage-actions>{cards.filter(c=>c.allowed).map(c=><button key={c.key} type="button" data-manage-action={c.icon} className={`${styles.optionActionButton} ${styles.ownerCommandAction}`} onClick={()=>setSection(c.key)}><AssetUpdateSectionIcon section={c.key} className={styles.buttonIcon} /><span><strong>{c.label}</strong><small>{c.copy}</small></span></button>)}</WholeRowGrid>:section==='paperwork'?<SharedAssetPaperwork fromRegisterCard={fromRegisterCard} key={endpoint} endpoint={endpoint} view={paperFocus} setView={setPaperFocus} footerHost={paperworkFooter} onDirtyChange={setPaperDirty} documents={permissions.addDocuments ? {assetId:asset.id,assetTitle:title,canView:permissions.updateDetails} : undefined} onSaved={saved}/>:section==='documents'?<>
      <p className={local.notice}><strong>Asset documents only — no invoices.</strong> Use Add cost for invoices and expenses.</p>
      {permissions.addPhotos && <input ref={photoInput} type="file" accept="image/jpeg,image/png,image/webp" multiple hidden disabled={busy} onChange={e=>void addPhotos(e.target.files)}/>}
      <AssetMediaPanel

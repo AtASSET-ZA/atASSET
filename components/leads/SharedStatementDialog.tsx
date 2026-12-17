@@ -4,7 +4,8 @@ import {StatementEditor} from '../AgreementPayments';
 import {usePaperworkRecord} from '../RegisterPaperworkRecord';
 import LeadActionDialog from './LeadActionDialog';
 
-export default function SharedStatementDialog({endpoint,title,vatIncluded,onClose,onSaved}:{
+export default function SharedStatementDialog({initialField,endpoint,title,vatIncluded,onClose,onSaved}:{
+  initialField?:'financeCurrentOutstandingExVat'|'balanceDate';
   endpoint:string; title:string; vatIncluded:boolean; onClose:()=>void; onSaved:()=>void;
 }) {
   const record=usePaperworkRecord(endpoint+'/role-paperwork?action=statement','finance',true);
@@ -15,7 +16,7 @@ export default function SharedStatementDialog({endpoint,title,vatIncluded,onClos
       <p>{record.error || (record.loaded ? 'An individual financed asset is required.' : 'Loading statement…')}</p>
     </LeadActionDialog>,document.body);
   }
-  return <StatementEditor assetTitle={title} initialBasis={vatIncluded ? 'Including VAT' : 'Excluding VAT'} data={{version:record.version,shared:false,plan:{start:record.saved.agreementStart || ''},statement:{
+  return <StatementEditor initialField={initialField} assetTitle={title} initialBasis={vatIncluded ? 'Including VAT' : 'Excluding VAT'} data={{version:record.version,shared:false,plan:{start:record.saved.agreementStart || ''},statement:{
     amount:record.saved.financeCurrentOutstandingExVat || '',day:record.saved.balanceDate || '',
   }}} onClose={onClose} onSave={async (version,statement)=>{
     if (version!==record.version || record.conflicts.length) throw Error('The statement changed. Reopen it to review the latest balance.');

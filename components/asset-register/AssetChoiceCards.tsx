@@ -81,8 +81,10 @@ export function AssetChoiceDialog<T extends string>({ title, pulseOnOpen, groupL
     if (!pulseOnOpen || !paperwork) return;
     const frame = requestAnimationFrame(() => {
       const selected = menu.current?.querySelector<HTMLElement>('button[aria-pressed="true"]');
-      selected?.scrollIntoView({block:'nearest'});
-      pulseRegisterField(selected ?? menu.current);
+      const target = selected ?? menu.current;
+      target?.focus({preventScroll:true});
+      target?.scrollIntoView({block:'nearest'});
+      pulseRegisterField(target);
     });
     return () => cancelAnimationFrame(frame);
   }, [pulseOnOpen, paperwork, menu]);
@@ -95,7 +97,7 @@ export function AssetChoiceDialog<T extends string>({ title, pulseOnOpen, groupL
   return createPortal(<LeadActionDialog title={title} assetTitle={subtitle} busy={busy} className={`${cards.categoryDialog} ${styles.dialog} ${paged ? styles.financeChoices : ''} ${confirmAction ? styles.confirmChoice : ''}`}
       closeLabel={`Close ${title} choices`} onClose={onClose}
       footer={<>{beforeBackAction}<button type="button" className={styles.back} disabled={busy} onClick={onBack}>Back</button>{confirmAction}</>}>
-      <div data-fit-grid={paperwork?'':undefined} ref={paged ? ref : menu} className={`${paged ? '' : rowStyles.menu} ${cards.cards} ${styles.grid} ${paperwork ? layout.paperworkGrid : ''}`} role="group" aria-label={groupLabel}>
+      <div data-fit-grid={paperwork?'':undefined} ref={paged ? ref : menu} tabIndex={pulseOnOpen ? -1 : undefined} className={`${paged ? '' : rowStyles.menu} ${cards.cards} ${styles.grid} ${paperwork ? layout.paperworkGrid : ''}`} role="group" aria-label={groupLabel}>
         {options.slice(start, start + pageSize).map((option, index) => {
           const action = renderOptionAction?.(option);
           const selected = selectedValues ? selectedValues.includes(option.value) : value === option.value;

@@ -1,3 +1,4 @@
+import SharedDetailRow,{type InlineTarget} from './SharedDetailRow';
 import {savedDetail} from '../../lib/asset-display-details';
 import type {AccountantIdentityFact} from '../../lib/accountant-card';
 import {pledgeQuestion} from '../../lib/asset-finance-status';
@@ -32,10 +33,11 @@ function fieldIcon(key:string) {
 
 export type FinanceFactSection = 'asset' | 'finance';
 
-export default function FinanceAssetFacts({facts,identity,showMakeModel=false,section,amounts,included,editorFor,onEdit}: {
+export default function FinanceAssetFacts({inlineTarget,facts,identity,showMakeModel=false,section,amounts,included,editorFor,onEdit}: {
   amounts:Record<string,number>; included:boolean;
   showMakeModel?:boolean; identity?:AccountantIdentityFact[]; facts:[string,string|number][]; section:FinanceFactSection;
   editorFor?:(label:string,value:string|number)=>FactEditor|undefined;
+  inlineTarget?:InlineTarget;
   onEdit?:(editor:FactEditor,trigger:HTMLButtonElement)=>void;
 }) {
   const values = Object.fromEntries(facts);
@@ -56,8 +58,9 @@ export default function FinanceAssetFacts({facts,identity,showMakeModel=false,se
     const cells=<><span className={card.detailLabel} data-short-label={label==='Reference' || label==='Type' || undefined}><AssetDetailIcon kind={icon}/>{label}</span>
       <strong>{value || (key==='Owner' || key==='Engine number' ? 'Not recorded' : editor && onEdit ? '+ '+action : 'To confirm')}</strong></>;
     return editor && onEdit
-      ? <button key={key} type="button" className={[owner.assetDetailRow,owner.assetDetailRowButton,styles.supportRow].join(' ')}
-          aria-label={action} onClick={e=>onEdit(editor,e.currentTarget)}>{cells}</button>
+      ? <SharedDetailRow key={key} target={values['Finance type']==='Shared facility' && editor.action==='agreementDetails' ? undefined : inlineTarget}
+          editor={editor} value={values[key]} label={label} icon={icon} className={[owner.assetDetailRow,owner.assetDetailRowButton,styles.supportRow].join(' ')}
+          ariaLabel={action} onEdit={onEdit}>{cells}</SharedDetailRow>
       : <div key={key} className={owner.assetDetailRow+' '+styles.supportRow}>{cells}</div>;
   }
   function fullWidthFact(key:string,label=key.replace(/ (incl|excl)\. VAT$/i,''),icon=fieldIcon(key),vatBasis?:string) {

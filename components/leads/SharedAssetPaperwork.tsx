@@ -5,9 +5,10 @@ import {useEffect,useState} from 'react';
 import AssetPaperworkFields,{type AssetStatusDraft} from '../AssetPaperworkFields';
 import SharedPaperworkDocuments from '../documents/SharedPaperworkDocuments';
 type Section='finance'|'insurance'|'license';
-export default function SharedAssetPaperwork({endpoint,onSaved,view,setView,footerHost,documents,onDirtyChange}:{endpoint:string;onSaved?:()=>void;view:Section|'hub';setView:(next:Section|'hub')=>void;footerHost:HTMLElement|null;documents?:{assetId:string;assetTitle:string;canView:boolean};onDirtyChange?:(dirty:boolean)=>void}) {
+export default function SharedAssetPaperwork({endpoint,onSaved,view,setView,footerHost,documents,onDirtyChange,fromRegisterCard}:{fromRegisterCard?:boolean;endpoint:string;onSaved?:()=>void;view:Section|'hub';setView:(next:Section|'hub')=>void;footerHost:HTMLElement|null;documents?:{assetId:string;assetTitle:string;canView:boolean};onDirtyChange?:(dirty:boolean)=>void}) {
  const [draft,setDraft]=useState<AssetStatusDraft|null>(null),[kind,setKind]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
  const [dirty,setDirty]=useState(false);
+ const [shortcutField]=useState(()=>fromRegisterCard && view!=='hub' ? view+'Status' : undefined);
  useEffect(()=>{onDirtyChange?.(dirty||busy);return()=>onDirtyChange?.(false);},[dirty,busy,onDirtyChange]);
  const [requestId,setRequestId]=useState(()=>crypto.randomUUID());
  useEffect(()=>{const c=new AbortController();fetch(`${endpoint}/paperwork`,{cache:'no-store',signal:c.signal}).then(async r=>{const d=await r.json();if(!r.ok)throw Error(d.error);setDraft(d.draft);setKind(d.kind)}).catch(e=>{if(!c.signal.aborted)setError(e.message)});return()=>c.abort()},[endpoint]);
@@ -43,7 +44,7 @@ export default function SharedAssetPaperwork({endpoint,onSaved,view,setView,foot
   else { setView('hub'); setError(''); }
  }
  return <>{notice&&<p role="status">{notice}</p>}
- <AssetPaperworkFields footerHost={footerHost} onReturn={returnToPaperwork}
+ <AssetPaperworkFields shortcutField={shortcutField} footerHost={footerHost} onReturn={returnToPaperwork}
  documentControls={documents ? Object.fromEntries((['finance','insurance','license'] as const).map(section => [
    section, <SharedPaperworkDocuments key={section} {...documents} section={section} endpoint={endpoint+'/documents'}/>,
  ])) : undefined} assetStatusDraft={draft} assetStatusEditView={view} assetLicenseApplicable={licenceApplies(kind)} openAssetStatusEditView={section=>{setView(section);setError('');setNotice('')}} updateAssetStatusDraftField={update}

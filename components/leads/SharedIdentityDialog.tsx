@@ -1,5 +1,6 @@
 'use client';
 import {useEffect,useId,useRef,useState} from 'react';
+import {pulseRegisterField} from '../asset-register/RegisterFieldPulse';
 import LeadActionDialog from './LeadActionDialog';
 import AssetDetailsFields from '../AssetDetailsFields';
 import AssetFlowProgress from '../asset-register/AssetFlowProgress';
@@ -15,8 +16,8 @@ const kindLabels:Record<string,string> = {equipment:'Equipment',tractor:'Equipme
 
 const steps = [{id:'identity',label:'Asset identity'},{id:'year',label:'Asset details'}] as const;
 
-export default function SharedIdentityDialog({title,endpoint,initialField,licenceLayout=false,compactActions=false,onDialogChange,onClose,onSaved}:{
-  title:string; endpoint:string; initialField?:IdentityField; licenceLayout?:boolean; compactActions?:boolean; onDialogChange?:(open:boolean)=>void; onClose:()=>void; onSaved:()=>void;
+export default function SharedIdentityDialog({title,endpoint,initialField,fromRegisterCard,licenceLayout=false,compactActions=false,onDialogChange,onClose,onSaved}:{
+  title:string; endpoint:string; initialField?:IdentityField; fromRegisterCard?:boolean; licenceLayout?:boolean; compactActions?:boolean; onDialogChange?:(open:boolean)=>void; onClose:()=>void; onSaved:()=>void;
 }) {
   const [identity,setIdentity] = useState<Identity|null>(null);
   const [fields,setFields] = useState<Fields>({});
@@ -42,9 +43,16 @@ export default function SharedIdentityDialog({title,endpoint,initialField,licenc
   },[endpoint]);
   useEffect(()=>{
     if (!identity) return;
-    const target = yearSlide ? 'input[name="registeredOwner"], [data-asset-detail-edit-target="year"] input' : `input[name="${initialField ?? 'title'}"]`;
-    form.current?.querySelector<HTMLInputElement>(target)?.focus();
-  },[identity,initialField,yearSlide]);
+    const year = '[data-asset-detail-edit-target="year"] input';
+    const selector = yearSlide
+      ? initialField==='yearModel' ? year : 'input[name="registeredOwner"], '+year
+      : `input[name="${initialField ?? 'title'}"]`;
+    const target = form.current?.querySelector<HTMLInputElement>(selector);
+    if (!target || target.disabled || target.readOnly) return;
+    target.focus({preventScroll:true});
+    target.scrollIntoView({block:'nearest'});
+    if (fromRegisterCard && initialField) pulseRegisterField(target);
+  },[identity,initialField,yearSlide,fromRegisterCard]);
   const ownership=initialField==='registeredOwner' || initialField==='engineNumber';
   const hasYear = Object.hasOwn(fields,'yearModel');
   const guided = !initialField && (hasYear || Object.hasOwn(fields,'registeredOwner'));

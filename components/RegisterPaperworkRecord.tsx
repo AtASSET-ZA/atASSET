@@ -258,7 +258,7 @@ export function usePaperworkRecord(endpoint: string | undefined, section: Paperw
 export function RegisterPaperworkField({ field, value, onChange, coverProfile, accounting, finance, insurance, disabled, pagedChoices = false }: {
   disabled?: boolean;
   finance?: Answers;
-  insurance?: {answers: Answers; assetTitle?:string; openCoverTerms?:boolean; onCloseTerms?:()=>void; coverTermSave?:CoverTermSaveControls; change: (key: string, value: string) => void; changeSite?:(site:string,alsoSave:boolean)=>void};
+  insurance?: {answers: Answers; assetTitle?:string; openCoverTerms?:boolean; coverShortcut?:string; onCloseTerms?:()=>void; coverTermSave?:CoverTermSaveControls; change: (key: string, value: string) => void; changeSite?:(site:string,alsoSave:boolean)=>void};
   accounting?: {answers: Answers; change: (key: string, value: string) => void};
   field: PaperworkField; value: string; onChange: (value: string) => void; pagedChoices?: boolean; coverProfile?: string;
 }) {
@@ -283,7 +283,7 @@ export function RegisterPaperworkField({ field, value, onChange, coverProfile, a
       <button type="button" className={ui.textAction} onClick={()=>onChange(accounting.answers.available)}>Use ready-for-use date</button>
     </div>}
   </div>;
-  if (field.key==='coverTerms' && insurance) return <InsuranceCoverTermsField covers={(insurance.answers.cover || '').split('\n').filter(name=>!(JSON.parse(insurance.answers.ownerManagedCovers || '[]') as string[]).includes(name)).join('\n')} value={value} onChange={onChange} allowGroup={Boolean(insurance.changeSite)} policy={insurance.answers} openOnMount={insurance.openCoverTerms} onExit={insurance.onCloseTerms} coverTermSave={insurance.coverTermSave}/>;
+  if (field.key==='coverTerms' && insurance) return <InsuranceCoverTermsField covers={(insurance.answers.cover || '').split('\n').filter(name=>!(JSON.parse(insurance.answers.ownerManagedCovers || '[]') as string[]).includes(name)).join('\n')} value={value} onChange={onChange} allowGroup={Boolean(insurance.changeSite)} policy={insurance.answers} openOnMount={insurance.openCoverTerms} shortcut={insurance.coverShortcut} onExit={insurance.onCloseTerms} coverTermSave={insurance.coverTermSave}/>;
   if (field.key === 'agriculturalMotorLevel' && insurance) {
     return <AssetChoiceCards label={field.label} className={ui.field} value={value} onChange={onChange}
       singleLine wrapDescriptions subtitle={agriculturalMotorLevelCopy.subtitle} placeholder="Choose the cover level"

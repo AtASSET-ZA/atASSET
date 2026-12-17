@@ -4,7 +4,7 @@ import {shareLifecycleSql} from './asset-share-links';
 import type {PoolClient} from 'pg';
 import {readLeadPage} from './guest-leads';
 import {externalLeadAccess,ExternalLeadAccessError} from './external-lead-access';
-import {actionFields,licenceShareActions,unsharedBusinessDetails} from './register-paperwork';
+import {actionFields,licenceShareActions,unsharedBusinessDetails,type Audience} from './register-paperwork';
 import {specialistSection} from './register-audience-report';
 
 // Check the current grant under the same database lock as the write. A
@@ -16,18 +16,23 @@ function sameSelection(before?: PermissionSelection, current?: PermissionSelecti
       before[column].every(key => current[column].includes(key)));
 }
 
-export async function registerShareAccess(token:string,id:string,action:string, requireUpdate=false) {
-  if (action==='history') throw new ExternalLeadAccessError('History is available to the asset owner.',403);
+// A single field can be granted through different actions on each kind of link.
+// Resolve that action against the very same lead we check and lock for the write.
+type ShareAction = string | ((audience:Audience, granted:string[], selection?:PermissionSelection)=>string|undefined);
+export async function registerShareAccess(token:string,id:string,requested:ShareAction, requireUpdate=false) {
   const lead=await readLeadPage(token);
   const audience=lead?.details?.audience;
   if(!lead || !audience || !lead.share.assets.some(asset=>asset.assetId===id))throw new ExternalLeadAccessError('Share unavailable.',404);
   const {user,access,recipientProfile}=await externalLeadAccess(lead);
   if (specialistSection[audience] && unsharedBusinessDetails(recipientProfile,audience)) throw new ExternalLeadAccessError('These asset details were not shared.',403);
+  const granted = audience==='Licence renewal partner' && !lead.details?.permissionSelection ? licenceShareActions(lead.details?.roleActions) : lead.details?.roleActions ?? [];
+  const selection=lead.details?.permissionSelection;
+  const action=typeof requested==='string' ? requested : requested(audience,granted,selection);
+  if (!action) throw new ExternalLeadAccessError('Permission required.',403);
+  if (action==='history') throw new ExternalLeadAccessError('History is available to the asset owner.',403);
   if(!user || !['active','owner','read-only'].includes(access) || (access==='read-only' && action!=='files'))throw new ExternalLeadAccessError('Sign in to use this action.',403);
   if (requireUpdate && (access==='read-only' || lead.details?.assetLinkAccess==='view-only')) throw new ExternalLeadAccessError('This share is view only.',403);
-  const granted = audience==='Licence renewal partner' && !lead.details?.permissionSelection ? licenceShareActions(lead.details?.roleActions) : lead.details?.roleActions ?? [];
   const board = action==='accountingPaperwork';
-  const selection=lead.details?.permissionSelection;
   const category = action==='addPhotos' ? 'photos' : action==='upload' ? 'documents' :
     action==='location' ? 'location' : action==='claims' ? 'claims' :
     ['serialNumber','yearModel','updateAsset'].includes(action) ? 'identity' : '';

@@ -86,6 +86,7 @@ export default function RoleAssetActions({permissionSelection,accountingRow,insu
   permissionSelection?:PermissionSelection; accountingRow?:ReportRow; insurance?:InsuranceCard; licenceStatus?:string|number; financeNote?:string;facilities?:FacilityBalance[];financeVatIncluded:boolean;direct?:FactEditor;onDirectClose?:()=>void;token:string;id:string;title:string;assetSubtitle?:string;onDialogChange?:(open:boolean)=>void;audience:Audience;actions:string[];licenceDocumentCount?:number;canUploadDocuments?:boolean;canDownload?:boolean;contact?:string;guestReturnTo?:string;
 }) {
   const initialView = direct?.action ?? '';
+  const shortcutField = direct?.focusKey ?? direct?.paperworkKey;
   const [view,setView]=useState(initialView && guestReturnTo ? 'sign-in' : initialView);
   const router=useRouter();
   const section=specialistSection[audience];
@@ -224,24 +225,26 @@ export default function RoleAssetActions({permissionSelection,accountingRow,insu
       {facilities?.map(facility=><section key={facility.id || facility.name}><h3>{facility.name}</h3>
         <p>Shared facility balance · {rand(financeVatIncluded ? purchaseInclVat(String(facility.balance)) : String(facility.balance))} · {financeVatIncluded ? 'Incl. VAT' : 'Excl. VAT'}</p>
         {facility.date && <p>Statement date · {formatFinanceDate(facility.date)}</p>}</section>)}</LeadActionDialog>}
-    {view==='location' && actions.includes(view) && <SharedAssetLocationDialog endpoint={endpoint} assetTitle={title} onClose={close} onSaved={close}/>}
-    {grant && <SharedIdentityDialog licenceLayout={isLicence} title={title} compactActions initialField={view==='registeredOwner' ? 'registeredOwner' : 'engineNumber'}
+    {view==='location' && actions.includes(view) && <SharedAssetLocationDialog fromRegisterCard={!!direct} endpoint={endpoint} assetTitle={title} onClose={close} onSaved={close}/>}
+    {grant && <SharedIdentityDialog fromRegisterCard={!!direct} licenceLayout={isLicence} title={title} compactActions initialField={view==='registeredOwner' ? 'registeredOwner' : 'engineNumber'}
       endpoint={endpoint+'/identity?scope='+view+'&grant='+grant} onDialogChange={onDialogChange}
       onClose={close} onSaved={()=>{close();router.refresh();}}/>}
-    {(isLicence || isFinance || serialGrant) && ['assetIdentity','yearModel','serialNumber'].includes(view) && actions.includes(view) && <SharedIdentityDialog licenceLayout={isLicence} title={title} compactActions
+    {(isLicence || isFinance || serialGrant) && ['assetIdentity','yearModel','serialNumber'].includes(view) && actions.includes(view) && <SharedIdentityDialog fromRegisterCard={!!direct} licenceLayout={isLicence} title={title} compactActions
       endpoint={endpoint+'/identity'+(identityScope==='assetIdentity' && actions.includes('yearModel') ? '' : '?scope='+identityScope+(isFinance && view==='assetIdentity' && actions.includes('serialNumber') ? '&serial=1' : ''))}
       initialField={identityField} onDialogChange={onDialogChange} onClose={close} onSaved={()=>{close();router.refresh();}}/>}
     {(isLicence || isFinance || isAccounting || isInsurance) && view==='addPhotos' && actions.includes(view) && <SharedAssetContributionDialog
       kind="photos" manageUploads endpoint={endpoint+(!isLicence ? '/photos?specialist=1' : '/photos?licence=1')} assetTitle={title} onClose={()=>{close();router.refresh();}}/>}
-    {section==='license' && view==='licence' && actions.includes(view) && <SharedPaperworkDialog initialLicenceTopic={topic} onLicenceStatus={setSavedStatus} title={title} subtitle={assetSubtitle}
+    {section==='license' && view==='licence' && actions.includes(view) && <SharedPaperworkDialog shortcutField={shortcutField} initialLicenceTopic={topic} onLicenceStatus={setSavedStatus} title={title} subtitle={assetSubtitle}
       assetId={id} endpoint={endpoint} licenceDocumentCount={licenceDocumentCount} canUploadDocuments={canUploadDocuments} canDownload={canDownload} onDialogChange={onDialogChange}
       onClose={saved=>{close();if(saved)router.refresh();}}/>}
-    {hasAccountingEditor && <SharedPaperworkDialog title={title} subtitle={assetSubtitle} assetId={id} endpoint={endpoint}
+    {hasAccountingEditor && <SharedPaperworkDialog shortcutField={shortcutField} title={title} subtitle={assetSubtitle} assetId={id} endpoint={endpoint}
       accounting={{action:'accountingPaperwork'}} initialAccountingTopic={accountingTopic ? undefined : direct?.accountingTopic} accountingFlow={accountingTopic ? [accountingTopic] : undefined}
       licenceDocumentCount={licenceDocumentCount} canUploadDocuments={canUploadDocuments} canDownload={canDownload}
       onClose={saved=>{close();if(saved)router.refresh();}}/>}
-    {isFinance && view==='statement' && actions.includes('statement') && <SharedStatementDialog vatIncluded={financeVatIncluded} title={title} endpoint={endpoint} onClose={close} onSaved={()=>router.refresh()}/>}
-    {section && view!=='claims' && view!=='reports' && view!=='statement' && section!=='accounting' && section!=='license' && actions.includes(view) && !['location','files','history','upload','assetIdentity','yearModel','serialNumber','addPhotos','viewDocuments','viewNote','facilityBalance'].includes(view) && <RegisterPaperworkDialog asset={{id,title}} subtitle={assetSubtitle} section={section}
+    {isFinance && view==='statement' && actions.includes('statement') && <SharedStatementDialog
+      initialField={shortcutField==='balanceDate' || shortcutField==='financeCurrentOutstandingExVat' ? shortcutField : undefined}
+      vatIncluded={financeVatIncluded} title={title} endpoint={endpoint} onClose={close} onSaved={()=>router.refresh()}/>}
+    {section && view!=='claims' && view!=='reports' && view!=='statement' && section!=='accounting' && section!=='license' && actions.includes(view) && !['location','files','history','upload','assetIdentity','yearModel','serialNumber','addPhotos','viewDocuments','viewNote','facilityBalance'].includes(view) && <RegisterPaperworkDialog shortcutField={shortcutField} asset={{id,title}} subtitle={assetSubtitle} section={section}
       share={{token,action:view,field:direct?.paperworkKey ?? insuranceField}} canUploadDocuments={canUploadDocuments} canDownload={canDownload} onClose={close} onSaved={()=>{close();router.refresh();}}/>}
   </>, document.body)}
   </>;

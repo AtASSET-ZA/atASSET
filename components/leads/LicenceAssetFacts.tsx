@@ -1,3 +1,4 @@
+import SharedDetailRow,{type InlineTarget} from './SharedDetailRow';
 import {licenceDisplayDate, reportDay} from '../../lib/licence-summary';
 import {licenceHasDetails, licenceCanRenew, parseLicenceStatus} from '../../lib/licence-share-readiness';
 import {DisclosureHeading} from './AccountantAssetFacts';
@@ -20,9 +21,10 @@ const captions:Record<string,string> = {
   Owner:'Registered owner', Status:'Licence status', Expiry:'Disc expiry', 'Required licence type':'Required type',
 };
 
-export default function LicenceAssetFacts({facts, licence=true, editing=false, editorFor, onEdit}: {
+export default function LicenceAssetFacts({inlineTarget,facts, licence=true, editing=false, editorFor, onEdit}: {
   editing?:boolean;
   facts:[string,string|number][]; licence?:boolean; editorFor?:(label:string,value:string|number)=>FactEditor|undefined;
+  inlineTarget?:InlineTarget;
   onEdit?:(editor:FactEditor, trigger:HTMLButtonElement)=>void;
 }) {
   function row([label,value]:[string,string|number]) {
@@ -34,10 +36,11 @@ export default function LicenceAssetFacts({facts, licence=true, editing=false, e
       {licence ? <span className={layout.detailLabel}><AssetDetailIcon kind={icons[label] || 'info'}/>{caption}</span> : <span>{label}</span>}
       <strong>{display}{editor && onEdit && <span className={layout.factEdit} aria-hidden="true"><AssetActionIcon action="details"/> Edit</span>}</strong>
     </>;
-    return editor && onEdit ? <button key={label} type="button" aria-label={`Edit ${caption}: ${display}`}
-      data-guidance={licence && label==='Expiry' && !editing && expiry===null ? 'pending' : undefined}
+    return editor && onEdit ? <SharedDetailRow key={label} target={label==='Titleholder' && values['Same as owner']==='Yes' ? undefined : inlineTarget}
+      editor={editor} value={value} label={caption} icon={icons[label] || 'info'} ariaLabel={`Edit ${caption}: ${display}`}
+      guidance={licence && label==='Expiry' && !editing && expiry===null ? 'pending' : undefined}
       className={`${styles.assetDetailRow} ${styles.assetDetailRowButton} ${layout.editableFact} ${licence && label==='Expiry' ? guidance.sharedExpiry : ''}`}
-      onClick={e=>onEdit(editor,e.currentTarget)}>{content}</button>
+      onEdit={onEdit}>{content}</SharedDetailRow>
       : <div key={label} className={styles.assetDetailRow}>{content}</div>;
   }
   if (!licence) return <div className={styles.assetPrimaryDetails}>{facts.map(row)}</div>;

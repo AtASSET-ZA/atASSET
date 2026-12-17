@@ -1,5 +1,6 @@
 'use client';
-import {useLayoutEffect,type RefObject} from 'react';
+import {useEffect,useLayoutEffect,useRef,type RefObject} from 'react';
+import {pulseRegisterField} from './asset-register/RegisterFieldPulse';
 import type {Answers} from '../lib/register-paperwork';
 import type {SectionSummary} from './PaperworkSectionOverview';
 
@@ -53,4 +54,30 @@ export function usePaperworkGuidance(editor:RefObject<HTMLDivElement>,topic:stri
       };
     }
   });
+}
+
+// Wait for the authorised record and heading focus. A conditional field that
+// disappeared since the share was opened must not redirect to another input.
+export function useSharedPaperworkShortcut(editor:RefObject<HTMLDivElement>,field:string|undefined,ready:boolean) {
+  const opened=useRef(false);
+  useEffect(()=>{
+    if (!field || !ready || opened.current) return;
+    const frame=requestAnimationFrame(()=>{
+      opened.current=true;
+      const root=editor.current;
+      if (!root) return;
+      const markers=Array.from(root.querySelectorAll<HTMLElement>('template[data-question]'));
+      const question=(key:string)=>markers.find(marker=>marker.dataset.question===key)?.nextElementSibling;
+      const row=field==='vatBasis' ? question('scheduledAmount') ?? question('assetGroupAmount') : question(field) ?? (field==='financeMonthlyPaymentExVat' ? question('scheduledInstalment')
+        : field==='scheduledInstalment' ? question('financeMonthlyPaymentExVat') : undefined);
+      const control=field==='vatBasis' ? row?.querySelector<HTMLElement>('button[role=switch]:enabled')
+        : row?.querySelector<HTMLElement>('input:enabled:not([type=hidden],[type=checkbox],[readonly]),textarea:enabled,select:enabled')
+        ?? row?.querySelector<HTMLElement>('button:enabled,input[type=checkbox]:enabled');
+      if (!control?.getClientRects().length) return;
+      control.focus({preventScroll:true});
+      control.scrollIntoView({block:'nearest'});
+      pulseRegisterField(control);
+    });
+    return ()=>cancelAnimationFrame(frame);
+  },[editor,field,ready]);
 }

@@ -632,7 +632,7 @@ export async function createOrUpdateDealerAssetCorrection(input: {
     // Only explicitly permitted manual assets may change immediately. Legacy enquiry rights remain proposals.
     const latestAsset=await getAssetRegisterItemById(access.owner_user_id,asset.id,client);
     if(!latestAsset)throw new Error('ASSET_NOT_FOUND');
-    if (licenceScope && latestAsset.serialNumber !== input.previousSerial) throw new Error('LICENCE_SERIAL_CHANGED');
+    if ((licenceScope || input.previousSerial!==undefined) && latestAsset.serialNumber !== input.previousSerial) throw new Error('LICENCE_SERIAL_CHANGED');
     if (input.field==='licenseRenewalDate' && !licenceCanRenew(assetLicenceStatus(latestAsset)))
       throw Error('LICENCE_RENEWAL_CHANGED');
     const manualReplacement=input.field==='replacementPriceExVat'&&latestAsset.selectedMethod==='manual'&&directUpdates;

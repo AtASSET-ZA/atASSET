@@ -15,7 +15,9 @@ import {formatAssetCardPrice} from '../../lib/pricing-vat';
 import AssetDetailIcon from '../asset-register/AssetDetailIcon';
 import cardLayout from '../asset-register/AssetCardDetails.module.css';
 import SharedMarketPrice from './SharedMarketPrice';
-import {canView,type PermissionSelection} from '../../lib/asset-permissions';
+import {OwnerDetailRow} from '../asset-register/OwnerDetailRow';
+import {ownerInlineLengths} from '../../lib/owner-inline-fields';
+import {canUpdate,canView,type PermissionSelection} from '../../lib/asset-permissions';
 import type {SharedMarketAssessment} from '../../lib/shared-market-assessment';
 import styles from '../../app/asset-register/page.module.css';
 export type FactField = 'serial'|'year'|'usage'|'condition'|'replacement'|'finance'|'insurance'|'license'|'location';
@@ -40,6 +42,7 @@ export default function SharedAssetFacts({permissionSelection,dealer,privatePape
  useEffect(()=>{const controller=new AbortController();setLive(null);void refresh(controller.signal);return()=>controller.abort();},[refresh]);
  const saved=()=>{void refresh();onSaved?.();};
  if(live){propertySize=live.propertySize;fieldRules=live.fieldRules ?? fieldRules;financeStatus=live.financeStatus;serial=live.serialNumber||'';year=live.yearModel;usage=live.usage;condition=live.condition;replacementPrice=live.replacementPriceExVat??null;marketAssessment=live.marketAssessment;statuses={finance:factStatusMark(live.financeStatus),insurance:factStatusMark(live.insuranceStatus),license:factStatusMark(live.licenseStatus),location:factStatusMark(live.mapped?'yes':'no')};}
+ const [correctionMessage,setCorrectionMessage]=useState('');
  const [field,setField]=useState<FactField|null>(null);
  const close=()=>setField(null);
  function row(key:FactField,label:string,value:ReactNode,status=false){
@@ -48,11 +51,28 @@ export default function SharedAssetFacts({permissionSelection,dealer,privatePape
   if (!status && !permissions[key] && !savedDetail(value)) return null;
   const classes=status?styles.assetStatusRow:styles.assetDetailRow;
   const contents=<><span className={cardLayout.detailLabel}><AssetDetailIcon kind={key}/ >{label}</span>{status?value:<strong>{value}</strong>}</>;
+  if (key==='serial' && permissions.serial && externalShare && canUpdate(permissionSelection,'identity')) {
+    const {token,assetId}=externalShare;
+    return <OwnerDetailRow key={token+assetId} label={label} icon={key} value={serial} assetTitle={assetTitle}
+      ariaLabel={`Edit ${label.toLowerCase()} for ${assetTitle}`} onOpen={()=>setField(key)}
+      inline={{value:savedDetail(serial),maxLength:ownerInlineLengths.serialNumber,async save(next,expected) {
+        if (!next.trim()) throw new Error('Enter a serial number.');
+        setCorrectionMessage('');
+        const response=await fetch(`/api/asset-share-links/${token}/corrections`,{method:'POST',
+          headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({assetId,field:'serialNumber',value:next,previousSerial:expected})});
+        const result=await response.json().catch(()=>null);
+        if (!response.ok || !result?.correction) throw new Error(result?.error || 'Could not save this change.');
+        if (result.correction.status==='pending') setCorrectionMessage('Serial number sent to the owner for approval.');
+        else saved();
+      }}}>{contents}</OwnerDetailRow>;
+  }
   return permissions[key] ? <button key={key} type="button" className={`${classes} ${status?styles.assetStatusRowButton:styles.assetDetailRowButton}`} aria-label={`Edit ${label.toLowerCase()} for ${assetTitle}`} onClick={()=>setField(key)}>{contents}</button> : <div key={key} className={classes}>{contents}</div>;
  }
  const serialLabel = fieldRules?.serialLabel === 'Serial / reference' ? 'Serial' : fieldRules?.serialLabel || 'Serial';
  const price=replacementPrice==null?'Not saved':formatAssetCardPrice(replacementPrice, vatIncluded);
  return <>
+  {correctionMessage && <p role="status">{correctionMessage}</p>}
   {readError&&<p role="alert">{readError}</p>}
   {dealer ? <DealerFacts {...dealer}
     serial={fieldRules?.serial!==false && row('serial',serialLabel,serial||'Not saved')}
@@ -72,7 +92,7 @@ export default function SharedAssetFacts({permissionSelection,dealer,privatePape
   )}
   {canView(permissionSelection,'values') && fieldRules?.market !== false && (marketAssessment || permissions.market) && <SharedMarketPrice assessment={marketAssessment} assetTitle={assetTitle} vatIncluded={vatIncluded} editEndpoint={permissions.market ? `${endpoint}/market-price` : undefined} onSaved={saved}/>}
   {documentTarget && <SharedAssetDocuments key={endpoint} assetId={documentTarget.assetId} title={`${documentTarget.client} · ${assetTitle}`} endpoint={endpoint+'/documents'} canView={documentTarget.canView} canAdd onSaved={saved}/>}
-  {field && permissions[field] && createPortal(field==='replacement'?<SharedAssetValueDialog endpoint={endpoint} assetTitle={assetTitle} field="replacement" onClose={close} onSaved={saved}/>:field==='location'?<SharedAssetLocationDialog endpoint={endpoint} assetTitle={assetTitle} onClose={close} onSaved={saved}/>:<SharedAssetWorkDialog permissionSelection={permissionSelection} dealer={privatePaperwork} key={field} endpoint={endpoint} action="details" initialField={field} assetTitle={assetTitle} onClose={close} onSaved={saved}/>,document.body)}
+  {field && permissions[field] && createPortal(field==='replacement'?<SharedAssetValueDialog fromRegisterCard endpoint={endpoint} assetTitle={assetTitle} field="replacement" onClose={close} onSaved={saved}/>:field==='location'?<SharedAssetLocationDialog fromRegisterCard endpoint={endpoint} assetTitle={assetTitle} onClose={close} onSaved={saved}/>:<SharedAssetWorkDialog fromRegisterCard permissionSelection={permissionSelection} dealer={privatePaperwork} key={field} endpoint={endpoint} action="details" initialField={field} assetTitle={assetTitle} onClose={close} onSaved={saved}/>,document.body)}
  </>;
 }
 

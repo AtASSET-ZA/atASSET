@@ -1,3 +1,4 @@
+import SharedDetailRow,{type InlineTarget} from './SharedDetailRow';
 import {canView,type PermissionSelection} from '../../lib/asset-permissions';
 import {accountingRows} from '../../lib/accountant-card';
 import type {ReportRow} from '../../lib/register-audience-report';
@@ -27,9 +28,10 @@ export function DisclosureHeading({label, icon, pulse = false}: {label: string; 
   </summary>;
 }
 
-export default function AccountantAssetFacts({row,actions,onEdit,permissionSelection}: {
+export default function AccountantAssetFacts({inlineTarget,row,actions,onEdit,permissionSelection}: {
   permissionSelection?:PermissionSelection;
   row:ReportRow; actions:string[];
+  inlineTarget?:InlineTarget;
   onEdit:(editor:FactEditor,button:HTMLButtonElement)=>void;
 }) {
   const rows=accountingRows(row);
@@ -39,7 +41,7 @@ export default function AccountantAssetFacts({row,actions,onEdit,permissionSelec
     const grant=sharedFactEditor('Accountant',key,actions,value,permissionSelection);
     if(key==='Owner') return grant;
     const accountingTopic=topicFor[key];
-    return grant && accountingTopic ? {action:'accountingPaperwork',accountingTopic} : undefined;
+    return grant && accountingTopic ? {action:'accountingPaperwork',accountingTopic,paperworkKey:grant.paperworkKey} : undefined;
   }
   function detail(fact:Fact) {
     const editor=editorFor(fact);
@@ -48,8 +50,8 @@ export default function AccountantAssetFacts({row,actions,onEdit,permissionSelec
     const cells=<><span className={card.detailLabel} data-short-label={label==='Reference' || undefined}>
       <AssetDetailIcon kind={fact.icon}/>{label}</span><strong>{fact.value || (editor ? '+ '+action : 'To confirm')}</strong></>;
     const classes=owner.assetDetailRow+' '+styles.supportRow;
-    return editor ? <button type="button" key={fact.key} className={classes+' '+owner.assetDetailRowButton}
-      aria-label={action} onClick={e=>onEdit(editor,e.currentTarget)}>{cells}</button>
+    return editor ? <SharedDetailRow key={fact.key} target={inlineTarget} editor={editor} value={fact.value} label={label} icon={fact.icon}
+      className={classes+' '+owner.assetDetailRowButton} ariaLabel={action} onEdit={onEdit}>{cells}</SharedDetailRow>
       : <div className={classes} key={fact.key}>{cells}</div>;
   }
   function amount(fact:Fact) {
@@ -85,8 +87,8 @@ export default function AccountantAssetFacts({row,actions,onEdit,permissionSelec
     {rows.draft.map(amount)}
     {(rows.earlyStart || rows.earlyAvailability) && <div className={styles.accountingNotice}>
       <AssetDetailIcon kind="alert"/><span>{rows.earlyStart ? 'Depreciation starts before acquisition.' : 'Ready for use before acquisition.'}</span>
-      {editAcquisition && <button type="button" onClick={e=>onEdit({action:'accountingPaperwork',accountingTopic:'Acquisition details'},e.currentTarget)}>Edit acquisition date</button>}
-      {reviewDates && <button type="button" onClick={e=>onEdit({action:'accountingPaperwork',accountingTopic:'Depreciation setup'},e.currentTarget)}>Review dates</button>}
+      {editAcquisition && <button type="button" onClick={e=>onEdit({action:'accountingPaperwork',accountingTopic:'Acquisition details',paperworkKey:'acquisitionDate'},e.currentTarget)}>Edit acquisition date</button>}
+      {reviewDates && <button type="button" onClick={e=>onEdit({action:'accountingPaperwork',accountingTopic:'Depreciation setup',paperworkKey:'start'},e.currentTarget)}>Review dates</button>}
     </div>}
     {rows.more.length>0 && <details className={styles.disclosure}>
       <DisclosureHeading label="See more accounting details" icon="calculator" pulse/>

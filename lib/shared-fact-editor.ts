@@ -7,7 +7,7 @@ import {specialistSection} from './register-audience-report';
 
 export const identityLabels = {title:'Asset title', serialNumber:'Serial / VIN', brand:'Brand', model:'Model', yearModel:'Year model',registeredOwner:'Owner',engineNumber:'Engine number'} as const;
 export type IdentityField = keyof typeof identityLabels;
-export type FactEditor = {action:string; accountingTopic?:import('../components/accounting-paperwork-overview').AccountingSection; fromSummary?:boolean; field?:IdentityField; paperworkKey?:string};
+export type FactEditor = {action:string; accountingTopic?:import('../components/accounting-paperwork-overview').AccountingSection; fromSummary?:boolean; field?:IdentityField; paperworkKey?:string; focusKey?:string};
 
 const reportKeys: Partial<Record<Audience,Record<string,string>>> = {
   'Licence renewal partner': {Status:'licenseStatus',Registration:'licenseRegistrationNumber',Expiry:'licenseRenewalDate'},
@@ -44,11 +44,14 @@ export function sharedFactEditor(audience:Audience, label:string, actions:string
   const key = reportKeys[audience]?.[label] ?? (section==='insurance' && label.startsWith('Cover terms · ') ? 'coverTerms' : fields.find(f=>f.label===label || f.reportKey===label)?.key);
   if (!key || !allowedPaperworkField(selection,section,key)) return;
   if (section==='finance' && ['paymentFrequency','paymentFrequencyOther','financeMonthlyPaymentExVat','scheduledInstalment','nextPayment'].includes(key)) {
-    if (actions.includes('agreementTerms')) return {action:'agreementTerms',paperworkKey:key==='nextPayment' ? key : 'agreementPayments'};
+    if (actions.includes('agreementTerms')) return key==='nextPayment'
+      ? {action:'agreementTerms',paperworkKey:key}
+      : {action:'agreementTerms',paperworkKey:'agreementPayments',focusKey:key};
     return actions.includes('repayments') ? {action:'repayments'} : undefined;
   }
   const action = key && actions.find(a=>actionFields(section,a).includes(key));
-  if (action) return section==='finance' || section==='license' || section==='insurance' ? {action,paperworkKey:key} : {action};
+  if (action) return {action,paperworkKey:key,
+    ...(key==='coverTerms' && label.startsWith('Cover terms · ') ? {focusKey:label} : {})};
 }
 
 type ReviewCard = Pick<import('../components/asset-register/SharedAssetCards').AudienceCardDetails,
@@ -82,6 +85,6 @@ export function sharedReviewEditor(audience:Audience,label:string,card:ReviewCar
     if (label==='Disposal date' && card.accounting.status==='Disposed') accountingTopic='Disposal details';
     if (label==='Still in use?' && Object.hasOwn(row,label)) accountingTopic='Asset status';
     if ((label==='Carrying amount' || label==='Book figure date') && Object.hasOwn(row,'Carrying amount')) accountingTopic='Value in your accounts';
-    if (accountingTopic) return {action:'accountingPaperwork',accountingTopic,fromSummary:true};
+    if (accountingTopic) return {action:'accountingPaperwork',accountingTopic,paperworkKey:editor.paperworkKey,fromSummary:true};
   }
 }

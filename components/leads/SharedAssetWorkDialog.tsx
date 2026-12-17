@@ -13,7 +13,7 @@ import type {MaintenanceIdentity} from '../../lib/maintenance-catalogue';
 type Props={
  dealer?:boolean;permissionSelection?:PermissionSelection;
  endpoint:string;action:'details'|'maintenance'|'history';assetTitle:string;assetSubtitle?:string;
- onClose:()=>void;onSaved?:()=>void;onSchedule?:()=>void;initialField?:SharedUpdateField;completedOnly?:boolean;
+ onClose:()=>void;onSaved?:()=>void;onSchedule?:()=>void;initialField?:SharedUpdateField;fromRegisterCard?:boolean;completedOnly?:boolean;
 };
 export default function SharedAssetWorkDialog(props:Props){
  if(props.action==='history')return <AssetHistoryDialog {...props}/>;

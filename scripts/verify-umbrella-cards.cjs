@@ -33,11 +33,22 @@ async function checkOwnerViews(page, click, assets, inlineWrites) {
     assert.ok(id, 'Expanded selector points to its listbox');
     const menu = '[role="listbox"][id="'+id+'"]';
     await page.waitForSelector(menu, {visible:true});
-    assert.ok(await page.$eval(menu, el => {
+    const geometry = await page.$eval(menu, (el, trigger) => {
       const box = el.getBoundingClientRect();
-      return box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight &&
-        [...el.children].every(option => option.getBoundingClientRect().height >= 44);
-    }), 'The open view menu stays on screen with comfortable tap targets at either canvas scale');
+      const anchor = document.querySelector(trigger).getBoundingClientRect();
+      const scale = Number(el.closest('[data-website-canvas]').dataset.websiteScale);
+      return {
+        visible: box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight,
+        width: box.width / scale,
+        expected: Math.max(252, anchor.width / scale),
+        heights: [...el.children].map(option => option.getBoundingClientRect().height / scale),
+      };
+    }, trigger);
+    // Keep the viewport check physical, but measure the menu in the same
+    // logical pixels as the trigger. A second zoom would enlarge both metrics.
+    assert.ok(geometry.visible, 'View options stay inside the screen');
+    assert.ok(Math.abs(geometry.width - geometry.expected) < 2, JSON.stringify(geometry));
+    assert.ok(geometry.heights.every(h => h >= 44 && h <= 49), JSON.stringify(geometry));
     const options = await page.$$eval(menu+' button[role="option"]', elements => elements.map(el => ({
       value:el.value, selected:el.getAttribute('aria-selected'), icons:el.querySelectorAll('[data-detail-icon]').length,
     })));

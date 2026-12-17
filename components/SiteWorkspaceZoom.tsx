@@ -56,6 +56,9 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
 }) {
   const pathname = usePathname() || '/';
   const native = isNativeWorkspace(pathname);
+  const tankScan = pathname.startsWith('/fuel-scan/');
+  // Mount the GPS gate only after the phone prompts have finished.
+  const [readyScan, setReadyScan] = useState<string | null>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
   const [showPinchGuide, setShowPinchGuide] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
@@ -278,10 +281,11 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
     }
     setShowLandscapeEntry(false);
     markShown('rotation');
-    playPinchGuide();
-  }, [playPinchGuide]);
+    playPinchGuide(tankScan);
+  }, [playPinchGuide, tankScan]);
 
   useLayoutEffect(() => {
+    if (!tankScan) setReadyScan(null);
     if (native) {
       previousPath.current = null;
       setPhoneOrientation(null);
@@ -292,13 +296,14 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
     const coarsePointer = window.matchMedia('(any-pointer: coarse)');
     const syncLandscapeEntry = () => {
       if (document.documentElement.hasAttribute('data-phone-editing')) {
-        previousPath.current = pathname;
+        if (!tankScan) previousPath.current = pathname;
         return;
       }
       const orientation = currentPhoneOrientation(coarsePointer);
       rotation.current?.observe(orientation);
       setPhoneOrientation(orientation);
       if (!orientation) {
+        if (tankScan) setReadyScan(pathname);
         previousPath.current = null;
         setShowLandscapeEntry(false);
         return;
@@ -311,21 +316,30 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
       }
       if (previousPath.current === pathname) return;
       previousPath.current = pathname;
-      if (isQuietPhoneRoute(pathname) || phoneDialogOpen()) {
+      if (tankScan && new URLSearchParams(window.location.search).get('resume') === '1') {
+        try {
+          const code = pathname.split('/')[2].toUpperCase();
+          if (sessionStorage.getItem('tank-login:' + code)) {
+            setReadyScan(pathname);
+            return;
+          }
+        } catch { /* Without a login handoff, run the normal scan introduction. */ }
+      }
+      if (!tankScan && (isQuietPhoneRoute(pathname) || phoneDialogOpen())) {
         setShowLandscapeEntry(false);
         return;
       }
-      if (orientation === 'portrait' && !hasShown('rotation')) {
+      if (orientation === 'portrait' && (tankScan || !hasShown('rotation'))) {
         setShowLandscapeEntry(true);
         return;
       }
       // Arriving in landscape already satisfies the rotation request.
       markShown('rotation');
       setShowLandscapeEntry(false);
-      playPinchGuide();
+      playPinchGuide(tankScan);
     };
     return observePhoneGeometry(coarsePointer, syncLandscapeEntry);
-  }, [native, pathname, finishEntry, playPinchGuide]);
+  }, [native, pathname, finishEntry, playPinchGuide, tankScan]);
 
   useEffect(() => {
     if (rotationState === 'idle' || rotationState === 'turning') return;
@@ -342,6 +356,7 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
     if (!showPinchGuide) return;
     const hide = () => {
       noteGuideEnded();
+      if (tankScan) setReadyScan(pathname);
       setShowPinchGuide(false);
     };
     if (editorOpen) {
@@ -358,7 +373,7 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
       window.removeEventListener('touchstart', hide, true);
       window.removeEventListener('keydown', hide, true);
     };
-  }, [showPinchGuide, editorOpen]);
+  }, [showPinchGuide, editorOpen, pathname, tankScan]);
 
   // Restore interaction in the same commit that removes the rotation prompt.
   // A passive cleanup can leave a visible canvas inert for an extra frame.
@@ -640,7 +655,7 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
         data-phone-initial={!loaded ? '' : undefined}
         data-magnified={scale > automaticScale + .001 ? '' : undefined}
         data-website-canvas data-website-scale={scale}>
-        {children}
+        {(!tankScan || readyScan === pathname) && <>{children}</>}
         {operational}
         {footer}
         <div id={WEBSITE_OVERLAY_ROOT_ID}>

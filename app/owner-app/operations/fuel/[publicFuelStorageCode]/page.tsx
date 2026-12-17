@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation';
-import FuelScanClient from '../../../../fuel-scan/[publicFuelStorageCode]/fuel-scan-client';
+import FuelScanClient from '../../../fuel-scan/fuel-scan-client';
 import { ownerAppCan, requireOwnerAppPageAccess } from '../../../../../lib/owner-app-access';
 
 export const runtime = 'nodejs';

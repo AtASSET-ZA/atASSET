@@ -8,7 +8,7 @@ import { DEFAULT_FUEL_WORK_CHOICES, type FuelWorkChoice } from '../../../lib/fue
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import FuelLocationModal, { type FuelLocationCoordinates } from '../../../components/FuelLocationModal';
 import FieldManagerNavLink from '../../../components/manager/manager-nav-link';
-import OwnerAppNav from '../../owner-app/owner-app-nav';
+import OwnerAppNav from '../owner-app-nav';
 import styles from './page.module.css';
 import {
   createOfflineClientEventId,

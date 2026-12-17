@@ -972,7 +972,7 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
         });
         const result = await response.json();
         if (!response.ok) throw new Error(result.error || 'Unable to log in.');
-        window.location.assign(tankScan || '/team');
+        window.location.assign(tankScan ? tankScan + '?resume=1' : '/team');
         return;
       }
       const payload = await postAuth("/sign-in/email", {
@@ -982,7 +982,7 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
         callbackURL: getCallbackUrl(email),
       });
 
-      const authRedirectUrl = tankScan ?? extractRedirectUrl(payload) ?? POST_LOGIN_REDIRECT;
+      const authRedirectUrl = tankScan ? tankScan + '?resume=1' : extractRedirectUrl(payload) ?? POST_LOGIN_REDIRECT;
       const authenticatedSession = await refreshCachedHeaderSession().catch(() => null);
       const isMiddlemanSession = authenticatedSession?.accountType === "dealer"
         && isMiddlemanAccountSubtype(authenticatedSession.accountSubtype);
@@ -1671,7 +1671,7 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
                 >
                   {isSubmitting ? "Logging in..." : copy.action}
                 </button>
-                {tankScan && <a className={styles.installButton} href={tankScan + '?pin=1'}>Use fuel PIN instead</a>}
+                {tankScan && <a className={styles.installButton} href={tankScan + '?pin=1&resume=1'}>Use fuel PIN instead</a>}
                 <InstallAtAsset
                   label="Download the atASSET app"
                   buttonClassName={styles.installButton}

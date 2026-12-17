@@ -149,7 +149,7 @@ test('fuel selection supports storage tanks and petrol-station costs with signed
     source('app/owner-app/operations/fuel/petrol-station/petrol-station-fuel-client.tsx'),
     source('components/FuelLocationModal.tsx'),
     source('app/owner-app/operations/fuel/[publicFuelStorageCode]/page.tsx'),
-    source('app/fuel-scan/[publicFuelStorageCode]/fuel-scan-client.tsx'),
+    source('app/owner-app/fuel-scan/fuel-scan-client.tsx'),
     source('lib/fuel-ledger.ts'),
     source('app/api/owner-app/fuel/route.ts'),
     source('app/api/fuel-scan/storage/[publicFuelStorageCode]/route.ts'),

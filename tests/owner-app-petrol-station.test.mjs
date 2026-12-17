@@ -130,7 +130,7 @@ test('Fuel slip persistence links the photo cost and GPS event to the asset', as
 });
 
 test('Storage-tank fuelling uses the standard blocking location modal', async () => {
-  const fuelScan = await source('app/fuel-scan/[publicFuelStorageCode]/fuel-scan-client.tsx');
+  const fuelScan = await source('app/owner-app/fuel-scan/fuel-scan-client.tsx');
 
   assert.match(fuelScan, /import FuelLocationModal/);
   assert.match(fuelScan, /!isLoading && \(preview \|\| storage\) && !coordinates/);

@@ -334,9 +334,13 @@ export function ManageFuelStorageChoiceModal({ storage, fuelTypeLabel, onClose, 
   );
 }
 
-export function MissingFuelEntryModal({ storage, fuelTypeLabel, purchases, assets, addedByLabel, onClose, onExit, onLedgerUpdated, onReconcile }: {
+export function MissingFuelEntryModal({ initialAssetId, workChoices, scanHeaders, pinEndpoint, storage, fuelTypeLabel, purchases, assets, addedByLabel, onClose, onExit, onLedgerUpdated, onReconcile }: {
   storage: MissingFuelStorage;
   fuelTypeLabel: string;
+  initialAssetId?: string;
+  workChoices?: import('../../lib/fuel-work-choice-options').FuelWorkChoice[];
+  scanHeaders?: Record<string, string>;
+  pinEndpoint?: string;
   purchases?: TankPurchase[];
   assets: MissingFuelAsset[];
   addedByLabel: string;
@@ -350,10 +354,11 @@ export function MissingFuelEntryModal({ storage, fuelTypeLabel, purchases, asset
     () => assets.filter((asset) => asset.canReceiveFuel && asset.isActive !== false && !asset.workUseExcluded),
     [assets],
   );
-  const [step, setStep] = useState<MissingEntryStep>('asset');
-  const [assetId, setAssetId] = useState('');
+  const initialAsset = eligibleAssets.find(item => item.id === initialAssetId);
+  const [step, setStep] = useState<MissingEntryStep>(initialAsset ? 'details' : 'asset');
+  const [assetId, setAssetId] = useState(initialAsset?.id || '');
   const [search, setSearch] = useState('');
-  const [draft, setDraft] = useState<MissingEntryDraft>(() => emptyDraft());
+  const [draft, setDraft] = useState<MissingEntryDraft>(() => initialAsset ? { ...emptyDraft(), usageMetric: defaultMetric(initialAsset) } : emptyDraft());
   const now = useJohannesburgClock();
   const [treatment, setTreatment] = useState<TankBalanceTreatment>('');
   const [isSaving, setIsSaving] = useState(false);
@@ -550,8 +555,8 @@ export function MissingFuelEntryModal({ storage, fuelTypeLabel, purchases, asset
         tankBalanceTreatment: treatment,
         idempotencyKey,
       };
-      const response = await fetch(`/api/fuel/storage/${encodeURIComponent(storage.id)}/missing-entry`, {
-        method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+      const response = await fetch(pinEndpoint ? pinEndpoint + '?action=missing-entry' : `/api/fuel/storage/${encodeURIComponent(storage.id)}/missing-entry`, {
+        method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', ...scanHeaders }, body: JSON.stringify(payload),
       });
       const data = await response.json() as MissingFuelLedgerPayload;
       if (!response.ok || !data.ok) {
@@ -721,7 +726,7 @@ export function MissingFuelEntryModal({ storage, fuelTypeLabel, purchases, asset
         )}
         {step === 'activity' && selectedAsset && (
           <section className={styles.invoiceFormCard}>
-            <FuelWorkField guided asset={selectedAsset} value={draft.activityText} guidance={guide}
+            <FuelWorkField guided asset={selectedAsset} choices={workChoices} value={draft.activityText} guidance={guide}
               onChange={activityText => setDraft({ ...draft, activityText })} />
             {guide.hint('activityText')}
           </section>
@@ -843,7 +848,9 @@ export function MissingFuelEntryModal({ storage, fuelTypeLabel, purchases, asset
   );
 }
 
-export function ReconcileFuelBalanceModal({ storage, onClose, onExit, onLedgerUpdated }: {
+export function ReconcileFuelBalanceModal({ scanHeaders, pinEndpoint, storage, onClose, onExit, onLedgerUpdated }: {
+  scanHeaders?: Record<string, string>;
+  pinEndpoint?: string;
   storage: MissingFuelStorage;
 
   onClose: () => void;
@@ -875,8 +882,8 @@ export function ReconcileFuelBalanceModal({ storage, onClose, onExit, onLedgerUp
     if (isSaving || !guide.validate()) return;
     setIsSaving(true); setError('');
     try {
-      const response = await fetch(`/api/fuel/storage/${encodeURIComponent(storage.id)}/reconcile`, {
-        method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
+      const response = await fetch(pinEndpoint ? pinEndpoint + '?action=reconcile' : `/api/fuel/storage/${encodeURIComponent(storage.id)}/reconcile`, {
+        method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', ...scanHeaders },
         body: JSON.stringify({ currentLitres, measurementDate: draft.measurementDate, measurementTime: draft.measurementTime, note: draft.note, idempotencyKey }),
       });
       const data = await response.json() as MissingFuelLedgerPayload;

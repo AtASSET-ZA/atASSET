@@ -521,6 +521,76 @@ fs.mkdirSync(output, { recursive: true });
     await page.evaluate(()=>document.exitFullscreen());
     await waitPaint();
     console.log('PASS independent modal pan, keyboard resize, focus, field values and backdrop protection');
+    // Exercise the real entry styles inside the same mounted website shell.
+    // Normalise by the page scale so a second, component-specific zoom fails.
+    await page.addStyleTag({content:fs.readFileSync(path.join(root,'components/AssetPaperworkFields.module.css'),'utf8')});
+    const cases = [
+      ['app/fuel/page.module.css', 'accountFuelModal', 992],
+      ['app/my-invoices/page.module.css', 'accountCostModal', 928],
+      ['components/AssetQrDialog.module.css', 'qrDialog', 800],
+      ['components/DateInput.module.css', 'dateDialog', 832],
+    ];
+    for (const [sheet, name, logicalWidth] of cases) {
+      const styles = await page.addStyleTag({content:fs.readFileSync(path.join(root,sheet),'utf8')
+        .replaceAll('.dialog[role=', '.qrDialog[role=')
+        .replaceAll(':global([data-website-canvas])','[data-website-canvas]')
+        .replaceAll(':global([data-website-viewport])','[data-website-viewport]')});
+      await page.evaluate(name => {
+        if (name === 'dateDialog') {
+          const calendar = document.createElement('dialog');
+          calendar.className = name;
+          calendar.id = 'entry-probe';
+          calendar.innerHTML = '<section class="calendar">Calendar</section>';
+          document.body.append(calendar);
+          calendar.showModal();
+          return;
+        }
+        const host = document.createElement('div');
+        host.className = 'page';
+        host.dataset.costMenu = '';
+        host.id = 'entry-probe';
+        host.innerHTML = '<div data-website-overlay data-fuel-recording class="accountFuelBackdrop" style="position:fixed;inset:0;display:grid;place-items:safe center;padding:24px"><section role="dialog" aria-modal="true"><div class="financeTiles"><button>One</button><button>Two</button></div></section></div>';
+        host.querySelector('section').className = name;
+        document.getElementById('aim4price-website-overlays').append(host);
+      }, name);
+      for (const [width,height] of [[390,844],[844,390]]) {
+        await setViewport({width,height,isMobile:true,hasTouch:true});
+        const auto = width/1440;
+        await waitScale(auto);
+        const check = async factor => {
+          await waitScale(auto * factor);
+          await waitPaint();
+          const rect = await page.$eval('#entry-probe:is(dialog),#entry-probe [role=dialog]', el => {
+            const r = el.getBoundingClientRect();
+            return [r.width, getComputedStyle(el).getPropertyValue('--website-visible-height')];
+          });
+          assert.ok(Math.abs(rect[0]/auto/factor - logicalWidth) < 3, JSON.stringify({sheet,width,factor,rect,logicalWidth}));
+          assert.equal(rect[1].trim(), '900px');
+          if (name === 'accountFuelModal') {
+            const columns = await page.$eval('#entry-probe .financeTiles', el => getComputedStyle(el).gridTemplateColumns.split(' ').length);
+            assert.equal(columns, 2, 'Paperwork cards keep the desktop column count');
+          }
+        };
+        await check(1);
+        await pinchAtCentre(40,76);
+        await check(1.9);
+        if (name === 'dateDialog') {
+          const left = () => page.$eval('#entry-probe', el => el.getBoundingClientRect().left);
+          const before = await left();
+          const finger = (type,x) => cdp.send('Input.dispatchTouchEvent',{type,touchPoints:x ? [{x,y:height/2,id:1}] : []});
+          await finger('touchStart',width/2);
+          for (const dx of [20,40,60]) await finger('touchMove',width/2-dx);
+          await finger('touchEnd');
+          await waitPaint();
+          assert.ok(await left() < before - 10,'Pan to the far side of the enlarged calendar');
+        }
+        await pinchAtCentre(76,40);
+        await check(1);
+      }
+      await page.$eval('#entry-probe', el => el.remove());
+      await styles.evaluate(el => el.remove());
+      console.log('PASS canonical portrait, landscape and manual pinch sizing',name);
+    }
     assert.deepEqual(errors,[]);
   } finally { await browser.close(); }
 })().catch(error=>{console.error(error);process.exitCode=1});

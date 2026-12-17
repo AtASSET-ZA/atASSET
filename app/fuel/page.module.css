@@ -8645,10 +8645,9 @@
   }
 }
 
-/* Measure the unscaled space available to touch users. Apply the correction only
-   to fuel dialogs so their fixed backdrops and keyboard insets stay in canvas units. */
+/* Container queries use logical canvas pixels, including during pinch zoom. */
 @media (pointer: coarse) {
-  :global([data-website-viewport]):has(.accountFuelBackdrop[data-fuel-recording], .page ~ [data-fuel-recording]) {
+  :global([data-website-canvas]):has(.accountFuelBackdrop[data-fuel-recording], .page ~ [data-fuel-recording]) {
     container: fuelEntry / inline-size;
   }
 }
@@ -8658,11 +8657,10 @@
   .accountFuelBackdrop[data-fuel-recording][data-website-overlay] > .accountFuelModal {
     --fuel-dialog-padding: 1rem;
     --picker-padding: 1.25rem;
-    zoom: calc(1 / var(--website-scale));
     box-sizing: border-box;
     width: 100% !important;
     min-width: 0 !important;
-    max-height: calc(var(--keyboard-height, var(--website-visible-height)) * var(--website-scale) - 1.75rem) !important;
+    max-height: calc(var(--website-visible-height) - 1.75rem) !important;
   }
   .accountFuelBackdrop[data-fuel-recording] .accountFuelModal :is(.formGrid, .pastGrid, .pastChoices, .missingFormGrid, .sourceChoiceGrid) {
     grid-template-columns: minmax(0, 1fr) !important;
@@ -8792,8 +8790,4 @@
   .accountFuelBackdrop[data-fuel-recording] .manageStorageChoiceModal .sourceChoiceGrid { overflow-y: auto; }
   .accountFuelBackdrop[data-fuel-recording] .accountFuelModal :is(.modalHeader, .modalFooter, .fuelModalFooter) { flex-shrink: 0; }
   .accountFuelBackdrop[data-fuel-recording] .tankEditor .storageEditorGrid > * { grid-column: 1 !important; }
-
-  /* DropdownOverlay positions these menus in the canvas outside the dialog. */
-  .storageFuelTypeMenu > .storageFuelTypeOption,
-  .timePopup > * { zoom: calc(1 / var(--website-scale)); }
 }

@@ -140,7 +140,7 @@
 }
 
 .dialog.importFrame {
-  width: min(1040px, var(--entry-available-width), 100%);
+  width: min(1040px, var(--entry-available-width), var(--website-phone-width, 100%));
   overflow: hidden;
 }
 .importScroll {
@@ -266,7 +266,7 @@
   font-weight: 700;
 }
 @media (pointer: coarse) {
-  .assetGrid label.rowSelect, .assetGrid button.editRow { min-height: 44px; }
+  :where(html:not(:has([data-website-canvas]))) .assetGrid :is(label.rowSelect, button.editRow) { min-height: 44px; }
 }
 @media (forced-colors: active) {
   .dialog .assetGrid .rowSelect input[type='checkbox'] { appearance: auto; }

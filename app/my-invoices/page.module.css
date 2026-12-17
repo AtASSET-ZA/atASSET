@@ -7530,9 +7530,9 @@ button[aria-expanded='true'] .invoiceDetailsChevron { transform: rotate(180deg);
   composes: appRedActionStrong from global;
 }
 
-/* Match the recording wizard's touch scale even for entry menus with their own layout. */
+/* Use the same logical width as the recording wizard. */
 @media (pointer: coarse) {
-  :global([data-website-viewport]):has(:is(.page, .sharedCostFlow)[data-cost-menu]) {
+  :global([data-website-canvas]):has(:is(.page, .sharedCostFlow)[data-cost-menu]) {
     container: costMenus / inline-size;
   }
 }
@@ -7541,11 +7541,10 @@ button[aria-expanded='true'] .invoiceDetailsChevron { transform: rotate(180deg);
     grid-template-columns: minmax(0, 1fr);
   }
   :is(.page, .sharedCostFlow)[data-cost-menu] > [data-website-overlay] > :is([role="dialog"][aria-modal], [role="alertdialog"], [data-cost-choice-modal], section[data-download-dialog][role="dialog"]) {
-    zoom: calc(1 / var(--website-scale));
     box-sizing: border-box;
     width: 100% !important;
     min-width: 0 !important;
-    max-height: calc(var(--website-visible-height) * var(--website-scale) - 1.75rem) !important;
+    max-height: calc(var(--website-visible-height) - 1.75rem) !important;
   }
   :is(.page, .sharedCostFlow)[data-cost-menu] > [data-website-overlay] > section[data-download-dialog][role="dialog"] {
     padding: 1rem !important;

@@ -156,6 +156,26 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
     };
   }, [native]);
 
+  // A few native <dialog> portals must remain direct body children. Give
+  // those siblings the canvas scale once, leaving the phone controls alone.
+  useLayoutEffect(() => {
+    if (!isPhone || native) return;
+    const body = document.body;
+    body.dataset.websitePhone = '';
+    body.style.setProperty('--website-phone-width', `${WEBSITE_DESIGN_WIDTH}px`);
+    body.style.setProperty('--website-phone-height', `${WEBSITE_DESIGN_HEIGHT}px`);
+    return () => {
+      delete body.dataset.websitePhone;
+      body.style.removeProperty('--website-phone-scale');
+      body.style.removeProperty('--website-phone-width');
+      body.style.removeProperty('--website-phone-height');
+    };
+  }, [isPhone, native]);
+
+  useLayoutEffect(() => {
+    if (isPhone && !native) document.body.style.setProperty('--website-phone-scale', String(scale));
+  }, [isPhone, native, scale]);
+
   const playPinchGuide = useCallback((replay = false) => {
     if (!replay && pinchSeen.current) return;
     pinchSeen.current = true;

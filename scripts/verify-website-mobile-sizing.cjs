@@ -621,8 +621,8 @@ fs.mkdirSync(output, { recursive: true });
       await capturePhone('tank-'+width+'.png');
       // Pan to both extremes, including the footer under the floating controls.
       for (const [edge, selector] of [['top','.closeButton'],['bottom','.modalFooter button']]) {
-        await page.$eval('#tank-probe [data-website-overlay]',(el,edge)=>{
-          el.scrollTo({left:el.scrollWidth,top:edge==='top'?0:el.scrollHeight,behavior:'instant'});
+        await page.$eval('#tank-probe '+selector,(el,edge)=>{
+          el.scrollIntoView({block:edge==='top'?'start':'end',inline:'end',behavior:'instant'});
         },edge);
         await waitPaint();
         const hit=await page.$eval('#tank-probe '+selector,el=>{

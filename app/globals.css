@@ -608,6 +608,11 @@ html[data-phone-ui] [data-website-canvas][data-magnified] [data-website-overlay]
   justify-items: safe center !important;
   overscroll-behavior: contain;
 }
+/* Keep focused footer controls above Rotate and Fit to screen. Scroll
+   padding changes the scroll target without changing the panel layout. */
+html[data-phone-ui]:not([data-phone-editing]) [data-website-canvas][data-magnified] [data-website-overlay]:not(dialog, :empty) {
+  scroll-padding-bottom: min(8rem, 25%);
+}
 /* Fuel, maintenance and cost menus can label the overlay itself as the
    dialog. Its panel still needs the same logical width as a labelled panel.
    Leave separate backdrop elements and native dialog contents alone. */

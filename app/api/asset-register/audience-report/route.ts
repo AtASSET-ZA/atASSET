@@ -1,6 +1,7 @@
 import { NextRequest,NextResponse } from 'next/server';
 import { getServerSession } from '../../../../lib/auth-session';
 import { getAssetRegisterAccountAccess } from '../../../../lib/asset-register-account-access';
+import { rowTarget } from '../../../../lib/summary-target';
 import { audiences } from '../../../../lib/register-paperwork';
 import { accountingDisposals,buildAudienceReport } from '../../../../lib/register-audience-data';
 import { audienceExport } from '../../../../lib/register-audience-export';
@@ -21,8 +22,17 @@ export async function POST(request:NextRequest) {
       body.registerIds.some((id:unknown)=>typeof id!=='string'||!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)))return new Response(null,{status:400});
     return NextResponse.json({assets:await accountingDisposals(session.user.id,body.registerIds,body.date)},{headers:{'Cache-Control':'private, no-store'}});
   }
-  const report = await buildAudienceReport(session.user.id,[...new Set<string>(body.ids)],body.audience,body.date);
+  const ids = [...new Set<string>(body.ids)];
+  const report = await buildAudienceReport(session.user.id,ids,body.audience,body.date);
   if(body.format && body.summary && JSON.stringify(report.summary)!==JSON.stringify(body.expectedSummary))return NextResponse.json({error:'The summary changed. Refresh it before downloading.'},{status:409});
   if (body.format==='pdf' || body.format==='xlsx') return audienceExport({...report, businessName:report.businessName || account.profile.businessName || account.profile.name},body.format,body.summary===true,typeof body.reportName === 'string' ? body.reportName.trim().slice(0,200) : '');
-  return NextResponse.json(report,{headers:{'Cache-Control':'private, no-store'}});
+  // Resolve against the same validated order used to construct the report, even
+  // after the display rows have been grouped or sorted by identical model names.
+  const targets = report.summary.map(row => {
+    const target = rowTarget(row);
+    return target && ids[target.index]
+      ? {assetId:ids[target.index],field:target.field,metric:target.metric}
+      : null;
+  });
+  return NextResponse.json({...report,targets},{headers:{'Cache-Control':'private, no-store'}});
 }

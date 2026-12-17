@@ -82,3 +82,25 @@
   .content[data-specialist] .counts :is(th,td):last-child { width: 44%; }
   .content[data-specialist] .paging > button { min-width: 0 !important; padding-inline: .6rem !important; }
 }
+
+/* Align the status counts on desktop and keep comfortable touch targets in a narrow dialog. */
+.highlights dd { display:flex; align-items:baseline; flex-wrap:wrap; gap:.25rem .6rem; font-variant-numeric:tabular-nums; }
+.highlights dd small { font-size:.84rem; font-weight:650; line-height:1.35; }
+.highlights > div { min-width:0; }
+.highlights dt { line-height:1.35; }
+.highlights button { min-height:1.5rem; }
+.group tr[data-continuation] > :is(th,td) { border-top-style:dashed; }
+.group tr[data-continuation] > th { padding-left:1.5rem; }
+.group tbody tr:has(+ tr[data-continuation]) > th,
+.group tbody tr[data-continuation] > th { box-shadow:inset 3px 0 var(--app-accent,#146348); }
+.group thead th { position:sticky; top:0; z-index:1; }
+.group { overflow:clip; }
+@container (min-width: 42rem) {
+  .highlights:has(> div:nth-child(3)) { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .highlights:has(> div:nth-child(4)) { grid-template-columns:repeat(4,minmax(0,1fr)); }
+}
+@container (max-width: 41.99rem) {
+  .highlights > div { padding:.7rem; }
+  .highlights > div:nth-child(3):last-child { grid-column:1/-1; }
+  .highlights dt { font-size:.8rem; }
+}

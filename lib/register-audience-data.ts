@@ -1,10 +1,12 @@
 import {outstandingClaimStatuses} from './insurance-claims';
+import {premiumMetric} from './insurance-summary';
 import {canView, type PermissionSelection} from './asset-permissions';
 import {projectSharedRows} from './scoped-audience-report';
 import {insurancePolicyKey} from './insurance-policy-key';
 import {readPolicyPremiums} from './insurance-policy-premiums';
 import {insuranceGroupScope} from './insurance-group-scope';
 import {accountantIdentityFacts} from './accountant-card';
+import {recordOpeningDepreciation} from './accounting-summary';
 import {assetPhotoCategory} from './asset-display-details';
 import {coverTerms} from './insurance-cover-terms';
 import {liveFinanceAnswers} from './register-paperwork-live';
@@ -18,6 +20,7 @@ import {recordSummaryRows} from './partner-summary';
 import {paperworkDate,reportDay} from './paperwork-date';
 import {financeSummaryRows,type FacilityBalance} from './finance-summary';
 import { getAssetRegisterItemsByRefs } from './asset-register-db';
+import {dealerSummaryRows,excludeDealerValue,markDealerRegister} from './dealer-summary';
 import {dealerValuationExtras} from './dealer-asset-details';
 import {dealerServiceFacts,attachUpcomingMaintenanceAlertsToAssets} from './asset-maintenance';
 import {attachOpenIssueNoteStatusToAssets} from './asset-issue-notes';
@@ -36,13 +39,25 @@ export async function accountingDisposals(owner:string,registerIds:string[],date
   await ensureAssetRegisterTables();
   const registers=await getDb().query('SELECT id,financial_year_end FROM asset_registers WHERE user_id=$1 AND id=ANY($2::uuid[])',[owner,registerIds]);
   const periods=registers.rows.map(row=>({id:row.id,start:financialPeriod(date,row.financial_year_end).start}));
+  // The register page supplies today's active IDs. Bring back both period
+  // disposals and assets that were still held on the chosen reporting date.
+  // A future sale alone does not prove ownership at the earlier date.
   const result=await getDb().query(`SELECT DISTINCT e.asset_register_item_id AS id
     FROM asset_lifecycle_events e JOIN asset_register_items a ON a.id=e.asset_register_item_id AND a.user_id=e.owner_user_id
     JOIN jsonb_to_recordset($2::jsonb) AS p(id uuid,start date) ON p.id=e.register_id
-    WHERE e.owner_user_id=$1 AND a.lifecycle_state='disposed'
-    AND e.event_type='disposed' AND e.effective_date BETWEEN p.start AND $3::date
-    AND e.created_at < (($3::date + 1)::timestamp AT TIME ZONE 'Africa/Johannesburg')`,[owner,JSON.stringify(periods),date]);
-  return getAssetRegisterItemsByRefs(result.rows.map(row=>({userId:owner,assetId:row.id})));
+    WHERE e.owner_user_id=$1 AND a.lifecycle_state IN ('disposed','transfer_pending') AND e.event_type='disposed'
+      AND ((e.effective_date BETWEEN p.start AND $3::date
+            AND e.created_at < (($3::date + 1)::timestamp AT TIME ZONE 'Africa/Johannesburg'))
+        OR (e.effective_date > $3::date AND COALESCE((
+          SELECT entry.effective_date <= $3::date
+          FROM asset_lifecycle_events entry
+          WHERE entry.owner_user_id=e.owner_user_id AND entry.asset_register_item_id=e.asset_register_item_id
+            AND entry.event_type IN ('acquired','existing_added')
+            AND entry.created_at < (($3::date + 1)::timestamp AT TIME ZONE 'Africa/Johannesburg')
+          ORDER BY entry.created_at DESC,entry.effective_date DESC LIMIT 1
+        ), (to_jsonb(a)->>'created_at')::timestamptz < (($3::date + 1)::timestamp AT TIME ZONE 'Africa/Johannesburg'))))
+    ORDER BY id`,[owner,JSON.stringify(periods),date]);
+  return getAssetRegisterItemsByRefs(result.rows.map(row=>({userId:owner,assetId:row.id})),'disposed');
 }
 
 export async function buildAudienceReport(owner:string,ids:string[],audience:Audience,date:string,scope?:{linkedDocuments?:boolean;permissionSelection?:PermissionSelection;includeInsuranceAssetValue?:boolean;disposed?:boolean;includeCardDetails?:boolean;permissions?:ExternalSharePermissions;includeGroupFigures?:boolean;includeFinanceFigures?:boolean;financeSharingVersion?:number;roleActions?:string[];documentIds?:string[];token:string;actorId?:string;sharedValues?:ReadonlyArray<{assetId?:string;valueExVat?:number|null;replacementPriceExVat?:number|null;sharesReplacementPrice?:boolean;photoUrls?:string[]}>}, ownerCards = false, extras?:Map<string,ReportRow>) {
@@ -94,6 +109,7 @@ export async function buildAudienceReport(owner:string,ids:string[],audience:Aud
       paperwork[row.section as PaperworkSection].set(row.asset_id,answers);
     }
   }
+  const openingDepreciation = new Map<string,{amount:string;basis:string}>();
   if (audience === 'Accountant' || fullOwner) {
     const byAsset = paperwork.accounting;
     const figures = await db.query(`SELECT DISTINCT ON (asset_id) asset_id, amount::text, depreciation::text, day::text, carrying_vat_basis, depreciation_vat_basis FROM (
@@ -104,25 +120,57 @@ export async function buildAudienceReport(owner:string,ids:string[],audience:Aud
         WHERE owner_user_id=$1 AND asset_register_item_id=ANY($2::uuid[]) AND as_at_date <= $3::date) f
       ORDER BY asset_id,day DESC,recorded DESC`,[owner,ids,date]);
     for (const row of figures.rows) byAsset.set(row.asset_id,{...byAsset.get(row.asset_id),carrying:row.amount,accumulated:row.depreciation,bookDate:row.day,carryingVat:row.carrying_vat_basis || '',accumulatedVat:row.depreciation_vat_basis || ''});
+    // A change over the financial year requires an exact opening and closing
+    // snapshot. Never substitute an estimate or assume an opening of zero.
+    if (audience==='Accountant' && !ownerCards && !scope?.includeCardDetails && visible('books')) {
+      const periods=assets.flatMap(asset=>{
+        const figure=byAsset.get(asset.id);
+        const register=registers.get(asset.registerId || '');
+        return register && figure?.bookDate===date && figure.accumulated!=null
+          ? [{id:asset.id,start:register.start}] : [];
+      });
+      if (periods.length) {
+        const opening=await db.query(`SELECT DISTINCT ON (p.id) p.id, s.accumulated_depreciation::text AS amount,
+            s.depreciation_vat_basis AS basis
+          FROM asset_accounting_value_snapshots s
+          JOIN jsonb_to_recordset($2::jsonb) AS p(id uuid,start date) ON p.id=s.asset_register_item_id
+          WHERE s.owner_user_id=$1 AND s.book_value_date=p.start-1
+          ORDER BY p.id,s.created_at DESC`,[owner,JSON.stringify(periods)]);
+        for (const row of opening.rows) if (row.amount!=null) openingDepreciation.set(row.id,row);
+      }
+    }
     const disposals=await db.query(`SELECT DISTINCT ON (asset_register_item_id) asset_register_item_id, effective_date::text, amount_ex_vat::text
       FROM asset_lifecycle_events WHERE owner_user_id=$1 AND asset_register_item_id=ANY($2::uuid[]) AND event_type='disposed' AND effective_date <= $3::date
       AND created_at < (($3::date + 1)::timestamp AT TIME ZONE 'Africa/Johannesburg')
       ORDER BY asset_register_item_id,effective_date DESC,created_at DESC`,[owner,ids,date]);
     for(const row of disposals.rows) {
       const answers=byAsset.get(row.asset_register_item_id) ?? {};
-      byAsset.set(row.asset_register_item_id,{...answers,disposalDate:answers.disposalDate || row.effective_date,proceeds:answers.proceeds || row.amount_ex_vat,proceedsVat:answers.proceeds ? answers.proceedsVat : row.amount_ex_vat != null ? 'Excluding VAT' : ''});
+      byAsset.set(row.asset_register_item_id,{...answers,disposition:'Disposed',disposalDate:row.effective_date,proceeds:answers.proceeds || row.amount_ex_vat,proceedsVat:answers.proceeds ? answers.proceedsVat : row.amount_ex_vat != null ? 'Excluding VAT' : ''});
     }
   }
   if (audience==='Accountant' || fullOwner) {
-    const acquired = await db.query(`SELECT DISTINCT ON (asset_register_item_id) asset_register_item_id, effective_date::text, amount_ex_vat::text
-      FROM asset_lifecycle_events WHERE owner_user_id=$1 AND asset_register_item_id=ANY($2::uuid[]) AND event_type IN ('acquired','existing_added')
-      AND created_at < (($3::date + 1)::timestamp AT TIME ZONE 'Africa/Johannesburg')
-      -- Apply the effective-date cutoff in audienceRow after selecting the latest
-      -- correction. A later acquisition must not revive a superseded older one.
-      ORDER BY asset_register_item_id,created_at DESC,effective_date DESC`,[owner,ids,date]);
+    // Prefer the latest correction known at the cutoff. For an asset bought
+    // later, use only the fact that the purchase was after the report. Adding
+    // an existing asset to the register is not evidence of a new purchase.
+    const acquired = await db.query(`SELECT DISTINCT ON (asset_register_item_id) asset_register_item_id,
+        CASE WHEN recorded THEN effective_date::text END AS effective_date,
+        CASE WHEN recorded AND effective_date<=$3::date THEN amount_ex_vat::text END AS amount_ex_vat,
+        NOT recorded AND event_type='acquired' AND effective_date>$3::date AS later_purchase
+      FROM (
+        SELECT asset_register_item_id,event_type,effective_date,amount_ex_vat,created_at,
+          created_at < (($3::date + 1)::timestamp AT TIME ZONE 'Africa/Johannesburg') AS recorded
+        FROM asset_lifecycle_events WHERE owner_user_id=$1 AND asset_register_item_id=ANY($2::uuid[])
+          AND event_type IN ('acquired','existing_added')
+      ) events
+      ORDER BY asset_register_item_id,recorded DESC,created_at DESC,effective_date DESC`,[owner,ids,date]);
     for (const row of acquired.rows) {
       const data=paperwork.accounting;
-      data.set(row.asset_register_item_id,{...data.get(row.asset_register_item_id), acquisitionDate:row.effective_date,acquisitionCost:row.amount_ex_vat});
+      const saved=data.get(row.asset_register_item_id);
+      if (row.effective_date) {
+        data.set(row.asset_register_item_id,{...saved,acquisitionDate:row.effective_date,acquisitionCost:row.amount_ex_vat});
+      } else if (row.later_purchase && !saved?.acquisitionDate && !saved?.bookDate && !saved?.disposalDate) {
+        data.set(row.asset_register_item_id,{acquisitionAfterCutoff:'Yes'});
+      }
     }
   }
   const records = new Map(assets.map(asset => [asset.id,asset]));
@@ -136,7 +184,7 @@ export async function buildAudienceReport(owner:string,ids:string[],audience:Aud
       if (selection && section && role!=='Insurer' && !historical && visible('location') && asset.lastKnownLocationText) {
         row.Location=asset.lastKnownLocationText;
       }
-      if (selection && !historical && visible('identity') && (role==='Insurer' || role==='Accountant')) {
+      if (!historical && visible('identity') && (role==='Insurer' && (!scope || selection) || role==='Accountant' && selection)) {
         const registration=asset.licenseRegistrationNumber || asset.specsJson.licenseRegistrationNumber ||
           asset.specsJson.license_registration_number || asset.specsJson.registrationNumber || asset.specsJson.registration_number;
         if (registration) row.Registration=String(registration);
@@ -188,7 +236,7 @@ export async function buildAudienceReport(owner:string,ids:string[],audience:Aud
   }
   const financeRows = fullOwner ? rowsFor('Financier') : rows;
   if ((audience==='Financier' || fullOwner) && !historical) {
-    const includeEstimates=audience==='Financier' && visible('agreement') && visible('balance') && (ownerCards || (scope && scope.includeFinanceFigures!==false));
+    const includeEstimates=audience==='Financier' && visible('agreement') && visible('balance') && scope?.includeFinanceFigures!==false;
     const showBalloonDate=audience==='Financier' && (!scope || (selection && visible('agreement') && scope.includeFinanceFigures!==false));
     const individual=ids.filter((id,index)=>financeRows[index].Status==='Financed' && financeRows[index]['Finance type']!=='Shared facility'
       && (includeEstimates || paperwork.finance.get(id)?.nextPayment || (showBalloonDate && Number(financeRows[index]['Balloon excl. VAT'])>0)));
@@ -263,13 +311,20 @@ export async function buildAudienceReport(owner:string,ids:string[],audience:Aud
     if(!scope || scope.permissions?.maintenanceReports || scope.permissions?.addMaintenance){
       for(const asset of await attachUpcomingMaintenanceAlertsToAssets(owner,assets)){
         const row=rows[index.get(asset.id)!];row['Maintenance due']=asset.maintenanceAlerts.length;
+        if (audience==='Dealer') {
+          row.Overdue=asset.maintenanceAlerts.filter(alert=>alert.computedStatus==='overdue').length;
+          row['Due now']=asset.maintenanceAlerts.filter(alert=>alert.computedStatus==='due').length;
+          row.Upcoming=asset.maintenanceAlerts.filter(alert=>alert.computedStatus==='due_soon').length;
+        }
         if(asset.maintenanceAlerts.length)row['Maintenance records']=asset.maintenanceAlerts.map(m=>[m.heading,m.dueDate,m.computedStatusLabel].filter(Boolean).join(' · ')).join('; ');
       }
     }
-    if(!scope || scope.permissions?.loggedProblems){
+    // Selecting Maintenance & problems grants the count. A legacy read-only
+    // maintenance report did not include the underlying problem notes.
+    if(!scope || scope.permissions?.loggedProblems || (audience==='Dealer' && selection && visible('maintenance'))){
       for(const asset of await attachOpenIssueNoteStatusToAssets(assets)){
         const row=rows[index.get(asset.id)!];row['Unresolved problems']=asset.issueNoteStatuses.length;
-        if(asset.issueNoteStatuses.length)row['Problem records']=asset.issueNoteStatuses.map(issue=>issue.summary).join('; ');
+        if(asset.issueNoteStatuses.length && (!scope || scope.permissions?.loggedProblems))row['Problem records']=asset.issueNoteStatuses.map(issue=>issue.summary).join('; ');
       }
     }
   }
@@ -317,10 +372,8 @@ export async function buildAudienceReport(owner:string,ids:string[],audience:Aud
             member['Policy premium frequency']=premium.policyPremiumPeriod;
           }
         }
-        const amount = Number(premium.policyPremium).toLocaleString('en-ZA',{minimumFractionDigits:2,maximumFractionDigits:2});
-        extra('premium:'+key,{...(fullOwner ? {Section:'Insurance'} : {}),
-          Metric:'Whole policy premium · '+(visible('policy') ? row.Insurer+' · '+row.Policy : row.Asset),
-          Count:'R '+amount+' '+premium.policyPremiumPeriod.toLowerCase()});
+        const title=visible('policy') ? row.Insurer+' · '+row.Policy : row.Asset;
+        extra('premium:'+key,premiumMetric('policy',String(title),premium.policyPremium,premium.policyPremiumPeriod,fullOwner));
       }
     }
     const groups=new Map<string,{scope:string[];row:typeof rows[number];members:typeof rows}>();
@@ -328,19 +381,23 @@ export async function buildAudienceReport(owner:string,ids:string[],audience:Aud
     insuranceRows.forEach((row,i)=>{
       if (row.Status!=='Insured' || row['How is it listed?']!=='Under a group') return;
       const policy = paperwork.insurance.get(ids[i]);
-      const entry = policy?.scheduleEntryId || ids[i];
+      const groupName=row['Group reference']==='Not available' ? '' : String(row['Group reference'] || '');
+      const groupScope=insuranceGroupScope(ids[i],{scheduleEntryId:policy?.scheduleEntryId || '',group:groupName,insuranceInsurerName:row.Insurer==='Not available'?'':String(row.Insurer),
+        insurancePolicyNumber:row.Policy==='Not available'?'':String(row.Policy)});
+      const entry=policy?.scheduleEntryId || groupName ? JSON.stringify(groupScope) : ids[i];
       if (policy?.groupPremium && visible('premiums') && (ownerCards || scope?.includeCardDetails || !reportedPremiums.has(entry))) {
         row['Shared group premium'] = policy.groupPremium;
         row['Group premium frequency'] = policy.groupPremiumPeriod;
+        if (!ownerCards && !scope?.includeCardDetails) {
+          const title=visible('policy') && groupName ? groupName : row.Asset;
+          extra('group-premium:'+entry,premiumMetric('group',String(title),policy.groupPremium,policy.groupPremiumPeriod,fullOwner));
+        }
         reportedPremiums.add(entry);
       }
-      if (!visible('insured') || !row['Group reference'] || row['Group reference']==='Not available') return;
-      const groupScope=insuranceGroupScope(ids[i],{scheduleEntryId:paperwork.insurance.get(ids[i])?.scheduleEntryId || '',group:String(row['Group reference']),insuranceInsurerName:row.Insurer==='Not available'?'':String(row.Insurer),
-        insurancePolicyNumber:row.Policy==='Not available'?'':String(row.Policy)});
-      const key=JSON.stringify(groupScope);
-      const existing=groups.get(key);
+      if (!visible('insured') || !groupName) return;
+      const existing=groups.get(entry);
       if(existing) existing.members.push(row);
-      else groups.set(key,{scope:groupScope,row,members:[row]});
+      else groups.set(entry,{scope:groupScope,row,members:[row]});
     });
     if (groups.size) {
       const limits=await db.query(`SELECT DISTINCT ON (h.scope) h.scope,h.amount::text FROM insurance_group_limit_history h
@@ -426,10 +483,33 @@ export async function buildAudienceReport(owner:string,ids:string[],audience:Aud
     }
   }
   const permittedRows=selection ? projectSharedRows(rows,audience,section,selection) : rows;
+  for (const [id,opening] of openingDepreciation) {
+    const i=index.get(id)!;
+    const acquired=rows[i]['Acquisition date'];
+    if (reportDay(acquired)!==null && String(acquired)>=String(rows[i]['Financial period start'])) continue;
+    recordOpeningDepreciation(permittedRows[i],opening);
+  }
+  if(audience==='Dealer' && !scope?.includeCardDetails && ids.length){
+    // Mirror register exclusions without sending group names or unselected members.
+    const exclusions=await db.query<{id:string;combined:boolean;grouped:boolean}>(`SELECT a.id,
+      r.include_in_combined_totals IS FALSE AS combined, EXISTS (
+        SELECT 1 FROM asset_group_members m JOIN asset_groups g ON m.group_id=g.id
+        WHERE g.user_id=a.user_id AND m.asset_id=a.id AND m.counts_toward_total IS FALSE
+      ) AS grouped FROM asset_register_items a
+      LEFT JOIN asset_registers r ON r.id=a.register_id AND r.user_id=a.user_id
+      WHERE a.user_id=$1 AND a.id=ANY($2::uuid[])`,[owner,ids]);
+    const flags=new Map(exclusions.rows.map(row=>[row.id,row]));
+    for(const asset of assets){
+      const flag=flags.get(asset.id);
+      const row=permittedRows[index.get(asset.id)!];
+      if(asset.registerId)markDealerRegister(row,asset.registerId,!flag?.combined);
+      if(flag?.grouped || asset.specsJson?.includeInRegisterTotal===false)excludeDealerValue(row);
+    }
+  }
   for (const [i,id] of facilityIds) markFacility(permittedRows[i],id);
   // Only a count is needed. Keep claim text, private drafts and files out
   // of the report, including when a recipient can update recorded claims.
-  if (audience==='Insurer' && scope && visible('claims') && !historical && !scope.includeCardDetails && ids.length) {
+  if (audience==='Insurer' && (!scope || visible('claims')) && !historical && !ownerCards && !scope?.includeCardDetails && ids.length) {
     const claims=await db.query(`SELECT h.asset_id, count(*)::int AS outstanding
       FROM asset_claim_history h CROSS JOIN LATERAL jsonb_array_elements(h.claims) AS c
       WHERE h.owner_id=$1 AND h.asset_id=ANY($2::uuid[]) AND c->>'status'=ANY($3::text[])
@@ -437,7 +517,8 @@ export async function buildAudienceReport(owner:string,ids:string[],audience:Aud
     const counts=new Map(claims.rows.map(r=>[r.asset_id,Number(r.outstanding)]));
     for (const [i,id] of ids.entries()) permittedRows[i]['Outstanding claims']=counts.get(id) ?? 0;
   }
-  const summary = ownerCards ? [] : audience === 'Licence renewal partner' ? licenceSummaryRows(permittedRows,date,selection)
+  const summary = ownerCards ? [] : audience==='Dealer' ? dealerSummaryRows(permittedRows,date,selection)
+    : audience === 'Licence renewal partner' ? licenceSummaryRows(permittedRows,date,selection)
     : audience === 'Financier' ? [] : audienceSummary(audience,permittedRows,date);
   summary.push(...additional);
   if(audience==='Accountant' || fullOwner){
@@ -498,5 +579,5 @@ export async function buildAudienceReport(owner:string,ids:string[],audience:Aud
     : undefined;
   return {audience,date,rows:permittedRows,businessName,documents,facilitiesByAsset,photoCategories,cardDetails,ownership,
     summary:audience==='Financier' ? financeSummaryRows(permittedRows,date,facilities,scope?.includeFinanceFigures!==false,selection)
-      : audience==='Insurer' || audience==='Accountant' ? recordSummaryRows(audience,summary,permittedRows,selection,date) : summary};
+      : audience==='Insurer' || audience==='Accountant' ? recordSummaryRows(audience,summary,permittedRows,selection,date,undefined,!scope) : summary};
 }

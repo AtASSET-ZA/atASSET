@@ -1,6 +1,7 @@
 import { ATASSET_CONTACT_EMAIL } from '../../../../lib/email-brand';
 import { assetFinanceStatus, financeLabels, withoutActiveFinance } from '../../../../lib/asset-finance-status';
-import { licenceStatusCounts, reportedLicenceStatus, licenceLabels, licenceShowsRegistration, licenceCanRenew, licenceShareRenewalDate, type LicenceStatus } from '../../../../lib/licence-share-readiness';
+import { registerOverview, overviewMetricLabel } from '../../../../lib/register-overview';
+import { reportedLicenceStatus, licenceLabels, licenceShowsRegistration, licenceCanRenew, licenceShareRenewalDate, type LicenceStatus } from '../../../../lib/licence-share-readiness';
 import {assetFieldRules, registerConditionLabel} from '../../../../lib/asset-field-rules';
 import {generalAssetCategoryLabel,propertyAssetSubtypeLabel,stockAssetSubtypeLabel} from '../../../../lib/general-asset-catalogue';
 import { importPending } from '../../../../lib/asset-sheet';
@@ -71,34 +72,7 @@ type UsageDisplay = {
   unit: 'hours' | 'km' | 'percentage' | null;
 };
 
-type RegisterSummaryCountValue = {
-  count: number;
-  valueExVat: number;
-};
-
-type RegisterSummaryAssetTypeKey = 'property' | 'equipment' | 'tools' | 'stock' | 'vehicles' | 'boat' | 'other';
-
-type RegisterBasicExportSummary = {
-  realistic: {value:number;count:number;eligible:number};
-  totalAssets: number;
-  currentValueExVat: number;
-  replacementValueExVat: number;
-  replacementPricedAssets: number;
-  insuredValueExVat: number;
-  insuredAssetsValueExVat: number;
-  financedValueExVat: number;
-  licensedValueExVat: number;
-  assetsInsured: number;
-  assetsLicensed: number;
-  licenceCounts: ReturnType<typeof licenceStatusCounts>;
-  assetsFinanced: number;
-  aim4priceAssets: RegisterSummaryCountValue;
-  manualAssets: RegisterSummaryCountValue;
-  assetTypes: Record<RegisterSummaryAssetTypeKey, RegisterSummaryCountValue>;
-  assetsMapped: number;
-  assetsWithPhotos: number;
-  assetsWithDocuments: number;
-};
+type RegisterBasicExportSummary = ReturnType<typeof buildRegisterBasicExportSummary>;
 
 type RegisterSummaryXlsxSection = {
   title: string;
@@ -435,7 +409,7 @@ const INSURED_VALUE_SPEC_KEYS = [
 
 function insuredValueExVat(item: AssetRegisterItem): number | null {
   const direct = numericValue(item.insuredValueExVat);
-  if (direct !== null && direct > 0) return Math.round(direct);
+  if (item.insuredValueExVat != null && direct !== null && direct >= 0) return Math.round(direct);
 
   const specs = isPlainRecord(item.specsJson) ? item.specsJson : {};
 
@@ -700,27 +674,6 @@ function dedupeAssetItems(items: AssetRegisterItem[]): AssetRegisterItem[] {
   });
 }
 
-function createRegisterSummaryCountValue(): RegisterSummaryCountValue {
-  return { count: 0, valueExVat: 0 };
-}
-
-function createRegisterSummaryAssetTypes(): Record<RegisterSummaryAssetTypeKey, RegisterSummaryCountValue> {
-  return {
-    property: createRegisterSummaryCountValue(),
-    equipment: createRegisterSummaryCountValue(),
-    tools: createRegisterSummaryCountValue(),
-    stock: createRegisterSummaryCountValue(),
-    vehicles: createRegisterSummaryCountValue(),
-    boat: createRegisterSummaryCountValue(),
-    other: createRegisterSummaryCountValue(),
-  };
-}
-
-function addToRegisterSummaryCountValue(stats: RegisterSummaryCountValue, valueExVat: number): void {
-  stats.count += 1;
-  stats.valueExVat += valueExVat;
-}
-
 function exportPhotoCount(item: AssetRegisterItem): number {
   return Array.isArray(item.photos)
     ? item.photos.map((photo) => cleanText(photo)).filter(Boolean).length
@@ -731,99 +684,6 @@ function exportDocumentCount(item: AssetRegisterItem): number {
   return Array.isArray(item.documents)
     ? item.documents.filter((document) => Boolean(cleanText(document.fileName) || cleanText(document.url) || cleanText(document.id))).length
     : 0;
-}
-
-function isItemMapped(item: AssetRegisterItem): boolean {
-  const latitude = Number(item.lastKnownLat);
-  const longitude = Number(item.lastKnownLng);
-
-  return Number.isFinite(latitude) && Number.isFinite(longitude);
-}
-
-function isAim4priceExportAsset(item: AssetRegisterItem): boolean {
-  return Boolean(item.valuationRunId !== null || String(item.selectedMethod ?? '').trim().toLowerCase() === 'aim4price' || numericValue(item.aim4priceValueExVat) !== null);
-}
-
-function normalizeSummarySearchText(value: unknown): string {
-  return String(value ?? '')
-    .toLowerCase()
-    .normalize('NFKD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim()
-    .replace(/\s+/g, ' ');
-}
-
-function getRegisterSummaryAssetType(item: AssetRegisterItem): RegisterSummaryAssetTypeKey {
-  if (item.kind === 'property') return 'property';
-  if (item.kind === 'tools') return 'tools';
-  if (item.kind === 'stock') return 'stock';
-  if (item.kind === 'boat' || item.kind === 'other') return item.kind;
-  if (item.kind === 'vehicle') return 'vehicles';
-
-  const specs = isPlainRecord(item.specsJson) ? item.specsJson : {};
-  const searchableText = normalizeSummarySearchText(
-    [
-      item.kind,
-      item.equipmentFamilyKey,
-      item.equipmentFamilyLabel,
-      item.typedModelName,
-      item.normalizedTypedModelName,
-      item.brandName,
-      item.modelName,
-      specs.assetType,
-      specs.asset_type,
-      specs.category,
-      specs.assetCategory,
-      specs.asset_category,
-      specs.sector,
-      specs.sectorKey,
-      specs.sector_key,
-      specs.equipmentType,
-      specs.equipment_type,
-      specs.vehicleType,
-      specs.vehicle_type,
-    ]
-      .map((part) => String(part ?? ''))
-      .filter(Boolean)
-      .join(' '),
-  );
-  const textWithSpaces = ` ${searchableText} `;
-  const vehicleTokens = [
-    'vehicle',
-    'motor',
-    'car',
-    'cars',
-    'bakkie',
-    'bakkies',
-    'ldv',
-    'truck',
-    'trucks',
-    'trailer',
-    'trailers',
-    'bus',
-    'buses',
-    'motorcycle',
-    'motorcycles',
-    'quad',
-    'quads',
-    'atv',
-    'utv',
-    'sxs',
-    'side by side',
-    'suv',
-    'sedan',
-    'hatch',
-    'hatchback',
-    'van',
-    'taxi',
-  ];
-
-  if (vehicleTokens.some((token) => textWithSpaces.includes(` ${normalizeSummarySearchText(token)} `))) {
-    return 'vehicles';
-  }
-
-  return 'equipment';
 }
 
 function exportSubtype(item: AssetRegisterItem) {
@@ -848,157 +708,43 @@ function realisticSummaryLabel(items: AssetRegisterItem[]) {
   return `${summary.count ? formatPdfMoney(summary.value) : 'N/A'} excl. VAT · ${summary.count} of ${summary.eligible} assets assessed (counted assets only)`;
 }
 
-function buildRegisterBasicExportSummary(items: AssetRegisterItem[]): RegisterBasicExportSummary {
+function buildRegisterBasicExportSummary(items: AssetRegisterItem[]) {
   const uniqueItems = dedupeAssetItems(items);
-  const assetTypes = createRegisterSummaryAssetTypes();
-  const aim4priceAssets = createRegisterSummaryCountValue();
-  const manualAssets = createRegisterSummaryCountValue();
-  let currentValueExVat = 0;
-  let replacementValueExVat = 0;
-  let replacementPricedAssets = 0;
-  let insuredValueTotalExVat = 0;
-  let insuredAssetsValueExVat = 0;
-  let financedValueExVat = 0;
-  let licensedValueExVat = 0;
-  let assetsInsured = 0;
-  let assetsLicensed = 0;
-  let assetsFinanced = 0;
-  let assetsMapped = 0;
-  let assetsWithPhotos = 0;
-  let assetsWithDocuments = 0;
-
-  uniqueItems.forEach((item) => {
-    const valueExVat = Math.round(numericValue(item.value) ?? 0);
-    const countedValueExVat = exportAssetCountsTowardRegisterTotal(item) ? valueExVat : 0;
-    const replacementPrice = replacementPriceExVat(item);
-    const insuredValue = insuredValueExVat(item);
-    const isInsured = readInsuranceStatusChoice(item) === 'yes';
-    const isFinanced = assetFinanceStatus(item) === 'yes';
-    const isLicensed = readLicenseStatusChoice(item) === 'yes';
-    const assetType = getRegisterSummaryAssetType(item);
-
-    currentValueExVat += countedValueExVat;
-    addToRegisterSummaryCountValue(assetTypes[assetType], countedValueExVat);
-
-    if (isAim4priceExportAsset(item)) {
-      addToRegisterSummaryCountValue(aim4priceAssets, countedValueExVat);
-    } else {
-      addToRegisterSummaryCountValue(manualAssets, countedValueExVat);
-    }
-
-    if (replacementPrice !== null) {
-      replacementPricedAssets += 1;
-      replacementValueExVat += exportAssetCountsTowardRegisterTotal(item) ? replacementPrice : 0;
-    }
-
-    if (insuredValue !== null) {
-      insuredValueTotalExVat += exportAssetCountsTowardRegisterTotal(item) ? insuredValue : 0;
-    }
-
-    if (isFinanced) {
-      assetsFinanced += 1;
-      financedValueExVat += countedValueExVat;
-    }
-
-    if (isInsured) {
-      assetsInsured += 1;
-      insuredAssetsValueExVat += insuredValue ?? 0;
-    }
-
-    if (isLicensed) {
-      assetsLicensed += 1;
-      licensedValueExVat += countedValueExVat;
-    }
-
-    if (isItemMapped(item)) {
-      assetsMapped += 1;
-    }
-
-    if (exportPhotoCount(item) > 0) {
-      assetsWithPhotos += 1;
-    }
-
-    if (exportDocumentCount(item) > 0) {
-      assetsWithDocuments += 1;
-    }
+  const overview = registerOverview(uniqueItems, {
+    counted: exportAssetCountsTowardRegisterTotal,
+    replacement: replacementPriceExVat,
+    insuredValue: insuredValueExVat,
+    insured: item => readInsuranceStatusChoice(item) === 'yes',
+    financed: item => assetFinanceStatus(item) === 'yes',
+    photos: item => exportPhotoCount(item) > 0,
+    documents: item => exportDocumentCount(item) > 0,
   });
-
   return {
     realistic: realisticSummary(uniqueItems),
-    totalAssets: uniqueItems.length,
-    currentValueExVat,
-    replacementValueExVat,
-    replacementPricedAssets,
-    insuredValueExVat: insuredValueTotalExVat,
-    insuredAssetsValueExVat,
-    financedValueExVat,
-    licensedValueExVat,
-    assetsInsured,
-    assetsLicensed,
-    licenceCounts: licenceStatusCounts(uniqueItems),
-    assetsFinanced,
-    aim4priceAssets,
-    manualAssets,
-    assetTypes,
-    assetsMapped,
-    assetsWithPhotos,
-    assetsWithDocuments,
+    totalAssets: overview.all.assets.length,
+    currentValueExVat: overview.all.amount ?? 0,
+    sections: Object.values(overview.sections),
   };
 }
 
 function buildRegisterSummaryXlsxSections(summary: RegisterBasicExportSummary): RegisterSummaryXlsxSection[] {
-  return [
-    {
-      title: 'Register Values',
-      rows: [
-        [textCell(`Realistic selling price (${summary.realistic.count} of ${summary.realistic.eligible} counted assets assessed)`, 'metaLabel'), numberCell(summary.realistic.count), summary.realistic.count ? moneyCell(summary.realistic.value) : naCell(), summary.realistic.count ? moneyCell(moneyInclVatTotal(summary.realistic.value)) : naCell()],
-        [textCell('Total assets', 'metaLabel'), numberCell(summary.totalAssets), moneyCell(summary.currentValueExVat), moneyCell(moneyInclVatTotal(summary.currentValueExVat))],
-        [textCell('Replacement value', 'metaLabel'), numberCell(summary.replacementPricedAssets), moneyCell(summary.replacementValueExVat), moneyCell(moneyInclVatTotal(summary.replacementValueExVat))],
-        [textCell('Insured value', 'metaLabel'), numberCell(summary.assetsInsured), moneyCell(summary.insuredAssetsValueExVat), moneyCell(moneyInclVatTotal(summary.insuredAssetsValueExVat))],
-        [textCell('Financed value', 'metaLabel'), numberCell(summary.assetsFinanced), moneyCell(summary.financedValueExVat), moneyCell(moneyInclVatTotal(summary.financedValueExVat))],
-      ],
-    },
-    {
-      title: 'Licence status', hasValueColumn:false,
-      rows: summary.licenceCounts.map(({label,count})=>[textCell(label,'metaLabel'), numberCell(count)]),
-    },
-    {
-      title: 'Register Status Counts',
-      rows: [
-        [textCell('Assets insured', 'metaLabel'), numberCell(summary.assetsInsured), moneyCell(summary.insuredAssetsValueExVat), moneyCell(moneyInclVatTotal(summary.insuredAssetsValueExVat))],
-        [textCell('Assets licensed', 'metaLabel'), numberCell(summary.assetsLicensed), moneyCell(summary.licensedValueExVat), moneyCell(moneyInclVatTotal(summary.licensedValueExVat))],
-        [textCell('Assets financed', 'metaLabel'), numberCell(summary.assetsFinanced), moneyCell(summary.financedValueExVat), moneyCell(moneyInclVatTotal(summary.financedValueExVat))],
-      ],
-    },
-    {
-      title: 'Valuation Source',
-      rows: [
-        [textCell('atASSET assets', 'metaLabel'), numberCell(summary.aim4priceAssets.count), moneyCell(summary.aim4priceAssets.valueExVat), moneyCell(moneyInclVatTotal(summary.aim4priceAssets.valueExVat))],
-        [textCell('Manual assets', 'metaLabel'), numberCell(summary.manualAssets.count), moneyCell(summary.manualAssets.valueExVat), moneyCell(moneyInclVatTotal(summary.manualAssets.valueExVat))],
-      ],
-    },
-    {
-      title: 'Asset Type Split',
-      rows: [
-        [textCell('Property', 'metaLabel'), numberCell(summary.assetTypes.property.count), moneyCell(summary.assetTypes.property.valueExVat), moneyCell(moneyInclVatTotal(summary.assetTypes.property.valueExVat))],
-        [textCell('Equipment', 'metaLabel'), numberCell(summary.assetTypes.equipment.count), moneyCell(summary.assetTypes.equipment.valueExVat), moneyCell(moneyInclVatTotal(summary.assetTypes.equipment.valueExVat))],
-        [textCell('Tools', 'metaLabel'), numberCell(summary.assetTypes.tools.count), moneyCell(summary.assetTypes.tools.valueExVat), moneyCell(moneyInclVatTotal(summary.assetTypes.tools.valueExVat))],
-        [textCell('Stock', 'metaLabel'), numberCell(summary.assetTypes.stock.count), moneyCell(summary.assetTypes.stock.valueExVat), moneyCell(moneyInclVatTotal(summary.assetTypes.stock.valueExVat))],
-        [textCell('Vehicles', 'metaLabel'), numberCell(summary.assetTypes.vehicles.count), moneyCell(summary.assetTypes.vehicles.valueExVat), moneyCell(moneyInclVatTotal(summary.assetTypes.vehicles.valueExVat))],
-        [textCell('Boats', 'metaLabel'), numberCell(summary.assetTypes.boat.count), moneyCell(summary.assetTypes.boat.valueExVat), moneyCell(moneyInclVatTotal(summary.assetTypes.boat.valueExVat))],
-        [textCell('Other', 'metaLabel'), numberCell(summary.assetTypes.other.count), moneyCell(summary.assetTypes.other.valueExVat), moneyCell(moneyInclVatTotal(summary.assetTypes.other.valueExVat))],
-      ],
-    },
-    {
-      title: 'Supporting Information',
-      hasValueColumn: false,
-      rows: [
-        [textCell('Assets mapped', 'metaLabel'), numberCell(summary.assetsMapped)],
-        [textCell('Assets with photos', 'metaLabel'), numberCell(summary.assetsWithPhotos)],
-        [textCell('Assets with documents', 'metaLabel'), numberCell(summary.assetsWithDocuments)],
-      ],
-    },
-  ];
+  const sections = summary.sections.map(section => {
+    const hasValueColumn = !('hasValueColumn' in section) || section.hasValueColumn;
+    const rows = section.rows.map(row => {
+      const label = hasValueColumn ? overviewMetricLabel(row) : row.label;
+      const cells = [textCell(label,'metaLabel'),numberCell(row.assets.length)];
+      if (hasValueColumn) {
+        cells.push(row.amount == null ? naCell() : moneyCell(row.amount),
+          row.amount == null ? naCell() : moneyCell(moneyInclVatTotal(row.amount)));
+      }
+      return cells;
+    });
+    return {title:section.title, hasValueColumn, rows};
+  });
+  const {count,eligible,value} = summary.realistic;
+  sections[0].rows.unshift([textCell(`Realistic selling price (${count} of ${eligible} counted assets assessed)`, 'metaLabel'),
+    numberCell(count),count ? moneyCell(value) : naCell(),count ? moneyCell(moneyInclVatTotal(value)) : naCell()]);
+  return sections;
 }
 
 function buildRegisterSummaryWorkbookSheets(items: AssetRegisterItem[], profile: AccountProfileResult | null, generatedAt = new Date()): XlsxSheet[] {
@@ -1767,65 +1513,26 @@ function buildFullRegisterPdf(items: AssetRegisterItem[], profile: AccountProfil
 }
 
 function buildRegisterSummaryPdfSections(summary: RegisterBasicExportSummary): RegisterSummaryPdfSection[] {
-  const row = (label: string, count: number, valueExVat: number) => ({
-    label,
-    count: reportVisibility.getStore()?.hideValues && label === 'Replacement value' ? 'Restricted' : String(count),
-    valueExVat: formatPdfMoney(valueExVat),
-    valueInclVat: formatPdfMoney(moneyInclVatTotal(valueExVat)),
+  const restricted = reportVisibility.getStore()?.hideValues;
+  const sections = summary.sections.map(section => {
+    const hasValueColumn = !('hasValueColumn' in section) || section.hasValueColumn;
+    const rows = section.rows.map(row => ({
+      label: hasValueColumn && !restricted ? overviewMetricLabel(row) : row.label,
+      count: restricted && (row.field === 'Replacement' || row.label === 'Insured amount missing')
+        ? 'Restricted' : String(row.assets.length),
+      valueExVat: restricted ? 'Restricted' : row.amount == null ? 'N/A' : formatPdfMoney(row.amount),
+      valueInclVat: restricted ? 'Restricted' : row.amount == null ? 'N/A' : formatPdfMoney(moneyInclVatTotal(row.amount)),
+    }));
+    return {title:section.title, hasValueColumn, rows};
   });
-
-  return [
-    {
-      title: 'Register Values',
-      rows: [
-        {label:reportVisibility.getStore()?.hideValues ? 'Realistic selling price' : `Realistic selling price (${summary.realistic.count} of ${summary.realistic.eligible} counted assets assessed)`,count:reportVisibility.getStore()?.hideValues ? 'Restricted' : String(summary.realistic.count),valueExVat:reportVisibility.getStore()?.hideValues ? 'Restricted' : summary.realistic.count ? formatPdfMoney(summary.realistic.value) : 'N/A',valueInclVat:reportVisibility.getStore()?.hideValues ? 'Restricted' : summary.realistic.count ? formatPdfMoney(moneyInclVatTotal(summary.realistic.value)) : 'N/A'},
-        row('Total assets', summary.totalAssets, summary.currentValueExVat),
-        row('Replacement value', summary.replacementPricedAssets, summary.replacementValueExVat),
-        row('Insured value', summary.assetsInsured, summary.insuredAssetsValueExVat),
-        row('Financed value', summary.assetsFinanced, summary.financedValueExVat),
-      ],
-    },
-    {
-      title: 'Licence status', hasValueColumn:false,
-      rows: summary.licenceCounts.map(({label,count})=>({label,count:String(count)})),
-    },
-    {
-      title: 'Register Status Counts',
-      rows: [
-        row('Assets insured', summary.assetsInsured, summary.insuredAssetsValueExVat),
-        row('Assets licensed', summary.assetsLicensed, summary.licensedValueExVat),
-        row('Assets financed', summary.assetsFinanced, summary.financedValueExVat),
-      ],
-    },
-    {
-      title: 'Valuation Source',
-      rows: [
-        row('atASSET assets', summary.aim4priceAssets.count, summary.aim4priceAssets.valueExVat),
-        row('Manual assets', summary.manualAssets.count, summary.manualAssets.valueExVat),
-      ],
-    },
-    {
-      title: 'Asset Type Split',
-      rows: [
-        row('Property', summary.assetTypes.property.count, summary.assetTypes.property.valueExVat),
-        row('Equipment', summary.assetTypes.equipment.count, summary.assetTypes.equipment.valueExVat),
-        row('Tools', summary.assetTypes.tools.count, summary.assetTypes.tools.valueExVat),
-        row('Stock', summary.assetTypes.stock.count, summary.assetTypes.stock.valueExVat),
-        row('Vehicles', summary.assetTypes.vehicles.count, summary.assetTypes.vehicles.valueExVat),
-        row('Boats', summary.assetTypes.boat.count, summary.assetTypes.boat.valueExVat),
-        row('Other', summary.assetTypes.other.count, summary.assetTypes.other.valueExVat),
-      ],
-    },
-    {
-      title: 'Supporting Information',
-      hasValueColumn: false,
-      rows: [
-        { label: 'Assets mapped', count: String(summary.assetsMapped) },
-        { label: 'Assets with photos', count: String(summary.assetsWithPhotos) },
-        { label: 'Assets with documents', count: String(summary.assetsWithDocuments) },
-      ],
-    },
-  ];
+  const {count,eligible,value} = summary.realistic;
+  sections[0].rows.unshift({
+    label: restricted ? 'Realistic selling price' : `Realistic selling price (${count} of ${eligible} counted assets assessed)`,
+    count: restricted ? 'Restricted' : String(count),
+    valueExVat: restricted ? 'Restricted' : count ? formatPdfMoney(value) : 'N/A',
+    valueInclVat: restricted ? 'Restricted' : count ? formatPdfMoney(moneyInclVatTotal(value)) : 'N/A',
+  });
+  return sections;
 }
 
 function renderRegisterSummaryReportSection(section: RegisterSummaryPdfSection): string {

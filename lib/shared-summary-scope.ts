@@ -1,7 +1,14 @@
-export type SummaryAudience='Insurer'|'Financier'|'Accountant';
+export type SummaryAudience=keyof typeof names;
 export type SharedReportSource={audience:SummaryAudience;token:string;ids:string[];canDownload:boolean;label:string};
 
-const names={Insurer:'Insurance',Financier:'Finance',Accountant:'Accounting'};
+const names={
+  Insurer:'Insurance',Financier:'Finance',Accountant:'Accounting',
+  'Licence renewal partner':'Licence',Dealer:'Dealer or Supplier',
+};
+
+export function isSharedSummaryAudience(audience:unknown):audience is SummaryAudience {
+  return typeof audience==='string' && Object.hasOwn(names,audience);
+}
 
 // Received registers already assign each asset its current source. Mirror that
 // assignment in the request and omit links with no matching visible assets.

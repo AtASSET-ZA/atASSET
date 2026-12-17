@@ -10,8 +10,8 @@ import type { ReportRow } from './register-audience-report';
 export const financeSections = ['Overview','Items to review','Asset list'] as const;
 export const financeColumns = {
   Overview:['Metric','Result'],
-  'Items to review':['Asset','Action','Date'],
-  'Asset list':['Asset','Finance status','Financier','Agreement','Balance excl. VAT','Statement date','Estimate excl. VAT','Next payment due'],
+  'Items to review':['Asset','Reference','Action','Date'],
+  'Asset list':['Asset','Finance status','Reference','Financier','Agreement','Shared facility','Balance excl. VAT','Statement date','Estimate excl. VAT','Next payment due'],
 };
 const financeRand = new Intl.NumberFormat('en-GB', {maximumFractionDigits:2});
 function cardAmount(value:number) {
@@ -189,15 +189,28 @@ export function financeSummaryRows(rows:ReportRow[],date:string,facilities:Facil
     return true;
   });
   const facilityStatements=new Map(uniqueFacilities.flatMap(f=>f.id ? [[f.id,f] as const] : []));
+  const facilityMembers=new Map<string,number>();
   const counted=new Set<string>();
   const totals=new Map<string,number>();
+  const contributions=new Map<string,number>();
   function add(label:string,amount:number) {
     totals.set(label,(totals.get(label) ?? 0)+Math.round(amount*100));
+    contributions.set(label,(contributions.get(label) ?? 0)+1);
   }
-  let agreements=false, balances=false, recorded=0;
+  let agreements=false, balances=false, recorded=0, earlierCents=0, earlier=0;
   const total='Total recorded debt excl. VAT';
   const individual='Recorded individual balances excl. VAT';
+  const groupedDebt='Shared facility balances excl. VAT';
   const confirmation='Balances requiring confirmation';
+  const recentSince=today-60*86400000;
+  function debt(label:string,amount:number,statement:number|null) {
+    add(label,amount);
+    add(total,amount);
+    if (statement===null || statement<recentSince) {
+      earlier++;
+      earlierCents+=Math.round(amount*100);
+    }
+  }
   for (const [index,row] of rows.entries()) {
     const scope=scopes?.[index] ?? {selection,showIndividualFigures};
     const showAgreement=canView(scope.selection,'agreement');
@@ -206,11 +219,16 @@ export function financeSummaryRows(rows:ReportRow[],date:string,facilities:Facil
     agreements ||= showAgreement;
     balances ||= figures;
     const status=String(row.Status);
-    if (showAgreement && row.Status) count(status);
+    const reference=canView(scope.selection,'identity') && (savedDetail(row['Serial / VIN']) || savedDetail(row.Registration));
+    const identity:ReportRow=reference ? {Reference:reference} : {};
+    // Unknown is counted by its follow-up below.
+    if (showAgreement && row.Status && status!=='Unknown') count(status);
     const raw=row['Outstanding balance excl. VAT'];
     const active=showAgreement ? status==='Financed' : raw!==undefined;
     const grouped=row['Finance type']==='Shared facility' || raw==='Shared facility';
     const facility=facilityId(row);
+    if (facility && showAgreement) facilityMembers.set(facility,(facilityMembers.get(facility) ?? 0)+1);
+    const facilityName=showAgreement && facility && facilityStatements.get(facility)?.name;
     // A facility may arrive through different links. One link can share its
     // dates while another shares only the balance. Count each fact separately.
     function once(key:string) {
@@ -223,17 +241,18 @@ export function financeSummaryRows(rows:ReportRow[],date:string,facilities:Facil
     const statement=reportDay(row['Balance as at']);
     const balance=active && !grouped && figures && (statement===null || statement<=today) ? financeAmount(raw) : null;
     const estimate=active && !grouped && figures && showAgreement ? financeAmount(row['Estimated balance excl. VAT']) : null;
-    if (balance!==null) {add(individual,balance);add(total,balance);recorded++;}
+    if (balance!==null) {debt(individual,balance,statement);recorded++;}
     if (estimate!==null) add('Estimated balances excl. VAT (separate)',estimate);
     for (const [field,value] of Object.entries(row)) {
       if (field==='Asset' || value===missing || value==='') continue;
       if (field==='Outstanding balance excl. VAT' && balance===null) continue;
-      facts.push(targetRow({Section:'Asset details',Asset:row.Asset,Detail:field,Value:financeDisplayValue(field,value)},{index}));
+      facts.push(targetRow({Section:'Asset details',Asset:row.Asset,...identity,Detail:field,Value:financeDisplayValue(field,value)},{index}));
     }
     const agreement=active || status==='Paid off';
-    details.push(targetRow({Section:'Asset list',Asset:row.Asset,
+    details.push(targetRow({Section:'Asset list',Asset:row.Asset,...identity,
       ...(showAgreement ? {'Finance status':status,Financier:agreement ? row.Financier ?? missing : '—',
         Agreement:agreement ? row.Agreement ?? missing : '—'} : {}),
+      ...(facilityName && facilityName!==row.Agreement ? {'Shared facility':facilityName} : {}),
       ...(showBalance ? {'Balance excl. VAT':!active ? '—' : grouped ? 'Shared facility'
         : !figures ? 'Not shared' : balance!==null ? currency.format(balance) : missing} : {}),
       ...(balance!==null ? {'Statement date':statement===null ? 'To confirm' : displayDate(row['Balance as at'])} : {}),
@@ -244,7 +263,7 @@ export function financeSummaryRows(rows:ReportRow[],date:string,facilities:Facil
       if (!once(metric)) return;
       count(metric);
       const day=reportDay(when);
-      followups.push({day:day ?? Infinity,row:targetRow({Section:'Items to review',Asset:row.Asset,Action:action,
+      followups.push({day:day ?? Infinity,row:targetRow({Section:'Items to review',Asset:row.Asset,...identity,Action:action,
         Date:day===null ? '—' : displayDate(when)},{index,field,metric})});
     }
     if (canView(scope.selection,'security') && row['Pledged as security?']==='Yes') {
@@ -252,17 +271,18 @@ export function financeSummaryRows(rows:ReportRow[],date:string,facilities:Facil
       const securityAction=pledgeFollowUp(row);
       if(securityAction) follow(securityAction,'Security release date','Security releases to check');
     }
+    if (showAgreement && status==='Unknown') follow('Confirm finance status','Status',status);
     if (!active) continue;
     if (figures && !grouped && raw!==undefined) {
       if (balance===null) follow('Confirm outstanding balance','Outstanding balance excl. VAT',confirmation);
       else if (statement===null) follow('Add statement date','Balance as at',confirmation);
-      else if (statement<today-60*86400000) follow('Review earlier balance','Balance as at',confirmation,row['Balance as at']);
+      else if (statement<recentSince) follow('Review earlier balance','Balance as at',confirmation,row['Balance as at']);
     } else if (showBalance && grouped) {
       const facilityStatement=facility ? facilityStatements.get(facility) : undefined;
       const asAt=reportDay(facilityStatement?.date);
       if (row['Facility balance']===missing || (facilityStatement && (asAt===null || asAt>today)))
         follow('Confirm facility balance','Facility balance',confirmation);
-      else if (asAt!==null && asAt<today-60*86400000)
+      else if (asAt!==null && asAt<recentSince)
         follow('Review earlier facility balance','Facility balance',confirmation,facilityStatement?.date ?? undefined);
     }
     if (showAgreement) {
@@ -293,10 +313,32 @@ export function financeSummaryRows(rows:ReportRow[],date:string,facilities:Facil
   if (sharedCount) {
     overview.push(metric('Shared facilities',sharedCount));
     for (const f of uniqueFacilities) {
-      if ((reportDay(f.date) ?? today)<=today) {add('Shared facility balances excl. VAT',f.balance);add(total,f.balance);}
+      const statement=reportDay(f.date);
+      if (statement===null || statement<=today) debt(groupedDebt,f.balance,statement);
     }
   }
-  const money=(key:string)=>metric(key,totals.has(key) ? currency.format(totals.get(key)!/100) : missing);
+  function money(key:string) {
+    const cents=totals.get(key);
+    const result=metric(key,cents===undefined ? missing : currency.format(cents/100));
+    if (cents===undefined) return result;
+    const included=contributions.get(key)!;
+    const coverage=[];
+    // Shared facilities span several assets. Never imply that the number
+    // of statements or instalments equals the number of covered machines.
+    if (key===total && sharedCount) {
+      const shared=contributions.get(groupedDebt) ?? 0;
+      coverage.push(recorded+' individual '+(recorded===1 ? 'balance' : 'balances')+' · '+shared+' of '+sharedCount+' facilities');
+    } else if (key===groupedDebt) {
+      if (included<sharedCount) coverage.push(included+' of '+sharedCount+' facilities included');
+    } else if (key==='Monthly instalments excl. VAT' && sharedCount) {
+      coverage.push(included+(included===1 ? ' instalment' : ' instalments')+' · Facilities counted once');
+    } else if (included<rows.length) coverage.push(included+' of '+rows.length+' assets included');
+    if (key===total && earlier) {
+      coverage.push(currency.format((cents-earlierCents)/100)+' dated within 60 days · '+currency.format(earlierCents/100)+' earlier or undated');
+    }
+    if (coverage.length) result.Coverage=coverage.join(' · ');
+    return result;
+  }
   if (balances || uniqueFacilities.length) overview.push(money(total));
   if (balances) overview.push(metric('Assets with a recorded individual balance',recorded),money(individual));
   for (const key of totals.keys()) if (key!==total && key!==individual) overview.push(money(key));
@@ -304,7 +346,11 @@ export function financeSummaryRows(rows:ReportRow[],date:string,facilities:Facil
     overview.push(metric(label,counts.get(label) ?? 0)); counts.delete(label);
   }
   for (const [label,n] of counts) overview.push(metric(label,n));
-  for (const facility of uniqueFacilities)
-    overview.push(metric('Facility · '+facility.name+' · '+displayDate(facility.date),currency.format(facility.balance)));
+  for (const facility of uniqueFacilities) {
+    const item=metric('Facility · '+facility.name+' · '+displayDate(facility.date),currency.format(facility.balance));
+    const linked=facility.id && facilityMembers.get(facility.id);
+    if (linked) item.Coverage=linked+(linked===1 ? ' linked asset shown' : ' linked assets shown');
+    overview.push(item);
+  }
   return [...overview,...followups.sort((a,b)=>a.day-b.day || byName(a.row,b.row)).map(f=>f.row),...details.sort(byName),...facts.sort(byName)];
 }

@@ -1,0 +1,18 @@
+.entries { margin: 0; container-type: inline-size; }
+.entries > div, .issue {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  align-items: center;
+  gap: .8rem;
+  padding: .8rem .25rem;
+  border-bottom: 1px solid currentColor;
+  border-color: color-mix(in srgb, currentColor 16%, transparent);
+  overflow-wrap: anywhere;
+}
+.entries dt { font-weight: 750; }
+.entries dd, .issue p { margin: 0; }
+.issue { display: flex; flex-wrap: wrap; }
+.issue p { flex: 1 1 18rem; min-width: 0; }
+@container (max-width: 600px) {
+  .entries > div { grid-template-columns: minmax(0, 1fr); gap: .4rem; }
+}

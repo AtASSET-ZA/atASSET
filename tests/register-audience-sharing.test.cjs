@@ -726,7 +726,7 @@ test('licence summary uses calendar-day windows, live status and ignores legacy 
   const card={actions:['licence'],facts:[]};
   assert.equal(sharedReviewEditor('Licence renewal partner','Expiry',card,{view:['licence'],update:[]}),undefined);
   assert.equal(sharedReviewEditor('Licence renewal partner','Expiry',card,{view:['licence'],update:['licence']}).paperworkKey,'licenseRenewalDate');
-  assert.deepEqual(licenceHighlights(rows).map(item => item.count),[2,2]);
+  assert.deepEqual(licenceHighlights(rows).map(item => item.count),[2,2,2,1]);
   assert.deepEqual(licenceTables(rows,'Renewals').map(group => group.rows.map(row=>row.Asset)),[
     ['Day -1','Expired without date'], ['Day 0','Day 30'], ['Day 31','Day 60'], ['Day 61','Day 90'], ['Legacy'],
   ]);

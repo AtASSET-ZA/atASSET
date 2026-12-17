@@ -30,6 +30,7 @@ const dependencies = {
   readInsuranceStatusChoice: (asset) => asset.insurance,
   readFinanceStatusChoice: (asset) => asset.finance,
   readLicenseStatusChoice: (asset) => asset.license,
+  reportedLicenceStatus: require('./helpers/load-ts.cjs')('lib/licence-share-readiness.ts').reportedLicenceStatus,
   hasAssetMapCoordinates: (asset) => asset.mapped,
   isAim4priceValuedAsset: (asset) => asset.selectedMethod === 'aim4price',
   isLiveOnMarketplace: (asset) => asset.listed,
@@ -60,4 +61,10 @@ test('all prior filter and sort choices remain represented in the new groups', (
   for (const [, key] of oldOptions.matchAll(/value: '([^']+)'/g)) {
     assert.ok(controls.includes(`'${key}'`), `Missing option: ${key}`);
   }
+});
+
+test('the licensed register filter excludes expired discs while keeping undated licensed assets', () => {
+  const first = {kind:'vehicle', isLicensed:true, specsJson:{licenseRenewalDate:'2020-01-01'}};
+  const second = {kind:'vehicle', isLicensed:true};
+  assert.deepEqual(filter([first,second], 'licensed'),[second]);
 });

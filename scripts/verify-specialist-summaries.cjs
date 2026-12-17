@@ -146,6 +146,7 @@ async function verify(page){
     try{
       await verify(page);
       await require('./verify-summary-edit.cjs')(page,click);
+      await require('./verify-licence-dealer-summaries.cjs')(page,click);
     }
     catch(error){
       console.error(await page.evaluate(()=>document.body.innerText.slice(-850)),errors);

@@ -153,6 +153,10 @@ test('owner register and financier share use the report date for the next instal
     assert.equal(row['Estimated balance excl. VAT'], scope?.includeFinanceFigures === false ? undefined : '72000.00');
     assert.equal(answers.nextPayment, '2099-01-01');
   }
+  const ownerSummary = await buildAudienceReport('owner', [id], 'Financier', '2099-01-02');
+  const estimate = ownerSummary.summary.find(row => row.Metric === 'Estimated balances excl. VAT (separate)');
+  assert.equal(Number(estimate.Result.replace(/\D/g,''))/100,72000);
+  assert.equal(ownerSummary.summary.find(row => row.Metric === 'Total recorded debt excl. VAT').Result,'Not available');
 });
 
 test('the next payment and schedule shortcuts require agreement updates on both scoped and original links', () => {

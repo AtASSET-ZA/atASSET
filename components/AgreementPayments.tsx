@@ -1,6 +1,6 @@
 'use client';
 import {useEffect,useRef,useState,type ReactNode} from 'react';
-import {remainingInstalments,agreementEndFromTerm,type repaymentTermsEstimate,formatFinanceDate,financeDay,financeMoney,statementDateIssue,statementDateMinimum,resolvePayments,type PaymentEdits,isDated,localFinanceDay,rand,suggestedFirstDue,type RepaymentData,type DatedPayment} from '../lib/finance-repayments';
+import {remainingInstalments,nextScheduledDay,agreementEndFromTerm,type repaymentTermsEstimate,formatFinanceDate,financeDay,financeMoney,statementDateIssue,statementDateMinimum,resolvePayments,type PaymentEdits,isDated,localFinanceDay,rand,suggestedFirstDue,type RepaymentData,type DatedPayment} from '../lib/finance-repayments';
 import {purchaseInclVat} from '../lib/accounting-paperwork';
 import AssetNetAmountField from './asset-register/AssetNetAmountField';
 import {VatSwitch,type AssetVatBasis} from './asset-register/AssetVatPicker';
@@ -25,13 +25,14 @@ const frequencyOptions = [
   {value:'Other',label:'Other',description:'Enter your own dates'},
 ];
 
-export function AgreementPayments({data,edits,change,initialBasis='Including VAT',showFirstDue=false}:{data:RepaymentData;showFirstDue?:boolean;edits:PaymentEdits;initialBasis?:AssetVatBasis;change:(patch:PaymentEdits)=>void}) {
+export function AgreementPayments({data,edits,change,initialBasis='Including VAT',showFirstDue=false,focusSchedule=false}:{data:RepaymentData;showFirstDue?:boolean;focusSchedule?:boolean;edits:PaymentEdits;initialBasis?:AssetVatBasis;change:(patch:PaymentEdits)=>void}) {
   const {plan,automatic,proposal}=resolvePayments(data,edits);
   const [basis,setBasis]=useState<AssetVatBasis>(initialBasis);
   function updateRow(index:number,patch:Partial<DatedPayment>) {
     change({dated:plan.dated.map((row,i)=>i===index ? {...row,...patch} : row)});
   }
   if (plan.revolving) return null;
+  const nextDay=focusSchedule ? nextScheduledDay(plan,localFinanceDay()) : '';
   return <div className={ui.agreementPayments}>
       {showFirstDue && <template data-question="paymentFrequency"/>}
       <AssetChoiceCards label="How often do you pay?" className={`${ui.field} ${ui.fieldBox}`} singleLine subtitle="Choose the payment frequency in your agreement." confirmLabel="Save choice" value={plan.frequency}
@@ -41,14 +42,15 @@ export function AgreementPayments({data,edits,change,initialBasis='Including VAT
         {showFirstDue && plan.frequency==='Other' && <template data-question="paymentFrequencyOther"/>}
         {plan.frequency==='Other' && <label className={`${ui.field} ${ui.fieldBox}`}><span>Payment schedule</span><input maxLength={2000} value={plan.description} onChange={e=>change({description:e.target.value})}/></label>}
         {plan.dated.map((row,i)=><div className={ui.agreementPayments} key={i}>
-          <label className={`${ui.field} ${ui.fieldBox}`}><span>Payment date</span><DateInput value={row.day} onValueChange={day=>updateRow(i,{day})}/></label>
+          <label data-payment-date={nextDay && row.day===nextDay || undefined} className={`${ui.field} ${ui.fieldBox}`}><span>Payment date</span><DateInput value={row.day} onValueChange={day=>updateRow(i,{day})}/></label>
           <AssetNetAmountField label="Payment amount" placeholder="Enter amount" className={`${ui.field} ${ui.fieldBox}`} value={row.amount} onChange={amount=>updateRow(i,{amount})}/>
           <button type="button" className={ui.textAction} onClick={()=>change({dated:plan.dated.filter((_,n)=>i!==n)})}>Remove payment</button>
         </div>)}
         <button type="button" className={ui.textAction} onClick={()=>change({dated:[...plan.dated,{day:'',amount:''}]})}>Add dated payment</button>
       </> : <>
-      {showFirstDue && <label className={`${ui.field} ${ui.fieldBox}`}><span>First payment date</span>
-        <DateInput aria-label="First payment date" min={plan.start} max={plan.end || agreementEndFromTerm(plan.start,plan.term)} required value={edits.due ?? plan.due} onValueChange={due=>change({due})}/></label>}
+      {(showFirstDue || focusSchedule) && <label data-payment-date={focusSchedule || undefined} className={`${ui.field} ${ui.fieldBox}`}><span>First payment date</span>
+        <DateInput aria-label="First payment date" min={plan.start} max={plan.end || agreementEndFromTerm(plan.start,plan.term)} required={showFirstDue} value={edits.due ?? plan.due} onValueChange={due=>change({due})}/>
+        {nextDay && <small>Next scheduled payment · {formatFinanceDate(nextDay)}</small>}</label>}
       {showFirstDue && <template data-question="scheduledInstalment"/>}
       <div className={ui.fieldBox}>
         <AssetNetAmountField className={ui.field} inlineVat explainBasis label={frequencyLabel(plan.frequency)+' instalment'} value={plan.instalment}

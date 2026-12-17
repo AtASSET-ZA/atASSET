@@ -26,6 +26,8 @@ import type {InsuranceCard} from '../../lib/shared-insurance-card';
 import FinanceCardHeader from '../leads/FinanceCardHeader';
 import FinanceViewButton, {ViewSwitcher} from '../leads/FinanceViewButton';
 import SharedCardValue from "../leads/SharedCardValue";
+import {pulseRegisterField} from './RegisterFieldPulse';
+import SharedAssetWorkDialog from '../leads/SharedAssetWorkDialog';
 import DealerMaintenanceReportModal from '../DealerMaintenanceReportModal';
 import SharedProblems from "../leads/SharedProblems";
 import ExternalLeadActions, { type ExternalLeadActionData } from "./ExternalLeadActions";
@@ -188,6 +190,16 @@ export default function SharedAssetCards({
     setOpened(null);
   }
   const openedCardRef = useOutsideCardDismiss(opened !== null, closeCard);
+  const [serviceJump,setServiceJump]=useState<SummaryJump>();
+  useEffect(()=>{
+    if (!serviceJump || serviceJump.signal?.aborted || opened===null) return;
+    const row=openedCardRef.current?.querySelector<HTMLElement>('[data-dealer-service-alert]');
+    if (row) {
+      row.scrollIntoView({block:'nearest'});
+      pulseRegisterField(row);
+    }
+    setServiceJump(undefined);
+  },[serviceJump,opened,openedCardRef]);
   const [directEditor,setDirectEditor] = useState<FactEditor>();
   const [managed, setManaged] = useState<number | null>(null);
   const [photoIndexes, setPhotoIndexes] = useState<Record<number, number>>({});
@@ -212,11 +224,28 @@ export default function SharedAssetCards({
     if ((member && member!==jump.assetId) || (initialAssetId && initialAssetId!==jump.assetId)) return;
     const index=share.assets.findIndex(item=>item.assetId===jump.assetId);
     const card=audienceCards?.[index];
-    if (!card) return;
+    if (index<0 || (!card && roleAccess.audience!=='Dealer')) return;
     void openAsset(index,jump.assetId,()=>{
       if (openedJumps.has(jump)) return;
       openedJumps.add(jump);
       setSelectedView('finance');
+      if (!card) {
+        // The expanded card already shows maintenance and open problems for
+        // readers. Resolve any shortcut against the current asset and grant.
+        // A due service is an existing alert, not a request to create another schedule.
+        if (jump.field==='Maintenance due' && visible('maintenance')) setServiceJump(jump);
+        if (!enquiry || roleAccess.readOnly || !['active','owner'].includes(enquiry.access)) return;
+        const permissions=enquiry.permissions;
+        const rules=share.assets[index].fieldRules;
+        const key=jump.field;
+        let action:string|undefined;
+        if (key==='Serial / VIN' && rules?.serial!==false && canUpdate(permissionSelection,'identity') && (ownerAccess || permissions.serialNumber)) action='serial';
+        if (key==='Condition' && rules?.condition!==false && canUpdate(permissionSelection,'usage') && (ownerAccess || permissions.condition || permissions.updateDetails)) action='condition';
+        if (key==='Year' && rules?.year!==false && !permissionSelection && (ownerAccess || permissions.yearModel || permissions.updateDetails)) action='year';
+        if (key==='Unresolved problems' && canUpdate(permissionSelection,'maintenance') && (ownerAccess || permissions.loggedProblems)) action='loggedProblems';
+        if (action) void openManage(index,{action},jump);
+        return;
+      }
       const editor=jump.field && sharedReviewEditor(roleAccess.audience,jump.field,card,permissionSelection,roleAccess.readOnly);
       if (editor) void openManage(index,editor,jump);
     },jump.signal);
@@ -449,7 +478,7 @@ export default function SharedAssetCards({
               assetView={dealer ? generalFacts : (finance || insurance || accounting || assetMode) && audienceFacts("asset")}
               detailsLabel={licensing || assetViewAvailable ? specialist+" details" : undefined}
               details={accounting ? <AccountantAssetFacts inlineTarget={inlineTarget} permissionSelection={permissionSelection} row={accounting.row} actions={canEdit ? assetActions : []} onEdit={editFact}/> : audienceCard && roleAccess ? audienceFacts(finance ? "finance" : undefined) : <>
-                {enquiry && item.assetId && (enquiry.permissions.loggedProblems || ownerAccess || (permissionSelection && enquiry.permissions.maintenanceReports)) && ['owner','active','read-only'].includes(enquiry.access) && <SharedProblems endpoint={`/api/asset-share-links/${enquiry.token}/assets/${item.assetId}/problems`} assetTitle={item.title} notesOnly canWrite={ownerAccess || (['active','owner'].includes(enquiry.access) && Boolean(enquiry.permissions.loggedProblems) && !roleAccess?.readOnly)}/>}
+                {enquiry && item.assetId && visible('maintenance') && (enquiry.permissions.loggedProblems || ownerAccess || (permissionSelection && enquiry.permissions.maintenanceReports)) && ['owner','active','read-only'].includes(enquiry.access) && <SharedProblems endpoint={`/api/asset-share-links/${enquiry.token}/assets/${item.assetId}/problems`} assetTitle={item.title} notesOnly canWrite={ownerAccess || (['active','owner'].includes(enquiry.access) && Boolean(enquiry.permissions.loggedProblems) && canUpdate(permissionSelection,'maintenance') && !roleAccess?.readOnly)}/>}
 
 
                 {generalFacts}
@@ -481,9 +510,22 @@ export default function SharedAssetCards({
     trigger.current?.focus({preventScroll:true});
   }
   const uploadInManage = !roleAccess?.readOnly && (['Licence renewal partner','Financier','Accountant','Insurer'].includes(roleAccess?.audience ?? ''));
-  const roleActions = asset && roleAccess?.audience==='Dealer' && directEditor?.action==='maintenanceReports' && enquiry && asset.assetId &&
-    (enquiry.permissions.maintenanceReports || ownerAccess)
-    ? createPortal(<DealerMaintenanceReportModal showHistory accessId={asset.assetId} externalShare={{token:enquiry.token,assetId:asset.assetId}} onClose={closeManage}/>,document.body)
+  function dealerDestination() {
+    if (!asset?.assetId || !enquiry || !directEditor) return null;
+    const externalShare={token:enquiry.token,assetId:asset.assetId};
+    const endpoint='/api/asset-share-links/'+enquiry.token+'/assets/'+asset.assetId;
+    const action=directEditor.action;
+    if (action==='maintenanceReports' && (enquiry.permissions.maintenanceReports || ownerAccess))
+      return <DealerMaintenanceReportModal showHistory accessId={asset.assetId} externalShare={externalShare} onClose={closeManage}/>;
+    if (roleAccess?.readOnly || !['active','owner'].includes(enquiry.access)) return null;
+    if (action==='loggedProblems')
+      return <SharedProblems endpoint={endpoint+'/problems'} assetTitle={asset.title} initialList onClose={closeManage}/>;
+    if (action==='serial' || action==='condition' || action==='year')
+      return <SharedAssetWorkDialog fromRegisterCard dealer permissionSelection={permissionSelection} endpoint={endpoint}
+        action="details" initialField={action} assetTitle={asset.title} onClose={closeManage}/>;
+  }
+  const roleActions = roleAccess?.audience==='Dealer' && directEditor
+    ? createPortal(dealerDestination(),document.body)
     : asset && audienceCards && roleAccess && shareToken && asset.assetId && <RoleAssetActions permissionSelection={permissionSelection} accountingRow={audienceCards[managed!]?.accounting?.row} key={asset.assetId} insurance={audienceCards[managed!]?.insurance} licenceStatus={audienceCards[managed!]?.facts.find(([key])=>key==='Status')?.[1]} financeNote={audienceCards[managed!]?.finance?.note} facilities={audienceCards[managed!]?.finance?.facilities} financeVatIncluded={vatIncluded[shareToken+':'+asset.assetId] ?? true} token={shareToken} id={asset.assetId} title={asset.title} assetSubtitle={audienceCards[managed!]?.editorSubtitle || managedDetails} direct={directEditor} onDirectClose={directEditor ? closeManage : undefined} onDialogChange={directEditor ? undefined : setManageSuspended} {...roleAccess} licenceDocumentCount={audienceCards[managed!]?.licenceDocumentCount} canUploadDocuments={(audienceCards[managed!]?.actions ?? roleAccess.actions).includes('upload') && !roleAccess.readOnly} actions={audienceCards[managed!]?.actions ?? roleAccess.actions} guestReturnTo={guestReturnTo}/>;
   return (
     <>

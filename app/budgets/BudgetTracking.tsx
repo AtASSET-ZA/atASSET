@@ -16,7 +16,7 @@ import downloadStyles from '../../components/ReportDownload.module.css';
 import WorkspaceViewSwitch from '../../components/WorkspaceViewSwitch';
 import BudgetCostDetails, { BudgetSummary } from './BudgetCostDetails';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { filterTrackedBudgets, EMPTY_BUDGET_FILTERS, type TrackedBudget } from '../../lib/budget-tracking';
+import { budgetAmountLabel, filterTrackedBudgets, EMPTY_BUDGET_FILTERS, type TrackedBudget } from '../../lib/budget-tracking';
 import { downloadCanonicalReportFile, openCanonicalReportUrl } from '../../lib/report-open';
 import ledger from '../my-invoices/page.module.css';
 import styles from './page.module.css';
@@ -132,14 +132,21 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
     {count || query ? <div className={styles.results}><span>{visible.length} matching budgets{filters.status === 'attention' ? ' · Alerts' : ''}</span>{query && <button onClick={() => setQuery('')}>Clear search</button>}</div> : null}
     {loading ? <p role="status">Loading budgets…</p> : error ? <div role="alert"><p>{error}</p><button onClick={onRetry}>Try again</button></div> : !visible.length ? <div className={ledger.emptyState}>{budgets.length ? 'No budgets match these filters.' : 'No budgets yet. Add a budget to start tracking spending.'}</div> : null}
     {ready ? pagedBudgets.map(budget => <LedgerDetailsCard expanded={expandedId === budget.id} onToggle={() => setExpandedId((current) => current === budget.id ? null : budget.id)} id={`cost-budget-${budget.id}`} key={budget.id} className={`${ledger.invoiceRow} ${styles.card}`} data-status={budget.status}>
-      <div className={styles.cardHeading}>
+      <div className={styles.cardHeading} data-folded={expandedId !== budget.id || undefined}>
         <div className={styles.identity}>
           <h2 className={ledger.invoiceTitle}>{budget.assetTitle}</h2>
           <p className={ledger.invoiceReference}>
             {budget.groupAssetIds?.length ? `Group budget · ${budget.groupAssetIds.length} assets · ` : ''}
-            {budget.period === 'monthly' ? 'Monthly · ' : 'Annual '}{budget.periodLabel} · {categorySummary(budget.categories)} · {budget.includeVat ? 'Incl.' : 'Excl.'} VAT
+            {budget.period === 'monthly' ? 'Monthly · ' : 'Annual '}{budget.periodLabel} · {categorySummary(budget.categories)}{expandedId === budget.id && (budget.includeVat === false ? ' · Excl. VAT' : ' · Incl. VAT')}
           </p>
         </div>
+        {expandedId !== budget.id && <>
+          <div className={styles.spentBlock}>
+            <strong className={ledger.invoicePrice}>{budgetAmountLabel(budget.spent)}</strong>
+            <span className={ledger.invoiceVatLabel}>Spent {budget.includeVat === false ? 'excl.' : 'incl.'} VAT</span>
+          </div>
+          <div className={styles.foldedProgress}><BudgetSummary budget={budget} folded /></div>
+        </>}
         <div className={styles.cardActions}>
           <button type="button" className={`${ledger.secondaryButtonSmall} ${styles.viewCosts}`} aria-expanded={expandedId === budget.id} aria-controls={`budget-details-${budget.id}`} onClick={() => setExpandedId(expandedId === budget.id ? null : budget.id)}>
             <svg className={styles.chevron} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
@@ -148,7 +155,7 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
           <button className={`${ledger.secondaryButtonSmall} ${ledger.invoiceManageButton}`} data-budget-trigger={budget.id} onClick={() => setManageId(budget.id)}><Icon kind="manage" />Manage</button>
         </div>
       </div>
-      <BudgetSummary budget={budget} />
+      {expandedId === budget.id && <BudgetSummary budget={budget} />}
       {expandedId === budget.id ? <section id={`budget-details-${budget.id}`} className={styles.details} onClick={event => event.stopPropagation()} aria-label={`Budget details for ${budget.assetTitle}`}>
         <BudgetCostDetails budget={budget} onRefresh={onRefresh} onAddRecurring={() => onAddRecurring(budget)} />
       </section> : null}

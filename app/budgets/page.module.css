@@ -108,6 +108,17 @@
 .card[data-status=warning] { --budget-color: var(--app-warning, #90560c); }
 .card[data-status=over_budget] { --budget-color: var(--app-danger, #aa3434); }
 .cardHeading { display: flex; align-items: flex-start; justify-content: space-between; gap: 1.3rem; }
+.cardHeading[data-folded] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(50%);
+  align-items: center;
+  gap: 1.2rem 1.55rem;
+}
+.spentBlock { display: grid; justify-items: end; gap: .35rem; overflow-wrap: anywhere; }
+.foldedProgress { min-width: 0; }
+.foldedProgress .progressLabels { font-size: .85rem; color: var(--app-muted, #515f6e); margin-top: .4rem; }
+.foldedProgress .track { height: .46rem; }
+.foldedProgress .track i { inset-block: 0; width: 2px; background: var(--app-muted, #515f6e); }
 .identity { min-width: 0; display: grid; gap: .45rem; }
 .identity p { display: block; color: var(--app-muted, #515f6e); font-size: .98rem; }
 .cardActions { display: grid; grid-template-columns: repeat(2, 1fr); gap: .7rem; flex-shrink: 0; }
@@ -182,6 +193,8 @@ button[aria-expanded=true] .chevron { transform: rotate(180deg); }
   :global(:where(html:not(:has([data-website-canvas])))) .cardHeading { flex-direction: column; gap: 1rem; }
 }
 @media(max-width: 600px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .cardHeading[data-folded] { grid-template-columns: minmax(0, 1fr); }
+  :global(:where(html:not(:has([data-website-canvas])))) .spentBlock { justify-items: start; }
   :global(:where(html:not(:has([data-website-canvas])))) .cardActions { align-self: stretch; }
   :global(:where(html:not(:has([data-website-canvas])))) .cardActions button { min-width: 0; padding-inline: .4rem; }
   :global(:where(html:not(:has([data-website-canvas])))) .disclosures { flex-direction: column; gap: .55rem; }

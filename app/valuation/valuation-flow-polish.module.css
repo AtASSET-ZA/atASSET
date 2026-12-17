@@ -181,6 +181,11 @@
   outline: none;
 }
 
+/* The accessible clear button already sits inside this field. */
+.familySearchField input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+}
+
 .familySearchField input::placeholder {
   color: #385748;
   opacity: 1;

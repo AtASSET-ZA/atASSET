@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { listConversionFamilies, listValuationOptions } from '../../../lib/asset-options-db';
+import { withBasicTypeNames } from '../../../lib/basic-type-names';
 import { listEquipmentFamilies } from '../../../lib/equipment-catalog';
 import { isSectorKey, type SectorKey } from '../../../lib/equipment-types';
 
@@ -27,7 +28,11 @@ export async function GET(request: NextRequest) {
       includeInactive,
     });
 
-    return NextResponse.json({ ok: true, count: families.length, families });
+    return NextResponse.json({
+      ok: true,
+      count: families.length,
+      families: experience === 'basic' ? families.map(withBasicTypeNames) : families,
+    });
   } catch (error) {
     console.error('equipment-families route failed', error);
     return NextResponse.json(

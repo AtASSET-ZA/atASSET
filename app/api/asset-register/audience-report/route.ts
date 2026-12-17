@@ -25,7 +25,7 @@ export async function POST(request:NextRequest) {
   const ids = [...new Set<string>(body.ids)];
   const report = await buildAudienceReport(session.user.id,ids,body.audience,body.date);
   if(body.format && body.summary && JSON.stringify(report.summary)!==JSON.stringify(body.expectedSummary))return NextResponse.json({error:'The summary changed. Refresh it before downloading.'},{status:409});
-  if (body.format==='pdf' || body.format==='xlsx') return audienceExport({...report, businessName:report.businessName || account.profile.businessName || account.profile.name},body.format,body.summary===true,typeof body.reportName === 'string' ? body.reportName.trim().slice(0,200) : '');
+  if (body.format==='pdf' || body.format==='xlsx') return audienceExport({...report, businessName:report.businessName || account.profile.businessName || account.profile.name},body.format,body.summary===true,typeof body.reportName === 'string' ? body.reportName.trim().slice(0,200) : '',undefined,body.statusOnly===true);
   // Resolve against the same validated order used to construct the report, even
   // after the display rows have been grouped or sorted by identical model names.
   const targets = report.summary.map(row => {

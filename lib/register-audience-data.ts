@@ -109,6 +109,7 @@ export async function buildAudienceReport(owner:string,ids:string[],audience:Aud
       paperwork[row.section as PaperworkSection].set(row.asset_id,answers);
     }
   }
+  const writeOffs=new Set<string>();
   const openingDepreciation = new Map<string,{amount:string;basis:string}>();
   if (audience === 'Accountant' || fullOwner) {
     const byAsset = paperwork.accounting;
@@ -139,11 +140,12 @@ export async function buildAudienceReport(owner:string,ids:string[],audience:Aud
         for (const row of opening.rows) if (row.amount!=null) openingDepreciation.set(row.id,row);
       }
     }
-    const disposals=await db.query(`SELECT DISTINCT ON (asset_register_item_id) asset_register_item_id, effective_date::text, amount_ex_vat::text
+    const disposals=await db.query(`SELECT DISTINCT ON (asset_register_item_id) asset_register_item_id, effective_date::text, amount_ex_vat::text, reason
       FROM asset_lifecycle_events WHERE owner_user_id=$1 AND asset_register_item_id=ANY($2::uuid[]) AND event_type='disposed' AND effective_date <= $3::date
       AND created_at < (($3::date + 1)::timestamp AT TIME ZONE 'Africa/Johannesburg')
       ORDER BY asset_register_item_id,effective_date DESC,created_at DESC`,[owner,ids,date]);
     for(const row of disposals.rows) {
+      if(row.reason==='written_off')writeOffs.add(row.asset_register_item_id);
       const answers=byAsset.get(row.asset_register_item_id) ?? {};
       byAsset.set(row.asset_register_item_id,{...answers,disposition:'Disposed',disposalDate:row.effective_date,proceeds:answers.proceeds || row.amount_ex_vat,proceedsVat:answers.proceeds ? answers.proceedsVat : row.amount_ex_vat != null ? 'Excluding VAT' : ''});
     }
@@ -516,6 +518,11 @@ export async function buildAudienceReport(owner:string,ids:string[],audience:Aud
         AND c->>'date' <= $4 GROUP BY h.asset_id`,[owner,ids,outstandingClaimStatuses,date]);
     const counts=new Map(claims.rows.map(r=>[r.asset_id,Number(r.outstanding)]));
     for (const [i,id] of ids.entries()) permittedRows[i]['Outstanding claims']=counts.get(id) ?? 0;
+  }
+  if(audience==='Accountant' && !ownerCards && visible('disposal')) {
+    ids.forEach((id,index)=>{
+      if(writeOffs.has(id) && permittedRows[index]['Disposal status']==='Disposed')permittedRows[index]['Write-off']='Yes';
+    });
   }
   const summary = ownerCards ? [] : audience==='Dealer' ? dealerSummaryRows(permittedRows,date,selection)
     : audience === 'Licence renewal partner' ? licenceSummaryRows(permittedRows,date,selection)

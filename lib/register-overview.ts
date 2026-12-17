@@ -146,3 +146,20 @@ export function insuredAmountNote<T>(row: OverviewMetric<T>, money: (amount: num
   const coverage = row.included === row.assets.length ? '' : ' · ' + row.included + ' of ' + row.assets.length + ' included';
   return money(row.amount) + ' excl. VAT' + coverage;
 }
+
+/** Shared by the owner dialog and its printable status sheet. */
+export function informationRows<T extends {serialNumber?:string|null}>(
+  assets:T[], supporting:OverviewMetric<T>[], hasUsage:(asset:T)=>boolean,
+) {
+  const labels=['Mapped','Unmapped','With photos','Without photos','With documents','Without documents'];
+  const rows:{label:string;field:string;assets:T[]}[]=supporting.map(({assets,field},index)=>({label:labels[index],assets,field}));
+  for(const [label,field,has] of [
+    ['serial numbers','Serial / VIN',(asset:T)=>!!asset.serialNumber?.trim()],
+    ['usage','Details',hasUsage],
+  ] as const) {
+    const present:T[]=[],absent:T[]=[];
+    assets.forEach(asset=>(has(asset)?present:absent).push(asset));
+    rows.push({label:'With '+label,field,assets:present},{label:'Without '+label,field,assets:absent});
+  }
+  return rows;
+}

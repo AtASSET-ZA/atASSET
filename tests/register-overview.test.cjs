@@ -74,3 +74,13 @@ test('selected and grouped owner PDFs keep independent cover and explicitly mark
   assert.equal(insuredAmountNote(overview([tractor,attachment]).insured,money),'R 400000 excl. VAT · 1 of 2 included');
   assert.equal(insuredAmountNote(overview([attachment]).insured,money),'No insured amount recorded');
 });
+
+test('owner information pairs partition the selected assets and preserve duplicate titles',()=>{
+  const {informationRows}=load('lib/register-overview.ts');
+  const items=[{...tractor,serialNumber:'123',photo:true,document:true},attachment];
+  const rows=informationRows(items,overview(items).sections.supporting.rows,a=>a.id==='second');
+  assert.equal(rows.length,10);
+  for(let i=0;i<rows.length;i+=2)assert.deepEqual([...rows[i].assets,...rows[i+1].assets].map(a=>a.id).sort(),['first','second']);
+  assert.equal(rows.find(r=>r.label==='With usage').assets[0].id,'second');
+  assert.equal(rows.find(r=>r.label==='With serial numbers').assets[0].id,'first');
+});

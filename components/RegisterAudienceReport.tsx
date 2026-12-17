@@ -9,8 +9,9 @@ import { renderQuoteOptionIcon } from './asset-register/ShareRecipientIcons';
 import type {RegisterAsset} from '../app/asset-register/asset-register-client';
 import PartnerSummary, {type SummaryDestination,type SummaryView} from './PartnerSummary';
 import {partnerSummary} from '../lib/partner-summary';
-import licenceStyles from './LicenceSummary.module.css';
-import { licenceDisplayDate } from '../lib/licence-summary';
+import statusStyles from './StatusSummary.module.css';
+import {statusSummary} from '../lib/status-summary';
+
 import DateInput from './DateInput';
 import AccountantYearEnd, { type ReportRegister, type SaveYearEnd } from './asset-register/AccountantYearEnd';
 import type { Audience } from '../lib/register-paperwork';
@@ -26,22 +27,36 @@ const reportAudiences = [
   { id: 'Licence renewal partner', tone: 'license_renewal', description: 'Registration and expiry dates', icon: renderQuoteOptionIcon('license_renewal') },
 ] as const satisfies ReadonlyArray<{ id: Audience; tone: string; description: string; icon: ReactNode }>;
 
-export function AudiencePicker({ mode, onSelect, onClose }: {
+const categories = [
+  ['Assets','Asset types and values',0],
+  ['Insurance','Cover and insured amounts',4],
+  ['Finance','Finance status and balances',2],
+  ['Accounting','Depreciation and book values',3],
+  ['Licensing','Licence status',5],
+  ['Asset information','Location, files and usage',1],
+] as const;
+
+export function AudiencePicker({ mode, onSelect, onClose, onInformation }: {
+  onInformation:()=>void;
   mode: 'summary' | 'download';
   onSelect: (audience: Audience) => void;
   onClose: () => void;
 }) {
   const titleId = useId();
   return <InsideShareDialog titleId={titleId} columns={3}
-    title={mode === 'summary' ? 'Who is this summary for?' : 'Who is this document for?'}
-    subtitle="Choose whose view to include."
+    title={mode === 'summary' ? 'What would you like to summarise?' : 'Who is this document for?'}
+    subtitle={mode==='summary'?'Choose a category.':'Choose whose view to include.'}
     closeLabel="Close audience selection" onClose={onClose}
-    options={reportAudiences.map(option => ({ ...option, title: audienceDisplayLabel(option.id), onSelect: () => onSelect(option.id) }))} />;
+    options={mode==='summary' ? categories.map(([title,description,index])=>{
+      const option=reportAudiences[index];
+      return {...option,id:title,title,description,onSelect:index===1?onInformation:()=>onSelect(option.id)};
+    }) : reportAudiences.map(option => ({ ...option, title: audienceDisplayLabel(option.id), onSelect: () => onSelect(option.id) }))} />;
 }
 
 export type SummaryState=SummaryView & {date:string};
 type Preview = Pick<AudienceReport,'summary'> & {rows?:ReportRow[];targets?:Array<SummaryDestination|null>};
 type ReportProps={
+  onBack?:()=>void;
   ids:string[];
   audience:Audience;
   mode:'summary'|'download';
@@ -63,7 +78,7 @@ function today() {
   return new Date().toLocaleDateString('en-CA',{timeZone:'Africa/Johannesburg'});
 }
 
-export default function RegisterAudienceReport({ids,audience,mode,onClose,token,canDownload=true,registerIds,
+export default function RegisterAudienceReport({ids,audience,mode,onClose,onBack,token,canDownload=true,registerIds,
   filterDisposals,yearEndRegisters,onSaveYearEnd,sources,totalAssets,scopePicker,onJump,initialState,onStateChange}:ReportProps) {
   const [date,setDate] = useState(()=>initialState?.date ?? today());
   const [preview,setPreview] = useState<{key:string;data:Preview}|null>(null);
@@ -121,7 +136,7 @@ export default function RegisterAudienceReport({ids,audience,mode,onClose,token,
     if (busy || editingYearEnd || !canDownload || !archiveReady || !date || empty || (mode==='summary' && !report)) return;
     setError('');setBusy(true);
     try {
-      const r = await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...JSON.parse(payload),format,summary:mode==='summary',expectedSummary:mode==='summary'?report?.summary:undefined})});
+      const r = await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...JSON.parse(payload),format,statusOnly:mode==='summary',summary:mode==='summary',expectedSummary:mode==='summary'?report?.summary:undefined})});
       if (r.status === 409) throw Error('The register has changed. Refresh the summary and download again.');
       if (!r.ok) throw Error('Could not download this report.');
       const url=URL.createObjectURL(await r.blob());
@@ -132,15 +147,14 @@ export default function RegisterAudienceReport({ids,audience,mode,onClose,token,
   const count=typeof totalAssets==='number' && scopedIds.length!==totalAssets
     ? scopedIds.length+' of '+totalAssets+' '+(totalAssets===1 ? 'asset' : 'assets')
     : scopedIds.length+' '+(scopedIds.length===1 ? 'asset' : 'assets');
-  const subtitle=presentation && [count,presentation.subtitle+(date ? ' as at '+licenceDisplayDate(date) : '')].filter(Boolean).join(' · ');
   return <LeadActionDialog title={presentation ? presentation.title : audienceDisplayLabel(audience)+(mode==='summary'?' summary':' register download')}
-    className={presentation ? licenceStyles.dialog : undefined}
-    assetTitle={subtitle || count} onClose={onClose} busy={busy}
-    footer={canDownload && <><button type="button" disabled={busy || editingYearEnd || !archiveReady || empty || !date || (mode==='summary' && !report)} className={styles.primaryButton} onClick={()=>download('pdf')}>{busy && mode==='summary' ? 'Preparing PDF…' : mode==='summary'?'Download PDF':'PDF report'}</button>
-      {mode==='download' && <button type="button" className={styles.secondaryButton} disabled={busy || editingYearEnd || !archiveReady || empty || !date} onClick={()=>download('xlsx')}>Excel workbook</button>}</>}>
+    className={presentation ? statusStyles.frame : undefined}
+    assetTitle={count} onClose={onClose} busy={busy}
+    footer={<>{mode==='summary' && onBack && <button type="button" className={styles.secondaryButton} disabled={busy} onClick={onBack}>Categories</button>}{canDownload && <><button type="button" disabled={busy || editingYearEnd || !archiveReady || empty || !date || (mode==='summary' && !report)} className={styles.primaryButton} onClick={()=>download('pdf')}>{busy && mode==='summary' ? 'Preparing PDF…' : mode==='summary'?'Download PDF':'PDF report'}</button>
+      {mode==='download' && <button type="button" className={styles.secondaryButton} disabled={busy || editingYearEnd || !archiveReady || empty || !date} onClick={()=>download('xlsx')}>Excel workbook</button>}</>}</>}>
     {scopePicker}
-    {audience==='Accountant' && <label>Reporting date<DateInput value={date} onValueChange={setDate} disabled={busy}/></label>}
-    {audience==='Accountant' && !shareToken && onSaveYearEnd && yearEndRegisters && <AccountantYearEnd
+    {mode==='download' && audience==='Accountant' && <label>Reporting date<DateInput value={date} onValueChange={setDate} disabled={busy}/></label>}
+    {mode==='download' && audience==='Accountant' && !shareToken && onSaveYearEnd && yearEndRegisters && <AccountantYearEnd
       registers={yearEndRegisters} date={date} onSave={onSaveYearEnd} onEditingChange={setEditingYearEnd} disabled={busy}/>}
     {error && <p role="alert">{error} <button type="button" onClick={()=>setAttempt(attempt+1)}>Retry</button></p>}
     {mode==='summary' && report && audience==='Owner' && <nav className={styles.summarySectionTabs} aria-label="Register summary sections">
@@ -149,7 +163,7 @@ export default function RegisterAudienceReport({ids,audience,mode,onClose,token,
     </nav>}
     {mode==='summary' && (empty ? <p role="status">No shared assets match this selection.</p> :
       !date ? <p role="status">Choose a reporting date to see the summary.</p> :
-      report ? presentation ? <PartnerSummary key={audience} summary={presentation} targets={targets} busy={busy}
+      report ? presentation ? <PartnerSummary key={audience} {...statusSummary(audience,report.summary)} targets={targets} busy={busy}
         initialView={date===initialState?.date ? initialState : undefined}
         onJump={onJump && ((destination,view)=>{
           onStateChange?.({...view,date});

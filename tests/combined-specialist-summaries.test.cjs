@@ -145,10 +145,10 @@ test('a private purchase date still disqualifies an earlier snapshot from book a
   }
 });
 
-test('overview destinations restore filtered reviews and asset lists without matching on the machine name',()=>{
+test('status counts open searchable title lists without matching on the machine name',()=>{
   const {readFileSync}=require('node:fs'),ts=require('typescript'),React=require('react');
   const {renderToStaticMarkup}=require('react-dom/server');
-  const {partnerSummary}=load('lib/partner-summary.ts');
+  const {statusSummary}=load('lib/status-summary.ts');
   const output=ts.transpileModule(readFileSync('components/PartnerSummary.tsx','utf8'), {
     compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022},
   }).outputText;
@@ -171,22 +171,16 @@ test('overview destinations restore filtered reviews and asset lists without mat
     [assets[0],{assetId:'b',metric:'Not insured'}],[assets[1],{assetId:'a'}],
   ]);
   const render=(section,filter='',remaining=reviews,shared=true)=>renderToStaticMarkup(React.createElement(component.default,{
-    summary:partnerSummary('Insurer',[...overview,...remaining,...assets]),initialView:{section,filter,firstRow:0,scrollTop:0},
+    ...statusSummary('Insurer',[...overview,...remaining,...assets]),initialView:{section,filter,firstRow:0,scrollTop:0},
     targets:shared ? targets : undefined,onJump:shared ? ()=>{} : undefined,
   }));
-  assert.match(render('Overview'),/<button[^>]*>Upcoming renewals<\/button>/);
-  assert.match(render('Overview'),/<button[^>]*>Not insured<\/button>/);
-  assert.doesNotMatch(render('Overview','',reviews,false),/<button[^>]*>Upcoming renewals<\/button>/);
-  const filtered=render('Items to review','Upcoming renewals');
-  assert.match(filtered,/Policy renewal/);
-  assert.doesNotMatch(filtered,/Review claims/);
-  assert.match(render('Asset list','Not insured'),/Show all assets/);
-  assert.doesNotMatch(render('Asset list','Not insured'),/>Insured</);
-  // A completed item can remove the current filter or the entire review tab.
-  const afterSave=render('Items to review','Upcoming renewals',[reviews[1]]);
-  assert.match(afterSave,/Review claims/);
-  assert.doesNotMatch(afterSave,/Show all items/);
-  assert.doesNotMatch(render('Items to review','Upcoming renewals',[]),/Items to review/);
+  assert.match(render(''),/Not insured, 1 asset/);
+  assert.doesNotMatch(render(''),/review|renewals|Policy|Tractor/i);
+  assert.equal((render('All assets').match(/title="Tractor"/g)||[]).length,2);
+  assert.equal((render('Insured').match(/title="Tractor"/g)||[]).length,1);
+  assert.match(render('Insured','combine'),/No matching assets/);
+  assert.doesNotMatch(render('Insured'),/Policy renewal|Review claims/);
+
 });
 
 test('the compact asset list keeps only the shared columns and formats zero and stored amounts',()=>{
@@ -200,4 +194,23 @@ test('the compact asset list keeps only the shared columns and formats zero and 
   const claims=summaryDisplayColumns('Insurance summary','Asset list',['Asset','Outstanding claims']);
   assert.deepEqual(claims.map(c=>c.label),['Asset','Outstanding claims']);
   assert.deepEqual(summaryDisplayLines({'Outstanding claims':0},claims[1].fields),['0']);
+});
+
+test('statuses distinguish unknown from private and never infer a write-off from zero',()=>{
+  const {statusSummary}=load('lib/status-summary.ts');
+  const {recordSummaryRows}=load('lib/partner-summary.ts');
+  const row={Asset:'Tractor','Does depreciation apply?':'Yes','Fully depreciated?':'Yes','Carrying amount':0};
+  const rows=recordSummaryRows('Accountant',[],[row,{...row,'Fully depreciated?':'No'},row],undefined,date,
+    [{view:['books']},{view:['books']},{view:['identity']}]);
+  const {groups}=statusSummary('Accountant',rows);
+  const count=label=>groups.find(g=>g.label===label)?.rows.length ?? 0;
+  assert.equal(count('Fully depreciated'),1);
+  assert.equal(count('Being depreciated'),1);
+  assert.equal(groups.some(g=>g.label==='Written off'),false);
+  assert.equal(count('Unknown'),0);
+  assert.equal(count('All assets'),3);
+  const privateRows=[{Section:'Asset list',Asset:'Tractor'}];
+  for(const audience of ['Insurer','Financier','Dealer','Accountant','Licence renewal partner']){
+    assert.deepEqual(statusSummary(audience,privateRows).groups.map(g=>g.label),['All assets']);
+  }
 });

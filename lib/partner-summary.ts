@@ -73,6 +73,16 @@ export function recordSummaryRows(audience:RecordAudience,metrics:ReportRow[],as
         const split=accountingAssetCounts([row],date);
         if(split)entry.Holding=split.active ? 'Active at reporting date' : split.disposed ? 'Disposed by reporting date' : 'After reporting date';
       }
+      if (visible('disposal') && row['Disposal status']==='Disposed') {
+        entry['Accounting status']=row['Write-off']==='Yes'?'Written off':'Disposed';
+      } else if (visible('books')) {
+        const applies=row['Does depreciation apply?'];
+        const finished=row['Fully depreciated?'];
+        entry['Accounting status']=applies==='Yes' && finished==='Yes'?'Fully depreciated'
+          :applies==='Yes' && finished==='No'?'Being depreciated'
+          :applies==='Not started yet'?'Not started yet'
+          :applies==='No' || (visible('classification') && ['Inventory','Expensed'].includes(String(row['Accounting treatment'])))?'Not applicable':'Unknown';
+      }
       if (visible('classification')) entry.Treatment=cell(row,'Accounting treatment');
       if (visible('books')) {
         const status=accountingSummaryStatus(row,date || String(row['Reporting date'] || row['Book figure date'] || ''));

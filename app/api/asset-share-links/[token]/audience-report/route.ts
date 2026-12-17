@@ -83,7 +83,7 @@ export async function POST(request:NextRequest,{params}:{params:{token:string}})
     return NextResponse.json({error:'The summary changed. Refresh it before downloading.'},{status:409});
   const file=body.format
     ? await audienceExport({...report,businessName:report.businessName || lead.share.senderName || lead.details?.replyName},body.format,body.summary===true,'',
-        combined ? undefined : new URL('/api/asset-share-links/'+encodeURIComponent(params.token)+'/assets/',request.headers.get('origin')!).href)
+        combined ? undefined : new URL('/api/asset-share-links/'+encodeURIComponent(params.token)+'/assets/',request.headers.get('origin')!).href,body.statusOnly===true)
     : null;
 
   // A permission or the current invitation can change while generating a PDF.

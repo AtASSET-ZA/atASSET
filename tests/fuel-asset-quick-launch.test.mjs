@@ -107,8 +107,8 @@ test('asset Add fuel asks for a slip or storage before opening capture', async (
   assert.match(fuelClient, /<strong>Fuel slip<\/strong>/);
   assert.match(fuelClient, /<strong>From fuel storage<\/strong>/);
   assert.match(fuelClient, /encodeURIComponent\(quickLaunchAsset.id\)/);
-  const scan = await read('app/fuel-scan/[publicFuelStorageCode]/fuel-scan-client.tsx');
-  assert.match(scan, /appVisibleAssets.some\(asset => asset.id === initialAssetId\)/);
+  assert.match(fuelClient, /includedFuelAssets.some\(asset => asset.id === scan.assetId\)/);
+  assert.match(fuelClient, /openMissingFuelEntry\(scannedTank\)/);
 });
 
 test('Fuel entry choices keep storage, slips and asset quick-add links distinct', async () => {

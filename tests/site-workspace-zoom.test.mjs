@@ -66,11 +66,11 @@ test('native product and operational routes are excluded with exact path boundar
   assert.equal(isNativeWorkspace('/install'), true);
   assert.equal(isNativeWorkspace('/install/'), true);
   assert.equal(isNativeWorkspace('/install-help'), false);
-  for (const prefix of ['/owner-app', '/dealer', '/field-manager', '/scan', '/fuel-scan', '/tracker/pair']) {
+  for (const prefix of ['/owner-app', '/dealer', '/field-manager', '/scan', '/tracker/pair']) {
     assert.equal(isNativeWorkspace(prefix), true);
     assert.equal(isNativeWorkspace(`${prefix}/nested/page`), true);
   }
-  for (const route of ['/admin', '/admin/billing', '/admin/work-tracker', '/', '/account', '/dealer-costs', '/asset-register', '/account/owner-app', '/scan-help', '/tracker', '/tracker/pair-help', '/business-network/accept', '/business-network/example', '/business-network/accept/', '/asset-share', '/asset-share/example-token']) assert.equal(isNativeWorkspace(route), false);
+  for (const route of ['/fuel-scan/FUEL-123', '/admin', '/admin/billing', '/admin/work-tracker', '/', '/account', '/dealer-costs', '/asset-register', '/account/owner-app', '/scan-help', '/tracker', '/tracker/pair-help', '/business-network/accept', '/business-network/example', '/business-network/accept/', '/asset-share', '/asset-share/example-token']) assert.equal(isNativeWorkspace(route), false);
 });
 test('phone entry handles orientation and zoom independently per session', async () => {
   assert.equal(WEBSITE_PHONE_SHORT_SIDE_MAX, 560);

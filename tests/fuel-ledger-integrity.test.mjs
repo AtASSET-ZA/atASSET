@@ -18,7 +18,7 @@ const exclusionRoute = read('app/api/fuel/exclusions/[assetId]/route.ts');
 const slipRoute = read('app/api/fuel/slips/[slipId]/route.ts');
 const storageRoute = read('app/api/fuel/storage/[storageId]/route.ts');
 const petrolStationClient = read('app/owner-app/operations/fuel/petrol-station/petrol-station-fuel-client.tsx');
-const fuelScanClient = read('app/fuel-scan/[publicFuelStorageCode]/fuel-scan-client.tsx');
+const fuelScanClient = read('app/owner-app/fuel-scan/fuel-scan-client.tsx');
 
 test('asset exclusion is additive and propagated to existing and future ledger records', () => {
   assert.match(migration, /create table if not exists public\.fuel_asset_exclusions/);

@@ -132,7 +132,7 @@ function nodes(value) {
 }
 for (const [path, name, end, variables] of [
   ['app/owner-app/operations/fuel/petrol-station/petrol-station-fuel-client.tsx', 'renderSlider', 'renderStep', { clampFuel: value => String(Math.max(0, Math.min(100, Number(value)))) }],
-  ['app/fuel-scan/[publicFuelStorageCode]/fuel-scan-client.tsx', 'renderFuelSlider', 'renderActionChoice', { fuelPercentText: value => String(Number(value)), QUICK_FUEL_OPTIONS: [0,25,50,75,100], isSaving: false }],
+  ['app/owner-app/fuel-scan/fuel-scan-client.tsx', 'renderFuelSlider', 'renderActionChoice', { fuelPercentText: value => String(Number(value)), QUICK_FUEL_OPTIONS: [0,25,50,75,100], isSaving: false }],
 ]) {
   test(`${name}: blank gauge is labelled unchosen and 0% can be selected deliberately`, () => {
     const source = read(path);

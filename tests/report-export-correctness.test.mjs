@@ -193,7 +193,7 @@ test('QR, fuel and maintenance data survives intact into complete report exports
     readFile(new URL('../app/api/asset-register/scan-report/route.ts', import.meta.url), 'utf8'),
     readFile(new URL('../lib/fuel-ledger.ts', import.meta.url), 'utf8'),
     readFile(new URL('../app/api/fuel-scan/storage/[publicFuelStorageCode]/issue/route.ts', import.meta.url), 'utf8'),
-    readFile(new URL('../app/fuel-scan/[publicFuelStorageCode]/fuel-scan-client.tsx', import.meta.url), 'utf8'),
+    readFile(new URL('../app/owner-app/fuel-scan/fuel-scan-client.tsx', import.meta.url), 'utf8'),
     readFile(new URL('../app/api/scan/assets/[publicAssetCode]/event/route.ts', import.meta.url), 'utf8'),
     readFile(new URL('../lib/asset-maintenance.ts', import.meta.url), 'utf8'),
     readFile(new URL('../lib/asset-maintenance-report.ts', import.meta.url), 'utf8'),

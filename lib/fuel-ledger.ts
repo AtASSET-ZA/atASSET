@@ -479,7 +479,20 @@ type FuelSlipRow = {
   updated_at: string | null;
 };
 
+type TankScan = {
+  location: import('../components/FuelLocationModal').FuelLocationCoordinates;
+  pinRevision?: string;
+};
+
+function assertScannedTank(storage: FuelLedgerStorage, scan?: TankScan) {
+  if (scan && (storage.status !== 'active' || (scan.pinRevision &&
+      (!storage.pinEnabled || storage.pinUpdatedAtIso !== scan.pinRevision)))) {
+    throw new Error('Scan access changed. Scan the tank again.');
+  }
+}
+
 type FuelStorageSessionClaims = {
+  desktopTank?: boolean;
   ownerUserId: string;
   storageId: string;
   publicFuelStorageCode: string;
@@ -970,6 +983,7 @@ function readFuelScanSessionToken(token: string): FuelStorageSessionClaims | nul
     }
 
     return {
+      desktopTank: parsed.desktopTank === true,
       ownerUserId,
       storageId,
       publicFuelStorageCode,
@@ -988,11 +1002,11 @@ function parsePinUpdatedAtMs(value: string | null): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-function getFuelScanSessionFromRequest(request: NextRequest, expectedPublicFuelStorageCode?: string): FuelStorageSessionClaims | null {
-  const rawCookie = request.cookies.get(FUEL_SCAN_COOKIE_NAME)?.value;
+function getFuelScanSessionFromRequest(request: NextRequest, expectedPublicFuelStorageCode?: string, desktopTank = false): FuelStorageSessionClaims | null {
+  const rawCookie = request.cookies.get(desktopTank ? FUEL_SCAN_COOKIE_NAME + '_tank' : FUEL_SCAN_COOKIE_NAME)?.value;
   const claims = rawCookie ? readFuelScanSessionToken(rawCookie) : null;
 
-  if (!claims) {
+  if (!claims || Boolean(claims.desktopTank) !== desktopTank) {
     return null;
   }
 
@@ -1010,24 +1024,26 @@ function getFuelScanSessionFromRequest(request: NextRequest, expectedPublicFuelS
   return claims;
 }
 
-export function applyFuelStorageSessionCookie(response: NextResponse, claims: { ownerUserId: string; storageId: string; publicFuelStorageCode: string; pinUpdatedAtIso: string }): void {
+export function applyFuelStorageSessionCookie(response: NextResponse, claims: { ownerUserId: string; storageId: string; publicFuelStorageCode: string; pinUpdatedAtIso: string }, desktopTank = false): void {
   const now = Date.now();
+  const age = desktopTank ? 1800 : FUEL_SCAN_SESSION_MAX_AGE_SECONDS;
 
   response.cookies.set({
-    name: FUEL_SCAN_COOKIE_NAME,
+    name: desktopTank ? FUEL_SCAN_COOKIE_NAME + '_tank' : FUEL_SCAN_COOKIE_NAME,
     value: buildFuelScanSessionToken({
+      desktopTank,
       ownerUserId: claims.ownerUserId,
       storageId: claims.storageId,
       publicFuelStorageCode: normalizeFuelStorageCode(claims.publicFuelStorageCode),
       pinUpdatedAtMs: parsePinUpdatedAtMs(claims.pinUpdatedAtIso) ?? now,
       issuedAtMs: now,
-      expiresAtMs: now + FUEL_SCAN_SESSION_MAX_AGE_SECONDS * 1000,
+      expiresAtMs: now + age * 1000,
     }),
     httpOnly: true,
     secure: process.env.NODE_ENV === 'production',
     sameSite: 'lax',
     path: '/',
-    maxAge: FUEL_SCAN_SESSION_MAX_AGE_SECONDS,
+    maxAge: age,
   });
 }
 
@@ -3172,6 +3188,7 @@ export async function updateFuelStorage(
     auditActorEmail?: unknown;
     auditReason?: unknown;
   },
+  scan?: TankScan,
 ): Promise<FuelLedgerStorage> {
   await ensureFuelLedgerTables();
   const db = getDb();
@@ -3202,6 +3219,7 @@ export async function updateFuelStorage(
       throw new Error('Fuel storage not found.');
     }
 
+    assertScannedTank(currentStorage, scan);
     const nextCurrentLitres = input.currentLitres == null ? null : normalizeMeasuredCurrentLitres(input.currentLitres);
     const reason = asText(input.auditReason);
     if (nextCurrentLitres !== null) {
@@ -3258,14 +3276,13 @@ export async function updateFuelStorage(
             litres,
             storage_level_before_litres,
             storage_level_after_litres,
-            operator_name,
-            note,
-            created_at
+            operator_name, note, latitude, longitude, gps_capture_status, created_at
           )
-          values ($1::uuid, $2, 'adjustment', $3::numeric, $4::numeric, $5::numeric, $6, $7, now())
+          values ($1::uuid, $2, 'adjustment', $3::numeric, $4::numeric, $5::numeric, $6, $7, $8, $9, $10, now())
         `,
         [storageId, userId, roundLitres(Math.abs(nextCurrentLitres - currentStorage.currentLitres)),
-          currentStorage.currentLitres, nextCurrentLitres, asText(input.auditActorName) || 'Owner adjustment', reason],
+          currentStorage.currentLitres, nextCurrentLitres, asText(input.auditActorName) || 'Owner adjustment', reason,
+          scan?.location.latitude ?? null, scan?.location.longitude ?? null, scan ? 'captured' : 'not_captured'],
       );
     }
 
@@ -3281,7 +3298,7 @@ export async function updateFuelStorage(
       },
       reason: input.auditReason,
       beforeSnapshot: currentStorage,
-      afterSnapshot: updatedStorage,
+      afterSnapshot: scan ? { ...updatedStorage, scanLocation: scan.location } : updatedStorage,
     });
 
     await client.query('COMMIT');
@@ -4383,6 +4400,7 @@ export type RecordMissingFuelAssetIssueInput = {
 
 export async function recordMissingFuelAssetIssue(
   input: RecordMissingFuelAssetIssueInput,
+  scan?: TankScan,
 ): Promise<{ storage: FuelLedgerStorage; event: FuelLedgerEvent; adjustmentEvent: FuelLedgerEvent | null }> {
   await ensureFuelLedgerTables();
 
@@ -4440,6 +4458,7 @@ export async function recordMissingFuelAssetIssue(
     );
     const storage = storageResult.rows[0] ? mapStorageRow(storageResult.rows[0]) : null;
     if (!storage) throw new Error('Fuel storage not found.');
+    assertScannedTank(storage, scan);
 
     const duplicate = await client.query<{ id: string }>(
       `select id::text from public.fuel_storage_events where user_id = $1 and idempotency_key = $2 limit 1`,
@@ -4523,9 +4542,9 @@ export async function recordMissingFuelAssetIssue(
         values (
           $1::uuid, $2, 'asset_issue', 'desktop_late_entry', 'Late Entry', $3, $4::numeric,
           null, null, $5::integer, $6::integer, $7::numeric, $8,
-          $9, $10, $11, $12, null, null, $11,
+          $9, $10, $11, $12, $27, $28, $11,
           $13, $13, true, $14::date, $15::time, $16::boolean, $17::timestamptz,
-          now(), $2, $18, $19, $20, $21, $22, $23, $24, 'not_captured_desktop_late_entry',
+          now(), $2, $18, $19, $20, $21, $22, $23, $24, $29,
           $25::boolean, $26, $17::timestamptz
         )
         returning id::text
@@ -4536,6 +4555,8 @@ export async function recordMissingFuelAssetIssue(
         issueTime.recorded, issueAtIso, addedByName || null, addedByEmail || null, lateEntryReason || null,
         evidenceType, evidenceReference || null, evidenceStatus, tankBalanceTreatment,
         assetWorkUse.excluded, assetWorkUse.reason || null,
+        scan?.location.latitude ?? null, scan?.location.longitude ?? null,
+        scan ? 'captured_at_entry' : 'not_captured_desktop_late_entry',
       ],
     );
     const eventId = eventInsert.rows[0]?.id;
@@ -4565,10 +4586,10 @@ export async function recordMissingFuelAssetIssue(
           asset_usage_reading, asset_usage_metric, entry_added_at, added_by_user_id, created_at
         )
         values (
-          $1::uuid, 'owner_session', $2, $3, $4,
+          $1::uuid, $18, $2, $3, $4,
           case when $5 in ('hours', 'km') then $6::numeric else null end,
           $7::integer, $8::numeric, $9::uuid, $10::uuid, null, $11, '[]'::jsonb,
-          null, null, $4, $12, $13::timestamptz, now(),
+          $19, $20, $4, $12, $13::timestamptz, now(),
           'desktop_late_entry', 'Late Entry', $14::date, $15, $16::boolean,
           $6::numeric, $5, now(), $17, $13::timestamptz
         )
@@ -4577,6 +4598,7 @@ export async function recordMissingFuelAssetIssue(
         assetId, operatorName, activityText, workAreaText, usageMetric, usageReading, fuelPercentAfter,
         litres, storageId, eventId, note || null, `late-entry:${idempotencyKey}`, issueAtIso,
         issueDate, issueTime.time, issueTime.recorded, userId,
+        scan?.pinRevision ? 'scan_pin' : 'owner_session', scan?.location.latitude ?? null, scan?.location.longitude ?? null,
       ],
     );
 
@@ -4662,6 +4684,7 @@ export type ReconcileFuelStorageBalanceInput = {
 
 export async function reconcileFuelStorageBalance(
   input: ReconcileFuelStorageBalanceInput,
+  scan?: TankScan,
 ): Promise<{ storage: FuelLedgerStorage; event: FuelLedgerEvent }> {
   await ensureFuelLedgerTables();
   const userId = asText(input.userId);
@@ -4690,6 +4713,7 @@ export async function reconcileFuelStorageBalance(
     );
     const storage = storageResult.rows[0] ? mapStorageRow(storageResult.rows[0]) : null;
     if (!storage) throw new Error('Fuel storage not found.');
+    assertScannedTank(storage, scan);
 
     const duplicate = await client.query<{ id: string }>(`select id::text from public.fuel_storage_events where user_id = $1 and idempotency_key = $2 limit 1`, [userId, idempotencyKey]);
     if (duplicate.rows[0]?.id) {
@@ -4716,12 +4740,12 @@ export async function reconcileFuelStorageBalance(
           storage_level_before_litres, storage_level_after_litres, operator_name, note,
           linked_missing_entry_event_id, adjustment_kind, idempotency_key,
           issue_date, issue_time, issue_time_recorded, issue_at, entry_added_at,
-          added_by_user_id, added_by_name, added_by_email, gps_capture_status, created_at
+          added_by_user_id, added_by_name, added_by_email, gps_capture_status, latitude, longitude, created_at
         )
         values (
           $1::uuid, $2, 'adjustment', 'balance_reconciliation', 'Balance Reconciliation', $3::numeric,
           $4::numeric, $5::numeric, $6, $7, $8::uuid, 'balance_reconciliation', $9,
-          $10::date, $11::time, true, $12::timestamptz, now(), $2, $6, $13, 'not_applicable', $12::timestamptz
+          $10::date, $11::time, true, $12::timestamptz, now(), $2, $6, $13, $14, $15, $16, $12::timestamptz
         )
         returning id::text
       `,
@@ -4729,6 +4753,7 @@ export async function reconcileFuelStorageBalance(
         storageId, userId, difference, storage.currentLitres, currentLitres, addedByName || 'Owner reconciliation',
         note || 'Physical tank balance reconciliation.', linkedMissingEventId, idempotencyKey,
         measurementDate, measurementTime.time, measuredAtIso, addedByEmail || null,
+        scan ? 'captured_at_entry' : 'not_applicable', scan?.location.latitude ?? null, scan?.location.longitude ?? null,
       ],
     );
     const eventId = inserted.rows[0]?.id;
@@ -6128,6 +6153,7 @@ export async function verifyFuelStoragePin(publicFuelStorageCode: string, pin: u
 }
 
 type AuthorizeFuelStorageScanAccessOptions = {
+  desktopTank?: boolean;
   fieldManagerHint?: boolean;
   ownerAppHint?: boolean;
 };
@@ -6181,7 +6207,7 @@ export async function authorizeFuelStorageScanAccess(
 
   if (options.fieldManagerHint) return { ok: false, status: 410, error: 'Open atASSET Manager and sign in again.', pinRequired: false };
 
-  const claims = getFuelScanSessionFromRequest(request, publicFuelStorageCode);
+  const claims = getFuelScanSessionFromRequest(request, publicFuelStorageCode, options.desktopTank);
 
   if (!claims) {
     return {

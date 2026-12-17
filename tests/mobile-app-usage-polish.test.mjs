@@ -16,8 +16,8 @@ const [
 ] = await Promise.all([
   read('lib/scan-assets.ts'),
   read('lib/fuel-ledger.ts'),
-  read('app/fuel-scan/[publicFuelStorageCode]/fuel-scan-client.tsx'),
-  read('app/fuel-scan/[publicFuelStorageCode]/page.module.css'),
+  read('app/owner-app/fuel-scan/fuel-scan-client.tsx'),
+  read('app/owner-app/fuel-scan/page.module.css'),
   read('components/manager/mobile.module.css'),
   read('app/owner-app/owner-app.module.css'),
   read('components/manager/maintenance-client.tsx'),
@@ -65,7 +65,7 @@ test('active maintenance schedule uses a compact next-due summary', () => {
 test('dealer scheduling uses the same focused mobile modal treatment', () => {
   assert.match(
     dealerMaintenanceModal,
-    /className=\{\`\$\{styles\.formModal\} \$\{styles\.maintenanceStepModal\}\`\}/,
+    /className=\{\`\$\{styles\.formModal\} \$\{styles\.maintenanceStepModal\} \$\{styles\.schedulingDialog\}\`\}/,
   );
   assert.match(dealerMaintenanceStyles, /Dealer scheduling: compact, thumb-friendly phone flow/);
   assert.match(dealerMaintenanceStyles, /\.maintenanceStepModal \.maintenanceChoiceCard/);

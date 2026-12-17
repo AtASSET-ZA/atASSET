@@ -93,9 +93,10 @@ test('phone entry separates a saved portrait preference from a one-visit dismiss
     read('components/SiteWorkspaceZoom.module.css'),
   ]);
   assert.match(host, /matchMedia\('\(any-pointer: coarse\)'\)/);
-  assert.match(host, /readPhoneChoice\('localStorage', WEBSITE_LANDSCAPE_BYPASS_KEY\) === 'portrait'/);
-  assert.match(host, /savePhoneChoice\('sessionStorage', WEBSITE_LANDSCAPE_BYPASS_KEY, choice\)/);
-  assert.match(host, /if \(choice === 'portrait'\) savePhoneChoice\('localStorage', WEBSITE_LANDSCAPE_BYPASS_KEY, choice\)/);
+  assert.match(host, /shouldRemindRotation\(pathname, previous, last, Date.now\(\)\)/);
+  assert.match(host, /savePhoneChoice\('sessionStorage', WEBSITE_LANDSCAPE_BYPASS_KEY, stamp\)/);
+  assert.match(host, /if \(remember\) savePhoneChoice\('localStorage', WEBSITE_LANDSCAPE_BYPASS_KEY, stamp\)/);
+  assert.match(host, /data-floating-rotate/);
   assert.match(host, /observePhoneGeometry\(coarsePointer, syncLandscapeEntry\)/);
   assert.match(host, /canvas\?\.setAttribute\('inert', ''\)/);
   assert.match(host, /data-mobile-landscape-entry/);
@@ -108,7 +109,7 @@ test('phone entry separates a saved portrait preference from a one-visit dismiss
   assert.match(host, /onClick=\{rotateScreen\}/);
   assert.match(host, /finishEntry\('portrait'\)\}>\s*Stay in portrait/);
   assert.doesNotMatch(host, /Continue in portrait/);
-  assert.match(host, /orientation\.lock\('landscape'\)/);
+  assert.match(host, /orientation\.lock\(target\)/);
   assert.match(css, /\.landscapeGate\s*\{[\s\S]*position:\s*fixed;[\s\S]*inset:\s*0;/);
   assert.match(css, /prefers-reduced-motion:[\s]*reduce[\s\S]*\.landscapePhone/);
 });

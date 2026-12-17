@@ -91,3 +91,18 @@ export function observePhoneGeometry(query: MediaQueryList, sync: () => void): (
     stopMedia();
   };
 }
+
+const wideSections = new Set([
+  'asset-register', 'asset-registers', 'my-invoices', 'dealer-costs', 'fuel',
+  'maintenance', 'tracking', 'leads', 'shared-enquiries', 'asset-share',
+]);
+
+export const ROTATION_COOLDOWN_MS = 10 * 60 * 1000;
+
+/** Only consider reminders on arrival or when entering a different workspace. */
+export function shouldRemindRotation(path: string, previous: string | null, lastChoice: number, now: number) {
+  const section = path.split('/')[1];
+  const elapsed = now - lastChoice;
+  if (lastChoice > 0 && elapsed >= 0 && elapsed < ROTATION_COOLDOWN_MS) return false;
+  return previous === null || (section !== previous.split('/')[1] && wideSections.has(section));
+}

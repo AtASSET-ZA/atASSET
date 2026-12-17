@@ -53,7 +53,9 @@ Review screenshots: [Home at 1440](website-canvas-evidence/home-1440.png), [Home
 
 Auto fits the same website layout in portrait and landscape. The percentage button restores Auto after a manual adjustment.
 
-The pulsing `Click here` button requests fullscreen and a temporary landscape lock where supported. Entering landscape, including arriving in landscape, completes the prompt for that tab session. Turning the phone freely and reloading the page keep that choice. Closing with × also skips the guide for that visit. Only `Stay in portrait` saves a lasting preference in this browser on this device. When storage is unavailable, the current page still remembers the choice.
+In portrait, the rotation prompt appears on arrival and on entering a different wide section such as Asset Register, Cost Ledger, Maintenance or Shared Assets. A choice or dismissal pauses reminders for ten minutes in this tab. `Stay in portrait` also saves the cooldown on this device. Older permanent preferences expire on upgrade. The timer never opens a prompt by itself. Editing, visible modals and rotation on the same page do not trigger reminders.
+
+The pulsing `Click here` button requests a temporary landscape lock. The bottom-right shortcut requests either orientation in fullscreen and keeps the selection until another choice or fullscreen exit. If unavailable, a short cue suggests turning the device. The shortcut shrinks to an icon beside Fit to screen and hides during typing, the guide and page-size controls.
 
 The guide plays once on the first landscape entry or portrait selection. It fits the current orientation, uses larger artwork in portrait, and disappears on the first interaction or after 4.8 seconds. Gestures pass through to the page. Reduced motion keeps the illustrations static. Use **Page size → Replay zoom guide** to see it again. To test first use, start with both site storage areas empty.
 

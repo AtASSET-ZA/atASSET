@@ -6,7 +6,7 @@ import ts from 'typescript';
 const require = createRequire(import.meta.url);
 function load(path, dependencies = {}) {
  const source = readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
- const output = ts.transpile(source, { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 });
+ const output = ts.transpile(source, { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 });
  const module = { exports: {} };
  new Function('require','module','exports', output)(name => dependencies[name] ?? require(name),module,module.exports);
  return module.exports;
@@ -124,4 +124,28 @@ test('the recurring cost hint shows the last covered day including leap days', (
   assert.equal(tracking.budgetThroughDate('2027-01-01'),'31 Dec 2026');
   assert.equal(tracking.budgetThroughDate('2028-03-01'),'29 Feb 2028');
   assert.equal(tracking.budgetThroughDate('2026-03-01'),'28 Feb 2026');
+});
+
+test('folded budgets keep usage visible and reserve the four figures for details', () => {
+ const { renderToStaticMarkup } = require('react-dom/server');
+ const { BudgetSummary } = load('app/budgets/BudgetCostDetails.tsx', {
+  '../../lib/budget-tracking': tracking,
+  '../../components/DesktopWorkspace': {},
+  '../../components/RecurringCostsSwitch': {},
+  './BudgetAssetSpending': {},
+  './BudgetRecurringCosts': {},
+  './page.module.css': { default: {} },
+ });
+ const render = folded => renderToStaticMarkup(require('react').createElement(BudgetSummary, { budget: base, folded }));
+ const compact = render(true);
+ const expanded = render(false);
+ assert.doesNotMatch(compact, /<dl|Warning at/);
+ assert.match(compact, /Within budget · R 1 000 budget/);
+ assert.equal(expanded.match(/<dd>/g)?.length, 4);
+ assert.match(expanded, /Warning at 80% · R 800/);
+ for (const html of [compact, expanded]) {
+  assert.equal(html.match(/role="progressbar"/g)?.length, 1);
+  assert.match(html, /aria-valuenow="50"/);
+  assert.match(html, /50% used/);
+ }
 });

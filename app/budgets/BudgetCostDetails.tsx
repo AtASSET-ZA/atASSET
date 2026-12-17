@@ -11,18 +11,34 @@ import BudgetAssetSpending from './BudgetAssetSpending';
 import BudgetRecurringCosts from './BudgetRecurringCosts';
 import styles from './page.module.css';
 
-export function BudgetSummary({ budget }: { budget: TrackedBudget }) {
+export function BudgetSummary({ budget, folded = false }: { budget: TrackedBudget; folded?: boolean }) {
+  const { limit, warning } = budgetWarningPreview(budget.amount, budget.warningPercent);
+  const percent = Math.min(100, Math.max(0, budget.percentUsed));
+  const used = budgetUsageLabel(budget.percentUsed);
+  const status = budgetStatusLabel(budget);
+  const track = (
+    <div className={styles.track} role="progressbar" aria-label={`${budget.assetTitle} budget used`}
+      aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}
+      aria-valuetext={budget.overBy > 0 ? `${used}, ${money(budget.overBy)} over budget` : used}>
+      <span style={{ width: `${percent}%` }} />
+      <i style={{ left: `${budget.warningPercent}%` }} aria-hidden="true" />
+    </div>
+  );
+  if (folded) return <>
+    {track}
+    <div className={styles.progressLabels}>
+      <span>{status} · {limit} budget</span>
+      <strong>{used}</strong>
+    </div>
+  </>;
+
   const included = budget.includeRecurringCosts !== false;
   const reserved = included ? budget.expected ?? 0 : 0;
   const available = availableBudget(budget, included);
-  const { limit, warning } = budgetWarningPreview(budget.amount, budget.warningPercent);
   const spent = money(budget.spent);
   const reserve = money(reserved);
   const balance = money(Math.abs(available));
   const wideAmounts = [limit, spent, reserve, balance].some(label => label.length > 14);
-  const percent = Math.min(100, Math.max(0, budget.percentUsed));
-  const used = budgetUsageLabel(budget.percentUsed);
-  const status = budgetStatusLabel(budget);
   return <>
     <dl className={styles.metrics} data-wide-amounts={wideAmounts || undefined}>
       <div><dt>{budget.period === 'monthly' ? 'Monthly budget' : 'Annual budget'}</dt><dd>{limit}</dd></div>
@@ -33,12 +49,7 @@ export function BudgetSummary({ budget }: { budget: TrackedBudget }) {
         <dd>{balance}</dd>
       </div>
     </dl>
-    <div className={styles.track} role="progressbar" aria-label={`${budget.assetTitle} budget used`}
-      aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}
-      aria-valuetext={budget.overBy > 0 ? `${used}, ${money(budget.overBy)} over budget` : used}>
-      <span style={{ width: `${percent}%` }} />
-      <i style={{ left: `${budget.warningPercent}%` }} aria-hidden="true" />
-    </div>
+    {track}
     <div className={styles.progressLabels}>
       <span>{used} · <strong>{status}</strong></span>
       <span>Warning at {budget.warningPercent}% · {warning}</span>

@@ -36,7 +36,8 @@ const categories = [
   ['Asset information','Location, files and usage',1],
 ] as const;
 
-export function AudiencePicker({ mode, onSelect, onClose, onInformation }: {
+export function AudiencePicker({ mode, onSelect, onClose, onInformation, shared }: {
+  shared?: ReadonlySet<Audience>;
   onInformation:()=>void;
   mode: 'summary' | 'download';
   onSelect: (audience: Audience) => void;
@@ -49,6 +50,13 @@ export function AudiencePicker({ mode, onSelect, onClose, onInformation }: {
     closeLabel="Close audience selection" onClose={onClose}
     options={mode==='summary' ? categories.map(([title,description,index])=>{
       const option=reportAudiences[index];
+      if(shared) {
+        // Shared registers have a title-only asset list and five specialist audiences.
+        const disabled=index!==0 && !shared.has(option.id);
+        return {...option,disabled,title:index===1?audienceDisplayLabel(option.id):title,
+          description:disabled?'Not shared':index===0?'Shared asset list':index===1?option.description:description,
+          onSelect:()=>{if(!disabled)onSelect(option.id);}};
+      }
       return {...option,id:title,title,description,onSelect:index===1?onInformation:()=>onSelect(option.id)};
     }) : reportAudiences.map(option => ({ ...option, title: audienceDisplayLabel(option.id), onSelect: () => onSelect(option.id) }))} />;
 }
@@ -149,12 +157,30 @@ export default function RegisterAudienceReport({ids,audience,mode,onClose,onBack
     : scopedIds.length+' '+(scopedIds.length===1 ? 'asset' : 'assets');
   const additional=archiveKey ? scopedIds.length-new Set(ids).size : 0;
   const subtitle=mode==='summary' && additional>0
-    ? count+' including '+additional+(additional===1?' additional disposal':' additional disposals') : count;
+    ? (scopedIds.length-additional)+(scopedIds.length-additional===1?' asset':' assets')+' in the register · '+additional+
+      (additional===1?' disposal':' disposals')+' this period' : count;
+  const summary=presentation && report ? statusSummary(audience,report.summary) : null;
+  const premiums=summary?.totals.filter(total=>total.label.endsWith('premiums per month')) ?? [];
+  const overlap=premiums.length>1 && (premiums.some(t=>t.label.startsWith('Group'))
+    ? 'Premiums can overlap. Each level is shown separately.'
+    : 'Asset premiums may already be included in policy premiums.');
+  const back=mode==='summary' && onBack;
+  const pdfDisabled=busy || editingYearEnd || !archiveReady || empty || !date || (mode==='summary' && !report);
   return <LeadActionDialog title={presentation ? presentation.title : audienceDisplayLabel(audience)+(mode==='summary'?' summary':' register download')}
     className={presentation ? statusStyles.frame : undefined}
-    assetTitle={subtitle} onClose={onClose} busy={busy}
-    footer={<>{mode==='summary' && onBack && <button type="button" className={styles.secondaryButton} disabled={busy} onClick={onBack}>Categories</button>}{canDownload && <><button type="button" disabled={busy || editingYearEnd || !archiveReady || empty || !date || (mode==='summary' && !report)} className={styles.primaryButton} onClick={()=>download('pdf')}>{busy && mode==='summary' ? 'Preparing PDF…' : mode==='summary'?'Download PDF':'PDF report'}</button>
-      {mode==='download' && <button type="button" className={styles.secondaryButton} disabled={busy || editingYearEnd || !archiveReady || empty || !date} onClick={()=>download('xlsx')}>Excel workbook</button>}</>}</>}>
+    assetTitle={subtitle} onClose={back || onClose} closeLabel={back?'Back to summary categories':undefined} busy={busy}
+    footer={mode==='summary' ? (canDownload || overlap ? <>
+      {overlap && <span className={statusStyles.footerNote}>{overlap}</span>}
+      {canDownload && <button type="button" disabled={pdfDisabled} className={styles.primaryButton} onClick={()=>download('pdf')}>
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <path d="M6 3h8l5 5v13H6zM14 3v5h5M9 13h7m-7 4h7"/>
+        </svg>
+        {busy?'Preparing PDF…':'Download PDF'}
+      </button>}
+    </> : undefined) : canDownload && <>
+      <button type="button" disabled={pdfDisabled} className={styles.primaryButton} onClick={()=>download('pdf')}>PDF report</button>
+      <button type="button" className={styles.secondaryButton} disabled={busy || editingYearEnd || !archiveReady || empty || !date} onClick={()=>download('xlsx')}>Excel workbook</button>
+    </>}>
     {scopePicker}
     {mode==='download' && audience==='Accountant' && <label>Reporting date<DateInput value={date} onValueChange={setDate} disabled={busy}/></label>}
     {mode==='download' && audience==='Accountant' && !shareToken && onSaveYearEnd && yearEndRegisters && <AccountantYearEnd
@@ -166,7 +192,7 @@ export default function RegisterAudienceReport({ids,audience,mode,onClose,onBack
     </nav>}
     {mode==='summary' && (empty ? <p role="status">No shared assets match this selection.</p> :
       !date ? <p role="status">Choose a reporting date to see the summary.</p> :
-      report ? presentation ? <PartnerSummary key={audience} {...statusSummary(audience,report.summary)} targets={targets} busy={busy}
+      report ? summary ? <PartnerSummary key={audience} variant={audience} {...summary} targets={targets} busy={busy}
         initialView={date===initialState?.date ? initialState : undefined}
         onJump={onJump && ((destination,view)=>{
           onStateChange?.({...view,date});

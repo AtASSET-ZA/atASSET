@@ -72,6 +72,9 @@ module.exports=async function verifyLicenceDealerSummaries(page,click) {
       await page.waitForSelector('input[aria-label="Search assets"]');
       assert.ok(await page.$('button[title="Tractor"]'));
       await page.click('[role="dialog"] [data-modal-close]');
+      await page.waitForSelector('[aria-label="Close audience selection"]');
+      assert.equal((await page.$$('[role="dialog"] button strong')).length,6);
+      await page.click('[aria-label="Close audience selection"]');
       await page.waitForSelector('[role="dialog"]',{hidden:true});
     }
   }

@@ -8,7 +8,7 @@ import flow from './ShareFlowLayout.module.css';
 import base from './ShareDestinationDialog.module.css';
 import styles from './InsideShareDialog.module.css';
 
-type Option = { id: string; tone?: string; title: string; description: string; icon: ReactNode; onSelect: () => void };
+type Option = { disabled?: boolean; id: string; tone?: string; title: string; description: string; icon: ReactNode; onSelect: () => void };
 
 export default function InsideShareDialog({
   titleId, title = 'Share inside atASSET', subtitle = 'Choose who to share with.', subject,
@@ -38,7 +38,7 @@ export default function InsideShareDialog({
         </header>
         <WholeRowGrid className={columns === 3 ? `${styles.grid} ${styles.destinationGrid}` : styles.grid}>
           {options.map(option => (
-            <button key={option.id} type="button" className={styles.card} data-tone={option.tone ?? option.id} onClick={option.onSelect} disabled={disabled}>
+            <button key={option.id} type="button" className={styles.card} data-tone={option.tone ?? option.id} onClick={option.onSelect} disabled={disabled || option.disabled}>
               <span className={styles.icon} aria-hidden="true">{option.icon}</span>
               <span className={styles.copy}><strong>{option.title}</strong><small>{option.description}</small></span>
             </button>

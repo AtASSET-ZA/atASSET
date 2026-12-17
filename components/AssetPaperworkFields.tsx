@@ -369,6 +369,7 @@ function PaperworkEditor(props: EditorProps) {
   const coverEditable=partner?.action==='agreementDetails' && record.allowedFields?.includes('financeType') && financeStatus==='Financed';
   const groupFinance = partner ? (coverEditable ? record.answers.financeType==='bulk_group' : record.answers.sharedFacility==='Yes') : draft?.financeType === 'bulk_group';
   const payments = record.repayments?.shared===groupFinance ? record.repayments : groupFinance ? facilityTerms?.repayments : undefined;
+  const sharedSchedule=partner?.action==='agreementTerms' && partner.field==='agreementPayments';
   const sharedTerms=partner && payments && partner.action==='agreementTerms' && !partner.field;
   const termMonths = partner ? record.answers.financeTermMonths || '' : groupFinance ? paymentEdits.term ?? payments?.plan.term ?? '' : draft?.financeTermMonths || '';
   const [balanceVat,setBalanceVat]=useState<AssetVatBasis>('Including VAT');
@@ -498,7 +499,7 @@ function PaperworkEditor(props: EditorProps) {
             const chooseMembers=key==='listing' && value==='Under a group' && !next.groupAssetIds;
             void saveChoice(updates,schedule.state!=='partial' && !chooseMembers);
           }
-          if (board || financeSections || section !== 'finance' || !field.options || partner?.action==='confirmStatus') return;
+          if (board || financeSections || sharedSchedule || section !== 'finance' || !field.options || partner?.action==='confirmStatus') return;
           // Security choices save independently of an in-flight asset status edit.
           void navigate(()=>{}, {[key]:value});
         }} /></Fragment>;
@@ -648,7 +649,7 @@ function PaperworkEditor(props: EditorProps) {
           </> : <AssetNetAmountField className={ui.field} label="Final balloon amount" explainBasis placeholder={completionHint}
             value={Number(balloon)>0 ? balloon : ''} onChange={amount=>{setEnteringBalloon(true);changeBalloon(amount,null);}}/>}
         </div>;
-        case 'agreementPayments': return payments && <AgreementPayments data={payments} edits={paymentEdits}
+        case 'agreementPayments': return payments && <AgreementPayments data={payments} edits={paymentEdits} showFirstDue={sharedSchedule}
           change={patch=>setPaymentEdits(current=>({...current,...patch}))}/>;
         case 'monthlyEstimate': return payments && payments.balanceAccess!=='hidden' && estimate && <TermsSummary data={payments} estimate={estimate}
           issue={incompleteBalloon ? balloonHint : ''} balloon={Number(balloon)>0 ? balloonSummary(estimate.plan) : ''}
@@ -665,7 +666,7 @@ function PaperworkEditor(props: EditorProps) {
     }
     function financeGroup(title: string, ...keys: string[]) {
       const allowed = keys.filter(key => !partner || key==='sharedCoverage' || (payments && ['agreementPayments','balloonChoice','balloonAmount','monthlyEstimate'].includes(key)) || financeApplies(key));
-      if (partner?.field && !allowed.includes(partner.field)) return;
+      if (partner?.field && !allowed.includes(partner.field) && !(sharedSchedule && title==='Repayment schedule')) return;
       const fields = allowed.flatMap(key => {
         const node = control(key);
         return node ? [{key, node}] : [];
@@ -697,6 +698,10 @@ function PaperworkEditor(props: EditorProps) {
         ...(partner && !sharedTerms ? ['financeBalloonPaymentExVat'] : []),...(ownerTerms ? ['balloonChoice','balloonAmount'] : []),...(sharedTerms || board && ownerContext && openTopic==='Agreement terms' ? ['monthlyEstimate'] : []));
       const instalment = ownerPaperwork && record.answers.paymentFrequency!=='Monthly' && (record.answers.paymentFrequency || !values?.financeMonthlyPaymentExVat)
         ? 'scheduledInstalment' : 'financeMonthlyPaymentExVat';
+      if (sharedSchedule && active && !groupFinance && granted.includes('paymentFrequency') && !payments?.plan.revolving) {
+        // Original links can edit the paper fields without access to a schedule.
+        financeGroup('Repayment schedule',...(payments ? ['agreementPayments'] : ['paymentFrequency','paymentFrequencyOther',instalment]));
+      }
       if (partner && (!granted.includes('paymentFrequency') || partner.field==='nextPayment')) financeGroup('Agreement terms','nextPayment');
       if (!partner && !(board && ownerContext)) financeGroup('Repayments',...(board ? balanceKeys : []),'paymentFrequency','paymentFrequencyOther',instalment,'nextPayment','financeBalloonPaymentExVat');
     }
@@ -1016,7 +1021,7 @@ function PaperworkEditor(props: EditorProps) {
   const editorTitle = atOverview || !hasBoard ? PAPERWORK_LABELS[section]+' paperwork' : openTopic==='Depreciation terms' ? groups[0]?.title || openTopic : openTopic;
   const singleGroup = groups.length===1 ? groups[0] : undefined;
   const taskTopic = openTopic || singleGroup?.sharedFinanceTopic || singleGroup?.accountingTopic || singleGroup?.licenceTopic || singleGroup?.insuranceTopic;
-  const taskTitle = (taskTopic && taskQuestions[taskTopic]) || (!openTopic && singleGroup ? singleGroup.title : editorTitle);
+  const taskTitle = partner?.field==='nextPayment' ? 'Next payment due' : (taskTopic && taskQuestions[taskTopic]) || (!openTopic && singleGroup ? singleGroup.title : editorTitle);
   const facilitySize = board?.facility?.members ?? 0;
   let taskHint: string | undefined;
   if (partner && record.saved.sharedFacility==='Yes' && !financeUnavailable && ['agreementDetails','agreementTerms'].includes(partner.action)) {
@@ -1263,7 +1268,7 @@ function PaperworkEditor(props: EditorProps) {
       if (form?.saveSharedDraft) return form.saveSharedDraft();
       if (hasBoard) returnToOverview();
       else if (!ownerContext?.assetSavePending) finish();
-    },books,false,openTopic);
+    },books,false,sharedSchedule && paymentDirty ? 'Agreement details' : openTopic);
   }
   const reviewMessages = <>
     {identityCheck && (atOverview || openTopic==='Licence details') && <p role="status" className={ui.reviewMessage}>Another asset has the same {identityCheck}. Check the licence disc.</p>}

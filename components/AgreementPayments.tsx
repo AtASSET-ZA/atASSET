@@ -25,7 +25,7 @@ const frequencyOptions = [
   {value:'Other',label:'Other',description:'Enter your own dates'},
 ];
 
-export function AgreementPayments({data,edits,change,initialBasis='Including VAT'}:{data:RepaymentData;edits:PaymentEdits;initialBasis?:AssetVatBasis;change:(patch:PaymentEdits)=>void}) {
+export function AgreementPayments({data,edits,change,initialBasis='Including VAT',showFirstDue=false}:{data:RepaymentData;showFirstDue?:boolean;edits:PaymentEdits;initialBasis?:AssetVatBasis;change:(patch:PaymentEdits)=>void}) {
   const {plan,automatic,proposal}=resolvePayments(data,edits);
   const [basis,setBasis]=useState<AssetVatBasis>(initialBasis);
   function updateRow(index:number,patch:Partial<DatedPayment>) {
@@ -44,11 +44,14 @@ export function AgreementPayments({data,edits,change,initialBasis='Including VAT
           <button type="button" className={ui.textAction} onClick={()=>change({dated:plan.dated.filter((_,n)=>i!==n)})}>Remove payment</button>
         </div>)}
         <button type="button" className={ui.textAction} onClick={()=>change({dated:[...plan.dated,{day:'',amount:''}]})}>Add dated payment</button>
-      </> : <div className={ui.fieldBox}>
+      </> : <>
+      {showFirstDue && <label className={`${ui.field} ${ui.fieldBox}`}><span>First payment date</span>
+        <DateInput aria-label="First payment date" min={plan.start} max={plan.end || agreementEndFromTerm(plan.start,plan.term)} required value={edits.due ?? plan.due} onValueChange={due=>change({due})}/></label>}
+      <div className={ui.fieldBox}>
         <AssetNetAmountField className={ui.field} inlineVat explainBasis label={frequencyLabel(plan.frequency)+' instalment'} value={plan.instalment}
           basis={basis} onBasisChange={setBasis} onChange={instalment=>change({instalment})}/>
         {!automatic && proposal && <button type="button" className={ui.textAction} onClick={()=>change({instalment:''})}>Use estimate</button>}
-      </div>}
+      </div></>}
   </div>;
 }
 

@@ -15,7 +15,7 @@ const computed: Partial<Record<Audience,Record<string,string[]>>> = {
   },
   Financier: {
     identity: ['Registration'],
-    agreement: ['Status','Agreement','Finance type'],
+    agreement: ['Status','Agreement','Finance type','Balloon date'],
     collateral: ['Asset valuation excl. VAT','Replacement price excl. VAT','Valuation date','Insurance status','Licence status',
       'Insured for incl. VAT','Insured for excl. VAT','Insured for (no VAT)','Insured for (VAT basis to confirm)'],
     balance: ['Recorded settlement / expiry date','Facility balance'],

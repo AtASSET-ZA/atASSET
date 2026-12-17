@@ -333,3 +333,55 @@ test('dynamic cover terms require both grants and future report columns stay pri
   assert.deepEqual(project(['insured']),{Asset:'Tractor'});
   assert.deepEqual(project(['policy','insured']),{Asset:'Tractor','Cover terms · Fire':'First loss','Group limit · Fire':'9999'});
 });
+
+test('scoped schedules use one direct member and keep balance, terms and collateral separate',async()=>{
+  const {facilityId}=load('lib/summary-target.ts');
+  const ids=['tractor','trailer','pledge'];
+  const grouped={...asset,specsJson:{...asset.specsJson,financeType:'bulk_group'}};
+  const facility={id:'private-id',agreementStatus:'active',agreementName:'Other machine',
+    startDate:'2098-01-01',maturityDate:'2099-03-15',instalmentFrequency:'monthly',instalment:3478,
+    balloon:53000,balloonDate:'2099-02-09',settlementDate:'2099-02-12',outstandingBalance:97531,latestBalanceDate:'2099-01-07',
+    links:[{assetId:'other',assetTitle:'Other machine'},{assetId:'pledge',linkRole:'collateral_only'},
+      {assetId:'tractor',linkRole:'directly_financed'},{assetId:'trailer',linkRole:'directly_financed'}]};
+  let reads=0;
+  const {buildAudienceReport}=load('lib/register-audience-data.ts',{
+    './db':{getDb:()=>({query:async(sql,params)=>{
+      assert.equal(params[0],'owner');
+      if(sql.includes('asset_paperwork_revisions')) return {rows:ids.map(asset_id=>({asset_id,section:'finance',answers:{pledged:'Yes'}}))};
+      if(sql.includes('asset_finance_repayment_history')) {
+        reads++;
+        assert.deepEqual(params[1],[facility.id]);
+        return {rows:[{facility_id:facility.id,details:{confirmedDue:'2098-02-28'}}]};
+      }
+      return {rows:[]};
+    }})},
+    './asset-register-db':{getAssetRegisterItemsByRefs:async refs=>refs.map(({assetId})=>({...grouped,id:assetId,title:assetId}))},
+    './accounting-collaboration':{listFinanceAgreements:async()=>[facility]},
+  });
+  const report=(ids,view,override={})=>buildAudienceReport('owner',ids,'Financier',date,
+    {token:'token',...selectedAssetLinkGrant('Financier','view-only',{view,update:[]}),...override});
+  const balance=await report(ids,['balance']);
+  assert.equal(balance.rows[0]['Settlement quote expiry'],'2099-02-12');
+  assert.equal(balance.rows[0]['Facility balance date · Shared facility 1'],'2099-01-07');
+  assert.doesNotMatch(JSON.stringify(balance),/Other machine|53000|3478|2099-03-15|Next payment due/);
+  const collateral=await report(['pledge'],['agreement','security','balance']);
+  assert.doesNotMatch(JSON.stringify(collateral),/Other machine|53000|3478|2099-03-15|Next payment due|2099-02-12/);
+  assert.equal(reads,0);
+  const terms=await report(ids,['agreement']);
+  assert.equal(reads,1);
+  assert.doesNotMatch(JSON.stringify(terms),/97531|2099-02-12|2099-01-07|private-id/);
+  assert.deepEqual(terms.rows.map(facilityId),['private-id','private-id',undefined]);
+  assert.deepEqual(terms.rows.map(r=>r['Monthly instalment excl. VAT']),[3478,undefined,undefined]);
+  assert.equal(terms.rows[0]['Balloon date'],'2099-02-09');
+  assert.equal(terms.rows[0]['Next payment due'],'2099-01-28');
+  const filtered=await report(['trailer'],['agreement','balance']);
+  assert.equal(filtered.rows[0]['Next payment due'],'2099-01-28');
+  assert.equal(filtered.rows[0]['Facility · Shared facility 1'],97531);
+  assert.doesNotMatch(JSON.stringify(filtered),/Other machine/);
+  facility.outstandingBalance=null;
+  const missing=await report(ids,['balance']);
+  assert.deepEqual(missing.rows.map(r=>r['Facility balance']),['Not available',undefined,undefined]);
+  assert.equal(missing.summary.filter(r=>r.Action==='Confirm facility balance').length,1);
+  const legacy=await report(ids,['agreement','balance'],{permissionSelection:undefined});
+  assert.doesNotMatch(JSON.stringify(legacy),/53000|3478|2099-03-15|2099-02-12/);
+});

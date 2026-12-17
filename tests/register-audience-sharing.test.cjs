@@ -804,7 +804,7 @@ test('finance summary and its exports distinguish recorded, missing and facility
   const date='2026-12-01';
   const rows=[
     {Asset:'A',Status:'Financed','Outstanding balance excl. VAT':0,'Settlement quote expiry':'2026-11-30'},
-    {Asset:'B',Status:'Financed','Outstanding balance excl. VAT':'12500.50','Balance as at':'2026-11-30','Agreement end date':'2027-03-01'},
+    {Asset:'B',Status:'Financed','Outstanding balance excl. VAT':'12500.50','Balance as at':'2026-11-30','Agreement end date':'2027-01-30'},
     {Asset:'C',Status:'Financed','Finance type':'Shared facility','Outstanding balance excl. VAT':'Shared facility'},
     {Asset:'D',Status:'Financed','Outstanding balance excl. VAT':'Not available'},
     {Asset:'E',Status:'Paid off','Outstanding balance excl. VAT':999999},
@@ -815,7 +815,7 @@ test('finance summary and its exports distinguish recorded, missing and facility
   assert.match(summary.find(r=>r.Metric==='Recorded individual balances excl. VAT').Result.replace(/\s/g,''),/12[,.]?500[.,]50/);
   assert.equal(summary.filter(r=>String(r.Metric).startsWith('Facility · Fleet')).length,1);
   assert.equal(summary.find(r=>r.Asset==='D' && r.Section==='Asset list')['Balance excl. VAT'],'Not available');
-  assert.ok(!summary.some(r=>r.Asset==='D' && r.Action));
+  assert.ok(summary.some(r=>r.Asset==='D' && r.Action==='Confirm outstanding balance'));
   assert.ok(summary.some(r=>r.Asset==='A' && r.Action==='Settlement quote expired'));
   assert.ok(summary.some(r=>r.Asset==='B' && r.Action==='Agreement end approaching'));
   assert.ok(!summary.some(r=>r.Section==='Items to review' && ['C','E'].includes(r.Asset)));

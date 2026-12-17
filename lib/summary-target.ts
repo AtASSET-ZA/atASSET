@@ -11,3 +11,12 @@ export function targetRow(row:ReportRow, destination?:SummaryTarget) {
 export function rowTarget(row:ReportRow) {
   return (row as ReportRow & {[target]?:SummaryTarget})[target];
 }
+
+// A direct facility can span several links. Never use a display name as its key.
+const facility=Symbol.for('atasset.summaryFacility');
+export function markFacility(row:ReportRow,id:string) {
+  Object.defineProperty(row,facility,{value:id});
+}
+export function facilityId(row:ReportRow) {
+  return (row as ReportRow & {[facility]?:string})[facility];
+}

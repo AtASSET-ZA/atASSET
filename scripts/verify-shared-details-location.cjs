@@ -34,6 +34,9 @@ export default function Page(){const [action,setAction]=useState('');return <><b
   <button onClick={()=>setAction('finance-menu')}>Manage finance</button>
   <button onClick={()=>setAction('due')}>Next payment due</button>
   <button onClick={()=>setAction('linked')}>Linked agreement</button>
+  <button onClick={()=>setAction('schedule')}>Payment frequency</button>
+  {action==='schedule' && <RoleAssetActions audience="Financier" id="payments" title="Sample tractor" token="example" financeVatIncluded actions={['agreementTerms']}
+    direct={{action:'agreementTerms',paperworkKey:'agreementPayments'}} onDirectClose={()=>setAction('')}/>}
   {(action==='due' || action==='linked') && <PartnerFinance section="finance" asset={{id:'payments',title:'Sample tractor'}}
     share={{token:'example',action:action==='due'?'agreementTerms':'agreementDetails',field:action==='due'?'nextPayment':'financeReferenceNumber'}}
     onSaved={()=>setAction('')} onClose={()=>setAction('')}/>}
@@ -58,7 +61,7 @@ export default function Page(){const [action,setAction]=useState('');return <><b
  const balanceAnswers={financeStatus:'Financed',sharedFacility:'No',pledged:'Yes'};
  let balanceVersion=0;
  let sharedSchedule=false,group=false;
- const paymentWrites=[];
+ const paymentWrites=[],scheduleWrites=[];
  const policy={insuranceStatus:'Unknown'},policyWrites=[],policyRequests=[];
  let failPledgeOnce=true;
  page.on('request',r=>{const u=new URL(r.url());if(!u.pathname.startsWith('/api/'))return r.continue();
@@ -86,12 +89,16 @@ export default function Page(){const [action,setAction]=useState('');return <><b
      'cover','agriculturalMotorLevel','scheduledAmount','assetGroupAmount','vatBasis'] : policy.insuranceStatus==='Insured' ? ['insuranceStatus','insuranceInsurerName'] : ['insuranceStatus'];
    return r.respond({contentType:'application/json',body:JSON.stringify({version:String(policyWrites.length),answers:{...policy},allowedFields})});
  }
+ if(u.pathname.endsWith('/assets/payments/repayments')){
+   if(r.method()==='PUT') scheduleWrites.push(JSON.parse(r.postData()));
+   return r.respond({contentType:'application/json',body:'{"saved":true}'});
+ }
  if(u.pathname.endsWith('/assets/payments/role-paperwork')){
    const terms=u.searchParams.get('action')==='agreementTerms';
    const allowedFields=terms ? ['nextPayment','paymentFrequency','agreementStart','agreementEnd'] : ['financierName','financeReferenceNumber','financeType'];
    const answers={financeStatus:'Financed',sharedFacility:group?'Yes':'No',...(group ? {financeType:'bulk_group'} : {nextPayment:'2026-01-01',paymentFrequency:'Monthly'})};
    const repayments=sharedSchedule && !group ? {
-     currentDue:'2027-02-01',shared:false,firstDueConfirmed:true,balanceAccess:'hidden',statement:{amount:'',day:''},
+     version:'payments-v1',currentDue:'2027-02-01',shared:false,firstDueConfirmed:true,balanceAccess:'hidden',statement:{amount:'',day:''},
      plan:{revolving:false,frequency:'Monthly',due:'2026-01-01',instalment:'1000',original:'60000',rate:'0',term:'60',start:'2025-12-01',end:'2030-12-01',dated:[],balloon:'',balloonDate:'',description:''}
    } : undefined;
    if(r.method()==='PUT'){
@@ -281,6 +288,16 @@ export default function Page(){const [action,setAction]=useState('');return <><b
    assert.deepEqual(paymentWrites.at(-1).answers,{nextPayment:'2027-02-15'});
    assert.deepEqual(paymentWrites.at(-1).expected,{nextPayment:'2026-01-01'});
  }
+ await click('Payment frequency');
+ const firstDate='input[aria-label="First payment date"]';
+ await page.waitForSelector(firstDate,{visible:true});
+ assert.equal(await page.$eval(firstDate,input=>input.value),'01/01/2026');
+ assert.equal(await page.$('[data-statement-editor]'),null);
+ await page.click(firstDate,{clickCount:3});
+ await page.keyboard.press('Backspace');
+ await page.type(firstDate,'18/01/2026');
+ await saveSection();
+ assert.deepEqual(scheduleWrites,[{version:'payments-v1',action:{kind:'editSchedule',edits:{due:'2026-01-18'}}}]);
  group=true;
  await click('Next payment due');
  await page.waitForFunction(()=>document.body.innerText.includes('This detail is no longer available to edit.'));
@@ -290,7 +307,7 @@ export default function Page(){const [action,setAction]=useState('');return <><b
  await page.waitForFunction(()=>document.body.innerText.includes('apply to all linked assets'));
  await click('Exit');
  assert.equal(paymentWrites.length,2);
- console.log('PASS finance due-date shortcut, stale details and linked agreement warning');
+ console.log('PASS finance schedule and due-date shortcuts, stale details and linked agreement warning');
  await click('Partner balance');
  const statement='[role=dialog]:has([aria-label="Close statement balance"])';
  const balanceField=statement+' input[inputmode="decimal"]';

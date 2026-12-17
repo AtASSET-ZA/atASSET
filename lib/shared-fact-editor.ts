@@ -43,7 +43,7 @@ export function sharedFactEditor(audience:Audience, label:string, actions:string
   const key = reportKeys[audience]?.[label] ?? (section==='insurance' && label.startsWith('Cover terms · ') ? 'coverTerms' : fields.find(f=>f.label===label || f.reportKey===label)?.key);
   if (!key || !allowedPaperworkField(selection,section,key)) return;
   if (section==='finance' && ['paymentFrequency','paymentFrequencyOther','financeMonthlyPaymentExVat','scheduledInstalment','nextPayment'].includes(key)) {
-    if (key==='nextPayment' && actions.includes('agreementTerms')) return {action:'agreementTerms',paperworkKey:key};
+    if (actions.includes('agreementTerms')) return {action:'agreementTerms',paperworkKey:key==='nextPayment' ? key : 'agreementPayments'};
     return actions.includes('repayments') ? {action:'repayments'} : undefined;
   }
   const action = key && actions.find(a=>actionFields(section,a).includes(key));

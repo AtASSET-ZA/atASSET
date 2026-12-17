@@ -155,15 +155,64 @@ test('owner register and financier share use the report date for the next instal
   }
 });
 
-test('the next payment shortcut requires agreement updates on both scoped and original links', () => {
+test('the next payment and schedule shortcuts require agreement updates on both scoped and original links', () => {
   const {sharedFactEditor}=load('lib/shared-fact-editor.ts');
   const {assetLinkGrant,selectedAssetLinkGrant}=load('lib/asset-link-access.ts');
-  const editor=({roleActions,permissionSelection})=>sharedFactEditor('Financier','Next payment due',roleActions,start,permissionSelection);
+  const editor=({roleActions,permissionSelection},label='Next payment due')=>sharedFactEditor('Financier',label,roleActions,start,permissionSelection);
   for(const link of [assetLinkGrant('Financier','allow-updating'),
     selectedAssetLinkGrant('Financier','allow-updating',{view:['agreement'],update:['agreement']})]) {
     assert.deepEqual(editor(link),{action:'agreementTerms',paperworkKey:'nextPayment'});
+    for(const field of ['Payment frequency','Payment schedule','Monthly instalment excl. VAT','Instalment excl. VAT'])
+      assert.deepEqual(editor(link,field),{action:'agreementTerms',paperworkKey:'agreementPayments'});
   }
   for(const link of [assetLinkGrant('Financier','view-only'),
     selectedAssetLinkGrant('Financier','allow-updating',{view:['agreement','balance'],update:['balance']}),
-    {roleActions:['agreementTerms'],permissionSelection:{view:['agreement'],update:[]}}]) assert.equal(editor(link),undefined);
+    {roleActions:['agreementTerms'],permissionSelection:{view:['agreement'],update:[]}}]) {
+    assert.equal(editor(link),undefined);
+    assert.equal(editor(link,'Payment frequency'),undefined);
+  }
+});
+
+test('totals keep estimates separate and count each facility, payment and balloon once across links',()=>{
+  const load=require('./helpers/load-ts.cjs');
+  const {financeSummaryRows}=load('lib/finance-summary.ts');
+  const {markFacility,rowTarget}=load('lib/summary-target.ts');
+  const date='2026-12-31';
+  const loan={Asset:'Tractor',Status:'Financed','Outstanding balance excl. VAT':100000,'Balance as at':'2026-12-30',
+    'Estimated balance excl. VAT':85000,'Estimate as at':date,'Monthly instalment excl. VAT':1500,'Next payment due':'2027-01-30',
+    'Pledged as security?':'Yes','Recorded settlement / expiry date':'2027-02-01'};
+  const fleet={Asset:'Truck',Status:'Financed','Finance type':'Shared facility','Agreement end date':'2027-03-01',
+    'Balloon excl. VAT':30000,'Next payment due':'2027-01-30','Monthly instalment excl. VAT':2000};
+  const facility={id:'private-id',name:'Fleet',balance:200000,date};
+  const members=[{Asset:'Other','Outstanding balance excl. VAT':'Shared facility'},fleet,{...fleet}];
+  members.forEach(r=>markFacility(r,facility.id));
+  const scope=(...view)=>({selection:{view,update:[]},showIndividualFigures:true});
+  const result=financeSummaryRows([loan,...members],date,[facility,facility],true,undefined,
+    [scope('agreement','security','balance'),scope('balance'),scope('agreement'),scope('agreement')]);
+  const value=key=>result.find(row=>row.Metric===key)?.Result;
+  const amount=key=>Number(String(value(key)).replace(/[^0-9]/g,''))/100;
+  assert.equal(value('Shared facilities'),1);
+  assert.equal(amount('Total recorded debt excl. VAT'),300000);
+  assert.equal(amount('Monthly instalments excl. VAT'),3500);
+  assert.equal(amount('Estimated balances excl. VAT (separate)'),85000);
+  assert.equal(value('Agreements ending within 60 days'),1);
+  assert.equal(value('Payments due within 30 days'),2);
+  assert.equal(value('Balloon payments within 60 days'),1);
+  assert.equal(value('Assets pledged as security'),1);
+  assert.equal(value('Settlements or expiries within 60 days'),1);
+  assert.equal(result.find(r=>r.Section==='Asset list' && r.Asset==='Tractor')['Statement date'],'30 Dec 2026');
+  assert.equal(rowTarget(result.find(r=>r.Action==='Agreement end approaching')).index,2);
+  assert.doesNotMatch(JSON.stringify(result),/private-id/);
+});
+test('finance follow-ups respect hidden figures, zeroes, dated statements and calendar boundaries',()=>{
+  const {financeSummaryRows}=require('./helpers/load-ts.cjs')('lib/finance-summary.ts');
+  const amounts={Asset:'Test',Status:'Financed','Outstanding balance excl. VAT':0,'Balance as at':'2026-11-01',
+    'Agreement end date':'2027-03-02','Next payment due':'2027-01-31'};
+  const asOf='2026-12-31';
+  const reviews=(row,enabled=true)=>financeSummaryRows([row],asOf,[],enabled).filter(r=>r.Action).map(r=>r.Action);
+  assert.deepEqual(reviews(amounts),[]);
+  assert.deepEqual(reviews({...amounts,'Balance as at':'2026-10-31'}),['Review earlier balance']);
+  assert.deepEqual(reviews({...amounts,'Outstanding balance excl. VAT':'Not available'}),['Confirm outstanding balance']);
+  assert.deepEqual(reviews({...amounts,'Balance as at':'Not available'}),['Add statement date']);
+  assert.deepEqual(reviews({...amounts,'Balance as at':'Not available'},false),[]);
 });

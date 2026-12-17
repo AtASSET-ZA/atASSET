@@ -1190,7 +1190,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  // The financier views use the owner layout and switch their headline and VAT together.
  await page.evaluate(()=>{
    const row={Asset:'Landini Super 110',Status:'Financed',Financier:'Farm Bank',Agreement:'Not available',Model:'Super 110',Year:2024,Registration:'CAW 001 001',
-     'Pledged as security?':'Yes','What does it secure?':'Overdraft','Finance type':'Asset-specific finance','Payment frequency':'Monthly','Acquisition method':'Bought outright','Interest rate %':11,'Term in months':48,'Monthly instalment excl. VAT':21745.7,
+     'Pledged as security?':'Yes','What does it secure?':'Overdraft','Finance type':'Asset-specific finance','Payment frequency':'Monthly','Next payment due':'2026-12-19','Acquisition method':'Bought outright','Interest rate %':11,'Term in months':48,'Monthly instalment excl. VAT':21745.7,
      'Insurance status':'Group cover','Licence status':'Expired','Insured for incl. VAT':575000,'Estimated balance excl. VAT':1000904.11,'Estimate as at':'2026-12-11',
      'Asset valuation excl. VAT':470000,'Replacement price excl. VAT':650000,'Valuation date':'2026-11-02T16:32:57.262Z',Make:'Landini','Serial / VIN':'SKB 17','Outstanding balance excl. VAT':285000,'Balance as at':'2026-11-30',
      'Settlement quote amount':280000,'Settlement quote expiry':'2026-12-15'};
@@ -1300,8 +1300,13 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  const expandedText=()=>page.$eval('[data-shared-register-card]',el=>el.innerText);
  assert.doesNotMatch(await expandedText(),/Valued on|Valuation date|2 Nov 2026|Current value/);
  assert.match(await expandedText(),/285.000[\s›‹]+Outstanding balance · Excl. VAT/);
- assert.match(await expandedText(),/As at 30 Nov 2026/);
- assert.match(await expandedText(),/As at 11 Dec 2026/);
+ assert.match(await expandedText(),/Statement · As at 30 Nov 2026/);
+ assert.match(await expandedText(),/Estimate · As at 11 Dec 2026/);
+ for(const label of ['Edit next payment due','Edit payment frequency']){
+   const selector=financePanel+' button[aria-label="'+label+'"]';
+   assert.ok(await page.$eval(selector,el=>el.offsetWidth>0 && !el.closest('details')),'Repayment shortcut is visible on the expanded card');
+ }
+ assert.match(await expandedText(),/19 Dec 2026/);
  const headingText=()=>page.$eval('[data-shared-register-card] header',el=>el.innerText);
  const headerBefore=await headingText();
  assert.equal(await page.$eval(view,el=>el.textContent),'Hide details');

@@ -8,7 +8,8 @@ import {accountantIdentityFacts} from './accountant-card';
 import {assetPhotoCategory} from './asset-display-details';
 import {coverTerms} from './insurance-cover-terms';
 import {liveFinanceAnswers} from './register-paperwork-live';
-import {individualBalanceEstimate,individualNextPayment} from './finance-repayments-db';
+import {markFacility} from './summary-target';
+import {facilityReportSchedule,individualBalanceEstimate,individualNextPayment} from './finance-repayments-db';
 import {financierCollateral} from './financier-collateral';
 import {sharesFinanceNote} from './financier-permissions';
 import {financialPeriod} from './register-financial-period';
@@ -22,7 +23,7 @@ import {dealerServiceFacts,attachUpcomingMaintenanceAlertsToAssets} from './asse
 import {attachOpenIssueNoteStatusToAssets} from './asset-issue-notes';
 import type {ExternalSharePermissions} from './external-share-permissions';
 import {eligibleShareDocuments} from './register-share-documents';
-import {listFinanceAgreements} from './accounting-collaboration';
+import {listFinanceAgreements,type FinanceAgreementRecord} from './accounting-collaboration';
 import { licenceSummaryRows } from './licence-summary';
 import { getDb } from './db';
 import { assetOwnership } from './shared-ownership';
@@ -188,8 +189,9 @@ export async function buildAudienceReport(owner:string,ids:string[],audience:Aud
   const financeRows = fullOwner ? rowsFor('Financier') : rows;
   if ((audience==='Financier' || fullOwner) && !historical) {
     const includeEstimates=audience==='Financier' && visible('agreement') && visible('balance') && (ownerCards || (scope && scope.includeFinanceFigures!==false));
+    const showBalloonDate=audience==='Financier' && (!scope || (selection && visible('agreement') && scope.includeFinanceFigures!==false));
     const individual=ids.filter((id,index)=>financeRows[index].Status==='Financed' && financeRows[index]['Finance type']!=='Shared facility'
-      && (includeEstimates || paperwork.finance.get(id)?.nextPayment));
+      && (includeEstimates || paperwork.finance.get(id)?.nextPayment || (showBalloonDate && Number(financeRows[index]['Balloon excl. VAT'])>0)));
     if (individual.length) {
       const schedules=await db.query(`SELECT DISTINCT ON (asset_id) asset_id,details FROM asset_finance_repayment_history
         WHERE owner_id=$1 AND asset_id=ANY($2::uuid[]) ORDER BY asset_id,id DESC`,[owner,individual]);
@@ -201,6 +203,8 @@ export async function buildAudienceReport(owner:string,ids:string[],audience:Aud
         const answers={...paperwork.finance.get(id),...liveFinanceAnswers(asset)};
         const schedule=byAsset.get(id) ?? {};
         if (answers.nextPayment) financeRows[index]['Next payment due']=individualNextPayment(answers,schedule,date) || 'Not available';
+        if (showBalloonDate && Number(financeRows[index]['Balloon excl. VAT'])>0 && reportDay(schedule.balloonDate)!==null)
+          financeRows[index]['Balloon date']=schedule.balloonDate;
         if (!includeEstimates) continue;
         const estimate=individualBalanceEstimate(answers,schedule,asset.specsJson.financeBalloonBasis,date);
         if ('amount' in estimate) {
@@ -350,7 +354,13 @@ export async function buildAudienceReport(owner:string,ids:string[],audience:Aud
   if (historical && includeGroupFigures && visible('balance')) {
     for (const row of financeRows) if ((audience==='Financier' || fullOwner) && row['Finance type']==='Shared facility') row['Facility balance']='Historical facility balance unavailable';
   }
-  if((audience==='Financier' || fullOwner) && includeGroupFigures && visible('balance') && !historical) {
+  const facilityIds=new Map<number,string>();
+  // Earlier group links only opted into a balance. Schedule disclosures need
+  // explicit grants and apply to directly financed assets, never collateral.
+  const reportFacilities=audience==='Financier' && !ownerCards && !scope?.includeCardDetails;
+  const showTerms=reportFacilities && (!scope || (selection && visible('agreement') && scope.includeFinanceFigures!==false));
+  if((audience==='Financier' || fullOwner) && includeGroupFigures && (visible('balance') || showTerms) && !historical) {
+    const scheduled=new Map<string,{facility:FinanceAgreementRecord;assetId:string}>();
     for(const facility of await listFinanceAgreements(owner)){
       if (facility.agreementStatus !== 'active') continue;
       const scoped=facility.links.filter(link=>{
@@ -360,9 +370,28 @@ export async function buildAudienceReport(owner:string,ids:string[],audience:Aud
         return link.linkRole === 'collateral_only' ? visible('security') && !ownerCards && row['Pledged as security?']==='Yes' :
           row.Status === 'Financed' && row['Finance type']!=='Asset-specific finance';
       });
-      if(!scoped.length || facility.outstandingBalance===null)continue;
-      const row=financeRows[index.get(scoped[0].assetId)!];
-      const name=visible('agreement') ? facility.agreementName : 'Shared facility '+(facilities.length+1);
+      if(!scoped.length)continue;
+      const direct=scoped.filter(link=>link.linkRole!=='collateral_only');
+      if (reportFacilities && direct.length) {
+        const id=direct[0].assetId;
+        const first=financeRows[index.get(id)!];
+        for (const link of direct) {
+          const i=index.get(link.assetId)!;
+          facilityIds.set(i,facility.id);
+          if (showTerms && facility.maturityDate) financeRows[i]['Agreement end date']=facility.maturityDate;
+        }
+        if (showTerms) scheduled.set(facility.id,{facility,assetId:id});
+        if (visible('balance')) {
+          if (facility.outstandingBalance===null) first['Facility balance']='Not available';
+          if ((!scope || selection) && scope?.includeFinanceFigures!==false && facility.settlementDate)
+            first['Settlement quote expiry']=facility.settlementDate;
+        }
+      }
+      if(!visible('balance') || facility.outstandingBalance===null) continue;
+      const row=financeRows[index.get(direct[0]?.assetId ?? scoped[0].assetId)!];
+      // Unnamed facilities may have been labelled with a different asset's title.
+      const hiddenTitle=scope && facility.links.some(link=>!index.has(link.assetId) && link.assetTitle===facility.agreementName);
+      const name=visible('agreement') && !hiddenTitle ? facility.agreementName : 'Shared facility '+(facilities.length+1);
       row['Facility · '+name]=facility.outstandingBalance;
       if (facility.latestBalanceDate) row['Facility balance date · '+name]=facility.latestBalanceDate;
       if (audience==='Financier') {
@@ -372,8 +401,26 @@ export async function buildAudienceReport(owner:string,ids:string[],audience:Aud
       }
       else additional.push({Section:'Finance',Metric:'Facility · '+facility.agreementName+' · '+(facility.latestBalanceDate ? paperworkDate(facility.latestBalanceDate) : 'Date not available'),Count:'R '+facility.outstandingBalance});
     }
+    if (scheduled.size) {
+      const details=await db.query(`SELECT DISTINCT ON (facility_id) facility_id,details FROM asset_finance_repayment_history
+        WHERE owner_id=$1 AND facility_id=ANY($2::uuid[]) ORDER BY facility_id,id DESC`,[owner,[...scheduled.keys()]]);
+      const schedules=new Map(details.rows.map(r=>[r.facility_id,r.details]));
+      for (const [key,{facility,assetId}] of scheduled) {
+        const row=financeRows[index.get(assetId)!];
+        const {frequency,due,end}=facilityReportSchedule(facility,schedules.get(key) ?? {},date,paperwork.finance.get(assetId) ?? {});
+        if (end) row['Agreement end date']=end;
+        if (frequency) row['Payment frequency']=frequency;
+        if (due) row['Next payment due']=due;
+        if (facility.instalment!=null) row[frequency==='Monthly' ? 'Monthly instalment excl. VAT' : 'Instalment excl. VAT']=facility.instalment;
+        if (facility.balloon!=null && facility.balloon>0) {
+          row['Balloon excl. VAT']=facility.balloon;
+          if (facility.balloonDate) row['Balloon date']=facility.balloonDate;
+        }
+      }
+    }
   }
   const permittedRows=selection ? projectSharedRows(rows,audience,section,selection) : rows;
+  for (const [i,id] of facilityIds) markFacility(permittedRows[i],id);
   // Only a count is needed. Keep claim text, private drafts and files out
   // of the report, including when a recipient can update recorded claims.
   if (audience==='Insurer' && scope && visible('claims') && !historical && !scope.includeCardDetails && ids.length) {

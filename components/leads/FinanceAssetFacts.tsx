@@ -39,6 +39,8 @@ export default function FinanceAssetFacts({facts,identity,showMakeModel=false,se
   onEdit?:(editor:FactEditor,trigger:HTMLButtonElement)=>void;
 }) {
   const values = Object.fromEntries(facts);
+  const directRepayments=values.Status==='Financed' && values['Finance type']!=='Shared facility';
+  const scheduleFields=['Payment frequency','Payment schedule','Monthly instalment excl. VAT','Instalment excl. VAT','Next payment due'];
   const identityLabels = new Map<string,AccountantIdentityFact>();
   for (const fact of identity ?? []) {
     const key = fact.icon==='year' ? 'Year' : fact.icon==='serial' ? 'Serial / VIN' : fact.label;
@@ -61,7 +63,7 @@ export default function FinanceAssetFacts({facts,identity,showMakeModel=false,se
   function fullWidthFact(key:string,label=key.replace(/ (incl|excl)\. VAT$/i,''),icon=fieldIcon(key),vatBasis?:string) {
     if (!Object.hasOwn(values,key)) return null;
     const value=savedDetail(values[key]);
-    const editor=editorFor?.(key,values[key]);
+    const editor=!directRepayments && scheduleFields.includes(key) ? undefined : editorFor?.(key,values[key]);
     const money=Object.hasOwn(amounts,key) ? financeCardMoney(amounts[key],key,included) : undefined;
     const vat=money?.basis ?? vatBasis ?? (/ excl\. VAT$/i.test(key) ? 'Excl. VAT' : / incl\. VAT$/i.test(key) ? 'Incl. VAT' : '');
     const dateKey=key===balance ? 'Balance as at' : key===estimated ? 'Estimate as at'
@@ -72,7 +74,7 @@ export default function FinanceAssetFacts({facts,identity,showMakeModel=false,se
       aria-label={editor && onEdit ? (value ? 'Edit ' : 'Add ')+label.toLowerCase() : undefined}
       onClick={editor && onEdit ? e=>onEdit(editor,e.currentTarget) : undefined}>
       <strong>{money?.value || value || 'To confirm'}{rate && value && !value.endsWith('%') && '%'}</strong>
-      {value && vat && <small>{vat}{asAt && ' · As at '+asAt}</small>}
+      {value && vat && <small>{vat}{asAt && <> · <b className={key===estimated ? styles.estimatedDate : styles.statementDate}>{key===estimated ? 'Estimate' : 'Statement'} · As at {asAt}</b></>}</small>}
     </AssetPriceRow>;
   }
   function status(label:string,mark:string,icon:string) {
@@ -94,6 +96,7 @@ export default function FinanceAssetFacts({facts,identity,showMakeModel=false,se
   const assetView=section==='asset';
   const facilityRows=facts.filter(([key])=>key==='Shared facility balance' || key.startsWith('Shared facility balance · '));
   const mainKeys=new Set([...identityKeys,'Owner','Asset valuation excl. VAT','Valuation date','Status','Financier','Agreement','Finance type',pledged,
+    ...(directRepayments ? ['Payment frequency','Next payment due'] : []),
     replacement,insuredAmount,'Insurance status','Licence status',balance,'Balance as at',estimated,'Estimate as at',...(isPledged ? purposeKeys : [])]);
   const other=facts.filter(([key])=>!mainKeys.has(key) && !/^(Shared facility balance|Facility statement date|Settlement quote)/.test(key)
     && !(isPledged && /^Secured facility \d+( · Description)?$/.test(key)));
@@ -119,6 +122,8 @@ export default function FinanceAssetFacts({facts,identity,showMakeModel=false,se
     {assetView ? <>{fullWidthFact(replacement,'Replacement price','replacement')}{insuredAmount && fullWidthFact(insuredAmount,'Insured for','insurance')}</> : <>
       {(!financeStatus || financeStatus==='Financed') && values['Finance type']!=='Shared facility' && fullWidthFact(balance,'Outstanding balance')}
       {fullWidthFact(estimated,'Estimated balance')}
+      {directRepayments && fullWidthFact('Next payment due')}
+      {directRepayments && fullWidthFact('Payment frequency')}
       {facilityRows.map(([key])=>fullWidthFact(key,key,'finance','Excl. VAT'))}
       {other.length>0 && <details className={styles.disclosure}>
         <DisclosureHeading label="See more finance details" icon="finance" pulse/>

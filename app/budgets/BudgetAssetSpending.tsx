@@ -69,13 +69,24 @@ function AssetEntries({ budget, assetId, onRefresh }: { budget: TrackedBudget; a
 }
 
 export default function BudgetAssetSpending({ budget, onRefresh }: { budget: TrackedBudget; onRefresh: Refresh }) {
+  const [interacted, setInteracted] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const desktop = useDesktopControls();
   const canView = desktop.can('viewBudgets') && desktop.can('viewCosts') && desktop.can('viewFuelCosts');
   const prefix = useId();
   const { rows, hasCredits } = budgetMemberBreakdown(budget);
   return <>
-    <table className={styles.spending} aria-label="Spending by asset">
+    <table className={styles.spending} aria-label="Spending by asset"
+      onClick={event => {
+        if (event.target instanceof Element && !event.target.closest('button, a, [data-open]')) setOpenId(null);
+      }}
+      onKeyDown={event => {
+        if (openId && event.key === 'Escape') {
+          event.stopPropagation();
+          event.currentTarget.querySelector<HTMLButtonElement>('button[aria-expanded="true"]')?.focus();
+          setOpenId(null);
+        }
+      }}>
       <thead><tr><th scope="col">Asset</th><th scope="col">Share of spending</th><th scope="col">Amount spent</th></tr></thead>
       <tbody>{rows.map(row => {
         const open = canView && openId === row.id;
@@ -84,7 +95,11 @@ export default function BudgetAssetSpending({ budget, onRefresh }: { budget: Tra
           <tr className={styles.assetRow} data-open={open || undefined}>
             <th scope="row">
               {canView ? <button type="button" aria-expanded={open} aria-controls={open ? id : undefined}
-                onClick={() => setOpenId(open ? null : row.id)}>{row.title || 'Saved asset'}</button>
+                data-cue={!interacted || undefined}
+                onClick={() => { setInteracted(true); setOpenId(open ? null : row.id); }}>
+                <svg className={styles.chevron} aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m6 9 6 6 6-6" /></svg>
+                {row.title || 'Saved asset'}
+              </button>
                 : row.title || 'Saved asset'}
             </th>
             <td>{row.share === null ? '—' : <div className={styles.share}>

@@ -61,11 +61,11 @@
 .recurringActions > button { min-height: 2.75rem; }
 .recurringBar > span { color: var(--app-text,#25483c); font-size: .96rem; font-weight: 600; line-height: 1.45; }
 .recurringBar strong { white-space: nowrap; font-weight: 750; font-variant-numeric: tabular-nums; }
-.addPayment, .costControls button, .resetChoice {
+.manageCosts, .addPayment, .costControls button, .resetChoice {
   padding: .65rem 1rem; border-radius: .8rem; border: 1px solid var(--app-line,#b7d2c3); color: var(--app-accent,#155a40);
   background: var(--app-surface,#fff); font: inherit; font-size: .9rem; font-weight: 750; cursor: pointer;
 }
-.addPayment:hover, .costControls button:hover, .resetChoice:hover { background: var(--app-surface-soft,#eff7f2); }
+.manageCosts:hover, .addPayment:hover, .costControls button:hover, .resetChoice:hover { background: var(--app-surface-soft,#eff7f2); }
 .recurringList { list-style: none; margin: .7rem 0 0; padding: 0; }
 .recurringList li { padding: .8rem .35rem; border-top: 1px solid var(--app-line,#cfdfd6); }
 .recurringList li > div:first-child { flex: 1 1 13rem; min-width: 0; display: grid; gap: .2rem; }
@@ -184,7 +184,6 @@ button[aria-expanded=true] .chevron { transform: rotate(180deg); }
   text-align: left; cursor: pointer; overflow-wrap: anywhere;
 }
 .assetRow button::after { content: ''; position: absolute; inset: 0; }
-.assetRow:hover, .assetRow:focus-within, .assetRow[data-open] { background: var(--app-surface-soft,#f0f8f5); }
 .assetRow:is(:hover,:focus-within,[data-open]) button { text-decoration: underline; text-underline-offset: .2rem; }
 .share { display: grid; grid-template-columns: minmax(0, 1fr) 5.4rem; gap: 1rem; align-items: center; font-weight: 650; }
 .share > span { background: var(--app-line,#e2efea); height: .56rem; border-radius: .25rem; overflow: hidden; }
@@ -218,4 +217,35 @@ button[aria-expanded=true] .chevron { transform: rotate(180deg); }
   :global(:where(html:not(:has([data-website-canvas])))) .share { grid-template-columns: 1fr; gap: .4rem; }
   :global(:where(html:not(:has([data-website-canvas])))) .entries li { grid-template-columns: 1fr 1fr; }
   :global(:where(html:not(:has([data-website-canvas])))) .entries li strong { text-align: right; }
+}
+
+/* Separate the active breakdown from the figures above and the other rows. */
+.card:has(.disclosure[data-open]) > :is(.metrics, .track, .progressLabels),
+.card:has(.disclosure[data-open]) .identity,
+.details:has(.disclosure[data-open]) .disclosure:not([data-open], :hover, :focus-within),
+.spending:has(.assetRow[data-open]) .assetRow:not([data-open], :hover, :focus-within),
+.spending:has(.assetRow[data-open]) tfoot {
+  filter: blur(1.6px);
+  opacity: .42;
+}
+.disclosure > button { padding-inline: .6rem; border-radius: .65rem; }
+.disclosure > button:is(:hover, :focus-visible, [aria-expanded=true]),
+.assetRow:has(button):is(:hover, :focus-within, [data-open]) {
+  background: color-mix(in srgb, var(--app-accent,#087446) 11%, var(--app-surface,#fff));
+}
+.assetRow button { display: flex; align-items: center; gap: .6rem; }
+.page .chevron {
+  box-sizing: content-box;
+  padding: .25rem;
+  border: 1px solid var(--app-line,#bfd7ca);
+  background: var(--app-surface,#fff);
+  border-radius: 50%;
+  color: var(--app-accent,#087446);
+}
+@media (prefers-reduced-motion: no-preference) {
+  button[data-cue] .chevron { animation: budgetCue 1.35s ease-out 2; }
+}
+@keyframes budgetCue {
+  0%, 100% { box-shadow: none; }
+  45% { box-shadow: 0 0 0 .3rem color-mix(in srgb, var(--app-accent,#087446) 24%, transparent); }
 }

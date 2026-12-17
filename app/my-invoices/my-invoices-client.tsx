@@ -71,6 +71,7 @@ import costDetailStyles from '../../components/CostDetailIcon.module.css';
 import CaptureChoiceModal from '../../components/CaptureChoiceModal';
 import accountStyles from '../account/page.module.css';
 import wizardStyles from '../../components/AimWizardModal.module.css';
+import guidanceStyles from '../../components/FuelGuidance.module.css';
 import { fuelNext, useFuelGuidance } from '../../components/FuelGuidance';
 import { RecordingWizard } from '../fuel/recording-wizard';
 import { RecordingProgress } from '../fuel/recording-fields';
@@ -1473,11 +1474,17 @@ export default function MyInvoicesClient({
   const budgetAmountValue = Number(budgetDraft.amount.replace(/\s/g, '').replace(',', '.'));
   const budgetWarningValue = Number(budgetDraft.warningPercent);
   const validBudgetWarning = Number.isInteger(budgetWarningValue) && budgetWarningValue >= 1 && budgetWarningValue <= 99;
-  const budgetLimitError = !Number.isFinite(budgetAmountValue) || budgetAmountValue < 1
+  const budgetAmountError = !Number.isFinite(budgetAmountValue) || budgetAmountValue < 1
     ? 'Enter a budget of at least R 1.'
     : budgetAmountValue > 999_999_999_999.99
       ? 'Enter a budget below R 1 000 000 000 000.'
-      : !validBudgetWarning ? 'Enter a whole percentage from 1% to 99%.' : '';
+      : '';
+  const budgetLimitError = budgetAmountError || (!validBudgetWarning ? 'Enter a whole percentage from 1% to 99%.' : '');
+  const invalidBudgetField = budgetWizardStep !== 4 || !budgetFormError ? null
+    : groupBudget && !groupName.trim() ? 'name'
+    : budgetAmountError ? 'amount' : !validBudgetWarning ? 'warning' : null;
+  const budgetPulse = `${guidanceStyles.invalid} ${guidanceStyles.attention}`;
+  const budgetErrorId = 'budget-form-error';
   const budgetLimitIsValid = !budgetLimitError;
   const budgetPreview = budgetLimitIsValid && budgetModalOpen && budgetWizardStep >= 4
     ? budgetWarningPreview(budgetAmountValue, budgetWarningValue) : null;
@@ -2293,6 +2300,13 @@ export default function MyInvoicesClient({
     else if (budgetManagerOpen) closeBudgetManager();
   }
 
+  function showBudgetFieldError(message: string) {
+    setBudgetFormError(message);
+    requestAnimationFrame(() => {
+      budgetWizardBodyRef.current?.querySelector<HTMLInputElement>('input[aria-invalid="true"]')?.focus();
+    });
+  }
+
   function continueBudgetWizard() {
     setBudgetFormError('');
     if (budgetWizardStep === 0) {
@@ -2324,11 +2338,11 @@ export default function MyInvoicesClient({
     }
     if (budgetWizardStep === 4) {
       if (groupBudget && !groupName.trim()) {
-        setBudgetFormError('Enter a group name.');
+        showBudgetFieldError('Enter a group name.');
         return;
       }
       if (!budgetLimitIsValid) {
-        setBudgetFormError(budgetLimitError);
+        showBudgetFieldError(budgetLimitError);
         return;
       }
       setBudgetWizardStep(5);
@@ -4079,15 +4093,20 @@ export default function MyInvoicesClient({
                     {groupBudget && <label className={styles.budgetField}>
                       <span>Group name</span>
                       <input type="text" placeholder="e.g. Delivery fleet" required maxLength={100}
+                        className={invalidBudgetField === 'name' ? budgetPulse : undefined}
+                        aria-invalid={invalidBudgetField === 'name' || undefined}
+                        aria-describedby={invalidBudgetField === 'name' ? budgetErrorId : undefined}
                         value={groupName} onChange={event => { setBudgetFormError(''); setGroupName(event.target.value); }} />
                     </label>}
                     <div className={styles.budgetLimitGrid}>
                       <div className={styles.budgetField}>
                         <label htmlFor="budget-limit-amount">{groupBudget ? 'Group budget amount' : sharedBudget ? 'Shared budget' : 'Budget per asset'}</label>
-                        <div className={styles.budgetMoneyInput}>
+                        <div className={`${styles.budgetMoneyInput} ${invalidBudgetField === 'amount' ? budgetPulse : ''}`}>
                           <span aria-hidden="true">R</span>
                           <input
                             id="budget-limit-amount"
+                            aria-invalid={invalidBudgetField === 'amount' || undefined}
+                            aria-describedby={invalidBudgetField === 'amount' ? budgetErrorId : undefined}
                             type="text"
                             inputMode="decimal"
                             value={budgetDraft.amount}
@@ -4108,6 +4127,7 @@ export default function MyInvoicesClient({
                         </div>
                       </div>
                       <BudgetWarningInput
+                        errorId={invalidBudgetField === 'warning' ? budgetErrorId : undefined}
                         value={budgetDraft.warningPercent}
                         disabled={budgetSaving}
                         onChange={(warningPercent) => {
@@ -4160,7 +4180,7 @@ export default function MyInvoicesClient({
                   </section>
                 ) : null}
 
-                {budgetFormError ? <div className={styles.budgetFormError} role="alert">{budgetFormError}</div> : null}
+                {budgetFormError ? <div id={budgetErrorId} className={styles.budgetFormError} role="alert">{budgetFormError}</div> : null}
               </div>
 
               <div className={[styles.modalFooter, styles.invoiceDropWizardFooter, styles.budgetWizardFooter, wizardStyles.footer, reviewStyles.footer].join(' ')}>

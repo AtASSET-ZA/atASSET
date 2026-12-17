@@ -203,3 +203,17 @@ test('warning-level asset budget cards and notifications are red priority alerts
   assert.match(budgetNotifications, /priority: true/);
 });
 
+
+test('budget errors target the first invalid field only after an unsuccessful attempt', () => {
+  const validation = client.slice(client.indexOf('  const budgetAmountValue ='), client.indexOf('  const budgetPulse ='));
+  const field = new Function('budgetDraft', 'groupName', 'groupBudget', 'budgetFormError', 'budgetWizardStep',
+    validation + '\nreturn invalidBudgetField;');
+  const draft = { amount: '', warningPercent: '' };
+  assert.equal(field(draft, '', true, '', 4), null);
+  assert.equal(field(draft, '', true, 'Missing', 4), 'name');
+  assert.equal(field(draft, '', false, 'Missing', 4), 'amount');
+  assert.equal(field({ ...draft, amount: '0' }, 'Group', true, 'Invalid', 4), 'amount');
+  assert.equal(field({ amount: '50 000', warningPercent: '100' }, '', false, 'Invalid', 4), 'warning');
+  assert.equal(field({ amount: '50 000', warningPercent: '80' }, '', false, '', 4), null);
+  assert.equal(field(draft, '', true, 'Conflict', 3), null);
+});

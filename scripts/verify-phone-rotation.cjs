@@ -161,17 +161,13 @@ async function main() {
             assert.equal(await page.locator(gate).count(), 0, 'Returning to portrait stays uninterrupted');
             assert.equal(await guide.count(), 0);
             await page.locator('[data-floating-rotate][aria-label="Rotate to landscape"]').waitFor({state:'visible'});
-            // A new visit forgets landing in landscape. Preserve the device's
-            // guide history except when testing the fresh portrait path.
-            const fresh = profile === 'modern' || profile === 'blocked-storage';
+            // Simulate a second session immediately, retaining previous device history.
             if (profile !== 'blocked-storage') {
-              await page.evaluate(clearGuide => {
+              await page.evaluate(() => {
                 sessionStorage.clear();
-                if (clearGuide) {
-                  localStorage.removeItem('aim4price.website-canvas.v2.pinch-guide');
-                  localStorage.removeItem('aim4price.website-canvas.v2.phone-prompt');
-                }
-              }, fresh);
+                localStorage.setItem('aim4price.website-landscape-entry.v1', String(Date.now()));
+                localStorage.setItem('aim4price.website-canvas.v2.pinch-guide', 'learned');
+              });
             }
             await page.reload({ waitUntil: 'networkidle' });
             await page.locator(gate).waitFor({ state: 'visible' });
@@ -184,16 +180,12 @@ async function main() {
             await page.getByRole('button', { name: action, exact: true }).click();
             await page.locator(gate).waitFor({ state: 'hidden' });
             assert.equal(await page.locator('[data-website-canvas]').getAttribute('inert'), null);
-            if (close || !fresh) {
-              assert.equal(await guide.count(), 0, 'Close or an earlier viewing skips the guide');
-            } else {
-              await guide.waitFor({ state: 'visible', timeout: 3500 });
-              const rect = await guide.boundingBox();
-              assert.ok(rect.width > 320 && rect.width <= 390 && rect.height < 844);
-              assert.equal(await guide.evaluate(el => getComputedStyle(el).pointerEvents), 'none');
-              await page.mouse.click(195, 422);
-              await guide.waitFor({ state: 'hidden', timeout: 1000 });
-            }
+            await guide.waitFor({ state: 'visible', timeout: 3500 });
+            const rect = await guide.boundingBox();
+            assert.ok(rect.width > 320 && rect.width <= 390 && rect.height < 844);
+            assert.equal(await guide.evaluate(el => getComputedStyle(el).pointerEvents), 'none');
+            await page.mouse.click(195, 422);
+            await guide.waitFor({ state: 'hidden', timeout: 1000 });
             await page.evaluate(() => { window.dispatchEvent(new Event('pageshow')); window.rotateTestPhone(false); });
             await page.waitForTimeout(350);
             assert.equal(await page.locator(gate).count(), 0, 'Bypass survives subsequent geometry events');
@@ -203,16 +195,10 @@ async function main() {
               assert.equal(await guide.count(), 0, 'Guide stays dismissed after reload');
               await page.evaluate(() => sessionStorage.clear());
               await page.reload({ waitUntil: 'networkidle' });
-              assert.equal(await page.locator(gate).count(), close ? 1 : 0, 'Only Stay in portrait persists across visits');
-              assert.equal(await guide.count(), 0, 'A new visit remembers the first guide');
-              if (profile === 'modern') {
-                await page.evaluate(() => {
-                  sessionStorage.clear();
-                  localStorage.setItem('aim4price.website-landscape-entry.v1', String(Date.now()-601000));
-                });
-                await page.reload({ waitUntil: 'networkidle' });
-                await page.locator(gate).waitFor({state:'visible'});
-              }
+              await page.locator(gate).waitFor({state:'visible'});
+              assert.equal(await guide.count(), 0, 'Guide waits for the rotation decision');
+              await page.getByRole('button', {name:'Stay in portrait', exact:true}).click();
+              await guide.waitFor({state:'visible', timeout:3500});
             }
           }
           assert.deepEqual(errors, [], `${engine}/${profile} runtime errors`);

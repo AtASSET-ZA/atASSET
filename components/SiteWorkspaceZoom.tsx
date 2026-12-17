@@ -7,12 +7,12 @@ import { usePathname } from 'next/navigation';
 import {
   WEBSITE_DESIGN_WIDTH, WEBSITE_DESIGN_HEIGHT, WEBSITE_MIN_MANUAL_SCALE,
   WEBSITE_MAX_MANUAL_SCALE, WEBSITE_SCALE_STEP, WEBSITE_PREFERENCE_KEY,
-  WEBSITE_OVERLAY_ROOT_ID, WEBSITE_LANDSCAPE_BYPASS_KEY, calculateWebsiteScale,
+  WEBSITE_OVERLAY_ROOT_ID, calculateWebsiteScale,
   stepWebsiteScale, isNativeWorkspace, websiteLayoutHeight, clampManualWebsiteScale,
   type WebsitePreference,
 } from '../lib/website-canvas';
 import {
-  listenToMediaQuery, observePhoneGeometry, currentPhoneOrientation, shouldRemindRotation,
+  listenToMediaQuery, observePhoneGeometry, currentPhoneOrientation,
   createPhoneRotation, type RotationState, watchPhoneDialogs, phoneDialogOpen, phoneWorkspace, isQuietPhoneRoute,
 } from '../lib/website-phone';
 import { installPhonePinch } from '../lib/fullscreen-pinch';
@@ -20,23 +20,13 @@ import styles from './SiteWorkspaceZoom.module.css';
 import { WebsiteCanvasContext } from './WebsitePortal';
 import { AppViewportBackground } from './AppPatternBackground';
 import PhoneInstallInvite from './PhoneInstallInvite';
-import { allowZoomGuide, isInstallPage, notePhoneVisit, noteZoomUsed } from '../lib/phone-prompts';
+import { hasShown, isInstallPage, markShown } from '../lib/phone-prompts';
 
 const FIT_BUTTON_RATIO = 1.25;
 
 function relativeSize(ratio: number, fit: number): WebsitePreference {
   return Math.abs(ratio - 1) < .001 ? { mode: 'auto' } :
     { mode: 'manual', scale: clampManualWebsiteScale(ratio * fit) };
-}
-
-function readPhoneChoice(storage: 'localStorage' | 'sessionStorage', key: string) {
-  try { return window[storage].getItem(key); }
-  catch { return null; }
-}
-
-function savePhoneChoice(storage: 'localStorage' | 'sessionStorage', key: string, value: string) {
-  try { window[storage].setItem(key, value); }
-  catch { /* Keep using this page's in-memory choice. */ }
 }
 
 function availableUnzoomedWidth(coarsePointer: boolean): number {
@@ -68,8 +58,6 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
   const native = isNativeWorkspace(pathname);
   const canvasRef = useRef<HTMLDivElement>(null);
   const [showPinchGuide, setShowPinchGuide] = useState(false);
-  const pinchSeen = useRef(false);
-  const demonstratedZoom = useRef(false);
   const [editorOpen, setEditorOpen] = useState(false);
   const rotation = useRef<ReturnType<typeof createPhoneRotation> | null>(null);
   const [rotationState, setRotationState] = useState<RotationState>('idle');
@@ -83,7 +71,6 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
   const isPhone = !!phoneOrientation;
   const target = phoneOrientation === 'portrait' ? 'landscape' : 'portrait';
   const previousPath = useRef<string | null>(null);
-  const lastChoice = useRef(0);
   const syncOverlayWidths = useCallback(() => {
     canvasRef.current?.querySelectorAll<HTMLElement>('[data-website-overlay]').forEach(syncOverlayWidth);
   }, []);
@@ -205,12 +192,7 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
   useLayoutEffect(() => {
     if (native) return;
     if (!isPhone || !canvasRef.current) return;
-    notePhoneVisit();
     return installPhonePinch(canvasRef.current, next => {
-      if (!demonstratedZoom.current && next.mode === 'manual' && next.scale >= reading.current.fit * 1.15) {
-        demonstratedZoom.current = true;
-        noteZoomUsed();
-      }
       // Commit once per animation frame before measuring the new focal point.
       flushSync(() => setPreference(next));
       if (next.mode === 'auto') setZoomHint('Fitted to screen');
@@ -281,21 +263,13 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
   }, [isPhone, native, scale]);
 
   const playPinchGuide = useCallback((replay = false) => {
-    if (!replay && (isQuietPhoneRoute(pathname) || pinchSeen.current || demonstratedZoom.current || document.hidden ||
+    if (!replay && (isQuietPhoneRoute(pathname) || hasShown('guide') || document.hidden ||
       document.documentElement.hasAttribute('data-phone-editing') || phoneDialogOpen())) return;
-    if (!allowZoomGuide(pathname, replay)) return;
-    pinchSeen.current = true;
+    markShown('guide');
     setShowIntro(false);
     setShowZoom(false);
     setShowPinchGuide(true);
   }, [pathname]);
-
-  const snooze = useCallback((remember: boolean) => {
-    lastChoice.current = Date.now();
-    const stamp = String(lastChoice.current);
-    savePhoneChoice('sessionStorage', WEBSITE_LANDSCAPE_BYPASS_KEY, stamp);
-    if (remember) savePhoneChoice('localStorage', WEBSITE_LANDSCAPE_BYPASS_KEY, stamp);
-  }, []);
 
   const finishEntry = useCallback((choice: 'landscape' | 'portrait' | 'dismissed') => {
     if (choice !== 'landscape') {
@@ -303,10 +277,9 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
       setRotationState('idle');
     }
     setShowLandscapeEntry(false);
-    snooze(choice === 'portrait');
-    if (choice === 'dismissed') pinchSeen.current = true;
-    else playPinchGuide();
-  }, [playPinchGuide, snooze]);
+    markShown('rotation');
+    playPinchGuide();
+  }, [playPinchGuide]);
 
   useLayoutEffect(() => {
     if (native) {
@@ -330,25 +303,26 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
         setShowLandscapeEntry(false);
         return;
       }
-      const previous = previousPath.current;
+      if (document.hidden) return;
+      if (orientation === 'landscape' && landscapeDialogRef.current) {
+        finishEntry('landscape');
+        previousPath.current = pathname;
+        return;
+      }
+      if (previousPath.current === pathname) return;
       previousPath.current = pathname;
-      if (orientation === 'landscape') {
-        if (landscapeDialogRef.current) finishEntry('landscape');
-        else if (previous !== pathname && (previous === null || phoneWorkspace(pathname))) playPinchGuide();
+      if (isQuietPhoneRoute(pathname) || phoneDialogOpen()) {
         setShowLandscapeEntry(false);
         return;
       }
-      if (previous === pathname) return;
-      // Old permanent "portrait" flags have no timestamp and expire on upgrade.
-      const last = Math.max(lastChoice.current,
-        Number(readPhoneChoice('sessionStorage', WEBSITE_LANDSCAPE_BYPASS_KEY)) || 0,
-        Number(readPhoneChoice('localStorage', WEBSITE_LANDSCAPE_BYPASS_KEY)) || 0);
-      if (shouldRemindRotation(pathname, previous, last, Date.now()) &&
-        !phoneDialogOpen()) {
+      if (orientation === 'portrait' && !hasShown('rotation')) {
         setShowLandscapeEntry(true);
-      } else if (phoneWorkspace(pathname) && !landscapeDialogRef.current) {
-        playPinchGuide();
+        return;
       }
+      // Arriving in landscape already satisfies the rotation request.
+      markShown('rotation');
+      setShowLandscapeEntry(false);
+      playPinchGuide();
     };
     return observePhoneGeometry(coarsePointer, syncLandscapeEntry);
   }, [native, pathname, finishEntry, playPinchGuide]);
@@ -496,7 +470,7 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
 
   function rotateScreen() {
     setZoomHint('');
-    snooze(false);
+    if (!landscapeDialogRef.current) markShown('rotation');
     void rotation.current?.request(target);
   }
 
@@ -677,7 +651,7 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
       <div ref={actionsRef} className={styles.phoneActions} data-phone-actions
         style={actionHost ? { zoom: 1 / scale } : undefined}>
         {!editorOpen && !actionHost && !zoomHint && rotationState === 'idle' && preference.mode === 'auto'
-          && isInstallPage(pathname) && <PhoneInstallInvite key={pathname} />}
+          && isInstallPage(pathname) && <PhoneInstallInvite />}
         {rotationState === 'idle' && zoomHint && <span role="status" className={styles.turnHint}>{zoomHint}</span>}
         {rotationState !== 'idle' && <span role="status" className={styles.turnHint}>
           {rotationState === 'turning' ? 'Rotating…' : rotationState === 'manual'

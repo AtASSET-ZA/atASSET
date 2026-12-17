@@ -35,8 +35,9 @@ export function runningAsApp() {
 export function canOfferInstall() {
   if (runningAsApp()) return false;
   try { if (localStorage.getItem('atasset.installed') === 'yes') return false; }
-  catch { return false; }
-  return !!window.atAssetInstallPrompt || (appleMobile() && /Safari/.test(navigator.userAgent));
+  catch { /* A per-page invitation still works with storage disabled. */ }
+  // Browsers may suppress the native prompt after a previous dismissal.
+  return !!window.atAssetInstallPrompt || appleMobile() || /Android/.test(navigator.userAgent);
 }
 
 export function installInstructions() {

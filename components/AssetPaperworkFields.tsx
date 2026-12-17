@@ -891,7 +891,8 @@ function PaperworkEditor(props: EditorProps) {
   }
 
   if (accounting && !groups.length) groups.push({title:'Accounting',fields:<p>This question does not apply to this asset.</p>});
-  if (partner && !groups.length) groups.push({title:'Finance',fields:<p>{
+  const financeUnavailable = partner && !groups.length;
+  if (financeUnavailable) groups.push({title:'Finance',fields:<p>{
     partner.field ? 'This detail is no longer available to edit.' :
     partner.action==='confirmStatus' ? 'Choose a finance status.' :
     groupFinance && partner.action==='statement' ? 'The owner records the balance on the shared finance agreement.' :
@@ -1018,7 +1019,11 @@ function PaperworkEditor(props: EditorProps) {
   const taskTitle = (taskTopic && taskQuestions[taskTopic]) || (!openTopic && singleGroup ? singleGroup.title : editorTitle);
   const facilitySize = board?.facility?.members ?? 0;
   let taskHint: string | undefined;
-  if (board && groupFinance && facilitySize>1 && ['Agreement details','Agreement terms'].includes(openTopic || '')) {
+  if (partner && record.saved.sharedFacility==='Yes' && !financeUnavailable && ['agreementDetails','agreementTerms'].includes(partner.action)) {
+    taskHint = partner.action==='agreementDetails'
+      ? 'The financier and reference apply to all linked assets. You need update access to each one.'
+      : 'Agreement dates apply to all linked assets. You need update access to each one.';
+  } else if (board && groupFinance && facilitySize>1 && ['Agreement details','Agreement terms'].includes(openTopic || '')) {
     taskHint = facilitySize===2 ? 'Applies to both selected assets.' : `Applies to all ${facilitySize} selected assets.`;
   } else if (openTopic === 'Valuation, excess & premium') {
     taskHint = insuredAssetTitle;
@@ -1288,7 +1293,7 @@ function PaperworkEditor(props: EditorProps) {
           const result=await record.saveRepaymentAction(version,{kind:'statement',statement});
           ownerContext?.onSaved(result.item,false,false,result);
         }}/>}
-      {sectionEditor ? <button type="button" data-paperwork-save className={styles.primaryButton}
+      {financeUnavailable || (partner && !record.loaded) ? null : sectionEditor ? <button type="button" data-paperwork-save className={styles.primaryButton}
         disabled={(sectionBlocked && !securitySaveAvailable) || incompleteFacility || incompleteBalloon || bookSaveBlocked || confirmRenewal} onClick={saveSection}>
         {savingSection || isSavingAssetStatus ? 'Saving…' : confirmingBooks ? 'Confirm and save' : 'Save'}
       </button> : ownerContext && atOverview && !hasPendingEdits ? (

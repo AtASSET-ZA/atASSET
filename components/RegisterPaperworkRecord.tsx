@@ -71,6 +71,10 @@ export function usePaperworkRecord(endpoint: string | undefined, section: Paperw
   }, [endpoint, attempt]);
 
   const baseline = {...record?.answers};
+  // Start with the same rolling date as the finance card. Keep the stored date
+  // in record.answers for optimistic concurrency when a manual edit is saved.
+  if (sharedFinance && record?.repayments?.currentDue!==undefined && record.allowedFields?.includes('nextPayment'))
+    baseline.nextPayment=record.repayments.currentDue;
   const policyChanged = section==='insurance' && insurancePolicyKey(baseline)!==insurancePolicyKey({...baseline,...edits});
   if (policyChanged) {
     delete baseline.policyPremium;

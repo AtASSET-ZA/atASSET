@@ -53,7 +53,7 @@ export async function sharedAssetDocuments(request:NextRequest,target:Contributi
    }
    const own=roleScope ? (await getDb().query('SELECT document_id FROM asset_share_uploaded_documents WHERE token=$1 AND actor_id=$2 AND asset_id=$3',[scope.token,scope.user.id,scope.assetId])).rows.map(row=>String(row.document_id)) : [];
    const permitted=new Set([...(roleScope?.lead.details?.documentIds || []),...own]);
-   const allFinance=roleScope?.audience==='Financier' && roleScope.lead.details?.documentIds===undefined && roleScope.lead.details?.roleActions?.includes('viewDocuments');
+   const allFinance=!selection && roleScope?.audience==='Financier' && roleScope.lead.details?.documentIds===undefined && roleScope.lead.details?.roleActions?.includes('viewDocuments');
    const documents=(await listAccountDocuments(scope.ownerId,{assetId:scope.assetId})).filter(d=>role ? (allFinance || permitted.has(d.id)) && documentForAudience(role,d.category,d.documentType) : !isAssetInvoiceType(d.documentType));
    const embedded=role ? (await (await import('./register-share-documents')).embeddedShareDocuments(scope.ownerId,[scope.assetId],role)).filter(d=>allFinance || permitted.has(d.id)) : [];
    return businessJson({documents:[...embedded,...documents].map(({id,title,category,documentType})=>({id,title,category,documentType,...(selected?.includes(id) ? {downloadable:true} : {})}))});

@@ -1072,8 +1072,10 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
      }
      return Response.json({version:'1',answers});
    };
+   const insuredPermissions = ['policy','insured','premiums','claims','documents','photos','location','identity'];
    ReactDOM.flushSync(()=>window.fixtureRoot.render(React.createElement(require('components/SharedAudienceRegister').default,{
-     key:'insurance-card',ids:['insured'],token:'insured',actions:['cover','upload'],photos:[[]],includesPhotos:true,canDownload:false,showFiles:true,
+     key:'insurance-card',ids:['insured'],token:'insured',actions:['cover','claims','upload'],photos:[[]],includesPhotos:true,canDownload:false,showFiles:true,
+     permissionSelection:{view:insuredPermissions,update:insuredPermissions},
      report:{audience:'Insurer',date:'2026-12-01',ownership:{insured:{registeredOwner:'Vasbyt Pty Ltd'}},rows:[row]},
    })));
  });

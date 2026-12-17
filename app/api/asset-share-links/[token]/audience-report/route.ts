@@ -12,7 +12,7 @@ export async function POST(request:NextRequest,{params}:{params:{token:string}})
   const audience=lead?.details?.audience;
   if (!lead || !audience) return new Response(null,{status:404});
   const {access,user,recipientProfile}=await externalLeadAccess(lead);
-  const checkRecipientType=['Financier','Accountant','Licence renewal partner'].includes(audience);
+  const checkRecipientType=['Insurer','Financier','Accountant','Licence renewal partner'].includes(audience);
   if(checkRecipientType && unsharedBusinessDetails(recipientProfile,audience))return new Response(null,{status:403});
   if (!['active','owner','read-only'].includes(access)) return new Response(null,{status:403});
   const body=await request.json().catch(()=>null);
@@ -27,7 +27,7 @@ export async function POST(request:NextRequest,{params}:{params:{token:string}})
     ? await audienceExport({...report, businessName:report.businessName || lead.share.senderName || lead.details?.replyName},body.format,body.summary===true,'', new URL('/api/asset-share-links/'+encodeURIComponent(params.token)+'/assets/',request.headers.get('origin')!).href)
     : null;
   // A narrower permission choice may be saved while the summary or file is built.
-  if (file || lead.details?.permissionSelection) {
+  if (file || lead.details?.permissionSelection || checkRecipientType) {
     const current=await readLeadPage(params.token);
     if(!current?.details || (file && !current.details.downloadReports) || current.ownerId!==lead.ownerId ||
        JSON.stringify(current.details)!==JSON.stringify(lead.details) || JSON.stringify(current.share.assets)!==JSON.stringify(lead.share.assets))

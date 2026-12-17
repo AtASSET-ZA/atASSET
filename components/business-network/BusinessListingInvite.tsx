@@ -232,7 +232,7 @@ function BusinessListingInviteForm({ audience, onBackToRecipients, internalRecip
               }}/>
               Show asset value for comparison with the sum insured
             </label>}
-            {audience==='Insurer' && canView(permissionSelection,'claims') && <p>Recorded claims and their attachments are included. Draft claims stay private.</p>}
+            {audience==='Insurer' && canView(permissionSelection,'claims') && <p>Recorded claims include their notes and attachments. Draft claims stay private.</p>}
             {shareDocuments && <>
               {fileError ? <p role="alert">Couldn’t load {documentLabel.toLowerCase()} documents. <button type="button" onClick={()=>setRetryFiles(n=>n+1)}>Retry</button></p>
                 : !files ? <p role="status">Checking {documentLabel.toLowerCase()} documents…</p> : files.length>0 &&

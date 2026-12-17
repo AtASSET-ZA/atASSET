@@ -16,7 +16,7 @@ type SavedAccess = {
 };
 
 const updateActions: Record<string, string[]> = {
-  policy:['cover'], insured:['cover'], premiums:['cover'], claims:['claims','cover'],
+  policy:['cover'], insured:['cover'], premiums:['cover'],
   agreement:['confirmStatus','agreementDetails','agreementTerms','editNote'],
   balance:['statement','settlement'], security:['security','release'],
   purchase:['accountingDetails','classify'], classification:['accountingDetails','classify'],
@@ -36,6 +36,7 @@ export function shareHistoryPermissions(row:SavedAccess):{initialSelection:Permi
   for(const [action,enabled] of Object.entries(row.permissions ?? {})) if(enabled) actions.add(action);
   const rows=permissionRows(row.audience ?? undefined);
   const allowed=rows.filter(({key})=>{
+    if(key==='claims') return false;
     if(key==='photos') return row.include_photos;
     if(key==='location') return row.audience==='Insurer' || actions.has('location');
     if(row.audience==='Financier') {

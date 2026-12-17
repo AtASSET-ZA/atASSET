@@ -33,15 +33,19 @@ test('insurance claims follow the live share, asset, recipient and edit toggle',
     }),
   };
   let access = 'active',
+    actor = 'reader',
     member = true,
     details;
-  const set = async (mode, audience = 'Insurer') => {
-    details = { assetLinkAccess: mode, audience, roleActions: mode === 'allow-updating' ? ['cover'] : [] };
+  const set = async (mode, audience = 'Insurer', legacy = false) => {
+    const update = mode === 'allow-updating';
+    details = { assetLinkAccess: mode, audience,
+      roleActions: update ? (legacy ? ['cover'] : ['claims']) : [],
+      ...(!legacy && { permissionSelection: { view: ['claims'], update: update ? ['claims'] : [] } }) };
     await db.query('UPDATE asset_share_links SET lead_details=$1', [JSON.stringify(details)]);
   };
   const external = {
     ExternalLeadAccessError,
-    externalLeadAccess: async () => ({ access, user: { id: 'reader' } }),
+    externalLeadAccess: async () => ({ access, user: { id: actor } }),
   };
   const route = load('app/api/asset-share-links/[token]/assets/[assetId]/claims/route.ts', {
     'next/server': { NextResponse: Response },
@@ -92,6 +96,7 @@ test('insurance claims follow the live share, asset, recipient and edit toggle',
   const body = form('save', 1);
   for (const [key, value] of Object.entries(load('lib/insurance-claims.ts').blankClaim)) body.set(key, value);
   body.set('loss', 'Fire');
+  body.set('notes', 'Follow up with the assessor');
   body.set('date', '2025-01-01');
   body.set('status', 'Submitted');
   body.append('upload', new Blob(['%PDF-test']), 'quote.pdf');
@@ -99,6 +104,16 @@ test('insurance claims follow the live share, asset, recipient and edit toggle',
   assert.equal(saved.claims[0].loss, 'Fire');
   const file = '?file=' + saved.claims[0].files[0].id;
   assert.equal((await call(body)).status, 409);
+  await t.test('legacy cover links cannot view or update claims, notes or attachments', async () => {
+    for (const mode of ['view-only', 'allow-updating']) {
+      await set(mode, 'Insurer', true);
+      assert.equal((await call()).status, 403);
+      assert.equal((await call(null, file)).status, 403);
+      assert.equal((await call(body)).status, 403);
+    }
+    assert.equal((await (await call(null, '', assetId, owner)).json()).claims[0].notes, 'Follow up with the assessor');
+    await set('allow-updating');
+  });
   await t.test('owner and insurer retain claim evidence, reject demotion and preserve corrections', async () => {
     const update = (revision, status) => {
       const result = form('save', revision);
@@ -146,11 +161,25 @@ test('insurance claims follow the live share, asset, recipient and edit toggle',
   await t.test('a genuine draft and its own files can still be deleted', async () => {
     const draft = form('save', 4);
     for (const [key, value] of Object.entries(load('lib/insurance-claims.ts').blankClaim)) draft.set(key, value);
+    draft.set('notes', 'Private draft details');
     draft.append('upload', new Blob(['%PDF-draft']), 'draft.pdf');
     const added = await (await call(draft)).json();
     const pending = added.claims.find((claim) => claim.status === 'Draft');
+    assert.equal(pending.notes, 'Private draft details');
+    assert.ok(!Object.hasOwn(pending, 'draftActor'));
+    const draftFile = '?file=' + pending.files[0].id;
+    assert.equal(await (await call(null, draftFile)).text(), '%PDF-draft');
     const remove = form('remove', 5);
     remove.set('id', pending.id);
+    actor = 'other-business';
+    assert.doesNotMatch(await (await call()).text(), /Private draft details|draft\.pdf/);
+    assert.equal((await call(null, draftFile)).status, 404);
+    assert.equal((await call(remove)).status, 404);
+    actor = 'reader';
+    await set('view-only');
+    assert.doesNotMatch(await (await call()).text(), /Private draft details|draft\.pdf/);
+    assert.equal((await call(null, draftFile)).status, 404);
+    await set('allow-updating');
     assert.equal((await call(remove)).status, 200);
     assert.equal((await call(null, '?file=' + pending.files[0].id)).status, 404);
     assert.equal(await (await call(null, file)).text(), '%PDF-test');
@@ -161,7 +190,9 @@ test('insurance claims follow the live share, asset, recipient and edit toggle',
   );
   assert.equal((await call(form('clear', 6))).status, 403);
   await set('view-only');
-  assert.equal((await (await call()).json()).claims[0].loss, 'Fire');
+  const recorded = (await (await call()).json()).claims[0];
+  assert.equal(recorded.loss, 'Fire');
+  assert.equal(recorded.notes, 'Follow up with the assessor');
   assert.equal(await (await call(null, file)).text(), '%PDF-test');
   assert.equal((await call(body)).status, 403);
   await set('allow-updating', 'Accountant');

@@ -24,3 +24,11 @@ test('legacy links retain existing editing mode and available files',()=>{
  assert.ok(!settings.initialSelection.view.includes('location'));
  assert.ok(settings.initialSelection.view.includes('documents'));
 });
+
+test('legacy cover links require an explicit selection before sharing claims',()=>{
+ const settings=shareHistoryPermissions({audience:'Insurer',role_actions:['cover'],include_photos:false});
+ assert.equal(settings.legacyAccess,'allow-updating');
+ assert.ok(settings.initialSelection.update.includes('policy'));
+ assert.ok(!settings.initialSelection.view.includes('claims'));
+ assert.ok(!settings.initialSelection.update.includes('claims'));
+});

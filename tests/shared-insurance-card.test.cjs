@@ -86,3 +86,14 @@ test('insurance reviews use the report date, compare like bases and respect grou
   const grouped=insuranceCard({Status:'Insured','How is it listed?':'Under a group','Individual allocation':'No individual allocation'});
   assert.ok(!grouped.prompts.some(p=>p.field==='assetGroupAmount'));
 });
+
+test('insurance cards and summaries use the same 60 calendar days, separating overdue renewals',()=>{
+  const {audienceSummary}=load('lib/register-audience-report.ts');
+  const date='2026-12-31';
+  const rows=['2026-12-30','2026-12-31','2027-03-01','2027-03-02','2027-02-29','Not available'].map((Renewal,i)=>({...individual,Asset:String(i),Renewal}));
+  assert.deepEqual(rows.map(row=>insuranceCard(row,date).urgent),[true,true,true,false,false,false]);
+  const report=audienceSummary('Insurer',rows,date);
+  assert.equal(report.find(r=>r.Metric==='Upcoming renewals').Count,2);
+  assert.deepEqual(report.filter(r=>r.Action==='Policy renewal').map(r=>r.Asset),['1','2']);
+  assert.deepEqual(report.filter(r=>r.Action==='Confirm renewed policy').map(r=>r.Asset),['0']);
+});

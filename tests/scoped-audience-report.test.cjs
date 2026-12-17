@@ -59,7 +59,7 @@ test('insurance scope applies to premiums, policy identity, insured values, revi
   const insured=await report('Insurer',['insured']);
   assert.equal(insured.rows[0]['Individual sum insured excl. VAT'],10000);
   assert.ok(insured.summary.some(r=>r.Metric==='Individual sums insured excl. VAT'));
-  assert.doesNotMatch(JSON.stringify(insured),/Private insurer|POL-1|renewal|2099-01-20|Premium|Asset valuation|123\.45|1999/);
+  assert.doesNotMatch(JSON.stringify(insured),/Private insurer|POL-1|renewal|2099-01-20|Premium|Asset valuation|Replacement value|400000|123\.45|1999/);
   const valuation=await report('Insurer',['insured'],{includeInsuranceAssetValue:true});
   assert.equal(valuation.rows[0]['Asset valuation excl. VAT'],100000);
   const premium=await report('Insurer',['premiums']);
@@ -70,6 +70,44 @@ test('insurance scope applies to premiums, policy identity, insured values, revi
   const legacy=await report('Insurer',['premiums'],{permissionSelection:undefined});
   assert.equal(legacy.rows[0].Policy,'POL-1');
   assert.doesNotMatch(JSON.stringify(legacy),/1999|Whole policy premium/);
+});
+
+test('comparison values and discrepancies on scoped insurance cards and exports require the same explicit choice',async()=>{
+  const compare=makeReport(asset,{insurance:{...paperwork.insurance,basis:'Replacement value'}});
+  for(const includeCardDetails of [true,false]) {
+    const get=overrides=>compare('Insurer',['policy','insured'],{includeCardDetails,...overrides});
+    const hidden=await get({});
+    assert.doesNotMatch(JSON.stringify(hidden),/400000|100000|Review scheduled amount|differs from replacement/);
+    const shown=await get({includeInsuranceAssetValue:true,sharedValues:[{assetId:id,valueExVat:75600,replacementPriceExVat:83150}]});
+    assert.equal(shown.rows[0]['Asset valuation excl. VAT'],75600);
+    assert.equal(shown.rows[0]['Replacement value excl. VAT'],83150);
+    assert.ok(shown.summary.some(row=>row.Action==='Review scheduled amount'));
+    const restricted=await get({includeInsuranceAssetValue:true,sharedValues:[{assetId:id,valueExVat:75600}]});
+    assert.equal(restricted.rows[0]['Asset valuation excl. VAT'],75600);
+    assert.equal(restricted.rows[0]['Replacement value excl. VAT'],undefined);
+    assert.ok(!restricted.summary.some(row=>row.Action==='Review scheduled amount'));
+  }
+});
+
+test('a scoped insurance link forwards only comparison values allowed for display',async()=>{
+  const details={audience:'Insurer',permissionSelection:{view:['insured'],update:[]}};
+  const row={asset_ids:[id],user_id:'owner',lead_details:details,created_at:new Date()};
+  const {readPublicAssetShare}=load('lib/asset-share-links.ts',{
+    './db':{getDb:()=>({query:async()=>({rows:[row]})})},
+    './asset-register-db':{getAssetRegisterItemsByRefs:async()=>[asset]},
+    './asset-groups':{},'./shared-market-assessment':{},
+  });
+  const read=async()=>{
+    const {valueExVat,replacementPriceExVat}=(await readPublicAssetShare('a'.repeat(43))).assets[0];
+    return [valueExVat,replacementPriceExVat];
+  };
+  assert.deepEqual(await read(),[null,null]);
+  details.includeInsuranceAssetValue=true;
+  assert.deepEqual(await read(),[asset.value,asset.replacementPriceExVat]);
+  row.display_options={replacementPrice:false};
+  assert.deepEqual(await read(),[asset.value,null]);
+  row.display_options={valuation:false};
+  assert.deepEqual(await read(),[null,null]);
 });
 
 test('group limits and group premiums omit withheld policy references from summary labels',async()=>{
@@ -174,6 +212,40 @@ test('a summary generated during a permission change is discarded before it is r
   const result=await POST({headers:new Headers(),nextUrl:new URL('https://example.test'),json:async()=>({date})},{params:{token:'test'}});
   assert.equal(result.status,403);
   assert.equal(await result.text(),'');
+});
+
+test('specialist previews honour business type, and recheck legacy links when the owner adds a scope',async()=>{
+  const path='../../../../../lib/';
+  let accountSubtype='finance-services', selection;
+  const lead=async()=>({ownerId:'owner',share:{assets:[{assetId:id}]},
+    details:{audience:'Insurer',roleActions:['cover'],permissionSelection:selection,downloadReports:true}});
+  const viewer=async()=>({access:'active',user:{id:'reader'},recipientProfile:{accountType:'business',accountSubtype}});
+  const {POST}=load('app/api/asset-share-links/[token]/audience-report/route.ts',{
+    [path+'guest-leads']:{readLeadPage:lead},
+    [path+'external-lead-access']:{externalLeadAccess:viewer},
+    [path+'trusted-request-origin']:{isTrustedRequestOrigin:()=>true},
+    [path+'register-audience-data']:{buildAudienceReport:async()=>{
+      selection={view:['policy'],update:[]};
+      return {summary:[{Result:'Withheld premium'}]};
+    }},
+    [path+'register-audience-export']:{audienceExport:()=>assert.fail('Wrong business must never reach export')},
+  });
+  const {registerShareAccess}=load('lib/register-share-access.ts',{
+    './guest-leads':{readLeadPage:lead},
+    './asset-share-links':{},
+    './external-lead-access':{externalLeadAccess:viewer,ExternalLeadAccessError:Error},
+  });
+  const read=format=>POST({headers:new Headers(),nextUrl:new URL('https://example.test'),json:async()=>({date,format})},{params:{token:'test'}});
+  for(const format of [undefined,'pdf','xlsx']) assert.equal((await read(format)).status,403);
+  assert.equal(selection,undefined);
+  await assert.rejects(registerShareAccess('test',id,'cover',true),/not shared/);
+  await assert.rejects(registerShareAccess('test',id,'files'),/not shared/);
+  accountSubtype='insurance-services';
+  assert.equal((await registerShareAccess('test',id,'cover',true)).section,'insurance');
+  const stale=await read();
+  assert.ok(selection);
+  assert.equal(stale.status,403);
+  assert.equal(await stale.text(),'');
 });
 
 test('a group preview never includes unselected photos, and a change invalidates the previous PDF preview',async()=>{

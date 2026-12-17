@@ -38,7 +38,8 @@ export async function accountingDisposals(owner:string,registerIds:string[],date
     FROM asset_lifecycle_events e JOIN asset_register_items a ON a.id=e.asset_register_item_id AND a.user_id=e.owner_user_id
     JOIN jsonb_to_recordset($2::jsonb) AS p(id uuid,start date) ON p.id=e.register_id
     WHERE e.owner_user_id=$1 AND a.lifecycle_state='disposed'
-    AND e.event_type='disposed' AND e.effective_date BETWEEN p.start AND $3::date`,[owner,JSON.stringify(periods),date]);
+    AND e.event_type='disposed' AND e.effective_date BETWEEN p.start AND $3::date
+    AND e.created_at < (($3::date + 1)::timestamp AT TIME ZONE 'Africa/Johannesburg')`,[owner,JSON.stringify(periods),date]);
   return getAssetRegisterItemsByRefs(result.rows.map(row=>({userId:owner,assetId:row.id})));
 }
 
@@ -113,8 +114,9 @@ export async function buildAudienceReport(owner:string,ids:string[],audience:Aud
   if (audience==='Accountant' || fullOwner) {
     const acquired = await db.query(`SELECT DISTINCT ON (asset_register_item_id) asset_register_item_id, effective_date::text, amount_ex_vat::text
       FROM asset_lifecycle_events WHERE owner_user_id=$1 AND asset_register_item_id=ANY($2::uuid[]) AND event_type IN ('acquired','existing_added')
-      AND effective_date <= $3::date AND created_at < (($3::date + 1)::timestamp AT TIME ZONE 'Africa/Johannesburg')
-      -- Match the editor when a correction moves the acquisition date backwards.
+      AND created_at < (($3::date + 1)::timestamp AT TIME ZONE 'Africa/Johannesburg')
+      -- Apply the effective-date cutoff in audienceRow after selecting the latest
+      -- correction. A later acquisition must not revive a superseded older one.
       ORDER BY asset_register_item_id,created_at DESC,effective_date DESC`,[owner,ids,date]);
     for (const row of acquired.rows) {
       const data=paperwork.accounting;
@@ -148,11 +150,20 @@ export async function buildAudienceReport(owner:string,ids:string[],audience:Aud
     ids.forEach((id,index)=>Object.assign(rows[index],financierCollateral(records.get(id)!,paperwork.insurance.get(id) ?? {},
       paperwork.license.get(id) ?? {},collateralActions,date,historical)));
   }
-  if (audience==='Insurer' && scope?.includeCardDetails && !historical && visible('insured') && (!selection || scope.includeInsuranceAssetValue)) {
+  if (audience==='Insurer' && scope) {
     const shared=new Map(scope.sharedValues?.map(asset=>[asset.assetId,asset]));
     for(const [i,id] of ids.entries()) {
-      const value=shared.get(id)?.valueExVat;
-      if(value!=null) rows[i]['Asset valuation excl. VAT']=value;
+      const asset=shared.get(id);
+      // Scoped comparisons must use the owner's displayed values. Withhold
+      // the replacement before calculating discrepancies or exporting rows.
+      if (selection) {
+        const compare=!historical && visible('insured') && scope.includeInsuranceAssetValue===true;
+        if (!compare || asset?.replacementPriceExVat==null) delete rows[i]['Replacement value excl. VAT'];
+        else if (Object.hasOwn(rows[i],'Replacement value excl. VAT')) rows[i]['Replacement value excl. VAT']=asset.replacementPriceExVat;
+        if (compare && asset?.valueExVat!=null) rows[i]['Asset valuation excl. VAT']=asset.valueExVat;
+      } else if (scope.includeCardDetails && !historical && asset?.valueExVat!=null) {
+        rows[i]['Asset valuation excl. VAT']=asset.valueExVat;
+      }
     }
   }
   if (audience==='Financier' && scope && !historical) {

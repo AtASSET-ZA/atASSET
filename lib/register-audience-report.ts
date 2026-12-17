@@ -1,3 +1,4 @@
+import {renewalDays,reportDay} from './paperwork-date';
 import {formatInsuranceExcess} from './insurance-excess';
 import {additionalFacilities, pledgeLabels, readFinanceSecurity} from './secured-facilities';
 import {coverTerms,describeCoverTerm} from './insurance-cover-terms';
@@ -42,6 +43,21 @@ export function audienceRow(asset:AssetRegisterItem,audience:Audience,answers:An
   }
   if (audience === 'Licence renewal partner') return licenceReportRow(asset,answers,date);
   const row:Row = {Asset:asset.title,'Serial / VIN':display(asset.serialNumber)};
+  if (audience==='Accountant' && date) {
+    // Keep the row aligned with the selected asset, even when the latest
+    // paperwork or live purchase details describe a later acquisition.
+    const acquired=answers.acquisitionDate ?? spec(asset,'financeBoughtWhen');
+    if (reportDay(acquired)!==null && String(acquired)>date) {
+      return {...row,'Acquisition date':String(acquired),'Purchase figure':'Acquisition after reporting date'};
+    }
+    if (answers.disposalDate>date) {
+      answers={...answers,disposition:'Held',disposalDate:'',proceeds:'',proceedsVat:'',disposalReference:''};
+    }
+    if (answers.bookDate>date) {
+      answers={...answers,bookDate:'',carrying:'',accumulated:'',carryingVat:'',accumulatedVat:''};
+    }
+    if (answers.provisionalDate>date) answers={...answers,bookDraft:''};
+  }
   const section = specialistSection[audience];
   const financeStatus = financeLabels[assetFinanceStatus(asset)];
   const shared = isGroupFinance(spec(asset,'financeType'));
@@ -199,8 +215,11 @@ export function audienceSummary(audience:Audience,rows:Row[],date:string): Row[]
       if (reviewReplacement(row)) {
         count('Scheduled amount differs from replacement value');follow(row,'Review scheduled amount',row.Renewal);
       }
-      if (/^\d{4}-\d{2}-\d{2}$/.test(String(row.Renewal)) && String(row.Renewal)<date) follow(row,'Confirm renewed policy',row.Renewal);
-      if (near(row.Renewal)) {count('Upcoming renewals');follow(row,'Policy renewal',row.Renewal);}
+      const days=renewalDays(row.Renewal,date);
+      if (days!==null) {
+        count(days<0 ? 'Renewals to confirm' : 'Upcoming renewals');
+        follow(row,days<0 ? 'Confirm renewed policy' : 'Policy renewal',row.Renewal);
+      }
       if (row['How is it listed?']==='Individually' && row['Sum insured as recorded'] === missing) count('Insured amount missing');
     } else if (audience === 'Licence renewal partner') {
       if (row.Status === 'Deregistration pending') follow(row,'Deregistration pending',missing);
@@ -218,14 +237,18 @@ export function audienceSummary(audience:Audience,rows:Row[],date:string): Row[]
       if (row['Pledged as security?'] === 'Yes') count('Pledged');
       if (row.Status === 'Financed' && row['Balance as at'] === missing) count('Statement date missing');
     } else if (audience === 'Accountant') {
+      const acquired=row['Acquisition date'];
+      const hasAcquisitionDate=reportDay(acquired)!==null;
+      if (hasAcquisitionDate && String(acquired)>date) continue;
       const prefix=row['Asset class'] ? row['Asset class']+' · ' : '';
       if (row['Asset class']) count('Class · '+row['Asset class']);
-      if (row['Acquisition date'] && row['Acquisition date']!==missing) amount(prefix+'Acquisition cost excl. VAT',row['Acquisition cost excl. VAT']);
+      if (hasAcquisitionDate) amount(prefix+'Acquisition cost excl. VAT',row['Acquisition cost excl. VAT']);
+      const periodStart = String(row['Financial period start'] || yearStart);
+      if(hasAcquisitionDate && String(acquired)>=periodStart)count('Additions year to date');
+      if(reportDay(row['Disposal date'])!==null && String(row['Disposal date'])>=periodStart && String(row['Disposal date'])<=date)count('Disposals year to date');
+      if (reportDay(row['Book figure date'])!==null && String(row['Book figure date'])>date) continue;
       amount(prefix+'Net book value · '+bookVatLabel(row['Carrying amount VAT basis']),row['Carrying amount']);
       amount(prefix+'Accumulated depreciation · '+bookVatLabel(row['Depreciation VAT basis']),row['Accumulated depreciation']);
-      const periodStart = String(row['Financial period start'] || yearStart);
-      if(String(row['Acquisition date'])>=periodStart && String(row['Acquisition date'])<=date)count('Additions year to date');
-      if(String(row['Disposal date'])>=periodStart && String(row['Disposal date'])<=date)count('Disposals year to date');
       if (row['Carrying amount'] === missing) {
         count('Net book value missing');
       }

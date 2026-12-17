@@ -22,7 +22,7 @@ export async function registerShareAccess(token:string,id:string,action:string, 
   const audience=lead?.details?.audience;
   if(!lead || !audience || !lead.share.assets.some(asset=>asset.assetId===id))throw new ExternalLeadAccessError('Share unavailable.',404);
   const {user,access,recipientProfile}=await externalLeadAccess(lead);
-  if (['Licence renewal partner','Financier','Accountant'].includes(audience) && unsharedBusinessDetails(recipientProfile,audience)) throw new ExternalLeadAccessError('These asset details were not shared.',403);
+  if (specialistSection[audience] && unsharedBusinessDetails(recipientProfile,audience)) throw new ExternalLeadAccessError('These asset details were not shared.',403);
   if(!user || !['active','owner','read-only'].includes(access) || (access==='read-only' && action!=='files'))throw new ExternalLeadAccessError('Sign in to use this action.',403);
   if (requireUpdate && (access==='read-only' || lead.details?.assetLinkAccess==='view-only')) throw new ExternalLeadAccessError('This share is view only.',403);
   const granted = audience==='Licence renewal partner' && !lead.details?.permissionSelection ? licenceShareActions(lead.details?.roleActions) : lead.details?.roleActions ?? [];
@@ -31,8 +31,8 @@ export async function registerShareAccess(token:string,id:string,action:string, 
   const category = action==='addPhotos' ? 'photos' : action==='upload' ? 'documents' :
     action==='location' ? 'location' : action==='claims' ? 'claims' :
     ['serialNumber','yearModel','updateAsset'].includes(action) ? 'identity' : '';
-  if (selection && category && !canUpdate(selection,category)) throw new ExternalLeadAccessError('Permission required.',403);
-  const required = action==='claims' && !selection ? ['cover'] : board ? granted.filter(key=>actionFields('accounting',key).length>0)
+  if (category && !canUpdate(selection,category)) throw new ExternalLeadAccessError('Permission required.',403);
+  const required = board ? granted.filter(key=>actionFields('accounting',key).length>0)
     : audience==='Licence renewal partner' && action==='updateAsset' ? ['assetIdentity','yearModel'] : [action];
   if(board && (audience!=='Accountant' || !required.length))throw new ExternalLeadAccessError('Accounting permission required.',403);
   if(action!=='files' && !required.every(key=>granted.includes(key)))throw new ExternalLeadAccessError('Permission required.',403);
@@ -49,6 +49,12 @@ export async function registerShareAccess(token:string,id:string,action:string, 
       throw new ExternalLeadAccessError('Permission changed.',403);
     if (!sameSelection(selection,result.rows[0].lead_details?.permissionSelection))
       throw new ExternalLeadAccessError('Permissions changed. Reopen the asset.',403);
+    if (action==='files' && (audience==='Insurer' || audience==='Accountant')) {
+      const current=result.rows[0].lead_details;
+      const access=audience==='Insurer' ? 'insuranceFileAccess' : 'accountingFileAccess';
+      if (lead.details?.[access]!==current?.[access] || JSON.stringify(lead.details?.documentIds)!==JSON.stringify(current?.documentIds))
+        throw new ExternalLeadAccessError('Shared files changed. Reopen the asset.',403);
+    }
     if(audience==='Financier' && action!=='files' && !required.every(key=>financierActions(result.rows[0].lead_details).includes(key)))
       throw new ExternalLeadAccessError('Permission changed.',403);
     if((audience==='Financier' || audience==='Insurer') && result.rows[0].lead_details?.assetLinkAccess!==lead.details?.assetLinkAccess)

@@ -90,10 +90,11 @@ export async function readSharedRepayments(owner:string,assetId:string,access:Sh
     await access.lock(db);
     const record=await readPaperwork(owner,assetId,'finance',db);
     if (record.answers.financeStatus!=='Financed' || record.answers.sharedFacility==='Yes') fail('Choose an individual financed asset.');
-    const {data}=await repaymentState(db,owner,assetId,record.answers);
+    const {data,extra}=await repaymentState(db,owner,assetId,record.answers);
     await db.query('COMMIT');
     const {balloonBasis,...plan}=data.plan;
-    return {...data,plan};
+    const currentDue=individualNextPayment(record.answers,extra,localFinanceDay());
+    return {...data,plan,currentDue};
   } catch (error) {
     await db.query('ROLLBACK');
     throw error;

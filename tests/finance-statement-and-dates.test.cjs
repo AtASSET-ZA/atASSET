@@ -80,6 +80,19 @@ test('owner and shared statement writes reject dates before the agreement withou
     await assert.rejects(store.saveRepayment('owner', id, group.version, bad), /agreement start/);
     await store.saveRepayment('owner', id, group.version, { kind: 'statement', statement: { day: start, amount: '0' } });
     assert.equal((await readFinanceFacility('owner', peer)).day, start);
+    const linked = await paperwork.readPaperwork('owner',id,'finance');
+    const edit = authorize => paperwork.savePaperwork('owner',id,'partner','finance',
+      {financierName:'New lender'},linked.version,undefined,'agreementDetails',undefined,undefined,undefined,undefined,authorize,true,
+      {view:['agreement'],update:['agreement']});
+    await assert.rejects(edit(),/every asset/);
+    await assert.rejects(edit(async (_db,ids) => {
+      assert.deepEqual(ids,[id,peer]);
+      throw Error('Access denied');
+    }),/Access denied/);
+    assert.equal((await readFinanceFacility('owner', peer)).details.financierName,'Fleet');
+    await edit(async (_db,ids) => assert.deepEqual(ids,[id,peer]));
+    assert.equal((await readFinanceFacility('owner', peer)).details.financierName,'New lender');
+    assert.equal((await readFinanceFacility('owner', peer)).day,start);
   } finally {
     await pg.close();
   }
@@ -140,4 +153,17 @@ test('owner register and financier share use the report date for the next instal
     assert.equal(row['Estimated balance excl. VAT'], scope?.includeFinanceFigures === false ? undefined : '72000.00');
     assert.equal(answers.nextPayment, '2099-01-01');
   }
+});
+
+test('the next payment shortcut requires agreement updates on both scoped and original links', () => {
+  const {sharedFactEditor}=load('lib/shared-fact-editor.ts');
+  const {assetLinkGrant,selectedAssetLinkGrant}=load('lib/asset-link-access.ts');
+  const editor=({roleActions,permissionSelection})=>sharedFactEditor('Financier','Next payment due',roleActions,start,permissionSelection);
+  for(const link of [assetLinkGrant('Financier','allow-updating'),
+    selectedAssetLinkGrant('Financier','allow-updating',{view:['agreement'],update:['agreement']})]) {
+    assert.deepEqual(editor(link),{action:'agreementTerms',paperworkKey:'nextPayment'});
+  }
+  for(const link of [assetLinkGrant('Financier','view-only'),
+    selectedAssetLinkGrant('Financier','allow-updating',{view:['agreement','balance'],update:['balance']}),
+    {roleActions:['agreementTerms'],permissionSelection:{view:['agreement'],update:[]}}]) assert.equal(editor(link),undefined);
 });

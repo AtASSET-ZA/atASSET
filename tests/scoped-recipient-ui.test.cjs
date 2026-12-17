@@ -45,6 +45,14 @@ function specialist(audience,row,view,update=[]) {
   return {menu,card,asset:cards.props.share.assets[0],permissionSelection};
 }
 
+test('legacy insurance cover actions never introduce a claim control',()=>{
+  const cards=Register({report:{audience:'Insurer',rows:[{Asset:'Tractor',Status:'Insured'}]},
+    ids:['1'],photos:[[]],actions:['cover'],canDownload:true});
+  const card=cards.props.audienceCards[0];
+  assert.ok(card.actions.includes('cover'));
+  assert.ok(!card.actions.includes('claims'));
+});
+
 test('viewing insurance amounts alone does not create policy prompts or claim actions',()=>{
   const row={'Sum insured as recorded':115000,'Scheduled amount VAT basis':'Including VAT'};
   const {card,menu,permissionSelection,asset}=specialist('Insurer',row,['insured']);

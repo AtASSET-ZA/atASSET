@@ -42,8 +42,10 @@ export function sharedFactEditor(audience:Audience, label:string, actions:string
   const fields = [...paperworkFields[section].flat(), ...(section==='accounting' ? bookFields : [])];
   const key = reportKeys[audience]?.[label] ?? (section==='insurance' && label.startsWith('Cover terms · ') ? 'coverTerms' : fields.find(f=>f.label===label || f.reportKey===label)?.key);
   if (!key || !allowedPaperworkField(selection,section,key)) return;
-  if (section==='finance' && ['paymentFrequency','paymentFrequencyOther','financeMonthlyPaymentExVat','scheduledInstalment','nextPayment'].includes(key))
-    return actions.includes('repayments') ? {action:'repayments'} : key==='nextPayment' && actions.includes('agreementTerms') ? {action:'agreementTerms',paperworkKey:key} : undefined;
+  if (section==='finance' && ['paymentFrequency','paymentFrequencyOther','financeMonthlyPaymentExVat','scheduledInstalment','nextPayment'].includes(key)) {
+    if (key==='nextPayment' && actions.includes('agreementTerms')) return {action:'agreementTerms',paperworkKey:key};
+    return actions.includes('repayments') ? {action:'repayments'} : undefined;
+  }
   const action = key && actions.find(a=>actionFields(section,a).includes(key));
   if (action) return section==='finance' || section==='license' || section==='insurance' ? {action,paperworkKey:key} : {action};
 }

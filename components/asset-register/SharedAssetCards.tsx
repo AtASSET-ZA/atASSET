@@ -54,7 +54,7 @@ const cardDate = new Intl.DateTimeFormat('en-ZA', {
 export type AudienceCardDetails = {
   identity?:AccountantIdentityFact[];
   actions?: string[];
-  accounting?: {row:ReportRow;identity:AccountantIdentityFact[];needsBooks:boolean;classification:string;status:string};
+  accounting?: {row:ReportRow;identity:AccountantIdentityFact[];needsBooks:boolean;bookReminder?:string;classification:string;status:string};
   insurance?:InsuranceCard;
   finance?: {note?:string;facilities?:import('../../lib/finance-summary').FacilityBalance[];amounts:Record<string,number>;headline?:string;classification:string;status:string;identity?:AccountantIdentityFact[]};
   photoCategory?: string;
@@ -243,12 +243,10 @@ export default function SharedAssetCards({
     const assetMode=financeView==='asset';
     const specialistPhotoPanel = dealer || !!insurance || finance || licensing || assetMode || !!accounting;
     const editFact=(editor:FactEditor,button:HTMLButtonElement)=>{trigger.current=button;void openManage(index,editor);};
-    const editBooks=accounting && !assetMode && canEdit && Object.hasOwn(accounting.row,'Carrying amount') &&
+    const editBooks=accounting && !assetMode && canEdit && canUpdate(permissionSelection,'books') && Object.hasOwn(accounting.row,'Carrying amount') &&
       (assetActions.includes('books') || assetActions.includes('bookFigures'))
       ? (button:HTMLButtonElement)=>editFact({action:'accountingPaperwork',accountingTopic:'Value in your accounts'},button) : undefined;
-    const bookReminder=accounting?.needsBooks
-      ? audienceCard?.value==='Not recorded' ? 'Net book value to confirm' : 'Draft value to confirm'
-      : accounting?.row['Book figure status']==='Draft' ? 'Draft available' : undefined;
+    const bookReminder=accounting?.bookReminder;
     const isOpen = opened === index;
     const audienceFacts = (section?:FinanceFactSection) => {
       if (!audienceCard || !roleAccess) return null;
@@ -352,7 +350,7 @@ export default function SharedAssetCards({
                     amount:item.serialNumber || accounting.identity.find(fact=>fact.icon==='serial')?.value || 'Not recorded',
                     caption:'Serial / VIN',
                   } : {
-                    amount:audienceCard.value==='Not recorded' ? 'To confirm' : audienceCard.value,
+                    amount:audienceCard.value,
                     caption:[audienceCard.valueLabel,audienceCard.date].filter(Boolean).join(' · '),
                     edit:editBooks && {label:accounting.needsBooks ? 'Add net book value' : 'Edit net book value',onClick:editBooks},
                   }}

@@ -1,3 +1,4 @@
+import {accountingSummaryStatus} from './accounting-summary';
 import {targetRow} from './summary-target';
 import {renewalDays,reportDay} from './paperwork-date';
 import {formatInsuranceExcess} from './insurance-excess';
@@ -260,23 +261,50 @@ export function audienceSummary(audience:Audience,rows:Row[],date:string): Row[]
       if (row['Pledged as security?'] === 'Yes') count('Pledged');
       if (row.Status === 'Financed' && row['Balance as at'] === missing) count('Statement date missing');
     } else if (audience === 'Accountant') {
+      const book=accountingSummaryStatus(row,date);
+      if (book.label==='After reporting date') continue;
+      const category=row['Asset class']!==missing && row['Asset class'];
+      const total=(metric:string,value:Cell)=>{
+        amount(metric,value);
+        if (category) amount(category+' · '+metric,value);
+      };
+      const review=(metric:string,reason:string,field:string,day:Cell='—')=>{
+        count(metric);
+        follow(row,reason,day,field,metric);
+      };
       const acquired=row['Acquisition date'];
-      const hasAcquisitionDate=reportDay(acquired)!==null;
-      if (hasAcquisitionDate && String(acquired)>date) continue;
-      const prefix=row['Asset class'] ? row['Asset class']+' · ' : '';
-      if (row['Asset class']) count('Class · '+row['Asset class']);
-      if (hasAcquisitionDate) amount(prefix+'Acquisition cost excl. VAT',row['Acquisition cost excl. VAT']);
-      const periodStart = String(row['Financial period start'] || yearStart);
-      if(hasAcquisitionDate && String(acquired)>=periodStart)count('Additions year to date');
-      if(reportDay(row['Disposal date'])!==null && String(row['Disposal date'])>=periodStart && String(row['Disposal date'])<=date)count('Disposals year to date');
-      if (reportDay(row['Book figure date'])!==null && String(row['Book figure date'])>date) continue;
-      amount(prefix+'Net book value · '+bookVatLabel(row['Carrying amount VAT basis']),row['Carrying amount']);
-      amount(prefix+'Accumulated depreciation · '+bookVatLabel(row['Depreciation VAT basis']),row['Accumulated depreciation']);
-      if (row['Carrying amount'] === missing) {
-        count('Net book value missing');
+      const disposed=row['Disposal date'];
+      const periodStart=String(row['Financial period start'] || yearStart);
+      if (category) count('Class · '+category);
+      // Keep purchase history for disposals. Only active assets contribute
+      // to net book value and accumulated depreciation at the report date.
+      if (reportDay(acquired)!==null) {
+        total('Acquisition cost excl. VAT',row['Acquisition cost excl. VAT']);
+        if (String(acquired)>=periodStart) review('Additions year to date','Review addition','Acquisition date',acquired);
+      } else if (row['Acquisition cost excl. VAT']!=='' && Number.isFinite(Number(row['Acquisition cost excl. VAT']))) {
+        review('Acquisition date missing','Confirm acquisition date','Acquisition date');
       }
-      else if (row['Book figure date'] && String(row['Book figure date'])<date) count('Earlier book figure');
-      if (row['Fully depreciated?'] === 'Yes' && row['Still in use?'] === 'Yes') count('Fully depreciated and still in use');
+      if (book.label==='Disposed') {
+        if (reportDay(disposed)===null) review('Disposal date missing','Confirm disposal date','Disposal date');
+        else if (String(disposed)>=periodStart) review('Disposals year to date','Review disposal','Disposal date',disposed);
+        continue;
+      }
+      if (book.label==='Earlier' || book.label==='Confirmed') {
+        total('Net book value · '+book.basis,book.carrying!);
+        if (book.accumulated!=null) total('Accumulated depreciation · '+book.accumulatedBasis,book.accumulated);
+        if (book.label==='Confirmed') count('Confirmed book values');
+        else review('Earlier book values','Review earlier book value','Carrying amount',book.day);
+      } else if (book.label==='Estimated') {
+        review('Estimated book values','Confirm estimated book value','Carrying amount',book.day);
+      } else if (book.label==='Date to confirm') {
+        review('Book dates to confirm','Check reporting date','Book figure date',book.day);
+      } else if (book.label==='Missing') {
+        review('Net book value missing','Add net book value','Carrying amount');
+      }
+      if (book.draft) review('Draft book values','Review draft book value','Carrying amount',row['Draft reporting date']);
+      if (book.label && row['Fully depreciated?']==='Yes' && row['Still in use?']==='Yes') {
+        review('Fully depreciated and still in use','Review continued use','Still in use?',book.day);
+      }
     } else {
       amount('Current value excl. VAT',row['Current value excl. VAT']);
       amount('Replacement value excl. VAT',row['Replacement value excl. VAT']);

@@ -1,4 +1,5 @@
 import {canView, type PermissionSelection} from './asset-permissions';
+import {disposedAt,markInactiveBooks} from './accounting-summary';
 import {allowedPaperworkField} from './paperwork-permissions';
 import {bookFields, paperworkFields, type Audience, type PaperworkSection} from './register-paperwork';
 import type {ReportRow} from './register-audience-report';
@@ -70,6 +71,14 @@ export function projectSharedRows(rows: ReportRow[], audience: Audience, section
       }
     }
   }
-  return rows.map(row=>Object.fromEntries(Object.entries(row).filter(([key])=>
-    labels.has(key) || prefixes.some(prefix=>key.startsWith(prefix)))));
+  return rows.map(row=>{
+    const projected=Object.fromEntries(Object.entries(row).filter(([key])=>
+      labels.has(key) || prefixes.some(prefix=>key.startsWith(prefix))));
+    // The projection is already dated. Keep the active-asset cutoff even
+    // when the link withholds the underlying disposal details.
+    if (audience==='Accountant' && !visible('disposal') && disposedAt(row,String(row['Reporting date'] || '9999-12-31'))) {
+      markInactiveBooks(projected);
+    }
+    return projected;
+  });
 }

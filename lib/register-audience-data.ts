@@ -489,5 +489,5 @@ export async function buildAudienceReport(owner:string,ids:string[],audience:Aud
     : undefined;
   return {audience,date,rows:permittedRows,businessName,documents,facilitiesByAsset,photoCategories,cardDetails,ownership,
     summary:audience==='Financier' ? financeSummaryRows(permittedRows,date,facilities,scope?.includeFinanceFigures!==false,selection)
-      : audience==='Insurer' || audience==='Accountant' ? recordSummaryRows(audience,summary,permittedRows,selection) : summary};
+      : audience==='Insurer' || audience==='Accountant' ? recordSummaryRows(audience,summary,permittedRows,selection,date) : summary};
 }

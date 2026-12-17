@@ -57,11 +57,13 @@ test('accounting reports apply the reporting date before totaling purchases, boo
   const older=audienceRow(item,'Accountant',{...future,acquisitionDate:'2026-12-31',acquisitionCost:'150',acquisitionGross:'172.50'},date);
   assert.equal(older['Acquisition cost excl. VAT'],'150');
   assert.doesNotMatch(JSON.stringify(older),/90000|10000|87000|Disposed|2027-02-02/);
-  const current=audienceRow(item,'Accountant',{assetClass:'Tractors',acquisitionDate:'2026-01-01',acquisitionCost:'50',disposition:'Disposed',disposalDate:date,
+  const current=audienceRow(item,'Accountant',{assetClass:'Tractors',acquisitionDate:'2026-01-01',acquisitionCost:'50',
     bookDate:date,carrying:'0',accumulated:'50'},date);
+  const disposed=audienceRow(item,'Accountant',{assetClass:'Tractors',disposition:'Disposed',disposalDate:date,
+    bookDate:date,carrying:'1250',accumulated:'250'},date);
   const undated=audienceRow(item,'Accountant',{assetClass:'Tractors',acquisitionCost:'850'},date);
   const unfiltered=audienceRow(item,'Accountant',future);
-  const totals=audienceSummary('Accountant',[saved,live,older,current,undated,unfiltered,{'Asset class':'Tractors','Book figure date':'2027-02-01','Carrying amount':'11000'}],date);
+  const totals=audienceSummary('Accountant',[saved,live,older,current,disposed,undated,unfiltered,{'Asset class':'Tractors','Book figure date':'2027-02-01','Carrying amount':'11000'}],date);
   const metric=label=>String(totals.find(r=>r.Metric===label)?.Count).replace(/\s/g,'');
   assert.equal(metric('Tractors · Acquisition cost excl. VAT'),'R200');
   assert.equal(metric('Tractors · Net book value · VAT basis unknown'),'R0');

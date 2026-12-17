@@ -117,3 +117,26 @@ test('dealer usage alone displays no serial, location or price placeholders',()=
   assert.match(html,/Good/);
   assert.doesNotMatch(html,/Serial|Not saved|Mapped|Replacement|Edit /);
 });
+
+test('accountants see an optional blank value and a reminder only for shared drafts',()=>{
+  const blank={'Carrying amount':'Not available'};
+  const draft={...blank,'Book figure status':'Draft','Draft carrying amount':'360'};
+  for(const update of [[],['books']]){
+    const {card}=specialist('Accountant',blank,['books'],update);
+    assert.equal(card.value,'Not added');
+    assert.equal(card.valueLabel,'Net book value · Optional');
+    assert.equal(card.accounting.bookReminder,undefined);
+    assert.equal(card.actions.includes('bookFigures'),update.length>0);
+    const pending=specialist('Accountant',draft,['books'],update).card;
+    assert.equal(pending.valueLabel,'Draft net book value');
+    assert.equal(pending.accounting.bookReminder,'Draft available');
+    const confirmed=specialist('Accountant',{'Carrying amount':0},['books'],update).card;
+    assert.equal(confirmed.value,'R 0');
+    assert.equal(confirmed.accounting.bookReminder,undefined);
+  }
+  for(const [row,view] of [
+    [{},['classification']],
+    [{'Accounting treatment':'Expensed'},['classification','books']],
+    [{...draft,'Disposal status':'Disposed'},['disposal','books']],
+  ]) assert.equal(specialist('Accountant',row,view).card.accounting.bookReminder,undefined);
+});

@@ -58,6 +58,10 @@ export default function SharedAudienceRegister({fullFinance=false,permissionSele
       topic.fields.some(field=>allowedPaperworkField(permissionSelection,'insurance',field)));
     if(insurance?.renewalLabel) summary.push(insurance.renewalLabel);
     const accounting=audience==='Accountant' ? accountantCard(row) : undefined;
+    // A blank optional figure is different from an unfinished set of book figures.
+    const bookApplies=accounting && visible('books') && Object.hasOwn(row,'Carrying amount') && accounting.status!=='Disposed';
+    const optionalBook=bookApplies && accounting.needsBooks && !accounting.draftOnly;
+    const bookReminder=bookApplies && (accounting.draftOnly || row['Book figure status']==='Draft') ? 'Draft available' : undefined;
     const finance=audience==='Financier' ? financeCardDetails(row,report.facilitiesByAsset?.[ids[index]]) : undefined;
     if (finance && !visible('agreement')) {
       finance.status='';
@@ -113,9 +117,11 @@ export default function SharedAudienceRegister({fullFinance=false,permissionSele
         return action!=='books' || hasBooks || hasDepreciation || Object.hasOwn(row,'Still in use?');
       }) : undefined,
       finance:finance && {note:savedDetail(row['Finance note']),facilities:report.facilitiesByAsset?.[ids[index]],amounts:finance.amounts,headline:finance.headline,classification:finance.classification,status:finance.status,identity:report.cardDetails?.[ids[index]]},
-      accounting:accounting && {row:ownershipFacts.length ? {...row,...Object.fromEntries(ownershipFacts)} : row,identity:report.cardDetails?.[ids[index]] ?? [],needsBooks:accounting.needsBooks,classification:accounting.classification,status:accounting.status},
+      accounting:accounting && {row:ownershipFacts.length ? {...row,...Object.fromEntries(ownershipFacts)} : row,identity:report.cardDetails?.[ids[index]] ?? [],needsBooks:accounting.needsBooks,bookReminder,classification:accounting.classification,status:accounting.status},
       summary:accounting?.summary ?? finance?.summary ?? summary.filter(Boolean).join(' · '), position:finance?.position,pledge:finance?.pledge,
-      expandedSummary:finance?.expandedSummary,balanceAsAt:finance?.balanceAsAt,gap:finance?.gap,value:accounting?.value ?? value,valueLabel:accounting?.valueLabel ?? valueLabel,
+      expandedSummary:finance?.expandedSummary,balanceAsAt:finance?.balanceAsAt,gap:finance?.gap,
+      value:optionalBook ? 'Not added' : accounting?.value ?? value,
+      valueLabel:optionalBook ? accounting.valueLabel+' · Optional' : accounting?.valueLabel ?? valueLabel,
       date:accounting?.date || '',
       facts:[...ownershipFacts, ...(finance?.facts ?? Object.entries(row).filter(([key,cell])=>{
         if (key==='Asset') return false;

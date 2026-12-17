@@ -1692,7 +1692,8 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    assert.match(await body('jd'),/Draft available/);
    assert.match(await body('jd'),/R 345 600\s*Incl\. VAT/);
    assert.match(await body('jd'),/Review dates/);
-   assert.doesNotMatch(await body('stock'),/Not recorded/);
+   assert.match(await body('stock'),/Net book value · Optional/);
+   assert.doesNotMatch(await body('stock'),/Not recorded|Net book value to confirm|Draft available/);
    const accounting=card('jd')+' [aria-label="Accounting details"]';
    assert.equal(await page.$(card('jd')+' '+assetPanel),null);
    assert.equal(await page.$$eval(accounting+' [aria-label="Yes"]',els=>els.length),2);

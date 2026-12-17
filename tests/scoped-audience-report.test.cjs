@@ -190,6 +190,9 @@ test('accounting totals and book values are independent of classification, purch
   const books=await report('Accountant',['books']);
   assert.equal(books.rows[0]['Carrying amount'],'1555');
   assert.doesNotMatch(JSON.stringify(books),/Machinery|Private supplier|150000|4321|Disposed|2099-01-12|undefined/);
+  // The grant permits the original book snapshot, but the underlying disposal
+  // keeps the asset out of current balances without exposing why.
+  assert.doesNotMatch(JSON.stringify(books.summary),/1555|Accumulated depreciation|Disposals year to date|Disposal date/);
   const purchase=await report('Accountant',['purchase']);
   assert.equal(purchase.rows[0].Supplier,'Private supplier');
   assert.ok(purchase.summary.some(r=>r.Metric==='Acquisition cost excl. VAT'));
@@ -197,6 +200,7 @@ test('accounting totals and book values are independent of classification, purch
   const disposal=await report('Accountant',['disposal']);
   assert.equal(disposal.rows[0]['Disposal proceeds'],'4321');
   assert.doesNotMatch(JSON.stringify(disposal),/Private supplier|1555|Machinery/);
+  assert.equal(disposal.summary.find(r=>r.Metric==='Disposals year to date').Result,1);
 });
 
 test('licence ownership, serial, registration and renewal are separate on cards and in exports',async()=>{

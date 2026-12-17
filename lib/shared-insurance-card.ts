@@ -105,7 +105,7 @@ export function insuranceCard(row:ReportRow,today='',selection?:PermissionSelect
     if(cover && Object.entries(row).some(([k,v])=>k.startsWith('Cover terms · ') && String(v).startsWith('To confirm')))
       prompt('Confirm outstanding cover limits','coverTerms');
   } else if(status==='Unknown') prompt('Confirm insurance status','insuranceStatus');
-  const hasComparison=insuredVisible && ['Asset valuation excl. VAT','Replacement value excl. VAT'].some(key=>financeAmount(row[key])!==null);
+  const hasComparison=(insuredVisible || canView(selection,'valuation')) && ['Asset valuation excl. VAT','Replacement value excl. VAT'].some(key=>financeAmount(row[key])!==null);
   return {policyVisible,insurer:policyVisible ? savedDetail(row.Insurer) : '',policy:policyVisible ? savedDetail(row.Policy) : '',status,active,classification,renewal,renewalLabel,urgent,prompts,hasComparison,topics,grouped,liability,key,label,showAmount,netAmount,price};
 }
 export type InsuranceCard = ReturnType<typeof insuranceCard>;

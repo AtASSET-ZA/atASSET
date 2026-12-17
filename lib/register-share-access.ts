@@ -49,10 +49,10 @@ export async function registerShareAccess(token:string,id:string,action:string, 
       throw new ExternalLeadAccessError('Permission changed.',403);
     if (!sameSelection(selection,result.rows[0].lead_details?.permissionSelection))
       throw new ExternalLeadAccessError('Permissions changed. Reopen the asset.',403);
-    if (action==='files' && (audience==='Insurer' || audience==='Accountant')) {
+    if (action==='files') {
       const current=result.rows[0].lead_details;
       const access=audience==='Insurer' ? 'insuranceFileAccess' : 'accountingFileAccess';
-      if (lead.details?.[access]!==current?.[access] || JSON.stringify(lead.details?.documentIds)!==JSON.stringify(current?.documentIds))
+      if (lead.details?.linkedDocuments!==current?.linkedDocuments || lead.details?.[access]!==current?.[access] || JSON.stringify(lead.details?.documentIds)!==JSON.stringify(current?.documentIds))
         throw new ExternalLeadAccessError('Shared files changed. Reopen the asset.',403);
     }
     if(audience==='Financier' && action!=='files' && !required.every(key=>financierActions(result.rows[0].lead_details).includes(key)))

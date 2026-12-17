@@ -12,13 +12,13 @@ export async function POST(request:NextRequest) {
   try {
     requireBusinessOrigin(request);
     const {assetIds,audience='Licence renewal partner'}=await businessBody(request);
-    if(audience!=='Licence renewal partner' && audience!=='Accountant' && audience!=='Financier' && audience!=='Insurer') return businessJson({error:'Choose a valid share audience.'},400);
+    if(audience!=='Dealer' && audience!=='Licence renewal partner' && audience!=='Accountant' && audience!=='Financier' && audience!=='Insurer') return businessJson({error:'Choose a valid share audience.'},400);
     const ids=parseShareAssetIds(assetIds);
     const owner=session.user.id;
     const assets=await getAssetRegisterItemsByRefs(ids.map(assetId=>({assetId,userId:owner})),'available');
     const titles=new Map(assets.map(asset=>[asset.id,asset.title]));
-    const documents=await eligibleShareDocuments(owner,[...titles.keys()],audience,undefined,assets);
-    return businessJson({documents:documents.map(doc=>({...doc,assetTitle:titles.get(doc.assetId)}))});
+    const documents=await eligibleShareDocuments(owner,[...titles.keys()],'Owner',undefined,assets);
+    return businessJson({assets:assets.map(({id,title})=>({id,title})),documents:documents.map(doc=>({...doc,assetTitle:titles.get(doc.assetId)}))});
   } catch (error) {
     return businessError(error);
   }

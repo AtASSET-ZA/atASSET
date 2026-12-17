@@ -10,6 +10,7 @@ const computed: Partial<Record<Audience,Record<string,string[]>>> = {
   Insurer: {
     identity: ['Registration'],
     policy: ['Status','Insurer','Policy','Renewal','Cover previously recorded','Use','Mobility'],
+    valuation: ['Asset valuation excl. VAT','Replacement value excl. VAT'],
     insured: ['Sum insured as recorded','Individual sum insured excl. VAT','Recorded scheduled amount excl. VAT',
       'Asset valuation excl. VAT','Replacement value excl. VAT','Group limit'],
     location: ['Last known location'],

@@ -225,7 +225,7 @@ export async function readPublicAssetShare(token: string): Promise<PublicAssetSh
         delete item.propertySize;
       }
       const financeValue = row.lead_details?.audience === 'Financier' && canView(selection,'collateral') && row.display_options?.valuation !== false;
-      const insuranceValue = row.lead_details?.audience === 'Insurer' && canView(selection,'insured') && row.lead_details.includeInsuranceAssetValue === true && row.display_options?.valuation !== false;
+      const insuranceValue = row.lead_details?.audience === 'Insurer' && (canView(selection,'insured') || canView(selection,'valuation')) && row.lead_details.includeInsuranceAssetValue === true && row.display_options?.valuation !== false;
       const sharesReplacementPrice = (financeValue || (insuranceValue && !!selection)) &&
         item.fieldRules?.replacement !== false && row.display_options?.replacementPrice !== false;
       if (specialist) return {assetId:id,title:item.title,fieldRules:item.fieldRules,serialNumber:item.serialNumber,yearModel:null,usage:'',condition:'',

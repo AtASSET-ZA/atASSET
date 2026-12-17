@@ -124,7 +124,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.click('button[aria-label="View only"]');
  const matrix='[data-share-permissions]';
  await page.waitForSelector('[data-share-permissions="view-only"]');
- assert.equal(await page.$$eval(matrix+' tbody input',nodes=>nodes.length),8);
+ assert.equal(await page.$$eval(matrix+' tbody input',nodes=>nodes.length),9);
  assert.equal(await page.$(matrix+' [data-column=update]'),null);
  const checked=column=>page.$$eval(matrix+' tbody [data-column='+column+'] input:checked',nodes=>nodes.map(node=>node.closest('tr').dataset.permission));
  assert.equal((await checked('view')).length,7);
@@ -139,7 +139,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.waitForSelector('button[aria-label="Allow updating"]');
  await page.click('button[aria-label="Allow updating"]');
  await page.waitForSelector('[data-share-permissions="allow-updating"]');
- assert.equal(await page.$$eval(matrix+' tbody input',nodes=>nodes.length),16);
+ assert.equal(await page.$$eval(matrix+' tbody input',nodes=>nodes.length),17);
  assert.deepEqual(await checked('update'),[]);
  await page.click('[data-permission="claims"] [data-column=update] input');
  assert.ok((await checked('view')).includes('claims'),'Updating also grants view access');
@@ -148,6 +148,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.click('[aria-label="Select all update permissions"]');
  assert.equal((await checked('view')).length,8);
  assert.equal((await checked('update')).length,8);
+ await page.click('[aria-label="Select all view permissions"]');
  await page.click('[aria-label="Clear all view permissions"]');
  assert.deepEqual(await checked('view'),[]);
  assert.deepEqual(await checked('update'),[]);
@@ -200,7 +201,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
   await page.click(matrix+' tbody [data-column=update] input');
   assert.equal(await state('update'),'mixed');
   await page.click(master('update'));
-  const editable=keys.filter(key=>key!=='collateral');
+  const editable=keys.filter(key=>key!=='collateral' && key!=='valuation');
   assert.equal(await state('update'),'all',audience+' counts only editable rows');
   assert.deepEqual(await checked('update'),editable);
   assert.deepEqual(await checked('view'),editable);
@@ -216,7 +217,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
   window.fetch=async(url,options)=>{
    const body=JSON.parse(options.body);
    if(url==='/api/asset-share-links/licence-documents') return Response.json({documents:[
-     {id:'policy-file',assetId:'tractor',assetTitle:'Tractor',title:'Current schedule'}
+     {id:'policy-file',assetId:'tractor',assetTitle:'Tractor',title:'Current schedule',documentType:'finance-statement',category:'finance'}
    ]});
    window.savedLink={url,method:options.method,body};
    return Response.json({permissions:{suggestValue:body.assetLinkAccess==='allow-updating'},protected:body.password!==''});
@@ -235,16 +236,21 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
   await page.click(button);
   await page.waitForSelector(matrix);
   assert.deepEqual(await checked('view'),['policy','insured','documents']);
-  const selectedFile='[data-asset-link-dialog] details input';
+  const selectedFile='[data-asset-link-dialog] details input[type=checkbox]';
+  await page.click('[data-asset-link-dialog] details summary');
+  await page.waitForSelector('details [data-category=finance]');
+  await page.click('details [data-category=finance]');
   await page.waitForSelector(selectedFile);
   assert.ok(await page.$eval(selectedFile,input=>input.checked),'Existing files stay selected');
   await page.click('[data-permission="documents"] [data-column=view] input');
   assert.equal(await page.$(selectedFile),null,'Hidden documents have no file picker');
   if(access==='allow-updating'){
    await page.click('[data-permission="documents"] [data-column=view] input');
-   await page.waitForSelector(selectedFile);
-   assert.equal(await page.$eval(selectedFile,input=>input.checked),false,'Removing access clears file selections');
    await page.click('[data-asset-link-dialog] details summary');
+  await page.waitForSelector('details [data-category=finance]');
+  await page.click('details [data-category=finance]');
+  await page.waitForSelector(selectedFile);
+   assert.equal(await page.$eval(selectedFile,input=>input.checked),false,'Removing access clears file selections');
    await page.click(selectedFile);
   }
   await click('Continue');
@@ -259,7 +265,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
   const [request,result]=await page.evaluate(()=>[window.savedLink,window.savedPermissions]);
   const keep=password==='Keep current password';
   assert.deepEqual(request,{url:'/api/asset-share-links/history',method:'PATCH',body:{
-   token:'a'.repeat(43),assetLinkAccess:access,documentIds:keep?['policy-file']:[],
+   token:'a'.repeat(43),assetLinkAccess:access,linkedDocuments:true,documentIds:keep?['policy-file']:[],
    permissionSelection:{view:keep?['policy','insured','documents']:['policy','insured'],update:keep?['policy']:[]},
    ...(keep?{}:{password:''})
   }});

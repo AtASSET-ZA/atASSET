@@ -29,7 +29,8 @@ export async function sharedAssetDocuments(request:NextRequest,target:Contributi
    const fileId=request.nextUrl.searchParams.get('id');
    const details=roleScope?.lead.details;
    const fileAccess=roleScope?.audience==='Accountant' ? details?.accountingFileAccess : roleScope?.audience==='Insurer' && details?.insuranceFileAccess;
-   const selected=fileAccess===true ? details?.documentIds : undefined;
+   const linked=Boolean(selection && details?.linkedDocuments);
+   const selected=linked || fileAccess===true ? details?.documentIds : undefined;
    if(fileId!==null) {
     const missing=()=>new ExternalLeadAccessError('Document unavailable.',404);
     if(!roleScope || !selected?.includes(fileId))throw missing();
@@ -41,8 +42,8 @@ export async function sharedAssetDocuments(request:NextRequest,target:Contributi
       WHERE d.user_id=$1 AND d.id=$2 AND l.asset_id=$3 AND d.deleted_at IS NULL`,
       [scope.ownerId,fileId,scope.assetId]);
     const doc=vault.rows[0];
-    if(doc && !documentForAudience(roleScope.audience,doc.category,doc.document_type))throw missing();
-    const ref=doc ?? (await (await import('./register-share-documents')).embeddedShareDocuments(scope.ownerId,[scope.assetId],roleScope.audience)).find(d=>d.id===fileId);
+    if(doc && !linked && !documentForAudience(roleScope.audience,doc.category,doc.document_type))throw missing();
+    const ref=doc ?? (await (await import('./register-share-documents')).embeddedShareDocuments(scope.ownerId,[scope.assetId],linked ? 'Owner' : roleScope.audience)).find(d=>d.id===fileId);
     if(!ref) throw missing();
     const file=await resolveAssetRegisterUploadBytes(ref.uploadId);
     if(file.status==='unavailable')return businessJson({error:'Document temporarily unavailable.'},503);
@@ -54,8 +55,8 @@ export async function sharedAssetDocuments(request:NextRequest,target:Contributi
    const own=roleScope ? (await getDb().query('SELECT document_id FROM asset_share_uploaded_documents WHERE token=$1 AND actor_id=$2 AND asset_id=$3',[scope.token,scope.user.id,scope.assetId])).rows.map(row=>String(row.document_id)) : [];
    const permitted=new Set([...(roleScope?.lead.details?.documentIds || []),...own]);
    const allFinance=!selection && roleScope?.audience==='Financier' && roleScope.lead.details?.documentIds===undefined && roleScope.lead.details?.roleActions?.includes('viewDocuments');
-   const documents=(await listAccountDocuments(scope.ownerId,{assetId:scope.assetId})).filter(d=>role ? (allFinance || permitted.has(d.id)) && documentForAudience(role,d.category,d.documentType) : !isAssetInvoiceType(d.documentType));
-   const embedded=role ? (await (await import('./register-share-documents')).embeddedShareDocuments(scope.ownerId,[scope.assetId],role)).filter(d=>allFinance || permitted.has(d.id)) : [];
+   const documents=(await listAccountDocuments(scope.ownerId,{assetId:scope.assetId})).filter(d=>role ? (allFinance || permitted.has(d.id)) && (linked || documentForAudience(role,d.category,d.documentType)) : !isAssetInvoiceType(d.documentType));
+   const embedded=role ? (await (await import('./register-share-documents')).embeddedShareDocuments(scope.ownerId,[scope.assetId],linked ? 'Owner' : role)).filter(d=>allFinance || permitted.has(d.id)) : [];
    return businessJson({documents:[...embedded,...documents].map(({id,title,category,documentType})=>({id,title,category,documentType,...(selected?.includes(id) ? {downloadable:true} : {})}))});
   }
   await limitBusinessAction(`shared-documents:${scope.user.id}`,30);

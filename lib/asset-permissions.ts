@@ -9,39 +9,40 @@ const category = (key:string, label:string, description:string, readOnly=false):
 
 const categories:Partial<Record<Audience,PermissionRow[]>> = {
   Insurer: [
+    category('valuation','Asset valuation','Current and replacement values',true),
     category('policy','Policy details & cover','Insurer, policy number and renewal date'),
     category('insured','Sum insured & excess','Insured amounts and excesses'),
     category('premiums','Insurance premiums','Asset and policy premiums'),
     category('claims','Claims history','Recorded claims, notes and attachments'),
-    category('documents','Insurance documents','Selected policies and schedules'),
+    category('documents','Asset documents','Only the files you select'),
   ],
   Financier: [
-    category('agreement','Finance agreement & repayments','Financier, terms and instalments'),
-    category('balance','Outstanding balance & settlement','Statement balance and settlement date'),
-    category('security','Security & pledges','Secured amount, security holder and release'),
-    category('collateral','Insurance & licence status','Insured amount, asset values and licence status',true),
-    category('documents','Finance documents','Selected agreements and statements'),
+    category('agreement','Agreement & repayments','Financier, terms and instalments'),
+    category('balance','Balance & settlement','Statement balance and settlement date'),
+    category('security','Security & pledges','Secured amount, holder and release'),
+    category('collateral','Insurance & licence status','Cover, values and licence status',true),
+    category('documents','Asset documents','Only the files you select'),
   ],
   Accountant: [
-    category('purchase','Purchase details & acquisition cost','Supplier, purchase date and cost'),
+    category('purchase','Purchase details & cost','Supplier, purchase date and cost'),
     category('classification','Asset classification','Asset class and accounting treatment'),
-    category('books','Depreciation & net book value','Method, useful life and recorded figures'),
+    category('books','Depreciation & book value','Method, useful life and recorded figures'),
     category('disposal','Disposal details','Disposal date, proceeds and reference'),
-    category('documents','Accounting documents','Selected invoices and accounting files'),
+    category('documents','Asset documents','Only the files you select'),
   ],
   'Licence renewal partner': [
     category('registration','Registration details','Registration and engine numbers'),
     category('ownership','Owner & titleholder','Registered owner and titleholder'),
-    category('licence','Licence status & expiry','Licence status, expiry date and renewal details'),
-    category('documents','Licence documents','Selected licence documents'),
+    category('licence','Licence status & expiry','Status, expiry and renewal'),
+    category('documents','Asset documents','Only the files you select'),
   ],
   Dealer: [
     category('usage','Usage & condition','Usage readings and asset condition'),
-    category('values','Current & replacement values','Market, current and replacement prices'),
-    category('maintenance','Maintenance & logged problems','Service history, schedules and problems'),
+    category('values','Asset & replacement values','Market, current and replacement prices'),
+    category('maintenance','Maintenance & problems','Service history, schedules and problems'),
     category('parts','Parts & components','Saved parts and part numbers'),
     category('costs','Costs & cost history','Recorded expenses and ownership costs'),
-    category('documents','Asset documents','Shared documents, invoices and quotes'),
+    category('documents','Asset documents','Only the files you select'),
   ],
 };
 
@@ -56,7 +57,7 @@ export function permissionRows(audience?:Audience):PermissionRow[] {
 }
 
 export function defaultSelection(audience?:Audience):PermissionSelection {
-  return {view:permissionRows(audience).map(r=>r.key).filter(k=>k!=='claims' && k!=='costs'),update:[]};
+  return {view:permissionRows(audience).map(r=>r.key).filter(k=>k!=='valuation' && k!=='claims' && k!=='costs'),update:[]};
 }
 
 export function canView(selection: PermissionSelection|undefined,key:string):boolean {

@@ -37,14 +37,14 @@ export async function eligibleShareDocuments(owner:string,ids:string[],audience:
       ${asAt ? "AND greatest(d.updated_at,l.created_at) < (($3::date + 1)::timestamp AT TIME ZONE 'Africa/Johannesburg')" : ''}
       ORDER BY d.title,d.id`,asAt?[owner,ids,asAt]:[owner,ids]);
   const vault=rows.filter(row=>documentForAudience(audience,row.category,row.document_type))
-    .map(row=>({id:String(row.id),title:String(row.title || row.file_name),assetId:String(row.asset_id)}));
+    .map(row=>({id:String(row.id),title:String(row.title || row.file_name),category:row.category,documentType:row.document_type,assetId:String(row.asset_id)}));
   const embedded=asAt ? [] : await embeddedShareDocuments(owner,ids,audience,loadedAssets);
-  return [...vault,...embedded.map(({id,title,assetId})=>({id,title,assetId}))];
+  return [...vault,...embedded.map(({id,title,assetId,category,documentType})=>({id,title,assetId,category,documentType}))];
 }
 
 export async function validateLicenceDocumentSelection(owner:string, assetIds:string[], documentIds:string[], loadedAssets?:AssetRegisterItem[], audience:Audience = 'Licence renewal partner') {
   if (!documentIds.length) return;
   const documents=await eligibleShareDocuments(owner,assetIds,audience,undefined,loadedAssets);
   const eligible=new Set(documents.map(doc=>doc.id));
-  if (documentIds.some(id=>!eligible.has(id))) throw new Error('Choose current '+(audience==='Accountant' ? 'accounting' : audience==='Financier' ? 'finance' : audience==='Insurer' ? 'insurance' : 'licence')+' documents belonging to the shared assets.');
+  if (documentIds.some(id=>!eligible.has(id))) throw new Error(audience==='Owner' ? 'Choose files still linked to the selected assets.' : 'Choose current '+(audience==='Accountant' ? 'accounting' : audience==='Financier' ? 'finance' : audience==='Insurer' ? 'insurance' : 'licence')+' documents belonging to the shared assets.');
 }

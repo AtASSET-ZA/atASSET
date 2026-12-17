@@ -49,7 +49,7 @@ export default function SharedAssetDocuments({onDismiss,assetId,title,endpoint,a
       {error ? <p role="alert">{error} <button type="button" onClick={()=>setRevision(n=>n+1)}>Try again</button></p>
         : !files ? <p role="status">Loading documents…</p> : files.length ? <div className={layout.documentList}>
           {files.map(file=><div key={file.id} className={layout.documentLink}>
-            <DocumentIcon/><span><strong>{file.downloadable && (audience==='Insurer' || audience==='Accountant')
+            <DocumentIcon/><span><strong>{file.downloadable
               ? <a href={endpoint+'?id='+encodeURIComponent(file.id)} download>Download {file.title}</a> : file.title}</strong><small>{getAccountDocumentTypeLabel(file.documentType)}</small></span>
           </div>)}
         </div> : <p className={layout.empty}>No documents shared for this asset yet.</p>}

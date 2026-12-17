@@ -285,6 +285,21 @@ test('shared roles receive names only unless the owner explicitly includes insur
       assert.equal((await open('uploaded')).status,404);
       lead.details[access]=false;
     }
+    if(audience!=='Owner'){
+      lead.details.linkedDocuments=true;
+      lead.details.permissionSelection={view:['documents'],update:[]};
+      documents[0].category='other';
+      const picked=(await (await open()).json()).documents;
+      assert.equal(picked.find(d=>d.id==='selected').downloadable,true);
+      assert.equal(await (await open('selected')).text(),'document');
+      assert.equal((await open('later')).status,404);
+      assert.equal((await open('uploaded')).status,404);
+      lead.details.permissionSelection.view=[];
+      assert.equal((await open('selected')).status,403);
+      documents[0].category=category;
+      delete lead.details.permissionSelection;
+      delete lead.details.linkedDocuments;
+    }
     actor='another';assert.deepEqual((await (await open()).json()).documents.map(d=>d.id),['selected']);
     assert.equal((await open('uploaded')).status,404);
     if (audience==='Financier') {
@@ -419,7 +434,7 @@ test('vault document links with text asset IDs resolve against register UUIDs fo
       './db': {getDb: () => db}, './account-documents': {ensureAccountDocumentTables: async () => {}},
       './asset-register-db': {getAssetRegisterItemsByRefs: async () => []},
     });
-    assert.deepEqual(await store.eligibleShareDocuments('owner', [id], 'Accountant'), [{id, title:'Invoice', assetId:id}]);
+    assert.deepEqual(await store.eligibleShareDocuments('owner', [id], 'Accountant'), [{id, title:'Invoice', category:'ownership', documentType:'invoice-proof-of-purchase', assetId:id}]);
     assert.deepEqual(await store.eligibleShareDocuments('another', [id], 'Accountant'), []);
   } finally { await db.close(); }
 });

@@ -235,3 +235,14 @@ dialog.deliveryDialog {
   .deliveryActions { grid-template-columns: 1fr; }
   .deliveryActions > :is(a, button) { flex-direction: row; min-height: 3rem; }
 }
+
+.inviteDialog:has(.reviewForm) {
+  display:flex;
+  flex-direction:column;
+  overflow:hidden !important;
+  max-height:calc(var(--website-visible-height,100dvh) - 2rem) !important;
+}
+.reviewForm {display:flex;flex-direction:column;min-height:0;}
+.reviewForm > fieldset {display:block;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:auto;scrollbar-color:#648e80 #edf5f1;scrollbar-gutter:stable;padding-right:.5rem;}
+.reviewForm > fieldset > * + * {margin-top:.8rem;}
+.reviewForm .confirmActions {flex:none;flex-wrap:wrap;}

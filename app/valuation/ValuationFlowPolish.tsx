@@ -365,6 +365,7 @@ export default function ValuationFlowPolish() {
       optionButtonsRef.current = new Map();
       setFamilyOptions([]);
       window.requestAnimationFrame(() => {
+        if (familyModalOpenRef.current) return;
         const target = returnFocusRef.current;
         if (target?.isConnected) target.focus({ preventScroll: true });
         returnFocusRef.current = null;
@@ -470,6 +471,8 @@ export default function ValuationFlowPolish() {
   useLayoutEffect(() => {
     if (!familyModalOpen) return undefined;
     const frame = window.requestAnimationFrame(() => {
+      // Typing can start before the first frame. Do not select and overwrite those characters.
+      if (document.activeElement === modalSearchRef.current) return;
       modalSearchRef.current?.focus({ preventScroll: true });
       modalSearchRef.current?.select();
     });

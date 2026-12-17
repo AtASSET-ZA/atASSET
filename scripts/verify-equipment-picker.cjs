@@ -143,8 +143,9 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  });
  for(const [term,expected] of [['ghrop','field_cultivator'],['boord trekker','orchard_vineyard_tractor']]){
    await page.click('#trigger');
-   await page.waitForSelector('[role=dialog] input[type=search]');
-   await page.type('[role=dialog] input[type=search]',term);
+   await page.waitForFunction(()=>document.activeElement?.matches('[role=dialog] input[type=search]'));
+   await page.keyboard.type(term);
+   assert.equal(await page.$eval('[role=dialog] input[type=search]',el=>el.value),term);
    await page.waitForFunction(()=>document.querySelectorAll('[role=dialog] button strong').length===1);
    await page.click('[role=dialog] button strong');
    await page.waitForFunction(()=>!document.querySelector('[role=dialog]'));

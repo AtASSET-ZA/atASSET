@@ -32,10 +32,14 @@ export function runningAsApp() {
     (!document.fullscreenElement && window.matchMedia('(display-mode: fullscreen)').matches));
 }
 
+export function isAppInstalled() {
+  if (runningAsApp()) return true;
+  try { return localStorage.getItem('atasset.installed') === 'yes'; }
+  catch { return false; }
+}
+
 export function canOfferInstall() {
-  if (runningAsApp()) return false;
-  try { if (localStorage.getItem('atasset.installed') === 'yes') return false; }
-  catch { /* A per-page invitation still works with storage disabled. */ }
+  if (isAppInstalled()) return false;
   // Browsers may suppress the native prompt after a previous dismissal.
   return !!window.atAssetInstallPrompt || appleMobile() || /Android/.test(navigator.userAgent);
 }

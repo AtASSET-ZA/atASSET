@@ -1,86 +1,71 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-import { hasShown, markShown } from '../lib/phone-prompts';
+import { useEffect, useState } from 'react';
+import { hasShown, installDelay, markShown } from '../lib/phone-prompts';
 import { phoneDialogOpen } from '../lib/website-phone';
-import { canOfferInstall, installInstructions, requestAppInstall } from '../lib/web-app-install';
+import { canOfferInstall, isAppInstalled, installInstructions, requestAppInstall } from '../lib/web-app-install';
 import styles from './SiteWorkspaceZoom.module.css';
 
 export default function PhoneInstallInvite() {
   const [stage, setStage] = useState<'waiting' | 'invite' | 'prompt' | 'instructions' | 'closed'>('waiting');
-  const card = useRef<HTMLElement>(null);
 
   useEffect(() => {
-    if (stage !== 'waiting' || hasShown('install')) return;
-    // Wait for time in a workspace AND a pause in the user's interaction.
-    let earliest = Date.now() + 12_000;
+    if (stage !== 'waiting' || hasShown('install') || !hasShown('guide')) return;
     let timer = 0;
-    function offer() {
-      if (document.hidden || hasShown('install') || !canOfferInstall() ||
-        (window.visualViewport?.scale ?? 1) > 1.01 || (window.visualViewport?.height ?? innerHeight) < 280 ||
-        phoneDialogOpen() || document.documentElement.hasAttribute('data-phone-editing') ||
-        document.querySelector('input:focus, textarea:focus, select:focus, [contenteditable]:focus, [aria-expanded="true"][aria-haspopup]')) return;
-      markShown('install');
+    function check() {
+      clearTimeout(timer);
+      if (document.hidden || hasShown('install') || !canOfferInstall()) return;
+      const delay = installDelay();
+      if (delay > 0) {
+        timer = window.setTimeout(check, delay);
+        return;
+      }
+      // Defer while a field or menu needs the space. Keep the original deadline.
+      if ((window.visualViewport?.height ?? innerHeight) < 280 || phoneDialogOpen() ||
+        document.documentElement.hasAttribute('data-phone-editing') ||
+        document.querySelector('input:focus, textarea:focus, select:focus, [contenteditable]:focus, [aria-expanded="true"][aria-haspopup]')) {
+        timer = window.setTimeout(check, 500);
+        return;
+      }
       setStage('invite');
     }
-    function schedule() {
-      clearTimeout(timer);
-      if (!document.hidden) timer = window.setTimeout(offer, Math.max(3000, earliest - Date.now()));
-    }
-    function visibility() {
-      earliest = Date.now() + 12_000;
-      schedule();
-    }
-    const events = ['pointerdown', 'scroll', 'keydown', 'focusout', 'beforeinstallprompt'] as const;
-    for (const name of events) window.addEventListener(name, schedule, true);
-    document.addEventListener('visibilitychange', visibility);
-    schedule();
+    // The early capture listener stores the native prompt before this check.
+    window.addEventListener('beforeinstallprompt', check);
+    document.addEventListener('visibilitychange', check);
+    check();
     return () => {
       clearTimeout(timer);
-      for (const name of events) window.removeEventListener(name, schedule, true);
-      document.removeEventListener('visibilitychange', visibility);
+      window.removeEventListener('beforeinstallprompt', check);
+      document.removeEventListener('visibilitychange', check);
     };
   }, [stage]);
 
   useEffect(() => {
-    if (stage !== 'invite' && stage !== 'instructions') return;
-    function hide() { setStage('closed'); }
-    function outside(event: Event) {
-      if (!card.current?.contains(event.target as Node)) hide();
+    function installed() {
+      if (isAppInstalled()) setStage('closed');
     }
-    function escape(event: KeyboardEvent) {
-      if (event.key === 'Escape') hide();
-    }
-    const timer = stage === 'invite' ? window.setTimeout(() => {
-      if (!card.current?.contains(document.activeElement)) hide();
-    }, 15_000) : undefined;
-    window.addEventListener('appinstalled', hide);
-    window.addEventListener('pointerdown', outside, true);
-    window.addEventListener('focusin', outside, true);
-    window.addEventListener('keydown', escape);
-    document.addEventListener('visibilitychange', hide);
+    window.addEventListener('appinstalled', installed);
+    window.addEventListener('storage', installed);
     return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener('appinstalled', hide);
-      window.removeEventListener('pointerdown', outside, true);
-      window.removeEventListener('focusin', outside, true);
-      window.removeEventListener('keydown', escape);
-      document.removeEventListener('visibilitychange', hide);
+      window.removeEventListener('appinstalled', installed);
+      window.removeEventListener('storage', installed);
     };
-  }, [stage]);
+  }, []);
 
   function dismiss() {
+    markShown('install');
     setStage('closed');
   }
 
   async function install() {
+    markShown('install');
     setStage('prompt');
     const outcome = await requestAppInstall();
     setStage(outcome === 'instructions' ? 'instructions' : 'closed');
   }
 
   if (stage !== 'invite' && stage !== 'instructions') return null;
-  return <aside ref={card} className={styles.installInvite} data-phone-install aria-label="Install atASSET">
+  return <aside className={styles.installInvite} data-phone-install aria-label="Install atASSET">
     <div className={styles.installHeading}>
       <img src="/icon-192.png" width="40" height="40" alt="" />
       <div><strong>Keep atASSET handy</strong>

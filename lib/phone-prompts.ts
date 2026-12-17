@@ -20,6 +20,24 @@ export function markShown(prompt: keyof typeof keys) {
   catch { fallback.add(key); }
 }
 
+// Keep the original deadline through navigation, rotation and temporary dialogs.
+const guideEnd = WEBSITE_PREFERENCE_KEY + '.guide-ended';
+let lastEnd = 0;
+export function noteGuideEnded(now = Date.now()) {
+  lastEnd = now;
+  try { sessionStorage.setItem(guideEnd, String(now)); } catch { /* In-memory fallback. */ }
+}
+
+export function installDelay(now = Date.now()) {
+  let ended = lastEnd;
+  try { ended = Number(sessionStorage.getItem(guideEnd)); } catch { /* Use lastEnd. */ }
+  if (!ended || ended > now) {
+    noteGuideEnded(now);
+    return 5000;
+  }
+  return Math.max(0, ended + 5000 - now);
+}
+
 const installPages = new Set([
   '/', '/workspace', '/asset-register', '/asset-registers', '/fuel', '/maintenance', '/my-invoices',
   '/budgets', '/dealer-costs', '/leads', '/tracking', '/parts', '/valuations', '/annual-review',

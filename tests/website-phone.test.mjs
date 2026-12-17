@@ -103,3 +103,17 @@ test('install invitation includes home and workspaces but skips sensitive pages'
   }
   for (const route of ['/','/workspace','/asset-register','/fuel']) assert.equal(p.isInstallPage(route),true);
 });
+
+test('the installation deadline survives navigation until an explicit decision', () => {
+  const values = new Map();
+  const session = {getItem: key => values.get(key), setItem: (key,value) => values.set(key,value)};
+  const p = promptDevice(session);
+  p.noteGuideEnded(10000);
+  assert.equal(p.installDelay(10000),5000);
+  assert.equal(promptDevice(session).installDelay(14999),1);
+  assert.equal(p.installDelay(15000),0);
+  assert.equal(p.installDelay(45000),0);
+  assert.equal(p.hasShown('install'),false);
+  p.markShown('install');
+  assert.equal(promptDevice(session).hasShown('install'),true);
+});

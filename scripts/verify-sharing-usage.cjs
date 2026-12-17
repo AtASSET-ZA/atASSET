@@ -77,6 +77,8 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await click('Sign out user');assert.equal(requests.length,0);await click('Cancel');assert.equal(requests.length,0);await click('Sign out user');await click('Confirm sign out');await page.waitForFunction(()=>document.body.textContent.includes('User signed out.'));
  assert.deepEqual(requests,[{action:'sign-out',userId:'free'}]);await page.screenshot({path:'/tmp/sharing-usage-manage.png'});await page.keyboard.press('Escape');assert.equal(await page.$('dialog[open]'),null);
  await render('app/auth/auth-client',{},'/auth?accountType=dealer#signup');await page.waitForSelector('h1');await page.waitForSelector('[aria-label^="What would you like to use atASSET for?"]');
+ const download = 'Download the atASSET app';
+ assert.equal(await page.evaluate(label=>document.body.textContent.includes(label),download),false,'No signup installation action');
  assert.equal(await page.$('[aria-label^="Choose your access"]'),null,'Signup has no redundant access selector');
  assert.equal(await page.$('a[href="/business/join"]'),null,'Signup uses one Business entry');
  await page.waitForFunction(()=>document.querySelector('input[name="accountType"]')?.value==='business');
@@ -86,6 +88,38 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  // The normal login form routes usernames and personal emails to separate authenticators.
  await render('app/auth/auth-client',{},'/auth#login');await page.waitForSelector('input[autocomplete="username"]');
  assert.ok(await page.evaluate(()=>document.body.textContent.includes('Email address or username')));
+ const installButton = 'form button[type=submit] + div > button';
+ await page.waitForSelector(installButton,{visible:true});
+ const loginLayout=await page.$eval(installButton,button=>{
+   const primary=button.closest('form').querySelector('button[type=submit]').getBoundingClientRect();
+   const install=button.getBoundingClientRect();
+   return [button.textContent,button.type,install.left===primary.left,install.width===primary.width,install.top>primary.bottom];
+ });
+ assert.deepEqual(loginLayout,[download,'button',true,true,true]);
+ await page.screenshot({path:'/tmp/login-install.png',fullPage:true});
+ await click(download);
+ await page.waitForFunction(()=>document.querySelector('form [role=status]')?.textContent.includes('Chrome'));
+ assert.equal(logins.length,0);
+ await page.evaluate(()=>{
+   window.atAssetInstallPrompt={prompt:async()=>{window.installTapped=true},userChoice:Promise.resolve({outcome:'accepted'})};
+ });
+ await click(download);
+ await page.waitForSelector(installButton,{hidden:true});
+ assert.equal(await page.evaluate(()=>window.installTapped),true);
+ assert.equal(logins.length,0);
+ await render('app/auth/auth-client',{},'/auth?test=installed#login');
+ await page.waitForSelector('input[autocomplete="username"]');
+ await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+ assert.equal(await page.$(installButton),null,'Remember the installation after reloading login');
+ await page.evaluate(()=>localStorage.removeItem('atasset.installed'));
+ await render('app/auth/auth-client',{},'/auth?test=recovery#login');
+ await page.waitForSelector(installButton,{visible:true});
+ await click('Forgot password?');
+ await page.waitForSelector('input[autocomplete="current-password"]',{hidden:true});
+ assert.equal(await page.evaluate(label=>document.body.textContent.includes(label),download),false,'No reset installation action');
+ await render('app/auth/auth-client',{},'/auth?test=credentials#login');
+ await page.waitForSelector(installButton,{visible:true});
+ console.log('PASS login-only download, precise button placement, no credential submission and installed suppression');
  await page.locator('input[autocomplete="username"]').fill('office@farm');await page.locator('input[autocomplete="current-password"]').fill('Desktop-password-123');
  await click('Forgot password?');await page.waitForFunction(()=>document.body.textContent.includes('Ask your business owner'));assert.equal(logins.length,0);assert.equal(new URL(page.url()).hash,'#login');
  fs.mkdirSync('.next/team-access-validation',{recursive:true});await page.screenshot({path:'.next/team-access-validation/unified-login.png'});await click('Log in');await page.waitForFunction(()=>document.body.textContent.includes('Incorrect credentials'));

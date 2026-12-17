@@ -13,14 +13,15 @@ import {
 } from '../lib/website-canvas';
 import {
   listenToMediaQuery, observePhoneGeometry, currentPhoneOrientation, shouldRemindRotation,
-  createPhoneRotation, type RotationState, watchPhoneDialogs, phoneDialogOpen, phoneWorkspace,
+  createPhoneRotation, type RotationState, watchPhoneDialogs, phoneDialogOpen, phoneWorkspace, isQuietPhoneRoute,
 } from '../lib/website-phone';
 import { installPhonePinch } from '../lib/fullscreen-pinch';
 import styles from './SiteWorkspaceZoom.module.css';
 import { WebsiteCanvasContext } from './WebsitePortal';
 import { AppViewportBackground } from './AppPatternBackground';
+import PhoneInstallInvite from './PhoneInstallInvite';
+import { allowZoomGuide, isInstallPage, notePhoneVisit, noteZoomUsed } from '../lib/phone-prompts';
 
-const PINCH_GUIDE_KEY = WEBSITE_PREFERENCE_KEY + '.pinch-guide';
 const FIT_BUTTON_RATIO = 1.25;
 
 function relativeSize(ratio: number, fit: number): WebsitePreference {
@@ -68,6 +69,8 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
   const canvasRef = useRef<HTMLDivElement>(null);
   const [showPinchGuide, setShowPinchGuide] = useState(false);
   const pinchSeen = useRef(false);
+  const demonstratedZoom = useRef(false);
+  const [editorOpen, setEditorOpen] = useState(false);
   const rotation = useRef<ReturnType<typeof createPhoneRotation> | null>(null);
   const [rotationState, setRotationState] = useState<RotationState>('idle');
   const landscapeDialogRef = useRef<HTMLElement>(null);
@@ -116,17 +119,20 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
   useLayoutEffect(() => {
     const viewport = canvasRef.current?.parentElement;
     editorRatio.current = null;
+    setEditorOpen(false);
     if (!isPhone || native || !viewport) return;
     // A showModal() dialog makes controls outside it inert. Keep the controls
     // inside the active dialog, above its scrolling and clipping regions.
     return watchPhoneDialogs(setActionHost, () => {
       const { ratio, fit } = reading.current;
       editorRatio.current = ratio;
+      setEditorOpen(true);
       const url = location.href;
       const x = window.scrollX + viewport.scrollLeft;
       const y = window.scrollY;
       return () => {
         editorRatio.current = null;
+        setEditorOpen(false);
         if (url !== location.href || !viewport.isConnected) return;
         const currentFit = reading.current.fit;
         const previousSize = relativeSize(ratio, currentFit);
@@ -199,7 +205,12 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
   useLayoutEffect(() => {
     if (native) return;
     if (!isPhone || !canvasRef.current) return;
+    notePhoneVisit();
     return installPhonePinch(canvasRef.current, next => {
+      if (!demonstratedZoom.current && next.mode === 'manual' && next.scale >= reading.current.fit * 1.15) {
+        demonstratedZoom.current = true;
+        noteZoomUsed();
+      }
       // Commit once per animation frame before measuring the new focal point.
       flushSync(() => setPreference(next));
       if (next.mode === 'auto') setZoomHint('Fitted to screen');
@@ -270,18 +281,14 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
   }, [isPhone, native, scale]);
 
   const playPinchGuide = useCallback((replay = false) => {
-    if (!replay && pinchSeen.current) return;
+    if (!replay && (isQuietPhoneRoute(pathname) || pinchSeen.current || demonstratedZoom.current || document.hidden ||
+      document.documentElement.hasAttribute('data-phone-editing') || phoneDialogOpen())) return;
+    if (!allowZoomGuide(pathname, replay)) return;
     pinchSeen.current = true;
-    // Honour an earlier tab-only view when upgrading the same visit.
-    const seen = readPhoneChoice('localStorage', PINCH_GUIDE_KEY) === 'seen'
-      || readPhoneChoice('sessionStorage', PINCH_GUIDE_KEY) === 'seen';
-    savePhoneChoice('localStorage', PINCH_GUIDE_KEY, 'seen');
-    savePhoneChoice('sessionStorage', PINCH_GUIDE_KEY, 'seen');
-    if (!replay && seen) return;
     setShowIntro(false);
     setShowZoom(false);
     setShowPinchGuide(true);
-  }, []);
+  }, [pathname]);
 
   const snooze = useCallback((remember: boolean) => {
     lastChoice.current = Date.now();
@@ -297,7 +304,8 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
     }
     setShowLandscapeEntry(false);
     snooze(choice === 'portrait');
-    if (choice !== 'dismissed') playPinchGuide();
+    if (choice === 'dismissed') pinchSeen.current = true;
+    else playPinchGuide();
   }, [playPinchGuide, snooze]);
 
   useLayoutEffect(() => {
@@ -326,7 +334,7 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
       previousPath.current = pathname;
       if (orientation === 'landscape') {
         if (landscapeDialogRef.current) finishEntry('landscape');
-        else if (previous === null) playPinchGuide();
+        else if (previous !== pathname && (previous === null || phoneWorkspace(pathname))) playPinchGuide();
         setShowLandscapeEntry(false);
         return;
       }
@@ -338,6 +346,8 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
       if (shouldRemindRotation(pathname, previous, last, Date.now()) &&
         !phoneDialogOpen()) {
         setShowLandscapeEntry(true);
+      } else if (phoneWorkspace(pathname) && !landscapeDialogRef.current) {
+        playPinchGuide();
       }
     };
     return observePhoneGeometry(coarsePointer, syncLandscapeEntry);
@@ -356,6 +366,10 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
 
   useEffect(() => {
     if (!showPinchGuide) return;
+    if (editorOpen) {
+      setShowPinchGuide(false);
+      return;
+    }
     const hide = () => setShowPinchGuide(false);
     const timer = window.setTimeout(hide, 4800);
     window.addEventListener('pointerdown', hide, true);
@@ -367,7 +381,7 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
       window.removeEventListener('touchstart', hide, true);
       window.removeEventListener('keydown', hide, true);
     };
-  }, [showPinchGuide]);
+  }, [showPinchGuide, editorOpen]);
 
   // Restore interaction in the same commit that removes the rotation prompt.
   // A passive cleanup can leave a visible canvas inert for an extra frame.
@@ -502,7 +516,7 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
 
   useEffect(() => {
     setShowIntro(false);
-    if (native || pathname !== '/' || !controlHost || !loaded) return;
+    if (native || isPhone || pathname !== '/' || !controlHost || !loaded) return;
     const key = `${WEBSITE_PREFERENCE_KEY}.intro`;
     try { if (localStorage.getItem(key) === 'seen') return; } catch { /* Storage is optional. */ }
     let hideTimer: ReturnType<typeof setTimeout>;
@@ -512,7 +526,7 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
       hideTimer = setTimeout(() => setShowIntro(false), 5200);
     }, 900);
     return () => { clearTimeout(timer); clearTimeout(hideTimer); };
-  }, [native, pathname, controlHost, loaded]);
+  }, [native, isPhone, pathname, controlHost, loaded]);
 
 
   if (native) {
@@ -662,6 +676,8 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
     {showActions && createPortal(
       <div ref={actionsRef} className={styles.phoneActions} data-phone-actions
         style={actionHost ? { zoom: 1 / scale } : undefined}>
+        {!editorOpen && !actionHost && !zoomHint && rotationState === 'idle' && preference.mode === 'auto'
+          && isInstallPage(pathname) && <PhoneInstallInvite key={pathname} />}
         {rotationState === 'idle' && zoomHint && <span role="status" className={styles.turnHint}>{zoomHint}</span>}
         {rotationState !== 'idle' && <span role="status" className={styles.turnHint}>
           {rotationState === 'turning' ? 'Rotating…' : rotationState === 'manual'

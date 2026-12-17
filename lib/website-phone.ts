@@ -108,12 +108,16 @@ const quietRoutes = new Set([
   'messages', 'chat', 'upload', 'photos',
 ]);
 
+export function isQuietPhoneRoute(path: string) {
+  return path.split('/').some(part => quietRoutes.has(part));
+}
+
 export const ROTATION_COOLDOWN_MS = 10 * 60 * 1000;
 
 /** Only consider reminders on arrival or when entering a different workspace. */
 export function shouldRemindRotation(path: string, previous: string | null, lastChoice: number, now: number) {
   const section = phoneWorkspace(path);
-  if (path.split('/').some(part => quietRoutes.has(part))) return false;
+  if (isQuietPhoneRoute(path)) return false;
   const elapsed = now - lastChoice;
   if (lastChoice > 0 && elapsed >= 0 && elapsed < ROTATION_COOLDOWN_MS) return false;
   return previous === null || (section !== null && section !== phoneWorkspace(previous));

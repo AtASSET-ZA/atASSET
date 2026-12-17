@@ -167,7 +167,10 @@ async function main() {
             if (profile !== 'blocked-storage') {
               await page.evaluate(clearGuide => {
                 sessionStorage.clear();
-                if (clearGuide) localStorage.removeItem('aim4price.website-canvas.v2.pinch-guide');
+                if (clearGuide) {
+                  localStorage.removeItem('aim4price.website-canvas.v2.pinch-guide');
+                  localStorage.removeItem('aim4price.website-canvas.v2.phone-prompt');
+                }
               }, fresh);
             }
             await page.reload({ waitUntil: 'networkidle' });

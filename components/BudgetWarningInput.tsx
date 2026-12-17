@@ -27,6 +27,5 @@ export default function BudgetWarningInput({ value, onChange, disabled = false }
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14" /></svg>
       </button>
     </div>
-    <small>Alert when this percentage of the budget is used. Enter 1–99%.</small>
   </div>;
 }

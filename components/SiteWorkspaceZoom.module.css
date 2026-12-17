@@ -570,6 +570,14 @@
   cursor: pointer;
   touch-action: manipulation;
 }
+/* Keep floating controls clear of the budget wizard's bottom-right navigation, even before the timer fires. */
+:global(body:has([data-compact-phone-actions])) .phoneActions { flex-direction: column; }
+:global(body:has([data-compact-phone-actions])) .phoneActions > .phoneAction {
+  padding: 0;
+  gap: 0;
+  font-size: 0;
+}
+
 /* Keep the tap target stationary if the compact timer fires during a press. */
 .phoneActions > .phoneAction[data-compact]:not(:active) { padding: 0; }
 .phoneActions > .phoneAction[data-compact]:not(:active) > span { display: none; }

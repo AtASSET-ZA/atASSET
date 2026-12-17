@@ -3932,36 +3932,67 @@
   transform: rotate(-90deg);
 }
 
-.budgetLimitHeading {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: .65rem 1rem;
+.budgetWizardModal .budgetWizardBody .invoiceDropWizardPanel.budgetLimitPanel {
+  margin: 0;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
 }
 
-.budgetLimitHeading .budgetVatToggle {
-  grid-template-columns: auto auto;
-  padding: .5rem .8rem;
-  border-radius: .85rem;
-}
+.budgetLimitPanel > .budgetField > input { box-sizing: border-box; padding-inline: 1rem; }
 
 .budgetLimitGrid {
   --budget-control-height: 3.8rem;
-  --budget-label-line: 1.25rem;
+  --budget-label-line: 1.35rem;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.9rem;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 1.25rem;
 }
 
 .budgetLimitGrid .budgetMoneyInput {
   box-sizing: border-box;
   height: var(--budget-control-height);
+  padding-inline: 1rem;
+  gap: .6rem;
+  color: var(--app-text, #12352d);
+  background: var(--app-surface-soft, #eff6f2);
+  border-color: var(--app-line, #c6ddd1);
 }
 
-.budgetLimitGrid .budgetField > span {
+.budgetLimitGrid .budgetMoneyInput > span { padding: 0; font-size: 1.15rem; }
+.budgetLimitGrid .budgetMoneyInput > input[type="text"] {
+  --typing-input-fill: transparent;
+  flex: 1;
+  padding: 0;
+  font-size: 1.15rem;
+  font-weight: 750;
+  background: transparent;
+  font-variant-numeric: tabular-nums;
+}
+.budgetLimitGrid .budgetMoneyInput > button[role="switch"] { font-size: .98rem; }
+
+.budgetLimitGrid .budgetField > label {
+  color: var(--app-text, #12352d);
+  font-weight: 750;
   line-height: var(--budget-label-line);
 }
+
+.budgetPreview {
+  display: flex;
+  align-items: center;
+  gap: .9rem;
+  padding: .85rem 1.1rem;
+  border: 1px solid var(--app-success-line, #abd5ba);
+  border-radius: 1rem;
+  background: var(--app-success-soft, #eff9f1);
+  color: var(--app-text, #12352d);
+  font-weight: 550;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.budgetPreview svg { width: 1.45rem; height: 1.45rem; flex: none; }
+.budgetPreview strong { font-weight: 800; font-variant-numeric: tabular-nums; }
 
 .budgetField,
 .budgetPeriodField {
@@ -7499,8 +7530,6 @@ button[aria-expanded='true'] .invoiceDetailsChevron { transform: rotate(180deg);
   line-height: 1.5;
   gap: .75rem;
 }
-
-.budgetLimitHeading + .budgetField > input { box-sizing: border-box; padding-inline: 1rem; }
 
 .filterControls { display: flex; align-items: stretch; flex-wrap: wrap; gap: .5rem; }
 .filterControls > button { flex: 1 1 auto; }

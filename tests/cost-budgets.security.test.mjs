@@ -105,7 +105,7 @@ test('threshold alerts are stable, revision-aware and permission scoped', () => 
 test('Cost Ledger exposes total-spend controls only to the direct owner experience', () => {
   assert.match(costClient, /const canManageBudgets = !dealerMode/);
   assert.match(costClient, /Spending budgets/);
-  assert.match(costClient, /Budget amount/);
+  assert.match(costClient, /htmlFor="budget-limit-amount".*Budget per asset/);
   assert.match(costClient, /included: budgetCountsFuel && budgetDraft\.includeFuelSlipCosts/);
   assert.match(costClient, /warningPercent/);
   assert.match(costClient, /budgetId/);

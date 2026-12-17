@@ -1,7 +1,7 @@
 'use client';
 
 import WholeRowGrid from './WholeRowGrid';
-import { useId, type Ref } from 'react';
+import { useId, useState, type Ref } from 'react';
 import { allCostCategoriesSelected, costCategories, toggleCostCategory } from '../lib/cost-categories';
 import RecurringFieldIcon from '../app/my-invoices/RecurringFieldIcon';
 import styles from '../app/my-invoices/cost-categories.module.css';
@@ -10,6 +10,7 @@ type Props = {
   selected: string[];
   onChange: (categories: string[]) => void;
   categoryColours?: boolean;
+  pulseToggles?: boolean;
   question?: string;
   headingRef?: Ref<HTMLHeadingElement>;
   fuelSlips?: {
@@ -21,16 +22,20 @@ type Props = {
 };
 
 export default function OwnershipReportCategories({
-  selected, onChange, fuelSlips, headingRef, categoryColours = false,
+  selected, onChange, fuelSlips, headingRef, categoryColours = false, pulseToggles = false,
   question = 'Which costs should this report include?',
 }: Props) {
   const headingId = useId();
   const all = allCostCategoriesSelected(selected);
+  const [dismissed, setDismissed] = useState(false);
+  const pulsing = pulseToggles && !dismissed;
+  const dismissPulse = pulsing ? () => setDismissed(true) : undefined;
 
   return <section aria-labelledby={headingId} className={categoryColours ? styles.reportCategories : `${styles.reportCategories} ${styles.plainCards}`}>
     <div className={styles.reportToolbar}>
       <h3 id={headingId} ref={headingRef} tabIndex={headingRef ? -1 : undefined}>{question}</h3>
-      <div className={styles.reportToggles}>
+      <div className={styles.reportToggles} data-pulse={pulsing || undefined}
+        onPointerDown={dismissPulse} onKeyDown={dismissPulse} onClick={dismissPulse}>
         <button type="button" aria-pressed={all} onClick={() => onChange(all ? [] : ['all'])}>
           {all && <span aria-hidden="true">✓ </span>}All costs
         </button>

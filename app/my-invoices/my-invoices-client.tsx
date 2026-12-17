@@ -6,7 +6,7 @@ import WholeRowGrid from '../../components/WholeRowGrid';
 import PricingVatToggle from '../../components/PricingVatToggle';
 import { BudgetChoiceIcon, IconBase, ChevronDownIcon, ManageCostIcon, LinkedAssetIcon, ReportFileIcon } from './LedgerIcons';
 import costCardStyles from './cost-card.module.css';
-import { costCategories, costCategory, categorySummary, appendReportCategories } from '../../lib/cost-categories';
+import { allCostCategoriesSelected, costCategories, costCategory, categorySummary, appendReportCategories } from '../../lib/cost-categories';
 import categoryStyles from './cost-categories.module.css';
 import { PageHelpHeading } from '../../components/PageHelp';
 import { useDesktopControls } from '../../components/DesktopWorkspace';
@@ -45,7 +45,7 @@ import ListPagination, { type ListPageSize } from '../../components/ListPaginati
 import pickerStyles from '../../components/AssetPicker.module.css';
 import { normalizeInternalReturnPath } from '../../lib/internal-return-path';
 import BudgetTracking from '../budgets/BudgetTracking';
-import { budgetUsageLabel, type TrackedBudget } from '../../lib/budget-tracking';
+import { budgetUsageLabel, budgetWarningPreview, type TrackedBudget } from '../../lib/budget-tracking';
 import { useRouter } from 'next/navigation';
 import FilterFlow, { FilterQuestion } from '../../components/FilterFlow';
 
@@ -1174,6 +1174,7 @@ export default function MyInvoicesClient({
   const [budgetWizardStep, setBudgetWizardStep] = useState<BudgetWizardStep>(1);
   const [editingBudgetId, setEditingBudgetId] = useState<string | null>(null);
   const [budgetDraft, setBudgetDraft] = useState<CostBudgetDraft>(() => buildEmptyCostBudgetDraft());
+  const [budgetBeforeCostEdit, setBudgetBeforeCostEdit] = useState<CostBudgetDraft | null>(null);
   const [budgetSaving, setBudgetSaving] = useState(false);
   const [budgetFormError, setBudgetFormError] = useState('');
   const [budgetDeleteCandidate, setBudgetDeleteCandidate] = useState<CostBudgetProgress | null>(null);
@@ -1471,11 +1472,21 @@ export default function MyInvoicesClient({
   const budgetCountsFuel = budgetDraft.categories.includes('all') || budgetDraft.categories.includes('fuel');
   const budgetAmountValue = Number(budgetDraft.amount.replace(/\s/g, '').replace(',', '.'));
   const budgetWarningValue = Number(budgetDraft.warningPercent);
-  const budgetLimitIsValid = Number.isFinite(budgetAmountValue)
-    && budgetAmountValue > 0
-    && Number.isInteger(budgetWarningValue)
-    && budgetWarningValue >= 1
-    && budgetWarningValue <= 99;
+  const validBudgetWarning = Number.isInteger(budgetWarningValue) && budgetWarningValue >= 1 && budgetWarningValue <= 99;
+  const budgetLimitError = !Number.isFinite(budgetAmountValue) || budgetAmountValue < 1
+    ? 'Enter a budget of at least R 1.'
+    : budgetAmountValue > 999_999_999_999.99
+      ? 'Enter a budget below R 1 000 000 000 000.'
+      : !validBudgetWarning ? 'Enter a whole percentage from 1% to 99%.' : '';
+  const budgetLimitIsValid = !budgetLimitError;
+  const budgetPreview = budgetLimitIsValid && budgetModalOpen && budgetWizardStep >= 4
+    ? budgetWarningPreview(budgetAmountValue, budgetWarningValue) : null;
+  const sharedBudget = groupBudget || budgetDraft.assetId === 'all';
+  const budgetScopeTitle = groupBudget ? groupName.trim()
+    : budgetDraft.registerId ? budgetRegisterName || 'Selected register'
+    : budgetDraft.assetId === 'all' ? 'All saved assets'
+    : selectedBudgetAssets.length > 1 ? `${selectedBudgetAssets.length} individual budgets`
+    : selectedBudgetAsset?.title || 'No assets selected';
 
   const filteredBudgetAssets = useMemo(() => {
     const query = budgetAssetSearch.trim().toLowerCase();
@@ -1911,7 +1922,7 @@ export default function MyInvoicesClient({
       const dialog = budgetDialogRef.current;
       if (!dialog) return;
       const focusable = Array.from(dialog.querySelectorAll<HTMLElement>(
-        'button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        'button:not([disabled]), input:not([disabled]), summary, [tabindex]:not([tabindex="-1"])',
       ));
       if (!focusable.length) return;
       const activeIndex = focusable.indexOf(document.activeElement as HTMLElement);
@@ -1926,7 +1937,7 @@ export default function MyInvoicesClient({
 
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [budgetModalOpen, budgetSaving, budgetWizardStep, editingBudgetId, budgetLaunchReturnTo]);
+  }, [budgetModalOpen, budgetSaving, budgetWizardStep, editingBudgetId, budgetLaunchReturnTo, budgetBeforeCostEdit]);
 
   useEffect(() => {
     if (!budgetDeleteCandidate) return undefined;
@@ -2282,20 +2293,25 @@ export default function MyInvoicesClient({
     }
     if (budgetWizardStep === 2) {
       if (!budgetDraft.categories.length) return;
-      setBudgetWizardStep(3);
-      return;
+      if (!budgetBeforeCostEdit) {
+        setBudgetWizardStep(3);
+        return;
+      }
+      setBudgetBeforeCostEdit(null);
     }
-    if (budgetWizardStep === 3) {
+    // A shortcut from review must still check the newly selected costs for duplicates.
+    if (budgetWizardStep === 3 || budgetBeforeCostEdit) {
       const unavailableCount = groupBudget ? 0 : budgetSelectedAssetIds.filter((id) => budgetPeriodUnavailableAssetIds.has(id)).length;
       const allAssetsUnavailable = budgetDraft.assetId === 'all'
         && budgetUnavailableAllPeriods.has(budgetDraft.period);
       if (unavailableCount || allAssetsUnavailable) {
+        setBudgetWizardStep(3);
         setBudgetFormError(allAssetsUnavailable
           ? `A ${budgetDraft.period} budget already covers these costs for this scope. Change the period or categories.`
           : `${unavailableCount} selected ${unavailableCount === 1 ? 'asset already has' : 'assets already have'} a ${budgetDraft.period} budget. Change the period, categories or assets.`);
         return;
       }
-      setBudgetWizardStep(4);
+      setBudgetWizardStep(budgetBeforeCostEdit ? 5 : 4);
       return;
     }
     if (budgetWizardStep === 4) {
@@ -2304,7 +2320,7 @@ export default function MyInvoicesClient({
         return;
       }
       if (!budgetLimitIsValid) {
-        setBudgetFormError('Enter a budget amount and a warning level from 1% to 99%.');
+        setBudgetFormError(budgetLimitError);
         return;
       }
       setBudgetWizardStep(5);
@@ -2313,6 +2329,12 @@ export default function MyInvoicesClient({
 
   function goBackBudgetWizard() {
     setBudgetFormError('');
+    if (budgetBeforeCostEdit) {
+      setBudgetDraft(budgetBeforeCostEdit);
+      setBudgetBeforeCostEdit(null);
+      setBudgetWizardStep(5);
+      return;
+    }
     setBudgetWizardStep((current) => Math.max(0, current - 1) as BudgetWizardStep);
   }
 
@@ -2320,7 +2342,7 @@ export default function MyInvoicesClient({
     if (budgetWizardStep !== 5 || budgetSaving) return;
     if (!budgetLimitIsValid) {
       setBudgetWizardStep(4);
-      setBudgetFormError('Enter a budget amount and a warning level from 1% to 99%.');
+      setBudgetFormError(budgetLimitError);
       return;
     }
     const wasEditing = Boolean(editingBudgetId);
@@ -3848,6 +3870,7 @@ export default function MyInvoicesClient({
         <div
           className={`${styles.modalBackdrop} ${budgetWizardStep === 1 ? `${styles.budgetAssetPickerBackdrop} ${styles.accountCostBackdrop}` : `${wizardStyles.overlay} ${styles.accountCostBackdrop}`}`} data-website-overlay
           ref={budgetDialogRef}
+          data-compact-phone-actions
           role="dialog"
           aria-modal="true"
           aria-labelledby={budgetWizardStep === 1 ? 'budget-scope-picker-title' : 'budget-modal-title'}
@@ -3938,6 +3961,7 @@ export default function MyInvoicesClient({
                   type="button"
                   className={styles.primaryButton}
                   data-asset-choice-action="primary"
+                  data-step-action="primary"
                   onClick={confirmBudgetAssetPicker}
                   disabled={!validAssetSelection}
                 >
@@ -3953,23 +3977,25 @@ export default function MyInvoicesClient({
             >
               <div className={[styles.modalHeader, styles.invoiceDropCodeHeader, wizardStyles.header].join(' ')}>
                 <div className={wizardStyles.headerText}>
-                  <h2 className={reviewStyles.title} ref={budgetWizardStep === 5 ? budgetWizardStepHeadingRef : undefined} tabIndex={budgetWizardStep === 5 ? -1 : undefined} id="budget-modal-title">{budgetWizardStep === 5 ? 'Review budget' : editingBudgetId ? 'Edit budget' : budgetLaunchAssetId && budgetLaunchReturnTo.startsWith('/disposed-assets') ? 'Record past budget' : 'Spending budget'}</h2>
+                  <h2 className={reviewStyles.title} ref={budgetWizardStep >= 4 ? budgetWizardStepHeadingRef : undefined} tabIndex={budgetWizardStep >= 4 ? -1 : undefined} id="budget-modal-title">{budgetWizardStep === 5 ? 'Review budget' : editingBudgetId ? 'Edit budget' : budgetLaunchAssetId && budgetLaunchReturnTo.startsWith('/disposed-assets') ? 'Record past budget' : 'Spending budget'}</h2>
                   {budgetWizardStep === 0 ? (
                     <h3 id="budget-type-title" className={styles.budgetChoiceQuestion} ref={budgetWizardStepHeadingRef} tabIndex={-1}>How should the spending limit apply?</h3>
+                  ) : budgetWizardStep === 5 ? (
+                    <p className={reviewStyles.asset}>{budgetScopeTitle}</p>
                   ) : <p>{budgetWizardStep === 2
                     ? 'Choose all costs or select specific categories.'
                     : budgetWizardStep === 3
                       ? (groupBudget ? `One shared limit for ${selectedBudgetAssets.length} assets.` : budgetRegisterName ? `One shared limit for ${budgetRegisterName}.`
                         : selectedBudgetAssets.length > 1 ? `Separate limits for ${selectedBudgetAssets.length} assets.`
                         : selectedBudgetAsset?.title || 'Applies to all saved assets.')
-                      : budgetWizardStep === 4
-                        ? 'Set the limit and warning level.'
-                        : 'Check the details before saving.'}</p>}
+                      : sharedBudget
+                        ? 'Set a shared limit and choose when to get a warning.'
+                        : 'Set a limit for each asset and choose when to get a warning.'}</p>}
                 </div>
                 <button type="button" className={`${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton} ${styles.accountCostClose}`} onClick={closeBudgetModal} aria-label="Close budget" data-modal-close="true"><span aria-hidden="true">×</span></button>
               </div>
 
-              <div ref={budgetWizardBodyRef} className={[styles.invoiceDropCodeBody, styles.budgetWizardBody, wizardStyles.body, budgetWizardStep === 5 ? reviewStyles.body : ''].join(' ')}>
+              <div ref={budgetWizardBodyRef} className={[styles.invoiceDropCodeBody, styles.budgetWizardBody, wizardStyles.body, budgetWizardStep >= 4 ? reviewStyles.body : ''].join(' ')}>
 
                 {budgetWizardStep === 0 && (
                   <div className={styles.budgetWizardPeriodChoices} role="group" aria-labelledby="budget-type-title">
@@ -3988,7 +4014,7 @@ export default function MyInvoicesClient({
                   </div>
                 )}
                 {budgetWizardStep === 2 ? (
-                  <OwnershipReportCategories categoryColours
+                  <OwnershipReportCategories categoryColours pulseToggles
                     question="Which costs should count towards this budget?"
                     headingRef={budgetWizardStepHeadingRef}
                     selected={budgetDraft.categories}
@@ -4050,26 +4076,19 @@ export default function MyInvoicesClient({
                 ) : null}
 
                 {budgetWizardStep === 4 ? (
-                  <section className={`${styles.invoiceDropWizardPanel} ${wizardStyles.panel}`} aria-labelledby="budget-limit-title">
-                    <div className={styles.budgetLimitHeading}>
-                      <div className={`${styles.invoiceDropWizardHeading} ${wizardStyles.panelHeading}`}>
-                        <h3 ref={budgetWizardStepHeadingRef} id="budget-limit-title" tabIndex={-1}>Set the spending limit</h3>
-                        <p>{budgetDraft.includeVat ? 'Count costs including VAT.' : 'Count costs excluding VAT.'}</p>
-                      </div>
-                      <PricingVatToggle label="Count costs including VAT" included={budgetDraft.includeVat} disabled={budgetSaving} onChange={includeVat=>setBudgetDraft(current=>({...current,includeVat}))}/>
-                    </div>
-
+                  <section className={`${styles.invoiceDropWizardPanel} ${wizardStyles.panel} ${styles.budgetLimitPanel}`} aria-labelledby="budget-modal-title">
                     {groupBudget && <label className={styles.budgetField}>
                       <span>Group name</span>
                       <input type="text" placeholder="e.g. Delivery fleet" required maxLength={100}
-                        value={groupName} onChange={event => setGroupName(event.target.value)} />
+                        value={groupName} onChange={event => { setBudgetFormError(''); setGroupName(event.target.value); }} />
                     </label>}
                     <div className={styles.budgetLimitGrid}>
-                      <label className={styles.budgetField}>
-                        <span>{groupBudget ? 'Group budget amount' : selectedBudgetAssets.length > 1 ? 'Amount per asset' : 'Budget amount'}</span>
+                      <div className={styles.budgetField}>
+                        <label htmlFor="budget-limit-amount">{groupBudget ? 'Group budget amount' : sharedBudget ? 'Shared budget' : 'Budget per asset'}</label>
                         <div className={styles.budgetMoneyInput}>
-                          <span>R</span>
+                          <span aria-hidden="true">R</span>
                           <input
+                            id="budget-limit-amount"
                             type="text"
                             inputMode="decimal"
                             value={budgetDraft.amount}
@@ -4085,9 +4104,10 @@ export default function MyInvoicesClient({
                             required
                             disabled={budgetSaving}
                           />
+                          <PricingVatToggle label="Count costs including VAT" included={budgetDraft.includeVat} disabled={budgetSaving}
+                            onChange={includeVat => setBudgetDraft(current => ({ ...current, includeVat }))} />
                         </div>
-                      </label>
-
+                      </div>
                       <BudgetWarningInput
                         value={budgetDraft.warningPercent}
                         disabled={budgetSaving}
@@ -4097,51 +4117,47 @@ export default function MyInvoicesClient({
                         }}
                       />
                     </div>
-
-
+                    {(!budgetFormError || budgetPreview) && <div className={styles.budgetPreview} role="status" aria-atomic="true">
+                      <IconBase width="24" height="24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" /></IconBase>
+                      <span>{budgetPreview
+                        ? <>You’ll get a warning at <strong>{budgetPreview.warning}</strong>, with <strong>{budgetPreview.remaining}</strong> left.</>
+                        : budgetDraft.amount ? budgetLimitError : 'Enter a budget amount to see when you’ll get a warning.'}</span>
+                    </div>}
                   </section>
                 ) : null}
 
-                {budgetWizardStep === 5 ? (
+                {budgetWizardStep === 5 && budgetPreview ? (
                   <section className={reviewStyles.panel} aria-labelledby="budget-modal-title">
+                    {selectedBudgetAssets.length > 1 && <details className={reviewStyles.assetList}>
+                      <summary>View {selectedBudgetAssets.length} assets</summary>
+                      <ul>{selectedBudgetAssets.map(asset => <li key={asset.id}>{asset.title}</li>)}</ul>
+                    </details>}
                     <dl className={reviewStyles.grid}>
-                      <div className={reviewStyles.asset}>
-                        <dt>{groupBudget ? 'Group budget' : budgetDraft.registerId ? 'Register' : selectedBudgetAssets.length === 1 ? 'Asset' : 'Assets'}</dt>
-                        <dd>
-                          {groupBudget ? groupName : selectedBudgetAssets.length > 1 ? `${selectedBudgetAssets.length} individual budgets` : selectedBudgetAssets.length
-                            ? selectedBudgetAssets[0].title
-                            : budgetDraft.registerId ? budgetRegisterName || 'Selected register'
-                            : budgetDraft.assetId === 'all'
-                              ? 'All saved assets'
-                              : 'No assets selected'}
-                          {selectedBudgetAssets.length > 1 && <details className={reviewStyles.assetList}>
-                            <summary>View {selectedBudgetAssets.length} assets</summary>
-                            <ul>{selectedBudgetAssets.map(asset => <li key={asset.id}>{asset.title}</li>)}</ul>
-                          </details>}
-                        </dd>
-                      </div>
-                      <div className={reviewStyles.period}>
-                        <dt>Period</dt>
-                        <dd>{budgetDraft.period === 'monthly' ? 'Monthly' : 'Annual'}</dd>
-                      </div>
-                      <div className={reviewStyles.amount}>
+                      <div>
                         <dt>{budgetDraft.period === 'monthly' ? 'Monthly budget' : 'Annual budget'}</dt>
-                        <dd>{formatReviewMoney(budgetAmountValue)}<small>{groupBudget ? ' for the group' : selectedBudgetAssets.length > 1 ? ' per asset' : ''}{selectedBudgetAssets.length > 1 && ' · '}{budgetDraft.includeVat ? 'Incl. VAT' : 'Excl. VAT'}</small></dd>
-                      </div>
-                      <div className={reviewStyles.alert}>
-                        <dt>Alert at</dt>
-                        <dd>{budgetDraft.warningPercent}% of budget
-                          <small>{formatReviewMoney(budgetAmountValue * budgetWarningValue / 100)} spent</small>
+                        <dd>{budgetPreview.limit}
+                          <small>{budgetDraft.includeVat ? 'Incl. VAT' : 'Excl. VAT'}
+                            {sharedBudget ? ' · Shared limit' : selectedBudgetAssets.length > 1 ? ' · Per asset' : ''}
+                          </small>
                         </dd>
                       </div>
-                      <div className={reviewStyles.fuel}>
-                        <dt>Cost categories</dt><dd>{categorySummary(budgetDraft.categories)}</dd>
-                        {budgetCountsFuel && <><dt>Fuel slip costs</dt>
-                        <dd className={budgetDraft.includeFuelSlipCosts ? reviewStyles.included : reviewStyles.excluded}>
-                          {budgetDraft.includeFuelSlipCosts ? 'Included' : 'Excluded'}
-                        </dd></>}
+                      <div>
+                        <dt>Warning at {budgetWarningValue}%</dt>
+                        <dd>{budgetPreview.warning}<small>{budgetPreview.remaining} remaining</small></dd>
                       </div>
                     </dl>
+                    <div className={reviewStyles.costs}>
+                      <span>{allCostCategoriesSelected(budgetDraft.categories)
+                        ? budgetDraft.includeFuelSlipCosts ? 'All costs and fuel slips included' : 'All costs except fuel slips'
+                        : <>{categorySummary(budgetDraft.categories)}
+                            {budgetCountsFuel && (budgetDraft.includeFuelSlipCosts ? ' · Fuel slips included' : ' · Fuel slips excluded')}
+                          </>}</span>
+                      <button type="button" disabled={budgetSaving} onClick={() => {
+                        setBudgetFormError('');
+                        setBudgetBeforeCostEdit(budgetDraft);
+                        setBudgetWizardStep(2);
+                      }}>Edit costs</button>
+                    </div>
                   </section>
                 ) : null}
 
@@ -4169,7 +4185,7 @@ export default function MyInvoicesClient({
                   {budgetWizardStep === 0 ? 'Cancel' : 'Back'}
                 </button>
                 {budgetWizardStep < 5 ? (
-                  <button key="budget-next" type="button" className={`${styles.primaryButton} ${wizardStyles.primaryAction}`} onClick={continueBudgetWizard} disabled={budgetSaving || (budgetWizardStep === 2 && !budgetDraft.categories.length)}>
+                  <button key="budget-next" type="button" data-step-action="primary" className={`${styles.primaryButton} ${wizardStyles.primaryAction}`} onClick={continueBudgetWizard} disabled={budgetSaving || (budgetWizardStep === 2 && !budgetDraft.categories.length)}>
                     Next
                   </button>
                 ) : (

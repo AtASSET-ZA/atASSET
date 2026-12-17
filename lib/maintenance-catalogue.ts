@@ -151,6 +151,24 @@ export function resolveMaintenanceChecklist(
     matched: !!family,
   };
 }
+// Tasks and observations can be recorded as work but have no corresponding spare part.
+const nonParts = new Set([
+  'cleaning', 'cleaning_and_hygiene', 'calibration', 'communication_test', 'software_updates',
+  'grease_points', 'lubrication', 'alignment', 'tension', 'visible_damage', 'leaks',
+  'fluid_leaks', 'leaks_where_applicable', 'engine_service_where_fitted', 'seed_delivery',
+]);
+export function maintenanceParts(checklist: MaintenanceChecklist) {
+  return checklist.items.filter(item => !nonParts.has(item.id));
+}
+// Inspect visible running gear, protective devices, connections and working surfaces.
+const inspectionGroups = [
+  /brak|steer|tyre|tire|track|wheel|axle|castor|light|reflect|mirror|horn|seat|restraint|roll_cage/i,
+  /guard|emergency|interlock|control|alarm|stabil|outrigger|rail|platform|safety|locking|latch|gates/i,
+  /hitch|drawbar|coupl|mount|frame|weld|fasten|structure|hook|rope|pins|boom|mast|anchor|winch/i,
+  /hose|leak|cable|wire|seal|sensor|battery|valve|nozzle|pressure_gauge|optics|bubble_level|vents/i,
+  /chain|fork|tine|sweep|shank|blade|kniv|teeth|fan_|propeller|hull|roller|belt|bearing|drum/i,
+  /cutter|auger|chute|hopper|tray|sprocket|disc|flail|hammers|screens/i,
+];
 /** Inspections record condition and safe operation; servicing records work done. */
 export function checklistOptions(
   checklist: MaintenanceChecklist,
@@ -162,25 +180,36 @@ export function checklistOptions(
     return override?.hidden ? [] : [{ ...item, ...(override ? { label: override.label, description: override.description } : {}), revision: override?.revision ?? 0 }];
   });
   if (mode === "checked") {
-    const safetyItems = checklist.items.filter((item) =>
-      /brak|steer|tyre|tire|track|guard|light|reflect|mirror|horn|seat.?belt|hitch|drawbar|coupl|mount|frame|weld|hose|leak|cable|wire|emergency|interlock|control|alarm|stabil|outrigger|handrail|platform|fasten|structure|safety/i.test(item.id),
-    ).map((item) => ({ id: item.id, label: item.checkLabel === item.label ? `${item.label} condition` : item.checkLabel, description: item.description }));
+    const safetyItems = checklist.items.filter(item =>
+      inspectionGroups.some(pattern => pattern.test(item.id)),
+    ).map(item => ({
+      id: item.id,
+      label: item.checkLabel === item.label
+        ? item.label.replace(/(,? where (?:fitted|applicable))?$/i, ' condition$1')
+        : item.checkLabel,
+      description: item.description,
+    }));
     const items = [
       { id: 'inspection_visible_damage', label: 'Visible damage and loose parts', description: '' },
       ...safetyItems,
     ];
-    const mobile = checklist.items.some((item) => /^(brakes|steering|tyres|tyres_or_tracks|tracks|tyres_and_wheels)$/.test(item.id));
-    if (mobile) items.push(
-      { id: 'inspection_lights', label: 'Lights, indicators and reflectors', description: '' },
-      { id: 'inspection_horn', label: 'Horn and warning devices', description: '' },
-      { id: 'inspection_visibility', label: 'Mirrors and visibility', description: '' },
-      { id: 'inspection_restraints', label: 'Seat belt and seat mounting, where fitted', description: '' },
-    );
-    items.push({ id: 'inspection_safe_operation', label: 'Controls and safe operation', description: '' });
+    // A drawbar, braked axle or set of wheels does not imply a driving position.
+    const has = (pattern: RegExp) => checklist.items.some(item => pattern.test(item.id));
+    const rider = ['motorcycles', 'off_road_recreation', 'side_by_side', 'quad_drive'].includes(checklist.profileKey);
+    const driver = has(/^(steering|steering_and_suspension)$/) && has(/^(brakes|tyres|tyres_or_tracks)$/);
+    if (driver || rider) {
+      if (!has(/light|reflect/)) items.push({ id: 'inspection_lights', label: 'Lights, indicators and reflectors, where fitted', description: '' });
+      items.push(
+        { id: 'inspection_horn', label: 'Horn and warning devices, where fitted', description: '' },
+        { id: 'inspection_visibility', label: 'Mirrors and visibility, where fitted', description: '' },
+      );
+      if (!rider && !has(/seat|restraint/)) items.push({ id: 'inspection_restraints', label: 'Seat belt and seat mounting, where fitted', description: '' });
+    }
+    items.push({ id: 'inspection_safe_operation', label: 'Safe operation', description: '' });
     return [...applyChanges(items), ...custom];
   }
   return [...applyChanges(checklist.items
-    .filter((item) => mode === 'repaired' || !/guard|seat.?belt|reflector|mirror|horn|safety_interlock/.test(item.id))
+    .filter((item) => mode === 'repaired' ? !nonParts.has(item.id) : !/^guards$|^pto_guards|^seat.?belt|reflector|mirror|horn|safety_interlock|^visible_damage$|^fluid_leaks$|^leaks/.test(item.id))
     .map((item) => ({
       id: item.id,
       label: mode === 'repaired' ? item.label : item.serviceLabel,
@@ -201,6 +230,7 @@ export function buildMaintenanceWorkSnapshot(
     items: [
       ...checklistOptions(checklist, mode),
       // Retain selections from older/offline clients using the original labels.
+      ...(mode === 'serviced' ? checklist.items.map(({ id, label }) => ({ id, label })) : []),
       ...checklist.items.map((item) => ({ id: item.id, label: mode === 'checked' ? item.checkLabel : mode === 'repaired' ? item.label : item.serviceLabel })),
     ].filter((item, index, options) => selected.includes(item.label) && options.findIndex((candidate) => candidate.id === item.id && selected.includes(candidate.label)) === index)
       .map((item) => ({ id: item.id, label: item.label, action: mode })),

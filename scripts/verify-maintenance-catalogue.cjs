@@ -5,14 +5,11 @@ const path = require('node:path');
 const { spawn } = require('node:child_process');
 const puppeteer = require('puppeteer-core');
 const chromium = require('@sparticuz/chromium');
-const ts = require('typescript');
 const root = path.resolve(__dirname, '..');
 async function main() {
   const fixture = path.join(root,'app/scan/maintenance-validation');
   const output = path.join(root,'.next/maintenance-validation');
-  const compiled = ts.transpileModule(await fs.readFile(path.join(root,'lib/maintenance-catalogue-seed.ts'),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText;
-  const exports = {}; new Function('exports',compiled)(exports);
-  const catalogue = exports.maintenanceCatalogueSeed;
+  const catalogue = require('../lib/maintenance-catalogue-seed.ts').maintenanceCatalogueSeed;
   let server, browser;
   try {
     await fs.mkdir(fixture); await fs.writeFile(path.join(fixture,'page.tsx'), (await fs.readFile(path.join(root,'tests/fixtures/maintenance-catalogue-page.tsx'),'utf8')).replaceAll("from '../../", "from '../../../"));
@@ -179,7 +176,12 @@ async function main() {
     assert.equal(savedDealerWork.maintenanceId,'');assert.equal(savedDealerWork.linkToScheduledMaintenance,false);assert.equal(savedDealerWork.maintenanceType,'checkup');
     assert.ok(savedDealerWork.maintenanceWork[0].items.length);
     console.log('PASS Dealer has Checklists, Parts and saves unscheduled maintenance');
-    await page.goto(url+'?view=admin',{waitUntil:'networkidle0',timeout:120000});await page.type('input[aria-label="Find a family"]','plough');
+    await page.goto(url+'?view=admin',{waitUntil:'networkidle0',timeout:120000});
+    const findFamily = 'input[aria-label="Find a family"]';
+    await page.type(findFamily, 'ghrop');
+    await page.waitForFunction(() => document.querySelector('button strong[title="Tiller - Tine (Field Cultivator)"]'));
+    await page.click(findFamily, {clickCount: 3});
+    await page.type(findFamily, 'plough');
     await clickText('Plough');await page.waitForFunction(()=>document.body.textContent.includes('Create family-only copy'));
     await clickText('Create family-only copy');await page.waitForFunction(()=>document.body.textContent.includes('Only this family uses this checklist.'));
     await clickText('Add item');

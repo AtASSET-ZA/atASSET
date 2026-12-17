@@ -1,6 +1,10 @@
 # Family maintenance checklists
 
-The September 2026 seed covers all 713 Basic and 134 Advanced families in the owner's database exports. There are 144 reusable starting checklists. These are work-recording suggestions, not manufacturer service schedules, certification checks or a claim that every component is fitted to every model.
+Version 2 covers 713 Basic catalogue families, 134 Advanced families and the public Boats option (motor family 206). Boats appears in Basic search and retains its public family ID. The 318 reusable profiles include shared templates. These are suggestions for recording work. Confirm the fitted components, part numbers and service intervals against the individual machine and its manufacturer documentation.
+
+The bundled defaults use the valuation vocabulary for names and search aliases. Search for “ghrop” or “boordtrekker” in the maintenance picker, checklist chooser or Admin. Aliases never select a profile on their own. The saved identity determines the profile. Parts suggestions omit tasks such as cleaning and calibration.
+
+Only the defaults are built from the profile rules. An existing Admin-saved catalogue takes precedence and needs separate review before adopting new defaults. Completed work keeps its recorded labels and version.
 
 ## Using the catalogue
 

@@ -29,6 +29,7 @@ import AssetSerialNumber from '../../components/AssetSerialNumber';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import AppHeader from '../../components/AppHeader';
 import { openCanonicalReportUrl } from '../../lib/report-open';
+import { matchMaintenanceType } from '../../lib/maintenance-type-search';
 import type { MaintenanceIdentity } from '../../lib/maintenance-catalogue';
 import DesktopServiceModal, { type DesktopServiceCompletion } from '../../components/DesktopServiceModal';
 import styles from './page.module.css';
@@ -1040,8 +1041,9 @@ export default function MaintenanceClient({
 
   const filteredRecords = useMemo(() => {
     const query = search.trim().toLowerCase();
+    const matchesType = matchMaintenanceType(query);
     const matchingRecords = query
-      ? records.filter((record) => recordSearchText(record).includes(query))
+      ? records.filter((record) => recordSearchText(record).includes(query) || matchesType(record.maintenanceIdentity))
       : records;
     return arrangeMaintenanceTimeline(matchingRecords.filter((record) => scheduleView === 'all' || (record.status === 'upcoming' && (scheduleView === 'upcoming' || record.recurringEnabled || Boolean(record.generatedFromMaintenanceId)))));
   }, [records, search, scheduleView]);
@@ -1063,7 +1065,8 @@ export default function MaintenanceClient({
   const filteredAssets = useMemo(() => {
     const query = pickerSearch.trim().toLowerCase();
     if (!query) return assets;
-    return assets.filter((asset) => [asset.title, asset.serialNumber, asset.meta, asset.kind, asset.categoryLabel].join(' ').toLowerCase().includes(query));
+    const matchesType = matchMaintenanceType(query);
+    return assets.filter((asset) => matchesType(asset.maintenanceIdentity) || [asset.title, asset.serialNumber, asset.meta, asset.kind, asset.categoryLabel].join(' ').toLowerCase().includes(query));
   }, [assets, pickerSearch]);
 
   const filterAssetOptions = useMemo<DropdownOption[]>(

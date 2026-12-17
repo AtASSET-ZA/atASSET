@@ -10,7 +10,7 @@ function load(file, mocks = {}) {
   return exports;
 }
 const shared = load('lib/asset-checklist.ts');
-const catalogue = load('lib/maintenance-catalogue.ts', { './maintenance-catalogue-seed': load('lib/maintenance-catalogue-seed.ts') });
+const catalogue = load('lib/maintenance-catalogue.ts', { './maintenance-catalogue-seed': require('../lib/maintenance-catalogue-seed.ts') });
 const report = load('lib/asset-checklist-report.ts', { './maintenance-catalogue': catalogue, './report-theme': load('lib/report-theme.ts'), './maintenance-report-style.ts': load('lib/maintenance-report-style.ts') });
 const A = '10000000-0000-4000-8000-000000000001';
 const B = '10000000-0000-4000-8000-000000000002';

@@ -1,5 +1,7 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { createBasicTypeSearch } from "../../../lib/basic-type-search";
+import { maintenanceType } from "../../../lib/maintenance-profiles";
 import AdminNavigation from "../../../components/AdminNavigation";
 import adminStyles from "../page.module.css";
 import {
@@ -138,14 +140,15 @@ export default function MaintenanceCatalogueClient() {
       setBusy(false);
     }
   }
-  const families =
-    data?.families.filter(
-      (f) =>
-        (source === "all" || f.source === source) &&
-        `${f.sector} ${f.label} ${f.familyKey}`
-          .toLowerCase()
-          .includes(query.trim().toLowerCase()),
-    ) || [];
+  const searchFamilies = useMemo(() => createBasicTypeSearch(
+    (data?.families ?? []).filter(f => source === "all" || f.source === source ||
+      (source === "basic" && f.sector === "motor" && f.familyKey === "boats")),
+    f => {
+      const type = maintenanceType(f);
+      return { label: f.label, aliases: [type.label, ...type.aliases], group: f.sector };
+    },
+  ), [data?.families, source]);
+  const families = searchFamilies(query);
   return (
     <main className={adminStyles.page}>
       <section className={adminStyles.shell}>
@@ -195,7 +198,7 @@ export default function MaintenanceCatalogueClient() {
           <div className={styles.sectionHeading}><h2>Asset families</h2><span>{families.length}</span></div>
           <input
             aria-label="Find a family"
-            placeholder="Search family or sector"
+            placeholder="Search name, alias or sector"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
@@ -225,7 +228,7 @@ export default function MaintenanceCatalogueClient() {
               >
                 <strong title={f.label}>{f.label}</strong>
                 <small>
-                  {f.sector} · {f.source}
+                  {f.sector} · {f.sector === 'motor' && f.familyKey === 'boats' ? 'public' : f.source}
                 </small>
               </button>
             ))}

@@ -1,8 +1,9 @@
 // Family identifiers: owner-provided database exports, 11 September 2026.
 // Checklist suggestions record work only; no service intervals or certification claims.
 import type { MaintenanceCatalogue } from "./maintenance-catalogue";
-export const maintenanceCatalogueSeed: MaintenanceCatalogue = {
-  version: 1,
+import { buildMaintenanceDefaults } from "./maintenance-profiles.ts";
+export const maintenanceCatalogueSeed: MaintenanceCatalogue = buildMaintenanceDefaults({
+  version: 2,
   profiles: [
     { key: "tractors", label: "Tractors", items: [
       {"id": "engine_oil", "label": "Engine oil", "checkLabel": "Engine oil", "serviceLabel": "Engine oil", "description": ""},
@@ -2715,5 +2716,6 @@ export const maintenanceCatalogueSeed: MaintenanceCatalogue = {
     {"source": "advanced", "sector": "motor", "familyKey": "motorcycles", "familyId": 203, "label": "Motorcycles", "profileKey": "motorcycles"},
     {"source": "advanced", "sector": "motor", "familyKey": "quadbikes", "familyId": 204, "label": "Quadbikes", "profileKey": "off_road_recreation"},
     {"source": "advanced", "sector": "motor", "familyKey": "side_by_sides", "familyId": 205, "label": "Side-by-Sides", "profileKey": "off_road_recreation"},
+    {"source": "advanced", "sector": "motor", "familyKey": "boats", "familyId": 206, "label": "Boats", "profileKey": "boats"},
   ],
-};
+});

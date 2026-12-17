@@ -15,19 +15,22 @@ export function BudgetSummary({ budget }: { budget: TrackedBudget }) {
   const included = budget.includeRecurringCosts !== false;
   const reserved = included ? budget.expected ?? 0 : 0;
   const available = availableBudget(budget, included);
-  const { warning } = budgetWarningPreview(budget.amount, budget.warningPercent);
-  const wideAmounts = money(Math.max(budget.amount, budget.spent, reserved, Math.abs(available))).length > 14;
+  const { limit, warning } = budgetWarningPreview(budget.amount, budget.warningPercent);
+  const spent = money(budget.spent);
+  const reserve = money(reserved);
+  const balance = money(Math.abs(available));
+  const wideAmounts = [limit, spent, reserve, balance].some(label => label.length > 14);
   const percent = Math.min(100, Math.max(0, budget.percentUsed));
   const used = budgetUsageLabel(budget.percentUsed);
   const status = budgetStatusLabel(budget);
   return <>
     <dl className={styles.metrics} data-wide-amounts={wideAmounts || undefined}>
-      <div><dt>{budget.period === 'monthly' ? 'Monthly budget' : 'Annual budget'}</dt><dd>{money(budget.amount)}</dd></div>
-      <div><dt>Spent</dt><dd>{money(budget.spent)}</dd></div>
-      <div><dt>{included ? 'Reserved for recurring costs' : 'Recurring costs excluded'}</dt><dd>{money(reserved)}</dd></div>
+      <div><dt>{budget.period === 'monthly' ? 'Monthly budget' : 'Annual budget'}</dt><dd>{limit}</dd></div>
+      <div><dt>Spent</dt><dd>{spent}</dd></div>
+      <div><dt>{included ? 'Reserved for recurring costs' : 'Recurring costs excluded'}</dt><dd>{reserve}</dd></div>
       <div className={styles.balance} data-shortfall={available < 0 || undefined}>
         <dt>{available >= 0 ? 'Available to spend' : reserved ? 'Shortfall after reserves' : 'Over budget'}</dt>
-        <dd>{money(Math.abs(available))}</dd>
+        <dd>{balance}</dd>
       </div>
     </dl>
     <div className={styles.track} role="progressbar" aria-label={`${budget.assetTitle} budget used`}

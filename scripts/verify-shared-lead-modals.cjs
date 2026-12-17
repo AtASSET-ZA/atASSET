@@ -126,7 +126,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.waitForSelector('[data-share-permissions="view-only"]');
  assert.equal(await page.$$eval(matrix+' tbody input',nodes=>nodes.length),8);
  assert.equal(await page.$(matrix+' [data-column=update]'),null);
- const checked=column=>page.$$eval(matrix+' [data-column='+column+'] input:checked',nodes=>nodes.map(node=>node.closest('tr').dataset.permission));
+ const checked=column=>page.$$eval(matrix+' tbody [data-column='+column+'] input:checked',nodes=>nodes.map(node=>node.closest('tr').dataset.permission));
  assert.equal((await checked('view')).length,7);
  await page.click('[data-permission="premiums"] input');
  await page.screenshot({path:'/tmp/asset-link-insurance-view.png'});
@@ -172,6 +172,44 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  assert.equal(await page.evaluate(()=>window.requests.filter(request=>String(request.url).includes('/api/asset-share-links/leads')).length),0,'No link before consent');
  assert.match(await page.$eval('dialog[open]',el=>el.textContent),/Before you share/);
  await page.screenshot({path:'/tmp/asset-link-access-review.png'});
+ // Exercise the fixed Select all row in both modes using the real link editor.
+ const master=column=>matrix+' tfoot [data-column='+column+'] input[type=checkbox]';
+ const state=column=>page.$eval(master(column),input=>input.indeterminate?'mixed':input.checked?'all':'none');
+ for(const audience of ['Insurer','Financier','Accountant','Licence renewal partner','Dealer']){
+  await page.evaluate(audience=>window.fixtureRoot.render(React.createElement(require('components/asset-register/ShareLinkSettings').default,{
+   key:audience,audience,subject:'Test tractor',token:'a'.repeat(43),initialSelection:{view:['identity'],update:[]},onClose:()=>{},onSaved:()=>{}
+  })),audience);
+  await page.waitForSelector('button[aria-label="View only"]');
+  await page.click('button[aria-label="View only"]');
+  await page.waitForSelector(master('view'));
+  assert.equal(await page.$(master('update')),null);
+  assert.equal(await state('view'),'mixed');
+  const keys=await page.$$eval(matrix+' tbody tr',rows=>rows.map(row=>row.dataset.permission));
+  await page.focus(master('view'));
+  await page.keyboard.press('Space');
+  assert.equal(await state('view'),'all');
+  assert.deepEqual(await checked('view'),keys);
+  await page.click(master('view'));
+  assert.equal(await state('view'),'none');
+  assert.deepEqual(await checked('view'),[]);
+  await click('Back');
+  await page.waitForSelector('button[aria-label="Allow updating"]');
+  await page.click('button[aria-label="Allow updating"]');
+  await page.waitForSelector(master('update'));
+  assert.equal(await state('update'),'none');
+  await page.click(matrix+' tbody [data-column=update] input');
+  assert.equal(await state('update'),'mixed');
+  await page.click(master('update'));
+  const editable=keys.filter(key=>key!=='collateral');
+  assert.equal(await state('update'),'all',audience+' counts only editable rows');
+  assert.deepEqual(await checked('update'),editable);
+  assert.deepEqual(await checked('view'),editable);
+  if(audience==='Financier')assert.equal(await state('view'),'mixed','Insurance and licence status stays view-only');
+  await page.click(master('update'));
+  assert.equal(await state('update'),'none');
+  assert.deepEqual(await checked('update'),[]);
+  assert.deepEqual(await checked('view'),editable,'Clearing updates preserves view access');
+ }
  // Exercise the two current access modes and explicit password choices.
  await page.evaluate(()=>{
   window.previousFetch=window.fetch;

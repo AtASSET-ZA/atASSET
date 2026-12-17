@@ -1,4 +1,5 @@
 .frame {
+  flex: none;
   container: permission-list / inline-size;
   --permission-green: var(--app-accent, #14694a);
   --permission-blue: var(--app-info, #195a9f);
@@ -25,15 +26,16 @@
   overflow-wrap: anywhere;
   vertical-align: middle;
 }
-.matrix thead {
+.matrix thead, .matrix tfoot {
   position: sticky;
-  top: 0;
   z-index: 1;
   background: var(--app-surface, white);
 }
+.matrix thead { top: 0; }
+.matrix tfoot { bottom: 0; }
 .matrix thead th {
   background: var(--permission-soft);
-  padding-block: .42rem;
+  padding-block: .48rem;
   font-size: 1rem;
   font-weight: 800;
 }
@@ -41,7 +43,7 @@
 .matrix thead th:last-child { border-radius: 0 1rem 0 0; }
 .matrix tbody th { font-weight: 800; }
 .matrix tbody tr + tr > * { border-top: 1px solid var(--permission-line); }
-.matrix .permission { width: 39%; }
+.matrix .permission { width: 37%; }
 .matrix td.includes, .name small {
   color: var(--app-muted, #354a5f);
   font-weight: 550;
@@ -67,33 +69,31 @@
 .matrix [data-column] {
   text-align: center;
   padding-inline: 0;
-  width: clamp(6.25rem, 12.5cqi, 7.25rem);
+  width: clamp(6.25rem, 12cqi, 7rem);
 }
-.matrix th[data-column] > span, .hint {
+.hint {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: .45rem;
 }
-.matrix th[data-column] button {
-  border: 0;
-  padding: .22rem .4rem;
-  margin: 0;
-  border-radius: .4rem;
-  color: var(--permission-green);
-  background: none;
-  box-shadow: none;
-  font: inherit;
-  font-size: .8125rem;
-  font-weight: 600;
-  cursor: pointer;
+.matrix tfoot :is(th, td) {
+  background: var(--permission-soft);
+  border-top: 1px solid color-mix(in srgb, var(--permission-green) 48%, var(--permission-line));
 }
-.matrix [data-column] button:hover { text-decoration: underline; }
-.matrix th[data-column="update"] {
+.matrix tfoot th {
+  border-bottom-left-radius: 1rem;
+  font-weight: 800;
+}
+.matrix tfoot .icon {
+  background: color-mix(in srgb, var(--permission-green) 9%, var(--permission-soft));
+}
+.matrix tfoot td[data-column] { border-left: 1px solid var(--permission-line); }
+.matrix tfoot td:last-child { border-bottom-right-radius: 1rem; }
+.matrix th[data-column="update"], .matrix tfoot [data-column="update"] {
   background: var(--app-info-soft, #e9f4ff);
   color: var(--permission-blue);
 }
-.matrix th[data-column="update"] button { color: inherit; }
 .matrix td[data-column] { padding-block: 0; }
 .matrix td label {
   display: grid;
@@ -105,6 +105,8 @@
 }
 .matrix td label:hover { background: var(--permission-soft); }
 .matrix td[data-column="update"] label:hover { background: var(--app-info-soft, #e9f4ff); }
+.matrix tfoot td label { min-height: 3rem; }
+.matrix tfoot td label:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
 .matrix td input[type="checkbox"] {
   --check-fill: #14694a;
   width: 1.375rem;
@@ -113,6 +115,7 @@
   accent-color: var(--check-fill);
 }
 .matrix [data-column="update"] input[type="checkbox"] { --check-fill: #1966b8; }
+.matrix tfoot td input[type="checkbox"] { width: 1.75rem; }
 @media (forced-colors: none) {
   .matrix td input[type="checkbox"] {
     appearance: none;
@@ -122,9 +125,21 @@
     border: 1.5px solid var(--app-muted, #788696);
     border-radius: .32rem;
   }
-  .matrix td input[type="checkbox"]:checked {
+  .matrix tfoot td input[type="checkbox"] {
+    border: 2px solid var(--permission-green);
+    border-radius: .45rem;
+  }
+  .matrix tfoot [data-column="update"] input[type="checkbox"] { border-color: var(--permission-blue); }
+  .matrix td input[type="checkbox"]:is(:checked, :indeterminate) {
     background: var(--check-fill);
-    border-color: var(--check-fill);
+    border-color: var(--app-text, var(--check-fill));
+  }
+  .matrix td input[type="checkbox"]:indeterminate::after {
+    content: "";
+    width: 55%;
+    height: 3px;
+    background: white;
+    border-radius: 2px;
   }
   .matrix td input[type="checkbox"]:checked::after {
     content: "";
@@ -135,7 +150,7 @@
     transform: translateY(-10%) rotate(-45deg);
   }
 }
-.matrix td label:has(:focus-visible), .matrix th button:focus-visible {
+.matrix td label:has(:focus-visible) {
   outline: 2px solid var(--permission-blue);
   outline-offset: -3px;
 }
@@ -163,8 +178,7 @@
   .matrix th { padding-inline: .45rem; }
   .matrix thead th { font-size: .9rem; }
   .matrix [data-column] { width: clamp(4rem, 20cqi, 6rem); }
-  .matrix th[data-column] button { padding-inline: 0; font-size: .77rem; }
-  .matrix thead svg, .name .icon { display: none; }
+  .name .icon { display: none; }
   .name small { font-size: .8rem; }
 }
 @container permission-footer (max-width: 42rem) {

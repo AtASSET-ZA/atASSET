@@ -8791,3 +8791,8 @@
   .accountFuelBackdrop[data-fuel-recording] .accountFuelModal :is(.modalHeader, .modalFooter, .fuelModalFooter) { flex-shrink: 0; }
   .accountFuelBackdrop[data-fuel-recording] .tankEditor .storageEditorGrid > * { grid-column: 1 !important; }
 }
+
+/* Centre the last action across the scan menu's second row. */
+.fuelSlipFlowBackdrop .manageStorageChoiceModal .sourceChoiceGrid > :nth-child(3):last-child {
+  grid-column: 1 / -1;
+}

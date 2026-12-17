@@ -553,7 +553,7 @@ async function postAuth(path: string, body: Record<string, unknown>) {
   return payload;
 }
 
-export default function AuthClient({businessSignup=false,initialBusinessType,initialEmail,returnTo,sender}:{sender?:string|null;businessSignup?:boolean;initialBusinessType?:string;initialEmail?:string;returnTo?:string|null} = {}) {
+export default function AuthClient({businessSignup=false,initialBusinessType,initialEmail,returnTo,sender,tankScan}:{tankScan?:string;sender?:string|null;businessSignup?:boolean;initialBusinessType?:string;initialEmail?:string;returnTo?:string|null} = {}) {
   const [createdBusinessEmail,setCreatedBusinessEmail]=useState('');
   const [verificationSent,setVerificationSent]=useState(false);
   async function sendBusinessVerification(email:string){
@@ -972,7 +972,7 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
         });
         const result = await response.json();
         if (!response.ok) throw new Error(result.error || 'Unable to log in.');
-        window.location.assign('/team');
+        window.location.assign(tankScan || '/team');
         return;
       }
       const payload = await postAuth("/sign-in/email", {
@@ -982,7 +982,7 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
         callbackURL: getCallbackUrl(email),
       });
 
-      const authRedirectUrl = extractRedirectUrl(payload) ?? POST_LOGIN_REDIRECT;
+      const authRedirectUrl = tankScan ?? extractRedirectUrl(payload) ?? POST_LOGIN_REDIRECT;
       const authenticatedSession = await refreshCachedHeaderSession().catch(() => null);
       const isMiddlemanSession = authenticatedSession?.accountType === "dealer"
         && isMiddlemanAccountSubtype(authenticatedSession.accountSubtype);
@@ -1671,6 +1671,7 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
                 >
                   {isSubmitting ? "Logging in..." : copy.action}
                 </button>
+                {tankScan && <a className={styles.installButton} href={tankScan + '?pin=1'}>Use fuel PIN instead</a>}
                 <InstallAtAsset
                   label="Download the atASSET app"
                   buttonClassName={styles.installButton}

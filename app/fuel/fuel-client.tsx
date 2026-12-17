@@ -2300,6 +2300,27 @@ export default function FuelClient({
     if (!costLedgerEntry) void loadCaptureRequests();
   }, []);
 
+  const scannedTank = searchParams.get('scannedTank');
+  const [scanMenu, setScanMenu] = useState(false);
+  const handledScan = useRef<string | null>(null);
+  useEffect(() => {
+    if (!scannedTank) {
+      handledScan.current = null;
+      return;
+    }
+    if (isSlipsPage || initialOpenAdd || costLedgerEntry || isLoading || !hasLoadedLedger || handledScan.current === scannedTank) return;
+    handledScan.current = scannedTank;
+    const tank = storages.find(item => item.id === scannedTank && item.status === 'active');
+    const url = new URL(window.location.href);
+    url.searchParams.delete('scannedTank');
+    window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+    if (!tank) {
+      setNotice({ tone: 'error', message: 'This tank is unavailable or you do not have access to it.' });
+      return;
+    }
+    openManageStorageChoice(tank, true);
+  }, [scannedTank, isSlipsPage, initialOpenAdd, costLedgerEntry, isLoading, hasLoadedLedger, storages]);
+
   const costEntryOpened = useRef(false);
   useEffect(() => {
     if (!costLedgerEntry || !hasLoadedLedger || costEntryOpened.current) return;
@@ -2504,6 +2525,7 @@ export default function FuelClient({
   function openCreateStorage() {
     if (!desktop.allow('manageFuelStorage')) return;
     tankGuide.reset();
+    setScanMenu(false);
     setSelectedStorageId(null);
     setStorageDraft(emptyStorageDraft);
     setConfirmPin('');
@@ -2514,7 +2536,8 @@ export default function FuelClient({
     setModalMode('create-storage');
   }
 
-  function openManageStorageChoice(storage: FuelLedgerStorage) {
+  function openManageStorageChoice(storage: FuelLedgerStorage, fromScan = false) {
+    setScanMenu(fromScan);
     setSelectedStorageId(storage.id);
     setIsStorageFuelSelectOpen(false);
     setNotice(null);
@@ -2858,6 +2881,7 @@ export default function FuelClient({
     setReportStorage(null);
     setManagedFuelSlip(null);
     tankGuide.reset();
+    setScanMenu(false);
     setSelectedStorageId(null);
     setStorageDraft(emptyStorageDraft);
     setConfirmPin('');
@@ -4331,7 +4355,7 @@ export default function FuelClient({
           onManage={() => openEditStorage(selectedStorage)}
           onAdjust={() => openEditStorage(selectedStorage, 'adjust')}
           onMissingEntry={() => openMissingFuelEntry(selectedStorage)}
-          onReport={() => openStorageReport(selectedStorage)}
+          onReport={scanMenu ? undefined : () => openStorageReport(selectedStorage)}
         />
       ) : null}
 

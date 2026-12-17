@@ -6,7 +6,7 @@ const React = require('react');
 const {renderToStaticMarkup} = require('react-dom/server');
 const load = require('./helpers/load-ts.cjs');
 const {insuranceCard} = load('lib/shared-insurance-card.ts');
-const {sharedFactEditor} = load('lib/shared-fact-editor.ts');
+const {sharedFactEditor,sharedReviewEditor} = load('lib/shared-fact-editor.ts');
 const {selectedAssetLinkGrant} = load('lib/asset-link-access.ts');
 
 // Exercise the card menus without mounting any of the dialogs they launch.
@@ -44,6 +44,14 @@ function specialist(audience,row,view,update=[]) {
     licenceStatus:row.Status,accountingRow:card.accounting?.row}));
   return {menu,card,asset:cards.props.share.assets[0],permissionSelection};
 }
+
+test('legacy insurance cover actions never introduce a claim control',()=>{
+  const cards=Register({report:{audience:'Insurer',rows:[{Asset:'Tractor',Status:'Insured'}]},
+    ids:['1'],photos:[[]],actions:['cover'],canDownload:true});
+  const card=cards.props.audienceCards[0];
+  assert.ok(card.actions.includes('cover'));
+  assert.ok(!card.actions.includes('claims'));
+});
 
 test('viewing insurance amounts alone does not create policy prompts or claim actions',()=>{
   const row={'Sum insured as recorded':115000,'Scheduled amount VAT basis':'Including VAT'};
@@ -108,4 +116,76 @@ test('dealer usage alone displays no serial, location or price placeholders',()=
   assert.match(html,/120 hours/);
   assert.match(html,/Good/);
   assert.doesNotMatch(html,/Serial|Not saved|Mapped|Replacement|Edit /);
+});
+
+test('accountants see an optional blank value and a reminder only for shared drafts',()=>{
+  const blank={'Carrying amount':'Not available'};
+  const draft={...blank,'Book figure status':'Draft','Draft carrying amount':'360'};
+  for(const update of [[],['books']]){
+    const {card}=specialist('Accountant',blank,['books'],update);
+    assert.equal(card.value,'Not added');
+    assert.equal(card.valueLabel,'Net book value · Optional');
+    assert.equal(card.accounting.bookReminder,undefined);
+    assert.equal(card.actions.includes('bookFigures'),update.length>0);
+    const pending=specialist('Accountant',draft,['books'],update).card;
+    assert.equal(pending.valueLabel,'Draft net book value');
+    assert.equal(pending.accounting.bookReminder,'Draft available');
+    const confirmed=specialist('Accountant',{'Carrying amount':0},['books'],update).card;
+    assert.equal(confirmed.value,'R 0');
+    assert.equal(confirmed.accounting.bookReminder,undefined);
+  }
+  for(const [row,view] of [
+    [{},['classification']],
+    [{'Accounting treatment':'Expensed'},['classification','books']],
+    [{...draft,'Disposal status':'Disposed'},['disposal','books']],
+  ]) assert.equal(specialist('Accountant',row,view).card.accounting.bookReminder,undefined);
+});
+
+test('review shortcuts respect current insurance grants, listing and claim visibility',()=>{
+  const resolve=(row,label,view,update=[])=>{
+    const {card,permissionSelection}=specialist('Insurer',row,view,update);
+    return sharedReviewEditor('Insurer',label,card,permissionSelection,!update.length);
+  };
+  const row={Status:'Insured','How is it listed?':'Individually'};
+  assert.equal(resolve(row,'Renewal',['policy']),undefined);
+  assert.equal(resolve(row,'Policy',['policy','insured'],['insured']),undefined);
+  assert.equal(resolve(row,'Renewal',['policy'],['policy']).paperworkKey,'insuranceRenewalDate');
+  assert.equal(resolve(row,'Sum insured as recorded',['policy','insured'],['insured']).paperworkKey,'scheduledAmount');
+  assert.equal(resolve({...row,'How is it listed?':'Under a group'},'Sum insured as recorded',['policy','insured'],['insured']),undefined);
+  assert.equal(resolve(row,'Claims history',['policy'],['policy']),undefined);
+  for(const update of [[],['claims']])assert.deepEqual(resolve(row,'Claims history',['claims'],update),{action:'claims'});
+});
+
+test('review shortcuts keep individual payments and statements separate from shared facilities',()=>{
+  const resolve=(row,label)=>{
+    const grants=['agreement','balance'];
+    const {card,permissionSelection}=specialist('Financier',row,grants,grants);
+    return sharedReviewEditor('Financier',label,card,permissionSelection);
+  };
+  const row={Status:'Financed','Outstanding balance excl. VAT':5000};
+  assert.equal(resolve(row,'Next payment due').paperworkKey,'nextPayment');
+  assert.equal(resolve(row,'Balance as at').action,'statement');
+  assert.equal(resolve(row,'Settlement quote expiry'),undefined);
+  const grouped={...row,'Finance type':'Shared facility'};
+  for(const label of ['Next payment due','Balloon excl. VAT','Balance as at'])assert.equal(resolve(grouped,label),undefined);
+  assert.equal(resolve(grouped,'Agreement end date').paperworkKey,'agreementEnd');
+});
+
+test('accounting review shortcuts open a single permitted topic and leave other categories read-only',()=>{
+  const row={'Carrying amount':'Not available','Still in use?':'Yes'};
+  const grants=['purchase','books','classification','disposal'];
+  const resolve=(label,update=grants,details=row)=>{
+    const {card,permissionSelection}=specialist('Accountant',details,grants,update);
+    return sharedReviewEditor('Accountant',label,card,permissionSelection);
+  };
+  for(const [label,accountingTopic] of Object.entries({'Carrying amount':'Value in your accounts','Book figure date':'Value in your accounts',
+    'Acquisition date':'Acquisition details','Still in use?':'Asset status'})){
+    assert.deepEqual(resolve(label),{action:'accountingPaperwork',accountingTopic,fromSummary:true});
+  }
+  assert.equal(resolve('Disposal date'),undefined);
+  for (const details of [{'Disposal status':'Disposed'},{'Disposal date':'2026-03-14'}]) {
+    assert.equal(resolve('Disposal date',['disposal'],details).accountingTopic,'Disposal details');
+  }
+  assert.equal(resolve('Acquisition date',['books']),undefined);
+  assert.equal(resolve('Carrying amount',['purchase']),undefined);
 });

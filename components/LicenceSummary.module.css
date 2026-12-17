@@ -43,3 +43,42 @@
 @container (max-width: 38rem) {
   .content[data-finance] .tabs.tabs { grid-template-columns:repeat(2,minmax(0,1fr)) !important; }
 }
+
+/* Keep the action area in place, with just one scrollable report body. */
+.dialog.dialog > div:has(> .content[data-specialist]) {
+  scrollbar-gutter: stable;
+  scrollbar-width: auto !important;
+  scrollbar-color: var(--app-muted, #608878) var(--app-surface-soft, #edf4f0) !important;
+}
+.content[data-specialist] .tabs.tabs {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  overflow: hidden !important;
+}
+.content[data-specialist][data-tabs="2"] .tabs.tabs { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+.content[data-specialist][data-tabs="4"] .tabs.tabs { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
+.content[data-specialist] .tabs.tabs > button {
+  min-width: 0 !important;
+  white-space: normal !important;
+}
+.content[data-specialist] .group header { flex-wrap: wrap; }
+.content[data-specialist] .highlights > div:only-child { grid-column: 1 / -1; }
+.content[data-specialist] .details td > div { min-width: 0; }
+.group[data-grouped] .details tbody :is(th,td) {
+  vertical-align: top;
+  line-height: 1.45;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+@container (max-width: 38rem) {
+  .content[data-specialist][data-tabs="4"] .tabs.tabs { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  .content[data-specialist] .tabs.tabs > button {
+    padding: .5rem .2rem !important;
+    font-size: .8rem !important;
+  }
+  .content[data-specialist] .details tbody td { grid-template-columns: minmax(0, 38%) minmax(0, 1fr); }
+  .content[data-specialist] .counts { table-layout: fixed; }
+  .content[data-specialist] .counts :is(th,td) { padding: .7rem .6rem; }
+  .content[data-specialist] .counts :is(th,td):last-child { width: 44%; }
+  .content[data-specialist] .paging > button { min-width: 0 !important; padding-inline: .6rem !important; }
+}

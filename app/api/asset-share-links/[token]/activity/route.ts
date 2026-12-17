@@ -78,6 +78,10 @@ export async function HEAD(request: NextRequest, { params }: { params: { token: 
         return new NextResponse(null, {status:403, headers:{'Cache-Control':'private, no-store'}});
     }
     const details = lead.details;
+    if (details?.audience && ['Insurer','Financier','Accountant'].includes(details.audience) &&
+        unsharedBusinessDetails(recipientProfile,details.audience)) {
+        return new NextResponse(null,{status:403,headers:{'Cache-Control':'private, no-store'}});
+    }
     // A recipient may still have an earlier card or export preview open after the
     // owner changed the allowed fields without replacing the link.
     const expectedView = details?.permissionSelection ? JSON.stringify(details.permissionSelection.view) : null;

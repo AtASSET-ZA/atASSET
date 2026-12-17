@@ -113,7 +113,7 @@ export default function RoleAssetActions({permissionSelection,accountingRow,insu
   if (canUploadDocuments || licenceDocumentCount) topics.push('Documents');
   const editIdentity = actions.includes('assetIdentity');
   const [accountingTopic,setAccountingTopic]=useState<AccountingSection | undefined>(
-    direct?.accountingTopic==='Accounting treatment' ? direct.accountingTopic : undefined);
+    direct?.fromSummary || direct?.accountingTopic==='Accounting treatment' ? direct?.accountingTopic : undefined);
   const allowed = isAccounting ? accountingEditFields(actions).filter(key=>allowedPaperworkField(permissionSelection,'accounting',key)) : [];
   const hasAccountingEditor = isAccounting && view==='accountingPaperwork' && allowed.length>0;
   const menuActions=accountingCards.filter(card=>{
@@ -181,8 +181,8 @@ export default function RoleAssetActions({permissionSelection,accountingRow,insu
         return <SpecialistActionCard key={topic.key} card={{...topic,description}} label={label}
           onClick={()=>{setInsuranceField(field);open('cover');}}/>;
       })}
-      {isInsurance && actions.includes('claims') && <SpecialistActionCard label="Claims history"
-        card={{icon:'history',description:(permissionSelection ? edits('claims') : actions.includes('cover'))?'View and update claims':'View insurance claims',tone:'green'}} onClick={()=>open('claims')}/>}
+      {isInsurance && actions.includes('claims') && canView(permissionSelection,'claims') && <SpecialistActionCard label="Claims history"
+        card={{icon:'history',description:edits('claims')?'View and update claims':'View insurance claims',tone:'green'}} onClick={()=>open('claims')}/>}
       {isInsurance && (canUploadDocuments || actions.includes('viewDocuments')) &&
         <SharedAssetDocuments assetId={id} title={title} endpoint={endpoint+'/documents'} audience={audience}
           canView={actions.includes('viewDocuments')} canAdd={canUploadDocuments} canDownload={canDownload} guestReturnTo={guestReturnTo}
@@ -213,7 +213,7 @@ export default function RoleAssetActions({permissionSelection,accountingRow,insu
   </div>)}
   {view && createPortal(<>
     {view==='sign-in' && guestReturnTo && <LeadActionDialog title="Oops, we need you to sign in..." assetTitle={title} onClose={close}><SharedEnquiryAccess embedded access="sign-in" returnTo={guestReturnTo}/></LeadActionDialog>}
-    {isInsurance && view==='claims' && actions.includes('claims') && <SharedPaperworkDialog title={title}
+    {isInsurance && view==='claims' && actions.includes('claims') && canView(permissionSelection,'claims') && <SharedPaperworkDialog title={title}
       assetId={id} endpoint={endpoint} claims={{insurer:insurance?.insurer||'',policy:insurance?.policy||''}}
       canDownload={canDownload} canUploadDocuments={false} onClose={close}/>}
     {isFinance && view==='reports' && canDownload && actions.includes('reports') &&

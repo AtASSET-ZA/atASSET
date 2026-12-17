@@ -10,6 +10,7 @@ export const statuses = [
   'Withdrawn',
 ] as const;
 export type ClaimStatus = (typeof statuses)[number];
+export const outstandingClaimStatuses: ClaimStatus[] = ['Submitted', 'Under assessment', 'Approved'];
 export const blankClaim = {
   date: '',
   location: '',
@@ -59,7 +60,7 @@ export function claimSummary(claims: ClaimDetails[]) {
   const settled = claims.filter((c) => c.status === 'Settled');
   return {
     total: claims.filter((c) => c.status !== 'Draft').length,
-    outstanding: claims.filter((c) => ['Submitted', 'Under assessment', 'Approved'].includes(c.status)).length,
+    outstanding: claims.filter((c) => outstandingClaimStatuses.includes(c.status)).length,
     settled: settled.length,
     paid: settled.reduce((sum, c) => sum + Math.round(Number(c.settlement) * 100), 0) / 100,
   };

@@ -2,6 +2,7 @@ import { audienceDisplayLabel } from './asset-partner-labels';
 import { createXlsxWorkbook, type XlsxSheet } from './simple-xlsx';
 import { renderReportHtmlToPdf } from './report-pdf';
 import {partnerSummary} from './partner-summary';
+import { summaryDisplayColumns, summaryDisplayLines } from './summary-display';
 import { financeDisplayValue } from './finance-summary';
 import { licenceDisplayDate } from './licence-summary';
 import { REPORT_THEME_CSS } from './report-theme';
@@ -25,11 +26,18 @@ async function partnerSummaryHtml(report:AudienceReport, presentation:NonNullabl
   const highlights = presentation.highlights.map(({label,count}) =>
     `<div><span>${escape(label)}</span><strong>${count}</strong></div>`).join('');
   const sections = presentation.sections.map(({name:section,columns,groups}) => {
+    // Keep the print layout in step with the preview, without flattening the
+    // original columns used for spreadsheet exports.
+    const display = summaryDisplayColumns(presentation.title,section,columns);
     const tables = groups.map(group => {
       const heading = section === 'Renewals' ? `<h3>${escape(group.title)} · ${group.rows.length}</h3>` : '';
       if (!group.rows.length) return '<p>No assets in this selection.</p>';
-      const header = columns.map(col => `<th scope="col">${escape(col)}</th>`).join('');
-      const body = group.rows.map(row => '<tr>'+columns.map(col => `<td>${escape(row[col])}</td>`).join('')+'</tr>').join('');
+      const header = display.map(col => `<th scope="col">${escape(col.label)}</th>`).join('');
+      const body = group.rows.map(row => '<tr>'+display.map(({fields}) => {
+        const [main,...extra] = summaryDisplayLines(row, fields);
+        const lines = extra.map(text => `<span class="detail">${escape(text)}</span>`).join('');
+        return `<td>${lines ? '<strong>'+escape(main)+'</strong>'+lines : escape(main)}</td>`;
+      }).join('')+'</tr>').join('');
       return `${heading}<table class="assetReportTable"><thead><tr>${header}</tr></thead><tbody>${body}</tbody></table>`;
     }).join('');
     return `<section><h2>${section}</h2>${tables || '<p>'+escape(presentation.empty)+'</p>'}</section>`;
@@ -51,6 +59,8 @@ async function partnerSummaryHtml(report:AudienceReport, presentation:NonNullabl
     h2,h3 {break-after:avoid;margin:13px 0 5px} h2 {font-size:13pt} h3 {font-size:10pt}
     table {width:100%;table-layout:fixed;border-collapse:collapse;font-size:9pt}
     th,td {text-align:left;padding:5px 7px;border:1px solid;vertical-align:top;overflow-wrap:anywhere}
+    td .detail {display:block;margin-top:3px;line-height:1.35;font-size:8.5pt;text-wrap:balance}
+    th {text-wrap:balance}
     section:first-of-type td:last-child, section:first-of-type th:last-child {text-align:right}
     section:not(:first-of-type) th:first-child {width:28%}
     .assetReportFooter {border-top:1px solid;font-size:8pt}

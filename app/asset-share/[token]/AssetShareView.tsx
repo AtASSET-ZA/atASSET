@@ -1,5 +1,5 @@
 import {canView} from '../../../lib/asset-permissions';
-import {savedDetail} from '../../../lib/asset-display-details';
+import {savedDetail,sharedAssetFilterDetails} from '../../../lib/asset-display-details';
 import {unsharedBusinessDetails} from '../../../lib/register-paperwork';
 import SharedAudienceRegister from '../../../components/SharedAudienceRegister';
 import {buildAudienceReport} from '../../../lib/register-audience-data';
@@ -18,7 +18,7 @@ export async function resolveAssetShare(token:string) {
 }
 type AssetShareProps = { resolved?:Awaited<ReturnType<typeof resolveAssetShare>>; visibleIds?:string[]; embedded?:boolean; backHref?:string; inline?: boolean; params: { token: string }; searchParams?: { from?: string | string[]; open?: string | string[]; asset?: string } };
 
-type PreparedShare = {content: ReactElement | null; registrations?: Map<string,string>};
+type PreparedShare = {content: ReactElement | null; filters?:Map<string,{year?:string;search:string}>; registrations?: Map<string,string>};
 
 export default async function AssetShareView(props: AssetShareProps) {
   return (await prepareAssetShare(props)).content;
@@ -102,7 +102,7 @@ export async function prepareAssetShare({resolved, params, searchParams, inline 
     const scopedIds=visible.map(asset=>asset.assetId!);
     const report=await buildAudienceReport(lead.ownerId,scopedIds,audience,new Date().toLocaleDateString('en-CA',{timeZone:'Africa/Johannesburg'}),{...details,includeCardDetails:true,token:params.token,actorId:user?.id,sharedValues:visible});
     const result = entry(<SharedAudienceRegister permissionSelection={selection} fullFinance={!selection && audience==="Financier" && details?.assetLinkAccess==="allow-updating"} financeExportVersions={audience==="Financier" && details && canDownload
-      ? Object.fromEntries(visible.map(asset=>[asset.assetId!,financeExportVersion(details,asset.photoUrls)])) : undefined} groups={groups} report={report}
+      ? Object.fromEntries(visible.map(asset=>[asset.assetId!,financeExportVersion(details,asset.photoUrls)])) : undefined} groups={groups} report={{...report,summary:[]}}
       fieldRules={visible.map(asset=>asset.fieldRules)} readOnly={readOnly}
       businessName={businessName} umbrellaName={share.umbrellaName} messages={messages} ids={scopedIds} token={params.token} canDownload={canDownload} includesPhotos={share.includesPhotos} photos={visible.map(asset=>asset.photoUrls)} readOwner={!embedded && user && access!=='owner'?lead.ownerId:undefined} actions={details?.roleActions || []} showFiles={canView(selection,'documents') && Boolean(details?.roleActions?.includes('viewDocuments') || details?.documentIds?.length || report.documents?.length)}/>);
     if (embedded && audience === 'Licence renewal partner' && canView(selection,'registration')) {
@@ -112,6 +112,10 @@ export async function prepareAssetShare({resolved, params, searchParams, inline 
         if (registration) registrations.set(scopedIds[index], registration);
       });
       return {...result, registrations};
+    }
+    if (embedded && (audience==='Financier' || audience==='Insurer' || audience==='Accountant')) {
+      const filters=new Map(scopedIds.map((id,i)=>[id,sharedAssetFilterDetails(report.rows[i],report.cardDetails?.[id])]));
+      return {...result,filters};
     }
     return result;
   }

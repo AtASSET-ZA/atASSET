@@ -2,63 +2,17 @@ const checkPhotoRail=require('./assert-shared-photo-rail.cjs');
 /* Shared-link/Leads dialog checks with synthetic data; no real writes. */
 const assertMenuRows=require('./assert-menu-rows.cjs');
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
-const ts=require('typescript'),postcss=require('postcss'),puppeteer=require('puppeteer-core'),chromium=require('@sparticuz/chromium');
-const root=path.resolve(__dirname,'..'),modules={},sheets=[];
-let cssIndex=0;
-function cssModule(file){
- const prefix='c'+cssIndex+++'_',map={},sheet=postcss.parse(fs.readFileSync(path.join(root,file),'utf8'));
- sheet.walkRules(rule=>{
-  const globals=[];let selector=rule.selector;
-  while(selector.includes(':global(')){
-   const start=selector.indexOf(':global(');let end=start+8,depth=1;
-   for(;depth&&end<selector.length;end++){if(selector[end]==='(')depth++;else if(selector[end]===')')depth--;}
-   const token='GLOBALTOKEN'+globals.length;
-   globals.push(selector.slice(start+8,end-1));selector=selector.slice(0,start)+token+selector.slice(end);
-  }
-  selector=selector.replace(/\.([a-zA-Z_][\w-]*)/g,(_,name)=>{map[name]=prefix+name;return '.'+prefix+name;});
-  globals.forEach((value,index)=>{selector=selector.replace('GLOBALTOKEN'+index,value);});
-  rule.selector=selector;
- });
- sheets.push(sheet.toString());modules[file]='module.exports='+JSON.stringify(map);
-}
-function add(file){
- if(Object.hasOwn(modules,file))return;
- if(file.endsWith('.css')){cssModule(file);return;}
- const filename=['.tsx','.ts','.json',''].map(ext=>path.join(root,file+ext)).find(fs.existsSync);
- if(!filename)throw Error('Missing module '+file);
- if(filename.endsWith('.json')){modules[file]='module.exports='+fs.readFileSync(filename,'utf8');return;}
- modules[file]='';
- const code=ts.transpileModule(fs.readFileSync(filename,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;
- modules[file]=code.replace(/require\(["']([^"']+)["']\)/g,(match,name)=>{
-  if(!name.startsWith('.'))return match;
-  const resolved=path.posix.normalize(path.posix.join(path.posix.dirname(file),name));add(resolved);
-  return 'require('+JSON.stringify(resolved)+')';
- });
-}
-
-
-add('components/leads/SharedAssetExport');
-add('components/asset-register/SharedAssetCards');
-add('components/SharedAudienceRegister');
-add('components/business-network/BusinessListingInvite');
-add('app/leads/SharedPaperworkCard');
-add('components/SharedEnquiryLanding');
-add('app/business/BusinessSharedAssets');
-add('components/SiteWorkspaceZoom.module.css');
-sheets.push(fs.readFileSync(path.join(root,'app/asset-register-view-tuning.css'),'utf8'));
-const react=fs.readFileSync(path.join(path.dirname(require.resolve('react/package.json')),'umd/react.production.min.js'),'utf8');
-const reactDOM=fs.readFileSync(path.join(path.dirname(require.resolve('react-dom/package.json')),'umd/react-dom.production.min.js'),'utf8');
-const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
- 'function require(name){if(name==="react")return React;if(name==="next/dynamic")return ()=>()=>null;if(name==="react-dom")return ReactDOM;if(name==="next/link")return ({prefetch,...props})=>React.createElement("a",props);if(name==="next/navigation")return {useRouter:()=>({prefetch:()=>{},refresh:()=>window.refreshFixture?.(),push:()=>{}}),usePathname:()=>"/admin"};if(name==="react/jsx-runtime")return {jsx:(type,props,key)=>React.createElement(type,{...props,key}),jsxs:(type,props,key)=>React.createElement(type,{...props,key}),Fragment:React.Fragment};if(cache[name])return cache[name].exports;const module={exports:{}};cache[name]=module;if(!sources[name])throw Error("Missing module "+name);new Function("require","module","exports",sources[name])(require,module,module.exports);return module.exports;}';
-
+const puppeteer=require('puppeteer-core'),chromium=require('@sparticuz/chromium');
+const sharedCardFixture=require('./shared-card-fixture.cjs');
+const root=path.resolve(__dirname,'..');
 
 (async()=>{
  const browser=await puppeteer.launch({executablePath:await chromium.executablePath(),args:['--no-sandbox','--disable-dev-shm-usage'],headless:true});
  try {
- const page=await browser.newPage();await page.setViewport({width:1440,height:1100});
- await page.setContent('<style>*{box-sizing:border-box}body{margin:0;font-family:Arial}'+sheets.join('\n')+'</style><div id="app"></div>');
- await page.addScriptTag({content:react});await page.addScriptTag({content:reactDOM});
- await page.addScriptTag({content:runtime+'window.fixtureRoot=ReactDOM.createRoot(document.getElementById("app"));'});
+ const page=await sharedCardFixture(browser,[
+   'components/leads/SharedAssetExport','components/asset-register/SharedAssetCards','components/SharedAudienceRegister',
+   'components/business-network/BusinessListingInvite','app/leads/SharedPaperworkCard','components/SharedEnquiryLanding','app/business/BusinessSharedAssets',
+ ]);
  await page.evaluate(()=>{
   window.sent=[];window.renderedText=[];window.receipts=[];window.dismissals=[];
   const fillText=CanvasRenderingContext2D.prototype.fillText;
@@ -1072,8 +1026,10 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
      }
      return Response.json({version:'1',answers});
    };
+   const insuredPermissions = ['policy','insured','premiums','claims','documents','photos','location','identity'];
    ReactDOM.flushSync(()=>window.fixtureRoot.render(React.createElement(require('components/SharedAudienceRegister').default,{
-     key:'insurance-card',ids:['insured'],token:'insured',actions:['cover','upload'],photos:[[]],includesPhotos:true,canDownload:false,showFiles:true,
+     key:'insurance-card',ids:['insured'],token:'insured',actions:['cover','claims','upload'],photos:[[]],includesPhotos:true,canDownload:false,showFiles:true,
+     permissionSelection:{view:insuredPermissions,update:insuredPermissions},
      report:{audience:'Insurer',date:'2026-12-01',ownership:{insured:{registeredOwner:'Vasbyt Pty Ltd'}},rows:[row]},
    })));
  });
@@ -1188,7 +1144,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  // The financier views use the owner layout and switch their headline and VAT together.
  await page.evaluate(()=>{
    const row={Asset:'Landini Super 110',Status:'Financed',Financier:'Farm Bank',Agreement:'Not available',Model:'Super 110',Year:2024,Registration:'CAW 001 001',
-     'Pledged as security?':'Yes','What does it secure?':'Overdraft','Finance type':'Asset-specific finance','Payment frequency':'Monthly','Acquisition method':'Bought outright','Interest rate %':11,'Term in months':48,'Monthly instalment excl. VAT':21745.7,
+     'Pledged as security?':'Yes','What does it secure?':'Overdraft','Finance type':'Asset-specific finance','Payment frequency':'Monthly','Next payment due':'2026-12-19','Acquisition method':'Bought outright','Interest rate %':11,'Term in months':48,'Monthly instalment excl. VAT':21745.7,
      'Insurance status':'Group cover','Licence status':'Expired','Insured for incl. VAT':575000,'Estimated balance excl. VAT':1000904.11,'Estimate as at':'2026-12-11',
      'Asset valuation excl. VAT':470000,'Replacement price excl. VAT':650000,'Valuation date':'2026-11-02T16:32:57.262Z',Make:'Landini','Serial / VIN':'SKB 17','Outstanding balance excl. VAT':285000,'Balance as at':'2026-11-30',
      'Settlement quote amount':280000,'Settlement quote expiry':'2026-12-15'};
@@ -1298,8 +1254,13 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  const expandedText=()=>page.$eval('[data-shared-register-card]',el=>el.innerText);
  assert.doesNotMatch(await expandedText(),/Valued on|Valuation date|2 Nov 2026|Current value/);
  assert.match(await expandedText(),/285.000[\s›‹]+Outstanding balance · Excl. VAT/);
- assert.match(await expandedText(),/As at 30 Nov 2026/);
- assert.match(await expandedText(),/As at 11 Dec 2026/);
+ assert.match(await expandedText(),/Statement · As at 30 Nov 2026/);
+ assert.match(await expandedText(),/Estimate · As at 11 Dec 2026/);
+ for(const label of ['Edit next payment due','Edit payment frequency']){
+   const selector=financePanel+' button[aria-label="'+label+'"]';
+   assert.ok(await page.$eval(selector,el=>el.offsetWidth>0 && !el.closest('details')),'Repayment shortcut is visible on the expanded card');
+ }
+ assert.match(await expandedText(),/19 Dec 2026/);
  const headingText=()=>page.$eval('[data-shared-register-card] header',el=>el.innerText);
  const headerBefore=await headingText();
  assert.equal(await page.$eval(view,el=>el.textContent),'Hide details');
@@ -1685,7 +1646,8 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    assert.match(await body('jd'),/Draft available/);
    assert.match(await body('jd'),/R 345 600\s*Incl\. VAT/);
    assert.match(await body('jd'),/Review dates/);
-   assert.doesNotMatch(await body('stock'),/Not recorded/);
+   assert.match(await body('stock'),/Net book value · Optional/);
+   assert.doesNotMatch(await body('stock'),/Not recorded|Net book value to confirm|Draft available/);
    const accounting=card('jd')+' [aria-label="Accounting details"]';
    assert.equal(await page.$(card('jd')+' '+assetPanel),null);
    assert.equal(await page.$$eval(accounting+' [aria-label="Yes"]',els=>els.length),2);

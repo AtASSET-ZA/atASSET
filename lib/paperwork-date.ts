@@ -14,3 +14,12 @@ export function paperworkDate(value: unknown) {
   const day = reportDay(value);
   return day === null ? 'Not available' : dateFormat.format(day);
 }
+
+// Inclusive calendar window for both the insurance card and its report.
+// Negative days need confirmation and are kept out of upcoming renewals.
+export function renewalDays(renewal: unknown, asAt: string) {
+  const due=reportDay(renewal), today=reportDay(asAt);
+  if (due===null || today===null) return null;
+  const days=(due-today)/86400000;
+  return days<=60 ? days : null;
+}

@@ -43,6 +43,36 @@ test('projections retain zero, suppress private group balances and never substit
   assert.equal(policy.validateAnswers('accounting',{carrying:'0',bookDate:'2026-11-30'}).carrying,'0');
 });
 
+test('accounting reports apply the reporting date before totaling purchases, book figures and disposals',()=>{
+  const {audienceSummary}=load('lib/register-audience-report.ts');
+  const date='2026-12-31';
+  const future={assetClass:'Tractors',acquisitionDate:'2027-02-01',acquisitionCost:'100000',acquisitionGross:'115000',vatBasis:'Including VAT',
+    bookDate:'2027-02-01',carrying:'90000',accumulated:'10000',disposition:'Disposed',disposalDate:'2027-02-02',proceeds:'87000'};
+  const saved=audienceRow(item,'Accountant',future,date,true);
+  const live=audienceRow({...item,specsJson:{financeBoughtWhen:future.acquisitionDate,financeBoughtForExVat:100000}},'Accountant',{},date);
+  for(const row of [saved,live]){
+    assert.equal(row['Purchase figure'],'Acquisition after reporting date');
+    assert.doesNotMatch(JSON.stringify(row),/100000|115000|90000|10000|87000/);
+  }
+  const older=audienceRow(item,'Accountant',{...future,acquisitionDate:'2026-12-31',acquisitionCost:'150',acquisitionGross:'172.50'},date);
+  assert.equal(older['Acquisition cost excl. VAT'],'150');
+  assert.doesNotMatch(JSON.stringify(older),/90000|10000|87000|Disposed|2027-02-02/);
+  const current=audienceRow(item,'Accountant',{assetClass:'Tractors',acquisitionDate:'2026-01-01',acquisitionCost:'50',
+    bookDate:date,carrying:'0',accumulated:'50'},date);
+  const disposed=audienceRow(item,'Accountant',{assetClass:'Tractors',disposition:'Disposed',disposalDate:date,
+    bookDate:date,carrying:'1250',accumulated:'250'},date);
+  const undated=audienceRow(item,'Accountant',{assetClass:'Tractors',acquisitionCost:'850'},date);
+  const unfiltered=audienceRow(item,'Accountant',future);
+  const totals=audienceSummary('Accountant',[saved,live,older,current,disposed,undated,unfiltered,{'Asset class':'Tractors','Book figure date':'2027-02-01','Carrying amount':'11000'}],date);
+  const metric=label=>String(totals.find(r=>r.Metric===label)?.Count).replace(/\s/g,'');
+  assert.equal(metric('Tractors · Acquisition cost excl. VAT'),'R200');
+  assert.equal(metric('Tractors · Net book value · VAT basis unknown'),'R0');
+  assert.equal(metric('Tractors · Accumulated depreciation · VAT basis unknown'),'R50');
+  assert.equal(metric('Additions year to date'),'2');
+  assert.equal(metric('Disposals year to date'),'1');
+  assert.equal(audienceRow(item,'Accountant',future,'2027-02-01')['Acquisition cost excl. VAT'],'100000');
+});
+
 test('dated carrying amounts use the last permissible snapshot, preserving earlier records and R0',async()=>{
   const pg=new PGlite();
   try {
@@ -263,6 +293,8 @@ test('shared roles receive names only unless the owner explicitly includes insur
       delete lead.details.documentIds;
       assert.deepEqual((await (await open()).json()).documents.map(d=>d.id),['selected','uploaded','later']);
       assert.equal((await open('later')).status,404);
+      lead.details.permissionSelection={view:['documents'],update:[]};
+      assert.deepEqual((await (await open()).json()).documents,[]);
       lead.details.documentIds=[];
       assert.equal((await open('later')).status,404);
     }
@@ -353,13 +385,16 @@ test('archived accounting disposals stay within the owner, selected register and
  const pg=new PGlite();
  try{
    const register='10000000-0000-4000-8000-000000000099';
-   await pg.exec('CREATE TABLE asset_register_items(id uuid,user_id text,lifecycle_state text);CREATE TABLE asset_lifecycle_events(asset_register_item_id uuid,owner_user_id text,register_id uuid,event_type text,effective_date date)');
+   await pg.exec('CREATE TABLE asset_register_items(id uuid,user_id text,lifecycle_state text);CREATE TABLE asset_lifecycle_events(asset_register_item_id uuid,owner_user_id text,register_id uuid,event_type text,effective_date date,created_at timestamptz)');
    await pg.exec("CREATE TABLE asset_registers(id uuid,user_id text,financial_year_end text)");
    await pg.query("INSERT INTO asset_registers VALUES($1,'owner','12-end')",[register]);
    await pg.query("INSERT INTO asset_register_items VALUES($1,'owner','disposed')",[id]);
-   await pg.query("INSERT INTO asset_lifecycle_events VALUES($1,'owner',$2,'disposed','2026-07-01')",[id,register]);
+   await pg.query("INSERT INTO asset_lifecycle_events VALUES($1,'owner',$2,'disposed','2026-07-01','2026-07-01 21:59:59+00')",[id,register]);
    const store=load('lib/register-audience-data.ts',{'./asset-registers':{ensureAssetRegisterTables:async()=>{}},'./db':{getDb:()=>pg},'./asset-register-db':{getAssetRegisterItemsByRefs:async refs=>refs.map(ref=>ref.assetId)},'./asset-maintenance':{},'./asset-issue-notes':{},'./register-share-documents':{},'./accounting-collaboration':{}});
    assert.deepEqual(await store.accountingDisposals('owner',[register],'2026-07-01'),[id]);
+   await pg.query("UPDATE asset_lifecycle_events SET created_at='2026-07-01 22:00:00+00'");
+   assert.deepEqual(await store.accountingDisposals('owner',[register],'2026-07-01'),[]);
+   assert.deepEqual(await store.accountingDisposals('owner',[register],'2026-07-02'),[id]);
    for(const args of [['owner',[register],'2026-06-30'],['owner',[register],'2027-02-01'],['other',[register],'2026-12-31'],['owner',[id],'2026-12-31']]){
      assert.deepEqual(await store.accountingDisposals(...args),[]);
    }
@@ -531,6 +566,11 @@ test('the owner register combines separate paperwork sections, dated books and a
     db.query=(sql,args)=>sql.includes('FROM asset_lifecycle_events') ? pg.query(sql,args) : original(sql,args);
     const corrected=await accountingReport({token:'shared'});
     assert.equal(corrected.rows.find(row=>row.Asset==='Landini')['Acquisition date'],'2025-01-01');
+    await pg.query("INSERT INTO asset_lifecycle_events VALUES ($1,'owner','acquired','2027-02-01',100000,'2026-11-30')",[id]);
+    const pending=await accountingReport({token:'shared'});
+    assert.equal(pending.rows.find(row=>row.Asset==='Landini')['Purchase figure'],'Acquisition after reporting date');
+    assert.doesNotMatch(JSON.stringify(pending),/100000/);
+    assert.ok(!pending.summary.some(row=>String(row.Metric).includes('Acquisition cost excl. VAT')));
     db.query=original;
   } finally { await pg.close(); }
   const card = await accountingReport({token:'shared',includeCardDetails:true});
@@ -766,7 +806,7 @@ test('finance summary and its exports distinguish recorded, missing and facility
   const date='2026-12-01';
   const rows=[
     {Asset:'A',Status:'Financed','Outstanding balance excl. VAT':0,'Settlement quote expiry':'2026-11-30'},
-    {Asset:'B',Status:'Financed','Outstanding balance excl. VAT':'12500.50','Balance as at':'2026-11-30','Agreement end date':'2027-03-01'},
+    {Asset:'B',Status:'Financed','Outstanding balance excl. VAT':'12500.50','Balance as at':'2026-11-30','Agreement end date':'2027-01-30'},
     {Asset:'C',Status:'Financed','Finance type':'Shared facility','Outstanding balance excl. VAT':'Shared facility'},
     {Asset:'D',Status:'Financed','Outstanding balance excl. VAT':'Not available'},
     {Asset:'E',Status:'Paid off','Outstanding balance excl. VAT':999999},
@@ -777,7 +817,7 @@ test('finance summary and its exports distinguish recorded, missing and facility
   assert.match(summary.find(r=>r.Metric==='Recorded individual balances excl. VAT').Result.replace(/\s/g,''),/12[,.]?500[.,]50/);
   assert.equal(summary.filter(r=>String(r.Metric).startsWith('Facility · Fleet')).length,1);
   assert.equal(summary.find(r=>r.Asset==='D' && r.Section==='Asset list')['Balance excl. VAT'],'Not available');
-  assert.ok(!summary.some(r=>r.Asset==='D' && r.Action));
+  assert.ok(summary.some(r=>r.Asset==='D' && r.Action==='Confirm outstanding balance'));
   assert.ok(summary.some(r=>r.Asset==='A' && r.Action==='Settlement quote expired'));
   assert.ok(summary.some(r=>r.Asset==='B' && r.Action==='Agreement end approaching'));
   assert.ok(!summary.some(r=>r.Section==='Items to review' && ['C','E'].includes(r.Asset)));
@@ -1534,5 +1574,44 @@ test('licensing grants ignore legacy value requests', () => {
     assert.deepEqual(grant('view-only').roleActions,visibility);
     assert.deepEqual(grant('allow-updating').roleActions.sort(),
       [...visibility,'assetIdentity','yearModel','licence','upload','serialNumber','addPhotos'].sort());
+  }
+});
+
+test('specialist summary PDFs keep wide asset lists legible without dropping fields or formatting XLSX cells as text', async()=>{
+  const {audienceExport}=load('lib/register-audience-export.ts',{
+    './report-logo':{getFallbackReportLogoUrl:async()=>''},
+    './maintenance-report-style':{MAINTENANCE_REPORT_FONT_CSS:''},
+    './report-pdf':{renderReportHtmlToPdf:async html=>Buffer.from(html)},
+  });
+  const cases={
+    Insurer:{Status:'Insured',Insurer:'Test Insurance',Policy:'P-9042','Insured amount':'R 329 000 · Incl. VAT',Renewal:'02 Feb 2027',
+      'Confirmed cover':'Comprehensive','Cover terms':'Flood & theft','Usual location':'East yard','Outstanding claims':3},
+    Accountant:{Reference:'AC-300',Treatment:'Plant','Book status':'Confirmed','Book date':'31 Dec 2026',
+      'Carrying amount':15500,'VAT basis':'Excluding VAT',Depreciation:'R 4 500','Disposal date':'—'},
+    Financier:{'Finance status':'Financed',Financier:'Farm Bank',Agreement:'FIN-412','Balance excl. VAT':'R 125 000',
+      'Statement date':'14 Dec 2026','Estimate excl. VAT':'R 123 000 · 31 Dec 2026','Next payment due':'10 Jan 2027'},
+  };
+  for(const [audience,fields] of Object.entries(cases)) {
+    const summary=[{Section:'Asset list',Asset:'Tractor <A>',...fields}];
+    const report={audience,summary,date:'2026-12-31',rows:[{Asset:'Private tractor'}]};
+    const html=await (await audienceExport(report,'pdf',true)).text();
+    const list=html.split('<h2>Asset list</h2>')[1].split('</section>')[0];
+    const headings=list.match(/<th scope="col">/g);
+    assert.ok(headings.length<=4,audience);
+    assert.match(list,/Tractor &lt;A&gt;/);
+    assert.doesNotMatch(html,/Private tractor/);
+    for (const [key,value] of Object.entries(fields)) {
+      if(value==='—' || key==='Carrying amount') continue;
+      assert.ok(list.includes(String(value).replace('&','&amp;')),key);
+    }
+    if(audience==='Accountant'){
+      assert.match(list,/Net book value/);
+      assert.match(list,/R\s15\s500/);
+      const wb=new (require('exceljs').Workbook)();
+      await wb.xlsx.load(await (await audienceExport(report,'xlsx',true)).arrayBuffer());
+      const sheet=wb.getWorksheet('Asset list');
+      assert.equal(sheet.getRow(3).cellCount,9);
+      assert.equal(sheet.getCell('F4').value,15500);
+    }
   }
 });

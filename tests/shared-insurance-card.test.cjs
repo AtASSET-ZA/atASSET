@@ -86,3 +86,39 @@ test('insurance reviews use the report date, compare like bases and respect grou
   const grouped=insuranceCard({Status:'Insured','How is it listed?':'Under a group','Individual allocation':'No individual allocation'});
   assert.ok(!grouped.prompts.some(p=>p.field==='assetGroupAmount'));
 });
+
+test('insurance cards and summaries use the same 60 calendar days, separating overdue renewals',()=>{
+  const {audienceSummary}=load('lib/register-audience-report.ts');
+  const date='2026-12-31';
+  const rows=['2026-12-30','2026-12-31','2027-03-01','2027-03-02','2027-02-29','Not available'].map((Renewal,i)=>({...individual,Asset:String(i),Renewal}));
+  assert.deepEqual(rows.map(row=>insuranceCard(row,date).urgent),[true,true,true,false,false,false]);
+  const report=audienceSummary('Insurer',rows,date);
+  assert.equal(report.find(r=>r.Metric==='Upcoming renewals').Count,2);
+  assert.deepEqual(report.filter(r=>r.Action==='Policy renewal').map(r=>r.Asset),['1','2']);
+  assert.deepEqual(report.filter(r=>r.Action==='Confirm renewed policy').map(r=>r.Asset),['0']);
+});
+
+test('summary keeps liability and group allocations apart from individual cover and links identical names by row',()=>{
+  const {recordSummaryRows,partnerSummary}=load('lib/partner-summary.ts');
+  const {audienceSummary}=load('lib/register-audience-report.ts');
+  const {rowTarget}=load('lib/summary-target.ts');
+  const asset={Asset:'Tractor',Status:'Insured',Insurer:'Broker A',Policy:'123',Renewal:'2026-12-25','Scheduled amount VAT basis':'Excluding VAT'};
+  const rows=[
+    {...asset,...individual,'Individual sum insured excl. VAT':115000},
+    {...asset,'Sum insured as recorded':'Group cover','This asset’s share':2000,'Group limit':900000},
+    {...asset,'Sum insured as recorded':'Group cover'},
+    {...asset,'Liability limit':300000},
+    {...asset,Insurer:'Not available',Policy:'Not available',Renewal:'Not available'},
+    {Asset:'Tractor',Status:'Not insured'},
+  ];
+  const summary=recordSummaryRows('Insurer',audienceSummary('Insurer',rows,'2026-12-17'),rows);
+  assert.equal(summary.find(r=>r.Metric==='Individual sums insured excl. VAT').Result.replace(/\s/g,''),'R115000');
+  assert.equal(summary.find(r=>r.Metric==='Not insured').Result,1);
+  const assets=partnerSummary('Insurer',summary).sections.find(s=>s.name==='Asset list').groups[0].rows;
+  assert.equal(assets[0].Insurer,'Broker A');
+  assert.equal(assets[0].Policy,'123');
+  assert.deepEqual(assets.map(r=>r['Insured amount']),['R 115 000 · Excl. VAT','Allocation · R 2 000 · Excl. VAT','Group cover','Liability limit · R 300 000','—','—']);
+  assert.deepEqual(summary.filter(r=>r.Action?.startsWith('Add ')).map(rowTarget),[
+    {index:4,field:'Insurer',metric:'Missing insurer'},{index:4,field:'Policy',metric:'Missing policy number'},{index:4,field:'Renewal',metric:'Missing renewal date'}]);
+  assert.doesNotMatch(JSON.stringify(summary),/900000|"index"|"field"/);
+});

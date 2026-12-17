@@ -31,6 +31,7 @@ export type RepaymentPlan = {
   original:string; start:string; end:string; term:string; rate:string; balloon:string; balloonDate:string;
 };
 export type RepaymentData = {
+  currentDue?:string;
   balanceAccess?:'hidden'|'view'|'update';
   plan:RepaymentPlan; statement:DatedPayment; agreed:DatedPayment | null; version:string;
   shared:boolean; needsFacility:boolean; firstDueConfirmed:boolean; automaticInstalment?:boolean;

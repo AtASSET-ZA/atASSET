@@ -197,7 +197,9 @@ test('all four paperwork sections accept partial answers without waiting or revi
     assert.ok(!JSON.stringify(row).includes('old pending item'));
     assert.ok(!Object.hasOwn(row,'Follow-up'));
     const summary=audienceSummary(audiences[section],[row],'2026-12-03');
-    assert.ok(!summary.some(entry=>entry.Action || String(entry.Metric).includes('Waiting for')));
+    assert.doesNotMatch(JSON.stringify(summary),/Waiting for|old pending item|old contact/);
+    if (section!=='accounting') assert.ok(!summary.some(entry=>entry.Action));
+    else assert.deepEqual(summary.filter(entry=>entry.Action).map(entry=>entry.Action),['Add net book value']);
   }
 });
 
@@ -321,7 +323,7 @@ test('individual insurance schedules preserve their basis and contribute only a 
 
 test('accountant and owner totals keep separately recorded VAT bases and zeroes',()=>{
   const rows=[['11500','Including VAT'],['10000','Excluding VAT'],['0','No VAT'],['300','']].map(([carrying,carryingVat])=>
-    audienceRow(tractor,'Accountant',{assetClass:'Tractors',treatment:'Fixed asset',depreciates:'Yes',carrying,carryingVat,accumulated:carrying,accumulatedVat:carryingVat}));
+    audienceRow(tractor,'Accountant',{assetClass:'Tractors',treatment:'Fixed asset',depreciates:'Yes',bookDate:'2026-12-02',carrying,carryingVat,accumulated:carrying,accumulatedVat:carryingVat}));
   const {ownerOverview}=load('lib/register-owner-report.ts');
   const owner=ownerOverview(rows,[{name:'Accounting',rows}],'2026-12-02');
   const accountant=audienceSummary('Accountant',rows,'2026-12-02');
@@ -759,4 +761,95 @@ test('backfill restores each existing asset share, respects later register edits
     await db.exec(migration);
     assert.equal((await specs(1)).insuredScheduleAmount,'');
   } finally {await db.close();}
+});
+
+test('accounting uses only the allowed identifier on each asset and its review items',()=>{
+  const {targetRow,rowTarget}=load('lib/summary-target.ts');
+  const date='2026-12-31';
+  const rows=Array.from({length:4},(_,i)=>({Asset:'Tractor','Accounting reference':'GL-'+i,'Serial / VIN':'VIN-'+i,
+    'Carrying amount':'0','Book figure date':date,'Carrying amount VAT basis':'No VAT','Accumulated depreciation':'15500','Depreciation VAT basis':'Excluding VAT'}));
+  const scopes=[['books','purchase'],['books','identity'],['books'],['identity']].map(view=>({view,update:[]}));
+  const actions=rows.map((r,index)=>targetRow({Asset:r.Asset,Action:'Check asset',Date:date},{index}));
+  const summary=recordSummaryRows('Accountant',actions,rows,undefined,date,scopes);
+  const tables=partnerSummary('Accountant',summary).sections;
+  for (const name of ['Asset list','Items to review']) {
+    const table=tables.find(t=>t.name===name);
+    assert.ok(table.columns.includes('Reference'));
+    const entries=table.groups[0].rows;
+    assert.deepEqual(entries.map(r=>r.Reference),['GL-0','VIN-1',undefined,'VIN-3']);
+    assert.deepEqual(entries.map(r=>rowTarget(r).index),[0,1,2,3]);
+  }
+  const assets=tables.find(t=>t.name==='Asset list').groups[0].rows;
+  assert.equal(assets[2]['Book status'],'Confirmed');
+  assert.equal(assets[2]['Carrying amount'],'0');
+  assert.match(assets[2].Depreciation,/15 500 · Excluding VAT/);
+  assert.doesNotMatch(JSON.stringify(assets[3]),/Book|value|depreciation|VAT|Confirmed|Missing/i);
+});
+
+test('accounting statuses preserve confirmed zero alongside drafts and keep unconfirmed amounts out of totals',()=>{
+  const {rowTarget}=load('lib/summary-target.ts');
+  const date='2026-12-31';
+  const draft={bookDraft:'Yes',provisionalBookStatus:'Draft',provisionalDate:date,provisionalCarrying:'98765'};
+  const current={bookDate:date,carrying:'0',carryingVat:'No VAT',accumulated:'3000',accumulatedVat:'Excluding VAT'};
+  const older={bookDate:'2026-11-30',carrying:'1700',carryingVat:'Excluding VAT',accumulated:'350',accumulatedVat:'Including VAT'};
+  const rows=[{...current,...draft},{...older,...draft},draft,{},{carrying:'34000',accumulated:'12000'},
+    {treatment:'Expensed'},{...current,disposition:'Disposed',disposalDate:'2026-12-01'},
+    {acquisitionDate:'2027-02-01',acquisitionCost:'100000'}].map(answers=>
+      audienceRow(tractor,'Accountant',{treatment:'Fixed asset',depreciates:'Yes',...answers},date));
+  rows.push({Asset:'Books hidden'});
+  const metrics=audienceSummary('Accountant',rows,date);
+  const summary=recordSummaryRows('Accountant',metrics,rows,undefined,date);
+  const entries=summary.filter(r=>r.Section==='Asset list');
+  assert.deepEqual(entries.map(e=>e['Book status']),['Confirmed · Draft available','Earlier · Draft available',
+    'Draft','Missing','Date to confirm','Not applicable','Disposed','After reporting date',undefined]);
+  assert.equal(entries[0]['Carrying amount'],'0');
+  assert.doesNotMatch(JSON.stringify(summary),/98765|100000/);
+  const read=metric=>String(metrics.find(row=>row.Metric===metric)?.Count).replace(/\s/g,'');
+  assert.equal(read('Confirmed book values'),'1');
+  assert.equal(read('Earlier book values'),'1');
+  assert.equal(read('Draft book values'),'3');
+  assert.equal(read('Net book value missing'),'1');
+  assert.equal(read('Book dates to confirm'),'1');
+  assert.equal(read('Net book value · No VAT'),'R0');
+  assert.equal(read('Net book value · Excluding VAT'),'R1700');
+  assert.equal(read('Accumulated depreciation · Excluding VAT'),'R3000');
+  assert.equal(read('Accumulated depreciation · Including VAT'),'R350');
+  assert.doesNotMatch(JSON.stringify(metrics),/34000|12000|98765|100000/);
+  const targets=summary.filter(r=>r.Section==='Items to review').map(rowTarget);
+  assert.deepEqual(targets.filter(t=>t.metric==='Draft book values').map(t=>t.index),[0,1,2]);
+  assert.ok(targets.some(t=>t.index===4 && t.field==='Book figure date'));
+  assert.ok(targets.every(t=>t.index<7 && metrics.some(row=>row.Metric===t.metric)));
+});
+
+test('accounting estimates use only visible purchase and depreciation inputs and stay separate from confirmed values',()=>{
+  const {projectSharedRows}=load('lib/scoped-audience-report.ts');
+  const date='2026-12-31';
+  const terms={treatment:'Fixed asset',acquisitionDate:'2026-01-01',acquisitionCost:'100000',vatBasis:'No VAT',
+    depreciates:'Yes',start:'2026-01-01',life:'5',residual:'0',method:'Straight-line'};
+  const row=overrides=>audienceRow(tractor,'Accountant',{...terms,...overrides},date);
+  const rows=[row(),row({method:'Diminishing balance',depreciationRate:'30'}),row({method:'Units of production'})];
+  const metrics=audienceSummary('Accountant',rows,date);
+  const entries=recordSummaryRows('Accountant',metrics,rows,undefined,date).filter(r=>r.Section==='Asset list');
+  assert.deepEqual(entries.map(e=>[e['Book status'],e['Carrying amount'],e['VAT basis']]),
+    [['Estimated','80000.00','No VAT'],['Estimated','70000.00','No VAT'],['Missing','—','—']]);
+  assert.equal(metrics.find(r=>r.Metric==='Estimated book values').Count,2);
+  assert.ok(!metrics.some(r=>/Net book value · |Accumulated depreciation · /.test(r.Metric)));
+  for(const view of [['books'],['books','classification'],['purchase','classification'],['books','purchase']]){
+    const scope={view,update:[]};
+    const permitted=projectSharedRows(rows,'Accountant','accounting',scope);
+    const shared=recordSummaryRows('Accountant',audienceSummary('Accountant',permitted,date),permitted,scope,date);
+    assert.doesNotMatch(JSON.stringify(shared),/Estimated|80000|70000/);
+  }
+});
+
+test('accounting movement links respect each register’s financial period and the exact selected date',()=>{
+  const {rowTarget}=load('lib/summary-target.ts');
+  const date='2026-12-31';
+  const entries=['2026-02-28','2026-03-01','2026-12-31','2027-01-01'].map(day=>({
+    Asset:'Tractor','Acquisition date':day,'Disposal date':day,'Financial period start':'2026-03-01'}));
+  const rows=audienceSummary('Accountant',entries,date);
+  for(const [metric,field] of [['Additions year to date','Acquisition date'],['Disposals year to date','Disposal date']]) {
+    assert.equal(rows.find(row=>row.Metric===metric).Count,2);
+    assert.deepEqual(rows.map(rowTarget).filter(target=>target?.metric===metric),[{index:1,field,metric},{index:2,field,metric}]);
+  }
 });

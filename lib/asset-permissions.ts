@@ -12,7 +12,7 @@ const categories:Partial<Record<Audience,PermissionRow[]>> = {
     category('policy','Policy details & cover','Insurer, policy number and renewal date'),
     category('insured','Sum insured & excess','Insured amounts and excesses'),
     category('premiums','Insurance premiums','Asset and policy premiums'),
-    category('claims','Claims history','Recorded claims and attachments'),
+    category('claims','Claims history','Recorded claims, notes and attachments'),
     category('documents','Insurance documents','Selected policies and schedules'),
   ],
   Financier: [
@@ -60,11 +60,14 @@ export function defaultSelection(audience?:Audience):PermissionSelection {
 }
 
 export function canView(selection: PermissionSelection|undefined,key:string):boolean {
-  return selection === undefined || selection?.view?.includes(key) === true;
+  // A legacy cover grant never explicitly selected claims, their notes or files.
+  if (selection === undefined) return key !== 'claims';
+  return Array.isArray(selection?.view) && selection.view.includes(key);
 }
 
 export function canUpdate(selection: PermissionSelection|undefined,key:string):boolean {
-  return selection === undefined || (canView(selection,key) && selection?.update?.includes(key) === true);
+  return canView(selection,key) && (selection === undefined ||
+    (Array.isArray(selection?.update) && selection.update.includes(key)));
 }
 
 export function togglePermission(selection:PermissionSelection, audience:Audience|undefined,

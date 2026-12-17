@@ -225,7 +225,7 @@ function InsurancePaperworkDialog({asset,section,onClose,onSaved,share,canUpload
                 <button type="button" className={styles.secondaryButton} onClick={()=>{setRecord({...record,answers:{...record.answers,...Object.fromEntries(conflicts.map(key=>[key,initial.current[key] || '']))}});setConflicts([]);setError('');}}>Use saved values</button>
               </div> :
               <div ref={editor} className={ui.editor}>{review && <p className={ui.reviewMessage} role="status">{review.review}</p>}<fieldset aria-label={topic?.label} data-insurance-layout={topic && ['insuranceInsurerName','group','basis'].includes(topic.key) ? topic.label : undefined} className={ui.fields} disabled={busy}>
-                {share.field && permitted.length>0 && !visibleFields.length && <p>This detail is no longer available to edit.</p>}
+                {!visibleFields.length && <p>This detail is no longer available to edit.</p>}
                 {visibleFields.filter(field=>field.key!=='assetPremiumPeriod' && field.key!=='vatBasis').map(field =>
                   <Fragment key={field.key}><template data-question={field.key}/><RegisterPaperworkField insurance={{answers:record.answers,change,assetTitle:answers.listing==='Under a group' ? asset.title : undefined,
                     openCoverTerms:topic?.key==='coverTerms',onCloseTerms:exit,coverTermSave:{
@@ -243,7 +243,7 @@ function InsurancePaperworkDialog({asset,section,onClose,onSaved,share,canUpload
         </div>
         <div className={styles.assetUpdateFooter}>
           <span className={styles.assetUpdateSaveText} role="status">{busy ? 'Saving…' : ''}</span>
-          <div><div className={styles.assetUpdateFooterActions}>{record && saveButton}</div></div>
+          <div><div className={styles.assetUpdateFooterActions}>{record && visibleFields.length>0 && saveButton}</div></div>
         </div>
       </section>
     </div>

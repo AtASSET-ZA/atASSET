@@ -1,5 +1,8 @@
+import {accountingSummaryStatus} from './accounting-summary';
+import {savedDetail} from './asset-display-details';
+import {rowTarget,targetRow} from './summary-target';
 import {canView,type PermissionSelection} from './asset-permissions';
-import {financeSections,financeColumns} from './finance-summary';
+import {financeSections,financeColumns,financeAmount,financeCardMoney} from './finance-summary';
 import {licenceSections,licenceColumns,licenceHighlights,licenceTables} from './licence-summary';
 import {paperworkDate} from './paperwork-date';
 import type {ReportRow} from './register-audience-report';
@@ -7,37 +10,76 @@ import type {Audience} from './register-paperwork';
 
 type RecordAudience = 'Insurer' | 'Accountant';
 const recordColumns = {
-  Insurer: ['Asset','Status','Confirmed cover','Cover terms','Usual location','Renewal'],
-  Accountant: ['Asset','Treatment','Book date','Carrying amount','VAT basis','Disposal date'],
+  Insurer: ['Asset','Status','Insurer','Policy','Insured amount','Renewal','Confirmed cover','Cover terms','Usual location','Outstanding claims'],
+  Accountant: ['Asset','Reference','Treatment','Book status','Book date','Carrying amount','VAT basis','Depreciation','Disposal date'],
 };
-export function recordSummaryRows(audience:RecordAudience,metrics:ReportRow[],assets:ReportRow[],selection?:PermissionSelection):ReportRow[] {
+function insuredAmount(row:ReportRow) {
+  const group=row['Sum insured as recorded']==='Group cover';
+  const liability=!Object.hasOwn(row,'Sum insured as recorded') && Object.hasOwn(row,'Liability limit');
+  const raw=row[liability ? 'Liability limit' : group ? 'This asset’s share' : 'Sum insured as recorded'];
+  if (raw===undefined && !group) return '—';
+  const amount=financeAmount(raw);
+  if(amount===null) return group ? 'Group cover' : 'To confirm';
+  const value=financeCardMoney(amount,'',false).value;
+  if(liability) return 'Liability limit · '+value;
+  const basis=row['Scheduled amount VAT basis'];
+  const vat=basis==='Including VAT' ? 'Incl. VAT' : basis==='Excluding VAT' ? 'Excl. VAT' : basis==='No VAT' ? 'No VAT' : 'VAT to confirm';
+  return (group ? 'Allocation · ' : '')+value+' · '+vat;
+}
+
+export function recordSummaryRows(audience:RecordAudience,metrics:ReportRow[],assets:ReportRow[],selection?:PermissionSelection,
+    date?:string,scopes?:Array<PermissionSelection|undefined>):ReportRow[] {
+  const visibleAt=(index:number,key:string)=>canView(scopes ? scopes[index] : selection,key);
+  const reference=(index:number)=>{
+    const row=assets[index];
+    const ref=visibleAt(index,'purchase') && savedDetail(row['Accounting reference']);
+    const serial=visibleAt(index,'identity') && savedDetail(row['Serial / VIN']);
+    return ref || serial || '';
+  };
   const dateCell=(value:unknown)=>value == null || value==='—' ? '—' : paperworkDate(value);
-  const rows = metrics.map((row):ReportRow=>row.Action
-    ? {Section:'Items to review',Asset:row.Asset,Action:row.Action,Date:dateCell(row.Date)}
-    : {Section:'Overview',Metric:row.Metric,Result:row.Count});
+  const rows = metrics.map((row):ReportRow=>{
+    if (!row.Action) return {Section:'Overview',Metric:row.Metric,Result:row.Count};
+    const target=rowTarget(row);
+    const ref=audience==='Accountant' && target && reference(target.index);
+    return targetRow({Section:'Items to review',Asset:row.Asset,...(ref ? {Reference:ref} : {}),Action:row.Action,Date:dateCell(row.Date)},target);
+  });
   const cell=(row:ReportRow,key:string)=>row[key] ?? '—';
-  const visible=(key:string)=>canView(selection,key);
-  for (const row of assets) {
+  for (const [index,row] of assets.entries()) {
+    const visible=(key:string)=>visibleAt(index,key);
     const entry:ReportRow={Section:'Asset list',Asset:row.Asset};
     if (audience==='Insurer') {
       if (visible('policy')) {
         entry.Status=row.Status;
+        entry.Insurer=cell(row,'Insurer');
+        entry.Policy=cell(row,'Policy');
         entry['Confirmed cover']=cell(row,'Confirmed cover type');
         if (visible('insured')) entry['Cover terms']=Object.entries(row).filter(([k])=>k.startsWith('Cover terms · '))
           .map(([k,v])=>k.slice('Cover terms · '.length)+' · '+v).join(' | ') || '—';
       }
+      if (visible('insured')) entry['Insured amount']=insuredAmount(row);
+      if (visible('claims') && Object.hasOwn(row,'Outstanding claims')) entry['Outstanding claims']=row['Outstanding claims'];
       if (visible('location')) entry['Usual location']=cell(row,'Usual location');
       if (visible('policy')) entry.Renewal=dateCell(row.Renewal);
     } else {
-      if (visible('classification')) entry.Treatment=row['Accounting treatment'];
+      const ref=reference(index);
+      if(ref) entry.Reference=ref;
+      if (visible('classification')) entry.Treatment=cell(row,'Accounting treatment');
       if (visible('books')) {
-        entry['Book date']=dateCell(row['Book figure date']);
-        entry['Carrying amount']=cell(row,'Carrying amount');
-        entry['VAT basis']=cell(row,'Carrying amount VAT basis');
+        const status=accountingSummaryStatus(row,date || String(row['Reporting date'] || row['Book figure date'] || ''));
+        if (status.label) entry['Book status']=status.label+(status.draft && status.label!=='Draft' ? ' · Draft available' : '');
+        entry['Book date']=dateCell(status.day ?? (!Object.hasOwn(row,'Carrying amount') ? row['Book figure date'] : undefined));
+        entry['Carrying amount']=status.carrying ?? '—';
+        entry['VAT basis']=status.basis || '—';
+        if (status.accumulated!=null) {
+          const amount=financeAmount(status.accumulated);
+          entry.Depreciation=amount===null ? '—' : financeCardMoney(amount,'',false).value+' · '+(status.accumulatedBasis || 'VAT basis unknown');
+        }
       }
       if (visible('disposal')) entry['Disposal date']=dateCell(row['Disposal date']);
     }
-    rows.push(entry);
+    const metric=entry.Status==='Not insured' ? 'Not insured'
+      : String(entry['Book status']).startsWith('Confirmed') ? 'Confirmed book values' : undefined;
+    rows.push(targetRow(entry,{index,metric}));
   }
   return rows;
 }
@@ -52,10 +94,10 @@ export function partnerSummary(audience:Audience,rows:ReportRow[]) {
     const insurance = audience === 'Insurer';
     const bySection = (name:string)=>rows.filter(row=>row.Section===name);
     const reviews=bySection('Items to review');
-    return {title:insurance ? 'Insurance summary' : 'Accounting summary',subtitle:insurance ? 'Cover and renewals' : 'Treatment and net book value',
+    return {title:insurance ? 'Insurance summary' : 'Accounting summary',subtitle:insurance ? 'Cover and renewals within 60 days' : 'Treatment and net book value',
       empty:'No items to review.',
       highlights:[{label:'Assets',count:bySection('Asset list').length},...(reviews.length ? [{label:'Items to review',count:reviews.length}] : [])],
-      sections:financeSections.filter(name=>name!=='Items to review' || reviews.length>0).map(name=>({name,columns:columns(name,name==='Asset list' ? recordColumns[audience] : financeColumns[name]),
+      sections:financeSections.filter(name=>name!=='Items to review' || reviews.length>0).map(name=>({name,columns:columns(name,name==='Asset list' ? recordColumns[audience] : name==='Items to review' ? ['Asset','Reference','Action','Date'] : financeColumns[name]),
         groups:[{title:name==='Overview'?'Breakdown':name==='Items to review'?'Items to review':'Assets',rows:bySection(name)}]}))};
   }
   if (audience === 'Financier') {

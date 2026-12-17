@@ -21,7 +21,7 @@ function handle(request: NextRequest, context: Context) {
     const selection = lead.details?.permissionSelection;
     if (!canView(selection, 'claims')) throw new ExternalLeadAccessError('Claims history was not shared.', 403);
     const canEdit = lead.details?.assetLinkAccess === 'allow-updating' &&
-      !!lead.details.roleActions?.includes(selection ? 'claims' : 'cover') && canUpdate(selection, 'claims');
+      !!lead.details.roleActions?.includes('claims') && canUpdate(selection, 'claims');
     return { keys: [owner, assetId], actor: user, canEdit, lock };
   });
 }

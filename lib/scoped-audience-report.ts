@@ -1,4 +1,5 @@
 import {canView, type PermissionSelection} from './asset-permissions';
+import {preserveBookChecks} from './accounting-summary';
 import {allowedPaperworkField} from './paperwork-permissions';
 import {bookFields, paperworkFields, type Audience, type PaperworkSection} from './register-paperwork';
 import type {ReportRow} from './register-audience-report';
@@ -15,7 +16,7 @@ const computed: Partial<Record<Audience,Record<string,string[]>>> = {
   },
   Financier: {
     identity: ['Registration'],
-    agreement: ['Status','Agreement','Finance type'],
+    agreement: ['Status','Agreement','Finance type','Balloon date'],
     collateral: ['Asset valuation excl. VAT','Replacement price excl. VAT','Valuation date','Insurance status','Licence status',
       'Insured for incl. VAT','Insured for excl. VAT','Insured for (no VAT)','Insured for (VAT basis to confirm)'],
     balance: ['Recorded settlement / expiry date','Facility balance'],
@@ -70,6 +71,10 @@ export function projectSharedRows(rows: ReportRow[], audience: Audience, section
       }
     }
   }
-  return rows.map(row=>Object.fromEntries(Object.entries(row).filter(([key])=>
-    labels.has(key) || prefixes.some(prefix=>key.startsWith(prefix)))));
+  return rows.map(row=>{
+    const projected=Object.fromEntries(Object.entries(row).filter(([key])=>
+      labels.has(key) || prefixes.some(prefix=>key.startsWith(prefix))));
+    if (audience==='Accountant') preserveBookChecks(row,projected);
+    return projected;
+  });
 }

@@ -1,3 +1,4 @@
+import type {FinanceAgreementRecord} from './accounting-collaboration';
 import type {PermissionSelection} from './asset-permissions';
 import {createHash} from 'node:crypto';
 import type {PoolClient} from 'pg';
@@ -5,7 +6,7 @@ import {getDb} from './db';
 import {readFinanceFacility} from './register-finance-facility';
 import {lockLinkedPaperwork, readPaperwork, writePaperwork} from './register-paperwork-db';
 import {PaperworkValidationError, validateAnswers, type Answers} from './register-paperwork';
-import {resolvePayments,type PaymentEdits,repaymentTermsEstimate,sameDatedBalance,matchingBalloonBasis, financeMoney, statementDateIssue, type FacilityStatementRevision, localFinanceDay, nextScheduledDay, scheduleIssue, type RepaymentAction, type RepaymentData, type RepaymentPlan} from './finance-repayments';
+import {agreementEndFromTerm,resolvePayments,type PaymentEdits,repaymentTermsEstimate,sameDatedBalance,matchingBalloonBasis, financeMoney, statementDateIssue, type FacilityStatementRevision, localFinanceDay, nextScheduledDay, scheduleIssue, type RepaymentAction, type RepaymentData, type RepaymentPlan} from './finance-repayments';
 
 type Db=Pick<PoolClient,'query'>;
 const frequencyCodes:Record<string,string>={Monthly:'monthly',Weekly:'weekly',Quarterly:'quarterly','Twice yearly':'six_monthly',Annually:'annual',Seasonal:'seasonal',Other:'other'};
@@ -52,6 +53,17 @@ export function individualNextPayment(answers:Answers,extra:StoredSchedule,date:
   return nextScheduledDay(plan,date);
 }
 
+// Apply the same frequency mapping, month-end rule and custom due dates as
+// the facility editor without fetching its members or a second balance.
+export function facilityReportSchedule(facility:FinanceAgreementRecord,extra:StoredSchedule,date:string,answers:Answers) {
+  const agreement={instalment_frequency:facility.instalmentFrequency,agreement_type:facility.agreementType};
+  const {plan}=repaymentInputs({
+    agreementStart:facility.startDate || answers.agreementStart || '',
+    agreementEnd:facility.maturityDate || answers.agreementEnd || '',
+  },extra,undefined,{facility:null,agreement});
+  return {frequency:plan.frequency,due:nextScheduledDay(plan,date),end:plan.end || agreementEndFromTerm(plan.start,plan.term)};
+}
+
 async function repaymentState(db:Db,owner:string,assetId:string,answers:Answers,knownFacility?:Awaited<ReturnType<typeof readFinanceFacility>>) {
   const shared=answers.sharedFacility==='Yes';
   const facility=shared ? knownFacility ?? await readFinanceFacility(owner,assetId,db) : null;
@@ -90,10 +102,11 @@ export async function readSharedRepayments(owner:string,assetId:string,access:Sh
     await access.lock(db);
     const record=await readPaperwork(owner,assetId,'finance',db);
     if (record.answers.financeStatus!=='Financed' || record.answers.sharedFacility==='Yes') fail('Choose an individual financed asset.');
-    const {data}=await repaymentState(db,owner,assetId,record.answers);
+    const {data,extra}=await repaymentState(db,owner,assetId,record.answers);
     await db.query('COMMIT');
     const {balloonBasis,...plan}=data.plan;
-    return {...data,plan};
+    const currentDue=individualNextPayment(record.answers,extra,localFinanceDay());
+    return {...data,plan,currentDue};
   } catch (error) {
     await db.query('ROLLBACK');
     throw error;

@@ -1,3 +1,4 @@
+import {renewalDays} from './paperwork-date';
 import {canView,type PermissionSelection} from './asset-permissions';
 import {allowedPaperworkField} from './paperwork-permissions';
 import {replacementGap} from './insurance-schedule';
@@ -82,12 +83,10 @@ export function insuranceCard(row:ReportRow,today='',selection?:PermissionSelect
   let renewalLabel=renewal ? 'Renews '+renewal : '';
   let urgent=false;
   if(active) {
-    if(policyVisible && financeDay(today) && financeDay(row.Renewal)) {
-      const days=(Date.parse(row.Renewal)-Date.parse(today))/86400000;
-      if(days<=60) {
-        urgent=true;
-        renewalLabel=days<0 ? 'Confirm renewal · '+renewal : days===0 ? 'Renewal due today' : 'Renewal due in '+days+(days===1?' day':' days');
-      }
+    const days=policyVisible ? renewalDays(row.Renewal,today) : null;
+    if(days!==null) {
+      urgent=true;
+      renewalLabel=days<0 ? 'Confirm renewal · '+renewal : days===0 ? 'Renewal due today' : 'Renewal due in '+days+(days===1?' day':' days');
     }
     if(!renewal || urgent) prompt(renewal ? renewalLabel : 'Add renewal date','insuranceRenewalDate');
     if(!savedDetail(row.Insurer) || !savedDetail(row.Policy)) prompt('Complete policy details','insuranceInsurerName');

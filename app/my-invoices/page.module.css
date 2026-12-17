@@ -4187,6 +4187,8 @@
   background: var(--app-surface-soft, #f2faf6);
 }
 
+.budgetLimitPanel + .budgetFormError { margin-top: .8rem; }
+
 .budgetFormError {
   border: 1px solid var(--app-danger-line, #e8c6c3);
   color: var(--app-danger, #8d3531);

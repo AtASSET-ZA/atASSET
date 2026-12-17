@@ -57,7 +57,7 @@ export function BudgetSummary({ budget, folded = false }: { budget: TrackedBudge
   </>;
 }
 
-type Section = 'assets' | 'recurring';
+export type BudgetSection = 'assets' | 'recurring';
 
 export function BudgetPaymentSettings({ budget, onRefresh, onAddRecurring }: {
   budget: TrackedBudget; onRefresh: () => Promise<void>; onAddRecurring: () => void;
@@ -99,10 +99,11 @@ export function BudgetPaymentSettings({ budget, onRefresh, onAddRecurring }: {
   </details>;
 }
 
-export default function BudgetCostDetails({ budget, onRefresh }: {
+export default function BudgetCostDetails({ budget, onRefresh, section, onSectionChange }: {
+  section: BudgetSection | null; onSectionChange: (section: BudgetSection | null) => void;
   budget: TrackedBudget; onRefresh: () => Promise<void>;
 }) {
-  const [section, setSection] = useState<Section | null>(null);
+  const [interacted, setInteracted] = useState(false);
   const panelId = useId();
   const assets = budget.members?.length ?? 0;
   const due = budget.includeRecurringCosts === false ? [] :
@@ -113,12 +114,20 @@ export default function BudgetCostDetails({ budget, onRefresh }: {
     day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC',
   });
 
-  function disclosure(key: Section, label: string, summary: string, content: React.ReactNode) {
+  function disclosure(key: BudgetSection, label: string, summary: string, content: React.ReactNode) {
     const id = panelId + '-' + key;
     const open = section === key;
-    return <div className={styles.disclosure}>
+    return <div className={styles.disclosure} data-open={open || undefined}
+      onKeyDown={event => {
+        if (open && event.key === 'Escape') {
+          event.stopPropagation();
+          onSectionChange(null);
+          document.getElementById(id)?.focus();
+        }
+      }}>
       <button type="button" id={id} aria-expanded={open} aria-controls={id + '-panel'}
-        onClick={() => setSection(open ? null : key)}>
+        data-cue={!interacted || undefined}
+        onClick={() => { setInteracted(true); onSectionChange(open ? null : key); }}>
         {label}<span>{summary}</span>
         <svg className={styles.chevron} aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m6 9 6 6 6-6" /></svg>
       </button>

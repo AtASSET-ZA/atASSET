@@ -17,7 +17,7 @@ import budgetModalStyles from '../../components/BudgetModal.module.css';
 import ListPagination, { type ListPageSize } from '../../components/ListPagination';
 import downloadStyles from '../../components/ReportDownload.module.css';
 import WorkspaceViewSwitch from '../../components/WorkspaceViewSwitch';
-import BudgetCostDetails, { BudgetPaymentSettings, BudgetSummary } from './BudgetCostDetails';
+import BudgetCostDetails, { BudgetPaymentSettings, BudgetSummary, type BudgetSection } from './BudgetCostDetails';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { budgetAmountLabel, filterTrackedBudgets, EMPTY_BUDGET_FILTERS, type TrackedBudget } from '../../lib/budget-tracking';
 import { downloadCanonicalReportFile, openCanonicalReportUrl } from '../../lib/report-open';
@@ -68,6 +68,12 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
   const [page, setPage] = useState(1);
   const [query, setQuery] = useState('');
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [section, setSection] = useState<BudgetSection | null>(null);
+  function toggleBudget(id: string, fromCard = false) {
+    setSection(null);
+    if (fromCard && expandedId === id && section) return;
+    setExpandedId(current => current === id ? null : id);
+  }
   useEffect(() => {
     if (!expandedId) return;
     function closeOutside(event: MouseEvent) {
@@ -75,6 +81,7 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
       const target = event.target;
       if (!(target instanceof Element) || card?.contains(target) || isScrollbarInteraction(event)) return;
       if (target.closest('[role="dialog"], [role="alertdialog"], dialog, [data-website-overlay]')) return;
+      setSection(null);
       setExpandedId(null);
     }
     document.addEventListener('click', closeOutside, true);
@@ -136,7 +143,7 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
     </div>
     {count || query ? <div className={styles.results}><span>{visible.length} matching budgets{filters.status === 'attention' ? ' · Alerts' : ''}</span>{query && <button onClick={() => setQuery('')}>Clear search</button>}</div> : null}
     {loading ? <p role="status">Loading budgets…</p> : error ? <div role="alert"><p>{error}</p><button onClick={onRetry}>Try again</button></div> : !visible.length ? <div className={ledger.emptyState}>{budgets.length ? 'No budgets match these filters.' : 'No budgets yet. Add a budget to start tracking spending.'}</div> : null}
-    {ready ? pagedBudgets.map(budget => <LedgerDetailsCard expanded={expandedId === budget.id} onToggle={() => setExpandedId((current) => current === budget.id ? null : budget.id)} id={`cost-budget-${budget.id}`} key={budget.id} className={`${ledger.invoiceRow} ${styles.card} ${focusStyles.card} ${hasExpandedCard && expandedId !== budget.id ? focusStyles.muted : ''}`} data-status={budget.status}>
+    {ready ? pagedBudgets.map(budget => <LedgerDetailsCard expanded={expandedId === budget.id} onToggle={() => toggleBudget(budget.id, true)} id={`cost-budget-${budget.id}`} key={budget.id} className={`${ledger.invoiceRow} ${styles.card} ${focusStyles.card} ${hasExpandedCard && expandedId !== budget.id ? focusStyles.muted : ''}`} data-status={budget.status}>
       <div className={styles.cardHeading} data-folded={expandedId !== budget.id || undefined}>
         <div className={styles.identity}>
           <h2 className={ledger.invoiceTitle}>{budget.assetTitle}</h2>
@@ -153,7 +160,7 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
           <div className={styles.foldedProgress}><BudgetSummary budget={budget} folded /></div>
         </>}
         <div className={styles.cardActions}>
-          <button type="button" className={`${ledger.secondaryButtonSmall} ${ledger.invoiceEditButton}`} aria-expanded={expandedId === budget.id} aria-controls={`budget-details-${budget.id}`} onClick={() => setExpandedId(expandedId === budget.id ? null : budget.id)}>
+          <button type="button" className={`${ledger.secondaryButtonSmall} ${ledger.invoiceEditButton}`} aria-expanded={expandedId === budget.id} aria-controls={`budget-details-${budget.id}`} onClick={() => toggleBudget(budget.id)}>
             <ChevronDownIcon className={ledger.invoiceDetailsChevron} />
             <span>{expandedId === budget.id ? 'Hide details' : 'View details'}</span>
           </button>
@@ -162,7 +169,7 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
       </div>
       {expandedId === budget.id && <BudgetSummary budget={budget} />}
       {expandedId === budget.id ? <section id={`budget-details-${budget.id}`} className={styles.details} onClick={event => event.stopPropagation()} aria-label={`Budget details for ${budget.assetTitle}`}>
-        <BudgetCostDetails budget={budget} onRefresh={onRefresh} />
+        <BudgetCostDetails budget={budget} onRefresh={onRefresh} section={section} onSectionChange={setSection} />
       </section> : null}
     </LedgerDetailsCard>) : null}
     {ready && visible.length > 0 ? <ListPagination

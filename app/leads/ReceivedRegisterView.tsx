@@ -1,3 +1,4 @@
+import type {SharedReportSource} from '../../lib/shared-summary-scope';
 import {notFound} from 'next/navigation';
 import SharedEnquiryLanding from '../../components/SharedEnquiryLanding';
 import SharedEnquiryLive from '../../components/SharedEnquiryLive';
@@ -31,7 +32,8 @@ export default async function ReceivedRegisterView({viewer,owner,ids,presented}:
   const linkIds=new Map<string,string[]>();
   const available = register.assets.filter(asset => !asset.unavailable);
   for(const asset of available)if(!asset.lead)linkIds.set(asset.source,[...(linkIds.get(asset.source)||[]),asset.id]);
-  const accountingReports: {token:string;ids:string[];canDownload:boolean;label:string}[]=[];
+  const reports:SharedReportSource[]=[];
+  const filters=new Map<string,{year?:string;search:string}>();
   const licenceRegistrations = new Map<string,string>();
   const financeValues=new Map<string,number|null>();
   await Promise.all(Array.from(linkIds,async ([token,visibleIds])=>{
@@ -46,14 +48,17 @@ export default async function ReceivedRegisterView({viewer,owner,ids,presented}:
         }
       }
     }
-    if (resolved?.lead.ownerId===owner && resolved.viewer.user?.id===viewer.id &&
-        ['active','read-only'].includes(resolved.viewer.access) && resolved.lead.details?.audience==='Accountant' &&
-        !unsharedBusinessDetails(resolved.viewer.recipientProfile,'Accountant')) {
-      const shared=resolved.lead.share.assets.filter(a=>a.assetId && visibleIds.includes(a.assetId));
-      if (shared.length) accountingReports.push({token,ids:shared.map(a=>a.assetId!),canDownload:resolved.lead.details.downloadReports===true,
-        label:shared.map(a=>a.title).join(' · ')});
-    }
     const prepared = await prepareAssetShare({inline:true, embedded:true, params:{token}, visibleIds, resolved});
+    const audience=resolved?.lead.details?.audience;
+    if (prepared.content && resolved?.lead.ownerId===owner && resolved.viewer.user?.id===viewer.id &&
+        ['active','read-only'].includes(resolved.viewer.access) &&
+        (audience==='Insurer' || audience==='Financier' || audience==='Accountant') &&
+        !unsharedBusinessDetails(resolved.viewer.recipientProfile,audience)) {
+      const shared=resolved.lead.share.assets.filter(a=>a.assetId && visibleIds.includes(a.assetId));
+      if (shared.length) reports.push({audience,token,ids:shared.map(a=>a.assetId!),canDownload:resolved.lead.details?.downloadReports===true,
+        label:shared.map(a=>a.title).join(' · ')});
+      prepared.filters?.forEach((value,id)=>filters.set(id,value));
+    }
     if (canView(resolved?.lead.details?.permissionSelection,'registration')) {
       prepared.registrations?.forEach((number,id) => licenceRegistrations.set(id,number));
     }
@@ -81,14 +86,14 @@ export default async function ReceivedRegisterView({viewer,owner,ids,presented}:
         meterBusinessCredits={profile.accountType==='business'} allowDealerCosts={profile.accountType!=='business'} dealerWorkspaceMode/>);
     }
   }
-  const rows=register.assets.filter(a=>a.unavailable || paperworkCards.has(a.id) || sources.has(a.source)).map(a=>({id:a.id,title:a.title,search:[a.serial,licenceRegistrations.get(a.id)].filter(Boolean).join(' '),group:groups[a.id],finance:financeValues.has(a.id),value:financeValues.get(a.id),licenceExportToken:a.licenceExportToken,financeExportToken:a.financeExportToken,
+  const rows=register.assets.filter(a=>a.unavailable || paperworkCards.has(a.id) || sources.has(a.source)).map(a=>({id:a.id,title:a.title,year:filters.get(a.id)?.year,search:[a.serial,licenceRegistrations.get(a.id),filters.get(a.id)?.search].filter(Boolean).join(' '),group:groups[a.id],finance:financeValues.has(a.id),value:financeValues.get(a.id),licenceExportToken:a.licenceExportToken,financeExportToken:a.financeExportToken,
     card:a.unavailable ? <SharedPaperworkCard id={a.id} title={a.title} unavailable={a.unavailable}/>
       : paperworkCards.get(a.id) ?? <ReceivedRegisterMember id={a.id}>{sources.get(a.source)}</ReceivedRegisterMember>}));
   return <SharedEnquiryLanding key={JSON.stringify([viewer.id,owner,presented,ids])} {...landing}>
     {presented && <SharedEnquiryLive token={presented} recordActivity={openedLinks.includes(presented)}/>}
     <main className={ownerStyles.page+' '+leadStyles.leadsPage+' '+leadStyles.dealerOwnerParity+' '+leadStyles.dealerDesktopLeads}>
     <section className={ownerStyles.shell}><section className={ownerStyles.registerPanel+' '+sharedStyles.openedPanel}>
-      <SharedRegisterWorkspace accountingReports={accountingReports.sort((a,b)=>a.label.localeCompare(b.label))} businessName={register.sender} licensing={register.licensing} financing={register.financing} assets={rows} messages={register.messages} readOwner={owner} openedLinks={openedLinks} presented={presented} live={!presented}/>
+      <SharedRegisterWorkspace reports={reports.sort((a,b)=>openedLinks.indexOf(a.token)-openedLinks.indexOf(b.token))} businessName={register.sender} licensing={register.licensing} financing={register.financing} assets={rows} messages={register.messages} readOwner={owner} openedLinks={openedLinks} presented={presented} live={!presented}/>
     </section></section></main>
   </SharedEnquiryLanding>;
 }

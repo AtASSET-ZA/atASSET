@@ -389,3 +389,109 @@ test('scoped schedules use one direct member and keep balance, terms and collate
   const legacy=await report(ids,['agreement','balance'],{permissionSelection:undefined});
   assert.doesNotMatch(JSON.stringify(legacy),/53000|3478|2099-03-15|2099-02-12/);
 });
+
+test('combined reports recheck every link, retain scoped rows and navigate duplicate names by asset ID',async()=>{
+  const path='../../../../../lib/';
+  const other='bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
+  const lead=(token,assetId,view)=>({token,ownerId:'owner',share:{assets:[{assetId}]},
+    details:{audience:'Insurer',permissionSelection:{view,update:[]},downloadReports:true}});
+  const links={policy:lead('policy',id,['policy']),amount:lead('amount',other,['insured'])};
+  const built=[],exported=[];
+  let changeDuringPreview,changeDuringExport;
+  const {audienceExport}=load('lib/register-audience-export.ts',{
+    './report-logo':{getFallbackReportLogoUrl:async()=>''},
+    './maintenance-report-style':{MAINTENANCE_REPORT_FONT_CSS:''},
+    './report-pdf':{renderReportHtmlToPdf:async html=>Buffer.from(html)},
+  });
+  const {POST}=load('app/api/asset-share-links/[token]/audience-report/route.ts',{
+    [path+'guest-leads']:{readLeadPage:async token=>structuredClone(links[token])},
+    [path+'external-lead-access']:{externalLeadAccess:async link=>({access:link.access || 'active',user:{id:link.viewer || 'reader'}})},
+    [path+'trusted-request-origin']:{isTrustedRequestOrigin:()=>true},
+    [path+'register-audience-data']:{buildAudienceReport:async(owner,ids,audience,date,scope)=>{
+      built.push({ids,token:scope.token,view:scope.permissionSelection.view});
+      const row=scope.token==='policy' ? {Asset:'Tractor',Status:'Insured',Insurer:'Farm cover',Policy:'P-01',Renewal:'2099-01-20'}
+        : {Asset:'Tractor','Individual sum insured excl. VAT':20000,'Sum insured as recorded':20000,'Scheduled amount VAT basis':'Excluding VAT'};
+      if(changeDuringPreview) changeDuringPreview();
+      return {rows:[row],audience,date,summary:[]};
+    }},
+    [path+'register-audience-export']:{audienceExport:async(report,format,summary,name,base)=>{
+      assert.equal(base,undefined);
+      assert.equal(summary,true);
+      exported.push({rows:report.summary,format});
+      const file=await audienceExport(report,format,summary);
+      if(changeDuringExport) changeDuringExport();
+      return file;
+    }},
+  });
+  const sources=[{token:'policy',ids:[id]},{token:'amount',ids:[other]}];
+  const call=async(patch={})=>POST({
+    headers:new Headers({origin:'https://example.test'}),nextUrl:new URL('https://example.test'),
+    json:async()=>({ids:[other,id],sources,audience:'Insurer',date,...patch}),
+  },{params:{token:'policy'}});
+  const response=await call();
+  assert.equal(response.status,200);
+  assert.match(response.headers.get('cache-control'),/no-store/);
+  const {summary,targets}=await response.json();
+  assert.deepEqual(built,[{ids:[id],token:'policy',view:['policy']},{ids:[other],token:'amount',view:['insured']}]);
+  assert.equal(targets.length,summary.length);
+  const assets=summary.flatMap((r,index)=>r.Section==='Asset list' ? [{...r,id:targets[index].assetId}] : []);
+  assert.deepEqual(assets.map(r=>r.id),[id,other]);
+  assert.equal(assets[0].Policy,'P-01');
+  assert.equal(assets[0]['Insured amount'],undefined);
+  assert.equal(assets[1].Policy,undefined);
+  assert.match(assets[1]['Insured amount'],/20 000/);
+  assert.deepEqual(targets[summary.findIndex(r=>r.Action==='Policy renewal')],{assetId:id,field:'Renewal',metric:'Upcoming renewals'});
+  const download={format:'pdf',summary:true,expectedSummary:summary};
+  assert.equal((await call({...download,expectedSummary:[]})).status,409);
+  assert.equal((await call({...download,summary:false})).status,403);
+  assert.equal(exported.length,0);
+  for(const format of ['pdf','xlsx']) {
+    const file=await call({...download,format});
+    assert.equal(file.status,200);
+    assert.match(file.headers.get('cache-control'),/no-store/);
+    assert.deepEqual(exported.at(-1),{rows:summary,format});
+    if (format==='pdf') {
+      const html=await file.text();
+      assert.match(html,/Insurance summary/);
+      assert.match(html,/P-01/);
+      assert.match(html,/20 000/);
+      assert.doesNotMatch(html,/asset-share-links|assetId|permissionSelection/);
+    }
+  }
+  const original=structuredClone(links.amount);
+  const builtCount=built.length;
+  for(const patch of [
+    {ids:[id]}, {ids:[other,id,id]}, {sources:[]}, {sources:null},
+    {sources:[sources[1],sources[0]]}, {sources:[sources[0],sources[0]]},
+    {sources:[sources[0],{token:'amount',ids:[other,id]}]},
+    {sources:[{token:'policy',ids:[other]},{token:'amount',ids:[id]}]},
+  ]) assert.equal((await call(patch)).status,403);
+  for(const wrong of [
+    undefined, {...original,ownerId:'different'}, {...original,viewer:'another'},
+    {...original,access:'wrong-recipient'}, {...original,share:{assets:[]}},
+    {...original,details:{...original.details,audience:'Accountant'}},
+  ]) {
+    links.amount=wrong;
+    assert.equal((await call()).status,403);
+  }
+  links.amount=structuredClone(original);
+  links.amount.details.downloadReports=false;
+  assert.equal((await call(download)).status,403);
+  assert.equal(built.length,builtCount);
+  assert.equal((await call()).status,200);
+  links.amount=structuredClone(original);
+  changeDuringPreview=()=>{links.amount.details.permissionSelection.view=['photos'];};
+  assert.equal((await call()).status,403);
+  changeDuringPreview=null;
+  links.amount=structuredClone(original);
+  for (const token of ['policy','amount']) {
+    const saved=links[token];
+    changeDuringExport=()=>{delete links[token];};
+    const denied=await call(download);
+    assert.equal(denied.status,403);
+    assert.equal(await denied.text(),'');
+    links[token]=saved;
+  }
+  for(const source of Object.values(links))source.details.audience='Financier';
+  assert.equal((await call({...download,audience:'Financier'})).status,403);
+});

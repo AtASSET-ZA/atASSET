@@ -45,7 +45,7 @@ export async function accountingDisposals(owner:string,registerIds:string[],date
   return getAssetRegisterItemsByRefs(result.rows.map(row=>({userId:owner,assetId:row.id})));
 }
 
-export async function buildAudienceReport(owner:string,ids:string[],audience:Audience,date:string,scope?:{permissionSelection?:PermissionSelection;includeInsuranceAssetValue?:boolean;disposed?:boolean;includeCardDetails?:boolean;permissions?:ExternalSharePermissions;includeGroupFigures?:boolean;includeFinanceFigures?:boolean;financeSharingVersion?:number;roleActions?:string[];documentIds?:string[];token:string;actorId?:string;sharedValues?:ReadonlyArray<{assetId?:string;valueExVat?:number|null;replacementPriceExVat?:number|null;sharesReplacementPrice?:boolean;photoUrls?:string[]}>}, ownerCards = false) {
+export async function buildAudienceReport(owner:string,ids:string[],audience:Audience,date:string,scope?:{permissionSelection?:PermissionSelection;includeInsuranceAssetValue?:boolean;disposed?:boolean;includeCardDetails?:boolean;permissions?:ExternalSharePermissions;includeGroupFigures?:boolean;includeFinanceFigures?:boolean;financeSharingVersion?:number;roleActions?:string[];documentIds?:string[];token:string;actorId?:string;sharedValues?:ReadonlyArray<{assetId?:string;valueExVat?:number|null;replacementPriceExVat?:number|null;sharesReplacementPrice?:boolean;photoUrls?:string[]}>}, ownerCards = false, extras?:Map<string,ReportRow>) {
   // Owner cards reuse the live specialist projections, never a recipient's permission scope.
   if (ownerCards && (scope || !specialistSection[audience])) throw Error('Invalid owner card view.');
   const db = getDb();
@@ -287,6 +287,12 @@ export async function buildAudienceReport(owner:string,ids:string[],audience:Aud
   const facilities:FacilityBalance[]=[];
   const facilitiesByAsset:Record<string,FacilityBalance[]>={};
   const additional:ReportRow[]=[];
+  // An opaque server-only key lets multiple authorised links report the same
+  // policy or limit once, even when its name or policy number is withheld.
+  function extra(key:string,row:ReportRow) {
+    extras?.set(key,row);
+    additional.push(row);
+  }
   if ((audience==='Insurer' || fullOwner) && includeGroupFigures) {
     // Whole-policy premiums may cover other assets. Legacy shares never include
     // them. A new premiums grant does not imply permission to identify a policy.
@@ -312,7 +318,7 @@ export async function buildAudienceReport(owner:string,ids:string[],audience:Aud
           }
         }
         const amount = Number(premium.policyPremium).toLocaleString('en-ZA',{minimumFractionDigits:2,maximumFractionDigits:2});
-        additional.push({...(fullOwner ? {Section:'Insurance'} : {}),
+        extra('premium:'+key,{...(fullOwner ? {Section:'Insurance'} : {}),
           Metric:'Whole policy premium · '+(visible('policy') ? row.Insurer+' · '+row.Policy : row.Asset),
           Count:'R '+amount+' '+premium.policyPremiumPeriod.toLowerCase()});
       }
@@ -347,7 +353,7 @@ export async function buildAudienceReport(owner:string,ids:string[],audience:Aud
         // Cards need the shared limit on every member. Exports and totals count it once.
         for(const member of ownerCards || scope?.includeCardDetails ? group.members : [group.row]) member['Group limit']=limit.amount;
         const name=[group.row['Group reference'],group.row.Insurer,group.row.Policy].filter(v=>v && v!=='Not available').join(' · ');
-        additional.push({...(fullOwner ? {Section:'Insurance'} : {}),Metric:'Group limit · '+(visible('policy') ? name : group.row.Asset),Count:'R '+Number(limit.amount).toLocaleString('en-ZA')});
+        extra('group:'+JSON.stringify(group.scope),{...(fullOwner ? {Section:'Insurance'} : {}),Metric:'Group limit · '+(visible('policy') ? name : group.row.Asset),Count:'R '+Number(limit.amount).toLocaleString('en-ZA')});
       }
     }
   }
@@ -435,8 +441,11 @@ export async function buildAudienceReport(owner:string,ids:string[],audience:Aud
     : audience === 'Financier' ? [] : audienceSummary(audience,permittedRows,date);
   summary.push(...additional);
   if(audience==='Accountant' || fullOwner){
-    for(const register of registers.values())summary.push({Section:'Accounting',Metric:'Reporting period · '+register.name,
-      Count:paperworkDate(register.start)+' – '+paperworkDate(date)});
+    for(const [id,register] of registers) {
+      const period={Section:'Accounting',Metric:'Reporting period · '+register.name, Count:paperworkDate(register.start)+' – '+paperworkDate(date)};
+      extras?.set('period:'+id,period);
+      summary.push(period);
+    }
   }
   const documents:Array<{assetIndex:number;assetId:string;id:string;title:string}>=[];
   // Card photos and documents come from the register. Avoid loading attachments and

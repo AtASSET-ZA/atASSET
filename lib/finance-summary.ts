@@ -239,7 +239,7 @@ export function financeSummaryRows(rows:ReportRow[],date:string,facilities:Facil
       ...(balance!==null ? {'Statement date':statement===null ? 'To confirm' : displayDate(row['Balance as at'])} : {}),
       ...(estimate!==null ? {'Estimate excl. VAT':currency.format(estimate)+' · '+displayDate(row['Estimate as at'] ?? date)} : {}),
       ...(showAgreement && active && reportDay(row['Next payment due'])!==null ? {'Next payment due':displayDate(row['Next payment due'])} : {})
-    },{index}));
+    },{index,metric:row['Pledged as security?']==='Yes' ? 'Assets pledged as security' : undefined}));
     function follow(action:string,field:string,metric:string,when?:string|number) {
       if (!once(metric)) return;
       count(metric);

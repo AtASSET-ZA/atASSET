@@ -77,7 +77,9 @@ export function recordSummaryRows(audience:RecordAudience,metrics:ReportRow[],as
       }
       if (visible('disposal')) entry['Disposal date']=dateCell(row['Disposal date']);
     }
-    rows.push(targetRow(entry,{index}));
+    const metric=entry.Status==='Not insured' ? 'Not insured'
+      : String(entry['Book status']).startsWith('Confirmed') ? 'Confirmed book values' : undefined;
+    rows.push(targetRow(entry,{index,metric}));
   }
   return rows;
 }

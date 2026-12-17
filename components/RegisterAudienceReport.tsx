@@ -7,14 +7,14 @@ import AssetDetailIcon from './asset-register/AssetDetailIcon';
 import AssetOptionIcon from './asset-register/AssetOptionIcon';
 import { renderQuoteOptionIcon } from './asset-register/ShareRecipientIcons';
 import type {RegisterAsset} from '../app/asset-register/asset-register-client';
-import PartnerSummary from './PartnerSummary';
+import PartnerSummary, {type SummaryDestination,type SummaryView} from './PartnerSummary';
 import {partnerSummary} from '../lib/partner-summary';
 import licenceStyles from './LicenceSummary.module.css';
 import { licenceDisplayDate } from '../lib/licence-summary';
 import DateInput from './DateInput';
 import AccountantYearEnd, { type ReportRegister, type SaveYearEnd } from './asset-register/AccountantYearEnd';
 import type { Audience } from '../lib/register-paperwork';
-import type { AudienceReport } from '../lib/register-audience-report';
+import type { AudienceReport,ReportRow } from '../lib/register-audience-report';
 import styles from '../app/asset-register/page.module.css';
 
 const reportAudiences = [
@@ -39,10 +39,34 @@ export function AudiencePicker({ mode, onSelect, onClose }: {
     options={reportAudiences.map(option => ({ ...option, title: audienceDisplayLabel(option.id), onSelect: () => onSelect(option.id) }))} />;
 }
 
-export default function RegisterAudienceReport({ids,audience,mode,onClose,token,canDownload=true,registerIds,filterDisposals,yearEndRegisters,onSaveYearEnd}:{ids:string[];audience:Audience;mode:'summary'|'download';onClose:()=>void;token?:string;canDownload?:boolean;registerIds?:string[];filterDisposals?:(assets:RegisterAsset[])=>string[];yearEndRegisters?:ReportRegister[];onSaveYearEnd?:SaveYearEnd}) {
-  const [date,setDate] = useState(()=>new Date().toLocaleDateString('en-CA',{timeZone:'Africa/Johannesburg'}));
-  const [report,setReport] = useState<AudienceReport|null>(null);
-  const presentation = mode === 'summary' ? partnerSummary(audience,report?.summary ?? []) : null;
+export type SummaryState=SummaryView & {date:string};
+type Preview = Pick<AudienceReport,'summary'> & {targets?:Array<SummaryDestination|null>};
+type ReportProps={
+  ids:string[];
+  audience:Audience;
+  mode:'summary'|'download';
+  onClose:()=>void;
+  token?:string;
+  canDownload?:boolean;
+  registerIds?:string[];
+  filterDisposals?:(assets:RegisterAsset[])=>string[];
+  yearEndRegisters?:ReportRegister[];
+  onSaveYearEnd?:SaveYearEnd;
+  sources?:Array<{token:string;ids:string[]}>;
+  totalAssets?:number;
+  scopePicker?:ReactNode;
+  onJump?:(item:{assetId:string;field?:string})=>void;
+  initialState?:SummaryState;
+  onStateChange?:(state:SummaryState)=>void;
+};
+function today() {
+  return new Date().toLocaleDateString('en-CA',{timeZone:'Africa/Johannesburg'});
+}
+
+export default function RegisterAudienceReport({ids,audience,mode,onClose,token,canDownload=true,registerIds,
+  filterDisposals,yearEndRegisters,onSaveYearEnd,sources,totalAssets,scopePicker,onJump,initialState,onStateChange}:ReportProps) {
+  const [date,setDate] = useState(()=>initialState?.date ?? today());
+  const [preview,setPreview] = useState<{key:string;data:Preview}|null>(null);
   const [activeSection,setActiveSection]=useState('Overview');
   const [error,setError] = useState('');
   const [busy,setBusy] = useState(false);
@@ -50,7 +74,8 @@ export default function RegisterAudienceReport({ids,audience,mode,onClose,token,
   const [disposed,setDisposed]=useState<{key:string;ids:string[]}|null>(null);
   const [editingYearEnd,setEditingYearEnd] = useState(false);
   const periodsKey=audience==='Accountant' ? JSON.stringify((yearEndRegisters ?? []).map(r=>[r.id,r.financialYearEnd])) : '';
-  const archiveBody=audience==='Accountant' && !token && registerIds ? JSON.stringify({ids:[],audience,date,registerIds,disposals:true}) : '';
+  const shareToken=token || sources?.[0]?.token;
+  const archiveBody=audience==='Accountant' && !shareToken && registerIds ? JSON.stringify({ids:[],audience,date,registerIds,disposals:true}) : '';
   const archiveKey=archiveBody ? archiveBody+'|'+periodsKey : '';
   const archiveReady=!archiveKey || disposed?.key===archiveKey;
   useEffect(()=>{
@@ -63,21 +88,37 @@ export default function RegisterAudienceReport({ids,audience,mode,onClose,token,
     return ()=>c.abort();
   },[archiveBody,archiveKey,date,filterDisposals,attempt]);
   const scopedIds=[...new Set([...ids,...(archiveKey && disposed?.key===archiveKey ? disposed.ids : [])])];
-  const payload = JSON.stringify({ids:scopedIds,audience,date});
-  const endpoint = token ? '/api/asset-share-links/'+token+'/audience-report' : '/api/asset-register/audience-report';
+  const payload = JSON.stringify({ids:scopedIds,audience,date,sources});
+  const endpoint = shareToken ? '/api/asset-share-links/'+shareToken+'/audience-report' : '/api/asset-register/audience-report';
+  const empty=Boolean(shareToken && scopedIds.length===0);
+  // Do not show an earlier selection or offer its download during a filter, link or date change.
+  const key=JSON.stringify([endpoint,payload,periodsKey,attempt]);
+  const report=preview?.key===key && archiveReady ? preview.data : null;
+  const presentation = mode === 'summary' ? partnerSummary(audience,report?.summary ?? []) : null;
+  const targets=report?.targets && onJump ? new Map<ReportRow,SummaryDestination>() : undefined;
+  // Rows are grouped and sorted in the UI. Identify a destination by the original
+  // object, never by the asset title, which may be shared by several machines.
+  if (targets && report) report.summary.forEach((row,index)=>{
+    const target=report.targets?.[index];
+    if (target) targets.set(row,target);
+  });
   useEffect(()=>{
     const controller = new AbortController();
-    setReport(null); setError('');
-    if (mode==='summary' && date && archiveReady) fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:payload,signal:controller.signal})
-      .then(async r=>{if(!r.ok) throw Error('Could not open this summary.'); return r.json();})
-      .then(data=>{if(!controller.signal.aborted)setReport(data);})
+    setPreview(null); setError('');
+    if (mode==='summary' && date && archiveReady && !empty) fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:payload,signal:controller.signal})
+      .then(async r=>{
+        if (r.status===403 || r.status===404) throw Error('These details are no longer available. Reopen the shared assets.');
+        if(!r.ok) throw Error('Could not open this summary.');
+        return r.json();
+      })
+      .then(data=>{if(!controller.signal.aborted)setPreview({key,data});})
       .catch(e=>{if(!controller.signal.aborted)setError(e.message);});
     return ()=>controller.abort();
-  },[payload,endpoint,mode,date,attempt,archiveReady,periodsKey]);
+  },[key,payload,endpoint,mode,date,archiveReady,empty]);
   const sections = [...new Set(report?.summary.map(row => String(row.Section)) ?? [])];
   const visibleSection = sections.includes(activeSection) ? activeSection : sections[0];
   async function download(format:'xlsx'|'pdf') {
-    if (busy || editingYearEnd || !canDownload || !archiveReady) return;
+    if (busy || editingYearEnd || !canDownload || !archiveReady || !date || empty || (mode==='summary' && !report)) return;
     setError('');setBusy(true);
     try {
       const r = await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...JSON.parse(payload),format,summary:mode==='summary',expectedSummary:mode==='summary'?report?.summary:undefined})});
@@ -88,20 +129,30 @@ export default function RegisterAudienceReport({ids,audience,mode,onClose,token,
       setTimeout(()=>URL.revokeObjectURL(url),1000);
     } catch(e){setError((e as Error).message);} finally {setBusy(false);}
   }
+  const count=typeof totalAssets==='number' ? scopedIds.length+' of '+totalAssets+' '+(totalAssets===1 ? 'asset' : 'assets') : '';
+  const subtitle=presentation && [count,presentation.subtitle+(date ? ' as at '+licenceDisplayDate(date) : '')].filter(Boolean).join(' · ');
   return <LeadActionDialog title={presentation ? presentation.title : audienceDisplayLabel(audience)+(mode==='summary'?' summary':' register download')}
     className={presentation ? licenceStyles.dialog : undefined}
-    assetTitle={presentation ? presentation.subtitle+' as at '+licenceDisplayDate(date)+'.' : scopedIds.length+' assets'} onClose={onClose} busy={busy}
-    footer={<>{canDownload && <button type="button" disabled={busy || editingYearEnd || !archiveReady || !date || (mode==='summary' && !report)} className={styles.primaryButton} onClick={()=>download('pdf')}>{mode==='summary'?'Download PDF':'PDF report'}</button>}
-      {canDownload && mode==='download' && <button type="button" className={styles.secondaryButton} disabled={busy || editingYearEnd || !archiveReady || !date} onClick={()=>download('xlsx')}>Excel workbook</button>}</>}>
-    {audience==='Accountant' && <label>Reporting date<DateInput value={date} onValueChange={setDate}/></label>}
-    {audience==='Accountant' && !token && onSaveYearEnd && yearEndRegisters && <AccountantYearEnd
+    assetTitle={subtitle || count || scopedIds.length+' assets'} onClose={onClose} busy={busy}
+    footer={<>{canDownload && <button type="button" disabled={busy || editingYearEnd || !archiveReady || empty || !date || (mode==='summary' && !report)} className={styles.primaryButton} onClick={()=>download('pdf')}>{busy && mode==='summary' ? 'Preparing PDF…' : mode==='summary'?'Download PDF':'PDF report'}</button>}
+      {canDownload && mode==='download' && <button type="button" className={styles.secondaryButton} disabled={busy || editingYearEnd || !archiveReady || empty || !date} onClick={()=>download('xlsx')}>Excel workbook</button>}</>}>
+    {scopePicker}
+    {audience==='Accountant' && <label>Reporting date<DateInput value={date} onValueChange={setDate} disabled={busy}/></label>}
+    {audience==='Accountant' && !shareToken && onSaveYearEnd && yearEndRegisters && <AccountantYearEnd
       registers={yearEndRegisters} date={date} onSave={onSaveYearEnd} onEditingChange={setEditingYearEnd} disabled={busy}/>}
     {error && <p role="alert">{error} <button type="button" onClick={()=>setAttempt(attempt+1)}>Retry</button></p>}
     {mode==='summary' && report && audience==='Owner' && <nav className={styles.summarySectionTabs} aria-label="Register summary sections">
       {sections.map(label=><button type="button" key={label} aria-pressed={visibleSection===label}
         className={styles.summarySectionTab+' '+(visibleSection===label?styles.summarySectionTabActive:'')} onClick={()=>setActiveSection(label)}>{label}</button>)}
     </nav>}
-    {mode==='summary' && (report ? presentation ? <PartnerSummary key={audience} summary={presentation}/> : <table className={styles.summaryDataTable}><thead><tr><th>Metric</th><th>Result</th></tr></thead>
+    {mode==='summary' && (empty ? <p role="status">No shared assets match this selection.</p> :
+      !date ? <p role="status">Choose a reporting date to see the summary.</p> :
+      report ? presentation ? <PartnerSummary key={audience} summary={presentation} targets={targets} busy={busy}
+        initialView={date===initialState?.date ? initialState : undefined}
+        onJump={onJump && ((destination,view)=>{
+          onStateChange?.({...view,date});
+          onJump({assetId:destination.assetId,field:date===today() ? destination.field : undefined});
+        })}/> : <table className={styles.summaryDataTable}><thead><tr><th>Metric</th><th>Result</th></tr></thead>
       <tbody>{report.summary.filter(row=>audience!=='Owner' || row.Section===visibleSection).map((row,index)=><tr key={index}><th>{row.Metric}</th><td>{row.Count}</td></tr>)}</tbody></table> : !error && <p role="status">Loading summary…</p>)}
   </LeadActionDialog>;
 }

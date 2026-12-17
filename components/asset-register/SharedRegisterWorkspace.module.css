@@ -125,3 +125,10 @@
   .workspace .groupContainer .groupCard .groupActions > button { flex:1 1 0; padding-inline:.25rem !important; }
   .groupValue { text-align:start; margin-inline-start:0; }
 }
+.sourcePicker { display:flex; align-items:center; gap:.75rem; flex-wrap:wrap; font-weight:750; }
+.sourcePicker select {
+  flex:1 1 16rem; min-width:0; max-width:100%; padding:.6rem .8rem;
+  border:1px solid var(--app-line,#bdcfc6); border-radius:.75rem;
+  background:var(--app-surface,#fff); color:inherit; font:inherit; font-weight:600;
+}
+.workspace .returnSummary { position:sticky; top:1rem; z-index:4; margin:0 0 .8rem; }

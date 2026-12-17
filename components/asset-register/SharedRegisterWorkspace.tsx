@@ -6,7 +6,9 @@ import { useEffect, useRef, useState, type ReactElement, type ReactNode } from '
 import SharedRegisterGroupCard from './SharedRegisterGroupCard';
 import type {SharedRegisterGroup} from '../../lib/shared-register-groups';
 import AssetFilterDialog, { ActiveAssetFilters, replaceFilterGroup, type FilterGroup } from '../AssetFilterDialog';
-import RegisterAudienceReport from '../RegisterAudienceReport';
+import RegisterAudienceReport, {type SummaryState} from '../RegisterAudienceReport';
+import {SummaryJumpContext,type SummaryJump} from './SummaryJump';
+import {summaryOptions,type SharedReportSource} from '../../lib/shared-summary-scope';
 import { createPortal } from '../WebsitePortal';
 import LeadActionDialog from '../leads/LeadActionDialog';
 import RegisterHeaderButton from './RegisterHeaderButton';
@@ -46,12 +48,13 @@ function Icon({kind}: {kind: 'messages' | 'assets' | 'next' | 'search'}) {
   </svg>;
 }
 
-export default function SharedRegisterWorkspace({businessName, assets, messages = [], report, accountingReports=[], licensing=false, financing=false, readOwner, presented, guestReturnTo, openedLinks, live=false}: {
+export default function SharedRegisterWorkspace({businessName, assets, messages = [], report, reports=[], onJump, licensing=false, financing=false, readOwner, presented, guestReturnTo, openedLinks, live=false}: {
   businessName: string;
   assets: WorkspaceAsset[];
   messages?: SharedRegisterMessage[];
   report?: {audience: Audience; token: string; canDownload: boolean};
-  accountingReports?: {token:string;ids:string[];canDownload:boolean;label:string}[];
+  reports?:SharedReportSource[];
+  onJump?:(request:SummaryJump)=>void;
   licensing?: boolean;
   financing?:boolean;
   readOwner?: string;
@@ -85,8 +88,36 @@ export default function SharedRegisterWorkspace({businessName, assets, messages 
   const [sort, setSort] = useState('shared');
   const [dialog, setDialog] = useState<'summary' | 'filters' | null>(null);
   const [summaryToken,setSummaryToken]=useState('');
-  const accountingReport=accountingReports.length===1 ? accountingReports[0] : accountingReports.find(source=>source.token===summaryToken);
-  const close=()=>{setDialog(null);setSummaryToken('');};
+  const summaryState=useRef<SummaryState | undefined>(undefined);
+  const [jump,setJump]=useState<SummaryJump | null>(null);
+  const sent=useRef<SummaryJump | null>(null);
+  const pending=useRef<AbortController | null>(null);
+  function close() {
+    setDialog(null);setSummaryToken('');summaryState.current=undefined;
+  }
+  useEffect(()=>{
+    if (jump && onJump && sent.current!==jump) {
+      sent.current=jump;
+      onJump(jump);
+    }
+  },[jump,onJump]);
+  useEffect(()=>()=>pending.current?.abort(),[]);
+  function jumpToAsset({assetId,field}:{assetId:string;field?:string}) {
+    if (!visible.some(a=>a.id===assetId)) return;
+    pending.current?.abort();
+    const controller=new AbortController();
+    pending.current=controller;
+    const onReturn=()=>{
+      if (controller.signal.aborted) return;
+      controller.abort();
+      setJump(null);
+      setGrouped(grouped);
+      setDialog('summary');
+    };
+    targetId.current=assetId;
+    setDialog(null);setView('assets');setGrouped(false);
+    setJump({assetId,field,onReturn,signal:controller.signal});
+  }
   const groups: FilterGroup<string>[] = [];
   for (const [field, label] of [['year','Year'], ['condition','Condition']] as const) {
     const values = [...new Set(assets.map(asset => asset[field]).filter((v): v is string => Boolean(v)))].sort();
@@ -105,6 +136,15 @@ export default function SharedRegisterWorkspace({businessName, assets, messages 
       value === 'year='+asset.year || value === 'condition='+asset.condition);
   });
   if (sort !== 'shared') visible.sort((a,b) => (sort === 'az' ? 1 : -1) * a.title.localeCompare(b.title));
+  const direct=report?.audience==='Insurer' || report?.audience==='Financier' || report?.audience==='Accountant';
+  const choices=summaryOptions(report && direct ? [{...report,audience:report.audience as SharedReportSource['audience'],
+    ids:assets.map(a=>a.id),label:businessName}] : reports,new Set(visible.map(a=>a.id)));
+  const chosen=choices.find(option=>option.key===summaryToken) ?? choices.find(option=>option.ids.length) ?? choices[0];
+  const scopePicker=choices.length>1 && <label className={ui.sourcePicker}>Shared links
+    <select value={chosen.key} onChange={e=>{summaryState.current=undefined;setSummaryToken(e.target.value);}}>
+      {choices.map(choice=><option key={choice.key} value={choice.key}>{choice.label}</option>)}
+    </select>
+  </label>;
   const buckets = new Map<string, WorkspaceAsset[]>();
   const groupAssets = new Map<string, WorkspaceAsset[]>();
   for (const asset of assets) {
@@ -164,7 +204,7 @@ export default function SharedRegisterWorkspace({businessName, assets, messages 
     <header className={owner.registerHeader}>
     <div className={owner.registerTitleBlock+' '+owner.businessRegisterTitleBlock}><div className={owner.businessRegisterTitleCard}><h1>{title}</h1></div></div>
     <div className={owner.headerActions+' '+owner.sharedRegisterHeaderActions}>
-      <RegisterHeaderButton action="summary" onClick={() => setDialog('summary')}
+      <RegisterHeaderButton action="summary" onClick={() => jump ? jump.onReturn() : setDialog('summary')}
         aria-haspopup="dialog" aria-expanded={dialog === 'summary'} />
       <div className={owner.assetFilterWrap}>
         <RegisterHeaderButton action="filters" onClick={() => setDialog('filters')}
@@ -191,6 +231,8 @@ export default function SharedRegisterWorkspace({businessName, assets, messages 
           <button type="button" key={label} aria-pressed={grouped===(label === 'Grouped')} onClick={() => setGrouped(label === 'Grouped')}>{label}</button>)}</div>
       </div>
       <ActiveAssetFilters selected={selected} sort={sort} options={options} sortOptions={sortOptions} onRemove={v => setSelected(current => current.filter(x => x!==v))} onResetSort={() => setSort('shared')} onClear={clearFilters}/>
+      {jump && <button type="button" className={owner.secondaryButton+' '+ui.returnSummary} onClick={jump.onReturn}>Back to summary</button>}
+      <SummaryJumpContext.Provider value={onJump ? null : jump}>
       <div className={owner.assetList}>{Array.from(buckets, ([key, members]) => {
         if (!grouped || !members[0].group) return <div key={key} tabIndex={-1} ref={node=>{
           if (node && members[0].id === targetId.current) {
@@ -210,18 +252,17 @@ export default function SharedRegisterWorkspace({businessName, assets, messages 
       })}
         {!visible.length && <p className={owner.emptyState}>No shared assets match your search or filters.</p>}
       </div>
+      </SummaryJumpContext.Provider>
     </>}
     {dialog && createPortal(dialog === 'filters'
       ? <AssetFilterDialog groups={groups} options={options} selected={selected} sort={sort} sortOptions={sortOptions} resultCount={visible.length}
           onGroupChange={(choices,value) => setSelected(current => replaceFilterGroup(current,choices,value))}
           onSortChange={value => {setSort(value);setView('assets');}} onClear={clearFilters} onClose={close}/>
+      : chosen ? <RegisterAudienceReport key={chosen.key} audience={chosen.audience} ids={chosen.ids}
+          totalAssets={chosen.totalAssets} token={chosen.token} sources={chosen.sources} canDownload={chosen.canDownload}
+          scopePicker={scopePicker} onJump={jumpToAsset} initialState={summaryState.current}
+          onStateChange={state=>{summaryState.current=state;}} mode="summary" onClose={close}/>
       : report ? <RegisterAudienceReport ids={assets.map(a => a.id)} {...report} mode={dialog} onClose={close}/>
-      : accountingReport ? <RegisterAudienceReport audience="Accountant" ids={accountingReport.ids} token={accountingReport.token}
-          canDownload={accountingReport.canDownload} mode="summary" onClose={close}/>
-      : accountingReports.length ? <LeadActionDialog title="Accounting summary" assetTitle={title} onClose={close}>
-          {accountingReports.map(source=><button type="button" className={owner.secondaryButton} key={source.token}
-            onClick={()=>setSummaryToken(source.token)}>{source.label}</button>)}
-        </LeadActionDialog>
       : <LeadActionDialog title="Register summary" assetTitle={title+' · '+plural(assets.length,'asset')} onClose={close}>
           <ul className={ui.summary}>{assets.map(a => <li key={a.id}><strong>{a.title}</strong>
             {a.value != null && <span>{money.format(a.value)} excl. VAT</span>}</li>)}</ul>

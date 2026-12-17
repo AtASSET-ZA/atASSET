@@ -1,14 +1,15 @@
 "use client";
 import { assetValueMethodLabel, assetDisplayFacts, assetDetailLine } from '../../lib/asset-display-details';
 import { creditAction,CreditNotice } from '../BusinessCreditControls';
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { SharedRegisterGroups } from '../../lib/shared-register-groups';
 import type { PublicAssetShare } from "../../lib/asset-share-links";
 import {useReceivedMember} from './ReceivedRegisterMember';
+import {SummaryJumpContext,type SummaryJump} from './SummaryJump';
 import SharedRegisterWorkspace, {type WorkspaceAsset} from './SharedRegisterWorkspace';
 import type {SharedRegisterMessage} from '../../lib/shared-register-messages';
 import {canView,canUpdate,type PermissionSelection} from '../../lib/asset-permissions';
-import {sharedFactEditor,type FactEditor} from '../../lib/shared-fact-editor';
+import {sharedFactEditor,sharedReviewEditor,type FactEditor} from '../../lib/shared-fact-editor';
 import type {AccountantIdentityFact} from '../../lib/accountant-card';
 import AccountantAssetFacts from '../leads/AccountantAssetFacts';
 import type {ReportRow} from '../../lib/register-audience-report';
@@ -50,6 +51,9 @@ import styles from "./SharedAssetCards.module.css";
 const cardDate = new Intl.DateTimeFormat('en-ZA', {
   day:'numeric', month:'short', year:'numeric', timeZone:'Africa/Johannesburg',
 });
+
+// A combined register can remount the same card while a review is open.
+const openedJumps = new WeakSet<SummaryJump>();
 
 export type AudienceCardDetails = {
   identity?:AccountantIdentityFact[];
@@ -122,14 +126,14 @@ export default function SharedAssetCards({
     }
     return `/api/asset-share-links/${shareToken}/activity?${query}`;
   }
-  async function openAsset(index: number, assetId?: string, onOpen?:()=>void) {
+  async function openAsset(index: number, assetId?: string, onOpen?:()=>void, signal?:AbortSignal) {
     const attempt = ++openAttempt.current;
     const url = availabilityUrl(assetId);
-    if (url && !await fetch(url, {method:'HEAD', cache:'no-store'}).then(r => r.ok).catch(() => false)) {
-      router.refresh();
+    if (url && !await fetch(url, {method:'HEAD', cache:'no-store', signal}).then(r => r.ok).catch(() => false)) {
+      if (!signal?.aborted) router.refresh();
       return;
     }
-    if (attempt === openAttempt.current) {
+    if (attempt === openAttempt.current && !signal?.aborted) {
       onOpen?.();
       setOpened(index);
     }
@@ -147,8 +151,14 @@ export default function SharedAssetCards({
     window.addEventListener('pagehide',closeVisit);
     return ()=>{window.removeEventListener('pagehide',closeVisit);closeVisit();};
   },[creditToken]);
-  async function openManage(index:number,editor?:FactEditor){
-    if(!creditToken){setDirectEditor(editor);setManaged(index);return;}
+  const review = useRef<SummaryJump | null>(null);
+  async function openManage(index:number,editor?:FactEditor,jump?:SummaryJump){
+    function show(){
+      if(jump?.signal?.aborted){closeVisit();return;}
+      review.current=jump ?? null;
+      setDirectEditor(editor);setManaged(index);
+    }
+    if(!creditToken){show();return;}
     if(manageBusy.current || visit.current)return;
     manageBusy.current=true;
     const assetKey=share?.assets[index]?.assetId||String(index);
@@ -156,7 +166,7 @@ export default function SharedAssetCards({
     const current={token:creditToken,...attempt.current};
     try{
       await creditAction(current,'manage','complete',current.requestId);
-      visit.current=current;setDirectEditor(editor);setManaged(index);
+      visit.current=current;show();
     }catch(e){setCreditError(e instanceof Error?e.message:'Could not open Manage.');}
     finally{manageBusy.current=false;}
   }
@@ -187,13 +197,33 @@ export default function SharedAssetCards({
   const selectionKey=(share?.assets.map(asset=>asset.assetId||asset.title).join('|')||'')+(JSON.stringify(permissionSelection) || '');
   useEffect(()=>{
     closeVisit();
+    review.current=null;
     ++openAttempt.current;
     setOpened(null);
     setManaged(null);
     setPhotoViewer(null);
     setDirectEditor(undefined);
     setValueAsset(null);
+    return ()=>{++openAttempt.current;};
   },[selectionKey, initialAssetId, shareToken]);
+  function handleSummaryJump(jump:SummaryJump) {
+    if (!shareToken || !roleAccess || !share || jump.signal?.aborted || openedJumps.has(jump)) return;
+    if ((member && member!==jump.assetId) || (initialAssetId && initialAssetId!==jump.assetId)) return;
+    const index=share.assets.findIndex(item=>item.assetId===jump.assetId);
+    const card=audienceCards?.[index];
+    if (!card) return;
+    void openAsset(index,jump.assetId,()=>{
+      if (openedJumps.has(jump)) return;
+      openedJumps.add(jump);
+      setSelectedView('finance');
+      const editor=jump.field && sharedReviewEditor(roleAccess.audience,jump.field,card,permissionSelection,roleAccess.readOnly);
+      if (editor) void openManage(index,editor,jump);
+    },jump.signal);
+  }
+  const memberJump=useContext(SummaryJumpContext);
+  useEffect(()=>{
+    if (member && memberJump?.assetId===member) handleSummaryJump(memberJump);
+  },[member,memberJump]);
   const viewedId = initialAssetId ?? (opened === null ? undefined : share?.assets[opened]?.assetId);
   useEffect(()=>{
     if (trackViews && viewedId && shareToken) {
@@ -439,6 +469,9 @@ export default function SharedAssetCards({
   }) ?? [];
   function closeManage() {
     closeVisit();setManaged(null);setDirectEditor(undefined);setManageSuspended(false);
+    const jump=review.current;
+    review.current=null;
+    if (jump) {jump.onReturn();return;}
     trigger.current?.focus({preventScroll:true});
   }
   const uploadInManage = !roleAccess?.readOnly && (['Licence renewal partner','Financier','Accountant','Insurer'].includes(roleAccess?.audience ?? ''));
@@ -466,7 +499,7 @@ export default function SharedAssetCards({
           </header>}
           <div className={`${assetStyles.registerPanel} ${sharedStyles.openedPanel}`}>
             {example ? <div className={leadStyles.leadStack}>{rows.map(row => row.card)}</div>
-              : <SharedRegisterWorkspace key={shareToken || selectionKey} businessName={senderName || share.senderName || ''} assets={rows} messages={workspaceMessages} readOwner={readOwner} presented={shareToken} guestReturnTo={guestReturnTo}
+              : <SharedRegisterWorkspace key={shareToken || selectionKey} onJump={handleSummaryJump} businessName={senderName || share.senderName || ''} assets={rows} messages={workspaceMessages} readOwner={readOwner} presented={shareToken} guestReturnTo={guestReturnTo}
                   report={roleAccess && shareToken ? {token:shareToken, audience:roleAccess.audience, canDownload:roleAccess.canDownload && roleAccess.audience!=='Financier'} : undefined}
                   />}
           </div>

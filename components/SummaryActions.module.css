@@ -1,0 +1,46 @@
+.row,
+.tile {
+  position: relative;
+}
+
+.link,
+.clear {
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: none;
+  color: var(--app-accent, #146348);
+  font: inherit;
+  font-weight: 750;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: .2em;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+/* One keyboard stop per row with a touch target spanning every cell. */
+.link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.row:hover,
+.row:focus-within,
+.tile:is(:hover, :focus-within) {
+  background: var(--app-surface-soft, #ebf7ef);
+}
+
+.link:focus-visible,
+.clear:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+
+.clear {
+  flex-shrink: 0;
+  min-height: 2rem;
+  font-size: .86rem;
+}

@@ -1,37 +1,90 @@
 'use client';
 
 import { useDialogPageSize } from './asset-register/useDialogPageSize';
-import { useId, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { bookFieldLabel } from '../lib/accounting-paperwork';
 import type { partnerSummary } from '../lib/partner-summary';
+import type { ReportRow } from '../lib/register-audience-report';
 import register from '../app/asset-register/page.module.css';
 import styles from './LicenceSummary.module.css';
+import actions from './SummaryActions.module.css';
 
-export default function PartnerSummary({summary}:{summary:NonNullable<ReturnType<typeof partnerSummary>>}) {
-  const [selectedIndex, setIndex] = useState(0);
-  const index = Math.min(selectedIndex, summary.sections.length - 1);
-  const {name:section,columns,groups:tables} = summary.sections[index];
+export type SummaryView = {section:string;filter:string;firstRow:number;scrollTop:number};
+export type SummaryDestination = {assetId:string;field?:string;metric?:string};
+
+export default function PartnerSummary({summary,targets,initialView,onJump,busy}:{
+  summary:NonNullable<ReturnType<typeof partnerSummary>>;
+  targets?:ReadonlyMap<ReportRow,SummaryDestination>;
+  initialView?:SummaryView;
+  onJump?:(destination:SummaryDestination,view:SummaryView)=>void;
+  busy?:boolean;
+}) {
+  const [selected,setSelected] = useState(initialView?.section ?? 'Overview');
+  const index = Math.max(0,summary.sections.findIndex(entry=>entry.name===selected));
+  const {name:section,columns,groups} = summary.sections[index];
+  const reviewIndex=summary.sections.findIndex(entry=>entry.name==='Items to review');
+  const assetIndex=summary.sections.findIndex(entry=>entry.name==='Asset list');
+  // Actions take precedence when a count also describes a set of assets.
+  const metrics=new Map<string,number>();
+  if (targets) for (const tab of [assetIndex,reviewIndex]) {
+    if (tab<0) continue;
+    for (const group of summary.sections[tab].groups) for (const row of group.rows) {
+      const metric=targets.get(row)?.metric;
+      if (metric) metrics.set(metric,tab);
+    }
+  }
+  const [requestedFilter,setFilter] = useState(initialView?.filter ?? '');
+  // A successful edit can remove the last entry in a category, or the entire review tab.
+  const filter=metrics.get(requestedFilter)===index ? requestedFilter : '';
+  const tables=filter ? groups.map(group=>({...group,rows:group.rows.filter(row=>targets?.get(row)?.metric===filter)})) : groups;
   const finance = summary.title==='Finance summary';
-  const [firstRow,setFirstRow] = useState(0);
+  const [firstRow,setFirstRow] = useState(initialView?.firstRow ?? 0);
   const layout=useDialogPageSize(finance,section==='Overview' ? 42 : 78,section==='Overview' ? 450 : 380,8);
   const total=tables[0]?.rows.length ?? 0;
   const pages=Math.max(1,Math.ceil(total/layout.size));
   const page=Math.min(Math.floor(firstRow/layout.size),pages-1);
   const first=page*layout.size;
-  function selectTab(next:number) {setIndex(next);setFirstRow(0);}
   const id = useId();
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
-
+  const body=useRef<HTMLElement|null>(null);
+  const setContent=useCallback((node:HTMLDivElement|null)=>{
+    body.current=node?.parentElement ?? null;
+    layout.ref(node);
+  },[layout.ref]);
+  const restore=useRef(initialView);
+  useEffect(()=>{
+    const saved=restore.current;
+    if (!saved || saved.section!==section || saved.filter!==filter) return;
+    const frame=requestAnimationFrame(()=>{
+      if (body.current) body.current.scrollTop=saved.scrollTop;
+      restore.current=undefined;
+    });
+    return ()=>cancelAnimationFrame(frame);
+  },[section,filter]);
+  function selectTab(next:number,metric='') {
+    restore.current=undefined;
+    setSelected(summary.sections[next].name);
+    setFilter(metric);
+    setFirstRow(0);
+    tabs.current[next]?.focus({preventScroll:true});
+    if(body.current) body.current.scrollTop=0;
+  }
   function navigate(event:KeyboardEvent<HTMLButtonElement>, index:number) {
     const end = summary.sections.length - 1;
     const next = {ArrowRight:(index + 1) % (end + 1), ArrowLeft:(index + end) % (end + 1), Home:0, End:end}[event.key];
     if (next === undefined) return;
     event.preventDefault();
     selectTab(next);
-    tabs.current[next]?.focus();
+  }
+  function rowAction(row:ReportRow) {
+    const tab=metrics.get(String(row.Metric));
+    if (section==='Overview' && tab!==undefined) return ()=>selectTab(tab,String(row.Metric));
+    const destination=targets?.get(row);
+    if (!destination || !onJump) return;
+    return ()=>onJump(destination,{section,filter,firstRow:first,scrollTop:body.current?.scrollTop ?? 0});
   }
 
-  return <div ref={layout.ref} className={styles.content} data-finance={finance || undefined}>
+  return <div ref={setContent} className={styles.content} data-finance={finance || undefined}>
     <div className={register.summarySectionTabs+' '+styles.tabs} role="tablist" aria-label={summary.title+' sections'}>
       {summary.sections.map(({name},index) => <button type="button" key={name} role="tab" id={id+'-tab-'+index}
         ref={el => { tabs.current[index] = el; }} aria-controls={id+'-panel'} aria-selected={section === name}
@@ -39,14 +92,29 @@ export default function PartnerSummary({summary}:{summary:NonNullable<ReturnType
         className={register.summarySectionTab+' '+(section === name ? register.summarySectionTabActive : '')}>{name}</button>)}
     </div>
     <div role="tabpanel" id={id+'-panel'} aria-labelledby={id+'-tab-'+index} className={styles.panel} tabIndex={0}>
-      {section === 'Overview' && <dl className={styles.highlights}>{summary.highlights.map(metric =>
-        <div key={metric.label}><dt>{metric.label}</dt><dd>{metric.count}</dd></div>)}</dl>}
+      {section === 'Overview' && <dl className={styles.highlights}>{summary.highlights.map(({label,count})=>{
+        const tab=label==='Items to review' ? reviewIndex : label==='Assets' ? assetIndex : metrics.get(label);
+        const link=targets && tab!==undefined && tab>=0;
+        return <div key={label} className={link ? actions.tile : undefined}>
+          <dt>{link ? <button type="button" className={actions.link} onClick={()=>selectTab(tab,metrics.has(label) ? label : '')}>{label}</button> : label}</dt>
+          <dd>{count}</dd>
+        </div>;
+      })}</dl>}
       {tables.map(group => <section className={styles.group} key={group.title}>
-        <header><h3>{group.title}</h3>{section !== 'Overview' && <small>{group.rows.length} {(section === 'Items to review' || section === 'Asset details') ? (group.rows.length === 1 ? 'item' : 'items') : group.rows.length === 1 ? 'asset' : 'assets'}</small>}</header>
-        {group.rows.length ? <table className={section === 'Overview' ? styles.counts : styles.details} aria-label={group.title}>
+        <header><h3>{filter || group.title}</h3>
+          {filter && <button className={actions.clear} type="button" onClick={()=>selectTab(index)}>{index===assetIndex ? 'Show all assets' : 'Show all items'}</button>}
+          {section !== 'Overview' && <small>{group.rows.length} {(section === 'Items to review' || section === 'Asset details') ? (group.rows.length === 1 ? 'item' : 'items') : group.rows.length === 1 ? 'asset' : 'assets'}</small>}
+        </header>
+        {group.rows.length ? <table className={section === 'Overview' ? styles.counts : styles.details} aria-label={filter || group.title}>
           <thead><tr>{columns.map(col => <th scope="col" key={col}>{bookFieldLabel(col)}</th>)}</tr></thead>
-          <tbody>{(finance ? group.rows.slice(first,first+layout.size) : group.rows).map((row,i) => <tr key={i}>{columns.map((col,j) => j === 0
-            ? <th key={col} scope="row">{row[col]}</th> : <td data-label={bookFieldLabel(col)} key={col}>{row[col]}</td>)}</tr>)}</tbody>
+          <tbody>{(finance ? group.rows.slice(first,first+layout.size) : group.rows).map((row,i) => {
+            const activate=rowAction(row);
+            return <tr key={i} className={activate ? actions.row : undefined}>{columns.map((col,j) => j===0
+              ? <th key={col} scope="row">{activate ?
+                <button type="button" className={actions.link} disabled={busy} onClick={activate}
+                  aria-label={row.Action ? [row.Asset,row.Reference,row.Action].filter(Boolean).join(' · ') : undefined}>{row[col]}</button> : row[col]}</th>
+              : <td data-label={bookFieldLabel(col)} key={col}>{row[col] ?? '—'}</td>)}</tr>;
+          })}</tbody>
         </table> : <p>No assets in this selection.</p>}
       </section>)}
       {finance && pages>1 && <nav aria-label="Summary pages" className={styles.paging}>

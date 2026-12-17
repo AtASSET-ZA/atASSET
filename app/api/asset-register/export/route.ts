@@ -1,6 +1,6 @@
 import { ATASSET_CONTACT_EMAIL } from '../../../../lib/email-brand';
 import { assetFinanceStatus, financeLabels, withoutActiveFinance } from '../../../../lib/asset-finance-status';
-import { registerOverview, overviewMetricLabel } from '../../../../lib/register-overview';
+import { informationRows, registerOverview, overviewMetricLabel } from '../../../../lib/register-overview';
 import { reportedLicenceStatus, licenceLabels, licenceShowsRegistration, licenceCanRenew, licenceShareRenewalDate, type LicenceStatus } from '../../../../lib/licence-share-readiness';
 import {assetFieldRules, registerConditionLabel} from '../../../../lib/asset-field-rules';
 import {generalAssetCategoryLabel,propertyAssetSubtypeLabel,stockAssetSubtypeLabel} from '../../../../lib/general-asset-catalogue';
@@ -720,6 +720,7 @@ function buildRegisterBasicExportSummary(items: AssetRegisterItem[]) {
     documents: item => exportDocumentCount(item) > 0,
   });
   return {
+    overview,
     realistic: realisticSummary(uniqueItems),
     totalAssets: overview.all.assets.length,
     currentValueExVat: overview.all.amount ?? 0,
@@ -1588,7 +1589,14 @@ async function renderRegisterSummaryReportHtml(
   const ownerAddress = buildOwnerAddress(profile);
   const ownerEmail = cleanText(profile?.email || profile?.marketplaceEmail) || ATASSET_CONTACT_EMAIL;
   const logoUrl = await resolveReportLogoUrl(profile, requestUrl);
-  const sections = buildRegisterSummaryPdfSections(summary);
+  const sheet = !fullReport && !reportVisibility.getStore() ? new URL(requestUrl).searchParams.get('statusSheet') : null;
+  const {all,replacement,sections:overviewSections}=summary.overview;
+  const simple = sheet==='information' || sheet==='assets';
+  const sections: RegisterSummaryPdfSection[] = simple ? [{
+    title:sheet==='information'?'Asset information':'Asset types',hasValueColumn:false,
+    rows:(sheet==='information' ? informationRows(all.assets,overviewSections.supporting.rows,item=>usageDisplay(item).value!=null)
+      : overviewSections.types.rows.filter(row=>row.assets.length)).map(row=>({label:row.label,count:String(row.assets.length)})),
+  }] : buildRegisterSummaryPdfSections(summary);
   const generatedLabel = formatPdfDate(generatedAt);
   const registerValueExVat = formatPdfMoney(summary.currentValueExVat);
   const registerValueInclVat = formatPdfMoney(moneyInclVatTotal(summary.currentValueExVat));
@@ -2168,6 +2176,11 @@ async function renderRegisterSummaryReportHtml(
           </div>
 
           <aside class="assetReportValuationCard">
+            ${simple ? `<h2>Assets</h2><strong class="assetReportValue">${summary.totalAssets}</strong>
+            ${sheet==='assets' ? `<div class="assetReportValueMeta">
+              <div><span>Current value excl. VAT</span><strong>${all.amount==null?'—':escapeHtml(registerValueExVat)}</strong></div>
+              <div><span>Replacement value excl. VAT</span><strong>${replacement.amount==null?'—':escapeHtml(formatPdfMoney(replacement.amount))}</strong></div>
+            </div>` : ''}` : `
             <h2>Ideal value</h2>
             <strong class="assetReportValue">${escapeHtml(registerValueExVat)}</strong>
             <span class="assetReportVat">VAT excluded</span>
@@ -2176,6 +2189,7 @@ async function renderRegisterSummaryReportHtml(
               <div><span>Assessed (counted assets)</span><strong>${reportVisibility.getStore()?.hideValues ? 'Restricted' : `${summary.realistic.count} of ${summary.realistic.eligible}`}</strong></div>
               <div><span>Total assets</span><strong>${escapeHtml(String(summary.totalAssets))}</strong></div>
             </div>
+            `}
           </aside>
         </section>
 

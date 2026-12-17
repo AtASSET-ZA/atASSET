@@ -6,6 +6,8 @@ import { useEffect, useRef, useState, type ReactElement, type ReactNode } from '
 import SharedRegisterGroupCard from './SharedRegisterGroupCard';
 import type {SharedRegisterGroup} from '../../lib/shared-register-groups';
 import AssetFilterDialog, { ActiveAssetFilters, replaceFilterGroup, type FilterGroup } from '../AssetFilterDialog';
+import PartnerSummary from '../PartnerSummary';
+import statusStyles from '../StatusSummary.module.css';
 import RegisterAudienceReport, {type SummaryState} from '../RegisterAudienceReport';
 import {SummaryJumpContext,type SummaryJump} from './SummaryJump';
 import {isSharedSummaryAudience,summaryOptions,type SharedReportSource} from '../../lib/shared-summary-scope';
@@ -36,7 +38,6 @@ export type WorkspaceAsset = {
 };
 
 const sortOptions = [{value:'shared', label:'Share order'}, {value:'az', label:'Asset name A–Z'}, {value:'za', label:'Asset name Z–A'}];
-const money = new Intl.NumberFormat('en-ZA', {style:'currency', currency:'ZAR', maximumFractionDigits:0});
 const plural = (count: number, noun: string) => count + ' ' + noun + (count === 1 ? '' : 's');
 
 function Icon({kind}: {kind: 'messages' | 'assets' | 'next' | 'search'}) {
@@ -136,6 +137,7 @@ export default function SharedRegisterWorkspace({businessName, assets, messages 
       value === 'year='+asset.year || value === 'condition='+asset.condition);
   });
   if (sort !== 'shared') visible.sort((a,b) => (sort === 'az' ? 1 : -1) * a.title.localeCompare(b.title));
+  const simpleRows=dialog==='summary' && !report && !reports?.length ? visible.map(a=>({Asset:a.title,id:a.id})) : [];
   const choices=summaryOptions(report && isSharedSummaryAudience(report.audience) ? [{...report,audience:report.audience,
     ids:assets.map(a=>a.id),label:businessName}] : reports,new Set(visible.map(a=>a.id)));
   const chosen=choices.find(option=>option.key===summaryToken) ?? choices.find(option=>option.ids.length) ?? choices[0];
@@ -264,10 +266,11 @@ export default function SharedRegisterWorkspace({businessName, assets, messages 
       : report ? <RegisterAudienceReport totalAssets={assets.length} ids={visible.map(a => a.id)} {...report}
           onJump={jumpToAsset} initialState={summaryState.current} onStateChange={state=>{summaryState.current=state;}}
           mode={dialog} onClose={close}/>
-      : <LeadActionDialog title="Register summary" assetTitle={title+' · '+plural(visible.length,'asset')} onClose={close}>
-          {!visible.length && <p role="status">No shared assets match this selection.</p>}
-          <ul className={ui.summary}>{visible.map(a => <li key={a.id}><strong>{a.title}</strong>
-            {a.value != null && <span>{money.format(a.value)} excl. VAT</span>}</li>)}</ul>
+      : <LeadActionDialog className={statusStyles.frame} title="Register summary" assetTitle={title+' · '+plural(visible.length,'asset')} onClose={close}>
+          {!visible.length ? <p role="status">No shared assets match this selection.</p> :
+            <PartnerSummary groups={[{label:'All assets',rows:simpleRows}]} totals={[]}
+              targets={new Map(simpleRows.map(row=>[row,{assetId:row.id}]))} initialView={summaryState.current}
+              onJump={(item,view)=>{summaryState.current={...view,date:''};jumpToAsset(item);}}/>}
         </LeadActionDialog>, document.body)}
   </div>;
 }

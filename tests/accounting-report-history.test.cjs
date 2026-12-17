@@ -17,7 +17,7 @@ test('an October disposal remains in June holdings, then moves to period disposa
       CREATE TABLE asset_registers(id uuid,user_id text,financial_year_end text,business_name text);
       CREATE TABLE asset_register_items(id uuid,user_id text,lifecycle_state text,created_at timestamptz);
       CREATE TABLE asset_lifecycle_events(asset_register_item_id uuid,owner_user_id text,register_id uuid,
-        event_type text,effective_date date,created_at timestamptz,amount_ex_vat numeric);
+        event_type text,effective_date date,created_at timestamptz,amount_ex_vat numeric,reason text);
       CREATE TABLE asset_paperwork_revisions(asset_id uuid,owner_id text,section text,answers jsonb,recorded_at timestamptz,id int);
       CREATE TABLE asset_accounting_values(owner_user_id text,asset_register_item_id uuid,carrying_value numeric,
         accumulated_depreciation numeric,as_at_date date,updated_at timestamptz);
@@ -60,6 +60,11 @@ test('an October disposal remains in June holdings, then moves to period disposa
     assert.equal(december['Disposed by reporting date'],'1');
     assert.equal(december['Disposal proceeds YTD · Excluding VAT'],'R56200');
     assert.equal(december['Net book value · No VAT'],undefined);
+    await pg.exec("UPDATE asset_lifecycle_events SET reason='written_off' WHERE event_type='disposed'");
+    const status=async day=>(await report.buildAudienceReport('owner',[id],'Accountant',day)).summary
+      .find(row=>row.Section==='Asset list')['Accounting status'];
+    assert.equal(await status('2026-12-17'),'Written off');
+    assert.notEqual(await status(date),'Written off');
     assert.deepEqual(await extras('2027-03-01'),[]);
     await pg.exec("UPDATE asset_accounting_value_snapshots SET depreciation_vat_basis='Including VAT' WHERE book_value_date='2026-02-28'");
     assert.equal((await metrics(date))['Change in accumulated depreciation YTD · No VAT'],undefined);

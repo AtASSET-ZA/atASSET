@@ -1,6 +1,7 @@
 import { audienceDisplayLabel } from './asset-partner-labels';
 import { createXlsxWorkbook, type XlsxSheet } from './simple-xlsx';
 import { renderReportHtmlToPdf } from './report-pdf';
+import {statusSummary} from './status-summary';
 import {partnerSummary} from './partner-summary';
 import { summaryDisplayColumns, summaryDisplayLines } from './summary-display';
 import { financeDisplayValue } from './finance-summary';
@@ -74,7 +75,7 @@ async function partnerSummaryHtml(report:AudienceReport, presentation:NonNullabl
     ${sections}<footer class="assetReportFooter">Powered by atASSET</footer></body></html>`;
 }
 
-export async function audienceExport(report:AudienceReport,format:'pdf'|'xlsx',summary:boolean, reportName = '', documentBase?:string) {
+export async function audienceExport(report:AudienceReport,format:'pdf'|'xlsx',summary:boolean, reportName = '', documentBase?:string,statusOnly=false) {
   const rows = summary ? report.summary : report.rows;
   const presentation = summary ? partnerSummary(report.audience,rows) : null;
   const roleTitle = presentation ? presentation.title : audienceDisplayLabel(report.audience)+' '+(summary ? 'summary' : 'asset register');
@@ -93,7 +94,16 @@ export async function audienceExport(report:AudienceReport,format:'pdf'|'xlsx',s
     for (const topic of topics ?? []) sheets.push(audienceSheet(topic.name,topic.name,report.date,topic.rows));
     buffer=createXlsxWorkbook(sheets);
   } else if (presentation) {
-    buffer=await renderReportHtmlToPdf(await partnerSummaryHtml(report,presentation));
+    if(statusOnly) {
+      const {groups,totals}=statusSummary(report.audience,rows);
+      const lines=groups.map(group=>({Status:group.label,Assets:group.rows.length}));
+      buffer=await renderReportHtmlToPdf(await partnerSummaryHtml(report,{...presentation,
+        highlights:[{label:'Assets',count:groups[0].rows.length}],
+        sections:[{name:'Status',columns:['Status','Assets'],groups:[{title:'Status',rows:lines}]},
+          ...(totals.length?[{name:'Values',columns:['Metric','Result'],groups:[{title:'Values',
+            rows:totals.map(({label,value})=>({Metric:label,Result:value}))}]}]:[])],
+      }));
+    } else buffer=await renderReportHtmlToPdf(await partnerSummaryHtml(report,presentation));
   } else {
     const content=rows.map((row,index)=>{
       if(summary) return '<p>'+(row.Section?escape(row.Section)+' · ':'')+escape(row.Metric)+' · '+escape(row.Count)+'</p>';

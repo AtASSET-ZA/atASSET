@@ -87,6 +87,9 @@ import {completionPercentage} from '../../lib/paperwork-progress';
 import {PaperworkHeaderContext} from '../../components/asset-register/paperworkCardLayout';
 import AssetPaperworkFields, {PAPERWORK_LABELS, type AssetStatusDraft} from '../../components/AssetPaperworkFields';
 import AssetActionIcon, { DownloadIcon } from '../../components/asset-register/AssetActionIcon';
+import type {ReportRow} from '../../lib/register-audience-report';
+import PartnerSummary, {type SummaryView,type SummaryDestination} from '../../components/PartnerSummary';
+import statusStyles from '../../components/StatusSummary.module.css';
 import LeadActionDialog from '../../components/leads/LeadActionDialog';
 const SharedAssetWorkDialog = dynamic(() => import('../../components/leads/SharedAssetWorkDialog'));
 import AssetDetailsFields from '../../components/AssetDetailsFields';
@@ -104,7 +107,7 @@ import AssetDocumentsRow,{AddDocumentButton} from '../../components/asset-regist
 import AssetAccessSettingsDialog from '../../components/asset-register/AssetAccessSettingsDialog';
 import LicenceShareReview from '../../components/asset-register/LicenceShareReview';
 import { loadOwnerLicenceFacts } from '../../lib/licence-report';
-import { registerOverview, insuredAmountNote, overviewMetricLabel, hasRegisterCoordinates, hasRegisterValuation, type OverviewMetric } from '../../lib/register-overview';
+import { informationRows, registerOverview, insuredAmountNote, hasRegisterCoordinates, hasRegisterValuation, type OverviewMetric } from '../../lib/register-overview';
 import overviewStyles from './register-overview.module.css';
 import { reportedLicenceStatus, assetLicenceStatus, licenceApplies, licenceCanRenew, licenceHasDetails, licenceLabels, licenceShareMissingDetails, licenceShowsRegistration, type LicenceStatus } from '../../lib/licence-share-readiness';
 import ShareModalCloseButton from '../../components/asset-register/ShareModalCloseButton';
@@ -928,23 +931,6 @@ type ReplacementPriceRevaluePrompt = {
   asset: RegisterAsset;
   oldReplacementPriceExVat: number | null;
   newReplacementPriceExVat: number;
-};
-
-type RegisterSummaryDisplayRow = {
-  metric: OverviewMetric<RegisterAsset>;
-  label: string;
-  count?: string;
-  valueExVat?: string;
-  valueInclVat?: string;
-};
-
-type RegisterSummaryDisplaySection = {
-  id: string;
-  tabLabel: string;
-  title: string;
-  description: string;
-  rows: RegisterSummaryDisplayRow[];
-  hasValueColumn?: boolean;
 };
 
 type AssetRegisterSummary = {
@@ -5934,13 +5920,9 @@ export default function AssetRegisterClient({
   const isRegisterSummaryAtStart = registerSummaryStartIndex <= 0;
   const isRegisterSummaryAtEnd = registerSummaryStartIndex >= registerSummaryMaxIndex;
   const [isSummaryModalOpen, setIsSummaryModalOpen] = useState(false);
-  const [activeSummarySectionIndex, setActiveSummarySectionIndex] = useState(0);
-  const [summaryMetric, setSummaryMetric] = useState('');
-  const summaryAssetFocus = useRef('');
-  const summaryBackRef = useRef<HTMLButtonElement>(null);
+  const [informationOnly,setInformationOnly]=useState(false);
+  const ownerList=useRef<SummaryView>();
   const summaryTriggerRef = useRef<HTMLButtonElement | null>(null);
-  const summaryDialogRef = useRef<HTMLDivElement | null>(null);
-  const summaryTabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const [isRegisterShareModalOpen, setIsRegisterShareModalOpen] = useState(false);
   const [directoryBusiness, setDirectoryBusiness] = useState<PartnerDirectoryEntry | null>(null);
   const [externalBusinessRecipient, setExternalBusinessRecipient] = useState<{name:string;email:string;phone:string} | null>(null);
@@ -8287,17 +8269,7 @@ export default function AssetRegisterClient({
     [assets, disposedMode, receiptRows],
   );
 
-  useEffect(() => {
-    if (!isSummaryModalOpen) {
-      return undefined;
-    }
 
-    const animationFrame = window.requestAnimationFrame(() => {
-      summaryTabRefs.current[0]?.focus();
-    });
-
-    return () => window.cancelAnimationFrame(animationFrame);
-  }, [isSummaryModalOpen]);
 
   const pdfPickerAssets = exportAudience === 'Owner' ? assets : recipientPdfAssets;
   const normalizedPdfAssetSearch = useMemo(() => normalizeRegisterSearchText(pdfAssetSearchTerm), [pdfAssetSearchTerm]);
@@ -8695,41 +8667,32 @@ export default function AssetRegisterClient({
   const heroMetricValue = (metric: OverviewMetric<RegisterAsset>, inclVat = false) => valuesRestricted ? hiddenValue
     : metric.amount == null ? '—' : money(inclVat ? summaryValueInclVat(metric.amount) : metric.amount);
 
-  const registerSummarySections = useMemo<RegisterSummaryDisplaySection[]>(() => {
-    const {sections} = registerBasicSummary;
-    const display = ({title,rows,hasValueColumn=true}:{title:string;rows:OverviewMetric<RegisterAsset>[];hasValueColumn?:boolean}) => ({
-      title, hasValueColumn,
-      rows: rows.map(metric => ({
-        metric, label: hasValueColumn ? overviewMetricLabel(metric) : metric.label,
-        count: metric.assets.length.toLocaleString('en-ZA'),
-        valueExVat: metric.amount == null ? '—' : money(metric.amount),
-        valueInclVat: metric.amount == null ? '—' : money(summaryValueInclVat(metric.amount)),
-      })),
+  const ownerOverview = useMemo(()=>{
+    if(!isSummaryModalOpen)return null;
+    const {all,replacement,sections}=registerBasicSummary;
+    const targets=new Map<ReportRow,SummaryDestination>();
+    const group=(label:string,items:RegisterAsset[],field='Details')=>({
+      label,rows:items.map(asset=>{
+        const row={Asset:asset.title};
+        targets.set(row,{assetId:asset.id,field});
+        return row;
+      }),
     });
-    return [
-      {id: 'values', tabLabel: 'Values', description: 'Select a count to see the assets behind each figure.', ...display(sections.values)},
-      {id: 'status', tabLabel: 'Status', description: 'Recorded insurance amounts and current asset values.', ...display(sections.status)},
-      {id: 'licences', tabLabel: 'Licences', description: 'Licence status including expiry dates.', ...display(sections.licences)},
-      {id: 'valuation', tabLabel: 'Valuation', description: 'Open valuations that need updating.', ...display(sections.valuation)},
-      {id: 'asset-types', tabLabel: 'Asset types', description: 'Values grouped by asset type.', ...display(sections.types)},
-      {id: 'supporting', tabLabel: 'Supporting', description: 'Check locations, photos and documents.', ...display(sections.supporting)},
-    ];
-  }, [registerBasicSummary]);
-
-  const activeRegisterSummarySection =
-    registerSummarySections[activeSummarySectionIndex] ?? registerSummarySections[0]!;
-  const activeSummaryMetric = activeRegisterSummarySection.rows.find(row => row.metric.label === summaryMetric)?.metric;
-
-  useEffect(() => {
-    if (!isSummaryModalOpen || summaryAssetOpen || pricingPreview || !summaryMetric) return;
-    const target = summaryAssetFocus.current;
-    summaryAssetFocus.current = '';
-    const frame = window.requestAnimationFrame(() => {
-      const assetButton = target && summaryDialogRef.current?.querySelector<HTMLButtonElement>(`[data-summary-asset="${CSS.escape(target)}"]`);
-      (assetButton || summaryBackRef.current || summaryTabRefs.current[activeSummarySectionIndex])?.focus();
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [isSummaryModalOpen, summaryAssetOpen, pricingPreview, summaryMetric, activeSummarySectionIndex]);
+    const groups=[group('All assets',all.assets)];
+    const totals:{label:string;value:string}[]=[];
+    if(informationOnly) {
+      for(const metric of informationRows(all.assets,sections.supporting.rows,asset=>buildAssetUsageValue(asset)!=='—')) {
+        groups.push(group(metric.label,metric.assets,metric.field));
+      }
+    } else {
+      for(const metric of sections.types.rows)if(metric.assets.length)groups.push(group(metric.label,metric.assets));
+      if(!valuesRestricted)for(const metric of [all,replacement]) {
+        totals.push({label:(metric===all?'Current':'Replacement')+' value excl. VAT',
+          value:metric.amount==null?'—':money(metric.amount)});
+      }
+    }
+    return {groups,totals,targets};
+  },[isSummaryModalOpen,registerBasicSummary,informationOnly,valuesRestricted]);
 
   const groupedFilteredAssets = useMemo(
     () => individualView ? filteredRegisterRows : orderAssetsByGroups(filteredRegisterRows, displayAssetGroups),
@@ -14182,95 +14145,16 @@ export default function AssetRegisterClient({
     setQuoteTrackingPermissions({ ...DEFAULT_DEALER_MAINTENANCE_PERMISSIONS });
   }
 
-  function openSummaryModal() {
-    setActiveSummarySectionIndex(0);
-    setSummaryMetric('');
-    summaryAssetFocus.current = '';
+  function openSummaryModal(info=false) {
     if (desktopAccess) return;
+    ownerList.current=undefined;
+    setInformationOnly(info);
     setIsSummaryModalOpen(true);
   }
 
   function closeSummaryModal() {
     setIsSummaryModalOpen(false);
     window.requestAnimationFrame(() => summaryTriggerRef.current?.focus());
-  }
-
-  function selectSummarySection(index: number, restoreTabFocus = false) {
-    setActiveSummarySectionIndex(index);
-    setSummaryMetric('');
-    summaryAssetFocus.current = '';
-
-    if (restoreTabFocus) {
-      window.requestAnimationFrame(() => summaryTabRefs.current[index]?.focus());
-    }
-  }
-
-  function openOverviewItem(assetId: string, metric: OverviewMetric<RegisterAsset>) {
-    summaryAssetFocus.current = assetId;
-    switch (metric.field) {
-      case 'Revalue': {
-        const asset = assetsById.get(assetId);
-        if (asset && canRefreshAssetEstimate(asset)) {
-          pricingReturnAssetRef.current = null;
-          return openRevalueGuidedDialog(asset);
-        }
-        return openOwnerSummaryAsset({assetId,field:'Value'}, 'Owner');
-      }
-      case 'Insured': return openOwnerSummaryAsset({assetId,field:'Sum insured as recorded'}, 'Insurer');
-      case 'Finance': return openOwnerSummaryAsset({assetId,field:'Status'}, 'Financier');
-      case 'Licence': return openOwnerSummaryAsset({assetId,field:'Status'}, 'Licence renewal partner');
-      default: return openOwnerSummaryAsset({assetId,field:metric.field}, 'Owner');
-    }
-  }
-
-  function handleSummaryTabKeyDown(event: ReactKeyboardEvent<HTMLButtonElement>, index: number) {
-    const lastIndex = registerSummarySections.length - 1;
-    let nextIndex: number | null = null;
-
-    if (event.key === 'ArrowRight') {
-      nextIndex = index === lastIndex ? 0 : index + 1;
-    } else if (event.key === 'ArrowLeft') {
-      nextIndex = index === 0 ? lastIndex : index - 1;
-    } else if (event.key === 'Home') {
-      nextIndex = 0;
-    } else if (event.key === 'End') {
-      nextIndex = lastIndex;
-    }
-
-    if (nextIndex === null) {
-      return;
-    }
-
-    event.preventDefault();
-    selectSummarySection(nextIndex, true);
-  }
-
-  function handleSummaryDialogKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
-    if (event.key !== 'Tab') {
-      return;
-    }
-
-    const focusableElements = Array.from(
-      summaryDialogRef.current?.querySelectorAll<HTMLElement>(
-        'button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
-      ) ?? [],
-    ).filter((element) => element.getClientRects().length > 0 && element.getAttribute('aria-hidden') !== 'true');
-
-    if (!focusableElements.length) {
-      event.preventDefault();
-      return;
-    }
-
-    const firstElement = focusableElements[0];
-    const lastElement = focusableElements[focusableElements.length - 1];
-
-    if (event.shiftKey && document.activeElement === firstElement) {
-      event.preventDefault();
-      lastElement?.focus();
-    } else if (!event.shiftKey && document.activeElement === lastElement) {
-      event.preventDefault();
-      firstElement?.focus();
-    }
   }
 
   function handleDownloadRegisterSummary() {
@@ -14291,7 +14175,7 @@ export default function AssetRegisterClient({
       const summaryParams = new URLSearchParams(ownerSummaryUrl.split('?')[1]);
       const url = desktopAccess
         ? `/api/team-workspaces/${encodeURIComponent(desktopAccess.membership)}/export?${summaryParams}`
-        : ownerSummaryUrl + (disposedMode ? '&disposed=1' : '') + (filteredAssets.length !== assets.length ? '&assetIds='+filteredAssets.map(asset=>asset.id).join(',') : '');
+        : ownerSummaryUrl + '&statusSheet='+(informationOnly?'information':'assets') + (disposedMode ? '&disposed=1' : '') + (filteredAssets.length !== assets.length ? '&assetIds='+filteredAssets.map(asset=>asset.id).join(',') : '');
       const didOpen = openCanonicalReportUrl(url);
 
       if (!didOpen) {
@@ -15536,7 +15420,6 @@ export default function AssetRegisterClient({
                 tooltip={desktopAccess ? "Get a quick overview of your permitted assets." : undefined}
                 aria-haspopup="dialog"
                 aria-expanded={isSummaryModalOpen || reportRequest?.mode === 'summary'}
-                aria-controls="asset-register-summary-dialog"
               />
 
               <div className={styles.assetFilterWrap} ref={assetFilterWrapRef}>
@@ -17422,166 +17305,21 @@ export default function AssetRegisterClient({
         </div>
       ) : null}
 
-      {isSummaryModalOpen ? (summaryAssetOpen || pricingPreview ? null : (
-        <div className={`${styles.modalOverlay} ${styles.summaryModalOverlay} ${styles.assetEntryOverlay}`} data-website-overlay>
-          <div className={styles.modalBackdrop} data-website-overlay onClick={closeSummaryModal} />
-
-          <div
-            ref={summaryDialogRef}
-            id="asset-register-summary-dialog"
-            className={`${styles.modalCard} ${styles.summaryModal} ${styles.assetEntryModal} ${styles.registerSummaryAccountModal} ${accountStyles.modalTheme}`}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="asset-register-summary-title"
-            onKeyDown={handleSummaryDialogKeyDown}
-          >
-            <div className={`${styles.modalHeader} ${styles.summaryModalHeader}`}>
-              <div className={styles.modalHeaderText}>
-                <h3 id="asset-register-summary-title">Register summary</h3>
-                <p>
-                  {filteredAssets.length === assets.length ? assetCountLabel(filteredAssets.length) : filteredAssets.length + ' of ' + assets.length + ' assets · Filters applied'}
-                  {disposedMode && receiptRows.length > 0 && ' · Transfer receipts excluded'}
-                </p>
-              </div>
-
-              <div className={styles.summaryHeaderActions}>
-                <button
-                  type="button"
-                  className={`${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`}
-                  onClick={closeSummaryModal}
-                  aria-label="Close register summary"
-                  data-modal-close="true"
-                >
-                  ×
-                </button>
-              </div>
-            </div>
-
-            <div className={styles.summaryModalBody}>
-              <div className={styles.summarySectionTabs} role="tablist" aria-label="Register summary sections">
-                {registerSummarySections.map((section, index) => {
-                  const isActive = index === activeSummarySectionIndex;
-
-                  return (
-                    <button
-                      key={section.id}
-                      ref={(element) => {
-                        summaryTabRefs.current[index] = element;
-                      }}
-                      id={`summary-tab-${section.id}`}
-                      type="button"
-                      className={`${styles.summarySectionTab} ${isActive ? styles.summarySectionTabActive : ''}`}
-                      role="tab"
-                      aria-selected={isActive}
-                      aria-controls="asset-register-summary-panel"
-                      tabIndex={isActive ? 0 : -1}
-                      onClick={() => selectSummarySection(index)}
-                      onKeyDown={(event) => handleSummaryTabKeyDown(event, index)}
-                    >
-                      {section.tabLabel}
-                    </button>
-                  );
-                })}
-              </div>
-
-              <section
-                id="asset-register-summary-panel"
-                className={styles.summaryPanel}
-                role="tabpanel"
-                aria-labelledby={`summary-tab-${activeRegisterSummarySection.id}`}
-              >
-                {activeSummaryMetric ? (
-                  <div className={overviewStyles.assets}>
-                    <div className={overviewStyles.listHead}>
-                      <button type="button" ref={summaryBackRef} onClick={() => {
-                        const rowIndex = activeRegisterSummarySection.rows.findIndex(row => row.metric.label === summaryMetric);
-                        setSummaryMetric('');
-                        summaryAssetFocus.current = '';
-                        window.requestAnimationFrame(() => {
-                          const previous = summaryDialogRef.current?.querySelectorAll<HTMLTableRowElement>('tbody tr')[rowIndex]?.querySelector('button');
-                          (previous ?? summaryTabRefs.current[activeSummarySectionIndex])?.focus();
-                        });
-                      }}>‹ Back</button>
-                      <h4>{activeSummaryMetric.label} · {activeSummaryMetric.assets.length}</h4>
-                    </div>
-                    {activeSummaryMetric.assets.length === 0 && <p role="status">No remaining assets for this metric.</p>}
-                    {activeSummaryMetric.assets.map(asset => {
-                      const identity = [asset.serialNumber, readLicenseRegistrationNumber(asset)].filter(Boolean).join(' · ') || asset.publicAssetCode;
-                      const content = <span><strong>{asset.title}</strong>{identity && <small>{identity}</small>}</span>;
-                      return disposedMode || !canUseOwnerOnlyAssetActions ? <div key={asset.id} className={overviewStyles.asset}>{content}</div> :
-                        <button key={asset.id} type="button" className={overviewStyles.asset}
-                          data-summary-asset={asset.id}
-                          onClick={() => openOverviewItem(asset.id, activeSummaryMetric)}>
-                          {content}<span aria-hidden="true">›</span>
-                        </button>;
-                    })}
-                  </div>
-                ) : <>
-                <div className={styles.summarySectionHeader}>
-                  <div>
-                    <h4>{activeRegisterSummarySection.title}</h4>
-                    <p>{activeRegisterSummarySection.description}</p>
-                  </div>
-                  <small>
-                    {activeRegisterSummarySection.rows.length}{' '}
-                    {activeRegisterSummarySection.rows.length === 1 ? 'metric' : 'metrics'}
-                  </small>
-                </div>
-
-                <div
-                  className={styles.summaryTableScroll}
-                  role="region"
-                  aria-label={`${activeRegisterSummarySection.title} data`}
-                  tabIndex={0}
-                >
-                  <table
-                    className={`${styles.summaryDataTable} ${activeRegisterSummarySection.hasValueColumn === false ? styles.summaryDataTableCountOnly : ''}`}
-                  >
-                    <thead>
-                      <tr>
-                        <th scope="col">Metric</th>
-                        <th scope="col">Count</th>
-                        {activeRegisterSummarySection.hasValueColumn === false ? null : <th scope="col">Value excl. VAT</th>}
-                        {activeRegisterSummarySection.hasValueColumn === false ? null : <th scope="col">Value incl. VAT</th>}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {activeRegisterSummarySection.rows.map((row) => (
-                        <tr key={row.label} className={overviewStyles.metric}>
-                          <th scope="row">{row.label}</th>
-                          <td data-label="Count">
-                            {row.metric.assets.length ? <button type="button" className={overviewStyles.count}
-                              aria-label={row.metric.label + ' · Show ' + assetCountLabel(row.metric.assets.length)}
-                              onClick={() => setSummaryMetric(row.metric.label)}>{row.count}<span aria-hidden="true">›</span></button> : row.count}
-                          </td>
-                          {activeRegisterSummarySection.hasValueColumn === false ? null : (
-                            <td data-label="Excl. VAT">{row.valueExVat ?? ''}</td>
-                          )}
-                          {activeRegisterSummarySection.hasValueColumn === false ? null : (
-                            <td data-label="Incl. VAT">{row.valueInclVat ?? ''}</td>
-                          )}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-                </>}
-              </section>
-            </div>
-            <div className={styles.registerUtilityFooter}>
-              <button
-                type="button"
-                className={accountStyles.primaryButton}
-                onClick={handleDownloadRegisterSummary}
-                disabled={isLoading || isExporting || filteredAssets.length === 0}
-              >
-                <PdfIcon className={styles.buttonIcon} />
-                <span>Download PDF</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )) : null}
+      {ownerOverview && !summaryAssetOpen && !pricingPreview &&
+        <LeadActionDialog title={informationOnly?'Asset information':'Assets'} className={statusStyles.frame}
+          assetTitle={filteredAssets.length+(filteredAssets.length===1?' asset':' assets')} onClose={closeSummaryModal}
+          footer={<>
+            <button type="button" className={styles.secondaryButton} onClick={()=>{
+              setIsSummaryModalOpen(false);setReportRequest({mode:'summary'});
+            }}>Categories</button>
+            <button type="button" className={accountStyles.primaryButton}
+              onClick={handleDownloadRegisterSummary} disabled={isLoading || isExporting || !filteredAssets.length}>
+              <PdfIcon className={styles.buttonIcon}/> Download PDF
+            </button>
+          </>}>
+          <PartnerSummary {...ownerOverview} initialView={ownerList.current}
+            onJump={(item,view)=>{ownerList.current=view;openOwnerSummaryAsset(item,'Owner');}}/>
+        </LeadActionDialog>}
 
       {summaryRecord && !resolveIssue && <OwnerSummaryRecord entry={summaryRecord}
         onClose={()=>setSummaryRecord(null)}
@@ -17589,13 +17327,14 @@ export default function AssetRegisterClient({
         maintenanceHref={summaryRecordAsset ? buildOwnerAssetPageHref('/maintenance',summaryRecordAsset.id) : undefined}
         onResolve={issue=>summaryRecordAsset && setResolveIssue({...issue,assetId:summaryRecordAsset.id,title:summaryRecordAsset.title})}/>}
       {reportRequest && !summaryAssetOpen && (reportRequest.audience ? <RegisterAudienceReport mode={reportRequest.mode}
+        onBack={()=>{summaryViewRef.current=undefined;setReportRequest({mode:'summary'});}}
         audience={reportRequest.audience} registerIds={reportRegisterScope.map(register => register.id)}
         initialState={summaryViewRef.current} onStateChange={state=>{summaryViewRef.current=state;}}
         onJump={item=>openOwnerSummaryAsset(item,reportRequest.audience!)}
         yearEndRegisters={reportRegisterScope} onSaveYearEnd={canManageRegisterStructure ? saveReportYearEnd : undefined}
         filterDisposals={filterAccountingDisposals} ids={filteredAssets.map(asset=>asset.id)}
         onClose={()=>{summaryViewRef.current=undefined;setReportRequest(null);}}/> :
-        <AudiencePicker mode={reportRequest.mode} onClose={()=>setReportRequest(null)} onSelect={audience=>{
+        <AudiencePicker mode={reportRequest.mode} onInformation={()=>{setReportRequest(null);openSummaryModal(true);}} onClose={()=>setReportRequest(null)} onSelect={audience=>{
           if (reportRequest.mode === 'download') {
             setReportRequest(null);
             openExportModal(audience);

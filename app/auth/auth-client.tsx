@@ -6,6 +6,7 @@ import { adminAiReturnTo } from '../../lib/ai-connection/navigation';
 import { sharedEnquiryReturnTo } from '../../lib/external-share-permissions';
 
 import { money, type BillingPlan } from "../../lib/billing-shared";
+import InstallAtAsset from '../../components/InstallAtAsset';
 import DropdownOverlay from '../../components/DropdownOverlay';
 import Link from "next/link";
 import {
@@ -1670,6 +1671,16 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
                 >
                   {isSubmitting ? "Logging in..." : copy.action}
                 </button>
+                <InstallAtAsset
+                  label="Download the atASSET app"
+                  buttonClassName={styles.installButton}
+                  icon={
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                      strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M12 3v12m-5-5 5 5 5-5M3 15v5a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1v-5" />
+                    </svg>
+                  }
+                />
               </form>
             ) : null}
 

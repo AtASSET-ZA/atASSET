@@ -772,6 +772,32 @@
     opacity 180ms ease;
 }
 
+.installButton {
+  width: 100%;
+  min-height: 3.4rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .65rem;
+  padding: .6rem 1rem;
+  border: 1px solid #91caae;
+  border-radius: .92rem;
+  background: #ebfaf1;
+  color: #103f32;
+  font-size: .96rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+.installButton:hover:not(:disabled) { background: #ddf5e7; }
+.installButton:disabled { cursor: wait; opacity: .72; }
+.installButton + p { margin: .65rem 0 0; line-height: 1.45; text-align: center; }
+:global(html[data-app-theme='dark']) .installButton {
+  background: #1c4035;
+  color: #edfff5;
+  border-color: #50836e;
+}
+:global(html[data-app-theme='dark']) .installButton:hover:not(:disabled) { background: #285445; }
+
 .primaryButton:hover:not(:disabled) {
   transform: translateY(-1px);
   box-shadow: 0 22px 38px rgba(17, 63, 50, 0.2);
@@ -807,6 +833,7 @@
 }
 
 .homeLink:focus-visible,
+.installButton:focus-visible,
 .modeButton:focus-visible,
 .input:focus-visible,
 .select:focus-visible,

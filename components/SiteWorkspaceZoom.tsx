@@ -20,7 +20,7 @@ import styles from './SiteWorkspaceZoom.module.css';
 import { WebsiteCanvasContext } from './WebsitePortal';
 import { AppViewportBackground } from './AppPatternBackground';
 import PhoneInstallInvite from './PhoneInstallInvite';
-import { hasShown, isInstallPage, markShown } from '../lib/phone-prompts';
+import { hasShown, isInstallPage, markShown, noteGuideEnded } from '../lib/phone-prompts';
 
 const FIT_BUTTON_RATIO = 1.25;
 
@@ -340,11 +340,14 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
 
   useEffect(() => {
     if (!showPinchGuide) return;
-    if (editorOpen) {
+    const hide = () => {
+      noteGuideEnded();
       setShowPinchGuide(false);
+    };
+    if (editorOpen) {
+      hide();
       return;
     }
-    const hide = () => setShowPinchGuide(false);
     const timer = window.setTimeout(hide, 4800);
     window.addEventListener('pointerdown', hide, true);
     window.addEventListener('touchstart', hide, { capture: true, passive: true });
@@ -650,8 +653,7 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
     {showActions && createPortal(
       <div ref={actionsRef} className={styles.phoneActions} data-phone-actions
         style={actionHost ? { zoom: 1 / scale } : undefined}>
-        {!editorOpen && !actionHost && !zoomHint && rotationState === 'idle' && preference.mode === 'auto'
-          && isInstallPage(pathname) && <PhoneInstallInvite />}
+        {!editorOpen && !actionHost && isInstallPage(pathname) && <PhoneInstallInvite />}
         {rotationState === 'idle' && zoomHint && <span role="status" className={styles.turnHint}>{zoomHint}</span>}
         {rotationState !== 'idle' && <span role="status" className={styles.turnHint}>
           {rotationState === 'turning' ? 'Rotating…' : rotationState === 'manual'

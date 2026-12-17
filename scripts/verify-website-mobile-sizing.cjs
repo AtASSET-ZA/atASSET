@@ -877,13 +877,9 @@ fs.mkdirSync(output, { recursive: true });
     await expectNoEntry();
     console.log('PASS use phone rotation releases fullscreen and follows physical turns');
     console.log('PASS compact shortcut works in both directions inside a native dialog and preserves its input');
-    // Start successive phone sessions without advancing the date. Simulate only
-    // browser installation and the initial delay, retaining the real idle timer.
+    // Exercise real guide and invitation timers. Only the browser install events are simulated.
     const inviteCard = '[data-phone-install]';
     await page.evaluate(()=>{
-      const now = Date.now;
-      window.elapsed = 0;
-      Date.now = () => now() + window.elapsed;
       window.installClicks = 0;
       window.prepareInstall = (outcome='accepted') => {
         const action = new Event('beforeinstallprompt', {cancelable:true});
@@ -896,20 +892,13 @@ fs.mkdirSync(output, { recursive: true });
       localStorage.setItem('aim4price.website-landscape-entry.v1',String(Date.now()));
       window.prepareInstall('dismissed');
     });
-    const idle = async () => {
-      await waitPaint();
-      await page.evaluate(()=>{window.elapsed+=13000;});
-      await page.keyboard.press('Shift');
-    };
     const noInvite = async () => {
-      await idle();
-      await new Promise(resolve=>setTimeout(resolve,3300));
+      await new Promise(resolve=>setTimeout(resolve,5300));
       assert.equal(await page.$(inviteCard),null);
     };
     const expectInvite = async () => {
       assert.equal(await page.$(inviteCard),null,'No invitation on arrival');
-      await idle();
-      await page.waitForSelector(inviteCard,{timeout:6000});
+      await page.waitForSelector(inviteCard,{timeout:7000});
     };
     const newSession = async portrait => {
       await newVisit();
@@ -935,9 +924,22 @@ fs.mkdirSync(output, { recursive: true });
     });
     await noInvite();
     await page.$eval('dialog[open]',el=>{el.close();el.remove()});
-    await waitPaint();
-    await expectInvite();
+    await page.waitForSelector(inviteCard,{timeout:2000});
     assert.equal(await page.evaluate(()=>window.installClicks),0);
+    await page.touchscreen.tap(25,160);
+    await page.keyboard.press('Escape');
+    await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+    await new Promise(resolve=>setTimeout(resolve,15500));
+    assert.ok(await page.$(inviteCard),'No timeout, outside click, visibility or Escape dismissal');
+    await page.evaluate(()=>{
+      const modal=document.createElement('dialog');
+      document.body.append(modal);
+      modal.showModal();
+    });
+    await page.waitForSelector(inviteCard,{hidden:true,timeout:2000});
+    await page.$eval('dialog[open]',el=>{el.close();el.remove()});
+    await page.waitForSelector(inviteCard,{timeout:2000});
+    console.log('PASS unanswered invitation survives outside interaction, old timeout and dialog interruption');
     await capturePhone('app-invite-landscape.png');
     await tapVisible(inviteCard+' button:first-child');
     await page.waitForSelector(inviteCard,{hidden:true,timeout:2000});
@@ -946,8 +948,15 @@ fs.mkdirSync(output, { recursive: true });
     await expectNoEntry();
     await noInvite();
     console.log('PASS session prompts stay separate, wait for editors and respect Not now through reload');
-    await newSession(false);
+    await newVisit();
+    await page.waitForSelector(guide);
+    await page.waitForSelector(guide,{hidden:true,timeout:7000});
+    const ended = await page.evaluate(()=>performance.now());
+    await page.keyboard.press('Shift');
     await expectInvite();
+    const elapsed = await page.evaluate(()=>performance.now()) - ended;
+    assert.ok(elapsed >= 4600 && elapsed < 6800,'Five seconds after guide completion, got '+elapsed);
+    console.log('PASS invitation follows the finished zoom guide by five seconds');
     await tapVisible(inviteCard+' button:last-child');
     await page.waitForSelector(inviteCard,{hidden:true,timeout:2000});
     assert.equal(await page.evaluate(()=>window.installClicks),1);

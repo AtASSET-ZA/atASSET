@@ -40,7 +40,7 @@ export function AudiencePicker({ mode, onSelect, onClose }: {
 }
 
 export type SummaryState=SummaryView & {date:string};
-type Preview = Pick<AudienceReport,'summary'> & {targets?:Array<SummaryDestination|null>};
+type Preview = Pick<AudienceReport,'summary'> & {rows?:ReportRow[];targets?:Array<SummaryDestination|null>};
 type ReportProps={
   ids:string[];
   audience:Audience;
@@ -55,7 +55,7 @@ type ReportProps={
   sources?:Array<{token:string;ids:string[]}>;
   totalAssets?:number;
   scopePicker?:ReactNode;
-  onJump?:(item:{assetId:string;field?:string})=>void;
+  onJump?:(item:{assetId:string;field?:string;row?:ReportRow})=>void;
   initialState?:SummaryState;
   onStateChange?:(state:SummaryState)=>void;
 };
@@ -153,7 +153,8 @@ export default function RegisterAudienceReport({ids,audience,mode,onClose,token,
         initialView={date===initialState?.date ? initialState : undefined}
         onJump={onJump && ((destination,view)=>{
           onStateChange?.({...view,date});
-          onJump({assetId:destination.assetId,field:date===today() ? destination.field : undefined});
+          onJump({assetId:destination.assetId,field:date===today() ? destination.field : undefined,
+            ...(!shareToken && {row:report.rows?.[scopedIds.indexOf(destination.assetId)]})});
         })}/> : <table className={styles.summaryDataTable}><thead><tr><th>Metric</th><th>Result</th></tr></thead>
       <tbody>{report.summary.filter(row=>audience!=='Owner' || row.Section===visibleSection).map((row,index)=><tr key={index}><th>{row.Metric}</th><td>{row.Count}</td></tr>)}</tbody></table> : !error && <p role="status">Loading summary…</p>)}
   </LeadActionDialog>;

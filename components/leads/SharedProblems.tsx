@@ -10,6 +10,7 @@ export default function SharedProblems({
   endpoint,
   assetTitle,
   onClose,
+  initialList = false,
   notesOnly = false,
   detailsVisible = true,
   canWrite = true,
@@ -17,12 +18,13 @@ export default function SharedProblems({
   endpoint: string;
   assetTitle: string;
   onClose?: () => void;
+  initialList?: boolean;
   notesOnly?: boolean;
   detailsVisible?: boolean;
   canWrite?: boolean;
 }) {
   const [items, setItems] = useState<AssetIssueNoteStatus[]>([]),
-    [step, setStep] = useState<"choices" | "log" | "list">("choices"),
+    [step, setStep] = useState<"choices" | "log" | "list">(initialList ? "list" : "choices"),
     [problemView, setProblemView] = useState<"open" | "resolved">("open"),
     [note, setNote] = useState(""),
     [resolutionNote, setResolutionNote] = useState(""),

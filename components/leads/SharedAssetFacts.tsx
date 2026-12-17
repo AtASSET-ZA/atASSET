@@ -130,6 +130,9 @@ function DealerFacts({facts,owner,sender,serial,usage,condition,mapped,history}:
    </div>
    {last && <div className={styles.assetDetailRow}>{label('maintenance','Last service')}<strong>{last}</strong></div>}
    {next && <div className={styles.assetDetailRow}>{label(serviceIcon(next),'Next service')}<strong>{next}</strong></div>}
+   {facts['Maintenance records'] && <div className={styles.assetDetailRow} data-dealer-service-alert>
+     {label('maintenance','Service alerts')}<strong>{facts['Maintenance records']}</strong>
+   </div>}
    {history && <button type="button" className={cardLayout.openDocuments} onClick={e=>history(e.currentTarget)}>
      <AssetDetailIcon kind="maintenance"/>Service history ›
    </button>}

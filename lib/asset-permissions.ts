@@ -2,6 +2,13 @@ import type { Audience } from './register-paperwork';
 
 /** Stored on a link. Absence identifies a link using the original access model. */
 export type PermissionSelection = { view: string[]; update: string[] };
+// General links with a permission grid use Dealer permissions on the card.
+// Resolve the same audience for their report, without upgrading legacy links.
+export function sharedAssetAudience(details?:{audience?:Audience;permissionSelection?:PermissionSelection}|null) {
+  return details?.permissionSelection && (!details.audience || details.audience==='Owner')
+    ? 'Dealer' : details?.audience;
+}
+
 export type PermissionRow = { key: string; label: string; description: string; readOnly?: boolean };
 
 const category = (key:string, label:string, description:string, readOnly=false):PermissionRow =>

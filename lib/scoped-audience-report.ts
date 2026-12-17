@@ -38,7 +38,7 @@ const computed: Partial<Record<Audience,Record<string,string[]>>> = {
     values: ['Current value excl. VAT','Replacement value excl. VAT','Valuation extras',
       'Included in current value','Included in replacement value'],
     maintenance: ['Last completed service','Next service','Service reminder','Service status','Maintenance due',
-      'Maintenance records','Unresolved problems','Problem records'],
+      'Maintenance records','Overdue','Due now','Upcoming','Unresolved problems','Problem records'],
   },
 };
 

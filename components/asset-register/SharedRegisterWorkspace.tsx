@@ -8,7 +8,7 @@ import type {SharedRegisterGroup} from '../../lib/shared-register-groups';
 import AssetFilterDialog, { ActiveAssetFilters, replaceFilterGroup, type FilterGroup } from '../AssetFilterDialog';
 import RegisterAudienceReport, {type SummaryState} from '../RegisterAudienceReport';
 import {SummaryJumpContext,type SummaryJump} from './SummaryJump';
-import {summaryOptions,type SharedReportSource} from '../../lib/shared-summary-scope';
+import {isSharedSummaryAudience,summaryOptions,type SharedReportSource} from '../../lib/shared-summary-scope';
 import { createPortal } from '../WebsitePortal';
 import LeadActionDialog from '../leads/LeadActionDialog';
 import RegisterHeaderButton from './RegisterHeaderButton';
@@ -136,8 +136,7 @@ export default function SharedRegisterWorkspace({businessName, assets, messages 
       value === 'year='+asset.year || value === 'condition='+asset.condition);
   });
   if (sort !== 'shared') visible.sort((a,b) => (sort === 'az' ? 1 : -1) * a.title.localeCompare(b.title));
-  const direct=report?.audience==='Insurer' || report?.audience==='Financier' || report?.audience==='Accountant';
-  const choices=summaryOptions(report && direct ? [{...report,audience:report.audience as SharedReportSource['audience'],
+  const choices=summaryOptions(report && isSharedSummaryAudience(report.audience) ? [{...report,audience:report.audience,
     ids:assets.map(a=>a.id),label:businessName}] : reports,new Set(visible.map(a=>a.id)));
   const chosen=choices.find(option=>option.key===summaryToken) ?? choices.find(option=>option.ids.length) ?? choices[0];
   const scopePicker=choices.length>1 && <label className={ui.sourcePicker}>Shared links

@@ -48,31 +48,36 @@ function renewalWindow(expired: boolean, days: number | null) {
 }
 
 /** Project only the licence fields needed by both the summary dialog and its export. */
-export function licenceSummaryRows(rows: ReportRow[], date: string, selection?:PermissionSelection): ReportRow[] {
-  const showStatus=canView(selection,'licence');
-  const showRegistration=canView(selection,'registration');
+export function licenceSummaryRows(rows: ReportRow[], date: string, selection?:PermissionSelection,
+    scopes?:Array<PermissionSelection|undefined>): ReportRow[] {
+  // A withheld status must not inflate the Unknown or missing-expiry totals.
+  let statusCount=0;
   const today = reportDay(date);
   if (today === null) throw Error('Invalid licence reporting date.');
   const counts = new Map<string, number>();
   const assets: ReportRow[] = [];
   const renewals: ReportRow[] = [];
   for (const [index,row] of rows.entries()) {
-    const savedStatus = parseLicenceStatus(row.Status) ?? 'unknown';
-    const renewable = licenceCanRenew(savedStatus);
-    const expiry = renewable ? reportDay(row.Expiry) : null;
-    const days = expiry === null ? null : (expiry - today) / 86_400_000;
-    const expired = savedStatus === 'expired' || (days !== null && days < 0);
-    const status = expired ? licenceLabels.expired : licenceLabels[savedStatus];
-    counts.set(status, (counts.get(status) ?? 0) + 1);
+    const grant=scopes ? scopes[index] : selection;
+    const showRegistration=canView(grant,'registration');
+    const showStatus=canView(grant,'licence');
+    const savedStatus = (showStatus && parseLicenceStatus(row.Status)) || 'unknown';
     const identity = {Asset: row.Asset, ...(showRegistration ?
       {Registration: row.Registration ?? (savedStatus === 'unknown' ? missing : '—')} : {})};
     if (!showStatus) {
       assets.push(targetRow({Section:'Asset list',...identity},{index}));
       continue;
     }
+    statusCount++;
+    const renewable = licenceCanRenew(savedStatus);
+    const expiry = renewable ? reportDay(row.Expiry) : null;
+    const days = expiry === null ? null : (expiry - today) / 86_400_000;
+    const expired = savedStatus === 'expired' || (days !== null && days < 0);
+    const status = expired ? licenceLabels.expired : licenceLabels[savedStatus];
+    counts.set(status, (counts.get(status) ?? 0) + 1);
     const expiryLabel = renewable ? licenceDisplayDate(row.Expiry) : '—';
     assets.push(targetRow({Section:'Asset list', ...identity, 'Required licence type':row['Required licence type'] ?? row['Licence type'] ?? (renewable ? missing : '—'),
-      'Licence status':status, 'Expiry date':expiryLabel},{index}));
+      'Licence status':status, 'Expiry date':expiryLabel},{index,metric:status}));
     if (!renewable) continue;
     const window = renewalWindow(expired, days);
     if (window) {
@@ -84,7 +89,10 @@ export function licenceSummaryRows(rows: ReportRow[], date: string, selection?:P
   assets.sort(byName);
   renewals.sort((a,b) => String(a.SortDate).localeCompare(String(b.SortDate)) || byName(a,b));
   const overview: ReportRow[] = [{Section:'Overview', 'Licence status':'Total assets', Assets:rows.length}];
-  for (const label of showStatus ? Object.values(licenceLabels) : []) {
+  if (statusCount && statusCount<rows.length) {
+    overview.push({Section:'Overview','Licence status':'Status shared',Assets:statusCount});
+  }
+  for (const label of statusCount ? Object.values(licenceLabels) : []) {
     if (label===licenceLabels.deregistration_pending && !counts.has(label)) continue;
     overview.push({Section:'Overview', 'Licence status':label, Assets:counts.get(label) ?? 0});
   }
@@ -108,5 +116,7 @@ export function licenceHighlights(rows:ReportRow[]) {
   return [
     {label:'Expired', count:renewals.filter(row => row.Window === windows[0]).length},
     {label:'Due within 30 days', count:renewals.filter(row => row.Window === windows[1]).length},
+    {label:windows[2], count:renewals.filter(row => row.Window === windows[2]).length},
+    {label:windows[4], count:renewals.filter(row => row.Window === windows[4]).length},
   ];
 }

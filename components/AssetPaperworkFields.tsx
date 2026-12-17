@@ -109,6 +109,7 @@ export const PAPERWORK_LABELS: Record<PaperworkSection, string> = { accounting: 
 
 type Props = {
   initialDestination?: OwnerViewDestination;
+  onReturnToSummary?: () => void;
   shortcutField?: string;
   onExitToCard?: () => void;
   assetStatusDraft: AssetStatusDraft;
@@ -652,6 +653,7 @@ function PaperworkEditor(props: EditorProps) {
             value={Number(balloon)>0 ? balloon : ''} onChange={amount=>{setEnteringBalloon(true);changeBalloon(amount,null);}}/>}
         </div>;
         case 'agreementPayments': return payments && <AgreementPayments data={payments} edits={paymentEdits} showFirstDue={sharedSchedule}
+          focusSchedule={ownerEntry?.field==='agreementPayments' && Boolean(form?.onReturnToSummary)}
           change={patch=>setPaymentEdits(current=>({...current,...patch}))}/>;
         case 'monthlyEstimate': return payments && payments.balanceAccess!=='hidden' && estimate && <TermsSummary data={payments} estimate={estimate}
           issue={incompleteBalloon ? balloonHint : ''} balloon={Number(balloon)>0 ? balloonSummary(estimate.plan) : ''}
@@ -980,6 +982,12 @@ function PaperworkEditor(props: EditorProps) {
   },[ownerEntry,record.loaded,hasBoard]);
   const atOverview = hasBoard && !openTopic;
   function returnToOverview() {
+    // A direct follow-up returns to the refreshed list only once the editor
+    // has completed its normal validation, save or discard path.
+    if (ownerEntry && form?.onReturnToSummary && !ownerContext?.assetSavePending) {
+      form.onReturnToSummary();
+      return;
+    }
     setEntryField(undefined);
     setPaymentEdits({});
     setBalanceEdit(undefined);
@@ -1247,7 +1255,8 @@ function PaperworkEditor(props: EditorProps) {
       const key = entryField === 'sharedFacility' ? 'groupAssets'
         : entryField === 'financeCurrentOutstandingExVat' || entryField === 'balanceDate' ? 'monthlyEstimate' : entryField;
       const row = editor.current?.querySelector(`template[data-question="${key}"]`)?.nextElementSibling;
-      const control = row?.querySelector<HTMLElement>('input:enabled:not([type=hidden],[type=checkbox],[readonly]),textarea:enabled,select:enabled')
+      const paymentDate = key==='agreementPayments' ? row?.querySelector<HTMLElement>('[data-payment-date] input:enabled:not([type=hidden])') : undefined;
+      const control = paymentDate ?? row?.querySelector<HTMLElement>('input:enabled:not([type=hidden],[type=checkbox],[readonly]),textarea:enabled,select:enabled')
         ?? row?.querySelector<HTMLElement>('button:enabled,input[type=checkbox]:enabled');
       const target = key==='monthlyEstimate' ? row?.querySelector<HTMLElement>('[data-agreement-balance]')
         : control?.getClientRects().length ? control : undefined;
@@ -1300,12 +1309,15 @@ function PaperworkEditor(props: EditorProps) {
           if (sharedTerms) {await saveSharedPayment(version,{kind:'statement',statement});return;}
           const result=await record.saveRepaymentAction(version,{kind:'statement',statement});
           ownerContext?.onSaved(result.item,false,false,result);
+          if (!hasPendingEdits && (ownerEntry?.field==='financeCurrentOutstandingExVat' || ownerEntry?.field==='balanceDate')) {
+            form?.onReturnToSummary?.();
+          }
         }}/>}
       {financeUnavailable || (partner && !record.loaded) ? null : sectionEditor ? <button type="button" data-paperwork-save className={styles.primaryButton}
         disabled={(sectionBlocked && !securitySaveAvailable) || incompleteFacility || incompleteBalloon || bookSaveBlocked || confirmRenewal} onClick={saveSection}>
         {savingSection || isSavingAssetStatus ? 'Saving…' : confirmingBooks ? 'Confirm and save' : 'Save'}
       </button> : ownerContext && atOverview && !hasPendingEdits ? (
-        <button type="button" className={styles.primaryButton} disabled={busy} onClick={exitSection}>Back to paperwork</button>
+        <button type="button" className={styles.primaryButton} disabled={busy} onClick={form?.onReturnToSummary ? closeEditor : exitSection}>{form?.onReturnToSummary ? 'Back to summary' : 'Back to paperwork'}</button>
       ) : <button type="button" className={styles.primaryButton} disabled={sectionBlocked || incompleteFacility}
         onClick={()=>void navigate(finish)}>
         {loading ? 'Loading…' : ownerContext?.assetAutosaving || isSavingAssetStatus ? 'Saving…' : ownerContext && atOverview ? 'Save and return' : 'Done'}
@@ -1321,7 +1333,7 @@ function PaperworkEditor(props: EditorProps) {
         setDiscardDestination(null);
         discardDestination();
       }}/>}
-      {accountingBoard && chooseTreatment && <AccountingTreatmentDialog pulseOnOpen={shortcutField==='treatment'} onExitToCard={entryField ? exitToCard : undefined} answers={record.saved} busy={sectionBlocked} error={record.error}
+      {accountingBoard && chooseTreatment && <AccountingTreatmentDialog pulseOnOpen={shortcutField==='treatment' || Boolean(entryField)} onExitToCard={entryField ? exitToCard : undefined} answers={record.saved} busy={sectionBlocked} error={record.error}
         onClose={()=>{record.discardChange('treatment');record.discardChange('customTreatment');returnToOverview();}}
         onSave={(value,custom)=>{
           if (record.saved.treatment===value && (record.saved.customTreatment || '')===custom && !record.dirty) {

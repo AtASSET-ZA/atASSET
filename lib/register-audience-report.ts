@@ -1,4 +1,4 @@
-import {accountingSummaryStatus} from './accounting-summary';
+import {accountingAssetCounts,accountingSummaryStatus,depreciationMovement} from './accounting-summary';
 import {targetRow} from './summary-target';
 import {renewalDays,reportDay} from './paperwork-date';
 import {formatInsuranceExcess} from './insurance-excess';
@@ -46,6 +46,9 @@ export function audienceRow(asset:AssetRegisterItem,audience:Audience,answers:An
   if (audience === 'Licence renewal partner') return licenceReportRow(asset,answers,date);
   const row:Row = {Asset:asset.title,'Serial / VIN':display(asset.serialNumber)};
   if (audience==='Accountant' && date) {
+    if (answers.acquisitionAfterCutoff==='Yes') {
+      return {...row,'Acquisition date':missing,'Purchase figure':'Acquisition after reporting date'};
+    }
     // Keep the row aligned with the selected asset, even when the latest
     // paperwork or live purchase details describe a later acquisition.
     const acquired=answers.acquisitionDate ?? spec(asset,'financeBoughtWhen');
@@ -191,6 +194,7 @@ export function audienceRow(asset:AssetRegisterItem,audience:Audience,answers:An
 export function reviewReplacement(row:ReportRow) {
   return row.Status==='Insured' && Number.isFinite(Number(row['Individual sum insured excl. VAT'])) &&
     Number.isFinite(Number(row['Replacement value excl. VAT'])) &&
+    String(row['Individual sum insured excl. VAT'] ?? '').trim()!=='' && Number(row['Replacement value excl. VAT'])>0 &&
     !Object.entries(row).some(([key,value])=>key.startsWith('Cover terms · ') && /^(First loss|Specific limit)/.test(String(value))) && row['How is it listed?']==='Individually' && ['Excluding VAT','Including VAT','No VAT'].includes(String(row['Scheduled amount VAT basis'])) &&
         /^(replacement|replacement (cost|value))$/i.test(String(row['Valuation basis'])) &&
         row['Individual sum insured excl. VAT']!==missing && row['Replacement value excl. VAT']!==missing &&
@@ -199,14 +203,31 @@ export function reviewReplacement(row:ReportRow) {
 
 export function audienceSummary(audience:Audience,rows:Row[],date:string): Row[] {
   const metrics = new Map<string,number>([['Assets',rows.length]]);
+  if (audience==='Accountant') {
+    const split=accountingAssetCounts(rows,date);
+    if (split) {
+      metrics.set('Active at reporting date',split.active);
+      metrics.set('Disposed by reporting date',split.disposed);
+      if (split.future) metrics.set('After reporting date',split.future);
+    }
+  }
   const count = (key:string) => metrics.set(key,(metrics.get(key) ?? 0)+1);
-  const totals = new Map<string,number>();
-  const amount = (key:string,value:Cell) => {if (value !== missing && value !== '' && Number.isFinite(Number(value))) totals.set(key,(totals.get(key) ?? 0)+Number(value));};
+  // Each amount metric receives at most one value per asset. Only count
+  // actual figures in this projection, including a recorded zero.
+  const totals = new Map<string,{value:number;assets:number}>();
+  const amount = (key:string,value:Cell) => {
+    if (value==null || String(value).trim()==='' || !Number.isFinite(Number(value))) return;
+    const total=totals.get(key) ?? {value:0,assets:0};
+    total.value+=Number(value);
+    total.assets++;
+    totals.set(key,total);
+  };
   const end=new Date(date+'T00:00:00Z');end.setUTCMonth(end.getUTCMonth()+1);
   const horizon=end.toISOString().slice(0,10);
   const near=(value:Cell)=>typeof value==='string' && value>=date && value<=horizon;
   const yearStart=date.slice(0,4)+'-01-01';
   const followups:Row[]=[];
+  let renewalWithin30=0,assetsWithClaims=0,belowReplacement=0;
   for (const [index,row] of rows.entries()) {
     const follow=(row:Row,reason:string,when:Cell,field?:string,metric?:string)=>followups.push(targetRow({
       Metric:String(row.Asset)+' · '+reason,Count:when,...(audience==='Insurer' || audience==='Accountant' ? {Asset:row.Asset,Action:reason,Date:when} : {})
@@ -216,7 +237,10 @@ export function audienceSummary(audience:Audience,rows:Row[],date:string): Row[]
       if (Object.hasOwn(row,'Outstanding claims')) {
         const claims=Number(row['Outstanding claims']);
         metrics.set('Claims requiring attention',(metrics.get('Claims requiring attention') ?? 0)+claims);
-        if (claims>0) follow(row,'Review claims','—','Claims history','Claims requiring attention');
+        if (claims>0) {
+          assetsWithClaims++;
+          follow(row,'Review claims','—','Claims history','Claims requiring attention');
+        }
       }
       if (row.Status==='Unknown') follow(row,'Confirm insurance status','—','Status','Unknown');
       if (row.Status !== 'Insured' && !Object.hasOwn(row,'Individual sum insured excl. VAT')) continue;
@@ -224,12 +248,14 @@ export function audienceSummary(audience:Audience,rows:Row[],date:string): Row[]
       if (listing && listing!==missing) count('Listing · '+listing);
       amount('Individual sums insured excl. VAT',row['Individual sum insured excl. VAT']);
       if (reviewReplacement(row)) {
+        if (Number(row['Individual sum insured excl. VAT'])<Number(row['Replacement value excl. VAT'])) belowReplacement++;
         const metric='Scheduled amount differs from replacement value';
         count(metric);follow(row,'Review scheduled amount',row.Renewal,'Sum insured as recorded',metric);
       }
       const days=renewalDays(row.Renewal,date);
       if (days!==null) {
         const metric=days<0 ? 'Renewals to confirm' : 'Upcoming renewals';
+        if (days>=0 && days<=30) renewalWithin30++;
         count(metric);follow(row,days<0 ? 'Confirm renewed policy' : 'Policy renewal',row.Renewal,'Renewal',metric);
       }
       const check=(field:string,metric:string,action:string)=>{
@@ -280,18 +306,30 @@ export function audienceSummary(audience:Audience,rows:Row[],date:string): Row[]
       // to net book value and accumulated depreciation at the report date.
       if (reportDay(acquired)!==null) {
         total('Acquisition cost excl. VAT',row['Acquisition cost excl. VAT']);
-        if (String(acquired)>=periodStart) review('Additions year to date','Review addition','Acquisition date',acquired);
+        if (String(acquired)>=periodStart) {
+          review('Additions year to date','Review addition','Acquisition date',acquired);
+          amount('Addition costs YTD excl. VAT',row['Acquisition cost excl. VAT']);
+        }
       } else if (row['Acquisition cost excl. VAT']!=='' && Number.isFinite(Number(row['Acquisition cost excl. VAT']))) {
         review('Acquisition date missing','Confirm acquisition date','Acquisition date');
       }
       if (book.label==='Disposed') {
         if (reportDay(disposed)===null) review('Disposal date missing','Confirm disposal date','Disposal date');
-        else if (String(disposed)>=periodStart) review('Disposals year to date','Review disposal','Disposal date',disposed);
+        else if (String(disposed)>=periodStart) {
+          review('Disposals year to date','Review disposal','Disposal date',disposed);
+          amount('Disposal proceeds YTD · '+bookVatLabel(row['Disposal proceeds VAT basis']),row['Disposal proceeds']);
+        }
         continue;
       }
       if (book.label==='Earlier' || book.label==='Confirmed') {
         total('Net book value · '+book.basis,book.carrying!);
-        if (book.accumulated!=null) total('Accumulated depreciation · '+book.accumulatedBasis,book.accumulated);
+        amount(book.label+' net book value · '+book.basis,book.carrying!);
+        if (book.accumulated!=null) {
+          total('Accumulated depreciation · '+book.accumulatedBasis,book.accumulated);
+          amount(book.label+' accumulated depreciation · '+book.accumulatedBasis,book.accumulated);
+          const movement=book.label==='Confirmed' ? depreciationMovement(row) : undefined;
+          if (movement!=null) amount('Change in accumulated depreciation YTD · '+book.accumulatedBasis,movement);
+        }
         if (book.label==='Confirmed') count('Confirmed book values');
         else review('Earlier book values','Review earlier book value','Carrying amount',book.day);
       } else if (book.label==='Estimated') {
@@ -321,7 +359,23 @@ export function audienceSummary(audience:Audience,rows:Row[],date:string): Row[]
       }
     }
   }
-  const result:Row[]=[...Array.from(metrics,([Metric,Count]) => ({Metric,Count})),...Array.from(totals,([Metric,total])=>({Metric,Count:'R '+total.toLocaleString('en-ZA',{maximumFractionDigits:2})})),...followups];
+  const amounts:Row[]=[];
+  for (const [Metric,total] of totals) {
+    // No extra breakdown is needed when every book figure is current.
+    if (audience==='Accountant' && !metrics.has('Earlier book values') &&
+        /^(Confirmed net book value|Confirmed accumulated depreciation) · /.test(Metric)) continue;
+    const line:Row={Metric,Count:'R '+total.value.toLocaleString('en-ZA',{maximumFractionDigits:2})};
+    if (total.assets<rows.length) line.Coverage=total.assets+' of '+rows.length+' assets included';
+    amounts.push(line);
+  }
+  const result:Row[]=[...Array.from(metrics,([Metric,Count]) => ({Metric,Count})),...amounts,...followups];
+  if (audience==='Insurer') for (const row of result) {
+    if (row.Metric==='Upcoming renewals') row.Coverage=renewalWithin30+' within 30 days · '+(Number(row.Count)-renewalWithin30)+' in 31–60 days';
+    if (row.Metric==='Claims requiring attention' && assetsWithClaims)
+      row.Coverage='Across '+assetsWithClaims+(assetsWithClaims===1 ? ' asset' : ' assets');
+    if (row.Metric==='Scheduled amount differs from replacement value')
+      row.Coverage=belowReplacement+' below · '+(Number(row.Count)-belowReplacement)+' above';
+  }
   if(audience==='Owner') {
     for(const row of result){
       const key=String(row.Metric);

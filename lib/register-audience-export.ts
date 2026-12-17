@@ -53,13 +53,15 @@ async function partnerSummaryHtml(report:AudienceReport, presentation:NonNullabl
     .assetReportOverview {display:flex;border:1px solid;margin:14px 0;break-inside:avoid}
     .assetReportIdentity {flex:1;min-width:0;padding:14px}
     .assetReportTitle {font-size:16pt;margin:4px 0 0}
-    .assetReportValuationCard {display:flex;align-items:center;gap:20px;padding:10px 16px}
+    .assetReportValuationCard {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 16px;align-items:start;padding:10px 16px;max-width:62%}
+    .assetReportValuationCard > div:only-child {grid-column:1 / -1}
     .assetReportValuationCard span,.assetReportKicker {font-size:8pt}
     .assetReportValuationCard strong {display:block;font-size:17pt}
     h2,h3 {break-after:avoid;margin:13px 0 5px} h2 {font-size:13pt} h3 {font-size:10pt}
     table {width:100%;table-layout:fixed;border-collapse:collapse;font-size:9pt}
     th,td {text-align:left;padding:5px 7px;border:1px solid;vertical-align:top;overflow-wrap:anywhere}
     td .detail {display:block;margin-top:3px;line-height:1.35;font-size:8.5pt;text-wrap:balance}
+    tr {break-inside:avoid}
     th {text-wrap:balance}
     section:first-of-type td:last-child, section:first-of-type th:last-child {text-align:right}
     section:not(:first-of-type) th:first-child {width:28%}

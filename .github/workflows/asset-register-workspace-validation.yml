@@ -38,6 +38,13 @@ jobs:
       - run: npm ci
       - name: Verify audience-scoped sharing and dated paperwork
         run: node --test tests/disposed-register.test.cjs tests/register-audience-sharing.test.cjs tests/register-finance-facility.test.cjs tests/insurance-accounting-paperwork.test.cjs tests/asset-usual-location.test.cjs
+      - name: Check register summaries, reporting dates and permission boundaries
+        run: >-
+          node --test --test-concurrency=2
+          tests/asset-register-summary-modal.test.mjs tests/asset-register-summary-export.test.mjs
+          tests/owner-summary-navigation.test.mjs tests/register-overview.test.cjs
+          tests/accounting-report-history.test.cjs tests/combined-licence-dealer-summaries.test.cjs
+          tests/dealer-summary-permissions.test.cjs
       - name: Verify paperwork amounts, coverage, claims, statement dates and licence renewals
         run: >-
           node --test --test-concurrency=2

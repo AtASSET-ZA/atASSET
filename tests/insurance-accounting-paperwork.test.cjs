@@ -577,6 +577,7 @@ test('linked insurance edits follow the selected schedule, preserve asset detail
   const groupTerm={cover:'Theft',scope:'Group',basis:'First loss',limit:'200000',wording:'Hilux condition',excess:'R 750'};
   try {
     await db.exec("CREATE TABLE asset_register_items(id uuid PRIMARY KEY,user_id text,lifecycle_state text,live jsonb); CREATE TABLE asset_share_links(token text PRIMARY KEY)");
+    await db.exec(require('node:fs').readFileSync('database/migrations/191-insurance-claims.sql','utf8'));
     for (const name of ['170-register-paperwork','177-insurance-group-limit-history','179-insurance-schedule-members','188-insurance-policy-premiums'])
       await db.exec(require('node:fs').readFileSync('database/migrations/'+name+'.sql','utf8'));
     for (const id of ids) await db.query("INSERT INTO asset_register_items VALUES ($1,'owner','active',$2)",[id,{insuranceStatus:'Insured'}]);
@@ -607,7 +608,14 @@ test('linked insurance edits follow the selected schedule, preserve asset detail
       './register-share-documents':{eligibleShareDocuments:async()=>[]},
     });
     const date=new Date().toLocaleDateString('en-CA',{timeZone:'Africa/Johannesburg'});
+    const claims=['Draft','Submitted','Under assessment','Settled'].map(status=>({status,date,notes:'Private incident detail'}));
+    await db.query("INSERT INTO asset_claim_history(owner_id,asset_id,claims) VALUES ('owner',$1,$2)",[tractor,JSON.stringify(claims)]);
     const report=await reports.buildAudienceReport('owner',[hilux,tractor],'Insurer',date);
+    assert.equal(report.summary.find(s=>s.Metric==='Claims requiring attention').Result,2);
+    assert.equal(report.summary.find(s=>s.Metric==='Claims requiring attention').Coverage,'Across 1 asset');
+    assert.equal(report.summary.filter(s=>s.Action==='Review claims').length,1);
+    assert.equal(report.summary.find(s=>s.Section==='Asset list' && s.Asset===tractor)['Outstanding claims'],2);
+    assert.doesNotMatch(JSON.stringify(report),/Private incident detail/);
     assert.deepEqual(report.rows.map(row=>row['Shared group premium']),['650',undefined]);
     assert.equal(report.rows[1]['Premium for this asset'],'210.50');
     const cards=await reports.buildAudienceReport('owner',[hilux,tractor],'Insurer',date,{includeGroupFigures:true,includeCardDetails:true,token:'test'});
@@ -647,6 +655,12 @@ test('linked insurance edits follow the selected schedule, preserve asset detail
     }
     const reportIds=[hilux,tractor,van];
     const policyReport=await reports.buildAudienceReport('owner',reportIds,'Insurer',date);
+    const premiums=label=>policyReport.summary.find(s=>s.Metric===label+' premiums · monthly equivalent');
+    const cents=money=>Number(money.replace(/\D/g,''));
+    assert.equal(cents(premiums('Policy').Result),300075);
+    assert.equal(cents(premiums('Group').Result),65000);
+    assert.equal(cents(premiums('Asset').Result),36050);
+    assert.match(premiums('Policy').Coverage.replace(/\s/g,''),/36009[.,]00peryear/);
     const totals=policyReport.summary.filter(row=>row.Metric?.startsWith('Whole policy premium'));
     assert.equal(totals.length,1);
     assert.match(totals[0].Result.replace(/\s/g,''),/3000[.,]75monthly/);

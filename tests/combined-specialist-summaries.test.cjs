@@ -73,6 +73,45 @@ test('shared facilities count once across independent balance and agreement scop
   assert.doesNotMatch(JSON.stringify(result),/facility-id/);
 });
 
+test('insurer totals show partial cover, deduplicate policy costs and keep references scoped',()=>{
+  const {premiumMetric}=load('lib/insurance-summary.ts');
+  const extra=[['premium:private-key',premiumMetric('policy','Farm','12000','Annual',false)]];
+  const a=part('Insurer','a',['policy','insured','identity','premiums'],{Status:'Insured',Renewal:'2027-01-30',
+    Registration:'REG-1','Individual sum insured excl. VAT':100000,'Sum insured as recorded':100000,
+    'How is it listed?':'Individually','Scheduled amount VAT basis':'Excluding VAT','Valuation basis':'Replacement',
+    'Replacement value excl. VAT':125000},extra);
+  const b=part('Insurer','b',['policy','premiums'],{Status:'Insured',Renewal:'2027-01-31'},extra);
+  const {summary}=combineAudienceReports([a,b]);
+  const metric=label=>summary.find(row=>row.Metric===label);
+  assert.equal(metric('Individual sums insured excl. VAT').Coverage,'1 of 2 assets included');
+  assert.equal(metric('Upcoming renewals').Coverage,'1 within 30 days · 1 in 31–60 days');
+  assert.equal(metric('Scheduled amount differs from replacement value').Coverage,'1 below · 0 above');
+  assert.equal(money(summary,'Policy premiums · monthly equivalent'),1000);
+  assert.doesNotMatch(JSON.stringify(summary),/private-key/);
+  assert.deepEqual(summary.filter(r=>r.Action==='Policy renewal').map(r=>r.Reference),['REG-1',undefined]);
+});
+
+test('finance totals distinguish stale money and only prompt for visible unknown statuses',()=>{
+  const {partnerSummary}=load('lib/partner-summary.ts');
+  const loan=part('Financier','a',['balance','agreement'],{Status:'Financed','Outstanding balance excl. VAT':12500,
+    'Balance as at':'2026-01-01','Next payment due':'2027-01-01'});
+  const hidden=part('Financier','b',['agreement'],{Status:'Financed'});
+  const undecided=part('Financier','c',['agreement','identity'],{Status:'Unknown','Serial / VIN':'ASSET-3'});
+  const privateStatus=part('Financier','d',['identity'],{});
+  const {summary}=combineAudienceReports([loan,hidden,undecided,privateStatus]);
+  const total=summary.find(r=>r.Metric==='Total recorded debt excl. VAT');
+  assert.match(total.Coverage,/1 of 4 assets included/);
+  assert.match(total.Coverage.replace(/\s/g,''),/12500[.,]00earlierorundated/);
+  assert.equal(summary.find(r=>r.Metric==='Unknown').Result,1);
+  const highlights=partnerSummary('Financier',summary).highlights;
+  assert.equal(highlights.find(h=>h.label==='Payments in 30 days').count,1);
+  assert.equal(highlights.find(h=>h.label==='Check balances').count,1);
+  const reviews=summary.filter(r=>r.Action==='Confirm finance status');
+  assert.equal(reviews.length,1);
+  assert.equal(reviews[0].Reference,'ASSET-3');
+  assert.deepEqual(rowTarget(reviews[0]),{index:2,field:'Status',metric:'Unknown'});
+});
+
 test('combined accounting keeps each fiscal period and book basis, with no prompts for withheld books',()=>{
   const period=['period:private-id',{Metric:'Reporting period · Farm',Count:'January – December'}];
   const row={'Book figure date':date,'Carrying amount':'15000','Carrying amount VAT basis':'Including VAT'};

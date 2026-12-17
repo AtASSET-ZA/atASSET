@@ -1,7 +1,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),ts=require('typescript'),load=require('./helpers/load-ts.cjs');
-const source=fs.readFileSync('app/api/asset-register/export/route.ts','utf8')+'\nexports.fixture={buildAssetRow,buildSourceAssetRow,buildPdfAssetLines,buildRegisterBasicExportSummary,buildWorkbookSheet,TABLE_HEADERS};';
+const source=fs.readFileSync('app/api/asset-register/export/route.ts','utf8')+'\nexports.fixture={buildAssetRow,buildSourceAssetRow,buildPdfAssetLines,buildRegisterBasicExportSummary,buildRegisterSummaryPdfSections,buildRegisterSummaryXlsxSections,buildWorkbookSheet,TABLE_HEADERS};';
 const exportsFixture={};
-new Function('require','exports',ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(name=>name==='node:async_hooks'?require(name):['asset-finance-status','asset-field-rules','general-asset-catalogue','licence-share-readiness','licence-report'].includes(name.split('/').pop())?load('lib/'+name.split('/').pop()+'.ts'):name.endsWith('asset-groups-shared')?load('lib/asset-groups-shared.ts'):new Proxy({},{get:()=>()=>undefined}),exportsFixture);
+new Function('require','exports',ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(name=>name==='node:async_hooks'?require(name):['register-overview','asset-finance-status','asset-field-rules','general-asset-catalogue','licence-share-readiness','licence-report'].includes(name.split('/').pop())?load('lib/'+name.split('/').pop()+'.ts'):name.endsWith('asset-groups-shared')?load('lib/asset-groups-shared.ts'):new Proxy({},{get:()=>()=>undefined}),exportsFixture);
 const f=exportsFixture.fixture;
 const asset={id:'a',title:'Test tractor',kind:'equipment',value:100000,yearModel:2020,condition:'good',hours:200,specsJson:{},photos:[],documents:[],selectedMethod:'aim4price'};
 test('PDF/HTML asset lines always show realistic selling price, with N/A for missing and review labels for stale',()=>{
@@ -33,4 +33,18 @@ test('printed asset cards put ideal value above the saved realistic selling pric
  const missing=report.fixtureRows([{asset:'Unassessed',value:'R 307 450',method:'atASSET'}]);
  assert.match(missing,/Realistic selling price<\/span>\s*<strong[^>]*>N\/A/);
  assert.match(missing,/<strong>R 307 450<\/strong>/);
+});
+
+test('PDF and workbook display the same recorded insured value, expiry, location and missing data', () => {
+ const insured = {...asset,isInsured:true,isLicensed:true,insuredValueExVat:85000,specsJson:{licenseRenewalDate:'2020-01-01'}};
+ const other = {...asset,id:'b',isInsured:true,isLicensed:true,lastKnownLat:-34,lastKnownLng:22};
+ const result=f.buildRegisterBasicExportSummary([insured,other]);
+ const pdf=f.buildRegisterSummaryPdfSections(result).flatMap(section=>section.rows);
+ const xlsx=f.buildRegisterSummaryXlsxSections(result).flatMap(section=>section.rows);
+ for(const [label, count] of [['Recorded insured value (1 of 2 included)',2],['Assets licensed',1],['Expired',1],['Location missing',1],['Insured amount missing',1]]) {
+   assert.equal(pdf.find(row=>row.label===label)?.count,String(count));
+   assert.equal(xlsx.find(row=>row[0].value===label)?.[1].value,count);
+ }
+ assert.match(pdf.find(row=>row.label.startsWith('Recorded insured value')).valueExVat,/R 85\s000/);
+ assert.equal(xlsx.find(row=>row[0].value.startsWith('Recorded insured value'))[2].value,85000);
 });

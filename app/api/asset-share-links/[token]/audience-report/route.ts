@@ -6,12 +6,13 @@ import {buildAudienceReport} from '../../../../../lib/register-audience-data';
 import {audienceExport} from '../../../../../lib/register-audience-export';
 import {isTrustedRequestOrigin} from '../../../../../lib/trusted-request-origin';
 import {combineAudienceReports,type ReportPart} from '../../../../../lib/combine-audience-reports';
+import {sharedAssetAudience} from '../../../../../lib/asset-permissions';
+import {isSharedSummaryAudience} from '../../../../../lib/shared-summary-scope';
 import {reportDay} from '../../../../../lib/paperwork-date';
 import {rowTarget} from '../../../../../lib/summary-target';
 import type {AudienceReport,ReportRow} from '../../../../../lib/register-audience-report';
 
 type Source = {token:string;ids:string[]};
-const combinedRoles=['Insurer','Financier','Accountant'];
 const denied=()=>new Response(null,{status:403});
 
 function validSources(token:string,sources:unknown,ids:unknown):sources is Source[] {
@@ -31,13 +32,13 @@ function validSources(token:string,sources:unknown,ids:unknown):sources is Sourc
 // invitation for each asset, including assets removed from an older link.
 async function authorisedSource(token:string,selected:string[]|undefined,download:boolean) {
   const lead=await readLeadPage(token);
-  const audience=lead?.details?.audience;
+  const audience=sharedAssetAudience(lead?.details);
   if (!lead || !audience) return new Response(null,{status:404});
   const {access,user,recipientProfile}=await externalLeadAccess(lead);
-  const specialist=combinedRoles.includes(audience) || audience==='Licence renewal partner';
+  const specialist=isSharedSummaryAudience(audience);
   if (specialist && unsharedBusinessDetails(recipientProfile,audience)) return denied();
   if (!['active','owner','read-only'].includes(access)) return denied();
-  if (download && (audience==='Financier' || !lead.details?.downloadReports)) return denied();
+  if (download && (audience==='Financier' || lead.details?.audience!==audience || !lead.details.downloadReports)) return denied();
   const available=[...new Set(lead.share.assets.flatMap(asset=>asset.assetId?[asset.assetId]:[]))];
   const wanted=new Set(selected ?? available);
   const ids=available.filter(id=>wanted.has(id));
@@ -59,7 +60,7 @@ export async function POST(request:NextRequest,{params}:{params:{token:string}})
   const first=await authorisedSource(params.token,combined ? requested[0].ids : body.ids,Boolean(body.format));
   if (first instanceof Response) return first;
   const {lead,audience}=first;
-  if (combined && (!combinedRoles.includes(audience) || !first.scope.actorId || body.audience!==audience)) return denied();
+  if (combined && (!first.specialist || !first.scope.actorId || body.audience!==audience)) return denied();
   const sources=[first];
   for (const item of requested.slice(1)) {
     const source=await authorisedSource(item.token,item.ids,Boolean(body.format));

@@ -1,4 +1,4 @@
-import type {SharedReportSource} from '../../lib/shared-summary-scope';
+import {isSharedSummaryAudience,type SharedReportSource} from '../../lib/shared-summary-scope';
 import {notFound} from 'next/navigation';
 import SharedEnquiryLanding from '../../components/SharedEnquiryLanding';
 import SharedEnquiryLive from '../../components/SharedEnquiryLive';
@@ -8,7 +8,7 @@ import {listAssetLeadsForUser} from '../../lib/partner-access';
 import {getAccountProfile} from '../../lib/account-profile';
 import {sharedRegisterGroups} from '../../lib/shared-register-groups';
 import {unsharedBusinessDetails} from '../../lib/register-paperwork';
-import {canView} from '../../lib/asset-permissions';
+import {canView,sharedAssetAudience} from '../../lib/asset-permissions';
 import AssetShareView, {prepareAssetShare, resolveAssetShare} from '../asset-share/[token]/AssetShareView';
 import LeadsClient from './leads-client';
 import SharedRegisterWorkspace from '../../components/asset-register/SharedRegisterWorkspace';
@@ -33,7 +33,7 @@ export default async function ReceivedRegisterView({viewer,owner,ids,presented}:
   const available = register.assets.filter(asset => !asset.unavailable);
   for(const asset of available)if(!asset.lead)linkIds.set(asset.source,[...(linkIds.get(asset.source)||[]),asset.id]);
   const reports:SharedReportSource[]=[];
-  const filters=new Map<string,{year?:string;search:string}>();
+  const filters=new Map<string,{year?:string;condition?:string;search:string}>();
   const licenceRegistrations = new Map<string,string>();
   const financeValues=new Map<string,number|null>();
   await Promise.all(Array.from(linkIds,async ([token,visibleIds])=>{
@@ -49,13 +49,21 @@ export default async function ReceivedRegisterView({viewer,owner,ids,presented}:
       }
     }
     const prepared = await prepareAssetShare({inline:true, embedded:true, params:{token}, visibleIds, resolved});
-    const audience=resolved?.lead.details?.audience;
+    const audience=sharedAssetAudience(resolved?.lead.details);
     if (prepared.content && resolved?.lead.ownerId===owner && resolved.viewer.user?.id===viewer.id &&
         ['active','read-only'].includes(resolved.viewer.access) &&
-        (audience==='Insurer' || audience==='Financier' || audience==='Accountant') &&
+        isSharedSummaryAudience(audience) &&
         !unsharedBusinessDetails(resolved.viewer.recipientProfile,audience)) {
-      const shared=resolved.lead.share.assets.filter(a=>a.assetId && visibleIds.includes(a.assetId));
-      if (shared.length) reports.push({audience,token,ids:shared.map(a=>a.assetId!),canDownload:resolved.lead.details?.downloadReports===true,
+      const selected=new Set(visibleIds);
+      const shared=resolved.lead.share.assets.filter(a=>a.assetId && selected.has(a.assetId));
+      if (audience==='Dealer') {
+        const viewUsage=canView(resolved.lead.details?.permissionSelection,'usage');
+        for (const asset of shared) filters.set(asset.assetId!,{
+          year:asset.yearModel?.toString(),condition:viewUsage ? asset.condition : undefined,
+          search:[asset.brandName,asset.modelName].join(' '),
+        });
+      }
+      if (shared.length) reports.push({audience,token,ids:shared.map(a=>a.assetId!),canDownload:resolved.lead.details?.audience===audience && resolved.lead.details.downloadReports===true,
         label:shared.map(a=>a.title).join(' · ')});
       prepared.filters?.forEach((value,id)=>filters.set(id,value));
     }
@@ -86,7 +94,7 @@ export default async function ReceivedRegisterView({viewer,owner,ids,presented}:
         meterBusinessCredits={profile.accountType==='business'} allowDealerCosts={profile.accountType!=='business'} dealerWorkspaceMode/>);
     }
   }
-  const rows=register.assets.filter(a=>a.unavailable || paperworkCards.has(a.id) || sources.has(a.source)).map(a=>({id:a.id,title:a.title,year:filters.get(a.id)?.year,search:[a.serial,licenceRegistrations.get(a.id),filters.get(a.id)?.search].filter(Boolean).join(' '),group:groups[a.id],finance:financeValues.has(a.id),value:financeValues.get(a.id),licenceExportToken:a.licenceExportToken,financeExportToken:a.financeExportToken,
+  const rows=register.assets.filter(a=>a.unavailable || paperworkCards.has(a.id) || sources.has(a.source)).map(a=>({id:a.id,title:a.title,year:filters.get(a.id)?.year,condition:filters.get(a.id)?.condition,search:[a.serial,licenceRegistrations.get(a.id),filters.get(a.id)?.search].filter(Boolean).join(' '),group:groups[a.id],finance:financeValues.has(a.id),value:financeValues.get(a.id),licenceExportToken:a.licenceExportToken,financeExportToken:a.financeExportToken,
     card:a.unavailable ? <SharedPaperworkCard id={a.id} title={a.title} unavailable={a.unavailable}/>
       : paperworkCards.get(a.id) ?? <ReceivedRegisterMember id={a.id}>{sources.get(a.source)}</ReceivedRegisterMember>}));
   return <SharedEnquiryLanding key={JSON.stringify([viewer.id,owner,presented,ids])} {...landing}>

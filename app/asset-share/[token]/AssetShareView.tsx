@@ -1,4 +1,4 @@
-import {canView} from '../../../lib/asset-permissions';
+import {canView,sharedAssetAudience} from '../../../lib/asset-permissions';
 import {savedDetail,sharedAssetFilterDetails} from '../../../lib/asset-display-details';
 import {unsharedBusinessDetails} from '../../../lib/register-paperwork';
 import SharedAudienceRegister from '../../../components/SharedAudienceRegister';
@@ -120,9 +120,9 @@ export async function prepareAssetShare({resolved, params, searchParams, inline 
     return result;
   }
   const dealerDetails:Record<string,Array<[string,string|number]>>={};
-  if(audience==='Dealer') {
+  if(sharedAssetAudience(details)==='Dealer') {
     const {dealerDetailLabels}=await import('../../../lib/dealer-asset-details');
-    const report=await buildAudienceReport(lead.ownerId,ids,audience,new Date().toLocaleDateString('en-CA',{timeZone:'Africa/Johannesburg'}),{...details,includeCardDetails:true,token:params.token,actorId:user?.id,sharedValues:visible});
+    const report=await buildAudienceReport(lead.ownerId,ids,'Dealer',new Date().toLocaleDateString('en-CA',{timeZone:'Africa/Johannesburg'}),{...details,includeCardDetails:true,token:params.token,actorId:user?.id,sharedValues:visible});
     report.rows.forEach((row,i)=>{
       const category=report.photoCategories?.[ids[i]];
       const facts=dealerDetailLabels.flatMap(key=>row[key]!=null && row[key]!=='' ? [[key,row[key]] as [string,string|number]] : []);

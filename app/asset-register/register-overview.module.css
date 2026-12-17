@@ -1,0 +1,86 @@
+.metric {
+  position: relative;
+}
+.metric:has(.count):hover > *,
+.metric:focus-within > * {
+  background: var(--app-surface-soft, #edf6f1) !important;
+}
+
+.count,
+.listHead > button {
+  color: var(--app-text, #154733);
+  background: var(--app-surface-soft, #eaf6ef);
+  border: 1px solid var(--app-line, #c4dfd2);
+  border-radius: .65rem;
+  font: inherit;
+  font-weight: 800;
+  line-height: 1.25;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .45rem;
+  min-width: 3.4rem;
+  min-height: 2rem;
+  padding: .32rem .7rem;
+  white-space: nowrap;
+}
+.count::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.count:focus-visible,
+.listHead > button:focus-visible,
+.asset:focus-visible {
+  outline: 3px solid #2c7256;
+  outline-offset: -3px;
+}
+.assets {
+  display: grid;
+  min-width: 0;
+  padding: .5rem .8rem;
+}
+.listHead,
+.asset {
+  display: flex;
+  align-items: center;
+  gap: .85rem;
+  padding: .7rem;
+  min-width: 0;
+  text-align: left;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  border: none;
+  border-bottom: 1px solid var(--app-line, #dae7df);
+}
+.listHead h4 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 800;
+}
+.asset {
+  width: 100%;
+  justify-content: space-between;
+  overflow-wrap: anywhere;
+}
+.asset:last-child {
+  border: 0;
+}
+button.asset {
+  cursor: pointer;
+}
+button.asset:hover,
+.listHead > button:hover {
+  background: var(--app-surface-soft, #eaf6ef);
+}
+.asset small {
+  display: block;
+  margin-top: .15rem;
+  font-weight: 600;
+}
+.asset span[aria-hidden] {
+  font-size: 1.4rem;
+  line-height: 1;
+}

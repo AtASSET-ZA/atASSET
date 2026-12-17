@@ -2,7 +2,7 @@
 import { guardViewClick } from '../../components/asset-register/guardViewClick';
 import { pulseRegisterField } from '../../components/asset-register/RegisterFieldPulse';
 import { OwnerDetailRow } from '../../components/asset-register/OwnerDetailRow';
-import { ownerViewDestination, type OwnerViewDestination } from '../../lib/owner-view-destinations';
+import { ownerSummaryDestination, ownerViewDestination, type OwnerViewDestination } from '../../lib/owner-view-destinations';
 import { ownerInlineLengths, type OwnerInlineField } from '../../lib/owner-inline-fields';
 import { OwnerCardDetails, OwnerViewSelector, ViewLoadError, useOwnerViewRows } from '../../components/asset-register/OwnerViews';
 import { ownerViews, type OwnerView } from '../../lib/owner-view-types';
@@ -72,7 +72,8 @@ import ModalSelect, {type ModalSelectOption} from '../../components/AssetModalSe
 import ShareRecipientDialog from '../../components/asset-register/ShareRecipientDialog';
 import { DocumentIcon, MoneyBagIcon, renderQuoteOptionIcon, type AssetLeadType } from '../../components/asset-register/ShareRecipientIcons';
 import AccountantYearEnd from '../../components/asset-register/AccountantYearEnd';
-import RegisterAudienceReport, {AudiencePicker} from '../../components/RegisterAudienceReport';
+import RegisterAudienceReport, {AudiencePicker, type SummaryState} from '../../components/RegisterAudienceReport';
+import OwnerSummaryRecord, {type OwnerSummaryItem, type SummaryRecord} from '../../components/asset-register/OwnerSummaryRecord';
 import type { Audience, FinanceAudience, PaperworkSection } from '../../lib/register-paperwork';
 import AssetFlowProgress from '../../components/asset-register/AssetFlowProgress';
 import { paperworkDocumentTypes, paperworkDocumentMatches } from '../../lib/paperwork-document-types';
@@ -103,7 +104,9 @@ import AssetDocumentsRow,{AddDocumentButton} from '../../components/asset-regist
 import AssetAccessSettingsDialog from '../../components/asset-register/AssetAccessSettingsDialog';
 import LicenceShareReview from '../../components/asset-register/LicenceShareReview';
 import { loadOwnerLicenceFacts } from '../../lib/licence-report';
-import { licenceStatusCounts, assetLicenceStatus, licenceApplies, licenceCanRenew, licenceHasDetails, licenceLabels, licenceShareMissingDetails, licenceShowsRegistration, type LicenceStatus } from '../../lib/licence-share-readiness';
+import { registerOverview, insuredAmountNote, overviewMetricLabel, hasRegisterCoordinates, hasRegisterValuation, type OverviewMetric } from '../../lib/register-overview';
+import overviewStyles from './register-overview.module.css';
+import { reportedLicenceStatus, assetLicenceStatus, licenceApplies, licenceCanRenew, licenceHasDetails, licenceLabels, licenceShareMissingDetails, licenceShowsRegistration, type LicenceStatus } from '../../lib/licence-share-readiness';
 import ShareModalCloseButton from '../../components/asset-register/ShareModalCloseButton';
 import DateInput from '../../components/DateInput';
 import { disposedRegisterApiUrl, registerIdFromLocation, buildAssetRegisterApiUrl } from '../../lib/asset-register-location';
@@ -507,7 +510,7 @@ type OwnerAssetCommandPanel = 'maintenance' | null;
 type AssetModalReturnOrigin = {
   asset: RegisterAsset;
   assetId: string;
-  origin: 'card' | 'manage';
+  origin: 'card' | 'manage' | 'summary';
   action: string;
   trigger: HTMLElement | null;
   scrollY: number;
@@ -927,35 +930,8 @@ type ReplacementPriceRevaluePrompt = {
   newReplacementPriceExVat: number;
 };
 
-type RegisterSummaryCountValue = {
-  count: number;
-  valueExVat: number;
-};
-
-type RegisterSummaryAssetTypeKey = 'property' | 'equipment' | 'tools' | 'stock' | 'vehicles' | 'boat' | 'other';
-
-type RegisterBasicSummary = {
-  totalAssets: number;
-  currentValueExVat: number;
-  replacementValueExVat: number;
-  replacementPricedAssets: number;
-  insuredValueExVat: number;
-  insuredAssetsValueExVat: number;
-  financedValueExVat: number;
-  licensedValueExVat: number;
-  assetsInsured: number;
-  assetsLicensed: number;
-  licenceCounts: ReturnType<typeof licenceStatusCounts>;
-  assetsFinanced: number;
-  aim4priceAssets: RegisterSummaryCountValue;
-  manualAssets: RegisterSummaryCountValue;
-  assetTypes: Record<RegisterSummaryAssetTypeKey, RegisterSummaryCountValue>;
-  assetsMapped: number;
-  assetsWithPhotos: number;
-  assetsWithDocuments: number;
-};
-
 type RegisterSummaryDisplayRow = {
+  metric: OverviewMetric<RegisterAsset>;
   label: string;
   count?: string;
   valueExVat?: string;
@@ -2564,7 +2540,7 @@ function filterAssetsByPdfReportKind(assetList: RegisterAsset[], reportKind: Pdf
     case 'insured':
       return assetList.filter((asset) => readInsuranceStatusChoice(asset) === 'yes');
     case 'licensed':
-      return assetList.filter((asset) => readLicenseStatusChoice(asset) === 'yes');
+      return assetList.filter((asset) => reportedLicenceStatus(asset) === 'yes');
     case 'not-financed':
       return assetList.filter((asset) => withoutActiveFinance(readFinanceStatusChoice(asset)));
     case 'not-insured':
@@ -2583,19 +2559,6 @@ function filterAssetsByPdfReportKind(assetList: RegisterAsset[], reportKind: Pdf
 
 function sumAssetValues(assetList: RegisterAsset[], groups: AssetGroup[] = []): number {
   return registerValueForAssets(assetList, groups);
-}
-
-function calculateAssetStats(
-  assetList: RegisterAsset[],
-  predicate?: (asset: RegisterAsset) => boolean,
-  groups: AssetGroup[] = [],
-): { count: number; value: number } {
-  const matchingAssets = predicate ? assetList.filter(predicate) : assetList;
-
-  return {
-    count: matchingAssets.length,
-    value: sumAssetValues(matchingAssets, groups),
-  };
 }
 
 function formatDate(value?: string | null): string {
@@ -3749,7 +3712,7 @@ function isValuedEquipmentAsset(asset: RegisterAsset): boolean {
 }
 
 function isAim4priceValuedAsset(asset: RegisterAsset): boolean {
-  return Boolean(asset.valuationRunId !== null || asset.selectedMethod === 'aim4price' || asset.aim4priceValueExVat !== null);
+  return hasRegisterValuation(asset);
 }
 
 function isMarketplaceEligible(asset: RegisterAsset): boolean {
@@ -3787,7 +3750,7 @@ function filterAssetsByRegisterFilter(assetList: RegisterAsset[], assetFilter: A
     case 'not-financed':
       return assetList.filter((asset) => withoutActiveFinance(readFinanceStatusChoice(asset)));
     case 'licensed':
-      return assetList.filter((asset) => readLicenseStatusChoice(asset) === 'yes');
+      return assetList.filter((asset) => reportedLicenceStatus(asset) === 'yes');
     case 'not-licensed':
       return assetList.filter((asset) => readLicenseStatusChoice(asset) === 'no');
     case 'license-not-applicable':
@@ -3799,7 +3762,7 @@ function filterAssetsByRegisterFilter(assetList: RegisterAsset[], assetFilter: A
     case 'aim4price-value':
       return assetList.filter((asset) => isAim4priceValuedAsset(asset));
     case 'manual-value':
-      return assetList.filter((asset) => asset.selectedMethod === 'manual');
+      return assetList.filter((asset) => !isAim4priceValuedAsset(asset));
     case 'marketplace':
       return assetList.filter((asset) => isLiveOnMarketplace(asset));
     case 'highest-value':
@@ -4278,18 +4241,6 @@ function formatPlainNumber(value: number | null | undefined): string {
   return Math.round(value).toLocaleString('en-ZA');
 }
 
-function sumAssetReplacementValues(assetList: Array<Pick<RegisterAsset, 'replacementPriceExVat' | 'specsJson'>>): number {
-  return assetList.reduce((sum, asset) => sum + (readAssetReplacementPriceExVat(asset) ?? 0), 0);
-}
-
-function countAssetsWithReplacementPrice(assetList: Array<Pick<RegisterAsset, 'replacementPriceExVat' | 'specsJson'>>): number {
-  return assetList.filter((asset) => readAssetReplacementPriceExVat(asset) !== null).length;
-}
-
-function sumAssetInsuredValues(assetList: Array<Pick<RegisterAsset, 'insuredValueExVat' | 'specsJson'>>): number {
-  return assetList.reduce((sum, asset) => sum + (readAssetInsuredValueExVat(asset) ?? 0), 0);
-}
-
 function buildDraftFromAsset(asset: RegisterAsset): AssetDraft {
   const financeStatus = readFinanceStatusChoice(asset);
   const insuredValueExVat = readAssetInsuredValueExVat(asset);
@@ -4722,7 +4673,7 @@ function buildSearchableText(asset: RegisterAsset): string {
     readLicenseRegistrationNumber(asset),
     statusChoiceReportLabel(readFinanceStatusChoice(asset)),
     statusChoiceReportLabel(readInsuranceStatusChoice(asset)),
-    statusChoiceReportLabel(readLicenseStatusChoice(asset)),
+    licenceLabels[reportedLicenceStatus(asset)],
     ...assetDocuments(asset).map((document) => document.fileName),
     assetDocuments(asset).length ? 'documents paperwork invoice natis papers' : '',
     readInsuranceStatusChoice(asset) === 'yes'
@@ -4733,7 +4684,7 @@ function buildSearchableText(asset: RegisterAsset): string {
           ? 'not applicable n/a insurance'
           : 'not sure unknown insurance',
     readFinanceStatusChoice(asset) === 'yes' ? 'financed finance' : withoutActiveFinance(readFinanceStatusChoice(asset)) ? 'not financed no finance' : '',
-    readLicenseStatusChoice(asset) === 'yes' ? 'licensed licence license registered' : readLicenseStatusChoice(asset) === 'no' ? 'not licensed no licence no license' : readLicenseStatusChoice(asset) === 'not_applicable' ? 'not applicable n/a licence license' : '',
+    reportedLicenceStatus(asset) === 'yes' ? 'licensed licence license registered' : readLicenseStatusChoice(asset) === 'no' ? 'not licensed no licence no license' : readLicenseStatusChoice(asset) === 'not_applicable' ? 'not applicable n/a licence license' : '',
     asset.tractorType,
     asset.drive,
     asset.cab,
@@ -4764,34 +4715,13 @@ function buildExportDetail(asset: RegisterAsset): string {
     asset.kind !== 'property' && asset.serialNumber ? `Serial: ${asset.serialNumber}` : '',
     `Insurance: ${statusChoiceReportLabel(readInsuranceStatusChoice(asset))}`,
     `Finance: ${statusChoiceReportLabel(readFinanceStatusChoice(asset))}`,
-    asset.kind !== 'property' ? `License: ${statusChoiceReportLabel(readLicenseStatusChoice(asset))}` : '',
+    asset.kind !== 'property' ? `Licence: ${licenceLabels[reportedLicenceStatus(asset)]}` : '',
     asset.kind !== 'property' && readLicenseRegistrationNumber(asset) ? `Registration: ${readLicenseRegistrationNumber(asset)}` : '',
     readAssetReplacementPriceExVat(asset) !== null ? `Replacement: ${money(readAssetReplacementPriceExVat(asset) ?? 0)}` : 'Replacement: Not set',
     assetDocuments(asset).length ? `Documents: ${assetDocuments(asset).length}` : '',
   ].filter(Boolean);
 
   return parts.join(' • ');
-}
-
-function createRegisterSummaryCountValue(): RegisterSummaryCountValue {
-  return { count: 0, valueExVat: 0 };
-}
-
-function createRegisterSummaryAssetTypes(): Record<RegisterSummaryAssetTypeKey, RegisterSummaryCountValue> {
-  return {
-    property: createRegisterSummaryCountValue(),
-    equipment: createRegisterSummaryCountValue(),
-    tools: createRegisterSummaryCountValue(),
-    stock: createRegisterSummaryCountValue(),
-    vehicles: createRegisterSummaryCountValue(),
-    boat: createRegisterSummaryCountValue(),
-    other: createRegisterSummaryCountValue(),
-  };
-}
-
-function addToRegisterSummaryCountValue(stats: RegisterSummaryCountValue, valueExVat: number): void {
-  stats.count += 1;
-  stats.valueExVat += valueExVat;
 }
 
 function summaryValueInclVat(valueExVat: number): number {
@@ -4834,186 +4764,19 @@ function dedupeRegisterAssets(assets: RegisterAsset[]): RegisterAsset[] {
   return uniqueAssets;
 }
 
-function hasAssetMapCoordinates(asset: Pick<RegisterAsset, 'lastKnownLat' | 'lastKnownLng'>): boolean {
-  const latitude = Number(asset.lastKnownLat);
-  const longitude = Number(asset.lastKnownLng);
+const hasAssetMapCoordinates = hasRegisterCoordinates;
 
-  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return false;
-  if (Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return false;
-  if (latitude === 0 && longitude === 0) return false;
-
-  return true;
-}
-
-function getRegisterSummaryAssetType(asset: RegisterAsset): RegisterSummaryAssetTypeKey {
-  if (asset.kind === 'property') return 'property';
-  if (asset.kind === 'tools') return 'tools';
-  if (asset.kind === 'stock') return 'stock';
-  if (asset.kind === 'boat' || asset.kind === 'other') return asset.kind;
-  if (asset.kind === 'vehicle') return 'vehicles';
-  if (asset.specsJson.valuationAssetKind) return 'equipment';
-
-  const specs = isPlainRecord(asset.specsJson) ? asset.specsJson : {};
-  const searchableText = normalizeRegisterSearchText(
-    [
-      asset.kind,
-      asset.equipmentFamilyKey,
-      asset.equipmentFamilyLabel,
-      asset.typedModelName,
-      asset.normalizedTypedModelName,
-      asset.brandName,
-      asset.modelName,
-      specs.assetType,
-      specs.asset_type,
-      specs.category,
-      specs.assetCategory,
-      specs.asset_category,
-      specs.sector,
-      specs.sectorKey,
-      specs.sector_key,
-      specs.equipmentType,
-      specs.equipment_type,
-      specs.vehicleType,
-      specs.vehicle_type,
-    ]
-      .map((part) => String(part ?? ''))
-      .filter(Boolean)
-      .join(' '),
-  );
-  const textWithSpaces = ` ${searchableText} `;
-  const vehicleTokens = [
-    'vehicle',
-    'motor',
-    'car',
-    'cars',
-    'bakkie',
-    'bakkies',
-    'ldv',
-    'truck',
-    'trucks',
-    'trailer',
-    'trailers',
-    'bus',
-    'buses',
-    'motorcycle',
-    'motorcycles',
-    'quad',
-    'quads',
-    'atv',
-    'utv',
-    'sxs',
-    'side by side',
-    'suv',
-    'sedan',
-    'hatch',
-    'hatchback',
-    'van',
-    'taxi',
-  ];
-
-  if (vehicleTokens.some((token) => textWithSpaces.includes(` ${normalizeRegisterSearchText(token)} `))) {
-    return 'vehicles';
-  }
-
-  return 'equipment';
-}
-
-function buildRegisterBasicSummary(assets: RegisterAsset[], groups: AssetGroup[] = []): RegisterBasicSummary {
-  const uniqueAssets = dedupeRegisterAssets(assets);
+function buildRegisterBasicSummary(assets: RegisterAsset[], groups: AssetGroup[] = []) {
   const memberships = buildAssetGroupMembershipMap(groups);
-  const assetTypes = createRegisterSummaryAssetTypes();
-  const aim4priceAssets = createRegisterSummaryCountValue();
-  const manualAssets = createRegisterSummaryCountValue();
-  let currentValueExVat = 0;
-  let replacementValueExVat = 0;
-  let replacementPricedAssets = 0;
-  let insuredValueExVat = 0;
-  let insuredAssetsValueExVat = 0;
-  let financedValueExVat = 0;
-  let licensedValueExVat = 0;
-  let assetsInsured = 0;
-  let assetsLicensed = 0;
-  let assetsFinanced = 0;
-  let assetsMapped = 0;
-  let assetsWithPhotos = 0;
-  let assetsWithDocuments = 0;
-
-  uniqueAssets.forEach((asset) => {
-    const valueExVat = Math.round(Number(asset.value || 0));
-    const countedValueExVat = assetCountsTowardRegisterTotal(asset, memberships) ? valueExVat : 0;
-    const replacementPrice = readAssetReplacementPriceExVat(asset);
-    const insuredValue = readAssetInsuredValueExVat(asset);
-    const isInsured = readInsuranceStatusChoice(asset) === 'yes';
-    const isFinanced = readFinanceStatusChoice(asset) === 'yes';
-    const isLicensed = readLicenseStatusChoice(asset) === 'yes';
-    const assetType = getRegisterSummaryAssetType(asset);
-
-    currentValueExVat += countedValueExVat;
-    addToRegisterSummaryCountValue(assetTypes[assetType], countedValueExVat);
-
-    if (isAim4priceValuedAsset(asset)) {
-      addToRegisterSummaryCountValue(aim4priceAssets, countedValueExVat);
-    } else {
-      addToRegisterSummaryCountValue(manualAssets, countedValueExVat);
-    }
-
-    if (replacementPrice !== null) {
-      replacementPricedAssets += 1;
-      replacementValueExVat += assetCountsTowardRegisterTotal(asset, memberships) ? replacementPrice : 0;
-    }
-
-    if (insuredValue !== null) {
-      insuredValueExVat += assetCountsTowardRegisterTotal(asset, memberships) ? insuredValue : 0;
-    }
-
-    if (isFinanced) {
-      assetsFinanced += 1;
-      financedValueExVat += countedValueExVat;
-    }
-
-    if (isInsured) {
-      assetsInsured += 1;
-      insuredAssetsValueExVat += insuredValue ?? 0;
-    }
-
-    if (isLicensed) {
-      assetsLicensed += 1;
-      licensedValueExVat += countedValueExVat;
-    }
-
-    if (hasAssetMapCoordinates(asset)) {
-      assetsMapped += 1;
-    }
-
-    if (normalizePhotos(asset.photos).length > 0) {
-      assetsWithPhotos += 1;
-    }
-
-    if (assetDocuments(asset).length > 0) {
-      assetsWithDocuments += 1;
-    }
+  return registerOverview(dedupeRegisterAssets(assets), {
+    counted: asset => assetCountsTowardRegisterTotal(asset, memberships),
+    replacement: readAssetReplacementPriceExVat,
+    insuredValue: readAssetInsuredValueExVat,
+    insured: asset => readInsuranceStatusChoice(asset) === 'yes',
+    financed: asset => readFinanceStatusChoice(asset) === 'yes',
+    photos: asset => normalizePhotos(asset.photos).length > 0,
+    documents: asset => assetDocuments(asset).length > 0,
   });
-
-  return {
-    totalAssets: uniqueAssets.length,
-    currentValueExVat,
-    replacementValueExVat,
-    replacementPricedAssets,
-    insuredValueExVat,
-    insuredAssetsValueExVat,
-    financedValueExVat,
-    licensedValueExVat,
-    assetsInsured,
-    assetsLicensed,
-    licenceCounts: licenceStatusCounts(uniqueAssets),
-    assetsFinanced,
-    aim4priceAssets,
-    manualAssets,
-    assetTypes,
-    assetsMapped,
-    assetsWithPhotos,
-    assetsWithDocuments,
-  };
 }
 
 function countWithVerb(count: number, singularVerb = 'has', pluralVerb = 'have'): string {
@@ -5882,6 +5645,10 @@ export default function AssetRegisterClient({
     setInitialDestination(destination);
   }
   const [reportRequest,setReportRequest] = useState<{mode:'summary'|'download';audience?:Audience} | null>(null);
+  const summaryViewRef = useRef<SummaryState>();
+  const [summaryRecord,setSummaryRecord] = useState<SummaryRecord | null>(null);
+  const summaryRecordAsset = summaryRecord && !summaryRecord.date && !disposedMode &&
+    assets.find(asset => asset.id === summaryRecord.assetId && !asset.disposal);
   const paperworkExitRef = useRef<(() => void) | null>(null);
   const [paperworkHeader,setPaperworkHeader] = useState<HTMLDivElement | null>(null);
   const [paperworkFooter, setPaperworkFooter] = useState<HTMLDivElement | null>(null);
@@ -6168,6 +5935,9 @@ export default function AssetRegisterClient({
   const isRegisterSummaryAtEnd = registerSummaryStartIndex >= registerSummaryMaxIndex;
   const [isSummaryModalOpen, setIsSummaryModalOpen] = useState(false);
   const [activeSummarySectionIndex, setActiveSummarySectionIndex] = useState(0);
+  const [summaryMetric, setSummaryMetric] = useState('');
+  const summaryAssetFocus = useRef('');
+  const summaryBackRef = useRef<HTMLButtonElement>(null);
   const summaryTriggerRef = useRef<HTMLButtonElement | null>(null);
   const summaryDialogRef = useRef<HTMLDivElement | null>(null);
   const summaryTabRefs = useRef<Array<HTMLButtonElement | null>>([]);
@@ -6215,8 +5985,13 @@ export default function AssetRegisterClient({
   const assetAutosaveLatestSignatureRef = useRef('');
   const assetAutosaveAttemptedSignatureRef = useRef('');
   const assetModalReturnRef = useRef<AssetModalReturnOrigin | null>(null);
-  // A shortcut has an actual field to return to. Reminders and Manage use their normal navigation.
-  const isRegisterShortcut = assetModalReturnRef.current?.origin === 'card' && !!assetModalReturnRef.current.trigger;
+  // Keep the summary request while its editor is active. Remounting it on
+  // close fetches the new figures and restores its tab, filter and position.
+  const editingFromSummary = assetModalReturnRef.current?.origin === 'summary';
+  const summaryAssetOpen = Boolean(summaryRecord || (editingFromSummary &&
+    (isAssetModalOpen || isAssetSettingsModalOpen || valueReviewAsset)));
+  const isRegisterShortcut = editingFromSummary ||
+    (assetModalReturnRef.current?.origin === 'card' && !!assetModalReturnRef.current.trigger);
   const readingInputRef = useRef<HTMLInputElement>(null);
   const documentUploadReturnAssetIdRef = useRef<string | null>(null);
   const assetDragPointerYRef = useRef<number | null>(null);
@@ -8354,7 +8129,7 @@ export default function AssetRegisterClient({
         return;
       }
 
-      if (isSummaryModalOpen) {
+      if (isSummaryModalOpen && !summaryAssetOpen) {
         closeSummaryModal();
         return;
       }
@@ -8379,7 +8154,7 @@ export default function AssetRegisterClient({
     return () => {
       document.removeEventListener('keydown', handleEscape);
     };
-  }, [partsOpen, assetShareDestination, financeChoice, selectedQuoteOption, isExporting, isSendingQuoteLead, assetUpdateMenuEnabled, showAssetUpdateMenu, manualAssetStep, assetAutosaveState, activeAsset, anyModalOpen, assetRegisterMoveAsset, isCreatingUmbrellaFromMove, isCreatingRegisterFromMove, deleteCandidateAsset, disposalCandidateAsset, acquisitionDetailsAsset, isSavingAcquisitionDetails, isAcquisitionChoiceOpen, isAddAssetDestinationModalOpen, isAddChoiceModalOpen, isAssetGroupModalOpen, isAssetFilterOpen, isChangeRegisterModalOpen, isAssetModalOpen, isSavingAssetStatus, isAssetReportModalOpen, isExportModalOpen, isPricingModalOpen, saleabilityAsset, pricingPreview, isQrModalOpen, isRegisterShareModalOpen, isSummaryModalOpen, marketplaceAsset, ownerAssetCommandPanel, disposalUploadFiles, documentUploadAsset, editorDocumentFlow, documentRetry, assetDocumentListId, projectionAsset, isQuoteModalOpen, isQuoteTrackingSettingsOpen, quoteLeadStep, isAssetSettingsModalOpen, pendingUsageOverride, isManualConversionConfirmOpen, isSavingAssetSettings, replacementPriceRevaluePrompt, photoViewer]);
+  }, [partsOpen, assetShareDestination, financeChoice, selectedQuoteOption, isExporting, isSendingQuoteLead, assetUpdateMenuEnabled, showAssetUpdateMenu, manualAssetStep, assetAutosaveState, activeAsset, anyModalOpen, assetRegisterMoveAsset, isCreatingUmbrellaFromMove, isCreatingRegisterFromMove, deleteCandidateAsset, disposalCandidateAsset, acquisitionDetailsAsset, isSavingAcquisitionDetails, isAcquisitionChoiceOpen, isAddAssetDestinationModalOpen, isAddChoiceModalOpen, isAssetGroupModalOpen, isAssetFilterOpen, isChangeRegisterModalOpen, isAssetModalOpen, isSavingAssetStatus, isAssetReportModalOpen, isExportModalOpen, isPricingModalOpen, saleabilityAsset, pricingPreview, isQrModalOpen, isRegisterShareModalOpen, isSummaryModalOpen, summaryAssetOpen, marketplaceAsset, ownerAssetCommandPanel, disposalUploadFiles, documentUploadAsset, editorDocumentFlow, documentRetry, assetDocumentListId, projectionAsset, isQuoteModalOpen, isQuoteTrackingSettingsOpen, quoteLeadStep, isAssetSettingsModalOpen, pendingUsageOverride, isManualConversionConfirmOpen, isSavingAssetSettings, replacementPriceRevaluePrompt, photoViewer]);
 
   useEffect(() => {
     if (!isAssetSettingsModalOpen || assetSettingsView !== 'locationMap' || !assetSettingsMapElementRef.current) {
@@ -8511,107 +8286,6 @@ export default function AssetRegisterClient({
     }))],
     [assets, disposedMode, receiptRows],
   );
-
-  const totalValue = useMemo(
-    () => disposedMode ? Array.from(disposalRecords).reduce((sum, [id, record]) => sum + (assetCountsTowardRegisterTotal(id, assetGroupMemberships) ? record.amount ?? 0 : 0), 0) : registerValueForAssets(assets, assetGroupMemberships),
-    [disposedMode, disposalRecords, assetGroupMemberships, assets],
-  );
-
-  const totalValueInclVat = useMemo(() => Math.round(totalValue * 1.15), [totalValue]);
-  const displayedRegisterValue = registerValueVatMode === 'included' ? totalValueInclVat : totalValue;
-  const totalReplacementValue = useMemo(() => sumAssetReplacementValues(assets.filter(asset => assetCountsTowardRegisterTotal(asset, assetGroupMemberships))), [assets, assetGroupMemberships]);
-  const totalReplacementValueInclVat = useMemo(() => Math.round(totalReplacementValue * 1.15), [totalReplacementValue]);
-  const displayedReplacementValue = replacementValueVatMode === 'included' ? totalReplacementValueInclVat : totalReplacementValue;
-  const replacementPricedAssetCount = useMemo(() => countAssetsWithReplacementPrice(assets), [assets]);
-
-  const aim4priceValuedEquipmentCount = useMemo(() => {
-    return assets.filter((asset) => isAim4priceValuedAsset(asset)).length;
-  }, [assets]);
-
-  const aim4priceValuedEquipmentValue = useMemo(() => {
-    return assets
-      .filter((asset) => isAim4priceValuedAsset(asset))
-      .reduce(
-        (sum, asset) => sum + (
-          assetCountsTowardRegisterTotal(asset, assetGroupMemberships)
-            ? Math.round(Number(asset.value || 0))
-            : 0
-        ),
-        0,
-      );
-  }, [assetGroupMemberships, assets]);
-
-  const manualAssetStats = useMemo(() => {
-    return assets
-      .filter((asset) => asset.selectedMethod === 'manual')
-      .reduce(
-        (stats, asset) => ({
-          count: stats.count + 1,
-          value: stats.value + (
-            assetCountsTowardRegisterTotal(asset, assetGroupMemberships)
-              ? Math.round(Number(asset.value || 0))
-              : 0
-          ),
-        }),
-        { count: 0, value: 0 },
-      );
-  }, [assetGroupMemberships, assets]);
-
-  const financedAssetStats = useMemo(() => {
-    return assets.reduce(
-      (stats, asset) => {
-        if (readFinanceStatusChoice(asset) !== 'yes') {
-          return stats;
-        }
-
-        return {
-          count: stats.count + 1,
-          value: stats.value + (
-            assetCountsTowardRegisterTotal(asset, assetGroupMemberships)
-              ? Math.round(Number(asset.value || 0))
-              : 0
-          ),
-        };
-      },
-      { count: 0, value: 0 },
-    );
-  }, [assetGroupMemberships, assets]);
-
-  const insuredAssetStats = useMemo(() => {
-    return assets.reduce(
-      (stats, asset) => {
-        if (readInsuranceStatusChoice(asset) !== 'yes') {
-          return stats;
-        }
-
-        return {
-          count: stats.count + 1,
-          value: stats.value + (readAssetInsuredValueExVat(asset) ?? Math.round(Number(asset.value || 0))),
-        };
-      },
-      { count: 0, value: 0 },
-    );
-  }, [assets]);
-
-  const licensedAssetStats = useMemo(() => {
-    return assets.reduce(
-      (stats, asset) => {
-        if (readLicenseStatusChoice(asset) !== 'yes') {
-          return stats;
-        }
-
-        return {
-          count: stats.count + 1,
-          value: stats.value + (
-            assetCountsTowardRegisterTotal(asset, assetGroupMemberships)
-              ? Math.round(Number(asset.value || 0))
-              : 0
-          ),
-        };
-      },
-      { count: 0, value: 0 },
-    );
-  }, [assetGroupMemberships, assets]);
 
   useEffect(() => {
     if (!isSummaryModalOpen) {
@@ -9009,153 +8683,53 @@ export default function AssetRegisterClient({
     [assetGroups, filteredAssets],
   );
 
-  const registerSummarySections = useMemo<RegisterSummaryDisplaySection[]>(
-    () => {
-      const moneyPair = (valueExVat: number) => ({
-        valueExVat: money(valueExVat),
-        valueInclVat: money(summaryValueInclVat(valueExVat)),
-      });
-
-      return [
-        {
-          id: 'values',
-          tabLabel: 'Values',
-          title: 'Register values',
-          description: 'Key asset values, excluding and including VAT.',
-          rows: [
-            {
-              label: 'Total assets',
-              count: registerBasicSummary.totalAssets.toLocaleString('en-ZA'),
-              ...moneyPair(registerBasicSummary.currentValueExVat),
-            },
-            {
-              label: 'Replacement value',
-              count: registerBasicSummary.replacementPricedAssets.toLocaleString('en-ZA'),
-              ...moneyPair(registerBasicSummary.replacementValueExVat),
-            },
-            {
-              label: 'Insured value',
-              count: registerBasicSummary.assetsInsured.toLocaleString('en-ZA'),
-              ...moneyPair(registerBasicSummary.insuredAssetsValueExVat),
-            },
-            {
-              label: 'Financed value',
-              count: registerBasicSummary.assetsFinanced.toLocaleString('en-ZA'),
-              ...moneyPair(registerBasicSummary.financedValueExVat),
-            },
-          ],
-        },
-        {
-          id: 'status',
-          tabLabel: 'Status',
-          title: 'Status',
-          description: 'Insurance, licence and finance coverage.',
-          rows: [
-            {
-              label: 'Assets insured',
-              count: registerBasicSummary.assetsInsured.toLocaleString('en-ZA'),
-              ...moneyPair(registerBasicSummary.insuredAssetsValueExVat),
-            },
-            {
-              label: 'Assets licensed',
-              count: registerBasicSummary.assetsLicensed.toLocaleString('en-ZA'),
-              ...moneyPair(registerBasicSummary.licensedValueExVat),
-            },
-            {
-              label: 'Assets financed',
-              count: registerBasicSummary.assetsFinanced.toLocaleString('en-ZA'),
-              ...moneyPair(registerBasicSummary.financedValueExVat),
-            },
-          ],
-        },
-        {
-          id: 'licences',
-          tabLabel: 'Licences',
-          title: 'Licence status',
-          description: 'Assets by recorded licence status.',
-          rows: registerBasicSummary.licenceCounts.map(({label,count})=>({label,count:String(count)})),
-          hasValueColumn:false,
-        },
-        {
-          id: 'valuation',
-          tabLabel: 'Valuation',
-          title: 'Valuation source',
-          description: 'atASSET and manually added assets.',
-          rows: [
-            {
-              label: 'atASSET assets',
-              count: registerBasicSummary.aim4priceAssets.count.toLocaleString('en-ZA'),
-              ...moneyPair(registerBasicSummary.aim4priceAssets.valueExVat),
-            },
-            {
-              label: 'Manual assets',
-              count: registerBasicSummary.manualAssets.count.toLocaleString('en-ZA'),
-              ...moneyPair(registerBasicSummary.manualAssets.valueExVat),
-            },
-          ],
-        },
-        {
-          id: 'asset-types',
-          tabLabel: 'Asset types',
-          title: 'Asset types',
-          description: 'Values grouped by asset type.',
-          rows: [
-            {
-              label: 'Property',
-              count: registerBasicSummary.assetTypes.property.count.toLocaleString('en-ZA'),
-              ...moneyPair(registerBasicSummary.assetTypes.property.valueExVat),
-            },
-            {
-              label: 'Equipment',
-              count: registerBasicSummary.assetTypes.equipment.count.toLocaleString('en-ZA'),
-              ...moneyPair(registerBasicSummary.assetTypes.equipment.valueExVat),
-            },
-            {
-              label: 'Tools',
-              count: registerBasicSummary.assetTypes.tools.count.toLocaleString('en-ZA'),
-              ...moneyPair(registerBasicSummary.assetTypes.tools.valueExVat),
-            },
-            {
-              label: 'Stock',
-              count: registerBasicSummary.assetTypes.stock.count.toLocaleString('en-ZA'),
-              ...moneyPair(registerBasicSummary.assetTypes.stock.valueExVat),
-            },
-            {
-              label: 'Vehicles',
-              count: registerBasicSummary.assetTypes.vehicles.count.toLocaleString('en-ZA'),
-              ...moneyPair(registerBasicSummary.assetTypes.vehicles.valueExVat),
-            },
-            {
-              label: 'Boats',
-              count: registerBasicSummary.assetTypes.boat.count.toLocaleString('en-ZA'),
-              ...moneyPair(registerBasicSummary.assetTypes.boat.valueExVat),
-            },
-            {
-              label: 'Other',
-              count: registerBasicSummary.assetTypes.other.count.toLocaleString('en-ZA'),
-              ...moneyPair(registerBasicSummary.assetTypes.other.valueExVat),
-            },
-          ],
-        },
-        {
-          id: 'supporting',
-          tabLabel: 'Supporting',
-          title: 'Supporting information',
-          description: 'Saved maps, photos and documents.',
-          rows: [
-            { label: 'Assets mapped', count: registerBasicSummary.assetsMapped.toLocaleString('en-ZA') },
-            { label: 'Assets with photos', count: registerBasicSummary.assetsWithPhotos.toLocaleString('en-ZA') },
-            { label: 'Assets with documents', count: registerBasicSummary.assetsWithDocuments.toLocaleString('en-ZA') },
-          ],
-          hasValueColumn: false,
-        },
-      ];
-    },
-    [registerBasicSummary],
+  const totalValue = useMemo(
+    () => disposedMode
+      ? filteredRegisterRows.reduce((sum, {id}) => sum + (assetCountsTowardRegisterTotal(id, assetGroupMemberships) ? disposalRecords.get(id)?.amount ?? 0 : 0), 0)
+      : registerBasicSummary.all.amount ?? 0,
+    [disposedMode, filteredRegisterRows, assetGroupMemberships, disposalRecords, registerBasicSummary],
   );
+  const displayedRegisterValue = registerValueVatMode === 'included' ? summaryValueInclVat(totalValue) : totalValue;
+  const totalReplacementValue = registerBasicSummary.replacement.amount ?? 0;
+  const displayedReplacementValue = replacementValueVatMode === 'included' ? summaryValueInclVat(totalReplacementValue) : totalReplacementValue;
+  const heroMetricValue = (metric: OverviewMetric<RegisterAsset>, inclVat = false) => valuesRestricted ? hiddenValue
+    : metric.amount == null ? '—' : money(inclVat ? summaryValueInclVat(metric.amount) : metric.amount);
+
+  const registerSummarySections = useMemo<RegisterSummaryDisplaySection[]>(() => {
+    const {sections} = registerBasicSummary;
+    const display = ({title,rows,hasValueColumn=true}:{title:string;rows:OverviewMetric<RegisterAsset>[];hasValueColumn?:boolean}) => ({
+      title, hasValueColumn,
+      rows: rows.map(metric => ({
+        metric, label: hasValueColumn ? overviewMetricLabel(metric) : metric.label,
+        count: metric.assets.length.toLocaleString('en-ZA'),
+        valueExVat: metric.amount == null ? '—' : money(metric.amount),
+        valueInclVat: metric.amount == null ? '—' : money(summaryValueInclVat(metric.amount)),
+      })),
+    });
+    return [
+      {id: 'values', tabLabel: 'Values', description: 'Select a count to see the assets behind each figure.', ...display(sections.values)},
+      {id: 'status', tabLabel: 'Status', description: 'Recorded insurance amounts and current asset values.', ...display(sections.status)},
+      {id: 'licences', tabLabel: 'Licences', description: 'Licence status including expiry dates.', ...display(sections.licences)},
+      {id: 'valuation', tabLabel: 'Valuation', description: 'Open valuations that need updating.', ...display(sections.valuation)},
+      {id: 'asset-types', tabLabel: 'Asset types', description: 'Values grouped by asset type.', ...display(sections.types)},
+      {id: 'supporting', tabLabel: 'Supporting', description: 'Check locations, photos and documents.', ...display(sections.supporting)},
+    ];
+  }, [registerBasicSummary]);
 
   const activeRegisterSummarySection =
     registerSummarySections[activeSummarySectionIndex] ?? registerSummarySections[0]!;
+  const activeSummaryMetric = activeRegisterSummarySection.rows.find(row => row.metric.label === summaryMetric)?.metric;
+
+  useEffect(() => {
+    if (!isSummaryModalOpen || summaryAssetOpen || pricingPreview || !summaryMetric) return;
+    const target = summaryAssetFocus.current;
+    summaryAssetFocus.current = '';
+    const frame = window.requestAnimationFrame(() => {
+      const assetButton = target && summaryDialogRef.current?.querySelector<HTMLButtonElement>(`[data-summary-asset="${CSS.escape(target)}"]`);
+      (assetButton || summaryBackRef.current || summaryTabRefs.current[activeSummarySectionIndex])?.focus();
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [isSummaryModalOpen, summaryAssetOpen, pricingPreview, summaryMetric, activeSummarySectionIndex]);
 
   const groupedFilteredAssets = useMemo(
     () => individualView ? filteredRegisterRows : orderAssetsByGroups(filteredRegisterRows, displayAssetGroups),
@@ -9542,7 +9116,7 @@ export default function AssetRegisterClient({
     setBulkFinanceAssetIds([]);
     resetEditor();
 
-    if (licenceReviewAssetIds) return true;
+    if (licenceReviewAssetIds || returnOrigin?.origin === 'summary') return true;
     if (!returnOrigin) return false;
 
     if (returnOrigin.origin === 'manage') {
@@ -9845,7 +9419,7 @@ export default function AssetRegisterClient({
         document.querySelector<HTMLElement>(`[data-asset-return-action="${returnOrigin.action}"]`)
           ?.focus({ preventScroll: true });
       });
-    } else if (returnOrigin) {
+    } else if (returnOrigin?.origin === 'card') {
       restoreAssetCardOrigin(returnOrigin);
     } else if (changingTypeFromDetails) {
       window.requestAnimationFrame(() => changeTypeButtonRef.current?.focus({ preventScroll: true }));
@@ -10452,6 +10026,43 @@ export default function AssetRegisterClient({
     setAssetStatusEditView(section, destination);
   }
 
+
+  function openOwnerSummaryAsset({assetId,field,row}:OwnerSummaryItem, audience:Audience) {
+    if (!canUseOwnerOnlyAssetActions) return;
+    const asset = assets.find(item => item.id === assetId);
+    const date = reportRequest && summaryViewRef.current?.date;
+    const dated = date && date !== new Date().toLocaleDateString('en-CA',{timeZone:'Africa/Johannesburg'});
+    // These dates belong to a quote or a legacy record, not the current
+    // agreement end date. Don't offer to change the wrong field.
+    const recordedOnly = field === 'Settlement quote expiry' || field === 'Recorded settlement / expiry date';
+    const readOnly = !asset || disposedMode || Boolean(asset.disposal) || dated;
+    if (readOnly || recordedOnly || field === 'Maintenance due' || field === 'Unresolved problems' ||
+        (audience === 'Licence renewal partner' && !assetKindSupportsLicensing(asset.kind))) {
+      setSummaryRecord({assetId,field,row,date:readOnly ? date || undefined : undefined});
+      return;
+    }
+
+    const destination = ownerSummaryDestination(audience,field);
+    const section = destination?.section ?? (audience === 'Insurer' ? 'insurance'
+      : audience === 'Financier' ? 'finance' : audience === 'Accountant' ? 'accounting'
+      : audience === 'Licence renewal partner' ? 'license' : undefined);
+    const detail = field === 'Serial / VIN' ? 'serial' : field === 'Condition' ? 'condition' : field === 'Year' ? 'year' : null;
+    const files = field === 'Photos' || field === 'Documents';
+    const value = field === 'Value' || field === 'Replacement';
+    rememberAssetModalReturn(asset, 'summary', field === 'Mapped' ? 'status-mapped'
+      : value ? 'detail-replacement' : 'summary-record', null);
+    if (field === 'Mapped') return openAssetSettingsModalForAsset(asset,'location');
+    if (value) return openConfirmedValue(asset,field === 'Value' ? 'override' : 'replacement');
+
+    openUpdater(asset,detail && canQuickEditAssetDetail(asset,detail) ? detail : null);
+    setShowAssetUpdateMenu(false);
+    if (section && !detail) {
+      setManualAssetStep(3);
+      setAssetStatusEditView(section,destination);
+    } else if (files) {
+      setManualAssetStep(4);
+    }
+  }
 
   function openMappedStatusEditor(asset: RegisterAsset, trigger: HTMLElement | null = null) {
     if (!canUseOwnerOnlyAssetActions) return;
@@ -13612,6 +13223,7 @@ export default function AssetRegisterClient({
       setMarketplaceAsset((current) => (current?.id === assetId ? acknowledgeAssetNotice(current, 'issue', issueNoteStatusId) : current));
       setProjectionAsset((current) => (current?.id === assetId ? acknowledgeAssetNotice(current, 'issue', issueNoteStatusId) : current));
       setResolveIssue(null);
+      setSummaryRecord(current=>current?.assetId===assetId ? null : current);
       setNotice({ tone: 'success', message: 'Problem marked as resolved.' });
     } catch (error) {
       setNotice({
@@ -13713,7 +13325,7 @@ export default function AssetRegisterClient({
           { label: 'Insured', value: statusChoiceReportLabel(readInsuranceStatusChoice(asset)) },
           { label: 'Insured Value', value: readAssetInsuredValueExVat(asset) !== null ? `${money(readAssetInsuredValueExVat(asset) ?? 0)} excl. VAT` : 'Not set' },
           { label: 'Financed', value: statusChoiceReportLabel(readFinanceStatusChoice(asset)) },
-          { label: 'Licensed', value: statusChoiceReportLabel(readLicenseStatusChoice(asset)) },
+          { label: 'Licensed', value: licenceLabels[reportedLicenceStatus(asset)] },
           ...(readLicenseStatusChoice(asset) === 'yes' && readLicenseRegistrationNumber(asset)
             ? [{ label: 'Registration', value: readLicenseRegistrationNumber(asset) }]
             : []),
@@ -14347,7 +13959,7 @@ export default function AssetRegisterClient({
   function buildFullRegisterLeadAssetSnapshot(asset: RegisterAsset, leadType: AssetLeadType): Record<string, unknown> {
     const financeStatus = readFinanceStatusChoice(asset);
     const insuranceStatus = readInsuranceStatusChoice(asset);
-    const licenseStatus = readLicenseStatusChoice(asset);
+    const licenseStatus = reportedLicenceStatus(asset);
 
     return {
       id: asset.id,
@@ -14505,7 +14117,7 @@ export default function AssetRegisterClient({
         manualAssetCount: sharedAssets.filter((asset) => asset.selectedMethod !== 'aim4price').length,
         financedAssetCount: sharedAssets.filter((asset) => readFinanceStatusChoice(asset) === 'yes').length,
         insuredAssetCount: sharedAssets.filter((asset) => readInsuranceStatusChoice(asset) === 'yes').length,
-        licensedAssetCount: sharedAssets.filter((asset) => readLicenseStatusChoice(asset) === 'yes').length,
+        licensedAssetCount: sharedAssets.filter((asset) => reportedLicenceStatus(asset) === 'yes').length,
         assets: registerAssets,
       },
     };
@@ -14572,6 +14184,8 @@ export default function AssetRegisterClient({
 
   function openSummaryModal() {
     setActiveSummarySectionIndex(0);
+    setSummaryMetric('');
+    summaryAssetFocus.current = '';
     if (desktopAccess) return;
     setIsSummaryModalOpen(true);
   }
@@ -14583,9 +14197,29 @@ export default function AssetRegisterClient({
 
   function selectSummarySection(index: number, restoreTabFocus = false) {
     setActiveSummarySectionIndex(index);
+    setSummaryMetric('');
+    summaryAssetFocus.current = '';
 
     if (restoreTabFocus) {
       window.requestAnimationFrame(() => summaryTabRefs.current[index]?.focus());
+    }
+  }
+
+  function openOverviewItem(assetId: string, metric: OverviewMetric<RegisterAsset>) {
+    summaryAssetFocus.current = assetId;
+    switch (metric.field) {
+      case 'Revalue': {
+        const asset = assetsById.get(assetId);
+        if (asset && canRefreshAssetEstimate(asset)) {
+          pricingReturnAssetRef.current = null;
+          return openRevalueGuidedDialog(asset);
+        }
+        return openOwnerSummaryAsset({assetId,field:'Value'}, 'Owner');
+      }
+      case 'Insured': return openOwnerSummaryAsset({assetId,field:'Sum insured as recorded'}, 'Insurer');
+      case 'Finance': return openOwnerSummaryAsset({assetId,field:'Status'}, 'Financier');
+      case 'Licence': return openOwnerSummaryAsset({assetId,field:'Status'}, 'Licence renewal partner');
+      default: return openOwnerSummaryAsset({assetId,field:metric.field}, 'Owner');
     }
   }
 
@@ -14848,17 +14482,8 @@ export default function AssetRegisterClient({
     const reportAssetGroups = projectAssetGroupsToAssets(assetGroups, reportAssets);
     const reportAssetGroupMemberships = buildAssetGroupMembershipMap(reportAssetGroups);
     const orderedReportAssets = orderAssetsByGroups(reportAssets, reportAssetGroups);
-    const reportValue = sumAssetValues(reportAssets, reportAssetGroups);
-    const reportValueInclVat = Math.round(reportValue * 1.15);
-    const reportReplacementValue = sumAssetReplacementValues(reportAssets.filter(asset => assetCountsTowardRegisterTotal(asset, reportAssetGroupMemberships)));
-    const reportReplacementValueInclVat = Math.round(reportReplacementValue * 1.15);
-    const reportReplacementPricedCount = countAssetsWithReplacementPrice(reportAssets);
-    const reportInsuredValue = sumAssetInsuredValues(reportAssets.filter(asset => assetCountsTowardRegisterTotal(asset, reportAssetGroupMemberships)));
-    const reportInsuredValueInclVat = Math.round(reportInsuredValue * 1.15);
-    const reportAim4priceStats = calculateAssetStats(reportAssets, isAim4priceValuedAsset, reportAssetGroups);
-    const reportInsuredStats = calculateAssetStats(reportAssets, (asset) => readInsuranceStatusChoice(asset) === 'yes', reportAssetGroups);
-    const reportFinancedStats = calculateAssetStats(reportAssets, (asset) => readFinanceStatusChoice(asset) === 'yes', reportAssetGroups);
-    const reportLicensedStats = calculateAssetStats(reportAssets, (asset) => readLicenseStatusChoice(asset) === 'yes', reportAssetGroups);
+    const {all, replacement, insured, financed} = buildRegisterBasicSummary(reportAssets, reportAssetGroups);
+    const reportValue = all.amount ?? 0;
     const sourceRegisterIds = new Set(reportAssets.map(asset=>asset.registerId).filter(Boolean));
     const sourceRegister = sourceRegisterIds.size === 1 ? assetRegisters.find(register=>register.id === [...sourceRegisterIds][0]) : null;
     const profile = reportProfile ?? (await ensureAccountProfile());
@@ -14908,9 +14533,11 @@ export default function AssetRegisterClient({
           value: String(reportAssets.length),
 
         },
-        { label: 'Replacement value', value: money(reportReplacementValue), note: `${money(reportReplacementValueInclVat)} incl. VAT` },
-        { label: 'Insured assets', value: String(reportInsuredStats.count), note: `${money(reportInsuredValue)} insured value excl. VAT` },
-        { label: 'Financed assets', value: String(reportFinancedStats.count), note: `${money(reportFinancedStats.value)} asset value excl. VAT` },
+        { label: 'Replacement value', value: replacement.amount == null ? 'N/A' : money(replacement.amount),
+          note: replacement.amount == null ? undefined : money(summaryValueInclVat(replacement.amount)) + ' incl. VAT' },
+        { label: 'Insured assets', value: String(insured.assets.length), note: insuredAmountNote(insured,money) },
+        { label: 'Financed assets', value: String(financed.assets.length),
+          note: financed.amount == null ? 'No asset value included' : money(financed.amount) + ' asset value excl. VAT' },
       ],
       notes: reportAssets.flatMap((asset) => buildAssetPartnerNoteRows(asset, true)),
       rows: orderedReportAssets.map((asset) => {
@@ -14920,6 +14547,8 @@ export default function AssetRegisterClient({
         const documentsCount = assetDocuments(asset).length;
         const isPropertyAsset = asset.kind === 'property';
         const membership = reportAssetGroupMemberships.get(asset.id);
+        const recordedCover = readAssetInsuredValueExVat(asset);
+        const licenceStatus = reportedLicenceStatus(asset);
         const groupDetail = membership
           ? `Asset group: ${membership.group.name} · ${assetGroupValueModeLabel(membership.group)} · Counts in register total: ${assetCountsTowardRegisterTotal(asset, reportAssetGroupMemberships) ? 'Yes' : 'No'}`
           : '';
@@ -14945,11 +14574,11 @@ export default function AssetRegisterClient({
           condition: assetConditionDisplay(asset) || '—',
           serial: isPropertyAsset ? '—' : asset.serialNumber || '—',
           insured: statusChoiceReportLabel(readInsuranceStatusChoice(asset)),
-          insuredValue: readAssetInsuredValueExVat(asset) !== null ? money(readAssetInsuredValueExVat(asset) ?? 0) : '—',
+          insuredValue: readInsuranceStatusChoice(asset) === 'yes' ? (recordedCover == null ? 'Not recorded' : money(recordedCover)) : '—',
           financed: statusChoiceReportLabel(readFinanceStatusChoice(asset)),
-          licensed: licenceLabels[readLicenseStatusChoice(asset)],
+          licensed: licenceLabels[licenceStatus],
           licenceFacts: licenceDetails.get(asset.id),
-          licenseRegistrationNumber: licenceShowsRegistration(readLicenseStatusChoice(asset)) ? readLicenseRegistrationNumber(asset) || undefined : undefined,
+          licenseRegistrationNumber: licenceShowsRegistration(licenceStatus) ? readLicenseRegistrationNumber(asset) || undefined : undefined,
           documents: documentsCount ? `${documentsCount} saved` : 'None',
           updated: assetStatusDateLabel(asset),
           photoUrl: reportPhotoUrlByAssetId.get(asset.id) ?? toAbsoluteUrl(assetPreviewImage(asset)) ?? null,
@@ -16138,7 +15767,7 @@ export default function AssetRegisterClient({
                   </div>
 
                   <div className={styles.heroSummaryValueRow}>
-                    <strong className={styles.heroSummaryValue}>{aim4priceValuedEquipmentCount}</strong>
+                    <strong className={styles.heroSummaryValue}>{registerBasicSummary.valued.assets.length}</strong>
                   </div>
 
                   <div className={styles.heroSummaryFooter} aria-hidden="true" />
@@ -16150,7 +15779,7 @@ export default function AssetRegisterClient({
                   </div>
 
                   <div className={styles.heroSummaryValueRow}>
-                    <strong className={styles.heroSummaryValue}>{registerRows.length}</strong>
+                    <strong className={styles.heroSummaryValue}>{filteredRegisterRows.length}</strong>
                   </div>
 
                   <div className={`${styles.heroSummaryFooter} ${styles.heroTotalFooter}`}>
@@ -16170,17 +15799,17 @@ export default function AssetRegisterClient({
                   <div className={styles.summaryBreakdownBody}>
                     <div className={styles.summaryBreakdownCount}>
                       <span>Count</span>
-                      <strong>{manualAssetStats.count}</strong>
+                      <strong>{registerBasicSummary.manual.assets.length}</strong>
                     </div>
 
                     <div className={styles.summaryBreakdownValues}>
                       <div className={styles.summaryBreakdownValueRow}>
                         <span>Excl. VAT</span>
-                        <strong>{money(manualAssetStats.value)}</strong>
+                        <strong>{heroMetricValue(registerBasicSummary.manual)}</strong>
                       </div>
                       <div className={styles.summaryBreakdownValueRow}>
                         <span>Incl. VAT</span>
-                        <strong>{money(Math.round(manualAssetStats.value * 1.15))}</strong>
+                        <strong>{heroMetricValue(registerBasicSummary.manual, true)}</strong>
                       </div>
                     </div>
                   </div>
@@ -16196,17 +15825,17 @@ export default function AssetRegisterClient({
                   <div className={styles.summaryBreakdownBody}>
                     <div className={styles.summaryBreakdownCount}>
                       <span>Count</span>
-                      <strong>{financedAssetStats.count}</strong>
+                      <strong>{registerBasicSummary.financed.assets.length}</strong>
                     </div>
 
                     <div className={styles.summaryBreakdownValues}>
                       <div className={styles.summaryBreakdownValueRow}>
                         <span>Excl. VAT</span>
-                        <strong>{money(financedAssetStats.value)}</strong>
+                        <strong>{heroMetricValue(registerBasicSummary.financed)}</strong>
                       </div>
                       <div className={styles.summaryBreakdownValueRow}>
                         <span>Incl. VAT</span>
-                        <strong>{money(Math.round(financedAssetStats.value * 1.15))}</strong>
+                        <strong>{heroMetricValue(registerBasicSummary.financed, true)}</strong>
                       </div>
                     </div>
                   </div>
@@ -16222,22 +15851,25 @@ export default function AssetRegisterClient({
                   <div className={styles.summaryBreakdownBody}>
                     <div className={styles.summaryBreakdownCount}>
                       <span>Count</span>
-                      <strong>{insuredAssetStats.count}</strong>
+                      <strong>{registerBasicSummary.insured.assets.length}</strong>
                     </div>
 
                     <div className={styles.summaryBreakdownValues}>
                       <div className={styles.summaryBreakdownValueRow}>
                         <span>Excl. VAT</span>
-                        <strong>{money(insuredAssetStats.value)}</strong>
+                        <strong>{heroMetricValue(registerBasicSummary.insured)}</strong>
                       </div>
                       <div className={styles.summaryBreakdownValueRow}>
                         <span>Incl. VAT</span>
-                        <strong>{money(Math.round(insuredAssetStats.value * 1.15))}</strong>
+                        <strong>{heroMetricValue(registerBasicSummary.insured, true)}</strong>
                       </div>
                     </div>
                   </div>
 
-                  <div className={styles.heroSummaryFooter} aria-hidden="true" />
+                  <div className={styles.heroSummaryFooter}>
+                    {!valuesRestricted && registerBasicSummary.insured.included < registerBasicSummary.insured.assets.length &&
+                      <small>Amounts for {registerBasicSummary.insured.included} of {registerBasicSummary.insured.assets.length} assets</small>}
+                  </div>
                 </div>
 
                 <div className={`${styles.summaryTile} ${styles.metricSummaryTile} ${styles.heroSummaryTile} ${styles.summaryBreakdownTile}`}>
@@ -16248,17 +15880,17 @@ export default function AssetRegisterClient({
                   <div className={styles.summaryBreakdownBody}>
                     <div className={styles.summaryBreakdownCount}>
                       <span>Count</span>
-                      <strong>{licensedAssetStats.count}</strong>
+                      <strong>{registerBasicSummary.licensed.assets.length}</strong>
                     </div>
 
                     <div className={styles.summaryBreakdownValues}>
                       <div className={styles.summaryBreakdownValueRow}>
                         <span>Excl. VAT</span>
-                        <strong>{money(licensedAssetStats.value)}</strong>
+                        <strong>{heroMetricValue(registerBasicSummary.licensed)}</strong>
                       </div>
                       <div className={styles.summaryBreakdownValueRow}>
                         <span>Incl. VAT</span>
-                        <strong>{money(Math.round(licensedAssetStats.value * 1.15))}</strong>
+                        <strong>{heroMetricValue(registerBasicSummary.licensed, true)}</strong>
                       </div>
                     </div>
                   </div>
@@ -17790,7 +17422,7 @@ export default function AssetRegisterClient({
         </div>
       ) : null}
 
-      {isSummaryModalOpen ? (
+      {isSummaryModalOpen ? (summaryAssetOpen || pricingPreview ? null : (
         <div className={`${styles.modalOverlay} ${styles.summaryModalOverlay} ${styles.assetEntryOverlay}`} data-website-overlay>
           <div className={styles.modalBackdrop} data-website-overlay onClick={closeSummaryModal} />
 
@@ -17806,7 +17438,10 @@ export default function AssetRegisterClient({
             <div className={`${styles.modalHeader} ${styles.summaryModalHeader}`}>
               <div className={styles.modalHeaderText}>
                 <h3 id="asset-register-summary-title">Register summary</h3>
-                <p>Values, status and records at a glance.</p>
+                <p>
+                  {filteredAssets.length === assets.length ? assetCountLabel(filteredAssets.length) : filteredAssets.length + ' of ' + assets.length + ' assets · Filters applied'}
+                  {disposedMode && receiptRows.length > 0 && ' · Transfer receipts excluded'}
+                </p>
               </div>
 
               <div className={styles.summaryHeaderActions}>
@@ -17855,6 +17490,33 @@ export default function AssetRegisterClient({
                 role="tabpanel"
                 aria-labelledby={`summary-tab-${activeRegisterSummarySection.id}`}
               >
+                {activeSummaryMetric ? (
+                  <div className={overviewStyles.assets}>
+                    <div className={overviewStyles.listHead}>
+                      <button type="button" ref={summaryBackRef} onClick={() => {
+                        const rowIndex = activeRegisterSummarySection.rows.findIndex(row => row.metric.label === summaryMetric);
+                        setSummaryMetric('');
+                        summaryAssetFocus.current = '';
+                        window.requestAnimationFrame(() => {
+                          const previous = summaryDialogRef.current?.querySelectorAll<HTMLTableRowElement>('tbody tr')[rowIndex]?.querySelector('button');
+                          (previous ?? summaryTabRefs.current[activeSummarySectionIndex])?.focus();
+                        });
+                      }}>‹ Back</button>
+                      <h4>{activeSummaryMetric.label} · {activeSummaryMetric.assets.length}</h4>
+                    </div>
+                    {activeSummaryMetric.assets.length === 0 && <p role="status">No remaining assets for this metric.</p>}
+                    {activeSummaryMetric.assets.map(asset => {
+                      const identity = [asset.serialNumber, readLicenseRegistrationNumber(asset)].filter(Boolean).join(' · ') || asset.publicAssetCode;
+                      const content = <span><strong>{asset.title}</strong>{identity && <small>{identity}</small>}</span>;
+                      return disposedMode || !canUseOwnerOnlyAssetActions ? <div key={asset.id} className={overviewStyles.asset}>{content}</div> :
+                        <button key={asset.id} type="button" className={overviewStyles.asset}
+                          data-summary-asset={asset.id}
+                          onClick={() => openOverviewItem(asset.id, activeSummaryMetric)}>
+                          {content}<span aria-hidden="true">›</span>
+                        </button>;
+                    })}
+                  </div>
+                ) : <>
                 <div className={styles.summarySectionHeader}>
                   <div>
                     <h4>{activeRegisterSummarySection.title}</h4>
@@ -17885,9 +17547,13 @@ export default function AssetRegisterClient({
                     </thead>
                     <tbody>
                       {activeRegisterSummarySection.rows.map((row) => (
-                        <tr key={row.label}>
+                        <tr key={row.label} className={overviewStyles.metric}>
                           <th scope="row">{row.label}</th>
-                          <td data-label="Count">{row.count ?? ''}</td>
+                          <td data-label="Count">
+                            {row.metric.assets.length ? <button type="button" className={overviewStyles.count}
+                              aria-label={row.metric.label + ' · Show ' + assetCountLabel(row.metric.assets.length)}
+                              onClick={() => setSummaryMetric(row.metric.label)}>{row.count}<span aria-hidden="true">›</span></button> : row.count}
+                          </td>
                           {activeRegisterSummarySection.hasValueColumn === false ? null : (
                             <td data-label="Excl. VAT">{row.valueExVat ?? ''}</td>
                           )}
@@ -17899,6 +17565,7 @@ export default function AssetRegisterClient({
                     </tbody>
                   </table>
                 </div>
+                </>}
               </section>
             </div>
             <div className={styles.registerUtilityFooter}>
@@ -17906,7 +17573,7 @@ export default function AssetRegisterClient({
                 type="button"
                 className={accountStyles.primaryButton}
                 onClick={handleDownloadRegisterSummary}
-                disabled={isLoading || isExporting}
+                disabled={isLoading || isExporting || filteredAssets.length === 0}
               >
                 <PdfIcon className={styles.buttonIcon} />
                 <span>Download PDF</span>
@@ -17914,11 +17581,20 @@ export default function AssetRegisterClient({
             </div>
           </div>
         </div>
-      ) : null}
+      )) : null}
 
-      {reportRequest && (reportRequest.audience ? <RegisterAudienceReport mode={reportRequest.mode}
+      {summaryRecord && !resolveIssue && <OwnerSummaryRecord entry={summaryRecord}
+        onClose={()=>setSummaryRecord(null)}
+        issues={summaryRecordAsset ? noticeStack(summaryRecordAsset.issueNoteStatuses,summaryRecordAsset.latestIssueNoteStatus) : undefined}
+        maintenanceHref={summaryRecordAsset ? buildOwnerAssetPageHref('/maintenance',summaryRecordAsset.id) : undefined}
+        onResolve={issue=>summaryRecordAsset && setResolveIssue({...issue,assetId:summaryRecordAsset.id,title:summaryRecordAsset.title})}/>}
+      {reportRequest && !summaryAssetOpen && (reportRequest.audience ? <RegisterAudienceReport mode={reportRequest.mode}
         audience={reportRequest.audience} registerIds={reportRegisterScope.map(register => register.id)}
-        yearEndRegisters={reportRegisterScope} onSaveYearEnd={canManageRegisterStructure ? saveReportYearEnd : undefined} filterDisposals={filterAccountingDisposals} ids={filteredAssets.map(asset=>asset.id)} onClose={()=>setReportRequest(null)}/> :
+        initialState={summaryViewRef.current} onStateChange={state=>{summaryViewRef.current=state;}}
+        onJump={item=>openOwnerSummaryAsset(item,reportRequest.audience!)}
+        yearEndRegisters={reportRegisterScope} onSaveYearEnd={canManageRegisterStructure ? saveReportYearEnd : undefined}
+        filterDisposals={filterAccountingDisposals} ids={filteredAssets.map(asset=>asset.id)}
+        onClose={()=>{summaryViewRef.current=undefined;setReportRequest(null);}}/> :
         <AudiencePicker mode={reportRequest.mode} onClose={()=>setReportRequest(null)} onSelect={audience=>{
           if (reportRequest.mode === 'download') {
             setReportRequest(null);
@@ -18704,6 +18380,7 @@ export default function AssetRegisterClient({
                   <PaperworkHeaderContext.Provider value={paperworkHeader}>
                   <AssetPaperworkFields
                     initialDestination={initialDestination}
+                    onReturnToSummary={editingFromSummary ? closeAssetModal : undefined}
                     onExitToCard={isRegisterShortcut ? closeAssetModal : undefined}
                     ownerPaperwork={editingAsset && !desktopAccess ? {
                       assetId: editingAsset.id,
@@ -19942,7 +19619,7 @@ export default function AssetRegisterClient({
         if (assetModalReturnRef.current?.action === 'detail-replacement') {
           const origin = assetModalReturnRef.current;
           assetModalReturnRef.current = null;
-          restoreAssetCardOrigin(origin);
+          if (origin.origin === 'card') restoreAssetCardOrigin(origin);
         }
         if(valueEditorReturn.current){openUpdater(valueEditorReturn.current);setAssetUpdateMenuEnabled(true);setShowAssetUpdateMenu(false);valueEditorReturn.current=null;}}} onSaved={item=>{if(item){syncUpdatedAsset(item);if(valueEditorReturn.current)valueEditorReturn.current=item;}void reloadValueRequests();}}/>,document.body)}
       {replacementPriceRevaluePrompt ? (

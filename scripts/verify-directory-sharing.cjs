@@ -224,7 +224,14 @@ async function check(browser, url) {
           const consent = 'dialog[open] [data-share-consent]';
           await page.click('[aria-label="Allow updating"]');
           await page.waitForSelector('[data-share-permissions="allow-updating"]');
-          await page.click('[data-permission="photos"] [data-column="update"] input');
+          // A row inside the scrollport may still be behind the sticky Select all row.
+          const photos = '[data-permission="photos"] [data-column="update"] input';
+          assert.ok(await page.$eval(photos, input => {
+            input.scrollIntoView({block:'center', behavior:'instant'});
+            const rect = input.getBoundingClientRect();
+            return document.elementFromPoint(rect.x + rect.width/2, rect.y + rect.height/2) === input;
+          }), 'The Photos checkbox can be reached above Select all');
+          await page.click(photos);
           await clickText('Continue');
           await page.waitForSelector('dialog[open] textarea');
           await page.type('dialog[open] textarea','Please review the selected assets.');

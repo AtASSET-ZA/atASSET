@@ -214,3 +214,16 @@ test('statuses distinguish unknown from private and never infer a write-off from
     assert.deepEqual(statusSummary(audience,privateRows).groups.map(g=>g.label),['All assets']);
   }
 });
+
+test('status amounts keep overlapping premiums separate and preserve recorded zero',()=>{
+  const {statusSummary}=load('lib/status-summary.ts');
+  const {groupLimitMetric,premiumMetric,premiumTotals}=load('lib/insurance-summary.ts');
+  const rows=premiumTotals([groupLimitMetric({},90000),premiumMetric('policy','Farm','1200','Annual',false),
+    premiumMetric('group','Fleet','75','Monthly',false)],[],()=>true);
+  const {totals}=statusSummary('Insurer',rows);
+  assert.deepEqual(totals.map(t=>t.value.replace(/\s|R/g,'').replace(',','.')).map(Number),[90000,100,75]);
+  assert.equal(totals[1].note,'1 whole policy');
+  const debt={Section:'Overview',Metric:'Total recorded debt excl. VAT',Result:'R 0'};
+  assert.deepEqual(statusSummary('Financier',[...rows,debt]).totals.map(t=>t.value),['R 0']);
+  assert.deepEqual(statusSummary('Financier',[{...debt,Result:'Not available'}]).totals,[]);
+});

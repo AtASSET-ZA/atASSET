@@ -84,3 +84,11 @@ test('owner information pairs partition the selected assets and preserve duplica
   assert.equal(rows.find(r=>r.label==='With usage').assets[0].id,'second');
   assert.equal(rows.find(r=>r.label==='With serial numbers').assets[0].id,'first');
 });
+
+test('paperwork status counts accept explicit N/A but do not infer answers from flags',()=>{
+  const {coverageRows}=load('lib/owner-status-coverage.ts');
+  const asset={...tractor,specsJson:{...tractor.specsJson,financeStatus:'paid',insuranceStatus:'not_applicable'}};
+  const rows=coverageRows([asset,{...asset,id:'b'},{...tractor,id:'c',isFinanced:false,isInsured:false}],new Set([asset.id,'c']));
+  assert.deepEqual(rows.slice(-2).map(r=>r.assets.map(item=>item.id)),[[asset.id],['b','c']]);
+  assert.equal(coverageRows([asset]).length,2);
+});

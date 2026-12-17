@@ -2,7 +2,12 @@ import type {ReportRow} from './register-audience-report';
 
 type Level = 'policy' | 'group' | 'asset';
 const annualPremium = Symbol.for('atasset.summaryAnnualPremium');
-type PremiumRow = ReportRow & {[annualPremium]?:{level:Level;cents:number}};
+const groupLimit = Symbol.for('atasset.summaryGroupLimit');
+export function groupLimitMetric(row:ReportRow,amount:number) {
+  if(Number.isFinite(amount) && amount>=0)Object.defineProperty(row,groupLimit,{value:Math.round(amount*100)});
+  return row;
+}
+type PremiumRow = ReportRow & {[groupLimit]?:number;[annualPremium]?:{level:Level;cents:number}};
 const money = new Intl.NumberFormat('en-ZA',{style:'currency',currency:'ZAR',minimumFractionDigits:2,maximumFractionDigits:2});
 
 function annualCents(amount:unknown,period:unknown) {
@@ -41,6 +46,9 @@ export function premiumTotals(metrics:PremiumRow[],assets:ReportRow[],canRead:(i
   // An asset premium may already be part of both a group and a policy.
   // Never add the three levels together.
   const rows:ReportRow[]=[];
+  const limits=metrics.flatMap(row=>row[groupLimit]==null?[]:[row[groupLimit]]);
+  if(limits.length)rows.push({Section:'Overview',Metric:'Group limits as recorded',
+    Result:money.format(limits.reduce((a,b)=>a+b,0)/100),Coverage:limits.length+(limits.length===1?' group':' groups')});
   for (const level of ['policy','group','asset'] as const) {
     const {count,cents}=totals[level];
     if (!count) continue;

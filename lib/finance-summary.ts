@@ -285,7 +285,7 @@ export function financeSummaryRows(rows:ReportRow[],date:string,facilities:Facil
       else if (asAt!==null && asAt<recentSince)
         follow('Review earlier facility balance','Facility balance',confirmation,facilityStatement?.date ?? undefined);
     }
-    if (showAgreement) {
+    if (showAgreement && scope.showIndividualFigures && (!row['Payment frequency'] || row['Payment frequency']==='Monthly' || row['Payment frequency']===missing)) {
       const instalment=financeAmount(row['Monthly instalment excl. VAT']);
       if (instalment!==null && once('monthly')) add('Monthly instalments excl. VAT',instalment);
     }

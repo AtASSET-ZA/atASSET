@@ -20,3 +20,17 @@
 .list span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .list p { padding:1rem; }
 .toolbar button:disabled { opacity:.55; cursor:default; }
+.panels {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,25rem),1fr));
+  gap:1rem;
+  align-items:start;
+}
+.figures { background:var(--app-surface-soft,#edf6f1); border:1px solid var(--app-line,#dce6e0); border-radius:.8rem; padding:0 1.25rem; }
+.figures dl { margin:0; }
+.figures dl > div { padding:1rem 0; }
+.figures dl > div + div { border-top:1px solid var(--app-line,#c9ded3); }
+.figures dt { font-weight:650; font-size:.94rem; }
+.figures dd { margin:.3rem 0 0; font-size:1.45rem; font-weight:800; line-height:1.25; }
+.figures .note { font-size:.84rem; line-height:1.4; color:var(--app-muted,#466057); font-weight:550; }
+.figures p { margin:0 0 1rem; }

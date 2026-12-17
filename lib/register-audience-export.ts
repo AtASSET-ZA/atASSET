@@ -101,7 +101,7 @@ export async function audienceExport(report:AudienceReport,format:'pdf'|'xlsx',s
         highlights:[{label:'Assets',count:groups[0].rows.length}],
         sections:[{name:'Status',columns:['Status','Assets'],groups:[{title:'Status',rows:lines}]},
           ...(totals.length?[{name:'Values',columns:['Metric','Result'],groups:[{title:'Values',
-            rows:totals.map(({label,value})=>({Metric:label,Result:value}))}]}]:[])],
+            rows:totals.map(({label,value,note})=>({Metric:label,Result:value,...(note?{Coverage:note}:{})}))}]}]:[])],
       }));
     } else buffer=await renderReportHtmlToPdf(await partnerSummaryHtml(report,presentation));
   } else {

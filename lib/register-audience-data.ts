@@ -1,5 +1,5 @@
 import {outstandingClaimStatuses} from './insurance-claims';
-import {premiumMetric} from './insurance-summary';
+import {groupLimitMetric,premiumMetric} from './insurance-summary';
 import {canView, type PermissionSelection} from './asset-permissions';
 import {projectSharedRows} from './scoped-audience-report';
 import {insurancePolicyKey} from './insurance-policy-key';
@@ -412,7 +412,7 @@ export async function buildAudienceReport(owner:string,ids:string[],audience:Aud
         // Cards need the shared limit on every member. Exports and totals count it once.
         for(const member of ownerCards || scope?.includeCardDetails ? group.members : [group.row]) member['Group limit']=limit.amount;
         const name=[group.row['Group reference'],group.row.Insurer,group.row.Policy].filter(v=>v && v!=='Not available').join(' · ');
-        extra('group:'+JSON.stringify(group.scope),{...(fullOwner ? {Section:'Insurance'} : {}),Metric:'Group limit · '+(visible('policy') ? name : group.row.Asset),Count:'R '+Number(limit.amount).toLocaleString('en-ZA')});
+        extra('group:'+JSON.stringify(group.scope),groupLimitMetric({...(fullOwner ? {Section:'Insurance'} : {}),Metric:'Group limit · '+(visible('policy') ? name : group.row.Asset),Count:'R '+Number(limit.amount).toLocaleString('en-ZA')},Number(limit.amount)));
       }
     }
   }

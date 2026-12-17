@@ -147,9 +147,12 @@ export default function RegisterAudienceReport({ids,audience,mode,onClose,onBack
   const count=typeof totalAssets==='number' && scopedIds.length!==totalAssets
     ? scopedIds.length+' of '+totalAssets+' '+(totalAssets===1 ? 'asset' : 'assets')
     : scopedIds.length+' '+(scopedIds.length===1 ? 'asset' : 'assets');
+  const additional=archiveKey ? scopedIds.length-new Set(ids).size : 0;
+  const subtitle=mode==='summary' && additional>0
+    ? count+' including '+additional+(additional===1?' additional disposal':' additional disposals') : count;
   return <LeadActionDialog title={presentation ? presentation.title : audienceDisplayLabel(audience)+(mode==='summary'?' summary':' register download')}
     className={presentation ? statusStyles.frame : undefined}
-    assetTitle={count} onClose={onClose} busy={busy}
+    assetTitle={subtitle} onClose={onClose} busy={busy}
     footer={<>{mode==='summary' && onBack && <button type="button" className={styles.secondaryButton} disabled={busy} onClick={onBack}>Categories</button>}{canDownload && <><button type="button" disabled={busy || editingYearEnd || !archiveReady || empty || !date || (mode==='summary' && !report)} className={styles.primaryButton} onClick={()=>download('pdf')}>{busy && mode==='summary' ? 'Preparing PDF…' : mode==='summary'?'Download PDF':'PDF report'}</button>
       {mode==='download' && <button type="button" className={styles.secondaryButton} disabled={busy || editingYearEnd || !archiveReady || empty || !date} onClick={()=>download('xlsx')}>Excel workbook</button>}</>}</>}>
     {scopePicker}

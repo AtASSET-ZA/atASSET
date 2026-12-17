@@ -16,7 +16,8 @@
 .track > span { width: 1.28rem; height: 1.28rem; border-radius: 100%; background: white; }
 .control[aria-checked=true] .track { background: #126547; justify-content: flex-end; }
 .control[aria-checked=mixed] .track { justify-content: center; }
-.control[data-plain] { background: transparent; border: 0; border-radius: 0; padding: 1rem 0; }
+.control[data-plain] .track { order: -1; }
+.control[data-plain] { width: auto; max-width: 100%; background: transparent; border: 0; border-radius: 0; padding: 0; }
 .control[data-plain]:hover:enabled .track { box-shadow: 0 0 0 3px var(--app-line, #c0d6ca); }
 .control[data-plain] .copy strong { font-size: 1.08rem; font-weight: 750; }
 .control[data-plain] .copy small { font-size: .95rem; color: var(--app-muted, #495865); }

@@ -9,7 +9,7 @@ import { ExternalLeadAccessError } from './external-lead-access';
 import { businessJson, businessError, businessBody, requireBusinessOrigin } from './business-network-api';
 import { limitBusinessAction } from './business-network';
 import { getMaintenanceCatalogue } from './maintenance-catalogue-db';
-import { resolveMaintenanceChecklist } from './maintenance-catalogue';
+import { maintenanceParts, resolveMaintenanceChecklist } from './maintenance-catalogue';
 import { listAssetChecklistItems } from './asset-checklist-db';
 import { ensureAssetMaintenanceTables } from './asset-maintenance';
 import { ensureSharedAssetActivity, recordSharedAssetActivity } from './shared-asset-activity';
@@ -76,7 +76,7 @@ export async function assetPartsRequest(request: NextRequest, target: Contributi
     if (!asset) throw new ExternalLeadAccessError('Asset unavailable.', 404);
     const [catalogue, custom] = await Promise.all([getMaintenanceCatalogue(), listAssetChecklistItems(scope.ownerId, scope.assetId)]);
     const checklist = resolveMaintenanceChecklist(asset, catalogue);
-    const baseSuggestions = [...checklist.items.map(item => ({ id: item.id, label: item.label })), ...custom.filter(item => !item.sourceId && !item.hidden).map(item => ({ id: `asset_custom_${item.id}`, label: item.label }))];
+    const baseSuggestions = [...maintenanceParts(checklist).map(item => ({ id: item.id, label: item.label })), ...custom.filter(item => !item.sourceId && !item.hidden).map(item => ({ id: `asset_custom_${item.id}`, label: item.label }))];
     await ensureAssetMaintenanceTables();
     await ensureAssetParts();
     if (!writing) {

@@ -1,4 +1,5 @@
 'use client';
+import { matchMaintenanceType } from '../lib/maintenance-type-search';
 import AssetChooseIcon from './AssetChooseIcon';
 import AssetPickerDetail from './AssetPickerDetail';
 
@@ -38,7 +39,8 @@ export default function MaintenanceChecklistBrowser({ assets, initialAssetId, on
   const [assetId, setAssetId] = useState(initialAssetId);
   const [choosingAsset, setChoosingAsset] = useState(!assets.some((item) => item.id === initialAssetId));
   const [search, setSearch] = useState('');
-  const filteredAssets = assets.filter((item) => `${item.title} ${item.serialNumber ?? ''} ${item.meta ?? ''}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()));
+  const matchesType = matchMaintenanceType(search);
+  const filteredAssets = assets.filter((item) => matchesType(item.maintenanceIdentity) || `${item.title} ${item.serialNumber ?? ''} ${item.meta ?? ''}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()));
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [mode, setMode] = useState<ChecklistMode | null>(null);
   const asset = assets.find((item) => item.id === assetId) ?? null;

@@ -9,16 +9,16 @@ function load(file, mocks = {}) {
   new Function('require', 'exports', code)(name => name in mocks ? mocks[name] : ['./asset-history-schema','./maintenance-asset-lifecycle','./operational-asset'].includes(name)?load(`lib/${name.slice(2)}.ts`,{'./db':mocks['./db']}):require(name), exports);
   return exports;
 }
-const seedModule = load('lib/maintenance-catalogue-seed.ts');
+const seedModule = require('../lib/maintenance-catalogue-seed.ts');
 const seed = seedModule.maintenanceCatalogueSeed;
 const shared = load('lib/maintenance-catalogue.ts', { './maintenance-catalogue-seed': seedModule });
 const basic = key => ({ specsJson: { basic_catalogue_release: 'basic_ballpark_20260907_v1', basic_catalogue: { familyKey: key } } });
 const get = asset => shared.resolveMaintenanceChecklist(asset);
 
-test('all 713 Basic and 134 Advanced families resolve to populated explicit checklists', () => {
+test('all 713 Basic and 135 public and Advanced families resolve to populated explicit checklists', () => {
   shared.validateMaintenanceCatalogue(seed);
   assert.equal(seed.families.filter(f => f.source === 'basic').length, 713);
-  assert.equal(seed.families.filter(f => f.source === 'advanced').length, 134);
+  assert.equal(seed.families.filter(f => f.source === 'advanced').length, 135);
   for (const f of seed.families) {
     const c = get({ maintenanceIdentity: { source: f.source, sector: f.sector, release: f.release, familyKey: f.familyKey, familyId: f.familyId } });
     assert.equal(c.matched, true, shared.familyAssignmentKey(f));
@@ -79,11 +79,11 @@ test('Admin saves persist a complete catalogue and reject stale versions', async
   try {
     assert.deepEqual(await mod.getMaintenanceCatalogue(), seed);
     const next = structuredClone(seed); next.profiles[0].label = 'Edited tractors';
-    const saved = await mod.saveMaintenanceCatalogue(next, 1, 'admin-user');
-    assert.equal(saved.version, 2); assert.equal((await mod.getMaintenanceCatalogue()).profiles[0].label, 'Edited tractors');
-    await assert.rejects(mod.saveMaintenanceCatalogue(seed, 1, 'stale-user'), /Catalogue changed/);
+    const saved = await mod.saveMaintenanceCatalogue(next, seed.version, 'admin-user');
+    assert.equal(saved.version, seed.version + 1); assert.equal((await mod.getMaintenanceCatalogue()).profiles[0].label, 'Edited tractors');
+    await assert.rejects(mod.saveMaintenanceCatalogue(seed, seed.version, 'stale-user'), /Catalogue changed/);
     const audit = await pg.query('select version, updated_by from maintenance_catalogue');
-    assert.deepEqual(audit.rows, [{ version: 2, updated_by: 'admin-user' }]);
+    assert.deepEqual(audit.rows, [{ version: seed.version + 1, updated_by: 'admin-user' }]);
   } finally { await pg.close(); }
 });
 
@@ -293,5 +293,62 @@ test('service part snapshots survive validation and reject incomplete or oversiz
   assert.deepEqual(shared.validateMaintenanceWork(JSON.parse(JSON.stringify([work]))), JSON.parse(JSON.stringify([work])));
   for (const parts of [[{name:'Filter',partNumber:'',brand:''}], [{name:'Filter',partNumber:'OF-42',brand:'x'.repeat(121)}], Array(21).fill(work.items[0].parts[0])]) {
     assert.throws(() => shared.validateMaintenanceWork([{...work,items:[{...work.items[0],parts}]}]));
+  }
+});
+
+test('every family has distinct inspection, service, repair and parts choices', () => {
+  for (const f of seed.families) {
+    const c = get({ maintenanceIdentity: f });
+    for (const mode of ['checked', 'serviced', 'repaired']) {
+      const options = shared.checklistOptions(c, mode);
+      assert.ok(options.length > (mode === 'checked' ? 2 : 0), f.familyKey);
+      assert.equal(new Set(options.map(o => o.label)).size, options.length, f.familyKey);
+      const work = shared.buildMaintenanceWorkSnapshot(c, mode, options.map(o => o.label));
+      assert.equal(shared.validateMaintenanceWork([work])[0].items.length, options.length);
+    }
+    const parts = shared.maintenanceParts(c);
+    assert.ok(parts.length, f.familyKey);
+    assert.ok(!parts.some(i => /^(cleaning|calibration|leaks|grease_points|communication_test)/.test(i.id)));
+    if (/trailer|^trailed_|motorcycle|_quad$/.test(f.familyKey)) {
+      assert.ok(!shared.checklistOptions(c, 'checked').some(i => i.id === 'inspection_restraints'), f.familyKey);
+    }
+  }
+});
+
+test('family search uses the valuation names and respects ambiguous and unknown identities', () => {
+  const { matchMaintenanceType } = load('lib/maintenance-type-search.ts', {
+    './maintenance-catalogue-seed': seedModule,
+    './maintenance-profiles': require('../lib/maintenance-profiles.ts'),
+    './basic-type-search': load('lib/basic-type-search.ts'),
+  });
+  assert.equal(get(basic('small_field_tractor')).label, 'Tractor - Small');
+  for (const [term, key] of [['ghrop','field_cultivator'], ['boordtrekker','orchard_vineyard_tractor'], ['bote','boats']]) {
+    const f = seed.families.find(f => f.familyKey === key);
+    const match = matchMaintenanceType(term);
+    assert.ok(match(f));
+    assert.ok(!match({ ...f, release: 'future_release' }));
+    assert.ok(!match({ ...f, sector: 'unknown' }));
+  }
+  assert.ok(!matchMaintenanceType('trailers')({ source: 'advanced', familyKey: 'trailers' }));
+  assert.ok(matchMaintenanceType('motorboot')({ source: 'advanced', familyId: 206 }));
+});
+
+test('specialist parts follow the working mechanism and power source', () => {
+  for (const [key, required, absent] of [
+    ['egg_incubator','egg_trays','heating_elements_or_burners'],
+    ['field_cultivator','sweeps','discs'],
+    ['mounted_orchard_sprayer','fan_and_guard','drawbar'],
+    ['trailed_boom_sprayer','boom_sections','fan_and_guard'],
+    ['manual_pallet_jack','release_valve','battery'],
+    ['gravity_roller_conveyor','rollers','drive_mechanism'],
+    ['loader_pallet_forks','fork_tines','hydraulic_couplers'],
+    ['truck_tractor','fifth_wheel','body_and_tailgate'],
+    ['boat_trailer','winch_and_strap','propeller_where_fitted'],
+    ['boats','hull_and_transom','tyres'],
+  ]) {
+    const c = get(key === 'boats' ? {equipmentFamilyId:206} : basic(key));
+    const parts = shared.maintenanceParts(c).map(i => i.id);
+    assert.ok(parts.includes(required) && !parts.includes(absent), key);
+    assert.ok(shared.checklistOptions(c,'serviced').some(i => i.id === required), key);
   }
 });

@@ -27,7 +27,7 @@ test('parts persist against the live asset; permissions, ownership, record links
  let user={id:'owner',email:'owner@example.com'}, allowed=new Set(),revoked=false;
  const events=[],usage=[],debits=[];
  let blockDebit=false;
- const seed=load('lib/maintenance-catalogue-seed.ts');
+ const seed=require('../lib/maintenance-catalogue-seed.ts');
  const catalogue=load('lib/maintenance-catalogue.ts',{'./maintenance-catalogue-seed':seed});
  const api=load('lib/asset-parts-api.ts',{
  './business-credits':{spendBusinessCredit:async(writer,actor,label,key)=>{assert.equal(writer,client);if(blockDebit)throw Error('Monthly credits used');debits.push({actor,key});}},

@@ -190,7 +190,7 @@ test('mobile fuel wizard keeps the active label and value above a simulated keyb
   assert.equal(await page.$('[data-keyboard-open]'), null);
 });
 
-test('a short inline label cannot hide the enlarged field behind the keyboard', async t => {
+test('a short inline label keeps the original field visible above the keyboard', async t => {
   const browser = await puppeteer.launch({
     executablePath: process.env.CANVAS_BROWSER_PATH || await chromium.executablePath(),
     args: chromium.args, headless: true,
@@ -233,7 +233,7 @@ test('a short inline label cannot hide the enlarged field behind the keyboard', 
     const r=input.getBoundingClientRect();
     return {top:r.top,bottom:r.bottom,size:parseFloat(getComputedStyle(input).fontSize)};
   });
-  assert.ok(field.top>=0 && field.bottom<=147 && field.size>15, JSON.stringify(field));
+  assert.ok(field.top>=0 && field.bottom<=147 && field.size===15, JSON.stringify(field));
   await page.touchscreen.tap(4,4);
   assert.equal(await page.$eval('#value', el=>el.value),'204.5');
   await page.waitForSelector('[data-keyboard-open]', {hidden:true});

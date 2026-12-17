@@ -51,7 +51,11 @@ Review screenshots: [Home at 1440](website-canvas-evidence/home-1440.png), [Home
 
 ## Checking phone entry
 
-Auto fits the same canonical composition to portrait or landscape; it does not load a different homepage. A saved manual percentage remains intentional until the percentage button restores Auto. Portrait phones show the sideways suggestion unless the prompt was closed in the current tab session. Rotating dismisses the suggestion automatically. Only tapping the pulsing `Click here` button requests fullscreen and a landscape lock on supported browsers. If that fails, manual rotation and the close button remain available. The first rotation from this prompt per tab shows a non-blocking pinch demonstration for 4.8 seconds or until interaction. Reduced motion keeps the illustrations static. Test a fresh tab session when checking the initial prompt.
+Auto fits the same website layout in portrait and landscape. The percentage button restores Auto after a manual adjustment.
+
+The arrival prompt gives phone users two choices. Only the pulsing `Click here` button requests fullscreen and a landscape lock where supported. Turning the phone manually also dismisses the prompt. The first rotation from the prompt in a tab shows the pinch guide. Choosing `Stay in portrait` immediately shows the same guide with larger artwork and text. The close button skips the guide. Both portrait actions dismiss the prompt for the rest of the tab session.
+
+The guide fits the current orientation and disappears on the first interaction or after 4.8 seconds. Gestures pass through it to the page. Reduced motion keeps the illustrations static. Use a fresh tab session to test arrival.
 
 Run `node scripts/verify-website-mobile-sizing.cjs` for isolated Chromium checks of the real canvas component, with a desktop outer window and touch viewport, rotation, saved manual sizing/Auto, pinch magnification, and desktop browser zoom.
 
@@ -61,7 +65,7 @@ The prompt uses touch capability (any coarse pointer, touch points, or legacy to
 
 Listeners support both modern `MediaQueryList` events and legacy `addListener`. Screen changes, legacy rotation, resize, restored pages and visibility changes refresh the prompt, with a deferred refresh for browsers that update geometry after the event. The close button stays usable with storage disabled; its choice then lasts only in memory. Native app route exclusions are unchanged.
 
-`node --test tests/website-phone.test.mjs tests/site-workspace-zoom.test.mjs` checks eligibility and listener fallbacks. `scripts/verify-phone-rotation.cjs` mounts the actual website shell and exercises seven feature profiles in Chromium, Firefox and WebKit: modern screen orientation, legacy events, layout-only fallback, desktop mode, blocked storage, desktop and tablet exclusions. It also verifies both rotations, unlocking the canvas, and the portrait bypass. CI installs Playwright 1.56.1 and its three engines independently of production dependencies.
+`node --test tests/website-phone.test.mjs tests/site-workspace-zoom.test.mjs` checks eligibility and listener fallbacks. `scripts/verify-phone-rotation.cjs` mounts the actual website shell and checks modern screen orientation, legacy events, layout-only fallback, desktop mode, blocked storage, and desktop and tablet exclusions in Chromium, Firefox and WebKit. It also verifies both rotations, unlocking the canvas, the portrait guide and the close button. CI installs Playwright 1.56.1 and its three engines independently of production dependencies.
 
 These engine/feature tests do not certify every branded browser, old browser version, physical phone, or embedded WebView. Real-device checks remain appropriate for Safari/iOS, Chrome/Android, Samsung Internet, Firefox, Edge, Opera, Brave and embedded browsers. A device with rotation locked can always close the prompt. This change does not add support for obsolete browsers unsupported by the rest of the Next.js application.
 
@@ -73,6 +77,6 @@ All Admin routes use the shared 1440-pixel canvas and Page size dialog. The tool
 
 Normal browser pinch remains native. In document fullscreen on phones, a two-finger gesture uses the same 15–200% preference as Page size. The focal point follows the fingertips within the scrollable range. Pinching close to fit restores Auto. Maps, embedded media and controls marked `data-native-gestures` retain their own handling. The dedicated mobile routes keep their native viewport.
 
-The keyboard has a separate visible area. On phones the pre-edit layout height remains the basis for dialog sizing and pagination. Editable controls grow in place, keeping their original DOM nodes. A first tap on the active keyboard backdrop hides the keyboard. The close button and form actions remain available. Phone dialogs use a stable dim layer and keep scroll positions in memory during a continuous dialog sequence.
+The keyboard has a separate visible area. On phones the pre-edit layout height remains the basis for dialog sizing and pagination. The page or dialog scrolls the active field into view while preserving its normal dimensions and font size. A first tap on the active keyboard backdrop hides the keyboard. The close button and form actions remain available. Phone dialogs use a stable dim layer and keep scroll positions in memory during a continuous dialog sequence.
 
 Run `node scripts/verify-website-mobile-sizing.cjs` for Chromium multi-touch in actual fullscreen with emulated device rotation, modal panning, field focus, Back navigation and keyboard sizing. Run `node --test tests/site-keyboard-navigation.test.cjs` for keyboard actions and fuel entry. The browser rotation suite also checks focus and simulated keyboard resizing in the full site shell. Physical device tests are still valuable, especially for OS-level keyboard behaviour.

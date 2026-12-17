@@ -567,20 +567,6 @@ body [data-keyboard-open] {
     flex-shrink: 0 !important;
     align-self: safe center !important;
   }
-  body [data-phone-field]:focus {
-    width: var(--edit-width) !important;
-    height: var(--edit-height) !important;
-    font-size: var(--edit-font) !important;
-    line-height: 1.15 !important;
-    padding-block: 1px !important;
-    position: relative;
-    z-index: 2;
-    transform-origin: left center;
-    scale: var(--edit-x) var(--edit-y);
-    outline: 2px solid var(--app-accent, #23835f);
-    outline-offset: 1px;
-    transition: none !important;
-  }
 }
 
 /* Hand off to the measured React scale before the first client paint. */

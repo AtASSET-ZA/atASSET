@@ -100,9 +100,19 @@ async function main() {
                 document.querySelector('[data-website-canvas]').append(overlay);
               });
               const input = page.locator('#phone-cost');
+              // A zoomed canvas can change the browser's minimum rendered font
+              // size. Compare against the same field before it receives focus.
+              const before = await input.evaluate(el => {
+                const rect = el.getBoundingClientRect();
+                return {
+                  dialogWidth: el.parentElement.getBoundingClientRect().width,
+                  width: rect.width, height: rect.height,
+                  font: getComputedStyle(el).fontSize,
+                  scale: getComputedStyle(el).scale,
+                };
+              });
               await input.fill('1750.50');
-              await page.waitForSelector('[data-phone-field]');
-              const before = await input.evaluate(el => el.parentElement.getBoundingClientRect().width);
+              await page.waitForSelector('html[data-phone-editing]');
               await page.setViewportSize({width:844,height:165});
               await page.waitForSelector('[data-keyboard-open]');
               // Check the painted intersection (including clipping ancestors).
@@ -120,19 +130,23 @@ async function main() {
                     viewport: [innerHeight, visualViewport.height, visualViewport.scale],
                     scroll: [host.scrollTop,host.clientHeight,host.scrollHeight],
                     canvas: [canvas.dataset.websiteScale,canvas.getBoundingClientRect().width],
-                    enlarged: parseFloat(getComputedStyle(el).fontSize)>14,
+                    font: getComputedStyle(el).fontSize,
+                    scale: getComputedStyle(el).scale,
                     focused: document.activeElement === el,
                     value: el.value,
                   });
                 });
                 requestAnimationFrame(() => requestAnimationFrame(() => observer.observe(el)));
               }));
-              assert.ok(state.visible && state.focused && state.enlarged && Math.abs(before-state.width)<2, JSON.stringify(state));
+              assert.ok(state.visible && state.focused && Math.abs(before.dialogWidth-state.width)<2, JSON.stringify(state));
+              assert.equal(state.font, before.font);
+              assert.equal(state.scale, before.scale);
+              assert.ok(Math.abs(state.rect.width-before.width)<1 && Math.abs(state.rect.height-before.height)<1,
+                JSON.stringify({before,state}));
               assert.equal(state.value,'1750.50');
               assert.equal(await page.locator(gate).count(),0);
               await input.blur();
               await page.setViewportSize({width:844,height:390});
-              await page.waitForSelector('[data-phone-field]',{state:'detached'});
               await page.waitForFunction(()=>!document.documentElement.hasAttribute('data-phone-editing'));
               await input.evaluate(el=>el.closest('[data-website-overlay]').remove());
             }
@@ -143,14 +157,28 @@ async function main() {
               await page.getByRole('button', { name: 'Click here to rotate screen', exact: true }).click();
               assert.equal(await page.locator(gate).count(), 1, 'Unsupported rotation preserves the manual prompt');
             }
-            await page.getByRole('button', { name: 'Close rotation prompt and continue in portrait', exact: true }).click();
+            const close = profile === 'close-button';
+            const action = close ? 'Close rotation prompt and continue in portrait' : 'Stay in portrait';
+            await page.getByRole('button', { name: action, exact: true }).click();
             await page.locator(gate).waitFor({ state: 'hidden' });
+            assert.equal(await page.locator('[data-website-canvas]').getAttribute('inert'), null);
+            if (close) {
+              assert.equal(await guide.count(), 0, 'Close skips the guide');
+            } else {
+              await guide.waitFor({ state: 'visible', timeout: 3500 });
+              const rect = await guide.boundingBox();
+              assert.ok(rect.width > 320 && rect.width <= 390 && rect.height < 844);
+              assert.equal(await guide.evaluate(el => getComputedStyle(el).pointerEvents), 'none');
+              await page.mouse.click(195, 422);
+              await guide.waitFor({ state: 'hidden', timeout: 1000 });
+            }
             await page.evaluate(() => { window.dispatchEvent(new Event('pageshow')); window.rotateTestPhone(false); });
             await page.waitForTimeout(350);
             assert.equal(await page.locator(gate).count(), 0, 'Bypass survives subsequent geometry events');
             if (profile !== 'blocked-storage') {
               await page.reload({ waitUntil: 'networkidle' });
               assert.equal(await page.locator(gate).count(), 0, 'Bypass survives reload in this tab');
+              assert.equal(await guide.count(), 0, 'Guide stays dismissed after reload');
             }
           }
           assert.deepEqual(errors, [], `${engine}/${profile} runtime errors`);

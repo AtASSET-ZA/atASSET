@@ -141,3 +141,68 @@ test('tank refills strip forged employee attribution and return only projected d
  const response=await api.POST(new Request(url('/api/fuel/storage/tank/stock'),{method:'POST',body:JSON.stringify({mode:'stock_in',litres:10,operatorName:'Owner',fieldManagerId:'forged',fieldManagerSessionId:'forged-session'})}),{params:{storageId:'tank'}});
  assert.equal(response.status,200);assert.equal(input.operatorName,'Actual worker');assert.equal(input.fieldManagerId,undefined);assert.equal(input.fieldManagerSessionId,undefined);assert.equal((await response.json()).event,undefined);
 });
+
+test('budget entry reads require finance access or a full budget-and-cost grant and never accept a caller owner ID', async () => {
+  const path = '/api/my-invoices/budgets/b1/entries';
+  assert.equal(workspace.teamWorkspacePermission(path, 'GET'), 'viewBudgets');
+  assert.equal(workspace.teamWorkspacePermission(path, 'POST'), null);
+  assert.throws(() => workspace.assertTeamWorkspaceRequest(empty(), url(path), 'GET'));
+  let session, team, lastRequest;
+  const profile = { accountType:'owner', accountStatus:'active' };
+  const users = {
+    './auth-session': { getServerSession:async () => session, isOwnerAppSession:s => Boolean(s.ownerApp), isDealerAppSession:() => false },
+    './account-profile': { getAccountProfile:async () => profile },
+  };
+  const ownerAccess = load('lib/owner-app-access.ts', {
+    ...users, 'next/navigation':{}, './manager-permissions':load('lib/manager-permissions.ts',{'./team-access-policy':policy}),
+    './owner-app': {
+      getOwnerAppUserById:async () => ({is_active:true, parent_owner_user_id:'owner', access_role:'operator'}),
+      getOwnerAppAssetAccessSettings:async () => ({assetScope:'all'}), normalizeOwnerAppAccessRole:role => role,
+    },
+  });
+  const workspaceAccess = load('lib/owner-workspace-access.ts', {
+    ...users, './db':{}, 'next/server':next, './my-invoices':{},
+    './asset-register-account-access':load('lib/asset-register-account-access.ts',{...users,'./dealer-app-access':{}}),
+    './desktop-workspace': {getDesktopScope:async () => team},
+    './team-access': {listTeamOwnerAssets:async () => [{id:'a'},{id:'b'},{id:'c'}]},
+    './team-access-policy':policy, './team-workspace-policy':workspace,
+  });
+  const route = load('app/api/my-invoices/budgets/[budgetId]/entries/route.ts', {
+    'next/server':next,
+    '../../../../../../lib/owner-workspace-access':workspaceAccess,
+    '../../../../../../lib/owner-app-access':ownerAccess,
+    '../../../../../../lib/cost-budgets': { listBudgetCostEntries: async (...args) => {
+      lastRequest = args;
+      return args[2] === 'missing' ? null : { entries: [], hasMore: false, periodKey: '2026', revision: 2 };
+    } },
+  });
+  const read = (query = 'assetId=a&periodKey=2026') =>
+    route.GET(new Request(url(path + '?ownerUserId=another&' + query)),{ params:{budgetId:'b1'} });
+  assert.equal((await read()).status, 401);
+  session = {user:{id:'owner'}, ownerApp:{ownerAppUserId:'operator'}};
+  assert.equal((await read()).status, 403);
+  session = {user:{id:'owner'}};
+  profile.accountType = 'dealer';
+  assert.equal((await read()).status, 403);
+  profile.accountType = 'owner';
+  assert.equal(lastRequest, undefined);
+  assert.equal((await read('assetId=a&desktopMembershipId=invalid')).status, 403);
+  assert.equal((await read('assetId=a&page=-1')).status, 400);
+  assert.equal((await read('assetId=missing')).status, 404);
+  assert.equal((await read('assetId=a&periodKey=2025')).status, 409);
+  assert.equal((await read('assetId=a&periodKey=2026&revision=1')).status, 409);
+  const result = await read('assetId=a&periodKey=2026&revision=2');
+  assert.equal(result.status, 200);
+  assert.match(result.headers.get('cache-control'), /private, no-store/);
+  assert.deepEqual(lastRequest, ['owner','b1','a',1,null]);
+  team = { actor:{id:'worker'}, grant:{ownerId:'owner', scope:'selected', assetIds:['a','c'], registerIds:[]} };
+  lastRequest = undefined;
+  for (const key of ['viewBudgets','viewCosts','viewFuelCosts']) {
+    team.grant.permissions = { ...all(), [key]:false };
+    assert.equal((await read()).status, 403);
+    assert.equal(lastRequest, undefined);
+  }
+  team.grant.permissions = policy.updateTeamPermission(empty(),'viewBudgets',true);
+  assert.equal((await read('assetId=a&page=2&desktopMembershipId=m')).status,200);
+  assert.deepEqual(lastRequest,['owner','b1','a',2,['a','c']]);
+});

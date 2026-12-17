@@ -1937,7 +1937,7 @@ export default function MyInvoicesClient({
 
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [budgetModalOpen, budgetSaving, budgetWizardStep, editingBudgetId, budgetLaunchReturnTo, budgetBeforeCostEdit]);
+  }, [budgetModalOpen, budgetSaving, budgetLaunchReturnTo, budgetManagerOpen]);
 
   useEffect(() => {
     if (!budgetDeleteCandidate) return undefined;
@@ -2267,15 +2267,15 @@ export default function MyInvoicesClient({
       : Array.from(new Set([...current, ...visibleIds])));
   }
 
-  function closeBudgetModal() {
-    if (budgetSaving) return;
-    if (budgetWizardStep > 1) { goBackBudgetWizard(); return; }
-    if (assetBudgetLaunchActive.current && budgetLaunchReturnTo) {
-      assetBudgetLaunchActive.current = false;
-      window.location.assign(budgetLaunchReturnTo);
-      return;
-    }
+  function resetBudgetWizard() {
+    assetBudgetLaunchActive.current = false;
+    budgetDeleteReturnFocusRef.current = false;
     setBudgetModalOpen(false);
+    setBudgetBeforeCostEdit(null);
+    setGroupBudget(false);
+    setGroupName('');
+    setShowMoreBudgetAssets(false);
+    setOriginalBudgetAssets([]);
     setBudgetAssetSearch('');
     setBudgetSelectedAssetIds([]);
     setBudgetPickerAssetIds([]);
@@ -2283,6 +2283,14 @@ export default function MyInvoicesClient({
     setEditingBudgetId(null);
     setBudgetDraft(buildEmptyCostBudgetDraft());
     setBudgetFormError('');
+  }
+
+  function closeBudgetModal() {
+    if (budgetSaving) return;
+    const returnToAsset = assetBudgetLaunchActive.current && budgetLaunchReturnTo;
+    resetBudgetWizard();
+    if (returnToAsset) window.location.assign(returnToAsset);
+    else if (budgetManagerOpen) closeBudgetManager();
   }
 
   function continueBudgetWizard() {
@@ -2408,14 +2416,7 @@ export default function MyInvoicesClient({
       }
 
       await reloadBudgets();
-      assetBudgetLaunchActive.current = false;
-      setBudgetModalOpen(false);
-      setBudgetAssetSearch('');
-      setBudgetSelectedAssetIds([]);
-      setBudgetPickerAssetIds([]);
-      setBudgetWizardStep(1);
-      setEditingBudgetId(null);
-      setBudgetDraft(buildEmptyCostBudgetDraft());
+      resetBudgetWizard();
       const successNotice: Notice = {
         tone: 'success',
         message: wasEditing
@@ -2478,10 +2479,8 @@ export default function MyInvoicesClient({
       await reloadBudgets();
       if (focusedBudgetId === budgetId) clearFocusedBudgetView();
       setBudgetDeleteCandidate(null);
-      setEditingBudgetId(null);
-      setGroupBudget(false);
-    setGroupName('');
-    budgetManagerReturnFocusRef.current = 'add';
+      resetBudgetWizard();
+      budgetManagerReturnFocusRef.current = 'add';
       const successNotice: Notice = { tone: 'success', message: 'Spending budget deleted.' };
       setBudgetManagerView('list');
       setBudgetManagerNotice(successNotice);
@@ -3882,7 +3881,7 @@ export default function MyInvoicesClient({
                   <h2 id="budget-scope-picker-title">{editingBudgetId ? 'Edit budget assets' : 'Choose assets'}</h2>
                   <p>{editingBudgetId ? 'Choose which assets this budget covers.' : groupBudget ? 'Choose at least two assets to share one spending limit.' : 'Select one or more assets. Each gets its own spending limit.'}</p>
                 </div>
-                <button type="button" className={`${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton} ${styles.accountCostClose}`} onClick={closeBudgetModal} aria-label="Close budget" data-modal-close="true"><span aria-hidden="true">×</span></button>
+                <button type="button" className={`${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton} ${styles.accountCostClose}`} onClick={closeBudgetModal} disabled={budgetSaving} aria-label="Close budget" data-modal-close="true"><span aria-hidden="true">×</span></button>
               </div>
               <div className={styles.modalDivider} />
               <div
@@ -3992,7 +3991,7 @@ export default function MyInvoicesClient({
                         ? 'Set a shared limit and choose when to get a warning.'
                         : 'Set a limit for each asset and choose when to get a warning.'}</p>}
                 </div>
-                <button type="button" className={`${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton} ${styles.accountCostClose}`} onClick={closeBudgetModal} aria-label="Close budget" data-modal-close="true"><span aria-hidden="true">×</span></button>
+                <button type="button" className={`${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton} ${styles.accountCostClose}`} onClick={closeBudgetModal} disabled={budgetSaving} aria-label="Close budget" data-modal-close="true"><span aria-hidden="true">×</span></button>
               </div>
 
               <div ref={budgetWizardBodyRef} className={[styles.invoiceDropCodeBody, styles.budgetWizardBody, wizardStyles.body, budgetWizardStep >= 4 ? reviewStyles.body : ''].join(' ')}>

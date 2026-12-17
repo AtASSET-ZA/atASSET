@@ -96,3 +96,32 @@ test('budget downloads inherit each saved switch and can override it without cha
  assert.equal(enabled.spent,500);
  assert.equal(disabled.includeRecurringCosts,false);
 });
+
+test('the spending breakdown ranks actual spending without counting reserved costs or mutating the group', () => {
+  const members = [{id:'a', title:'A', spent:1}, {id:'b', title:'B', spent:6}, {id:'c', title:'C', spent:3}];
+  const fleet = {...base, amount:50000, spent:10, expected:2000, members};
+  const {rows} = tracking.budgetMemberBreakdown(fleet);
+  assert.deepEqual(rows.map(row => [row.id, row.share]), [['b',60],['c',30],['a',10]]);
+  assert.deepEqual(members.map(member => member.id),['a','b','c']);
+  assert.equal(tracking.budgetUsageLabel(fleet.spent * 100 / fleet.amount), '0,02% used');
+  assert.equal(tracking.budgetAmountLabel(tracking.availableBudget(fleet, true)), 'R 47 990');
+  assert.equal(tracking.budgetAmountLabel(tracking.availableBudget(fleet, false)), 'R 49 990');
+  assert.equal(tracking.budgetAmountLabel(10.5), 'R 10,50');
+  assert.equal(tracking.budgetAmountLabel(-10.25), 'R -10,25');
+  assert.equal(tracking.budgetPercentage(0.001), '<0,01%');
+});
+
+test('member shares handle empty periods, tied names and signed credits', () => {
+  const members = [{title:'Z',spent:0}, {title:'A',spent:0}];
+  assert.deepEqual(tracking.budgetMemberBreakdown({spent:0, members}).rows.map(row => [row.title,row.share]), [['A',0],['Z',0]]);
+  const credits = tracking.budgetMemberBreakdown({spent:10, members:[{title:'A',spent:-2},{title:'B',spent:12}]});
+  assert.equal(credits.hasCredits, true);
+  assert.deepEqual(credits.rows.map(row=>[row.spent,row.share]),[[12,null],[-2,null]]);
+  assert.deepEqual(tracking.budgetMemberBreakdown(base).rows, []);
+});
+
+test('the recurring cost hint shows the last covered day including leap days', () => {
+  assert.equal(tracking.budgetThroughDate('2027-01-01'),'31 Dec 2026');
+  assert.equal(tracking.budgetThroughDate('2028-03-01'),'29 Feb 2028');
+  assert.equal(tracking.budgetThroughDate('2026-03-01'),'28 Feb 2026');
+});

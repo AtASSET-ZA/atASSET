@@ -1,29 +1,110 @@
 'use client';
-import { availableBudget, formatBudgetMoney as money, type TrackedBudget } from '../../lib/budget-tracking';
+
+import { useId, useState } from 'react';
+import { useDesktopControls } from '../../components/DesktopWorkspace';
+import RecurringCostsSwitch from '../../components/RecurringCostsSwitch';
+import {
+  availableBudget, budgetAmountLabel as money, budgetStatusLabel, budgetThroughDate,
+  budgetUsageLabel, budgetWarningPreview, type TrackedBudget,
+} from '../../lib/budget-tracking';
+import BudgetAssetSpending from './BudgetAssetSpending';
 import BudgetRecurringCosts from './BudgetRecurringCosts';
-import BudgetDetailIcon from '../../components/BudgetDetailIcon';
 import styles from './page.module.css';
-export default function BudgetCostDetails({ budget, onRefresh, onAddRecurring }: { budget: TrackedBudget; onRefresh: () => Promise<void>; onAddRecurring: () => void }) {
+
+export function BudgetSummary({ budget }: { budget: TrackedBudget }) {
   const included = budget.includeRecurringCosts !== false;
+  const reserved = included ? budget.expected ?? 0 : 0;
   const available = availableBudget(budget, included);
-  const members = [...(budget.members ?? [])].sort((a, b) => b.spent - a.spent || a.title.localeCompare(b.title));
+  const { warning } = budgetWarningPreview(budget.amount, budget.warningPercent);
+  const wideAmounts = money(Math.max(budget.amount, budget.spent, reserved, Math.abs(available))).length > 14;
+  const percent = Math.min(100, Math.max(0, budget.percentUsed));
+  const used = budgetUsageLabel(budget.percentUsed);
+  const status = budgetStatusLabel(budget);
   return <>
-    <dl className={styles.metrics}>
-      <div><dt><BudgetDetailIcon kind="budget" />Budget</dt><dd>{money(budget.amount)}</dd></div>
-      <div><dt><BudgetDetailIcon kind="remaining" />{included ? 'Available after recurring costs' : available < 0 ? 'Over budget' : 'Remaining'}</dt>
-        <dd className={available < 0 ? styles.negative : undefined}>{money(included ? available : Math.abs(available))}</dd></div>
-      <div><dt><BudgetDetailIcon kind="alert" />Alert at</dt><dd>{budget.warningPercent}%</dd></div>
+    <dl className={styles.metrics} data-wide-amounts={wideAmounts || undefined}>
+      <div><dt>{budget.period === 'monthly' ? 'Monthly budget' : 'Annual budget'}</dt><dd>{money(budget.amount)}</dd></div>
+      <div><dt>Spent</dt><dd>{money(budget.spent)}</dd></div>
+      <div><dt>{included ? 'Reserved for recurring costs' : 'Recurring costs excluded'}</dt><dd>{money(reserved)}</dd></div>
+      <div className={styles.balance} data-shortfall={available < 0 || undefined}>
+        <dt>{available >= 0 ? 'Available to spend' : reserved ? 'Shortfall after reserves' : 'Over budget'}</dt>
+        <dd>{money(Math.abs(available))}</dd>
+      </div>
     </dl>
-    {members.length > 0 && <section aria-label="Spending by asset" className={styles.memberSection}>
-      <details>
-        <summary>View spending by asset
-          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m6 9 6 6 6-6" /></svg>
-        </summary>
-        <dl className={styles.memberRows}>{members.map(member =>
-          <div key={member.id}><dt>{member.title}</dt><dd>{money(member.spent)}</dd></div>
-        )}</dl>
-      </details>
+    <div className={styles.track} role="progressbar" aria-label={`${budget.assetTitle} budget used`}
+      aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}
+      aria-valuetext={budget.overBy > 0 ? `${used}, ${money(budget.overBy)} over budget` : used}>
+      <span style={{ width: `${percent}%` }} />
+      <i style={{ left: `${budget.warningPercent}%` }} aria-hidden="true" />
+    </div>
+    <div className={styles.progressLabels}>
+      <span>{used} · <strong>{status}</strong></span>
+      <span>Warning at {budget.warningPercent}% · {warning}</span>
+    </div>
+  </>;
+}
+
+type Section = 'assets' | 'recurring';
+
+export default function BudgetCostDetails({ budget, onRefresh, onAddRecurring }: {
+  budget: TrackedBudget; onRefresh: () => Promise<void>; onAddRecurring: () => void;
+}) {
+  const desktop = useDesktopControls();
+  const [section, setSection] = useState<Section | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const panelId = useId();
+  const included = budget.includeRecurringCosts !== false;
+  const hasMembers = Boolean(budget.members?.length);
+  const hint = included
+    ? `Set aside scheduled payments through ${budgetThroughDate(budget.periodEnd)}.`
+    : 'Scheduled payments are excluded from the available balance.';
+
+  async function save(url: string, body: object, method: 'PATCH' | 'DELETE' = 'PATCH') {
+    setBusy(true);
+    setError('');
+    try {
+      const response = await desktop.request(url, {method, headers: {'Content-Type':'application/json'}, body: JSON.stringify(body)});
+      if (!response.ok) {
+        if (response.status === 409) await onRefresh();
+        throw new Error((await response.json()).error || 'The change could not be saved.');
+      }
+      try { await onRefresh(); }
+      catch { setError('Change saved. Refresh to see the latest figures.'); }
+      return true;
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'The change could not be saved.');
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function disclosure(key: Section, label: string) {
+    return <button type="button" id={panelId + '-' + key} disabled={busy}
+      aria-expanded={section === key} aria-controls={panelId + '-' + key + '-panel'}
+      onClick={() => setSection(current => current === key ? null : key)}>
+      {label}
+      <svg className={styles.chevron} aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m6 9 6 6 6-6" /></svg>
+    </button>;
+  }
+
+  return <>
+    <RecurringCostsSwitch plain checked={included} disabled={busy || !desktop.can('manageBudgets')} hint={hint}
+      onChange={async value => {
+        if (await save('/api/my-invoices/budgets/' + budget.id, {includeRecurringCosts: value}) && !value) {
+          setSection(current => current === 'recurring' ? null : current);
+        }
+      }} />
+    {error && <p role="alert" className={styles.negative}>{error}</p>}
+    {(hasMembers || included) && <div className={styles.disclosures}>
+      {hasMembers && disclosure('assets', 'Spending by asset')}
+      {included && disclosure('recurring', 'Recurring costs')}
+    </div>}
+    {hasMembers && <section id={panelId + '-assets-panel'} aria-labelledby={panelId + '-assets'} hidden={section !== 'assets'}>
+      {section === 'assets' && <BudgetAssetSpending budget={budget} onRefresh={onRefresh} />}
     </section>}
-    <BudgetRecurringCosts budget={budget} onRefresh={onRefresh} onAdd={onAddRecurring} />
+    {included && <section id={panelId + '-recurring-panel'} aria-labelledby={panelId + '-recurring'} hidden={section !== 'recurring'}>
+      {section === 'recurring' && <BudgetRecurringCosts budget={budget} busy={busy} save={save} onAdd={onAddRecurring} />}
+    </section>}
   </>;
 }

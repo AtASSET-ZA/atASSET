@@ -1,6 +1,6 @@
 import type { CostBudgetProgress } from './cost-budgets';
 
-export type TrackedBudget = Pick<CostBudgetProgress, 'groupAssetIds' | 'members' | 'id' | 'assetId' | 'assetTitle' | 'period' | 'periodLabel' | 'periodKey' | 'amount' | 'spent' | 'remaining' | 'overBy' | 'percentUsed' | 'warningPercent' | 'includeVat' | 'includeFuelSlipCosts' | 'status' | 'categories' | 'registerId' | 'expected' | 'includeRecurringCosts' | 'recurringCosts'>;
+export type TrackedBudget = Pick<CostBudgetProgress, 'groupAssetIds' | 'members' | 'id' | 'assetId' | 'assetTitle' | 'period' | 'periodLabel' | 'periodKey' | 'revision' | 'periodEnd' | 'amount' | 'spent' | 'remaining' | 'overBy' | 'percentUsed' | 'warningPercent' | 'includeVat' | 'includeFuelSlipCosts' | 'status' | 'categories' | 'registerId' | 'expected' | 'includeRecurringCosts' | 'recurringCosts'>;
 export type BudgetFilters = { asset: string; period: string; status: string };
 export const EMPTY_BUDGET_FILTERS: BudgetFilters = { asset: 'all', period: 'all', status: 'all' };
 export function budgetStatusLabel(budget: TrackedBudget): string {
@@ -17,12 +17,13 @@ export function filterTrackedBudgets(budgets: TrackedBudget[], query: string, fi
 }
 
 export const formatBudgetMoney = (value: number) => `R ${value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace(/,/g, ' ').replace('.', ',')}`;
+export const budgetAmountLabel = (value: number) => formatBudgetMoney(value).replace(/,00$/, '');
 
 // Spending is recorded in cents. A fractional-cent threshold is first reached at the next cent.
 export function budgetWarningPreview(amount: number, percent: number) {
   const cents = Math.round(amount * 100);
   const warningCents = Math.floor(cents / 100) * percent + Math.ceil((cents % 100) * percent / 100);
-  const display = (value: number) => formatBudgetMoney(value / 100).replace(/,00$/, '');
+  const display = (value: number) => budgetAmountLabel(value / 100);
   return {
     limit: display(cents),
     warning: display(warningCents),
@@ -34,7 +35,30 @@ export function availableBudget(budget: TrackedBudget, includeRecurring: boolean
   return Math.round((budget.amount - budget.spent - (includeRecurring ? budget.expected ?? 0 : 0)) * 100) / 100;
 }
 
+export function budgetPercentage(percent: number) {
+  const value = percent > 0 && percent < 0.01 ? '<0,01'
+    : percent.toLocaleString('en-US', {maximumFractionDigits: 2}).replace(/,/g, ' ').replace('.', ',');
+  return `${value}%`;
+}
+
 export function budgetUsageLabel(percent: number) {
-  const value = percent > 0 && percent < 0.01 ? '<0.01' : percent.toLocaleString('en-ZA', { maximumFractionDigits: 2 });
-  return `${value}% used`;
+  return `${budgetPercentage(percent)} used`;
+}
+
+// The query uses an exclusive upper bound. Display the last covered calendar day.
+export function budgetThroughDate(periodEnd: string) {
+  const end = new Date(periodEnd + 'T00:00:00Z');
+  end.setUTCDate(end.getUTCDate() - 1);
+  return end.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+}
+
+export function budgetMemberBreakdown(budget: Pick<TrackedBudget, 'members' | 'spent'>) {
+  const members = [...(budget.members ?? [])].sort((a, b) => b.spent - a.spent || a.title.localeCompare(b.title));
+  // A net credit makes percentage bars misleading. Keep the signed amounts visible.
+  const hasCredits = members.some(member => member.spent < 0);
+  const rows = members.map(member => ({
+    ...member,
+    share: hasCredits ? null : budget.spent > 0 ? Math.min(100, 100 * member.spent / budget.spent) : 0,
+  }));
+  return { rows, hasCredits };
 }

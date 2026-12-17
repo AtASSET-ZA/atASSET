@@ -93,6 +93,9 @@ async function main() {
             await guide.waitFor({ state: 'hidden', timeout: 1000 });
             await page.locator('[data-floating-rotate][aria-label="Rotate to portrait"]').waitFor({state:'visible'});
             if (profile === 'modern') {
+              await page.locator('[data-floating-rotate]').click();
+              await page.getByText('Turn your phone upright', {exact:true}).waitFor({state:'visible'});
+              assert.equal(await page.evaluate(()=>document.fullscreenElement),null);
               // Use the mounted app, including global CSS and keyboard listeners.
               await page.evaluate(() => {
                 const overlay = document.createElement('div');

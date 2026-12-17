@@ -95,14 +95,196 @@ export function observePhoneGeometry(query: MediaQueryList, sync: () => void): (
 const wideSections = new Set([
   'asset-register', 'asset-registers', 'my-invoices', 'dealer-costs', 'fuel',
   'maintenance', 'tracking', 'leads', 'shared-enquiries', 'asset-share',
+  'annual-review', 'budgets', 'valuations', 'disposed-assets', 'parts',
+]);
+
+export function phoneWorkspace(path: string) {
+  const section = path.split('/')[1];
+  return wideSections.has(section) ? section : null;
+}
+
+const quietRoutes = new Set([
+  'auth', 'reset-password', 'contact-us', 'drop-invoice', 'maintenance-email-preferences',
+  'messages', 'chat', 'upload', 'photos',
 ]);
 
 export const ROTATION_COOLDOWN_MS = 10 * 60 * 1000;
 
 /** Only consider reminders on arrival or when entering a different workspace. */
 export function shouldRemindRotation(path: string, previous: string | null, lastChoice: number, now: number) {
-  const section = path.split('/')[1];
+  const section = phoneWorkspace(path);
+  if (path.split('/').some(part => quietRoutes.has(part))) return false;
   const elapsed = now - lastChoice;
   if (lastChoice > 0 && elapsed >= 0 && elapsed < ROTATION_COOLDOWN_MS) return false;
-  return previous === null || (section !== previous.split('/')[1] && wideSections.has(section));
+  return previous === null || (section !== null && section !== phoneWorkspace(previous));
+}
+
+type Direction = 'portrait' | 'landscape';
+export type RotationState = 'idle' | 'turning' | 'manual' | Direction;
+
+/**
+ * A fulfilled lock is only an acknowledgement. Some phones resize first,
+ * others resolve first, and an interrupted request may never settle at all.
+ * Own one request at a time and finish it from observed phone geometry.
+ */
+export function createPhoneRotation(report: (state: RotationState) => void) {
+  const root = document.documentElement;
+  const pointer = window.matchMedia('(any-pointer: coarse)');
+  let ownsFullscreen = false;
+  let locked: ScreenOrientation | undefined;
+  let pending: { target: Direction; timer: number; requestedFullscreen: boolean } | undefined;
+
+  function release() {
+    try { locked?.unlock?.(); } catch { /* Already released by the browser. */ }
+    locked = undefined;
+  }
+
+  function exit() {
+    if (ownsFullscreen && document.fullscreenElement === root) {
+      void document.exitFullscreen().catch(() => {});
+    }
+    ownsFullscreen = false;
+  }
+
+  function finish(state: RotationState) {
+    if (!pending) return;
+    window.clearTimeout(pending.timer);
+    pending = undefined;
+    if (state === 'manual' || state === 'idle') {
+      release();
+      exit();
+    }
+    report(state);
+  }
+
+  function observe(direction: Direction | null) {
+    if (pending && pending.target === direction) finish(direction);
+  }
+
+  function fullscreenChanged() {
+    if (!document.fullscreenElement) {
+      ownsFullscreen = false;
+      if (pending?.requestedFullscreen) finish('manual');
+      else if (locked) {
+        release();
+        report('idle');
+      }
+    }
+  }
+  document.addEventListener('fullscreenchange', fullscreenChanged);
+
+  async function request(target: Direction) {
+    if (pending) return;
+    const orientation = screen.orientation as (ScreenOrientation & {
+      lock?: (mode: Direction) => Promise<void>;
+    }) | undefined;
+    if (!orientation?.lock || (document.fullscreenElement && document.fullscreenElement !== root)) {
+      report('manual');
+      return;
+    }
+
+    const attempt = {
+      target, requestedFullscreen: false,
+      timer: window.setTimeout(() => {
+        if (pending !== attempt) return;
+        observe(currentPhoneOrientation(pointer));
+        if (pending === attempt) finish('manual');
+      }, 3000),
+    };
+    pending = attempt;
+    report('turning');
+    // Fullscreen must start during the tap. Installed apps can sometimes
+    // lock directly, even if the fullscreen request is unavailable or denied.
+    if (!document.fullscreenElement && root.requestFullscreen && document.fullscreenEnabled !== false) {
+      attempt.requestedFullscreen = true;
+      try {
+        await root.requestFullscreen();
+        if (pending !== attempt) {
+          if (!pending && !locked && document.fullscreenElement === root) void document.exitFullscreen().catch(() => {});
+          return;
+        }
+        ownsFullscreen = document.fullscreenElement === root;
+      } catch {
+        if (pending !== attempt) return;
+        attempt.requestedFullscreen = false;
+      }
+    }
+    if (pending !== attempt) return;
+    locked = orientation;
+    try {
+      await orientation.lock(target);
+      if (pending === attempt) observe(currentPhoneOrientation(pointer));
+    } catch {
+      if (pending !== attempt) return;
+      // A rejected reversal must not keep the previous direction pinned.
+      release();
+      observe(currentPhoneOrientation(pointer));
+      if (pending === attempt) finish('manual');
+    }
+  }
+
+  return {
+    request, observe,
+    get locked() { return !!locked; },
+    followPhone() {
+      if (pending) finish('idle');
+      else {
+        release();
+        exit();
+        report('idle');
+      }
+    },
+    cancel() { finish('idle'); },
+    dispose() {
+      document.removeEventListener('fullscreenchange', fullscreenChanged);
+      if (pending) window.clearTimeout(pending.timer);
+      pending = undefined;
+      release();
+      exit();
+    },
+  };
+}
+
+const modalSelector = 'dialog[open]:not([data-phone-zoom]), [aria-modal="true"]:not(dialog,[data-mobile-landscape-entry]), [data-page-scroll-lock]';
+
+export function phoneDialogOpen() {
+  return Array.from(document.querySelectorAll(modalSelector)).some(el => el.getClientRects().length > 0);
+}
+
+// Keep one checkpoint for a stack of related editors. A nested calendar
+// or a change of wizard step is not a return to the underlying register.
+export function watchPhoneDialogs(
+  setHost: (host: HTMLDialogElement | null) => void,
+  capture: () => () => void,
+) {
+  let restore: (() => void) | undefined;
+  let frame = 0;
+  const sync = () => {
+    const dialogs = document.querySelectorAll<HTMLDialogElement>('dialog[open]:not([data-phone-zoom])');
+    const focused = document.activeElement?.closest<HTMLDialogElement>('dialog[open]:not([data-phone-zoom])');
+    setHost(focused ?? dialogs[dialogs.length - 1] ?? null);
+    cancelAnimationFrame(frame);
+    if (phoneDialogOpen()) {
+      restore ??= capture();
+    } else if (restore) {
+      frame = requestAnimationFrame(() => {
+        if (phoneDialogOpen()) return;
+        restore?.();
+        restore = undefined;
+      });
+    }
+  };
+  const observer = new MutationObserver(records => {
+    if (records.some(record => record.type === 'attributes' ||
+      [...record.addedNodes, ...record.removedNodes].some(node => node instanceof Element &&
+        (node.matches(modalSelector) || node.querySelector(modalSelector))))) sync();
+  });
+  sync();
+  observer.observe(document.body, {
+    childList: true, subtree: true, attributes: true, attributeFilter: ['open', 'aria-modal', 'data-page-scroll-lock'],
+  });
+  return () => {
+    observer.disconnect();
+    cancelAnimationFrame(frame);
+  };
 }

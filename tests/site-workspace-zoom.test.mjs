@@ -109,7 +109,8 @@ test('phone entry separates a saved portrait preference from a one-visit dismiss
   assert.match(host, /onClick=\{rotateScreen\}/);
   assert.match(host, /finishEntry\('portrait'\)\}>\s*Stay in portrait/);
   assert.doesNotMatch(host, /Continue in portrait/);
-  assert.match(host, /orientation\.lock\(target\)/);
+  assert.match(host, /rotation\.current\?\.request\(target\)/);
+  assert.match(await read('lib/website-phone.ts'), /orientation\.lock\(target\)/);
   assert.match(css, /\.landscapeGate\s*\{[\s\S]*position:\s*fixed;[\s\S]*inset:\s*0;/);
   assert.match(css, /prefers-reduced-motion:[\s]*reduce[\s\S]*\.landscapePhone/);
 });

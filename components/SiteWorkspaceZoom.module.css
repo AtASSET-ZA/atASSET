@@ -511,6 +511,7 @@
 .zoomDialog[data-phone-zoom] .zoomReadout { font-size: 1.75rem; }
 .zoomDialog[data-phone-zoom] .zoomSlider { margin: .25rem 0; }
 
+.phoneOptions { display: flex; gap: .5rem; }
 .replayGuide {
   margin-top: .25rem;
   display: block;
@@ -569,8 +570,11 @@
   cursor: pointer;
   touch-action: manipulation;
 }
-.phoneActions > .phoneAction:only-of-type { padding-inline: .9rem; }
-.phoneActions > .phoneAction[data-floating-rotate]:not(:only-of-type) { padding: 0; }
+/* Keep the tap target stationary if the compact timer fires during a press. */
+.phoneActions > .phoneAction[data-compact]:not(:active) { padding: 0; }
+.phoneActions > .phoneAction[data-compact]:not(:active) > span { display: none; }
+.phoneActions > .phoneAction[aria-busy='true'] { opacity: 1; background: #0a634b; }
+.rotateButton[aria-busy='true'] { animation: none; }
 .phoneActions > .phoneAction:is(:focus, :hover, :active) { opacity: 1; }
 .phoneActions > .phoneAction:focus-visible { outline: 3px solid #37a982; outline-offset: 3px; }
 .turnHint {

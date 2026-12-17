@@ -72,7 +72,7 @@ test('native product and operational routes are excluded with exact path boundar
   }
   for (const route of ['/admin', '/admin/billing', '/admin/work-tracker', '/', '/account', '/dealer-costs', '/asset-register', '/account/owner-app', '/scan-help', '/tracker', '/tracker/pair-help', '/business-network/accept', '/business-network/example', '/business-network/accept/', '/asset-share', '/asset-share/example-token']) assert.equal(isNativeWorkspace(route), false);
 });
-test('portrait phone entry offers landscape on request and a session dismissal', async () => {
+test('phone entry separates a saved portrait preference from a one-visit dismissal', async () => {
   assert.equal(WEBSITE_PHONE_SHORT_SIDE_MAX, 560);
   assert.equal(WEBSITE_LANDSCAPE_BYPASS_KEY, 'aim4price.website-landscape-entry.v1');
 
@@ -93,8 +93,9 @@ test('portrait phone entry offers landscape on request and a session dismissal',
     read('components/SiteWorkspaceZoom.module.css'),
   ]);
   assert.match(host, /matchMedia\('\(any-pointer: coarse\)'\)/);
-  assert.match(host, /sessionStorage\.getItem\(WEBSITE_LANDSCAPE_BYPASS_KEY\) === 'portrait'/);
-  assert.match(host, /sessionStorage\.setItem\(WEBSITE_LANDSCAPE_BYPASS_KEY, 'portrait'\)/);
+  assert.match(host, /readPhoneChoice\('localStorage', WEBSITE_LANDSCAPE_BYPASS_KEY\) === 'portrait'/);
+  assert.match(host, /savePhoneChoice\('sessionStorage', WEBSITE_LANDSCAPE_BYPASS_KEY, choice\)/);
+  assert.match(host, /if \(choice === 'portrait'\) savePhoneChoice\('localStorage', WEBSITE_LANDSCAPE_BYPASS_KEY, choice\)/);
   assert.match(host, /observePhoneGeometry\(coarsePointer, syncLandscapeEntry\)/);
   assert.match(host, /canvas\?\.setAttribute\('inert', ''\)/);
   assert.match(host, /data-mobile-landscape-entry/);
@@ -105,7 +106,7 @@ test('portrait phone entry offers landscape on request and a session dismissal',
   assert.match(css, /animation: rotatePulse/);
   assert.match(css, /@keyframes landscapePhoneTurn[^@]*rotate\(90deg\)[^@]*rotate\(0deg\)/);
   assert.match(host, /onClick=\{rotateScreen\}/);
-  assert.match(host, /onClick=\{stayInPortrait\}>\s*Stay in portrait/);
+  assert.match(host, /finishEntry\('portrait'\)\}>\s*Stay in portrait/);
   assert.doesNotMatch(host, /Continue in portrait/);
   assert.match(host, /orientation\.lock\('landscape'\)/);
   assert.match(css, /\.landscapeGate\s*\{[\s\S]*position:\s*fixed;[\s\S]*inset:\s*0;/);

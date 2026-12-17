@@ -4,7 +4,7 @@ The normal website has one 1440 logical CSS-pixel composition. `lib/website-canv
 
 Auto uses `min(1.2, availableUnzoomedBrowserWidth / WEBSITE_DESIGN_WIDTH)`. Width changes magnification continuously. A 900 logical-pixel reference height resolves former visual `vh` values; actual screen height never selects a composition or determines scale. The document remains the vertical scroll owner. Auto fits the canvas; manual sizes above the fit width allow horizontal scrolling.
 
-The header, page, footer, tracker and website portal root are descendants of the same canvas. The website photo background and home-page ambient glow live in a fixed sibling outside the zoomed canvas, so their size and coverage stay tied to the physical viewport. Header discovery attaches only the existing page-size toolbar. It does not decide whether a route gets scaled. Minus/plus start from the current scale, change by one percentage point and clamp to 15–200%. Clicking the percentage restores Auto. Only `aim4price.website-canvas.v2` is read; legacy preferences cannot leak into the new architecture.
+The header, page, footer, tracker and website portal root are descendants of the same canvas. The website photo background and home-page ambient glow live in a fixed sibling outside the zoomed canvas, so their size and coverage stay tied to the physical viewport. Header discovery attaches only the existing page-size toolbar. It does not decide whether a route gets scaled. Minus/plus start from the current scale, change by one percentage point and clamp to 15–200%. Clicking the percentage restores Auto. Manual page scale resets on a new visit. The phone entry choice and guide history use separate storage keys.
 
 ## Overlays and viewport mechanics
 
@@ -35,7 +35,7 @@ Run `node scripts/verify-website-canvas.cjs` for real-component checks at 1920, 
 
 Chromium rounds thin borders and text metrics at fractional CSS zoom, so geometry comparisons allow accumulated border-pixel rounding while checking the fixed width, composition, typography, scrolling and scale separately. Screenshot rasterization is not pixel-identical across magnifications.
 
-Browsers do not expose a standard cross-platform unzoomed content-width API. On touch devices (including phone emulation), Auto uses the layout viewport's `clientWidth`, so a desktop-sized outer window cannot prevent phone fitting. It responds to viewport resize, orientation and primary-pointer changes. Pinch zoom does not change this layout width. On desktop, `outerWidth` is the stable width proxy so browser zoom is not immediately cancelled by Auto; unusual browser side panels, frames or docked developer tools can make that proxy wider than the content area. Manual sizing remains available. Native pinch/browser magnification is enabled. The automated zoom check simulates the browser's CSS-viewport/DPR change with a fixed outer width; it is not an operating-system accessibility test.
+Browsers do not expose a standard cross-platform unzoomed content-width API. On touch devices (including phone emulation), Auto uses the layout viewport's `clientWidth`, so a desktop-sized outer window cannot prevent phone fitting. It responds to viewport resize, orientation and primary-pointer changes. Pinch zoom does not change this layout width. On desktop, `outerWidth` is the stable width proxy so browser zoom is not immediately cancelled by Auto; unusual browser side panels, frames or docked developer tools can make that proxy wider than the content area. Manual sizing remains available. Browser magnification is enabled. Phone gestures on the website canvas use the page-size control described below. The automated zoom check simulates the browser's CSS-viewport/DPR change with a fixed outer width; it is not an operating-system accessibility test.
 
 Data-backed browser checks use fixtures. Actual authenticated app workspaces, live maps, uploads and report/database integrations require staging credentials and services. The change does not modify their business logic.
 
@@ -53,9 +53,9 @@ Review screenshots: [Home at 1440](website-canvas-evidence/home-1440.png), [Home
 
 Auto fits the same website layout in portrait and landscape. The percentage button restores Auto after a manual adjustment.
 
-The arrival prompt gives phone users two choices. Only the pulsing `Click here` button requests fullscreen and a landscape lock where supported. Turning the phone manually also dismisses the prompt. The first rotation from the prompt in a tab shows the pinch guide. Choosing `Stay in portrait` immediately shows the same guide with larger artwork and text. The close button skips the guide. Both portrait actions dismiss the prompt for the rest of the tab session.
+The pulsing `Click here` button requests fullscreen and a temporary landscape lock where supported. Entering landscape, including arriving in landscape, completes the prompt for that tab session. Turning the phone freely and reloading the page keep that choice. Closing with × also skips the guide for that visit. Only `Stay in portrait` saves a lasting preference in this browser on this device. When storage is unavailable, the current page still remembers the choice.
 
-The guide fits the current orientation and disappears on the first interaction or after 4.8 seconds. Gestures pass through it to the page. Reduced motion keeps the illustrations static. Use a fresh tab session to test arrival.
+The guide plays once on the first landscape entry or portrait selection. It fits the current orientation, uses larger artwork in portrait, and disappears on the first interaction or after 4.8 seconds. Gestures pass through to the page. Reduced motion keeps the illustrations static. Use **Page size → Replay zoom guide** to see it again. To test first use, start with both site storage areas empty.
 
 Run `node scripts/verify-website-mobile-sizing.cjs` for isolated Chromium checks of the real canvas component, with a desktop outer window and touch viewport, rotation, saved manual sizing/Auto, pinch magnification, and desktop browser zoom.
 
@@ -75,7 +75,9 @@ All Admin routes use the shared 1440-pixel canvas and Page size dialog. The tool
 
 ## Phone interaction checks
 
-Normal browser pinch remains native. In document fullscreen on phones, a two-finger gesture uses the same 15–200% preference as Page size. The focal point follows the fingertips within the scrollable range. Pinching close to fit restores Auto. Maps, embedded media and controls marked `data-native-gestures` retain their own handling. The dedicated mobile routes keep their native viewport.
+Two-finger gestures on the phone website canvas use the same 15–200% scale as Page size in both normal and fullscreen views. The focal point follows the fingertips within the scrollable range. Pinching back to the fitted width restores Auto. Maps, embedded media, existing browser magnification and controls marked `data-native-gestures` retain their own handling. Dedicated mobile routes keep their native viewport.
+
+At 125% of the fitted width, a floating **Fit to screen** action appears at the bottom right of the visible phone screen. It stays out of the way during editing, the guide and the Page size dialog. Tapping it restores Auto, resets horizontal scrolling and keeps the current vertical reading position where possible.
 
 The keyboard has a separate visible area. On phones the pre-edit layout height remains the basis for dialog sizing and pagination. The page or dialog scrolls the active field into view while preserving its normal dimensions and font size. A first tap on the active keyboard backdrop hides the keyboard. The close button and form actions remain available. Phone dialogs use a stable dim layer and keep scroll positions in memory during a continuous dialog sequence.
 

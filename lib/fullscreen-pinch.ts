@@ -1,6 +1,6 @@
 import {
   calculateWebsiteScale, clampManualWebsiteScale, currentWebsiteScale,
-  WEBSITE_PHONE_SHORT_SIDE_MAX, type WebsitePreference,
+  type WebsitePreference,
 } from './website-canvas';
 
 function fingers(touches: TouchList) {
@@ -31,14 +31,17 @@ function anchorAt(point: ReturnType<typeof fingers>, canvas: HTMLElement) {
     const dy = rect.top + offsetY * next - target.y;
     if (overlay) {
       overlay.scrollBy({ left: dx / next, top: dy / next, behavior: 'instant' });
+    } else if (!document.fullscreenElement && canvas.parentElement?.hasAttribute('data-phone-pan')) {
+      canvas.parentElement.scrollBy({ left: dx, behavior: 'instant' });
+      window.scrollBy({ top: dy, behavior: 'instant' });
     } else {
       window.scrollBy({ left: dx, top: dy, behavior: 'instant' });
     }
   };
 }
 
-/** Native pinch works outside document fullscreen. Only take over inside it. */
-export function installFullscreenPinch(canvas: HTMLElement, commit: (value: WebsitePreference) => void) {
+/** Use the same recoverable page scale for phone pinches with and without fullscreen. */
+export function installPhonePinch(canvas: HTMLElement, commit: (value: WebsitePreference) => void) {
   let frame = 0;
   let gesture: ReturnType<typeof begin> | undefined;
   function begin(point: ReturnType<typeof fingers>) {
@@ -46,11 +49,12 @@ export function installFullscreenPinch(canvas: HTMLElement, commit: (value: Webs
   }
   function paint() {
     frame = 0;
-    if (!gesture || document.fullscreenElement !== document.documentElement) return;
+    if (!gesture) return;
     const { latest, point, scale, anchor } = gesture;
     const fit = calculateWebsiteScale(document.documentElement.clientWidth);
     const value = clampManualWebsiteScale(scale * latest.distance / point.distance);
-    const auto = Math.abs(value - fit) < .008;
+    // Returning past the fitted width should snap to Auto, even on a quick pinch.
+    const auto = Math.abs(value - fit) < .008 || (scale >= fit && value < fit);
     const next = auto ? fit : value;
     if (Math.abs(currentWebsiteScale() - next) > .0001) {
       commit(auto ? { mode: 'auto' } : { mode: 'manual', scale: next });
@@ -58,6 +62,7 @@ export function installFullscreenPinch(canvas: HTMLElement, commit: (value: Webs
     anchor(latest, next);
   }
   function cancel() {
+    if (gesture) document.removeEventListener('touchmove', move, true);
     cancelAnimationFrame(frame);
     frame = 0;
     gesture = undefined;
@@ -65,8 +70,9 @@ export function installFullscreenPinch(canvas: HTMLElement, commit: (value: Webs
   function start(event: TouchEvent) {
     cancel();
     if (event.touches.length !== 2 || !event.cancelable || event.defaultPrevented) return;
-    const shortSide = Math.min(screen.width || innerWidth, screen.height || innerHeight);
-    if (shortSide > WEBSITE_PHONE_SHORT_SIDE_MAX || (window.visualViewport?.scale ?? 1) > 1.01) return;
+    // Leave browser magnification and independently fullscreen media alone.
+    if ((window.visualViewport?.scale ?? 1) > 1.01 ||
+      (document.fullscreenElement && document.fullscreenElement !== document.documentElement)) return;
     for (const touch of Array.from(event.touches)) {
       const target = touch.target;
       if (!(target instanceof Element) ||
@@ -77,6 +83,7 @@ export function installFullscreenPinch(canvas: HTMLElement, commit: (value: Webs
     if (point.distance < 8) return;
     event.preventDefault();
     gesture = begin(point);
+    document.addEventListener('touchmove', move, { passive: false, capture: true });
   }
   function move(event: TouchEvent) {
     if (!gesture || event.touches.length !== 2) return;
@@ -91,27 +98,17 @@ export function installFullscreenPinch(canvas: HTMLElement, commit: (value: Webs
     }
     cancel();
   }
-  function detach() {
+  document.addEventListener('touchstart', start, { passive: false, capture: true });
+  document.addEventListener('touchend', finish, true);
+  document.addEventListener('touchcancel', cancel, true);
+  window.addEventListener('orientationchange', cancel);
+  document.addEventListener('fullscreenchange', cancel);
+  return () => {
     cancel();
     document.removeEventListener('touchstart', start, true);
-    document.removeEventListener('touchmove', move, true);
     document.removeEventListener('touchend', finish, true);
     document.removeEventListener('touchcancel', cancel, true);
     window.removeEventListener('orientationchange', cancel);
-  }
-  function sync() {
-    detach();
-    if (document.fullscreenElement !== document.documentElement) return;
-    document.addEventListener('touchstart', start, { passive: false, capture: true });
-    document.addEventListener('touchmove', move, { passive: false, capture: true });
-    document.addEventListener('touchend', finish, true);
-    document.addEventListener('touchcancel', cancel, true);
-    window.addEventListener('orientationchange', cancel);
-  }
-  document.addEventListener('fullscreenchange', sync);
-  sync();
-  return () => {
-    detach();
-    document.removeEventListener('fullscreenchange', sync);
+    document.removeEventListener('fullscreenchange', cancel);
   };
 }

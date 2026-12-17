@@ -88,7 +88,7 @@ fs.mkdirSync(output, { recursive: true });
     const waitScale=async expected=>{try {await page.waitForFunction(value=>Math.abs(Number(document.querySelector('[data-website-canvas]')?.dataset.websiteScale)-value)<.001,{},expected);} catch(error) {console.error('Scale mismatch',expected,await page.evaluate(()=>({scale:document.querySelector('[data-website-canvas]')?.dataset.websiteScale,width:document.documentElement.clientWidth,coarse:matchMedia('(hover: none) and (pointer: coarse)').matches})),errors);throw error;}};
     const waitPaint = () => page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
     async function pinchAtCentre(from,to) {
-      const [x,y] = await page.evaluate(() => [innerWidth / 2, innerHeight / 2]);
+      const [x,y] = await page.evaluate(() => [visualViewport.width / 2, visualViewport.height / 2]);
       const touch = (type,d) => cdp.send('Input.dispatchTouchEvent',{type,touchPoints:d ?
         [-1,1].map((sign,i)=>({x:x+sign*d,y,id:i+1})) : []});
       await touch('touchStart',from);
@@ -96,6 +96,27 @@ fs.mkdirSync(output, { recursive: true });
       await touch('touchEnd');
       await waitPaint();
     }
+    const gate = '[data-mobile-landscape-entry]';
+    const guide = '[data-pinch-guide]';
+    const button = '[data-floating-fit]';
+    const newVisit = async (fresh = false) => {
+      await page.evaluate(clearDevice => {
+        window.fixtureRoot.unmount();
+        sessionStorage.clear();
+        if (clearDevice) {
+          localStorage.clear();
+          localStorage.setItem('aim4price.website-canvas.v2.intro','seen');
+        }
+        window.mount();
+      }, fresh);
+      await page.waitForSelector('[data-site-workspace-zoom-controls]');
+      await waitPaint();
+    };
+    const expectNoEntry = async () => {
+      await waitPaint();
+      assert.equal(await page.$(gate), null);
+      assert.equal(await page.$(guide), null);
+    };
     await waitScale(1);
     await page.waitForSelector('[data-site-workspace-zoom-controls]');
     // CDP changes the mobile viewport while the browser's outer window stays 1440.
@@ -139,7 +160,13 @@ fs.mkdirSync(output, { recursive: true });
     await page.waitForSelector('[data-pinch-guide]', {hidden:true, timeout:6500});
     console.log('PASS rotation dismisses entry and refits landscape');
     await setViewport({width:390,height:844,isMobile:false,hasTouch:true});
-    await page.waitForSelector('[data-mobile-landscape-entry]');
+    await waitScale(390/1440);
+    await expectNoEntry();
+    await page.evaluate(()=>{window.fixtureRoot.unmount();window.mount()});
+    await waitScale(390/1440);
+    await expectNoEntry();
+    await newVisit();
+    await page.waitForSelector(gate);
     await page.evaluate(() => {
       window.rotationCalls = [];
       let fullscreen = null;
@@ -155,9 +182,13 @@ fs.mkdirSync(output, { recursive: true });
     assert.equal(await page.$eval(rotate, e => e.textContent.trim()), 'Click here');
     await page.click(rotate);
     assert.deepEqual(await page.evaluate(() => window.rotationCalls), ['fullscreen', 'landscape', 'exit']);
-    await page.evaluate(() => { screen.orientation.lock = async mode => window.rotationCalls.push(mode); });
+    await page.evaluate(() => {
+      screen.orientation.lock = async mode => window.rotationCalls.push(mode);
+      screen.orientation.unlock = () => window.rotationCalls.push('unlock');
+    });
     await page.click(rotate);
-    assert.deepEqual(await page.evaluate(() => window.rotationCalls), ['fullscreen', 'landscape', 'exit', 'fullscreen', 'landscape']);
+    assert.equal(await page.evaluate(() => window.rotationCalls.includes('unlock')), false, 'Wait for landscape before unlocking');
+
     await setViewport({width:844,height:390,isMobile:false,hasTouch:true});
     await page.waitForFunction(()=>!document.querySelector('[data-mobile-landscape-entry]'));
     await page.evaluate(() => {
@@ -166,9 +197,15 @@ fs.mkdirSync(output, { recursive: true });
       delete document.documentElement.requestFullscreen;
       delete document.exitFullscreen;
       delete screen.orientation.lock;
+      delete screen.orientation.unlock;
     });
+    assert.deepEqual(await page.evaluate(() => window.rotationCalls), ['fullscreen', 'landscape', 'exit', 'fullscreen', 'landscape', 'unlock']);
     await setViewport({width:390,height:844,isMobile:false,hasTouch:true});
-    await page.waitForSelector('[data-mobile-landscape-entry]');
+    await waitScale(390/1440);
+    await expectNoEntry();
+    console.log('PASS same visit rotates freely and later visits skip the seen guide');
+    await newVisit();
+    await page.waitForSelector(gate);
     await page.click('[data-mobile-landscape-entry] [data-modal-close]');
     await page.waitForFunction(()=>!document.querySelector('[data-mobile-landscape-entry]'));
     assert.equal(await page.$('[data-pinch-guide]'), null);
@@ -220,7 +257,10 @@ fs.mkdirSync(output, { recursive: true });
     console.log('PASS desktop pointer change and browser magnification retain outer-window sizing');
     // Fresh phone entry with actual mobile viewport semantics and device-width metadata.
     await setViewport({width:390,height:844,deviceScaleFactor:3,isMobile:true,hasTouch:true});
-    await page.evaluate(()=>{sessionStorage.clear();localStorage.removeItem('aim4price.website-canvas.v2');window.fixtureRoot.unmount();window.mount()});
+    await newVisit();
+    await page.waitForSelector(gate);
+    console.log('PASS close does not persist as a deliberate portrait preference');
+    await newVisit(true);
     await waitScale(390/1440);
     await page.waitForSelector('[data-mobile-landscape-entry]');
     assert.equal(await page.evaluate(()=>document.documentElement.clientWidth),390);
@@ -241,21 +281,79 @@ fs.mkdirSync(output, { recursive: true });
     assert.ok(guideFits, 'Portrait guide should be large and centred in the phone viewport');
     await page.waitForFunction(()=>Number(getComputedStyle(document.querySelector('[data-pinch-guide]')).opacity) > .95);
     await capturePhone('portrait-guide.png');
-    await pinchAtCentre(38,126);
-    await page.waitForFunction(()=>visualViewport.scale > 1.2,{timeout:3000});
-    await page.waitForSelector('[data-pinch-guide]', {hidden:true,timeout:1000});
-    await pinchAtCentre(126,28);
-    await page.waitForFunction(()=>visualViewport.scale < 1.05,{timeout:3000});
-    await page.evaluate(()=>{window.fixtureRoot.unmount();window.mount()});
-    await waitScale(390/1440);
-    assert.equal(await page.$('[data-mobile-landscape-entry]'),null);
-    assert.equal(await page.$('[data-pinch-guide]'),null);
-    console.log('PASS Stay in portrait, guide placement, native pinch and session preference');
-    await page.evaluate(()=>{sessionStorage.clear();window.fixtureRoot.unmount();window.mount()});
-    await page.waitForSelector('[data-mobile-landscape-entry]');
+    const portraitFit = 390 / 1440;
+    await page.$eval('main', el => el.style.height = '8400px');
+    await pinchAtCentre(50,60);
+    await waitScale(portraitFit * 1.2);
+    await page.waitForSelector(guide, {hidden:true,timeout:1000});
+    assert.equal(await page.$(button),null,'Small adjustments do not need a floating action');
+    await pinchAtCentre(60,105);
+    await waitScale(portraitFit * 2.1);
+    await page.waitForSelector(button);
+    const panX = () => page.$eval('[data-website-viewport]', el => el.scrollLeft);
+    assert.ok(Math.abs(await panX() - 390 * 1.1 / 2) < 5, 'Portrait pinch keeps its horizontal focus');
+    // Direct CDP metrics differ from Puppeteer's default 800x600 viewport.
+    const tapVisible = async selector => {
+      const [x,y] = await page.$eval(selector, el => {
+        const r = el.getBoundingClientRect();
+        const x = r.left + r.width / 2, y = r.top + r.height / 2;
+        if (!el.contains(document.elementFromPoint(x,y))) throw Error('Button is obscured');
+        return [x - visualViewport.offsetLeft, y - visualViewport.offsetTop];
+      });
+      await page.touchscreen.tap(x,y);
+    };
+    const checkFitPosition = async () => {
+      const visible = await page.$eval(button, el => {
+        const rect = el.getBoundingClientRect();
+        const {offsetLeft, offsetTop, width, height} = visualViewport;
+        const right = offsetLeft + width - rect.right;
+        const bottom = offsetTop + height - rect.bottom;
+        return !el.closest('[data-website-canvas]') && rect.height >= 44 &&
+          rect.left >= offsetLeft && rect.top >= offsetTop &&
+          right >= 0 && bottom >= 0 && right < 32 && bottom < 32;
+      });
+      assert.ok(visible, 'Fit to screen must stay in the lower right outside the zoomed content');
+    };
+    await page.evaluate(() => scrollTo({top:950,behavior:'instant'}));
+    await waitPaint();
+    const pageCentre = () => page.evaluate(() =>
+      (visualViewport.pageTop + visualViewport.height / 2) / Number(document.querySelector('[data-website-canvas]').dataset.websiteScale));
+    const beforeFit = await pageCentre();
+    await checkFitPosition();
+    await capturePhone('portrait-fit.png');
+    await tapVisible(button);
+    await waitScale(portraitFit);
+    assert.ok(Math.abs(beforeFit - await pageCentre()) < 5, 'Fit keeps the same part of a long page visible');
+    assert.equal(await page.$(button),null);
+    assert.equal(await page.evaluate(()=>scrollX),0);
+    assert.equal(await panX(),0);
+    await newVisit();
+    await waitScale(portraitFit);
+    await expectNoEntry();
+    console.log('PASS saved portrait, first pinch, threshold, one-tap fit and guide persistence');
+    await page.$eval('.zoomValue',el=>el.click());
+    await page.waitForSelector('dialog[open] .replayGuide');
+    await capturePhone('phone-page-size.png');
+    await tapVisible('.replayGuide');
+    await page.waitForSelector(guide);
+    assert.equal(await page.$('dialog[open]'),null);
+    await page.touchscreen.tap(195,422);
+    await expectNoEntry();
+    await newVisit();
+    await expectNoEntry();
+    console.log('PASS replay through Page size does not restart onboarding');
     await setViewport({width:844,height:390,isMobile:true,hasTouch:true});
     await waitScale(844/1440);
-    await page.waitForFunction(() => !document.querySelector('[data-mobile-landscape-entry]'));
+    await newVisit(true);
+    await page.waitForSelector(guide);
+    await page.touchscreen.tap(422,195);
+    await setViewport({width:390,height:844,isMobile:true,hasTouch:true});
+    await waitScale(portraitFit);
+    await expectNoEntry();
+    await setViewport({width:844,height:390,isMobile:true,hasTouch:true});
+    await waitScale(844/1440);
+    await expectNoEntry();
+    console.log('PASS a landscape-first visit can turn either way without prompting');
     await page.evaluate(() => {
       const dialog = document.createElement('dialog');
       dialog.setAttribute('data-website-overlay', '');
@@ -288,11 +386,9 @@ fs.mkdirSync(output, { recursive: true });
     // Chromium's decision to suppress native pinch inside fullscreen.
     await cdp.send('Emulation.setPageScaleFactor', {pageScaleFactor:1});
     await setViewport({width:390,height:844,isMobile:true,hasTouch:true});
-    await page.waitForSelector('[data-mobile-landscape-entry]');
+    await waitScale(portraitFit);
+    await newVisit(true);
     await page.evaluate(() => {
-      sessionStorage.removeItem('aim4price.website-canvas.v2.pinch-guide');
-      window.fixtureRoot.unmount();
-      window.mount();
       // The browser is really fullscreen. Emulate only the OS rotation.
       screen.orientation.lock = async () => {};
     });
@@ -317,6 +413,7 @@ fs.mkdirSync(output, { recursive: true });
     await pinchAtCentre(60,105);
     await waitScale(fit*1.75);
     assert.equal(await page.$('[data-pinch-guide]'), null);
+    await checkFitPosition();
     assert.equal(await page.$eval('.zoomValue', node => node.textContent), '103%');
     const centre = await page.evaluate(()=>[scrollX,scrollY,visualViewport.scale]);
     assert.ok(Math.abs(centre[0]-316.5)<4 && Math.abs(centre[1]-146.25)<4 && centre[2]===1, JSON.stringify(centre));
@@ -359,8 +456,11 @@ fs.mkdirSync(output, { recursive: true });
     await dragLeft();
     const afterPan = await page.$eval('.overlay',el=>[el.scrollLeft,window.scrollX]);
     assert.ok(afterPan[0]>pan[0]+20 && afterPan[1]===0,'Pan from inside the form must move only the overlay');
-    await pinchAtCentre(105,60);
+    await checkFitPosition();
+    await tapVisible(button);
     await waitScale(fit);
+    assert.equal(await page.$(button),null);
+    assert.ok(await page.$('.overlay .dialog'),'Fitting keeps the active modal open');
     const fieldSize = id => page.$eval(id, el => {
       const {width,height} = el.getBoundingClientRect();
       return [width,height,getComputedStyle(el).fontSize];

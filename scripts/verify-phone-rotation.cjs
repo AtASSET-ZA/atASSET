@@ -152,6 +152,19 @@ async function main() {
             }
             await page.setViewportSize({ width: 390, height: 844 });
             await page.evaluate(() => window.rotateTestPhone(false));
+            await page.waitForTimeout(350);
+            assert.equal(await page.locator(gate).count(), 0, 'Returning to portrait stays uninterrupted');
+            assert.equal(await guide.count(), 0);
+            // A new visit forgets landing in landscape. Preserve the device's
+            // guide history except when testing the fresh portrait path.
+            const fresh = profile === 'modern' || profile === 'blocked-storage';
+            if (profile !== 'blocked-storage') {
+              await page.evaluate(clearGuide => {
+                sessionStorage.clear();
+                if (clearGuide) localStorage.removeItem('aim4price.website-canvas.v2.pinch-guide');
+              }, fresh);
+            }
+            await page.reload({ waitUntil: 'networkidle' });
             await page.locator(gate).waitFor({ state: 'visible' });
             if (profile !== 'close-button') {
               await page.getByRole('button', { name: 'Click here to rotate screen', exact: true }).click();
@@ -162,8 +175,8 @@ async function main() {
             await page.getByRole('button', { name: action, exact: true }).click();
             await page.locator(gate).waitFor({ state: 'hidden' });
             assert.equal(await page.locator('[data-website-canvas]').getAttribute('inert'), null);
-            if (close) {
-              assert.equal(await guide.count(), 0, 'Close skips the guide');
+            if (close || !fresh) {
+              assert.equal(await guide.count(), 0, 'Close or an earlier viewing skips the guide');
             } else {
               await guide.waitFor({ state: 'visible', timeout: 3500 });
               const rect = await guide.boundingBox();
@@ -179,6 +192,10 @@ async function main() {
               await page.reload({ waitUntil: 'networkidle' });
               assert.equal(await page.locator(gate).count(), 0, 'Bypass survives reload in this tab');
               assert.equal(await guide.count(), 0, 'Guide stays dismissed after reload');
+              await page.evaluate(() => sessionStorage.clear());
+              await page.reload({ waitUntil: 'networkidle' });
+              assert.equal(await page.locator(gate).count(), close ? 1 : 0, 'Only Stay in portrait persists across visits');
+              assert.equal(await guide.count(), 0, 'A new visit remembers the first guide');
             }
           }
           assert.deepEqual(errors, [], `${engine}/${profile} runtime errors`);

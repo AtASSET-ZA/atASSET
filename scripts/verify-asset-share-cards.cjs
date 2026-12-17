@@ -343,6 +343,22 @@ const root=path.resolve(__dirname,'..');
    assert.equal(await page.$eval('main',el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)');
    assert.equal(await page.$eval('h1',el=>el.textContent),'Asset details. Shared with you.');
    assert.equal(await page.$eval('h1 + p',el=>el.textContent),'Shared by Skimmelkrans Boerdery');
+   const welcomeColours = await page.evaluate(() => {
+     const root = document.documentElement;
+     const before = root.getAttribute('data-background');
+     const colours = () => ['h1 span', 'h1 span + span', 'h1 + p', 'h1 + p strong', 'h1 + p + p', 'main button strong']
+       .map(selector => getComputedStyle(document.querySelector(selector)).color);
+     const light = colours();
+     root.dataset.background = 'dark';
+     const dark = colours();
+     if (before === null) root.removeAttribute('data-background');
+     else root.dataset.background = before;
+     return {light, dark, restored: colours()};
+   });
+   assert.notEqual(welcomeColours.light[0], 'rgb(255, 255, 255)');
+   assert.deepEqual(welcomeColours.dark.slice(0, 4), Array(4).fill('rgb(255, 255, 255)'));
+   assert.deepEqual(welcomeColours.dark.slice(4), welcomeColours.light.slice(4));
+   assert.deepEqual(welcomeColours.restored, welcomeColours.light);
    assert.equal(await page.$eval('h1 + p + p',el=>el.textContent),'5 assets shared');
    assert.equal(await page.$$eval('h1 + p + p svg rect',nodes=>nodes.length),4);
    assert.equal(await page.$eval('main button',el=>el.textContent),'Open');

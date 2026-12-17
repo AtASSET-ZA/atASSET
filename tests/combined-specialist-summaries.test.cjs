@@ -206,7 +206,7 @@ test('statuses distinguish unknown from private and never infer a write-off from
   const count=label=>groups.find(g=>g.label===label)?.rows.length ?? 0;
   assert.equal(count('Fully depreciated'),1);
   assert.equal(count('Being depreciated'),1);
-  assert.equal(count('Written off'),0);
+  assert.equal(groups.some(g=>g.label==='Written off'),false);
   assert.equal(count('Unknown'),0);
   assert.equal(count('All assets'),3);
   const privateRows=[{Section:'Asset list',Asset:'Tractor'}];

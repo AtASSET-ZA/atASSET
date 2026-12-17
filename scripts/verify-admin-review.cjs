@@ -155,7 +155,7 @@ const evidence=path.join(root,'.next/admin-review-validation');
    if(canonical)await page.evaluate(w=>{
      Object.defineProperty(window,'outerWidth',{configurable:true,value:w});
      // Start after the phone orientation choice, so the Admin dialog owns focus.
-     sessionStorage.setItem('aim4price.website-landscape-entry.v1',String(Date.now()));
+     sessionStorage.setItem('aim4price.website-landscape-entry.v1','shown');
    },width);
    await page.evaluate(section=>{window.fixturePathname=section==='accounts'?'/admin':'/admin/'+({outcomes:'sold-assets',maintenance:'maintenance-catalogue'}[section]||section);},section);
    await page.evaluate(()=>{window.fixtureDashboard={cards:['free-estimates','paid-estimates','total-assets-saved','total-accounts-created','owner-accounts-created','average-user-time','marketplace-advertised'].map(id=>({id,title:id,values:[{label:'This month',value:'12'},{label:'This year',value:'54'}]})),storage:{sources:[],customerUsage:{accountCountLabel:'4',averageLabel:'20 MB',medianLabel:'12 MB',p90Label:'100 MB',addedLast30DaysLabel:'10 MB',pendingBucketUploadsLabel:'0',failedBucketUploadsLabel:'0'}}};});

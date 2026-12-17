@@ -19,6 +19,9 @@ export function statusSummary(audience:Audience, summary:ReportRow[]) {
       (buckets.get(status) ?? buckets.get('Unknown'))?.push(row);
     }
     for(const [label,rows] of buckets) {
+      // Do not imply a zero balance for an accounting category the recipient cannot see.
+      if(!rows.length && key==='Accounting status' && !assets.some(row=>
+        Object.hasOwn(row,label==='Written off'?'Disposal date':'Book date')))continue;
       if(!rows.length && ['Unknown','Deregistration pending','Deregistered','Disposed','Not started yet'].includes(label))continue;
       groups.push({label,rows,field});
     }
@@ -38,7 +41,7 @@ export function statusSummary(audience:Audience, summary:ReportRow[]) {
     }
   }
   for(const row of summary) {
-    if(row.Section!=='Overview' || !row.Result || row.Result==='Not available')continue;
+    if(row.Section!=='Overview' || row.Result==null || row.Result==='Not available')continue;
     const key=String(row.Metric);
     if((audience==='Insurer' && key==='Individual sums insured excl. VAT') ||
        (audience==='Financier' && key==='Total recorded debt excl. VAT') ||

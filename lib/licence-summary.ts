@@ -1,3 +1,4 @@
+import {targetRow,rowTarget} from './summary-target';
 import {canView, type PermissionSelection} from './asset-permissions';
 import { licenceDiscExpired, licenceCanRenew, licenceLabels, parseLicenceStatus, type LicenceStatus } from './licence-share-readiness';
 import { paperworkDate as licenceDisplayDate, reportDay } from './paperwork-date';
@@ -55,7 +56,7 @@ export function licenceSummaryRows(rows: ReportRow[], date: string, selection?:P
   const counts = new Map<string, number>();
   const assets: ReportRow[] = [];
   const renewals: ReportRow[] = [];
-  for (const row of rows) {
+  for (const [index,row] of rows.entries()) {
     const savedStatus = parseLicenceStatus(row.Status) ?? 'unknown';
     const renewable = licenceCanRenew(savedStatus);
     const expiry = renewable ? reportDay(row.Expiry) : null;
@@ -66,17 +67,17 @@ export function licenceSummaryRows(rows: ReportRow[], date: string, selection?:P
     const identity = {Asset: row.Asset, ...(showRegistration ?
       {Registration: row.Registration ?? (savedStatus === 'unknown' ? missing : '—')} : {})};
     if (!showStatus) {
-      assets.push({Section:'Asset list',...identity});
+      assets.push(targetRow({Section:'Asset list',...identity},{index}));
       continue;
     }
     const expiryLabel = renewable ? licenceDisplayDate(row.Expiry) : '—';
-    assets.push({Section:'Asset list', ...identity, 'Required licence type':row['Required licence type'] ?? row['Licence type'] ?? (renewable ? missing : '—'),
-      'Licence status':status, 'Expiry date':expiryLabel});
+    assets.push(targetRow({Section:'Asset list', ...identity, 'Required licence type':row['Required licence type'] ?? row['Licence type'] ?? (renewable ? missing : '—'),
+      'Licence status':status, 'Expiry date':expiryLabel},{index}));
     if (!renewable) continue;
     const window = renewalWindow(expired, days);
     if (window) {
-      renewals.push({Section:'Renewals', Window:window, ...identity, 'Expiry date':expiryLabel,
-        SortDate:expiry === null ? '9999-12-31' : String(row.Expiry)});
+      renewals.push(targetRow({Section:'Renewals', Window:window, ...identity, 'Expiry date':expiryLabel,
+        SortDate:expiry === null ? '9999-12-31' : String(row.Expiry)}, {index,field:'Expiry',metric:window===windows[1]?'Due within 30 days':window}));
     }
   }
   const byName = (a:ReportRow, b:ReportRow) => String(a.Asset).localeCompare(String(b.Asset), 'en-ZA', {numeric:true});
@@ -87,7 +88,10 @@ export function licenceSummaryRows(rows: ReportRow[], date: string, selection?:P
     if (label===licenceLabels.deregistration_pending && !counts.has(label)) continue;
     overview.push({Section:'Overview', 'Licence status':label, Assets:counts.get(label) ?? 0});
   }
-  return [...overview, ...renewals.map(({SortDate, ...row}) => row), ...assets];
+  return [...overview, ...renewals.map(entry => {
+    const {SortDate,...row}=entry;
+    return targetRow(row,rowTarget(entry));
+  }), ...assets];
 }
 
 export function licenceTables(rows:ReportRow[], section:LicenceSection) {

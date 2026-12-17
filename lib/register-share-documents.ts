@@ -29,7 +29,7 @@ export async function embeddedShareDocuments(owner:string,ids:string[],audience:
   return candidates.filter(d=>owned.has(d.uploadId));
 }
 
-export async function eligibleShareDocuments(owner:string,ids:string[],audience:Audience,asAt?:string,loadedAssets?:AssetRegisterItem[]) {
+export async function eligibleShareDocuments(owner:string,ids:string[],audience:Audience,asAt?:string,loadedAssets?:AssetRegisterItem[],preview=false) {
   await ensureAccountDocumentTables();
   const {rows}=await getDb().query(`SELECT d.id,d.title,d.file_name,d.category,d.document_type,l.asset_id FROM account_documents d
     JOIN account_document_asset_links l ON l.document_id=d.id JOIN asset_register_items a ON a.id::text=l.asset_id AND a.user_id=d.user_id
@@ -37,9 +37,11 @@ export async function eligibleShareDocuments(owner:string,ids:string[],audience:
       ${asAt ? "AND greatest(d.updated_at,l.created_at) < (($3::date + 1)::timestamp AT TIME ZONE 'Africa/Johannesburg')" : ''}
       ORDER BY d.title,d.id`,asAt?[owner,ids,asAt]:[owner,ids]);
   const vault=rows.filter(row=>documentForAudience(audience,row.category,row.document_type))
-    .map(row=>({id:String(row.id),title:String(row.title || row.file_name),category:row.category,documentType:row.document_type,assetId:String(row.asset_id)}));
+    .map(row=>({id:String(row.id),title:String(row.title || row.file_name),category:row.category,documentType:row.document_type,assetId:String(row.asset_id),...(preview ? {preview:'/api/documents/'+encodeURIComponent(row.id)+'/download',fileName:row.file_name} : {})}));
   const embedded=asAt ? [] : await embeddedShareDocuments(owner,ids,audience,loadedAssets);
-  return [...vault,...embedded.map(({id,title,assetId,category,documentType})=>({id,title,assetId,category,documentType}))];
+  return [...vault,...embedded.map(({id,title,assetId,category,documentType,uploadId,fileName})=>({
+    id,title,assetId,category,documentType,...(preview ? {preview:'/api/asset-register/uploads/'+encodeURIComponent(uploadId),fileName} : {})
+  }))];
 }
 
 export async function validateLicenceDocumentSelection(owner:string, assetIds:string[], documentIds:string[], loadedAssets?:AssetRegisterItem[], audience:Audience = 'Licence renewal partner') {
@@ -47,4 +49,23 @@ export async function validateLicenceDocumentSelection(owner:string, assetIds:st
   const documents=await eligibleShareDocuments(owner,assetIds,audience,undefined,loadedAssets);
   const eligible=new Set(documents.map(doc=>doc.id));
   if (documentIds.some(id=>!eligible.has(id))) throw new Error(audience==='Owner' ? 'Choose files still linked to the selected assets.' : 'Choose current '+(audience==='Accountant' ? 'accounting' : audience==='Financier' ? 'finance' : audience==='Insurer' ? 'insurance' : 'licence')+' documents belonging to the shared assets.');
+}
+
+/** Claim evidence lives separately from the document vault. Never list draft files. */
+export async function recordedClaimFiles(owner:string,ids:string[]) {
+  const {rows}=await getDb().query<{id:string;assetId:string;title:string}>(`
+    SELECT f.id, h.asset_id AS "assetId", attachment->>'name' AS title
+    FROM asset_claim_history h
+    CROSS JOIN LATERAL jsonb_array_elements(h.claims) c
+    CROSS JOIN LATERAL jsonb_array_elements(c->'files') attachment
+    JOIN asset_claim_files f ON f.id::text=attachment->>'id' AND f.claim_id::text=c->>'id'
+      AND f.owner_id=h.owner_id AND f.asset_id=h.asset_id
+    WHERE h.owner_id=$1 AND h.asset_id=ANY($2::uuid[]) AND c->>'status'<>'Draft'
+    ORDER BY title, f.id`,[owner,ids]);
+  return rows.map(row=>({...row,category:'claim-attachment'}));
+}
+
+export async function validateClaimFiles(owner:string,ids:string[],selected:string[]) {
+  const available=new Set((await recordedClaimFiles(owner,ids)).map(file=>file.id));
+  if(selected.some(id=>!available.has(id))) throw Error('Review your selection. A claim attachment is no longer available.');
 }

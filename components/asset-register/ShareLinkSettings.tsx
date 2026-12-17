@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { canView, defaultSelection, type PermissionSelection } from '../../lib/asset-permissions';
+import { splitSharedFiles, canView, defaultSelection, type PermissionSelection } from '../../lib/asset-permissions';
 import type { Audience } from '../../lib/register-paperwork';
 import AssetPermissionDialog from './AssetPermissionDialog';
 import {ShareDocumentStep} from './LicenceDocumentSelection';
@@ -16,15 +16,18 @@ function sameChoices(a:string[],b:string[]) {
 }
 
 export default function ShareLinkSettings({
-  licensing,token,subject,initialProtected=false,audience,initialSelection,legacyAccess,assetIds,initialDocuments,onClose,onSaved,
+  licensing,token,subject,initialProtected=false,audience,initialSelection,legacyAccess,assetIds,initialDocuments,initialClaimFiles,onClose,onSaved,
 }: {
-  audience?:Audience; initialSelection?:PermissionSelection; legacyAccess?:AssetLinkAccess; assetIds?:string[]; initialDocuments?:string[];
+  audience?:Audience; initialSelection?:PermissionSelection; legacyAccess?:AssetLinkAccess; assetIds?:string[]; initialDocuments?:string[]; initialClaimFiles?:string[];
   licensing?:boolean; token:string; subject:string; initialProtected?:boolean; onClose:()=>void;
   onSaved:(permissions:ExternalSharePermissions, protectedLink:boolean)=>void;
 }) {
   const [access,setAccess] = useState<AssetLinkAccess | null>(null);
   const [permissionSelection,setPermissionSelection] = useState(() => initialSelection ?? defaultSelection(audience));
-  const [documentIds,setDocumentIds] = useState(initialDocuments ?? []);
+  const [documentIds,setDocumentIds] = useState(()=>[...(initialDocuments ?? []),...(initialClaimFiles ?? []).map(id=>'claim:'+id)]);
+  const [legacyClaims,setLegacyClaims]=useState(audience==='Insurer' && !initialClaimFiles && !!initialSelection?.view.includes('claims'));
+  const includeClaims=audience==='Insurer' && canView(permissionSelection,'claims');
+  const files=splitSharedFiles(documentIds);
   const [filesEdited,setFilesEdited] = useState(false);
   const [step,setStep] = useState<'permissions'|'documents'|'password'>('permissions');
   const editableDocuments = assetIds && assetIds.length > 0 && (audience==='Dealer' || audience==='Insurer' || audience==='Accountant' || audience==='Financier' || audience==='Licence renewal partner');
@@ -34,7 +37,9 @@ export default function ShareLinkSettings({
   const [error,setError] = useState('');
   const preserveAccess = legacyAccess===access && initialSelection &&
     sameChoices(initialSelection.view,permissionSelection.view) && sameChoices(initialSelection.update,permissionSelection.update) &&
-    (!filesEdited || sameChoices(initialDocuments ?? [],documentIds));
+    (!filesEdited || (sameChoices(initialDocuments ?? [],files.documentIds) &&
+      sameChoices(initialClaimFiles ?? [],files.claimFileIds) &&
+      (legacyClaims || !includeClaims || initialClaimFiles !== undefined)));
   const canSave = access && choice && (choice !== 'set' || (password.length >= 8 && password.length <= 128)) && !busy;
 
   function choose(next: AssetLinkAccess) {
@@ -49,7 +54,8 @@ export default function ShareLinkSettings({
     const passwordChange = choice === 'set' ? { password } : choice === 'remove' ? { password:'' } : {};
     const accessChange = preserveAccess ? {preserveAccess:true} : {
       permissionSelection,
-      ...(editableDocuments ? {linkedDocuments:filesEdited,documentIds:canView(permissionSelection,'documents') ? documentIds : []} : {}),
+      ...(editableDocuments ? {linkedDocuments:filesEdited,documentIds:canView(permissionSelection,'documents') ? files.documentIds : [],
+        ...(includeClaims && !legacyClaims ? {claimFileIds:files.claimFileIds} : {})} : {}),
     };
     try {
       const response = await fetch('/api/asset-share-links/history', {
@@ -73,16 +79,22 @@ export default function ShareLinkSettings({
   const showDocuments=editableDocuments && canView(permissionSelection,'documents');
   if (step==='documents' && showDocuments) return <ShareDocumentStep
     subject={subject} audience={audience} assetIds={assetIds} selected={documentIds} onChange={setDocumentIds}
+    includeClaims={includeClaims && !legacyClaims}
+    legacyClaims={includeClaims && legacyClaims ? ()=>{setLegacyClaims(false);setFilesEdited(true);} : undefined}
     onFileEdit={()=>setFilesEdited(true)} onBack={()=>setStep('permissions')} onContinue={()=>setStep('password')} onClose={onClose}/>;
 
   if (step==='permissions') return <AssetPermissionDialog
     subject={subject} audience={audience} access={access} selection={permissionSelection}
-    hint={legacyAccess ? preserveAccess ? 'Your current permissions will stay in place.' : 'Saving replaces the previous permissions.' : undefined}
+    hint={legacyClaims && includeClaims ? 'This link includes all recorded claim attachments.' : legacyAccess ? preserveAccess ? 'Your current permissions will stay in place.' : 'Saving replaces the previous permissions.' : undefined}
     onChange={next=>{
       setPermissionSelection(next);
       if (canView(permissionSelection,'documents') && !canView(next,'documents')) {
         setFilesEdited(true);
         setDocumentIds([]);
+        setLegacyClaims(false);
+      } else if(!canView(next,'claims')) {
+        setLegacyClaims(false);
+        setDocumentIds(files.documentIds);
       }
     }}
     onBack={()=>setAccess(null)} onClose={onClose} onContinue={()=>setStep(showDocuments ? 'documents' : 'password')}/>;

@@ -22,7 +22,10 @@ function handle(request: NextRequest, context: Context) {
     if (!canView(selection, 'claims')) throw new ExternalLeadAccessError('Claims history was not shared.', 403);
     const canEdit = lead.details?.assetLinkAccess === 'allow-updating' &&
       !!lead.details.roleActions?.includes('claims') && canUpdate(selection, 'claims');
-    return { keys: [owner, assetId], actor: user, canEdit, lock };
+    // Existing links without a list retain their original recorded-claim grant.
+    const claimFileIds=lead.details?.claimFileIds;
+    return { keys: [owner, assetId], actor: user, canEdit, lock,
+      claimFileIds:claimFileIds===undefined ? undefined : canView(selection,'documents') ? claimFileIds : [] };
   });
 }
 export { handle as GET, handle as PUT };

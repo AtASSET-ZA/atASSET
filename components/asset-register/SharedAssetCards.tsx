@@ -255,9 +255,10 @@ export default function SharedAssetCards({
     const accounting=audienceCard?.accounting;
     const dealer=roleAccess?.audience==='Dealer';
     const operational=dealer && item.assetId ? Object.fromEntries(dealerDetails?.[item.assetId] ?? []) : {};
-    const problems=Number(operational['Unresolved problems'] ?? 0);
+    const maintenance=dealer && visible('maintenance') ? Number(operational['Maintenance due'] ?? 0) : 0;
+    const problems=visible('maintenance') ? Number(operational['Unresolved problems'] ?? 0) : 0;
     const reminder=String(operational['Service reminder'] || '');
-    const dealerNotice=[reminder,problems>0 && problems+' open problem'+(problems===1?'':'s')].filter(Boolean).join(' · ');
+    const dealerNotice=[reminder,maintenance>0 && maintenance+' maintenance alert'+(maintenance===1?'':'s'),problems>0 && problems+' open problem'+(problems===1?'':'s')].filter(Boolean).join(' · ');
     const dealerFacts = dealer ? assetDisplayFacts(item).filter(fact=>visible('usage') || !['usage','condition'].includes(fact.key)) : [];
     const dealerSummary=dealer ? [...dealerFacts.filter(f=>f.key!=='year').map(f=>f.value),operational.Category].filter(Boolean).join(' · ') : '';
     const specialist=dealer ? 'Dealer' : licensing ? 'Licensing' : accounting ? 'Accounting' : insurance ? 'Insurance' : 'Finance';
@@ -365,7 +366,7 @@ export default function SharedAssetCards({
             header={dealer ? <FinanceCardHeader hideValue={!showValues} expanded={showDetails} register view={financeView} title={item.title}
                 dealer={{label:assetValueMethodLabel(item.selectedMethod)+' value',onOpen:changeValue,
                   allowVat:item.replacementPriceExVat!=null || !!item.marketAssessment,owner:share.senderName,sender:senderName,
-                  reminder,reading:dealerFacts.find(f=>f.key==='usage')?.value,next:operational['Next service'],serviceStatus:operational['Service status'],problems}}
+                  reminder,reading:dealerFacts.find(f=>f.key==='usage')?.value,next:operational['Next service'],serviceStatus:operational['Service status'],maintenance,problems}}
                 classification={dealerSummary} status="" amounts={{}} included={included} onToggle={toggleFinanceVat}
                 value={item.valueExVat} actions={cardActions} followUp={assetMode ? undefined : dealerNotice}/>
               : licensing && audienceCard ? <LicenceCardHeader showStatus={visible('licence')} expanded={showDetails} title={item.title} facts={audienceCard.facts} actions={cardActions}/>

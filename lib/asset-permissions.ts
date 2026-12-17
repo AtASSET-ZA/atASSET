@@ -13,7 +13,7 @@ const categories:Partial<Record<Audience,PermissionRow[]>> = {
     category('policy','Policy details & cover','Insurer, policy number and renewal date'),
     category('insured','Sum insured & excess','Insured amounts and excesses'),
     category('premiums','Insurance premiums','Asset and policy premiums'),
-    category('claims','Claims history','Recorded claims, notes and attachments'),
+    category('claims','Claims history','Recorded claims and notes'),
     category('documents','Asset documents','Only the files you select'),
   ],
   Financier: [
@@ -101,5 +101,12 @@ export function parsePermissionSelection(input:unknown, audience:Audience|undefi
   return {
     view:rows.filter(r=>value.view!.includes(r.key)).map(r=>r.key),
     update:rows.filter(r=>value.update!.includes(r.key)).map(r=>r.key),
+  };
+}
+
+export function splitSharedFiles(keys:string[]) {
+  return {
+    documentIds:keys.filter(id=>!id.startsWith('claim:')),
+    claimFileIds:keys.filter(id=>id.startsWith('claim:')).map(id=>id.slice(6)),
   };
 }

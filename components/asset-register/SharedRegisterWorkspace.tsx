@@ -262,9 +262,12 @@ export default function SharedRegisterWorkspace({businessName, assets, messages 
           totalAssets={chosen.totalAssets} token={chosen.token} sources={chosen.sources} canDownload={chosen.canDownload}
           scopePicker={scopePicker} onJump={jumpToAsset} initialState={summaryState.current}
           onStateChange={state=>{summaryState.current=state;}} mode="summary" onClose={close}/>
-      : report ? <RegisterAudienceReport ids={assets.map(a => a.id)} {...report} mode={dialog} onClose={close}/>
-      : <LeadActionDialog title="Register summary" assetTitle={title+' · '+plural(assets.length,'asset')} onClose={close}>
-          <ul className={ui.summary}>{assets.map(a => <li key={a.id}><strong>{a.title}</strong>
+      : report ? <RegisterAudienceReport totalAssets={assets.length} ids={visible.map(a => a.id)} {...report}
+          onJump={jumpToAsset} initialState={summaryState.current} onStateChange={state=>{summaryState.current=state;}}
+          mode={dialog} onClose={close}/>
+      : <LeadActionDialog title="Register summary" assetTitle={title+' · '+plural(visible.length,'asset')} onClose={close}>
+          {!visible.length && <p role="status">No shared assets match this selection.</p>}
+          <ul className={ui.summary}>{visible.map(a => <li key={a.id}><strong>{a.title}</strong>
             {a.value != null && <span>{money.format(a.value)} excl. VAT</span>}</li>)}</ul>
         </LeadActionDialog>, document.body)}
   </div>;

@@ -93,7 +93,7 @@ export async function POST(request:NextRequest,{params}:{params:{token:string}})
     }
   }
   if (file) return file;
-  const targets=combinedRoles.includes(audience) ? report.summary.map(row=>{
+  const targets=first.specialist ? report.summary.map(row=>{
     const t=rowTarget(row);
     return t && orderedIds[t.index] ? {assetId:orderedIds[t.index],field:t.field,metric:t.metric} : null;
   }) : undefined;

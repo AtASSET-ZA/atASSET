@@ -10,7 +10,7 @@ import styles from '../asset-register/SharedAssetCards.module.css';
 
 type DealerHeader = {
   label:string; onOpen?:()=>void; allowVat:boolean; owner?:string; sender?:string;
-  reminder:string; reading?:string; next?:string|number; serviceStatus?:string|number; problems:number;
+  reminder:string; reading?:string; next?:string|number; serviceStatus?:string|number; problems:number; maintenance?:number;
 };
 
 function DealerService({dealer}:{dealer:DealerHeader}) {
@@ -79,10 +79,13 @@ export default function FinanceCardHeader({expanded, title,classification,status
         : canToggle && <CardVatToggle included={included} onToggle={onToggle} showBasis/>}
     </div>
     <div className={expanded ? styles.financeActions : folded.footer}>
-      {!expanded && dealer && (dealer.owner || dealer.sender || dealer.problems>0) && <div className={folded.info}>
+      {!expanded && dealer && (dealer.owner || dealer.sender || dealer.maintenance || dealer.problems>0) && <div className={folded.info}>
         {(dealer.owner || dealer.sender) && <span className={folded.notice}>
           <AssetDetailIcon kind="sharedBy"/>{dealer.owner ? 'Owner' : 'Shared by'}
           <strong className={styles.dealerOwner}>{dealer.owner || dealer.sender}</strong>
+        </span>}
+        {!!dealer.maintenance && <span className={folded.notice} data-tone="warning">
+          <AssetDetailIcon kind="clock"/>{dealer.maintenance} maintenance {dealer.maintenance===1 ? 'alert' : 'alerts'}
         </span>}
         {dealer.problems>0 && <span className={folded.notice} data-tone="danger">
           <AssetDetailIcon kind="alert"/>{dealer.problems} open {dealer.problems===1 ? 'problem' : 'problems'}

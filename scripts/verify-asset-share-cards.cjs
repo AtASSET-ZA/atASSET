@@ -543,6 +543,20 @@ const root=path.resolve(__dirname,'..');
  await page.type(registrationSearch,'CAW-123');
  assert.equal(await page.$('#asset-empty'),null);
  assert.equal(await page.$eval('#asset-saved time',el=>el.textContent),'17 Dec 2027');
+ await page.evaluate(()=>{
+   const previous=window.fetch;
+   window.fetch=async(url,options)=>{
+     if(!String(url).endsWith('/audience-report')) return previous(url,options);
+     window.filteredReport=JSON.parse(options.body);
+     window.fetch=previous;
+     return Response.json({summary:[],rows:[]});
+   };
+ });
+ await click('Summary');
+ await page.waitForFunction(()=>window.filteredReport);
+ assert.deepEqual(await page.evaluate(()=>window.filteredReport.ids),['saved'],'Only matching registrations enter the summary');
+ await page.keyboard.press('Escape');
+ await page.waitForSelector('[role=dialog]',{hidden:true});
  await page.$eval(registrationSearch,e=>{e.focus();e.select();});
  await page.keyboard.press('Backspace');
  await page.waitForSelector('#asset-empty');
@@ -916,7 +930,7 @@ const root=path.resolve(__dirname,'..');
  await page.evaluate(()=>{
    const originalFetch=window.fetch;
    window.fetch=async(url,options)=>{
-     if (url==='/api/asset-share-links/licence-documents')return Response.json({documents:[{assetId:'tractor',assetTitle:'Tractor',title:'Purchase invoice',category:'ownership',id:'12345678-1234-1234-1234-123456789012'},...Array.from({length:20},(_,i)=>({assetTitle:'Tractor',category:'ownership',id:String(i),title:'Other file '+i}))]});
+     if (url==='/api/asset-share-links/licence-documents')return Response.json({documents:[{assetId:'tractor',assetTitle:'Tractor',title:'Purchase invoice',preview:'data:text/plain,Preview%20only',fileName:'example.txt',uploadedBy:'Test partner',category:'ownership',id:'12345678-1234-1234-1234-123456789012'},...Array.from({length:20},(_,i)=>({assetTitle:'Tractor',category:'ownership',id:String(i),title:'Other file '+i}))]});
      if (url==='/api/asset-share-links/leads') {
        window.licenceInvite=JSON.parse(options.body.get('details'));
        return Response.json({share:{token:'licence-invite'}});
@@ -959,7 +973,27 @@ const root=path.resolve(__dirname,'..');
  await page.click(topic);
  const fileChoice='[data-share-documents] input[type=checkbox]';
  assert.equal(await page.$eval(fileChoice,node=>node.checked),false);
+ assert.match(await page.$eval('[data-share-documents]',el=>el.innerText),/Uploaded by Test partner/);
+ await page.click('[aria-label="Preview example.txt"]');
+ await page.waitForSelector('pre');
+ assert.equal(await page.$eval('pre',el=>el.textContent),'Preview only');
+ await page.click('[aria-label="Close document preview"]');
+ await click('Select all (21)');
+ assert.equal(await page.$$eval(fileChoice+':checked',els=>els.length),21);
+ await click('Clear all (21)');
+ assert.equal(await page.$$eval(fileChoice+':checked',els=>els.length),0);
  await page.click(fileChoice);
+ const documentViewport=page.viewport();
+ for(const [width,height] of [[390,740],[844,390],[1440,900]]){
+   await page.setViewport({width,height});
+   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+   assert.ok(await page.$eval('[data-share-documents]',content=>{
+     const body=content.parentElement,footer=document.querySelector('[data-access-footer]');
+     return body.clientHeight>=60 && body.scrollWidth<=body.clientWidth+1 &&
+       footer.getBoundingClientRect().bottom<=innerHeight+1 && footer.scrollWidth<=footer.clientWidth+1;
+   }),'Document picker fits '+width+'x'+height);
+ }
+ await page.setViewport(documentViewport);
  assert.ok(await page.$eval('[data-share-documents]',content=>{
    const scroller=content.parentElement;
    scroller.scrollTop=scroller.scrollHeight;

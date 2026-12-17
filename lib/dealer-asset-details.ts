@@ -2,7 +2,7 @@ import type {AssetRegisterItem} from './asset-register-db';
 import {basicReplacementDraft} from './manual-asset-conversion';
 
 type ExtrasInput = {input?:Record<string,unknown>;output?:Record<string,unknown>};
-export const dealerDetailLabels = ['Valuation extras','Included in current value','Included in replacement value','Last completed service','Next service','Service reminder','Service status','Unresolved problems','Problem records','Location'] as const;
+export const dealerDetailLabels = ['Valuation extras','Included in current value','Included in replacement value','Last completed service','Next service','Service reminder','Service status','Maintenance due','Unresolved problems','Problem records','Location'] as const;
 
 export function dealerValuationExtras(asset:AssetRegisterItem, payload:ExtrasInput | undefined, showValue:boolean, showReplacement:boolean) {
   const input=payload?.input ?? {};

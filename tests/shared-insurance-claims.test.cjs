@@ -104,6 +104,26 @@ test('insurance claims follow the live share, asset, recipient and edit toggle',
   assert.equal(saved.claims[0].loss, 'Fire');
   const file = '?file=' + saved.claims[0].files[0].id;
   assert.equal((await call(body)).status, 409);
+  await t.test('selected claim files require both grants and revocation hides names and bytes',async()=>{
+    await set('view-only');
+    details.permissionSelection.view.push('documents');
+    const persist=()=>db.query('UPDATE asset_share_links SET lead_details=$1',[JSON.stringify(details)]);
+    details.claimFileIds=[saved.claims[0].files[0].id];
+    await persist();
+    const store=load('lib/register-share-documents.ts',{'./db':{getDb:()=>db},'./account-documents':{},'./asset-register-db':{}});
+    await store.validateClaimFiles('owner',[assetId],details.claimFileIds);
+    await assert.rejects(store.validateClaimFiles('another',[assetId],details.claimFileIds));
+    assert.equal(await (await call(null,file)).text(),'%PDF-test');
+    details.claimFileIds=[];
+    await persist();
+    assert.deepEqual((await (await call()).json()).claims[0].files,[]);
+    assert.equal((await call(null,file)).status,404);
+    details.claimFileIds=[saved.claims[0].files[0].id];
+    details.permissionSelection.view=['claims'];
+    await persist();
+    assert.equal((await call(null,file)).status,404);
+    await set('allow-updating');
+  });
   await t.test('legacy cover links cannot view or update claims, notes or attachments', async () => {
     for (const mode of ['view-only', 'allow-updating']) {
       await set(mode, 'Insurer', true);

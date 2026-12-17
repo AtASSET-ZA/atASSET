@@ -227,8 +227,8 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
   };
   window.renderLinkSettings=key=>window.fixtureRoot.render(React.createElement(require('components/asset-register/ShareLinkSettings').default,{
     key,token:'a'.repeat(43),audience:'Insurer',assetIds:['tractor'],
-    legacyAccess:key==='legacy' ? 'allow-updating' : undefined,initialDocuments:[key==='legacy' ? 'old-file' : 'policy-file'],
-    initialSelection:{view:['policy','insured','documents'],update:['policy']},subject:'2022 New Holland TT4.90 4WD Openstation',initialProtected:true,
+    legacyAccess:key.startsWith('legacy') ? 'allow-updating' : undefined,initialDocuments:[key==='legacy' ? 'old-file' : 'policy-file'],
+    initialSelection:{view:['policy','insured','documents',...(key==='legacyClaims'?['claims']:[])],update:['policy']},subject:'2022 New Holland TT4.90 4WD Openstation',initialProtected:true,
     onClose:()=>{},onSaved:(permissions,protectedLink)=>{window.savedPermissions={...permissions,protectedLink};}
   }));
  });
@@ -285,12 +285,26 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.waitForSelector(matrix);
  await click('Continue');
  await page.waitForSelector('[data-share-documents] input');
+ assert.match(await page.$eval('[data-share-documents]',el=>el.textContent),/previously selected file is unavailable/);
  await click('Continue');
  await click('Remove password');
  await click('Save changes');
  await page.waitForFunction(()=>window.savedPermissions);
  assert.deepEqual(await page.evaluate(()=>window.savedLink.body),{token:'a'.repeat(43),assetLinkAccess:'allow-updating',preserveAccess:true,password:''});
  await page.setViewport({width:1440,height:900});
+ // Explicitly choosing zero claim files must replace the legacy all-files grant.
+ await page.evaluate(()=>{window.savedPermissions=null;window.renderLinkSettings('legacyClaims');});
+ await page.waitForSelector('button[aria-label="Allow updating"]');
+ await page.click('button[aria-label="Allow updating"]');
+ await page.waitForSelector(matrix);
+ await click('Continue');
+ await page.waitForSelector('[data-share-documents] input');
+ await click('Choose individual attachments');
+ await click('Continue');
+ await click('Keep current password');
+ await click('Save changes');
+ await page.waitForFunction(()=>window.savedPermissions);
+ assert.deepEqual(await page.evaluate(()=>window.savedLink.body.claimFileIds),[]);
  await page.evaluate(()=>{window.fetch=window.previousFetch;});
  // Owner map uses the same editor, with its real owner wrapper classes.
  await page.evaluate(()=>{
@@ -464,7 +478,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    window.renderDealer=(service)=>ReactDOM.flushSync(()=>window.fixtureRoot.render(React.createElement(require('components/asset-register/SharedAssetCards').default,{
     key:'dealer'+width,shareToken:token,roleAccess:{readOnly:viewing,audience:'Dealer',actions:['upload'],showFiles:true,canDownload:true},senderName:'Vasbyt Pty Ltd',
     enquiry:{token,permissions,access:viewing?'read-only':'active',reports:[]},
-    dealerDetails:{[assetId]:[['Category','Tractors'],['Last completed service','02 Nov 2026 · 2 600 machine hours'],...service,['Unresolved problems',2],['Location','George']]},
+    dealerDetails:{[assetId]:[['Category','Tractors'],['Last completed service','02 Nov 2026 · 2 600 machine hours'],...service,['Maintenance due',1],['Unresolved problems',2],['Location','George']]},
     share:{senderName:'Vasbyt Pty Ltd',includesPhotos:true,createdAt:'2026-12-14',assets:[{assetId,selectedMethod:'aim4price',title:'2022 John Deere 6135B',yearModel:2022,usage:'2 802 hours',condition:'Good',serialNumber:'123',photoUrls:['/photo-a','/photo-b'],valueExVat:831600,replacementPriceExVat:1400000,financeStatus:'yes',insuranceStatus:'yes',licenseStatus:'yes',mapped:true}]}
    })));
    window.renderDealer([]);
@@ -486,6 +500,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
   assert.match(foldedDealer,/48 machine hours\s+Until next service/);
   assert.match(foldedDealer,/Owner\s+Vasbyt Pty Ltd/);
   assert.match(foldedDealer,/2 open problems/);
+  assert.match(foldedDealer,/1 maintenance alert\b/);
   assert.doesNotMatch(foldedDealer,/831\s?600|Next service in/);
   await page.screenshot({path:'/tmp/folded-'+width+'.png',fullPage:true});
   await click('View details');await page.waitForSelector('[data-dealer-facts]');

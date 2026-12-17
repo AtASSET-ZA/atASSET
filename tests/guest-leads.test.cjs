@@ -119,6 +119,11 @@ test('enquiries allow confirmed WhatsApp-only recipients but restrict reports to
     assert.equal(files.linkedDocuments,true);
     assert.deepEqual(mod.validateLeadDetails(files),files);
     if(audience==='Insurer'){
+      for(const view of [['claims'],['documents'],['claims','documents']]){
+        const grant=mod.validateLeadDetails({...input,assetLinkAccess:'view-only',permissionSelection:{view,update:[]},claimFileIds:[A]});
+        assert.deepEqual(grant.claimFileIds,view.length===2?[A]:[]);
+        assert.deepEqual(mod.validateLeadDetails(grant),grant);
+      }
       const valuation=mod.validateLeadDetails({...input,assetLinkAccess:'view-only',permissionSelection:{view:['valuation'],update:[]}});
       assert.equal(valuation.includeInsuranceAssetValue,true);
       assert.throws(()=>mod.validateLeadDetails({...input,assetLinkAccess:'allow-updating',permissionSelection:{view:['valuation'],update:['valuation']}}));

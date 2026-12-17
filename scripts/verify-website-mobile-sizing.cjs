@@ -15,6 +15,9 @@ const canvas = compile('lib/website-canvas.ts');
 const host = compile('components/SiteWorkspaceZoom.tsx');
 const pinch = compile('lib/fullscreen-pinch.ts');
 const phone = compile('lib/website-phone.ts');
+const prompts = compile('lib/phone-prompts.ts');
+const install = compile('lib/web-app-install.ts');
+const invite = compile('components/PhoneInstallInvite.tsx');
 const background = compile('components/AppPatternBackground.tsx');
 const output = path.join(root, '.next/mobile-sizing-validation');
 fs.mkdirSync(output, { recursive: true });
@@ -33,6 +36,8 @@ fs.mkdirSync(output, { recursive: true });
     await page.setRequestInterception(true);
     page.on('request', request => request.url().endsWith('/fonts/montserrat-latin.woff')
       ? request.respond({status:200,contentType:'font/woff',body:fs.readFileSync(path.join(root,'public/fonts/montserrat-latin.woff'))})
+      : request.url().endsWith('/icon-192.png')
+      ? request.respond({status:200,contentType:'image/png',body:fs.readFileSync(path.join(root,'public/icon-192.png'))})
       : request.url().endsWith('/brand/atasset-wordmark.png')
       ? request.respond({status:200,contentType:'image/png',body:fs.readFileSync(path.join(root,'public/brand/atasset-wordmark.png'))})
       : request.respond({status:200,contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>*{box-sizing:border-box}body{margin:0}.viewport{width:100%}.canvas{margin-inline:auto}.landscapeGate{position:fixed;inset:0;background:white;z-index:100}header{display:flex;gap:24px}button{padding:12px}</style><div id="app"></div>'}));
@@ -52,7 +57,7 @@ fs.mkdirSync(output, { recursive: true });
     await page.addStyleTag({content:backgroundCss});
     await page.addScriptTag({content:fs.readFileSync(path.join(path.dirname(require.resolve('react')),'umd/react.development.js'),'utf8')});
     await page.addScriptTag({content:fs.readFileSync(path.join(path.dirname(require.resolve('react-dom')),'umd/react-dom.development.js'),'utf8')});
-    await page.evaluate(({canvas,host,phone,background,pinch}) => {
+    await page.evaluate(({canvas,host,phone,background,pinch,prompts,install,invite}) => {
       Object.defineProperty(window,'outerWidth',{configurable:true,get:()=>1440});
       localStorage.clear(); sessionStorage.clear();
       localStorage.setItem('aim4price.website-canvas.v2.intro','seen');
@@ -70,6 +75,9 @@ fs.mkdirSync(output, { recursive: true });
         if(name==='../lib/website-canvas'||name==='./website-canvas')return modules.canvas;
         if(name==='../lib/fullscreen-pinch')return modules.pinch;
         if(name==='../lib/website-phone')return modules.phone;
+        if(name==='../lib/phone-prompts')return modules.prompts;
+        if(name==='../lib/web-app-install')return modules.install;
+        if(name==='./PhoneInstallInvite')return modules.invite;
         if(name==='./AppPatternBackground')return modules.background;
         throw Error('Unexpected module '+name);
       }
@@ -77,6 +85,10 @@ fs.mkdirSync(output, { recursive: true });
       modules.canvas=evaluate(canvas);
       modules.pinch=evaluate(pinch);
       modules.phone=evaluate(phone);
+      modules.prompts=evaluate(prompts);
+      modules.install=evaluate(install);
+      new Function(modules.install.WEB_APP_INSTALL_SCRIPT)();
+      modules.invite=evaluate(invite);
       modules.background=evaluate(background);
       const Host=evaluate(host).default;
       window.mount=()=> {
@@ -90,7 +102,7 @@ fs.mkdirSync(output, { recursive: true });
           React.createElement('main',null,React.createElement('h1',null,'Home'))));
       };
       window.mount();
-    },{canvas,host,phone,background,pinch});
+    },{canvas,host,phone,background,pinch,prompts,install,invite});
     const waitScale=async expected=>{try {await page.waitForFunction(value=>Math.abs(Number(document.querySelector('[data-website-canvas]')?.dataset.websiteScale)-value)<.001,{},expected);} catch(error) {console.error('Scale mismatch',expected,await page.evaluate(()=>({scale:document.querySelector('[data-website-canvas]')?.dataset.websiteScale,width:document.documentElement.clientWidth,coarse:matchMedia('(hover: none) and (pointer: coarse)').matches})),errors);throw error;}};
     const waitPaint = () => page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
     async function pinchAtCentre(from,to) {
@@ -858,6 +870,106 @@ fs.mkdirSync(output, { recursive: true });
     await expectNoEntry();
     console.log('PASS use phone rotation releases fullscreen and follows physical turns');
     console.log('PASS compact shortcut works in both directions inside a native dialog and preserves its input');
+    // Advance the visit clock, then send an interaction to start the actual
+    // three-second quiet interval. Native install dialogs are simulated.
+    const inviteCard = '[data-phone-install]';
+    await newVisit(true);
+    await page.waitForSelector('.portraitButton');
+    await page.tap('.portraitButton');
+    await page.waitForSelector(guide);
+    await page.touchscreen.tap(175,384);
+    await setViewport({width:844,height:390,isMobile:true,hasTouch:true});
+    await page.evaluate(()=>{
+      const now = Date.now;
+      window.elapsed = 0;
+      Date.now = () => now() + window.elapsed;
+      window.installClicks = 0;
+      window.prepareInstall = () => {
+        const action = new Event('beforeinstallprompt', {cancelable:true});
+        action.prompt = async () => { window.installClicks++; };
+        action.userChoice = Promise.resolve({outcome:'accepted'});
+        window.dispatchEvent(action);
+      };
+    });
+    const later = ms => page.evaluate(ms=>{window.elapsed+=ms;},ms);
+    const day = 86400000;
+    const returnToRegister = async days => {
+      await later(days * day);
+      await newVisit();
+      await page.evaluate(()=>window.renderRoute('/asset-register'));
+      await waitPaint();
+    };
+    const idle = async () => {
+      await later(31000);
+      await page.keyboard.press('Shift');
+    };
+    await returnToRegister(1);
+    await page.waitForSelector(guide,{timeout:2500});
+    await pinchAtCentre(50,90);
+    await waitScale(fit*1.8);
+    await tapVisible(button);
+    await waitScale(fit);
+    await page.evaluate(()=>window.prepareInstall());
+    await idle();
+    await new Promise(resolve=>setTimeout(resolve,3250));
+    assert.equal(await page.$(inviteCard),null,'No invitation on the guide visit');
+    await returnToRegister(8);
+    await expectNoEntry();
+    assert.equal(await page.$(inviteCard),null,'No invitation immediately upon arrival');
+    await idle();
+    await page.evaluate(()=>{
+      const modal=document.createElement('dialog');
+      modal.innerHTML='<button>Editing</button>';
+      document.body.append(modal);
+      modal.showModal();
+    });
+    await new Promise(resolve=>setTimeout(resolve,3250));
+    assert.equal(await page.$(inviteCard),null,'Never promote the app over an editor');
+    await page.$eval('dialog[open]',el=>{el.close();el.remove()});
+    await waitPaint();
+    await waitPaint();
+    await idle();
+    await page.waitForSelector(inviteCard,{timeout:5500});
+    assert.equal(await page.evaluate(()=>window.installClicks),0);
+    await capturePhone('app-invite-landscape.png');
+    await tapVisible(inviteCard+' button:first-child');
+    await page.waitForSelector(inviteCard,{hidden:true,timeout:2000});
+    assert.equal(await page.evaluate(()=>window.installClicks),0);
+    await returnToRegister(29);
+    await idle();
+    await new Promise(resolve=>setTimeout(resolve,3250));
+    assert.equal(await page.$(inviteCard),null,'Not now gives a 30-day pause');
+    console.log('PASS return guide, learned zoom, no stacking or editor interruption, and Not now pause');
+    await returnToRegister(2);
+    await setViewport({width:390,height:844,isMobile:true,hasTouch:true});
+    await waitScale(portraitFit);
+    await page.evaluate(()=>{
+      delete window.atAssetInstallPrompt;
+      Object.defineProperty(navigator,'userAgent',{configurable:true,value:'iPhone Safari'});
+    });
+    await idle();
+    await page.waitForSelector(inviteCard,{timeout:5500});
+    await capturePhone('app-invite-portrait.png');
+    await tapVisible(inviteCard+' button:last-child');
+    await page.waitForSelector(inviteCard+' [role="status"]',{timeout:2000});
+    assert.match(await page.$eval(inviteCard,el=>el.textContent),/Add to Home Screen/);
+    await tapVisible(inviteCard+' button');
+    await page.evaluate(()=>{delete navigator.userAgent;window.prepareInstall();});
+    await setViewport({width:844,height:390,isMobile:true,hasTouch:true});
+    await returnToRegister(31);
+    await idle();
+    await page.waitForSelector(inviteCard,{timeout:5500});
+    await tapVisible(inviteCard+' button:last-child');
+    await page.waitForSelector(inviteCard,{hidden:true,timeout:2000});
+    assert.equal(await page.evaluate(()=>window.installClicks),1);
+    assert.equal(await page.evaluate(()=>!!window.atAssetInstallPrompt),false);
+    await page.evaluate(()=>window.dispatchEvent(new Event('appinstalled')));
+    await returnToRegister(60);
+    await page.evaluate(()=>window.prepareInstall());
+    await idle();
+    await new Promise(resolve=>setTimeout(resolve,3250));
+    assert.equal(await page.$(inviteCard),null);
+    console.log('PASS home-screen instructions, tap-only single-use install and installed-device suppression');
     assert.deepEqual(errors,[]);
   } finally { await browser.close(); }
 })().catch(error=>{console.error(error);process.exitCode=1});

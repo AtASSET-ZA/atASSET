@@ -177,15 +177,16 @@ async function checkRegisterActionDialogs(page, width) {
       const caption = button.querySelector('small');
       const css = getComputedStyle(button);
       const text = getComputedStyle(caption);
-      const grid = getComputedStyle(button.parentElement);
+      const grid = button.parentElement;
       const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
-      // The website scales a fixed canvas. Only the grid's logical width
-      // determines whether two 28rem paperwork cards fit side by side.
-      const gridWidth = button.parentElement.clientWidth - parseFloat(grid.paddingLeft) - parseFloat(grid.paddingRight);
+      // Measure the unscaled grid. A 430px viewport still uses the canonical canvas,
+      // and auto-fit includes collapsed 0px tracks in gridTemplateColumns.
+      const gap = parseFloat(getComputedStyle(grid).columnGap);
+      const columns = new Set(buttons.map(item => item.offsetLeft)).size;
+      const expectedColumns = buttons.length > 1 && grid.clientWidth >= 56 * rem + gap ? 2 : 1;
       return { label: button.textContent, choice: button.hasAttribute('aria-pressed'), state: button.dataset.state, fill: [css.backgroundColor, css.backgroundImage],
-        columns: grid.gridTemplateColumns.split(' ').filter(track => parseFloat(track) > 0).length, height: button.offsetHeight,
-        maxColumns: gridWidth + 1 >= 56 * rem + parseFloat(grid.columnGap) ? 2 : 1,
-        minimum: 5.75 * rem,
+        columns, expectedColumns, width: button.offsetWidth, minimumWidth: Math.min(grid.clientWidth, 28 * rem),
+        height: button.offsetHeight, minimum: 5.75 * rem,
         singleLine: text.whiteSpace === 'nowrap' && caption.offsetHeight <= parseFloat(text.lineHeight) + 1,
         clipped: caption.scrollWidth > caption.clientWidth + 1,
         fullCaption: (caption.title || button.title) === caption.textContent,
@@ -195,11 +196,12 @@ async function checkRegisterActionDialogs(page, width) {
     for (const card of cards) {
       const context = width + 'px ' + card.label;
       assert.ok(card.height + 1 >= card.minimum, context + ' uses the larger button');
-      assert.ok(card.columns >= 1 && card.columns <= card.maxColumns, context + ' has room for its caption');
+      assert.equal(card.columns, card.expectedColumns, context + ' keeps the canonical column count');
+      assert.ok(card.width + 1 >= card.minimumWidth, context + ' has room for its caption');
       assert.ok(card.singleLine, context + ' keeps a single caption line');
       assert.equal(card.colour, card.foreground, context + ' has full contrast');
       if (card.clipped) assert.ok(card.fullCaption, context + ' offers the full caption');
-      if (width === 1920 || card.columns > 1) assert.equal(card.clipped, false, context + ' fits a full-width card');
+      assert.equal(card.clipped, false, context + ' fits without truncation');
       if (card.choice) {
         const selected = card.state === 'complete';
         assert.deepEqual(card.fill, [selected ? 'rgb(25, 94, 71)' : 'rgb(255, 255, 255)', 'none'], context + ' uses the choice palette');

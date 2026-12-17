@@ -72,6 +72,7 @@ test('portrait reminders respect cooldowns and section boundaries', () => {
 test('phone reminders skip short tasks and include reporting workspaces', () => {
   const {shouldRemindRotation: remind, phoneWorkspace} = exports;
   for (const path of ['/auth', '/reset-password', '/drop-invoice', '/contact-us', '/leads/messages', '/asset-register/photos']) {
+    assert.equal(exports.isQuietPhoneRoute(path), true);
     assert.equal(remind(path, null, 0, 1000), false);
     assert.equal(remind(path, '/workspace', 0, 1000), false);
   }
@@ -80,4 +81,85 @@ test('phone reminders skip short tasks and include reporting workspaces', () => 
     assert.equal(phoneWorkspace('/' + section + '/details'), section);
   }
   assert.equal(phoneWorkspace('/auth'), null);
+});
+
+const promptSource = typescript.transpileModule(await read('lib/phone-prompts.ts'), {
+  compilerOptions: { module: typescript.ModuleKind.CommonJS, target: typescript.ScriptTarget.ES2022 },
+}).outputText;
+function promptDevice(blocked = false) {
+  const prompts = {};
+  let now = 1800000000000;
+  const storage = () => {
+    const entries = new Map();
+    return {getItem: key => {
+      if (blocked) throw Error('Storage blocked');
+      return entries.get(key) ?? null;
+    },setItem:(key,value)=>entries.set(key,value), clear:()=>entries.clear()};
+  };
+  const device = storage();
+  const session = storage();
+  new Function('require','exports','localStorage','sessionStorage','Date',promptSource)(
+    () => websiteCanvas,prompts,device,session,{now:()=>now},
+  );
+  return {...prompts, device, nextVisit(days) { session.clear(); now += days * 86400000; }};
+}
+
+test('new visitors learn zoom first, with spaced refreshers only on wide pages', () => {
+  const p = promptDevice();
+  p.notePhoneVisit();
+  assert.equal(p.canInviteInstall(),false);
+  assert.equal(p.allowZoomGuide('/'),true);
+  assert.equal(p.allowZoomGuide('/asset-register'),false);
+  p.nextVisit(.5);
+  assert.equal(p.allowZoomGuide('/maintenance'),false);
+  p.nextVisit(.5);
+  assert.equal(p.allowZoomGuide('/'),false);
+  assert.equal(p.allowZoomGuide('/asset-register'),true);
+  assert.equal(p.canInviteInstall(),false);
+  p.nextVisit(0);
+  assert.equal(p.canInviteInstall(),false, 'A new tab keeps the quiet period');
+  p.nextVisit(6);
+  assert.equal(p.allowZoomGuide('/fuel'),false);
+  p.nextVisit(1);
+  assert.equal(p.allowZoomGuide('/my-invoices'),true);
+  p.nextVisit(40);
+  assert.equal(p.allowZoomGuide('/asset-register'),false);
+  assert.equal(p.allowZoomGuide('/asset-register',true),true);
+});
+
+test('previous guide history migrates and successful zoom stops reminders, preserving replay', () => {
+  const p = promptDevice();
+  p.device.setItem(websiteCanvas.WEBSITE_PREFERENCE_KEY + '.pinch-guide','seen');
+  assert.equal(p.allowZoomGuide('/'),false);
+  assert.equal(p.allowZoomGuide('/asset-register'),true);
+  p.noteZoomUsed();
+  p.nextVisit(40);
+  assert.equal(p.allowZoomGuide('/asset-register'),false);
+  assert.equal(p.allowZoomGuide('/asset-register',true),true);
+  p.nextVisit(40);
+  assert.equal(p.allowZoomGuide('/asset-register'),false);
+});
+
+test('install invitations avoid sensitive pages and pause for 14 days or 30 after dismissal', () => {
+  const p=promptDevice();
+  for (const route of ['/auth','/install','/asset-share/abc','/asset-register/photos','/fuel-scan','/admin']) {
+    assert.equal(p.isInstallPage(route),false);
+  }
+  assert.equal(p.isInstallPage('/workspace'),true);
+  p.notePhoneVisit();
+  p.nextVisit(1);
+  assert.equal(p.canInviteInstall(),true);
+  p.recordInstallInvite();
+  p.nextVisit(0);
+  assert.equal(p.allowZoomGuide('/asset-register'),false);
+  p.nextVisit(13);
+  assert.equal(p.canInviteInstall(),false);
+  p.nextVisit(1);
+  assert.equal(p.canInviteInstall(),true);
+  p.recordInstallInvite(true);
+  p.nextVisit(29);
+  assert.equal(p.canInviteInstall(),false);
+  p.nextVisit(1);
+  assert.equal(p.canInviteInstall(),true);
+  assert.equal(promptDevice(true).canInviteInstall(),false);
 });

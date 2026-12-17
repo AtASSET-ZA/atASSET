@@ -14,15 +14,14 @@ import budgetModalStyles from '../../components/BudgetModal.module.css';
 import ListPagination, { type ListPageSize } from '../../components/ListPagination';
 import downloadStyles from '../../components/ReportDownload.module.css';
 import WorkspaceViewSwitch from '../../components/WorkspaceViewSwitch';
-import BudgetCostDetails from './BudgetCostDetails';
+import BudgetCostDetails, { BudgetSummary } from './BudgetCostDetails';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { budgetStatusLabel, budgetUsageLabel, filterTrackedBudgets, EMPTY_BUDGET_FILTERS, type TrackedBudget } from '../../lib/budget-tracking';
+import { filterTrackedBudgets, EMPTY_BUDGET_FILTERS, type TrackedBudget } from '../../lib/budget-tracking';
 import { downloadCanonicalReportFile, openCanonicalReportUrl } from '../../lib/report-open';
 import ledger from '../my-invoices/page.module.css';
 import styles from './page.module.css';
 import maintenanceStyles from '../maintenance/page.module.css';
 import accountStyles from '../account/page.module.css';
-const money = (value: number) => `R ${value.toLocaleString('en-US', { maximumFractionDigits: 2 }).replace(/,/g, ' ').replace('.', ',')}`;
 function Icon({ kind }: { kind: string }) {
   if (kind === 'manage') return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.38a2 2 0 0 0-.73-2.73l-.15-.09a2 2 0 0 1-1-1.74v-.51a2 2 0 0 1 1-1.72l.15-.1a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2Z" /><circle cx="12" cy="12" r="3" /></svg>;
   if (kind === 'edit') return <svg className={umbrellaStyles.manageMenuIconGlyph} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m16 3 5 5M4 20l4-1L20 7a2.1 2.1 0 0 0-3-3L5 16l-1 4Z" /></svg>;
@@ -134,24 +133,24 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
     {loading ? <p role="status">Loading budgets…</p> : error ? <div role="alert"><p>{error}</p><button onClick={onRetry}>Try again</button></div> : !visible.length ? <div className={ledger.emptyState}>{budgets.length ? 'No budgets match these filters.' : 'No budgets yet. Add a budget to start tracking spending.'}</div> : null}
     {ready ? pagedBudgets.map(budget => <LedgerDetailsCard expanded={expandedId === budget.id} onToggle={() => setExpandedId((current) => current === budget.id ? null : budget.id)} id={`cost-budget-${budget.id}`} key={budget.id} className={`${ledger.invoiceRow} ${styles.card}`} data-status={budget.status}>
       <div className={styles.cardHeading}>
-        <div><h2 className={ledger.invoiceTitle}>{budget.assetTitle}</h2><p className={ledger.invoiceReference}>{budget.groupAssetIds?.length ? `Group budget · ${budget.groupAssetIds.length} assets · ` : ''}{budget.period === 'monthly' ? 'Monthly' : 'Annual'} · {budget.periodLabel} · {categorySummary(budget.categories)}</p></div>
-        <div className={styles.spentBlock}><strong className={ledger.invoicePrice}>{money(budget.spent)}</strong><span className={ledger.invoiceVatLabel}>Spent {budget.includeVat === false ? 'excl.' : 'incl.'} VAT</span></div>
-      </div>
-      <div className={styles.cardBody}>
-        <div className={styles.progressBlock}>
-          <div className={styles.track} role="progressbar" aria-label={`${budget.assetTitle} budget used`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, Math.max(0, budget.percentUsed))} aria-valuetext={`${budgetUsageLabel(budget.percentUsed)}${budget.overBy > 0 ? `, ${money(budget.overBy)} over budget` : ''}`}><span style={{ width: `${Math.min(100, Math.max(0, budget.percentUsed))}%` }} /><i style={{ left: `${budget.warningPercent}%` }} aria-hidden="true" /></div>
-          <div className={styles.progressLabels}><span>{budgetStatusLabel(budget)} · {money(budget.amount)} budget</span><strong>{budgetUsageLabel(budget.percentUsed)}</strong></div>
+        <div className={styles.identity}>
+          <h2 className={ledger.invoiceTitle}>{budget.assetTitle}</h2>
+          <p className={ledger.invoiceReference}>
+            {budget.groupAssetIds?.length ? `Group budget · ${budget.groupAssetIds.length} assets · ` : ''}
+            {budget.period === 'monthly' ? 'Monthly · ' : 'Annual '}{budget.periodLabel} · {categorySummary(budget.categories)} · {budget.includeVat ? 'Incl.' : 'Excl.'} VAT
+          </p>
         </div>
         <div className={styles.cardActions}>
           <button type="button" className={`${ledger.secondaryButtonSmall} ${styles.viewCosts}`} aria-expanded={expandedId === budget.id} aria-controls={`budget-details-${budget.id}`} onClick={() => setExpandedId(expandedId === budget.id ? null : budget.id)}>
-            <svg className={ledger.invoiceDetailsChevron} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+            <svg className={styles.chevron} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
             {expandedId === budget.id ? 'Hide details' : 'View details'}
           </button>
           <button className={`${ledger.secondaryButtonSmall} ${ledger.invoiceManageButton}`} data-budget-trigger={budget.id} onClick={() => setManageId(budget.id)}><Icon kind="manage" />Manage</button>
         </div>
       </div>
-      {expandedId === budget.id ? <section id={`budget-details-${budget.id}`} className={ledger.invoiceDetails} aria-label={`Budget details for ${budget.assetTitle}`}>
-        <h3>Budget details</h3><BudgetCostDetails budget={budget} onRefresh={onRefresh} onAddRecurring={() => onAddRecurring(budget)} />
+      <BudgetSummary budget={budget} />
+      {expandedId === budget.id ? <section id={`budget-details-${budget.id}`} className={styles.details} onClick={event => event.stopPropagation()} aria-label={`Budget details for ${budget.assetTitle}`}>
+        <BudgetCostDetails budget={budget} onRefresh={onRefresh} onAddRecurring={() => onAddRecurring(budget)} />
       </section> : null}
     </LedgerDetailsCard>) : null}
     {ready && visible.length > 0 ? <ListPagination

@@ -427,10 +427,98 @@ async function recordCrossedBudgetAlerts(budgets: CostBudgetProgress[]): Promise
   );
 }
 
+// One definition for both the group total and its individual entries.
+// $2/$3 and $4/$5 are the monthly and annual date windows (end exclusive).
+const BUDGET_INVOICE_AMOUNT = `case when budget.include_vat then invoice.total_inc_vat
+  else coalesce(invoice.subtotal_ex_vat, invoice.total_inc_vat - coalesce(invoice.vat_amount, 0))
+end`;
+const BUDGET_INVOICE_MATCH = `invoice.user_id = budget.user_id
+  and (cardinality(budget.group_asset_ids) = 0 or invoice.asset_register_item_id = any(budget.group_asset_ids))
+  and (budget.register_id is null or exists (
+    select 1 from public.asset_register_items member where member.id = invoice.asset_register_item_id
+      and member.user_id = budget.user_id and member.register_id = budget.register_id
+  ))
+  and (cardinality(budget.categories) = 0 or
+    (case when invoice.source = 'fuel_slip' then 'fuel' else coalesce(invoice.cost_category,'other') end) = any(budget.categories))
+  and invoice.invoice_date is not null
+  and (
+    budget.asset_register_item_id is null
+    or invoice.asset_register_item_id = budget.asset_register_item_id
+  )
+  and invoice.invoice_date >= case when budget.period = 'monthly' then $2::date else $4::date end
+  and invoice.invoice_date < case when budget.period = 'monthly' then $3::date else $5::date end
+  and (
+    budget.include_fuel_slip_costs
+    or coalesce(invoice.source, 'manual') <> 'fuel_slip'
+  )
+  and (
+    invoice.created_by_dealer_user_id is null
+    or invoice.owner_storage_status in ('owner', 'approved')
+  )`;
+
+export type BudgetCostEntry = {
+  id: string;
+  date: string;
+  category: string;
+  supplier: string;
+  invoiceNumber: string;
+  amount: number;
+};
+
+const ENTRY_PAGE_SIZE = 25;
+
+export async function listBudgetCostEntries(
+  userId: string, budgetId: string, assetId: string, page: number, allowedAssetIds: readonly string[] | null,
+) {
+  if (!UUID_PATTERN.test(budgetId) || !UUID_PATTERN.test(assetId)) return null;
+  const now = new Date();
+  const monthly = currentCostBudgetPeriodWindow('monthly', now);
+  const annual = currentCostBudgetPeriodWindow('annual', now);
+  // Check the whole saved group in this query, even when only one member is requested.
+  // A left join preserves the distinction between a hidden budget and an empty page.
+  const result = await getDb().query<{
+    period: CostBudgetPeriod; revision: number; id: string | null; date: string; category: string | null;
+    supplier: string | null; invoice_number: string | null; amount: string;
+  }>(`
+    select budget.period, budget.revision, entry.*
+    from public.asset_cost_budgets budget
+    join public.asset_register_items asset on asset.user_id = budget.user_id
+      and asset.id = $7::uuid and asset.id = any(budget.group_asset_ids)
+    left join lateral (
+      select invoice.id::text, to_char(invoice.invoice_date, 'YYYY-MM-DD') as date,
+        case when invoice.source = 'fuel_slip' then 'fuel_slip' else invoice.cost_category end as category,
+        invoice.supplier_name as supplier, invoice.invoice_number, ${BUDGET_INVOICE_AMOUNT} as amount
+      from public.asset_invoices invoice
+      where invoice.asset_register_item_id = asset.id and ${BUDGET_INVOICE_MATCH}
+      order by invoice.invoice_date desc, invoice.created_at desc, invoice.id desc
+      limit $9 offset $10
+    ) entry on true
+    where budget.user_id = $1 and budget.id = $6::uuid
+      and ($8::uuid[] is null or budget.group_asset_ids <@ $8::uuid[])
+  `, [userId, monthly.start, monthly.end, annual.start, annual.end, budgetId, assetId,
+    allowedAssetIds, ENTRY_PAGE_SIZE + 1, (page - 1) * ENTRY_PAGE_SIZE]);
+  const first = result.rows[0];
+  if (!first) return null;
+  const entries: BudgetCostEntry[] = first.id ? result.rows.slice(0, ENTRY_PAGE_SIZE).map(row => ({
+    id: row.id!,
+    date: row.date,
+    category: row.category === 'fuel_slip' ? 'Fuel slips' : costCategory(row.category)?.label ?? 'Other',
+    supplier: asText(row.supplier),
+    invoiceNumber: asText(row.invoice_number),
+    amount: Number(row.amount),
+  })) : [];
+  return {
+    entries, hasMore: result.rows.length > ENTRY_PAGE_SIZE,
+    periodKey: first.period === 'annual' ? annual.key : monthly.key,
+    revision: first.revision,
+  };
+}
+
 export async function listCostBudgetsWithProgress(userId: string, options: { recordAlerts?: boolean } = {}): Promise<CostBudgetProgress[]> {
   await ensureCostBudgetTables();
-  const monthly = currentCostBudgetPeriodWindow('monthly');
-  const annual = currentCostBudgetPeriodWindow('annual');
+  const now = new Date();
+  const monthly = currentCostBudgetPeriodWindow('monthly', now);
+  const annual = currentCostBudgetPeriodWindow('annual', now);
   const result = await getDb().query<CostBudgetRow>(
     `
       select
@@ -462,34 +550,10 @@ export async function listCostBudgetsWithProgress(userId: string, options: { rec
         select sum(lines.spent) as spent, max(lines.last_cost_at) as last_cost_at,
           jsonb_object_agg(lines.asset_id, lines.spent) filter (where lines.asset_id is not null and cardinality(budget.group_asset_ids) > 0) as by_asset
         from (select invoice.asset_register_item_id as asset_id,
-          coalesce(sum(case when budget.include_vat then invoice.total_inc_vat
-            else coalesce(invoice.subtotal_ex_vat, invoice.total_inc_vat - coalesce(invoice.vat_amount, 0))
-          end), 0) as spent,
+          coalesce(sum(${BUDGET_INVOICE_AMOUNT}), 0) as spent,
           max(coalesce(invoice.updated_at, invoice.created_at)) as last_cost_at
         from public.asset_invoices invoice
-        where invoice.user_id = budget.user_id
-          and (cardinality(budget.group_asset_ids) = 0 or invoice.asset_register_item_id = any(budget.group_asset_ids))
-          and (budget.register_id is null or exists (
-            select 1 from public.asset_register_items member where member.id = invoice.asset_register_item_id
-              and member.user_id = budget.user_id and member.register_id = budget.register_id
-          ))
-          and (cardinality(budget.categories) = 0 or
-            (case when invoice.source = 'fuel_slip' then 'fuel' else coalesce(invoice.cost_category,'other') end) = any(budget.categories))
-          and invoice.invoice_date is not null
-          and (
-            budget.asset_register_item_id is null
-            or invoice.asset_register_item_id = budget.asset_register_item_id
-          )
-          and invoice.invoice_date >= case when budget.period = 'monthly' then $2::date else $4::date end
-          and invoice.invoice_date < case when budget.period = 'monthly' then $3::date else $5::date end
-          and (
-            budget.include_fuel_slip_costs
-            or coalesce(invoice.source, 'manual') <> 'fuel_slip'
-          )
-          and (
-            invoice.created_by_dealer_user_id is null
-            or invoice.owner_storage_status in ('owner', 'approved')
-          )
+        where ${BUDGET_INVOICE_MATCH}
         group by invoice.asset_register_item_id) lines
       ) spend on true
       where budget.user_id = $1

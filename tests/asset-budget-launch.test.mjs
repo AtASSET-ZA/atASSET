@@ -19,25 +19,61 @@ test('multiple periods remain on the asset-scoped budget list',()=>assert.deepEq
 test('unknown assets cannot open the create flow',()=>assert.deepEqual(launch([],[]),[['notice','error']]));
 test('budget launch waits until saved budgets have loaded',()=>assert.deepEqual(launch([],undefined,true),[]));
 
-const closeStart = source.indexOf('  function closeBudgetModal()');
+const closeStart = source.indexOf('  function resetBudgetWizard()');
 const closeEnd = source.indexOf('  function continueBudgetWizard()', closeStart);
-const closeCode = ts.transpileModule(source.slice(closeStart,closeEnd), {compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
-function dismissBudget({step=1,editing=false,launched=true,saving=false}={}) {
-  const calls=[];
-  const values={groupBudget:false,budgetSaving:saving,budgetWizardStep:step,editingBudgetId:editing?'budget':null,
-    goBackBudgetWizard:()=>calls.push('previous-step'),assetBudgetLaunchActive:{current:launched},
-    budgetLaunchReturnTo:'/asset-register?assetId=a&mapAction=manage',window:{location:{assign:path=>calls.push(path)}},
-    buildEmptyCostBudgetDraft:()=>({})};
-  for(const name of ['setBudgetModalOpen','setBudgetAssetPickerOpen','setBudgetAssetSearch','setBudgetSelectedAssetIds','setBudgetPickerAssetIds','setBudgetWizardStep','setEditingBudgetId','setBudgetDraft','setBudgetFormError']) values[name]=()=>calls.push(name);
-  new Function(...Object.keys(values),closeCode+';closeBudgetModal();')(...Object.values(values));
-  return calls;
+const closeCode = ts.transpileModule(source.slice(closeStart, closeEnd), {compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
+const returnPath = '/asset-register?assetId=a&mapAction=manage';
+
+function dismissBudget({ step = 1, editing = false, launched = false, manager = false, saving = false } = {}) {
+  const effects = {};
+  const values = {
+    budgetSaving: saving, budgetWizardStep: step, editingBudgetId: editing ? 'budget' : null,
+    budgetBeforeCostEdit: step === 2 && editing ? { amount: '500' } : null,
+    budgetDeleteReturnFocusRef: { current: false },
+    budgetManagerOpen: manager, closeBudgetManager: () => { effects.managerClosed = true; },
+    assetBudgetLaunchActive: { current: launched }, budgetLaunchReturnTo: returnPath,
+    window: { location: { assign: path => { effects.destination = path; } } },
+    buildEmptyCostBudgetDraft: () => ({ amount: '' }),
+  };
+  for (const field of ['BudgetModalOpen', 'BudgetBeforeCostEdit', 'GroupBudget', 'GroupName',
+    'OriginalBudgetAssets', 'ShowMoreBudgetAssets', 'BudgetAssetSearch', 'BudgetSelectedAssetIds',
+    'BudgetPickerAssetIds', 'BudgetWizardStep', 'EditingBudgetId', 'BudgetDraft', 'BudgetFormError']) {
+    values['set' + field] = value => { effects[field] = value; };
+  }
+  new Function(...Object.keys(values), closeCode + ';closeBudgetModal();')(...Object.values(values));
+  assert.equal(values.assetBudgetLaunchActive.current, launched && saving);
+  return effects;
 }
-test('Cancel and close at the launched budget entry step return directly to asset Manage',()=>{
-  assert.deepEqual(dismissBudget(),['/asset-register?assetId=a&mapAction=manage']);
-  assert.deepEqual(dismissBudget({editing:true,step:1}),['/asset-register?assetId=a&mapAction=manage']);
+
+test('both budget exits and Escape dismiss the wizard, while the footer keeps a separate Back action', () => {
+  assert.equal((source.match(/onClick=\{closeBudgetModal\} disabled=\{budgetSaving\} aria-label="Close budget"/g) ?? []).length, 2);
+  assert.match(source, /if \(event.key === 'Escape' && !budgetSaving\) \{\s*event.preventDefault\(\);\s*closeBudgetModal\(\);/);
+  assert.match(source, /onClick=\{editingBudgetId \? closeBudgetModal : goBackBudgetWizard\}/);
+  assert.match(source, /onClick=\{budgetWizardStep === 0 \? closeBudgetModal : goBackBudgetWizard\}/);
 });
-test('later budget steps return one step without resetting the draft or leaving the page',()=>assert.deepEqual(dismissBudget({step:3}),['previous-step']));
-test('normal budget-page dialogs close locally and saving prevents dismissal',()=>{
-  assert.ok(dismissBudget({launched:false}).includes('setBudgetModalOpen'));
-  assert.deepEqual(dismissBudget({saving:true}),[]);
+
+test('exit abandons every create and edit step, including the review shortcut, without saving', () => {
+  for (const step of [0, 1, 2, 3, 4, 5]) {
+    for (const editing of step ? [false, true] : [false]) {
+      assert.deepEqual(dismissBudget({ step, editing }), {
+        BudgetModalOpen: false, BudgetBeforeCostEdit: null, GroupBudget: false, GroupName: '',
+        OriginalBudgetAssets: [], ShowMoreBudgetAssets: false, BudgetAssetSearch: '',
+        BudgetSelectedAssetIds: [], BudgetPickerAssetIds: [], BudgetWizardStep: 1,
+        EditingBudgetId: null, BudgetDraft: { amount: '' }, BudgetFormError: '',
+      });
+    }
+  }
+});
+
+test('asset-launched budgets return directly to Manage from every step', () => {
+  for (const step of [0, 1, 2, 3, 4, 5]) {
+    assert.equal(dismissBudget({ launched: true, step }).destination, returnPath);
+    assert.equal(dismissBudget({ launched: true, step, editing: true }).destination, returnPath);
+  }
+});
+
+test('exit dismisses the ledger manager too, and saving blocks all dismissal', () => {
+  assert.equal(dismissBudget({ manager: true, step: 5 }).managerClosed, true);
+  assert.deepEqual(dismissBudget({ saving: true, step: 5, launched: true }), {});
+  assert.deepEqual(dismissBudget({ saving: true, step: 5, manager: true }), {});
 });

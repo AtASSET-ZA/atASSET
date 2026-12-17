@@ -29,6 +29,7 @@ export function teamWorkspacePermission(path: string, method: string): TeamPermi
   if (/^\/api\/recurring-commitments\/[^/]+$/.test(path)) return method === 'PATCH' ? 'editCosts' : method === 'DELETE' ? 'deleteCosts' : null;
   if (path === '/api/my-invoices/budgets/report') return method === 'GET' ? 'exportCosts' : null;
   if (path === '/api/my-invoices/budgets') return method === 'GET' ? 'viewBudgets' : method === 'POST' ? 'manageBudgets' : null;
+  if (/^\/api\/my-invoices\/budgets\/[^/]+\/entries$/.test(path)) return method === 'GET' ? 'viewBudgets' : null;
   if (/^\/api\/my-invoices\/budgets\/[^/]+$/.test(path)) return ['PATCH','DELETE'].includes(method) ? 'manageBudgets' : null;
   if (path === '/api/my-invoices') return method === 'GET' ? 'viewCosts' : method === 'POST' ? 'addCosts' : null;
   if (path === '/api/my-invoices/report') return method === 'GET' ? 'exportCosts' : null;

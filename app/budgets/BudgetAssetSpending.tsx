@@ -1,0 +1,106 @@
+'use client';
+
+import { Fragment, useEffect, useId, useState } from 'react';
+import { useDesktopControls } from '../../components/DesktopWorkspace';
+import { budgetAmountLabel as money, budgetMemberBreakdown, budgetPercentage, type TrackedBudget } from '../../lib/budget-tracking';
+import type { BudgetCostEntry } from '../../lib/cost-budgets';
+import styles from './page.module.css';
+
+type Entries = { entries: BudgetCostEntry[]; hasMore: boolean };
+type Refresh = () => Promise<void>;
+const entryDate = new Intl.DateTimeFormat('en-GB', {day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC'});
+
+function AssetEntries({ budget, assetId, onRefresh }: { budget: TrackedBudget; assetId: string; onRefresh: Refresh }) {
+  const desktop = useDesktopControls();
+  const [page, setPage] = useState(1);
+  const [retry, setRetry] = useState(0);
+  const [result, setResult] = useState<Entries | null>(null);
+  const [failure, setFailure] = useState<{ message: string; stale: boolean } | null>(null);
+  const params = new URLSearchParams({assetId, page: String(page), periodKey: budget.periodKey, revision: String(budget.revision)});
+  const url = `/api/my-invoices/budgets/${encodeURIComponent(budget.id)}/entries?${params}`;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    setFailure(null);
+    setResult(null);
+    async function loadEntries() {
+      try {
+        const response = await desktop.request(url, { cache: 'no-store', signal });
+        const data = await response.json();
+        if (signal.aborted) return;
+        if (!response.ok || !data?.ok || !Array.isArray(data.entries)) {
+          setFailure({message: data?.error || 'Could not load costs.', stale: response.status === 409});
+          return;
+        }
+        setResult(data);
+      } catch {
+        if (!signal.aborted) setFailure({message: 'Could not load costs. Please try again.', stale: false});
+      }
+    }
+    void loadEntries();
+    return () => controller.abort();
+  }, [url, desktop.workspace, retry]);
+
+  if (failure) return <div className={styles.entryMessage} role="alert">{failure.message}
+    <button className={styles.manageCosts} type="button" onClick={async () => {
+      if (failure.stale) {
+        try { await onRefresh(); }
+        catch { setFailure({message: 'Could not refresh this budget.', stale: true}); }
+      } else setRetry(current => current + 1);
+    }}>{failure.stale ? 'Refresh budget' : 'Try again'}</button>
+  </div>;
+  if (!result) return <p role="status">Loading costs…</p>;
+  return <>
+    {result.entries.length ? <ul className={styles.entries} aria-label="Cost entries">
+      {result.entries.map(entry => <li key={entry.id}>
+        <time dateTime={entry.date}>{entryDate.format(new Date(entry.date + 'T00:00:00Z'))}</time>
+        <span>{entry.category}</span>
+        <span>{[entry.supplier, entry.invoiceNumber].filter(Boolean).join(' · ')}</span>
+        <strong>{money(entry.amount)}</strong>
+      </li>)}
+    </ul> : <p>No costs recorded for this period.</p>}
+    {(page > 1 || result.hasMore) && <div className={styles.entryPages}>
+      <button type="button" className={styles.manageCosts} disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</button>
+      <span>Page {page}</span>
+      <button type="button" className={styles.manageCosts} disabled={!result.hasMore} onClick={() => setPage(page + 1)}>Next</button>
+    </div>}
+  </>;
+}
+
+export default function BudgetAssetSpending({ budget, onRefresh }: { budget: TrackedBudget; onRefresh: Refresh }) {
+  const [openId, setOpenId] = useState<string | null>(null);
+  const desktop = useDesktopControls();
+  const canView = desktop.can('viewBudgets') && desktop.can('viewCosts') && desktop.can('viewFuelCosts');
+  const prefix = useId();
+  const { rows, hasCredits } = budgetMemberBreakdown(budget);
+  return <>
+    <table className={styles.spending} aria-label="Spending by asset">
+      <thead><tr><th scope="col">Asset</th><th scope="col">Share of spending</th><th scope="col">Amount spent</th></tr></thead>
+      <tbody>{rows.map(row => {
+        const open = canView && openId === row.id;
+        const id = prefix + row.id;
+        return <Fragment key={row.id}>
+          <tr className={styles.assetRow} data-open={open || undefined}>
+            <th scope="row">
+              {canView ? <button type="button" aria-expanded={open} aria-controls={open ? id : undefined}
+                onClick={() => setOpenId(open ? null : row.id)}>{row.title || 'Saved asset'}</button>
+                : row.title || 'Saved asset'}
+            </th>
+            <td>{row.share === null ? '—' : <div className={styles.share}>
+              <span aria-hidden="true"><span style={{width: `${row.share}%`}} /></span>
+              {budgetPercentage(row.share)}
+            </div>}</td>
+            <td>{money(row.spent)}</td>
+          </tr>
+          {/* Keep touch browsers from redirecting taps on an entry to the adjacent asset button at small scales. */}
+          {open && <tr><td colSpan={3} id={id} className={styles.entryPanel} onClick={event => event.stopPropagation()}>
+            <AssetEntries key={`${budget.periodKey}-${budget.revision}-${row.spent}`} budget={budget} assetId={row.id} onRefresh={onRefresh} />
+          </td></tr>}
+        </Fragment>;
+      })}</tbody>
+      <tfoot><tr><th scope="row" colSpan={2}>Total spent</th><td>{money(budget.spent)}</td></tr></tfoot>
+    </table>
+    {hasCredits && <p className={styles.detailsNote}>Shares are hidden because an asset has a net credit. The budget counts spending down to zero.</p>}
+  </>;
+}

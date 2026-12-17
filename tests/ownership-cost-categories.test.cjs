@@ -45,7 +45,8 @@ test('register and category budgets count incurred costs once and exclude pendin
     await db.exec(`create table asset_registers(id uuid primary key,user_id text,business_name text);
       create table asset_register_items(id uuid primary key,user_id text,title text,register_id uuid);
       create table asset_invoices(user_id text,asset_register_item_id uuid,invoice_date date,cost_category text,total_inc_vat numeric,
-        source text,created_by_dealer_user_id text,owner_storage_status text,created_at timestamptz,updated_at timestamptz, subtotal_ex_vat numeric, vat_amount numeric);`);
+        source text,created_by_dealer_user_id text,owner_storage_status text,created_at timestamptz,updated_at timestamptz, subtotal_ex_vat numeric, vat_amount numeric,
+        id uuid default gen_random_uuid(), supplier_name text, invoice_number text);`);
     await query('insert into asset_registers values ($1,$2,$3)', [register,'owner','Farm']);
     await query('insert into asset_register_items values ($1,$2,$3,$4)',[asset,'owner','JCB',register]);
     const date = api.currentCostBudgetPeriodWindow('annual').start;
@@ -114,6 +115,45 @@ test('register and category budgets count incurred costs once and exclude pendin
     await assert.rejects(api.updateCostBudget('another', legacyId, input, {}), /NOT_FOUND/);
     const updated = await api.updateCostBudget('owner', legacyId, input, {});
     assert.equal(updated.spent, 1000);
+
+    // Entry pages use the same scoping, net/gross amounts and dates as the group total.
+    const entries = (ids, page = 1) => api.listBudgetCostEntries('owner', combined.id, asset, page, ids);
+    assert.equal(await entries([asset]), null, 'must have access to every group member');
+    assert.equal(await api.listBudgetCostEntries('other', combined.id, asset, 1, null), null);
+    assert.equal(await api.listBudgetCostEntries('owner', legacyId, asset, 1, null), null);
+    assert.deepEqual((await api.listBudgetCostEntries('owner',combined.id,truck,1,null)).entries, []);
+    assert.deepEqual((await entries(null)).entries.map(row => row.category), ['Insurance']);
+    const period = api.currentCostBudgetPeriodWindow('monthly');
+    await query(`insert into asset_invoices(user_id,asset_register_item_id,invoice_date,cost_category,
+        total_inc_vat,subtotal_ex_vat,source,created_by_dealer_user_id,owner_storage_status,supplier_name,invoice_number)
+      values ('owner',$1,$2,'other',115,100,'fuel_slip',null,null,'Fuel stop','S1'),
+             ('owner',$1,$2,'service',23,20,'manual','dealer','approved','Depot','A1'),
+             ('owner',$1,$2,'service',-11.50,-10,'manual',null,null,'Depot','C1'),
+             ('owner',$1,$2,'service',130,110,'manual','dealer','pending','Hidden','P1'),
+             ('owner',$1,$3,'service',140,120,'manual',null,null,'Next month','N1'),
+             ('other',$1,$2,'service',150,130,'manual',null,null,'Another owner','X1')`,[asset,period.start,period.end]);
+    const scope = {...fleet,period:'monthly',categories:['service','fuel'],includeVat:false};
+    const netFleet = await api.updateCostBudget('owner',combined.id,{...scope,includeFuelSlipCosts:true},{});
+    const netPage = await entries([asset,truck]);
+    assert.equal(netPage.periodKey, period.key);
+    assert.equal(netPage.revision, netFleet.revision);
+    assert.equal(netPage.hasMore,false);
+    assert.deepEqual(netPage.entries.map(row => [row.invoiceNumber,row.category,row.amount]).sort(),
+      [['A1','Services',20],['C1','Services',-10],['S1','Fuel slips',100]]);
+    assert.equal(netPage.entries.reduce((total,row) => total + row.amount,0),netFleet.spent);
+    await api.updateCostBudget('owner',combined.id,{...scope,includeFuelSlipCosts:false,includeVat:true},{});
+    assert.deepEqual((await entries(null)).entries.map(row=>row.amount).sort((a,b)=>a-b),[-11.5,23]);
+    await query(`insert into asset_invoices(user_id,asset_register_item_id,invoice_date,cost_category,total_inc_vat)
+      select 'owner',$1,$2::date+1,'service',1 from generate_series(1,24)`,[asset,period.start]);
+    const first = await entries(null);
+    const second = await entries(null,2);
+    assert.equal(first.entries.length,25);
+    assert.equal(first.hasMore,true);
+    assert.equal(second.entries.length,1);
+    assert.equal(second.hasMore,false);
+    assert.ok(first.entries[0].date > second.entries[0].date);
+    assert.equal(new Set(first.entries.concat(second.entries).map(entry => entry.id)).size,26);
+    assert.deepEqual((await entries(null,3)).entries,[]);
   } finally {await db.close();}
 });
 

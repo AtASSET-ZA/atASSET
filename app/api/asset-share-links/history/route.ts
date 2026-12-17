@@ -55,7 +55,7 @@ async function historyPage(owner:string, ids:string[], umbrella:string|null, fil
             (SELECT created_at,token FROM asset_share_links WHERE token=$5 AND user_id=$1))
           ORDER BY created_at DESC,token DESC LIMIT 5
         )
-        SELECT totals.*, b.position, s.token,s.asset_ids,s.lead_details->>'assetLinkAccess' AS access_mode,s.lead_details->'permissionSelection' AS permission_selection,lead_details->'documentIds' AS document_ids,s.created_at,revoked_at,umbrella_name,(password_hash IS NOT NULL) AS protected,
+        SELECT totals.*, b.position, s.token,s.asset_ids,s.lead_details->>'assetLinkAccess' AS access_mode,s.lead_details->'permissionSelection' AS permission_selection,lead_details->'includeInsuranceAssetValue' AS show_valuation,lead_details->'documentIds' AS document_ids,s.created_at,revoked_at,umbrella_name,(password_hash IS NOT NULL) AS protected,
     coalesce(include_photos,EXISTS(SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(snapshot)='array' THEN snapshot ELSE '[]'::jsonb END) item
       WHERE jsonb_typeof(item->'photoUrls')='array' AND item->'photoUrls'<>'[]'::jsonb)) AS include_photos,
     (lead_details->'financeSharingVersion') AS finance_sharing_version,(lead_details->'includeFinanceFigures') AS include_finance_figures, (lead_details->'includeGroupFigures') AS include_group_figures,
@@ -174,16 +174,17 @@ export async function PATCH(request: NextRequest) {
                 }
                 const selected=body.permissionSelection===undefined ? undefined
                     : selectedAssetLinkGrant(audience,body.assetLinkAccess,body.permissionSelection);
-                const shareFiles=selected?.permissionSelection.view.includes('documents') && audience && specialistActions[audience];
+                const shareFiles=selected?.permissionSelection.view.includes('documents') && audience && (audience==='Dealer' || specialistActions[audience]);
                 const documentIds=shareFiles ? parseLicenceDocumentIds(body.documentIds ?? previous?.documentIds ?? [],audience==='Insurer') : [];
+                const linkedDocuments=Boolean(documentIds.length && (body.linkedDocuments===true || previous?.linkedDocuments===true));
                 if(documentIds.length) {
                     const {validateLicenceDocumentSelection}=await import('../../../../lib/register-share-documents');
-                    await validateLicenceDocumentSelection(session.user.id,result.rows[0].asset_ids,documentIds,undefined,audience);
+                    await validateLicenceDocumentSelection(session.user.id,result.rows[0].asset_ids,documentIds,undefined,linkedDocuments ? 'Owner' : audience);
                 }
-                const grant = selected ? {...selected,documentIds,
+                const grant = selected ? {...selected,documentIds,linkedDocuments,
                     accountingFileAccess:audience==='Accountant' && documentIds.length>0,
                     insuranceFileAccess:audience==='Insurer' && documentIds.length>0,
-                    includeInsuranceAssetValue:audience==='Insurer' && selected.permissionSelection.view.includes('insured') && previous?.includeInsuranceAssetValue===true,
+                    includeInsuranceAssetValue:audience==='Insurer' && selected.permissionSelection.view.includes('valuation'),
                 } : assetLinkGrant(audience,body.assetLinkAccess);
                 const updated = await db.query(`UPDATE asset_share_links SET
                     lead_details=coalesce(lead_details,'{"accessMode":"signed-in"}'::jsonb) || $3::jsonb,

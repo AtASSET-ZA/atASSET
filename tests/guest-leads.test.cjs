@@ -114,6 +114,15 @@ test('enquiries allow confirmed WhatsApp-only recipients but restrict reports to
     const input={...details,audience,accessMode:'signed-in',roleActions:['release','upload'],permissions:{addDocuments:true},includeGroupFigures:false};
     const selection={view:['identity'],update:[]};
     const scoped=mod.validateLeadDetails({...input,assetLinkAccess:'view-only',permissionSelection:selection,includeInsuranceAssetValue:true,documentIds:[A]});
+    const files=mod.validateLeadDetails({...input,assetLinkAccess:'view-only',permissionSelection:{view:['documents'],update:[]},linkedDocuments:true,documentIds:[A]});
+    assert.deepEqual(files.documentIds,[A]);
+    assert.equal(files.linkedDocuments,true);
+    assert.deepEqual(mod.validateLeadDetails(files),files);
+    if(audience==='Insurer'){
+      const valuation=mod.validateLeadDetails({...input,assetLinkAccess:'view-only',permissionSelection:{view:['valuation'],update:[]}});
+      assert.equal(valuation.includeInsuranceAssetValue,true);
+      assert.throws(()=>mod.validateLeadDetails({...input,assetLinkAccess:'allow-updating',permissionSelection:{view:['valuation'],update:['valuation']}}));
+    }
     assert.deepEqual(scoped.permissionSelection,selection);
     assert.deepEqual(scoped.roleActions,[]);
     assert.ok(!scoped.permissions.addDocuments && !scoped.includeInsuranceAssetValue && !scoped.documentIds?.length);

@@ -16,12 +16,13 @@ function load(file, mocks = {}) {
   }
   if (file.endsWith('BusinessListingInvite.tsx')) {
     const loadTs = require('./helpers/load-ts.cjs');
+    roleComponents['../asset-register/LicenceDocumentSelection']='document-picker';
     roleComponents['../asset-register/AssetPermissionDialog'] = 'permission-dialog';
     roleComponents['../../lib/asset-permissions'] = loadTs('lib/asset-permissions.ts');
     roleComponents['../../lib/public-site-url'] = loadTs('lib/public-site-url.ts');
     roleComponents['../../lib/register-paperwork'] = loadTs('lib/register-paperwork.ts');
     roleComponents['../asset-register/SpecialistPermissionPicker'] = load('components/asset-register/SpecialistPermissionPicker.tsx', {
-      './LicenceDocumentSelection':load('components/asset-register/LicenceDocumentSelection.tsx').default,
+      './LicenceDocumentSelection':'document-picker',
       '../../lib/register-paperwork':roleComponents['../../lib/register-paperwork'],
       '../DealerMaintenanceAccessSettings':mocks['../DealerMaintenanceAccessSettings'],
     }).default;

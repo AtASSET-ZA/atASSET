@@ -24,7 +24,7 @@ export default function SharedAudienceRegister({fullFinance=false,permissionSele
   const {audience}=report;
   const visible=(category:string)=>canView(permissionSelection,category);
   const licence=audience==='Licence renewal partner';
-  const assetValue=audience==='Financier' ? visible('collateral') : audience==='Insurer' && visible('insured');
+  const assetValue=audience==='Financier' ? visible('collateral') : audience==='Insurer' && (visible('insured') || visible('valuation'));
   const actions=(licence && !permissionSelection ? licenceShareActions(suppliedActions) : suppliedActions)
     .filter(key=>key!=='history' && key!=='showAssetValue');
   const valueLabel = audience==='Insurer' ? 'Individual sum insured excl. VAT' : audience==='Accountant' ? 'Carrying amount'

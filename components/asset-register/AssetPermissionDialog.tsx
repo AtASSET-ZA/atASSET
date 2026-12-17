@@ -16,6 +16,7 @@ const names: Record<Audience, string> = {
 const icons: Record<string, string> = {
   all: 'm4 7 5 5 10-10M4 16l5 5 10-10',
   policy: 'M12 2 3 6v5q0 7 9 11 9-4 9-11V6Z',
+  valuation: 'M3 3v18h18M6 15l5-5 4 4 6-8M16 6h5v5',
   insured: 'M2 12a10 9 0 1 1 20 0q-3-3-6 0-4-3-8 0-3-3-6 0ZM12 3V1m0 10v8a2 2 0 0 0 4 0',
   premiums: 'M2 5h20v14H2ZM15 12a3 3 0 1 0-6 0 3 3 0 1 0 6 0M5 12h.5m13 0h.5',
   claims: 'M3 4v5h5M3 9a9 9 0 1 1 .4 7M12 7v5l3 2',
@@ -62,7 +63,8 @@ type Props = {
 
 export default function AssetPermissionDialog({audience,subject,hint,access,selection,onChange,onBack,onContinue,onClose,children}:Props) {
   const updating = access === 'allow-updating';
-  const rows = permissionRows(audience);
+  const rows = permissionRows(audience).map(row => updating && row.key === 'documents'
+    ? {...row,description:'View selected files · Upload new files'} : row);
   const columns: (keyof PermissionSelection)[] = updating ? ['view','update'] : ['view'];
   const title = (audience ? names[audience] : 'Asset')+' permissions';
   const toggle = (column:keyof PermissionSelection, key:string) => onChange(togglePermission(selection,audience,column,key));

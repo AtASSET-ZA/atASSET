@@ -1,21 +1,45 @@
 'use client';
 import {useEffect,useState,type Dispatch,type SetStateAction} from 'react';
-import styles from '../DealerMaintenanceAccessSettings.module.css';
+import dynamic from 'next/dynamic';
+import {ACCOUNT_DOCUMENT_TYPES} from '../../lib/account-document-taxonomy';
+import CategoryIcon from '../../app/my-invoices/RecurringFieldIcon';
+import cards from '../../app/my-invoices/cost-categories.module.css';
+import styles from './ShareDocumentPicker.module.css';
+
+export type UploadAsset={id:string;title:string};
+const Upload=dynamic(()=>import('../../app/documents/documents-client').then(m=>m.AssetDocumentUploadFlow),{ssr:false});
+export function ShareDocumentUpload({asset,close}:{asset:UploadAsset;close:()=>void}) {
+  return <Upload assetId={asset.id} assetTitle={asset.title} onClose={close}
+    onUploaded={(_,result)=>{if(result.complete)close();}}/>;
+}
+
+const groups:Record<string,string>={licence:'Licensing',insurance:'Insurance',finance:'Finance',ownership:'Ownership'};
+const icons:Record<string,string>={licence:'licence',insurance:'insurance',finance:'finance',ownership:'rental',
+  'tax-accounting':'amount',contract:'lease',warranty:'extended_warranty','service-record':'service_plan'};
+function topicFor(doc:DocumentOption) {
+  const type=ACCOUNT_DOCUMENT_TYPES.find(t=>t.value===doc.documentType);
+  const category=type?.category || doc.category || 'other';
+  return {label:groups[category] || type?.label || 'Other',icon:icons[type?.value || ''] || icons[category] || 'other'};
+}
 
 export type LicenceDocumentSelectionProps = {
-  audience?:'Financier'|'Accountant'|'Insurer'|'Licence renewal partner';
+  onAdd?:(asset:UploadAsset)=>void;
+  audience?:'Dealer'|'Financier'|'Accountant'|'Insurer'|'Licence renewal partner';
   assetIds:string[];
   selected:string[];
   onChange:Dispatch<SetStateAction<string[]>>;
   onFileEdit?:()=>void;
 };
 
-type DocumentOption = {id:string;title:string;assetId:string;assetTitle:string};
-export default function LicenceDocumentSelection({assetIds,selected,onChange,onFileEdit,audience='Licence renewal partner'}:LicenceDocumentSelectionProps) {
+type DocumentOption = {category?:string;documentType?:string;id:string;title:string;assetId:string;assetTitle:string};
+export default function LicenceDocumentSelection({assetIds,selected,onChange,onFileEdit,onAdd,audience='Licence renewal partner'}:LicenceDocumentSelectionProps) {
   const [options,setOptions]=useState<DocumentOption[]>();
   const [error,setError]=useState(false);
   const [attempt,setAttempt]=useState(0);
-  const kind=audience==='Insurer' ? 'insurance' : audience==='Accountant' ? 'accounting' : audience==='Financier' ? 'finance' : 'licence';
+  const [assets,setAssets]=useState<UploadAsset[]>([]);
+  const [topic,setTopic]=useState('');
+  const [query,setQuery]=useState('');
+  const [target,setTarget]=useState('');
   const requestBody=JSON.stringify({assetIds,audience});
   useEffect(()=>{
     const controller=new AbortController();
@@ -28,9 +52,10 @@ export default function LicenceDocumentSelection({assetIds,selected,onChange,onF
           body:requestBody,signal:controller.signal,
         });
         if (!response.ok) throw Error();
-        const {documents}:{documents:DocumentOption[]}=await response.json();
+        const {documents,assets=[]}:{documents:DocumentOption[];assets?:UploadAsset[]}=await response.json();
         if (controller.signal.aborted) return;
         setOptions(documents);
+        setAssets(assets);
         const available=new Set(documents.map(doc=>doc.id));
         onChange(current=>current.every(id=>available.has(id)) ? current : current.filter(id=>available.has(id)));
       } catch {
@@ -41,26 +66,61 @@ export default function LicenceDocumentSelection({assetIds,selected,onChange,onF
     return ()=>controller.abort();
   },[requestBody,attempt,onChange]);
 
-  const documents=new Map<string,{title:string;assets:string[]}>();
+  const documents=new Map<string,{title:string;assets:string[];label:string;icon:string}>();
   for (const doc of options ?? []) {
     const item=documents.get(doc.id);
     if (item) item.assets.push(doc.assetTitle);
-    else documents.set(doc.id,{title:doc.title,assets:[doc.assetTitle]});
+    else documents.set(doc.id,{title:doc.title,assets:[doc.assetTitle],...topicFor(doc)});
   }
-  return <details className={styles.licenceDocuments}>
-    <summary>Choose {kind} documents to share <span>{selected.length} selected</span></summary>
-    {error ? <p role="alert">Could not load {kind} documents. <button type="button" onClick={()=>setAttempt(value=>value+1)}>Try again</button></p>
-      : !options ? <p role="status">Loading {kind} documents…</p>
-      : !documents.size ? <p>No {kind} documents attached to the selected assets.</p>
-      : <fieldset className={styles.licenceDocumentList}><legend>Documents the recipient can open</legend>
-        {Array.from(documents,([id,doc])=><label key={id} className={selected.includes(id) ? styles.permission+' '+styles.permissionEnabled : styles.permission}>
-          <input type="checkbox" checked={selected.includes(id)} onChange={event=>{
-            const checked=event.target.checked;
-            onFileEdit?.();
-            onChange(current=>checked ? [...current,id] : current.filter(value=>value!==id));
-          }}/>
-          <span><strong>{doc.title}</strong>{assetIds.length>1 && <small>{doc.assets.join(' · ')}</small>}</span>
-        </label>)}
-      </fieldset>}
+  const topics=new Map<string,{icon:string;count:number}>();
+  const all=[...documents];
+  for (const [,file] of all) topics.set(file.label,{icon:file.icon,count:(topics.get(file.label)?.count ?? 0)+1});
+  const term=query.trim().toLowerCase();
+  const matches=all.filter(([id,file])=>term ? [file.label,file.title,...file.assets].join(' ').toLowerCase().includes(term)
+    : topic==='all' || (topic==='selected' ? selected.includes(id) : file.label===topic));
+  const changeTopic=(next:string)=>{setTopic(next);setQuery('');};
+  const asset=assets.length===1 ? assets[0] : assets.find(a=>a.id===target);
+  return <details className={styles.picker}>
+    <summary>Select documents the recipient can view · {selected.length} selected</summary>
+    {error ? <p role="alert">Could not load documents. <button type="button" onClick={()=>setAttempt(value=>value+1)}>Try again</button></p>
+      : !options ? <p role="status">Loading documents…</p> : <div className={styles.body}>
+        {documents.size>0 ? <>
+          {!term && !topic && <strong>Choose a document type</strong>}
+          <input className={styles.search} type="search" placeholder="Search types or files" aria-label="Search types or files"
+            value={query} onKeyDown={e=>{if(e.key==='Enter')e.preventDefault();}} onChange={e=>setQuery(e.target.value)}/>
+          {!term && !topic ? <div className={styles.topics}>
+            {[...topics].map(([name,{icon,count}])=><button key={name} type="button" className={cards.card}
+              data-category={icon} onClick={()=>changeTopic(name)}>
+              <span className={cards.icon}><CategoryIcon kind={icon}/></span>
+              <span className={cards.copy}><strong>{name}</strong><small>{count} {count===1?'file':'files'}</small></span>
+            </button>)}
+          </div> : <>
+            <div className={styles.actions}>
+              <button type="button" onClick={()=>changeTopic('')}>Back to topics</button>
+              <strong>{term ? 'Search results' : topic==='all' ? 'All types' : topic==='selected' ? 'Selected files' : topic}</strong>
+            </div>
+            {!matches.length && <p>No matching documents.</p>}
+          </>}
+          <div hidden={!term && !topic}>
+            {matches.map(([id,file])=><label className={styles.file} key={id}>
+              <input type="checkbox" checked={selected.includes(id)} onChange={event=>{
+                const checked=event.target.checked;
+                onFileEdit?.();
+                onChange(current=>checked ? [...current,id] : current.filter(value=>value!==id));
+              }}/>
+              <span>{file.title}<small>{file.assets.join(' · ')}</small></span>
+            </label>)}
+          </div>
+        </> : <p>No documents are linked to the selected assets.</p>}
+        <div className={styles.actions}>
+          {onAdd && assets.length>1 && <select aria-label="Asset for new documents" value={target} onChange={e=>setTarget(e.target.value)}>
+            <option value="">Choose asset</option>
+            {assets.map(a=><option key={a.id} value={a.id}>{a.title}</option>)}
+          </select>}
+          {onAdd && assets.length>0 && <button type="button" disabled={!asset} onClick={()=>asset && onAdd(asset)}>+ Add documents</button>}
+          {selected.length>0 && <button type="button" onClick={()=>changeTopic('selected')}>Selected ({selected.length})</button>}
+          {documents.size>0 && <button type="button" onClick={()=>changeTopic('all')}>All types</button>}
+        </div>
+      </div>}
   </details>;
 }

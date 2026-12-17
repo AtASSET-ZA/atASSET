@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { canView, defaultSelection, type PermissionSelection } from '../../lib/asset-permissions';
 import type { Audience } from '../../lib/register-paperwork';
 import AssetPermissionDialog from './AssetPermissionDialog';
-import LicenceDocumentSelection from './LicenceDocumentSelection';
+import LicenceDocumentSelection, {ShareDocumentUpload,type UploadAsset} from './LicenceDocumentSelection';
 import type { AssetLinkAccess } from '../../lib/asset-link-access';
 import type { ExternalSharePermissions } from '../../lib/external-share-permissions';
 import AssetAccessSettingsDialog from './AssetAccessSettingsDialog';
@@ -27,7 +27,7 @@ export default function ShareLinkSettings({
   const [documentIds,setDocumentIds] = useState(initialDocuments ?? []);
   const [filesEdited,setFilesEdited] = useState(false);
   const [passwordStep,setPasswordStep] = useState(false);
-  const editableDocuments = assetIds && assetIds.length > 0 && (audience==='Insurer' || audience==='Accountant' || audience==='Financier' || audience==='Licence renewal partner');
+  const editableDocuments = assetIds && assetIds.length > 0 && (audience==='Dealer' || audience==='Insurer' || audience==='Accountant' || audience==='Financier' || audience==='Licence renewal partner');
   const [choice,setChoice] = useState<LinkPasswordChoice | null>(null);
   const [password,setPassword] = useState('');
   const [busy,setBusy] = useState(false);
@@ -49,7 +49,7 @@ export default function ShareLinkSettings({
     const passwordChange = choice === 'set' ? { password } : choice === 'remove' ? { password:'' } : {};
     const accessChange = preserveAccess ? {preserveAccess:true} : {
       permissionSelection,
-      ...(editableDocuments ? {documentIds:canView(permissionSelection,'documents') ? documentIds : []} : {}),
+      ...(editableDocuments ? {linkedDocuments:filesEdited,documentIds:canView(permissionSelection,'documents') ? documentIds : []} : {}),
     };
     try {
       const response = await fetch('/api/asset-share-links/history', {
@@ -64,6 +64,8 @@ export default function ShareLinkSettings({
     } finally { setBusy(false); }
   }
 
+  const [upload,setUpload]=useState<UploadAsset>();
+  if(upload) return <ShareDocumentUpload asset={upload} close={()=>setUpload(undefined)}/>;
   if (!access) return <AssetAccessSettingsDialog key="access" title="Asset link settings" assetTitle={subject}
     licensing={licensing}
     linkSettings onViewOnly={()=>choose('view-only')} onAllowUpdating={()=>choose('allow-updating')} onClose={onClose}>
@@ -82,7 +84,7 @@ export default function ShareLinkSettings({
     }}
     onBack={()=>setAccess(null)} onClose={onClose} onContinue={()=>setPasswordStep(true)}>
     {editableDocuments && canView(permissionSelection,'documents') &&
-      <LicenceDocumentSelection audience={audience} assetIds={assetIds} selected={documentIds} onChange={setDocumentIds} onFileEdit={()=>setFilesEdited(true)}/>}
+      <LicenceDocumentSelection audience={audience} assetIds={assetIds} selected={documentIds} onChange={setDocumentIds} onAdd={setUpload} onFileEdit={()=>setFilesEdited(true)}/>}
   </AssetPermissionDialog>;
 
   return <AssetAccessSettingsDialog key="password" title="Protect your asset link" assetTitle={subject} guideLayout

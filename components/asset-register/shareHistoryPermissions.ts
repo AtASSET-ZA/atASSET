@@ -12,6 +12,7 @@ type SavedAccess = {
   include_photos: boolean;
   include_finance_figures?: boolean;
   include_group_figures?: boolean;
+  show_valuation?:boolean;
   document_ids: string[] | null;
 };
 
@@ -31,11 +32,17 @@ const updateActions: Record<string, string[]> = {
 // Older links can have individual capabilities that don't match a whole row.
 // Show their closest categories but keep the original grant for password-only edits.
 export function shareHistoryPermissions(row:SavedAccess):{initialSelection:PermissionSelection;legacyAccess?:AssetLinkAccess} {
-  if(row.permission_selection) return {initialSelection:row.permission_selection};
+  if(row.permission_selection) {
+    const current=row.permission_selection;
+    if(row.audience==='Insurer' && row.show_valuation && current.view.includes('insured') && !current.view.includes('valuation'))
+      return {initialSelection:{...current,view:[...current.view,'valuation']}};
+    return {initialSelection:current};
+  }
   const actions=new Set(row.role_actions ?? []);
   for(const [action,enabled] of Object.entries(row.permissions ?? {})) if(enabled) actions.add(action);
   const rows=permissionRows(row.audience ?? undefined);
   const allowed=rows.filter(({key})=>{
+    if(key==='valuation') return row.show_valuation===true;
     if(key==='claims') return false;
     if(key==='photos') return row.include_photos;
     if(key==='location') return row.audience==='Insurer' || actions.has('location');

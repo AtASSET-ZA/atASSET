@@ -45,7 +45,7 @@ export async function accountingDisposals(owner:string,registerIds:string[],date
   return getAssetRegisterItemsByRefs(result.rows.map(row=>({userId:owner,assetId:row.id})));
 }
 
-export async function buildAudienceReport(owner:string,ids:string[],audience:Audience,date:string,scope?:{permissionSelection?:PermissionSelection;includeInsuranceAssetValue?:boolean;disposed?:boolean;includeCardDetails?:boolean;permissions?:ExternalSharePermissions;includeGroupFigures?:boolean;includeFinanceFigures?:boolean;financeSharingVersion?:number;roleActions?:string[];documentIds?:string[];token:string;actorId?:string;sharedValues?:ReadonlyArray<{assetId?:string;valueExVat?:number|null;replacementPriceExVat?:number|null;sharesReplacementPrice?:boolean;photoUrls?:string[]}>}, ownerCards = false, extras?:Map<string,ReportRow>) {
+export async function buildAudienceReport(owner:string,ids:string[],audience:Audience,date:string,scope?:{linkedDocuments?:boolean;permissionSelection?:PermissionSelection;includeInsuranceAssetValue?:boolean;disposed?:boolean;includeCardDetails?:boolean;permissions?:ExternalSharePermissions;includeGroupFigures?:boolean;includeFinanceFigures?:boolean;financeSharingVersion?:number;roleActions?:string[];documentIds?:string[];token:string;actorId?:string;sharedValues?:ReadonlyArray<{assetId?:string;valueExVat?:number|null;replacementPriceExVat?:number|null;sharesReplacementPrice?:boolean;photoUrls?:string[]}>}, ownerCards = false, extras?:Map<string,ReportRow>) {
   // Owner cards reuse the live specialist projections, never a recipient's permission scope.
   if (ownerCards && (scope || !specialistSection[audience])) throw Error('Invalid owner card view.');
   const db = getDb();
@@ -159,7 +159,7 @@ export async function buildAudienceReport(owner:string,ids:string[],audience:Aud
       // Scoped comparisons must use the owner's displayed values. Withhold
       // the replacement before calculating discrepancies or exporting rows.
       if (selection) {
-        const compare=!historical && visible('insured') && scope.includeInsuranceAssetValue===true;
+        const compare=!historical && (visible('insured') || visible('valuation')) && scope.includeInsuranceAssetValue===true;
         if (!compare || asset?.replacementPriceExVat==null) delete rows[i]['Replacement value excl. VAT'];
         else if (Object.hasOwn(rows[i],'Replacement value excl. VAT')) rows[i]['Replacement value excl. VAT']=asset.replacementPriceExVat;
         if (compare && asset?.valueExVat!=null) rows[i]['Asset valuation excl. VAT']=asset.valueExVat;
@@ -459,7 +459,7 @@ export async function buildAudienceReport(owner:string,ids:string[],audience:Aud
   const showFinanceFiles=!selection && audience==='Financier' && scope?.documentIds===undefined && scope?.roleActions?.includes('viewDocuments');
   if(visible('documents') && (!scope || selected.size || showFinanceFiles)){
     const index=new Map(ids.map((id,i)=>[id,i]));
-    for(const doc of await eligibleShareDocuments(owner,ids,audience,historical ? date : undefined)){
+    for(const doc of await eligibleShareDocuments(owner,ids,scope?.linkedDocuments && selection ? 'Owner' : audience,historical ? date : undefined)){
       if(scope && !showFinanceFiles && !selected.has(doc.id))continue;
       const assetIndex=index.get(doc.assetId)!;
       const row=permittedRows[assetIndex];

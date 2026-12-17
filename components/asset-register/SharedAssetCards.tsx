@@ -267,7 +267,7 @@ export default function SharedAssetCards({
       enquiry?.permissions.loggedProblems || enquiry?.permissions.costOfOwnership || enquiry?.permissions.viewParts) : (!accounting && !licensing && !finance && !insurance) || assetActions.length>0;
     const canEdit=Boolean(shareToken && item.assetId && !roleAccess?.readOnly);
     const canUploadPhotos = canEdit && canUpdate(permissionSelection,'photos') && assetActions.includes('addPhotos');
-    const showValues=visible(finance ? 'collateral' : insurance ? 'insured' : 'values');
+    const showValues=Boolean(insurance && visible('valuation')) || visible(finance ? 'collateral' : insurance ? 'insured' : 'values');
     const assetViewAvailable=dealer || !!insurance || !!accounting || Boolean(audienceCard?.finance && hasSharedAssetView(audienceCard.facts,
       Boolean(audienceCard.finance.identity?.length || share.includesPhotos || item.photoUrls.length || canUploadPhotos || item.valueExVat!=null)));
     const financeView=opened===index && assetViewAvailable ? selectedView : 'finance';
@@ -450,7 +450,7 @@ export default function SharedAssetCards({
                 {generalFacts}
               </>}
             >
-              {visible('documents') && roleAccess && shareToken && item.assetId && (accounting || (finance ? Boolean(audienceCard?.licenceDocumentCount || roleAccess.actions.includes('viewDocuments')) : licensing ? Boolean(audienceCard?.licenceDocumentCount) : insurance ? assetActions.includes('viewDocuments') : roleAccess.showFiles) || (dealer ? dealerUpload : assetActions.includes('upload'))) && <SharedAssetDocuments key={shareToken+item.assetId}
+              {visible('documents') && roleAccess && shareToken && item.assetId && (accounting || (finance ? Boolean(audienceCard?.licenceDocumentCount || roleAccess.actions.includes('viewDocuments')) : licensing ? Boolean(audienceCard?.licenceDocumentCount) : insurance ? assetActions.includes('viewDocuments') : roleAccess.showFiles) || (dealer ? dealerUpload || roleAccess.showFiles : assetActions.includes('upload'))) && <SharedAssetDocuments key={shareToken+item.assetId}
                 assetId={item.assetId} title={item.title} endpoint={`/api/asset-share-links/${shareToken}/assets/${item.assetId}/documents`}
                 audience={roleAccess.audience} canDownload={roleAccess.canDownload} canView canAdd={assetActions.includes('upload') && !roleAccess.readOnly && (!dealer || enquiry?.access==='owner' || enquiry?.access==='active')}
                 guestReturnTo={guestReturnTo}/>}

@@ -17,7 +17,7 @@ import budgetModalStyles from '../../components/BudgetModal.module.css';
 import ListPagination, { type ListPageSize } from '../../components/ListPagination';
 import downloadStyles from '../../components/ReportDownload.module.css';
 import WorkspaceViewSwitch from '../../components/WorkspaceViewSwitch';
-import BudgetCostDetails, { BudgetSummary } from './BudgetCostDetails';
+import BudgetCostDetails, { BudgetPaymentSettings, BudgetSummary } from './BudgetCostDetails';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { budgetAmountLabel, filterTrackedBudgets, EMPTY_BUDGET_FILTERS, type TrackedBudget } from '../../lib/budget-tracking';
 import { downloadCanonicalReportFile, openCanonicalReportUrl } from '../../lib/report-open';
@@ -42,9 +42,11 @@ function Dialog({ title, onClose, children, report = false, subtitle }: { subtit
   }, []);
   return <div className={subtitle ? `${maintenanceStyles.modalBackdrop} ${maintenanceStyles.ledgerManageBackdrop}` : `${styles.overlay} ${report ? downloadStyles.backdrop : ''}`} data-website-overlay onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
     <div ref={ref} tabIndex={-1} className={subtitle ? `${umbrellaStyles.accountModal} ${accountStyles.modalTheme} ${registerStyles.umbrellaAccountModal} ${registerStyles.optionsModal} ${umbrellaStyles.manageModal} ${umbrellaStyles.manageTypography}` : `${styles.dialog} ${report ? downloadStyles.dialog : budgetModalStyles.surface}`} data-download-dialog={report ? 'true' : undefined} role="dialog" aria-modal="true" aria-label={title} onKeyDown={e => {
+      if (e.target instanceof Element && e.target.closest('[role="dialog"]') !== e.currentTarget) return;
       if (e.key === 'Escape') { e.stopPropagation(); onClose(); }
       if (e.key === 'Tab') {
-        const controls = Array.from(ref.current?.querySelectorAll<HTMLElement>('button:not(:disabled), a[href]') || []);
+        const controls = Array.from(ref.current?.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], summary, input:not(:disabled)') || [])
+          .filter(control => control.getClientRects().length);
         const first = controls[0], last = controls[controls.length - 1];
         if (e.shiftKey && (document.activeElement === first || document.activeElement === ref.current)) { e.preventDefault(); last?.focus(); }
         else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
@@ -139,7 +141,7 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
         <div className={styles.identity}>
           <h2 className={ledger.invoiceTitle}>{budget.assetTitle}</h2>
           <p className={ledger.invoiceReference}>
-            {budget.groupAssetIds?.length ? `Group budget · ${budget.groupAssetIds.length} assets · ` : ''}
+            {expandedId !== budget.id && budget.groupAssetIds?.length ? `${budget.groupAssetIds.length} ${budget.groupAssetIds.length === 1 ? 'asset' : 'assets'} · ` : ''}
             {budget.period === 'monthly' ? 'Monthly · ' : 'Annual '}{budget.periodLabel} · {categorySummary(budget.categories)}{expandedId === budget.id && (budget.includeVat === false ? ' · Excl. VAT' : ' · Incl. VAT')}
           </p>
         </div>
@@ -160,7 +162,7 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
       </div>
       {expandedId === budget.id && <BudgetSummary budget={budget} />}
       {expandedId === budget.id ? <section id={`budget-details-${budget.id}`} className={styles.details} onClick={event => event.stopPropagation()} aria-label={`Budget details for ${budget.assetTitle}`}>
-        <BudgetCostDetails budget={budget} onRefresh={onRefresh} onAddRecurring={() => onAddRecurring(budget)} />
+        <BudgetCostDetails budget={budget} onRefresh={onRefresh} />
       </section> : null}
     </LedgerDetailsCard>) : null}
     {ready && visible.length > 0 ? <ListPagination
@@ -190,6 +192,8 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
             <i className={`${umbrellaStyles.manageMenuIconTile} ${umbrellaStyles.manageMenuRemoveIcon}`} aria-hidden="true"><Icon kind="delete" /></i><span><strong>Delete budget</strong><small className={umbrellaStyles.menuOptionSubtitle}>Remove this budget.</small></span>
           </button>
         </WholeRowGrid>
+        <BudgetPaymentSettings key={selected.id} budget={selected} onRefresh={onRefresh}
+          onAddRecurring={() => { setManageId(null); onAddRecurring(selected); }} />
       </Dialog>
     ) : null}
     {draftFilters && <FilterFlow showCancelAndClear title="Filter budgets"

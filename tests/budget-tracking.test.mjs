@@ -136,17 +136,20 @@ test('folded budgets keep usage visible and reserve the four figures for details
   './BudgetRecurringCosts': {},
   './page.module.css': { default: {} },
  });
- const render = folded => renderToStaticMarkup(require('react').createElement(BudgetSummary, { budget: base, folded }));
+ const render = (folded, budget = base) => renderToStaticMarkup(require('react').createElement(BudgetSummary, { budget, folded }));
  const compact = render(true);
- const expanded = render(false);
- assert.doesNotMatch(compact, /<dl|Warning at/);
+ const expanded = render(false, { ...base, expected: 200 });
+ assert.match(expanded, /Available to spend.*R 300.*Monthly budget.*Spent.*Set aside for payments/);
+ assert.doesNotMatch(render(false), /Set aside for payments/);
+ assert.match(render(false, { ...base, expected: 600 }), /Shortfall after reserves.*R 100/);
+ assert.doesNotMatch(compact, /<dl|Alert at/);
  assert.match(compact, /Within budget · R 1 000 budget/);
  assert.equal(expanded.match(/<dd>/g)?.length, 4);
- assert.match(expanded, /Warning at 80% · R 800/);
+ assert.match(expanded, /Alert at 80%/);
  for (const html of [compact, expanded]) {
   assert.equal(html.match(/role="progressbar"/g)?.length, 1);
   assert.match(html, /aria-valuenow="50"/);
-  assert.match(html, /50% used/);
+  assert.match(html, /50% spent/);
  }
 });
 
@@ -164,12 +167,17 @@ test('group budgets retain asset spending when scheduled payments are excluded',
   budget: { ...base, periodEnd: '2026-10-01', ...options },
  }));
  const members = [{ assetId: 'tractor', spent: 500 }];
- const single = render({});
- assert.match(single, /Set aside payments due by 30 Sept? 2026/);
- assert.match(single, /View payments/);
- assert.doesNotMatch(single, /Spending by asset/);
- assert.match(render({ members }), /Spending by asset.*View payments/);
- const excluded = render({ members, includeRecurringCosts: false });
+ const recurringCosts = [
+  { count: 1, paused: true, nextDue: '2026-09-02' },
+  { count: 2, paused: false, nextDue: '2026-09-15' },
+  { count: 1, paused: false, nextDue: '2026-09-22' },
+ ];
+ assert.equal(render({}), '');
+ const single = render({ recurringCosts });
+ assert.match(single, /Upcoming payments.*3 payments · Next 15 Sept? 2026/);
+ assert.doesNotMatch(single, /Spending by asset|Include recurring costs|Set aside payments/);
+ assert.match(render({ members, recurringCosts }), /Spending by asset.*Upcoming payments/);
+ const excluded = render({ members, recurringCosts, includeRecurringCosts: false });
  assert.match(excluded, /Spending by asset/);
- assert.doesNotMatch(excluded, /View payments/);
+ assert.doesNotMatch(excluded, /Upcoming payments/);
 });

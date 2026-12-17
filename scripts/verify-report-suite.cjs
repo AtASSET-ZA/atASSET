@@ -18,7 +18,7 @@ const pure = new Set([
   'fuel-report', 'report-theme', 'maintenance-report-style', 'maintenance-units', 'report-print', 'simple-xlsx', 'usage-readings',
   'asset-finance-status', 'asset-insurance-cover', 'licence-share-readiness', 'licence-report', 'accounting-paperwork', 'register-paperwork', 'asset-sheet', 'asset-field-rules', 'general-asset-catalogue', 'asset-groups-shared', 'admin-work-tracker-shared', 'report-chronology',
   'asset-depreciation-timeline', 'depreciation-umbrella-summary',
-  'ownership-budget-tracker',
+  'ownership-budget-tracker', 'register-overview',
 ]);
 const cache = new Map();
 function load(file, extra = []) {
@@ -309,7 +309,9 @@ async function fixtures() {
       fs.writeFileSync(path.join(out,name+'-text.txt'),extracted);
       const pageTexts = extracted.split('\f').filter((text, index, all) => index < all.length-1 || text.trim());
       assert.equal(pageTexts.length, pages, name+' PDF text page count');
-      if (name === 'full-register') assert.ok(pageTexts[0].includes('Register Values'), 'full register must not leave a mostly empty cover');
+      if (name === 'full-register') {
+        assert.match(pageTexts[0], /Register values[\s\S]*Replacement value\s+25\s+R\s*16\s*250\s*000/, 'cover includes the register breakdown and its replacement total');
+      }
       assert.ok(pageTexts.every(text => text.trim().length > 0), name+' blank PDF page');
       assert.ok(extracted.includes('Powered by atASSET'), name+' missing printed footer');
       assert.doesNotMatch(extracted, /Page 0\b/, name+' invalid page counter');

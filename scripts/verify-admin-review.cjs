@@ -152,7 +152,11 @@ const evidence=path.join(root,'.next/admin-review-validation');
    await page.setViewport({width,height:1000,isMobile:canonical && width<600,hasTouch:canonical && width<600});await page.goto('https://admin.test/');
    const font=fs.readFileSync(path.join(root,'public/fonts/montserrat-latin.woff')).toString('base64');
    await page.setContent('<meta name="viewport" content="width=device-width, initial-scale=1"><style>@font-face{font-family:Montserrat;font-weight:100 900;src:url(data:font/woff;base64,'+font+')}*{box-sizing:border-box}body{margin:0;font:16px Montserrat,Arial,sans-serif;color:#14392e;background:#f5f8f6;--modal-backdrop-color:rgba(10,30,23,.5);--modal-backdrop-filter:blur(6px)}button,input,select{font:inherit}'+sharedStyles+sheets.join('\n')+'\n'+fs.readFileSync(path.join(root,'app/admin/admin-foundation.css'),'utf8')+'\n'+fs.readFileSync(path.join(root,'app/modal-close.css'),'utf8')+'</style><div id="app"></div>');
-   if(canonical)await page.evaluate(w=>{Object.defineProperty(window,'outerWidth',{configurable:true,value:w});sessionStorage.setItem('aim4price.website-landscape-entry.v1','portrait');},width);
+   if(canonical)await page.evaluate(w=>{
+     Object.defineProperty(window,'outerWidth',{configurable:true,value:w});
+     // Start after the phone orientation choice, so the Admin dialog owns focus.
+     sessionStorage.setItem('aim4price.website-landscape-entry.v1',String(Date.now()));
+   },width);
    await page.evaluate(section=>{window.fixturePathname=section==='accounts'?'/admin':'/admin/'+({outcomes:'sold-assets',maintenance:'maintenance-catalogue'}[section]||section);},section);
    await page.evaluate(()=>{window.fixtureDashboard={cards:['free-estimates','paid-estimates','total-assets-saved','total-accounts-created','owner-accounts-created','average-user-time','marketplace-advertised'].map(id=>({id,title:id,values:[{label:'This month',value:'12'},{label:'This year',value:'54'}]})),storage:{sources:[],customerUsage:{accountCountLabel:'4',averageLabel:'20 MB',medianLabel:'12 MB',p90Label:'100 MB',addedLast30DaysLabel:'10 MB',pendingBucketUploadsLabel:'0',failedBucketUploadsLabel:'0'}}};});
    await page.addScriptTag({content:react});await page.addScriptTag({content:reactDOM});

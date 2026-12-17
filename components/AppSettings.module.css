@@ -15,7 +15,7 @@
 .gear:disabled { opacity: .6; cursor: wait; }
 .gear svg { width: 26px; height: 26px; }
 .dialog {
-  width: min(420px, calc(100% - 32px));
+  width: min(420px, calc(var(--website-phone-width, 100%) - 32px));
   max-height: calc(var(--website-design-vh, 1dvh) * 100 - 40px);
   box-sizing: border-box;
   margin: auto;

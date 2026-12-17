@@ -1,7 +1,5 @@
 .dialog[role="dialog"] {
-  /* Keep a scannable minimum size when the website canvas is zoomed out. */
-  --qr-unit: max(1rem, calc(.85rem / var(--website-scale, 1)));
-  font-size: var(--qr-unit);
+  font-size: 1rem;
   position: relative;
   box-sizing: border-box;
   width: min(var(--website-dialog-reference-width, 100%), 50em);
@@ -9,7 +7,7 @@
   max-height: calc(var(--website-visible-height, 100dvh) - 3em);
   overflow: auto;
   overscroll-behavior: contain;
-  padding: clamp(1.125em, 4%, 2em);
+  padding: clamp(1.125em, calc(var(--website-design-vw, 1vw) * 4), 2em);
   border-radius: 1.55em;
   background: var(--app-surface, #fff);
   color: var(--app-text, #0b3425);
@@ -103,10 +101,4 @@
   .preview { max-width: clamp(12em, calc(var(--website-visible-height, 100dvh) * .29), 14em); }
   .actions { gap: .625em; }
   .actions button { min-height: 3.25em; font-size: 1em; gap: .75em; }
-}
-
-/* The shared close button has a fixed size in rem. Match the dialog's minimum scale. */
-.header button[data-modal-close] {
-  transform-origin: top left;
-  transform: scale(max(1, calc(.85 / var(--website-scale, 1))));
 }

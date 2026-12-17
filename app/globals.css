@@ -605,6 +605,27 @@ html[data-phone-ui] [data-website-canvas][data-magnified] [data-website-overlay]
   max-width: var(--website-dialog-reference-width) !important;
 }
 
+/* A phone viewport clips the desktop composition. Only the outer scroll
+   window responds to a keyboard or pinch, never the form's grid or type. */
+body[data-website-phone] [data-website-canvas] [data-website-overlay] > :not([data-website-overlay]),
+body[data-website-phone] [data-website-canvas] :is([role="dialog"], [role="alertdialog"], dialog):not([data-website-overlay]),
+body[data-website-phone] > dialog:not([data-phone-zoom]) {
+  --website-visible-width: var(--website-phone-width);
+  --website-visible-height: var(--website-phone-height);
+}
+
+body[data-website-phone] > dialog:not([data-phone-zoom]) {
+  zoom: var(--website-phone-scale);
+  --website-dialog-reference-width: calc(var(--website-phone-width) - 2rem);
+  --website-design-vw: calc(var(--website-phone-width) / 100);
+  --website-design-vh: calc(var(--website-phone-height) / 100);
+}
+
+/* The browser default max-width is based on the physical screen. */
+body[data-website-phone] dialog:modal:not([data-website-overlay], [data-phone-zoom]) {
+  max-width: var(--website-dialog-reference-width);
+}
+
 /* A nested vertical list must allow horizontal drags to reach the modal,
    while the outer overlay still contains scrolling away from the page. */
 html[data-phone-ui] :is([data-magnified] [data-website-overlay], [data-keyboard-open]) :not([data-website-overlay]) {

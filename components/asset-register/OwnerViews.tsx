@@ -1,12 +1,11 @@
 'use client';
 
-import {useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode} from 'react';
+import {useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode} from 'react';
 import {ownerViews, type OwnerView, type OwnerViewSummary, type OwnerViewFact} from '../../lib/owner-view-types';
 import {ownerViewDestination, type OwnerViewDestination} from '../../lib/owner-view-destinations';
 import {ownerInlineLengths, type OwnerInlineField} from '../../lib/owner-inline-fields';
 import {guardViewClick} from './guardViewClick';
 import {OwnerDetailRow} from './OwnerDetailRow';
-import {currentWebsiteScale} from '../../lib/website-canvas';
 import DropdownOverlay from '../DropdownOverlay';
 import switcher from '../leads/FinanceViewButton.module.css';
 import AssetDetailIcon from './AssetDetailIcon';
@@ -83,19 +82,8 @@ export function OwnerViewSelector({view, onChange, local}: ViewSelectorProps) {
   const trigger = useRef<HTMLButtonElement>(null);
   const [dismissed, setDismissed] = useState(false);
   const [active, setActive] = useState<OwnerView | null>(null);
-  const [menuScale, setMenuScale] = useState(1);
   const open = active !== null;
   const activeId = open ? `${menuId}-${active}` : undefined;
-
-  // On phones the website fits a desktop canvas into the screen. Keep the
-  // open options at least finger-sized without changing the toolbar layout.
-  useLayoutEffect(() => {
-    if (!open) return;
-    const measure = () => setMenuScale(Math.max(1, 1 / currentWebsiteScale()));
-    measure();
-    window.addEventListener('aim4price:canvas-geometry', measure);
-    return () => window.removeEventListener('aim4price:canvas-geometry', measure);
-  }, [open]);
 
   // Keep keyboard focus on the trigger while navigating the portalled list.
   useEffect(() => {
@@ -167,8 +155,7 @@ export function OwnerViewSelector({view, onChange, local}: ViewSelectorProps) {
       <span>{ownerViews[view]} view</span>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
     </button>
-    {open && <DropdownOverlay id={menuId} anchorRef={trigger} minimumWidth={252 * menuScale}
-      maxHeight={320 * menuScale} gap={8 * menuScale} style={{fontSize: `${menuScale}rem`}}
+    {open && <DropdownOverlay id={menuId} anchorRef={trigger} minimumWidth={252} maxHeight={320}
       role="listbox" aria-label={label} className={styles.menu}
       onMouseDown={event => event.preventDefault()} onClick={event => event.stopPropagation()}>
       {viewKeys.map(key => (

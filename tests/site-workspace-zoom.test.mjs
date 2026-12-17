@@ -168,3 +168,17 @@ test('zoom moves by one displayed percentage point without drift and stops at li
   assert.equal(stepWebsiteScale(calculateWebsiteScale(1530), WEBSITE_SCALE_STEP), 1.07);
   assert.equal(stepWebsiteScale(calculateWebsiteScale(1530), -WEBSITE_SCALE_STEP), 1.05);
 });
+
+test('website forms and their option lists never compensate for page magnification', async () => {
+  for (const file of await websiteStylesheets()) {
+    const source = await read(file);
+    assert.doesNotMatch(source, /\/\s*var\(--website-scale\b/, file);
+    assert.doesNotMatch(source, /\[data-website-viewport\][^{]*\{[^}]*container(?:-type)?\s*:/, file);
+  }
+  const views = await read('components/asset-register/OwnerViews.tsx');
+  assert.match(views, /<DropdownOverlay[^>]*minimumWidth=\{252\} maxHeight=\{320\}/);
+  assert.doesNotMatch(views, /menuScale|currentWebsiteScale/);
+  const pages = await read('components/asset-register/useDialogPageSize.ts');
+  assert.match(pages, /element\.clientWidth/);
+  assert.doesNotMatch(pages, /getBoundingClientRect\(\)\.width/);
+});

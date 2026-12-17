@@ -292,10 +292,8 @@ h3:has(+ .overviewHeader > .taskHeader),
 
 .financeOverview { display: grid; gap: .7rem; min-width: 0; }
 .financeTiles, .paperworkGrid.paperworkGrid.paperworkGrid.paperworkGrid {
-  /* Use the rendered card width even when the standard website canvas is scaled down. */
-  --paperwork-card-width: max(28rem, calc(28rem / var(--website-scale, 1)));
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--paperwork-card-width)), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 28rem), 1fr));
   gap: .7rem;
 }
 

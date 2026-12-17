@@ -1,7 +1,7 @@
 'use client';
 import {shareVisitId} from '../../lib/share-visit-id';
 import {useEffect,useId,useRef,useState} from 'react';
-import {websiteVisibleViewport} from '../../lib/website-canvas';
+import {WEBSITE_DESIGN_HEIGHT, websiteVisibleViewport} from '../../lib/website-canvas';
 import styles from './ShareHistory.module.css';
 
 type Person = {
@@ -32,7 +32,7 @@ export default function ShareHistoryPeople({token,revoked,onClose}:{token:string
   const url='/api/asset-share-links/'+encodeURIComponent(token)+'/messages';
   useEffect(()=>{
     const resize=()=>{
-      const {height}=websiteVisibleViewport();
+      const height = document.body.hasAttribute('data-website-phone') ? WEBSITE_DESIGN_HEIGHT : websiteVisibleViewport().height;
       setLimit(height<480 ? 1 : height<660 ? 2 : 3);
     };
     resize();

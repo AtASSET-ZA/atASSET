@@ -189,17 +189,3 @@
     padding: 5px;
   }
 }
-@media (pointer: coarse) {
-  :global([data-website-viewport]):has(.bulk) {
-    container-type: inline-size;
-  }
-}
-@container (max-width:35rem) {
-  :global([data-website-viewport]) .bulk[role='dialog'] {
-    zoom: calc(1 / var(--website-scale));
-    width: 100% !important;
-    max-width: 100% !important;
-    max-height: calc(var(--website-visible-height) * var(--website-scale) - 1.75rem) !important;
-    padding: 16px;
-  }
-}

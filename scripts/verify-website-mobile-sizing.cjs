@@ -31,7 +31,9 @@ fs.mkdirSync(output, { recursive: true });
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
     await page.setRequestInterception(true);
-    page.on('request', request => request.url().endsWith('/brand/atasset-wordmark.png')
+    page.on('request', request => request.url().endsWith('/fonts/montserrat-latin.woff')
+      ? request.respond({status:200,contentType:'font/woff',body:fs.readFileSync(path.join(root,'public/fonts/montserrat-latin.woff'))})
+      : request.url().endsWith('/brand/atasset-wordmark.png')
       ? request.respond({status:200,contentType:'image/png',body:fs.readFileSync(path.join(root,'public/brand/atasset-wordmark.png'))})
       : request.respond({status:200,contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>*{box-sizing:border-box}body{margin:0}.viewport{width:100%}.canvas{margin-inline:auto}.landscapeGate{position:fixed;inset:0;background:white;z-index:100}header{display:flex;gap:24px}button{padding:12px}</style><div id="app"></div>'}));
     await setViewport({width:1440,height:900,isMobile:false,hasTouch:false});
@@ -558,12 +560,95 @@ fs.mkdirSync(output, { recursive: true });
     await page.evaluate(()=>document.exitFullscreen());
     await waitPaint();
     console.log('PASS independent modal pan, keyboard resize, focus, field values and backdrop protection');
+    // The real tank menu puts role="dialog" on the flex backdrop, not the
+    // panel. Mount its actual grid and buttons to catch squeezed columns.
+    const tankStyles = await page.addStyleTag({content:['app/fuel/page.module.css', 'components/WholeRowGrid.module.css']
+      .map(file=>fs.readFileSync(path.join(root,file),'utf8')).join('\n')
+      .replaceAll(':global([data-website-canvas])','[data-website-canvas]')});
+    await page.evaluate(({grid, tank}) => {
+      const row = {}, fuel = {};
+      const styles = {default:new Proxy({},{get:(_,key)=>key})};
+      const require = name => {
+        if (name === 'react') return window.React;
+        if (name.endsWith('.module.css')) return styles;
+        if (name.endsWith('/WholeRowGrid')) return row;
+        return {};
+      };
+      new Function('exports','require',grid)(row,require);
+      new Function('exports','require',tank)(fuel,require);
+      const host = document.createElement('div');
+      host.id = 'tank-probe';
+      document.querySelector('[data-website-canvas]').append(host);
+      window.tankRoot = ReactDOM.createRoot(host);
+      window.tankRoot.render(React.createElement(fuel.ManageFuelStorageChoiceModal, {
+        storage:{id:'test',name:'Main Diesel Tank',currentLitres:7000,capacityLitres:8000},
+        fuelTypeLabel:'Diesel', onClose:()=>window.tankRoot.unmount(),
+        onManage:()=>{}, onAdjust:()=>{}, onMissingEntry:()=>{}, onReport:()=>{},
+      }));
+    },{grid:compile('components/WholeRowGrid.tsx'), tank:compile('app/fuel/missing-fuel-entry-modal.tsx')});
+    await page.waitForSelector('#manage-storage-choice-title',{timeout:4000});
+    await page.evaluate(()=>document.fonts.ready);
+    const tankMetrics = () => page.$eval('#tank-probe [data-website-overlay]',overlay=>{
+      const panel=overlay.firstElementChild;
+      const scale=Number(document.querySelector('[data-website-canvas]').dataset.websiteScale);
+      const grid=panel.querySelector('.sourceChoiceGrid');
+      const cards=Array.from(grid.children);
+      const logicalWidth = el => Math.round(el.getBoundingClientRect().width/scale);
+      return {width:logicalWidth(panel),height:Math.round(panel.getBoundingClientRect().height/scale),
+        columns:getComputedStyle(grid).gridTemplateColumns.split(' ').length,
+        cards:cards.map(logicalWidth), clipped:cards.filter(el=>el.scrollWidth>el.clientWidth+1).length,
+        backdrop:getComputedStyle(overlay).backgroundColor,pan:overlay.scrollWidth-overlay.clientWidth,
+        x:overlay.scrollLeft,y:overlay.scrollTop};
+    });
+    for (const [width,height] of [[390,844],[844,390]]) {
+      await setViewport({width,height,isMobile:true,hasTouch:true});
+      await waitScale(width/1440);
+      await waitPaint();
+      const initial=await tankMetrics();
+      await capturePhone('tank-fit-'+width+'.png');
+      await pinchAtCentre(40,134);
+      await waitScale(width/1440 * 3.35);
+      const enlarged=await tankMetrics();
+      assert.equal(initial.width,992);
+      assert.equal(initial.backdrop,'rgba(6, 20, 17, 0.72)');
+      assert.equal(enlarged.backdrop,initial.backdrop);
+      assert.equal(enlarged.columns,2);
+      assert.equal(enlarged.clipped,0);
+      assert.ok(Math.abs(enlarged.height - initial.height)<32,'Tank tiles must not grow into tall columns');
+      assert.ok(Math.abs(enlarged.width-initial.width)<3 && enlarged.pan>0, JSON.stringify(enlarged));
+      assert.ok(enlarged.cards.every((size,i)=>Math.abs(size-initial.cards[i])<5));
+      assert.ok(enlarged.x>0 && enlarged.x<enlarged.pan,'Zoom keeps the midpoint between the two columns');
+      await capturePhone('tank-'+width+'.png');
+      // Pan to both extremes, including the footer under the floating controls.
+      for (const [edge, selector] of [['top','.closeButton'],['bottom','.modalFooter button']]) {
+        await page.$eval('#tank-probe '+selector,(el,edge)=>{
+          el.scrollIntoView({block:edge==='top'?'start':'end',inline:'end',behavior:'instant'});
+        },edge);
+        await waitPaint();
+        const hit=await page.$eval('#tank-probe '+selector,el=>{
+          const r=el.getBoundingClientRect();
+          return el.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+        });
+        assert.ok(hit,edge+' action should be tappable at '+width);
+      }
+      await tapVisible(button);
+      await waitScale(width/1440);
+      await waitPaint();
+      assert.equal((await tankMetrics()).pan,0);
+    }
+    await tapVisible('#tank-probe .modalFooter button');
+    await page.waitForSelector('#manage-storage-choice-title',{hidden:true,timeout:2000});
+    await page.$eval('#tank-probe',el=>el.remove());
+    console.log('PASS Main Diesel Tank two-column layout, dark backdrop, panning, close and cancel at 335%');
+    await tankStyles.evaluate(el=>el.remove());
+    await waitPaint();
     // Exercise the real entry styles inside the same mounted website shell.
     // Normalise by the page scale so a second, component-specific zoom fails.
     await page.addStyleTag({content:fs.readFileSync(path.join(root,'components/AssetPaperworkFields.module.css'),'utf8')});
     const cases = [
       ['app/fuel/page.module.css', 'accountFuelModal', 992],
       ['app/my-invoices/page.module.css', 'accountCostModal', 928],
+      ['app/maintenance/page.module.css', 'schedulingDialog', 832],
       ['components/AssetQrDialog.module.css', 'qrDialog', 800],
       ['components/DateInput.module.css', 'dateDialog', 832],
     ];
@@ -588,6 +673,9 @@ fs.mkdirSync(output, { recursive: true });
         host.id = 'entry-probe';
         host.innerHTML = '<div data-website-overlay data-fuel-recording class="accountFuelBackdrop" style="position:fixed;inset:0;display:grid;place-items:safe center;padding:24px"><section role="dialog" aria-modal="true"><div class="financeTiles"><button>One</button><button>Two</button></div></section></div>';
         host.querySelector('section').className = name;
+        if (name === 'schedulingDialog') {
+          host.innerHTML = '<div class="modalBackdrop maintenanceChoiceBackdrop" data-website-overlay role="dialog" aria-modal="true"><section class="formModal schedulingDialog simpleScheduleDialog">Add maintenance</section></div>';
+        }
         document.getElementById('aim4price-website-overlays').append(host);
       }, name);
       for (const [width,height] of [[390,844],[844,390]]) {
@@ -597,12 +685,18 @@ fs.mkdirSync(output, { recursive: true });
         const check = async factor => {
           await waitScale(auto * factor);
           await waitPaint();
-          const rect = await page.$eval('#entry-probe:is(dialog),#entry-probe [role=dialog]', el => {
+          const rect = await page.$eval('#entry-probe .'+name+',#entry-probe.'+name, el => {
             const r = el.getBoundingClientRect();
             return [r.width, getComputedStyle(el).getPropertyValue('--website-visible-height')];
           });
           assert.ok(Math.abs(rect[0]/auto/factor - logicalWidth) < 3, JSON.stringify({sheet,width,factor,rect,logicalWidth}));
           assert.equal(rect[1].trim(), '900px');
+          if (name === 'schedulingDialog' || name === 'dateDialog') {
+            const shade = await page.$eval('#entry-probe', el=>el.matches('dialog')
+              ? getComputedStyle(el,'::backdrop').backgroundColor
+              : getComputedStyle(el.querySelector('[data-website-overlay]')).backgroundColor);
+            assert.equal(shade,'rgba(6, 20, 17, 0.72)');
+          }
           if (name === 'accountFuelModal') {
             const columns = await page.$eval('#entry-probe .financeTiles', el => getComputedStyle(el).gridTemplateColumns.split(' ').length);
             assert.equal(columns, 2, 'Paperwork cards keep the desktop column count');

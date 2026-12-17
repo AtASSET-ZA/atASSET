@@ -581,12 +581,20 @@ html[data-app-theme='dark']:fullscreen, html[data-app-theme='dark']::backdrop { 
 /* Avoid repeatedly rasterising a full-screen blur during phone step changes. */
 html[data-phone-ui] {
   --modal-backdrop-filter: none;
-  --modal-backdrop-color: rgba(12, 29, 24, .48);
+  --phone-modal-backdrop: rgba(6, 20, 17, .72);
+  --modal-backdrop-color: var(--phone-modal-backdrop);
 }
 html[data-phone-ui] :is([data-website-overlay], [role='dialog'], [role='alertdialog'], dialog[open]) {
   animation: none !important;
   transition: none !important;
   overflow-anchor: none;
+}
+/* Standard and native dialogs share the phone shade. The panel itself
+   remains opaque and its text keeps the original contrast. */
+body[data-website-phone] dialog:modal:not([data-spotlight])::backdrop {
+  background-color: var(--modal-backdrop-color, rgba(6, 20, 17, .72));
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 html[data-phone-ui] [data-website-overlay] {
   -webkit-backdrop-filter: none !important;
@@ -600,8 +608,19 @@ html[data-phone-ui] [data-website-canvas][data-magnified] [data-website-overlay]
   justify-items: safe center !important;
   overscroll-behavior: contain;
 }
-html[data-phone-ui] [data-website-canvas][data-magnified] [data-website-overlay] > :is([role='dialog'], [role='alertdialog']) {
+/* Keep focused footer controls above Rotate and Fit to screen. Scroll
+   padding changes the scroll target without changing the panel layout. */
+html[data-phone-ui]:not([data-phone-editing]) [data-website-canvas][data-magnified] [data-website-overlay]:not(dialog, :empty) {
+  scroll-padding-bottom: min(8rem, 25%);
+}
+/* Fuel, maintenance and cost menus can label the overlay itself as the
+   dialog. Its panel still needs the same logical width as a labelled panel.
+   Leave separate backdrop elements and native dialog contents alone. */
+html[data-phone-ui] [data-website-canvas][data-magnified] [data-website-overlay] > :is([role='dialog'], [role='alertdialog']),
+html[data-phone-ui] [data-website-canvas][data-magnified] [data-website-overlay]:is([role='dialog'], [role='alertdialog']):not(dialog) > :is(div, form, section, article):not([data-website-overlay], :empty) {
   flex-shrink: 0 !important;
+  align-self: safe center !important;
+  justify-self: safe center !important;
   max-width: var(--website-dialog-reference-width) !important;
 }
 

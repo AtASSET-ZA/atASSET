@@ -45,6 +45,9 @@
 :global(.appRoot):has(.page) > :global(footer) { margin-top:0; }
 
 .page.welcome, :global(html[data-background='dark']) .page.welcome { background: transparent; color: var(--app-text, #123b2e); }
+:global(html[data-background='dark']) .welcome .copy h1,
+:global(html[data-background='dark']) .welcome .sender,
+:global(html[data-background='dark']) .welcome .sender strong { color: #fff; }
 .layout.enquiryLayout {
   max-width: 70rem;
   grid-template-columns: minmax(0, 1fr) clamp(15rem, calc(var(--website-design-vw, 1vw) * 25), 22.5rem);

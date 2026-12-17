@@ -14,8 +14,7 @@ const names: Record<Audience, string> = {
 };
 
 const icons: Record<string, string> = {
-  view: 'M2 12Q12 -2 22 12Q12 26 2 12ZM15 12a3 3 0 1 0-6 0 3 3 0 1 0 6 0',
-  update: 'M4 20l4-1L21 6l-4-4L4 15Zm10-15 4 4',
+  all: 'm4 7 5 5 10-10M4 16l5 5 10-10',
   policy: 'M12 2 3 6v5q0 7 9 11 9-4 9-11V6Z',
   insured: 'M2 12a10 9 0 1 1 20 0q-3-3-6 0-4-3-8 0-3-3-6 0ZM12 3V1m0 10v8a2 2 0 0 0 4 0',
   premiums: 'M2 5h20v14H2ZM15 12a3 3 0 1 0-6 0 3 3 0 1 0 6 0M5 12h.5m13 0h.5',
@@ -82,15 +81,9 @@ export default function AssetPermissionDialog({audience,subject,hint,access,sele
         <thead><tr>
           <th scope="col" className={styles.permission}>Permission</th>
           <th scope="col" className={styles.includes}>Includes</th>
-          {columns.map(column=>{
-            const view = column==='view';
-            const all = rows.every(row=>(!view && row.readOnly) || selection[column].includes(row.key));
-            const action = all ? 'Clear all' : 'Select all';
-            return <th scope="col" key={column} data-column={column}>
-              <span><Icon name={column}/>{view ? 'View' : 'Update'}</span>
-              <button type="button" onClick={()=>toggle(column,'all')} aria-label={action+' '+column+' permissions'}>{action}</button>
-            </th>;
-          })}
+          {columns.map(column=><th scope="col" key={column} data-column={column}>
+            {column === 'view' ? 'View' : 'Update'}
+          </th>)}
         </tr></thead>
         <tbody>
           {rows.map(row=><tr key={row.key} data-permission={row.key}>
@@ -108,6 +101,28 @@ export default function AssetPermissionDialog({audience,subject,hint,access,sele
             </td>)}
           </tr>)}
         </tbody>
+        <tfoot><tr>
+          <th scope="row">
+            <div className={styles.name}>
+              <span className={styles.icon}><Icon name="all"/></span>
+              Select all
+            </div>
+          </th>
+          <td className={styles.includes}/>
+          {columns.map(column=>{
+            const eligible = column === 'view' ? rows : rows.filter(row => !row.readOnly);
+            const selected = eligible.filter(row => selection[column].includes(row.key)).length;
+            const all = selected === eligible.length;
+            return <td key={column} data-column={column}>
+              <label>
+                <input type="checkbox" checked={all}
+                  ref={input=>{ if (input) input.indeterminate = selected > 0 && !all; }}
+                  aria-label={(all ? 'Clear all' : 'Select all')+' '+column+' permissions'}
+                  onChange={()=>toggle(column,'all')}/>
+              </label>
+            </td>;
+          })}
+        </tr></tfoot>
       </table>
     </div>
     {children}

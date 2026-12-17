@@ -480,7 +480,8 @@
   margin-block: var(--share-section-gap) !important;
   padding: 0 .5rem 0 0 !important;
   scrollbar-gutter: stable;
-  scroll-padding-top: 4.5rem;
+  /* Keep focused permissions between the pinned headings and Select all row. */
+  scroll-padding-block: 2.5rem 3.25rem;
 }
 .dialog.guideDialog:has([data-share-permissions]) .footer {
   background: transparent;

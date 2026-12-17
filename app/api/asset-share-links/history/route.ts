@@ -55,7 +55,7 @@ async function historyPage(owner:string, ids:string[], umbrella:string|null, fil
             (SELECT created_at,token FROM asset_share_links WHERE token=$5 AND user_id=$1))
           ORDER BY created_at DESC,token DESC LIMIT 5
         )
-        SELECT totals.*, b.position, s.token,s.asset_ids,s.lead_details->>'assetLinkAccess' AS access_mode,s.lead_details->'permissionSelection' AS permission_selection,lead_details->'includeInsuranceAssetValue' AS show_valuation,lead_details->'documentIds' AS document_ids,s.created_at,revoked_at,umbrella_name,(password_hash IS NOT NULL) AS protected,
+        SELECT totals.*, b.position, s.token,s.asset_ids,s.lead_details->>'assetLinkAccess' AS access_mode,s.lead_details->'permissionSelection' AS permission_selection,lead_details->'includeInsuranceAssetValue' AS show_valuation,lead_details->'documentIds' AS document_ids,lead_details->'claimFileIds' AS claim_file_ids,s.created_at,revoked_at,umbrella_name,(password_hash IS NOT NULL) AS protected,
     coalesce(include_photos,EXISTS(SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(snapshot)='array' THEN snapshot ELSE '[]'::jsonb END) item
       WHERE jsonb_typeof(item->'photoUrls')='array' AND item->'photoUrls'<>'[]'::jsonb)) AS include_photos,
     (lead_details->'financeSharingVersion') AS finance_sharing_version,(lead_details->'includeFinanceFigures') AS include_finance_figures, (lead_details->'includeGroupFigures') AS include_group_figures,
@@ -181,7 +181,16 @@ export async function PATCH(request: NextRequest) {
                     const {validateLicenceDocumentSelection}=await import('../../../../lib/register-share-documents');
                     await validateLicenceDocumentSelection(session.user.id,result.rows[0].asset_ids,documentIds,undefined,linkedDocuments ? 'Owner' : audience);
                 }
-                const grant = selected ? {...selected,documentIds,linkedDocuments,
+                const evidence = selected && audience==='Insurer' && (body.claimFileIds!==undefined ||
+                    previous?.claimFileIds!==undefined || !previous?.permissionSelection?.view?.includes('claims') ||
+                    !selected.permissionSelection.view.includes('claims'))
+                  ? {claimFileIds:shareFiles && selected.permissionSelection.view.includes('claims')
+                    ? parseLicenceDocumentIds(body.claimFileIds ?? previous?.claimFileIds ?? [],true) : []} : {};
+                if(evidence.claimFileIds?.length) {
+                    const {validateClaimFiles}=await import('../../../../lib/register-share-documents');
+                    await validateClaimFiles(session.user.id,result.rows[0].asset_ids,evidence.claimFileIds);
+                }
+                const grant = selected ? {...selected,...evidence,documentIds,linkedDocuments,
                     accountingFileAccess:audience==='Accountant' && documentIds.length>0,
                     insuranceFileAccess:audience==='Insurer' && documentIds.length>0,
                     includeInsuranceAssetValue:audience==='Insurer' && selected.permissionSelection.view.includes('valuation'),

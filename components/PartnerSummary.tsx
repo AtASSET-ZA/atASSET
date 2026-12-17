@@ -28,7 +28,7 @@ export default function PartnerSummary({summary,targets,initialView,onJump,busy}
   const assetIndex=summary.sections.findIndex(entry=>entry.name==='Asset list');
   // Actions take precedence when a count also describes a set of assets.
   const metrics=new Map<string,number>();
-  if (targets) for (const tab of [assetIndex,reviewIndex]) {
+  if (targets) for (const tab of [assetIndex,reviewIndex,summary.sections.findIndex(entry=>entry.name==='Renewals')]) {
     if (tab<0) continue;
     for (const group of summary.sections[tab].groups) for (const row of group.rows) {
       const metric=targets.get(row)?.metric;
@@ -38,7 +38,7 @@ export default function PartnerSummary({summary,targets,initialView,onJump,busy}
   const [requestedFilter,setFilter] = useState(initialView?.filter ?? '');
   // A successful edit can remove the last entry in a category, or the entire review tab.
   const filter=metrics.get(requestedFilter)===index ? requestedFilter : '';
-  const tables=filter ? groups.map(group=>({...group,rows:group.rows.filter(row=>targets?.get(row)?.metric===filter)})) : groups;
+  const tables=filter ? groups.map(group=>({...group,rows:group.rows.filter(row=>targets?.get(row)?.metric===filter)})).filter(group=>group.rows.length) : groups;
   const finance = summary.title==='Finance summary';
   const [firstRow,setFirstRow] = useState(initialView?.firstRow ?? 0);
   const layout=useDialogPageSize(finance,section==='Overview' ? 42 : 78,section==='Overview' ? 450 : 380,8);
@@ -102,6 +102,9 @@ export default function PartnerSummary({summary,targets,initialView,onJump,busy}
           <dd>{count}</dd>
         </div>;
       })}</dl>}
+      {section==='Overview' && specialist && reviewIndex<0 && <p className={styles.empty} role="status">
+        No items to review in the shared details.
+      </p>}
       {tables.map(group => <section className={styles.group} key={group.title} data-grouped={specialist && section==='Asset list' || undefined}>
         <header><h3>{filter || group.title}</h3>
           {filter && <button className={actions.clear} type="button" onClick={()=>selectTab(index)}>{index===assetIndex ? 'Show all assets' : 'Show all items'}</button>}
@@ -117,7 +120,7 @@ export default function PartnerSummary({summary,targets,initialView,onJump,busy}
               if (j>0) return <td data-label={label} key={label}><div>{main}{details}</div></td>;
               return <th key={label} scope="row">{activate ?
                 <button type="button" className={actions.link} disabled={busy} onClick={activate}
-                  aria-label={row.Asset ? [row.Asset,row.Reference,row.Action ?? row.Detail].filter(Boolean).join(' · ') : undefined}>{main}</button>
+                  aria-label={row.Asset ? [row.Asset,row.Reference,row.Registration,row.Action ?? row.Detail].filter(Boolean).join(' · ') : undefined}>{main}</button>
                 : main}{details}</th>;
             })}</tr>;
           })}</tbody>

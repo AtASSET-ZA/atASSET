@@ -68,6 +68,7 @@ export function sharedReviewEditor(audience:Audience,label:string,card:ReviewCar
   const facts=Object.fromEntries(card.facts);
   const editor=sharedFactEditor(audience,label,actions,facts[label] ?? '',selection);
   if (!editor) return;
+  if (audience==='Licence renewal partner') return editor;
   if (audience==='Insurer') {
     if (card.insurance?.topics.some(topic=>topic.fields.some(key=>key===editor.paperworkKey))) return editor;
   } else if (audience==='Financier') {

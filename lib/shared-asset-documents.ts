@@ -31,12 +31,15 @@ export async function sharedAssetDocuments(request:NextRequest,target:Contributi
    const fileAccess=roleScope?.audience==='Accountant' ? details?.accountingFileAccess : roleScope?.audience==='Insurer' && details?.insuranceFileAccess;
    const linked=Boolean(selection && details?.linkedDocuments);
    const selected=linked || fileAccess===true ? details?.documentIds : undefined;
+   const recheck=async()=>{
+    if(!roleScope)return;
+    const client=await getDb().connect();
+    try {await roleScope.lock(client);} finally {client.release();}
+   };
    if(fileId!==null) {
     const missing=()=>new ExternalLeadAccessError('Document unavailable.',404);
     if(!roleScope || !selected?.includes(fileId))throw missing();
     // Recheck the current grant, asset membership, category and live owner link for every file.
-    const client=await getDb().connect();
-    try {await roleScope.lock(client);} finally {client.release();}
     const vault=await getDb().query(`SELECT d.upload_id AS "uploadId",d.file_name AS "fileName",d.category,d.document_type
       FROM account_documents d JOIN account_document_asset_links l ON l.document_id=d.id
       WHERE d.user_id=$1 AND d.id=$2 AND l.asset_id=$3 AND d.deleted_at IS NULL`,
@@ -48,6 +51,7 @@ export async function sharedAssetDocuments(request:NextRequest,target:Contributi
     const file=await resolveAssetRegisterUploadBytes(ref.uploadId);
     if(file.status==='unavailable')return businessJson({error:'Document temporarily unavailable.'},503);
     if(file.status!=='ready')throw missing();
+    await recheck();
     return new Response(file.upload.data,{headers:{'Content-Type':'application/octet-stream',
       'Content-Disposition':'attachment; filename="'+encodeURIComponent(ref.fileName || 'document')+'"',
       'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
@@ -57,6 +61,7 @@ export async function sharedAssetDocuments(request:NextRequest,target:Contributi
    const allFinance=!selection && roleScope?.audience==='Financier' && roleScope.lead.details?.documentIds===undefined && roleScope.lead.details?.roleActions?.includes('viewDocuments');
    const documents=(await listAccountDocuments(scope.ownerId,{assetId:scope.assetId})).filter(d=>role ? (allFinance || permitted.has(d.id)) && (linked || documentForAudience(role,d.category,d.documentType)) : !isAssetInvoiceType(d.documentType));
    const embedded=role ? (await (await import('./register-share-documents')).embeddedShareDocuments(scope.ownerId,[scope.assetId],linked ? 'Owner' : role)).filter(d=>allFinance || permitted.has(d.id)) : [];
+   await recheck();
    return businessJson({documents:[...embedded,...documents].map(({id,title,category,documentType})=>({id,title,category,documentType,...(selected?.includes(id) ? {downloadable:true} : {})}))});
   }
   await limitBusinessAction(`shared-documents:${scope.user.id}`,30);

@@ -1,6 +1,6 @@
 'use client';
 import type { AssetLinkAccess } from '../../lib/asset-link-access';
-import { canView, defaultSelection, type PermissionSelection } from '../../lib/asset-permissions';
+import { splitSharedFiles, canView, defaultSelection, type PermissionSelection } from '../../lib/asset-permissions';
 import {ShareDocumentStep} from '../asset-register/LicenceDocumentSelection';
 import AssetPermissionDialog from '../asset-register/AssetPermissionDialog';
 import { publicSiteUrl } from '../../lib/public-site-url';
@@ -54,6 +54,8 @@ function BusinessListingInviteForm({ audience, onBackToRecipients, internalRecip
   const opening = useRef(false);
   const [selection, setSelection] = useState<{assetIds: string[]; includePhotos: boolean; umbrellaId?: string} | null>(sendLink ? {assetIds: [...assetIds], includePhotos:true, umbrellaId} : null);
   const [documentIds,setDocumentIds]=useState<string[]>([]);
+  const files=splitSharedFiles(documentIds);
+  const includeClaims=audience==='Insurer' && canView(permissionSelection,'claims');
   const [message,setMessage] = useState('');
   const [accepted, setAccepted] = useState(false);
   const [protectLink, setProtectLink] = useState(false);
@@ -114,9 +116,9 @@ function BusinessListingInviteForm({ audience, onBackToRecipients, internalRecip
           accessMode: 'signed-in', recipientName: '', recipientEmail: '', hasOpeningMessage: Boolean(message.trim()),
           request: message.trim() || 'Please open the shared assets.', replyPhone: '', allowReply: Boolean(audience),
           ...(audience ? {audience,registerName} : {}), assetLinkAccess, permissionSelection,
-          ...(shareDocuments ? {documentIds,linkedDocuments:true} : {}),
+          ...(shareDocuments ? {documentIds:files.documentIds,linkedDocuments:true,...(includeClaims ? {claimFileIds:files.claimFileIds} : {})} : {}),
           ...(shareDocuments && audience==='Accountant' ? {accountingFileAccess:documentIds.length>0} : {}),
-          ...(shareDocuments && audience==='Insurer' ? {insuranceFileAccess:documentIds.length>0} : {}),
+          ...(shareDocuments && audience==='Insurer' ? {insuranceFileAccess:files.documentIds.length>0} : {}),
           ...(audience==='Insurer' && canView(permissionSelection,'valuation') ? {includeInsuranceAssetValue:true} : {}),
         }));
         form.set('password', protectLink ? password : '');
@@ -143,6 +145,7 @@ function BusinessListingInviteForm({ audience, onBackToRecipients, internalRecip
     setPermissionSelection(next);
     setAccepted(false);
     if (!canView(next,'documents')) setDocumentIds([]);
+    else if (!canView(next,'claims')) setDocumentIds(files.documentIds);
 
   }
   if (internalRecipient && link && selection) {
@@ -177,7 +180,7 @@ function BusinessListingInviteForm({ audience, onBackToRecipients, internalRecip
       onContinue={()=>setStep(shareDocuments ? 'documents' : afterDocuments)}/>}
     {selection && shareDocuments && (step==='documents' || step==='editDocuments') &&
       <ShareDocumentStep subject={assetTitle} audience={audience} assetIds={selection.assetIds}
-        selected={documentIds} onChange={setDocumentIds} onFileEdit={()=>setAccepted(false)}
+        selected={documentIds} includeClaims={includeClaims} onChange={setDocumentIds} onFileEdit={()=>setAccepted(false)}
         onClose={step==='editDocuments' ? ()=>setStep('recipient') : close}
         onBack={()=>setStep(step==='editDocuments' ? 'recipient' : 'permissions')}
         onContinue={()=>setStep(step==='editDocuments' ? 'recipient' : afterDocuments)}/>}
@@ -217,7 +220,7 @@ function BusinessListingInviteForm({ audience, onBackToRecipients, internalRecip
         </div>}
         {!link && step === 'recipient' && <form className={styles.reviewForm} onSubmit={e=>{e.preventDefault();void prepare();}}>
           <div className={styles.reviewScroll}><fieldset disabled={busy}>
-            {audience==='Insurer' && canView(permissionSelection,'claims') && <p>Recorded claims include their notes and attachments. Draft claims stay private.</p>}
+            {includeClaims && <p>Recorded claims include notes. Drafts stay private. <strong>{files.claimFileIds.length} claim {files.claimFileIds.length===1 ? 'attachment' : 'attachments'} selected.</strong></p>}
             {shareDocuments && <div className={styles.documentReview} data-document-review>
               <strong>{documentIds.length} {documentIds.length===1 ? 'document' : 'documents'} selected</strong>
               <button type="button" className={assetStyles.secondaryButton} onClick={()=>setStep('editDocuments')}>Edit</button>

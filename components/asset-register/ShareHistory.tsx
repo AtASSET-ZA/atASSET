@@ -15,6 +15,7 @@ type Entry = {
     token: string;
     asset_ids:string[];
     document_ids:string[]|null;
+    claim_file_ids?:string[]|null;
     permissions: ExternalSharePermissions;
     audience: Audience | null;
     permission_selection?: PermissionSelection | null;
@@ -32,14 +33,14 @@ type Entry = {
 const actions = {
     revoke: {
         title: 'Revoke access?', label: 'Revoke access', success: 'Access revoked.',
-        message: 'Everyone using this link will immediately lose access to the shared assets.',
-        detail: 'Your assets and other shared links remain unaffected.',
+        message: 'This link will stop working for everyone.',
+        detail: 'Other links stay active. Previously saved copies may remain.',
         hint: 'You can restore access from Sharing history.',
     },
     restore: {
         title: 'Restore access?', label: 'Restore access', success: 'Access restored.',
-        message: 'Everyone allowed by the previous settings will regain access through this link.',
-        detail: 'The original link and its access settings will stay the same.',
+        message: 'Anyone who met the previous access requirements can use this link again.',
+        detail: 'The same permissions and document selections will apply.',
         hint: 'You can revoke access again from Sharing history.',
     },
     remove: {
@@ -288,7 +289,7 @@ export default function ShareHistory({ assetIds, umbrellaId, subject, onBack }: 
   </AssetAccessSettingsDialog>}
   {editing && <ShareLinkSettings licensing={editing.audience==='Licence renewal partner'} token={editing.token}
     audience={editing.audience ?? undefined} subject={subject} initialProtected={editing.protected}
-    {...shareHistoryPermissions(editing)} assetIds={editing.asset_ids} initialDocuments={editing.document_ids ?? undefined}
+    {...shareHistoryPermissions(editing)} assetIds={editing.asset_ids} initialClaimFiles={editing.claim_file_ids ?? undefined} initialDocuments={editing.document_ids ?? undefined}
     onClose={()=>setEditing(null)} onSaved={(permissions,protectedLink)=>{
       setRows(current=>current.map(row=>row.token===editing.token?{...row,permissions,protected:protectedLink}:row));
       setRevision(current=>current+1);

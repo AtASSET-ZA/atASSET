@@ -49,6 +49,9 @@ export async function registerShareAccess(token:string,id:string,action:string, 
       throw new ExternalLeadAccessError('Permission changed.',403);
     if (!sameSelection(selection,result.rows[0].lead_details?.permissionSelection))
       throw new ExternalLeadAccessError('Permissions changed. Reopen the asset.',403);
+    if ((action==='files' || action==='claims') &&
+        JSON.stringify(lead.details?.claimFileIds)!==JSON.stringify(result.rows[0].lead_details?.claimFileIds))
+      throw new ExternalLeadAccessError('Claim attachments changed. Reopen the asset.',403);
     if (action==='files') {
       const current=result.rows[0].lead_details;
       const access=audience==='Insurer' ? 'insuranceFileAccess' : 'accountingFileAccess';

@@ -716,6 +716,16 @@ test('licence summary uses calendar-day windows, live status and ignores legacy 
     {Asset:'Unknown',Status:'Unknown',privateNote:'private value'},
   );
   const rows = licenceSummaryRows(assets,asOf);
+  const {rowTarget}=load('lib/summary-target.ts');
+  const duplicates=licenceSummaryRows([{...licensed,Asset:'Tractor',Expiry:dateAt(15)},{...licensed,Asset:'Tractor',Expiry:dateAt(-2)}],asOf);
+  const sorted=duplicates.filter(row=>row.Section==='Renewals');
+  assert.deepEqual(sorted.map(row=>rowTarget(row).index),[1,0]);
+  assert.deepEqual(sorted.map(row=>rowTarget(row).metric),['Expired','Due within 30 days']);
+  assert.equal(JSON.stringify(duplicates).includes('metric'),false);
+  const {sharedReviewEditor}=load('lib/shared-fact-editor.ts');
+  const card={actions:['licence'],facts:[]};
+  assert.equal(sharedReviewEditor('Licence renewal partner','Expiry',card,{view:['licence'],update:[]}),undefined);
+  assert.equal(sharedReviewEditor('Licence renewal partner','Expiry',card,{view:['licence'],update:['licence']}).paperworkKey,'licenseRenewalDate');
   assert.deepEqual(licenceHighlights(rows).map(item => item.count),[2,2]);
   assert.deepEqual(licenceTables(rows,'Renewals').map(group => group.rows.map(row=>row.Asset)),[
     ['Day -1','Expired without date'], ['Day 0','Day 30'], ['Day 31','Day 60'], ['Day 61','Day 90'], ['Legacy'],
@@ -1627,6 +1637,35 @@ test('specialist summary PDFs keep wide asset lists legible without dropping fie
       const sheet=wb.getWorksheet('Asset list');
       assert.equal(sheet.getRow(3).cellCount,9);
       assert.equal(sheet.getCell('F4').value,15500);
+    }
+  }
+});
+
+test('the owner picker labels identical assets and limits claim evidence to the insurance opt-in',async()=>{
+  const prefix='../../../../lib/';
+  const ids=[id,'10000000-0000-4000-8000-000000000002'];
+  const rows=ids.map((key,index)=>({id:key,title:'Tractor',serialNumber:'SN'+index}));
+  const route=load('app/api/asset-share-links/licence-documents/route.ts',{
+    [prefix+'auth-session']:{getServerSession:async()=>({user:{id:'owner'}})},
+    [prefix+'asset-register-account-access']:{getAssetRegisterAccountAccess:async()=>true},
+    [prefix+'asset-register-db']:{getAssetRegisterItemsByRefs:async()=>rows},
+    [prefix+'asset-share-snapshot']:{parseShareAssetIds:value=>value},
+    [prefix+'business-network-api']:{businessBody:r=>r.body,requireBusinessOrigin(){},businessJson:v=>v,businessError:e=>{throw e}},
+    [prefix+'db']:{getDb:()=>({query:async()=>({rows:[{id:'invoice',actor_name:'Supplier'}]})})},
+    [prefix+'shared-asset-activity']:{ensureSharedAssetActivity:async()=>{}},
+    [prefix+'register-share-documents']:{
+      eligibleShareDocuments:async()=>[{id:'invoice',assetId:id,title:'Receipt'}],
+      recordedClaimFiles:async()=>[{id:'proof',assetId:ids[1],title:'Damage.pdf'}],
+    },
+  });
+  for(const [audience,includeClaims,count] of [['Dealer',true,1],['Insurer',false,1],['Insurer',true,2]]){
+    const result=await route.POST({body:{assetIds:ids,audience,includeClaims}});
+    assert.equal(result.documents.length,count);
+    assert.equal(result.documents[0].uploadedBy,'Supplier');
+    assert.equal(result.documents[0].assetTitle,'Tractor · SN0');
+    if(count===2){
+      assert.equal(result.documents[1].assetTitle,'Tractor · SN1');
+      assert.equal(result.documents[1].id,'claim:proof');
     }
   }
 });

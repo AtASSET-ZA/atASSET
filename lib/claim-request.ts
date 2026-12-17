@@ -26,6 +26,7 @@ type ClaimScope = {
   actor: { id: string; name?: string | null };
   lock?: (db: PoolClient) => Promise<void>;
   canEdit?: boolean;
+  claimFileIds?: string[];
 };
 // Draft authorship is internal. A recipient can resume their own unfinished
 // work, never the owner's or another business's draft (including its files).
@@ -34,8 +35,10 @@ function visibleClaim(claim: StoredClaim, scope: ClaimScope) {
   return !scope.lock || claim.status !== 'Draft' || (scope.canEdit && claim.draftActor === scope.actor.id);
 }
 function projectHistory(history: ClaimHistory, scope: ClaimScope) {
+  const allowed = scope.claimFileIds && new Set(scope.claimFileIds);
   const claims = history.claims.filter(c => visibleClaim(c, scope))
-    .map(({ draftActor: _private, ...claim }: StoredClaim) => claim);
+    .map(({ draftActor: _private, ...claim }: StoredClaim) =>
+      allowed && claim.status !== 'Draft' ? {...claim,files:claim.files.filter(file=>allowed.has(file.id))} : claim);
   return { ...history, claims, canEdit: scope.canEdit };
 }
 

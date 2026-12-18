@@ -1,0 +1,122 @@
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  place-items: safe center;
+  overflow: auto;
+  padding: 1rem;
+  background: var(--modal-backdrop-color);
+  backdrop-filter: var(--modal-backdrop-filter);
+  font-family: var(--font-heading, 'Montserrat'), sans-serif;
+}
+.overlay, .panel, .panel * { box-sizing: border-box; }
+.panel {
+  width: min(100%, 42em);
+  min-width: 0;
+  padding: 1.6em;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25em;
+  background: var(--app-surface, white);
+  color: var(--app-text, #12352d);
+  border: 1px solid var(--app-line, #d4e2da);
+  border-radius: 1.55em;
+  box-shadow: 0 24px 70px var(--app-shadow-colour, #07191440);
+  overflow-wrap: anywhere;
+}
+.header { align-items: flex-start; border-bottom: 1px solid var(--app-line, #d4e2da); padding-bottom: 1em; }
+.header h2 { font-size: 1.85em; font-weight: 800; line-height: 1.12; letter-spacing: -.04em; margin: 0; }
+.header p, .status p, .option small {
+  display: block;
+  margin: .4em 0 0;
+  color: var(--app-muted, #465f56);
+  font-size: .98em;
+  line-height: 1.4;
+  font-weight: 600;
+}
+.options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13em), 1fr)); gap: 1em; }
+.option, .actions button, .reveal { cursor: pointer; font: inherit; font-weight: 800; color: inherit; }
+.option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: .45em;
+  background: var(--app-surface, white);
+  padding: 1.25em .8em;
+  border-radius: 1.2em;
+  border: 1px solid var(--app-line, #bfcac7);
+  transition: border-color 160ms, background-color 160ms;
+}
+.option:only-child { grid-column: 1 / -1; }
+.option:is(:hover, :focus-visible) { border-color: var(--app-primary, #17654c); background: var(--app-surface-soft, #f5faf7); }
+.option strong { font-size: 1.2em; }
+.option small { margin: 0; font-size: .92em; }
+.option svg, .status svg {
+  width: 3.85em;
+  height: 3.85em;
+  padding: .75em;
+  margin-bottom: .35em;
+  border-radius: .9em;
+  background: var(--app-success-soft, #e2f6e8);
+  color: var(--app-success, #10623c);
+  flex: none;
+}
+.status { display: flex; align-items: center; gap: 1em; }
+.status svg { margin: 0; }
+.status strong { font-size: 1.1em; font-weight: 800; }
+.status[data-state="error"] svg, .error {
+  color: var(--app-danger, #ad3225);
+  background: var(--app-danger-soft, #fff1f0);
+}
+.error { margin: 0; padding: .85em 1em; border-radius: .8em; font-weight: 650; }
+.form, .pin { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 1em; }
+.pin { gap: .55em; font-weight: 700; }
+.input {
+  display: flex;
+  align-items: center;
+  border-radius: .85em;
+  background: var(--app-surface-soft, #f4f8f5);
+  border: 1px solid var(--app-line, #bfcac7);
+}
+.input:focus-within { border-color: var(--app-primary, #17654c); box-shadow: 0 0 0 1px var(--app-primary, #17654c); }
+.input:has([aria-invalid=true]) { border-color: var(--app-danger, #ad3225); }
+.input input {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  font-size: max(16px, 1.1em);
+  padding: .9em;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  outline: none;
+}
+.reveal { background: transparent; border: 0; padding: 1em; }
+.actions { display: flex; flex-wrap: wrap; gap: .75em; justify-content: flex-end; padding-top: 1em; border-top: 1px solid var(--app-line, #d4e2da); }
+.actions button {
+  border: 1px solid var(--app-info-line, #a8c8de);
+  background: var(--app-info-soft, #e6f0f9);
+  color: var(--app-text, #12352d);
+  border-radius: .95em;
+  min-height: max(44px, 3em);
+  min-width: min(100%, 8.75em);
+  padding: .65em 1.2em;
+}
+.actions .primary { background: var(--app-primary, #14563f); color: var(--app-on-primary, #fff); border-color: transparent; }
+.actions button:enabled:hover { filter: brightness(.94); }
+.panel button:disabled { opacity: .65; cursor: wait; }
+.panel button:focus-visible { outline: 3px solid var(--app-accent, #28815f); outline-offset: 2px; }
+/* Use one layout across phone rotations and preserve it when zooming. */
+@media (pointer: coarse) {
+  :global([data-website-canvas]) .overlay .panel {
+    width: min(94%, 38em);
+    font-size: 2.2rem;
+    padding: 1em;
+    gap: 1em;
+  }
+  :global([data-website-canvas]) .header button { zoom: 2; }
+  .actions button { flex: 1; min-width: 0; padding-inline: .55em; }
+}

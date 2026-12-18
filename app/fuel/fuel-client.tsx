@@ -1,5 +1,7 @@
 'use client';
 import { fuelNext, useFuelGuidance, type FuelErrors, type FuelGuide } from '../../components/FuelGuidance';
+import TankScanPanel from '../../components/TankScanPanel';
+import scanPanel from '../../components/TankScanPanel.module.css';
 import WholeRowGrid from '../../components/WholeRowGrid';
 import { PageHelpHeading } from '../../components/PageHelp';
 import TeamFuelEntry from '../../components/team/TeamFuelEntry';
@@ -1930,6 +1932,7 @@ export default function FuelClient({
   addedByLabel: string;
   scan?: {
     tankId: string;
+    tankName: string;
     assetId: string;
     location: import('../../components/FuelLocationModal').FuelLocationCoordinates;
     pinEndpoint?: string;
@@ -4221,17 +4224,28 @@ export default function FuelClient({
       ) : null}
       {scan && <>
         {desktop.dialog}
-        {!modalMode && <main className={styles.page}>
-          <section className={styles.shell}>
-            {notice && <p role={notice.tone === 'error' ? 'alert' : 'status'} className={styles.notice}>{notice.message}</p>}
-            {isLoading ? <p role="status">Opening tank…</p> : <div className={styles.fuelModalFooter}>
-              <button type="button" className={styles.fuelModalCancelButton} onClick={scan.onAccessChange}>Change access</button>
-              {scannedTank && hasLoadedLedger
-                ? <button type="button" className={styles.fuelModalPrimaryButton} onClick={() => openManageStorageChoice(scannedTank, true)}>Manage {scannedTank.name}</button>
-                : <button type="button" className={styles.fuelModalPrimaryButton} onClick={() => void loadLedger()}>Retry</button>}
-            </div>}
-          </section>
-        </main>}
+        {!modalMode && (
+          <TankScanPanel tank={scan.tankName} title="Fuel storage" onClose={() => window.location.assign('/')}>
+            {notice && <p role={notice.tone === 'error' ? 'alert' : 'status'}
+              className={notice.tone === 'error' ? scanPanel.error : styles.notice}>{notice.message}</p>}
+            {isLoading ? <div role="status">Opening tank…</div> : <>
+              {scannedTank && hasLoadedLedger && (
+                <div className={scanPanel.status}>
+                  <div>
+                    <strong>{tankLitres(scannedTank.currentLitres)} available</strong>
+                    <p>Manage the tank, adjust stock or record fuel use.</p>
+                  </div>
+                </div>
+              )}
+              <div className={scanPanel.actions}>
+                <button type="button" onClick={scan.onAccessChange}>Change access</button>
+                {scannedTank && hasLoadedLedger
+                  ? <button type="button" className={scanPanel.primary} onClick={() => openManageStorageChoice(scannedTank, true)}>Manage tank</button>
+                  : <button type="button" className={scanPanel.primary} onClick={() => void loadLedger()}>Retry</button>}
+              </div>
+            </>}
+          </TankScanPanel>
+        )}
       </>}
       {!costLedgerEntry && !scan ? <main className={styles.page} ref={fuelPageRef}>
         <>{desktop.dialog}{!desktop.workspace?.native && <AppHeader active="none" />}</>
@@ -4369,7 +4383,7 @@ export default function FuelClient({
                           <QrIcon className={styles.buttonIcon} />
                           <span>QR Code</span>
                         </button>
-                        <button type="button" className={`${styles.unitButton} ${styles.manageUnitButton}`} onClick={() => openManageStorageChoice(storage)} disabled={isSaving} data-tooltip="Update tank details, record earlier fuel issues or download records." data-tooltip-style="description">
+                        <button type="button" className={`${styles.unitButton} ${styles.manageUnitButton}`} onClick={() => openManageStorageChoice(storage)} disabled={isSaving} data-tooltip="Update tank details, record fuel use or download records." data-tooltip-style="description">
                           <GearIcon className={styles.buttonIcon} />
                           <span>Manage</span>
                         </button>

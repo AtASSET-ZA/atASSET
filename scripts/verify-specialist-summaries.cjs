@@ -116,6 +116,13 @@ async function verify(page){
   assert.doesNotMatch(await page.$eval(dialog,el=>el.innerText),/review|renewal|attention/i);
   await click(page,'Insured');
   await page.waitForSelector('input[aria-label="Search assets"]');
+  const backButton='[role="dialog"] footer [aria-label="Back to summary"]';
+  assert.equal(await page.$eval(backButton,b=>b.textContent),'Back');
+  assert.equal(await page.$('header [aria-label="Back to summary"]'),null);
+  await page.click(backButton);
+  await page.waitForSelector(dialog+' tbody tr');
+  await click(page,'Insured');
+  await page.waitForSelector('header input[aria-label="Search assets"]');
   await page.type('header input[aria-label="Search assets"]','Tract');
   await page.waitForSelector('button[title="Tractor"]');
   await click(page,'Tractor',1);
@@ -123,6 +130,7 @@ async function verify(page){
   assert.equal(await page.$('#asset-first button[aria-expanded="true"]'),null);
   assert.equal(await page.$(dialog),null,'View-only jumps open the card without an editor');
   await click(page,'Back to summary');
+  await page.waitForSelector('[role="dialog"] button[title="Tractor"]');
   await page.waitForSelector('input[aria-label="Search assets"]');
   assert.equal(await page.$eval('header input[aria-label="Search assets"]',input=>input.value),'Tract');
   assert.equal(await page.$$('button[title="Tractor"]').then(rows=>rows.length),2);

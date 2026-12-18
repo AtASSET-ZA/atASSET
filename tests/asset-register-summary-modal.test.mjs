@@ -15,7 +15,17 @@ const summaryExportBuilder = client.slice(
   client.indexOf('function mergeProfileWithRegister'),
 );
 
-test('owner summary opens six topics independently from audience downloads',()=>{
+test('register headers omit Summary and keep the existing download action',()=>{
+  const shared=readFileSync(new URL('../components/asset-register/SharedRegisterWorkspace.tsx',import.meta.url),'utf8');
+  for(const source of [client,shared]){
+    assert.doesNotMatch(source,/action="summary"/);
+    assert.match(source,/action="filters"/);
+  }
+  assert.match(client,/action="download"[\s\S]*?desktopAccess \? openExportModal\(\) : setReportRequest\(\{mode:'download'\}\)/);
+  assert.match(summaryHandlers,/downloadTriggerRef.current\?\.focus/);
+});
+
+test('the report picker keeps its existing categories and download handlers',()=>{
   assert.match(picker,/What would you like to summarise/);
   for(const title of ['Assets','Insurance','Finance','Accounting','Licensing','Asset information'])assert.ok(picker.includes("['"+title+"'"));
   assert.match(summaryModal,/openSummaryModal\(true\)/);
@@ -30,7 +40,6 @@ test('accessible counts open title-only lists and preserve the return view',()=>
   assert.match(table,/pageSize=6/);
   assert.match(table,/returning.current.*focus/);
   assert.match(summaryModal,/initialView=\{ownerList.current\}/);
-  assert.match(summaryHandlers,/summaryTriggerRef.current\?\.focus/);
   assert.match(summaryModal,/<SummaryDialog/);
   assert.doesNotMatch(table,/Serial|Reference|VIN/);
 });

@@ -53,7 +53,7 @@ module.exports=async function verifyLicenceDealerSummaries(page,click) {
         const assets=reports.map(({token})=>({id:token,title:'Tractor',card:h(Member,{id:token},card(token,token))}));
         ReactDOM.flushSync(()=>window.fixtureRoot.render(single?card('direct','second'):h(Workspace,{key:audience,assets,reports,businessName:'Farm'})));
       },{audience,licence,single});
-      await click(page,'Summary');
+      await page.evaluate(()=>window.openFixtureReport());
       await page.waitForSelector('[role="dialog"] tbody tr');
       assert.equal(await page.$eval('[role="dialog"] h2',e=>e.textContent),licence?'Licence summary':'Dealer or Supplier summary');
       assert.deepEqual(await page.evaluate(()=>window.requests.at(-1).ids),single?['second']:['first','second']);

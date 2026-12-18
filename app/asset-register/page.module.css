@@ -17370,7 +17370,7 @@
 }
 
 .registerHeader .ownerRegisterHeaderActions {
-  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
 }
 
 .registerHeader .sharedRegisterHeaderActions {
@@ -17380,7 +17380,7 @@
 
 @media (max-width: 980px) {
   :global(:where(html:not(:has([data-website-canvas])))) .registerHeader .ownerRegisterHeaderActions {
-    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
   }
 
   :global(:where(html:not(:has([data-website-canvas])))) .registerHeader .sharedRegisterHeaderActions {
@@ -28462,8 +28462,8 @@ button.documentOpenLink {
   --header-action-dark-green-shadow: rgba(25, 116, 84, 0.22);
 }
 
-.page .registerHeader .ownerRegisterHeaderActions {
-  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+.registerHeader .sharedRegisterHeaderActions > .assetFilterWrap:only-child {
+  grid-column: 1 / -1;
 }
 
 .page .registerHeader .headerShareButton {

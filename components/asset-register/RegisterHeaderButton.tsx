@@ -4,17 +4,6 @@ import { DownloadIcon } from './AssetActionIcon';
 
 type IconProps = { className?: string };
 
-function SummaryIcon({ className }: IconProps) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-      <path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
-      <path d="M7 8h3M7 12h2M7 16h2" />
-      <path d="M16 3a2.12 2.12 0 0 1 3 3l-7 7-4 1 1-4Z" />
-      <path d="m14 5 3 3" />
-    </svg>
-  );
-}
-
 function FilterIcon({ className }: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
@@ -27,11 +16,6 @@ function FilterIcon({ className }: IconProps) {
 }
 
 const actions = {
-  summary: {
-    label: 'Summary', icon: SummaryIcon,
-    className: `${styles.summaryTriggerButton} ${styles.headerOptionsButton}`,
-    tooltip: 'Get a quick overview of the assets in this register.',
-  },
   filters: {
     label: 'Filters', icon: FilterIcon, className: styles.filterTriggerButton,
     tooltip: 'Filter assets to narrow your search.',

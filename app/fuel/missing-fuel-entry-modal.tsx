@@ -1,5 +1,5 @@
 'use client';
-import { useFuelGuidance, type FuelErrors } from '../../components/FuelGuidance';
+import { fuelNext, useFuelGuidance, type FuelErrors } from '../../components/FuelGuidance';
 import type { FuelErrorField } from '../../lib/fuel-ledger';
 import choice from '../maintenance/page.module.css';
 import capture from '../../components/CaptureChoiceModal.module.css';
@@ -778,9 +778,9 @@ export function MissingFuelEntryModal({ initialAssetId, workChoices, scanHeaders
         {step === 'balance' && (
           <section className={styles.invoiceFormCard}>
             <div {...guide.field('treatment', styles.pastChoices, { choice: true })} role="group" aria-label="Tank balance decision">
-              <button type="button" disabled={isSaving} aria-pressed={treatment === 'not_yet_reflected'} onClick={() => { setTreatment('not_yet_reflected'); setError(''); }}>Yes, deduct {formatLitres(litres)}</button>
-              <button type="button" disabled={isSaving} aria-pressed={treatment === 'already_reflected'} onClick={() => { guide.clearRejection('treatment'); setTreatment('already_reflected'); setError(''); }}>No, already deducted</button>
-              <button type="button" disabled={isSaving} aria-pressed={treatment === 'not_sure'} onClick={() => { guide.clearRejection('treatment'); setTreatment('not_sure'); setError(''); }}>I’m not sure</button>
+              <button type="button" className={!treatment ? fuelNext : undefined} disabled={isSaving} aria-pressed={treatment === 'not_yet_reflected'} onClick={() => { setTreatment('not_yet_reflected'); setError(''); }}>Yes, deduct {formatLitres(litres)}</button>
+              <button type="button" className={!treatment ? fuelNext : undefined} disabled={isSaving} aria-pressed={treatment === 'already_reflected'} onClick={() => { guide.clearRejection('treatment'); setTreatment('already_reflected'); setError(''); }}>No, already deducted</button>
+              <button type="button" className={!treatment ? fuelNext : undefined} disabled={isSaving} aria-pressed={treatment === 'not_sure'} onClick={() => { guide.clearRejection('treatment'); setTreatment('not_sure'); setError(''); }}>I’m not sure</button>
             </div>
             {guide.hint('treatment')}
             <div aria-live="polite">

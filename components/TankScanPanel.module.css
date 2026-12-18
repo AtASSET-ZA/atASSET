@@ -163,3 +163,16 @@
   padding: .625rem .5rem;
   font-size: 1rem;
 }
+
+/* Fit PIN and name side by side when the panel has room for both. */
+.overlay[data-tank-access] .options,
+.overlay[data-tank-access] .assetPinForm {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+}
+.overlay[data-tank-access] .assetPinForm { align-items: end; }
+.assetPinForm > .actions, .assetPinForm > .error { grid-column: 1 / -1; }
+.assetPinForm .input { min-height: 3.25rem; }
+.assetPinForm .reveal { padding: .75rem .625rem; min-height: 3rem; }
+.overlay[data-tank-access] .assetPinForm input { font-size: 1rem; padding-inline: .625rem; }
+.overlay[data-tank-access] .status svg { width: 3rem; height: 3rem; padding: .625rem; }
+.overlay[data-tank-access] .status p { font-size: .9rem; }

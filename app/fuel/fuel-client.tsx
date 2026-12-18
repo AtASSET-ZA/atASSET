@@ -1948,6 +1948,7 @@ export default function FuelClient({
     source: 'slip' | 'storage';
     title: string;
     back: () => void;
+    exit: () => void;
     saved: () => void;
   };
   initialReturnTo?: string;
@@ -2988,7 +2989,7 @@ export default function FuelClient({
 
   function closeModal() {
     if (isSaving || isUploadingFuelEvidence || busyExclusionAssetId) return;
-    if (assetScan) { assetScan.back(); return; }
+    if (assetScan) { assetScan.exit(); return; }
     // Only closing the storage scan menu should offer to end the session.
     if (scan && scannedTank && modalMode !== 'manage-storage-choice') {
       openManageStorageChoice(scannedTank, true);
@@ -4282,7 +4283,7 @@ export default function FuelClient({
       </>}
       {assetScan && <>
         {desktop.dialog}
-        {!modalMode && <TankScanPanel title="Record fuel" tank={assetScan.title} onClose={assetScan.back}>
+        {!modalMode && <TankScanPanel title="Record fuel" tank={assetScan.title} onClose={assetScan.exit}>
           {notice ? <p role="alert" className={scanPanel.error}>{notice.message}</p> : <p role="status">Opening fuel record…</p>}
           <div className={scanPanel.actions}><button type="button" onClick={assetScan.back}>Back</button></div>
         </TankScanPanel>}

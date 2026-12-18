@@ -63,11 +63,7 @@
   gap:.55rem; min-height:2.95rem; padding:.55rem 1.3rem; border-radius:.85rem;
 }
 .frame.frame > footer > button svg { width:1.1em; height:1.1em; }
-.frame.frame > footer > .viewAll {
-  margin-right:auto; color:var(--app-text,#12513e); border:0; background:transparent;
-  padding-inline:0; font:inherit; font-weight:750; cursor:pointer;
-}
-.viewAll:hover { text-decoration:underline; }
+
 .footerNote,.note,.explanation,.zero,.expiry p {
   color:var(--app-muted,#49645c); font-size:.86rem; line-height:1.4; font-weight:550;
 }
@@ -136,4 +132,40 @@
 @container (max-width:48rem) {
   .typeTable th:first-child { position:sticky; left:0; background:var(--app-surface,#fff); }
   .typeTable :is(thead,tfoot) th:first-child { background:var(--app-surface-soft,#e9f5ef); }
+}
+
+.ownerFrame.frame[role="dialog"] > header:has(p:empty):has([data-modal-close]) {
+  align-items:center !important;
+  padding-bottom:0 !important;
+  border-bottom:0 !important;
+}
+.ownerFrame header p:empty { display:none; }
+.ownerFrame .typeTable :is(th,td):nth-child(3):nth-last-child(2) { text-align:center; }
+.ownerAmounts { margin:.4rem 0 0; }
+.ownerAmounts > div {
+  display:grid; grid-template-columns:auto 1fr auto; align-items:baseline;
+  padding:.75rem .85rem; gap:.25rem 1rem;
+}
+.ownerAmounts > div + div { border-top:1px solid var(--app-line,#dce6e0); }
+.ownerAmounts dt,.sources { font-weight:700; }
+.ownerAmounts dd { margin:0; }
+.ownerAmounts dd:first-of-type { grid-column:3; grid-row:1; font-weight:800; font-size:1.12rem; text-align:right; white-space:nowrap; }
+.ownerAmounts .note { grid-column:2; grid-row:1; }
+.ownerAmounts .explanation { grid-column:1/-1; }
+.sources { display:flex; flex-wrap:wrap; gap:.75rem 2rem; justify-content:space-between; padding:1rem .85rem 0; }
+.sources > span { display:inline-flex; align-items:center; gap:.75rem; }
+.sources button,.salePrice button { padding:.38rem .8rem; white-space:nowrap; }
+@container (max-width:42rem) {
+  .ownerAmounts > div { grid-template-columns:1fr auto; }
+  .ownerAmounts .note { grid-column:1/-1; grid-row:2; }
+  .ownerAmounts dd:first-of-type { grid-column:2; }
+}
+@container (max-width:27rem) {
+  .ownerAmounts > div { display:flex; flex-direction:column; }
+  .sources > span { width:100%; justify-content:space-between; }
+}
+
+@container (max-width:32rem) {
+  .typeTable th:first-child { position:static; }
+  .ownerFrame .typeTable :is(th,td) { padding-inline:.5rem; }
 }

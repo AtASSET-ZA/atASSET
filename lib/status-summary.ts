@@ -4,6 +4,15 @@ import type {Audience} from './register-paperwork';
 export type StatusGroup = {label:string; rows:ReportRow[]; field?:string; section?:string};
 export type StatusTotal = {label:string; value:string; note?:string};
 
+export const informationPairs=[
+  ['Map location','Mapped','Unmapped'],
+  ['Photos','With photos','Without photos'],
+  ['Documents','With documents','Without documents'],
+  ['Serial numbers','With serial numbers','Without serial numbers'],
+  ['Usage readings','With usage readings','Without usage readings'],
+  ['Paperwork statuses','All paperwork statuses set','Incomplete statuses'],
+] as const;
+
 // Use only the per-link projection. An absent column is private, not an unknown status.
 export function statusSummary(audience:Audience, summary:ReportRow[]) {
   const assets=summary.filter(row=>row.Section==='Asset list');

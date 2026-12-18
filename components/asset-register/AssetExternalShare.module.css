@@ -950,3 +950,20 @@ textarea.messagePreview:focus { outline:2px solid #168461; outline-offset:2px; }
 .messagePartPreview { white-space:pre-wrap; overflow-wrap:anywhere; font:inherit; font-size:.85rem; line-height:1.5; padding:1rem; border-radius:10px; background:var(--app-surface-soft,#f3f8f5); }
 .messagePartNavigation { display:flex; flex-wrap:wrap; gap:.5rem; }
 .recovery button:disabled { opacity:.45; cursor:default; }
+
+.sectionHeader label { color:var(--app-text,#173f31); font-size:1rem; font-weight:800; }
+.addReportButton .folderIcon { color:var(--app-info,#1766ad); background:var(--app-info-soft,#edf6ff); border-color:var(--app-info-line,#c4dbef); }
+.documentSearch, .documentList label {
+  width:100%; box-sizing:border-box; padding:.8rem 1rem;
+  border:1px solid var(--app-line,#d6e3de); border-radius:.85rem;
+  font:inherit; color:inherit; background:var(--app-surface,#fff);
+}
+.documentList { display:grid; gap:.5rem; max-height:42vh; overflow:auto; margin-top:.75rem; overscroll-behavior:contain; }
+.documentList label { display:flex; align-items:center; gap:.8rem; cursor:pointer; }
+.documentList label:has(:checked) { background:var(--app-accent-soft,#eaf7ef); border-color:var(--app-accent,#176b4d); }
+.documentList input { flex:none; width:1.15rem; height:1.15rem; accent-color:var(--app-accent,#176b4d); }
+.documentList span { min-width:0; overflow-wrap:anywhere; }
+.documentList small { display:block; margin-top:.2rem; color:var(--app-muted,#577066); }
+.documentChip { display:flex; align-items:center; justify-content:space-between; gap:.5rem; overflow-wrap:anywhere; }
+.documentChip button { display:grid; place-items:center; padding:.25rem; border:0; color:inherit; background:none; cursor:pointer; }
+.documentChip svg { width:1rem; height:1rem; }

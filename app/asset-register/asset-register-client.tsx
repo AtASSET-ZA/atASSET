@@ -5094,6 +5094,9 @@ function buildAssetScanUrl(asset: RegisterAsset): string | null {
 
 function buildExternalShareAsset(asset: RegisterAsset): ExternalAssetShareItem {
   return {
+    assetType: assetFamilyLabel(asset),
+    engineNumber: assetHasEngine(asset) ? String(asset.specsJson.engineNumber ?? asset.specsJson.engine_number ?? '') : '',
+    registrationNumber: licenceShowsRegistration(reportedLicenceStatus(asset)) ? readLicenseRegistrationNumber(asset) : '',
     fieldRules: assetFieldRules(asset.kind, asset.specsJson),
     propertySize: asset.kind === 'property' ? readAssetPropertySize(asset) : undefined,
     assetId: asset.id,
@@ -7033,10 +7036,6 @@ export default function AssetRegisterClient({
   );
   const activeShareName = assetGroupShareTarget?.name || activeRegisterShareName;
   const isAssetGroupShare = Boolean(assetGroupShareTarget);
-  const activeExternalShareAssets = useMemo(
-    () => activeShareAssets.filter(asset => !directoryShareAssetIds || directoryShareAssetIds.includes(asset.id)).map(buildExternalShareAsset),
-    [activeShareAssets, directoryShareAssetIds],
-  );
   const quoteExternalShareAssets = useMemo(
     () => quoteAsset ? [buildExternalShareAsset(quoteAsset)] : [],
     [quoteAsset],
@@ -8314,39 +8313,6 @@ export default function AssetRegisterClient({
 
 
 
-  const pdfPickerAssets = exportAudience === 'Owner' ? assets : recipientPdfAssets;
-  const normalizedPdfAssetSearch = useMemo(() => normalizeRegisterSearchText(pdfAssetSearchTerm), [pdfAssetSearchTerm]);
-  const compactPdfAssetSearch = useMemo(() => normalizeCompactSearchText(pdfAssetSearchTerm), [pdfAssetSearchTerm]);
-  const visiblePdfAssets = useMemo(() => {
-    if (!normalizedPdfAssetSearch) {
-      return pdfPickerAssets;
-    }
-
-    return pdfPickerAssets.filter((asset) => {
-      const searchableText = [
-        buildSearchableText(asset),
-        buildAssetMeta(asset),
-        assetKindLabel(asset),
-        methodLabel(asset.selectedMethod),
-        money(asset.value),
-        String(asset.value ?? ''),
-      ].join(' ');
-      const normalizedSearchableText = normalizeRegisterSearchText(searchableText);
-      const compactSearchableText = normalizeCompactSearchText(searchableText);
-
-      return (
-        normalizedSearchableText.includes(normalizedPdfAssetSearch) ||
-        (compactPdfAssetSearch ? compactSearchableText.includes(compactPdfAssetSearch) : false)
-      );
-    });
-  }, [pdfPickerAssets, compactPdfAssetSearch, normalizedPdfAssetSearch]);
-  const selectedPdfAssetIdSet = useMemo(() => new Set(selectedPdfAssetIds), [selectedPdfAssetIds]);
-  const selectedPdfAssets = useMemo(
-    () => pdfPickerAssets.filter((asset) => selectedPdfAssetIdSet.has(asset.id)),
-    [pdfPickerAssets, selectedPdfAssetIdSet],
-  );
-  const selectedPdfAssetCount = selectedPdfAssets.length;
-  const allVisiblePdfAssetsSelected = visiblePdfAssets.length > 0 && visiblePdfAssets.every((asset) => selectedPdfAssetIdSet.has(asset.id));
 
   const editingAsset = useMemo(() => {
     return editingAssetId === null ? null : assets.find((asset) => asset.id === editingAssetId) ?? null;
@@ -8696,6 +8662,50 @@ export default function AssetRegisterClient({
     () => sortAssetsByRegisterPriority(assetFilters.reduce((matches, filter) => filterAssetsByRegisterFilter(matches, filter), searchMatchedAssets), assetSort),
     [assetFilters, assetSort, searchMatchedAssets],
   );
+  // Keep the message, photo numbering, document choices and attached reports in the same scope.
+  const externalRows = useMemo(() => {
+    if (directoryShareAssetIds) {
+      const selected = new Set(directoryShareAssetIds);
+      return activeShareAssets.filter(asset => selected.has(asset.id));
+    }
+    return assetGroupShareTarget ? assetGroupShareAssets : filteredAssets;
+  }, [directoryShareAssetIds, activeShareAssets, assetGroupShareTarget, assetGroupShareAssets, filteredAssets]);
+  const activeExternalShareAssets = useMemo(() => externalRows.map(buildExternalShareAsset), [externalRows]);
+  const exportRows = externalShareReportScope === 'register' ? externalRows : filteredAssets;
+  const pdfPickerAssets = exportAudience !== 'Owner' ? recipientPdfAssets : externalShareReportScope === 'register' ? externalRows : assets;
+  const normalizedPdfAssetSearch = useMemo(() => normalizeRegisterSearchText(pdfAssetSearchTerm), [pdfAssetSearchTerm]);
+  const compactPdfAssetSearch = useMemo(() => normalizeCompactSearchText(pdfAssetSearchTerm), [pdfAssetSearchTerm]);
+  const visiblePdfAssets = useMemo(() => {
+    if (!normalizedPdfAssetSearch) {
+      return pdfPickerAssets;
+    }
+
+    return pdfPickerAssets.filter((asset) => {
+      const searchableText = [
+        buildSearchableText(asset),
+        buildAssetMeta(asset),
+        assetKindLabel(asset),
+        methodLabel(asset.selectedMethod),
+        money(asset.value),
+        String(asset.value ?? ''),
+      ].join(' ');
+      const normalizedSearchableText = normalizeRegisterSearchText(searchableText);
+      const compactSearchableText = normalizeCompactSearchText(searchableText);
+
+      return (
+        normalizedSearchableText.includes(normalizedPdfAssetSearch) ||
+        (compactPdfAssetSearch ? compactSearchableText.includes(compactPdfAssetSearch) : false)
+      );
+    });
+  }, [pdfPickerAssets, compactPdfAssetSearch, normalizedPdfAssetSearch]);
+  const selectedPdfAssetIdSet = useMemo(() => new Set(selectedPdfAssetIds), [selectedPdfAssetIds]);
+  const selectedPdfAssets = useMemo(
+    () => pdfPickerAssets.filter((asset) => selectedPdfAssetIdSet.has(asset.id)),
+    [pdfPickerAssets, selectedPdfAssetIdSet],
+  );
+  const selectedPdfAssetCount = selectedPdfAssets.length;
+  const allVisiblePdfAssetsSelected = visiblePdfAssets.length > 0 && visiblePdfAssets.every((asset) => selectedPdfAssetIdSet.has(asset.id));
+
   const filteredRegisterRows = useMemo<RegisterRow[]>(() => {
     if (!disposedMode || !receiptRows.length) return filteredAssets;
     const search = normalizeRegisterSearchText(searchTerm);
@@ -13988,6 +13998,37 @@ export default function AssetRegisterClient({
     setAssetShareDestination('choice');
   }
 
+  async function loadShareDocuments(rows: RegisterAsset[], signal: AbortSignal): Promise<ExternalShareFileSource[]> {
+    if (desktopAccess || !rows.length) return [];
+    const byId = new Map(rows.map(asset => [asset.id, asset.title]));
+    const response = await ownerFetch(disposedMode ? '/api/documents?scope=disposed' : '/api/documents', {cache:'no-store', signal});
+    if (!response.ok) throw new Error('Unable to load stored documents.');
+    const data: VaultDocumentsResponse = await response.json();
+    if (!data.ok || !data.documents) throw new Error('Unable to load stored documents.');
+    const choices: ExternalShareFileSource[] = [];
+    for (const doc of data.documents) {
+      const links = doc.assetLinks.filter(link => byId.has(link.id));
+      if (doc.deletedAtIso || !links.length) continue;
+      choices.push({
+        kind:'document', id:'vault:'+doc.id, fileName:doc.fileName, contentType:doc.contentType,
+        label:doc.title || doc.fileName, description:links.map(link => byId.get(link.id)).join(', '),
+        url:assetVaultDocumentDownloadUrl(links[0].id,doc.id), credentials:'include',
+      });
+    }
+    const seen = new Set<string>();
+    for (const asset of rows) {
+      for (const doc of assetDocuments(asset)) {
+        if (seen.has(doc.url)) continue;
+        seen.add(doc.url);
+        choices.push({
+          kind:'document', id:'upload:'+doc.url, fileName:doc.fileName, contentType:doc.contentType,
+          label:doc.fileName, description:asset.title, url:doc.url, credentials:'same-origin',
+        });
+      }
+    }
+    return choices;
+  }
+
   function openRegisterShareReports() {
     const group = assetGroupShareTarget;
     externalShareReportTriggerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -14443,7 +14484,7 @@ export default function AssetRegisterClient({
     }
     const isCustomAssetSelection = Boolean(overrideAssets);
     const reportOption = overrideReportDetails ? { value: reportKind, ...overrideReportDetails } : getPdfReportOption(reportKind);
-    const reportAssets = overrideAssets ?? filterAssetsByPdfReportKind(filteredAssets, reportKind);
+    const reportAssets = overrideAssets ?? filterAssetsByPdfReportKind(exportRows, reportKind);
 
     if (!reportAssets.length) {
       throw new Error(`No assets match the ${reportOption.label.toLowerCase()} report.`);
@@ -14723,12 +14764,12 @@ export default function AssetRegisterClient({
   }
 
   async function handleExportXlsx(options: { entityName?: string; groupId?: string } = {}) {
-    if (!filteredAssets.length) throw Error('No assets match these filters.');
+    if (!exportRows.length) throw Error('No assets match these filters.');
     const reportUrl = buildAssetRegisterExportUrl(
       activeRegister?.id || (disposedMode ? COMBINED_REGISTER_ID : activeRegisterId),
       options.entityName ?? exportEntityName,
       assetRegisters.map((register) => register.id),
-      options.groupId, 'xlsx', filteredAssets.length !== assets.length ? filteredAssets.map(asset=>asset.id) : [],
+      options.groupId, 'xlsx', exportRows.length !== assets.length ? exportRows.map(asset=>asset.id) : [],
     ) + (disposedMode ? '&disposed=1' : '');
 
     if (externalShareReportScope === 'register') {
@@ -17323,6 +17364,7 @@ export default function AssetRegisterClient({
                   recipient={externalBusinessRecipient ?? undefined}
                   shareName={activeShareName}
                   assets={activeExternalShareAssets}
+                  loadDocuments={desktopAccess ? undefined : signal => loadShareDocuments(externalRows, signal)}
                   reportFiles={externalShareReportFiles}
                   onAddAim4priceReport={openRegisterShareReports}
                   onRemoveAim4priceReport={removeExternalShareReport}
@@ -18992,6 +19034,7 @@ export default function AssetRegisterClient({
                     recipient={externalBusinessRecipient ?? undefined}
                     shareName={quoteAsset?.title || 'atASSET asset'}
                     assets={quoteExternalShareAssets}
+                  loadDocuments={desktopAccess || !quoteAsset ? undefined : signal => loadShareDocuments([quoteAsset], signal)}
                     reportFiles={externalShareReportFiles}
                     onAddAim4priceReport={openAssetShareReports}
                     onRemoveAim4priceReport={removeExternalShareReport}

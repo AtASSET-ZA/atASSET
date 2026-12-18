@@ -1,4 +1,5 @@
 'use client';
+import ExternalDocumentPicker, { type DocumentLoader } from './ExternalDocumentPicker';
 import WholeRowGrid from '../WholeRowGrid';
 import ShareNextIcon from './ShareNextIcon';
 import { createAssetSharePdf } from '../../lib/asset-share-pdf';
@@ -161,10 +162,11 @@ function credentialsForUrl(url: string): RequestCredentials {
   }
 }
 
-function attachmentSummary(photoCount: number, reportCount: number): string {
+function attachmentSummary(photoCount: number, reportCount: number, documentCount = 0): string {
   const parts = [
     photoCount ? `${photoCount} ${photoCount === 1 ? 'photo' : 'photos'}` : '',
     reportCount ? `${reportCount} atASSET ${reportCount === 1 ? 'report' : 'reports'}` : '',
+    documentCount ? `${documentCount} ${documentCount === 1 ? 'document' : 'documents'}` : '',
   ].filter(Boolean);
   return parts.length ? parts.join(' and ') : 'No attachments selected';
 }
@@ -210,6 +212,7 @@ export default function AssetExternalShare({
   messageBody,
   assets,
   recipient,onConfirmedShare,availabilityUrl,availabilityRequest,
+  loadDocuments,
   reportFiles = EMPTY_REPORT_FILES,
   onAddAim4priceReport,
   onRemoveAim4priceReport,
@@ -221,6 +224,7 @@ export default function AssetExternalShare({
   messageBody?: string;
   recipient?: {name:string;email:string;phone:string};
   assets: ExternalAssetShareItem[];
+  loadDocuments?: DocumentLoader;
   reportFiles?: ExternalShareFileSource[];
   onAddAim4priceReport: () => void;
   onRemoveAim4priceReport: (reportId: string) => void;
@@ -233,6 +237,20 @@ export default function AssetExternalShare({
     try{await onConfirmedShare();}
     catch(e){setShareStatus(e instanceof Error?e.message:'Could not record your share. Please retry.');}
     finally{setConfirming(false);}
+  }
+  const [choosingDocuments, setChoosingDocuments] = useState(false);
+  const [selection, setSelection] = useState<{scope:string; files:ExternalShareFileSource[]}>();
+  const documentTrigger = useRef<HTMLButtonElement>(null);
+  const documentScope = JSON.stringify(assets.map(asset => asset.assetId));
+  const documents = loadDocuments && selection?.scope === documentScope ? selection.files : EMPTY_REPORT_FILES;
+  function closeDocuments() {
+    setChoosingDocuments(false);
+    documentTrigger.current?.focus();
+  }
+  function applyDocuments(files: ExternalShareFileSource[]) {
+    setSelection({scope:documentScope, files});
+    setShareStatus('');
+    closeDocuments();
   }
   const [includePhotos, setIncludePhotos] = useState(false);
   const [editedMessage, setEditedMessage] = useState<{scope:string;body:string}|null>(null);
@@ -270,39 +288,46 @@ export default function AssetExternalShare({
   const savedPhotoCount = photoFiles.length;
   const selectedPhotoCount = includePhotos ? savedPhotoCount : 0;
   const selectedSources = useMemo(
-    () => [...(includePhotos ? photoFiles : []), ...reportFiles],
-    [includePhotos, photoFiles, reportFiles],
+    () => [...(includePhotos ? photoFiles : []), ...reportFiles, ...documents],
+    [includePhotos, photoFiles, reportFiles, documents],
   );
   const defaultCopy = useMemo(
     () => {
       const generated = buildExternalAssetShareCopy(shareName, assets, {
         attachedPhotoCount: selectedPhotoCount,
         attachedReportCount: reportFiles.length,
+        attachedDocumentCount: documents.length,
       });
       return messageBody ? { ...generated, body: messageBody } : generated;
     },
-    [assets, reportFiles.length, selectedPhotoCount, shareName, messageBody],
+    [assets, reportFiles.length, documents.length, selectedPhotoCount, shareName, messageBody],
   );
   const copy = { ...defaultCopy, body: editedMessage?.scope === messageScope ? editedMessage.body : defaultCopy.body };
-  const whatsappHref = useMemo(() => buildWhatsAppShareUrl(copy, recipient?.phone), [copy, recipient?.phone]);
-  const emailHref = useMemo(() => buildEmailShareUrl(copy, recipient?.email), [copy, recipient?.email]);
-  const selectedAttachmentCount = selectedPhotoCount + reportFiles.length;
-  const usePdf = selectedAttachmentCount > 10;
-  const selectedSourceSignature = JSON.stringify([selectedSources, includePhotos, assets, usePdf ? copy.body : null]);
-  const outboundCount = usePdf ? 1 : selectedAttachmentCount;
+  const selectedAttachmentCount = selectedPhotoCount + reportFiles.length + documents.length;
+  // Avoid handing long messages to URL handlers. Preserve the entire draft in the PDF.
+  const longMessage = Math.max(buildEmailShareUrl(copy, recipient?.email).length, buildWhatsAppShareUrl(copy, recipient?.phone).length) > 1800;
+  const usePdf = selectedAttachmentCount > 10 || longMessage;
+  const draft = usePdf ? {...copy, body:'Please see the attached atASSET asset details.'} : copy;
+  const whatsappHref = buildWhatsAppShareUrl(draft, recipient?.phone);
+  const emailHref = buildEmailShareUrl(draft, recipient?.email);
+  const selectedSourceSignature = JSON.stringify([selectedSources, includePhotos, assets, usePdf ? copy.body : null, shareName]);
+  const needsFiles = usePdf || selectedAttachmentCount > 0;
+  const summary = attachmentSummary(selectedPhotoCount, reportFiles.length, documents.length);
+  const separateCount = documents.length + reportFiles.filter(file => file.contentType !== 'application/pdf' && !/\.pdf$/i.test(file.fileName)).length;
+  const outboundCount = usePdf ? 1 + separateCount : selectedAttachmentCount;
   const consentKey = JSON.stringify([assets, selectedSourceSignature, recipient, copy.body]);
   const [acceptedKey, setAcceptedKey] = useState('');
   const [pendingShare, setPendingShare] = useState<{target: ShareTarget; key: string} | null>(null);
   const disclosureId = useId();
   const shareTrigger = useRef<HTMLButtonElement | null>(null);
   const accepted = acceptedKey === consentKey;
-  const isPreparing = preparation.status === 'preparing' || (selectedAttachmentCount > 0 && preparedSignature !== selectedSourceSignature);
+  const isPreparing = preparation.status === 'preparing' || (needsFiles && preparedSignature !== selectedSourceSignature);
   const isSending = sendingTarget !== null;
 
   useEffect(() => {
     let cancelled = false;
 
-    if (!selectedAttachmentCount) {
+    if (!needsFiles) {
       setPreparation({ status: 'idle', files: [], error: '' });
       return () => {
         cancelled = true;
@@ -310,54 +335,74 @@ export default function AssetExternalShare({
     }
 
     setPreparedSignature(selectedSourceSignature);
+    setShareStatus('');
     setPreparation({ status: 'preparing', files: [], error: '' });
 
-    void prepareExternalShareFiles(selectedSources, attachmentFileCache)
-      .then(async (sourceFiles) => {
-        if (cancelled) return;
-        const files: File[] = [];
-        if (includePhotos) {
-          let offset = 0;
-          for (let index = 0; index < assets.length; index++) {
-            if (cancelled) return;
-            const asset = assets[index];
-            const originals = sourceFiles.slice(offset, offset + asset.photoUrls.length);
-            const cardKey = JSON.stringify([index, asset]);
-            let cards = cardCache.current.get(cardKey);
-            if (!cards) {
-              cards = createAssetShareCards(asset, originals, index);
-              cardCache.current.set(cardKey, cards);
-              void cards.catch(() => cardCache.current.delete(cardKey));
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      void prepareExternalShareFiles(selectedSources, attachmentFileCache, controller.signal)
+        .then(async (sourceFiles) => {
+          if (cancelled) return;
+          const files: File[] = [];
+          if (includePhotos) {
+            let offset = 0;
+            for (let index = 0; index < assets.length; index++) {
+              if (cancelled) return;
+              const asset = assets[index];
+              const originals = sourceFiles.slice(offset, offset + asset.photoUrls.length);
+              const cardKey = JSON.stringify([index, asset]);
+              let cards = cardCache.current.get(cardKey);
+              if (!cards) {
+                cards = createAssetShareCards(asset, originals, index);
+                cardCache.current.set(cardKey, cards);
+                void cards.catch(() => cardCache.current.delete(cardKey));
+              }
+              files.push(...await cards);
+              offset += asset.photoUrls.length;
             }
-            files.push(...await cards);
-            offset += asset.photoUrls.length;
+            files.push(...sourceFiles.slice(offset));
+          } else files.push(...sourceFiles);
+          if (cancelled) return;
+          const oversized = files.find((file) => file.size > MAX_SHARE_FILE_BYTES);
+          if (oversized) {
+            throw new Error(`“${oversized.name}” is larger than 25 MB.`);
           }
-          files.push(...sourceFiles.slice(offset));
-        } else files.push(...sourceFiles);
-        if (cancelled) return;
-        const oversized = files.find((file) => file.size > MAX_SHARE_FILE_BYTES);
-        if (oversized) {
-          throw new Error(`“${oversized.name}” is larger than 25 MB.`);
-        }
-        const totalBytes = files.reduce((total, file) => total + file.size, 0);
-        if (totalBytes > MAX_SHARE_TOTAL_BYTES) {
-          throw new Error('The selected attachments are larger than 75 MB in total.');
-        }
-        const outboundFiles = usePdf ? [await createAssetSharePdf(copy.body, files, shareName)] : files;
-        if (cancelled) return;
-        setPreparation({ status: 'ready', files: outboundFiles, error: '' });
-      })
-      .catch((error: unknown) => {
-        if (cancelled) return;
-        setPreparation({
-          status: 'error',
-          files: [],
-          error: error instanceof Error ? error.message : 'The selected attachments could not be prepared.',
+          const totalBytes = files.reduce((total, file) => total + file.size, 0);
+          if (totalBytes > MAX_SHARE_TOTAL_BYTES) {
+            throw new Error('The selected attachments are larger than 75 MB in total.');
+          }
+          let outboundFiles = files;
+          if (usePdf) {
+            // Preserve the original bytes of stored documents and spreadsheets.
+            const pages: File[] = [];
+            const originals: File[] = [];
+            files.forEach((file, index) => {
+              const source = selectedSources[index];
+              if (source.kind === 'photo' || (source.kind === 'report' && (source.contentType === 'application/pdf' || /\.pdf$/i.test(source.fileName)))) pages.push(file);
+              else originals.push(file);
+            });
+            outboundFiles = [await createAssetSharePdf(copy.body, pages, shareName), ...originals];
+            if (outboundFiles.reduce((sum, file) => sum + file.size, 0) > MAX_SHARE_TOTAL_BYTES) {
+              throw new Error('The PDF and separate files exceed 75 MB. Remove some attachments and retry.');
+            }
+          }
+          if (cancelled) return;
+          setPreparation({ status: 'ready', files: outboundFiles, error: '' });
+        })
+        .catch((error: unknown) => {
+          if (cancelled) return;
+          setPreparation({
+            status: 'error',
+            files: [],
+            error: error instanceof Error ? error.message : 'The selected attachments could not be prepared.',
+          });
         });
-      });
+    }, usePdf ? 300 : 0);
 
     return () => {
       cancelled = true;
+      window.clearTimeout(timer);
+      controller.abort();
     };
   // The signature deliberately keeps controlled arrays with identical files from refetching.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -406,11 +451,12 @@ export default function AssetExternalShare({
   }
   async function sendShare(target: ShareTarget) {
     if (!accepted || !pendingShare || pendingShare.key !== consentKey || pendingShare.target !== target || isSending) return;
+    if (!assets.length) return;
     if (availabilityUrl && !await checkAvailability()) return;
     setShareStatus('');
     setShowRecovery(false);
 
-    if (!selectedAttachmentCount) {
+    if (!needsFiles) {
       if (target === 'email') {
         window.location.assign(emailHref);
       } else {
@@ -422,6 +468,9 @@ export default function AssetExternalShare({
 
     if (preparation.status === 'error') {
       setPreparationAttempt((current) => current + 1);
+      attachmentFileCache.clear();
+      cardCache.current.clear();
+      closeDisclosure();
       setShareStatus('Trying to prepare the attachments again…');
       return;
     }
@@ -476,7 +525,7 @@ export default function AssetExternalShare({
     ? usePdf ? 'Preparing one PDF…' : 'Preparing attachments…'
     : preparation.status === 'error'
       ? preparation.error
-      : usePdf ? `1 PDF · ${attachmentSummary(selectedPhotoCount, reportFiles.length)}` : attachmentSummary(selectedPhotoCount, reportFiles.length);
+      : usePdf ? `1 PDF · ${selectedAttachmentCount ? summary : 'Full message'}` : summary;
 
   return (
     <section className={styles.externalPanel} aria-label="Share outside atASSET">
@@ -515,13 +564,31 @@ export default function AssetExternalShare({
 
           {includePhotos && <p className={styles.photoOptions}>Each photo carries its asset’s number from the message. All photos of the same asset use the same number.</p>}
 
-          <button type="button" className={styles.addReportButton} onClick={onAddAim4priceReport}>
+          <button type="button" className={styles.addReportButton} onClick={onAddAim4priceReport} disabled={!assets.length}>
             <span className={styles.attachmentIcon}><ReportsIcon /></span>
             <span className={styles.attachmentCopy}>
               <strong>{reportFiles.length ? 'Add another report' : 'Add report'}</strong>
+              <small aria-hidden="true">Choose an atASSET report</small>
             </span>
             <ShareNextIcon />
           </button>
+
+          {loadDocuments && <button type="button" ref={documentTrigger} className={styles.addReportButton}
+            aria-haspopup="dialog" disabled={!assets.length} onClick={() => setChoosingDocuments(true)}>
+            <span className={`${styles.attachmentIcon} ${styles.folderIcon}`}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true">
+                <path d="M3 5a2 2 0 0 1 2-2h5l3 4h6a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>
+              </svg>
+            </span>
+            <span className={styles.attachmentCopy}><strong>Add documents</strong><small>Choose from stored asset documents</small></span>
+            <ShareNextIcon />
+          </button>}
+          {choosingDocuments && loadDocuments && <ExternalDocumentPicker key={documentScope} load={loadDocuments}
+            selected={documents} onClose={closeDocuments} onApply={applyDocuments}/>}
+          {documents.map(file => <div key={file.id} className={`${styles.attachmentStatus} ${styles.documentChip}`}>
+            <span>{documents.length === 1 ? '1 document · ' : ''}{file.fileName}</span>
+            <button type="button" aria-label={`Remove ${file.fileName}`} onClick={() => applyDocuments(documents.filter(item => item.id !== file.id))}><CloseIcon /></button>
+          </div>)}
 
           {reportFiles.length ? (
             <div className={styles.attachedReports} aria-label="Attached atASSET reports">
@@ -535,26 +602,26 @@ export default function AssetExternalShare({
             </div>
           ) : null}
 
-          {usePdf && <p className={styles.photoOptions}>Large selection: your complete message, numbered photos and selected PDF reports will be combined into one PDF. No separate batches.</p>}
-          <div className={`${styles.attachmentStatus} ${preparation.status === 'error' ? styles.attachmentStatusError : ''}`} role="status" aria-live="polite">
-            {attachmentStatus}
-          </div>
+          {usePdf && <p className={styles.photoOptions}>Your full message{includePhotos ? ', numbered photos' : ''} and any PDF reports will be combined into one PDF.{separateCount > 0 && ' Excel reports and stored documents stay separate.'}</p>}
+          {!(documents.length === 1 && selectedAttachmentCount === 1 && !usePdf && preparation.status === 'ready') && <div className={`${styles.attachmentStatus} ${preparation.status === 'error' ? styles.attachmentStatusError : ''}`} role="status" aria-live="polite">
+            {assets.length ? attachmentStatus : "No assets match the current selection."}
+          </div>}
         </aside>
       </div>
 
       <footer className={styles.sendFooter}>
         <div className={styles.sendLead}>
-          <span>{selectedAttachmentCount
+          <span>{needsFiles
             ? recipient ? `Choose an app and select ${recipient.name} (${recipient.email || recipient.phone}) in the share menu.` : 'Choose an app in the share menu.'
             : 'Only selected attachments are shared.'}</span>
           {shareStatus ? <small role="status" aria-live="polite">{shareStatus}</small> : null}
         </div>
         <div className={styles.sendButtons}>
-          <button type="button" className={`${styles.sendButton} ${styles.emailButton}`} onClick={event => openDisclosure('email', event.currentTarget)} disabled={isPreparing || isSending}>
+          <button type="button" className={`${styles.sendButton} ${styles.emailButton}`} onClick={event => openDisclosure('email', event.currentTarget)} disabled={!assets.length || isPreparing || isSending}>
             <span className={styles.sendIcon}><EmailIcon /></span>
             <span><strong>{sendingTarget === 'email' ? 'Opening…' : 'Email'}</strong></span>
           </button>
-          <button type="button" className={`${styles.sendButton} ${styles.whatsappButton}`} onClick={event => openDisclosure('whatsapp', event.currentTarget)} disabled={isPreparing || isSending}>
+          <button type="button" className={`${styles.sendButton} ${styles.whatsappButton}`} onClick={event => openDisclosure('whatsapp', event.currentTarget)} disabled={!assets.length || isPreparing || isSending}>
             <span className={styles.sendIcon}><WhatsAppIcon /></span>
             <span><strong>{sendingTarget === 'whatsapp' ? 'Opening…' : 'WhatsApp'}</strong></span>
           </button>
@@ -562,7 +629,7 @@ export default function AssetExternalShare({
       </footer>
       {pendingShare && <ShareDisclosureDialog shareLayout title={`Share via ${pendingShare.target === 'email' ? 'Email' : 'WhatsApp'}`} titleId={disclosureId} closeLabel="Close sharing disclosure" onClose={closeDisclosure}>
         <p className={disclosureStyles.description}>Share {assets.length === 1 ? 'this asset' : `${assets.length} assets`} via {pendingShare.target === 'email' ? 'Email' : 'WhatsApp'}.</p>
-        <p className={disclosureStyles.hint}>{usePdf ? `One PDF containing ${attachmentSummary(selectedPhotoCount, reportFiles.length)}` : attachmentSummary(selectedPhotoCount, reportFiles.length)}. {recipient ? `Recipient: ${recipient.name}.` : 'Choose the recipient in your sharing app.'}</p>
+        <p className={disclosureStyles.hint}>{usePdf ? `Message PDF${separateCount ? ` + ${separateCount} separate file(s)` : ''}${selectedAttachmentCount ? ` · ${summary}` : ''}` : summary}. {recipient ? `Recipient: ${recipient.name}.` : 'Choose the recipient in your sharing app.'}</p>
         <p className={disclosureStyles.hint}>{pendingShare.target === 'whatsapp'
           ? 'WhatsApp: choose WhatsApp and your recipient in the device share menu, then press Send. Large selections are shared as one PDF; photos appear inside the document.'
           : 'Email: attachments use your device’s share menu and a compatible email app. Opening a normal email draft cannot attach files automatically. Your email provider may also limit attachment size.'}</p>
@@ -578,7 +645,7 @@ export default function AssetExternalShare({
               event.preventDefault();
               if (!await checkAvailability()) return;
               const link=document.createElement('a'); link.href=url; link.download=file.name; link.click();
-            }}>Download {usePdf ? 'PDF' : `${index + 1}: ${file.name}`}</a>)}
+            }}>Download {usePdf && index === 0 ? 'PDF' : `${index + 1}: ${file.name}`}</a>)}
           {availabilityUrl ? <button type="button" className={styles.messagePartLink} onClick={async () => {
             if (!await checkAvailability()) return;
             if (pendingShare.target === 'email') window.location.assign(emailHref);
@@ -586,7 +653,7 @@ export default function AssetExternalShare({
             if(onConfirmedShare)setAwaitingConfirmation(true);
           }}>Open {pendingShare.target === 'email' ? 'email draft' : 'WhatsApp'} · attach downloaded files</button>
           : <a onClick={()=>{if(onConfirmedShare)setAwaitingConfirmation(true);}} className={styles.messagePartLink} href={pendingShare.target === 'email' ? emailHref : whatsappHref} target={pendingShare.target === 'whatsapp' ? '_blank' : undefined} rel="noopener noreferrer">Open {pendingShare.target === 'email' ? 'email draft' : 'WhatsApp'} · attach downloaded files</a>}
-          <p>The message is included. Downloaded files are not attached automatically.</p>
+          <p>{usePdf ? 'The complete message is in the PDF.' : 'The message is included.'} Downloaded files are not attached automatically.</p>
         </div>}
         <div className={disclosureStyles.actions}>
           {awaitingConfirmation&&onConfirmedShare?<button type="button" className={disclosureStyles.continue} disabled={confirming} onClick={()=>void confirmExternalDelivery()}>Confirm I shared it</button>:<button type="button" className={disclosureStyles.continue} disabled={!accepted || pendingShare.key !== consentKey || isPreparing || isSending} onClick={() => void sendShare(pendingShare.target)}>{showRecovery ? 'Retry sharing with ' : 'Continue to '}{pendingShare.target === 'email' ? 'Email' : 'WhatsApp'}</button>}

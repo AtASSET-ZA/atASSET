@@ -45,7 +45,7 @@ test('outside sharing stays in one simple modal with optional photos, controlled
   assert.match(component, /onRemoveAim4priceReport\(reportId\)/);
 
   assert.match(component, /createExternalShareFileCache\(\)/);
-  assert.match(component, /prepareExternalShareFiles\(selectedSources, attachmentFileCache\)/);
+  assert.match(component, /prepareExternalShareFiles\(selectedSources, attachmentFileCache, controller\.signal\)/);
   assert.match(component, /function photoShareUrl\(url: string\)/);
   assert.match(component, /parsed\.searchParams\.set\('share', '1'\)/);
   assert.match(component, /const preparedUrl = photoShareUrl\(url\)/);
@@ -71,7 +71,10 @@ test('outside sharing stays in one simple modal with optional photos, controlled
   assert.doesNotMatch(component, /AssetShareLinkControl|GuestLeadComposer|leadMode|shareUrl|Sharing format/);
   assert.doesNotMatch(component, /Copy message/);
   assert.doesNotMatch(component, /Photos &amp; files/);
-  assert.doesNotMatch(component, /Saved documents/);
+  assert.match(component, /<strong>Add documents<\/strong>/);
+  assert.match(component, /<ExternalDocumentPicker/);
+  assert.match(client, /doc\.assetLinks\.filter\(link => byId\.has\(link\.id\)\)/);
+  assert.match(client, /doc\.deletedAtIso \|\| !links\.length/);
   assert.doesNotMatch(component, /Add any file/);
   assert.doesNotMatch(component, /Open report studio/);
   assert.doesNotMatch(component, /type="file"/);

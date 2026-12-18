@@ -16,6 +16,9 @@ export type ExternalAssetShareItem = {
   propertySize?: string;
   brandName?: string;
   modelName?: string;
+  assetType?: string;
+  engineNumber?: string;
+  registrationNumber?: string;
   serialNumber: string;
   yearModel: number | null;
   usage: string;
@@ -35,6 +38,7 @@ export type ExternalAssetShareCopyOptions = {
   shareUrl?: string;
   attachedPhotoCount?: number;
   attachedReportCount?: number;
+  attachedDocumentCount?: number;
 };
 
 function cleanText(value: unknown): string {
@@ -56,15 +60,21 @@ function savedText(value: unknown): string {
 function buildAssetBlock(asset: ExternalAssetShareItem, index: number, includeNumber: boolean): string[] {
   const title = savedText(asset.title);
   const rules = asset.fieldRules;
-  const serialLabel = rules?.serialLabel === 'Serial / reference' ? 'Serial' : rules?.serialLabel ?? 'Serial number';
+  const serialLabel = rules?.serialLabel === 'Serial' ? 'Serial number' : rules?.serialLabel ?? 'Serial number';
 
   const facts = assetDisplayFacts(asset);
   const serial = savedDetail(asset.serialNumber);
+  const engine = rules?.serial !== false && savedDetail(asset.engineNumber);
+  const registration = rules?.licensed && savedDetail(asset.registrationNumber);
+  const type = savedDetail(asset.assetType);
   const replacement = formatMoney(asset.replacementPriceExVat);
   const value = formatMoney(asset.valueExVat);
   return [
     includeNumber ? `${index + 1}. ${title}` : title,
+    type && !title.toLowerCase().includes(type.toLowerCase()) ? `Type: ${type}` : '',
     rules?.serial !== false && serial ? `${serialLabel}: ${serial}` : '',
+    engine ? `Engine number: ${engine}` : '',
+    registration ? `Registration number: ${registration}` : '',
     ...facts.map(fact => `${fact.key === 'year' && !rules ? 'Year' : fact.label}: ${fact.value}`),
     rules?.replacement !== false && replacement ? `${rules?.replacementLabel ?? 'Replacement price'} (excl. VAT): ${replacement}` : '',
     value ? `Current value (excl. VAT): ${value}` : '',
@@ -74,9 +84,11 @@ function buildAssetBlock(asset: ExternalAssetShareItem, index: number, includeNu
 function buildAttachmentLine(options: ExternalAssetShareCopyOptions): string {
   const photoCount = Math.max(0, Math.floor(Number(options.attachedPhotoCount) || 0));
   const reportCount = Math.max(0, Math.floor(Number(options.attachedReportCount) || 0));
+  const documentCount = options.attachedDocumentCount ?? 0;
   const attachments = [
     photoCount ? `${photoCount} ${photoCount === 1 ? 'photo' : 'photos'}` : '',
     reportCount ? `${reportCount} atASSET ${reportCount === 1 ? 'report' : 'reports'}` : '',
+    documentCount ? `${documentCount} ${documentCount === 1 ? 'document' : 'documents'}` : '',
   ].filter(Boolean);
 
   return attachments.length ? `Attachments: ${attachments.join(', ')}` : '';

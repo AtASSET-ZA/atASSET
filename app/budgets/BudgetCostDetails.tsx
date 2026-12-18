@@ -10,6 +10,7 @@ import {
 import BudgetAssetSpending from './BudgetAssetSpending';
 import BudgetRecurringCosts from './BudgetRecurringCosts';
 import styles from './page.module.css';
+import ledger from '../my-invoices/page.module.css';
 
 export function BudgetSummary({ budget, folded = false }: { budget: TrackedBudget; folded?: boolean }) {
   const { limit } = budgetWarningPreview(budget.amount, budget.warningPercent);
@@ -59,7 +60,8 @@ export function BudgetSummary({ budget, folded = false }: { budget: TrackedBudge
 
 export type BudgetSection = 'assets' | 'recurring';
 
-export function BudgetPaymentSettings({ budget, onRefresh, onAddRecurring }: {
+export function BudgetPaymentSettings({ budget, onRefresh, onAddRecurring, onBack }: {
+  onBack: () => void;
   budget: TrackedBudget; onRefresh: () => Promise<void>; onAddRecurring: () => void;
 }) {
   const desktop = useDesktopControls();
@@ -90,13 +92,15 @@ export function BudgetPaymentSettings({ budget, onRefresh, onAddRecurring }: {
     }
   }
 
-  return <details className={styles.paymentSettings}>
-    <summary>Recurring costs</summary>
+  return <div className={styles.paymentSettings}>
     <RecurringCostsSwitch plain checked={included} disabled={busy || !desktop.can('manageBudgets')} hint={hint}
       onChange={value => void save('/api/my-invoices/budgets/' + budget.id, {includeRecurringCosts: value})} />
     {error && <p role="alert" className={styles.negative}>{error}</p>}
     <BudgetRecurringCosts budget={budget} controls={{busy, save, onAdd: onAddRecurring}} />
-  </details>;
+    <footer className={styles.paymentFooter}>
+      <button type="button" className={ledger.secondaryButton} disabled={busy} onClick={onBack}>Back</button>
+    </footer>
+  </div>;
 }
 
 export default function BudgetCostDetails({ budget, onRefresh, section, onSectionChange }: {

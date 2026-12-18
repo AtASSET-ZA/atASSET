@@ -1126,6 +1126,7 @@ export default function MyInvoicesClient({
   const [reviewAssetId, setReviewAssetId] = useState('');
   const [manualCostWizardError, setManualCostWizardError] = useState('');
   const [recurringBudget, setRecurringBudget] = useState<TrackedBudget | null>(null);
+  const recurringSaved = useRef<(() => void) | null>(null);
   const recurringBudgetTrigger = useRef<HTMLElement | null>(null);
   const [recurringDraft, setRecurringDraft] = useState<RecurringCommitmentDraft>(buildRecurringCommitmentDraft);
   const [recurringAssetIds, setRecurringAssetIds] = useState<string[]>([]);
@@ -2571,6 +2572,7 @@ export default function MyInvoicesClient({
     setRecurringBudget(null);
     const budgetTrigger = recurringBudgetTrigger.current;
     recurringBudgetTrigger.current = null;
+    recurringSaved.current = null;
     if (budgetTrigger) window.requestAnimationFrame(() => budgetTrigger.focus({ preventScroll: true }));
     if (sharedFlow) { sharedFlow.onClose(); return; }
     const shouldReturn = quickLaunchActive && quickLaunchReturnTo;
@@ -2680,13 +2682,14 @@ export default function MyInvoicesClient({
       : source === 'manual' ? 'asset-manual' : 'asset-automatic');
   }
 
-  function openBudgetRecurringCost(budget: TrackedBudget) {
+  function openBudgetRecurringCost(budget: TrackedBudget, onSaved: () => void) {
     if (!desktop.allow('addCosts')) return;
     if (budget.assetId && !budgetAssets.some(asset => asset.id === budget.assetId && (!budget.registerId || asset.registerId === budget.registerId))) {
       setNotice({ tone: 'error', message: 'This budget’s asset is no longer available. Refresh your budgets to try again.' });
       return;
     }
-    recurringBudgetTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    recurringSaved.current = onSaved;
+    recurringBudgetTrigger.current = document.getElementById(`cost-budget-${budget.id}`)?.querySelector<HTMLElement>('[data-budget-trigger]') ?? null;
     recurringDraftStartedRef.current = false;
     setNotice(null);
     setRecurringBudget(budget);
@@ -2834,7 +2837,10 @@ export default function MyInvoicesClient({
       });
       const payload = await response.json() as RecurringCommitmentResponse;
       if (!response.ok || !payload.ok) throw new Error(payload.error || 'The recurring cost could not be saved.');
+      const returnToPayments = recurringSaved.current;
+      if (returnToPayments) recurringBudgetTrigger.current = null;
       resetCostFlow();
+      returnToPayments?.();
       setNotice({ tone: 'success', message: 'Recurring cost saved.' });
       if (budgetsPage) void reloadBudgets().catch(() => setBudgetLoadError('Refresh budgets to see the saved recurring cost.'));
     } catch (error) {

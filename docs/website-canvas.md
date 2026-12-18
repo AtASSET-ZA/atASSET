@@ -19,9 +19,9 @@ CSS zoom scales fixed descendants while preserving their viewport attachment. `w
 These prefixes, with exact segment boundaries, bypass the canvas entirely:
 
 - `/owner-app/**`, `/dealer/**`, `/field-manager/**`
-- `/scan/**`, `/fuel-scan/**`
+- `/tracker/pair/**`
 
-The dedicated app implementations and nested device-width viewports are unchanged. The two scan workflows retain their dedicated viewports. Admin now uses the canonical canvas and shared Page size toolbar, with a device-width viewport. Account pages that manage app access remain normal website pages.
+The dedicated app implementations and nested device-width viewports are unchanged. Public asset and fuel storage scans use the website canvas with shared rotation, pinch zoom and fit controls. Admin now uses the canonical canvas and shared Page size toolbar, with a device-width viewport. Account pages that manage app access remain normal website pages.
 
 Shared responsive styles remain scoped to documents without a website canvas. Canonical equivalents use the website context and fixed design variables. Website clients that reuse Dealer/Field Manager controls select extracted website CSS through `useWebsiteStyles`; the original app styles remain intact. Accessibility, print, hover and pointer media behavior is retained. Valuation's coarse-pointer/video-autoplay detection is interaction behavior, not a layout selector.
 

@@ -3,6 +3,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { DesktopWorkspaceProvider } from '../../../components/DesktopWorkspace';
 import FuelClient from '../../fuel/fuel-client';
+import QrAccessChoices from '../../../components/QrAccessChoices';
 import TankScanPanel from '../../../components/TankScanPanel';
 import panel from '../../../components/TankScanPanel.module.css';
 
@@ -136,22 +137,9 @@ export default function TankScan({ code, tankId, name, account, pinEnabled, star
           </div>
         </form>
       ) : (
-        <div className={panel.options}>
-          {pinEnabled && <button type="button" className={panel.option} onClick={() => setMode('pin')}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true">
-              <rect x="4" y="10" width="16" height="12" rx="3" /><path d="M7 10V7a5 5 0 0 1 10 0v3M12 15v3" />
-            </svg>
-            <strong>Use fuel PIN</strong>
-            <small>Enter the PIN for this tank.</small>
-          </button>}
-          <button type="button" className={panel.option} onClick={account ? () => setMode('account') : login}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true">
-              <circle cx="12" cy="7" r="4" /><path d="M4 21a8 8 0 0 1 16 0" />
-            </svg>
-            <strong>{account ? 'Use account' : 'Log in'}</strong>
-            <small>{account || 'Use your atASSET account.'}</small>
-          </button>
-        </div>
+        <QrAccessChoices kind="tank" account={account}
+          onPin={pinEnabled ? () => setMode('pin') : undefined}
+          onLogin={account ? () => setMode('account') : login} />
       )}
     </TankScanPanel>
   );

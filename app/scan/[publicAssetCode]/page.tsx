@@ -21,6 +21,7 @@ export default async function ScanAssetPage({ params }: PageProps) {
   return (
     <DesktopWorkspaceProvider workspace={scope ? desktopWorkspace(scope) : null}>
       <ScanClient publicAssetCode={params.publicAssetCode ?? ''}
+        accountName={scope?.grant.displayName || user?.name || user?.email || ''}
         desktopOwnerId={scope?.grant.ownerId || user?.id} />
     </DesktopWorkspaceProvider>
   );

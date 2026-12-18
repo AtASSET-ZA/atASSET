@@ -74,6 +74,9 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  if (access.permissions && !access.permissions.uploadPhotos) {
+    return NextResponse.json({ ok: false, error: 'Photo uploads are not enabled.' }, { status: 403 });
+  }
   const manager = access.accessMode === 'owner_session' ? await getOwnerAppAccess() : null;
   if (access.accessMode === 'owner_session' && (!manager || !ownerAppCan(manager, 'uploadPhotos'))) {
     return NextResponse.json({ ok: false, error: 'Photo uploads are not enabled for your login.' }, { status: 403 });

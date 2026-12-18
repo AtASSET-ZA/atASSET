@@ -527,7 +527,7 @@ async function postAuth(path: string, body: Record<string, unknown>) {
   return payload;
 }
 
-export default function AuthClient({businessSignup=false,initialBusinessType,initialEmail,returnTo,sender,tankScan}:{tankScan?:string;sender?:string|null;businessSignup?:boolean;initialBusinessType?:string;initialEmail?:string;returnTo?:string|null} = {}) {
+export default function AuthClient({businessSignup=false,initialBusinessType,initialEmail,returnTo,sender,tankScan,assetScan}:{assetScan?:string;tankScan?:string;sender?:string|null;businessSignup?:boolean;initialBusinessType?:string;initialEmail?:string;returnTo?:string|null} = {}) {
   const [createdBusinessEmail,setCreatedBusinessEmail]=useState('');
   const [verificationSent,setVerificationSent]=useState(false);
   async function sendBusinessVerification(email:string){
@@ -888,7 +888,8 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
         });
         const result = await response.json();
         if (!response.ok) throw new Error(result.error || 'Unable to log in.');
-        window.location.assign(tankScan ? tankScan + '?resume=1' : '/team');
+        const scan = assetScan || tankScan;
+        window.location.assign(scan ? scan + '?resume=1' : '/team');
         return;
       }
       const payload = await postAuth("/sign-in/email", {
@@ -910,7 +911,7 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
       const sharingHome = authenticatedSession?.accountType === "business" ? "/business"
         : authenticatedSession?.sharingPlan === "free" && authenticatedSession.accountType !== "owner" ? "/shared-enquiries"
         : null;
-      const redirectUrl = sharingHome ? getAbsoluteUrl(sharedEnquiryReturnTo(getSafeReturnTo()) || sharingHome) :
+      const redirectUrl = assetScan ? assetScan + '?resume=1' : tankScan ? authRedirectUrl : sharingHome ? getAbsoluteUrl(sharedEnquiryReturnTo(getSafeReturnTo()) || sharingHome) :
         !getSafeReturnTo() &&
         !isAim4priceAdminEmail(email) &&
         (authenticatedSession?.accountType === "dealer" ||
@@ -1608,6 +1609,7 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
                 >
                   {isSubmitting ? "Logging in..." : copy.action}
                 </button>
+                {assetScan && <a className={styles.installButton} href={assetScan + '?pin=1&resume=1'}>Use asset PIN instead</a>}
                 {tankScan && <a className={styles.installButton} href={tankScan + '?pin=1&resume=1'}>Use fuel PIN instead</a>}
                 <InstallAtAsset
                   label="Download the atASSET app"

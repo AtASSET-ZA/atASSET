@@ -17,6 +17,7 @@ export async function GET(request: NextRequest) {
   const code = request.nextUrl.searchParams.get('scanCode');
   const scan = code ? await authorizePublicQrScanAccess(request, code) : null;
   if (scan && !scan.ok) return NextResponse.json({ error: scan.error }, { status: scan.status });
+  if (scan?.ok && scan.permissions && !scan.permissions.exportMaintenance) return NextResponse.json({ error: 'Checklist downloads are not enabled.' }, { status: 403 });
   const userId = scan?.ok ? scan.ownerUserId : (await getServerSession({ requireActive: true }))?.user?.id;
   const headers = { 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' };
   if (!userId) return NextResponse.json({ error: 'Sign in to download your checklist.' }, { status: 401, headers });

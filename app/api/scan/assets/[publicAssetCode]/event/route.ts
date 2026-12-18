@@ -204,7 +204,14 @@ export async function POST(request: NextRequest, context: RouteContext) {
     if (!ownerAppCan(manager, 'updateLocation')) { delete body.latitude; delete body.longitude; }
   }
 
-  const operatorName = access.accessMode === "field_manager"
+  const rights = access.permissions;
+  if (rights && (!rights.updateLocation ||
+    (hasSubmittedValue(body.hours) && !rights.updateUsage) ||
+    (asText(body.note) && !rights.recordMaintenance) ||
+    (normalizePhotoUrls(body.photoUrls).length && !rights.uploadPhotos))) {
+    return NextResponse.json({ ok: false, error: 'This account cannot save this update.' }, { status: 403 });
+  }
+  const operatorName = access.accessMode === 'website_account' ? asText(access.accountName) || 'Operator' : access.accessMode === "field_manager"
     ? asText(access.fieldManagerDisplayName) || "Field Manager"
     : access.accessMode === "owner_session"
       ? asText(access.ownerAppDisplayName) || "Owner"
@@ -268,7 +275,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       : "";
   const procedureKind = assetMaintenanceProcedureKindFromNote(payload.note);
   // The QR desktop form can log completed work, never close a scheduled job via PIN.
-  const workDate = access.accessMode === 'scan_pin' ? asText(body.workDate) : '';
+  const workDate = access.accessMode === 'scan_pin' || access.accessMode === 'website_account' ? asText(body.workDate) : '';
   if (workDate) {
     const date = new Date(workDate + 'T00:00:00Z');
     const today = new Date(Date.now() + 2 * 3600_000).toISOString().slice(0, 10);
@@ -424,7 +431,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     const saved = await saveScanAssetEvent({
       publicAssetCode,
       assetId: access.asset.id,
-      actorType: access.accessMode,
+      actorType: access.accessMode === 'website_account' ? 'owner_session' : access.accessMode,
       operatorName: payload.operatorName,
       ownerUserId: access.ownerUserId,
       hours: payload.hours,
@@ -598,9 +605,12 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
     return NextResponse.json({
       ok: true,
+      ...(rights ? { asset: { id: saved.asset.id, hours: saved.asset.hours, title: saved.asset.title,
+        userId: saved.asset.userId, usageMode: saved.asset.usageMode, publicAssetCode, photos: [],
+        canUpdateFuel: saved.asset.canUpdateFuel, maintenanceIdentity: saved.asset.maintenanceIdentity } } : {
       asset: saved.asset,
       event: recentEvents[0] ?? saved.event,
-      recentEvents,
+      recentEvents }),
       scheduledMaintenanceCompletion,
     });
   } catch (error) {

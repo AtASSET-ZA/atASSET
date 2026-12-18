@@ -16,6 +16,8 @@ export const dynamic = "force-dynamic";
 
 export default async function AuthPage({ searchParams }: { searchParams?: { invite?: string; switchAccount?: string; returnTo?: string; accountAccess?: string; reauth?: string } }) {
   const session = await getAnyServerSession();
+  const assetScan = typeof searchParams?.returnTo === 'string' && /^\/scan\/[A-Za-z0-9_-]{1,128}$/.test(searchParams.returnTo)
+    ? searchParams.returnTo : undefined;
   const tankScan = typeof searchParams?.returnTo === 'string' && /^\/fuel-scan\/FUEL-[A-Z0-9-]{1,100}$/.test(searchParams.returnTo)
     ? searchParams.returnTo : undefined;
 
@@ -59,6 +61,7 @@ export default async function AuthPage({ searchParams }: { searchParams?: { invi
 
     if (access.isActive) {
       const returnTo = sharedEnquiryReturnTo(searchParams?.returnTo);
+      if (assetScan) redirect(assetScan + '?resume=1');
       if (tankScan) redirect(tankScan);
       if (returnTo) redirect(returnTo);
       const profile = await getAccountProfile({ id: session.user.id, name: session.user.name, email: session.user.email });
@@ -75,5 +78,5 @@ export default async function AuthPage({ searchParams }: { searchParams?: { invi
   }
 
   const returnTo = sharedEnquiryReturnTo(searchParams?.returnTo);
-  return <AuthClient tankScan={tankScan} sender={await signupIntroducer(searchParams?.invite, returnTo)} businessSignup={Boolean(returnTo) && searchParams?.accountAccess !== 'desktop'} returnTo={returnTo}/>;
+  return <AuthClient tankScan={tankScan} assetScan={assetScan} sender={await signupIntroducer(searchParams?.invite, returnTo)} businessSignup={Boolean(returnTo) && searchParams?.accountAccess !== 'desktop'} returnTo={returnTo}/>;
 }

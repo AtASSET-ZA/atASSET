@@ -66,8 +66,8 @@ test("signup renders one focused panel at a time", async () => {
   assert.match(accountStep, /name="confirmPassword"/);
   assert.match(accountStep, /acceptTerms/);
   assert.match(source, /ariaLabel="What would you like to use atASSET for\?"/);
-  assert.match(source, /ariaLabel="Which best describes your work\?"/);
-  assert.match(source, /ariaLabel="Who introduced you to atASSET\?"/);
+  assert.match(source, /ariaLabel=\{industryLabel\}/);
+  assert.match(source, /ariaLabel="How did you hear about atASSET\?"/);
   assert.match(source, /ariaLabel="Province"/);
 });
 
@@ -84,7 +84,7 @@ test("the submit guard advances early steps without creating an account", async 
   );
   assert.match(source, /signupStep === 1[\s\S]*?<Link href="\/" className=\{styles\.secondaryButton\}>\s*Cancel/);
   assert.match(source, /signupStep - 1/);
-  assert.match(source, /signupStep < 3\s*\? "Next"\s*: "Create account"/);
+  assert.match(source, /signupStep < 3\s*\? "Next"\s*: "Create my account"/);
   assert.match(source, /signupPanelRef\.current\?\.focus\(\{ preventScroll: true \}\)/);
   assert.match(source, /signupFlowRef\.current\?\.scrollIntoView/);
   assert.match(source, /setSignupForm\(initialSignupState\);\s*setSignupStep\(1\);/);

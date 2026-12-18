@@ -48,6 +48,10 @@ test('Invoice downloads require a real session and enforce owner access before r
 test('Signup uses the server quote and rejects a changed price before creating the account',async()=>{
  let calls=0,context;const trustedQuote={plan:{amountCents:50000}};
  const route=load('app/api/auth/[...all]/route.ts',{
+    '../../../../lib/account-type-options':load('lib/account-type-options.ts',{
+      './business-service-options':load('lib/business-service-options.ts',{}),
+      './retired-workspaces':{}, './middleman-account':{},
+    }),
   '../../../../lib/middleman-account':load('lib/middleman-account.ts',{}),
     '../../../../lib/retired-workspaces':load('lib/retired-workspaces.ts',{}),
   '../../../../lib/billing':{BillingError,validateSignupBilling:async input=>{if(!input.billingAccepted)throw new BillingError('Accept current price');return trustedQuote;}},
@@ -56,6 +60,9 @@ test('Signup uses the server quote and rejects a changed price before creating t
   '../../../../lib/signup-workspace-context':{withSignupWorkspaceInput:async(input,fn)=>{context=input;return fn();}},
  });
  const req=input=>new Request('https://aim4price.com/api/auth/sign-up/email',{method:'POST',body:JSON.stringify(input)});
+ for (const accountSubtype of [undefined,'','insurance-services']) {
+   assert.equal((await route.POST(req({accountType:'owner',accountSubtype,signupPlan:'paid',billingAccepted:true}))).status,400);
+ }
  assert.equal((await route.POST(req({billingAccepted:false}))).status,400);assert.equal(calls,0);
  assert.equal((await route.POST(req({billingAccepted:true,billingSignup:{plan:{amountCents:1}}}))).status,200);
  assert.deepEqual(context.billingSignup,trustedQuote);assert.equal(calls,1);
@@ -64,9 +71,9 @@ test('Signup wizard permits early steps and requires invoice consent only at the
  const source=readFileSync(new URL('../app/auth/auth-client.tsx',import.meta.url),'utf8');
  const start=source.indexOf('  const validateSignupStep ='),end=source.indexOf('  const selectedBillingPlan =',start);
  const code=ts.transpileModule(source.slice(start,end),{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
- const form={name:'Example',phone:'0821234567',email:'example@example.test',introducedByName:'',introducedByOption:'direct',province:'Western Cape',townCity:'George',password:'long-password',confirmPassword:'long-password',acceptTerms:true};
+ const form={accountType:'owner',accountSubtype:'farmer',name:'Example',phone:'0821234567',email:'example@example.test',introducedByName:'',introducedByOption:'direct',province:'Western Cape',townCity:'George',password:'long-password',confirmPassword:'long-password',acceptTerms:true};
  const billing={accepted:false,address:''};const notices=[];
- const validate=Function('accountAccess','billingPricingError','selectedBillingPlan','billing','signupForm','setNotice','returnToSignupStep',"const signupPlan='paid',planOffer=selectedBillingPlan;"+code+';return validateSignupStep;')('desktop','',{amountCents:50000},billing,form,n=>notices.push(n),()=>{});
+ const validate=Function('accountAccess','billingPricingError','selectedBillingPlan','billing','signupForm','setNotice','returnToSignupStep',"const signupPlan='paid',planOffer=selectedBillingPlan,isEmailLogin=email=>email.includes('@');"+code+';return validateSignupStep;')('desktop','',{amountCents:50000},billing,form,n=>notices.push(n),()=>{});
  assert.equal(validate(1),true);assert.equal(validate(2),true);assert.equal(validate(3),false);
  billing.accepted=true;billing.address='George';assert.equal(validate(3),true);
  assert.equal(notices[0].title,'Invoice details required');

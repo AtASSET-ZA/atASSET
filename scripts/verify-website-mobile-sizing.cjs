@@ -612,7 +612,7 @@ fs.mkdirSync(output, { recursive: true });
     const tankMetrics = () => page.$eval('#tank-probe [data-website-overlay]',overlay=>{
       const panel=overlay.firstElementChild;
       const scale=Number(document.querySelector('[data-website-canvas]').dataset.websiteScale);
-      const grid=panel.querySelector('.tankActions');
+      const grid=panel.querySelector('.maintenanceChoiceGrid');
       const cards=Array.from(grid.children);
       const logicalWidth = el => Math.round(el.getBoundingClientRect().width/scale);
       return {width:logicalWidth(panel),height:Math.round(panel.getBoundingClientRect().height/scale),

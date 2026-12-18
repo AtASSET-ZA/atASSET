@@ -54,14 +54,14 @@ type AuthNotice = {
 } | null;
 
 const SIGNUP_STEPS = [
-  { step: 1, id: "signup-step-workspace", title: "Create your account", text: "Choose the workspace that suits you." },
-  { step: 2, id: "signup-step-details", title: "Add your details", text: "Tell us how to reach you and where you’re based." },
+  { step: 1, id: "signup-step-workspace", title: "Create your account", text: "Let's personalise your workspace." },
+  { step: 2, id: "signup-step-details", title: "Your details", text: "Tell us how to reach you and where you’re based." },
   { step: 3, id: "signup-step-account", title: "Secure your account", text: "Add your login details to finish signing up." },
 ] as const;
 
 type SignupFormState = {
-  accountType: PublicSignupAccountType;
-  accountSubtype: SignupAccountSubtype;
+  accountType: PublicSignupAccountType | "";
+  accountSubtype: SignupAccountSubtype | "";
   introducedByOption: SignupIntroducedByOption;
   introducedByName: string;
   province: SignupProvince;
@@ -112,7 +112,7 @@ function CustomSelect<T extends string>({
   invalid,
 }: {
   name: string;
-  value: T;
+  value: T | "";
   options: Array<SelectOption<T>>;
   onChange: (value: T) => void;
   placeholder?: string;
@@ -344,15 +344,9 @@ function CustomSelect<T extends string>({
   );
 }
 
-function getDefaultSubtype(
-  accountType: PublicSignupAccountType,
-): SignupAccountSubtype {
-  return SIGNUP_ACCOUNT_SUBTYPE_OPTIONS[accountType][0].value;
-}
-
 const signupDefaults: SignupFormState = {
-  accountType: "owner",
-  accountSubtype: "farmer",
+  accountType: "",
+  accountSubtype: "",
   introducedByOption: "",
   introducedByName: "",
   province: "",
@@ -390,7 +384,8 @@ function getModeFromHash(hash: string): Mode {
 function getSignupAccountTypeFromSearch(
   search: string,
 ): PublicSignupAccountType | null {
-  const type = new URLSearchParams(search).get("accountType");
+  const params = new URLSearchParams(search);
+  const type = params.get("accountType") || (params.get("invite") ? "owner" : null);
   if (type === "business" || type === "dealer") return "business";
   return type === "owner" ? "owner" : null;
 }
@@ -561,7 +556,7 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
       ...initialSignupState,
       ...(businessSignup ? {
         accountType: 'business' as const,
-        accountSubtype: SIGNUP_ACCOUNT_SUBTYPE_OPTIONS.business.find(option => option.value === initialBusinessType)?.value ?? getDefaultSubtype('business'),
+        accountSubtype: SIGNUP_ACCOUNT_SUBTYPE_OPTIONS.business.find(option => option.value === initialBusinessType)?.value ?? '',
         email: initialEmail || '',
         directoryParticipation: true,
       } : {}),
@@ -606,7 +601,7 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
       setSignupForm((current) => ({
         ...current,
         accountType: requestedAccountType,
-        accountSubtype: getDefaultSubtype(requestedAccountType),
+        accountSubtype: current.accountType === requestedAccountType ? current.accountSubtype : '',
       }));
     }
 
@@ -638,7 +633,7 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
       return {
         title: createdBusinessEmail ? "Check your email" : currentStep.title,
         text: createdBusinessEmail ? "" : currentStep.text,
-        action: "Create account",
+        action: "Create my account",
       };
     }
 
@@ -716,6 +711,10 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
     const townCity = signupForm.townCity.trim();
 
     if (step === 1) {
+      if (!signupForm.accountType || !signupForm.accountSubtype) {
+        setNotice({tone:'error', title:'Choose your workspace', text: !signupForm.accountType ? 'Select your account type.' : 'Select your industry.'});
+        return false;
+      }
       if (!signupPlan || (signupPlan === 'paid' && !planOffer)) {
         setNotice({tone:'error',title:'Choose how to start',text:'Select a free or paid plan to continue.'});
         return false;
@@ -739,8 +738,8 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
       if (!signupForm.introducedByOption) {
         setNotice({
           tone: "error",
-          title: "Introduced by required",
-          text: "Select who introduced you to atASSET before continuing.",
+          title: "How did you hear about us?",
+          text: "Choose how you heard about atASSET.",
         });
         return false;
       }
@@ -748,7 +747,7 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
       if (signupForm.introducedByOption === "other" && !introducedByName) {
         setNotice({
           tone: "error",
-          title: "Introduced by name required",
+          title: "Referral details required",
           text: "Enter the name or source that introduced you to atASSET.",
         });
         return false;
@@ -784,6 +783,11 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
       return false;
     }
 
+    if (!isEmailLogin(email)) {
+      setNotice({tone:'error', title:'Check your email address', text:'Enter a valid email address.'});
+      return false;
+    }
+
     if (signupForm.password.length < 8) {
       setNotice({
         tone: "error",
@@ -816,6 +820,22 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
 
   const selectedBillingPlan = accountAccess === 'desktop' ? planOffer : undefined;
   useEffect(()=>{setBilling(current=>({...current,accepted:false}));},[selectedBillingPlan?.key,selectedBillingPlan?.accountType,selectedBillingPlan?.version]);
+
+  const industryLabel = signupForm.accountType === 'business'
+    ? 'What does your business specialise in?' : 'Which best describes you?';
+  const detailsReady = Boolean(
+    (signupForm.accountType !== 'business' || signupForm.businessName.trim()) &&
+    signupForm.name.trim() && signupForm.phone.trim() && signupForm.province && signupForm.townCity.trim() &&
+    signupForm.introducedByOption && (signupForm.introducedByOption !== 'other' || signupForm.introducedByName.trim())
+  );
+  const passwordsDiffer = signupForm.password !== signupForm.confirmPassword;
+  const emailValid = isEmailLogin(signupForm.email);
+  const accountReady = emailValid && signupForm.password.length >= 8 && !passwordsDiffer &&
+    signupForm.acceptTerms && (signupPlan !== 'paid' ||
+      (selectedBillingPlan && !billingPricingError && billing.address.trim() && billing.accepted));
+  const stepReady = signupStep === 1
+    ? signupForm.accountSubtype && (signupPlan === 'free' || (signupPlan === 'paid' && planOffer))
+    : signupStep === 2 ? detailsReady : accountReady;
 
   const handleSignupSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -886,6 +906,8 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
       const redirectUrl = extractRedirectUrl(payload);
 
       setBilling({name:"",email:"",address:"",accepted:false});
+      setSignupPlan(null);
+      setPlanKey('');
       setSignupForm(initialSignupState);
       setSignupStep(1);
       setNotice({
@@ -1117,7 +1139,10 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
               <form
                 className={`${styles.form} ${styles.signupForm}`}
                 onSubmit={handleSignupSubmit}
+                onInput={() => { if (showErrors) setNotice(null); }}
                 data-errors={showErrors || undefined}
+                data-guide={isSubmitting || notice?.tone === "success" ? undefined : stepReady ? 'submit' : signupStep !== 1 || showErrors ? undefined
+                  : !signupForm.accountType ? 'type' : !signupForm.accountSubtype ? 'industry' : !signupPlan ? 'plan' : undefined}
                 noValidate
               >
                 <div className={styles.signupFlow}>
@@ -1149,48 +1174,55 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
                         <div className={`${styles.signupFieldGrid} ${styles.workspaceGrid}`}>
                           <div className={styles.field}>
                             <span className={styles.label}>Account type</span>
-                            <CustomSelect
+                            <CustomSelect<PublicSignupAccountType>
                               name="accountType"
+                              placeholder="Select your account type"
+                              invalid={showErrors && !signupForm.accountType}
                               ariaLabel="What would you like to use atASSET for?"
                               value={signupForm.accountType}
                               options={PUBLIC_SIGNUP_OPTIONS}
                               onChange={(accountType) => {
+                                if (accountType === signupForm.accountType) return;
+                                setNotice(null);
                                 setSignupPlan(null);setPlanKey('');
                                 setSignupForm((current) => ({
                                   ...current,
                                   accountType,
-                                  accountSubtype: getDefaultSubtype(accountType),
+                                  accountSubtype: '',
                                   directoryParticipation:
                                     accountType === "business" && !getSafeReturnTo()?.startsWith("/parts/join?"),
                                 }));
                               }}
                             />
+                            {signupForm.accountType && <small>{signupForm.accountType === 'owner'
+                              ? 'I own or manage assets.' : 'I provide products or services to asset owners.'}</small>}
                           </div>
 
+                          {signupForm.accountType && <>
                           <div className={styles.field}>
-                            <span className={styles.label}>
-                              Your business or work
-                            </span>
-                            <CustomSelect
+                            <span className={styles.label}>{industryLabel}</span>
+                            <CustomSelect<SignupAccountSubtype>
                               name="accountSubtype"
-                              ariaLabel="Which best describes your work?"
+                              placeholder="Select your industry"
+                              invalid={showErrors && !signupForm.accountSubtype}
+                              ariaLabel={industryLabel}
                               value={signupForm.accountSubtype}
                               options={SIGNUP_ACCOUNT_SUBTYPE_OPTIONS[signupForm.accountType]}
-                              onChange={(nextAccountSubtype) =>
-                                setSignupForm((current) => ({
-                                  ...current,
-                                  accountSubtype: nextAccountSubtype,
-                                }))
-                              }
+                              onChange={(nextAccountSubtype) => {
+                                setNotice(null);
+                                setSignupForm(current => ({...current, accountSubtype: nextAccountSubtype}));
+                              }}
                             />
+                            <small>Your workspace will be personalised based on your selection. You can customise it at any time.</small>
                           </div>
 
+                          {signupForm.accountSubtype && <>
                           <fieldset className={styles.planChoice}>
-                            <legend className={styles.label}>How would you like to start?</legend>
+                            <legend className={styles.label}>Choose your starting plan</legend>
                             <div className={styles.planChoices}>
                               {(['free','paid'] as const).map(choice => <label key={choice} className={styles.checkboxRow}>
-                                <input type="radio" name="signupPlan" required checked={signupPlan===choice} disabled={choice==='paid'&&!planOffer} onChange={()=>setSignupPlan(choice)} />
-                                <span>{choice==='free' ? signupForm.accountType==='owner' ? terms.trial_days+'-day free trial' : 'Free · '+terms.monthly_credits+' credits per month' : planOffer ? 'Choose a paid plan' : 'Paid plan unavailable'}</span>
+                                <input type="radio" name="signupPlan" required checked={signupPlan===choice} disabled={choice==='paid'&&!planOffer} onChange={()=>{setNotice(null);setSignupPlan(choice);}} />
+                                <span>{choice==='free' ? signupForm.accountType==='owner' ? 'Start a '+terms.trial_days+'-day free trial' : 'Free · '+terms.monthly_credits+' credits per month' : planOffer ? 'Start with a paid plan' : 'Paid plan unavailable'}</span>
                               </label>)}
                             </div>
                             {billingPricingError && <p className={styles.pricingMessage} role="status">{billingPricingError}</p>}
@@ -1238,6 +1270,8 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
                               <span>Show my business in the partner directory. You can change this later.</span>
                             </label>
                           ) : null}
+                          </>}
+                          </>}
                         </div>
                       </section>
                     ) : null}
@@ -1257,7 +1291,7 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
                               type="text"
                               name="name" required
                               autoComplete="name"
-                              placeholder="Kuyler Geldenhuys"
+                              placeholder="Enter your full name"
                               className={styles.input}
                               value={signupForm.name}
                               onChange={(event) =>
@@ -1290,16 +1324,17 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
 
                           <div className={styles.field}>
                             <span className={styles.label}>
-                              Who introduced you to atASSET?
+                              How did you hear about atASSET?
                             </span>
                             <CustomSelect
                               name="introducedByOption"
                               invalid={showErrors && !signupForm.introducedByOption}
-                              ariaLabel="Who introduced you to atASSET?"
+                              ariaLabel="How did you hear about atASSET?"
                               value={signupForm.introducedByOption}
                               options={introducedByOptions(sender)}
                               placeholder="Choose one"
                               onChange={(value) => {
+                                setNotice(null);
                                 setSignupForm((current) => ({
                                   ...current,
                                   introducedByOption: value,
@@ -1310,28 +1345,10 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
                             />
                           </div>
 
-                          <div className={styles.field}>
-                            <span className={styles.label}>Province</span>
-                            <CustomSelect
-                              name="province"
-                              invalid={showErrors && !signupForm.province}
-                              ariaLabel="Province"
-                              value={signupForm.province}
-                              options={PROVINCE_OPTIONS}
-                              placeholder="Choose province"
-                              onChange={(province) => {
-                                setSignupForm((current) => ({
-                                  ...current,
-                                  province,
-                                }));
-                              }}
-                            />
-                          </div>
-
                           {signupForm.introducedByOption === "other" ? (
                             <label className={`${styles.field} ${styles.signupFieldWide}`}>
                               <span className={styles.label}>
-                                Introduced by name/source
+                                Who referred you?
                               </span>
                               <input
                                 type="text"
@@ -1351,8 +1368,27 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
                             </label>
                           ) : null}
 
+                          <div className={styles.field}>
+                            <span className={styles.label}>Province</span>
+                            <CustomSelect
+                              name="province"
+                              invalid={showErrors && !signupForm.province}
+                              ariaLabel="Province"
+                              value={signupForm.province}
+                              options={PROVINCE_OPTIONS}
+                              placeholder="Choose province"
+                              onChange={(province) => {
+                                setNotice(null);
+                                setSignupForm((current) => ({
+                                  ...current,
+                                  province,
+                                }));
+                              }}
+                            />
+                          </div>
+
                           <label className={`${styles.field} ${styles.signupFieldWide}`}>
-                            <span className={styles.label}>Town / city</span>
+                            <span className={styles.label}>Town or city</span>
                             <input
                               type="text"
                               name="townCity" required
@@ -1395,6 +1431,7 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
                             <input
                               type="email"
                               name="email" required
+                              aria-invalid={showErrors && !emailValid}
                               autoComplete="email"
                               inputMode="email"
                               placeholder="name@example.com"
@@ -1421,6 +1458,7 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
                               <input
                                 type={showSignupPassword ? "text" : "password"}
                                 name="password" required
+                                aria-invalid={showErrors && passwordsDiffer}
                                 autoComplete="new-password"
                                 minLength={8}
                                 placeholder="Create a secure password"
@@ -1454,7 +1492,7 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
                             <input
                               type={showSignupPassword ? "text" : "password"}
                               name="confirmPassword" required
-                              aria-invalid={showErrors && signupForm.password !== signupForm.confirmPassword}
+                              aria-invalid={showErrors && passwordsDiffer}
                               autoComplete="new-password"
                               minLength={8}
                               placeholder="Repeat your password"
@@ -1502,7 +1540,7 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
                       ? "Creating account..."
                       : signupStep < 3
                         ? "Next"
-                        : "Create account"}
+                        : "Create my account"}
                   </button>
                   {signupStep === 1 ? (
                     <Link href="/" className={styles.secondaryButton}>

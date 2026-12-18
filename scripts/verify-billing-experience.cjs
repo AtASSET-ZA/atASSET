@@ -480,16 +480,25 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
      await page.keyboard.press('Escape');
      await page.waitForFunction(()=>document.activeElement?.id==='accountType-dropdown-button' && getComputedStyle(document.querySelector('h1').parentElement).filter==='none');
      assert.doesNotMatch(await page.$eval('main', e=>e.textContent), /Create enquiry account/);
-     await page.click('button[aria-label^="Which best describes your work?"]');await page.waitForSelector('[role="option"]');
+     assert.equal(await page.$eval('form', form=>form.dataset.guide), 'industry');
+     assert.equal(await page.$eval('#accountSubtype-dropdown-button', button=>getComputedStyle(button,'::after').animationIterationCount), '2');
+     await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'reduce'}]);
+     assert.equal(await page.$eval('#accountSubtype-dropdown-button', button=>getComputedStyle(button,'::after').animationName), 'none');
+     await page.emulateMediaFeatures([]);
+     await page.click('#accountSubtype-dropdown-button');await page.waitForSelector('[role="option"]');
      const options=await page.$$eval('[role="option"]',els=>els.map(e=>e.textContent));
      assert.ok(await page.$$eval('[role="option"]', rows => rows.every(row => {
        const style = getComputedStyle(row);
        return parseFloat(style.getPropertyValue('--action-hover-outline-offset')) <= -2
          && style.getPropertyValue('--action-hover-shadow').trim().startsWith('inset');
      })), 'Dropdown hover stays inside each option at scroll boundaries');
-     assert.equal(options.includes('Other business'),mode==='signup-business',mode+' shows the applicable business categories');
-     await page.keyboard.press('Escape');
+     assert.equal(options.includes('Other Business'),mode==='signup-business',mode+' shows the applicable business categories');
+     assert.ok(options.includes(mode==='signup-business'?'Finance & Banking':'Fleet Owner & Transport Operator'));
+     assert.equal(await page.$('[role="option"][aria-selected="true"]'),null);
+     await page.click('[role="option"]');
+     await page.waitForSelector('form[data-guide="plan"]');
      await page.click('input[name="signupPlan"]');
+     await page.waitForSelector('form[data-guide="submit"]');
      await clickText('Next');await page.waitForSelector('input[name="name"]');await settledStep('signup-step-details');
      assert.ok(await page.$('#signup-step-details'),'Every account uses the same second step');
      await page.screenshot({path:path.join(evidence,mode+'-step2-'+width+'.png'),fullPage:true});

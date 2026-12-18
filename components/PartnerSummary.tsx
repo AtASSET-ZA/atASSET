@@ -1,6 +1,7 @@
 'use client';
 
 import {createContext,useContext,useEffect,useRef,useState,useImperativeHandle,type Ref} from 'react';
+import type {typeTable} from '../lib/asset-type-values';
 import type {StatusGroup,StatusTotal} from '../lib/status-summary';
 import type {ReportRow} from '../lib/register-audience-report';
 import styles from './StatusSummary.module.css';
@@ -58,7 +59,8 @@ function assetTitle(row:ReportRow) {
   return title.replace(/^Year Unknown\s+/i,'') || title;
 }
 
-export default function PartnerSummary({groups,totals,targets,busy,initialView,onJump,showAllRef,variant}:{
+export default function PartnerSummary({groups,totals,breakdown,targets,busy,initialView,onJump,showAllRef,variant}:{
+  breakdown?:ReturnType<typeof typeTable> & {sale:string;assessed:string};
   showAllRef?:Ref<()=>void>;variant?:string;
   groups:StatusGroup[];totals:StatusTotal[];targets?:Map<ReportRow,SummaryDestination>;
   busy?:boolean;initialView?:SummaryView;onJump?:(destination:SummaryDestination,view:SummaryView)=>void;
@@ -86,6 +88,15 @@ export default function PartnerSummary({groups,totals,targets,busy,initialView,o
       onClick={()=>open(label)}>{rows.length} <span aria-hidden="true">›</span></button>
       : <span className={styles.zero}>0</span>;
   }
+  function valueRow(row:ReturnType<typeof typeTable>['total']) {
+    const group=groups.find(item=>item.label===row.label)!;
+    return <tr key={row.label}>
+      <th scope="row">{row.label}</th><td>{count(group)}</td>
+      {[row.current,row.replacement].map(({text,coverage},index)=>
+        <td key={index}>{text}{coverage && <small>{coverage}</small>}</td>)}
+      <td>{row.share}</td>
+    </tr>;
+  }
   return <div className={styles.summary}>
     {selected ? <>
       <div className={styles.list}>
@@ -109,6 +120,18 @@ export default function PartnerSummary({groups,totals,targets,busy,initialView,o
           </button>;
         })}
         {!matches.length && <p role="status">No matching assets.</p>}
+      </div>
+    </> : breakdown ? <>
+      <div className={styles.scroller+' '+styles.typeTable} tabIndex={0} role="region" aria-label="Values by asset type">
+        <table>
+          <thead><tr>{['Asset type','Assets','Current value','Replacement value','% of register value'].map(label=>
+            <th key={label} scope="col">{label}</th>)}</tr></thead>
+          <tbody>{breakdown.rows.map(valueRow)}</tbody>
+          <tfoot>{valueRow(breakdown.total)}</tfoot>
+        </table>
+      </div>
+      <div className={styles.salePrice}><strong>Realistic selling price</strong>
+        <span className={styles.note}>{breakdown.assessed}</span><strong>{breakdown.sale}</strong>
       </div>
     </> : <div className={styles.panels} data-variant={variant}>
       {sections.map(heading=><div className={styles.scroller} key={heading}>

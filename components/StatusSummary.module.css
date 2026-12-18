@@ -115,3 +115,25 @@
     min-width:0; padding-inline:.7rem; font-size:.88rem; gap:.35rem;
   }
 }
+
+.typeTable { scroll-padding-block:3rem 3.5rem; max-height:clamp(11rem, calc(var(--website-design-vh, 1dvh) * 44), 24rem); }
+.typeTable table { height:auto; border-collapse:separate; border-spacing:0; }
+.typeTable :is(th,td) { white-space:nowrap; padding:.4rem .85rem; }
+.typeTable :is(th,td):not(:first-child) { text-align:right; }
+.typeTable :is(th,td):nth-child(2) { text-align:center; }
+.typeTable :is(thead,tfoot) { position:sticky; z-index:1; background:var(--app-surface-soft,#e9f5ef); }
+.typeTable thead { top:0; }
+.typeTable tfoot { bottom:0; }
+.typeTable :is(tbody,tfoot) :is(td,th) { border-top:1px solid var(--app-line,#dce6e0); }
+.typeTable small { display:block; font-size:.76rem; color:var(--app-muted,#49645c); font-weight:550; }
+.salePrice { display:flex; align-items:center; flex-wrap:wrap; gap:.4rem 1rem; padding:1.1rem .85rem 0; }
+.salePrice strong:last-child { margin-left:auto; font-size:1.15rem; white-space:nowrap; }
+.frame.frame > footer > .vatSwitch { margin-right:auto; padding-inline:0; background:transparent; color:inherit; font:inherit; font-weight:700; border:0; cursor:pointer; }
+.vatSwitch span { background:var(--app-muted,#647771); width:2.45rem; border-radius:1rem; padding:.15rem; box-sizing:border-box; }
+.vatSwitch span::before { display:block; content:''; width:1.05rem; height:1.05rem; background:white; border-radius:50%; }
+.vatSwitch[aria-checked=true] span { background:#126749; }
+.vatSwitch[aria-checked=true] span::before { margin-left:auto; }
+@container (max-width:48rem) {
+  .typeTable th:first-child { position:sticky; left:0; background:var(--app-surface,#fff); }
+  .typeTable :is(thead,tfoot) th:first-child { background:var(--app-surface-soft,#e9f5ef); }
+}

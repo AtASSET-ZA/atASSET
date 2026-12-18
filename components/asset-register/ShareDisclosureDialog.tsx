@@ -6,9 +6,9 @@ import flow from './ShareFlowLayout.module.css';
 import styles from './ShareDisclosureDialog.module.css';
 
 /** One disclosure surface for invitations and direct external sharing. */
-export default function ShareDisclosureDialog({ title, titleId, descriptionId, closeLabel, onClose, children, className, subheader, shareLayout = false }: {
+export default function ShareDisclosureDialog({ title, titleId, descriptionId, closeLabel, onClose, children, className, subheader, headerAction, shareLayout = false }: {
   title: string; titleId: string; descriptionId?: string; closeLabel: string;
-  onClose: () => void; children: ReactNode; className?: string; subheader?: ReactNode; shareLayout?: boolean;
+  onClose: () => void; children: ReactNode; className?: string; subheader?: ReactNode; headerAction?: ReactNode; shareLayout?: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement | null>(null);
   const [mounted, setMounted] = useState(false);
@@ -30,6 +30,7 @@ export default function ShareDisclosureDialog({ title, titleId, descriptionId, c
   >
     <header className={`${styles.header} ${shareLayout ? flow.heading : ''}`}>
       {subheader ? <div><h2 id={titleId}>{title}</h2>{subheader}</div> : <h2 id={titleId}>{title}</h2>}
+      {headerAction}
       <ShareModalCloseButton aria-label={closeLabel} onClick={() => dialog.current?.close()} />
     </header>
     {children}

@@ -1498,7 +1498,7 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
                         : "Create my account"}
                   </button>
                   {signupStep === 1 ? (
-                    <Link href={exitHref} className={styles.secondaryButton}>
+                    <Link href="/" className={styles.secondaryButton}>
                       Cancel
                     </Link>
                   ) : (

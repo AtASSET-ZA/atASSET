@@ -8,6 +8,8 @@ function isDark() { return document.documentElement.dataset.background === 'dark
 function subscribe(onChange: () => void) {
   function storage(event: StorageEvent) {
     if (event.key !== BACKGROUND_PREFERENCE_KEY && event.key !== null) return;
+    if (event.newValue === 'light' || event.newValue === 'dark') delete document.documentElement.dataset.backgroundDefault;
+    else document.documentElement.dataset.backgroundDefault = 'true';
     document.documentElement.dataset.background = event.newValue === 'dark' ? 'dark' : 'light';
     onChange();
   }
@@ -23,6 +25,7 @@ export default function BackgroundToggle({ className, iconClassName, styledToolt
   const dark = useSyncExternalStore(subscribe, isDark, () => false);
   function toggle() {
     const next = isDark() ? 'light' : 'dark';
+    delete document.documentElement.dataset.backgroundDefault;
     document.documentElement.dataset.background = next;
     try { localStorage.setItem(BACKGROUND_PREFERENCE_KEY, next); } catch { /* The toggle still works without storage. */ }
     window.dispatchEvent(new Event(CHANGE_EVENT));

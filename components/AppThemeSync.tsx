@@ -1,6 +1,7 @@
 'use client';
 
 import { useLayoutEffect } from 'react';
+import { defaultBackground } from '../lib/background-preference';
 import { usePathname } from 'next/navigation';
 import { APP_THEME_EVENT, APP_THEME_KEY_PREFIX, appThemeRoot, applyAppTheme, clearAppThemeMemory } from '../lib/app-theme';
 
@@ -8,6 +9,8 @@ import { APP_THEME_EVENT, APP_THEME_KEY_PREFIX, appThemeRoot, applyAppTheme, cle
 export default function AppThemeSync() {
   const pathname = usePathname();
   useLayoutEffect(() => {
+    const html = document.documentElement;
+    if (html.dataset.backgroundDefault) html.dataset.background = defaultBackground(pathname || '/');
     const root = appThemeRoot(pathname || '/');
     applyAppTheme(root);
     const metas = Array.from(document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]'));

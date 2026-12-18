@@ -3,17 +3,35 @@ import type { CostBudgetProgress } from './cost-budgets';
 export type TrackedBudget = Pick<CostBudgetProgress, 'groupAssetIds' | 'members' | 'id' | 'assetId' | 'assetTitle' | 'period' | 'periodLabel' | 'periodKey' | 'revision' | 'periodEnd' | 'amount' | 'spent' | 'remaining' | 'overBy' | 'percentUsed' | 'warningPercent' | 'includeVat' | 'includeFuelSlipCosts' | 'status' | 'categories' | 'registerId' | 'expected' | 'includeRecurringCosts' | 'recurringCosts'>;
 export type BudgetFilters = { asset: string; period: string; status: string };
 export const EMPTY_BUDGET_FILTERS: BudgetFilters = { asset: 'all', period: 'all', status: 'all' };
-export function budgetStatusLabel(budget: TrackedBudget): string {
-  if (budget.spent >= budget.amount) return budget.overBy > 0 ? 'Over budget' : 'Budget reached';
-  return budget.status === 'warning' ? 'Approaching limit' : 'Within budget';
+// A forecast changes what is safe to spend, never the recorded ledger total.
+export function budgetPosition(budget: TrackedBudget, included = budget.includeRecurringCosts !== false) {
+  const reserved = included ? budget.expected ?? 0 : 0;
+  const available = availableBudget(budget, included);
+  const active = included ? (budget.recurringCosts ?? []).filter(cost => !cost.paused && cost.count > 0) : [];
+  const overdue = active.reduce((total, cost) => total + (cost.overdueCount ?? 0), 0);
+  const incomplete = active.some(cost => cost.allocationNeeded);
+  const reached = available <= 0;
+  const near = Math.round(available * 100) <= Math.floor(Math.round(budget.amount * 100) * (100 - budget.warningPercent) / 100);
+  const status = reached ? 'over_budget' : near || incomplete || overdue ? 'warning' : 'on_track';
+  const label = available < 0 ? (reserved ? 'Projected shortfall' : 'Over budget')
+    : reached ? (reserved ? 'Fully committed' : 'Budget reached')
+    : incomplete ? 'Allocation needed' : overdue ? 'Payment overdue'
+    : near ? 'Approaching limit' : 'Within budget';
+  return {reserved, available, overdue, incomplete, status, label};
 }
-export function filterTrackedBudgets(budgets: TrackedBudget[], query: string, filters: BudgetFilters) {
+
+export function budgetStatusLabel(budget: TrackedBudget, included?: boolean) {
+  return budgetPosition(budget, included).label;
+}
+export function filterTrackedBudgets(budgets: TrackedBudget[], query: string, filters: BudgetFilters, included?: boolean) {
   const term = query.trim().toLowerCase();
-  return budgets.filter(budget =>
-    (filters.asset === 'all' || budget.groupAssetIds?.includes(filters.asset) || (!budget.groupAssetIds?.length && (budget.assetId || 'overall') === filters.asset))
-    && (filters.period === 'all' || budget.period === filters.period)
-    && (filters.status === 'all' || (filters.status === 'attention' ? budget.status !== 'on_track' : budget.status === filters.status))
-    && [budget.assetTitle, ...(budget.members ?? []).map(member => member.title), budget.period, budget.periodLabel, budgetStatusLabel(budget)].join(' ').toLowerCase().includes(term));
+  return budgets.filter(budget => {
+    const {status, label} = budgetPosition(budget, included);
+    return (filters.asset === 'all' || budget.groupAssetIds?.includes(filters.asset) || (!budget.groupAssetIds?.length && (budget.assetId || 'overall') === filters.asset))
+      && (filters.period === 'all' || budget.period === filters.period)
+      && (filters.status === 'all' || (filters.status === 'attention' ? status !== 'on_track' : status === filters.status))
+      && [budget.assetTitle, ...(budget.members ?? []).map(member => member.title), budget.period, budget.periodLabel, label].join(' ').toLowerCase().includes(term);
+  });
 }
 
 export const formatBudgetMoney = (value: number) => `R ${value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace(/,/g, ' ').replace('.', ',')}`;

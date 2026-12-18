@@ -117,6 +117,10 @@ test('register and category budgets count incurred costs once and exclude pendin
     assert.equal(updated.spent, 1000);
 
     // Entry pages use the same scoping, net/gross amounts and dates as the group total.
+    const individual = (id, ids) => api.listBudgetCostEntries('owner',netInsurance.id,id,1,ids);
+    assert.equal(await individual(asset,[truck]),null);
+    assert.equal(await individual(truck,[truck]),null);
+    assert.deepEqual((await individual(asset,[asset])).entries.map(row=>row.amount),[950]);
     const entries = (ids, page = 1) => api.listBudgetCostEntries('owner', combined.id, asset, page, ids);
     assert.equal(await entries([asset]), null, 'must have access to every group member');
     assert.equal(await api.listBudgetCostEntries('other', combined.id, asset, 1, null), null);
@@ -180,4 +184,20 @@ test('paused and unallocated shared costs are visible without inflating availabl
   assert.equal(shared.allocationNeeded,true);
   assert.equal(shared.expected,0);
   assert.equal(shared.nextDue,'2026-11-30');
+});
+
+test('reserves carry across periods until recorded or skipped without resurrecting old or paused payments',()=>{
+ const {budgetRecurringCosts} = load('budget-expected',{});
+ const budget={assetId:'truck',periodStart:'2027-01-01',periodEnd:'2027-02-01'};
+ const item={status:'active',startDate:'2025-01-31',trackingFrom:'2026-11-01',frequency:'monthly',amount:2000,assets:[{assetId:'truck'}]};
+ const forecast=options=>budgetRecurringCosts(budget,[{...item,...options}],new Map(),'2027-01-03')[0];
+ assert.equal(forecast({}).expected,6000);
+ assert.equal(forecast({}).overdueCount,2);
+ assert.equal(forecast({}).nextDue,'2026-11-30');
+ assert.equal(forecast({endDate:'2026-11-30'}).expected,2000);
+ assert.equal(forecast({pauseWindows:[{start:'2026-11-03',end:'2026-12-31'}]}).expected,4000);
+ const cleared=forecast({paymentStates:{'2026-11-30':{state:'recorded'},'2026-12-31':{state:'skipped'}}});
+ assert.equal(cleared.expected,2000);
+ assert.equal(cleared.overdueCount,0);
+ assert.equal(cleared.nextDue,'2027-01-31');
 });

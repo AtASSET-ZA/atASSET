@@ -19,7 +19,7 @@ import downloadStyles from '../../components/ReportDownload.module.css';
 import WorkspaceViewSwitch from '../../components/WorkspaceViewSwitch';
 import BudgetCostDetails, { BudgetPaymentSettings, BudgetSummary, type BudgetSection } from './BudgetCostDetails';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { budgetAmountLabel, filterTrackedBudgets, EMPTY_BUDGET_FILTERS, type TrackedBudget } from '../../lib/budget-tracking';
+import { budgetPosition, budgetAmountLabel, filterTrackedBudgets, EMPTY_BUDGET_FILTERS, type TrackedBudget } from '../../lib/budget-tracking';
 import { downloadCanonicalReportFile, openCanonicalReportUrl } from '../../lib/report-open';
 import ledger from '../my-invoices/page.module.css';
 import styles from './page.module.css';
@@ -48,7 +48,7 @@ function Dialog({ title, onClose, children, report = false, subtitle }: { subtit
       if (e.target instanceof Element && e.target.closest('[role="dialog"]') !== e.currentTarget) return;
       if (e.key === 'Escape') { e.stopPropagation(); onClose(); }
       if (e.key === 'Tab') {
-        const controls = Array.from(ref.current?.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], summary, input:not(:disabled)') || [])
+        const controls = Array.from(ref.current?.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], summary, select:not(:disabled), input:not(:disabled)') || [])
           .filter(control => control.getClientRects().length);
         const first = controls[0], last = controls[controls.length - 1];
         if (e.shiftKey && (document.activeElement === first || document.activeElement === ref.current)) { e.preventDefault(); last?.focus(); }
@@ -120,7 +120,7 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
   useEffect(() => { setPage(1); }, [query, filters]);
   useEffect(() => { setPage(current => Math.min(current, pageCount)); }, [pageCount]);
   const hasExpandedCard = pagedBudgets.some(budget => budget.id === expandedId);
-  const attention = budgets.filter(b => b.status !== 'on_track').length;
+  const attention = filterTrackedBudgets(budgets, query, {...filters, status:'attention'}).length;
   const count = Object.values(filters).filter(v => v !== 'all').length;
   const payments = budgets.find(b => b.id === paymentsId);
   const selected = budgets.find(b => b.id === manageId);
@@ -147,14 +147,14 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
       </div>
     </div>
     {count || query ? <div className={styles.results}><span>{visible.length} matching budgets{filters.status === 'attention' ? ' · Alerts' : ''}</span>{query && <button onClick={() => setQuery('')}>Clear search</button>}</div> : null}
-    {loading ? <p role="status">Loading budgets…</p> : error ? <div role="alert"><p>{error}</p><button onClick={onRetry}>Try again</button></div> : !visible.length ? <div className={ledger.emptyState}>{budgets.length ? 'No budgets match these filters.' : 'No budgets yet. Add a budget to start tracking spending.'}</div> : null}
-    {ready ? pagedBudgets.map(budget => <LedgerDetailsCard expanded={expandedId === budget.id} onToggle={() => toggleBudget(budget.id, true)} id={`cost-budget-${budget.id}`} key={budget.id} className={`${ledger.invoiceRow} ${styles.card} ${focusStyles.card} ${hasExpandedCard && expandedId !== budget.id ? focusStyles.muted : ''}`} data-status={budget.status}>
+    {loading ? <p role="status">Loading budgets…</p> : error ? <div role="alert"><p>{error}</p><button onClick={onRetry}>Try again</button></div> : !visible.length ? <div className={ledger.emptyState}>{budgets.length ? filters.status === 'attention' ? 'No alerts for these budgets.' : 'No budgets match these filters.' : 'No budgets yet. Add a budget to start tracking spending.'}</div> : null}
+    {ready ? pagedBudgets.map(budget => <LedgerDetailsCard expanded={expandedId === budget.id} onToggle={() => toggleBudget(budget.id, true)} id={`cost-budget-${budget.id}`} key={budget.id} className={`${ledger.invoiceRow} ${styles.card} ${focusStyles.card} ${hasExpandedCard && expandedId !== budget.id ? focusStyles.muted : ''}`} data-status={budgetPosition(budget).status}>
       <div className={styles.cardHeading} data-folded={expandedId !== budget.id || undefined}>
         <div className={styles.identity}>
           <h2 className={ledger.invoiceTitle}>{budget.assetTitle}</h2>
           <p className={ledger.invoiceReference}>
-            {expandedId !== budget.id && budget.groupAssetIds?.length ? `${budget.groupAssetIds.length} ${budget.groupAssetIds.length === 1 ? 'asset' : 'assets'} · ` : ''}
-            {budget.period === 'monthly' ? 'Monthly · ' : 'Annual '}{budget.periodLabel} · {categorySummary(budget.categories)}{expandedId === budget.id && (budget.includeVat === false ? ' · Excl. VAT' : ' · Incl. VAT')}
+            {budget.groupAssetIds?.length ? `${budget.groupAssetIds.length} ${budget.groupAssetIds.length === 1 ? 'asset' : 'assets'} · ` : ''}
+            {budget.period === 'monthly' ? 'Monthly · ' : 'Annual '}{budget.periodLabel} · {categorySummary(budget.categories)}{!budget.includeFuelSlipCosts && (!budget.categories?.length || budget.categories.includes('fuel')) ? ' · Excl. fuel slips' : ''}{expandedId === budget.id && (budget.includeVat === false ? ' · Excl. VAT' : ' · Incl. VAT')}
           </p>
         </div>
         {expandedId !== budget.id && <>
@@ -174,7 +174,7 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
       </div>
       {expandedId === budget.id && <BudgetSummary budget={budget} />}
       {expandedId === budget.id ? <section id={`budget-details-${budget.id}`} className={styles.details} onClick={event => event.stopPropagation()} aria-label={`Budget details for ${budget.assetTitle}`}>
-        <BudgetCostDetails budget={budget} onRefresh={onRefresh} section={section} onSectionChange={setSection} />
+        <BudgetCostDetails budget={budget} onRefresh={onRefresh} section={section} onSectionChange={setSection} onPayments={() => { setSection(null); setPaymentsId(budget.id); }} />
       </section> : null}
     </LedgerDetailsCard>) : null}
     {ready && visible.length > 0 ? <ListPagination
@@ -233,7 +233,7 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
         options={[{value:'all',label:'All periods'}, {value:'monthly',label:'Monthly'}, {value:'annual',label:'Annual'}]}
         onChange={period => setDraftFilters({...draftFilters, period})} />
       <FilterQuestion label="Which budget status?" value={draftFilters.status}
-        options={[{value:'all',label:'All statuses'}, {value:'on_track',label:'Within budget'}, {value:'attention',label:'Needs attention'}, {value:'warning',label:'Approaching limit'}, {value:'over_budget',label:'At or over budget'}]}
+        options={[{value:'all',label:'All statuses'}, {value:'on_track',label:'Within budget'}, {value:'attention',label:'Needs attention'}, {value:'warning',label:'Warnings and overdue payments'}, {value:'over_budget',label:'At limit or shortfall'}]}
         onChange={status => setDraftFilters({...draftFilters, status})} />
     </FilterFlow>}
     {desktop.dialog}{download ? <ReportDownloadFlow pdfOnly={Boolean(desktop.workspace)} title={download.budget?.assetTitle ?? 'Budget reports'} allLabel={download.budget?.periodLabel ?? 'All budgets'} assets={exportAssets} lockedAssetId={download.budget ? 'all' : scopeAssetId || undefined} skipTimeline={Boolean(download.budget)} budgetPeriods formatOptions={recurringReportOption}

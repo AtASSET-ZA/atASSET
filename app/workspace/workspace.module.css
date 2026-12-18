@@ -51,7 +51,8 @@
   padding:clamp(1rem,3%,2rem);
   border-radius:1.5rem;
 }
-.customiseDialog > header { align-items:flex-start; }
+.customiseDialog > header { align-items:flex-start; gap:.5rem; }
+.customiseDialog > header > div { margin-right:auto; min-width:0; overflow-wrap:anywhere; }
 .customiseDialog > header h2 {
   font-size:clamp(1.5rem, calc(1.2rem + var(--website-design-vw, 1vw)), 2rem);
   line-height:1.12;
@@ -75,8 +76,15 @@
 .editorActions { display:flex; align-items:center; justify-content:space-between; gap:.75rem; padding-top:.75rem; border-top:1px solid var(--app-line,#a7c0b3); }
 .subheader { display:flex; align-items:center; gap:.5rem; margin-top:.4rem; }
 .subheader p { margin:0; color:var(--app-muted,#52695f); font-weight:600; line-height:1.45; }
-.infoButton { display:grid; place-items:center; flex:none; width:2rem; height:2rem; padding:.3rem; border:1px solid var(--app-info-line,#9bbce1); border-radius:50%; background:var(--app-info-soft,#edf4fb); color:var(--app-info,#215983); cursor:pointer; }
-.infoButton svg { width:1.25rem; height:1.25rem; }
+.infoButton {
+  display:grid; place-items:center; flex:none; width:2.75rem; height:2.75rem; padding:0;
+  border:1px solid var(--app-line,rgba(37,71,51,.15)); border-radius:.9rem;
+  background:var(--app-surface,#f7faf8); color:var(--app-info,#215983); cursor:pointer;
+}
+.infoButton svg {
+  box-sizing:border-box; width:2rem; height:2rem; padding:.3rem; border-radius:50%;
+  border:1px solid var(--app-info-line,#9bbce1); background:var(--app-info-soft,#edf4fb);
+}
 .accessInfo { margin:1rem 0; padding:.8rem 1rem; border-radius:.75rem; background:var(--app-info-soft,#edf4fb); color:var(--app-text,#173f31); line-height:1.5; }
 .options { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr)); gap:.5rem; }
 .options label { display:flex; align-items:center; gap:.65rem; justify-content:space-between; min-height:3.25rem; padding:.65rem .9rem; box-sizing:border-box; border:1px solid var(--app-line,#cddbd4); border-radius:.9rem; background:var(--app-surface,#fff); color:var(--app-text,#173f31); font-weight:700; line-height:1.25; cursor:pointer; }

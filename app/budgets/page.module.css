@@ -131,13 +131,13 @@
 button[aria-expanded=true] .chevron { transform: rotate(180deg); }
 .metrics {
   display: grid;
-  grid-template-columns: 1.25fr 1fr 1fr;
+  grid-template-columns: 1fr 1fr 1.25fr;
   margin: 1.35rem 0;
   background: var(--app-surface-soft, #eef7f3);
   border-radius: 1rem;
   overflow: hidden;
 }
-.metrics:where([data-reserved]) { grid-template-columns: 1.3fr 1fr .85fr 1.15fr; }
+.metrics:where([data-reserved]) { grid-template-columns: 1fr .9fr 1.15fr 1.25fr; }
 .metrics > div { position: relative; display: flex; flex-direction: column; justify-content: center; gap: .45rem; padding: 1rem 1.3rem; min-width: 0; }
 .metrics > div + div::before { content: ''; position: absolute; inset: 1rem auto 1rem 0; width: 1px; background: var(--app-line, #bdd6cb); }
 .metrics dt, .spending thead { color: var(--app-muted, #455562); font-size: .97rem; font-weight: 700; line-height: 1.35; }
@@ -148,7 +148,11 @@ button[aria-expanded=true] .chevron { transform: rotate(180deg); }
 .metrics .balance dt { color: inherit; font-weight: 750; }
 .metrics .balance dd { font-size: 2.15rem; font-weight: 800; }
 .metrics[data-wide-amounts] .balance dd { font-size: 1.4rem; }
-.balance dd { color: var(--app-accent, #04733e); }
+.balance dd { color: var(--budget-color); }
+.card[data-status=warning] .balance { background: color-mix(in srgb,var(--budget-color) 10%,transparent); }
+.forecastNote { margin: .8rem 0 0; font-weight: 600; line-height: 1.4; }
+.card .track span { background: var(--app-accent,#087446); }
+.card .track[aria-valuenow="100"] span { background: var(--budget-color); }
 .balance[data-shortfall] { background: var(--app-danger-soft, #ffeded); }
 .balance[data-shortfall] dd { color: var(--app-danger, #a83333); }
 .track { position: relative; height: .56rem; background: var(--app-line, #e3ecea); border-radius: 1rem; }
@@ -217,7 +221,7 @@ button[aria-expanded=true] .chevron { transform: rotate(180deg); }
 }
 
 /* Separate the active breakdown from the figures above and the other rows. */
-.card:has(.disclosure[data-open]) > :is(.metrics, .track, .progressLabels),
+.card:has(.disclosure[data-open]) > :is(.metrics, .track, .progressLabels, .forecastNote),
 .card:has(.disclosure[data-open]) .identity,
 .details:has(.disclosure[data-open]) .disclosure:not([data-open], :hover, :focus-within),
 .spending:has(.assetRow[data-open]) .assetRow:not([data-open], :hover, :focus-within),
@@ -273,3 +277,8 @@ button[aria-expanded=true] .chevron { transform: rotate(180deg); }
   .paymentTable tr > :nth-child(5) { width: auto; }
   .paymentTable :is(th,.paymentEditor) { grid-column: 1 / -1; }
 }
+
+.instalment { display: flex; flex-wrap: wrap; gap: .7rem; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--app-line,#cfdfd6); padding-bottom: .85rem; margin-bottom: .85rem; }
+.instalment label { display: flex; gap: .65rem; flex-wrap: wrap; align-items: center; min-width: 0; }
+.instalment select { max-width: 100%; font: inherit; border-radius: .65rem; padding: .55rem; color: inherit; background: var(--app-surface,#fff); border: 1px solid var(--app-line,#bfd7ca); }
+.instalment small { width: 100%; }

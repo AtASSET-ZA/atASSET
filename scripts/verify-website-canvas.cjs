@@ -79,6 +79,9 @@ async function check(browser, url) {
         ok:true, shared:[], invitations:[], enquiries:[]
       })});
     }
+    if (target.pathname === '/api/billing/plans') {
+      return request.respond({status:200, contentType:'application/json', body:JSON.stringify({billingHeld:true, plans:[]})});
+    }
     if(target.pathname.startsWith('/api/')) {
       const body = target.pathname==='/api/me' ? {ok:true,signedIn,user:signedIn?user:null} : target.pathname==='/api/account-profile' ? {ok:true,profile} : {ok:true,register:{id:'canvas-register',name:'Test farm',businessName:'Test farm',assetCount:0},items:[],assets:[],groups:[],registers:[{id:'canvas-register',name:'Test farm',businessName:'Test farm',assetCount:0}],notifications:[],listings:[],storages:[],recentEvents:[],recentFuelSlips:[],requests:[],budgets:[],scanPin:{enabled:false,hasPin:false,updatedAtIso:null},enabled:false,hasPin:false};
       return request.respond({status:200,contentType:'application/json',body:JSON.stringify(body)});

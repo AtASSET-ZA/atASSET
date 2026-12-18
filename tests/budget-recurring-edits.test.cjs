@@ -39,6 +39,24 @@ test('schedule edits enforce ownership and asset scope, preserve shared proporti
     await db.exec(migration); await db.exec(migration);
     await query("insert into asset_recurring_commitments values ($1,'owner',100,'active')",[cost]);
     await query("insert into asset_recurring_commitment_assets values ($1,'owner',$2,300),($1,'owner',$3,900)",[cost,assetA,assetB]);
+    await db.exec("alter table asset_recurring_commitments add start_date date default '2024-01-31', add end_date date, add frequency text default 'monthly'");
+    const tracking = readFileSync('database/migrations/193-budget-payment-tracking.sql','utf8');
+    await db.exec(tracking); await db.exec(tracking);
+    await db.exec("update asset_recurring_commitments set budget_tracking_from='2024-02-01'");
+    const resolve = (date,state,previous='open') => api.PATCH(new Request('https://example.test/api/recurring-commitments/'+cost, {
+      method:'PATCH', headers:{origin:'https://example.test'}, body:JSON.stringify({previousAmount:100,previousPaused:false,payment:{date,state,previous}}),
+    }),{params:{commitmentId:cost}});
+    allowed=[assetA]; assert.equal((await resolve('2024-02-29','recorded')).status,404);
+    allowed.push(assetB);
+    assert.equal((await resolve('2024-02-31','recorded')).status,400);
+    assert.equal((await resolve('2024-02-28','recorded')).status,409);
+    assert.equal((await resolve('2024-02-29','recorded')).status,200);
+    assert.equal((await resolve('2024-02-29','skipped')).status,409);
+    assert.equal((await resolve('2024-02-29','open','recorded')).status,200);
+    assert.equal((await resolve('2024-03-31','skipped')).status,200);
+    const states=(await query('select budget_payment_states as states from asset_recurring_commitments')).rows[0].states;
+    assert.equal(states['2024-02-29'],undefined);
+    assert.equal(states['2024-03-31'].state,'skipped');
     owner = 'unrelated'; assert.equal((await update(200,true,100,false)).status,404);
     owner = 'owner'; allowed=[assetA]; assert.equal((await update(200,true,100,false)).status,404);
     allowed.push(assetB); assert.equal((await update(200,true,100,false)).status,200);

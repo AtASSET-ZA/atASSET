@@ -45,7 +45,7 @@ import ListPagination, { type ListPageSize } from '../../components/ListPaginati
 import pickerStyles from '../../components/AssetPicker.module.css';
 import { normalizeInternalReturnPath } from '../../lib/internal-return-path';
 import BudgetTracking from '../budgets/BudgetTracking';
-import { budgetUsageLabel, budgetWarningPreview, type TrackedBudget } from '../../lib/budget-tracking';
+import { budgetAmountLabel, budgetUsageLabel, budgetWarningPreview, type TrackedBudget } from '../../lib/budget-tracking';
 import { useRouter } from 'next/navigation';
 import FilterFlow, { FilterQuestion } from '../../components/FilterFlow';
 
@@ -4002,13 +4002,13 @@ export default function MyInvoicesClient({
                   ) : budgetWizardStep === 5 ? (
                     <p className={reviewStyles.asset}>{budgetScopeTitle}</p>
                   ) : <p>{budgetWizardStep === 2
-                    ? 'Choose all costs or select specific categories.'
+                    ? 'Select categories and choose whether to count fuel slips.'
                     : budgetWizardStep === 3
                       ? (groupBudget ? `One shared limit for ${selectedBudgetAssets.length} assets.` : budgetRegisterName ? `One shared limit for ${budgetRegisterName}.`
                         : selectedBudgetAssets.length > 1 ? `Separate limits for ${selectedBudgetAssets.length} assets.`
                         : selectedBudgetAsset?.title || 'Applies to all saved assets.')
                       : sharedBudget
-                        ? 'Set a shared limit and choose when to get a warning.'
+                        ? `Set one ${budgetDraft.period} limit for ${groupBudget ? selectedBudgetAssets.length + ' assets' : budgetScopeTitle}.`
                         : 'Set a limit for each asset and choose when to get a warning.'}</p>}
                 </div>
                 <button type="button" className={`${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton} ${styles.accountCostClose}`} onClick={closeBudgetModal} disabled={budgetSaving} aria-label="Close budget" data-modal-close="true"><span aria-hidden="true">×</span></button>
@@ -4123,7 +4123,7 @@ export default function MyInvoicesClient({
                                 amount: formatInvoiceMoneyInput(event.target.value),
                               }));
                             }}
-                            placeholder="50 000.00"
+                            placeholder="Enter amount"
                             autoComplete="off"
                             required
                             disabled={budgetSaving}
@@ -4145,7 +4145,7 @@ export default function MyInvoicesClient({
                     {(!budgetFormError || budgetPreview) && <div className={styles.budgetPreview} role="status" aria-atomic="true">
                       <IconBase width="24" height="24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" /></IconBase>
                       <span>{budgetPreview
-                        ? <>You’ll get a warning at <strong>{budgetPreview.warning}</strong>, with <strong>{budgetPreview.remaining}</strong> left.</>
+                        ? <>Warning at <strong>{budgetPreview.warning}</strong> · <strong>{budgetPreview.remaining}</strong> left before scheduled payments.</>
                         : budgetDraft.amount ? budgetLimitError : 'Enter a budget amount to see when you’ll get a warning.'}</span>
                     </div>}
                   </section>
@@ -4157,6 +4157,9 @@ export default function MyInvoicesClient({
                       <summary>View {selectedBudgetAssets.length} assets</summary>
                       <ul>{selectedBudgetAssets.map(asset => <li key={asset.id}>{asset.title}</li>)}</ul>
                     </details>}
+                    {!sharedBudget && selectedBudgetAssets.length > 1 && <p className={reviewStyles.asset}>
+                      {selectedBudgetAssets.length} × {budgetPreview.limit} = {budgetAmountLabel(Math.round(budgetAmountValue * 100) * selectedBudgetAssets.length / 100)} in total
+                    </p>}
                     <dl className={reviewStyles.grid}>
                       <div>
                         <dt>{budgetDraft.period === 'monthly' ? 'Monthly budget' : 'Annual budget'}</dt>
@@ -4168,7 +4171,7 @@ export default function MyInvoicesClient({
                       </div>
                       <div>
                         <dt>Warning at {budgetWarningValue}%</dt>
-                        <dd>{budgetPreview.warning}<small>{budgetPreview.remaining} remaining</small></dd>
+                        <dd>{budgetPreview.warning}<small>{budgetPreview.remaining} left at warning</small></dd>
                       </div>
                     </dl>
                     <div className={reviewStyles.costs}>
@@ -4215,7 +4218,7 @@ export default function MyInvoicesClient({
                   </button>
                 ) : (
                   <button key="budget-save" type="button" className={`${styles.primaryButton} ${wizardStyles.primaryAction}`} onClick={() => void saveCostBudget()} disabled={budgetSaving}>
-                    {budgetSaving ? 'Saving...' : editingBudgetId ? 'Save changes' : 'Save budget'}
+                    {budgetSaving ? 'Saving...' : editingBudgetId ? 'Save changes' : !sharedBudget && selectedBudgetAssets.length > 1 ? `Save ${selectedBudgetAssets.length} budgets` : 'Save budget'}
                   </button>
                 )}
               </div>

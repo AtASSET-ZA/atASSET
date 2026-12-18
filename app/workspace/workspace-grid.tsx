@@ -71,13 +71,15 @@ export default function WorkspaceGrid({cards, role, userId, freeBusiness, screen
     {editing && <ShareDisclosureDialog className={styles.customiseDialog} title="Customise workspace" titleId="workspace-card-options" descriptionId="workspace-options-description"
       subheader={<div className={styles.subheader}>
         <p id="workspace-options-description">Choose which pages appear in your workspace.</p>
+      </div>}
+      headerAction={
         <button type="button" className={styles.infoButton} aria-label="About workspace access"
           aria-expanded={showInfo} aria-controls="workspace-access-info" onClick={() => setShowInfo(value => !value)}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
             <circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.1"/>
           </svg>
         </button>
-      </div>}
+      }
       closeLabel="Close workspace settings" onClose={() => setEditing(false)}>
       <p id="workspace-access-info" className={styles.accessInfo} hidden={!showInfo}>
         {role === 'business'
@@ -87,7 +89,7 @@ export default function WorkspaceGrid({cards, role, userId, freeBusiness, screen
       </p>
       <fieldset className={styles.fields} aria-label="Workspace pages">
       <div className={styles.options} data-role={role}>{cards.map(card => <label key={card.key}>
-        <span>{card.label}</span><input type="checkbox" checked={!hidden.includes(card.key)} onChange={event => save(event.target.checked ? hidden.filter(key => key !== card.key) : [...hidden, card.key])}/>
+        <span>{card.key === 'account' ? 'My Account' : card.label}</span><input type="checkbox" checked={!hidden.includes(card.key)} onChange={event => save(event.target.checked ? hidden.filter(key => key !== card.key) : [...hidden, card.key])}/>
       </label>)}</div>
       </fieldset>
       <footer className={styles.editorActions}>

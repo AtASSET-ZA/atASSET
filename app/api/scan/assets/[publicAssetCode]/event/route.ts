@@ -48,6 +48,7 @@ type ScanEventRequest = {
   gpsAccuracyMeters?: unknown;
   scheduledMaintenanceId?: unknown;
   maintenanceDecision?: unknown;
+  workDate?: unknown;
 };
 
 function asText(value: unknown): string {
@@ -266,6 +267,15 @@ export async function POST(request: NextRequest, context: RouteContext) {
       ? "scheduled"
       : "";
   const procedureKind = assetMaintenanceProcedureKindFromNote(payload.note);
+  // The QR desktop form can log completed work, never close a scheduled job via PIN.
+  const workDate = access.accessMode === 'scan_pin' ? asText(body.workDate) : '';
+  if (workDate) {
+    const date = new Date(workDate + 'T00:00:00Z');
+    const today = new Date(Date.now() + 2 * 3600_000).toISOString().slice(0, 10);
+    if (!procedureKind || !Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== workDate || workDate > today) {
+      return NextResponse.json({ ok: false, error: 'Choose a valid completion date.' }, { status: 400 });
+    }
+  }
   let scheduledMaintenance: AssetMaintenanceRecord | null = null;
 
   if (
@@ -448,7 +458,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       ),
     );
 
-    if (isAppMaintenanceUpdate) {
+    if (isAppMaintenanceUpdate || workDate) {
       const completedBy = access.accessMode === "owner_session"
         ? asText(access.ownerAppDisplayName)
           || asText(saved.event.operatorName)
@@ -524,7 +534,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
             assetId: saved.asset.id,
             maintenanceType,
             sourceScanEventId: saved.event.id,
-            completedAt: saved.event.createdAtIso,
+            completedAt: workDate || saved.event.createdAtIso,
             completedUsage,
             completedNotes: saved.event.note || payload.note,
             maintenanceWork: saved.event.maintenanceWork,

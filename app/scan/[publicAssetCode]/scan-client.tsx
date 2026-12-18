@@ -1,4 +1,16 @@
 "use client";
+import dynamic from 'next/dynamic';
+import AssetScanMenu, { type AssetAction } from './AssetScanMenu';
+import TankScanPanel from '../../../components/TankScanPanel';
+import panel from '../../../components/TankScanPanel.module.css';
+import { useDesktopWorkspace } from '../../../components/DesktopWorkspace';
+import type { DesktopServiceCompletion } from '../../../components/DesktopServiceModal';
+
+const FuelClient = dynamic(() => import('../../fuel/fuel-client'));
+const MaintenanceEntryChoice = dynamic(() => import('../../../components/MaintenanceEntryChoice'));
+const DesktopServiceModal = dynamic(() => import('../../../components/DesktopServiceModal'));
+const MaintenanceChecklistBrowser = dynamic(() => import('../../../components/MaintenanceChecklistBrowser'));
+
 import { maintenanceUnit } from '../../../lib/maintenance-units';
 import { assetDetailLine, assetDisplayFacts, savedDetail } from '../../../lib/asset-display-details';
 import OwnerAppNav from '../../owner-app/owner-app-nav';
@@ -198,6 +210,7 @@ type DraftState = {
 };
 
 type PendingScanUpdate = {
+  workDate?: string;
   maintenanceWork?: MaintenanceWorkSnapshot[];
   hours: string;
   notes: string[];
@@ -1046,6 +1059,7 @@ function CloseIcon({ className }: IconProps) {
 
 export default function ScanClient({
   publicAssetCode,
+  desktopOwnerId,
   reportProblemMode = false,
   fieldManagerMode = false,
   fieldManagerAssetId = null,
@@ -1060,6 +1074,7 @@ export default function ScanClient({
   ownerAppReturnTo = null,
 }: {
   publicAssetCode: string;
+  desktopOwnerId?: string;
   reportProblemMode?: boolean;
   fieldManagerMode?: boolean;
   fieldManagerAssetId?: string | null;
@@ -1137,6 +1152,10 @@ export default function ScanClient({
       ? fieldManagerAssetActionsHref
       : appReturnHref;
 
+  const publicScan = !ownerAppMode && !fieldManagerMode;
+  const workspace = useDesktopWorkspace();
+  const [screen, setScreen] = useState<'menu' | 'finish' | 'service' | 'checkup' | 'maintenance' | 'checklist' | 'fuel' | 'slip' | 'storage'>('menu');
+  const [finishError, setFinishError] = useState('');
   const [asset, setAsset] = useState<ScanSafeAsset | null>(null);
   const [savedAsset, setSavedAsset] = useState<ScanSafeAsset | null>(null);
   const [assetPreview, setAssetPreview] = useState<ScanSafeAsset | null>(null);
@@ -1152,6 +1171,7 @@ export default function ScanClient({
     message: string;
   } | null>(null);
   const [pendingSyncCount, setPendingSyncCount] = useState(0);
+  const refreshAfterFuel = useRef(false);
   const [savedOnPhone, setSavedOnPhone] = useState(false);
   const savedPhoneEventId = useRef<string | null>(null);
   const editorNoticeRef = useRef<HTMLDivElement>(null);
@@ -1252,6 +1272,7 @@ export default function ScanClient({
   }, [fieldManagerMode, ownerAppMode]);
 
   useEffect(() => {
+    setScreen("menu");
     setAsset(null);
     setSavedAsset(null);
     setAssetPreview(null);
@@ -1687,7 +1708,7 @@ export default function ScanClient({
         latitude: restoredLatitude,
         longitude: restoredLongitude,
         hours: sessionUsage.hours,
-        hasUsage: reportProblemMode ? false : sessionUsage.hasUsage,
+        hasUsage: reportProblemMode || publicScan ? false : sessionUsage.hasUsage,
       });
       setIsDone(false);
 
@@ -1945,6 +1966,28 @@ export default function ScanClient({
     setShowServicePhotoStep(false);
   }
 
+  const resumingFuel = useRef(false);
+  useEffect(() => {
+    if (!publicScan || !desktopOwnerId || resumingFuel.current || !operatorName.trim() || !hasLocationCaptured(draft)) return;
+    const key = 'qr-fuel-login:' + normalizedCode;
+    try {
+      const created = Number(sessionStorage.getItem(key));
+      sessionStorage.removeItem(key);
+      if (!created || Date.now() - created > 300_000) return;
+    } catch { return; }
+    resumingFuel.current = true;
+    void loadUnlockedAsset();
+  }, [publicScan, desktopOwnerId, operatorName, normalizedCode, draft.latitude, draft.longitude]);
+
+  // A login handoff resumes only after the server has verified the QR session.
+  useEffect(() => {
+    if (!publicScan || !desktopOwnerId || !asset || !operatorName.trim()) return;
+    const source = new URLSearchParams(window.location.search).get('fuel');
+    if (source !== 'slip' && source !== 'storage') return;
+    window.history.replaceState(null, '', window.location.pathname);
+    if (asset.canUpdateFuel) setScreen(source);
+  }, [publicScan, desktopOwnerId, asset, operatorName]);
+
   const openedRequestedWork = useRef(false);
   useEffect(() => {
     if (!asset || (!ownerAppMode && !fieldManagerMode) || openedRequestedWork.current) return;
@@ -2020,6 +2063,7 @@ export default function ScanClient({
   function closeEditor() {
     if (isSaving || isUploading) return;
     setNotice(null);
+    if (publicScan) setPendingUpdate(initialPendingUpdate);
     setDraft((current) =>
       keepCurrentLocation(current, readQrScanSession(normalizedCode)),
     );
@@ -2613,22 +2657,24 @@ export default function ScanClient({
         hours: stagedHours,
         hasUsage: true,
       });
-      updateQrScanSession(normalizedCode, (current) => ({
-        ...current,
-        assetId: asset.id,
-        usageMode: asset.usageMode,
-        hours: stagedHours,
-        hasUsage: true,
-        latitude: savedLatitude || current.latitude,
-        longitude: savedLongitude || current.longitude,
-        gpsAccuracyMeters: savedGpsAccuracyMeters || current.gpsAccuracyMeters,
-        locationCapturedAtIso:
-          savedClientCapturedAt || current.locationCapturedAtIso,
-        locationMessage: current.locationMessage || GPS_READY_SESSION_MESSAGE,
-      }));
-      setAsset((current) =>
-        current ? { ...current, hours: parsedHours } : current,
-      );
+      if (!publicScan) {
+        updateQrScanSession(normalizedCode, (current) => ({
+          ...current,
+          assetId: asset.id,
+          usageMode: asset.usageMode,
+          hours: stagedHours,
+          hasUsage: true,
+          latitude: savedLatitude || current.latitude,
+          longitude: savedLongitude || current.longitude,
+          gpsAccuracyMeters: savedGpsAccuracyMeters || current.gpsAccuracyMeters,
+          locationCapturedAtIso:
+            savedClientCapturedAt || current.locationCapturedAtIso,
+          locationMessage: current.locationMessage || GPS_READY_SESSION_MESSAGE,
+        }));
+        setAsset((current) =>
+          current ? { ...current, hours: parsedHours } : current,
+        );
+      }
     }
 
     if (activeEditor === "service") {
@@ -2673,7 +2719,7 @@ export default function ScanClient({
         ),
         hasPhotos: stagedPhotos.length > 0 || nextPendingUpdate.hasPhotos,
       });
-      setAsset((current) =>
+      if (!publicScan) setAsset((current) =>
         current
           ? {
               ...current,
@@ -2699,8 +2745,12 @@ export default function ScanClient({
       });
     }
 
+    if (publicScan) {
+      const result = await persistPendingScanUpdate(nextPendingUpdate);
+      if (result) showFinished(result);
+      return;
+    }
     setPendingUpdate(nextPendingUpdate);
-
     if (isFieldManagerMode) {
       const result = await persistPendingScanUpdate(
         nextPendingUpdate,
@@ -2787,7 +2837,7 @@ export default function ScanClient({
       createOfflineClientEventId("asset-scan-update");
     const shouldSendUsageReading =
       (asset.usageMode === "hours" || asset.usageMode === "km") &&
-      (updateToPersist.hasUsage || storedSessionUsage.hasUsage);
+      (updateToPersist.hasUsage || (!publicScan && storedSessionUsage.hasUsage));
     const sessionHours = shouldSendUsageReading
       ? updateToPersist.hours || storedSessionUsage.hours || ""
       : "";
@@ -2828,6 +2878,7 @@ export default function ScanClient({
       operatorName: operatorNameForSave,
       hours: sessionHours,
       maintenanceWork: updateToPersist.maintenanceWork,
+      workDate: updateToPersist.workDate,
       note: updateToPersist.notes.join("\n\n---\n\n"),
       photoUrls: updateToPersist.photoUrls,
       latitude: scanLocationPayloadText(finalLatitude),
@@ -2839,7 +2890,7 @@ export default function ScanClient({
       maintenanceDecision: maintenanceDecisionForSave || null,
     };
 
-    setPendingUpdate((current) => ({
+    if (!updateToPersist.workDate) setPendingUpdate((current) => ({
       ...current,
       clientEventId: current.clientEventId || finalClientEventId,
       clientCapturedAt: current.clientCapturedAt || finalClientCapturedAt,
@@ -2864,7 +2915,7 @@ export default function ScanClient({
       }
 
       if (
-        isFieldManagerMode
+        (isFieldManagerMode || updateToPersist.workDate)
         && updateToPersist.hasService
         && !data.scheduledMaintenanceCompletion?.completed
       ) {
@@ -2972,6 +3023,7 @@ export default function ScanClient({
         return { asset, syncedToServer: false };
       }
 
+      if (updateToPersist.workDate) throw error;
       setNotice({
         tone: "error",
         message:
@@ -2983,6 +3035,54 @@ export default function ScanClient({
     } finally {
       setIsSaving(false);
     }
+  }
+
+  function showFinished(result?: PersistPendingScanUpdateResult) {
+    setActiveEditor(null);
+    setFinishError('');
+    setNotice(null);
+    if (result && !result.syncedToServer) setSavedOnPhone(true);
+    setScreen('finish');
+  }
+
+  async function endScan() {
+    if (isSaving) return;
+    setIsSaving(true);
+    setFinishError('');
+    try {
+      const response = await fetch('/api/scan/logout', { method: 'POST', credentials: 'same-origin' });
+      if (!response.ok || !(await response.json()).ok) throw new Error();
+      closeDoneSession();
+      setAsset(null);
+      setSavedAsset(null);
+      try { localStorage.removeItem("aim4price_scan_operator_name"); } catch { /* Optional storage. */ }
+      setOperatorName('');
+      setPin('');
+    } catch {
+      setFinishError('Could not end the scan. Check your connection and try again.');
+    } finally { setIsSaving(false); }
+  }
+
+  async function logWork(work: DesktopServiceCompletion) {
+    const result = await persistPendingScanUpdate({
+      ...initialPendingUpdate,
+      workDate: work.completedAt,
+      clientEventId: work.clientEventId,
+      maintenanceWork: work.maintenanceWork,
+      notes: [work.completedNotes, ...(screen === 'checkup' && work.completedBy ? ['Checked by: ' + work.completedBy] : [])],
+      hasService: true,
+      hasUsage: work.completedUsage !== null,
+      hours: work.completedUsage === null ? '' : String(work.completedUsage),
+    });
+    if (!result) throw new Error('The work could not be confirmed. Check the reading and connection, then retry.');
+    showFinished(result);
+  }
+
+  function chooseAction(action: AssetAction) {
+    setNotice(null);
+    if (action === 'problem') openEditor('notes');
+    else if (action === 'usage' || action === 'photos') openEditor(action);
+    else setScreen(action);
   }
 
   async function handleDone() {
@@ -3062,6 +3162,7 @@ export default function ScanClient({
   const canPressSave = isServicePhotoStep
     ? !isSaving && !isUploading
     : !isSaving && !isUploading && !saveBlockedByEmptyDraft;
+  const problemEditor = reportProblemMode || publicScan;
   const saveButtonLabel = isSaving
     ? "Saving…"
     : isServicePhotoStep
@@ -3069,7 +3170,7 @@ export default function ScanClient({
       : activeEditor === "photos" && !draft.photoUrls.length
         ? "Add photos"
         : activeEditor === "notes" && !draft.note.trim()
-          ? reportProblemMode ? "Describe the problem" : "Add note"
+          ? problemEditor ? "Describe the problem" : "Add note"
           : activeEditor === "service" && !draft.serviceMode
             ? "Choose type"
             : activeEditor === "service" && !hasServiceSelection
@@ -3089,8 +3190,8 @@ export default function ScanClient({
                       draft.serviceMode === "repaired") &&
                     !showServiceDetailsStep
                   ? "Next"
-                  : reportProblemMode && activeEditor === "notes" ? "Report problem"
-                  : isFieldManagerMode ? (activeEditor === "service" ? "Save maintenance" : activeEditor === "usage" ? "Save reading" : activeEditor === "photos" ? "Save photos" : "Save note") : "Add update";
+                  : problemEditor && activeEditor === "notes" ? "Report problem"
+                  : isFieldManagerMode ? (activeEditor === "service" ? "Save maintenance" : activeEditor === "usage" ? "Save reading" : activeEditor === "photos" ? "Save photos" : "Save note") : activeEditor === "photos" ? "Save photos" : "Save reading";
   const selectedSharePartner = useMemo(
     () =>
       sharePartners.find(
@@ -3099,7 +3200,7 @@ export default function ScanClient({
     [sharePartners, selectedSharePartnerId],
   );
   const pageClassName = `${styles.page} ${styles.fieldManagerMobileSurface}`;
-  const canUseDealerShare = !ownerAppMode;
+  const canUseDealerShare = !ownerAppMode && !publicScan;
   const selectedSharePartnerPhoneHref = selectedSharePartner
     ? normalizePhoneHref(selectedSharePartner.phone)
     : "";
@@ -3114,7 +3215,7 @@ export default function ScanClient({
     : activeEditor === "service"
       ? "Maintenance"
       : activeEditor === "notes"
-        ? reportProblemMode ? "Report Problem" : "Notes"
+        ? problemEditor ? "Report Problem" : "Notes"
         : "Photos";
   const editorTitle = activeEditor === "usage"
     ? isFieldManagerMode
@@ -3137,7 +3238,7 @@ export default function ScanClient({
                 : serviceCopy.repairedTitle
               : "Maintenance"
       : activeEditor === "notes"
-        ? reportProblemMode ? "Report Problem" : "Notes"
+        ? problemEditor ? "Report Problem" : "Notes"
         : isFieldManagerMode
           ? "Add Photos"
           : "Photos";
@@ -3165,6 +3266,74 @@ export default function ScanClient({
     usage: asset.usageMode === 'none' ? '' : savedDetail(formatUsage(asset)),
     condition: asset.kind === 'property' || asset.kind === 'stock' ? '' : asset.condition,
   })) : '';
+  if (publicScan && isDone) {
+    return <TankScanPanel title="Thank you!" tank={assetPreview?.title || 'Asset scan'}>
+      {savedOnPhone && <p role="status">Saved on this phone. Reconnect to sync your update.</p>}
+    </TankScanPanel>;
+  }
+
+  if (publicScan && asset && !activeEditor) {
+    const menu = () => {
+      setScreen('menu');
+      if (refreshAfterFuel.current) {
+        refreshAfterFuel.current = false;
+        updateQrScanSession(normalizedCode, current => ({ ...current, hours: undefined, hasUsage: false }));
+        void loadUnlockedAsset();
+      }
+    };
+    const fuel = () => setScreen('fuel');
+    const endpoint = '/api/scan/assets/' + encodeURIComponent(normalizedCode) + '/checklist';
+    const usage = formatUsage(asset);
+    if (screen === 'finish') return (
+      <TankScanPanel title="Are you finished?" tank={asset.title}>
+        {savedOnPhone && <p role="status">Saved on this phone. Reconnect to sync before finishing.</p>}
+        {finishError && <p role="alert" className={panel.error}>{finishError}</p>}
+        <div className={panel.actions + ' ' + panel.confirm}>
+          <button type="button" disabled={isSaving} onClick={menu}>No</button>
+          <button type="button" className={panel.primary} disabled={isSaving || savedOnPhone} onClick={() => void endScan()}>
+            {isSaving ? 'Ending…' : 'Yes'}
+          </button>
+        </div>
+      </TankScanPanel>
+    );
+    if (screen === 'slip' || screen === 'storage') {
+      const allowed = desktopOwnerId === asset.userId && (!workspace || (workspace.permissions.viewFuel &&
+        (screen === 'slip' ? workspace.permissions.addFuel : workspace.permissions.viewFuelStorage && workspace.permissions.recordFuelIssues)));
+      if (!allowed) return (
+        <TankScanPanel title="Record fuel" tank={asset.title} onClose={fuel}>
+          <p role="status">Sign in with access to this asset’s {screen === 'slip' ? 'fuel slips' : 'fuel storage'}.</p>
+          <div className={panel.actions}>
+            <button type="button" onClick={fuel}>Back</button>
+            <button type="button" className={panel.primary} onClick={() => {
+              const target = '/scan/' + encodeURIComponent(normalizedCode) + '?fuel=' + screen;
+              try { sessionStorage.setItem('qr-fuel-login:' + normalizedCode, String(Date.now())); } catch { /* Unlock on return. */ }
+              window.location.assign('/auth?returnTo=' + encodeURIComponent(target) + '#login');
+            }}>Log in</button>
+          </div>
+        </TankScanPanel>
+      );
+      return <FuelClient initialAssetId={asset.id} initialOpenAdd addedByLabel={operatorName}
+        assetScan={{ source: screen, title: asset.title, back: fuel, saved: () => { refreshAfterFuel.current = true; showFinished(); } }} />;
+    }
+    if (screen === 'maintenance') return <MaintenanceEntryChoice assetTitle={asset.title} assetDetails={usage}
+      step="type" timing="done" onType={setScreen} onClose={menu} onBack={menu} />;
+    if (screen === 'checklist') return <MaintenanceChecklistBrowser assets={[asset]} initialAssetId={asset.id}
+      endpoint={endpoint} pdfEndpoint={'/api/maintenance/checklist/pdf?scanCode=' + encodeURIComponent(normalizedCode)}
+      canEdit={false} canSchedule={false} onClose={menu} onStartWork={() => setScreen('checkup')} />;
+    if (screen === 'service' || screen === 'checkup') return <DesktopServiceModal
+      record={{ id: asset.id, assetId: asset.id, assetTitle: asset.title, maintenanceIdentity: asset.maintenanceIdentity,
+        assetKind: asset.kind, assetCategoryLabel: asset.equipmentFamilyLabel, assetMeta: asset.detailLine,
+        maintenanceType: screen, title: 'Completed work', assignedName: operatorName,
+        currentUsage: isMeterUsageMode(asset) ? asset.hours : null,
+        usageMetric: asset.usageMode === 'km' || asset.usageMode === 'hours' ? asset.usageMode : null }}
+      standalone busy={isSaving} canUpdateUsage={isMeterUsageMode(asset)} checklistEndpoint={endpoint}
+      onClose={menu} onBack={() => setScreen('maintenance')} onSubmit={logWork} />;
+    return <AssetScanMenu key={screen} title={asset.title} usage={usage} meter={isMeterUsageMode(asset)}
+      fuel={asset.canUpdateFuel} choosingFuel={screen === 'fuel'} gpsReady={locationReady}
+      recapture={() => void captureLocation(false)} onAction={chooseAction}
+      onClose={screen === 'fuel' ? menu : () => showFinished()} />;
+  }
+
   if (isDone) {
     return (
       <main className={pageClassName}>
@@ -3368,7 +3537,7 @@ export default function ScanClient({
           </section>
         ) : null}
 
-        {asset ? (
+        {asset && !publicScan ? (
           <>
             <section className={`${styles.assetOpenedCard} ${styles.fieldManagerAssetIdentityCard}`}>
               <div
@@ -4790,7 +4959,7 @@ export default function ScanClient({
               {activeEditor === "notes" ? (
                 <div className={styles.modalStack}>
                   <label className={`${styles.field} ${styles.fieldManagerNotesField}`}>
-                    <span>{reportProblemMode ? "Describe the problem" : "Notes"}</span>
+                    <span>{problemEditor ? "Describe the problem" : "Notes"}</span>
                     <textarea
                       value={draft.note}
                       onChange={(event) =>

@@ -615,6 +615,7 @@ export function MissingFuelEntryModal({ initialAssetId, workChoices, scanHeaders
             guide.reset();
             setError('');
             setUsageMenuOpen(false);
+            if (initialAsset && issueSteps[stepIndex - 1] === 'asset') { onClose(); return; }
             setStep(issueSteps[stepIndex - 1]);
           }}>Back</button>
           {step === 'balance' ? (

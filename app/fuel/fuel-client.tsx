@@ -1831,8 +1831,9 @@ function toAbsoluteUrl(value?: string | null): string | null {
   }
 }
 
-function AssetFuelChooser({ quickLaunchAsset, storages, pastFuel, choosingStorage, onSlip, onStorage, onBack, onCancel }: {
+function AssetFuelChooser({ quickLaunchAsset, onTank, storages, pastFuel, choosingStorage, onSlip, onStorage, onBack, onCancel }: {
   quickLaunchAsset: FuelLedgerAsset;
+  onTank?: (storage: FuelLedgerStorage) => void;
   storages: FuelLedgerStorage[];
   pastFuel: boolean;
   choosingStorage: boolean;
@@ -1844,7 +1845,7 @@ function AssetFuelChooser({ quickLaunchAsset, storages, pastFuel, choosingStorag
   const dialog = useLeadDialog(onBack);
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { heading.current?.focus({ preventScroll: true }); }, [choosingStorage]);
-  const tanks = storages.filter(storage => storage.publicFuelStorageCode?.trim());
+  const tanks = storages.filter(storage => onTank ? storage.status === 'active' : storage.publicFuelStorageCode?.trim());
   return (
     <div className={`${choiceStyles.page} ${choiceStyles.modalBackdrop} ${choiceStyles.maintenanceChoiceBackdrop}`}
       data-fuel-recording data-website-overlay style={{ zIndex: 26000 }} role="dialog" aria-modal="true" aria-labelledby="asset-add-fuel-title"
@@ -1870,7 +1871,7 @@ function AssetFuelChooser({ quickLaunchAsset, storages, pastFuel, choosingStorag
                 <strong>From fuel storage</strong><small>Record fuel issued from one of your tanks.</small>
               </button>
             </> : tanks.length ? tanks.map(storage => (
-              <a key={storage.id} className={styles.tankChoiceRow} href={`${buildFuelScanUrl(storage)}?assetId=${encodeURIComponent(quickLaunchAsset.id)}`}>
+              <a key={storage.id} onClick={onTank ? event => { event.preventDefault(); onTank(storage); } : undefined} className={styles.tankChoiceRow} href={`${buildFuelScanUrl(storage)}?assetId=${encodeURIComponent(quickLaunchAsset.id)}`}>
                 <span className={choiceStyles.maintenanceChoiceIcon}><StorageViewIcon /></span>
                 <span><strong>{storage.name}</strong><small>{formatFuelType(storage.fuelType)}</small></span>
                 <span className={styles.tankBalance}><strong>{tankLitres(storage.currentLitres)}</strong><small>Available</small></span>
@@ -1926,6 +1927,7 @@ export default function FuelClient({
   scan,
   initialAssetId = '',
   initialOpenAdd = false,
+  assetScan,
   initialReturnTo = '',
   costLedgerEntry,
 }: {
@@ -1942,6 +1944,12 @@ export default function FuelClient({
 
   initialAssetId?: string;
   initialOpenAdd?: boolean;
+  assetScan?: {
+    source: 'slip' | 'storage';
+    title: string;
+    back: () => void;
+    saved: () => void;
+  };
   initialReturnTo?: string;
 }) {
   const searchParams = useSearchParams();
@@ -2069,8 +2077,8 @@ export default function FuelClient({
   useEffect(() => { setStoragePage(1); }, [searchText]);
   useEffect(() => { setStoragePage(current => Math.min(current, storagePages)); }, [storagePages]);
   const includedFuelAssets = useMemo(
-    () => assets.filter(isIncludedFuelEntryAsset),
-    [assets],
+    () => assets.filter(isIncludedFuelEntryAsset).filter(item => !assetScan || item.id === initialAssetId),
+    [assets, assetScan, initialAssetId],
   );
 
   const selectedExclusionAssets = useMemo(() => {
@@ -2399,7 +2407,7 @@ export default function FuelClient({
 
   useEffect(() => {
     void loadLedger();
-    if (!costLedgerEntry && !scan) void loadCaptureRequests();
+    if (!costLedgerEntry && !scan && !assetScan) void loadCaptureRequests();
   }, []);
 
   const [scanMenu, setScanMenu] = useState(false);
@@ -2473,7 +2481,7 @@ export default function FuelClient({
     setFuelSlipUploadFileName('');
     setIsStorageFuelSelectOpen(false);
     setNotice(null);
-    setModalMode('add-fuel-choice');
+    setModalMode(assetScan?.source === 'slip' ? 'fuel-slip' : assetScan ? 'asset-storage-choice' : 'add-fuel-choice');
   }, [assets, hasLoadedLedger, initialAssetId, initialOpenAdd, isLoading]);
 
   useEffect(() => {
@@ -2968,6 +2976,8 @@ export default function FuelClient({
   function dismissModal() {
     if (isSaving || isExtractingFuelSlip || busyExclusionAssetId) return;
     if (modalMode === 'fuel-slip') { closeFuelSlipFlow(); return; }
+    if (assetScan && modalMode === 'missing-entry') { setModalMode('asset-storage-choice'); return; }
+    if (assetScan && modalMode === 'asset-storage-choice') { assetScan.back(); return; }
     if (modalMode === 'asset-storage-choice') { setModalMode('add-fuel-choice'); return; }
     if (selectedStorageId && ['edit-storage', 'missing-entry', 'reconcile-balance', 'pin', 'qr'].includes(modalMode || '')) {
       setModalMode('manage-storage-choice');
@@ -2978,6 +2988,7 @@ export default function FuelClient({
 
   function closeModal() {
     if (isSaving || isUploadingFuelEvidence || busyExclusionAssetId) return;
+    if (assetScan) { assetScan.back(); return; }
     fuelEvidenceRequestRef.current += 1;
     setFuelEvidenceError('');
     fuelSlipExtractionRequestRef.current += 1;
@@ -3030,6 +3041,7 @@ export default function FuelClient({
       if (fuelSlipFlow === 'manual-form' || fuelSlipFlow === 'review') { handleFuelSlipFormBack(); return; }
       if (fuelSlipFlow === 'upload') { handleFuelSlipUploadBack(); return; }
       if (fuelSlipFlow === 'target-manual' || fuelSlipFlow === 'target-automatic') { setFuelSlipFlow('source-choice'); return; }
+      if (assetScan && fuelSlipFlow === 'source-choice') { assetScan.back(); return; }
       if (quickLaunchAssetId && fuelSlipFlow === 'source-choice') { setModalMode('add-fuel-choice'); return; }
     }
     if (!fuelSlipReturnToManager) {
@@ -3262,6 +3274,7 @@ export default function FuelClient({
       }
 
       setCaptureRequests((current) => [data.request!, ...current.filter((request) => request.id !== data.request!.id)]);
+      if (assetScan) { assetScan.saved(); return; }
       closeFuelSlipFlow({ force: true });
       setNotice({
         tone: 'success',
@@ -3418,6 +3431,7 @@ export default function FuelClient({
       setNotice({ tone: 'success', message: data.message || 'Fuel Slip saved to Fuel Ledger.' });
       if (costLedgerEntry) { costLedgerEntry.onSaved(); return; }
 
+      if (assetScan) { assetScan.saved(); return; }
       if (returnFromQuickLaunch()) return;
 
       setFuelSlipDraft(emptyFuelSlipDraft);
@@ -4261,7 +4275,14 @@ export default function FuelClient({
           </TankScanPanel>
         ))}
       </>}
-      {!costLedgerEntry && !scan ? <main className={styles.page} ref={fuelPageRef}>
+      {assetScan && <>
+        {desktop.dialog}
+        {!modalMode && <TankScanPanel title="Record fuel" tank={assetScan.title} onClose={assetScan.back}>
+          {notice ? <p role="alert" className={scanPanel.error}>{notice.message}</p> : <p role="status">Opening fuel record…</p>}
+          <div className={scanPanel.actions}><button type="button" onClick={assetScan.back}>Back</button></div>
+        </TankScanPanel>}
+      </>}
+      {!costLedgerEntry && !scan && !assetScan ? <main className={styles.page} ref={fuelPageRef}>
         <>{desktop.dialog}{!desktop.workspace?.native && <AppHeader active="none" />}</>
 
         <section className={styles.shell}>
@@ -4512,7 +4533,7 @@ export default function FuelClient({
         <MissingFuelEntryModal
           storage={selectedStorage}
           fuelTypeLabel={formatFuelType(selectedStorage.fuelType)}
-          initialAssetId={scan?.assetId}
+          initialAssetId={assetScan ? initialAssetId : scan?.assetId}
           scanHeaders={scanHeaders}
           pinEndpoint={scan?.pinEndpoint}
           workChoices={scan?.pinEndpoint ? scanChoices : undefined}
@@ -4522,7 +4543,7 @@ export default function FuelClient({
 
           onClose={dismissModal}
           onExit={exitFuelFlow}
-          onDone={scan ? exitFuelFlow : dismissModal}
+          onDone={assetScan?.saved ?? (scan ? exitFuelFlow : dismissModal)}
           onLedgerUpdated={applyLedgerData}
           onReconcile={() => openReconcileBalance(selectedStorage)}
         />
@@ -4973,6 +4994,7 @@ export default function FuelClient({
 
       {(modalMode === 'add-fuel-choice' || modalMode === 'asset-storage-choice') && quickLaunchAsset ? (
         <AssetFuelChooser quickLaunchAsset={quickLaunchAsset} storages={storages} pastFuel={pastFuel}
+          onTank={assetScan && !desktop.workspace ? openMissingFuelEntry : undefined}
           choosingStorage={modalMode === 'asset-storage-choice'}
           onSlip={() => setModalMode('fuel-slip')} onStorage={() => setModalMode('asset-storage-choice')}
           onBack={dismissModal} onCancel={closeModal} />
@@ -4985,7 +5007,7 @@ export default function FuelClient({
           subtitle={quickLaunchAsset?.title || 'How would you like to capture your fuel slip?'}
           onManual={() => startFuelSlipFlow('manual')}
           onUpload={() => startFuelSlipFlow('automatic')}
-          onBack={quickLaunchAsset ? () => setModalMode('add-fuel-choice') : undefined}
+          onBack={assetScan?.back ?? (quickLaunchAsset ? () => setModalMode('add-fuel-choice') : undefined)}
           onClose={exitFuelFlow}
           onCancel={() => closeFuelSlipFlow({ force: true })}
         />

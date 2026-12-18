@@ -1,0 +1,4 @@
+.meta { display: flex; align-items: center; flex-wrap: wrap; gap: .7em; }
+.meta > * + *::before { content: '•'; margin-right: .7em; color: var(--app-muted); }
+.meta button { cursor: pointer; font: inherit; color: var(--app-primary); background: none; border: 0; padding: 0; }
+.menu[data-three-choices] [class] > button small { min-height: 0; }

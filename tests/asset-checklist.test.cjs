@@ -124,6 +124,9 @@ test('checklist and PDF routes reject unauthenticated callers and never accept a
   }
   const pdf = load('app/api/maintenance/checklist/pdf/route.ts', {
     'next/server': { NextRequest, NextResponse },
+    '../../../../../lib/scan-auth': { authorizePublicQrScanAccess: async (_, code) => code === 'valid'
+      ? { ok: true, ownerUserId: 'alice', asset: { id: A } }
+      : { ok: false, status: 403, error: 'Invalid scan' } },
     '../../../../../lib/asset-registers': { getAssetRegisterReportLogoUrl: async () => '/brand/example.png' },
     '../../../../../lib/report-logo': { resolveReportLogoUrlForHtml: async () => 'data:image/png;base64,AA==' },
     '../../../../../lib/auth-session': { getServerSession: async () => null },
@@ -155,6 +158,9 @@ test('PDF endpoint validates selected IDs against the owned asset and rejects em
   let rendered = '';
   const api = load('app/api/maintenance/checklist/pdf/route.ts', {
     'next/server': { NextRequest, NextResponse },
+    '../../../../../lib/scan-auth': { authorizePublicQrScanAccess: async (_, code) => code === 'valid'
+      ? { ok: true, ownerUserId: 'alice', asset: { id: A } }
+      : { ok: false, status: 403, error: 'Invalid scan' } },
     '../../../../../lib/asset-registers': { getAssetRegisterReportLogoUrl: async () => '/brand/example.png' },
     '../../../../../lib/report-logo': { resolveReportLogoUrlForHtml: async () => 'data:image/png;base64,AA==' },
     '../../../../../lib/auth-session': { getServerSession: async () => ({ user: { id: 'alice' } }) },
@@ -171,6 +177,10 @@ test('PDF endpoint validates selected IDs against the owned asset and rejects em
   assert.equal(rendered, '');
   const result = await api.GET(new NextRequest(`https://test/api/maintenance/checklist/pdf?assetId=${A}&item=checked:asset_custom_${A}&item=checked:foreign-item`));
   assert.equal(result.status, 200);
+  const scanUrl = `https://test/api/maintenance/checklist/pdf?assetId=${B}&item=checked:asset_custom_${A}`;
+  assert.equal((await api.GET(new NextRequest(scanUrl + '&scanCode=invalid'))).status, 403);
+  // The scan authorises A only, regardless of the supplied asset ID.
+  assert.equal((await api.GET(new NextRequest(scanUrl + '&scanCode=valid'))).status, 200);
   assert.equal(result.headers.get('Content-Type'), 'application/pdf');
   assert.ok(rendered.includes(item.label));
   assert.ok(rendered.includes('class="assetReportLogo"'));

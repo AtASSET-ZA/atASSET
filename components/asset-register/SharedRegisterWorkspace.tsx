@@ -2,7 +2,7 @@
 import {shareVisitId} from '../../lib/share-visit-id';
 
 import {useRouter} from 'next/navigation';
-import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import { createContext, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import SharedRegisterGroupCard from './SharedRegisterGroupCard';
 import type {SharedRegisterGroup} from '../../lib/shared-register-groups';
 import AssetFilterDialog, { ActiveAssetFilters, replaceFilterGroup, type FilterGroup } from '../AssetFilterDialog';
@@ -19,9 +19,18 @@ import type { Audience } from '../../lib/register-paperwork';
 import type { SharedRegisterMessage } from '../../lib/shared-register-messages';
 import owner from '../../app/asset-register/page.module.css';
 import overview from '../../app/asset-register/asset-register-overview.module.css';
+import viewStyles from './OwnerViews.module.css';
+import type {FinanceView} from '../../lib/finance-summary';
 import ui from './SharedRegisterWorkspace.module.css';
 
+export const SharedRegisterViewContext = createContext<FinanceView>('finance');
+
+const specialistNames = {
+  Insurer: 'Insurance', Accountant: 'Accounting', Financier: 'Finance', Dealer: 'Dealer',
+};
+
 export type WorkspaceAsset = {
+  assetViewAvailable?: boolean;
   id: string;
   title: string;
   search?: string;
@@ -49,12 +58,13 @@ function Icon({kind}: {kind: 'messages' | 'assets' | 'next' | 'search'}) {
   </svg>;
 }
 
-export default function SharedRegisterWorkspace({businessName, assets, messages = [], report, reports=[], onJump, licensing=false, financing=false, readOwner, presented, guestReturnTo, openedLinks, live=false}: {
+export default function SharedRegisterWorkspace({businessName, assets, messages = [], report, reports=[], onRegisterViewChange, onJump, licensing=false, financing=false, readOwner, presented, guestReturnTo, openedLinks, live=false}: {
   businessName: string;
   assets: WorkspaceAsset[];
   messages?: SharedRegisterMessage[];
   report?: {audience: Audience; token: string; canDownload: boolean};
   reports?:SharedReportSource[];
+  onRegisterViewChange?: (view: FinanceView) => void;
   onJump?:(request:SummaryJump)=>void;
   licensing?: boolean;
   financing?:boolean;
@@ -74,6 +84,15 @@ export default function SharedRegisterWorkspace({businessName, assets, messages 
   },[live,router]);
   const [removedIds,setRemovedIds]=useState<string[]>([]);
   const [acknowledged,setAcknowledged] = useState<Set<string>>(() => new Set());
+  const [registerView, setRegisterView] = useState<FinanceView>('finance');
+  const audiences = new Set((report ? [report] : reports).map(source => source.audience));
+  const specialists = Object.entries(specialistNames)
+    .filter(([key]) => [...audiences].some(audience => audience === key))
+    .map(([, name]) => name);
+  const specialist = specialists.length === 1 ? specialists[0] : 'Shared';
+  const canSwitchView = onRegisterViewChange
+    ? assets.some(asset => asset.assetViewAvailable)
+    : specialists.length > 0;
   const [view, setView] = useState<'assets' | 'messages'>('assets');
   const [grouped, setGrouped] = useState(() => assets.some(a => a.group));
   const targetId = useRef<string | undefined>(undefined);
@@ -210,7 +229,21 @@ export default function SharedRegisterWorkspace({businessName, assets, messages 
     <header className={owner.registerHeader}>
     <div className={owner.registerTitleBlock+' '+owner.businessRegisterTitleBlock}><div className={owner.businessRegisterTitleCard}><h1>{title}</h1></div></div>
     <div className={owner.headerActions+' '+owner.sharedRegisterHeaderActions}>
-      <div className={owner.assetFilterWrap}>
+      {canSwitchView && <label className={viewStyles.selector+' '+owner.registerViewControl+' '+ui.viewPicker}>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+          <span>{registerView === 'asset' ? 'Asset' : specialist} view</span>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+          <select aria-label="Register view" value={registerView} onChange={event => {
+            const next = event.target.value === 'asset' ? 'asset' : 'finance';
+            setRegisterView(next);
+            onRegisterViewChange?.(next);
+            setView('assets');
+          }}>
+            <option value="finance">{specialist} view</option>
+            <option value="asset">Asset view</option>
+          </select>
+        </label>}
+        <div className={owner.assetFilterWrap}>
         <RegisterHeaderButton action="filters" onClick={() => setDialog('filters')}
           filterCount={selected.length + (sort === 'shared' ? 0 : 1)}
           aria-haspopup="dialog" aria-expanded={dialog === 'filters'} />
@@ -230,12 +263,13 @@ export default function SharedRegisterWorkspace({businessName, assets, messages 
       removal={readOwner ? {owner:readOwner,presented,onRemoved:id=>{setRemovedIds(previous=>[...previous,id]);router.refresh();}} : undefined}/> : <>
       <div className={owner.toolbar+' '+ui.toolbar}>
         <label className={owner.searchWrap}><Icon kind="search"/><input type="search" className={owner.searchInput} aria-label="Search shared assets"
-          placeholder={licenceRegister ? 'Search by asset name or registration' : 'Search by name, brand, model or serial'} value={query} onChange={event => setQuery(event.target.value)}/></label>
+          placeholder={licenceRegister ? 'Search by asset name or registration' : 'Search by asset, brand, model or serial number…'} value={query} onChange={event => setQuery(event.target.value)}/></label>
         <div className={owner.toolbarViewSwitch+' '+ui.layoutSwitch} role="group" aria-label="Asset list view">{(['Individual','Grouped'] as const).map(label =>
           <button type="button" key={label} aria-pressed={grouped===(label === 'Grouped')} onClick={() => setGrouped(label === 'Grouped')}>{label}</button>)}</div>
       </div>
       <ActiveAssetFilters selected={selected} sort={sort} options={options} sortOptions={sortOptions} onRemove={v => setSelected(current => current.filter(x => x!==v))} onResetSort={() => setSort('shared')} onClear={clearFilters}/>
       {jump && <button type="button" className={owner.secondaryButton+' '+ui.returnSummary} onClick={jump.onReturn}>Back to summary</button>}
+      <SharedRegisterViewContext.Provider value={registerView}>
       <SummaryJumpContext.Provider value={onJump ? null : jump}>
       <div className={owner.assetList}>{Array.from(buckets, ([key, members]) => {
         if (!grouped || !members[0].group) return <div key={key} tabIndex={-1} ref={node=>{
@@ -257,6 +291,7 @@ export default function SharedRegisterWorkspace({businessName, assets, messages 
         {!visible.length && <p className={owner.emptyState}>No shared assets match your search or filters.</p>}
       </div>
       </SummaryJumpContext.Provider>
+      </SharedRegisterViewContext.Provider>
     </>}
     {dialog && createPortal(dialog === 'filters'
       ? <AssetFilterDialog groups={groups} options={options} selected={selected} sort={sort} sortOptions={sortOptions} resultCount={visible.length}

@@ -132,3 +132,13 @@
   background:var(--app-surface,#fff); color:inherit; font:inherit; font-weight:600;
 }
 .workspace .returnSummary { position:sticky; top:1rem; z-index:4; margin:0 0 .8rem; }
+
+.viewPicker select {
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  opacity:0;
+  cursor:pointer;
+}
+.viewPicker:focus-within { outline:2px solid var(--app-accent,#11664e); outline-offset:3px; }

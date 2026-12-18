@@ -12,13 +12,14 @@ export function replaceFilterGroup<K extends string>(current: K[], options: Filt
   return value ? [...remaining, value] : remaining;
 }
 
-export default function AssetFilterDialog<K extends string>({ groups, selected, sort, sortOptions, onGroupChange, onSortChange, onClear, onClose }: {
+export default function AssetFilterDialog<K extends string>({ groups, countMatches, selected, sort, sortOptions, onGroupChange, onSortChange, onClear, onClose }: {
   groups: FilterGroup<K>[];
   options: FilterChoice<K>[];
   selected: K[];
   sort: K;
   sortOptions: FilterChoice<K>[];
   resultCount: number;
+  countMatches?: (filters: K[]) => number;
   onGroupChange: (options: FilterChoice<K>[], value: K | '') => void;
   onSortChange: (value: K) => void;
   onClear: () => void;
@@ -26,17 +27,21 @@ export default function AssetFilterDialog<K extends string>({ groups, selected, 
 }) {
   const [draft, setDraft] = useState(selected);
   const [draftSort, setDraftSort] = useState(sort);
-  return <FilterFlow overview applyLabel="Show matching assets" title="Filter assets" onClose={onClose} onClear={() => {
+  const count = countMatches?.(draft);
+  const sorting = <FilterQuestion label="Sort by" value={draftSort} options={sortOptions} onChange={(value) => setDraftSort(value as K)} />;
+  return <FilterFlow overview activeCount={countMatches ? draft.length : undefined}
+    footerStart={countMatches && sortOptions.length > 1 ? sorting : null}
+    applyLabel={count === undefined ? 'Show matching assets' : `Show ${count} ${count === 1 ? 'asset' : 'assets'}`} title="Filter assets" onClose={onClose} onClear={() => {
     setDraft([]);
     setDraftSort(sortOptions[0].value);
-    onClear();
+    if (!countMatches) onClear();
   }} onApply={() => {
     groups.forEach((group) => onGroupChange(group.options, draft.find((value) => group.options.some((option) => option.value === value)) ?? ''));
     onSortChange(draftSort);
     onClose();
   }}>
-    {groups.map((group) => <FilterQuestion key={group.label} label={group.label} value={draft.find((value) => group.options.some((option) => option.value === value)) ?? ''} options={[{ value: '', label: 'All' }, ...group.options]} onChange={(value) => setDraft((current) => replaceFilterGroup(current, group.options, value as K | ''))} />)}
-    <FilterQuestion label="Sort by" value={draftSort} options={sortOptions} onChange={(value) => setDraftSort(value as K)} />
+    {groups.map((group) => <FilterQuestion clearable={Boolean(countMatches)} key={group.label} label={group.label} value={draft.find((value) => group.options.some((option) => option.value === value)) ?? ''} options={[{ value: '', label: 'All' }, ...group.options]} onChange={(value) => setDraft((current) => replaceFilterGroup(current, group.options, value as K | ''))} />)}
+    {!countMatches && sorting}
   </FilterFlow>;
 }
 

@@ -1550,6 +1550,7 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
                     <button
                       type="button"
                       className={styles.secondaryButton}
+                      data-local-step-style=""
                       onClick={() => moveToSignupStep((signupStep - 1) as SignupStep)}
                       disabled={isSubmitting}
                     >

@@ -7,6 +7,11 @@ const controls = 'button, a[href], [role="button"], input[type="submit"], input[
 function markStepAction(control: Element) {
   // Explicit primary actions keep the standard style while their label changes during save.
   if (control.getAttribute('data-step-action') === 'primary') return;
+  // Some flows have a local secondary action shared by Cancel and Back.
+  if (control.hasAttribute('data-local-step-style')) {
+    control.removeAttribute('data-step-action');
+    return;
+  }
   const visibleLabel = control instanceof HTMLInputElement ? control.value : control.textContent;
   const label = (visibleLabel?.trim() || control.getAttribute('aria-label') || '')
     .replace(/^[←‹«❮\s]+|[→›»❯\s]+$/g, '').toLowerCase();
@@ -40,7 +45,7 @@ export default function StepActionStyles() {
     });
     observer.observe(document.body, {
       subtree: true, childList: true, characterData: true,
-      attributes: true, attributeFilter: ['value', 'aria-label', 'role', 'href', 'type'],
+      attributes: true, attributeFilter: ['value', 'aria-label', 'role', 'href', 'type', 'data-local-step-style'],
     });
     return () => observer.disconnect();
   }, []);

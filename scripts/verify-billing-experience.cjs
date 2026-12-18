@@ -50,6 +50,7 @@ add('app/pricing/pricing-content');
 add('app/tutorials/tutorial-library');
 add('app/business/join/page');
 add('app/auth/page');
+add('components/StepActionStyles');
 add('app/account/account-invoices');
 add('app/billing/billing-overview');
 add('app/account/account-modal-scroller');
@@ -468,6 +469,17 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
      await page.waitForFunction(()=>document.body.textContent.includes('Check your inbox and verify your email'));
     }
     if(mode.startsWith('signup-')){
+     await page.addStyleTag({content:fs.readFileSync(path.join(root,'public/app-theme.css'),'utf8')});
+     await page.evaluate(()=>{
+       const host=document.createElement('div');
+       document.body.append(host);
+       ReactDOM.createRoot(host).render(React.createElement(require('components/StepActionStyles').default));
+     });
+     const secondaryStyle=label=>page.evaluate(label=>{
+       const button=[...document.querySelectorAll('form button, form a')].find(e=>e.textContent.trim()===label);
+       const style=getComputedStyle(button);
+       return [button.offsetWidth === button.parentElement.clientWidth,style.height,style.backgroundColor,style.color,style.border,style.borderRadius,style.fontWeight];
+     },label);
      const clickText=async text=>{assert.ok(await page.evaluate(t=>{const e=[...document.querySelectorAll('button')].find(e=>e.textContent.trim()===t);e?.click();return !!e;},text),text);};
      const settledStep=async id=>page.waitForFunction(id=>document.activeElement===document.querySelector('[aria-labelledby="'+id+'"]'),{},id);
      const typeField=async(name,value)=>{const selector='input[name="'+name+'"]';await page.type(selector,value);assert.equal(await page.$eval(selector,e=>e.value),value,'Signup field '+name+' receives every character');};
@@ -493,15 +505,34 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
          && style.getPropertyValue('--action-hover-shadow').trim().startsWith('inset');
      })), 'Dropdown hover stays inside each option at scroll boundaries');
      assert.equal(options.includes('Other Business'),mode==='signup-business',mode+' shows the applicable business categories');
-     assert.ok(options.includes(mode==='signup-business'?'Finance & Banking':'Fleet Owner & Transport Operator'));
+     assert.ok(options.includes(mode==='signup-business'?'Finance & Banking':'Fleet & Transport'));
      assert.equal(await page.$('[role="option"][aria-selected="true"]'),null);
      await page.click('[role="option"]');
      await page.waitForSelector('form[data-guide="plan"]');
      await page.click('input[name="signupPlan"]');
      await page.waitForSelector('form[data-guide="submit"]');
+     assert.equal(options.length,9);
+     const cancelStyle=await secondaryStyle('Cancel');
+     assert.ok(cancelStyle[0], 'Cancel fills the footer regardless of the page scrollbar');
      await clickText('Next');await page.waitForSelector('input[name="name"]');await settledStep('signup-step-details');
      assert.ok(await page.$('#signup-step-details'),'Every account uses the same second step');
      await page.screenshot({path:path.join(evidence,mode+'-step2-'+width+'.png'),fullPage:true});
+     assert.deepEqual(await secondaryStyle('Back'),cancelStyle);
+     if(mode==='signup-business')await typeField('businessName','Example Business');
+     await typeField('name','Example User');await typeField('phone','0820000000');
+     for(const name of ['introducedByOption','province']){
+       await page.click('#'+name+'-dropdown-button');
+       await page.waitForSelector('[role="option"]');
+       await page.click('[role="option"]');
+       await page.waitForSelector('[role="listbox"]',{hidden:true});
+     }
+     await typeField('townCity','George');
+     await clickText('Next');await settledStep('signup-step-account');
+     assert.deepEqual(await secondaryStyle('Back'),cancelStyle);
+     await clickText('Back');await settledStep('signup-step-details');
+     assert.equal(await page.$eval('input[name="townCity"]',input=>input.value),'George');
+     await clickText('Back');await settledStep('signup-step-workspace');
+     assert.equal(await page.$eval('input[name="signupPlan"]',input=>input.checked),true);
      continue;
     }
     if(mode==='guest'){

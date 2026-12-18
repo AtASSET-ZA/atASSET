@@ -5636,6 +5636,23 @@
 .accountFuelBackdrop[data-fuel-recording] .tankMenu.tankMenu {
   width: min(var(--website-dialog-reference-width, 100%), var(--fuel-recording-width));
 }
+/* Let the phone canvas pan the complete tank menu without snapping away
+   its second row when landscape leaves little room for outer padding. */
+:global([data-website-canvas]) .accountFuelBackdrop[data-fuel-recording]:has(> .tankMenu) {
+  padding-block: .5rem;
+  overflow: auto;
+  align-items: safe center;
+}
+:global([data-website-canvas]) .accountFuelBackdrop .tankMenu.tankMenu {
+  align-self: safe center;
+  max-height: calc(var(--website-phone-height, var(--website-visible-height, 100dvh)) - 1rem);
+}
+/* Keep Cancel clear of the fixed rotation control on touch screens. */
+@media (pointer: coarse) {
+  .accountFuelBackdrop[data-fuel-recording] .tankMenu .tankMenuFooter.tankMenuFooter {
+    justify-content: center;
+  }
+}
 .tankActions > :nth-child(3):last-child { grid-column: 1 / -1; }
 
 .missingEntryModal,

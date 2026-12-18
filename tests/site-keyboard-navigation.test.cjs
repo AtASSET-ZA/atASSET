@@ -240,3 +240,48 @@ test('a short inline label keeps the original field visible above the keyboard',
   await page.touchscreen.tap(4,4);
   await page.waitForSelector('[role=dialog]', {hidden:true,timeout:2000});
 });
+
+test('storage QR PIN stays visible outside the scaled page as the keyboard and content move', async t => {
+  const browser = await puppeteer.launch({
+    executablePath: process.env.CANVAS_BROWSER_PATH || await chromium.executablePath(),
+    args: ['--no-sandbox'], headless: true,
+  });
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.setViewport({width: 800, height: 370, isMobile: true, hasTouch: true, isLandscape: true});
+  const read = name => fs.readFileSync(path.join(__dirname, '..', name), 'utf8');
+  await page.setContent(`<meta name="viewport" content="width=device-width,initial-scale=1">
+    <style>${read('app/globals.css')} ${read('components/TankScanPanel.module.css')}</style>
+    <div data-website-canvas data-website-scale=".55" style="zoom:.55"></div>
+    <div class="overlay" data-tank-access data-website-overlay role="dialog">
+      <section class="panel"><header style="height:100px">Enter fuel PIN</header>
+        <input id="tank-pin" type="password" inputmode="numeric"><footer style="height:100px"></footer>
+      </section>
+    </div>`);
+  const compile = name => ts.transpileModule(read(name), {compilerOptions: {
+    module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022,
+  }}).outputText;
+  await page.addScriptTag({content: `{
+    const exports = {};
+    ${compile('lib/website-canvas.ts')}
+    const require = () => exports;
+    ${compile('lib/mobile-keyboard.ts')}
+    exports.installMobileKeyboard();
+  }`});
+  await page.focus('#tank-pin');
+  await page.evaluate(() => {
+    Object.defineProperties(visualViewport, {height: {configurable:true, value:130}, offsetTop: {configurable:true, value:25}});
+    visualViewport.dispatchEvent(new Event('resize'));
+  });
+  await page.waitForSelector('[data-keyboard-open]');
+  assert.equal(await page.$eval('.overlay', el => el.getBoundingClientRect().height), 130);
+  await page.$eval('header', el => { el.style.height = '240px'; });
+  await page.keyboard.type('42');
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
+  const pin = await page.$eval('#tank-pin', input => {
+    const {top, bottom} = input.getBoundingClientRect();
+    return {top, bottom, value: input.value};
+  });
+  assert.equal(pin.value, '42');
+  assert.ok(pin.top >= 25 && pin.bottom <= 155, JSON.stringify(pin));
+});

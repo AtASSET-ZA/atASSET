@@ -2989,6 +2989,11 @@ export default function FuelClient({
   function closeModal() {
     if (isSaving || isUploadingFuelEvidence || busyExclusionAssetId) return;
     if (assetScan) { assetScan.back(); return; }
+    // Only closing the storage scan menu should offer to end the session.
+    if (scan && scannedTank && modalMode !== 'manage-storage-choice') {
+      openManageStorageChoice(scannedTank, true);
+      return;
+    }
     fuelEvidenceRequestRef.current += 1;
     setFuelEvidenceError('');
     fuelSlipExtractionRequestRef.current += 1;

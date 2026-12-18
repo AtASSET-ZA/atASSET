@@ -82,8 +82,8 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  assert.equal(await page.$('[aria-label^="Choose your access"]'),null,'Signup has no redundant access selector');
  assert.equal(await page.$('a[href="/business/join"]'),null,'Signup uses one Business entry');
  await page.waitForFunction(()=>document.querySelector('input[name="accountType"]')?.value==='business');
- const geometry=await page.evaluate(()=>['What would you like to use atASSET for?','Which best describes your work?'].map(label=>document.querySelector('[aria-label^="'+label+'"]')?.getBoundingClientRect().top));
- assert(Math.abs(geometry[0]-geometry[1])<2,'Account type and work controls align');
+ const [account,work]=await page.evaluate(()=>['What would you like to use atASSET for?','Which best describes your work?'].map(label=>document.querySelector('[aria-label^="'+label+'"]')?.getBoundingClientRect().toJSON()));
+ assert(work.top>account.bottom && account.width>0 && Math.abs(account.left-work.left)<2 && Math.abs(account.right-work.right)<2,'Account type and work controls stack with matching left and right edges');
  await page.screenshot({path:'/tmp/sharing-signup-alignment.png',fullPage:true});
  // The normal login form routes usernames and personal emails to separate authenticators.
  await render('app/auth/auth-client',{},'/auth#login');await page.waitForSelector('input[autocomplete="username"]');

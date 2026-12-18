@@ -66,7 +66,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
   };
   Object.defineProperty(navigator,'canShare',{configurable:true,value:data=>data.files.length<=10});
   Object.defineProperty(navigator,'share',{configurable:true,value:async data=>{if(data.files.length>10)throw Error('Too many files');window.sent.push(data);}});
-  const assets=Array.from({length:20},(_,i)=>({title:'Tractor '+(i+1),serialNumber:'VIN-'+(i+1),yearModel:2024,usage:'100 hours',condition:'Good',valueExVat:100000,replacementPriceExVat:200000,publicUrl:null,photoUrls:['https://photo.test/'+i+'.png']}));
+  const assets=Array.from({length:20},(_,i)=>({assetId:'id-'+i,title:'Tractor '+(i+1),serialNumber:'VIN-'+(i+1),yearModel:2024,usage:'100 hours',condition:'Good',valueExVat:100000,replacementPriceExVat:200000,publicUrl:null,photoUrls:['https://photo.test/'+i+'.png']}));
   window.root=ReactDOM.createRoot(document.getElementById('app'));
   window.fleet=assets;
   window.root.render(React.createElement(require('components/asset-register/AssetExternalShare').default,{shareName:'Farm fleet',assets,reportFiles:[{id:'report',kind:'report',label:'Fleet report',description:'Report',fileName:'report.pdf',url:'https://photo.test/report.pdf'}],onAddAim4priceReport:()=>{},onRemoveAim4priceReport:()=>{}}));
@@ -103,8 +103,12 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.waitForFunction(()=>!document.querySelector('dialog'));
  await page.evaluate(()=>{
    window.root.render(React.createElement(require('components/asset-register/AssetExternalShare').default,{
-     key:'mixed',shareName:'Fleet',assets:window.fleet,
-     loadDocuments:async()=>[{id:'doc',kind:'document',label:'Service invoice',description:'Tractor 1',fileName:'invoice.pdf',url:'/invoice.pdf'}],
+     key:'mixed',shareName:'Fleet',assets:window.fleet,registerDocuments:true,
+     loadDocuments:async()=>[
+       {id:'doc',kind:'document',label:'Service invoice',description:'Tractor 1',fileName:'invoice.pdf',url:'/invoice.pdf',assetIds:['id-0'],documentType:'service-record',category:'other',uploadedAt:'2026-03-03'},
+       {id:'next',kind:'document',label:'Policy',description:'Tractor 2',fileName:'policy.pdf',url:'/policy.pdf',assetIds:['id-1'],documentType:'insurance-policy',category:'insurance',uploadedAt:'2026-03-01'},
+       {id:'general',kind:'document',label:'Company details',description:'General document',fileName:'company.pdf',url:'/company.pdf',assetIds:[],documentType:'company-registration',category:'business',uploadedAt:'2026-03-02'},
+     ],
      reportFiles:[{id:'excel',kind:'report',label:'Workbook',description:'Fleet',fileName:'fleet.xlsx',url:'/fleet.xlsx'}],
      onAddAim4priceReport:()=>{},onRemoveAim4priceReport:()=>{}
    }));
@@ -114,8 +118,27 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.click('input[type=checkbox]');
  await page.$eval('textarea',e=>e.focus());await page.keyboard.type('Custom note ');
  await page.evaluate(()=>[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Add documents')).click());
- await page.waitForSelector('dialog input[type=checkbox]');await page.click('dialog input[type=checkbox]');
- await click('Apply selection (1)');
+ const card=async label=>{
+   await page.waitForFunction(name=>Array.from(document.querySelectorAll('dialog button strong')).some(el=>el.textContent===name),{},label);
+   await page.evaluate(name=>Array.from(document.querySelectorAll('dialog button strong')).find(el=>el.textContent===name).closest('button').click(),label);
+ };
+ await card('Related to an asset');await card('Tractor 1');
+ assert.equal(await page.$eval('dialog',el=>el.innerText.includes('Insurance')),false);
+ await card('Service record');
+ await page.waitForSelector('dialog input[type=checkbox]');
+ assert.match(await page.$eval('dialog',el=>el.innerText),/Uploaded 3 Mar 2026/);
+ await page.click('[aria-label="Preview invoice.pdf"]');
+ await page.waitForSelector('dialog dialog[open]');
+ await page.click('[aria-label="Close document preview"]');
+ await page.waitForSelector('dialog dialog',{hidden:true});
+ await click('Select all');
+ await click('Back');await click('Back');await click('Back');
+ await card('General document');await card('Company registration');
+ await page.click('dialog input[type=checkbox]');
+ assert.match(await page.$eval('dialog',el=>el.innerText),/2 selected/);
+ await click('Clear selection');
+ assert.match(await page.$eval('dialog',el=>el.innerText),/1 selected/);
+ await click('Continue');
  await page.waitForFunction(()=>!document.querySelector('dialog'));
  assert(await page.$eval('textarea',e=>e.value.includes('Custom note')));
  await click('Email');await page.waitForSelector('dialog[open]');await page.click('[data-share-consent]');await click('Continue to Email');
@@ -132,6 +155,25 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.setViewport({width:390,height:844});
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
  await page.screenshot({path:'/tmp/large-share-disclosure.png'});
+ // A direct single-asset share starts with types and retains choices across categories.
+ await page.evaluate(()=>document.querySelector('dialog').close());
+ await page.waitForFunction(()=>!document.querySelector('dialog'));
+ await page.evaluate(()=>{
+   window.root.render(React.createElement(require('components/asset-register/AssetExternalShare').default,{
+     key:'one',shareName:'Tractor 1',assets:[window.fleet[0]],
+     loadDocuments:async()=>['insurance-policy','finance-agreement'].map((documentType,i)=>({
+       id:String(i),kind:'document',assetIds:['id-0'],label:'Document '+i,description:'Tractor 1',documentType,
+       fileName:i+'.pdf',url:'/'+i+'.pdf',uploadedAt:'2026-02-01'
+     })),onAddAim4priceReport:()=>{},onRemoveAim4priceReport:()=>{}
+   }));
+ });
+ await page.waitForFunction(()=>document.body.textContent.includes('Tractor 1') && !document.body.textContent.includes('Workbook'));
+ await page.evaluate(()=>[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Add documents')).click());
+ await card('Insurance');await click('Select all');await click('Back');await card('Finance');await click('Select all');
+ assert.match(await page.$eval('dialog',el=>el.innerText),/2 selected/);
+ assert.equal(await page.$eval('dialog',el=>el.scrollWidth>el.clientWidth+1),false);
+ await click('Continue');
+ await page.waitForSelector('[aria-label="Remove 0.pdf"]');await page.waitForSelector('[aria-label="Remove 1.pdf"]');
  // Unsupported file types must never disappear silently from a bundle.
  const rejected=await page.evaluate(async()=>{try{await require('lib/asset-share-pdf').createAssetSharePdf('Message',[new File(['bad'],'report.doc',{type:'application/msword'})],'Test');return false;}catch{return true;}});assert(rejected);
  assert.deepEqual(errors,[]);console.log('PASS 20-photo umbrella and report become one PDF, edited text retained, report pages retained, both channels one call, unsupported files rejected');

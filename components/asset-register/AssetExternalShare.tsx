@@ -212,6 +212,7 @@ export default function AssetExternalShare({
   messageBody,
   assets,
   recipient,onConfirmedShare,availabilityUrl,availabilityRequest,
+  registerDocuments = false,
   loadDocuments,
   reportFiles = EMPTY_REPORT_FILES,
   onAddAim4priceReport,
@@ -224,6 +225,7 @@ export default function AssetExternalShare({
   messageBody?: string;
   recipient?: {name:string;email:string;phone:string};
   assets: ExternalAssetShareItem[];
+  registerDocuments?: boolean;
   loadDocuments?: DocumentLoader;
   reportFiles?: ExternalShareFileSource[];
   onAddAim4priceReport: () => void;
@@ -241,7 +243,7 @@ export default function AssetExternalShare({
   const [choosingDocuments, setChoosingDocuments] = useState(false);
   const [selection, setSelection] = useState<{scope:string; files:ExternalShareFileSource[]}>();
   const documentTrigger = useRef<HTMLButtonElement>(null);
-  const documentScope = JSON.stringify(assets.map(asset => asset.assetId));
+  const documentScope = JSON.stringify([registerDocuments, assets.map(asset => asset.assetId)]);
   const documents = loadDocuments && selection?.scope === documentScope ? selection.files : EMPTY_REPORT_FILES;
   function closeDocuments() {
     setChoosingDocuments(false);
@@ -584,6 +586,7 @@ export default function AssetExternalShare({
             <ShareNextIcon />
           </button>}
           {choosingDocuments && loadDocuments && <ExternalDocumentPicker key={documentScope} load={loadDocuments}
+            register={registerDocuments} assets={assets} title={shareName}
             selected={documents} onClose={closeDocuments} onApply={applyDocuments}/>}
           {documents.map(file => <div key={file.id} className={`${styles.attachmentStatus} ${styles.documentChip}`}>
             <span>{documents.length === 1 ? '1 document · ' : ''}{file.fileName}</span>

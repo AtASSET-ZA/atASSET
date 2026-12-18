@@ -74,7 +74,10 @@ test('outside sharing stays in one simple modal with optional photos, controlled
   assert.match(component, /<strong>Add documents<\/strong>/);
   assert.match(component, /<ExternalDocumentPicker/);
   assert.match(client, /doc\.assetLinks\.filter\(link => byId\.has\(link\.id\)\)/);
-  assert.match(client, /doc\.deletedAtIso \|\| !links\.length/);
+  assert.match(client, /includeGeneral && doc\.assetLinks\.length === 0/);
+  assert.match(client, /doc\.deletedAtIso \|\| \(!links\.length && !general\)/);
+  assert.match(client, /loadShareDocuments\(externalRows, signal, true\)/);
+  assert.match(client, /loadShareDocuments\(\[quoteAsset\], signal\)/);
   assert.doesNotMatch(component, /Add any file/);
   assert.doesNotMatch(component, /Open report studio/);
   assert.doesNotMatch(component, /type="file"/);

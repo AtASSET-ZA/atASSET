@@ -146,7 +146,7 @@ test('all Manage directories and access choices stay alphabetical after every up
   assert.match(shared, /setGroups\(sortAccessOptions\(payload\.groups \?\? \[\], \(group\) => group\.name\)\)/);
 });
 
-test('the header Manage popover always sorts visible destinations alphabetically', async () => {
+test('Manage pins Account above the other alphabetically sorted destinations', async () => {
   const header = await read('components/AppHeader.tsx');
 
   assert.match(header, /const ACCOUNT_MENU_COLLATOR = new Intl\.Collator\('en-ZA'/);

@@ -242,7 +242,6 @@ const OWNER_NAV_ITEMS: NavItem[] = [
 const ACCOUNT_MENU_ITEMS: AccountMenuItem[] = [
   { href: '/parts', label: 'Parts & Stock', accountTypes: ['dealer'] },
   { href: '/valuation', label: 'Value Asset' },
-  { href: '/account', label: 'Account' },
   { href: '/asset-map', label: 'Asset Map', accountTypes: ['owner'] },
   { href: '/asset-register', label: 'Asset Register', accountTypes: ['owner', 'dealer'] },
   { href: '/documents', label: 'Documents', accountTypes: ['owner','dealer','business'] },
@@ -263,8 +262,14 @@ const MIDDLEMAN_ACCOUNT_MENU_ITEMS: AccountMenuItem[] = [
   { href: '/ad-studio', label: 'Advert Studio' },
   { href: '/my-showroom', label: 'My Showroom' },
   { href: '/marketplace', label: 'Marketplace' },
-  { href: '/account', label: 'Account' },
 ];
+
+// Account is always available in Manage, independently of the My Account card.
+const ACCOUNT_LINK: NavItem = { key: 'account', href: '/account', label: 'Account' };
+
+function accountFirst<T extends { href: string }>(items: readonly T[]) {
+  return [ACCOUNT_LINK, ...items.filter(item => item.href !== ACCOUNT_LINK.href)];
+}
 
 const ACCOUNT_MENU_COLLATOR = new Intl.Collator('en-ZA', {
   sensitivity: 'base',
@@ -272,11 +277,11 @@ const ACCOUNT_MENU_COLLATOR = new Intl.Collator('en-ZA', {
   ignorePunctuation: true,
 });
 
-function sortAccountMenuItems<T extends { href: string; label: string }>(items: readonly T[]): T[] {
-  return [...items].sort((left, right) =>
+function sortAccountMenuItems<T extends { href: string; label: string }>(items: readonly T[]): AccountMenuItem[] {
+  return accountFirst([...items].sort((left, right) =>
     ACCOUNT_MENU_COLLATOR.compare(left.label, right.label)
       || ACCOUNT_MENU_COLLATOR.compare(left.href, right.href),
-  );
+  ));
 }
 
 function isAccountMenuItemVisible(item: AccountMenuItem, accountType: AccountType | undefined): boolean {
@@ -333,24 +338,6 @@ function buildNavItems(
   }
 
   return DEFAULT_NAV_ITEMS;
-}
-
-function buildMobileNavItems(
-  accountType: AccountType,
-  accountSubtype?: string | null,
-
-): NavItem[] {
-  const items = buildNavItems(accountType, accountSubtype, );
-
-  if (accountType === 'business') {
-    return items;
-  }
-
-  if (items.some((item) => item.key === 'account')) {
-    return items;
-  }
-
-  return [...items, { key: 'account', href: '/account', label: 'Account' }];
 }
 
 function isPathMatchingHref(pathname: string, href: string): boolean {
@@ -1042,7 +1029,6 @@ export default function AppHeader({
   const disposedQuery = registerId ? '?registerId=' + encodeURIComponent(registerId) : '';
   const disposedDocumentsHref = '/disposed-assets/documents' + disposedQuery;
   const disposedMenuItems: AccountMenuItem[] = [
-    {href:'/account',label:'Account'},
     {href:'/disposed-assets'+disposedQuery,label:'Disposed assets'},
     {href:disposedDocumentsHref,label:'Documents'},
   ];
@@ -1059,10 +1045,9 @@ export default function AppHeader({
     return partsAccess ? [...items, {key:'parts', href:'/parts', label:'Parts & Stock'}] : items;
   }, [active, disposedRegister, disposedQuery, disposedDocumentsHref, role, navAccountType, partsAccess, session?.accountType, session?.accountSubtype, session?.sharingPlan]);
   const mobileNavItems = useMemo(() => {
-    if (disposedRegister || role || !session?.accountType) return navItems;
-    const items = buildMobileNavItems(session.accountType, session.accountSubtype);
-    return partsAccess ? [...items, {key:'parts' as const, href:'/parts', label:'Parts & Stock'}] : items;
-  }, [disposedRegister, role, navItems, session?.accountType, session?.accountSubtype, partsAccess]);
+    if (!session?.accountType) return navItems;
+    return accountFirst(navItems);
+  }, [navItems, session?.accountType]);
   const activeNavKey = useMemo(
     () => resolveActiveNavKey(pathname, mobileNavItems, active),
     [active, mobileNavItems, pathname],
@@ -2515,7 +2500,6 @@ export default function AppHeader({
                                   : hasFreeSharingMenu || session?.accountType === 'business' ? [
                                       { href: '/', label: 'Home' },
                                       { href: '/valuation', label: 'Value Asset' },
-                                      { href: '/account', label: 'Account' },
                                       { href: session?.accountType === 'business' ? '/business' : '/shared-enquiries', label: 'Shared Assets' },
                                       ...(session?.accountType === 'business' ? [] : [{ href: '/pricing', label: 'Subscriptions' }]),
                                       ...(partsAccess ? [{ href: '/parts', label: 'Parts & Stock' }] : []),

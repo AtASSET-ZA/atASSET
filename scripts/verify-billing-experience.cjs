@@ -482,6 +482,11 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
      assert.doesNotMatch(await page.$eval('main', e=>e.textContent), /Create enquiry account/);
      await page.click('button[aria-label^="Which best describes your work?"]');await page.waitForSelector('[role="option"]');
      const options=await page.$$eval('[role="option"]',els=>els.map(e=>e.textContent));
+     assert.ok(await page.$$eval('[role="option"]', rows => rows.every(row => {
+       const style = getComputedStyle(row);
+       return parseFloat(style.getPropertyValue('--action-hover-outline-offset')) <= -2
+         && style.getPropertyValue('--action-hover-shadow').trim().startsWith('inset');
+     })), 'Dropdown hover stays inside each option at scroll boundaries');
      assert.equal(options.includes('Other business'),mode==='signup-business',mode+' shows the applicable business categories');
      await page.keyboard.press('Escape');
      await page.click('input[name="signupPlan"]');

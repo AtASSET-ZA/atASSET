@@ -80,7 +80,7 @@ export default function WorkspaceGrid({cards, role, subtype, userId, freeBusines
       }
       closeLabel="Close workspace settings" onClose={() => setEditing(false)}>
       <p id="workspace-access-info" className={styles.accessInfo} hidden={!showInfo}>
-        Choose the pages you use most. Hidden pages also disappear from Manage. You can show them again at any time.
+        Choose the pages you use most. Hidden pages also disappear from Manage, except Account. You can show them again at any time.
         Select Restore defaults to return to your original layout. Sign out stays available.
       </p>
       <fieldset className={styles.fields} aria-label="Workspace pages">

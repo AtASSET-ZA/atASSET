@@ -116,7 +116,7 @@
   }
 }
 
-.typeTable { scroll-padding-block:3rem 3.5rem; max-height:clamp(11rem, 44dvh, 24rem); }
+.typeTable { scroll-padding-block:3rem 3.5rem; max-height:clamp(11rem, calc(var(--website-design-vh, 1dvh) * 44), 24rem); }
 .typeTable table { height:auto; border-collapse:separate; border-spacing:0; }
 .typeTable :is(th,td) { white-space:nowrap; padding:.4rem .85rem; }
 .typeTable :is(th,td):not(:first-child) { text-align:right; }

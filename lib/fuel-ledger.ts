@@ -3183,6 +3183,9 @@ export async function updateFuelStorage(
     capacityLitres?: unknown;
     currentLitres?: unknown;
     expectedCurrentLitres?: unknown;
+    adjustmentPerson?: unknown;
+    adjustmentAt?: unknown;
+    adjustmentNote?: unknown;
     reorderLevelLitres?: unknown;
     locationLabel?: unknown;
     notes?: unknown;
@@ -3225,12 +3228,22 @@ export async function updateFuelStorage(
     assertScannedTank(currentStorage, scan);
     const nextCurrentLitres = input.currentLitres == null ? null : normalizeMeasuredCurrentLitres(input.currentLitres);
     const reason = asText(input.auditReason);
+    const person = asText(input.adjustmentPerson);
+    const note = asText(input.adjustmentNote);
+    const measuredAt = new Date(asText(input.adjustmentAt));
     if (nextCurrentLitres !== null) {
       if (input.expectedCurrentLitres !== undefined && normalizeMeasuredCurrentLitres(input.expectedCurrentLitres) !== currentStorage.currentLitres) {
         throw new Error('Stock has changed. Refresh the tank and check the latest reading before adjusting.');
       }
       if (nextCurrentLitres !== currentStorage.currentLitres && !reason) {
         throw new Error('Choose a reason for the stock adjustment.');
+      }
+      if (nextCurrentLitres !== currentStorage.currentLitres) {
+        if (!person || person.length > 120) throw new Error('Enter the name of the person responsible.');
+        if (!Number.isFinite(measuredAt.getTime())) throw new Error('Reopen the adjustment to refresh the time.');
+        if (reason === 'Other' || reason === 'Other:' || reason.length > 207 || note.length > 200) {
+          throw new Error('Check the reason and notes for the adjustment.');
+        }
       }
     }
     if (capacity !== null && (nextCurrentLitres ?? currentStorage.currentLitres) > capacity) {
@@ -3279,13 +3292,17 @@ export async function updateFuelStorage(
             litres,
             storage_level_before_litres,
             storage_level_after_litres,
-            operator_name, note, latitude, longitude, gps_capture_status, created_at
+            operator_name, note, latitude, longitude, gps_capture_status, created_at,
+            added_by_name, added_by_user_id, issue_at, issue_date, issue_time
           )
-          values ($1::uuid, $2, 'adjustment', $3::numeric, $4::numeric, $5::numeric, $6, $7, $8, $9, $10, now())
+          values ($1::uuid, $2, 'adjustment', $3::numeric, $4::numeric, $5::numeric, $6, $7, $8, $9, $10, now(),
+            $11, $12, $13::timestamptz, ($13::timestamptz at time zone 'Africa/Johannesburg')::date,
+            ($13::timestamptz at time zone 'Africa/Johannesburg')::time)
         `,
         [storageId, userId, roundLitres(Math.abs(nextCurrentLitres - currentStorage.currentLitres)),
-          currentStorage.currentLitres, nextCurrentLitres, asText(input.auditActorName) || 'Owner adjustment', reason,
-          scan?.location.latitude ?? null, scan?.location.longitude ?? null, scan ? 'captured' : 'not_captured'],
+          currentStorage.currentLitres, nextCurrentLitres, person, note ? reason + ': ' + note : reason,
+          scan?.location.latitude ?? null, scan?.location.longitude ?? null, scan ? 'captured' : 'not_captured',
+          asText(input.auditActorName) || 'Owner adjustment', asText(input.auditActorUserId) || null, measuredAt.toISOString()],
       );
     }
 
@@ -3301,7 +3318,13 @@ export async function updateFuelStorage(
       },
       reason: input.auditReason,
       beforeSnapshot: currentStorage,
-      afterSnapshot: scan ? { ...updatedStorage, scanLocation: scan.location } : updatedStorage,
+      afterSnapshot: {
+        ...updatedStorage,
+        ...(scan && { scanLocation: scan.location }),
+        ...(nextCurrentLitres !== null && nextCurrentLitres !== currentStorage.currentLitres && {
+          adjustmentPerson: person, adjustmentNote: note, adjustmentAt: measuredAt.toISOString(),
+        }),
+      },
     });
 
     await client.query('COMMIT');

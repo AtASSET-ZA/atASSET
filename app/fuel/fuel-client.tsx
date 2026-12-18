@@ -1946,10 +1946,11 @@ export default function FuelClient({
   initialOpenAdd?: boolean;
   assetScan?: {
     source: 'slip' | 'storage';
+    entryUrl?: string;
     title: string;
     back: () => void;
     exit: () => void;
-    saved: () => void;
+    saved: (message?: string) => void;
   };
   initialReturnTo?: string;
 }) {
@@ -1968,6 +1969,8 @@ export default function FuelClient({
   const desktop = useDesktopControls();
   const scopedApiUrl = desktop.url;
   const [scanChoices, setScanChoices] = useState<import('../../lib/fuel-work-choice-options').FuelWorkChoice[]>([]);
+  const entryUrl = assetScan?.entryUrl;
+  const manualScanSlip = assetScan?.source === 'slip' && Boolean(entryUrl || desktop.workspace);
   const scanHeaders: Record<string, string> = scan ? { 'x-tank-scan': '1' } : {};
   const [storages, setStorages] = useState<FuelLedgerStorage[]>([]);
   const [recentEvents, setRecentEvents] = useState<FuelLedgerEvent[]>([]);
@@ -2156,7 +2159,7 @@ export default function FuelClient({
   const selectedFuelSlipAssetResolved = selectedFuelSlipTargetType !== 'asset' || selectedFuelSlipUsageMetric !== null;
   const showFuelSlipOdometer = selectedFuelSlipUsageMetric === 'km' || selectedFuelSlipUsageMetric === 'both';
   const showFuelSlipHours = selectedFuelSlipUsageMetric === 'hours' || selectedFuelSlipUsageMetric === 'both';
-  const slipPages = getFuelSlipFormPages(selectedFuelSlipTargetType === 'asset');
+  const slipPages = getFuelSlipFormPages(selectedFuelSlipTargetType === 'asset').filter(page => !manualScanSlip || page !== 'attachment');
   const hasPaymentDetails = [fuelSlipDraft.cardLast4, fuelSlipDraft.slipNumber, fuelSlipDraft.transactionNumber,
     fuelSlipDraft.documentTime, fuelSlipDraft.paymentMethod, fuelSlipDraft.cardType].some(value => value?.trim());
   const showPaymentChoice = fuelSlipFormPage === 'payment' && !paymentExpanded && !hasPaymentDetails;
@@ -2345,7 +2348,9 @@ export default function FuelClient({
 
     try {
       const ledgerUrl = costLedgerEntry ? `/api/fuel?invoiceId=${encodeURIComponent(costLedgerEntry.invoiceId)}` : initialReturnTo?.startsWith('/disposed-assets') ? '/api/fuel?disposedAssetId='+encodeURIComponent(initialAssetId) : '/api/fuel';
-      const response = scan?.pinEndpoint
+      const response = entryUrl
+        ? await fetch(entryUrl + '&action=load', { method: 'POST', cache: 'no-store' })
+        : scan?.pinEndpoint
         ? await fetch(scan.pinEndpoint + '?action=load', { method: 'POST', headers: scanHeaders, cache: 'no-store' })
         : await desktop.request(ledgerUrl, { credentials: 'include', cache: 'no-store' });
       const payload = (await response.json()) as FuelLedgerResponse;
@@ -2475,7 +2480,7 @@ export default function FuelClient({
     slipGuide.reset();
     setQuickLaunchAssetId(requestedAsset.id);
     setFuelSlipDraft({ ...emptyFuelSlipDraft, targetKey: `asset:${requestedAsset.id}` });
-    setFuelSlipFlow('source-choice');
+    setFuelSlipFlow(manualScanSlip ? 'manual-form' : 'source-choice');
     setFuelSlipFormPage('details');
     setFuelSlipPickerSearch('');
     setFuelSlipUploadFile(null);
@@ -2673,7 +2678,7 @@ export default function FuelClient({
   }
 
   function openMissingFuelEntry(storage: FuelLedgerStorage) {
-    if (desktop.workspace) { desktop.unavailable(); return; }
+    if (desktop.workspace && !entryUrl) { desktop.unavailable(); return; }
     setSelectedStorageId(storage.id);
     setNotice(null);
     setModalMode('missing-entry');
@@ -3280,7 +3285,7 @@ export default function FuelClient({
       }
 
       setCaptureRequests((current) => [data.request!, ...current.filter((request) => request.id !== data.request!.id)]);
-      if (assetScan) { assetScan.saved(); return; }
+      if (assetScan) { assetScan.saved('Slip sent for processing'); return; }
       closeFuelSlipFlow({ force: true });
       setNotice({
         tone: 'success',
@@ -3402,7 +3407,9 @@ export default function FuelClient({
         extractionWarnings: fuelSlipDraft.extractionWarnings,
       };
 
-      const response = await desktop.request(
+      const response = entryUrl ? await fetch(entryUrl + '&action=save', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+      }) : await desktop.request(
         scopedApiUrl(reviewingExistingSlip ? `/api/fuel/slips/${encodeURIComponent(fuelSlipDraft.id)}` : '/api/fuel/slips'),
         {
           method: reviewingExistingSlip ? 'PATCH' : 'POST',
@@ -3728,7 +3735,7 @@ export default function FuelClient({
       focusFuelSlipFirstEditableField();
       return;
     }
-    const pages = getFuelSlipFormPages(selectedFuelSlipTargetType === 'asset');
+    const pages = slipPages;
     const index = pages.indexOf(fuelSlipFormPage);
     if (index > 0) {
       handleFuelSlipStepSelect(pages[index - 1]);
@@ -3736,6 +3743,7 @@ export default function FuelClient({
     }
 
     if (fuelSlipFlow === 'manual-form') {
+      if (manualScanSlip && assetScan) { assetScan.back(); return; }
       setFuelSlipFlow(quickLaunchAssetId ? 'source-choice' : 'target-manual');
       return;
     }
@@ -3780,7 +3788,7 @@ export default function FuelClient({
   function handleFuelSlipNextPage() {
     if (isUploadingFuelEvidence || (fuelSlipFormPage === 'extra' && !selectedFuelSlipAssetResolved)) return;
     if (!slipGuide.validate()) return;
-    const pages = getFuelSlipFormPages(selectedFuelSlipTargetType === 'asset');
+    const pages = slipPages;
     handleFuelSlipStepSelect(pages[Math.min(pages.indexOf(fuelSlipFormPage) + 1, pages.length - 1)]);
   }
 
@@ -3919,7 +3927,7 @@ export default function FuelClient({
 
   function renderFuelSlipActivityFields() {
     return <section className={styles.invoiceFormCard}>
-      <FuelWorkField guided asset={selectedFuelSlipAsset} value={fuelSlipDraft.activityText} onChange={value => setFuelSlipField('activityText', value)} guidance={slipGuide} />
+      <FuelWorkField guided choices={entryUrl ? scanChoices : undefined} asset={selectedFuelSlipAsset} value={fuelSlipDraft.activityText} onChange={value => setFuelSlipField('activityText', value)} guidance={slipGuide} />
       {slipGuide.hint('activityText')}
     </section>;
   }
@@ -4542,7 +4550,9 @@ export default function FuelClient({
           initialAssetId={assetScan ? initialAssetId : scan?.assetId}
           scanHeaders={scanHeaders}
           pinEndpoint={scan?.pinEndpoint}
-          workChoices={scan?.pinEndpoint ? scanChoices : undefined}
+          assetEntryUrl={entryUrl}
+          autoReturn={Boolean(assetScan)}
+          workChoices={entryUrl || scan?.pinEndpoint ? scanChoices : undefined}
           purchases={scan?.pinEndpoint || desktop.workspace && !desktop.can('viewFuelCosts') ? undefined : recentFuelSlips}
           assets={includedFuelAssets}
           addedByLabel={addedByLabel}
@@ -5000,7 +5010,7 @@ export default function FuelClient({
 
       {(modalMode === 'add-fuel-choice' || modalMode === 'asset-storage-choice') && quickLaunchAsset ? (
         <AssetFuelChooser quickLaunchAsset={quickLaunchAsset} storages={storages} pastFuel={pastFuel}
-          onTank={assetScan && !desktop.workspace ? openMissingFuelEntry : undefined}
+          onTank={assetScan ? openMissingFuelEntry : undefined}
           choosingStorage={modalMode === 'asset-storage-choice'}
           onSlip={() => setModalMode('fuel-slip')} onStorage={() => setModalMode('asset-storage-choice')}
           onBack={dismissModal} onCancel={closeModal} />

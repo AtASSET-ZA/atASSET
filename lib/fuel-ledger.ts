@@ -480,6 +480,8 @@ type FuelSlipRow = {
 };
 
 type TankScan = {
+  assetPin?: boolean;
+  guard?: WorkspaceWriteGuard;
   location?: import('../components/FuelLocationModal').FuelLocationCoordinates;
   pinRevision?: string;
 };
@@ -3001,6 +3003,20 @@ export async function getFuelSlipTransactionById(userId: string, fuelSlipId: str
   return result.rows[0] ? mapFuelSlipRow(result.rows[0]) : null;
 }
 
+// Public asset scans need only active tank choices, never the full owner ledger.
+export async function listScanFuelTanks(userId: string, ids?: readonly string[] | null) {
+  await ensureFuelLedgerTables();
+  const result = await getDb().query<FuelStorageRow>(
+    `select id, name, fuel_type, current_litres from public.fuel_storage_units
+     where user_id = $1 and status = 'active' and ($2::text[] is null or id::text = any($2::text[]))
+     order by lower(name), created_at desc`, [userId, ids ?? null],
+  );
+  return result.rows.map(row => ({
+    id: asText(row.id), name: asText(row.name) || 'Fuel storage', status: 'active',
+    fuelType: normalizeFuelType(row.fuel_type), currentLitres: normalizeOptionalLitres(row.current_litres) ?? 0,
+  }));
+}
+
 export async function listFuelLedger(userId: string, options: { assetInvoiceId?: string; disposedAssetId?: string } = {}): Promise<FuelLedgerData> {
   await ensureFuelLedgerTables();
   const db = getDb();
@@ -4477,6 +4493,7 @@ export async function recordMissingFuelAssetIssue(
 
   try {
     await client.query('BEGIN');
+    await scan?.guard?.before?.(client);
 
     const storageResult = await client.query<FuelStorageRow>(
       `select ${fuelStorageSelectSql()} from public.fuel_storage_units where user_id = $1 and id::text = $2 and status = 'active' for update`,
@@ -4624,7 +4641,7 @@ export async function recordMissingFuelAssetIssue(
         assetId, operatorName, activityText, workAreaText, usageMetric, usageReading, fuelPercentAfter,
         litres, storageId, eventId, note || null, `late-entry:${idempotencyKey}`, issueAtIso,
         issueDate, issueTime.time, issueTime.recorded, userId,
-        scan?.pinRevision ? 'scan_pin' : 'owner_session', scan?.location?.latitude ?? null, scan?.location?.longitude ?? null,
+        scan?.pinRevision || scan?.assetPin ? 'scan_pin' : 'owner_session', scan?.location?.latitude ?? null, scan?.location?.longitude ?? null,
       ],
     );
 
@@ -4680,6 +4697,7 @@ export async function recordMissingFuelAssetIssue(
     const event = await hydrateFuelStorageEvent(client, eventId);
     const adjustmentEvent = adjustmentEventId ? await hydrateFuelStorageEvent(client, adjustmentEventId) : null;
 
+    await scan?.guard?.after?.(client);
     await client.query('COMMIT');
     committed = true;
 
@@ -5291,7 +5309,7 @@ export async function voidFuelSlipTransaction(
   }
 }
 
-export async function saveFuelSlipTransaction(userId: string, input: SaveFuelSlipInput, guard: WorkspaceWriteGuard = {}): Promise<FuelSlipSaveResult> {
+export async function saveFuelSlipTransaction(userId: string, input: SaveFuelSlipInput, guard: WorkspaceWriteGuard = {}, actorType: 'owner_session' | 'scan_pin' = 'owner_session'): Promise<FuelSlipSaveResult> {
   await ensureFuelLedgerTables();
 
   const db = getDb();
@@ -5580,6 +5598,10 @@ export async function saveFuelSlipTransaction(userId: string, input: SaveFuelSli
       ? [...coreMissingReasons, ...postingMissingReasons]
       : [...coreMissingReasons];
     const isComplete = completionMissingReasons.length === 0;
+    // PIN operators cannot edit review drafts, so never create one here.
+    if (actorType === 'scan_pin' && !isComplete) {
+      throw new Error('Enter the remaining fuel details: ' + completionMissingReasons.join(', '));
+    }
     const pendingReview = !isComplete;
 
     extractionWarnings = [...new Set(normalizeFuelSlipWarningList(extractionWarnings))].slice(0, 12);
@@ -6018,7 +6040,7 @@ export async function saveFuelSlipTransaction(userId: string, input: SaveFuelSli
             issue_time_recorded,
             entry_added_at,
             created_at
-          ) values ($1::uuid, 'owner_session', $2, $3, $4, $5::numeric, $6::integer, $7::numeric, null, null, $10::uuid, $8, $9::jsonb, $11, $12, $13, $14::timestamptz, $15, $5::numeric, $16, 'fuel_slip', 'Fuel Slip', $17::date, $18, $19::boolean, now(), now())
+          ) values ($1::uuid, $20, $2, $3, $4, $5::numeric, $6::integer, $7::numeric, null, null, $10::uuid, $8, $9::jsonb, $11, $12, $13, $14::timestamptz, $15, $5::numeric, $16, 'fuel_slip', 'Fuel Slip', $17::date, $18, $19::boolean, now(), now())
         `,
         [
           assetId,
@@ -6040,6 +6062,7 @@ export async function saveFuelSlipTransaction(userId: string, input: SaveFuelSli
           documentDate,
           documentTime || null,
           Boolean(documentTime),
+          actorType,
         ],
       );
 

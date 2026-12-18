@@ -116,6 +116,13 @@ async function verify(page){
   assert.doesNotMatch(await page.$eval(dialog,el=>el.innerText),/review|renewal|attention/i);
   await click(page,'Insured');
   await page.waitForSelector('input[aria-label="Search assets"]');
+  const backButton='[role="dialog"] footer [aria-label="Back to summary"]';
+  assert.equal(await page.$eval(backButton,b=>b.textContent),'Back');
+  assert.equal(await page.$('header [aria-label="Back to summary"]'),null);
+  await page.click(backButton);
+  await page.waitForSelector(dialog+' tbody tr');
+  await click(page,'Insured');
+  await page.waitForSelector('header input[aria-label="Search assets"]');
   await page.type('header input[aria-label="Search assets"]','Tract');
   await page.waitForSelector('button[title="Tractor"]');
   await click(page,'Tractor',1);

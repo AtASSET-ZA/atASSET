@@ -12,20 +12,21 @@
 .summary button:enabled:hover { background:#16805a22; }
 .summary button:focus-visible { outline:2px solid #16805a; outline-offset:-3px; }
 .listFrame { container-type:inline-size; }
-.listFrame.frame > header:has(.back):has(.search):has([data-modal-close]) {
-  grid-template-columns:2.75rem minmax(0,1fr) minmax(12rem,42%) 2.75rem !important;
+.listFrame.frame:has(.back) > header:has(.search):has([data-modal-close]) {
+  grid-template-columns:minmax(0,1fr) minmax(12rem,42%) 2.75rem !important;
   align-items:center !important;
   gap:1rem !important;
   border-bottom:0 !important;
   padding-bottom:0 !important;
 }
 .listFrame header p:empty { display:none; }
-.back, .listHeader button {
-  display:grid; place-items:center; cursor:pointer; color:inherit; font:inherit;
-  width:2.75rem; height:2.75rem; font-size:1.5rem; font-weight:700;
-  background:var(--app-info-soft,#e6f1fa); border:1px solid var(--app-info-line,#96b9d7); border-radius:.8rem;
+.frame.frame > footer > .back {
+  margin-right:auto; min-width:9rem; cursor:pointer; font:inherit; font-weight:800;
+  color:var(--app-text,#12352d); background:var(--app-info-soft,#e6f1fa);
+  border:1px solid var(--app-info-line,#96b9d7);
 }
-.back:enabled:hover { background:var(--app-surface-soft,#d5e9fa); }
+.back:enabled:hover { filter:brightness(.96); }
+.back:disabled { opacity:.55; cursor:default; }
 .search {
   display:flex; align-items:center; gap:.65rem; height:2.75rem; min-width:0;
   border:1px solid var(--app-line,#a4bcb3); border-radius:.65rem; padding-inline:.85rem;
@@ -38,15 +39,15 @@
 .listHeader { background:var(--app-surface-soft,#e9f5ef); min-height:3.25rem; border-bottom:1px solid var(--app-line,#dce6e0); }
 .listHeader strong { font-weight:800; font-size:1.08rem; margin-right:auto; }
 .listHeader span { white-space:nowrap; font-weight:700; }
-.listHeader button { flex:none; width:2.3rem; height:2.3rem; font-size:1.35rem; padding:0; background:var(--app-surface,#fff); }
+.listHeader button { display:grid; place-items:center; border-color:var(--app-info-line,#96b9d7); border-radius:.8rem; flex:none; width:2.3rem; height:2.3rem; font-size:1.35rem; padding:0; background:var(--app-surface,#fff); }
 .listHeader button:disabled { opacity:.45; cursor:default; }
 .list > button { justify-content:space-between; width:100%; min-height:3.15rem; background:transparent; border:0; border-radius:0; text-align:left; }
 .list > button span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .list > button span:last-child[aria-hidden] { font-size:1.35rem; flex:none; }
 .list p { padding:1rem; }
 @container (max-width:48rem) {
-  .listFrame.frame > header:has(.back):has(.search):has([data-modal-close]) {
-    grid-template-columns:2.75rem minmax(0,1fr) 2.75rem !important;
+  .listFrame.frame:has(.back) > header:has(.search):has([data-modal-close]) {
+    grid-template-columns:minmax(0,1fr) 2.75rem !important;
     gap:.6rem !important;
     --account-dialog-title-size:clamp(1rem,4cqi,1.55rem);
   }
@@ -108,4 +109,9 @@
   .summary :is(th,td) { white-space:normal; padding:.25rem .5rem; }
   .figures dl > div { display:flex; flex-direction:column; justify-content:center; }
   .figures,.expiry { padding-inline:.8rem; }
+}
+@container (max-width:25rem) {
+  .listFrame.frame > footer > button, .listFrame.frame > footer > .back {
+    min-width:0; padding-inline:.7rem; font-size:.88rem; gap:.35rem;
+  }
 }

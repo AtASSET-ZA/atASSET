@@ -164,11 +164,12 @@ export default function RegisterAudienceReport({ids,audience,mode,onClose,onBack
   const overlap=premiums.length>1 && (premiums.some(t=>t.label.startsWith('Group'))
     ? 'Premiums can overlap. Each level is shown separately.'
     : 'Asset premiums may already be included in policy premiums.');
+  const ownerLayout=!!presentation && !shareToken && !!registerIds;
   const back=mode==='summary' && onBack;
   const pdfDisabled=busy || editingYearEnd || !archiveReady || empty || !date || (mode==='summary' && !report);
   return <SummaryDialog initialView={mode==='summary' && date===initialState?.date ? initialState : undefined} title={presentation ? presentation.title : audienceDisplayLabel(audience)+(mode==='summary'?' summary':' register download')}
-    className={presentation ? statusStyles.frame : undefined}
-    assetTitle={subtitle} onClose={back || onClose} closeLabel={back?'Back to summary categories':undefined} busy={busy}
+    className={ownerLayout ? statusStyles.frame+' '+statusStyles.ownerFrame : presentation ? statusStyles.frame : undefined}
+    assetTitle={ownerLayout && !additional?'':subtitle} onClose={back || onClose} closeLabel={back?'Back to summary categories':undefined} busy={busy}
     overviewNote={overlap && <span className={statusStyles.footerNote}>{overlap}</span>}
     footer={mode==='summary' ? (canDownload && <button type="button" disabled={pdfDisabled} className={styles.primaryButton} onClick={()=>download('pdf')}>
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -190,7 +191,7 @@ export default function RegisterAudienceReport({ids,audience,mode,onClose,onBack
     </nav>}
     {mode==='summary' && (empty ? <p role="status">No shared assets match this selection.</p> :
       !date ? <p role="status">Choose a reporting date to see the summary.</p> :
-      report ? summary ? <PartnerSummary key={audience} variant={audience} {...summary} targets={targets} busy={busy}
+      report ? summary ? <PartnerSummary ownerLayout={ownerLayout} key={audience} variant={audience} {...summary} targets={targets} busy={busy}
         initialView={date===initialState?.date ? initialState : undefined}
         onJump={onJump && ((destination,view)=>{
           onStateChange?.({...view,date});

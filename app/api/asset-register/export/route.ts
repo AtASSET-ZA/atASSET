@@ -1583,12 +1583,12 @@ function renderAssetTypeTable(values:TypeValues, inclusive:boolean) {
   function line(row:typeof total) {
     const amounts=[row.current,row.replacement].map(({text,coverage})=>
       `<td>${escapeHtml(text)}${coverage?`<small>${escapeHtml(coverage)}</small>`:''}</td>`).join('');
-    return `<tr><th scope="row">${escapeHtml(row.label)}</th><td>${row.count}</td>${amounts}<td>${escapeHtml(row.share)}</td></tr>`;
+    return `<tr><th scope="row">${row===total?'Total':escapeHtml(row.label)}</th><td>${row.count}</td>${amounts}<td>${escapeHtml(row.share)}</td></tr>`;
   }
   return `<section class="assetReportSection">
     <h2>Asset types · ${inclusive?'Incl. VAT':'Excl. VAT'}</h2>
     <table class="typeValues"><thead><tr><th>Asset type</th><th>Assets</th><th>Current value</th>
-      <th>Replacement value</th><th>% of register value</th></tr></thead>
+      <th>Replacement value</th><th>% of current value</th></tr></thead>
       <tbody>${rows.map(line).join('')}</tbody><tfoot>${line(total)}</tfoot></table>
   </section>`;
 }

@@ -5925,7 +5925,6 @@ export default function AssetRegisterClient({
   const [isSummaryModalOpen, setIsSummaryModalOpen] = useState(false);
   const [informationOnly,setInformationOnly]=useState(false);
   const ownerList=useRef<SummaryView>();
-  const showAllRef=useRef<(()=>void) | null>(null);
   const summaryTriggerRef = useRef<HTMLButtonElement | null>(null);
   const [isRegisterShareModalOpen, setIsRegisterShareModalOpen] = useState(false);
   const [directoryBusiness, setDirectoryBusiness] = useState<PartnerDirectoryEntry | null>(null);
@@ -8717,13 +8716,15 @@ export default function AssetRegisterClient({
         const eligible=counted.filter(asset=>assetFieldRules(asset.kind,asset.specsJson).market);
         const assessed=eligible.flatMap(asset=>{
           const price=reportSellingAssessment(asset,savedSaleability[asset.id]);
-          return price && !price.needsReview?[price.priceExVat]:[];
+          return price && !price.needsReview?[{asset,amount:price.priceExVat}]:[];
         });
+        const ready=!saleabilityLoading && !saleabilityLoadError;
+        if(ready)groups.push(group('Assessed assets',assessed.map(entry=>entry.asset)));
         breakdown={
           ...typeTable(typeValues,summaryVat),
           sale:saleabilityLoading?'Loading…':saleabilityLoadError?'Unavailable':
-            typeMoney(assessed.length?assessed.reduce((a,b)=>a+b,0):null,summaryVat),
-          assessed:saleabilityLoading || saleabilityLoadError?'':assessed.length+' of '+eligible.length+' eligible assets assessed',
+            typeMoney(assessed.length?assessed.reduce((sum,entry)=>sum+entry.amount,0):null,summaryVat),
+          assessed:ready?assessed.length+' of '+eligible.length+' assessed':'',
         };
       }
     }
@@ -17351,20 +17352,19 @@ export default function AssetRegisterClient({
       ) : null}
 
       {ownerOverview && !summaryAssetOpen && !pricingPreview &&
-        <SummaryDialog initialView={ownerList.current} title={informationOnly?'Asset information':'Assets'} className={statusStyles.frame}
-          assetTitle={filteredAssets.length+(filteredAssets.length===1?' asset':' assets')} onClose={closeSummaryModal}
+        <SummaryDialog initialView={ownerList.current} title={informationOnly?'Asset information':'Asset summary'} className={statusStyles.frame+' '+statusStyles.ownerFrame}
+          assetTitle="" onClose={closeSummaryModal}
           closeLabel="Back to summary categories"
           overviewNote={ownerOverview.breakdown ? <button type="button" role="switch" aria-label="Include VAT"
               aria-checked={summaryVat} className={statusStyles.vatSwitch} onClick={()=>setSummaryVat(value=>!value)}>
-              <span aria-hidden="true"/>{summaryVat?'Incl. VAT':'Excl. VAT'}</button> : informationOnly && <button type="button" className={statusStyles.viewAll} disabled={!filteredAssets.length}
-              onClick={()=>showAllRef.current?.()}>View all {filteredAssets.length} {filteredAssets.length===1?'asset':'assets'} ›</button>}
+              <span aria-hidden="true"/>{summaryVat?'Incl. VAT':'Excl. VAT'}</button> : undefined}
           footer={<button type="button" className={accountStyles.primaryButton}
               onClick={handleDownloadRegisterSummary} disabled={isLoading || isExporting || !filteredAssets.length}>
               <PdfIcon className={styles.buttonIcon}/> Download PDF
             </button>}>
           {coverageKey && (!coverage || !coverage.classified) && <small role="status">{coverage?'Paperwork statuses unavailable.':'Loading paperwork statuses…'}</small>}
           <PartnerSummary {...ownerOverview} variant={informationOnly?'Information':'Owner'}
-            showAllRef={informationOnly ? showAllRef : undefined} initialView={ownerList.current}
+            ownerLayout initialView={ownerList.current}
             onJump={(item,view)=>{ownerList.current=view;openOwnerSummaryAsset(item,'Owner');}}/>
         </SummaryDialog>}
 

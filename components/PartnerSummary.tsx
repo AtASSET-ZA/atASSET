@@ -1,7 +1,8 @@
 'use client';
 
-import {createContext,useContext,useEffect,useRef,useState,useImperativeHandle,type Ref} from 'react';
+import {createContext,useContext,useEffect,useRef,useState} from 'react';
 import type {typeTable} from '../lib/asset-type-values';
+import {informationPairs} from '../lib/status-summary';
 import type {StatusGroup,StatusTotal} from '../lib/status-summary';
 import type {ReportRow} from '../lib/register-audience-report';
 import styles from './StatusSummary.module.css';
@@ -59,9 +60,9 @@ function assetTitle(row:ReportRow) {
   return title.replace(/^Year Unknown\s+/i,'') || title;
 }
 
-export default function PartnerSummary({groups,totals,breakdown,targets,busy,initialView,onJump,showAllRef,variant}:{
+export default function PartnerSummary({groups,totals,breakdown,targets,busy,initialView,onJump,ownerLayout,variant}:{
   breakdown?:ReturnType<typeof typeTable> & {sale:string;assessed:string};
-  showAllRef?:Ref<()=>void>;variant?:string;
+  ownerLayout?:boolean;variant?:string;
   groups:StatusGroup[];totals:StatusTotal[];targets?:Map<ReportRow,SummaryDestination>;
   busy?:boolean;initialView?:SummaryView;onJump?:(destination:SummaryDestination,view:SummaryView)=>void;
 }) {
@@ -77,25 +78,62 @@ export default function PartnerSummary({groups,totals,breakdown,targets,busy,ini
     else if(last.current) returning.current?.focus();
     last.current=section;
   },[section]);
-  useImperativeHandle(showAllRef,()=>()=>open('All assets'),[]);
   const expiries=groups.filter(group=>group.section==='Upcoming expiries');
   const upcoming=expiries.reduce((sum,group)=>sum+group.rows.length,0);
-  const tables=groups.filter(group=>group.section!=='Upcoming expiries' && !(showAllRef && group.label==='All assets'));
+  const tables=groups.filter(group=>group.section!=='Upcoming expiries');
   const sections=[...new Set(tables.map(group=>group.section ?? 'Status'))];
-  function count({label,rows}:StatusGroup) {
+  const assessed=groups.find(group=>group.label==='Assessed assets');
+  function count({label,rows}:StatusGroup,caption?:string) {
     return rows.length ? <button type="button" ref={last.current===label ? returning : undefined}
-      aria-label={label+', '+rows.length+(rows.length===1?' asset':' assets')} disabled={busy}
-      onClick={()=>open(label)}>{rows.length} <span aria-hidden="true">›</span></button>
-      : <span className={styles.zero}>0</span>;
+      aria-label={caption || label+', '+rows.length+(rows.length===1?' asset':' assets')} disabled={busy}
+      onClick={()=>open(label)}>{caption || rows.length} <span aria-hidden="true">›</span></button>
+      : <span className={styles.zero}>{caption || 0}</span>;
   }
   function valueRow(row:ReturnType<typeof typeTable>['total']) {
     const group=groups.find(item=>item.label===row.label)!;
     return <tr key={row.label}>
-      <th scope="row">{row.label}</th><td>{count(group)}</td>
+      <th scope="row">{row===breakdown?.total?'Total':row.label}</th><td>{count(group)}</td>
       {[row.current,row.replacement].map(({text,coverage},index)=>
         <td key={index}>{text}{coverage && <small>{coverage}</small>}</td>)}
       <td>{row.share}</td>
     </tr>;
+  }
+  const [all,...statuses]=tables;
+  function percentage(group:StatusGroup) {
+    return all.rows.length ? (group.rows.length/all.rows.length).toLocaleString('en-ZA',{style:'percent',maximumFractionDigits:1}) : '—';
+  }
+  function ownerTable() {
+    const info=variant==='Information';
+    const heading=variant==='Owner'?'Asset type':'Status';
+    const headings=info?['Information','Recorded','Missing','% recorded']:[heading,'Assets','% of assets'];
+    const byLabel=new Map(statuses.map(group=>[group.label,group]));
+    const automatic=byLabel.get('Valued by atASSET');
+    const manual=byLabel.get('Manually valued');
+    return <>
+      <div className={styles.scroller+' '+styles.typeTable} tabIndex={0} role="region" aria-label={info?'Asset information':'Assets by '+heading.toLowerCase()}>
+        <table>
+          <thead><tr>{headings.map(text=><th key={text} scope="col">{text}</th>)}</tr></thead>
+          <tbody>{info ? informationPairs.map(([title,yes,no])=>{
+            const present=byLabel.get(yes),missing=byLabel.get(no);
+            return present && missing && <tr key={title}><th scope="row">{title}</th>
+              <td>{count(present)}</td><td>{count(missing)}</td><td>{percentage(present)}</td></tr>;
+          }) : statuses.map(group=><tr key={group.label}><th scope="row">{group.label}</th>
+            <td>{count(group)}</td><td>{percentage(group)}</td></tr>)}</tbody>
+          <tfoot><tr><th scope="row">Total{info?' assets':''}</th>
+            <td>{count(all)}</td>{info?<td colSpan={2}/>:<td>{percentage(all)}</td>}
+          </tr></tfoot>
+        </table>
+      </div>
+      {automatic && manual && <div className={styles.sources}>
+        <span>Valued by atASSET {count(automatic)}</span><span>Manually valued {count(manual)}</span>
+      </div>}
+      {!!totals.length && <dl className={styles.ownerAmounts} aria-label="Key figures">
+        {totals.map(total=><Figure key={total.label} total={total} compact={variant==='Insurer'} finance={variant==='Financier'}/>)}
+      </dl>}
+      {!!expiries.length && <div className={styles.sources}>
+        {expiries.map(group=><span key={group.label}>{group.label} {count(group)}</span>)}
+      </div>}
+    </>;
   }
   return <div className={styles.summary}>
     {selected ? <>
@@ -124,16 +162,16 @@ export default function PartnerSummary({groups,totals,breakdown,targets,busy,ini
     </> : breakdown ? <>
       <div className={styles.scroller+' '+styles.typeTable} tabIndex={0} role="region" aria-label="Values by asset type">
         <table>
-          <thead><tr>{['Asset type','Assets','Current value','Replacement value','% of register value'].map(label=>
+          <thead><tr>{['Asset type','Assets','Current value','Replacement value','% of current value'].map(label=>
             <th key={label} scope="col">{label}</th>)}</tr></thead>
           <tbody>{breakdown.rows.map(valueRow)}</tbody>
           <tfoot>{valueRow(breakdown.total)}</tfoot>
         </table>
       </div>
       <div className={styles.salePrice}><strong>Realistic selling price</strong>
-        <span className={styles.note}>{breakdown.assessed}</span><strong>{breakdown.sale}</strong>
+        {assessed && breakdown.assessed && count(assessed,breakdown.assessed)}<strong>{breakdown.sale}</strong>
       </div>
-    </> : <div className={styles.panels} data-variant={variant}>
+    </> : ownerLayout && all ? ownerTable() : <div className={styles.panels} data-variant={variant}>
       {sections.map(heading=><div className={styles.scroller} key={heading}>
         <table><thead><tr><th scope="col">{heading}</th><th scope="col">Assets</th></tr></thead>
           <tbody>{tables.filter(group=>(group.section ?? 'Status')===heading).map(group=><tr key={group.label}>

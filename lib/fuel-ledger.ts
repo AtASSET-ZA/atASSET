@@ -480,7 +480,7 @@ type FuelSlipRow = {
 };
 
 type TankScan = {
-  location: import('../components/FuelLocationModal').FuelLocationCoordinates;
+  location?: import('../components/FuelLocationModal').FuelLocationCoordinates;
   pinRevision?: string;
 };
 
@@ -3301,7 +3301,7 @@ export async function updateFuelStorage(
         `,
         [storageId, userId, roundLitres(Math.abs(nextCurrentLitres - currentStorage.currentLitres)),
           currentStorage.currentLitres, nextCurrentLitres, person, note ? reason + ': ' + note : reason,
-          scan?.location.latitude ?? null, scan?.location.longitude ?? null, scan ? 'captured' : 'not_captured',
+          scan?.location?.latitude ?? null, scan?.location?.longitude ?? null, scan?.location ? 'captured' : 'not_captured',
           asText(input.auditActorName) || 'Owner adjustment', asText(input.auditActorUserId) || null, measuredAt.toISOString()],
       );
     }
@@ -3320,7 +3320,7 @@ export async function updateFuelStorage(
       beforeSnapshot: currentStorage,
       afterSnapshot: {
         ...updatedStorage,
-        ...(scan && { scanLocation: scan.location }),
+        ...(scan?.location && { scanLocation: scan.location }),
         ...(nextCurrentLitres !== null && nextCurrentLitres !== currentStorage.currentLitres && {
           adjustmentPerson: person, adjustmentNote: note, adjustmentAt: measuredAt.toISOString(),
         }),
@@ -4581,8 +4581,8 @@ export async function recordMissingFuelAssetIssue(
         issueTime.recorded, issueAtIso, addedByName || null, addedByEmail || null, lateEntryReason || null,
         evidenceType, evidenceReference || null, evidenceStatus, tankBalanceTreatment,
         assetWorkUse.excluded, assetWorkUse.reason || null,
-        scan?.location.latitude ?? null, scan?.location.longitude ?? null,
-        scan ? 'captured_at_entry' : 'not_captured_desktop_late_entry',
+        scan?.location?.latitude ?? null, scan?.location?.longitude ?? null,
+        scan?.location ? 'captured_at_entry' : scan ? 'not_captured' : 'not_captured_desktop_late_entry',
       ],
     );
     const eventId = eventInsert.rows[0]?.id;
@@ -4624,7 +4624,7 @@ export async function recordMissingFuelAssetIssue(
         assetId, operatorName, activityText, workAreaText, usageMetric, usageReading, fuelPercentAfter,
         litres, storageId, eventId, note || null, `late-entry:${idempotencyKey}`, issueAtIso,
         issueDate, issueTime.time, issueTime.recorded, userId,
-        scan?.pinRevision ? 'scan_pin' : 'owner_session', scan?.location.latitude ?? null, scan?.location.longitude ?? null,
+        scan?.pinRevision ? 'scan_pin' : 'owner_session', scan?.location?.latitude ?? null, scan?.location?.longitude ?? null,
       ],
     );
 
@@ -4779,7 +4779,7 @@ export async function reconcileFuelStorageBalance(
         storageId, userId, difference, storage.currentLitres, currentLitres, addedByName || 'Owner reconciliation',
         note || 'Physical tank balance reconciliation.', linkedMissingEventId, idempotencyKey,
         measurementDate, measurementTime.time, measuredAtIso, addedByEmail || null,
-        scan ? 'captured_at_entry' : 'not_applicable', scan?.location.latitude ?? null, scan?.location.longitude ?? null,
+        scan?.location ? 'captured_at_entry' : 'not_applicable', scan?.location?.latitude ?? null, scan?.location?.longitude ?? null,
       ],
     );
     const eventId = inserted.rows[0]?.id;

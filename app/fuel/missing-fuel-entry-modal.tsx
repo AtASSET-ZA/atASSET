@@ -298,7 +298,7 @@ export function ManageFuelStorageChoiceModal({ storage, fuelTypeLabel, onClose, 
 
   return (
     <div className={`${styles.fuelSlipFlowBackdrop} ${styles.accountFuelBackdrop}`} data-fuel-recording data-website-overlay data-compact-phone-actions style={{ zIndex: 26000 }} role="dialog" aria-modal="true" aria-labelledby="manage-storage-choice-title">
-      <section className={`${choice.formModal} ${choice.maintenanceStepModal} ${choice.schedulingDialog} ${capture.captureDialog} ${styles.tankMenu}`}>
+      <section className={`${choice.formModal} ${choice.maintenanceStepModal} ${choice.schedulingDialog} ${capture.captureDialog} ${styles.tankMenu}`} data-three-choices={onReport ? undefined : true}>
         <div className={choice.modalHeader}>
           <div>
             <h2 id="manage-storage-choice-title">{storage.name}</h2>
@@ -312,7 +312,7 @@ export function ManageFuelStorageChoiceModal({ storage, fuelTypeLabel, onClose, 
         </div>
         <div className={choice.modalDivider} />
         <div className={choice.maintenanceChoiceBody}>
-          <WholeRowGrid className={`${choice.maintenanceChoiceGrid} ${capture.cards} ${styles.tankActions}`}>
+          <WholeRowGrid className={`${choice.maintenanceChoiceGrid} ${capture.cards}`}>
             <button type="button" className={choice.maintenanceChoiceCard} onClick={onManage}>
               <span className={choice.maintenanceChoiceIcon}><GearIcon /></span>
               <strong>Tank details</strong><small>Edit settings and alerts.</small>
@@ -341,7 +341,7 @@ export function ManageFuelStorageChoiceModal({ storage, fuelTypeLabel, onClose, 
   );
 }
 
-export function MissingFuelEntryModal({ initialAssetId, workChoices, scanHeaders, pinEndpoint, storage, fuelTypeLabel, purchases, assets, addedByLabel, onClose, onExit, onLedgerUpdated, onReconcile }: {
+export function MissingFuelEntryModal({ initialAssetId, workChoices, scanHeaders, pinEndpoint, storage, fuelTypeLabel, purchases, assets, addedByLabel, onClose, onExit, onDone = onClose, onLedgerUpdated, onReconcile }: {
   storage: MissingFuelStorage;
   fuelTypeLabel: string;
   initialAssetId?: string;
@@ -354,6 +354,7 @@ export function MissingFuelEntryModal({ initialAssetId, workChoices, scanHeaders
 
   onClose: () => void;
   onExit: () => void;
+  onDone?: () => void;
   onLedgerUpdated: (payload: MissingFuelLedgerPayload) => void;
   onReconcile: () => void;
 }) {
@@ -796,7 +797,7 @@ export function MissingFuelEntryModal({ initialAssetId, workChoices, scanHeaders
 
   const footer = saved ? (
     <div className={`${styles.missingEntryFooter} ${styles.missingEntrySuccessFooter}`}>
-      <button type="button" className={styles.primaryButton} onClick={onClose}>Done</button>
+      <button type="button" className={styles.primaryButton} onClick={onDone}>Done</button>
     </div>
   ) : (
     <div className={styles.missingEntryFooter} data-asset-choice-footer="true">
@@ -855,13 +856,14 @@ export function MissingFuelEntryModal({ initialAssetId, workChoices, scanHeaders
   );
 }
 
-export function ReconcileFuelBalanceModal({ scanHeaders, pinEndpoint, storage, onClose, onExit, onLedgerUpdated }: {
+export function ReconcileFuelBalanceModal({ scanHeaders, pinEndpoint, storage, onClose, onExit, onDone = onClose, onLedgerUpdated }: {
   scanHeaders?: Record<string, string>;
   pinEndpoint?: string;
   storage: MissingFuelStorage;
 
   onClose: () => void;
   onExit: () => void;
+  onDone?: () => void;
   onLedgerUpdated: (payload: MissingFuelLedgerPayload) => void;
 }) {
   const now = useJohannesburgClock();
@@ -901,7 +903,7 @@ export function ReconcileFuelBalanceModal({ scanHeaders, pinEndpoint, storage, o
         }
         throw new Error(data.error || 'Failed to reconcile the tank balance.');
       }
-      onLedgerUpdated(data); onClose();
+      onLedgerUpdated(data); onDone();
     } catch (saveError) { setError(saveError instanceof Error ? saveError.message : 'Failed to reconcile the tank balance.'); }
     finally { setIsSaving(false); }
   }

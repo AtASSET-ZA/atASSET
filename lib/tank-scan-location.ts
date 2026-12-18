@@ -15,3 +15,9 @@ export function requestScanLocation(request: Request) {
   const header = request.headers.get('x-tank-location');
   return header === null ? undefined : scanLocation(JSON.parse(header));
 }
+
+// The marker preserves active-tank checks for account scans. It grants no access.
+export function accountTankScan(request: Request) {
+  const location = requestScanLocation(request);
+  return location || request.headers.get('x-tank-scan') === '1' ? { location } : undefined;
+}

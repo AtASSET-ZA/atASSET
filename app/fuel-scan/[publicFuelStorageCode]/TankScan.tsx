@@ -1,9 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import FuelLocationModal, { type FuelLocationCoordinates } from '../../../components/FuelLocationModal';
+import { useEffect, useState, type FormEvent } from 'react';
 import { DesktopWorkspaceProvider } from '../../../components/DesktopWorkspace';
-import { scanLocation } from '../../../lib/tank-scan-location';
 import FuelClient from '../../fuel/fuel-client';
 import TankScanPanel from '../../../components/TankScanPanel';
 import panel from '../../../components/TankScanPanel.module.css';
@@ -14,10 +12,10 @@ type Props = {
 };
 
 export default function TankScan({ code, tankId, name, account, pinEnabled, startPin, resume, assetId }: Props) {
-  const [location, setLocation] = useState<FuelLocationCoordinates | null>(null);
+  const [finishedTank, setFinishedTank] = useState(name);
   const [ready, setReady] = useState(false);
   const [asset, setAsset] = useState(assetId);
-  const [mode, setMode] = useState<'account' | 'choice' | 'pin' | 'operator'>(
+  const [mode, setMode] = useState<'account' | 'choice' | 'pin' | 'operator' | 'finished'>(
     startPin && pinEnabled ? 'pin' : account ? 'account' : 'choice');
   const [pin, setPin] = useState('');
   const [visible, setVisible] = useState(false);
@@ -26,33 +24,32 @@ export default function TankScan({ code, tankId, name, account, pinEnabled, star
   const [error, setError] = useState('');
   const key = 'tank-login:' + code;
   const endpoint = '/api/fuel-scan/storage/' + encodeURIComponent(code) + '/desktop';
-  const capture = useCallback((point: FuelLocationCoordinates) => setLocation(point), []);
 
   useEffect(() => {
-    // One short-lived handoff across the full-page website login. Never put GPS in a URL.
+    // One short-lived handoff across the full-page website login. Keep only the selected asset.
     if (resume) {
       try {
         const raw = sessionStorage.getItem(key);
         sessionStorage.removeItem(key);
         if (raw) {
           const saved = JSON.parse(raw);
-          setLocation(scanLocation(saved.location, 5 * 60_000));
-          if (typeof saved.asset === 'string') setAsset(saved.asset);
+          const age = Date.now() - saved.createdAt;
+          if (age >= 0 && age < 5 * 60_000 && typeof saved.asset === 'string') setAsset(saved.asset);
         }
-      } catch { /* Capture again if the handoff is missing or expired. */ }
+      } catch { /* Continue without preselecting an asset. */ }
       window.history.replaceState(null, '', window.location.pathname);
     }
     setReady(true);
   }, [key, resume]);
 
   function login() {
-    try { sessionStorage.setItem(key, JSON.stringify({ location, asset })); } catch { /* Recapture after login. */ }
+    try { sessionStorage.setItem(key, JSON.stringify({ createdAt: Date.now(), asset })); } catch { /* Asset selection is optional. */ }
     window.location.assign('/auth?returnTo=' + encodeURIComponent('/fuel-scan/' + code) + '#login');
   }
 
   async function authenticate(event: FormEvent) {
     event.preventDefault();
-    if (mode !== 'pin' || busy || !location) return;
+    if (mode !== 'pin' || busy) return;
     if (!/^\d{4,8}$/.test(pin)) {
       setInvalid(true);
       setError('Enter the 4 to 8 digit PIN for this tank.');
@@ -61,16 +58,10 @@ export default function TankScan({ code, tankId, name, account, pinEnabled, star
     setInvalid(false);
     setError('');
     setVisible(false);
-    try {
-      scanLocation(location);
-    } catch {
-      setLocation(null);
-      return;
-    }
     setBusy(true);
     try {
       const response = await fetch(endpoint + '?action=unlock', {
-        method: 'POST', headers: { 'Content-Type': 'application/json', 'x-tank-location': JSON.stringify(location) },
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ pin }),
       });
       const result = await response.json().catch(() => null);
@@ -96,17 +87,23 @@ export default function TankScan({ code, tankId, name, account, pinEnabled, star
     setPin('');
     setVisible(false);
     setMode('choice');
-    if (location) {
-      try { scanLocation(location); } catch { setLocation(null); }
+  }
+
+  async function finish(tank: string) {
+    if (mode === 'operator') {
+      const response = await fetch(endpoint + '?action=finish', { method: 'POST' });
+      if (!response.ok || !(await response.json()).ok) throw new Error('Unable to end tank access.');
     }
+    setFinishedTank(tank);
+    setMode('finished');
   }
 
   if (!ready) return null;
-  if (!location) return <FuelLocationModal tankScan subject={name} onReady={capture} onCancel={() => window.location.assign('/')} />;
+  if (mode === 'finished') return <TankScanPanel title="Thank you!" tank={finishedTank} />;
 
   if (mode === 'account' || mode === 'operator') {
     const fuel = <FuelClient key={mode} addedByLabel={mode === 'account' ? account : 'Tank PIN'}
-      scan={{ tankId, tankName: name, location, assetId: asset, pinEndpoint: mode === 'operator' ? endpoint : undefined,
+      scan={{ tankId, tankName: name, onFinish: finish, assetId: asset, pinEndpoint: mode === 'operator' ? endpoint : undefined,
         onAccessChange: changeAccess }} />;
     return mode === 'operator' ? <DesktopWorkspaceProvider workspace={null}>{fuel}</DesktopWorkspaceProvider> : fuel;
   }

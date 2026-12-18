@@ -1934,7 +1934,7 @@ export default function FuelClient({
     tankId: string;
     tankName: string;
     assetId: string;
-    location: import('../../components/FuelLocationModal').FuelLocationCoordinates;
+    onFinish: (tank: string) => Promise<void>;
     pinEndpoint?: string;
     onAccessChange: () => void;
   };
@@ -1959,7 +1959,7 @@ export default function FuelClient({
   const desktop = useDesktopControls();
   const scopedApiUrl = desktop.url;
   const [scanChoices, setScanChoices] = useState<import('../../lib/fuel-work-choice-options').FuelWorkChoice[]>([]);
-  const scanHeaders: Record<string, string> = scan ? { 'x-tank-location': JSON.stringify(scan.location) } : {};
+  const scanHeaders: Record<string, string> = scan ? { 'x-tank-scan': '1' } : {};
   const [storages, setStorages] = useState<FuelLedgerStorage[]>([]);
   const [recentEvents, setRecentEvents] = useState<FuelLedgerEvent[]>([]);
   const [assets, setAssets] = useState<FuelLedgerAsset[]>([]);
@@ -2403,16 +2403,29 @@ export default function FuelClient({
   }, []);
 
   const [scanMenu, setScanMenu] = useState(false);
-  const handledScan = useRef(false);
+  const [openedScan, setOpenedScan] = useState(false);
+  const [finishingScan, setFinishingScan] = useState(false);
+  const [finishError, setFinishError] = useState('');
+  async function finishScan(tank: string) {
+    if (!scan || finishingScan) return;
+    setFinishingScan(true);
+    setFinishError('');
+    try {
+      await scan.onFinish(tank);
+    } catch {
+      setFinishError('Could not end tank access. Check your connection and try again.');
+      setFinishingScan(false);
+    }
+  }
   const scannedTank = scan && storages.find(tank => tank.id === scan.tankId && tank.status === 'active');
   useEffect(() => {
-    if (!scannedTank || isLoading || !hasLoadedLedger || handledScan.current) return;
-    handledScan.current = true;
+    if (!scannedTank || isLoading || !hasLoadedLedger || openedScan) return;
+    setOpenedScan(true);
     openManageStorageChoice(scannedTank, true);
     if (scan?.assetId && !desktop.workspace && includedFuelAssets.some(asset => asset.id === scan.assetId)) {
       openMissingFuelEntry(scannedTank);
     }
-  }, [scannedTank, scan, desktop.workspace, includedFuelAssets, isLoading, hasLoadedLedger]);
+  }, [openedScan, scannedTank, scan, desktop.workspace, includedFuelAssets, isLoading, hasLoadedLedger]);
 
   const costEntryOpened = useRef(false);
   useEffect(() => {
@@ -4224,28 +4237,29 @@ export default function FuelClient({
       ) : null}
       {scan && <>
         {desktop.dialog}
-        {!modalMode && (
+        {!modalMode && (openedScan && scannedTank && hasLoadedLedger ? (
+          <TankScanPanel tank={scannedTank.name} title="Are you finished?">
+            {finishError && <p role="alert" className={scanPanel.error}>{finishError}</p>}
+            <div className={`${scanPanel.actions} ${scanPanel.confirm}`}>
+              <button type="button" disabled={finishingScan} onClick={() => {
+                setFinishError('');
+                openManageStorageChoice(scannedTank, true);
+              }}>No</button>
+              <button type="button" disabled={finishingScan} className={scanPanel.primary}
+                onClick={() => void finishScan(scannedTank.name)}>{finishingScan ? 'Ending…' : 'Yes'}</button>
+            </div>
+          </TankScanPanel>
+        ) : (
           <TankScanPanel tank={scan.tankName} title="Fuel storage" onClose={() => window.location.assign('/')}>
-            {notice && <p role={notice.tone === 'error' ? 'alert' : 'status'}
-              className={notice.tone === 'error' ? scanPanel.error : styles.notice}>{notice.message}</p>}
-            {isLoading ? <div role="status">Opening tank…</div> : <>
-              {scannedTank && hasLoadedLedger && (
-                <div className={scanPanel.status}>
-                  <div>
-                    <strong>{tankLitres(scannedTank.currentLitres)} available</strong>
-                    <p>Manage the tank, adjust stock or record fuel use.</p>
-                  </div>
-                </div>
-              )}
+            {isLoading || hasLoadedLedger ? <div role="status">Opening tank…</div> : <>
+              {notice && <p role="alert" className={scanPanel.error}>{notice.message}</p>}
               <div className={scanPanel.actions}>
                 <button type="button" onClick={scan.onAccessChange}>Change access</button>
-                {scannedTank && hasLoadedLedger
-                  ? <button type="button" className={scanPanel.primary} onClick={() => openManageStorageChoice(scannedTank, true)}>Manage tank</button>
-                  : <button type="button" className={scanPanel.primary} onClick={() => void loadLedger()}>Retry</button>}
+                <button type="button" className={scanPanel.primary} onClick={() => void loadLedger()}>Retry</button>
               </div>
             </>}
           </TankScanPanel>
-        )}
+        ))}
       </>}
       {!costLedgerEntry && !scan ? <main className={styles.page} ref={fuelPageRef}>
         <>{desktop.dialog}{!desktop.workspace?.native && <AppHeader active="none" />}</>
@@ -4508,6 +4522,7 @@ export default function FuelClient({
 
           onClose={dismissModal}
           onExit={exitFuelFlow}
+          onDone={scan ? exitFuelFlow : dismissModal}
           onLedgerUpdated={applyLedgerData}
           onReconcile={() => openReconcileBalance(selectedStorage)}
         />
@@ -4521,6 +4536,7 @@ export default function FuelClient({
 
           onClose={dismissModal}
           onExit={exitFuelFlow}
+          onDone={scan ? exitFuelFlow : dismissModal}
           onLedgerUpdated={(data: MissingFuelLedgerPayload) => {
             applyLedgerData(data);
             setNotice({ tone: 'success', message: 'Tank balance reconciled.' });

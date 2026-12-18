@@ -14,32 +14,17 @@ function sectionBetween(source, start, end) {
   return source.slice(startIndex, endIndex);
 }
 
-test("signup uses a three-step umbrella-style progress flow", async () => {
-  const [source, styles] = await Promise.all([
-    read("app/auth/auth-client.tsx"),
-    read("app/auth/page.module.css"),
-  ]);
-
+test("signup uses the login frame and one unnumbered panel per step", async () => {
+  const source = await read("app/auth/auth-client.tsx");
+  const styles = await read("app/auth/page.module.css");
   assert.match(source, /type SignupStep = 1 \| 2 \| 3/);
-  assert.match(source, /step: 1, label: "Workspace"/);
-  assert.match(source, /step: 2, label: "Your details"/);
-  assert.match(source, /step: 3, label: "Secure account"/);
-  assert.match(source, /<ol className=\{styles\.signupProgress\} aria-label="Account setup progress">/);
-  assert.match(source, /aria-current=\{isCurrent \? "step" : undefined\}/);
-  assert.match(source, /isComplete \? "✓" : step/);
-  assert.match(source, /Complete one short step at a time\. Your account is created on the final step\./);
-
-  assertNoWebsiteReflow(styles);
-  assert.match(styles, /\.signupShell\s*\{[\s\S]*?52rem/);
-  assert.match(styles, /\.signupProgressStep:not\(:last-child\)::after[\s\S]*?height: 2px/);
-  assert.match(styles, /\.signupProgressStepCurrent > span[\s\S]*?box-shadow: 0 0 0 5px/);
-  assert.match(styles, /\.signupProgressStep[\s\S]*?color: #667971/);
-  assert.match(styles, /\.signupStepCard[\s\S]*?border-radius: 1\.3rem/);
-  assert.match(styles, /\.signupStepCard:focus[\s\S]*?outline: 3px solid #168660/);
-  assert.match(styles, /\.signupFieldGrid[\s\S]*?repeat\(2, minmax\(0, 1fr\)\)/);
-  assert.match(styles, /\.signupProgress\s*\{[^}]*display: flex/);
+  assert.match(source, /<div className=\{styles\.shell\}>/);
+  assert.doesNotMatch(source, /signupShell|signupStepNumber|signupProgress/);
+  assert.match(styles, /\.shell\s*\{[^}]*40rem/);
+  assert.match(styles, /\.signupFieldGrid\s*\{[^}]*grid-template-columns: minmax\(0, 1fr\)/);
+  assert.match(styles, /\.signupFooter\s*\{[^}]*flex-direction: column/);
   assert.match(styles, /@media \(prefers-reduced-motion: reduce\)[\s\S]*?animation: none/);
-  assert.match(styles, /\.signupFooter\s*\{[^}]*display: flex/);
+  assertNoWebsiteReflow(styles);
 });
 
 test("signup renders one focused panel at a time", async () => {

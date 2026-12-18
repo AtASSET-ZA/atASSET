@@ -53,39 +53,11 @@ type AuthNotice = {
   text: string;
 } | null;
 
-const SIGNUP_STEPS: ReadonlyArray<{ step: SignupStep; label: string }> = [
-  { step: 1, label: "Workspace" },
-  { step: 2, label: "Your details" },
-  { step: 3, label: "Secure account" },
-];
-
-function SignupProgress({ currentStep }: { currentStep: SignupStep }) {
-  return (
-    <ol className={styles.signupProgress} aria-label="Account setup progress">
-      {SIGNUP_STEPS.map(({ step, label }) => {
-        const isCurrent = step === currentStep;
-        const isComplete = step < currentStep;
-
-        return (
-          <li
-            key={step}
-            className={`${styles.signupProgressStep} ${
-              isCurrent
-                ? styles.signupProgressStepCurrent
-                : isComplete
-                  ? styles.signupProgressStepComplete
-                  : ""
-            }`}
-            aria-current={isCurrent ? "step" : undefined}
-          >
-            <span aria-hidden="true">{isComplete ? "✓" : step}</span>
-            <strong>{label}</strong>
-          </li>
-        );
-      })}
-    </ol>
-  );
-}
+const SIGNUP_STEPS = [
+  { step: 1, id: "signup-step-workspace", title: "Create your account", text: "Choose the workspace that suits you." },
+  { step: 2, id: "signup-step-details", title: "Add your details", text: "Tell us how to reach you and where you’re based." },
+  { step: 3, id: "signup-step-account", title: "Secure your account", text: "Add your login details to finish signing up." },
+] as const;
 
 type SignupFormState = {
   accountType: PublicSignupAccountType;
@@ -137,6 +109,7 @@ function CustomSelect<T extends string>({
   onChange,
   placeholder = "Select an option",
   ariaLabel,
+  invalid,
 }: {
   name: string;
   value: T;
@@ -144,6 +117,7 @@ function CustomSelect<T extends string>({
   onChange: (value: T) => void;
   placeholder?: string;
   ariaLabel?: string;
+  invalid?: boolean;
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -190,7 +164,8 @@ function CustomSelect<T extends string>({
       if (
         target instanceof Node &&
         rootRef.current &&
-        !rootRef.current.contains(target)
+        !rootRef.current.contains(target) &&
+        !document.getElementById(listboxId)?.contains(target)
       ) {
         setIsOpen(false);
       }
@@ -211,7 +186,7 @@ function CustomSelect<T extends string>({
       document.removeEventListener("touchstart", handlePointerDown);
       document.removeEventListener("keydown", handleDocumentKeyDown);
     };
-  }, [isOpen]);
+  }, [isOpen, listboxId]);
 
   const commitChange = (nextValue: T) => {
     onChange(nextValue);
@@ -283,7 +258,7 @@ function CustomSelect<T extends string>({
     }
 
     if (event.key === "Tab") {
-      closeMenu();
+      closeMenu(true);
     }
   };
 
@@ -300,6 +275,7 @@ function CustomSelect<T extends string>({
         className={`${styles.customSelectButton} ${!selectedOption ? styles.customSelectPlaceholder : ""}`}
         aria-haspopup="listbox"
         aria-expanded={isOpen}
+        aria-invalid={invalid}
         aria-controls={listboxId}
         aria-label={
           ariaLabel
@@ -324,7 +300,9 @@ function CustomSelect<T extends string>({
       {isOpen ? (
         <DropdownOverlay
           id={listboxId}
-          className={options.length>6 ? styles.longSelectMenu+' '+styles.customSelectMenu : styles.customSelectMenu}
+          anchorRef={buttonRef}
+          gap={6}
+          className={styles.customSelectMenu}
           role="listbox"
           aria-labelledby={buttonId}
         >
@@ -653,14 +631,14 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
     return () => window.removeEventListener("hashchange", syncModeFromHash);
   }, []);
 
+  const currentStep = SIGNUP_STEPS[signupStep - 1];
+  const showErrors = notice?.tone === "error";
   const copy = useMemo(() => {
     if (mode === "signup") {
       return {
-        title: "Create your account",
-        text: "Create the workspace that matches how you use atASSET.",
+        title: createdBusinessEmail ? "Check your email" : currentStep.title,
+        text: createdBusinessEmail ? "" : currentStep.text,
         action: "Create account",
-        footer: "Already have an account?",
-        footerAction: "Log in",
       };
     }
 
@@ -669,8 +647,6 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
         title: "Reset your password",
         text: "Enter your account email and atASSET will send a reset link if the account exists.",
         action: "Send reset email",
-        footer: "Remembered your password?",
-        footerAction: "Back to login",
       };
     }
 
@@ -678,10 +654,8 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
       title: "Welcome back",
       text: "Log in to access your atASSET account and workspace.",
       action: "Log in",
-      footer: "Need an account?",
-      footerAction: "Create one",
     };
-  }, [mode]);
+  }, [mode, currentStep, createdBusinessEmail]);
 
   const updateHashAndMode = (nextMode: Mode) => {
     if (isSubmitting) {
@@ -1073,7 +1047,7 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
 
   return (
     <main className={styles.page} data-public-photo="auth">
-      <div className={`${styles.shell} ${mode === "signup" ? styles.signupShell : ""}`}>
+      <div className={styles.shell}>
         <div className={styles.topBar}>
           <Link href="/" className={styles.homeLink}>
             Back to home
@@ -1106,11 +1080,11 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
               </button>
             </div>
 
-            <div className={styles.authHeader}>
+            <div ref={signupFlowRef} className={styles.authHeader}>
               <h1 id="auth-heading" className={styles.authTitle}>
                 {copy.title}
               </h1>
-              <p className={styles.authText}>{copy.text}</p>
+              {copy.text && <p id={mode === "signup" ? currentStep.id : undefined} className={styles.authText}>{copy.text}</p>}
             </div>
 
             {notice && mode !== "signup" ? (
@@ -1132,26 +1106,21 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
 
             {mode === "signup" && createdBusinessEmail ? (
               <section className={styles.signupStepCard} aria-live="polite">
-                <h2>Check your email</h2>
                 <p className={styles.authText}>{verificationSent?'We sent a verification link to':'Your account is registered with'} {createdBusinessEmail}. Verify your email to continue.</p>
                 {notice&&<p role="alert">{notice.text}</p>}
                 <div className={styles.signupFooter}>
+                  <a className={styles.primaryButton} href={sharedEnquiryReturnTo(returnTo)||sharedEnquiryReturnTo(getSafeReturnTo())||(signupForm.accountType==='owner'?'/asset-register':'/business')}>Continue</a>
                   <button type="button" className={styles.secondaryButton} disabled={isSubmitting} onClick={async()=>{setIsSubmitting(true);setNotice(null);try{await sendBusinessVerification(createdBusinessEmail);}catch{setNotice({tone:'error',title:'Unable to send email',text:'Please try resending the verification email.'});}finally{setIsSubmitting(false);}}}>{isSubmitting?'Sending…':'Resend verification email'}</button>
-                  <a className={`${styles.primaryButton} ${styles.signupPrimaryButton}`} href={sharedEnquiryReturnTo(returnTo)||sharedEnquiryReturnTo(getSafeReturnTo())||(signupForm.accountType==='owner'?'/asset-register':'/business')}>Continue</a>
                 </div>
               </section>
             ) : mode === "signup" ? (
               <form
                 className={`${styles.form} ${styles.signupForm}`}
                 onSubmit={handleSignupSubmit}
+                data-errors={showErrors || undefined}
                 noValidate
               >
-                <div ref={signupFlowRef} className={styles.signupFlow}>
-                  <p className={styles.signupIntro}>
-                    Complete one short step at a time. Your account is created on the final step.
-                  </p>
-                  <SignupProgress currentStep={signupStep} />
-
+                <div className={styles.signupFlow}>
                   {notice ? (
                     <div
                       className={`${styles.notice} ${styles.signupNotice} ${
@@ -1177,14 +1146,6 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
                         className={`${styles.signupStepCard} ${styles.signupWizardPanel}`}
                         aria-labelledby="signup-step-workspace"
                       >
-                        <div className={styles.signupStepHeader}>
-                          <span className={styles.signupStepNumber}>1</span>
-                          <div className={styles.signupStepCopy}>
-                            <strong id="signup-step-workspace">Choose your workspace</strong>
-
-                          </div>
-                        </div>
-
                         <div className={`${styles.signupFieldGrid} ${styles.workspaceGrid}`}>
                           <div className={styles.field}>
                             <span className={styles.label}>Account type</span>
@@ -1204,7 +1165,6 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
                                 }));
                               }}
                             />
-                            <small>{signupForm.accountType === 'owner' ? 'Value and manage your own assets.' : 'Use Business tools on your own or add staff with a paid plan.'}</small>
                           </div>
 
                           <div className={styles.field}>
@@ -1225,15 +1185,15 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
                             />
                           </div>
 
-
                           <fieldset className={styles.planChoice}>
                             <legend className={styles.label}>How would you like to start?</legend>
                             <div className={styles.planChoices}>
                               {(['free','paid'] as const).map(choice => <label key={choice} className={styles.checkboxRow}>
-                                <input type="radio" name="signupPlan" checked={signupPlan===choice} disabled={choice==='paid'&&!planOffer} onChange={()=>setSignupPlan(choice)} />
-                                <span>{choice==='free' ? signupForm.accountType==='owner' ? terms.trial_days+'-day free trial' : 'Free · '+terms.monthly_credits+' credits per month' : planOffer ? 'Choose a paid plan' : billingPricingError || 'Paid plan unavailable'}</span>
+                                <input type="radio" name="signupPlan" required checked={signupPlan===choice} disabled={choice==='paid'&&!planOffer} onChange={()=>setSignupPlan(choice)} />
+                                <span>{choice==='free' ? signupForm.accountType==='owner' ? terms.trial_days+'-day free trial' : 'Free · '+terms.monthly_credits+' credits per month' : planOffer ? 'Choose a paid plan' : 'Paid plan unavailable'}</span>
                               </label>)}
                             </div>
+                            {billingPricingError && <p className={styles.pricingMessage} role="status">{billingPricingError}</p>}
                             {signupPlan==='paid' && planOffer && (
                               <div className={styles.paidOptions}>
                                 <fieldset className={styles.billingPeriod}>
@@ -1289,21 +1249,13 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
                         className={`${styles.signupStepCard} ${styles.signupWizardPanel}`}
                         aria-labelledby="signup-step-details"
                       >
-                        <div className={styles.signupStepHeader}>
-                          <span className={styles.signupStepNumber}>2</span>
-                          <div className={styles.signupStepCopy}>
-                            <strong id="signup-step-details">Add your details</strong>
-                            <small>Share the essentials atASSET needs to identify and support you.</small>
-                          </div>
-                        </div>
-
                         <div className={styles.signupFieldGrid}>
-                          {signupForm.accountType==='business'&&<label className={`${styles.field} ${styles.signupFieldWide}`}><span className={styles.label}>Business name</span><input name="businessName" autoComplete="organization" maxLength={200} className={styles.input} value={signupForm.businessName} onChange={e=>setSignupForm(current=>({...current,businessName:e.target.value}))}/></label>}
+                          {signupForm.accountType==='business'&&<label className={`${styles.field} ${styles.signupFieldWide}`}><span className={styles.label}>Business name</span><input name="businessName" required autoComplete="organization" maxLength={200} className={styles.input} value={signupForm.businessName} onChange={e=>setSignupForm(current=>({...current,businessName:e.target.value}))}/></label>}
                           <label className={styles.field}>
                             <span className={styles.label}>Full name</span>
                             <input
                               type="text"
-                              name="name"
+                              name="name" required
                               autoComplete="name"
                               placeholder="Kuyler Geldenhuys"
                               className={styles.input}
@@ -1321,7 +1273,7 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
                             <span className={styles.label}>Contact number</span>
                             <input
                               type="tel"
-                              name="phone"
+                              name="phone" required
                               autoComplete="tel"
                               inputMode="tel"
                               placeholder="Phone or WhatsApp number"
@@ -1342,6 +1294,7 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
                             </span>
                             <CustomSelect
                               name="introducedByOption"
+                              invalid={showErrors && !signupForm.introducedByOption}
                               ariaLabel="Who introduced you to atASSET?"
                               value={signupForm.introducedByOption}
                               options={introducedByOptions(sender)}
@@ -1361,6 +1314,7 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
                             <span className={styles.label}>Province</span>
                             <CustomSelect
                               name="province"
+                              invalid={showErrors && !signupForm.province}
                               ariaLabel="Province"
                               value={signupForm.province}
                               options={PROVINCE_OPTIONS}
@@ -1401,7 +1355,7 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
                             <span className={styles.label}>Town / city</span>
                             <input
                               type="text"
-                              name="townCity"
+                              name="townCity" required
                               autoComplete="address-level2"
                               placeholder="Example: Oudtshoorn"
                               className={styles.input}
@@ -1425,14 +1379,6 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
                         className={`${styles.signupStepCard} ${styles.signupWizardPanel}`}
                         aria-labelledby="signup-step-account"
                       >
-                        <div className={styles.signupStepHeader}>
-                          <span className={styles.signupStepNumber}>3</span>
-                          <div className={styles.signupStepCopy}>
-                            <strong id="signup-step-account">Secure your account</strong>
-                            <small>Add your login details, then create your atASSET account.</small>
-                          </div>
-                        </div>
-
                         {billingPricingError && accountAccess==='desktop' ? <p role="alert">{billingPricingError}</p> : null}
                         {selectedBillingPlan ? <div className={styles.billingSignup}>
                           <strong>{billingHeld ? 'Selected plan' : 'Your signup invoice'} · {money(selectedBillingPlan.amountCents)}</strong>
@@ -1441,14 +1387,14 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
                           <label>Billing name<input value={billing.name} placeholder={signupForm.name || 'Name or business name'} onChange={e=>setBilling({...billing,name:e.target.value})}/></label>
                           <label>Billing email<input type="email" value={billing.email} placeholder={signupForm.email || 'Uses your account email if left blank'} onChange={e=>setBilling({...billing,email:e.target.value})}/></label>
                           <label>Billing address<textarea required value={billing.address} maxLength={600} onChange={e=>setBilling({...billing,address:e.target.value})}/></label>
-                          <label><input type="checkbox" checked={billing.accepted} onChange={e=>setBilling({...billing,accepted:e.target.checked})}/> I agree to this price and billing interval. Recurring invoices start after my first payment.</label>
+                          <label><input type="checkbox" required checked={billing.accepted} onChange={e=>setBilling({...billing,accepted:e.target.checked})}/> I agree to this price and billing interval. Recurring invoices start after my first payment.</label>
                         </div> : null}
                         <div className={styles.signupFieldGrid}>
                           <label className={`${styles.field} ${styles.signupFieldWide}`}>
                             <span className={styles.label}>Email address</span>
                             <input
                               type="email"
-                              name="email"
+                              name="email" required
                               autoComplete="email"
                               inputMode="email"
                               placeholder="name@example.com"
@@ -1474,7 +1420,7 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
                             <div className={styles.passwordWrap}>
                               <input
                                 type={showSignupPassword ? "text" : "password"}
-                                name="password"
+                                name="password" required
                                 autoComplete="new-password"
                                 minLength={8}
                                 placeholder="Create a secure password"
@@ -1507,7 +1453,8 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
                             <span className={styles.label}>Confirm password</span>
                             <input
                               type={showSignupPassword ? "text" : "password"}
-                              name="confirmPassword"
+                              name="confirmPassword" required
+                              aria-invalid={showErrors && signupForm.password !== signupForm.confirmPassword}
                               autoComplete="new-password"
                               minLength={8}
                               placeholder="Repeat your password"
@@ -1526,6 +1473,7 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
                             <input
                               type="checkbox"
                               className={styles.checkbox}
+                              required
                               checked={signupForm.acceptTerms}
                               onChange={(event) =>
                                 setSignupForm((current) => ({
@@ -1545,6 +1493,17 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
                 </div>
 
                 <div className={styles.signupFooter}>
+                  <button
+                    type="submit"
+                    className={styles.primaryButton}
+                    disabled={isSubmitting}
+                  >
+                    {isSubmitting
+                      ? "Creating account..."
+                      : signupStep < 3
+                        ? "Next"
+                        : "Create account"}
+                  </button>
                   {signupStep === 1 ? (
                     <Link href="/" className={styles.secondaryButton}>
                       Cancel
@@ -1559,18 +1518,6 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
                       Back
                     </button>
                   )}
-
-                  <button
-                    type="submit"
-                    className={`${styles.primaryButton} ${styles.signupPrimaryButton}`}
-                    disabled={isSubmitting}
-                  >
-                    {isSubmitting
-                      ? "Creating account..."
-                      : signupStep < 3
-                        ? "Next"
-                        : "Create account"}
-                  </button>
                 </div>
               </form>
             ) : null}
@@ -1719,24 +1666,6 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
               </form>
             ) : null}
 
-            <p className={styles.footerText}>
-              {copy.footer}{" "}
-              <button
-                type="button"
-                className={styles.footerButton}
-                onClick={() =>
-                  updateHashAndMode(
-                    mode === "signup"
-                      ? "login"
-                      : mode === "forgot"
-                        ? "login"
-                        : "signup",
-                  )
-                }
-              >
-                {copy.footerAction}
-              </button>
-            </p>
           </section>
         </section>
       </div>

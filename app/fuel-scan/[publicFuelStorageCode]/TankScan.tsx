@@ -1,5 +1,6 @@
 'use client';
 
+import { createPortal } from 'react-dom';
 import { useEffect, useState, type FormEvent } from 'react';
 import { DesktopWorkspaceProvider } from '../../../components/DesktopWorkspace';
 import FuelClient from '../../fuel/fuel-client';
@@ -109,7 +110,9 @@ export default function TankScan({ code, tankId, name, account, pinEnabled, star
     return mode === 'operator' ? <DesktopWorkspaceProvider workspace={null}>{fuel}</DesktopWorkspaceProvider> : fuel;
   }
 
-  return (
+  // The QR entry screens are viewport controls. Mount after ready, outside
+  // the zoomable workspace, just like the phone rotation prompt.
+  return createPortal(
     <TankScanPanel tankAccess tank={name} title={mode === 'pin' ? 'Enter fuel PIN' : 'Tank access'}
       onClose={busy ? undefined : mode === 'pin' ? changeAccess : () => window.location.assign('/')}>
       {mode === 'pin' ? (
@@ -141,6 +144,7 @@ export default function TankScan({ code, tankId, name, account, pinEnabled, star
           onPin={pinEnabled ? () => setMode('pin') : undefined}
           onLogin={account ? () => setMode('account') : login} />
       )}
-    </TankScanPanel>
+    </TankScanPanel>,
+    document.body,
   );
 }

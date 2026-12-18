@@ -111,13 +111,13 @@
 .panel button:focus-visible { outline: 3px solid var(--app-accent, #28815f); outline-offset: 2px; }
 /* Use one layout across phone rotations and preserve it when zooming. */
 @media (pointer: coarse) {
-  :global([data-website-canvas]) .overlay:not([data-tank-access]) .panel {
+  :global([data-website-canvas]) .overlay .panel {
     width: min(94%, 38em);
     font-size: 2.2rem;
     padding: 1em;
     gap: 1em;
   }
-  :global([data-website-canvas]) .overlay:not([data-tank-access]) .header button { zoom: 2; }
+  :global([data-website-canvas]) .header button { zoom: 2; }
   .actions button { flex: 1; min-width: 0; padding-inline: .55em; }
 }
 
@@ -134,42 +134,32 @@
 }
 .panel .header:only-child { border: 0; padding: 0; text-align: center; }
 
-/* Keep storage QR access in viewport pixels as the workspace zoom changes. */
-.overlay[data-tank-access] {
-  zoom: calc(1 / var(--website-scale, 1));
-  padding: .75rem;
-}
+/* Storage QR entry lives outside the canvas. Use one compact layout and
+   let the existing option grid stack only when the phone is narrow. */
+.overlay[data-tank-access] { padding: .5rem .75rem; }
 .overlay[data-tank-access] .panel {
   width: min(100%, 32rem);
-  padding: 1rem;
-  gap: .875rem;
+  padding: .75rem 1rem;
+  gap: .625rem;
   font-size: 1rem;
   border-radius: 1.25rem;
 }
-.overlay[data-tank-access] .header { padding-bottom: .75rem; }
+.overlay[data-tank-access] .header { padding-bottom: .5rem; }
+.overlay[data-tank-access] .header p { margin-top: .125rem; }
 .overlay[data-tank-access] .header h2 { font-size: 1.5rem; }
 .overlay[data-tank-access] .options { gap: .75rem; }
-.overlay[data-tank-access] .option { padding: 1rem .625rem; gap: .375rem; }
+.overlay[data-tank-access] .option { padding: .625rem; gap: .375rem; }
 .overlay[data-tank-access] .option svg { width: 3rem; height: 3rem; padding: .55rem; margin: 0; }
 .overlay[data-tank-access] .option strong { font-size: 1.125rem; }
 .overlay[data-tank-access] .option small { font-size: .875rem; }
 .overlay[data-tank-access] .input { overflow: hidden; min-width: 0; }
 .overlay[data-tank-access] .input input { padding: .75rem; }
-.overlay[data-tank-access] .form { gap: .875rem; }
-.overlay[data-tank-access] .actions { padding-top: .75rem; }
+.overlay[data-tank-access] .form, .overlay[data-tank-access] .pin { gap: .5rem; }
+.overlay[data-tank-access] .actions { padding-top: .5rem; }
 .overlay[data-tank-access] .actions button {
   flex: 1;
   min-width: 0;
   min-height: 3rem;
   padding: .625rem .5rem;
   font-size: 1rem;
-}
-@media (orientation: landscape) and (max-height: 32rem) {
-  .overlay[data-tank-access] { padding-block: .5rem; }
-  .overlay[data-tank-access] .panel { padding-block: .75rem; gap: .625rem; }
-  .overlay[data-tank-access] .header { padding-bottom: .5rem; }
-  .overlay[data-tank-access] .header p { margin-top: .125rem; }
-  .overlay[data-tank-access] .option { padding-block: .625rem; }
-  .overlay[data-tank-access] .form, .overlay[data-tank-access] .pin { gap: .5rem; }
-  .overlay[data-tank-access] .actions { padding-top: .5rem; }
 }

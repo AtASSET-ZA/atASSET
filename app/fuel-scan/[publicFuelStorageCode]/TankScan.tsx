@@ -1,5 +1,6 @@
 'use client';
 
+import { createPortal } from 'react-dom';
 import { useEffect, useState, type FormEvent } from 'react';
 import { DesktopWorkspaceProvider } from '../../../components/DesktopWorkspace';
 import FuelClient from '../../fuel/fuel-client';
@@ -109,9 +110,11 @@ export default function TankScan({ code, tankId, name, account, pinEnabled, star
     return mode === 'operator' ? <DesktopWorkspaceProvider workspace={null}>{fuel}</DesktopWorkspaceProvider> : fuel;
   }
 
-  return (
-    <TankScanPanel tank={name} title={mode === 'pin' ? 'Enter fuel PIN' : 'Tank access'}
-      onClose={() => window.location.assign('/')}>
+  // The QR entry screens are viewport controls. Mount after ready, outside
+  // the zoomable workspace, just like the phone rotation prompt.
+  return createPortal(
+    <TankScanPanel tankAccess tank={name} title={mode === 'pin' ? 'Enter fuel PIN' : 'Tank access'}
+      onClose={busy ? undefined : mode === 'pin' ? changeAccess : () => window.location.assign('/')}>
       {mode === 'pin' ? (
         <form className={panel.form} onSubmit={authenticate} noValidate>
           <div className={panel.pin}>
@@ -132,8 +135,8 @@ export default function TankScan({ code, tankId, name, account, pinEnabled, star
           </div>
           {error && <p id="tank-access-error" role="alert" className={panel.error}>{error}</p>}
           <div className={panel.actions}>
-            <button type="button" disabled={busy} onClick={changeAccess}>Back</button>
-            <button type="submit" disabled={busy} className={panel.primary}>{busy ? 'Checking…' : 'Continue'}</button>
+            <button data-local-step-style="" type="button" disabled={busy} onClick={changeAccess}>Back</button>
+            <button data-local-step-style="" type="submit" disabled={busy} className={panel.primary}>{busy ? 'Checking…' : 'Continue'}</button>
           </div>
         </form>
       ) : (
@@ -141,6 +144,7 @@ export default function TankScan({ code, tankId, name, account, pinEnabled, star
           onPin={pinEnabled ? () => setMode('pin') : undefined}
           onLogin={account ? () => setMode('account') : login} />
       )}
-    </TankScanPanel>
+    </TankScanPanel>,
+    document.body,
   );
 }

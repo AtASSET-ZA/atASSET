@@ -13,10 +13,6 @@
   padding: 1.5rem 0 3rem;
 }
 
-.signupShell {
-  width: min(100% - 2rem, 52rem);
-}
-
 .topBar {
   display: flex;
   justify-content: flex-end;
@@ -175,7 +171,7 @@
   gap: 0.86rem;
 }
 
-.signupForm {
+.signupForm:has(.signupFlow) {
   gap: 0;
 }
 
@@ -183,117 +179,19 @@
   scroll-margin-top: 1rem;
 }
 
-.signupIntro {
-  margin: 0;
-  color: #526a63;
-  font-size: 0.94rem;
-  font-weight: 650;
-  line-height: 1.55;
-}
-
-.signupProgress {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  margin: 1.25rem 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.signupProgressStep {
-  position: relative;
-  min-width: 0;
-  display: flex;
-  flex: 1 1 0;
-  align-items: center;
-  gap: 0.68rem;
-  color: #667971;
-}
-
-.signupProgressStep:last-child {
-  flex: 0 0 auto;
-}
-
-.signupProgressStep:not(:last-child)::after {
-  content: "";
-  position: static;
-  z-index: 0;
-  min-width: 2rem;
-  height: 2px;
-  flex: 1 1 auto;
-  margin: 0 1rem;
-  background: #dce8e3;
-}
-
-.signupProgressStep > span {
-  position: relative;
-  z-index: 1;
-  width: 2.75rem;
-  height: 2.75rem;
-  flex: 0 0 auto;
-  display: grid;
-  place-items: center;
-  border: 1px solid #c8dbd4;
-  border-radius: 999px;
-  color: #597068;
-  background: #f7faf8;
-  font-size: 0.86rem;
-  font-weight: 900;
-}
-
-.signupProgressStep > strong {
-  position: relative;
-  z-index: 1;
-  padding-right: 0.65rem;
-  color: inherit;
-  background: #ffffff;
-  font-size: 0.86rem;
-  font-weight: 850;
-  line-height: 1.25;
-  white-space: nowrap;
-}
-
-.signupProgressStepCurrent,
-.signupProgressStepComplete {
-  color: #087553;
-}
-
-.signupProgressStepCurrent > span {
-  border-color: #168660;
-  color: #ffffff;
-  background: #168660;
-  box-shadow: 0 0 0 5px rgba(22, 134, 96, 0.11);
-}
-
-.signupProgressStepComplete > span {
-  border-color: #92cdb7;
-  color: #087553;
-  background: #e5f6ef;
-}
-
-.signupProgressStepComplete:not(:last-child)::after {
-  background: #83c8ae;
-}
-
-.signupNotice {
-  margin-top: 1rem;
-}
-
-.signupWizardBody {
-  display: grid;
-  margin-top: 1.25rem;
-}
+.signupNotice { margin-bottom: 1rem; }
+.signupWizardBody { display: grid; }
 
 .signupWizardPanel {
   display: grid;
   align-content: start;
-  animation: signupWizardStepIn 180ms ease both;
+  animation: signupWizardStepIn 180ms ease;
 }
 
 @keyframes signupWizardStepIn {
   from {
-    opacity: 0;
-    transform: translateX(8px);
+    opacity: .85;
+    transform: translateY(3px);
   }
 
   to {
@@ -302,95 +200,30 @@
   }
 }
 
-.signupStepCard {
-  min-width: 0;
-  padding: 1.35rem 1.45rem;
-  border: 1px solid #d6e5df;
-  border-radius: 1.3rem;
-  background:
-    radial-gradient(circle at 100% 0%, rgba(32, 139, 100, 0.045), transparent 15rem),
-    linear-gradient(180deg, #ffffff 0%, #fbfdfc 100%);
-  box-shadow:
-    0 12px 28px rgba(12, 62, 47, 0.045),
-    inset 0 1px 0 rgba(255, 255, 255, 0.95);
-}
-
-.signupStepCard:focus {
-  outline: 3px solid #168660;
-  outline-offset: 3px;
-}
-
-.signupStepHeader {
-  min-width: 0;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 0.85rem;
-  align-items: center;
-}
-
-.signupStepNumber {
-  width: 2.85rem;
-  height: 2.85rem;
-  display: grid;
-  place-items: center;
-  border: 1px solid #9fd1be;
-  border-radius: 0.92rem;
-  color: #087553;
-  background: linear-gradient(180deg, #eff9f5 0%, #e5f5ed 100%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92);
-  font-size: 1rem;
-  font-weight: 900;
-}
-
-.signupStepCopy {
-  min-width: 0;
-  display: grid;
-  gap: 0.22rem;
-}
-
-.signupStepCopy strong {
-  color: #0b4437;
-  font-size: 1.14rem;
-  font-weight: 900;
-  line-height: 1.18;
-  letter-spacing: -0.025em;
-}
-
-.signupStepCopy small {
-  color: #667b73;
-  font-size: 0.8rem;
-  font-weight: 650;
-  line-height: 1.45;
-}
+.signupStepCard { min-width: 0; }
 
 .signupFieldGrid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.95rem;
-  margin-top: 1.2rem;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .95rem;
 }
 
 .signupFieldWide {
   grid-column: 1 / -1;
 }
 
-.directoryChoice,
-.termsChoice {
-  padding: 0.85rem 0.95rem;
-  border: 1px solid #d6e5df;
-  border-radius: 0.92rem;
-  background: #f8fbfa;
-}
-
 .signupFooter {
   display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 0.78rem;
-  min-height: 4.5rem;
-  margin-top: 1.15rem;
-  padding-top: 1rem;
-  border-top: 1px solid #d9e8e2;
+  flex-direction: column;
+  gap: .86rem;
+  margin-top: 1.25rem;
+}
+.signupFooter a { text-decoration: none; }
+.signupFooter .secondaryButton {
+  min-height: 3.4rem;
+  border-color: #91caae;
+  background: #ebfaf2;
+  font-size: .96rem;
 }
 
 .secondaryButton {
@@ -425,22 +258,6 @@
   opacity: 0.55;
   cursor: not-allowed;
   transform: none;
-}
-
-.signupFooter .secondaryButton:focus-visible,
-.signupFooter .primaryButton.signupPrimaryButton:focus-visible {
-  outline: 3px solid #168660;
-  outline-offset: 3px;
-}
-
-.primaryButton.signupPrimaryButton {
-  width: auto;
-  min-width: 8.9rem;
-  min-height: 3rem;
-  padding: 0 1.35rem;
-  border-radius: 0.88rem;
-  background: #087553;
-  box-shadow: 0 10px 24px rgba(8, 117, 83, 0.2);
 }
 
 .signupTypeRow {
@@ -600,13 +417,15 @@
   color: #203831;
   font-size: 0.95rem;
   line-height: 1.2;
-  font-weight: 800;
+  font-weight: 700;
   text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .customSelectPlaceholder .customSelectButtonCopy {
-  color: #81908a;
+  color: #60776d;
+  font-weight: 500;
 }
 
 .customSelectChevron {
@@ -626,24 +445,16 @@
 }
 
 .customSelectMenu {
-  position: absolute;
-  top: calc(100% + 0.4rem);
-  left: 0;
-  right: 0;
-  z-index: 40;
   display: grid;
-  gap: 0.22rem;
-  max-height: 18.5rem;
-  overflow-y: auto;
-  padding: 0.5rem;
-  border: 1px solid rgba(18, 45, 37, 0.11);
-  border-radius: 1.06rem;
-  background: rgba(255, 255, 255, 0.99);
-  box-shadow:
-    0 24px 48px rgba(13, 40, 31, 0.17),
-    0 8px 20px rgba(13, 40, 31, 0.07);
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: max-content;
+  padding: .3rem;
+  border: 1px solid #cadbd3;
+  border-radius: .95rem;
+  background: #fff;
+  box-shadow: 0 12px 26px #10372a26, 0 2px 5px #10372a12;
   scrollbar-width: thin;
-  scrollbar-color: rgba(23, 77, 62, 0.22) transparent;
+  scrollbar-color: #82ac9b transparent;
 }
 
 .customSelectOption {
@@ -652,16 +463,16 @@
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  min-height: 2.72rem;
+  min-height: 2.85rem;
   padding: 0.68rem 0.8rem;
   border: 1px solid transparent;
-  border-radius: 0.78rem;
+  border-radius: .45rem;
   background: #ffffff;
   color: #203831;
   font: inherit;
-  font-size: 0.91rem;
+  font-size: .95rem;
   line-height: 1.35;
-  font-weight: 800;
+  font-weight: 700;
   text-align: left;
   cursor: pointer;
   transition:
@@ -669,33 +480,17 @@
     border-color 160ms ease;
 }
 
-.customSelectOption:hover,
-.customSelectOption:focus-visible {
-  outline: none;
-  border-color: rgba(18, 45, 37, 0.08);
-  background: #f4f8f6;
+.customSelectOption + .customSelectOption { border-top-color: #e3ece7; }
+.customSelectOption:hover { background: #eff8f3; }
+.customSelectMenu .customSelectOptionSelected {
+  background: #e0f5ea;
+  color: #103e30;
 }
-
-.customSelectOptionSelected {
-  border-color: rgba(23, 77, 62, 0.17);
-  background: rgba(44, 173, 126, 0.105);
-  color: #173f33;
+.customSelectMenu .customSelectOption:focus-visible {
+  outline: 2px solid #168660;
+  outline-offset: -2px;
 }
-
-.customSelectCheck {
-  width: 1.35rem;
-  height: 1.35rem;
-  flex: 0 0 1.35rem;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 999px;
-  background: #1b5a45;
-  color: #ffffff;
-  font-size: 0.74rem;
-  line-height: 1;
-  font-weight: 900;
-}
+.customSelectCheck { color: #116847; font-size: 1.12rem; font-weight: 800; }
 
 .passwordWrap {
   position: relative;
@@ -882,7 +677,7 @@
 }
 
 
-.billingSignup { display:grid; gap:0; margin-top:1rem; padding:1rem 1.15rem; border:1px solid #b9d0c5; border-radius:10px; background:#f1f7f4; margin-bottom:0; color:#173c32; }
+.billingSignup { display:grid; gap:.2rem; margin-bottom:1.2rem; color:#193e32; }
 .billingSignup p { margin:.35rem 0 0; font-size:13px; line-height:1.6; }
 .billingSignup label { display:block; font-size:13px; margin:.8rem 0 0; }
 .billingSignup label:has(input[type=checkbox]) { display:flex; align-items:baseline; gap:.55rem; }
@@ -953,11 +748,13 @@
 .workspaceGrid > .field small { color:#667b73; font-size:.82rem; line-height:1.4; }
 .workspaceGrid > .signupFieldWide:first-child { padding-bottom:1.1rem; border-bottom:1px solid #d9e8e2; }
 .workspaceGrid .dealerRegisterInfoRow { margin:0; text-align:left; justify-content:flex-start; }
-.workspaceGrid .directoryChoice { margin:0; padding:.85rem 1rem; }
+.workspaceGrid .directoryChoice { margin:0; }
 
 .planChoice {border:0;padding:0;margin:0;min-width:0;grid-column:1/-1}
 .planChoice legend {margin-bottom:.5rem}
-.planChoices {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.7rem}
+.planChoices { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,13.5rem),1fr)); gap:.7rem; }
+.planChoices label:has(:disabled) { color:#62776c; cursor:default; background:#f7faf8; }
+.pricingMessage { margin:.65rem 0 0; color:#65462a; font-size:.85rem; line-height:1.45; }
 .planChoices label {display:flex;align-items:center;gap:.6rem;padding:.8rem 1rem;border:1px solid #afc8ba;border-radius:12px;background:white;color:#193e32;font-weight:650;cursor:pointer}
 .planChoices label:has(:checked) {border-color:#246345;background:#edf6ef}
 .planChoices input {accent-color:#246345}
@@ -967,7 +764,7 @@
   font-family: var(--font-body, 'Montserrat'), sans-serif;
 }
 
-.planChoices label { min-height: 3rem; }
+.planChoices label { min-height: 3.3rem; }
 .planChoices label:focus-within { outline: none; }
 .planChoices label:has(input:focus-visible) { outline: 2px solid #246345; outline-offset: 2px; }
 .planChoices input[type="radio"] { width: 1rem; height: 1rem; min-height: 0; margin: 0; flex: none; }
@@ -996,7 +793,7 @@
 .periodSwitch input:checked + span { background: #fff; color: #12583f; box-shadow: 0 1px 5px #1b463122; }
 .periodSwitch input:focus-visible + span { outline: 2px solid #246345; }
 .singlePlan { display: flex; align-items: center; min-height: 3.08rem; color: #194633; font-size: 1rem; font-weight: 650; }
-.longSelectMenu { grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.7rem), 1fr)); }
+
 
 .authCard, .authCard :is(button, input, textarea, select), .customSelectMenu {
   font-family: var(--font-body, 'Montserrat'), sans-serif;
@@ -1009,3 +806,63 @@
 .introducerChoices legend { margin-bottom: .55rem; }
 .introducerChoices label { display: inline-flex; align-items: center; gap: .5rem; font: inherit; }
 .introducerChoices input { margin: 0; accent-color: var(--app-accent, #187451); }
+
+/* Signup shares the login frame, field sizing and primary action. */
+.authHeader { scroll-margin-top: 1rem; }
+.signupStepCard:focus { outline: none; }
+.signupStepCard .authText { overflow-wrap: anywhere; }
+.signupForm .input,
+.signupForm .customSelectButton,
+.signupForm .billingSignup :is(input:not([type=checkbox]),textarea) {
+  background: #edf6f1;
+  color: #183e31;
+  font-size: .95rem;
+  font-weight: 650;
+  border: 1px solid #d3e1da;
+  border-radius: .9rem;
+  min-height: 3.3rem;
+}
+.signupForm .input::placeholder { color: #60776d; font-weight: 500; }
+.signupForm .billingSignup :is(input:not([type=checkbox]),textarea) { padding: .8rem 1rem; }
+.signupForm .billingSignup textarea { resize: vertical; }
+.signupForm .billingSignup label { font-weight: 700; line-height: 1.5; }
+.signupForm .billingSignup label:has(input[type=checkbox]) { font-weight: 500; }
+.signupForm .customSelectButton:hover,
+.signupForm .input:focus,
+.signupForm .billingSignup :is(input,textarea):focus-visible {
+  border-color: #36946c;
+  box-shadow: 0 0 0 3px #17895e1a;
+}
+.signupForm .customSelectOpen .customSelectButton {
+  background: #e3f6eb;
+  border-color: #0c8051;
+  box-shadow: inset 0 0 0 1px #0c8051;
+}
+
+
+.signupForm .paidOptions { grid-template-columns: minmax(0, 1fr); }
+.signupForm .termsChoice { align-items: flex-start; }
+.signupForm .planChoices label { padding: .65rem .85rem; }
+
+/* Keep the active label, trigger and portalled list sharp. */
+.authCard:has(.customSelectOpen) :is(.modeRail,.authHeader,.signupFooter,.signupNotice),
+.signupForm:has(.customSelectOpen) :is(.signupFieldGrid,.paidOptions) > :not(:has(.customSelectOpen)),
+.planChoice:has(.customSelectOpen) > :is(legend,.planChoices) {
+  filter: blur(2.5px);
+  opacity: .76;
+}
+
+.signupForm[data-errors] :is(.input:invalid, [aria-invalid=true], textarea:invalid),
+.signupForm[data-errors] :is(.termsChoice,.billingSignup label):has(input[type=checkbox]:invalid),
+.signupForm[data-errors] .planChoices:has(input:invalid) {
+  outline: 2px solid #ba3030;
+  outline-offset: 2px;
+  border-radius: .9rem;
+  animation: missingField .65s ease-in-out 2;
+}
+@keyframes missingField {
+  50% { box-shadow: 0 0 0 5px #c92b2b33; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .signupForm[data-errors] * { animation: none !important; }
+}

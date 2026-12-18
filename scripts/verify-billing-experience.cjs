@@ -475,7 +475,10 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
      await page.click('button[aria-label^="What would you like to use atASSET for?"]');
      await page.waitForSelector('[role="option"]');
      assert.deepEqual(await page.$$eval('[role="option"]',els=>els.map(e=>e.querySelector('span').textContent)),['Owner','Business']);
+     assert.equal(await page.$eval('[role="option"][aria-selected="true"] span',e=>e.textContent),mode==='signup-owner'?'Owner':'Business');
+     await page.waitForFunction(()=>getComputedStyle(document.querySelector('h1').parentElement).filter.includes('blur'));
      await page.keyboard.press('Escape');
+     await page.waitForFunction(()=>document.activeElement?.id==='accountType-dropdown-button' && getComputedStyle(document.querySelector('h1').parentElement).filter==='none');
      assert.doesNotMatch(await page.$eval('main', e=>e.textContent), /Create enquiry account/);
      await page.click('button[aria-label^="Which best describes your work?"]');await page.waitForSelector('[role="option"]');
      const options=await page.$$eval('[role="option"]',els=>els.map(e=>e.textContent));

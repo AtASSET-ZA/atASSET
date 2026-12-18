@@ -958,7 +958,7 @@ textarea.messagePreview:focus { outline:2px solid #168461; outline-offset:2px; }
   border:1px solid var(--app-line,#d6e3de); border-radius:.85rem;
   font:inherit; color:inherit; background:var(--app-surface,#fff);
 }
-.documentList { display:grid; gap:.5rem; max-height:42vh; overflow:auto; margin-top:.75rem; overscroll-behavior:contain; }
+.documentList { display:grid; gap:.5rem; max-height:calc(var(--website-visible-height, 100dvh) * 0.42); overflow:auto; margin-top:.75rem; overscroll-behavior:contain; }
 .documentList label { display:flex; align-items:center; gap:.8rem; cursor:pointer; }
 .documentList label:has(:checked) { background:var(--app-accent-soft,#eaf7ef); border-color:var(--app-accent,#176b4d); }
 .documentList input { flex:none; width:1.15rem; height:1.15rem; accent-color:var(--app-accent,#176b4d); }

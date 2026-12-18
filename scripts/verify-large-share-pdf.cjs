@@ -128,7 +128,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.click('button[aria-label="Remove invoice.pdf"]');
  await click('WhatsApp');await page.waitForSelector('dialog[open]');await page.click('[data-share-consent]');
  await page.waitForSelector('dialog a[download]');
- assert.equal(await page.$('dialog a[download]').then(links=>links.length),2);
+ assert.equal(await page.$$eval('dialog a[download]',links=>links.length),2);
  await page.setViewport({width:390,height:844});
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
  await page.screenshot({path:'/tmp/large-share-disclosure.png'});

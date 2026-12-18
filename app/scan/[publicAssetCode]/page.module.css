@@ -4101,12 +4101,12 @@
 
 
 /* Public QR editors follow the same fixed desktop geometry as the menu. */
-:global([data-website-canvas]) .editorOverlay {
+:global([data-website-canvas]) .page:not(.fieldManagerMobileSurface) .editorOverlay {
   align-items: safe center;
   padding: 1.25rem;
   overflow: auto;
 }
-:global([data-website-canvas]) .editorCard {
+:global([data-website-canvas]) .page:not(.fieldManagerMobileSurface) .editorCard {
   width: min(760px, var(--website-dialog-reference-width, 100%));
   min-height: auto;
   max-height: min(820px, var(--website-visible-height, 900px) - 2.5rem);

@@ -44,6 +44,13 @@ async function main() {
       await button.click();await handle.dispose();
     }
     const url=origin+'/scan/maintenance-validation';
+    async function submitMaintenance() {
+      const button = await page.waitForSelector('[aria-labelledby="scan-editor-title"] [class*="editorFooter"] button:last-child:enabled', {visible:true});
+      assert.equal(await button.evaluate(node => node.textContent.trim()), 'Save maintenance');
+      await button.focus();
+      await page.keyboard.press('Enter');
+      await button.dispose();
+    }
     async function openPhoneView(view) {
       await page.goto(url+'?view='+view,{waitUntil:'networkidle0',timeout:120000});
       // The scan canvas mounts the fixture only after the phone introduction.
@@ -145,7 +152,7 @@ async function main() {
       await clickText('Add maintenance');await clickText('Checked');
       await page.waitForFunction(()=>document.body.textContent.includes('Frame and welds condition'));
       await clickText('Frame and welds condition');
-      eventMode='rejected';await clickText('Save maintenance');
+      eventMode='rejected';await submitMaintenance();
       await page.waitForSelector('[aria-labelledby="scan-editor-title"] [role="alert"]');
       await new Promise(resolve=>setTimeout(resolve,4000));
       assert.match(await page.$eval('[aria-labelledby="scan-editor-title"] [role="alert"]', e=>e.textContent), /reading needs review/);
@@ -154,7 +161,7 @@ async function main() {
       await page.screenshot({path:path.join(output,`${view}-save-error-360.png`)});
       eventMode='success';
       submitted = null;
-      await clickText('Save maintenance');
+      await submitMaintenance();
       await page.waitForFunction(()=>!document.querySelector('[aria-labelledby="scan-editor-title"]'));
       assert.equal(submitted.maintenanceWork[0].items[0].id,'frame_and_welds');
     }

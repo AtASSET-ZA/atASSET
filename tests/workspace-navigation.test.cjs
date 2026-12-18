@@ -96,14 +96,20 @@ const expected = {
   auctioneer: ['shared','value','register','registers','marketplace','discovery','showroom','template','advert','documents','account'],
 };
 
-test('each public business choice has defaults and keeps its existing inbox and optional cards', () => {
+test('signup offers nine business categories and existing businesses retain their workspace and inbox', () => {
   const services = load('lib/business-service-options.ts');
   const options = load('lib/account-type-options.ts', {
     './middleman-account':load('lib/middleman-account.ts'),
     './business-service-options':services,
     './retired-workspaces':load('lib/retired-workspaces.ts'),
   }).SIGNUP_ACCOUNT_SUBTYPE_OPTIONS.business;
-  assert.deepEqual(options.map(o=>o.value).sort(), Object.keys(expected).sort());
+  assert.deepEqual(options.map(o=>o.value), [
+    'insurance-services','finance-services','licensing-services','accounting-services','maintenance-services',
+    'machinery-dealer','motor-dealer','auctioneer','contributor',
+  ]);
+  for (const key of ['parts-supplier','equipment-rental','transport-logistics','valuation-inspection','fuel-supplier','gps-telematics']) {
+    assert.ok(services.isBusinessService(key), key+' remains recognised for existing accounts');
+  }
   for (const [subtype, keys] of Object.entries(expected)) {
     for (const [type, plan, inbox] of [['business','free','/business'],['dealer','free','/shared-enquiries'],['dealer','desktop','/leads']]) {
       const cards = nav.workspaceCards(nav.workspaceRole(type,subtype,plan), plan==='free', nav.receivedAssetsHref(type,plan),subtype);

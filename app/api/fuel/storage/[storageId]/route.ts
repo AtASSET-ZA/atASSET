@@ -1,4 +1,4 @@
-import { requestScanLocation } from '../../../../../lib/tank-scan-location';
+import { accountTankScan } from '../../../../../lib/tank-scan-location';
 import { NextRequest, NextResponse } from 'next/server';
 import { archiveFuelStorage, listFuelLedger, updateFuelStorage } from '../../../../../lib/fuel-ledger';
 import { filterFuelLedgerForWorkspace, resolveOwnerWorkspaceContext } from '../../../../../lib/owner-workspace-access';
@@ -47,13 +47,12 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
   }
 
   try {
-    const location = requestScanLocation(request);
     const storage = await updateFuelStorage(resolved.context.ownerUserId, context.params.storageId, {
       ...body,
       auditActorUserId: resolved.context.actorUserId,
       auditActorName: resolved.context.actorName,
       auditActorEmail: resolved.context.actorEmail,
-    }, location ? { location } : undefined);
+    }, accountTankScan(request));
     const ledger = await filterFuelLedgerForWorkspace(
       resolved.context,
       await listFuelLedger(resolved.context.ownerUserId),

@@ -1,4 +1,4 @@
-import { requestScanLocation } from '../../../../../../lib/tank-scan-location';
+import { accountTankScan } from '../../../../../../lib/tank-scan-location';
 import { NextRequest, NextResponse } from 'next/server';
 import { FuelFieldError, listFuelLedger, reconcileFuelStorageBalance } from '../../../../../../lib/fuel-ledger';
 import { filterFuelLedgerForWorkspace, resolveOwnerWorkspaceContext } from '../../../../../../lib/owner-workspace-access';
@@ -26,14 +26,13 @@ export async function POST(request: NextRequest, context: RouteContext) {
   }
 
   try {
-    const location = requestScanLocation(request);
     const result = await reconcileFuelStorageBalance({
       ...payload,
       userId: workspace.ownerUserId,
       storageId: context.params.storageId,
       addedByName: workspace.actorName,
       addedByEmail: workspace.actorEmail,
-    }, location ? { location } : undefined);
+    }, accountTankScan(request));
     const ledger = await filterFuelLedgerForWorkspace(
       workspace,
       await listFuelLedger(workspace.ownerUserId),

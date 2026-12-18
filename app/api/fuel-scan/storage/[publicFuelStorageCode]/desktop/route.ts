@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
-  applyFuelStorageSessionCookie, authorizeFuelStorageScanAccess, FuelFieldError,
+  FUEL_SCAN_COOKIE_NAME, applyFuelStorageSessionCookie, authorizeFuelStorageScanAccess, FuelFieldError,
   listFuelAssetsForUser, reconcileFuelStorageBalance, recordMissingFuelAssetIssue,
   updateFuelStorage, verifyFuelStoragePin, type FuelLedgerStorage,
 } from '../../../../../../lib/fuel-ledger';
@@ -33,8 +33,12 @@ export async function POST(request: NextRequest, { params }: { params: { publicF
   if (process.env.NODE_ENV === 'production' && !process.env.FUEL_SCAN_COOKIE_SECRET &&
       !process.env.SCAN_COOKIE_SECRET && !process.env.BETTER_AUTH_SECRET) return fail('PIN access is unavailable.', 503);
   try {
+    if (action === 'finish') {
+      const response = NextResponse.json({ ok: true });
+      response.cookies.delete(FUEL_SCAN_COOKIE_NAME + '_tank');
+      return response;
+    }
     const location = requestScanLocation(request);
-    if (!location) return fail('Location is required.');
     if (action === 'unlock') {
       const { pin } = await businessBody(request, 256);
       const address = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';

@@ -120,3 +120,16 @@
   :global([data-website-canvas]) .header button { zoom: 2; }
   .actions button { flex: 1; min-width: 0; padding-inline: .55em; }
 }
+
+.actions.confirm {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding-top: 0;
+  border: 0;
+}
+.actions.confirm button {
+  min-width: 0;
+  font-size: 1.25em;
+  border-radius: .8em;
+}
+.panel .header:only-child { border: 0; padding: 0; text-align: center; }

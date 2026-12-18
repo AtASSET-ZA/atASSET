@@ -29,7 +29,7 @@ function scan({ signedIn = true, team = null, status = 'active', searchParams = 
   return target.default({ params: { publicFuelStorageCode: 'fuel-123' }, searchParams });
 }
 
-test('login, PIN and asset links all enter the location gate for the actual tank', async () => {
+test('login, PIN and asset links all open the actual tank', async () => {
   for (const signedIn of [true, false]) {
     const page = await scan({ signedIn, searchParams: { desktopMembershipId: 'other', scannedTank: 'other', assetId: 'tractor', pin: '1' } });
     assert.equal(page.tankId, 'tank-2');
@@ -56,6 +56,11 @@ const { POST } = load(route, {
   [prefix + 'fuel-work-choices']: { getFuelWorkChoices: async () => ({ choices: [] }) },
   [prefix + 'fuel-scan-assets']: { fuelScanSelectableAssets: (_, assets) => assets.filter(a => a.canReceiveFuel) },
   [prefix + 'fuel-ledger']: {
+    FUEL_SCAN_COOKIE_NAME: 'fuel',
+    verifyFuelStoragePin: async (code, pin) => code === 'FUEL-123' && pin === '0012'
+      ? { ok: true, ownerUserId: 'owner', storage: tank, pinUpdatedAtIso: 'revision' }
+      : { ok: false, status: 401, error: 'Incorrect PIN' },
+    applyFuelStorageSessionCookie() {},
     FuelFieldError: class extends Error {},
     authorizeFuelStorageScanAccess: async (_, code, options) => verified && code === 'FUEL-123' && options.desktopTank
       ? { ok: true, accessMode: 'scan_pin', storage: tank, ownerUserId: tank.userId }
@@ -72,8 +77,23 @@ function send(action, body = {}, point = location, code = 'FUEL-123') {
   }), { params: { publicFuelStorageCode: code } });
 }
 
-test('PIN operations require valid GPS and fresh access and return only scoped data', async () => {
-  for (const point of [null, {}, { ...location, latitude: 95 }, { ...location, capturedAtIso: '2000-01-01' }]) {
+test('Tank scans work without GPS and finish clears just the tank cookie', async () => {
+  assert.equal((await send('unlock', { pin: '0000' }, null)).status, 401);
+  assert.equal((await send('unlock', { pin: '0012' }, null)).status, 200);
+  assert.equal((await send('load', {}, null)).status, 200);
+  for (const action of ['update','missing-entry','reconcile']) {
+    assert.equal((await send(action, { assetId: 'tractor' }, null)).status, 200);
+    const scan = writes.pop().at(-1);
+    assert.equal(scan.pinRevision, 'revision');
+    assert.equal(scan.location, undefined);
+  }
+  const response = await send('finish', {}, null);
+  assert.deepEqual(response.cookies.getAll().map(cookie => cookie.name), ['fuel_tank']);
+  assert.equal(response.cookies.get('fuel_tank').expires.getTime(), 0);
+});
+
+test('PIN operations validate supplied GPS and require fresh, scoped access', async () => {
+  for (const point of [{}, { ...location, latitude: 95 }, { ...location, capturedAtIso: '2000-01-01' }]) {
     for (const op of ['unlock','load','update','missing-entry','reconcile']) assert.equal((await send(op, {}, point)).status, 400);
   }
   assert.equal((await send('load', {}, location, 'FUEL-999')).status, 401);

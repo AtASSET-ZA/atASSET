@@ -5653,7 +5653,7 @@
     justify-content: center;
   }
 }
-.tankActions > :nth-child(3):last-child { grid-column: 1 / -1; }
+
 
 .missingEntryModal,
 .reconcileBalanceModal {

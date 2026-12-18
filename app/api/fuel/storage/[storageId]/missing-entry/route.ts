@@ -1,4 +1,4 @@
-import { requestScanLocation } from '../../../../../../lib/tank-scan-location';
+import { accountTankScan } from '../../../../../../lib/tank-scan-location';
 import { NextRequest, NextResponse } from 'next/server';
 import { FuelFieldError, listFuelLedger, recordMissingFuelAssetIssue } from '../../../../../../lib/fuel-ledger';
 import {
@@ -43,7 +43,6 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
   try {
     await assertWorkspaceAssetAccess(workspace, payload.assetId);
-    const location = requestScanLocation(request);
     const result = await recordMissingFuelAssetIssue({
       ...payload,
       userId: workspace.ownerUserId,
@@ -51,7 +50,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       addedByEmail: workspace.actorEmail,
       storageId: context.params.storageId,
       evidenceFile,
-    }, location ? { location } : undefined);
+    }, accountTankScan(request));
     const ledger = await filterFuelLedgerForWorkspace(
       workspace,
       await listFuelLedger(workspace.ownerUserId),

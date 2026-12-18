@@ -333,7 +333,7 @@ export function ManageFuelStorageChoiceModal({ storage, fuelTypeLabel, onClose, 
             )}
           </WholeRowGrid>
         </div>
-        <footer className={choice.modalFooter}>
+        <footer className={`${choice.modalFooter} ${styles.tankMenuFooter}`}>
           <button type="button" className={dialog.cancelAction} onClick={onClose}>Cancel</button>
         </footer>
       </section>

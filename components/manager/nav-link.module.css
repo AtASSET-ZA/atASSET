@@ -48,7 +48,7 @@
 }
 
 @media (max-width: 390px) {
-  .navLink {
+  :global(:where(html:not(:has([data-website-canvas])))) .navLink {
     padding-right: 14px;
     padding-left: 14px;
     font-size: 0.86rem;

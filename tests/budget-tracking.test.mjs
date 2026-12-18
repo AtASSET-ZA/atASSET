@@ -140,11 +140,15 @@ test('folded budgets keep usage visible and reserve the four figures for details
  const render = (folded, budget = base) => renderToStaticMarkup(require('react').createElement(BudgetSummary, { budget, folded }));
  const compact = render(true);
  const expanded = render(false, { ...base, expected: 200 });
- assert.match(expanded, /Available to spend.*R 300.*Monthly budget.*Spent.*Set aside for payments/);
+ assert.match(expanded, /Monthly budget.*Spent.*Set aside for payments.*Available to spend.*R 300/);
  assert.doesNotMatch(render(false), /Set aside for payments/);
- assert.match(render(false, { ...base, expected: 600 }), /Shortfall after reserves.*R 100/);
+ assert.match(render(false, { ...base, expected: 600 }), /Projected shortfall.*R 100/);
  assert.doesNotMatch(compact, /<dl|Alert at/);
- assert.match(compact, /Within budget · R 1 000 budget/);
+ assert.match(compact, /50% spent of R 1 000.*R 500 available/);
+ const projected = {...base,expected:600};
+ assert.match(render(true, projected), /R 100 projected shortfall/);
+ assert.doesNotMatch(render(false, projected), /Within budget/);
+ assert.match(render(true, {...projected,includeRecurringCosts:false}), /R 500 before payments/);
  assert.equal(expanded.match(/<dd>/g)?.length, 4);
  assert.match(expanded, /Alert at 80%/);
  for (const html of [compact, expanded]) {
@@ -174,7 +178,8 @@ test('group budgets retain asset spending when scheduled payments are excluded',
   { count: 2, paused: false, nextDue: '2026-09-15' },
   { count: 1, paused: false, nextDue: '2026-09-22' },
  ];
- assert.equal(render({}), '');
+ assert.match(render({}), /Recorded costs.*R 500/);
+ assert.equal(render({assetId:null}), '');
  const single = render({ recurringCosts });
  assert.match(single, /Upcoming payments.*3 payments · Next 15 Sept? 2026/);
  assert.doesNotMatch(single, /Spending by asset|Include recurring costs|Set aside payments/);
@@ -204,7 +209,7 @@ test('payment manager separates instalments from period totals and respects work
  ] };
  const render = controls => renderToStaticMarkup(require('react').createElement(Costs, { budget, controls }));
  const manager = render({});
- assert.match(manager, /Remaining this year.*R 4 000/);
+ assert.match(manager, /Due this year.*R 4 000/);
  assert.match(manager, /Diesel.*27 Nov 2026.*R 2 000.*Manage Diesel/);
  assert.match(manager, /Insurance.*Paused/);
  assert.match(manager, /Add recurring cost/);
@@ -212,4 +217,21 @@ test('payment manager separates instalments from period totals and respects work
  desktop.workspace = {};
  desktop.can = () => false;
  assert.doesNotMatch(render({}), /Manage Diesel|Add recurring cost/);
+});
+
+test('projected balances agree across list, filters, alerts, workbook and HTML', () => {
+ const fleet = {...base,amount:50000,spent:38000,percentUsed:76,remaining:12000,expected:15000};
+ const alerts = {...tracking.EMPTY_BUDGET_FILTERS,status:'attention'};
+ assert.deepEqual(tracking.filterTrackedBudgets([fleet],'',alerts),[fleet]);
+ assert.deepEqual(tracking.filterTrackedBudgets([fleet],'',alerts,false),[]);
+ assert.equal(tracking.budgetPosition(fleet).available,-3000);
+ assert.equal(tracking.budgetStatusLabel(fleet),'Projected shortfall');
+ assert.equal(tracking.budgetStatusLabel({...fleet,expected:12000}),'Fully committed');
+ assert.equal(tracking.budgetStatusLabel({...fleet,expected:2000}),'Approaching limit');
+ assert.equal(tracking.budgetStatusLabel({...fleet,expected:1999.99}),'Within budget');
+ assert.equal(tracking.budgetStatusLabel({...fleet,expected:100,recurringCosts:[{count:1,overdueCount:1}]}),'Payment overdue');
+ assert.equal(tracking.budgetStatusLabel({...fleet,expected:0,recurringCosts:[{count:1,allocationNeeded:true}]}),'Allocation needed');
+ assert.match(reports.buildBudgetReportHtml([fleet],'Today'), /Projected shortfall/);
+ assert.doesNotMatch(reports.buildBudgetReportHtml([fleet],'Today',false), /Projected shortfall/);
+ assert.equal(reports.buildBudgetWorkbook([fleet],'Today')[0].rows[4][10],'Projected shortfall');
 });

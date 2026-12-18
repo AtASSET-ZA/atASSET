@@ -46,6 +46,10 @@ export type FinanceAgreementRecord = {
 };
 
 export type RecurringCommitmentRecord = {
+  trackingFrom?: string;
+  paymentStates?: Record<string, {state: 'recorded' | 'skipped'; clearedOn?: string}>;
+  pauseWindows?: {start: string; end: string}[];
+
   id: string;
   description: string;
   category: string;
@@ -214,14 +218,18 @@ export async function listFinanceAgreements(ownerUserId: string): Promise<Financ
   }));
 }
 
-export async function listRecurringCommitments(ownerUserId: string, assetIds?: Set<string> | null): Promise<RecurringCommitmentRecord[]> {
+export async function listRecurringCommitments(ownerUserId: string, assetIds?: Set<string> | null, forBudget = false): Promise<RecurringCommitmentRecord[]> {
   const result = await getDb().query<{
     id: string; description: string; category: string; amount: string | number; frequency: CommitmentFrequency;
     start_date: string; end_date: string | null; renewal_date: string | null; status: 'active' | 'paused' | 'ended' | 'cancelled';
+    budget_tracking_from: string;
+    budget_payment_states: RecurringCommitmentRecord['paymentStates'];
+    budget_pause_windows: RecurringCommitmentRecord['pauseWindows'];
     source_reference: string | null; note: string | null;
   }>(
     `select id::text, description, category, amount, frequency, start_date::text, end_date::text,
-            renewal_date::text, status, source_reference, note
+            renewal_date::text, status, source_reference, note, budget_tracking_from::text,
+            budget_payment_states, budget_pause_windows
      from public.asset_recurring_commitments where owner_user_id = $1
      order by case status when 'active' then 0 else 1 end, coalesce(renewal_date, end_date) asc nulls last, updated_at desc`,
     [ownerUserId],
@@ -249,7 +257,9 @@ export async function listRecurringCommitments(ownerUserId: string, assetIds?: S
     const assets = linksByCommitment.get(row.id) ?? [];
     if (assetIds && !assets.length) return [];
     const amount = numberOrNull(row.amount) ?? 0;
-    return [{ id: row.id, description: row.description, category: row.category, amount,
+    return [{ id: row.id, ...(forBudget ? {
+      trackingFrom: row.budget_tracking_from, paymentStates: row.budget_payment_states, pauseWindows: row.budget_pause_windows,
+    } : {}), description: row.description, category: row.category, amount,
       frequency: row.frequency, startDate: dateText(row.start_date), endDate: dateText(row.end_date),
       renewalDate: dateText(row.renewal_date), status: row.status, sourceReference: text(row.source_reference),
       note: text(row.note), annualAmount: annualise(amount, row.frequency), assets }];

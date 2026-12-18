@@ -141,7 +141,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
 
   const manager = access.accessMode === "owner_session" ? await getOwnerAppAccess() : null;
   if (access.accessMode === "owner_session" && !manager) return NextResponse.json({ ok: false, error: "Sign in again." }, { status: 401 });
-  const recentEvents = manager ? [] : await listRecentScanEvents(access.asset.id, 8);
+  const recentEvents = manager || access.permissions ? [] : await listRecentScanEvents(access.asset.id, 8);
   let openMaintenance: Array<{
     id: string;
     maintenanceType: "service" | "checkup";
@@ -201,7 +201,8 @@ export async function GET(request: NextRequest, context: RouteContext) {
     accessMode: access.accessMode,
     fieldManagerDisplayName: access.fieldManagerDisplayName ?? null,
     ownerAppDisplayName: access.ownerAppDisplayName ?? null,
-    asset: manager ? { ...access.asset, note: '', financeStatus: 'unknown', insuranceStatus: 'unknown',
+    asset: access.permissions ? { ...buildPreviewAsset(access.asset), id: access.asset.id, userId: access.ownerUserId,
+      hours: access.asset.hours, usageMode: access.asset.usageMode } : manager ? { ...access.asset, note: '', financeStatus: 'unknown', insuranceStatus: 'unknown',
       photos: ownerAppCan(manager, 'viewPhotos') ? access.asset.photos : [],
       lastKnownLat: ownerAppCan(manager, 'viewMap') ? access.asset.lastKnownLat : null,
       lastKnownLng: ownerAppCan(manager, 'viewMap') ? access.asset.lastKnownLng : null,

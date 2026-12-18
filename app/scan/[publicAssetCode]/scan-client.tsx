@@ -1,6 +1,7 @@
 "use client";
 import dynamic from 'next/dynamic';
 import AssetScanMenu, { type AssetAction } from './AssetScanMenu';
+import QrAccessChoices from '../../../components/QrAccessChoices';
 import TankScanPanel from '../../../components/TankScanPanel';
 import panel from '../../../components/TankScanPanel.module.css';
 import { useDesktopWorkspace } from '../../../components/DesktopWorkspace';
@@ -60,7 +61,7 @@ type ScanAssetStatusChoice = "yes" | "no" | "unknown" | "not_applicable";
 type ServiceMode = "" | MaintenanceServiceMode;
 type PartnerType = "dealer" | "finance" | "insurance";
 type ShareLeadStep = "message" | "consent" | null;
-type ScanAccessResponseMode = "owner_session" | "scan_pin" | "field_manager";
+type ScanAccessResponseMode = "website_account" | "owner_session" | "scan_pin" | "field_manager";
 type ScheduledMaintenanceType = "service" | "checkup";
 type MaintenanceScheduleChoice =
   | { mode: "scheduled"; maintenanceId: string }
@@ -1060,6 +1061,7 @@ function CloseIcon({ className }: IconProps) {
 export default function ScanClient({
   publicAssetCode,
   desktopOwnerId,
+  accountName = '',
   reportProblemMode = false,
   fieldManagerMode = false,
   fieldManagerAssetId = null,
@@ -1075,6 +1077,7 @@ export default function ScanClient({
 }: {
   publicAssetCode: string;
   desktopOwnerId?: string;
+  accountName?: string;
   reportProblemMode?: boolean;
   fieldManagerMode?: boolean;
   fieldManagerAssetId?: string | null;
@@ -1154,6 +1157,12 @@ export default function ScanClient({
 
   const publicScan = !ownerAppMode && !fieldManagerMode;
   const workspace = useDesktopWorkspace();
+  const [accessStep, setAccessStep] = useState<'choice' | 'pin' | 'account'>('choice');
+  const [pinVisible, setPinVisible] = useState(false);
+  const [pinEnabled, setPinEnabled] = useState(true);
+  const [resumeSource, setResumeSource] = useState<'slip' | 'storage' | null>(null);
+  const accountOpened = useRef(false);
+  const accountQuery = publicScan && accessStep === 'account' ? '?qrAccount=1' : '';
   const [screen, setScreen] = useState<'menu' | 'finish' | 'service' | 'checkup' | 'maintenance' | 'checklist' | 'fuel' | 'slip' | 'storage'>('menu');
   const [finishError, setFinishError] = useState('');
   const [asset, setAsset] = useState<ScanSafeAsset | null>(null);
@@ -1273,6 +1282,25 @@ export default function ScanClient({
 
   useEffect(() => {
     setScreen("menu");
+    setAccessStep('choice');
+    setPinVisible(false);
+    setPinEnabled(true);
+    accountOpened.current = false;
+    if (publicScan) {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('resume') === '1') {
+        const usePin = params.get('pin') === '1';
+        setAccessStep(usePin ? 'pin' : desktopOwnerId ? 'account' : 'choice');
+        try {
+          const key = 'asset-login:' + normalizedCode;
+          const handoff = JSON.parse(sessionStorage.getItem(key) || 'null');
+          sessionStorage.removeItem(key);
+          if (!usePin && desktopOwnerId && handoff && Date.now() - handoff.time < 300000 &&
+            (handoff.source === 'slip' || handoff.source === 'storage')) setResumeSource(handoff.source);
+        } catch { /* Optional handoff. */ }
+        window.history.replaceState(null, '', window.location.pathname);
+      }
+    }
     setAsset(null);
     setSavedAsset(null);
     setAssetPreview(null);
@@ -1359,6 +1387,7 @@ export default function ScanClient({
         if (!isMounted) return;
 
         if (response.ok && data?.ok && data.asset) {
+          setPinEnabled(data.pinRequired !== false);
           setAssetPreview(data.asset);
           return;
         }
@@ -1516,7 +1545,7 @@ export default function ScanClient({
       if (normalizedOwnerAppAssetId) params.set("assetId", normalizedOwnerAppAssetId);
       return `?${params.toString()}`;
     }
-    if (!fieldManagerMode) return "";
+    if (!fieldManagerMode) return accountQuery;
 
     const params = new URLSearchParams({ fieldManager: "1" });
     if (normalizedFieldManagerAssetId) {
@@ -1966,27 +1995,31 @@ export default function ScanClient({
     setShowServicePhotoStep(false);
   }
 
-  const resumingFuel = useRef(false);
-  useEffect(() => {
-    if (!publicScan || !desktopOwnerId || resumingFuel.current || !operatorName.trim() || !hasLocationCaptured(draft)) return;
-    const key = 'qr-fuel-login:' + normalizedCode;
-    try {
-      const created = Number(sessionStorage.getItem(key));
-      sessionStorage.removeItem(key);
-      if (!created || Date.now() - created > 300_000) return;
-    } catch { return; }
-    resumingFuel.current = true;
-    void loadUnlockedAsset();
-  }, [publicScan, desktopOwnerId, operatorName, normalizedCode, draft.latitude, draft.longitude]);
+  function loginForAsset(source?: 'slip' | 'storage') {
+    try { sessionStorage.setItem('asset-login:' + normalizedCode, JSON.stringify({ source, time: Date.now() })); } catch { /* Optional handoff. */ }
+    const target = '/scan/' + encodeURIComponent(normalizedCode);
+    window.location.assign('/auth?returnTo=' + encodeURIComponent(target) + '#login');
+  }
 
-  // A login handoff resumes only after the server has verified the QR session.
   useEffect(() => {
-    if (!publicScan || !desktopOwnerId || !asset || !operatorName.trim()) return;
-    const source = new URLSearchParams(window.location.search).get('fuel');
-    if (source !== 'slip' && source !== 'storage') return;
-    window.history.replaceState(null, '', window.location.pathname);
-    if (asset.canUpdateFuel) setScreen(source);
-  }, [publicScan, desktopOwnerId, asset, operatorName]);
+    if (!publicScan || accessStep !== 'account' || !desktopOwnerId || !hasLocationCaptured(draft) || accountOpened.current || asset || isDone) return;
+    accountOpened.current = true;
+    setOperatorName(normalizeOperatorName(accountName || 'Operator'));
+    void loadUnlockedAsset().then(opened => {
+      if (!opened) {
+        setAccessStep('choice');
+        setOperatorName('');
+        setResumeSource(null);
+      }
+    });
+  }, [accessStep, desktopOwnerId, publicScan, draft.latitude, draft.longitude, asset, isDone, accountName]);
+
+  useEffect(() => {
+    if (resumeSource && asset) {
+      if (asset.canUpdateFuel) setScreen(resumeSource);
+      setResumeSource(null);
+    }
+  }, [asset, resumeSource]);
 
   const openedRequestedWork = useRef(false);
   useEffect(() => {
@@ -2415,11 +2448,12 @@ export default function ScanClient({
             setNotice({ tone: "success", message: "Location captured." });
           resolve();
         },
-        () => {
+        (reason) => {
           setLocationState("error");
-          setLocationMessage(
-            "GPS permission is required. Enable location access and capture GPS again.",
-          );
+          setLocationMessage(reason.code === 1
+            ? 'Location is blocked. Allow location in your browser’s site settings, then try again.'
+            : reason.code === 3 ? 'The GPS request timed out. Move to an open area and try again.'
+            : 'Turn on location services on your device, then try again.');
           if (!isAutomatic && asset) {
             setNotice({
               tone: "error",
@@ -3199,7 +3233,7 @@ export default function ScanClient({
       ) ?? null,
     [sharePartners, selectedSharePartnerId],
   );
-  const pageClassName = `${styles.page} ${styles.fieldManagerMobileSurface}`;
+  const pageClassName = publicScan ? styles.page : `${styles.page} ${styles.fieldManagerMobileSurface}`;
   const canUseDealerShare = !ownerAppMode && !publicScan;
   const selectedSharePartnerPhoneHref = selectedSharePartner
     ? normalizePhoneHref(selectedSharePartner.phone)
@@ -3272,7 +3306,69 @@ export default function ScanClient({
     </TankScanPanel>;
   }
 
+  if (publicScan && !asset) {
+    const name = scanTitleText(prePinAsset?.title, 'Scanned asset');
+    const busy = isSubmittingPin || isLoadingAsset;
+    const back = () => {
+      setPin(''); setPinVisible(false); setNotice(null); setAssetOpenError(null); setIsUnavailable(false);
+      setAccessStep('choice'); setResumeSource(null); accountOpened.current = false;
+    };
+    const exit = () => window.location.assign('/');
+    const error = assetOpenError || (notice?.tone === 'error' ? notice.message : '');
+    if (accessStep === 'choice') return (
+      <TankScanPanel title="Asset access" tank={name} onClose={exit}>
+        <QrAccessChoices kind="asset" account={desktopOwnerId ? accountName || 'Signed-in account' : ''}
+          onPin={pinEnabled ? () => { back(); setAccessStep('pin'); } : undefined}
+          onLogin={() => { back(); if (desktopOwnerId) setAccessStep('account'); else loginForAsset(); }} />
+        {error && <p role="alert" className={panel.error}>{error}</p>}
+      </TankScanPanel>
+    );
+    if (!locationReady) return (
+      <TankScanPanel title="Allow location" tank={name} onClose={back}>
+        <div className={panel.status} data-state={locationState}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+            <path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z" /><circle cx="12" cy="10" r="3" />
+          </svg>
+          <div><strong>Save the asset’s location</strong><p>Your updates include this device’s GPS location. Choose Allow when your browser asks.</p></div>
+        </div>
+        {locationState === 'error' && <p className={panel.error} role="alert">{locationMessage}</p>}
+        <div className={panel.actions}>
+          <button type="button" onClick={back}>Back</button>
+          <button type="button" className={panel.primary} disabled={locationState === 'capturing'} onClick={() => void captureLocation(false)}>
+            {locationState === 'capturing' ? 'Finding location…' : locationState === 'error' ? 'Try again' : 'Allow location'}
+          </button>
+        </div>
+      </TankScanPanel>
+    );
+    if (accessStep === 'account') return <TankScanPanel title="Opening asset…" tank={name} />;
+    return (
+      <TankScanPanel title="Enter asset PIN" tank={name} onClose={busy ? undefined : back}>
+        <form className={panel.form} onSubmit={handlePinSubmit}>
+          <div className={panel.pin}>
+            <label htmlFor="asset-pin">Farm scan PIN</label>
+            <div className={panel.input}>
+              <input id="asset-pin" type={pinVisible ? 'text' : 'password'} inputMode="numeric" autoComplete="off"
+                placeholder="4 to 8 digits" value={pin} disabled={busy}
+                onChange={event => { const value = event.target.value.replace(/\s/g, ''); if (/^\d{0,8}$/.test(value)) setPin(value); setNotice(null); }} />
+              <button type="button" className={panel.reveal} onClick={() => setPinVisible(!pinVisible)}>{pinVisible ? 'Hide' : 'Show'}</button>
+            </div>
+          </div>
+          <label className={panel.pin}>Your name
+            <span className={panel.input}><input autoComplete="name" placeholder="Name of person scanning" disabled={busy} value={operatorName}
+              onChange={event => setOperatorName(normalizeOperatorName(event.target.value))} /></span>
+          </label>
+          {error && <p className={panel.error} role="alert">{error}</p>}
+          <div className={panel.actions}>
+            <button type="button" disabled={busy} onClick={back}>Back</button>
+            <button type="submit" disabled={busy} className={panel.primary}>{busy ? 'Checking…' : 'Continue'}</button>
+          </div>
+        </form>
+      </TankScanPanel>
+    );
+  }
+
   if (publicScan && asset && !activeEditor) {
+    const rights = accountQuery ? workspace?.permissions : undefined;
     const menu = () => {
       setScreen('menu');
       if (refreshAfterFuel.current) {
@@ -3282,7 +3378,7 @@ export default function ScanClient({
       }
     };
     const fuel = () => setScreen('fuel');
-    const endpoint = '/api/scan/assets/' + encodeURIComponent(normalizedCode) + '/checklist';
+    const endpoint = '/api/scan/assets/' + encodeURIComponent(normalizedCode) + '/checklist' + accountQuery;
     const usage = formatUsage(asset);
     if (screen === 'finish') return (
       <TankScanPanel title="Are you finished?" tank={asset.title}>
@@ -3305,9 +3401,7 @@ export default function ScanClient({
           <div className={panel.actions}>
             <button type="button" onClick={fuel}>Back</button>
             <button type="button" className={panel.primary} onClick={() => {
-              const target = '/scan/' + encodeURIComponent(normalizedCode) + '?fuel=' + screen;
-              try { sessionStorage.setItem('qr-fuel-login:' + normalizedCode, String(Date.now())); } catch { /* Unlock on return. */ }
-              window.location.assign('/auth?returnTo=' + encodeURIComponent(target) + '#login');
+              loginForAsset(screen);
             }}>Log in</button>
           </div>
         </TankScanPanel>
@@ -3318,8 +3412,8 @@ export default function ScanClient({
     if (screen === 'maintenance') return <MaintenanceEntryChoice assetTitle={asset.title} assetDetails={usage}
       step="type" timing="done" onType={setScreen} onClose={menu} onBack={menu} />;
     if (screen === 'checklist') return <MaintenanceChecklistBrowser assets={[asset]} initialAssetId={asset.id}
-      endpoint={endpoint} pdfEndpoint={'/api/maintenance/checklist/pdf?scanCode=' + encodeURIComponent(normalizedCode)}
-      canEdit={false} canSchedule={false} onClose={menu} onStartWork={() => setScreen('checkup')} />;
+      endpoint={endpoint} pdfEndpoint={'/api/maintenance/checklist/pdf?scanCode=' + encodeURIComponent(normalizedCode) + (accountQuery ? '&qrAccount=1' : '')}
+      canEdit={false} canSchedule={false} canRecord={!rights || (rights.recordMaintenance && rights.updateLocation && (!isMeterUsageMode(asset) || rights.updateUsage))} onClose={menu} onStartWork={() => setScreen('checkup')} />;
     if (screen === 'service' || screen === 'checkup') return <DesktopServiceModal
       record={{ id: asset.id, assetId: asset.id, assetTitle: asset.title, maintenanceIdentity: asset.maintenanceIdentity,
         assetKind: asset.kind, assetCategoryLabel: asset.equipmentFamilyLabel, assetMeta: asset.detailLine,
@@ -3329,7 +3423,7 @@ export default function ScanClient({
       standalone busy={isSaving} canUpdateUsage={isMeterUsageMode(asset)} checklistEndpoint={endpoint}
       onClose={menu} onBack={() => setScreen('maintenance')} onSubmit={logWork} />;
     return <AssetScanMenu key={screen} title={asset.title} usage={usage} meter={isMeterUsageMode(asset)}
-      fuel={asset.canUpdateFuel} choosingFuel={screen === 'fuel'} gpsReady={locationReady}
+      rights={rights} fuel={asset.canUpdateFuel} choosingFuel={screen === 'fuel'} gpsReady={locationReady}
       recapture={() => void captureLocation(false)} onAction={chooseAction}
       onClose={screen === 'fuel' ? menu : () => showFinished()} />;
   }
@@ -4087,7 +4181,7 @@ export default function ScanClient({
       ) : null}
 
       {asset && activeEditor && scheduleChoiceOptions ? (
-        <div className={`${styles.editorOverlay} ${styles.fieldManagerEditorOverlay}`}>
+        <div data-website-overlay={publicScan || undefined} className={`${styles.editorOverlay} ${styles.fieldManagerEditorOverlay}`}>
           <div
             className={`${styles.editorCard} ${styles.actionEditorCard} ${styles.fieldManagerEditorCard}`}
             role="dialog"
@@ -4172,7 +4266,7 @@ export default function ScanClient({
       ) : null}
 
       {asset && activeEditor && !scheduleChoiceOptions ? (
-        <div className={`${styles.editorOverlay} ${styles.fieldManagerEditorOverlay}`}>
+        <div data-website-overlay={publicScan || undefined} className={`${styles.editorOverlay} ${styles.fieldManagerEditorOverlay}`}>
           <div
             className={`${styles.editorCard} ${activeEditor && activeEditor !== "usage" ? styles.actionEditorCard : ""} ${styles.fieldManagerEditorCard}`}
             role="dialog"

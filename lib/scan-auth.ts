@@ -30,7 +30,9 @@ type ScanSessionClaims = {
 
 export type AuthorizedScanAccess = {
   ok: true;
-  accessMode: ScanAccessMode;
+  accessMode: ScanAccessMode | 'website_account';
+  permissions?: import('./team-access-policy').TeamPermissions;
+  accountName?: string;
   asset: ScanSafeAsset;
   ownerUserId: string;
   fieldManagerId?: string;
@@ -456,6 +458,24 @@ export async function authorizePublicQrScanAccess(
 
   if (!isActiveQrStatus(context.asset.qrStatus)) {
     return inactiveQrAccess();
+  }
+
+  // Revalidate website access on every request. Account access never mints a PIN cookie.
+  if (request.nextUrl?.searchParams.get('qrAccount') === '1') {
+    const denied = { ok: false, status: 403, error: 'This account cannot open this asset. Use the asset PIN or another account.', pinRequired: context.scanPinEnabled } as const;
+    const user = (await getServerSession({ requireActive: true }))?.user;
+    if (user?.id) {
+      if (user.id !== context.asset.userId) return denied;
+      return { ok: true, accessMode: 'website_account', asset: context.asset, ownerUserId: user.id,
+        accountName: user.name || user.email || 'Owner' };
+    }
+    const { getDesktopScope } = await import('./desktop-workspace');
+    const { requireTeamAsset } = await import('./team-access');
+    const scope = await getDesktopScope();
+    if (!scope || scope.grant.ownerId !== context.asset.userId) return denied;
+    try { await requireTeamAsset(scope, context.asset.id); } catch { return denied; }
+    return { ok: true, accessMode: 'website_account', asset: context.asset, ownerUserId: scope.grant.ownerId,
+      accountName: scope.grant.displayName, permissions: scope.grant.permissions };
   }
 
   const claims = getScanSessionFromRequest(request, normalizedCode);

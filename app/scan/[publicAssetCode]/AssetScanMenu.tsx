@@ -22,13 +22,22 @@ const sources = [
 
 export type AssetAction = typeof cards[number][0] | typeof sources[number][0];
 
-export default function AssetScanMenu({ title, usage, meter, fuel, choosingFuel, onAction, onClose, gpsReady, recapture }: {
+export default function AssetScanMenu({ title, usage, meter, fuel, rights, choosingFuel, onAction, onClose, gpsReady, recapture }: {
+  rights?: import('../../../lib/team-access-policy').TeamPermissions;
   title: string; usage: string; meter: boolean; fuel: boolean; choosingFuel: boolean;
   onAction: (action: AssetAction) => void; onClose: () => void; gpsReady: boolean; recapture: () => void;
 }) {
   const dialog = useLeadDialog(onClose);
-  const options = choosingFuel ? sources : cards.filter(([key]) =>
-    (key !== 'usage' || meter) && (key !== 'fuel' || fuel));
+  const slip = !rights || (rights.viewFuel && rights.addFuel);
+  const storage = !rights || (rights.viewFuel && rights.viewFuelStorage && rights.recordFuelIssues);
+  const options = choosingFuel ? sources.filter(([key]) => key === 'slip' ? slip : storage) : cards.filter(([key]) => {
+    if (key === 'fuel') return fuel && (slip || storage);
+    if (key === 'checklist') return !rights || rights.viewMaintenance;
+    if (rights && !rights.updateLocation) return false;
+    if (key === 'usage') return meter && (!rights || rights.updateUsage);
+    if (key === 'photos') return !rights || rights.uploadPhotos;
+    return !rights || (rights.recordMaintenance && (key === 'problem' || !meter || rights.updateUsage));
+  });
   return (
     <div className={`${choice.page} ${choice.modalBackdrop} ${choice.maintenanceChoiceBackdrop}`}
       role="dialog" aria-modal="true" aria-labelledby="asset-actions-title" data-website-overlay
@@ -48,6 +57,7 @@ export default function AssetScanMenu({ title, usage, meter, fuel, choosingFuel,
         </header>
         <div className={choice.modalDivider} />
         <div className={choice.maintenanceChoiceBody}>
+          {!options.length && <p role="status">No actions are enabled for this account. Finish this scan and use the asset PIN.</p>}
           <WholeRowGrid className={`${choice.maintenanceChoiceGrid} ${capture.cards}`}>
             {options.map(([key, label, detail, path]) => (
               <button key={key} type="button" className={choice.maintenanceChoiceCard} onClick={() => onAction(key)}>

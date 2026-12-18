@@ -2349,12 +2349,12 @@
 }
 
 @media (max-width: 620px) {
-  .shareTrackingPermissionOverlay {
+  :global(body:not(:has([data-website-canvas]))) .shareTrackingPermissionOverlay {
     align-items: flex-end;
     padding: 0;
   }
 
-  .shareTrackingPermissionModal {
+  :global(body:not(:has([data-website-canvas]))) .shareTrackingPermissionModal {
     width: 100%;
     max-height: 94dvh;
     border-right: 0;
@@ -2363,7 +2363,7 @@
     border-radius: 22px 22px 0 0;
   }
 
-  .shareTrackingPermissionFooter {
+  :global(body:not(:has([data-website-canvas]))) .shareTrackingPermissionFooter {
     grid-template-columns: 1fr;
   }
 }
@@ -2557,12 +2557,12 @@
 }
 
 @media (min-width: 760px) {
-  .shareOverlay {
+  :global(body:not(:has([data-website-canvas]))) .shareOverlay {
     align-items: center;
     padding: 1.25rem;
   }
 
-  .shareModal {
+  :global(body:not(:has([data-website-canvas]))) .shareModal {
     min-height: auto;
     max-height: min(92dvh, 820px);
     border: 1px solid var(--app-info-line, rgba(215, 228, 234, 0.96));
@@ -2571,43 +2571,43 @@
 }
 
 @media (max-width: 760px) {
-  .shareMapStage {
+  :global(body:not(:has([data-website-canvas]))) .shareMapStage {
     min-height: 0;
     grid-template-columns: 1fr;
   }
 
-  .shareMapShell {
+  :global(body:not(:has([data-website-canvas]))) .shareMapShell {
     min-height: clamp(22rem, 50dvh, 32rem);
   }
 }
 
 @media (max-width: 560px) {
-  .shareHeader {
+  :global(body:not(:has([data-website-canvas]))) .shareHeader {
     align-items: flex-start;
   }
 
-  .scheduleTwoColumns {
+  :global(body:not(:has([data-website-canvas]))) .scheduleTwoColumns {
     grid-template-columns: 1fr;
   }
 
-  .shareSearchBar {
+  :global(body:not(:has([data-website-canvas]))) .shareSearchBar {
     grid-template-columns: 1fr;
   }
 
-  .shareSelectedPanel {
+  :global(body:not(:has([data-website-canvas]))) .shareSelectedPanel {
     align-items: stretch;
     flex-direction: column;
   }
 
-  .shareSelectedPanel .primaryButton {
+  :global(body:not(:has([data-website-canvas]))) .shareSelectedPanel .primaryButton {
     width: 100%;
   }
 
-  .shareDealerCard {
+  :global(body:not(:has([data-website-canvas]))) .shareDealerCard {
     grid-template-columns: auto minmax(0, 1fr);
   }
 
-  .shareDealerAction {
+  :global(body:not(:has([data-website-canvas]))) .shareDealerAction {
     grid-column: 1 / -1;
     justify-self: stretch;
     text-align: center;
@@ -2633,124 +2633,124 @@
 }
 
 @media (min-width: 560px) {
-  .assetOpenedCard {
+  :global(body:not(:has([data-website-canvas]))) .assetOpenedCard {
     grid-template-columns: 1fr;
     align-items: center;
   }
 
-  .gpsButton {
+  :global(body:not(:has([data-website-canvas]))) .gpsButton {
     justify-self: center;
   }
 
-  .serviceModeGrid,
-  .mediaChoiceGrid {
+  :global(body:not(:has([data-website-canvas]))) .serviceModeGrid,
+  :global(body:not(:has([data-website-canvas]))) .mediaChoiceGrid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .mediaButton,
-  .serviceModeCard {
+  :global(body:not(:has([data-website-canvas]))) .mediaButton,
+  :global(body:not(:has([data-website-canvas]))) .serviceModeCard {
     min-height: 7.15rem;
   }
 }
 
 @media (min-width: 760px) {
-  .editorOverlay {
+  :global(body:not(:has([data-website-canvas]))) .editorOverlay {
     align-items: center;
     padding: 1.25rem;
   }
 
-  .editorCard {
+  :global(body:not(:has([data-website-canvas]))) .editorCard {
     min-height: auto;
     max-height: min(92dvh, 820px);
     border-radius: 1.7rem;
   }
 
-  .serviceModeGrid:not(.serviceModeGridLocked) {
+  :global(body:not(:has([data-website-canvas]))) .serviceModeGrid:not(.serviceModeGridLocked) {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
-  .editorFooter {
+  :global(body:not(:has([data-website-canvas]))) .editorFooter {
     grid-template-columns: 1fr 1fr;
   }
 
-  .editorFooter .secondaryButton {
+  :global(body:not(:has([data-website-canvas]))) .editorFooter .secondaryButton {
     order: 1;
   }
 
-  .editorFooter .primaryButton {
+  :global(body:not(:has([data-website-canvas]))) .editorFooter .primaryButton {
     order: 2;
   }
 
-  .photoGrid {
+  :global(body:not(:has([data-website-canvas]))) .photoGrid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
 
 @media (max-width: 640px) {
-  .assetInfoGrid,
-  .quickFuelGrid {
+  :global(body:not(:has([data-website-canvas]))) .assetInfoGrid,
+  :global(body:not(:has([data-website-canvas]))) .quickFuelGrid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
 @media (max-width: 420px) {
-  .shell {
+  :global(body:not(:has([data-website-canvas]))) .shell {
     width: min(calc(100% - 0.75rem), 620px);
     padding-top: 0.45rem;
     gap: 0.78rem;
   }
 
-  .assetPreviewCard,
-  .pinCard,
-  .unavailableCard,
-  .assetOpenedCard,
-  .assetInfoCard,
-  .actionCard,
-  .usageGateCard {
+  :global(body:not(:has([data-website-canvas]))) .assetPreviewCard,
+  :global(body:not(:has([data-website-canvas]))) .pinCard,
+  :global(body:not(:has([data-website-canvas]))) .unavailableCard,
+  :global(body:not(:has([data-website-canvas]))) .assetOpenedCard,
+  :global(body:not(:has([data-website-canvas]))) .assetInfoCard,
+  :global(body:not(:has([data-website-canvas]))) .actionCard,
+  :global(body:not(:has([data-website-canvas]))) .usageGateCard {
     border-radius: 1.24rem;
   }
 
-  .actionGrid {
+  :global(body:not(:has([data-website-canvas]))) .actionGrid {
     gap: 0.78rem;
   }
 
-  .actionCard {
+  :global(body:not(:has([data-website-canvas]))) .actionCard {
     min-height: 12.05rem;
     padding: 0.95rem 0.72rem;
     gap: 0.68rem;
   }
 
-  .actionIconWrap {
+  :global(body:not(:has([data-website-canvas]))) .actionIconWrap {
     width: 4.72rem;
     height: 4.72rem;
     border-radius: 1.32rem;
   }
 
-  .actionIcon {
+  :global(body:not(:has([data-website-canvas]))) .actionIcon {
     width: 2.28rem;
     height: 2.28rem;
   }
 
-  .editorHeader {
+  :global(body:not(:has([data-website-canvas]))) .editorHeader {
     padding: 1.25rem 0.95rem 1.05rem;
   }
 
-  .editorBody {
+  :global(body:not(:has([data-website-canvas]))) .editorBody {
     padding: 1rem 0.95rem 1.15rem;
   }
 
-  .editorFooter {
+  :global(body:not(:has([data-website-canvas]))) .editorFooter {
     padding: 0.9rem 0.95rem 1.05rem;
   }
 }
 
 @media (max-width: 350px) {
-  .previewDetailGrid,
-  .assetInfoGrid,
-  .actionGrid,
-  .quickOptionGrid,
-  .quickFuelGrid {
+  :global(body:not(:has([data-website-canvas]))) .previewDetailGrid,
+  :global(body:not(:has([data-website-canvas]))) .assetInfoGrid,
+  :global(body:not(:has([data-website-canvas]))) .actionGrid,
+  :global(body:not(:has([data-website-canvas]))) .quickOptionGrid,
+  :global(body:not(:has([data-website-canvas]))) .quickFuelGrid {
     grid-template-columns: 1fr;
   }
 }
@@ -2998,16 +2998,16 @@
 }
 
 @media (max-width: 380px) {
-  .sharePhotoPreviewCard {
+  :global(body:not(:has([data-website-canvas]))) .sharePhotoPreviewCard {
     grid-template-columns: 4rem minmax(0, 1fr);
   }
 
-  .sharePhotoPreviewCard img {
+  :global(body:not(:has([data-website-canvas]))) .sharePhotoPreviewCard img {
     width: 4rem;
     height: 4rem;
   }
 
-  .sharePhotoPreviewCard button {
+  :global(body:not(:has([data-website-canvas]))) .sharePhotoPreviewCard button {
     grid-column: 1 / -1;
   }
 }
@@ -3540,18 +3540,18 @@
 }
 
 @media (max-width: 560px) {
-  .fieldManagerMobileSurface .fieldManagerShareFlow .shareSearchBar {
+  :global(body:not(:has([data-website-canvas]))) .fieldManagerMobileSurface .fieldManagerShareFlow .shareSearchBar {
     grid-template-columns: 1fr;
   }
 
-  .fieldManagerMobileSurface .fieldManagerEditorContent .editorFooter,
-  .fieldManagerMobileSurface .fieldManagerShareFlow .shareFooter {
+  :global(body:not(:has([data-website-canvas]))) .fieldManagerMobileSurface .fieldManagerEditorContent .editorFooter,
+  :global(body:not(:has([data-website-canvas]))) .fieldManagerMobileSurface .fieldManagerShareFlow .shareFooter {
     grid-template-columns: 1fr;
   }
 }
 
 @media (max-width: 390px) {
-  .fieldManagerPageBackButton {
+  :global(body:not(:has([data-website-canvas]))) .fieldManagerPageBackButton {
     padding-right: 14px;
     padding-left: 14px;
     font-size: 0.86rem;
@@ -3952,23 +3952,23 @@
 }
 
 @media (max-width: 390px) {
-  .fieldManagerMobileSurface .shell {
+  :global(body:not(:has([data-website-canvas]))) .fieldManagerMobileSurface .shell {
     width: min(calc(100% - 18px), 560px);
   }
 
-  .fieldManagerMobileSurface .actionCard {
+  :global(body:not(:has([data-website-canvas]))) .fieldManagerMobileSurface .actionCard {
     grid-template-columns: 54px minmax(0, 1fr);
     gap: 12px;
     padding-inline: 12px;
   }
 
-  .fieldManagerMobileSurface .actionIconWrap {
+  :global(body:not(:has([data-website-canvas]))) .fieldManagerMobileSurface .actionIconWrap {
     width: 54px;
     height: 54px;
   }
 
-  .fieldManagerMobileSurface .fieldManagerEditorOverlay,
-  .fieldManagerMobileSurface .fieldManagerShareOverlay {
+  :global(body:not(:has([data-website-canvas]))) .fieldManagerMobileSurface .fieldManagerEditorOverlay,
+  :global(body:not(:has([data-website-canvas]))) .fieldManagerMobileSurface .fieldManagerShareOverlay {
     padding-right: 9px;
     padding-left: 9px;
   }
@@ -4089,7 +4089,7 @@
 :global([data-app-shell='field']) .fieldManagerMobileSurface .actionCard strong { font-size: 1rem; font-weight: 650; line-height: 1.4; }
 :global([data-app-shell='field']) .fieldManagerMobileSurface .field :is(input, textarea, select) { font-size: 1rem; font-weight: 500; min-height: 48px; border-radius: 12px; }
 :global([data-app-shell='field']) .fieldManagerMobileSurface .field span { font-weight: 600; }
-@media (max-width: 360px) { :global([data-app-shell='field']) .shell { width: calc(100% - 24px); } }
+@media (max-width: 360px) { :global(body:not(:has([data-website-canvas]))) :global([data-app-shell='field']) .shell { width: calc(100% - 24px); } }
 
 :global([data-app-shell='field']) .fieldManagerMobileSurface .nativeActionCard { flex-direction: column; align-items: center; justify-content: center; text-align: center; }
 :global([data-app-shell='field']) .fieldManagerMobileSurface .nativeActionCard .actionTextBlock { text-align: center; }
@@ -4097,4 +4097,21 @@
 .gpsButtonError,
 .removePhotoButton {
   composes: appRedAction from global;
+}
+
+
+/* Public QR editors follow the same fixed desktop geometry as the menu. */
+:global([data-website-canvas]) .editorOverlay {
+  align-items: safe center;
+  padding: 1.25rem;
+  overflow: auto;
+}
+:global([data-website-canvas]) .editorCard {
+  width: min(760px, var(--website-dialog-reference-width, 100%));
+  min-height: auto;
+  max-height: min(820px, var(--website-visible-height, 900px) - 2.5rem);
+  border-radius: 1.7rem;
+}
+:global([data-website-canvas]) .mediaChoiceGrid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }

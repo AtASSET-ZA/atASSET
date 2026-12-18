@@ -869,3 +869,39 @@
 @media (prefers-reduced-motion: reduce) {
   .signupForm[data-errors] * { animation: none !important; }
 }
+
+/* A single, short cue follows the next available signup action. */
+.signupForm[data-guide="type"] [name="accountType"] + button,
+.signupForm[data-guide="industry"] [name="accountSubtype"] + button,
+.signupForm[data-guide="plan"] .planChoices,
+.signupForm[data-guide="submit"]:valid button[type="submit"],
+.signupForm[data-invite-signup]:valid button[type="submit"]:enabled {
+  position: relative;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .signupForm[data-guide="type"] [name="accountType"] + button[aria-expanded="false"]::after,
+  .signupForm[data-guide="industry"] [name="accountSubtype"] + button[aria-expanded="false"]::after,
+  .signupForm[data-guide="plan"]:not(:has(.customSelectOpen)) .planChoices::after,
+  .signupForm[data-guide="submit"]:valid:not(:has(.customSelectOpen)) button[type="submit"]::after,
+  .signupForm[data-invite-signup]:valid button[type="submit"]:enabled::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    animation: signupCue 1.15s ease-in-out 2;
+  }
+}
+.planChoices { border-radius: .85rem; }
+@keyframes signupCue {
+  0%, 100% { box-shadow: 0 0 0 0 rgb(12 128 81 / 0%); }
+  45% { box-shadow: 0 0 0 2px rgb(12 128 81 / 65%), 0 0 0 6px rgb(12 128 81 / 14%); }
+}
+.signupForm[data-invite-signup] input:user-invalid {
+  outline: 2px solid #ba3030;
+  outline-offset: 2px;
+  animation: missingField .65s ease-in-out 2;
+}
+@media (prefers-reduced-motion: reduce) {
+  .signupForm[data-invite-signup] input:user-invalid { animation: none; }
+}

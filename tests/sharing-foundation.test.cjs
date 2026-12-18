@@ -93,6 +93,7 @@ test('allowances and activation are admin-only and require same-origin explicit 
 test('only Business signup can request free sharing',async()=>{
  let context,authCalls=0,billingCalls=0;
  const route=load('app/api/auth/[...all]/route.ts',{
+    '../../../../lib/account-type-options': {},
  '../../../../lib/middleman-account':load('lib/middleman-account.ts',{}),
  '../../../../lib/retired-workspaces':load('lib/retired-workspaces.ts',{}),
  '../../../../lib/billing':{BillingError:class extends Error{},validateSignupBilling:async()=>{billingCalls++;return{};}},

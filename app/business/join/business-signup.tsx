@@ -32,8 +32,8 @@ export default function BusinessSignup({returnTo,initialEmail='',sender}:{sender
   }catch(error){setNotice(error instanceof Error?error.message:'Please try again.');}finally{setBusy(false);}
  }
  return <SignupFlow title={createdEmail?'Check your email':joiningTeam?'Join your team':'Create your Business account'} description={createdEmail?`Verify ${createdEmail} to open ${joiningTeam?'your team workspace':joiningParts?'your shared parts':'your shared assets'}.`:joiningTeam?'Join your team with your own free login. Use the email address your business owner invited.':joiningParts?'View shared parts and use the permissions the owner has allowed with a free account.':'Create a free Business account to respond to shared assets.'} returnTo={returnTo}>
-  {createdEmail?<div className={auth.signupFooter}><Link className={auth.primaryButton} href={destination}>Continue</Link><button className={auth.secondaryButton} disabled={busy} onClick={async()=>{setBusy(true);try{await verify(createdEmail);}catch(error){setNotice((error as Error).message);}finally{setBusy(false);}}}>Resend verification email</button></div>:<form className={`${auth.form} ${auth.signupForm}`} onSubmit={submit}>
-   <label className={auth.field}><span className={auth.label}>Your name</span><input className={auth.input} name="name" autoComplete="name" required maxLength={150}/></label>
+  {createdEmail?<div className={auth.signupFooter}><Link className={auth.primaryButton} href={destination}>Continue</Link><button className={auth.secondaryButton} disabled={busy} onClick={async()=>{setBusy(true);try{await verify(createdEmail);}catch(error){setNotice((error as Error).message);}finally{setBusy(false);}}}>Resend verification email</button></div>:<form data-invite-signup="" className={`${auth.form} ${auth.signupForm}`} onSubmit={submit}>
+   <label className={auth.field}><span className={auth.label}>Full name</span><input placeholder="Enter your full name" className={auth.input} name="name" autoComplete="name" required maxLength={150}/></label>
    <label className={auth.field}><span className={auth.label}>{joiningTeam?'Business you work for (optional)':'Business name'}</span><input className={auth.input} name="businessName" autoComplete="organization" required={!joiningTeam} maxLength={200}/></label>
    <label className={auth.field}><span className={auth.label}>Email address</span><input className={auth.input} name="email" type="email" autoComplete="username" required maxLength={254} defaultValue={initialEmail}/></label>
    <div className={auth.field}>
@@ -44,12 +44,12 @@ export default function BusinessSignup({returnTo,initialEmail='',sender}:{sender
     </div>
    </div>
    <fieldset className={auth.introducerChoices}>
-     <legend className={auth.label}>Who introduced you to atASSET?</legend>
+     <legend className={auth.label}>How did you hear about atASSET?</legend>
      {introducedByOptions(sender).map(option=><label key={option.value}><input type="radio" name="introducedByOption" value={option.value} checked={source===option.value} onChange={()=>setSource(option.value)}/>{option.label}</label>)}
    </fieldset>
-   {source==='other' && <label className={auth.field}><span className={auth.label}>Person or source</span><input className={auth.input} name="introducedByName" maxLength={120} required /></label>}
+   {source==='other' && <label className={auth.field}><span className={auth.label}>Who referred you?</span><input className={auth.input} name="introducedByName" maxLength={120} required /></label>}
    <label className={auth.checkboxRow}><input className={auth.checkbox} name="terms" type="checkbox" required/><span>I accept the <Link href="/terms-of-service" target="_blank">Terms</Link> and <Link href="/privacy-policy" target="_blank">Privacy Policy</Link>.</span></label>
-   <button type="submit" className={auth.primaryButton} disabled={busy}>{busy?'Creating account…':'Create free account'}</button>
+   <button type="submit" className={auth.primaryButton} disabled={busy}>{busy?'Creating account…':'Create my account'}</button>
    <p className={styles.muted}>Already registered? <Link href={`/auth${returnTo?'?returnTo='+encodeURIComponent(returnTo):''}#login`}>Sign in</Link>.</p>
   </form>}
   {notice&&<p role="status" className={styles.notice}>{notice}</p>}

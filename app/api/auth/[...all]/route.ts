@@ -1,3 +1,4 @@
+import { SIGNUP_ACCOUNT_SUBTYPE_OPTIONS } from "../../../../lib/account-type-options";
 import { isMiddlemanAccountSubtype } from "../../../../lib/middleman-account";
 import { isSupportedSignupAccountType } from "../../../../lib/retired-workspaces";
 import { BillingError, signupTerms, validateSignupBilling } from "../../../../lib/billing";
@@ -34,6 +35,13 @@ export async function POST(request: Request): Promise<Response> {
     const publicType = String(signupInput?.accountType ?? 'owner').trim().toLowerCase();
     const choice = signupInput?.signupPlan;
     if (choice != null && !['free','paid'].includes(choice)) return Response.json({message:'Choose a signup plan.'},{status:400});
+    if (choice != null) {
+      const type: unknown = signupInput?.accountType;
+      if ((type !== 'owner' && type !== 'business') ||
+          !SIGNUP_ACCOUNT_SUBTYPE_OPTIONS[type].some(option => option.value === signupInput.accountSubtype)) {
+        return Response.json({ message: 'Select your account type and industry.' }, { status: 400 });
+      }
+    }
     const ownerTrial = publicType === 'owner' && choice === 'free';
     const accountType = publicType === 'business' && choice === 'paid' ? 'dealer' : publicType;
     if (publicType === 'business' && (typeof signupInput.businessName !== 'string' || !signupInput.businessName.trim() || signupInput.businessName.length > 200 || signupInput.acceptedTerms !== true)) {

@@ -99,6 +99,7 @@ test('migration is repeatable, preserves records and disables only retired billi
 test('retired roles are rejected but former assistance emails can sign in and register core accounts', async () => {
   let authCalls = 0, billingCalls = 0;
   const route = load('app/api/auth/[...all]/route.ts', {
+    '../../../../lib/account-type-options': {},
     '../../../../lib/middleman-account':load('lib/middleman-account.ts',{}),
     '../../../../lib/retired-workspaces': retirement,
     '../../../../lib/billing': { BillingError: class extends Error {}, validateSignupBilling: async () => { billingCalls++; } },

@@ -73,6 +73,18 @@ function businessDefaults(subtype?: string | null): readonly CardKey[] {
     case 'machinery-dealer':
     case 'motor-dealer':
       return inventories.business;
+    case 'parts-supplier':
+      return ['shared','parts','register','registers','documents','marketplace','discovery','account'];
+    case 'equipment-rental':
+      return ['shared','register','registers','value','tracking','businessCosts','documents','discovery','account'];
+    case 'transport-logistics':
+      return ['shared','register','registers','tracking','businessCosts','documents','account'];
+    case 'valuation-inspection':
+      return ['shared','value','register','documents','registers','account'];
+    case 'fuel-supplier':
+      return ['shared','register','registers','businessCosts','documents','account'];
+    case 'gps-telematics':
+      return ['shared','register','registers','tracking','documents','account'];
     case 'maintenance-services':
       return ['shared','value','register','registers','tracking','parts','businessCosts','documents','account'];
     case 'auctioneer':

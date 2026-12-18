@@ -11,6 +11,11 @@ export type SignupAccountSubtype =
   | "contractor"
   | "construction-company"
   | "asset-owner"
+  | "fleet-transport"
+  | "mining-quarrying"
+  | "manufacturing-industrial"
+  | "equipment-hire-owner"
+  | "other-owner"
   | "bank"
   | "finance-house"
   | "accountant"
@@ -37,9 +42,9 @@ export const SIGNUP_ACCOUNT_TYPE_OPTIONS: Array<SelectOption<SignupAccountType>>
 
 // Sales businesses can sign up without changing the service-only access checks.
 const salesOptions = [
-  { value: "machinery-dealer", label: "Machinery Dealer / Supplier" },
-  { value: "motor-dealer", label: "Motor Dealer / Supplier" },
-  { value: "auctioneer", label: "Auctioneer / Broker" },
+  { value: "machinery-dealer", label: "Machinery Dealer & Supplier" },
+  { value: "motor-dealer", label: "Vehicle Dealer & Supplier" },
+  { value: "auctioneer", label: "Auctioneer & Asset Broker" },
 ] as const;
 
 export const SIGNUP_ACCOUNT_SUBTYPE_OPTIONS: Record<
@@ -52,10 +57,15 @@ export const SIGNUP_ACCOUNT_SUBTYPE_OPTIONS: Record<
     ...BUSINESS_SERVICE_OPTIONS.filter(option => option.value === "contributor"),
   ],
   owner: [
-    { value: "farmer", label: "Farmer / farm owner" },
-    { value: "contractor", label: "Contractor / operator" },
-    { value: "construction-company", label: "Construction company" },
-    { value: "asset-owner", label: "Private / fleet asset owner" },
+    { value: "farmer", label: "Farmer & Agricultural Producer" },
+    { value: "contractor", label: "Contractor & Equipment Operator" },
+    { value: "construction-company", label: "Construction & Civil Engineering" },
+    { value: "asset-owner", label: "Private Asset Owner" },
+    { value: "fleet-transport", label: "Fleet Owner & Transport Operator" },
+    { value: "mining-quarrying", label: "Mining & Quarrying" },
+    { value: "manufacturing-industrial", label: "Manufacturing & Industrial" },
+    { value: "equipment-hire-owner", label: "Equipment Hire & Rental" },
+    { value: "other-owner", label: "Other Asset Owner" },
   ],
   middleman: [
     { value: "equipment-middleman", label: "Equipment middleman" },

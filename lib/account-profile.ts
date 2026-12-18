@@ -257,12 +257,12 @@ function normalizeAccountSubtype(accountType: string, value: unknown): string {
     .toLowerCase()
     .replace(/[\s_]+/g, "-");
   const allowedByType: Record<string, Set<string>> = {
-    business: new Set(["machinery-dealer", "motor-dealer", "auctioneer", "contributor", "finance-services", "insurance-services", "licensing-services", "accounting-services", "maintenance-services"]),
+    business: new Set(["machinery-dealer", "motor-dealer", "auctioneer", "contributor", "finance-services", "insurance-services", "licensing-services", "accounting-services", "maintenance-services", "parts-supplier", "equipment-rental", "transport-logistics", "valuation-inspection", "fuel-supplier", "gps-telematics"]),
     owner: new Set([
       "farmer",
       "contractor",
       "construction-company",
-      "asset-owner",
+      "asset-owner", "fleet-transport", "mining-quarrying", "manufacturing-industrial", "equipment-hire-owner", "other-owner",
     ]),
     finance: new Set(["bank", "finance-house", "accountant"]),
     insurance: new Set([
@@ -272,7 +272,7 @@ function normalizeAccountSubtype(accountType: string, value: unknown): string {
       "insurance-broker",
     ]),
     dealer: new Set([
-      "contributor", "finance-services", "insurance-services", "licensing-services", "accounting-services", "maintenance-services",
+      "contributor", "finance-services", "insurance-services", "licensing-services", "accounting-services", "maintenance-services", "parts-supplier", "equipment-rental", "transport-logistics", "valuation-inspection", "fuel-supplier", "gps-telematics",
       "machinery-dealer",
       "motor-dealer",
       "auctioneer",
@@ -522,9 +522,18 @@ async function ensureAccountRoleSchema(
           and table_name = 'account_profiles'
           and column_name in ('account_type', 'account_subtype')
       ) then
-        return;
-      end if;
-
+        -- Extend the current constraint without rewriting existing profiles.
+        if exists (
+          select 1 from pg_constraint
+          where conrelid = 'public.account_profiles'::regclass
+            and conname = 'account_profiles_account_role_check'
+            and pg_get_constraintdef(oid) like '%other-owner%'
+            and pg_get_constraintdef(oid) like '%gps-telematics%'
+        ) then
+          return;
+        end if;
+        alter table public.account_profiles drop constraint account_profiles_account_role_check;
+      else
       for role_constraint in
         select conname
         from pg_constraint
@@ -583,13 +592,13 @@ async function ensureAccountRoleSchema(
       set account_subtype = case account_type
         when 'business' then case
           when account_subtype in ('machinery-dealer','motor-dealer','auctioneer') then account_subtype
-          when lower(regexp_replace(trim(coalesce(account_subtype, '')), '[ _]+', '-', 'g')) in ('contributor', 'finance-services', 'insurance-services', 'licensing-services', 'accounting-services', 'maintenance-services')
+          when lower(regexp_replace(trim(coalesce(account_subtype, '')), '[ _]+', '-', 'g')) in ('contributor', 'finance-services', 'insurance-services', 'licensing-services', 'accounting-services', 'maintenance-services', 'parts-supplier', 'equipment-rental', 'transport-logistics', 'valuation-inspection', 'fuel-supplier', 'gps-telematics')
             then lower(regexp_replace(trim(account_subtype), '[ _]+', '-', 'g'))
           else 'contributor'
         end
         when 'owner' then case
           when lower(regexp_replace(trim(coalesce(account_subtype, '')), '[ _]+', '-', 'g')) in
-            ('farmer', 'contractor', 'construction-company', 'asset-owner')
+            ('farmer', 'contractor', 'construction-company', 'asset-owner', 'fleet-transport', 'mining-quarrying', 'manufacturing-industrial', 'equipment-hire-owner', 'other-owner')
             then lower(regexp_replace(trim(account_subtype), '[ _]+', '-', 'g'))
           else 'farmer'
         end
@@ -602,7 +611,7 @@ async function ensureAccountRoleSchema(
         when 'insurance' then 'short-term-insurer'
         when 'dealer' then case
           when lower(regexp_replace(trim(coalesce(account_subtype, '')), '[ _]+', '-', 'g')) in
-            ('machinery-dealer', 'motor-dealer', 'contributor', 'finance-services', 'insurance-services', 'licensing-services', 'accounting-services', 'maintenance-services')
+            ('machinery-dealer', 'motor-dealer', 'contributor', 'finance-services', 'insurance-services', 'licensing-services', 'accounting-services', 'maintenance-services', 'parts-supplier', 'equipment-rental', 'transport-logistics', 'valuation-inspection', 'fuel-supplier', 'gps-telematics')
             then lower(regexp_replace(trim(account_subtype), '[ _]+', '-', 'g'))
           when lower(regexp_replace(trim(coalesce(account_subtype, '')), '[ _]+', '-', 'g')) in
             ('auction-house', 'auctioneer')
@@ -625,18 +634,19 @@ async function ensureAccountRoleSchema(
         alter column account_type set not null,
         alter column account_subtype set default 'farmer',
         alter column account_subtype set not null;
+      end if;
 
       alter table public.account_profiles
         add constraint account_profiles_account_role_check
         check (
-          (account_type = 'business' and account_subtype in ('contributor', 'finance-services', 'insurance-services', 'licensing-services', 'accounting-services', 'maintenance-services', 'machinery-dealer', 'motor-dealer', 'auctioneer'))
+          (account_type = 'business' and account_subtype in ('contributor', 'finance-services', 'insurance-services', 'licensing-services', 'accounting-services', 'maintenance-services', 'parts-supplier', 'equipment-rental', 'transport-logistics', 'valuation-inspection', 'fuel-supplier', 'gps-telematics', 'machinery-dealer', 'motor-dealer', 'auctioneer'))
           or (account_type = 'owner' and account_subtype in
-            ('farmer', 'contractor', 'construction-company', 'asset-owner'))
+            ('farmer', 'contractor', 'construction-company', 'asset-owner', 'fleet-transport', 'mining-quarrying', 'manufacturing-industrial', 'equipment-hire-owner', 'other-owner'))
           or (account_type = 'finance' and account_subtype in
             ('bank', 'finance-house', 'accountant'))
           or (account_type = 'insurance' and account_subtype = 'short-term-insurer')
           or (account_type = 'dealer' and account_subtype in
-            ('machinery-dealer', 'motor-dealer', 'auctioneer', 'equipment-middleman', 'contributor', 'finance-services', 'insurance-services', 'licensing-services', 'accounting-services', 'maintenance-services'))
+            ('machinery-dealer', 'motor-dealer', 'auctioneer', 'equipment-middleman', 'contributor', 'finance-services', 'insurance-services', 'licensing-services', 'accounting-services', 'maintenance-services', 'parts-supplier', 'equipment-rental', 'transport-logistics', 'valuation-inspection', 'fuel-supplier', 'gps-telematics'))
           or (account_type = 'licensing' and account_subtype in
             ('licence-renewal-expert', 'fleet-licensing-service'))
         ) not valid;

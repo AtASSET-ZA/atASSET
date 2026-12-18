@@ -2,7 +2,7 @@ export type SignupIntroducedByOption = '' | 'sender' | 'direct' | 'other';
 
 export function introducedByOptions(sender?: string | null): Array<{value: SignupIntroducedByOption; label: string}> {
   return [
-    sender ? {value: 'sender', label: sender} : {value: 'direct', label: 'No one / direct signup'},
+    sender ? {value: 'sender', label: sender} : {value: 'direct', label: 'I found atASSET myself'},
     {value: 'other', label: 'Other person or source'},
   ];
 }

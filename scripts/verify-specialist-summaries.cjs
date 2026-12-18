@@ -116,14 +116,20 @@ async function verify(page){
   assert.doesNotMatch(await page.$eval(dialog,el=>el.innerText),/review|renewal|attention/i);
   await click(page,'Insured');
   await page.waitForSelector('input[aria-label="Search assets"]');
+  await page.type('header input[aria-label="Search assets"]','Tract');
+  await page.waitForSelector('button[title="Tractor"]');
   await click(page,'Tractor',1);
   await page.waitForSelector('#asset-second button[aria-expanded="true"]');
   assert.equal(await page.$('#asset-first button[aria-expanded="true"]'),null);
   assert.equal(await page.$(dialog),null,'View-only jumps open the card without an editor');
   await click(page,'Back to summary');
   await page.waitForSelector('input[aria-label="Search assets"]');
+  assert.equal(await page.$eval('header input[aria-label="Search assets"]',input=>input.value),'Tract');
   assert.equal(await page.$$('button[title="Tractor"]').then(rows=>rows.length),2);
   assert.ok(await page.$('[aria-label="Remove filter: 2022"]'));
+  await page.click('[role="dialog"] [data-modal-close]');
+  await page.waitForSelector('[role="dialog"] tbody tr');
+  assert.equal(await page.$('input[aria-label="Search assets"]'),null);
   await close(page);
 
   await page.type(search,'second');

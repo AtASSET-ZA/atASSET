@@ -1,6 +1,6 @@
 'use client';
 
-import {useEffect,useRef,useState,useImperativeHandle,type Ref} from 'react';
+import {createContext,useContext,useEffect,useRef,useState,useImperativeHandle,type Ref} from 'react';
 import type {StatusGroup,StatusTotal} from '../lib/status-summary';
 import type {ReportRow} from '../lib/register-audience-report';
 import styles from './StatusSummary.module.css';
@@ -30,18 +30,44 @@ function Figure({total,compact,finance}:{total:StatusTotal;compact:boolean;finan
   </div>;
 }
 
+export function useSummaryNavigation(initial?:SummaryView) {
+  const [section,setSection]=useState(initial?.section ?? '');
+  const [filter,setFilter]=useState(initial?.filter ?? '');
+  const [offset,setOffset]=useState(initial?.firstRow ?? 0);
+  const search=useRef<HTMLInputElement>(null);
+  function open(label:string) {
+    setSection(label);setFilter('');setOffset(0);
+  }
+  return {section,open,filter,setFilter,offset,setOffset,search};
+}
+export const SummaryNavigation=createContext<ReturnType<typeof useSummaryNavigation>|null>(null);
+
+export function SummarySearch() {
+  const {filter,setFilter,setOffset,search}=useContext(SummaryNavigation)!;
+  return <label className={styles.search}>
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <circle cx="10" cy="10" r="7"/><path d="M15 15l6 6"/>
+    </svg>
+    <input ref={search} type="search" placeholder="Search assets" aria-label="Search assets" value={filter}
+      onChange={event=>{setFilter(event.target.value);setOffset(0);}}/>
+  </label>;
+}
+
+function assetTitle(row:ReportRow) {
+  const title=String(row.Asset);
+  return title.replace(/^Year Unknown\s+/i,'') || title;
+}
+
 export default function PartnerSummary({groups,totals,targets,busy,initialView,onJump,showAllRef,variant}:{
   showAllRef?:Ref<()=>void>;variant?:string;
   groups:StatusGroup[];totals:StatusTotal[];targets?:Map<ReportRow,SummaryDestination>;
   busy?:boolean;initialView?:SummaryView;onJump?:(destination:SummaryDestination,view:SummaryView)=>void;
 }) {
-  const [section,setSection]=useState(initialView?.section ?? '');
-  const [filter,setFilter]=useState(initialView?.filter ?? '');
-  const [offset,setOffset]=useState(initialView?.firstRow ?? 0);
+  const standalone=useSummaryNavigation(initialView);
+  const {section,open,filter,offset,setOffset,search}=useContext(SummaryNavigation) ?? standalone;
   const selected=groups.find(group=>group.label===section);
-  const matches=selected?.rows.filter(row=>String(row.Asset).toLowerCase().includes(filter.trim().toLowerCase())) ?? [];
+  const matches=selected?.rows.filter(row=>assetTitle(row).toLowerCase().includes(filter.trim().toLowerCase())) ?? [];
   const start=Math.min(offset,Math.max(0,Math.floor((matches.length-1)/pageSize)*pageSize));
-  const search=useRef<HTMLInputElement>(null);
   const returning=useRef<HTMLButtonElement>(null);
   const last=useRef(section);
   useEffect(()=>{
@@ -49,9 +75,6 @@ export default function PartnerSummary({groups,totals,targets,busy,initialView,o
     else if(last.current) returning.current?.focus();
     last.current=section;
   },[section]);
-  function open(label:string) {
-    setSection(label);setFilter('');setOffset(0);
-  }
   useImperativeHandle(showAllRef,()=>()=>open('All assets'),[]);
   const expiries=groups.filter(group=>group.section==='Upcoming expiries');
   const upcoming=expiries.reduce((sum,group)=>sum+group.rows.length,0);
@@ -65,16 +88,18 @@ export default function PartnerSummary({groups,totals,targets,busy,initialView,o
   }
   return <div className={styles.summary}>
     {selected ? <>
-      <div className={styles.toolbar}>
-        <button type="button" disabled={busy} onClick={()=>setSection('')}>‹ Back</button>
-        <strong>{selected.label} · {selected.rows.length}</strong>
-        <input ref={search} type="search" placeholder="Search assets" aria-label="Search assets" value={filter}
-          onChange={event=>{setFilter(event.target.value);setOffset(0);}}/>
-      </div>
       <div className={styles.list}>
+        <div className={styles.listHeader}>
+          <strong>{selected.label}</strong>
+          <span aria-live="polite">{matches.length ? (start+1)+'–'+Math.min(matches.length,start+pageSize)+' of '+matches.length : '0 assets'}</span>
+          {matches.length>pageSize && <>
+            <button type="button" aria-label="Previous page" disabled={!start} onClick={()=>setOffset(start-pageSize)}>‹</button>
+            <button type="button" aria-label="Next page" disabled={start+pageSize>=matches.length} onClick={()=>setOffset(start+pageSize)}>›</button>
+          </>}
+        </div>
         {matches.slice(start,start+pageSize).map((row,index)=>{
           const target=targets?.get(row);
-          const title=String(row.Asset);
+          const title=assetTitle(row);
           return <button key={target?.assetId ?? index} type="button" title={title}
             ref={target && initialView?.focusId===target.assetId ? returning : undefined}
             disabled={!target || !onJump || busy} onClick={()=>target && onJump?.({
@@ -85,11 +110,6 @@ export default function PartnerSummary({groups,totals,targets,busy,initialView,o
         })}
         {!matches.length && <p role="status">No matching assets.</p>}
       </div>
-      {matches.length>pageSize && <div className={styles.toolbar}>
-        <button type="button" disabled={!start} onClick={()=>setOffset(start-pageSize)}>Previous</button>
-        <span aria-live="polite">{start+1}–{Math.min(matches.length,start+pageSize)} of {matches.length}</span>
-        <button type="button" disabled={start+pageSize>=matches.length} onClick={()=>setOffset(start+pageSize)}>Next</button>
-      </div>}
     </> : <div className={styles.panels} data-variant={variant}>
       {sections.map(heading=><div className={styles.scroller} key={heading}>
         <table><thead><tr><th scope="col">{heading}</th><th scope="col">Assets</th></tr></thead>

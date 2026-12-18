@@ -36,7 +36,7 @@
   line-height: 1.4;
   font-weight: 600;
 }
-.options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1em; }
+.options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13em), 1fr)); gap: 1em; }
 .option, .actions button, .reveal { cursor: pointer; font: inherit; font-weight: 800; color: inherit; }
 .option {
   display: flex;
@@ -109,17 +109,14 @@
 .actions button:enabled:hover { filter: brightness(.94); }
 .panel button:disabled { opacity: .65; cursor: wait; }
 .panel button:focus-visible { outline: 3px solid var(--app-accent, #28815f); outline-offset: 2px; }
-/* Keep the scan controls legible on the scaled website canvas. */
+/* Use one layout across phone rotations and preserve it when zooming. */
 @media (pointer: coarse) {
-  :global([data-website-canvas]) .overlay .panel { font-size: 1.55rem; }
-}
-@media (pointer: coarse) and (orientation: portrait) {
-  :global([data-website-canvas]) .overlay .panel { font-size: 2.6rem; width: 94%; padding: 1em; }
-  :global([data-website-canvas]) .header button { zoom: 2.6; }
-  :global([data-website-canvas]) .actions button { flex: 1; min-width: 0; }
-}
-@media (max-width: 540px) {
-  :global(:where(html:not(:has([data-website-canvas])))) .panel { padding: 1em; }
-  :global(:where(html:not(:has([data-website-canvas])))) .options { grid-template-columns: 1fr; }
-  :global(:where(html:not(:has([data-website-canvas])))) .actions button { min-width: 0; flex: 1; }
+  :global([data-website-canvas]) .overlay .panel {
+    width: min(94%, 38em);
+    font-size: 2.2rem;
+    padding: 1em;
+    gap: 1em;
+  }
+  :global([data-website-canvas]) .header button { zoom: 2; }
+  .actions button { flex: 1; min-width: 0; padding-inline: .55em; }
 }

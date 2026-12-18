@@ -18,7 +18,7 @@ import {
 import { closeWebsiteSession } from '../lib/close-website-session';
 import { isMiddlemanAccountSubtype } from '../lib/middleman-account';
 import { useWorkspaceVisibility } from '../lib/use-workspace-visibility';
-import { freeBusinessManageItems, isCurrentManagePage, workspaceCards, workspaceHeader, workspaceRole, receivedAssetsHref } from '../lib/workspace-navigation';
+import { visibleWorkspaceCards, isCurrentManagePage, workspaceCards, workspaceHeader, workspaceRole, receivedAssetsHref } from '../lib/workspace-navigation';
 import { isViewportScrollbarInteraction } from '../lib/viewport-scrollbar';
 import { attachHeaderNavDrag, getHeaderNavScrollTolerance, snapHeaderNav } from '../lib/header-nav-drag';
 import DealerCostDecisionModal from './DealerCostDecisionModal';
@@ -73,6 +73,7 @@ type NavItem = {
 };
 
 type AccountMenuItem = {
+  locked?: boolean;
   href: string;
   label: string;
   mobileOnly?: boolean;
@@ -1033,8 +1034,9 @@ export default function AppHeader({
   const hasFreeSharingMenu = !isOwnerAccount && session?.sharingPlan === 'free';
   const navAccountType = isLoadingSession ? null : (hasFreeSharingMenu ? 'business' : session?.accountType ?? 'public');
   const role = desktopContext || isLoadingSession ? null : workspaceRole(session?.accountType, session?.accountSubtype, session?.sharingPlan);
-  const freeBusinessMenu = role === 'business' && hasFreeSharingMenu;
-  const { hidden: hiddenWorkspacePages } = useWorkspaceVisibility(freeBusinessMenu || role === 'owner' ? session?.id : undefined, role);
+  const menuCards = role ? workspaceCards(role, session?.sharingPlan === 'free',
+    receivedAssetsHref(session?.accountType, session?.sharingPlan), session?.accountSubtype) : [];
+  const { hidden: hiddenWorkspacePages } = useWorkspaceVisibility(session?.id, role, menuCards, session?.accountSubtype);
   const disposedRegister = active === 'disposed-assets' || active === 'disposed-documents';
   const registerId = disposedRegister && searchParams?.get('registerId');
   const disposedQuery = registerId ? '?registerId=' + encodeURIComponent(registerId) : '';
@@ -2506,10 +2508,8 @@ export default function AppHeader({
                       <div id="header-account-menu" className={styles.accountPopover} role="menu" aria-label="Workspace pages">
                         {(
                           <>
-                            {sortAccountMenuItems<AccountMenuItem>(disposedRegister ? disposedMenuItems : freeBusinessMenu
-                                  ? freeBusinessManageItems(receivedAssetsHref(session?.accountType, session?.sharingPlan), hiddenWorkspacePages, session?.accountSubtype)
-                                  : role === 'owner' && hiddenWorkspacePages.length > 0
-                                  ? workspaceCards('owner', false, '').filter(card => !hiddenWorkspacePages.includes(card.key))
+                            {sortAccountMenuItems<AccountMenuItem>(disposedRegister ? disposedMenuItems : role
+                                  ? visibleWorkspaceCards(menuCards, hiddenWorkspacePages)
                                   : isMiddlemanAccount
                                   ? MIDDLEMAN_ACCOUNT_MENU_ITEMS
                                   : hasFreeSharingMenu || session?.accountType === 'business' ? [
@@ -2522,8 +2522,8 @@ export default function AppHeader({
                                     ]
                                   : ACCOUNT_MENU_ITEMS.filter((item) => isAccountMenuItemVisible(item, session?.accountType))
                             ).filter(item=>desktopAllows(item.href)).map((item) => {
-                              const href = desktopHref(item.href);
-                              const isActive = isCurrentManagePage(href, pathname, searchParams);
+                              const href = desktopHref(item.locked ? '/account' : item.href);
+                              const isActive = !item.locked && isCurrentManagePage(href, pathname, searchParams);
                               const menuLinkClassName = [
                                 styles.menuLink,
                                 isActive ? styles.menuLinkActive : '',

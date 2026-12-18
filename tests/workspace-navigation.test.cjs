@@ -39,7 +39,7 @@ test('each personal workspace has four ordered header links and role-specific ca
   ]) {
     assert.deepEqual(nav.workspaceHeader(role,'/business').map(item=>item.label), ['Home',second,third,'Value Asset']);
     const cards = nav.workspaceCards(role,false,'/leads');
-    if (role !== 'business') assert.equal(cards.at(-1).key,'account');
+    assert.equal(cards.find(card=>card.key==='account').label, 'My Account');
     assert.equal(cards.find(card=>card.key==='marketplace').href,'/marketplace/browse');
     assert.ok(cards.some(card => card.href === '/asset-discovery' && !card.locked));
     assert.equal(new Set(cards.map(card=>card.href)).size,cards.length);
@@ -65,7 +65,7 @@ test('Owner profiles always use the Owner workspace and have no received-assets 
 test('both Business tiers keep the same inventory with their own inbox and personal tools', () => {
   const free = nav.workspaceCards('business',true,nav.receivedAssetsHref('business','free'));
   const paid = nav.workspaceCards('business',false,nav.receivedAssetsHref('dealer','desktop'));
-  assert.deepEqual(paid.map(card=>card.key), ['shared','value','marketplace','discovery','register','registers','parts','tracking','businessCosts','documents','showroom','template','advert']);
+  assert.equal(paid.length,14);
   assert.deepEqual(free.map(card=>card.key),paid.map(card=>card.key));
   assert.equal(free.find(card=>card.key==='shared').href,'/business');
   assert.equal(paid.find(card=>card.key==='shared').href,'/leads');
@@ -79,37 +79,69 @@ test('both Business tiers keep the same inventory with their own inbox and perso
   }
 });
 
-test('Free Business Manage follows the current workspace selection', () => {
-  for (const inbox of ['/business', '/shared-enquiries']) {
-    const cards = nav.workspaceCards('business', true, inbox);
-    const links = hidden => nav.freeBusinessManageItems(inbox, hidden).map(item => item.href);
-    assert.deepEqual(links([]), ['/account', '/', ...cards.map(card => card.href)]);
-    assert.deepEqual(links(['retired-card']), links([]));
-    assert.deepEqual(links(cards.filter(card => card.key !== 'shared').map(card => card.key)), [inbox]);
-    assert.deepEqual(links(cards.map(card => card.key)), []);
+const base = ['shared','value','register','registers','documents','account'];
+const dealer = ['shared','value','register','registers','tracking','parts','businessCosts','documents','marketplace','discovery','showroom','advert','template','account'];
+const expected = {
+  'insurance-services': base, 'finance-services': base, contributor: base,
+  'licensing-services': ['shared','register','documents','registers','value','account'],
+  'accounting-services': ['shared','value','register','registers','businessCosts','documents','account'],
+  'maintenance-services': ['shared','value','register','registers','tracking','parts','businessCosts','documents','account'],
+  'machinery-dealer': dealer, 'motor-dealer': dealer,
+  auctioneer: ['shared','value','register','registers','marketplace','discovery','showroom','template','advert','documents','account'],
+};
+
+test('each public business choice has defaults and keeps its existing inbox and optional cards', () => {
+  const services = load('lib/business-service-options.ts');
+  const options = load('lib/account-type-options.ts', {
+    './middleman-account':load('lib/middleman-account.ts'),
+    './business-service-options':services,
+    './retired-workspaces':load('lib/retired-workspaces.ts'),
+  }).SIGNUP_ACCOUNT_SUBTYPE_OPTIONS.business;
+  assert.deepEqual(options.map(o=>o.value).sort(), Object.keys(expected).sort());
+  for (const [subtype, keys] of Object.entries(expected)) {
+    for (const [type, plan, inbox] of [['business','free','/business'],['dealer','free','/shared-enquiries'],['dealer','desktop','/leads']]) {
+      const cards = nav.workspaceCards(nav.workspaceRole(type,subtype,plan), plan==='free', nav.receivedAssetsHref(type,plan),subtype);
+      const hidden = cards.filter(c=>c.hiddenByDefault).map(c=>c.key);
+      assert.deepEqual(nav.visibleWorkspaceCards(cards,hidden).map(c=>c.key), keys, subtype);
+      assert.equal(cards[0].href,inbox);
+      assert.deepEqual(cards.map(c=>c.key).sort(),[...dealer].sort());
+      assert.deepEqual(nav.visibleWorkspaceCards(cards,[]),cards);
+      assert.deepEqual(nav.visibleWorkspaceCards(cards,dealer),[]);
+    }
+  }
+  for (const key of ['motor-dealer','machinery-dealer','auctioneer']) assert.equal(services.isBusinessService(key), false);
+});
+
+test('middleman remains separate even on free plans', () => {
+  for (const plan of ['free','desktop']) {
+    const role = nav.workspaceRole('dealer','equipment-middleman',plan);
+    assert.equal(role,'middleman');
+    const cards = nav.workspaceCards(role,plan==='free','/leads');
+    assert.deepEqual(cards.map(c=>c.key),['marketplace','discovery','showroom','value','template','advert','account']);
+    assert.ok(cards.every(c=>!c.hiddenByDefault));
   }
 });
 
-test('licensing businesses have four workspace cards on both plans', () => {
-  const subtype = 'licensing-services';
-  for (const [type, plan, inbox] of [
-    ['business', 'free', '/business'],
-    ['dealer', 'free', '/shared-enquiries'],
-    ['dealer', 'desktop', '/leads'],
-  ]) {
-    const role = nav.workspaceRole(type, subtype, plan);
-    const cards = nav.workspaceCards(role, plan === 'free', nav.receivedAssetsHref(type, plan), subtype);
-    assert.deepEqual(cards.map(card => [card.label, card.href, card.locked]), [
-      ['Shared Assets', inbox, false],
-      ['Value Assets', '/valuation', false],
-      ['Asset Register', '/asset-register', false],
-      ['Marketplace', '/marketplace/browse', false],
-    ]);
-    if (plan === 'free') {
-      const menu = nav.freeBusinessManageItems(inbox, ['discovery', 'register'], subtype);
-      assert.deepEqual(menu.map(item => item.href), [inbox, '/valuation', '/marketplace/browse']);
-    }
-  }
-  assert.deepEqual(nav.workspaceCards('business', false, '/leads', 'insurance-services'),
-    nav.workspaceCards('business', false, '/leads'));
+test('saved selections override defaults, including show all, until restored', () => {
+  const storage = new Map();
+  const original = global.window;
+  global.window = {localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},dispatchEvent(){}};
+  try {
+    const {useWorkspaceVisibility} = load('lib/use-workspace-visibility.ts', {
+      react:{useSyncExternalStore:(_,read)=>read()},
+    });
+    const state = (subtype='insurance-services') => useWorkspaceVisibility('u','business',nav.workspaceCards('business',true,'/business',subtype),subtype);
+    const key = 'aim4price.workspace.hidden.u.business';
+    assert.ok(state().hidden.includes('parts'));
+    storage.set(key,JSON.stringify(['documents']));
+    assert.deepEqual(state().hidden,['documents']);
+    assert.ok(state('licensing-services').hidden.includes('parts'));
+    assert.ok(!state('licensing-services').hidden.includes('marketplace'));
+    state().save([]);
+    assert.deepEqual(state().hidden,[]);
+    state().restore();
+    assert.ok(state().hidden.includes('parts'));
+    assert.ok(state('licensing-services').hidden.includes('marketplace'));
+    assert.equal(storage.has(key),false);
+  } finally {global.window=original;}
 });

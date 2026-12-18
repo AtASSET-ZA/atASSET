@@ -30,7 +30,7 @@ export default async function WorkspacePage() {
     <AppHeader active="workspace"/>
     <main data-workspace-page>
       <div className={styles.shell}>
-        <WorkspaceGrid key={session.user.id + role} cards={cards} screenshots={screenshots} role={role} userId={session.user.id} freeBusiness={freeBusiness}/>
+        <WorkspaceGrid key={session.user.id + role} cards={cards} screenshots={screenshots} role={role} subtype={profile.accountSubtype} userId={session.user.id} freeBusiness={freeBusiness}/>
       </div>
     </main>
   </>;

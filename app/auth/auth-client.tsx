@@ -987,14 +987,16 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
     }
   };
 
+  const exitHref = tankScan ? tankScan + '?resume=1' : '/';
+
   if (businessSignup && mode === 'signup') return <BusinessSignup sender={sender} returnTo={sharedEnquiryReturnTo(returnTo)||sharedEnquiryReturnTo(getSafeReturnTo())} initialEmail={initialEmail}/>;
 
   return (
     <main className={styles.page} data-public-photo="auth">
       <div className={styles.shell} ref={signupFlowRef}>
         <div className={styles.topBar}>
-          <Link href="/" className={styles.homeLink}>
-            Back to home
+          <Link href={exitHref} className={styles.homeLink}>
+            {tankScan ? "Back to tank access" : "Back to home"}
           </Link>
         </div>
 
@@ -1496,7 +1498,7 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
                         : "Create my account"}
                   </button>
                   {signupStep === 1 ? (
-                    <Link href="/" className={styles.secondaryButton}>
+                    <Link href={exitHref} className={styles.secondaryButton}>
                       Cancel
                     </Link>
                   ) : (

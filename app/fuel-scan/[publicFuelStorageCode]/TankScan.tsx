@@ -110,8 +110,8 @@ export default function TankScan({ code, tankId, name, account, pinEnabled, star
   }
 
   return (
-    <TankScanPanel tank={name} title={mode === 'pin' ? 'Enter fuel PIN' : 'Tank access'}
-      onClose={() => window.location.assign('/')}>
+    <TankScanPanel tankAccess tank={name} title={mode === 'pin' ? 'Enter fuel PIN' : 'Tank access'}
+      onClose={busy ? undefined : mode === 'pin' ? changeAccess : () => window.location.assign('/')}>
       {mode === 'pin' ? (
         <form className={panel.form} onSubmit={authenticate} noValidate>
           <div className={panel.pin}>
@@ -132,8 +132,8 @@ export default function TankScan({ code, tankId, name, account, pinEnabled, star
           </div>
           {error && <p id="tank-access-error" role="alert" className={panel.error}>{error}</p>}
           <div className={panel.actions}>
-            <button type="button" disabled={busy} onClick={changeAccess}>Back</button>
-            <button type="submit" disabled={busy} className={panel.primary}>{busy ? 'Checking…' : 'Continue'}</button>
+            <button data-local-step-style="" type="button" disabled={busy} onClick={changeAccess}>Back</button>
+            <button data-local-step-style="" type="submit" disabled={busy} className={panel.primary}>{busy ? 'Checking…' : 'Continue'}</button>
           </div>
         </form>
       ) : (

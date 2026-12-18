@@ -1,14 +1,15 @@
 import type { ReactNode } from 'react';
 import styles from './TankScanPanel.module.css';
 
-export default function TankScanPanel({ tank, title, children, onClose }: {
+export default function TankScanPanel({ tank, title, children, tankAccess, onClose }: {
   tank: string;
   title: string;
+  tankAccess?: boolean;
   children?: ReactNode;
   onClose?: () => void;
 }) {
   return (
-    <div className={styles.overlay} data-website-overlay data-compact-phone-actions role="dialog"
+    <div className={styles.overlay} data-tank-access={tankAccess} data-website-overlay data-compact-phone-actions role="dialog"
       aria-modal="true" aria-labelledby="tank-scan-title" aria-describedby="tank-scan-name">
       <section className={styles.panel}>
         <header className={styles.header} data-modal-close-row={onClose ? true : undefined}>

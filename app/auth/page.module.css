@@ -7,6 +7,8 @@
     linear-gradient(180deg, #fbfcfb 0%, #f4f7f5 100%);
 }
 
+:global(html[data-background='dark']) .page { background: transparent; }
+
 .shell {
   width: min(100% - 2rem, 40rem);
   margin: 0 auto;
@@ -759,7 +761,7 @@
 .planChoices label:has(:disabled) { color:#62776c; cursor:default; background:#f7faf8; }
 .pricingMessage { margin:.65rem 0 0; color:#65462a; font-size:.85rem; line-height:1.45; }
 .planChoices label {display:flex;align-items:center;gap:.6rem;padding:.8rem 1rem;border:1px solid #afc8ba;border-radius:12px;background:white;color:#193e32;font-weight:650;cursor:pointer}
-.planChoices label:has(:checked) {border-color:#246345;background:#edf6ef}
+.planChoices label:has(:checked) {border-color:#08734e;background:#e2f6eb;box-shadow:inset 0 0 0 1px #08734e}
 .planChoices input {accent-color:#246345}
 .planChoices label:focus-within {outline:2px solid #246345;outline-offset:2px}
 
@@ -848,7 +850,7 @@
 .signupForm .planChoices label { padding: .65rem .85rem; }
 
 /* Keep the active label, trigger and portalled list sharp. */
-.authCard:has(.customSelectOpen) :is(.modeRail,.authHeader,.signupFooter,.signupNotice),
+.authCard:has(.customSelectOpen) :is(.modeRail,.stepLines,.authHeader,.signupFooter,.signupNotice),
 .signupForm:has(.customSelectOpen) :is(.signupFieldGrid,.paidOptions) > :not(:has(.customSelectOpen)),
 .planChoice:has(.customSelectOpen) > :is(legend,.planChoices) {
   filter: blur(2.5px);
@@ -889,7 +891,7 @@
     inset: 0;
     border-radius: inherit;
     pointer-events: none;
-    animation: signupCue 1.15s ease-in-out 2;
+    animation: signupCue 1.15s ease-in-out .6s 2;
   }
 }
 .planChoices { border-radius: .85rem; }
@@ -904,4 +906,54 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .signupForm[data-invite-signup] input:user-invalid { animation: none; }
+}
+
+.stepLines {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: .45rem;
+  margin-block: -.15rem;
+}
+.stepLines span {
+  height: .2rem;
+  border-radius: 1rem;
+  background: #dfeae4;
+}
+.stepLines [data-active="true"] { background: #17815c; }
+.fieldError {
+  display: block;
+  color: #a32626;
+  font-size: .85rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.confirmWrap { position: relative; display: block; }
+.confirmWrap .input { padding-right: 3rem; }
+.matchTick {
+  position: absolute;
+  top: 50%;
+  right: 1rem;
+  transform: translateY(-50%);
+  color: #08734e;
+  font-size: 1.32rem;
+  font-weight: 800;
+  pointer-events: none;
+}
+.verification {
+  color: #176849;
+  overflow-wrap: anywhere;
+}
+.verification p { color: #39574c; line-height: 1.55; margin: .55rem 0 0; }
+.verification strong { color: #123e30; }
+.verification [role="alert"] { color: #a32626; }
+.verification .inlineTextButton { text-align: center; padding-block: .45rem; }
+@media (prefers-reduced-motion: no-preference) {
+  .stepLines span { transition: background-color 220ms ease; }
+  .workspaceGrid > :not(:first-child), .paidOptions, .directoryChoice {
+    animation: revealField 220ms ease-out;
+  }
+}
+@keyframes revealField {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: none; }
 }

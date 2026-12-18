@@ -22,6 +22,7 @@ import { isMiddlemanAccountSubtype } from "../../lib/middleman-account";
 import styles from "./page.module.css";
 
 import { introducedByFields, introducedByOptions, type SignupIntroducedByOption } from '../../lib/signup-introducer-options';
+import SignupVerification from '../../components/SignupVerification';
 import BusinessSignup from "../business/join/business-signup";
 
 import { PUBLIC_SIGNUP_OPTIONS, SIGNUP_ACCOUNT_SUBTYPE_OPTIONS, type PublicSignupAccountType, type SignupAccountSubtype } from "../../lib/account-type-options";
@@ -276,6 +277,7 @@ function CustomSelect<T extends string>({
         aria-haspopup="listbox"
         aria-expanded={isOpen}
         aria-invalid={invalid}
+        aria-describedby={invalid ? 'signup-error-' + name : undefined}
         aria-controls={listboxId}
         aria-label={
           ariaLabel
@@ -609,6 +611,7 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
       const nextMode = getModeFromHash(window.location.hash);
       setMode(nextMode);
       if (nextMode === "signup") {
+        setAttempted(false);
         setSignupStep(1);
       }
       setNotice(null);
@@ -627,7 +630,7 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
   }, []);
 
   const currentStep = SIGNUP_STEPS[signupStep - 1];
-  const showErrors = notice?.tone === "error";
+  const [attempted, setAttempted] = useState(false);
   const copy = useMemo(() => {
     if (mode === "signup") {
       return {
@@ -661,6 +664,7 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
     setNotice(null);
 
     if (nextMode === "signup") {
+      setAttempted(false);
       setSignupStep(1);
     }
 
@@ -672,13 +676,20 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
     }
   };
 
-  const scrollSignupFlowIntoView = () => {
+  const scrollSignupFlowIntoView = (invalid = false) => {
     if (typeof window === "undefined") {
       return;
     }
 
     window.requestAnimationFrame(() => {
+      const field = invalid ? signupPanelRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]:not([disabled]), input:invalid, textarea:invalid') : null;
+      if (field) {
+        field.focus({preventScroll: true});
+        field.scrollIntoView({block: 'center', behavior: 'instant'});
+        return;
+      }
       signupPanelRef.current?.focus({ preventScroll: true });
+      if ((signupFlowRef.current?.getBoundingClientRect().top ?? 0) >= 0) return;
       signupFlowRef.current?.scrollIntoView({
         behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
           ? "auto"
@@ -690,132 +701,40 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
 
   const moveToSignupStep = (nextStep: SignupStep) => {
     setNotice(null);
+    setAttempted(false);
     setSignupStep(nextStep);
     scrollSignupFlowIntoView();
   };
 
-  const returnToSignupStep = (nextStep: SignupStep) => {
-    setSignupStep(nextStep);
-    scrollSignupFlowIntoView();
-  };
-
-  const validateSignupStep = (step: SignupStep) => {
-    if (step === 3 && accountAccess === 'desktop' && (billingPricingError || (selectedBillingPlan && (!billing.accepted || !billing.address.trim())))) {
-      setNotice({tone:"error",title:"Invoice details required",text:billingPricingError || "Add your billing address and accept the signup invoice price."});
-      returnToSignupStep(3);return false;
-    }
-    const name = signupForm.name.trim();
-    const phone = signupForm.phone.trim();
-    const email = signupForm.email.trim();
-    const introducedByName = signupForm.introducedByName.trim();
-    const townCity = signupForm.townCity.trim();
-
+  const signupIssues = (step: SignupStep) => {
+    const errors: Record<string, string> = {};
+    const form = signupForm;
     if (step === 1) {
-      if (!signupForm.accountType || !signupForm.accountSubtype) {
-        setNotice({tone:'error', title:'Choose your workspace', text: !signupForm.accountType ? 'Select your account type.' : 'Select your industry.'});
-        return false;
+      if (!form.accountType) errors.accountType = 'Select your account type.';
+      else if (!form.accountSubtype) errors.accountSubtype = 'Select your industry.';
+      else if (!signupPlan || (signupPlan === 'paid' && !planOffer)) errors.signupPlan = 'Select a starting plan.';
+    } else if (step === 2) {
+      if (form.accountType === 'business' && !form.businessName.trim()) errors.businessName = 'Enter your business name.';
+      if (!form.name.trim()) errors.name = 'Enter your full name.';
+      if (!form.phone.trim()) errors.phone = 'Enter your contact number.';
+      if (!form.introducedByOption) errors.introducedByOption = 'Choose how you heard about atASSET.';
+      if (form.introducedByOption === 'other' && !form.introducedByName.trim()) errors.introducedByName = 'Enter a name or source.';
+      if (!form.province) errors.province = 'Select your province.';
+      if (!form.townCity.trim()) errors.townCity = 'Enter your town or city.';
+    } else {
+      if (accountAccess === 'desktop') {
+        if (billingPricingError || !selectedBillingPlan) errors.price = billingPricingError || 'Select an available plan.';
+        if (billing.email?.trim() && !isEmailLogin(billing.email)) errors.billingEmail = 'Enter a valid billing email address.';
+        if (!billing.address.trim()) errors.address = 'Enter your billing address.';
+        if (!billing.accepted) errors.accepted = 'Accept the price and billing interval.';
       }
-      if (!signupPlan || (signupPlan === 'paid' && !planOffer)) {
-        setNotice({tone:'error',title:'Choose how to start',text:'Select a free or paid plan to continue.'});
-        return false;
-      }
-      return true;
+      if (!isEmailLogin(form.email)) errors.email = 'Enter a valid email address.';
+      if (form.password.length < 8) errors.password = 'Use at least 8 characters.';
+      if (!form.confirmPassword) errors.confirmPassword = 'Confirm your password.';
+      else if (form.password !== form.confirmPassword) errors.confirmPassword = 'Passwords do not match.';
+      if (!form.acceptTerms) errors.acceptTerms = 'Accept the terms and acknowledge the privacy policy.';
     }
-
-    if (step === 2) {
-      if(signupForm.accountType==='business'&&!signupForm.businessName.trim()){
-        setNotice({tone:'error',title:'Business name required',text:'Enter your business name before continuing.'});return false;
-      }
-      if (!name || !phone) {
-        setNotice({
-          tone: "error",
-          title: "Missing details",
-          text: "Add your full name and contact number before continuing.",
-        });
-        return false;
-      }
-
-      if (!signupForm.introducedByOption) {
-        setNotice({
-          tone: "error",
-          title: "How did you hear about us?",
-          text: "Choose how you heard about atASSET.",
-        });
-        return false;
-      }
-
-      if (signupForm.introducedByOption === "other" && !introducedByName) {
-        setNotice({
-          tone: "error",
-          title: "Referral details required",
-          text: "Enter the name or source that introduced you to atASSET.",
-        });
-        return false;
-      }
-
-      if (!signupForm.province) {
-        setNotice({
-          tone: "error",
-          title: "Province required",
-          text: "Select your province before continuing.",
-        });
-        return false;
-      }
-
-      if (!townCity) {
-        setNotice({
-          tone: "error",
-          title: "Town or city required",
-          text: "Add your town or city so atASSET can keep local tools and results relevant.",
-        });
-        return false;
-      }
-
-      return true;
-    }
-
-    if (!email || !signupForm.password || !signupForm.confirmPassword) {
-      setNotice({
-        tone: "error",
-        title: "Missing account details",
-        text: "Complete your email and both password fields before creating your account.",
-      });
-      return false;
-    }
-
-    if (!isEmailLogin(email)) {
-      setNotice({tone:'error', title:'Check your email address', text:'Enter a valid email address.'});
-      return false;
-    }
-
-    if (signupForm.password.length < 8) {
-      setNotice({
-        tone: "error",
-        title: "Password too short",
-        text: "Use at least 8 characters before continuing.",
-      });
-      return false;
-    }
-
-    if (signupForm.password !== signupForm.confirmPassword) {
-      setNotice({
-        tone: "error",
-        title: "Passwords do not match",
-        text: "Confirm the same password in both password fields.",
-      });
-      return false;
-    }
-
-    if (!signupForm.acceptTerms) {
-      setNotice({
-        tone: "error",
-        title: "Terms required",
-        text: "Accept the Terms of Service and acknowledge the Privacy Policy before continuing.",
-      });
-      return false;
-    }
-
-    return true;
+    return errors;
   };
 
   const selectedBillingPlan = accountAccess === 'desktop' ? planOffer : undefined;
@@ -823,19 +742,22 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
 
   const industryLabel = signupForm.accountType === 'business'
     ? 'What does your business specialise in?' : 'Which best describes you?';
-  const detailsReady = Boolean(
-    (signupForm.accountType !== 'business' || signupForm.businessName.trim()) &&
-    signupForm.name.trim() && signupForm.phone.trim() && signupForm.province && signupForm.townCity.trim() &&
-    signupForm.introducedByOption && (signupForm.introducedByOption !== 'other' || signupForm.introducedByName.trim())
-  );
-  const passwordsDiffer = signupForm.password !== signupForm.confirmPassword;
-  const emailValid = isEmailLogin(signupForm.email);
-  const accountReady = emailValid && signupForm.password.length >= 8 && !passwordsDiffer &&
-    signupForm.acceptTerms && (signupPlan !== 'paid' ||
-      (selectedBillingPlan && !billingPricingError && billing.address.trim() && billing.accepted));
-  const stepReady = signupStep === 1
-    ? signupForm.accountSubtype && (signupPlan === 'free' || (signupPlan === 'paid' && planOffer))
-    : signupStep === 2 ? detailsReady : accountReady;
+  const issues = signupIssues(signupStep);
+  const stepReady = Object.keys(issues).length === 0;
+  const showErrors = attempted && !stepReady;
+  const passwordsMatch = signupForm.password.length >= 8 && signupForm.password === signupForm.confirmPassword;
+  const errorProps = (key: string) => showErrors && issues[key]
+    ? { 'aria-invalid': true, 'aria-describedby': 'signup-error-' + key } as const : {};
+  const fieldError = (key: string) => showErrors && issues[key] ? (
+    <span className={styles.fieldError} id={'signup-error-' + key} role="alert">{issues[key]}</span>
+  ) : null;
+  const validateSignupStep = (step: SignupStep) => {
+    if (!Object.keys(signupIssues(step)).length) return true;
+    setSignupStep(step);
+    setAttempted(true);
+    scrollSignupFlowIntoView(true);
+    return false;
+  };
 
   const handleSignupSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -844,15 +766,12 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
     if (signupStep < 3) {
       if (validateSignupStep(signupStep)) {
         moveToSignupStep((signupStep + 1) as SignupStep);
-      } else {
-        scrollSignupFlowIntoView();
       }
       return;
     }
 
     for (const step of SIGNUP_STEPS.map(({ step }) => step)) {
       if (!validateSignupStep(step)) {
-        returnToSignupStep(step);
         return;
       }
     }
@@ -897,6 +816,7 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
 
       if(accountAccess !== 'desktop' || (signupForm.accountType==='owner' && new URLSearchParams(window.location.search).has('invite'))){
         setCreatedBusinessEmail(email);
+        scrollSignupFlowIntoView();
         try{await sendBusinessVerification(email);}catch{
           setNotice({tone:'error',title:'Verification email not sent',text:'Your account was created. Please resend the verification email below.'});
         }
@@ -908,6 +828,7 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
       setBilling({name:"",email:"",address:"",accepted:false});
       setSignupPlan(null);
       setPlanKey('');
+      setAttempted(false);
       setSignupForm(initialSignupState);
       setSignupStep(1);
       setNotice({
@@ -1069,7 +990,7 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
 
   return (
     <main className={styles.page} data-public-photo="auth">
-      <div className={styles.shell}>
+      <div className={styles.shell} ref={signupFlowRef}>
         <div className={styles.topBar}>
           <Link href="/" className={styles.homeLink}>
             Back to home
@@ -1102,7 +1023,13 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
               </button>
             </div>
 
-            <div ref={signupFlowRef} className={styles.authHeader}>
+            {mode === 'signup' && !createdBusinessEmail && (
+              <div className={styles.stepLines} role="progressbar" aria-label="Signup progress"
+                aria-valuemin={1} aria-valuemax={3} aria-valuenow={signupStep} aria-valuetext={currentStep.title}>
+                {SIGNUP_STEPS.map(({step}) => <span key={step} data-active={step <= signupStep} />)}
+              </div>
+            )}
+            <div className={styles.authHeader}>
               <h1 id="auth-heading" className={styles.authTitle}>
                 {copy.title}
               </h1>
@@ -1127,19 +1054,25 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
             ) : null}
 
             {mode === "signup" && createdBusinessEmail ? (
-              <section className={styles.signupStepCard} aria-live="polite">
-                <p className={styles.authText}>{verificationSent?'We sent a verification link to':'Your account is registered with'} {createdBusinessEmail}. Verify your email to continue.</p>
-                {notice&&<p role="alert">{notice.text}</p>}
-                <div className={styles.signupFooter}>
-                  <a className={styles.primaryButton} href={sharedEnquiryReturnTo(returnTo)||sharedEnquiryReturnTo(getSafeReturnTo())||(signupForm.accountType==='owner'?'/asset-register':'/business')}>Continue</a>
-                  <button type="button" className={styles.secondaryButton} disabled={isSubmitting} onClick={async()=>{setIsSubmitting(true);setNotice(null);try{await sendBusinessVerification(createdBusinessEmail);}catch{setNotice({tone:'error',title:'Unable to send email',text:'Please try resending the verification email.'});}finally{setIsSubmitting(false);}}}>{isSubmitting?'Sending…':'Resend verification email'}</button>
-                </div>
-              </section>
+              <SignupVerification email={createdBusinessEmail} sent={verificationSent} busy={isSubmitting}
+                destination={sharedEnquiryReturnTo(returnTo)||sharedEnquiryReturnTo(getSafeReturnTo())||(signupForm.accountType==='owner'?'/asset-register':'/business')}
+                message={notice?.text}
+                resend={async () => {
+                  setIsSubmitting(true);
+                  setNotice(null);
+                  try {
+                    await sendBusinessVerification(createdBusinessEmail);
+                    setNotice({tone:'success', title:'Email sent', text:'A new verification link has been sent.'});
+                  } catch {
+                    setNotice({tone:'error',title:'Unable to send email',text:'Please try resending the verification email.'});
+                  } finally { setIsSubmitting(false); }
+                }}
+              />
             ) : mode === "signup" ? (
               <form
                 className={`${styles.form} ${styles.signupForm}`}
                 onSubmit={handleSignupSubmit}
-                onInput={() => { if (showErrors) setNotice(null); }}
+                onInput={() => { if (notice) setNotice(null); }}
                 data-errors={showErrors || undefined}
                 data-guide={isSubmitting || notice?.tone === "success" ? undefined : stepReady ? 'submit' : signupStep !== 1 || showErrors ? undefined
                   : !signupForm.accountType ? 'type' : !signupForm.accountSubtype ? 'industry' : !signupPlan ? 'plan' : undefined}
@@ -1184,6 +1117,7 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
                               onChange={(accountType) => {
                                 if (accountType === signupForm.accountType) return;
                                 setNotice(null);
+                                setAttempted(false);
                                 setSignupPlan(null);setPlanKey('');
                                 setSignupForm((current) => ({
                                   ...current,
@@ -1194,6 +1128,7 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
                                 }));
                               }}
                             />
+                            {fieldError("accountType")}
                             {signupForm.accountType && <small>{signupForm.accountType === 'owner'
                               ? 'I own or manage assets.' : 'I provide products or services to asset owners.'}</small>}
                           </div>
@@ -1210,9 +1145,11 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
                               options={SIGNUP_ACCOUNT_SUBTYPE_OPTIONS[signupForm.accountType]}
                               onChange={(nextAccountSubtype) => {
                                 setNotice(null);
+                                setAttempted(false);
                                 setSignupForm(current => ({...current, accountSubtype: nextAccountSubtype}));
                               }}
                             />
+                            {fieldError("accountSubtype")}
                             <small>Your workspace will be personalised based on your selection. You can customise it at any time.</small>
                           </div>
 
@@ -1221,10 +1158,11 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
                             <legend className={styles.label}>Choose your starting plan</legend>
                             <div className={styles.planChoices}>
                               {(['free','paid'] as const).map(choice => <label key={choice} className={styles.checkboxRow}>
-                                <input type="radio" name="signupPlan" required checked={signupPlan===choice} disabled={choice==='paid'&&!planOffer} onChange={()=>{setNotice(null);setSignupPlan(choice);}} />
+                                <input type="radio" name="signupPlan" required {...errorProps("signupPlan")} checked={signupPlan===choice} disabled={choice==='paid'&&!planOffer} onChange={()=>{setNotice(null);setSignupPlan(choice);}} />
                                 <span>{choice==='free' ? signupForm.accountType==='owner' ? 'Start a '+terms.trial_days+'-day free trial' : 'Free · '+terms.monthly_credits+' credits per month' : planOffer ? 'Start with a paid plan' : 'Paid plan unavailable'}</span>
                               </label>)}
                             </div>
+                            {fieldError("signupPlan")}
                             {billingPricingError && <p className={styles.pricingMessage} role="status">{billingPricingError}</p>}
                             {signupPlan==='paid' && planOffer && (
                               <div className={styles.paidOptions}>
@@ -1284,12 +1222,12 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
                         aria-labelledby="signup-step-details"
                       >
                         <div className={styles.signupFieldGrid}>
-                          {signupForm.accountType==='business'&&<label className={`${styles.field} ${styles.signupFieldWide}`}><span className={styles.label}>Business name</span><input name="businessName" required autoComplete="organization" maxLength={200} className={styles.input} value={signupForm.businessName} onChange={e=>setSignupForm(current=>({...current,businessName:e.target.value}))}/></label>}
+                          {signupForm.accountType==='business'&&<label className={`${styles.field} ${styles.signupFieldWide}`}><span className={styles.label}>Business name</span><input name="businessName" required {...errorProps("businessName")} autoComplete="organization" maxLength={200} className={styles.input} value={signupForm.businessName} onChange={e=>setSignupForm(current=>({...current,businessName:e.target.value}))}/>{fieldError("businessName")}</label>}
                           <label className={styles.field}>
                             <span className={styles.label}>Full name</span>
                             <input
                               type="text"
-                              name="name" required
+                              name="name" {...errorProps("name")} required
                               autoComplete="name"
                               placeholder="Enter your full name"
                               className={styles.input}
@@ -1301,13 +1239,14 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
                                 }))
                               }
                             />
+                            {fieldError("name")}
                           </label>
 
                           <label className={styles.field}>
                             <span className={styles.label}>Contact number</span>
                             <input
                               type="tel"
-                              name="phone" required
+                              name="phone" {...errorProps("phone")} required
                               autoComplete="tel"
                               inputMode="tel"
                               placeholder="Phone or WhatsApp number"
@@ -1320,6 +1259,7 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
                                 }))
                               }
                             />
+                            {fieldError("phone")}
                           </label>
 
                           <div className={styles.field}>
@@ -1343,6 +1283,7 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
                                 }));
                               }}
                             />
+                            {fieldError("introducedByOption")}
                           </div>
 
                           {signupForm.introducedByOption === "other" ? (
@@ -1352,7 +1293,7 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
                               </span>
                               <input
                                 type="text"
-                                name="introducedByName"
+                                name="introducedByName" {...errorProps("introducedByName")}
                                 autoComplete="off"
                                 placeholder="Name, business, event, advert, or source"
                                 className={styles.input}
@@ -1365,7 +1306,8 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
                                 }
                                 required
                               />
-                            </label>
+                            {fieldError("introducedByName")}
+                          </label>
                           ) : null}
 
                           <div className={styles.field}>
@@ -1385,13 +1327,14 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
                                 }));
                               }}
                             />
+                            {fieldError("province")}
                           </div>
 
                           <label className={`${styles.field} ${styles.signupFieldWide}`}>
                             <span className={styles.label}>Town or city</span>
                             <input
                               type="text"
-                              name="townCity" required
+                              name="townCity" {...errorProps("townCity")} required
                               autoComplete="address-level2"
                               placeholder="Example: Oudtshoorn"
                               className={styles.input}
@@ -1403,6 +1346,7 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
                                 }))
                               }
                             />
+                            {fieldError("townCity")}
                           </label>
                         </div>
                       </section>
@@ -1415,23 +1359,23 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
                         className={`${styles.signupStepCard} ${styles.signupWizardPanel}`}
                         aria-labelledby="signup-step-account"
                       >
-                        {billingPricingError && accountAccess==='desktop' ? <p role="alert">{billingPricingError}</p> : null}
+                        {issues.price && <p role="alert">{issues.price}</p>}
                         {selectedBillingPlan ? <div className={styles.billingSignup}>
                           <strong>{billingHeld ? 'Selected plan' : 'Your signup invoice'} · {money(selectedBillingPlan.amountCents)}</strong>
                           <p>{selectedBillingPlan.description} · {selectedBillingPlan.interval === 'once' ? 'One-time charge' : selectedBillingPlan.interval === 'monthly' ? 'Monthly' : 'Annual'} · No VAT applicable.</p>
                           {billingHeld ? <p>Billing is on hold. You won’t receive a signup invoice.</p> : <p>Payment due {selectedBillingPlan.dueDays === 0 ? 'on issue' : `within ${selectedBillingPlan.dueDays} days`}. Your invoice will be available in your account and emailed after signup.</p>}
                           <label>Billing name<input value={billing.name} placeholder={signupForm.name || 'Name or business name'} onChange={e=>setBilling({...billing,name:e.target.value})}/></label>
-                          <label>Billing email<input type="email" value={billing.email} placeholder={signupForm.email || 'Uses your account email if left blank'} onChange={e=>setBilling({...billing,email:e.target.value})}/></label>
-                          <label>Billing address<textarea required value={billing.address} maxLength={600} onChange={e=>setBilling({...billing,address:e.target.value})}/></label>
-                          <label><input type="checkbox" required checked={billing.accepted} onChange={e=>setBilling({...billing,accepted:e.target.checked})}/> I agree to this price and billing interval. Recurring invoices start after my first payment.</label>
+                          <label>Billing email<input type="email" {...errorProps("billingEmail")} value={billing.email} placeholder={signupForm.email || 'Uses your account email if left blank'} onChange={e=>setBilling({...billing,email:e.target.value})}/>{fieldError("billingEmail")}</label>
+                          <label>Billing address<textarea required {...errorProps("address")} value={billing.address} maxLength={600} onChange={e=>setBilling({...billing,address:e.target.value})}/>{fieldError("address")}</label>
+                          <label><input type="checkbox" required {...errorProps("accepted")} checked={billing.accepted} onChange={e=>setBilling({...billing,accepted:e.target.checked})}/> I agree to this price and billing interval. Recurring invoices start after my first payment.</label>
+                          {fieldError("accepted")}
                         </div> : null}
                         <div className={styles.signupFieldGrid}>
                           <label className={`${styles.field} ${styles.signupFieldWide}`}>
                             <span className={styles.label}>Email address</span>
                             <input
                               type="email"
-                              name="email" required
-                              aria-invalid={showErrors && !emailValid}
+                              name="email" {...errorProps("email")} required
                               autoComplete="email"
                               inputMode="email"
                               placeholder="name@example.com"
@@ -1444,6 +1388,7 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
                                 }))
                               }
                             />
+                            {fieldError("email")}
                           </label>
 
                           <label className={styles.field}>
@@ -1457,8 +1402,9 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
                             <div className={styles.passwordWrap}>
                               <input
                                 type={showSignupPassword ? "text" : "password"}
-                                name="password" required
-                                aria-invalid={showErrors && passwordsDiffer}
+                                name="password" {...errorProps("password")} required
+
+                                aria-invalid={showErrors && Boolean(issues.password || (signupForm.confirmPassword && issues.confirmPassword))}
                                 autoComplete="new-password"
                                 minLength={8}
                                 placeholder="Create a secure password"
@@ -1485,26 +1431,30 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
                                 {showSignupPassword ? "Hide" : "Show"}
                               </button>
                             </div>
+                            {fieldError("password")}
                           </label>
 
                           <label className={styles.field}>
                             <span className={styles.label}>Confirm password</span>
-                            <input
-                              type={showSignupPassword ? "text" : "password"}
-                              name="confirmPassword" required
-                              aria-invalid={showErrors && passwordsDiffer}
-                              autoComplete="new-password"
-                              minLength={8}
-                              placeholder="Repeat your password"
-                              className={styles.input}
-                              value={signupForm.confirmPassword}
-                              onChange={(event) =>
-                                setSignupForm((current) => ({
-                                  ...current,
-                                  confirmPassword: event.target.value,
-                                }))
-                              }
-                            />
+                            <span className={styles.confirmWrap}>
+                              <input
+                                type={showSignupPassword ? "text" : "password"}
+                                name="confirmPassword" {...errorProps("confirmPassword")} required
+                                autoComplete="new-password"
+                                minLength={8}
+                                placeholder="Repeat your password"
+                                className={styles.input}
+                                value={signupForm.confirmPassword}
+                                onChange={(event) =>
+                                  setSignupForm((current) => ({
+                                    ...current,
+                                    confirmPassword: event.target.value,
+                                  }))
+                                }
+                              />
+                              {passwordsMatch && <span className={styles.matchTick} role="img" aria-label="Passwords match">✓</span>}
+                            </span>
+                            {fieldError("confirmPassword")}
                           </label>
 
                           <label className={`${styles.checkboxRow} ${styles.signupFieldWide} ${styles.termsChoice}`}>
@@ -1512,6 +1462,7 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
                               type="checkbox"
                               className={styles.checkbox}
                               required
+                              {...errorProps("acceptTerms")}
                               checked={signupForm.acceptTerms}
                               onChange={(event) =>
                                 setSignupForm((current) => ({
@@ -1524,6 +1475,7 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
                               I agree to the <a href="/terms-of-service" target="_blank" rel="noopener noreferrer">Terms of Service</a> and acknowledge the <a href="/privacy-policy" target="_blank" rel="noopener noreferrer">Privacy Policy</a>.
                             </span>
                           </label>
+                          {fieldError("acceptTerms")}
                         </div>
                       </section>
                     ) : null}

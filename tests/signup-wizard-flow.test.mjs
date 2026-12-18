@@ -18,7 +18,7 @@ test("signup uses the login frame and one unnumbered panel per step", async () =
   const source = await read("app/auth/auth-client.tsx");
   const styles = await read("app/auth/page.module.css");
   assert.match(source, /type SignupStep = 1 \| 2 \| 3/);
-  assert.match(source, /<div className=\{styles\.shell\}>/);
+  assert.match(source, /<div className=\{styles\.shell\} ref=\{signupFlowRef\}>/);
   assert.doesNotMatch(source, /signupShell|signupStepNumber|signupProgress/);
   assert.match(styles, /\.shell\s*\{[^}]*40rem/);
   assert.match(styles, /\.signupFieldGrid\s*\{[^}]*grid-template-columns: minmax\(0, 1fr\)/);

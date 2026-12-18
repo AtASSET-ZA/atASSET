@@ -2,12 +2,14 @@
 import { introducedByFields, introducedByOptions, type SignupIntroducedByOption } from '../../../lib/signup-introducer-options';
 import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
+import SignupVerification from '../../../components/SignupVerification';
 import SignupFlow from '../../../components/SignupFlow';
 import styles from '../../../components/SignupFlow.module.css';
 import auth from '../../auth/page.module.css';
 
 export default function BusinessSignup({returnTo,initialEmail='',sender}:{sender?:string|null;returnTo:string|null;initialEmail?:string}) {
  const [source,setSource]=useState<SignupIntroducedByOption>(sender?'sender':'direct');
+ const [sent,setSent]=useState(false);
  const [showPassword,setShowPassword]=useState(false);
  const [busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[createdEmail,setCreatedEmail]=useState('');
  const destination=returnTo||'/business';
@@ -16,6 +18,7 @@ export default function BusinessSignup({returnTo,initialEmail='',sender}:{sender
  async function verify(email:string) {
   const response=await fetch('/api/auth/send-verification-email',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,callbackURL:destination})});
   if(!response.ok)throw Error('Your account is ready, but the verification email could not be sent. Please try again.');
+  setSent(true);
   setNotice('Check your inbox and verify your email to continue.');
  }
  async function submit(event:FormEvent<HTMLFormElement>) {
@@ -31,8 +34,9 @@ export default function BusinessSignup({returnTo,initialEmail='',sender}:{sender
    setCreatedEmail(email);await verify(email);
   }catch(error){setNotice(error instanceof Error?error.message:'Please try again.');}finally{setBusy(false);}
  }
- return <SignupFlow title={createdEmail?'Check your email':joiningTeam?'Join your team':'Create your Business account'} description={createdEmail?`Verify ${createdEmail} to open ${joiningTeam?'your team workspace':joiningParts?'your shared parts':'your shared assets'}.`:joiningTeam?'Join your team with your own free login. Use the email address your business owner invited.':joiningParts?'View shared parts and use the permissions the owner has allowed with a free account.':'Create a free Business account to respond to shared assets.'} returnTo={returnTo}>
-  {createdEmail?<div className={auth.signupFooter}><Link className={auth.primaryButton} href={destination}>Continue</Link><button className={auth.secondaryButton} disabled={busy} onClick={async()=>{setBusy(true);try{await verify(createdEmail);}catch(error){setNotice((error as Error).message);}finally{setBusy(false);}}}>Resend verification email</button></div>:<form data-invite-signup="" className={`${auth.form} ${auth.signupForm}`} onSubmit={submit}>
+ return <SignupFlow title={createdEmail?'Check your email':joiningTeam?'Join your team':'Create your Business account'} description={createdEmail?'':joiningTeam?'Join your team with your own free login. Use the email address your business owner invited.':joiningParts?'View shared parts and use the permissions the owner has allowed with a free account.':'Create a free Business account to respond to shared assets.'} returnTo={returnTo}>
+  {createdEmail?<SignupVerification email={createdEmail} sent={sent} busy={busy} destination={destination} message={notice}
+    resend={async()=>{setBusy(true);setNotice('');try{await verify(createdEmail);}catch(error){setNotice((error as Error).message);}finally{setBusy(false);}}}/>:<form data-invite-signup="" className={`${auth.form} ${auth.signupForm}`} onSubmit={submit}>
    <label className={auth.field}><span className={auth.label}>Full name</span><input placeholder="Enter your full name" className={auth.input} name="name" autoComplete="name" required maxLength={150}/></label>
    <label className={auth.field}><span className={auth.label}>{joiningTeam?'Business you work for (optional)':'Business name'}</span><input className={auth.input} name="businessName" autoComplete="organization" required={!joiningTeam} maxLength={200}/></label>
    <label className={auth.field}><span className={auth.label}>Email address</span><input className={auth.input} name="email" type="email" autoComplete="username" required maxLength={254} defaultValue={initialEmail}/></label>
@@ -52,6 +56,6 @@ export default function BusinessSignup({returnTo,initialEmail='',sender}:{sender
    <button type="submit" className={auth.primaryButton} disabled={busy}>{busy?'Creating account…':'Create my account'}</button>
    <p className={styles.muted}>Already registered? <Link href={`/auth${returnTo?'?returnTo='+encodeURIComponent(returnTo):''}#login`}>Sign in</Link>.</p>
   </form>}
-  {notice&&<p role="status" className={styles.notice}>{notice}</p>}
+  {!createdEmail&&notice&&<p role="status" className={styles.notice}>{notice}</p>}
  </SignupFlow>;
 }

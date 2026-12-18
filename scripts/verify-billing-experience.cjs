@@ -512,14 +512,22 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
      await page.click('input[name="signupPlan"]');
      await page.waitForSelector('form[data-guide="submit"]');
      assert.equal(options.length,9);
+     const progress = () => page.$$eval('[role="progressbar"] span[data-active="true"]', bars=>bars.length);
+     assert.equal(await progress(),1);
      const cancelStyle=await secondaryStyle('Cancel');
      assert.ok(cancelStyle[0], 'Cancel fills the footer regardless of the page scrollbar');
      await clickText('Next');await page.waitForSelector('input[name="name"]');await settledStep('signup-step-details');
      assert.ok(await page.$('#signup-step-details'),'Every account uses the same second step');
      await page.screenshot({path:path.join(evidence,mode+'-step2-'+width+'.png'),fullPage:true});
      assert.deepEqual(await secondaryStyle('Back'),cancelStyle);
+     assert.equal(await progress(),2);
+     await clickText('Next');
+     await page.waitForSelector('#signup-error-name');
+     assert.ok(await page.$('#signup-error-province'));
      if(mode==='signup-business')await typeField('businessName','Example Business');
      await typeField('name','Example User');await typeField('phone','0820000000');
+     assert.equal(await page.$('#signup-error-name'),null);
+     assert.ok(await page.$('#signup-error-province'));
      for(const name of ['introducedByOption','province']){
        await page.click('#'+name+'-dropdown-button');
        await page.waitForSelector('[role="option"]');
@@ -529,6 +537,15 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
      await typeField('townCity','George');
      await clickText('Next');await settledStep('signup-step-account');
      assert.deepEqual(await secondaryStyle('Back'),cancelStyle);
+     assert.equal(await progress(),3);
+     await typeField('password','Example-123');
+     await typeField('confirmPassword','Example-12');
+     await clickText('Create my account');
+     await page.waitForSelector('#signup-error-confirmPassword');
+     assert.equal(await page.$('[aria-label="Passwords match"]'),null);
+     await page.type('input[name="confirmPassword"]','3');
+     await page.waitForSelector('[aria-label="Passwords match"]');
+     assert.equal(await page.$('#signup-error-confirmPassword'),null);
      await clickText('Back');await settledStep('signup-step-details');
      assert.equal(await page.$eval('input[name="townCity"]',input=>input.value),'George');
      await clickText('Back');await settledStep('signup-step-workspace');

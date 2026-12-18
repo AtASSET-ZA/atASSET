@@ -69,14 +69,17 @@ test('Signup uses the server quote and rejects a changed price before creating t
 });
 test('Signup wizard permits early steps and requires invoice consent only at the final step',()=>{
  const source=readFileSync(new URL('../app/auth/auth-client.tsx',import.meta.url),'utf8');
- const start=source.indexOf('  const validateSignupStep ='),end=source.indexOf('  const selectedBillingPlan =',start);
+ const start=source.indexOf('  const signupIssues ='),end=source.indexOf('  const selectedBillingPlan =',start);
  const code=ts.transpileModule(source.slice(start,end),{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
  const form={accountType:'owner',accountSubtype:'farmer',name:'Example',phone:'0821234567',email:'example@example.test',introducedByName:'',introducedByOption:'direct',province:'Western Cape',townCity:'George',password:'long-password',confirmPassword:'long-password',acceptTerms:true};
- const billing={accepted:false,address:''};const notices=[];
- const validate=Function('accountAccess','billingPricingError','selectedBillingPlan','billing','signupForm','setNotice','returnToSignupStep',"const signupPlan='paid',planOffer=selectedBillingPlan,isEmailLogin=email=>email.includes('@');"+code+';return validateSignupStep;')('desktop','',{amountCents:50000},billing,form,n=>notices.push(n),()=>{});
- assert.equal(validate(1),true);assert.equal(validate(2),true);assert.equal(validate(3),false);
- billing.accepted=true;billing.address='George';assert.equal(validate(3),true);
- assert.equal(notices[0].title,'Invoice details required');
+ const billing={accepted:false,address:''};
+ const issues=Function('accountAccess','billingPricingError','selectedBillingPlan','billing','signupForm',
+   "const signupPlan='paid',planOffer=selectedBillingPlan,isEmailLogin=email=>email.includes('@');"+code+';return signupIssues;')('desktop','',{amountCents:50000},billing,form);
+ assert.deepEqual(issues(1),{});assert.deepEqual(issues(2),{});
+ assert.deepEqual(Object.keys(issues(3)),['address','accepted']);
+ billing.accepted=true;billing.address='George';assert.deepEqual(issues(3),{});
+ form.confirmPassword='other-password';assert.equal(issues(3).confirmPassword,'Passwords do not match.');
+ form.email='invalid';assert.equal(issues(3).email,'Enter a valid email address.');
 });
 
 test('Account invoice list requires sign-in, excludes drafts and ignores caller-supplied account scope', async () => {

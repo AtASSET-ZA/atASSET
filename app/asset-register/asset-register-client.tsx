@@ -188,6 +188,7 @@ import AssetExternalShare, {
   type ExternalShareFileSource,
 } from '../../components/asset-register/AssetExternalShare';
 import dynamic from 'next/dynamic';
+import type { ShareDocument } from '../../components/asset-register/ExternalDocumentPicker';
 import type { VaultDocument as UploadedVaultDocument } from '../documents/documents-client';
 const AssetDocumentUploadModal = dynamic(() => import('../documents/documents-client').then((module) => module.AssetDocumentUploadFlow), { ssr: false });
 import DealerAssetShareSelection from '../../components/DealerAssetShareSelection';
@@ -13998,35 +13999,45 @@ export default function AssetRegisterClient({
     setAssetShareDestination('choice');
   }
 
-  async function loadShareDocuments(rows: RegisterAsset[], signal: AbortSignal): Promise<ExternalShareFileSource[]> {
+  async function loadShareDocuments(rows: RegisterAsset[], signal: AbortSignal, includeGeneral = false): Promise<ShareDocument[]> {
     if (desktopAccess || !rows.length) return [];
     const byId = new Map(rows.map(asset => [asset.id, asset.title]));
-    const response = await ownerFetch(disposedMode ? '/api/documents?scope=disposed' : '/api/documents', {cache:'no-store', signal});
+    const response = await ownerFetch(disposedMode && !includeGeneral ? '/api/documents?scope=disposed' : '/api/documents', {cache:'no-store', signal});
     if (!response.ok) throw new Error('Unable to load stored documents.');
     const data: VaultDocumentsResponse = await response.json();
     if (!data.ok || !data.documents) throw new Error('Unable to load stored documents.');
-    const choices: ExternalShareFileSource[] = [];
+    const choices: ShareDocument[] = [];
     for (const doc of data.documents) {
       const links = doc.assetLinks.filter(link => byId.has(link.id));
-      if (doc.deletedAtIso || !links.length) continue;
+      // Never reclassify a file linked outside the share as a general document.
+      const general = includeGeneral && doc.assetLinks.length === 0 && !doc.disposalEventId && !doc.sharedOutsideRegister;
+      if (doc.deletedAtIso || (!links.length && !general)) continue;
       choices.push({
         kind:'document', id:'vault:'+doc.id, fileName:doc.fileName, contentType:doc.contentType,
-        label:doc.title || doc.fileName, description:links.map(link => byId.get(link.id)).join(', '),
-        url:assetVaultDocumentDownloadUrl(links[0].id,doc.id), credentials:'include',
+        assetIds:links.map(link => link.id), category:doc.category, documentType:doc.documentType,
+        uploadedAt:doc.createdAtIso, label:doc.title || doc.fileName,
+        description:general ? 'General document' : links.map(link => byId.get(link.id)).join(', '),
+        url:assetVaultDocumentDownloadUrl(links[0]?.id ?? '',doc.id), credentials:'include',
       });
     }
-    const seen = new Set<string>();
+    const uploads = new Map<string, ShareDocument>();
     for (const asset of rows) {
       for (const doc of assetDocuments(asset)) {
-        if (seen.has(doc.url)) continue;
-        seen.add(doc.url);
-        choices.push({
+        const existing = uploads.get(doc.url);
+        if (existing) {
+          existing.assetIds.push(asset.id);
+          existing.description += ', ' + asset.title;
+          continue;
+        }
+        uploads.set(doc.url, {
           kind:'document', id:'upload:'+doc.url, fileName:doc.fileName, contentType:doc.contentType,
+          assetIds:[asset.id], uploadedAt:doc.uploadedAtIso, documentType:doc.documentType.replace(/_/g,'-'),
+          category:doc.category === 'licensing' ? 'licence' : doc.category === 'accounting' ? 'tax-accounting' : doc.category,
           label:doc.fileName, description:asset.title, url:doc.url, credentials:'same-origin',
         });
       }
     }
-    return choices;
+    return choices.concat([...uploads.values()]);
   }
 
   function openRegisterShareReports() {
@@ -17364,7 +17375,8 @@ export default function AssetRegisterClient({
                   recipient={externalBusinessRecipient ?? undefined}
                   shareName={activeShareName}
                   assets={activeExternalShareAssets}
-                  loadDocuments={desktopAccess ? undefined : signal => loadShareDocuments(externalRows, signal)}
+                  registerDocuments
+                  loadDocuments={desktopAccess ? undefined : signal => loadShareDocuments(externalRows, signal, true)}
                   reportFiles={externalShareReportFiles}
                   onAddAim4priceReport={openRegisterShareReports}
                   onRemoveAim4priceReport={removeExternalShareReport}

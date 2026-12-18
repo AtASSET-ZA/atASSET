@@ -223,14 +223,14 @@ type UsageOption = {
 function usageOptionsForAsset(asset: MissingFuelAsset): UsageOption[] {
   const noReadingOption: UsageOption = {
     value: 'none',
-    label: 'No historical usage recorded',
+    label: 'No reading available',
     description: 'Use this when the meter reading was not captured at the time.',
   };
 
   if (asset.usageMetric === 'both') {
     return [
-      { value: 'hours', label: 'Hour meter (hours)', description: 'Record the historical engine-hour reading.' },
-      { value: 'km', label: 'Odometer (km)', description: 'Record the historical kilometre reading.' },
+      { value: 'hours', label: 'Hour meter (hours)', description: 'Enter the engine hours at the time of refuelling.' },
+      { value: 'km', label: 'Odometer (km)', description: 'Enter the kilometres at the time of refuelling.' },
       noReadingOption,
     ];
   }
@@ -323,7 +323,7 @@ export function ManageFuelStorageChoiceModal({ storage, fuelTypeLabel, onClose, 
             </button>
             <button type="button" className={choice.maintenanceChoiceCard} onClick={onMissingEntry}>
               <span className={choice.maintenanceChoiceIcon}><HistoryFuelIcon /></span>
-              <strong>Record past fuel use</strong><small>Log fuel issued earlier.</small>
+              <strong>Record fuel use</strong><small>Log fuel issued from this tank.</small>
             </button>
             {onReport && (
               <button type="button" className={choice.maintenanceChoiceCard} onClick={onReport}>
@@ -501,7 +501,7 @@ export function MissingFuelEntryModal({ initialAssetId, workChoices, scanHeaders
       const usage = parseNumber(draft.usageReading);
       if (draft.usageMetric !== 'none' && (usage === null || usage < 0)) {
         errors.usageReading = selectedAsset?.usageMetric === 'both'
-          ? 'Enter a reading or choose no historical usage.'
+          ? 'Enter a reading or choose No reading available.'
           : 'Enter a reading or select N/A.';
       } else if (draft.usageMetric === 'percentage' && usage !== null && usage > 100) {
         errors.usageReading = 'Enter a percentage from 0 to 100.';
@@ -573,12 +573,12 @@ export function MissingFuelEntryModal({ initialAssetId, workChoices, scanHeaders
           guide.reject(data.field, data.error);
           return;
         }
-        throw new Error(data.error || 'Failed to save the missing fuel entry.');
+        throw new Error(data.error || 'Unable to save fuel use.');
       }
       onLedgerUpdated(data);
       setSaved(true);
     } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : 'Failed to save the missing fuel entry.');
+      setError(saveError instanceof Error ? saveError.message : 'Unable to save fuel use.');
     } finally {
       setIsSaving(false);
     }
@@ -602,7 +602,7 @@ export function MissingFuelEntryModal({ initialAssetId, workChoices, scanHeaders
       <RecordingWizard
         formRef={wizardRef}
         id="missing-fuel"
-        title={step === 'review' ? 'Review fuel use' : 'Record past fuel use'}
+        title={step === 'review' ? 'Review fuel use' : 'Record fuel use'}
         step={step}
         progress={<RecordingProgress index={stepIndex - 1} count={issueSteps.length - 1} />}
         question={step === 'review' ? undefined : step === 'usage' && metric === 'none' ? 'Who filled up?' : issueQuestions[step]}
@@ -808,16 +808,16 @@ export function MissingFuelEntryModal({ initialAssetId, workChoices, scanHeaders
     <div className={`${styles.fuelSlipFlowBackdrop} ${styles.desktopMissingEntryModal} ${styles.accountFuelBackdrop}`} data-fuel-recording data-website-overlay role="dialog" aria-modal="true" aria-labelledby="missing-fuel-title">
       <div className={`${styles.missingEntryModal} ${saved ? styles.missingEntrySuccessModal : ''} ${styles.accountFuelModal} ${accountStyles.modalTheme} ${step === 'asset' && !saved ? pickerStyles.modal : ''}`} data-asset-choice-modal={step === 'asset' && !saved ? 'true' : undefined}>
         <header className={styles.missingEntryHeader} data-asset-choice-header={step === 'asset' && !saved ? 'true' : undefined}>
-          <div><h2 id="missing-fuel-title">Record past fuel use</h2><p>{step === 'asset' ? 'Choose an asset' : selectedAsset?.title} • {storage.name}</p></div>
-          <button type="button" className={`${styles.closeButton} ${styles.accountFuelClose} ${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`} onClick={onExit} disabled={isSaving} aria-label="Close missing fuel entry" data-modal-close="true"><span aria-hidden="true">×</span></button>
+          <div><h2 id="missing-fuel-title">Record fuel use</h2><p>{step === 'asset' ? 'Choose an asset' : selectedAsset?.title} • {storage.name}</p></div>
+          <button type="button" className={`${styles.closeButton} ${styles.accountFuelClose} ${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`} onClick={onExit} disabled={isSaving} aria-label="Close fuel use" data-modal-close="true"><span aria-hidden="true">×</span></button>
         </header>
 
         <div className={step === 'asset' && !saved ? pickerStyles.contents : styles.missingEntryScrollBody}>
           {saved ? (
             <section className={styles.missingEntrySuccess}>
               <span className={styles.successIcon}><CheckIcon /></span>
-              <h3>Fuel entry saved</h3>
-              <p>The earlier fuel issue has been added to the ledger.</p>
+              <h3>Fuel use saved</h3>
+              <p>This fuel use has been added to the ledger.</p>
             </section>
           ) : (
             <>

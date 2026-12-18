@@ -5,8 +5,8 @@ import FuelLocationModal, { type FuelLocationCoordinates } from '../../../compon
 import { DesktopWorkspaceProvider } from '../../../components/DesktopWorkspace';
 import { scanLocation } from '../../../lib/tank-scan-location';
 import FuelClient from '../../fuel/fuel-client';
-import styles from '../../fuel/page.module.css';
-import accountStyles from '../../account/page.module.css';
+import TankScanPanel from '../../../components/TankScanPanel';
+import panel from '../../../components/TankScanPanel.module.css';
 
 type Props = {
   code: string; tankId: string; name: string; account: string;
@@ -20,6 +20,8 @@ export default function TankScan({ code, tankId, name, account, pinEnabled, star
   const [mode, setMode] = useState<'account' | 'choice' | 'pin' | 'operator'>(
     startPin && pinEnabled ? 'pin' : account ? 'account' : 'choice');
   const [pin, setPin] = useState('');
+  const [visible, setVisible] = useState(false);
+  const [invalid, setInvalid] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const key = 'tank-login:' + code;
@@ -51,54 +53,109 @@ export default function TankScan({ code, tankId, name, account, pinEnabled, star
   async function authenticate(event: FormEvent) {
     event.preventDefault();
     if (mode !== 'pin' || busy || !location) return;
+    if (!/^\d{4,8}$/.test(pin)) {
+      setInvalid(true);
+      setError('Enter the 4 to 8 digit PIN for this tank.');
+      return;
+    }
+    setInvalid(false);
     setError('');
+    setVisible(false);
+    try {
+      scanLocation(location);
+    } catch {
+      setLocation(null);
+      return;
+    }
     setBusy(true);
     try {
       const response = await fetch(endpoint + '?action=unlock', {
         method: 'POST', headers: { 'Content-Type': 'application/json', 'x-tank-location': JSON.stringify(location) },
         body: JSON.stringify({ pin }),
       });
-      const result = await response.json();
-      if (!response.ok || !result.ok) throw new Error(result.error || 'Check the fuel PIN.');
+      const result = await response.json().catch(() => null);
+      if (!response.ok || !result?.ok) {
+        if (response.status === 401) setInvalid(true);
+        if (response.status === 429) {
+          setError('Too many attempts. Wait a few minutes before trying again.');
+        } else {
+          setError(result?.error || 'Unable to verify the fuel PIN. Please try again.');
+        }
+        return;
+      }
       setPin('');
       setMode('operator');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to verify the PIN.');
+    } catch {
+      setError('Unable to connect. Check your connection and try again.');
     } finally { setBusy(false); }
   }
 
+  function changeAccess() {
+    setError('');
+    setInvalid(false);
+    setPin('');
+    setVisible(false);
+    setMode('choice');
+    if (location) {
+      try { scanLocation(location); } catch { setLocation(null); }
+    }
+  }
+
   if (!ready) return null;
-  if (!location) return <FuelLocationModal subject={name} onReady={capture} onCancel={() => window.location.assign('/')} />;
+  if (!location) return <FuelLocationModal tankScan subject={name} onReady={capture} onCancel={() => window.location.assign('/')} />;
 
   if (mode === 'account' || mode === 'operator') {
     const fuel = <FuelClient key={mode} addedByLabel={mode === 'account' ? account : 'Tank PIN'}
-      scan={{ tankId, location, assetId: asset, pinEndpoint: mode === 'operator' ? endpoint : undefined,
-        onAccessChange: () => { setError(''); setMode('choice'); } }} />;
+      scan={{ tankId, tankName: name, location, assetId: asset, pinEndpoint: mode === 'operator' ? endpoint : undefined,
+        onAccessChange: changeAccess }} />;
     return mode === 'operator' ? <DesktopWorkspaceProvider workspace={null}>{fuel}</DesktopWorkspaceProvider> : fuel;
   }
 
-  return <div className={styles.modalOverlay + ' ' + styles.accountFuelBackdrop} data-website-overlay role="dialog" aria-modal="true" aria-labelledby="tank-scan-title">
-    <form className={styles.modalCard + ' ' + styles.accountFuelModal + ' ' + accountStyles.modalTheme} onSubmit={authenticate}>
-      <div className={styles.modalHeader}>
-        <h2 id="tank-scan-title">{name}</h2>
-        <button type="button" data-modal-close="true" aria-label="Close dialog" className={accountStyles.modalCloseButton}
-          onClick={() => window.location.assign('/')}>×</button>
-      </div>
-      {mode === 'pin' && <label className={styles.storageNameField}>Fuel PIN
-        <span className={styles.storageInput}><input type="password" inputMode="numeric" autoComplete="off" required
-          pattern="[0-9]{4,8}" maxLength={8} placeholder="4 to 8 digits" value={pin}
-          onChange={event => setPin(event.target.value.replace(/\D/g, ''))} /></span>
-      </label>}
-      {error && <p role="alert" className={styles.noticeError}>{error}</p>}
-      <div className={styles.fuelModalFooter}>
-        {mode === 'pin' ? <>
-          <button type="button" disabled={busy} className={styles.fuelModalCancelButton} onClick={() => { setMode('choice'); setError(''); setPin(''); }}>Back</button>
-          <button type="submit" disabled={busy || pin.length < 4} className={styles.fuelModalPrimaryButton}>{busy ? 'Checking…' : 'Continue'}</button>
-        </> : <>
-          {pinEnabled && <button type="button" className={styles.fuelModalCancelButton} onClick={() => setMode('pin')}>Use fuel PIN</button>}
-          <button type="button" className={styles.fuelModalPrimaryButton} onClick={account ? () => setMode('account') : login}>{account ? 'Use account' : 'Log in'}</button>
-        </>}
-      </div>
-    </form>
-  </div>;
+  return (
+    <TankScanPanel tank={name} title={mode === 'pin' ? 'Enter fuel PIN' : 'Tank access'}
+      onClose={() => window.location.assign('/')}>
+      {mode === 'pin' ? (
+        <form className={panel.form} onSubmit={authenticate} noValidate>
+          <div className={panel.pin}>
+            <label htmlFor="tank-pin">Fuel PIN</label>
+            <div className={panel.input}>
+              <input id="tank-pin" type={visible ? 'text' : 'password'} inputMode="numeric" autoComplete="off"
+                required pattern="[0-9]{4,8}" placeholder="4 to 8 digits" value={pin} disabled={busy}
+                aria-invalid={invalid} aria-describedby={error ? 'tank-access-error' : undefined}
+                onChange={event => {
+                  const next = event.target.value.replace(/\s/g, '');
+                  if (/^\d{0,8}$/.test(next)) setPin(next);
+                  setInvalid(false);
+                  setError('');
+                }} />
+              <button className={panel.reveal} type="button" disabled={busy} aria-controls="tank-pin"
+                onClick={() => setVisible(current => !current)}>{visible ? 'Hide' : 'Show'}</button>
+            </div>
+          </div>
+          {error && <p id="tank-access-error" role="alert" className={panel.error}>{error}</p>}
+          <div className={panel.actions}>
+            <button type="button" disabled={busy} onClick={changeAccess}>Back</button>
+            <button type="submit" disabled={busy} className={panel.primary}>{busy ? 'Checking…' : 'Continue'}</button>
+          </div>
+        </form>
+      ) : (
+        <div className={panel.options}>
+          {pinEnabled && <button type="button" className={panel.option} onClick={() => setMode('pin')}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true">
+              <rect x="4" y="10" width="16" height="12" rx="3" /><path d="M7 10V7a5 5 0 0 1 10 0v3M12 15v3" />
+            </svg>
+            <strong>Use fuel PIN</strong>
+            <small>Enter the PIN for this tank.</small>
+          </button>}
+          <button type="button" className={panel.option} onClick={account ? () => setMode('account') : login}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true">
+              <circle cx="12" cy="7" r="4" /><path d="M4 21a8 8 0 0 1 16 0" />
+            </svg>
+            <strong>{account ? 'Use account' : 'Log in'}</strong>
+            <small>{account || 'Use your atASSET account.'}</small>
+          </button>
+        </div>
+      )}
+    </TankScanPanel>
+  );
 }

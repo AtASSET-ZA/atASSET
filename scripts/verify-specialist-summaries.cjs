@@ -130,6 +130,7 @@ async function verify(page){
   assert.equal(await page.$('#asset-first button[aria-expanded="true"]'),null);
   assert.equal(await page.$(dialog),null,'View-only jumps open the card without an editor');
   await click(page,'Back to summary');
+  await page.waitForSelector('[role="dialog"] button[title="Tractor"]');
   await page.waitForSelector('input[aria-label="Search assets"]');
   assert.equal(await page.$eval('header input[aria-label="Search assets"]',input=>input.value),'Tract');
   assert.equal(await page.$$('button[title="Tractor"]').then(rows=>rows.length),2);

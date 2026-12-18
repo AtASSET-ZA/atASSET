@@ -10,7 +10,7 @@ type Entries = { entries: BudgetCostEntry[]; hasMore: boolean };
 type Refresh = () => Promise<void>;
 const entryDate = new Intl.DateTimeFormat('en-GB', {day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC'});
 
-function AssetEntries({ budget, assetId, onRefresh }: { budget: TrackedBudget; assetId: string; onRefresh: Refresh }) {
+export function AssetEntries({ budget, assetId, onRefresh }: { budget: TrackedBudget; assetId: string; onRefresh: Refresh }) {
   const desktop = useDesktopControls();
   const [page, setPage] = useState(1);
   const [retry, setRetry] = useState(0);

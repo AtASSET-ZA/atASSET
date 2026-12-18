@@ -284,11 +284,11 @@ export const pageHelp = {
     title: "Budgets",
     purpose: "Help you spot rising costs by comparing actual spending with the amount you planned.",
     actions: [
-      "Use Add Budget to set a spending limit for a period and the assets it covers.",
-      "Review progress against recorded costs and use Alerts to see which budgets need attention.",
-      "Download budget reports for review or sharing.",
+      "Choose a separate limit for each asset or one shared limit for a group.",
+      "The bar shows recorded spending. Alerts also flag projected shortfalls and overdue payments.",
+      "Use Manage → Recurring costs to release a payment once it’s in the Cost Ledger.",
     ],
-    start: "Choose what you want to control, then set the amount and period in Add Budget.",
+    start: "Choose Add Budget, then select your assets, costs, period and limit.",
   },
   fuelEntry: {
     title: "Manage your fuel",

@@ -483,7 +483,8 @@ export async function listBudgetCostEntries(
     select budget.period, budget.revision, entry.*
     from public.asset_cost_budgets budget
     join public.asset_register_items asset on asset.user_id = budget.user_id
-      and asset.id = $7::uuid and asset.id = any(budget.group_asset_ids)
+      and asset.id = $7::uuid
+      and (asset.id = any(budget.group_asset_ids) or asset.id = budget.asset_register_item_id)
     left join lateral (
       select invoice.id::text, to_char(invoice.invoice_date, 'YYYY-MM-DD') as date,
         case when invoice.source = 'fuel_slip' then 'fuel_slip' else invoice.cost_category end as category,
@@ -494,7 +495,7 @@ export async function listBudgetCostEntries(
       limit $9 offset $10
     ) entry on true
     where budget.user_id = $1 and budget.id = $6::uuid
-      and ($8::uuid[] is null or budget.group_asset_ids <@ $8::uuid[])
+      and ($8::uuid[] is null or (asset.id = any($8::uuid[]) and budget.group_asset_ids <@ $8::uuid[]))
   `, [userId, monthly.start, monthly.end, annual.start, annual.end, budgetId, assetId,
     allowedAssetIds, ENTRY_PAGE_SIZE + 1, (page - 1) * ENTRY_PAGE_SIZE]);
   const first = result.rows[0];

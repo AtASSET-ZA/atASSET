@@ -42,6 +42,37 @@ function RecurringDeleteDialog({cost, busy, onClose, onDelete}: {
   </AssetAccessSettingsDialog>;
 }
 
+type Payment = BudgetRecurringCost['payments'][number];
+const paymentLabels = {upcoming:'Upcoming', overdue:'Overdue', today:'Due today', recorded:'Recorded', skipped:'Skipped'};
+
+function Instalments({cost, busy, update}: {
+  cost: BudgetRecurringCost; busy: boolean;
+  update: (payment: Payment, state: 'recorded' | 'skipped' | 'open') => Promise<boolean>;
+}) {
+  const [selected, select] = useState('');
+  const payments = cost.payments;
+  const payment = payments.find(p => p.date === (selected || cost.nextDue)) ?? payments[0];
+  const closed = payment.state === 'recorded' || payment.state === 'skipped';
+  async function apply(state: 'recorded' | 'skipped' | 'open') {
+    if (await update(payment, state)) select(payment.date);
+  }
+  return <div className={styles.instalment}>
+    <label>Payment
+      <select disabled={busy} value={payment.date} onChange={event => select(event.target.value)}>
+        {payments.map(p => <option key={p.date} value={p.date}>{dateLabel(p.date)} {p.date.slice(0,4)} · {paymentLabels[p.state]}</option>)}
+      </select>
+    </label>
+    <div className={styles.costControls}>
+      {closed ? <button type="button" disabled={busy} onClick={() => void apply('open')}>Undo</button> : <>
+        <button type="button" disabled={busy} onClick={() => void apply('recorded')}>Already in Cost Ledger</button>
+        <button type="button" disabled={busy} onClick={() => void apply('skipped')}>Skip this payment</button>
+      </>}
+    </div>
+    <small role="status">{closed ? 'This payment is excluded from the reserve. Undo to include it again.'
+      : 'Either action releases this payment from the reserve. It won’t change your Cost Ledger.'}</small>
+  </div>;
+}
+
 function CostEditor({ cost, busy, onSave, onDelete, canEdit, canDelete }: {
   canEdit: boolean; canDelete: boolean; onDelete: (deleteSaved: boolean) => Promise<boolean>;
   cost: BudgetRecurringCost; busy: boolean; onSave: (amount: number, paused: boolean) => Promise<boolean>;
@@ -87,18 +118,18 @@ export default function BudgetRecurringCosts({budget, controls}: {
   const canDelete = desktop.can('deleteCosts');
   const manage = (canEdit || canDelete) && costs.some(cost => cost.editableAmount !== null);
   const allocationNote = due.some(cost => cost.allocationNeeded) &&
-    <p className={styles.detailsNote}>Available funds exclude unallocated shares.</p>;
+    <p className={styles.detailsNote}>Shared costs without an allocation are missing from the reserved total.</p>;
 
   if (controls) return <>
     <div className={styles.recurringBar}>
-      <span>Remaining this {budget.period === 'annual' ? 'year' : 'month'}<strong>{scheduledTotal}</strong></span>
+      <span>{due.some(cost => cost.overdueCount) ? 'Outstanding including overdue' : budget.period === 'annual' ? 'Due this year' : 'Due this month'}<strong>{scheduledTotal}</strong></span>
       {!desktop.workspace && <button type="button" className={styles.addPayment} disabled={controls.busy} onClick={controls.onAdd}>
         <span aria-hidden="true">+ </span>Add recurring cost
       </button>}
     </div>
     {costs.length ? <table className={styles.paymentTable} aria-label="Recurring costs">
       <thead><tr>
-        <th scope="col">Description</th><th scope="col">Frequency</th><th scope="col">Next payment</th><th scope="col">Amount</th>
+        <th scope="col">Description</th><th scope="col">Frequency</th><th scope="col">Next due</th><th scope="col">Per payment</th>
         {manage && <th scope="col" aria-label="Actions" />}
       </tr></thead>
       <tbody>{costs.map(cost => {
@@ -111,7 +142,9 @@ export default function BudgetRecurringCosts({budget, controls}: {
             <td>{frequencies[cost.frequency]}</td>
             <td>{cost.paused ? 'Paused' : cost.nextDue
               ? <time dateTime={cost.nextDue}>{new Date(cost.nextDue + 'T00:00:00Z').toLocaleDateString('en-GB', {day:'numeric',month:'short',year:'numeric',timeZone:'UTC'})}</time>
-              : 'None this period'}</td>
+              : cost.payments?.length ? 'No payments left' : 'None this period'}
+              {!cost.paused && cost.overdueCount > 0 && <small className={styles.negative}>{cost.overdueCount} overdue</small>}
+              {!cost.paused && cost.count > 1 && <small>{cost.count} payments</small>}</td>
             <td>{cost.allocationNeeded ? 'Allocation needed' : budgetAmountLabel(cost.instalment)}</td>
             {manage && <td>{editable && <button type="button" className={`${ledger.secondaryButtonSmall} ${ledger.invoiceManageButton}`}
               aria-label={`${open ? "Done managing" : "Manage"} ${cost.description}`} disabled={controls.busy} aria-expanded={open} aria-controls={open ? panel : undefined}
@@ -121,6 +154,11 @@ export default function BudgetRecurringCosts({budget, controls}: {
           </tr>
           {open && <tr><td colSpan={5} id={panel} className={styles.paymentEditor}>
             {cost.shared && <small>Changes apply to all linked assets.</small>}
+            {canEdit && !cost.paused && !!cost.payments?.length && <Instalments cost={cost} busy={controls.busy}
+              update={(payment, state) => controls.save('/api/recurring-commitments/' + cost.id, {
+                previousAmount: cost.editableAmount, previousPaused: cost.paused,
+                payment: {date: payment.date, state, previous: payment.state === 'recorded' || payment.state === 'skipped' ? payment.state : 'open'},
+              })} />}
             <CostEditor key={String(cost.editableAmount) + String(cost.paused)} cost={cost} busy={controls.busy}
               canEdit={canEdit} canDelete={canDelete}
               onDelete={deleteSaved => controls.save('/api/recurring-commitments/' + cost.id,{deleteSaved,previousAmount:cost.editableAmount,previousPaused:cost.paused},'DELETE')}
@@ -134,8 +172,8 @@ export default function BudgetRecurringCosts({budget, controls}: {
 
   return <div className={styles.recurringContent}>
     {due.length ? <ul className={styles.recurringList}>{due.map(cost => <li key={cost.id}>
-      <div><strong>{cost.description}</strong><small>{[frequencies[cost.frequency], cost.nextDue && 'Due ' + dateLabel(cost.nextDue),
-        cost.count > 1 && cost.count + ' payments', cost.shared && 'Shared cost'].filter(Boolean).join(' · ')}</small></div>
+      <div><strong>{cost.description}</strong><small>{[frequencies[cost.frequency], cost.nextDue && (cost.overdueCount ? 'Overdue since ' : 'Due ') + dateLabel(cost.nextDue),
+        cost.count > 1 && cost.count + ' × ' + budgetAmountLabel(cost.instalment), cost.shared && 'Shared cost'].filter(Boolean).join(' · ')}</small></div>
       <strong>{cost.allocationNeeded ? 'Allocation needed' : formatBudgetMoney(cost.expected)}</strong>
     </li>)}</ul> : <p className={styles.detailsNote}>No payments due this period.</p>}
     {allocationNote}

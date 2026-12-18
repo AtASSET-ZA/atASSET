@@ -22,7 +22,7 @@ export async function GET(request: NextRequest) {
   const budgetId = params.get('budgetId');
   const budgets = budgetId !== null
     ? data.budgets.filter(budget => budget.id === budgetId)
-    : filterTrackedBudgets(data.budgets, params.get('q') || '', { asset: params.get('asset') || 'all', period: params.get('period') || 'all', status: params.get('status') || 'all' });
+    : filterTrackedBudgets(data.budgets, params.get('q') || '', { asset: params.get('asset') || 'all', period: params.get('period') || 'all', status: params.get('status') || 'all' }, recurringOverride);
   const headers = { 'Cache-Control': 'private, no-store, max-age=0' };
   if (!budgets.length) return NextResponse.json({ error: 'No matching budgets to export.' }, { status: 404, headers });
   const assetName = budgets.length === 1 ? budgets[0].assetTitle : '';

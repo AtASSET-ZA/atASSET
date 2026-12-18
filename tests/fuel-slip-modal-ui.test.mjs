@@ -554,13 +554,25 @@ const pastUseScript = new vm.Script(ts.transpileModule(pastUseSource, {
   fileName: 'past-use.tsx',
   compilerOptions: { target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.React },
 }).outputText);
-function renderPastUse(step, props) {
+function renderPastUseMarkup(step, props) {
   return renderToStaticMarkup(pastUseScript.runInNewContext({
-    React, styles: {}, guide: { field() {}, hint() {} }, isSaving: false, step,
+    React, styles: {}, fuelNext: 'fuel-next', guide: { field() {}, hint() {} }, isSaving: false, step,
     formatFuelSlipDate: recording.formatFuelSlipDate, selectedAsset: { title: 'Massey Ferguson' },
     storage: { name: 'Main Diesel Tank', currentLitres: 7000 }, fuelTypeLabel: 'Diesel',
     draft: {}, rate: null, treatment: '', ...props,
-  })).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  }));
+}
+
+test('each tank balance option pulses until the operator makes a choice', () => {
+  const preview = treatment => renderPastUseMarkup('balance', { treatment, litres: 11 });
+  assert.equal(preview('').match(/<button[^>]*class="fuel-next"/g)?.length, 3);
+  for (const choice of ['not_yet_reflected', 'already_reflected', 'not_sure']) {
+    assert.doesNotMatch(preview(choice), /fuel-next/);
+  }
+});
+
+function renderPastUse(step, props) {
+  return renderPastUseMarkup(step, props).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
 test('past fuel review keeps the asset in the header and the issue details in the summary', () => {

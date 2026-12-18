@@ -67,7 +67,7 @@ export function installMobileKeyboard() {
   const sync = () => {
     const element = document.activeElement;
     const field = element instanceof HTMLElement && element.matches(editable) ? element : null;
-    // Tank PIN entry is mounted on the document, outside the scaled workspace.
+    // QR access is mounted on the document, outside the scaled workspace.
     const scale = field?.closest('[data-tank-access]') ? 1 : currentWebsiteScale();
     const rotated = Math.abs(width - window.innerWidth) > 40;
     if (field || rotated) window.clearTimeout(settleTimer);
@@ -119,11 +119,12 @@ export function installMobileKeyboard() {
     schedule();
   };
   // Validation and step changes can move the active field without resizing
-  // the keyboard. Recheck its bounds after React updates the fuel form.
-  const onFuelInput = (event: Event) => {
-    if (location.pathname.startsWith('/fuel-scan/') || (event.target instanceof HTMLElement && event.target.closest('[data-tank-access]'))) schedule();
+  // the keyboard. Recheck its bounds after React updates the scan form.
+  const onScanInput = (event: Event) => {
+    if (location.pathname.startsWith('/scan/') || location.pathname.startsWith('/fuel-scan/') ||
+        (event.target instanceof HTMLElement && event.target.closest('[data-tank-access]'))) schedule();
   };
-  document.addEventListener('input', onFuelInput);
+  document.addEventListener('input', onScanInput);
   document.addEventListener('focusin', focus);
   document.addEventListener('focusout', schedule);
   viewport.addEventListener('resize', schedule);
@@ -134,7 +135,7 @@ export function installMobileKeyboard() {
   return () => {
     cancelAnimationFrame(frame);
     window.clearTimeout(settleTimer);
-    document.removeEventListener('input', onFuelInput);
+    document.removeEventListener('input', onScanInput);
     document.removeEventListener('focusin', focus);
     document.removeEventListener('focusout', schedule);
     viewport.removeEventListener('resize', schedule);

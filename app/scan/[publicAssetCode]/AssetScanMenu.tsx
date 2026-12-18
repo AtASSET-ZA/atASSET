@@ -69,9 +69,11 @@ export default function AssetScanMenu({ title, usage, meter, fuel, rights, choos
             ))}
           </WholeRowGrid>
         </div>
-        <footer className={choice.modalFooter}>
-          <button type="button" className={choosingFuel ? actions.cancelAction : choice.primaryButton} onClick={onClose}>{choosingFuel ? 'Back' : 'Done'}</button>
-        </footer>
+        {choosingFuel && (
+          <footer className={choice.modalFooter}>
+            <button type="button" data-local-step-style="" className={actions.cancelAction} onClick={onClose}>Back</button>
+          </footer>
+        )}
       </section>
     </div>
   );

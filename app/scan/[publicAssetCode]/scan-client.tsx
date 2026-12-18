@@ -1,4 +1,5 @@
 "use client";
+import { createPortal } from 'react-dom';
 import dynamic from 'next/dynamic';
 import AssetScanMenu, { type AssetAction } from './AssetScanMenu';
 import QrAccessChoices from '../../../components/QrAccessChoices';
@@ -26,6 +27,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ComponentProps,
   type ChangeEvent,
   type FormEvent,
 } from "react";
@@ -1058,6 +1060,13 @@ function CloseIcon({ className }: IconProps) {
   );
 }
 
+// Use the same viewport-sized entry panel as storage scans, outside page zoom.
+function AssetAccessPanel(props: ComponentProps<typeof TankScanPanel>) {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  return mounted ? createPortal(<TankScanPanel {...props} tankAccess />, document.body) : null;
+}
+
 export default function ScanClient({
   publicAssetCode,
   desktopOwnerId,
@@ -1180,7 +1189,6 @@ export default function ScanClient({
     message: string;
   } | null>(null);
   const [pendingSyncCount, setPendingSyncCount] = useState(0);
-  const refreshAfterFuel = useRef(false);
   const [savedOnPhone, setSavedOnPhone] = useState(false);
   const savedPhoneEventId = useRef<string | null>(null);
   const editorNoticeRef = useRef<HTMLDivElement>(null);
@@ -2781,7 +2789,7 @@ export default function ScanClient({
 
     if (publicScan) {
       const result = await persistPendingScanUpdate(nextPendingUpdate);
-      if (result) showFinished(result);
+      if (result) returnAfterUpdate(result);
       return;
     }
     setPendingUpdate(nextPendingUpdate);
@@ -3071,12 +3079,12 @@ export default function ScanClient({
     }
   }
 
-  function showFinished(result?: PersistPendingScanUpdateResult) {
+  function returnAfterUpdate(result: PersistPendingScanUpdateResult) {
     setActiveEditor(null);
     setFinishError('');
     setNotice(null);
-    if (result && !result.syncedToServer) setSavedOnPhone(true);
-    setScreen('finish');
+    if (!result.syncedToServer) setSavedOnPhone(true);
+    setScreen('menu');
   }
 
   async function endScan() {
@@ -3109,7 +3117,7 @@ export default function ScanClient({
       hours: work.completedUsage === null ? '' : String(work.completedUsage),
     });
     if (!result) throw new Error('The work could not be confirmed. Check the reading and connection, then retry.');
-    showFinished(result);
+    returnAfterUpdate(result);
   }
 
   function chooseAction(action: AssetAction) {
@@ -3301,9 +3309,9 @@ export default function ScanClient({
     condition: asset.kind === 'property' || asset.kind === 'stock' ? '' : asset.condition,
   })) : '';
   if (publicScan && isDone) {
-    return <TankScanPanel title="Thank you!" tank={assetPreview?.title || 'Asset scan'}>
+    return <AssetAccessPanel title="Thank you!" tank={assetPreview?.title || 'Asset scan'}>
       {savedOnPhone && <p role="status">Saved on this phone. Reconnect to sync your update.</p>}
-    </TankScanPanel>;
+    </AssetAccessPanel>;
   }
 
   if (publicScan && !asset) {
@@ -3316,15 +3324,15 @@ export default function ScanClient({
     const exit = () => window.location.assign('/');
     const error = assetOpenError || (notice?.tone === 'error' ? notice.message : '');
     if (accessStep === 'choice') return (
-      <TankScanPanel title="Asset access" tank={name} onClose={exit}>
+      <AssetAccessPanel title="Asset access" tank={name} onClose={exit}>
         <QrAccessChoices kind="asset" account={desktopOwnerId ? accountName || 'Signed-in account' : ''}
           onPin={pinEnabled ? () => { back(); setAccessStep('pin'); } : undefined}
           onLogin={() => { back(); if (desktopOwnerId) setAccessStep('account'); else loginForAsset(); }} />
         {error && <p role="alert" className={panel.error}>{error}</p>}
-      </TankScanPanel>
+      </AssetAccessPanel>
     );
     if (!locationReady) return (
-      <TankScanPanel title="Allow location" tank={name} onClose={back}>
+      <AssetAccessPanel title="Allow location" tank={name} onClose={back}>
         <div className={panel.status} data-state={locationState}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
             <path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z" /><circle cx="12" cy="10" r="3" />
@@ -3333,17 +3341,17 @@ export default function ScanClient({
         </div>
         {locationState === 'error' && <p className={panel.error} role="alert">{locationMessage}</p>}
         <div className={panel.actions}>
-          <button type="button" onClick={back}>Back</button>
+          <button type="button" data-local-step-style="" onClick={back}>Back</button>
           <button type="button" className={panel.primary} disabled={locationState === 'capturing'} onClick={() => void captureLocation(false)}>
             {locationState === 'capturing' ? 'Finding location…' : locationState === 'error' ? 'Try again' : 'Allow location'}
           </button>
         </div>
-      </TankScanPanel>
+      </AssetAccessPanel>
     );
-    if (accessStep === 'account') return <TankScanPanel title="Opening asset…" tank={name} />;
+    if (accessStep === 'account') return <AssetAccessPanel title="Opening asset…" tank={name} />;
     return (
-      <TankScanPanel title="Enter asset PIN" tank={name} onClose={busy ? undefined : back}>
-        <form className={panel.form} onSubmit={handlePinSubmit}>
+      <AssetAccessPanel title="Enter asset PIN" tank={name} onClose={busy ? undefined : back}>
+        <form className={`${panel.form} ${panel.assetPinForm}`} onSubmit={handlePinSubmit}>
           <div className={panel.pin}>
             <label htmlFor="asset-pin">Farm scan PIN</label>
             <div className={panel.input}>
@@ -3354,34 +3362,32 @@ export default function ScanClient({
             </div>
           </div>
           <label className={panel.pin}>Your name
-            <span className={panel.input}><input autoComplete="name" placeholder="Name of person scanning" disabled={busy} value={operatorName}
+            <span className={panel.input}><input autoComplete="name" placeholder="Scanner’s name" disabled={busy} value={operatorName}
               onChange={event => setOperatorName(normalizeOperatorName(event.target.value))} /></span>
           </label>
           {error && <p className={panel.error} role="alert">{error}</p>}
           <div className={panel.actions}>
-            <button type="button" disabled={busy} onClick={back}>Back</button>
-            <button type="submit" disabled={busy} className={panel.primary}>{busy ? 'Checking…' : 'Continue'}</button>
+            <button type="button" data-local-step-style="" disabled={busy} onClick={back}>Back</button>
+            <button type="submit" data-local-step-style="" disabled={busy} className={panel.primary}>{busy ? 'Checking…' : 'Continue'}</button>
           </div>
         </form>
-      </TankScanPanel>
+      </AssetAccessPanel>
     );
   }
 
   if (publicScan && asset && !activeEditor) {
     const rights = accountQuery ? workspace?.permissions : undefined;
-    const menu = () => {
-      setScreen('menu');
-      if (refreshAfterFuel.current) {
-        refreshAfterFuel.current = false;
-        updateQrScanSession(normalizedCode, current => ({ ...current, hours: undefined, hasUsage: false }));
-        void loadUnlockedAsset();
-      }
+    const menu = () => setScreen('menu');
+    const afterFuel = () => {
+      menu();
+      updateQrScanSession(normalizedCode, current => ({ ...current, hours: undefined, hasUsage: false }));
+      void loadUnlockedAsset();
     };
     const fuel = () => setScreen('fuel');
     const endpoint = '/api/scan/assets/' + encodeURIComponent(normalizedCode) + '/checklist' + accountQuery;
     const usage = formatUsage(asset);
     if (screen === 'finish') return (
-      <TankScanPanel title="Are you finished?" tank={asset.title}>
+      <AssetAccessPanel title="Are you finished?" tank={asset.title}>
         {savedOnPhone && <p role="status">Saved on this phone. Reconnect to sync before finishing.</p>}
         {finishError && <p role="alert" className={panel.error}>{finishError}</p>}
         <div className={panel.actions + ' ' + panel.confirm}>
@@ -3390,24 +3396,24 @@ export default function ScanClient({
             {isSaving ? 'Ending…' : 'Yes'}
           </button>
         </div>
-      </TankScanPanel>
+      </AssetAccessPanel>
     );
     if (screen === 'slip' || screen === 'storage') {
       const allowed = desktopOwnerId === asset.userId && (!workspace || (workspace.permissions.viewFuel &&
         (screen === 'slip' ? workspace.permissions.addFuel : workspace.permissions.viewFuelStorage && workspace.permissions.recordFuelIssues)));
       if (!allowed) return (
-        <TankScanPanel title="Record fuel" tank={asset.title} onClose={fuel}>
+        <AssetAccessPanel title="Record fuel" tank={asset.title} onClose={menu}>
           <p role="status">Sign in with access to this asset’s {screen === 'slip' ? 'fuel slips' : 'fuel storage'}.</p>
           <div className={panel.actions}>
-            <button type="button" onClick={fuel}>Back</button>
+            <button type="button" data-local-step-style="" onClick={fuel}>Back</button>
             <button type="button" className={panel.primary} onClick={() => {
               loginForAsset(screen);
             }}>Log in</button>
           </div>
-        </TankScanPanel>
+        </AssetAccessPanel>
       );
       return <FuelClient initialAssetId={asset.id} initialOpenAdd addedByLabel={operatorName}
-        assetScan={{ source: screen, title: asset.title, back: fuel, saved: () => { refreshAfterFuel.current = true; showFinished(); } }} />;
+        assetScan={{ source: screen, title: asset.title, back: fuel, exit: menu, saved: afterFuel }} />;
     }
     if (screen === 'maintenance') return <MaintenanceEntryChoice assetTitle={asset.title} assetDetails={usage}
       step="type" timing="done" onType={setScreen} onClose={menu} onBack={menu} />;
@@ -3425,7 +3431,7 @@ export default function ScanClient({
     return <AssetScanMenu key={screen} title={asset.title} usage={usage} meter={isMeterUsageMode(asset)}
       rights={rights} fuel={asset.canUpdateFuel} choosingFuel={screen === 'fuel'} gpsReady={locationReady}
       recapture={() => void captureLocation(false)} onAction={chooseAction}
-      onClose={screen === 'fuel' ? menu : () => showFinished()} />;
+      onClose={screen === 'fuel' ? menu : () => { setFinishError(''); setScreen('finish'); }} />;
   }
 
   if (isDone) {

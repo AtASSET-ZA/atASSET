@@ -987,7 +987,8 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
     }
   };
 
-  const exitHref = tankScan ? tankScan + '?resume=1' : '/';
+  const scanTarget = assetScan || tankScan;
+  const exitHref = scanTarget ? scanTarget + '?resume=1' : '/';
 
   if (businessSignup && mode === 'signup') return <BusinessSignup sender={sender} returnTo={sharedEnquiryReturnTo(returnTo)||sharedEnquiryReturnTo(getSafeReturnTo())} initialEmail={initialEmail}/>;
 
@@ -996,7 +997,7 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
       <div className={styles.shell} ref={signupFlowRef}>
         <div className={styles.topBar}>
           <Link href={exitHref} className={styles.homeLink}>
-            {tankScan ? "Back to tank access" : "Back to home"}
+            {assetScan ? "Back to asset access" : tankScan ? "Back to tank access" : "Back to home"}
           </Link>
         </div>
 

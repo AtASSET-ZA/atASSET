@@ -294,7 +294,7 @@ export function ManageFuelStorageChoiceModal({ storage, fuelTypeLabel, onClose, 
   }, [onClose]);
 
   return (
-    <div className={`${styles.fuelSlipFlowBackdrop} ${styles.accountFuelBackdrop}`} data-fuel-recording data-website-overlay role="dialog" aria-modal="true" aria-labelledby="manage-storage-choice-title">
+    <div className={`${styles.fuelSlipFlowBackdrop} ${styles.accountFuelBackdrop}`} data-fuel-recording data-website-overlay data-compact-phone-actions role="dialog" aria-modal="true" aria-labelledby="manage-storage-choice-title">
       <div className={`${styles.downloadModal} ${styles.sourceChoiceModal} ${styles.manageStorageChoiceModal} ${styles.accountFuelModal} ${accountStyles.modalTheme}`}>
         <div className={styles.modalHeader}>
           <div>

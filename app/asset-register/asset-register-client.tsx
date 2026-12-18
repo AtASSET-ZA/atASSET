@@ -15513,6 +15513,8 @@ export default function AssetRegisterClient({
                 </button>
               ) : null}
 
+              {hasOwnerViews && <OwnerViewSelector view={registerView} onChange={setSelectedOwnerView}/>}
+
               <div className={styles.assetFilterWrap} ref={assetFilterWrapRef}>
                 <RegisterHeaderButton
                   action="filters"
@@ -15913,7 +15915,7 @@ export default function AssetRegisterClient({
                 className={styles.searchInput}
                 value={searchTerm}
                 onChange={(event) => setSearchTerm(event.target.value)}
-                placeholder={hasOwnerViews ? "Search assets" : "Search by name, brand, model or serial"}
+                placeholder="Search by asset, brand, model or serial number…"
                 aria-label="Search asset register"
               />
 
@@ -15930,7 +15932,6 @@ export default function AssetRegisterClient({
             </label>
 
             <div className={styles.toolbarActions}>
-              {hasOwnerViews && <OwnerViewSelector view={registerView} onChange={setSelectedOwnerView}/>}
               {displayAssetGroups.length > 0 && (
                 <div className={styles.toolbarViewSwitch} role="group" aria-label="Asset list view">
                   {(['individual', 'grouped'] as const).map((layout) => (

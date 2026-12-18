@@ -17304,6 +17304,8 @@
   position: relative !important;
 }
 
+.registerHeader .headerActions > [role="combobox"],
+.registerHeader .headerActions > .registerViewControl,
 .registerHeader .headerActions .secondaryButton,
 .registerHeader .headerActions .filterTriggerButton {
   width: 100% !important;
@@ -17366,6 +17368,22 @@
     left: 0 !important;
     right: 0 !important;
     width: 100% !important;
+  }
+}
+
+.registerHeader .ownerRegisterHeaderActions:has(> [role="combobox"]) {
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+}
+
+@media (max-width: 980px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .registerHeader .ownerRegisterHeaderActions:has(> [role="combobox"]) {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+
+@media (max-width: 640px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .registerHeader .ownerRegisterHeaderActions:has(> [role="combobox"]) {
+    grid-template-columns: 1fr !important;
   }
 }
 

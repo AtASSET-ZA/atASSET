@@ -6,7 +6,7 @@ import type { SharedRegisterGroups } from '../../lib/shared-register-groups';
 import type { PublicAssetShare } from "../../lib/asset-share-links";
 import {useReceivedMember} from './ReceivedRegisterMember';
 import {SummaryJumpContext,type SummaryJump} from './SummaryJump';
-import SharedRegisterWorkspace, {type WorkspaceAsset} from './SharedRegisterWorkspace';
+import SharedRegisterWorkspace, {SharedRegisterViewContext, type WorkspaceAsset} from './SharedRegisterWorkspace';
 import type {SharedRegisterMessage} from '../../lib/shared-register-messages';
 import {canView,canUpdate,type PermissionSelection} from '../../lib/asset-permissions';
 import {sharedFactEditor,sharedReviewEditor,type FactEditor} from '../../lib/shared-fact-editor';
@@ -181,8 +181,12 @@ export default function SharedAssetCards({
     window.addEventListener('aim4price:problems-updated',refresh);
     return ()=>window.removeEventListener('aim4price:problems-updated',refresh);
   },[router,roleAccess?.audience]);
-  const [selectedView,setSelectedView]=useState<FinanceView>('finance');
-  useEffect(()=>setSelectedView('finance'),[shareToken,roleAccess?.audience]);
+  const receivedView = useContext(SharedRegisterViewContext);
+  const [directView, setDirectView] = useState<FinanceView>('finance');
+  const registerView = member ? receivedView : directView;
+  const [selectedView,setSelectedView]=useState<FinanceView>(registerView);
+  useEffect(()=>setDirectView('finance'),[shareToken,roleAccess?.audience]);
+  useEffect(()=>setSelectedView(registerView),[registerView,shareToken,roleAccess?.audience]);
   const [vatIncluded,setVatIncluded]=useState<Record<string,boolean>>({});
   const [opened, setOpened] = useState<number | null>(null);
   function closeCard() {
@@ -362,7 +366,7 @@ export default function SharedAssetCards({
                     details={audienceCard?.facts.map(([label,value]) => `${label}: ${value}`).join('\n')} availabilityUrl={availabilityUrl(item.assetId, true)} creditTarget={creditToken?{token:creditToken,assetKey:item.assetId||String(index)}:undefined} signInReturnTo={guestReturnTo} title={item.title} photos={item.photoUrls} asset={item} attachments={!permissionSelection && enquiry && enquiry.permissions.reports && ['owner','active','read-only'].includes(enquiry.access) ? enquiry.reports.map(report => ({name:report.label, url:`/api/asset-share-links/${enquiry.token}/reports/${report.id}`})) : []}/>;
     function toggleDetails() {
       if (showDetails) closeCard();
-      else void openAsset(index,item.assetId,dealer ? ()=>setSelectedView('finance') : undefined);
+      else void openAsset(index,item.assetId,()=>setSelectedView(registerView));
     }
     const cardActions = <>
       {showDetails && assetViewAvailable && <ViewSwitcher specialist={specialist} title={item.title} panelId={`${panelPrefix}-${index}`} view={financeView} onChoose={setSelectedView}/>}
@@ -494,7 +498,7 @@ export default function SharedAssetCards({
       </article>
     );
     const serial = audienceCard?.facts.find(([key]) => key === 'Serial / VIN')?.[1] ?? item.serialNumber;
-    return [{id:item.assetId || String(index),title:item.title,year:audienceCard?.filters?.year || item.yearModel?.toString(),condition:visible('usage') ? item.condition : undefined,
+    return [{assetViewAvailable,id:item.assetId || String(index),title:item.title,year:audienceCard?.filters?.year || item.yearModel?.toString(),condition:visible('usage') ? item.condition : undefined,
       search:[item.brandName,item.modelName,audienceCard?.filters?.search,visible('identity') ? serial : '',licensing && visible('registration') ? audienceCard?.facts.find(([key])=>key==='Registration')?.[1] : ''].join(' '), value:showValues ? item.valueExVat : null,card,
       shareControl:roleAccess && !roleAccess.canDownload && !guestReturnTo ? undefined : shareControl,
       licenceExportToken:roleAccess?.audience === 'Licence renewal partner' && roleAccess.canDownload && !guestReturnTo ? shareToken : undefined,
@@ -547,7 +551,7 @@ export default function SharedAssetCards({
           </header>}
           <div className={`${assetStyles.registerPanel} ${sharedStyles.openedPanel}`}>
             {example ? <div className={leadStyles.leadStack}>{rows.map(row => row.card)}</div>
-              : <SharedRegisterWorkspace key={shareToken || selectionKey} onJump={handleSummaryJump} businessName={senderName || share.senderName || ''} assets={rows} messages={workspaceMessages} readOwner={readOwner} presented={shareToken} guestReturnTo={guestReturnTo}
+              : <SharedRegisterWorkspace onRegisterViewChange={setDirectView} key={shareToken || selectionKey} onJump={handleSummaryJump} businessName={senderName || share.senderName || ''} assets={rows} messages={workspaceMessages} readOwner={readOwner} presented={shareToken} guestReturnTo={guestReturnTo}
                   report={roleAccess && shareToken ? {token:shareToken, audience:roleAccess.audience, canDownload:roleAccess.canDownload && roleAccess.audience!=='Financier'} : undefined}
                   />}
           </div>

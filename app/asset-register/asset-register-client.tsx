@@ -722,6 +722,12 @@ const SELECTED_ASSETS_PDF_REPORT: PdfReportDetails = {
   emptyLabel: 'No assets were selected for this report.',
 };
 type AssetFilterKey =
+  | `type:${string}`
+  | `property:${string}`
+  | 'expired'
+  | 'valued'
+  | 'not-valued'
+  | 'not-listed'
   | 'all'
   | 'property'
   | 'no-property'
@@ -1533,14 +1539,34 @@ const ASSET_FILTER_OPTIONS: AssetFilterOption[] = [
 const ASSET_FILTER_LABEL_BY_VALUE: ReadonlyMap<string, string> = new Map(ASSET_FILTER_OPTIONS.map((option) => [option.value, option.label]));
 
 const ASSET_FILTER_GROUPS: FilterGroup<AssetFilterKey>[] = [
-  { label: 'Insurance', section: 'status', options: [{ value: 'insured', label: 'Insured' }, { value: 'not-insured', label: 'Not insured' }] },
+  { label: 'Insurance', section: 'status', options: [{ value: 'insured', label: 'Insured' }, { value: 'not-insured', label: 'Uninsured' }] },
   { label: 'Finance', section: 'status', options: [{ value: 'financed', label: 'Financed' }, { value: 'not-financed', label: 'Not financed' }] },
-  { label: 'Licensing', section: 'status', options: [{ value: 'licensed', label: 'Licensed' }, { value: 'not-licensed', label: 'Not licensed' }, { value: 'license-not-applicable', label: 'N/A' }] },
+  { label: 'Licensing', section: 'status', options: [{ value: 'licensed', label: 'Valid' }, { value: 'expired', label: 'Expired' }, { value: 'license-not-applicable', label: 'Not applicable' }] },
+  { label: 'Valuation', section: 'details', options: [{ value: 'valued', label: 'Valued' }, { value: 'not-valued', label: 'Not valued' }] },
   { label: 'Map', section: 'status', options: [{ value: 'mapped', label: 'Mapped' }, { value: 'not-mapped', label: 'Not mapped' }] },
-  { label: 'Valuation', section: 'details', options: [{ value: 'aim4price-value', label: 'atASSET' }, { value: 'manual-value', label: 'Manual' }] },
-  { label: 'Marketplace', section: 'details', options: [{ value: 'marketplace', label: 'Listed' }] },
-  { label: 'Property', section: 'details', options: [{ value: 'property', label: 'Property' }, { value: 'no-property', label: 'Other assets' }] },
+  { label: 'Marketplace', section: 'details', options: [{ value: 'marketplace', label: 'Listed' }, { value: 'not-listed', label: 'Not listed' }] },
 ];
+
+function registerTypeLabel(asset: RegisterAsset, property: boolean) {
+  if (!property && asset.kind === 'property') return 'Property';
+  return cleanReportText(assetFamilyLabel(asset)) || 'Other';
+}
+
+function registerTypeGroup(assets: RegisterAsset[], property: boolean): FilterGroup<AssetFilterKey> {
+  const labels = new Map<AssetFilterKey, string>();
+  for (const asset of assets) {
+    if (property && asset.kind !== 'property') continue;
+    const label = registerTypeLabel(asset, property);
+    labels.set(property ? `property:${label.toLowerCase()}` : `type:${label.toLowerCase()}`, label);
+  }
+  return {
+    label: property ? 'Property' : 'Asset type',
+    section: 'details',
+    options: Array.from(labels, ([value, label]) => ({ value, label }))
+      .sort((a, b) => a.label.localeCompare(b.label)),
+  };
+}
+
 const ASSET_SORT_OPTIONS: FilterChoice<AssetFilterKey>[] = [
   { value: 'all', label: 'Default order' },
   ...ASSET_FILTER_OPTIONS.filter((option) => ['highest-value', 'lowest-value', 'highest-replacement-price', 'lowest-replacement-price'].includes(option.value)),
@@ -3725,7 +3751,21 @@ function isLiveOnMarketplace(asset: RegisterAsset): boolean {
 }
 
 function filterAssetsByRegisterFilter(assetList: RegisterAsset[], assetFilter: AssetFilterKey): RegisterAsset[] {
+  if (assetFilter.startsWith('type:')) {
+    return assetList.filter(asset => registerTypeLabel(asset, false).toLowerCase() === assetFilter.slice(5));
+  }
+  if (assetFilter.startsWith('property:')) {
+    return assetList.filter(asset => asset.kind === 'property' && registerTypeLabel(asset, true).toLowerCase() === assetFilter.slice(9));
+  }
   switch (assetFilter) {
+    case 'expired':
+      return assetList.filter(asset => reportedLicenceStatus(asset) === 'expired');
+    case 'valued':
+      return assetList.filter(asset => asset.value > 0);
+    case 'not-valued':
+      return assetList.filter(asset => !(asset.value > 0));
+    case 'not-listed':
+      return assetList.filter(asset => !isLiveOnMarketplace(asset));
     case 'property':
       return assetList.filter((asset) => asset.kind === 'property');
     case 'no-property':
@@ -8603,9 +8643,25 @@ export default function AssetRegisterClient({
       : 'This can be updated later whenever the machine hours change.';
   const usageTypeOptions = USAGE_TYPE_OPTIONS;
 
+  const registerFilterGroups = useMemo(() => {
+    const property = registerTypeGroup(assets, true);
+    if (desktopAccess) return [property];
+    return [registerTypeGroup(assets, false), property, ...ASSET_FILTER_GROUPS.filter(group => !valuesRestricted || group.label !== 'Valuation')];
+  }, [assets, desktopAccess, valuesRestricted]);
+  const registerFilterOptions = useMemo(() => [
+    ...registerFilterGroups.flatMap(group => group.options), ...ASSET_SORT_OPTIONS,
+  ], [registerFilterGroups]);
+
+  useEffect(() => {
+    setAssetFilters(current => {
+      const available = current.filter(key => registerFilterOptions.some(option => option.value === key));
+      return available.length === current.length ? current : available;
+    });
+  }, [registerFilterOptions]);
+
   const activeAssetFilterLabel = useMemo(() => {
-    return [...assetFilters, ...(assetSort === 'all' ? [] : [assetSort])].map((key) => ASSET_FILTER_OPTIONS.find((option) => option.value === key)?.label).filter(Boolean).join(' · ') || 'All Assets';
-  }, [assetFilters, assetSort]);
+    return [...assetFilters, ...(assetSort === 'all' ? [] : [assetSort])].map((key) => registerFilterOptions.find((option) => option.value === key)?.label).filter(Boolean).join(' · ') || 'All Assets';
+  }, [assetFilters, assetSort, registerFilterOptions]);
 
   const individualView = displayAssetGroups.length > 0 && assetLayout === 'individual';
   const searchMatchedAssets = useMemo(() => {
@@ -15160,7 +15216,7 @@ export default function AssetRegisterClient({
     setExpandedAssetId(null);
   }
 
-  const activeAssetFilterCount = assetFilters.length + (assetSort === 'all' ? 0 : 1);
+  const activeAssetFilterCount = assetFilters.length;
   const hasActiveAssetFilter = activeAssetFilterCount > 0;
   const hasGroupedPaginationEntries = registerPaginationEntries.some((entry) => entry.kind === 'group');
   const registerRangeItems = filteredRegisterRows.length
@@ -15484,7 +15540,7 @@ export default function AssetRegisterClient({
           <ActiveAssetFilters
             selected={assetFilters}
             sort={assetSort}
-            options={ASSET_FILTER_OPTIONS}
+            options={registerFilterOptions}
             sortOptions={valuesRestricted ? ASSET_SORT_OPTIONS.filter(option => option.value === "all") : ASSET_SORT_OPTIONS}
             onRemove={(value) => setAssetFilters((current) => current.filter((key) => key !== value))}
             onResetSort={() => setAssetSort('all')}
@@ -15493,12 +15549,13 @@ export default function AssetRegisterClient({
 
           {isAssetFilterOpen ? (
             <AssetFilterDialog
-              groups={desktopAccess ? ASSET_FILTER_GROUPS.filter(group => group.label === "Property") : ASSET_FILTER_GROUPS}
-              options={ASSET_FILTER_OPTIONS}
+              groups={registerFilterGroups}
+              options={registerFilterOptions}
               selected={assetFilters}
               sort={assetSort}
               sortOptions={valuesRestricted ? ASSET_SORT_OPTIONS.filter(option => option.value === "all") : ASSET_SORT_OPTIONS}
               resultCount={filteredAssets.length}
+              countMatches={draft => draft.reduce(filterAssetsByRegisterFilter, searchMatchedAssets).length}
               onGroupChange={selectAssetFilterGroup}
               onSortChange={setAssetSort}
               onClear={clearAssetFilter}

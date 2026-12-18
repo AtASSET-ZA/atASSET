@@ -11,7 +11,9 @@ import AssetSerialNumber from './AssetSerialNumber';
 type FilterAssetPicker = { title: string; assets: Array<{ id: string; title: string; meta?: string; serialNumber?: string; selectedMethod?: string; categoryLabel?: string }> };
 
 /** Shared filter dialog: keep choices in the caller so Back never loses an answer. */
-export default function FilterFlow({ title, children, onClose, onExit, nextClassName, onClear, onApply, dialogRef, showCancelAndClear = false, overview = false, applyLabel = 'Apply filters' }: {
+export default function FilterFlow({ activeCount, footerStart, title, children, onClose, onExit, nextClassName, onClear, onApply, dialogRef, showCancelAndClear = false, overview = false, applyLabel = 'Apply filters' }: {
+  activeCount?: number;
+  footerStart?: ReactNode;
   title: string;
   children: ReactNode;
   onClose: () => void;
@@ -48,7 +50,7 @@ export default function FilterFlow({ title, children, onClose, onExit, nextClass
     <div className={styles.overlay} data-website-overlay onMouseDown={(event) => {
       if (event.target === event.currentTarget) onClose();
     }}>
-      <div className={assetPicker ? `${styles.dialog} ${picker.modal}` : `${styles.dialog} ${overview ? styles.overviewDialog : ''}`} data-asset-choice-modal={assetPicker ? "true" : undefined} ref={(node) => {
+      <div className={assetPicker ? `${styles.dialog} ${picker.modal}` : `${styles.dialog} ${overview ? styles.overviewDialog : ''}`} data-register-filters={activeCount !== undefined || undefined} data-asset-choice-modal={assetPicker ? "true" : undefined} ref={(node) => {
         rootRef.current = node;
         if (typeof dialogRef === 'function') dialogRef(node);
         else if (dialogRef) (dialogRef as { current: HTMLDivElement | null }).current = node;
@@ -63,7 +65,7 @@ export default function FilterFlow({ title, children, onClose, onExit, nextClass
         else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
       }}>
         <header className={styles.header} data-asset-choice-header={assetPicker ? "true" : undefined}>
-          <div><h2 id={titleId}>{assetPicker?.title || title}</h2>{assetPicker ? <p>Choose a saved asset, or include all assets.</p> : null}</div>
+          <div><h2 id={titleId}>{assetPicker?.title || title}</h2>{activeCount ? <span className={styles.filterCount}>{activeCount} active</span> : null}{assetPicker ? <p>Choose a saved asset, or include all assets.</p> : null}</div>
           <button className={styles.close} type="button" onClick={onExit ?? onClose} aria-label="Close filters" data-modal-close="true">×</button>
         </header>
         <div className={assetPicker ? picker.contents : styles.body} ref={bodyRef} tabIndex={-1} key={currentStep}>
@@ -71,11 +73,12 @@ export default function FilterFlow({ title, children, onClose, onExit, nextClass
           {overview ? <div className={styles.overviewGrid}>{steps}</div> : assetQuestion ? cloneElement(assetQuestion, {onChange: (value: string) => {assetQuestion.props.onChange(value); if(currentStep < steps.length - 1) setStep(currentStep + 1);}}) : question}
         </div>
         <footer className={styles.footer} data-asset-choice-footer={assetPicker ? "true" : undefined}>
+          {footerStart}
           {assetPicker ? <>{showCancelAndClear && <button type="button" className={styles.clear} onClick={onClear}>Clear filters</button>}{currentStep > 0 ? <button type="button" onClick={()=>setStep(currentStep - 1)}>Back</button> : null}<button type="button" onClick={onClose}>Cancel</button></> : <>
           <button type="button" className={styles.clear} onClick={() => { onClear(); if (!overview) onClose(); }}>Clear filters</button>
           {!overview && currentStep > 0 ? <button type="button" onClick={() => setStep(currentStep - 1)}>Back</button> : null}
           {showCancelAndClear && <button type="button" onClick={onClose}>Cancel</button>}
-          {overview || currentStep === steps.length - 1 ? <button type="button" className={`${styles.apply} ${nextClassName ?? ''}`} onClick={onApply}>{applyLabel}</button> : null}
+          {overview || currentStep === steps.length - 1 ? <button type="button" className={`${styles.apply} ${nextClassName ?? ''}`} aria-live={activeCount !== undefined ? "polite" : undefined} onClick={onApply}>{applyLabel}</button> : null}
           {!overview && currentStep < steps.length - 1 ? <button type="button" className={`${styles.next} ${nextClassName ?? ''}`} onClick={() => setStep(currentStep + 1)}>Next</button> : null}
           </>}
         </footer>
@@ -84,12 +87,13 @@ export default function FilterFlow({ title, children, onClose, onExit, nextClass
   );
 }
 
-export function FilterQuestion({ label, value, options, onChange, disabled = false, searchable = false, searchPlaceholder = 'Search options', noMatchesLabel = 'No matches found', menuClassName = '', disabledHint = 'Choose a specific option in the previous question to narrow this further, or continue with all.', assetPicker }: {
+export function FilterQuestion({ clearable, label, value, options, onChange, disabled = false, searchable = false, searchPlaceholder = 'Search options', noMatchesLabel = 'No matches found', menuClassName = '', disabledHint = 'Choose a specific option in the previous question to narrow this further, or continue with all.', assetPicker }: {
   label: string;
   value: string;
   options: readonly { value: string; label: string }[];
   onChange: (value: string) => void;
   disabled?: boolean;
+  clearable?: boolean;
   searchable?: boolean;
   searchPlaceholder?: string;
   noMatchesLabel?: string;
@@ -170,6 +174,7 @@ export function FilterQuestion({ label, value, options, onChange, disabled = fal
       <span className={styles.selectedLabel}>{selected?.label ?? 'Choose an option'}</span>
       <span className={styles.chevronSlot} aria-hidden="true"><svg viewBox="0 0 24 24" className={open ? styles.chevronOpen : undefined}><path d="m6 9 6 6 6-6" /></svg></span>
     </button>
+    {clearable && value && !disabled ? <button className={styles.resetField} type="button" aria-label={`Clear ${label}`} onClick={() => choose('')}>×</button> : null}
     {open && !disabled ? <DropdownOverlay id={menuId} anchorRef={triggerRef} className={`${styles.selectMenu} ${menuClassName}`} role="listbox" aria-labelledby={`${id}-label`} maxHeight={280}>
       {visible.map((option, index) => <button key={option.value} id={`${menuId}-${index}`} type="button" role="option" aria-selected={option.value === value} tabIndex={-1}
         className={`${styles.selectOption} ${index === activeIndex ? styles.optionFocused : ''}`}

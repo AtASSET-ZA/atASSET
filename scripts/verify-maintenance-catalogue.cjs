@@ -44,6 +44,15 @@ async function main() {
       await button.click();await handle.dispose();
     }
     const url=origin+'/scan/maintenance-validation';
+    async function openPhoneView(view) {
+      await page.goto(url+'?view='+view,{waitUntil:'networkidle0',timeout:120000});
+      // The scan canvas mounts the fixture only after the phone introduction.
+      await page.waitForSelector('[data-mobile-landscape-entry], [data-pinch-guide]');
+      if (await page.$('[data-mobile-landscape-entry]')) await clickText('Stay in portrait');
+      await page.waitForSelector('[data-pinch-guide]');
+      await page.keyboard.press('Space');
+      await page.waitForSelector('[data-floating-rotate]');
+    }
     for(const source of ['basic','advanced'])for(const width of [430,1280]){
       await page.setViewport({width,height:900});await page.goto(`${url}?source=${source}`,{waitUntil:'networkidle0',timeout:120000});
       await page.waitForFunction(()=>document.body.textContent.includes('Frame and welds condition'));
@@ -88,7 +97,7 @@ async function main() {
       await page.screenshot({path:path.join(output,`desktop-${source}-${width}.png`)});
     }
     console.log('PASS Basic and Advanced desktop selection and completion payloads at 430 and 1280 pixels');
-    await page.setViewport({width:430,height:900,isMobile:true,hasTouch:true});await page.goto(url+'?view=app',{waitUntil:'networkidle0',timeout:120000});
+    await page.setViewport({width:430,height:900,isMobile:true,hasTouch:true});await openPhoneView('app');
     await page.waitForFunction(()=>[...document.querySelectorAll('button strong')].some(e=>e.textContent==='Add maintenance'));
     await clickText('Add maintenance');await clickText('Checked');await page.waitForFunction(()=>document.body.textContent.includes('Frame and welds condition'));
     await clickText('Frame and welds condition');await page.screenshot({path:path.join(output,'owner-app-plough.png')});
@@ -98,7 +107,7 @@ async function main() {
     assert.equal(submitted.maintenanceWork[0].family.source,'basic');assert.equal(submitted.maintenanceWork[0].items[0].id,'frame_and_welds');
     console.log('PASS Owner App uses Basic identity over legacy tractor metadata and sends structured work');
     for (const view of ['app','field-manager']) {
-      await page.goto(url+'?view='+view,{waitUntil:'networkidle0',timeout:120000});
+      await openPhoneView(view);
       await page.waitForFunction(()=>[...document.querySelectorAll('button strong')].some(e=>e.textContent==='Parts'));
       await page.screenshot({path:path.join(output,`${view}-maintenance-actions.png`)});
       await clickText('Checklists');
@@ -132,7 +141,7 @@ async function main() {
     console.log('PASS Owner and Field Manager Parts entry, save and return on mobile');
     for (const view of ['app','field-manager']) {
       await page.setViewport({width:360,height:780,isMobile:true,hasTouch:true});
-      await page.goto(url+'?view='+view,{waitUntil:'networkidle0',timeout:120000});
+      await openPhoneView(view);
       await clickText('Add maintenance');await clickText('Checked');
       await page.waitForFunction(()=>document.body.textContent.includes('Frame and welds condition'));
       await clickText('Frame and welds condition');
@@ -151,7 +160,7 @@ async function main() {
     }
     console.log('PASS maintenance form errors remain visible and the same work can be submitted after a retry');
 
-    await page.goto(url+'?view=dealer',{waitUntil:'networkidle0',timeout:120000});
+    await openPhoneView('dealer');
     await page.waitForFunction(()=>[...document.querySelectorAll('button strong')].some(e=>e.textContent==='Add maintenance'));
     await clickText('Checklists');await page.waitForSelector('[aria-labelledby="maintenance-checklists-title"]');
     await page.click('[aria-label="Close maintenance checklists"]');
@@ -176,7 +185,7 @@ async function main() {
     assert.equal(savedDealerWork.maintenanceId,'');assert.equal(savedDealerWork.linkToScheduledMaintenance,false);assert.equal(savedDealerWork.maintenanceType,'checkup');
     assert.ok(savedDealerWork.maintenanceWork[0].items.length);
     console.log('PASS Dealer has Checklists, Parts and saves unscheduled maintenance');
-    await page.goto(url+'?view=admin',{waitUntil:'networkidle0',timeout:120000});
+    await openPhoneView('admin');
     const findFamily = 'input[aria-label="Find a family"]';
     await page.type(findFamily, 'ghrop');
     await page.waitForFunction(() => document.querySelector('button strong[title="Tiller - Tine (Field Cultivator)"]'));

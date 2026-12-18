@@ -13,8 +13,9 @@ export function isCurrentManagePage(href: string, pathname: string, searchParams
 
 export function workspaceRole(accountType?: string | null, subtype?: string | null, plan?: string | null): WorkspaceRole | null {
   if (accountType === 'owner') return 'owner';
+  if (accountType === 'dealer' && isMiddlemanAccountSubtype(subtype)) return 'middleman';
   if (plan === 'free' || accountType === 'business') return 'business';
-  if (accountType === 'dealer') return isMiddlemanAccountSubtype(subtype) ? 'middleman' : 'business';
+  if (accountType === 'dealer') return 'business';
   return null;
 }
 
@@ -57,34 +58,50 @@ const cards = {
   showroom: ['My Showroom','/my-showroom'],
   template: ['Advert Template','/ad-studio?mode=template'],
   advert: ['Create Advert','/ad-studio?mode=create'],
-  account: ['Account','/account'],
+  account: ['My Account','/account'],
 } as const;
 export type CardKey = keyof typeof cards;
 const inventories: Record<WorkspaceRole, CardKey[]> = {
   owner: ['registers','value','map','maintenance','fuel','storage','costs','budgets','documents','marketplace','discovery','account'],
-  business: ['shared','value','marketplace','discovery','register','registers','parts','tracking','businessCosts','documents','showroom','template','advert'],
+  business: ['shared','value','register','registers','tracking','parts','businessCosts','documents','marketplace','discovery','showroom','advert','template','account'],
   middleman: ['marketplace','discovery','showroom','value','template','advert','account'],
 };
 const freeCards = new Set<CardKey>(['shared','value','marketplace','discovery','account']);
-const licensingCards: CardKey[] = ['shared', 'value', 'register', 'marketplace'];
+// Defaults control presentation only. Entitlements stay with the existing plan and route checks.
+function businessDefaults(subtype?: string | null): readonly CardKey[] {
+  switch (subtype) {
+    case 'machinery-dealer':
+    case 'motor-dealer':
+      return inventories.business;
+    case 'maintenance-services':
+      return ['shared','value','register','registers','tracking','parts','businessCosts','documents','account'];
+    case 'auctioneer':
+      return ['shared','value','register','registers','marketplace','discovery','showroom','template','advert','documents','account'];
+    case 'accounting-services':
+      return ['shared','value','register','registers','businessCosts','documents','account'];
+    case 'licensing-services':
+      return ['shared','register','documents','registers','value','account'];
+    default:
+      return ['shared','value','register','registers','documents','account'];
+  }
+}
 
 export function workspaceCards(role: WorkspaceRole, free: boolean, receivedHref: string, subtype?: string | null) {
-  const licensing = role === 'business' && subtype === 'licensing-services';
-  const keys = licensing ? licensingCards : inventories[role];
+  const defaults = role === 'business' ? businessDefaults(subtype) : inventories[role];
+  const keys = [...defaults, ...inventories[role].filter(key => !defaults.includes(key))];
   return keys.map(key => {
     const [label,href] = cards[key];
     return {
-      key,
-      label: licensing && key === 'value' ? 'Value Assets' : label,
+      key, label,
       href: key === 'shared' ? receivedHref : href,
       locked: role !== 'business' && free && !freeCards.has(key),
+      hiddenByDefault: !defaults.includes(key),
     };
   });
 }
 
-export function freeBusinessManageItems(receivedHref: string, hidden: readonly string[], subtype?: string | null) {
-  const pages = workspaceCards('business', true, receivedHref, subtype);
-  const visible = pages.filter(page => !hidden.includes(page.key));
-  if (visible.length < pages.length) return visible;
-  return [{ href: '/account', label: 'Account' }, { href: '/', label: 'Home' }, ...pages];
+export type WorkspaceCard = ReturnType<typeof workspaceCards>[number];
+
+export function visibleWorkspaceCards(cards: readonly WorkspaceCard[], hidden: readonly string[]) {
+  return cards.filter(card => !hidden.includes(card.key));
 }

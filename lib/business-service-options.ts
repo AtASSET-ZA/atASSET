@@ -3,7 +3,7 @@ export const BUSINESS_SERVICE_OPTIONS = [
   { value: "finance-services", label: "Finance" },
   { value: "licensing-services", label: "Licensing" },
   { value: "accounting-services", label: "Accounting / asset advice" },
-  { value: "maintenance-services", label: "Repairs / maintenance / Dealer or Supplier" },
+  { value: "maintenance-services", label: "Repairs / Maintenance / Workshop" },
   { value: "contributor", label: "Other business" },
 ] as const;
 export type BusinessService = typeof BUSINESS_SERVICE_OPTIONS[number]['value'];

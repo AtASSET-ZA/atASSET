@@ -6,12 +6,10 @@ import ShareDisclosureDialog from '../../components/asset-register/ShareDisclosu
 import ContourCardSurface from '../../components/ContourCardSurface';
 import PageHelp from '../../components/PageHelp';
 import type { PageHelpTopic } from '../../lib/page-help';
-import type { workspaceCards, WorkspaceRole } from '../../lib/workspace-navigation';
+import { visibleWorkspaceCards, type WorkspaceCard, type WorkspaceRole } from '../../lib/workspace-navigation';
 import { useWorkspaceVisibility } from '../../lib/use-workspace-visibility';
 import { cardTopic } from './card-help';
 import styles from './workspace.module.css';
-
-type Cards = ReturnType<typeof workspaceCards>;
 
 export function WorkspaceTile({ label, href, topic, screenshot, description, locked = false }: {
   label: string;
@@ -47,13 +45,13 @@ export function WorkspaceTile({ label, href, topic, screenshot, description, loc
   </article>;
 }
 
-export default function WorkspaceGrid({cards, role, userId, freeBusiness, screenshots = {}}: {
-  screenshots?:Record<string,string>; cards: Cards; role: WorkspaceRole; userId: string; freeBusiness: boolean;
+export default function WorkspaceGrid({cards, role, subtype, userId, freeBusiness, screenshots = {}}: {
+  screenshots?:Record<string,string>; cards: WorkspaceCard[]; subtype?: string | null; role: WorkspaceRole; userId: string; freeBusiness: boolean;
 }) {
-  const { hidden, save } = useWorkspaceVisibility(userId, role);
+  const { hidden, save, restore } = useWorkspaceVisibility(userId, role, cards, subtype);
   const [editing, setEditing] = useState(false);
   const [showInfo, setShowInfo] = useState(false);
-  const visible = cards.filter(card => !hidden.includes(card.key));
+  const visible = visibleWorkspaceCards(cards, hidden);
   const available = visible.filter(card => !card.locked);
   const paid = visible.filter(card => card.locked);
   return <>
@@ -63,7 +61,7 @@ export default function WorkspaceGrid({cards, role, userId, freeBusiness, screen
           <h1>Choose a workspace</h1>
           <p>{role === 'owner'
             ? 'Manage your assets, track costs and plan maintenance.'
-            : 'View shared assets, manage your registers and explore the marketplace.'}</p>
+            : 'View shared assets and manage your registers.'}</p>
         </div>
       )}
       <button type="button" className={styles.setting} aria-label="Customise workspace" aria-haspopup="dialog" onClick={() => { setShowInfo(false); setEditing(true); }}>Customise</button>
@@ -82,18 +80,16 @@ export default function WorkspaceGrid({cards, role, userId, freeBusiness, screen
       }
       closeLabel="Close workspace settings" onClose={() => setEditing(false)}>
       <p id="workspace-access-info" className={styles.accessInfo} hidden={!showInfo}>
-        {role === 'business'
-          ? 'All businesses have access to these pages and features. Show the ones you use and hide the rest. You can change your choices at any time.'
-          : 'Choose the pages you use most. You can show hidden cards again at any time.'}
-        {(freeBusiness || role === 'owner') && ' Hidden pages also disappear from Manage. Sign out stays available.'}
+        Choose the pages you use most. Hidden pages also disappear from Manage. You can show them again at any time.
+        Select Restore defaults to return to your original layout. Sign out stays available.
       </p>
       <fieldset className={styles.fields} aria-label="Workspace pages">
       <div className={styles.options} data-role={role}>{cards.map(card => <label key={card.key}>
-        <span>{card.key === 'account' ? 'My Account' : card.label}</span><input type="checkbox" checked={!hidden.includes(card.key)} onChange={event => save(event.target.checked ? hidden.filter(key => key !== card.key) : [...hidden, card.key])}/>
+        <span>{card.label}</span><input type="checkbox" checked={!hidden.includes(card.key)} onChange={event => save(event.target.checked ? hidden.filter(key => key !== card.key) : [...hidden, card.key])}/>
       </label>)}</div>
       </fieldset>
       <footer className={styles.editorActions}>
-        <button type="button" className={styles.setting} onClick={() => save([])}>Restore defaults</button>
+        <button type="button" className={styles.setting} onClick={restore}>Restore defaults</button>
         <button type="button" className={styles.done} onClick={event => event.currentTarget.closest('dialog')?.close()}>Done</button>
       </footer>
     </ShareDisclosureDialog>}

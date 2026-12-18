@@ -35,11 +35,22 @@ export const SIGNUP_ACCOUNT_TYPE_OPTIONS: Array<SelectOption<SignupAccountType>>
   { value: "middleman", label: "Middleman" },
 ];
 
+// Sales businesses can sign up without changing the service-only access checks.
+const salesOptions = [
+  { value: "machinery-dealer", label: "Machinery Dealer / Supplier" },
+  { value: "motor-dealer", label: "Motor Dealer / Supplier" },
+  { value: "auctioneer", label: "Auctioneer / Broker" },
+] as const;
+
 export const SIGNUP_ACCOUNT_SUBTYPE_OPTIONS: Record<
   SignupAccountType,
   Array<SelectOption<SignupAccountSubtype>>
 > = {
-  business: [...BUSINESS_SERVICE_OPTIONS],
+  business: [
+    ...BUSINESS_SERVICE_OPTIONS.filter(option => option.value !== "contributor"),
+    ...salesOptions,
+    ...BUSINESS_SERVICE_OPTIONS.filter(option => option.value === "contributor"),
+  ],
   owner: [
     { value: "farmer", label: "Farmer / farm owner" },
     { value: "contractor", label: "Contractor / operator" },
@@ -49,12 +60,7 @@ export const SIGNUP_ACCOUNT_SUBTYPE_OPTIONS: Record<
   middleman: [
     { value: "equipment-middleman", label: "Equipment middleman" },
   ],
-  dealer: [
-    { value: "machinery-dealer", label: "Machinery Dealer or Supplier" },
-    { value: "motor-dealer", label: "Motor Dealer or Supplier" },
-    { value: "auctioneer", label: "Auctioneer / broker" },
-    ...BUSINESS_SERVICE_OPTIONS,
-  ],
+  dealer: [...salesOptions, ...BUSINESS_SERVICE_OPTIONS],
 };
 
 export function workspaceLabel(type: string, subtype: string) {

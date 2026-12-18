@@ -23,7 +23,6 @@ import styles from "./page.module.css";
 
 import { introducedByFields, introducedByOptions, type SignupIntroducedByOption } from '../../lib/signup-introducer-options';
 import BusinessSignup from "../business/join/business-signup";
-import { BUSINESS_SERVICE_OPTIONS, isBusinessService } from "../../lib/business-service-options";
 
 import { PUBLIC_SIGNUP_OPTIONS, SIGNUP_ACCOUNT_SUBTYPE_OPTIONS, type PublicSignupAccountType, type SignupAccountSubtype } from "../../lib/account-type-options";
 
@@ -584,7 +583,7 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
       ...initialSignupState,
       ...(businessSignup ? {
         accountType: 'business' as const,
-        accountSubtype: isBusinessService(initialBusinessType) ? initialBusinessType : BUSINESS_SERVICE_OPTIONS[0].value,
+        accountSubtype: SIGNUP_ACCOUNT_SUBTYPE_OPTIONS.business.find(option => option.value === initialBusinessType)?.value ?? getDefaultSubtype('business'),
         email: initialEmail || '',
         directoryParticipation: true,
       } : {}),

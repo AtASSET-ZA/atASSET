@@ -109,7 +109,7 @@ import AssetAccessSettingsDialog from '../../components/asset-register/AssetAcce
 import LicenceShareReview from '../../components/asset-register/LicenceShareReview';
 import { loadOwnerLicenceFacts } from '../../lib/licence-report';
 import {coverageRows} from '../../lib/owner-status-coverage';
-import type {StatusTotal} from '../../lib/status-summary';
+import {typeMoney, typeTable} from '../../lib/asset-type-values';
 import { informationRows, registerOverview, insuredAmountNote, hasRegisterCoordinates, hasRegisterValuation, type OverviewMetric } from '../../lib/register-overview';
 import overviewStyles from './register-overview.module.css';
 import { reportedLicenceStatus, assetLicenceStatus, licenceApplies, licenceCanRenew, licenceHasDetails, licenceLabels, licenceShareMissingDetails, licenceShowsRegistration, type LicenceStatus } from '../../lib/licence-share-readiness';
@@ -8687,9 +8687,10 @@ export default function AssetRegisterClient({
       }).catch(()=>{if(!controller.signal.aborted)setCoverage({key:coverageKey});});
     return ()=>controller.abort();
   },[coverageKey]);
+  const [summaryVat,setSummaryVat]=useState(false);
   const ownerOverview = useMemo(()=>{
     if(!isSummaryModalOpen)return null;
-    const {all,replacement,sections}=registerBasicSummary;
+    const {all,sections,typeValues}=registerBasicSummary;
     const targets=new Map<ReportRow,SummaryDestination>();
     const group=(label:string,items:RegisterAsset[],field='Details',section=informationOnly?'Location & files':'Asset types')=>({
       label,section,rows:items.map(asset=>{
@@ -8699,7 +8700,7 @@ export default function AssetRegisterClient({
       }),
     });
     const groups=[group('All assets',all.assets)];
-    const totals:StatusTotal[]=[];
+    let breakdown;
     if(informationOnly) {
       const details=informationRows(all.assets,sections.supporting.rows,asset=>buildAssetUsageValue(asset)!=='—');
       const status=coverageRows(all.assets,coverage?.key===coverageKey?coverage.classified:undefined);
@@ -8713,22 +8714,21 @@ export default function AssetRegisterClient({
       if(!valuesRestricted) {
         const members=buildAssetGroupMembershipMap(projectAssetGroupsToAssets(assetGroups,all.assets));
         const counted=all.assets.filter(asset=>assetCountsTowardRegisterTotal(asset,members));
-        for(const metric of [all,replacement]) {
-          totals.push({label:(metric===all?'Current':'Replacement')+' value excl. VAT',
-            value:metric.amount==null?'—':money(metric.amount),note:metric.included+' of '+counted.length+' counted assets'});
-        }
         const eligible=counted.filter(asset=>assetFieldRules(asset.kind,asset.specsJson).market);
         const assessed=eligible.flatMap(asset=>{
           const price=reportSellingAssessment(asset,savedSaleability[asset.id]);
           return price && !price.needsReview?[price.priceExVat]:[];
         });
-        totals.push({label:'Realistic selling price excl. VAT',
-          value:saleabilityLoading?'Loading…':saleabilityLoadError?'Unavailable':assessed.length?money(assessed.reduce((a,b)=>a+b,0)):'—',
-          note:saleabilityLoading || saleabilityLoadError?undefined:assessed.length+' of '+eligible.length+' eligible assets assessed'});
+        breakdown={
+          ...typeTable(typeValues,summaryVat),
+          sale:saleabilityLoading?'Loading…':saleabilityLoadError?'Unavailable':
+            typeMoney(assessed.length?assessed.reduce((a,b)=>a+b,0):null,summaryVat),
+          assessed:saleabilityLoading || saleabilityLoadError?'':assessed.length+' of '+eligible.length+' eligible assets assessed',
+        };
       }
     }
-    return {groups,totals,targets};
-  },[isSummaryModalOpen,registerBasicSummary,informationOnly,valuesRestricted,assetGroups,savedSaleability,
+    return {groups,totals:[],targets,breakdown};
+  },[summaryVat,isSummaryModalOpen,registerBasicSummary,informationOnly,valuesRestricted,assetGroups,savedSaleability,
     saleabilityLoading,saleabilityLoadError,coverage,coverageKey]);
 
   const groupedFilteredAssets = useMemo(
@@ -14185,6 +14185,7 @@ export default function AssetRegisterClient({
   function openSummaryModal(info=false) {
     if (desktopAccess) return;
     ownerList.current=undefined;
+    setSummaryVat(registerValueVatMode==='included');
     setInformationOnly(info);
     setIsSummaryModalOpen(true);
   }
@@ -14219,7 +14220,7 @@ export default function AssetRegisterClient({
       const summaryParams = new URLSearchParams(ownerSummaryUrl.split('?')[1]);
       const url = desktopAccess
         ? `/api/team-workspaces/${encodeURIComponent(desktopAccess.membership)}/export?${summaryParams}`
-        : ownerSummaryUrl + '&statusSheet='+(informationOnly?'information':'assets') + (disposedMode ? '&disposed=1' : '') + (filteredAssets.length !== assets.length ? '&assetIds='+filteredAssets.map(asset=>asset.id).join(',') : '');
+        : ownerSummaryUrl + '&statusSheet='+(informationOnly?'information':'assets&vat='+(summaryVat?'included':'excluded')) + (disposedMode ? '&disposed=1' : '') + (filteredAssets.length !== assets.length ? '&assetIds='+filteredAssets.map(asset=>asset.id).join(',') : '');
       const didOpen = openCanonicalReportUrl(url);
 
       if (!didOpen) {
@@ -17353,7 +17354,9 @@ export default function AssetRegisterClient({
         <SummaryDialog initialView={ownerList.current} title={informationOnly?'Asset information':'Assets'} className={statusStyles.frame}
           assetTitle={filteredAssets.length+(filteredAssets.length===1?' asset':' assets')} onClose={closeSummaryModal}
           closeLabel="Back to summary categories"
-          overviewNote={informationOnly && <button type="button" className={statusStyles.viewAll} disabled={!filteredAssets.length}
+          overviewNote={ownerOverview.breakdown ? <button type="button" role="switch" aria-label="Include VAT"
+              aria-checked={summaryVat} className={statusStyles.vatSwitch} onClick={()=>setSummaryVat(value=>!value)}>
+              <span aria-hidden="true"/>{summaryVat?'Incl. VAT':'Excl. VAT'}</button> : informationOnly && <button type="button" className={statusStyles.viewAll} disabled={!filteredAssets.length}
               onClick={()=>showAllRef.current?.()}>View all {filteredAssets.length} {filteredAssets.length===1?'asset':'assets'} ›</button>}
           footer={<button type="button" className={accountStyles.primaryButton}
               onClick={handleDownloadRegisterSummary} disabled={isLoading || isExporting || !filteredAssets.length}>

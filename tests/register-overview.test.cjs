@@ -92,3 +92,33 @@ test('paperwork status counts accept explicit N/A but do not infer answers from 
   assert.deepEqual(rows.slice(-2).map(r=>r.assets.map(item=>item.id)),[[asset.id],['b','c']]);
   assert.equal(coverageRows([asset]).length,2);
 });
+
+test('owner types reconcile with counted values while preserving excluded assets and partial prices',()=>{
+  const {typeTable}=load('lib/asset-type-values.ts');
+  const property={...tractor,id:'farm',kind:'property',value:1500000,replacement:null};
+  const {typeValues,all,replacement}=overview([tractor,attachment,property]);
+  assert.deepEqual(typeValues.rows.map(row=>[row.label,row.count,row.current,row.replacement,row.share]),
+    [['Property',1,1500000,null,.75],['Equipment',2,500000,550000,.25]]);
+  assert.equal(typeValues.total.current,all.amount);
+  assert.equal(typeValues.total.replacement,replacement.amount);
+  assert.equal(typeValues.total.count,3);
+  const excl=typeTable(typeValues,false),incl=typeTable(typeValues,true);
+  assert.equal(excl.total.current.coverage,'2 of 3 included');
+  assert.equal(excl.total.replacement.coverage,'1 of 3 included');
+  assert.equal(excl.rows[0].replacement.text,'—');
+  assert.equal(excl.rows[0].share,incl.rows[0].share);
+  assert.equal(incl.total.current.text.replace(/\D/g,''),'2300000');
+  assert.equal(incl.rows[1].replacement.text.replace(/\D/g,''),'632500');
+  const filtered=typeTable(overview([property]).typeValues,false);
+  assert.equal(filtered.rows.length,1);
+  assert.equal(filtered.rows[0].share.replace(/\s/g,''),'100%');
+});
+
+test('zero register value has no percentage, and zero amounts remain distinguishable from missing values',()=>{
+  const {typeTable}=load('lib/asset-type-values.ts');
+  const zero=typeTable(overview([{...tractor,value:0,replacement:0}]).typeValues,true);
+  assert.equal(zero.total.share,'—');
+  assert.equal(zero.total.current.text.replace(/\D/g,''),'0');
+  assert.equal(zero.total.replacement.text.replace(/\D/g,''),'0');
+  assert.equal(typeTable(overview([attachment]).typeValues,true).total.current.text,'—');
+});

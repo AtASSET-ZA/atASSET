@@ -84,6 +84,7 @@ export function registerOverview<T extends OverviewAsset & {lastKnownLat?: unkno
     property: metric('Property'), equipment: metric('Equipment'), tools: metric('Tools'),
     stock: metric('Stock'), vehicles: metric('Vehicles'), boat: metric('Boats'), other: metric('Other'),
   };
+  const replacements = new Map(Object.values(categories).map(row => [row, metric(row.label, 'Replacement')]));
   const mapped = metric('Assets mapped', 'Mapped');
   const unmapped = metric('Location missing', 'Mapped');
   const photos = metric('Assets with photos', 'Photos');
@@ -101,13 +102,17 @@ export function registerOverview<T extends OverviewAsset & {lastKnownLat?: unkno
       }
     };
     add(all);
-    add(categories[assetCategory(asset)]);
+    const type = categories[assetCategory(asset)];
+    add(type);
     add(hasRegisterValuation(asset) ? valued : manual);
     const specs = asset.specsJson ?? {};
     if (asset.selectedMethod !== 'manual' && (asset.valuationRunId != null || specs.automaticValuationStatus)
         && /^(1|true|yes)$/i.test(String(specs.valuationNeedsUpdate ?? specs.valuation_needs_update).trim())) add(stale);
     const price = read.replacement(asset);
-    if (price != null) add(replacement, counted ? price : null);
+    if (price != null && Number.isFinite(price)) {
+      add(replacement, counted ? price : null);
+      add(replacements.get(type)!, counted ? price : null);
+    }
     if (read.financed(asset)) add(financed);
     if (read.insured(asset)) {
       // An item may still have its own cover when its market value is counted with a primary asset.
@@ -131,7 +136,20 @@ export function registerOverview<T extends OverviewAsset & {lastKnownLat?: unkno
     types: {title:'Asset types', rows:Object.values(categories)},
     supporting: {title:'Supporting information', rows:[mapped,unmapped,photos,missingPhotos,documents,missingDocuments], hasValueColumn:false},
   };
-  return {all, replacement, insured, financed, licensed, valued, manual, sections};
+  function typeRow(row: OverviewMetric<T>, prices: OverviewMetric<T>) {
+    return {
+      label: row === all ? 'All assets' : row.label,
+      count: row.assets.length,
+      current: row.amount, currentCount: row.included,
+      replacement: prices.amount, replacementCount: prices.included,
+      share: all.amount && row.amount != null ? row.amount / all.amount : null,
+    };
+  }
+  const typeValues = {
+    rows: sections.types.rows.filter(row => row.assets.length).map(row => typeRow(row, replacements.get(row)!)),
+    total: typeRow(all, replacement),
+  };
+  return {all, replacement, insured, financed, licensed, valued, manual, sections, typeValues};
 }
 
 export function overviewMetricLabel<T>(row: OverviewMetric<T>) {

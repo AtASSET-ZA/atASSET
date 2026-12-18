@@ -1,3 +1,4 @@
+import { typeTable, typeMoney, type TypeValues } from '../../../../lib/asset-type-values';
 import { ATASSET_CONTACT_EMAIL } from '../../../../lib/email-brand';
 import { assetFinanceStatus, financeLabels, withoutActiveFinance } from '../../../../lib/asset-finance-status';
 import { informationRows, registerOverview, overviewMetricLabel } from '../../../../lib/register-overview';
@@ -1577,6 +1578,21 @@ function renderRegisterSummaryReportSection(section: RegisterSummaryPdfSection):
   `;
 }
 
+function renderAssetTypeTable(values:TypeValues, inclusive:boolean) {
+  const {rows,total}=typeTable(values,inclusive);
+  function line(row:typeof total) {
+    const amounts=[row.current,row.replacement].map(({text,coverage})=>
+      `<td>${escapeHtml(text)}${coverage?`<small>${escapeHtml(coverage)}</small>`:''}</td>`).join('');
+    return `<tr><th scope="row">${escapeHtml(row.label)}</th><td>${row.count}</td>${amounts}<td>${escapeHtml(row.share)}</td></tr>`;
+  }
+  return `<section class="assetReportSection">
+    <h2>Asset types · ${inclusive?'Incl. VAT':'Excl. VAT'}</h2>
+    <table class="typeValues"><thead><tr><th>Asset type</th><th>Assets</th><th>Current value</th>
+      <th>Replacement value</th><th>% of register value</th></tr></thead>
+      <tbody>${rows.map(line).join('')}</tbody><tfoot>${line(total)}</tfoot></table>
+  </section>`;
+}
+
 async function renderRegisterSummaryReportHtml(
   items: AssetRegisterItem[],
   profile: AccountProfileResult | null,
@@ -1591,12 +1607,13 @@ async function renderRegisterSummaryReportHtml(
   const ownerEmail = cleanText(profile?.email || profile?.marketplaceEmail) || ATASSET_CONTACT_EMAIL;
   const logoUrl = await resolveReportLogoUrl(profile, requestUrl);
   const sheet = statusOwner && !fullReport && !reportVisibility.getStore() ? new URL(requestUrl).searchParams.get('statusSheet') : null;
-  const {all,replacement,sections:overviewSections}=summary.overview;
+  const {all,typeValues,sections:overviewSections}=summary.overview;
+  const inclusive=sheet==='assets' && new URL(requestUrl).searchParams.get('vat')==='included';
   const simple = sheet==='information' || sheet==='assets';
-  const sections: RegisterSummaryPdfSection[] = simple ? [{
-    title:sheet==='information'?'Asset information':'Asset types',hasValueColumn:false,
-    rows:(sheet==='information' ? informationRows(all.assets,overviewSections.supporting.rows,item=>usageDisplay(item).value!=null)
-      : overviewSections.types.rows.filter(row=>row.assets.length)).map(row=>({label:row.label,count:String(row.assets.length)})),
+  const sections: RegisterSummaryPdfSection[] = sheet==='assets' ? [] : sheet==='information' ? [{
+    title:'Asset information',hasValueColumn:false,
+    rows:informationRows(all.assets,overviewSections.supporting.rows,item=>usageDisplay(item).value!=null)
+      .map(row=>({label:row.label,count:String(row.assets.length)})),
   }] : buildRegisterSummaryPdfSections(summary);
   if(sheet==='information' && statusOwner) {
     const {coverageRows}=await import('../../../../lib/owner-status-coverage');
@@ -1613,6 +1630,7 @@ async function renderRegisterSummaryReportHtml(
   const accessNote = reportVisibility.getStore() ? `Only assets permitted for this login are included. ${reportVisibility.getStore()?.hideValues ? 'Values are excluded. ' : ''}` : '';
   const footerDisclaimer = accessNote + (fullReport
     ? 'Values reflect saved asset-register information at export time. Both VAT bases are shown at 15%. This is not a certified valuation, inspection report or guarantee of selling price.'
+    : sheet==='assets' ? `Values ${inclusive?'include':'exclude'} VAT. Percentages use current register value. Counts include assets whose values are excluded or counted with another asset. This is not a certified valuation or guarantee of selling price.`
     : 'This summary is calculated from grouped asset-register data saved in atASSET at export time. It excludes individual asset rows, photos and asset-level valuation details. Values are shown excluding VAT and including VAT at 15%. This is not a certified valuation, inspection report or guarantee of selling price.');
 
   return `<!doctype html>
@@ -1913,6 +1931,11 @@ async function renderRegisterSummaryReportHtml(
         word-break: break-word;
       }
 
+      .typeValues { width:100%; border-collapse:collapse; font-size:11px; font-variant-numeric:tabular-nums; }
+      .typeValues :is(th,td) { text-align:right; padding:7px 6px; border-bottom:1px solid var(--line-strong); white-space:nowrap; }
+      .typeValues th:first-child { text-align:left; }
+      .typeValues :is(thead,tfoot) { background:#e9f5ef; font-weight:800; }
+      .typeValues small { display:block; font-weight:500; }
       .assetReportSummaryStack {
         display: grid;
         gap: 10px;
@@ -2185,9 +2208,7 @@ async function renderRegisterSummaryReportHtml(
           <aside class="assetReportValuationCard">
             ${simple ? `<h2>Assets</h2><strong class="assetReportValue">${summary.totalAssets}</strong>
             ${sheet==='assets' ? `<div class="assetReportValueMeta">
-              <div><span>Current value excl. VAT</span><strong>${all.amount==null?'—':escapeHtml(registerValueExVat)}</strong></div>
-              <div><span>Replacement value excl. VAT</span><strong>${replacement.amount==null?'—':escapeHtml(formatPdfMoney(replacement.amount))}</strong></div>
-              <div><span>Realistic selling price excl. VAT</span><strong>${summary.realistic.count?escapeHtml(formatPdfMoney(summary.realistic.value)):'—'}</strong></div>
+              <div><span>Realistic selling price</span><strong>${escapeHtml(typeMoney(summary.realistic.count?summary.realistic.value:null,inclusive))}</strong></div>
               <div><span>Eligible assets assessed</span><strong>${summary.realistic.count} of ${all.assets.filter(item=>exportAssetCountsTowardRegisterTotal(item) && assetFieldRules(item.kind,item.specsJson).market).length}</strong></div>
             </div>` : ''}` : `
             <h2>Ideal value</h2>
@@ -2203,7 +2224,7 @@ async function renderRegisterSummaryReportHtml(
         </section>
 
         <div class="assetReportSummaryStack">
-          ${sections.map(renderRegisterSummaryReportSection).join('')}
+          ${sheet==='assets' ? renderAssetTypeTable(typeValues,inclusive) : sections.map(renderRegisterSummaryReportSection).join('')}
           ${fullReport?.sectionsHtml ?? ''}
         </div>
 

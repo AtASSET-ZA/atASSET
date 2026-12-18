@@ -59,6 +59,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
   CanvasRenderingContext2D.prototype.fillText=function(text,...args){window.textDraws.push(text);return fill.call(this,text,...args);};
   const report=await PDFLib.PDFDocument.create();report.addPage([300,400]);window.report=await report.save();
   window.fetch=async url=>{
+   if(url.endsWith('.xlsx'))return new Response('workbook',{headers:{'Content-Type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}});
    if(url.endsWith('.pdf'))return new Response(window.report,{headers:{'Content-Type':'application/pdf'}});
    const c=document.createElement('canvas');c.width=400;c.height=300;c.getContext('2d').fillRect(0,0,400,300);
    return new Response(await new Promise(resolve=>c.toBlob(resolve)),{headers:{'Content-Type':'image/png'}});
@@ -66,7 +67,9 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
   Object.defineProperty(navigator,'canShare',{configurable:true,value:data=>data.files.length<=10});
   Object.defineProperty(navigator,'share',{configurable:true,value:async data=>{if(data.files.length>10)throw Error('Too many files');window.sent.push(data);}});
   const assets=Array.from({length:20},(_,i)=>({title:'Tractor '+(i+1),serialNumber:'VIN-'+(i+1),yearModel:2024,usage:'100 hours',condition:'Good',valueExVat:100000,replacementPriceExVat:200000,publicUrl:null,photoUrls:['https://photo.test/'+i+'.png']}));
-  ReactDOM.createRoot(document.getElementById('app')).render(React.createElement(require('components/asset-register/AssetExternalShare').default,{shareName:'Farm fleet',assets,reportFiles:[{id:'report',kind:'report',label:'Fleet report',description:'Report',fileName:'report.pdf',url:'https://photo.test/report.pdf'}],onAddAim4priceReport:()=>{},onRemoveAim4priceReport:()=>{}}));
+  window.root=ReactDOM.createRoot(document.getElementById('app'));
+  window.fleet=assets;
+  window.root.render(React.createElement(require('components/asset-register/AssetExternalShare').default,{shareName:'Farm fleet',assets,reportFiles:[{id:'report',kind:'report',label:'Fleet report',description:'Report',fileName:'report.pdf',url:'https://photo.test/report.pdf'}],onAddAim4priceReport:()=>{},onRemoveAim4priceReport:()=>{}}));
  });
  const click=async text=>{await page.waitForFunction(text=>[...document.querySelectorAll('button')].some(b=>b.textContent.trim()===text&&!b.disabled),{},text);await page.evaluate(text=>[...document.querySelectorAll('button')].find(b=>b.textContent.trim()===text).click(),text);};
  await page.waitForSelector('textarea');await page.click('input[type=checkbox]');
@@ -92,6 +95,40 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.waitForSelector('dialog a[download]');assert.equal(await page.$$eval('dialog a[download]',links=>links.length),1);
  assert.equal(await page.$eval('dialog a[download]',a=>a.textContent),'Download PDF');
  assert.equal(await page.$eval('[data-share-consent]',c=>c.checked),true);
+ // Start a fresh owner share with a long draft, an Excel report and an original vault document.
+ await page.evaluate(()=>{
+   document.querySelector('dialog').close();
+   Object.defineProperty(navigator,'share',{configurable:true,value:async data=>window.sent.push(data)});
+ });
+ await page.waitForFunction(()=>!document.querySelector('dialog'));
+ await page.evaluate(()=>{
+   window.root.render(React.createElement(require('components/asset-register/AssetExternalShare').default,{
+     key:'mixed',shareName:'Fleet',assets:window.fleet,
+     loadDocuments:async()=>[{id:'doc',kind:'document',label:'Service invoice',description:'Tractor 1',fileName:'invoice.pdf',url:'/invoice.pdf'}],
+     reportFiles:[{id:'excel',kind:'report',label:'Workbook',description:'Fleet',fileName:'fleet.xlsx',url:'/fleet.xlsx'}],
+     onAddAim4priceReport:()=>{},onRemoveAim4priceReport:()=>{}
+   }));
+ });
+ await page.waitForFunction(()=>document.body.textContent.includes('Add documents'));
+ await page.waitForFunction(()=>document.body.textContent.includes('1 PDF · 1 atASSET report'));
+ await page.click('input[type=checkbox]');
+ await page.$eval('textarea',e=>e.focus());await page.keyboard.type('Custom note ');
+ await page.evaluate(()=>[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Add documents')).click());
+ await page.waitForSelector('dialog input[type=checkbox]');await page.click('dialog input[type=checkbox]');
+ await click('Apply selection (1)');
+ await page.waitForFunction(()=>!document.querySelector('dialog'));
+ assert(await page.$eval('textarea',e=>e.value.includes('Custom note')));
+ await click('Email');await page.waitForSelector('dialog[open]');await page.click('[data-share-consent]');await click('Continue to Email');
+ await page.waitForFunction(()=>window.sent.length===3);
+ assert.deepEqual(await page.evaluate(async()=>{
+   const files=window.sent[2].files;
+   return [files.length,files[0].type,files[1].name,await files[1].text(),files[2].name,files[2].size===window.report.length];
+ }),[3,'application/pdf','fleet.xlsx','workbook','invoice.pdf',true]);
+ await page.waitForFunction(()=>!document.querySelector('dialog'));
+ await page.click('button[aria-label="Remove invoice.pdf"]');
+ await click('WhatsApp');await page.waitForSelector('dialog[open]');await page.click('[data-share-consent]');
+ await page.waitForSelector('dialog a[download]');
+ assert.equal(await page.$$eval('dialog a[download]',links=>links.length),2);
  await page.setViewport({width:390,height:844});
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
  await page.screenshot({path:'/tmp/large-share-disclosure.png'});

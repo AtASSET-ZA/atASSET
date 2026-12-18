@@ -126,7 +126,7 @@ export async function fetchExternalShareFile(
   if (!blob.size) {
     throw new Error(`“${source.label}” is empty.`);
   }
-  if (responseType === 'text/html' && expectedType && expectedType !== 'text/html') {
+  if (responseType === 'text/html') {
     throw new Error(`“${source.label}” returned a sign-in page instead of a file.`);
   }
   if (
@@ -206,11 +206,19 @@ export function createExternalShareFileCache(
   };
 }
 
-export function prepareExternalShareFiles(
+export async function prepareExternalShareFiles(
   sources: ExternalShareFileSource[],
   cache: ExternalShareFileCache,
+  signal?: AbortSignal,
 ): Promise<File[]> {
-  return Promise.all(sources.map((source) => cache.prepare(source)));
+  // Keep request concurrency bounded without changing photo-to-asset order.
+  const files: File[] = [];
+  for (let offset = 0; offset < sources.length; offset += 4) {
+    signal?.throwIfAborted();
+    const batch = sources.slice(offset, offset + 4);
+    files.push(...await Promise.all(batch.map(source => cache.prepare(source))));
+  }
+  return files;
 }
 
 export function formatExternalShareFileSize(bytes: number): string {

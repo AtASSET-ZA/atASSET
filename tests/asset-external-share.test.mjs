@@ -120,3 +120,29 @@ test('land, stock, solar and metered equipment use only applicable recorded fiel
   assert.equal(registerAssetDetailLine({kind:'tractor',hours:0}), '');
   assert.deepEqual(registerAssetFacts({kind:'equipment', hours:60, specsJson:{usageApplicable:false}}), []);
 });
+
+test('outside shares include only applicable identifiers and count original documents', () => {
+  const vehicle = {...asset, fieldRules:assetFieldRules('vehicle'), engineNumber:'ENG-42', registrationNumber:'CA 123'};
+  const copy = buildExternalAssetShareCopy('Fleet', [vehicle], {attachedDocumentCount:2});
+  assert.match(copy.body, /Serial \/ VIN: 1L06155MHKH123456/);
+  assert.match(copy.body, /Engine number: ENG-42\nRegistration number: CA 123/);
+  assert.match(copy.body, /Attachments: 2 documents/);
+  const property = {...vehicle, title:'North farm', assetType:'Land', fieldRules:assetFieldRules('property',{propertyAssetSubtype:'land'}), propertySize:'10 ha'};
+  const land = buildExternalAssetShareCopy('Land', [property]).body;
+  assert.match(land, /Type: Land\nLand area: 10 ha/);
+  assert.doesNotMatch(land, /VIN|Engine|Registration|Usage|Replacement/);
+});
+
+test('file preparation bounds concurrent requests and preserves the requested order', async () => {
+  const {prepareExternalShareFiles} = loadTs('lib/external-file-share.ts');
+  let active = 0, peak = 0;
+  const sources = Array.from({length:25}, (_, index) => index);
+  const output = await prepareExternalShareFiles(sources, {prepare: async index => {
+    peak = Math.max(peak, ++active);
+    await new Promise(resolve => setTimeout(resolve, 4 - index % 4));
+    active--;
+    return index;
+  }});
+  assert.deepEqual(output, sources);
+  assert.ok(peak <= 4);
+});

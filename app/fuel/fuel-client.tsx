@@ -2077,8 +2077,8 @@ export default function FuelClient({
   useEffect(() => { setStoragePage(1); }, [searchText]);
   useEffect(() => { setStoragePage(current => Math.min(current, storagePages)); }, [storagePages]);
   const includedFuelAssets = useMemo(
-    () => assets.filter(isIncludedFuelEntryAsset),
-    [assets],
+    () => assets.filter(isIncludedFuelEntryAsset).filter(item => !assetScan || item.id === initialAssetId),
+    [assets, assetScan, initialAssetId],
   );
 
   const selectedExclusionAssets = useMemo(() => {
@@ -4538,7 +4538,7 @@ export default function FuelClient({
           pinEndpoint={scan?.pinEndpoint}
           workChoices={scan?.pinEndpoint ? scanChoices : undefined}
           purchases={scan?.pinEndpoint || desktop.workspace && !desktop.can('viewFuelCosts') ? undefined : recentFuelSlips}
-          assets={assetScan ? includedFuelAssets.filter(item => item.id === initialAssetId) : includedFuelAssets}
+          assets={includedFuelAssets}
           addedByLabel={addedByLabel}
 
           onClose={dismissModal}

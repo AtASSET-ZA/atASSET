@@ -1171,6 +1171,7 @@ export default function ScanClient({
     message: string;
   } | null>(null);
   const [pendingSyncCount, setPendingSyncCount] = useState(0);
+  const refreshAfterFuel = useRef(false);
   const [savedOnPhone, setSavedOnPhone] = useState(false);
   const savedPhoneEventId = useRef<string | null>(null);
   const editorNoticeRef = useRef<HTMLDivElement>(null);
@@ -3022,6 +3023,7 @@ export default function ScanClient({
         return { asset, syncedToServer: false };
       }
 
+      if (updateToPersist.workDate) throw error;
       setNotice({
         tone: "error",
         message:
@@ -3067,7 +3069,7 @@ export default function ScanClient({
       workDate: work.completedAt,
       clientEventId: work.clientEventId,
       maintenanceWork: work.maintenanceWork,
-      notes: [work.completedNotes],
+      notes: [work.completedNotes, ...(screen === 'checkup' && work.completedBy ? ['Checked by: ' + work.completedBy] : [])],
       hasService: true,
       hasUsage: work.completedUsage !== null,
       hours: work.completedUsage === null ? '' : String(work.completedUsage),
@@ -3271,7 +3273,14 @@ export default function ScanClient({
   }
 
   if (publicScan && asset && !activeEditor) {
-    const menu = () => setScreen('menu');
+    const menu = () => {
+      setScreen('menu');
+      if (refreshAfterFuel.current) {
+        refreshAfterFuel.current = false;
+        updateQrScanSession(normalizedCode, current => ({ ...current, hours: undefined, hasUsage: false }));
+        void loadUnlockedAsset();
+      }
+    };
     const fuel = () => setScreen('fuel');
     const endpoint = '/api/scan/assets/' + encodeURIComponent(normalizedCode) + '/checklist';
     const usage = formatUsage(asset);
@@ -3304,7 +3313,7 @@ export default function ScanClient({
         </TankScanPanel>
       );
       return <FuelClient initialAssetId={asset.id} initialOpenAdd addedByLabel={operatorName}
-        assetScan={{ source: screen, title: asset.title, back: fuel, saved: () => showFinished() }} />;
+        assetScan={{ source: screen, title: asset.title, back: fuel, saved: () => { refreshAfterFuel.current = true; showFinished(); } }} />;
     }
     if (screen === 'maintenance') return <MaintenanceEntryChoice assetTitle={asset.title} assetDetails={usage}
       step="type" timing="done" onType={setScreen} onClose={menu} onBack={menu} />;

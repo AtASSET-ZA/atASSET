@@ -246,7 +246,8 @@ test('tank edits leave stock untouched unless a reasoned correction is submitted
   assert.match(update, /nextCurrentLitres !== currentStorage.currentLitres && !reason/);
   assert.match(update, /\(nextCurrentLitres \?\? currentStorage.currentLitres\) > capacity/);
   assert.match(update, /current_litres = coalesce\(\$6::numeric, current_litres\)/);
-  assert.match(update, /asText\(input.auditActorName\) \|\| 'Owner adjustment', reason/);
+  assert.match(update, /asText\(input.auditActorName\) \|\| 'Owner adjustment'/);
+  assert.match(update, /nextCurrentLitres, person, note/);
 });
 
 test('tank setup advances without writing and keeps confirmation out of the request', () => {
@@ -486,8 +487,13 @@ test('scanned tank changes accept equivalent PostgreSQL timestamps and reject a 
     const location = { latitude: -33, longitude: 19, capturedAtIso: new Date().toISOString() };
     const scan = { location, pinRevision: access.storage.pinUpdatedAtIso };
     const draft = { name: 'Updated tank', fuelType: 'Diesel', capacityLitres: 1200, reorderLevelLitres: 100,
-      expectedCurrentLitres: 600, currentLitres: 650, auditReason: 'Correction', auditActorName: 'Tank PIN' };
+      expectedCurrentLitres: 600, currentLitres: 650, auditReason: 'Physical dip reading', auditActorName: 'Tank PIN',
+      adjustmentAt: '2026-12-18T00:25:00.000Z', adjustmentPerson: 'Thabo Mokoena', adjustmentNote: 'Rechecked' };
+    await assert.rejects(api.updateFuelStorage('owner', tank, { ...draft, adjustmentPerson: ' ' }, scan), /person responsible/);
     await api.updateFuelStorage('owner', tank, draft, scan);
+    const adjustment = (await db.query("select operator_name, added_by_name, note, issue_time::text as time from fuel_storage_events where event_type='adjustment'")).rows;
+    assert.deepEqual(adjustment, [{ operator_name: 'Thabo Mokoena', added_by_name: 'Tank PIN',
+      note: 'Physical dip reading: Rechecked', time: '02:25:00' }]);
     const issue = { userId: 'owner', addedByName: 'Tank PIN', storageId: tank, assetId: asset, usageMetric: 'none',
       issueDate: '2020-01-01', tankBalanceTreatment: 'not_sure', idempotencyKey: 'test-issue', litres: 15,
       assetFuelPercentBefore: 20, assetFuelPercentAfter: 55, operatorName: 'Operator', activityText: 'Moving feed', workAreaText: 'Field' };
@@ -506,4 +512,29 @@ test('scanned tank changes accept equivalent PostgreSQL timestamps and reject a 
   } finally {
     await db.close();
   }
+});
+
+test('stock review validates each visible page and checks the complete draft before saving', () => {
+  const source = fuelClient.slice(fuelClient.indexOf('function tankFieldErrors('), fuelClient.indexOf('function formatTankNumber('))
+    + fuelClient.slice(fuelClient.indexOf('function adjustmentErrors('), fuelClient.indexOf('function adjustmentTime('));
+  const check = vm.runInNewContext(ts.transpileModule(source + '\nadjustmentErrors;', {
+    compilerOptions: { target: ts.ScriptTarget.ES2022 },
+  }).outputText);
+  const tank = { currentLitres: '7000', capacityLitres: '8000' };
+  const draft = { reading: '6850', reason: '' };
+  assert.ok(check(tank, { ...draft, reading: '8001' }).reading);
+  assert.ok(check(tank, { ...draft, reading: '7000' }).reading);
+  assert.equal(check(tank, draft).reason, undefined);
+  draft.stage = 'reason';
+  assert.ok(check(tank, draft).reason);
+  draft.reason = 'Other';
+  assert.ok(check(tank, draft).explanation);
+  draft.explanation = 'Manual correction';
+  draft.stage = 'person';
+  assert.ok(check(tank, { ...draft, person: '  ' }).person);
+  draft.stage = 'review';
+  assert.ok(check(tank, draft).person);
+  draft.person = 'Thabo Mokoena';
+  assert.deepEqual(Object.keys(check(tank, draft)), []);
+  assert.ok(check(tank, { ...draft, reading: '-1' }).reading);
 });

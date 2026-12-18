@@ -5633,94 +5633,27 @@
 .tankSummary strong { color: #0d4537; font-weight: 800; }
 .tankSummary > * + *::before { content: '•'; margin-right: .75rem; color: #85938d; }
 
-.fuelSlipFlowBackdrop .manageStorageChoiceModal .sourceChoiceGrid {
-  container: tankActions / inline-size;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-auto-rows: 1fr;
-  gap: 1rem;
+.accountFuelBackdrop[data-fuel-recording] .tankMenu.tankMenu {
+  width: min(var(--website-dialog-reference-width, 100%), var(--fuel-recording-width));
 }
-
-@media (max-width: 740px) {
-  :global(:where(html:not(:has([data-website-canvas])))) .fuelSlipFlowBackdrop .manageStorageChoiceModal .sourceChoiceGrid {
-    grid-template-columns: minmax(0, 1fr);
+/* Let the phone canvas pan the complete tank menu without snapping away
+   its second row when landscape leaves little room for outer padding. */
+:global([data-website-canvas]) .accountFuelBackdrop[data-fuel-recording]:has(> .tankMenu) {
+  padding-block: .5rem;
+  overflow: auto;
+  align-items: safe center;
+}
+:global([data-website-canvas]) .accountFuelBackdrop .tankMenu.tankMenu {
+  align-self: safe center;
+  max-height: calc(var(--website-phone-height, var(--website-visible-height, 100dvh)) - 1rem);
+}
+/* Keep Cancel clear of the fixed rotation control on touch screens. */
+@media (pointer: coarse) {
+  .accountFuelBackdrop[data-fuel-recording] .tankMenu .tankMenuFooter.tankMenuFooter {
+    justify-content: center;
   }
 }
-
-/* Scale the tank actions with the available canvas height, including at zoom. */
-.fuelSlipFlowBackdrop .manageStorageChoiceModal .manageChoiceOption {
-  --tank-icon-size: clamp(2.5rem, calc(var(--website-visible-height, 100dvh) * .1 - 1rem), 4.25rem);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: .55rem;
-  min-width: 0;
-  min-height: clamp(9rem, calc(var(--website-visible-height, 100dvh) * .5 - 10.75rem), 12.5rem) !important;
-  padding: .75rem !important;
-  border-color: #c9d9d4;
-  border-radius: 1.35rem !important;
-  background: #fff;
-  color: #0e4637;
-  box-shadow: 0 5px 14px rgba(18, 55, 45, .055);
-  text-align: center;
-}
-
-.fuelSlipFlowBackdrop .manageStorageChoiceModal .manageChoiceOption:is(:hover, :focus-visible) {
-  border-color: #138256;
-  background: #edfff5;
-  box-shadow: inset 0 0 0 1px #138256, 0 4px 16px rgba(19, 152, 88, .2);
-}
-
-.fuelSlipFlowBackdrop .manageStorageChoiceModal .choiceGraphic {
-  flex: none;
-  min-width: 0;
-  width: var(--tank-icon-size) !important;
-  height: var(--tank-icon-size) !important;
-  border-color: #bedfce;
-  background: linear-gradient(180deg, #effcf5, #dcf9e9);
-  color: #126c4e;
-}
-
-.fuelSlipFlowBackdrop .manageStorageChoiceModal .choiceGraphic svg {
-  width: 56% !important;
-  height: 56% !important;
-}
-
-.fuelSlipFlowBackdrop .manageStorageChoiceModal .choiceTitleBlock {
-  justify-items: center;
-  gap: .25rem;
-  overflow-wrap: anywhere;
-}
-
-.fuelSlipFlowBackdrop .manageStorageChoiceModal .choiceTitleBlock strong {
-  color: #0d4537;
-  font-size: clamp(1.18rem, calc(var(--website-design-vw, 1vw) * 1.75), 1.5rem) !important;
-  font-weight: 800;
-  letter-spacing: -.025em;
-  line-height: 1.18 !important;
-}
-
-.fuelSlipFlowBackdrop .manageStorageChoiceModal .choiceTitleBlock small {
-  color: #505f59 !important;
-  font-size: 1rem !important;
-  line-height: 1.35 !important;
-}
-
-@container tankActions (max-width: 35rem) {
-  .fuelSlipFlowBackdrop .manageStorageChoiceModal .manageChoiceOption {
-    --tank-icon-size: 2.5rem;
-    min-height: 8rem !important;
-    padding: .5rem !important;
-    gap: .35rem;
-  }
-}
-
-.fuelSlipFlowBackdrop .manageStorageChoiceModal .modalFooter {
-  margin: 0;
-  padding: 1rem 1.7rem;
-  border-top: 1px solid rgba(205, 218, 224, 0.92);
-  background: #ffffff;
-}
+.tankActions > :nth-child(3):last-child { grid-column: 1 / -1; }
 
 .missingEntryModal,
 .reconcileBalanceModal {
@@ -7283,7 +7216,7 @@
   --asset-picker-max-width: var(--fuel-recording-width);
 }
 .accountFuelModal.costUploadModal { width: min(var(--website-dialog-reference-width, 100%), 46rem) !important; }
-.accountFuelModal.sourceChoiceModal:not(.manageStorageChoiceModal),
+.accountFuelModal.sourceChoiceModal,
 .accountFuelModal.modalCardSmall { width: min(var(--website-dialog-reference-width, 100%), 49rem) !important; }
 .accountFuelModal :is(.modalHeader, .fuelSlipManagerHeader, .missingEntryHeader) {
   display: grid !important;
@@ -8130,7 +8063,7 @@
 .litreSuffix { position: absolute; right: 1rem; top: 50%; transform: translateY(-50%); color: #256f50; pointer-events: none; }
 /* Keep the reading, preview and reason controls aligned to the same grid. */
 .accountFuelModal.storageEditor.tankEditor:has(.adjustFields) .modalHeader p { color: #194d3a; font-size: 1.08rem; font-weight: 700; }
-.tankLevels:has(.adjustFields) {
+.tankLevels:has(.adjustFields, .adjustReasons, .stockTotals) {
   container-type: inline-size;
   grid-template-columns: minmax(0, 1fr);
   padding-block: .65rem 1rem;
@@ -8165,10 +8098,16 @@
   color: #125a40;
   font: inherit;
 }
-.tankDelta[data-loss="true"] { color: #814704; background: #f7f2ea; border-color: #e6dacc; }
-.adjustReasons legend { padding: 0; margin-bottom: .55rem; }
-.adjustReasons > div { display: grid; grid-template-columns: 1.3fr 1.1fr 1.05fr 1.05fr .6fr; gap: .6rem; }
-.adjustReasons label { position: relative; cursor: pointer; }
+.tankDelta svg { width: 1.3rem; height: 1.3rem; margin-right: .7rem; flex: none; }
+.tankLevels h3, .adjustReasons legend {
+  font-size: 1.25rem;
+  font-weight: 800;
+  margin: 0;
+  padding: 0;
+}
+.adjustReasons legend { margin-bottom: 1rem; }
+.adjustReasons > div { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .6rem; }
+.adjustReasons label { position: relative; cursor: pointer; min-width: 0; }
 .accountFuelModal .adjustReasons label > input[type="radio"] {
   min-height: 0 !important;
   position: absolute;
@@ -8181,24 +8120,77 @@
 }
 .adjustReasons label > span {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: .45rem;
+  gap: .6rem;
   height: 100%;
-  min-height: 2.8rem;
-  padding: .45rem .5rem;
-  border: 1px solid #b7c9c1;
-  border-radius: .72rem;
-  color: #214339;
-  background: white;
-  font-size: .89rem;
-  font-weight: 600;
+  padding: 1.25rem .45rem .85rem;
+  border: 1px solid var(--app-line, #bfcac7);
+  border-radius: 1rem;
+  background: var(--app-surface, white);
+  color: var(--app-text, #17362c);
+  font-size: 1rem;
+  line-height: 1.25;
+  font-weight: 800;
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.adjustReasons svg {
+  box-sizing: border-box;
+  width: 3.85rem;
+  height: 3.85rem;
+  padding: .75rem;
+  border-radius: .9rem;
+  background: var(--app-success-soft, #e2f6e8);
+  color: var(--app-success, #10623c);
+}
+.adjustReasons label:hover span, .adjustReasons input:checked + span {
+  background: var(--app-surface-soft, #f1fbf6);
+  border-color: #108458;
+  box-shadow: inset 0 0 0 1px #108458;
+}
+.adjustReasons input:checked + span::before {
+  content: '✓';
+  position: absolute;
+  top: .35rem;
+  right: .35rem;
+  width: 1.3rem;
+  line-height: 1.3rem;
+  border-radius: 50%;
+  background: #08784c;
+  color: white;
+  pointer-events: none;
+}
+.adjustReasons input:focus-visible + span, .adjustExplanation input:focus-visible { outline: 2px solid #08754c; outline-offset: 2px; }
+.adjustExplanation input { width: 100%; background: var(--app-surface, white); }
+.stockTotals, .stockDetails { display: grid; margin: 0; font-weight: 700; }
+.stockTotals {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  background: var(--app-success-soft, #e7f5ed);
+  border-radius: 1rem;
+  padding: 1rem 0;
   text-align: center;
 }
-.adjustReasons label:hover span { border-color: #148456; }
-.adjustReasons input:checked + span { background: #e3f6eb; color: #075533; border-color: #0c8148; }
-.adjustReasons input:checked + span::before { content: '✓'; font-weight: 800; }
-.adjustReasons input:focus-visible + span, .adjustExplanation input:focus-visible { outline: 2px solid #08754c; outline-offset: 2px; }
+.stockTotals > div { padding: 0 .5rem; }
+.stockTotals > div + div { border-left: 1px solid var(--app-line, #b6d5c6); }
+.stockTotals dt, .stockDetails dt { color: var(--app-muted, #565f63); }
+.stockTotals dd, .stockDetails dd { margin: 0; color: var(--app-text, #114633); overflow-wrap: anywhere; }
+.stockTotals dd { margin-top: .3rem; font-size: 1.55rem; font-weight: 800; }
+.stockDetails { gap: 1rem; margin-block: .5rem; }
+.stockDetails > div { display: flex; justify-content: space-between; gap: 1rem; }
+.stockDetails dt { flex: none; }
+.stockDetails dd { text-align: right; }
+@container (max-width: 34rem) {
+  .stockTotals { grid-template-columns: 1fr; padding: .6rem; }
+  .stockTotals > div, .stockDetails > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .4rem; }
+  .stockTotals > div { align-items: center; padding: .35rem; }
+  .stockTotals > div + div { border: 0; }
+  .stockTotals dd { margin: 0; font-size: 1.1rem; }
+  .adjustReasons label > span { padding: .65rem .4rem; font-size: .92rem; }
+  .adjustReasons svg { width: 2.6rem; height: 2.6rem; padding: .45rem; }
+  .tankLevels time.tankDelta { font-size: .95rem !important; }
+}
 @container (max-width: 49rem) {
   .adjustReasons > div { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .adjustReasons label:last-child { grid-column: 1 / -1; }
@@ -8233,7 +8225,7 @@
   cursor: pointer;
 }
 
-.accountFuelModal.manageStorageChoiceModal { gap: 0; }
+
 
 /* Gauge fields and storage balance choices */
 .pastGrid, .pastChoices {
@@ -8780,18 +8772,12 @@
   .accountFuelBackdrop[data-fuel-recording] .tankEditor .storageInput > input,
   .accountFuelBackdrop[data-fuel-recording] .tankEditor .storageFuelTypeButton { min-height: 2.75rem !important; }
 
-  .accountFuelBackdrop[data-fuel-recording] .storageEditor,
-  .accountFuelBackdrop[data-fuel-recording] .manageStorageChoiceModal {
+  .accountFuelBackdrop[data-fuel-recording] .storageEditor {
     display: flex;
     flex-direction: column;
     overflow: hidden !important;
   }
-  .accountFuelBackdrop[data-fuel-recording] .manageStorageChoiceModal .sourceChoiceGrid { overflow-y: auto; }
+
   .accountFuelBackdrop[data-fuel-recording] .accountFuelModal :is(.modalHeader, .modalFooter, .fuelModalFooter) { flex-shrink: 0; }
   .accountFuelBackdrop[data-fuel-recording] .tankEditor .storageEditorGrid > * { grid-column: 1 !important; }
-}
-
-/* Centre the last action across the scan menu's second row. */
-.fuelSlipFlowBackdrop .manageStorageChoiceModal .sourceChoiceGrid > :nth-child(3):last-child {
-  grid-column: 1 / -1;
 }

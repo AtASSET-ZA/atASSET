@@ -628,6 +628,9 @@ type TankAdjustment = {
   reason: typeof adjustmentReasons[number] | '';
   explanation?: string;
   fromDetails?: boolean;
+  stage?: 'reading' | 'reason' | 'person' | 'review';
+  person?: string;
+  measuredAt?: string;
 };
 
 function tankFieldErrors(draft: StorageDraft, creating: boolean, secondStep: boolean, correction: TankAdjustment | null, confirmPin: string): FuelErrors {
@@ -744,6 +747,42 @@ function OpeningGauge({ draft }: { draft: StorageDraft }) {
   );
 }
 
+function stockDifference(draft: StorageDraft, reading: string) {
+  const delta = Math.round((Number(reading) - Number(draft.currentLitres)) * 1000) / 1000;
+  return reading && Number.isFinite(delta)
+    ? (delta > 0 ? '+' : delta < 0 ? '−' : '') + tankLitres(Math.abs(delta)) : '—';
+}
+
+function adjustmentErrors(draft: StorageDraft, correction: TankAdjustment): FuelErrors {
+  const errors = tankFieldErrors(draft, false, true, correction, '');
+  if (!errors.reading && Number(correction.reading) === Number(draft.currentLitres)) {
+    errors.reading = 'Enter a level different from the current stock.';
+  }
+  if (!correction.person?.trim()) errors.person = 'Enter the name of the person responsible.';
+  switch (correction.stage) {
+    case 'reason': return { reason: errors.reason, explanation: errors.explanation };
+    case 'person': return { person: errors.person };
+    case 'review': return errors;
+    default: return { reading: errors.reading };
+  }
+}
+
+function adjustmentTime(iso?: string) {
+  if (!iso) return '';
+  return new Date(iso).toLocaleString('en-GB', {
+    timeZone: 'Africa/Johannesburg', day: 'numeric', month: 'short', year: 'numeric',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  });
+}
+
+const reasonIcons = {
+  'Physical dip reading': <path d="M7 3H3v17h4q2-4 5 0 2 2 4-1 2-2 5 1M3 7h2m-2 4h4m-4 4h2" />,
+  'Meter correction': <path d="M3 18a10 10 0 1 1 18 0M12 4v2M4 8l2 1m12 0 2-1M2 14h2m16 0h2m-10 0 5-5m-5 4a1 1 0 1 0 .01 0" />,
+  'Recording error': <path d="M9 21H4V3h10l4 4v3m-5-7v5h5M7 11h6m-6 4h3m2 3 7-7 3 3-7 7-4 1zM17 13l3 3" />,
+  'Spillage or loss': <path d="m2 14 10-11 3 3-1 2 4 1v3l-3-1-7 9zM20 15q-5 7 0 7 5 0 0-7Z" />,
+  Other: <path strokeWidth="3.5" d="M5 12h.01M12 12h.01M19 12h.01" />,
+};
+
 function TankLevels({ guide, draft, adjustment, onAdjustment }: {
   guide: FuelGuide;
   draft: StorageDraft;
@@ -753,7 +792,70 @@ function TankLevels({ guide, draft, adjustment, onAdjustment }: {
   const current = Number(draft.currentLitres);
   const capacity = draft.capacityLitres ? Number(draft.capacityLitres) : null;
   const percent = capacity && capacity > 0 ? Math.round(current / capacity * 100) : null;
-  const delta = adjustment ? Math.round((Number(adjustment.reading) - current) * 1000) / 1000 : 0;
+  if (adjustment?.stage === 'reason') {
+    return (
+      <section className={styles.tankLevels}>
+        <fieldset className={styles.adjustReasons}>
+          <legend>Why are you adjusting the stock?</legend>
+          <div {...guide.field('reason', '', { choice: true })} role="radiogroup" aria-label="Reason for adjustment">
+            {adjustmentReasons.map(reason => (
+              <label key={reason}>
+                <input type="radio" name="adjustmentReason" required checked={adjustment.reason === reason}
+                  value={reason} onChange={() => onAdjustment({ ...adjustment, reason })} />
+                <span><IconBase>{reasonIcons[reason]}</IconBase>{reason}</span>
+              </label>
+            ))}
+          </div>
+          {guide.hint('reason')}
+        </fieldset>
+        <label className={styles.adjustExplanation}>Notes{adjustment.reason === 'Other' ? ' (required)' : ' (optional)'}
+          <input {...guide.field('explanation')} required={adjustment.reason === 'Other'} maxLength={200} placeholder="Add a note" value={adjustment.explanation ?? ''}
+            onChange={event => onAdjustment({ ...adjustment, explanation: event.target.value })} />
+          {guide.hint('explanation')}
+        </label>
+      </section>
+    );
+  }
+  if (adjustment?.stage === 'person') {
+    return (
+      <section className={styles.tankLevels}>
+        <h3>Who made the adjustment?</h3>
+        <div className={styles.adjustFields}>
+          <label>Person responsible
+            <span className={styles.storageInput}>
+              <IconBase className={styles.storageFieldIcon}><circle cx="12" cy="7" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></IconBase>
+              <input {...guide.field('person')} autoComplete="off" required maxLength={120} placeholder="Enter full name"
+                value={adjustment.person ?? ''} onChange={event => onAdjustment({ ...adjustment, person: event.target.value })} />
+            </span>
+            {guide.hint('person')}
+          </label>
+          <div>Date and time
+            <time className={styles.tankDelta} dateTime={adjustment.measuredAt}>
+              <IconBase><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M7 3v4m10-4v4M3 10h18" /></IconBase>
+              {adjustmentTime(adjustment.measuredAt)}
+            </time>
+          </div>
+        </div>
+      </section>
+    );
+  }
+  if (adjustment?.stage === 'review') {
+    return (
+      <section className={styles.tankLevels}>
+        <dl className={styles.stockTotals}>
+          <div><dt>Previous stock</dt><dd>{tankLitres(current)}</dd></div>
+          <div><dt>New stock</dt><dd>{tankLitres(Number(adjustment.reading))}</dd></div>
+          <div><dt>Stock adjustment</dt><dd>{stockDifference(draft, adjustment.reading)}</dd></div>
+        </dl>
+        <dl className={styles.stockDetails}>
+          <div><dt>Reason</dt><dd>{adjustment.reason}</dd></div>
+          {adjustment.explanation?.trim() && <div><dt>Notes</dt><dd>{adjustment.explanation.trim()}</dd></div>}
+          <div><dt>Person responsible</dt><dd>{adjustment.person?.trim()}</dd></div>
+          <div><dt>Date and time</dt><dd>{adjustmentTime(adjustment.measuredAt)}</dd></div>
+        </dl>
+      </section>
+    );
+  }
   return (
     <section className={styles.tankLevels} aria-label="Fuel levels">
       <div className={styles.tankRow}>
@@ -768,32 +870,11 @@ function TankLevels({ guide, draft, adjustment, onAdjustment }: {
               <LitresField guide={guide} field="reading" required icon="fuel" value={adjustment.reading} onChange={reading => onAdjustment({ ...adjustment, reading })} />
             </label>
             <div>Stock adjustment
-              <output aria-label="Stock adjustment" className={styles.tankDelta} data-loss={!!adjustment.reading && delta < 0}>
-                {adjustment.reading && Number.isFinite(delta)
-                  ? (delta > 0 ? '+' : delta < 0 ? '−' : '') + tankLitres(Math.abs(delta)) : '—'}
+              <output aria-label="Stock adjustment" className={styles.tankDelta}>
+                {stockDifference(draft, adjustment.reading)}
               </output>
             </div>
           </div>
-          <fieldset className={styles.adjustReasons}>
-            <legend>Reason for adjustment</legend>
-            <div {...guide.field('reason', '', { choice: true })} role="radiogroup" aria-label="Reason for adjustment">
-              {adjustmentReasons.map(reason => (
-                <label key={reason}>
-                  <input type="radio" name="adjustmentReason" required checked={adjustment.reason === reason}
-                    value={reason} onChange={() => onAdjustment({ ...adjustment, reason })} />
-                  <span>{reason}</span>
-                </label>
-              ))}
-            </div>
-            {guide.hint('reason')}
-          </fieldset>
-          {adjustment.reason === 'Other' && (
-            <label className={styles.adjustExplanation}>Explanation
-              <input {...guide.field('explanation')} required maxLength={200} placeholder="Explain the adjustment" value={adjustment.explanation ?? ''}
-                onChange={event => onAdjustment({ ...adjustment, explanation: event.target.value })} />
-              {guide.hint('explanation')}
-            </label>
-          )}
         </>
       ) : (
         <div className={styles.tankRow}>
@@ -1903,7 +1984,8 @@ export default function FuelClient({
   const [pinDraft, setPinDraft] = useState('');
   const tankGuide = useFuelGuidance(modalMode === 'pin'
     ? { pin: /^\d{4,8}$/.test(pinDraft) ? undefined : 'Enter a PIN of 4 to 8 digits.' }
-    : tankFieldErrors(storageDraft, modalMode === 'create-storage', tankSecondStep, adjustingStock ? adjustment : null, confirmPin),
+    : adjustingStock ? adjustmentErrors(storageDraft, adjustment)
+    : tankFieldErrors(storageDraft, modalMode === 'create-storage', tankSecondStep, null, confirmPin),
     false, modalMode !== 'create-storage' ? undefined : tankSecondStep ? {
       reading: !storageDraft.currentLitres,
     } : {
@@ -2988,6 +3070,18 @@ export default function FuelClient({
       setTankSecondStep(true);
       return;
     }
+    if (adjustingStock && adjustment.stage !== 'review') {
+      setNotice(null);
+      if (adjustment.stage === 'reason') {
+        const signedInName = scan?.pinEndpoint || addedByLabel.includes('@') || addedByLabel === 'Signed-in owner account'
+          ? '' : addedByLabel.trim().slice(0, 120);
+        setAdjustment({ ...adjustment, stage: 'person', person: adjustment.person ?? signedInName,
+          measuredAt: adjustment.measuredAt ?? new Date().toISOString() });
+      } else {
+        setAdjustment({ ...adjustment, stage: adjustment.stage === 'person' ? 'review' : 'reason' });
+      }
+      return;
+    }
     setIsSaving(true);
     setNotice(null);
 
@@ -3007,6 +3101,9 @@ export default function FuelClient({
           ...body,
           currentLitres: correction ? level : undefined,
           expectedCurrentLitres: correction ? body.currentLitres : undefined,
+          adjustmentPerson: correction?.person?.trim(),
+          adjustmentAt: correction?.measuredAt,
+          adjustmentNote: correction?.reason === 'Other' ? undefined : correction?.explanation?.trim(),
           auditReason: correction?.reason === 'Other' ? 'Other: ' + correction.explanation?.trim() : correction?.reason,
         } : body),
       });
@@ -5011,9 +5108,10 @@ export default function FuelClient({
           <form className={`${styles.modalCard} ${styles.accountFuelModal} ${styles.storageEditor} ${styles.tankEditor} ${accountStyles.modalTheme}`} noValidate onSubmit={handleStorageSubmit}>
             <div className={styles.modalHeader}>
               <div>
-                <h2 id="storage-editor-title">{adjustingStock ? 'Adjust stock' : modalMode === 'create-storage' ? 'Add storage tank' : selectedStorage?.name ?? 'Manage Fuel Storage'}</h2>
+                <h2 id="storage-editor-title">{adjustingStock ? (adjustment.stage === 'review' ? 'Adjustment summary' : 'Adjust stock') : modalMode === 'create-storage' ? 'Add storage tank' : selectedStorage?.name ?? 'Manage Fuel Storage'}</h2>
                 <p id="storage-editor-description">
-                  {adjustingStock ? storageDraft.name : modalMode === 'edit-storage'
+                  {adjustingStock ? <>{storageDraft.name}{(adjustment.stage === 'reason' || adjustment.stage === 'person') &&
+                    ' • ' + stockDifference(storageDraft, adjustment.reading)}</> : modalMode === 'edit-storage'
                     ? tankSecondStep ? 'Review the fuel level and adjust stock if needed.' : 'Update the tank details.'
                     : tankSecondStep ? 'Set the opening balance and QR PIN.' : 'Enter the tank details.'}
                 </p>
@@ -5022,7 +5120,7 @@ export default function FuelClient({
             </div>
 
             {tankSecondStep && modalMode === 'edit-storage' ? (
-              <TankLevels guide={tankGuide} draft={storageDraft} adjustment={adjustment}
+              <TankLevels key={adjustment?.stage ?? 'reading'} guide={tankGuide} draft={storageDraft} adjustment={adjustment}
                 onAdjustment={next => {
                   if (!adjustment) tankGuide.reset();
                   setNotice(null);
@@ -5091,10 +5189,15 @@ export default function FuelClient({
                 <button type="button" className={styles.fuelModalCancelButton} disabled={isSaving}
                   onClick={() => {
                     tankGuide.reset();
+                    if (adjustment.stage && adjustment.stage !== 'reading') {
+                      setNotice(null);
+                      setAdjustment({ ...adjustment, stage: adjustment.stage === 'review' ? 'person' : adjustment.stage === 'person' ? 'reason' : 'reading' });
+                      return;
+                    }
                     if (!adjustment.fromDetails) return dismissModal();
                     setNotice(null);
                     setAdjustment(null);
-                  }}>Cancel</button>
+                  }}>{adjustment.stage && adjustment.stage !== 'reading' ? 'Back' : 'Cancel'}</button>
               ) : tankSecondStep ? (
                 <button type="button" className={styles.fuelModalCancelButton} disabled={isSaving}
                   onClick={() => { tankGuide.reset(); setNotice(null); setTankSecondStep(false); }}>Back</button>
@@ -5102,7 +5205,7 @@ export default function FuelClient({
                 <button type="button" className={styles.fuelModalCancelButton} onClick={dismissModal} disabled={isSaving}>Cancel</button>
               )}
               <button type="submit" className={`${styles.fuelModalPrimaryButton} ${tankGuide.action}`} disabled={isSaving}>
-                {isSaving ? 'Saving...' : adjustingStock ? 'Save adjustment' : !tankSecondStep ? 'Next' : modalMode === 'edit-storage' ? 'Save changes' : 'Create tank'}
+                {isSaving ? 'Saving...' : adjustingStock ? (adjustment.stage === 'review' ? 'Save adjustment' : 'Next') : !tankSecondStep ? 'Next' : modalMode === 'edit-storage' ? 'Save changes' : 'Create tank'}
               </button>
             </div>
           </form>

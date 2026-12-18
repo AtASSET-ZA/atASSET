@@ -66,7 +66,9 @@ export async function POST(request: NextRequest, { params }: { params: { publicF
       const { name, fuelType, capacityLitres, currentLitres, expectedCurrentLitres, reorderLevelLitres, locationLabel, notes, auditReason } = body;
       if (currentLitres != null && expectedCurrentLitres == null) return fail('Refresh the tank before adjusting stock.');
       const updated = await updateFuelStorage(ownerUserId, storage.id, { name, fuelType, capacityLitres, currentLitres,
-        expectedCurrentLitres, reorderLevelLitres, locationLabel, notes, auditReason, auditActorName: actor.addedByName }, scan);
+        expectedCurrentLitres, reorderLevelLitres, locationLabel, notes, auditReason,
+        adjustmentPerson: body.adjustmentPerson, adjustmentNote: body.adjustmentNote, adjustmentAt: body.adjustmentAt,
+        auditActorName: actor.addedByName }, scan);
       return NextResponse.json({ ok: true, storages: [tankView(updated)] });
     }
     if (action === 'missing-entry') {

@@ -1,6 +1,9 @@
 'use client';
 import { useFuelGuidance, type FuelErrors } from '../../components/FuelGuidance';
 import type { FuelErrorField } from '../../lib/fuel-ledger';
+import choice from '../maintenance/page.module.css';
+import capture from '../../components/CaptureChoiceModal.module.css';
+import dialog from '../../components/MaintenanceDialog.module.css';
 import WholeRowGrid from '../../components/WholeRowGrid';
 import AssetChooseIcon from '../../components/AssetChooseIcon';
 import AssetSerialNumber from '../../components/AssetSerialNumber';
@@ -294,9 +297,9 @@ export function ManageFuelStorageChoiceModal({ storage, fuelTypeLabel, onClose, 
   }, [onClose]);
 
   return (
-    <div className={`${styles.fuelSlipFlowBackdrop} ${styles.accountFuelBackdrop}`} data-fuel-recording data-website-overlay data-compact-phone-actions role="dialog" aria-modal="true" aria-labelledby="manage-storage-choice-title">
-      <div className={`${styles.downloadModal} ${styles.sourceChoiceModal} ${styles.manageStorageChoiceModal} ${styles.accountFuelModal} ${accountStyles.modalTheme}`}>
-        <div className={styles.modalHeader}>
+    <div className={`${styles.fuelSlipFlowBackdrop} ${styles.accountFuelBackdrop}`} data-fuel-recording data-website-overlay data-compact-phone-actions style={{ zIndex: 26000 }} role="dialog" aria-modal="true" aria-labelledby="manage-storage-choice-title">
+      <section className={`${choice.formModal} ${choice.maintenanceStepModal} ${choice.schedulingDialog} ${capture.captureDialog} ${styles.tankMenu}`}>
+        <div className={choice.modalHeader}>
           <div>
             <h2 id="manage-storage-choice-title">{storage.name}</h2>
             <p className={styles.tankSummary}>
@@ -305,31 +308,35 @@ export function ManageFuelStorageChoiceModal({ storage, fuelTypeLabel, onClose, 
               {storage.capacityLitres !== null && <span>{formatLitres(storage.capacityLitres)} capacity</span>}
             </p>
           </div>
-          <button type="button" className={`${styles.closeButton} ${styles.accountFuelClose} ${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`} onClick={onClose} aria-label="Close storage options" data-modal-close="true"><span aria-hidden="true">×</span></button>
+          <button type="button" className={`${styles.closeButton} ${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`} onClick={onClose} aria-label="Close storage options" data-modal-close="true"><span aria-hidden="true">×</span></button>
         </div>
-        <div className={styles.modalDivider} />
-        <WholeRowGrid className={styles.sourceChoiceGrid}>
-          <button type="button" className={`${styles.sourceChoiceOption} ${styles.manageChoiceOption}`} onClick={onManage}>
-            <span className={styles.choiceGraphic}><GearIcon /></span>
-            <span className={styles.choiceTitleBlock}><strong>Tank details</strong><small>Edit settings and alerts.</small></span>
-          </button>
-          <button type="button" className={`${styles.sourceChoiceOption} ${styles.manageChoiceOption}`} onClick={onAdjust}>
-            <span className={styles.choiceGraphic}><GaugeIcon /></span>
-            <span className={styles.choiceTitleBlock}><strong>Adjust stock</strong><small>Correct the fuel balance.</small></span>
-          </button>
-          <button type="button" className={`${styles.sourceChoiceOption} ${styles.manageChoiceOption} ${styles.desktopMissingEntryChoice}`} onClick={onMissingEntry}>
-            <span className={styles.choiceGraphic}><HistoryFuelIcon /></span>
-            <span className={styles.choiceTitleBlock}><strong>Record past fuel use</strong><small>Log fuel issued earlier.</small></span>
-          </button>
-          {onReport && (
-            <button type="button" className={`${styles.sourceChoiceOption} ${styles.manageChoiceOption}`} onClick={onReport}>
-              <span className={styles.choiceGraphic}><IconBase><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4" /></IconBase></span>
-              <span className={styles.choiceTitleBlock}><strong>Download report</strong><small>Export fuel records.</small></span>
+        <div className={choice.modalDivider} />
+        <div className={choice.maintenanceChoiceBody}>
+          <WholeRowGrid className={`${choice.maintenanceChoiceGrid} ${capture.cards} ${styles.tankActions}`}>
+            <button type="button" className={choice.maintenanceChoiceCard} onClick={onManage}>
+              <span className={choice.maintenanceChoiceIcon}><GearIcon /></span>
+              <strong>Tank details</strong><small>Edit settings and alerts.</small>
             </button>
-          )}
-        </WholeRowGrid>
-        <div className={styles.modalFooter}><button type="button" className={styles.secondaryButton} onClick={onClose}>Cancel</button></div>
-      </div>
+            <button type="button" className={choice.maintenanceChoiceCard} onClick={onAdjust}>
+              <span className={choice.maintenanceChoiceIcon}><GaugeIcon /></span>
+              <strong>Adjust stock</strong><small>Correct the fuel balance.</small>
+            </button>
+            <button type="button" className={choice.maintenanceChoiceCard} onClick={onMissingEntry}>
+              <span className={choice.maintenanceChoiceIcon}><HistoryFuelIcon /></span>
+              <strong>Record past fuel use</strong><small>Log fuel issued earlier.</small>
+            </button>
+            {onReport && (
+              <button type="button" className={choice.maintenanceChoiceCard} onClick={onReport}>
+                <span className={choice.maintenanceChoiceIcon}><IconBase><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4" /></IconBase></span>
+                <strong>Download report</strong><small>Export fuel records.</small>
+              </button>
+            )}
+          </WholeRowGrid>
+        </div>
+        <footer className={`${choice.modalFooter} ${styles.tankMenuFooter}`}>
+          <button type="button" className={dialog.cancelAction} onClick={onClose}>Cancel</button>
+        </footer>
+      </section>
     </div>
   );
 }

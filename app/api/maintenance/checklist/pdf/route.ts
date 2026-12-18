@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { authorizePublicQrScanAccess } from '../../../../../lib/scan-auth';
 import { getServerSession } from '../../../../../lib/auth-session';
 import { listAssetChecklistItems } from '../../../../../lib/asset-checklist-db';
 import { getAssetRegisterItemById } from '../../../../../lib/asset-register-db';
@@ -13,11 +14,13 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
-  const session = await getServerSession({ requireActive: true });
-  const userId = session?.user?.id;
+  const code = request.nextUrl.searchParams.get('scanCode');
+  const scan = code ? await authorizePublicQrScanAccess(request, code) : null;
+  if (scan && !scan.ok) return NextResponse.json({ error: scan.error }, { status: scan.status });
+  const userId = scan?.ok ? scan.ownerUserId : (await getServerSession({ requireActive: true }))?.user?.id;
   const headers = { 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' };
   if (!userId) return NextResponse.json({ error: 'Sign in to download your checklist.' }, { status: 401, headers });
-  const assetId = request.nextUrl.searchParams.get('assetId') || '';
+  const assetId = scan?.ok ? scan.asset.id : request.nextUrl.searchParams.get('assetId') || '';
   try {
     const customItems = await listAssetChecklistItems(userId, assetId);
     const asset = await getAssetRegisterItemById(userId, assetId);

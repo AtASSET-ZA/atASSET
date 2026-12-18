@@ -582,7 +582,8 @@ fs.mkdirSync(output, { recursive: true });
     console.log('PASS independent modal pan, keyboard resize, focus, field values and backdrop protection');
     // The real tank menu puts role="dialog" on the flex backdrop, not the
     // panel. Mount its actual grid and buttons to catch squeezed columns.
-    const tankStyles = await page.addStyleTag({content:['app/fuel/page.module.css', 'components/WholeRowGrid.module.css']
+    const tankStyles = await page.addStyleTag({content:['app/maintenance/page.module.css', 'components/CaptureChoiceModal.module.css',
+      'components/MaintenanceDialog.module.css', 'app/fuel/page.module.css', 'components/WholeRowGrid.module.css']
       .map(file=>fs.readFileSync(path.join(root,file),'utf8')).join('\n')
       .replaceAll(':global([data-website-canvas])','[data-website-canvas]')});
     await page.evaluate(({grid, tank}) => {
@@ -611,7 +612,7 @@ fs.mkdirSync(output, { recursive: true });
     const tankMetrics = () => page.$eval('#tank-probe [data-website-overlay]',overlay=>{
       const panel=overlay.firstElementChild;
       const scale=Number(document.querySelector('[data-website-canvas]').dataset.websiteScale);
-      const grid=panel.querySelector('.sourceChoiceGrid');
+      const grid=panel.querySelector('.tankActions');
       const cards=Array.from(grid.children);
       const logicalWidth = el => Math.round(el.getBoundingClientRect().width/scale);
       return {width:logicalWidth(panel),height:Math.round(panel.getBoundingClientRect().height/scale),

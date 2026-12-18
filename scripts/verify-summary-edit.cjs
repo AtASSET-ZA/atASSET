@@ -36,7 +36,7 @@ module.exports=async function verifySummaryEdit(page,click) {
     ReactDOM.flushSync(()=>window.fixtureRoot.render(React.createElement(Register,{businessName:'Example',ids,
       token:'one',permissionSelection:selection,actions:['cover'],photos:[[]],report:report()})));
   });
-  await click(page,'Summary');
+  await page.evaluate(()=>window.openFixtureReport());
   await click(page,'Insured');
   const review=()=>page.waitForSelector('button[title="Test tractor"]');
   await review();

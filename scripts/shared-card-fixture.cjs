@@ -2,7 +2,7 @@
 const fs=require('node:fs'),path=require('node:path');
 const ts=require('typescript'),postcss=require('postcss');
 
-module.exports=async function sharedCardFixture(browser,entries) {
+module.exports=async function sharedCardFixture(browser,entries,{mountReportDialog=false}={}) {
  const root=path.resolve(__dirname,'..'),modules={},sheets=[];
  let cssIndex=0;
  function cssModule(file){
@@ -28,7 +28,17 @@ module.exports=async function sharedCardFixture(browser,entries) {
   if(!filename)throw Error('Missing module '+file);
   if(filename.endsWith('.json')){modules[file]='module.exports='+fs.readFileSync(filename,'utf8');return;}
   modules[file]='';
-  const code=ts.transpileModule(fs.readFileSync(filename,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;
+  let source=fs.readFileSync(filename,'utf8');
+  // The standalone report tests still exercise the dormant dialog, including
+  // per-link scope and download checks. Only their in-memory copy has this hook.
+  if(mountReportDialog && file==='components/asset-register/SharedRegisterWorkspace'){
+   source=source.replace('  function backToPicker() {', `  useEffect(()=>{
+    window.openFixtureReport=()=>setDialog('summary');
+    return ()=>{delete window.openFixtureReport};
+   },[]);
+   function backToPicker() {`);
+  }
+  const code=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;
   modules[file]=code.replace(/require\(["']([^"']+)["']\)/g,(match,name)=>{
    if(!name.startsWith('.'))return match;
    const resolved=path.posix.normalize(path.posix.join(path.posix.dirname(file),name));add(resolved);

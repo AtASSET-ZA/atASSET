@@ -210,8 +210,6 @@ export default function SharedRegisterWorkspace({businessName, assets, messages 
     <header className={owner.registerHeader}>
     <div className={owner.registerTitleBlock+' '+owner.businessRegisterTitleBlock}><div className={owner.businessRegisterTitleCard}><h1>{title}</h1></div></div>
     <div className={owner.headerActions+' '+owner.sharedRegisterHeaderActions}>
-      <RegisterHeaderButton action="summary" onClick={() => jump ? jump.onReturn() : setDialog('summary')}
-        aria-haspopup="dialog" aria-expanded={dialog === 'summary'} />
       <div className={owner.assetFilterWrap}>
         <RegisterHeaderButton action="filters" onClick={() => setDialog('filters')}
           filterCount={selected.length + (sort === 'shared' ? 0 : 1)}

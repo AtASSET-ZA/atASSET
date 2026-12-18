@@ -5925,7 +5925,7 @@ export default function AssetRegisterClient({
   const [isSummaryModalOpen, setIsSummaryModalOpen] = useState(false);
   const [informationOnly,setInformationOnly]=useState(false);
   const ownerList=useRef<SummaryView>();
-  const summaryTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const downloadTriggerRef = useRef<HTMLButtonElement | null>(null);
   const [isRegisterShareModalOpen, setIsRegisterShareModalOpen] = useState(false);
   const [directoryBusiness, setDirectoryBusiness] = useState<PartnerDirectoryEntry | null>(null);
   const [externalBusinessRecipient, setExternalBusinessRecipient] = useState<{name:string;email:string;phone:string} | null>(null);
@@ -14200,7 +14200,7 @@ export default function AssetRegisterClient({
 
   function closeSummaryPicker() {
     setReportRequest(null);
-    window.requestAnimationFrame(() => summaryTriggerRef.current?.focus());
+    window.requestAnimationFrame(() => downloadTriggerRef.current?.focus());
   }
 
   function handleDownloadRegisterSummary() {
@@ -15457,17 +15457,6 @@ export default function AssetRegisterClient({
                 </button>
               ) : null}
 
-              <RegisterHeaderButton
-                action="summary"
-                ref={summaryTriggerRef}
-                onClick={desktopAccess ? handleDownloadRegisterSummary : () => setReportRequest({mode:'summary'})}
-                data-access-restricted={desktopAccess && !desktopAccess.data.permissions.exportAssets ? "true" : undefined}
-                disabled={isLoading || isExporting || Boolean(desktopAccess && !desktopAccess.data.permissions.exportAssets)}
-                tooltip={desktopAccess ? "Get a quick overview of your permitted assets." : undefined}
-                aria-haspopup="dialog"
-                aria-expanded={isSummaryModalOpen || reportRequest?.mode === 'summary'}
-              />
-
               <div className={styles.assetFilterWrap} ref={assetFilterWrapRef}>
                 <RegisterHeaderButton
                   action="filters"
@@ -15482,6 +15471,7 @@ export default function AssetRegisterClient({
 
               <RegisterHeaderButton
                 action="download"
+                ref={downloadTriggerRef}
                 onClick={() => desktopAccess ? openExportModal() : setReportRequest({mode:'download'})}
                 aria-haspopup="dialog"
                 aria-expanded={isExportModalOpen || reportRequest?.mode === 'download'}

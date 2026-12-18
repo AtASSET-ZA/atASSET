@@ -144,7 +144,6 @@ const root=path.resolve(__dirname,'..');
      iconHidden: button.querySelector('svg')?.getAttribute('aria-hidden'),
    })));
    assert.deepEqual(headerActions, [
-     {label:'Summary',path:'M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7',iconHidden:'true'},
      {label:'Filters',path:'M4 5h16M7 12h10M10 19h4',iconHidden:'true'},
    ]);
    assert.equal(await page.$('button[title="Downloads have not been shared"]'),null);
@@ -225,12 +224,6 @@ const root=path.resolve(__dirname,'..');
    await page.keyboard.type('fiat compact');
    assert.equal(await page.$$eval('[data-shared-register-card]',n=>n.length),1);
    await page.$eval('[aria-label="Search shared assets"]',e=>{e.focus();e.select();});await page.keyboard.press('Backspace');
-   await click('Summary');await page.waitForSelector('[role="dialog"]');assert.match(await page.$eval('[role="dialog"]',el=>el.innerText),/2 assets/);
-   await page.click('[data-modal-close]');
-   await page.waitForSelector('[aria-label="Close audience selection"]');
-   assert.equal(await page.$$eval('[role=dialog] button strong',items=>items.length),6);
-   await page.click('[aria-label="Close audience selection"]');
-   await page.waitForSelector('[role=dialog]',{hidden:true});
    await click('Filters');await page.waitForFunction(()=>document.querySelector('[role="dialog"]')?.textContent.includes('Filter assets'));
    await page.keyboard.press('Escape');
    const messageToggle=workspace+' [aria-label="Choose Asset Register view"] button';
@@ -267,7 +260,7 @@ const root=path.resolve(__dirname,'..');
    await click('Grouped');await click('Open');
    assert.equal(await page.$$eval('[data-shared-register-card]',n=>n.length),2);
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Workspace fits the viewport at '+width+'px');
-   if(width>1000) assert.ok(await page.$eval(workspace+' header',el=>{const controls=[...el.querySelectorAll('button')].map(b=>b.getBoundingClientRect());return controls.length===2 && controls.every(r=>r.width>el.clientWidth*.44 && r.top===controls[0].top);}),'Two full-width desktop actions');
+   if(width>1000) assert.ok(await page.$eval(workspace+' header',el=>{const controls=[...el.querySelectorAll('button')].map(b=>b.getBoundingClientRect());return controls.length===1 && controls[0].width>el.clientWidth*.95;}),'Filters fills the shared toolbar');
    await page.screenshot({path:'/tmp/aim4price-shared-register-'+width+'.png'});
  }
  await page.setViewport({width:1440,height:1100});
@@ -485,7 +478,7 @@ const root=path.resolve(__dirname,'..');
      report:{audience:'Dealer',token:'allowed-report',canDownload:true},
    })));
  });
- assert.deepEqual(await page.$$eval('[data-shared-register-workspace] header button',buttons=>buttons.map(b=>b.innerText.trim())),['Summary','Filters']);
+ assert.deepEqual(await page.$$eval('[data-shared-register-workspace] header button',buttons=>buttons.map(b=>b.innerText.trim())),['Filters']);
  const checkFoldedLayout=async selector=>{
    const layout=await page.$eval(selector,el=>{
      const header=el.closest('header');
@@ -571,23 +564,8 @@ const root=path.resolve(__dirname,'..');
  await page.type(registrationSearch,'CAW-123');
  assert.equal(await page.$('#asset-empty'),null);
  assert.equal(await page.$eval('#asset-saved time',el=>el.textContent),'17 Dec 2027');
- await page.evaluate(()=>{
-   const previous=window.fetch;
-   window.fetch=async(url,options)=>{
-     if(!String(url).endsWith('/audience-report')) return previous(url,options);
-     window.filteredReport=JSON.parse(options.body);
-     window.fetch=previous;
-     return Response.json({summary:[],rows:[]});
-   };
- });
- await click('Summary');
- await page.waitForFunction(()=>window.filteredReport);
- assert.deepEqual(await page.evaluate(()=>window.filteredReport.ids),['saved'],'Only matching registrations enter the summary');
- await page.keyboard.press('Escape');
- await page.waitForSelector('[aria-label="Close audience selection"]');
- assert.deepEqual(await page.$$eval('[role=dialog] button:enabled strong',items=>items.map(el=>el.textContent)),['Assets','Licensing']);
- await page.keyboard.press('Escape');
- await page.waitForSelector('[role=dialog]',{hidden:true});
+ assert.equal(await page.$$eval('[data-shared-register-workspace] header button',buttons=>buttons.some(b=>b.innerText.trim()==='Summary')),false);
+ assert.equal(await page.$('[role=dialog]'),null);
  await page.$eval(registrationSearch,e=>{e.focus();e.select();});
  await page.keyboard.press('Backspace');
  await page.waitForSelector('#asset-empty');

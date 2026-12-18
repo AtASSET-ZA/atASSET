@@ -74,7 +74,7 @@ async function close(page){
   await page.waitForSelector(dialog,{hidden:true});
 }
 async function summary(page,title){
-  await click(page,'Summary');
+  await page.evaluate(()=>window.openFixtureReport());
   await page.waitForSelector(dialog+' tbody tr');
   assert.equal(await page.$eval(dialog+' h2',el=>el.textContent),title+' summary');
 }
@@ -149,7 +149,7 @@ async function verify(page){
   const before=await page.evaluate(()=>window.requests.length);
   await page.type(search,'-absent');
   await page.waitForSelector('#asset-second',{hidden:true});
-  await click(page,'Summary');
+  await page.evaluate(()=>window.openFixtureReport());
   await page.waitForFunction(()=>document.querySelector('[role="dialog"] [role="status"]')?.textContent.includes('No shared assets'));
   assert.equal(await page.$(dialog+' table'),null);
   assert.equal(await page.evaluate(()=>window.requests.length),before,'No matches must not request the full register');
@@ -160,7 +160,7 @@ async function verify(page){
 (async()=>{
   const browser=await puppeteer.launch({executablePath:await chromium.executablePath(),args:['--no-sandbox','--disable-dev-shm-usage'],headless:true});
   try{
-    const page=await sharedCardFixture(browser,['components/SharedAudienceRegister','lib/combine-audience-reports']);
+    const page=await sharedCardFixture(browser,['components/SharedAudienceRegister','lib/combine-audience-reports'],{mountReportDialog:true});
     page.setDefaultTimeout(6000);
     const errors=[];
     page.on('pageerror',err=>errors.push(err.message));

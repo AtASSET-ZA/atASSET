@@ -105,10 +105,7 @@ const root=path.resolve(__dirname,'..'),fixture=path.join(root,'app/desktop-vali
  const url=new URL((await exported).url());assert.equal(url.searchParams.get('format'),'html');assert.equal(url.searchParams.get('reportKind'),'full');
  await page.waitForNetworkIdle();
  for(const tab of await browser.pages())if(tab!==page)await tab.close();
- const summary=page.waitForRequest(r=>r.url().includes('/membership-a/export?'));
- await page.$$eval('button',buttons=>buttons.find(b=>b.textContent.trim()==='Summary').click());
- assert.equal(new URL((await summary).url()).searchParams.get('reportKind'),'summary');
- await page.waitForNetworkIdle();for(const tab of await browser.pages())if(tab!==page)await tab.close();
+ assert.equal(await page.$$eval('button',buttons=>buttons.some(b=>b.textContent.trim()==='Summary')),false);
  }
  permissions.exportAssets=false;revision++;
  await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await page.waitForNetworkIdle();

@@ -41,8 +41,8 @@ export function useFuelGuidance(errors: FuelErrors, review = false, prompts: Pro
     setRejection(current => current && keys.includes(current.key) ? null : current);
   }
 
-  function field(key: string, base = '', { choice = false } = {}) {
-    const invalid = visible && !!issues[key];
+  function field(key: string, base = '', { choice = false, populated = false } = {}) {
+    const invalid = (visible || populated) && !!issues[key];
     const index = order.indexOf(key);
     const cue = choice ? '' : invalid ? styles.invalid : !typing && key === next ? styles.next : '';
     return {
@@ -68,8 +68,8 @@ export function useFuelGuidance(errors: FuelErrors, review = false, prompts: Pro
     };
   }
 
-  function hint(key: string) {
-    return visible && issues[key]
+  function hint(key: string, populated = false) {
+    return (visible || populated) && issues[key]
       ? <small className={styles.hint} id={prefix + key + '-error'} role="alert">{issues[key]}</small>
       : null;
   }

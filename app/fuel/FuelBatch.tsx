@@ -14,7 +14,7 @@ import {
   slipUnits,
   parseSlip,
   fromCells,
-  parseEntry,
+  checkFuelRow,
   maxEntries,
   serialIndex,
   serialKey,
@@ -126,6 +126,7 @@ export default function FuelBatch({
   const [rows, setRows] = useState<FuelRow[]>([{}]);
   const [page, setPage] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [attempted, setAttempted] = useState(false);
   const [error, setError] = useState('');
   const [duplicate, setDuplicate] = useState(false);
   const [confirmed, confirm] = useState(false);
@@ -139,22 +140,19 @@ export default function FuelBatch({
   const checked = useMemo(() => {
     return rows.map((row) => {
       const asset = index.get(serialKey(row.serial || ''));
-      try {
-        const entry = slips ? parseSlip(row) : parseEntry(row);
-        if (!asset)
-          throw Error(asset === null ? 'Ambiguous serial number.' : 'No eligible asset with this serial.');
-        const metric = entry.usageMetric;
-        if (
-          metric !== 'none' &&
-          !(asset.usageMetric === 'both'
-            ? metric === 'hours' || metric === 'km'
-            : metric === asset.usageMetric)
-        )
-          throw Error('Check usage unit for ' + asset.title + ' (' + asset.usageMetric + ').');
-        return { asset, entry, error: '' };
-      } catch (e) {
-        return { asset, error: message(e) };
+      const { errors, entry, metric } = checkFuelRow(row, slips);
+      if (row.serial?.trim() && !asset) {
+        errors.serial = asset === null ? 'Ambiguous serial number.' : 'Serial number not found.';
       }
+      if (
+        asset &&
+        metric &&
+        metric !== 'none' &&
+        !(asset.usageMetric === 'both' ? metric === 'hours' || metric === 'km' : metric === asset.usageMetric)
+      ) {
+        errors.unit = 'Check usage unit for ' + asset.title + ' (' + asset.usageMetric + ').';
+      }
+      return { asset, errors, entry: Object.keys(errors).length ? undefined : entry };
     });
   }, [rows, index, slips]);
   const total = checked.reduce((sum, v) => sum + (v.entry?.litres || 0), 0);
@@ -192,18 +190,20 @@ export default function FuelBatch({
   const width = (key: Column) =>
     layout.widths[key] ?? widths[key] ?? Math.max(162, (labels[key]?.length || 0) * 9 + 78);
   const controlsWidth = review ? 62 : 130;
-  function focusRow(i: number) {
+  function focusRow(i: number, field?: Column) {
     setPage(Math.floor(i / pageSize));
     requestAnimationFrame(() =>
       grid.current
         ?.querySelector<HTMLInputElement>(
-          'tr[data-row="' +
-            i +
-            '"] input[type=text],tr[data-row="' +
-            i +
-            '"] input:not([type]),tr[data-row="' +
-            i +
-            '"] select',
+          field
+            ? `tr[data-row="${i}"] td[data-key="${field}"] :is(input,select)`
+            : 'tr[data-row="' +
+                i +
+                '"] input[type=text],tr[data-row="' +
+                i +
+                '"] input:not([type]),tr[data-row="' +
+                i +
+                '"] select',
         )
         ?.focus(),
     );
@@ -212,6 +212,7 @@ export default function FuelBatch({
     remember({ rows, attachments, hidden, page });
   }
   function start(next: FuelRow[]) {
+    setAttempted(false);
     change(next);
     remember(undefined);
     select([]);
@@ -287,11 +288,15 @@ export default function FuelBatch({
     else throw Error('Use an Excel (.xlsx) file up to 5 MB or CSV up to 2 MB.');
   }
   function proceed() {
-    const invalid = checked.findIndex((v) => v.error);
+    setAttempted(true);
+    const invalid = checked.findIndex((v) => !v.entry);
     if (invalid >= 0) {
-      hide([]);
-      focusRow(invalid);
-      setError('Row ' + (invalid + 1) + ': ' + checked[invalid].error);
+      hide(hidden.filter((key) => !checked.some((row) => row.errors[key])));
+      focusRow(
+        invalid,
+        ordered.find((key) => checked[invalid].errors[key]),
+      );
+      setError('Row ' + (invalid + 1) + ': Check the highlighted cells.');
       return;
     }
     if (remaining < 0) {
@@ -647,7 +652,11 @@ export default function FuelBatch({
                                 entry && (key === 'pricePerLitre' || key === 'totalAmount') && key in entry
                                   ? (entry as ReturnType<typeof parseSlip>)[key]
                                   : null;
+                              const issue = (attempted || row[key]?.trim()) && checked[i].errors[key];
+                              const issueId = 'fuel-error-' + i + '-' + key;
                               const props = {
+                                'aria-invalid': Boolean(issue),
+                                'aria-describedby': issue ? issueId : undefined,
                                 'aria-label': labels[key] + ' row ' + (i + 1),
                                 value: row[key] || '',
                                 onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
@@ -706,13 +715,13 @@ export default function FuelBatch({
                                       }}
                                     />
                                   )}
-                                  {key === 'serial' && (
-                                    <>
-                                      <small data-match="yes">{checked[i].asset?.title}</small>
-                                      {Object.values(row).some(Boolean) && (
-                                        <small data-match="no">{checked[i].error}</small>
-                                      )}
-                                    </>
+                                  {key === 'serial' && checked[i].asset && (
+                                    <small data-match="yes">{checked[i].asset?.title}</small>
+                                  )}
+                                  {issue && (
+                                    <small id={issueId} data-match="no">
+                                      {issue}
+                                    </small>
                                   )}
                                 </td>
                               );

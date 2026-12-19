@@ -124,35 +124,56 @@ export function serialIndex<T extends { serialNumber: string }>(assets: T[]) {
   return index;
 }
 
-function parseFill(row: FuelRow, slip = false) {
+type Report = (key: Column, message: string) => void;
+function rejectField(_key: Column, message: string): never {
+  throw Error(message);
+}
+
+// The editor collects every issue. Server callers stop on the first invalid field.
+export function checkFuelRow(row: FuelRow, slips: boolean) {
+  const errors: FuelRow = {};
+  const report: Report = (key, message) => {
+    errors[key] ??= message;
+  };
+  const parsed = slips ? readSlip(row, report) : readEntry(row, report);
+  return { errors, metric: parsed.usageMetric, entry: Object.keys(errors).length ? undefined : parsed };
+}
+
+function parseFill(row: FuelRow, slip: boolean, report: Report) {
   const headings = { ...labels, ...slipLabels };
   function field(key: Column) {
     const value = row[key] ?? '';
-    if (typeof value !== 'string') throw Error('Use text for ' + headings[key] + '.');
+    if (typeof value !== 'string') {
+      report(key, 'Use text for ' + headings[key] + '.');
+      return '';
+    }
     return value.trim();
   }
   function choice<T extends string>(key: Column, options: Record<string, T>) {
     const match = Object.keys(options).find((k) => k.toLowerCase() === field(key).toLowerCase());
-    if (!match) throw Error('Choose ' + headings[key] + ': ' + Object.keys(options).join(', ') + '.');
-    return options[match];
+    if (!match) report(key, 'Choose ' + headings[key] + ': ' + Object.keys(options).join(', ') + '.');
+    return match ? options[match] : '';
   }
   const serial = serialKey(field('serial'));
-  if (!serial) throw Error('Enter the serial number.');
+  if (!serial) report('serial', 'Enter the serial number.');
   const issueDate = field('date').replace(
     /^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/,
     (_, d, m, y) => y + '-' + m.padStart(2, '0') + '-' + d.padStart(2, '0'),
   );
   const day = new Date(issueDate + 'T00:00:00Z');
   if (!Number.isFinite(day.getTime()) || day.toISOString().slice(0, 10) !== issueDate)
-    throw Error('Use DD/MM/YYYY for the date.');
+    report('date', field('date') ? 'Use DD/MM/YYYY for the date.' : 'Enter a date.');
   const issueTime = field('time').replace(/^(\d):/, '0$1:');
   if (issueTime && !/^([01]\d|2[0-3]):[0-5]\d$/.test(issueTime))
-    throw Error('Use HH:MM or leave time blank.');
+    report('time', 'Use HH:MM or leave time blank.');
   if (Date.parse(issueDate + 'T' + (issueTime || '00:00') + ':00+02:00') > Date.now())
-    throw Error('Choose a date and time in the past.');
+    report(
+      issueTime && issueDate === new Date(Date.now() + 7200000).toISOString().slice(0, 10) ? 'time' : 'date',
+      'Choose a date and time in the past.',
+    );
   const volume = field('litres').replace(',', '.');
   if (!/^\d+(\.\d{1,3})?$/.test(volume) || !(Number(volume) > 0))
-    throw Error('Enter positive litres with up to three decimals.');
+    report('litres', 'Enter positive litres with up to three decimals.');
   const common = {
     serial,
     issueDate,
@@ -166,8 +187,9 @@ function parseFill(row: FuelRow, slip = false) {
     assetFuelPercentBefore: field('before').replace(/%$/, ''),
     assetFuelPercentAfter: field('after').replace(/%$/, ''),
   };
-  const error = Object.values(levelErrors(levels))[0];
-  if (error) throw Error(error);
+  const levelsInvalid = levelErrors(levels);
+  if (levelsInvalid.assetFuelPercentBefore) report('before', levelsInvalid.assetFuelPercentBefore);
+  if (levelsInvalid.assetFuelPercentAfter) report('after', levelsInvalid.assetFuelPercentAfter);
   const usageMetric = choice('unit', units);
   const reading = field('reading')
     .replace(',', '.')
@@ -177,28 +199,23 @@ function parseFill(row: FuelRow, slip = false) {
       ? reading !== ''
       : !/^\d+(\.\d{1,2})?$/.test(reading) || (usageMetric === 'percentage' && +reading > 100)
   )
-    throw Error('Check the reading. Leave it blank for N/A.');
+    report('reading', 'Check the reading. Leave it blank for N/A.');
   const operatorName = field('operator'),
     activityText = field('activity'),
     workAreaText = field('place'),
     note = field('notes');
-  if (operatorName.length < 2) throw Error('Enter the operator or N/A.');
+  if (operatorName.length < 2) report('operator', 'Enter the operator or N/A.');
   if (
     !activityText ||
     (!slip &&
       (activityText.length < 3 || /^(work|other|general|fuel|activity|n\/?a|none)$/i.test(activityText)))
   )
-    throw Error('Enter a specific activity.');
-  if (!workAreaText) throw Error('Enter a place, route or work area.');
-  if (
-    operatorName.length > 100 ||
-    activityText.length > 160 ||
-    workAreaText.length > 180 ||
-    note.length > 2000
-  )
-    throw Error(
-      'Shorten operator, activity, place or notes (100, 160, 180 and 2000 characters respectively).',
-    );
+    report('activity', 'Enter a specific activity.');
+  if (!workAreaText) report('place', 'Enter a place, route or work area.');
+  if (operatorName.length > 100) report('operator', 'Use at most 100 characters.');
+  if (activityText.length > 160) report('activity', 'Use at most 160 characters.');
+  if (workAreaText.length > 180) report('place', 'Use at most 180 characters.');
+  if (note.length > 2000) report('notes', 'Use at most 2000 characters.');
   return {
     ...common,
     ...levels,
@@ -212,11 +229,19 @@ function parseFill(row: FuelRow, slip = false) {
 }
 
 export function parseEntry(row: FuelRow) {
-  const { choice, field, ...fill } = parseFill(row);
+  return readEntry(row, rejectField);
+}
+
+function readEntry(row: FuelRow, report: Report) {
+  const { choice, field, ...fill } = parseFill(row, false, report);
   return { ...fill, tankBalanceTreatment: choice('balance', balances) };
 }
 
 export function parseSlip(row: FuelRow) {
+  return readSlip(row, rejectField);
+}
+
+function readSlip(row: FuelRow, report: Report) {
   if (
     ['tank', 'tankCode', 'storageId', 'fuelStorageId', 'publicFuelStorageCode'].some((key) =>
       Reflect.get(row, key),
@@ -225,20 +250,20 @@ export function parseSlip(row: FuelRow) {
   ) {
     throw Error('Fuel slips require an asset serial number. Record deliveries in Fuel Storage.');
   }
-  const fill = parseFill(row, true);
+  const fill = parseFill(row, true, report);
   const { field, usageMetric, usageReading } = fill;
-  if (usageMetric === 'percentage') throw Error('Choose Hours, km or N/A.');
+  if (usageMetric === 'percentage') report('unit', 'Choose Hours, km or N/A.');
   function text(key: keyof typeof slipLabels, size: number) {
     const value = field(key);
-    if (value.length > size) throw Error(slipLabels[key] + ' exceeds ' + size + ' characters.');
+    if (value.length > size) report(key, slipLabels[key] + ' exceeds ' + size + ' characters.');
     return value;
   }
   const supplierName = text('supplierName', 180);
-  if (!supplierName) throw Error('Enter the supplier or garage.');
+  if (!supplierName) report('supplierName', 'Enter the supplier or garage.');
   const fuelType = slipFuels.find((v) => v.toLowerCase() === field('fuelType').toLowerCase());
-  if (!fuelType) throw Error('Choose Diesel, Petrol, Paraffin or AdBlue.');
+  if (!fuelType) report('fuelType', 'Choose Diesel, Petrol, Paraffin or AdBlue.');
   const cardLast4 = field('cardLast4');
-  if (cardLast4 && !/^\d{4}$/.test(cardLast4)) throw Error('Use only the last four card digits.');
+  if (cardLast4 && !/^\d{4}$/.test(cardLast4)) report('cardLast4', 'Use only the last four card digits.');
   function decimal(key: 'pricePerLitre' | 'totalAmount' | 'vatRate' | 'vatAmount', precision: number) {
     const value = field(key)
       .replace(',', '.')
@@ -249,7 +274,7 @@ export function parseSlip(row: FuelRow) {
       (value.split('.')[1]?.length || 0) > precision ||
       !Number.isSafeInteger(Math.round(+value * 10 ** precision))
     )
-      throw Error('Check ' + slipLabels[key] + '.');
+      report(key, 'Check ' + slipLabels[key] + '.');
     return value;
   }
   const purchase = {
@@ -260,17 +285,24 @@ export function parseSlip(row: FuelRow) {
   purchase.totalAmount ||= calculatePurchaseValue(purchase, 'totalAmount');
   purchase.pricePerLitre ||= calculatePurchaseValue(purchase, 'pricePerLitre');
   if (+purchase.totalAmount <= 0 || +purchase.pricePerLitre <= 0)
-    throw Error('Enter a positive price per litre or total amount.');
-  if (
+    report(
+      field('totalAmount') && (!field('pricePerLitre') || +purchase.totalAmount <= 0)
+        ? 'totalAmount'
+        : 'pricePerLitre',
+      'Enter a positive price per litre or total amount.',
+    );
+  else if (
     Math.abs(+calculatePurchaseValue(purchase, 'totalAmount') - +purchase.totalAmount) >
     0.0051 + fill.litres * 0.00005
   )
-    throw Error('Check litres, price and total. Leave price or total blank to calculate it.');
+    report('totalAmount', 'Check litres, price and total. Leave price or total blank to calculate it.');
   const vatRate = decimal('vatRate', 4),
     vatAmount = decimal('vatAmount', 2);
-  if (+vatRate > 100 || +vatAmount > +purchase.totalAmount) throw Error('Check the VAT rate and amount.');
+  if (+vatRate > 100) report('vatRate', 'VAT rate cannot exceed 100%.');
+  if (+purchase.totalAmount > 0 && +vatAmount > +purchase.totalAmount)
+    report('vatAmount', 'VAT cannot exceed the total.');
   const vat = field('vatIncluded').toLowerCase();
-  if (vat && vat !== 'yes' && vat !== 'no') throw Error('Choose Yes or No for VAT included.');
+  if (vat && vat !== 'yes' && vat !== 'no') report('vatIncluded', 'Choose Yes or No for VAT included.');
   return {
     serial: fill.serial,
     usageMetric,

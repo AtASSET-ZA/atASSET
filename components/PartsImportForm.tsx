@@ -174,7 +174,7 @@ export default function PartsImportForm({
   const invalid = Object.keys(errors).length;
   const populated = rows.filter((r) => r.some((v) => v.trim()));
   const showError = (i: number, j: number) =>
-    attempted || touched[`${i}:${j}`] ? cellErrors[i]?.[j] : undefined;
+    (attempted || (source === "manual" ? touched[`${i}:${j}`] : rows[i]?.[j]?.trim())) ? cellErrors[i]?.[j] : undefined;
   function choose(next: "manual" | "sheet" | "file") {
     if (source !== next) {
       setRows(
@@ -312,7 +312,7 @@ export default function PartsImportForm({
       setUndo(null);
       mappedSignature.current = signature;
     }
-    setAttempted(true);
+    setAttempted(false);
     setTouched({});
     setIssuesOnly(false);
     setStage("entry");
@@ -542,12 +542,6 @@ export default function PartsImportForm({
                                     : j === 3
                                       ? "decimal"
                                       : undefined
-                                }
-                                onBlur={() =>
-                                  setTouched((t) => ({
-                                    ...t,
-                                    [`${i}:${j}`]: true,
-                                  }))
                                 }
                                 onChange={(e) =>
                                   change(

@@ -271,7 +271,6 @@ export default function BulkCosts({ load, save, onBack, onClose }: Props) {
       if (hidden.some((k) => first.errors[k])) {
         hide(hidden.filter((k) => !first.errors[k]));
         setError('Check the highlighted fields before continuing.');
-        return;
       }
     }
     if (!guide.validate()) return;
@@ -662,13 +661,20 @@ export default function BulkCosts({ load, save, onBack, onClose }: Props) {
                           {visibleColumns.map((k) => {
                             const value = row[k] ?? '';
                             const props = {
-                              ...guide.field(i + k),
+                              ...guide.field(i + k, '', { populated: !!value.trim() }),
                               'aria-label': labels[k] + ' row ' + (i + 1),
                               disabled: busy || row.excluded,
                               onPaste: (e: ClipboardEvent) => pasteRows(e, i, k),
                             };
                             return (
-                              <td key={k}>
+                              <td
+                                key={k}
+                                data-match={
+                                  k === 'asset' && errors.asset?.startsWith('Review') && !row.excluded
+                                    ? 'many'
+                                    : undefined
+                                }
+                              >
                                 {k === 'costCategory' ? (
                                   <select
                                     {...props}
@@ -723,10 +729,6 @@ export default function BulkCosts({ load, save, onBack, onClose }: Props) {
                                     </select>
                                     {asset ? (
                                       <small data-match="yes">✓ Matched · {asset.usageMetric}</small>
-                                    ) : value && !props['aria-invalid'] ? (
-                                      <small data-match={errors.asset?.startsWith('Review') ? 'many' : 'no'}>
-                                        {errors.asset}
-                                      </small>
                                     ) : null}
                                   </>
                                 )}
@@ -735,7 +737,7 @@ export default function BulkCosts({ load, save, onBack, onClose }: Props) {
                                     {asset.usageMetric === 'percentage' ? '%' : asset.usageMetric}
                                   </small>
                                 )}
-                                {guide.hint(i + k)}
+                                {guide.hint(i + k, !!value.trim())}
                               </td>
                             );
                           })}

@@ -725,3 +725,15 @@ test('bulk slips post asset invoices and tank stock once, including after retrie
     await assert.rejects(save([fill],tank),/Ambiguous/);
   }finally{await db.close();}
 });
+
+test('fuel sheet range paste respects visible columns and named imports retain their fields', () => {
+  const { fromCells, columns, example } = loadTs('lib/fuel-sheet.ts');
+  const visible = ['serial', 'litres', 'date', 'place'];
+  assert.deepEqual(fromCells([['65', '12/12/2025'], ['30', '13/12/2025']], 1, false, visible), [
+    { litres: '65', date: '12/12/2025' }, { litres: '30', date: '13/12/2025' }
+  ]);
+  assert.deepEqual(fromCells([['Place', 'Serial number'], ['West', '001']], 0, true, visible),
+    [{ place: 'West', serial: '001' }]);
+  assert.deepEqual(fromCells([columns.map(key => example[key])], 0, false, visible), [example]);
+  assert.throws(() => fromCells([['West', 'Overflow']], 3, false, visible), /Extra cells/);
+});

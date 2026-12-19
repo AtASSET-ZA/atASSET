@@ -1,5 +1,9 @@
 'use client';
 
+import SheetColumnHeader, { useSheetColumns } from '../../components/SheetColumnHeader';
+import { DetailIcon } from '../../components/PartsDetailFields';
+import FuelSheetTools, { type SheetTool, optionalColumn } from './FuelSheetTools';
+import view from './fuel-sheet.module.css';
 import { refillCapacityError } from '../../lib/fuel-recording';
 import { useEffect, useMemo, useState, useRef } from 'react';
 import {
@@ -45,7 +49,22 @@ const bulkMethods = [
   ['edit', 'Add in a sheet', 'Type or paste fuel entries', 'green', gridIcon],
   ['file', 'Import file', 'Upload CSV or Excel', 'amber', 'M12 16V3m-5 5 5-5 5 5M4 14v7h16v-7'],
 ] as const;
-const pageSize = 12;
+const pageSize = 50;
+const widths: Partial<Record<Column, number>> = {
+  serial: 218,
+  tank: 176,
+  date: 166,
+  time: 142,
+  litres: 140,
+  before: 156,
+  after: 146,
+  operator: 185,
+  activity: 200,
+  place: 205,
+  notes: 240,
+  supplierName: 224,
+};
+
 const format = (n: number) => n.toLocaleString('en-ZA', { maximumFractionDigits: 3 }) + ' L';
 const message = (e: unknown) => (e instanceof Error ? e.message : 'Check the fuel entries.');
 function sheetConfig(slips: boolean) {
@@ -175,8 +194,52 @@ export default function FuelBatch({
       (sum, v) => sum + (v.entry && 'totalAmount' in v.entry ? Math.round(v.entry.totalAmount * 100) : 0),
       0,
     ) / 100;
+  const [tool, setTool] = useState<SheetTool | null>(null);
+  const [selected, select] = useState<number[]>([]);
+  const [hidden, hide] = useState<Column[]>([]);
+  const [undo, remember] = useState<{
+    rows: FuelRow[];
+    attachments: (File | undefined)[];
+    hidden: Column[];
+    page: number;
+  }>();
+  const grid = useRef<HTMLDivElement>(null);
+  const layout = useSheetColumns('atasset:fuel-sheet:' + (slips ? 'slips' : 'storage'));
+  const ordered = layout.ordered(columns);
+  const visible = review ? ordered : ordered.filter((k) => !hidden.includes(k));
+  const width = (key: Column) =>
+    layout.widths[key] ?? widths[key] ?? Math.max(162, (labels[key]?.length || 0) * 9 + 78);
+  const controlsWidth = review ? 62 : 130;
+  function focusRow(i: number) {
+    setPage(Math.floor(i / pageSize));
+    requestAnimationFrame(() =>
+      grid.current
+        ?.querySelector<HTMLInputElement>(
+          'tr[data-row="' +
+            i +
+            '"] input[type=text],tr[data-row="' +
+            i +
+            '"] input:not([type]),tr[data-row="' +
+            i +
+            '"] select',
+        )
+        ?.focus(),
+    );
+  }
+  function snapshot() {
+    remember({ rows, attachments, hidden, page });
+  }
+  function start(next: FuelRow[]) {
+    change(next);
+    remember(undefined);
+    select([]);
+    setPage(0);
+    hide(columns.filter((key) => optionalColumn(key, slips) && key !== 'time' && !next.some((r) => r[key])));
+    go('edit');
+  }
   function change(next: FuelRow[]) {
     if (next.length > maxEntries) throw Error('Use up to ' + maxEntries + ' entries.');
+    snapshot();
     id.current = '';
     setDuplicate(false);
     confirm(false);
@@ -204,12 +267,14 @@ export default function FuelBatch({
     if (action === 'close') return onClose();
     if (stage === 'choose' || (slips && stage === 'bulk')) return onBack();
     setAttachments([]);
+    select([]);
+    hide([]);
     change([{}]);
     go(sheet ? 'bulk' : 'choose');
   }
   useEffect(() => {
     function escape(e: KeyboardEvent) {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && tool === null) {
         e.stopPropagation();
         if (discard) setDiscard(undefined);
         else leave('close');
@@ -234,16 +299,16 @@ export default function FuelBatch({
     if (/\.xlsx$/i.test(input.name)) {
       const sheets = await readPartsExcel(await input.arrayBuffer(), 'fuel');
       if (sheets.length !== 1) throw Error('Use one populated worksheet or paste the desired cells.');
-      change(fromCells(sheets[0].rows, 0, slips));
+      start(fromCells(sheets[0].rows, 0, slips));
     } else if (/\.csv$/i.test(input.name) && input.size <= MAX_PARTS_CSV_BYTES)
-      change(fromCells(readPartsCsv(await input.text()), 0, slips));
+      start(fromCells(readPartsCsv(await input.text()), 0, slips));
     else throw Error('Use an Excel (.xlsx) file up to 5 MB or CSV up to 2 MB.');
-    go('edit');
   }
   function proceed() {
     const invalid = checked.findIndex((v) => v.error);
     if (invalid >= 0) {
-      setPage(Math.floor(invalid / pageSize));
+      hide([]);
+      focusRow(invalid);
       setError('Row ' + (invalid + 1) + ': ' + checked[invalid].error);
       return;
     }
@@ -299,7 +364,9 @@ export default function FuelBatch({
         role="dialog"
         aria-modal="true"
         aria-labelledby="fuel-batch-title"
-        className={[parts.modal, parts.entryModal, css.dialog, styles.bulk].join(' ')}
+        className={[parts.modal, parts.entryModal, css.dialog, styles.bulk, sheet ? view.sheet : ''].join(
+          ' ',
+        )}
       >
         <div className={parts.closeWrap}>
           <ShareModalCloseButton
@@ -312,19 +379,22 @@ export default function FuelBatch({
           <h2 id="fuel-batch-title">
             {discard
               ? 'Discard unsaved entries?'
-              : slips
-                ? review
-                  ? 'Review fuel slips'
-                  : sheet
-                    ? 'Enter fuel slips'
+              : stage === 'edit'
+                ? 'Edit in a sheet'
+                : slips
+                  ? review
+                    ? 'Review fuel slips'
                     : 'Bulk upload'
-                : titles[stage]}
+                  : titles[stage]}
           </h2>
           <p>
             {storage
               ? storage.name + ' · ' + storage.fuelType + ' · ' + format(storage.currentLitres) + ' available'
-              : 'Use an asset serial number or a tank code per slip.'}
+              : sheet
+                ? 'Fuel slips · Use a serial number or tank code per row'
+                : 'Use an asset serial number or a tank code per slip.'}
           </p>
+          {sheet && !discard && <progress aria-label="Sheet progress" value={review ? 3 : 2} max={3} />}
         </header>
         {discard ? (
           <footer className={parts.entryFooter}>
@@ -334,7 +404,7 @@ export default function FuelBatch({
         ) : (
           <>
             {sheet && (
-              <div className={styles.toolbar}>
+              <div className={parts.sheetToolbar + ' ' + view.tools} role="group" aria-label="Sheet tools">
                 {review ? (
                   <span>
                     {rows.length} entries · {new Set(checked.map((v) => v.asset?.id).filter(Boolean)).size}{' '}
@@ -361,23 +431,58 @@ export default function FuelBatch({
                 ) : (
                   <>
                     <span>
-                      {slips
-                        ? 'Enter litres and price or total. Use N/A for no reading. Attach a photo or PDF in the last column.'
-                        : 'Paste rows in template order. Time and notes are optional. For no reading, choose N/A.'}
+                      {selected.length
+                        ? selected.length + ' selected'
+                        : rows.length +
+                          ' ' +
+                          (slips
+                            ? rows.length === 1
+                              ? 'slip'
+                              : 'slips'
+                            : rows.length === 1
+                              ? 'entry'
+                              : 'entries')}
                     </span>
                     <button
                       disabled={rows.length >= maxEntries}
                       onClick={() => {
                         change([...rows, {}]);
-                        setPage(Math.floor(rows.length / pageSize));
+                        focusRow(rows.length);
                       }}
                     >
-                      Add row
+                      + Add row
+                    </button>
+                    <button disabled={!hidden.length} onClick={() => setTool('add')}>
+                      <DetailIcon kind="addColumn" />
+                      Add column
+                    </button>
+                    <button onClick={() => setTool('columns')}>
+                      <DetailIcon kind="columns" />
+                      Manage columns
+                    </button>
+                    <button onClick={() => setTool('bulk')}>
+                      <DetailIcon kind="edit" />
+                      Bulk edit
+                    </button>
+                    <button
+                      disabled={!undo}
+                      onClick={() => {
+                        if (!undo) return;
+                        change(undo.rows);
+                        setAttachments(undo.attachments);
+                        hide(undo.hidden);
+                        setPage(undo.page);
+                        select([]);
+                        remember(undefined);
+                      }}
+                    >
+                      <DetailIcon kind="undo" />
+                      Undo
                     </button>
                   </>
                 )}
                 {rows.length > pageSize && (
-                  <div>
+                  <div className={view.pages}>
                     <button disabled={!page} onClick={() => setPage(page - 1)}>
                       Previous
                     </button>{' '}
@@ -399,7 +504,15 @@ export default function FuelBatch({
                 ))}
               </details>
             )}
-            <div key={stage + page} className={sheet ? css.sheetBody : css.choiceScroll}>
+            <div
+              key={stage + page}
+              ref={grid}
+              data-sheet-scroll={sheet || undefined}
+              role={sheet ? 'region' : undefined}
+              aria-label={sheet ? 'Fuel spreadsheet' : undefined}
+              tabIndex={sheet ? 0 : undefined}
+              className={sheet ? view.scroll : css.choiceScroll}
+            >
               <fieldset className={css.body} disabled={busy}>
                 {!sheet ? (
                   <>
@@ -416,6 +529,7 @@ export default function FuelBatch({
                             setError('');
                             if (next === 'single') onSingle?.();
                             else if (next === 'file') file.current?.click();
+                            else if (next === 'edit') start([{}]);
                             else go(next);
                           }}
                         >
@@ -485,12 +599,51 @@ export default function FuelBatch({
                     )}
                   </>
                 ) : (
-                  <table className={styles.grid} data-review={review || undefined}>
+                  <table
+                    className={parts.editorTable}
+                    data-review={review || undefined}
+                    style={{
+                      width: controlsWidth + visible.reduce((n, k) => n + width(k), 0) + (slips ? 300 : 0),
+                    }}
+                  >
+                    <colgroup>
+                      <col style={{ width: controlsWidth }} />
+                      {visible.map((k) => (
+                        <col key={k} style={{ width: width(k) }} />
+                      ))}
+                      {slips && <col style={{ width: 300 }} />}
+                    </colgroup>
                     <thead>
                       <tr>
-                        <th>Row</th>
-                        {columns.map((key) => (
-                          <th key={key}>{labels[key]}</th>
+                        <th scope="col">
+                          {review ? (
+                            'Row'
+                          ) : (
+                            <input
+                              type="checkbox"
+                              aria-label="Select all rows"
+                              checked={selected.length === rows.length}
+                              ref={(el) => {
+                                if (el)
+                                  el.indeterminate = selected.length > 0 && selected.length < rows.length;
+                              }}
+                              onChange={(e) => select(e.target.checked ? rows.map((_, i) => i) : [])}
+                            />
+                          )}
+                        </th>
+                        {visible.map((key, i) => (
+                          <th scope="col" data-key={key} key={key}>
+                            <SheetColumnHeader
+                              label={labels[key]!}
+                              hint={optionalColumn(key, slips) ? 'Optional' : undefined}
+                              width={width(key)}
+                              index={i}
+                              count={visible.length}
+                              getValues={() => rows.map((row) => row[key] || '')}
+                              onMove={review ? undefined : (d) => layout.move(columns, visible, key, d)}
+                              onResize={(w, p) => layout.resize(key, w, p)}
+                            />
+                          </th>
                         ))}
                         {slips && <th>Photo or PDF</th>}
                       </tr>
@@ -499,23 +652,54 @@ export default function FuelBatch({
                       {rows.slice(page * pageSize, (page + 1) * pageSize).map((row, n) => {
                         const i = page * pageSize + n;
                         return (
-                          <tr key={i}>
+                          <tr
+                            key={i}
+                            data-row={i}
+                            data-selected={(!review && selected.includes(i)) || undefined}
+                          >
                             <td>
-                              {i + 1}
-                              {!review && (
-                                <button
-                                  onClick={() => {
-                                    const files = attachments.slice();
-                                    files.splice(i, 1);
-                                    setAttachments(files);
-                                    change(rows.filter((_, j) => i !== j));
-                                  }}
-                                >
-                                  Remove
-                                </button>
+                              {review ? (
+                                i + 1
+                              ) : (
+                                <div className={parts.sheetRowControls}>
+                                  <input
+                                    type="checkbox"
+                                    aria-label={'Select row ' + (i + 1)}
+                                    checked={selected.includes(i)}
+                                    onChange={(e) =>
+                                      select(
+                                        e.target.checked ? [...selected, i] : selected.filter((n) => n !== i),
+                                      )
+                                    }
+                                  />
+                                  <span className={parts.sheetRowNumber}>{i + 1}</span>
+                                  <button
+                                    type="button"
+                                    className={view.gear}
+                                    aria-label={'Actions for row ' + (i + 1)}
+                                    aria-haspopup="dialog"
+                                    onClick={() => setTool(i)}
+                                  >
+                                    <svg
+                                      viewBox="0 0 24 24"
+                                      fill="none"
+                                      stroke="currentColor"
+                                      strokeWidth="1.7"
+                                      strokeLinecap="round"
+                                      strokeLinejoin="round"
+                                      aria-hidden="true"
+                                    >
+                                      <path
+                                        d="M9 3h6l.5 3 2 1.2 2.8-1 3 5.2-2.3 2v2.3l2.3 2-3 5.2-2.8-1-2 1.2L15 26H9l-.5-3-2-1.2-2.8 1-3-5.2 2.3-2v-2.3l-2.3-2 3-5.2 2.8 1 2-1.2Z"
+                                        transform="translate(2 0) scale(.8)"
+                                      />
+                                      <circle cx="11.6" cy="11.6" r="3.2" />
+                                    </svg>
+                                  </button>
+                                </div>
                               )}
                             </td>
-                            {columns.map((key, j) => {
+                            {visible.map((key, j) => {
                               const entry = checked[i].entry;
                               const computed =
                                 entry && (key === 'pricePerLitre' || key === 'totalAmount') && key in entry
@@ -559,11 +743,16 @@ export default function FuelBatch({
                                         if (!/[\t\n\r]/.test(text)) return;
                                         e.preventDefault();
                                         try {
-                                          const values = fromCells(
-                                            readPartsCsv(text, { delimiter: '\t' }),
-                                            j,
-                                            slips,
-                                          );
+                                          const cells = readPartsCsv(text, {
+                                            delimiter: '\t',
+                                            preserveEmptyRows: true,
+                                          });
+                                          const values = fromCells(cells, j, slips, visible);
+                                          const revealed = hidden.filter((k) => values.some((r) => r[k]));
+                                          if (i + values.length > maxEntries)
+                                            throw Error('Use up to ' + maxEntries + ' entries.');
+                                          if (revealed.length)
+                                            hide(hidden.filter((k) => !revealed.includes(k)));
                                           const next = rows.slice();
                                           values.forEach((r, k) => (next[i + k] = { ...next[i + k], ...r }));
                                           change(next);
@@ -636,6 +825,61 @@ export default function FuelBatch({
                 )}
               </fieldset>
             </div>
+            {tool !== null && (
+              <FuelSheetTools
+                tool={tool}
+                columns={ordered}
+                labels={labels}
+                options={options}
+                hidden={hidden}
+                selected={selected}
+                rows={rows}
+                onClose={() => setTool(null)}
+                onVisibility={(next) => {
+                  snapshot();
+                  hide(next);
+                  setTool(null);
+                  const added = hidden.find((k) => !next.includes(k));
+                  if (added)
+                    requestAnimationFrame(() =>
+                      grid.current
+                        ?.querySelector<HTMLElement>('th[data-key="' + added + '"]')
+                        ?.scrollIntoView({ block: 'nearest', inline: 'nearest' }),
+                    );
+                }}
+                onApply={(key, value) => {
+                  change(
+                    rows.map((r, i) =>
+                      selected.length && !selected.includes(i) ? r : { ...r, [key]: value },
+                    ),
+                  );
+                  setTool(null);
+                }}
+                onRemove={(i) => {
+                  const files = attachments.slice();
+                  files.splice(i, 1);
+                  setAttachments(files);
+                  change(rows.filter((_, j) => i !== j));
+                  select([]);
+                  setTool(null);
+                }}
+                onDuplicate={(i) => {
+                  const files = attachments.slice();
+                  files.splice(i + 1, 0, undefined);
+                  setAttachments(files);
+                  const next = rows.slice();
+                  next.splice(i + 1, 0, { ...rows[i] });
+                  change(next);
+                  select([]);
+                  setTool(null);
+                  focusRow(i + 1);
+                }}
+                onFocus={(i) => {
+                  setTool(null);
+                  focusRow(i);
+                }}
+              />
+            )}
             {error && (
               <p role="alert" className={styles.error}>
                 {error}

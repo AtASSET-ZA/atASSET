@@ -236,7 +236,7 @@ function purchaseUnits(input: string, field: FuelPurchaseField): number | null {
   return Number.isSafeInteger(units) ? units : null;
 }
 
-function calculatePurchaseValue(inputs: PurchaseInputs, target: FuelPurchaseField): string {
+export function calculatePurchaseValue(inputs: PurchaseInputs, target: FuelPurchaseField): string {
   const first = target === 'litres' ? 'pricePerLitre' : 'litres';
   const second = target === 'totalAmount' ? 'pricePerLitre' : 'totalAmount';
   const a = purchaseUnits(inputs[first], first);

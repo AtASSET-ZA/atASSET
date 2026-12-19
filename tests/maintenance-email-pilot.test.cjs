@@ -3,14 +3,14 @@ const {PGlite}=require('@electric-sql/pglite');
 function load(file,mocks={}){const m={exports:{}};new Function('require','module','exports',ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(n=>{if(n in mocks)return mocks[n];throw Error('Missing mock '+n);},m,m.exports);return m.exports;}
 const asset='20000000-0000-4000-8000-000000000001',id='10000000-0000-4000-8000-000000000001',pid='30000000-0000-4000-8000-000000000001';
 async function setup(){
- const pg=new PGlite();await pg.exec(`CREATE TABLE "user"(id text,email text,name text,"emailVerified" boolean);INSERT INTO "user" VALUES('owner','kallageldenhuys@gmail.com','Owner',true),('dealer','dealer@example.test','Dealer',true),('stranger','stranger@example.test','Stranger',true);CREATE TABLE asset_maintenance_records(id uuid,user_id text,status text);INSERT INTO asset_maintenance_records VALUES('${id}','owner','upcoming');CREATE TABLE dealer_maintenance_access(id uuid,owner_user_id text,asset_register_item_id uuid,dealer_user_id text,is_active boolean,can_create_maintenance_schedules boolean,can_view_maintenance_reports boolean,can_view_logged_problems boolean,can_add_maintenance boolean);INSERT INTO dealer_maintenance_access VALUES('${id}','owner','${asset}','dealer',true,true,true,true,false);CREATE TABLE asset_scan_events(id uuid,asset_id uuid,photo_urls jsonb);CREATE TABLE asset_history_events(id uuid DEFAULT gen_random_uuid(),owner_id text,asset_id uuid,record_id text,record_table text,operation text,before_data jsonb DEFAULT '{}',after_data jsonb,actor_id text,actor_name text,source text DEFAULT 'Owner',created_at timestamptz DEFAULT now());CREATE TABLE maintenance_reminder_deliveries(record_id uuid,recipient_id text,sent_at timestamptz,attempts int);`);
+ const pg=new PGlite();await pg.exec(`CREATE TABLE "user"(id text,email text,name text,"emailVerified" boolean);INSERT INTO "user" VALUES('owner','kallageldenhuys@gmail.com','Owner',true),('dealer','dealer@example.test','Dealer',true),('stranger','stranger@example.test','Stranger',true);CREATE TABLE asset_maintenance_records(id uuid,user_id text,status text);CREATE TABLE maintenance_schedule_routes(record_id uuid,owner_id text,asset_id uuid,routing jsonb);INSERT INTO asset_maintenance_records VALUES('${id}','owner','upcoming');CREATE TABLE dealer_maintenance_access(id uuid,owner_user_id text,asset_register_item_id uuid,dealer_user_id text,is_active boolean,can_create_maintenance_schedules boolean,can_view_maintenance_reports boolean,can_view_logged_problems boolean,can_add_maintenance boolean);INSERT INTO dealer_maintenance_access VALUES('${id}','owner','${asset}','dealer',true,true,true,true,false);CREATE TABLE asset_scan_events(id uuid,asset_id uuid,photo_urls jsonb);CREATE TABLE asset_history_events(id uuid DEFAULT gen_random_uuid(),owner_id text,asset_id uuid,record_id text,record_table text,operation text,before_data jsonb DEFAULT '{}',after_data jsonb,actor_id text,actor_name text,source text DEFAULT 'Owner',created_at timestamptz DEFAULT now());CREATE TABLE maintenance_reminder_deliveries(record_id uuid,recipient_id text,sent_at timestamptz,attempts int);`);
  const db={query:(sql,p)=>p?pg.query(sql,p):pg.exec(sql).then(r=>r.at(-1))};
  const record={id,userId:'owner',assetId:asset,assetTitle:'QA tractor',title:'Service',status:'upcoming',computedStatus:'due_soon',triggerType:'usage',dueUsage:1500,currentUsage:1450,usageMetric:'hours',updatedAtIso:new Date().toISOString()};
  const problem={id:pid,note:'Oil leak <test>',operatorName:'Dealer',createdAtIso:new Date().toISOString(),notedAtIso:null};
  const prefs=load('lib/maintenance-email-preferences.ts',{'node:crypto':require('node:crypto'),'./db':{getDb:()=>db},'./email':{getSiteOrigin:()=> 'https://example.test'}});
  const access=load('lib/maintenance-email-access.ts',{'./db':{getDb:()=>db},'./account-profile':{getAccountProfile:async u=>({accountType:u.id==='owner'?'owner':'dealer',accountStatus:'active'})},'./business-accounts':{canBusinessRead:async()=>true},'./dealer-maintenance-tracker':{ensureDealerMaintenanceTrackerTables:async()=>{}}});
  const sent=[];let available=true,fail=false,checks=0,removeAt=Infinity;
- const api=load('lib/maintenance-email-delivery.ts',{'./db':{getDb:()=>db},'./email':{getSiteOrigin:()=> 'https://example.test',sendAim4priceEmail:async m=>{if(fail)throw Error('Provider failed');sent.push(m);}},'./email-brand':load('lib/email-brand.ts'),'./asset-maintenance':{ensureAssetMaintenanceTables:async()=>{},listAssetMaintenanceRecords:async()=>[record],getAssetMaintenanceRecordById:async()=>record},'./asset-register-db':{getAssetRegisterItemById:async()=>({title:'QA tractor',serialNumber:'VIN'})},'./asset-issue-notes':{listIssueNotesForAssets:async()=>[problem]},'./maintenance-asset-lifecycle':{maintenanceAssetAvailable:async()=>available&&++checks<removeAt},'./maintenance-email-preferences':prefs,'./maintenance-email-access':access,'./maintenance-reminders':{ensureMaintenanceReminders:async()=>{},maintenanceReminderEmail:(r,s,n,url,p)=>({subject:r.title,text:JSON.stringify(p),html:'<p>'+r.title+'</p>'}),maintenanceSource:async()=>null,reminderStage:r=>r.status==='upcoming'&&['due_soon','due','overdue'].includes(r.computedStatus)?'eligible':null,reminderHref:r=>'/maintenance-reminder/'+r,MAINTENANCE_TEST_EMAIL:'kallageldenhuys@gmail.com'}});
+ const api=load('lib/maintenance-email-delivery.ts',{'./db':{getDb:()=>db},'./email':{getSiteOrigin:()=> 'https://example.test',sendAim4priceEmail:async m=>{if(fail)throw Error('Provider failed');sent.push(m);}},'./email-brand':load('lib/email-brand.ts'),'./asset-maintenance':{ensureAssetMaintenanceTables:async()=>{},listAssetMaintenanceRecords:async()=>[record],getAssetMaintenanceRecordById:async()=>record},'./asset-register-db':{getAssetRegisterItemById:async()=>({title:'QA tractor',serialNumber:'VIN'})},'./asset-issue-notes':{listIssueNotesForAssets:async()=>[problem]},'./maintenance-asset-lifecycle':{maintenanceAssetAvailable:async()=>available&&++checks<removeAt},'./maintenance-email-preferences':prefs,'./maintenance-email-access':access,'./maintenance-reminders':{ensureMaintenanceReminders:async()=>{},maintenanceDueLabel:()=>"Due at 1500 hours",maintenanceReminderEmail:(r,s,n,url,p)=>({subject:r.title,text:JSON.stringify(p),html:'<p>'+r.title+'</p>'}),maintenanceSource:async()=>null,reminderStage:r=>r.status==='upcoming'&&['due_soon','due','overdue'].includes(r.computedStatus)?'eligible':null,reminderHref:r=>'/maintenance-reminder/'+r,MAINTENANCE_TEST_EMAIL:'kallageldenhuys@gmail.com'}});
  Object.assign(process.env,{MAINTENANCE_REMINDER_TEST_MODE:'true',MAINTENANCE_REMINDER_TEST_SINCE:'2026-01-01',RESEND_API_KEY:'test',MAINTENANCE_REMINDER_OWNER_IDS:''});delete process.env.MAINTENANCE_REMINDER_ENABLED;delete process.env.MAINTENANCE_REMINDER_ROLLOUT_SINCE;
  await api.ensureAssetEmailDelivery();await prefs.ensureMaintenanceEmailPreferences();
  const wide=()=>Object.assign(process.env,{MAINTENANCE_REMINDER_TEST_MODE:'false',MAINTENANCE_REMINDER_ENABLED:'true',MAINTENANCE_REMINDER_ROLLOUT_SINCE:'2026-01-01'});
@@ -81,4 +81,31 @@ test('activity-only batch defers maintenance but still delivers problems',()=>sc
  await x.event('problem_logged','owner');assert.equal((await x.api.sendAssetEmailBatch('',false)).sent,1);
  assert.match(x.sent[0].subject,/Problem reported/);
  assert.equal((await x.api.sendAssetEmailBatch('',true)).sent,1);
+}));
+
+test('scheduled reminders respect off, selected dealer, revocation and owner-only delivery',()=>scenario(async x=>{
+ x.wide();
+ await x.pg.query("INSERT INTO maintenance_schedule_routes VALUES($1,'owner',$2,$3)",[id,asset,{manager:'team',email:'off'}]);
+ assert.equal((await x.api.sendAssetEmailBatch()).sent,0);
+ await x.pg.query("UPDATE maintenance_schedule_routes SET routing=$1",[{manager:'dealer',email:'dealer',dealerId:'dealer'}]);
+ await x.pg.exec('UPDATE dealer_maintenance_access SET is_active=false');
+ assert.equal((await x.api.sendAssetEmailBatch()).sent,0);
+ await x.pg.exec('UPDATE dealer_maintenance_access SET is_active=true');
+ assert.equal((await x.api.sendAssetEmailBatch()).sent,1);
+ assert.equal(x.sent[0].to,'dealer@example.test');
+ await x.pg.query("UPDATE maintenance_schedule_routes SET routing=$1",[{manager:'team',email:'owner'}]);
+ assert.equal((await x.api.sendAssetEmailBatch()).sent,1);
+ assert.equal(x.sent[1].to,'kallageldenhuys@gmail.com');
+}));
+
+test('external workshop receives one limited reminder and no asset access link',()=>scenario(async x=>{
+ await x.pg.query("INSERT INTO maintenance_schedule_routes VALUES($1,'owner',$2,$3)",[id,asset,{manager:'workshop',email:'custom',address:'shop@example.test'}]);
+ assert.equal((await x.api.sendAssetEmailBatch()).sent,0);
+ x.wide();
+ assert.equal((await x.api.sendAssetEmailBatch()).sent,1);
+ assert.equal((await x.api.sendAssetEmailBatch()).sent,0);
+ assert.equal(x.sent[0].to,'shop@example.test');
+ assert.match(x.sent[0].text,/QA tractor/);
+ assert.match(x.sent[0].text,/Stop reminders/);
+ assert.doesNotMatch(x.sent[0].html,/VIN|maintenanceId|asset-register/);
 }));

@@ -239,3 +239,23 @@ test('app preference saves and test delivery succeed through the production prox
   assert.equal((await (await route.GET()).json()).preferences.maintenance,false);
   assert.equal((await post({action:'test'})).status,200);assert.equal(sent.length,1);assert.equal(sent[0].payload.deviceId,'device');assert.equal(sent[0].payload.href,'/owner-app/notifications');
 });
+
+test('owner assignment pushes reach the chosen member, respect asset access and turn into due reminders',async()=>{
+  const row={id:'job',assetId:'tractor',assetTitle:'Tractor',title:'Service',status:'upcoming',assignedFieldManagerId:'kg',computedStatus:'upcoming'};
+  const mod=load('lib/push-events.ts',{
+    './db':{getDb:()=>({query:async sql=>({rows:sql.includes('maintenance_schedule_routes')?
+      [{record_id:'job',member_id:'kg',assigned_at:'2026-12-18'}]:[{id:'tractor'}]})})},
+    './asset-maintenance':{listAssetMaintenanceRecords:async()=>[row],buildAlertBody:()=>row.title},
+    './asset-license-renewal':{buildAssetLicenseRenewalAlert:()=>null},
+    './app-notification-state':{readAppNotificationKeys:async()=>new Set()},
+    './listing-alerts':{},'./notifications':{},'./notification-inbox':{},'./dealer-maintenance-notification-inbox':{},
+  });
+  const events=(memberId,allowedAssets=null)=>mod.listPushEvents({app:'owner',accountId:'owner',memberId},{admin:false,categories:['maintenance'],allowedAssets});
+  assert.equal((await events('kg'))[0].title,'Maintenance assigned to you');
+  assert.equal((await events('other')).length,0);
+  assert.equal((await events('kg',new Set())).length,0);
+  row.computedStatus='due';
+  assert.deepEqual((await events('kg')).map(event=>event.title),['Maintenance due now']);
+  row.status='done';
+  assert.equal((await events('kg')).length,0);
+});

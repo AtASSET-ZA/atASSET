@@ -1,0 +1,10 @@
+.manager, .manager label, .confirm {display:grid;gap:.65rem;min-width:0}
+.manager {width:100%;gap:1rem;color:var(--app-text,#173c32);font-weight:650;text-align:left}
+.choices {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem}
+.manager button,.manager select,.manager input {font:inherit;color:inherit;background:var(--app-surface,#fff);border:1px solid var(--app-line,#b7cdc5);padding:.8rem 1rem;min-height:3.1rem;border-radius:.85rem;width:100%;min-width:0;overflow-wrap:anywhere}
+.manager button,.manager select {cursor:pointer}
+.manager button[aria-pressed=true],.manager button:hover {background:var(--app-soft,#e2f1eb);border-color:#19805b;box-shadow:inset 0 0 0 1px #19805b}
+.manager small {font-size:.88rem;line-height:1.45;font-weight:600}
+.manager [role=alert] {color:#aa2929}
+.confirm {padding:1rem;border-radius:.85rem;background:var(--app-soft,#eff7f3);line-height:1.5}
+@media(max-width:480px){:global(:where(html:not(:has([data-website-canvas])))) .choices{grid-template-columns:1fr;gap:.45rem}}

@@ -18,9 +18,23 @@ export async function listPushEvents(who: PushIdentity, access: NonNullable<Awai
       license_renewal_alert_noted_for_date::text, (license_renewal_alert_noted_at AT TIME ZONE 'Africa/Johannesburg')::date::text as noted_day from public.asset_register_items where user_id=$1 and coalesce(to_jsonb(asset_register_items)->>'lifecycle_state','active')='active'`, [who.accountId]);
     const activeAssets = new Set(assets.rows.map(row => row.id));
     const records = await listAssetMaintenanceRecords(who.accountId);
+    const assignments = await getDb().query(`SELECT record_id,member_id,assigned_at FROM maintenance_schedule_routes
+      WHERE owner_id=$1 AND record_id=ANY($2::uuid[])`,[who.accountId,records.filter(r=>r.status==='upcoming').map(r=>r.id)]);
+    const routes = new Map(assignments.rows.map(row=>[row.record_id,row]));
     for (const record of records) {
-      if (!activeAssets.has(record.assetId) || record.status !== 'upcoming' || record.alertNotedAtIso || !['due_soon','due','overdue'].includes(record.computedStatus)) continue;
+      if (!activeAssets.has(record.assetId) || record.status !== 'upcoming' || record.alertNotedAtIso) continue;
       if (access.allowedAssets && !access.allowedAssets.has(record.assetId)) continue;
+      const route=routes.get(record.id);
+      if (route && !access.admin && record.assignedFieldManagerId !== who.memberId) continue;
+      if (!['due_soon','due','overdue'].includes(record.computedStatus)) {
+        if (route?.member_id === who.memberId && record.assignedFieldManagerId === who.memberId && !options.remindersOnly) {
+          const when=new Date(route.assigned_at).toISOString();
+          events.push({id:`maintenance-assigned:${record.id}:${when}`,category:'maintenance',assetId:record.assetId,
+            title:'Maintenance assigned to you',body:`${record.assetTitle}: ${record.title}`,
+            href:`${root}/assets/${encodeURIComponent(record.assetId)}/maintenance?maintenanceId=${encodeURIComponent(record.id)}`,createdAtIso:when});
+        }
+        continue;
+      }
       events.push({ id: `maintenance:${record.id}:${record.dueDate ?? record.dueUsage}:${record.computedStatus}`, category: 'maintenance', assetId: record.assetId,
         title: record.computedStatus === 'overdue' ? 'Maintenance overdue' : record.computedStatus === 'due' ? 'Maintenance due now' : 'Maintenance due soon', body: `${record.assetTitle}: ${buildAlertBody(record)}`,
         href: `${root}/assets/${encodeURIComponent(record.assetId)}/maintenance?maintenanceId=${encodeURIComponent(record.id)}`, createdAtIso: record.updatedAtIso, reminder: true });

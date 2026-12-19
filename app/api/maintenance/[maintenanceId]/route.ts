@@ -62,8 +62,8 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
   }
 
   try {
-    const record = await updateAssetMaintenanceRecord(userId, maintenanceId, body, maintenanceEntryDebit(userId,true));
-    const data = await listAssetMaintenanceData(userId, {});
+    const record = await updateAssetMaintenanceRecord(userId, maintenanceId, body, { ...maintenanceEntryDebit(userId,true), ownerRouting: true });
+    const data = await listAssetMaintenanceData(userId, {}, { ownerRouting: true });
     return NextResponse.json({ ok: true, record, ...data });
   } catch (error) {
     console.error('atASSET Asset Maintenance PATCH failed.', error);
@@ -88,7 +88,7 @@ export async function DELETE(_request: NextRequest, context: RouteContext) {
 
   try {
     const record = await cancelAssetMaintenanceRecord(userId, maintenanceId);
-    const data = await listAssetMaintenanceData(userId, {});
+    const data = await listAssetMaintenanceData(userId, {}, { ownerRouting: true });
     return NextResponse.json({ ok: true, record, ...data });
   } catch (error) {
     console.error('atASSET Asset Maintenance DELETE failed.', error);

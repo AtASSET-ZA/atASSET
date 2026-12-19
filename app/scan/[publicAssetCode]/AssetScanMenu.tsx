@@ -12,7 +12,6 @@ const cards = [
   ['fuel', 'Record fuel', 'Log fuel from a tank or station.', 'M2 21h14M4 21V5q0-2 2-2h6q2 0 2 2v16M4 10h10m0 3h2q2 0 2 2v2a2 2 0 0 0 4 0V9l-5-5m2 2-1 2 2 2h2'],
   ['problem', 'Report problem', 'Report a fault or breakdown.', 'M10.2 4a2 2 0 0 1 3.6 0l8.1 14a2 2 0 0 1-1.8 3H3.9a2 2 0 0 1-1.8-3ZM12 9v5m0 3v.1'],
   ['maintenance', 'Maintenance', 'Record a service or repair.', 'M21 5.5 17 9l-2-2 3.5-4A6 6 0 0 0 11 10L3 18a2 2 0 0 0 3 3l8-8a6 6 0 0 0 7-7.5ZM3 3l4 2 1 3-3-1zM8 8l2 2m4 6 5 5 2-2-5-5'],
-  ['checklist', 'Checklist', 'Complete an inspection.', 'M8 5H5a1 1 0 0 0-1 1v15h16V6a1 1 0 0 0-1-1h-3M9 3h6v4H9zM7 12l1 1 2-2m-3 6 1 1 2-2m3-4h4m-4 5h4'],
   ['photos', 'Add photos', 'Take or upload photos.', 'M3 7h4l2-3h6l2 3h4v13H3zM16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0'],
 ] as const;
 const sources = [
@@ -22,9 +21,9 @@ const sources = [
 
 export type AssetAction = typeof cards[number][0] | typeof sources[number][0];
 
-export default function AssetScanMenu({ title, usage, meter, fuel, rights, choosingFuel, onAction, onClose, gpsReady, recapture }: {
+export default function AssetScanMenu({ title, usage, meter, fuel, rights, choosingFuel, opening, onAction, onClose, gpsReady, recapture }: {
   rights?: import('../../../lib/team-access-policy').TeamPermissions;
-  title: string; usage: string; meter: boolean; fuel: boolean; choosingFuel: boolean;
+  title: string; usage: string; meter: boolean; fuel: boolean; choosingFuel: boolean; opening?: typeof sources[number][0];
   onAction: (action: AssetAction) => void; onClose: () => void; gpsReady: boolean; recapture: () => void;
 }) {
   const dialog = useLeadDialog(onClose);
@@ -32,7 +31,6 @@ export default function AssetScanMenu({ title, usage, meter, fuel, rights, choos
   const storage = !rights || (rights.viewFuel && rights.viewFuelStorage && rights.recordFuelIssues);
   const options = choosingFuel ? sources.filter(([key]) => key === 'slip' ? slip : storage) : cards.filter(([key]) => {
     if (key === 'fuel') return fuel && (slip || storage);
-    if (key === 'checklist') return !rights || rights.viewMaintenance;
     if (rights && !rights.updateLocation) return false;
     if (key === 'usage') return meter && (!rights || rights.updateUsage);
     if (key === 'photos') return !rights || rights.uploadPhotos;
@@ -60,11 +58,11 @@ export default function AssetScanMenu({ title, usage, meter, fuel, rights, choos
           {!options.length && <p role="status">No actions are enabled for this account. Finish this scan and use the asset PIN.</p>}
           <WholeRowGrid className={`${choice.maintenanceChoiceGrid} ${capture.cards}`}>
             {options.map(([key, label, detail, path]) => (
-              <button key={key} type="button" className={choice.maintenanceChoiceCard} onClick={() => onAction(key)}>
+              <button key={key} type="button" aria-disabled={Boolean(opening)} aria-busy={opening === key} className={choice.maintenanceChoiceCard} onClick={() => !opening && onAction(key)}>
                 <span className={choice.maintenanceChoiceIcon}>
                   <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round"><path d={path}/></svg>
                 </span>
-                <strong>{label}</strong><small>{detail}</small>
+                <strong aria-live="polite">{opening === key ? 'Opening…' : label}</strong><small>{detail}</small>
               </button>
             ))}
           </WholeRowGrid>

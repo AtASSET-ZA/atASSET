@@ -43,7 +43,7 @@ import DocumentFileLink from '../../components/DocumentFileLink';
 import AssetQrDialog from '../../components/AssetQrDialog';
 
 import DropdownOverlay from '../../components/DropdownOverlay';
-import { useId, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode, type SVGProps } from 'react';
+import { useId, useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode, type SVGProps } from 'react';
 import AppHeader from '../../components/AppHeader';
 import CaptureRequestStatusList, { type CaptureRequestStatusItem } from '../../components/CaptureRequestStatusList';
 import styles from './page.module.css';
@@ -1951,6 +1951,7 @@ export default function FuelClient({
     back: () => void;
     exit: () => void;
     saved: (message?: string) => void;
+    onReady: (ready: boolean) => void;
   };
   initialReturnTo?: string;
 }) {
@@ -2415,6 +2416,13 @@ export default function FuelClient({
     void loadLedger();
     if (!costLedgerEntry && !scan && !assetScan) void loadCaptureRequests();
   }, []);
+
+  // Keep the source chooser mounted through chunk and ledger loading.
+  const onAssetReady = assetScan?.onReady;
+  const assetPanelReady = Boolean(modalMode || notice);
+  useLayoutEffect(() => {
+    if (assetPanelReady) onAssetReady?.(true);
+  }, [assetPanelReady, onAssetReady]);
 
   const [scanMenu, setScanMenu] = useState(false);
   const [openedScan, setOpenedScan] = useState(false);
@@ -4291,8 +4299,8 @@ export default function FuelClient({
       </>}
       {assetScan && <>
         {desktop.dialog}
-        {!modalMode && <TankScanPanel title="Record fuel" tank={assetScan.title} onClose={assetScan.exit}>
-          {notice ? <p role="alert" className={scanPanel.error}>{notice.message}</p> : <p role="status">Opening fuel record…</p>}
+        {!modalMode && notice && <TankScanPanel title="Record fuel" tank={assetScan.title} onClose={assetScan.exit}>
+          <p role="alert" className={scanPanel.error}>{notice.message}</p>
           <div className={scanPanel.actions}><button type="button" onClick={assetScan.back}>Back</button></div>
         </TankScanPanel>}
       </>}

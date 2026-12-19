@@ -1173,6 +1173,12 @@ export default function ScanClient({
   const accountOpened = useRef(false);
   const accountQuery = publicScan && accessStep === 'account' ? '?qrAccount=1' : '';
   const [screen, setScreen] = useState<'menu' | 'finish' | 'service' | 'checkup' | 'maintenance' | 'checklist' | 'fuel' | 'slip' | 'storage'>('menu');
+  const [confirmation, setConfirmation] = useState<{ message: string; offline: boolean } | null>(null);
+  useEffect(() => {
+    if (!confirmation) return;
+    const timer = window.setTimeout(() => setConfirmation(null), 1500);
+    return () => window.clearTimeout(timer);
+  }, [confirmation]);
   const [finishError, setFinishError] = useState('');
   const [asset, setAsset] = useState<ScanSafeAsset | null>(null);
   const [savedAsset, setSavedAsset] = useState<ScanSafeAsset | null>(null);
@@ -1290,6 +1296,7 @@ export default function ScanClient({
 
   useEffect(() => {
     setScreen("menu");
+    setConfirmation(null);
     setAccessStep('choice');
     setPinVisible(false);
     setPinEnabled(true);
@@ -3084,6 +3091,9 @@ export default function ScanClient({
     setFinishError('');
     setNotice(null);
     if (!result.syncedToServer) setSavedOnPhone(true);
+    const message = activeEditor === 'usage' ? 'Reading saved' : activeEditor === 'photos' ? 'Photos saved'
+      : activeEditor === 'notes' ? 'Problem reported' : screen === 'checkup' ? 'Checkup recorded' : 'Maintenance recorded';
+    setConfirmation({ message: result.syncedToServer ? message : 'Saved on this phone', offline: !result.syncedToServer });
     setScreen('menu');
   }
 
@@ -3314,6 +3324,15 @@ export default function ScanClient({
     </AssetAccessPanel>;
   }
 
+  if (publicScan && confirmation) {
+    return <AssetAccessPanel title={confirmation.offline ? 'Saved on this phone' : 'Success'} tank={asset?.title || assetPreview?.title || 'Scanned asset'}>
+      <div className={styles.scanSaved} role="status">
+        <span aria-hidden="true">✓</span>
+        {confirmation.offline ? 'Waiting for a connection to sync.' : confirmation.message}
+      </div>
+    </AssetAccessPanel>;
+  }
+
   if (publicScan && !asset) {
     const name = scanTitleText(prePinAsset?.title, 'Scanned asset');
     const busy = isSubmittingPin || isLoadingAsset;
@@ -3378,7 +3397,8 @@ export default function ScanClient({
   if (publicScan && asset && !activeEditor) {
     const rights = accountQuery ? workspace?.permissions : undefined;
     const menu = () => setScreen('menu');
-    const afterFuel = () => {
+    const afterFuel = (message = screen === 'slip' ? 'Fuel slip saved' : 'Fuel use recorded') => {
+      setConfirmation({ message, offline: false });
       menu();
       updateQrScanSession(normalizedCode, current => ({ ...current, hours: undefined, hasUsage: false }));
       void loadUnlockedAsset();
@@ -3399,35 +3419,31 @@ export default function ScanClient({
       </AssetAccessPanel>
     );
     if (screen === 'slip' || screen === 'storage') {
-      const allowed = desktopOwnerId === asset.userId && (!workspace || (workspace.permissions.viewFuel &&
-        (screen === 'slip' ? workspace.permissions.addFuel : workspace.permissions.viewFuelStorage && workspace.permissions.recordFuelIssues)));
-      if (!allowed) return (
-        <AssetAccessPanel title="Record fuel" tank={asset.title} onClose={menu}>
-          <p role="status">Sign in with access to this asset’s {screen === 'slip' ? 'fuel slips' : 'fuel storage'}.</p>
-          <div className={panel.actions}>
-            <button type="button" data-local-step-style="" onClick={fuel}>Back</button>
-            <button type="button" className={panel.primary} onClick={() => {
-              loginForAsset(screen);
-            }}>Log in</button>
-          </div>
-        </AssetAccessPanel>
-      );
+      const allowed = asset.canUpdateFuel && (!rights || (rights.viewFuel &&
+        (screen === 'slip' ? rights.addFuel : rights.viewFuelStorage && rights.recordFuelIssues)));
+      if (!allowed) return <AssetAccessPanel title="Record fuel" tank={asset.title} onClose={menu}>
+        <p role="alert">Fuel entry is unavailable for this asset or account.</p>
+        <div className={panel.actions}><button type="button" data-local-step-style="" onClick={fuel}>Back</button></div>
+      </AssetAccessPanel>;
+      const entryUrl = !accountQuery || screen === 'storage'
+        ? '/api/scan/assets/' + encodeURIComponent(normalizedCode) + '/fuel?source=' + screen + (accountQuery ? '&qrAccount=1' : '')
+        : undefined;
       return <FuelClient initialAssetId={asset.id} initialOpenAdd addedByLabel={operatorName}
-        assetScan={{ source: screen, title: asset.title, back: fuel, exit: menu, saved: afterFuel }} />;
+        assetScan={{ source: screen, entryUrl, title: asset.title, back: fuel, exit: menu, saved: afterFuel }} />;
     }
-    if (screen === 'maintenance') return <MaintenanceEntryChoice assetTitle={asset.title} assetDetails={usage}
-      step="type" timing="done" onType={setScreen} onClose={menu} onBack={menu} />;
-    if (screen === 'checklist') return <MaintenanceChecklistBrowser assets={[asset]} initialAssetId={asset.id}
+    if (screen === 'maintenance') return <div className={styles.scanWork} data-compact-phone-actions><MaintenanceEntryChoice assetTitle={asset.title} assetDetails={usage}
+      step="type" timing="done" onType={setScreen} onClose={menu} onBack={menu} /></div>;
+    if (screen === 'checklist') return <div className={styles.scanWork} data-compact-phone-actions><MaintenanceChecklistBrowser assets={[asset]} initialAssetId={asset.id}
       endpoint={endpoint} pdfEndpoint={'/api/maintenance/checklist/pdf?scanCode=' + encodeURIComponent(normalizedCode) + (accountQuery ? '&qrAccount=1' : '')}
-      canEdit={false} canSchedule={false} canRecord={!rights || (rights.recordMaintenance && rights.updateLocation && (!isMeterUsageMode(asset) || rights.updateUsage))} onClose={menu} onStartWork={() => setScreen('checkup')} />;
-    if (screen === 'service' || screen === 'checkup') return <DesktopServiceModal
+      canEdit={false} canSchedule={false} canRecord={!rights || (rights.recordMaintenance && rights.updateLocation && (!isMeterUsageMode(asset) || rights.updateUsage))} onClose={menu} onStartWork={() => setScreen('checkup')} /></div>;
+    if (screen === 'service' || screen === 'checkup') return <div className={styles.scanWork} data-compact-phone-actions><DesktopServiceModal
       record={{ id: asset.id, assetId: asset.id, assetTitle: asset.title, maintenanceIdentity: asset.maintenanceIdentity,
         assetKind: asset.kind, assetCategoryLabel: asset.equipmentFamilyLabel, assetMeta: asset.detailLine,
         maintenanceType: screen, title: 'Completed work', assignedName: operatorName,
         currentUsage: isMeterUsageMode(asset) ? asset.hours : null,
         usageMetric: asset.usageMode === 'km' || asset.usageMode === 'hours' ? asset.usageMode : null }}
       standalone busy={isSaving} canUpdateUsage={isMeterUsageMode(asset)} checklistEndpoint={endpoint}
-      onClose={menu} onBack={() => setScreen('maintenance')} onSubmit={logWork} />;
+      onClose={menu} onBack={() => setScreen('maintenance')} onSubmit={logWork} /></div>;
     return <AssetScanMenu key={screen} title={asset.title} usage={usage} meter={isMeterUsageMode(asset)}
       rights={rights} fuel={asset.canUpdateFuel} choosingFuel={screen === 'fuel'} gpsReady={locationReady}
       recapture={() => void captureLocation(false)} onAction={chooseAction}

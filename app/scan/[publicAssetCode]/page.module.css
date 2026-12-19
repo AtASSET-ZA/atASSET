@@ -4115,3 +4115,56 @@
 :global([data-website-canvas]) .mediaChoiceGrid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
+
+.scanSaved {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  padding: .875rem 1rem;
+  border-radius: .875rem;
+  font-weight: 700;
+  background: var(--app-success-soft, #e2f6e8);
+  color: var(--app-success, #10623c);
+}
+.scanSaved span { font-size: 1.5rem; }
+
+/* Fit the actual fixed overlay, even while the phone browser bars change
+   height. Keep the outside controls in a separate gutter. */
+.scanWork > [data-website-overlay] {
+  box-sizing: border-box;
+  display: flex;
+  align-items: safe center;
+  justify-content: safe center;
+  padding: .75rem min(14rem, 16%);
+  min-height: 0;
+  overflow: auto;
+}
+.scanWork > [data-website-overlay] > section {
+  box-sizing: border-box;
+  min-height: 0;
+  max-height: 100% !important;
+  max-width: 100% !important;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.scanWork > [data-website-overlay] > section:has(> form) { width: min(100%, 64rem); }
+.scanWork > [data-website-overlay] > section > form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+.scanWork > [data-website-overlay] > section > header,
+.scanWork > [data-website-overlay] > section > footer,
+.scanWork > [data-website-overlay] > section > form > footer {
+  flex: none;
+  padding-block: .875rem !important;
+}
+.scanWork > [data-website-overlay] > section > form > div[tabindex],
+.scanWork > [data-website-overlay] > section > div:has(> ul),
+.scanWork > [data-website-overlay] > section > div[aria-busy] {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}

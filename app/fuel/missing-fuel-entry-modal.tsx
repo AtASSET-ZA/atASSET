@@ -343,9 +343,11 @@ export function ManageFuelStorageChoiceModal({ storage, fuelTypeLabel, onClose, 
   );
 }
 
-export function MissingFuelEntryModal({ initialAssetId, workChoices, scanHeaders, pinEndpoint, storage, fuelTypeLabel, purchases, assets, addedByLabel, onClose, onExit, onDone = onClose, onLedgerUpdated, onReconcile }: {
+export function MissingFuelEntryModal({ assetEntryUrl, autoReturn, initialAssetId, workChoices, scanHeaders, pinEndpoint, storage, fuelTypeLabel, purchases, assets, addedByLabel, onClose, onExit, onDone = onClose, onLedgerUpdated, onReconcile }: {
   storage: MissingFuelStorage;
   fuelTypeLabel: string;
+  assetEntryUrl?: string;
+  autoReturn?: boolean;
   initialAssetId?: string;
   workChoices?: import('../../lib/fuel-work-choice-options').FuelWorkChoice[];
   scanHeaders?: Record<string, string>;
@@ -549,6 +551,7 @@ export function MissingFuelEntryModal({ initialAssetId, workChoices, scanHeaders
     setError('');
     try {
       const payload = {
+        ...(assetEntryUrl ? { storageId: storage.id } : {}),
         assetId: selectedAsset.id,
         issueDate: draft.issueDate,
         issueTime: draft.issueTimeRecorded ? draft.issueTime : null,
@@ -565,7 +568,7 @@ export function MissingFuelEntryModal({ initialAssetId, workChoices, scanHeaders
         tankBalanceTreatment: treatment,
         idempotencyKey,
       };
-      const response = await fetch(pinEndpoint ? pinEndpoint + '?action=missing-entry' : `/api/fuel/storage/${encodeURIComponent(storage.id)}/missing-entry`, {
+      const response = await fetch(assetEntryUrl ? assetEntryUrl + '&action=save' : pinEndpoint ? pinEndpoint + '?action=missing-entry' : `/api/fuel/storage/${encodeURIComponent(storage.id)}/missing-entry`, {
         method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', ...scanHeaders }, body: JSON.stringify(payload),
       });
       const data = await response.json() as MissingFuelLedgerPayload;
@@ -579,7 +582,8 @@ export function MissingFuelEntryModal({ initialAssetId, workChoices, scanHeaders
         throw new Error(data.error || 'Unable to save fuel use.');
       }
       onLedgerUpdated(data);
-      setSaved(true);
+      if (autoReturn) onDone();
+      else setSaved(true);
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : 'Unable to save fuel use.');
     } finally {

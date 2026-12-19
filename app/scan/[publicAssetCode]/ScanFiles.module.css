@@ -68,10 +68,6 @@
   .card header, .card footer, .body { padding-inline: 1rem; }
   .card h2 { font-size: 1.45rem; }
 }
-@media (orientation: portrait) {
-  .overlay.overlay[data-website-overlay] { padding: .75rem; }
-  .card footer { padding-bottom: max(.9rem, env(safe-area-inset-bottom)); }
-}
 @container (max-width: 24rem) {
   .zone { gap: .45rem; }
   .zone button { font-size: .87rem; gap: .3rem; }
@@ -79,6 +75,7 @@
   .card footer button { flex: 1; padding-inline: .5rem; }
 }
 @container (max-width: 27rem) {
+  .card footer { padding-bottom: max(.9rem, env(safe-area-inset-bottom)); }
   .card h2 { font-size: 1.17rem; }
   .card header p { font-size: .86rem; }
   .body { padding-block: .9rem; }

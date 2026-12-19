@@ -47,8 +47,10 @@ export default function ScanFiles({ title, photos, documents, onClose, onSave }:
     function fit() {
       const width = document.documentElement.clientWidth;
       const height = document.documentElement.clientHeight;
-      if (dialog.current) dialog.current.style.setProperty('zoom',
-        String(width > height ? Math.min(1, calculateWebsiteScale(width)) : 1));
+      if (!dialog.current) return;
+      const landscape = width > height;
+      dialog.current.style.setProperty('zoom', String(landscape ? Math.min(1, calculateWebsiteScale(width)) : 1));
+      dialog.current.style.paddingInline = landscape ? '' : '.75rem';
     }
     fit();
     window.addEventListener('resize', fit);

@@ -31,7 +31,9 @@ function CaptureIcon({ type }: { type: 'manual' | 'recurring' | 'upload' | 'bulk
         <path d="m12 18 7-7 2 2-7 7-3 1zM17 13l2 2" />
       </> : type === 'recurring' ? <>
         <rect x="3" y="5" width="18" height="16" rx="3" />
-        <path d="M7 3v4m10-4v4M3 10h18M15.5 14a4 4 0 1 0 0 3M16 12v3h-3" />
+        <path d="M7 3v4m10-4v4M3 10h10" />
+        <circle cx="14" cy="15" r="4.5" />
+        <path d="M14 12.5V15l2 1" />
       </> : type === 'bulk' ? <path d="M3 3h18v18H3z M3 9h18M3 15h18M9 3v18" /> : <path d="M7 18H6a5 5 0 0 1-.6-10A7 7 0 0 1 19 10a4 4 0 0 1-1 8h-1m-5 3V11m-4 4 4-4 4 4" />}
     </svg>
   </span>;
@@ -56,22 +58,22 @@ export default function CaptureChoiceModal({ kind, title, subtitle, onManual, on
         <div className={choice.modalDivider} />
         <div className={choice.maintenanceChoiceBody}>
           <WholeRowGrid className={`${choice.maintenanceChoiceGrid} ${styles.cards} ${choicesClassName ?? ''}`}>
-            <button type="button" className={choice.maintenanceChoiceCard} onClick={onManual}>
+            <button type="button" className={choice.maintenanceChoiceCard} data-tone="orange" onClick={onManual}>
               <CaptureIcon type="manual" />
               <strong>{cost ? 'Enter cost manually' : 'Enter slip manually'}</strong>
               <small>{cost ? 'Enter the supplier, date, VAT and work details.' : 'Enter the slip details yourself.'}</small>
             </button>
-            {onRecurring && <button type="button" className={choice.maintenanceChoiceCard} onClick={onRecurring}>
+            {onRecurring && <button type="button" className={choice.maintenanceChoiceCard} data-tone="purple" onClick={onRecurring}>
               <CaptureIcon type="recurring" />
               <strong>Add recurring cost</strong>
               <small>Set up a cost that repeats on a schedule.</small>
             </button>}
-            <button type="button" className={choice.maintenanceChoiceCard} onClick={onUpload}>
+            <button type="button" className={choice.maintenanceChoiceCard} data-tone="green" onClick={onUpload}>
               <CaptureIcon type="upload" />
               <strong>Automatic upload</strong>
               <small>{cost ? 'Upload a photo or PDF for capture within 24 hours.' : 'atASSET captures and allocates your slip within 24 hours.'}</small>
             </button>
-            {onBulk && <button type="button" className={choice.maintenanceChoiceCard} onClick={onBulk}>
+            {onBulk && <button type="button" className={choice.maintenanceChoiceCard} data-tone="blue" onClick={onBulk}>
               <CaptureIcon type="bulk" />
               <strong>Bulk upload</strong>
               <small>{cost ? 'Enter multiple costs in a sheet or import CSV or Excel.' : 'Enter multiple slips in a sheet or import CSV or Excel.'}</small>

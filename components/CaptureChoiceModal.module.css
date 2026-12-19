@@ -5,7 +5,6 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 .captureDialog .cards button small {
-  min-height: 2.9em;
   text-wrap: balance;
 }
 @media (max-width: 900px) {
@@ -13,37 +12,66 @@
     grid-template-columns: 1fr;
   }
 }
+.captureDialog[data-bulk-choices] .cards.cards { grid-template-columns: repeat(2,minmax(0,1fr)); }
+
+/* Capture and tank actions keep their colour when optional choices are hidden. */
+.cards [data-tone="orange"] { --choice-accent: #b56310; }
+.cards [data-tone="green"] { --choice-accent: #137859; }
+.cards [data-tone="blue"] { --choice-accent: #286fae; }
+.cards [data-tone="purple"] { --choice-accent: #7945b8; }
+
+:global(html[data-app-theme="dark"]) .cards [data-tone="orange"] { --choice-accent: #ffbb70; }
+:global(html[data-app-theme="dark"]) .cards [data-tone="green"] { --choice-accent: #70dbb6; }
+:global(html[data-app-theme="dark"]) .cards [data-tone="blue"] { --choice-accent: #8bc7ff; }
+:global(html[data-app-theme="dark"]) .cards [data-tone="purple"] { --choice-accent: #cca6ff; }
+
+.captureDialog .cards.cards > button[data-tone] {
+  --choice-surface: var(--app-surface, #fff);
+  --choice-line: color-mix(in srgb, var(--choice-accent) 60%, var(--choice-surface));
+  --choice-tint: 9%;
+  min-height: 0;
+  padding: 1rem;
+  gap: .4rem;
+  border-color: var(--choice-line);
+  background: linear-gradient(120deg,
+    color-mix(in srgb, var(--choice-accent) 2%, var(--choice-surface)),
+    color-mix(in srgb, var(--choice-accent) var(--choice-tint), var(--choice-surface)));
+}
+.captureDialog .cards.cards > button[data-tone]:enabled:is(:hover, :focus-visible) {
+  --choice-tint: 16%;
+  border-color: var(--choice-accent);
+  outline-color: var(--choice-accent);
+}
+.captureDialog .cards.cards > button[data-tone] > span {
+  width: 3.15rem;
+  height: 3.15rem;
+  margin: 0 0 .2rem;
+  color: var(--choice-accent);
+  border: 1px solid var(--choice-line);
+  border-radius: .9rem;
+  background: color-mix(in srgb, var(--choice-accent) 6%, var(--choice-surface));
+}
+.captureDialog .cards.cards > button[data-tone] svg {
+  width: 1.9rem;
+  height: 1.9rem;
+}
+
 @media (max-width: 720px) {
-  :global(:where(html:not(:has([data-website-canvas])))) .captureDialog .cards.cards {
+  :global(:where(html:not(:has([data-website-canvas])))) .captureDialog.captureDialog .cards.cards {
     gap: .65rem;
+    grid-template-columns: 1fr;
   }
-  :global(:where(html:not(:has([data-website-canvas])))) .captureDialog .cards.cards > button {
+  :global(:where(html:not(:has([data-website-canvas])))) .captureDialog .cards.cards > button[data-tone] {
     gap: .3rem;
     padding: .7rem;
   }
-  :global(:where(html:not(:has([data-website-canvas])))) .captureDialog .cards.cards > button > span {
+  :global(:where(html:not(:has([data-website-canvas])))) .captureDialog .cards.cards > button[data-tone] > span {
     width: 2.8rem;
     height: 2.8rem;
     margin: 0;
   }
-  :global(:where(html:not(:has([data-website-canvas])))) .captureDialog .cards.cards svg {
+  :global(:where(html:not(:has([data-website-canvas])))) .captureDialog .cards.cards > button[data-tone] svg {
     width: 1.75rem;
     height: 1.75rem;
   }
-  :global(:where(html:not(:has([data-website-canvas])))) .captureDialog .cards button small {
-    min-height: 0;
-  }
 }
-
-.captureDialog[data-bulk-choices] .cards.cards > button {
-  min-height: 0;
-  padding: 1rem;
-  gap: .4rem;
-}
-.captureDialog[data-bulk-choices] .cards.cards > button > span {
-  width: 3rem;
-  height: 3rem;
-  margin: 0;
-}
-.captureDialog[data-bulk-choices] .cards.cards svg { width: 1.8rem; height: 1.8rem; }
-.captureDialog[data-bulk-choices] .cards.cards { grid-template-columns: repeat(2,minmax(0,1fr)); }

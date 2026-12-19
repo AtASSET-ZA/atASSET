@@ -873,7 +873,7 @@ export const tutorials: Tutorial[] = [
     "where": "Asset Discovery",
     "steps": [
       "Open Asset Discovery and review the participation requirements.",
-      "Check Asset Exclusions before enabling participation.",
+      "Check Excluded Assets before enabling participation.",
       "Browse other participating owners’ assets and use the enquiry options for a machine that interests you."
     ],
     "example": "Enquire about machinery in the owner network that may suit your needs, while checking which of your own assets are included in participation.",

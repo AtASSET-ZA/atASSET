@@ -2278,3 +2278,29 @@
 .deleteConfirm {
   composes: appRedActionStrong from global;
 }
+
+.entryModal .stockSheet .independentRows tbody tr:not([data-selected]) td:not(:has(.cellError)) {
+  background: var(--app-surface,#fff);
+}
+.entryModal .stockSheet .independentRows th {
+  background:var(--app-surface-soft,#eff7f3);
+}
+.entryModal .stockSheet .independentRows td input:not([type="checkbox"]):focus {
+  outline:2px solid var(--app-primary,#17654c);
+  outline-offset:-2px;
+}
+.entryModal .stockSheet .editorTable .sheetRowAction { border:0; box-shadow:none; background:transparent; }
+.sheetToolbar > span b { color:var(--app-text,#153f32); }
+@container (min-width: 750px) {
+  .entryModal .stockSheet .independentRows [data-column="0"] {
+    position:sticky;
+    left:132px;
+    z-index:1;
+    box-shadow:4px 0 8px -5px #123c3055;
+  }
+}
+.entryModal .stockSheet .editorWrap { overflow:clip; }
+.entryModal .stockSheet .independentRows thead { position:sticky; top:0; z-index:4; }
+.entryModal .stockSheet .independentRows th[data-column="0"] { z-index:3; }
+.entryModal .stockSheet .independentRows td[data-column="0"] input { font-weight:750; }
+.entryModal .stockSheet .independentRows td input:not([type="checkbox"]) { font-weight:600; }

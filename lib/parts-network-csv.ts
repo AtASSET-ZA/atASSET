@@ -118,7 +118,7 @@ export function guessPartColumns(headers: string[]): PartColumns {
     description: find(/^(description|part\s*description|item\s*description)$/i),
   };
 }
-function number(value: string, line: number, name: string): number {
+export function parsePartNumericValue(value: string, line: number, name: string): number {
   // A single decimal comma is accepted; mixed separators must be unambiguous.
   let clean = value.replace(/^R\s*/i, "").replace(/\s/g, "");
   if (/^\d{1,3}(,\d{3})+\.\d{1,2}$/.test(clean))
@@ -209,7 +209,7 @@ export function parsePartsSnapshot(
         `Row ${line}: duplicate part number ${partNumber}. Combine it in your master list first.`,
       );
     seen.add(key);
-    const quantity = number(row[columns.quantity], line, "quantity");
+    const quantity = parsePartNumericValue(row[columns.quantity], line, "quantity");
     if (!Number.isInteger(quantity))
       throw new Error(`Row ${line}: quantity must be a whole number.`);
     const optionalText = (
@@ -236,7 +236,7 @@ export function parsePartsSnapshot(
       price:
         columns.price < 0 || !row[columns.price].trim()
           ? null
-          : number(row[columns.price], line, "unit price"),
+          : parsePartNumericValue(row[columns.price], line, "unit price"),
       ...(rowBrand ? { brand: rowBrand } : {}),
       ...(description ? { description } : {}),
       ...(columns.details ? {details:Object.fromEntries(Object.entries(columns.details).map(([key,index])=>[key,optionalText(index, "extra detail", 500)]).filter(([,v])=>v))} : {}),

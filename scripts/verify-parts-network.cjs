@@ -723,19 +723,19 @@ const appCode =
     longPickerFixture = false;
     // Sheet tools only update the draft; columns, bulk scope, row actions and undo round-trip.
     const importsBeforeTools = actions.filter(a => a.action === "import").length;
-    await click("Manage columns");
+    await click('Columns');
     await page.waitForSelector('dialog[open][aria-label="Manage columns"]');
     await page.evaluate(() => [...document.querySelectorAll('dialog label')].find(e => e.querySelector('strong')?.textContent === 'Brand').querySelector('input').click());
     await click("Done");
     assert.equal(await page.$eval('[aria-label="Brand 1"]', e => e.getClientRects().length), 0);
-    await click("Manage columns");
+    await click('Columns');
     await page.evaluate(() => [...document.querySelectorAll('dialog label')].find(e => e.querySelector('strong')?.textContent === 'Brand').querySelector('input').click());
     await click("Done");
     await page.click('[aria-label="Select row 1"]');
     // Optional core columns can be removed without shifting the CSV schema; Undo restores them.
     for (const label of ['Description','Unit price','Brand']) {
       const before = await page.$eval(`[aria-label="${label} 1"]`,e=>e.value);
-      await click('Manage columns');
+      await click('Columns');
       assert.equal(await page.$('[aria-label="Delete Part number column"]'),null);
       assert.equal(await page.$('[aria-label="Delete Quantity column"]'),null);
       await page.click(`[aria-label="Delete ${label} column"]`);
@@ -932,7 +932,7 @@ const appCode =
     }
     await click("Add / edit parts"); await click("Add parts");
     await click("Add in a sheet");
-    await click('Add column');
+    await click('Columns'); await click('Add column');
     assert.deepEqual(await page.$$eval('dialog[open] [data-detail]',cards=>cards.map(c=>c.dataset.detail)),detailChoices.map(c=>c.id),'Sheet and individual detail pickers have the same seven cards');
     await page.screenshot({path:path.join(output,'add-column-grid.png')});
     await click('Custom field');
@@ -961,16 +961,23 @@ const appCode =
     const barTop=await page.$eval('[aria-label="Scroll sheet columns"]',e=>e.getBoundingClientRect().top);
     await page.$eval('[aria-label="Parts spreadsheet"]',sheet=>{sheet.parentElement.scrollTop=sheet.parentElement.scrollHeight;});
     assert.equal(await page.$eval('[aria-label="Scroll sheet columns"]',e=>e.getBoundingClientRect().top),barTop,'Horizontal bar stays fixed while rows scroll vertically');
+    assert.ok(await page.$eval('[aria-label="Parts spreadsheet"]',sheet=>{
+      const heading=sheet.querySelector('thead [data-column="0"]').getBoundingClientRect();
+      const first=sheet.querySelector('tbody [data-column="0"]').getBoundingClientRect();
+      const labels=[...sheet.querySelectorAll('thead th:not([hidden]) strong')].map(el=>el.getBoundingClientRect().top);
+      return Math.abs(heading.left-first.left)<2 && heading.top>=sheet.parentElement.getBoundingClientRect().top-1
+        && Math.max(...labels)-Math.min(...labels)<2;
+    }),'Pinned part number stays aligned and column labels share a baseline');
     await page.screenshot({path:path.join(output,'fixed-sheet-scroll.png')});
     await page.click('[aria-label="Actions for row 2"]'); await click('Delete row'); await click('Delete row from sheet');
 
-    await click('Manage columns');
+    await click('Columns');
     await page.click('[aria-label="Clear Dimensions values"]');
     await click('Clear values in sheet');
     assert.equal(await page.$eval('[aria-label="Dimensions 1"]',e=>e.value),'');
     await click('Undo');
     assert.equal(await page.$eval('[aria-label="Dimensions 1"]',e=>e.value),'001 x 020');
-    await click('Manage columns');
+    await click('Columns');
     await page.setViewport({width:1440,height:720});
     assert.ok(await page.$eval('[data-columns-body]',e=>e.scrollHeight<=e.clientHeight+1),'Column cards fit at laptop height');
     assert.equal(await page.$$eval('[class*="manageColumnRow"]',e=>e.length),6);
@@ -1118,7 +1125,7 @@ const appCode =
     assert.equal(await page.$eval('[aria-label="Notes 1"]',e=>e.value),'Keep dry');
     assert.equal(await page.$eval('[aria-label="Dimension 1"]',e=>e.value),'10 mm');
     await page.$$eval('summary',summaries=>summaries.find(s=>s.textContent==='Editing tools').click());
-    await click('Add column');await page.click('dialog [data-detail="custom"]');await page.type('[aria-label="Custom field name"]','Pack size');await click('Next');
+    await click('Columns'); await click('Add column');await page.click('dialog [data-detail="custom"]');await page.type('[aria-label="Custom field name"]','Pack size');await click('Next');
     await paste('[aria-label="Pack size 1"]','6');
     // Move a custom field past an imported field and paste in the order shown.
     const headerOrder = () => page.$$eval('[aria-label="Parts spreadsheet"] thead th[data-column]:not([hidden]) strong', cells => cells.map(c => c.textContent));

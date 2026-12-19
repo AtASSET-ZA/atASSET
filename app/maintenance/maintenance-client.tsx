@@ -34,6 +34,8 @@ import type { MaintenanceIdentity } from '../../lib/maintenance-catalogue';
 import DesktopServiceModal, { type DesktopServiceCompletion } from '../../components/DesktopServiceModal';
 import styles from './page.module.css';
 import { usagePreview } from './usage-preview';
+import ScheduleManager from './ScheduleManager';
+import { parseScheduleRouting, type ScheduleRouting } from '../../lib/schedule-routing';
 import ScheduleDatePicker from './ScheduleDatePicker';
 import accountStyles from '../account/page.module.css';
 import fuelStyles from '../fuel/page.module.css';
@@ -73,6 +75,7 @@ type FieldManagerOption = {
 };
 
 type MaintenanceRecord = {
+  routing?: ScheduleRouting;
   id: string;
   userId: string;
   assetId: string;
@@ -158,6 +161,7 @@ type MaintenanceClientProps = {
 };
 
 type MaintenanceDraft = {
+  routing?: ScheduleRouting;
   assetId: string;
   maintenanceType: MaintenanceType;
   triggerType: TriggerType;
@@ -479,6 +483,7 @@ function emptyDraftForAsset(asset: AssetOption): MaintenanceDraft {
     triggerType: 'date',
     title: '',
     notes: '',
+    routing: {manager:'team',dealerId:'',email:'owner',address:''},
     assignedFieldManagerId: 'unassigned',
     assignedName: '',
     dueDate: todayInputDate(),
@@ -500,6 +505,7 @@ function draftFromRecord(record: MaintenanceRecord): MaintenanceDraft {
     triggerType: record.triggerType,
     title: record.title || '',
     notes: record.notes || '',
+    routing: record.routing,
     assignedFieldManagerId: record.assignedFieldManagerId || 'unassigned',
     assignedName: record.assignedName || '',
     dueDate: isoToInputDate(record.dueDate),
@@ -532,6 +538,7 @@ function draftPayload(draft: MaintenanceDraft) {
     notes: draft.notes,
     assignedFieldManagerId: draft.assignedFieldManagerId === 'unassigned' ? null : draft.assignedFieldManagerId,
     assignedName: draft.assignedName,
+    routing: draft.routing,
     dueDate: isUsage ? null : draft.dueDate,
     dueUsage: isUsage ? draft.dueUsage : null,
     usageMetric: isUsage ? draft.usageMetric : null,
@@ -875,6 +882,7 @@ export default function MaintenanceClient({
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [scheduleStep, setScheduleStep] = useState(0);
+  const [choosingManager, setChoosingManager] = useState(false);
   const [modalMode, setModalMode] = useState<ModalMode>(null);
   const [search, setSearch] = useState('');
   const [scheduleView, setScheduleView] = useState<'all' | 'upcoming' | 'recurring'>('all');
@@ -1752,16 +1760,28 @@ export default function MaintenanceClient({
             <span className={styles.scheduleHiddenLabel} role="status">Step {scheduleStep + 1} of 5 · {['Due', 'Reminder', 'Repeat', 'Assignment', 'Notes'][scheduleStep]}</span>
             <div key={scheduleStep} className={`${styles.formModalScrollBody} ${dialogStyles.body}`}>
               <div className={styles.scheduleQuestion}>
-                <ScheduleFields step={scheduleStep} draft={draft} update={updateDraft} assignees={formAssigneeOptions}
-                  current={selectedDraftAsset?.usageReading ?? selectedDraftRecord?.currentUsage ?? null} />
+                {scheduleStep === 3 && !desktop.workspace ? (
+                  <ScheduleManager onPending={setChoosingManager} assetId={draft.assetId} title={selectedDraftAsset?.title || selectedDraftRecord?.assetTitle || 'Selected asset'}
+                    routing={draft.routing} assignedName={draft.assignedName} update={updateDraft}>
+                    <MaintenanceDropdown person label="Assign to" value={draft.assignedFieldManagerId}
+                      options={[{value:'unassigned',label:'Myself'}, ...fieldManagers.filter(m=>m.isActive).map(m=>({value:m.id,label:m.displayName}))]}
+                      onChange={assignedFieldManagerId=>updateDraft({assignedFieldManagerId, assignedName:'',
+                        routing:draft.routing ?? {manager:'team',dealerId:'',email:'owner',address:''}})} />
+                  </ScheduleManager>
+                ) : <ScheduleFields step={scheduleStep} draft={draft} update={updateDraft} assignees={formAssigneeOptions}
+                  current={selectedDraftAsset?.usageReading ?? selectedDraftRecord?.currentUsage ?? null} />}
               </div>
               {notice?.type === 'error' ? <p role="alert">{notice.text}</p> : null}
             </div>
             <footer className={styles.modalFooter}>
               {scheduleStep > 0 || !editingRecordId ? <button className={styles.secondaryButton} type="button" disabled={isSaving} onClick={() => { setNotice(null); if (scheduleStep > 0) setScheduleStep((step) => step - 1); else setModalMode('trigger-type'); }}>Back</button> : null}
               <button className={dialogStyles.cancelAction} type="button" onClick={closeModal} disabled={isSaving}>Cancel</button>
-              <button className={dialogStyles.primaryAction} data-primary-action type="button" disabled={isSaving} onClick={(event) => {
+              <button className={dialogStyles.primaryAction} data-primary-action type="button" disabled={isSaving || (scheduleStep === 3 && choosingManager)} onClick={(event) => {
                 if (scheduleStep === 0 && draft.triggerType === 'date' && !draft.dueDate) { setNotice({ type: 'error', text: 'Choose a due date.' }); return; }
+                if (scheduleStep === 3 && !desktop.workspace && draft.routing) {
+                  try { parseScheduleRouting(draft.routing); }
+                  catch (error) { setNotice({type:'error',text:(error as Error).message}); return; }
+                }
                 const fields = event.currentTarget.closest('section')?.querySelectorAll<HTMLInputElement>('input');
                 if (fields && Array.from(fields).some((field) => !field.reportValidity())) return;
                 setNotice(null);

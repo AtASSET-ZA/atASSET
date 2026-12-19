@@ -72,7 +72,7 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const data = await listAssetMaintenanceData(userId, parseFilters(request));
+    const data = await listAssetMaintenanceData(userId, parseFilters(request), { ownerRouting: true });
     return NextResponse.json({ ok: true, ...data });
   } catch (error) {
     console.error('atASSET Asset Maintenance GET failed.', error);
@@ -114,8 +114,8 @@ export async function POST(request: NextRequest) {
           completedNotes: body.completedNotes, completedBy: body.completedBy,
           maintenanceWork: body.maintenanceWork, sourceScanEventId: body.clientEventId,
         }, maintenanceEntryDebit(userId))
-      : await createAssetMaintenanceRecord(userId, body, maintenanceEntryDebit(userId));
-    const data = await listAssetMaintenanceData(userId, {});
+      : await createAssetMaintenanceRecord(userId, body, { ...maintenanceEntryDebit(userId), ownerRouting: true });
+    const data = await listAssetMaintenanceData(userId, {}, { ownerRouting: true });
 
     return NextResponse.json({ ok: true, record, ...data });
   } catch (error) {

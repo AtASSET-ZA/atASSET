@@ -16,7 +16,7 @@ function route(session = { user: { id: 'owner-1' } }) {
     if (name.endsWith('/auth-session')) return { getServerSession: async () => session };
     if (name.endsWith('/asset-maintenance')) return {
       recordStandaloneAssetMaintenanceCompletion: async (owner, input, debit) => { assert.deepEqual(debit, {owner}); calls.push({ kind: 'history', owner, input }); return { id: 'saved', status: 'done' }; },
-      createAssetMaintenanceRecord: async (owner, input, debit) => { assert.deepEqual(debit, {owner}); calls.push({ kind: 'schedule', owner, input }); return { id: 'scheduled' }; },
+      createAssetMaintenanceRecord: async (owner, input, debit) => { assert.deepEqual(debit, {owner, ownerRouting:true}); calls.push({ kind: 'schedule', owner, input }); return { id: 'scheduled' }; },
       listAssetMaintenanceData: async () => ({ records: [], assets: [] }),
     };
     return require(name);

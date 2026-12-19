@@ -163,7 +163,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
   try {
     const result = await saveCompletedMaintenance(userId, maintenanceId, body, user.displayName);
-    const data = await listAssetMaintenanceData(userId, parseFilters(request));
+    const data = await listAssetMaintenanceData(userId, parseFilters(request), { ownerRouting: true });
     return NextResponse.json({ ok: true, ...result, ...data });
   } catch (error) {
     console.error('atASSET Asset Maintenance complete failed.', error);
@@ -210,7 +210,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     const result = requestedStatus === 'done'
       ? await saveCompletedMaintenance(userId, maintenanceId, body, user.displayName)
       : { reopened: await reopenAssetMaintenanceRecord(userId, maintenanceId) };
-    const data = await listAssetMaintenanceData(userId, parseFilters(request));
+    const data = await listAssetMaintenanceData(userId, parseFilters(request), { ownerRouting: true });
     return NextResponse.json({ ok: true, ...result, ...data });
   } catch (error) {
     console.error('atASSET Asset Maintenance status toggle failed.', error);

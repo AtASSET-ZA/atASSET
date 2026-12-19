@@ -1,3 +1,4 @@
+import type {ScheduleRouting} from './schedule-routing';
 import {getDb} from './db';
 import {getSiteOrigin,sendAim4priceEmail} from './email';
 import {buildEmailBrandHeader,AIM4PRICE_EMAIL_FONT_STACK,AIM4PRICE_EMAIL_LOGO_PATH} from './email-brand';
@@ -7,7 +8,7 @@ import {listIssueNotesForAssets} from './asset-issue-notes';
 import {maintenanceAssetAvailable} from './maintenance-asset-lifecycle';
 import {maintenanceEmailsAllowed,maintenancePreferenceLink,type AssetEmailCategory} from './maintenance-email-preferences';
 import {assetEmailRecipients,trackingEmailPermission,type AssetEmailKind} from './maintenance-email-access';
-import {ensureMaintenanceReminders,maintenanceReminderEmail,maintenanceSource,reminderStage,reminderHref,MAINTENANCE_TEST_EMAIL} from './maintenance-reminders';
+import {ensureMaintenanceReminders,maintenanceDueLabel,maintenanceReminderEmail,maintenanceSource,reminderStage,reminderHref,MAINTENANCE_TEST_EMAIL} from './maintenance-reminders';
 
 type Event={event_key:string;owner_id:string;asset_id:string;record_id:string;kind:AssetEmailKind;actor_id:string|null;actor_name:string|null;created_at:string|Date};
 type Message={subject:string;text:string;html:string};
@@ -100,9 +101,29 @@ export const CLAIM_ASSET_EMAIL_SQL=`INSERT INTO asset_email_deliveries(event_key
 async function sendEvent(e:Event,test:boolean,since:string){
  let sent=0,failed=0;
  const category:AssetEmailCategory=e.kind.startsWith('problem_')?'problems':'maintenance';
- for(const user of await assetEmailRecipients(e.owner_id,e.asset_id)){
+ const readRouting=async():Promise<ScheduleRouting|null>=>e.kind==='reminder'
+   ? (await getDb().query('SELECT routing FROM maintenance_schedule_routes WHERE record_id=$1::uuid AND owner_id=$2 AND asset_id=$3',[e.record_id,e.owner_id,e.asset_id])).rows[0]?.routing ?? null
+   : null;
+ const routing=await readRouting();
+ if(routing?.email==='off')return {sent,failed};
+ const accounts=await assetEmailRecipients(e.owner_id,e.asset_id);
+ const custom=routing?.email==='custom';
+ const recipients=!routing ? accounts : custom
+   ? [{id:'external:'+ (await getDb().query('SELECT encode(sha256(convert_to($1::text,\'UTF8\')),\'hex\') AS key',[routing.address])).rows[0].key,email:routing.address,name:''}]
+   : accounts.filter(account=>account.id===(routing.email==='owner'?e.owner_id:routing.dealerId));
+ for(const user of recipients){
   if(!recipientEligible(user.email,user.id,e.actor_id,test,e.owner_id,e.kind))continue;
   const eligible=async()=>{
+   const live=await readRouting();
+   if(live?.email!==routing?.email||live?.address!==routing?.address||live?.dealerId!==routing?.dealerId)return false;
+   if(custom){
+     if(routing?.manager==='dealer' && !await trackingEmailPermission(e.owner_id,e.asset_id,routing.dealerId,e.kind))return false;
+     const account=(await getDb().query('SELECT id FROM "user" WHERE lower(email)=$1',[user.email])).rows[0];
+     return await maintenanceAssetAvailable(e.owner_id,e.asset_id)
+       && await trackingEmailPermission(e.owner_id,e.asset_id,e.owner_id,e.kind)
+       && (!account || await maintenanceEmailsAllowed(account.id,e.asset_id,category))
+       && await maintenanceEmailsAllowed(user.id,e.asset_id,category);
+   }
    const identity=(await getDb().query('SELECT email FROM "user" WHERE id=$1',[user.id])).rows[0];
    return !!identity&&identity.email===user.email&&recipientEligible(identity.email,user.id,e.actor_id,test,e.owner_id,e.kind)
     &&await maintenanceAssetAvailable(e.owner_id,e.asset_id)
@@ -128,7 +149,15 @@ async function sendEvent(e:Event,test:boolean,since:string){
    const r=record as NonNullable<Awaited<ReturnType<typeof getAssetMaintenanceRecordById>>>;
    const source=await maintenanceSource(r.id);
    const scheduler=(await getDb().query('SELECT name,email FROM "user" WHERE id=$1',[source?.scheduler_id||e.owner_id])).rows[0];
-   message=maintenanceReminderEmail(r,asset.serialNumber||'',scheduler?.name||'The owner',getSiteOrigin()+reminderHref(r.id),preferences);
+   if(custom){
+     // A reminder address alone confers no access to records, notes or attachments.
+     const details=[r.assetTitle,r.maintenanceType==='checkup'?'Check-up':'Service',maintenanceDueLabel(r)];
+     if(r.estimatedUsage!=null)details.push('Estimated from average usage. Confirm the reading with the owner.');
+     const subject='atASSET maintenance reminder';
+     const text=[subject,...details,'Stop reminders: '+preferences.account].join('\n');
+     const html='<h2>'+subject+'</h2>'+details.map(line=>'<p>'+escape(line)+'</p>').join('')+'<a href="'+escape(preferences.account)+'">Stop reminders</a>';
+     message={subject,text,html};
+   }else message=maintenanceReminderEmail(r,asset.serialNumber||'',scheduler?.name||'The owner',getSiteOrigin()+reminderHref(r.id),preferences);
   }else{
    const description='note' in record?record.note:record.title;
    const photos=e.kind.startsWith('problem_')?(await getDb().query("SELECT photo_urls FROM asset_scan_events WHERE id=$1::uuid AND asset_id=$2::uuid",[e.record_id,e.asset_id])).rows[0]?.photo_urls:null;

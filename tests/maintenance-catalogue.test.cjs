@@ -119,6 +119,7 @@ test('actual maintenance SQL saves snapshots, preserves them on retry and leaves
     insert into asset_register_items values('${assetId}','${owner}','Test tractor','tractor',100,'{}',38,1);`);
   const asset = { id: assetId, title: 'Test tractor', userId: owner, kind: 'tractor', hours: 100, equipmentFamilyId: 38, sectorId: 1, specsJson: {} };
   const mod = load('lib/asset-maintenance.ts', {
+    './schedule-routing': load('lib/schedule-routing.ts'),
     './maintenance-units': load('lib/maintenance-units.ts'),
     './asset-display-details': require('./helpers/load-ts.cjs')('lib/asset-display-details.ts'),
     './db': { getDb: () => db }, './maintenance-catalogue': shared, './average-usage-math': load('lib/average-usage-math.ts'),
@@ -137,8 +138,16 @@ test('actual maintenance SQL saves snapshots, preserves them on retry and leaves
     await assert.rejects(mod.recordStandaloneAssetMaintenanceCompletion('other-owner', input), /ASSET_NOT_FOUND/);
     const scheduledId = '33333333-3333-4333-8333-333333333333';
     await pg.query(`insert into asset_maintenance_records(id,user_id,asset_register_item_id,maintenance_type,trigger_type,status,title,due_date,recurring_enabled,recurring_interval_value,recurring_interval_unit) values($1,$2,$3,'checkup','date','upcoming','Check',current_date,true,1,'months')`, [scheduledId, owner, assetId]);
+    const routing = {manager:'workshop',dealerId:'',email:'custom',address:'service@example.test'};
+    const payload = {assetId,maintenanceType:'checkup',triggerType:'date',dueDate:'2027-06-01',routing};
+    const created = await mod.createAssetMaintenanceRecord(owner,payload,{ownerRouting:true});
+    assert.equal(created.assignedName,'External workshop');
+    assert.equal(created.routing,undefined);
+    await assert.rejects(mod.createAssetMaintenanceRecord(owner,{...payload,routing:{...routing,address:'bad'}},{ownerRouting:true}),/valid reminder/);
+    await mod.updateAssetMaintenanceRecord(owner,scheduledId,{...payload,recurringEnabled:true,recurringIntervalUnit:'months',recurringIntervalValue:1},{ownerRouting:true});
     const result = await mod.completeAssetMaintenanceRecord(owner, scheduledId, { completedNotes: input.completedNotes, completedBy: 'Tester', maintenanceWork: work, continueSchedule: true });
     assert.deepEqual(result.completed.maintenanceWork, work); assert.ok(result.nextRecord); assert.equal(result.nextRecord.maintenanceWork, null);
+    assert.deepEqual((await pg.query('SELECT routing FROM maintenance_schedule_routes WHERE record_id=$1',[result.nextRecord.id])).rows[0].routing,routing);
     const again = await mod.completeAssetMaintenanceRecord(owner, scheduledId, { maintenanceWork: [], continueSchedule: false });
     assert.deepEqual(again.completed.maintenanceWork, work);
     assert.equal((await pg.query('select count(*)::int as n from asset_maintenance_records where generated_from_maintenance_id=$1', [scheduledId])).rows[0].n, 1);

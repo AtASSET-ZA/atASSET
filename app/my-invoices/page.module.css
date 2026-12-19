@@ -5551,15 +5551,10 @@
   text-align: center;
   cursor: pointer;
 }
-.budgetWizardPeriodChoice:hover:not(:disabled) { border-color: var(--app-accent, #168660); }
-.budgetWizardPeriodChoice:focus-visible {
-  outline: 3px solid var(--app-accent, #168660);
-  outline-offset: 3px;
-}
-.budgetWizardPeriodChoiceActive {
-  border-color: var(--app-accent, #168660);
-  background: var(--app-surface-soft, #edf8f2);
-  box-shadow: inset 0 0 0 1px var(--app-accent, #168660);
+.budgetWizardPeriodChoiceActive[data-tone] {
+  --choice-tint: 18%;
+  border-color: var(--choice-ink);
+  box-shadow: inset 0 0 0 1px var(--choice-ink);
 }
 .budgetWizardPeriodChoice:disabled { cursor: not-allowed; }
 .budgetWizardPeriodChoiceUnavailable {
@@ -5578,7 +5573,7 @@
   height: 1.9rem;
   border-radius: 50%;
   color: white;
-  background: #08804c;
+  background: var(--choice-fill, #08804c);
   font-weight: 800;
 }
 .budgetChoiceIcon {
@@ -5587,8 +5582,8 @@
   width: 3.85rem;
   height: 3.85rem;
   border-radius: .9rem;
-  color: var(--app-success, #10623c);
-  background: var(--app-success-soft, #dff2e7);
+  color: inherit;
+  background: var(--app-surface, #fff);
 }
 .budgetChoiceIcon svg { width: 2.4rem; height: 2.4rem; }
 .budgetWizardPeriodChoiceCopy { display: grid; gap: .45rem; text-wrap: balance; }

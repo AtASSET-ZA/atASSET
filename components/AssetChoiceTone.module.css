@@ -1,0 +1,30 @@
+.card[data-tone="green"] { --choice-ink: #087b4e; --choice-fill: #078453; }
+.card[data-tone="red"] { --choice-ink: #b72332; --choice-fill: #cc3344; }
+.card[data-tone="blue"] { --choice-ink: #1764a3; --choice-fill: #2376bb; }
+
+:global(html[data-app-theme="dark"]) .card[data-tone="green"] { --choice-ink: #71e2b6; }
+:global(html[data-app-theme="dark"]) .card[data-tone="red"] { --choice-ink: #ff9da6; }
+:global(html[data-app-theme="dark"]) .card[data-tone="blue"] { --choice-ink: #94caff; }
+
+.card[data-tone] {
+  --choice-base: var(--app-surface, #fff);
+  --choice-line: color-mix(in srgb, var(--choice-ink) 55%, var(--choice-base));
+  --choice-tint: 10%;
+  border-color: var(--choice-line);
+  background: linear-gradient(125deg,
+    color-mix(in srgb, var(--choice-ink) 2%, var(--choice-base)),
+    color-mix(in srgb, var(--choice-ink) var(--choice-tint), var(--choice-base)));
+}
+.card[data-tone]:enabled:hover:not([aria-pressed="true"]) {
+  --choice-tint: 15%;
+  border-color: var(--choice-ink);
+}
+.card[data-tone]:focus-visible {
+  outline: 3px solid var(--choice-ink);
+  outline-offset: 3px;
+}
+.card[data-tone] .icon {
+  color: var(--choice-ink);
+  background: color-mix(in srgb, var(--choice-ink) 9%, var(--choice-base));
+  border: 1px solid color-mix(in srgb, var(--choice-ink) 36%, var(--choice-base));
+}

@@ -66,6 +66,7 @@ import CaptureRequestDecisionModal from '../../components/CaptureRequestDecision
 import CaptureRequestStatusList, { type CaptureRequestStatusItem } from '../../components/CaptureRequestStatusList';
 import { WorkspaceTitlePanel } from '../../components/WorkspacePrimitives';
 import styles from './page.module.css';
+import tone from '../../components/AssetChoiceTone.module.css';
 import CostDetailIcon from '../../components/CostDetailIcon';
 import costDetailStyles from '../../components/CostDetailIcon.module.css';
 import CaptureChoiceModal from '../../components/CaptureChoiceModal';
@@ -4020,10 +4021,11 @@ export default function MyInvoicesClient({
                   <div className={styles.budgetWizardPeriodChoices} role="group" aria-labelledby="budget-type-title">
                     {[false, true].map(group => (
                       <button key={String(group)} type="button" aria-pressed={groupBudget === group}
-                        className={`${styles.budgetWizardPeriodChoice} ${groupBudget === group ? styles.budgetWizardPeriodChoiceActive : ''}`}
+                        data-tone={group ? 'blue' : 'green'}
+                        className={`${styles.budgetWizardPeriodChoice} ${tone.card} ${groupBudget === group ? styles.budgetWizardPeriodChoiceActive : ''}`}
                         onClick={() => setGroupBudget(group)}>
                         {groupBudget === group && <span className={styles.budgetWizardPeriodChoiceIndicator} aria-hidden="true">✓</span>}
-                        <span className={styles.budgetChoiceIcon}><BudgetChoiceIcon kind={group ? 'shared' : 'separate'} /></span>
+                        <span className={`${styles.budgetChoiceIcon} ${tone.icon}`}><BudgetChoiceIcon kind={group ? 'shared' : 'separate'} /></span>
                         <span className={styles.budgetWizardPeriodChoiceCopy}>
                           <strong>{group ? 'Shared limit' : 'Separate limits'}</strong>
                           <small>{group ? 'All selected assets share one spending limit.' : 'Each asset has its own spending limit.'}</small>
@@ -4063,8 +4065,10 @@ export default function MyInvoicesClient({
                           <button
                             type="button"
                             key={period}
+                            data-tone={periodUnavailable ? undefined : period === 'annual' ? 'blue' : 'green'}
                             className={[
                               styles.budgetWizardPeriodChoice,
+                              tone.card,
                               periodActive ? styles.budgetWizardPeriodChoiceActive : '',
                               periodUnavailable ? styles.budgetWizardPeriodChoiceUnavailable : '',
                             ].join(' ')}
@@ -4076,7 +4080,7 @@ export default function MyInvoicesClient({
                             disabled={budgetSaving || periodUnavailable}
                           >
                             {periodActive && !periodUnavailable && <span className={styles.budgetWizardPeriodChoiceIndicator} aria-hidden="true">✓</span>}
-                            <span className={styles.budgetChoiceIcon}><BudgetChoiceIcon kind={period} /></span>
+                            <span className={`${styles.budgetChoiceIcon} ${tone.icon}`}><BudgetChoiceIcon kind={period} /></span>
                             <span className={styles.budgetWizardPeriodChoiceCopy}>
                               <strong>{period === 'monthly' ? 'Monthly' : 'Annual'}</strong>
                               <small>{periodUnavailable

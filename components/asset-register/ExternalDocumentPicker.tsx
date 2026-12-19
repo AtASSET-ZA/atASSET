@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { fetchExternalShareFile, type ExternalShareFileSource } from '../../lib/external-file-share';
 import { getAccountDocumentType, ACCOUNT_DOCUMENT_CATEGORY_LABELS, type AccountDocumentCategory } from '../../lib/account-document-taxonomy';
 import { createPortal } from '../WebsitePortal';
+import ShareModalCloseButton from './ShareModalCloseButton';
 import SavedAssetPicker, { SavedAssetSelectionRow } from '../SavedAssetPicker';
 import AssetPickerDetail from '../AssetPickerDetail';
 import AssetSerialNumber from '../AssetSerialNumber';
@@ -151,7 +152,8 @@ export default function ExternalDocumentPicker({load, selected, onApply, onClose
       onCancel={event => { event.preventDefault(); back(); }}>
       <SavedAssetPicker titleId={titleId} title={headings.assets} className={ui.assetChoicePanel}
         description={title} searchLabel="Search assets" search={query} onSearch={setQuery}
-        onExit={onClose} onCancel={back} cancelLabel="Back"
+        closeControl={<ShareModalCloseButton aria-label="Close asset chooser" onClick={onClose} />}
+        onCancel={back} cancelLabel="Back"
         toolbarActions={<button type="button" disabled={!visible.length} aria-pressed={allShown}
           onClick={() => setAssetIds(current => allShown
             ? current.filter(id => !shownIds.has(id))

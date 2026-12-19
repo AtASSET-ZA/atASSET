@@ -18,6 +18,7 @@ export const labels = {
 };
 export const slipLabels = {
   serial: labels.serial,
+  tank: 'Tank code',
   supplierName: 'Supplier / garage',
   date: labels.date,
   time: labels.time,
@@ -95,7 +96,9 @@ export function fromCells(cells: string[][], start = 0, slips = false) {
   const hasHeader = header.includes('serial') || header.filter(Boolean).length >= 2;
   if (
     hasHeader &&
-    (header.includes(undefined) || !header.includes('serial') || new Set(header).size !== header.length)
+    (header.includes(undefined) ||
+      (!header.includes('serial') && !(slips && header.includes('tank'))) ||
+      new Set(header).size !== header.length)
   )
     throw Error('Use unique template headings including Serial number. Remove unknown columns.');
   const keys = hasHeader ? header : keysInOrder.slice(start);
@@ -133,7 +136,10 @@ function parseFill(row: FuelRow, slip: boolean) {
     return options[match];
   }
   const serial = serialKey(field('serial'));
-  if (!serial) throw Error('Enter the serial number.');
+  const tank = slip ? serialKey(field('tank')) : '';
+  if (!serial && !tank)
+    throw Error(slip ? 'Enter a serial number or tank code.' : 'Enter the serial number.');
+  if (serial && tank) throw Error('Use either a serial number or a tank code, never both.');
   const issueDate = field('date').replace(
     /^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/,
     (_, d, m, y) => y + '-' + m.padStart(2, '0') + '-' + d.padStart(2, '0'),
@@ -149,6 +155,33 @@ function parseFill(row: FuelRow, slip: boolean) {
   const volume = field('litres').replace(',', '.');
   if (!/^\d+(\.\d{1,3})?$/.test(volume) || !(Number(volume) > 0))
     throw Error('Enter positive litres with up to three decimals.');
+  const common = {
+    serial,
+    tank,
+    issueDate,
+    issueTime: issueTime || null,
+    issueTimeRecorded: !!issueTime,
+    litres: Number(volume),
+    choice,
+    field,
+  };
+  if (tank) {
+    if (
+      (['before', 'after', 'unit', 'reading', 'operator', 'activity', 'place'] as const).some((k) => field(k))
+    )
+      throw Error('Leave levels, usage and work details blank for tank purchases.');
+    return {
+      ...common,
+      assetFuelPercentBefore: '',
+      assetFuelPercentAfter: '',
+      usageMetric: 'none' as const,
+      usageReading: null,
+      operatorName: '',
+      activityText: '',
+      workAreaText: '',
+      note: field('notes'),
+    };
+  }
   const levels = {
     assetFuelPercentBefore: field('before').replace(/%$/, ''),
     assetFuelPercentAfter: field('after').replace(/%$/, ''),
@@ -187,11 +220,7 @@ function parseFill(row: FuelRow, slip: boolean) {
       'Shorten operator, activity, place or notes (100, 160, 180 and 2000 characters respectively).',
     );
   return {
-    serial,
-    issueDate,
-    issueTime: issueTime || null,
-    issueTimeRecorded: !!issueTime,
-    litres: Number(volume),
+    ...common,
     ...levels,
     usageMetric,
     usageReading: reading ? Number(reading) : null,
@@ -199,13 +228,11 @@ function parseFill(row: FuelRow, slip: boolean) {
     activityText,
     workAreaText,
     note,
-    choice,
-    field,
   };
 }
 
 export function parseEntry(row: FuelRow) {
-  const { choice, field, ...fill } = parseFill(row, false);
+  const { choice, field, tank, ...fill } = parseFill(row, false);
   return { ...fill, tankBalanceTreatment: choice('balance', balances) };
 }
 
@@ -258,6 +285,7 @@ export function parseSlip(row: FuelRow) {
   if (vat && vat !== 'yes' && vat !== 'no') throw Error('Choose Yes or No for VAT included.');
   return {
     serial: fill.serial,
+    tank: fill.tank,
     usageMetric,
     litres: fill.litres,
     supplierName,

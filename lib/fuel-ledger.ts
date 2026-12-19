@@ -5365,10 +5365,13 @@ export async function voidFuelSlipTransaction(
   }
 }
 
+export type SlipAttachment = Pick<SaveFuelSlipInput,'uploadId'|'originalFilename'|'documentFileUrl'|'byteSize'|'contentType'>;
+
 export async function recordFuelSlipBatch(
   userId: string,
   actor: Pick<SaveFuelSlipInput, 'auditActorUserId' | 'auditActorName' | 'auditActorEmail'>,
   rows: FuelRow[], batchId: string, confirmDuplicates = false,
+  guardForRow:()=>WorkspaceWriteGuard=()=>({}), files:Map<number,SlipAttachment>=new Map(),
 ) {
   if (!Array.isArray(rows) || !rows.length || rows.length > maxEntries || !normalizeCaptureRequestId(batchId))
     throw Error('Invalid fuel slip batch.');
@@ -5387,31 +5390,44 @@ export async function recordFuelSlipBatch(
     const prior = await client.query(
       'select id from public.fuel_slips where user_id=$1 and capture_request_id=any($2::uuid[])',
       [userId, ids]);
-    if (prior.rows.length === rows.length) return;
+    if (prior.rows.length === rows.length) return false;
     if (prior.rows.length) throw Error('Check previously saved slips before submitting again.');
-    const index = await lockBatchAssets(client, userId, entries);
-    for (const [i, entry] of entries.entries()) {
-      const asset = index.get(entry.serial);
-      if (!asset) throw Error(`Row ${i+1}: ${asset === null ? 'Ambiguous' : 'Unknown'} serial number.`);
-      if (!confirmDuplicates) {
-        const duplicate = await client.query(`
-          select 1 from public.fuel_slips where user_id=$1 and record_status='active'
-          and asset_register_item_id::text=$2 and document_date=$3::date
-          and ((litres=$4 and total_amount=$5) or
-              ($6::text <> '' and lower(slip_number)=lower($6) and lower(supplier_name)=lower($7)))
-          limit 1`, [userId, asset.id, entry.documentDate, entry.litres, entry.totalAmount,
-            entry.slipNumber, entry.supplierName]);
-        if (duplicate.rows.length)
-          throw new FuelDuplicateError(`Row ${i+1} matches a fuel slip for this asset and date. Check for duplicates before saving.`);
-      }
+    const tanks = await client.query<FuelStorageRow>(`select ${fuelStorageSelectSql()} from public.fuel_storage_units
+      where user_id=$1 and status='active' and upper(public_fuel_storage_code)=any($2::text[])
+      order by id for update`, [userId,entries.map(e=>e.tank).filter(Boolean)]);
+    const assets = await lockBatchAssets(client,userId,entries.filter(e=>e.serial));
+    for (const [i,entry] of entries.entries()) {
       try {
-        await saveFuelSlipTransaction(userId, {
-          ...entry, ...actor, targetType: 'asset', assetId: asset.id, mode: 'manual', captureRequestId: ids[i],
-        }, {}, 'owner_session', client);
-      } catch (error) {
-        throw Error(`Row ${i+1}: ${error instanceof Error ? error.message : 'Could not save slip.'}`);
+        let assetId:string|undefined,storageId:string|undefined;
+        if (entry.serial) {
+          const asset = assets.get(entry.serial);
+          if (!asset) throw Error(asset===null?'Ambiguous serial number.':'Unknown serial number.');
+          assetId = asset.id;
+        } else {
+          const matches=tanks.rows.filter(t=>t.public_fuel_storage_code?.toUpperCase()===entry.tank);
+          if(matches.length!==1)throw Error('Unknown or ambiguous tank code.');
+          const tank=mapStorageRow(matches[0]);
+          if(tank.fuelType.toLowerCase()!==entry.fuelType.toLowerCase())throw Error('Fuel type does not match '+tank.name+'.');
+          storageId=tank.id;
+        }
+        if (!confirmDuplicates) {
+          const prior = await client.query(`select 1 from public.fuel_slips
+            where user_id=$1 and record_status='active' and (
+              (lower(supplier_name)=lower($2) and (($3<>'' and lower(slip_number)=lower($3))
+                or ($4<>'' and lower(transaction_number)=lower($4))))
+              or ((asset_register_item_id::text=$5 or storage_id::text=$6) and document_date=$7::date
+                and litres=$8 and total_amount=$9)) limit 1`,
+            [userId,entry.supplierName,entry.slipNumber,entry.transactionNumber,assetId,storageId,
+              entry.documentDate,entry.litres,entry.totalAmount]);
+          if(prior.rows.length)throw new FuelDuplicateError(`Row ${i+1} matches a possible duplicate slip. Check supplier references and same-day purchases before saving.`);
+        }
+        await saveFuelSlipTransaction(userId,{...entry,...actor,...files.get(i),targetType:assetId?'asset':'storage_tank',assetId,storageId,mode:'manual',captureRequestId:ids[i]},guardForRow(),'owner_session',client);
+      } catch(error){
+        if(error instanceof FuelDuplicateError)throw error;
+        throw Error(`Row ${i+1}: ${error instanceof Error?error.message:'Invalid fuel slip.'}`);
       }
     }
+    return true;
   });
 }
 

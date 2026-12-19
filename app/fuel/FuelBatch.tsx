@@ -1,5 +1,6 @@
 'use client';
 
+import { refillCapacityError } from '../../lib/fuel-recording';
 import { useEffect, useMemo, useState, useRef } from 'react';
 import {
   labels as storageLabels,
@@ -69,7 +70,7 @@ async function template(slips: boolean) {
   sheet.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
   sheet.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF145541' } };
   for (const key of columns.filter(
-    (k) => ['serial', 'date', 'time', 'cardLast4'].includes(k) || k.endsWith('Number'),
+    (k) => ['serial', 'tank', 'date', 'time', 'cardLast4'].includes(k) || k.endsWith('Number'),
   ))
     sheet.getColumn(key).numFmt = '@';
   for (const [key, values] of Object.entries(options)) {
@@ -88,6 +89,7 @@ async function template(slips: boolean) {
 
 type Props = {
   assets: MissingFuelAsset[];
+  tanks?: (MissingFuelStorage & { publicFuelStorageCode: string })[];
 
   onClose: () => void;
   onBack: () => void;
@@ -98,6 +100,7 @@ type Props = {
 );
 export default function FuelBatch({
   slips = false,
+  tanks,
   assets,
   storage,
   onSingle,
@@ -115,34 +118,48 @@ export default function FuelBatch({
   const [confirmed, confirm] = useState(false);
   const [expanded, expand] = useState(false);
   const [discard, setDiscard] = useState<'close' | 'back'>();
+  const [attachments, setAttachments] = useState<(File | undefined)[]>([]);
   const file = useRef<HTMLInputElement>(null);
   const id = useRef('');
   const review = stage === 'review',
     sheet = stage === 'edit' || review;
   const index = useMemo(() => serialIndex(assets), [assets]);
-  const checked = useMemo(
-    () =>
-      rows.map((row) => {
-        const asset = index.get(serialKey(row.serial || ''));
-        try {
-          const entry = slips ? parseSlip(row) : parseEntry(row);
-          if (!asset)
-            throw Error(asset === null ? 'Ambiguous serial number.' : 'No eligible asset with this serial.');
-          const metric = entry.usageMetric;
-          if (
-            metric !== 'none' &&
-            !(asset.usageMetric === 'both'
-              ? metric === 'hours' || metric === 'km'
-              : metric === asset.usageMetric)
-          )
-            throw Error('Check usage unit for ' + asset.title + ' (' + asset.usageMetric + ').');
-          return { asset, entry, error: '' };
-        } catch (e) {
-          return { asset, error: message(e) };
+  const checked = useMemo(() => {
+    const additions = new Map<string, number>();
+    return rows.map((row) => {
+      const asset = index.get(serialKey(row.serial || ''));
+      try {
+        const entry = slips ? parseSlip(row) : parseEntry(row);
+        if ('tank' in entry && entry.tank) {
+          const tank = tanks?.find((t) => serialKey(t.publicFuelStorageCode) === entry.tank);
+          if (!tank) throw Error('Unknown tank code.');
+          if (tank.fuelType.toLowerCase() !== entry.fuelType.toLowerCase())
+            throw Error('Fuel type does not match ' + tank.name + '.');
+          const previous = additions.get(tank.id) || 0;
+          const error = refillCapacityError(
+            { ...tank, currentLitres: tank.currentLitres + previous },
+            entry.litres,
+          );
+          if (error) throw Error(error);
+          additions.set(tank.id, previous + entry.litres);
+          return { tank, entry, error: '' };
         }
-      }),
-    [rows, index, slips],
-  );
+        if (!asset)
+          throw Error(asset === null ? 'Ambiguous serial number.' : 'No eligible asset with this serial.');
+        const metric = entry.usageMetric;
+        if (
+          metric !== 'none' &&
+          !(asset.usageMetric === 'both'
+            ? metric === 'hours' || metric === 'km'
+            : metric === asset.usageMetric)
+        )
+          throw Error('Check usage unit for ' + asset.title + ' (' + asset.usageMetric + ').');
+        return { asset, entry, error: '' };
+      } catch (e) {
+        return { asset, error: message(e) };
+      }
+    });
+  }, [rows, index, slips, tanks]);
   const total = checked.reduce((sum, v) => sum + (v.entry?.litres || 0), 0);
   const deducted = checked.reduce(
     (sum, v) =>
@@ -174,7 +191,11 @@ export default function FuelBatch({
       setError('');
       return;
     }
-    if (!force && sheet && rows.some((row) => Object.values(row).some(Boolean))) {
+    if (
+      !force &&
+      sheet &&
+      (attachments.some(Boolean) || rows.some((row) => Object.values(row).some(Boolean)))
+    ) {
       setDiscard(action);
       return;
     }
@@ -182,6 +203,7 @@ export default function FuelBatch({
     setError('');
     if (action === 'close') return onClose();
     if (stage === 'choose' || (slips && stage === 'bulk')) return onBack();
+    setAttachments([]);
     change([{}]);
     go(sheet ? 'bulk' : 'choose');
   }
@@ -235,14 +257,25 @@ export default function FuelBatch({
   }
   async function save() {
     id.current ||= crypto.randomUUID();
-    const response = await fetch(
-      storage ? '/api/fuel/storage/' + encodeURIComponent(storage.id) + '/missing-entry' : '/api/fuel/slips',
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ rows, batchId: id.current, confirmDuplicates: confirmed }),
-      },
-    );
+    const payload = JSON.stringify({ rows, batchId: id.current, confirmDuplicates: confirmed });
+    const form = new FormData();
+    form.set('payload', payload);
+    attachments.forEach((file, i) => {
+      if (file) form.set(String(i), file);
+    });
+    const response =
+      slips && attachments.some(Boolean)
+        ? await fetch('/api/fuel/slips/batch', { method: 'POST', body: form })
+        : await fetch(
+            storage
+              ? '/api/fuel/storage/' + encodeURIComponent(storage.id) + '/missing-entry'
+              : '/api/fuel/slips',
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: payload,
+            },
+          );
     const data = await response.json();
     if (!response.ok || !data.ok) {
       setDuplicate(!!data.duplicate);
@@ -290,7 +323,7 @@ export default function FuelBatch({
           <p>
             {storage
               ? storage.name + ' · ' + storage.fuelType + ' · ' + format(storage.currentLitres) + ' available'
-              : 'One slip per row. Assets are matched by serial number only.'}
+              : 'Use an asset serial number or a tank code per slip.'}
           </p>
         </header>
         {discard ? (
@@ -304,7 +337,9 @@ export default function FuelBatch({
               <div className={styles.toolbar}>
                 {review ? (
                   <span>
-                    {rows.length} entries · {new Set(checked.map((v) => v.asset?.id)).size} assets ·{' '}
+                    {rows.length} entries · {new Set(checked.map((v) => v.asset?.id).filter(Boolean)).size}{' '}
+                    assets{' '}
+                    {slips && <>· {new Set(checked.map((v) => v.tank?.id).filter(Boolean)).size} tanks</>} ·{' '}
                     {slips ? (
                       format(total) +
                       ' · ' +
@@ -327,7 +362,7 @@ export default function FuelBatch({
                   <>
                     <span>
                       {slips
-                        ? 'Enter litres and either price per litre or total. Use N/A for no reading. Time, notes and fields after notes are optional.'
+                        ? 'Enter litres and price or total. Use N/A for no reading. Attach a photo or PDF in the last column.'
                         : 'Paste rows in template order. Time and notes are optional. For no reading, choose N/A.'}
                     </span>
                     <button
@@ -353,6 +388,16 @@ export default function FuelBatch({
                   </div>
                 )}
               </div>
+            )}
+            {slips && !review && tanks && tanks.length > 0 && stage === 'bulk' && (
+              <details style={{ overflow: 'auto', maxHeight: '8rem', marginBottom: 12 }}>
+                <summary>View tank codes</summary>
+                {tanks.map((t) => (
+                  <p key={t.id}>
+                    {t.name} · {t.publicFuelStorageCode} · {t.fuelType}
+                  </p>
+                ))}
+              </details>
             )}
             <div key={stage + page} className={sheet ? css.sheetBody : css.choiceScroll}>
               <fieldset className={css.body} disabled={busy}>
@@ -410,8 +455,11 @@ export default function FuelBatch({
                         {expanded && (
                           <div className={css.exampleContent}>
                             <p>
-                              Use one row per fill, up to {maxEntries}. Match by serial number only. Use
-                              template headings or keep the same column order.
+                              Use one row per fill, up to {maxEntries}.{' '}
+                              {slips
+                                ? 'For tank purchases, leave levels, usage and work details blank. Up to 25 MB of attachments per batch.'
+                                : 'Match by serial number only.'}{' '}
+                              Use template headings or keep the same column order.
                             </p>
                             <div style={{ overflow: 'auto' }}>
                               <table>
@@ -444,6 +492,7 @@ export default function FuelBatch({
                         {columns.map((key) => (
                           <th key={key}>{labels[key]}</th>
                         ))}
+                        {slips && <th>Photo or PDF</th>}
                       </tr>
                     </thead>
                     <tbody>
@@ -454,7 +503,16 @@ export default function FuelBatch({
                             <td>
                               {i + 1}
                               {!review && (
-                                <button onClick={() => change(rows.filter((_, j) => i !== j))}>Remove</button>
+                                <button
+                                  onClick={() => {
+                                    const files = attachments.slice();
+                                    files.splice(i, 1);
+                                    setAttachments(files);
+                                    change(rows.filter((_, j) => i !== j));
+                                  }}
+                                >
+                                  Remove
+                                </button>
                               )}
                             </td>
                             {columns.map((key, j) => {
@@ -517,7 +575,9 @@ export default function FuelBatch({
                                   )}
                                   {key === 'serial' && (
                                     <>
-                                      <small data-match="yes">{checked[i].asset?.title}</small>
+                                      <small data-match="yes">
+                                        {checked[i].asset?.title || checked[i].tank?.name}
+                                      </small>
                                       {Object.values(row).some(Boolean) && (
                                         <small data-match="no">{checked[i].error}</small>
                                       )}
@@ -526,6 +586,48 @@ export default function FuelBatch({
                                 </td>
                               );
                             })}
+                            {slips && (
+                              <td>
+                                {review ? (
+                                  attachments[i]?.name || '—'
+                                ) : (
+                                  <>
+                                    <input
+                                      type="file"
+                                      key={attachments[i]?.name || 'empty'}
+                                      aria-label={'Attach slip row ' + (i + 1)}
+                                      accept="image/jpeg,image/png,image/webp,application/pdf"
+                                      onChange={(e) => {
+                                        const files = attachments.slice();
+                                        files[i] = e.target.files?.[0];
+                                        if (
+                                          files.reduce((sum, f) => sum + (f?.size || 0), 0) >
+                                          25 * 1024 * 1024
+                                        ) {
+                                          setError('Use up to 25 MB of attachments per batch.');
+                                          e.target.value = '';
+                                          return;
+                                        }
+                                        setAttachments(files);
+                                        change(rows);
+                                      }}
+                                    />
+                                    {attachments[i] && (
+                                      <button
+                                        onClick={() => {
+                                          const files = attachments.slice();
+                                          files[i] = undefined;
+                                          setAttachments(files);
+                                          change(rows);
+                                        }}
+                                      >
+                                        Remove {attachments[i]?.name}
+                                      </button>
+                                    )}
+                                  </>
+                                )}
+                              </td>
+                            )}
                           </tr>
                         );
                       })}

@@ -1781,6 +1781,7 @@ export async function markAssetMaintenanceStatusNoted(input: {
 
 export async function saveScanAssetEvent(
   input: SaveScanAssetEventInput,
+  files?: import("./team-write-guard").WorkspaceWriteGuard,
 ): Promise<{
   asset: ScanSafeAsset;
   event: ScanEventRecord;
@@ -1809,6 +1810,7 @@ export async function saveScanAssetEvent(
 
   try {
     await client.query("BEGIN");
+    await files?.before?.(client);
     if(input.actorType==='owner_session')await client.query("SELECT set_config('aim4price.audit_actor',$1,true),set_config('aim4price.audit_source','Owner scan',true)",[scopedOwnerUserId]);
 
     const assetLookup = await client.query<ScanAccessRow>(
@@ -1896,6 +1898,7 @@ export async function saveScanAssetEvent(
     }
 
     const currentAsset = mapScanSafeAsset(existingRow);
+    if (files && currentAsset.qrStatus && currentAsset.qrStatus !== "active") throw new Error("Inactive scan");
     const currentUsageMode = currentAsset.usageMode;
     const currentLifeWorkedPercent = currentAsset.lifeWorkedPercent;
     const nextOperatorName = asText(input.operatorName) || null;
@@ -2274,6 +2277,14 @@ export async function saveScanAssetEvent(
       ],
     );
 
+    if (files) {
+      // A QR upload may append photos, never replace an existing photo.
+      if ([...currentAsset.photos, ...nextPhotoUrls].some(url => !mergedPhotos.includes(url))) {
+        throw new Error("SCAN_PHOTO_CAPACITY");
+      }
+      if (!updatedAsset.rows[0] || !insertedEvent.rows[0]) throw new Error("Failed to save scan files.");
+      await files.after?.(client);
+    }
     await client.query("COMMIT");
 
     const assetRow = updatedAsset.rows[0];

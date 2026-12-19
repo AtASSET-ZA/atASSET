@@ -4,6 +4,7 @@ import WholeRowGrid from './WholeRowGrid';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useLeadDialog } from './leads/useLeadDialog';
 import maintenanceStyles from './MaintenanceDialog.module.css';
+import tone from './AssetChoiceTone.module.css';
 import styles from '../app/maintenance/page.module.css';
 import CostDetailIcon from './CostDetailIcon';
 import accountStyles from '../app/account/page.module.css';
@@ -54,11 +55,11 @@ export default function MaintenanceEntryChoice(props: Props) {
     }, 700);
   };
   const choices = props.step === 'timing' ? [
-    { label: 'Record completed work', description: 'Log a past service, repair or check.', icon: <CostDetailIcon kind="clipboardCheck" />, onClick: props.onDone },
-    { label: 'Schedule maintenance', description: props.onUpcoming ? 'Plan upcoming work and set reminders.' : 'Scheduling access has not been shared.', icon: <CostDetailIcon kind="calendarPlus" />, onClick: props.onUpcoming },
+    { tone: 'green', label: 'Record completed work', description: 'Log a past service, repair or check.', icon: <CostDetailIcon kind="clipboardCheck" />, onClick: props.onDone },
+    { tone: 'blue', label: 'Schedule maintenance', description: props.onUpcoming ? 'Plan upcoming work and set reminders.' : 'Scheduling access has not been shared.', icon: <CostDetailIcon kind="calendarPlus" />, onClick: props.onUpcoming },
   ] : [
-    { label: 'Service or repair', description: 'Service the asset or fix a fault.', icon: <CostDetailIcon kind="maintenance" />, onClick: () => props.onType('service') },
-    { label: 'Checkup', description: 'Inspect the asset and assess its condition.', icon: <CostDetailIcon kind="clipboardCheck" />, onClick: () => props.onType('checkup') },
+    { tone: 'amber', label: 'Service or repair', description: 'Service the asset or fix a fault.', icon: <CostDetailIcon kind="maintenance" />, onClick: () => props.onType('service') },
+    { tone: 'purple', label: 'Checkup', description: 'Inspect the asset and assess its condition.', icon: <CostDetailIcon kind="clipboardCheck" />, onClick: () => props.onType('checkup') },
   ];
   return <div className={`${styles.page} ${styles.modalBackdrop} ${styles.maintenanceChoiceBackdrop}`} data-website-overlay style={{ zIndex: 26000 }} role="dialog" ref={node => { dialogRef.current = node; }} tabIndex={-1} aria-modal="true" aria-labelledby={titleId}>
     <section className={`${styles.formModal} ${styles.maintenanceStepModal} ${styles.schedulingDialog}`}>
@@ -72,9 +73,9 @@ export default function MaintenanceEntryChoice(props: Props) {
           <span className={styles.maintenanceTransitionSpinner} aria-hidden="true" />
           <span>Loading question…</span>
         </div>}
-        <WholeRowGrid className={styles.maintenanceChoiceGrid} style={transitioning ? { visibility: 'hidden' } : undefined}>
-        {choices.map(choice => <button key={choice.label} className={styles.maintenanceChoiceCard} type="button" disabled={transitioning || !choice.onClick} onClick={() => transitionTo(choice.onClick)}>
-          <span className={styles.maintenanceChoiceIcon} aria-hidden="true">{choice.icon}</span>
+        <WholeRowGrid className={`${styles.maintenanceChoiceGrid} ${styles.maintenanceOptions}`} style={transitioning ? { visibility: 'hidden' } : undefined}>
+        {choices.map(choice => <button key={choice.label} data-tone={choice.tone} className={`${styles.maintenanceChoiceCard} ${tone.card}`} type="button" disabled={transitioning || !choice.onClick} onClick={() => transitionTo(choice.onClick)}>
+          <span className={`${styles.maintenanceChoiceIcon} ${tone.icon}`} aria-hidden="true">{choice.icon}</span>
           <strong>{choice.label}</strong><small>{choice.description}</small>
         </button>)}
       </WholeRowGrid></div>

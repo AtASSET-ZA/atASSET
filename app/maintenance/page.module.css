@@ -5108,8 +5108,17 @@
 .maintenanceSearchToolbar .buttonIcon { width: 1.05rem; height: 1.05rem; flex: 0 0 auto; }
 .toolbarSchedulesButton { color: var(--app-info, #164578); border: 1px solid var(--app-info-line, #91bbf1); background: linear-gradient(var(--app-surface, #fff),var(--app-info-soft, #f0f7ff)); }
 .toolbarSchedulesButton[aria-pressed=true] { background: var(--app-info-soft, #eaf3ff); box-shadow: inset 0 0 0 1px var(--app-shadow-colour, #80afe8); }
-.toolbarChecklistsButton { color: var(--app-info, #164578); border: 1px solid var(--app-info-line, #91bbf1); background: linear-gradient(var(--app-surface, #fff),var(--app-info-soft, #f0f7ff)); }
-.toolbarChecklistsButton:hover:not(:disabled) { color: var(--app-info, #164578); border-color: var(--app-info-line, #6daee8); background: linear-gradient(var(--app-surface, #fff),var(--app-info-soft, #e7f3fd)); }
+.toolbarChecklistsButton {
+  --checklist-purple: #67359c;
+  color: var(--checklist-purple);
+  border: 1px solid color-mix(in srgb, var(--checklist-purple) 50%, var(--app-surface, #fff));
+  background: linear-gradient(var(--app-surface, #fff), color-mix(in srgb, var(--checklist-purple) 12%, var(--app-surface, #fff)));
+}
+:global(html[data-app-theme="dark"]) .toolbarChecklistsButton { --checklist-purple: #d4afff; }
+.toolbarChecklistsButton:is(:hover, :focus-visible):enabled {
+  border-color: var(--checklist-purple);
+  background: linear-gradient(var(--app-surface, #fff), color-mix(in srgb, var(--checklist-purple) 20%, var(--app-surface, #fff)));
+}
 .invoiceToolbar.maintenanceSearchToolbar { display: grid; grid-template-columns: minmax(0, 1fr) 11rem; align-items: stretch; gap: 1rem; }
 .maintenanceSearchToolbar .toolbarButton {
   width: 100%;
@@ -5597,6 +5606,21 @@
   width: 2.35rem;
   height: 2.35rem;
   stroke-width: 1.9;
+}
+.schedulingDialog .maintenanceOptions .maintenanceChoiceCard[data-tone] {
+  border-color: var(--choice-line);
+  background: var(--choice-background);
+}
+.schedulingDialog .maintenanceOptions .maintenanceChoiceCard[data-tone]:enabled:is(:hover, :focus-visible) {
+  border-color: var(--choice-ink);
+  background: var(--choice-background);
+  outline-color: var(--choice-ink);
+}
+.maintenanceOptions .maintenanceChoiceCard[data-tone] .maintenanceChoiceIcon {
+  color: var(--choice-ink);
+  border: 1px solid var(--choice-line);
+  background: color-mix(in srgb, var(--choice-ink) 9%, var(--choice-base));
+  margin-bottom: .15rem;
 }
 .schedulingDialog.schedulingDialog .maintenanceChoiceCard small {
   font-size: .92rem;

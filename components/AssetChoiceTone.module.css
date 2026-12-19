@@ -1,19 +1,24 @@
 .card[data-tone="green"] { --choice-ink: #087b4e; --choice-fill: #078453; }
 .card[data-tone="red"] { --choice-ink: #b72332; --choice-fill: #cc3344; }
 .card[data-tone="blue"] { --choice-ink: #1764a3; --choice-fill: #2376bb; }
+.card[data-tone="amber"] { --choice-ink: #b75e08; --choice-fill: #d97809; }
+.card[data-tone="purple"] { --choice-ink: #7840b1; --choice-fill: #8148ba; }
 
 :global(html[data-app-theme="dark"]) .card[data-tone="green"] { --choice-ink: #71e2b6; }
 :global(html[data-app-theme="dark"]) .card[data-tone="red"] { --choice-ink: #ff9da6; }
 :global(html[data-app-theme="dark"]) .card[data-tone="blue"] { --choice-ink: #94caff; }
+:global(html[data-app-theme="dark"]) .card[data-tone="amber"] { --choice-ink: #ffbb70; }
+:global(html[data-app-theme="dark"]) .card[data-tone="purple"] { --choice-ink: #cca6ff; }
 
 .card[data-tone] {
   --choice-base: var(--app-surface, #fff);
   --choice-line: color-mix(in srgb, var(--choice-ink) 55%, var(--choice-base));
   --choice-tint: 10%;
   border-color: var(--choice-line);
-  background: linear-gradient(125deg,
+  --choice-background: linear-gradient(125deg,
     color-mix(in srgb, var(--choice-ink) 2%, var(--choice-base)),
     color-mix(in srgb, var(--choice-ink) var(--choice-tint), var(--choice-base)));
+  background: var(--choice-background);
 }
 .card[data-tone]:enabled:hover:not([aria-pressed="true"]) {
   --choice-tint: 15%;

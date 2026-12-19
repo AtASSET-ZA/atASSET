@@ -3,7 +3,7 @@ export const assetTemplateGuideTitle = 'atASSET asset upload guide';
 /** Read locally in the browser. Formulas are never evaluated or fetched. */
 export async function readPartsExcel(
   buffer: ArrayBuffer,
-  purpose: "parts" | "assets" | "costs" = "parts",
+  purpose: "parts" | "assets" | "costs" | "fuel" = "parts",
 ): Promise<{ name: string; rows: string[][] }[]> {
   if (buffer.byteLength > 5_000_000)
     throw new Error("Use an Excel file smaller than 5 MB.");
@@ -40,6 +40,8 @@ export async function readPartsExcel(
           }
           if (value === null || value === undefined) return "";
           if (typeof value === "string") return value.trim();
+          if (purpose === "fuel" && value instanceof Date && /h/i.test(cell.numFmt) && !/[yd]/i.test(cell.numFmt))
+            return value.toISOString().slice(11, 16);
           if (purpose !== "parts" && value instanceof Date) return value.toISOString().slice(0, 10);
           if (typeof value === "number") {
             if (purpose !== "parts" && /^[0#.,]+%$/.test(cell.numFmt || "")) {

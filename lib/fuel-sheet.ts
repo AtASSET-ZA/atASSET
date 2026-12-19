@@ -86,7 +86,7 @@ export const slipExample: FuelRow = {
   cardLast4: '0123',
 };
 
-export function fromCells(cells: string[][], start = 0, slips = false) {
+export function fromCells(cells: string[][], start = 0, slips = false, visible?: Column[]) {
   const headings: Partial<Record<Column, string>> = slips ? slipLabels : labels;
   const keysInOrder = Object.keys(headings) as Column[];
   if (!cells.length || !cells[0].length) throw Error('Enter at least one fuel record.');
@@ -101,7 +101,9 @@ export function fromCells(cells: string[][], start = 0, slips = false) {
       new Set(header).size !== header.length)
   )
     throw Error('Use unique template headings including Serial number. Remove unknown columns.');
-  const keys = hasHeader ? header : keysInOrder.slice(start);
+  // Full template rows follow the download order. Partial ranges follow the visible sheet.
+  const templateRange = !start && cells.some((row) => row.length === keysInOrder.length || (visible && row.length > visible.length));
+  const keys = hasHeader ? header : (visible && !templateRange ? visible : keysInOrder).slice(start);
   const rows = cells.slice(hasHeader ? 1 : 0);
   if (!rows.length || rows.length > maxEntries) throw Error('Enter 1 to ' + maxEntries + ' records.');
   return rows.map((row) => {

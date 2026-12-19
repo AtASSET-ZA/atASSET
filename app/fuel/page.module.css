@@ -7852,11 +7852,6 @@
   cursor: pointer;
   transition: box-shadow 160ms ease, border-color 160ms ease;
 }
-.exclusionChoiceCard:hover, .exclusionChoiceCard:focus-visible {
-  outline: none;
-  border-color: #63a58b;
-  box-shadow: 0 0 0 3px rgba(40, 140, 98, .12);
-}
 .exclusionChoiceIcon {
   display: grid;
   place-items: center;
@@ -7868,8 +7863,8 @@
 }
 .exclusionChoiceIcon svg { width: 2rem; height: 2rem; }
 .exclusionChoiceCard strong { font-size: 1.25rem; font-weight: 800; }
-.exclusionChoiceCard small,
-.exclusionChoiceCount { color: var(--app-muted, #64746a); font-size: .88rem; font-weight: 650; }
+.exclusionChoiceCard small { color: inherit; font-size: .92rem; font-weight: 600; }
+.exclusionChoiceCard .exclusionChoiceCount { color: var(--choice-ink); font-size: 1rem; font-weight: 800; }
 @media (max-width: 720px) {
   :global(:where(html:not(:has([data-website-canvas])))) .exclusionChoiceGrid { grid-template-columns: 1fr; }
   :global(:where(html:not(:has([data-website-canvas])))) .exclusionChoiceCard { min-height: 12.5rem; }
@@ -7982,7 +7977,7 @@
 
 /* Keep the choice surface neutral, including the footer controls. */
 .exclusionsModal.accountFuelModal[data-asset-choice-surface]:has(.exclusionChoiceGrid),
-.exclusionsModal.accountFuelModal[data-asset-choice-surface][data-asset-choice-modal]:has(.exclusionChoiceGrid) :is(.exclusionChoiceCard, .secondaryButton, .accountFuelClose) {
+.exclusionsModal.accountFuelModal[data-asset-choice-surface][data-asset-choice-modal]:has(.exclusionChoiceGrid) :is(.secondaryButton, .accountFuelClose) {
   background: var(--app-surface, #fff) !important;
 }
 

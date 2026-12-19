@@ -47,6 +47,7 @@ import { useId, useEffect, useLayoutEffect, useMemo, useRef, useState, type Chan
 import AppHeader from '../../components/AppHeader';
 import CaptureRequestStatusList, { type CaptureRequestStatusItem } from '../../components/CaptureRequestStatusList';
 import styles from './page.module.css';
+import tone from '../../components/AssetChoiceTone.module.css';
 import detailLayout from '../../components/CostDetailIcon.module.css';
 import costStyles from '../my-invoices/page.module.css';
 import { appRealmForPath } from '../../lib/app-realm';
@@ -4563,14 +4564,14 @@ export default function FuelClient({
 
             {exclusionGroup === null ? (
               <div className={styles.exclusionChoiceGrid}>
-                <button type="button" className={styles.exclusionChoiceCard} onClick={() => chooseExclusionGroup('included')}>
-                  <span className={styles.exclusionChoiceIcon} aria-hidden="true"><IconBase><circle cx="12" cy="12" r="9" /><path d="m8 12 3 3 5-6" /></IconBase></span>
+                <button type="button" className={`${styles.exclusionChoiceCard} ${tone.card}`} data-tone="green" onClick={() => chooseExclusionGroup('included')}>
+                  <span className={`${styles.exclusionChoiceIcon} ${tone.icon}`} aria-hidden="true"><IconBase><circle cx="12" cy="12" r="9" /><path d="m8 12 3 3 5-6" /></IconBase></span>
                   <strong>Included</strong>
                   <small>Assets counting towards work use.</small>
                   <span className={styles.exclusionChoiceCount}>{assets.filter((asset) => !asset.workUseExcluded).length} assets</span>
                 </button>
-                <button type="button" className={styles.exclusionChoiceCard} onClick={() => chooseExclusionGroup('excluded')}>
-                  <span className={styles.exclusionChoiceIcon} aria-hidden="true"><ExclusionIcon /></span>
+                <button type="button" className={`${styles.exclusionChoiceCard} ${tone.card}`} data-tone="red" onClick={() => chooseExclusionGroup('excluded')}>
+                  <span className={`${styles.exclusionChoiceIcon} ${tone.icon}`} aria-hidden="true"><ExclusionIcon /></span>
                   <strong>Excluded</strong>
                   <small>Assets outside work-use totals.</small>
                   <span className={styles.exclusionChoiceCount}>{assets.filter((asset) => asset.workUseExcluded).length} assets</span>

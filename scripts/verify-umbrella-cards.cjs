@@ -212,7 +212,7 @@ async function checkOwnerViews(page, click, assets, inlineWrites) {
 async function check(browser, url) {
   const page=await browser.newPage(); page.on('framenavigated',frame=>{if(frame===page.mainFrame())console.log('PAGE',frame.url())}); page.on('console',m=>{if(/refresh|reload|CLICK_TARGET/i.test(m.text()))console.log('BROWSER',m.text())}); const errors=[];page.on('pageerror',e=>errors.push(e.message));
   const make=(id,title,value,extra={})=>({id,userId:user.id,registerId:'canvas-register',title,kind:'tractor',value,selectedValueExVat:value,aim4priceValueExVat:value,replacementPriceExVat:500000,selectedMethod:'aim4price',specsJson:{},brandName:'New Holland',modelName:'TT4.90',equipmentFamilyKey:'tractor',equipmentFamilyLabel:'Tractors',yearModel:2022,hours:1276,condition:'good',note:'',serialNumber:'',marketplaceStatus:'draft',photos:[],documents:[],createdAtIso:'2026-09-13T00:00:00Z',updatedAtIso:'2026-09-13T00:00:00Z',...extra});
-  const assets=[make('member','2018 Massey Ferguson 4708',194438,{serialNumber:'SKB 19',isLicensed:true,licenseRegistrationNumber:'CAW 35092'}),make('member2','Farm trailer',15000,{specsJson:{assetFlagged:true}}),make('normal','2022 New Holland TT4.90 4WD Openstation',327133,{latestIssueNoteStatus:{id:'issue-1',note:'Rear light needs checking',photoUrls:['/report-light.jpg'],operatorName:'Test owner',createdAtIso:'2026-09-13T00:00:00Z'},latestMaintenanceStatus:{id:'maintenance-1',summary:'Changed engine oil',operatorName:'Test mechanic',createdAtIso:'2026-09-13T00:00:00Z',photoUrls:[]}}),make('live','Year Unknown Zimmatic 6-Tower + Overhang',459000,{selectedMethod:'manual',marketplaceStatus:'live',isPublishedToMarketplace:true})];
+  const assets=[make('member','2018 Massey Ferguson 4708',194438,{serialNumber:'SKB 19',isLicensed:true,licenseRegistrationNumber:'CAW 35092'}),make('member2','Farm trailer',15000,{specsJson:{assetFlagged:true}}),make('normal','2022 New Holland TT4.90 4WD Openstation',327133,{latestIssueNoteStatus:{id:'issue-1',note:'Rear light needs checking',photoUrls:['/report-light.png'],operatorName:'Test owner',createdAtIso:'2026-09-13T00:00:00Z'},latestMaintenanceStatus:{id:'maintenance-1',summary:'Changed engine oil',operatorName:'Test mechanic',createdAtIso:'2026-09-13T00:00:00Z',photoUrls:[]}}),make('live','Year Unknown Zimmatic 6-Tower + Overhang',459000,{selectedMethod:'manual',marketplaceStatus:'live',isPublishedToMarketplace:true})];
   const normal = assets.find(asset=>asset.id==='normal');
   normal.specsJson = {
     insuranceStatus:'yes', insuranceInsurerName:'Santam', insurancePolicyNumber:'POL-123',
@@ -229,6 +229,9 @@ async function check(browser, url) {
   await page.setRequestInterception(true);
   page.on('request',request=>{
     const target=new URL(request.url());
+    if (target.pathname === '/report-light.png') return request.respond({
+      status: 200, contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64'),
+    });
     if(request.isNavigationRequest() && request.frame()===page.mainFrame())console.log('NAV_REQUEST',request.url(),JSON.stringify(request.initiator()));
     if(target.pathname.startsWith('/api/')) {
       if (target.pathname === '/api/asset-register/normal/paperwork' && request.method() === 'GET') {
@@ -459,8 +462,8 @@ async function check(browser, url) {
     await page.waitForSelector('[aria-label="Close message"]');
     const report = '[role="dialog"]:has([aria-label="Close message"])';
     assert.match(await page.$eval(report, el => el.textContent), /Rear light needs checking/);
-    assert.ok(await page.$(report+' img[src="/report-light.jpg"]'), 'attached photo appears in the report');
-    assert.ok(await page.$eval(report+' button', buttons => buttons.some(button => button.textContent === 'Mark as resolved')), 'resolution available in the same dialog');
+    assert.ok(await page.$(report+' img[src="/report-light.png"]'), 'attached photo appears in the report');
+    assert.ok(await page.$$eval(report+' button', buttons => buttons.some(button => button.textContent === 'Mark as resolved')), 'resolution available in the same dialog');
     await click('[aria-label="Close message"]');
     assert.equal(await page.$eval(activity,e=>e.open),true,'reading an item preserves the open activity row');
     await page.focus(toggleActivity);

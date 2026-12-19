@@ -5038,7 +5038,7 @@ export default function FuelClient({
       ) : null}
 
       {modalMode === 'slip-batch' && (
-        <FuelBatch slips assets={includedFuelAssets}
+        <FuelBatch slips tanks={storages.filter(tank=>tank.status==='active')} assets={includedFuelAssets}
           onBack={() => setModalMode('fuel-slip')}
           onClose={() => closeFuelSlipFlow({ force: true })}
           onSaved={count => {

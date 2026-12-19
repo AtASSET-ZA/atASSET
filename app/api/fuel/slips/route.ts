@@ -30,7 +30,7 @@ export async function POST(request: Request) {
       if (workspace.team || accountTankScan(request)) return NextResponse.json({ ok: false, error: 'Use the owner Fuel Slips page.' }, { status: 403 });
       await recordFuelSlipBatch(workspace.ownerUserId, {
         auditActorUserId: workspace.actorUserId, auditActorName: workspace.actorName, auditActorEmail: workspace.actorEmail,
-      }, payload.rows as import('../../../../lib/fuel-sheet').FuelRow[], String(payload.batchId), payload.confirmDuplicates === true);
+      }, payload.rows as import('../../../../lib/fuel-sheet').FuelRow[], String(payload.batchId), payload.confirmDuplicates === true, () => teamWriteGuard(workspace,'addFuel'));
       return NextResponse.json({ ok: true });
     }
     if (workspace.team && ['id','slipId','fuelSlipId','captureRequestId','offlineEventId','uploadId','documentFileUrl'].some(key=>payload[key])) return NextResponse.json({ok:false,error:'Use a new manual fuel entry without an existing file or record reference.'},{status:403});

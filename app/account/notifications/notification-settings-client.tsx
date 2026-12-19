@@ -1,4 +1,5 @@
 'use client';
+import MaintenancePhone from '../../../components/MaintenancePhone';
 import { useCallback, useEffect, useState } from 'react';
 import { DEFAULT_PUSH_PREFERENCES, PUSH_CATEGORIES, type PushCategory, type AccountPushPreferences } from '../../../lib/push-policy';
 import NotificationIcon from './NotificationIcon';
@@ -46,6 +47,7 @@ export default function DesktopNotificationSettings({ onClose, onSaved, onBusyCh
               <span>Phone notifications<small id="phone-alert-scope">Applies to all devices signed in to this account.</small></span>
               <span className={styles.switchTrack} aria-hidden="true" />
             </button>
+            <MaintenancePhone />
             <h3 className={styles.alertHeading} id="alert-types">Alert types</h3>
             <div className={styles.alertGrid} role="group" aria-labelledby="alert-types">
               {categories.map(category => (

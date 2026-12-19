@@ -1956,9 +1956,13 @@ export async function syncDealerMaintenanceNotifications(dealerUserId: string): 
   const assets = await listDealerTrackedAssets(dealerUserId);
   const db = getDb();
   const currentKeys = new Set<string>();
+  const selected = await db.query(`SELECT record_id FROM maintenance_schedule_routes
+    WHERE routing->>'manager'='dealer' AND routing->>'dealerId'=$1 AND record_id=ANY($2::uuid[])`,
+    [dealerUserId,assets.flatMap(asset=>asset.maintenanceRecords.map(record=>record.id))]);
+  const assigned=new Set(selected.rows.map(row=>row.record_id));
   for (const asset of assets) {
     for (const record of asset.maintenanceRecords) {
-      if (!['due_soon', 'due', 'overdue'].includes(record.computedStatus)) continue;
+      if (!assigned.has(record.id) || !['due_soon', 'due', 'overdue'].includes(record.computedStatus)) continue;
       const status = record.computedStatus as 'due_soon' | 'due' | 'overdue';
       currentKeys.add(`${asset.accessId}:${record.id}:${status}`);
       await db.query(

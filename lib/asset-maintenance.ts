@@ -27,6 +27,7 @@ export type AssetMaintenanceUsageIntervalUnit = 'hours' | 'km' | 'percentage';
 export type AssetMaintenanceIntervalUnit = AssetMaintenanceDateIntervalUnit | AssetMaintenanceUsageIntervalUnit;
 
 export type AssetMaintenanceAssetOption = {
+  registerId?: string | null;
   id: string;
   title: string;
   kind: string;
@@ -111,6 +112,7 @@ export type AssetMaintenanceSummary = {
 };
 
 export type AssetMaintenanceListFilters = {
+  reminderViewer?: string;
   /** Internal report option; normal maintenance lists exclude cancelled records. */
   includeCancelled?: boolean;
   assetId?: string | null;
@@ -591,6 +593,7 @@ function mapAssetOption(asset: AssetRegisterItem): AssetMaintenanceAssetOption {
   const value = Math.round(Number(asset.selectedValueExVat || asset.value || 0));
   const condition = conditionLabel(asset.condition);
   const option: AssetMaintenanceAssetOption = {
+    registerId: asset.registerId,
     id: asset.id,
     title: asText(asset.title) || 'Saved asset',
     kind: asText(asset.kind) || 'asset',
@@ -859,6 +862,7 @@ async function ensureAssetMaintenanceTablesOnce(): Promise<void> {
       title,
       notes,
       (select routing from maintenance_schedule_routes limit 1),
+      (select record_id from maintenance_assignment_emails limit 1),
       assigned_field_manager_id,
       assigned_name,
       due_date,
@@ -929,6 +933,10 @@ async function ensureAssetMaintenanceTablesOnce(): Promise<void> {
     record_id uuid PRIMARY KEY REFERENCES public.asset_maintenance_records(id) ON DELETE CASCADE,
     owner_id text NOT NULL, asset_id uuid NOT NULL, routing jsonb NOT NULL,
     assigned_at timestamptz NOT NULL DEFAULT now(), member_id uuid
+  )`);
+  await db.query(`CREATE TABLE IF NOT EXISTS maintenance_assignment_emails (
+    record_id uuid PRIMARY KEY REFERENCES maintenance_schedule_routes(record_id) ON DELETE CASCADE,
+    created_at timestamptz NOT NULL DEFAULT now(), next_attempt timestamptz NOT NULL DEFAULT now()
   )`);
   await db.query(`alter table public.asset_maintenance_records add column if not exists assigned_name text`);
   await db.query(`alter table public.asset_maintenance_records add column if not exists completed_notes text`);
@@ -1037,9 +1045,18 @@ function buildMaintenanceFilterClause(filters: AssetMaintenanceListFilters, valu
     clauses.push(`lower(coalesce(m.status, 'upcoming')) = $${values.length}`);
   }
 
+  if (filters.reminderViewer) {
+    values.push(filters.reminderViewer);
+    clauses.push(`EXISTS(SELECT 1 FROM maintenance_schedule_routes sr WHERE sr.record_id=m.id AND (
+      (sr.routing->>'manager'='team' AND sr.member_id IS NULL AND sr.owner_id=$${values.length})
+      OR (sr.routing->>'manager'='dealer' AND sr.routing->>'dealerId'=$${values.length})))`);
+  }
   if (filters.assignedTo) {
     if (filters.assignedTo === 'unassigned') {
       clauses.push(`m.assigned_field_manager_id is null and nullif(trim(coalesce(m.assigned_name, '')), '') is null`);
+    } else if (filters.assignedTo.startsWith('team:')) {
+      values.push(filters.assignedTo.slice(5));
+      clauses.push(`EXISTS(SELECT 1 FROM maintenance_schedule_routes sr WHERE sr.record_id=m.id AND sr.member_id::text=$${values.length})`);
     } else if (filters.assignedTo !== 'all') {
       values.push(filters.assignedTo);
       clauses.push(`m.assigned_field_manager_id = $${values.length}::uuid`);
@@ -1373,10 +1390,27 @@ export async function listAssetMaintenanceData(
   ]);
 
   // Only owner responses include private reminder addresses. Shared reports use the public record.
+  if (options.ownerRouting) {
+    const {maintenanceMembers}=await import('./maintenance-members');
+    const {teamCanAccessAsset}=await import('./team-access-policy');
+    const members=await maintenanceMembers(userId);
+    for (const grant of members) {
+      const option={id:'team:'+grant.id,displayName:grant.displayName || grant.username || grant.email,
+        username:grant.username||'',isActive:true,assetIds:assets.filter(a=>teamCanAccessAsset(grant,a)).map(a=>a.id)};
+      fieldManagers.push(option);
+    }
+  }
   if (options.ownerRouting && persistedRecords.length) {
-    const result = await getDb().query('SELECT record_id AS id, routing AS schedule_routing FROM maintenance_schedule_routes WHERE owner_id=$1 AND record_id=ANY($2::uuid[])', [userId, persistedRecords.map(r => r.id)]);
-    const routes = new Map(result.rows.map(row => [row.id, row.schedule_routing]));
-    for (const record of persistedRecords) if (routes.has(record.id)) Object.assign(record, { routing: routes.get(record.id) });
+    const result = await getDb().query('SELECT record_id AS id, member_id, routing AS schedule_routing FROM maintenance_schedule_routes WHERE owner_id=$1 AND record_id=ANY($2::uuid[])', [userId, persistedRecords.map(r => r.id)]);
+    const routes = new Map(result.rows.map(row => [row.id, row]));
+    for (const record of persistedRecords) {
+      const row=routes.get(record.id);
+      if (!row) continue;
+      const routing=row.schedule_routing as ScheduleRouting;
+      Object.assign(record,{routing:routing.email==='owner' && (row.member_id || routing.manager!=='team')
+        ? {...routing,email:'off'} : routing});
+      if (row.member_id && !record.assignedFieldManagerId) record.assignedFieldManagerId='team:'+row.member_id;
+    }
   }
   const permittedAssetIds = new Set(assets.map((asset) => asset.id));
   const requestedHistoryAssetIds = options.completedScanHistoryAssetIds
@@ -1740,12 +1774,19 @@ function normalizeDraftForSave(userId: string, input: AssetMaintenanceDraftInput
   };
 }
 
-async function saveScheduleRouting(db: import('pg').PoolClient, record: AssetMaintenanceRecord, routing: ScheduleRouting) {
+async function saveScheduleRouting(db: import('pg').PoolClient, record: AssetMaintenanceRecord, routing: ScheduleRouting, memberId: string|null, created=false) {
+  if (!created) await db.query(`DELETE FROM maintenance_assignment_emails e USING maintenance_schedule_routes s
+    WHERE e.record_id=$1 AND s.record_id=e.record_id AND (s.routing<>$2::jsonb OR s.asset_id<>$3 OR s.member_id IS DISTINCT FROM $4)`,
+    [record.id,routing,record.assetId,memberId]);
   await db.query(`INSERT INTO maintenance_schedule_routes AS previous(record_id,owner_id,asset_id,routing,member_id)
     VALUES ($1,$2,$3,$4,$5)
     ON CONFLICT(record_id) DO UPDATE SET routing=excluded.routing, asset_id=excluded.asset_id,
     member_id=excluded.member_id, assigned_at=CASE WHEN previous.member_id IS DISTINCT FROM excluded.member_id
-    THEN now() ELSE previous.assigned_at END`, [record.id,record.userId,record.assetId,routing,record.assignedFieldManagerId]);
+      OR previous.routing->>'dealerId' IS DISTINCT FROM excluded.routing->>'dealerId'
+    THEN now() ELSE previous.assigned_at END`, [record.id,record.userId,record.assetId,routing,memberId]);
+  if (created && (routing.email==='custom'||routing.email==='dealer')) {
+    await db.query('INSERT INTO maintenance_assignment_emails(record_id) VALUES($1) ON CONFLICT DO NOTHING',[record.id]);
+  }
 }
 
 async function scheduleAssignment(db: import('pg').PoolClient, userId: string, assetId: string, input: AssetMaintenanceDraftInput, routing: ScheduleRouting) {
@@ -1758,6 +1799,12 @@ async function scheduleAssignment(db: import('pg').PoolClient, userId: string, a
       AND a.is_active AND (a.can_view_maintenance_reports OR a.can_create_maintenance_schedules) FOR SHARE OF a`, [userId,assetId,routing.dealerId]);
     if (!access.rows.length) throw new Error('Share maintenance access with this dealer or supplier first.');
     return { id: null, name: access.rows[0].name || 'Dealer or supplier' };
+  }
+  if (typeof input.assignedFieldManagerId==='string' && input.assignedFieldManagerId.startsWith('team:')) {
+    const {checkMaintenanceMember}=await import('./maintenance-members');
+    const asset=await verifyAssetBelongsToUser(userId,assetId);
+    const grant=await checkMaintenanceMember(userId,input.assignedFieldManagerId.slice(5),asset,db);
+    return {id:null,memberId:grant.id,name:grant.displayName||grant.username||grant.email};
   }
   if (!input.assignedFieldManagerId) return { id: null, name: 'Owner' };
   const manager = (await listAssetMaintenanceFieldManagers(userId)).find(m => m.id === input.assignedFieldManagerId && m.isActive);
@@ -1848,7 +1895,7 @@ export async function createAssetMaintenanceRecord(userId: string, input: AssetM
 
   const created = await getAssetMaintenanceRecordByIdWithClient(db, userId, result.rows[0]?.id ?? '');
   if (!created) throw new Error('MAINTENANCE_NOT_FOUND');
-  if (routing) await saveScheduleRouting(db, created, routing);
+  if (routing) await saveScheduleRouting(db, created, routing, 'memberId' in assigned ? String(assigned.memberId) : assigned.id,true);
   await guard.after?.(db, created);
   await db.query('COMMIT');
   return created;
@@ -1921,7 +1968,7 @@ export async function updateAssetMaintenanceRecord(userId: string, maintenanceId
 
   const updated = await getAssetMaintenanceRecordByIdWithClient(db, userId, maintenanceId, true);
   if (!updated) throw new Error('MAINTENANCE_NOT_FOUND');
-  if (routing) await saveScheduleRouting(db, updated, routing);
+  if (routing) await saveScheduleRouting(db, updated, routing, 'memberId' in assigned ? String(assigned.memberId) : assigned.id);
   else if (existing.assetId !== assetId) await db.query('DELETE FROM maintenance_schedule_routes WHERE record_id=$1',[maintenanceId]);
   await guard.after?.(db, updated);
   await db.query('COMMIT');

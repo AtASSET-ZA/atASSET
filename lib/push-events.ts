@@ -25,7 +25,8 @@ export async function listPushEvents(who: PushIdentity, access: NonNullable<Awai
       if (!activeAssets.has(record.assetId) || record.status !== 'upcoming' || record.alertNotedAtIso) continue;
       if (access.allowedAssets && !access.allowedAssets.has(record.assetId)) continue;
       const route=routes.get(record.id);
-      if (route && !access.admin && record.assignedFieldManagerId !== who.memberId) continue;
+      if (route && (route.member_id !== who.memberId || record.assignedFieldManagerId !== who.memberId)) continue;
+      if (!route && record.assignedFieldManagerId && record.assignedFieldManagerId!==who.memberId) continue;
       if (!['due_soon','due','overdue'].includes(record.computedStatus)) {
         if (route?.member_id === who.memberId && record.assignedFieldManagerId === who.memberId && !options.remindersOnly) {
           const when=new Date(route.assigned_at).toISOString();

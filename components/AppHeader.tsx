@@ -1,4 +1,5 @@
 'use client';
+import MaintenancePhone from './MaintenancePhone';
 import { useDesktopWorkspace, desktopPageAllowed, desktopUrl } from './DesktopWorkspace';
 import type { TeamPermissions } from '../lib/team-access-policy';
 import ShareModalCloseButton from './asset-register/ShareModalCloseButton';
@@ -2355,6 +2356,7 @@ export default function AppHeader({
 
   return (
     <>
+      {(session || desktopContext) && <MaintenancePhone prompt />}
       <header className={styles.header}>
         <div
           data-disposed-header={disposedRegister || undefined}

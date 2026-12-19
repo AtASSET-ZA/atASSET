@@ -130,7 +130,7 @@ export async function listDealerMaintenanceNotificationsForViewer(input: {
   staffId?: string | null;
 }): Promise<DealerMaintenanceViewerNotification[]> {
   const [maintenanceNotifications, assignedProblemNotifications, reportedProblemNotifications] = await Promise.all([
-    listDealerMaintenanceNotifications(input.dealerUserId),
+    input.staffId ? Promise.resolve([]) : listDealerMaintenanceNotifications(input.dealerUserId),
     listAssignedProblemNotifications({
       dealerUserId: input.dealerUserId,
       staffId: input.staffId,

@@ -68,6 +68,7 @@ type AssetOption = {
 };
 
 type FieldManagerOption = {
+  assetIds?: string[];
   id: string;
   displayName: string;
   username: string;
@@ -505,7 +506,7 @@ function draftFromRecord(record: MaintenanceRecord): MaintenanceDraft {
     triggerType: record.triggerType,
     title: record.title || '',
     notes: record.notes || '',
-    routing: record.routing,
+    routing: record.routing ?? {manager:'team',dealerId:'',email:'off',address:''},
     assignedFieldManagerId: record.assignedFieldManagerId || 'unassigned',
     assignedName: record.assignedName || '',
     dueDate: isoToInputDate(record.dueDate),
@@ -1762,11 +1763,11 @@ export default function MaintenanceClient({
               <div className={styles.scheduleQuestion}>
                 {scheduleStep === 3 && !desktop.workspace ? (
                   <ScheduleManager onPending={setChoosingManager} assetId={draft.assetId} title={selectedDraftAsset?.title || selectedDraftRecord?.assetTitle || 'Selected asset'}
-                    routing={draft.routing} assignedName={draft.assignedName} update={updateDraft}>
+                    assignedToMember={draft.assignedFieldManagerId!=='unassigned'} routing={draft.routing} assignedName={draft.assignedName} update={updateDraft}>
                     <MaintenanceDropdown person label="Assign to" value={draft.assignedFieldManagerId}
-                      options={[{value:'unassigned',label:'Myself'}, ...fieldManagers.filter(m=>m.isActive).map(m=>({value:m.id,label:m.displayName}))]}
+                      options={[{value:'unassigned',label:'Myself'}, ...fieldManagers.filter(m=>m.isActive && (m.assetIds?.includes(draft.assetId) || m.id===draft.assignedFieldManagerId)).map(m=>({value:m.id,label:m.displayName}))]}
                       onChange={assignedFieldManagerId=>updateDraft({assignedFieldManagerId, assignedName:'',
-                        routing:draft.routing ?? {manager:'team',dealerId:'',email:'owner',address:''}})} />
+                        routing:{manager:'team',dealerId:'',email:assignedFieldManagerId==='unassigned'?'owner':'off',address:''}})} />
                   </ScheduleManager>
                 ) : <ScheduleFields step={scheduleStep} draft={draft} update={updateDraft} assignees={formAssigneeOptions}
                   current={selectedDraftAsset?.usageReading ?? selectedDraftRecord?.currentUsage ?? null} />}

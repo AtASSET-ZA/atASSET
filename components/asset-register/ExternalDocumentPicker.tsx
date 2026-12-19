@@ -3,6 +3,13 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { fetchExternalShareFile, type ExternalShareFileSource } from '../../lib/external-file-share';
 import { getAccountDocumentType, ACCOUNT_DOCUMENT_CATEGORY_LABELS, type AccountDocumentCategory } from '../../lib/account-document-taxonomy';
+import { createPortal } from '../WebsitePortal';
+import ShareModalCloseButton from './ShareModalCloseButton';
+import SavedAssetPicker, { SavedAssetSelectionRow } from '../SavedAssetPicker';
+import AssetPickerDetail from '../AssetPickerDetail';
+import AssetSerialNumber from '../AssetSerialNumber';
+import { assetDisplayFacts, assetDetailLine } from '../../lib/asset-display-details';
+import type { ExternalAssetShareItem } from '../../lib/asset-external-share';
 import { FilePreviewDialog } from '../documents/PendingDocumentPreviewButton';
 import CategoryIcon from '../../app/my-invoices/RecurringFieldIcon';
 import cards from '../../app/my-invoices/cost-categories.module.css';
@@ -20,7 +27,7 @@ export type ShareDocument = ExternalShareFileSource & {
 export type DocumentLoader = (signal: AbortSignal) => Promise<ShareDocument[]>;
 
 type Step = 'source' | 'assets' | 'types' | 'files';
-const headings = {source:'Filter documents', assets:'Choose an asset', types:'Choose a document type', files:'Select documents'};
+const headings = {source:'Filter documents', assets:'Choose assets', types:'Choose a document type', files:'Select documents'};
 const groups: Record<string,string> = {licence:'Licensing', insurance:'Insurance', finance:'Finance', ownership:'Ownership'};
 const icons: Record<string,string> = {licence:'licence',insurance:'insurance',finance:'finance',ownership:'rental',
   'tax-accounting':'amount',contract:'lease',warranty:'extended_warranty',business:'storage','service-record':'service_plan'};
@@ -45,7 +52,7 @@ function uploaded(value: string) {
 export default function ExternalDocumentPicker({load, selected, onApply, onClose, register, assets, title}: {
   register: boolean;
   title: string;
-  assets: {assetId?:string; title:string; serialNumber:string}[];
+  assets: ExternalAssetShareItem[];
   load: DocumentLoader;
   selected: ExternalShareFileSource[];
   onApply: (files: ExternalShareFileSource[]) => void;
@@ -53,7 +60,7 @@ export default function ExternalDocumentPicker({load, selected, onApply, onClose
 }) {
   const [step, setStep] = useState<Step>(register ? 'source' : 'types');
   const [general, setGeneral] = useState(false);
-  const [assetId, setAssetId] = useState('');
+  const [assetIds, setAssetIds] = useState<string[]>([]);
   const [typeLabel, setTypeLabel] = useState('');
   const [preview, setPreview] = useState<File>();
   const [opening, setOpening] = useState('');
@@ -99,10 +106,16 @@ export default function ExternalDocumentPicker({load, selected, onApply, onClose
   const counts = new Map<string,number>();
   const related = choices.filter(file => file.assetIds.length > 0);
   for (const file of related) for (const id of file.assetIds) counts.set(id,(counts.get(id) || 0)+1);
-  const assetOptions = assets.filter(asset => asset.assetId && counts.has(asset.assetId) &&
-    [asset.title,asset.serialNumber].join(' ').toLowerCase().includes(term));
+  const eligible = assets.flatMap(asset => asset.assetId && counts.has(asset.assetId)
+    ? [{...asset, assetId:asset.assetId, detail:assetDetailLine(assetDisplayFacts(asset))}] : []);
+  const visible = eligible.filter(asset =>
+    [asset.title, asset.serialNumber, asset.registrationNumber, asset.assetType, asset.detail].join(' ').toLowerCase().includes(term));
+  const selectedAssets = eligible.filter(asset => assetIds.includes(asset.assetId));
+  const shownIds = new Set(visible.map(asset => asset.assetId));
+  const allShown = visible.length > 0 && visible.every(asset => assetIds.includes(asset.assetId));
+  // One entry per file, even when several selected assets share it.
   const scoped = general ? choices.filter(file => !file.assetIds.length)
-    : assetId ? related.filter(file => file.assetIds.includes(assetId)) : related;
+    : register ? related.filter(file => file.assetIds.some(id => assetIds.includes(id))) : related;
   const topics = new Map<string,{icon:string;count:number}>();
   const matches = scoped.filter(file => {
     const {label,icon} = topic(file);
@@ -130,10 +143,43 @@ export default function ExternalDocumentPicker({load, selected, onApply, onClose
     catch { setPreviewError('Could not preview ' + file.fileName + '. Please try again.'); }
     finally { setOpening(''); }
   }
-  const subtitle = step === 'source' || step === 'assets' ? title : general ? 'General documents'
-    : assets.find(asset => asset.assetId === assetId)?.title ?? title;
   const fileCount = (n:number) => n + (n === 1 ? ' file' : ' files');
-  const placeholder = step === 'assets' ? 'Search assets or serial numbers' : step === 'types' ? 'Search types or files' : 'Search files';
+  if (step === 'assets') {
+    return createPortal(<dialog className={ui.assetChooser} aria-labelledby={titleId}
+      ref={node => { if (node && !node.open) node.showModal(); }}
+      onKeyDown={event => event.stopPropagation()}
+      onClick={event => { event.stopPropagation(); if (event.target === event.currentTarget) back(); }}
+      onCancel={event => { event.preventDefault(); back(); }}>
+      <SavedAssetPicker titleId={titleId} title={headings.assets} className={ui.assetChoicePanel}
+        description={title} searchLabel="Search assets" search={query} onSearch={setQuery}
+        closeControl={<ShareModalCloseButton aria-label="Close asset chooser" onClick={onClose} />}
+        onCancel={back} cancelLabel="Back"
+        toolbarActions={<button type="button" disabled={!visible.length} aria-pressed={allShown}
+          onClick={() => setAssetIds(current => allShown
+            ? current.filter(id => !shownIds.has(id))
+            : [...new Set([...current, ...shownIds])])}>
+          {allShown ? 'Unselect shown' : 'Select all shown'} ({visible.length})
+        </button>}
+        selectionActions={<span role="status">{selectedAssets.length} selected</span>}
+        confirmAction={<button type="button" data-asset-choice-action="primary"
+          disabled={!selectedAssets.length} onClick={() => go('types')}>Continue</button>}>
+        {visible.map(asset => <SavedAssetSelectionRow key={asset.assetId} included={false}
+          selected={assetIds.includes(asset.assetId)}
+          onToggle={() => setAssetIds(current => current.includes(asset.assetId)
+            ? current.filter(id => id !== asset.assetId) : [...current, asset.assetId])}>
+          <strong>{asset.title}</strong>
+          {asset.detail && <small data-asset-choice-meta="true">{asset.detail}</small>}
+          <AssetPickerDetail>{[asset.assetType, fileCount(counts.get(asset.assetId) || 0)].filter(Boolean).join(' · ')}</AssetPickerDetail>
+          <AssetSerialNumber value={asset.serialNumber}/>
+        </SavedAssetSelectionRow>)}
+        {!visible.length && <p role="status">{term ? 'No matching assets.' : 'No documents linked to these assets.'}</p>}
+      </SavedAssetPicker>
+    </dialog>, document.body);
+  }
+
+  const subtitle = step === 'source' || !register ? title : general ? 'General documents'
+    : selectedAssets.length === 1 ? selectedAssets[0].title : selectedAssets.length + ' assets';
+  const placeholder = step === 'types' ? 'Search types or files' : 'Search files';
 
   return <ShareDisclosureDialog title={headings[step]} titleId={titleId} className={ui.documentDialog}
     subheader={<p className={ui.documentSubject}>{subtitle}</p>} closeLabel="Close document selection" onClose={onClose}>
@@ -142,28 +188,17 @@ export default function ExternalDocumentPicker({load, selected, onApply, onClose
     {status === 'ready' && <>
       <div className={ui.documentBody} key={step}>
         {step === 'source' ? <div className={ui.documentSources}>
-          <button type="button" className={cards.card} data-category="other" onClick={() => {setGeneral(false);setAssetId('');go('assets');}}>
+          <button type="button" className={cards.card} data-category="other" onClick={() => {setGeneral(false);go('assets');}}>
             <span className={cards.icon}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M9 15l6-6M10 7l2-2a5 5 0 0 1 7 7l-2 2M14 17l-2 2a5 5 0 0 1-7-7l2-2"/></svg></span>
             <span className={cards.copy}><strong>Related to an asset</strong><small>{fileCount(related.length)}</small></span>
           </button>
-          <button type="button" className={cards.card} data-category="description" onClick={() => {setGeneral(true);setAssetId('');go('types');}}>
+          <button type="button" className={cards.card} data-category="description" onClick={() => {setGeneral(true);go('types');}}>
             <span className={cards.icon}><CategoryIcon kind="description"/></span>
             <span className={cards.copy}><strong>General document</strong><small>{fileCount(choices.length-related.length)}</small></span>
           </button>
         </div> : <>
           <input ref={search} className={styles.search} type="search" aria-label={placeholder} placeholder={placeholder}
             value={query} onChange={event => setQuery(event.target.value)}/>
-          {step === 'assets' && <>
-            <div className={styles.actions}><button type="button" disabled={!related.length} onClick={() => {setAssetId('');go('types');}}>All included assets</button></div>
-            <div className={ui.documentGrid}>
-              {assetOptions.map(asset => <button className={cards.card} key={asset.assetId} type="button" data-category="other"
-                onClick={() => {setAssetId(asset.assetId!);go('types');}}>
-                <span className={cards.icon}><CategoryIcon kind="other"/></span>
-                <span className={cards.copy}><strong>{asset.title}</strong><small>{[asset.serialNumber,fileCount(counts.get(asset.assetId!) || 0)].filter(Boolean).join(' · ')}</small></span>
-              </button>)}
-            </div>
-            {!assetOptions.length && <p role="status">{term ? 'No matching assets.' : 'No documents linked to these assets.'}</p>}
-          </>}
           {step === 'types' && <>
             <div className={ui.documentGrid}>
               {[...topics].map(([name,{icon,count}]) => <button key={name} type="button" className={cards.card} data-category={icon}

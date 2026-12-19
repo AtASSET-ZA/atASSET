@@ -60,7 +60,7 @@ export default function OwnerProblemDialog({ problem, busy, onClose, onResolve }
   }
 
   return <LeadActionDialog title="Reported problem" assetTitle={problem.title} assetSubtitle={metadata}
-    className={styles.dialog} closeLabel="Close reported problem" busy={busy} onClose={onClose}
+    className={styles.dialog} closeLabel="Close message" busy={busy} onClose={onClose}
     footer={<>
       {error && <span className={styles.error} role="alert">{error}</span>}
       <button type="button" className={actions.cancelAction} disabled={busy} onClick={onClose}>Cancel</button>

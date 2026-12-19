@@ -40,7 +40,7 @@ import SavedAssetPicker, { SavedAssetSelectionRow } from '../../components/Saved
 import AssetTrackingUsage from '../../components/asset-register/AssetTrackingUsage';
 import AssetPickerDetail from '../../components/AssetPickerDetail';
 
-import { automaticValuationPending, automaticValuationLabel, AUTOMATIC_VALUATION_NOTICE } from '../../lib/automatic-valuation-status';
+import { staleValuationNeedsAction, automaticValuationPending, automaticValuationLabel, AUTOMATIC_VALUATION_NOTICE } from '../../lib/automatic-valuation-status';
 import AssetDetailIcon from '../../components/asset-register/AssetDetailIcon';
 import AssetPhotoPanel from '../../components/asset-register/AssetPhotoPanel';
 import AssetMarketDetail from '../../components/asset-register/AssetMarketDetail';
@@ -3934,7 +3934,7 @@ function timestampFromSpecs(specs: Record<string, unknown>, keys: string[]): num
 }
 
 function assetNeedsEstimateAttention(asset: RegisterAsset): boolean {
-  return doesEstimateNeedUpdate(asset) && isValuationUpdateAvailable(asset);
+  return doesEstimateNeedUpdate(asset) && isValuationUpdateAvailable(asset) && staleValuationNeedsAction(asset.specsJson);
 }
 
 function noticeStack<T>(items: T[] | undefined, latest: T | null | undefined): T[] {
@@ -3967,6 +3967,12 @@ function openPartnerNoteAlertCount(asset: RegisterAsset): number {
   return outstandingPartnerNotes(asset).length;
 }
 
+function actionableDealerCorrection(asset: RegisterAsset) {
+  const correction = asset.dealerAssetCorrection;
+  if (correction?.status === 'accepted' && correction.revaluationStatus === 'pending' && !correction.revaluationRetryable) return null;
+  return correction ?? null;
+}
+
 function assetUnnotedAlertCount(asset: RegisterAsset): number {
   let count = 0;
 
@@ -3975,7 +3981,7 @@ function assetUnnotedAlertCount(asset: RegisterAsset): number {
   if (asset.licenseRenewalAlert) count += 1;
   count += noticeStack(asset.maintenanceStatuses, asset.latestMaintenanceStatus).length;
   count += noticeStack(asset.issueNoteStatuses, asset.latestIssueNoteStatus).length;
-  if (asset.dealerAssetCorrection) count += 1;
+  if (actionableDealerCorrection(asset)) count += 1;
   count += openPartnerNoteAlertCount(asset);
 
   return count;
@@ -3990,7 +3996,8 @@ function umbrellaAttentionSummary(assetList: RegisterAsset[]) {
       ...outstandingPartnerNotes(asset).filter((note) => !note.notedAtIso),
     ];
     const reminders = noticeStack(asset.maintenanceAlerts, asset.maintenanceAlert);
-    const actions = Number(assetNeedsEstimateAttention(asset)) + Number(Boolean(asset.dealerAssetCorrection));
+    const correction = actionableDealerCorrection(asset);
+    const actions = Number(assetNeedsEstimateAttention(asset)) + Number(Boolean(correction));
     const count = issues.length + updates.length + reminders.length + Number(Boolean(asset.licenseRenewalAlert)) + actions;
     summary.issues += issues.length;
     summary.updates += updates.length;
@@ -3999,8 +4006,8 @@ function umbrellaAttentionSummary(assetList: RegisterAsset[]) {
     summary.total += count;
     if (count) {
       summary.latest = Math.max(summary.latest, timestampFromIso(asset.updatedAtIso),
-        timestampFromIso(asset.dealerAssetCorrection?.updatedAtIso),
-        timestampFromIso(asset.dealerAssetCorrection?.createdAtIso),
+        timestampFromIso(correction?.updatedAtIso),
+        timestampFromIso(correction?.createdAtIso),
         ...[...issues, ...updates, ...reminders].map((notice) => timestampFromIso(notice.createdAtIso)));
     }
   }
@@ -4021,7 +4028,7 @@ function formatAlertBadgeCount(count: number): string {
 }
 
 function assetAttentionRank(asset: RegisterAsset): number {
-  if (asset.dealerAssetCorrection) return 8;
+  if (actionableDealerCorrection(asset)) return 8;
   if (asset.latestIssueNoteStatus) return 7;
   if (asset.maintenanceAlert) return 6;
   if (asset.licenseRenewalAlert) return 5;
@@ -4039,7 +4046,7 @@ function assetAttentionTimestamp(asset: RegisterAsset): number {
   const licenseRenewalAlert = asset.licenseRenewalAlert ?? null;
   const latestMaintenanceStatus = asset.latestMaintenanceStatus ?? null;
   const latestIssueNoteStatus = asset.latestIssueNoteStatus ?? null;
-  const dealerAssetCorrection = asset.dealerAssetCorrection ?? null;
+  const dealerAssetCorrection = actionableDealerCorrection(asset);
 
   if (dealerAssetCorrection) {
     return (
@@ -16213,7 +16220,8 @@ export default function AssetRegisterClient({
                     const isVaultDocumentsLoading = Boolean(vaultDocumentsLoadingByAssetId[asset.id]);
                     const vaultDocumentsError = vaultDocumentsErrorByAssetId[asset.id] ?? '';
                     const insuredValueExVat = readAssetInsuredValueExVat(asset);
-                    const estimateNeedsUpdate = doesEstimateNeedUpdate(asset) && isValuationUpdateAvailable(asset);
+                    const showPreviousValue = doesEstimateNeedUpdate(asset) && isValuationUpdateAvailable(asset);
+                    const estimateNeedsUpdate = !disposedMode && assetNeedsEstimateAttention(asset);
                     const partnerNotes = outstandingPartnerNotes(asset);
                     const maintenanceUpdates = noticeStack(asset.maintenanceStatuses, asset.latestMaintenanceStatus);
                     const issues = noticeStack(asset.issueNoteStatuses, asset.latestIssueNoteStatus);
@@ -16225,7 +16233,7 @@ export default function AssetRegisterClient({
                     const latestIssueNoteStatus = issues[0];
                     const maintenanceAlert = maintenanceReminders[0];
                     const licenseRenewalAlert = asset.licenseRenewalAlert ?? null;
-                    const dealerAssetCorrection = asset.dealerAssetCorrection ?? null;
+                    const dealerAssetCorrection = actionableDealerCorrection(asset);
                     const dealerCorrectionRevaluationAlert =
                       dealerAssetCorrection?.status === 'accepted'
                       && (
@@ -16254,8 +16262,8 @@ export default function AssetRegisterClient({
                     const viewRow = viewPage.items?.[asset.id];
                     const showVatArrow = asset.disposal ? disposalShowsAmount(asset.disposal) : !specialist && !disposedMode && !importPending(asset);
                     const valueCaption = specialist ? viewRow?.caption ?? ownerViews[registerView] :
-                      [hasOwnerViews && showVatArrow && !estimateNeedsUpdate && 'Current value', showVatArrow && assetValueVatLabel,
-                        !disposedMode && estimateNeedsUpdate && 'Previous value'].filter(Boolean).join(' · ');
+                      [hasOwnerViews && showVatArrow && !showPreviousValue && 'Current value', showVatArrow && assetValueVatLabel,
+                        !disposedMode && showPreviousValue && 'Previous value'].filter(Boolean).join(' · ');
                     const maintenanceDoneLabel =
                       latestMaintenanceStatus?.kind === 'checked'
                         ? 'Maintenance checked'
@@ -16307,7 +16315,7 @@ export default function AssetRegisterClient({
                     );
                     const headerActions = (
                       <div className={styles.assetHeaderActions}>
-                        {!disposedMode && estimateNeedsUpdate && canUseOwnerOnlyAssetActions ? (
+                        {estimateNeedsUpdate && canUseOwnerOnlyAssetActions ? (
                           <button
                             type="button"
                             className={`${styles.expandButton} ${styles.updateEstimateInlineButton}`}

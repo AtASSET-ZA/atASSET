@@ -12,7 +12,7 @@ import { assetLicenceStatus, licenceApplies, licenceShowsRegistration, licenceCa
 
 import { registerAssetDetailLine, registerAssetFacts, savedPropertySize, savedDetail } from '../../../../lib/asset-display-details';
 import { managerAssetSectionAllowed } from '../../../../lib/manager-mobile-policy';
-import { automaticValuationPending, automaticValuationLabel, AUTOMATIC_VALUATION_NOTICE } from '../../../../lib/automatic-valuation-status';
+import { staleValuationNeedsAction, automaticValuationPending, automaticValuationLabel, AUTOMATIC_VALUATION_NOTICE } from '../../../../lib/automatic-valuation-status';
 import AppMaintenanceActions from '../../../../components/AppMaintenanceActions';
 import PhotoViewerActions from '../../../../components/PhotoViewerActions';
 import DateInput from '../../../../components/DateInput';
@@ -928,18 +928,23 @@ export default function OwnerAssetDetailClient({ assetId, view = 'summary', sect
   });
   const usageMetric = resolvedUsage.metric;
   const usageText = resolvedUsage.metric === 'not_applicable' ? 'Not applicable' : `${formatResolvedAssetUsage(resolvedUsage, 'Not saved')}${resolvedUsage.metric === 'percentage' && resolvedUsage.value !== null ? ' worked' : ''}`;
-  const estimateNeedsUpdate = estimateNeedsAutomaticUpdate(draft);
-  const renderEstimateUpdateAction = () => estimateNeedsUpdate && canRefreshAssetEstimate(draft) ? (
+  const needsDetails = draft.specsJson.automaticValuationStatus === 'needs_details';
+  const estimateNeedsUpdate = estimateNeedsAutomaticUpdate(draft) && staleValuationNeedsAction(draft.specsJson)
+    && (needsDetails || canRefreshAssetEstimate(draft));
+  const renderEstimateUpdateAction = () => estimateNeedsUpdate ? (
     <div>
     <p role="status" title={AUTOMATIC_VALUATION_NOTICE}>{automaticValuationLabel(draft.specsJson)} · Previous value shown</p>
-    <button
+    {needsDetails ? (
+        <AccessLink allowed={can('editDetails')} href={`/owner-app/assets/${encodeURIComponent(assetId)}/manage/details`}
+          className={`${styles.detailValueUpdateButton} ${styles.detailValueUpdateButtonAttention}`}>Review details</AccessLink>
+      ) : <button
       type="button"
       className={`${styles.detailValueUpdateButton} ${styles.detailValueUpdateButtonAttention}`}
       onClick={() => void updateEstimateNow()}
       disabled={Boolean(actionBusy)}
     >
       {actionBusy === 'update-estimate' ? 'Updating…' : draft.specsJson.automaticValuationStatus === 'failed' ? 'Retry update' : 'Update now'}
-    </button>
+    </button>}
     </div>
   ) : null;
   const extraInput = (key: string, label: string, options: { type?: string; inputMode?: 'text' | 'decimal' | 'numeric'; fallbackKeys?: string[]; currency?: boolean } = {}) => {

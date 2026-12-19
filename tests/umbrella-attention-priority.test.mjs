@@ -14,6 +14,12 @@ test('summary includes every outstanding category and uses complete notice stack
     maintenanceAlerts:[{id:'r1'},{id:'r2'}], licenseRenewalAlert:{},
   }]), {issues:2, updates:2, actions:2, reminders:3, total:9, latest:Date.parse('2026-09-15')});
 });
+test('an accepted dealer update needs attention only when a retry is available', () => {
+  const correction = {status:'accepted', revaluationStatus:'pending', revaluationRetryable:false};
+  assert.equal(summarize([{...base, dealerAssetCorrection:correction}]).total, 0);
+  assert.equal(summarize([{...base, dealerAssetCorrection:{...correction, revaluationRetryable:true}}]).actions, 1);
+});
+
 test('noted records and explicitly empty stacks do not create stale pills', () => {
   assert.equal(summarize([{...base, issueNoteStatuses:[], latestIssueNoteStatus:{id:'old'},
     maintenanceStatuses:[{id:'done',notedAtIso:'2026-09-02'}],

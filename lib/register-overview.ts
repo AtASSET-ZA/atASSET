@@ -1,3 +1,4 @@
+import {staleValuationNeedsAction} from './automatic-valuation-status';
 import {licenceLabels, reportedLicenceStatus} from './licence-share-readiness';
 
 type OverviewAsset = Parameters<typeof reportedLicenceStatus>[0] & {
@@ -107,7 +108,7 @@ export function registerOverview<T extends OverviewAsset & {lastKnownLat?: unkno
     add(hasRegisterValuation(asset) ? valued : manual);
     const specs = asset.specsJson ?? {};
     if (asset.selectedMethod !== 'manual' && (asset.valuationRunId != null || specs.automaticValuationStatus)
-        && /^(1|true|yes)$/i.test(String(specs.valuationNeedsUpdate ?? specs.valuation_needs_update).trim())) add(stale);
+        && staleValuationNeedsAction(specs) && /^(1|true|yes)$/i.test(String(specs.valuationNeedsUpdate ?? specs.valuation_needs_update).trim())) add(stale);
     const price = read.replacement(asset);
     if (price != null && Number.isFinite(price)) {
       add(replacement, counted ? price : null);

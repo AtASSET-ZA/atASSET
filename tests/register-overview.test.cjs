@@ -22,6 +22,15 @@ function overview(assets) {
   }, '2026-12-17');
 }
 
+test('only actionable stale valuations appear in the register review list', () => {
+  const assets = ['pending', 'retrying', 'current', 'failed', 'needs_details'].map(status => ({
+    ...tractor, id:status, specsJson:{valuationNeedsUpdate:true, automaticValuationStatus:status},
+  }));
+  const {sections} = overview([...assets, tractor, {...tractor, id:'manual', selectedMethod:'manual'}]);
+  assert.deepEqual(sections.valuation.rows.find(row => row.label === 'Valuation needs updating').assets.map(asset => asset.id),
+    ['failed', 'needs_details', 'first']);
+});
+
 test('missing insured amounts never become market values, and insured counts remain accurate', () => {
   const {insured, sections} = overview([tractor,attachment,{...attachment,id:'other',insured:false,cover:300000}]);
   assert.equal(insured.assets.length,2);

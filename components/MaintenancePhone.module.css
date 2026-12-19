@@ -1,5 +1,5 @@
 .prompt,.settings {color:var(--app-text,#173b32);background:var(--app-surface,#fff);font:600 1rem/1.45 var(--font-heading,system-ui);padding:1.2rem;border:1px solid var(--app-line,#c8ddd3);border-radius:1.2rem}
-.prompt {margin:auto;width:min(25rem,calc(100% - 2rem));max-height:90dvh}
+.prompt {margin:auto;width:min(25rem,calc(100% - 2rem));max-height:calc(var(--website-visible-height,100dvh) - 2rem)}
 .prompt::backdrop {background:rgba(8,30,24,.54);backdrop-filter:blur(5px)}
 .prompt h2 {margin:0;font-size:1.35rem;letter-spacing:-.025em}
 .actions {display:flex;flex-wrap:wrap;gap:.55rem;margin-top:.85rem}

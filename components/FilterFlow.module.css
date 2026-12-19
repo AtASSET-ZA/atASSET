@@ -129,6 +129,24 @@
   filter: blur(3px);
 }
 
+/* Shade the register dialog while leaving the open field and portalled list clear. */
+.overviewDialog[data-dim-on-open]:has(.selectTrigger[aria-expanded="true"]) {
+  position: relative;
+  isolation: isolate;
+}
+.overviewDialog[data-dim-on-open]:has(.selectTrigger[aria-expanded="true"])::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: rgb(0 0 0 / 20%);
+  pointer-events: none;
+}
+.overviewDialog[data-dim-on-open] .question:has(.selectTrigger[aria-expanded="true"]) {
+  position: relative;
+  z-index: 2;
+}
+
 /* Owner register only. Shared workspaces keep their original filter flow. */
 .dialog[data-register-filters] .header > div,
 .dialog[data-register-filters] .footer .question {

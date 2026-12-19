@@ -1569,7 +1569,7 @@ function registerTypeGroup(assets: RegisterAsset[], property: boolean): FilterGr
 }
 
 const ASSET_SORT_OPTIONS: FilterChoice<AssetFilterKey>[] = [
-  { value: 'all', label: 'Default order' },
+  { value: 'all', label: 'Register order' },
   ...ASSET_FILTER_OPTIONS.filter((option) => ['highest-value', 'lowest-value', 'highest-replacement-price', 'lowest-replacement-price'].includes(option.value)),
 ];
 

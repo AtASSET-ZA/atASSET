@@ -11,7 +11,8 @@ import AssetSerialNumber from './AssetSerialNumber';
 type FilterAssetPicker = { title: string; assets: Array<{ id: string; title: string; meta?: string; serialNumber?: string; selectedMethod?: string; categoryLabel?: string }> };
 
 /** Shared filter dialog: keep choices in the caller so Back never loses an answer. */
-export default function FilterFlow({ activeCount, footerStart, title, children, onClose, onExit, nextClassName, onClear, onApply, dialogRef, showCancelAndClear = false, overview = false, applyLabel = 'Apply filters' }: {
+export default function FilterFlow({ dimOnOpen = false, activeCount, footerStart, title, children, onClose, onExit, nextClassName, onClear, onApply, dialogRef, showCancelAndClear = false, overview = false, applyLabel = 'Apply filters' }: {
+  dimOnOpen?: boolean;
   activeCount?: number;
   footerStart?: ReactNode;
   title: string;
@@ -50,7 +51,7 @@ export default function FilterFlow({ activeCount, footerStart, title, children, 
     <div className={styles.overlay} data-website-overlay onMouseDown={(event) => {
       if (event.target === event.currentTarget) onClose();
     }}>
-      <div className={assetPicker ? `${styles.dialog} ${picker.modal}` : `${styles.dialog} ${overview ? styles.overviewDialog : ''}`} data-register-filters={activeCount !== undefined || undefined} data-asset-choice-modal={assetPicker ? "true" : undefined} ref={(node) => {
+      <div className={assetPicker ? `${styles.dialog} ${picker.modal}` : `${styles.dialog} ${overview ? styles.overviewDialog : ''}`} data-dim-on-open={dimOnOpen || undefined} data-register-filters={activeCount !== undefined || undefined} data-asset-choice-modal={assetPicker ? "true" : undefined} ref={(node) => {
         rootRef.current = node;
         if (typeof dialogRef === 'function') dialogRef(node);
         else if (dialogRef) (dialogRef as { current: HTMLDivElement | null }).current = node;

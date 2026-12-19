@@ -1,4 +1,5 @@
 'use client';
+import ShareModalCloseButton from "./asset-register/ShareModalCloseButton";
 import {useEffect,useState} from 'react';
 import {createPortal} from 'react-dom';
 import styles from './MaintenancePhone.module.css';
@@ -86,7 +87,9 @@ export default function MaintenancePhone({prompt=false}:{prompt?:boolean}){
     {!allowed && <p>Enable maintenance alerts for the account first.</p>}{actions}</div>;
   return createPortal(<dialog ref={node=>{if(node&&!node.open)node.showModal();}} aria-labelledby="maintenance-alert-title"
     className={styles.prompt} onCancel={dismiss}>
-    <h2 id="maintenance-alert-title">Enable maintenance alerts?</h2>
+    <div className={styles.heading}><h2 id="maintenance-alert-title">Enable maintenance alerts?</h2>
+      <ShareModalCloseButton aria-label="Close maintenance alerts" disabled={busy} onClick={dismiss} />
+    </div>
     <p>Get a notification on this phone when someone assigns work to you or your service is due.</p>
     {actions}
   </dialog>,document.body);

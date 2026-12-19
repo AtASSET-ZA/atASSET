@@ -6,3 +6,4 @@
 .actions button {flex:1 0 auto;padding:.8rem;border-radius:.8rem;font:inherit;font-size:.9rem;color:inherit;background:transparent;border:1px solid var(--app-line,#bed3ca);cursor:pointer}
 .actions button:last-child {color:white;background:#14553f;border-color:#14553f}
 .actions button:disabled {opacity:.65;cursor:default}
+.heading {display:flex;align-items:center;justify-content:space-between;gap:.65rem}

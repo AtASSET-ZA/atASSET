@@ -2,6 +2,7 @@
 import { createPortal } from 'react-dom';
 import dynamic from 'next/dynamic';
 import ScanFiles from './ScanFiles';
+import ScanProblem from './ScanProblem';
 import ScanReading from './ScanReading';
 import AssetScanMenu, { type AssetAction } from './AssetScanMenu';
 import QrAccessChoices from '../../../components/QrAccessChoices';
@@ -3410,29 +3411,38 @@ export default function ScanClient({
     </div>, document.body);
   }
 
-  if (publicScan && asset && activeEditor === 'photos') {
+  if (publicScan && asset && (activeEditor === 'photos' || activeEditor === 'notes')) {
     const rights = accountQuery ? workspace?.permissions : undefined;
     const session = readQrScanSession(normalizedCode);
+    const saveFiles = async (files: File[], requestId: string) => {
+      const data = new FormData();
+      data.set('requestId', requestId);
+      if (activeEditor === 'notes') data.set('problem', draft.note.trim());
+      data.set('operatorName', operatorName);
+      data.set('latitude', draft.latitude || session?.latitude || '');
+      data.set('longitude', draft.longitude || session?.longitude || '');
+      data.set('accuracy', session?.gpsAccuracyMeters || '');
+      for (const file of files) {
+        data.append('files', file.type === 'application/pdf' ? file : await compressQrPhoto(file));
+      }
+      const response = await fetch('/api/scan/assets/' + encodeURIComponent(normalizedCode) + '/files' + accountQuery,
+        { method: 'POST', credentials: 'same-origin', body: data });
+      const result = await response.json().catch(() => null);
+      if (!response.ok || !result?.ok) throw new Error(result?.error || 'Unable to save files. Please retry.');
+      closeEditor();
+      setScreen('menu');
+      setConfirmation({ message: activeEditor === 'notes' ? 'Problem reported' : 'Files saved', offline: false });
+    };
     return createPortal(<div className={styles.scanWork} data-compact-phone-actions>
-      <ScanFiles title={asset.title} photos={rights?.uploadPhotos ?? true} documents={rights?.uploadDocuments ?? true}
-        onClose={closeEditor} onSave={async (files, requestId) => {
-          const data = new FormData();
-          data.set('requestId', requestId);
-          data.set('operatorName', operatorName);
-          data.set('latitude', draft.latitude || session?.latitude || '');
-          data.set('longitude', draft.longitude || session?.longitude || '');
-          data.set('accuracy', session?.gpsAccuracyMeters || '');
-          for (const file of files) {
-            data.append('files', file.type === 'application/pdf' ? file : await compressQrPhoto(file));
-          }
-          const response = await fetch('/api/scan/assets/' + encodeURIComponent(normalizedCode) + '/files' + accountQuery,
-            { method: 'POST', credentials: 'same-origin', body: data });
-          const result = await response.json().catch(() => null);
-          if (!response.ok || !result?.ok) throw new Error(result?.error || 'Unable to save files. Please retry.');
-          closeEditor();
-          setScreen('menu');
-          setConfirmation({ message: 'Files saved', offline: false });
-        }} />
+      {activeEditor === 'notes' ? <ScanProblem title={asset.title} allowPhotos={rights?.uploadPhotos ?? true}
+        note={draft.note} busy={isSaving} error={notice?.tone === 'error' ? notice.message : ''}
+        onChange={note => {
+          setNotice(null);
+          setDraft(current => ({ ...current, note }));
+        }}
+        onClose={closeEditor} onSubmit={(files, id) => files.length ? saveFiles(files, id) : handleSaveUpdate()} />
+      : <ScanFiles title={asset.title} photos={rights?.uploadPhotos ?? true} documents={rights?.uploadDocuments ?? true}
+        onClose={closeEditor} onSave={saveFiles} />}
     </div>, document.body);
   }
 

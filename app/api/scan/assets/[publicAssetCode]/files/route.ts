@@ -42,6 +42,12 @@ export async function POST(request: NextRequest, { params }: { params: { publicA
   if (!form) return fail('Invalid file upload.');
   const files = form.getAll('files').filter((value): value is File => typeof value !== 'string');
   if (!files.length || files.length > 12 || files.reduce((n, f) => n + f.size, 0) > MAX_DOCUMENT_VAULT_UPLOAD_BYTES) return fail('Choose 1–12 files, up to 25 MB total.');
+  const problem = form.get('problem');
+  if (problem !== null) {
+    if (typeof problem !== 'string' || !problem.trim() || problem.length > 1600) return fail('Enter a problem description of up to 1 600 characters.');
+    if (permissions && !permissions.recordMaintenance) return fail('Problem reporting is disabled.', 403);
+    if (files.some(file => !file.type.startsWith('image/'))) return fail('Only photos can be attached to a report.');
+  }
   const requestId = String(form.get('requestId') || '');
   if (!/^[a-z0-9-]{16,80}$/i.test(requestId)) return fail('Invalid upload request.');
   const operatorName = (access.accountName || String(form.get('operatorName') || '')).trim().slice(0, 80);
@@ -66,16 +72,16 @@ export async function POST(request: NextRequest, { params }: { params: { publicA
       if (pdf) docs.push(upload);
       else photos.push(upload.url);
     }
-    const actions = (['uploadPhotos', 'uploadDocuments', 'updateLocation'] as const)
-      .filter(key => key === 'uploadPhotos' ? photos.length : key === 'uploadDocuments' ? docs.length : true);
+    const actions = (['uploadPhotos', 'uploadDocuments', 'updateLocation', 'recordMaintenance'] as const)
+      .filter(key => key === 'uploadPhotos' ? photos.length : key === 'uploadDocuments' ? docs.length : key === 'recordMaintenance' ? Boolean(problem) : true);
     let inserted = false;
     await saveScanAssetEvent({
       publicAssetCode: params.publicAssetCode, assetId: asset.id, ownerUserId,
       actorType: access.accessMode === 'website_account' ? 'owner_session' : access.accessMode,
       operatorName, latitude, longitude, gpsAccuracyMeters: Number.isFinite(accuracy) ? accuracy : null,
       locationText: 'GPS ' + latitude.toFixed(6) + ', ' + longitude.toFixed(6),
-      photoUrls: photos, clientEventId: 'qr-files:' + requestId,
-      note: docs.length ? 'PDF documents uploaded: ' + docs.length : null,
+      photoUrls: photos, clientEventId: (problem ? 'qr-problem:' : 'qr-files:') + requestId,
+      note: problem ? 'Notes/Problems: ' + problem.trim() : docs.length ? 'PDF documents uploaded: ' + docs.length : null,
     }, {
       before: async client => {
         if (team) for (const key of actions) await lockTeamScope(client, team, asset.id, key);

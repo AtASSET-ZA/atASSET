@@ -47,7 +47,7 @@ export default function CaptureChoiceModal({ kind, title, subtitle, onManual, on
       role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} ref={node => { modal.current = node; }}>
       <section className={`${choice.formModal} ${choice.maintenanceStepModal} ${choice.schedulingDialog} ${styles.captureDialog}`}
         data-cost-choice-modal={cost ? 'true' : undefined} data-fuel-slip-choice-modal={cost ? undefined : 'add'}
-        data-bulk-choices={onBulk ? true : undefined} data-three-choices={onRecurring && !onBulk ? 'true' : undefined}>
+        data-bulk-choices={onBulk && cost ? true : undefined} data-three-choices={(onRecurring && !onBulk) || (!cost && onBulk) ? 'true' : undefined}>
         <header className={choice.modalHeader}>
           <div><h2 id={titleId}>{title}</h2><p>{subtitle}</p></div>
           <button type="button" className={`${account.modalCloseButton} ${account.passwordModalCloseButton}`}
@@ -74,7 +74,7 @@ export default function CaptureChoiceModal({ kind, title, subtitle, onManual, on
             {onBulk && <button type="button" className={choice.maintenanceChoiceCard} onClick={onBulk}>
               <CaptureIcon type="bulk" />
               <strong>Bulk upload</strong>
-              <small>Enter multiple costs in a sheet or import CSV or Excel.</small>
+              <small>{cost ? 'Enter multiple costs in a sheet or import CSV or Excel.' : 'Enter multiple slips in a sheet or import CSV or Excel.'}</small>
             </button>}
           </WholeRowGrid>
         </div>

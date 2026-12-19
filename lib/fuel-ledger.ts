@@ -3,8 +3,8 @@ import type { WorkspaceWriteGuard } from './team-write-guard';
 import { isOperationalAsset, operationalAssetSql } from './operational-asset';
 import {installAssetHistoryTriggers} from './asset-history-schema';
 import { assetCanReceiveFuel } from './asset-fuel-eligibility';
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import { maxEntries, parseEntry, serialIndex, type FuelRow } from './fuel-sheet';
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { maxEntries, parseEntry, parseSlip, serialIndex, type FuelRow } from './fuel-sheet';
 import type { PoolClient } from 'pg';
 import type { NextRequest, NextResponse } from 'next/server';
 import { getDb } from './db';
@@ -4722,6 +4722,15 @@ async function writeFuelEntry(input: RecordMissingFuelAssetIssueInput, scan?: Ta
 
 export class FuelDuplicateError extends Error {}
 
+async function lockBatchAssets(client: PoolClient, userId: string, entries: {serial: string}[]) {
+    const assets = await client.query<{id:string; serialNumber:string}>(`
+      select a.id::text, coalesce(to_jsonb(a)->>'serial_number', to_jsonb(a)->>'serialNumber') as "serialNumber"
+      from public.asset_register_items a where a.user_id=$1
+      and upper(trim(coalesce(to_jsonb(a)->>'serial_number', to_jsonb(a)->>'serialNumber'))) = any($2::text[])
+      order by a.id for update of a`, [userId, entries.map(entry => entry.serial)]);
+    return serialIndex(assets.rows);
+}
+
 export async function recordFuelBatch(
   context: Pick<RecordMissingFuelAssetIssueInput, 'userId' | 'storageId' | 'addedByName' | 'addedByEmail'>,
   rows: FuelRow[], batchId: string, confirmDuplicates = false,
@@ -4739,12 +4748,7 @@ export async function recordFuelBatch(
       "select id from public.fuel_storage_units where user_id=$1 and id::text=$2 and status='active' for update",
       [context.userId, context.storageId]);
     if (!tank.rows.length) throw Error('Fuel storage not found.');
-    const assets = await client.query<{id:string; serialNumber:string}>(`
-      select a.id::text, coalesce(to_jsonb(a)->>'serial_number', to_jsonb(a)->>'serialNumber') as "serialNumber"
-      from public.asset_register_items a where a.user_id=$1
-      and upper(trim(coalesce(to_jsonb(a)->>'serial_number', to_jsonb(a)->>'serialNumber'))) = any($2::text[])
-      order by a.id for update of a`, [context.userId, entries.map(entry => entry.serial)]);
-    const index = serialIndex(assets.rows);
+    const index = await lockBatchAssets(client, context.userId, entries);
     for (const [i, entry] of entries.entries()) {
       const asset = index.get(entry.serial);
       if (!asset) throw Error(`Row ${i+1}: ${asset === null ? 'Ambiguous' : 'Unknown'} serial number.`);
@@ -5361,8 +5365,58 @@ export async function voidFuelSlipTransaction(
   }
 }
 
-export async function saveFuelSlipTransaction(userId: string, input: SaveFuelSlipInput, guard: WorkspaceWriteGuard = {}, actorType: 'owner_session' | 'scan_pin' = 'owner_session'): Promise<FuelSlipSaveResult> {
+export async function recordFuelSlipBatch(
+  userId: string,
+  actor: Pick<SaveFuelSlipInput, 'auditActorUserId' | 'auditActorName' | 'auditActorEmail'>,
+  rows: FuelRow[], batchId: string, confirmDuplicates = false,
+) {
+  if (!Array.isArray(rows) || !rows.length || rows.length > maxEntries || !normalizeCaptureRequestId(batchId))
+    throw Error('Invalid fuel slip batch.');
+  const entries = rows.map((row, i) => {
+    try { return parseSlip(row); }
+    catch (error) { throw Error(`Row ${i+1}: ${error instanceof Error ? error.message : 'Invalid slip.'}`); }
+  });
   await ensureFuelLedgerTables();
+  return fuelTransaction(async client => {
+    // Reuse the unique capture keys for retries after a lost response, including voided slips.
+    const ids = entries.map((_, i) => {
+      const key = createHash('sha256').update(JSON.stringify(['fuel-slips', userId, batchId, i])).digest('hex');
+      return [key.slice(0,8), key.slice(8,12), '5' + key.slice(13,16), '8' + key.slice(17,20), key.slice(20,32)].join('-');
+    });
+    await client.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [userId + ':slips:' + ids[0]]);
+    const prior = await client.query(
+      'select id from public.fuel_slips where user_id=$1 and capture_request_id=any($2::uuid[])',
+      [userId, ids]);
+    if (prior.rows.length === rows.length) return;
+    if (prior.rows.length) throw Error('Check previously saved slips before submitting again.');
+    const index = await lockBatchAssets(client, userId, entries);
+    for (const [i, entry] of entries.entries()) {
+      const asset = index.get(entry.serial);
+      if (!asset) throw Error(`Row ${i+1}: ${asset === null ? 'Ambiguous' : 'Unknown'} serial number.`);
+      if (!confirmDuplicates) {
+        const duplicate = await client.query(`
+          select 1 from public.fuel_slips where user_id=$1 and record_status='active'
+          and asset_register_item_id::text=$2 and document_date=$3::date
+          and ((litres=$4 and total_amount=$5) or
+              ($6::text <> '' and lower(slip_number)=lower($6) and lower(supplier_name)=lower($7)))
+          limit 1`, [userId, asset.id, entry.documentDate, entry.litres, entry.totalAmount,
+            entry.slipNumber, entry.supplierName]);
+        if (duplicate.rows.length)
+          throw new FuelDuplicateError(`Row ${i+1} matches a fuel slip for this asset and date. Check for duplicates before saving.`);
+      }
+      try {
+        await saveFuelSlipTransaction(userId, {
+          ...entry, ...actor, targetType: 'asset', assetId: asset.id, mode: 'manual', captureRequestId: ids[i],
+        }, {}, 'owner_session', client);
+      } catch (error) {
+        throw Error(`Row ${i+1}: ${error instanceof Error ? error.message : 'Could not save slip.'}`);
+      }
+    }
+  });
+}
+
+export async function saveFuelSlipTransaction(userId: string, input: SaveFuelSlipInput, guard: WorkspaceWriteGuard = {}, actorType: 'owner_session' | 'scan_pin' = 'owner_session', transaction?: PoolClient): Promise<FuelSlipSaveResult> {
+  if (!transaction) await ensureFuelLedgerTables();
 
   const db = getDb();
   const offlineEventId = input.offlineEventId || '';
@@ -5372,7 +5426,7 @@ export async function saveFuelSlipTransaction(userId: string, input: SaveFuelSli
     await db.query('create unique index if not exists fuel_slips_offline_event_idx on public.fuel_slips(user_id, offline_event_id) where offline_event_id is not null');
   }
   const captureRequestId = normalizeCaptureRequestId(input.captureRequestId);
-  if (captureRequestId) {
+  if (captureRequestId && !transaction) {
     const existingCapture = await db.query<{ id: string }>(
       `select id::text as id
          from public.fuel_slips
@@ -5493,9 +5547,9 @@ export async function saveFuelSlipTransaction(userId: string, input: SaveFuelSli
     if (targetType === 'asset' && !workAreaText) throw new FuelFieldError('workAreaText', 'Enter the location, route or work area.');
   }
 
-  const client = await db.connect();
+  const client = transaction ?? await db.connect();
   try {
-    await client.query('BEGIN');
+    if (!transaction) await client.query('BEGIN');
     await guard.before?.(client);
 
     if (offlineEventId) {
@@ -5586,6 +5640,9 @@ export async function saveFuelSlipTransaction(userId: string, input: SaveFuelSli
         if (!documentDate || !event.rows[0] || documentDate > event.rows[0].day) throw Error('Enter a fuel slip date on or before disposal.');
         if (!asset.canReceiveFuel || assetWorkUse.excluded) throw Error('This asset is excluded from fuel entry.');
       } else if (!preservesExistingAsset) assertFuelAssetAvailableForEntry(asset, assetWorkUse);
+      if (transaction && !usageNotApplicable && asset.usageMetric !== 'both' &&
+          asset.usageMetric !== (hourMeterReading !== null ? 'hours' : 'km'))
+        throw Error('Check the usage unit for this asset.');
       // A past fill must use the recorded gauge readings, never today's asset level.
       if (assetFuelPercentBefore === null) postingMissingReasons.push('Fuel level before filling');
       if (assetFuelPercentAfter === null) postingMissingReasons.push('Fuel level after filling');
@@ -5650,6 +5707,8 @@ export async function saveFuelSlipTransaction(userId: string, input: SaveFuelSli
       ? [...coreMissingReasons, ...postingMissingReasons]
       : [...coreMissingReasons];
     const isComplete = completionMissingReasons.length === 0;
+    // Bulk rows must post fully or roll back the entire batch.
+    if (transaction && !isComplete) throw Error('Enter the remaining fuel details: ' + completionMissingReasons.join(', '));
     // PIN operators cannot edit review drafts, so never create one here.
     if (actorType === 'scan_pin' && !isComplete) {
       throw new Error('Enter the remaining fuel details: ' + completionMissingReasons.join(', '));
@@ -6153,10 +6212,10 @@ export async function saveFuelSlipTransaction(userId: string, input: SaveFuelSli
     }
 
     await guard.after?.(client);
-    await client.query('COMMIT');
+    if (!transaction) await client.query('COMMIT');
     committed = true;
 
-    const assets = await listFuelAssetsForUser(userId);
+    const assets = transaction ? [] : await listFuelAssetsForUser(userId);
     const message = pendingReview
       ? buildFuelSlipNotCompletedMessage(completionMissingReasons)
       : existingFuelSlipId
@@ -6172,12 +6231,12 @@ export async function saveFuelSlipTransaction(userId: string, input: SaveFuelSli
       message,
     };
   } catch (error) {
-    if (!committed) {
+    if (!transaction && !committed) {
       await client.query('ROLLBACK').catch(() => null);
     }
     throw error;
   } finally {
-    client.release();
+    if (!transaction) client.release();
   }
 }
 

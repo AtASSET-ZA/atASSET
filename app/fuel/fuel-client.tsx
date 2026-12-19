@@ -67,7 +67,7 @@ import { FuelLevelFields, RecordingContext, RecordingProgress } from './recordin
 import { formatFuelSlipDate, levelErrors, fuelPercent, refillCapacityError } from '../../lib/fuel-recording';
 
 type FuelStorageStatus = 'active' | 'archived';
-type ModalMode = 'add-fuel-choice' | 'asset-storage-choice' | 'create-storage' | 'edit-storage' | 'manage-storage-choice' | 'fuel-batch' | 'missing-entry' | 'reconcile-balance' | 'pin' | 'report' | 'qr' | 'fuel-slip' | 'fuel-slip-menu' | 'fuel-slip-manager' | 'exclusions' | null;
+type ModalMode = 'add-fuel-choice' | 'asset-storage-choice' | 'create-storage' | 'edit-storage' | 'manage-storage-choice' | 'fuel-batch' | 'slip-batch' | 'missing-entry' | 'reconcile-balance' | 'pin' | 'report' | 'qr' | 'fuel-slip' | 'fuel-slip-menu' | 'fuel-slip-manager' | 'exclusions' | null;
 type FuelSlipFlowStep = 'source-choice' | 'target-manual' | 'target-automatic' | 'manual-form' | 'upload' | 'review' | null;
 type FuelSlipFormPage = 'details' | 'levels' | 'extra' | 'activity' | 'payment' | 'context' | 'attachment' | 'confirm';
 
@@ -5037,6 +5037,18 @@ export default function FuelClient({
           onBack={dismissModal} onCancel={closeModal} />
       ) : null}
 
+      {modalMode === 'slip-batch' && (
+        <FuelBatch slips assets={includedFuelAssets}
+          onBack={() => setModalMode('fuel-slip')}
+          onClose={() => closeFuelSlipFlow({ force: true })}
+          onSaved={count => {
+            closeFuelSlipFlow({ force: true });
+            setNotice({tone:'success', message: count + (count === 1 ? ' fuel slip saved.' : ' fuel slips saved.')});
+            void loadLedger({silent:true});
+          }}
+        />
+      )}
+
       {modalMode === 'fuel-slip' && fuelSlipFlow === 'source-choice' ? (
         <CaptureChoiceModal
           kind="slip"
@@ -5044,6 +5056,8 @@ export default function FuelClient({
           subtitle={quickLaunchAsset?.title || 'How would you like to capture your fuel slip?'}
           onManual={() => startFuelSlipFlow('manual')}
           onUpload={() => startFuelSlipFlow('automatic')}
+          onBulk={isSlipsPage && !assetScan && !quickLaunchAssetId && !desktop.workspace && !costLedgerEntry && !pastFuel
+            ? () => setModalMode('slip-batch') : undefined}
           onBack={assetScan?.back ?? (quickLaunchAsset ? () => setModalMode('add-fuel-choice') : undefined)}
           onClose={exitFuelFlow}
           onCancel={() => closeFuelSlipFlow({ force: true })}

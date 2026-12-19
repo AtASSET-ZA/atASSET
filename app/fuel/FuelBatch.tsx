@@ -2,9 +2,14 @@
 
 import { useEffect, useMemo, useState, useRef } from 'react';
 import {
-  labels,
-  columns,
-  example,
+  labels as storageLabels,
+  example as storageExample,
+  type Column,
+  slipExample,
+  slipLabels,
+  slipFuels,
+  slipUnits,
+  parseSlip,
   fromCells,
   parseEntry,
   maxEntries,
@@ -42,40 +47,66 @@ const bulkMethods = [
 const pageSize = 12;
 const format = (n: number) => n.toLocaleString('en-ZA', { maximumFractionDigits: 3 }) + ' L';
 const message = (e: unknown) => (e instanceof Error ? e.message : 'Check the fuel entries.');
-const options = { unit: units, balance: balances };
+function sheetConfig(slips: boolean) {
+  const labels: Partial<Record<Column, string>> = slips ? slipLabels : storageLabels;
+  const options: Partial<Record<Column, string[]>> = slips
+    ? { unit: slipUnits, fuelType: slipFuels, vatIncluded: ['Yes', 'No'] }
+    : { unit: Object.keys(units), balance: Object.keys(balances) };
+  return {
+    labels,
+    options,
+    columns: Object.keys(labels) as Column[],
+    example: slips ? slipExample : storageExample,
+  };
+}
 
-async function template() {
+async function template(slips: boolean) {
+  const { labels, columns, options } = sheetConfig(slips);
   const { Workbook } = await import('exceljs');
   const book = new Workbook();
   const sheet = book.addWorksheet('Fuel', { views: [{ state: 'frozen', ySplit: 1, xSplit: 1 }] });
   sheet.columns = columns.map((key) => ({ key, header: labels[key], width: 23 }));
   sheet.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
   sheet.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF145541' } };
-  for (const key of ['serial', 'date', 'time']) sheet.getColumn(key).numFmt = '@';
+  for (const key of columns.filter(
+    (k) => ['serial', 'date', 'time', 'cardLast4'].includes(k) || k.endsWith('Number'),
+  ))
+    sheet.getColumn(key).numFmt = '@';
   for (const [key, values] of Object.entries(options)) {
     for (let i = 2; i <= maxEntries + 1; i++)
       sheet.getCell(i, sheet.getColumn(key).number).dataValidation = {
         type: 'list',
-        formulae: ['"' + Object.keys(values).join(',') + '"'],
+        formulae: ['"' + values.join(',') + '"'],
       };
   }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([await book.xlsx.writeBuffer()]));
-  a.download = 'Fuel-entries.xlsx';
+  a.download = slips ? 'Fuel-slips.xlsx' : 'Fuel-entries.xlsx';
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
 
 type Props = {
   assets: MissingFuelAsset[];
-  storage: MissingFuelStorage;
-  onSingle: () => void;
+
   onClose: () => void;
   onBack: () => void;
   onSaved: (count: number) => void;
-};
-export default function FuelBatch({ assets, storage, onSingle, onClose, onBack, onSaved }: Props) {
-  const [stage, go] = useState<Stage>('choose');
+} & (
+  | { slips: true; storage?: never; onSingle?: never }
+  | { slips?: false; storage: MissingFuelStorage; onSingle: () => void }
+);
+export default function FuelBatch({
+  slips = false,
+  assets,
+  storage,
+  onSingle,
+  onClose,
+  onBack,
+  onSaved,
+}: Props) {
+  const { labels, columns, options, example } = sheetConfig(slips);
+  const [stage, go] = useState<Stage>(slips ? 'bulk' : 'choose');
   const [rows, setRows] = useState<FuelRow[]>([{}]);
   const [page, setPage] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -94,7 +125,7 @@ export default function FuelBatch({ assets, storage, onSingle, onClose, onBack, 
       rows.map((row) => {
         const asset = index.get(serialKey(row.serial || ''));
         try {
-          const entry = parseEntry(row);
+          const entry = slips ? parseSlip(row) : parseEntry(row);
           if (!asset)
             throw Error(asset === null ? 'Ambiguous serial number.' : 'No eligible asset with this serial.');
           const metric = entry.usageMetric;
@@ -110,14 +141,23 @@ export default function FuelBatch({ assets, storage, onSingle, onClose, onBack, 
           return { asset, error: message(e) };
         }
       }),
-    [rows, index],
+    [rows, index, slips],
   );
   const total = checked.reduce((sum, v) => sum + (v.entry?.litres || 0), 0);
   const deducted = checked.reduce(
-    (sum, v) => sum + (v.entry?.tankBalanceTreatment === 'not_yet_reflected' ? v.entry.litres : 0),
+    (sum, v) =>
+      sum +
+      (v.entry && 'tankBalanceTreatment' in v.entry && v.entry.tankBalanceTreatment === 'not_yet_reflected'
+        ? v.entry.litres
+        : 0),
     0,
   );
-  const remaining = Math.round((storage.currentLitres - deducted) * 1000) / 1000;
+  const remaining = Math.round(((storage?.currentLitres ?? 0) - deducted) * 1000) / 1000;
+  const amount =
+    checked.reduce(
+      (sum, v) => sum + (v.entry && 'totalAmount' in v.entry ? Math.round(v.entry.totalAmount * 100) : 0),
+      0,
+    ) / 100;
   function change(next: FuelRow[]) {
     if (next.length > maxEntries) throw Error('Use up to ' + maxEntries + ' entries.');
     id.current = '';
@@ -141,7 +181,7 @@ export default function FuelBatch({ assets, storage, onSingle, onClose, onBack, 
     setDiscard(undefined);
     setError('');
     if (action === 'close') return onClose();
-    if (stage === 'choose') return onBack();
+    if (stage === 'choose' || (slips && stage === 'bulk')) return onBack();
     change([{}]);
     go(sheet ? 'bulk' : 'choose');
   }
@@ -172,9 +212,9 @@ export default function FuelBatch({ assets, storage, onSingle, onClose, onBack, 
     if (/\.xlsx$/i.test(input.name)) {
       const sheets = await readPartsExcel(await input.arrayBuffer(), 'fuel');
       if (sheets.length !== 1) throw Error('Use one populated worksheet or paste the desired cells.');
-      change(fromCells(sheets[0].rows));
+      change(fromCells(sheets[0].rows, 0, slips));
     } else if (/\.csv$/i.test(input.name) && input.size <= MAX_PARTS_CSV_BYTES)
-      change(fromCells(readPartsCsv(await input.text())));
+      change(fromCells(readPartsCsv(await input.text()), 0, slips));
     else throw Error('Use an Excel (.xlsx) file up to 5 MB or CSV up to 2 MB.');
     go('edit');
   }
@@ -195,11 +235,14 @@ export default function FuelBatch({ assets, storage, onSingle, onClose, onBack, 
   }
   async function save() {
     id.current ||= crypto.randomUUID();
-    const response = await fetch('/api/fuel/storage/' + encodeURIComponent(storage.id) + '/missing-entry', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ rows, batchId: id.current, confirmDuplicates: confirmed }),
-    });
+    const response = await fetch(
+      storage ? '/api/fuel/storage/' + encodeURIComponent(storage.id) + '/missing-entry' : '/api/fuel/slips',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ rows, batchId: id.current, confirmDuplicates: confirmed }),
+      },
+    );
     const data = await response.json();
     if (!response.ok || !data.ok) {
       setDuplicate(!!data.duplicate);
@@ -233,9 +276,21 @@ export default function FuelBatch({ assets, storage, onSingle, onClose, onBack, 
           />
         </div>
         <header className={parts.dialogHeader}>
-          <h2 id="fuel-batch-title">{discard ? 'Discard unsaved entries?' : titles[stage]}</h2>
+          <h2 id="fuel-batch-title">
+            {discard
+              ? 'Discard unsaved entries?'
+              : slips
+                ? review
+                  ? 'Review fuel slips'
+                  : sheet
+                    ? 'Enter fuel slips'
+                    : 'Bulk upload'
+                : titles[stage]}
+          </h2>
           <p>
-            {storage.name} · {storage.fuelType} · {format(storage.currentLitres)} available
+            {storage
+              ? storage.name + ' · ' + storage.fuelType + ' · ' + format(storage.currentLitres) + ' available'
+              : 'One slip per row. Assets are matched by serial number only.'}
           </p>
         </header>
         {discard ? (
@@ -250,15 +305,30 @@ export default function FuelBatch({ assets, storage, onSingle, onClose, onBack, 
                 {review ? (
                   <span>
                     {rows.length} entries · {new Set(checked.map((v) => v.asset?.id)).size} assets ·{' '}
-                    {format(total)} issued · {format(deducted)} deducted · {format(remaining)} remaining{' '}
-                    {checked.some((v) => v.entry?.tankBalanceTreatment === 'not_sure')
-                      ? ' · Balance check required'
-                      : ''}
+                    {slips ? (
+                      format(total) +
+                      ' · ' +
+                      amount.toLocaleString('en-ZA', { style: 'currency', currency: 'ZAR' })
+                    ) : (
+                      <>
+                        {format(total)} issued · {format(deducted)} deducted · {format(remaining)} remaining{' '}
+                        {checked.some(
+                          (v) =>
+                            v.entry &&
+                            'tankBalanceTreatment' in v.entry &&
+                            v.entry.tankBalanceTreatment === 'not_sure',
+                        )
+                          ? ' · Balance check required'
+                          : ''}
+                      </>
+                    )}
                   </span>
                 ) : (
                   <>
                     <span>
-                      Paste rows in template order. Time and notes are optional. For no reading, choose N/A.
+                      {slips
+                        ? 'Enter litres and either price per litre or total. Use N/A for no reading. Time, notes and fields after notes are optional.'
+                        : 'Paste rows in template order. Time and notes are optional. For no reading, choose N/A.'}
                     </span>
                     <button
                       disabled={rows.length >= maxEntries}
@@ -299,7 +369,7 @@ export default function FuelBatch({ assets, storage, onSingle, onClose, onBack, 
                           data-tone={tone}
                           onClick={() => {
                             setError('');
-                            if (next === 'single') onSingle();
+                            if (next === 'single') onSingle?.();
                             else if (next === 'file') file.current?.click();
                             else go(next);
                           }}
@@ -315,7 +385,7 @@ export default function FuelBatch({ assets, storage, onSingle, onClose, onBack, 
                           </svg>
                           <span>
                             <strong>{label}</strong>
-                            <small>{hint}</small>
+                            <small>{slips && next === 'edit' ? 'Type or paste fuel slips' : hint}</small>
                           </span>
                         </button>
                       ))}
@@ -388,18 +458,22 @@ export default function FuelBatch({ assets, storage, onSingle, onClose, onBack, 
                               )}
                             </td>
                             {columns.map((key, j) => {
+                              const entry = checked[i].entry;
+                              const computed =
+                                entry && (key === 'pricePerLitre' || key === 'totalAmount') && key in entry
+                                  ? (entry as ReturnType<typeof parseSlip>)[key]
+                                  : null;
                               const props = {
                                 'aria-label': labels[key] + ' row ' + (i + 1),
                                 value: row[key] || '',
                                 onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
                                   change(rows.map((r, k) => (k === i ? { ...r, [key]: e.target.value } : r))),
                               };
-                              const list =
-                                key === 'balance' || key === 'unit' ? Object.keys(options[key]) : null;
+                              const list = options[key];
                               return (
                                 <td key={key}>
                                   {review ? (
-                                    row[key] || '—'
+                                    row[key] || computed || '—'
                                   ) : list ? (
                                     <select {...props}>
                                       <option value="">Choose</option>
@@ -430,6 +504,7 @@ export default function FuelBatch({ assets, storage, onSingle, onClose, onBack, 
                                           const values = fromCells(
                                             readPartsCsv(text, { delimiter: '\t' }),
                                             j,
+                                            slips,
                                           );
                                           const next = rows.slice();
                                           values.forEach((r, k) => (next[i + k] = { ...next[i + k], ...r }));
@@ -475,7 +550,11 @@ export default function FuelBatch({ assets, storage, onSingle, onClose, onBack, 
                 {review ? 'Edit sheet' : 'Back'}
               </button>
               {stage === 'bulk' && (
-                <button disabled={busy} className={css.template} onClick={() => void run(template)}>
+                <button
+                  disabled={busy}
+                  className={css.template}
+                  onClick={() => void run(() => template(slips))}
+                >
                   Download Excel template
                 </button>
               )}
@@ -485,7 +564,15 @@ export default function FuelBatch({ assets, storage, onSingle, onClose, onBack, 
                   disabled={busy || (review && duplicate && !confirmed)}
                   onClick={() => (review ? void run(save) : proceed())}
                 >
-                  {busy ? 'Saving…' : review ? 'Save ' + rows.length + ' entries' : 'Review entries'}
+                  {busy
+                    ? 'Saving…'
+                    : review
+                      ? 'Save ' +
+                        rows.length +
+                        (slips ? (rows.length === 1 ? ' slip' : ' slips') : ' entries')
+                      : slips
+                        ? 'Review slips'
+                        : 'Review entries'}
                 </button>
               )}
             </footer>

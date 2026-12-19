@@ -1,7 +1,8 @@
+import { accountTankScan } from '../../../../lib/tank-scan-location';
 import { teamWriteGuard } from '../../../../lib/team-write-guard';
 import { assertTeamFuelTarget } from '../../../../lib/owner-workspace-access';
 import { NextResponse } from 'next/server';
-import { FuelFieldError, listFuelLedger, saveFuelSlipTransaction } from '../../../../lib/fuel-ledger';
+import { FuelDuplicateError, recordFuelSlipBatch, FuelFieldError, listFuelLedger, saveFuelSlipTransaction } from '../../../../lib/fuel-ledger';
 import {
   assertWorkspaceAssetAccess,
   filterFuelLedgerForWorkspace,
@@ -25,6 +26,13 @@ export async function POST(request: Request) {
   }
 
   try {
+    if (payload && typeof payload === 'object' && 'rows' in payload) {
+      if (workspace.team || accountTankScan(request)) return NextResponse.json({ ok: false, error: 'Use the owner Fuel Slips page.' }, { status: 403 });
+      await recordFuelSlipBatch(workspace.ownerUserId, {
+        auditActorUserId: workspace.actorUserId, auditActorName: workspace.actorName, auditActorEmail: workspace.actorEmail,
+      }, payload.rows as import('../../../../lib/fuel-sheet').FuelRow[], String(payload.batchId), payload.confirmDuplicates === true);
+      return NextResponse.json({ ok: true });
+    }
     if (workspace.team && ['id','slipId','fuelSlipId','captureRequestId','offlineEventId','uploadId','documentFileUrl'].some(key=>payload[key])) return NextResponse.json({ok:false,error:'Use a new manual fuel entry without an existing file or record reference.'},{status:403});
     await assertTeamFuelTarget(workspace, payload);
     if (String(payload.targetType ?? '').trim() === 'asset') {
@@ -54,6 +62,7 @@ export async function POST(request: Request) {
       assets: ledger.assets,
     });
   } catch (error) {
+    if (error instanceof FuelDuplicateError) return NextResponse.json({ok:false, duplicate:true, error:error.message}, {status:409});
     console.error('atASSET fuel slip save failed.', error);
     return NextResponse.json(
       { ok: false, field: error instanceof FuelFieldError ? error.field : undefined, error: error instanceof Error ? error.message : 'The fuel slip could not be saved.' },

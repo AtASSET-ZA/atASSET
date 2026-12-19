@@ -593,3 +593,75 @@ test('bulk fuel matches only serials, rolls back invalid batches and replays saf
     await assert.rejects(save([row]), /Ambiguous/);
   } finally { await db.close(); }
 });
+test('bulk slips match owner serials, roll back all costs and replay once', async () => {
+  const { PGlite } = await import('@electric-sql/pglite');
+  const db = new PGlite();
+  const client = {
+    query: (query, params) => query.includes('create extension if not exists pgcrypto;')
+      ? db.exec(query.replace('create extension if not exists pgcrypto;', ''))
+      : db.query(query, params),
+    connect: async () => client,
+    release() {},
+  };
+  const api = loadTs('lib/fuel-ledger.ts', {
+    './db': { getDb: () => client },
+    './asset-history-schema': { installAssetHistoryTriggers: async () => {} },
+    './asset-register-uploads': {buildAssetRegisterUploadUrl: () => ''}, './account-profile': {}, './owner-app-access': {},
+  });
+  try {
+    const tank = 'cccccccc-aaaa-4ddd-bbbb-cccccccccccc';
+    const asset = 'dddddddd-aaaa-4ddd-bbbb-cccccccccccc';
+    const code = 'FUEL-123';
+    await db.exec(`
+      create table asset_register_items(id uuid primary key, user_id text, title text, kind text, brand_name text,
+        model_name text, typed_model_name text, selected_method text, updated_at timestamptz, hours numeric, specs_json jsonb, valuation_run_id uuid, equipment_family_id uuid);
+      create table valuation_runs(id uuid primary key, equipment_family_id uuid);
+      create table equipment_families(id uuid primary key, family_key text, family_label text, is_propelled boolean);
+      insert into equipment_families values ('${asset}', 'tractor', 'Tractor', true);
+      insert into asset_register_items(id,user_id,title,kind,equipment_family_id)
+        values ('${asset}', 'owner', 'Test', 'tractor', '${asset}');
+    `);
+    await api.ensureFuelLedgerTables();
+    await db.query(`insert into fuel_storage_units(id,user_id,name,fuel_type,capacity_litres,current_litres,public_fuel_storage_code,pin_enabled)
+      values ($1,'owner','Tank A','Diesel',1000,600,$2,false)`, [tank, code]);
+
+    await db.exec("alter table asset_register_items add column serial_number text; update asset_register_items set serial_number='001-B'");
+    const row = {serial:'001-b', date:'01/02/2020', time:'09:15', litres:'100', before:'15%', after:'80%',
+      operator:'Johan', activity:'Moving feed', place:'Barn', notes:'Test', unit:'N/A', balance:'Deduct', assetId:'forged'};
+    const slip = {...row, supplierName:'Garage', fuelType:'Diesel', pricePerLitre:'21.50', slipNumber:'0123'};
+    const save = (rows, id = 'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa') => api.recordFuelSlipBatch('owner', {}, rows, id);
+    const counts = async () => (await db.query('select (select count(*) from fuel_slips)::int as slips, (select count(*) from asset_invoices)::int as costs')).rows[0];
+    await assert.rejects(save([slip, {...slip,serial:asset}]), /Row 2.*Unknown/);
+    await assert.rejects(save([slip, slip]), /Row 2.*matches/);
+    assert.deepEqual(await counts(), {slips:0, costs:0});
+    await save([slip]);
+    await save([slip]);
+    assert.deepEqual(await counts(), {slips:1, costs:1});
+    const result = (await db.query('select asset_register_item_id, total_amount::int as amount, work_area_text from fuel_slips')).rows[0];
+    assert.deepEqual(result, {asset_register_item_id:asset,amount:2150,work_area_text:'Barn'});
+    await assert.rejects(save([slip], 'bbbbbbbb-aaaa-4aaa-aaaa-aaaaaaaaaaaa'), /matches/);
+    await db.exec("insert into asset_register_items(id,user_id,serial_number) values(gen_random_uuid(),'owner','001-B')");
+    await assert.rejects(save([slip], 'cccccccc-aaaa-4aaa-aaaa-aaaaaaaaaaaa'), /Ambiguous/);
+  } finally { await db.close(); }
+});
+
+test('bulk slip columns preserve serials, cents, place, payment and VAT', () => {
+  const { slipLabels, slipExample, fromCells, parseSlip, parseEntry, example } = loadTs('lib/fuel-sheet.ts');
+  const { readPartsCsv } = loadTs('lib/parts-network-csv.ts');
+  const keys = Object.keys(slipLabels).reverse();
+  const row = {...slipExample, serial:'0012', pricePerLitre:'', totalAmount:'2700,00',
+    vatIncluded:'Yes', vatAmount:'100', vatRate:'15%', unit:'km', reading:'12345'};
+  const csv = [keys.map(k => slipLabels[k]), keys.map(k => row[k])].map(r => r.join(';')).join('\n');
+  const slip = parseSlip(fromCells(readPartsCsv(csv), 0, true)[0]);
+  assert.equal(slip.serial,'0012');
+  assert.equal(slip.pricePerLitre,22.5);
+  assert.equal(slip.vatRate,15);
+  assert.equal(slip.vatIncluded,true);
+  assert.equal(slip.odometerReading,12345);
+  assert.equal(slip.cardLast4,'0123');
+  assert.equal(slip.workAreaText,'North field');
+  assert.throws(() => parseSlip({...row, pricePerLitre:'20'}), /Check litres/);
+  assert.throws(() => parseSlip({...row, cardLast4:'123456789'}), /four card digits/);
+  assert.throws(() => parseSlip({...row, place:''}), /place/);
+  assert.equal(parseEntry(example).tankBalanceTreatment,'not_yet_reflected');
+});

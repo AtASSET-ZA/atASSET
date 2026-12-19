@@ -1,3 +1,4 @@
+import { calculatePurchaseValue } from './fuel-slip-number';
 import { levelErrors } from './fuel-recording';
 
 export const labels = {
@@ -15,7 +16,39 @@ export const labels = {
   notes: 'Notes',
   balance: 'Tank balance',
 };
-export type Column = keyof typeof labels;
+export const slipLabels = {
+  serial: labels.serial,
+  supplierName: 'Supplier / garage',
+  date: labels.date,
+  time: labels.time,
+  fuelType: 'Fuel type',
+  litres: labels.litres,
+  pricePerLitre: 'Price per litre',
+  totalAmount: 'Total amount',
+  before: labels.before,
+  after: labels.after,
+  unit: labels.unit,
+  reading: labels.reading,
+  operator: labels.operator,
+  activity: labels.activity,
+  place: labels.place,
+  notes: labels.notes,
+  slipNumber: 'Slip number',
+  transactionNumber: 'Transaction number',
+  paymentMethod: 'Payment method',
+  cardType: 'Card type',
+  cardLast4: 'Card last 4',
+  supplierVatNumber: 'Supplier VAT number',
+  vatIncluded: 'VAT included',
+  vatRate: 'VAT rate',
+  vatAmount: 'VAT amount',
+  merchantNumber: 'Merchant number',
+  terminalNumber: 'Terminal number',
+  siteNumber: 'Site number',
+};
+export type Column = keyof typeof labels | keyof typeof slipLabels;
+export const slipFuels = ['Diesel', 'Petrol', 'Paraffin', 'AdBlue'];
+export const slipUnits = ['Hours', 'km', 'N/A'];
 export type FuelRow = Partial<Record<Column, string>>;
 export const columns = Object.keys(labels) as Column[];
 export const maxEntries = 500;
@@ -41,10 +74,23 @@ export const example: FuelRow = {
   balance: 'Deduct',
 };
 
-export function fromCells(cells: string[][], start = 0) {
+export const slipExample: FuelRow = {
+  ...example,
+  supplierName: 'Main Road Garage',
+  fuelType: 'Diesel',
+  pricePerLitre: '22.50',
+  totalAmount: '2700.00',
+  slipNumber: '00125',
+  paymentMethod: 'Card',
+  cardLast4: '0123',
+};
+
+export function fromCells(cells: string[][], start = 0, slips = false) {
+  const headings: Partial<Record<Column, string>> = slips ? slipLabels : labels;
+  const keysInOrder = Object.keys(headings) as Column[];
   if (!cells.length || !cells[0].length) throw Error('Enter at least one fuel record.');
   const header = cells[0].map((value) =>
-    columns.find((k) => labels[k].toLowerCase() === value.trim().toLowerCase()),
+    keysInOrder.find((k) => headings[k]?.toLowerCase() === value.trim().toLowerCase()),
   );
   const hasHeader = header.includes('serial') || header.filter(Boolean).length >= 2;
   if (
@@ -52,7 +98,7 @@ export function fromCells(cells: string[][], start = 0) {
     (header.includes(undefined) || !header.includes('serial') || new Set(header).size !== header.length)
   )
     throw Error('Use unique template headings including Serial number. Remove unknown columns.');
-  const keys = hasHeader ? header : columns.slice(start);
+  const keys = hasHeader ? header : keysInOrder.slice(start);
   const rows = cells.slice(hasHeader ? 1 : 0);
   if (!rows.length || rows.length > maxEntries) throw Error('Enter 1 to ' + maxEntries + ' records.');
   return rows.map((row) => {
@@ -74,15 +120,16 @@ export function serialIndex<T extends { serialNumber: string }>(assets: T[]) {
   return index;
 }
 
-export function parseEntry(row: FuelRow) {
+function parseFill(row: FuelRow, slip: boolean) {
+  const headings = { ...labels, ...slipLabels };
   function field(key: Column) {
     const value = row[key] ?? '';
-    if (typeof value !== 'string') throw Error('Use text for ' + labels[key] + '.');
+    if (typeof value !== 'string') throw Error('Use text for ' + headings[key] + '.');
     return value.trim();
   }
   function choice<T extends string>(key: Column, options: Record<string, T>) {
     const match = Object.keys(options).find((k) => k.toLowerCase() === field(key).toLowerCase());
-    if (!match) throw Error('Choose ' + labels[key] + ': ' + Object.keys(options).join(', ') + '.');
+    if (!match) throw Error('Choose ' + headings[key] + ': ' + Object.keys(options).join(', ') + '.');
     return options[match];
   }
   const serial = serialKey(field('serial'));
@@ -123,7 +170,11 @@ export function parseEntry(row: FuelRow) {
     workAreaText = field('place'),
     note = field('notes');
   if (operatorName.length < 2) throw Error('Enter the operator or N/A.');
-  if (activityText.length < 3 || /^(work|other|general|fuel|activity|n\/?a|none)$/i.test(activityText))
+  if (
+    !activityText ||
+    (!slip &&
+      (activityText.length < 3 || /^(work|other|general|fuel|activity|n\/?a|none)$/i.test(activityText)))
+  )
     throw Error('Enter a specific activity.');
   if (!workAreaText) throw Error('Enter a place, route or work area.');
   if (
@@ -148,6 +199,94 @@ export function parseEntry(row: FuelRow) {
     activityText,
     workAreaText,
     note,
-    tankBalanceTreatment: choice('balance', balances),
+    choice,
+    field,
+  };
+}
+
+export function parseEntry(row: FuelRow) {
+  const { choice, field, ...fill } = parseFill(row, false);
+  return { ...fill, tankBalanceTreatment: choice('balance', balances) };
+}
+
+export function parseSlip(row: FuelRow) {
+  const fill = parseFill(row, true);
+  const { field, usageMetric, usageReading } = fill;
+  if (usageMetric === 'percentage') throw Error('Choose Hours, km or N/A.');
+  function text(key: keyof typeof slipLabels, size: number) {
+    const value = field(key);
+    if (value.length > size) throw Error(slipLabels[key] + ' exceeds ' + size + ' characters.');
+    return value;
+  }
+  const supplierName = text('supplierName', 180);
+  if (!supplierName) throw Error('Enter the supplier or garage.');
+  const fuelType = slipFuels.find((v) => v.toLowerCase() === field('fuelType').toLowerCase());
+  if (!fuelType) throw Error('Choose Diesel, Petrol, Paraffin or AdBlue.');
+  const cardLast4 = field('cardLast4');
+  if (cardLast4 && !/^\d{4}$/.test(cardLast4)) throw Error('Use only the last four card digits.');
+  function decimal(key: 'pricePerLitre' | 'totalAmount' | 'vatRate' | 'vatAmount', precision: number) {
+    const value = field(key)
+      .replace(',', '.')
+      .replace(key === 'vatRate' ? /%$/ : /$/, '');
+    if (!value) return '';
+    if (
+      !/^\d+(\.\d+)?$/.test(value) ||
+      (value.split('.')[1]?.length || 0) > precision ||
+      !Number.isSafeInteger(Math.round(+value * 10 ** precision))
+    )
+      throw Error('Check ' + slipLabels[key] + '.');
+    return value;
+  }
+  const purchase = {
+    litres: field('litres').replace(',', '.'),
+    pricePerLitre: decimal('pricePerLitre', 4),
+    totalAmount: decimal('totalAmount', 2),
+  };
+  purchase.totalAmount ||= calculatePurchaseValue(purchase, 'totalAmount');
+  purchase.pricePerLitre ||= calculatePurchaseValue(purchase, 'pricePerLitre');
+  if (+purchase.totalAmount <= 0 || +purchase.pricePerLitre <= 0)
+    throw Error('Enter a positive price per litre or total amount.');
+  if (
+    Math.abs(+calculatePurchaseValue(purchase, 'totalAmount') - +purchase.totalAmount) >
+    0.0051 + fill.litres * 0.00005
+  )
+    throw Error('Check litres, price and total. Leave price or total blank to calculate it.');
+  const vatRate = decimal('vatRate', 4),
+    vatAmount = decimal('vatAmount', 2);
+  if (+vatRate > 100 || +vatAmount > +purchase.totalAmount) throw Error('Check the VAT rate and amount.');
+  const vat = field('vatIncluded').toLowerCase();
+  if (vat && vat !== 'yes' && vat !== 'no') throw Error('Choose Yes or No for VAT included.');
+  return {
+    serial: fill.serial,
+    usageMetric,
+    litres: fill.litres,
+    supplierName,
+    fuelType,
+    documentDate: fill.issueDate,
+    documentTime: fill.issueTime,
+    pricePerLitre: +purchase.pricePerLitre,
+    totalAmount: +purchase.totalAmount,
+    assetFuelPercentBefore: fill.assetFuelPercentBefore,
+    assetFuelPercentAfter: fill.assetFuelPercentAfter,
+    usageNotApplicable: usageMetric === 'none',
+    odometerReading: usageMetric === 'km' ? usageReading : null,
+    hourMeterReading: usageMetric === 'hours' ? usageReading : null,
+    operatorName: fill.operatorName,
+    operatorNotApplicable: /^n\/?a$/i.test(fill.operatorName),
+    activityText: fill.activityText,
+    workAreaText: fill.workAreaText,
+    note: text('notes', 1000),
+    slipNumber: text('slipNumber', 120),
+    transactionNumber: text('transactionNumber', 120),
+    supplierVatNumber: text('supplierVatNumber', 40),
+    vatRate: vatRate ? +vatRate : null,
+    vatAmount: vatAmount ? +vatAmount : null,
+    vatIncluded: vat ? vat === 'yes' : null,
+    paymentMethod: text('paymentMethod', 80),
+    cardType: text('cardType', 80),
+    cardLast4,
+    merchantNumber: text('merchantNumber', 80),
+    terminalNumber: text('terminalNumber', 80),
+    siteNumber: text('siteNumber', 80),
   };
 }

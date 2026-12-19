@@ -4,6 +4,7 @@ import { isOperationalAsset, operationalAssetSql } from './operational-asset';
 import {installAssetHistoryTriggers} from './asset-history-schema';
 import { assetCanReceiveFuel } from './asset-fuel-eligibility';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { maxEntries, parseEntry, serialIndex, type FuelRow } from './fuel-sheet';
 import type { PoolClient } from 'pg';
 import type { NextRequest, NextResponse } from 'next/server';
 import { getDb } from './db';
@@ -4440,11 +4441,30 @@ export type RecordMissingFuelAssetIssueInput = {
   idempotencyKey?: unknown;
 };
 
+async function fuelTransaction<T>(write: (client: PoolClient) => Promise<T>): Promise<T> {
+  const client = await getDb().connect();
+  try {
+    await client.query('BEGIN');
+    const result = await write(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 export async function recordMissingFuelAssetIssue(
   input: RecordMissingFuelAssetIssueInput,
   scan?: TankScan,
 ): Promise<{ storage: FuelLedgerStorage; event: FuelLedgerEvent; adjustmentEvent: FuelLedgerEvent | null }> {
   await ensureFuelLedgerTables();
+  return writeFuelEntry(input, scan);
+}
+
+async function writeFuelEntry(input: RecordMissingFuelAssetIssueInput, scan?: TankScan, transaction?: PoolClient) {
 
   const userId = asText(input.userId);
   const storageId = asText(input.storageId);
@@ -4487,12 +4507,7 @@ export async function recordMissingFuelAssetIssue(
     throw new Error('Choose the correct evidence type for the supporting file or reference.');
   }
 
-  const db = getDb();
-  const client = await db.connect();
-  let committed = false;
-
-  try {
-    await client.query('BEGIN');
+  async function write(client: PoolClient) {
     await scan?.guard?.before?.(client);
 
     const storageResult = await client.query<FuelStorageRow>(
@@ -4513,8 +4528,6 @@ export async function recordMissingFuelAssetIssue(
         throw new Error('This idempotency key has already been used for a different fuel event. Refresh the page and try again.');
       }
       const adjustmentEvent = event.linkedAdjustmentEventId ? await hydrateFuelStorageEvent(client, event.linkedAdjustmentEventId) : null;
-      await client.query('COMMIT');
-      committed = true;
       return { storage, event, adjustmentEvent };
     }
 
@@ -4698,20 +4711,59 @@ export async function recordMissingFuelAssetIssue(
     const adjustmentEvent = adjustmentEventId ? await hydrateFuelStorageEvent(client, adjustmentEventId) : null;
 
     await scan?.guard?.after?.(client);
-    await client.query('COMMIT');
-    committed = true;
-
     return {
       storage: mapStorageRow(updatedStorageResult.rows[0]),
       event,
       adjustmentEvent,
     };
-  } catch (error) {
-    if (!committed) await client.query('ROLLBACK');
-    throw error;
-  } finally {
-    client.release();
   }
+  return transaction ? write(transaction) : fuelTransaction(write);
+}
+
+export class FuelDuplicateError extends Error {}
+
+export async function recordFuelBatch(
+  context: Pick<RecordMissingFuelAssetIssueInput, 'userId' | 'storageId' | 'addedByName' | 'addedByEmail'>,
+  rows: FuelRow[], batchId: string, confirmDuplicates = false,
+) {
+  if (!Array.isArray(rows) || !rows.length || rows.length > maxEntries || !/^[a-f0-9-]{36}$/i.test(batchId))
+    throw Error('Invalid fuel batch.');
+  const entries = rows.map((row, i) => {
+    try { return parseEntry(row); }
+    catch (error) { throw Error(`Row ${i+1}: ${error instanceof Error ? error.message : 'Invalid entry.'}`); }
+  });
+  await ensureFuelLedgerTables();
+  return fuelTransaction(async client => {
+    // Lock in the same order as single entry. Every deduction sees the preceding balance.
+    const tank = await client.query(
+      "select id from public.fuel_storage_units where user_id=$1 and id::text=$2 and status='active' for update",
+      [context.userId, context.storageId]);
+    if (!tank.rows.length) throw Error('Fuel storage not found.');
+    const assets = await client.query<{id:string; serialNumber:string}>(`
+      select a.id::text, coalesce(to_jsonb(a)->>'serial_number', to_jsonb(a)->>'serialNumber') as "serialNumber"
+      from public.asset_register_items a where a.user_id=$1
+      and upper(trim(coalesce(to_jsonb(a)->>'serial_number', to_jsonb(a)->>'serialNumber'))) = any($2::text[])
+      order by a.id for update of a`, [context.userId, entries.map(entry => entry.serial)]);
+    const index = serialIndex(assets.rows);
+    for (const [i, entry] of entries.entries()) {
+      const asset = index.get(entry.serial);
+      if (!asset) throw Error(`Row ${i+1}: ${asset === null ? 'Ambiguous' : 'Unknown'} serial number.`);
+      const idempotencyKey = 'fuel-batch:' + batchId + ':' + i;
+      if (!confirmDuplicates) {
+        const duplicate = await client.query(`
+          select 1 from public.fuel_storage_events where user_id=$1 and storage_id::text=$2
+          and asset_register_item_id::text=$3 and issue_date=$4::date and litres=$5
+          and issue_time is not distinct from $6::time and idempotency_key is distinct from $7 limit 1`,
+          [context.userId, context.storageId, asset.id, entry.issueDate, entry.litres, entry.issueTime, idempotencyKey]);
+        if (duplicate.rows.length) throw new FuelDuplicateError(`Row ${i+1} matches a fuel entry by asset, date, time and litres. Check for duplicates before saving.`);
+      }
+      try {
+        await writeFuelEntry({...context, ...entry, assetId:asset.id, idempotencyKey}, undefined, client);
+      } catch (error) {
+        throw Error(`Row ${i+1}: ${error instanceof Error ? error.message : 'Invalid entry.'}`);
+      }
+    }
+  });
 }
 
 export type ReconcileFuelStorageBalanceInput = {

@@ -60,13 +60,14 @@ import { RecordingWizard } from './recording-wizard';
 import { StorageFieldIcon, FuelSlipDetailIcon } from './recording-icons';
 import wizardStyles from '../../components/AimWizardModal.module.css';
 import { fuelSlipDecimalToInput, updateFuelPurchase, type FuelPurchaseField, parseFuelSlipDecimal } from '../../lib/fuel-slip-number';
+import FuelBatch from './FuelBatch';
 import { ManageFuelStorageChoiceModal, MissingFuelEntryModal, ReconcileFuelBalanceModal, type MissingFuelLedgerPayload } from './missing-fuel-entry-modal';
 
 import { FuelLevelFields, RecordingContext, RecordingProgress } from './recording-fields';
 import { formatFuelSlipDate, levelErrors, fuelPercent, refillCapacityError } from '../../lib/fuel-recording';
 
 type FuelStorageStatus = 'active' | 'archived';
-type ModalMode = 'add-fuel-choice' | 'asset-storage-choice' | 'create-storage' | 'edit-storage' | 'manage-storage-choice' | 'missing-entry' | 'reconcile-balance' | 'pin' | 'report' | 'qr' | 'fuel-slip' | 'fuel-slip-menu' | 'fuel-slip-manager' | 'exclusions' | null;
+type ModalMode = 'add-fuel-choice' | 'asset-storage-choice' | 'create-storage' | 'edit-storage' | 'manage-storage-choice' | 'fuel-batch' | 'missing-entry' | 'reconcile-balance' | 'pin' | 'report' | 'qr' | 'fuel-slip' | 'fuel-slip-menu' | 'fuel-slip-manager' | 'exclusions' | null;
 type FuelSlipFlowStep = 'source-choice' | 'target-manual' | 'target-automatic' | 'manual-form' | 'upload' | 'review' | null;
 type FuelSlipFormPage = 'details' | 'levels' | 'extra' | 'activity' | 'payment' | 'context' | 'attachment' | 'confirm';
 
@@ -4546,10 +4547,22 @@ export default function FuelClient({
           fuelTypeLabel={formatFuelType(selectedStorage.fuelType)}
           onManage={() => openEditStorage(selectedStorage)}
           onAdjust={() => openEditStorage(selectedStorage, 'adjust')}
-          onMissingEntry={() => openMissingFuelEntry(selectedStorage)}
+          onMissingEntry={() => scan || assetScan || desktop.workspace ? openMissingFuelEntry(selectedStorage) : setModalMode('fuel-batch')}
           onReport={scanMenu ? undefined : () => openStorageReport(selectedStorage)}
         />
       ) : null}
+
+      {modalMode === 'fuel-batch' && selectedStorage && (
+        <FuelBatch storage={selectedStorage} assets={includedFuelAssets}
+          onSingle={() => openMissingFuelEntry(selectedStorage)}
+          onBack={() => setModalMode('manage-storage-choice')} onClose={closeModal}
+          onSaved={count => {
+            closeModal();
+            setNotice({tone:'success', message: count + ' fuel entries saved.'});
+            void loadLedger({silent:true});
+          }}
+        />
+      )}
 
       {modalMode === 'missing-entry' && selectedStorage ? (
         <MissingFuelEntryModal

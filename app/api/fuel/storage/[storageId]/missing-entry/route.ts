@@ -1,6 +1,6 @@
 import { accountTankScan } from '../../../../../../lib/tank-scan-location';
 import { NextRequest, NextResponse } from 'next/server';
-import { FuelFieldError, listFuelLedger, recordMissingFuelAssetIssue } from '../../../../../../lib/fuel-ledger';
+import { recordFuelBatch, FuelDuplicateError, FuelFieldError, listFuelLedger, recordMissingFuelAssetIssue } from '../../../../../../lib/fuel-ledger';
 import {
   assertWorkspaceAssetAccess,
   filterFuelLedgerForWorkspace,
@@ -42,6 +42,14 @@ export async function POST(request: NextRequest, context: RouteContext) {
   }
 
   try {
+    if ('rows' in payload) {
+      if (workspace.team || accountTankScan(request)) throw Error('Use the main Fuel Storage page for bulk entries.');
+      await recordFuelBatch({
+        userId: workspace.ownerUserId, storageId: context.params.storageId,
+        addedByName: workspace.actorName, addedByEmail: workspace.actorEmail,
+      }, payload.rows as import('../../../../../../lib/fuel-sheet').FuelRow[], String(payload.batchId), payload.confirmDuplicates === true);
+      return NextResponse.json({ ok: true });
+    }
     await assertWorkspaceAssetAccess(workspace, payload.assetId);
     const result = await recordMissingFuelAssetIssue({
       ...payload,
@@ -59,6 +67,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
   } catch (error) {
     return NextResponse.json({
       ok: false, error: errorMessage(error, 'Failed to save the missing fuel entry.'),
+      duplicate: error instanceof FuelDuplicateError,
       field: error instanceof FuelFieldError ? error.field : undefined,
     }, { status: 400 });
   }

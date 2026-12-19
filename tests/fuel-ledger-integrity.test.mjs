@@ -538,3 +538,58 @@ test('stock review validates each visible page and checks the complete draft bef
   assert.deepEqual(Object.keys(check(tank, draft)), []);
   assert.ok(check(tank, { ...draft, reading: '-1' }).reading);
 });
+
+test('bulk fuel matches only serials, rolls back invalid batches and replays safely', async () => {
+  const { PGlite } = await import('@electric-sql/pglite');
+  const { NextRequest, NextResponse } = await import('next/server.js');
+  const db = new PGlite();
+  const client = {
+    query: (query, params) => query.includes('create extension if not exists pgcrypto;')
+      ? db.exec(query.replace('create extension if not exists pgcrypto;', ''))
+      : db.query(query, params),
+    connect: async () => client,
+    release() {},
+  };
+  const api = loadTs('lib/fuel-ledger.ts', {
+    './db': { getDb: () => client },
+    './asset-history-schema': { installAssetHistoryTriggers: async () => {} },
+    './asset-register-uploads': {}, './account-profile': {}, './owner-app-access': {},
+  });
+  try {
+    const tank = 'cccccccc-aaaa-4ddd-bbbb-cccccccccccc';
+    const asset = 'dddddddd-aaaa-4ddd-bbbb-cccccccccccc';
+    const code = 'FUEL-123';
+    await db.exec(`
+      create table asset_register_items(id uuid primary key, user_id text, title text, kind text, brand_name text,
+        model_name text, typed_model_name text, hours numeric, specs_json jsonb, valuation_run_id uuid, equipment_family_id uuid);
+      create table valuation_runs(id uuid primary key, equipment_family_id uuid);
+      create table equipment_families(id uuid primary key, family_key text, family_label text, is_propelled boolean);
+      insert into equipment_families values ('${asset}', 'tractor', 'Tractor', true);
+      insert into asset_register_items(id,user_id,title,kind,equipment_family_id)
+        values ('${asset}', 'owner', 'Test', 'tractor', '${asset}');
+    `);
+    await api.ensureFuelLedgerTables();
+    await db.query(`insert into fuel_storage_units(id,user_id,name,fuel_type,capacity_litres,current_litres,public_fuel_storage_code,pin_enabled)
+      values ($1,'owner','Tank A','Diesel',1000,600,$2,false)`, [tank, code]);
+
+    await db.exec("alter table asset_register_items add column serial_number text; update asset_register_items set serial_number='001-B'");
+    const row = {serial:'001-b', date:'01/02/2020', time:'09:15', litres:'100', before:'15%', after:'80%',
+      operator:'Johan', activity:'Moving feed', place:'Barn', notes:'Test', unit:'N/A', balance:'Deduct', assetId:'forged'};
+    const save = rows => api.recordFuelBatch({userId:'owner',storageId:tank}, rows, 'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa');
+    const balance = async () => Number((await db.query('select current_litres from fuel_storage_units')).rows[0].current_litres);
+    for (const serial of ['', 'Test', asset, '1-B']) await assert.rejects(save([{...row,serial}]), /serial number/);
+    await assert.rejects(save([row,{...row,time:'10:00',litres:'501'}]), /Row 2.*stock/);
+    await assert.rejects(save([row,row]), /matches a fuel entry/);
+    assert.equal(await balance(),600);
+    assert.equal((await db.query('select * from asset_scan_events')).rows.length,0);
+    const rows = [row,{...row,time:'',balance:'Already reflected'},{...row,time:'11:30',balance:'Not sure'}];
+    await save(rows);
+    await save(rows);
+    assert.equal(await balance(),500);
+    const events = (await db.query('select asset_id,work_area_text,note from asset_scan_events')).rows;
+    assert.equal(events.length,3);
+    assert.deepEqual(events[0],{asset_id:asset,work_area_text:'Barn',note:'Test'});
+    await db.exec("insert into asset_register_items(id,user_id,serial_number) values(gen_random_uuid(),'owner','001-B')");
+    await assert.rejects(save([row]), /Ambiguous/);
+  } finally { await db.close(); }
+});

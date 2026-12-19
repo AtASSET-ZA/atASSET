@@ -63,24 +63,29 @@
   gap: 1rem;
 }
 .categories button {
-  --tone: #177347;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: .85rem;
-  padding: 1.75rem .5rem;
-  border: 1px solid color-mix(in srgb, var(--tone) 55%, transparent);
-  border-radius: 1rem;
+  min-width: 0;
+  gap: .45rem;
+  padding: 1.25rem .5rem;
+  border: 1px solid var(--choice-line);
+  border-radius: 1.2rem;
   color: var(--app-text, #123b30);
-  background: linear-gradient(var(--app-surface,#fff), color-mix(in srgb, var(--tone) 10%, var(--app-surface,#fff)));
-  font-size: 1.25rem;
-  font-weight: 800;
+  text-align: center;
 }
-.categories [data-category="serviced"] { --tone: #2466ba; }
-.categories [data-category="repaired"] { --tone: #be6016; }
-.categories svg { width: 3rem; height: 3rem; color: var(--tone); }
-.categories button:hover { border-color: var(--tone); box-shadow: inset 0 0 0 1px var(--tone); }
+.categoryIcon {
+  display: grid;
+  place-items: center;
+  width: 3.85rem;
+  height: 3.85rem;
+  border-radius: .9rem;
+  margin-bottom: .15rem;
+}
+.categoryIcon svg { width: 2.35rem; height: 2.35rem; }
+.categories strong { font-size: 1.2rem; line-height: 1.3; font-weight: 800; }
+.categories small { font-size: .92rem; line-height: 1.45; font-weight: 600; text-wrap: balance; }
 .dialog.dialog > .footer > .back {
   margin-right: auto;
   background: var(--app-surface,#fff);
@@ -89,7 +94,8 @@
 }
 @media (max-width: 720px) {
   :global(:where(html:not(:has([data-website-canvas])))) .categories { grid-template-columns: 1fr; gap: .65rem; }
-  :global(:where(html:not(:has([data-website-canvas])))) .categories button { flex-direction: row; justify-content: flex-start; padding: 1rem; font-size: 1rem; }
+  :global(:where(html:not(:has([data-website-canvas])))) .categories button { display: grid; grid-template-columns: auto 1fr; text-align: left; padding: .85rem; gap: .2rem .85rem; }
+  :global(:where(html:not(:has([data-website-canvas])))) .categoryIcon { grid-row: span 2; width: 3rem; height: 3rem; margin: 0; }
   :global(:where(html:not(:has([data-website-canvas])))) .categories svg { width: 2rem; height: 2rem; }
   :global(:where(html:not(:has([data-website-canvas])))) .dialog.dialog > .footer:has(.back) > button {
     flex: 1 1 calc(50% - .65rem);

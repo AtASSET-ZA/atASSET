@@ -35,8 +35,9 @@ function setup(access = {}, mode = '') {
     deleteUnreferencedAssetRegisterUploads: ({uploadIds}) => cleaned.push(...uploadIds),
   };
   new Function('exports', 'require', code)(api, name => name === 'node:crypto' ? require(name) : dependencies);
-  async function send(files) {
+  async function send(files, problem) {
     const form = new FormData();
+    if (problem !== undefined) form.set("problem", problem);
     for (const [key, value] of Object.entries({latitude:'-33',longitude:'22',operatorName:'Scanner',
       requestId:'1234567890abcdef',assetId:'foreign',uploadId:'previous',userId:'other'})) form.set(key, value);
     for (const f of files) form.append('files', f, f.type === 'application/pdf' ? 'test.pdf' : 'test.jpg');
@@ -82,5 +83,28 @@ test('replays and full galleries clean up unused uploads without duplicating doc
     assert.equal((await x.send([pdf,photo])).status,mode === 'retry' ? 200 : 400);
     assert.equal(x.documents.length,0);
     assert.deepEqual(x.cleaned,['test.pdf','/private/test.jpg']);
+  }
+});
+
+test('a problem and its photos are saved together with reporting and upload rights', async () => {
+  const permissions = { updateLocation: true, recordMaintenance: true, uploadPhotos: true };
+  const x = setup({ accessMode: 'website_account', permissions });
+  assert.deepEqual((await x.send([photo], '  Leaking hose  ')).body, { ok: true });
+  assert.equal(x.events.length, 1);
+  assert.equal(x.events[0].note, 'Notes/Problems: Leaking hose');
+  assert.deepEqual(x.events[0].photoUrls, ['/private/test.jpg']);
+  assert.deepEqual(x.locks, [['tractor','uploadPhotos'],['tractor','updateLocation'],['tractor','recordMaintenance']]);
+  for (const key of Object.keys(permissions)) {
+    const denied = setup({ permissions: { ...permissions, [key]: false } });
+    assert.equal((await denied.send([photo], 'Leak')).status, 403);
+    assert.equal(denied.uploads.length, 0);
+  }
+});
+
+test('photo reports reject blank or oversized descriptions and non-photo attachments', async () => {
+  for (const [files, text] of [[[pdf], 'Leak'], [[photo], '  '], [[photo], 'a'.repeat(1601)]]) {
+    const x = setup();
+    assert.equal((await x.send(files, text)).status, 400);
+    assert.equal(x.uploads.length, 0);
   }
 });

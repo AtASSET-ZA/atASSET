@@ -1,8 +1,7 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { calculateWebsiteScale } from '../../../lib/website-canvas';
-import { useLeadDialog } from '../../../components/leads/useLeadDialog';
+import { useEffect, useRef, useState } from 'react';
+import { useScanDialog } from './useScanDialog';
 import actions from '../../../components/MaintenanceDialog.module.css';
 import styles from './ScanFiles.module.css';
 
@@ -36,26 +35,10 @@ export default function ScanFiles({ title, photos, documents, onClose, onSave }:
   const warning = useRef<HTMLParagraphElement>(null);
   useEffect(() => { if (error) warning.current?.scrollIntoView({ block: 'nearest' }); }, [error]);
   const camera = useRef<HTMLInputElement>(null);
-  const dialog = useLeadDialog(onClose, busy);
+  const dialog = useScanDialog(onClose, busy);
   const request = useRef('');
   const accept = [photos && 'image/jpeg,image/png,image/webp', documents && 'application/pdf'].filter(Boolean).join(',');
   const formats = photos && documents ? 'Photos or PDFs' : photos ? 'Photos' : 'PDFs';
-
-  // This portal is outside the zoomable canvas. Fit landscape to the same
-  // design width on rotation, independent of the user's page zoom.
-  useLayoutEffect(() => {
-    function fit() {
-      const width = document.documentElement.clientWidth;
-      const height = document.documentElement.clientHeight;
-      if (!dialog.current) return;
-      const landscape = width > height;
-      dialog.current.style.setProperty('zoom', String(landscape ? Math.min(1, calculateWebsiteScale(width)) : 1));
-      dialog.current.style.paddingInline = landscape ? '' : '.75rem';
-    }
-    fit();
-    window.addEventListener('resize', fit);
-    return () => window.removeEventListener('resize', fit);
-  }, [dialog]);
 
   function change(next: File[]) {
     if (busy) return;

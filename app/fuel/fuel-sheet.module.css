@@ -2,27 +2,6 @@
   width: min(1240px, var(--entry-available-width));
   max-height: calc(var(--website-visible-height, 100dvh) - 64px);
 }
-.sheet progress {
-  display: block;
-  width: 100%;
-  height: 5px;
-  appearance: none;
-  border: 0;
-  border-radius: 6px;
-  overflow: hidden;
-  margin-top: 20px;
-  background: #dce8e2;
-}
-.sheet progress::-webkit-progress-bar {
-  background: #dce8e2;
-}
-.sheet progress::-webkit-progress-value {
-  background: var(--app-primary, #17654c);
-  border-radius: 6px;
-}
-.sheet progress::-moz-progress-bar {
-  background: var(--app-primary, #17654c);
-}
 .sheet .tools {
   flex-wrap: wrap;
   align-items: center;
@@ -94,7 +73,7 @@
 }
 .sheet .scroll table td {
   padding: 0;
-  background: var(--app-surface-soft, #edf5f1);
+  background: var(--app-surface, #fff);
   font-weight: 600;
   font-size: 14px;
 }
@@ -160,7 +139,7 @@
 .sheet .scroll table[data-review] td small {
   margin: 4px 0 0;
 }
-.sheet .scroll .gear {
+.sheet .scroll .actionsButton {
   padding: 6px;
   display: inline-grid;
   place-items: center;
@@ -169,44 +148,16 @@
   min-height: 0;
   border-radius: 9px;
 }
-.sheet .scroll .gear svg {
+.sheet .scroll .actionsButton svg {
   width: 20px;
   height: 20px;
 }
-.sheet .scroll input[type='checkbox'],
-.tool .choices input[type='checkbox'] {
+.sheet .scroll input[type='checkbox'] {
   width: 20px;
   height: 20px;
   min-height: 0;
   margin: 0;
   accent-color: var(--app-primary, #17654c);
-}
-.tool .choices,
-.tool .actions {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 195px), 1fr));
-  gap: 12px;
-}
-.tool .choices label {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-weight: 600;
-  min-height: 36px;
-}
-.tool label :is(input:not([type='checkbox']), select) {
-  width: 100%;
-  display: block;
-  margin-top: 6px;
-  padding: 10px;
-  border: 1px solid var(--app-border, #bed5c9);
-  border-radius: 10px;
-  background: var(--app-input-bg, #eff6f2);
-  color: inherit;
-  font: inherit;
-}
-.tool .remove {
-  color: var(--app-danger, #ab3535);
 }
 @container (max-width:750px) {
   .sheet .tools {
@@ -231,4 +182,36 @@
   .sheet .scroll {
     scroll-padding-left: 0;
   }
+}
+
+.sheet .scroll table th {
+  vertical-align: top;
+}
+.sheet .scroll .actionsButton {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+.sheet .tools b {
+  color: var(--app-text, #153f32);
+}
+.sheet .scroll table td[data-key='serial'] input {
+  font-weight: 800;
+}
+@container (min-width: 751px) {
+  .sheet .scroll table [data-key='serial'] {
+    position: sticky;
+    left: var(--pin-left);
+    z-index: 1;
+    box-shadow: 4px 0 8px -5px #123c3055;
+  }
+  .sheet .scroll table th[data-key='serial'] {
+    z-index: 3;
+  }
+  .sheet .scroll:has(table) {
+    scroll-padding-left: var(--pin-width);
+  }
+}
+.sheet .scroll table tr th:first-child {
+  vertical-align: middle;
 }

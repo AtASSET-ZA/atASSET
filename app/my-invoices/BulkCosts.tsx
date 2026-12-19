@@ -3,6 +3,9 @@
 import { useState, useEffect, useRef, useMemo, type ClipboardEvent } from 'react';
 import { useLeadDialog } from '../../components/leads/useLeadDialog';
 import { useFuelGuidance, fuelNext } from '../../components/FuelGuidance';
+import SheetColumnHeader, { RowActionsIcon, useSheetColumns } from '../../components/SheetColumnHeader';
+import EntrySheetTools, { type SheetTool } from '../../components/EntrySheetTools';
+import { DetailIcon } from '../../components/PartsDetailFields';
 import SpreadsheetUpload from '../../components/SpreadsheetUpload';
 import ShareModalCloseButton from '../../components/asset-register/ShareModalCloseButton';
 import {
@@ -18,7 +21,15 @@ import {
   type SheetAsset,
 } from '../../lib/cost-sheet';
 import { costCategories } from '../../lib/cost-categories';
-import { convert, downloadTemplate, hasHeadings, parseRange, parseText, readFile, type Sheet } from './cost-workbook';
+import {
+  convert,
+  downloadTemplate,
+  hasHeadings,
+  parseRange,
+  parseText,
+  readFile,
+  type Sheet,
+} from './cost-workbook';
 import register from '../asset-register/page.module.css';
 import parts from '../dealer/parts/parts.module.css';
 import css from '../../components/asset-register/AssetSheetDialog.module.css';
@@ -35,7 +46,7 @@ const titles = {
   choose: 'Add multiple costs',
   file: 'Import costs',
   map: 'Match columns',
-  edit: 'Add in a sheet',
+  edit: 'Add asset costs',
   review: 'Review costs',
 };
 type Stage = keyof typeof titles;
@@ -77,7 +88,30 @@ export default function BulkCosts({ load, save, onBack, onClose }: Props) {
   const sheet = sheets[sheetIndex];
   const editing = stage === 'edit' || stage === 'review';
   const review = stage === 'review';
-  const visibleColumns = review ? reviewColumns : columns;
+  const layout = useSheetColumns('atasset:cost-sheet');
+  const [hidden, hide] = useState<Key[]>([]);
+  const [tool, setTool] = useState<SheetTool | null>(null);
+  const [undo, remember] = useState<{ rows: Row[]; hidden: Key[]; page: number }>();
+  const ordered: Key[] = ['asset', ...layout.ordered(columns.slice(1))];
+  const visibleColumns = review ? reviewColumns : ordered.filter((k) => !hidden.includes(k));
+  const width = (k: Key) =>
+    layout.widths[k] ??
+    (k === 'asset'
+      ? 246
+      : k === 'costCategory'
+        ? 222
+        : k === 'invoiceDate'
+          ? 147
+          : Math.max(168, labels[k].length * 9 + 42));
+  function focusRow(i: number) {
+    setTool(null);
+    setPage(Math.floor(i / pageSize));
+    requestAnimationFrame(() =>
+      dialog.current
+        ?.querySelector<HTMLInputElement>('[data-cost-row="' + i + '"] input:not([type=checkbox]):enabled')
+        ?.focus(),
+    );
+  }
   const dirty = !!(sheets.length || text.trim() || rows.some((row) => columns.some((k) => row[k]?.trim())));
   useEffect(() => {
     let cancelled = false;
@@ -157,6 +191,8 @@ export default function BulkCosts({ load, save, onBack, onClose }: Props) {
     if (action === 'exit') return onClose();
     if (stage === 'choose') return onBack();
     setRows([{}]);
+    hide([]);
+    remember(undefined);
     setSheets([]);
     setText('');
     setPaste(false);
@@ -165,6 +201,7 @@ export default function BulkCosts({ load, save, onBack, onClose }: Props) {
     go('choose');
   }
   function change(next: Row[]) {
+    remember(editing ? { rows, hidden, page } : undefined);
     setError('');
     setConfirmed(false);
     request.current = '';
@@ -214,9 +251,7 @@ export default function BulkCosts({ load, save, onBack, onClose }: Props) {
       const start = visibleColumns.indexOf(key);
       const values = convert(
         named ? cells.slice(1) : cells,
-        named
-          ? heads
-          : visibleColumns.slice(start, start + Math.max(...cells.map((r) => r.length))),
+        named ? heads : visibleColumns.slice(start, start + Math.max(...cells.map((r) => r.length))),
       );
       if (i + values.length > maxCosts) throw Error('Use up to ' + maxCosts + ' costs per import.');
       const next = rows.slice();
@@ -232,15 +267,23 @@ export default function BulkCosts({ load, save, onBack, onClose }: Props) {
       setError('Include at least one cost.');
       return;
     }
-    if (first) setPage(Math.floor(first.i / pageSize));
+    if (first) {
+      setPage(Math.floor(first.i / pageSize));
+      if (hidden.some((k) => first.errors[k])) {
+        hide(hidden.filter((k) => !first.errors[k]));
+        setError('Check the highlighted fields before continuing.');
+        return;
+      }
+    }
     if (!guide.validate()) return;
     if (!review) {
       // Keep the layout stable while the owner edits the reviewed values.
       setReviewColumns([
         'asset',
         'totalIncVat',
-        ...columns.filter((k) =>
-          k !== 'asset' && k !== 'totalIncVat' && (required.includes(k) || rows.some((r) => r[k]?.trim())),
+        ...columns.filter(
+          (k) =>
+            k !== 'asset' && k !== 'totalIncVat' && (required.includes(k) || rows.some((r) => r[k]?.trim())),
         ),
       ]);
       go('review');
@@ -279,7 +322,11 @@ export default function BulkCosts({ load, save, onBack, onClose }: Props) {
       }
       data-website-overlay
     >
-      <div className={register.modalBackdrop} data-website-overlay onClick={() => !discard && leave('exit')} />
+      <div
+        className={register.modalBackdrop}
+        data-website-overlay
+        onClick={() => !discard && leave('exit')}
+      />
       <section
         ref={dialog}
         tabIndex={-1}
@@ -317,7 +364,6 @@ export default function BulkCosts({ load, save, onBack, onClose }: Props) {
                       ? 'Choose where each column belongs. Skipped columns will be ignored.'
                       : 'Upload a spreadsheet or paste your costs.'}
           </p>
-          {editing && !discard && <progress aria-label="Cost import progress" value={review ? 2 : 1} max={2} />}
         </header>
         {discard ? (
           <footer className={parts.entryFooter}>
@@ -333,10 +379,58 @@ export default function BulkCosts({ load, save, onBack, onClose }: Props) {
           </footer>
         ) : (
           <>
+            {tool !== null && (
+              <EntrySheetTools<Key>
+                tool={tool}
+                columns={ordered}
+                hidden={hidden}
+                labels={labels}
+                options={{ costCategory: costCategories.map((c) => c.label) }}
+                defaultKey="invoiceDate"
+                locked={required}
+                count={included.length}
+                scope="included"
+                rowCount={rows.length}
+                limit={maxCosts}
+                onClose={() => setTool(null)}
+                onFocus={focusRow}
+                onVisibility={(next) => {
+                  remember({ rows, hidden, page });
+                  hide(next);
+                  setTool(null);
+                }}
+                onRemove={(i) => {
+                  change(rows.filter((_, j) => i !== j));
+                  setTool(null);
+                }}
+                onDuplicate={(i) => {
+                  const next = rows.slice();
+                  next.splice(i + 1, 0, { ...rows[i] });
+                  change(next);
+                  focusRow(i + 1);
+                }}
+                onApply={(key, value) => {
+                  change(
+                    rows.map((row) =>
+                      row.excluded
+                        ? row
+                        : { ...row, [key]: value, ...(key === 'asset' ? { assetId: undefined } : {}) },
+                    ),
+                  );
+                  setTool(null);
+                }}
+              />
+            )}
             {editing && (
-              <div className={styles.toolbar}>
+              <div className={styles.toolbar + ' ' + parts.sheetToolbar}>
                 <span>
                   {included.length - attention} ready
+                  {!review && (
+                    <>
+                      {' '}
+                      · <b>{total('totalIncVat')}</b> incl. VAT
+                    </>
+                  )}
                   {attention > 0 && <> · {attention} need attention</>}
                   {rows.length > included.length && <> · {rows.length - included.length} excluded</>}
                 </span>
@@ -353,15 +447,40 @@ export default function BulkCosts({ load, save, onBack, onClose }: Props) {
                     </span>
                   </>
                 ) : (
-                  <button
-                    disabled={busy || rows.length >= maxCosts}
-                    onClick={() => {
-                      change([...rows, {}]);
-                      setPage(Math.floor(rows.length / pageSize));
-                    }}
-                  >
-                    + Add row
-                  </button>
+                  <>
+                    {' '}
+                    <button
+                      disabled={busy || rows.length >= maxCosts}
+                      onClick={() => {
+                        change([...rows, {}]);
+                        focusRow(rows.length);
+                      }}
+                    >
+                      + Add row
+                    </button>
+                    <button disabled={busy} onClick={() => setTool('columns')}>
+                      <DetailIcon kind="columns" />
+                      Columns
+                    </button>
+                    <button disabled={busy || !included.length} onClick={() => setTool('bulk')}>
+                      <DetailIcon kind="edit" />
+                      Bulk edit
+                    </button>
+                    <button
+                      disabled={busy || !undo}
+                      onClick={() => {
+                        if (undo) {
+                          change(undo.rows);
+                          hide(undo.hidden);
+                          setPage(undo.page);
+                          remember(undefined);
+                        }
+                      }}
+                    >
+                      <DetailIcon kind="undo" />
+                      Undo
+                    </button>
+                  </>
                 )}
                 {pages > 1 && warningPages.length > 0 && (
                   <button onClick={() => setPage(warningPages.find((p) => p > page) ?? warningPages[0])}>
@@ -383,9 +502,15 @@ export default function BulkCosts({ load, save, onBack, onClose }: Props) {
             )}
             <div
               key={stage + page}
+              data-sheet-scroll={editing || undefined}
+              style={editing ? { scrollPaddingLeft: width('asset') + 116 } : undefined}
               className={stage === 'choose' ? css.choiceScroll : editing ? css.sheetBody : css.importScroll}
             >
-              <fieldset disabled={busy} className={css.body} data-parts-import={stage === 'file' || undefined}>
+              <fieldset
+                disabled={busy}
+                className={css.body}
+                data-parts-import={stage === 'file' || undefined}
+              >
                 {stage === 'choose' && (
                   <>
                     <div
@@ -471,7 +596,7 @@ export default function BulkCosts({ load, save, onBack, onClose }: Props) {
                 )}
                 {stage === 'map' && sheet && (
                   <>
-                    <div className={styles.toolbar}>
+                    <div className={styles.toolbar + ' ' + parts.sheetToolbar}>
                       {sheets.length > 1 && (
                         <select
                           aria-label="Worksheet"
@@ -523,17 +648,42 @@ export default function BulkCosts({ load, save, onBack, onClose }: Props) {
                   </>
                 )}
                 {editing && (
-                  <table className={styles.grid} data-review={review || undefined}>
+                  <table
+                    data-entry-grid=""
+                    className={styles.grid}
+                    data-review={review || undefined}
+                    style={{ width: 116 + visibleColumns.reduce((n, k) => n + width(k), 0) }}
+                  >
+                    <colgroup>
+                      <col style={{ width: 116 }} />
+                      {visibleColumns.map((k) => (
+                        <col key={k} style={{ width: width(k) }} />
+                      ))}
+                    </colgroup>
                     <thead>
                       <tr>
                         <th>Include</th>
-                        {visibleColumns.map((k) => (
-                          <th key={k}>{review && k === 'asset' ? 'Asset *' : fieldName(k)}</th>
+                        {visibleColumns.map((k, i) => (
+                          <th key={k}>
+                            <SheetColumnHeader
+                              label={review && k === 'asset' ? 'Asset *' : fieldName(k)}
+                              width={width(k)}
+                              getValues={() => rows.map((row) => row[k] || '')}
+                              index={i - 1}
+                              count={visibleColumns.length - 1}
+                              onMove={
+                                review || k === 'asset'
+                                  ? undefined
+                                  : (d) => layout.move(columns, visibleColumns.slice(1), k, d)
+                              }
+                              onResize={(w, p) => layout.resize(k, w, p)}
+                            />
+                          </th>
                         ))}
                       </tr>
                     </thead>
                     {activeRows.map(({ i, row, asset, errors, warnings: notes }) => (
-                      <tbody key={i}>
+                      <tbody key={i} data-cost-row={i}>
                         <tr>
                           <td>
                             <label>
@@ -546,11 +696,8 @@ export default function BulkCosts({ load, save, onBack, onClose }: Props) {
                               {i + 1}
                             </label>
                             {!review && (
-                              <button
-                                aria-label={'Delete row ' + (i + 1)}
-                                onClick={() => change(rows.filter((_, j) => i !== j))}
-                              >
-                                Delete
+                              <button aria-label={'Actions for row ' + (i + 1)} onClick={() => setTool(i)}>
+                                <RowActionsIcon />
                               </button>
                             )}
                           </td>
@@ -626,7 +773,9 @@ export default function BulkCosts({ load, save, onBack, onClose }: Props) {
                                   </>
                                 )}
                                 {k === 'usageReading' && asset && (
-                                  <small>{asset.usageMetric === 'percentage' ? '%' : asset.usageMetric}</small>
+                                  <small>
+                                    {asset.usageMetric === 'percentage' ? '%' : asset.usageMetric}
+                                  </small>
                                 )}
                                 {guide.hint(i + k)}
                               </td>

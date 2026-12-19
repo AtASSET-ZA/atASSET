@@ -202,3 +202,10 @@ export default function SheetColumnHeader({ label, hint, index, count, width, ge
       }} />
   </div>;
 }
+
+
+export function RowActionsIcon() {
+  return <svg aria-hidden="true" viewBox="0 0 20 20" width="20" height="20" fill="currentColor">
+    {[4,10,16].map(y => <circle key={y} cx="10" cy={y} r="1.75" />)}
+  </svg>;
+}

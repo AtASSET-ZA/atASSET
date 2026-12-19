@@ -7,4 +7,4 @@
 .manager small {font-size:.88rem;line-height:1.45;font-weight:600}
 .manager [role=alert] {color:#aa2929}
 .confirm {padding:1rem;border-radius:.85rem;background:var(--app-soft,#eff7f3);line-height:1.5}
-@media(max-width:480px){.choices{grid-template-columns:1fr;gap:.45rem}}
+@media(max-width:480px){:global(:where(html:not(:has([data-website-canvas])))) .choices{grid-template-columns:1fr;gap:.45rem}}

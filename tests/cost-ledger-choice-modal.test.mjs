@@ -18,7 +18,7 @@ test('cost and fuel capture share the maintenance cards and the original entry r
   assert.match(cost, /onRecurring=\{!dealerMode && !sharedFlow \? \(\) => chooseCaptureMethod\('recurring'\) : undefined/);
   assert.match(cost, /onUpload=\{\(\) => chooseCaptureMethod\('automatic'\)/);
   assert.match(cost, /onBack=\{dealerMode && !quickLaunchActive \? \(\) => setFlow\('asset-first'\)/);
-  assert.match(fuel, /onBack=\{quickLaunchAsset \? \(\) => setModalMode\('add-fuel-choice'\) : undefined/);
+  assert.match(fuel, /onBack=\{assetScan\?\.back \?\? \(quickLaunchAsset \? \(\) => setModalMode\('add-fuel-choice'\) : undefined\)\}/);
   assert.match(fuel, /onCancel=\{\(\) => closeFuelSlipFlow\(\{ force: true \}\)/);
   assert.match(fuel, /onUpload=\{\(\) => startFuelSlipFlow\('automatic'\)/);
   assert.match(fuel, /onManual=\{\(\) => startFuelSlipFlow\('manual'\)/);
@@ -43,4 +43,13 @@ test('single and recurring cost pickers use wizard-sized footer actions on deskt
   assert.match(picker, /\[data-asset-choice-footer\] > button\s*\{\s*min-width: min\(8\.75rem, 100%\)/);
   assert.match(picker, /button\[data-asset-choice-action="primary"\]\s*\{\s*min-width: min\(12rem, 100%\)/);
   assert.match(picker, /@container fuelEntry \(max-width: 35rem\)[\s\S]*?grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1\.5fr\)[\s\S]*?min-width: 0/);
+});
+
+test('choice colours follow the action even when optional cards are omitted', () => {
+  const tank = read('app/fuel/missing-fuel-entry-modal.tsx');
+  const tones = (source) => Object.fromEntries(
+    Array.from(source.matchAll(/data-tone="(\w+)"\s+onClick=\{on(\w+)\}/g), ([, tone, action]) => [action, tone]),
+  );
+  assert.deepEqual(tones(modal), { Manual: 'orange', Recurring: 'purple', Upload: 'green', Bulk: 'blue' });
+  assert.deepEqual(tones(tank), { Manage: 'blue', Adjust: 'orange', MissingEntry: 'green', Report: 'purple' });
 });

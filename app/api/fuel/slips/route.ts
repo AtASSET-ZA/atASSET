@@ -35,9 +35,10 @@ export async function POST(request: Request) {
     }
     if (workspace.team && ['id','slipId','fuelSlipId','captureRequestId','offlineEventId','uploadId','documentFileUrl'].some(key=>payload[key])) return NextResponse.json({ok:false,error:'Use a new manual fuel entry without an existing file or record reference.'},{status:403});
     await assertTeamFuelTarget(workspace, payload);
-    if (String(payload.targetType ?? '').trim() === 'asset') {
-      await assertWorkspaceAssetAccess(workspace, payload.assetId ?? payload.targetId);
+    if (payload.targetType !== 'asset' || payload.storageId) {
+      return NextResponse.json({ok:false,error:'Choose an asset for this fuel slip.'},{status:400});
     }
+    await assertWorkspaceAssetAccess(workspace, payload.assetId ?? payload.targetId);
     const result = await saveFuelSlipTransaction(workspace.ownerUserId, {
       ...payload,
       historicalDisposalEntry: !workspace.team && payload.historicalDisposalEntry === true,
@@ -45,7 +46,7 @@ export async function POST(request: Request) {
       auditActorUserId: workspace.actorUserId,
       auditActorName: workspace.actorName,
       auditActorEmail: workspace.actorEmail,
-    }, teamWriteGuard(workspace, 'addFuel', {assetId: String(payload.assetId || (payload.targetType === 'asset' ? payload.targetId : '') || ''),storageId:String(payload.storageId || (payload.targetType === 'storage_tank' ? payload.targetId : '') || '')}));
+    }, teamWriteGuard(workspace, 'addFuel', {assetId: String(payload.assetId || payload.targetId || '')}));
     const ledger = await filterFuelLedgerForWorkspace(
       workspace,
       await listFuelLedger(workspace.ownerUserId),

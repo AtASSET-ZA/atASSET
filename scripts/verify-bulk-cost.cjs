@@ -147,7 +147,7 @@ export default function Page(){return <Client showAppHeader={false}/>}`,
     try {
       await open(1440, 800);
       await fits();
-      await click('See an example');
+      assert.equal(await page.evaluate(() => document.body.innerText.includes('See an example')), false);
       await click('Add in a sheet');
       await click('Review costs');
       await page.waitForSelector('input[aria-invalid=true]');

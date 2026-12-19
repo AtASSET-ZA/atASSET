@@ -287,47 +287,5 @@ export async function searchAdminCaptureTargets(input: {
     [pattern, search, limit],
   );
   const targets = assetResult.rows.map(rowToTarget);
-
-  if (input.requestType !== "fuel_slip" || targets.length >= limit) {
-    return targets.slice(0, limit);
-  }
-
-  const storageResult = await getDb().query<TargetRow>(
-    `
-      select
-        'fuel_storage'::text as target_type,
-        storage.user_id as owner_user_id,
-        coalesce(
-          nullif(profile.business_name, ''),
-          nullif(profile.display_name, ''),
-          nullif(auth_user.name, ''),
-          nullif(auth_user.email, ''),
-          nullif(to_jsonb(profile)->>'email', ''),
-          'Asset owner'
-        ) as owner_display_name,
-        storage.id::text as target_id,
-        coalesce(nullif(storage.name, ''), 'Fuel storage') as target_display_name,
-        coalesce(nullif(storage.public_fuel_storage_code, ''), '') as reference,
-        concat_ws(' · ', nullif(storage.fuel_type, ''), nullif(storage.location_label, '')) as meta
-      from public.fuel_storage_units storage
-      left join public.account_profiles profile on profile.user_id = storage.user_id
-      left join public."user" auth_user on auth_user.id = storage.user_id
-      where storage.status = 'active'
-        and lower(concat_ws(' ',
-          coalesce(profile.business_name, ''),
-          coalesce(profile.display_name, ''),
-          coalesce(auth_user.name, ''),
-          coalesce(auth_user.email, ''),
-          coalesce(to_jsonb(profile)->>'email', ''),
-          coalesce(storage.name, ''),
-          coalesce(storage.public_fuel_storage_code, ''),
-          coalesce(storage.location_label, '')
-        )) like lower($1)
-      order by owner_display_name asc, target_display_name asc
-      limit $2
-    `,
-    [pattern, limit - targets.length],
-  );
-
-  return [...targets, ...storageResult.rows.map(rowToTarget)].slice(0, limit);
+  return targets.slice(0, limit);
 }

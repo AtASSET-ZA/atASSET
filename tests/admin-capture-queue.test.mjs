@@ -153,7 +153,7 @@ test("matching uses an admin-scoped customer and destination search instead of r
   assert.doesNotMatch(client, />Owner user ID</);
   assert.match(targetRoute, /searchAdminCaptureTargets/);
   assert.match(targetStore, /from public\.asset_register_items asset/);
-  assert.match(targetStore, /from public\.fuel_storage_units storage/);
+  assert.doesNotMatch(targetStore.slice(targetStore.indexOf("export async function searchAdminCaptureTargets")), /fuel_storage_units/);
   assert.match(targetStore, /left join public\.account_profiles profile/);
 });
 

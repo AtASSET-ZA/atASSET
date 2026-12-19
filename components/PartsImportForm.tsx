@@ -16,7 +16,6 @@ import {
   EDITOR_COLUMNS,
   pastePartsCells,
   partCellErrors,
-  EXAMPLE_PARTS,
 } from "../lib/parts-editor";
 import { AddPartField, PartDetailInputs, PartInput, DetailIcon } from "./PartsDetailFields";
 import VatPriceInput from "./VatPriceInput";
@@ -92,20 +91,10 @@ export default function PartsImportForm({
   const importHeading = useRef<HTMLHeadingElement>(null);
   const [rows, setRows] = useState<string[][]>(() => editSnapshot?.rows.length ? editSnapshot.rows : [emptyRow()]);
   const [stage, setStage] = useState<
-    "choose" | "example" | "file" | "mapping" | "entry" | "settings" | "review"
+    "choose" | "file" | "mapping" | "entry" | "settings" | "review"
   >(editSnapshot ? "entry" : "choose");
   useLayoutEffect(() => { importHeading.current?.focus(); }, [stage]);
   useEffect(() => { onStageChange?.(source === "file" && stage !== "choose" ? `import-${stage}` : source === "sheet" && stage === "entry" ? "sheet-entry" : stage); }, [stage, source, onStageChange]);
-  const exampleHeading = useRef<HTMLHeadingElement>(null);
-  const exampleButton = useRef<HTMLButtonElement>(null);
-  const returningFromExample = useRef(false);
-  useLayoutEffect(() => {
-    if (stage === "example") exampleHeading.current?.focus();
-    if (stage === "choose" && returningFromExample.current) {
-      returningFromExample.current = false;
-      exampleButton.current?.focus();
-    }
-  }, [stage]);
   const [attempted, setAttempted] = useState(false);
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [saved, setSaved] = useState("");
@@ -419,41 +408,7 @@ export default function PartsImportForm({
                   </button>
                 ))}
               </div>
-              <div className={styles.entryExample}>
-                <button ref={exampleButton} type="button" onClick={() => {setError(""); setStage("example");}}>See an example</button>
-              </div>
             </>
-          )}
-          {stage === "example" && (
-              <section className={styles.entryExampleView} aria-labelledby="parts-example-heading">
-                <h3 id="parts-example-heading" ref={exampleHeading} tabIndex={-1}>Example parts list</h3>
-                <p>
-                  Part number and quantity are required. Price, brand and
-                  description are optional. Keep part numbers as text in your
-                  spreadsheet to preserve leading zeros.
-                </p>
-                <div className={styles.tableWrap} role="region" aria-label="Example parts table" tabIndex={0}>
-                  <table>
-                    <thead>
-                      <tr>
-                        {PART_LABELS.map((l) => (
-                          <th key={l}>{l}</th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {EXAMPLE_PARTS.map((r) => (
-                        <tr key={r[0]}>
-                          {r.map((c, i) => (
-                            <td key={i}>{c || "Price on request"}</td>
-                          ))}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-
-              </section>
           )}
           {stage === "file" && <SpreadsheetUpload title="Upload your stocklist" fileLabel="Upload parts file" headingRef={importHeading}
             busy={busy} pasteMode={pasteMode} onModeChange={setPasteMode} pasted={pastedTable} onPasteChange={setPastedTable} onFile={loadFile} />}
@@ -734,10 +689,7 @@ export default function PartsImportForm({
             <button
               onClick={() => {
                 setError("");
-                if (stage === "example") {
-                  returningFromExample.current = true;
-                  setStage("choose");
-                } else if (stage === "review") {
+                if (stage === "review") {
                   setPreview(null);
                   setStage(editSnapshot ? "entry" : "settings");
                 } else if (stage === "settings") setStage("entry");

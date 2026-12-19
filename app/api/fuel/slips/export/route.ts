@@ -33,7 +33,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Asset not found.' }, { status: 404 });
     }
     const ids = new Set(Array.isArray(payload.ids) ? payload.ids as string[] : []);
-    const slips = filters ? selectFuelSlipsForReport(ledger.recentFuelSlips, filters) : ledger.recentFuelSlips.filter((slip) => ids.has(slip.id));
+    const slips = filters ? selectFuelSlipsForReport(ledger.recentFuelSlips, filters) : ledger.recentFuelSlips.filter((slip) => slip.targetType === 'asset' && ids.has(slip.id));
     // Never trust client records or silently export a partial/stale selection.
     if (!filters && slips.length !== ids.size) return NextResponse.json({ error: 'Some selected slips are no longer available. Refresh and try again.' }, { status: 409 });
     if (!slips.length) return NextResponse.json({ error: 'No fuel slips match this asset and timeline.' }, { status: 404 });

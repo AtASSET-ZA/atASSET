@@ -606,7 +606,7 @@ async function createFuelOutput(
   promotedFiles: CaptureRequestFile[],
   actor: CaptureAdminActor,
 ): Promise<string> {
-  if (!request.ownerUserId || (!request.assetId && !request.fuelStorageId)) {
+  if (!request.ownerUserId || !request.assetId || request.fuelStorageId) {
     throw new Error('CAPTURE_TARGET_REQUIRED');
   }
   const captured = normalizeFuelCapturePayload(request.capturedPayload, request.candidatePayload);
@@ -616,10 +616,9 @@ async function createFuelOutput(
   const result = await saveFuelSlipTransaction(request.ownerUserId, {
     captureRequestId: request.id,
     mode: 'automatic',
-    targetType: request.assetId ? 'asset' : 'storage_tank',
-    targetId: request.assetId ?? request.fuelStorageId,
+    targetType: 'asset',
+    targetId: request.assetId,
     assetId: request.assetId,
-    storageId: request.fuelStorageId,
     uploadId: primaryFile.promotedUploadId,
     documentFileUrl: `/api/capture-requests/${encodeURIComponent(request.id)}/files/${encodeURIComponent(primaryFile.id)}`,
     originalFilename: primaryFile.originalFileName,

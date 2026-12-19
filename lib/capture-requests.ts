@@ -764,7 +764,7 @@ export async function createCaptureRequest(
   assertCreationActor({ submissionChannel, ownerUserId }, actor);
 
   if (requestType === 'invoice' && fuelStorageId) throw new Error('CAPTURE_TARGET_INVALID');
-  if (requestType === 'fuel_slip' && Boolean(assetId) === Boolean(fuelStorageId)) {
+  if (requestType === 'fuel_slip' && (!assetId || fuelStorageId)) {
     throw new Error('CAPTURE_TARGET_INVALID');
   }
   if (requestType === 'fuel_slip' && !ownerUserId) throw new Error('CAPTURE_OWNER_REQUIRED');
@@ -1615,7 +1615,7 @@ export async function matchCaptureRequest(
     assertClaimedBy(existing, actor);
 
     if (requestType === 'invoice' && (!assetId || fuelStorageId)) throw new Error('CAPTURE_TARGET_INVALID');
-    if (requestType === 'fuel_slip' && Boolean(assetId) === Boolean(fuelStorageId)) {
+    if (requestType === 'fuel_slip' && (!assetId || fuelStorageId)) {
       throw new Error('CAPTURE_TARGET_INVALID');
     }
     await assertTargetOwnership(client, { ownerUserId, assetId, fuelStorageId });
@@ -1934,7 +1934,7 @@ export async function completeCaptureRequest(
       throw new Error('CAPTURE_COMPLETION_STATUS_INVALID');
     }
     assertClaimedBy(existing, actor);
-    if (!existing.owner_user_id || (!existing.asset_register_item_id && !existing.fuel_storage_id)) {
+    if (!existing.owner_user_id || !existing.asset_register_item_id || existing.fuel_storage_id) {
       throw new Error('CAPTURE_TARGET_REQUIRED');
     }
     await assertFilesReady(client, id);

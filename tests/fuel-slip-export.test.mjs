@@ -73,12 +73,12 @@ test('export rejects unauthenticated requests before rendering', async () => {
   assert.equal(route.rendered(), false);
 });
 test('export rejects IDs outside the scoped workspace and stale selections', async () => {
-  const route = exportRoute({ slips: [{ id: 'a', allowed: true }, { id: 'b', allowed: false }] });
+  const route = exportRoute({ slips: [{ id: 'a', targetType: 'asset', allowed: true }, { id: 'b', allowed: false }] });
   for (const ids of [['b'], ['a', 'missing']]) assert.equal((await route.post(ids)).status, 409);
   assert.equal(route.rendered(), false);
 });
 test('export validates format and returns private attachments for accessible records', async () => {
-  const route = exportRoute({ slips: [{ id: 'a', allowed: true }] });
+  const route = exportRoute({ slips: [{ id: 'a', targetType: 'asset', allowed: true }] });
   assert.equal((await route.post(['a'], 'csv')).status, 400);
   assert.equal((await route.post([])).status, 400);
   const response = await route.post(['a']);
@@ -88,7 +88,7 @@ test('export validates format and returns private attachments for accessible rec
 });
 
 test('PDF export renders authorized records with account context', async () => {
-  const route = exportRoute({ slips: [{ id: 'a', allowed: true }] });
+  const route = exportRoute({ slips: [{ id: 'a', targetType: 'asset', allowed: true }] });
   const response = await route.post(['a'], 'pdf');
   assert.equal(response.status, 200);
   assert.match(response.headers.get('Content-Type'), /application\/pdf/);
@@ -104,13 +104,14 @@ test('filtered asset exports include matching slips beyond the loaded page, neve
   assert.equal(response.status,200);
   assert.equal((await route.postFilters({assetId:'other',year:'2026',month:'9'})).status,404);
 });
-test('fuel slip export dates, capture status and storage targets are independent',()=>{
+test('fuel slip exports respect dates and capture status and exclude historical deliveries',()=>{
   const records=[{id:'a',assetId:'a',targetType:'asset',documentDate:'2026-09-01',extractionStatus:'extracted'},
     {id:'b',assetId:'a',targetType:'asset',documentDate:'2026-08-31',extractionStatus:'manual'},
     {id:'s',storageId:'tank',targetType:'storage_tank',documentDate:'2026-09-01',reviewRequired:true}];
   const filter=parseFuelSlipReportFilters({assetId:'a',year:'2026',month:'9',capture:'automatic'});
   assert.deepEqual(selectFuelSlipsForReport(records,filter).map(s=>s.id),['a']);
-  assert.deepEqual(selectFuelSlipsForReport(records,parseFuelSlipReportFilters({storageId:'tank',capture:'needs_review'})).map(s=>s.id),['s']);
+  assert.equal(parseFuelSlipReportFilters({storageId:'tank',capture:'needs_review'}),null);
+  assert.deepEqual(selectFuelSlipsForReport(records,parseFuelSlipReportFilters({})).map(s=>s.id),['a','b']);
   assert.equal(parseFuelSlipReportFilters({month:'9'}),null);
   assert.equal(parseFuelSlipReportFilters({year:'2026x'}),null);
 });

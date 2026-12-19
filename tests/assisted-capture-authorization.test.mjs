@@ -16,7 +16,8 @@ test('capture intake rejects non-owner direct accounts and gates owner-app mutat
     assert.match(route, /ownerAppCan\(ownerAppAccess, 'manage_finance'\)/);
     assert.match(route, /ownerAppCanAccessAsset\(ownerAppAccess,/);
   }
-  assert.match(fuelRoute, /targetType === 'asset'[\s\S]*?ownerAppAccess\.assetScope !== 'all'/);
+  assert.match(fuelRoute, /targetType !== 'asset'.*\|\| !targetId/);
+  assert.doesNotMatch(fuelRoute, /getFuelStorageById|storage_tank/);
 });
 
 test('owner-app capture status, review detail, decisions and files stay inside assigned assets', async () => {

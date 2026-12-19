@@ -16,7 +16,7 @@ export const OWNER_TEAM_PERMISSIONS = [
     { key: 'viewFuel', label: 'View fuel quantities', detail: 'Fuel entries, usage and consumption for accessible assets.' },
     { key: 'viewFuelCosts', label: 'View fuel prices', detail: 'Prices per litre, VAT and fuel amounts. Separate from asset values.' },
     { key: 'viewFuelStorage', label: 'View fuel tanks', detail: 'Assigned tanks and their stock levels. Tank access is separate from asset access.' },
-    { key: 'addFuel', label: 'Add fuel entries', detail: 'Record fuel slips for accessible assets or permitted tanks.' },
+    { key: 'addFuel', label: 'Add fuel entries', detail: 'Record fuel slips for accessible assets and stock movements for permitted tanks.' },
     { key: 'editFuel', label: 'Correct fuel entries', detail: 'Correct existing fuel slips within this person’s access.' },
     { key: 'voidFuel', label: 'Void fuel entries', detail: 'Void entries while retaining their history.' },
     { key: 'manageFuelStorage', label: 'Manage fuel tanks', detail: 'Create, edit and archive tanks. QR codes and access PINs stay with the account holder.' },

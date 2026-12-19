@@ -9,13 +9,13 @@ export function parseFuelSlipReportFilters(value: unknown): FuelSlipReportFilter
   if (filters.year !== 'all' && (!/^\d{4}$/.test(filters.year) || Number(filters.year)<2000 || Number(filters.year)>2200)) return null;
   if (filters.month !== 'all' && (!/^(?:[1-9]|1[0-2])$/.test(filters.month) || filters.year === 'all')) return null;
   if (!['all','manual','automatic','needs_review'].includes(filters.capture)) return null;
-  if (filters.assetId !== 'all' && filters.storageId !== 'all') return null;
+  if (filters.storageId !== 'all') return null;
   return filters;
 }
 export function selectFuelSlipsForReport(slips: FuelSlipTransaction[], filters: FuelSlipReportFilters): FuelSlipTransaction[] {
   return slips.filter(slip => {
     if (filters.assetId !== 'all' && (slip.targetType !== 'asset' || slip.assetId !== filters.assetId)) return false;
-    if (filters.storageId !== 'all' && (slip.targetType !== 'storage_tank' || slip.storageId !== filters.storageId)) return false;
+    if (slip.targetType !== 'asset') return false;
     const date = slip.documentDate || (slip.createdAtIso ? new Intl.DateTimeFormat('en-CA', {timeZone:'Africa/Johannesburg',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(slip.createdAtIso)) : '');
     if (filters.year !== 'all' && date.slice(0,4) !== filters.year) return false;
     if (filters.month !== 'all' && Number(date.slice(5,7)) !== Number(filters.month)) return false;

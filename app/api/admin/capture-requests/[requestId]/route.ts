@@ -232,9 +232,7 @@ function draftMatch(request: CaptureRequest, draft: Record<string, unknown>) {
   const ownerUserId = cleanText(draft.ownerUserId, 200);
   const assetId = cleanText(draft.assetId, 80);
   const fuelStorageId = cleanText(draft.fuelStorageId, 80);
-  const hasCompleteTarget = request.requestType === "invoice"
-    ? Boolean(ownerUserId && assetId && !fuelStorageId)
-    : Boolean(ownerUserId && (Boolean(assetId) !== Boolean(fuelStorageId)));
+  const hasCompleteTarget = Boolean(ownerUserId && assetId && !fuelStorageId);
   const changed = ownerUserId !== (request.ownerUserId ?? "")
     || assetId !== (request.assetId ?? "")
     || fuelStorageId !== (request.fuelStorageId ?? "");

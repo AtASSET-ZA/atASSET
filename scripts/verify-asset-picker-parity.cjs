@@ -17,7 +17,7 @@ const scenarios = [
   ['maintenance', 'maintenance', ['+Add Maintenance']],
   ['checklist', 'maintenance', ['Checklists']],
   ['maintenance-report', 'maintenance', ['Download', 'Specific asset']],
-  ['exclusions', 'fuel', ['Asset Exclusions']],
+  ['exclusions', 'fuel', ['Excluded Assets']],
   ['fuel-manual', 'fuel', ['Switch to Fuel Slips', 'Add fuel slip', 'Enter slip manually']],
   ['fuel-capture', 'fuel', ['Switch to Fuel Slips', 'Add fuel slip', 'Automatic upload']],
   ['export', 'register', ['Download', 'PDF report', 'Next', 'Choose Specific Assets']],

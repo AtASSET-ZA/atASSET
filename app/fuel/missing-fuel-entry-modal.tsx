@@ -120,8 +120,8 @@ function GearIcon(props: SVGProps<SVGSVGElement>) {
   return <IconBase {...props}><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.03.03-2.86 2.86-.03-.03A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 1.55V21h-4v-.05a1.7 1.7 0 0 0-1-1.55 1.7 1.7 0 0 0-1.88.34l-.03.03-2.86-2.86.03-.03A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3v-4h.05a1.7 1.7 0 0 0 1.55-1 1.7 1.7 0 0 0-.34-1.88l-.03-.03 2.86-2.86.03.03A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.55V3h4v.05a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.88-.34l.03-.03 2.86 2.86-.03.03A1.7 1.7 0 0 0 19.4 9a1.7 1.7 0 0 0 1.55 1H21v4h-.05a1.7 1.7 0 0 0-1.55 1Z" /></IconBase>;
 }
 
-function HistoryFuelIcon(props: SVGProps<SVGSVGElement>) {
-  return <IconBase {...props}><path d="M3 12a9 9 0 1 0 3-6.7" /><path d="M3 4v5h5" /><path d="M12 7v5l3 2" /><path d="M8 19.5V17a2 2 0 0 1 2-2h1" /></IconBase>;
+function FuelPumpIcon(props: SVGProps<SVGSVGElement>) {
+  return <IconBase {...props}><path d="M2 21h14M4 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M4 10h10m0 3h2a1 1 0 0 1 1 1v3a2 2 0 0 0 4 0V9l-4-4m2 2v3h2" /></IconBase>;
 }
 
 function CloseIcon(props: SVGProps<SVGSVGElement>) {
@@ -313,20 +313,20 @@ export function ManageFuelStorageChoiceModal({ storage, fuelTypeLabel, onClose, 
         <div className={choice.modalDivider} />
         <div className={choice.maintenanceChoiceBody}>
           <WholeRowGrid className={`${choice.maintenanceChoiceGrid} ${capture.cards}`}>
-            <button type="button" className={choice.maintenanceChoiceCard} onClick={onManage}>
+            <button type="button" className={choice.maintenanceChoiceCard} data-tone="blue" onClick={onManage}>
               <span className={choice.maintenanceChoiceIcon}><GearIcon /></span>
               <strong>Tank details</strong><small>Edit settings and alerts.</small>
             </button>
-            <button type="button" className={choice.maintenanceChoiceCard} onClick={onAdjust}>
+            <button type="button" className={choice.maintenanceChoiceCard} data-tone="orange" onClick={onAdjust}>
               <span className={choice.maintenanceChoiceIcon}><GaugeIcon /></span>
               <strong>Adjust stock</strong><small>Correct the fuel balance.</small>
             </button>
-            <button type="button" className={choice.maintenanceChoiceCard} onClick={onMissingEntry}>
-              <span className={choice.maintenanceChoiceIcon}><HistoryFuelIcon /></span>
+            <button type="button" className={choice.maintenanceChoiceCard} data-tone="green" onClick={onMissingEntry}>
+              <span className={choice.maintenanceChoiceIcon}><FuelPumpIcon /></span>
               <strong>Record fuel use</strong><small>Log fuel issued from this tank.</small>
             </button>
             {onReport && (
-              <button type="button" className={choice.maintenanceChoiceCard} onClick={onReport}>
+              <button type="button" className={choice.maintenanceChoiceCard} data-tone="purple" onClick={onReport}>
                 <span className={choice.maintenanceChoiceIcon}><IconBase><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4" /></IconBase></span>
                 <strong>Download report</strong><small>Export fuel records.</small>
               </button>

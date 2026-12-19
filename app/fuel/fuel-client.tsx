@@ -4337,7 +4337,7 @@ export default function FuelClient({
                     onClick={openExclusionsModal}
                    data-tooltip="Choose which assets count towards fuel work-use totals." data-tooltip-style="description">
                     <ExclusionIcon className={styles.buttonIcon} />
-                    <span>Asset Exclusions</span>
+                    <span>Excluded Assets</span>
                   </button>
                   <button
                     type="button"
@@ -4531,7 +4531,7 @@ export default function FuelClient({
           </button>
           <button type="button" className={styles.mobileQuickButton} onClick={openExclusionsModal} data-tooltip="Choose which assets count towards fuel work-use totals." data-tooltip-style="description">
             <ExclusionIcon className={styles.buttonIcon} />
-            <span>Asset Exclusions</span>
+            <span>Excluded Assets</span>
           </button>
           <button type="button" className={styles.mobileQuickButton} onClick={isSlipsPage ? openFuelSlipDownloadPanel : openReportModal} data-tooltip={isSlipsPage ? 'Download your fuel slip records.' : 'Download your storage tank fuel records.'} data-tooltip-style="description">
             <DownloadIcon className={styles.buttonIcon} />
@@ -4603,14 +4603,14 @@ export default function FuelClient({
       ) : null}
 
       {modalMode === 'exclusions' ? (
-        <div className={`${styles.fuelSlipFlowBackdrop} ${styles.accountFuelBackdrop}`} data-website-overlay role="dialog" aria-modal="true" aria-label="Fuel ledger exclusions">
+        <div className={`${styles.fuelSlipFlowBackdrop} ${styles.accountFuelBackdrop}`} data-website-overlay role="dialog" aria-modal="true" aria-label="Excluded Assets">
           <div className={`${styles.assetModal} ${styles.exclusionsModal} ${styles.accountFuelModal} ${accountStyles.modalTheme} ${!isExclusionEditorOpen ? pickerStyles.modal : ''}`} data-asset-choice-surface="true" data-asset-choice-modal="true">
             <div className={styles.modalHeader} data-asset-choice-header="true">
               <div>
                 <h2>
                   {isExclusionEditorOpen
                     ? exclusionSelectionAction === 'exclude' ? 'Confirm Fuel Exclusions' : 'Confirm Work-use Inclusion'
-                    : exclusionGroup === null ? 'Asset Exclusions' : exclusionGroup === 'included' ? 'Included assets' : 'Excluded assets'}
+                    : exclusionGroup === null ? 'Excluded Assets' : exclusionGroup === 'included' ? 'Included assets' : 'Excluded assets'}
                 </h2>
                 <p>
                   {isExclusionEditorOpen

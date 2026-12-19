@@ -57,6 +57,7 @@ import MarketplacePriceInput from '../../components/MarketplacePriceInput';
 import MarketplacePhotoEditor from '../../components/MarketplacePhotoEditor';
 import AssetTrackingPanel from '../../components/asset-register/AssetTrackingPanel';
 import advancedStyles from '../../components/asset-register/AdvancedSettings.module.css';
+import OwnerProblemDialog, { type OwnerProblem } from '../../components/asset-register/OwnerProblemDialog';
 import AssetMessageReader from '../../components/asset-register/AssetMessageReader';
 import CreateAssetRegisterModal, { type RegisterDetailsDraft } from '../../components/asset-register/CreateAssetRegisterModal';
 import ValueInclusionControl from '../../components/asset-register/ValueInclusionControl';
@@ -792,6 +793,7 @@ type LatestMaintenanceStatus = {
 };
 
 type LatestIssueNoteStatus = {
+  photoUrls?: string[];
   id: string;
   assetRegisterItemId: string;
   summary: string;
@@ -5900,7 +5902,7 @@ export default function AssetRegisterClient({
   const locallyNotedAssetNoticesRef = useRef(new Map<string, Array<{ kind: 'partner' | 'maintenance' | 'issue' | 'reminder'; id: string }>>());
   const [isDownloadingIndividualAssetMap, setIsDownloadingIndividualAssetMap] = useState(false);
   const individualAssetMapDownloadRef = useRef(false);
-  const [resolveIssue,setResolveIssue]=useState<{id:string;assetId:string;title:string;note:string}|null>(null);
+  const [resolveIssue, setResolveIssue] = useState<OwnerProblem | null>(null);
   const [busyIssueNoteStatusId, setBusyIssueNoteStatusId] = useState<string | null>(null);
   const [busyDealerCorrectionId, setBusyDealerCorrectionId] = useState<string | null>(null);
   const [busyRevalueAction, setBusyRevalueAction] = useState<RevalueMethod | null>(null);
@@ -13286,7 +13288,7 @@ export default function AssetRegisterClient({
       const data = (await response.json()) as { ok: boolean; error?: string };
 
       if (!response.ok || !data.ok) {
-        throw new Error(data.error ?? 'Failed to mark issue note as noted.');
+        throw new Error(data.error || 'Could not resolve the problem. Please retry.');
       }
 
       locallyNotedAssetNoticesRef.current.set(assetId, [...(locallyNotedAssetNoticesRef.current.get(assetId) ?? []), { kind: 'issue', id: issueNoteStatusId }]);
@@ -13300,11 +13302,6 @@ export default function AssetRegisterClient({
       setResolveIssue(null);
       setSummaryRecord(current=>current?.assetId===assetId ? null : current);
       setNotice({ tone: 'success', message: 'Problem marked as resolved.' });
-    } catch (error) {
-      setNotice({
-        tone: 'error',
-        message: error instanceof Error ? error.message : 'Failed to mark issue note as noted.',
-      });
     } finally {
       setBusyIssueNoteStatusId((current) => (current === issueNoteStatusId ? null : current));
     }
@@ -17120,15 +17117,17 @@ export default function AssetRegisterClient({
                               ) : null}
 
                               {issues.map((latestIssueNoteStatus) => {
-                                const isMarkingIssueNoteNoted = busyIssueNoteStatusId === latestIssueNoteStatus.id; const issueNoteMeta = [latestIssueNoteStatus.operatorName ? `By ${latestIssueNoteStatus.operatorName}` : '', latestIssueNoteStatus.createdAtIso ? formatDate(latestIssueNoteStatus.createdAtIso) : ''].filter(Boolean).join(' · ');
+                                const isMarkingIssueNoteNoted = busyIssueNoteStatusId === latestIssueNoteStatus.id;
+                                const openProblem = () => setResolveIssue({ ...latestIssueNoteStatus, assetId: asset.id, title: asset.title });
+                                const issueNoteMeta = [latestIssueNoteStatus.operatorName ? `By ${latestIssueNoteStatus.operatorName}` : '', latestIssueNoteStatus.createdAtIso ? formatDate(latestIssueNoteStatus.createdAtIso) : ''].filter(Boolean).join(' · ');
                                 return (
                                 <div key={latestIssueNoteStatus.id} className={`${styles.partnerNoteBanner} ${styles.issueNoteBanner}`} data-message-banner>
-                                  <AssetMessageReader title={'Open issue reported'} assetTitle={asset.title} className={styles.partnerNoteText} actions={canUseOwnerOnlyAssetActions ? (
+                                  <AssetMessageReader title={'Open issue reported'} assetTitle={asset.title} onOpen={canUseOwnerOnlyAssetActions ? openProblem : undefined} className={styles.partnerNoteText} actions={canUseOwnerOnlyAssetActions ? (
                                     <button
                                       type="button"
                                       className={styles.partnerNoteButton + ' appRedAction'}
                                       disabled={isMarkingIssueNoteNoted}
-                                      onClick={() => setResolveIssue({id:latestIssueNoteStatus.id,assetId:asset.id,title:asset.title,note:latestIssueNoteStatus.note})}
+                                      onClick={openProblem}
                                     >
                                       {isMarkingIssueNoteNoted ? 'Saving…' : 'Resolved'}
                                     </button>
@@ -17606,7 +17605,12 @@ export default function AssetRegisterClient({
         onClose={() => { setLicenceReviewAssetIds(null); setIsRegisterShareModalOpen(true); }}
         onContinue={() => openFullRegisterQuotePartnerPicker('license_renewal', true)}
       />}
-      {resolveIssue&&<LeadActionDialog title="Resolve problem" assetTitle={resolveIssue.title} busy={Boolean(busyIssueNoteStatusId)} onClose={()=>setResolveIssue(null)} footer={<><button className={styles.secondaryButton} disabled={Boolean(busyIssueNoteStatusId)} onClick={()=>setResolveIssue(null)}>Cancel</button><button className={styles.primaryButton} disabled={Boolean(busyIssueNoteStatusId)} onClick={()=>void handleMarkIssueNoteStatusNoted(resolveIssue.id,resolveIssue.assetId)}>{busyIssueNoteStatusId?'Saving…':'Yes, resolved'}</button></>}><p>Are you sure this problem is resolved?</p><p>{resolveIssue.note}</p></LeadActionDialog>}
+      {resolveIssue && canUseOwnerOnlyAssetActions && createPortal(
+        <OwnerProblemDialog key={resolveIssue.id} problem={resolveIssue} busy={Boolean(busyIssueNoteStatusId)}
+          onClose={() => setResolveIssue(null)}
+          onResolve={() => handleMarkIssueNoteStatusNoted(resolveIssue.id, resolveIssue.assetId)} />,
+        document.body,
+      )}
       {historyAsset&&<SharedAssetWorkDialog endpoint={`/api/asset-register/${historyAsset.id}`} action="history" assetTitle={historyAsset.title} assetSubtitle={historyAsset.details} onClose={()=>setHistoryAsset(null)}/>}
       {isAssetModalOpen && manualAssetStep === 1 && !editingAsset && choosingCustomType ? (
         <CustomAssetTypeDialog value={assetDraft.customAssetType} onBack={() => setChoosingCustomType(false)}

@@ -84,7 +84,7 @@ test('workspace resolution rejects revoked grants and cross-origin writes withou
 });
 test('adding fuel cannot overwrite an existing record or attach arbitrary files',async()=>{
  let writes=0;
- const routes=load('app/api/fuel/slips/route.ts',{'../../../../lib/team-write-guard':{teamWriteGuard:()=>({})},'next/server':next,'../../../../lib/fuel-ledger':{saveFuelSlipTransaction:async()=>{writes++}},'../../../../lib/owner-workspace-access':{resolveOwnerWorkspaceContext:async()=>({ok:true,context:{ownerUserId:'owner',team:{grant:{permissions:all()}}}})}});
+ const routes=load('app/api/fuel/slips/route.ts',{'../../../../lib/tank-scan-location':load('lib/tank-scan-location.ts'),'../../../../lib/team-write-guard':{teamWriteGuard:()=>({})},'next/server':next,'../../../../lib/fuel-ledger':{saveFuelSlipTransaction:async()=>{writes++}},'../../../../lib/owner-workspace-access':{resolveOwnerWorkspaceContext:async()=>({ok:true,context:{ownerUserId:'owner',team:{grant:{permissions:all()}}}})}});
  for(const field of ['id','slipId','fuelSlipId','captureRequestId','offlineEventId','uploadId','documentFileUrl']){
   const result=await routes.POST(new Request(url('/api/fuel/slips'),{method:'POST',body:JSON.stringify({targetType:'asset',assetId:'a',[field]:'existing'})}));
   assert.equal(result.status,403,field);

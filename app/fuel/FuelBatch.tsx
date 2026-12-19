@@ -1,8 +1,9 @@
 'use client';
 
-import SheetColumnHeader, { useSheetColumns } from '../../components/SheetColumnHeader';
+import SheetColumnHeader, { RowActionsIcon, useSheetColumns } from '../../components/SheetColumnHeader';
 import { DetailIcon } from '../../components/PartsDetailFields';
-import FuelSheetTools, { type SheetTool, optionalColumn } from './FuelSheetTools';
+import EntrySheetTools, { type SheetTool } from '../../components/EntrySheetTools';
+import { optionalColumn } from './FuelSheetTools';
 import view from './fuel-sheet.module.css';
 import { refillCapacityError } from '../../lib/fuel-recording';
 import { useEffect, useMemo, useState, useRef } from 'react';
@@ -51,13 +52,13 @@ const bulkMethods = [
 ] as const;
 const pageSize = 50;
 const widths: Partial<Record<Column, number>> = {
-  serial: 218,
-  tank: 176,
-  date: 166,
-  time: 142,
-  litres: 140,
-  before: 156,
-  after: 146,
+  serial: 190,
+  tank: 132,
+  date: 139,
+  time: 100,
+  litres: 90,
+  before: 107,
+  after: 103,
   operator: 185,
   activity: 200,
   place: 205,
@@ -205,7 +206,9 @@ export default function FuelBatch({
   }>();
   const grid = useRef<HTMLDivElement>(null);
   const layout = useSheetColumns('atasset:fuel-sheet:' + (slips ? 'slips' : 'storage'));
-  const ordered = layout.ordered(columns);
+  const ordered: Column[] = ['serial', ...layout.ordered(columns).filter((k) => k !== 'serial')];
+  const ready = checked.filter((v) => v.entry).length;
+  const incomplete = rows.filter((row, i) => !checked[i].entry && (attachments[i] || Object.values(row).some(value => value?.trim()))).length;
   const visible = review ? ordered : ordered.filter((k) => !hidden.includes(k));
   const width = (key: Column) =>
     layout.widths[key] ?? widths[key] ?? Math.max(162, (labels[key]?.length || 0) * 9 + 78);
@@ -380,7 +383,9 @@ export default function FuelBatch({
             {discard
               ? 'Discard unsaved entries?'
               : stage === 'edit'
-                ? 'Edit in a sheet'
+                ? slips
+                  ? 'Add fuel slips'
+                  : 'Record fuel use'
                 : slips
                   ? review
                     ? 'Review fuel slips'
@@ -389,12 +394,17 @@ export default function FuelBatch({
           </h2>
           <p>
             {storage
-              ? storage.name + ' · ' + storage.fuelType + ' · ' + format(storage.currentLitres) + ' available'
+              ? storage.name +
+                ' · ' +
+                storage.fuelType.charAt(0).toUpperCase() +
+                storage.fuelType.slice(1) +
+                ' · ' +
+                format(storage.currentLitres) +
+                ' available'
               : sheet
                 ? 'Fuel slips · Use a serial number or tank code per row'
                 : 'Use an asset serial number or a tank code per slip.'}
           </p>
-          {sheet && !discard && <progress aria-label="Sheet progress" value={review ? 3 : 2} max={3} />}
         </header>
         {discard ? (
           <footer className={parts.entryFooter}>
@@ -433,15 +443,22 @@ export default function FuelBatch({
                     <span>
                       {selected.length
                         ? selected.length + ' selected'
-                        : rows.length +
-                          ' ' +
-                          (slips
-                            ? rows.length === 1
-                              ? 'slip'
-                              : 'slips'
-                            : rows.length === 1
-                              ? 'entry'
-                              : 'entries')}
+                        : ready +
+                          (slips ? (ready === 1 ? ' slip' : ' slips') : ready === 1 ? ' entry' : ' entries')}
+                      {selected.length ? ' · Sheet total ' : ' · '}
+                      <b>{format(total)}</b>
+                      {slips ? (
+                        <>
+                          {' '}
+                          · <b>{amount.toLocaleString('en-ZA', { style: 'currency', currency: 'ZAR' })}</b>
+                        </>
+                      ) : (
+                        <>
+                          {' '}
+                          issued · <b>{format(remaining)}</b> remaining
+                        </>
+                      )}
+                      {incomplete > 0 && <> · {incomplete} incomplete</>}
                     </span>
                     <button
                       disabled={rows.length >= maxEntries}
@@ -452,13 +469,9 @@ export default function FuelBatch({
                     >
                       + Add row
                     </button>
-                    <button disabled={!hidden.length} onClick={() => setTool('add')}>
-                      <DetailIcon kind="addColumn" />
-                      Add column
-                    </button>
                     <button onClick={() => setTool('columns')}>
                       <DetailIcon kind="columns" />
-                      Manage columns
+                      Columns
                     </button>
                     <button onClick={() => setTool('bulk')}>
                       <DetailIcon kind="edit" />
@@ -508,6 +521,7 @@ export default function FuelBatch({
               key={stage + page}
               ref={grid}
               data-sheet-scroll={sheet || undefined}
+              style={{ '--pin-width': controlsWidth + width('serial') + 'px' } as React.CSSProperties}
               role={sheet ? 'region' : undefined}
               aria-label={sheet ? 'Fuel spreadsheet' : undefined}
               tabIndex={sheet ? 0 : undefined}
@@ -600,11 +614,15 @@ export default function FuelBatch({
                   </>
                 ) : (
                   <table
+                    data-entry-grid=""
                     className={parts.editorTable}
                     data-review={review || undefined}
-                    style={{
-                      width: controlsWidth + visible.reduce((n, k) => n + width(k), 0) + (slips ? 300 : 0),
-                    }}
+                    style={
+                      {
+                        '--pin-left': controlsWidth + 'px',
+                        width: controlsWidth + visible.reduce((n, k) => n + width(k), 0) + (slips ? 300 : 0),
+                      } as React.CSSProperties
+                    }
                   >
                     <colgroup>
                       <col style={{ width: controlsWidth }} />
@@ -637,10 +655,14 @@ export default function FuelBatch({
                               label={labels[key]!}
                               hint={optionalColumn(key, slips) ? 'Optional' : undefined}
                               width={width(key)}
-                              index={i}
-                              count={visible.length}
+                              index={i - 1}
+                              count={visible.length - 1}
                               getValues={() => rows.map((row) => row[key] || '')}
-                              onMove={review ? undefined : (d) => layout.move(columns, visible, key, d)}
+                              onMove={
+                                review || key === 'serial'
+                                  ? undefined
+                                  : (d) => layout.move(columns, visible.slice(1), key, d)
+                              }
                               onResize={(w, p) => layout.resize(key, w, p)}
                             />
                           </th>
@@ -675,26 +697,12 @@ export default function FuelBatch({
                                   <span className={parts.sheetRowNumber}>{i + 1}</span>
                                   <button
                                     type="button"
-                                    className={view.gear}
+                                    className={view.actionsButton}
                                     aria-label={'Actions for row ' + (i + 1)}
                                     aria-haspopup="dialog"
                                     onClick={() => setTool(i)}
                                   >
-                                    <svg
-                                      viewBox="0 0 24 24"
-                                      fill="none"
-                                      stroke="currentColor"
-                                      strokeWidth="1.7"
-                                      strokeLinecap="round"
-                                      strokeLinejoin="round"
-                                      aria-hidden="true"
-                                    >
-                                      <path
-                                        d="M9 3h6l.5 3 2 1.2 2.8-1 3 5.2-2.3 2v2.3l2.3 2-3 5.2-2.8-1-2 1.2L15 26H9l-.5-3-2-1.2-2.8 1-3-5.2 2.3-2v-2.3l-2.3-2 3-5.2 2.8 1 2-1.2Z"
-                                        transform="translate(2 0) scale(.8)"
-                                      />
-                                      <circle cx="11.6" cy="11.6" r="3.2" />
-                                    </svg>
+                                    <RowActionsIcon />
                                   </button>
                                 </div>
                               )}
@@ -713,7 +721,7 @@ export default function FuelBatch({
                               };
                               const list = options[key];
                               return (
-                                <td key={key}>
+                                <td data-key={key} key={key}>
                                   {review ? (
                                     row[key] || computed || '—'
                                   ) : list ? (
@@ -730,13 +738,15 @@ export default function FuelBatch({
                                     <input
                                       {...props}
                                       placeholder={
-                                        key === 'date'
-                                          ? 'DD/MM/YYYY'
-                                          : key === 'time'
-                                            ? 'HH:MM'
-                                            : key === 'operator'
-                                              ? 'Name or N/A'
-                                              : undefined
+                                        key === 'serial'
+                                          ? 'Type or paste serial'
+                                          : key === 'date'
+                                            ? 'DD/MM/YYYY'
+                                            : key === 'time'
+                                              ? 'HH:MM'
+                                              : key === 'operator'
+                                                ? 'Name or N/A'
+                                                : undefined
                                       }
                                       onPaste={(e) => {
                                         const text = e.clipboardData.getData('text');
@@ -826,14 +836,18 @@ export default function FuelBatch({
               </fieldset>
             </div>
             {tool !== null && (
-              <FuelSheetTools
+              <EntrySheetTools<Column>
                 tool={tool}
                 columns={ordered}
                 labels={labels}
                 options={options}
                 hidden={hidden}
-                selected={selected}
-                rows={rows}
+                locked={['serial', 'tank']}
+                defaultKey="date"
+                rowCount={rows.length}
+                count={selected.length || rows.length}
+                scope={selected.length ? 'selected' : 'all'}
+                limit={maxEntries}
                 onClose={() => setTool(null)}
                 onVisibility={(next) => {
                   snapshot();

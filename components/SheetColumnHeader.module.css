@@ -42,3 +42,30 @@
 }
 .grip::before { content: ""; width: 2px; height: 24px; border-radius: 2px; background: var(--app-border-strong, #9cb7a9); }
 .grip:is(:hover,:focus-visible,:active)::before { width: 3px; background: var(--app-primary, #17654c); }
+
+
+/* Keep captions on one baseline, with space for an optional hint below. */
+[data-entry-grid] .header {
+  display: block;
+  min-height: 38px;
+  text-align: left;
+}
+[data-entry-grid] .header .caption { display: block; }
+[data-entry-grid] .header .caption strong { line-height: 20px; font-size: 14px; }
+[data-entry-grid] .header .caption small { display:block; margin:0; font-size:12px; line-height:18px; font-weight:550; }
+[data-entry-grid] .moves {
+  position:absolute;
+  right:3px;
+  bottom:0;
+  background:var(--app-surface-soft,#eff7f3);
+  border-radius:6px;
+  opacity:0;
+}
+[data-entry-grid] th:is(:hover,:focus-within) .moves { opacity:1; }
+[data-entry-grid] .header .moves button { min-height:19px; height:19px; padding:0; }
+[data-entry-grid] .grip::before { opacity:0; }
+[data-entry-grid] th:is(:hover,:focus-within) .grip::before { opacity:1; }
+@media (hover:none) {
+  [data-entry-grid] .moves { opacity:1; position:static; }
+  [data-entry-grid] .grip::before { opacity:1; }
+}

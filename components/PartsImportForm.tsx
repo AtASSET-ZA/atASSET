@@ -6,6 +6,7 @@ import {
   PART_DETAIL_PRESETS,
   readPartsCsv,
   partsTableCsv,
+  parsePartNumericValue,
 } from "../lib/parts-network-csv";
 import { columnLetter, inspectPartsTable, mappedPartColumns } from "../lib/parts-import-mapping";
 import { readPartsExcel } from "../lib/parts-network-excel";
@@ -21,7 +22,7 @@ import { AddPartField, PartDetailInputs, PartInput, DetailIcon } from "./PartsDe
 import VatPriceInput from "./VatPriceInput";
 import PartsChoice from "./PartsChoice";
 import ModalSelect from "./AssetModalSelect";
-import SheetColumnHeader, { useSheetColumns } from "./SheetColumnHeader";
+import SheetColumnHeader, { RowActionsIcon, useSheetColumns } from "./SheetColumnHeader";
 import SpreadsheetUpload from "./SpreadsheetUpload";
 import importStyles from "./PartsImportForm.module.css";
 import PartsSheetTools, { type SheetTool } from "./PartsSheetTools";
@@ -94,7 +95,7 @@ export default function PartsImportForm({
     "choose" | "example" | "file" | "mapping" | "entry" | "settings" | "review"
   >(editSnapshot ? "entry" : "choose");
   useLayoutEffect(() => { importHeading.current?.focus(); }, [stage]);
-  useEffect(() => { onStageChange?.(source === "file" && stage !== "choose" ? `import-${stage}` : stage); }, [stage, source, onStageChange]);
+  useEffect(() => { onStageChange?.(source === "file" && stage !== "choose" ? `import-${stage}` : source === "sheet" && stage === "entry" ? "sheet-entry" : stage); }, [stage, source, onStageChange]);
   const exampleHeading = useRef<HTMLHeadingElement>(null);
   const exampleButton = useRef<HTMLButtonElement>(null);
   const returningFromExample = useRef(false);
@@ -119,7 +120,7 @@ export default function PartsImportForm({
   const [horizontalSize, setHorizontalSize] = useState({width: 0, content: 0});
   const layout = useSheetColumns('aim4price:parts-sheet:' + (listId ?? 'draft'));
   const columnIds = [...PART_FIELDS, ...extraFields.map(field => 'detail:' + field.id)];
-  const orderedColumns = layout.ordered(columnIds).map(id => columnIds.indexOf(id));
+  const orderedColumns = [0, ...layout.ordered(columnIds.slice(1)).map(id => columnIds.indexOf(id))];
   const visibleColumns = orderedColumns.filter(index => !hiddenColumns.includes(index));
   const visibleIds = visibleColumns.map(i => columnIds[i]);
   const widthOf = (i: number) => layout.widths[columnIds[i]] ?? defaultColumnWidths[i] ?? 180;
@@ -356,11 +357,11 @@ export default function PartsImportForm({
     change([...rows, emptyRow()]);
     setPage(Math.floor(rows.length / 50));
   }}>+ Add row</button>;
+  const units = rows.reduce((sum, row, i) => sum + (cellErrors[i] || !row[0].trim() ? 0 : parsePartNumericValue(row[2] || "0", i+1, "quantity")), 0);
   const sheetTools = <div className={styles.sheetToolbar} role="group" aria-label="Sheet tools">
-        <span>{selected.length ? `${selected.length} selected` : `${rows.length} ${rows.length === 1 ? "part" : "parts"}`}</span>
+        <span>{selected.length ? `${selected.length} selected` : `${populated.length} ${populated.length === 1 ? "part" : "parts"}`} · <b>{units.toLocaleString('en-ZA')} units</b>{invalid > 0 && ` · ${invalid} incomplete`}</span>
         {source !== "file" && addRowButton}
-        <AddPartField column fields={extraFields} onAdd={addField}/>
-        <button disabled={busy} onClick={() => setTool({kind: "columns"})}><DetailIcon kind="columns"/>Manage columns</button>
+        <button disabled={busy} onClick={() => setTool({kind: "columns"})}><DetailIcon kind="columns"/>Columns</button>
         <button disabled={busy || !rows.length} onClick={() => setTool({kind: "bulk"})}><DetailIcon kind="edit"/>Bulk edit</button>
         <button disabled={busy || !undo} onClick={() => {if (undo) {setRows(undo.rows);setExtraFields(undo.fields);setHiddenColumns(undo.hidden);setUndo(null);setSelected([]);setPage(0);setError("");setPreview(null);}}}><DetailIcon kind="undo"/>Undo</button>
       </div>;
@@ -376,7 +377,7 @@ export default function PartsImportForm({
           {saved}
         </p>
       )}
-      {tool && <PartsSheetTools removableFieldIds={extraFields.filter(f=>editSnapshot || !initialFields.some(old=>old.id===f.id)).map(f=>f.id)} listName={listName} extraFields={extraFields} tool={tool} vatIncluded={details.vatIncluded} rows={rows} selected={selected} hidden={hiddenColumns} onHidden={setHiddenColumns} labels={labels} onClose={() => setTool(null)} onApply={(next, removing, fields) => {change(next, removing);if(fields) {setExtraFields(fields);setMapping(mapping.map(value => value.startsWith("detail:") && !fields.some(f => `detail:${f.id}` === value) ? "" : value));setHiddenColumns(hiddenColumns.flatMap(i=>i<5 ? [i] : fields.some(f=>f.id===extraFields[i-5]?.id) ? [5+fields.findIndex(f=>f.id===extraFields[i-5]?.id)] : []));}setError("");if (removing) {setSelected([]);setPage(Math.min(page, Math.max(0, Math.ceil(next.length / 50) - 1)));}}} />}
+      {tool && <PartsSheetTools addColumn={<AddPartField column fields={extraFields} onAdd={field=>{setTool(null);addField(field);}}/>} removableFieldIds={extraFields.filter(f=>editSnapshot || !initialFields.some(old=>old.id===f.id)).map(f=>f.id)} listName={listName} extraFields={extraFields} tool={tool} vatIncluded={details.vatIncluded} rows={rows} selected={selected} hidden={hiddenColumns} onHidden={setHiddenColumns} labels={labels} onClose={() => setTool(null)} onApply={(next, removing, fields) => {change(next, removing);if(fields) {setExtraFields(fields);setMapping(mapping.map(value => value.startsWith("detail:") && !fields.some(f => `detail:${f.id}` === value) ? "" : value));setHiddenColumns(hiddenColumns.flatMap(i=>i<5 ? [i] : fields.some(f=>f.id===extraFields[i-5]?.id) ? [5+fields.findIndex(f=>f.id===extraFields[i-5]?.id)] : []));}setError("");if (removing) {setSelected([]);setPage(Math.min(page, Math.max(0, Math.ceil(next.length / 50) - 1)));}}} />}
       {sheetEntry && source !== "file" && sheetTools}
       <fieldset disabled={busy} className={styles.importFields}>
         <div key={stage} className={styles.stageBody}>
@@ -523,7 +524,7 @@ export default function PartsImportForm({
           {stage === "entry" && source !== "manual" && (
             <>
               <div ref={sheetRef} className={styles.editorWrap} role="region" aria-label="Parts spreadsheet" tabIndex={0}>
-                <table className={`${styles.editorTable} ${styles.independentRows}`}>
+                <table data-entry-grid="" className={`${styles.editorTable} ${styles.independentRows}`}>
                   <thead>
                     <tr data-sheet-scroll onScroll={e => panSheet(e.currentTarget.scrollLeft)}>
                       <th scope="col">
@@ -539,8 +540,8 @@ export default function PartsImportForm({
                       {orderedColumns.map(i => (
                         <th scope="col" key={columnIds[i]} data-field={columnIds[i]} data-column={i} hidden={hiddenColumns.includes(i)} style={{ flex: '0 0 ' + widthOf(i) + 'px' }}>
                           <SheetColumnHeader label={labels[i]} hint={i === 0 || i === 2 ? undefined : 'Optional'}
-                            index={visibleColumns.indexOf(i)} count={visibleColumns.length} width={widthOf(i)} getValues={() => rows.map(row => row[i] ?? "")}
-                            onMove={direction => layout.move(columnIds, visibleIds, columnIds[i], direction)}
+                            index={visibleColumns.indexOf(i)-1} count={visibleColumns.length-1} width={widthOf(i)} getValues={() => rows.map(row => row[i] ?? "")}
+                            onMove={i === 0 ? undefined : direction => layout.move(columnIds, visibleIds.slice(1), columnIds[i], direction)}
                             onResize={(width, persist) => layout.resize(columnIds[i], width, persist)} />
                         </th>
                       ))}
@@ -566,7 +567,7 @@ export default function PartsImportForm({
                               }
                             />}
                             <span className={styles.sheetRowNumber}>{i + 1}</span>
-                            {<button type="button" className={styles.sheetRowAction} title={`Row ${i + 1} options`} aria-haspopup="dialog" aria-label={`Actions for row ${i + 1}`} onClick={() => setTool({kind: "row", index: i})}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 3h6l.5 3 2 1.2 2.8-1 3 5.2-2.3 2v2.3l2.3 2-3 5.2-2.8-1-2 1.2L15 26H9l-.5-3-2-1.2-2.8 1-3-5.2 2.3-2v-2.3l-2.3-2 3-5.2 2.8 1 2-1.2Z" transform="translate(2 0) scale(.8)"/><circle cx="11.6" cy="11.6" r="3.2"/></svg></button>}
+                            {<button type="button" className={styles.sheetRowAction} title={`Row ${i + 1} options`} aria-haspopup="dialog" aria-label={`Actions for row ${i + 1}`} onClick={() => setTool({kind: "row", index: i})}><RowActionsIcon/></button>}
                             </div>
                           </td>
                           {orderedColumns.map(j => (

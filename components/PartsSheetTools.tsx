@@ -14,7 +14,8 @@ import PartsChoice from "./PartsChoice";
 import styles from "../app/dealer/parts/parts.module.css";
 
 export type SheetTool = { kind: "columns" | "bulk" } | { kind: "row"; index: number };
-export default function PartsSheetTools({ tool, rows, selected, hidden, vatIncluded, onHidden, onApply, onClose, labels = PART_LABELS, extraFields = [], listName, removableFieldIds }: {
+export default function PartsSheetTools({ addColumn, tool, rows, selected, hidden, vatIncluded, onHidden, onApply, onClose, labels = PART_LABELS, extraFields = [], listName, removableFieldIds }: {
+  addColumn?: React.ReactNode;
   labels?: string[];
   removableFieldIds?: string[];
   extraFields?: PartDetailField[];
@@ -207,7 +208,8 @@ export default function PartsSheetTools({ tool, rows, selected, hidden, vatInclu
           : <button className={styles.primary} disabled={!targets.length || (bulkStep === 2 && (!changed.length || (field !== 0 && operation !== "clear" && !value.trim())))} onClick={() => goToStep(bulkStep + 1)}>{bulkStep === 2 ? "Preview changes" : "Continue"}</button>}
       </div>
     </footer> : <footer className={styles.sheetToolFooter}>
-      {tool.kind==="columns" && columnAction ? <><button onClick={()=>setColumnAction(null)}>Back</button><button className={styles.sheetDelete} disabled={columnAction.kind==="clear" && !columnValueCount} onClick={applyColumnAction}>{columnAction.kind==="delete" ? "Delete column from sheet" : "Clear values in sheet"}</button></> : <button className={tool.kind==="columns" ? styles.primary : undefined} onClick={onClose}>{tool.kind === "columns" ? "Done" : "Cancel"}</button>}
+      {tool.kind==="columns" && !columnAction && addColumn}
+    {tool.kind==="columns" && columnAction ? <><button onClick={()=>setColumnAction(null)}>Back</button><button className={styles.sheetDelete} disabled={columnAction.kind==="clear" && !columnValueCount} onClick={applyColumnAction}>{columnAction.kind==="delete" ? "Delete column from sheet" : "Clear values in sheet"}</button></> : <button className={tool.kind==="columns" ? styles.primary : undefined} onClick={onClose}>{tool.kind === "columns" ? "Done" : "Cancel"}</button>}
       {tool.kind === "row" && rowMode === "delete" && <button className={styles.sheetDelete} onClick={() => {onApply(rows.filter((_, i) => i !== tool.index), true);onClose();}}>Delete row from sheet</button>}
 
     </footer>}

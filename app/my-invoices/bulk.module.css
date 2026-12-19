@@ -6,11 +6,6 @@
   overflow: hidden;
   color: var(--app-text, #173e34);
 }
-.bulk progress {
-  height: 0.5rem;
-  accent-color: #13764a;
-  max-width: 100%;
-}
 .bulk footer {
   margin-top: 12px;
   flex-wrap: wrap;
@@ -188,4 +183,77 @@
   .bulk .grid th {
     padding: 5px;
   }
+}
+.bulk .grid[data-entry-grid] {
+  table-layout: fixed;
+  min-width: 0;
+  border: 1px solid var(--app-border, #cadbd4);
+  border-radius: 10px;
+}
+.bulk .grid[data-entry-grid] :is(td, th) {
+  box-sizing: border-box;
+  border-right: 1px solid var(--app-border, #cadbd4);
+  border-bottom: 1px solid var(--app-border, #cadbd4);
+  text-align: left;
+  background: var(--app-surface, #fff);
+  padding: 6px;
+  overflow: hidden;
+}
+.bulk .grid[data-entry-grid] th {
+  vertical-align: top;
+  background: var(--app-surface-soft, #eff7f3);
+  padding: 10px;
+}
+.bulk .grid[data-entry-grid] td:first-child button {
+  display: inline-grid;
+  vertical-align: middle;
+  padding: 3px;
+  margin: 0;
+  border: 0;
+}
+.bulk .grid[data-entry-grid] tbody td :is(input:not([type='checkbox']), select) {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  border-radius: 6px;
+}
+.bulk .grid[data-entry-grid] tbody td :is(input, select):focus {
+  outline: 2px solid var(--app-primary, #17654c);
+  outline-offset: -2px;
+}
+.bulk .toolbar {
+  justify-content: flex-start;
+  gap: 10px;
+}
+@container (min-width:751px) {
+  .bulk .grid[data-entry-grid] tr > :nth-child(2) {
+    position: sticky;
+    left: 116px;
+    z-index: 1;
+    box-shadow: 4px 0 8px -5px #123c3055;
+  }
+  .bulk .grid[data-entry-grid] tr > th:nth-child(2) {
+    z-index: 3;
+  }
+}
+.bulk [data-sheet-scroll] > fieldset {
+  padding: 0;
+}
+.bulk .grid[data-entry-grid] tbody td:first-child label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  vertical-align: middle;
+}
+.bulk .grid[data-entry-grid] tbody td:first-child input {
+  margin: 0;
+}
+.bulk .grid[data-entry-grid] tbody td input:not([type='checkbox']) {
+  --typing-input-fill: transparent;
+}
+.bulk .grid[data-entry-grid] tbody td:nth-child(2) select {
+  font-size: 13px;
+  padding-block: 4px;
 }

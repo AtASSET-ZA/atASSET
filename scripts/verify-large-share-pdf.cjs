@@ -134,7 +134,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await click('Back');
  await page.waitForSelector(row);
  await click('Unselect shown (2)');
- await page.type('dialog input[aria-label="Search assets"]','VIN-0');
+ await page.type('dialog input[aria-label="Search assets"]','VIN-1');
  await click('Select all shown (1)');
  await click('Clear');
  await page.waitForFunction(selector=>document.querySelectorAll(selector).length===2,row);

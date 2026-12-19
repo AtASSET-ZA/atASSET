@@ -2,6 +2,7 @@
 import { createPortal } from 'react-dom';
 import dynamic from 'next/dynamic';
 import ScanFiles from './ScanFiles';
+import ScanReading from './ScanReading';
 import AssetScanMenu, { type AssetAction } from './AssetScanMenu';
 import QrAccessChoices from '../../../components/QrAccessChoices';
 import TankScanPanel from '../../../components/TankScanPanel';
@@ -3394,6 +3395,19 @@ export default function ScanClient({
         </form>
       </AssetAccessPanel>
     );
+  }
+
+  if (publicScan && asset && activeEditor === 'usage' && isMeterUsageMode(asset)) {
+    return createPortal(<div className={styles.scanWork} data-compact-phone-actions>
+      <ScanReading title={asset.title} kilometres={asset.usageMode === 'km'}
+        saved={(savedAsset ?? asset).hours} value={draft.hours}
+        busy={isSaving || isUploading} error={notice?.tone === 'error' ? notice.message : ''}
+        onChange={hours => {
+          setNotice(null);
+          setDraft(current => ({ ...current, hours }));
+        }}
+        onClose={closeEditor} onSave={() => void handleSaveUpdate()} />
+    </div>, document.body);
   }
 
   if (publicScan && asset && activeEditor === 'photos') {

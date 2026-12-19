@@ -557,16 +557,19 @@ export async function POST(request: NextRequest, context: RouteContext) {
       }
     }
 
+    const uploadOnly = access.accessMode === 'scan_pin' || access.accessMode === 'website_account';
     let recentEvents = [saved.event];
 
-    try {
-      recentEvents = await listRecentScanEvents(saved.asset.id, 8);
-    } catch (recentEventsError) {
-      console.warn("[scan-event] QR update saved, but recent scan events could not be reloaded", {
-        publicAssetCode,
-        assetId: saved.asset.id,
-        error: recentEventsError,
-      });
+    if (!uploadOnly) {
+      try {
+        recentEvents = await listRecentScanEvents(saved.asset.id, 8);
+      } catch (recentEventsError) {
+        console.warn("[scan-event] QR update saved, but recent scan events could not be reloaded", {
+          publicAssetCode,
+          assetId: saved.asset.id,
+          error: recentEventsError,
+        });
+      }
     }
 
     const metadata = {
@@ -608,9 +611,8 @@ export async function POST(request: NextRequest, context: RouteContext) {
       ...(rights ? { asset: { id: saved.asset.id, hours: saved.asset.hours, title: saved.asset.title,
         userId: saved.asset.userId, usageMode: saved.asset.usageMode, publicAssetCode, photos: [],
         canUpdateFuel: saved.asset.canUpdateFuel, maintenanceIdentity: saved.asset.maintenanceIdentity } } : {
-      asset: saved.asset,
-      event: recentEvents[0] ?? saved.event,
-      recentEvents }),
+      asset: uploadOnly ? { ...saved.asset, photos: [] } : saved.asset,
+      ...(uploadOnly ? { recentEvents: [] } : { event: recentEvents[0] ?? saved.event, recentEvents }) }),
       scheduledMaintenanceCompletion,
     });
   } catch (error) {

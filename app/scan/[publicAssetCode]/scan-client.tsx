@@ -1,6 +1,7 @@
 "use client";
 import { createPortal } from 'react-dom';
 import dynamic from 'next/dynamic';
+import ScanFiles from './ScanFiles';
 import AssetScanMenu, { type AssetAction } from './AssetScanMenu';
 import QrAccessChoices from '../../../components/QrAccessChoices';
 import TankScanPanel from '../../../components/TankScanPanel';
@@ -3393,6 +3394,32 @@ export default function ScanClient({
         </form>
       </AssetAccessPanel>
     );
+  }
+
+  if (publicScan && asset && activeEditor === 'photos') {
+    const rights = accountQuery ? workspace?.permissions : undefined;
+    const session = readQrScanSession(normalizedCode);
+    return createPortal(<div className={styles.scanWork} data-compact-phone-actions>
+      <ScanFiles title={asset.title} photos={rights?.uploadPhotos ?? true} documents={rights?.uploadDocuments ?? true}
+        onClose={closeEditor} onSave={async (files, requestId) => {
+          const data = new FormData();
+          data.set('requestId', requestId);
+          data.set('operatorName', operatorName);
+          data.set('latitude', draft.latitude || session?.latitude || '');
+          data.set('longitude', draft.longitude || session?.longitude || '');
+          data.set('accuracy', session?.gpsAccuracyMeters || '');
+          for (const file of files) {
+            data.append('files', file.type === 'application/pdf' ? file : await compressQrPhoto(file));
+          }
+          const response = await fetch('/api/scan/assets/' + encodeURIComponent(normalizedCode) + '/files' + accountQuery,
+            { method: 'POST', credentials: 'same-origin', body: data });
+          const result = await response.json().catch(() => null);
+          if (!response.ok || !result?.ok) throw new Error(result?.error || 'Unable to save files. Please retry.');
+          closeEditor();
+          setScreen('menu');
+          setConfirmation({ message: 'Files saved', offline: false });
+        }} />
+    </div>, document.body);
   }
 
   if (publicScan && asset && !activeEditor) {

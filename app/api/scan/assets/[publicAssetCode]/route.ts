@@ -9,7 +9,6 @@ import {
 } from "../../../../../lib/scan-auth";
 import {
   getScanAssetAccessContext,
-  listRecentScanEvents,
   normalizePublicAssetCode,
   type ScanAssetAccessContext,
   type ScanSafeAsset,
@@ -141,7 +140,6 @@ export async function GET(request: NextRequest, context: RouteContext) {
 
   const manager = access.accessMode === "owner_session" ? await getOwnerAppAccess() : null;
   if (access.accessMode === "owner_session" && !manager) return NextResponse.json({ ok: false, error: "Sign in again." }, { status: 401 });
-  const recentEvents = manager || access.permissions ? [] : await listRecentScanEvents(access.asset.id, 8);
   let openMaintenance: Array<{
     id: string;
     maintenanceType: "service" | "checkup";
@@ -207,8 +205,8 @@ export async function GET(request: NextRequest, context: RouteContext) {
       lastKnownLat: ownerAppCan(manager, 'viewMap') ? access.asset.lastKnownLat : null,
       lastKnownLng: ownerAppCan(manager, 'viewMap') ? access.asset.lastKnownLng : null,
       lastKnownLocationText: ownerAppCan(manager, 'viewMap') ? access.asset.lastKnownLocationText : '',
-    } : access.asset,
-    recentEvents,
+    } : { ...access.asset, photos: [] },
+    recentEvents: [],
     openMaintenance,
   });
 }

@@ -12,7 +12,7 @@ const cards = [
   ['fuel', 'Record fuel', 'Log fuel from a tank or station.', 'M2 21h14M4 21V5q0-2 2-2h6q2 0 2 2v16M4 10h10m0 3h2q2 0 2 2v2a2 2 0 0 0 4 0V9l-5-5m2 2-1 2 2 2h2'],
   ['problem', 'Report problem', 'Report a fault or breakdown.', 'M10.2 4a2 2 0 0 1 3.6 0l8.1 14a2 2 0 0 1-1.8 3H3.9a2 2 0 0 1-1.8-3ZM12 9v5m0 3v.1'],
   ['maintenance', 'Maintenance', 'Record a service or repair.', 'M21 5.5 17 9l-2-2 3.5-4A6 6 0 0 0 11 10L3 18a2 2 0 0 0 3 3l8-8a6 6 0 0 0 7-7.5ZM3 3l4 2 1 3-3-1zM8 8l2 2m4 6 5 5 2-2-5-5'],
-  ['photos', 'Add photos', 'Take or upload photos.', 'M3 7h4l2-3h6l2 3h4v13H3zM16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0'],
+  ['photos', 'Photos & documents', 'Take a photo or upload files.', 'M3 7h4l2-3h6l2 3h4v13H3zM16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0'],
 ] as const;
 const sources = [
   ['slip', 'Fuel slip', 'Record fuel bought at a fuel station.', 'M5 3h14v18l-3-2-4 2-4-2-3 2ZM8 7h8m-8 4h6m-6 4h3'],
@@ -33,7 +33,7 @@ export default function AssetScanMenu({ title, usage, meter, fuel, rights, choos
     if (key === 'fuel') return fuel && (slip || storage);
     if (rights && !rights.updateLocation) return false;
     if (key === 'usage') return meter && (!rights || rights.updateUsage);
-    if (key === 'photos') return !rights || rights.uploadPhotos;
+    if (key === 'photos') return !rights || rights.uploadPhotos || rights.uploadDocuments;
     return !rights || (rights.recordMaintenance && (key === 'problem' || !meter || rights.updateUsage));
   });
   return (
@@ -62,7 +62,7 @@ export default function AssetScanMenu({ title, usage, meter, fuel, rights, choos
                 <span className={choice.maintenanceChoiceIcon}>
                   <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round"><path d={path}/></svg>
                 </span>
-                <strong aria-live="polite">{opening === key ? 'Opening…' : label}</strong><small>{detail}</small>
+                <strong aria-live="polite">{opening === key ? 'Opening…' : key === 'photos' && rights && !rights.uploadPhotos ? 'Upload documents' : key === 'photos' && rights && !rights.uploadDocuments ? 'Add photos' : label}</strong><small>{key === 'photos' && rights && !rights.uploadPhotos ? 'Upload PDFs.' : detail}</small>
               </button>
             ))}
           </WholeRowGrid>

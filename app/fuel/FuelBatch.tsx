@@ -5,13 +5,10 @@ import { DetailIcon } from '../../components/PartsDetailFields';
 import EntrySheetTools, { type SheetTool } from '../../components/EntrySheetTools';
 import { optionalColumn } from './FuelSheetTools';
 import view from './fuel-sheet.module.css';
-import { refillCapacityError } from '../../lib/fuel-recording';
 import { useEffect, useMemo, useState, useRef } from 'react';
 import {
   labels as storageLabels,
-  example as storageExample,
   type Column,
-  slipExample,
   slipLabels,
   slipFuels,
   slipUnits,
@@ -53,7 +50,6 @@ const bulkMethods = [
 const pageSize = 50;
 const widths: Partial<Record<Column, number>> = {
   serial: 190,
-  tank: 132,
   date: 139,
   time: 100,
   litres: 90,
@@ -77,7 +73,6 @@ function sheetConfig(slips: boolean) {
     labels,
     options,
     columns: Object.keys(labels) as Column[],
-    example: slips ? slipExample : storageExample,
   };
 }
 
@@ -90,7 +85,7 @@ async function template(slips: boolean) {
   sheet.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
   sheet.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF145541' } };
   for (const key of columns.filter(
-    (k) => ['serial', 'tank', 'date', 'time', 'cardLast4'].includes(k) || k.endsWith('Number'),
+    (k) => ['serial', 'date', 'time', 'cardLast4'].includes(k) || k.endsWith('Number'),
   ))
     sheet.getColumn(key).numFmt = '@';
   for (const [key, values] of Object.entries(options)) {
@@ -109,7 +104,6 @@ async function template(slips: boolean) {
 
 type Props = {
   assets: MissingFuelAsset[];
-  tanks?: (MissingFuelStorage & { publicFuelStorageCode: string })[];
 
   onClose: () => void;
   onBack: () => void;
@@ -120,7 +114,6 @@ type Props = {
 );
 export default function FuelBatch({
   slips = false,
-  tanks,
   assets,
   storage,
   onSingle,
@@ -128,7 +121,7 @@ export default function FuelBatch({
   onBack,
   onSaved,
 }: Props) {
-  const { labels, columns, options, example } = sheetConfig(slips);
+  const { labels, columns, options } = sheetConfig(slips);
   const [stage, go] = useState<Stage>(slips ? 'bulk' : 'choose');
   const [rows, setRows] = useState<FuelRow[]>([{}]);
   const [page, setPage] = useState(0);
@@ -136,7 +129,6 @@ export default function FuelBatch({
   const [error, setError] = useState('');
   const [duplicate, setDuplicate] = useState(false);
   const [confirmed, confirm] = useState(false);
-  const [expanded, expand] = useState(false);
   const [discard, setDiscard] = useState<'close' | 'back'>();
   const [attachments, setAttachments] = useState<(File | undefined)[]>([]);
   const file = useRef<HTMLInputElement>(null);
@@ -145,25 +137,10 @@ export default function FuelBatch({
     sheet = stage === 'edit' || review;
   const index = useMemo(() => serialIndex(assets), [assets]);
   const checked = useMemo(() => {
-    const additions = new Map<string, number>();
     return rows.map((row) => {
       const asset = index.get(serialKey(row.serial || ''));
       try {
         const entry = slips ? parseSlip(row) : parseEntry(row);
-        if ('tank' in entry && entry.tank) {
-          const tank = tanks?.find((t) => serialKey(t.publicFuelStorageCode) === entry.tank);
-          if (!tank) throw Error('Unknown tank code.');
-          if (tank.fuelType.toLowerCase() !== entry.fuelType.toLowerCase())
-            throw Error('Fuel type does not match ' + tank.name + '.');
-          const previous = additions.get(tank.id) || 0;
-          const error = refillCapacityError(
-            { ...tank, currentLitres: tank.currentLitres + previous },
-            entry.litres,
-          );
-          if (error) throw Error(error);
-          additions.set(tank.id, previous + entry.litres);
-          return { tank, entry, error: '' };
-        }
         if (!asset)
           throw Error(asset === null ? 'Ambiguous serial number.' : 'No eligible asset with this serial.');
         const metric = entry.usageMetric;
@@ -179,7 +156,7 @@ export default function FuelBatch({
         return { asset, error: message(e) };
       }
     });
-  }, [rows, index, slips, tanks]);
+  }, [rows, index, slips]);
   const total = checked.reduce((sum, v) => sum + (v.entry?.litres || 0), 0);
   const deducted = checked.reduce(
     (sum, v) =>
@@ -208,7 +185,9 @@ export default function FuelBatch({
   const layout = useSheetColumns('atasset:fuel-sheet:' + (slips ? 'slips' : 'storage'));
   const ordered: Column[] = ['serial', ...layout.ordered(columns).filter((k) => k !== 'serial')];
   const ready = checked.filter((v) => v.entry).length;
-  const incomplete = rows.filter((row, i) => !checked[i].entry && (attachments[i] || Object.values(row).some(value => value?.trim()))).length;
+  const incomplete = rows.filter(
+    (row, i) => !checked[i].entry && (attachments[i] || Object.values(row).some((value) => value?.trim())),
+  ).length;
   const visible = review ? ordered : ordered.filter((k) => !hidden.includes(k));
   const width = (key: Column) =>
     layout.widths[key] ?? widths[key] ?? Math.max(162, (labels[key]?.length || 0) * 9 + 78);
@@ -402,8 +381,8 @@ export default function FuelBatch({
                 format(storage.currentLitres) +
                 ' available'
               : sheet
-                ? 'Fuel slips · Use a serial number or tank code per row'
-                : 'Use an asset serial number or a tank code per slip.'}
+                ? 'Fuel slips · Use the asset serial number for each slip.'
+                : 'Link each slip using the asset serial number.'}
           </p>
         </header>
         {discard ? (
@@ -418,8 +397,7 @@ export default function FuelBatch({
                 {review ? (
                   <span>
                     {rows.length} entries · {new Set(checked.map((v) => v.asset?.id).filter(Boolean)).size}{' '}
-                    assets{' '}
-                    {slips && <>· {new Set(checked.map((v) => v.tank?.id).filter(Boolean)).size} tanks</>} ·{' '}
+                    assets ·{' '}
                     {slips ? (
                       format(total) +
                       ' · ' +
@@ -507,16 +485,6 @@ export default function FuelBatch({
                 )}
               </div>
             )}
-            {slips && !review && tanks && tanks.length > 0 && stage === 'bulk' && (
-              <details style={{ overflow: 'auto', maxHeight: '8rem', marginBottom: 12 }}>
-                <summary>View tank codes</summary>
-                {tanks.map((t) => (
-                  <p key={t.id}>
-                    {t.name} · {t.publicFuelStorageCode} · {t.fuelType}
-                  </p>
-                ))}
-              </details>
-            )}
             <div
               key={stage + page}
               ref={grid}
@@ -564,52 +532,18 @@ export default function FuelBatch({
                       ))}
                     </div>
                     {stage === 'bulk' && (
-                      <div className={css.example}>
-                        <input
-                          hidden
-                          type="file"
-                          accept=".csv,.xlsx"
-                          ref={file}
-                          aria-label="Upload fuel entries"
-                          onChange={(event) => {
-                            const input = event.target.files?.[0];
-                            event.target.value = '';
-                            if (input) void run(() => upload(input));
-                          }}
-                        />
-                        <button aria-expanded={expanded} onClick={() => expand(!expanded)}>
-                          See an example
-                        </button>
-                        {expanded && (
-                          <div className={css.exampleContent}>
-                            <p>
-                              Use one row per fill, up to {maxEntries}.{' '}
-                              {slips
-                                ? 'For tank purchases, leave levels, usage and work details blank. Up to 25 MB of attachments per batch.'
-                                : 'Match by serial number only.'}{' '}
-                              Use template headings or keep the same column order.
-                            </p>
-                            <div style={{ overflow: 'auto' }}>
-                              <table>
-                                <thead>
-                                  <tr>
-                                    {columns.map((k) => (
-                                      <th key={k}>{labels[k]}</th>
-                                    ))}
-                                  </tr>
-                                </thead>
-                                <tbody>
-                                  <tr>
-                                    {columns.map((k) => (
-                                      <td key={k}>{example[k]}</td>
-                                    ))}
-                                  </tr>
-                                </tbody>
-                              </table>
-                            </div>
-                          </div>
-                        )}
-                      </div>
+                      <input
+                        hidden
+                        type="file"
+                        accept=".csv,.xlsx"
+                        ref={file}
+                        aria-label="Upload fuel entries"
+                        onChange={(event) => {
+                          const input = event.target.files?.[0];
+                          event.target.value = '';
+                          if (input) void run(() => upload(input));
+                        }}
+                      />
                     )}
                   </>
                 ) : (
@@ -774,9 +708,7 @@ export default function FuelBatch({
                                   )}
                                   {key === 'serial' && (
                                     <>
-                                      <small data-match="yes">
-                                        {checked[i].asset?.title || checked[i].tank?.name}
-                                      </small>
+                                      <small data-match="yes">{checked[i].asset?.title}</small>
                                       {Object.values(row).some(Boolean) && (
                                         <small data-match="no">{checked[i].error}</small>
                                       )}
@@ -842,7 +774,7 @@ export default function FuelBatch({
                 labels={labels}
                 options={options}
                 hidden={hidden}
-                locked={['serial', 'tank']}
+                locked={['serial']}
                 defaultKey="date"
                 rowCount={rows.length}
                 count={selected.length || rows.length}

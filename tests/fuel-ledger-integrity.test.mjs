@@ -366,12 +366,10 @@ const assetSlip = {
   usageNotApplicable: true, operatorName: 'Operator', activityText: 'Moving feed',
 };
 
-test('slips require supplier on both targets and work area on assets before reserving a transaction', async () => {
+test('slips require assets, supplier and work area before reserving a transaction', async () => {
   const save = input => fuelApi.saveFuelSlipTransaction('owner', input);
-  for (const slip of [assetSlip, tankSlip]) {
-    for (const supplierName of [undefined, '', '  \t ']) {
-      await assert.rejects(save({ ...slip, supplierName }), { name: 'FuelFieldError', field: 'supplierName' });
-    }
+  for (const supplierName of [undefined, '', '  \t ']) {
+    await assert.rejects(save({ ...assetSlip, supplierName }), { name: 'FuelFieldError', field: 'supplierName' });
   }
   const asset = { ...assetSlip, supplierName: 'Yard Garage', locationText: 'GPS 1, 2', note: 'North field' };
   for (const workAreaText of [undefined, '', '   ', '\n']) {
@@ -382,7 +380,9 @@ test('slips require supplier on both targets and work area on assets before rese
   await assert.rejects(save({ ...draft, id: 'editing' }), { field: 'workAreaText' });
   await assert.rejects(save({ ...draft, captureRequestId: '99999999-9999-4999-8999-999999999999' }), { field: 'workAreaText' });
   await assert.rejects(save({ ...draft, id: 'editing', workAreaText: 'North field' }), /Reached transaction/);
-  await assert.rejects(save({ ...tankSlip, supplierName: 'Yard Garage' }), /Reached transaction/);
+  for(const input of [tankSlip, {...tankSlip,mode:'automatic'}, {...asset,storageId:'tank'}, {...asset,targetType:'tank'}]) {
+    await assert.rejects(save({ ...input, supplierName: 'Yard Garage' }), /only be recorded against an asset/);
+  }
 });
 
 test('incomplete automatic and offline drafts cannot post stock, usage or costs', async () => {
@@ -402,7 +402,6 @@ test('incomplete automatic and offline drafts cannot post stock, usage or costs'
     },
   }));
   for (const input of [
-    { ...tankSlip, mode: 'automatic', uploadId: 'photo', extractionStatus: 'needs_review' },
     { ...assetSlip, supplierName: 'Depot', mode: 'automatic', uploadId: 'photo', reviewRequired: true },
     { ...assetSlip, supplierName: 'Depot', offlineEventId: 'a'.repeat(64) },
   ]) {
@@ -648,6 +647,9 @@ test('bulk slips match owner serials, roll back all costs and replay once', asyn
 test('bulk slip columns preserve serials, cents, place, payment and VAT', () => {
   const { slipLabels, slipExample, fromCells, parseSlip, parseEntry, example } = loadTs('lib/fuel-sheet.ts');
   const { readPartsCsv } = loadTs('lib/parts-network-csv.ts');
+  assert.ok(!Object.values(slipLabels).includes('Tank code'));
+  assert.throws(()=>fromCells([['Serial number','Tank code'],['001','T1']],0,true),/unknown columns/);
+  assert.throws(()=>parseSlip({...slipExample,serial:''}),/serial number/);
   const keys = Object.keys(slipLabels).reverse();
   const row = {...slipExample, serial:'0012', pricePerLitre:'', totalAmount:'2700,00',
     vatIncluded:'Yes', vatAmount:'100', vatRate:'15%', unit:'km', reading:'12345'};
@@ -666,7 +668,7 @@ test('bulk slip columns preserve serials, cents, place, payment and VAT', () => 
   assert.equal(parseEntry(example).tankBalanceTreatment,'not_yet_reflected');
 });
 
-test('bulk slips post asset invoices and tank stock once, including after retries', async () => {
+test('asset slips never change tank stock, including mixed batches and retries', async () => {
   const { PGlite } = await import('@electric-sql/pglite');
   const { NextRequest, NextResponse } = await import('next/server.js');
   const db = new PGlite();
@@ -706,16 +708,17 @@ test('bulk slips post asset invoices and tank stock once, including after retrie
     const save=(rows,key=batch,confirmed=false)=>api.recordFuelSlipBatch('owner',{auditActorUserId:'owner'},rows,key,confirmed);
     const purchase={tank:code,supplierName:'Garage',fuelType:'Diesel',date:'01/01/2025',litres:'250',pricePerLitre:'20.50'};
     const fill={...purchase,tank:'',serial:'001-b',before:'20',after:'90',unit:'N/A',operator:'Jane',place:'Farm',activity:'Hauling',cardLast4:'0012',assetId:'forged'};
-    await assert.rejects(save([purchase,{...fill,serial:'Test'}]),/Row 2: Unknown serial/);
-    await assert.rejects(save([purchase,{...purchase,litres:'200'}]),/Row 2: Only/);
+    await assert.rejects(save([fill,{...fill,serial:'Test'}]),/Row 2: Unknown serial/);
+    await assert.rejects(save([fill,purchase]),/Row 2:.*Fuel Storage/);
+    await assert.rejects(save([{...fill,tank:code}]),/Row 1:.*Fuel Storage/);
     await assert.rejects(save([fill,fill]),/duplicate/);
     assert.equal((await db.query('select * from fuel_slips')).rows.length,0);
     assert.equal((await db.query('select * from asset_invoices')).rows.length,0);
-    assert.equal(await save([purchase,fill]),true);
-    assert.equal(await save([purchase,fill]),false);
+    assert.equal(await save([fill]),true);
+    assert.equal(await save([fill]),false);
     await assert.rejects(save([fill],tank),/duplicate/);
-    assert.equal((await db.query('select * from fuel_slips')).rows.length,2);
-    assert.equal(Number((await db.query('select current_litres from fuel_storage_units')).rows[0].current_litres),850);
+    assert.equal((await db.query('select * from fuel_slips')).rows.length,1);
+    assert.equal(Number((await db.query('select current_litres from fuel_storage_units')).rows[0].current_litres),600);
     const invoices=(await db.query('select * from asset_invoices')).rows;
     assert.equal(invoices.length,1);
     assert.equal(invoices[0].asset_register_item_id,asset);
@@ -723,6 +726,12 @@ test('bulk slips post asset invoices and tank stock once, including after retrie
     assert.equal((await db.query('select work_area_text from asset_scan_events')).rows[0].work_area_text,'Farm');
     await db.exec("insert into asset_register_items(id,user_id,serial_number) values(gen_random_uuid(),'owner','001-B')");
     await assert.rejects(save([fill],tank),/Ambiguous/);
+    // A receipt posted by an older client as a delivery must stay read-only.
+    const legacy = (await db.query("update fuel_slips set target_type='storage_tank',storage_id=$1,asset_register_item_id=null returning id", [tank])).rows[0].id;
+    await assert.rejects(api.voidFuelSlipTransaction('owner',legacy), /belongs to Fuel Storage/);
+    await assert.rejects(api.saveFuelSlipTransaction('owner',{...assetSlip,assetId:asset,id:legacy,supplierName:'Depot',workAreaText:'Farm'}), /belongs to Fuel Storage/);
+    assert.equal((await db.query('select record_status from fuel_slips')).rows[0].record_status,'active');
+    assert.equal(Number((await db.query('select current_litres from fuel_storage_units')).rows[0].current_litres),600);
   }finally{await db.close();}
 });
 

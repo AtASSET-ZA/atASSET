@@ -13,7 +13,6 @@ import {
   createAssetRegisterUpload,
   deleteUnreferencedAssetRegisterUploads,
 } from '../../../../lib/asset-register-uploads';
-import { getFuelStorageById } from '../../../../lib/fuel-ledger';
 import { getOwnerAppAccess, ownerAppCan, ownerAppCanAccessAsset } from '../../../../lib/owner-app-access';
 import {
   assertWorkspaceAssetAccess,
@@ -68,17 +67,13 @@ export async function POST(request: Request) {
   const targetId = String(formData.get('targetId') ?? '').trim();
   const file = fileEntry(formData.get('file'));
   const submittedPayload = payloadObject(formData.get('submittedPayload'));
-  if ((targetType !== 'asset' && targetType !== 'storage_tank') || !targetId) {
-    return NextResponse.json({ ok: false, error: 'Choose an asset or storage tank first.' }, { status: 400 });
+  if (targetType !== 'asset' || !targetId || formData.get('storageId') || submittedPayload.storageId || submittedPayload.fuelStorageId) {
+    return NextResponse.json({ ok: false, error: 'Choose an asset first.' }, { status: 400 });
   }
   if (!file) return NextResponse.json({ ok: false, error: 'Attach a fuel slip or photo.' }, { status: 400 });
   if (
     ownerAppAccess?.sessionKind === 'owner-app-user'
-    && (
-      targetType === 'asset'
-        ? !ownerAppCanAccessAsset(ownerAppAccess, targetId)
-        : ownerAppAccess.assetScope !== 'all'
-    )
+    && !ownerAppCanAccessAsset(ownerAppAccess, targetId)
   ) {
     return NextResponse.json({ ok: false, error: 'The selected fuel target could not be found.' }, { status: 404 });
   }
@@ -87,18 +82,13 @@ export async function POST(request: Request) {
   let captureFileLinked = false;
   let createdCaptureId = '';
   try {
-    const asset = targetType === 'asset'
-      ? await getAssetRegisterItemById(context.ownerUserId, targetId)
-      : null;
-    const storage = targetType === 'storage_tank'
-      ? await getFuelStorageById(context.ownerUserId, targetId)
-      : null;
-    if (targetType === 'asset') await assertWorkspaceAssetAccess(context, targetId);
-    if ((targetType === 'asset' && !asset) || (targetType === 'storage_tank' && !storage)) {
+    await assertWorkspaceAssetAccess(context, targetId);
+    const asset = await getAssetRegisterItemById(context.ownerUserId, targetId);
+    if (!asset) {
       return NextResponse.json({ ok: false, error: 'The selected fuel target could not be found.' }, { status: 404 });
     }
 
-    const targetLabel = asset?.title || storage?.name || 'Fuel slip';
+    const targetLabel = asset.title || 'Fuel slip';
     const [validated] = await validatePublicInvoiceFiles([file]);
     const upload = await createAssetRegisterUpload({
       userId: context.ownerUserId,
@@ -115,14 +105,14 @@ export async function POST(request: Request) {
       requestType: 'fuel_slip',
       submissionChannel: 'owner_upload',
       ownerUserId: context.ownerUserId,
-      assetId: asset?.id ?? null,
-      fuelStorageId: storage?.id ?? null,
+      assetId: asset.id,
+      fuelStorageId: null,
       sender: {
         type: 'owner',
         name: context.actorName,
         email: context.actorEmail,
       },
-      assetReference: asset?.serialNumber || storage?.publicFuelStorageCode || '',
+      assetReference: asset.serialNumber || '',
       requesterNote: String(submittedPayload.note ?? '').trim(),
       candidatePayload: { ...submittedPayload, targetLabel },
     }, actor);

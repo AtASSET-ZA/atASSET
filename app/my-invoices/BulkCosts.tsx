@@ -69,7 +69,6 @@ export default function BulkCosts({ load, save, onBack, onClose }: Props) {
   const [source, setSource] = useState<Source>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [example, setExample] = useState(false);
   const [paste, setPaste] = useState(false);
   const [text, setText] = useState('');
   const [sheets, setSheets] = useState<Sheet[]>([]);
@@ -535,47 +534,6 @@ export default function BulkCosts({ load, save, onBack, onClose }: Props) {
                           </span>
                         </button>
                       ))}
-                    </div>
-                    <div className={css.example}>
-                      <button
-                        aria-expanded={example}
-                        aria-controls="cost-example"
-                        onClick={() => setExample(!example)}
-                      >
-                        See an example
-                      </button>
-                      <div id="cost-example" hidden={!example} className={css.exampleContent}>
-                        <p>
-                          Use an exact asset name, registration, reference, serial number or VIN. Include the
-                          supplier, invoice date, category and total including VAT.
-                        </p>
-                        <table>
-                          <thead>
-                            <tr>
-                              {columns.slice(0, 9).map((k) => (
-                                <th key={k}>{fieldName(k)}</th>
-                              ))}
-                            </tr>
-                          </thead>
-                          <tbody>
-                            <tr>
-                              {[
-                                'TR-014',
-                                'Farm Workshop',
-                                'INV-42',
-                                '13/11/2026',
-                                'Repairs',
-                                '1 000,00',
-                                '150,00',
-                                '1 150,00',
-                                '1400',
-                              ].map((v) => (
-                                <td key={v}>{v}</td>
-                              ))}
-                            </tr>
-                          </tbody>
-                        </table>
-                      </div>
                     </div>
                   </>
                 )}

@@ -1331,7 +1331,7 @@ export default function CaptureQueueClient({ initialStatus = "open", initialOwne
                         value={matchSearch}
                         onChange={(event) => setMatchSearch(event.target.value)}
                         placeholder={detail.requestType === "fuel_slip"
-                          ? "Search customer, asset, tank, serial or code"
+                          ? "Search customer, asset or serial"
                           : "Search customer, asset or serial"}
                         autoComplete="off"
                       />
@@ -1343,7 +1343,7 @@ export default function CaptureQueueClient({ initialStatus = "open", initialOwne
                             <strong>{target.targetDisplayName}</strong>
                             <span>· {[target.ownerDisplayName, target.targetType === "fuel_storage" ? "Fuel storage" : "Asset", target.reference, target.meta].filter(Boolean).join(" · ")}</span>
                           </button>
-                        )) : <span className={styles.targetEmpty}>No matching customer, asset or tank found.</span>}
+                        )) : <span className={styles.targetEmpty}>No matching customer or asset found.</span>}
                       </DropdownOverlay>
                     ) : null}
                   </div>

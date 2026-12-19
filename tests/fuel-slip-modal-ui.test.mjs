@@ -263,9 +263,8 @@ vm.runInNewContext(ts.transpileModule(stepSource + '\nexports.pages = getFuelSli
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
 }).outputText, { exports: stepExports });
 
-test('asset and storage flows include all stages and return validation to the relevant page', () => {
-  assert.equal(stepExports.pages(true).join(','), 'details,levels,extra,activity,payment,context,attachment,confirm');
-  assert.equal(stepExports.pages(false).join(','), 'details,extra,payment,context,attachment,confirm');
+test('fuel slips always include the asset stages and return validation to the relevant page', () => {
+  assert.equal(stepExports.pages().join(','), 'details,levels,extra,activity,payment,context,attachment,confirm');
   for (const field of ['documentDate', 'fuelType', 'litres', 'totalAmount']) assert.equal(stepExports.pageForField(field), 'details');
   for (const field of ['odometerReading', 'hourMeterReading', 'operatorName']) assert.equal(stepExports.pageForField(field), 'extra');
   assert.equal(stepExports.pageForField('activityText'), 'activity');
@@ -474,17 +473,15 @@ test('missing register links are looked up once per owner without adding histori
   assert.deepEqual(assets, [{ id: 'active' }]);
 });
 
-test('expanded slips show the asset or storage tank name beneath its label', () => {
+test('expanded slips show only the asset name beneath its label', () => {
   const source = sliceBetween(client, 'function fuelSlipTargetLabel(', 'function fuelSlipStatusLabel(')
     + sliceBetween(client, 'function fuelSlipTargetTypeLabel(', 'function buildFuelSlipDraftFromRecord(');
   const context = {};
   vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText, context);
   const asset = { targetType: 'asset', assetTitle: '2001 BMW 3 Series Sedan' };
-  const tank = { ...asset, targetType: 'storage_tank', storageName: 'Main Diesel Tank' };
   assert.equal(context.fuelSlipTargetTypeLabel(asset), 'Asset');
   assert.equal(context.fuelSlipTargetLabel(asset), asset.assetTitle);
-  assert.equal(context.fuelSlipTargetTypeLabel(tank), 'Storage tank');
-  assert.equal(context.fuelSlipTargetLabel(tank), tank.storageName);
+  assert.doesNotMatch(source, /storageName|storage_tank/);
   assert.equal(context.fuelSlipTargetLabel({ ...asset, assetTitle: ' ' }, 'Not recorded'), 'Not recorded');
   assert.ok(sharedResults.includes('{fuelSlipTargetTypeLabel(slip)}</small>'));
   assert.ok(sharedResults.includes("<strong>{fuelSlipTargetLabel(slip, 'Not recorded')}</strong>"));
@@ -651,7 +648,7 @@ test('entry steps have question headings and payment skips only on request', () 
   for (const [step, {question}] of Object.entries(slips)) if (step !== 'confirm') assert.match(question, /\?$/);
   for (const question of Object.values(issues)) assert.match(question, /\?$/);
   for (const step of ['levels', 'activity', 'context']) assert.equal(issues[step], slips[step].question);
-  const choice = sliceBetween(client, 'const hasPaymentDetails =', 'const isTankPurchase =');
+  const choice = sliceBetween(client, 'const hasPaymentDetails =', 'const slipHeading =');
   const showChoice = (fuelSlipDraft, paymentExpanded = false, fuelSlipFormPage = 'payment') =>
     vm.runInNewContext(choice + '\nshowPaymentChoice;', {fuelSlipDraft, paymentExpanded, fuelSlipFormPage});
   assert.equal(showChoice({}), true);
@@ -842,7 +839,7 @@ test('fuel guidance is attached to the next input and never to whole pickers or 
   assert.match(client, /optionalPageEmpty .*\? '' : slipGuide.action/);
   assert.doesNotMatch(client + storage, /(?:choicesClassName|listClassName|nextClassName)=\{fuelNext|Grid\} .*fuelNext|assetList\} .*fuelNext/);
   assert.doesNotMatch(storage, /Location and notes · Optional|>Skip<|'Skip'/);
-  assert.match(client, /fuelSlipFormPage === 'context' \? isTankPurchase && !fuelSlipDraft.note.trim/);
+  assert.doesNotMatch(client, /isTankPurchase|filteredFuelSlipStorages|storageTargetRow/);
 });
 
 test('every purchase requires a supplier and an asset fill also requires a work area, including during review', () => {

@@ -11,7 +11,7 @@ import { getDb } from './db';
 import { hashScanPin, verifyScanPin } from './scan-pin';
 import { ensureAccountProfileColumns } from './account-profile';
 import { buildAssetRegisterUploadUrl } from './asset-register-uploads';
-import { fuelPercent, refillCapacityError } from './fuel-recording';
+import { fuelPercent } from './fuel-recording';
 import { parseFuelSlipDecimal } from './fuel-slip-number';
 import { getOwnerAppAccess, ownerAppCan, managerCanAccessTank } from './owner-app-access';
 import { resolveAssetUsage } from './asset-usage';
@@ -5187,6 +5187,12 @@ async function clearFuelSlipAssetLastFields(client: PoolClient, userId: string, 
 async function removeFuelSlipSideEffects(client: PoolClient, userId: string, slip: FuelSlipRow): Promise<void> {
   const fuelSlipId = asText(slip.id);
   if (!fuelSlipId) return;
+  // Historical deliveries must never be reversed through a receipt edit or void.
+  if (slip.target_type !== 'asset' || slip.storage_id || slip.fuel_storage_event_id) {
+    throw Error('This delivery belongs to Fuel Storage and cannot be changed through Fuel Slips.');
+  }
+  const linked = await client.query('select 1 from public.fuel_storage_events where user_id=$1 and fuel_slip_id::text=$2 limit 1', [userId, fuelSlipId]);
+  if (linked.rows.length) throw Error('This record is linked to Fuel Storage.');
 
   await client.query(
     `
@@ -5200,56 +5206,6 @@ async function removeFuelSlipSideEffects(client: PoolClient, userId: string, sli
     `,
     [userId, fuelSlipId],
   );
-
-  const eventResult = await client.query<{ id: string; storage_id: string | null; litres: string | number | null; event_type: string | null }>(
-    `
-      select id::text, storage_id::text, litres, event_type
-      from public.fuel_storage_events
-      where user_id = $1
-        and (fuel_slip_id::text = $2 or ($3 <> '' and id::text = $3))
-      for update
-    `,
-    [userId, fuelSlipId, asText(slip.fuel_storage_event_id)],
-  );
-
-  for (const eventRow of eventResult.rows) {
-    const eventId = asText(eventRow.id);
-    const storageId = asText(eventRow.storage_id);
-    const litres = normalizeOptionalLitres(eventRow.litres) ?? 0;
-    const eventType = normalizeEventType(eventRow.event_type);
-
-    if (storageId && litres > 0 && (eventType === 'stock_in' || eventType === 'opening_balance')) {
-      const storageResult = await client.query<FuelStorageRow>(
-        `
-          select ${fuelStorageSelectSql()}
-          from public.fuel_storage_units
-          where user_id = $1 and id::text = $2
-          for update
-        `,
-        [userId, storageId],
-      );
-      const storage = storageResult.rows[0] ? mapStorageRow(storageResult.rows[0]) : null;
-
-      if (storage) {
-        const nextLitres = Math.max(0, roundLitres(storage.currentLitres - litres));
-        await client.query(
-          `
-            update public.fuel_storage_units
-            set current_litres = $3::numeric, updated_at = now()
-            where user_id = $1 and id::text = $2
-          `,
-          [userId, storageId, nextLitres],
-        );
-      }
-    }
-
-    if (eventId) {
-      await client.query(
-        `delete from public.fuel_storage_events where user_id = $1 and id::text = $2`,
-        [userId, eventId],
-      );
-    }
-  }
 
   await client.query(
     `
@@ -5392,36 +5348,24 @@ export async function recordFuelSlipBatch(
       [userId, ids]);
     if (prior.rows.length === rows.length) return false;
     if (prior.rows.length) throw Error('Check previously saved slips before submitting again.');
-    const tanks = await client.query<FuelStorageRow>(`select ${fuelStorageSelectSql()} from public.fuel_storage_units
-      where user_id=$1 and status='active' and upper(public_fuel_storage_code)=any($2::text[])
-      order by id for update`, [userId,entries.map(e=>e.tank).filter(Boolean)]);
-    const assets = await lockBatchAssets(client,userId,entries.filter(e=>e.serial));
+    const assets = await lockBatchAssets(client,userId,entries);
     for (const [i,entry] of entries.entries()) {
       try {
-        let assetId:string|undefined,storageId:string|undefined;
-        if (entry.serial) {
-          const asset = assets.get(entry.serial);
-          if (!asset) throw Error(asset===null?'Ambiguous serial number.':'Unknown serial number.');
-          assetId = asset.id;
-        } else {
-          const matches=tanks.rows.filter(t=>t.public_fuel_storage_code?.toUpperCase()===entry.tank);
-          if(matches.length!==1)throw Error('Unknown or ambiguous tank code.');
-          const tank=mapStorageRow(matches[0]);
-          if(tank.fuelType.toLowerCase()!==entry.fuelType.toLowerCase())throw Error('Fuel type does not match '+tank.name+'.');
-          storageId=tank.id;
-        }
+        const asset = assets.get(entry.serial);
+        if (!asset) throw Error(asset===null?'Ambiguous serial number.':'Unknown serial number.');
+        const assetId = asset.id;
         if (!confirmDuplicates) {
           const prior = await client.query(`select 1 from public.fuel_slips
             where user_id=$1 and record_status='active' and (
               (lower(supplier_name)=lower($2) and (($3<>'' and lower(slip_number)=lower($3))
                 or ($4<>'' and lower(transaction_number)=lower($4))))
-              or ((asset_register_item_id::text=$5 or storage_id::text=$6) and document_date=$7::date
-                and litres=$8 and total_amount=$9)) limit 1`,
-            [userId,entry.supplierName,entry.slipNumber,entry.transactionNumber,assetId,storageId,
+              or (asset_register_item_id::text=$5 and document_date=$6::date
+                and litres=$7 and total_amount=$8)) limit 1`,
+            [userId,entry.supplierName,entry.slipNumber,entry.transactionNumber,assetId,
               entry.documentDate,entry.litres,entry.totalAmount]);
           if(prior.rows.length)throw new FuelDuplicateError(`Row ${i+1} matches a possible duplicate slip. Check supplier references and same-day purchases before saving.`);
         }
-        await saveFuelSlipTransaction(userId,{...entry,...actor,...files.get(i),targetType:assetId?'asset':'storage_tank',assetId,storageId,mode:'manual',captureRequestId:ids[i]},guardForRow(),'owner_session',client);
+        await saveFuelSlipTransaction(userId,{...entry,...actor,...files.get(i),targetType:'asset',assetId,mode:'manual',captureRequestId:ids[i]},guardForRow(),'owner_session',client);
       } catch(error){
         if(error instanceof FuelDuplicateError)throw error;
         throw Error(`Row ${i+1}: ${error instanceof Error?error.message:'Invalid fuel slip.'}`);
@@ -5432,6 +5376,10 @@ export async function recordFuelSlipBatch(
 }
 
 export async function saveFuelSlipTransaction(userId: string, input: SaveFuelSlipInput, guard: WorkspaceWriteGuard = {}, actorType: 'owner_session' | 'scan_pin' = 'owner_session', transaction?: PoolClient): Promise<FuelSlipSaveResult> {
+  if (input.targetType !== 'asset' || input.storageId || /^(storage_tank|storage|tank):/i.test(String(input.targetId ?? '').trim()) ||
+      ['tank','tankCode','fuelStorageId','publicFuelStorageCode'].some(key=>Reflect.get(input,key))) {
+    throw Error('Fuel slips can only be recorded against an asset. Record deliveries in Fuel Storage.');
+  }
   if (!transaction) await ensureFuelLedgerTables();
 
   const db = getDb();
@@ -5455,10 +5403,10 @@ export async function saveFuelSlipTransaction(userId: string, input: SaveFuelSli
     const existingId = existingCapture.rows[0]?.id;
     if (existingId) {
       const fuelSlip = await getFuelSlipTransactionById(userId, existingId);
-      if (!fuelSlip) throw new Error('Fuel slip could not be loaded after saving.');
+      if (!fuelSlip || fuelSlip.targetType !== 'asset') throw new Error('Fuel slip could not be loaded after saving.');
       return {
         fuelSlip,
-        storage: fuelSlip.storageId ? await getFuelStorageById(userId, fuelSlip.storageId) : null,
+        storage: null,
         event: null,
         assets: await listFuelAssetsForUser(userId),
         pendingReview: fuelSlip.reviewRequired,
@@ -5467,11 +5415,10 @@ export async function saveFuelSlipTransaction(userId: string, input: SaveFuelSli
     }
   }
   const existingFuelSlipId = normalizedFuelSlipIdFromInput(input);
-  const targetType = normalizeFuelSlipTargetType(input.targetType);
+  const targetType = 'asset';
   const rawTargetId = trimText(input.targetId, 120);
   const targetId = rawTargetId.includes(':') ? rawTargetId.split(':').pop() ?? rawTargetId : rawTargetId;
-  const assetId = targetType === 'asset' ? trimText(input.assetId, 80) || targetId : '';
-  const storageId = targetType === 'storage_tank' ? trimText(input.storageId, 80) || targetId : '';
+  const assetId = trimText(input.assetId, 80) || targetId;
   const captureMode = trimText(input.mode, 20).toLowerCase() === 'automatic' ? 'automatic' : 'manual';
   const parsedLitres = normalizeOptionalLitres(input.litres);
   const litres = parsedLitres !== null && parsedLitres > 0 ? parsedLitres : null;
@@ -5535,7 +5482,6 @@ export async function saveFuelSlipTransaction(userId: string, input: SaveFuelSli
   if (!fuelType) coreMissingReasons.push('Fuel type');
   if (litres === null || litres <= 0) coreMissingReasons.push('Litres greater than 0');
   if (totalAmount === null) coreMissingReasons.push('Total amount');
-  const coreComplete = coreMissingReasons.length === 0;
 
   if (captureMode === 'automatic' && !existingFuelSlipId && !uploadId && !documentFileUrl) {
     throw new Error('Upload the fuel slip photo or PDF before saving an automatic fuel slip.');
@@ -5547,10 +5493,6 @@ export async function saveFuelSlipTransaction(userId: string, input: SaveFuelSli
 
   if (targetType === 'asset' && !offlineEventId && (assetFuelPercentBefore === null || assetFuelPercentAfter === null)) {
     throw new Error('Enter both fuel percentages as whole numbers from 0 to 100.');
-  }
-
-  if (targetType === 'storage_tank' && !storageId) {
-    throw new Error('Choose the storage tank for this fuel slip.');
   }
 
   // Older offline entries and incomplete extractions may still be kept for review.
@@ -5586,7 +5528,6 @@ export async function saveFuelSlipTransaction(userId: string, input: SaveFuelSli
     }
 
     let asset: FuelLedgerAsset | null = null;
-    let storage: FuelLedgerStorage | null = null;
     let workUseExcluded = false;
     let workUseExclusionReason = '';
     let usageComplete = true;
@@ -5699,29 +5640,8 @@ export async function saveFuelSlipTransaction(userId: string, input: SaveFuelSli
         && usageReading !== null
         && (currentUsageReading === null || usageReading > currentUsageReading);
       assetHasSavedValuation = hasSavedFuelAssetValuation(assetRow);
-    } else {
-      const storageResult = await client.query<FuelStorageRow>(
-        `
-          select ${fuelStorageSelectSql()}
-          from public.fuel_storage_units
-          where user_id = $1 and id::text = $2 and status = 'active'
-          for update
-        `,
-        [userId, storageId],
-      );
-
-      storage = storageResult.rows[0] ? mapStorageRow(storageResult.rows[0]) : null;
-      if (!storage) throw new Error('Fuel storage tank not found.');
-
-      if (coreComplete && litres !== null) {
-        const overfill = refillCapacityError(storage, litres);
-        if (overfill) throw new FuelFieldError('litres', overfill);
-      }
     }
-
-    const completionMissingReasons = targetType === 'asset'
-      ? [...coreMissingReasons, ...postingMissingReasons]
-      : [...coreMissingReasons];
+    const completionMissingReasons = [...coreMissingReasons, ...postingMissingReasons];
     const isComplete = completionMissingReasons.length === 0;
     // Bulk rows must post fully or roll back the entire batch.
     if (transaction && !isComplete) throw Error('Enter the remaining fuel details: ' + completionMissingReasons.join(', '));
@@ -5743,8 +5663,8 @@ export async function saveFuelSlipTransaction(userId: string, input: SaveFuelSli
     const fuelSlipValues = [
       userId,
       targetType,
-      targetType === 'asset' ? assetId : null,
-      targetType === 'storage_tank' ? storageId : null,
+      assetId,
+      null,
       uploadId || null,
       documentFileUrl || null,
       originalFilename || null,
@@ -5923,56 +5843,6 @@ export async function saveFuelSlipTransaction(userId: string, input: SaveFuelSli
         workAreaNotApplicable,
       ],
     );
-
-    let event: FuelLedgerEvent | null = null;
-
-    if (!pendingReview && targetType === 'storage_tank' && storage) {
-      const completedLitres = litres as number;
-      const completedTotalAmount = totalAmount as number;
-      const storageBefore = storage.currentLitres;
-      const storageAfter = roundLitres(storageBefore + completedLitres);
-
-      await client.query(
-        `
-          update public.fuel_storage_units
-          set current_litres = $3::numeric, updated_at = now()
-          where user_id = $1 and id::text = $2
-        `,
-        [userId, storageId, storageAfter],
-      );
-
-      event = await insertFuelStorageEvent(client, {
-        storageId,
-        userId,
-        eventType: 'stock_in',
-        sourceType: 'fuel_slip',
-        sourceLabel: 'Fuel Slip',
-        fuelSlipId,
-        totalAmount: completedTotalAmount,
-        documentFileUrl: documentFileUrl || null,
-        paymentMethod: paymentMethod || null,
-        cardNumberMasked: card.masked || null,
-        assetId: null,
-        litres: completedLitres,
-        storageLevelBefore: storageBefore,
-        storageLevelAfter: storageAfter,
-        assetFuelPercentBefore: null,
-        assetFuelPercentAfter: null,
-        assetUsageReading: null,
-        operatorName: operatorNotApplicable ? null : operatorName || supplierName || 'Fuel Slip',
-        activityText: activityNotApplicable ? null : activityText || 'Fuel Slip / storage refill',
-        workAreaText: workAreaNotApplicable ? null : workAreaText || null,
-        note: [description, note].filter(Boolean).join('\n\n') || null,
-        latitude: null,
-        longitude: null,
-        locationText: null,
-      });
-
-      await client.query(
-        `update public.fuel_slips set fuel_storage_event_id = $2::uuid, updated_at = now() where user_id = $1 and id::text = $3`,
-        [userId, event.id, fuelSlipId],
-      );
-    }
 
     if (!pendingReview && targetType === 'asset' && asset) {
       const completedLitres = litres as number;
@@ -6218,15 +6088,6 @@ export async function saveFuelSlipTransaction(userId: string, input: SaveFuelSli
       beforeSnapshot: existingSlip ? mapFuelSlipRow(existingSlip) : undefined,
       afterSnapshot: fuelSlip,
     });
-    let updatedStorage: FuelLedgerStorage | null = null;
-    if (targetType === 'storage_tank') {
-      const storageResult = await client.query<FuelStorageRow>(
-        `select ${fuelStorageSelectSql()} from public.fuel_storage_units where user_id = $1 and id::text = $2 limit 1`,
-        [userId, storageId],
-      );
-      updatedStorage = storageResult.rows[0] ? mapStorageRow(storageResult.rows[0]) : null;
-    }
-
     await guard.after?.(client);
     if (!transaction) await client.query('COMMIT');
     committed = true;
@@ -6240,8 +6101,8 @@ export async function saveFuelSlipTransaction(userId: string, input: SaveFuelSli
 
     return {
       fuelSlip,
-      storage: updatedStorage,
-      event,
+      storage: null,
+      event: null,
       assets,
       pendingReview,
       message,

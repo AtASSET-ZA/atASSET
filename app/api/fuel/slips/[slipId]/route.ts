@@ -41,9 +41,10 @@ export async function PATCH(request: Request, context: RouteContext) {
     if (existing) await assertTeamFuelTarget(workspace, existing);
     if (existing?.assetId) await assertWorkspaceAssetAccess(workspace, existing.assetId);
     await assertTeamFuelTarget(workspace, payload);
-    if (String(payload.targetType ?? '').trim() === 'asset') {
-      await assertWorkspaceAssetAccess(workspace, payload.assetId ?? payload.targetId);
+    if (payload.targetType !== 'asset' || payload.storageId) {
+      return NextResponse.json({ok:false,error:'Choose an asset for this fuel slip.'},{status:400});
     }
+    await assertWorkspaceAssetAccess(workspace, payload.assetId ?? payload.targetId);
     const result = await saveFuelSlipTransaction(workspace.ownerUserId, {
       ...payload,
       ...(workspace.team && existing ? {captureRequestId:undefined,offlineEventId:undefined,uploadId:existing.uploadId,documentFileUrl:existing.documentFileUrl,originalFilename:existing.originalFilename,contentType:existing.contentType,byteSize:existing.byteSize,updateAssetUsage:workspace.team.grant.permissions.updateUsage && payload.updateAssetUsage !== false,latitude:workspace.team.grant.permissions.updateLocation ? payload.latitude : existing.latitude,longitude:workspace.team.grant.permissions.updateLocation ? payload.longitude : existing.longitude,locationText:workspace.team.grant.permissions.updateLocation ? payload.locationText : existing.locationText} : {}),
@@ -53,7 +54,7 @@ export async function PATCH(request: Request, context: RouteContext) {
       auditActorUserId: workspace.actorUserId,
       auditActorName: workspace.actorName,
       auditActorEmail: workspace.actorEmail,
-    }, teamWriteGuard(workspace, 'editFuel', {assetId: String(payload.assetId || (payload.targetType === 'asset' ? payload.targetId : '') || ''),storageId:String(payload.storageId || (payload.targetType === 'storage_tank' ? payload.targetId : '') || ''),fuelSlipId:slipId}));
+    }, teamWriteGuard(workspace, 'editFuel', {assetId: String(payload.assetId || payload.targetId || ''),fuelSlipId:slipId}));
     const ledger = await filterFuelLedgerForWorkspace(
       workspace,
       await listFuelLedger(workspace.ownerUserId),

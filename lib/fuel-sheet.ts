@@ -18,7 +18,6 @@ export const labels = {
 };
 export const slipLabels = {
   serial: labels.serial,
-  tank: 'Tank code',
   supplierName: 'Supplier / garage',
   date: labels.date,
   time: labels.time,
@@ -96,13 +95,13 @@ export function fromCells(cells: string[][], start = 0, slips = false, visible?:
   const hasHeader = header.includes('serial') || header.filter(Boolean).length >= 2;
   if (
     hasHeader &&
-    (header.includes(undefined) ||
-      (!header.includes('serial') && !(slips && header.includes('tank'))) ||
-      new Set(header).size !== header.length)
+    (header.includes(undefined) || !header.includes('serial') || new Set(header).size !== header.length)
   )
     throw Error('Use unique template headings including Serial number. Remove unknown columns.');
   // Full template rows follow the download order. Partial ranges follow the visible sheet.
-  const templateRange = !start && cells.some((row) => row.length === keysInOrder.length || (visible && row.length > visible.length));
+  const templateRange =
+    !start &&
+    cells.some((row) => row.length === keysInOrder.length || (visible && row.length > visible.length));
   const keys = hasHeader ? header : (visible && !templateRange ? visible : keysInOrder).slice(start);
   const rows = cells.slice(hasHeader ? 1 : 0);
   if (!rows.length || rows.length > maxEntries) throw Error('Enter 1 to ' + maxEntries + ' records.');
@@ -125,7 +124,7 @@ export function serialIndex<T extends { serialNumber: string }>(assets: T[]) {
   return index;
 }
 
-function parseFill(row: FuelRow, slip: boolean) {
+function parseFill(row: FuelRow, slip = false) {
   const headings = { ...labels, ...slipLabels };
   function field(key: Column) {
     const value = row[key] ?? '';
@@ -138,10 +137,7 @@ function parseFill(row: FuelRow, slip: boolean) {
     return options[match];
   }
   const serial = serialKey(field('serial'));
-  const tank = slip ? serialKey(field('tank')) : '';
-  if (!serial && !tank)
-    throw Error(slip ? 'Enter a serial number or tank code.' : 'Enter the serial number.');
-  if (serial && tank) throw Error('Use either a serial number or a tank code, never both.');
+  if (!serial) throw Error('Enter the serial number.');
   const issueDate = field('date').replace(
     /^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/,
     (_, d, m, y) => y + '-' + m.padStart(2, '0') + '-' + d.padStart(2, '0'),
@@ -159,7 +155,6 @@ function parseFill(row: FuelRow, slip: boolean) {
     throw Error('Enter positive litres with up to three decimals.');
   const common = {
     serial,
-    tank,
     issueDate,
     issueTime: issueTime || null,
     issueTimeRecorded: !!issueTime,
@@ -167,23 +162,6 @@ function parseFill(row: FuelRow, slip: boolean) {
     choice,
     field,
   };
-  if (tank) {
-    if (
-      (['before', 'after', 'unit', 'reading', 'operator', 'activity', 'place'] as const).some((k) => field(k))
-    )
-      throw Error('Leave levels, usage and work details blank for tank purchases.');
-    return {
-      ...common,
-      assetFuelPercentBefore: '',
-      assetFuelPercentAfter: '',
-      usageMetric: 'none' as const,
-      usageReading: null,
-      operatorName: '',
-      activityText: '',
-      workAreaText: '',
-      note: field('notes'),
-    };
-  }
   const levels = {
     assetFuelPercentBefore: field('before').replace(/%$/, ''),
     assetFuelPercentAfter: field('after').replace(/%$/, ''),
@@ -234,11 +212,19 @@ function parseFill(row: FuelRow, slip: boolean) {
 }
 
 export function parseEntry(row: FuelRow) {
-  const { choice, field, tank, ...fill } = parseFill(row, false);
+  const { choice, field, ...fill } = parseFill(row);
   return { ...fill, tankBalanceTreatment: choice('balance', balances) };
 }
 
 export function parseSlip(row: FuelRow) {
+  if (
+    ['tank', 'tankCode', 'storageId', 'fuelStorageId', 'publicFuelStorageCode'].some((key) =>
+      Reflect.get(row, key),
+    ) ||
+    ('targetType' in row && row.targetType !== 'asset')
+  ) {
+    throw Error('Fuel slips require an asset serial number. Record deliveries in Fuel Storage.');
+  }
   const fill = parseFill(row, true);
   const { field, usageMetric, usageReading } = fill;
   if (usageMetric === 'percentage') throw Error('Choose Hours, km or N/A.');
@@ -287,7 +273,6 @@ export function parseSlip(row: FuelRow) {
   if (vat && vat !== 'yes' && vat !== 'no') throw Error('Choose Yes or No for VAT included.');
   return {
     serial: fill.serial,
-    tank: fill.tank,
     usageMetric,
     litres: fill.litres,
     supplierName,

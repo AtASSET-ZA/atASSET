@@ -84,7 +84,6 @@ export async function filterCostLedgerForWorkspace(context: OwnerWorkspaceContex
 }
 export async function assertTeamFuelTarget(context: OwnerWorkspaceContext, value: { [key: string]: unknown }): Promise<void> {
   if (!context.team) return;
-  if (value.targetType === 'asset') await assertWorkspaceAssetAccess(context, value.assetId || value.targetId);
-  else if (value.targetType !== 'storage_tank' || !context.team.grant.permissions.viewFuelStorage || (context.team.grant.fuelStorageIds && !context.team.grant.fuelStorageIds.includes(String(value.storageId || value.targetId || ''))))
-    throw new TeamAccessError('This fuel target is not available.');
+  if (value.targetType !== 'asset' || value.storageId) throw new TeamAccessError('Choose an asset for this fuel slip.');
+  await assertWorkspaceAssetAccess(context, value.assetId || value.targetId);
 }

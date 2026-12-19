@@ -137,7 +137,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.type('dialog input[aria-label="Search assets"]','VIN-1');
  await click('Select all shown (1)');
  await click('Clear');
- await page.waitForFunction(selector=>document.querySelectorAll(selector).length===2,row);
+ await page.waitForFunction(selector=>document.querySelectorAll(selector).length===2,{},row);
  assert.deepEqual(await page.evaluate(selector=>Array.from(document.querySelectorAll(selector),el=>el.querySelector('input').checked),row),[true,false]);
  await click('Continue');
  await page.waitForFunction(()=>document.querySelector('dialog')?.innerText.includes('Service record'));

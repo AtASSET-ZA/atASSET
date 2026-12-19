@@ -29,7 +29,7 @@ export default function AssetFilterDialog<K extends string>({ groups, countMatch
   const [draftSort, setDraftSort] = useState(sort);
   const count = countMatches?.(draft);
   const sorting = <FilterQuestion label="Sort by" value={draftSort} options={sortOptions} onChange={(value) => setDraftSort(value as K)} />;
-  return <FilterFlow overview activeCount={countMatches ? draft.length : undefined}
+  return <FilterFlow overview dimOnOpen activeCount={countMatches ? draft.length : undefined}
     footerStart={countMatches && sortOptions.length > 1 ? sorting : null}
     applyLabel={count === undefined ? 'Show matching assets' : `Show ${count} ${count === 1 ? 'asset' : 'assets'}`} title="Filter assets" onClose={onClose} onClear={() => {
     setDraft([]);

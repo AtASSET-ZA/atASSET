@@ -46,7 +46,7 @@ export type WorkspaceAsset = {
   manage?: () => void;
 };
 
-const sortOptions = [{value:'shared', label:'Share order'}, {value:'az', label:'Asset name A–Z'}, {value:'za', label:'Asset name Z–A'}];
+const sortOptions = [{value:'shared', label:'Register order'}, {value:'az', label:'Asset name A–Z'}, {value:'za', label:'Asset name Z–A'}];
 const plural = (count: number, noun: string) => count + ' ' + noun + (count === 1 ? '' : 's');
 
 function Icon({kind}: {kind: 'messages' | 'assets' | 'next' | 'search'}) {

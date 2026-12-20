@@ -39,6 +39,10 @@ async function main(){
       // Leads mounts the private Parts inbox alongside asset leads. Keep its
       // response shape realistic so this read-only dialog fixture can render.
       if(u.pathname==='/api/parts-network' && r.method()==='GET')return r.respond({status:200,contentType:'application/json',body:JSON.stringify({invitations:[],enquiries:[],shared:[]})});
+      const fixture=body=>r.respond({status:200,contentType:'application/json',body:JSON.stringify({ok:true,...body})});
+      if(u.pathname==='/api/maintenance')return fixture({assets:[{id:'tractor',title:'2018 Massey Ferguson 4708',kind:'tractor',categoryLabel:'Tractor',usageMetric:'hours',usageReading:3200,meta:''}]});
+      if(u.pathname==='/api/partners')return fixture({partners:[{userId:'dealer',businessName:'Test dealer',email:'dealer@example.test'}]});
+      if(u.pathname==='/api/dealer-maintenance-access')return fixture({trackingAccess:[{dealerUserId:'dealer',permissions:{canViewMaintenanceReports:true}}]});
       const body=u.pathname.startsWith('/api/dealer-cost-proposals/')?{ok:true,action:'store',invoice:data.invoice}:{ok:true,asset:data.asset,assets:[data.asset],staff:[{value:'tech',label:'Test technician'}],items:[],notifications:[],permissions:data.asset.permissions};
       return r.respond({status:200,contentType:'application/json',body:JSON.stringify(body)});
     });
@@ -65,6 +69,31 @@ async function main(){
     for(const [route,width,height] of [['/account-dialog-validation',1440,900],['/account-dialog-validation',430,740],['/account-dialog-validation',768,700]]){
       await page.setViewport({width,height});
       async function visit(view){await page.goto('http://127.0.0.1:3036'+route+'?view='+view,{waitUntil:'networkidle0',timeout:120000});}
+      await visit('owner-schedule');await clickText('Service or repair');await clickText('By usage');
+      await page.waitForSelector('input[aria-label="Due usage"]');
+      await clickText('Next');
+      await page.waitForSelector('input[aria-label="Reminder amount"]');
+      assert.ok(await page.$eval('#schedule-unit',el=>getComputedStyle(el).whiteSpace==='nowrap' && el.scrollWidth<=el.clientWidth+1 && el.getBoundingClientRect().right<=el.parentElement.getBoundingClientRect().right+1));
+      await clickText('Next');
+      const repeat='input[aria-label="Repeat service"]';
+      await page.waitForSelector(repeat);
+      assert.notEqual(await page.$eval(repeat,el=>getComputedStyle(el).animationName),'none');
+      await page.click(repeat);
+      assert.equal(await page.$eval(repeat,el=>getComputedStyle(el).animationName),'none');
+      await page.click(repeat);
+      await clickText('Next');
+      await capture('owner-manager-'+width,'[aria-label="Close maintenance form"]');
+      await clickText('Next');await page.waitForSelector('button[aria-label="Assign to"]');
+      await clickText('Next');await page.waitForSelector('button[aria-label="Email reminder"]');
+      await clickText('Back');await clickText('Back');await clickText('Dealer or supplier');await clickText('Next');
+      await clickText('Email only');await clickText('Next');await page.waitForSelector('input[type=email]');
+      await page.type('input[type=email]','service@example.test');await clickText('Next');await page.waitForSelector('textarea[aria-label="Notes"]');
+      await clickText('Back');await clickText('Back');await clickText('Inside atASSET');await clickText('Next');
+      await clickText('Select');await clickText('Continue');
+      await page.waitForSelector('button[aria-label="Email reminder"]');
+      assert.ok(await page.evaluate(()=>document.body.textContent.includes('Reminders will go to Test dealer.')));
+      await clickText('Next');await page.waitForSelector('textarea[aria-label="Notes"]');
+      console.log('PASS owner maintenance slides at '+width);
       await visit('cost');await page.waitForFunction(()=>document.body.textContent.includes('Example maintenance supplier'));
       await capture(`cost-${width}`,'[role="dialog"] button[aria-label="Close dealer or supplier cost decision"]');
       await page.click('[role="dialog"] button[aria-label="Close dealer or supplier cost decision"]');await page.waitForFunction(()=>document.body.textContent.includes('Dialog closed'));
@@ -89,6 +118,8 @@ async function main(){
       await page.waitForSelector('button[aria-label="Assign to"]');
       await page.click('button[aria-label="Assign to"]');
       await clickText('Test technician');
+      assert.equal(await page.$('button[aria-label="Email reminders"]'),null);
+      await clickText('Next');await page.waitForSelector('button[aria-label="Email reminders"]');
       assert.equal(await page.$eval('button[aria-label="Email reminders"]',el=>el.textContent.trim()),'Off');
       await page.click('button[aria-label="Email reminders"]');
       await clickText('Enter email address');
@@ -99,6 +130,7 @@ async function main(){
       await clickText('Back');
       await page.waitForSelector('input[type="email"]');
       assert.equal(await page.$eval('input[type="email"]',el=>el.value),'tech@example.test');
+      await clickText('Back');await page.waitForSelector('button[aria-label="Assign to"]');
       assert.equal(await page.$eval('button[aria-label="Assign to"]',el=>el.textContent.trim()),'Test technician');
       await clickText('Back');assert.ok(await page.$('input[aria-label="Repeat interval"]'),'Back preserves repeat settings');
       await clickText('Cancel');await page.waitForFunction(()=>document.body.textContent.includes('Dialog closed'));

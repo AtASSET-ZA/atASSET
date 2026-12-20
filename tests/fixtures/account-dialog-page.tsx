@@ -1,6 +1,7 @@
 'use client';
 // Temporary browser fixture, never a production route or connected to live accounts.
 import { useEffect, useState, type ComponentProps } from 'react';
+import MaintenanceClient from '../../app/maintenance/maintenance-client';
 import ReportDownloadFlow from '../../components/ReportDownloadFlow';
 import LeadsClient from '../../app/leads/leads-client';
 import { useSearchParams, usePathname } from 'next/navigation';
@@ -41,6 +42,7 @@ function FixtureContent() {
     return <LeadsClient standalone={standalone} dealerWorkspaceMode initialSessionUserId="fixture-dealer" initialLeads={initialLeads}/>;
   }
   if(view==='cost') return <DealerCostDecisionModal invoiceId="fixture-cost" onClose={close} onResolved={close} />;
+  if(view==='owner-schedule') return <MaintenanceClient initialAssetId="tractor" initialOpenAdd initialEntryTiming="upcoming" />;
   if(view==='schedule') return <DealerMaintenanceScheduleModal accessId={asset.accessId} onClose={close} />;
   if(view==='correction') return <DealerAssetCorrectionEditor assetTitle={asset.assetTitle} sourceType="maintenance" sourceId={asset.accessId} serialNumber={asset.serialNumber} replacementPriceExVat={450000} />;
   if(view==='showroom') return <MiddlemanShowroomManager initialShowroom={{userId:'fixture',slug:'example',bio:'Example showroom',isPublic:true,name:'Example showroom',websiteUrl:'',phone:'',email:'',location:'Example town',showroomLogoUrl:'',inheritedLogoUrl:''}} initialListings={[listing]} dealerAppMode />;

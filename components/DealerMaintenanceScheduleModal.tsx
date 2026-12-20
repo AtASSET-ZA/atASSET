@@ -145,7 +145,7 @@ export default function DealerMaintenanceScheduleModal({
   const [step, setStep] = useState<ScheduleStep>('maintenance-type');
   const [staff,setStaff] = useState<DropdownOption[]>([]);
   const [recipient,setRecipient] = useState<DealerRecipient|null>(null);
-  const lastStep = recipient ? 4 : 3;
+  const lastStep = recipient ? 5 : 3;
   const [scheduleStep, setScheduleStep] = useState(0);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -400,7 +400,7 @@ export default function DealerMaintenanceScheduleModal({
           </button>
         </header>
         <span className={styles.scheduleHiddenLabel} role="status" tabIndex={-1} data-schedule-step>
-          Step {scheduleStep + 1} of {lastStep + 1} · {scheduleStep === lastStep ? 'Notes' : ['Due', 'Reminder', 'Repeat', 'Assignment'][scheduleStep]}
+          Step {scheduleStep + 1} of {lastStep + 1} · {scheduleStep === lastStep ? 'Notes' : ['Due', 'Reminder', 'Repeat', 'Assignment', 'Email reminder'][scheduleStep]}
         </span>
         <div key={scheduleStep} className={`${styles.formModalScrollBody} ${maintenanceStyles.body}`}>
           <div className={styles.scheduleQuestion}>
@@ -408,7 +408,8 @@ export default function DealerMaintenanceScheduleModal({
               <MaintenanceDropdown person label="Assign to" value={recipient.staffId}
                 options={[{value:'',label:'My business account'},...staff]}
                 onChange={staffId=>setRecipient({staffId,email:staffId ? 'off':'dealer',address:''})}/>
-              <MaintenanceDropdown label="Email reminders" value={recipient.email}
+            </> : scheduleStep === 4 && recipient ? <>
+              <MaintenanceDropdown mail label="Email reminders" value={recipient.email}
                 options={[...(!recipient.staffId ? [{value:'dealer',label:'My business email'}] : []),
                   {value:'custom',label:'Enter email address'},{value:'off',label:'Off'}]}
                 onChange={email=>setRecipient({...recipient,email:email as DealerRecipient['email'],address:''})}/>
@@ -433,7 +434,7 @@ export default function DealerMaintenanceScheduleModal({
             const fields = event.currentTarget.closest('section')?.querySelectorAll<HTMLInputElement>('input');
             if (fields && Array.from(fields).some((field) => !field.reportValidity())) return;
             setError('');
-            if(scheduleStep===3 && recipient?.email==='custom' && !/^[a-z0-9._%+'-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(recipient.address.trim())){
+            if(scheduleStep===4 && recipient?.email==='custom' && !/^[a-z0-9._%+'-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(recipient.address.trim())){
               setError('Enter one valid reminder email address.');return;
             }
             if (scheduleStep < lastStep) setScheduleStep((current) => current + 1);

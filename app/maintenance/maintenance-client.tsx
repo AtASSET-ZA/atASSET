@@ -34,7 +34,7 @@ import type { MaintenanceIdentity } from '../../lib/maintenance-catalogue';
 import DesktopServiceModal, { type DesktopServiceCompletion } from '../../components/DesktopServiceModal';
 import styles from './page.module.css';
 
-import ScheduleManager from './ScheduleManager';
+import ScheduleManager, { scheduleSlides } from './ScheduleManager';
 import { parseScheduleRouting, type ScheduleRouting } from '../../lib/schedule-routing';
 
 import accountStyles from '../account/page.module.css';
@@ -574,6 +574,9 @@ export default function MaintenanceClient({
   const [draftFilters, setDraftFilters] = useState<MaintenanceFilters>(initialFilters);
   const [entryTiming, setEntryTiming] = useState<'done' | 'upcoming'>('upcoming');
   const [draft, setDraft] = useState<MaintenanceDraft | null>(null);
+  const slides = scheduleSlides(Boolean(desktop.workspace),draft?.routing);
+  const slide = slides[scheduleStep];
+  const lastStep = slides.length - 1;
   const [initialLaunchHandled, setInitialLaunchHandled] = useState(!initialOpenAdd && !initialOpenChecklists);
   const [quickLaunchActive, setQuickLaunchActive] = useState(false);
   const [editingRecordId, setEditingRecordId] = useState<string | null>(null);
@@ -1438,21 +1441,22 @@ export default function MaintenanceClient({
               </button>
             </header>
 
-            <span className={styles.scheduleHiddenLabel} role="status">Step {scheduleStep + 1} of 5 · {['Due', 'Reminder', 'Repeat', 'Assignment', 'Notes'][scheduleStep]}</span>
+            <span className={styles.scheduleHiddenLabel} role="status">Step {scheduleStep + 1} of {slides.length} · {slide}</span>
             <div key={scheduleStep} className={`${styles.formModalScrollBody} ${dialogStyles.body}`}>
               <div className={styles.scheduleQuestion}>
-                {scheduleStep === 3 && !desktop.workspace ? (
-                  <ScheduleManager onPending={setChoosingManager} assetId={draft.assetId} title={selectedDraftAsset?.title || selectedDraftRecord?.assetTitle || 'Selected asset'}
+                {slide==='Manager' || slide==='Assign to' || slide==='Contact method' || slide==='Dealer' || slide==='Email reminder' ? (
+                  <ScheduleManager slide={slide} onBack={()=>setScheduleStep(scheduleStep-1)} onConnected={()=>setScheduleStep(scheduleStep+1)}
+                    onPending={setChoosingManager} assetId={draft.assetId} title={selectedDraftAsset?.title || selectedDraftRecord?.assetTitle || 'Selected asset'}
                     assignedToMember={draft.assignedFieldManagerId!=='unassigned'} routing={draft.routing} assignedName={draft.assignedName} update={updateDraft}>
                     <MaintenanceDropdown person label="Assign to" value={draft.assignedFieldManagerId}
                       options={[{value:'unassigned',label:'Myself'}, ...fieldManagers.filter(m=>m.isActive && (m.assetIds?.includes(draft.assetId) || m.id===draft.assignedFieldManagerId)).map(m=>({value:m.id,label:m.displayName}))]}
                       onChange={assignedFieldManagerId=>updateDraft({assignedFieldManagerId, assignedName:'',
                         routing:{manager:'team',dealerId:'',email:assignedFieldManagerId==='unassigned'?'owner':'off',address:''}})} />
                   </ScheduleManager>
-                ) : scheduleStep === 3 ? (
+                ) : slide === 'Assignment' ? (
                   <MaintenanceDropdown person label="Assign to (optional)" value={draft.assignedFieldManagerId}
                     options={formAssigneeOptions} onChange={assignedFieldManagerId => updateDraft({ assignedFieldManagerId })} />
-                ) : <ScheduleFields step={scheduleStep} draft={draft} update={updateDraft}
+                ) : <ScheduleFields step={slide==='Notes' ? 4 : scheduleStep} draft={draft} update={updateDraft}
                   current={selectedDraftAsset?.usageReading ?? selectedDraftRecord?.currentUsage ?? null} />}
               </div>
               {notice?.type === 'error' ? <p role="alert">{notice.text}</p> : null}
@@ -1460,19 +1464,19 @@ export default function MaintenanceClient({
             <footer className={styles.modalFooter}>
               {scheduleStep > 0 || !editingRecordId ? <button className={styles.secondaryButton} type="button" disabled={isSaving} onClick={() => { setNotice(null); if (scheduleStep > 0) setScheduleStep((step) => step - 1); else setModalMode('trigger-type'); }}>Back</button> : null}
               <button className={dialogStyles.cancelAction} type="button" onClick={closeModal} disabled={isSaving}>Cancel</button>
-              <button className={dialogStyles.primaryAction} data-primary-action type="button" disabled={isSaving || (scheduleStep === 3 && choosingManager)} onClick={(event) => {
+              <button className={dialogStyles.primaryAction} data-primary-action type="button" disabled={isSaving || (slide === 'Dealer' && (choosingManager || !draft.routing?.dealerId))} onClick={(event) => {
                 if (scheduleStep === 0 && draft.triggerType === 'date' && !draft.dueDate) { setNotice({ type: 'error', text: 'Choose a due date.' }); return; }
-                if (scheduleStep === 3 && !desktop.workspace && draft.routing) {
+                if (slide === 'Email reminder' && draft.routing) {
                   try { parseScheduleRouting(draft.routing); }
                   catch (error) { setNotice({type:'error',text:(error as Error).message}); return; }
                 }
                 const fields = event.currentTarget.closest('section')?.querySelectorAll<HTMLInputElement>('input');
                 if (fields && Array.from(fields).some((field) => !field.reportValidity())) return;
                 setNotice(null);
-                if (scheduleStep < 4) setScheduleStep((step) => step + 1);
+                if (scheduleStep < lastStep) setScheduleStep((step) => step + 1);
                 else void submitDraft();
               }}>
-                {isSaving ? 'Saving...' : scheduleStep < 4 ? 'Next' : editingRecordId ? 'Save changes' : `Schedule ${draft.maintenanceType}`}
+                {isSaving ? 'Saving...' : scheduleStep < lastStep ? 'Next' : editingRecordId ? 'Save changes' : `Schedule ${draft.maintenanceType}`}
               </button>
             </footer>
           </section>

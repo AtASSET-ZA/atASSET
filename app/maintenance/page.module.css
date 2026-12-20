@@ -5713,9 +5713,11 @@
   cursor: text;
 }
 .ownerSchedule .scheduleAmount:focus-within { outline: 2px solid var(--app-accent, #377e60); outline-offset: 2px; }
-.ownerSchedule .scheduleAmount > span { max-width: 12ch; text-align: end; font-size: .95rem; font-weight: 700; color: var(--app-muted, #456857); }
+.ownerSchedule .scheduleAmount > span { white-space: nowrap; text-align: end; font-size: .95rem; font-weight: 700; color: var(--app-muted, #456857); }
 .ownerSchedule .scheduleQuestion .scheduleAmount input {
   grid-area: 1 / 1;
+  min-width: 0;
+  width: 100%;
   background: transparent;
   border: none;
   outline: none;
@@ -5756,4 +5758,14 @@
   .maintenanceChoiceBackdrop[data-fuel-recording] .modalHeader h2 { font-size: 1.35rem; }
   .maintenanceChoiceBackdrop[data-fuel-recording] .schedulingDialog .maintenanceChoiceGrid { grid-template-columns: minmax(0, 1fr); gap: .7rem; }
   .maintenanceChoiceBackdrop[data-fuel-recording] .schedulingDialog .maintenanceChoiceCard { min-height: 7rem; padding: .75rem; }
+}
+
+@keyframes repeatTogglePulse {
+  from { box-shadow: 0 0 0 0 rgba(27, 140, 98, .38); }
+  to { box-shadow: 0 0 0 .55rem rgba(27, 140, 98, 0); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ownerSchedule .scheduleSwitch input:not(:checked):not(:focus) {
+    animation: repeatTogglePulse 1.55s ease-out 3;
+  }
 }

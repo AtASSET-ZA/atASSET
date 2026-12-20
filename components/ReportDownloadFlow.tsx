@@ -13,9 +13,37 @@ import AssetSerialNumber from './AssetSerialNumber';
 
 export type ReportSelection = { assetId: string; year: string; month: string; format: 'pdf' | 'xlsx'; fields: Record<string, string> };
 type Choice = { value: string; label: string };
+const scopeCopy = {
+  fuelSlips: {
+    question: 'Which slips should the report include?',
+    all: 'All slips for the selected period.',
+    asset: 'Only slips linked to one asset.',
+  },
+  maintenance: {
+    question: 'Which records should the report include?',
+    all: 'All records for the selected period.',
+    asset: 'Records for one asset.',
+  },
+  fuelStorage: {
+    question: 'Which fuel records should the report include?',
+    all: 'All records for the selected period.',
+    asset: 'Fuel records for one asset.',
+  },
+  budgets: {
+    question: 'Which budgets should the report include?',
+    all: 'All budgets for the selected period.',
+    asset: 'Budgets linked to one asset.',
+  },
+  costLedger: {
+    question: 'Which assets should the ledger include?',
+    all: 'All costs for the selected period.',
+    asset: 'Costs linked to one asset.',
+  },
+};
+
 type Props = {
   title: string; allLabel: string;
-  scopeKind?: 'fuelSlips' | 'maintenance';
+  scopeKind?: keyof typeof scopeCopy;
   assets: Array<{ id: string; title: string; serialNumber?: string; meta?: string; selectedMethod?: string; categoryLabel?: string }>;
   formatOptions?: (selection: ReportSelection) => ReactNode;
   costStep?: { className: string; content: ReactNode; canContinue: boolean };
@@ -50,6 +78,7 @@ function ReportOption({ kind, label, description, coloured, onClick }: {
     {kind === 'asset' ? <path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10" />
       : kind === 'upcoming' ? <><path d="M9 20H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v3M7 2v4m8-4v4M3 9h16" /><circle cx="17" cy="17" r="5" /><path d="M17 14v3l2 1" /></>
       : kind === 'done' ? <><rect x="9" y="2" width="6" height="4" rx="1" /><path d="M9 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-3M8 13l3 3 5-6" /></>
+      : kind === 'all' ? <><rect x="8" y="8" width="13" height="14" rx="1.5" /><path d="M16 8V2H3v14h5M12 12h5m-5 3h5m-5 3h5" /></>
       : <path d="M8 17H3V2l2 1 2-1 2 1 2-1 2 1 2-1v5M8 7h13v15l-2-1-2 1-2-1-2 1-2-1-3 1zM12 11h5m-5 4h5" />}
   </svg>;
   return <ScopeChoice colour={colour} label={label} description={description} icon={icon} onClick={onClick} />;
@@ -64,9 +93,11 @@ export default function ReportDownloadFlow({ pdfOnly = false, costStep, formatOp
   const dialog = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const titleId = useId();
-  const fuelSlips = scopeKind === 'fuelSlips';
-  const scopeQuestion = fuelSlips ? 'Which slips should the report include?'
-    : scopeKind === 'maintenance' ? 'Which records should the report include?' : 'Choose the records to include.';
+  const copy = scopeKind ? scopeCopy[scopeKind] : {
+    question: 'Choose the records to include.',
+    all: 'All records in your chosen period.',
+    asset: 'One asset’s records.',
+  };
   const closing = useRef(onClose); closing.current = onClose;
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
@@ -112,17 +143,17 @@ export default function ReportDownloadFlow({ pdfOnly = false, costStep, formatOp
       if (event.shiftKey && (document.activeElement === first || document.activeElement === heading.current)) { event.preventDefault(); last?.focus(); }
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
     }}>
-      <header data-download-header="true" data-asset-choice-header={step === 'asset' ? 'true' : undefined}><div><h2 id={titleId} ref={heading} tabIndex={-1}>{step === 'scope' ? title : step === 'asset' ? `Choose asset for ${title.replace(/ reports$/i, '').toLowerCase()}` : step === 'timeline' ? budgetPeriods ? 'Budget report options' : 'Choose report timeline' : selectedAsset?.title || title}</h2><p>{step === 'scope' ? scopeQuestion : step === 'asset' ? 'Choose a saved asset.' : step === 'format' && selectedAsset?.meta ? selectedAsset.meta : `${selectedAsset?.title || allLabel} · ${periodLabel}`}</p></div><button type="button" disabled={busy} onClick={onExit ?? (costStep ? onClose : back)} aria-label="Close download" data-modal-close="true"><span aria-hidden="true">×</span></button></header>
+      <header data-download-header="true" data-asset-choice-header={step === 'asset' ? 'true' : undefined}><div><h2 id={titleId} ref={heading} tabIndex={-1}>{step === 'scope' ? title : step === 'asset' ? `Choose asset for ${title.replace(/ reports$/i, '').toLowerCase()}` : step === 'timeline' ? budgetPeriods ? 'Budget report options' : 'Choose report timeline' : selectedAsset?.title || title}</h2><p>{step === 'scope' ? copy.question : step === 'asset' ? 'Choose a saved asset.' : step === 'format' && selectedAsset?.meta ? selectedAsset.meta : `${selectedAsset?.title || allLabel} · ${periodLabel}`}</p></div><button type="button" disabled={busy} onClick={onExit ?? (costStep ? onClose : back)} aria-label="Close download" data-modal-close="true"><span aria-hidden="true">×</span></button></header>
       <div className={step === 'asset' ? picker.contents : styles.body} data-download-body={step !== 'asset' ? 'true' : undefined}>
         {step === 'scope' ? <WholeRowGrid className={busy ? undefined : nextClassName} data-download-grid="true">
-          <ReportOption kind="all" coloured={!!scopeKind} label={allLabel}
-            description={fuelSlips ? 'All slips for the selected period.' : scopeKind ? 'All records for the selected period.' : 'All records in your chosen period.'}
+          <ReportOption kind={scopeKind === 'fuelSlips' || scopeKind === 'maintenance' ? 'receipts' : 'all'} coloured={!!scopeKind} label={allLabel}
+            description={copy.all}
             onClick={() => {
               setSelection(s => ({ ...s, assetId: 'all', fields: Object.fromEntries(fields.map(field => [field.key, field.initial])) }));
               setStep(costStep ? 'costs' : 'timeline');
             }} />
           <ReportOption kind="asset" coloured={!!scopeKind} label="Specific asset"
-            description={fuelSlips ? 'Only slips linked to one asset.' : scopeKind ? 'Records for one asset.' : 'One asset’s records.'}
+            description={copy.asset}
             onClick={() => setStep('asset')} />
           {scopes.map(scope => <ReportOption key={scope.value} kind={scope.value} coloured={!!scopeKind}
             label={scope.label} description={scope.description} onClick={() => {

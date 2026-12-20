@@ -397,7 +397,9 @@ async function check(browser, url) {
   }
   await visit('/canvas-validation?page=cost-ledger',1920,870);
   await page.click('button[data-tooltip="Download your cost records."]');
-  await page.click('[data-download-option]');
+  const ledgerScope = '[role="dialog"][data-scope-kind="costLedger"]';
+  await page.waitForSelector(ledgerScope + ' [data-scope-choice][data-tone="blue"][aria-label="Specific asset"]', { visible: true });
+  await page.click(ledgerScope + ' [data-scope-choice][data-tone="green"][aria-label="All assets"]');
   const costPicker = '[role="dialog"][data-cost-picker]';
   await page.waitForSelector(costPicker);
   for (const width of [1920, 430]) {

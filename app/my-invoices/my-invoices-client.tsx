@@ -4707,7 +4707,7 @@ export default function MyInvoicesClient({
           if (format === 'xlsx') await downloadCanonicalReportFile(url);
           else if (!openCanonicalReportUrl(url)) throw new Error('Allow pop-ups to open your report.');
         }} />}
-      {!dealerMode && downloadOpen ? <ReportDownloadFlow pdfOnly={Boolean(desktop.workspace)} title="Download Cost Ledger" allLabel="All assets" assets={assets}
+      {!dealerMode && downloadOpen ? <ReportDownloadFlow pdfOnly={Boolean(desktop.workspace)} title="Download Cost Ledger" scopeKind="costLedger" allLabel="All assets" assets={assets}
         costStep={{
           className: categoryStyles.dialog,
           canContinue: downloadCategories.length > 0 || downloadFuelSlips,

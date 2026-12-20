@@ -70,8 +70,8 @@ function ScopeIcon({ kind = 'all' }: { kind?: string }) {
   </svg>;
 }
 
-function ReportOption({ kind, label, description, coloured, onClick }: {
-  kind: string; label: string; description: string; coloured: boolean; onClick: () => void;
+function ReportOption({ kind, label, description, coloured, pressed, onClick }: {
+  kind: string; label: string; description: string; coloured: boolean; pressed?: boolean; onClick: () => void;
 }) {
   if (!coloured) {
     return <button type="button" data-download-option="true" onClick={onClick}>
@@ -87,7 +87,7 @@ function ReportOption({ kind, label, description, coloured, onClick }: {
       : kind === 'all' ? <><rect x="8" y="8" width="13" height="14" rx="1.5" /><path d="M16 8V2H3v14h5M12 12h5m-5 3h5m-5 3h5" /></>
       : <path d="M8 17H3V2l2 1 2-1 2 1 2-1 2 1 2-1v5M8 7h13v15l-2-1-2 1-2-1-2 1-2-1-3 1zM12 11h5m-5 4h5" />}
   </svg>;
-  return <ScopeChoice colour={colour} label={label} description={description} icon={icon} onClick={onClick} />;
+  return <ScopeChoice pressed={pressed} colour={colour} label={label} description={description} icon={icon} onClick={onClick} />;
 }
 
 export default function ReportDownloadFlow({ pdfOnly = false, costStep, formatOptions, title, allLabel, scopeKind, assets, years = [], budgetPeriods = false, lockedAssetId, instantDownload = false, compactTimeline = false, skipTimeline = false, fields = [], scopes = [], onClose, onExit, nextClassName, onDownload }: Props) {
@@ -118,8 +118,12 @@ export default function ReportDownloadFlow({ pdfOnly = false, costStep, formatOp
   const currentYear = new Date().getFullYear();
   const availableYears = [...new Set([...years, ...Array.from({ length: currentYear - 2000 + 3 }, (_, index) => String(2000 + index))])].filter(value => /^\d{4}$/.test(value)).sort((a,b) => Number(b)-Number(a));
   const selectedAsset = assets.find(asset => asset.id === selection.assetId);
+  const maintenanceTimeline = scopeKind === 'maintenance' && step === 'timeline';
+  const statusField = scopeKind === 'maintenance' ? fields.find(field => field.key === 'status') : undefined;
+  const maintenanceContext = selectedAsset?.title ||
+    statusField?.options.find(option => option.value === selection.fields.status)?.label || allLabel;
   const formatHeading = scopeKind ? scopeCopy[scopeKind].heading : title;
-  const formatContext = selectedAsset?.title === title
+  const formatContext = statusField ? maintenanceContext : selectedAsset?.title === title
     ? selectedAsset.meta || allLabel
     : selectedAsset?.title || (budgetPeriods && lockedAssetId ? title : allLabel);
   const periodLabel = budgetPeriods ? 'Current budget periods' : selection.year === 'all' ? 'All dates' : `${selection.month === 'all' ? '' : new Date(2000, Number(selection.month)-1).toLocaleString('en-ZA',{month:'long'})+' '}${selection.year}`;
@@ -145,7 +149,7 @@ export default function ReportDownloadFlow({ pdfOnly = false, costStep, formatOp
   }
 
   return <div className={`${styles.overlay} ${report.backdrop}`} data-website-overlay onClick={event => { if (event.target === event.currentTarget) back(); }}>
-    <div ref={dialog} className={`${styles.surface} ${step === 'asset' ? picker.modal : report.dialog} ${step === 'costs' ? costStep?.className : ''}`} data-scope-kind={step === 'scope' ? scopeKind : undefined} data-cost-picker={step === 'costs' || undefined} data-compact-download={compactTimeline && step === 'timeline' ? "true" : undefined} data-download-dialog={step !== 'asset' ? 'true' : undefined} data-asset-choice-modal={step === 'asset' ? 'true' : undefined} role="dialog" aria-modal="true" aria-labelledby={titleId} aria-busy={busy} onKeyDown={event => {
+    <div ref={dialog} className={`${styles.surface} ${step === 'asset' ? picker.modal : report.dialog} ${step === 'costs' ? costStep?.className : ''}`} data-maintenance-timeline={maintenanceTimeline || undefined} data-scope-kind={step === 'scope' ? scopeKind : undefined} data-cost-picker={step === 'costs' || undefined} data-compact-download={compactTimeline && step === 'timeline' ? "true" : undefined} data-download-dialog={step !== 'asset' ? 'true' : undefined} data-asset-choice-modal={step === 'asset' ? 'true' : undefined} role="dialog" aria-modal="true" aria-labelledby={titleId} aria-busy={busy} onKeyDown={event => {
       if (event.key === 'Escape') { event.stopPropagation(); if (!busy) back(); }
       if (event.key !== 'Tab') return;
       const items = Array.from(dialog.current?.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),select:not(:disabled),[tabindex="0"]') || []).filter(item => item.getClientRects().length);
@@ -153,7 +157,7 @@ export default function ReportDownloadFlow({ pdfOnly = false, costStep, formatOp
       if (event.shiftKey && (document.activeElement === first || document.activeElement === heading.current)) { event.preventDefault(); last?.focus(); }
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
     }}>
-      <header data-download-header="true" data-asset-choice-header={step === 'asset' ? 'true' : undefined}><div><h2 id={titleId} ref={heading} tabIndex={-1}>{step === 'scope' ? title : step === 'asset' ? `Choose asset for ${title.replace(/ reports$/i, '').toLowerCase()}` : step === 'timeline' ? budgetPeriods ? 'Budget report options' : 'Choose report timeline' : step === 'format' ? formatHeading : selectedAsset?.title || title}</h2><p>{step === 'scope' ? copy.question : step === 'asset' ? 'Choose a saved asset.' : step === 'format' ? formatContext : `${selectedAsset?.title || allLabel} · ${periodLabel}`}</p></div><button type="button" disabled={busy} onClick={onExit ?? (costStep || step === 'format' ? onClose : back)} aria-label="Close download" data-modal-close="true"><span aria-hidden="true">×</span></button></header>
+      <header data-download-header="true" data-asset-choice-header={step === 'asset' ? 'true' : undefined}><div><h2 id={titleId} ref={heading} tabIndex={-1}>{step === 'scope' ? title : step === 'asset' ? `Choose asset for ${title.replace(/ reports$/i, '').toLowerCase()}` : maintenanceTimeline ? 'Maintenance report' : step === 'timeline' ? budgetPeriods ? 'Budget report options' : 'Choose report timeline' : step === 'format' ? formatHeading : selectedAsset?.title || title}</h2><p>{step === 'scope' ? copy.question : step === 'asset' ? 'Choose a saved asset.' : step === 'format' ? formatContext : maintenanceTimeline ? maintenanceContext : `${selectedAsset?.title || allLabel} · ${periodLabel}`}</p></div><button type="button" disabled={busy} onClick={onExit ?? (costStep || step === 'format' ? onClose : back)} aria-label="Close download" data-modal-close="true"><span aria-hidden="true">×</span></button></header>
       <div className={step === 'asset' ? picker.contents : styles.body} data-download-body={step !== 'asset' ? 'true' : undefined}>
         {step === 'scope' ? <WholeRowGrid className={busy ? undefined : nextClassName} data-download-grid="true">
           <ReportOption kind={scopeKind === 'fuelSlips' || scopeKind === 'maintenance' ? 'receipts' : 'all'} coloured={!!scopeKind} label={allLabel}
@@ -164,7 +168,10 @@ export default function ReportDownloadFlow({ pdfOnly = false, costStep, formatOp
             }} />
           <ReportOption kind="asset" coloured={!!scopeKind} label="Specific asset"
             description={copy.asset}
-            onClick={() => setStep('asset')} />
+            onClick={() => {
+              if (statusField) setSelection(s => ({ ...s, fields: { ...s.fields, status: statusField.initial } }));
+              setStep('asset');
+            }} />
           {scopes.map(scope => <ReportOption key={scope.value} kind={scope.value} coloured={!!scopeKind}
             label={scope.label} description={scope.description} onClick={() => {
               setSelection(s => ({ ...s, assetId: 'all', fields: { ...s.fields, [scope.field]: scope.value } }));
@@ -179,12 +186,27 @@ export default function ReportDownloadFlow({ pdfOnly = false, costStep, formatOp
             <span data-asset-choice-copy="true"><strong>{asset.title}</strong>{asset.meta ? <small data-asset-choice-meta="true">{asset.meta}</small> : null}{asset.selectedMethod ? <AssetPickerDetail>{asset.selectedMethod === 'manual' ? 'Manual' : 'atASSET'}</AssetPickerDetail> : null}<AssetSerialNumber value={asset.serialNumber} /></span>
             <span data-asset-choice-value="true"><AssetChooseIcon /></span>
           </button>)}{!assets.some(asset=>`${asset.title} ${asset.serialNumber || ''}`.toLowerCase().includes(search.trim().toLowerCase())) ? <div className={picker.empty}>No saved assets found.</div> : null}</div>
-        </> : step === 'costs' ? costStep?.content : step === 'timeline' ? <div className={`${styles.fields} ${budgetPeriods ? styles.budgetFields : ''} ${compactTimeline || costStep ? styles.compactFields : ''}`}>
+        </> : step === 'costs' ? costStep?.content : step === 'timeline' ? <div className={`${styles.fields} ${maintenanceTimeline ? styles.maintenanceFields : ''} ${budgetPeriods ? styles.budgetFields : ''} ${compactTimeline || costStep ? styles.compactFields : ''}`}>
           {budgetPeriods ? null : <>
             <FilterQuestion menuClassName={styles.timelineMenu} label="Year" value={selection.year} options={[{value:'all',label:'All years'},...availableYears.map(year=>({value:year,label:year}))]} onChange={year=>setSelection(s=>({...s,year,month:'all'}))} />
             <FilterQuestion menuClassName={styles.timelineMenu} label="Month" disabledHint="Choose a year to select a month." value={selection.month} disabled={selection.year === 'all'} options={[{value:'all',label:'All months'},...Array.from({length:12},(_,i)=>({value:String(i+1),label:new Date(2000,i).toLocaleString('en-ZA',{month:'long'})}))]} onChange={month=>setSelection(s=>({...s,month}))} />
           </>}
-          {fields.filter(field=>!field.allAssetsOnly || selection.assetId === 'all').map(field=><FilterQuestion menuClassName={budgetPeriods ? `${styles.timelineMenu} ${styles.budgetMenu}` : styles.timelineMenu} key={field.key} label={field.label} value={selection.fields[field.key]} options={field.options} onChange={value=>setSelection(s=>({...s,fields:{...s.fields,[field.key]:value}}))} />)}
+          {statusField && selection.assetId !== 'all' && (
+            <div className={styles.statusGroup} role="group" aria-label={statusField.label}>
+              <span>{statusField.label}</span>
+              <div className={styles.statusOptions}>
+                {statusField.options.map(option => (
+                  <ReportOption key={option.value} kind={option.value} coloured
+                    label={option.value === 'all' ? option.label : option.label.replace(/ maintenance$/, '')}
+                    description={scopes.find(scope => scope.value === option.value)?.description ?? copy.all}
+                    pressed={selection.fields.status === option.value}
+                    onClick={() => setSelection(s => ({ ...s, fields: { ...s.fields, status: option.value } }))}
+                  />
+                ))}
+              </div>
+            </div>
+          )}
+          {fields.filter(field=>field !== statusField && (!field.allAssetsOnly || selection.assetId === 'all')).map(field=><FilterQuestion menuClassName={budgetPeriods ? `${styles.timelineMenu} ${styles.budgetMenu}` : styles.timelineMenu} key={field.key} label={field.label} value={selection.fields[field.key]} options={field.options} onChange={value=>setSelection(s=>({...s,fields:{...s.fields,[field.key]:value}}))} />)}
         </div> : <>
           {formatOptions?.(selection)}
           <ExportFormatCards className={busy ? undefined : nextClassName} pdfOnly={pdfOnly}

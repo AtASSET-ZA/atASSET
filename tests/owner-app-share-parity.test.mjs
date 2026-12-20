@@ -65,8 +65,14 @@ test('Owner App opens and attaches each canonical report artifact without redraw
   assert.match(picker, /if \(report !== 'ownership'\) params\.set\('report', report\)/);
   assert.match(picker, /contentType: reportFormat === 'pdf'[\s\S]*?'application\/pdf'[\s\S]*?'application\/vnd\.openxmlformats-officedocument\.spreadsheetml\.sheet'/);
   assert.match(picker, /const fileName = reportFileName\([\s\S]*?url,[\s\S]*?credentials: 'include'/);
-  assert.match(picker, /\['pdf', 'xlsx'\] as const/);
-  assert.match(picker, /aria-pressed=\{format === value\} onClick=\{\(\) => setFormat\(value\)\}/);
+  assert.match(picker, /<ExportFormatCards selected=\{format\} onChoose=\{setFormat\}/);
+  const cards = await readFile(new URL('../components/ExportFormatCards.tsx', import.meta.url), 'utf8');
+  const choice = await readFile(new URL('../components/ScopeChoice.tsx', import.meta.url), 'utf8');
+  assert.match(choice, /aria-pressed=\{pressed\}/);
+  for (const format of ['pdf', 'xlsx']) {
+    assert.ok(cards.includes(`selected === '${format}'`));
+    assert.ok(cards.includes(`onChoose('${format}')`));
+  }
   assert.match(picker, /format === 'pdf' \? 'Add PDF' : 'Add Excel'/);
   assert.match(picker, /selectedReport === 'valuation' && format === 'pdf'[\s\S]*?openSelectedValuationPdf/);
   assert.match(picker, /href=\{normalReportUrl\(selectedReport, format\)\}/);

@@ -1,4 +1,5 @@
 "use client";
+import ScopeChoice from '../../components/ScopeChoice';
 import ExportFormatCards from '../../components/ExportFormatCards';
 import { assetFinanceStatus, financeLabels } from '../../lib/asset-finance-status';
 import { assetLicenceStatus, licenceLabels, licenceShowsRegistration } from '../../lib/licence-share-readiness';
@@ -239,6 +240,15 @@ function RegisterListIcon(props: SVGProps<SVGSVGElement>) {
       <path d="M3 6h.01" />
       <path d="M3 12h.01" />
       <path d="M3 18h.01" />
+    </IconBase>
+  );
+}
+
+function LabelSheetIcon() {
+  return (
+    <IconBase strokeWidth="1.5">
+      <rect x="3" y="2" width="18" height="20" rx="1.5" />
+      <path d="M7 6h3m4 0h3M7 9h3m4 0h3M7 12h3m4 0h3M7 15h3m4 0h3M7 18h3m4 0h3" />
     </IconBase>
   );
 }
@@ -1142,6 +1152,11 @@ export default function AssetRegistersClient({
   const [isLoadingQrAssets, setIsLoadingQrAssets] = useState(false);
   const [isGeneratingQrPdf, setIsGeneratingQrPdf] = useState(false);
   const [qrError, setQrError] = useState("");
+  const qrTitleRef = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    if (isQrModalOpen) qrTitleRef.current?.focus();
+  }, [isQrModalOpen, qrLayout]);
   const manageIntentHandledRef = useRef(false);
 
   const combinedRegister = useMemo<AssetRegisterSummary | null>(() => {
@@ -3206,9 +3221,11 @@ export default function AssetRegistersClient({
           >
             <div className={styles.modalHeader} data-asset-choice-header="true">
               <div>
-                <h2 id="qr-labels-title">QR Codes</h2>
-                <p className={styles.modalIntro}>
-                  Choose the label size and assets for {managedRegister.businessName}.
+                <h2 id="qr-labels-title" ref={qrTitleRef} tabIndex={-1} aria-describedby="qr-labels-instructions">QR Codes</h2>
+                <p id="qr-labels-instructions" className={styles.modalIntro}>
+                  {qrLayout
+                    ? `Choose assets for ${qrLayout === "small-qr-25mm" ? "25 mm small labels" : "full labels"} · ${managedRegister.businessName}`
+                    : "Which label size would you like to print?"}
                 </p>
               </div>
               <button
@@ -3224,112 +3241,109 @@ export default function AssetRegistersClient({
             </div>
 
             <div className={`${styles.modalBody} ${styles.qrLabelsBody}`}>
-              <div className={`${styles.exportFormatGrid} ${styles.qrSizeOptions}`} role="group" aria-label="QR label size">
-                <button
-                  type="button"
-                  className={styles.exportOption}
-                  aria-pressed={qrLayout === "small-qr-25mm"}
-                  onClick={() => setQrLayout("small-qr-25mm")}
-                  disabled={isGeneratingQrPdf}
-                >
-                  <span className={`${styles.exportGraphic} ${styles.qrExportGraphic}`}>
-                    <QrCodeIcon className={styles.qrExportIcon} />
-                  </span>
-                  <span className={styles.exportOptionTitleBlock}>
-                    <strong>25 mm Small Labels</strong>
-                    <small>QR stickers with asset names.</small>
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  className={styles.exportOption}
-                  aria-pressed={qrLayout === "full-labels-10-per-page"}
-                  onClick={() => setQrLayout("full-labels-10-per-page")}
-                  disabled={isGeneratingQrPdf}
-                >
-                  <span className={`${styles.exportGraphic} ${styles.qrExportGraphic}`}>
-                    <QrCodeIcon className={styles.qrExportIcon} />
-                  </span>
-                  <span className={styles.exportOptionTitleBlock}>
-                    <strong>Full Labels</strong>
-                    <small>10 plate labels per A4 page.</small>
-                  </span>
-                </button>
-              </div>
-
-              <div className={styles.qrAssetToolbar} data-asset-choice-toolbar="true">
-                <label className={`${styles.searchWrap} ${styles.qrAssetSearchWrap}`}>
-                  <SearchIcon className={styles.searchIcon} />
-                  <input
-                    className={styles.searchInput}
-                    value={qrAssetSearch}
-                    onChange={(event) => setQrAssetSearch(event.target.value)}
-                    type="search"
-                    aria-label="Search assets, QR codes or registers"
-                    placeholder="Search assets, QR codes or registers..."
-                    disabled={isLoadingQrAssets || isGeneratingQrPdf}
+              {!qrLayout ? (
+                <div className={styles.qrSizeOptions} role="group" aria-label="QR label size">
+                  <ScopeChoice
+                    colour="green"
+                    icon={<QrCodeIcon strokeWidth="1.5" />}
+                    label="25 mm small labels"
+                    description="QR stickers with asset names."
+                    onClick={() => setQrLayout("small-qr-25mm")}
                   />
-                </label>
-                <button
-                  type="button"
-                  className={styles.secondaryButton}
-                  onClick={selectVisibleQrAssets}
-                  disabled={isLoadingQrAssets || isGeneratingQrPdf || !visibleQrAssets.some((asset) => asset.hasQr)}
-                >
-                  Select all visible
-                </button>
-                <button
-                  type="button"
-                  className={styles.secondaryButton}
-                  onClick={() => setSelectedQrAssetIds([])}
-                  disabled={isGeneratingQrPdf || !selectedQrAssetIds.length}
-                >
-                  Clear
-                </button>
-              </div>
+                  <ScopeChoice
+                    colour="blue"
+                    icon={<LabelSheetIcon />}
+                    label="Full labels"
+                    description="10 plate labels per A4 page."
+                    onClick={() => setQrLayout("full-labels-10-per-page")}
+                  />
+                </div>
+              ) : (
+                <>
+                  <div className={styles.qrAssetToolbar} data-asset-choice-toolbar="true">
+                    <label className={`${styles.searchWrap} ${styles.qrAssetSearchWrap}`}>
+                      <SearchIcon className={styles.searchIcon} />
+                      <input
+                        className={styles.searchInput}
+                        value={qrAssetSearch}
+                        onChange={(event) => setQrAssetSearch(event.target.value)}
+                        type="search"
+                        aria-label="Search assets, QR codes or registers"
+                        placeholder="Search assets, QR codes or registers..."
+                        disabled={isLoadingQrAssets || isGeneratingQrPdf}
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      className={styles.secondaryButton}
+                      onClick={selectVisibleQrAssets}
+                      disabled={isLoadingQrAssets || isGeneratingQrPdf || !visibleQrAssets.some((asset) => asset.hasQr)}
+                    >
+                      Select all visible
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.secondaryButton}
+                      onClick={() => setSelectedQrAssetIds([])}
+                      disabled={isGeneratingQrPdf || !selectedQrAssetIds.length}
+                    >
+                      Clear
+                    </button>
+                  </div>
 
-              <div className={styles.qrAssetList} data-asset-choice-list="true">
-                {isLoadingQrAssets ? (
-                  <div className={styles.qrAssetEmpty}>Loading QR Codes...</div>
-                ) : visibleQrAssets.length ? (
-                  visibleQrAssets.map((asset) => {
-                    const isSelected = selectedQrAssetIds.includes(asset.id);
-                    const details = managedAssets.find((item) => item.id === asset.id);
-                    return (
-                      <label
-                        key={asset.id}
-                        className={`${styles.qrAssetRow} ${isSelected ? styles.qrAssetRowSelected : ""} ${!asset.hasQr ? styles.qrAssetRowDisabled : ""}`}
-                        data-asset-choice-row="true"
-                        data-asset-choice-selected={isSelected ? "true" : undefined}
-                      >
-                        <input
-                          type="checkbox"
-                          className={pickerStyles.checkbox}
-                          checked={isSelected}
-                          onChange={() => toggleQrAsset(asset.id)}
-                          disabled={!asset.hasQr || isGeneratingQrPdf}
-                        />
-                        <span className={styles.qrAssetCopy} data-asset-choice-copy="true">
-                          <strong>{asset.title}</strong>
-                          {details ? <small data-asset-choice-meta="true">{registerAssetDetailLine(details)}</small> : null}
-                          <AssetPickerDetail>{details ? `${assetKindLabel(details)} · ${methodLabel(details.selectedMethod)}` : asset.registerName}</AssetPickerDetail>
-                          <AssetSerialNumber value={details?.serialNumber} />
-                          <small className={styles.qrChoiceCode}>{asset.hasQr ? `QR: ${asset.plateLabel || asset.publicAssetCode}` : 'QR code not available'}{isManagingCombined ? ` · ${asset.registerName}` : ''}</small>
-                        </span>
-                        <span data-asset-choice-value="true"><span className={`${pickerStyles.select} ${pickerStyles.multi}`}><i aria-hidden="true">{isSelected ? '✓' : ''}</i><strong>{!asset.hasQr ? 'Unavailable' : isSelected ? 'Selected' : 'Select'}</strong></span></span>
-                      </label>
-                    );
-                  })
-                ) : (
-                  <div className={styles.qrAssetEmpty}>No assets match this search.</div>
-                )}
-              </div>
+                  <div className={styles.qrAssetList} data-asset-choice-list="true">
+                    {isLoadingQrAssets ? (
+                      <div className={styles.qrAssetEmpty}>Loading QR Codes...</div>
+                    ) : visibleQrAssets.length ? (
+                      visibleQrAssets.map((asset) => {
+                        const isSelected = selectedQrAssetIds.includes(asset.id);
+                        const details = managedAssets.find((item) => item.id === asset.id);
+                        return (
+                          <label
+                            key={asset.id}
+                            className={`${styles.qrAssetRow} ${isSelected ? styles.qrAssetRowSelected : ""} ${!asset.hasQr ? styles.qrAssetRowDisabled : ""}`}
+                            data-asset-choice-row="true"
+                            data-asset-choice-selected={isSelected ? "true" : undefined}
+                          >
+                            <input
+                              type="checkbox"
+                              className={pickerStyles.checkbox}
+                              checked={isSelected}
+                              onChange={() => toggleQrAsset(asset.id)}
+                              disabled={!asset.hasQr || isGeneratingQrPdf}
+                            />
+                            <span className={styles.qrAssetCopy} data-asset-choice-copy="true">
+                              <strong>{asset.title}</strong>
+                              {details ? <small data-asset-choice-meta="true">{registerAssetDetailLine(details)}</small> : null}
+                              <AssetPickerDetail>{details ? `${assetKindLabel(details)} · ${methodLabel(details.selectedMethod)}` : asset.registerName}</AssetPickerDetail>
+                              <AssetSerialNumber value={details?.serialNumber} />
+                              <small className={styles.qrChoiceCode}>{asset.hasQr ? `QR: ${asset.plateLabel || asset.publicAssetCode}` : 'QR code not available'}{isManagingCombined ? ` · ${asset.registerName}` : ''}</small>
+                            </span>
+                            <span data-asset-choice-value="true"><span className={`${pickerStyles.select} ${pickerStyles.multi}`}><i aria-hidden="true">{isSelected ? '✓' : ''}</i><strong>{!asset.hasQr ? 'Unavailable' : isSelected ? 'Selected' : 'Select'}</strong></span></span>
+                          </label>
+                        );
+                      })
+                    ) : (
+                      <div className={styles.qrAssetEmpty}>No assets match this search.</div>
+                    )}
+                  </div>
 
-              {qrError ? <p className={styles.exportValidation}>{qrError}</p> : null}
+                  {qrError ? <p className={styles.exportValidation}>{qrError}</p> : null}
+                </>
+              )}
             </div>
 
             <div className={`${styles.modalFooter} ${styles.exportModalFooter}`} data-asset-choice-footer="true">
+              {qrLayout && (
+                <button
+                  type="button"
+                  className={styles.secondaryButton}
+                  onClick={() => setQrLayout(null)}
+                  disabled={isGeneratingQrPdf}
+                >
+                  Back
+                </button>
+              )}
               <button
                 type="button"
                 className={styles.secondaryButton}
@@ -3338,16 +3352,18 @@ export default function AssetRegistersClient({
               >
                 Cancel
               </button>
-              <button
-                type="button"
-                className={styles.primaryButton}
-                data-asset-choice-action="primary"
-                onClick={() => void generateQrLabelsPdf()}
-                disabled={!qrLayout || isLoadingQrAssets || isGeneratingQrPdf || !selectedQrAssetIds.length}
-              >
-                <DownloadIcon className={styles.buttonIcon} />
-                <span>{isGeneratingQrPdf ? "Preparing PDF..." : `Download ${selectedQrAssetIds.length || ""} PDF`}</span>
-              </button>
+              {qrLayout && (
+                <button
+                  type="button"
+                  className={styles.primaryButton}
+                  data-asset-choice-action="primary"
+                  onClick={() => void generateQrLabelsPdf()}
+                  disabled={!qrLayout || isLoadingQrAssets || isGeneratingQrPdf || !selectedQrAssetIds.length}
+                >
+                  <DownloadIcon className={styles.buttonIcon} />
+                  <span>{isGeneratingQrPdf ? "Preparing PDF..." : `Download ${selectedQrAssetIds.length || ""} PDF`}</span>
+                </button>
+              )}
             </div>
           </section>
         </div>

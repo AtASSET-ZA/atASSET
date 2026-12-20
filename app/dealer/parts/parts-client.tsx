@@ -58,6 +58,7 @@ type Network = {
   vat_included: boolean;
 };
 type Row = {
+  has_photo?:boolean;
   details?: Record<string,string>;
   dealer_id: string;
   part_number: string;
@@ -97,6 +98,7 @@ async function api(body?: Record<string, unknown>, query = "") {
     cache: "no-store",
     headers: {
       "Content-Type": "application/json",
+      ...(Array.isArray(body?.photos) && body.photos.length ? {"x-parts-photos":"1"} : {}),
       "x-aim4price-client-realm": window.location.pathname.startsWith(
         "/dealer/",
       )
@@ -315,6 +317,7 @@ export default function PartsClient({
   const [rowRevision, setRowRevision] = useState<number | null>(null);
   const [importStage, setImportStage] = useState("choose");
   const [editStep, setEditStep] = useState<"intent" | "add" | "edit" | "picker" | "sheet">("intent");
+  const [photo,setPhoto]=useState<{number:string;src:string}|null>(null);
   const [stock, setStock] = useState<{rows: Row[]; revision: number; fields:PartDetailField[]} | null>(null);
   const [partQuery, setPartQuery] = useState("");
   const [fromPicker, setFromPicker] = useState(false);
@@ -455,12 +458,16 @@ export default function PartsClient({
     setModal(null);
     setEditingPart({details:r.details || {},extraFields:picker ? stock?.fields || detailFields : detailFields,originalPartNumber:r.part_number,partNumber:r.part_number,quantity:String(r.quantity),price:r.price === null ? "" : String(Number(r.price) / (r.vat_included ? 1.15 : 1)),priceIncluded:r.vat_included,storedVatIncluded:r.vat_included,brand:r.brand || "",description:r.description || "",revision:revision});
   }
-  async function openStockEditor(step: "picker" | "sheet") {
-    await run(async () => {
+  async function loadStock() {
       const data = await api(undefined, `?network=${encodeURIComponent(network)}&view=mine&download=true`);
       if (!Number.isInteger(data.member?.revision) || !Array.isArray(data.rows) || data.total !== data.rows.length)
         throw new Error("Could not load the complete parts list. Try again.");
       setStock({rows: data.rows, revision: data.member.revision,fields:data.fields || []});
+      return data;
+  }
+  async function openStockEditor(step: "picker" | "sheet") {
+    await run(async () => {
+      const data = await loadStock();
       setDetails({businessName: data.member.business_name, town: data.member.town, phone: data.member.phone, email: data.member.email, vatIncluded: data.member.vat_included});
       setPartQuery("");
       setEditStep(step);
@@ -800,6 +807,10 @@ export default function PartsClient({
                           <tr key={`${r.part_number}-${i}`}>
                             {!current?.owned && <td data-label="Select"><input type="checkbox" aria-label={`Select ${r.part_number}`} checked={selectedParts.some(p=>p.dealer_id===r.dealer_id&&p.part_number===r.part_number)} disabled={selectedParts.length>0 && selectedParts[0].dealer_id!==r.dealer_id || selectedParts.length>=50 && !selectedParts.some(p=>p.dealer_id===r.dealer_id&&p.part_number===r.part_number)} onChange={e=>setSelectedParts(e.target.checked?[...selectedParts,r]:selectedParts.filter(p=>p.dealer_id!==r.dealer_id||p.part_number!==r.part_number))}/></td>}
                             <td data-label="Part number" className={styles.partIdentity}>
+                              {r.has_photo && <button type="button" title="View product photo" aria-label={'View photo for '+r.part_number} onClick={()=>void run(async()=>{
+                                const data=await api(undefined,'?'+new URLSearchParams({view:'photo',network,dealer:r.dealer_id,code:r.part_number}));
+                                setPhoto({number:r.part_number,src:data.photo});
+                              })}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m4 19 5-5 3 3 5-6 4 5"/></svg></button>}
                               <strong title={r.part_number}>{r.part_number}</strong>
                             </td>
                             <td data-label="Description" className={styles.partDescription}><PartsDescription description={r.description} details={detailFields.map(f=>({...f,value:r.details?.[f.id] || ''}))}/></td>
@@ -1243,6 +1254,9 @@ export default function PartsClient({
             {feedback}
           </Modal>
         )}
+        {photo && <Modal title={photo.number} onClose={()=>setPhoto(null)} busy={false}>
+          <img src={photo.src} alt={'Product photo for '+photo.number} style={{width:'100%',maxHeight:'65dvh',objectFit:'contain'}}/>
+        </Modal>}
         {modal === "upload" && (
           <Modal entry progress={editStep === "sheet" || (editStep === "add" && (importStage.startsWith("import-") || importStage === "sheet-entry")) ? undefined : {value: editStep === "intent" ? 20 : editStep === "edit" ? 40 : editStep === "picker" ? 60 : importStage === "review" ? 100 : importStage === "settings" ? 80 : editStep === "add" && importStage === "choose" ? 40 : 60, label: editStep === "intent" ? "Choose add or edit" : editStep === "edit" ? "Choose how to edit" : editStep === "picker" ? "Choose a specific part" : importStage === "review" ? "Review parts before saving" : importStage === "settings" ? "Parts settings" : importStage === "choose" && editStep === "add" ? "Choose how to add parts" : importStage === "file" ? "Upload or paste parts" : importStage === "mapping" ? "Match file columns" : "Enter or edit parts"}} title={editStep === "add" && importStage.startsWith("import-") ? "Import parts" : {intent:"Add / edit parts",add:"Add parts",edit:"Edit parts",picker:"Choose part",sheet:"Edit parts"}[editStep]} subtitle={current?.name} onClose={close} busy={busy}>
             {(editStep === "intent" || editStep === "edit") && <>
@@ -1282,7 +1296,9 @@ export default function PartsClient({
               listName={current?.name}
               onStageChange={setImportStage}
               initialDetails={details}
-              initialFields={editStep === "sheet" ? stock?.fields || detailFields : detailFields}
+              stock={stock ?? undefined}
+              loadStock={loadStock}
+              initialFields={stock?.fields || detailFields}
               editSnapshot={editStep === "sheet" && stock ? {revision: stock.revision, rows: stock.rows.map(r => [r.part_number, r.description ?? "", String(r.quantity), r.price ?? "", r.brand ?? "", ...stock.fields.map(f=>r.details?.[f.id] || "")])} : undefined}
               onBack={() => setEditStep(editStep === "sheet" ? "edit" : "intent")}
               request={body => api({ ...body, network })}

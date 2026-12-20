@@ -69,3 +69,90 @@
 
 .mapping :is(.columnSelect,.worksheet)>button :is(span,svg) { color:inherit!important; }
 .mapping :is(.columnSelect,.worksheet)>button { transform:none!important; }
+.stockTotals {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--app-text-muted, #506b60);
+}
+.stockTotals b {
+  color: var(--app-text, #153f32);
+}
+.reconcile,
+.photo,
+.match > div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.reconcile {
+  padding: 6px 0 12px;
+  font-size: 14px;
+  font-weight: 650;
+}
+.reconcile span {
+  margin-right: auto;
+}
+.reconcile small {
+  width: 100%;
+  font-weight: 500;
+}
+.match {
+  white-space: normal;
+  padding: 0 6px 6px;
+  display: grid;
+  gap: 4px;
+}
+.match.match small {
+  display: block;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--app-text, #164b39);
+  margin: 0;
+}
+.match.match button,
+.reconcile.reconcile button,
+.photo.photo button {
+  min-height: 30px;
+  border-radius: 8px;
+  border: 1px solid var(--app-border, #c6d9d1);
+  box-shadow: none;
+  font-size: 12px;
+  padding: 4px 7px;
+  background: var(--app-surface, #fff);
+  color: var(--app-text, #154535);
+  font-weight: 650;
+  cursor: pointer;
+}
+.match.match button[aria-pressed="true"] {
+  background: var(--app-primary, #156047);
+  color: white;
+}
+.photo {
+  padding: 5px;
+  flex-wrap: nowrap;
+}
+.photo.photo button:first-of-type {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: 1;
+  min-height: 40px;
+  border: 1px dashed var(--app-accent, #648b7a);
+  background: var(--app-surface-soft, #eff7f3);
+}
+.photo.photo button[data-over],
+.photo.photo button:hover,
+.match.match button:hover,
+.reconcile.reconcile button:hover {
+  outline: 2px solid var(--app-primary, #156047);
+}
+.photo img {
+  object-fit: cover;
+  border-radius: 6px;
+}
+.photo.photo input[hidden] {
+  display: none !important;
+}

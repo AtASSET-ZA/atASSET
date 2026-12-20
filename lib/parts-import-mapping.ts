@@ -8,6 +8,14 @@ export function columnLetter(index: number): string {
   return name;
 }
 
+const detailAliases: Record<string,string[]> = {
+  condition: ["toestand","kondisie","part condition"],
+  type: ["tipe","onderdeeltipe","type of part"],
+  location: ["bin","shelf","bin location","shelf location","rak","raknommer","bin number"],
+  notes: ["notas","remarks"],
+  compatibility: ["compatible models","pas op"],
+  alternative: ["alternate part number","cross reference","alternatiewe onderdeelnommer"],
+};
 /** Only headings are matched automatically. Unlabelled data always needs a choice. */
 export function inspectPartsTable(table: string[][], fields: PartDetailField[], headerOverride?: boolean) {
   if (!table.length || !table.some(row => row.some(cell => cell.trim()))) throw new Error("This file has no parts. Choose another file or paste some cells.");
@@ -25,7 +33,9 @@ export function inspectPartsTable(table: string[][], fields: PartDetailField[], 
     const match = guessPartColumns([heading]);
     let key: string = IMPORT_FIELDS.find(field => match[field] === 0) ?? "";
     if (!key) {
-      const field = candidates.find(f => f.label.toLowerCase() === heading.replace(/ \(private\)$/i, "").trim().toLowerCase());
+      const name = heading.replace(/ \(private\)$/i, "").trim().toLowerCase();
+      const field = candidates.find(f => f.label.toLowerCase() === name) ??
+        candidates.find(f => detailAliases[f.id]?.includes(name));
       if (field && (fields.some(f => f.id === field.id) || fields.length + addedFields.length < 12)) {
         key = `detail:${field.id}`;
         if (!fields.some(f => f.id === field.id) && !addedFields.some(f => f.id === field.id)) addedFields.push({...field, private: field.private || / \(private\)$/i.test(heading)});

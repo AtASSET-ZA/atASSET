@@ -194,7 +194,7 @@ export async function partsData(
     const where = `r.network_id=$1 AND EXISTS (SELECT 1 FROM parts_networks n WHERE n.id=r.network_id AND (NOT n.list_mode OR n.created_by=r.dealer_id)) AND ($2::boolean AND r.dealer_id=$3 OR NOT $2::boolean AND m.status='active' AND m.visible=true AND r.quantity>0) AND ($4='' OR strpos(r.part_key,$4)>0 OR strpos(upper(coalesce(r.description,'')),$4)>0 OR strpos(upper(coalesce(r.brand,'')),$4)>0)`;
     const args = [id, mine, actor.id, query];
     const rows = await db.query(
-      `SELECT r.dealer_id,r.part_number,r.quantity,r.price,r.brand,r.description,r.details,m.extra_fields,m.business_name,m.town,m.phone,m.email,m.vat_included,m.uploaded_at FROM parts_network_rows r JOIN parts_network_members m ON m.network_id=r.network_id AND m.dealer_id=r.dealer_id WHERE ${where} ORDER BY (r.part_key=$4) DESC,r.part_key,m.business_name,r.dealer_id LIMIT ${download ? 50001 : size === "all" ? "ALL" : size} OFFSET $5`,
+      `SELECT r.product_photo IS NOT NULL AS has_photo,r.dealer_id,r.part_number,r.quantity,r.price,r.brand,r.description,r.details,m.extra_fields,m.business_name,m.town,m.phone,m.email,m.vat_included,m.uploaded_at FROM parts_network_rows r JOIN parts_network_members m ON m.network_id=r.network_id AND m.dealer_id=r.dealer_id WHERE ${where} ORDER BY (r.part_key=$4) DESC,r.part_key,m.business_name,r.dealer_id LIMIT ${download ? 50001 : size === "all" ? "ALL" : size} OFFSET $5`,
       [...args, download ? 0 : offset],
     );
     if (download && rows.rows.length > 50000) throw new PartsError("Narrow your search to download up to 50,000 parts at a time.");
@@ -501,6 +501,25 @@ export async function partsInvitePin(
     throw new PartsError("Incorrect or expired PIN. Please try again.", 400);
   return outcome;
 }
+// Fetch photos separately so a stocklist or spreadsheet never loads thousands of images.
+export async function partPhoto(actor: PartsActor, id: string, dealer: string, code: string) {
+  return transaction(async db => {
+    await access(db, actor, id);
+    const result = await db.query(
+      `SELECT r.product_photo FROM parts_network_rows r
+       JOIN parts_network_members m USING (network_id,dealer_id)
+       JOIN parts_networks n ON n.id=r.network_id
+       WHERE r.network_id=$1 AND r.dealer_id=$2 AND r.part_key=upper($3)
+         AND (NOT n.list_mode OR n.created_by=r.dealer_id)
+         AND (r.dealer_id=$4 OR (m.status='active' AND m.visible AND r.quantity>0))`,
+      [id, dealer, code, actor.id],
+    );
+    const photo = result.rows[0]?.product_photo;
+    if (!photo) throw new PartsError("Part photo unavailable.", 404);
+    return photo as string;
+  });
+}
+
 export async function importParts(
   actor: PartsActor,
   id: string,
@@ -566,6 +585,32 @@ export async function importParts(
       description: r.description,
       details: r.details || {},
     }));
+    const decisions = new Map<string, string>();
+    if (input.stockChoices !== undefined) {
+      if (input.mode !== "add" || !Array.isArray(input.stockChoices) || input.stockChoices.length > rows.length)
+        throw new PartsError("Check the stock choices.");
+      if (input.stockRevision !== member.revision)
+        throw new PartsError("Stock changed. Reopen the sheet to check current quantities.", 409);
+      for (const choice of input.stockChoices) {
+        if (typeof choice?.code !== "string" || !["add","replace","skip"].includes(choice.action) || decisions.has(choice.code))
+          throw new PartsError("Choose one stock action per existing part.");
+        decisions.set(choice.code, choice.action);
+      }
+    }
+    const photos = new Map<string, string | null>();
+    if (input.photos !== undefined) {
+      if (!Array.isArray(input.photos) || input.photos.length > rows.length) throw new PartsError("Invalid photos.");
+      let size = 0;
+      for (const entry of input.photos) {
+        if (typeof entry?.code !== "string" || photos.has(entry.code)) throw new PartsError("Check photo part numbers.");
+        const image = entry.image;
+        if (image !== null && (typeof image !== "string" || image.length > 200000 ||
+            !/^data:image\/jpeg;base64,\/9j\/[a-zA-Z0-9+/]+={0,2}$/.test(image) ||
+            (size += image.length) > 8000000))
+          throw new PartsError("Use smaller product photos or split this upload.");
+        photos.set(entry.code, image);
+      }
+    }
     // Unmapped extra columns survive legacy imports and partial spreadsheet updates.
     const previousByNumber = new Map(previous.map(p=>[p.partNumber.toUpperCase(),p]));
     rows = rows.map(row=>{
@@ -575,14 +620,32 @@ export async function importParts(
       for (const key of Object.keys((input.columns as PartColumns).details || {})) delete details[key];
       return {...row, details:{...details,...row.details}};
     });
+    const incomingKeys = new Set(rows.map(r=>r.partNumber.toUpperCase()));
+    for (const key of decisions.keys()) if (!incomingKeys.has(key) || !previousByNumber.has(key))
+      throw new PartsError("Check the stock choices against the current list.");
+    for (const key of photos.keys()) if (!incomingKeys.has(key) || decisions.get(key)==="skip")
+      throw new PartsError("Only attach photos to imported parts.");
     const imported = rows;
     if (input.mode === "merge" || input.mode === "add") {
       const combined = new Map(
         previous.map((row) => [row.partNumber.toUpperCase(), row]),
       );
       for (const row of rows) {
-        if (input.mode === "add" && combined.has(row.partNumber.toUpperCase()))
-          throw new PartsError(`Part ${row.partNumber} already exists. Use Edit parts to change it.`, 409);
+        const key = row.partNumber.toUpperCase();
+        const old = previousByNumber.get(key);
+        if (input.mode === "add" && old) {
+          const action = decisions.get(key);
+          if (!action) throw new PartsError(`Part ${row.partNumber} already exists. Choose Add, Replace or Skip.`, 409);
+          if (action === "skip") continue;
+          const quantity = action === "add" ? old.quantity + row.quantity : row.quantity;
+          if (quantity > 999999999) throw new PartsError(`Quantity too large for ${row.partNumber}.`);
+          combined.set(key, {
+            ...old, quantity, price: row.price ?? old.price,
+            brand: row.brand || old.brand, description: row.description || old.description,
+            details: {...old.details, ...row.details},
+          });
+          continue;
+        }
         combined.set(row.partNumber.toUpperCase(), {
           ...row,
           details:row.details || {},
@@ -601,8 +664,12 @@ export async function importParts(
       return {
         summary,
         revision: member.revision,
+        matched: decisions.size,
+        skipped: [...decisions.values()].filter(v=>v==="skip").length,
         sample: imported.slice(0, 5),
       };
+    if (rows.length && decisions.size === imported.length && [...decisions.values()].every(v=>v==="skip"))
+      throw new PartsError("All rows were skipped. Include at least one part.");
     const keepDetails = actor.team || input.baseRevision !== undefined;
     const business = str(keepDetails ? member.business_name : input.businessName),
       town = str(keepDetails ? member.town : input.town, 100),
@@ -620,13 +687,26 @@ export async function importParts(
       );
     if (typeof vatIncluded !== "boolean")
       throw new PartsError("Choose the price VAT basis.");
+    // Preserve photos on untouched rows and commit stock and photo changes together.
     await db.query(
-      "DELETE FROM parts_network_rows WHERE network_id=$1 AND dealer_id=$2",
-      [id, actor.id],
+      `DELETE FROM parts_network_rows WHERE network_id=$1 AND dealer_id=$2
+       AND NOT (part_key = ANY($3::text[]))`,
+      [id, actor.id, rows.map(row=>row.partNumber.toUpperCase())],
     );
     await db.query(
-      `INSERT INTO parts_network_rows(network_id,dealer_id,part_number,part_key,quantity,price,brand,description,details) SELECT $1,$2,p->>'partNumber',upper(p->>'partNumber'),(p->>'quantity')::integer,(p->>'price')::numeric,coalesce(p->>'brand',''),coalesce(p->>'description',''),coalesce(p->'details','{}'::jsonb) FROM jsonb_array_elements($3::jsonb) p`,
+      `INSERT INTO parts_network_rows(network_id,dealer_id,part_number,part_key,quantity,price,brand,description,details)
+       SELECT $1,$2,p->>'partNumber',upper(p->>'partNumber'),(p->>'quantity')::integer,
+         (p->>'price')::numeric,coalesce(p->>'brand',''),coalesce(p->>'description',''),coalesce(p->'details','{}'::jsonb)
+       FROM jsonb_array_elements($3::jsonb) p
+       ON CONFLICT (network_id,dealer_id,part_key) DO UPDATE SET
+         part_number=excluded.part_number, quantity=excluded.quantity, price=excluded.price,
+         brand=excluded.brand, description=excluded.description, details=excluded.details`,
       [id, actor.id, JSON.stringify(rows)],
+    );
+    if (photos.size) await db.query(
+      `UPDATE parts_network_rows r SET product_photo=p.value
+       FROM jsonb_each_text($3::jsonb) p WHERE r.network_id=$1 AND r.dealer_id=$2 AND r.part_key=p.key`,
+      [id, actor.id, JSON.stringify(Object.fromEntries(photos))],
     );
     await db.query(
       "UPDATE parts_network_members SET business_name=$3,town=$4,phone=$5,email=$6,vat_included=$7,extra_fields=$8::jsonb,revision=revision+1,uploaded_at=now() WHERE network_id=$1 AND dealer_id=$2",

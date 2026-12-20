@@ -79,9 +79,8 @@ test('Dealer lead actions and report flow match the Owner experience', async () 
   assert.match(leadsStyles, /\.leadsPage \.leadAssetCard \.leadManageButton \{[\s\S]*#e6f8ef/);
 
   for (const reportSource of [costReport, maintenanceReport]) {
-    assert.match(reportSource, /\/brand\/pdf\.png/);
-    assert.match(reportSource, /\/brand\/sheet\.png/);
-    assert.match(reportSource, /Choose export format/);
+    assert.match(reportSource, /<ExportFormatCards selected=\{format\}/);
+    assert.doesNotMatch(reportSource, /Choose PDF or Excel/);
     assert.match(reportSource, /Report timeline/);
     assert.match(reportSource, />\s*Back\s*</);
     assert.match(reportSource, />\s*Cancel\s*</);

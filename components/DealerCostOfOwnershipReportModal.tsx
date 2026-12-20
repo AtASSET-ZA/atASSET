@@ -1,4 +1,5 @@
 'use client';
+import ExportFormatCards from './ExportFormatCards';
 import { reportCostCategories } from '../lib/cost-categories';
 import { useLeadDialog } from './leads/useLeadDialog';
 import downloadStyles from "./ReportDownload.module.css";
@@ -273,8 +274,8 @@ export default function DealerCostOfOwnershipReportModal({
       >
         <div className={`${assetStyles.modalHeader} ${assetStyles.assetReportModalHeader}`} data-download-header="true">
           <div className={assetStyles.modalHeaderText}>
-            <h3 id="dealer-cost-of-ownership-report-title">{assetTitle}</h3>
-            <p>{assetMeta}</p>
+            <h3 id="dealer-cost-of-ownership-report-title">{step === 'format' ? 'Download cost of ownership report' : assetTitle}</h3>
+            <p>{step === 'format' ? assetTitle : assetMeta}</p>
           </div>
           <button type="button" className={assetStyles.modalCloseButton} onClick={dismiss} aria-label="Close Cost of Ownership report" data-modal-close="true">
             <CloseIcon className={assetStyles.buttonIcon} />
@@ -286,45 +287,10 @@ export default function DealerCostOfOwnershipReportModal({
 
           {!pdfOnly && step === 'format' ? (
             <>
-              <div className={assetStyles.assetTimelineStageHeading}>
-                <strong>Choose export format</strong>
-                <span>Choose PDF or Excel.</span>
-              </div>
-
-              <div className={assetStyles.assetTimelineFormatGrid} aria-label="Report format" data-download-grid="true">
-                <button
-                  type="button"
-                  className={`${assetStyles.assetTimelineFormatOption} ${format === 'pdf' ? assetStyles.assetTimelineFormatOptionActive : ''}`}
-                  onClick={() => setFormat('pdf')}
-                  aria-pressed={format === 'pdf'} data-download-option="true"
-                >
-                  <span className={assetStyles.assetTimelineFormatGraphic} data-download-icon="true">
-                    <img src="/brand/pdf.png" alt="" className={assetStyles.exportGraphicImage} />
-                  </span>
-                  <span className={assetStyles.assetTimelineFormatCopy} data-download-copy="true">
-                    <strong>PDF report</strong>
-                    <small>Printable ownership costs.</small>
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  className={`${assetStyles.assetTimelineFormatOption} ${format === 'xlsx' ? assetStyles.assetTimelineFormatOptionActive : ''}`}
-                  onClick={() => setFormat('xlsx')}
-                  aria-pressed={format === 'xlsx'} data-download-option="true"
-                >
-                  <span className={assetStyles.assetTimelineFormatGraphic} data-download-icon="true">
-                    <img src="/brand/sheet.png" alt="" className={assetStyles.exportGraphicImage} />
-                  </span>
-                  <span className={assetStyles.assetTimelineFormatCopy} data-download-copy="true">
-                    <strong>XLSX workbook</strong>
-                    <small>Costs and VAT in Excel.</small>
-                  </span>
-                </button>
-              </div>
+              <ExportFormatCards selected={format} disabled={downloading} onChoose={setFormat} />
 
               <div className={`${assetStyles.formActions} ${assetStyles.exportActions} ${assetStyles.assetFuelReportActions}`} data-download-footer="true">
-                <button type="button" className={`${assetStyles.secondaryButton} ${assetStyles.assetTimelineSecondaryButton}`} onClick={onBack ?? onClose}>
+                <button data-export-back type="button" className={`${assetStyles.secondaryButton} ${assetStyles.assetTimelineSecondaryButton}`} onClick={onBack ?? onClose}>
                   Back
                 </button>
                 <button type="button" className={`${assetStyles.secondaryButton} ${assetStyles.assetTimelineSecondaryButton}`} onClick={dismiss}>

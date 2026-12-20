@@ -481,12 +481,16 @@ test('individual and grouped Shared Assets pages load only their recipient-scope
   '../asset-share/[token]/AssetShareView':{default:'AssetShareView'},'../../components/AppHeader':{default:'Header'},
   './ReceivedRegisterView':{default:'Register'},'../business/BusinessSharedAssets':{default:'Inbox'},
   '../../lib/received-register':{registerInbox:async user=>{assert.deepEqual(user,viewer);return {shares:[]};}},
+  '../../lib/dealer-maintenance-tracker':{getDealerTrackedAsset:async (userId,trackingId)=>{
+    assert.equal(userId,viewer.id);assert.equal(trackingId,id);return null;
+  }},
   '../../lib/received-grants':{receivedGrants:async user=>{assert.deepEqual(user,viewer);return grants;}},
   'next/navigation':{notFound(){throw Error('404')},redirect(path){throw Error(path)}},
   '../../lib/account-profile':{getAccountProfile:async()=>({accountType:account})},
   '../../lib/account-access':{requireActivePageAccess:async()=>({session:{user:viewer}})},
   '../../lib/middleman-account':{isMiddlemanAccountSubtype:()=>false},
  });
+ await assert.rejects(page.default({searchParams:{tracked:id}}),/404/);
  for(const key of ['asset','group']){
    const view=(await page.default({searchParams:{[key]:id}})).props.children[1];
    assert.equal(view.type,'Register');assert.deepEqual(view.props,{viewer,owner:'sender',ids:[id]});

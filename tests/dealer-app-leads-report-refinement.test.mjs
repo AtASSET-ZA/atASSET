@@ -42,6 +42,6 @@ test('Dealer App report modals skip format selection but Business Account keeps 
     assert.match(source, /useState<ReportStep>\(pdfOnly \? 'timeline' : 'format'\)/);
     assert.match(source, /!pdfOnly && step === 'format'/);
     assert.match(source, /if \(pdfOnly\) \{\s*\(onBack \?\? onClose\)\(\);/);
-    assert.match(source, /XLSX workbook/);
+    assert.match(source, /<ExportFormatCards selected=\{format\}[^>]*onChoose=\{setFormat\}/);
   }
 });

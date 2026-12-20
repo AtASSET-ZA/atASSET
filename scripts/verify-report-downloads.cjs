@@ -96,7 +96,7 @@ async function details(page, original=false) {
    })),
    footer:footer?read(footer,['justifyContent','backgroundColor','borderTopWidth']):null,
    buttons:footer?[...footer.querySelectorAll('button,a')].map(button=>read(button,['minWidth','minHeight','borderRadius','fontSize','fontWeight','lineHeight','letterSpacing'])):[],
-   secondary:footer?[...footer.querySelectorAll('button,a')].filter(button=>!button.hasAttribute('data-download-primary')).map(button=>read(button,['color','backgroundColor','backgroundImage','borderTopColor','boxShadow'])):[],
+   secondary:footer?[...footer.querySelectorAll('button,a')].filter(button=>!button.hasAttribute('data-download-primary') && !button.matches('[data-export-back]')).map(button=>read(button,['color','backgroundColor','backgroundImage','borderTopColor','boxShadow'])):[],
    overflow:root.scrollWidth>root.clientWidth+1,
    overflowingCopy:[...root.querySelectorAll('[data-download-option] strong,[data-download-option] small')].filter(el=>el.scrollWidth>el.clientWidth+1).map(el=>el.textContent),
   };
@@ -191,8 +191,25 @@ function verifyDetails(actual, reference, name) {
           await page.goto(`http://localhost:3036/report-validation?mode=${mode}`,{waitUntil:'networkidle2',timeout:120000});
           for(const text of clicks)await click(page,text);
           await page.waitForSelector('[data-download-dialog="true"]',{timeout:15000});
-          if(name==='dealer-maintenance')await page.waitForSelector('[data-download-option]',{timeout:15000});
+          if(name==='dealer-maintenance')await page.waitForSelector('[data-export-formats]',{timeout:15000});
           await page.evaluate(()=>document.activeElement?.blur());await page.mouse.move(0,0);await delay(200);
+          if (['map','dealer-costs','dealer-maintenance','registers-format','group-format','owner-format','owner-open'].includes(name)) {
+            const formats = await page.$$eval('[data-export-formats] button', buttons => buttons.map(button => ({
+              label: button.getAttribute('aria-label'), tone: button.dataset.tone,
+              fits: button.scrollWidth <= button.clientWidth + 1,
+              centred: getComputedStyle(button).textAlign === 'center',
+              icon: getComputedStyle(button.querySelector('svg')).color,
+              background: getComputedStyle(button).backgroundImage,
+            })));
+            assert.deepEqual(formats.map(f => f.label), [name === 'map' ? 'PDF map report' : 'PDF report', 'Excel workbook']);
+            assert.deepEqual(formats.map(f => f.tone), ['red','green']);
+            assert.ok(formats.every(f => f.fits && f.centred && f.background.includes('gradient')));
+            assert.notEqual(formats[0].icon, formats[1].icon);
+            assert.notEqual(formats[0].background, formats[1].background);
+            const hover = await hoverStyle(page, '[data-export-formats] button:not([aria-pressed="true"])');
+            assert.notEqual(hover.backgroundImage, formats[1].background.replace(/ 0%/g,'').replace(/ 100%/g,''));
+            await page.mouse.move(0,0);
+          }
           if (name === 'maintenance-scope' || name === 'slips') {
             const cards = await page.$$eval('[data-scope-choice]', buttons => buttons.map(button => ({
               tone: button.dataset.tone,

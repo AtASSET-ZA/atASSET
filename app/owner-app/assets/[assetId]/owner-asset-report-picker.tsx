@@ -1,4 +1,5 @@
 'use client';
+import ExportFormatCards from '../../../../components/ExportFormatCards';
 import downloadStyles from "../../../../components/ReportDownload.module.css";
 
 import { useEffect, useState } from 'react';
@@ -287,7 +288,7 @@ export default function OwnerAssetReportPicker({
   const filters = selectedReport && selectedReportDetails ? (
     <>
       <div className={styles.reportFilterGrid}>
-        <div data-download-grid="true" style={{ gridColumn: '1 / -1' }}>{(['pdf', 'xlsx'] as const).map(value => <button type="button" key={value} data-download-option="true" aria-pressed={format === value} onClick={() => setFormat(value)}><span data-download-icon="true"><img src={value === 'pdf' ? '/brand/pdf.png' : '/brand/sheet.png'} alt="" /></span><span data-download-copy="true"><strong>{value === 'pdf' ? 'PDF report' : 'XLSX workbook'}</strong><small>{value === 'pdf' ? 'Printable asset report.' : 'Asset records in Excel.'}</small></span></button>)}</div>
+        <ExportFormatCards selected={format} onChoose={setFormat} />
         {selectedReport !== 'valuation' ? (
           <>
             <label className={styles.field}>
@@ -320,7 +321,7 @@ export default function OwnerAssetReportPicker({
         ) : null}
       </div>
       <div className={styles.reportFilterActions} data-download-footer="true">
-        <button type="button" onClick={() => setSelectedReport(null)}>{mode === 'attach' ? 'Back' : 'Cancel'}</button>
+        <button data-export-back={mode === 'attach' || undefined} type="button" onClick={() => setSelectedReport(null)}>{mode === 'attach' ? 'Back' : 'Cancel'}</button>
         {mode === 'attach' ? (
           <button
             type="button"

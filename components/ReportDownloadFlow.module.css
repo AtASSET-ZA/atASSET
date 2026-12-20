@@ -12,9 +12,6 @@
 .surface { --download-icon-color: #145c43; }
 .surface:not([data-cost-picker]) svg,
 .surface [data-download-header] > button { color: var(--app-text, var(--download-icon-color)) !important; }
-.formatHeading { display: grid; gap: .28rem; margin-bottom: .9rem; }
-.formatHeading strong { color: var(--app-text, #10352b); font-size: 1.05rem; font-weight: 900; line-height: 1.2; }
-.formatHeading span { color: var(--app-info, #627386); font-size: .9rem; font-weight: 650; line-height: 1.4; }
 
 /* Match the typography and controls of the standard Aim4price report forms. */
 .fields { gap: 1.2rem; padding: 1.25rem; border-color: var(--app-info-line, #d0dfea); background: linear-gradient(135deg, var(--app-surface-soft, #f1f7f4), var(--app-surface, #fff)); }

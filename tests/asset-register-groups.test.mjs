@@ -344,8 +344,7 @@ test('umbrella cards expose aligned actions and the Manage modal uses a clear op
   assert.match(modal, /Choose assets/);
   assert.match(modal, /Download reports/);
   assert.match(modal, /Ungroup assets/);
-  assert.match(modal, /PDF report/);
-  assert.match(modal, /XLSX workbook/);
+  assert.match(modal, /<ExportFormatCards/);
 });
 
 test('the umbrella Manage modal reuses the readable asset Manage and report-format patterns', async () => {
@@ -369,10 +368,9 @@ test('the umbrella Manage modal reuses the readable asset Manage and report-form
   assert.match(modal, /Cost of ownership/);
   assert.doesNotMatch(modal, /Saved documents|href="\/documents"/);
   assert.match(modal, /accountStyles\.modalCloseButton/);
-  assert.match(modal, /registerStyles\.assetTimelineFormatGrid/);
+  assert.match(modal, /selected=\{reportFormat\}/);
   assert.match(modal, /registerStyles\.modalCard/);
-  assert.match(modal, /src="\/brand\/pdf\.png"/);
-  assert.match(modal, /src="\/brand\/sheet\.png"/);
+  assert.match(modal, /onChoose=\{setReportFormat\}/);
   assert.match(modal, /accountStyles\.ghostButton/);
   assert.match(modal, /function AssetGroupMemberSelect/);
   assert.match(modal, /createPortal/);

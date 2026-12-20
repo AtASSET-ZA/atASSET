@@ -113,7 +113,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.waitForFunction(()=>!document.body.textContent.includes('Update asset details'));await click('Reports');
  await page.waitForFunction(()=>document.body.textContent.includes('Shared reports · latest asset information'));
  for(const label of ['Asset valuation','Maintenance report','Fuel report','Depreciation log','Cost of ownership','Asset map'])assert(await page.evaluate(t=>document.querySelector('[data-download-dialog]').textContent.includes(t),label));
- await click('Asset valuation');await page.waitForFunction(()=>document.body.textContent.includes('Choose export format'));
+ await click('Asset valuation');await page.waitForSelector('[data-export-formats] [aria-label="Excel workbook"]');
  assert(!await page.evaluate(()=>document.body.textContent.includes('Choose report timeline')));await page.keyboard.press('Escape');
  await page.setViewport({width:1440,height:900});
  await page.addScriptTag({content:'window.fixtureRoot.render(React.createElement(require("components/business-network/BusinessListingInvite").default,{sendLink:true,assetIds:["10000000-0000-4000-8000-000000000001"],reportAssets:[{id:"10000000-0000-4000-8000-000000000001",title:"2023 Toyota Hilux"}]}));'});

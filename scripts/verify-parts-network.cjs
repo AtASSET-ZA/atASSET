@@ -454,15 +454,15 @@ const appCode =
     tableReadability=false;await page.reload({waitUntil:'domcontentloaded'});await page.waitForSelector('tbody tr');
     await page.evaluate(()=>{URL.createObjectURL=blob=>{window.exportBlob=blob;return 'blob:fixture';};HTMLAnchorElement.prototype.click=function(){};});
     await click('Download');
-    assert.equal(await page.$$eval('[data-download-option]', els=>els.length),2);
+    assert.equal(await page.$$eval('[data-export-formats] button', els=>els.length),2);
     assert.ok(!await page.$eval('[role=dialog]',el=>el.textContent.includes('CSV')));
-    await page.waitForFunction(()=>[...document.querySelectorAll('[data-download-icon] img')].every(img=>img.complete && img.naturalWidth > 0));
+    assert.deepEqual(await page.$$eval('[data-export-formats] button', buttons => buttons.map(b => [b.dataset.tone, !!b.querySelector('svg')])), [['red',true],['green',true]]);
     await page.screenshot({path:path.join(output,'download-parts-desktop.png')});
     await page.setViewport({width:390,height:844});
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth + 2));
     await page.screenshot({path:path.join(output,'download-parts-phone.png')});
     await page.setViewport({width:1440,height:1000});
-    await page.click('[data-download-option]:last-child');await click('Download Excel');
+    await page.click('[data-export-formats] [aria-label="Excel workbook"]');await click('Download Excel');
     await page.waitForFunction(()=>document.body.innerText.includes('Parts download ready.'));
     const bytes=await page.evaluate(async()=>Array.from(new Uint8Array(await window.exportBlob.arrayBuffer())));
     const exported=new (require('exceljs').Workbook)();await exported.xlsx.load(Buffer.from(bytes));

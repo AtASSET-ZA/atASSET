@@ -35,6 +35,6 @@
 }
 
 @media (max-height: 640px) {
-  .grid[data-export-formats] [data-scope-choice] { padding-block: .65rem; }
-  .grid[data-export-formats] [data-scope-choice] > span { width: 2.75rem; height: 2.75rem; }
+  :global(:where(html:not(:has([data-website-canvas])))) .grid[data-export-formats] [data-scope-choice] { padding-block: .65rem; }
+  :global(:where(html:not(:has([data-website-canvas])))) .grid[data-export-formats] [data-scope-choice] > span { width: 2.75rem; height: 2.75rem; }
 }

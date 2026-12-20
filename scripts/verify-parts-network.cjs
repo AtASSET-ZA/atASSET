@@ -624,12 +624,24 @@ const appCode =
     await page.waitForSelector('[aria-label="Use column B as"]');
     await click('Review parts');
     await page.waitForSelector('[aria-label="Part number 1"]');
+    await page.waitForSelector('[aria-label="add stock for 001-ABC"]');
+    await page.click('[aria-label="add stock for 001-ABC"]');
+    assert.ok(await page.evaluate(qty=>document.body.innerText.includes('After import · '+(qty+2)+' units'),row.quantity));
+    await page.$eval('[aria-label="Upload part photo 1"]', async input=>{
+      const canvas=document.createElement('canvas');canvas.width=10;canvas.height=10;
+      const blob=await new Promise(resolve=>canvas.toBlob(resolve));
+      const data=new DataTransfer();data.items.add(new File([blob],'test.png',{type:'image/png'}));
+      input.nextElementSibling.dispatchEvent(new DragEvent('drop',{dataTransfer:data,bubbles:true,cancelable:true}));
+    });
+    await page.waitForSelector('[aria-label="Remove photo 1"]');
     await click("Check import");
     await page.waitForFunction(() => document.body.innerText.includes("Ready to import"));
     await page.screenshot({ path: path.join(output, "upload-review.png") });
     await click("Import 2 parts");
     await page.waitForFunction(() => document.body.innerText.includes("Parts list updated successfully."));
     assert.equal(actions.find((a) => a.action === "import").revision, 1);
+    assert.ok(actions.find(a=>a.action==='import').photos[0].image.startsWith('data:image/jpeg;base64,'));
+    assert.deepEqual(actions.find(a=>a.action==='import').stockChoices,[{code:'001-ABC',action:'add'}]);
     await click("Add / edit parts"); await click("Add parts");
     await click("Add one part");
     await page.waitForSelector('[aria-label="Part number 1"]');
@@ -897,7 +909,7 @@ const appCode =
     await page.screenshot({path:path.join(output,'sheet-shared-edit-part.png')});
     await click("Save changes");
     assert.ok((await page.$eval('[aria-label="Description 1"]', e => e.value)).endsWith(' changed'));
-    assert.equal(Number(await page.$eval('[aria-label="Unit price 1"]',e=>e.value)), Number(sheetPriceBefore), 'Shared editor preserves the sheet price');
+    assert.equal(await page.$eval('[aria-label="Unit price 1"]',e=>e.value), sheetPriceBefore, 'Shared editor preserves the sheet price');
     await click("Undo");
     const countBeforeDelete = await page.$$eval('[aria-label="Parts spreadsheet"] tbody tr', els => els.length);
     await page.click('[aria-label="Actions for row 1"]');
@@ -1026,6 +1038,7 @@ const appCode =
     await click('Save parts');
     await page.waitForFunction(()=>!document.querySelector('[role=dialog]'));
     await click('Add / edit parts'); await click('Add parts');await click('Import file');
+    await page.waitForSelector('[data-parts-import] input[type=file]');
     await page.setViewport({width:1440,height:720});
     await page.waitForFunction(()=>!document.querySelector('[role=progressbar]'));
     assert.ok(await page.$eval('[class*=stageBody]', el=>el.scrollHeight<=el.clientHeight+1),'Upload fits without scrolling');
@@ -1063,6 +1076,7 @@ const appCode =
     workbook.addWorksheet('Other').addRow(['01.3671641','Bush',9]);
     const excelFile=path.join(output,'fixture.xlsx');await workbook.xlsx.writeFile(excelFile);
     await click('Add / edit parts'); await click('Add parts');await click('Import file');
+    await page.waitForSelector('[data-parts-import] input[type=file]');
     await (await page.$('input[type=file]')).uploadFile(excelFile);
     await page.waitForSelector('[aria-label="Use column C as"]');
     assert.equal(await page.$eval('[aria-label="First row is headings"]',e=>e.checked),false);
@@ -1100,6 +1114,7 @@ const appCode =
     assert.equal(parser.parsePartsSnapshot(actions.filter(a=>a.action==='import').at(-1).csv,{partNumber:0,description:1,quantity:2,price:3,brand:4},{hasHeader:false})[0].partNumber,'01.3671641');
     // Drag/drop and extra fields use the same parser and retain leading zeros and values.
     await click('Add / edit parts');await click('Add parts');await click('Import file');
+    await page.waitForSelector('[data-parts-import] input[type=file]');
     await page.$eval('[data-parts-import] input[type=file]', input => {
       const data = new DataTransfer();data.items.add(new File(['bad'], 'stock.txt', {type:'text/plain'}));
       input.parentElement.dispatchEvent(new DragEvent('drop', {bubbles:true,cancelable:true,dataTransfer:data}));

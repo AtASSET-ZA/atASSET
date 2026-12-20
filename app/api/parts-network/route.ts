@@ -19,7 +19,7 @@ import {
   revokePartsInvite,
   changePartsMember,
   partsInvitePin,
-  importParts,
+  importParts, partPhoto,
   editPartsRow,
   setPartsVisibility,
   networkId,
@@ -59,6 +59,10 @@ export async function GET(request: NextRequest) {
       );
     if (token) return reply(await resolvePartsShare(actor, token));
     const q = request.nextUrl.searchParams;
+    if (q.get("view") === "photo") {
+      const photo = await partPhoto(actor, networkId(q.get("network")), q.get("dealer") || "", q.get("code") || "");
+      return reply({photo});
+    }
     if (q.get("view") === "recipients")
       return reply(
         await partsRecipients(
@@ -138,6 +142,7 @@ export async function POST(request: NextRequest) {
     )
       return reply({ error: "Invalid request origin." }, 403);
     // Bound the stream, not just Content-Length (which callers can omit).
+    const withPhotos = request.headers.get("x-parts-photos") === "1";
     const reader = request.body?.getReader();
     if (!reader) return reply({ error: "Request body required." }, 400);
     let size = 0;
@@ -146,9 +151,9 @@ export async function POST(request: NextRequest) {
       const { value, done } = await reader.read();
       if (done) break;
       size += value.length;
-      if (size > 2_200_000) {
+      if (size > (withPhotos ? 10_500_000 : 2_200_000)) {
         await reader.cancel();
-        return reply({ error: "Use a parts table smaller than 2 MB." }, 413);
+        return reply({ error: withPhotos ? "Split this upload into smaller batches." : "Use a parts table smaller than 2 MB." }, 413);
       }
       chunks.push(value);
     }
@@ -160,6 +165,8 @@ export async function POST(request: NextRequest) {
     } catch {
       return reply({ error: "Invalid request." }, 400);
     }
+    if (withPhotos && (!["preview","import"].includes(String(body.action)) || !Array.isArray(body.photos)))
+      return reply({error:"Invalid photo upload."},400);
     const actor = await getPartsActor(
       body.action === "send-pin" || body.action === "accept",
       request.nextUrl.searchParams.get("desktopMembershipId") || undefined,

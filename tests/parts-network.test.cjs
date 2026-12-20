@@ -814,6 +814,38 @@ test("row edits are scoped, validated and reject stale saves", async () => {
   assert.ok(afterRemoval.rows.every(r=>!('location' in r.details)));
 
 
+  const image='data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2Q==';
+  const receive={
+    ...imported,mode:'add',extraFields:[],columns,revision:8,stockRevision:8,
+    csv:'003,3,25\n002,50,\nEXTRA1,99,100\n00-A,1,55',
+    photos:[{code:'003',image}],
+    stockChoices:[{code:'003',action:'add'},{code:'002',action:'replace'},{code:'EXTRA1',action:'skip'}],
+  };
+  const before=afterRemoval.rows.find(r=>r.part_number==='003');
+  const preview=await network.importParts(dealer,id,receive,false);
+  assert.equal(preview.skipped,1);
+  assert.equal(preview.summary.added,1);
+  assert.equal(preview.summary.removed,0);
+  await assert.rejects(network.importParts(dealer,id,{...receive,stockRevision:7},true),/Stock changed/);
+  await assert.rejects(network.importParts(dealer,id,{...receive,stockChoices:[]},true),/already exists/);
+  await assert.rejects(network.importParts(dealer,id,{...receive,photos:[{code:'003',image:'bad'}]},true),/photos/);
+  await network.importParts(dealer,id,receive,true);
+  await assert.rejects(network.importParts(dealer,id,receive,true),/changed/);
+  const result=(await network.partsData(dealer,id,'mine','',0,true)).rows;
+  const find=key=>result.find(r=>r.part_number===key);
+  assert.equal(find('003').quantity,before.quantity+3);
+  assert.equal(find('003').description,before.description);
+  assert.equal(find('003').has_photo,true);
+  assert.equal(find('002').quantity,50);
+  assert.equal(Number(find('002').price),14);
+  assert.deepEqual(find('EXTRA1'),{...afterRemoval.rows.find(r=>r.part_number==='EXTRA1'),uploaded_at:find('EXTRA1').uploaded_at});
+  assert.equal(await network.partPhoto(dealer,id,dealer.id,'003'),image);
+  await assert.rejects(network.partPhoto({...viewer,id:'outsider'},id,dealer.id,'003'),/approval/);
+  await network.importParts(dealer,id,{...receive,stockRevision:9,revision:9,csv:'003,0,',photos:[],stockChoices:[{code:'003',action:'replace'}]},true);
+  assert.equal(await network.partPhoto(dealer,id,dealer.id,'003'),image);
+  await assert.rejects(network.partPhoto(viewer,id,dealer.id,'003'),/unavailable/);
+  await network.importParts(dealer,id,{...receive,stockRevision:10,revision:10,csv:'003,1,',photos:[{code:'003',image:null}],stockChoices:[{code:'003',action:'add'}]},true);
+  await assert.rejects(network.partPhoto(dealer,id,dealer.id,'003'),/unavailable/);
   await db.close();
 });
 
@@ -923,4 +955,26 @@ test('Import includes late populated columns and recognises headers without quan
   assert.deepEqual(mapping.inspectPartsTable([['Part number','Something else'],['001','1']], []).mapping,['partNumber','']);
   assert.throws(()=>mapping.inspectPartsTable([Array(101).fill('x')],[]));
   assert.throws(()=>mapping.inspectPartsTable([['','']],[]));
+});
+
+test("Stock sheet recognises supplier headings and aliases, preserves part codes and totals priced rows",()=>{
+  const editor=load('lib/parts-editor.ts',{'./parts-network-csv':csv});
+  const mapping=load('lib/parts-import-mapping.ts',{'./parts-network-csv':csv});
+  const headers=['Onderdeelnommer','Beskrywing','Hoeveelheid','Eenheidsprys','Handelsmerk','Toestand','Rak','Tipe'];
+  const data=[['00-1 / A','Filter','4','R 1 250,25','JD','Nuut','A1','namark'],['007','Ring','2','','MF','','','']];
+  const table=mapping.inspectPartsTable([headers,...data],[]);
+  assert.deepEqual(table.mapping,['partNumber','description','quantity','price','brand','detail:condition','detail:location','detail:type']);
+  assert.ok(table.addedFields.find(f=>f.id==='location').private);
+  assert.equal(editor.partAlias('condition','gebruik'),'Used');
+  assert.equal(editor.partAlias('type','namark'),'Aftermarket');
+  assert.equal(editor.partAlias('brand','JD'),'John Deere');
+  assert.equal(editor.partAlias('brand','mf'),'Massey Ferguson');
+  assert.equal(editor.partAlias('brand','Other supplier'),'Other supplier');
+  assert.equal(editor.partKey(data[0][0]),'00-1 / A');
+  assert.equal(csv.guessPartColumns(['SKU','QOH','Product name']).quantity,1);
+  const total=editor.sheetTotals(data,{},new Map(),new Map());
+  assert.equal(total.value.replace(/\s/g,''),'R5001,00');
+  assert.equal(total.units,6);assert.equal(total.unpriced,1);
+  assert.equal(editor.sheetTotals(data,{},new Map([['007',{price:'12'}]]),new Map([['007','skip']])).units,4);
+  assert.throws(()=>csv.parsePartNumericValue('R12',1,'quantity'));
 });

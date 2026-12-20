@@ -110,16 +110,17 @@ export function guessPartColumns(headers: string[]): PartColumns {
     headers.findIndex((h) => terms.test(h.trim()));
   return {
     partNumber: find(
-      /^(part\s*(number|no\.?|code)|stock\s*code|item\s*code|code)$/i,
+      /^(sku|onderdeelnommer|onderdeelnummer|voorraadkode|item\s*number|part\s*(number|no\.?|code)|stock\s*code|item\s*code|code)$/i,
     ),
-    quantity: find(/^(qty|quantity|on\s*hand|stock\s*quantity)$/i),
-    price: find(/^(price|unit\s*price(?:\s*\(ZAR\))?|selling\s*price)$/i),
-    brand: find(/^(brand|make|manufacturer)$/i),
-    description: find(/^(description|part\s*description|item\s*description)$/i),
+    quantity: find(/^(qty|qoh|hoeveelheid|voorraad|stock\s*on\s*hand|quantity\s*on\s*hand|quantity|on\s*hand|stock\s*quantity)$/i),
+    price: find(/^(price|eenheidsprys|verkoopprys|prys|unit\s*price(?:\s*\(ZAR\))?|selling\s*price)$/i),
+    brand: find(/^(brand|handelsmerk|fabrikaat|vervaardiger|make|manufacturer)$/i),
+    description: find(/^(description|beskrywing|product\s*name|item\s*name|part\s*description|item\s*description)$/i),
   };
 }
 export function parsePartNumericValue(value: string, line: number, name: string): number {
   // A single decimal comma is accepted; mixed separators must be unambiguous.
+  if (name === "quantity" && /^R/i.test(value.trim())) throw new Error("Enter a whole quantity without a currency symbol.");
   let clean = value.replace(/^R\s*/i, "").replace(/\s/g, "");
   if (/^\d{1,3}(,\d{3})+\.\d{1,2}$/.test(clean))
     clean = clean.replace(/,/g, "");

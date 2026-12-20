@@ -40,6 +40,7 @@ const share = {senderName:'Farm & Co',createdAt:'2026-09-26T10:00:00Z',assets:['
 test('legacy invitations use the same sender introduction as copied links',async()=>{
   const Page = load('app/business-network/accept/page.tsx',{
     '../../../components/AppHeader':()=>null,
+    '../../../components/SharedAssetUnavailable':load('components/SharedAssetUnavailable.tsx').default,
     '../../../lib/guest-leads':{readLeadPage:async()=>{throw Error('No preview needed');}},
     '../../../lib/asset-share-links':{getAssetSharePasswordState:async()=>({exists:true})},
     'next/navigation':{redirect:url=>{throw Error(url);}},
@@ -50,10 +51,12 @@ test('revoked and missing invitations do not offer a fabricated enquiry',async()
   let reads=0;
   const Page=load('app/business-network/accept/page.tsx',{
     '../../../components/AppHeader':()=>null,
+    '../../../components/SharedAssetUnavailable':load('components/SharedAssetUnavailable.tsx').default,
     '../../../lib/asset-share-links':{getAssetSharePasswordState:async()=>{reads++;return {exists:false};}},
   }).default;
   const revoked=renderToStaticMarkup(await Page({searchParams:{share:token}}));
-  assert.match(revoked,/no longer available/);
+  assert.match(revoked.replace(/<[^>]+>/g,''),/This asset is no longer available/);
+  assert.match(revoked,/href="\/"/);
   assert.doesNotMatch(revoked,/Open enquiry|\/asset-share\//);
   const empty=renderToStaticMarkup(await Page({searchParams:{}}));
   assert.equal(reads,1);

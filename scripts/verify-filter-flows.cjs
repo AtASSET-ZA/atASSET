@@ -62,7 +62,7 @@ async function main() {
    await click('Filter');await page.waitForSelector('[role="dialog"] [role="combobox"]');
    assert.equal(await page.$$eval('[role="dialog"] [role="combobox"]',es=>es.length),1);
    await page.type('[role="dialog"] input','Tractor');await choose('Tractor');
-   await click('Next');assert.match(await page.$eval('[role="dialog"]',e=>e.textContent),/Question 2 of 2/);
+   await click('Next');assert.match(await page.$eval('[role="dialog"]',e=>e.textContent),/Step 2 of 2/);
    await click('Back');assert.match(await page.$eval('[role="dialog"] [role="combobox"]',e=>e.textContent),/Tractor/);
    await page.keyboard.press('Escape');assert.equal(await page.$eval('output',e=>e.textContent),'all');
    await click('Filter');await choose('Truck');await click('Apply filters');assert.equal(await page.$eval('output',e=>e.textContent),'truck');
@@ -76,7 +76,7 @@ async function main() {
    await page.click('[role="combobox"]');await page.keyboard.press('Escape');
    assert.ok(await page.$('[role="dialog"]'),'Escape closes only the menu first');
    assert.equal(await page.$('[role="listbox"]'),null);
-   const spacing=await page.$eval('[role="combobox"]',e=>{const r=e.getBoundingClientRect(),label=e.firstElementChild.getBoundingClientRect(),arrow=e.lastElementChild.getBoundingClientRect();return {gap:arrow.left-label.right,inset:r.right-arrow.right}});
+   const spacing=await page.$eval('[role="combobox"]',e=>{const r=e.getBoundingClientRect(),label=e.firstElementChild.getBoundingClientRect(),arrow=e.lastElementChild.getBoundingClientRect();const scale=r.width/e.offsetWidth;return {gap:(arrow.left-label.right)/scale,inset:(r.right-arrow.right)/scale}});
    assert.ok(spacing.gap>5&&spacing.inset>5,'Chevron has its own space and right inset');
    await page.click('[role="combobox"]');await page.waitForSelector('[role="listbox"]',{visible:true});
    await page.screenshot({path:path.join(root,`.next/filter-validation/menu-${width}.png`)});
@@ -86,17 +86,28 @@ async function main() {
   }
   for(const kind of ['cost','maintenance','fuel']) {
    await page.setViewport({width:1440,height:1000});await page.goto(`http://127.0.0.1:3030/filter-validation?page=${kind}&view=slips`,{waitUntil:'networkidle0',timeout:120000});
-   if(kind==='fuel') {await click('Exclusions');await page.waitForSelector('[aria-label="Fuel ledger exclusions"]');await page.click('[aria-label="Close exclusions"]');}
-   await click('Filter');await page.waitForSelector('[role="dialog"] [role="combobox"]');
-   for(let i=1;i<=4;i++){assert.match(await page.$eval('[role="dialog"]',e=>e.textContent),new RegExp(`Question ${i} of 4`));if(i<4)await click('Next');}
-   if(kind==='fuel') {
-    await page.click('[role="combobox"]');await page.waitForSelector('[role="listbox"]',{visible:true});
-    const menu=await page.$eval('[role="listbox"]',e=>{const r=e.getBoundingClientRect();return {top:r.top,bottom:r.bottom,height:r.height,scroll:e.scrollHeight,client:e.clientHeight}});
-    assert.ok(menu.top>=0&&menu.bottom<=1000&&menu.height<=282,'Month menu stays bounded in the viewport');
-    assert.ok(menu.scroll>menu.client,'Long month list scrolls inside the styled menu');
-    await page.keyboard.press('End');await page.keyboard.press('Enter');
-    assert.match(await page.$eval('[role="combobox"]',e=>e.textContent),/December/);
-   }
+   if(kind==='fuel') {await click('Excluded Assets');await page.waitForSelector('[aria-label="Excluded Assets"]');await page.click('[aria-label="Close exclusions"]');}
+   await click('Filter');await page.waitForSelector('[role="dialog"] [data-asset-choice-list]');
+   const step = async i => assert.match(await page.$eval('[role="dialog"]',e=>e.textContent),new RegExp(`Step ${i} of 4`));
+   await step(1);
+   await click('Next');await step(2);
+   await page.waitForSelector('[role="dialog"] button[aria-pressed]');
+   if(kind==='fuel') await click('Uploaded');
+   await click('Next');await step(3);
+   if(kind!=='maintenance') {
+    await click('Custom year');
+    const input='[role="dialog"] input[inputmode="numeric"]';
+    await page.waitForSelector(input);
+    await page.type(input,'202');
+    assert.equal(await page.$$eval('footer button:disabled',buttons=>buttons.filter(b=>['Next','Apply filters'].includes(b.textContent)).length),2);
+    await page.type(input,'4');
+    await click('Next');await step(4);
+    await click('December');
+    await click('Back');await step(3);
+    assert.equal(await page.$eval(input,e=>e.value),'2024');
+    await click('Next');
+    assert.match(await page.$eval('[role="dialog"] button[aria-pressed="true"]',b=>b.textContent),/December/);
+   } else { await click('Next');await step(4); }
    await click('Apply filters');assert.equal(await page.$('[role="dialog"]'),null);
    console.log(`PASS ${kind}: real client launches shared four-question flow${kind==='fuel'?' and exclusions':''}`);
   }

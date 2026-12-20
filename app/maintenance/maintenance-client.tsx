@@ -1596,18 +1596,18 @@ export default function MaintenanceClient({
           />
           <FilterQuestion
             label="Which type?"
-            value={draftFilters.type}
+            presentation="cards" value={draftFilters.type}
             options={FILTER_TYPE_OPTIONS}
             onChange={(value) => setDraftFilters((current) => ({ ...current, type: value as MaintenanceFilters['type'] }))}
           />
           {scheduleView === 'all' ? <FilterQuestion
             label="Which status?"
-            value={draftFilters.status}
+            presentation="cards" value={draftFilters.status}
             options={FILTER_STATUS_OPTIONS}
             onChange={(value) => setDraftFilters((current) => ({ ...current, status: value as MaintenanceFilters['status'] }))}
           /> : null}
           <FilterQuestion
-            label="Assigned to whom?"
+            label="Assigned to whom?" presentation="list" searchable searchPlaceholder="Search assignees"
             value={draftFilters.assignedTo}
             options={filterAssigneeOptions}
             onChange={(value) => setDraftFilters((current) => ({ ...current, assignedTo: value }))}

@@ -29,8 +29,7 @@ export default function AssetFilterDialog<K extends string>({ groups, countMatch
   const [draftSort, setDraftSort] = useState(sort);
   const count = countMatches?.(draft);
   const sorting = <FilterQuestion label="Sort by" value={draftSort} options={sortOptions} onChange={(value) => setDraftSort(value as K)} />;
-  return <FilterFlow overview dimOnOpen activeCount={countMatches ? draft.length : undefined}
-    footerStart={countMatches && sortOptions.length > 1 ? sorting : null}
+  return <FilterFlow grouped dimOnOpen activeCount={countMatches ? draft.length : undefined}
     applyLabel={count === undefined ? 'Show matching assets' : `Show ${count} ${count === 1 ? 'asset' : 'assets'}`} title="Filter assets" onClose={onClose} onClear={() => {
     setDraft([]);
     setDraftSort(sortOptions[0].value);
@@ -40,8 +39,18 @@ export default function AssetFilterDialog<K extends string>({ groups, countMatch
     onSortChange(draftSort);
     onClose();
   }}>
-    {groups.map((group) => <FilterQuestion clearable={Boolean(countMatches)} key={group.label} label={group.label} value={draft.find((value) => group.options.some((option) => option.value === value)) ?? ''} options={[{ value: '', label: 'All' }, ...group.options]} onChange={(value) => setDraft((current) => replaceFilterGroup(current, group.options, value as K | ''))} />)}
-    {!countMatches && sorting}
+    {(['status', 'details'] as const).map(section => {
+      const fields = groups.filter(group => group.section === section);
+      const showSort = section === 'details' && sortOptions.length > 1;
+      if (!fields.length && !showSort) return null;
+      return <section key={section}>
+        <h3 className={styles.sectionTitle}>{section === 'status' ? 'Asset status' : 'Asset details and sorting'}</h3>
+        <div className={styles.overviewGrid}>
+          {fields.map((group) => <FilterQuestion clearable={Boolean(countMatches)} key={group.label} label={group.label} value={draft.find((value) => group.options.some((option) => option.value === value)) ?? ''} options={[{ value: '', label: 'All' }, ...group.options]} onChange={(value) => setDraft((current) => replaceFilterGroup(current, group.options, value as K | ''))} />)}
+          {showSort && sorting}
+        </div>
+      </section>;
+    })}
   </FilterFlow>;
 }
 

@@ -221,7 +221,7 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
           }} />
       </Dialog>
     ) : null}
-    {draftFilters && <FilterFlow showCancelAndClear title="Filter budgets"
+    {draftFilters && <FilterFlow title="Filter budgets"
       onClose={() => setDraftFilters(null)}
       onClear={() => { setFilters(EMPTY_BUDGET_FILTERS); setDraftFilters(null); }}
       onApply={() => { setFilters(draftFilters); setDraftFilters(null); }}>
@@ -229,10 +229,10 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
         assetPicker={{title: 'Choose asset for budget filters', assets: exportAssets}}
         options={[{value:'all', label:'All assets'}, ...exportAssets.map(asset => ({value:asset.id, label:asset.title}))]}
         onChange={asset => setDraftFilters({...draftFilters, asset})} />
-      <FilterQuestion label="Which budget period?" value={draftFilters.period}
+      <FilterQuestion label="Which budget period?" presentation="cards" value={draftFilters.period}
         options={[{value:'all',label:'All periods'}, {value:'monthly',label:'Monthly'}, {value:'annual',label:'Annual'}]}
         onChange={period => setDraftFilters({...draftFilters, period})} />
-      <FilterQuestion label="Which budget status?" value={draftFilters.status}
+      <FilterQuestion label="Which budget status?" presentation="cards" value={draftFilters.status}
         options={[{value:'all',label:'All statuses'}, {value:'on_track',label:'Within budget'}, {value:'attention',label:'Needs attention'}, {value:'warning',label:'Warnings and overdue payments'}, {value:'over_budget',label:'At limit or shortfall'}]}
         onChange={status => setDraftFilters({...draftFilters, status})} />
     </FilterFlow>}

@@ -4190,6 +4190,9 @@
   :global(:where(html:not(:has([data-website-canvas])))) .assetMoveLaunch { min-width: 0; padding: .65rem; gap: .35rem; font-size: .85rem; }
   :global(:where(html:not(:has([data-website-canvas])))) .manageAssetCount { font-size: .75rem; }
 }
+@media (max-width: 980px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .manageWorkspace .manageActionGrid > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
 @media (max-width: 600px) {
   :global(:where(html:not(:has([data-website-canvas])))) .manageWorkspace .assetMoveRow { grid-template-columns: minmax(0, 1fr); }
   :global(:where(html:not(:has([data-website-canvas])))) .manageWorkspace .assetMoveLaunch { justify-self: end; min-width: 6.5rem; min-height: 2.75rem; }

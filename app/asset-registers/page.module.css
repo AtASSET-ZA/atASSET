@@ -1618,17 +1618,6 @@
   overflow: hidden;
 }
 
-.qrExportGraphic {
-  color: var(--app-text, #174f40);
-  background: linear-gradient(180deg, var(--app-surface, #ffffff) 0%, var(--app-surface-soft, #eaf3ef) 100%);
-}
-
-.qrExportIcon {
-  width: 3rem;
-  height: 3rem;
-  stroke-width: 1.7;
-}
-
 .qrAssetToolbar {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
@@ -4017,7 +4006,6 @@
  :global(:where(html:not(:has([data-website-canvas])))) .accountRegisterModal.accountRegisterModal .exportFormatGrid { grid-template-columns:minmax(0,1fr) !important; }
 }
 .accountRegisterModal.accountRegisterModal :is(.exportChoiceOption,.exportOption) { grid-template-columns:3rem minmax(0,1fr) !important; }
-.accountRegisterModal.accountRegisterModal .qrExportIcon { width:1.8rem !important; height:1.8rem !important; }
 @media(max-width:600px) {
  :global(:where(html:not(:has([data-website-canvas])))) .accountRegisterModal.accountRegisterModal .qrAssetToolbar { grid-template-columns:minmax(0,1fr) !important; }
  :global(:where(html:not(:has([data-website-canvas])))) .accountRegisterModal.accountRegisterModal .qrAssetSearchWrap { grid-column:1 / -1 !important; }
@@ -4243,44 +4231,23 @@
 .manageWorkspace .assetChoiceRegister > span { min-width: 0; overflow-wrap: anywhere; }
 .manageWorkspace .manageAssetScroller { padding: .85rem .75rem !important; scrollbar-gutter: stable; }
 
-/* QR chooser: compact options above the standard independently scrolling list. */
+/* QR label sizes precede the shared asset picker. */
 .qrLabelsModal.qrLabelsModal .qrLabelsBody { display: contents !important; }
-.qrLabelsModal.qrLabelsModal .qrSizeOptions {
-  flex: 0 0 auto;
-  margin: .65rem var(--picker-padding) 0;
-  padding: .35rem 0 .5rem;
-  overflow: visible;
-  gap: .75rem;
+.qrSizeOptions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  padding: 1.5rem var(--picker-padding);
+  min-height: 0;
+  overflow-y: auto;
 }
-.qrLabelsModal.qrLabelsModal .qrSizeOptions .exportOption {
-  min-height: 0 !important;
-  padding: .85rem 1rem !important;
-  gap: .75rem !important;
-  transform: none !important;
-  transition: none;
+.qrSizeOptions [data-scope-choice] {
+  padding-block: .85rem;
 }
-.qrLabelsModal .qrSizeOptions .exportOption[aria-pressed="false"] {
-  --action-hover-outline: transparent;
-  --action-hover-shadow: none;
-  background: var(--app-surface, #fff) !important;
-  border-color: var(--app-line, #ced8d3) !important;
-  box-shadow: none !important;
+.qrSizeOptions [data-scope-choice] > span {
+  width: 4.25rem;
+  height: 4.25rem;
 }
-.qrSizeOptions .exportOption[aria-pressed="false"]:hover:not(:disabled) {
-  border-color: var(--app-muted, #69766f) !important;
-}
-.qrLabelsModal .qrSizeOptions .exportOption[aria-pressed="true"] {
-  --action-hover-outline: var(--app-accent, #176449);
-  --action-hover-shadow: 0 0 0 2px var(--app-accent, #176449), 0 0 6px rgba(30, 124, 79, .24);
-  background: var(--app-success-soft, #e7f3ec) !important;
-  border-color: var(--app-accent, #176449) !important;
-  box-shadow: var(--action-hover-shadow) !important;
-}
-.qrLabelsModal .qrSizeOptions .exportOption:focus-visible {
-  outline: 2px solid var(--app-info, #265e82) !important;
-  outline-offset: 3px;
-}
-.qrLabelsModal.qrLabelsModal .qrSizeOptions .exportOptionTitleBlock { gap: .2rem; }
 .qrLabelsModal.qrLabelsModal .qrAssetRow { position: relative; }
 .qrLabelsModal.qrLabelsModal .qrAssetRow input[type='checkbox'] {
   position: absolute; width: 1px; height: 1px; min-height: 0 !important;
@@ -4289,9 +4256,15 @@
 .qrLabelsModal.qrLabelsModal .qrAssetCopy .qrChoiceCode { font-size: .8rem !important; font-weight: 400 !important; }
 .qrLabelsModal.qrLabelsModal .exportValidation { margin: .5rem var(--picker-padding); flex: 0 0 auto; }
 @media (max-width: 600px) {
-  :global(:where(html:not(:has([data-website-canvas])))) .qrLabelsModal.qrLabelsModal .qrSizeOptions { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
-  :global(:where(html:not(:has([data-website-canvas])))) .qrLabelsModal.qrLabelsModal .qrSizeOptions .exportOption { grid-template-columns: minmax(0, 1fr) !important; gap: .4rem !important; }
-  :global(:where(html:not(:has([data-website-canvas])))) .qrLabelsModal.qrLabelsModal .qrSizeOptions .exportGraphic { display: none; }
+  .qrSizeOptions {
+    grid-template-columns: minmax(0, 1fr);
+    gap: .75rem;
+    padding-block: 1rem;
+  }
+  .qrSizeOptions [data-scope-choice] > span {
+    width: 3.25rem;
+    height: 3.25rem;
+  }
 }
 
 /* Match register destination and export selection to the shared register chooser. */

@@ -4591,3 +4591,15 @@
 .dangerButton {
   composes: appRedActionStrong from global;
 }
+
+.accountDocumentModal.accountDocumentModal .modalHeader .filingQuestion {
+  color: var(--app-text, #12352d) !important;
+  font-size: 1rem !important;
+  font-weight: 700 !important;
+}
+.filingPanel { min-width: 0; }
+.filingChoices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: 1rem;
+}

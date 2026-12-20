@@ -42,7 +42,7 @@ const scenarios = [
  ['register-options','register',['Download','PDF report','Next']],
  ['registers-format','registers',['Download','All asset registers']],
  ['cost-timeline','costs',['Download','PDF','Next']],
- ['slip-timeline','fuel&view=slips',['Download','Next']],
+ ['slip-timeline','fuel&view=slips',['Download','All fuel slips']],
  ['group-format','group',['Maintenance report']],
  ['owner-format','owner',['Maintenance report']], ['owner-open','owner-open',['Maintenance report']],
 ];
@@ -193,6 +193,27 @@ function verifyDetails(actual, reference, name) {
           await page.waitForSelector('[data-download-dialog="true"]',{timeout:15000});
           if(name==='dealer-maintenance')await page.waitForSelector('[data-download-option]',{timeout:15000});
           await page.evaluate(()=>document.activeElement?.blur());await page.mouse.move(0,0);await delay(200);
+          if (name === 'maintenance-scope' || name === 'slips') {
+            const cards = await page.$eval('[data-scope-choice]', buttons => buttons.map(button => ({
+              tone: button.dataset.tone,
+              title: button.querySelector('strong').innerText,
+              description: button.querySelector('small').innerText,
+              icon: getComputedStyle(button.querySelector('svg')).color,
+              background: getComputedStyle(button).backgroundImage,
+              fits: button.scrollWidth <= button.clientWidth + 1,
+              alignment: getComputedStyle(button).textAlign,
+            })));
+            const maintenance = name === 'maintenance-scope';
+            assert.deepEqual(cards.map(card => card.tone), maintenance ? ['green','blue','amber','purple'] : ['green','blue']);
+            assert.deepEqual(cards.map(card => card.title), maintenance
+              ? ['All maintenance','Specific asset','Upcoming maintenance','Completed maintenance']
+              : ['All fuel slips','Specific asset']);
+            assert.equal(new Set(cards.map(card => card.icon)).size, cards.length);
+            assert.ok(cards.every(card => card.description && card.fits && card.alignment === 'center' && card.background.includes('gradient')));
+            const hover = await hoverStyle(page,'[data-scope-choice]');
+            assert.notEqual(hover.backgroundImage, cards[0].background.replace(/ 0%/g,'').replace(/ 100%/g,''));
+            await page.mouse.move(0,0);
+          }
           const actual=await appearance(page,'[data-download-dialog="true"]');
           const expected={...reference};
           if(!actual.card){delete expected.card;delete expected.strong;delete expected.small;delete expected.icon;}

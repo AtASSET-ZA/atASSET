@@ -42,6 +42,7 @@ import { isAssetInvoiceType,
   type AccountDocumentType,
 } from '../../lib/account-document-taxonomy';
 import styles from './page.module.css';
+import ScopeChoice from '../../components/ScopeChoice';
 import wizardStyles from '../../components/AimWizardModal.module.css';
 import accountStyles from '../account/page.module.css';
 import pickerStyles from '../../components/AssetPicker.module.css';
@@ -1371,6 +1372,14 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
     );
   }
 
+  const filingDocument = modalMode === 'upload' && uploadStep === 'scope';
+  const chooseGeneralDocument = () => {
+    updateDraft('assetIds', []);
+    setDocumentTypeSearch('');
+    setTypeGroup(null);
+    setShowDocumentTypeOptions(true);
+  };
+
   const content = (
     <>
       {sharingDocument && <ShareDocumentDialog key={sharingDocument.id} title={sharingDocument.title}
@@ -1602,7 +1611,7 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
               <div className={wizardStyles.headerText}>
                 <h2 id="document-modal-title">{uploadStep === 'destination' ? 'Upload document' : uploadStep === 'scope' ? (modalMode === 'filter' ? 'Filter documents' : modalMode === 'edit' ? 'Edit document' : 'Upload document') : uploadStep === 'assets' ? 'Linked asset' : uploadStep === 'files' ? 'Choose files' : 'Extra details'}</h2>
                 {uploadStep === 'destination' && <p>Choose where to save this document.</p>}
-                {uploadStep === 'scope' && modalMode === 'upload' && <p>Link this document to an asset or keep it as a general document.</p>}
+                {filingDocument && <p className={styles.filingQuestion}>How would you like to file this document?</p>}
                 {uploadStep === 'scope' && modalMode === 'edit' && <p>Review the asset link and update the document details.</p>}
                 {(uploadStep === 'files' || uploadStep === 'details' || (uploadStep === 'scope' && modalMode === 'edit')) && assetSubheader}
                 {modalMode === 'edit' && uploadStep === 'scope' && !draft.assetIds.length && <p>General document</p>}
@@ -1620,7 +1629,7 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
                   </div>
                 ) : null}
 
-                <div className={`${styles.uploadWizardPanel} ${wizardStyles.panel}`}>
+                <div className={filingDocument ? styles.filingPanel : `${styles.uploadWizardPanel} ${wizardStyles.panel}`}>
                 <fieldset className={`${styles.modalFields} ${styles.uploadWizardFields}`} disabled={busy}>
                 {uploadStep === 'destination' && <div className={styles.scopeChoices}>
                   <button type="button" className={categoryStyles.card} onClick={() => setUploadStep('scope')}>
@@ -1630,16 +1639,16 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
                     <span className={categoryStyles.icon}><Icon name="link" /></span><strong>Client asset</strong>
                   </button>
                 </div>}
-                {uploadStep === 'scope' && <div className={styles.scopeChoices}>
+                {filingDocument ? <div className={styles.filingChoices}>
+                  <ScopeChoice colour="green" icon={<Icon name="link" />} label="Related to an asset"
+                    description="Link this document to a specific asset." onClick={() => setUploadStep('assets')} />
+                  {!disposed && <ScopeChoice colour="blue" icon={<Icon name="document" />} label="General document"
+                    description="Save without linking to an asset." onClick={chooseGeneralDocument} />}
+                </div> : uploadStep === 'scope' && <div className={styles.scopeChoices}>
                   <button type="button" className={categoryStyles.card} data-category="licence" onClick={() => setUploadStep('assets')}>
                     <span className={categoryStyles.icon}><Icon name="link" /></span><strong>{modalMode !== 'edit' ? 'Related to an asset' : draft.assetIds.length ? 'Change asset' : 'Link to an asset'}</strong>
                   </button>
-                  {!disposed && (modalMode !== 'edit' || draft.assetIds.length > 0) && <button type="button" className={categoryStyles.card} onClick={() => {
-                    updateDraft('assetIds', []);
-                    setDocumentTypeSearch('');
-                    setTypeGroup(null);
-                    setShowDocumentTypeOptions(true);
-                  }}>
+                  {!disposed && (modalMode !== 'edit' || draft.assetIds.length > 0) && <button type="button" className={categoryStyles.card} onClick={chooseGeneralDocument}>
                     <span className={categoryStyles.icon}><Icon name="document" /></span><strong>{modalMode === 'edit' ? 'Change to general document' : 'General document'}</strong>
                   </button>}
                 </div>}
@@ -1766,8 +1775,9 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
                   }}>Turn filter off</button>
                 </footer>
               )}
-              {businessVault && modalMode === 'upload' && uploadStep === 'scope' && <footer className={styles.modalFooter}>
-                <button type="button" data-document-back className={styles.cancelButton} onClick={returnToPreviousUploadStep}>Back</button>
+              {filingDocument && <footer className={`${styles.modalFooter} ${wizardStyles.footer}`}>
+                {businessVault && <button type="button" data-document-back className={styles.cancelButton} onClick={returnToPreviousUploadStep}>Back</button>}
+                <button type="button" className={`${styles.cancelButton} ${wizardStyles.secondaryAction}`} disabled={busy} onClick={closeModal}>Cancel</button>
               </footer>}
               {uploadStep !== 'destination' && (uploadStep !== 'scope' || modalMode === 'edit') && <footer className={`${styles.modalFooter} ${wizardStyles.footer}`}>
                 <span className={styles.srOnly} role="status" aria-live="polite">

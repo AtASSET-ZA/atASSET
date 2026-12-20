@@ -1931,8 +1931,8 @@ export default function MaintenanceClient({
         </FilterFlow>
       ) : null}
 
-      {modalMode === 'download' ? <ReportDownloadFlow pdfOnly={Boolean(desktop.workspace)} title="Maintenance reports" allLabel="All maintenance" assets={assets} years={records.flatMap(record=>[record.dueDate,record.completedAtIso].filter(Boolean).map(date=>String(date).slice(0,4)))}
-        scopes={[{label:'Upcoming maintenance',description:'Open and overdue work.',field:'status',value:'upcoming'},{label:'Completed maintenance',description:'Completed services and checks.',field:'status',value:'done'}]}
+      {modalMode === 'download' ? <ReportDownloadFlow pdfOnly={Boolean(desktop.workspace)} title="Maintenance reports" allLabel="All maintenance" scopeKind="maintenance" assets={assets} years={records.flatMap(record=>[record.dueDate,record.completedAtIso].filter(Boolean).map(date=>String(date).slice(0,4)))}
+        scopes={[{label:'Upcoming maintenance',description:'Open and overdue work.',field:'status',value:'upcoming'},{label:'Completed maintenance',description:'Completed services, repairs and checks.',field:'status',value:'done'}]}
         fields={[{key:'status',label:'Maintenance status',initial:'all',options:[{value:'all',label:'All maintenance'},{value:'upcoming',label:'Upcoming maintenance'},{value:'done',label:'Completed maintenance'}]}]}
         onClose={closeModal} onDownload={async selection => {
           const scope = selection.fields.status === 'upcoming' ? 'upcoming' : selection.fields.status === 'done' ? 'done' : selection.assetId !== 'all' ? 'asset' : 'total';

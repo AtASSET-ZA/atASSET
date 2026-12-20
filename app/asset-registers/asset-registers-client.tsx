@@ -32,13 +32,11 @@ import {
   type AssetRegisterSummaryRow,
   type ReportKeyValue,
 } from "../../lib/report-print";
-import { openCanonicalReportUrl } from "../../lib/report-open";
 import styles from "./page.module.css";
 
 type NoticeTone = "success" | "error";
 type ExportFormat = "pdf" | "xlsx";
 type ExportScope = "all" | "single" | "combined";
-type ExportMode = "download" | "summary";
 type ExportFlowStep = "closed" | "choice" | "single-picker" | "combined-picker" | "format";
 type QrLabelLayout = "full-labels-10-per-page" | "small-qr-25mm";
 
@@ -232,7 +230,7 @@ function DownloadIcon(props: SVGProps<SVGSVGElement>) {
   );
 }
 
-function SummaryIcon(props: SVGProps<SVGSVGElement>) {
+function RegisterListIcon(props: SVGProps<SVGSVGElement>) {
   return (
     <IconBase {...props}>
       <path d="M8 6h13" />
@@ -551,29 +549,6 @@ function buildExportUrl(
     scope,
     entityName: entityName.trim(),
   });
-
-  if (scope !== "all") {
-    params.set("registerIds", selectedRegisterIds.join(","));
-  }
-
-  return `/api/asset-register/export?${params.toString()}`;
-}
-
-function buildScopedSummaryUrl(
-  scope: ExportScope,
-  selectedRegisterIds: string[],
-  entityName: string,
-): string {
-  const params = new URLSearchParams({
-    format: "html",
-    reportKind: "summary",
-    scope,
-  });
-  const cleanedEntityName = entityName.trim();
-
-  if (cleanedEntityName) {
-    params.set("entityName", cleanedEntityName);
-  }
 
   if (scope !== "all") {
     params.set("registerIds", selectedRegisterIds.join(","));
@@ -1152,7 +1127,6 @@ export default function AssetRegistersClient({
   const [removingRegisterId, setRemovingRegisterId] = useState<string | null>(
     null,
   );
-  const [exportMode, setExportMode] = useState<ExportMode>("download");
   const [exportStep, setExportStep] = useState<ExportFlowStep>("closed");
   const [exportScope, setExportScope] = useState<ExportScope>("all");
   const [exportFormat, setExportFormat] = useState<ExportFormat>("pdf");
@@ -1270,40 +1244,25 @@ export default function AssetRegistersClient({
   );
   const selectedExportRegisterCount = selectedExportRegisterIds.length;
   const isExportFlowOpen = exportStep !== "closed";
-  const isSummaryFlow = exportMode === "summary";
   const isCombinedSelectionValid = exportScope === "combined" && selectedExportRegisterCount >= 2;
   const exportTitle = exportStep === "choice"
-    ? isSummaryFlow
-      ? "Summaries"
-      : "Download Asset Registers"
+    ? "Download Asset Registers"
     : exportStep === "single-picker"
       ? "Choose specific Asset Register"
       : exportStep === "combined-picker"
         ? "Merge Asset Registers"
-        : isSummaryFlow
-          ? exportScope === "combined"
-            ? "Merged Asset Register Summary"
-            : "Asset Register Summary"
-          : exportScope === "all"
-            ? "Export All Asset Registers"
-            : exportScope === "combined"
-              ? "Export Merged Asset Registers"
-              : "Export Asset Register";
+        : exportScope === "all"
+          ? "Export All Asset Registers"
+          : exportScope === "combined"
+            ? "Export Merged Asset Registers"
+            : "Export Asset Register";
   const exportIntro = exportStep === "choice"
-    ? isSummaryFlow
-      ? "Choose registers to summarise."
-      : "Choose registers to export."
+    ? "Choose registers to export."
     : exportStep === "single-picker"
-      ? isSummaryFlow
-        ? "Choose a register to summarise."
-        : "Choose a register to export."
+      ? "Choose a register to export."
       : exportStep === "combined-picker"
-        ? isSummaryFlow
-          ? "Choose two or more registers."
-          : "Choose two or more registers."
-        : isSummaryFlow
-          ? "Name the report and open PDF."
-          : "Name the report and choose a format.";
+        ? "Choose two or more registers."
+        : "Name the report and choose a format.";
   const deleteMoveTargets = useMemo(
     () =>
       deleteCandidateRegister
@@ -1609,8 +1568,7 @@ export default function AssetRegistersClient({
     setDeleteTargetRegisterId("");
   }
 
-  function openExportChoiceModal(mode: ExportMode = "download") {
-    setExportMode(mode);
+  function openExportChoiceModal() {
     setExportScope("all");
     setExportFormat("pdf");
     setExportEntityName(buildDefaultEntityName("all", registers));
@@ -1619,8 +1577,7 @@ export default function AssetRegistersClient({
     setExportStep("choice");
   }
 
-  function openSpecificRegisterExportModal(mode: ExportMode, register: AssetRegisterSummary) {
-    setExportMode(mode);
+  function openSpecificRegisterExportModal(register: AssetRegisterSummary) {
     setExportScope("single");
     setExportFormat("pdf");
     setSelectedExportRegisterIds([register.id]);
@@ -1630,7 +1587,6 @@ export default function AssetRegistersClient({
   }
 
   function resetExportFlowState() {
-    setExportMode("download");
     setExportStep("closed");
     setExportScope("all");
     setExportFormat("pdf");
@@ -1644,62 +1600,7 @@ export default function AssetRegistersClient({
     resetExportFlowState();
   }
 
-  function handleSummaryPdfExport(
-    scope: ExportScope,
-    targetRegisters: AssetRegisterSummary[],
-    options: { closeFlowOnSuccess?: boolean } = {},
-  ) {
-    if (isExporting) return;
-
-    if (scope === "single" && targetRegisters.length !== 1) {
-      setNotice({ tone: "error", message: "Choose one asset register to summarise." });
-      return;
-    }
-
-    if (scope === "combined" && targetRegisters.length < 2) {
-      setNotice({ tone: "error", message: "Select at least two asset registers to merge." });
-      return;
-    }
-
-    if (!targetRegisters.length) {
-      setNotice({ tone: "error", message: "No asset registers were found to summarise." });
-      return;
-    }
-
-    const selectedIds = scope === "all" ? [] : targetRegisters.map((register) => register.id);
-    const entityName = buildDefaultEntityName(scope, targetRegisters);
-    const url = buildScopedSummaryUrl(scope, selectedIds, entityName);
-
-    setIsExporting(true);
-
-    try {
-      const didOpen = openCanonicalReportUrl(url);
-
-      if (!didOpen) {
-        throw new Error("The register summary PDF window was blocked. Allow pop-ups for atASSET, then try again.");
-      }
-
-      setNotice({ tone: "success", message: "Register summary PDF opened." });
-
-      if (options.closeFlowOnSuccess !== false) {
-        resetExportFlowState();
-      }
-    } catch (error) {
-      setNotice({
-        tone: "error",
-        message: error instanceof Error ? error.message : "Failed to open the register summary PDF report.",
-      });
-    } finally {
-      window.setTimeout(() => setIsExporting(false), 700);
-    }
-  }
-
   function openAllRegistersExport() {
-    if (isSummaryFlow) {
-      handleSummaryPdfExport("all", registers);
-      return;
-    }
-
     setExportScope("all");
     setSelectedExportRegisterIds([]);
     setExportRegisterSearch("");
@@ -1722,11 +1623,6 @@ export default function AssetRegistersClient({
   }
 
   function selectSingleRegisterForExport(register: AssetRegisterSummary) {
-    if (isSummaryFlow) {
-      handleSummaryPdfExport("single", [register]);
-      return;
-    }
-
     setExportScope("single");
     setSelectedExportRegisterIds([register.id]);
     setExportEntityName(buildDefaultEntityName("single", [register]));
@@ -1750,11 +1646,6 @@ export default function AssetRegistersClient({
   function continueCombinedExport() {
     if (!isCombinedSelectionValid) {
       setNotice({ tone: "error", message: "Select at least two asset registers to merge." });
-      return;
-    }
-
-    if (isSummaryFlow) {
-      handleSummaryPdfExport("combined", selectedExportRegisters);
       return;
     }
 
@@ -1814,19 +1705,14 @@ export default function AssetRegistersClient({
     return bundles;
   }
 
-  async function handlePrintablePdfExport(
-    entityName: string,
-    targetRegistersOverride?: AssetRegisterSummary[],
-    exportScopeOverride?: ExportScope,
-  ) {
-    const activeExportScope = exportScopeOverride ?? exportScope;
-    const targetRegisters = targetRegistersOverride ?? selectedRegistersForExport();
+  async function handlePrintablePdfExport(entityName: string) {
+    const targetRegisters = selectedRegistersForExport();
 
-    if (activeExportScope === "single" && targetRegisters.length !== 1) {
+    if (exportScope === "single" && targetRegisters.length !== 1) {
       throw new Error("Choose one asset register to download.");
     }
 
-    if (activeExportScope === "combined" && targetRegisters.length < 2) {
+    if (exportScope === "combined" && targetRegisters.length < 2) {
       throw new Error("Select at least two asset registers to merge.");
     }
 
@@ -1835,7 +1721,7 @@ export default function AssetRegistersClient({
     }
 
     const bundles = await loadExportRegisterBundles(targetRegisters);
-    bundles.forEach(bundle => { bundle.items = bundle.items.map(item => ({ ...item, registerIncludedInCombinedTotals: activeExportScope === 'single' || bundle.register.includeInCombinedTotals !== false })); });
+    bundles.forEach(bundle => { bundle.items = bundle.items.map(item => ({ ...item, registerIncludedInCombinedTotals: exportScope === 'single' || bundle.register.includeInCombinedTotals !== false })); });
     const allAssets = bundles.flatMap((bundle) => bundle.items);
     const reportValue = sumAssetValues(allAssets);
     const reportValueInclVat = Math.round(reportValue * 1.15);
@@ -1849,31 +1735,31 @@ export default function AssetRegistersClient({
     const reportFinancedStats = calculateAssetStats(allAssets, (asset) => assetFinanceStatus(asset) === "yes");
     const reportLicensedStats = calculateAssetStats(allAssets, (asset) => assetLicenceStatus(asset) === "yes");
     const licenceDetails = await loadOwnerLicenceFacts(allAssets.map(asset=>asset.id));
-    const rows = buildExportReportRows(bundles, activeExportScope, licenceDetails);
-    const reportName = entityName || buildDefaultEntityName(activeExportScope, targetRegisters);
-    const reportTitle = buildExportReportTitle(activeExportScope);
+    const rows = buildExportReportRows(bundles, exportScope, licenceDetails);
+    const reportName = entityName || buildDefaultEntityName(exportScope, targetRegisters);
+    const reportTitle = buildExportReportTitle(exportScope);
     const didOpen = openAssetRegisterSummaryPrint({
       logoUrl: registerLogoForReport(targetRegisters),
       generatedAt: formatReportDate(new Date()),
       reportTitle,
       reportSubtitle: "atASSET asset register",
-      valueLabel: activeExportScope === "combined" ? "Merged Register Value" : "Register Value",
-      assetSectionTitle: buildExportAssetSectionTitle(activeExportScope),
+      valueLabel: exportScope === "combined" ? "Merged Register Value" : "Register Value",
+      assetSectionTitle: buildExportAssetSectionTitle(exportScope),
       emptyStateMessage: "No saved assets are currently available for this report.",
       ownerName: reportName,
-      ownerMeta: buildReportOwnerMeta(activeExportScope, targetRegisters, bundles),
+      ownerMeta: buildReportOwnerMeta(exportScope, targetRegisters, bundles),
       intro:
-        activeExportScope === "single"
+        exportScope === "single"
           ? "Complete saved asset register snapshot."
           : `Complete saved asset register snapshot across ${targetRegisters.length} asset register${targetRegisters.length === 1 ? "" : "s"}.`,
       registerValue: money(reportValue),
       registerValueNote: `VAT excluded · ${money(reportValueInclVat)} incl. VAT · Replacement ${money(reportReplacementValue)} excl. VAT`,
-      ownerRows: buildReportOwnerRows(activeExportScope, targetRegisters, reportName),
+      ownerRows: buildReportOwnerRows(exportScope, targetRegisters, reportName),
       stats: [
         {
           label: "Assets",
           value: String(rows.length),
-          note: activeExportScope === "single" ? "Saved register items." : "Merged saved register items.",
+          note: exportScope === "single" ? "Saved register items." : "Merged saved register items.",
         },
         { label: "Value ex VAT", value: money(reportValue), note: "Filtered report total excluding VAT." },
         { label: "Value incl VAT", value: money(reportValueInclVat), note: "Filtered report total including 15% VAT." },
@@ -1893,18 +1779,12 @@ export default function AssetRegistersClient({
     }
   }
 
-  function handleManagedRegisterSummary(register: AssetRegisterSummary) {
-    if (isExporting || isLoadingManagedAssets) return;
-    handleSummaryPdfExport("single", [register], { closeFlowOnSuccess: false });
-  }
-
   async function handleExportDownload() {
     if (isExporting) return;
 
     const selectedIds = exportScope === "all" ? [] : selectedExportRegisterIds;
     const targetRegisters = selectedRegistersForExport();
     const entityName = exportEntityName.trim() || buildDefaultEntityName(exportScope, targetRegisters);
-    const resolvedExportFormat: ExportFormat = isSummaryFlow ? "pdf" : exportFormat;
 
     if (exportScope === "single" && selectedIds.length !== 1) {
       setNotice({ tone: "error", message: "Choose one asset register to download." });
@@ -1921,22 +1801,17 @@ export default function AssetRegistersClient({
       return;
     }
 
-    if (isSummaryFlow) {
-      handleSummaryPdfExport(exportScope, targetRegisters);
-      return;
-    }
-
     setIsExporting(true);
 
     try {
-      if (resolvedExportFormat === "pdf") {
+      if (exportFormat === "pdf") {
         await handlePrintablePdfExport(entityName);
         setNotice({
           tone: "success",
-          message: isSummaryFlow ? "Asset register summary PDF opened." : "Asset registers PDF opened.",
+          message: "Asset registers PDF opened.",
         });
       } else {
-        const response = await fetch(buildExportUrl(resolvedExportFormat, exportScope, selectedIds, entityName), {
+        const response = await fetch(buildExportUrl(exportFormat, exportScope, selectedIds, entityName), {
           cache: "no-store",
           credentials: "include",
         });
@@ -1967,7 +1842,6 @@ export default function AssetRegistersClient({
   }
 
   function openCombinedDownload() {
-    setExportMode("download");
     setExportScope("all");
     setExportFormat("pdf");
     setSelectedExportRegisterIds([]);
@@ -2542,22 +2416,10 @@ export default function AssetRegistersClient({
 
                 <button
                   type="button"
-                  className={`${styles.secondaryButton} ${styles.toolbarPrimaryButton} ${styles.topSummaryButton}`}
-                  data-tooltip="Choose which registers to summarise in a PDF."
-                  data-tooltip-style="description"
-                  onClick={() => openExportChoiceModal("summary")}
-                  disabled={isLoading || !registers.length}
-                >
-                  <SummaryIcon className={styles.buttonIcon} />
-                  <span>Summary</span>
-                </button>
-
-                <button
-                  type="button"
                   className={`${styles.primaryButton} ${styles.toolbarPrimaryButton} ${styles.topDownloadButton}`}
                   data-tooltip="Choose which registers to export as PDF or Excel."
                   data-tooltip-style="description"
-                  onClick={() => openExportChoiceModal("download")}
+                  onClick={() => openExportChoiceModal()}
                   disabled={isLoading || !registers.length}
                 >
                   <DownloadIcon className={styles.buttonIcon} />
@@ -2590,7 +2452,7 @@ export default function AssetRegistersClient({
                 {combinedRegister ? (
                   <article className={`${styles.registerCard} ${styles.combinedRegisterCard}`}>
                     <div className={styles.combinedRegisterGraphic} aria-hidden="true">
-                      <SummaryIcon />
+                      <RegisterListIcon />
                     </div>
 
                     <div className={styles.registerInfo}>
@@ -2838,7 +2700,7 @@ export default function AssetRegistersClient({
                 className={styles.closeButton}
                 onClick={closeExportFlow}
                 disabled={isExporting}
-                aria-label={isSummaryFlow ? "Close summaries modal" : "Close download asset registers modal"}
+                aria-label="Close download asset registers modal"
                 data-modal-close="true"
               >
                 ×
@@ -2859,8 +2721,8 @@ export default function AssetRegistersClient({
                         <DownloadIcon className={styles.exportChoiceIcon} />
                       </span>
                       <span className={styles.exportChoiceTitleBlock} data-download-copy="true">
-                        <strong>{isSummaryFlow ? "All register summaries" : "All asset registers"}</strong>
-                        <small>{isSummaryFlow ? "Summaries for all registers." : "Assets from all registers."}</small>
+                        <strong>All asset registers</strong>
+                        <small>Assets from all registers.</small>
                       </span>
                     </button>
 
@@ -2874,8 +2736,8 @@ export default function AssetRegistersClient({
                         <OpenIcon className={styles.exportChoiceIcon} />
                       </span>
                       <span className={styles.exportChoiceTitleBlock} data-download-copy="true">
-                        <strong>{isSummaryFlow ? "One register summary" : "One asset register"}</strong>
-                        <small>{isSummaryFlow ? "Summary for one register." : "Assets from one register."}</small>
+                        <strong>One asset register</strong>
+                        <small>Assets from one register.</small>
                       </span>
                     </button>
 
@@ -2891,7 +2753,7 @@ export default function AssetRegistersClient({
                         </span>
                         <span className={styles.exportChoiceTitleBlock} data-download-copy="true">
                           <strong>Merge registers</strong>
-                          <small>{isSummaryFlow ? "Combined register summary." : "Combined register export."}</small>
+                          <small>Combined register export.</small>
                         </span>
                       </button>
                     ) : null}
@@ -3057,11 +2919,7 @@ export default function AssetRegistersClient({
                       onClick={continueCombinedExport}
                       disabled={!isCombinedSelectionValid || isExporting} data-download-primary="true"
                     >
-                      {isSummaryFlow
-                        ? isExporting
-                          ? "Preparing summary..."
-                          : "Open PDF summary"
-                        : "Next"}
+                      Next
                     </button>
                   ) : null}
                 </div>
@@ -3072,17 +2930,16 @@ export default function AssetRegistersClient({
               <>
                 <div className={`${styles.modalBody} ${styles.exportSetupBody}`} data-download-body="true">
                   <label className={`${styles.field} ${styles.exportNameField}`}>
-                    <span>{isSummaryFlow ? "Summary report name" : "Entity / report name"}</span>
+                    <span>Entity / report name</span>
                     <input
                       value={exportEntityName}
                       onChange={(event) => setExportEntityName(event.target.value)}
-                      placeholder={isSummaryFlow ? "Enter the summary report name" : "Enter the entity or report name"}
+                      placeholder="Enter the entity or report name"
                       disabled={isExporting}
                     />
                   </label>
 
-                  <ExportFormatCards selected={exportFormat} disabled={isExporting} onChoose={setExportFormat}
-                    pdfOnly={isSummaryFlow} variant={isSummaryFlow ? 'summary' : undefined} />
+                  <ExportFormatCards selected={exportFormat} disabled={isExporting} onChoose={setExportFormat} />
                 </div>
 
                 <div className={`${styles.modalFooter} ${styles.exportModalFooter}`} data-download-footer="true">
@@ -3111,14 +2968,10 @@ export default function AssetRegistersClient({
                     <DownloadIcon className={styles.buttonIcon} />
                     <span>
                       {isExporting
-                        ? isSummaryFlow
-                          ? "Preparing summary..."
-                          : "Preparing export..."
-                        : isSummaryFlow
-                          ? "Open PDF summary"
-                          : exportFormat === "pdf"
-                            ? "Open PDF report"
-                            : "Download Excel"}
+                        ? "Preparing export..."
+                        : exportFormat === "pdf"
+                          ? "Open PDF report"
+                          : "Download Excel"}
                     </span>
                   </button>
                 </div>
@@ -3159,7 +3012,7 @@ export default function AssetRegistersClient({
 
             <div className={styles.manageWorkspace}>
               <div className={styles.manageActionPanel}>
-                <div className={`${styles.manageActionGrid} ${isManagingCombined ? styles.manageActionGridCombined : ""} ${""}`}>
+                <div className={`${styles.manageActionGrid} ${isManagingCombined ? styles.manageActionGridCombined : ""}`}>
                   {!isManagingCombined ? (
                     <button
                       type="button"
@@ -3172,19 +3025,6 @@ export default function AssetRegistersClient({
                       <span>Edit register</span>
                     </button>
                   ) : null}
-
-                  <button
-                    type="button"
-                    data-tooltip-style="description" data-tooltip="Open the register summary as a PDF"
-                    className={`${styles.manageActionButton} ${styles.manageSummaryAction}`}
-                    onClick={() => isManagingCombined
-                      ? void handleSummaryPdfExport("all", registers, { closeFlowOnSuccess: false })
-                      : void handleManagedRegisterSummary(managedRegister)}
-                    disabled={isExporting || isLoadingManagedAssets}
-                  >
-                    <SummaryIcon className={styles.manageActionIcon} />
-                    <span>Summary</span>
-                  </button>
 
                   <button
                     type="button"
@@ -3203,7 +3043,7 @@ export default function AssetRegistersClient({
                     className={`${styles.manageActionButton} ${styles.manageDownloadAction}`}
                     onClick={() => isManagingCombined
                       ? openCombinedDownload()
-                      : openSpecificRegisterExportModal("download", managedRegister)}
+                      : openSpecificRegisterExportModal(managedRegister)}
                     disabled={isExporting || isLoadingManagedAssets}
                   >
                     <DownloadIcon className={styles.manageActionIcon} />

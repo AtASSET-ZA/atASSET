@@ -14,7 +14,7 @@ type Props = {
   excelDisabled?: boolean;
   className?: string;
   label?: string;
-  variant?: 'map' | 'summary';
+  variant?: 'map';
 };
 
 function FileIcon({ format }: { format: Format }) {
@@ -39,7 +39,7 @@ export default function ExportFormatCards({
     <WholeRowGrid role="group" aria-label={label} data-export-formats
       className={`${styles.grid} ${className || ''}`}>
       <ScopeChoice colour="red" icon={<FileIcon format="pdf" />}
-        label={variant === 'map' ? 'PDF map report' : variant === 'summary' ? 'PDF summary report' : 'PDF report'}
+        label={variant === 'map' ? 'PDF map report' : 'PDF report'}
         description={variant === 'map' ? 'Print or share the asset map.' : 'Print or share a formatted report.'}
         pressed={selected === undefined ? undefined : selected === 'pdf'}
         disabled={disabled} onClick={() => onChoose('pdf')} />

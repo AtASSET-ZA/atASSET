@@ -130,8 +130,10 @@ test('normal PDF actions use canonical browser HTML instead of the server Chromi
   assert.match(assetRegister, /buildAssetRegisterSummaryExportUrl\([\s\S]*?'html'[\s\S]*?openCanonicalReportUrl\(url\)/);
   assert.doesNotMatch(assetRegister, /openPreparedExternalReport/);
 
-  assert.match(assetRegisters, /function buildScopedSummaryUrl[\s\S]*?format: "html"/);
-  assert.match(assetRegisters, /handleSummaryPdfExport[\s\S]*?openCanonicalReportUrl\(url\)/);
+  assert.doesNotMatch(assetRegisters, /handleSummaryPdfExport|buildScopedSummaryUrl|isSummaryFlow|>Summary<|summarise|reportKind: "summary"/i);
+  assert.match(assetRegisters, /<ExportFormatCards selected=\{exportFormat\}/);
+  assert.match(assetRegisters, /openAssetRegisterSummaryPrint\(\{/);
+  assert.match(assetRegisters, /fetch\(buildExportUrl\(exportFormat, exportScope, selectedIds, entityName\)/);
 
   assert.match(maintenance, /selection\.format === 'pdf' \? 'html' : 'xlsx'/);
   assert.match(invoices, /selection\.format === 'pdf' \? 'html' : 'xlsx'/);

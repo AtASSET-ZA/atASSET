@@ -17,7 +17,7 @@
   {
     "file": "app/asset-registers/asset-registers-client.tsx",
     "condition": "true",
-    "name": "Multiple Asset Registers and summaries"
+    "name": "Multiple Asset Registers"
   },
   {
     "file": "app/my-invoices/my-invoices-client.tsx",

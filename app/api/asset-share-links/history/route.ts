@@ -55,7 +55,9 @@ async function historyPage(owner:string, ids:string[], umbrella:string|null, fil
             (SELECT created_at,token FROM asset_share_links WHERE token=$5 AND user_id=$1))
           ORDER BY created_at DESC,token DESC LIMIT 5
         )
-        SELECT totals.*, b.position, s.token,s.asset_ids,s.lead_details->>'assetLinkAccess' AS access_mode,s.lead_details->'permissionSelection' AS permission_selection,lead_details->'includeInsuranceAssetValue' AS show_valuation,lead_details->'documentIds' AS document_ids,lead_details->'claimFileIds' AS claim_file_ids,s.created_at,revoked_at,umbrella_name,(password_hash IS NOT NULL) AS protected,
+        SELECT totals.*, b.position, s.token,s.asset_ids,
+    EXISTS(SELECT 1 FROM share_tracking_restores t WHERE t.token=s.token AND t.revoked_at=s.revoked_at) AS restore_tracking,
+    s.lead_details->>'assetLinkAccess' AS access_mode,s.lead_details->'permissionSelection' AS permission_selection,lead_details->'includeInsuranceAssetValue' AS show_valuation,lead_details->'documentIds' AS document_ids,lead_details->'claimFileIds' AS claim_file_ids,s.created_at,revoked_at,umbrella_name,(password_hash IS NOT NULL) AS protected,
     coalesce(include_photos,EXISTS(SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(snapshot)='array' THEN snapshot ELSE '[]'::jsonb END) item
       WHERE jsonb_typeof(item->'photoUrls')='array' AND item->'photoUrls'<>'[]'::jsonb)) AS include_photos,
     (lead_details->'financeSharingVersion') AS finance_sharing_version,(lead_details->'includeFinanceFigures') AS include_finance_figures, (lead_details->'includeGroupFigures') AS include_group_figures,
@@ -86,14 +88,18 @@ export async function POST(request: NextRequest) {
             typeof revokedAt !== 'string' || !Number.isFinite(Date.parse(revokedAt)))
             return NextResponse.json({ error: 'Choose a revoked link.' }, { status: 400 });
         await ensureGuestLeadSchema();
-        const result = await getDb().query(`UPDATE asset_share_links AS s SET revoked_at=NULL
+        const {restoreWithTracking}=await import('../../../../lib/received-grants');
+        const restored=await restoreWithTracking(session.user.id,token,async client=>{
+          const result = await client.query(`UPDATE asset_share_links AS s SET revoked_at=NULL
             WHERE s.token=$1 AND s.user_id=$2 AND s.history_deleted_at IS NULL
               AND s.revoked_at IS NOT NULL AND date_trunc('milliseconds',s.revoked_at)=$3::timestamptz
               AND NOT EXISTS (SELECT 1 FROM business_network_requests r
                   WHERE r.live_share_token=s.token AND r.revoked_at IS NOT NULL)
               AND ${liveShareOwnershipSql()} AND ${originalReportAssetsLiveSql()}
             RETURNING token`, [token, session.user.id, new Date(revokedAt)]);
-        if (!result.rows.length)
+          return result.rows.length>0;
+        });
+        if (!restored)
             return NextResponse.json({ error: 'This link or its assets have changed. Reopen sharing history to check access.' }, { status: 409 });
         return NextResponse.json({ ok: true });
     } catch (err) {
@@ -114,9 +120,12 @@ export async function DELETE(request: NextRequest) {
         if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token))
             return NextResponse.json({ error: 'Choose a valid shared link.' }, { status: 400 });
         await ensureGuestLeadSchema();
-        const result = await getDb().query(`UPDATE asset_share_links
+        const result = await getDb().query(`WITH removed AS (UPDATE asset_share_links
             SET history_deleted_at=coalesce(history_deleted_at,now())
-            WHERE token=$1 AND user_id=$2 AND revoked_at IS NOT NULL RETURNING token`, [token, session.user.id]);
+            WHERE token=$1 AND user_id=$2 AND revoked_at IS NOT NULL RETURNING token
+          ), cleared AS (
+            DELETE FROM share_tracking_restores WHERE token IN (SELECT token FROM removed)
+          ) SELECT token FROM removed`, [token, session.user.id]);
         if (!result.rows.length)
             return NextResponse.json({ error: 'Only your revoked links can be deleted from History.' }, { status: 409 });
         return NextResponse.json({ ok: true }, { headers: { 'Cache-Control': 'private, no-store' } });

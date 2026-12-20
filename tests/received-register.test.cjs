@@ -312,8 +312,9 @@ test('recipient register retains messages while grants, activity and read receip
     await t.test('revoking one business or a full link stops only current tracking and preserves owner records',async()=>{
       await pg.exec(`
         ALTER TABLE asset_share_links ADD COLUMN selection_key text;
-        ALTER TABLE asset_maintenance_records ADD COLUMN assigned_name text;
-        CREATE TABLE maintenance_schedule_routes(record_id uuid PRIMARY KEY,owner_id text,asset_id uuid,routing jsonb);
+        ALTER TABLE dealer_maintenance_access ADD COLUMN id uuid DEFAULT gen_random_uuid(), ADD COLUMN can_add_maintenance boolean DEFAULT true;
+        ALTER TABLE asset_maintenance_records ADD COLUMN assigned_name text, ADD COLUMN assigned_field_manager_id uuid;
+        CREATE TABLE maintenance_schedule_routes(record_id uuid PRIMARY KEY,owner_id text,asset_id uuid,routing jsonb,assigned_at timestamptz DEFAULT now());
         CREATE TABLE maintenance_assignment_emails(record_id uuid REFERENCES maintenance_schedule_routes ON DELETE CASCADE);
       `);
       const links=load('lib/asset-share-links.ts',{...mocks,'./received-grants':grants,'next/headers':{},
@@ -349,10 +350,44 @@ test('recipient register retains messages while grants, activity and read receip
       assert.equal(await pending(),0);
       assert.ok(await links.revokeAssetShareLink('owner','newer'));
       assert.deepEqual(await active(b),[]);
-      await pg.exec("UPDATE asset_share_links SET revoked_at=NULL WHERE token='newer'");
-      assert.deepEqual(await active(b),[],'restoring a link must not silently restart tracking');
       const records=await query('SELECT status,assigned_name FROM asset_maintenance_records WHERE asset_register_item_id=$1 AND due_usage=500 ORDER BY status',[a]);
       assert.deepEqual(records.rows,[{status:'done',assigned_name:'dealer'},{status:'upcoming',assigned_name:null},{status:'upcoming',assigned_name:null}]);
+      const restore=token=>grants.restoreWithTracking('owner',token,async client=>{
+        const result=await client.query('UPDATE asset_share_links SET revoked_at=NULL WHERE token=$1 RETURNING token',[token]);
+        return !!result.rows.length;
+      });
+      await pg.exec("ALTER TABLE dealer_maintenance_access ADD CONSTRAINT fail_restore CHECK(NOT is_active) NOT VALID");
+      await assert.rejects(restore('both'),/fail_restore/);
+      assert.deepEqual(await active(a),[]);
+      await pg.exec('ALTER TABLE dealer_maintenance_access DROP CONSTRAINT fail_restore');
+      assert.ok(await restore('both'));
+      assert.deepEqual(await active(a),['other'],'individually removed dealer stays excluded');
+      assert.deepEqual(await active(b),['other'],'newer grant is independent');
+      assert.equal(await pending(),0,'no repeat assignment email');
+      const original=(await query("SELECT record_id FROM maintenance_schedule_routes WHERE routing->>'dealerId'='other'",[])).rows[0].record_id;
+      const routes=await query(`SELECT m.assigned_name,r.routing FROM maintenance_schedule_routes r
+        JOIN asset_maintenance_records m ON m.id=r.record_id WHERE m.status='upcoming'`,[]);
+      assert.deepEqual(routes.rows,[{assigned_name:'other',routing:{manager:'dealer',dealerId:'other',email:'custom'}}]);
+      assert.ok(await restore('newer'));
+      assert.deepEqual(await active(b),['dealer','other']);
+      assert.equal(await restore('newer'),false);
+      const completed=randomUUID(),staff=randomUUID();
+      const staffRoute={manager:'dealer',dealerId:'other',dealerManaged:true,dealerStaffId:'staff-1',email:'custom',address:'staff@example.test'};
+      for(const record of [completed,staff]){
+        await query("INSERT INTO asset_maintenance_records(id,user_id,asset_register_item_id,status,assigned_name,updated_at) VALUES($1,'owner',$2,'upcoming','Staff',now())",[record,a]);
+        await query("INSERT INTO maintenance_schedule_routes VALUES($1,'owner',$2,$3)",[record,a,staffRoute]);
+      }
+      await query("UPDATE dealer_maintenance_access SET can_add_maintenance=false WHERE dealer_user_id='other' AND asset_register_item_id=$1",[a]);
+      assert.ok(await links.revokeAssetShareLink('owner','both'));
+      await query("UPDATE asset_maintenance_records SET assigned_name='New manager' WHERE id=$1",[original]);
+      await query("UPDATE asset_maintenance_records SET status='done' WHERE id=$1",[completed]);
+      await invite('replacement','2031-01-01',[b],'',{recipientEmail:'other@example.test'});
+      assert.ok(await restore('both'));
+      assert.equal((await query("SELECT count(*)::int n FROM asset_maintenance_records WHERE assigned_name='New manager'",[])).rows[0].n,1);
+      assert.deepEqual(await active(b),['dealer'],'a replacement share supersedes the original');
+      assert.equal((await query("SELECT can_add_maintenance FROM dealer_maintenance_access WHERE dealer_user_id='other' AND asset_register_item_id=$1 AND is_active",[a])).rows[0].can_add_maintenance,false);
+      assert.deepEqual((await query("SELECT record_id,routing FROM maintenance_schedule_routes WHERE record_id=ANY($1::uuid[])",[[original,completed,staff]])).rows,[{record_id:staff,routing:staffRoute}]);
+      assert.equal((await query('SELECT count(*)::int n FROM share_tracking_restores',[])).rows[0].n,0);
     });
   }finally{await pg.close();}
 });

@@ -134,6 +134,22 @@ export async function revokeWithTracking<T>(
       await client.query(`UPDATE dealer_maintenance_access SET is_active=false,revoked_at=now(),updated_at=now()
         WHERE owner_user_id=$1 AND dealer_user_id=$2 AND asset_register_item_id=ANY($3::uuid[]) AND is_active`,
         [owner,id,assets]);
+      // Removing one recipient is permanent for this link. A later whole-link
+      // restore must never reinstate that recipient.
+      if (recipient===null) {
+        await client.query(`INSERT INTO share_tracking_restores(token,access_id,revoked_at,assignments)
+          SELECT $4,a.id,a.revoked_at,coalesce((
+            SELECT jsonb_agg(jsonb_build_object('record_id',m.id,'assigned_name',m.assigned_name,
+              'routing',r.routing,'assigned_at',r.assigned_at,'updated_at',m.updated_at))
+            FROM maintenance_schedule_routes r JOIN asset_maintenance_records m ON m.id=r.record_id
+            WHERE r.owner_id=$1 AND r.asset_id=a.asset_register_item_id AND m.user_id=r.owner_id
+              AND m.asset_register_item_id=r.asset_id AND m.status='upcoming'
+              AND r.routing->>'manager'='dealer' AND r.routing->>'dealerId'=$2
+          ),'[]'::jsonb)
+          FROM dealer_maintenance_access a WHERE a.owner_user_id=$1 AND a.dealer_user_id=$2
+            AND a.asset_register_item_id=ANY($3::uuid[]) AND a.revoked_at=now() AND NOT a.is_active`,
+          [owner,id,assets,token]);
+      }
       // Deleting the route cascades to queued assignment emails. Keep the
       // owner's schedule, recurrence and completed service history intact.
       await client.query(`WITH detached AS (
@@ -146,6 +162,68 @@ export async function revokeWithTracking<T>(
     }
     await client.query('COMMIT');
     return result;
+  } catch(error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+// Reactivate only the unchanged access rows suspended by this exact link.
+// The rows retain their original permission flags while suspended.
+export async function restoreWithTracking(owner:string,token:string,restore:(client:PoolClient)=>Promise<boolean>) {
+  await ensureReceivedGrantSchema();
+  const client=await getDb().connect();
+  try {
+    await client.query('BEGIN');
+    const link=await client.query(`SELECT revoked_at::text AS stamp FROM asset_share_links
+      WHERE user_id=$1 AND token=$2 AND revoked_at IS NOT NULL FOR UPDATE`,[owner,token]);
+    if (!link.rows.length || !await restore(client)) {
+      await client.query('ROLLBACK');
+      return false;
+    }
+    const saved=await client.query('SELECT 1 FROM share_tracking_restores WHERE token=$1 LIMIT 1',[token]);
+    if (saved.rows.length) {
+      const candidates=await client.query<ShareViewer & {assets:string[]}>(`
+        SELECT u.id,u.email,array_agg(a.asset_register_item_id) AS assets
+        FROM share_tracking_restores s JOIN dealer_maintenance_access a ON a.id=s.access_id
+        JOIN "user" u ON u.id=a.dealer_user_id
+        WHERE s.token=$1 AND s.revoked_at=$2::timestamptz AND a.owner_user_id=$3
+          AND NOT a.is_active AND a.revoked_at=s.revoked_at AND a.updated_at=s.revoked_at
+        GROUP BY u.id,u.email ORDER BY u.id`,[token,link.rows[0].stamp,owner]);
+      for(const business of candidates.rows) {
+        const ids=await currentSourceAssets(business,owner,token,business.assets,client);
+        if (!ids.length) continue;
+        await client.query(`WITH resumed AS (
+          UPDATE dealer_maintenance_access a SET is_active=true,revoked_at=NULL,updated_at=now()
+          FROM share_tracking_restores s WHERE s.token=$1 AND s.revoked_at=$2::timestamptz
+            AND a.id=s.access_id AND a.owner_user_id=$3 AND a.dealer_user_id=$4
+            AND a.asset_register_item_id=ANY($5::uuid[]) AND NOT a.is_active
+            AND a.revoked_at=s.revoked_at AND a.updated_at=s.revoked_at
+          RETURNING a.asset_register_item_id,s.assignments
+        ), eligible AS MATERIALIZED (
+          SELECT m.id,m.asset_register_item_id,x.assigned_name,x.routing,x.assigned_at
+          FROM resumed a CROSS JOIN LATERAL jsonb_to_recordset(a.assignments)
+            AS x(record_id uuid,assigned_name text,routing jsonb,assigned_at timestamptz,updated_at timestamptz)
+          JOIN asset_maintenance_records m ON m.id=x.record_id AND m.asset_register_item_id=a.asset_register_item_id
+          WHERE m.user_id=$3 AND m.status='upcoming' AND m.assigned_name IS NULL
+            AND m.assigned_field_manager_id IS NULL AND m.updated_at IS NOT DISTINCT FROM x.updated_at
+            AND x.routing->>'dealerId'=$4 AND x.routing->>'manager'='dealer'
+          ORDER BY m.id FOR UPDATE OF m
+        ), restored AS (
+          INSERT INTO maintenance_schedule_routes(record_id,owner_id,asset_id,routing,assigned_at)
+          SELECT id,$3,asset_register_item_id,routing,assigned_at FROM eligible
+          ON CONFLICT(record_id) DO NOTHING RETURNING record_id
+        )
+        UPDATE asset_maintenance_records m SET assigned_name=e.assigned_name
+          FROM eligible e JOIN restored r ON r.record_id=e.id WHERE m.id=e.id`,
+          [token,link.rows[0].stamp,owner,business.id,ids]);
+      }
+      await client.query('DELETE FROM share_tracking_restores WHERE token=$1',[token]);
+    }
+    await client.query('COMMIT');
+    return true;
   } catch(error) {
     await client.query('ROLLBACK');
     throw error;

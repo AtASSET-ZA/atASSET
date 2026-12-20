@@ -142,6 +142,9 @@ test('actual maintenance SQL saves snapshots, preserves them on retry and leaves
     const payload = {assetId,maintenanceType:'checkup',triggerType:'date',dueDate:'2027-06-01',routing};
     const created = await mod.createAssetMaintenanceRecord(owner,payload,{ownerRouting:true});
     assert.equal(created.assignedName,'External workshop');
+    assert.equal((await pg.query('SELECT count(*)::int AS n FROM maintenance_assignment_emails WHERE record_id=$1',[created.id])).rows[0].n,1);
+    await mod.updateAssetMaintenanceRecord(owner,created.id,{...payload,routing:{manager:'team',email:'owner'}},{ownerRouting:true});
+    assert.equal((await pg.query('SELECT count(*)::int AS n FROM maintenance_assignment_emails')).rows[0].n,0);
     assert.equal(created.routing,undefined);
     await assert.rejects(mod.createAssetMaintenanceRecord(owner,{...payload,routing:{...routing,address:'bad'}},{ownerRouting:true}),/valid reminder/);
     await mod.updateAssetMaintenanceRecord(owner,scheduledId,{...payload,recurringEnabled:true,recurringIntervalUnit:'months',recurringIntervalValue:1},{ownerRouting:true});

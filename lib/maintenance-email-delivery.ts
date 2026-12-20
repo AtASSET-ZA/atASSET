@@ -98,13 +98,16 @@ export const CLAIM_ASSET_EMAIL_SQL=`INSERT INTO asset_email_deliveries(event_key
  ON CONFLICT(event_key,recipient_id) DO UPDATE SET attempted_at=now(),attempts=asset_email_deliveries.attempts+1
  WHERE asset_email_deliveries.sent_at IS NULL AND asset_email_deliveries.attempted_at<now()-interval '15 minutes'
  AND asset_email_deliveries.first_attempt_at>now()-interval '23 hours' AND asset_email_deliveries.attempts<10 RETURNING payload`;
-async function sendEvent(e:Event,test:boolean,since:string){
+async function sendEvent(e:Event,test:boolean,since:string,confirmation=false){
  let sent=0,failed=0;
  const category:AssetEmailCategory=e.kind.startsWith('problem_')?'problems':'maintenance';
  const readRouting=async():Promise<ScheduleRouting|null>=>e.kind==='reminder'
-   ? (await getDb().query('SELECT routing FROM maintenance_schedule_routes WHERE record_id=$1::uuid AND owner_id=$2 AND asset_id=$3',[e.record_id,e.owner_id,e.asset_id])).rows[0]?.routing ?? null
+   ? (await getDb().query(`SELECT CASE WHEN routing->>'email'='owner' AND (member_id IS NOT NULL OR routing->>'manager'<>'team')
+       THEN jsonb_set(routing,'{email}','"off"') ELSE routing END AS routing FROM maintenance_schedule_routes WHERE record_id=$1::uuid AND owner_id=$2 AND asset_id=$3`,[e.record_id,e.owner_id,e.asset_id])).rows[0]?.routing ?? null
    : null;
  const routing=await readRouting();
+ if(e.kind==='reminder' && !routing)return {sent,failed};
+ if(confirmation && (!routing || !['dealer','custom'].includes(routing.email)))return {sent,failed};
  if(routing?.email==='off')return {sent,failed};
  const accounts=await assetEmailRecipients(e.owner_id,e.asset_id);
  const custom=routing?.email==='custom';
@@ -112,9 +115,11 @@ async function sendEvent(e:Event,test:boolean,since:string){
    ? [{id:'external:'+ (await getDb().query('SELECT encode(sha256(convert_to($1::text,\'UTF8\')),\'hex\') AS key',[routing.address])).rows[0].key,email:routing.address,name:''}]
    : accounts.filter(account=>account.id===(routing.email==='owner'?e.owner_id:routing.dealerId));
  for(const user of recipients){
+  if(confirmation && accounts.some(a=>a.id===e.owner_id && a.email.trim().toLowerCase()===user.email.trim().toLowerCase()))continue;
   if(!recipientEligible(user.email,user.id,e.actor_id,test,e.owner_id,e.kind))continue;
   const eligible=async()=>{
    const live=await readRouting();
+   if(confirmation && !(await getDb().query('SELECT 1 FROM maintenance_assignment_emails WHERE record_id=$1',[e.record_id])).rows.length)return false;
    if(live?.email!==routing?.email||live?.address!==routing?.address||live?.dealerId!==routing?.dealerId)return false;
    if(custom){
      if(routing?.manager==='dealer' && !await trackingEmailPermission(e.owner_id,e.asset_id,routing.dealerId,e.kind))return false;
@@ -135,21 +140,28 @@ async function sendEvent(e:Event,test:boolean,since:string){
   const current=async()=>{
    if(e.kind==='reminder'||e.kind==='maintenance_completed'){
     const r=await getAssetMaintenanceRecordById(e.owner_id,e.record_id);
-    return r&&r.assetId===e.asset_id&&(e.kind==='reminder'?!!reminderStage(r)&&Date.parse(r.updatedAtIso)>=Date.parse(since):r.status==='done')?r:null;
+    return r&&r.assetId===e.asset_id&&(e.kind==='reminder'?(confirmation?r.status==='upcoming':!!reminderStage(r))&&Date.parse(r.updatedAtIso)>=Date.parse(since):r.status==='done')?r:null;
    }
    const p=(await listIssueNotesForAssets([e.asset_id],{includeNoted:true})).find(p=>p.id===e.record_id);
    return p&&(e.kind==='problem_logged'?!p.notedAtIso:!!p.notedAtIso)?p:null;
   };
   const record=await current();if(!record)continue;
   // Existing pilot soon/due deliveries count as the one reminder already sent.
-  if(e.kind==='reminder'&&(await getDb().query('SELECT 1 FROM maintenance_reminder_deliveries WHERE record_id=$1::uuid AND recipient_id=$2 AND (sent_at IS NOT NULL OR attempts>0) LIMIT 1',[e.record_id,user.id])).rows.length)continue;
+  if(!confirmation&&e.kind==='reminder'&&(await getDb().query('SELECT 1 FROM maintenance_reminder_deliveries WHERE record_id=$1::uuid AND recipient_id=$2 AND (sent_at IS NOT NULL OR attempts>0) LIMIT 1',[e.record_id,user.id])).rows.length)continue;
   const preferences={asset:await maintenancePreferenceLink(user.id,e.asset_id,category),account:await maintenancePreferenceLink(user.id,'',category),all:await maintenancePreferenceLink(user.id,e.asset_id,'all')};
   let message:Message;
   if(e.kind==='reminder'){
    const r=record as NonNullable<Awaited<ReturnType<typeof getAssetMaintenanceRecordById>>>;
    const source=await maintenanceSource(r.id);
    const scheduler=(await getDb().query('SELECT name,email FROM "user" WHERE id=$1',[source?.scheduler_id||e.owner_id])).rows[0];
-   if(custom){
+   if(confirmation){
+     const work=r.maintenanceType==='checkup'?'check-up':'service';
+     const by=String(accounts.find(a=>a.id===e.owner_id)?.name||'The asset owner').replace(/[\r\n]/g,' ');
+     const subject='Maintenance scheduled for you';
+     const lines=[by+' scheduled a '+work+' for you.',r.assetTitle,maintenanceDueLabel(r)];
+     message={subject,text:[...lines,'Stop reminders: '+preferences.account].join('\n'),
+       html:'<h2>'+subject+'</h2>'+lines.map(line=>'<p>'+escape(line)+'</p>').join('')+'<a href="'+escape(preferences.account)+'">Stop reminders</a>'};
+   }else if(custom){
      // A reminder address alone confers no access to records, notes or attachments.
      const details=[r.assetTitle,r.maintenanceType==='checkup'?'Check-up':'Service',maintenanceDueLabel(r)];
      if(r.estimatedUsage!=null)details.push('Estimated from average usage. Confirm the reading with the owner.');
@@ -184,6 +196,22 @@ export async function sendAssetEmailBatch(after='',includeReminders=true){
  const allowedOwners=(process.env.MAINTENANCE_REMINDER_OWNER_IDS||'').split(',').map(x=>x.trim()).filter(Boolean);
  const owners=(await getDb().query(`SELECT DISTINCT user_id FROM asset_maintenance_records WHERE status='upcoming' AND user_id>$1 AND (cardinality($2::text[])=0 OR user_id=ANY($2::text[])) ORDER BY user_id LIMIT 20`,[after,allowedOwners])).rows;
  let sent=0,failed=0;
+ // Only explicit new assignments enter this queue. Edits and generated repeats never enqueue a confirmation.
+ const pending=await getDb().query(`UPDATE maintenance_assignment_emails q SET next_attempt=now()+interval '16 minutes'
+   FROM maintenance_schedule_routes s WHERE q.record_id=s.record_id AND q.record_id IN (
+    SELECT j.record_id FROM maintenance_assignment_emails j JOIN maintenance_schedule_routes r USING(record_id)
+    WHERE j.next_attempt<=now() AND j.created_at>=greatest($1::timestamptz,now()-interval '23 hours')
+      AND (cardinality($2::text[])=0 OR r.owner_id=ANY($2::text[]))
+    ORDER BY j.next_attempt LIMIT 50 FOR UPDATE OF j SKIP LOCKED)
+   RETURNING q.record_id,q.created_at,s.owner_id,s.asset_id`,[rollout.since,allowedOwners]);
+ for(const job of pending.rows){
+   try {
+     const result=await sendEvent({...job,event_key:'assignment:'+job.record_id,kind:'reminder',actor_id:job.owner_id,actor_name:null},rollout.test,rollout.since,true);
+     sent+=result.sent;failed+=result.failed;
+     if(!result.failed)await getDb().query('DELETE FROM maintenance_assignment_emails WHERE record_id=$1',[job.record_id]);
+   }catch{failed++;console.error('Maintenance assignment email could not be processed.');}
+ }
+ await getDb().query("DELETE FROM maintenance_assignment_emails WHERE created_at<now()-interval '24 hours'");
  for(const owner of includeReminders?owners:[])for(const r of await listAssetMaintenanceRecords(owner.user_id,{status:'upcoming'})){
   if(!reminderStage(r)||Date.parse(r.updatedAtIso)<Date.parse(rollout.since))continue;
   try {

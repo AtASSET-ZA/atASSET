@@ -11,6 +11,7 @@ type Props = {
   assetId:string;
   title:string;
   routing?:ScheduleRouting;
+  assignedToMember:boolean;
   assignedName:string;
   update:(patch:{routing:ScheduleRouting;assignedFieldManagerId?:string;assignedName?:string})=>void;
   children:ReactNode;
@@ -36,7 +37,7 @@ async function directory(_:unknown, query='') {
   }))};
 }
 
-export default function ScheduleManager({onPending,assetId,title,routing,assignedName,update,children}:Props) {
+export default function ScheduleManager({onPending,assetId,title,routing,assignedToMember,assignedName,update,children}:Props) {
   const [picker,setPicker]=useState(false);
   const [candidate,setCandidate]=useState<PartsBusiness|null>(null);
   const [error,setError]=useState('');
@@ -115,9 +116,9 @@ export default function ScheduleManager({onPending,assetId,title,routing,assigne
       <select value={routing?.email||'existing'} onChange={e=>update({routing:{
         manager:routing?.manager||'team',dealerId:routing?.dealerId||'',address:'',email:e.target.value as ScheduleRouting['email']
       }})}>
-        {!routing && <option value="existing" disabled>Keep existing reminders</option>}
+        {!routing && <option value="existing" disabled>No email selected</option>}
         {!team && <option value="dealer">Dealer or supplier account</option>}
-        <option value="owner">My account email</option>
+        {team && !assignedToMember && <option value="owner">My account email</option>}
         <option value="custom">Enter an email address</option>
         <option value="off">Off</option>
       </select>
@@ -125,7 +126,7 @@ export default function ScheduleManager({onPending,assetId,title,routing,assigne
     {routing?.email==='custom' && <label>{workshop?'Workshop email':'Reminder email address'}
       <input type="email" required maxLength={254} autoComplete="off" placeholder="name@example.com"
         value={routing.address} onChange={e=>update({routing:{...routing,address:e.target.value}})} />
-      <small>Only send reminders to someone who expects them. Email alone gives no asset access.</small>
+      <small>They’ll receive a confirmation and a reminder. Email alone gives no asset access.</small>
     </label>}
     {team && <small>Phone alerts require notifications to be enabled on the assigned person’s device.</small>}
   </div>;

@@ -573,7 +573,7 @@ async function listOwnerCaptureNotifications(userId: string): Promise<HeaderNoti
 
 async function listOwnerRecurringMaintenanceNotifications(userId: string): Promise<HeaderNotificationItem[]> {
   try {
-    const records = await listAssetMaintenanceRecords(userId, { status: 'upcoming' });
+    const records = await listAssetMaintenanceRecords(userId, { status: 'upcoming', reminderViewer:userId });
 
     return records
       .filter((record) => Boolean(record.generatedFromMaintenanceId))

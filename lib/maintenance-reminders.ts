@@ -105,7 +105,7 @@ export function maintenanceReminderEmail(r:AssetMaintenanceRecord,serial:string,
 }
 export async function listMaintenanceReminderNotifications(userId:string){await ensureAssetMaintenanceTables();await ensureMaintenanceReminders();const owners=(await getDb().query('SELECT DISTINCT owner_id FROM maintenance_reminder_sources WHERE scheduler_id=$1',[userId])).rows.map(r=>r.owner_id);const user=(await getDb().query('SELECT id,email FROM "user" WHERE id=$1',[userId])).rows[0];if(!user)return [];
  const items=[];
- for(const owner of new Set([userId,...owners]))for(const r of await listAssetMaintenanceRecords(owner,{status:'upcoming'})){
+ for(const owner of new Set([userId,...owners]))for(const r of await listAssetMaintenanceRecords(owner,{status:'upcoming',reminderViewer:userId})){
    const stage=reminderStage(r);
    if(!stage||!await maintenanceAssetAvailable(owner,r.assetId))continue;
    const source=await maintenanceSource(r.id);

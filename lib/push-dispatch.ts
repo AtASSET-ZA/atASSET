@@ -17,10 +17,12 @@ export async function dispatchPhoneNotifications() {
         await client.query('update app_push_devices set checked_at=now() where id=$1', [device.id]);
         const who: PushIdentity = { app: device.app, accountId: device.account_id, memberId: device.member_id, version: device.version };
         try {
-          const access = await resolvePushAccess(who);
-          if (!access) { await client.query('delete from app_push_devices where id=$1', [device.id]); continue; }
+          const website=who.memberId.startsWith('web:');
+          const access = website ? null : await resolvePushAccess(who);
+          if (!access && !website) { await client.query('delete from app_push_devices where id=$1', [device.id]); continue; }
           const preferences = await pushPreferences(who);
-          const events = await listPushEvents(who,access);
+          const events = access ? await listPushEvents(who,access)
+            : await (await import('./website-maintenance-push')).websiteMaintenanceEvents(who);
           const delivered = await client.query('select event_id from app_push_deliveries where device_id=$1', [device.id]);
           const sent = new Set<string>(delivered.rows.map(row => String(row.event_id)));
           const batches = notificationDeliveryPlan(events,sent,preferences,new Date(device.created_at),who.app);
@@ -31,7 +33,7 @@ export async function dispatchPhoneNotifications() {
             const latest = await pushPreferences(who);
             if (!latest[event.category]) continue;
             try {
-              await sendPhonePush(device.subscription, { deviceId: device.id, category: event.category, title: event.title, body: event.body,
+              await sendPhonePush(device.subscription, website ? {deviceId:device.id,eventId:event.id} : { deviceId: device.id, category: event.category, title: event.title, body: event.body,
                 href: safePushHref(who.app,event.href), icon: PUSH_APPS[who.app].icon, tag: `${who.app}:${event.id}` });
               for (const id of ids) await client.query('insert into app_push_deliveries(device_id,event_id) values($1,$2) on conflict do nothing', [device.id,id]);
             } catch(error) {

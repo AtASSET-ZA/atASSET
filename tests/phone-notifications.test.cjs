@@ -259,3 +259,63 @@ test('owner assignment pushes reach the chosen member, respect asset access and 
   row.status='done';
   assert.equal((await events('kg')).length,0);
 });
+
+test('installed web app limits assignments, due reminders and shared phones to the selected person',async()=>{
+ const {PGlite}=require('@electric-sql/pglite');
+ const pg=new PGlite();
+ try{
+   await pg.exec(`
+    CREATE TABLE team_access(id text,owner_id text,member_user_id text,managed_login boolean,status text);
+    INSERT INTO team_access VALUES('grant','o','worker',false,'active');
+    CREATE TABLE asset_register_items(id text,user_id text); INSERT INTO asset_register_items VALUES('a','o');
+    CREATE TABLE asset_maintenance_records(id text,user_id text,asset_register_item_id text,status text);
+    INSERT INTO asset_maintenance_records VALUES('r','o','a','upcoming');
+    CREATE TABLE maintenance_schedule_routes(record_id text,asset_id text,owner_id text,member_id text,assigned_at timestamptz,routing jsonb);
+    INSERT INTO maintenance_schedule_routes VALUES('r','a','o','grant',now(),'{"manager":"team"}');
+   `);
+   const r={id:'r',assetId:'a',assetTitle:'Test tractor',maintenanceType:'service',status:'upcoming',computedStatus:'upcoming'};
+   let permitted=true;
+   const {websiteMaintenanceEvents}=load('lib/website-maintenance-push.ts',{
+     './db':{getDb:()=>pg},'./team-access-schema':{ensureTeamAccessSchema:async()=>{}},
+     './asset-maintenance':{ensureAssetMaintenanceTables:async()=>{},listAssetMaintenanceRecords:async()=>[r]},
+     './maintenance-members':{checkMaintenanceMember:async()=>{if(!permitted)throw Error();return {id:'grant',managedLogin:false,memberUserId:'worker'};}},
+     './maintenance-asset-lifecycle':{maintenanceAssetAvailable:async()=>true},
+     './maintenance-email-access':{trackingEmailPermission:async()=>permitted},
+     './push-store':{accountPushPreferences:async()=>({enabled:true,preferences:{maintenance:true}})},
+   });
+   const alerts=accountId=>websiteMaintenanceEvents({accountId,memberId:'web:user:'+accountId});
+   assert.equal((await alerts('worker'))[0].title,'Maintenance assigned to you');
+   assert.deepEqual(await alerts('o'),[]);
+   assert.deepEqual(await alerts('other'),[]);
+   r.computedStatus='due_soon';
+   assert.match((await alerts('worker'))[0].href,/desktopMembershipId=grant/);
+   assert.deepEqual(await alerts('o'),[]);
+   permitted=false;
+   assert.deepEqual(await alerts('worker'),[]);
+   await pg.exec("UPDATE maintenance_schedule_routes SET member_id=null");
+   r.computedStatus='upcoming';
+   assert.deepEqual(await alerts('o'),[]);
+   r.computedStatus='due';
+   assert.equal((await alerts('o')).length,1);
+   await pg.exec(`UPDATE maintenance_schedule_routes SET routing='{"manager":"workshop"}'`);
+   assert.deepEqual(await alerts('o'),[]);
+   await pg.exec(`UPDATE maintenance_schedule_routes SET routing='{"manager":"dealer","dealerId":"shop"}'`);
+   assert.deepEqual(await alerts('shop'),[]);
+   permitted=true;
+   assert.equal((await alerts('shop')).length,1);
+   assert.deepEqual(await alerts('o'),[]);
+ }finally{await pg.close();}
+});
+
+test('installed worker rechecks the current device and suppresses an expired or switched session',async()=>{
+ const handlers={},displayed=[];
+ let permitted=false;
+ const self={addEventListener:(name,cb)=>handlers[name]=cb,registration:{showNotification:(...args)=>displayed.push(args)}};
+ vm.runInNewContext(fs.readFileSync('public/maintenance-phone.js','utf8'),{self,URLSearchParams,fetch:async url=>{
+   assert.match(url,/device=abc&event=event/);
+   return {ok:permitted,json:async()=>({event:{title:'Assigned',body:'Tractor',id:'event',href:'/maintenance'}})};
+ }});
+ const send=()=>handlers.push({data:{json:()=>({deviceId:'abc',eventId:'event'})},waitUntil:p=>p});
+ await send();assert.equal(displayed.length,0);
+ permitted=true;await send();assert.equal(displayed.length,1);
+});

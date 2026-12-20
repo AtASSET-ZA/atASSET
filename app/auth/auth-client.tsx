@@ -681,7 +681,11 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
       return;
     }
 
+    const previousFocus = document.activeElement;
     window.requestAnimationFrame(() => {
+      // Validation must not move focus away from a field the user has already started editing.
+      if (invalid && document.activeElement !== previousFocus && document.activeElement?.matches('input, textarea, select')
+        && signupPanelRef.current?.contains(document.activeElement)) return;
       const field = invalid ? signupPanelRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]:not([disabled]), input:invalid, textarea:invalid') : null;
       if (field) {
         field.focus({preventScroll: true});

@@ -74,6 +74,7 @@ test('dealer maintenance keeps only the current urgency active and preserves eac
   let assets=[{accessId:'access',assetId:'asset',maintenanceRecords:[{id:'record',computedStatus:'overdue'}]}];
   const rows=['due_soon','due','overdue'].map(status=>({id:status,access_id:'access',asset_register_item_id:'asset',maintenance_record_id:'record',notification_status:status,title:status,body:'Tractor',read_at:null,created_at:'2026-11-01'}));
   const db={query:async sql=>{
+    if(sql.includes('SELECT record_id FROM maintenance_schedule_routes'))return {rows:[{record_id:'record'}]};
     if(sql.includes('from public.dealer_maintenance_notifications')) {
       assert.match(sql,/access\.is_active = true/);assert.match(sql,/asset\.user_id = access\.owner_user_id/);assert.match(sql,/lifecycle_state/);
       return {rows};
@@ -90,6 +91,7 @@ test('dealer maintenance keeps only the current urgency active and preserves eac
     './db':{getDb:()=>db},
     './app-notification-read-state':{listReadNotificationEventKeys:async key=>key==='staff-a'?new Set(['dealer-notification:overdue']):new Set()},
   });
+  assert.deepEqual(await inbox.listDealerMaintenanceNotificationsForViewer({dealerUserId:'dealer',viewerKey:'staff',staffId:'another-staff-member'}),[]);
   const a=await inbox.listDealerMaintenanceNotificationsForViewer({dealerUserId:'dealer',viewerKey:'staff-a'});
   const b=await inbox.listDealerMaintenanceNotificationsForViewer({dealerUserId:'dealer',viewerKey:'staff-b'});
   assert.ok(a.every(n=>n.isRead));assert.deepEqual(b.map(n=>n.isRead),[true,true,false]);

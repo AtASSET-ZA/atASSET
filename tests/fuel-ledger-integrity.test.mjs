@@ -818,3 +818,33 @@ test('fuel sheet range paste respects visible columns and named imports retain t
   assert.deepEqual(fromCells([columns.map(key => example[key])], 0, false, visible), [example]);
   assert.throws(() => fromCells([['West', 'Overflow']], 3, false, visible), /Extra cells/);
 });
+
+test('Storage bulk edits count populated targets, preserve other cells and validate affected fields', () => {
+  const { bulkTargets, planEdit, fields, groups, loadVisibility } = loadTs('app/fuel/storage-sheet.ts');
+  const { labels } = loadTs('lib/fuel-sheet.ts');
+  assert.deepEqual(Object.values(groups).flat().sort(), Object.keys(labels).sort());
+  assert.equal(new Set(fields).size, 12);
+  assert.ok(!fields.includes('balance') && !fields.includes('fuelType'));
+  assert.deepEqual(loadVisibility('no-browser'), ['notes', 'fuelType']);
+  const rows = [{serial:'A', operator:'Anna'}, {serial:'B', after:'80'}, {operator:'  '}, {serial:'C'}];
+  const index = new Map([['B', {title:'Tractor',usageMetric:'hours'}],['D', null]]);
+  assert.deepEqual(bulkTargets(rows, []), [0,1,3]);
+  const targets = bulkTargets(rows, [0,1,2]);
+  assert.deepEqual(targets, [0,1]);
+  const edit = (field, value, replace = false) => planEdit(rows, targets, field, value, replace, index);
+  const fill = edit('operator','Johan');
+  assert.equal(fill.changed,1);
+  assert.equal(fill.next[0],rows[0]);
+  assert.equal(fill.next[1].operator,'Johan');
+  assert.equal(fill.next[3],rows[3]);
+  assert.equal(rows[1].operator,undefined);
+  assert.equal(edit('operator','Johan',true).changed,2);
+  assert.equal(edit('operator','Anna',true).changed,1);
+  assert.equal(edit('date','02012020').next[0].date,'02/01/2020');
+  assert.equal(edit('time','1530').next[1].time,'15:30');
+  assert.equal(edit('unit','hrs').next[1].unit,'Hours');
+  for (const [key, value] of [['before','81'],['after','101'],['date','31022022'],['litres','0'],
+    ['time','2530'],['unit','km'],['serial','D'],['serial','unknown'],['reading','-1']]) {
+    assert.ok(edit(key,value,true).error,key);
+  }
+});

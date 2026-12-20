@@ -1,0 +1,65 @@
+.dialog.dialog.dialog {
+  width: min(1000px, calc(100% - 32px));
+  padding: 28px;
+}
+.dialog.dialog[data-editing="true"] { width: min(780px, calc(100% - 32px)); }
+.dialog.dialog > section { scrollbar-gutter: auto; padding-inline: 2px; grid-template-columns: minmax(0,1fr); }
+.dialog h3, .dialog label.caption { margin: 0; font-size: 18px; font-weight: 750; }
+.dialog > header p { color: var(--app-text-muted,#536c63); }
+.tools, .dialog label.choice, .input { display: flex; flex-direction: row; align-items: center; gap: 10px; }
+.tools { flex-wrap: wrap; padding-bottom: 16px; border-bottom: 1px solid var(--app-border,#cfddd7); }
+.tools strong { margin-right: auto; }
+.dialog .tools button { min-height: 38px; font-size: 14px; }
+.groups, .fields, .modes { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 16px; }
+.groups h3, .dialog label.caption { display: block; margin-bottom: 12px; }
+.dialog label.choice, .dialog .fields button {
+  border: 1px solid var(--app-border,#bfd4ca);
+  border-radius: 11px;
+  background: var(--app-surface,#fff);
+  color: inherit;
+  cursor: pointer;
+  font-weight: 650;
+  padding: 10px 14px;
+  min-height: 44px;
+}
+.dialog label.choice + label { margin-top: 8px; }
+.dialog .choice input { margin: 0; padding: 0; width: 19px; height: 19px; min-height: 0; flex: none; accent-color: var(--app-primary,#17654c); }
+.dialog .choice svg { margin-left: auto; }
+.dialog .choice:has(:checked), .dialog .fields button:hover {
+  background: var(--app-success-soft,#eaf6ef);
+  border-color: var(--app-success-line,#acd4bf);
+}
+.dialog .choice:hover, .dialog .choice:focus-within { border-color: var(--app-primary,#17654c); }
+.dialog .choice:has(:disabled) { cursor: default; background: var(--app-surface-soft,#e7ebea); color: var(--app-text-muted,#536c63); }
+.dialog .fields button { min-height: 60px; font-size: 17px; text-align: center; }
+.dialog .input { position: relative; }
+.dialog .input span { position: absolute; right: 16px; font-weight: 700; }
+.dialog .input input, .dialog textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 50px;
+  font: inherit;
+  color: inherit;
+  padding: 12px 36px 12px 14px;
+  border-radius: 10px;
+  background: var(--app-surface,#fff);
+  border: 1px solid var(--app-border,#bfd4ca);
+  resize: vertical;
+}
+.dialog [data-value]:focus { outline: 2px solid var(--app-primary,#17654c); outline-offset: -2px; }
+.modes { grid-template-columns: repeat(2,minmax(0,1fr)); margin-top: 12px; }
+.dialog .modes label.choice { margin: 0; padding: 16px; font-size: 17px; }
+.modes small { display: block; margin-top: 4px; font-size: 14px; font-weight: 500; }
+.preview, .error { font-weight: 650; }
+.error { color: var(--app-danger,#aa2929); }
+.dialog footer button { min-height: 46px; padding: 10px 22px; font-size: 16px; font-weight: 700; }
+.dialog footer button.back { background: var(--app-info-soft,#edf5ff); border-color: var(--app-info-line,#98bce1); color: var(--app-text,#143e34); }
+@media (max-width: 760px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .dialog.dialog.dialog { padding: 16px; }
+  :global(:where(html:not(:has([data-website-canvas])))) .groups,
+  :global(:where(html:not(:has([data-website-canvas])))) .modes { grid-template-columns: minmax(0,1fr); }
+  :global(:where(html:not(:has([data-website-canvas])))) .fields { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+  :global(:where(html:not(:has([data-website-canvas])))) .dialog .fields button,
+  :global(:where(html:not(:has([data-website-canvas])))) .dialog footer button { font-size: 15px; min-height: 46px; padding: 8px; }
+  :global(:where(html:not(:has([data-website-canvas])))) .tools strong { width: 100%; }
+}

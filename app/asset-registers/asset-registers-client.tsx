@@ -1297,9 +1297,14 @@ export default function AssetRegistersClient({
         .filter((register): register is AssetRegisterSummary => Boolean(register)),
     [registers, selectedExportRegisterIds],
   );
-  const selectedExportRegisterCount = selectedExportRegisterIds.length;
+  const selectedExportRegisterCount = selectedExportRegisters.length;
   const isExportFlowOpen = exportStep !== "closed";
-  const isCombinedSelectionValid = exportScope === "combined" && selectedExportRegisterCount >= 2;
+  const isSinglePicker = exportStep === "single-picker";
+  const canContinuePicker = isSinglePicker
+    ? selectedExportRegisterCount === 1
+    : exportStep === "combined-picker" && selectedExportRegisterCount >= 2;
+  const allVisibleSelected = exportPickerRegisters.length > 0 &&
+    exportPickerRegisters.every(({ id }) => selectedExportRegisterIds.includes(id));
   const exportTitle = exportStep === "choice"
     ? "Download asset registers"
     : exportStep === "single-picker"
@@ -1314,9 +1319,9 @@ export default function AssetRegistersClient({
   const exportIntro = exportStep === "choice"
     ? "Which registers should the export include?"
     : exportStep === "single-picker"
-      ? "Choose a register to export."
+      ? "Choose one register to export."
       : exportStep === "combined-picker"
-        ? "Choose two or more registers."
+        ? "Choose two or more registers to combine into one file."
         : "Name the report and choose a format.";
   const deleteMoveTargets = useMemo(
     () =>
@@ -1684,13 +1689,6 @@ export default function AssetRegistersClient({
     setExportStep("combined-picker");
   }
 
-  function selectSingleRegisterForExport(register: AssetRegisterSummary) {
-    setExportScope("single");
-    setSelectedExportRegisterIds([register.id]);
-    setExportEntityName(buildDefaultEntityName("single", [register]));
-    setExportStep("format");
-  }
-
   function toggleCombinedRegister(registerId: string) {
     setSelectedExportRegisterIds((current) =>
       current.includes(registerId)
@@ -1699,19 +1697,18 @@ export default function AssetRegistersClient({
     );
   }
 
-  function selectAllVisibleCombinedRegisters() {
+  function toggleVisibleRegisters() {
+    const visible = new Set(exportPickerRegisters.map(({ id }) => id));
     setSelectedExportRegisterIds((current) =>
-      Array.from(new Set([...current, ...exportPickerRegisters.map((register) => register.id)])),
+      allVisibleSelected
+        ? current.filter((id) => !visible.has(id))
+        : Array.from(new Set([...current, ...visible])),
     );
   }
 
-  function continueCombinedExport() {
-    if (!isCombinedSelectionValid) {
-      setNotice({ tone: "error", message: "Select at least two asset registers to merge." });
-      return;
-    }
-
-    setExportEntityName(buildDefaultEntityName("combined", selectedExportRegisters));
+  function continueRegisterPicker() {
+    if (!canContinuePicker) return;
+    setExportEntityName(buildDefaultEntityName(exportScope, selectedExportRegisters));
     setExportStep("format");
   }
 
@@ -2795,7 +2792,7 @@ export default function AssetRegistersClient({
                         colour="purple"
                         icon={<RegisterActionIcon action="selected" />}
                         label="Selected registers"
-                        description="Combine selected registers in one file."
+                        description="Combine into one file."
                         onClick={openCombinedRegisterPicker}
                         disabled={isExporting || registers.length < 2}
                       />
@@ -2828,43 +2825,20 @@ export default function AssetRegistersClient({
                           aria-label="Search asset registers"
                           type="search"
                           onChange={(event) => setExportRegisterSearch(event.target.value)}
-                          placeholder="Search asset registers..."
+                          placeholder="Search registers..."
                         />
                       </label>
-                      <button
-                        type="button"
-                        className={styles.secondaryButton}
-                        onClick={() => setExportRegisterSearch("")}
-                        disabled={!exportRegisterSearch.trim() || isExporting}
-                      >
-                        Clear
-                      </button>
-                    </div>
-
-                    {exportStep === "combined-picker" ? (
-                      <div className={styles.registerPickerQuickActions}>
-                        <span className={styles.selectedCount} role="status" aria-live="polite">
-                          {selectedExportRegisterCount} selected
-                        </span>
+                      {!isSinglePicker && (
                         <button
                           type="button"
                           className={styles.secondaryButton}
-                          onClick={selectAllVisibleCombinedRegisters}
+                          onClick={toggleVisibleRegisters}
                           disabled={!exportPickerRegisters.length || isExporting}
                         >
-                          Select all visible
+                          {allVisibleSelected ? "Deselect" : "Select"} {exportRegisterSearch.trim() ? "visible" : "all"}
                         </button>
-                        <button
-                          type="button"
-                          className={styles.secondaryButton}
-                          onClick={() => setSelectedExportRegisterIds([])}
-                          disabled={!selectedExportRegisterCount || isExporting}
-                        >
-                          Clear selected
-                        </button>
-                      </div>
-                    ) : null}
-
+                      )}
+                    </div>
                   </div>
                   <div className={styles.registerPickerList} role="region" aria-label="Asset registers" tabIndex={0}>
                     {exportPickerRegisters.length ? (
@@ -2879,30 +2853,23 @@ export default function AssetRegistersClient({
                               isSelected ? styles.registerPickerRowSelected : ""
                             }`}
                             onClick={() =>
-                              exportStep === "single-picker"
-                                ? selectSingleRegisterForExport(register)
+                              isSinglePicker
+                                ? setSelectedExportRegisterIds([register.id])
                                 : toggleCombinedRegister(register.id)
                             }
-                            aria-pressed={exportStep === "combined-picker" ? isSelected : undefined}
+                            aria-pressed={isSelected}
                             disabled={isExporting}
                           >
-                            {exportStep === "combined-picker" ? (
-                              <span className={styles.registerPickerCheckbox} aria-hidden="true">
-                                {isSelected ? "✓" : ""}
-                              </span>
-                            ) : null}
-
+                            <span className={styles.registerPickerCheckbox} data-single={isSinglePicker} aria-hidden="true">
+                              {isSelected ? "✓" : ""}
+                            </span>
                             <span className={styles.registerPickerInfo}>
                               <strong>{register.businessName}</strong>
-                              <RegisterContactDetails register={register} className={styles.registerPickerContact} />
                               <small>
                                 {register.assetCount} asset{register.assetCount === 1 ? "" : "s"}
                               </small>
                             </span>
 
-                            {exportStep === "single-picker" ? (
-                              <span className={styles.registerPickerSelect} aria-hidden="true">Select →</span>
-                            ) : null}
                             <span className={styles.registerPickerValue}>
                               <span>
                                 <small>Register value</small>
@@ -2931,17 +2898,15 @@ export default function AssetRegistersClient({
                     )}
                   </div>
 
-                  {exportStep === "combined-picker" && selectedExportRegisterCount > 0 && selectedExportRegisterCount < 2 ? (
-                    <p className={styles.exportValidation}>
-                      Select at least two asset registers before continuing.
-                    </p>
-                  ) : null}
                 </div>
 
                 <div className={`${styles.modalFooter} ${styles.exportModalFooter}`} data-download-footer="true">
+                  <span className={styles.selectedCount} role="status">
+                    {selectedExportRegisterCount} of {registers.length} selected
+                  </span>
                   <button
                     type="button"
-                    className={styles.secondaryButton}
+                    className={`${styles.secondaryButton} ${styles.assetActionBack}`}
                     onClick={goBackInExportFlow}
                     disabled={isExporting}
                   >
@@ -2955,16 +2920,15 @@ export default function AssetRegistersClient({
                   >
                     Cancel
                   </button>
-                  {exportStep === "combined-picker" ? (
-                    <button
-                      type="button"
-                      className={`${styles.primaryButton} ${styles.exportNextButton}`}
-                      onClick={continueCombinedExport}
-                      disabled={!isCombinedSelectionValid || isExporting} data-download-primary="true"
-                    >
-                      Next
-                    </button>
-                  ) : null}
+                  <button
+                    type="button"
+                    className={`${styles.primaryButton} ${styles.exportNextButton}`}
+                    onClick={continueRegisterPicker}
+                    disabled={!canContinuePicker || isExporting}
+                    data-download-primary="true"
+                  >
+                    Next
+                  </button>
                 </div>
               </>
             ) : null}

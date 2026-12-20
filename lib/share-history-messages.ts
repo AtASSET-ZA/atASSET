@@ -2,7 +2,7 @@ import type {getServerSession} from './auth-session';
 import {getDb} from './db';
 import {ensureGuestLeadSchema} from './guest-lead-schema';
 import {ensureSharingFoundation} from './sharing-foundation';
-import {ensureReceivedGrantSchema,latestGrants,receivedGrants} from './received-grants';
+import {ensureReceivedGrantSchema,latestGrants,receivedGrants,revokeWithTracking} from './received-grants';
 
 type Session = NonNullable<Awaited<ReturnType<typeof getServerSession>>>;
 type Participant = {viewer_key:string;removed:boolean;account_id:string|null; person:string; business:string; last_opened_at:Date|null; can_message:boolean};
@@ -104,12 +104,13 @@ export async function openingHistory(owner:string,token:string,key:string,page:n
 }
 
 export async function revokeShareRecipient(owner:string,token:string,recipient:string) {
-  await Promise.all([ensureGuestLeadSchema(),ensureSharingFoundation()]);
-  const result=await getDb().query(`UPDATE asset_share_links s
-    SET removed_recipient_ids=array_append(s.removed_recipient_ids,$3)
-    WHERE s.user_id=$2 AND s.token=$1 AND s.revoked_at IS NULL AND s.history_deleted_at IS NULL
-      AND $3<>s.user_id AND NOT ($3=ANY(s.removed_recipient_ids))
-      AND EXISTS (SELECT 1 FROM (${participantsSql}) p WHERE p.account_id=$3 AND p.can_message AND p.last_opened_at IS NOT NULL)
-    RETURNING token`,[token,owner,recipient]);
-  return !!result.rows.length;
+  return revokeWithTracking(owner,token,recipient,async client=>{
+    const result=await client.query(`UPDATE asset_share_links s
+      SET removed_recipient_ids=array_append(s.removed_recipient_ids,$3)
+      WHERE s.user_id=$2 AND s.token=$1 AND s.revoked_at IS NULL AND s.history_deleted_at IS NULL
+        AND $3<>s.user_id AND NOT ($3=ANY(s.removed_recipient_ids))
+        AND EXISTS (SELECT 1 FROM (${participantsSql}) p WHERE p.account_id=$3 AND p.can_message AND p.last_opened_at IS NOT NULL)
+      RETURNING token`,[token,owner,recipient]);
+    return !!result.rows.length;
+  });
 }

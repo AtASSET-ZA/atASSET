@@ -345,7 +345,7 @@ export default function Page({searchParams}:{searchParams?:{readOnly?:string}}){
   await page.click('[aria-label="Close page size"]');
   await click('Upload documents');
   await page.waitForSelector('[data-upload-slide="scope"] [data-scope-choice]');
-  assert.deepEqual(await page.$eval('[data-upload-slide="scope"] [data-scope-choice]', cards =>
+  assert.deepEqual(await page.$$eval('[data-upload-slide="scope"] [data-scope-choice]', cards =>
     cards.map(card => [card.dataset.tone, card.querySelector('strong').innerText, card.querySelector('small').innerText])),
     [['green','Related to an asset','Link this document to a specific asset.'],['blue','General document','Save without linking to an asset.']]);
   await click('Cancel');

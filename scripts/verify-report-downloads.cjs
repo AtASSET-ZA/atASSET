@@ -194,7 +194,7 @@ function verifyDetails(actual, reference, name) {
           if(name==='dealer-maintenance')await page.waitForSelector('[data-download-option]',{timeout:15000});
           await page.evaluate(()=>document.activeElement?.blur());await page.mouse.move(0,0);await delay(200);
           if (name === 'maintenance-scope' || name === 'slips') {
-            const cards = await page.$eval('[data-scope-choice]', buttons => buttons.map(button => ({
+            const cards = await page.$$eval('[data-scope-choice]', buttons => buttons.map(button => ({
               tone: button.dataset.tone,
               title: button.querySelector('strong').innerText,
               description: button.querySelector('small').innerText,

@@ -3,7 +3,8 @@ import {receivedGrants} from '../../lib/received-grants';
 import {registerInbox} from '../../lib/received-register';
 import ReceivedRegisterView from '../leads/ReceivedRegisterView';
 import BusinessSharedAssets from './BusinessSharedAssets';
-import { notFound, redirect } from 'next/navigation';
+import SharedAssetUnavailable from '../../components/SharedAssetUnavailable';
+import { redirect } from 'next/navigation';
 import AppHeader from '../../components/AppHeader';
 import { sharedEnquiryReturnTo } from '../../lib/external-share-permissions';
 import { getServerSession } from '../../lib/auth-session';
@@ -29,7 +30,7 @@ export default async function BusinessPage({searchParams}:{searchParams?:{return
  const token=searchParams?.share || searchParams?.group;
  if(!notice && token){
    const grants=(await receivedGrants(session.user)).filter(g=>g.source===token && g.enabled && (!searchParams?.asset || g.asset_id===searchParams.asset));
-   if(!grants.length)notFound();
+   if(!grants.length)return <><AppHeader active="leads"/><SharedAssetUnavailable /></>;
    return <><AppHeader active="leads"/><AssetShareView inline params={{token}} visibleIds={grants.map(g=>g.asset_id)} searchParams={{asset:searchParams?.asset}}/></>;
  }
  const inbox = notice ? {shares:[]} : await registerInbox(session.user);

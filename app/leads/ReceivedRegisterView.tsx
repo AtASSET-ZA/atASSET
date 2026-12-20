@@ -1,5 +1,5 @@
 import {isSharedSummaryAudience,type SharedReportSource} from '../../lib/shared-summary-scope';
-import {notFound} from 'next/navigation';
+import SharedAssetUnavailable from '../../components/SharedAssetUnavailable';
 import SharedEnquiryLanding from '../../components/SharedEnquiryLanding';
 import SharedEnquiryLive from '../../components/SharedEnquiryLive';
 import {receivedRegisterEntry} from '../../lib/received-register';
@@ -18,10 +18,10 @@ import ownerStyles from '../asset-register/page.module.css';
 import sharedStyles from './shared-assets.module.css';
 import leadStyles from './page.module.css';
 
-export default async function ReceivedRegisterView({viewer,owner,ids,presented}:{viewer:ShareViewer;owner:string;ids?:string[];presented?:string}) {
+export default async function ReceivedRegisterView({viewer,owner,ids,presented,maintenance=false}:{maintenance?:boolean;viewer:ShareViewer;owner:string;ids?:string[];presented?:string}) {
   const entry=await receivedRegisterEntry(viewer,owner,presented,ids);
-  if (!entry) notFound();
-  if (entry.single) return <AssetShareView inline params={{token:entry.single.token}} visibleIds={entry.single.ids}/>;
+  if (!entry) return <SharedAssetUnavailable maintenance={maintenance}/>;
+  if (entry.single) return <AssetShareView inline params={{token:entry.single.token}} visibleIds={entry.single.ids} maintenance={maintenance}/>;
   const {register,sender,protectedShares}=entry;
   const summary={senderName:sender,assetCount:entry.assetCount};
   const returnTo=presented ? '/asset-share/'+presented : '/leads?sender='+encodeURIComponent(owner);
@@ -94,10 +94,11 @@ export default async function ReceivedRegisterView({viewer,owner,ids,presented}:
         meterBusinessCredits={profile.accountType==='business'} allowDealerCosts={profile.accountType!=='business'} dealerWorkspaceMode/>);
     }
   }
-  const rows=register.assets.filter(a=>a.unavailable || paperworkCards.has(a.id) || sources.has(a.source)).map(a=>({id:a.id,title:a.title,year:filters.get(a.id)?.year,condition:filters.get(a.id)?.condition,search:[a.serial,licenceRegistrations.get(a.id),filters.get(a.id)?.search].filter(Boolean).join(' '),group:groups[a.id],finance:financeValues.has(a.id),value:financeValues.get(a.id),licenceExportToken:a.licenceExportToken,financeExportToken:a.financeExportToken,
+  const rows=register.assets.filter(a=>a.unavailable || paperworkCards.has(a.id) || sources.get(a.source)).map(a=>({id:a.id,title:a.title,year:filters.get(a.id)?.year,condition:filters.get(a.id)?.condition,search:[a.serial,licenceRegistrations.get(a.id),filters.get(a.id)?.search].filter(Boolean).join(' '),group:groups[a.id],finance:financeValues.has(a.id),value:financeValues.get(a.id),licenceExportToken:a.licenceExportToken,financeExportToken:a.financeExportToken,
     card:a.unavailable ? <SharedPaperworkCard id={a.id} title={a.title} unavailable={a.unavailable}/>
       : paperworkCards.get(a.id) ?? <ReceivedRegisterMember id={a.id}>{sources.get(a.source)}</ReceivedRegisterMember>}));
-  return <SharedEnquiryLanding key={JSON.stringify([viewer.id,owner,presented,ids])} {...landing}>
+  if (!rows.length && !protectedShares.length) return <SharedAssetUnavailable maintenance={maintenance}/>;
+  return <SharedEnquiryLanding direct={maintenance} key={JSON.stringify([viewer.id,owner,presented,ids])} {...landing}>
     {presented && <SharedEnquiryLive token={presented} recordActivity={openedLinks.includes(presented)}/>}
     <main className={ownerStyles.page+' '+leadStyles.leadsPage+' '+leadStyles.dealerOwnerParity+' '+leadStyles.dealerDesktopLeads}>
     <section className={ownerStyles.shell}><section className={ownerStyles.registerPanel+' '+sharedStyles.openedPanel}>

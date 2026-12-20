@@ -182,7 +182,7 @@ test('Document Vault accepts larger files and uploads a validated batch sequenti
 });
 
 test('empty-vault onboarding removes zero-value controls and foregrounds core categories', () => {
-  assert.match(client, /showSummary && view === 'documents'[\s\S]*?summary\.totalDocuments > 0/);
+  assert.match(client, /view === 'documents'[\s\S]*?summary\.totalDocuments > 0/);
   assert.match(client, /hasDocumentsInView \? <section className=\{styles\.toolbar\}/);
   assert.match(client, /Keep every important document in one place/);
   assert.match(client, /Finance/);
@@ -246,16 +246,16 @@ test('Documents activates the full vault with the Asset Register visual system',
   assert.match(client, /<AppHeader active=\{disposed \? 'disposed-documents' : 'documents'\}/);
   assert.match(client, /id="document-vault-title">\{disposed \? 'Disposed asset documents' : 'Document Vault'\}/);
   assert.match(client, /Recycle Bin/);
-  assert.match(client, /Summary/);
+  assert.doesNotMatch(client, /showSummary|setShowSummary|styles\.summaryButton|> Summary\s*</);
   assert.match(client, /<Icon name="filter" \/> Filter/);
   assert.match(client, /Upload document/);
   assert.match(styles, /\.shell\s*\{[\s\S]*?1320px/);
   assert.match(styles, /\.vaultCanvas\s*\{[\s\S]*?padding:\s*clamp\(1\.15rem, calc\(var\(--website-design-vw\) \* 1\.9\), 1\.7rem\)/);
   assert.match(styles, /\.hero h1\s*\{[\s\S]*?font-size:\s*clamp\(2\.35rem, calc\(var\(--website-design-vw\) \* 4\.15\), 3\.55rem\)/);
   assert.match(styles, /\.hero h1\s*\{[\s\S]*?font-weight:\s*900/);
-  assert.match(styles, /\.topActions\s*\{[\s\S]*?repeat\(4, minmax\(0, 1fr\)\)/);
+  assert.match(styles, /\.topActions\s*\{[\s\S]*?repeat\(3, minmax\(0, 1fr\)\)/);
   assert.match(styles, /\.recycleButton\s*\{[\s\S]*?#fff0e3/);
-  assert.match(styles, /\.summaryButton\s*\{[\s\S]*?#eaf5ff/);
+  assert.doesNotMatch(styles, /\.summaryButton\s*\{/);
   assert.match(styles, /--header-action-light-green-bg:\s*#ecf9f1/);
   assert.match(styles, /\.filtersButton\s*\{[\s\S]*?--header-action-light-green-bg/);
   assert.match(styles, /\.primaryHeaderButton\s*\{[\s\S]*?--header-action-dark-green-top/);
@@ -300,7 +300,7 @@ test('live vault interactions keep errors, focus and view mutations safe', () =>
   assert.match(styles, /\.fileMeta \.fileName\s*\{[\s\S]*?text-overflow:\s*ellipsis/);
   assert.match(styles, /\.filePicker:focus-within/);
   assert.match(styles, /\.assetSelectionRow:focus-within/);
-  assert.match(client, /showSummary && view === 'documents' && !loading && !loadFailed/);
+  assert.match(client, /view === 'documents' && !loading && !loadFailed/);
 });
 
 test('Document Vault refinements use guided modal flows instead of pills and browser prompts', () => {

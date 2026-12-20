@@ -4,7 +4,7 @@ import type { InsuranceSection } from '../components/insurance-paperwork-overvie
 import type { LicenceSection } from '../components/licence-paperwork-overview';
 import { liabilityOnly } from './asset-insurance-cover';
 import type { SpecialistView } from './owner-view-types';
-import type { Audience, PaperworkSection } from './register-paperwork';
+import type { PaperworkSection } from './register-paperwork';
 
 type Topics = {
   insurance: InsuranceSection;
@@ -105,38 +105,4 @@ export function availableOwnerTopic(destination: OwnerViewDestination, available
   if (destination.section === 'insurance' && available.includes('Policy schedule')) return 'Policy schedule';
   if (destination.section === 'finance' && available.includes('Agreement details')) return 'Agreement details';
   return available[0]; // Section status or accounting treatment
-}
-
-
-// Summary actions use the report field, never translated labels, dates or
-// visible asset titles. Reuse the card destinations and their live gates.
-const followUpFields: Partial<Record<Audience, {view: SpecialistView; fields: Record<string,OwnerViewField>}>> = {
-  Insurer: {view:'insurance', fields:{
-    'Claims history':'claims', Status:'insuranceStatus', Insurer:'insuranceInsurerName',
-    Policy:'insurancePolicyNumber', Renewal:'insuranceRenewalDate', 'How is it listed?':'listing',
-    'Confirmed cover type':'cover', 'Sum insured as recorded':'scheduledAmount',
-    'Liability limit':'liabilityLimit', 'This asset’s share':'assetGroupAmount',
-  }},
-  Financier: {view:'finance', fields:{
-    Status:'financeStatus', 'Finance status':'financeStatus', 'Security release date':'released',
-    'Outstanding balance excl. VAT':'financeCurrentOutstandingExVat', 'Facility balance':'financeCurrentOutstandingExVat',
-    'Balance as at':'balanceDate', 'Next payment due':'agreementPayments', 'Agreement end date':'agreementEnd',
-    'Balloon excl. VAT':'balloonAmount', 'Confirmed settlement date':'settled',
-    Financier:'financierName', Agreement:'financeReferenceNumber',
-    'Pledged as security?':'pledged', 'Finance type':'financeType',
-  }},
-  Accountant: {view:'accounting', fields:{
-    'Carrying amount':'carrying', 'Book figure date':'bookDate', 'Still in use?':'inUse',
-    'Acquisition date':'acquisitionDate', 'Disposal date':'disposalDate',
-    'Acquisition cost':'acquisitionCost', 'Asset class':'assetClass',
-  }},
-  'Licence renewal partner': {view:'licence', fields:{
-    Expiry:'licenseRenewalDate', Status:'licenseStatus', Registration:'licenseRegistrationNumber',
-  }},
-};
-
-export function ownerSummaryDestination(audience:Audience, field?:string) {
-  const entry=followUpFields[audience];
-  if (!entry || !field || !Object.hasOwn(entry.fields,field)) return;
-  return ownerViewDestination(entry.view, {destination:entry.fields[field]});
 }

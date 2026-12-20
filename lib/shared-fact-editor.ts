@@ -7,7 +7,7 @@ import {specialistSection} from './register-audience-report';
 
 export const identityLabels = {title:'Asset title', serialNumber:'Serial / VIN', brand:'Brand', model:'Model', yearModel:'Year model',registeredOwner:'Owner',engineNumber:'Engine number'} as const;
 export type IdentityField = keyof typeof identityLabels;
-export type FactEditor = {action:string; accountingTopic?:import('../components/accounting-paperwork-overview').AccountingSection; fromSummary?:boolean; field?:IdentityField; paperworkKey?:string; focusKey?:string};
+export type FactEditor = {action:string; accountingTopic?:import('../components/accounting-paperwork-overview').AccountingSection; field?:IdentityField; paperworkKey?:string; focusKey?:string};
 
 const reportKeys: Partial<Record<Audience,Record<string,string>>> = {
   'Licence renewal partner': {Status:'licenseStatus',Registration:'licenseRegistrationNumber',Expiry:'licenseRenewalDate'},
@@ -57,7 +57,7 @@ export function sharedFactEditor(audience:Audience, label:string, actions:string
 type ReviewCard = Pick<import('../components/asset-register/SharedAssetCards').AudienceCardDetails,
   'actions' | 'facts' | 'accounting' | 'insurance'>;
 
-// A summary target names a field, never an authority to edit it. Resolve it
+// A review target names a field, never an authority to edit it. Resolve it
 // against the recipient's current card. No editor means expand the card only.
 export function sharedReviewEditor(audience:Audience,label:string,card:ReviewCard,selection?:PermissionSelection,readOnly=false):FactEditor | undefined {
   const actions=card.actions ?? [];
@@ -85,6 +85,6 @@ export function sharedReviewEditor(audience:Audience,label:string,card:ReviewCar
     if (label==='Disposal date' && card.accounting.status==='Disposed') accountingTopic='Disposal details';
     if (label==='Still in use?' && Object.hasOwn(row,label)) accountingTopic='Asset status';
     if ((label==='Carrying amount' || label==='Book figure date') && Object.hasOwn(row,'Carrying amount')) accountingTopic='Value in your accounts';
-    if (accountingTopic) return {action:'accountingPaperwork',accountingTopic,paperworkKey:editor.paperworkKey,fromSummary:true};
+    if (accountingTopic) return {action:'accountingPaperwork',accountingTopic,paperworkKey:editor.paperworkKey};
   }
 }

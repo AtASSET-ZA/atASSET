@@ -5,11 +5,10 @@ import { useContext, useEffect, useId, useRef, useState, type ReactNode } from "
 import type { SharedRegisterGroups } from '../../lib/shared-register-groups';
 import type { PublicAssetShare } from "../../lib/asset-share-links";
 import {useReceivedMember} from './ReceivedRegisterMember';
-import {SummaryJumpContext,type SummaryJump} from './SummaryJump';
 import SharedRegisterWorkspace, {SharedRegisterViewContext, type WorkspaceAsset} from './SharedRegisterWorkspace';
 import type {SharedRegisterMessage} from '../../lib/shared-register-messages';
 import {canView,canUpdate,type PermissionSelection} from '../../lib/asset-permissions';
-import {sharedFactEditor,sharedReviewEditor,type FactEditor} from '../../lib/shared-fact-editor';
+import {sharedFactEditor,type FactEditor} from '../../lib/shared-fact-editor';
 import type {AccountantIdentityFact} from '../../lib/accountant-card';
 import AccountantAssetFacts from '../leads/AccountantAssetFacts';
 import type {ReportRow} from '../../lib/register-audience-report';
@@ -26,7 +25,6 @@ import type {InsuranceCard} from '../../lib/shared-insurance-card';
 import FinanceCardHeader from '../leads/FinanceCardHeader';
 import FinanceViewButton, {ViewSwitcher} from '../leads/FinanceViewButton';
 import SharedCardValue from "../leads/SharedCardValue";
-import {pulseRegisterField} from './RegisterFieldPulse';
 import SharedAssetWorkDialog from '../leads/SharedAssetWorkDialog';
 import DealerMaintenanceReportModal from '../DealerMaintenanceReportModal';
 import SharedProblems from "../leads/SharedProblems";
@@ -53,9 +51,6 @@ import styles from "./SharedAssetCards.module.css";
 const cardDate = new Intl.DateTimeFormat('en-ZA', {
   day:'numeric', month:'short', year:'numeric', timeZone:'Africa/Johannesburg',
 });
-
-// A combined register can remount the same card while a review is open.
-const openedJumps = new WeakSet<SummaryJump>();
 
 export type AudienceCardDetails = {
   filters?:{year:string;search:string};
@@ -154,11 +149,8 @@ export default function SharedAssetCards({
     window.addEventListener('pagehide',closeVisit);
     return ()=>{window.removeEventListener('pagehide',closeVisit);closeVisit();};
   },[creditToken]);
-  const review = useRef<SummaryJump | null>(null);
-  async function openManage(index:number,editor?:FactEditor,jump?:SummaryJump){
+  async function openManage(index:number,editor?:FactEditor){
     function show(){
-      if(jump?.signal?.aborted){closeVisit();return;}
-      review.current=jump ?? null;
       setDirectEditor(editor);setManaged(index);
     }
     if(!creditToken){show();return;}
@@ -194,16 +186,6 @@ export default function SharedAssetCards({
     setOpened(null);
   }
   const openedCardRef = useOutsideCardDismiss(opened !== null, closeCard);
-  const [serviceJump,setServiceJump]=useState<SummaryJump>();
-  useEffect(()=>{
-    if (!serviceJump || serviceJump.signal?.aborted || opened===null) return;
-    const row=openedCardRef.current?.querySelector<HTMLElement>('[data-dealer-service-alert]');
-    if (row) {
-      row.scrollIntoView({block:'nearest'});
-      pulseRegisterField(row);
-    }
-    setServiceJump(undefined);
-  },[serviceJump,opened,openedCardRef]);
   const [directEditor,setDirectEditor] = useState<FactEditor>();
   const [managed, setManaged] = useState<number | null>(null);
   const [photoIndexes, setPhotoIndexes] = useState<Record<number, number>>({});
@@ -214,7 +196,6 @@ export default function SharedAssetCards({
   const selectionKey=(share?.assets.map(asset=>asset.assetId||asset.title).join('|')||'')+(JSON.stringify(permissionSelection) || '');
   useEffect(()=>{
     closeVisit();
-    review.current=null;
     ++openAttempt.current;
     setOpened(null);
     setManaged(null);
@@ -232,41 +213,6 @@ export default function SharedAssetCards({
     void openAsset(index, initialAssetId, undefined, controller.signal);
     return () => controller.abort();
   }, [expandOnOpen, selectionKey, initialAssetId, shareToken]);
-  function handleSummaryJump(jump:SummaryJump) {
-    if (!shareToken || !roleAccess || !share || jump.signal?.aborted || openedJumps.has(jump)) return;
-    if ((member && member!==jump.assetId) || (initialAssetId && initialAssetId!==jump.assetId)) return;
-    const index=share.assets.findIndex(item=>item.assetId===jump.assetId);
-    const card=audienceCards?.[index];
-    if (index<0 || (!card && roleAccess.audience!=='Dealer')) return;
-    void openAsset(index,jump.assetId,()=>{
-      if (openedJumps.has(jump)) return;
-      openedJumps.add(jump);
-      setSelectedView('finance');
-      if (!card) {
-        // The expanded card already shows maintenance and open problems for
-        // readers. Resolve any shortcut against the current asset and grant.
-        // A due service is an existing alert, not a request to create another schedule.
-        if (jump.field==='Maintenance due' && visible('maintenance')) setServiceJump(jump);
-        if (!enquiry || roleAccess.readOnly || !['active','owner'].includes(enquiry.access)) return;
-        const permissions=enquiry.permissions;
-        const rules=share.assets[index].fieldRules;
-        const key=jump.field;
-        let action:string|undefined;
-        if (key==='Serial / VIN' && rules?.serial!==false && canUpdate(permissionSelection,'identity') && (ownerAccess || permissions.serialNumber)) action='serial';
-        if (key==='Condition' && rules?.condition!==false && canUpdate(permissionSelection,'usage') && (ownerAccess || permissions.condition || permissions.updateDetails)) action='condition';
-        if (key==='Year' && rules?.year!==false && !permissionSelection && (ownerAccess || permissions.yearModel || permissions.updateDetails)) action='year';
-        if (key==='Unresolved problems' && canUpdate(permissionSelection,'maintenance') && (ownerAccess || permissions.loggedProblems)) action='loggedProblems';
-        if (action) void openManage(index,{action},jump);
-        return;
-      }
-      const editor=jump.field && sharedReviewEditor(roleAccess.audience,jump.field,card,permissionSelection,roleAccess.readOnly);
-      if (editor) void openManage(index,editor,jump);
-    },jump.signal);
-  }
-  const memberJump=useContext(SummaryJumpContext);
-  useEffect(()=>{
-    if (member && memberJump?.assetId===member) handleSummaryJump(memberJump);
-  },[member,memberJump]);
   const viewedId = initialAssetId ?? (opened === null ? undefined : share?.assets[opened]?.assetId);
   useEffect(()=>{
     if (trackViews && viewedId && shareToken) {
@@ -517,9 +463,6 @@ export default function SharedAssetCards({
   }) ?? [];
   function closeManage() {
     closeVisit();setManaged(null);setDirectEditor(undefined);setManageSuspended(false);
-    const jump=review.current;
-    review.current=null;
-    if (jump) {jump.onReturn();return;}
     trigger.current?.focus({preventScroll:true});
   }
   const uploadInManage = !roleAccess?.readOnly && (['Licence renewal partner','Financier','Accountant','Insurer'].includes(roleAccess?.audience ?? ''));
@@ -560,7 +503,7 @@ export default function SharedAssetCards({
           </header>}
           <div className={`${assetStyles.registerPanel} ${sharedStyles.openedPanel}`}>
             {example ? <div className={leadStyles.leadStack}>{rows.map(row => row.card)}</div>
-              : <SharedRegisterWorkspace onRegisterViewChange={setDirectView} key={shareToken || selectionKey} onJump={handleSummaryJump} businessName={senderName || share.senderName || ''} assets={rows} messages={workspaceMessages} readOwner={readOwner} presented={shareToken} guestReturnTo={guestReturnTo}
+              : <SharedRegisterWorkspace onRegisterViewChange={setDirectView} key={shareToken || selectionKey} businessName={senderName || share.senderName || ''} assets={rows} messages={workspaceMessages} readOwner={readOwner} presented={shareToken} guestReturnTo={guestReturnTo}
                   report={roleAccess && shareToken ? {token:shareToken, audience:roleAccess.audience, canDownload:roleAccess.canDownload && roleAccess.audience!=='Financier'} : undefined}
                   />}
           </div>

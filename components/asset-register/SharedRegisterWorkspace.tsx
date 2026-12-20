@@ -6,13 +6,8 @@ import { createContext, useEffect, useRef, useState, type ReactElement, type Rea
 import SharedRegisterGroupCard from './SharedRegisterGroupCard';
 import type {SharedRegisterGroup} from '../../lib/shared-register-groups';
 import AssetFilterDialog, { ActiveAssetFilters, replaceFilterGroup, type FilterGroup } from '../AssetFilterDialog';
-import PartnerSummary from '../PartnerSummary';
-import statusStyles from '../StatusSummary.module.css';
-import RegisterAudienceReport, {AudiencePicker,type SummaryState} from '../RegisterAudienceReport';
-import {SummaryJumpContext,type SummaryJump} from './SummaryJump';
-import {isSharedSummaryAudience,summaryOptions,type SharedReportSource} from '../../lib/shared-summary-scope';
+import type {SharedReportSource} from '../../lib/shared-summary-scope';
 import { createPortal } from '../WebsitePortal';
-import SummaryDialog from '../SummaryDialog';
 import RegisterHeaderButton from './RegisterHeaderButton';
 import SharedRegisterMessages from './SharedRegisterMessages';
 import type { Audience } from '../../lib/register-paperwork';
@@ -58,14 +53,13 @@ function Icon({kind}: {kind: 'messages' | 'assets' | 'next' | 'search'}) {
   </svg>;
 }
 
-export default function SharedRegisterWorkspace({businessName, assets, messages = [], report, reports=[], onRegisterViewChange, onJump, licensing=false, financing=false, readOwner, presented, guestReturnTo, openedLinks, live=false}: {
+export default function SharedRegisterWorkspace({businessName, assets, messages = [], report, reports=[], onRegisterViewChange, licensing=false, financing=false, readOwner, presented, guestReturnTo, openedLinks, live=false}: {
   businessName: string;
   assets: WorkspaceAsset[];
   messages?: SharedRegisterMessage[];
   report?: {audience: Audience; token: string; canDownload: boolean};
   reports?:SharedReportSource[];
   onRegisterViewChange?: (view: FinanceView) => void;
-  onJump?:(request:SummaryJump)=>void;
   licensing?: boolean;
   financing?:boolean;
   readOwner?: string;
@@ -106,43 +100,7 @@ export default function SharedRegisterWorkspace({businessName, assets, messages 
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<string[]>([]);
   const [sort, setSort] = useState('shared');
-  const [dialog, setDialog] = useState<'summary' | 'filters' | null>(null);
-  const [summaryPage,setSummaryPage]=useState<'report'|'picker'|'assets'>('report');
-  function backToPicker() {
-    summaryState.current=undefined;
-    setSummaryPage('picker');
-  }
-  const [summaryToken,setSummaryToken]=useState('');
-  const summaryState=useRef<SummaryState | undefined>(undefined);
-  const [jump,setJump]=useState<SummaryJump | null>(null);
-  const sent=useRef<SummaryJump | null>(null);
-  const pending=useRef<AbortController | null>(null);
-  function close() {
-    setDialog(null);setSummaryPage('report');setSummaryToken('');summaryState.current=undefined;
-  }
-  useEffect(()=>{
-    if (jump && onJump && sent.current!==jump) {
-      sent.current=jump;
-      onJump(jump);
-    }
-  },[jump,onJump]);
-  useEffect(()=>()=>pending.current?.abort(),[]);
-  function jumpToAsset({assetId,field}:{assetId:string;field?:string}) {
-    if (!visible.some(a=>a.id===assetId)) return;
-    pending.current?.abort();
-    const controller=new AbortController();
-    pending.current=controller;
-    const onReturn=()=>{
-      if (controller.signal.aborted) return;
-      controller.abort();
-      setJump(null);
-      setGrouped(grouped);
-      setDialog('summary');
-    };
-    targetId.current=assetId;
-    setDialog(null);setView('assets');setGrouped(false);
-    setJump({assetId,field,onReturn,signal:controller.signal});
-  }
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const groups: FilterGroup<string>[] = [];
   for (const [field, label] of [['year','Year'], ['condition','Condition']] as const) {
     const values = [...new Set(assets.map(asset => asset[field]).filter((v): v is string => Boolean(v)))].sort();
@@ -161,15 +119,6 @@ export default function SharedRegisterWorkspace({businessName, assets, messages 
       value === 'year='+asset.year || value === 'condition='+asset.condition);
   });
   if (sort !== 'shared') visible.sort((a,b) => (sort === 'az' ? 1 : -1) * a.title.localeCompare(b.title));
-  const simpleRows=dialog==='summary' && (summaryPage==='assets' || (!report && !reports.length)) ? visible.map(a=>({Asset:a.title,id:a.id})) : [];
-  const choices=summaryOptions(report && isSharedSummaryAudience(report.audience) ? [{...report,audience:report.audience,
-    ids:assets.map(a=>a.id),label:businessName}] : reports,new Set(visible.map(a=>a.id)));
-  const chosen=choices.find(option=>option.key===summaryToken) ?? choices.find(option=>option.ids.length) ?? choices[0];
-  const scopePicker=choices.length>1 && <label className={ui.sourcePicker}>Shared links
-    <select value={chosen.key} onChange={e=>{summaryState.current=undefined;setSummaryToken(e.target.value);}}>
-      {choices.map(choice=><option key={choice.key} value={choice.key}>{choice.label}</option>)}
-    </select>
-  </label>;
   const buckets = new Map<string, WorkspaceAsset[]>();
   const groupAssets = new Map<string, WorkspaceAsset[]>();
   for (const asset of assets) {
@@ -244,9 +193,9 @@ export default function SharedRegisterWorkspace({businessName, assets, messages 
           </select>
         </label>}
         <div className={owner.assetFilterWrap}>
-        <RegisterHeaderButton action="filters" onClick={() => setDialog('filters')}
+        <RegisterHeaderButton action="filters" onClick={() => setFiltersOpen(true)}
           filterCount={selected.length + (sort === 'shared' ? 0 : 1)}
-          aria-haspopup="dialog" aria-expanded={dialog === 'filters'} />
+          aria-haspopup="dialog" aria-expanded={filtersOpen} />
       </div>
     </div>
     </header>
@@ -268,9 +217,7 @@ export default function SharedRegisterWorkspace({businessName, assets, messages 
           <button type="button" key={label} aria-pressed={grouped===(label === 'Grouped')} onClick={() => setGrouped(label === 'Grouped')}>{label}</button>)}</div>
       </div>
       <ActiveAssetFilters selected={selected} sort={sort} options={options} sortOptions={sortOptions} onRemove={v => setSelected(current => current.filter(x => x!==v))} onResetSort={() => setSort('shared')} onClear={clearFilters}/>
-      {jump && <button type="button" className={owner.secondaryButton+' '+ui.returnSummary} onClick={jump.onReturn}>Back to summary</button>}
       <SharedRegisterViewContext.Provider value={registerView}>
-      <SummaryJumpContext.Provider value={onJump ? null : jump}>
       <div className={owner.assetList}>{Array.from(buckets, ([key, members]) => {
         if (!grouped || !members[0].group) return <div key={key} tabIndex={-1} ref={node=>{
           if (node && members[0].id === targetId.current) {
@@ -290,33 +237,11 @@ export default function SharedRegisterWorkspace({businessName, assets, messages 
       })}
         {!visible.length && <p className={owner.emptyState}>No shared assets match your search or filters.</p>}
       </div>
-      </SummaryJumpContext.Provider>
       </SharedRegisterViewContext.Provider>
     </>}
-    {dialog && createPortal(dialog === 'filters'
-      ? <AssetFilterDialog groups={groups} options={options} selected={selected} sort={sort} sortOptions={sortOptions} resultCount={visible.length}
+    {filtersOpen && createPortal(
+      <AssetFilterDialog groups={groups} options={options} selected={selected} sort={sort} sortOptions={sortOptions} resultCount={visible.length}
           onGroupChange={(choices,value) => setSelected(current => replaceFilterGroup(current,choices,value))}
-          onSortChange={value => {setSort(value);setView('assets');}} onClear={clearFilters} onClose={close}/>
-      : summaryPage==='picker' ? <AudiencePicker mode="summary" onClose={close}
-          shared={new Set(choices.map(choice=>choice.audience))} onInformation={close}
-          onSelect={audience=>{
-            if(audience==='Owner')return setSummaryPage('assets');
-            const target=chosen?.audience===audience ? chosen : choices.find(choice=>choice.audience===audience);
-            if(target){setSummaryToken(target.key);setSummaryPage('report');}
-          }}/>
-      : summaryPage==='report' && chosen ? <RegisterAudienceReport onBack={backToPicker} key={chosen.key} audience={chosen.audience} ids={chosen.ids}
-          totalAssets={chosen.totalAssets} token={chosen.token} sources={chosen.sources} canDownload={chosen.canDownload}
-          scopePicker={scopePicker} onJump={jumpToAsset} initialState={summaryState.current}
-          onStateChange={state=>{summaryState.current=state;}} mode="summary" onClose={close}/>
-      : summaryPage==='report' && report ? <RegisterAudienceReport onBack={backToPicker} totalAssets={assets.length} ids={visible.map(a => a.id)} {...report}
-          onJump={jumpToAsset} initialState={summaryState.current} onStateChange={state=>{summaryState.current=state;}}
-          mode={dialog} onClose={close}/>
-      : <SummaryDialog initialView={summaryState.current} className={statusStyles.frame} title="Assets" assetTitle={title+' · '+plural(visible.length,'asset')}
-          closeLabel="Back to summary categories" onClose={backToPicker}>
-          {!visible.length ? <p role="status">No shared assets match this selection.</p> :
-            <PartnerSummary groups={[{label:'All assets',rows:simpleRows}]} totals={[]}
-              targets={new Map(simpleRows.map(row=>[row,{assetId:row.id}]))} initialView={summaryState.current}
-              onJump={(item,view)=>{summaryState.current={...view,date:''};jumpToAsset(item);}}/>}
-        </SummaryDialog>, document.body)}
+          onSortChange={value => {setSort(value);setView('assets');}} onClear={clearFilters} onClose={()=>setFiltersOpen(false)}/>, document.body)}
   </div>;
 }

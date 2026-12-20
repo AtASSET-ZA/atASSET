@@ -232,7 +232,6 @@ function RegisterIcon({ name }: { name: string }) {
   const paths: Record<string, ReactNode> = {
     groups: <><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></>,
     share: <><circle cx="18" cy="5" r="2"/><circle cx="6" cy="12" r="2"/><circle cx="18" cy="19" r="2"/><path d="m8 11 8-5M8 13l8 5"/></>,
-    summary: <><path d="M4 5h16M4 12h16M4 19h16M8 3v18"/></>,
     filter: <><path d="M4 6h16M7 12h10M10 18h4"/><circle cx="8" cy="6" r="1"/><circle cx="15" cy="12" r="1"/></>,
     download: <path d="M12 3v12m-4-4 4 4 4-4M5 17v4h14v-4"/>,
     transfer: <path d="M5 7h14l-4-4M19 17H5l4 4M19 7l-4 4M5 17l4-4"/>,
@@ -282,7 +281,7 @@ function RegisterPreview() {
             <span className={styles.registerTransfer} aria-hidden="true"><RegisterIcon name="transfer"/></span>
           </header>
           <div className={styles.registerPreviewToolbar} aria-hidden="true">
-            <span data-tone="share"><RegisterIcon name="share"/>Share</span><span data-tone="details"><RegisterIcon name="summary"/>Summary</span><span data-tone="manage"><RegisterIcon name="filter"/>Filters</span><span data-tone="primary"><RegisterIcon name="download"/>Download</span>
+            <span data-tone="share"><RegisterIcon name="share"/>Share</span><span data-tone="manage"><RegisterIcon name="filter"/>Filters</span><span data-tone="primary"><RegisterIcon name="download"/>Download</span>
           </div>
           <div className={styles.registerPreviewStats}>
             <span className={styles.registerPrevious} aria-hidden="true">‹</span>

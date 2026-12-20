@@ -181,7 +181,7 @@ test('accounting review shortcuts open a single permitted topic and leave other 
   for(const [label,accountingTopic] of Object.entries({'Carrying amount':'Value in your accounts','Book figure date':'Value in your accounts',
     'Acquisition date':'Acquisition details','Still in use?':'Asset status'})){
     const paperworkKey={'Carrying amount':'carrying','Book figure date':'bookDate','Acquisition date':'acquisitionDate','Still in use?':'inUse'}[label];
-    assert.deepEqual(resolve(label),{action:'accountingPaperwork',accountingTopic,paperworkKey,fromSummary:true});
+    assert.deepEqual(resolve(label),{action:'accountingPaperwork',accountingTopic,paperworkKey});
   }
   assert.equal(resolve('Disposal date'),undefined);
   for (const details of [{'Disposal status':'Disposed'},{'Disposal date':'2026-03-14'}]) {

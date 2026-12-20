@@ -3,7 +3,7 @@ import ExportFormatCards from '../../components/ExportFormatCards';
 import { guardViewClick } from '../../components/asset-register/guardViewClick';
 import { pulseRegisterField } from '../../components/asset-register/RegisterFieldPulse';
 import { OwnerDetailRow } from '../../components/asset-register/OwnerDetailRow';
-import { ownerSummaryDestination, ownerViewDestination, type OwnerViewDestination } from '../../lib/owner-view-destinations';
+import { ownerViewDestination, type OwnerViewDestination } from '../../lib/owner-view-destinations';
 import { ownerInlineLengths, type OwnerInlineField } from '../../lib/owner-inline-fields';
 import { OwnerCardDetails, OwnerViewSelector, ViewLoadError, useOwnerViewRows } from '../../components/asset-register/OwnerViews';
 import { ownerViews, type OwnerView } from '../../lib/owner-view-types';
@@ -74,8 +74,7 @@ import ModalSelect, {type ModalSelectOption} from '../../components/AssetModalSe
 import ShareRecipientDialog from '../../components/asset-register/ShareRecipientDialog';
 import { DocumentIcon, MoneyBagIcon, renderQuoteOptionIcon, type AssetLeadType } from '../../components/asset-register/ShareRecipientIcons';
 import AccountantYearEnd from '../../components/asset-register/AccountantYearEnd';
-import RegisterAudienceReport, {AudiencePicker, type SummaryState} from '../../components/RegisterAudienceReport';
-import OwnerSummaryRecord, {type OwnerSummaryItem, type SummaryRecord} from '../../components/asset-register/OwnerSummaryRecord';
+import { AudiencePicker } from '../../components/RegisterAudienceReport';
 import type { Audience, FinanceAudience, PaperworkSection } from '../../lib/register-paperwork';
 import AssetFlowProgress from '../../components/asset-register/AssetFlowProgress';
 import { paperworkDocumentTypes, paperworkDocumentMatches } from '../../lib/paperwork-document-types';
@@ -89,10 +88,6 @@ import {completionPercentage} from '../../lib/paperwork-progress';
 import {PaperworkHeaderContext} from '../../components/asset-register/paperworkCardLayout';
 import AssetPaperworkFields, {PAPERWORK_LABELS, type AssetStatusDraft} from '../../components/AssetPaperworkFields';
 import AssetActionIcon, { DownloadIcon } from '../../components/asset-register/AssetActionIcon';
-import type {ReportRow} from '../../lib/register-audience-report';
-import SummaryDialog from '../../components/SummaryDialog';
-import PartnerSummary, {type SummaryView,type SummaryDestination} from '../../components/PartnerSummary';
-import statusStyles from '../../components/StatusSummary.module.css';
 import LeadActionDialog from '../../components/leads/LeadActionDialog';
 const SharedAssetWorkDialog = dynamic(() => import('../../components/leads/SharedAssetWorkDialog'));
 import AssetDetailsFields from '../../components/AssetDetailsFields';
@@ -110,9 +105,7 @@ import AssetDocumentsRow,{AddDocumentButton} from '../../components/asset-regist
 import AssetAccessSettingsDialog from '../../components/asset-register/AssetAccessSettingsDialog';
 import LicenceShareReview from '../../components/asset-register/LicenceShareReview';
 import { loadOwnerLicenceFacts } from '../../lib/licence-report';
-import {coverageRows} from '../../lib/owner-status-coverage';
-import {typeMoney, typeTable} from '../../lib/asset-type-values';
-import { informationRows, registerOverview, insuredAmountNote, hasRegisterCoordinates, hasRegisterValuation, type OverviewMetric } from '../../lib/register-overview';
+import { registerOverview, insuredAmountNote, hasRegisterCoordinates, hasRegisterValuation, type OverviewMetric } from '../../lib/register-overview';
 import overviewStyles from './register-overview.module.css';
 import { reportedLicenceStatus, assetLicenceStatus, licenceApplies, licenceCanRenew, licenceHasDetails, licenceLabels, licenceShareMissingDetails, licenceShowsRegistration, type LicenceStatus } from '../../lib/licence-share-readiness';
 import ShareModalCloseButton from '../../components/asset-register/ShareModalCloseButton';
@@ -519,7 +512,7 @@ type OwnerAssetCommandPanel = 'maintenance' | null;
 type AssetModalReturnOrigin = {
   asset: RegisterAsset;
   assetId: string;
-  origin: 'card' | 'manage' | 'summary';
+  origin: 'card' | 'manage';
   action: string;
   trigger: HTMLElement | null;
   scrollY: number;
@@ -5289,29 +5282,6 @@ function buildAssetRegisterExportUrl(
   return `/api/asset-register/export?${params.toString()}`;
 }
 
-function buildAssetRegisterSummaryExportUrl(
-  registerId: string | null | undefined,
-  format: ExportFormat | 'html',
-  availableRegisterIds: string[] = [],
-): string {
-  const params = new URLSearchParams({
-    format,
-    reportKind: 'summary',
-  });
-  const cleanedRegisterId = String(registerId ?? '').trim();
-
-  if (cleanedRegisterId === COMBINED_REGISTER_ID) {
-    const registerIds = availableRegisterIds.filter((id) => id && id !== COMBINED_REGISTER_ID);
-    params.set('scope', registerIds.length >= 2 ? 'combined' : 'all');
-    if (registerIds.length >= 2) params.set('registerIds', registerIds.join(','));
-    params.set('entityName', 'Combined Asset Registers');
-  } else if (cleanedRegisterId) {
-    params.set('registerId', cleanedRegisterId);
-  }
-
-  return `/api/asset-register/export?${params.toString()}`;
-}
-
 function mergeProfileWithRegister(profile: AccountProfile | null, register: AssetRegisterSummary | null): AccountProfile | null {
   if (!profile || !register) {
     return profile;
@@ -5621,11 +5591,7 @@ export default function AssetRegisterClient({
     setStatusView(section);
     setInitialDestination(destination);
   }
-  const [reportRequest,setReportRequest] = useState<{mode:'summary'|'download';audience?:Audience} | null>(null);
-  const summaryViewRef = useRef<SummaryState>();
-  const [summaryRecord,setSummaryRecord] = useState<SummaryRecord | null>(null);
-  const summaryRecordAsset = summaryRecord && !summaryRecord.date && !disposedMode &&
-    assets.find(asset => asset.id === summaryRecord.assetId && !asset.disposal);
+  const [audiencePickerOpen, setAudiencePickerOpen] = useState(false);
   const paperworkExitRef = useRef<(() => void) | null>(null);
   const [paperworkHeader,setPaperworkHeader] = useState<HTMLDivElement | null>(null);
   const [paperworkFooter, setPaperworkFooter] = useState<HTMLDivElement | null>(null);
@@ -5911,9 +5877,6 @@ export default function AssetRegisterClient({
   const registerSummaryMaxIndex = Math.max(0, REGISTER_SUMMARY_TOTAL_CARD_COUNT - registerSummaryCardsPerView);
   const isRegisterSummaryAtStart = registerSummaryStartIndex <= 0;
   const isRegisterSummaryAtEnd = registerSummaryStartIndex >= registerSummaryMaxIndex;
-  const [isSummaryModalOpen, setIsSummaryModalOpen] = useState(false);
-  const [informationOnly,setInformationOnly]=useState(false);
-  const ownerList=useRef<SummaryView>();
   const downloadTriggerRef = useRef<HTMLButtonElement | null>(null);
   const [isRegisterShareModalOpen, setIsRegisterShareModalOpen] = useState(false);
   const [directoryBusiness, setDirectoryBusiness] = useState<PartnerDirectoryEntry | null>(null);
@@ -5961,10 +5924,7 @@ export default function AssetRegisterClient({
   const assetModalReturnRef = useRef<AssetModalReturnOrigin | null>(null);
   // Keep the summary request while its editor is active. Remounting it on
   // close fetches the new figures and restores its tab, filter and position.
-  const editingFromSummary = assetModalReturnRef.current?.origin === 'summary';
-  const summaryAssetOpen = Boolean(summaryRecord || (editingFromSummary &&
-    (isAssetModalOpen || isAssetSettingsModalOpen || valueReviewAsset)));
-  const isRegisterShortcut = editingFromSummary ||
+  const isRegisterShortcut =
     (assetModalReturnRef.current?.origin === 'card' && !!assetModalReturnRef.current.trigger);
   const readingInputRef = useRef<HTMLInputElement>(null);
   const documentUploadReturnAssetIdRef = useRef<string | null>(null);
@@ -7842,8 +7802,7 @@ export default function AssetRegisterClient({
     Boolean(saleabilityAsset) ||
     Boolean(pricingPreview) ||
     isQrModalOpen ||
-    isSummaryModalOpen ||
-    Boolean(reportRequest) ||
+    audiencePickerOpen ||
     isRegisterShareModalOpen ||
     isExportModalOpen ||
     Boolean(projectionAsset) ||
@@ -8099,11 +8058,6 @@ export default function AssetRegisterClient({
         return;
       }
 
-      if (isSummaryModalOpen && !summaryAssetOpen) {
-        closeSummaryModal();
-        return;
-      }
-
       if (isExportModalOpen) {
         closeExportModal();
         return;
@@ -8124,7 +8078,7 @@ export default function AssetRegisterClient({
     return () => {
       document.removeEventListener('keydown', handleEscape);
     };
-  }, [partsOpen, assetShareDestination, financeChoice, selectedQuoteOption, isExporting, isSendingQuoteLead, assetUpdateMenuEnabled, showAssetUpdateMenu, manualAssetStep, assetAutosaveState, activeAsset, anyModalOpen, assetRegisterMoveAsset, isCreatingUmbrellaFromMove, isCreatingRegisterFromMove, deleteCandidateAsset, disposalCandidateAsset, acquisitionDetailsAsset, isSavingAcquisitionDetails, isAcquisitionChoiceOpen, isAddAssetDestinationModalOpen, isAddChoiceModalOpen, isAssetGroupModalOpen, isAssetFilterOpen, isChangeRegisterModalOpen, isAssetModalOpen, isSavingAssetStatus, isAssetReportModalOpen, isExportModalOpen, isPricingModalOpen, saleabilityAsset, pricingPreview, isQrModalOpen, isRegisterShareModalOpen, isSummaryModalOpen, summaryAssetOpen, marketplaceAsset, ownerAssetCommandPanel, disposalUploadFiles, documentUploadAsset, editorDocumentFlow, documentRetry, assetDocumentListId, projectionAsset, isQuoteModalOpen, isQuoteTrackingSettingsOpen, quoteLeadStep, isAssetSettingsModalOpen, pendingUsageOverride, isManualConversionConfirmOpen, isSavingAssetSettings, replacementPriceRevaluePrompt, photoViewer]);
+  }, [partsOpen, assetShareDestination, financeChoice, selectedQuoteOption, isExporting, isSendingQuoteLead, assetUpdateMenuEnabled, showAssetUpdateMenu, manualAssetStep, assetAutosaveState, activeAsset, anyModalOpen, assetRegisterMoveAsset, isCreatingUmbrellaFromMove, isCreatingRegisterFromMove, deleteCandidateAsset, disposalCandidateAsset, acquisitionDetailsAsset, isSavingAcquisitionDetails, isAcquisitionChoiceOpen, isAddAssetDestinationModalOpen, isAddChoiceModalOpen, isAssetGroupModalOpen, isAssetFilterOpen, isChangeRegisterModalOpen, isAssetModalOpen, isSavingAssetStatus, isAssetReportModalOpen, isExportModalOpen, isPricingModalOpen, saleabilityAsset, pricingPreview, isQrModalOpen, isRegisterShareModalOpen, marketplaceAsset, ownerAssetCommandPanel, disposalUploadFiles, documentUploadAsset, editorDocumentFlow, documentRetry, assetDocumentListId, projectionAsset, isQuoteModalOpen, isQuoteTrackingSettingsOpen, quoteLeadStep, isAssetSettingsModalOpen, pendingUsageOverride, isManualConversionConfirmOpen, isSavingAssetSettings, replacementPriceRevaluePrompt, photoViewer]);
 
   useEffect(() => {
     if (!isAssetSettingsModalOpen || assetSettingsView !== 'locationMap' || !assetSettingsMapElementRef.current) {
@@ -8682,68 +8636,6 @@ export default function AssetRegisterClient({
   const heroMetricValue = (metric: OverviewMetric<RegisterAsset>, inclVat = false) => valuesRestricted ? hiddenValue
     : metric.amount == null ? '—' : money(inclVat ? summaryValueInclVat(metric.amount) : metric.amount);
 
-  const coverageKey=isSummaryModalOpen && informationOnly && !summaryAssetOpen ?
-    JSON.stringify({audience:'Owner',statusCoverage:true,ids:registerBasicSummary.all.assets.map(asset=>asset.id),
-      date:new Date().toLocaleDateString('en-CA',{timeZone:'Africa/Johannesburg'})}) : '';
-  const [coverage,setCoverage]=useState<{key:string;classified?:Set<string>}>();
-  useEffect(()=>{
-    setCoverage(undefined);
-    if(!coverageKey)return;
-    const controller=new AbortController();
-    fetch('/api/asset-register/audience-report',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:coverageKey,signal:controller.signal}).then(async response=>{
-        if(!response.ok)throw Error();
-        const data=await response.json();
-        if(!controller.signal.aborted)setCoverage({key:coverageKey,classified:new Set(data.classified)});
-      }).catch(()=>{if(!controller.signal.aborted)setCoverage({key:coverageKey});});
-    return ()=>controller.abort();
-  },[coverageKey]);
-  const [summaryVat,setSummaryVat]=useState(false);
-  const ownerOverview = useMemo(()=>{
-    if(!isSummaryModalOpen)return null;
-    const {all,sections,typeValues}=registerBasicSummary;
-    const targets=new Map<ReportRow,SummaryDestination>();
-    const group=(label:string,items:RegisterAsset[],field='Details',section=informationOnly?'Location & files':'Asset types')=>({
-      label,section,rows:items.map(asset=>{
-        const row={Asset:asset.title};
-        targets.set(row,{assetId:asset.id,field});
-        return row;
-      }),
-    });
-    const groups=[group('All assets',all.assets)];
-    let breakdown;
-    if(informationOnly) {
-      const details=informationRows(all.assets,sections.supporting.rows,asset=>buildAssetUsageValue(asset)!=='—');
-      const status=coverageRows(all.assets,coverage?.key===coverageKey?coverage.classified:undefined);
-      const labels:Record<string,string>={'With usage':'With usage readings','Without usage':'Without usage readings',
-        'atASSET valuations':'Valued by atASSET','Manual values':'Manually valued'};
-      // Each source supplies a present/absent pair for the same asset population.
-      [...details,...status].forEach((metric,index)=>groups.push(group(labels[metric.label] ?? metric.label,
-        metric.assets,metric.field,index%2===0?'Recorded':'Other statuses')));
-    } else {
-      for(const metric of sections.types.rows)if(metric.assets.length)groups.push(group(metric.label,metric.assets));
-      if(!valuesRestricted) {
-        const members=buildAssetGroupMembershipMap(projectAssetGroupsToAssets(assetGroups,all.assets));
-        const counted=all.assets.filter(asset=>assetCountsTowardRegisterTotal(asset,members));
-        const eligible=counted.filter(asset=>assetFieldRules(asset.kind,asset.specsJson).market);
-        const assessed=eligible.flatMap(asset=>{
-          const price=reportSellingAssessment(asset,savedSaleability[asset.id]);
-          return price && !price.needsReview?[{asset,amount:price.priceExVat}]:[];
-        });
-        const ready=!saleabilityLoading && !saleabilityLoadError;
-        if(ready)groups.push(group('Assessed assets',assessed.map(entry=>entry.asset)));
-        breakdown={
-          ...typeTable(typeValues,summaryVat),
-          sale:saleabilityLoading?'Loading…':saleabilityLoadError?'Unavailable':
-            typeMoney(assessed.length?assessed.reduce((sum,entry)=>sum+entry.amount,0):null,summaryVat),
-          assessed:ready?assessed.length+' of '+eligible.length+' assessed':'',
-        };
-      }
-    }
-    return {groups,totals:[],targets,breakdown};
-  },[summaryVat,isSummaryModalOpen,registerBasicSummary,informationOnly,valuesRestricted,assetGroups,savedSaleability,
-    saleabilityLoading,saleabilityLoadError,coverage,coverageKey]);
-
   const groupedFilteredAssets = useMemo(
     () => individualView ? filteredRegisterRows : orderAssetsByGroups(filteredRegisterRows, displayAssetGroups),
     [displayAssetGroups, filteredRegisterRows, individualView],
@@ -9129,7 +9021,7 @@ export default function AssetRegisterClient({
     setBulkFinanceAssetIds([]);
     resetEditor();
 
-    if (licenceReviewAssetIds || returnOrigin?.origin === 'summary') return true;
+    if (licenceReviewAssetIds) return true;
     if (!returnOrigin) return false;
 
     if (returnOrigin.origin === 'manage') {
@@ -10039,43 +9931,6 @@ export default function AssetRegisterClient({
     setAssetStatusEditView(section, destination);
   }
 
-
-  function openOwnerSummaryAsset({assetId,field,row}:OwnerSummaryItem, audience:Audience) {
-    if (!canUseOwnerOnlyAssetActions) return;
-    const asset = assets.find(item => item.id === assetId);
-    const date = reportRequest && summaryViewRef.current?.date;
-    const dated = date && date !== new Date().toLocaleDateString('en-CA',{timeZone:'Africa/Johannesburg'});
-    // These dates belong to a quote or a legacy record, not the current
-    // agreement end date. Don't offer to change the wrong field.
-    const recordedOnly = field === 'Settlement quote expiry' || field === 'Recorded settlement / expiry date';
-    const readOnly = !asset || disposedMode || Boolean(asset.disposal) || dated;
-    if (readOnly || recordedOnly || field === 'Maintenance due' || field === 'Unresolved problems' ||
-        (audience === 'Licence renewal partner' && !assetKindSupportsLicensing(asset.kind))) {
-      setSummaryRecord({assetId,field,row,date:readOnly ? date || undefined : undefined});
-      return;
-    }
-
-    const destination = ownerSummaryDestination(audience,field);
-    const section = destination?.section ?? (audience === 'Insurer' ? 'insurance'
-      : audience === 'Financier' ? 'finance' : audience === 'Accountant' ? 'accounting'
-      : audience === 'Licence renewal partner' ? 'license' : undefined);
-    const detail = field === 'Serial / VIN' ? 'serial' : field === 'Condition' ? 'condition' : field === 'Year' ? 'year' : null;
-    const files = field === 'Photos' || field === 'Documents';
-    const value = field === 'Value' || field === 'Replacement';
-    rememberAssetModalReturn(asset, 'summary', field === 'Mapped' ? 'status-mapped'
-      : value ? 'detail-replacement' : 'summary-record', null);
-    if (field === 'Mapped') return openAssetSettingsModalForAsset(asset,'location');
-    if (value) return openConfirmedValue(asset,field === 'Value' ? 'override' : 'replacement');
-
-    openUpdater(asset,detail && canQuickEditAssetDetail(asset,detail) ? detail : null);
-    setShowAssetUpdateMenu(false);
-    if (section && !detail) {
-      setManualAssetStep(3);
-      setAssetStatusEditView(section,destination);
-    } else if (files) {
-      setManualAssetStep(4);
-    }
-  }
 
   function openMappedStatusEditor(asset: RegisterAsset, trigger: HTMLElement | null = null) {
     if (!canUseOwnerOnlyAssetActions) return;
@@ -13236,7 +13091,6 @@ export default function AssetRegisterClient({
       setMarketplaceAsset((current) => (current?.id === assetId ? acknowledgeAssetNotice(current, 'issue', issueNoteStatusId) : current));
       setProjectionAsset((current) => (current?.id === assetId ? acknowledgeAssetNotice(current, 'issue', issueNoteStatusId) : current));
       setResolveIssue(null);
-      setSummaryRecord(current=>current?.assetId===assetId ? null : current);
       setNotice({ tone: 'success', message: 'Problem marked as resolved.' });
     } finally {
       setBusyIssueNoteStatusId((current) => (current === issueNoteStatusId ? null : current));
@@ -14231,60 +14085,9 @@ export default function AssetRegisterClient({
     setQuoteTrackingPermissions({ ...DEFAULT_DEALER_MAINTENANCE_PERMISSIONS });
   }
 
-  function openSummaryModal(info=false) {
-    if (desktopAccess) return;
-    ownerList.current=undefined;
-    setSummaryVat(registerValueVatMode==='included');
-    setInformationOnly(info);
-    setIsSummaryModalOpen(true);
-  }
-
-  function closeSummaryModal() {
-    setIsSummaryModalOpen(false);
-    ownerList.current=undefined;
-    summaryViewRef.current=undefined;
-    setReportRequest({mode:'summary'});
-  }
-
-  function closeSummaryPicker() {
-    setReportRequest(null);
+  function closeAudiencePicker() {
+    setAudiencePickerOpen(false);
     window.requestAnimationFrame(() => downloadTriggerRef.current?.focus());
-  }
-
-  function handleDownloadRegisterSummary() {
-    if (isLoading || isExporting) {
-      return;
-    }
-
-    setExportFormat('pdf');
-    setIsExporting(true);
-
-    try {
-      if (!desktopAccess && !filteredAssets.length) throw Error('No assets match these filters.');
-      const ownerSummaryUrl = buildAssetRegisterSummaryExportUrl(
-        activeRegister?.id || (disposedMode ? COMBINED_REGISTER_ID : activeRegisterId),
-        'html',
-        assetRegisters.map((register) => register.id),
-      );
-      const summaryParams = new URLSearchParams(ownerSummaryUrl.split('?')[1]);
-      const url = desktopAccess
-        ? `/api/team-workspaces/${encodeURIComponent(desktopAccess.membership)}/export?${summaryParams}`
-        : ownerSummaryUrl + '&statusSheet='+(informationOnly?'information':'assets&vat='+(summaryVat?'included':'excluded')) + (disposedMode ? '&disposed=1' : '') + (filteredAssets.length !== assets.length ? '&assetIds='+filteredAssets.map(asset=>asset.id).join(',') : '');
-      const didOpen = openCanonicalReportUrl(url);
-
-      if (!didOpen) {
-        throw new Error('The register summary PDF window was blocked. Allow pop-ups for atASSET, then try again.');
-      }
-
-      setNotice({ tone: 'success', message: 'Register summary PDF opened.' });
-    } catch (error) {
-      setNotice({
-        tone: 'error',
-        message: error instanceof Error ? error.message : 'Failed to open the register summary PDF report.',
-      });
-    } finally {
-      window.setTimeout(() => setIsExporting(false), 700);
-    }
   }
 
   function selectAssetFilterGroup(options: FilterChoice<AssetFilterKey>[], value: AssetFilterKey | '') {
@@ -15522,9 +15325,9 @@ export default function AssetRegisterClient({
               <RegisterHeaderButton
                 action="download"
                 ref={downloadTriggerRef}
-                onClick={() => desktopAccess ? openExportModal() : setReportRequest({mode:'download'})}
+                onClick={() => desktopAccess ? openExportModal() : setAudiencePickerOpen(true)}
                 aria-haspopup="dialog"
-                aria-expanded={isExportModalOpen || reportRequest?.mode === 'download'}
+                aria-expanded={isExportModalOpen || audiencePickerOpen}
                 data-access-restricted={desktopAccess && !desktopAccess.data.permissions.exportAssets ? "true" : undefined}
                 disabled={!assets.length || isLoading || isExporting || Boolean(desktopAccess && !desktopAccess.data.permissions.exportAssets)}
               />
@@ -17396,47 +17199,10 @@ export default function AssetRegisterClient({
         </div>
       ) : null}
 
-      {ownerOverview && !summaryAssetOpen && !pricingPreview &&
-        <SummaryDialog initialView={ownerList.current} title={informationOnly?'Asset information':'Asset summary'} className={statusStyles.frame+' '+statusStyles.ownerFrame}
-          assetTitle="" onClose={closeSummaryModal}
-          closeLabel="Back to summary categories"
-          overviewNote={ownerOverview.breakdown ? <button type="button" role="switch" aria-label="Include VAT"
-              aria-checked={summaryVat} className={statusStyles.vatSwitch} onClick={()=>setSummaryVat(value=>!value)}>
-              <span aria-hidden="true"/>{summaryVat?'Incl. VAT':'Excl. VAT'}</button> : undefined}
-          footer={<button type="button" className={accountStyles.primaryButton}
-              onClick={handleDownloadRegisterSummary} disabled={isLoading || isExporting || !filteredAssets.length}>
-              <PdfIcon className={styles.buttonIcon}/> Download PDF
-            </button>}>
-          {coverageKey && (!coverage || !coverage.classified) && <small role="status">{coverage?'Paperwork statuses unavailable.':'Loading paperwork statuses…'}</small>}
-          <PartnerSummary {...ownerOverview} variant={informationOnly?'Information':'Owner'}
-            ownerLayout initialView={ownerList.current}
-            onJump={(item,view)=>{ownerList.current=view;openOwnerSummaryAsset(item,'Owner');}}/>
-        </SummaryDialog>}
-
-      {summaryRecord && !resolveIssue && <OwnerSummaryRecord entry={summaryRecord}
-        onClose={()=>setSummaryRecord(null)}
-        issues={summaryRecordAsset ? noticeStack(summaryRecordAsset.issueNoteStatuses,summaryRecordAsset.latestIssueNoteStatus) : undefined}
-        maintenanceHref={summaryRecordAsset ? buildOwnerAssetPageHref('/maintenance',summaryRecordAsset.id) : undefined}
-        onResolve={issue=>summaryRecordAsset && setResolveIssue({...issue,assetId:summaryRecordAsset.id,title:summaryRecordAsset.title})}/>}
-      {reportRequest && !summaryAssetOpen && (reportRequest.audience ? <RegisterAudienceReport mode={reportRequest.mode}
-        onBack={()=>{summaryViewRef.current=undefined;setReportRequest({mode:'summary'});}}
-        audience={reportRequest.audience} registerIds={reportRegisterScope.map(register => register.id)}
-        initialState={summaryViewRef.current} onStateChange={state=>{summaryViewRef.current=state;}}
-        onJump={item=>openOwnerSummaryAsset(item,reportRequest.audience!)}
-        yearEndRegisters={reportRegisterScope} onSaveYearEnd={canManageRegisterStructure ? saveReportYearEnd : undefined}
-        filterDisposals={filterAccountingDisposals} ids={filteredAssets.map(asset=>asset.id)}
-        onClose={()=>{summaryViewRef.current=undefined;setReportRequest(null);}}/> :
-        <AudiencePicker mode={reportRequest.mode} onInformation={()=>{setReportRequest(null);openSummaryModal(true);}} onClose={closeSummaryPicker} onSelect={audience=>{
-          if (reportRequest.mode === 'download') {
-            setReportRequest(null);
-            openExportModal(audience);
-          } else if (audience === 'Owner') {
-            setReportRequest(null);
-            openSummaryModal();
-          } else {
-            setReportRequest({...reportRequest, audience});
-          }
-        }}/>)}
+      {audiencePickerOpen && <AudiencePicker onClose={closeAudiencePicker} onSelect={audience => {
+        setAudiencePickerOpen(false);
+        openExportModal(audience);
+      }}/>}
       {assetFlow.feedback}
       {isAddAssetDestinationModalOpen ? (
         <AddAssetRegisterPicker
@@ -18216,7 +17982,6 @@ export default function AssetRegisterClient({
                   <PaperworkHeaderContext.Provider value={paperworkHeader}>
                   <AssetPaperworkFields
                     initialDestination={initialDestination}
-                    onReturnToSummary={editingFromSummary ? closeAssetModal : undefined}
                     onExitToCard={isRegisterShortcut ? closeAssetModal : undefined}
                     ownerPaperwork={editingAsset && !desktopAccess ? {
                       assetId: editingAsset.id,

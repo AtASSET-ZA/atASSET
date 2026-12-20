@@ -31,15 +31,16 @@ const records = assets.map((asset, i) => ({ ...times, id: asset.id, userId: 'tes
 const storages = assets.map((asset, i) => ({ ...times, id: asset.id, name: name(i), fuelType: 'diesel', capacityLitres: 1000, currentLitres: 500, stockPercent: 50, reorderLevelLitres: 100, locationLabel: '', notes: '', dipstickNote: '', dipstickNoteUpdatedAtIso: null, status: 'active', publicFuelStorageCode: '', pinEnabled: false, hasPin: false, pinUpdatedAtIso: null }));
 const slips = assets.map((asset, i) => ({ ...times, id: asset.id, sourceType: 'fuel_slip', sourceLabel: 'Fuel Slip', targetType: 'asset', assetId: asset.id, assetTitle: name(i), storageId: '', storageName: '', supplierName: name(i), slipNumber: name(i), transactionNumber: '', documentDate: '2026-09-01', documentTime: '12:00', fuelType: 'diesel', litres: 10, pricePerLitre: 20, totalAmount: 200, vatAmount: 0, vatIncluded: true, vatRate: 15, paymentMethod: '', cardType: '', cardNumberMasked: '', cardLast4: '', operatorName: '', activityText: '', workAreaText: '', note: '', extractionStatus: 'manual', ocrConfidence: null, reviewRequired: false, rawExtractedText: '', extractionWarnings: [], workUseExcluded: false, workUseExclusionReason: '', recordStatus: 'active', voidedAtIso: null, voidedByName: '', voidReason: '' }));
 const scenarios = [
- ['map','map',['Download']], ['register','register',['Download']],
+ ['map','map',['Download']], ['register','register',['Download','Owner']],
  ['registers','registers',['Download']], ['budgets','budgets',['Download']],
  ['costs','costs',['Download']], ['maintenance-scope','maintenance',['Download']],
  ['maintenance-format','maintenance',['Download','All maintenance']],
  ['fuel','fuel',['Download']], ['slips','fuel&view=slips',['Download']],
+ ['asset-format','register',['@asset-manage','Reports','Maintenance report']],
  ['asset-reports','register',['@asset-manage','Reports']], ['leads','leads',['Open','@asset-manage','Reports']],
  ['dealer-costs','dealer-costs',[]], ['dealer-maintenance','dealer-maintenance',[]],
  ['group','group',[]], ['owner','owner',[]],
- ['register-options','register',['Download','PDF report','Next']],
+ ['register-options','register',['Download','Owner','PDF report','Next']],
  ['registers-format','registers',['Download','All asset registers']],
  ['cost-timeline','costs',['Download','PDF','Next']],
  ['slip-timeline','fuel&view=slips',['Download','All fuel slips']],
@@ -193,7 +194,7 @@ function verifyDetails(actual, reference, name) {
           await page.waitForSelector('[data-download-dialog="true"]',{timeout:15000});
           if(name==='dealer-maintenance')await page.waitForSelector('[data-export-formats]',{timeout:15000});
           await page.evaluate(()=>document.activeElement?.blur());await page.mouse.move(0,0);await delay(200);
-          if (['map','dealer-costs','dealer-maintenance','registers-format','group-format','owner-format','owner-open'].includes(name)) {
+          if (['register','asset-format','map','dealer-costs','dealer-maintenance','registers-format','group-format','owner-format','owner-open'].includes(name)) {
             const formats = await page.$$eval('[data-export-formats] button', buttons => buttons.map(button => ({
               label: button.getAttribute('aria-label'), tone: button.dataset.tone,
               fits: button.scrollWidth <= button.clientWidth + 1,

@@ -409,7 +409,7 @@ export default function DealerMaintenanceScheduleModal({
                 options={[{value:'',label:'My business account'},...staff]}
                 onChange={staffId=>setRecipient({staffId,email:staffId ? 'off':'dealer',address:''})}/>
             </> : scheduleStep === 4 && recipient ? <>
-              <MaintenanceDropdown mail label="Email reminders" value={recipient.email}
+              <MaintenanceDropdown label="Email reminders" mail value={recipient.email}
                 options={[...(!recipient.staffId ? [{value:'dealer',label:'My business email'}] : []),
                   {value:'custom',label:'Enter email address'},{value:'off',label:'Off'}]}
                 onChange={email=>setRecipient({...recipient,email:email as DealerRecipient['email'],address:''})}/>

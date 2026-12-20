@@ -34,13 +34,13 @@ const actions = {
     revoke: {
         title: 'Revoke access?', label: 'Revoke access', success: 'Access revoked.',
         message: 'This link will stop working for everyone.',
-        detail: 'Other links stay active. Previously saved copies may remain.',
+        detail: 'Linked maintenance tracking and reminders will stop. Your service history stays saved.',
         hint: 'You can restore access from Sharing history.',
     },
     restore: {
         title: 'Restore access?', label: 'Restore access', success: 'Access restored.',
         message: 'Anyone who met the previous access requirements can use this link again.',
-        detail: 'The same permissions and document selections will apply.',
+        detail: 'The same permissions and documents will apply. Maintenance tracking must be set up separately.',
         hint: 'You can revoke access again from Sharing history.',
     },
     remove: {

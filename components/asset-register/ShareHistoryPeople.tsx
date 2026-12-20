@@ -140,7 +140,7 @@ export default function ShareHistoryPeople({token,revoked,onClose}:{token:string
     </form>}
     {target && action==='revoke' && <>
       <strong>Revoke access for {target.business || target.person}?</strong>
-      <p>This removes access through this link for the entire account, including its staff. Other accounts and separate links keep their access.</p>
+      <p>This removes access through this link for the entire account, including its staff. Linked maintenance tracking and reminders will stop for this account. Other accounts keep their access.</p>
       <footer><button type="button" disabled={busy} onClick={back}>Cancel</button>
         <button type="button" disabled={busy} className={styles.revoke} onClick={submit}>Revoke access</button></footer>
     </>}

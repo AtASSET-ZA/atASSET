@@ -309,6 +309,51 @@ test('recipient register retains messages while grants, activity and read receip
     assert.deepEqual(rest.map(register=>register.owner),['owner']);
     assert.deepEqual(rest[0].assets.map(asset=>asset.id).sort(),[tractor,bakkie].sort());
     assert.equal(rest[0].unread,(await list()).find(register=>register.owner==='owner').unread);
+    await t.test('revoking one business or a full link stops only current tracking and preserves owner records',async()=>{
+      await pg.exec(`
+        ALTER TABLE asset_share_links ADD COLUMN selection_key text;
+        ALTER TABLE asset_maintenance_records ADD COLUMN assigned_name text;
+        CREATE TABLE maintenance_schedule_routes(record_id uuid PRIMARY KEY,owner_id text,asset_id uuid,routing jsonb);
+        CREATE TABLE maintenance_assignment_emails(record_id uuid REFERENCES maintenance_schedule_routes ON DELETE CASCADE);
+      `);
+      const links=load('lib/asset-share-links.ts',{...mocks,'./received-grants':grants,'next/headers':{},
+        './asset-groups':{},'./shared-market-assessment':{},'./asset-register-db':{},'./asset-share-snapshot':{},'./asset-permissions':{}});
+      const [a,b]=[randomUUID(),randomUUID()];
+      for(const asset of [a,b]){
+        await query("INSERT INTO asset_register_items VALUES($1,'owner','Machine','ABC')",[asset]);
+        await query("INSERT INTO dealer_maintenance_access VALUES('dealer','owner',$1,true),('other','owner',$1,true)",[asset]);
+      }
+      await invite('both','2030-01-01',[a,b],'',{recipientEmail:''});
+      for(const id of ['dealer','other'])await history.recordShareOpening(['both'],{user:{id}});
+      await invite('newer','2030-02-01',[b],'',{recipientUserId:'dealer'});
+      for(const [status,name] of [['upcoming','dealer'],['done','dealer'],['upcoming','other']]){
+        const record=randomUUID();
+        await query(`INSERT INTO asset_maintenance_records(id,user_id,asset_register_item_id,status,assigned_name,due_usage)
+          VALUES($1,'owner',$2,$3,$4,500)`,[record,a,status,name]);
+        await query("INSERT INTO maintenance_schedule_routes VALUES($1,'owner',$2,$3)",[record,a,{manager:'dealer',dealerId:name,email:'custom'}]);
+        if(status==='upcoming')await query('INSERT INTO maintenance_assignment_emails VALUES($1)',[record]);
+      }
+      const active=async asset=>(await query('SELECT dealer_user_id FROM dealer_maintenance_access WHERE asset_register_item_id=$1 AND is_active ORDER BY 1',[asset])).rows.map(r=>r.dealer_user_id);
+      const pending=async()=> (await query('SELECT count(*)::int AS count FROM maintenance_assignment_emails',[])).rows[0].count;
+      await pg.exec("ALTER TABLE dealer_maintenance_access ADD CONSTRAINT simulate_failure CHECK(is_active) NOT VALID");
+      await assert.rejects(links.revokeAssetShareLink('owner','both'),/simulate_failure/);
+      assert.equal((await query("SELECT revoked_at FROM asset_share_links WHERE token='both'",[])).rows[0].revoked_at,null);
+      await pg.exec("ALTER TABLE dealer_maintenance_access DROP CONSTRAINT simulate_failure");
+      assert.equal(await history.revokeShareRecipient('owner','both','dealer'),true);
+      assert.deepEqual(await active(a),['other']);
+      assert.deepEqual(await active(b),['dealer','other']);
+      assert.equal(await pending(),1);
+      assert.ok(await links.revokeAssetShareLink('owner','both'));
+      assert.deepEqual(await active(a),[]);
+      assert.deepEqual(await active(b),['dealer']);
+      assert.equal(await pending(),0);
+      assert.ok(await links.revokeAssetShareLink('owner','newer'));
+      assert.deepEqual(await active(b),[]);
+      await pg.exec("UPDATE asset_share_links SET revoked_at=NULL WHERE token='newer'");
+      assert.deepEqual(await active(b),[],'restoring a link must not silently restart tracking');
+      const records=await query('SELECT status,assigned_name FROM asset_maintenance_records WHERE asset_register_item_id=$1 AND due_usage=500 ORDER BY status',[a]);
+      assert.deepEqual(records.rows,[{status:'done',assigned_name:'dealer'},{status:'upcoming',assigned_name:null},{status:'upcoming',assigned_name:null}]);
+    });
   }finally{await pg.close();}
 });
 

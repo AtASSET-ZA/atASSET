@@ -90,3 +90,66 @@ export async function leadScope(account:string, ids?:string[]) {
   }
   return scope;
 }
+
+// Tracking is keyed by owner, business and asset. Resolve the current invitation
+// before withdrawing it so an older link cannot cancel a newer arrangement.
+export async function revokeWithTracking<T>(
+  owner:string, token:string, recipient:string|null, revoke:(client:PoolClient)=>Promise<T>
+):Promise<T> {
+  await ensureReceivedGrantSchema();
+  const client=await getDb().connect();
+  try {
+    await client.query('BEGIN');
+    const link=await client.query(`SELECT to_regclass('public.dealer_maintenance_access') IS NOT NULL AS tracking
+      FROM asset_share_links WHERE user_id=$1 AND token=$2 AND revoked_at IS NULL FOR UPDATE`,[owner,token]);
+    if (!link.rows[0]?.tracking) {
+      const result=await revoke(client);
+      await client.query('COMMIT');
+      return result;
+    }
+    const candidates=await client.query<ShareViewer & {asset_id:string}>(`
+      SELECT u.id,u.email,a.asset_register_item_id AS asset_id
+      FROM asset_share_links s JOIN dealer_maintenance_access a ON a.owner_user_id=s.user_id
+      JOIN "user" u ON u.id=a.dealer_user_id
+      WHERE s.user_id=$1 AND s.token=$2 AND s.revoked_at IS NULL AND a.is_active
+        AND (a.asset_register_item_id=ANY(s.asset_ids) OR EXISTS (
+          SELECT 1 FROM asset_group_members m WHERE m.group_id=s.umbrella_id AND m.asset_id=a.asset_register_item_id))
+        AND ($3::text IS NULL OR u.id=$3)
+        AND (s.lead_details->>'recipientUserId'=u.id OR lower(nullif(s.lead_details->>'recipientEmail',''))=lower(u.email)
+          OR EXISTS (SELECT 1 FROM asset_share_openings o WHERE o.token=s.token AND o.account_id=u.id)
+          OR EXISTS (SELECT 1 FROM sharing_usage_events e WHERE e.token=s.token AND e.account_id=u.id AND e.metric='enquiry_opened'))
+      ORDER BY u.id,a.asset_register_item_id FOR UPDATE OF a`,[owner,token,recipient]);
+    const businesses=new Map<string,ShareViewer & {assets:string[]}>();
+    for(const row of candidates.rows) {
+      const business=businesses.get(row.id) ?? {id:row.id,email:row.email,assets:[] as string[]};
+      business.assets.push(row.asset_id);
+      businesses.set(row.id,business);
+    }
+    for(const business of businesses.values()) {
+      business.assets=await currentSourceAssets(business,owner,token,business.assets,client);
+    }
+    const result=await revoke(client);
+    for(const {id,assets} of businesses.values()) {
+      if(!result || !assets.length) continue;
+      await client.query(`UPDATE dealer_maintenance_access SET is_active=false,revoked_at=now(),updated_at=now()
+        WHERE owner_user_id=$1 AND dealer_user_id=$2 AND asset_register_item_id=ANY($3::uuid[]) AND is_active`,
+        [owner,id,assets]);
+      // Deleting the route cascades to queued assignment emails. Keep the
+      // owner's schedule, recurrence and completed service history intact.
+      await client.query(`WITH detached AS (
+        DELETE FROM maintenance_schedule_routes r USING asset_maintenance_records m
+        WHERE r.owner_id=$1 AND r.routing->>'dealerId'=$2 AND r.asset_id=ANY($3::uuid[])
+          AND r.routing->>'manager'='dealer' AND m.id=r.record_id AND m.user_id=r.owner_id
+          AND m.asset_register_item_id=r.asset_id AND m.status='upcoming' RETURNING r.record_id
+      ) UPDATE asset_maintenance_records SET assigned_name=NULL
+        WHERE id IN (SELECT record_id FROM detached) AND status='upcoming'`,[owner,id,assets]);
+    }
+    await client.query('COMMIT');
+    return result;
+  } catch(error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}

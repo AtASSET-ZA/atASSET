@@ -182,13 +182,21 @@ export async function createAssetShareLink(userId: string, assetIds: unknown, in
 }
 export async function revokeAssetShareLink(userId: string, token: string) {
   await ensureAssetShareSchema();
-  const result = await getDb().query(`WITH revoked AS (
-    UPDATE asset_share_links SET revoked_at = now()
-    WHERE user_id = $1 AND token = $2 AND revoked_at IS NULL RETURNING token, revoked_at
-  ), cleared AS (
-    DELETE FROM asset_share_sessions WHERE share_token IN (SELECT token FROM revoked)
-  ) SELECT revoked_at FROM revoked`, [userId, token]);
-  return result.rows[0]?.revoked_at;
+  const revoke = async (db: Pick<import('pg').PoolClient,'query'>) => {
+    const result = await db.query(`WITH revoked AS (
+      UPDATE asset_share_links SET revoked_at = now()
+      WHERE user_id = $1 AND token = $2 AND revoked_at IS NULL RETURNING token, revoked_at
+    ), cleared AS (
+      DELETE FROM asset_share_sessions WHERE share_token IN (SELECT token FROM revoked)
+    ) SELECT revoked_at FROM revoked`, [userId, token]);
+    return result.rows[0]?.revoked_at;
+  };
+  // Public links can exist before maintenance tracking is installed.
+  const db=getDb();
+  const schema=await db.query("SELECT to_regclass('public.dealer_maintenance_access') IS NOT NULL AS tracking",[]);
+  if (!schema.rows[0]?.tracking) return revoke(db);
+  const {revokeWithTracking}=await import('./received-grants');
+  return revokeWithTracking(userId,token,null,revoke);
 }
 export async function readPublicAssetShare(token: string): Promise<PublicAssetShare | null> {
   if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return null;

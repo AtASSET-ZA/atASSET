@@ -16,7 +16,9 @@ export async function externalLeadAccess(lead: Pick<Lead,'ownerId'|'details'>) {
     const session = await getServerSession({ requireActive: false, allowDealerApp: true, allowOwnerApp: true });
     const user = session?.user;
     let recipientProfile: {accountType:string; accountSubtype:string} | undefined;
-    const result = (access: ExternalLeadAccess, business = false) => ({ access, user: user || null, business, recipientProfile });
+    const staff=session && 'dealerApp' in session ? session.dealerApp : undefined;
+    const result = (access: ExternalLeadAccess, business = false) => ({ access, user: user || null, business, recipientProfile,
+        ...(staff ? {maintenanceStaff:{id:staff.staffId,role:staff.role}} : {}) });
     if (!user) return result('sign-in');
     if (user.id === lead.ownerId && await getAssetRegisterAccountAccess(session!))
         return result('owner');

@@ -1,5 +1,7 @@
 'use client';
 
+import {useState, type ComponentProps} from 'react';
+import SharedScheduledWork from './SharedScheduledWork';
 import WholeRowGrid from '../WholeRowGrid';
 import registerActions from '../asset-register/RegisterActionButton.module.css';
 import LeadManageDialog from './LeadManageDialog';
@@ -9,11 +11,14 @@ import accountStyles from '../../app/account/page.module.css';
 import actionStyles from './ManageActionGrid.module.css';
 
 /** Same owner menu geometry, with actions limited to the recipient's permissions. */
-export default function SharedMaintenanceMenu({ title, description, suspended, onClose, onRecord, onParts, onSchedule, partsReadOnly }: {
+export default function SharedMaintenanceMenu({ title, description, suspended, onClose, onRecord, onParts, onSchedule, scheduled, partsReadOnly }: {
+  scheduled?:Omit<ComponentProps<typeof SharedScheduledWork>,'assetTitle'|'onClose'|'canEdit'|'canRecord'>;
   partsReadOnly?: boolean;
   title: string; description: string; suspended?: boolean; onClose: () => void;
   onRecord?: () => void; onParts?: () => void; onSchedule?: () => void;
 }) {
+  const [showWork,setShowWork]=useState(false);
+  if(showWork && scheduled)return <SharedScheduledWork {...scheduled} assetTitle={title} canEdit={!!onSchedule} canRecord={!!onRecord} onClose={()=>setShowWork(false)}/>;
   return <LeadManageDialog title={title} description={description} suspended={suspended} onClose={onClose} ownerLayout classes={{
     modal: `${assetStyles.maintenanceMenuModal} ${assetStyles.managementAccountModal} ${accountStyles.modalTheme}`,
     header: assetStyles.ownerCommandChoiceHeader,
@@ -22,6 +27,9 @@ export default function SharedMaintenanceMenu({ title, description, suspended, o
       {onRecord && <button type="button" data-manage-action="addMaintenance" className={`${assetStyles.optionActionButton} ${assetStyles.ownerCommandAction}`} onClick={onRecord}><svg className={assetStyles.buttonIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M12 4v16M4 12h16" /></svg><span><strong>Add maintenance</strong><small>Log services or repairs.</small></span></button>}
       {onParts && <button type="button" data-manage-action="viewParts" className={`${assetStyles.optionActionButton} ${assetStyles.ownerCommandAction}`} onClick={onParts}><AssetActionIcon action="viewParts" className={assetStyles.buttonIcon} /><span><strong>Parts</strong><small>{partsReadOnly ? 'View recorded parts.' : 'View and add parts.'}</small></span></button>}
       {onSchedule && <button type="button" data-manage-action="maintenanceSchedules" className={`${assetStyles.optionActionButton} ${assetStyles.ownerCommandAction}`} onClick={onSchedule}><AssetActionIcon action="maintenanceSchedules" className={assetStyles.buttonIcon} /><span><strong>Schedule maintenance</strong><small>Plan upcoming work.</small></span></button>}
+      {scheduled && <button type="button" data-manage-action="scheduledWork" className={`${assetStyles.optionActionButton} ${assetStyles.ownerCommandAction}`} onClick={()=>setShowWork(true)}>
+        <AssetActionIcon action="maintenanceSchedules" className={assetStyles.buttonIcon}/><span><strong>Scheduled maintenance</strong><small>View upcoming services and check-ups.</small></span>
+      </button>}
     </WholeRowGrid>
   </LeadManageDialog>;
 }

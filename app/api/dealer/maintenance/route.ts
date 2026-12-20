@@ -1,6 +1,7 @@
 import { getAccountProfile } from '../../../../lib/account-profile';
 import { NextResponse } from 'next/server';
-import { getServerSession } from '../../../../lib/auth-session';
+import { dealerRoleCan } from '../../../../lib/dealer-app-access';
+import { getServerSession, isDealerAppSession } from '../../../../lib/auth-session';
 import { listDealerTrackedAssets } from '../../../../lib/dealer-maintenance-tracker';
 
 export const runtime = 'nodejs';
@@ -13,12 +14,15 @@ export async function GET() {
   }
 
   const profile = await getAccountProfile(session.user,{businessToolsFor:session});
-  if (profile.accountType !== 'dealer' || profile.accountStatus !== 'active') {
+  if (profile.accountType !== 'dealer' || profile.accountStatus !== 'active' ||
+      (isDealerAppSession(session) && !dealerRoleCan(session.dealerApp.role,'maintenance'))) {
     return NextResponse.json({ ok: false, error: 'Dealer or Supplier App access is not available.' }, { status: 403 });
   }
 
   try {
-    const assets = await listDealerTrackedAssets(session.user.id);
+    const tracked = await listDealerTrackedAssets(session.user.id);
+    const {includeSharedSchedules}=await import('../../../../lib/shared-maintenance-tracking');
+    const assets=await includeSharedSchedules(session.user,tracked);
     return NextResponse.json({ ok: true, assets });
   } catch (error) {
     console.error('Dealer maintenance tracker GET failed.', error);

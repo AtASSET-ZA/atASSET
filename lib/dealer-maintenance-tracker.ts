@@ -161,6 +161,7 @@ export type DealerMaintenanceRecordSummary = {
 };
 
 export type DealerMaintenanceTrackedAsset = {
+  sharedLink?: {token:string;assetId:string;selection?:import('./asset-permissions').PermissionSelection};
   accessId: string;
   ownerUserId: string;
   dealerUserId: string;
@@ -1288,10 +1289,10 @@ export async function createDealerMaintenanceSchedule(input: {
     );
     const maintenanceRecordId = result.rows[0]?.id;
     if (!maintenanceRecordId) throw new Error('MAINTENANCE_NOT_CREATED');
-    if (!sharedScope && input.draft.dealerRecipient !== undefined) {
+    if (input.draft.dealerRecipient !== undefined && sharedScope?.lead.ownerId!==input.dealerUserId) {
       const recipient=await (await import('./dealer-schedule-recipients')).resolveDealerRecipient(client,input.dealerUserId,input.draft.dealerRecipient);
       await client.query('UPDATE asset_maintenance_records SET assigned_name=$2 WHERE id=$1',[maintenanceRecordId,recipient.name]);
-      await saveScheduleRouting(client,{id:maintenanceRecordId,userId:access.owner_user_id,assetId:access.asset_register_item_id},{...recipient.routing,schedulerStaffId:input.draft.schedulerStaffId},null,recipient.confirm);
+      await saveScheduleRouting(client,{id:maintenanceRecordId,userId:access.owner_user_id,assetId:access.asset_register_item_id},{...recipient.routing,schedulerStaffId:input.draft.schedulerStaffId,shareToken:sharedScope?.token},null,recipient.confirm);
     }
     await saveMaintenanceSource(client,{record_id:maintenanceRecordId,owner_id:access.owner_user_id,asset_id:access.asset_register_item_id,scheduler_id:input.dealerUserId,access_id:sharedScope?null:accessId,share_token:sharedScope?.token||null});
     if (input.proposalId) {
@@ -1758,9 +1759,10 @@ export async function getLiveSharedTrackedAsset(token: string, assetId: string, 
 }
 
 function sharedAccessRow(scope: Awaited<ReturnType<typeof requireLiveSharedAsset>>): DealerMaintenanceAccessRow {
-  const p=scope.user.id === scope.lead.ownerId && !scope.lead.details?.permissionSelection ? {loggedProblems:true,maintenanceReports:true,costOfOwnership:true,maintenanceSchedules:true,serialNumber:true,replacementPrice:true} : scope.lead.details?.permissions;
+  const p=scope.user.id === scope.lead.ownerId && !scope.lead.details?.permissionSelection ? {loggedProblems:true,maintenanceReports:true,costOfOwnership:true,maintenanceSchedules:true,addMaintenance:true,serialNumber:true,replacementPrice:true} : scope.lead.details?.permissions;
   return {id:scope.assetId,owner_user_id:scope.lead.ownerId,dealer_user_id:scope.user.id,asset_register_item_id:scope.assetId,
     granted_by_name:scope.lead.share.senderName || '',created_at:null,updated_at:null,
+    can_add_maintenance:p?.addMaintenance===true,
     can_view_logged_problems:scope.lead.details?.permissionSelection ? p?.maintenanceReports===true : p?.loggedProblems===true,can_view_maintenance_reports:p?.maintenanceReports===true,
     can_view_cost_of_ownership:p?.costOfOwnership===true,can_create_maintenance_schedules:p?.maintenanceSchedules===true,
     can_update_serial:p?.serialNumber===true,can_update_replacement_price:p?.replacementPrice===true,
@@ -1831,6 +1833,7 @@ export async function recordDealerStandaloneMaintenance(input: {
 }
 
 export async function updateDealerTrackedMaintenanceSchedule(input: {
+  sharedLink?: {token:string;assetId:string};
   dealerUserId: string;
   accessId: string;
   maintenanceId: string;
@@ -1839,7 +1842,11 @@ export async function updateDealerTrackedMaintenanceSchedule(input: {
   asset: DealerMaintenanceTrackedAsset;
   record: AssetMaintenanceRecord;
 }> {
-  const asset = await getDealerTrackedAsset(input.dealerUserId, input.accessId);
+  const link=input.sharedLink;
+  const scope=link ? await requireLiveSharedAsset(link.token,link.assetId,'maintenanceSchedules',true) : null;
+  if(scope && (scope.user.id!==input.dealerUserId || scope.assetId!==input.accessId)) throw new Error('MAINTENANCE_SCHEDULE_PERMISSION_REQUIRED');
+  const load=()=>link ? getLiveSharedTrackedAsset(link.token,link.assetId,'maintenanceSchedules') : getDealerTrackedAsset(input.dealerUserId,input.accessId);
+  const asset=await load();
   if (!asset) throw new Error('DEALER_MAINTENANCE_ACCESS_NOT_FOUND');
   if (!asset.permissions.canCreateMaintenanceSchedules) {
     throw new Error('MAINTENANCE_SCHEDULE_PERMISSION_REQUIRED');
@@ -1860,28 +1867,31 @@ export async function updateDealerTrackedMaintenanceSchedule(input: {
     },
     {
       before: async client => {
+        if(scope) {
+          await lockLiveSharedAsset(client,scope);
+          await setAssetHistoryActor(client,input.dealerUserId,scope.user.name || scope.user.email,'Shared maintenance');
+          return;
+        }
         const grant = await client.query(`SELECT id FROM dealer_maintenance_access WHERE id=$1 AND dealer_user_id=$2
           AND owner_user_id=$3 AND asset_register_item_id=$4 AND is_active AND can_create_maintenance_schedules FOR SHARE`,
           [input.accessId,input.dealerUserId,asset.ownerUserId,asset.assetId]);
         if(!grant.rowCount) throw new Error('MAINTENANCE_SCHEDULE_PERMISSION_REQUIRED');
       },
       after: async (client,updated) => {
+        if(scope) await recordSharingUsage({accountId:input.dealerUserId,actorId:input.dealerUserId,token:scope.token,assetId:scope.assetId,metric:'contribution',eventKey:updated.id+':edit:'+updated.updatedAtIso},client);
         if(input.draft.dealerRecipient === undefined) return;
         const own = await client.query(`SELECT routing FROM maintenance_schedule_routes
           WHERE record_id=$1 AND routing->>'dealerId'=$2 AND routing->>'dealerManaged'='true' FOR UPDATE`,
           [updated.id,input.dealerUserId]);
         if(!own.rowCount) throw new Error('INVALID_DEALER_RECIPIENT');
         const recipient=await (await import('./dealer-schedule-recipients')).resolveDealerRecipient(client,input.dealerUserId,input.draft.dealerRecipient);
-        await saveScheduleRouting(client,updated,{...recipient.routing,schedulerStaffId:own.rows[0].routing.schedulerStaffId},null);
+        await saveScheduleRouting(client,updated,{...recipient.routing,shareToken:own.rows[0].routing.shareToken,schedulerStaffId:own.rows[0].routing.schedulerStaffId},null);
         await client.query('UPDATE asset_maintenance_records SET assigned_name=$2 WHERE id=$1',[updated.id,recipient.name]);
         updated.assignedName=recipient.name;
       }
     },
   );
-  const refreshedAsset = await getDealerTrackedAsset(
-    input.dealerUserId,
-    input.accessId,
-  );
+  const refreshedAsset = await load();
   if (!refreshedAsset) throw new Error('DEALER_MAINTENANCE_ACCESS_NOT_FOUND');
   return { asset: refreshedAsset, record };
 }
@@ -2045,6 +2055,42 @@ export async function syncDealerMaintenanceNotifications(dealerUserId: string, v
   return currentKeys;
 }
 
+// A share has no permanent access row. Use the viewer inbox's existing
+// read keys and resolve the current permission before emitting an event.
+async function sharedStaffNotifications(dealerId:string,staffId:string):Promise<DealerMaintenanceNotification[]> {
+  const db=getDb();
+  const result=await db.query(`SELECT s.*,t.staff_role,m.generated_from_maintenance_id
+    FROM maintenance_schedule_routes s
+    JOIN asset_maintenance_records m ON m.id=s.record_id AND m.user_id=s.owner_id
+      AND m.asset_register_item_id=s.asset_id AND m.status='upcoming'
+    JOIN dealer_app_staff t ON t.dealer_user_id=$1 AND t.id::text=$2 AND t.is_active
+    WHERE s.routing->>'manager'='dealer' AND s.routing->>'dealerId'=$1
+      AND s.routing->>'dealerStaffId'=$2 AND s.routing->>'shareToken' IS NOT NULL
+      AND NOT EXISTS (SELECT 1 FROM dealer_maintenance_access a WHERE a.dealer_user_id=$1
+        AND a.owner_user_id=s.owner_id AND a.asset_register_item_id=s.asset_id AND a.is_active
+        AND (a.can_create_maintenance_schedules OR a.can_view_maintenance_reports))`,[dealerId,staffId]);
+  if(!result.rows.length)return [];
+  const {trackingEmailPermission}=await import('./maintenance-email-access');
+  const {dealerRoleCan}=await import('./dealer-app-access');
+  const {getAssetMaintenanceRecordById}=await import('./asset-maintenance');
+  const items:DealerMaintenanceNotification[]=[];
+  for(const row of result.rows){
+    if(!dealerRoleCan(row.staff_role,'maintenance') ||
+       !await trackingEmailPermission(row.owner_id,row.asset_id,dealerId,'reminder',false,db,row.routing.shareToken))continue;
+    const record=await getAssetMaintenanceRecordById(row.owner_id,row.record_id);
+    if(!record || record.assetId!==row.asset_id || record.status!=='upcoming')continue;
+    const status=record.computedStatus==='upcoming'?'assigned':record.computedStatus;
+    if(status==='assigned' && (row.generated_from_maintenance_id || row.routing.schedulerStaffId===staffId))continue;
+    if(status!=='assigned' && status!=='due_soon' && status!=='due' && status!=='overdue')continue;
+    const when=iso(row.assigned_at);
+    items.push({assignedStaffId:staffId,id:`shared-work:${record.id}:${status}:${when}`,accessId:record.assetId,
+      assetId:record.assetId,maintenanceRecordId:record.id,status,isRead:false,isCurrent:true,
+      title:status==='assigned'?'Maintenance assigned to you':status==='overdue'?'Maintenance overdue':status==='due'?'Maintenance due':'Maintenance due soon',
+      body:record.assetTitle+' · '+record.title,createdAtIso:status==='assigned'?when:record.updatedAtIso});
+  }
+  return items;
+}
+
 export async function listDealerMaintenanceNotifications(
   dealerUserId: string,
   staffId?: string|null,
@@ -2083,6 +2129,7 @@ export async function listDealerMaintenanceNotifications(
     `,
     [dealerUserId,staffId || ''],
   );
+  if(staffId)assignments.push(...await sharedStaffNotifications(dealerUserId,staffId));
   return assignments.concat(result.rows.map((row) => ({
     id: row.id,
     accessId: row.access_id,

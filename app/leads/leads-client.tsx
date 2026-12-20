@@ -4088,7 +4088,7 @@ export default function LeadsClient({
                         </button>
                       ) : null}
 
-                      {managedLead.maintenanceAccess?.isActive && !isFullRegisterLead(managedLead) && (managedLead.maintenanceAccess.permissions.canAddMaintenance || managedLead.maintenanceAccess.permissions.canViewParts || managedLead.maintenanceAccess.permissions.canAddParts || managedLead.maintenanceAccess.permissions.canCreateMaintenanceSchedules) ? <button data-manage-action="maintenance" type="button" className={`${assetStyles.optionActionButton} ${assetStyles.ownerCommandAction}`} onClick={() => setMaintenanceMenuLead(managedLead)}><AssetActionIcon action="addMaintenance" className={assetStyles.buttonIcon} /><span><strong>Maintenance</strong><small>Add or review maintenance records.</small></span></button> : null}
+                      {managedLead.maintenanceAccess?.isActive && !isFullRegisterLead(managedLead) && (managedLead.maintenanceAccess.permissions.canAddMaintenance || managedLead.maintenanceAccess.permissions.canViewMaintenanceReports || managedLead.maintenanceAccess.permissions.canViewParts || managedLead.maintenanceAccess.permissions.canAddParts || managedLead.maintenanceAccess.permissions.canCreateMaintenanceSchedules) ? <button data-manage-action="maintenance" type="button" className={`${assetStyles.optionActionButton} ${assetStyles.ownerCommandAction}`} onClick={() => setMaintenanceMenuLead(managedLead)}><AssetActionIcon action="addMaintenance" className={assetStyles.buttonIcon} /><span><strong>Maintenance</strong><small>Add or review maintenance records.</small></span></button> : null}
 
                       {!isFullRegisterLead(managedLead) && (
                         (managedLead.maintenanceAccess?.isActive && (
@@ -4129,6 +4129,9 @@ export default function LeadsClient({
       {valueLead&&createPortal(<AssetValueDialog suggest endpoint={`/api/asset-leads/${valueLead.id}/value`} assetTitle={assetTitle(valueLead)} onClose={()=>setValueLead(null)}/>,document.body)}
       {locationLead&&createPortal(<SharedAssetLocationDialog endpoint={`/api/asset-leads/${locationLead.id}`} assetTitle={assetTitle(locationLead)} onSaved={()=>{void loadData(false,true)}} onClose={()=>setLocationLead(null)}/>,document.body)}
       {maintenanceMenuLead && createPortal(<SharedMaintenanceMenu title={assetTitle(maintenanceMenuLead)} description={leadAssetMeta(maintenanceMenuLead)} suspended={Boolean(partsLead || sharedWork || maintenanceScheduleLead)} onClose={() => setMaintenanceMenuLead(null)}
+        scheduled={maintenanceMenuLead.maintenanceAccess?.isActive && (maintenanceMenuLead.maintenanceAccess.permissions.canCreateMaintenanceSchedules || maintenanceMenuLead.maintenanceAccess.permissions.canViewMaintenanceReports) ? {
+          accessId:maintenanceMenuLead.maintenanceAccess.accessId,leadId:maintenanceMenuLead.id,onChanged:()=>{void loadData(false,true);}
+        }:undefined}
         onRecord={maintenanceMenuLead.maintenanceAccess?.permissions.canAddMaintenance ? () => setSharedWork({lead:maintenanceMenuLead,action:'maintenance'}) : undefined}
         onParts={maintenanceMenuLead.maintenanceAccess?.permissions.canViewParts || maintenanceMenuLead.maintenanceAccess?.permissions.canAddParts ? () => setPartsLead(maintenanceMenuLead) : undefined}
         onSchedule={maintenanceMenuLead.maintenanceAccess?.permissions.canCreateMaintenanceSchedules ? () => openMaintenanceSchedule(maintenanceMenuLead) : undefined}

@@ -18,7 +18,10 @@ const operationalCategory: Partial<Record<ExternalSharePermission,string>> = {
 export async function requireLiveSharedAsset(token: string, assetId: string, permission: ExternalSharePermission | 'reply', write = false, report?:'valuation'|'depreciation') {
   const lead = await readLeadPage(token);
   if (!lead || !lead.share.assets.some(asset => asset.assetId === assetId)) throw new ExternalLeadAccessError('This asset permission is no longer available.',403);
-  const {access,user,business,recipientProfile} = await externalLeadAccess(lead);
+  const {access,user,business,recipientProfile,maintenanceStaff} = await externalLeadAccess(lead);
+  if(maintenanceStaff && permission!=='reply' && operationalCategory[permission]==='maintenance' &&
+     !(await import('./dealer-app-access')).dealerRoleCan(maintenanceStaff.role,'maintenance'))
+    throw new ExternalLeadAccessError('Maintenance access is not available.',403);
   const selection = lead.details?.permissionSelection;
   if (selection && permission !== 'reply') {
     if (!write && permission==='loggedProblems') permission='maintenanceReports';
@@ -35,7 +38,7 @@ export async function requireLiveSharedAsset(token: string, assetId: string, per
   if (access !== 'owner' && !financeReport && !(permission === 'reply' ? lead.details?.allowReply === true : leadAllows(lead, permission))) throw new ExternalLeadAccessError('This action was not shared.',403);
   if (!user || !(write ? ['active','owner'].includes(access) : ['active','read-only','owner'].includes(access))) throw new ExternalLeadAccessError('Sign in with an authorised account.',403);
   if(business && write && permission!=='reply') await (await import('./business-credits')).ensureCreditSchema();
-  return {lead,user,token,assetId,permission,business};
+  return {lead,user,token,assetId,permission,business,...(maintenanceStaff ? {schedulerStaffId:maintenanceStaff.id} : {})};
 }
 
 /** Recheck the token and current umbrella membership inside any write transaction. */

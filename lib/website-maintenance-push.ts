@@ -37,7 +37,7 @@ export async function websiteMaintenanceEvents(who:PushIdentity):Promise<PushEve
         if(managed ? !grant.managedLogin || grant.id!==managedId : grant.managedLogin || grant.memberUserId!==who.accountId)continue;
       }catch{continue;}
     }
-    if(dealer && !await trackingEmailPermission(row.owner_id,row.asset_id,who.accountId,'reminder'))continue;
+    if(dealer && !await trackingEmailPermission(row.owner_id,row.asset_id,who.accountId,'reminder',false,getDb(),row.routing.shareToken))continue;
     if(!await maintenanceAssetAvailable(row.owner_id,row.asset_id))continue;
     if(!records.has(row.owner_id))records.set(row.owner_id,await listAssetMaintenanceRecords(row.owner_id,{status:'upcoming'}));
     const r=records.get(row.owner_id)?.find(item=>item.id===row.record_id && item.assetId===row.asset_id);

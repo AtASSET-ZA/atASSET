@@ -184,7 +184,7 @@ export default function DealerMaintenanceScheduleModal({
       setLoading(true);
       setError('');
       try {
-        const response = await fetch(externalShare ? `/api/asset-share-links/${externalShare.token}/assets/${externalShare.assetId}` : `/api/dealer/maintenance/${encodeURIComponent(accessId)}?recipients=1`, {
+        const response = await fetch(externalShare ? `/api/asset-share-links/${externalShare.token}/assets/${externalShare.assetId}?recipients=1` : `/api/dealer/maintenance/${encodeURIComponent(accessId)}?recipients=1`, {
           credentials: 'include',
           cache: 'no-store',
           signal: controller.signal,
@@ -198,7 +198,7 @@ export default function DealerMaintenanceScheduleModal({
         }
         setAsset(payload.asset);
         setStaff(payload.staff || []);
-        setRecipient(externalShare ? null : initialRecord ? payload.recipients?.[initialRecord.id] ?? null
+        setRecipient(externalShare && !payload.staff ? null : initialRecord ? payload.recipients?.[initialRecord.id] ?? null
           : {staffId:'',email:'dealer',address:''});
         setScheduleStep(0);
         if (initialProposal) {

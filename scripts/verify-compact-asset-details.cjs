@@ -141,7 +141,7 @@ async function checkFormatSources() {
 async function checkFormatCards(page, dialog, width, name) {
   const grid = dialog + ' [data-export-formats]';
   await page.waitForSelector(grid, { visible: true });
-  const cards = await page.$eval(grid + ' button', nodes => nodes.map(button => ({
+  const cards = await page.$$eval(grid + ' button', nodes => nodes.map(button => ({
     label: button.getAttribute('aria-label'), tone: button.dataset.tone,
     selected: button.getAttribute('aria-pressed'),
     centred: getComputedStyle(button).textAlign === 'center',
@@ -160,7 +160,7 @@ async function checkFormatCards(page, dialog, width, name) {
     const selector = grid + ' [data-tone="' + tone + '"]';
     await page.$eval(selector, b => b.click());
     await page.waitForSelector(selector + '[aria-pressed="true"]');
-    assert.equal(await page.$eval(grid + ' [aria-pressed="true"]', nodes => nodes.length), 1);
+    assert.equal(await page.$$eval(grid + ' [aria-pressed="true"]', nodes => nodes.length), 1);
   }
   console.log('PASS export cards', name, width);
 }

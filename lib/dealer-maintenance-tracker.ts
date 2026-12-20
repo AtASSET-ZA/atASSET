@@ -8,6 +8,7 @@ import { maintenanceIdentity, type MaintenanceIdentity } from './maintenance-cat
 import { getAccountProfile } from './account-profile';
 import { getAssetRegisterItemById, type AssetRegisterItem } from './asset-register-db';
 import {
+  saveScheduleRouting,
   calculateAssetMaintenanceSummary,
   completeAssetMaintenanceRecord,
   ensureAssetMaintenanceTables,
@@ -100,6 +101,8 @@ export type DealerMaintenanceScheduleProposal = {
 };
 
 export type DealerMaintenanceScheduleProposalInput = {
+  dealerRecipient?: unknown;
+  schedulerStaffId?: string;
   accessId?: unknown;
   leadId?: unknown;
   maintenanceType?: unknown;
@@ -211,7 +214,7 @@ export type DealerMaintenanceNotification = {
   accessId: string;
   assetId: string;
   maintenanceRecordId: string;
-  status: 'due_soon' | 'due' | 'overdue';
+  status: 'due_soon' | 'due' | 'overdue' | 'assigned';
   title: string;
   body: string;
   isRead: boolean;
@@ -1283,6 +1286,11 @@ export async function createDealerMaintenanceSchedule(input: {
     );
     const maintenanceRecordId = result.rows[0]?.id;
     if (!maintenanceRecordId) throw new Error('MAINTENANCE_NOT_CREATED');
+    if (!sharedScope && input.draft.dealerRecipient !== undefined) {
+      const recipient=await (await import('./dealer-schedule-recipients')).resolveDealerRecipient(client,input.dealerUserId,input.draft.dealerRecipient);
+      await client.query('UPDATE asset_maintenance_records SET assigned_name=$2 WHERE id=$1',[maintenanceRecordId,recipient.name]);
+      await saveScheduleRouting(client,{id:maintenanceRecordId,userId:access.owner_user_id,assetId:access.asset_register_item_id},{...recipient.routing,schedulerStaffId:input.draft.schedulerStaffId},null,recipient.confirm);
+    }
     await saveMaintenanceSource(client,{record_id:maintenanceRecordId,owner_id:access.owner_user_id,asset_id:access.asset_register_item_id,scheduler_id:input.dealerUserId,access_id:sharedScope?null:accessId,share_token:sharedScope?.token||null});
     if (input.proposalId) {
       // Retain the old proposal as history, linked to the schedule activated by
@@ -1844,7 +1852,28 @@ export async function updateDealerTrackedMaintenanceSchedule(input: {
     openRecord.id,
     {
       ...input.draft,
+      assignedName: openRecord.assignedName,
+      assignedFieldManagerId: openRecord.assignedFieldManagerId,
       assetId: asset.assetId,
+    },
+    {
+      before: async client => {
+        const grant = await client.query(`SELECT id FROM dealer_maintenance_access WHERE id=$1 AND dealer_user_id=$2
+          AND owner_user_id=$3 AND asset_register_item_id=$4 AND is_active AND can_create_maintenance_schedules FOR SHARE`,
+          [input.accessId,input.dealerUserId,asset.ownerUserId,asset.assetId]);
+        if(!grant.rowCount) throw new Error('MAINTENANCE_SCHEDULE_PERMISSION_REQUIRED');
+      },
+      after: async (client,updated) => {
+        if(input.draft.dealerRecipient === undefined) return;
+        const own = await client.query(`SELECT routing FROM maintenance_schedule_routes
+          WHERE record_id=$1 AND routing->>'dealerId'=$2 AND routing->>'dealerManaged'='true' FOR UPDATE`,
+          [updated.id,input.dealerUserId]);
+        if(!own.rowCount) throw new Error('INVALID_DEALER_RECIPIENT');
+        const recipient=await (await import('./dealer-schedule-recipients')).resolveDealerRecipient(client,input.dealerUserId,input.draft.dealerRecipient);
+        await saveScheduleRouting(client,updated,{...recipient.routing,schedulerStaffId:own.rows[0].routing.schedulerStaffId},null);
+        await client.query('UPDATE asset_maintenance_records SET assigned_name=$2 WHERE id=$1',[updated.id,recipient.name]);
+        updated.assignedName=recipient.name;
+      }
     },
   );
   const refreshedAsset = await getDealerTrackedAsset(
@@ -1951,7 +1980,7 @@ function notificationBody(asset: DealerMaintenanceTrackedAsset, record: DealerMa
   return `${asset.assetTitle} is approaching its ${label} due date.`;
 }
 
-export async function syncDealerMaintenanceNotifications(dealerUserId: string): Promise<Set<string>> {
+export async function syncDealerMaintenanceNotifications(dealerUserId: string, viewer?: {staffId:string; assignments:DealerMaintenanceNotification[]}): Promise<Set<string>> {
   await ensureDealerMaintenanceTrackerTables();
   const assets = await listDealerTrackedAssets(dealerUserId);
   const db = getDb();
@@ -1960,6 +1989,25 @@ export async function syncDealerMaintenanceNotifications(dealerUserId: string): 
     WHERE routing->>'manager'='dealer' AND routing->>'dealerId'=$1 AND record_id=ANY($2::uuid[])`,
     [dealerUserId,assets.flatMap(asset=>asset.maintenanceRecords.map(record=>record.id))]);
   const assigned=new Set(selected.rows.map(row=>row.record_id));
+  if(viewer){
+    const fresh=await db.query(`SELECT s.record_id,s.assigned_at FROM maintenance_schedule_routes s
+      JOIN asset_maintenance_records m ON m.id=s.record_id AND m.status='upcoming' AND m.generated_from_maintenance_id IS NULL
+      JOIN dealer_app_staff t ON t.id::text=$2 AND t.dealer_user_id=$1 AND t.is_active
+      WHERE s.routing->>'dealerId'=$1 AND s.routing->>'dealerStaffId'=$2
+        AND s.routing->>'schedulerStaffId' IS DISTINCT FROM $2 AND s.record_id=ANY($3::uuid[])`,
+      [dealerUserId,viewer.staffId,[...assigned]]);
+    const times=new Map(fresh.rows.map(row=>[row.record_id,iso(row.assigned_at)]));
+    for(const asset of assets){
+      if(!asset.permissions.canCreateMaintenanceSchedules && !asset.permissions.canViewMaintenanceReports)continue;
+      for(const record of asset.openMaintenanceRecords){
+        const when=times.get(record.id);
+        if(!when || record.computedStatus!=='upcoming')continue;
+        viewer.assignments.push({id:'assigned:'+record.id+':'+when,accessId:asset.accessId,assetId:asset.assetId,
+          maintenanceRecordId:record.id,status:'assigned',title:'Maintenance assigned to you',
+          body:asset.assetTitle+' · '+record.title,isRead:false,isCurrent:true,createdAtIso:when});
+      }
+    }
+  }
   for (const asset of assets) {
     for (const record of asset.maintenanceRecords) {
       if (!assigned.has(record.id) || !['due_soon', 'due', 'overdue'].includes(record.computedStatus)) continue;
@@ -1997,8 +2045,10 @@ export async function syncDealerMaintenanceNotifications(dealerUserId: string): 
 
 export async function listDealerMaintenanceNotifications(
   dealerUserId: string,
+  staffId?: string|null,
 ): Promise<DealerMaintenanceNotification[]> {
-  const currentKeys = await syncDealerMaintenanceNotifications(dealerUserId);
+  const assignments:DealerMaintenanceNotification[]=[];
+  const currentKeys = await syncDealerMaintenanceNotifications(dealerUserId,staffId ? {staffId,assignments} : undefined);
   const result = await getDb().query<DealerMaintenanceNotificationRow>(
     `
       select
@@ -2019,13 +2069,18 @@ export async function listDealerMaintenanceNotifications(
         on asset.id = notification.asset_register_item_id
        and asset.user_id = access.owner_user_id
        and coalesce(to_jsonb(asset)->>'lifecycle_state', 'active') = 'active'
+      inner join maintenance_schedule_routes route on route.record_id=notification.maintenance_record_id
+        and route.routing->>'manager'='dealer' and route.routing->>'dealerId'=$1
+        and coalesce(route.routing->>'dealerStaffId','')=$2
       where notification.dealer_user_id = $1
+        and (access.can_create_maintenance_schedules or access.can_view_maintenance_reports)
+        and ($2='' or exists(select 1 from dealer_app_staff staff where staff.id::text=$2 and staff.is_active and staff.dealer_user_id=$1))
       order by notification.created_at desc, notification.id desc
       limit 50
     `,
-    [dealerUserId],
+    [dealerUserId,staffId || ''],
   );
-  return result.rows.map((row) => ({
+  return assignments.concat(result.rows.map((row) => ({
     id: row.id,
     accessId: row.access_id,
     assetId: row.asset_register_item_id,
@@ -2036,7 +2091,7 @@ export async function listDealerMaintenanceNotifications(
     isCurrent: currentKeys.has(`${row.access_id}:${row.maintenance_record_id}:${row.notification_status}`),
     isRead: Boolean(row.read_at) || !currentKeys.has(`${row.access_id}:${row.maintenance_record_id}:${row.notification_status}`),
     createdAtIso: iso(row.created_at),
-  }));
+  })));
 }
 
 export async function markDealerMaintenanceNotificationsRead(dealerUserId: string): Promise<void> {

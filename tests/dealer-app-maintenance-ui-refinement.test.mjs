@@ -8,18 +8,12 @@ const read = (path) =>
 const source = read("components/DealerMaintenanceTrackerClient.tsx");
 const styles = read("components/DealerMaintenanceTrackerClient.module.css");
 
-test("Dealer App summary cards omit supporting copy while Dealer Desktop keeps it", () => {
-  for (const copy of [
-    "Due, overdue, or awaiting usage.",
-    "Show all equipment shared with you.",
-    "Maintenance completed and saved.",
-  ]) {
-    const escaped = copy.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    assert.match(
-      source,
-      new RegExp(`!dealerAppMode \\? <span[^>]*>[\\s\\S]*?${escaped}`),
-    );
-  }
+test("Dealer tracking puts Add Maintenance and Download above search and checklists in Manage", () => {
+  const toolbar=source.slice(source.indexOf('aria-label="Maintenance actions"'),source.indexOf('aria-label="Maintenance toolbar"'));
+  assert.match(toolbar,/Add Maintenance[\s\S]*Download/);
+  assert.doesNotMatch(toolbar,/Checklists/);
+  assert.doesNotMatch(source,/aria-label="Maintenance summary"/);
+  assert.match(source,/AppMaintenanceActions ownerManage[^\n]+canViewChecklist/);
 });
 
 test("Dealer App filter is concise, uses both native dropdowns, and applies both drafts", () => {

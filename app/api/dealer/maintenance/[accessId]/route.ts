@@ -30,6 +30,11 @@ export async function GET(_request: Request, { params }: { params: { accessId: s
     if (!asset) {
       return NextResponse.json({ ok: false, error: 'This tracked asset is no longer available.' }, { status: 404 });
     }
+    if (asset.permissions.canCreateMaintenanceSchedules && new URL(_request.url).searchParams.has('recipients')) {
+      const {scheduleRecipients}=await import('../../../../../lib/dealer-schedule-recipients');
+      const choices=await scheduleRecipients(session.user.id,asset.openMaintenanceRecords.map(r=>r.id));
+      return NextResponse.json({ok:true,asset,...choices});
+    }
     return NextResponse.json({ ok: true, asset });
   } catch (error) {
     console.error('Dealer tracked asset GET failed.', error);
@@ -145,6 +150,9 @@ export async function PATCH(request: Request, { params }: { params: { accessId: 
   } catch {
     return NextResponse.json({ ok: false, error: 'Invalid maintenance schedule.' }, { status: 400 });
   }
+  if (!isTrustedRequestOrigin(request.headers.get('origin'),new URL(request.url).origin) ||
+      (isDealerAppSession(session) && !dealerRoleCan(session.dealerApp.role,'maintenance')))
+    return NextResponse.json({ok:false,error:'Maintenance access is not available.'},{status:403});
   const maintenanceId = String(body.maintenanceId ?? '').trim();
   if (!maintenanceId) {
     return NextResponse.json({ ok: false, error: 'Maintenance record id is required.' }, { status: 400 });
@@ -178,6 +186,7 @@ export async function PATCH(request: Request, { params }: { params: { accessId: 
     if (code === 'RECURRING_INTERVAL_REQUIRED') {
       return NextResponse.json({ ok: false, error: 'Enter a recurring interval.' }, { status: 400 });
     }
+    if(code==='INVALID_DEALER_RECIPIENT') return NextResponse.json({ok:false,error:'Check the selected staff member and reminder email.'},{status:400});
     console.error('Dealer maintenance schedule PATCH failed.', error);
     return NextResponse.json({ ok: false, error: 'Failed to update the maintenance schedule.' }, { status: 500 });
   }

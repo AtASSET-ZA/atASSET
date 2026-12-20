@@ -1,4 +1,5 @@
 export type ScheduleRouting = {
+  schedulerStaffId?: string;
   manager: 'team' | 'dealer' | 'workshop';
   dealerId: string;
   email: 'off' | 'owner' | 'dealer' | 'custom';

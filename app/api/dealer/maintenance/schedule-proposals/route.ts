@@ -1,6 +1,7 @@
+import {isTrustedRequestOrigin} from '../../../../../lib/trusted-request-origin';
 import { getAccountProfile } from '../../../../../lib/account-profile';
 import { NextRequest, NextResponse } from 'next/server';
-import { getServerSession } from '../../../../../lib/auth-session';
+import { getServerSession, isDealerAppSession } from '../../../../../lib/auth-session';
 import {
   createDealerMaintenanceSchedule,
   getDealerTrackedAsset,
@@ -11,17 +12,18 @@ import {
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-async function activeDealerUserId(): Promise<string> {
+async function activeDealer() {
   const session = await getServerSession({allowBusinessWorkspace:true,  allowDealerApp: true });
-  if (!session?.user?.id) return '';
+  if (!session?.user?.id) return {};
   const profile = await getAccountProfile(session.user,{businessToolsFor:session});
   return profile.accountType === 'dealer' && profile.accountStatus === 'active'
-    ? session.user.id
-    : '';
+    ? {dealerUserId:session.user.id, staffId:isDealerAppSession(session) ? session.dealerApp.staffId : undefined}
+    : {};
 }
 
 function proposalError(error: unknown): { message: string; status: number } {
   const code = error instanceof Error ? error.message : '';
+  if (code === 'INVALID_DEALER_RECIPIENT') return {message:'Check the selected staff member and reminder email.',status:400};
   if (code === 'TRACKING_ACCESS_NOT_FOUND') {
     return { message: 'This Maintenance Tracker share is no longer active.', status: 404 };
   }
@@ -56,7 +58,7 @@ function proposalError(error: unknown): { message: string; status: number } {
 }
 
 export async function GET(request: NextRequest) {
-  const dealerUserId = await activeDealerUserId();
+  const {dealerUserId} = await activeDealer();
   if (!dealerUserId) {
     return NextResponse.json({ ok: false, error: 'Dealer or Supplier App login is required.' }, { status: 401 });
   }
@@ -74,10 +76,12 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const dealerUserId = await activeDealerUserId();
+  const {dealerUserId,staffId} = await activeDealer();
   if (!dealerUserId) {
     return NextResponse.json({ ok: false, error: 'Dealer or Supplier App login is required.' }, { status: 401 });
   }
+  if (!isTrustedRequestOrigin(request.headers.get('origin'),new URL(request.url).origin))
+    return NextResponse.json({ok:false,error:'Maintenance access is not available.'},{status:403});
   let draft: DealerMaintenanceScheduleProposalInput;
   try {
     draft = (await request.json()) as DealerMaintenanceScheduleProposalInput;
@@ -85,6 +89,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: false, error: 'Send a valid maintenance schedule.' }, { status: 400 });
   }
   try {
+    draft.schedulerStaffId=staffId;
     const created = await createDealerMaintenanceSchedule({ dealerUserId, draft });
     const asset = await getDealerTrackedAsset(dealerUserId, created.accessId);
     return NextResponse.json({ ok: true, asset, maintenanceRecordId: created.maintenanceRecordId });
@@ -98,10 +103,12 @@ export async function POST(request: NextRequest) {
 }
 
 export async function PATCH(request: NextRequest) {
-  const dealerUserId = await activeDealerUserId();
+  const {dealerUserId,staffId} = await activeDealer();
   if (!dealerUserId) {
     return NextResponse.json({ ok: false, error: 'Dealer or Supplier App login is required.' }, { status: 401 });
   }
+  if (!isTrustedRequestOrigin(request.headers.get('origin'),new URL(request.url).origin))
+    return NextResponse.json({ok:false,error:'Maintenance access is not available.'},{status:403});
   let draft: DealerMaintenanceScheduleProposalInput & { proposalId?: unknown };
   try {
     draft = (await request.json()) as DealerMaintenanceScheduleProposalInput & { proposalId?: unknown };
@@ -113,6 +120,7 @@ export async function PATCH(request: NextRequest) {
     return NextResponse.json({ ok: false, error: 'Choose the pending proposal to edit.' }, { status: 400 });
   }
   try {
+    draft.schedulerStaffId=staffId;
     const created = await createDealerMaintenanceSchedule({ dealerUserId, proposalId, draft });
     const asset = await getDealerTrackedAsset(dealerUserId, created.accessId);
     return NextResponse.json({ ok: true, asset, maintenanceRecordId: created.maintenanceRecordId });

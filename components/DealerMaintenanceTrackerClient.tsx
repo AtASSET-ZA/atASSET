@@ -1,4 +1,5 @@
 'use client';
+import { CheckIcon } from '../app/maintenance/ScheduleFields';
 import { maintenanceUnit } from '../lib/maintenance-units';
 import owner from '../app/maintenance/page.module.css';
 import pickerStyles from './AssetPicker.module.css';
@@ -1235,8 +1236,8 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
                   <div className={owner.invoiceHeader}>
                     <div className={owner.invoiceTitleBlock}>
                       <h2 className={owner.invoiceTitle}>{asset.assetTitle}</h2>
-                      <p className={owner.ledgerMeta}>{[asset.ownerName, identifier].filter(Boolean).join(' · ')}</p>
-                      <p className={owner.ledgerMeta}>{trackingAssetMeta(asset)}</p>
+                      <p className={styles.ownerName}>{asset.ownerName}</p>
+                      <p className={owner.ledgerMeta}>{['Usage: ' + formatUsage(asset.currentUsage, asset.usageMetric), identifier].filter(Boolean).join(' · ')}</p>
                       <div className={owner.ledgerBadges}>
                         <span className={`${owner.maintenanceStatusPill} ${danger ? owner.maintenanceStatusDanger : soon ? owner.maintenanceStatusWarning : owner.maintenanceStatusGood}`}>{asset.statusLabel}</span>
                         {record && !isCompletedCard && <span className={owner.timingLabel}>{remainingLabel(record,asset.usageMetric)}</span>}
@@ -1251,10 +1252,15 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
                       </div>
                       <div data-tracker-actions className={`${owner.rowActions} ${styles.ownerActions}`}>
                         {asset.permissions.canAddMaintenance && <button type="button" className={`${owner.secondaryButtonSmall} ${owner.invoiceOpenButton}`} onClick={() => record && !isCompletedCard ? setServiceTarget({asset,record}) : setWorkChoiceAsset(asset)}>
-                          <ServiceIcon className={owner.buttonIcon}/>{!isCompletedCard && record?.maintenanceType === 'checkup' ? 'Record check-up' : 'Record service'}</button>}
+                          <CheckIcon />{!isCompletedCard && record?.maintenanceType === 'checkup' ? 'Record check-up' : 'Record service'}</button>}
                         <button type="button" className={`${owner.secondaryButtonSmall} ${owner.invoiceEditButton}`} aria-expanded={isOpen} onClick={toggle}><ChevronDownIcon className={owner.detailsChevron}/>{isOpen ? 'Hide details' : 'View details'}</button>
                         <button type="button" aria-label={`Manage ${asset.assetTitle}`} className={`${owner.secondaryButtonSmall} ${owner.ledgerManageButton}`} onClick={() => setManagedAccessId(asset.trackerCardId)}><ManageIcon className={owner.buttonIcon}/>Manage</button>
-                        {!dealerAppMode && <a className={`${owner.secondaryButtonSmall} ${owner.invoiceEditButton}`} href={'/leads?tracked='+encodeURIComponent(asset.accessId)}>View asset</a>}
+                        {!dealerAppMode && <a className={`${owner.secondaryButtonSmall} ${owner.ledgerManageButton}`} href={'/leads?tracked='+encodeURIComponent(asset.accessId)}>
+                          <svg className={owner.buttonIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <path d="M14 3h7v7m0-7L10 14m0-10H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-5" />
+                          </svg>
+                          View asset
+                        </a>}
                       </div>
                     </div>
                   </div>

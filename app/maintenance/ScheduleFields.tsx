@@ -1,0 +1,297 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import { maintenanceUnit } from '../../lib/maintenance-units';
+import CostDetailIcon from '../../components/CostDetailIcon';
+import styles from './page.module.css';
+import { usagePreview } from './usage-preview';
+import { dateOnly, formatUsage, numberText, typeLabel } from './schedule-format';
+import ScheduleDatePicker from './ScheduleDatePicker';
+
+export type MaintenanceType = 'service' | 'checkup';
+export type TriggerType = 'date' | 'usage';
+export type UsageMetric = 'hours' | 'km' | 'percentage';
+export type DateIntervalUnit = 'days' | 'weeks' | 'months';
+export type UsageIntervalUnit = 'hours' | 'km' | 'percentage';
+export type IntervalUnit = DateIntervalUnit | UsageIntervalUnit;
+
+export type DropdownOption = {
+  value: string;
+  label: string;
+};
+
+export type ScheduleDraft = {
+  maintenanceType: MaintenanceType;
+  triggerType: TriggerType;
+  notes: string;
+  dueDate: string;
+  dueUsage: string;
+  usageMetric: UsageMetric;
+  alertBeforeValue: string;
+  alertBeforeUnit: IntervalUnit;
+  recurringEnabled: boolean;
+  recurringIntervalValue: string;
+  recurringIntervalUnit: IntervalUnit;
+};
+
+export function CheckIcon() {
+  return (
+    <svg className={styles.buttonIcon} viewBox="0 0 24 24" aria-hidden="true">
+      <path fill="currentColor" d="M9.2 16.6 4.9 12.3a1 1 0 1 1 1.4-1.4l2.9 2.9 8.5-8.5a1 1 0 0 1 1.4 1.4l-9.2 9.9a1 1 0 0 1-1.4 0Z" />
+    </svg>
+  );
+}
+
+export function ChevronDownIcon({ className }: { className?: string } = {}) {
+  return (
+    <svg className={className} viewBox="0 0 20 20" aria-hidden="true">
+      <path fill="currentColor" d="M5.2 7.5 10 12.3l4.8-4.8 1.1 1.1-5.3 5.3a.9.9 0 0 1-1.2 0L4.1 8.6l1.1-1.1Z" />
+    </svg>
+  );
+}
+
+const DATE_UNIT_OPTIONS: DropdownOption[] = [
+  { value: 'days', label: 'days' },
+  { value: 'weeks', label: 'weeks' },
+  { value: 'months', label: 'months' },
+];
+
+type MaintenanceDropdownProps = {
+  person?: boolean;
+  label: string;
+  value: string;
+  options: DropdownOption[];
+  onChange: (value: string) => void;
+  className?: string;
+  disabled?: boolean;
+  hideLabel?: boolean;
+  searchable?: boolean;
+  searchPlaceholder?: string;
+  noMatchesLabel?: string;
+};
+
+export function MaintenanceDropdown({
+  person = false,
+  label,
+  value,
+  options,
+  onChange,
+  className = '',
+  disabled = false,
+  hideLabel = false,
+  searchable = false,
+  searchPlaceholder = 'Search options',
+  noMatchesLabel = 'No options found',
+}: MaintenanceDropdownProps) {
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const [isOpen, setIsOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const selectedOption = options.find((option) => option.value === value) ?? options[0];
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const visibleOptions = searchable && normalizedQuery
+    ? options.filter((option) => option.label.toLowerCase().includes(normalizedQuery))
+    : options;
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    function handlePointerDown(event: MouseEvent | TouchEvent) {
+      const target = event.target;
+      if (rootRef.current && target instanceof Node && !rootRef.current.contains(target)) {
+        setIsOpen(false);
+      }
+    }
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        event.stopPropagation();
+        setIsOpen(false);
+        rootRef.current?.querySelector<HTMLButtonElement>('button')?.focus();
+      }
+    }
+
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('touchstart', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('touchstart', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) setSearchQuery('');
+  }, [isOpen]);
+
+  const fieldClassName = hideLabel ? styles.dropdownOnlyField : styles.filterField;
+
+  return (
+    <div className={`${fieldClassName} ${className}`.trim()}>
+      {hideLabel ? null : <span>{label}</span>}
+      <div
+        ref={rootRef}
+        className={`${styles.customFilterSelect} ${isOpen ? styles.customFilterSelectOpen : ''} ${disabled ? styles.customFilterSelectDisabled : ''}`}
+      >
+        <button
+          type="button"
+          className={`${styles.customFilterSelectButton} ${isOpen ? styles.customFilterSelectButtonOpen : ''}`}
+          onClick={() => setIsOpen((open) => !open)}
+          disabled={disabled}
+          aria-haspopup="listbox"
+          aria-expanded={isOpen}
+          aria-label={label}
+        >
+          {person && <CostDetailIcon kind="person" />}
+          <span className={styles.customFilterSelectButtonText}>{selectedOption?.label ?? 'Choose option'}</span>
+          <ChevronDownIcon className={styles.customFilterSelectChevron} />
+        </button>
+
+        {isOpen ? (
+          <div className={`${styles.customFilterSelectMenu} ${styles.scheduleDropdownMenu}`} data-inline-listbox="maintenance-schedule" role="listbox" aria-label={label} onKeyDown={(event) => {
+            if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+            const items = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('button[role="option"]'));
+            if (!items.length) return;
+            event.preventDefault();
+            const index = items.indexOf(document.activeElement as HTMLButtonElement);
+            const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 : (index + (event.key === 'ArrowUp' ? -1 : 1) + items.length) % items.length;
+            items[next]?.focus();
+          }}>
+            {searchable ? (
+              <div className={styles.customFilterSearchRow}>
+                <input
+                  type="search"
+                  className={styles.customFilterSearchInput}
+                  value={searchQuery}
+                  onChange={(event) => setSearchQuery(event.target.value)}
+                  placeholder={searchPlaceholder}
+                  aria-label={searchPlaceholder}
+                  autoComplete="off"
+                />
+              </div>
+            ) : null}
+
+            {visibleOptions.length ? (
+              visibleOptions.map((option) => {
+                const isSelected = option.value === value;
+                return (
+                  <button
+                    key={`${label}-${option.value}`}
+                    type="button"
+                    className={`${styles.customFilterSelectOption} ${isSelected ? styles.customFilterSelectOptionActive : ''}`}
+                    onClick={() => {
+                      onChange(option.value);
+                      setIsOpen(false);
+                      rootRef.current?.querySelector<HTMLButtonElement>('button')?.focus();
+                    }}
+                    role="option"
+                    aria-selected={isSelected}
+                  >
+                    <span className={styles.customFilterSelectOptionLabel}>{option.label}</span>
+                    {isSelected ? <CheckIcon /> : null}
+                  </button>
+                );
+              })
+            ) : (
+              <div className={`${styles.customFilterSelectOption} ${styles.customFilterSelectEmptyOption}`} role="option" aria-disabled="true">
+                <span className={styles.customFilterSelectOptionLabel}>{noMatchesLabel}</span>
+              </div>
+            )}
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+export function ScheduleFields({ step, draft, current, notesLimit, update }: {
+  step: number;
+  notesLimit?: number;
+  draft: ScheduleDraft;
+  current: number | null;
+  update: (change: Partial<ScheduleDraft>) => void;
+}) {
+  const byDate = draft.triggerType === 'date';
+  const metric = draft.usageMetric;
+  const work = draft.maintenanceType;
+  const target = draft.dueUsage === '' ? null : Number(draft.dueUsage);
+  const reading = (value: number | null) => formatUsage(value, metric).replace(/,(?=\d{3}\b)/g, ' ');
+  const due = byDate ? dateOnly(draft.dueDate) : reading(target);
+  const preview = byDate ? null : usagePreview(target, current, draft.alertBeforeValue);
+  const remaining = preview?.remaining;
+  const reminder = preview?.reminder;
+  const passed = reminder != null && (reminder < 0 || (current != null && reminder < current));
+  const remainingText = remaining == null ? '' : remaining === 0 ? 'Due now'
+    : `${reading(Math.abs(remaining))} ${remaining < 0 ? 'overdue' : 'remaining'}`;
+
+  if (step === 4) return (
+    <label className={styles.scheduleField}>
+      <span>{typeLabel(work)} notes <small>(optional)</small></span>
+      <textarea maxLength={notesLimit} aria-label="Notes" value={draft.notes} onChange={event => update({ notes: event.target.value })}
+        placeholder="e.g. Check the hydraulic hose for leaks." />
+    </label>
+  );
+
+  if (step === 0 && byDate) return <ScheduleDatePicker value={draft.dueDate} onChange={dueDate => update({ dueDate })} />;
+
+  const repeat = step === 2;
+  const amount = repeat ? draft.recurringIntervalValue : draft.alertBeforeValue;
+  const inputLabel = step === 0 ? 'Due usage' : repeat ? 'Repeat interval' : 'Reminder amount';
+  const value = step === 0 ? draft.dueUsage : amount;
+  const formatted = numberText(value).replace(/,(?=\d{3}\b)/g, ' ');
+  const input = <input aria-label={inputLabel} required type="number" inputMode={byDate ? 'numeric' : 'decimal'}
+    min={repeat ? (byDate ? 1 : 0.01) : 0} step={byDate ? 1 : 0.01}
+    value={value} aria-describedby={byDate ? undefined : "schedule-unit"}
+    onChange={({ target: { value } }) => update(step === 0 ? { dueUsage: value }
+      : repeat ? { recurringIntervalValue: value } : { alertBeforeValue: value })} />;
+
+  return (
+    <div className={styles.schedulePair}>
+      {repeat ? (
+        <label className={styles.scheduleField}>
+          <span>Repeat {work}</span>
+          <span className={styles.scheduleSwitch}>
+            <input type="checkbox" role="switch" aria-label={`Repeat ${work}`} checked={draft.recurringEnabled}
+              onChange={event => update({ recurringEnabled: event.target.checked })} />
+            {draft.recurringEnabled ? 'On' : 'Off'}
+          </span>
+          <small>{draft.recurringEnabled ? `Turn off for a one-off ${work}.` : `One-off ${work}.`}</small>
+        </label>
+      ) : (
+        <div className={styles.scheduleField}>
+          <span>{step === 0 ? 'Current reading' : `${typeLabel(work)} due ${byDate ? 'on' : 'at'}`}</span>
+          <strong>{step === 0 ? (current == null ? 'Not recorded' : reading(current)) : due}</strong>
+          {step === 1 && remainingText && <small>{remainingText}</small>}
+        </div>
+      )}
+      {(!repeat || draft.recurringEnabled) && (
+        <div className={styles.scheduleField}>
+          <span>{step === 0 ? `${typeLabel(work)} due at` : repeat ? 'Repeat every' : byDate ? 'Remind me before' : 'Remind me'}</span>
+          {byDate ? (
+            <div className={styles.maintenanceInlineFields}>
+              {input}
+              <MaintenanceDropdown label={repeat ? 'Repeat unit' : 'Reminder unit'} hideLabel
+                value={repeat ? draft.recurringIntervalUnit : draft.alertBeforeUnit} options={DATE_UNIT_OPTIONS}
+                onChange={value => update(repeat ? { recurringIntervalUnit: value as DateIntervalUnit } : { alertBeforeUnit: value as DateIntervalUnit })} />
+            </div>
+          ) : (
+            <label className={styles.scheduleAmount}>
+              {input}
+              {Number(value) >= 1000 && <b aria-hidden="true">{formatted}</b>}
+              <span id="schedule-unit">{maintenanceUnit(metric, Number(value))}{step === 1 ? ' before' : ''}</span>
+            </label>
+          )}
+          <div role="status" className={styles.scheduleHint} data-warning={step === 0 ? remaining != null && remaining < 0 : passed && !repeat}>
+            {step === 0 && remainingText && <><CostDetailIcon kind="usage" />{remainingText}</>}
+            {step === 1 && reminder != null && <><CostDetailIcon kind="usage" />
+              {reminder < 0 ? 'Choose a shorter reminder interval.' : passed ? `Already passed · ${reading(reminder)}`
+                : reminder === current ? 'Reminder due now' : `Reminder at ${reading(reminder)}`}
+            </>}
+            {repeat && <><CostDetailIcon kind={byDate ? "calendar" : "usage"} />First {work} {byDate ? 'on' : 'at'} {due}</>}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

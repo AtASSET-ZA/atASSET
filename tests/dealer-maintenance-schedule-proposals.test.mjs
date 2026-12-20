@@ -64,9 +64,12 @@ test('dealer scheduling wizard reuses the owner maintenance flow without the ass
   assert.match(choices, />By date</);
   assert.match(choices, />By usage</);
   assert.match(scheduleModal, /simpleScheduleDialog/);
-  assert.match(scheduleModal, /<ScheduleDatePicker/);
+  assert.match(scheduleModal, /styles\.ownerSchedule/);
+  assert.match(scheduleModal, /<ScheduleFields/);
+  assert.match(read('app/maintenance/maintenance-client.tsx'), /<ScheduleFields/);
+  assert.match(read('app/maintenance/ScheduleFields.tsx'), /<ScheduleDatePicker/);
   assert.doesNotMatch(scheduleModal, /label="Assigned to"/);
-  assert.match(scheduleModal, /'Create schedule'/);
+  assert.match(scheduleModal, /Schedule \$\{draft\.maintenanceType\}/);
   assert.doesNotMatch(scheduleModal, /Choose asset for maintenance/);
 });
 

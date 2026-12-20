@@ -39,7 +39,7 @@ async function main(){
       // Leads mounts the private Parts inbox alongside asset leads. Keep its
       // response shape realistic so this read-only dialog fixture can render.
       if(u.pathname==='/api/parts-network' && r.method()==='GET')return r.respond({status:200,contentType:'application/json',body:JSON.stringify({invitations:[],enquiries:[],shared:[]})});
-      const body=u.pathname.startsWith('/api/dealer-cost-proposals/')?{ok:true,action:'store',invoice:data.invoice}:{ok:true,asset:data.asset,assets:[data.asset],items:[],notifications:[],permissions:data.asset.permissions};
+      const body=u.pathname.startsWith('/api/dealer-cost-proposals/')?{ok:true,action:'store',invoice:data.invoice}:{ok:true,asset:data.asset,assets:[data.asset],staff:[{value:'tech',label:'Test technician'}],items:[],notifications:[],permissions:data.asset.permissions};
       return r.respond({status:200,contentType:'application/json',body:JSON.stringify(body)});
     });
     await page.evaluateOnNewDocument(()=>{
@@ -84,8 +84,21 @@ async function main(){
       await clickText('Next');await clickText('Repeat');
       await page.waitForSelector('input[aria-label="Repeat interval"]');
       await capture(`schedule-repeat-${width}`,'[aria-label="Close maintenance form"]');
+      await clickText('Next');
+      await page.waitForSelector('button[aria-label="Assign to"]');
+      await page.click('button[aria-label="Assign to"]');
+      await clickText('Test technician');
+      assert.equal(await page.$eval('button[aria-label="Email reminders"]',el=>el.textContent.trim()),'Off');
+      await page.click('button[aria-label="Email reminders"]');
+      await clickText('Enter email address');
+      await page.type('input[type="email"]','tech@example.test');
+      await capture(`schedule-recipient-${width}`,'[aria-label="Close maintenance form"]');
       await clickText('Next');await page.waitForSelector('textarea[aria-label="Notes"]');
       await capture(`schedule-notes-${width}`,'[aria-label="Close maintenance form"]');
+      await clickText('Back');
+      await page.waitForSelector('input[type="email"]');
+      assert.equal(await page.$eval('input[type="email"]',el=>el.value),'tech@example.test');
+      assert.equal(await page.$eval('button[aria-label="Assign to"]',el=>el.textContent.trim()),'Test technician');
       await clickText('Back');assert.ok(await page.$('input[aria-label="Repeat interval"]'),'Back preserves repeat settings');
       await clickText('Cancel');await page.waitForFunction(()=>document.body.textContent.includes('Dialog closed'));
       await visit('schedule');await clickText('Checkup');await clickText('By usage');

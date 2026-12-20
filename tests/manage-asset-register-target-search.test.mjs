@@ -27,7 +27,14 @@ test("choosing a delete destination returns to confirmation before deleting", ()
 
 test("each QR download starts with an explicit label size choice", () => {
   assert.match(client, /async function openQrModal\(\)[\s\S]*?setQrLayout\(null\)/);
-  assert.match(client, /aria-pressed=\{qrLayout === "small-qr-25mm"\}/);
-  assert.match(client, /aria-pressed=\{qrLayout === "full-labels-10-per-page"\}/);
+  const modal = client.slice(client.indexOf("{isQrModalOpen && managedRegister ?"), client.indexOf("{managedRegister && isEditDetailsModalOpen ?"));
+  const [sizes, assets] = modal.split(/\) : \(\s*<>/);
+  assert.match(sizes, /Which label size would you like to print\?[\s\S]*?\{!qrLayout \? \(/);
+  assert.match(sizes, /colour="green"[\s\S]*?setQrLayout\("small-qr-25mm"\)/);
+  assert.match(sizes, /colour="blue"[\s\S]*?setQrLayout\("full-labels-10-per-page"\)/);
+  assert.doesNotMatch(sizes, /qrAssetToolbar|generateQrLabelsPdf/);
+  assert.match(assets, /qrAssetToolbar[\s\S]*?qrAssetList/);
+  assert.match(modal, /setQrLayout\(null\)[\s\S]*?Back/);
+  assert.match(modal, /\{qrLayout && \(\s*<button[^>]*?data-asset-choice-action="primary"/);
   assert.match(client, /disabled=\{!qrLayout \|\| isLoadingQrAssets \|\| isGeneratingQrPdf \|\| !selectedQrAssetIds\.length\}/);
 });

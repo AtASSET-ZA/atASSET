@@ -1629,7 +1629,7 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
                   </div>
                 ) : null}
 
-                <div className={filingDocument ? styles.filingPanel : `${styles.uploadWizardPanel} ${wizardStyles.panel}`}>
+                <div className={`${styles.uploadWizardPanel} ${wizardStyles.panel}`}>
                 <fieldset className={`${styles.modalFields} ${styles.uploadWizardFields}`} disabled={busy}>
                 {uploadStep === 'destination' && <div className={styles.scopeChoices}>
                   <button type="button" className={categoryStyles.card} onClick={() => setUploadStep('scope')}>

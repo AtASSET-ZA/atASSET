@@ -4597,7 +4597,13 @@
   font-size: 1rem !important;
   font-weight: 700 !important;
 }
-.filingPanel { min-width: 0; }
+.accountDocumentModal .modalForm[data-upload-slide="scope"] .uploadWizardPanel:has(.filingChoices) {
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
 .filingChoices {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));

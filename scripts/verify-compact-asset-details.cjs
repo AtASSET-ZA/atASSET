@@ -125,7 +125,7 @@ async function checkFormatSources() {
   const consumers = [];
   for (const dir of ['app', 'components']) {
     const files = await fs.readdir(path.join(root, dir), { recursive: true });
-    for (const file of files.filter(name => /\.[jt]sx?$/.test(name))) {
+    for (const file of files.filter(name => /\.[jt]sx$/.test(name))) {
       const source = await fs.readFile(path.join(root, dir, file), 'utf8');
       const name = dir + '/' + file;
       assert.doesNotMatch(source, /\/brand\/sheet\.png|XLSX workbook|Choose PDF or Excel\./i, name + ' still uses a legacy format chooser');

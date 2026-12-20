@@ -1,3 +1,4 @@
+import SharedAssetUnavailable from '../../../components/SharedAssetUnavailable';
 import {canView,sharedAssetAudience} from '../../../lib/asset-permissions';
 import {savedDetail,sharedAssetFilterDetails} from '../../../lib/asset-display-details';
 import {unsharedBusinessDetails} from '../../../lib/register-paperwork';
@@ -16,7 +17,7 @@ export async function resolveAssetShare(token:string) {
   const lead=await readLeadPage(token);
   return lead ? {lead,viewer:await externalLeadAccess(lead)} : null;
 }
-type AssetShareProps = { resolved?:Awaited<ReturnType<typeof resolveAssetShare>>; visibleIds?:string[]; embedded?:boolean; backHref?:string; inline?: boolean; params: { token: string }; searchParams?: { from?: string | string[]; open?: string | string[]; asset?: string } };
+type AssetShareProps = { maintenance?: boolean; resolved?:Awaited<ReturnType<typeof resolveAssetShare>>; visibleIds?:string[]; embedded?:boolean; backHref?:string; inline?: boolean; params: { token: string }; searchParams?: { from?: string | string[]; open?: string | string[]; asset?: string } };
 
 type PreparedShare = {content: ReactElement | null; filters?:Map<string,{year?:string;search:string}>; registrations?: Map<string,string>};
 
@@ -24,9 +25,10 @@ export default async function AssetShareView(props: AssetShareProps) {
   return (await prepareAssetShare(props)).content;
 }
 
-export async function prepareAssetShare({resolved, params, searchParams, inline = false, embedded = false, visibleIds}: AssetShareProps): Promise<PreparedShare> {
+export async function prepareAssetShare({maintenance = false, resolved, params, searchParams, inline = false, embedded = false, visibleIds}: AssetShareProps): Promise<PreparedShare> {
   const header = inline ? null : <Suspense fallback={null}><AppHeader active="none" /></Suspense>;
-  if (!/^[A-Za-z0-9_-]{43}$/.test(params.token)) return {content:<>{header}<SharedAssetCards share={null}/></>};
+  const missing = {content: embedded ? null : <>{header}<SharedAssetUnavailable maintenance={maintenance}/></>};
+  if (!/^[A-Za-z0-9_-]{43}$/.test(params.token)) return missing;
   const selected = typeof searchParams?.asset === 'string' && /^[0-9a-f-]{36}$/i.test(searchParams.asset) ? searchParams.asset : undefined;
   const returnTo=`/asset-share/${params.token}?open=1${selected ? '&asset='+selected : ''}`;
   const entryKey = JSON.stringify([params.token,selected,visibleIds?.slice().sort()]);
@@ -40,20 +42,21 @@ export async function prepareAssetShare({resolved, params, searchParams, inline 
       return {content:<>{header}<SharedEnquiryLanding key={entryKey} returnTo={returnTo} access={access}
         summary={{senderName,assetCount:passwordState.assetCount ?? 0}}/></>};
     }
-    return {content:<>{header}<SharedEnquiryLanding key={entryKey} returnTo={returnTo} access="locked" passwordToken={params.token}
+    return {content:<>{header}<SharedEnquiryLanding key={entryKey} returnTo={returnTo} access="locked" direct={maintenance} passwordToken={params.token}
       summary={{senderName,assetCount:passwordState.assetCount ?? 0}}/></>};
   }
   const opened=resolved===undefined ? await resolveAssetShare(params.token) : resolved;
-  if (!opened) return {content:<>{header}<SharedAssetCards share={null}/></>};
+  if (!opened) return missing;
   const {lead,viewer:{access,user,business,recipientProfile}}=opened;
   const {share,details,reports}=lead;
   const canOpen = ['owner','active','read-only'].includes(access);
   const visible = share.assets.filter(asset => !assetSelection || assetSelection.includes(asset.assetId || ''));
   const summary = {senderName:share.senderName || details?.replyName || '',assetCount:visible.length};
+  if (!visible.length && !lead.superseded) return missing;
   if (!canOpen) return {content:embedded ? null : <>{header}<SharedEnquiryLanding key={entryKey} returnTo={returnTo} access={access} summary={summary}/></>};
   function entry(content:ReactElement) {
     if (embedded) return {content};
-    return {content:<>{header}<SharedEnquiryLanding key={entryKey} returnTo={returnTo} access={access} summary={summary}>
+    return {content:<>{header}<SharedEnquiryLanding key={entryKey} returnTo={returnTo} access={access} summary={summary} direct={maintenance}>
       <SharedEnquiryLive token={params.token} recordActivity={access!=='owner'}/>
       {content}
     </SharedEnquiryLanding></>};
@@ -64,10 +67,10 @@ export async function prepareAssetShare({resolved, params, searchParams, inline 
   if (!embedded && user && access!=='owner' && (needsLatest || (visible.length > 0 && unavailable))) {
     const {default:ReceivedRegisterView}=await import('../../leads/ReceivedRegisterView');
     const ids=lead.originalIds.filter(id=>(!selected || id===selected) && (!visibleIds || visibleIds.includes(id)));
-    return {content:<>{header}<ReceivedRegisterView viewer={user} owner={lead.ownerId} ids={ids} presented={params.token}/></>};
+    return {content:<>{header}<ReceivedRegisterView viewer={user} owner={lead.ownerId} ids={ids} presented={params.token} {...(maintenance ? {maintenance} : {})}/></>};
   }
   const audience=details?.audience;
-  if (!visible.length) return {content:<>{header}<SharedAssetCards share={null}/></>};
+  if (!visible.length) return missing;
   const ids=visible.flatMap(asset=>asset.assetId?[asset.assetId]:[]);
   const canDownload=details?.downloadReports === true;
   const selection=details?.permissionSelection;
@@ -130,5 +133,5 @@ export async function prepareAssetShare({resolved, params, searchParams, inline 
       dealerDetails[ids[i]]=facts;
     });
   }
-  return entry(<SharedAssetCards permissionSelection={selection} dealerDetails={dealerDetails} groups={groups} workspaceMessages={messages} roleAccess={audience?{audience,canDownload,readOnly,actions:details?.roleActions || [],showFiles:Boolean(details?.documentIds?.length)}:undefined} readOwner={!embedded && user && access!=='owner'?lead.ownerId:undefined} initialAssetId={selected} trackViews={Boolean(user && business)} shareToken={params.token} creditToken={business ? params.token : undefined} share={selected || visibleIds ? {...share,assets:visible} : share} senderName={businessName} enquiry={details?{token:params.token,access,reports,reply:details.allowReply?{email:details.replyEmail,phone:details.replyPhone,name:details.replyName}:undefined,permissions:{...details.permissions,reports:leadAllows(lead,'reports'),documents:leadAllows(lead,'documents'),serialNumber:leadAllows(lead,'serialNumber'),replacementPrice:leadAllows(lead,'replacementPrice')}}:undefined}/>);
+  return entry(<SharedAssetCards expandOnOpen={maintenance} permissionSelection={selection} dealerDetails={dealerDetails} groups={groups} workspaceMessages={messages} roleAccess={audience?{audience,canDownload,readOnly,actions:details?.roleActions || [],showFiles:Boolean(details?.documentIds?.length)}:undefined} readOwner={!embedded && user && access!=='owner'?lead.ownerId:undefined} initialAssetId={maintenance ? ids[0] : selected} trackViews={Boolean(user && business)} shareToken={params.token} creditToken={business ? params.token : undefined} share={selected || visibleIds ? {...share,assets:visible} : share} senderName={businessName} enquiry={details?{token:params.token,access,reports,reply:details.allowReply?{email:details.replyEmail,phone:details.replyPhone,name:details.replyName}:undefined,permissions:{...details.permissions,reports:leadAllows(lead,'reports'),documents:leadAllows(lead,'documents'),serialNumber:leadAllows(lead,'serialNumber'),replacementPrice:leadAllows(lead,'replacementPrice')}}:undefined}/>);
 }

@@ -1,7 +1,8 @@
 import AppHeader from '../../components/AppHeader';
 import AssetShareView from '../asset-share/[token]/AssetShareView';
 import {getDealerTrackedAsset} from '../../lib/dealer-maintenance-tracker';
-import {latestGrants,receivedGrants} from '../../lib/received-grants';
+import SharedAssetUnavailable from '../../components/SharedAssetUnavailable';
+import {receivedGrants} from '../../lib/received-grants';
 import {registerInbox} from '../../lib/received-register';
 import ReceivedRegisterView from './ReceivedRegisterView';
 import BusinessSharedAssets from '../business/BusinessSharedAssets';
@@ -31,31 +32,26 @@ export default async function LeadsPage({ searchParams }: { searchParams?: { tra
 
   const {asset,group,share,sender,tracked}=searchParams ?? {};
   if([asset,group,share,sender,tracked].filter(Boolean).length>1)notFound();
-  if(tracked){
-    const item=await getDealerTrackedAsset(session.user.id,tracked);
-    if(!item)notFound();
-    const ids=[item.assetId];
-    const grant=latestGrants(await receivedGrants(session.user,item.ownerUserId,undefined,ids)).get(item.assetId);
-    if(grant?.enabled) return <><AppHeader active="leads"/><ReceivedRegisterView viewer={session.user} owner={item.ownerUserId} ids={ids}/></>;
-    // A tracking grant alone does not give access to the customer's register.
-    return <><AppHeader active="leads"/><main style={{maxWidth:960,margin:'2rem auto',padding:'1.5rem'}}>
-      <a href={'/tracking?open='+encodeURIComponent(item.accessId)}>Back to maintenance</a>
-      <h1>{item.assetTitle}</h1><p>{item.ownerName} · Maintenance access only</p>
-      <p>{[item.registrationNumber,item.serialNumber].filter(Boolean).join(' · ')}</p>
-      {item.photoUrls.map((url,i)=><img key={url} src={url} alt={item.assetTitle+' photo '+(i+1)} style={{maxWidth:'100%',borderRadius:16}}/>)}
-    </main></>;
+  if (tracked !== undefined) {
+    const item = typeof tracked === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(tracked)
+      ? await getDealerTrackedAsset(session.user.id, tracked) : null;
+    // Tracking identifies the asset. The register independently verifies the current share.
+    return <><AppHeader active="leads"/>{item
+      ? <ReceivedRegisterView viewer={session.user} owner={item.ownerUserId} ids={[item.assetId]} maintenance />
+      : <SharedAssetUnavailable maintenance />}</>;
   }
+  const missing = <><AppHeader active="leads"/><SharedAssetUnavailable /></>;
   if(sender)return <><AppHeader active="leads"/><ReceivedRegisterView viewer={session.user} owner={sender}/></>;
   if(share){
     if(!/^[A-Za-z0-9_-]{43}$/.test(share))notFound();
     const grants=(await receivedGrants(session.user)).filter(g=>g.source===share && g.enabled);
-    if(!grants.length)notFound();
+    if(!grants.length)return missing;
     return <><AppHeader active="leads"/><AssetShareView inline params={{token:share}} visibleIds={grants.map(g=>g.asset_id)}/></>;
   }
   if(asset || group){
     const history=await receivedGrants(session.user);
     const origin=history.find(g=>g.lead && g.source===(asset || group) && g.enabled);
-    if(!origin)notFound();
+    if(!origin)return missing;
     const ids=history.filter(g=>g.enabled && g.owner_id===origin.owner_id && (g.source===origin.source || (group && origin.batch && g.batch===origin.batch))).map(g=>g.asset_id);
     return <><AppHeader active="leads"/><ReceivedRegisterView viewer={session.user} owner={origin.owner_id} ids={ids}/></>;
   }

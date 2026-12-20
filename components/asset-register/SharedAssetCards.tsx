@@ -86,7 +86,7 @@ export default function SharedAssetCards({
   example = false,
   senderName = "",
   allowBusinessDetails = false,
-  groups, workspaceMessages, readOwner, dealerDetails, permissionSelection, roleAccess:suppliedAccess, guestReturnTo, creditToken, shareToken, initialAssetId, trackViews, audienceCards,
+  groups, workspaceMessages, readOwner, dealerDetails, permissionSelection, roleAccess:suppliedAccess, guestReturnTo, creditToken, shareToken, initialAssetId, expandOnOpen, trackViews, audienceCards,
 }: {
   example?: boolean;
   share: PublicAssetShare | null;
@@ -99,7 +99,7 @@ export default function SharedAssetCards({
   enquiry?: ExternalLeadActionData;
   senderName?: string;
   allowBusinessDetails?: boolean;
-  audienceCards?: AudienceCardDetails[]; initialAssetId?: string; trackViews?: boolean;
+  audienceCards?: AudienceCardDetails[]; initialAssetId?: string; expandOnOpen?: boolean; trackViews?: boolean;
   permissionSelection?:PermissionSelection;
   roleAccess?:{financeExportVersions?:Record<string,string>;audience:Audience;canDownload:boolean;actions:string[];showFiles:boolean;contact?:string;readOnly?:boolean};
   guestReturnTo?: string; creditToken?: string; shareToken?: string;
@@ -223,6 +223,15 @@ export default function SharedAssetCards({
     setValueAsset(null);
     return ()=>{++openAttempt.current;};
   },[selectionKey, initialAssetId, shareToken]);
+  // Use the same live permission check as the View details button.
+  useEffect(() => {
+    if (!expandOnOpen || !initialAssetId || !shareToken) return;
+    const index = share?.assets.findIndex(item => item.assetId === initialAssetId) ?? -1;
+    if (index < 0) return;
+    const controller = new AbortController();
+    void openAsset(index, initialAssetId, undefined, controller.signal);
+    return () => controller.abort();
+  }, [expandOnOpen, selectionKey, initialAssetId, shareToken]);
   function handleSummaryJump(jump:SummaryJump) {
     if (!shareToken || !roleAccess || !share || jump.signal?.aborted || openedJumps.has(jump)) return;
     if ((member && member!==jump.assetId) || (initialAssetId && initialAssetId!==jump.assetId)) return;

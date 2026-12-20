@@ -5,6 +5,7 @@ function load(file,mocks){const exports={};mocks={ '../../lib/billing':{getBilli
 const token='a'.repeat(43);
 const lead={share:{senderName:'Private sender',assets:[{title:'Private tractor',serialNumber:'PRIVATE-SERIAL'}]},details:{recipientEmail:'private@example.test',request:'Private request'},reports:[{id:'report',label:'Private report'}]};
 const mocks={
+ '../../../components/SharedAssetUnavailable':{default:'Unavailable'},
  '../../../lib/asset-permissions':require('./helpers/load-ts.cjs')('lib/asset-permissions.ts'),
  '../../../lib/asset-display-details':require('./helpers/load-ts.cjs')('lib/asset-display-details.ts'),
  '../../../lib/register-paperwork':require('./helpers/load-ts.cjs')('lib/register-paperwork.ts'),
@@ -103,8 +104,8 @@ test('malformed asset share tokens stop before password or database checks',asyn
   '../../../lib/guest-leads':{readLeadPage:async()=>{leadReads++;return null;}},
  });
  const output=await page.default({params:{token:'invalid'}});
- assert.equal(output.props.children[1].type,'AssetCards');
- assert.equal(output.props.children[1].props.share,null);
+ assert.equal(output.props.children[1].type,'Unavailable');
+ assert.equal(output.props.children[1].props.maintenance,false);
  assert.equal(passwordChecks,0);
  assert.equal(leadReads,0);
 });
@@ -326,6 +327,7 @@ test('Business opens its inbox directly and only reads shares for active verifie
  const shared={token,sender:'Sender',title:'Vehicles',assets:[{id:'one',title:'Tractor'},{id:'two',title:'Truck'}]};
  const link='/asset-share/'+token+'?open=1';
  const page=load('app/business/page.tsx',{
+  '../../components/SharedAssetUnavailable':{default:'Unavailable'},
   '../../components/SharedEnquiryLanding':{default:'Landing'},
   '../asset-share/[token]/AssetShareView':{default:'AssetShareView'},
   '../../components/AppHeader':{default:'Header'},
@@ -477,20 +479,19 @@ test('individual and grouped Shared Assets pages load only their recipient-scope
  let account='business';
  let grants=[{source:id,asset_id:id,owner_id:'sender',lead:true,enabled:true},{source:token,asset_id:id,owner_id:'sender',enabled:true}];
  const viewer={id:'recipient'};
+ let tracking={assetId:id,ownerUserId:'sender',assetTitle:'Private tractor',photoUrls:['secret-photo']};
  const page=load('app/leads/page.tsx',{
+  '../../components/SharedAssetUnavailable':{default:'Unavailable'},
+  '../../lib/dealer-maintenance-tracker':{getDealerTrackedAsset:async(user,access)=>{assert.equal(user,viewer.id);assert.equal(access,id);return tracking;}},
   '../asset-share/[token]/AssetShareView':{default:'AssetShareView'},'../../components/AppHeader':{default:'Header'},
   './ReceivedRegisterView':{default:'Register'},'../business/BusinessSharedAssets':{default:'Inbox'},
   '../../lib/received-register':{registerInbox:async user=>{assert.deepEqual(user,viewer);return {shares:[]};}},
-  '../../lib/dealer-maintenance-tracker':{getDealerTrackedAsset:async (userId,trackingId)=>{
-    assert.equal(userId,viewer.id);assert.equal(trackingId,id);return null;
-  }},
   '../../lib/received-grants':{receivedGrants:async user=>{assert.deepEqual(user,viewer);return grants;}},
   'next/navigation':{notFound(){throw Error('404')},redirect(path){throw Error(path)}},
   '../../lib/account-profile':{getAccountProfile:async()=>({accountType:account})},
   '../../lib/account-access':{requireActivePageAccess:async()=>({session:{user:viewer}})},
   '../../lib/middleman-account':{isMiddlemanAccountSubtype:()=>false},
  });
- await assert.rejects(page.default({searchParams:{tracked:id}}),/404/);
  for(const key of ['asset','group']){
    const view=(await page.default({searchParams:{[key]:id}})).props.children[1];
    assert.equal(view.type,'Register');assert.deepEqual(view.props,{viewer,owner:'sender',ids:[id]});
@@ -500,8 +501,21 @@ test('individual and grouped Shared Assets pages load only their recipient-scope
  assert.equal(view.type,'AssetShareView');assert.deepEqual(view.props,{inline:true,params:{token},visibleIds:[id]});
  await assert.rejects(page.default({searchParams:{share:token,group:id}}),/404/);
  await assert.rejects(page.default({searchParams:{share:'invalid'}}),/404/);
+ const tracked=async access=>(await page.default({searchParams:{tracked:access}})).props.children[1];
+ const direct=await tracked(id);
+ assert.equal(direct.type,'Register');
+ assert.deepEqual(direct.props,{viewer,owner:'sender',ids:[id],maintenance:true});
+ assert.doesNotMatch(JSON.stringify(direct),/Private tractor|secret-photo/);
+ tracking=null;
+ for(const access of [id,'invalid','']){
+   const missing=await tracked(access);
+   assert.equal(missing.type,'Unavailable');
+   assert.equal(missing.props.maintenance,true);
+ }
  grants=[];
- for(const selection of [{share:token},{asset:id},{group:id}])await assert.rejects(page.default({searchParams:selection}),/404/);
+ for(const selection of [{share:token},{asset:id},{group:id}]){
+   assert.equal((await page.default({searchParams:selection})).props.children[1].type,'Unavailable');
+ }
  account='owner';
  await assert.rejects(page.default({searchParams:{asset:id}}),/account/);
 });
@@ -549,4 +563,48 @@ test('combined register search indexes registration only from an accessible lice
  locked=false;access='wrong-recipient';
  assert.deepEqual(await view.prepareAssetShare(props),{content:null});
  assert.equal(reports,3);
+});
+
+test('maintenance opens only the tracked asset and respects locked and revoked shares',async()=>{
+ const id='bbbbbbbb-bbbb-4bbb-9bbb-bbbbbbbbbbbb';
+ const props={maintenance:true,inline:true,params:{token},visibleIds:[id]};
+ let available=true, locked=false;
+ const page=load('app/asset-share/[token]/AssetShareView.tsx',{...mocks,
+   '../../../lib/guest-leads':{readProtectedShareSenderName:async()=>'Sender',readLeadPage:async()=>available?{...lead,share:{assets:[{assetId:id,title:'Tractor'},{assetId:'other',title:'Other asset'}]}}:null},
+   '../../../lib/external-lead-access':{externalLeadAccess:async()=>({access:'active'}),leadAllows:()=>false},
+   '../../../lib/asset-share-links':{getAssetSharePasswordState:async()=>({ownerId:'owner',protected:locked,unlocked:!locked})},
+ });
+ const view=async input=>(await page.default(input)).props.children[1];
+ const direct=await view(props);
+ assert.equal(direct.props.direct,true);
+ const card=direct.props.children[1];
+ assert.equal(card.props.initialAssetId,id);
+ assert.equal(card.props.expandOnOpen,true);
+ assert.deepEqual(card.props.share.assets.map(item=>item.assetId),[id]);
+ assert.equal((await view({...props,visibleIds:['deleted']})).type,'Unavailable');
+ locked=true;
+ const gate=await view(props);
+ assert.equal(gate.props.access,'locked');
+ assert.equal(gate.props.direct,true);
+ assert.equal(gate.props.children,undefined);
+ locked=false;
+ available=false;
+ for(const maintenance of [true,false]){
+   const missing=await view({...props,maintenance});
+   assert.equal(missing.type,'Unavailable');
+   assert.equal(missing.props.maintenance,maintenance);
+ }
+ assert.equal((await page.prepareAssetShare({...props,embedded:true})).content,null);
+});
+
+test('unavailable shared assets offer only the return destination for their entry point',()=>{
+ const Missing=load('components/SharedAssetUnavailable.tsx',{'../app/business-network/accept/page.module.css':{default:{}}}).default;
+ const {renderToStaticMarkup}=require('react-dom/server');
+ for(const maintenance of [true,false]){
+   const markup=renderToStaticMarkup(Missing({maintenance}));
+   assert.match(markup,/Oops!/);
+   assert.match(markup,maintenance ? /stopped sharing/ : /revoked this link/);
+   assert.match(markup,maintenance ? /href="\/tracking"/ : /href="\/"/);
+   assert.equal(markup.match(/href=/g).length,1);
+ }
 });

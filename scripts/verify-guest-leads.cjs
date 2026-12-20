@@ -342,7 +342,8 @@ export default function Validation(){
    await page.goto('http://127.0.0.1:3033/asset-share/invalid',{waitUntil:'networkidle2'});
    await page.waitForSelector('[data-website-canvas]');
    await page.waitForSelector('[data-website-zoom-host=ready] [data-site-workspace-zoom-controls]');
-   assert.ok(await page.evaluate(()=>document.body.textContent.includes('This link is no longer available')));
+   assert.equal(await page.$eval('main h1',el=>el.textContent.trim()),'Oops! This asset is no longer available.');
+   assert.equal(await page.$eval('main a[href="/"]',el=>el.textContent.trim()),'Back to Home');
    await page.goto('http://127.0.0.1:3033/business-network/example?from=X%20Farms',{waitUntil:'networkidle2'});
    await page.waitForFunction(()=>document.body.textContent.includes('Example Toyota Hilux'));
    const manageCard='button[aria-label="Manage Example Toyota Hilux"]';

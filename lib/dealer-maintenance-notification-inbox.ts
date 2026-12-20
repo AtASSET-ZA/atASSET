@@ -141,10 +141,12 @@ export async function listDealerMaintenanceNotificationsForViewer(input: {
   const notifications: DealerMaintenanceViewerNotification[] = [
     ...assignedProblemNotifications,
     ...reportedProblemNotifications,
-    ...maintenanceNotifications.map((notification) => ({
-      ...notification,
-      assignedToViewer: Boolean(input.staffId),
-    })),
+    ...maintenanceNotifications
+      .filter(item => (item.assignedStaffId || null) === (input.staffId || null))
+      .map(({assignedStaffId, ...notification}) => ({
+        ...notification,
+        assignedToViewer: Boolean(assignedStaffId),
+      })),
   ].sort((left, right) => {
     if (left.assignedToViewer !== right.assignedToViewer) return left.assignedToViewer ? -1 : 1;
     return Date.parse(right.createdAtIso) - Date.parse(left.createdAtIso);

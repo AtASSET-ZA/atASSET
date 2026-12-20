@@ -210,6 +210,7 @@ export type DealerMaintenanceAccessSummary = {
 };
 
 export type DealerMaintenanceNotification = {
+  assignedStaffId?: string | null;
   id: string;
   accessId: string;
   assetId: string;
@@ -260,6 +261,7 @@ type DealerMaintenanceAccessRow = {
 };
 
 type DealerMaintenanceNotificationRow = {
+  assigned_staff_id: string | null;
   id: string;
   access_id: string;
   asset_register_item_id: string;
@@ -2002,7 +2004,7 @@ export async function syncDealerMaintenanceNotifications(dealerUserId: string, v
       for(const record of asset.openMaintenanceRecords){
         const when=times.get(record.id);
         if(!when || record.computedStatus!=='upcoming')continue;
-        viewer.assignments.push({id:'assigned:'+record.id+':'+when,accessId:asset.accessId,assetId:asset.assetId,
+        viewer.assignments.push({assignedStaffId:viewer.staffId,id:'assigned:'+record.id+':'+when,accessId:asset.accessId,assetId:asset.assetId,
           maintenanceRecordId:record.id,status:'assigned',title:'Maintenance assigned to you',
           body:asset.assetTitle+' · '+record.title,isRead:false,isCurrent:true,createdAtIso:when});
       }
@@ -2052,6 +2054,7 @@ export async function listDealerMaintenanceNotifications(
   const result = await getDb().query<DealerMaintenanceNotificationRow>(
     `
       select
+        route.routing->>'dealerStaffId' as assigned_staff_id,
         notification.id::text,
         notification.access_id::text,
         notification.asset_register_item_id::text,
@@ -2085,6 +2088,7 @@ export async function listDealerMaintenanceNotifications(
     accessId: row.access_id,
     assetId: row.asset_register_item_id,
     maintenanceRecordId: row.maintenance_record_id,
+    assignedStaffId: row.assigned_staff_id,
     status: row.notification_status as 'due_soon' | 'due' | 'overdue',
     title: row.title,
     body: row.body,

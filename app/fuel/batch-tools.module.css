@@ -63,3 +63,22 @@
   :global(:where(html:not(:has([data-website-canvas])))) .dialog footer button { font-size: 15px; min-height: 46px; padding: 8px; }
   :global(:where(html:not(:has([data-website-canvas])))) .tools strong { width: 100%; }
 }
+.dialog[data-slips="true"] .groups .choice {
+  min-height: 38px;
+  padding: 7px 12px;
+  font-size: 15px;
+}
+.slipFields { display: flex; flex-direction: column; gap: 8px; }
+.slipFields h4 { margin: 0 0 4px; font-size: 16px; }
+.dialog .slipFields button, .dialog .vat button {
+  min-height: 40px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  font-weight: 650;
+  background: var(--app-surface,#fff);
+}
+.dialog .slipFields button:hover, .dialog .vat button[aria-pressed="true"] {
+  background: var(--app-success-soft,#eaf6ef);
+  border-color: var(--app-primary,#17654c);
+}
+.vat { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }

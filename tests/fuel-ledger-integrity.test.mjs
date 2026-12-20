@@ -820,7 +820,7 @@ test('fuel sheet range paste respects visible columns and named imports retain t
 });
 
 test('Storage bulk edits count populated targets, preserve other cells and validate affected fields', () => {
-  const { bulkTargets, planEdit, fields, groups, loadVisibility } = loadTs('app/fuel/storage-sheet.ts');
+  const { bulkTargets, planEdit, fields, groups, loadVisibility } = loadTs('app/fuel/batch-tools.ts');
   const { labels } = loadTs('lib/fuel-sheet.ts');
   assert.deepEqual(Object.values(groups).flat().sort(), Object.keys(labels).sort());
   assert.equal(new Set(fields).size, 12);
@@ -847,4 +847,37 @@ test('Storage bulk edits count populated targets, preserve other cells and valid
     ['time','2530'],['unit','km'],['serial','D'],['serial','unknown'],['reading','-1']]) {
     assert.ok(edit(key,value,true).error,key);
   }
+});
+
+test('Fuel Slips tools cover exactly the slip fields and validate changes against each receipt', () => {
+  const { planEdit, slipGroups, loadVisibility } = loadTs('app/fuel/batch-tools.ts');
+  const { slipLabels, parseSlip } = loadTs('lib/fuel-sheet.ts');
+  assert.deepEqual(Object.values(slipGroups).flat().sort(), Object.keys(slipLabels).sort());
+  assert.ok(loadVisibility('no-browser',true).includes('vatRate'));
+  assert.ok(!loadVisibility('no-browser',true).includes('fuelType'));
+  const slip = {
+    serial:'GD6', supplierName:'Garage', date:'02/12/2024', fuelType:'Diesel', litres:'10',
+    pricePerLitre:'20', before:'10', after:'60', unit:'km', reading:'100', operator:'Anna',
+    activity:'Travel', place:'George',
+  };
+  const index = new Map([['GD6', {title:'Hilux',usageMetric:'km'}]]);
+  const edit = (key, value, row = slip, slips = true) =>
+    planEdit([row], [0], key, value, true, index, slips);
+  for (const [key,value] of [['balance','Deduct'], ['fuelType','Unknown'], ['cardLast4','12345'],
+    ['vatRate','101'], ['vatIncluded','Maybe'], ['vatAmount','201'], ['pricePerLitre','0'],
+    ['totalAmount','195'], ['unit','%'], ['serial','missing']])
+    assert.ok(edit(key,value).error, key);
+  assert.ok(edit('supplierName','Shell',slip,false).error);
+  assert.ok(edit('fuelType','Petrol',slip,false).error);
+  assert.ok(edit('litres','9',{...slip,vatAmount:'195'}).error);
+  assert.ok(edit('pricePerLitre','25',{...slip,totalAmount:'200'}).error);
+  assert.equal(edit('pricePerLitre','20',{serial:'GD6'}).error,'');
+  assert.equal(edit('fuelType','ulp95').next[0].fuelType,'Petrol');
+  assert.equal(parseSlip(edit('pricePerLitre','22,50').next[0]).totalAmount,225);
+  assert.equal(parseSlip(edit('cardLast4','0012').next[0]).cardLast4,'0012');
+  assert.equal(parseSlip(edit('vatIncluded','No').next[0]).vatIncluded,false);
+  const plan = planEdit([slip, {...slip, supplierName:''}], [0,1], 'supplierName', 'Shell', false, index, true);
+  assert.equal(plan.changed,1);
+  assert.equal(plan.next[0],slip);
+  assert.equal(plan.next[1].supplierName,'Shell');
 });

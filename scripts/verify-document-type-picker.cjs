@@ -172,15 +172,16 @@ export default function Page({searchParams}:{searchParams?:{readOnly?:string}}){
   await click('Keep document');
   await click('Close Standalone');
   await click('Filter');await click('General document');await click('Other');
+  assert.ok(await page.$('[data-document-types] [aria-pressed="true"]'));await click('Apply filters');
   await page.waitForSelector('[aria-label="Open Standalone"]');
   assert.equal(await page.$('[aria-label="Open Saved title"]'),null);
   await page.click('button[aria-haspopup="dialog"][data-tooltip^="Filter by"]');
-  await click('Turn filter off');
+  await click('Clear filters');
   await page.waitForFunction(()=>!document.querySelector('[role=dialog]'));
   assert.ok(await page.$('[aria-label="Open Saved title"]'));
   assert.ok(await page.$('[aria-label="Open Standalone"]'));
   await click('Filter');await click('Related to an asset');await page.waitForSelector(row);
-  await checkDocumentNavigation('[data-asset-choice-modal]');
+  await checkDocumentNavigation('[data-asset-choice-modal]', true);
   assert.equal(await page.$eval('[data-asset-choice-action="primary"]', button => button.disabled), true);
   assert.deepEqual(await page.$$eval(row+' [data-asset-choice-secondary] > span', lines =>
     [...new Set(lines.map(line => getComputedStyle(line).fontWeight))]
@@ -191,7 +192,7 @@ export default function Page({searchParams}:{searchParams?:{readOnly?:string}}){
   await click('Unselect shown (1)');
   await click('Clear');
   assert.equal(await page.$$eval(row, els=>els.length),assets.length);
-  await page.click(row);await click('Next');await click('Insurance');await click('Policy');
+  await page.click(row);await click('Next');await click('Insurance');await click('Policy');await click('Apply filters');
   await page.waitForSelector('[aria-label="Open Saved title"]');
   assert.equal(await page.$('[aria-label="Open Standalone"]'),null);
   await click('Clear filter');
@@ -311,14 +312,15 @@ export default function Page({searchParams}:{searchParams?:{readOnly?:string}}){
     'Back has the standard action width: '+JSON.stringify(dimensions));
    assert(dimensions.height >= 36 && dimensions.height <= 80, 'Back fits one row: '+JSON.stringify(dimensions));
   }
-  async function checkDocumentNavigation(selector) {
+  async function checkDocumentNavigation(selector, filtering = false) {
    const controls = await page.$$eval(selector + ' footer button', buttons => buttons.map(button => {
      const css = getComputedStyle(button);
      return { label:button.textContent.trim(), hasIcon:!!button.querySelector('svg'),
        width:button.offsetWidth, height:button.offsetHeight,
        padding:[css.paddingTop,css.paddingRight,css.paddingBottom,css.paddingLeft] };
    }));
-   assert.equal(controls.length, 2);
+   assert.equal(controls.length, filtering ? 3 : 2);
+   if (filtering) assert.equal(controls.splice(1, 1)[0].label, 'Apply filters');
    const [back,next] = controls;
    assert.match(back.label, /^(Back|Cancel)$/);
    assert.equal(next.label, 'Next');

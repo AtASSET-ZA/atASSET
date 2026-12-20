@@ -48,8 +48,84 @@ export const slipLabels = {
 };
 export type Column = keyof typeof labels | keyof typeof slipLabels;
 export const slipFuels = ['Diesel', 'Petrol', 'Paraffin', 'AdBlue'];
-export const slipUnits = ['Hours', 'km', 'N/A'];
 export type FuelRow = Partial<Record<Column, string>>;
+// Recognise whole labels only. Leave unknown values intact for correction in the sheet.
+const fuelAliases = [
+  [
+    'Diesel',
+    [
+      'diesel',
+      'diesel 10ppm',
+      'diesel 50ppm',
+      'diesel 500ppm',
+      '10ppm diesel',
+      '50ppm diesel',
+      '500ppm diesel',
+      'diesel 10 ppm',
+      'diesel 50 ppm',
+      'diesel 500 ppm',
+      'diesel 50',
+      'diesel 10',
+      'dsl',
+      'diesiel',
+    ],
+  ],
+  [
+    'Petrol',
+    [
+      'petrol',
+      'petrol 93',
+      'petrol 95',
+      'unleaded',
+      'unleaded 93',
+      'unleaded 95',
+      'ulp',
+      'ulp 93',
+      'ulp 95',
+      'ulp93',
+      'ulp95',
+      'gasoline',
+      'petrol unleaded',
+    ],
+  ],
+  ['Paraffin', ['paraffin', 'paraffien', 'parafin', 'kerosene', 'illuminating paraffin']],
+  ['AdBlue', ['adblue', 'ad blue', 'ad-blue', 'def', 'diesel exhaust fluid']],
+] as const;
+const unitAliases = [
+  ['Hours', ['hours', 'h', 'hr', 'hrs', 'hour', 'engine hours', 'machine hours', 'ure', 'uur']],
+  ['km', ['km', 'kms', 'kilometre', 'kilometres', 'kilometer', 'kilometers', 'odometer', 'kilos']],
+  ['N/A', ['n/a', 'na', 'n.a.', 'not applicable', 'none', 'nvt', 'n.v.t.']],
+] as const;
+
+export function slipCellValue(key: Column, input: string, typing = false): string {
+  const value = typing ? input : input.trim();
+  if (key === 'date') {
+    const iso = value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (iso) return iso[3] + '/' + iso[2] + '/' + iso[1];
+    const date = value.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/);
+    if (date) return date[1].padStart(2, '0') + '/' + date[2].padStart(2, '0') + '/' + date[3];
+    if (/^\d{8}$/.test(value) || (typing && /^(?:\d{3,8}|\d{2}\/\d{3,6})$/.test(value)))
+      return value
+        .replaceAll('/', '')
+        .replace(/^(\d\d)(?=\d)/, '$1/')
+        .replace(/^(\d\d\/\d\d)(?=\d)/, '$1/');
+  }
+  if (key === 'time') {
+    if (/^\d{4}$/.test(value)) return value.slice(0, 2) + ':' + value.slice(2);
+    if (/^\d{3}$/.test(value))
+      return typing && Number(value.slice(0, 2)) <= 23
+        ? value.slice(0, 2) + ':' + value.slice(2)
+        : '0' + value[0] + ':' + value.slice(1);
+    if (/^\d:\d{2}$/.test(value)) return '0' + value;
+  }
+  if (!typing && (key === 'fuelType' || key === 'unit')) {
+    const alias = value.toLowerCase().replace(/\s+/g, ' ');
+    for (const [name, list] of key === 'fuelType' ? fuelAliases : unitAliases)
+      if (list.some((item) => item === alias)) return name;
+  }
+  return value;
+}
+
 export const columns = Object.keys(labels) as Column[];
 export const maxEntries = 500;
 export const balances = {
@@ -107,7 +183,12 @@ export function fromCells(cells: string[][], start = 0, slips = false, visible?:
   if (!rows.length || rows.length > maxEntries) throw Error('Enter 1 to ' + maxEntries + ' records.');
   return rows.map((row) => {
     if (row.length > keys.length) throw Error('Extra cells found. Check the template column order.');
-    return Object.fromEntries(row.map((value, i) => [keys[i]!, value.trim()])) as FuelRow;
+    return Object.fromEntries(
+      row.map((value, i) => {
+        const key = keys[i]!;
+        return [key, slips ? slipCellValue(key, value) : value.trim()];
+      }),
+    ) as FuelRow;
   });
 }
 
@@ -147,7 +228,7 @@ function parseFill(row: FuelRow, slip: boolean, report: Report) {
       report(key, 'Use text for ' + headings[key] + '.');
       return '';
     }
-    return value.trim();
+    return slip ? slipCellValue(key, value) : value.trim();
   }
   function choice<T extends string>(key: Column, options: Record<string, T>) {
     const match = Object.keys(options).find((k) => k.toLowerCase() === field(key).toLowerCase());

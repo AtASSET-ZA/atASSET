@@ -12,6 +12,7 @@ type Props<K extends string> = {
   columns: K[];
   hidden: K[];
   labels: Partial<Record<K, string>>;
+  formatValue?: (key: K, value: string, typing: boolean) => string;
   options: Partial<Record<K, string[]>>;
   limit: number;
   rowCount: number;
@@ -33,6 +34,7 @@ export default function EntrySheetTools<K extends string>({
   hidden,
   labels,
   options,
+  formatValue,
   rowCount,
   limit,
   count,
@@ -124,7 +126,7 @@ export default function EntrySheetTools<K extends string>({
                   aria-label="New value"
                   value={value}
                   placeholder={key === 'date' || key === 'invoiceDate' ? 'DD/MM/YYYY' : undefined}
-                  onChange={(e) => setValue(e.target.value)}
+                  onChange={(e) => setValue(formatValue ? formatValue(key, e.target.value, true) : e.target.value)}
                 />
               )}
             </label>

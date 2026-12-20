@@ -8815,7 +8815,9 @@ export default function AssetRegisterClient({
     );
     scrollToAssetCard(focusAssetId, true);
 
-    if (!desktopAccess && shouldOpenMarketplaceModal && matchingAsset) {
+    if (focusAction === 'dispose' && canUseOwnerOnlyAssetActions && !disposedMode && !busyDeleteId) {
+      handleDeleteFromDialog(matchingAsset);
+    } else if (!desktopAccess && shouldOpenMarketplaceModal && matchingAsset) {
       window.setTimeout(() => {
         void openMarketplaceModal(matchingAsset);
       }, 0);

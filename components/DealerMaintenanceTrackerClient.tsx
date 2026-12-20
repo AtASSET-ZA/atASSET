@@ -1249,11 +1249,11 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
                         <strong className={owner.invoicePrice}>{!record ? 'Not scheduled' : isCompletedCard ? formatDate(record.completedAtIso) : dueLabel(record,asset.usageMetric)}</strong>
                         <span className={owner.invoiceVatLabel}>{isCompletedCard ? 'Completed on' : record?.title || 'Maintenance'}</span>
                       </div>
-                      <div className={`${owner.rowActions} ${styles.ownerActions}`}>
+                      <div data-tracker-actions className={`${owner.rowActions} ${styles.ownerActions}`}>
                         {asset.permissions.canAddMaintenance && <button type="button" className={`${owner.secondaryButtonSmall} ${owner.invoiceOpenButton}`} onClick={() => record && !isCompletedCard ? setServiceTarget({asset,record}) : setWorkChoiceAsset(asset)}>
                           <ServiceIcon className={owner.buttonIcon}/>{!isCompletedCard && record?.maintenanceType === 'checkup' ? 'Record check-up' : 'Record service'}</button>}
                         <button type="button" className={`${owner.secondaryButtonSmall} ${owner.invoiceEditButton}`} aria-expanded={isOpen} onClick={toggle}><ChevronDownIcon className={owner.detailsChevron}/>{isOpen ? 'Hide details' : 'View details'}</button>
-                        <button type="button" className={`${owner.secondaryButtonSmall} ${owner.ledgerManageButton}`} onClick={() => setManagedAccessId(asset.trackerCardId)}><ManageIcon className={owner.buttonIcon}/>Manage</button>
+                        <button type="button" aria-label={`Manage ${asset.assetTitle}`} className={`${owner.secondaryButtonSmall} ${owner.ledgerManageButton}`} onClick={() => setManagedAccessId(asset.trackerCardId)}><ManageIcon className={owner.buttonIcon}/>Manage</button>
                         {!dealerAppMode && <a className={`${owner.secondaryButtonSmall} ${owner.invoiceEditButton}`} href={'/leads?tracked='+encodeURIComponent(asset.accessId)}>View asset</a>}
                       </div>
                     </div>
@@ -1275,7 +1275,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
                       </dl>
                     </div>
                     <div className={owner.rowActions}>
-                      <button type="button" className={owner.secondaryButtonSmall} onClick={() => void toggleMaintenance(asset)} disabled={isHistoryChecking}>History</button>
+                      <button type="button" aria-label="View maintenance history" className={owner.secondaryButtonSmall} onClick={() => void toggleMaintenance(asset)} disabled={isHistoryChecking}>History</button>
                       <button type="button" className={owner.secondaryButtonSmall} onClick={() => setDeleteTrackingTarget(asset)}>Stop tracking</button>
                     </div>
                   </section>}

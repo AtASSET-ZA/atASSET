@@ -147,7 +147,7 @@ async function main(){
       await capture(`showroom-${width}`,'[aria-label="Close advert manager"]');
       console.log(`PASS real account dialogs at ${width}x${height}`);
     }
-    // Cover the shared tracking card from phone to desktop. The three actions,
+    // Cover the shared tracking card from phone to desktop. The four actions,
     // long asset title and recurring schedule reproduce the reported layout pressure.
     for (const width of [1920,1440,1024,768,430]) {
       await page.setViewport({width,height:1080});
@@ -155,13 +155,14 @@ async function main(){
       await page.waitForSelector('button[aria-label^="Manage 2023"]');
       await page.evaluate(()=>document.fonts.ready);
       const result=await page.evaluate(()=>{
-        const card=document.querySelector('[class*="trackerExpandedCard"]');
-        const header=card.querySelector('[class*="trackerExpandedHeader"]');
+        const card=document.querySelector('article[data-tracker-card="open"]');
+        const header=card.querySelector('[class*="invoiceHeader"]');
         const bounds=card.getBoundingClientRect();
-        const targets=[header,...header.querySelectorAll('button,[class*="trackerStatusValue"]'),...card.querySelectorAll('[class*="assetDetailRow"]')];
+        const targets=[header,...header.querySelectorAll('button,a,[class*="invoiceValueBlock"]'),...card.querySelectorAll('dl div')];
         const clipped=targets.filter(el=>{const r=el.getBoundingClientRect();return r.left<bounds.left-2||r.right>bounds.right+2||el.scrollWidth>el.clientWidth+2;}).map(el=>el.textContent.trim());
-        const cutValues=[...card.querySelectorAll('[class*="assetDetailRow"] > strong')].filter(el=>el.scrollHeight>el.clientHeight+2).map(el=>el.textContent);
-        const actionRects=[...header.querySelectorAll('button')].map(el=>el.getBoundingClientRect());
+        const cutValues=[...card.querySelectorAll('dl dd')].filter(el=>el.scrollHeight>el.clientHeight+2).map(el=>el.textContent);
+        if(!card.querySelector('[aria-label="View maintenance history"]')) throw Error('Missing maintenance history');
+        const actionRects=[...header.querySelectorAll('[data-tracker-actions] :is(button,a)')].map(el=>el.getBoundingClientRect());
         const overlaps=actionRects.some((r,i)=>actionRects.slice(i+1).some(s=>r.left<s.right&&r.right>s.left&&r.top<s.bottom&&r.bottom>s.top));
         card.scrollIntoView({block:'start'});
         return {clipped,cutValues,overlaps,actions:actionRects.length,compactActions:actionRects.every(r=>r.height<=96),viewportFits:bounds.left>=-2&&bounds.right<=innerWidth+2};
@@ -172,7 +173,7 @@ async function main(){
       assert.deepEqual(result.cutValues,[],`Tracking detail values clipped at ${width}`);
       assert.equal(result.overlaps,false,`Tracking actions overlap at ${width}`);
       assert.equal(result.compactActions,true,`Tracking actions must remain compact at ${width}`);
-      assert.equal(result.actions,3,'Service, History and Manage must all be tested');
+      assert.equal(result.actions,4,'Record service, View details, Manage and View asset must all be tested');
       console.log(`PASS expanded website tracking card at ${width}px`);
     }
     // Regression for desktop Leads nested inside a narrower outer card.
@@ -222,7 +223,7 @@ async function main(){
         const card=document.querySelector('[data-shared-register-card]');
         const outer=card.closest('article').getBoundingClientRect();
         const bounds=card.getBoundingClientRect();
-        const targets=[card.querySelector('[class*="assetTitleBlock"]'),...card.querySelectorAll('[class*="registerActions"] > button, [class*="assetDetailRow"]')];
+        const targets=[card.querySelector('[class*="assetTitleBlock"]'),...card.querySelectorAll('[class*="registerActions"] > button, dl div')];
         const clipped=targets.filter(el=>{const r=el.getBoundingClientRect();return r.left<bounds.left-2||r.right>bounds.right+2||el.scrollWidth>el.clientWidth+2||el.scrollHeight>el.clientHeight+2;}).map(el=>el.textContent.trim());
         // Register prices use a tight line height. Measure the rendered text
         // against the card and any clipping ancestors, including in canvas zoom.

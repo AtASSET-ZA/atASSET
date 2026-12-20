@@ -1,7 +1,7 @@
 'use client';
 import AssetChooseIcon from './AssetChooseIcon';
 
-import { Children, cloneElement, isValidElement, useEffect, useId, useRef, useState, type ReactNode, type Ref } from 'react';
+import { createContext, useContext, Children, cloneElement, isValidElement, useEffect, useId, useRef, useState, type ReactNode, type Ref } from 'react';
 import styles from './FilterFlow.module.css';
 import DropdownOverlay from './DropdownOverlay';
 import picker from './AssetPicker.module.css';
@@ -10,8 +10,17 @@ import AssetSerialNumber from './AssetSerialNumber';
 
 type FilterAssetPicker = { title: string; assets: Array<{ id: string; title: string; meta?: string; serialNumber?: string; selectedMethod?: string; categoryLabel?: string }> };
 
+const SetInvalid = createContext<(invalid: boolean) => void>(() => {});
+
+export function FilterProgress({ step, total }: { step: number; total: number }) {
+  return <div className={styles.steps} role="status">
+    Step {step} of {total}
+    <span aria-hidden="true">{Array.from({ length: total }, (_, i) => <i key={i} data-filled={i < step} />)}</span>
+  </div>;
+}
+
 /** Shared filter dialog: keep choices in the caller so Back never loses an answer. */
-export default function FilterFlow({ dimOnOpen = false, activeCount, footerStart, title, children, onClose, onExit, nextClassName, onClear, onApply, dialogRef, showCancelAndClear = false, overview = false, applyLabel = 'Apply filters' }: {
+export default function FilterFlow({ dimOnOpen = false, activeCount, footerStart, title, children, onClose, onExit, nextClassName, onClear, onApply, dialogRef, grouped = false, applyLabel = 'Apply filters' }: {
   dimOnOpen?: boolean;
   activeCount?: number;
   footerStart?: ReactNode;
@@ -23,19 +32,24 @@ export default function FilterFlow({ dimOnOpen = false, activeCount, footerStart
   onClear: () => void;
   onApply: () => void;
   dialogRef?: Ref<HTMLDivElement>;
-  showCancelAndClear?: boolean;
-  overview?: boolean;
+  grouped?: boolean;
   applyLabel?: string;
 }) {
   const titleId = useId();
   const steps = Children.toArray(children);
   const [step, setStep] = useState(0);
+  const [invalid, setInvalid] = useState(false);
+  function moveTo(index: number) {
+    setInvalid(false);
+    setStep(index);
+  }
   const bodyRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const currentStep = Math.min(step, steps.length - 1);
   const question = steps[currentStep];
-  const assetQuestion = isValidElement<{assetPicker?: FilterAssetPicker; onChange: (value: string) => void}>(question) && question.props.assetPicker ? question : null;
-  const assetPicker = assetQuestion?.props.assetPicker;
+  const assetQuestion = isValidElement<{assetPicker?: FilterAssetPicker; disabled?: boolean; onChange: (value: string) => void}>(question) && question.props.assetPicker ? question : null;
+  const assetPicker = assetQuestion && !assetQuestion.props.disabled
+    ? assetQuestion.props.assetPicker : undefined;
 
 
   useEffect(() => {
@@ -51,7 +65,7 @@ export default function FilterFlow({ dimOnOpen = false, activeCount, footerStart
     <div className={styles.overlay} data-website-overlay onMouseDown={(event) => {
       if (event.target === event.currentTarget) onClose();
     }}>
-      <div className={assetPicker ? `${styles.dialog} ${picker.modal}` : `${styles.dialog} ${overview ? styles.overviewDialog : ''}`} data-dim-on-open={dimOnOpen || undefined} data-register-filters={activeCount !== undefined || undefined} data-asset-choice-modal={assetPicker ? "true" : undefined} ref={(node) => {
+      <div className={assetPicker ? `${styles.dialog} ${picker.modal}` : `${styles.dialog} ${grouped ? styles.overviewDialog : styles.staged}`} data-dim-on-open={dimOnOpen || undefined} data-register-filters={activeCount !== undefined || undefined} data-asset-choice-modal={assetPicker ? "true" : undefined} ref={(node) => {
         rootRef.current = node;
         if (typeof dialogRef === 'function') dialogRef(node);
         else if (dialogRef) (dialogRef as { current: HTMLDivElement | null }).current = node;
@@ -66,34 +80,42 @@ export default function FilterFlow({ dimOnOpen = false, activeCount, footerStart
         else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
       }}>
         <header className={styles.header} data-asset-choice-header={assetPicker ? "true" : undefined}>
-          <div><h2 id={titleId}>{assetPicker?.title || title}</h2>{activeCount ? <span className={styles.filterCount}>{activeCount} active</span> : null}{assetPicker ? <p>Choose a saved asset, or include all assets.</p> : null}</div>
+          <div>
+            <h2 id={titleId}>{assetPicker?.title || title}</h2>
+            <FilterProgress step={currentStep + 1} total={steps.length} />
+            {activeCount ? <span className={styles.filterCount}>{activeCount} active</span> : null}
+          </div>
           <button className={styles.close} type="button" onClick={onExit ?? onClose} aria-label="Close filters" data-modal-close="true">×</button>
         </header>
         <div className={assetPicker ? picker.contents : styles.body} ref={bodyRef} tabIndex={-1} key={currentStep}>
-          {!assetPicker && !overview ? <p className={styles.progress}>Question {currentStep + 1} of {steps.length}</p> : null}
-          {overview ? <div className={styles.overviewGrid}>{steps}</div> : assetQuestion ? cloneElement(assetQuestion, {onChange: (value: string) => {assetQuestion.props.onChange(value); if(currentStep < steps.length - 1) setStep(currentStep + 1);}}) : question}
+          <SetInvalid.Provider value={setInvalid}>
+            {assetQuestion ? cloneElement(assetQuestion, {onChange: (value: string) => {
+              assetQuestion.props.onChange(value);
+              if (currentStep < steps.length - 1) moveTo(currentStep + 1);
+            }}) : question}
+          </SetInvalid.Provider>
         </div>
         <footer className={styles.footer} data-asset-choice-footer={assetPicker ? "true" : undefined}>
           {footerStart}
-          {assetPicker ? <>{showCancelAndClear && <button type="button" className={styles.clear} onClick={onClear}>Clear filters</button>}{currentStep > 0 ? <button type="button" onClick={()=>setStep(currentStep - 1)}>Back</button> : null}<button type="button" onClick={onClose}>Cancel</button></> : <>
-          <button type="button" className={styles.clear} onClick={() => { onClear(); if (!overview) onClose(); }}>Clear filters</button>
-          {!overview && currentStep > 0 ? <button type="button" onClick={() => setStep(currentStep - 1)}>Back</button> : null}
-          {showCancelAndClear && <button type="button" onClick={onClose}>Cancel</button>}
-          {overview || currentStep === steps.length - 1 ? <button type="button" className={`${styles.apply} ${nextClassName ?? ''}`} aria-live={activeCount !== undefined ? "polite" : undefined} onClick={onApply}>{applyLabel}</button> : null}
-          {!overview && currentStep < steps.length - 1 ? <button type="button" className={`${styles.next} ${nextClassName ?? ''}`} onClick={() => setStep(currentStep + 1)}>Next</button> : null}
-          </>}
+          <button type="button" className={styles.clear} onClick={() => { onClear(); if (!grouped) onClose(); }}>Clear filters</button>
+          {currentStep > 0 && <button type="button" className={styles.back} onClick={() => moveTo(currentStep - 1)}>Back</button>}
+          {currentStep < steps.length - 1 && <button type="button" className={styles.next} disabled={invalid} onClick={() => moveTo(currentStep + 1)}>Next</button>}
+          <button type="button" data-asset-choice-action={assetPicker ? "primary" : undefined} className={`${styles.apply} ${nextClassName ?? ''}`} disabled={invalid} aria-live={activeCount !== undefined ? "polite" : undefined} onClick={onApply}>{applyLabel}</button>
         </footer>
       </div>
     </div>
   );
 }
 
-export function FilterQuestion({ clearable, label, value, options, onChange, disabled = false, searchable = false, searchPlaceholder = 'Search options', noMatchesLabel = 'No matches found', menuClassName = '', disabledHint = 'Choose a specific option in the previous question to narrow this further, or continue with all.', assetPicker }: {
+export function FilterQuestion({ presentation, year, yearRange, clearable, label, value, options, onChange, disabled = false, searchable = false, searchPlaceholder = 'Search options', noMatchesLabel = 'No matches found', menuClassName = '', disabledHint = 'Choose a specific option in the previous question to narrow this further, or continue with all.', assetPicker }: {
   label: string;
   value: string;
   options: readonly { value: string; label: string }[];
   onChange: (value: string) => void;
   disabled?: boolean;
+  presentation?: 'cards' | 'year' | 'month' | 'list';
+  year?: string;
+  yearRange?: [number, number];
   clearable?: boolean;
   searchable?: boolean;
   searchPlaceholder?: string;
@@ -136,6 +158,19 @@ export function FilterQuestion({ clearable, label, value, options, onChange, dis
   useEffect(() => {
     if (open) document.getElementById(`${menuId}-${activeIndex}`)?.scrollIntoView({ block: 'nearest' });
   }, [open, activeIndex, menuId]);
+  if (presentation === 'list') return <div className={styles.question} role="group" aria-labelledby={id}>
+    <label id={id} htmlFor={menuId}>{label}</label>
+    <input id={menuId} type="search" placeholder={searchPlaceholder} value={query} onChange={event => setQuery(event.target.value)} />
+    <div className={styles.results}>
+      {visible.map(option => <button type="button" key={option.value} aria-pressed={value === option.value} onClick={() => onChange(option.value)}>
+        {option.label}{value === option.value && <span aria-hidden="true">✓</span>}
+      </button>)}
+      {!matches.length && <small role="status">{noMatchesLabel}</small>}
+    </div>
+  </div>;
+  if (presentation) return <ChoiceGrid kind={presentation} label={label} year={year} yearRange={yearRange}
+    options={options} value={value} disabled={disabled} onChange={onChange} />;
+  if (assetPicker && disabled) return <p className={styles.hint}>Go back to choose an owner, or continue with all assets.</p>;
   if (assetPicker) return <>
     <div data-asset-choice-toolbar="true"><input aria-label="Search saved assets" placeholder="Search assets..." value={query} onChange={event=>setQuery(event.target.value)} /><button type="button" onClick={()=>setQuery('')}>Clear</button></div>
     <div data-asset-choice-list="true">{options.filter((option,index)=>index === 0 || `${option.label} ${assetPicker.assets.find(asset=>asset.id === option.value)?.serialNumber || ''}`.toLowerCase().includes(query.trim().toLowerCase())).map(option=>{
@@ -196,14 +231,104 @@ export function FilterThresholdQuestion({ label, unit, value, presets, onChange 
   presets: number[];
   onChange: (value: string) => void;
 }) {
+  const setInvalid = useContext(SetInvalid);
   const [custom, setCustom] = useState(Boolean(value) && !presets.some((preset) => String(preset) === value));
   return <div className={styles.question}>
-    <FilterQuestion label={label} value={custom ? 'custom' : value} options={[
+    <FilterQuestion presentation="cards" label={label} value={custom ? 'custom' : value} options={[
       { value: '', label: 'Any time' },
       ...presets.map((preset) => ({ value: String(preset), label: `Within ${preset.toLocaleString('en-ZA')} ${unit}` })),
       { value: 'custom', label: 'Enter a limit' },
-    ]} onChange={(next) => { setCustom(next === 'custom'); onChange(next === 'custom' ? '' : next); }} />
-    {custom ? <label>Maximum {unit}<input type="number" min="0" step="1" value={value} onChange={(event) => onChange(event.target.value)} /></label> : null}
+    ]} onChange={(next) => { setCustom(next === 'custom'); setInvalid(next === 'custom'); onChange(next === 'custom' ? '' : next); }} />
+    {custom ? <label>Maximum {unit}<input autoFocus type="number" min="0" step="1" value={value} onChange={event => {
+      const next = event.target.value;
+      if (!next || /^\d+$/.test(next)) {
+        setInvalid(!next);
+        onChange(next);
+      }
+    }} /></label> : null}
     <small>Overdue maintenance stays included. If you set several limits, any matching limit is enough.</small>
+  </div>;
+}
+
+const localYear = new Intl.DateTimeFormat('en', { year: 'numeric', timeZone: 'Africa/Johannesburg' });
+const symbols: Record<string, string> = {
+  manual: 'M4 20l4-1L21 6l-3-3L5 16zM15 6l3 3',
+  automatic: 'M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5',
+  needs_review: 'M12 8v5m0 3v.1M12 2 1 21h22z',
+  calendar: 'M4 5h16v16H4zM8 3v4m8-4v4M4 10h16M8 14h2m4 0h2m-8 3h2',
+  done: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M8 12l3 3 5-6',
+  upcoming: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2',
+  repair: 'M21 6a6 6 0 0 1-7 8l-7 7-4-4 7-7a6 6 0 0 1 8-7l-4 4 3 3z',
+  viewed: 'M2 12Q12-3 22 12 12 27 2 12M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+  new: 'M4 12h16M12 4v16',
+  fuel_slip: 'M3 21h12M5 21V3h9v18M5 10h9m0 3h3v4a2 2 0 0 0 4 0V8l-4-4',
+  all: 'M5 3h14v18H5zM9 8h6m-6 4h6m-6 4h4',
+};
+const iconKeys: Record<string, string> = {
+  custom: 'manual', attention: 'needs_review', warning: 'needs_review', over_budget: 'needs_review',
+  completed: 'done', on_track: 'done', checkup: 'done', service: 'repair', tracking: 'viewed',
+  monthly: 'calendar', annual: 'calendar', recurring: 'calendar', open: 'upcoming',
+};
+
+function ChoiceGrid({ kind, label, year, yearRange = [1000, 9999], options, value, disabled, onChange }: {
+  kind: 'cards' | 'year' | 'month';
+  label: string;
+  year?: string;
+  yearRange?: [number, number];
+  options: readonly { value: string; label: string }[];
+  value: string;
+  disabled: boolean;
+  onChange: (value: string) => void;
+}) {
+  const setInvalid = useContext(SetInvalid);
+  const id = useId();
+  const current = localYear.format(new Date());
+  const recent = [current, String(Number(current) - 1)];
+  const all = options[0]?.value ?? 'all';
+  const [custom, setCustom] = useState(kind === 'year' && value !== all && !recent.includes(value));
+  const [input, setInput] = useState(custom ? value : '');
+  const valid = (text: string) => /^[1-9]\d{3}$/.test(text) && Number(text) >= yearRange[0] && Number(text) <= yearRange[1];
+  const choices = kind === 'year' ? [
+    { value: all, label: 'All years' },
+    ...recent.map(value => ({ value, label: value })),
+    { value: 'custom', label: 'Custom year' },
+  ] : kind === 'month' ? options.slice(1) : options;
+  const month = kind === 'month';
+  const heading = month && year && year !== 'all' ? `Which month in ${year}?` : label;
+  return <div className={styles.choices} role="group" aria-labelledby={id}>
+    <div className={styles.prompt}>
+      <h3 id={id}>{heading}</h3>
+      {month && <button type="button" disabled={disabled} aria-pressed={value === all} onClick={() => onChange(all)}>All months</button>}
+    </div>
+    {disabled && <p className={styles.hint}>Choose a year to filter by month, or apply filters for all months.</p>}
+    <div className={styles.grid} data-months={month} data-count={choices.length}>
+      {choices.map(option => {
+        const selected = custom ? option.value === 'custom' : value === option.value;
+        const icon = kind === 'year' && option.value !== 'custom' ? 'calendar' : iconKeys[option.value] ?? option.value;
+        return <button type="button" key={option.value} aria-pressed={selected} disabled={disabled} onClick={() => {
+          const manual = kind === 'year' && option.value === 'custom';
+          setCustom(manual);
+          setInvalid(manual && !valid(input));
+          if (!manual) onChange(option.value);
+          else if (valid(input)) onChange(input);
+        }}>
+          {!month && <span aria-hidden="true"><svg viewBox="0 0 24 24"><path d={symbols[icon] ?? symbols.all} /></svg></span>}
+          {option.label}
+          {selected && <i aria-hidden="true">✓</i>}
+        </button>;
+      })}
+    </div>
+    {custom && <label className={styles.manualYear}>
+      Enter year
+      <input autoFocus inputMode="numeric" placeholder="YYYY" maxLength={4} value={input} list={id + '-years'}
+        aria-invalid={!!input && !valid(input)} aria-describedby={id + '-hint'} onChange={event => {
+          const next = event.target.value.replace(/\D/g, '');
+          setInput(next);
+          setInvalid(!valid(next));
+          if (valid(next)) onChange(next);
+        }} />
+      <small id={id + '-hint'}>{yearRange[0] === 1000 ? 'Enter a four-digit year.' : `Enter a year from ${yearRange[0]} to ${yearRange[1]}.`}</small>
+      <datalist id={id + '-years'}>{options.slice(1).filter(o => !recent.includes(o.value)).map(o => <option key={o.value} value={o.value} />)}</datalist>
+    </label>}
   </div>;
 }

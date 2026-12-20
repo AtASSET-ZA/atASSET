@@ -2569,15 +2569,7 @@ export default function FuelClient({
     openFuelSlipManagerFilterSelect,
   ]);
 
-  useEffect(() => {
-    const availableYears = new Set(fuelSlipManagerYearOptions.map((option) => option.value));
-    const normalizeYear = (filters: FuelSlipManagerFilterState) => (
-      availableYears.has(filters.year) ? filters : { ...filters, year: 'all' }
-    );
-    setFuelSlipManagerFilters(normalizeYear);
-    setDraftFuelSlipManagerFilters(normalizeYear);
 
-  }, [fuelSlipManagerYearOptions]);
 
   useEffect(() => {
     const managerDropdownOpen = fuelSlipManagerFilterOpen && Boolean(openFuelSlipManagerFilterSelect);
@@ -4864,19 +4856,21 @@ export default function FuelClient({
           />
           <FilterQuestion
             label="Which source or status?"
-            value={draftFuelSlipManagerFilters.capture}
-            options={FUEL_SLIP_CAPTURE_FILTER_OPTIONS}
+            presentation="cards" value={draftFuelSlipManagerFilters.capture}
+            options={FUEL_SLIP_CAPTURE_FILTER_OPTIONS.map(option => ({
+              ...option, label: option.value === 'manual' ? 'Manual' : option.value === 'automatic' ? 'Uploaded' : option.label,
+            }))}
             onChange={(value) => setDraftFuelSlipManagerFilters((current) => ({ ...current, capture: value as FuelSlipCaptureFilter }))}
           />
           <FilterQuestion
             label="Which year?"
-            value={draftFuelSlipManagerFilters.year}
+            presentation="year" value={draftFuelSlipManagerFilters.year}
             options={fuelSlipManagerYearOptions}
             onChange={(value) => setDraftFuelSlipManagerFilters((current) => ({ ...current, year: value }))}
           />
           <FilterQuestion
             label="Which month?"
-            value={draftFuelSlipManagerFilters.month}
+            presentation="month" year={draftFuelSlipManagerFilters.year} value={draftFuelSlipManagerFilters.month}
             options={fuelSlipManagerMonthOptions}
             onChange={(value) => setDraftFuelSlipManagerFilters((current) => ({ ...current, month: value }))}
           />

@@ -116,12 +116,12 @@ export default function BusinessSharedAssets({shares:initial,remaining,unreadCou
         {!rows.length && (status === 'all' || statusReady) && (!remaining || extra) && <p className={asset.emptyState}>{shares.length?'No shares match your search or filters.':'Assets shared with your business will appear here.'}</p>}
       </>}
     </section></section>
-    {draft && <FilterFlow overview title="Filter shared assets" onClose={()=>setDraft(null)}
+    {draft && <FilterFlow title="Filter shared assets" onClose={()=>setDraft(null)}
       onClear={()=>{setApplied(defaults);setDraft(defaults);}}
       onApply={()=>{setApplied(draft);setDraft(null);}}>
-      <FilterQuestion label="Year" value={draft.year} options={[{value:'',label:'All years'}, ...Array.from(years).sort().reverse().map(year=>({value:year,label:year}))]} onChange={year=>setDraft({...draft,year})}/>
-      <FilterQuestion label="Month" value={draft.month} options={[{value:'',label:'All months'}, ...months]} onChange={month=>setDraft({...draft,month})}/>
-      <FilterQuestion label="Status" value={draft.status} options={[{value:'all',label:'All shared'},{value:'new',label:'New'},{value:'viewed',label:'Viewed'}]} onChange={status=>setDraft({...draft,status:status as SharedStatus})}/>
+      <FilterQuestion label="Which year?" presentation="year" value={draft.year} options={[{value:'',label:'All years'}, ...Array.from(years).sort().reverse().map(year=>({value:year,label:year}))]} onChange={year=>setDraft({...draft,year})}/>
+      <FilterQuestion label="Which month?" presentation="month" year={draft.year} value={draft.month} options={[{value:'',label:'All months'}, ...months]} onChange={month=>setDraft({...draft,month})}/>
+      <FilterQuestion label="Which status?" presentation="cards" value={draft.status} options={[{value:'all',label:'All shared'},{value:'new',label:'New'},{value:'viewed',label:'Viewed'}]} onChange={status=>setDraft({...draft,status:status as SharedStatus})}/>
     </FilterFlow>}
   </main>;
 }

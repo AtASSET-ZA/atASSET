@@ -4650,10 +4650,10 @@ export default function MyInvoicesClient({
       ) : null}
 
       {filterOpen ? (
-        <FilterFlow showCancelAndClear title="Filter cost records" onClose={closeFilterPanel} onClear={clearFilters} onApply={applyFilters}>
+        <FilterFlow title="Filter cost records" onClose={closeFilterPanel} onClear={clearFilters} onApply={applyFilters}>
           {dealerMode ? (
             <FilterQuestion
-              label="Which company or owner?"
+              label="Which company or owner?" presentation="list"
               value={draftFilters.ownerId}
               options={ownerFilterOptions}
               searchable
@@ -4679,19 +4679,21 @@ export default function MyInvoicesClient({
           />
           <FilterQuestion
             label="Which source?"
-            value={draftFilters.source}
-            options={dealerMode ? DEALER_SOURCE_FILTER_OPTIONS : SOURCE_FILTER_OPTIONS}
+            presentation="cards" value={draftFilters.source}
+            options={(dealerMode ? DEALER_SOURCE_FILTER_OPTIONS : SOURCE_FILTER_OPTIONS).map(option => ({
+              ...option, label: option.value === 'all' ? 'All sources' : option.value === 'manual' ? 'Manual' : option.value === 'automatic' ? 'Uploaded' : option.label,
+            }))}
             onChange={(value) => setDraftFilters((current) => ({ ...current, source: value as FilterSource }))}
           />
           <FilterQuestion
             label="Which year?"
-            value={draftFilters.year}
+            presentation="year" yearRange={[2000, 2100]} value={draftFilters.year}
             options={yearFilterOptions}
             onChange={(value) => setDraftFilters((current) => ({ ...current, year: value, month: value === 'all' ? 'all' : current.month }))}
           />
           <FilterQuestion
             label="Which month?"
-            value={draftFilters.month}
+            presentation="month" year={draftFilters.year} value={draftFilters.month}
             options={monthFilterOptions}
             onChange={(value) => setDraftFilters((current) => ({ ...current, month: value }))}
             disabled={draftFilters.year === 'all'}

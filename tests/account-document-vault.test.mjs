@@ -309,7 +309,8 @@ test('Document Vault refinements use guided modal flows instead of pills and bro
   assert.match(client, /uploadStep === 'files'[\s\S]*?setUploadStep\('details'\)/);
 
   assert.match(client, /setModalMode\('filter'\)/);
-  assert.match(client, /if \(modalMode === 'filter'\) return applyFilter\(documentType\)/);
+  assert.match(client, /if \(modalMode === 'filter'\) return updateDraft\('documentType', documentType\)/);
+  assert.match(client, /applyFilter\(draft.documentType \|\| null\)\}>Apply filters/);
   assert.doesNotMatch(client, /id="document-vault-filters" className=\{styles\.filterPanel\}/);
 
   assert.match(client, /Move to Recycle Bin\?/);

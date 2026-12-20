@@ -42,6 +42,7 @@ import { isAssetInvoiceType,
   type AccountDocumentType,
 } from '../../lib/account-document-taxonomy';
 import styles from './page.module.css';
+import { FilterProgress } from '../../components/FilterFlow';
 import ScopeChoice from '../../components/ScopeChoice';
 import wizardStyles from '../../components/AimWizardModal.module.css';
 import accountStyles from '../account/page.module.css';
@@ -865,7 +866,7 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
   }
 
   function selectDocumentType(documentType: DocumentType) {
-    if (modalMode === 'filter') return applyFilter(documentType);
+    if (modalMode === 'filter') return updateDraft('documentType', documentType);
     const option = getAccountDocumentType(documentType);
     if (!option) return;
     setDraft((current) => ({
@@ -1371,8 +1372,11 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
     );
   }
 
+  const filtering = modalMode === 'filter';
+  const filterProgress = filtering && <FilterProgress step={showDocumentTypeOptions ? 2 : 1} total={2} />;
   const filingDocument = modalMode === 'upload' && uploadStep === 'scope';
   const chooseGeneralDocument = () => {
+    if (filtering && draft.assetIds.length) updateDraft('documentType', '');
     updateDraft('assetIds', []);
     setDocumentTypeSearch('');
     setTypeGroup(null);
@@ -1600,6 +1604,7 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
               <div className={wizardStyles.headerText}>
                 <h2 id="document-modal-title">{uploadStep === 'destination' ? 'Upload document' : uploadStep === 'scope' ? (modalMode === 'filter' ? 'Filter documents' : modalMode === 'edit' ? 'Edit document' : 'Upload document') : uploadStep === 'assets' ? 'Linked asset' : uploadStep === 'files' ? 'Choose files' : 'Extra details'}</h2>
                 {uploadStep === 'destination' && <p>Choose where to save this document.</p>}
+                {filterProgress}
                 {filingDocument && <p className={styles.filingQuestion}>How would you like to file this document?</p>}
                 {uploadStep === 'scope' && modalMode === 'edit' && <p>Review the asset link and update the document details.</p>}
                 {(uploadStep === 'files' || uploadStep === 'details' || (uploadStep === 'scope' && modalMode === 'edit')) && assetSubheader}
@@ -1628,11 +1633,14 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
                     <span className={categoryStyles.icon}><Icon name="link" /></span><strong>Client asset</strong>
                   </button>
                 </div>}
-                {filingDocument ? <div className={styles.filingChoices}>
+                {filingDocument || (filtering && uploadStep === 'scope') ? <div className={styles.filingChoices}>
                   <ScopeChoice colour="green" icon={<Icon name="link" />} label="Related to an asset"
-                    description="Link this document to a specific asset." onClick={() => setUploadStep('assets')} />
+                    description={filtering ? "Choose one or more assets." : "Link this document to a specific asset."} onClick={() => {
+                      if (filtering && !draft.assetIds.length) updateDraft('documentType', '');
+                      setUploadStep('assets');
+                    }} />
                   {!disposed && <ScopeChoice colour="blue" icon={<Icon name="document" />} label="General document"
-                    description="Save without linking to an asset." onClick={chooseGeneralDocument} />}
+                    description={filtering ? "Show documents without an asset." : "Save without linking to an asset."} onClick={chooseGeneralDocument} />}
                 </div> : uploadStep === 'scope' && <div className={styles.scopeChoices}>
                   <button type="button" className={categoryStyles.card} data-category="licence" onClick={() => setUploadStep('assets')}>
                     <span className={categoryStyles.icon}><Icon name="link" /></span><strong>{modalMode !== 'edit' ? 'Related to an asset' : draft.assetIds.length ? 'Change asset' : 'Link to an asset'}</strong>
@@ -1756,12 +1764,12 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
                 </div>
               </div>
 
-              {modalMode === 'filter' && uploadStep === 'scope' && filter && (
+              {filtering && uploadStep === 'scope' && (
                 <footer className={`${styles.modalFooter} ${wizardStyles.footer}`}>
                   <button type="button" className={`${styles.cancelButton} ${wizardStyles.secondaryAction}`} onClick={() => {
                     setFilter(null);
                     closeModal();
-                  }}>Turn filter off</button>
+                  }}>Clear filters</button>
                 </footer>
               )}
               {filingDocument && <footer className={`${styles.modalFooter} ${wizardStyles.footer}`}>
@@ -1799,6 +1807,7 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
             <header data-download-header="true">
               <div>
                 <h2 id="document-type-title">{typeGroup ? assetTypeGroups[typeGroup] : 'Choose a document type'}</h2>
+                {filterProgress}
                 {assetSubheader}
               </div>
               <button type="button" onClick={closeModal} aria-label="Close document type chooser" data-modal-close="true">×</button>
@@ -1832,7 +1841,11 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
                 setDocumentTypeSearch('');
                 documentTypeModalRef.current?.querySelector<HTMLInputElement>('input[type="search"]')?.focus();
               }}>Back</button>
-              {modalMode === 'filter' && !typeGroup && <button type="button" onClick={() => applyFilter(null)}>All types</button>}
+              {filtering && <>
+                <button type="button" onClick={() => { setFilter(null); closeModal(); }}>Clear filters</button>
+                <button type="button" aria-pressed={!draft.documentType} onClick={() => updateDraft('documentType', '')}>All types</button>
+                <button type="button" data-download-primary="true" onClick={() => applyFilter(draft.documentType || null)}>Apply filters</button>
+              </>}
               {modalMode === 'edit' && !draft.documentType && !typeGroup && (
                 <button type="button" onClick={() => { setShowDocumentTypeOptions(false); setUploadStep('details'); }}>Keep unclassified</button>
               )}
@@ -1859,7 +1872,8 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
             <header className={styles.assetSelectionHeader} data-asset-choice-header="true">
               <div>
                 <h2 id="asset-picker-title">{choosingClient ? 'Choose client asset' : 'Choose assets'}</h2>
-                <p id="asset-picker-description">{choosingClient ? 'Choose where to save the document.' : 'Select the saved assets these documents belong to.'}</p>
+                {filterProgress}
+                <p id="asset-picker-description">{filtering ? 'Choose one or more assets to filter documents.' : choosingClient ? 'Choose where to save the document.' : 'Select the saved assets these documents belong to.'}</p>
               </div>
               <button type="button" onClick={closeModal} disabled={busy} aria-label="Close asset chooser" data-modal-close="true"><span aria-hidden="true">×</span></button>
             </header>
@@ -1943,6 +1957,7 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
               <button type="button" data-document-back className={styles.cancelButton} disabled={busy} onClick={returnToPreviousUploadStep}>
                 {modalMode === 'upload' && desktop.workspace ? 'Cancel' : <>{showNavigationArrows && <Icon name="chevron-left" />}Back</>}
               </button>
+              {filtering && <button type="button" disabled={!draft.assetIds.length} onClick={() => applyFilter(null)}>Apply filters</button>}
               {!choosingClient && <button type="submit" data-document-next className={styles.uploadButton} data-asset-choice-action="primary" disabled={busy || !draft.assetIds.length}>
                 {documentActionLabel()}
               </button>}

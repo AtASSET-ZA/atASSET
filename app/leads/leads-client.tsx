@@ -3997,22 +3997,22 @@ export default function LeadsClient({
       ) : null}
 
       {isFilterModalOpen ? (
-        <FilterFlow overview={isDealerLeadsMode} title={isDealerLeadsMode ? 'Filter shared assets' : 'Filter leads'} onClose={closeLeadFilterModal} onClear={resetLeadFilters} onApply={() => { setMonthFilter(draftLeadFilters.month); setYearFilter(draftLeadFilters.year); setStatusFilter(draftLeadFilters.status); closeLeadFilterModal(); }}>
+        <FilterFlow title={isDealerLeadsMode ? 'Filter shared assets' : 'Filter leads'} onClose={closeLeadFilterModal} onClear={resetLeadFilters} onApply={() => { setMonthFilter(draftLeadFilters.month); setYearFilter(draftLeadFilters.year); setStatusFilter(draftLeadFilters.status); closeLeadFilterModal(); }}>
           <FilterQuestion
-            label={isDealerLeadsMode ? 'Year' : 'Which year?'}
-            value={draftLeadFilters.year}
+            label="Which year?"
+            presentation="year" value={draftLeadFilters.year}
             options={yearFilterOptions}
             onChange={(value) => setDraftLeadFilters((current) => ({ ...current, year: value }))}
           />
           <FilterQuestion
-            label={isDealerLeadsMode ? 'Month' : 'Which month?'}
-            value={draftLeadFilters.month}
+            label="Which month?"
+            presentation="month" year={draftLeadFilters.year} value={draftLeadFilters.month}
             options={MONTH_OPTIONS}
             onChange={(value) => setDraftLeadFilters((current) => ({ ...current, month: value }))}
           />
           <FilterQuestion
-            label={isDealerLeadsMode ? 'Status' : 'Which status?'}
-            value={draftLeadFilters.status}
+            label="Which status?"
+            presentation="cards" value={draftLeadFilters.status}
             options={isDealerLeadsMode ? DEALER_STATUS_FILTER_OPTIONS : STATUS_FILTER_OPTIONS}
             onChange={(value) => setDraftLeadFilters((current) => ({ ...current, status: value as LeadStatusFilter }))}
           />

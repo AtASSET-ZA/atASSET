@@ -180,12 +180,13 @@ test('upload capture cannot navigate away or let a stale response close a newer 
   assert.match(uploadModal, /onClick=\{handleFuelSlipUploadBack\} disabled=\{isExtractingFuelSlip\}/);
 });
 
-test('manager child dialogs provide names, Escape handling, focus containment and stale-year recovery', () => {
+test('manager child dialogs provide names, Escape handling, focus containment and manual year retention', () => {
   assert.match(client, /fuelSlipManagerChildDialogRef/);
   assert.match(client, /event\.key === 'Escape'/);
   assert.match(client, /event\.key !== 'Tab'/);
   assert.match(client, /trigger\?\.isConnected/);
-  assert.match(client, /availableYears\.has\(filters\.year\) \? filters : \{ \.\.\.filters, year: 'all' \}/);
+  assert.doesNotMatch(client, /availableYears\.has\(filters\.year\)/);
+  assert.match(filterModal, /presentation="year" value=\{draftFuelSlipManagerFilters.year\}/);
   assert.match(client, /aria-label=\{`\$\{isExpanded \? 'Hide' : 'View'\} details for/);
 });
 

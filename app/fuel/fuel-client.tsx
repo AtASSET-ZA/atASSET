@@ -117,6 +117,9 @@ type FuelLedgerStorage = {
 };
 
 type FuelLedgerEvent = {
+  operatorName?: string;
+  activityText?: string;
+  workAreaText?: string;
   id: string;
   storageId: string;
   storageName: string;
@@ -4483,7 +4486,7 @@ export default function FuelClient({
       ) : null}
 
       {modalMode === 'fuel-batch' && selectedStorage && (
-        <FuelBatch storage={selectedStorage} assets={includedFuelAssets}
+        <FuelBatch storage={selectedStorage} history={recentEvents} assets={includedFuelAssets}
           onSingle={() => openMissingFuelEntry(selectedStorage)}
           onBack={() => setModalMode('manage-storage-choice')} onClose={closeModal}
           onSaved={count => {

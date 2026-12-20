@@ -3,6 +3,8 @@
 import SheetColumnHeader, { RowActionsIcon, useSheetColumns } from '../../components/SheetColumnHeader';
 import { DetailIcon } from '../../components/PartsDetailFields';
 import EntrySheetTools, { type SheetTool } from '../../components/EntrySheetTools';
+import StorageSheetTools, { type HistoryItem } from './StorageSheetTools';
+import { bulkTargets, loadVisibility, unitError } from './storage-sheet';
 import { optionalColumn } from './FuelSheetTools';
 import SheetAttachment, { fileTypes } from '../../components/SheetAttachment';
 import view from './fuel-sheet.module.css';
@@ -103,6 +105,7 @@ async function template(slips: boolean) {
 
 type Props = {
   assets: MissingFuelAsset[];
+  history?: HistoryItem[];
 
   onClose: () => void;
   onBack: () => void;
@@ -114,6 +117,7 @@ type Props = {
 export default function FuelBatch({
   slips = false,
   assets,
+  history = [],
   storage,
   onSingle,
   onClose,
@@ -151,14 +155,8 @@ export default function FuelBatch({
       if (row.serial?.trim() && !asset) {
         errors.serial = asset === null ? 'Ambiguous serial number.' : 'Serial number not found.';
       }
-      if (
-        asset &&
-        metric &&
-        metric !== 'none' &&
-        !(asset.usageMetric === 'both' ? metric === 'hours' || metric === 'km' : metric === asset.usageMetric)
-      ) {
-        errors.unit = 'Check usage unit for ' + asset.title + ' (' + asset.usageMetric + ').';
-      }
+      const mismatch = asset && metric && unitError(asset, metric);
+      if (mismatch) errors.unit = mismatch;
       return { asset, errors, entry: Object.keys(errors).length ? undefined : entry };
     });
   }, [rows, index, slips, storage]);
@@ -179,12 +177,18 @@ export default function FuelBatch({
     ) / 100;
   const [tool, setTool] = useState<SheetTool | null>(null);
   const [selected, select] = useState<number[]>([]);
+  const targets = useMemo(() => bulkTargets(rows, selected), [rows, selected]);
+  const visibilityKey = 'atasset:fuel-sheet:storage:hidden:' + storage?.id;
+  function saveVisibility(next: Column[]) {
+    try { localStorage.setItem(visibilityKey, JSON.stringify(next)); } catch { /* Session only */ }
+  }
   const [hidden, hide] = useState<Column[]>([]);
   const [undo, remember] = useState<{
     rows: FuelRow[];
     attachments: (File | undefined)[];
     hidden: Column[];
     page: number;
+    visibility?: boolean;
   }>();
   const grid = useRef<HTMLDivElement>(null);
   const layout = useSheetColumns('atasset:fuel-sheet:' + (slips ? 'slips' : 'storage'));
@@ -215,8 +219,19 @@ export default function FuelBatch({
         ?.focus(),
     );
   }
-  function snapshot() {
-    remember({ rows, attachments, hidden, page });
+  function snapshot(visibility = false) {
+    remember({ rows, attachments, hidden, page, visibility });
+  }
+  function applyVisibility(next: Column[]) {
+    snapshot(!!storage);
+    if (storage) saveVisibility(next);
+    hide(next);
+    setTool(null);
+    const added = hidden.find(k => !next.includes(k));
+    if (added) requestAnimationFrame(() =>
+      grid.current?.querySelector<HTMLElement>('th[data-key="' + added + '"]')
+        ?.scrollIntoView({ block: 'nearest', inline: 'nearest' }),
+    );
   }
   function start(next: FuelRow[]) {
     setAttempted(false);
@@ -224,7 +239,9 @@ export default function FuelBatch({
     remember(undefined);
     select([]);
     setPage(0);
-    hide(columns.filter((key) => optionalColumn(key, slips) && key !== 'time' && !next.some((r) => r[key])));
+    const preferred = storage ? loadVisibility(visibilityKey) :
+      columns.filter(key => optionalColumn(key, slips) && key !== 'time');
+    hide(preferred.filter(key => !next.some(r => r[key]?.trim())));
     go('edit');
   }
   function change(next: FuelRow[]) {
@@ -480,7 +497,7 @@ export default function FuelBatch({
                       <DetailIcon kind="columns" />
                       Columns
                     </button>
-                    <button onClick={() => setTool('bulk')}>
+                    <button disabled={!!storage && !targets.length} onClick={() => setTool('bulk')}>
                       <DetailIcon kind="edit" />
                       Bulk edit
                     </button>
@@ -491,6 +508,7 @@ export default function FuelBatch({
                         change(undo.rows);
                         setAttachments(undo.attachments);
                         hide(undo.hidden);
+                        if (undo.visibility) saveVisibility(undo.hidden);
                         setPage(undo.page);
                         select([]);
                         remember(undefined);
@@ -786,7 +804,19 @@ export default function FuelBatch({
                 )}
               </fieldset>
             </div>
-            {tool !== null && (
+            {storage && (tool === 'columns' || tool === 'bulk') ? (
+              <StorageSheetTools tool={tool} tank={storage.name} rows={rows} index={index}
+                history={history.filter(e => e.storageId === storage.id)} hidden={hidden}
+                targets={targets} selected={!!selected.length} onVisibility={applyVisibility}
+                onClose={() => setTool(null)}
+                onChange={(next, field) => {
+                  change(next);
+                  hide(hidden.filter(k => k !== field));
+                  setTool(null);
+                  focusRow(next.findIndex((r,i) => r !== rows[i]), field);
+                }}
+              />
+            ) : tool !== null && (
               <EntrySheetTools<Column>
                 tool={tool}
                 columns={ordered}
@@ -801,18 +831,7 @@ export default function FuelBatch({
                 scope={selected.length ? 'selected' : 'all'}
                 limit={maxEntries}
                 onClose={() => setTool(null)}
-                onVisibility={(next) => {
-                  snapshot();
-                  hide(next);
-                  setTool(null);
-                  const added = hidden.find((k) => !next.includes(k));
-                  if (added)
-                    requestAnimationFrame(() =>
-                      grid.current
-                        ?.querySelector<HTMLElement>('th[data-key="' + added + '"]')
-                        ?.scrollIntoView({ block: 'nearest', inline: 'nearest' }),
-                    );
-                }}
+                onVisibility={applyVisibility}
                 onApply={(key, value) => {
                   change(
                     rows.map((r, i) =>

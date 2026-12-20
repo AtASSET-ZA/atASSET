@@ -1,4 +1,5 @@
 "use client";
+import ExportFormatCards from '../../components/ExportFormatCards';
 import { assetFinanceStatus, financeLabels } from '../../lib/asset-finance-status';
 import { assetLicenceStatus, licenceLabels, licenceShowsRegistration } from '../../lib/licence-share-readiness';
 import { loadOwnerLicenceFacts } from '../../lib/licence-report';
@@ -3080,59 +3081,12 @@ export default function AssetRegistersClient({
                     />
                   </label>
 
-                  <div className={`${styles.exportFormatGrid} ${isSummaryFlow ? styles.exportFormatGridSingle : ""}`}>
-                    <button
-                      type="button"
-                      className={`${styles.exportOption} ${
-                        exportFormat === "pdf" ? styles.exportOptionActive : ""
-                      }`}
-                      onClick={() => setExportFormat("pdf")}
-                      disabled={isExporting} data-download-option="true"
-                    >
-                      <span className={styles.exportGraphic} data-download-icon="true">
-                        <img
-                          src="/brand/pdf.png"
-                          alt=""
-                          className={styles.exportGraphicImage}
-                        />
-                      </span>
-                      <span className={styles.exportOptionTitleBlock} data-download-copy="true">
-                        <strong>{isSummaryFlow ? "PDF summary report" : "PDF report"}</strong>
-                        <small>
-                          {isSummaryFlow
-                            ? "Printable register summary."
-                            : "Printable asset report."}
-                        </small>
-                      </span>
-                    </button>
-
-                    {!isSummaryFlow ? (
-                      <button
-                        type="button"
-                        className={`${styles.exportOption} ${
-                          exportFormat === "xlsx" ? styles.exportOptionActive : ""
-                        }`}
-                        onClick={() => setExportFormat("xlsx")}
-                        disabled={isExporting} data-download-option="true"
-                      >
-                        <span className={styles.exportGraphic} data-download-icon="true">
-                          <img
-                            src="/brand/sheet.png"
-                            alt=""
-                            className={styles.exportGraphicImage}
-                          />
-                        </span>
-                        <span className={styles.exportOptionTitleBlock} data-download-copy="true">
-                          <strong>XLSX workbook</strong>
-                          <small>Register records in Excel.</small>
-                        </span>
-                      </button>
-                    ) : null}
-                  </div>
+                  <ExportFormatCards selected={exportFormat} disabled={isExporting} onChoose={setExportFormat}
+                    pdfOnly={isSummaryFlow} variant={isSummaryFlow ? 'summary' : undefined} />
                 </div>
 
                 <div className={`${styles.modalFooter} ${styles.exportModalFooter}`} data-download-footer="true">
-                  <button
+                  <button data-export-back
                     type="button"
                     className={styles.secondaryButton}
                     onClick={goBackInExportFlow}

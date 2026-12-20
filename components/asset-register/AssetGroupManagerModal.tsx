@@ -1,4 +1,5 @@
 'use client';
+import ExportFormatCards from '../ExportFormatCards';
 import WholeRowGrid from '../WholeRowGrid';
 import registerActions from './RegisterActionButton.module.css';
 import OwnershipReportCategories from '../OwnershipReportCategories';
@@ -325,39 +326,6 @@ function UngroupIcon({ className }: IconProps) {
       <path d="M8.5 8.5 4 4m0 4V4h4m7.5 11.5L20 20m0-4v4h-4" />
     </svg>
   );
-}
-
-function SpreadsheetIcon({ className }: IconProps) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-      <rect x="4" y="3" width="16" height="18" rx="2" />
-      <path d="M8 7h8M8 11h8M8 15h8M12 7v8" />
-    </svg>
-  );
-}
-
-function PdfIcon({ className }: IconProps) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-      <path d="M7 3h7l5 5v13H7zM14 3v5h5M9 15h6M9 18h5" />
-    </svg>
-  );
-}
-
-type ReportGraphicProps = {
-  src: string;
-  alt: string;
-  icon: JSX.Element;
-};
-
-function ReportGraphic({ src, alt, icon }: ReportGraphicProps) {
-  const [hasError, setHasError] = useState(false);
-
-  if (hasError) {
-    return <span className={registerStyles.exportGraphicFallback}>{icon}</span>;
-  }
-
-  return <img src={src} alt={alt} className={registerStyles.exportGraphicImage} onError={() => setHasError(true)} />;
 }
 
 export type AssetGroupModalAsset = {
@@ -950,27 +918,8 @@ export default function AssetGroupManagerModal({
             ) : reportStep === 'categories' ? (
               <OwnershipReportCategories selected={costCategories} onChange={setCostCategories} />
             ) : reportStep === 'format' ? (
-              <>
-                <div className={registerStyles.assetTimelineStageHeading}>
-                  <strong>Choose export format</strong>
-                  <span>Choose PDF or Excel.</span>
-                </div>
-
-                <div className={registerStyles.assetTimelineFormatGrid} aria-label={`${group.name} report format`} data-download-grid="true">
-                  <button type="button" className={`${registerStyles.assetTimelineFormatOption} ${reportFormat === 'pdf' ? registerStyles.assetTimelineFormatOptionActive : ''}`} onClick={() => setReportFormat('pdf')} aria-pressed={reportFormat === 'pdf'} data-download-option="true">
-                    <span className={registerStyles.assetTimelineFormatGraphic} data-download-icon="true">
-                      <ReportGraphic src="/brand/pdf.png" alt="PDF report" icon={<PdfIcon className={registerStyles.assetTimelineFormatFallbackIcon} />} />
-                    </span>
-                    <span className={registerStyles.assetTimelineFormatCopy} data-download-copy="true"><strong>PDF report</strong><small>Printable asset group report.</small></span>
-                  </button>
-                  <button type="button" className={`${registerStyles.assetTimelineFormatOption} ${reportFormat === 'xlsx' ? registerStyles.assetTimelineFormatOptionActive : ''}`} onClick={() => setReportFormat('xlsx')} aria-pressed={reportFormat === 'xlsx'} data-download-option="true">
-                    <span className={registerStyles.assetTimelineFormatGraphic} data-download-icon="true">
-                      <ReportGraphic src="/brand/sheet.png" alt="Excel workbook" icon={<SpreadsheetIcon className={registerStyles.assetTimelineFormatFallbackIcon} />} />
-                    </span>
-                    <span className={registerStyles.assetTimelineFormatCopy} data-download-copy="true"><strong>XLSX workbook</strong><small>Grouped records in Excel.</small></span>
-                  </button>
-                </div>
-              </>
+              <ExportFormatCards label={`${group.name} report format`} selected={reportFormat}
+                disabled={busy || reportBusy} onChoose={setReportFormat} />
             ) : (
               <>
                 <div className={registerStyles.assetTimelineStageHeading}>
@@ -991,7 +940,7 @@ export default function AssetGroupManagerModal({
 
             {reportStep === 'options' ? null : (
               <div className={`${registerStyles.formActions} ${registerStyles.exportActions} ${registerStyles.assetFuelReportActions} ${styles.reportActions}`} data-download-footer="true">
-                <button
+                <button data-export-back
                   type="button"
                   className={accountStyles.ghostButton}
                   onClick={() => setReportStep(reportStep === 'filters' ? 'format' : reportStep === 'format' && reportKind === 'ownership' ? 'categories' : 'options')}

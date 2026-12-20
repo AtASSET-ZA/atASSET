@@ -52,7 +52,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    await page.addScriptTag({content:runtime+`
     const Flow=require('components/ReportDownloadFlow').default;
     const root=ReactDOM.createRoot(document.getElementById('app'));let sequence=0;
-    window.render=()=>{window.calls=[];window.closeCount=0;root.render(React.createElement(Flow,{key:++sequence,title:'Fuel slip reports',allLabel:'All fuel slips',assets:[],lockedAssetId:'all',instantDownload:true,compactTimeline:true,fields:[{key:'capture',label:'Source / status',initial:'all',options:[{value:'all',label:'All fuel slips'}]},{key:'storage',label:'Storage tank',initial:'all',options:[{value:'all',label:'All targets'}]}],onDownload:async selection=>{window.calls.push(selection);if(window.fail)throw Error('Please try again');},onClose:()=>window.closeCount++}));};window.render();
+    window.render=()=>{window.calls=[];window.closeCount=0;root.render(React.createElement(Flow,{key:++sequence,title:'Fuel slip reports',scopeKind:'fuelSlips',allLabel:'All fuel slips',assets:[],lockedAssetId:'all',instantDownload:true,compactTimeline:true,fields:[{key:'capture',label:'Source / status',initial:'all',options:[{value:'all',label:'All fuel slips'}]},{key:'storage',label:'Storage tank',initial:'all',options:[{value:'all',label:'All targets'}]}],onDownload:async selection=>{window.calls.push(selection);if(window.fail)throw Error('Please try again');},onClose:()=>window.closeCount++}));};window.render();
    `});
    await page.waitForSelector('[data-download-dialog]');
    const layout=await page.evaluate(()=>{const d=document.querySelector('[data-download-dialog]'),b=d.querySelector('[data-download-body]'),f=d.querySelector('footer');return {right:d.getBoundingClientRect().right,bottom:d.getBoundingClientRect().bottom,footer:f.getBoundingClientRect().bottom,bodyOverflow:b.scrollHeight-b.clientHeight,scrollbar:getComputedStyle(b).scrollbarWidth,root:getComputedStyle(document.documentElement).overflow,columns:getComputedStyle(b.firstElementChild).gridTemplateColumns};});
@@ -61,10 +61,12 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    if(width>=768)assert.ok(layout.bodyOverflow<=1,'Desktop timeline fits without scrolling');
    await page.screenshot({path:'/tmp/fuel-download-'+width+'.png'});
    const click=async text=>page.evaluate(text=>[...document.querySelectorAll('button')].find(b=>b.textContent.trim()===text)?.click(),text);
-   for(const [label,format] of [['PDF report','pdf'],['XLSX workbook','xlsx']]) {
+   for(const [label,format] of [['PDF report','pdf'],['Excel workbook','xlsx']]) {
     await click('Next');await page.waitForSelector('[aria-label="Report format"]');
+    assert.equal(await page.$eval('h2', el => el.textContent), 'Download fuel slip report');
+    assert.deepEqual(await page.$$eval('[data-export-formats] button', buttons => buttons.map(b => [b.dataset.tone, b.getAttribute('aria-pressed')])), [['red',null],['green',null]]);
     assert.equal(await page.evaluate(()=>[...document.querySelectorAll('footer button')].some(b=>b.textContent==='Next')),false);
-    await page.evaluate(label=>[...document.querySelectorAll('[data-download-option]')].find(b=>b.textContent.includes(label)).click(),label);
+    await page.evaluate(label=>[...document.querySelectorAll('[data-export-formats] button')].find(b=>b.textContent.includes(label)).click(),label);
     await page.waitForFunction(()=>window.calls.length===1&&window.closeCount===1);
     assert.equal(await page.evaluate(()=>window.calls[0].format),format);
     await page.evaluate(()=>window.render());await page.waitForFunction(()=>document.querySelector('h2')?.textContent==='Choose report timeline');

@@ -354,3 +354,21 @@
 :global(html[data-app-theme="dark"]) .dialog.dialog.dialog:global([data-download-dialog="true"]) :global([data-download-option]) > svg:global([data-report-kind]) {
   color: color-mix(in srgb, var(--report-icon-ink) 45%, white) !important;
 }
+
+/* Only the format step has the coloured navigation and divider. */
+.dialog.dialog.dialog[data-download-dialog]:has([data-export-formats]) [data-download-header] p {
+  color: var(--app-text, #12352d) !important;
+  font-size: 1rem !important;
+  font-weight: 700 !important;
+  white-space: normal !important;
+}
+.dialog[data-download-dialog]:has([data-export-formats]) [data-download-footer]::before {
+  content: '';
+  flex-basis: 100%;
+  border-top: 1px solid var(--app-line, #dbe5e2);
+  margin-bottom: .35rem;
+}
+.dialog.dialog.dialog[data-download-dialog]:has([data-export-formats]) [data-download-footer] button[data-export-back] {
+  background: color-mix(in srgb, #078453 12%, var(--app-surface, white)) !important;
+  border-color: color-mix(in srgb, #078453 60%, var(--app-surface, white)) !important;
+}

@@ -117,7 +117,7 @@ async function main(){let server,browser;const created=[];try{
  assert.doesNotMatch(await page.$eval(breakdown,e=>e.innerText),/Toyota Hilux|New Holland/);
  await page.click('button[aria-controls="budget-details-new-budget"]');
  await click('Download');await click('All budgets');await click('Next');
- assert.match(await page.$eval('[role=dialog]',e=>e.textContent),/PDF report.*XLSX workbook/);
+ assert.match(await page.$eval('[role=dialog]',e=>e.textContent),/PDF report.*Excel workbook/);
  await click('PDF report');await click('Open PDF report');await page.waitForFunction(()=>!document.querySelector('[role=dialog]'));
  assert.ok(requests.some(u=>u.includes('/budgets/report?')&&u.includes('format=html')));
 

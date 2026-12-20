@@ -1,4 +1,5 @@
 'use client';
+import ExportFormatCards from './ExportFormatCards';
 import { audienceDisplayLabel, dealerOrSupplier } from '../lib/asset-partner-labels';
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import SummaryDialog from './SummaryDialog';
@@ -176,14 +177,12 @@ export default function RegisterAudienceReport({ids,audience,mode,onClose,onBack
           <path d="M6 3h8l5 5v13H6zM14 3v5h5M9 13h7m-7 4h7"/>
         </svg>
         {busy?'Preparing PDF…':'Download PDF'}
-      </button>) : canDownload && <>
-      <button type="button" disabled={pdfDisabled} className={styles.primaryButton} onClick={()=>download('pdf')}>PDF report</button>
-      <button type="button" className={styles.secondaryButton} disabled={busy || editingYearEnd || !archiveReady || empty || !date} onClick={()=>download('xlsx')}>Excel workbook</button>
-    </>}>
+      </button>) : undefined}>
     {scopePicker}
     {mode==='download' && audience==='Accountant' && <label>Reporting date<DateInput value={date} onValueChange={setDate} disabled={busy}/></label>}
     {mode==='download' && audience==='Accountant' && !shareToken && onSaveYearEnd && yearEndRegisters && <AccountantYearEnd
       registers={yearEndRegisters} date={date} onSave={onSaveYearEnd} onEditingChange={setEditingYearEnd} disabled={busy}/>}
+    {mode === 'download' && canDownload && <ExportFormatCards disabled={pdfDisabled} onChoose={download} />}
     {error && <p role="alert">{error} <button type="button" onClick={()=>setAttempt(attempt+1)}>Retry</button></p>}
     {mode==='summary' && report && audience==='Owner' && <nav className={styles.summarySectionTabs} aria-label="Register summary sections">
       {sections.map(label=><button type="button" key={label} aria-pressed={visibleSection===label}

@@ -1,4 +1,5 @@
 "use client";
+import ExportFormatCards from '../../components/ExportFormatCards';
 import { assetDetailLine, assetDisplayFacts, type AssetDisplayFact } from '../../lib/asset-display-details';
 import { PageHelpHeading } from '../../components/PageHelp';
 import { useDesktopControls } from '../../components/DesktopWorkspace';
@@ -2161,52 +2162,8 @@ export default function AssetMapClient() {
 
             {exportStep === "format" ? (
               <>
-                <div
-                  className={styles.exportChoices}
-                  aria-label="Choose Asset Map export format" data-download-grid="true"
-                >
-                  <button
-                    type="button"
-                    className={`${styles.exportOption} ${exportFormat === "pdf" ? styles.exportOptionActive : ""}`}
-                    onClick={() => chooseExportFormat("pdf")}
-                    aria-pressed={exportFormat === "pdf"} data-download-option="true"
-                  >
-                    <span className={styles.exportGraphic} data-download-icon="true">
-                      <img
-                        src="/brand/pdf.png"
-                        alt="PDF map report"
-                        className={styles.exportGraphicImage}
-                      />
-                    </span>
-                    <span className={styles.exportOptionTitleBlock} data-download-copy="true">
-                      <strong>PDF map report</strong>
-                      <small>
-                        Printable asset map.
-                      </small>
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    className={`${styles.exportOption} ${exportFormat === "xlsx" ? styles.exportOptionActive : ""}`}
-                    onClick={() => chooseExportFormat("xlsx")}
-                    disabled={Boolean(desktop.workspace)} aria-pressed={exportFormat === "xlsx"} data-download-option="true"
-                  >
-                    <span className={styles.exportGraphic} data-download-icon="true">
-                      <img
-                        src="/brand/sheet.png"
-                        alt="XLSX GPS workbook"
-                        className={styles.exportGraphicImage}
-                      />
-                    </span>
-                    <span className={styles.exportOptionTitleBlock} data-download-copy="true">
-                      <strong>XLSX GPS workbook</strong>
-                      <small>
-                        Saved GPS locations in Excel.
-                      </small>
-                    </span>
-                  </button>
-                </div>
+                <ExportFormatCards variant="map" label="Choose Asset Map export format"
+                  excelDisabled={Boolean(desktop.workspace)} onChoose={chooseExportFormat} />
 
                 <div className={styles.exportActions} data-download-footer="true">
                   <button

@@ -1,4 +1,5 @@
 'use client';
+import ExportFormatCards from './ExportFormatCards';
 import ScopeChoice from './ScopeChoice';
 import WholeRowGrid from './WholeRowGrid';
 import AssetChooseIcon from './AssetChooseIcon';
@@ -15,26 +16,31 @@ export type ReportSelection = { assetId: string; year: string; month: string; fo
 type Choice = { value: string; label: string };
 const scopeCopy = {
   fuelSlips: {
+    heading: 'Download fuel slip report',
     question: 'Which slips should the report include?',
     all: 'All slips for the selected period.',
     asset: 'Only slips linked to one asset.',
   },
   maintenance: {
+    heading: 'Download maintenance report',
     question: 'Which records should the report include?',
     all: 'All records for the selected period.',
     asset: 'Records for one asset.',
   },
   fuelStorage: {
+    heading: 'Download fuel storage report',
     question: 'Which fuel records should the report include?',
     all: 'All records for the selected period.',
     asset: 'Fuel records for one asset.',
   },
   budgets: {
+    heading: 'Download budget report',
     question: 'Which budgets should the report include?',
     all: 'All budgets for the selected period.',
     asset: 'Budgets linked to one asset.',
   },
   costLedger: {
+    heading: 'Download Cost Ledger',
     question: 'Which assets should the ledger include?',
     all: 'All costs for the selected period.',
     asset: 'Costs linked to one asset.',
@@ -112,6 +118,10 @@ export default function ReportDownloadFlow({ pdfOnly = false, costStep, formatOp
   const currentYear = new Date().getFullYear();
   const availableYears = [...new Set([...years, ...Array.from({ length: currentYear - 2000 + 3 }, (_, index) => String(2000 + index))])].filter(value => /^\d{4}$/.test(value)).sort((a,b) => Number(b)-Number(a));
   const selectedAsset = assets.find(asset => asset.id === selection.assetId);
+  const formatHeading = scopeKind ? scopeCopy[scopeKind].heading : title;
+  const formatContext = selectedAsset?.title === title
+    ? selectedAsset.meta || allLabel
+    : selectedAsset?.title || (budgetPeriods && lockedAssetId ? title : allLabel);
   const periodLabel = budgetPeriods ? 'Current budget periods' : selection.year === 'all' ? 'All dates' : `${selection.month === 'all' ? '' : new Date(2000, Number(selection.month)-1).toLocaleString('en-ZA',{month:'long'})+' '}${selection.year}`;
   async function submit(format: 'pdf' | 'xlsx') {
     if (busy) return;
@@ -143,7 +153,7 @@ export default function ReportDownloadFlow({ pdfOnly = false, costStep, formatOp
       if (event.shiftKey && (document.activeElement === first || document.activeElement === heading.current)) { event.preventDefault(); last?.focus(); }
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
     }}>
-      <header data-download-header="true" data-asset-choice-header={step === 'asset' ? 'true' : undefined}><div><h2 id={titleId} ref={heading} tabIndex={-1}>{step === 'scope' ? title : step === 'asset' ? `Choose asset for ${title.replace(/ reports$/i, '').toLowerCase()}` : step === 'timeline' ? budgetPeriods ? 'Budget report options' : 'Choose report timeline' : selectedAsset?.title || title}</h2><p>{step === 'scope' ? copy.question : step === 'asset' ? 'Choose a saved asset.' : step === 'format' && selectedAsset?.meta ? selectedAsset.meta : `${selectedAsset?.title || allLabel} · ${periodLabel}`}</p></div><button type="button" disabled={busy} onClick={onExit ?? (costStep ? onClose : back)} aria-label="Close download" data-modal-close="true"><span aria-hidden="true">×</span></button></header>
+      <header data-download-header="true" data-asset-choice-header={step === 'asset' ? 'true' : undefined}><div><h2 id={titleId} ref={heading} tabIndex={-1}>{step === 'scope' ? title : step === 'asset' ? `Choose asset for ${title.replace(/ reports$/i, '').toLowerCase()}` : step === 'timeline' ? budgetPeriods ? 'Budget report options' : 'Choose report timeline' : step === 'format' ? formatHeading : selectedAsset?.title || title}</h2><p>{step === 'scope' ? copy.question : step === 'asset' ? 'Choose a saved asset.' : step === 'format' ? formatContext : `${selectedAsset?.title || allLabel} · ${periodLabel}`}</p></div><button type="button" disabled={busy} onClick={onExit ?? (costStep || step === 'format' ? onClose : back)} aria-label="Close download" data-modal-close="true"><span aria-hidden="true">×</span></button></header>
       <div className={step === 'asset' ? picker.contents : styles.body} data-download-body={step !== 'asset' ? 'true' : undefined}>
         {step === 'scope' ? <WholeRowGrid className={busy ? undefined : nextClassName} data-download-grid="true">
           <ReportOption kind={scopeKind === 'fuelSlips' || scopeKind === 'maintenance' ? 'receipts' : 'all'} coloured={!!scopeKind} label={allLabel}
@@ -177,15 +187,16 @@ export default function ReportDownloadFlow({ pdfOnly = false, costStep, formatOp
           {fields.filter(field=>!field.allAssetsOnly || selection.assetId === 'all').map(field=><FilterQuestion menuClassName={budgetPeriods ? `${styles.timelineMenu} ${styles.budgetMenu}` : styles.timelineMenu} key={field.key} label={field.label} value={selection.fields[field.key]} options={field.options} onChange={value=>setSelection(s=>({...s,fields:{...s.fields,[field.key]:value}}))} />)}
         </div> : <>
           {formatOptions?.(selection)}
-          <div className={styles.formatHeading}><strong>Choose export format</strong><span>{pdfOnly ? 'Download the printable PDF report.' : 'Choose PDF or Excel.'}</span></div>
-          <WholeRowGrid className={busy ? undefined : nextClassName} data-download-grid="true" aria-label="Report format">{(pdfOnly ? ['pdf'] as const : ['pdf','xlsx'] as const).map(format=><button key={format} type="button" disabled={busy} data-download-option="true" aria-pressed={selection.format === format} onClick={()=>instantDownload ? void submit(format) : setSelection(s=>({...s,format}))}><span data-download-icon="true"><img src={format === 'pdf' ? '/brand/pdf.png' : '/brand/sheet.png'} alt="" /></span><span data-download-copy="true"><strong>{format === 'pdf' ? 'PDF report' : 'XLSX workbook'}</strong><small>{format === 'pdf' ? 'Printable asset report.' : 'Selected records in Excel.'}</small></span></button>)}</WholeRowGrid>
+          <ExportFormatCards className={busy ? undefined : nextClassName} pdfOnly={pdfOnly}
+            selected={instantDownload ? undefined : selection.format} disabled={busy}
+            onChoose={format => instantDownload ? void submit(format) : setSelection(s => ({ ...s, format }))} />
         </>}
         {busy ? <p role="status">Preparing report…</p> : null}{error ? <p role="alert" className={styles.error}>{error}</p> : null}
       </div>
       <footer data-download-footer="true" data-asset-choice-footer={step === 'asset' ? 'true' : undefined}>
         {step !== 'scope' && !(lockedAssetId && (costStep ? step === 'costs' : step === 'timeline' || skipTimeline)) &&
-          <button type="button" disabled={busy} onClick={back}>Back</button>}
-        <button type="button" disabled={busy} onClick={costStep ? onClose : back}>Cancel</button>
+          <button type="button" disabled={busy} data-export-back onClick={back}>Back</button>}
+        <button type="button" disabled={busy} onClick={costStep || step === 'format' ? onClose : back}>Cancel</button>
         {step === 'costs' && <button type="button" data-download-primary="true" disabled={!costStep?.canContinue}
           onClick={() => setStep('format')}>Next</button>}
         {step === 'format' && !instantDownload && <button type="button" disabled={busy} data-download-primary="true"

@@ -4231,9 +4231,9 @@
 .manageWorkspace .assetChoiceRegister > span { min-width: 0; overflow-wrap: anywhere; }
 .manageWorkspace .manageAssetScroller { padding: .85rem .75rem !important; scrollbar-gutter: stable; }
 
-/* QR label sizes precede the shared asset picker. */
+/* Two-card register actions and QR label sizes. */
 .qrLabelsModal.qrLabelsModal .qrLabelsBody { display: contents !important; }
-.qrSizeOptions {
+.registerActionGrid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1rem;
@@ -4241,10 +4241,10 @@
   min-height: 0;
   overflow-y: auto;
 }
-.qrSizeOptions [data-scope-choice] {
+.registerActionGrid [data-scope-choice] {
   padding-block: .85rem;
 }
-.qrSizeOptions [data-scope-choice] > span {
+.registerActionGrid [data-scope-choice] > span {
   width: 4.25rem;
   height: 4.25rem;
 }
@@ -4256,12 +4256,12 @@
 .qrLabelsModal.qrLabelsModal .qrAssetCopy .qrChoiceCode { font-size: .8rem !important; font-weight: 400 !important; }
 .qrLabelsModal.qrLabelsModal .exportValidation { margin: .5rem var(--picker-padding); flex: 0 0 auto; }
 @media (max-width: 600px) {
-  :global(:where(html:not(:has([data-website-canvas])))) .qrSizeOptions {
+  :global(:where(html:not(:has([data-website-canvas])))) .registerActionGrid {
     grid-template-columns: minmax(0, 1fr);
     gap: .75rem;
     padding-block: 1rem;
   }
-  :global(:where(html:not(:has([data-website-canvas])))) .qrSizeOptions [data-scope-choice] > span {
+  :global(:where(html:not(:has([data-website-canvas])))) .registerActionGrid [data-scope-choice] > span {
     width: 3.25rem;
     height: 3.25rem;
   }
@@ -4330,4 +4330,22 @@
 
 .deleteConfirmButton {
   composes: appRedActionStrong from global;
+}
+
+.registerScopeGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 1rem;
+}
+.registerScopeGrid [data-scope-choice] {
+  justify-content: flex-start;
+}
+.registerScopeGrid [data-scope-choice]:disabled {
+  opacity: .6;
+  cursor: not-allowed;
+}
+.accountRegisterModal .modalFooter .assetActionBack {
+  background: color-mix(in srgb, #078453 10%, var(--app-surface, white)) !important;
+  border-color: color-mix(in srgb, #078453 45%, var(--app-surface, white)) !important;
+  color: var(--app-text, #12352d) !important;
 }

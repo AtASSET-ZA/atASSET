@@ -4082,15 +4082,15 @@
   .registerPickerValue > span { grid-template-rows: auto auto; }
 }
 @media (max-width: 760px) {
-  .accountRegisterModal.exportPickerModal .registerPickerList { scrollbar-gutter: auto; }
-  .accountRegisterModal.exportPickerModal .exportModalFooter > button {
+  :global(:where(html:not(:has([data-website-canvas])))) .accountRegisterModal.exportPickerModal .registerPickerList { scrollbar-gutter: auto; }
+  :global(:where(html:not(:has([data-website-canvas])))) .accountRegisterModal.exportPickerModal .exportModalFooter > button {
     flex: 1 !important;
     min-width: 0 !important;
     padding-inline: .25rem !important;
   }
-  .exportPickerModal .selectedCount { width: 100%; }
-  .exportPickerModal .registerPickerToolbar { grid-template-columns: minmax(0, 1fr); gap: .5rem; }
-  .exportPickerModal .registerPickerToolbar .secondaryButton { width: 100%; }
+  :global(:where(html:not(:has([data-website-canvas])))) .exportPickerModal .selectedCount { width: 100%; }
+  :global(:where(html:not(:has([data-website-canvas])))) .exportPickerModal .registerPickerToolbar { grid-template-columns: minmax(0, 1fr); gap: .5rem; }
+  :global(:where(html:not(:has([data-website-canvas])))) .exportPickerModal .registerPickerToolbar .secondaryButton { width: 100%; }
 }
 
 @media(prefers-reduced-motion:reduce) {

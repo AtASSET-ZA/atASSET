@@ -4256,12 +4256,12 @@
 .qrLabelsModal.qrLabelsModal .qrAssetCopy .qrChoiceCode { font-size: .8rem !important; font-weight: 400 !important; }
 .qrLabelsModal.qrLabelsModal .exportValidation { margin: .5rem var(--picker-padding); flex: 0 0 auto; }
 @media (max-width: 600px) {
-  .qrSizeOptions {
+  :global(:where(html:not(:has([data-website-canvas])))) .qrSizeOptions {
     grid-template-columns: minmax(0, 1fr);
     gap: .75rem;
     padding-block: 1rem;
   }
-  .qrSizeOptions [data-scope-choice] > span {
+  :global(:where(html:not(:has([data-website-canvas])))) .qrSizeOptions [data-scope-choice] > span {
     width: 3.25rem;
     height: 3.25rem;
   }

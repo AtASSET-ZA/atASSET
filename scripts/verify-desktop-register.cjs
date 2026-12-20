@@ -96,7 +96,9 @@ const root=path.resolve(__dirname,'..'),fixture=path.join(root,'app/desktop-vali
  await page.waitForFunction(()=>Array.from(document.querySelectorAll('button')).some(b=>b.textContent.trim()==='Download'&&!b.disabled));
  await page.$$eval('button',buttons=>buttons.find(b=>b.textContent.trim()==='Download').click());
  await page.waitForSelector('#compact-register-export');
- assert.equal(await page.$eval('#compact-register-export',el=>el.textContent.includes('XLSX')),false);
+ assert.deepEqual(await page.$eval('#compact-register-export [data-export-formats] button',
+   buttons => buttons.map(b => [b.getAttribute('aria-label'), b.dataset.tone, b.getAttribute('aria-pressed')])),
+   [['PDF report', 'red', 'true']], 'Team desktop can only export PDF');
  assert(await page.$eval('#compact-register-export',el=>{const r=el.getBoundingClientRect();return r.left>=-1&&r.right<=innerWidth+1;}),'Owner download dialog fits');
  await page.$eval('[data-download-primary="true"]',e=>e.click());
  await page.screenshot({path:`.next/desktop-validation/reports-${width}.png`});

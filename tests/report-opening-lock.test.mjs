@@ -127,7 +127,7 @@ test('normal PDF actions use canonical browser HTML instead of the server Chromi
   assert.match(assetRegister, /const printableReportUrl =[\s\S]*?buildAssetGroupOwnershipReportUrl\(group, filters, 'html'\)[\s\S]*?buildAssetGroupTimelineReportUrl\(group, reportKind, filters, 'html'\)/);
   assert.match(assetRegister, /writeCanonicalReportHtml\(reportWindow, `\$\{asset\.title\} valuation`, reportHtml\)/);
   assert.match(assetRegister, /writeCanonicalReportHtml\(reportWindow, `\$\{reportName\} - \$\{reportOption\.label\} Report`, reportHtml\)/);
-  assert.match(assetRegister, /buildAssetRegisterSummaryExportUrl\([\s\S]*?'html'[\s\S]*?openCanonicalReportUrl\(url\)/);
+  assert.doesNotMatch(assetRegister, /buildAssetRegisterSummaryExportUrl|handleDownloadRegisterSummary/);
   assert.doesNotMatch(assetRegister, /openPreparedExternalReport/);
 
   assert.doesNotMatch(assetRegisters, /handleSummaryPdfExport|buildScopedSummaryUrl|isSummaryFlow|>Summary<|summarise|reportKind: "summary"/i);

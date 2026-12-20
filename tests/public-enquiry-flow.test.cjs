@@ -67,7 +67,6 @@ test('public enquiry renders an expandable Leads card for every selected asset',
     '../DealerMaintenanceReportModal':()=>{throw new Error('A general enquiry must not mount a dealer maintenance report');},
     './AssetDetailIcon':load('components/asset-register/AssetDetailIcon.tsx').default,
     './ReceivedRegisterMember':{useReceivedMember:()=>undefined},
-    './SummaryJump':load('components/asset-register/SummaryJump.tsx'),
     './SharedRegisterWorkspace':{
       __esModule:true,
       default:({assets})=>React.createElement('section',null,assets.map(a=>a.card)),

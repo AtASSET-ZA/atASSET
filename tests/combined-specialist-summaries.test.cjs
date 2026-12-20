@@ -145,44 +145,6 @@ test('a private purchase date still disqualifies an earlier snapshot from book a
   }
 });
 
-test('status counts open searchable title lists without matching on the machine name',()=>{
-  const {readFileSync}=require('node:fs'),ts=require('typescript'),React=require('react');
-  const {renderToStaticMarkup}=require('react-dom/server');
-  const {statusSummary}=load('lib/status-summary.ts');
-  const output=ts.transpileModule(readFileSync('components/PartnerSummary.tsx','utf8'), {
-    compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022},
-  }).outputText;
-  const component={};
-  new Function('require','exports',output)(name=>{
-    if(name.endsWith('.css')) return {default:{}};
-    if(name.endsWith('/useDialogPageSize')) return {useDialogPageSize:()=>({size:2,ref:()=>{}})};
-    if(name.includes('/lib/')) return load('lib/'+name.split('/lib/')[1]+'.ts');
-    return require(name);
-  },component);
-  const reviews=[
-    {Section:'Items to review',Asset:'Tractor',Action:'Policy renewal',Date:'01 Jan 2027'},
-    {Section:'Items to review',Asset:'Tractor',Action:'Review claims',Date:'—'},
-  ];
-  const assets=[{Section:'Asset list',Asset:'Tractor',Status:'Not insured'},{Section:'Asset list',Asset:'Tractor',Status:'Insured'}];
-  const overview=['Upcoming renewals','Not insured'].map(Metric=>({Section:'Overview',Metric,Result:1}));
-  const targets=new Map([
-    [reviews[0],{assetId:'a',field:'Renewal',metric:'Upcoming renewals'}],
-    [reviews[1],{assetId:'b',field:'Claims history',metric:'Claims requiring attention'}],
-    [assets[0],{assetId:'b',metric:'Not insured'}],[assets[1],{assetId:'a'}],
-  ]);
-  const render=(section,filter='',remaining=reviews,shared=true)=>renderToStaticMarkup(React.createElement(component.default,{
-    ...statusSummary('Insurer',[...overview,...remaining,...assets]),initialView:{section,filter,firstRow:0,scrollTop:0},
-    targets:shared ? targets : undefined,onJump:shared ? ()=>{} : undefined,
-  }));
-  assert.match(render(''),/Not insured, 1 asset/);
-  assert.doesNotMatch(render(''),/review|renewals|Policy|Tractor/i);
-  assert.equal((render('All assets').match(/title="Tractor"/g)||[]).length,2);
-  assert.equal((render('Insured').match(/title="Tractor"/g)||[]).length,1);
-  assert.match(render('Insured','combine'),/No matching assets/);
-  assert.doesNotMatch(render('Insured'),/Policy renewal|Review claims/);
-
-});
-
 test('the compact asset list keeps only the shared columns and formats zero and stored amounts',()=>{
   const {summaryDisplayColumns,summaryDisplayLines}=load('lib/summary-display.ts');
   const columns=summaryDisplayColumns('Accounting summary','Asset list',['Asset','Carrying amount','VAT basis']);

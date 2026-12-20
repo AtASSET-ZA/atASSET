@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import load from './helpers/load-ts.cjs';
 
-const {ownerSummaryDestination,availableOwnerTopic}=load('lib/owner-view-destinations.ts');
 const {targetRow}=load('lib/summary-target.ts');
 
 test('an authorised owner summary retains the exact asset id after sorting and de-duplicating the selection', async ()=>{
@@ -34,29 +33,4 @@ test('an authorised owner summary retains the exact asset id after sorting and d
   const {summary,targets}=await result.json();
   assert.deepEqual(targets,[null,{assetId:second,field:'Policy',metric:'Missing policy number'},{assetId:first,field:'Renewal'},null]);
   assert.deepEqual(summary[1],{Asset:'Tractor'});
-});
-
-test('owner summary actions use the correct paperwork question or live prerequisite',()=>{
-  for(const [audience,label,topic,field] of [
-    ['Insurer','Policy','Policy details','insurancePolicyNumber'],
-    ['Insurer','Renewal','Policy details','insuranceRenewalDate'],
-    ['Insurer','Claims history','Claims history','claims'],
-    ['Insurer','How is it listed?','Policy schedule','listing'],
-    ['Financier','Status','Finance status','financeStatus'],
-    ['Financier','Next payment due','Agreement details','agreementPayments'],
-    ['Financier','Facility balance','Agreement terms','financeCurrentOutstandingExVat'],
-    ['Financier','Balance as at','Agreement terms','balanceDate'],
-    ['Financier','Security release date','Security','released'],
-    ['Accountant','Acquisition date','Acquisition details','acquisitionDate'],
-    ['Accountant','Carrying amount','Value in your accounts','carrying'],
-    ['Accountant','Disposal date','Disposal details','disposalDate'],
-    ['Licence renewal partner','Expiry','Licence details','licenseRenewalDate'],
-  ]) {
-    const result=ownerSummaryDestination(audience,label);
-    assert.equal(result?.topic,topic,label);
-    assert.equal(result?.field,field,label);
-  }
-  assert.equal(ownerSummaryDestination('Insurer','Balance as at'),undefined);
-  assert.equal(ownerSummaryDestination('Financier','Settlement quote expiry'),undefined);
-  assert.equal(availableOwnerTopic(ownerSummaryDestination('Insurer','Policy'),['Insurance status']),'Insurance status');
 });

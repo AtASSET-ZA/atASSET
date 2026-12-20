@@ -114,7 +114,7 @@ export default function RoleAssetActions({permissionSelection,accountingRow,insu
   if (canUploadDocuments || licenceDocumentCount) topics.push('Documents');
   const editIdentity = actions.includes('assetIdentity');
   const [accountingTopic,setAccountingTopic]=useState<AccountingSection | undefined>(
-    direct?.fromSummary || direct?.accountingTopic==='Accounting treatment' ? direct?.accountingTopic : undefined);
+    direct?.accountingTopic==='Accounting treatment' ? direct?.accountingTopic : undefined);
   const allowed = isAccounting ? accountingEditFields(actions).filter(key=>allowedPaperworkField(permissionSelection,'accounting',key)) : [];
   const hasAccountingEditor = isAccounting && view==='accountingPaperwork' && allowed.length>0;
   const menuActions=accountingCards.filter(card=>{

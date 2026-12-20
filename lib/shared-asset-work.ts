@@ -10,7 +10,7 @@ import { getAssetRegisterItemById, updateSharedAssetDetails } from './asset-regi
 import { mapMyInvoiceAssetOption } from './my-invoices';
 import { maintenanceIdentity } from './maintenance-catalogue';
 import { listAssetChecklistItems } from './asset-checklist-db';
-import { recordStandaloneAssetMaintenanceCompletion } from './asset-maintenance';
+import { completeAssetMaintenanceRecord, recordStandaloneAssetMaintenanceCompletion } from './asset-maintenance';
 import { ensureSharedAssetActivity, recordSharedAssetActivity } from './shared-asset-activity';
 import { ensureSharingFoundation, recordSharingUsage } from './sharing-foundation';
 import { businessJson, businessError, requireBusinessOrigin, businessBody } from './business-network-api';
@@ -109,19 +109,51 @@ export async function sharedAssetWork(request: NextRequest, target: Contribution
                 throw new Error('Enter a valid usage reading.');
             if (body.completedUsage != null && scope.permissionSelection && !scope.permissionSelection.update.includes('usage'))
                 throw new ExternalLeadAccessError('Usage update permission required.',403);
-            const record = await recordStandaloneAssetMaintenanceCompletion(scope.ownerId, { assetId: scope.assetId, maintenanceType: body.maintenanceType, completedAt: date, completedUsage: body.completedUsage, completedNotes: body.completedNotes, completedBy: body.completedBy, maintenanceWork: body.maintenanceWork, sourceScanEventId: id }, { before: async (client) => {
+            const completion = { completedAt: date, completedUsage: body.completedUsage, completedNotes: body.completedNotes, completedBy: body.completedBy, maintenanceWork: body.maintenanceWork };
+            const scheduledId=String(body.maintenanceId || '');
+            const scheduleView=await (async()=>{
+                if(!scheduledId || !('token' in target))return null;
+                const permission=lead?.details?.permissions;
+                if (!permission?.maintenanceReports && !permission?.maintenanceSchedules)
+                    throw new ExternalLeadAccessError('Schedule access required.',403);
+                const {requireLiveSharedAsset}=await import('./live-shared-asset-access');
+                const view=await requireLiveSharedAsset(target.token,target.assetId,permission.maintenanceReports?'maintenanceReports':'maintenanceSchedules');
+                if(view.lead.ownerId!==scope.ownerId || view.user.id!==scope.user.id)throw new ExternalLeadAccessError('Share changed.',403);
+                return view;
+            })();
+            const guard: import('./asset-maintenance').AssetMaintenanceCompletionGuard = { before: async (client) => {
                     await scope.lock(client);
+                    if (scheduledId) {
+                        if (scheduleView) {
+                            await (await import('./live-shared-asset-access')).lockLiveSharedAsset(client,scheduleView);
+                        } else {
+                            const access=await client.query(`SELECT id FROM dealer_maintenance_access WHERE owner_user_id=$1 AND dealer_user_id=$2
+                              AND asset_register_item_id=$3 AND is_active AND (can_create_maintenance_schedules OR can_view_maintenance_reports) FOR SHARE`,
+                              [scope.ownerId,scope.user.id,scope.assetId]);
+                            if(!access.rows.length) throw new ExternalLeadAccessError('Schedule access required.',403);
+                        }
+                    }
                     const owned = await client.query('SELECT id FROM asset_register_items WHERE id=$1::uuid AND user_id=$2 FOR SHARE', [scope.assetId, scope.ownerId]);
                     if (!owned.rows.length)
                         throw new ExternalLeadAccessError('Asset unavailable.', 404);
                     await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [id]);
+                    if(scheduledId){
+                        const open=await client.query(`SELECT id FROM asset_maintenance_records WHERE id=$1 AND user_id=$2
+                          AND asset_register_item_id=$3 AND status='upcoming' AND maintenance_type=$4 FOR UPDATE`,
+                          [scheduledId,scope.ownerId,scope.assetId,body.maintenanceType]);
+                        if(!open.rows.length)throw new ExternalLeadAccessError('This service is no longer scheduled. Refresh the asset.',409);
+                    }
                     const previous = (await client.query('SELECT asset_register_item_id FROM asset_maintenance_records WHERE user_id=$1 AND source_scan_event_id=$2::uuid', [scope.ownerId, id])).rows[0];
                     const event = (await client.query('SELECT owner_id,asset_id,actor_id,action FROM shared_asset_activity WHERE id=$1::uuid', [id])).rows[0];
-                    if (previous && (!event || previous.asset_register_item_id !== scope.assetId))
+                    if (previous && (scheduledId || !event || previous.asset_register_item_id !== scope.assetId))
                         throw new Error('Invalid save identifier.');
-                    if (event && (event.owner_id !== scope.ownerId || event.asset_id !== scope.assetId || event.actor_id !== scope.user.id || event.action !== 'Maintenance completed'))
+                    if (event && (scheduledId || event.owner_id !== scope.ownerId || event.asset_id !== scope.assetId || event.actor_id !== scope.user.id || event.action !== 'Maintenance completed'))
                         throw new Error('Invalid save identifier.');
-                }, after: async (client, record) => { await recordSharedAssetActivity(client, { ...base, action: 'Maintenance completed', after: { recordId: record.id, title: record.title, date } }); await recordSharingUsage({ accountId: scope.user.id, actorId: scope.user.id, assetId: scope.assetId, token: scope.token, metric: 'contribution', eventKey: `maintenance:${record.id}` }, client); } });
+                }, after: async (client, record) => { await recordSharedAssetActivity(client, { ...base, action: 'Maintenance completed', after: { recordId: record.id, title: record.title, date } }); await recordSharingUsage({ accountId: scope.user.id, actorId: scope.user.id, assetId: scope.assetId, token: scope.token, metric: 'contribution', eventKey: `maintenance:${record.id}` }, client); } };
+            const record = scheduledId
+                ? (await completeAssetMaintenanceRecord(scope.ownerId,scheduledId,{...completion,continueSchedule:body.continueSchedule},
+                    {...guard,assetId:scope.assetId,maintenanceType:body.maintenanceType as 'service'|'checkup'})).completed
+                : await recordStandaloneAssetMaintenanceCompletion(scope.ownerId,{...completion,assetId:scope.assetId,maintenanceType:body.maintenanceType,sourceScanEventId:id},guard);
             return businessJson({ ok: true, record:scope.permissionSelection
                 ? (await import('./shared-operational-fields')).scopedMaintenanceRecord(record,scope.permissionSelection) : record });
         }

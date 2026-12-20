@@ -97,9 +97,9 @@ export default function ExternalLeadActions({ permissionSelection, dealerReadOnl
         {(permissions.updateDetails||permissions.yearModel||permissions.usage||permissions.condition||permissions.serialNumber||(!permissionSelection && (permissions.suggestValue||permissions.replacementPrice)))&&<button data-manage-action="details" type="button" className={actionClassName} onClick={()=>setAction('yearModel')}><AssetActionIcon action="details" className={assetStyles.buttonIcon} /><span><strong>Update asset details</strong><small>{permissionSelection ? [permissions.usage && 'Usage and condition',permissions.serialNumber && 'Serial number'].filter(Boolean).join(' · ') : dealer?'Year, usage, condition and serial number.':'Details, finance, insurance and licensing.'}</small></span></button>}
 
         {showRecipientAccess && <button data-manage-action="access" type="button" className={actionClassName} onClick={() => setAction('access')}><AssetActionIcon action="access" className={assetStyles.buttonIcon} /><span><strong>Recipient access</strong><small>See who can view and update.</small></span></button>}
-        {permissionSelection && !permissions.addMaintenance && !permissions.maintenanceSchedules && (permissions.viewParts || permissions.addParts)
+        {permissionSelection && !permissions.addMaintenance && !permissions.maintenanceSchedules && !permissions.maintenanceReports && (permissions.viewParts || permissions.addParts)
           ? <button data-manage-action="viewParts" type="button" className={actionClassName} onClick={()=>setAction('viewParts')}><AssetActionIcon action="viewParts" className={assetStyles.buttonIcon}/><span><strong>Parts</strong><small>{permissions.addParts ? 'View or update parts.' : 'View recorded parts.'}</small></span></button>
-          : (permissions.addMaintenance || permissions.maintenanceSchedules || permissions.viewParts || permissions.addParts) && <button data-manage-action="maintenance" type="button" className={actionClassName} onClick={() => { setMaintenanceMenuOpen(true); setAction('maintenance'); }}><AssetActionIcon action="addMaintenance" className={assetStyles.buttonIcon}/><span><strong>Maintenance</strong><small>Add or review maintenance records.</small></span></button>}
+          : (permissions.addMaintenance || permissions.maintenanceSchedules || permissions.maintenanceReports || permissions.viewParts || permissions.addParts) && <button data-manage-action="maintenance" type="button" className={actionClassName} onClick={() => { setMaintenanceMenuOpen(true); setAction('maintenance'); }}><AssetActionIcon action="addMaintenance" className={assetStyles.buttonIcon}/><span><strong>Maintenance</strong><small>Add or review maintenance records.</small></span></button>}
       </ManageActionGrid>
     </div>
     {!dealerFiles && !EXTERNAL_SHARE_OPTIONS.some(option=>permissions[option.key]) && <p className={styles.hint}>The sender shared read-only asset details. No additional actions are enabled.</p>}
@@ -118,6 +118,9 @@ export default function ExternalLeadActions({ permissionSelection, dealerReadOnl
     : dealer && canCorrect && (action==='suggestValue'||action==='replacementPrice') && permissions[action] ? createPortal(
       <SharedAssetValueDialog endpoint={endpoint} assetTitle={assetTitle} field={action==='suggestValue'?'current':'replacement'} onClose={close} onSaved={()=>router.refresh()}/>,document.body)
     : action === 'maintenance' ? createPortal(<SharedMaintenanceMenu partsReadOnly={!permissions.addParts} title={assetTitle} description={assetSubtitle} onClose={close}
+      scheduled={sharedAsset && canRead && (permissions.maintenanceSchedules || permissions.maintenanceReports) ? {
+        accessId:sharedAsset.assetId,link:sharedAsset,selection:permissionSelection,onChanged:()=>router.refresh()
+      }:undefined}
       onRecord={permissions.addMaintenance ? () => setAction('addMaintenance') : undefined}
       onParts={permissions.viewParts || permissions.addParts ? () => setAction('viewParts') : undefined}
       onSchedule={permissions.maintenanceSchedules ? () => setAction('maintenanceSchedules') : undefined}

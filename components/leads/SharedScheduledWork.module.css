@@ -1,0 +1,5 @@
+.row { display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between; gap:1rem; padding:1rem; border:1px solid #25856345; border-radius:1rem; overflow-wrap:anywhere }
+.row + .row { margin-top:.8rem }
+.row p { margin:.35rem 0 0; font-weight:600 }
+.actions { display:flex; flex-wrap:wrap; flex:1 1 16rem; justify-content:flex-end; gap:.6rem }
+.actions button { flex:1 1 8rem; max-width:12rem; min-height:3rem }

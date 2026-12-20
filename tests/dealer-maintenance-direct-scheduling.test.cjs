@@ -123,5 +123,15 @@ test('only an active technician in this business can receive the schedule and it
    assert.equal(saved.routing.dealerId,'dealer');
    assert.equal(saved.routing.dealerStaffId,'tech');
    assert.equal(saved.routing.address,'tech@example.test');
+   await x.pg.exec("DELETE FROM dealer_maintenance_access; UPDATE dealer_app_staff SET dealer_user_id='free-recipient' WHERE id='tech'");
+   const linked=await x.create({dealerUserId:'free-recipient',sharedLink:{token:x.sharedScope.token,assetId:A},
+     draft:{accessId:A,maintenanceType:'checkup',triggerType:'date',dueDate:'2028-01-01',
+       dealerRecipient:{staffId:'tech',email:'custom',address:'Tech@example.test'}}});
+   const route=(await x.pg.query('SELECT routing FROM maintenance_schedule_routes WHERE record_id=$1',[linked.maintenanceRecordId])).rows[0].routing;
+   assert.equal(route.dealerStaffId,'tech');
+   assert.equal(route.address,'tech@example.test');
+   assert.equal(route.shareToken,x.sharedScope.token);
+   assert.equal((await x.pg.query('SELECT * FROM dealer_maintenance_access')).rows.length,0);
+
  }finally{await x.pg.close();}
 });

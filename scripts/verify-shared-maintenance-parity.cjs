@@ -78,8 +78,20 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  assert.equal(typography.title,'16px');assert.equal(typography.description,'14.08px');
  await page.click('[data-manage-action=maintenance]');await page.waitForSelector('[data-manage-action=viewParts]');
  await page.waitForFunction(()=>[...document.querySelectorAll('[role=dialog]')].filter(node=>node.getClientRects().length).length===1);
- assert.deepEqual(await page.$$eval('[data-manage-actions] > button',nodes=>nodes.filter(node=>node.getClientRects().length).map(node=>node.dataset.manageAction)),['addMaintenance','viewParts','maintenanceSchedules']);
+ assert.deepEqual(await page.$$eval('[data-manage-actions] > button',nodes=>nodes.filter(node=>node.getClientRects().length).map(node=>node.dataset.manageAction)),['addMaintenance','viewParts','maintenanceSchedules','scheduledWork']);
  await page.screenshot({path:'/tmp/shared-maintenance-menu.png'});
+ await page.evaluate(()=>{
+   const original=window.fetch;
+   window.fetch=async(url,options)=>String(url).endsWith('000000000001') ? {ok:true,json:async()=>({asset:{
+     permissions:{canCreateMaintenanceSchedules:true,canAddMaintenance:true},
+     openMaintenanceRecords:[{id:'scheduled',title:'Oil change',triggerType:'date',dueDate:'2028-01-01',maintenanceType:'service',computedStatusLabel:'Upcoming',assignedName:'Peter'}]
+   }})} : original(url,options);
+ });
+ await page.click('[data-manage-action=scheduledWork]');
+ await page.waitForFunction(()=>document.body.textContent.includes('Assigned to Peter'),{timeout:4000});
+ assert.ok(await page.evaluate(()=>['Edit','Record service'].every(text=>[...document.querySelectorAll('button')].some(b=>b.textContent===text))));
+ await page.keyboard.press('Escape');
+ await page.waitForSelector('[data-manage-action=viewParts]',{timeout:4000});
  await page.click('[data-manage-action=viewParts]');await page.waitForSelector('[aria-label="Edit Oil filter"]');
  await page.click('button[aria-label="Edit Oil filter"]');await page.waitForSelector('form input');
  await page.$eval('form input',node=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(node,'Primary filter');node.dispatchEvent(new Event('input',{bubbles:true}));});await click('Save changes');await page.waitForSelector('[aria-label="Delete Primary filter"]');

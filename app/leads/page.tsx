@@ -15,7 +15,7 @@ export const runtime = "nodejs";
 
 const PARTNER_ACCOUNT_TYPES = new Set(["dealer", "business"]);
 
-export default async function LeadsPage({ searchParams }: { searchParams?: { tracked?:string; sender?:string; asset?: string; group?: string; share?: string; welcome?: string } }) {
+export default async function LeadsPage({ searchParams }: { searchParams?: { sharedMaintenance?:string; tracked?:string; sender?:string; asset?: string; group?: string; share?: string; welcome?: string } }) {
   const { session } = await requireActivePageAccess({ allowBusiness: true });
 
   const profile = await getAccountProfile({
@@ -30,8 +30,15 @@ export default async function LeadsPage({ searchParams }: { searchParams?: { tra
     redirect("/account");
   }
 
-  const {asset,group,share,sender,tracked}=searchParams ?? {};
-  if([asset,group,share,sender,tracked].filter(Boolean).length>1)notFound();
+  const {asset,group,share,sender,tracked,sharedMaintenance}=searchParams ?? {};
+  if([asset,group,share,sender,tracked,sharedMaintenance].filter(Boolean).length>1)notFound();
+  if(sharedMaintenance){
+    if(!/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(sharedMaintenance))notFound();
+    const [grant]=await receivedGrants(session.user,undefined,undefined,[sharedMaintenance]);
+    return <><AppHeader active="leads"/>{grant?.enabled
+      ? <ReceivedRegisterView viewer={session.user} owner={grant.owner_id} ids={[sharedMaintenance]} maintenance/>
+      : <SharedAssetUnavailable maintenance/>}</>;
+  }
   if (tracked !== undefined) {
     const item = typeof tracked === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(tracked)
       ? await getDealerTrackedAsset(session.user.id, tracked) : null;

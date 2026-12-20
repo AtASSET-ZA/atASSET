@@ -1,7 +1,7 @@
 import { limitBusinessAction } from '../../../../../../lib/business-network';
 import { NextRequest } from 'next/server';
 import { businessJson, businessError, businessBody, requireBusinessOrigin } from '../../../../../../lib/business-network-api';
-import { getLiveSharedTrackedAsset, createDealerMaintenanceSchedule, type DealerMaintenanceScheduleProposalInput } from '../../../../../../lib/dealer-maintenance-tracker';
+import { getLiveSharedTrackedAsset, updateDealerTrackedMaintenanceSchedule, createDealerMaintenanceSchedule, type DealerMaintenanceScheduleProposalInput } from '../../../../../../lib/dealer-maintenance-tracker';
 import { requireLiveSharedAsset } from '../../../../../../lib/live-shared-asset-access';
 import { readLeadPage } from '../../../../../../lib/guest-leads';
 import type { ExternalSharePermission } from '../../../../../../lib/external-share-permissions';
@@ -13,6 +13,14 @@ export async function GET(_request:NextRequest,{params}:Context){
   const lead=await readLeadPage(params.token);
   const permission=(['loggedProblems','maintenanceReports','costOfOwnership','maintenanceSchedules'] as ExternalSharePermission[]).find(key=>lead?.details?.permissions?.[key]) || 'maintenanceSchedules';
   const asset=await getLiveSharedTrackedAsset(params.token,params.assetId,permission);
+  if(_request.nextUrl?.searchParams.has('recipients') && asset.permissions.canCreateMaintenanceSchedules){
+    const scope=await requireLiveSharedAsset(params.token,params.assetId,'maintenanceSchedules',true);
+    if(scope.user.id!==scope.lead.ownerId){
+      const {scheduleRecipients}=await import('../../../../../../lib/dealer-schedule-recipients');
+      const choices=await scheduleRecipients(scope.user.id,asset.openMaintenanceRecords.map(r=>r.id));
+      return businessJson({ok:true,asset,assets:[asset],...choices});
+    }
+  }
   return businessJson({ok:true,asset,assets:[asset]});
  }catch(e){return e instanceof ExternalLeadAccessError ? businessJson({error:e.message},e.status) : businessError(e);}
 }
@@ -21,7 +29,19 @@ export async function POST(request:NextRequest,{params}:Context){
   requireBusinessOrigin(request);const body=await businessBody(request);
   const scope=await requireLiveSharedAsset(params.token,params.assetId,'maintenanceSchedules',true);
   await limitBusinessAction(`external-schedule:${scope.user.id}`,30);
-  await createDealerMaintenanceSchedule({dealerUserId:scope.user.id,sharedLink:params,draft:{...body,accessId:params.assetId,leadId:null} as DealerMaintenanceScheduleProposalInput});
+  await createDealerMaintenanceSchedule({dealerUserId:scope.user.id,sharedLink:params,draft:{...body,schedulerStaffId:scope.schedulerStaffId,accessId:params.assetId,leadId:null} as DealerMaintenanceScheduleProposalInput});
   return businessJson({ok:true,asset:await getLiveSharedTrackedAsset(params.token,params.assetId,'maintenanceSchedules')});
+ }catch(e){return e instanceof ExternalLeadAccessError ? businessJson({error:e.message},e.status) : businessError(e);}
+}
+
+export async function PATCH(request:NextRequest,{params}:Context){
+ try{
+  requireBusinessOrigin(request);
+  const body=await businessBody(request);
+  const scope=await requireLiveSharedAsset(params.token,params.assetId,'maintenanceSchedules',true);
+  await limitBusinessAction(`external-schedule:${scope.user.id}`,30);
+  const {asset}=await updateDealerTrackedMaintenanceSchedule({dealerUserId:scope.user.id,accessId:params.assetId,
+    sharedLink:params,maintenanceId:String(body.maintenanceId || ''),draft:body});
+  return businessJson({ok:true,asset});
  }catch(e){return e instanceof ExternalLeadAccessError ? businessJson({error:e.message},e.status) : businessError(e);}
 }

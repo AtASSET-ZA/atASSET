@@ -109,7 +109,7 @@ async function sendEvent(e:Event,test:boolean,since:string,confirmation=false){
  if(e.kind==='reminder' && !routing)return {sent,failed};
  if(confirmation && (!routing || !['dealer','custom'].includes(routing.email)))return {sent,failed};
  if(routing?.email==='off')return {sent,failed};
- const accounts=await assetEmailRecipients(e.owner_id,e.asset_id);
+ const accounts=await assetEmailRecipients(e.owner_id,e.asset_id,routing?.shareToken && routing.email==='dealer'?routing.dealerId:undefined);
  const custom=routing?.email==='custom';
  const recipients=!routing ? accounts : custom
    ? [{id:'external:'+ (await getDb().query('SELECT encode(sha256(convert_to($1::text,\'UTF8\')),\'hex\') AS key',[routing.address])).rows[0].key,email:routing.address,name:''}]
@@ -120,9 +120,9 @@ async function sendEvent(e:Event,test:boolean,since:string,confirmation=false){
   const eligible=async()=>{
    const live=await readRouting();
    if(confirmation && !(await getDb().query('SELECT 1 FROM maintenance_assignment_emails WHERE record_id=$1',[e.record_id])).rows.length)return false;
-   if(live?.email!==routing?.email||live?.address!==routing?.address||live?.dealerId!==routing?.dealerId)return false;
+   if(live?.shareToken!==routing?.shareToken||live?.email!==routing?.email||live?.address!==routing?.address||live?.dealerId!==routing?.dealerId)return false;
    if(custom){
-     if(routing?.manager==='dealer' && !await trackingEmailPermission(e.owner_id,e.asset_id,routing.dealerId,e.kind))return false;
+     if(routing?.manager==='dealer' && !await trackingEmailPermission(e.owner_id,e.asset_id,routing.dealerId,e.kind,false,getDb(),routing.shareToken))return false;
      const account=(await getDb().query('SELECT id FROM "user" WHERE lower(email)=$1',[user.email])).rows[0];
      return await maintenanceAssetAvailable(e.owner_id,e.asset_id)
        && await trackingEmailPermission(e.owner_id,e.asset_id,e.owner_id,e.kind)
@@ -132,7 +132,7 @@ async function sendEvent(e:Event,test:boolean,since:string,confirmation=false){
    const identity=(await getDb().query('SELECT email FROM "user" WHERE id=$1',[user.id])).rows[0];
    return !!identity&&identity.email===user.email&&recipientEligible(identity.email,user.id,e.actor_id,test,e.owner_id,e.kind)
     &&await maintenanceAssetAvailable(e.owner_id,e.asset_id)
-    &&await trackingEmailPermission(e.owner_id,e.asset_id,user.id,e.kind)
+    &&await trackingEmailPermission(e.owner_id,e.asset_id,user.id,e.kind,false,getDb(),routing?.shareToken)
     &&await maintenanceEmailsAllowed(user.id,e.asset_id,category);
   };
   if(!await eligible())continue;
@@ -161,7 +161,7 @@ async function sendEvent(e:Event,test:boolean,since:string,confirmation=false){
      const lines=[by+' scheduled a '+work+' for you.',r.assetTitle,maintenanceDueLabel(r)];
      message={subject,text:[...lines,'Stop reminders: '+preferences.account].join('\n'),
        html:'<h2>'+subject+'</h2>'+lines.map(line=>'<p>'+escape(line)+'</p>').join('')+'<a href="'+escape(preferences.account)+'">Stop reminders</a>'};
-   }else if(custom){
+   }else if(custom || routing?.shareToken){
      // A reminder address alone confers no access to records, notes or attachments.
      const details=[r.assetTitle,r.maintenanceType==='checkup'?'Check-up':'Service',maintenanceDueLabel(r)];
      if(r.estimatedUsage!=null)details.push('Estimated from average usage. Confirm the reading with the owner.');

@@ -1,0 +1,53 @@
+'use client';
+
+import {useEffect,useState} from 'react';
+import type {DealerMaintenanceRecordSummary as RecordSummary, DealerMaintenanceTrackedAsset as Asset} from '../../lib/dealer-maintenance-tracker';
+import type {PermissionSelection} from '../../lib/asset-permissions';
+import DealerMaintenanceScheduleModal from '../DealerMaintenanceScheduleModal';
+import SharedAssetWorkDialog from './SharedAssetWorkDialog';
+import LeadManageDialog from './LeadManageDialog';
+import styles from '../../app/maintenance/page.module.css';
+import list from './SharedScheduledWork.module.css';
+
+type Props={
+  assetTitle:string; accessId:string; link?:{token:string;assetId:string}; leadId?:string;
+  selection?:PermissionSelection; canEdit:boolean; canRecord:boolean;
+  onClose:()=>void; onChanged:()=>void;
+};
+
+export default function SharedScheduledWork({assetTitle,accessId,link,leadId,selection,canEdit,canRecord,onClose,onChanged}:Props){
+  const [asset,setAsset]=useState<Asset|null>(null);
+  const [error,setError]=useState('');
+  const [edit,setEdit]=useState<RecordSummary|null>(null);
+  const [complete,setComplete]=useState<RecordSummary|null>(null);
+  const endpoint=link ? `/api/asset-share-links/${link.token}/assets/${link.assetId}` : `/api/dealer/maintenance/${accessId}`;
+  useEffect(()=>{
+    const controller=new AbortController();
+    fetch(endpoint,{cache:'no-store',signal:controller.signal}).then(async response=>{
+      const data=await response.json();
+      if(!response.ok || !data.asset)throw Error(data.error || 'Unable to load scheduled work.');
+      setAsset(data.asset);
+    }).catch(e=>{if(!controller.signal.aborted)setError(e.message);});
+    return ()=>controller.abort();
+  },[endpoint]);
+  if(edit)return <DealerMaintenanceScheduleModal externalShare={link} accessId={accessId} initialRecord={edit}
+    onClose={()=>setEdit(null)} onAssetUpdated={updated=>{setAsset(updated);onChanged();}}/>;
+  if(complete)return <SharedAssetWorkDialog scheduled={complete} action="maintenance" assetTitle={assetTitle}
+    endpoint={link?endpoint:`/api/asset-leads/${leadId}`} permissionSelection={selection}
+    onClose={()=>setComplete(null)} onSaved={()=>{onChanged();onClose();}}/>;
+  return <LeadManageDialog title="Scheduled maintenance" description={assetTitle} onClose={onClose}>
+    {error?<p role="alert">{error}</p>:!asset?<p>Loading scheduled work…</p>:!asset.openMaintenanceRecords.length?
+      <p>No upcoming maintenance.</p>:asset.openMaintenanceRecords.map(record=>
+      <div className={list.row} key={record.id}>
+        <div><strong>{record.title || (record.maintenanceType==='service'?'Service':'Check-up')}</strong>
+          <p>{record.computedStatusLabel} · {record.triggerType==='date'?record.dueDate:record.dueUsage==null?'Usage-based':`${record.dueUsage} ${record.usageMetric||''}`}{record.recurringEnabled?' · Recurring':''}</p>
+          {record.assignedName && <p>Assigned to {record.assignedName}</p>}
+          {record.notes && <p>{record.notes}</p>}
+        </div>
+        <div className={list.actions}>
+          {canEdit && (record.triggerType==='date' || record.dueUsage!=null) && asset.permissions.canCreateMaintenanceSchedules && <button className={styles.secondaryButton} type="button" onClick={()=>setEdit(record)}>Edit</button>}
+          {canRecord && asset.permissions.canAddMaintenance && <button className={styles.primaryButton} type="button" onClick={()=>setComplete(record)}>Record {record.maintenanceType==='service'?'service':'check-up'}</button>}
+        </div>
+      </div>)}
+  </LeadManageDialog>;
+}

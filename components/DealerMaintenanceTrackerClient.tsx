@@ -8,6 +8,8 @@ import WholeRowGrid from './WholeRowGrid';
 import registerActions from './asset-register/RegisterActionButton.module.css';
 import { assetDetailLine, savedDetail } from '../lib/asset-display-details';
 import AssetDetailIcon from './asset-register/AssetDetailIcon';
+import SharedScheduledWork from './leads/SharedScheduledWork';
+import SharedAssetWorkDialog from './leads/SharedAssetWorkDialog';
 import SharedPhotoLayout from './leads/SharedPhotoLayout';
 import cardLayout from './asset-register/AssetCardDetails.module.css';
 import MaintenanceDetailsCard from './MaintenanceDetailsCard';
@@ -800,7 +802,16 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
     [assets],
   );
 
+  // Link-only assets arrive after the initial page. Honour a notification once,
+  // without reopening a card the user closed on subsequent refreshes.
+  const pendingOpen = useRef(openCardId ? null : initialOpenAccessId);
   useEffect(() => {
+    const target = pendingOpen.current && maintenanceCards.find(card=>card.accessId===pendingOpen.current);
+    if(target){
+      pendingOpen.current=null;
+      setOpenCardId(current=>current ?? target.trackerCardId);
+      return;
+    }
     setOpenCardId((current) => (
       current && !maintenanceCards.some((card) => card.trackerCardId === current)
         ? null
@@ -825,10 +836,11 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
     .some((value) => numericProximityLimit(value) !== null);
   const hasActiveFilter = ownerFilter !== 'all' || statusFilter !== 'all' || hasActiveProximityFilter;
   const activeFilterLabel = hasActiveFilter ? 'Filtered' : 'Filter';
-  const managedAsset = managedAccessId
+  const selectedManageAsset = managedAccessId
     ? maintenanceCards.find(card => card.trackerCardId === managedAccessId)
       ?? assets.find((asset) => asset.accessId === managedAccessId) ?? null
     : null;
+  const managedAsset = selectedManageAsset?.sharedLink ? null : selectedManageAsset;
   const scheduleAsset = scheduleAccessId
     ? assets.find((asset) => asset.accessId === scheduleAccessId) ?? null
     : null;
@@ -959,10 +971,19 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
     setFilterOpen(false);
   }
 
+  async function refreshSharedWork(){
+    try {
+      const response=await fetch('/api/dealer/maintenance',{cache:'no-store'});
+      const data=await response.json();
+      if(!response.ok || !data.ok)throw Error();
+      setAssets(data.assets);
+    } catch { setNotice({tone:'error',text:'Refresh to see the latest maintenance.'}); }
+  }
+
   const openAttempt = useRef(0);
   async function openAsset(asset: TrackerMaintenanceCard) {
     const attempt = ++openAttempt.current;
-    const response = await fetch(`/api/dealer/maintenance/${asset.accessId}`, {cache:'no-store'}).catch(() => null);
+    const response = await fetch(asset.sharedLink ? `/api/asset-share-links/${asset.sharedLink.token}/assets/${asset.assetId}` : `/api/dealer/maintenance/${asset.accessId}`, {cache:'no-store'}).catch(() => null);
     if (attempt !== openAttempt.current) return;
     if (!response?.ok) {
       if (response?.status === 404) setAssets(current => current.filter(item => item.accessId !== asset.accessId));
@@ -971,7 +992,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
     }
     const payload=await response.json().catch(()=>null) as {asset?:DealerMaintenanceTrackedAsset}|null;
     if(attempt!==openAttempt.current || !payload?.asset || payload.asset.accessId!==asset.accessId)return;
-    setAssets(current=>current.map(a=>a.accessId===asset.accessId ? payload.asset! : a));
+    setAssets(current=>current.map(a=>a.accessId===asset.accessId ? {...payload.asset!,sharedLink:a.sharedLink} : a));
     setOpenCardId(asset.trackerCardId);
     if (maintenanceViewAccessId !== asset.accessId) {
       setMaintenanceViewAccessId(null);
@@ -1224,7 +1245,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
               const activeProblems = asset.loggedProblems.filter((problem) => !problem.notedAtIso);
               const pendingScheduleProposals = asset.scheduleProposals.filter((proposal) => proposal.status === 'pending');
               const isHistoryChecking = historyAccessCheckId === asset.accessId;
-              if (!dealerAppMode || !isOpen) {
+              if (!dealerAppMode || !isOpen || asset.sharedLink) {
                 const record = asset.nextMaintenance;
                 const danger = asset.status === 'overdue' || asset.status === 'due';
                 const soon = asset.status === 'due_soon' || asset.status === 'usage_needed';
@@ -1255,7 +1276,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
                           <CheckIcon />{!isCompletedCard && record?.maintenanceType === 'checkup' ? 'Record check-up' : 'Record service'}</button>}
                         <button type="button" className={`${owner.secondaryButtonSmall} ${owner.invoiceEditButton}`} aria-expanded={isOpen} onClick={toggle}><ChevronDownIcon className={owner.detailsChevron}/>{isOpen ? 'Hide details' : 'View details'}</button>
                         <button type="button" aria-label={`Manage ${asset.assetTitle}`} className={`${owner.secondaryButtonSmall} ${owner.ledgerManageButton}`} onClick={() => setManagedAccessId(asset.trackerCardId)}><ManageIcon className={owner.buttonIcon}/>Manage</button>
-                        {!dealerAppMode && <a className={`${owner.secondaryButtonSmall} ${owner.ledgerManageButton}`} href={'/leads?tracked='+encodeURIComponent(asset.accessId)}>
+                        {!dealerAppMode && <a className={`${owner.secondaryButtonSmall} ${owner.ledgerManageButton}`} href={asset.sharedLink ? '/leads?sharedMaintenance='+encodeURIComponent(asset.assetId) : '/leads?tracked='+encodeURIComponent(asset.accessId)}>
                           <svg className={owner.buttonIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                             <path d="M14 3h7v7m0-7L10 14m0-10H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-5" />
                           </svg>
@@ -1718,6 +1739,9 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
         </div>
       ) : null}
 
+      {selectedManageAsset?.sharedLink ? <SharedScheduledWork assetTitle={selectedManageAsset.assetTitle} accessId={selectedManageAsset.accessId}
+        link={selectedManageAsset.sharedLink} selection={selectedManageAsset.sharedLink.selection} canEdit={selectedManageAsset.permissions.canCreateMaintenanceSchedules}
+        canRecord={!!selectedManageAsset.permissions.canAddMaintenance} onClose={()=>setManagedAccessId(null)} onChanged={refreshSharedWork}/> : null}
       {managedAsset ? (
         <LeadManageDialog closeLabel="Close tracking management" title={managedAsset.assetTitle} description={trackingAssetMeta(managedAsset).replace('Current Usage:', 'Usage:')} onClose={() => setManagedAccessId(null)} ownerLayout={!dealerAppMode}>
           <div className={assetStyles.optionsContent}>
@@ -1847,6 +1871,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
 
       {reportAccessId ? (
         <DealerMaintenanceReportModal
+          externalShare={assets.find(a=>a.accessId===reportAccessId)?.sharedLink}
           accessId={reportAccessId}
           onClose={() => setReportAccessId(null)}
           onError={(message) => setNotice({ tone: 'error', text: message })}
@@ -1870,9 +1895,16 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
         </div>
       ) : null}
 
-      {workChoiceAsset && <MaintenanceEntryChoice step="type" timing="done" assetTitle={workChoiceAsset.assetTitle} onClose={() => setWorkChoiceAsset(null)} onBack={() => {setTiming(workChoiceAsset);setWorkChoiceAsset(null)}} onType={type => { const asset = workChoiceAsset; setWorkChoiceAsset(null); setServiceTarget({ asset, standalone: true, record: { id: '', assetId: asset.assetId, assetTitle: asset.assetTitle, assetKind: asset.assetKind, maintenanceType: type, title: type === 'checkup' ? 'Check-up' : 'Service or repair', currentUsage: asset.currentUsage, usageMetric: asset.usageMetric } }); }} />}
+      {workChoiceAsset?.sharedLink ? <SharedAssetWorkDialog completedOnly action="maintenance"
+        endpoint={`/api/asset-share-links/${workChoiceAsset.sharedLink.token}/assets/${workChoiceAsset.assetId}`}
+        permissionSelection={workChoiceAsset.sharedLink.selection} assetTitle={workChoiceAsset.assetTitle}
+        onClose={()=>setWorkChoiceAsset(null)} onSaved={()=>{setWorkChoiceAsset(null);void refreshSharedWork();}}/> : workChoiceAsset && <MaintenanceEntryChoice step="type" timing="done" assetTitle={workChoiceAsset.assetTitle} onClose={() => setWorkChoiceAsset(null)} onBack={() => {setTiming(workChoiceAsset);setWorkChoiceAsset(null)}} onType={type => { const asset = workChoiceAsset; setWorkChoiceAsset(null); setServiceTarget({ asset, standalone: true, record: { id: '', assetId: asset.assetId, assetTitle: asset.assetTitle, assetKind: asset.assetKind, maintenanceType: type, title: type === 'checkup' ? 'Check-up' : 'Service or repair', currentUsage: asset.currentUsage, usageMetric: asset.usageMetric } }); }} />}
 
-      {serviceTarget ? (
+      {serviceTarget?.asset.sharedLink && 'computedStatus' in serviceTarget.record ?
+        <SharedAssetWorkDialog action="maintenance" scheduled={serviceTarget.record} assetTitle={serviceTarget.asset.assetTitle}
+          endpoint={`/api/asset-share-links/${serviceTarget.asset.sharedLink.token}/assets/${serviceTarget.asset.assetId}`}
+          permissionSelection={serviceTarget.asset.sharedLink.selection} onClose={()=>setServiceTarget(null)}
+          onSaved={()=>{setServiceTarget(null);void refreshSharedWork();}}/> : serviceTarget ? (
         <DesktopServiceModal
           askScheduleLink={!serviceTarget.standalone}
           standalone={serviceTarget.standalone}
@@ -1916,13 +1948,14 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
 
       {scheduleAccessId && scheduleAsset ? (
         <DealerMaintenanceScheduleModal
+          externalShare={scheduleAsset.sharedLink}
           accessId={scheduleAccessId}
           initialProposal={schedulePendingProposal}
           initialRecord={scheduleActiveRecord}
           onClose={() => {setScheduleAccessId(null);setNewSchedule(false);setSelectedSchedule(null)}}
           onAssetUpdated={(updatedAsset) => {
             setAssets((current) => current.map((asset) => asset.accessId === updatedAsset.accessId
-              ? updatedAsset
+              ? {...updatedAsset,sharedLink:asset.sharedLink}
               : asset));
             setNotice({ tone: 'success', text: scheduleActiveRecord ? 'Maintenance schedule updated.' : 'Maintenance schedule created.' });
           }}

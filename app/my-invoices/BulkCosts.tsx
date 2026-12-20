@@ -6,10 +6,14 @@ import { useFuelGuidance, fuelNext } from '../../components/FuelGuidance';
 import SheetColumnHeader, { RowActionsIcon, useSheetColumns } from '../../components/SheetColumnHeader';
 import EntrySheetTools, { type SheetTool } from '../../components/EntrySheetTools';
 import { DetailIcon } from '../../components/PartsDetailFields';
+import SheetAttachment, { fileTypes } from '../../components/SheetAttachment';
 import SpreadsheetUpload from '../../components/SpreadsheetUpload';
 import ShareModalCloseButton from '../../components/asset-register/ShareModalCloseButton';
 import {
   categoryKey,
+  dateInput,
+  invoiceDay,
+  amount,
   checkCosts,
   columns,
   heading,
@@ -35,8 +39,13 @@ import parts from '../dealer/parts/parts.module.css';
 import css from '../../components/asset-register/AssetSheetDialog.module.css';
 import styles from './bulk.module.css';
 
-type Source = { assets?: SheetAsset[]; invoices?: Parameters<typeof checkCosts>[2] };
+type Source = {
+  canAttachCosts?: boolean;
+  assets?: SheetAsset[];
+  invoices?: Parameters<typeof checkCosts>[2];
+};
 type Props = {
+  upload: (assetId: string, file: File) => Promise<string>;
   load: () => Promise<Source>;
   save: (body: unknown) => Promise<void>;
   onBack: () => void;
@@ -54,17 +63,22 @@ const cards = [
   ['edit', 'Add in a sheet', 'Type or paste multiple costs', 'green', 'M3 3h18v18H3z M3 9h18M3 15h18M9 3v18'],
   ['file', 'Import file', 'Upload CSV or Excel', 'amber', 'M12 16V3m-5 5 5-5 5 5M4 14v7h16v-7'],
 ] as const;
-const money = new Intl.NumberFormat('en-ZA', { style: 'currency', currency: 'ZAR' });
+const money = new Intl.NumberFormat('af-ZA', { style: 'currency', currency: 'ZAR' });
 const pageSize = 12;
 const fieldName = (key: Key) => labels[key] + (required.includes(key) ? ' *' : '');
-const assetName = (asset: SheetAsset) =>
-  [
-    asset.title,
-    ...new Set([asset.serialNumber, ...(asset.identifiers ?? [])].filter(Boolean)),
-    asset.id.slice(-8),
-  ].join(' · ');
+const financial = (key: Key): key is 'subtotalExVat' | 'totalIncVat' | 'vatAmount' =>
+  key === 'subtotalExVat' || key === 'totalIncVat' || key === 'vatAmount';
+function formatCell(k: Key, value: string) {
+  if (k === 'invoiceDate') return invoiceDay(value)?.split('-').reverse().join('/') || value;
+  if (k === 'costCategory') return costCategories.find((c) => c.value === categoryKey(value))?.label || value;
+  if (financial(k)) {
+    const n = amount(value);
+    if (n !== null && Number.isFinite(n)) return money.format(n);
+  }
+  return value;
+}
 
-export default function BulkCosts({ load, save, onBack, onClose }: Props) {
+export default function BulkCosts({ upload, load, save, onBack, onClose }: Props) {
   const [stage, setStage] = useState<Stage>('choose');
   const [source, setSource] = useState<Source>();
   const [busy, setBusy] = useState(false);
@@ -81,6 +95,13 @@ export default function BulkCosts({ load, save, onBack, onClose }: Props) {
   const [confirmed, setConfirmed] = useState(false);
   const [discard, setDiscard] = useState<'exit' | 'back'>();
   const request = useRef('');
+  const uploaded = useRef(new WeakMap<File, { assetId: string; id: string }>());
+  const [focused, setFocused] = useState('');
+  const attachments = source?.canAttachCosts === true;
+  const suppliers = useMemo(
+    () => [...new Set(source?.invoices?.map((r) => r.supplierName).filter(Boolean))].sort(),
+    [source],
+  );
   const sending = useRef(false);
   const loader = useRef(load);
   const dialog = useLeadDialog(() => (discard ? setDiscard(undefined) : leave('exit')), busy);
@@ -111,7 +132,11 @@ export default function BulkCosts({ load, save, onBack, onClose }: Props) {
         ?.focus(),
     );
   }
-  const dirty = !!(sheets.length || text.trim() || rows.some((row) => columns.some((k) => row[k]?.trim())));
+  const dirty = !!(
+    sheets.length ||
+    text.trim() ||
+    rows.some((row) => row.file || columns.some((k) => row[k]?.trim()))
+  );
   useEffect(() => {
     let cancelled = false;
     loader
@@ -153,14 +178,16 @@ export default function BulkCosts({ load, save, onBack, onClose }: Props) {
   for (const r of included) for (const key of columns) if (r.errors[key]) issues[r.i + key] = r.errors[key]!;
   const first = included.find((r) => Object.keys(r.errors).length);
   const warnings = included.filter((r) => r.warnings.length);
-  const attention = included.filter((r) => r.warnings.length || Object.keys(r.errors).length).length;
+  const populated = included.filter(({ row }) => row.file || columns.some((k) => row[k]?.trim()));
+  const attention = populated.filter((r) => r.warnings.length || Object.keys(r.errors).length).length;
   if (review && warnings.length && !confirmed) issues.confirm = 'Review the warnings before importing.';
   const guide = useFuelGuidance(issues, review);
   const total = (key: 'subtotalExVat' | 'vatAmount' | 'totalIncVat') => {
     let cents = 0;
-    for (const { data } of included) {
-      const other = key === 'vatAmount' ? data.subtotalExVat : data.vatAmount;
-      const n = data[key] ?? (other === null ? null : Math.max(0, data.totalIncVat - other));
+    for (const { data, row, errors } of included) {
+      if (!columns.some((k) => row[k]?.trim()) && !row.file) continue;
+      if (errors.totalIncVat || errors.vatAmount || errors.subtotalExVat) return '—';
+      const n = data[key];
       if (n === null || !Number.isFinite(n)) return '—';
       cents += Math.round(n * 100);
     }
@@ -255,7 +282,7 @@ export default function BulkCosts({ load, save, onBack, onClose }: Props) {
       if (i + values.length > maxCosts) throw Error('Use up to ' + maxCosts + ' costs per import.');
       const next = rows.slice();
       values.forEach((r, j) => {
-        next[i + j] = { ...next[i + j], ...r, ...('asset' in r ? { assetId: undefined } : {}) };
+        next[i + j] = { ...next[i + j], ...r };
       });
       change(next);
     });
@@ -281,7 +308,9 @@ export default function BulkCosts({ load, save, onBack, onClose }: Props) {
         'totalIncVat',
         ...columns.filter(
           (k) =>
-            k !== 'asset' && k !== 'totalIncVat' && (required.includes(k) || rows.some((r) => r[k]?.trim())),
+            k !== 'asset' &&
+            k !== 'totalIncVat' &&
+            (required.includes(k) || financial(k) || rows.some((r) => r[k]?.trim())),
         ),
       ]);
       go('review');
@@ -291,12 +320,24 @@ export default function BulkCosts({ load, save, onBack, onClose }: Props) {
     void run(async () => {
       try {
         request.current ||= crypto.randomUUID();
+        const bulk = [];
+        for (const { row, data, i } of included) {
+          const { file, ...fields } = row;
+          let invoiceDocumentId: string | undefined;
+          if (file) {
+            const cached = uploaded.current.get(file);
+            try {
+              invoiceDocumentId =
+                cached?.assetId === data.assetId ? cached.id : await upload(data.assetId, file);
+              uploaded.current.set(file, { assetId: data.assetId, id: invoiceDocumentId });
+            } catch (e) {
+              throw Error('Row ' + (i + 1) + ' · ' + (e instanceof Error ? e.message : 'Upload failed.'));
+            }
+          }
+          bulk.push({ ...fields, assetId: data.assetId, usageMetric: data.usageMetric, invoiceDocumentId });
+        }
         await save({
-          bulk: included.map(({ row, data }) => ({
-            ...row,
-            assetId: data.assetId,
-            usageMetric: data.usageMetric,
-          })),
+          bulk,
           requestId: request.current,
           confirmed,
         });
@@ -340,6 +381,11 @@ export default function BulkCosts({ load, save, onBack, onClose }: Props) {
           styles.bulk,
         ].join(' ')}
       >
+        <datalist id="ledger-suppliers">
+          {suppliers.map((name) => (
+            <option key={name} value={name} />
+          ))}
+        </datalist>
         <div className={parts.closeWrap}>
           <ShareModalCloseButton
             aria-label="Close bulk upload"
@@ -355,7 +401,7 @@ export default function BulkCosts({ load, save, onBack, onClose }: Props) {
               : stage === 'choose'
                 ? 'Add up to ' + maxCosts + ' costs across your saved assets.'
                 : stage === 'edit'
-                  ? 'Enter one cost per row. Fields marked * are required.'
+                  ? 'Use the asset serial number. Enter a total or supply subtotal and VAT.'
                   : review
                     ? 'Check the assets and amounts before importing.'
                     : stage === 'map'
@@ -383,7 +429,7 @@ export default function BulkCosts({ load, save, onBack, onClose }: Props) {
                 columns={ordered}
                 hidden={hidden}
                 labels={labels}
-                options={{ costCategory: costCategories.map((c) => c.label) }}
+                options={{}}
                 defaultKey="invoiceDate"
                 locked={required}
                 count={included.length}
@@ -403,18 +449,12 @@ export default function BulkCosts({ load, save, onBack, onClose }: Props) {
                 }}
                 onDuplicate={(i) => {
                   const next = rows.slice();
-                  next.splice(i + 1, 0, { ...rows[i] });
+                  next.splice(i + 1, 0, { ...rows[i], file: undefined });
                   change(next);
                   focusRow(i + 1);
                 }}
                 onApply={(key, value) => {
-                  change(
-                    rows.map((row) =>
-                      row.excluded
-                        ? row
-                        : { ...row, [key]: value, ...(key === 'asset' ? { assetId: undefined } : {}) },
-                    ),
-                  );
+                  change(rows.map((row) => (row.excluded ? row : { ...row, [key]: value })));
                   setTool(null);
                 }}
               />
@@ -422,31 +462,19 @@ export default function BulkCosts({ load, save, onBack, onClose }: Props) {
             {editing && (
               <div className={styles.toolbar + ' ' + parts.sheetToolbar}>
                 <span>
-                  {included.length - attention} ready
-                  {!review && (
+                  {populated.length} {populated.length === 1 ? 'cost' : 'costs'} ·{' '}
+                  <b>{total('subtotalExVat')}</b> excl. VAT · <b>{total('vatAmount')}</b> VAT ·{' '}
+                  <b>{total('totalIncVat')}</b> incl. VAT
+                  {attention > 0 && (
                     <>
                       {' '}
-                      · <b>{total('totalIncVat')}</b> incl. VAT
+                      · {attention} {attention === 1 ? 'needs' : 'need'} attention
                     </>
                   )}
-                  {attention > 0 && <> · {attention} need attention</>}
                   {rows.length > included.length && <> · {rows.length - included.length} excluded</>}
                 </span>
-                {review ? (
+                {!review && (
                   <>
-                    <span>
-                      Excl. VAT <b>{total('subtotalExVat')}</b>
-                    </span>
-                    <span>
-                      VAT <b>{total('vatAmount')}</b>
-                    </span>
-                    <span>
-                      Total incl. VAT <b>{total('totalIncVat')}</b>
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    {' '}
                     <button
                       disabled={busy || rows.length >= maxCosts}
                       onClick={() => {
@@ -609,13 +637,16 @@ export default function BulkCosts({ load, save, onBack, onClose }: Props) {
                     data-entry-grid=""
                     className={styles.grid}
                     data-review={review || undefined}
-                    style={{ width: 116 + visibleColumns.reduce((n, k) => n + width(k), 0) }}
+                    style={{
+                      width: 116 + (attachments ? 310 : 0) + visibleColumns.reduce((n, k) => n + width(k), 0),
+                    }}
                   >
                     <colgroup>
                       <col style={{ width: 116 }} />
                       {visibleColumns.map((k) => (
                         <col key={k} style={{ width: width(k) }} />
                       ))}
+                      {attachments && <col style={{ width: 310 }} />}
                     </colgroup>
                     <thead>
                       <tr>
@@ -623,7 +654,7 @@ export default function BulkCosts({ load, save, onBack, onClose }: Props) {
                         {visibleColumns.map((k, i) => (
                           <th key={k}>
                             <SheetColumnHeader
-                              label={review && k === 'asset' ? 'Asset *' : fieldName(k)}
+                              label={fieldName(k)}
                               width={width(k)}
                               getValues={() => rows.map((row) => row[k] || '')}
                               index={i - 1}
@@ -637,9 +668,10 @@ export default function BulkCosts({ load, save, onBack, onClose }: Props) {
                             />
                           </th>
                         ))}
+                        {attachments && <th>Photo or PDF</th>}
                       </tr>
                     </thead>
-                    {activeRows.map(({ i, row, asset, errors, warnings: notes }) => (
+                    {activeRows.map(({ i, row, asset, errors, data, warnings: notes }) => (
                       <tbody key={i} data-cost-row={i}>
                         <tr>
                           <td>
@@ -675,63 +707,38 @@ export default function BulkCosts({ load, save, onBack, onClose }: Props) {
                                     : undefined
                                 }
                               >
-                                {k === 'costCategory' ? (
-                                  <select
-                                    {...props}
-                                    value={categoryKey(value)}
-                                    onChange={(e) => patch(i, { costCategory: e.target.value })}
-                                  >
-                                    <option value="">{value || 'Choose category'}</option>
-                                    {costCategories.map((c) => (
-                                      <option key={c.value} value={c.value}>
-                                        {c.label}
-                                      </option>
-                                    ))}
-                                  </select>
-                                ) : (
-                                  <input
-                                    {...props}
-                                    value={value}
-                                    placeholder={
-                                      k === 'asset'
-                                        ? 'Name, registration or VIN'
-                                        : k === 'invoiceDate'
-                                          ? 'DD/MM/YYYY'
+                                <input
+                                  {...props}
+                                  list={k === 'supplierName' ? 'ledger-suppliers' : undefined}
+                                  value={
+                                    focused === i + k
+                                      ? value
+                                      : !value.trim() && financial(k) && data[k] !== null && !errors[k]
+                                        ? money.format(data[k])
+                                        : formatCell(k, value)
+                                  }
+                                  placeholder={
+                                    k === 'asset'
+                                      ? 'Type or paste serial'
+                                      : k === 'invoiceDate'
+                                        ? 'DD/MM/YYYY'
+                                        : k === 'costCategory'
+                                          ? 'Category or code'
                                           : k === 'usageReading'
-                                            ? (asset?.usageMetric ?? 'Usage')
-                                            : undefined
-                                    }
-                                    onChange={(e) =>
-                                      patch(i, {
-                                        [k]: e.target.value,
-                                        ...(k === 'asset' ? { assetId: undefined } : {}),
-                                      })
-                                    }
-                                  />
-                                )}
-                                {k === 'asset' && (
-                                  <>
-                                    <select
-                                      aria-label={'Select asset row ' + (i + 1)}
-                                      value={asset?.id || ''}
-                                      disabled={row.excluded}
-                                      onChange={(e) => {
-                                        const a = source?.assets?.find((item) => item.id === e.target.value);
-                                        if (a) patch(i, { asset: a.title, assetId: a.id });
-                                      }}
-                                    >
-                                      <option value="">Choose saved asset</option>
-                                      {source?.assets?.map((a) => (
-                                        <option key={a.id} value={a.id}>
-                                          {assetName(a)}
-                                        </option>
-                                      ))}
-                                    </select>
-                                    {asset ? (
-                                      <small data-match="yes">✓ Matched · {asset.usageMetric}</small>
-                                    ) : null}
-                                  </>
-                                )}
+                                            ? asset?.usageMetric
+                                            : financial(k) && data[k] !== null && !errors[k]
+                                              ? money.format(data[k])
+                                              : undefined
+                                  }
+                                  onFocus={() => setFocused(i + k)}
+                                  onBlur={() => setFocused('')}
+                                  onChange={(e) =>
+                                    patch(i, {
+                                      [k]: k === 'invoiceDate' ? dateInput(e.target.value) : e.target.value,
+                                    })
+                                  }
+                                />
+                                {k === 'asset' && asset && <small data-match="yes">{asset.title}</small>}
                                 {k === 'usageReading' && asset && (
                                   <small>
                                     {asset.usageMetric === 'percentage' ? '%' : asset.usageMetric}
@@ -741,10 +748,39 @@ export default function BulkCosts({ load, save, onBack, onClose }: Props) {
                               </td>
                             );
                           })}
+                          {attachments && (
+                            <td>
+                              {review || row.excluded ? (
+                                row.file?.name || '—'
+                              ) : (
+                                <SheetAttachment
+                                  invoice
+                                  index={i}
+                                  file={row.file}
+                                  onChange={(list) => {
+                                    const file = list?.[0];
+                                    if (
+                                      list &&
+                                      (list.length !== 1 ||
+                                        !file?.size ||
+                                        !fileTypes.includes(file.type) ||
+                                        file.size > 12 * 1024 * 1024)
+                                    ) {
+                                      setError(
+                                        'Row ' + (i + 1) + ' · Choose one JPG, PNG, WebP or PDF up to 12 MB.',
+                                      );
+                                      return;
+                                    }
+                                    patch(i, { file });
+                                  }}
+                                />
+                              )}
+                            </td>
+                          )}
                         </tr>
                         {!row.excluded && notes.length > 0 && (
                           <tr>
-                            <td colSpan={visibleColumns.length + 1}>
+                            <td colSpan={visibleColumns.length + (attachments ? 2 : 1)}>
                               <div className={styles.warning}>
                                 Row {i + 1} · {notes.join(' ')}
                               </div>

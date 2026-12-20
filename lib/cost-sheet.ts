@@ -1,9 +1,9 @@
 import { costCategories } from './cost-categories';
-import { duplicateCost, readingConflict } from '../app/my-invoices/ledger-checks';
+import { type duplicateCost, readingConflict } from '../app/my-invoices/ledger-checks';
 
 export const maxCosts = 250;
 export const labels = {
-  asset: 'Asset identifier',
+  asset: 'Serial number',
   supplierName: 'Supplier name',
   invoiceNumber: 'Invoice number',
   invoiceDate: 'Invoice date',
@@ -20,7 +20,7 @@ export const labels = {
 export type Key = keyof typeof labels;
 export const columns = Object.keys(labels) as Key[];
 export const required: Key[] = ['asset', 'supplierName', 'invoiceDate', 'costCategory', 'totalIncVat'];
-export type Row = Partial<Record<Key, string>> & { assetId?: string; excluded?: boolean };
+export type Row = Partial<Record<Key, string>> & { file?: File; excluded?: boolean };
 export type SheetAsset = {
   id: string;
   title: string;
@@ -32,19 +32,7 @@ export type SheetAsset = {
 const norm = (v: string) => v.trim().toLowerCase().replace(/\s+/g, ' ');
 const token = (v: string) => norm(v).replace(/[ ._*/()-]/g, '');
 const aliases: Record<Key, string[]> = {
-  asset: [
-    'asset',
-    'asset name',
-    'asset code',
-    'asset reference',
-    'registration',
-    'registration number',
-    'reg no',
-    'VIN',
-    'serial number',
-    'serial/VIN',
-    'asset ID',
-  ],
+  asset: ['asset', 'asset identifier', 'serial', 'VIN', 'serial/VIN', 'asset serial number'],
   supplierName: ['supplier', 'vendor', 'payee'],
   invoiceNumber: ['invoice', 'invoice no', 'invoice #', 'bill number'],
   invoiceDate: ['date', 'bill date'],
@@ -63,18 +51,51 @@ export function heading(value: string) {
     columns.find((key) => [labels[key], key, ...aliases[key]].some((v) => token(v) === token(value))) ?? ''
   );
 }
+const categoryAliases: Record<string, string[]> = {
+  service: ['maintenance', 'servicing', 'onderhoud', 'diens', 'dienste'],
+  repair: ['herstel', 'herstelwerk', 'herstelkoste', 'reparasie', 'reparasies', 'breakdown repairs'],
+  tyres: ['tires', 'tyre', 'tires and tracks', 'bande', 'rusperbande'],
+  fuel: ['petrol', 'diesel', 'brandstof', 'charging', 'laai'],
+  insurance: ['versekering', 'premiums', 'premies'],
+  licence: ['license', 'lisensie', 'lisensies', 'permit', 'lisensiëring'],
+  finance: ['interest', 'rente', 'finansieringskoste', 'bank charges'],
+  lease: ['lease payments', 'bruikhuur'],
+  rental: ['hire', 'short term hire', 'huur', 'verhuring'],
+  transport: ['vervoer', 'insleep', 'towing', 'haulage', 'recovery'],
+  storage: ['stoor', 'berging', 'sekuriteit', 'security', 'parking'],
+  tracking: ['opsporing', 'gps', 'gps tracking'],
+  extended_warranty: ['extended guarantee', 'verlengde waarborg'],
+  service_plan: ['diensplan', 'maintenance plan', 'onderhoudsplan'],
+  subscription: ['subscriptions', 'intekening', 'intekeninge', 'subskripsie'],
+  other: ['ander', 'overig', 'miscellaneous'],
+};
+const categoryNames = new Map<string, string>();
+for (const c of costCategories) {
+  for (const name of [
+    c.label,
+    c.value,
+    c.code,
+    'shortLabel' in c ? c.shortLabel : '',
+    ...(categoryAliases[c.value] ?? []),
+  ]) {
+    const key = token(name || '');
+    if (key)
+      categoryNames.set(key, categoryNames.has(key) && categoryNames.get(key) !== c.value ? '' : c.value);
+  }
+}
 export function categoryKey(value: string) {
-  if (!token(value)) return '';
-  return (
-    costCategories.find((c) =>
-      [c.label, c.value, c.code, 'shortLabel' in c ? c.shortLabel : ''].some(
-        (v) => token(v || '') === token(value),
-      ),
-    )?.value ?? ''
-  );
+  return categoryNames.get(token(value)) || '';
+}
+export function dateInput(value: string) {
+  if (/^(?:\d{3,8}|\d{2}\/\d{3,6})$/.test(value))
+    return value
+      .replaceAll('/', '')
+      .replace(/^(\d\d)(?=\d)/, '$1/')
+      .replace(/^(\d\d\/\d\d)(?=\d)/, '$1/');
+  return value;
 }
 export function invoiceDay(value: string) {
-  const input = value.trim();
+  const input = dateInput(value.trim());
   const local = /^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/.exec(input);
   const iso = local ? [local[3], local[2].padStart(2, '0'), local[1].padStart(2, '0')].join('-') : input;
   if (iso.startsWith('0000-') || !/^\d{4}-\d{2}-\d{2}$/.test(iso) || !Number.isFinite(Date.parse(iso)))
@@ -96,9 +117,8 @@ export function amount(value: string, currency = true) {
 export function assetIndex(assets: SheetAsset[]) {
   const index = new Map<string, SheetAsset[]>();
   for (const asset of assets) {
-    for (const key of new Set(
-      [asset.id, asset.title, asset.serialNumber || '', ...(asset.identifiers ?? [])].map(norm).filter(Boolean),
-    )) {
+    const key = (asset.serialNumber || '').trim().toLowerCase();
+    if (key) {
       const found = index.get(key) ?? [];
       found.push(asset);
       index.set(key, found);
@@ -113,36 +133,54 @@ export function checkCosts(rows: Row[], assets: SheetAsset[], prior: Prior, toda
     const errors: Partial<Record<Key, string>> = {};
     const warnings: string[] = [];
     const get = (k: Key) => row[k]?.trim() || '';
-    const matches = index.get(norm(get('asset'))) ?? [];
-    const asset = row.assetId
-      ? assets.find((a) => a.id === row.assetId)
-      : matches.length === 1
-        ? matches[0]
-        : undefined;
+    const matches = index.get(get('asset').toLowerCase()) ?? [];
+    const asset = matches.length === 1 ? matches[0] : undefined;
     if (!asset)
       errors.asset =
-        matches.length > 1 ? 'Review required. Choose the correct asset.' : 'Unmatched. Choose a saved asset.';
+        matches.length > 1 ? 'Review duplicate serial numbers in the register.' : 'Unmatched serial number.';
     const supplierName = get('supplierName'),
       invoiceNumber = get('invoiceNumber'),
       invoiceDate = invoiceDay(get('invoiceDate')),
       costCategory = categoryKey(get('costCategory'));
     if (!supplierName) errors.supplierName = 'Enter a supplier.';
     if (!invoiceDate) errors.invoiceDate = 'Enter DD/MM/YYYY or YYYY-MM-DD.';
-    if (!costCategory) errors.costCategory = 'Choose a category.';
+    if (!costCategory) errors.costCategory = 'Enter a recognised category or code.';
     for (const key of columns) {
       const limit = key === 'supplierName' ? 180 : key === 'invoiceNumber' ? 120 : 5000;
       if (get(key).length > limit) errors[key] = 'Use at most ' + limit + ' characters.';
     }
     for (const key of ['subtotalExVat', 'vatAmount', 'totalIncVat'] as const) {
-      if (Number.isNaN(amount(get(key)))) errors[key] = 'Enter a non-negative amount with up to two decimals.';
+      if (Number.isNaN(amount(get(key))))
+        errors[key] = 'Enter a non-negative amount with up to two decimals.';
     }
-    const totalIncVat = amount(get('totalIncVat')) ?? 0,
+    let totalIncVat = amount(get('totalIncVat')),
       vatAmount = amount(get('vatAmount')),
       subtotalExVat = amount(get('subtotalExVat'));
+    const cents = (n: number) => Math.round(n * 100);
+    if (!errors.totalIncVat && !errors.subtotalExVat && !errors.vatAmount) {
+      if (totalIncVat === null && subtotalExVat !== null && vatAmount !== null) {
+        totalIncVat = (cents(subtotalExVat) + cents(vatAmount)) / 100;
+        if (totalIncVat >= 1e12) errors.totalIncVat = 'Total is too large.';
+      } else if (totalIncVat !== null && subtotalExVat !== null && vatAmount === null) {
+        if (subtotalExVat > totalIncVat) errors.subtotalExVat = 'Subtotal exceeds total.';
+        else vatAmount = (cents(totalIncVat) - cents(subtotalExVat)) / 100;
+      } else if (totalIncVat !== null && vatAmount !== null && subtotalExVat === null) {
+        if (vatAmount > totalIncVat) errors.vatAmount = 'VAT exceeds total.';
+        else subtotalExVat = (cents(totalIncVat) - cents(vatAmount)) / 100;
+      }
+    }
+    totalIncVat ??= 0;
     if (totalIncVat <= 0) errors.totalIncVat = 'Enter a positive total.';
     const usageMetric = asset?.usageMetric ?? 'none';
     const usageReading = amount(
-      usageMetric === 'percentage' ? get('usageReading').replace(/%$/, '') : get('usageReading'),
+      get('usageReading').replace(
+        usageMetric === 'hours'
+          ? /\s*(?:h|hrs?|hours?|uur|ure)$/i
+          : usageMetric === 'km'
+            ? /\s*(?:kms?|kilomet(?:res?|ers?))$/i
+            : /%$/,
+        '',
+      ),
       false,
     );
     if (
@@ -153,7 +191,6 @@ export function checkCosts(rows: Row[], assets: SheetAsset[], prior: Prior, toda
           (usageMetric === 'percentage' && usageReading > 100)))
     )
       errors.usageReading = 'Check the reading and asset unit.';
-    const cents = (n: number) => Math.round(n * 100);
     if (
       !errors.totalIncVat &&
       !errors.vatAmount &&
@@ -191,7 +228,15 @@ export function checkCosts(rows: Row[], assets: SheetAsset[], prior: Prior, toda
     const others = batch.filter((b) => b.id !== String(r.i));
     const d = r.data;
     const duplicate = (rows: Prior) =>
-      duplicateCost(rows, d, d.totalIncVat) ||
+      (d.assetId &&
+        d.invoiceNumber &&
+        d.supplierName &&
+        rows.some(
+          (old) =>
+            old.assetId === d.assetId &&
+            norm(old.invoiceNumber || '') === norm(d.invoiceNumber) &&
+            norm(old.supplierName) === norm(d.supplierName),
+        )) ||
       (!d.invoiceNumber &&
         d.assetId &&
         d.supplierName &&

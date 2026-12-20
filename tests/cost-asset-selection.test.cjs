@@ -85,7 +85,7 @@ test('recurring confirmation advances directly and preserves all selected assets
 });
 
 const entryAssets = [{id:'tractor', ownerUserId:'owner'}];
-const entryState = {desktop:{allow:()=>true}, dealerMode:true, dealerDefaults:{supplierName:'Dealer'}, costEntryAssets:entryAssets, assets:entryAssets, sourceDraftsRef:{current:{}}, recurringDraftStartedRef:{current:false}, buildEmptyDraft:()=>({source:'manual'})};
+const entryState = {manualOnly:false, desktop:{allow:()=>true}, dealerMode:true, dealerDefaults:{supplierName:'Dealer'}, costEntryAssets:entryAssets, assets:entryAssets, sourceDraftsRef:{current:{}}, recurringDraftStartedRef:{current:false}, buildEmptyDraft:()=>({source:'manual'})};
 test('client costs begin with asset selection, while valid deep links retain their asset', () => {
   assert.equal(run('openAddInvoiceModal', entryState).flow, 'asset-first');
   assert.equal(run('openAddInvoiceModal', entryState, ['unavailable']).flow, 'asset-first');
@@ -142,7 +142,7 @@ test('review compares only supplied amounts, at cent precision, without changing
 test('review asset changes stay local until confirmed and respect scoped picker results', () => {
   const draft = Object.freeze({supplierName:'Supplier', totalIncVat:'1150', usageMetric:'km', usageReading:'9200', notes:'Kept'});
   const initial = {
-    selectedAssetId:'truck', manualCostReviewOpen:true, isSaving:false, canChangeReviewAsset:true,
+    selectedAssetId:'truck', manualOnly:false, manualCostReviewOpen:true, isSaving:false, canChangeReviewAsset:true,
     draft, manualAttachment:{name:'invoice.pdf'},
   };
   const picker = run('chooseReviewAsset', initial);
@@ -170,7 +170,7 @@ test('review asset changes stay local until confirmed and respect scoped picker 
 
 test('cancel restores the review snapshot and Done retains just the draft changes', () => {
   const initial = {
-    manualCostReviewOpen:true, isSaving:false, draft:{invoiceNumber:'1'}, selectedCategory:'service',
+    manualOnly:false, manualCostReviewOpen:true, isSaving:false, draft:{invoiceNumber:'1'}, selectedCategory:'service',
     manualAttachment:{name:'invoice.pdf'}, uploadedDocument:null,
   };
   for (const [section, step] of Object.entries({invoice:1, amounts:1, work:2, attachment:3})) {

@@ -1,5 +1,14 @@
 import { costCategories } from '../../lib/cost-categories';
-import { amount, columns, heading, labels, maxCosts, required, type Key, type Row } from '../../lib/cost-sheet';
+import {
+  amount,
+  columns,
+  heading,
+  labels,
+  maxCosts,
+  required,
+  type Key,
+  type Row,
+} from '../../lib/cost-sheet';
 import { MAX_PARTS_CSV_BYTES, readPartsCsv } from '../../lib/parts-network-csv';
 import { readPartsExcel } from '../../lib/parts-network-excel';
 
@@ -59,15 +68,12 @@ export async function downloadTemplate() {
   header.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF145541' } };
   for (const key of ['asset', 'invoiceNumber']) sheet.getColumn(key).numFmt = '@';
   sheet.getColumn('invoiceDate').numFmt = 'dd/mm/yyyy';
-  const list = book.addWorksheet('Categories', { state: 'hidden' });
-  list.addRows(costCategories.map((c) => [c.label]));
-  book.definedNames.add('Categories!$A$1:$A$' + costCategories.length, 'CostCategories');
-  for (let n = 2; n <= maxCosts + 1; n++)
-    sheet.getRow(n).getCell('costCategory').dataValidation = {
-      type: 'list',
-      allowBlank: true,
-      formulae: ['CostCategories'],
-    };
+  const list = book.addWorksheet('Categories');
+  list.addRow(['Category code', 'Cost category']);
+  list.addRows(costCategories.map((c) => [c.code, c.label]));
+  list.columns.forEach((col) => {
+    col.width = 30;
+  });
   const url = URL.createObjectURL(
     new Blob([await book.xlsx.writeBuffer()], {
       type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',

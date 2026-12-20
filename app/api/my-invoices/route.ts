@@ -67,7 +67,7 @@ export async function GET(request: NextRequest) {
       context,
       await listMyInvoicesData(context.ownerUserId, parseFilters(request)),
     );
-    return NextResponse.json({ ok: true, ...data });
+    return NextResponse.json({ ok: true, canAttachCosts: !context.team, ...data });
   } catch (error) {
     console.error('atASSET My Cost Ledger GET failed.', error);
     return NextResponse.json({ ok: false, error: errorMessage(error) }, { status: 500 });
@@ -105,6 +105,7 @@ export async function POST(request: NextRequest) {
             !row ||
             typeof row.assetId !== 'string' ||
             !row.assetId ||
+            (row.invoiceDocumentId != null && (context.team || typeof row.invoiceDocumentId !== 'string')) ||
             columns.some((key) => row[key] != null && typeof row[key] !== 'string'),
         )
       )
@@ -116,12 +117,12 @@ export async function POST(request: NextRequest) {
         data.invoices,
         new Date().toLocaleDateString('sv-SE', { timeZone: 'Africa/Johannesburg' }),
       );
-      if (checked.some((r) => Object.keys(r.errors).length || r.data.usageMetric !== bulk[r.i].usageMetric))
+      if (checked.some((r) => Object.keys(r.errors).length || r.data.assetId !== bulk[r.i].assetId || r.data.usageMetric !== bulk[r.i].usageMetric))
         return invalid('An asset or cost changed. Reopen the sheet and check each row.');
       await saveCostSheet(
         context.ownerUserId,
         requestId,
-        checked.map((r) => r.data),
+        checked.map((r) => ({...r.data,invoiceDocumentId:bulk[r.i].invoiceDocumentId})),
         (assetId) => teamWriteGuard(context, 'addCosts', { assetId }),
         context.team ? context.actorName : null,
         confirmed !== true && checked.some((r) => r.warnings.length),

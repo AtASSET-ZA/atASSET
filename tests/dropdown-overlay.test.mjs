@@ -250,7 +250,7 @@ test('every custom listbox uses an overlay, verified body portal, or verified in
         && source.includes('document.body');
       // Scheduling choices intentionally expand the form and push its footer down.
       // This narrowly scoped exception is checked against its layout contract below.
-      const inlineSchedule = relativePath === 'app/maintenance/maintenance-client.tsx'
+      const inlineSchedule = relativePath === 'app/maintenance/ScheduleFields.tsx'
         && tagName === 'div'
         && /data-inline-listbox="maintenance-schedule"/.test(tag)
         && /styles\.scheduleDropdownMenu/.test(tag);
@@ -311,7 +311,6 @@ test('floating report, modal, fuel, invoice, and document dropdowns are migrated
     'components/asset-register/AssetGroupManagerModal.tsx',
     'components/DealerMaintenanceReportModal.tsx',
     'components/DealerCostOfOwnershipReportModal.tsx',
-    'components/DealerMaintenanceScheduleModal.tsx',
     'app/asset-register/asset-register-client.tsx',
     'app/fuel/fuel-client.tsx',
     'app/fuel/missing-fuel-entry-modal.tsx',
@@ -371,7 +370,10 @@ test('calendar listboxes remain inside their body-portalled top-layer dialog', a
 
 
 test('maintenance schedule choices stay in flow and remain keyboard accessible', async () => {
-  const source = await read('app/maintenance/maintenance-client.tsx');
+  const dealer = await read('components/DealerMaintenanceScheduleModal.tsx');
+  assert.match(dealer, /<MaintenanceDropdown person label="Assign to"/);
+  assert.match(dealer, /<MaintenanceDropdown label="Email reminders"/);
+  const source = await read('app/maintenance/ScheduleFields.tsx');
   const css = await read('app/maintenance/page.module.css');
   const roles = [...source.matchAll(/role="listbox"/g)];
   assert.equal(roles.length, 1);

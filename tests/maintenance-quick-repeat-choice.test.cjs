@@ -62,7 +62,8 @@ test('repeat preview starts at the completion reading and handles missing readin
   const source = fs.readFileSync('app/maintenance/maintenance-client.tsx', 'utf8');
   const helpers = source.slice(source.indexOf('function intervalUnitLabel('), source.indexOf('function maintenanceDueCaption('));
   const {maintenanceUnit} = require('./helpers/load-ts.cjs')('lib/maintenance-units.ts');
-  const summary = new Function('maintenanceUnit', 'numberText', ts.transpile(helpers) + ';return nextServiceSummary;')(maintenanceUnit, String);
+  const {formatUsage} = require('./helpers/load-ts.cjs')('app/maintenance/schedule-format.ts');
+  const summary = new Function('maintenanceUnit', 'numberText', 'formatUsage', ts.transpile(helpers) + ';return nextServiceSummary;')(maintenanceUnit, String, formatUsage);
   const record = {triggerType: 'usage', currentUsage: 2802, dueUsage: 2850, recurringIntervalValue: 250, recurringIntervalUnit: 'hours', usageMetric: 'hours'};
   assert.equal(summary(record), 'Every 250 machine hours · Next due at 3\u00a0052 machine hours');
   assert.equal(summary({...record, currentUsage: 0}), 'Every 250 machine hours · Next due at 250 machine hours');

@@ -73,6 +73,7 @@ async function main(){
       await clickText('By date');await capture(`schedule-form-${width}`,'[aria-label="Close maintenance form"]');
       await clickText('Next');
       await page.waitForSelector('input[aria-label="Reminder amount"]');
+      await capture(`schedule-reminder-${width}`,'[aria-label="Close maintenance form"]');
       await page.click('button[aria-label="Reminder unit"]');
       await page.waitForSelector('[role="option"]');
       await page.click('[role="option"]:nth-child(2)');
@@ -81,7 +82,7 @@ async function main(){
       await clickText('Next');
       assert.ok(await page.$('input[aria-label="Reminder amount"]'),'Invalid reminder cannot advance');
       await page.$eval('input[aria-label="Reminder amount"]',el=>{const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;setter.call(el,'7');el.dispatchEvent(new Event('input',{bubbles:true}));});
-      await clickText('Next');await clickText('Repeat');
+      await clickText('Next');await page.click('input[aria-label="Repeat service"]');
       await page.waitForSelector('input[aria-label="Repeat interval"]');
       await capture(`schedule-repeat-${width}`,'[aria-label="Close maintenance form"]');
       await clickText('Next');
@@ -165,13 +166,14 @@ async function main(){
         const actionRects=[...header.querySelectorAll('[data-tracker-actions] :is(button,a)')].map(el=>el.getBoundingClientRect());
         const overlaps=actionRects.some((r,i)=>actionRects.slice(i+1).some(s=>r.left<s.right&&r.right>s.left&&r.top<s.bottom&&r.bottom>s.top));
         card.scrollIntoView({block:'start'});
-        return {clipped,cutValues,overlaps,actions:actionRects.length,compactActions:actionRects.every(r=>r.height<=96),viewportFits:bounds.left>=-2&&bounds.right<=innerWidth+2};
+        return {clipped,cutValues,overlaps,actions:actionRects.length,equal:actionRects.every(r=>Math.abs(r.width-actionRects[0].width)<1 && Math.abs(r.height-actionRects[0].height)<1),compactActions:actionRects.every(r=>r.height<=96),viewportFits:bounds.left>=-2&&bounds.right<=innerWidth+2};
       });
       await page.screenshot({path:path.join(output,`tracking-card-website-${width}.png`),fullPage:false});
       assert.equal(result.viewportFits,true,`Tracking card must fit viewport at ${width}`);
       assert.deepEqual(result.clipped,[],`Tracking card overflow at ${width}`);
       assert.deepEqual(result.cutValues,[],`Tracking detail values clipped at ${width}`);
       assert.equal(result.overlaps,false,`Tracking actions overlap at ${width}`);
+      assert.equal(result.equal,true,`Tracking actions must have equal dimensions at ${width}`);
       assert.equal(result.compactActions,true,`Tracking actions must remain compact at ${width}`);
       assert.equal(result.actions,4,'Record service, View details, Manage and View asset must all be tested');
       console.log(`PASS expanded website tracking card at ${width}px`);

@@ -6,7 +6,7 @@ import ts from 'typescript';
 import loadTs from './helpers/load-ts.cjs';
 const source = fs.readFileSync('app/maintenance/maintenance-client.tsx', 'utf8');
 const helpers = source.slice(source.indexOf('function intervalUnitLabel('), source.indexOf('function maintenanceAlertLabel('));
-const scope = { numberText: n => String(n), ...loadTs('lib/maintenance-units.ts') };
+const scope = { ...loadTs('app/maintenance/schedule-format.ts'), numberText: n => String(n), ...loadTs('lib/maintenance-units.ts') };
 vm.createContext(scope);
 vm.runInContext(ts.transpile(helpers, { target: ts.ScriptTarget.ES2020 }), scope);
 const base = { id: 'upcoming', status: 'upcoming', computedStatus: 'upcoming', title: 'Next service', maintenanceType: 'service', triggerType: 'usage', remainingUsage: 750, usageMetric: 'hours' };

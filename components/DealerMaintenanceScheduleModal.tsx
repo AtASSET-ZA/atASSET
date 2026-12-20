@@ -1,15 +1,10 @@
 'use client';
 import type {DealerRecipient} from '../lib/dealer-schedule-recipients';
-import { maintenanceUnit } from '../lib/maintenance-units';
 import { assetDetailLine } from '../lib/asset-display-details';
 import MaintenanceTriggerChoices from './MaintenanceTriggerChoices';
 import MaintenanceEntryChoice from './MaintenanceEntryChoice';
 import { useLeadDialog } from './leads/useLeadDialog';
-import ScheduleDatePicker from '../app/maintenance/ScheduleDatePicker';
-import CostDetailIcon from './CostDetailIcon';
-import dialogStyles from './AccountDialog.module.css';
-
-import DropdownOverlay from './DropdownOverlay';
+import { MaintenanceDropdown, ScheduleFields, type DropdownOption, type ScheduleDraft } from '../app/maintenance/ScheduleFields';
 import { useEffect, useRef, useState } from 'react';
 import type {
   DealerMaintenanceRecordSummary,
@@ -31,23 +26,9 @@ type Props = {
   onError?: (message: string) => void;
 };
 
-type MaintenanceType = 'service' | 'checkup';
-type TriggerType = 'date' | 'usage';
-type DateIntervalUnit = 'days' | 'weeks' | 'months';
 type ScheduleStep = 'maintenance-type' | 'trigger-type' | 'form';
 
-type Draft = {
-  maintenanceType: MaintenanceType;
-  triggerType: TriggerType;
-  notes: string;
-  dueDate: string;
-  dueUsage: string;
-  alertBeforeValue: string;
-  alertBeforeUnit: DateIntervalUnit | DealerMaintenanceTrackedAsset['usageMetric'];
-  recurringEnabled: boolean;
-  recurringIntervalValue: string;
-  recurringIntervalUnit: DateIntervalUnit | DealerMaintenanceTrackedAsset['usageMetric'];
-};
+type Draft = Omit<ScheduleDraft, 'usageMetric'>;
 
 type AssetResponse = {
   staff?: DropdownOption[];
@@ -63,17 +44,6 @@ type SaveResponse = {
   error?: string;
 };
 
-type DropdownOption = {
-  value: string;
-  label: string;
-};
-
-const DATE_UNIT_OPTIONS: DropdownOption[] = [
-  { value: 'days', label: 'days' },
-  { value: 'weeks', label: 'weeks' },
-  { value: 'months', label: 'months' },
-];
-
 function CloseIcon() {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -81,15 +51,6 @@ function CloseIcon() {
     </svg>
   );
 }
-
-function ChevronDownIcon({ className }: { className?: string }) {
-  return (
-    <svg className={className} viewBox="0 0 20 20" aria-hidden="true">
-      <path fill="currentColor" d="M5.2 7.5 10 12.3l4.8-4.8 1.1 1.1-5.3 5.3a.9.9 0 0 1-1.2 0L4.1 8.6l1.1-1.1Z" />
-    </svg>
-  );
-}
-
 
 function todayInputDate(): string {
   return new Intl.DateTimeFormat('en-CA', {
@@ -165,99 +126,8 @@ function draftFromRecord(
   };
 }
 
-function formatUsage(value: number | null, metric: DealerMaintenanceTrackedAsset['usageMetric']): string {
-  if (value === null || !Number.isFinite(value)) return '-';
-  if (metric === 'percentage') {
-    return `${value.toLocaleString('en-ZA', { maximumFractionDigits: 2 })}%`;
-  }
-  return `${value.toLocaleString('en-ZA', { maximumFractionDigits: 2 })} ${maintenanceUnit(metric, value)}`;
-}
-
 function selectedAssetLabel(asset: DealerMaintenanceTrackedAsset): string {
   return assetDetailLine(asset.detailFacts ?? []);
-}
-
-function ProposalDropdown({
-  label,
-  value,
-  options,
-  onChange,
-  hideLabel = false,
-  disabled = false,
-}: {
-  label: string;
-  value: string;
-  options: DropdownOption[];
-  onChange: (value: string) => void;
-  hideLabel?: boolean;
-  disabled?: boolean;
-}) {
-  const rootRef = useRef<HTMLDivElement | null>(null);
-  const [isOpen, setIsOpen] = useState(false);
-  const selectedOption = options.find((option) => option.value === value) ?? options[0];
-
-  useEffect(() => {
-    if (!isOpen) return;
-    function closeFromOutside(event: MouseEvent | TouchEvent) {
-      if (rootRef.current && event.target instanceof Node && !rootRef.current.contains(event.target)) {
-        setIsOpen(false);
-      }
-    }
-    document.addEventListener('mousedown', closeFromOutside);
-    document.addEventListener('touchstart', closeFromOutside);
-    return () => {
-      document.removeEventListener('mousedown', closeFromOutside);
-      document.removeEventListener('touchstart', closeFromOutside);
-    };
-  }, [isOpen]);
-
-  return (
-    <div className={hideLabel ? styles.dropdownOnlyField : styles.filterField}>
-      {hideLabel ? null : <span>{label}</span>}
-      <div ref={rootRef} className={`${styles.customFilterSelect} ${isOpen ? styles.customFilterSelectOpen : ''} ${disabled ? styles.customFilterSelectDisabled : ''}`}>
-        <button
-          type="button"
-          className={`${styles.customFilterSelectButton} ${isOpen ? styles.customFilterSelectButtonOpen : ''}`}
-          onClick={() => setIsOpen((current) => !current)}
-          disabled={disabled}
-          aria-haspopup="listbox"
-          aria-expanded={isOpen}
-          aria-label={label}
-        >
-          <span className={styles.customFilterSelectButtonText}>{selectedOption?.label ?? 'Choose option'}</span>
-          <ChevronDownIcon className={styles.customFilterSelectChevron} />
-        </button>
-        {isOpen ? (
-          <DropdownOverlay className={styles.customFilterSelectMenu} role="listbox" aria-label={label}>
-            {options.map((option) => (
-              <button
-                key={`${label}-${option.value}`}
-                type="button"
-                className={`${styles.customFilterSelectOption} ${option.value === value ? styles.customFilterSelectOptionActive : ''}`}
-                onClick={() => {
-                  onChange(option.value);
-                  setIsOpen(false);
-                }}
-                role="option"
-                aria-selected={option.value === value}
-              >
-                <span className={styles.customFilterSelectOptionLabel}>{option.label}</span>
-              </button>
-            ))}
-          </DropdownOverlay>
-        ) : null}
-      </div>
-    </div>
-  );
-}
-
-function ReadOnlyField({ label, value }: { label: string; value: string }) {
-  return (
-    <div className={styles.maintenanceCurrentUsage}>
-      <span>{label}</span>
-      <strong>{value}</strong>
-    </div>
-  );
 }
 
 export default function DealerMaintenanceScheduleModal({
@@ -305,7 +175,7 @@ export default function DealerMaintenanceScheduleModal({
   }, []);
 
   useEffect(() => {
-    dialogRef.current?.querySelector<HTMLElement>('h3[tabindex]')?.focus({ preventScroll: true });
+    dialogRef.current?.querySelector<HTMLElement>('[data-schedule-step]')?.focus({ preventScroll: true });
   }, [step, scheduleStep]);
 
   useEffect(() => {
@@ -459,7 +329,7 @@ export default function DealerMaintenanceScheduleModal({
         <section className={`${styles.formModal} ${styles.maintenanceStepModal} ${styles.schedulingDialog}`}>
           <header className={styles.modalHeader}>
             <div>
-              <h2 id="dealer-schedule-loading-title">{initialRecord ? 'Edit schedule' : initialProposal ? 'Create schedule' : 'Schedule maintenance'}</h2>
+              <h2 id="dealer-schedule-loading-title">{initialRecord ? 'Edit schedule' : initialProposal ? `Schedule ${draft.maintenanceType}` : 'Schedule maintenance'}</h2>
               <p>{loading ? 'Loading the shared asset…' : 'The shared asset could not be opened.'}</p>
             </div>
             <button className={`${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`} type="button" onClick={dismiss} aria-label="Close maintenance schedule" data-modal-close="true">
@@ -519,96 +389,42 @@ export default function DealerMaintenanceScheduleModal({
 
   return (
     <div className={`${styles.page} ${styles.modalBackdrop} ${styles.maintenanceChoiceBackdrop}`} data-website-overlay style={externalShare ? { zIndex: 26000 } : undefined} role="dialog" ref={node => { dialogRef.current = node; }} tabIndex={-1} aria-modal="true" aria-labelledby="dealer-maintenance-form-title">
-      <section className={`${styles.formModal} ${styles.schedulingDialog} ${styles.simpleScheduleDialog}`}>
+      <section className={`${styles.formModal} ${styles.schedulingDialog} ${styles.simpleScheduleDialog} ${styles.ownerSchedule}`}>
         <header className={styles.modalHeader}>
           <div>
-            <h2 id="dealer-maintenance-form-title">
-              {initialRecord
-                ? `Edit ${draft.maintenanceType} schedule`
-                : `Schedule ${draft.maintenanceType}`}
-            </h2>
+            <h2 id="dealer-maintenance-form-title">Schedule {draft.maintenanceType}</h2>
             <p>{asset.assetTitle}</p>
-            <p>{selectedAssetLabel(asset)}</p>
           </div>
           <button className={`${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`} type="button" onClick={dismiss} disabled={saving} aria-label="Close maintenance form" data-modal-close="true">
             <CloseIcon />
           </button>
         </header>
-            <div key={scheduleStep} className={`${styles.formModalScrollBody} ${dialogStyles.body}`}>
-              <div className={styles.scheduleSectionHeading}>
-                <CostDetailIcon kind={scheduleStep === 0 && draft.triggerType === 'usage' ? 'usage' : scheduleStep === lastStep ? 'document' : (['calendar', 'clock', 'calendar', 'person'] as const)[scheduleStep]} />
-                <h3 tabIndex={-1} aria-live="polite">{scheduleStep === lastStep ? 'Any notes?' : ['When is it due?', 'When should we remind you?', 'Should this repeat?', 'Who should receive reminders?'][scheduleStep]}</h3>
-              </div>
-              <div className={styles.scheduleQuestion}>
-                {scheduleStep === 0 ? (
-                  <>
-                    {draft.triggerType === 'date' ? (
-                      <ScheduleDatePicker value={draft.dueDate} onChange={(dueDate) => updateDraft({ dueDate })} />
-                    ) : (
-                      <label className={styles.filterField}>
-                        <span>Due at ({maintenanceUnit(asset.usageMetric)})</span>
-                        <input aria-label="Due usage" required type="number" min="0" step="0.01" value={draft.dueUsage} onChange={(event) => updateDraft({ dueUsage: event.target.value })} />
-                        <small>Current: {formatUsage(asset.currentUsage, asset.usageMetric)}</small>
-                      </label>
-                    )}
-                  </>
-                ) : null}
-                {scheduleStep === 1 ? (
-                  <label className={styles.filterField}>
-                    <span>Remind me before</span>
-                    <div className={styles.maintenanceInlineFields}>
-                      <input aria-label="Reminder amount" required type="number" min="0" step={draft.triggerType === 'date' ? '1' : '0.01'} value={draft.alertBeforeValue} onChange={(event) => updateDraft({ alertBeforeValue: event.target.value })} />
-                      {draft.triggerType === 'date' ? (
-                        <ProposalDropdown label="Reminder unit" hideLabel value={draft.alertBeforeUnit} options={DATE_UNIT_OPTIONS} onChange={(value) => updateDraft({ alertBeforeUnit: value as DateIntervalUnit })} />
-                      ) : <ReadOnlyField label="Unit" value={maintenanceUnit(asset.usageMetric)} />}
-                    </div>
-                  </label>
-                ) : null}
-                {scheduleStep === 2 ? (
-                  <>
-                    <fieldset className={styles.scheduleRepeat}>
-                      <legend className={styles.scheduleHiddenLabel}>Repeat this schedule?</legend>
-                      <div>
-                        <button type="button" aria-pressed={!draft.recurringEnabled} onClick={() => updateDraft({ recurringEnabled: false })}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="16" rx="3" /><path d="M8 3v4m8-4v4M4 10h16m-12 5 3 3 5-5" /></svg><span>Once only</span></button>
-                        <button type="button" aria-pressed={draft.recurringEnabled} onClick={() => updateDraft({ recurringEnabled: true })}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M19 7H7a4 4 0 0 0-4 4m2 6h12a4 4 0 0 0 4-4M16 4l3 3-3 3M8 14l-3 3 3 3" /></svg><span>Repeat</span></button>
-                      </div>
-                    </fieldset>
-                    {draft.recurringEnabled ? (
-                      <label className={styles.filterField}>
-                        <span>Repeat every</span>
-                        <div className={styles.maintenanceInlineFields}>
-                          <input aria-label="Repeat interval" required type="number" min={draft.triggerType === 'date' ? '1' : '0.01'} step={draft.triggerType === 'date' ? '1' : '0.01'} value={draft.recurringIntervalValue} onChange={(event) => updateDraft({ recurringIntervalValue: event.target.value })} />
-                          {draft.triggerType === 'date' ? (
-                            <ProposalDropdown label="Repeat unit" hideLabel value={draft.recurringIntervalUnit} options={DATE_UNIT_OPTIONS} onChange={(value) => updateDraft({ recurringIntervalUnit: value as DateIntervalUnit })} />
-                          ) : <ReadOnlyField label="Unit" value={maintenanceUnit(asset.usageMetric)} />}
-                        </div>
-                      </label>
-                    ) : null}
-                  </>
-                ) : null}
-                {scheduleStep === 3 && recipient && <>
-                  <ProposalDropdown label="Assign to" value={recipient.staffId}
-                    options={[{value:'',label:'My business account'},...staff]}
-                    onChange={staffId=>setRecipient({staffId,email:staffId ? 'off':'dealer',address:''})}/>
-                  <ProposalDropdown label="Email reminders" value={recipient.email}
-                    options={[...(!recipient.staffId ? [{value:'dealer',label:'My business email'}] : []),
-                      {value:'custom',label:'Enter email address'},{value:'off',label:'Off'}]}
-                    onChange={email=>setRecipient({...recipient,email:email as DealerRecipient['email'],address:''})}/>
-                  {recipient.email === 'custom' && <label className={styles.filterField}>
-                    <span>Send assignment and reminders to</span>
-                    <input type="email" maxLength={254} value={recipient.address} placeholder="name@example.com"
-                      onChange={e=>setRecipient({...recipient,address:e.target.value})}/>
-                  </label>}
-                </>}
-                {scheduleStep === lastStep ? (
-                  <label className={styles.filterField}>
-                    <span>Notes (optional)</span>
-                    <textarea maxLength={4000} aria-label="Notes" value={draft.notes} onChange={(event) => updateDraft({ notes: event.target.value })} placeholder="Anything the team should know?" />
-                  </label>
-                ) : null}
-              </div>
-              {error ? <p role="alert">{error}</p> : null}
-            </div>
+        <span className={styles.scheduleHiddenLabel} role="status" tabIndex={-1} data-schedule-step>
+          Step {scheduleStep + 1} of {lastStep + 1} · {scheduleStep === lastStep ? 'Notes' : ['Due', 'Reminder', 'Repeat', 'Assignment'][scheduleStep]}
+        </span>
+        <div key={scheduleStep} className={`${styles.formModalScrollBody} ${maintenanceStyles.body}`}>
+          <div className={styles.scheduleQuestion}>
+            {scheduleStep === 3 && recipient ? <>
+              <MaintenanceDropdown person label="Assign to" value={recipient.staffId}
+                options={[{value:'',label:'My business account'},...staff]}
+                onChange={staffId=>setRecipient({staffId,email:staffId ? 'off':'dealer',address:''})}/>
+              <MaintenanceDropdown label="Email reminders" value={recipient.email}
+                options={[...(!recipient.staffId ? [{value:'dealer',label:'My business email'}] : []),
+                  {value:'custom',label:'Enter email address'},{value:'off',label:'Off'}]}
+                onChange={email=>setRecipient({...recipient,email:email as DealerRecipient['email'],address:''})}/>
+              {recipient.email === 'custom' && <label className={styles.filterField}>
+                <span>Send assignment and reminders to</span>
+                <input type="email" maxLength={254} value={recipient.address} placeholder="name@example.com"
+                  onChange={e=>setRecipient({...recipient,address:e.target.value})}/>
+              </label>}
+            </> : (
+              <ScheduleFields step={scheduleStep === lastStep ? 4 : scheduleStep}
+                draft={{ ...draft, usageMetric: asset.usageMetric }}
+                current={asset.currentUsage} notesLimit={4000} update={updateDraft} />
+            )}
+          </div>
+          {error ? <p role="alert">{error}</p> : null}
+        </div>
         <footer className={styles.modalFooter}>
           {scheduleStep > 0 || (!initialRecord && !initialProposal) ? <button className={styles.secondaryButton} type="button" onClick={goBack} disabled={saving}>Back</button> : null}
           <button className={maintenanceStyles.cancelAction} type="button" onClick={dismiss} disabled={saving}>Cancel</button>
@@ -622,7 +438,7 @@ export default function DealerMaintenanceScheduleModal({
             }
             if (scheduleStep < lastStep) setScheduleStep((current) => current + 1);
             else void submit();
-          }}>{saving ? 'Saving…' : scheduleStep < lastStep ? 'Next' : initialRecord || initialProposal ? 'Save changes' : 'Create schedule'}</button>
+          }}>{saving ? 'Saving…' : scheduleStep < lastStep ? 'Next' : initialRecord || initialProposal ? 'Save changes' : `Schedule ${draft.maintenanceType}`}</button>
         </footer>
       </section>
     </div>

@@ -208,8 +208,21 @@ function RegisterFolderIcon(props: SVGProps<SVGSVGElement>) {
   return <IconBase {...props}><path d="M3 7V5a1 1 0 0 1 1-1h5l2 3h9a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7Z" /></IconBase>;
 }
 
-function MoveIcon(props: SVGProps<SVGSVGElement>) {
-  return <IconBase {...props}><path d="M4 8h15m-4-4 4 4-4 4M20 16H5m4-4-4 4 4 4" /></IconBase>;
+function RegisterActionIcon({ action }: { action: "move" | "selected" | "all" }) {
+  if (action === "all") {
+    return (
+      <IconBase strokeWidth="1.7">
+        <path d="M5 16H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2" />
+        <path d="M7 19V10a2 2 0 0 1 2-2h4l2 2h5a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2Z" />
+      </IconBase>
+    );
+  }
+  return (
+    <IconBase strokeWidth="1.8">
+      <path d="M2 18V6a2 2 0 0 1 2-2h5l3 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2Z" />
+      <path d={action === "move" ? "M8 13.5h8m-3-3 3 3-3 3" : "m9 13.5 2 2 4-4"} />
+    </IconBase>
+  );
 }
 
 function PlusIcon(props: SVGProps<SVGSVGElement>) {
@@ -1115,6 +1128,8 @@ export default function AssetRegistersClient({
   const [isChoosingDestination, setIsChoosingDestination] = useState(false);
   const assetSearchRef = useRef<HTMLInputElement>(null);
   const [moveError, setMoveError] = useState("");
+  const [choosingAssetAction, setChoosingAssetAction] = useState(false);
+  const actionTitleRef = useRef<HTMLHeadingElement>(null);
   const moveTriggerRef = useRef<HTMLButtonElement | null>(null);
   const [deleteCandidateRegister, setDeleteCandidateRegister] =
     useState<AssetRegisterSummary | null>(null);
@@ -1194,6 +1209,31 @@ export default function AssetRegistersClient({
   );
   const isManagingCombined = managedRegisterId === COMBINED_REGISTER_ID;
   const selectedAssets = managedAssets.filter((asset) => selectedAssetIds.has(asset.id));
+  const singleAsset = selectedAssetIds.size === 1 && selectedAssets.length === 1 ? selectedAssets[0] : null;
+  const showAssetActions = choosingAssetAction && singleAsset !== null && !isChoosingDestination;
+
+  useEffect(() => {
+    if (showAssetActions) actionTitleRef.current?.focus();
+  }, [showAssetActions]);
+
+  function backToAssetSelection() {
+    setChoosingAssetAction(false);
+    window.requestAnimationFrame(() => moveTriggerRef.current?.focus());
+  }
+
+  function continueWithSelection() {
+    if (!selectedAssets.length || selectedAssets.length !== selectedAssetIds.size) return;
+    setMoveError("");
+    if (singleAsset) setChoosingAssetAction(true);
+    else setIsChoosingDestination(true);
+  }
+
+  function reviewAssetOutcome() {
+    if (!singleAsset?.registerId || !showAssetActions) return;
+    const href = buildOpenHref(singleAsset.registerId, registerBaseHref);
+    router.push(href + "&action=dispose&assetId=" + encodeURIComponent(singleAsset.id));
+  }
+
   const moveRegisterOptions = registers.filter((register) =>
     selectedAssets.some((asset) => asset.registerId !== register.id),
   );
@@ -1261,18 +1301,18 @@ export default function AssetRegistersClient({
   const isExportFlowOpen = exportStep !== "closed";
   const isCombinedSelectionValid = exportScope === "combined" && selectedExportRegisterCount >= 2;
   const exportTitle = exportStep === "choice"
-    ? "Download Asset Registers"
+    ? "Download asset registers"
     : exportStep === "single-picker"
-      ? "Choose specific Asset Register"
+      ? "Choose a register"
       : exportStep === "combined-picker"
-        ? "Merge Asset Registers"
+        ? "Select registers"
         : exportScope === "all"
           ? "Export All Asset Registers"
           : exportScope === "combined"
-            ? "Export Merged Asset Registers"
+            ? "Export selected registers"
             : "Export Asset Register";
   const exportIntro = exportStep === "choice"
-    ? "Choose registers to export."
+    ? "Which registers should the export include?"
     : exportStep === "single-picker"
       ? "Choose a register to export."
       : exportStep === "combined-picker"
@@ -1393,6 +1433,10 @@ export default function AssetRegistersClient({
           closeMoveDialog();
           return;
         }
+        if (showAssetActions) {
+          backToAssetSelection();
+          return;
+        }
         if (isQrModalOpen && !isGeneratingQrPdf) {
           closeQrModal();
           return;
@@ -1445,6 +1489,7 @@ export default function AssetRegistersClient({
     managedRegister,
     isMoving,
     isChoosingDestination,
+    showAssetActions,
     removingRegisterId,
   ]);
 
@@ -1453,6 +1498,7 @@ export default function AssetRegistersClient({
     setManagedAssets([]);
     setManagedAssetSearchTerm("");
     setSelectedAssetIds(new Set());
+    setChoosingAssetAction(false);
     setIsChoosingDestination(false);
 
     try {
@@ -1532,6 +1578,7 @@ export default function AssetRegistersClient({
     setManagedAssets([]);
     setManagedAssetSearchTerm("");
     setSelectedAssetIds(new Set());
+    setChoosingAssetAction(false);
     setIsChoosingDestination(false);
     setIsEditDetailsModalOpen(false);
   }
@@ -2281,6 +2328,7 @@ export default function AssetRegistersClient({
         : current.filter((entry) => !movedIds.has(entry.id)));
       setIsChoosingDestination(false);
       setSelectedAssetIds(new Set());
+      setChoosingAssetAction(false);
       window.requestAnimationFrame(() => assetSearchRef.current?.focus());
       setNotice({
         tone: "success",
@@ -2725,53 +2773,33 @@ export default function AssetRegistersClient({
             {exportStep === "choice" ? (
               <>
                 <div className={`${styles.modalBody} ${styles.exportFlowBody}`} data-download-body="true">
-                  <div className={styles.exportChoiceGrid} data-download-grid="true">
-                    <button
-                      type="button"
-                      className={styles.exportChoiceOption}
+                  <div className={styles.registerScopeGrid} role="group" aria-label="Registers to export">
+                    <ScopeChoice
+                      colour="green"
+                      icon={<RegisterActionIcon action="all" />}
+                      label="All registers"
+                      description="Include every register."
                       onClick={openAllRegistersExport}
-                      disabled={isExporting || !registers.length} data-download-option="true"
-                    >
-                      <span className={styles.exportChoiceGraphic} data-download-icon="true">
-                        <DownloadIcon className={styles.exportChoiceIcon} />
-                      </span>
-                      <span className={styles.exportChoiceTitleBlock} data-download-copy="true">
-                        <strong>All asset registers</strong>
-                        <small>Assets from all registers.</small>
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      className={styles.exportChoiceOption}
+                      disabled={isExporting || !registers.length}
+                    />
+                    <ScopeChoice
+                      colour="blue"
+                      icon={<RegisterFolderIcon />}
+                      label="One register"
+                      description="Choose a single register."
                       onClick={openSingleRegisterPicker}
-                      disabled={isExporting || !registers.length} data-download-option="true"
-                    >
-                      <span className={styles.exportChoiceGraphic} data-download-icon="true">
-                        <OpenIcon className={styles.exportChoiceIcon} />
-                      </span>
-                      <span className={styles.exportChoiceTitleBlock} data-download-copy="true">
-                        <strong>One asset register</strong>
-                        <small>Assets from one register.</small>
-                      </span>
-                    </button>
-
-                    {showCombinedRegister ? (
-                      <button
-                        type="button"
-                        className={styles.exportChoiceOption}
+                      disabled={isExporting || !registers.length}
+                    />
+                    {showCombinedRegister && (
+                      <ScopeChoice
+                        colour="purple"
+                        icon={<RegisterActionIcon action="selected" />}
+                        label="Selected registers"
+                        description="Combine selected registers in one file."
                         onClick={openCombinedRegisterPicker}
-                        disabled={isExporting || registers.length < 2} data-download-option="true"
-                      >
-                        <span className={styles.exportChoiceGraphic} data-download-icon="true">
-                          <PlusIcon className={styles.exportChoiceIcon} />
-                        </span>
-                        <span className={styles.exportChoiceTitleBlock} data-download-copy="true">
-                          <strong>Merge registers</strong>
-                          <small>Combined register export.</small>
-                        </span>
-                      </button>
-                    ) : null}
+                        disabled={isExporting || registers.length < 2}
+                      />
+                    )}
                   </div>
                 </div>
 
@@ -2996,7 +3024,45 @@ export default function AssetRegistersClient({
         </div>
       ) : null}
 
-      {managedRegister && !isChoosingDestination ? (
+      {managedRegister && showAssetActions && singleAsset ? (
+        <div className={`${styles.modalOverlay} ${styles.manageModalOverlay}`} data-website-overlay
+          role="dialog" aria-modal="true" aria-labelledby="manage-asset-title" aria-describedby="manage-asset-name">
+          <section className={`${styles.modalCard} ${styles.accountRegisterModal} ${styles.qrLabelsModal} ${pickerStyles.modal}`}
+            data-asset-choice-surface="true" data-asset-choice-modal="true">
+            <div className={styles.modalHeader} data-asset-choice-header="true">
+              <div>
+                <h2 id="manage-asset-title" ref={actionTitleRef} tabIndex={-1}>Manage asset</h2>
+                <p className={styles.modalIntro} id="manage-asset-name">{singleAsset.title}</p>
+              </div>
+              <button type="button" className={styles.closeButton} onClick={closeManagePanel}
+                aria-label="Close manage asset modal" data-modal-close="true">×</button>
+            </div>
+            <div className={styles.registerActionGrid} role="group" aria-label="Asset actions">
+              <ScopeChoice
+                colour="green"
+                icon={<RegisterActionIcon action="move" />}
+                label="Move to another register"
+                description="Transfer this asset to a different register."
+                onClick={() => setIsChoosingDestination(true)}
+              />
+              <ScopeChoice
+                colour="red"
+                icon={<TrashIcon strokeWidth="1.8" />}
+                label="Dispose / Delete"
+                description="Record a disposal or delete this asset."
+                onClick={reviewAssetOutcome}
+                disabled={!singleAsset.registerId}
+              />
+            </div>
+            <div className={`${styles.modalFooter} ${styles.exportModalFooter}`} data-asset-choice-footer="true">
+              <button type="button" className={`${styles.secondaryButton} ${styles.assetActionBack}`} onClick={backToAssetSelection}>Back</button>
+              <button type="button" className={styles.secondaryButton} onClick={closeManagePanel}>Cancel</button>
+            </div>
+          </section>
+        </div>
+      ) : null}
+
+      {managedRegister && !isChoosingDestination && !showAssetActions ? (
         <div
           className={`${styles.modalOverlay} ${styles.manageModalOverlay}`} data-website-overlay
           role="dialog"
@@ -3010,7 +3076,7 @@ export default function AssetRegistersClient({
                   {managedRegister.businessName}
                 </h2>
                 <p className={styles.modalIntro}>
-                  To move assets, select them below and choose a destination register.
+                  Select the assets you would like to manage.
                 </p>
               </div>
               <button
@@ -3049,7 +3115,7 @@ export default function AssetRegistersClient({
                     disabled={isLoadingQrAssets || isLoadingManagedAssets}
                   >
                     <QrCodeIcon className={styles.manageActionIcon} />
-                    <span>QR Codes</span>
+                    <span>Bulk QR Codes</span>
                   </button>
 
                   <button
@@ -3154,12 +3220,9 @@ export default function AssetRegistersClient({
                   </button>
                   <strong aria-live="polite">{selectedAssetIds.size} selected</strong>
                   <button type="button" ref={moveTriggerRef} className={styles.primaryButton}
-                    disabled={!selectedAssetIds.size}
-                    onClick={() => {
-                      setMoveError("");
-                      setIsChoosingDestination(true);
-                    }}>
-                    Move assets
+                    disabled={!selectedAssets.length || selectedAssets.length !== selectedAssetIds.size}
+                    onClick={continueWithSelection}>
+                    Next
                   </button>
                 </div>
               ) : null}
@@ -3221,7 +3284,7 @@ export default function AssetRegistersClient({
           >
             <div className={styles.modalHeader} data-asset-choice-header="true">
               <div>
-                <h2 id="qr-labels-title" ref={qrTitleRef} tabIndex={-1} aria-describedby="qr-labels-instructions">QR Codes</h2>
+                <h2 id="qr-labels-title" ref={qrTitleRef} tabIndex={-1} aria-describedby="qr-labels-instructions">Bulk QR Codes</h2>
                 <p id="qr-labels-instructions" className={styles.modalIntro}>
                   {qrLayout
                     ? `Choose assets for ${qrLayout === "small-qr-25mm" ? "25 mm small labels" : "full labels"} · ${managedRegister.businessName}`
@@ -3233,7 +3296,7 @@ export default function AssetRegistersClient({
                 className={styles.closeButton}
                 onClick={closeQrModal}
                 disabled={isGeneratingQrPdf}
-                aria-label="Close QR Codes modal"
+                aria-label="Close Bulk QR Codes modal"
                 data-modal-close="true"
               >
                 ×
@@ -3242,7 +3305,7 @@ export default function AssetRegistersClient({
 
             <div className={`${styles.modalBody} ${styles.qrLabelsBody}`}>
               {!qrLayout ? (
-                <div className={styles.qrSizeOptions} role="group" aria-label="QR label size">
+                <div className={styles.registerActionGrid} role="group" aria-label="QR label size">
                   <ScopeChoice
                     colour="green"
                     icon={<QrCodeIcon strokeWidth="1.5" />}

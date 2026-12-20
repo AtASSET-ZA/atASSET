@@ -120,6 +120,51 @@ async function returnToOverview(page, section='finance') {
 
 }
 
+// Inspect the checkout directly. Large register files can be absent from code search.
+async function checkFormatSources() {
+  const consumers = [];
+  for (const dir of ['app', 'components']) {
+    const files = await fs.readdir(path.join(root, dir), { recursive: true });
+    for (const file of files.filter(name => /\.[jt]sx$/.test(name))) {
+      const source = await fs.readFile(path.join(root, dir, file), 'utf8');
+      const name = dir + '/' + file;
+      assert.doesNotMatch(source, /\/brand\/sheet\.png|XLSX workbook|Choose PDF or Excel\./i, name + ' still uses a legacy format chooser');
+      if (source.includes('<ExportFormatCards')) consumers.push(name);
+      if (/['"]xlsx['"]/.test(source) && /['"]pdf['"]/.test(source)) {
+        console.log('PDF and Excel source:', name);
+      }
+    }
+  }
+  console.log('Shared format card consumers:', consumers.sort().join(', '));
+}
+
+async function checkFormatCards(page, dialog, width, name) {
+  const grid = dialog + ' [data-export-formats]';
+  await page.waitForSelector(grid, { visible: true });
+  const cards = await page.$$eval(grid + ' button', nodes => nodes.map(button => ({
+    label: button.getAttribute('aria-label'), tone: button.dataset.tone,
+    selected: button.getAttribute('aria-pressed'),
+    centred: getComputedStyle(button).textAlign === 'center',
+    icon: getComputedStyle(button.querySelector('svg')).color,
+    background: getComputedStyle(button).backgroundImage,
+    fits: button.scrollWidth <= button.clientWidth + 1,
+  })));
+  assert.deepEqual(cards.map(c => [c.label,c.tone,c.selected]), [
+    ['PDF report','red','true'], ['Excel workbook','green','false'],
+  ]);
+  assert.ok(cards.every(c => c.centred && c.fits && c.background.includes('gradient')));
+  assert.notEqual(cards[0].icon, cards[1].icon);
+  assert.notEqual(cards[0].background, cards[1].background);
+  await page.screenshot({path:path.join(output, name + '-' + width + '.png')});
+  for (const tone of ['green','red']) {
+    const selector = grid + ' [data-tone="' + tone + '"]';
+    await page.$eval(selector, b => b.click());
+    await page.waitForSelector(selector + '[aria-pressed="true"]');
+    assert.equal(await page.$$eval(grid + ' [aria-pressed="true"]', nodes => nodes.length), 1);
+  }
+  console.log('PASS export cards', name, width);
+}
+
 const checkRows = require('./assert-menu-rows.cjs');
 async function checkRegisterActionDialogs(page, width) {
   const viewport = page.viewport();
@@ -141,6 +186,12 @@ async function checkRegisterActionDialogs(page, width) {
       await checkRows(page, '[aria-labelledby="asset-report-title"] [data-download-grid]', width, 700, 3);
       await checkRows(page, '[aria-labelledby="asset-report-title"] [data-download-grid]', width, 600, 2);
       await page.setViewport(viewport);
+    }
+    if (action === 'reports') {
+      await click(page, 'Maintenance report');
+      await checkFormatCards(page, '[aria-labelledby="asset-report-title"]', width, 'asset-format');
+      await click(page, 'Back');
+      await page.waitForSelector('[aria-labelledby="asset-report-title"] [data-download-option]');
     }
     await page.$eval('[aria-label="' + close + '"]', e => e.click());
   }
@@ -417,6 +468,7 @@ async function click(page, text) {
 (async () => {
   let server, browser, fixtureCreated = false;
   try {
+    await checkFormatSources();
     await fs.mkdir(fixture); // Refuse to overwrite an existing route.
     fixtureCreated = true;
     await fs.writeFile(path.join(fixture, 'page.tsx'), "import Register from '../asset-register/asset-register-client'; export default function Page(){return <Register/>}");
@@ -599,6 +651,14 @@ async function click(page, text) {
       await page.setViewport({width,height:width===1536?696:width===1366?768:width===1920?870:900,deviceScaleFactor:width===1536?1.25:1});
       await page.goto('http://localhost:3036/compact-details-validation?registerId=farm',{waitUntil:'networkidle2',timeout:120000});
       await page.waitForSelector('#asset-card-1 [data-tooltip="Manage asset"]');
+      if (width === 1920 || width === 430) {
+        await page.$eval('button[data-tooltip="Download all or selected assets as Excel or PDF."]', b => b.click());
+        await page.waitForSelector('[role="dialog"] button[data-tone="owner"]');
+        await page.$eval('[role="dialog"] button[data-tone="owner"]', b => b.click());
+        await checkFormatCards(page, '#compact-register-export', width, 'register-format');
+        await click(page, 'Cancel');
+        await page.waitForSelector('#compact-register-export', {hidden:true});
+      }
       if(width===1920||width===1536) {
         await page.click('[aria-label="Zoom in"]');
         await page.waitForSelector('#website-zoom-slider',{visible:true});

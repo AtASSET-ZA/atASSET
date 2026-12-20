@@ -1,4 +1,5 @@
 'use client';
+import ExportFormatCards from '../../components/ExportFormatCards';
 import { guardViewClick } from '../../components/asset-register/guardViewClick';
 import { pulseRegisterField } from '../../components/asset-register/RegisterFieldPulse';
 import { OwnerDetailRow } from '../../components/asset-register/OwnerDetailRow';
@@ -551,6 +552,12 @@ type AssetReportStep =
   | 'ownership-categories'
   | 'ownership-format'
   | 'ownership-filter';
+const reportFormatTitles: Partial<Record<AssetReportStep, string>> = {
+  'maintenance-format': 'maintenance report',
+  'fuel-format': 'fuel report',
+  'depreciation-format': 'depreciation log',
+  'ownership-format': 'cost of ownership report',
+};
 type PhotoViewerState = { assetId: string; index: number };
 
 type AssetPdfReportFilters = {
@@ -573,12 +580,6 @@ type ReportSelectProps = {
   disabled?: boolean;
   onToggle: () => void;
   onChange: (value: string) => void;
-};
-
-type AssetReportFormatPickerProps = {
-  value: AssetReportFormat;
-  deliveryMode?: 'download' | 'attach';
-  onChange: (value: AssetReportFormat) => void;
 };
 
 type PdfReportOption = {
@@ -2168,18 +2169,6 @@ function QrIcon({ className }: IconProps) {
   );
 }
 
-function SpreadsheetIcon({ className }: IconProps) {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={className} aria-hidden="true">
-      <rect x="4" y="3" width="16" height="18" rx="2" />
-      <path d="M8 7h8" />
-      <path d="M8 11h8" />
-      <path d="M8 15h8" />
-      <path d="M12 7v8" />
-    </svg>
-  );
-}
-
 function PdfIcon({ className }: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={className} aria-hidden="true">
@@ -2305,22 +2294,6 @@ function ChevronUpIcon({ className }: IconProps) {
   );
 }
 
-type ExportGraphicProps = {
-  src: string;
-  alt: string;
-  icon: JSX.Element;
-};
-
-function ExportGraphic({ src, alt, icon }: ExportGraphicProps) {
-  const [hasError, setHasError] = useState(false);
-
-  if (hasError) {
-    return <span className={styles.exportGraphicFallback}>{icon}</span>;
-  }
-
-  return <img src={src} alt={alt} className={styles.exportGraphicImage} onError={() => setHasError(true)} />;
-}
-
 function ReportSelect({ label, value, options, isOpen, disabled = false, onToggle, onChange }: ReportSelectProps) {
   const selectedOption = options.find((option) => option.value === value) ?? options[0];
 
@@ -2354,44 +2327,6 @@ function ReportSelect({ label, value, options, isOpen, disabled = false, onToggl
     </div>
   );
 }
-
-function AssetReportFormatPicker({ value, deliveryMode = 'download', onChange }: AssetReportFormatPickerProps) {
-  const isAttaching = deliveryMode === 'attach';
-  return (
-    <div className={styles.assetTimelineFormatGrid} aria-label="Report format" data-download-grid="true">
-      <button
-        type="button"
-        className={`${styles.assetTimelineFormatOption} ${value === 'pdf' ? styles.assetTimelineFormatOptionActive : ''}`}
-        onClick={() => onChange('pdf')}
-        aria-pressed={value === 'pdf'} data-download-option="true"
-      >
-        <span className={styles.assetTimelineFormatGraphic} data-download-icon="true">
-          <ExportGraphic src="/brand/pdf.png" alt="PDF report" icon={<PdfIcon className={styles.assetTimelineFormatFallbackIcon} />} />
-        </span>
-        <span className={styles.assetTimelineFormatCopy} data-download-copy="true">
-          <strong>PDF report</strong>
-          <small>Printable asset report.</small>
-        </span>
-      </button>
-
-      <button
-        type="button"
-        className={`${styles.assetTimelineFormatOption} ${value === 'xlsx' ? styles.assetTimelineFormatOptionActive : ''}`}
-        onClick={() => onChange('xlsx')}
-        aria-pressed={value === 'xlsx'} data-download-option="true"
-      >
-        <span className={styles.assetTimelineFormatGraphic} data-download-icon="true">
-          <ExportGraphic src="/brand/sheet.png" alt="Excel workbook" icon={<SpreadsheetIcon className={styles.assetTimelineFormatFallbackIcon} />} />
-        </span>
-        <span className={styles.assetTimelineFormatCopy} data-download-copy="true">
-          <strong>XLSX workbook</strong>
-          <small>Selected records in Excel.</small>
-        </span>
-      </button>
-    </div>
-  );
-}
-
 
 function money(value: number | null | undefined): string {
   return new Intl.NumberFormat('en-ZA', {
@@ -5805,6 +5740,7 @@ export default function AssetRegisterClient({
   const [isAssetReportModalOpen, setIsAssetReportModalOpen] = useState(false);
   const [sharedReportAsset, setSharedReportAsset] = useState<RegisterAsset | null>(null);
   const [assetReportStep, setAssetReportStep] = useState<AssetReportStep>('options');
+  const formatTitle = reportFormatTitles[assetReportStep];
   const [assetFuelReportYear, setAssetFuelReportYear] = useState('all');
   const [assetFuelReportMonth, setAssetFuelReportMonth] = useState('all');
   const [assetMaintenanceReportType, setAssetMaintenanceReportType] = useState('all');
@@ -20199,8 +20135,10 @@ export default function AssetRegisterClient({
           >
             <div className={`${styles.modalHeader} ${styles.assetReportModalHeader}`} data-download-header="true">
               <div className={styles.modalHeaderText}>
-                <h3 id="asset-report-title" tabIndex={-1}>{reportAsset.title}</h3>
-                <p>{isAttachingExternalReport ? 'Choose a report to attach.' : buildAssetMeta(reportAsset)}</p>
+                <h3 id="asset-report-title" tabIndex={-1}>
+                  {formatTitle ? `${isAttachingExternalReport ? 'Add' : 'Download'} ${formatTitle}` : reportAsset.title}
+                </h3>
+                <p>{formatTitle ? reportAsset.title : isAttachingExternalReport ? 'Choose a report to attach.' : buildAssetMeta(reportAsset)}</p>
               </div>
 
               <button type="button" className={`${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`} onClick={closeAssetReportDialog} aria-label="Close report options" data-modal-close="true">
@@ -20221,15 +20159,10 @@ export default function AssetRegisterClient({
                 </>
               ) : assetReportStep.endsWith('-format') ? (
                 <>
-                  <div className={styles.assetTimelineStageHeading}>
-                    <strong>Choose export format</strong>
-                    <span>Choose PDF or Excel.</span>
-                  </div>
-
-                  <AssetReportFormatPicker value={assetReportDownloadFormat} deliveryMode={isAttachingExternalReport ? 'attach' : 'download'} onChange={setAssetReportDownloadFormat} />
+                  <ExportFormatCards selected={assetReportDownloadFormat} onChoose={setAssetReportDownloadFormat} />
 
                   <div className={`${styles.formActions} ${styles.exportActions} ${styles.assetFuelReportActions}`} data-download-footer="true">
-                    <button type="button" className={`${styles.secondaryButton} ${styles.assetTimelineSecondaryButton}`} onClick={assetReportStep === 'ownership-format' ? () => setAssetReportStep('ownership-categories') : backToAssetReportOptions}>Back</button>
+                    <button type="button" data-export-back className={`${styles.secondaryButton} ${styles.assetTimelineSecondaryButton}`} onClick={assetReportStep === 'ownership-format' ? () => setAssetReportStep('ownership-categories') : backToAssetReportOptions}>Back</button>
                     <button
                       type="button"
                       className={`${styles.secondaryButton} ${styles.assetTimelineSecondaryButton}`}
@@ -20841,41 +20774,8 @@ export default function AssetRegisterClient({
                         onSave={saveReportYearEnd} onEditingChange={setEditingExportYearEnd} disabled={isExporting} />}
                     </>}
 
-                    <div className={styles.exportChoices} data-download-grid="true">
-                      <button
-                        type="button"
-                        className={`${styles.exportOption} ${exportFormat === 'pdf' ? styles.exportOptionActive : ''}`}
-                        onClick={() => selectExportFormat('pdf')}
-                        aria-pressed={exportFormat === 'pdf'} data-download-option="true"
-                      >
-                        <span className={styles.exportGraphic} data-download-icon="true">
-                          <ExportGraphic src="/brand/pdf.png" alt="PDF export" icon={<PdfIcon className={styles.exportOptionIcon} />} />
-                        </span>
-
-                        <span className={styles.exportOptionTitleBlock} data-download-copy="true">
-                          <strong>PDF report</strong>
-                          <small>Printable asset report.</small>
-                        </span>
-                      </button>
-
-                      {!desktopAccess && <button
-                        type="button"
-                        className={`${styles.exportOption} ${exportFormat === 'xlsx' ? styles.exportOptionActive : ''}`}
-                        onClick={() => selectExportFormat('xlsx')}
-                        aria-pressed={exportFormat === 'xlsx'} data-download-option="true"
-                      >
-                        <span className={styles.exportGraphic} data-download-icon="true">
-                          <ExportGraphic src="/brand/sheet.png" alt="Spreadsheet export" icon={<SpreadsheetIcon className={styles.exportOptionIcon} />} />
-                        </span>
-
-                        <span className={styles.exportOptionTitleBlock} data-download-copy="true">
-                          <strong>XLSX workbook</strong>
-                          <small>Register records in Excel.</small>
-                        </span>
-                      </button>}
-
-                    </div>
-
+                    <ExportFormatCards selected={exportFormat} onChoose={selectExportFormat}
+                      disabled={isExporting} pdfOnly={Boolean(desktopAccess)} />
                   </>
                 ) : (
                   <>
@@ -21030,7 +20930,7 @@ export default function AssetRegisterClient({
 
                 <button type="button" className={accountStyles.primaryButton} onClick={handleConfirmExport} disabled={isExporting || (exportAudience === 'Accountant' && (!exportDate || editingExportYearEnd))} data-download-primary="true">
                   {exportFormat === 'pdf' ? <ChevronRightIcon className={styles.buttonIcon} /> : <DownloadIcon className={styles.buttonIcon} />}
-                  <span>{exportFormat === 'pdf' ? 'Next' : isExporting ? 'Preparing report...' : isAttachingExternalReport ? 'Add Excel report' : 'Download XLSX'}</span>
+                  <span>{exportFormat === 'pdf' ? 'Next' : isExporting ? 'Preparing report...' : isAttachingExternalReport ? 'Add Excel report' : 'Download Excel'}</span>
                 </button>
               </div>
             ) : exportStep === 'pdf-report' ? (

@@ -41,7 +41,7 @@ const scenarios = [
  ['dealer-costs','dealer-costs',[]], ['dealer-maintenance','dealer-maintenance',[]],
  ['group','group',[]], ['owner','owner',[]],
  ['register-options','register',['Download','Owner','PDF report','Next']],
- ['registers-format','registers',['Download','All asset registers']],
+ ['registers-format','registers',['Download','All registers']],
  ['cost-timeline','costs',['Download','PDF','Next']],
  ['slip-timeline','fuel&view=slips',['Download','All fuel slips']],
  ['group-format','group',['Maintenance report']],
@@ -211,7 +211,7 @@ function verifyDetails(actual, reference, name) {
             assert.notEqual(hover.backgroundImage, formats[1].background.replace(/ 0%/g,'').replace(/ 100%/g,''));
             await page.mouse.move(0,0);
           }
-          if (name === 'maintenance-scope' || name === 'slips') {
+          if (name === 'maintenance-scope' || name === 'slips' || name === 'registers') {
             const cards = await page.$$eval('[data-scope-choice]', buttons => buttons.map(button => ({
               tone: button.dataset.tone,
               title: button.querySelector('strong').innerText,
@@ -222,10 +222,10 @@ function verifyDetails(actual, reference, name) {
               alignment: getComputedStyle(button).textAlign,
             })));
             const maintenance = name === 'maintenance-scope';
-            assert.deepEqual(cards.map(card => card.tone), maintenance ? ['green','blue','amber','purple'] : ['green','blue']);
+            assert.deepEqual(cards.map(card => card.tone), maintenance ? ['green','blue','amber','purple'] : name === 'registers' ? ['green','blue','purple'] : ['green','blue']);
             assert.deepEqual(cards.map(card => card.title), maintenance
               ? ['All maintenance','Specific asset','Upcoming maintenance','Completed maintenance']
-              : ['All fuel slips','Specific asset']);
+              : name === 'registers' ? ['All registers','One register','Selected registers'] : ['All fuel slips','Specific asset']);
             assert.equal(new Set(cards.map(card => card.icon)).size, cards.length);
             assert.ok(cards.every(card => card.description && card.fits && card.alignment === 'center' && card.background.includes('gradient')));
             const hover = await hoverStyle(page,'[data-scope-choice]');

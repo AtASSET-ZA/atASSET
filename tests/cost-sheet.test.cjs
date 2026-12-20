@@ -31,7 +31,7 @@ const asset = {
   serialNumber: '001',
 };
 const row = {
-  asset: 'ca 123',
+  asset: '001',
   supplierName: 'Workshop',
   invoiceDate: '13/11/2026',
   costCategory: 'REP',
@@ -46,7 +46,7 @@ const check = (rows, prior = []) =>
     prior,
     '2026-12-16',
   );
-test('exact matching, manual disambiguation, category codes and required fields', () => {
+test('unique serial matching, no asset ID bypass, category codes and required fields', () => {
   const [ok, many, none, chosen, bad] = check([
     row,
     { ...row, asset: 'Hilux' },
@@ -58,9 +58,11 @@ test('exact matching, manual disambiguation, category codes and required fields'
   assert.equal(ok.data.totalIncVat, 1150);
   assert.equal(ok.data.costCategory, 'repair');
   assert.equal(ok.data.usageMetric, 'km');
-  assert.match(many.errors.asset, /Review/);
+  assert.match(many.errors.asset, /Unmatched/);
   assert.match(none.errors.asset, /Unmatched/);
-  assert.equal(chosen.asset.id, 'b');
+  assert.ok(chosen.errors.asset);
+  assert.ok(check([{ ...row, asset: 'CA 123' }])[0].errors.asset);
+  assert.ok(costs.checkCosts([row], [asset, { ...asset, id: 'b' }], [], '2026-12-16')[0].errors.asset);
   assert.deepEqual(Object.keys(bad.errors).sort(), [...costs.required].sort());
 });
 test('sheet and ledger duplicates, reading conflicts and VAT are advisory and exclusion removes duplicate', () => {
@@ -94,12 +96,14 @@ test('pasting into existing costs keeps blank rows and decimal commas aligned', 
     { totalIncVat: '230,00' },
   ]);
   assert.deepEqual(workbook.parseRange('001\tWorkshop\n\t\n002\tParts'), [
-    ['001', 'Workshop'], ['', ''], ['002', 'Parts'],
+    ['001', 'Workshop'],
+    ['', ''],
+    ['002', 'Parts'],
   ]);
   assert.equal(workbook.hasHeadings(['001', 'Parts', 'INV-1', '13/11/2026', 'Repairs']), false);
   assert.equal(workbook.hasHeadings(['Asset', 'Supplier', 'Custom']), true);
 });
-test('generated Excel template round trips with dates, text IDs and hidden category list', async () => {
+test('generated Excel template round trips with dates, text IDs and category reference', async () => {
   let url;
   const original = global.document,
     timeout = global.setTimeout;
@@ -124,7 +128,8 @@ test('generated Excel template round trips with dates, text IDs and hidden categ
   const sheet = book.getWorksheet('Costs');
   sheet.getRow(2).values = ['001', 'Farm', '002', new Date('2026-11-13'), 'Services', 100, 15, 115];
   const sheets = await workbook.readFile(new File([await book.xlsx.writeBuffer()], 'costs.xlsx'));
-  assert.equal(sheets.length, 1);
+  assert.equal(book.getWorksheet('Categories').getCell('A2').value, 'MAIN');
+  assert.equal(sheet.getCell('E2').dataValidation?.type, undefined);
   const [headers, ...cells] = sheets[0].rows;
   assert.deepEqual(headers.map(costs.heading), costs.columns);
   const [result] = check(workbook.convert(cells, headers.map(costs.heading)));
@@ -138,7 +143,8 @@ test('failed batches roll back completely and replay of a committed batch is har
     await pg.exec(`create table asset_register_items(id uuid primary key,user_id text);
  insert into asset_register_items values('${asset.id}','owner');
  create table cost_sheet_receipts(owner_id text,request_id uuid,digest text, primary key(owner_id,request_id));
- create table asset_invoices(id uuid primary key default gen_random_uuid(), user_id text,asset_register_item_id uuid,created_by_display_name text,source text,cost_category text,supplier_name text,invoice_number text,invoice_date date,subtotal_ex_vat numeric,vat_amount numeric,total_inc_vat numeric,usage_metric text,usage_reading numeric,notes text);
+ create table asset_invoices(id uuid primary key default gen_random_uuid(), user_id text,asset_register_item_id uuid,created_by_display_name text,source text,cost_category text,supplier_name text,invoice_number text,invoice_date date,subtotal_ex_vat numeric,vat_amount numeric,total_inc_vat numeric,usage_metric text,usage_reading numeric,notes text,invoice_document_id uuid);
+ create table asset_invoice_documents(id uuid,user_id text,asset_register_item_id uuid);
  create table asset_invoice_blocks(invoice_id uuid,block_type text,description text,amount_ex_vat numeric,vat_amount numeric,total_inc_vat numeric,sort_order integer);`);
     const client = {
       release() {},
@@ -171,7 +177,15 @@ test('failed batches roll back completely and replay of a committed batch is har
     await assert.rejects(run([item.data, item.data]), /interrupted/);
     assert.equal((await pg.query('select * from asset_invoices')).rows.length, 0);
     await assert.rejects(run([item.data], true), /Review/);
+    const doc = require('node:crypto').randomUUID();
+    item.data.invoiceDocumentId = doc;
+    await assert.rejects(run([item.data]), /INVOICE_DOCUMENT_NOT_FOUND/);
+    await pg.query('insert into asset_invoice_documents values ($1,$2,$3)', [doc, 'owner', asset.id]);
     await run([item.data]);
+    assert.equal(
+      (await pg.query('select invoice_document_id from asset_invoices')).rows[0].invoice_document_id,
+      doc,
+    );
     await run([item.data], true);
     await assert.rejects(run([item.data, item.data]), /already saved/);
     const invoices = await pg.query(
@@ -204,4 +218,39 @@ test('accounting snapshots distinguish estimated, recorded and unavailable readi
   assert.equal((await capture()).estimated, false);
   asset = null;
   assert.equal(await capture(), null);
+});
+test('dates, pasted categories, usage aliases and split invoices', () => {
+  let input = '';
+  for (const digit of '20122026') input = costs.dateInput(input + digit);
+  assert.equal(input, '20/12/2026');
+  const base = {
+    ...row,
+    invoiceNumber: '0001',
+    invoiceDate: '20122026',
+    costCategory: 'Herstelwerk',
+    usageReading: '3 000 km',
+  };
+  const [a, b] = check([base, { ...base, asset: '002' }]);
+  assert.deepEqual(a.errors, {});
+  assert.equal(a.data.costCategory, 'repair');
+  assert.equal(a.data.usageReading, 3000);
+  assert.equal(a.data.invoiceNumber, '0001');
+  assert.doesNotMatch(b.warnings.join(), /duplicate/);
+  assert.match(check([{ ...base, totalIncVat: '1200' }], [a.data])[0].warnings.join(), /ledger/);
+  assert.ok(check([{ ...base, usageReading: '15 hrs' }])[0].errors.usageReading);
+  assert.ok(check([{ ...base, costCategory: 'service or repairs' }])[0].errors.costCategory);
+});
+test('calculate any missing amount in cents without inventing VAT', () => {
+  const [a, b, c, d, e] = check([
+    row,
+    { ...row, vatAmount: '', subtotalExVat: '999,99' },
+    { ...row, totalIncVat: '', subtotalExVat: '1000.05' },
+    { ...row, vatAmount: '' },
+    { ...row, vatAmount: '1500' },
+  ]);
+  assert.equal(a.data.subtotalExVat, 1000);
+  assert.equal(b.data.vatAmount, 150.01);
+  assert.equal(c.data.totalIncVat, 1150.05);
+  assert.equal(d.data.vatAmount, null);
+  assert.ok(e.errors.vatAmount);
 });

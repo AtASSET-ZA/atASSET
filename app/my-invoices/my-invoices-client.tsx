@@ -229,6 +229,7 @@ type CostBudgetsResponse = {
 };
 
 type InvoicesResponse = {
+  canAttachCosts?: boolean;
   ok: boolean;
   assets?: AssetOption[];
   invoices?: InvoiceRecord[];
@@ -4289,6 +4290,7 @@ export default function MyInvoicesClient({
       ) : null}
 
       {flow === 'bulk' && <BulkCosts
+        upload={async (assetId, file) => (await uploadInvoiceFile(assetId, 'manual', file)).id}
         load={() => fetchInvoiceData(DEFAULT_FILTERS)}
         save={async payload => {
           const result = await desktop.request(accountScopedUrl(apiRoot), {

@@ -1903,7 +1903,7 @@ export async function saveCostSheet(
 ) {
   await ensureMyInvoiceTables();
   const drafts = rows.map((row) =>
-    normalizeInvoiceDraft({ ...row, source: 'manual', invoiceDocumentId: null }),
+    normalizeInvoiceDraft({ ...row, source: 'manual' }),
   );
   const digest = createHash('sha256').update(JSON.stringify(drafts)).digest('hex');
   const client = await getDb().connect();
@@ -1932,11 +1932,18 @@ export async function saveCostSheet(
       );
       if (locked.rowCount !== ids.length) throw Error('An asset is no longer available. Review your sheet.');
       for (const [index, d] of drafts.entries()) {
+        if (d.invoiceDocumentId) {
+          const document = await client.query(
+            'select id from public.asset_invoice_documents where id=$1 and user_id=$2 and asset_register_item_id=$3 for share',
+            [d.invoiceDocumentId, owner, d.assetId],
+          );
+          if (!document.rowCount) throw Error('INVOICE_DOCUMENT_NOT_FOUND');
+        }
         const result = await client.query<{ id: string }>(
           `insert into public.asset_invoices
           (user_id,asset_register_item_id,created_by_display_name,source,cost_category,supplier_name,
-           invoice_number,invoice_date,subtotal_ex_vat,vat_amount,total_inc_vat,usage_metric,usage_reading,notes)
-          values($1,$2,$3,'manual',$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) returning id`,
+           invoice_number,invoice_date,subtotal_ex_vat,vat_amount,total_inc_vat,usage_metric,usage_reading,notes,invoice_document_id)
+          values($1,$2,$3,'manual',$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) returning id`,
           [
             owner,
             d.assetId,
@@ -1951,6 +1958,7 @@ export async function saveCostSheet(
             d.usageMetric,
             d.usageReading,
             d.notes || null,
+            d.invoiceDocumentId,
           ],
         );
         await replaceInvoiceBlocks(client, result.rows[0].id, buildBlocksFromDraft(d));

@@ -10,14 +10,13 @@ import {
   labels as storageLabels,
   type Column,
   slipLabels,
-  slipCellValue,
+  fuelCellValue,
   parseSlip,
   fromCells,
   checkFuelRow,
   maxEntries,
   serialIndex,
   serialKey,
-  units,
   balances,
   type FuelRow,
 } from '../../lib/fuel-sheet';
@@ -67,7 +66,7 @@ function sheetConfig(slips: boolean) {
   const labels: Partial<Record<Column, string>> = slips ? slipLabels : storageLabels;
   const options: Partial<Record<Column, string[]>> = slips
     ? { vatIncluded: ['Yes', 'No'] }
-    : { unit: Object.keys(units), balance: Object.keys(balances) };
+    : { balance: Object.keys(balances) };
   return {
     labels,
     options,
@@ -103,11 +102,13 @@ async function template(slips: boolean) {
 
 const fileTypes = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
 
-function SlipAttachment({
+function FuelAttachment({
+  slips,
   index,
   file,
   onChange,
 }: {
+  slips: boolean;
   index: number;
   file?: File;
   onChange: (files: FileList | null) => void;
@@ -122,7 +123,7 @@ function SlipAttachment({
         type="file"
         hidden
         accept={fileTypes.join(',')}
-        aria-label={'Attach slip' + row}
+        aria-label={(slips ? 'Attach slip' : 'Attach evidence') + row}
         onChange={(event) => {
           if (event.target.files?.length) onChange(event.target.files);
           event.target.value = '';
@@ -133,7 +134,12 @@ function SlipAttachment({
         className={view.drop}
         data-over={over || undefined}
         aria-label={(file ? 'Replace ' + file.name : 'Add photo or PDF') + row}
-        title={file?.name || 'One JPG, PNG, WebP or PDF per slip. 25 MB per batch.'}
+        title={
+          file?.name ||
+          (slips
+            ? 'One JPG, PNG, WebP or PDF per slip. 25 MB per batch.'
+            : 'JPG, PNG, WebP or PDF. 12 MB per file, 25 MB per batch.')
+        }
         onClick={() => picker.current?.click()}
         onDragOver={(event) => {
           event.preventDefault();
@@ -216,6 +222,14 @@ export default function FuelBatch({
     return rows.map((row) => {
       const asset = index.get(serialKey(row.serial || ''));
       const { errors, entry, metric } = checkFuelRow(row, slips);
+      if (
+        storage &&
+        row.fuelType?.trim() &&
+        fuelCellValue('fuelType', row.fuelType).toLowerCase() !==
+          fuelCellValue('fuelType', storage.fuelType).toLowerCase()
+      ) {
+        errors.fuelType = 'Use ' + storage.fuelType + ' for this tank or leave blank.';
+      }
       if (row.serial?.trim() && !asset) {
         errors.serial = asset === null ? 'Ambiguous serial number.' : 'Serial number not found.';
       }
@@ -229,7 +243,7 @@ export default function FuelBatch({
       }
       return { asset, errors, entry: Object.keys(errors).length ? undefined : entry };
     });
-  }, [rows, index, slips]);
+  }, [rows, index, slips, storage]);
   const total = checked.reduce((sum, v) => sum + (v.entry?.litres || 0), 0);
   const deducted = checked.reduce(
     (sum, v) =>
@@ -368,6 +382,10 @@ export default function FuelBatch({
       setError('Row ' + (i + 1) + ': Attach one non-empty JPG, PNG, WebP or PDF.');
       return;
     }
+    if (!slips && list && list[0].size > 12 * 1024 * 1024) {
+      setError('Row ' + (i + 1) + ': Storage evidence must be 12 MB or smaller.');
+      return;
+    }
     files[i] = list?.[0];
     if (files.reduce((sum, f) => sum + (f?.size || 0), 0) > 25 * 1024 * 1024) {
       setError('Use up to 25 MB of attachments per batch.');
@@ -405,19 +423,17 @@ export default function FuelBatch({
     attachments.forEach((file, i) => {
       if (file) form.set(String(i), file);
     });
-    const response =
-      slips && attachments.some(Boolean)
-        ? await fetch('/api/fuel/slips/batch', { method: 'POST', body: form })
-        : await fetch(
-            storage
-              ? '/api/fuel/storage/' + encodeURIComponent(storage.id) + '/missing-entry'
-              : '/api/fuel/slips',
-            {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: payload,
-            },
-          );
+    const multipart = attachments.some(Boolean);
+    const endpoint = storage
+      ? '/api/fuel/storage/' + encodeURIComponent(storage.id) + '/missing-entry'
+      : multipart
+        ? '/api/fuel/slips/batch'
+        : '/api/fuel/slips';
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: multipart ? undefined : { 'Content-Type': 'application/json' },
+      body: multipart ? form : payload,
+    });
     const data = await response.json();
     if (!response.ok || !data.ok) {
       setDuplicate(!!data.duplicate);
@@ -649,7 +665,7 @@ export default function FuelBatch({
                     style={
                       {
                         '--pin-left': controlsWidth + 'px',
-                        width: controlsWidth + visible.reduce((n, k) => n + width(k), 0) + (slips ? 300 : 0),
+                        width: controlsWidth + visible.reduce((n, k) => n + width(k), 0) + 300,
                       } as React.CSSProperties
                     }
                   >
@@ -658,7 +674,7 @@ export default function FuelBatch({
                       {visible.map((k) => (
                         <col key={k} style={{ width: width(k) }} />
                       ))}
-                      {slips && <col style={{ width: 300 }} />}
+                      <col style={{ width: 300 }} />
                     </colgroup>
                     <thead>
                       <tr>
@@ -696,7 +712,7 @@ export default function FuelBatch({
                             />
                           </th>
                         ))}
-                        {slips && <th>Photo or PDF</th>}
+                        <th scope="col">Photo or PDF</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -754,7 +770,7 @@ export default function FuelBatch({
                                 'aria-label': labels[key] + ' row ' + (i + 1),
                                 value: row[key] || '',
                                 onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
-                                  update(slips ? slipCellValue(key, e.target.value, true) : e.target.value),
+                                  update(fuelCellValue(key, e.target.value, true)),
                               };
                               const list = options[key];
                               return (
@@ -775,18 +791,18 @@ export default function FuelBatch({
                                     <input
                                       {...props}
                                       onBlur={
-                                        slips && ['date', 'time', 'unit', 'fuelType'].includes(key)
-                                          ? (e) => update(slipCellValue(key, e.target.value))
+                                        ['date', 'time', 'unit', 'fuelType'].includes(key)
+                                          ? (e) => update(fuelCellValue(key, e.target.value))
                                           : undefined
                                       }
-                                      inputMode={
-                                        slips && (key === 'date' || key === 'time') ? 'numeric' : undefined
-                                      }
+                                      inputMode={key === 'date' || key === 'time' ? 'numeric' : undefined}
                                       placeholder={
-                                        slips && key === 'fuelType'
-                                          ? 'Diesel, Petrol…'
-                                          : slips && key === 'unit'
-                                            ? 'km, Hours, N/A'
+                                        key === 'fuelType'
+                                          ? storage?.fuelType || 'Diesel, Petrol…'
+                                          : key === 'unit'
+                                            ? slips
+                                              ? 'km, Hours, N/A'
+                                              : 'km, Hours, %, N/A'
                                             : key === 'serial'
                                               ? 'Type or paste serial'
                                               : key === 'date'
@@ -832,19 +848,18 @@ export default function FuelBatch({
                                 </td>
                               );
                             })}
-                            {slips && (
-                              <td>
-                                {review ? (
-                                  attachments[i]?.name || '—'
-                                ) : (
-                                  <SlipAttachment
-                                    index={i}
-                                    file={attachments[i]}
-                                    onChange={(list) => attach(i, list)}
-                                  />
-                                )}
-                              </td>
-                            )}
+                            <td>
+                              {review ? (
+                                attachments[i]?.name || '—'
+                              ) : (
+                                <FuelAttachment
+                                  slips={slips}
+                                  index={i}
+                                  file={attachments[i]}
+                                  onChange={(list) => attach(i, list)}
+                                />
+                              )}
+                            </td>
                           </tr>
                         );
                       })}
@@ -859,7 +874,7 @@ export default function FuelBatch({
                 columns={ordered}
                 labels={labels}
                 options={options}
-                formatValue={slips ? slipCellValue : undefined}
+                formatValue={fuelCellValue}
                 hidden={hidden}
                 locked={['serial']}
                 defaultKey="date"
@@ -885,7 +900,7 @@ export default function FuelBatch({
                     rows.map((r, i) =>
                       selected.length && !selected.includes(i)
                         ? r
-                        : { ...r, [key]: slips ? slipCellValue(key, value) : value },
+                        : { ...r, [key]: fuelCellValue(key, value) },
                     ),
                   );
                   setTool(null);

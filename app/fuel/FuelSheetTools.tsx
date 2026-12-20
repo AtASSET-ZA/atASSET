@@ -2,6 +2,7 @@ import type { Column } from '../../lib/fuel-sheet';
 
 export function optionalColumn(key: Column, slips: boolean) {
   return (
+    (!slips && key === 'fuelType') ||
     key === 'notes' ||
     key === 'time' ||
     (slips &&

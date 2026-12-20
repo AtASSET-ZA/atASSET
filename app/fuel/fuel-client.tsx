@@ -4253,7 +4253,7 @@ export default function FuelClient({
           <section className={styles.ledgerPanel}>
             <div className={styles.panelHeader}>
               <div className={styles.pageTitleBlock}>
-                <PageHelpHeading inset reserveSwitch topic={isSlipsPage ? 'fuelSlips' : 'fuelStorage'}><h1>{isSlipsPage ? 'FUEL SLIP TRACKING' : 'FUEL TRACKING SYSTEM'}</h1></PageHelpHeading>
+                <PageHelpHeading inset reserveSwitch topic={isSlipsPage ? 'fuelSlips' : 'fuelStorage'}><h1>{isSlipsPage ? 'FUEL SLIP TRACKING' : 'FUEL STORAGE SYSTEM'}</h1></PageHelpHeading>
                 <div className={styles.titleViewSwitch}><WorkspaceViewSwitch label={isSlipsPage ? 'Switch to Storage Tanks' : 'Switch to Fuel Slips'} onClick={switchFuelView} /></div>
               </div>
 

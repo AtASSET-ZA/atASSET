@@ -15,6 +15,7 @@ export const labels = {
   place: 'Place',
   notes: 'Notes',
   balance: 'Tank balance',
+  fuelType: 'Fuel type',
 };
 export const slipLabels = {
   serial: labels.serial,
@@ -94,10 +95,11 @@ const fuelAliases = [
 const unitAliases = [
   ['Hours', ['hours', 'h', 'hr', 'hrs', 'hour', 'engine hours', 'machine hours', 'ure', 'uur']],
   ['km', ['km', 'kms', 'kilometre', 'kilometres', 'kilometer', 'kilometers', 'odometer', 'kilos']],
+  ['Percentage', ['percentage', 'percent', '%', 'pct', 'persentasie']],
   ['N/A', ['n/a', 'na', 'n.a.', 'not applicable', 'none', 'nvt', 'n.v.t.']],
 ] as const;
 
-export function slipCellValue(key: Column, input: string, typing = false): string {
+export function fuelCellValue(key: Column, input: string, typing = false): string {
   const value = typing ? input : input.trim();
   if (key === 'date') {
     const iso = value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
@@ -148,6 +150,7 @@ export const example: FuelRow = {
   place: 'North field',
   notes: '',
   balance: 'Deduct',
+  fuelType: 'Diesel',
 };
 
 export const slipExample: FuelRow = {
@@ -177,7 +180,12 @@ export function fromCells(cells: string[][], start = 0, slips = false, visible?:
   // Full template rows follow the download order. Partial ranges follow the visible sheet.
   const templateRange =
     !start &&
-    cells.some((row) => row.length === keysInOrder.length || (visible && row.length > visible.length));
+    cells.some(
+      (row) =>
+        row.length === keysInOrder.length ||
+        (!slips && row.length === keysInOrder.length - 1 && !visible?.includes('fuelType')) ||
+        (visible && row.length > visible.length),
+    );
   const keys = hasHeader ? header : (visible && !templateRange ? visible : keysInOrder).slice(start);
   const rows = cells.slice(hasHeader ? 1 : 0);
   if (!rows.length || rows.length > maxEntries) throw Error('Enter 1 to ' + maxEntries + ' records.');
@@ -186,7 +194,7 @@ export function fromCells(cells: string[][], start = 0, slips = false, visible?:
     return Object.fromEntries(
       row.map((value, i) => {
         const key = keys[i]!;
-        return [key, slips ? slipCellValue(key, value) : value.trim()];
+        return [key, fuelCellValue(key, value)];
       }),
     ) as FuelRow;
   });
@@ -228,7 +236,7 @@ function parseFill(row: FuelRow, slip: boolean, report: Report) {
       report(key, 'Use text for ' + headings[key] + '.');
       return '';
     }
-    return slip ? slipCellValue(key, value) : value.trim();
+    return fuelCellValue(key, value);
   }
   function choice<T extends string>(key: Column, options: Record<string, T>) {
     const match = Object.keys(options).find((k) => k.toLowerCase() === field(key).toLowerCase());
@@ -315,7 +323,7 @@ export function parseEntry(row: FuelRow) {
 
 function readEntry(row: FuelRow, report: Report) {
   const { choice, field, ...fill } = parseFill(row, false, report);
-  return { ...fill, tankBalanceTreatment: choice('balance', balances) };
+  return { ...fill, expectedFuelType: field('fuelType'), tankBalanceTreatment: choice('balance', balances) };
 }
 
 export function parseSlip(row: FuelRow) {

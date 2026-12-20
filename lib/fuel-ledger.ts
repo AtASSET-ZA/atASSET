@@ -4739,6 +4739,7 @@ async function lockBatchAssets(client: PoolClient, userId: string, entries: {ser
 export async function recordFuelBatch(
   context: Pick<RecordMissingFuelAssetIssueInput, 'userId' | 'storageId' | 'addedByName' | 'addedByEmail'>,
   rows: FuelRow[], batchId: string, confirmDuplicates = false,
+  files: ReadonlyMap<number, File> = new Map(),
 ) {
   if (!Array.isArray(rows) || !rows.length || rows.length > maxEntries || !/^[a-f0-9-]{36}$/i.test(batchId))
     throw Error('Invalid fuel batch.');
@@ -4750,11 +4751,13 @@ export async function recordFuelBatch(
   return fuelTransaction(async client => {
     // Lock in the same order as single entry. Every deduction sees the preceding balance.
     const tank = await client.query(
-      "select id from public.fuel_storage_units where user_id=$1 and id::text=$2 and status='active' for update",
+      "select id, fuel_type from public.fuel_storage_units where user_id=$1 and id::text=$2 and status='active' for update",
       [context.userId, context.storageId]);
     if (!tank.rows.length) throw Error('Fuel storage not found.');
     const index = await lockBatchAssets(client, context.userId, entries);
     for (const [i, entry] of entries.entries()) {
+      if (entry.expectedFuelType && normalizeFuelType(entry.expectedFuelType) !== normalizeFuelType(tank.rows[0].fuel_type))
+        throw Error(`Row ${i+1}: Fuel type does not match the selected tank.`);
       const asset = index.get(entry.serial);
       if (!asset) throw Error(`Row ${i+1}: ${asset === null ? 'Ambiguous' : 'Unknown'} serial number.`);
       const idempotencyKey = 'fuel-batch:' + batchId + ':' + i;
@@ -4767,7 +4770,11 @@ export async function recordFuelBatch(
         if (duplicate.rows.length) throw new FuelDuplicateError(`Row ${i+1} matches a fuel entry by asset, date, time and litres. Check for duplicates before saving.`);
       }
       try {
-        await writeFuelEntry({...context, ...entry, assetId:asset.id, idempotencyKey}, undefined, client);
+        const evidenceFile = files.get(i);
+        await writeFuelEntry({
+          ...context, ...entry, assetId: asset.id, idempotencyKey,
+          evidenceFile, evidenceType: evidenceFile ? 'other_supporting_record' : 'no_supporting_record',
+        }, undefined, client);
       } catch (error) {
         throw Error(`Row ${i+1}: ${error instanceof Error ? error.message : 'Invalid entry.'}`);
       }

@@ -23,6 +23,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
   let payload: Record<string, unknown> = {};
   let evidenceFile: File | null = null;
+  const files = new Map<number, File>();
 
   try {
     const contentType = request.headers.get('content-type') || '';
@@ -31,6 +32,19 @@ export async function POST(request: NextRequest, context: RouteContext) {
       const rawPayload = formData.get('payload');
       if (typeof rawPayload !== 'string') throw new Error('Missing entry details were not supplied.');
       payload = JSON.parse(rawPayload) as Record<string, unknown>;
+      if ('rows' in payload) {
+        let bytes = 0;
+        for (const [key, file] of formData.entries()) {
+          if (key === 'payload') continue;
+          const index = Number(key);
+          if (!Array.isArray(payload.rows) || !/^(0|[1-9]\d*)$/.test(key) ||
+              index >= payload.rows.length || files.has(index) || typeof file === 'string' || !file.size)
+            throw Error('Attach one photo or PDF per storage entry.');
+          bytes += file.size;
+          if (bytes > 25 * 1024 * 1024) throw Error('Use up to 25 MB of attachments per batch.');
+          files.set(index, file);
+        }
+      }
       const candidate = formData.get('evidence');
       evidenceFile = candidate instanceof File && candidate.size > 0 ? candidate : null;
     } else {
@@ -47,7 +61,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       await recordFuelBatch({
         userId: workspace.ownerUserId, storageId: context.params.storageId,
         addedByName: workspace.actorName, addedByEmail: workspace.actorEmail,
-      }, payload.rows as import('../../../../../../lib/fuel-sheet').FuelRow[], String(payload.batchId), payload.confirmDuplicates === true);
+      }, payload.rows as import('../../../../../../lib/fuel-sheet').FuelRow[], String(payload.batchId), payload.confirmDuplicates === true, files);
       return NextResponse.json({ ok: true });
     }
     await assertWorkspaceAssetAccess(workspace, payload.assetId);

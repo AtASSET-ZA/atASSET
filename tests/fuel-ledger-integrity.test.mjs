@@ -574,7 +574,14 @@ test('bulk fuel matches only serials, rolls back invalid batches and replays saf
     await db.exec("alter table asset_register_items add column serial_number text; update asset_register_items set serial_number='001-B'");
     const row = {serial:'001-b', date:'01/02/2020', time:'09:15', litres:'100', before:'15%', after:'80%',
       operator:'Johan', activity:'Moving feed', place:'Barn', notes:'Test', unit:'N/A', balance:'Deduct', assetId:'forged'};
-    const save = rows => api.recordFuelBatch({userId:'owner',storageId:tank}, rows, 'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa');
+    const save = (rows, files) => api.recordFuelBatch({userId:'owner',storageId:tank}, rows, 'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa', false, files);
+    const pdf = new File(['%PDF-1.4 test'], 'test.pdf', {type:'application/pdf'});
+    const files = new Map([[0,pdf]]);
+    const evidenceCount = async () => (await db.query('select count(*)::int as n from fuel_late_entry_evidence')).rows[0].n;
+    await assert.rejects(save([{...row,fuelType:'Petrol'}]),/does not match/);
+    await assert.rejects(save([row,{...row,time:'10:00',litres:'501'}],files), /Row 2.*stock/);
+    await assert.rejects(save([row],new Map([[0,new File(['bad'],'bad.pdf',{type:'application/pdf'})]])), /content does not match/);
+    assert.equal(await evidenceCount(),0);
     const balance = async () => Number((await db.query('select current_litres from fuel_storage_units')).rows[0].current_litres);
     for (const serial of ['', 'Test', asset, '1-B']) await assert.rejects(save([{...row,serial}]), /serial number/);
     await assert.rejects(save([row,{...row,time:'10:00',litres:'501'}]), /Row 2.*stock/);
@@ -582,8 +589,14 @@ test('bulk fuel matches only serials, rolls back invalid batches and replays saf
     assert.equal(await balance(),600);
     assert.equal((await db.query('select * from asset_scan_events')).rows.length,0);
     const rows = [row,{...row,time:'',balance:'Already reflected'},{...row,time:'11:30',balance:'Not sure'}];
-    await save(rows);
-    await save(rows);
+    await save(rows,files);
+    await save(rows,files);
+    assert.equal(await evidenceCount(),1);
+    const evidence = (await db.query('select e.id, e.issue_time, f.file_name from fuel_storage_events e join fuel_late_entry_evidence f on e.evidence_id=f.id')).rows[0];
+    assert.equal(evidence.file_name,'test.pdf');
+    assert.equal(evidence.issue_time,'09:15:00');
+    assert.equal(await api.getFuelLateEntryEvidence('other',evidence.id),null);
+    assert.equal((await api.getFuelLateEntryEvidence('owner',evidence.id)).fileName,'test.pdf');
     assert.equal(await balance(),500);
     const events = (await db.query('select asset_id,work_area_text,note from asset_scan_events')).rows;
     assert.equal(events.length,3);
@@ -674,16 +687,16 @@ test('fuel sheet validation associates concurrent failures with their own column
   assert.deepEqual(Object.keys(errors).sort(), ['cardLast4','supplierName','vatRate']);
 });
 
-test('slips format typed digits, normalise pasted aliases and reject unknowns without changing storage', () => {
-  const { slipCellValue, parseSlip, fromCells, example, slipExample, parseEntry } = loadTs('lib/fuel-sheet.ts');
-  const type = (key, digits) => [...digits].reduce((value, digit) => slipCellValue(key, value + digit, true), '');
+test('fuel sheets format typed digits, normalise pasted aliases and reject unknowns', () => {
+  const { fuelCellValue, parseSlip, fromCells, example, slipExample, parseEntry } = loadTs('lib/fuel-sheet.ts');
+  const type = (key, digits) => [...digits].reduce((value, digit) => fuelCellValue(key, value + digit, true), '');
   assert.equal(type('date','01022026'), '01/02/2026');
   assert.equal(type('time','0830'), '08:30');
-  assert.equal(slipCellValue('date','2026-02-01'), '01/02/2026');
-  assert.equal(slipCellValue('time','930'), '09:30');
-  assert.equal(slipCellValue('fuelType','Diesel exhaust fluid'), 'AdBlue');
-  assert.equal(slipCellValue('unit','ure'), 'Hours');
-  assert.equal(slipCellValue('unit','na'), 'N/A');
+  assert.equal(fuelCellValue('date','2026-02-01'), '01/02/2026');
+  assert.equal(fuelCellValue('time','930'), '09:30');
+  assert.equal(fuelCellValue('fuelType','Diesel exhaust fluid'), 'AdBlue');
+  assert.equal(fuelCellValue('unit','ure'), 'Hours');
+  assert.equal(fuelCellValue('unit','na'), 'N/A');
   const cells = [['001', '01022026', '0830', 'ULP 95','KMs']];
   const [row] = fromCells(cells,0,true,['serial','date','time','fuelType','unit']);
   assert.deepEqual(row,{serial:'001',date:'01/02/2026',time:'08:30',fuelType:'Petrol',unit:'km'});
@@ -694,7 +707,13 @@ test('slips format typed digits, normalise pasted aliases and reject unknowns wi
   assert.equal(entry.hourMeterReading,200);
   for (const invalid of [{time:'2560'}, {date:'31022026'}, {fuelType:'petrol diesel'}, {unit:'miles'}])
     assert.throws(()=>parseSlip({...slipExample,...invalid}));
-  assert.throws(()=>parseEntry({...example,unit:'hrs'}));
+  const stored = parseEntry({...example,unit:'hrs',date:'01022026',time:'0830',fuelType:'diesel 50ppm'});
+  assert.equal(stored.usageMetric,'hours');
+  assert.equal(stored.issueDate,'2026-02-01');
+  assert.equal(stored.issueTime,'08:30');
+  assert.equal(stored.expectedFuelType,'Diesel');
+  assert.equal(parseEntry({...example,unit:'%',reading:'50%'}).usageMetric,'percentage');
+  assert.throws(()=>parseEntry({...example,unit:'miles'}));
 });
 
 test('bulk slip columns preserve serials, cents, place, payment and VAT', () => {

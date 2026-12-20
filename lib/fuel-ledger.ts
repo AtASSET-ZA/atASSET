@@ -2328,6 +2328,7 @@ async function ensureFuelLedgerTablesOnce(): Promise<void> {
 
     alter table if exists public.fuel_slips
       add column if not exists capture_request_id uuid,
+      add column if not exists bulk_row_id uuid,
       add column if not exists source_type text not null default 'fuel_slip',
       add column if not exists source_label text not null default 'Fuel Slip',
       add column if not exists target_type text,
@@ -2462,6 +2463,10 @@ async function ensureFuelLedgerTablesOnce(): Promise<void> {
 
     create index if not exists idx_fuel_slips_user_created
       on public.fuel_slips(user_id, created_at desc);
+
+    create unique index if not exists idx_fuel_slips_bulk_row
+      on public.fuel_slips(user_id, bulk_row_id)
+      where bulk_row_id is not null;
 
     create unique index if not exists idx_fuel_slips_capture_request
       on public.fuel_slips(capture_request_id)
@@ -5337,14 +5342,14 @@ export async function recordFuelSlipBatch(
   });
   await ensureFuelLedgerTables();
   return fuelTransaction(async client => {
-    // Reuse the unique capture keys for retries after a lost response, including voided slips.
+    // Use dedicated bulk row keys for retries after a lost response, including voided slips.
     const ids = entries.map((_, i) => {
       const key = createHash('sha256').update(JSON.stringify(['fuel-slips', userId, batchId, i])).digest('hex');
       return [key.slice(0,8), key.slice(8,12), '5' + key.slice(13,16), '8' + key.slice(17,20), key.slice(20,32)].join('-');
     });
     await client.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [userId + ':slips:' + ids[0]]);
     const prior = await client.query(
-      'select id from public.fuel_slips where user_id=$1 and capture_request_id=any($2::uuid[])',
+      'select id from public.fuel_slips where user_id=$1 and bulk_row_id=any($2::uuid[])',
       [userId, ids]);
     if (prior.rows.length === rows.length) return false;
     if (prior.rows.length) throw Error('Check previously saved slips before submitting again.');
@@ -5365,7 +5370,7 @@ export async function recordFuelSlipBatch(
               entry.documentDate,entry.litres,entry.totalAmount]);
           if(prior.rows.length)throw new FuelDuplicateError(`Row ${i+1} matches a possible duplicate slip. Check supplier references and same-day purchases before saving.`);
         }
-        await saveFuelSlipTransaction(userId,{...entry,...actor,...files.get(i),targetType:'asset',assetId,mode:'manual',captureRequestId:ids[i]},guardForRow(),'owner_session',client);
+        await saveFuelSlipTransaction(userId,{...entry,...actor,...files.get(i),targetType:'asset',assetId,mode:'manual'},guardForRow(),'owner_session',client,ids[i]);
       } catch(error){
         if(error instanceof FuelDuplicateError)throw error;
         throw Error(`Row ${i+1}: ${error instanceof Error?error.message:'Invalid fuel slip.'}`);
@@ -5375,7 +5380,7 @@ export async function recordFuelSlipBatch(
   });
 }
 
-export async function saveFuelSlipTransaction(userId: string, input: SaveFuelSlipInput, guard: WorkspaceWriteGuard = {}, actorType: 'owner_session' | 'scan_pin' = 'owner_session', transaction?: PoolClient): Promise<FuelSlipSaveResult> {
+export async function saveFuelSlipTransaction(userId: string, input: SaveFuelSlipInput, guard: WorkspaceWriteGuard = {}, actorType: 'owner_session' | 'scan_pin' = 'owner_session', transaction?: PoolClient, bulkRowId?: string): Promise<FuelSlipSaveResult> {
   if (input.targetType !== 'asset' || input.storageId || /^(storage_tank|storage|tank):/i.test(String(input.targetId ?? '').trim()) ||
       ['tank','tankCode','fuelStorageId','publicFuelStorageCode'].some(key=>Reflect.get(input,key))) {
     throw Error('Fuel slips can only be recorded against an asset. Record deliveries in Fuel Storage.');
@@ -5768,6 +5773,7 @@ export async function saveFuelSlipTransaction(userId: string, input: SaveFuelSli
             insert into public.fuel_slips (
               user_id,
               capture_request_id,
+              bulk_row_id,
               source_type,
               source_label,
               target_type,
@@ -5813,10 +5819,10 @@ export async function saveFuelSlipTransaction(userId: string, input: SaveFuelSli
               extraction_warnings,
               work_use_excluded,
               work_use_exclusion_reason
-            ) values ($1, $45::uuid, 'fuel_slip', 'Fuel Slip', $2, $3::uuid, $4::uuid, $5, $6, $7, $8, $9::integer, $10, $11, $12, $13, $14::date, $15, $16, $17::numeric, $18::numeric, $19::numeric, $20::numeric, $21::boolean, $22::numeric, $23, $24, $25, $26, $27, $28, $29, $30::numeric, $31::numeric, $32, $33, $34, $35, $36::integer, $37::integer, $38, $39::numeric, $40::boolean, $41, $42::jsonb, $43::boolean, $44)
+            ) values ($1, $45::uuid, $46::uuid, 'fuel_slip', 'Fuel Slip', $2, $3::uuid, $4::uuid, $5, $6, $7, $8, $9::integer, $10, $11, $12, $13, $14::date, $15, $16, $17::numeric, $18::numeric, $19::numeric, $20::numeric, $21::boolean, $22::numeric, $23, $24, $25, $26, $27, $28, $29, $30::numeric, $31::numeric, $32, $33, $34, $35, $36::integer, $37::integer, $38, $39::numeric, $40::boolean, $41, $42::jsonb, $43::boolean, $44)
             returning id::text
           `,
-          [...fuelSlipValues, captureRequestId],
+          [...fuelSlipValues, captureRequestId, bulkRowId ?? null],
         );
 
     const fuelSlipId = savedSlip.rows[0]?.id;

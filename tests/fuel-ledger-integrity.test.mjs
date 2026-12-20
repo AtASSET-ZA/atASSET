@@ -621,6 +621,11 @@ test('bulk slips match owner serials, roll back all costs and replay once', asyn
         values ('${asset}', 'owner', 'Test', 'tractor', '${asset}');
     `);
     await api.ensureFuelLedgerTables();
+    await db.exec(`
+      create table document_capture_requests (id uuid primary key);
+      alter table fuel_slips add constraint fuel_slips_capture_request_fkey
+        foreign key (capture_request_id) references document_capture_requests(id) on delete restrict;
+    `);
     await db.query(`insert into fuel_storage_units(id,user_id,name,fuel_type,capacity_litres,current_litres,public_fuel_storage_code,pin_enabled)
       values ($1,'owner','Tank A','Diesel',1000,600,$2,false)`, [tank, code]);
 
@@ -639,9 +644,34 @@ test('bulk slips match owner serials, roll back all costs and replay once', asyn
     const result = (await db.query('select asset_register_item_id, total_amount::int as amount, work_area_text from fuel_slips')).rows[0];
     assert.deepEqual(result, {asset_register_item_id:asset,amount:2150,work_area_text:'Barn'});
     await assert.rejects(save([slip], 'bbbbbbbb-aaaa-4aaa-aaaa-aaaaaaaaaaaa'), /matches/);
+    const batch = [2,3].map(n => ({...slip, litres:String(n), slipNumber:'QA-'+n, time:'10:0'+n}));
+    const key = 'eeeeeeee-aaaa-4aaa-aaaa-aaaaaaaaaaaa';
+    await save(batch, key);
+    await save(batch, key);
+    assert.deepEqual(await counts(), {slips:3, costs:3});
+    assert.deepEqual((await db.query('select count(distinct bulk_row_id)::int as keys, count(capture_request_id)::int as captures from fuel_slips')).rows[0], {keys:3,captures:0});
+    assert.equal(Number((await db.query('select current_litres from fuel_storage_units')).rows[0].current_litres),600);
     await db.exec("insert into asset_register_items(id,user_id,serial_number) values(gen_random_uuid(),'owner','001-B')");
     await assert.rejects(save([slip], 'cccccccc-aaaa-4aaa-aaaa-aaaaaaaaaaaa'), /Ambiguous/);
   } finally { await db.close(); }
+});
+
+test('fuel sheet validation associates concurrent failures with their own columns', () => {
+  const { checkFuelRow, example, slipExample } = loadTs('lib/fuel-sheet.ts');
+  for (const slips of [false, true]) {
+    const valid = slips ? slipExample : example;
+    assert.ok(checkFuelRow(valid, slips).entry);
+    const { errors, entry } = checkFuelRow({...valid, date:'31/02/2025', litres:'-1', before:'200', place:''}, slips);
+    assert.equal(entry, undefined);
+    assert.equal(errors.serial, undefined);
+    assert.match(errors.date, /DD.MM.YYYY/);
+    assert.match(errors.litres, /positive/);
+    assert.match(errors.before, /percentage/);
+    assert.match(errors.place, /place/);
+    assert.equal(checkFuelRow({...valid, date:''}, slips).errors.date, 'Enter a date.');
+  }
+  const { errors } = checkFuelRow({...slipExample, supplierName:'', cardLast4:'12', vatRate:'130'}, true);
+  assert.deepEqual(Object.keys(errors).sort(), ['cardLast4','supplierName','vatRate']);
 });
 
 test('bulk slip columns preserve serials, cents, place, payment and VAT', () => {

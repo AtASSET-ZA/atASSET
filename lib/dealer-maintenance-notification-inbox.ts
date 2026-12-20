@@ -130,7 +130,7 @@ export async function listDealerMaintenanceNotificationsForViewer(input: {
   staffId?: string | null;
 }): Promise<DealerMaintenanceViewerNotification[]> {
   const [maintenanceNotifications, assignedProblemNotifications, reportedProblemNotifications] = await Promise.all([
-    input.staffId ? Promise.resolve([]) : listDealerMaintenanceNotifications(input.dealerUserId),
+    listDealerMaintenanceNotifications(input.dealerUserId,input.staffId),
     listAssignedProblemNotifications({
       dealerUserId: input.dealerUserId,
       staffId: input.staffId,
@@ -141,10 +141,12 @@ export async function listDealerMaintenanceNotificationsForViewer(input: {
   const notifications: DealerMaintenanceViewerNotification[] = [
     ...assignedProblemNotifications,
     ...reportedProblemNotifications,
-    ...maintenanceNotifications.map((notification) => ({
-      ...notification,
-      assignedToViewer: false,
-    })),
+    ...maintenanceNotifications
+      .filter(item => (item.assignedStaffId || null) === (input.staffId || null))
+      .map(({assignedStaffId, ...notification}) => ({
+        ...notification,
+        assignedToViewer: Boolean(assignedStaffId),
+      })),
   ].sort((left, right) => {
     if (left.assignedToViewer !== right.assignedToViewer) return left.assignedToViewer ? -1 : 1;
     return Date.parse(right.createdAtIso) - Date.parse(left.createdAtIso);

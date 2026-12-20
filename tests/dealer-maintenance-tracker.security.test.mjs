@@ -119,7 +119,7 @@ test('lead and maintenance manage modals share the schedule icon and preserve co
   assert.ok(maintenanceManage.indexOf('WhatsApp owner') < maintenanceManage.indexOf('Call owner'));
   assert.ok(maintenanceManage.indexOf('Call owner') < maintenanceManage.indexOf('Email owner'));
   assert.ok(maintenanceManage.indexOf('Email owner') < maintenanceManage.indexOf('Maintenance reports'));
-  assert.match(maintenanceManage, /<AppMaintenanceActions ownerManage[^\n]+managedAsset\.nextMaintenance \? 'Edit schedule' : 'Schedule maintenance'/);
+  assert.match(maintenanceManage, /<AppMaintenanceActions ownerManage[^\n]+managedAsset\.nextMaintenance\?\.status === 'upcoming' \? 'Edit schedule' : 'Schedule maintenance'/);
   assert.match(read('components/AppMaintenanceActions.tsx'), /schedule && <button[^>]+data-manage-action="maintenanceSchedules"/);
 });
 
@@ -127,8 +127,8 @@ test('dealer card actions and maintenance quick-view sections keep comfortable s
   const trackerStyles = read('components/DealerMaintenanceTrackerClient.module.css');
   const leadStyles = read('app/leads/page.module.css');
 
-  assert.match(tracker, /styles\.trackerOpenButton/);
-  assert.match(trackerStyles, /\.trackerPage \.trackerOpenButton\.trackerOpenButton \{[\s\S]*?width: 12\.5rem;/);
+  assert.match(tracker, /owner\.rowActions.*styles\.ownerActions/);
+  assert.match(trackerStyles, /\.trackerPage \.ownerActions\.ownerActions \{[\s\S]*?gap: \.55rem;/);
   assert.match(trackerStyles, /\.section > summary \{[\s\S]*?min-height: 5\.2rem;/);
   assert.match(trackerStyles, /\.section \.recordGrid > div:last-child:nth-child\(odd\)/);
   assert.match(leadStyles, /\.leadsPage \.clientActionRow > button \{[\s\S]*?width: 10\.75rem;/);

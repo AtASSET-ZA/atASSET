@@ -135,6 +135,7 @@ export type AssetMaintenanceListResult = {
 };
 
 export type AssetMaintenanceDraftInput = {
+  dealerRecipient?: unknown;
   routing?: unknown;
   assetId?: unknown;
   maintenanceType?: unknown;
@@ -1049,7 +1050,7 @@ function buildMaintenanceFilterClause(filters: AssetMaintenanceListFilters, valu
     values.push(filters.reminderViewer);
     clauses.push(`EXISTS(SELECT 1 FROM maintenance_schedule_routes sr WHERE sr.record_id=m.id AND (
       (sr.routing->>'manager'='team' AND sr.member_id IS NULL AND sr.owner_id=$${values.length})
-      OR (sr.routing->>'manager'='dealer' AND sr.routing->>'dealerId'=$${values.length})))`);
+      OR (sr.routing->>'manager'='dealer' AND coalesce(sr.routing->>'dealerStaffId','')='' AND sr.routing->>'dealerId'=$${values.length})))`);
   }
   if (filters.assignedTo) {
     if (filters.assignedTo === 'unassigned') {
@@ -1407,6 +1408,11 @@ export async function listAssetMaintenanceData(
       const row=routes.get(record.id);
       if (!row) continue;
       const routing=row.schedule_routing as ScheduleRouting;
+      if(row.schedule_routing.dealerManaged){
+        // Only the scheduling business can see its internal reminder address.
+        Object.assign(record,{routing:{manager:'dealer',dealerId:routing.dealerId,email:'off',address:''}});
+        continue;
+      }
       Object.assign(record,{routing:routing.email==='owner' && (row.member_id || routing.manager!=='team')
         ? {...routing,email:'off'} : routing});
       if (row.member_id && !record.assignedFieldManagerId) record.assignedFieldManagerId='team:'+row.member_id;
@@ -1774,7 +1780,7 @@ function normalizeDraftForSave(userId: string, input: AssetMaintenanceDraftInput
   };
 }
 
-async function saveScheduleRouting(db: import('pg').PoolClient, record: AssetMaintenanceRecord, routing: ScheduleRouting, memberId: string|null, created=false) {
+export async function saveScheduleRouting(db: import('pg').PoolClient, record: Pick<AssetMaintenanceRecord,"id"|"assetId"|"userId">, routing: ScheduleRouting, memberId: string|null, created=false) {
   if (!created) await db.query(`DELETE FROM maintenance_assignment_emails e USING maintenance_schedule_routes s
     WHERE e.record_id=$1 AND s.record_id=e.record_id AND (s.routing<>$2::jsonb OR s.asset_id<>$3 OR s.member_id IS DISTINCT FROM $4)`,
     [record.id,routing,record.assetId,memberId]);
@@ -1782,6 +1788,7 @@ async function saveScheduleRouting(db: import('pg').PoolClient, record: AssetMai
     VALUES ($1,$2,$3,$4,$5)
     ON CONFLICT(record_id) DO UPDATE SET routing=excluded.routing, asset_id=excluded.asset_id,
     member_id=excluded.member_id, assigned_at=CASE WHEN previous.member_id IS DISTINCT FROM excluded.member_id
+      OR previous.routing->>'dealerStaffId' IS DISTINCT FROM excluded.routing->>'dealerStaffId'
       OR previous.routing->>'dealerId' IS DISTINCT FROM excluded.routing->>'dealerId'
     THEN now() ELSE previous.assigned_at END`, [record.id,record.userId,record.assetId,routing,memberId]);
   if (created && (routing.email==='custom'||routing.email==='dealer')) {
@@ -1916,7 +1923,14 @@ export async function updateAssetMaintenanceRecord(userId: string, maintenanceId
 
   const assetId = asText(input.assetId) || existing.assetId;
   const asset = await verifyAssetBelongsToUser(userId, assetId);
-  const routing = guard.ownerRouting && input.routing !== undefined ? parseScheduleRouting(input.routing) : null;
+  let routing = guard.ownerRouting && input.routing !== undefined ? parseScheduleRouting(input.routing) : null;
+  // Editing a date on the owner's side must not reset the dealer's staff assignment.
+  if (routing?.manager==='dealer' && routing.email==='off' && assetId===existing.assetId) {
+    const retained=await db.query(`SELECT record_id FROM maintenance_schedule_routes
+      WHERE record_id=$1 AND routing->>'dealerManaged'='true' AND routing->>'dealerId'=$2 FOR UPDATE`,
+      [existing.id,routing.dealerId]);
+    if(retained.rowCount) routing=null;
+  }
   const assigned = routing ? await scheduleAssignment(db, userId, assetId, input, routing)
     : await resolveAssignedManager(userId, input.assignedFieldManagerId ?? existing.assignedFieldManagerId, input.assignedName ?? existing.assignedName);
   const draft = normalizeDraftForSave(userId, { ...input, assetId }, asset, existing);

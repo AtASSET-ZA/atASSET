@@ -9,19 +9,7 @@ import workspaceStyles from './WorkspacePrimitives.module.css';
 
 const DEFAULT_PAGE_SIZE = 10;
 function maintenanceCards(root: HTMLElement): HTMLElement[] {
-  const cards = new Set<HTMLElement>();
-
-  root.querySelectorAll<HTMLButtonElement>('button').forEach((button) => {
-    const label = button.textContent?.replace(/\s+/g, ' ').trim();
-    if (label !== 'View maintenance' && label !== 'Close') return;
-    const card = button.closest<HTMLElement>('article');
-    if (card) cards.add(card);
-  });
-
-  return Array.from(cards).sort((left, right) => {
-    const position = left.compareDocumentPosition(right);
-    return position & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1;
-  });
+  return Array.from(root.querySelectorAll<HTMLElement>('article[data-tracker-card]'));
 }
 
 function showPage(cards: HTMLElement[], page: number, pageSize: number) {
@@ -68,7 +56,7 @@ export default function DealerMaintenancePagination({
       let nextPage = Math.min(Math.max(currentPageRef.current, 1), nextTotalPages);
 
       if (initialOpenAccessId && !initialOpenResolvedRef.current) {
-        const openIndex = cards.findIndex((card) => Array.from(card.querySelectorAll('button')).some((button) => button.textContent?.replace(/\s+/g, ' ').trim() === 'Close'));
+        const openIndex = cards.findIndex(card => card.dataset.trackerCard === 'open');
         if (openIndex >= 0) nextPage = Math.floor(openIndex / safePageSize) + 1;
         initialOpenResolvedRef.current = true;
       }

@@ -17,7 +17,9 @@ async function setup(){
  const sharedScope={token:'a'.repeat(43),assetId:A,user:{id:'free-recipient',email:'free@example.test'},lead:{ownerId:'owner',share:{senderName:'Owner'},details:{permissions:{maintenanceSchedules:true}}}};
  const query=(sql,params)=>/create extension/i.test(sql)?Promise.resolve({rows:[]}):params?pg.query(sql,params):pg.exec(sql).then(r=>r.at(-1));
  const db={query,connect:async()=>{if(beforeWrite){const fn=beforeWrite;beforeWrite=null;await fn();}return {query,release(){}};}};
+ const load=require('./helpers/load-ts.cjs');
  const mocks={
+  './dealer-schedule-recipients':load('lib/dealer-schedule-recipients.ts',{'./db':{getDb:()=>db}}),
   './asset-display-details':require('./helpers/load-ts.cjs')('lib/asset-display-details.ts'),
   './business-credits':{spendBusinessCredit:async()=>{}},
  // These tests create schedules; history attribution belongs to completion.
@@ -30,6 +32,10 @@ async function setup(){
  './asset-register-db':{getAssetRegisterItemById:async(user,id)=>(await pg.query('SELECT id,title FROM asset_register_items WHERE id=$1 AND user_id=$2',[id,user])).rows[0]},
  './asset-maintenance':{ensureAssetMaintenanceTables:async()=>{},listAssetMaintenanceRecords:async()=>[]},
  };
+ mocks['./asset-maintenance'].saveScheduleRouting=load('lib/asset-maintenance.ts',{
+   ...mocks,'./asset-registers':{},'./asset-usage':{},'./owner-app':{},'./scan-assets':{},
+   './maintenance-asset-lifecycle':{},'./average-usage-math':{}
+ }).saveScheduleRouting;
  const exports={};new Function('require','exports',ts.transpileModule(fs.readFileSync('lib/dealer-maintenance-tracker.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(n=>{if(!(n in mocks))throw Error(n);return mocks[n]},exports);
  await exports.ensureDealerMaintenanceTrackerTables();
  await pg.query(`INSERT INTO dealer_maintenance_access(id,owner_user_id,dealer_user_id,asset_register_item_id,can_create_maintenance_schedules) VALUES($1,'owner','dealer',$2,true)`,[S,A]);
@@ -92,5 +98,30 @@ test('shared scheduling checks revocation again while saving and rejects a forge
   await assert.rejects(x.create({...input,dealerUserId:'forged'}),/TRACKING_ACCESS_NOT_FOUND/);
   x.beforeWrite(async()=>x.revoke());await assert.rejects(x.create(input),/LINK_REVOKED/);
   assert.equal((await x.pg.query('SELECT * FROM asset_maintenance_records')).rows.length,0);assert.equal(x.usage.length,0);
+ }finally{await x.pg.close();}
+});
+
+test('only an active technician in this business can receive the schedule and its explicit email',async()=>{
+ const x=await setup();
+ try{
+   await x.pg.exec(`
+     ALTER TABLE "user" ADD COLUMN name text;
+     INSERT INTO "user" VALUES('dealer','shop@example.test','Workshop');
+     CREATE TABLE dealer_app_staff(id text,dealer_user_id text,is_active boolean,staff_role text,display_name text);
+     INSERT INTO dealer_app_staff VALUES('tech','dealer',true,'technician','Peter'),('other','foreign',true,'technician','Other'),('old','dealer',false,'technician','Old');
+     CREATE TABLE maintenance_schedule_routes(record_id uuid PRIMARY KEY,owner_id text,asset_id uuid,routing jsonb,member_id uuid,assigned_at timestamptz DEFAULT now());
+     CREATE TABLE maintenance_assignment_emails(record_id uuid PRIMARY KEY);
+   `);
+   const schedule=(staffId,address)=>x.create({draft:{accessId:S,maintenanceType:'service',triggerType:'date',dueDate:'2027-12-01',
+     dealerRecipient:{staffId,email:'custom',address}}});
+   for(const invalid of ['old','other'])await assert.rejects(schedule(invalid,'tech@example.test'),/INVALID_DEALER_RECIPIENT/);
+   await assert.rejects(schedule('tech','bad address'),/INVALID_DEALER_RECIPIENT/);
+   assert.equal((await x.pg.query('SELECT * FROM asset_maintenance_records')).rows.length,0);
+   await schedule('tech','Tech@example.test');
+   const saved=(await x.pg.query('SELECT routing,assigned_name FROM maintenance_schedule_routes s JOIN asset_maintenance_records r ON r.id=s.record_id JOIN maintenance_assignment_emails e ON e.record_id=r.id')).rows[0];
+   assert.equal(saved.assigned_name,'Peter');
+   assert.equal(saved.routing.dealerId,'dealer');
+   assert.equal(saved.routing.dealerStaffId,'tech');
+   assert.equal(saved.routing.address,'tech@example.test');
  }finally{await x.pg.close();}
 });

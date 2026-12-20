@@ -22,10 +22,11 @@ test('maintenance tracker cards use explicit status colours in desktop and Deale
 
 test('due maintenance stays in attention and saved completions move assets to Done', () => {
   assert.match(tracker, /\['overdue', 'due', 'due_soon', 'usage_needed'\]/);
-  assert.match(tracker, /type TrackerStatusFilter = 'all' \| 'attention' \| 'upcoming' \| 'done'/);
+  assert.match(tracker, /type TrackerStatusFilter = 'all' \| 'attention' \| 'upcoming' \| 'done' \| 'recurring'/);
   assert.match(tracker, /statusFilter === 'done' && asset\.status !== 'done'/);
   assert.match(tracker, /const doneCount = maintenanceCards\.filter\(\(asset\) => asset\.status === 'done'\)\.length/);
-  assert.match(tracker, />Done<\/span>/);
+  assert.match(tracker, /value: 'done', label: 'Done'/);
+  assert.match(tracker, /statusFilter === 'recurring'.*recurringEnabled/);
   assert.doesNotMatch(tracker, /dealerAppMode \? 'Due' : 'Nothing due'/);
   assert.match(trackerData, /\| 'done'/);
   assert.match(trackerData, /const status: DealerMaintenanceTrackerStatus = next[\s\S]*?\? nextStatus[\s\S]*?completedRecords\.length[\s\S]*?\? 'done'/);

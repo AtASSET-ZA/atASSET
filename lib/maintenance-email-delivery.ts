@@ -156,7 +156,7 @@ async function sendEvent(e:Event,test:boolean,since:string,confirmation=false){
    const scheduler=(await getDb().query('SELECT name,email FROM "user" WHERE id=$1',[source?.scheduler_id||e.owner_id])).rows[0];
    if(confirmation){
      const work=r.maintenanceType==='checkup'?'check-up':'service';
-     const by=String(accounts.find(a=>a.id===e.owner_id)?.name||'The asset owner').replace(/[\r\n]/g,' ');
+     const by=String(scheduler?.name||accounts.find(a=>a.id===e.owner_id)?.name||'The asset owner').replace(/[\r\n]/g,' ');
      const subject='Maintenance scheduled for you';
      const lines=[by+' scheduled a '+work+' for you.',r.assetTitle,maintenanceDueLabel(r)];
      message={subject,text:[...lines,'Stop reminders: '+preferences.account].join('\n'),

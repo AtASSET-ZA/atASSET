@@ -92,6 +92,12 @@ test('dealer maintenance keeps only the current urgency active and preserves eac
     './app-notification-read-state':{listReadNotificationEventKeys:async key=>key==='staff-a'?new Set(['dealer-notification:overdue']):new Set()},
   });
   assert.deepEqual(await inbox.listDealerMaintenanceNotificationsForViewer({dealerUserId:'dealer',viewerKey:'staff',staffId:'another-staff-member'}),[]);
+  notices[2].assignedStaffId='tech';
+  const tech=await inbox.listDealerMaintenanceNotificationsForViewer({dealerUserId:'dealer',viewerKey:'tech',staffId:'tech'});
+  assert.deepEqual(tech.map(n=>[n.id,n.assignedToViewer]),[['overdue',true]]);
+  assert.deepEqual(await inbox.listDealerMaintenanceNotificationsForViewer({dealerUserId:'dealer',viewerKey:'other',staffId:'other'}),[]);
+  assert.equal((await inbox.listDealerMaintenanceNotificationsForViewer({dealerUserId:'dealer',viewerKey:'account'})).length,2);
+  delete notices[2].assignedStaffId;
   const a=await inbox.listDealerMaintenanceNotificationsForViewer({dealerUserId:'dealer',viewerKey:'staff-a'});
   const b=await inbox.listDealerMaintenanceNotificationsForViewer({dealerUserId:'dealer',viewerKey:'staff-b'});
   assert.ok(a.every(n=>n.isRead));assert.deepEqual(b.map(n=>n.isRead),[true,true,false]);

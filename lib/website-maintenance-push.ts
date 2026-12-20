@@ -23,7 +23,7 @@ export async function websiteMaintenanceEvents(who:PushIdentity):Promise<PushEve
         (s.member_id IS NULL AND s.owner_id=$1 AND NOT $2)
         OR (g.status='active' AND ((g.managed_login AND $2 AND g.id::text=$3)
           OR (NOT g.managed_login AND NOT $2 AND g.member_user_id=$1)))))
-      OR (NOT $2 AND s.routing->>'manager'='dealer' AND s.routing->>'dealerId'=$1))`,
+      OR (NOT $2 AND coalesce(s.routing->>'dealerStaffId','')='' AND s.routing->>'manager'='dealer' AND s.routing->>'dealerId'=$1))`,
     [who.accountId,managed,managedId]);
   const events:PushEvent[]=[];
   const records=new Map<string,Awaited<ReturnType<typeof listAssetMaintenanceRecords>>>();
@@ -44,7 +44,7 @@ export async function websiteMaintenanceEvents(who:PushIdentity):Promise<PushEve
     if(!r||r.alertNotedAtIso||r.status!=='upcoming')continue;
     const assignment=r.computedStatus==='upcoming';
     // Self-scheduling and automatically generated repeats only get due reminders.
-    if(assignment && (r.generatedFromMaintenanceId || (!row.member_id&&!dealer) || row.owner_id===who.accountId))continue;
+    if(assignment && (row.routing.dealerManaged || r.generatedFromMaintenanceId || (!row.member_id&&!dealer) || row.owner_id===who.accountId))continue;
     const when=new Date(row.assigned_at).toISOString();
     const title=assignment?'Maintenance assigned to you':r.computedStatus==='due_soon'?'Maintenance due soon':r.computedStatus==='due'?'Maintenance due now':'Maintenance overdue';
     const params=new URLSearchParams({assetId:r.assetId});

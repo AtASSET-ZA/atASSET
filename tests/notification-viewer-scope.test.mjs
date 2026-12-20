@@ -19,7 +19,7 @@ test('Owner notifications stay account-wide but read state follows the active ap
   assert.match(inbox, /const stateKey = inboxStateKey\(input\)/);
 });
 
-test('Dealer notifications are dealership-wide with per-staff clearing and assigned problem confirmation', async () => {
+test('Dealer maintenance notifications are recipient-specific with per-staff clearing and assigned problem confirmation', async () => {
   const [route, page, home, inbox, client, readState] = await Promise.all([
     read('app/api/dealer/maintenance/notifications/route.ts'),
     read('app/dealer/notifications/page.tsx'),
@@ -38,7 +38,7 @@ test('Dealer notifications are dealership-wide with per-staff clearing and assig
   assert.match(page, /AppNotificationsClient app="dealer"/);
   assert.match(home, /const activeStaffId = isDealerAppSession\(session\) \? session\.dealerApp\.staffId : null/);
   assert.match(home, /listDealerMaintenanceNotificationsForViewer/);
-  assert.match(inbox, /listDealerMaintenanceNotifications\(input\.dealerUserId\)/);
+  assert.match(inbox, /listDealerMaintenanceNotifications\(input\.dealerUserId,\s*input\.staffId\)/);
   assert.match(inbox, /public\.dealer_problem_assignments/);
   assert.match(inbox, /assignment\.assigned_staff_id = \$2::uuid/);
   assert.match(inbox, /assignedToViewer: true/);

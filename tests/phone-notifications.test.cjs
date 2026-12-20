@@ -303,6 +303,13 @@ test('installed web app limits assignments, due reminders and shared phones to t
    assert.deepEqual(await alerts('shop'),[]);
    permitted=true;
    assert.equal((await alerts('shop')).length,1);
+   await pg.exec(`UPDATE maintenance_schedule_routes SET routing='{"manager":"dealer","dealerId":"shop","dealerStaffId":"tech"}'`);
+   assert.deepEqual(await alerts('shop'),[]);
+   await pg.exec(`UPDATE maintenance_schedule_routes SET routing='{"manager":"dealer","dealerId":"shop","dealerManaged":true}'`);
+   r.computedStatus='upcoming';
+   assert.deepEqual(await alerts('shop'),[]);
+   r.computedStatus='due';
+   assert.equal((await alerts('shop')).length,1);
    assert.deepEqual(await alerts('o'),[]);
  }finally{await pg.close();}
 });

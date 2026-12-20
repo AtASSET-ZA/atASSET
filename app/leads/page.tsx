@@ -1,6 +1,7 @@
 import AppHeader from '../../components/AppHeader';
 import AssetShareView from '../asset-share/[token]/AssetShareView';
-import {receivedGrants} from '../../lib/received-grants';
+import {getDealerTrackedAsset} from '../../lib/dealer-maintenance-tracker';
+import {latestGrants,receivedGrants} from '../../lib/received-grants';
 import {registerInbox} from '../../lib/received-register';
 import ReceivedRegisterView from './ReceivedRegisterView';
 import BusinessSharedAssets from '../business/BusinessSharedAssets';
@@ -13,7 +14,7 @@ export const runtime = "nodejs";
 
 const PARTNER_ACCOUNT_TYPES = new Set(["dealer", "business"]);
 
-export default async function LeadsPage({ searchParams }: { searchParams?: { sender?:string; asset?: string; group?: string; share?: string; welcome?: string } }) {
+export default async function LeadsPage({ searchParams }: { searchParams?: { tracked?:string; sender?:string; asset?: string; group?: string; share?: string; welcome?: string } }) {
   const { session } = await requireActivePageAccess({ allowBusiness: true });
 
   const profile = await getAccountProfile({
@@ -28,8 +29,22 @@ export default async function LeadsPage({ searchParams }: { searchParams?: { sen
     redirect("/account");
   }
 
-  const {asset,group,share,sender}=searchParams ?? {};
-  if([asset,group,share,sender].filter(Boolean).length>1)notFound();
+  const {asset,group,share,sender,tracked}=searchParams ?? {};
+  if([asset,group,share,sender,tracked].filter(Boolean).length>1)notFound();
+  if(tracked){
+    const item=await getDealerTrackedAsset(session.user.id,tracked);
+    if(!item)notFound();
+    const ids=[item.assetId];
+    const grant=latestGrants(await receivedGrants(session.user,item.ownerUserId,undefined,ids)).get(item.assetId);
+    if(grant?.enabled) return <><AppHeader active="leads"/><ReceivedRegisterView viewer={session.user} owner={item.ownerUserId} ids={ids}/></>;
+    // A tracking grant alone does not give access to the customer's register.
+    return <><AppHeader active="leads"/><main style={{maxWidth:960,margin:'2rem auto',padding:'1.5rem'}}>
+      <a href={'/tracking?open='+encodeURIComponent(item.accessId)}>Back to maintenance</a>
+      <h1>{item.assetTitle}</h1><p>{item.ownerName} · Maintenance access only</p>
+      <p>{[item.registrationNumber,item.serialNumber].filter(Boolean).join(' · ')}</p>
+      {item.photoUrls.map((url,i)=><img key={url} src={url} alt={item.assetTitle+' photo '+(i+1)} style={{maxWidth:'100%',borderRadius:16}}/>)}
+    </main></>;
+  }
   if(sender)return <><AppHeader active="leads"/><ReceivedRegisterView viewer={session.user} owner={sender}/></>;
   if(share){
     if(!/^[A-Za-z0-9_-]{43}$/.test(share))notFound();

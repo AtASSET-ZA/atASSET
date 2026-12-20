@@ -1,4 +1,5 @@
 'use client';
+import type {DealerRecipient} from '../lib/dealer-schedule-recipients';
 import { maintenanceUnit } from '../lib/maintenance-units';
 import { assetDetailLine } from '../lib/asset-display-details';
 import MaintenanceTriggerChoices from './MaintenanceTriggerChoices';
@@ -49,6 +50,8 @@ type Draft = {
 };
 
 type AssetResponse = {
+  staff?: DropdownOption[];
+  recipients?: Record<string,DealerRecipient>;
   ok?: boolean;
   asset?: DealerMaintenanceTrackedAsset;
   error?: string;
@@ -270,6 +273,9 @@ export default function DealerMaintenanceScheduleModal({
   const [asset, setAsset] = useState<DealerMaintenanceTrackedAsset | null>(null);
   const [draft, setDraft] = useState<Draft>(() => emptyDraft());
   const [step, setStep] = useState<ScheduleStep>('maintenance-type');
+  const [staff,setStaff] = useState<DropdownOption[]>([]);
+  const [recipient,setRecipient] = useState<DealerRecipient|null>(null);
+  const lastStep = recipient ? 4 : 3;
   const [scheduleStep, setScheduleStep] = useState(0);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -308,7 +314,7 @@ export default function DealerMaintenanceScheduleModal({
       setLoading(true);
       setError('');
       try {
-        const response = await fetch(externalShare ? `/api/asset-share-links/${externalShare.token}/assets/${externalShare.assetId}` : `/api/dealer/maintenance/${encodeURIComponent(accessId)}`, {
+        const response = await fetch(externalShare ? `/api/asset-share-links/${externalShare.token}/assets/${externalShare.assetId}` : `/api/dealer/maintenance/${encodeURIComponent(accessId)}?recipients=1`, {
           credentials: 'include',
           cache: 'no-store',
           signal: controller.signal,
@@ -321,6 +327,9 @@ export default function DealerMaintenanceScheduleModal({
           throw new Error('The asset owner has not enabled scheduling by a dealer or supplier.');
         }
         setAsset(payload.asset);
+        setStaff(payload.staff || []);
+        setRecipient(externalShare ? null : initialRecord ? payload.recipients?.[initialRecord.id] ?? null
+          : {staffId:'',email:'dealer',address:''});
         setScheduleStep(0);
         if (initialProposal) {
           setDraft(draftFromProposal(initialProposal, payload.asset));
@@ -395,6 +404,7 @@ export default function DealerMaintenanceScheduleModal({
     setError('');
     try {
       const schedulePayload = {
+        ...(recipient ? {dealerRecipient:recipient} : {}),
         accessId,
         leadId: leadId || null,
         maintenanceType: draft.maintenanceType,
@@ -526,8 +536,8 @@ export default function DealerMaintenanceScheduleModal({
         </header>
             <div key={scheduleStep} className={`${styles.formModalScrollBody} ${dialogStyles.body}`}>
               <div className={styles.scheduleSectionHeading}>
-                <CostDetailIcon kind={scheduleStep === 0 && draft.triggerType === 'usage' ? 'usage' : (['calendar', 'clock', 'calendar', 'document'] as const)[scheduleStep]} />
-                <h3 tabIndex={-1} aria-live="polite">{['When is it due?', 'When should we remind you?', 'Should this repeat?', 'Any notes?'][scheduleStep]}</h3>
+                <CostDetailIcon kind={scheduleStep === 0 && draft.triggerType === 'usage' ? 'usage' : scheduleStep === lastStep ? 'document' : (['calendar', 'clock', 'calendar', 'person'] as const)[scheduleStep]} />
+                <h3 tabIndex={-1} aria-live="polite">{scheduleStep === lastStep ? 'Any notes?' : ['When is it due?', 'When should we remind you?', 'Should this repeat?', 'Who should receive reminders?'][scheduleStep]}</h3>
               </div>
               <div className={styles.scheduleQuestion}>
                 {scheduleStep === 0 ? (
@@ -576,7 +586,21 @@ export default function DealerMaintenanceScheduleModal({
                     ) : null}
                   </>
                 ) : null}
-                {scheduleStep === 3 ? (
+                {scheduleStep === 3 && recipient && <>
+                  <ProposalDropdown label="Assign to" value={recipient.staffId}
+                    options={[{value:'',label:'My business account'},...staff]}
+                    onChange={staffId=>setRecipient({staffId,email:staffId ? 'off':'dealer',address:''})}/>
+                  <ProposalDropdown label="Email reminders" value={recipient.email}
+                    options={[...(!recipient.staffId ? [{value:'dealer',label:'My business email'}] : []),
+                      {value:'custom',label:'Enter email address'},{value:'off',label:'Off'}]}
+                    onChange={email=>setRecipient({...recipient,email:email as DealerRecipient['email'],address:''})}/>
+                  {recipient.email === 'custom' && <label className={styles.filterField}>
+                    <span>Send assignment and reminders to</span>
+                    <input type="email" maxLength={254} value={recipient.address} placeholder="name@example.com"
+                      onChange={e=>setRecipient({...recipient,address:e.target.value})}/>
+                  </label>}
+                </>}
+                {scheduleStep === lastStep ? (
                   <label className={styles.filterField}>
                     <span>Notes (optional)</span>
                     <textarea maxLength={4000} aria-label="Notes" value={draft.notes} onChange={(event) => updateDraft({ notes: event.target.value })} placeholder="Anything the team should know?" />
@@ -593,9 +617,12 @@ export default function DealerMaintenanceScheduleModal({
             const fields = event.currentTarget.closest('section')?.querySelectorAll<HTMLInputElement>('input');
             if (fields && Array.from(fields).some((field) => !field.reportValidity())) return;
             setError('');
-            if (scheduleStep < 3) setScheduleStep((current) => current + 1);
+            if(scheduleStep===3 && recipient?.email==='custom' && !/^[a-z0-9._%+'-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(recipient.address.trim())){
+              setError('Enter one valid reminder email address.');return;
+            }
+            if (scheduleStep < lastStep) setScheduleStep((current) => current + 1);
             else void submit();
-          }}>{saving ? 'Saving…' : scheduleStep < 3 ? 'Next' : initialRecord || initialProposal ? 'Save changes' : 'Create schedule'}</button>
+          }}>{saving ? 'Saving…' : scheduleStep < lastStep ? 'Next' : initialRecord || initialProposal ? 'Save changes' : 'Create schedule'}</button>
         </footer>
       </section>
     </div>

@@ -3,4 +3,3 @@
 .row p { margin:.35rem 0 0; font-weight:600 }
 .actions { display:flex; flex-wrap:wrap; flex:1 1 16rem; justify-content:flex-end; gap:.6rem }
 .actions button { flex:1 1 8rem; max-width:12rem; min-height:3rem }
-@media(max-width:600px){.actions button {max-width:none}}

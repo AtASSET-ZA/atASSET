@@ -1,12 +1,43 @@
 'use client';
 
-import {useEffect, useState, type ReactNode} from 'react';
+import {useEffect, useRef, useState, type ReactNode} from 'react';
 import PartsBusinessPicker, {type PartsBusiness} from '../../components/PartsBusinessPicker';
 import type {ScheduleRouting} from '../../lib/schedule-routing';
 import type {DealerMaintenanceAccessSummary} from '../../lib/dealer-maintenance-tracker';
+import {MaintenanceDropdown} from './ScheduleFields';
 import styles from './ScheduleManager.module.css';
 
+type ManagerSlide = 'Manager' | 'Assign to' | 'Contact method' | 'Dealer' | 'Email reminder';
+export function scheduleSlides(workspace:boolean, routing?:ScheduleRouting) {
+  const assignment: (ManagerSlide | 'Assignment')[] = [];
+  if (workspace) {
+    assignment.push('Assignment');
+  } else {
+    assignment.push('Manager');
+    if (!routing || routing.manager==='team') assignment.push('Assign to');
+    else {
+      assignment.push('Contact method');
+      if (routing.manager==='dealer') assignment.push('Dealer');
+    }
+    assignment.push('Email reminder');
+  }
+  return ['Due','Reminder','Repeat',...assignment,'Notes'] as const;
+}
+
+function Icon({kind}:{kind:'team'|'dealer'|'email'|'bell'}) {
+  const paths={
+    team:'M15 21v-2a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v2 M12.5 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M16 4a4 4 0 0 1 0 7 M17 14q5 1 5 7',
+    dealer:'M4 11v10h16V11 M2 8l2-5h16l2 5a2.5 3 0 0 1-5 0 2.5 3 0 0 1-5 0 2.5 3 0 0 1-5 0 2.5 3 0 0 1-5 0 M7 8l1-5m4 5V3m5 5-1-5 M9 21v-6h6v6',
+    email:'M2 5h20v14H2z M2 6l10 7 10-7',
+    bell:'M5 10a7 7 0 0 1 14 0q0 6 2 8H3q2-2 2-8 M10 21h4'
+  };
+  return <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={paths[kind]}/></svg>;
+}
+
 type Props = {
+  slide:ManagerSlide;
+  onBack:()=>void;
+  onConnected:()=>void;
   onPending:(pending:boolean)=>void;
   assetId:string;
   title:string;
@@ -37,11 +68,14 @@ async function directory(_:unknown, query='') {
   }))};
 }
 
-export default function ScheduleManager({onPending,assetId,title,routing,assignedToMember,assignedName,update,children}:Props) {
-  const [picker,setPicker]=useState(false);
+export default function ScheduleManager({slide,onBack,onConnected,onPending,assetId,title,routing,assignedToMember,assignedName,update,children}:Props) {
+  const [picker,setPicker]=useState(slide==='Dealer' && !routing?.dealerId);
   const [candidate,setCandidate]=useState<PartsBusiness|null>(null);
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
+  // Leaving this slide must not let a late directory response advance a new draft.
+  const pending = useRef<AbortController|null>(null);
+  useEffect(()=>()=>pending.current?.abort(),[]);
   useEffect(()=>{
     onPending(Boolean(candidate) || busy);
     return ()=>onPending(false);
@@ -58,10 +92,13 @@ export default function ScheduleManager({onPending,assetId,title,routing,assigne
 
   async function connect(partner:PartsBusiness, consent=false) {
     if(!partner.userId || busy)return;
+    const controller=new AbortController();
+    pending.current=controller;
+    const {signal}=controller;
     setBusy(true);
     setError('');
     try {
-      const {trackingAccess}:{trackingAccess:DealerMaintenanceAccessSummary[]}=await request('/api/dealer-maintenance-access?assetId='+encodeURIComponent(assetId));
+      const {trackingAccess}:{trackingAccess:DealerMaintenanceAccessSummary[]}=await request('/api/dealer-maintenance-access?assetId='+encodeURIComponent(assetId),{signal});
       const active=trackingAccess.find(item=>item.dealerUserId===partner.userId);
       if(!active?.permissions.canViewMaintenanceReports && !active?.permissions.canCreateMaintenanceSchedules) {
         if(!consent) return;
@@ -70,7 +107,7 @@ export default function ScheduleManager({onPending,assetId,title,routing,assigne
           canCreateMaintenanceSchedules:false,canUpdateSerial:false,canUpdateReplacementPrice:false
         };
         const result=await request(active?'/api/dealer-maintenance-access':'/api/asset-leads',{
-          method:active?'PATCH':'POST',headers:{'Content-Type':'application/json'},
+          signal,method:active?'PATCH':'POST',headers:{'Content-Type':'application/json'},
           body:JSON.stringify(active?{assetId,accessId:active.id,permissions}:{
             assetId,partnerUserId:partner.userId,leadType:'replacement_quote',
             ownerMessage:'Please help manage scheduled maintenance for this asset.',
@@ -80,27 +117,46 @@ export default function ScheduleManager({onPending,assetId,title,routing,assigne
         });
         if(!result.trackingAccess)throw new Error('Maintenance access could not be confirmed.');
       }
+      if(signal.aborted)return;
       update({assignedName:partner.business_name,assignedFieldManagerId:'unassigned',
         routing:{manager:'dealer',dealerId:partner.userId,email:'dealer',address:''}});
       setCandidate(null);
+      onConnected();
     } catch(e) { setError(e instanceof Error?e.message:'Could not connect this business.'); }
     finally { setBusy(false); }
   }
 
-  return <div className={styles.manager}>
-    <strong>Who will manage this maintenance?</strong>
-    <div className={styles.choices}>
-      <button type="button" disabled={busy} aria-pressed={team} onClick={()=>{if(!team)change('team');}}>Myself or my team</button>
-      <button type="button" disabled={busy} aria-pressed={!team} onClick={()=>{if(team)change('dealer');}}>Dealer or supplier</button>
-    </div>
-    {team ? children : <div className={styles.choices}>
-      <button type="button" disabled={busy} onClick={()=>{setCandidate(null);setError('');setPicker(true);}}>
+  if(slide==='Manager' || slide==='Contact method'){
+    const contact=slide==='Contact method';
+    const options=contact
+      ? [{manager:'dealer',icon:'dealer',label:'Inside atASSET',selected:!workshop},
+         {manager:'workshop',icon:'email',label:'Email only',selected:workshop}] as const
+      : [{manager:'team',icon:'team',label:'Myself or my team',selected:team},
+         {manager:'dealer',icon:'dealer',label:'Dealer or supplier',selected:!team}] as const;
+    return <div className={styles.manager}>
+      <strong>{contact?'How would you like to contact the dealer or supplier?':'Who will manage this maintenance?'}</strong>
+      <div className={styles.choices}>
+        {options.map(option=><button type="button" key={option.label} className={styles.tile}
+          aria-pressed={option.selected} onClick={()=>{if(!option.selected)change(option.manager);}}>
+          <Icon kind={option.icon}/>{option.label}
+        </button>)}
+      </div>
+    </div>;
+  }
+  if(slide==='Assign to')return <div className={styles.manager}>
+    {children}
+    <small className={styles.hint}><Icon kind="bell"/>{assignedToMember
+      ? 'Phone alerts must be enabled on the assigned person’s device.'
+      : 'Enable notifications on your phone to receive alerts.'}</small>
+  </div>;
+
+  if(slide==='Dealer')return <div className={styles.manager}>
+    {!candidate && <><strong>Choose a dealer or supplier</strong>
+      <button type="button" onClick={()=>{setError('');setPicker(true);}}>
         {routing?.dealerId ? assignedName+' · Change' : 'Choose inside atASSET'}
-      </button>
-      <button type="button" disabled={busy} aria-pressed={workshop} onClick={()=>change('workshop')}>Email only</button>
-    </div>}
+      </button></>}
     {picker && <PartsBusinessPicker maintenance name={title} count={1} network="dealer" api={directory}
-      selected={candidate?.userId||''} onSelect={setCandidate} onClose={()=>{setPicker(false);setCandidate(null);}}
+      selected={candidate?.userId||''} onSelect={setCandidate} onClose={()=>{setPicker(false);setCandidate(null);if(!routing?.dealerId)onBack();}}
       onContinue={()=>{setPicker(false);if(candidate)void connect(candidate);}} />}
     {!picker && candidate && <div className={styles.confirm}>
       {busy ? 'Checking maintenance access…' : <>
@@ -112,22 +168,23 @@ export default function ScheduleManager({onPending,assetId,title,routing,assigne
       </>}
     </div>}
     {error && <span role="alert">{error}</span>}
-    {!workshop && <label>Email reminder
-      <select value={routing?.email||'existing'} onChange={e=>update({routing:{
-        manager:routing?.manager||'team',dealerId:routing?.dealerId||'',address:'',email:e.target.value as ScheduleRouting['email']
-      }})}>
-        {!routing && <option value="existing" disabled>No email selected</option>}
-        {!team && <option value="dealer">Dealer or supplier account</option>}
-        {team && !assignedToMember && <option value="owner">My account email</option>}
-        <option value="custom">Enter an email address</option>
-        <option value="off">Off</option>
-      </select>
-    </label>}
-    {routing?.email==='custom' && <label>{workshop?'Workshop email':'Reminder email address'}
+  </div>;
+
+  return <div className={styles.manager}>
+    {!workshop && <MaintenanceDropdown mail label="Email reminder" value={routing?.email ?? 'off'}
+      options={[
+        ...(!team ? [{value:'dealer',label:'Dealer account email'}] :
+          !assignedToMember ? [{value:'owner',label:'My account email'}] : []),
+        {value:'custom',label:'Enter an email address'},{value:'off',label:'Off'}
+      ]}
+      onChange={email=>update({routing:{manager:routing?.manager||'team',dealerId:routing?.dealerId||'',
+        address:'',email:email as ScheduleRouting['email']}})}/>}
+    {routing?.email==='dealer' && <small>Reminders will go to {assignedName || 'the selected dealer or supplier'}.</small>}
+    {routing?.email==='owner' && <small>We’ll send reminders to your account email.</small>}
+    {routing?.email==='custom' && <label>{workshop?'Dealer or supplier email':'Reminder email address'}
       <input type="email" required maxLength={254} autoComplete="off" placeholder="name@example.com"
         value={routing.address} onChange={e=>update({routing:{...routing,address:e.target.value}})} />
       <small>They’ll receive a confirmation and a reminder. Email alone gives no asset access.</small>
     </label>}
-    {team && <small>Phone alerts require notifications to be enabled on the assigned person’s device.</small>}
   </div>;
 }

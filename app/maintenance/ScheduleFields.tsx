@@ -58,6 +58,7 @@ const DATE_UNIT_OPTIONS: DropdownOption[] = [
 
 type MaintenanceDropdownProps = {
   person?: boolean;
+  mail?: boolean;
   label: string;
   value: string;
   options: DropdownOption[];
@@ -72,6 +73,7 @@ type MaintenanceDropdownProps = {
 
 export function MaintenanceDropdown({
   person = false,
+  mail = false,
   label,
   value,
   options,
@@ -144,6 +146,7 @@ export function MaintenanceDropdown({
           aria-label={label}
         >
           {person && <CostDetailIcon kind="person" />}
+          {mail && <svg width="1.2em" height="1.2em" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="m3 6 9 7 9-7"/></svg>}
           <span className={styles.customFilterSelectButtonText}>{selectedOption?.label ?? 'Choose option'}</span>
           <ChevronDownIcon className={styles.customFilterSelectChevron} />
         </button>

@@ -849,6 +849,11 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
     setModalMode('filter');
   }
 
+  function clearDocumentFilters() {
+    setFilter(null);
+    closeModal();
+  }
+
   function applyFilter(documentType: DocumentType | null) {
     setFilter({ assetIds: draft.assetIds, documentType });
     closeModal();
@@ -1766,10 +1771,7 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
 
               {filtering && uploadStep === 'scope' && (
                 <footer className={`${styles.modalFooter} ${wizardStyles.footer}`}>
-                  <button type="button" className={`${styles.cancelButton} ${wizardStyles.secondaryAction}`} onClick={() => {
-                    setFilter(null);
-                    closeModal();
-                  }}>Clear filters</button>
+                  <button type="button" className={`${styles.cancelButton} ${wizardStyles.secondaryAction}`} onClick={clearDocumentFilters}>Clear filters</button>
                 </footer>
               )}
               {filingDocument && <footer className={`${styles.modalFooter} ${wizardStyles.footer}`}>
@@ -1835,14 +1837,14 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
             </WholeRowGrid>
             {!filteredDocumentTypes.length && <p role="status">No matches.</p>}
             <footer data-download-footer="true">
-              <button data-document-back className={styles.typeBack} type="button" onClick={() => {
+              {filtering && <button type="button" className={styles.clearFilters} onClick={clearDocumentFilters}>Clear filters</button>}
+              <button data-document-back className={filtering ? undefined : styles.typeBack} type="button" onClick={() => {
                 if (!typeGroup) return closeDocumentTypePicker();
                 setTypeGroup(null);
                 setDocumentTypeSearch('');
                 documentTypeModalRef.current?.querySelector<HTMLInputElement>('input[type="search"]')?.focus();
               }}>Back</button>
               {filtering && <>
-                <button type="button" onClick={() => { setFilter(null); closeModal(); }}>Clear filters</button>
                 <button type="button" aria-pressed={!draft.documentType} onClick={() => updateDraft('documentType', '')}>All types</button>
                 <button type="button" data-download-primary="true" onClick={() => applyFilter(draft.documentType || null)}>Apply filters</button>
               </>}
@@ -1949,6 +1951,7 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
             </div>
 
             <footer className={styles.assetSelectionFooter} data-asset-choice-footer="true">
+              {filtering && <button type="button" onClick={clearDocumentFilters}>Clear filters</button>}
               <span role="status" aria-live="polite">
                 {choosingClient ? '' : draft.assetIds.length
                   ? `${draft.assetIds.length} ${draft.assetIds.length === 1 ? 'asset selected' : 'assets selected'}`
@@ -1957,7 +1960,6 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
               <button type="button" data-document-back className={styles.cancelButton} disabled={busy} onClick={returnToPreviousUploadStep}>
                 {modalMode === 'upload' && desktop.workspace ? 'Cancel' : <>{showNavigationArrows && <Icon name="chevron-left" />}Back</>}
               </button>
-              {filtering && <button type="button" disabled={!draft.assetIds.length} onClick={() => applyFilter(null)}>Apply filters</button>}
               {!choosingClient && <button type="submit" data-document-next className={styles.uploadButton} data-asset-choice-action="primary" disabled={busy || !draft.assetIds.length}>
                 {documentActionLabel()}
               </button>}

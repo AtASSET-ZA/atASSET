@@ -37,7 +37,7 @@
 .footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.65rem; padding: .9rem 1.75rem 1.15rem; border-top: 1px solid var(--app-line, #dfe7e2); }
 .footer button { min-height: 3rem; min-width: 8.75rem; padding: .75rem 1.05rem; border: 1px solid var(--app-info-line, #d8e1ea); border-radius: 1rem; background: var(--app-info-soft, #f2f5f8); color: var(--app-text, #17362c); font: inherit; font-size: .95rem; font-weight: 750; line-height: 1.35; box-shadow: 0 10px 20px var(--app-shadow-colour, rgba(18,35,39,.045)), inset 0 1px 0 var(--app-shadow-colour, rgba(255,255,255,.98)); cursor: pointer; }
 .footer .clear { margin-right: auto; }
-.footer .apply { background: #17513f; border-color: var(--app-line, #17513f); color: #fff; }
+.footer .primary { background: #17513f; border-color: var(--app-line, #17513f); color: #fff; }
 .dialog button:hover:not(:disabled) { filter: brightness(0.97); }
 .dialog button:focus-visible, .question .selectTrigger:focus-visible, .question input:focus-visible { outline: 3px solid var(--app-accent, #78b99a); outline-offset: 3px; }
 @media (max-width: 600px) {
@@ -45,7 +45,7 @@
   :global(:where(html:not(:has([data-website-canvas])))) .header h2 { font-size: 1.45rem; }
   :global(:where(html:not(:has([data-website-canvas])))) .footer { padding: 1rem; }
   :global(:where(html:not(:has([data-website-canvas])))) .footer button { flex: 1 1 40%; }
-  :global(:where(html:not(:has([data-website-canvas])))) .footer .clear { margin-right: 0; }
+  :global(:where(html:not(:has([data-website-canvas])))) .footer .clear { flex-basis: 100%; }
 }
 
 /* Shared branded menus, including a reserved arrow column for long labels. */
@@ -196,7 +196,6 @@
 .dialog[data-register-filters] .footer label { white-space: nowrap; }
 .dialog[data-register-filters] .footer .selectTrigger { width: 20rem; min-width: 0; min-height: 3rem; }
 .dialog[data-register-filters] .footer .clear {
-  margin-right: 0;
   color: var(--app-text, #17513f);
   border-color: currentColor;
   background: transparent;
@@ -292,8 +291,13 @@
   font: inherit;
 }
 .manualYear input:focus { outline: 2px solid #19865a; }
-.dialog .footer .back { color: var(--app-text, #164537); background: color-mix(in srgb, #34bc84 11%, var(--app-surface, white)); border-color: #97bfaf; }
-.dialog .footer .next { color: var(--app-text, #163d56); background: var(--app-info-soft, #e8f2fd); border-color: #93b8d8; }
+/* The saved-asset picker resets button margins and colours. */
+.dialog[data-asset-choice-modal] .footer[data-asset-choice-footer] button.clear { margin-inline-end: auto !important; }
+.dialog .footer button.back {
+  color: var(--app-text, #163d56);
+  background: var(--app-info-soft, #e8f2fd);
+  border-color: #93b8d8;
+}
 .dialog button:disabled { opacity: .52; cursor: not-allowed; }
 @container (max-width: 43rem) {
   .grid[data-count] { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .55rem; }

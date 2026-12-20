@@ -25,6 +25,7 @@ type Entry = {
     download_reports: boolean | null;
     created_at: string;
     revoked_at: string | null;
+    restore_tracking?: boolean;
     recipient_name: string | null;
     recipient_email: string | null;
     umbrella_name: string | null;
@@ -39,8 +40,8 @@ const actions = {
     },
     restore: {
         title: 'Restore access?', label: 'Restore access', success: 'Access restored.',
-        message: 'Anyone who met the previous access requirements can use this link again.',
-        detail: 'The same permissions and documents will apply. Maintenance tracking must be set up separately.',
+        message: 'Anyone who still meets the access requirements can use this link again.',
+        detail: 'The same permissions and document selections will apply.',
         hint: 'You can revoke access again from Sharing history.',
     },
     remove: {
@@ -235,7 +236,7 @@ export default function ShareHistory({ assetIds, umbrellaId, subject, onBack }: 
      </svg>{accessLabel(row)}</span><span className={styles.status} data-revoked={Boolean(row.revoked_at)}>{row.revoked_at ? 'Access revoked' : 'Active'}</span>
    <div className={styles.actions}>
     {row.revoked_at ? <>
-      <button type="button" disabled={busy} onClick={() => ask('restore', row)}>Undo revoke</button>
+      <button type="button" disabled={busy} onClick={() => ask('restore', row)}>Restore access</button>
       <button className={styles.revoke} type="button" disabled={busy} onClick={() => ask('remove', row)}>Delete</button>
     </> : <>
       <a href={`/asset-share/${row.token}`} target="_blank" rel="noreferrer">Open<span className={styles.srOnly}> shared link in a new tab</span></a>
@@ -275,7 +276,9 @@ export default function ShareHistory({ assetIds, umbrellaId, subject, onBack }: 
     </div>}>
     <div className={styles.explanation} data-share-confirmation={pending.action}>
       <p>{actions[pending.action].message}</p>
-      <p>{actions[pending.action].detail}</p>
+      <p>{pending.action === 'restore' && pending.row.restore_tracking
+        ? 'We’ll restore maintenance tracking, permissions and reminders for eligible assets. Completed or reassigned services won’t change.'
+        : actions[pending.action].detail}</p>
       <strong className={styles.hint}>
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           {pending.action === 'remove'

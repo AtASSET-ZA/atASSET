@@ -57,7 +57,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.setContent('<style>*{box-sizing:border-box}body{margin:0;font-family:Arial}'+sheets.join('\n')+'</style><div id="app"></div>');
  await page.addStyleTag({path:'public/app-theme.css'});
  await page.addScriptTag({content:react});await page.addScriptTag({content:reactDOM});
- await page.addScriptTag({content:runtime+`;const shares=Array.from({length:13},(_,i)=>({token:'test'+i,protected:i===5,created_at:'2026-10-24T10:00:00Z',recipient_name:'Test recipient '+i,permissions:{}}));
+ await page.addScriptTag({content:runtime+`;const shares=Array.from({length:13},(_,i)=>({token:'test'+i,restore_tracking:true,protected:i===5,created_at:'2026-10-24T10:00:00Z',recipient_name:'Test recipient '+i,permissions:{}}));
  window.fetch=async(url,options={})=>{
    let data;
    if(url.endsWith('/messages') && options.method==='POST') {window.sent=JSON.parse(options.body);data={ok:true};}
@@ -141,6 +141,10 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  const confirm=async label=>{
    await action(label);
    await page.waitForSelector('[data-confirm-share]');
+   if(label==='Restore access'){
+     assert.match(await page.$eval('[data-share-confirmation]',e=>e.textContent),/restore maintenance tracking, permissions and reminders/);
+     assert.equal(await page.$('[data-share-confirmation] input, [data-share-confirmation] [role=switch]'),null);
+   }
    assert(await page.$eval('[data-cancel]',b=>b===document.activeElement));
    for(const width of [390,1440]){
      await page.setViewport({width,height:width===390?720:900});
@@ -154,7 +158,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
          gap:submit.left-cancel.right,hint:content.querySelector('strong').textContent};
      });
      assert(layout.inside,JSON.stringify(layout));
-     assert.match(layout.hint,label==='Delete'?/can’t be undone/:label==='Undo revoke'?/revoke access again/:/restore access/);
+     assert.match(layout.hint,label==='Delete'?/can’t be undone/:label==='Restore access'?/revoke access again/:/restore access/);
      if(width===1440) assert(layout.width<=820&&layout.gap>0&&layout.gap<25,JSON.stringify(layout));
      await page.screenshot({path:'/tmp/confirmation-'+layout.action+'-'+width+'.png'});
    }
@@ -171,7 +175,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.waitForFunction(()=>document.querySelectorAll('article').length===1);
  await action('All links (13)');
  await page.waitForFunction(()=>document.querySelectorAll('article').length===3);
- await confirm('Undo revoke');
+ await confirm('Restore access');
  await confirm('Revoke access');
  await action('Delete');
  await page.waitForSelector('[data-cancel]');

@@ -138,7 +138,13 @@ test('History restore and deletion are owner-only and deletion permanently block
   await pg.exec('CREATE TABLE asset_share_links(token text PRIMARY KEY,user_id text,revoked_at timestamptz,created_at timestamptz DEFAULT now(),asset_ids uuid[],umbrella_id uuid,umbrella_name text,lead_details jsonb,password_hash text,include_photos boolean,snapshot jsonb NOT NULL DEFAULT \'[]\'::jsonb);');
   const migration=fs.readFileSync('database/migrations/124-share-history-removal.sql','utf8');await pg.exec(migration);await pg.exec(migration);
   for(const [token,owner,isRevoked] of [[active,'owner',false],[revoked,'owner',true],[foreign,'other',true]])await pg.query('INSERT INTO asset_share_links(token,user_id,revoked_at,asset_ids) VALUES($1,$2,$3,$4)',[token,owner,isRevoked?new Date():null,[assetId]]);
+  await pg.exec(fs.readFileSync('database/migrations/194-share-tracking-restores.sql','utf8'));
   const route=load('app/api/asset-share-links/history/route.ts',{
+   '../../../../lib/received-grants':load('lib/received-grants.ts',{
+     './db':{getDb:()=>({connect:async()=>({query:pg.query.bind(pg),release(){}})})},
+     './guest-lead-schema':{ensureGuestLeadSchema:async()=>{}},'./partner-access':{ensurePartnerAccessTables:async()=>{}},
+     './sharing-foundation':{ensureSharingFoundation:async()=>{}},'./asset-registers':{ensureAssetRegisterTables:async()=>{}},
+   }),
    '../../../../lib/financier-permissions':load('lib/financier-permissions.ts',{}),
    '../../../../lib/register-paperwork':require('./helpers/load-ts.cjs')('lib/register-paperwork.ts'),
    '../../../../lib/external-share-permissions':load('lib/external-share-permissions.ts',{}),

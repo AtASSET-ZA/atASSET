@@ -36,6 +36,15 @@ CREATE TABLE IF NOT EXISTS public.asset_share_sessions (
   share_token text NOT NULL REFERENCES public.asset_share_links(token) ON DELETE CASCADE,
   expires_at timestamptz NOT NULL
 );
+-- Private, one-use data for a whole-link revocation. Never include contact
+-- details from the saved routes in public share snapshots or history responses.
+CREATE TABLE IF NOT EXISTS public.share_tracking_restores (
+  token text NOT NULL REFERENCES public.asset_share_links(token) ON DELETE CASCADE,
+  access_id uuid NOT NULL,
+  revoked_at timestamptz NOT NULL,
+  assignments jsonb NOT NULL,
+  PRIMARY KEY (token, access_id)
+);
 CREATE UNIQUE INDEX IF NOT EXISTS asset_share_links_active_selection
   ON public.asset_share_links (user_id, selection_key) WHERE revoked_at IS NULL;
 CREATE OR REPLACE FUNCTION public.revoke_empty_asset_shares_on_removal() RETURNS trigger

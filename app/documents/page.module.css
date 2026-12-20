@@ -4591,3 +4591,21 @@
 .dangerButton {
   composes: appRedActionStrong from global;
 }
+
+.accountDocumentModal.accountDocumentModal .modalHeader .filingQuestion {
+  color: var(--app-text, #12352d) !important;
+  font-size: 1rem !important;
+  font-weight: 700 !important;
+}
+.accountDocumentModal .modalForm[data-upload-slide="scope"] .uploadWizardPanel:has(.filingChoices) {
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+.filingChoices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: 1rem;
+}

@@ -47,3 +47,17 @@
 .budgetFields button[role=combobox] { min-height: 3.3rem; border-color: var(--app-line,#aecbbd); border-radius: .8rem; background: var(--app-surface-soft,#eff7f2); }
 .budgetMenu [role=option] { min-height: 2.9rem; padding-inline: .9rem; }
 .budgetMenu [aria-selected=true] { font-weight: 800; }
+
+.surface[data-scope-kind] [data-scope-choice] svg { color: inherit !important; }
+.surface.surface.surface[data-download-dialog][data-scope-kind] [data-download-header] p {
+  color: var(--app-text, #12352d) !important;
+  font-size: 1rem !important;
+  font-weight: 700 !important;
+  white-space: normal !important;
+}
+.surface[data-scope-kind] [data-download-footer]::before {
+  content: '';
+  flex-basis: 100%;
+  border-top: 1px solid var(--app-line, #dbe5e2);
+  margin-bottom: .35rem;
+}

@@ -1,0 +1,28 @@
+.option[data-tone] {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  min-width: 0;
+  gap: .4rem;
+  padding: 1.25rem .75rem;
+  border: 1px solid var(--choice-line);
+  border-radius: 1.2rem;
+  font: inherit;
+  text-align: center;
+  color: var(--app-text, #12352d);
+  cursor: pointer;
+}
+.tile {
+  display: grid;
+  place-items: center;
+  width: 3.85rem;
+  height: 3.85rem;
+  border-radius: .9rem;
+  margin-bottom: .15rem;
+}
+.tile svg { width: 62%; height: 62%; }
+.option strong { font-size: 1.2rem; font-weight: 800; line-height: 1.3; letter-spacing: -.025em; }
+.option small { font-size: .92rem; font-weight: 600; line-height: 1.4; text-wrap: balance; }
+[data-download-grid] .option { padding-block: .85rem; gap: .3rem; }
+[data-download-grid] .tile { width: 3.2rem; height: 3.2rem; }

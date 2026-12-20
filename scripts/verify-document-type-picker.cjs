@@ -343,6 +343,13 @@ export default function Page({searchParams}:{searchParams?:{readOnly?:string}}){
   });
   await page.waitForFunction(()=>Number(document.querySelector('[data-website-canvas]').dataset.websiteScale)===1.06);
   await page.click('[aria-label="Close page size"]');
+  await click('Upload documents');
+  await page.waitForSelector('[data-upload-slide="scope"] [data-scope-choice]');
+  assert.deepEqual(await page.$$eval('[data-upload-slide="scope"] [data-scope-choice]', cards =>
+    cards.map(card => [card.dataset.tone, card.querySelector('strong').innerText, card.querySelector('small').innerText])),
+    [['green','Related to an asset','Link this document to a specific asset.'],['blue','General document','Save without linking to an asset.']]);
+  await click('Cancel');
+  await page.waitForSelector('[data-upload-slide="scope"]', {hidden:true});
   await click('Upload documents');await click('Related to an asset');await page.waitForSelector(search);
   for (const width of [390, 1920]) {
    await page.setViewport({width, height:870});

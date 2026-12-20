@@ -38,3 +38,14 @@ test("each QR download starts with an explicit label size choice", () => {
   assert.match(modal, /\{qrLayout && \(\s*<button[^>]*?data-asset-choice-action="primary"/);
   assert.match(client, /disabled=\{!qrLayout \|\| isLoadingQrAssets \|\| isGeneratingQrPdf \|\| !selectedQrAssetIds\.length\}/);
 });
+
+test("Next offers disposal only for a single asset and preserves the bulk move path", () => {
+  assert.match(client, /<span>Bulk QR Codes<\/span>/);
+  assert.match(client, /onClick=\{continueWithSelection\}>\s*Next/);
+  assert.match(client, /const singleAsset = selectedAssetIds.size === 1 && selectedAssets.length === 1/);
+  assert.match(client, /if \(singleAsset\) setChoosingAssetAction\(true\);\s*else setIsChoosingDestination\(true\)/);
+  assert.match(client, /if \(!singleAsset\?\.registerId \|\| !showAssetActions\) return;/);
+  assert.match(client, /buildOpenHref\(singleAsset.registerId, registerBaseHref\)[\s\S]*?action=dispose&assetId=.*encodeURIComponent\(singleAsset.id\)/);
+  const register = read("../app/asset-register/asset-register-client.tsx");
+  assert.match(register, /focusAction === 'dispose' && canUseOwnerOnlyAssetActions && !disposedMode && !busyDeleteId\) \{\s*handleDeleteFromDialog\(matchingAsset\)/);
+});

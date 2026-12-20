@@ -7,7 +7,7 @@ Reference: **Export Asset Map Tracking**. The shared `components/ReportDownload.
 | Asset Map export | `app/asset-map/asset-map-client.tsx` |
 | Individual asset reports | `app/asset-register/asset-register-client.tsx` |
 | Asset Register export | `app/asset-register/asset-register-client.tsx` |
-| Multiple Asset Registers and summaries | `app/asset-registers/asset-registers-client.tsx` |
+| Multiple Asset Registers | `app/asset-registers/asset-registers-client.tsx` |
 | Cost Ledger download | `app/my-invoices/my-invoices-client.tsx` |
 | Maintenance scope | `app/maintenance/maintenance-client.tsx` |
 | Maintenance format and timeline | `app/maintenance/maintenance-client.tsx` |

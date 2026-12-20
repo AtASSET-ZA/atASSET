@@ -3081,8 +3081,7 @@
 .exportChoiceTitleBlock,
 .exportOptionTitleBlock,
 .registerPickerInfo,
-.registerPickerValue,
-.exportScopeSummary {
+.registerPickerValue {
   min-width: 0;
   display: grid;
   gap: 0.24rem;
@@ -3097,8 +3096,7 @@
 }
 
 .exportChoiceTitleBlock small,
-.exportOptionTitleBlock small,
-.exportScopeSummary span {
+.exportOptionTitleBlock small {
   color: var(--app-info, #607183);
   font-size: 0.92rem;
   font-weight: 650;
@@ -3307,22 +3305,6 @@
 
 .exportNameField input {
   width: 100%;
-}
-
-.exportScopeSummary {
-  margin: 1rem 0;
-  padding: 0.95rem 1rem;
-  border: 1px solid var(--app-info-line, rgba(202, 218, 229, 0.95));
-  border-radius: 1.05rem;
-  background: linear-gradient(180deg, var(--app-surface, #ffffff) 0%, var(--app-surface, #f7fbfa) 100%);
-}
-
-.exportScopeSummary strong {
-  color: var(--app-text, #073b30);
-  font-size: 0.86rem;
-  font-weight: 900;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
 }
 
 .exportModalFooter {
@@ -3630,29 +3612,6 @@
   }
 }
 
-/* === 2026-07-08 update: asset-register summary flow and manage modal actions === */
-.toolbar {
-  grid-template-columns: minmax(18rem, 1fr) auto auto auto;
-}
-
-.topSummaryButton {
-  color: var(--app-info, var(--action-blue-text));
-  background: linear-gradient(180deg, var(--app-surface, #ffffff) 0%, var(--app-info-soft, var(--action-blue-bg)) 100%);
-  border: 1.5px solid var(--app-info-line, var(--action-blue-border));
-  box-shadow:
-    0 10px 22px var(--app-shadow-colour, rgba(15, 59, 100, 0.085)),
-    inset 0 1px 0 var(--app-shadow-colour, rgba(255, 255, 255, 0.98));
-}
-
-.topSummaryButton:hover:not(:disabled) {
-  color: var(--app-info, var(--action-blue-text));
-  background: linear-gradient(180deg, var(--app-surface, #ffffff) 0%, var(--app-info-soft, var(--action-blue-bg-hover)) 100%);
-  border-color: var(--app-info-line, var(--action-blue-border-hover));
-  box-shadow:
-    0 14px 28px var(--app-shadow-colour, rgba(15, 59, 100, 0.115)),
-    inset 0 1px 0 var(--app-shadow-colour, rgba(255, 255, 255, 1));
-}
-
 .manageActionPanel {
   display: grid;
   gap: clamp(1rem, calc(var(--website-design-vw, 1vw) * 1.6), 1.4rem);
@@ -3735,24 +3694,6 @@
     inset 0 1px 0 var(--app-shadow-colour, rgba(255, 255, 255, 1));
 }
 
-.manageSummaryAction {
-  border-color: var(--app-info-line, var(--action-blue-border));
-  color: var(--app-info, var(--action-blue-text));
-  background: linear-gradient(180deg, var(--app-surface, #ffffff) 0%, var(--app-info-soft, var(--action-blue-bg)) 100%);
-  box-shadow:
-    0 10px 22px var(--app-shadow-colour, rgba(15, 59, 100, 0.085)),
-    inset 0 1px 0 var(--app-shadow-colour, rgba(255, 255, 255, 0.98));
-}
-
-.manageSummaryAction:hover:not(:disabled) {
-  border-color: var(--app-info-line, var(--action-blue-border-hover));
-  color: var(--app-info, var(--action-blue-text));
-  background: linear-gradient(180deg, var(--app-surface, #ffffff) 0%, var(--app-info-soft, var(--action-blue-bg-hover)) 100%);
-  box-shadow:
-    0 14px 28px var(--app-shadow-colour, rgba(15, 59, 100, 0.115)),
-    inset 0 1px 0 var(--app-shadow-colour, rgba(255, 255, 255, 1));
-}
-
 .manageDownloadAction {
   border-color: var(--app-line, rgba(15, 88, 64, 0.72));
   color: var(--app-text, #0f5840);
@@ -3801,7 +3742,6 @@
 
   :global(:where(html:not(:has([data-website-canvas])))) .toolbarPrimaryButton,
   :global(:where(html:not(:has([data-website-canvas])))) .topAddButton,
-  :global(:where(html:not(:has([data-website-canvas])))) .topSummaryButton,
   :global(:where(html:not(:has([data-website-canvas])))) .topDownloadButton {
     width: 100%;
   }
@@ -3854,12 +3794,11 @@
 /* === 2026-07-08 refinement: equal top actions + filter-green open buttons === */
 .toolbar {
   --asset-registers-top-action-width: clamp(12.85rem, calc(var(--website-design-vw, 1vw) * 14), 14.7rem);
-  grid-template-columns: minmax(18rem, 1fr) repeat(3, var(--asset-registers-top-action-width));
+  grid-template-columns: minmax(18rem, 1fr) repeat(2, var(--asset-registers-top-action-width));
 }
 
 .toolbarPrimaryButton,
 .topAddButton,
-.topSummaryButton,
 .topDownloadButton {
   width: 100%;
   min-width: 0;
@@ -3896,7 +3835,6 @@
 
   :global(:where(html:not(:has([data-website-canvas])))) .toolbarPrimaryButton,
   :global(:where(html:not(:has([data-website-canvas])))) .topAddButton,
-  :global(:where(html:not(:has([data-website-canvas])))) .topSummaryButton,
   :global(:where(html:not(:has([data-website-canvas])))) .topDownloadButton {
     width: 100%;
   }
@@ -3914,12 +3852,12 @@
 }
 
 .manageActionGrid {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: clamp(0.68rem, calc(var(--website-design-vw, 1vw) * 1), 0.9rem);
 }
 
 .manageActionGrid.manageActionGridCombined {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .manageActionGrid.manageActionGridAccountant {
@@ -4043,16 +3981,6 @@
  color:var(--app-warning, #7a3f0c);
  border-color:var(--app-warning-line, #c97834);
  background:linear-gradient(180deg, var(--app-surface, #fff), var(--app-warning-soft, #ffe9d7));
-}
-.accountRegisterModal .manageSummaryAction {
- color:var(--app-info, #164578);
- border-color:var(--app-info-line, #91bbf1);
- background:linear-gradient(var(--app-surface, #fff), var(--app-info-soft, #f0f7ff));
-}
-.accountRegisterModal .manageSummaryAction:hover:not(:disabled) {
- color:var(--app-info, #164578);
- border-color:var(--app-info-line, #6daee8);
- background:linear-gradient(var(--app-surface, #fff), var(--app-info-soft, #e7f3fd));
 }
 .accountRegisterModal .manageDownloadAction {
  color:#fff;
@@ -4262,10 +4190,12 @@
   :global(:where(html:not(:has([data-website-canvas])))) .assetMoveLaunch { min-width: 0; padding: .65rem; gap: .35rem; font-size: .85rem; }
   :global(:where(html:not(:has([data-website-canvas])))) .manageAssetCount { font-size: .75rem; }
 }
+@media (max-width: 980px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .manageWorkspace .manageActionGrid > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
 @media (max-width: 600px) {
   :global(:where(html:not(:has([data-website-canvas])))) .manageWorkspace .assetMoveRow { grid-template-columns: minmax(0, 1fr); }
   :global(:where(html:not(:has([data-website-canvas])))) .manageWorkspace .assetMoveLaunch { justify-self: end; min-width: 6.5rem; min-height: 2.75rem; }
-  :global(:where(html:not(:has([data-website-canvas])))) .manageWorkspace .manageActionGridCombined > :last-child { grid-column: 1 / -1; }
 }
 
 

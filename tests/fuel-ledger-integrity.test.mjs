@@ -674,6 +674,29 @@ test('fuel sheet validation associates concurrent failures with their own column
   assert.deepEqual(Object.keys(errors).sort(), ['cardLast4','supplierName','vatRate']);
 });
 
+test('slips format typed digits, normalise pasted aliases and reject unknowns without changing storage', () => {
+  const { slipCellValue, parseSlip, fromCells, example, slipExample, parseEntry } = loadTs('lib/fuel-sheet.ts');
+  const type = (key, digits) => [...digits].reduce((value, digit) => slipCellValue(key, value + digit, true), '');
+  assert.equal(type('date','01022026'), '01/02/2026');
+  assert.equal(type('time','0830'), '08:30');
+  assert.equal(slipCellValue('date','2026-02-01'), '01/02/2026');
+  assert.equal(slipCellValue('time','930'), '09:30');
+  assert.equal(slipCellValue('fuelType','Diesel exhaust fluid'), 'AdBlue');
+  assert.equal(slipCellValue('unit','ure'), 'Hours');
+  assert.equal(slipCellValue('unit','na'), 'N/A');
+  const cells = [['001', '01022026', '0830', 'ULP 95','KMs']];
+  const [row] = fromCells(cells,0,true,['serial','date','time','fuelType','unit']);
+  assert.deepEqual(row,{serial:'001',date:'01/02/2026',time:'08:30',fuelType:'Petrol',unit:'km'});
+  const entry = parseSlip({...slipExample, date:'01022026', time:'0830', fuelType:'Diesel 50ppm', unit:'hrs', reading:'200'});
+  assert.equal(entry.documentDate,'2026-02-01');
+  assert.equal(entry.documentTime,'08:30');
+  assert.equal(entry.fuelType,'Diesel');
+  assert.equal(entry.hourMeterReading,200);
+  for (const invalid of [{time:'2560'}, {date:'31022026'}, {fuelType:'petrol diesel'}, {unit:'miles'}])
+    assert.throws(()=>parseSlip({...slipExample,...invalid}));
+  assert.throws(()=>parseEntry({...example,unit:'hrs'}));
+});
+
 test('bulk slip columns preserve serials, cents, place, payment and VAT', () => {
   const { slipLabels, slipExample, fromCells, parseSlip, parseEntry, example } = loadTs('lib/fuel-sheet.ts');
   const { readPartsCsv } = loadTs('lib/parts-network-csv.ts');

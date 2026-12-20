@@ -10,8 +10,7 @@ import {
   labels as storageLabels,
   type Column,
   slipLabels,
-  slipFuels,
-  slipUnits,
+  slipCellValue,
   parseSlip,
   fromCells,
   checkFuelRow,
@@ -67,7 +66,7 @@ const message = (e: unknown) => (e instanceof Error ? e.message : 'Check the fue
 function sheetConfig(slips: boolean) {
   const labels: Partial<Record<Column, string>> = slips ? slipLabels : storageLabels;
   const options: Partial<Record<Column, string[]>> = slips
-    ? { unit: slipUnits, fuelType: slipFuels, vatIncluded: ['Yes', 'No'] }
+    ? { vatIncluded: ['Yes', 'No'] }
     : { unit: Object.keys(units), balance: Object.keys(balances) };
   return {
     labels,
@@ -100,6 +99,82 @@ async function template(slips: boolean) {
   a.download = slips ? 'Fuel-slips.xlsx' : 'Fuel-entries.xlsx';
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+
+const fileTypes = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
+
+function SlipAttachment({
+  index,
+  file,
+  onChange,
+}: {
+  index: number;
+  file?: File;
+  onChange: (files: FileList | null) => void;
+}) {
+  const picker = useRef<HTMLInputElement>(null);
+  const [over, setOver] = useState(false);
+  const row = ' row ' + (index + 1);
+  return (
+    <div className={view.attachment}>
+      <input
+        ref={picker}
+        type="file"
+        hidden
+        accept={fileTypes.join(',')}
+        aria-label={'Attach slip' + row}
+        onChange={(event) => {
+          if (event.target.files?.length) onChange(event.target.files);
+          event.target.value = '';
+        }}
+      />
+      <button
+        type="button"
+        className={view.drop}
+        data-over={over || undefined}
+        aria-label={(file ? 'Replace ' + file.name : 'Add photo or PDF') + row}
+        title={file?.name || 'One JPG, PNG, WebP or PDF per slip. 25 MB per batch.'}
+        onClick={() => picker.current?.click()}
+        onDragOver={(event) => {
+          event.preventDefault();
+          setOver(true);
+        }}
+        onDragLeave={() => setOver(false)}
+        onDrop={(event) => {
+          event.preventDefault();
+          setOver(false);
+          onChange(event.dataTransfer.files);
+        }}
+      >
+        <svg
+          viewBox="0 0 24 24"
+          width="18"
+          height="18"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          aria-hidden="true"
+        >
+          <path d="M12 16V3m-5 5 5-5 5 5M4 14v7h16v-7" />
+        </svg>
+        <span>
+          <strong>{file ? file.name : 'Drop a photo or PDF'}</strong>
+          <em>{file ? 'Replace' : 'Browse'}</em>
+        </span>
+      </button>
+      {file && (
+        <button
+          className={view.remove}
+          type="button"
+          aria-label={'Remove ' + file.name + row}
+          title="Remove attachment"
+          onClick={() => onChange(null)}
+        >
+          ×
+        </button>
+      )}
+    </div>
+  );
 }
 
 type Props = {
@@ -287,6 +362,21 @@ export default function FuelBatch({
       start(fromCells(readPartsCsv(await input.text()), 0, slips));
     else throw Error('Use an Excel (.xlsx) file up to 5 MB or CSV up to 2 MB.');
   }
+  function attach(i: number, list: FileList | null) {
+    const files = attachments.slice();
+    if (list && (list.length !== 1 || !list[0].size || !fileTypes.includes(list[0].type))) {
+      setError('Row ' + (i + 1) + ': Attach one non-empty JPG, PNG, WebP or PDF.');
+      return;
+    }
+    files[i] = list?.[0];
+    if (files.reduce((sum, f) => sum + (f?.size || 0), 0) > 25 * 1024 * 1024) {
+      setError('Use up to 25 MB of attachments per batch.');
+      return;
+    }
+    setAttachments(files);
+    change(rows);
+  }
+
   function proceed() {
     setAttempted(true);
     const invalid = checked.findIndex((v) => !v.entry);
@@ -654,13 +744,17 @@ export default function FuelBatch({
                                   : null;
                               const issue = (attempted || row[key]?.trim()) && checked[i].errors[key];
                               const issueId = 'fuel-error-' + i + '-' + key;
+                              const update = (value: string) => {
+                                if (value !== (row[key] || ''))
+                                  change(rows.map((r, k) => (k === i ? { ...r, [key]: value } : r)));
+                              };
                               const props = {
                                 'aria-invalid': Boolean(issue),
                                 'aria-describedby': issue ? issueId : undefined,
                                 'aria-label': labels[key] + ' row ' + (i + 1),
                                 value: row[key] || '',
                                 onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
-                                  change(rows.map((r, k) => (k === i ? { ...r, [key]: e.target.value } : r))),
+                                  update(slips ? slipCellValue(key, e.target.value, true) : e.target.value),
                               };
                               const list = options[key];
                               return (
@@ -680,16 +774,28 @@ export default function FuelBatch({
                                   ) : (
                                     <input
                                       {...props}
+                                      onBlur={
+                                        slips && ['date', 'time', 'unit', 'fuelType'].includes(key)
+                                          ? (e) => update(slipCellValue(key, e.target.value))
+                                          : undefined
+                                      }
+                                      inputMode={
+                                        slips && (key === 'date' || key === 'time') ? 'numeric' : undefined
+                                      }
                                       placeholder={
-                                        key === 'serial'
-                                          ? 'Type or paste serial'
-                                          : key === 'date'
-                                            ? 'DD/MM/YYYY'
-                                            : key === 'time'
-                                              ? 'HH:MM'
-                                              : key === 'operator'
-                                                ? 'Name or N/A'
-                                                : undefined
+                                        slips && key === 'fuelType'
+                                          ? 'Diesel, Petrol…'
+                                          : slips && key === 'unit'
+                                            ? 'km, Hours, N/A'
+                                            : key === 'serial'
+                                              ? 'Type or paste serial'
+                                              : key === 'date'
+                                                ? 'DD/MM/YYYY'
+                                                : key === 'time'
+                                                  ? 'HH:MM'
+                                                  : key === 'operator'
+                                                    ? 'Name or N/A'
+                                                    : undefined
                                       }
                                       onPaste={(e) => {
                                         const text = e.clipboardData.getData('text');
@@ -731,40 +837,11 @@ export default function FuelBatch({
                                 {review ? (
                                   attachments[i]?.name || '—'
                                 ) : (
-                                  <>
-                                    <input
-                                      type="file"
-                                      key={attachments[i]?.name || 'empty'}
-                                      aria-label={'Attach slip row ' + (i + 1)}
-                                      accept="image/jpeg,image/png,image/webp,application/pdf"
-                                      onChange={(e) => {
-                                        const files = attachments.slice();
-                                        files[i] = e.target.files?.[0];
-                                        if (
-                                          files.reduce((sum, f) => sum + (f?.size || 0), 0) >
-                                          25 * 1024 * 1024
-                                        ) {
-                                          setError('Use up to 25 MB of attachments per batch.');
-                                          e.target.value = '';
-                                          return;
-                                        }
-                                        setAttachments(files);
-                                        change(rows);
-                                      }}
-                                    />
-                                    {attachments[i] && (
-                                      <button
-                                        onClick={() => {
-                                          const files = attachments.slice();
-                                          files[i] = undefined;
-                                          setAttachments(files);
-                                          change(rows);
-                                        }}
-                                      >
-                                        Remove {attachments[i]?.name}
-                                      </button>
-                                    )}
-                                  </>
+                                  <SlipAttachment
+                                    index={i}
+                                    file={attachments[i]}
+                                    onChange={(list) => attach(i, list)}
+                                  />
                                 )}
                               </td>
                             )}
@@ -782,6 +859,7 @@ export default function FuelBatch({
                 columns={ordered}
                 labels={labels}
                 options={options}
+                formatValue={slips ? slipCellValue : undefined}
                 hidden={hidden}
                 locked={['serial']}
                 defaultKey="date"
@@ -805,7 +883,9 @@ export default function FuelBatch({
                 onApply={(key, value) => {
                   change(
                     rows.map((r, i) =>
-                      selected.length && !selected.includes(i) ? r : { ...r, [key]: value },
+                      selected.length && !selected.includes(i)
+                        ? r
+                        : { ...r, [key]: slips ? slipCellValue(key, value) : value },
                     ),
                   );
                   setTool(null);

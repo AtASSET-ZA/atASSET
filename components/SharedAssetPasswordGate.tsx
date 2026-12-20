@@ -5,8 +5,8 @@ import SharedAssetWelcome from './SharedAssetWelcome';
 import ShareDisclosureDialog from './asset-register/ShareDisclosureDialog';
 import styles from './SharedEnquiryLanding.module.css';
 
-export default function SharedAssetPasswordGate({ token, senderName, assetCount, onUnlocked }: { token: string; senderName: string; assetCount: number; onUnlocked?:()=>void }) {
-  const [open, setOpen] = useState(false);
+export default function SharedAssetPasswordGate({ token, senderName, assetCount, onUnlocked, prompt = false }: { prompt?: boolean; token: string; senderName: string; assetCount: number; onUnlocked?:()=>void }) {
+  const [open, setOpen] = useState(prompt);
   const trigger = useRef<HTMLButtonElement>(null);
   return <>
     <SharedAssetWelcome senderName={senderName || ''} assetCount={assetCount} buttonRef={trigger} opensDialog onOpen={()=>setOpen(true)}/>

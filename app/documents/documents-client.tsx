@@ -457,7 +457,6 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
   const [view, setView] = useState<VaultView>('documents');
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<VaultFilter | null>(null);
-  const [showSummary, setShowSummary] = useState(true);
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -553,7 +552,7 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
   }, [loadDocuments, view, uploadContext]);
 
   useEffect(() => {
-    if (!showSummary || loadFailed) return;
+    if (view !== 'documents' || loading || loadFailed || !summary.totalDocuments) return;
     const viewport = summaryViewportRef.current;
     if (!viewport) return;
 
@@ -574,7 +573,7 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
       viewport.removeEventListener('scroll', updateNavigation);
       window.removeEventListener('resize', updateNavigation);
     };
-  }, [loadFailed, showSummary]);
+  }, [view, loading, loadFailed, summary.totalDocuments]);
 
   useEffect(() => {
     showDocumentTypeOptionsRef.current = showDocumentTypeOptions;
@@ -1429,16 +1428,6 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
           </button>
           <button
             type="button"
-            className={`${styles.headerButton} ${styles.summaryButton}`}
-            onClick={() => setShowSummary((current) => !current)}
-            aria-expanded={showSummary}
-            aria-controls="document-vault-summary"
-            disabled={loading || loadFailed || view === 'recycle-bin' || summary.totalDocuments === 0}
-           data-tooltip={showSummary ? 'Hide document totals, expiry attention and storage usage.' : 'Show document totals, expiry attention and storage usage.'} data-tooltip-style="description">
-            <Icon name="archive" /> Summary
-          </button>
-          <button
-            type="button"
             className={`${styles.headerButton} ${styles.filtersButton}`}
             onClick={openFilterModal}
             aria-expanded={modalMode === 'filter'}
@@ -1452,7 +1441,7 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
             onClick={openUploadModal} disabled={loading || loadFailed || view === 'recycle-bin' || busy} />
         </section>
 
-        {showSummary && view === 'documents' && !loading && !loadFailed && summary.totalDocuments > 0 ? (
+        {view === 'documents' && !loading && !loadFailed && summary.totalDocuments > 0 ? (
           <div id="document-vault-summary" className={styles.summaryCarousel} aria-label="Document Vault summary">
             <button
               type="button"

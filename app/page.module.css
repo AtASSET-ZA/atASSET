@@ -3332,7 +3332,7 @@
 .registerPreviewTitle h2 { margin: 0; font-size: 34px; line-height: 1.1; font-weight: 900; letter-spacing: -1.1px; }
 .registerTransfer { position: relative; display: grid; place-items: center; width: 35px; height: 35px; border: 1px solid #b6cfd8; border-radius: 50%; background: #fff; box-shadow: 0 5px 12px #173d3010; }
 .registerTransfer b { position: absolute; top: -5px; right: -5px; display: grid; place-items: center; width: 14px; height: 14px; border: 1px solid #ffc9c9; border-radius: 50%; font-size: 7px; color: #d94444; background: #fff4f4; }
-.registerPreviewToolbar { display: grid; grid-template-columns: repeat(4,1fr); gap: 11px; }
+.registerPreviewToolbar { display: grid; grid-template-columns: repeat(3,1fr); gap: 11px; }
 .registerPreviewToolbar > span, .registerActions > span, .registerPreviewSearch > span { display: flex; align-items: center; justify-content: center; gap: 5px; border: 1px solid #bfd4dc; border-radius: 11px; background: #fff; font-weight: 800; }
 .registerPreview [data-tone='share'] { border-color: #e77d36; color: #85430d; background: #fff6ed; box-shadow: 0 6px 12px #b56a1710; }
 .registerPreview [data-tone='details'] { border-color: #78b9ee; color: #163d62; background: linear-gradient(#fff,#edf6ff); }

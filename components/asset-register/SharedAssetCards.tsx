@@ -81,7 +81,7 @@ export default function SharedAssetCards({
   example = false,
   senderName = "",
   allowBusinessDetails = false,
-  groups, workspaceMessages, readOwner, dealerDetails, permissionSelection, roleAccess:suppliedAccess, guestReturnTo, creditToken, shareToken, initialAssetId, trackViews, audienceCards,
+  groups, workspaceMessages, readOwner, dealerDetails, permissionSelection, roleAccess:suppliedAccess, guestReturnTo, creditToken, shareToken, initialAssetId, expandOnOpen, trackViews, audienceCards,
 }: {
   example?: boolean;
   share: PublicAssetShare | null;
@@ -94,7 +94,7 @@ export default function SharedAssetCards({
   enquiry?: ExternalLeadActionData;
   senderName?: string;
   allowBusinessDetails?: boolean;
-  audienceCards?: AudienceCardDetails[]; initialAssetId?: string; trackViews?: boolean;
+  audienceCards?: AudienceCardDetails[]; initialAssetId?: string; expandOnOpen?: boolean; trackViews?: boolean;
   permissionSelection?:PermissionSelection;
   roleAccess?:{financeExportVersions?:Record<string,string>;audience:Audience;canDownload:boolean;actions:string[];showFiles:boolean;contact?:string;readOnly?:boolean};
   guestReturnTo?: string; creditToken?: string; shareToken?: string;
@@ -124,14 +124,14 @@ export default function SharedAssetCards({
     }
     return `/api/asset-share-links/${shareToken}/activity?${query}`;
   }
-  async function openAsset(index: number, assetId?: string, onOpen?:()=>void) {
+  async function openAsset(index: number, assetId?: string, onOpen?:()=>void, signal?:AbortSignal) {
     const attempt = ++openAttempt.current;
     const url = availabilityUrl(assetId);
-    if (url && !await fetch(url, {method:'HEAD', cache:'no-store'}).then(r => r.ok).catch(() => false)) {
-      if (attempt === openAttempt.current) router.refresh();
+    if (url && !await fetch(url, {method:'HEAD', cache:'no-store', signal}).then(r => r.ok).catch(() => false)) {
+      if (!signal?.aborted) router.refresh();
       return;
     }
-    if (attempt === openAttempt.current) {
+    if (attempt === openAttempt.current && !signal?.aborted) {
       onOpen?.();
       setOpened(index);
     }
@@ -204,6 +204,15 @@ export default function SharedAssetCards({
     setValueAsset(null);
     return ()=>{++openAttempt.current;};
   },[selectionKey, initialAssetId, shareToken]);
+  // Use the same live permission check as the View details button.
+  useEffect(() => {
+    if (!expandOnOpen || !initialAssetId || !shareToken) return;
+    const index = share?.assets.findIndex(item => item.assetId === initialAssetId) ?? -1;
+    if (index < 0) return;
+    const controller = new AbortController();
+    void openAsset(index, initialAssetId, undefined, controller.signal);
+    return () => controller.abort();
+  }, [expandOnOpen, selectionKey, initialAssetId, shareToken]);
   const viewedId = initialAssetId ?? (opened === null ? undefined : share?.assets[opened]?.assetId);
   useEffect(()=>{
     if (trackViews && viewedId && shareToken) {

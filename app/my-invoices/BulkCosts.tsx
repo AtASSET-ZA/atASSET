@@ -38,6 +38,7 @@ import register from '../asset-register/page.module.css';
 import parts from '../dealer/parts/parts.module.css';
 import css from '../../components/asset-register/AssetSheetDialog.module.css';
 import styles from './bulk.module.css';
+import view from '../fuel/fuel-sheet.module.css';
 
 type Source = {
   canAttachCosts?: boolean;
@@ -114,14 +115,16 @@ export default function BulkCosts({ upload, load, save, onBack, onClose }: Props
   const [undo, remember] = useState<{ rows: Row[]; hidden: Key[]; page: number }>();
   const ordered: Key[] = ['asset', ...layout.ordered(columns.slice(1))];
   const visibleColumns = review ? reviewColumns : ordered.filter((k) => !hidden.includes(k));
+  const controlsWidth = 130;
+  const attachmentWidth = layout.widths.attachment ?? 300;
   const width = (k: Key) =>
     layout.widths[k] ??
     (k === 'asset'
-      ? 246
+      ? 190
       : k === 'costCategory'
         ? 222
         : k === 'invoiceDate'
-          ? 147
+          ? 139
           : Math.max(168, labels[k].length * 9 + 42));
   function focusRow(i: number) {
     setTool(null);
@@ -379,6 +382,7 @@ export default function BulkCosts({ upload, load, save, onBack, onClose }: Props
           css.dialog,
           stage === 'file' || stage === 'map' ? css.importFrame : '',
           styles.bulk,
+          editing ? view.sheet : '',
         ].join(' ')}
       >
         <datalist id="ledger-suppliers">
@@ -460,7 +464,7 @@ export default function BulkCosts({ upload, load, save, onBack, onClose }: Props
               />
             )}
             {editing && (
-              <div className={styles.toolbar + ' ' + parts.sheetToolbar}>
+              <div className={parts.sheetToolbar + ' ' + view.tools} role="group" aria-label="Sheet tools">
                 <span>
                   {populated.length} {populated.length === 1 ? 'cost' : 'costs'} ·{' '}
                   <b>{total('subtotalExVat')}</b> excl. VAT · <b>{total('vatAmount')}</b> VAT ·{' '}
@@ -514,7 +518,7 @@ export default function BulkCosts({ upload, load, save, onBack, onClose }: Props
                   </button>
                 )}
                 {pages > 1 && (
-                  <div>
+                  <div className={view.pages}>
                     <button disabled={!page} onClick={() => setPage(page - 1)}>
                       Previous
                     </button>{' '}
@@ -529,8 +533,12 @@ export default function BulkCosts({ upload, load, save, onBack, onClose }: Props
             <div
               key={stage + page}
               data-sheet-scroll={editing || undefined}
-              style={editing ? { scrollPaddingLeft: width('asset') + 116 } : undefined}
-              className={stage === 'choose' ? css.choiceScroll : editing ? css.sheetBody : css.importScroll}
+              style={
+                editing
+                  ? ({ '--pin-width': controlsWidth + width('asset') + 'px' } as React.CSSProperties)
+                  : undefined
+              }
+              className={stage === 'choose' ? css.choiceScroll : editing ? view.scroll : css.importScroll}
             >
               <fieldset
                 disabled={busy}
@@ -635,26 +643,47 @@ export default function BulkCosts({ upload, load, save, onBack, onClose }: Props
                 {editing && (
                   <table
                     data-entry-grid=""
-                    className={styles.grid}
+                    className={parts.editorTable}
                     data-review={review || undefined}
-                    style={{
-                      width: 116 + (attachments ? 310 : 0) + visibleColumns.reduce((n, k) => n + width(k), 0),
-                    }}
+                    style={
+                      {
+                        '--pin-left': controlsWidth + 'px',
+                        width:
+                          controlsWidth +
+                          (attachments ? attachmentWidth : 0) +
+                          visibleColumns.reduce((n, k) => n + width(k), 0),
+                      } as React.CSSProperties
+                    }
                   >
                     <colgroup>
-                      <col style={{ width: 116 }} />
+                      <col style={{ width: controlsWidth }} />
                       {visibleColumns.map((k) => (
                         <col key={k} style={{ width: width(k) }} />
                       ))}
-                      {attachments && <col style={{ width: 310 }} />}
+                      {attachments && <col style={{ width: attachmentWidth }} />}
                     </colgroup>
                     <thead>
                       <tr>
-                        <th>Include</th>
+                        <th scope="col">
+                          <input
+                            type="checkbox"
+                            aria-label="Include all rows"
+                            title="Include all rows in import"
+                            checked={included.length === rows.length}
+                            ref={(el) => {
+                              if (el) el.indeterminate = included.length > 0 && included.length < rows.length;
+                            }}
+                            onChange={(e) => {
+                              const excluded = !e.target.checked;
+                              change(rows.map((row) => ({ ...row, excluded })));
+                            }}
+                          />
+                        </th>
                         {visibleColumns.map((k, i) => (
-                          <th key={k}>
+                          <th scope="col" key={k} data-key={k === 'asset' ? 'serial' : k}>
                             <SheetColumnHeader
-                              label={fieldName(k)}
+                              label={labels[k]}
+                              hint={required.includes(k) ? undefined : 'Optional'}
                               width={width(k)}
                               getValues={() => rows.map((row) => row[k] || '')}
                               index={i - 1}
@@ -668,27 +697,46 @@ export default function BulkCosts({ upload, load, save, onBack, onClose }: Props
                             />
                           </th>
                         ))}
-                        {attachments && <th>Photo or PDF</th>}
+                        {attachments && (
+                          <th scope="col">
+                            <SheetColumnHeader
+                              label="Photo or PDF"
+                              hint="Optional"
+                              width={attachmentWidth}
+                              index={0}
+                              count={1}
+                              getValues={() => rows.map((row) => row.file?.name || '')}
+                              onResize={(w, p) => layout.resize('attachment', w, p)}
+                            />
+                          </th>
+                        )}
                       </tr>
                     </thead>
                     {activeRows.map(({ i, row, asset, errors, data, warnings: notes }) => (
                       <tbody key={i} data-cost-row={i}>
                         <tr>
                           <td>
-                            <label>
+                            <div className={parts.sheetRowControls}>
                               <input
                                 type="checkbox"
                                 aria-label={'Include row ' + (i + 1)}
+                                title="Include row in import"
                                 checked={!row.excluded}
                                 onChange={() => patch(i, { excluded: !row.excluded })}
-                              />{' '}
-                              {i + 1}
-                            </label>
-                            {!review && (
-                              <button aria-label={'Actions for row ' + (i + 1)} onClick={() => setTool(i)}>
-                                <RowActionsIcon />
-                              </button>
-                            )}
+                              />
+                              <span className={parts.sheetRowNumber}>{i + 1}</span>
+                              {!review && (
+                                <button
+                                  type="button"
+                                  className={view.actionsButton}
+                                  aria-haspopup="dialog"
+                                  aria-label={'Actions for row ' + (i + 1)}
+                                  onClick={() => setTool(i)}
+                                >
+                                  <RowActionsIcon />
+                                </button>
+                              )}
+                            </div>
                           </td>
                           {visibleColumns.map((k) => {
                             const value = row[k] ?? '';
@@ -701,6 +749,7 @@ export default function BulkCosts({ upload, load, save, onBack, onClose }: Props
                             return (
                               <td
                                 key={k}
+                                data-key={k === 'asset' ? 'serial' : k}
                                 data-match={
                                   k === 'asset' && errors.asset?.startsWith('Review') && !row.excluded
                                     ? 'many'

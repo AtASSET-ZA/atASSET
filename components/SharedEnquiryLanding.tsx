@@ -9,9 +9,9 @@ import ShareDisclosureDialog from './asset-register/ShareDisclosureDialog';
 import styles from '../app/business-network/accept/page.module.css';
 import gateStyles from './SharedEnquiryLanding.module.css';
 
-/** Opening is local to this visit. A bookmark, reload or copied URL starts at the sender again. */
-export default function SharedEnquiryLanding({ returnTo, access, summary, prompt = false, passwordToken, protectedShares, children }: {
-  returnTo: string; access: string; prompt?: boolean;
+/** Opening is local to this visit. Only the scoped maintenance route skips the introduction. */
+export default function SharedEnquiryLanding({ returnTo, access, summary, prompt = false, direct = false, passwordToken, protectedShares, children }: {
+  returnTo: string; access: string; prompt?: boolean; direct?: boolean;
   children?: ReactNode; passwordToken?: string; protectedShares?: {token:string; date:string}[];
   summary: { senderName: string; assetCount: number };
 }) {
@@ -26,9 +26,9 @@ export default function SharedEnquiryLanding({ returnTo, access, summary, prompt
   const trigger = useRef<HTMLButtonElement>(null);
   const allowed = ['owner', 'active', 'read-only'].includes(access);
   if (access === 'owner-account') return <SharedEnquiryAccess returnTo={returnTo} access={access}/>;
-  if (passwordToken) return <SharedAssetPasswordGate token={passwordToken} senderName={summary.senderName} assetCount={summary.assetCount}
+  if (passwordToken) return <SharedAssetPasswordGate prompt={direct} token={passwordToken} senderName={summary.senderName} assetCount={summary.assetCount}
     onUnlocked={enter}/>;
-  if (allowed && entered && !opening && children) return <>{children}</>;
+  if (allowed && (direct || entered) && !opening && children) return <>{children}</>;
   const canEnter = !allowed || Boolean(children);
   return <>
     <SharedAssetWelcome senderName={summary.senderName} assetCount={summary.assetCount} buttonRef={trigger} opensDialog={!allowed} opening={opening}

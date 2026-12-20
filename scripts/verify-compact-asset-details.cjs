@@ -129,10 +129,8 @@ async function checkFormatSources() {
       const source = await fs.readFile(path.join(root, dir, file), 'utf8');
       const name = dir + '/' + file;
       assert.doesNotMatch(source, /\/brand\/sheet\.png|XLSX workbook|Choose PDF or Excel\./i, name + ' still uses a legacy format chooser');
-      for (const [i,line] of source.split('\n').entries()) {
-        const match = /(?:['">]|^)\s*(?:[^'"<>]{0,22} )?summar(?:y|ies)\s*(?:['"<]|$)|summarise|SummaryJump|SummaryDialog|PartnerSummary|OwnerSummaryRecord|summaryButton|summaryModal|back to summary/i.exec(line);
-        if (match) console.log('Summary audit', name, i+1, line.slice(Math.max(0,match.index-32),match.index+85).trim());
-      }
+      const retiredSummary = /<\s*(?:SummaryDialog|PartnerSummary|OwnerSummaryRecord)\b|\bSummaryJumpContext\b|>\s*Summar(?:y|ies)\s*<|(?:action|aria-label|title)\s*=\s*["']summar(?:y|ies)["']|Back to summary\b|What would you like to summarise/i;
+      assert.ok(!retiredSummary.test(source), name + ' restores a retired Summary control');
       if (source.includes('<ExportFormatCards')) consumers.push(name);
       if (/['"]xlsx['"]/.test(source) && /['"]pdf['"]/.test(source)) {
         console.log('PDF and Excel source:', name);

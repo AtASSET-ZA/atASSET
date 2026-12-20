@@ -31,3 +31,19 @@ test('only the current authorised link adds a tracker card and permits reminders
   assert.deepEqual(await cards(),[]);
   assert.equal(await allowed(),false);
 });
+
+test('a short first page only fetches more when there are link schedules', async()=>{
+  let links=[];
+  const {listInitialDealerTrackedAssets}=load('lib/dealer-maintenance-initial-load.ts',{
+    './dealer-maintenance-tracker':{ensureDealerMaintenanceTrackerTables:async()=>{}},
+    './maintenance-reminders':{ensureMaintenanceReminders:async()=>{}},
+    './db':{getDb:()=>({query:async(sql,params)=>{
+      assert.equal(params[0],'dealer');
+      return {rows:sql.includes('maintenance_reminder_sources')?links:[]};
+    }})}
+  });
+  const first=()=>listInitialDealerTrackedAssets({dealerUserId:'dealer'});
+  assert.equal((await first()).hasMore,false);
+  links=[{id:'shared'}];
+  assert.equal((await first()).hasMore,true);
+});

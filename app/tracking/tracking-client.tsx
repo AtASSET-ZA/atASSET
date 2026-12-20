@@ -24,7 +24,7 @@ export default function TrackingClient({
   useEffect(() => setAssets(initialAssets), [initialAssets]);
 
   useEffect(() => {
-    // The fast first page only contains direct grants. Links are checked in the signed-in API.
+    if (!initialAssetsHaveMore) return undefined;
     let cancelled = false;
     const timeout = window.setTimeout(() => {
       void (async () => {

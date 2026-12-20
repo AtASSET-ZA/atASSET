@@ -24,7 +24,7 @@ export default function DealerMaintenanceClient({
   useEffect(() => setAssets(initialAssets), [initialAssets]);
 
   useEffect(() => {
-    // The initial page only includes permanent grants.
+    if (!initialAssetsHaveMore) return undefined;
     let cancelled = false;
     const timeout = window.setTimeout(() => {
       void (async () => {

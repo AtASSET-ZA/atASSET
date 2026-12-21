@@ -1,4 +1,5 @@
 'use client';
+import { useVisibleRows } from './useVisibleRows';
 import { matchMaintenanceType } from '../lib/maintenance-type-search';
 import AssetChooseIcon from './AssetChooseIcon';
 import AssetPickerDetail from './AssetPickerDetail';
@@ -49,6 +50,7 @@ export default function MaintenanceChecklistBrowser({ assets, initialAssetId, on
   const saved = useAssetChecklistItems(asset?.id, endpoint);
   const checklist = { ...baseChecklist, customItems: saved.items };
   const [editing, setEditing] = useState(false);
+  const rowLimit = useVisibleRows(!editing && (mode === 'checked' || mode === 'serviced') ? 5 : 0);
   const [target, setTarget] = useState<{ id: string; label: string; description: string; revision?: number } | null>(null);
   const [deleting, setDeleting] = useState(false);
   function openEditor(item: typeof target, remove = false) {
@@ -166,7 +168,7 @@ export default function MaintenanceChecklistBrowser({ assets, initialAssetId, on
             <label htmlFor="checklist-item-instructions"><span>Instructions (optional)</span><textarea id="checklist-item-instructions" value={description} maxLength={500} rows={2} placeholder="Details" disabled={!!busy} onChange={event => setDescription(event.target.value)} /></label>
             </>}
           </form> : null}
-          <ul hidden={editing} className={styles.items}>{options.map(item => <li key={item.id} data-selected={selected.has(`${mode}:${item.id}`)}><label className={styles.itemLabel}><input type="checkbox" checked={selected.has(`${mode}:${item.id}`)} disabled={!!busy || editing} onChange={() => toggleItem(`${mode}:${item.id}`)} /><span className={styles.itemCopy}><strong>{item.label}</strong>{item.description ? <span className={styles.itemDescription}>{item.description}</span> : null}</span></label>{canRemove ? <div className={styles.rowActions}><ItemActionButton action="edit" name={item.label} disabled={!!busy || editing} onClick={() => openEditor(item)} /><ItemActionButton action="delete" name={item.label} disabled={!!busy || editing} onClick={() => openEditor(item, true)} /></div> : null}</li>)}</ul>
+          <ul ref={rowLimit} hidden={editing} className={styles.items}>{options.map(item => <li key={item.id} data-selected={selected.has(`${mode}:${item.id}`)}><label className={styles.itemLabel}><input type="checkbox" checked={selected.has(`${mode}:${item.id}`)} disabled={!!busy || editing} onChange={() => toggleItem(`${mode}:${item.id}`)} /><span className={styles.itemCopy}><strong>{item.label}</strong>{item.description ? <span className={styles.itemDescription}>{item.description}</span> : null}</span></label>{canRemove ? <div className={styles.rowActions}><ItemActionButton action="edit" name={item.label} disabled={!!busy || editing} onClick={() => openEditor(item)} /><ItemActionButton action="delete" name={item.label} disabled={!!busy || editing} onClick={() => openEditor(item, true)} /></div> : null}</li>)}</ul>
           {!editing && !options.length && !saved.loading ? <p className={styles.empty}>No items yet.{canEdit ? ' Add a task.' : ''}</p> : null}
         </> : null}
       </div>

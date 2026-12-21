@@ -1,4 +1,5 @@
 'use client';
+import { useVisibleRows } from './useVisibleRows';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useLeadDialog } from './leads/useLeadDialog';
 import maintenanceStyles from './MaintenanceDialog.module.css';
@@ -16,6 +17,7 @@ export default function AssetPartsModal({ endpoint, assetTitle, assetSubtitle, o
   const [data, setData] = useState<PartsData | null>(null);
   const [adding, setAdding] = useState(initialAdd);
   const [step, setStep] = useState(0);
+  const rowLimit = useVisibleRows(step === 0 ? 4 : 0);
   const stepHeading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { if (adding) stepHeading.current?.focus(); }, [step, adding]);
   const [error, setError] = useState('');
@@ -195,7 +197,7 @@ export default function AssetPartsModal({ endpoint, assetTitle, assetSubtitle, o
               <button type="button" className={checklistStyles.addButton} onClick={() => choosePart('other', '')}>+ Add part</button>
             </>}
           </div>
-          <fieldset disabled={busy} className={styles.fields}>
+          <fieldset ref={rowLimit} disabled={busy} className={styles.fields}>
             {step === 0 && <>
               {!suggestions.length && query && <p className={styles.full}>No matching parts.</p>}
               {suggestions.map(item => {

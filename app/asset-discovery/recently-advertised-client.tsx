@@ -1,5 +1,5 @@
 "use client";
-import DiscoveryAppDetails, { DiscoveryFacts, PhotoNotice } from '../../components/DiscoveryAppDetails';
+import DiscoveryAppDetails, { DiscoveryFacts, DiscoveryLocation, PhotoNotice } from '../../components/DiscoveryAppDetails';
 import AssetDetailIcon from "../../components/asset-register/AssetDetailIcon";
 import detailStyles from "../../components/DiscoveryDetails.module.css";
 import { advertReviewNote, advertTitle, knownDetail } from "../../lib/discovery-display";
@@ -445,10 +445,7 @@ export default function RecentlyAdvertisedClient({
     return (
       <DiscoveryAppDetails id={`recent-advert-${advert.id}`} title={title}
         status={isLiveAdvert && <span className={detailStyles.liveStatus}>Live advert</span>}
-        subtitle={<span className={detailStyles.advertLocation}>
-          {type && <span><AssetDetailIcon kind="cube" />{type}</span>}
-          <span><AssetDetailIcon kind="location" />{location}</span>
-        </span>}
+        subtitle={<DiscoveryLocation type={type} location={location} />}
         onClose={() => setExpandedAdvertId(null)}>
         <div className={`${detailStyles.assetBody} ${detailStyles.advertBody}`} data-has-photos={hasPhotos} data-archived={archived || undefined}>
           <section className={detailStyles.advertOffer} aria-label="Advert information">

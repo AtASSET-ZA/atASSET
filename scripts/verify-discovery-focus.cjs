@@ -68,7 +68,7 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
     accountType, canBrowse: accountType !== 'owner' || participationEnabled, canContact: accountType !== 'public',
     participationEnabled, reason: participationEnabled ? 'allowed' : 'participation_disabled',
   });
-  let approved=false,fail=false,requested=false,denied=false,failedPhoto=false;
+  let dealerShare=false,approved=false,fail=false,requested=false,denied=false,failedPhoto=false;
   const submissions = [];
   let rejectNextEnquiry = false;
   const state = () => approved ? 'approved' : denied ? 'temporarily_denied' : requested ? 'pending' : null;
@@ -110,7 +110,7 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
      pagination: {page, pageSize, totalItems, totalPages: Math.ceil(totalItems / pageSize), rangeStart: offset + 1, rangeEnd: offset + listings.length}});
    }
    if(url.includes('/api/asset-discovery')&&!url.includes('/assets/'))return respond({ok:true,access:access(),assets:[{...asset,approvedAtIso:approved?'2026-12-01T12:00:00Z':null,enquiryId:state()?'enquiry-1':null,enquiryStatus:state(),requestAgainAtIso:denied?'2099-01-01T12:00:00Z':null}],pagination:{page:1,pageSize:10,totalItems:1,totalPages:1,rangeStart:1,rangeEnd:1},summary:{totalAssets:1,typeCount:1,provinceCount:1}});
-   if(url.includes('/assets/'))return fail?request.respond({status:500,contentType:'application/json',body:'{"ok":false,"error":"Fixture details unavailable"}'}):respond({ok:true,details:{asset,enquiryStatus:state(),enquiryId:state()?'enquiry-1':null,photosUnlocked:approved,contactUnlocked:approved,photoUrls:approved?[...(failedPhoto?['https://discovery.test/unavailable.jpg']:[]),'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400"><rect width="600" height="400" fill="green"/></svg>']:[],ownerContact:approved?{businessName:'Test equipment owner',phone:'0123456789',email:'owner@example.test',location:'George, Western Cape'}:null,accessSource:approved?'approved_enquiry':null}});
+   if(url.includes('/assets/'))return fail?request.respond({status:500,contentType:'application/json',body:'{"ok":false,"error":"Fixture details unavailable"}'}):respond({ok:true,details:{asset,enquiryStatus:state(),enquiryId:state()?'enquiry-1':null,photosUnlocked:approved||dealerShare,contactUnlocked:approved,photoUrls:approved||dealerShare?[...(failedPhoto?['https://discovery.test/unavailable.jpg']:[]),'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400"><rect width="600" height="400" fill="green"/></svg>']:[],ownerContact:approved?{businessName:'Test equipment owner',phone:'0123456789',email:'owner@example.test',location:'George, Western Cape'}:null,accessSource:approved?'approved_enquiry':dealerShare?'dealer_share':null}});
    if(url.startsWith('data:'))return request.continue();
    if(url==='https://discovery.test/')return request.respond({contentType:'text/html',body:'<html><body></body></html>'});
    return request.abort();
@@ -259,21 +259,26 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
    const trigger='button[aria-label="Open Toyota Hilux details"]';
    await page.click('[data-discovery-card] h2, [data-discovery-card] h3');
    const dialog = '#discovery-details-fixture-1';
-   await page.waitForFunction(selector => document.querySelector(selector)?.textContent.includes('Photos and contact details unlock with owner approval.'), {}, dialog);
-   if(!compact) assert.equal(await accessMessageLines(),1,'Approval message fits on one line at '+width);
+   await page.waitForFunction(selector => document.querySelector(selector)?.textContent.includes('Request access to view photos and contact details'), {}, dialog);
+   if(!compact) assert.ok(await accessMessageLines() <= 3,'Approval message fits the details column at '+width);
    const summary = await page.$eval(dialog, panel => {
     const header = panel.querySelector('header');
     const title = header.querySelector('h2').getBoundingClientRect();
     const labels = [...panel.querySelectorAll('dt')];
     const facts = panel.querySelector('dl').getBoundingClientRect();
     const notice = panel.querySelector('[aria-label="Owner access"]');
-    const lock = notice.querySelector('svg').parentElement.getBoundingClientRect();
+    const lock = [...panel.querySelectorAll('strong')].find(el => el.textContent === 'Private photos').parentElement.getBoundingClientRect();
+    const copy = notice.querySelector('h3').getBoundingClientRect();
+    const stacked = lock.top >= facts.bottom;
     const actions = [...notice.querySelectorAll('button')];
     const enquire = actions.at(-1).getBoundingClientRect();
     const close = header.querySelector('button[data-modal-close]');
     return { width: panel.clientWidth, facts: labels.map(label => label.textContent.trim()),
-     ordered: facts.top > title.bottom && lock.top > facts.bottom && enquire.top > lock.bottom,
-     aligned: Math.abs(facts.left - title.left) < 2 && Math.abs(lock.left - facts.left) < 2 && Math.abs(enquire.right - facts.right) < 2,
+     ordered: facts.top > title.bottom && copy.top > facts.bottom && enquire.top > copy.bottom,
+     stacked, approvedRequired: header.textContent.includes('Approval required'),
+     aligned: Math.abs(lock.left - title.left) < 2 && Math.abs(enquire.right - facts.right) < 2 &&
+       (stacked ? Math.abs(facts.left - lock.left) < 2 && lock.top > enquire.bottom
+         : lock.right < facts.left && Math.abs(lock.top - facts.top) < 2 && Math.abs(lock.bottom - enquire.bottom) < 2),
      actions: actions.map(button => button.textContent.trim()),
      closeText: close.textContent.trim(), closeWidth: close.getBoundingClientRect().width };
    });
@@ -281,7 +286,9 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
    assert.ok(summary.closeText === '×' && summary.closeWidth >= 44);
    assert.deepEqual(summary.actions, ['Request access', 'Enquire']);
    assert.ok(summary.ordered && summary.aligned, 'Asset details and actions share the design grid at '+width);
-   if (width >= 1440) assert.ok(summary.width >= 1100);
+   assert.ok(summary.approvedRequired);
+   if (width >= 1440) assert.ok(!summary.stacked && summary.width >= 900 && summary.width <= 1050);
+   if (compact) assert.ok(summary.stacked);
    requestPanelWidths.set(width, summary.width);
    assert.equal(await page.$$eval('[role="dialog"]', nodes => nodes.length), 1);
    assert.equal(await page.$eval(dialog, e => e.closest('[data-discovery-card]')), null);
@@ -291,7 +298,7 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
      return Math.abs(r.left - (innerWidth - r.right)) < 2 && r.top >= 0 && r.bottom <= innerHeight && e.scrollWidth <= e.clientWidth;
    }), 'Detail dialog fits and is centered');
    assert.equal(await page.$(dialog + ' img'), null);
-   assert.equal(await page.$(dialog + ' a[href^="tel:"]'), null);
+   assert.equal(await page.$(dialog + ' a[href^="tel:"], '+dialog+' a[href^="mailto:"], '+dialog+' a[href*="wa.me"]'), null);
    const scroll = await page.evaluate(() => window.scrollY);
    await page.screenshot({path:path.join(evidence,'discovery-'+width+'.png')});
    await page.click('button[aria-label="Close asset details"]');
@@ -312,7 +319,7 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
   await clickAction('Request access');
   await page.waitForFunction(() => document.querySelector('[data-discovery-card]').textContent.includes('Awaiting approval'));
   assert.deepEqual(submissions.at(-1), {assetId:asset.id, message:''});
-  assert.equal(await accessMessageLines(),1,'Pending message fits on one line');
+  assert.ok(await accessMessageLines() <= 2,'Pending message fits the details column');
   await clickAction('Retract request');
   await page.waitForFunction(() => document.querySelector('[data-discovery-card]').textContent.includes('Approval required'));
   await page.keyboard.press('Escape');
@@ -375,6 +382,14 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
    await page.keyboard.press('Escape');
   }
   denied=false;
+  // A direct share unlocks the gallery without granting contact access.
+  dealerShare=true;
+  await open(1440);
+  await page.click(openHilux);
+  await page.waitForSelector(details+' button[aria-label="Open Toyota Hilux photo 1"]');
+  assert.equal(await page.$eval(details, el=>!!el.querySelector('a[href^="tel:"], a[href^="mailto:"], a[href*="wa.me"]')),false);
+  await page.keyboard.press('Escape');
+  dealerShare=false;
   approved=true;await open(390,true);await page.click('button[aria-label="Open Toyota Hilux details"]');await page.waitForSelector('button[aria-label="Open Toyota Hilux photo 1"]');await page.click('button[aria-label="Open Toyota Hilux photo 1"]');await page.waitForSelector('button[aria-label="Close asset photos"]');await page.keyboard.press('Escape');await page.waitForFunction(()=>!document.querySelector('button[aria-label="Close asset photos"]'));assert.ok(await page.$('#discovery-details-fixture-1'));await page.click('button[aria-label="Close asset details"]');
   approved=true;await open(1440);await page.click('button[aria-label="Open Toyota Hilux details"]');
   await page.waitForSelector('button[aria-label="Open Toyota Hilux photo 1"]');
@@ -398,12 +413,14 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
    });
    assert.ok(measurement.fitsWidth, 'No horizontal overflow at '+width);
    if(width===1440) assert.ok(measurement.fitsHeight && measurement.aligned, 'Facts align and desktop content fits at 650px height');
-   assert.ok(await page.$(details+' a[href^="tel:"]'));
-   assert.ok(await page.$(details+' a[href^="mailto:"]'));
-   assert.ok(await page.$(details+' a[href*="wa.me"]'));
+   assert.ok(await page.$eval(details+' header', el=>el.textContent.includes('Access approved')));
+   assert.ok(await page.$(details+' a[href="tel:0123456789"]'));
+   assert.ok(await page.$(details+' a[href="mailto:owner@example.test"]'));
+   assert.equal(await page.$eval(details+' a[href*="wa.me"]', el=>el.textContent.trim()),'Enquire');
    await page.screenshot({path:path.join(evidence,'approved-discovery-'+width+'.png')});
    await page.click(details+' button[aria-label="Next photo"]');
    await page.waitForSelector(details+' button[aria-label="Open Toyota Hilux photo 2"]:not([disabled])');
+   await page.screenshot({path:path.join(evidence,'gallery-'+width+'.png')});
    await page.keyboard.press('Escape');
   }
   failedPhoto=false;

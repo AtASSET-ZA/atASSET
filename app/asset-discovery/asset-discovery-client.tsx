@@ -1,6 +1,6 @@
 "use client";
 import { PageHelpHeading } from '../../components/PageHelp';
-import DiscoveryAppDetails, { DiscoveryFacts, PhotoNotice } from '../../components/DiscoveryAppDetails';
+import DiscoveryAppDetails, { DiscoveryFacts, DiscoveryLocation, PhotoNotice } from '../../components/DiscoveryAppDetails';
 import SettingsDetailIcon from '../../components/SettingsDetailIcon';
 import ListPagination from '../../components/ListPagination';
 import RecentAdvertGallery from "../../components/RecentAdvertGallery";
@@ -208,15 +208,6 @@ function RefreshIcon({ className }: IconProps) {
         strokeLinejoin="round"
       />
       <path d="M20 20v-4h-4" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-function WhatsAppIcon({ className }: IconProps) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M12 3.25a8.55 8.55 0 0 0-7.26 13.05l-1.06 3.9 4.04-1.02A8.55 8.55 0 1 0 12 3.25Z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M8.55 7.65c.22-.48.45-.5.68-.5h.6c.2 0 .43.05.57.38l.78 1.82c.1.27.08.5-.08.72l-.42.53c-.1.12-.13.28-.05.43.48.9 1.35 1.78 2.34 2.34.15.08.3.05.43-.05l.53-.42c.22-.17.45-.2.72-.08l1.82.78c.33.13.38.37.38.57v.6c0 .23-.02.47-.5.68-.5.22-1.14.34-1.9.24-2.28-.32-5.83-3.86-6.15-6.15-.1-.76.02-1.4.25-1.9Z" fill="currentColor" />
     </svg>
   );
 }
@@ -1119,41 +1110,35 @@ export default function AssetDiscoveryClient({
     const busy = processingAssetIds.has(asset.id);
     if (contact) {
       const whatsapp = ownerWhatsAppHref(contact, asset);
+      const enquiryHref = whatsapp || (contact.email ? `mailto:${contact.email}` : contact.phone ? `tel:${contact.phone}` : "");
       return <section className={detailStyles.ownerCard} aria-label="Owner contact">
-        <div className={detailStyles.ownerIdentity}>
-          <span className={detailStyles.ownerIcon}><SettingsDetailIcon name={contact.businessName ? "business" : "person"} /></span>
-          <div>
-            <span className={detailStyles.ownerLabel}>Owner contact</span>
-            <h3>{contact.businessName || contact.name || "Asset owner"}</h3>
-            {contact.location && <p>{contact.location}</p>}
-          </div>
+        <div className={detailStyles.contactLinks}>
+          <div><span>Owner</span><strong>{contact.businessName || contact.name || "Asset owner"}</strong></div>
+          {contact.location && <div><span>Location</span><strong>{contact.location}</strong></div>}
+          {contact.phone && <div><span>Phone</span>
+            <a href={`tel:${contact.phone}`} aria-label={`Call owner at ${contact.phone}`}>{contact.phone}</a>
+          </div>}
+          {contact.email && <div><span>Email</span>
+            <a href={`mailto:${contact.email}`} aria-label={`Email owner at ${contact.email}`}>{contact.email}</a>
+          </div>}
         </div>
-        {(contact.phone || contact.email) && <div className={detailStyles.contactLinks}>
-          {contact.phone && <a href={`tel:${contact.phone}`} aria-label={`Call owner at ${contact.phone}`}>
-            <SettingsDetailIcon name="phone" /><span>{contact.phone}</span>
-          </a>}
-          {contact.email && <a href={`mailto:${contact.email}`} aria-label={`Email owner at ${contact.email}`}>
-            <SettingsDetailIcon name="email" /><span>{contact.email}</span>
-          </a>}
-        </div>}
-        {whatsapp && <a className={`${detailStyles.primary} ${detailStyles.whatsapp}`} href={whatsapp}
-          target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">
-          <WhatsAppIcon className={styles.contactActionIcon} />WhatsApp owner
-        </a>}
         {asset.approvedAtIso && <p className={detailStyles.accessUntil}>Access until {contactAccessExpiry(asset.approvedAtIso)}</p>}
+        {enquiryHref && <a className={detailStyles.primary} href={enquiryHref}
+          aria-label={whatsapp ? "Enquire via WhatsApp" : contact.email ? "Enquire by email" : "Enquire by phone"}
+          title={whatsapp ? "WhatsApp owner" : undefined}
+          target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">
+          Enquire
+        </a>}
       </section>;
     }
     const badge = discoveryAccessBadge(asset);
     return <section className={detailStyles.accessSummary} aria-label="Owner access">
-      <div className={detailStyles.accessNotice}>
-        <span className={detailStyles.accessIcon} data-tone={badge.tone}>
-          <SettingsDetailIcon name={badge.tone === "approved" ? "approvals" : "lock"} />
-        </span>
-        <div className={detailStyles.accessCopy}>
-          <h3>{badge.label}</h3>
-          <p>{ownerAccessDescription(asset, details.photosUnlocked)}</p>
-          {details.accessSource === "dealer_share" && <p>Photos are available through your existing asset share.</p>}
-        </div>
+      <div className={detailStyles.accessCopy}>
+        <h3>{badge.tone === "required" ? "Owner approval" : badge.label}</h3>
+        <p>{badge.tone === "required" && privateDiscoveryAccess && !details.photosUnlocked
+          ? "Request access to view photos and contact details, or include a message with your request."
+          : ownerAccessDescription(asset, details.photosUnlocked)}</p>
+        {details.accessSource === "dealer_share" && <p>Photos are available through your existing asset share.</p>}
       </div>
       {access?.accountType === "public"
         ? <div className={detailStyles.actions}><a className={detailStyles.primary} href={`/auth?returnTo=${encodeURIComponent(`/asset-discovery?openAsset=${encodeURIComponent(asset.id)}`)}`}>Sign in to enquire</a></div>
@@ -1212,22 +1197,31 @@ export default function AssetDiscoveryClient({
 
 
     const info = details?.asset || asset;
+    const badge = discoveryAccessBadge(asset);
     return (
       <DiscoveryAppDetails id={`discovery-details-${asset.id}`} title={assetDisplayName(asset)}
-        subtitle={[knownDetail(info.type), knownDetail(info.province)].filter(Boolean).join(" · ")}
-        summary={<DiscoveryFacts inline facts={[["Year", knownDetail(info.year)], ["Usage", knownDetail(info.usage)], ["Condition", knownDetail(info.condition)]]} />}
+        subtitle={<DiscoveryLocation type={knownDetail(info.type)} location={knownDetail(info.province)} />}
+        status={<span className={detailStyles.liveStatus} data-tone={badge.tone}>{badge.label}</span>}
         onClose={() => setExpandedAssetId(null)}>
         {isLoading ? <p role="status">Loading asset details…</p>
           : detailsError ? <p role="alert">{detailsError}</p>
-          : details && <div className={detailStyles.assetBody}>
-            <div className={photoUrls.length ? detailStyles.columns : detailStyles.single}>
-              {photoUrls.length > 0
-                ? <RecentAdvertGallery assetDetails compact={compactAppMode} id={`discovery-${asset.id}`}
-                    title={assetDisplayName(asset)} urls={photoUrls} onOpen={index => openDiscoveryPhotoModal(asset, photoUrls, index)} />
-                : details.photosUnlocked && <PhotoNotice />}
-              {renderContact(asset, details)}
+          : details && <div className={`${detailStyles.assetBody} ${detailStyles.advertBody} ${detailStyles.discoveryBody}`}>
+            <div className={detailStyles.advertMedia}>
+              {!details.photosUnlocked
+                ? <div className={detailStyles.privatePhotos}>
+                    <SettingsDetailIcon name="lock" />
+                    <strong>Private photos</strong>
+                  </div>
+                : photoUrls.length > 0
+                  ? <RecentAdvertGallery overlayControls assetDetails compact={compactAppMode} id={`discovery-${asset.id}`}
+                      title={assetDisplayName(asset)} urls={photoUrls} onOpen={index => openDiscoveryPhotoModal(asset, photoUrls, index)} />
+                  : <PhotoNotice />}
             </div>
-            {notice?.assetId === asset.id && <div role={notice.tone === "error" ? "alert" : "status"} className={notice.tone === "error" ? styles.noticeError : styles.noticeSuccess}>{notice.message}</div>}
+            <div className={detailStyles.advertOffer}>
+              <DiscoveryFacts facts={[["Year", knownDetail(info.year)], ["Usage", knownDetail(info.usage)], ["Condition", knownDetail(info.condition)]]} />
+              {renderContact(asset, details)}
+              {notice?.assetId === asset.id && <div role={notice.tone === "error" ? "alert" : "status"} className={notice.tone === "error" ? styles.noticeError : styles.noticeSuccess}>{notice.message}</div>}
+            </div>
           </div>}
       </DiscoveryAppDetails>
     );

@@ -13,12 +13,11 @@ type Props = {
   title: string;
   subtitle: ReactNode;
   status?: ReactNode;
-  summary?: ReactNode;
   onClose: () => void;
   children: ReactNode;
 };
 
-function DetailsPanel({ id, title, subtitle, status, summary, onClose, children }: Props) {
+function DetailsPanel({ id, title, subtitle, status, onClose, children }: Props) {
   const panel = useLeadDialog(onClose);
 
   useEffect(() => {
@@ -49,19 +48,18 @@ function DetailsPanel({ id, title, subtitle, status, summary, onClose, children 
         event.stopPropagation();
         if (event.target === event.currentTarget) onClose();
       }}>
-      <section ref={panel} id={id} className={`${styles.panel} ${summary ? styles.widePanel : ''} ${chrome.surface} ${chrome.flush}`}
+      <section ref={panel} id={id} className={`${styles.panel} ${chrome.surface} ${chrome.flush}`}
         role="dialog" aria-modal="true" aria-labelledby={`${id}-title`}>
-        <header className={summary ? styles.assetHeader : chrome.header}>
+        <header className={chrome.header}>
           <div className={status ? styles.headingWithStatus : undefined}>
             <h2 id={`${id}-title`}>{title}</h2>
             {status}
             {subtitle && <p>{subtitle}</p>}
           </div>
-          <button type="button" className={summary ? styles.assetClose : chrome.close} onClick={onClose}
-            aria-label="Close asset details" data-modal-close={summary ? "text" : "true"}>×</button>
+          <button type="button" className={chrome.close} onClick={onClose}
+            aria-label="Close asset details" data-modal-close="true">×</button>
         </header>
-        <div className={`${styles.scroll} ${summary ? styles.assetScroll : chrome.body}`}>
-          {summary}
+        <div className={`${styles.scroll} ${chrome.body}`}>
           {children}
         </div>
       </section>
@@ -73,14 +71,22 @@ export default function DiscoveryAppDetails(props: Props) {
   return createPortal(<DetailsPanel {...props} />, document.body);
 }
 
-export function DiscoveryFacts({ facts, inline = false }: { facts: Array<[string, string]>; inline?: boolean }) {
+export function DiscoveryLocation({ type, location }: { type: string; location: string }) {
+  if (!type && !location) return null;
+  return <span className={styles.advertLocation}>
+    {type && <span><AssetDetailIcon kind="cube" />{type}</span>}
+    {location && <span><AssetDetailIcon kind="location" />{location}</span>}
+  </span>;
+}
+
+export function DiscoveryFacts({ facts }: { facts: Array<[string, string]> }) {
   const visible = facts.filter(([, value]) => value);
   if (!visible.length) return null;
-  return <dl className={inline ? styles.inlineFacts : styles.facts}>
+  return <dl className={styles.facts}>
     {visible.map(([label, value]) => (
       <div key={label}>
-        <dt className={inline ? undefined : cards.detailLabel}>
-          {!inline && <AssetDetailIcon kind={label.toLowerCase()} />}{label}
+        <dt className={cards.detailLabel}>
+          <AssetDetailIcon kind={label.toLowerCase()} />{label}
         </dt>
         <dd>{value}</dd>
       </div>

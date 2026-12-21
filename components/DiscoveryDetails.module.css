@@ -25,7 +25,6 @@
   min-height: 0;
   overflow: hidden;
 }
-.panel.widePanel { width: min(74rem, 100%); container-type: inline-size; }
 .scroll { overflow-y: auto; scrollbar-gutter: stable; }
 .columns {
   display: grid;
@@ -108,7 +107,6 @@
   .panel .scroll.scroll::-webkit-scrollbar { width: 8px !important; }
 }
 
-/* Keep the asset facts together above the gallery and owner information. */
 .scroll:has(.assetBody) { container-type: inline-size; scrollbar-gutter: auto; }
 .panel:has(.advertBody) > header { --account-dialog-padding: 1.4rem; }
 .panel:has(.advertBody) > .scroll { --account-dialog-padding: 1.4rem; }
@@ -133,119 +131,47 @@
 .assetBody .facts dt { padding: 0; gap: .45rem; background: transparent; color: var(--app-text, #29483b); }
 .assetBody .facts dt svg { width: 1rem; height: 1rem; flex-basis: 1rem; padding: 0; background: transparent; color: var(--app-accent, #17654d); }
 .assetBody .facts dd { margin-top: .25rem; padding: 0; font-size: 1.12rem; line-height: 1.25; }
-.ownerCard {
+.privatePhotos {
   display: grid;
-  align-content: start;
-  gap: .9rem;
-  min-width: 0;
-  padding: 1.15rem;
-  border: 1px solid var(--app-line, #d3e1da);
+  place-content: center;
+  justify-items: center;
+  gap: .75rem;
+  min-height: 17.5rem;
+  height: 100%;
   border-radius: 1rem;
-  background: var(--app-surface, #fff);
+  color: #fff;
+  background: radial-gradient(ellipse at center, #195540, #0a2e23);
+  font-size: 1.24rem;
 }
-.ownerCard :is(h3, p) { margin: 0; overflow-wrap: anywhere; }
-.ownerIdentity { display: grid; grid-template-columns: 2.65rem minmax(0, 1fr); gap: .75rem; align-items: start; }
-.ownerIcon { display: grid; place-items: center; width: 2.65rem; height: 2.65rem; border-radius: .8rem; background: var(--app-surface-soft, #e8f3ed); }
-.ownerIcon svg { width: 1.45rem; height: 1.45rem; color: var(--app-accent, #186149); }
-.ownerLabel, .ownerIdentity p, .accessUntil { font-size: .9rem; line-height: 1.4; font-weight: 650; color: var(--app-muted, #425e51); }
-.ownerIdentity h3 { margin: .15rem 0; font-size: 1.25rem; line-height: 1.22; letter-spacing: -.025em; }
-.contactLinks { display: grid; border-block: 1px solid var(--app-line, #d7e4dd); }
-.contactLinks a { display: flex; align-items: center; gap: .7rem; min-width: 0; min-height: 2.75rem; padding: .25rem; font-weight: 700; color: var(--app-accent, #195d46); text-decoration: underline; text-underline-offset: .18em; text-decoration-color: var(--app-line, #acc5b9); }
-.contactLinks a + a { border-top: 1px solid var(--app-line, #d7e4dd); }
-.contactLinks a:hover { text-decoration-color: currentColor; }
-.contactLinks span { overflow-wrap: anywhere; }
-.contactLinks svg { color: inherit; }
-.whatsapp { width: 100%; }
-.whatsapp svg { width: 1.25rem; height: 1.25rem; flex-shrink: 0; }
-.ownerCard a:focus-visible { outline: 3px solid var(--app-accent, #237a55); outline-offset: 2px; }
-.widePanel {
-  --preview-inset: clamp(1rem, 2.8cqi, 2.125rem);
-  color: var(--app-text, #0c3020);
-}
-.assetHeader {
+.privatePhotos svg { width: 3rem; height: 3rem; color: inherit; }
+.liveStatus[data-tone="required"]::before, .liveStatus[data-tone="pending"]::before { background: #d99313; }
+.liveStatus[data-tone="declined"]::before { background: #b84444; }
+.advertBody.discoveryBody .advertOffer { grid-template-rows: auto 1fr; align-content: stretch; }
+.discoveryBody .mediaNote { height: 100%; }
+.ownerCard, .accessSummary { display: grid; min-width: 0; align-content: space-between; gap: .85rem; }
+.accessSummary { padding-top: .65rem; }
+.accessCopy { min-width: 0; overflow-wrap: anywhere; }
+.accessCopy h3 { margin: 0; font-size: 1.35rem; line-height: 1.3; font-weight: 750; }
+.accessCopy p { margin: .4rem 0 0; font-size: 1rem; line-height: 1.45; font-weight: 500; }
+.accessCopy time { white-space: nowrap; font-weight: 700; }
+.discoveryBody .accessSummary .actions > * { flex: 1 1 10rem; padding-inline: .65rem; }
+.discoveryBody .enquiryFooter .actions > * { flex: 1 1 auto; min-height: 2.75rem; }
+.ownerCard > .primary { min-height: 3.35rem; }
+.accessUntil { margin: 0; color: var(--app-muted, #425e51); font-size: .9rem; font-weight: 600; }
+.contactLinks > div {
   display: flex;
   justify-content: space-between;
-  align-items: flex-start;
-  gap: 1rem;
-  padding: clamp(1.25rem, 4cqi, 3rem) var(--preview-inset) clamp(1.25rem, 3.25cqi, 2.5rem);
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .25rem .75rem;
+  min-height: 2.7rem;
+  font-weight: 600;
 }
-.assetHeader > div { min-width: 0; overflow-wrap: anywhere; }
-.assetHeader h2 {
-  margin: 0;
-  font-size: clamp(1.5rem, 3.8cqi, 2.85rem);
-  line-height: 1.12;
-  letter-spacing: -.035em;
-  font-weight: 800;
-}
-.assetHeader p { margin: .35rem 0 0; font-size: clamp(.95rem, 2cqi, 1.45rem); font-weight: 550; line-height: 1.4; }
-.assetClose {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 2.75rem;
-  height: 2.75rem;
-  padding: 0;
-  border: 0;
-  border-radius: .6rem;
-  color: var(--app-muted, #475e54);
-  background: transparent;
-  font: inherit;
-  font-size: 2.15rem;
-  line-height: 1;
-  cursor: pointer;
-}
-.assetClose:hover { background: var(--app-surface-soft, #eef4f0); }
-.assetClose:focus-visible, .enquiryForm textarea:focus-visible { outline: 3px solid var(--app-accent, #237a55); outline-offset: 2px; }
-.assetScroll {
-  min-height: 0;
-  padding: 0 var(--preview-inset) var(--preview-inset);
-  scrollbar-gutter: auto;
-  overscroll-behavior: contain;
-}
-.inlineFacts {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-  gap: 1rem;
-  margin: 0 0 clamp(1.2rem, 2.5cqi, 1.875rem);
-  padding: clamp(1rem, 2.2cqi, 1.65rem);
-  border-radius: 1rem;
-  background: color-mix(in srgb, #669a62 15%, var(--app-surface, white));
-}
-.inlineFacts div { min-width: 0; }
-.inlineFacts dt { font-size: clamp(.95rem, 1.9cqi, 1.4rem); font-weight: 700; }
-.inlineFacts dd { margin: .4rem 0 0; font-size: clamp(1.25rem, 3.3cqi, 2.45rem); font-weight: 750; line-height: 1.2; overflow-wrap: anywhere; }
-
-.accessSummary { display: grid; gap: clamp(1.5rem, 3.25cqi, 2.5rem); min-width: 0; }
-.accessNotice { display: flex; align-items: flex-start; gap: clamp(.75rem, 1.85cqi, 1.35rem); }
-.accessIcon {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: clamp(2.75rem, 5.4cqi, 4rem);
-  aspect-ratio: 1;
-  border-radius: .85rem;
-  color: var(--app-warning, #a76608);
-  background: var(--app-warning-soft, #fff3df);
-}
-.accessIcon svg { width: 55%; height: 55%; color: inherit; }
-.accessIcon[data-tone="declined"] { color: var(--app-danger, #842e36); background: var(--app-danger-soft, #f2dfe0); }
-.accessIcon[data-tone="approved"] { color: var(--app-success, #215d40); background: var(--app-success-soft, #e0eee4); }
-.accessCopy { min-width: 0; align-self: center; overflow-wrap: anywhere; }
-.accessCopy h3 { margin: 0; font-size: clamp(1.1rem, 2.25cqi, 1.65rem); line-height: 1.3; font-weight: 750; }
-.accessCopy p { margin: .18rem 0 0; font-size: clamp(.95rem, 1.85cqi, 1.35rem); line-height: 1.45; font-weight: 500; }
-.accessCopy time { white-space: nowrap; font-weight: 700; }
-.accessSummary .actions { justify-content: flex-end; gap: .85rem; }
-.accessSummary :is(.primary, .secondary) {
-  padding: .72rem clamp(1.2rem, 2.6cqi, 2rem);
-  min-height: clamp(2.85rem, 5cqi, 3.75rem);
-  border-radius: .65rem;
-  font-size: clamp(.95rem, 1.9cqi, 1.4rem);
-}
-.accessSummary .primary { background: #0b4024; border-color: #0b4024; }
-.accessSummary .primary:hover:not(:disabled) { background: #082f1b; }
-.accessSummary .secondary { border-color: var(--app-muted, #527063); }
-
+.contactLinks > div + div { border-top: 1px solid var(--app-line, #d7e4dd); }
+.contactLinks :is(strong, a) { margin-left: auto; text-align: right; overflow-wrap: anywhere; font-weight: 750; }
+.contactLinks a { display: grid; align-items: center; min-height: 2.75rem; color: var(--app-accent, #195d46); text-underline-offset: .18em; }
+.contactLinks a:hover { text-decoration: underline; }
+.ownerCard a:focus-visible, .enquiryForm textarea:focus-visible { outline: 3px solid var(--app-accent, #237a55); outline-offset: 2px; }
 .enquiryForm { display: grid; gap: .55rem; min-width: 0; }
 .enquiryForm label { font-size: 1.1rem; font-weight: 750; }
 .enquiryForm p, .enquiryFooter > span { margin: 0; color: var(--app-muted, #485e53); font-size: .95rem; }
@@ -265,7 +191,7 @@
 .advertBody {
   grid-template-areas: "offer" "details" "media";
 }
-.advertBody[data-has-photos="true"] {
+.advertBody.discoveryBody, .advertBody[data-has-photos="true"] {
   grid-template-columns: minmax(0, .87fr) minmax(0, 1fr);
   grid-template-areas: "media offer";
 }
@@ -296,6 +222,7 @@
   .liveStatus { margin-left: 0; font-size: .9rem; }
   .advertLocation { font-size: .88rem; gap: .25rem .6rem; }
   .advertLocation span + span { padding-left: 0; border: 0; }
+  .panel:has(.advertBody) > .scroll { --account-dialog-padding: 1rem; }
   .panel:has(.advertBody) > header { --account-dialog-padding: 1rem; --account-dialog-title-size: 1.3rem; }
 }
 .advertOffer .price { font-size: clamp(1.8rem, 4.4cqi, 2.65rem); overflow-wrap: anywhere; }
@@ -336,10 +263,10 @@
 .advertDetails { grid-area: details; display: grid; gap: 1rem; min-width: 0; }
 .advertDetails .facts > div { padding-inline: .75rem; }
 
-/* Leave room for the photo gallery when the owner has shared it. */
-.widePanel:has(.columns) .assetHeader { padding-block: 1.1rem; }
-.widePanel:has(.columns) .inlineFacts { padding-block: .85rem; margin-bottom: 1rem; }
 @container (max-width: 48rem) {
+  .advertBody.discoveryBody { grid-template-columns: minmax(0, 1fr); grid-template-areas: "offer" "media"; }
+  .privatePhotos { min-height: 8rem; font-size: 1rem; }
+  .privatePhotos svg { width: 2rem; height: 2rem; }
   .advertBody[data-has-photos="true"],
   .advertBody[data-has-photos="true"]:has(.advertDetails:not(:empty)) {
     grid-template-columns: minmax(0, 1fr);
@@ -351,15 +278,10 @@
   .assetBody .columns { grid-template-columns: minmax(0, 1fr); }
 }
 @container (max-width: 25rem) {
-  .inlineFacts { grid-auto-flow: row; gap: 0; padding: .25rem 1rem; }
-  .inlineFacts > div + div { border-top: 1px solid var(--app-line, #d4e0d6); }
   .accessSummary .actions { display: grid; grid-template-columns: 1fr; }
   .enquiryFooter { display: grid; }
-  .inlineFacts > div { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding: .55rem 0; }
-  .inlineFacts dd { margin: 0; text-align: end; }
   .assetBody .facts { grid-template-columns: minmax(0, 1fr); padding: .15rem .85rem; }
   .assetBody .facts > div { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; gap: .8rem; padding: .5rem 0; }
   .assetBody .facts > div + div { border-inline-start: 0; border-top: 1px solid var(--app-line, #d7e4dd); }
   .assetBody .facts dd { margin: 0; text-align: end; font-size: 1rem; }
-  .ownerCard { padding: .85rem; }
 }

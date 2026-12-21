@@ -70,7 +70,7 @@ export default function ShareLinkSettings({
     } finally { setBusy(false); }
   }
 
-  if (!access) return <AssetAccessSettingsDialog key="access" title="Asset link settings" assetTitle={subject}
+  if (!access) return <AssetAccessSettingsDialog key="access" title="What access should they have?" assetTitle={subject}
     licensing={licensing}
     linkSettings onViewOnly={()=>choose('view-only')} onAllowUpdating={()=>choose('allow-updating')} onClose={onClose}>
     {null}

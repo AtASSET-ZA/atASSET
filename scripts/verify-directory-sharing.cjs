@@ -135,7 +135,7 @@ async function check(browser, url) {
       return {
         aligned: [grid, footer].filter(Boolean).every(aligned),
         fieldAligned: !field || ['left', 'right'].every(edge =>
-          Math.abs(bounds(field)[edge] - bounds(grid.querySelector('button[aria-pressed="true"]'))[edge]) <= scale),
+          Math.abs(bounds(field)[edge] - bounds(grid)[edge]) <= scale),
         balancedInset: Math.abs((bounds(header).left - bounds(dialog).left) -
           (bounds(dialog).right - bounds(header).right)) <= scale,
         actionAligned: !footer || Math.abs(bounds(footer.querySelector('button:last-child')).right - bounds(grid).right) <= scale,
@@ -148,14 +148,14 @@ async function check(browser, url) {
       };
     });
     assert.ok(layout.aligned, 'Choice cards and footer should align with the header');
-    assert.ok(layout.fieldAligned, 'The link password field should align with its choice card');
+    assert.ok(layout.fieldAligned, 'The link password field should align with both choice cards');
     assert.ok(layout.balancedInset, 'The dialog should use equal side insets');
     assert.ok(layout.actionAligned, 'The primary action should align with the final card');
     assert.equal(layout.scrollbar, 'none');
     assert.equal(layout.gutter, 'auto');
     assert.equal(layout.pageGutter, 'auto');
     assert.ok(layout.horizontalOverflow <= 1);
-    assert.ok(layout.cardHeight >= 88 && layout.cardHeight <= 96, JSON.stringify(layout));
+    assert.ok(layout.cardHeight >= 140, JSON.stringify(layout));
     if (layout.footerGap !== null) assert.equal(layout.footerGap, 16);
   }
   const categories = ['Finance & accounting', 'Insurance', 'Dealer or Supplier', 'Licence renewal'];
@@ -258,7 +258,7 @@ async function check(browser, url) {
             [...card.querySelectorAll('button')].find(b=>b.textContent.trim()==='Share').click());
           await clickText('Inside atASSET');
         } else {
-          await page.click('[aria-label="Close Asset link settings"]');
+          await page.click('[aria-label="Close What access should they have?"]');
           await page.waitForSelector('[aria-label="Available companies"]');
           await page.click('[aria-label="Back to previous share step"]');
           if (finance) {
@@ -285,7 +285,7 @@ async function check(browser, url) {
         if (scope === 'asset' && role === 'Dealer') {
           if (width === 1440) {
             await assertDesktopShareHeader('[data-access-start]');
-            await assertContainedFeedback('[aria-label="Close Asset link settings"]');
+            await assertContainedFeedback('[aria-label="Close What access should they have?"]');
             await assertContainedFeedback('[aria-label="View only"]');
             await assertContainedFeedback('[data-access-start]');
           }
@@ -312,6 +312,8 @@ async function check(browser, url) {
           assert.equal(await page.$eval(passwordField, input => input.type), 'text');
           await page.click('[aria-label="Hide password"]');
           assert.equal(await page.$eval(passwordField, input => input.type), 'password');
+          await page.type(passwordField, '123');
+          assert.ok(await page.$eval('[data-access-footer] button:last-child', button => !button.disabled));
           await clickText('Back');
           await page.waitForSelector('[data-share-documents]',{visible:true}); await clickText('Back');
           await page.waitForSelector('[data-share-permissions]');
@@ -327,8 +329,8 @@ async function check(browser, url) {
         await page.waitForSelector('[data-share-documents]',{visible:true}); await clickText('Back');
         await page.waitForSelector('[data-share-permissions]');
         await clickText('Back');
-        await page.waitForSelector('[aria-label="Close Asset link settings"]');
-        await page.click('[aria-label="Close Asset link settings"]');
+        await page.waitForSelector('[aria-label="Close What access should they have?"]');
+        await page.click('[aria-label="Close What access should they have?"]');
         if (finance) {
           await assertFinanceChoices();
           await page.keyboard.press('Escape');

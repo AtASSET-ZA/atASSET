@@ -7,17 +7,17 @@ import styles from './ShareLinkPasswordStep.module.css';
 export type LinkPasswordChoice = 'none' | 'set' | 'keep' | 'remove';
 
 const options = {
-  none: { title: 'No password', description: 'Skip the password step.' },
-  set: { title: 'Add a password', description: 'Ask for a password when the link opens.' },
+  none: { title: 'No password', description: 'Open the link without a password.' },
+  set: { title: 'Add a password', description: 'Require a password to open the link.' },
   keep: { title: 'Keep current password', description: 'Use the same password.' },
   remove: { title: 'Remove password', description: 'Open with the link.' },
 };
 
-function PasswordIcon({ lock = false }: { lock?: boolean }) {
+function PasswordIcon({ lock = false, open = false }: { lock?: boolean; open?: boolean }) {
   return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
-    {lock ? <>
+    {lock || open ? <>
       <rect x="5" y="10" width="14" height="11" rx="3" />
-      <path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3" />
+      <path strokeLinecap="round" d={open ? "M8 10V7a4 4 0 0 1 8 0M12 14v3" : "M8 10V7a4 4 0 0 1 8 0v3M12 14v3"} />
     </> : <>
       <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
       <circle cx="12" cy="12" r="3" />
@@ -45,16 +45,16 @@ export default function ShareLinkPasswordStep({ choice, onChoiceChange, password
     remove: 'Open without a password.',
   };
   return <div data-parts-password={partsAudience || undefined} className={`${layout.guideBody} ${styles.passwordSlide}`}>
-    <div className={`${layout.accessChoices} ${styles.passwordChoices}`} data-link-password-choices
+    <div className={`${layout.accessChoices} ${styles.passwordChoices} ${!partsAudience && !protectedLink ? layout.linkCards : ''}`} data-link-password-choices
       data-asset-password={partsAudience ? undefined : protectedLink ? 'protected' : 'pair'} role="group" aria-label={partsAudience ? "Parts link password protection" : "Asset link password protection"}>
       {choices.map(option => <button key={option} type="button" className={`${layout.accessChoice} ${option === 'set' ? layout.permissionsChoice : layout.viewChoice}`} disabled={disabled} aria-pressed={choice === option} onClick={() => {
         setShowPassword(false);
         onChoiceChange(option);
       }}>
-        <span className={layout.choiceIcon}><PasswordIcon lock={option === 'keep' || option === 'set'} /></span>
+        <span className={layout.choiceIcon}><PasswordIcon open={!partsAudience && option === 'none'} lock={option === 'keep' || option === 'set'} /></span>
         <strong className={layout.choiceTitle}>{protectedLink && option === 'set' ? 'Change password' : options[option].title}</strong>
         <span className={layout.choiceDescription}>{partsAudience ? partsDescriptions[option] : options[option].description}</span>
-        {!partsAudience && choice !== option && <span aria-hidden="true" className={layout.choiceChevron} />}
+        {!partsAudience && protectedLink && choice !== option && <span aria-hidden="true" className={layout.choiceChevron} />}
         {choice === option && <svg className={styles.selectedMark} aria-hidden="true" viewBox="0 0 24 24">
           <circle cx="12" cy="12" r="11" fill="currentColor"/>
           <path d="m7 12 3.5 3.5L17 9" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
@@ -68,7 +68,9 @@ export default function ShareLinkPasswordStep({ choice, onChoiceChange, password
           maxLength={128} value={password} disabled={disabled} aria-describedby={password.length > 0 && password.length < 8 ? `${inputId}-hint` : undefined}
           onChange={event => onPasswordChange(event.target.value)} placeholder="At least 8 characters" />
         <button type="button" disabled={disabled} aria-label={showPassword ? 'Hide password' : 'Show password'}
-          aria-pressed={showPassword} onClick={() => setShowPassword(value => !value)}>{showPassword ? 'Hide' : 'Show'}</button>
+          aria-pressed={showPassword} onClick={() => setShowPassword(value => !value)}>
+            {!partsAudience && <PasswordIcon />}{showPassword ? 'Hide' : 'Show'}
+          </button>
       </div>
       {password.length > 0 && password.length < 8 && <small id={`${inputId}-hint`}>Use at least 8 characters.</small>}
     </div>}

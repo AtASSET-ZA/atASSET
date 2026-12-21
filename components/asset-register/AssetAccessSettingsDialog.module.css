@@ -385,7 +385,7 @@
   transform: rotate(45deg);
 }
 .signInHint {
-  grid-column: -2 / -1;
+  grid-column: 2;
   display: flex;
   align-items: center;
   gap: .4rem;
@@ -411,10 +411,7 @@
 @container share-permissions (max-width: 38rem) {
   .dialog [data-permission-groups][data-toolbar-first] { grid-template-columns: minmax(0, 1fr); }
 }
-.dialog [data-access-choices] > [data-access-start]:first-child,
-.dialog [data-access-choices] > [data-access-start]:first-child + .signInHint {
-  grid-column: 1 / -1;
-}
+.dialog [data-access-choices] > [data-access-start]:first-child { grid-column: 1 / -1; }
 
 .dialog [data-access-choices] .choiceDescription,
 .dialog [data-link-password-choices] .choiceDescription {
@@ -514,3 +511,37 @@
   }
   :global(:where(html:not(:has([data-website-canvas])))) .dialog.guideDialog:has([data-share-permissions]) .footer { padding-top: .4rem; }
 }
+
+/* Match the recipient picker for the two asset link decisions. */
+.dialog .linkCards {
+  gap: 1rem;
+}
+.dialog .linkCards .accessChoice {
+  position: relative;
+  grid-template: auto auto auto / minmax(0, 1fr);
+  justify-items: center;
+  align-content: start;
+  text-align: center;
+  row-gap: .5rem;
+  min-height: 10rem !important;
+  padding: 1.25rem .875rem !important;
+  --choice-line: color-mix(in srgb, var(--choice-ink) 48%, var(--app-surface, white));
+  background: linear-gradient(135deg, var(--app-surface, white), var(--choice-soft)) !important;
+}
+.dialog .linkCards .viewChoice { --choice-ink: var(--app-accent, #137b59); }
+.dialog .linkCards .permissionsChoice { --choice-ink: var(--app-info, #216ca4); }
+.dialog .linkCards :is(.choiceIcon, .choiceTitle, .choiceDescription, .signInHint) {
+  grid-area: auto / 1;
+}
+.dialog .linkCards .choiceIcon {
+  width: 3.25rem;
+  height: 3.25rem;
+  margin-bottom: .25rem;
+  border-radius: .875rem;
+  background: var(--choice-soft);
+}
+.dialog .linkCards .choiceIcon svg {
+  width: 1.85rem;
+  height: 1.85rem;
+}
+.dialog .linkCards .choiceTitle { color: var(--app-text, #123e31); }

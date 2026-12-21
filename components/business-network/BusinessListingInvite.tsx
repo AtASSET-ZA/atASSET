@@ -190,19 +190,22 @@ function BusinessListingInviteForm({ audience, onBackToRecipients, internalRecip
       assetTitle={sendLink && internalRecipient && step === 'access' ? `${internalRecipient.name} · ${assetTitle}` : assetTitle}
       guideLayout={!link && step === 'password'} className={link && sendLink ? styles.deliveryDialog : styles.inviteDialog}
       subheader={!link && (step === 'recipient' || step === 'message') ? <p className={assetStyles.assetLinkSubject}>{assetTitle}</p> : undefined}
-      title={link ? (sendLink ? "How would you like to share?" : "Invite a business") : step === 'access' ? "Asset link settings" : step === 'password' ? "Protect your asset link" : step === 'message' ? "Add a message" : "Before you share"}
+      title={link ? (sendLink ? "How would you like to share?" : "Invite a business") : step === 'access' ? "What access should they have?" : step === 'password' ? "Protect your asset link" : step === 'message' ? "Add a message" : "Before you share"}
       titleId={titleId} descriptionId={step === 'access' || link ? descriptionId : undefined}
       closeLabel={sendLink ? "Back to share options" : "Close business invitation"} onClose={close}
       footer={!link && step === 'password' ? (<div data-access-actions className={`${assetStyles.formActions} ${assetStyles.exportActions} ${assetStyles.quoteTrackingSettingsActions}`}>
             <button type="button" className={assetStyles.secondaryButton} onClick={()=>{setStep(beforePassword);setAccepted(false);}}>Back</button>
-            <button type="button" className={assetStyles.primaryButton} disabled={protectLink && password.length < 8} onClick={()=>setStep(sendLink ? 'message' : 'recipient')}>Continue</button>
+            {protectLink && <button type="button" className={assetStyles.primaryButton} disabled={password.length < 8} onClick={()=>setStep(sendLink ? 'message' : 'recipient')}>Continue</button>}
           </div>) : undefined}>
         {!link && step === 'password' && <ShareLinkPasswordStep
-          choice={protectLink ? 'set' : 'none'}
+          choice={protectLink ? 'set' : null}
           password={password}
           onChoiceChange={choice => {
             setProtectLink(choice === 'set');
-            if (choice === 'none') setPassword('');
+            if (choice === 'none') {
+              setPassword('');
+              setStep(sendLink ? 'message' : 'recipient');
+            }
             setAccepted(false);
           }}
           onPasswordChange={value => { setPassword(value); setAccepted(false); }}

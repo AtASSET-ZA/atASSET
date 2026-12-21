@@ -169,7 +169,6 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.waitForSelector('[data-share-documents]',{visible:true}); await click('Continue');
  await page.waitForSelector('[data-link-password-choices]');
  await click('No password');
- await click('Continue');
  await page.waitForSelector('dialog textarea');
  await click('Continue');
  await page.waitForSelector('dialog[open] [data-share-consent]');

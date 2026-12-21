@@ -164,7 +164,8 @@ test('invitation requires consent, freezes all selected assets and handles failu
       assert.ok(!button('Create invitation link'),'Permission selection comes first');
       walk(view,n=>n.type==='dialog').props.onViewOnly();render();
       walk(view,n=>n.type==='permission-dialog').props.onContinue();render();
-      button('Continue').props.onClick();render();
+      assert.ok(!button('Continue'));
+      walk(view,n=>n.type===ShareLinkPasswordStep).props.onChoiceChange('none');render();
       assert.equal(button('Create invitation link').props.disabled,true);
       await walk(view,node=>node.type==='form').props.onSubmit({preventDefault(){}});
       assert.equal(sent,undefined,'Handler also enforces consent');
@@ -179,7 +180,8 @@ test('invitation requires consent, freezes all selected assets and handles failu
       walk(view,node=>node.type==='button').props.onClick();render();
       walk(view,n=>n.type==='dialog').props.onViewOnly();render();
       walk(view,n=>n.type==='permission-dialog').props.onContinue();render();
-      button('Continue').props.onClick();render();
+      assert.ok(!button('Continue'));
+      walk(view,n=>n.type===ShareLinkPasswordStep).props.onChoiceChange('none');render();
       assert.equal(button('Create invitation link').props.disabled,true,'Reopening requires fresh consent');
     }
   }finally{Object.assign(global,previous);}

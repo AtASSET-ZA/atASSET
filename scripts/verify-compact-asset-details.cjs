@@ -1711,8 +1711,8 @@ async function click(page, text) {
     assert.deepEqual(await page.$$eval(statusGroup+' button',buttons=>buttons.map(button=>button.title)),
       ['Financed','Finance paid off','Bought outright','Not applicable']);
     await page.click(statusGroup+' button[title="Not applicable"]');
-    await click(page,'Continue');
     const reasonGroup = '[role=group][aria-label="Why is this asset on your register?"]';
+    await page.waitForSelector(reasonGroup);
     await page.click(reasonGroup+' button[title="Rented from someone else"]');
     await click(page,'Save status');
     await page.waitForFunction(()=>document.querySelector('[data-finance-section="Finance status"] small')?.textContent==='Rented in');

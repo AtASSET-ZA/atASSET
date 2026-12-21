@@ -33,41 +33,68 @@ export function maintenanceMailCard(input:{
  const actual=r.completedAtIso?new Date(r.completedAtIso).toLocaleDateString('en-GB',{timeZone:'Africa/Johannesburg',day:'numeric',month:'short',year:'numeric'}):'—';
  const distance=date?r.daysUntilDue:current!=null&&r.dueUsage!=null?r.dueUsage-current:null;
  const gap=distance==null?'':date?Math.abs(distance)+(Math.abs(distance)===1?' day':' days'):reading(Math.abs(distance));
- const intro=assigned?input.actor+' scheduled a '+work+' for you.':done?input.actor+' completed the '+work+'.':
+ const intro=assigned?input.actor+' scheduled a '+work+' for you.':done?input.actor+' completed the '+work+(r.completedUsage!=null?' at ':'.'):
    (estimate?'Based on estimated usage, this ':'This ')+work+' is ';
- const detail=assigned||done?'':stage==='due'?'due now.':stage==='overdue'?(gap?gap+' ':'')+'overdue.':gap?'due in '+gap+'.':'due soon.';
+ const detail=done&&r.completedUsage!=null?reading(r.completedUsage)+'.':assigned||done?'':stage==='due'?'due now.':stage==='overdue'?(gap?gap+' ':'')+'overdue.':gap?'due in '+gap+'.':'due soon.';
  const greeting=input.name?'Hi '+input.name.trim().split(/\s+/)[0]+',':'Hello,';
  const fields=done?[[r.completedUsage!=null?'Completed at':'Completed on',r.completedUsage!=null?reading(r.completedUsage):actual],input.next?['Next '+work,input.next]:['Completed by',input.actor]]:
    [assigned||date?[work==='checkup'?'Checkup interval':'Service interval',interval]:[estimate?'Estimated usage':'Current usage',reading(current)],[date?'Due on':'Due at',due]];
  const subtitle=r.assetMeta||'';
- let photo=origin+'/brand/asset-cube.png';
- if(input.photo){
+ let photo='';
+ if(input.photo?.trim()&&!input.preview){
    try{
      const candidate=new URL(input.photo,origin);
-     if(candidate.protocol==='https:'||input.preview&&candidate.protocol==='cid:')photo=candidate.href;
+     if(candidate.protocol==='https:')photo=candidate.href;
    }catch{ /* Keep the standard cube. */ }
  }
  const footer=input.preview?'Test email · Changes won’t affect your assets.':done?'This update is for your maintenance records.':'You received this reminder for a scheduled '+work+'.';
  const links=preferences?[['Stop reminders for this asset',preferences.asset],['Stop reminders for all assets',preferences.account],['Stop all emails for this asset',preferences.all]]:[];
  const text=[heading,greeting,intro+detail,r.assetTitle,subtitle,input.identifier,...fields.map(([k,v])=>k+' — '+v),action+' '+input.url,footer,...links.map(([k,v])=>k+' '+v)].filter(Boolean).join('\n\n');
  const title=escape(heading),assetTitle=escape(r.assetTitle),url=escape(input.url);
-  const metric = (label:string,value:string,color:string) => `<td class="stack" width="50%" valign="top" style="padding:12px 0 0;font-size:14px;line-height:21px;color:#42504a">${escape(label)}<br><b style="font-size:17px;line-height:25px;color:${color}">${escape(value)}</b></td>`;
-  const html = `<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>
-  @media only screen and (max-width:560px){.stack{display:block!important;width:100%!important}.pad{padding:18px!important}.edge{padding:8px!important}.name{padding:14px 0 0!important}.photo{width:100%!important;max-width:323px!important}.title{font-size:27px!important;line-height:32px!important}.logo{width:102px!important}}
-  </style></head><body style="margin:0;background:#edf5f2;font-family:Arial,Helvetica,sans-serif;color:#103b30">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#edf5f2"><tr><td align="center" class="edge" style="padding:26px 12px">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#ffffff" style="max-width:660px;border:1px solid #d5dfda;border-radius:18px"><tr><td style="padding:30px;font-family:Arial,Helvetica,sans-serif" class="pad">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td><img class="logo" width="126" src="${escape(input.logo)}" alt="atASSET" style="display:block;border:0"></td>
-  <td align="right"><span style="display:inline-block;padding:7px 14px;font-size:14px;font-weight:bold;border-radius:18px;background:${tint};color:${accent};border:1px solid ${line}">${badge}</span></td></tr></table>
-  <h1 class="title" style="color:#093b2e;font-size:33px;line-height:39px;letter-spacing:-1px;margin:22px 0 10px;font-weight:800">${title}</h1>
-  <p style="font-size:17px;line-height:25px;margin:0 0 20px;color:#192c25"><b>${escape(greeting)}</b><br>${escape(intro)}<strong style="color:${accent}">${escape(detail)}</strong></p>
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" bgcolor="${tint}" style="border:1px solid ${line};border-radius:14px"><tr><td style="padding:16px">
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td class="stack" width="212"><img class="photo" alt="Asset" width="212" src="${escape(photo)}" style="display:block;border-radius:10px"></td>
-  <td class="stack name" style="padding-left:18px;color:#435049;font-size:15px;line-height:24px"><b style="color:#103b30;font-size:21px;line-height:28px">${assetTitle}</b><br>${escape(subtitle)}${input.identifier?'<br>'+escape(input.identifier):''}</td></tr></table>
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:16px;border-top:1px solid ${line}"><tr>${metric(fields[0][0],fields[0][1],'#103b30')}${metric(fields[1][0],fields[1][1],accent)}</tr></table></td></tr></table>
-  <a href="${url}" style="display:block;text-decoration:none;background:#096247;border-radius:11px;text-align:center;color:#ffffff;font-size:18px;font-weight:bold;line-height:24px;padding:14px 0;margin-top:18px">${action} &nbsp;→</a>
-  <p style="margin:16px 0 0;font-size:13px;line-height:20px;color:#52645e;text-align:center">${footer}</p></td></tr></table>
-  <div style="font-size:12px;color:#4c655c;line-height:18px;margin-top:12px">${links.map(([k,v])=>`<a style="color:#386258" href="${escape(v)}">${k}</a>`).join(' · ')}</div>
-  </td></tr></table></body></html>`;
-  return {subject,html,text};
+ const font="Montserrat,Arial,Helvetica,sans-serif";
+ const icon=(file:string,size:number)=>
+   `<img alt="" src="${escape(origin)}/brand/${file}.png" width="${size}" height="${size}" style="vertical-align:middle;border:0">`;
+ const image=photo
+   ? `<img alt="Asset" width="96" src="${escape(photo)}" style="display:block;width:96px;border-radius:12px">`
+   : `<table role="presentation" width="88" cellspacing="0" cellpadding="0"><tr><td align="center" width="86" height="86" bgcolor="#e1f6ed" style="border:1px solid #408e71;border-radius:14px">${icon('asset-cube',50)}</td></tr></table>`;
+ const metric=([label,value]:string[],second=false)=>`
+   <td class="metric" width="50%" valign="top" style="padding:${second?'0 0 0 18px;border-left:1px solid '+line:'0 12px 0 0'};font:500 15px/22px ${font};color:#41534d">
+     ${escape(label)}<br><strong style="font-size:18px;line-height:28px;font-weight:800;color:${second?accent:'#103b30'}">${escape(value)}</strong>
+   </td>`;
+ const html=`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+ <style>
+ @font-face{font-family:Montserrat;src:url('${escape(origin)}/fonts/montserrat-latin.woff') format('woff');font-weight:100 900;font-display:swap}
+ @media only screen and (max-width:600px){
+   .edge{padding:8px!important}.pad{padding:18px 14px!important}.title{font-size:27px!important;line-height:33px!important}
+   .stack,.metric{display:block!important;width:100%!important;box-sizing:border-box}
+   .name{padding:12px 0 0!important;font-size:13px!important;letter-spacing:-.2px}.card{padding:12px!important}.name strong{font-size:21px!important}.metric{border-left:0!important;padding:6px 0!important}
+   .logo{width:98px!important}.badge{padding:6px 9px!important;font-size:12px!important}
+ }
+ </style></head>
+ <body style="margin:0;background:#edf5f2;font-family:${font};color:#103b30">
+ <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#edf5f2"><tr><td align="center" class="edge" style="padding:26px 12px">
+ <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#ffffff" style="max-width:696px;border:1px solid #d5dfda;border-radius:22px">
+ <tr><td class="pad" style="padding:30px;font:500 17px/26px ${font};color:#192c25;overflow-wrap:anywhere">
+ <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+ <td><img class="logo" width="126" src="${escape(input.logo)}" alt="atASSET" style="display:block;border:0"></td>
+ <td align="right"><span class="badge" style="display:inline-block;white-space:nowrap;padding:8px 14px;font:700 15px/22px ${font};border-radius:24px;background:${tint};color:${accent};border:1px solid ${line}">${icon('mail-'+stage,20)}&nbsp; ${badge}</span></td></tr></table>
+ <h1 class="title" style="color:#093b2e;font:800 38px/45px ${font};letter-spacing:-1px;margin:22px 0 12px">${title}</h1>
+ <p style="margin:0 0 22px"><strong style="font-size:19px;font-weight:750">${escape(greeting)}</strong><br>${escape(intro)}<strong style="color:${accent};font-weight:800;display:inline-block">${escape(detail)}</strong></p>
+ <table role="presentation" width="100%" cellspacing="0" cellpadding="0" bgcolor="${tint}" style="border:1px solid ${line};border-radius:16px">
+ <tr><td class="card" style="padding:18px">
+ <table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr>
+ <td class="stack" width="${photo?96:88}" valign="middle">${image}</td>
+ <td class="stack name" valign="middle" style="padding-left:18px;font:500 15px/24px ${font};color:#435049">
+ <strong style="color:#103b30;font-size:24px;line-height:32px;font-weight:800">${assetTitle}</strong>
+ ${subtitle?'<br>'+escape(subtitle):''}${input.identifier?'<br>'+escape(input.identifier):''}</td>
+ </tr></table>
+ <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:16px;border-top:1px solid ${line}">
+ <tr><td colspan="2" height="14"></td></tr><tr>${metric(fields[0])}${metric(fields[1],true)}</tr></table>
+ </td></tr></table>
+ <a href="${url}" style="display:block;text-decoration:none;background:#05623e;border-radius:12px;text-align:center;color:white;font:750 19px/28px ${font};padding:15px 0;margin-top:20px">${icon(done||work==='checkup'?'mail-view':'mail-service',24)} &nbsp;${action}&nbsp; ${icon('mail-arrow',22)}</a>
+ <p style="margin:14px 0 0;font-size:14px;line-height:21px;color:#42544d;text-align:center">${footer}</p>
+ </td></tr></table>
+ <div style="font:500 12px/18px ${font};margin-top:12px">${links.map(([k,v])=>`<a style="color:#386258" href="${escape(v)}">${k}</a>`).join(' · ')}</div>
+ </td></tr></table></body></html>`;
+ return {subject,html,text};
 }

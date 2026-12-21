@@ -270,3 +270,19 @@ test('task links limit PIN access to one live assignment and isolate sample clic
  assert.equal((await call(key,null,'POST')).status,410);
  assert.equal(writes,1);
 }));
+
+test('all five preview cards use the cube even if a sample photo is supplied',()=>{
+ const {maintenanceMailCard}=load('lib/maintenance-mail-card.ts',{'./maintenance-units':load('lib/maintenance-units.ts')});
+ const input={record:{assetTitle:'John Deere',assetMeta:'Year: 2022 • Usage: 5 275 hours • Condition: Good',usageMetric:'hours',completedUsage:5275},name:'Kuyler',actor:'Your dealer',origin:'https://example.test',logo:'/logo.png',url:'https://example.test/task',photo:'https://example.test/tractor.jpg'};
+ for(const stage of ['assigned','soon','due','overdue','completed']){
+  const {html}=maintenanceMailCard({...input,stage,preview:true});
+  assert.ok(html.includes('asset-cube.png')&&html.includes('mail-'+stage+'.png'));
+  assert.ok(html.includes('Montserrat')&&html.includes(input.record.assetMeta));
+  assert.ok(html.includes(stage==='completed'?'View maintenance':'Do service'));
+  assert.doesNotMatch(html,/tractor.jpg/);
+ }
+ const real=maintenanceMailCard({...input,stage:'completed'});
+ assert.match(real.html,/tractor.jpg/);
+ assert.match(real.text,/Your dealer completed the service at 5 275 machine hours/);
+ assert.doesNotMatch(real.html,/asset-cube.png/);
+});

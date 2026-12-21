@@ -55,6 +55,7 @@ export type DesktopServiceRecord = {
 };
 
 type Props = {
+  initialOperatorName?: string;
   canUpdateUsage?: boolean;
   checklistEndpoint?: string;
   partsEndpoint?: string;
@@ -97,6 +98,7 @@ function serviceAssetDetails(record: DesktopServiceRecord): string {
 }
 
 export default function DesktopServiceModal({
+  initialOperatorName,
   record,
   canUpdateUsage = true,
   busy: submitting = false,
@@ -173,7 +175,7 @@ export default function DesktopServiceModal({
   const [completedAt, setCompletedAt] = useState(today);
   const [completedUsage, setCompletedUsage] = useState(standalone || record.currentUsage === null ? '' : String(record.currentUsage));
   const [company, setCompany] = useState('');
-  const [mechanic, setMechanic] = useState(record.maintenanceType === 'checkup' ? record.assignedName?.trim() || '' : '');
+  const [mechanic, setMechanic] = useState(initialOperatorName || (record.maintenanceType === 'checkup' ? record.assignedName?.trim() || '' : ''));
   const [notesOpen, setNotesOpen] = useState(false);
   const [notes, setNotes] = useState('');
   const [ownItem, setOwnItem] = useState('');

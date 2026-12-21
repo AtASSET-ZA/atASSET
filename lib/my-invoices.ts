@@ -1,3 +1,4 @@
+import { ensureFinancialHistory, checkCostDate } from './financial-asset-history';
 import { createHash } from 'node:crypto';
 import { resolveAssetUsage } from './asset-usage';
 import { registerAssetDetailLine } from './asset-display-details';
@@ -6,7 +7,7 @@ import type { WorkspaceWriteGuard } from './team-write-guard';
 import {installAssetHistoryTriggers} from './asset-history-schema';
 import type { PoolClient } from 'pg';
 import { getDb } from './db';
-import { requestedDisposedAsset, getAssetRegisterItemById, listAssetRegisterItems, type AssetRegisterItem } from './asset-register-db';
+import { getAssetRegisterItemsByRefs, requestedDisposedAsset, getAssetRegisterItemById, listAssetRegisterItems, type AssetRegisterItem } from './asset-register-db';
 import { listAssetRegisters } from './asset-registers';
 import { buildAssetRegisterUploadUrl, normalizeUploadId, resolveAssetRegisterUploadBytes } from './asset-register-uploads';
 
@@ -66,6 +67,8 @@ export type MyInvoiceBlock = {
 };
 
 export type MyInvoiceRecord = {
+  assetSerialNumber?: string;
+  deletedAsset?: boolean;
   accountingUsage?: AccountingUsage | null;
   registerId?: string;
   costCategory?: string;
@@ -200,6 +203,9 @@ type MyInvoiceDocumentRow = {
 };
 
 type MyInvoiceRow = {
+  reported_asset_id?: string;
+  historical_serial?: string | null;
+  historical_asset_id?: string;
   asset_register_id: string | null;
   cost_category: string | null;
   id: string;
@@ -659,7 +665,9 @@ function mapInvoiceRow(row: MyInvoiceRow, document: MyInvoiceDocument | null, bl
   return {
     id: String(row.id),
     userId: asText(row.user_id),
-    assetId: asText(row.asset_register_item_id),
+    assetId: asText(row.reported_asset_id || row.asset_register_item_id),
+    ...(row.historical_asset_id ? {deletedAsset:true} : {}),
+    ...(row.historical_serial ? {assetSerialNumber: row.historical_serial} : {}),
     registerId: row.asset_register_id ?? undefined,
     assetTitle: asText(row.asset_title) || 'Saved asset',
     assetKind: asText(row.asset_kind) || 'asset',
@@ -689,7 +697,7 @@ function mapInvoiceRow(row: MyInvoiceRow, document: MyInvoiceDocument | null, bl
     subtotalExVat: asNumber(row.subtotal_ex_vat),
     vatAmount: asNumber(row.vat_amount),
     totalIncVat: Math.max(0, asNumber(row.total_inc_vat) ?? 0),
-    accountingUsage: row.accounting_usage?.assetId === row.asset_register_item_id ? row.accounting_usage : null,
+    accountingUsage: row.accounting_usage?.assetId === (row.reported_asset_id || row.asset_register_item_id) ? row.accounting_usage : null,
     usageReading: asNumber(row.usage_reading),
     usageMetric: normalizeUsageMetric(row.usage_metric),
     source: normalizeSource(row.source),
@@ -901,7 +909,9 @@ async function ensureMyInvoiceTablesOnce(): Promise<void> {
 
 export async function ensureMyInvoiceTables(): Promise<void> {
   if (!myInvoiceTablesPromise) {
-    myInvoiceTablesPromise = ensureMyInvoiceTablesOnce().then(installAssetHistoryTriggers).catch((error) => {
+    myInvoiceTablesPromise = ensureMyInvoiceTablesOnce()
+      .then(() => ensureFinancialHistory(['asset_invoice_documents','asset_invoices']))
+      .then(installAssetHistoryTriggers).catch((error) => {
       myInvoiceTablesPromise = null;
       throw error;
     });
@@ -910,7 +920,7 @@ export async function ensureMyInvoiceTables(): Promise<void> {
   return myInvoiceTablesPromise;
 }
 
-export async function listMyInvoiceAssets(userId: string, requestedId?: string | null): Promise<MyInvoiceAssetOption[]> {
+export async function listMyInvoiceAssets(userId: string, requestedId?: string | null, includeDisposed = false): Promise<MyInvoiceAssetOption[]> {
   try {
     const registers = await listAssetRegisters(userId);
     const assetGroups = await Promise.all(
@@ -932,9 +942,17 @@ export async function listMyInvoiceAssets(userId: string, requestedId?: string |
       }
     }
 
-    if (requestedId && !assetOptionsById.has(requestedId)) {
+    if (includeDisposed) {
+      const disposedRefs = await getDb().query<{id:string}>(`select id from public.asset_register_items a
+        where user_id=$1 and to_jsonb(a)->>'lifecycle_state' in ('disposed','transfer_pending')`, [userId]);
+      const records = await getAssetRegisterItemsByRefs(disposedRefs.rows.map(({id}) => ({userId,assetId:id})), 'disposed');
+      for (const item of records) {
+        const option = mapMyInvoiceAssetOption(item);
+        assetOptionsById.set(item.id,{...option,title:option.title+' (disposed)'});
+      }
+    } else if (requestedId && !assetOptionsById.has(requestedId)) {
       const disposed = await requestedDisposedAsset(userId,requestedId);
-      if (disposed) assetOptionsById.set(disposed.id,mapMyInvoiceAssetOption(disposed));
+      if (disposed) assetOptionsById.set(disposed.id,{...mapMyInvoiceAssetOption(disposed),title:disposed.title+' (disposed)'});
     }
     return Array.from(assetOptionsById.values());
   } catch (error) {
@@ -952,7 +970,7 @@ function buildInvoiceFilterClause(filters: MyInvoiceListFilters, values: unknown
 
   if (filters.assetId) {
     values.push(filters.assetId);
-    clauses.push(`i.asset_register_item_id = $${values.length}::uuid`);
+    clauses.push(`coalesce(i.asset_register_item_id,i.historical_asset_id) = $${values.length}::uuid`);
   }
 
   const categories = filters.costCategories ?? (filters.costCategory ? [filters.costCategory] : []);
@@ -1005,7 +1023,7 @@ async function readInvoiceDocuments(userId: string, documentIds: string[]): Prom
 
   const result = await getDb().query<MyInvoiceDocumentRow>(
     `
-      select *
+      select *, coalesce(asset_register_item_id,historical_asset_id) as asset_register_item_id
       from public.asset_invoice_documents
       where user_id = $1
         and id = any($2::uuid[])
@@ -1054,9 +1072,12 @@ export async function listMyInvoices(userId: string, filters: MyInvoiceListFilte
   const result = await getDb().query<MyInvoiceRow>(
     `
       select
-        i.*, to_jsonb(ai)->>'register_id' as asset_register_id,
+        i.*, coalesce(i.asset_register_item_id,i.historical_asset_id)::text as reported_asset_id,
+        coalesce(to_jsonb(ai)->>'register_id', history.register_id::text) as asset_register_id,
+        history.serial_number as historical_serial,
         coalesce(
-          nullif(to_jsonb(ai)->>'title', ''),
+          history.title || ' (deleted)',
+          nullif(to_jsonb(ai)->>'title', '') || case when to_jsonb(ai)->>'lifecycle_state' in ('disposed','transfer_pending') then ' (disposed)' else '' end,
           nullif(to_jsonb(ai)->>'asset_name', ''),
           nullif(to_jsonb(ai)->>'model_name', ''),
           nullif(to_jsonb(ai)->>'typed_model_name', ''),
@@ -1104,7 +1125,8 @@ export async function listMyInvoices(userId: string, filters: MyInvoiceListFilte
         coalesce(to_jsonb(ai)->'specs_json', '{}'::jsonb) as asset_specs_json,
         coalesce(nullif(owner.business_name, ''), nullif(owner.display_name, ''), 'Asset owner') as owner_name
       from public.asset_invoices i
-      join public.asset_register_items ai
+      left join public.financial_asset_history history on history.user_id=i.user_id and history.id=i.historical_asset_id
+      left join public.asset_register_items ai
         on ai.id = i.asset_register_item_id
        and ai.user_id = i.user_id
       left join public.account_profiles owner
@@ -1119,7 +1141,7 @@ export async function listMyInvoices(userId: string, filters: MyInvoiceListFilte
           nullif(to_jsonb(vr)->>'equipment_family_id', ''),
           nullif(to_jsonb(em)->>'equipment_family_id', '')
         )
-      where ${filterClause}
+      where (ai.id is not null or history.id is not null) and ${filterClause}
       order by i.invoice_date desc nulls last, i.created_at desc, i.id desc
     `,
     values,
@@ -1173,9 +1195,9 @@ export function calculateMyInvoiceSummary(invoices: MyInvoiceRecord[]): MyInvoic
   };
 }
 
-export async function listMyInvoicesData(userId: string, filters: MyInvoiceListFilters = {}): Promise<MyInvoiceListResult> {
+export async function listMyInvoicesData(userId: string, filters: MyInvoiceListFilters = {}, includeDisposed = false): Promise<MyInvoiceListResult> {
   const [assets, invoices] = await Promise.all([
-    listMyInvoiceAssets(userId,filters.assetId),
+    listMyInvoiceAssets(userId,filters.assetId,includeDisposed),
     listMyInvoices(userId, filters),
   ]);
 
@@ -1476,7 +1498,7 @@ export async function getInvoiceDocument(userId: string, documentId: string): Pr
 
   const result = await getDb().query<MyInvoiceDocumentRow>(
     `
-      select *
+      select *, coalesce(asset_register_item_id,historical_asset_id) as asset_register_item_id
       from public.asset_invoice_documents
       where id = $1::uuid
         and user_id = $2
@@ -1496,7 +1518,7 @@ export async function getInvoiceDocumentUpload(input: {
   await ensureMyInvoiceTables();
   const result = await getDb().query<MyInvoiceDocumentRow>(
     `
-      select *
+      select *, coalesce(asset_register_item_id,historical_asset_id) as asset_register_item_id
       from public.asset_invoice_documents
       where id = $1::uuid
         and user_id = $2
@@ -1530,7 +1552,7 @@ export async function getInvoiceDocumentUploadForActor(input: {
   await ensureMyInvoiceTables();
   const result = await getDb().query<MyInvoiceDocumentRow>(
     `
-      select *
+      select *, coalesce(asset_register_item_id,historical_asset_id) as asset_register_item_id
       from public.asset_invoice_documents
       where id = $1::uuid
         and (
@@ -1636,6 +1658,7 @@ export async function createMyInvoice(
   try {
     await client.query('begin');
     const sharedDocumentId = await transaction?.before(client);
+    await checkCostDate(client,userId,draft.assetId,draft.invoiceDate);
     if (sharedDocumentId) draft.invoiceDocumentId = sharedDocumentId;
     const result = await client.query<{ id: string }>(
       `
@@ -1738,6 +1761,7 @@ export async function updateMyInvoice(
   if (!existing) {
     throw new Error('INVOICE_NOT_FOUND');
   }
+  if (existing.deletedAsset) throw Error('Costs for permanently deleted assets cannot be reassigned.');
   if (actor.dealerUserId && existing.createdByDealerUserId !== asText(actor.dealerUserId)) {
     throw new Error('INVOICE_NOT_FOUND');
   }
@@ -1754,6 +1778,7 @@ export async function updateMyInvoice(
   try {
     await client.query('begin');
     await guard.before?.(client);
+    await checkCostDate(client,userId,draft.assetId,draft.invoiceDate);
     let documentId = draft.invoiceDocumentId;
     if (relinkAttachment) {
       // Multiple costs can reference the same upload. Give the moved cost its own asset-scoped reference.
@@ -1927,7 +1952,8 @@ export async function saveCostSheet(
       for (const guard of guards) await guard.before?.(client);
       const ids = [...new Set(drafts.map((d) => d.assetId))];
       const locked = await client.query(
-        'select id from public.asset_register_items where user_id=$1 and id=any($2::uuid[]) order by id for share',
+        `select id from public.asset_register_items a where user_id=$1 and id=any($2::uuid[])
+           and coalesce(to_jsonb(a)->>'lifecycle_state','active')='active' order by id for share`,
         [owner, ids],
       );
       if (locked.rowCount !== ids.length) throw Error('An asset is no longer available. Review your sheet.');

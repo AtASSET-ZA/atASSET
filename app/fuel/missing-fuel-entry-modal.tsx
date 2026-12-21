@@ -54,6 +54,7 @@ export type MissingFuelAsset = {
   currentValue?: number | null;
   canReceiveFuel: boolean;
   isActive?: boolean;
+  disposed?: boolean;
   usageMetric: 'hours' | 'km' | 'both' | 'percentage' | 'none';
   lifeWorkedPercent: number | null;
   workUseExcluded: boolean;
@@ -363,7 +364,7 @@ export function MissingFuelEntryModal({ assetEntryUrl, autoReturn, initialAssetI
   onReconcile: () => void;
 }) {
   const eligibleAssets = useMemo(
-    () => assets.filter((asset) => asset.canReceiveFuel && asset.isActive !== false && !asset.workUseExcluded),
+    () => assets.filter((asset) => asset.canReceiveFuel && (asset.isActive !== false || asset.disposed) && !asset.workUseExcluded),
     [assets],
   );
   const initialAsset = eligibleAssets.find(item => item.id === initialAssetId);
@@ -553,6 +554,7 @@ export function MissingFuelEntryModal({ assetEntryUrl, autoReturn, initialAssetI
       const payload = {
         ...(assetEntryUrl ? { storageId: storage.id } : {}),
         assetId: selectedAsset.id,
+        historicalDisposalEntry: selectedAsset.disposed === true,
         issueDate: draft.issueDate,
         issueTime: draft.issueTimeRecorded ? draft.issueTime : null,
         issueTimeRecorded: draft.issueTimeRecorded,

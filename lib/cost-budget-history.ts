@@ -37,6 +37,11 @@ export async function ensureCostBudgetHistory(): Promise<void> {
       create or replace function public.capture_asset_cost_budget_history() returns trigger
       language plpgsql as $history$
       begin
+        -- Detaching a deleted asset changes no budget terms or reporting period.
+        if TG_OP = 'UPDATE' and NEW.historical_asset_id is not null
+          and OLD.asset_register_item_id = NEW.historical_asset_id and NEW.revision = OLD.revision then
+          return NEW;
+        end if;
         if TG_OP <> 'INSERT' then
           update public.asset_cost_budget_history set valid_to = now()
             where budget_id = OLD.id and revision = OLD.revision and valid_to is null;
@@ -45,7 +50,7 @@ export async function ensureCostBudgetHistory(): Promise<void> {
           insert into public.asset_cost_budget_history
             (budget_id, revision, user_id, asset_register_item_id, period, amount,
              warning_percent, include_fuel_slip_costs, categories, register_id, include_vat, group_asset_ids, group_name, valid_from)
-          values (NEW.id, NEW.revision, NEW.user_id, NEW.asset_register_item_id, NEW.period,
+          values (NEW.id, NEW.revision, NEW.user_id, coalesce(NEW.asset_register_item_id, NEW.historical_asset_id), NEW.period,
             NEW.amount, NEW.warning_percent, NEW.include_fuel_slip_costs, NEW.categories, NEW.register_id, NEW.include_vat, NEW.group_asset_ids, NEW.group_name, now());
           return NEW;
         end if;
@@ -59,7 +64,7 @@ export async function ensureCostBudgetHistory(): Promise<void> {
       insert into public.asset_cost_budget_history
         (budget_id, revision, user_id, asset_register_item_id, period, amount,
          warning_percent, include_fuel_slip_costs, categories, register_id, include_vat, group_asset_ids, group_name, valid_from)
-      select id, revision, user_id, asset_register_item_id, period, amount,
+      select id, revision, user_id, coalesce(asset_register_item_id,historical_asset_id), period, amount,
         warning_percent, include_fuel_slip_costs, categories, register_id, include_vat, group_asset_ids, group_name,
         case when revision = 1 then created_at else updated_at end
       from public.asset_cost_budgets

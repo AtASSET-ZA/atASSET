@@ -1,3 +1,4 @@
+import { ensureFinancialHistory, checkDisposalDate } from './financial-asset-history';
 import { registerAssetDetailLine } from './asset-display-details';
 import type { WorkspaceWriteGuard } from './team-write-guard';
 import { isOperationalAsset, operationalAssetSql } from './operational-asset';
@@ -227,6 +228,7 @@ export type FuelLedgerAsset = {
   currentValue: number | null;
   canReceiveFuel: boolean;
   isActive: boolean;
+  disposed?: boolean;
   usageMetric: 'hours' | 'km' | 'both' | 'percentage' | 'none';
   lifeWorkedPercent: number | null;
   workUseExcluded: boolean;
@@ -409,6 +411,7 @@ type FuelAssetRow = {
 };
 
 type FuelSlipRow = {
+  historical_asset_id?: string | null;
   id: string;
   user_id: string | null;
   source_type: string | null;
@@ -1518,6 +1521,7 @@ function mapFuelAssetRow(row: FuelAssetRow): FuelLedgerAsset {
     selectedMethod: asText(row.selected_method ?? specs.selectedMethod ?? specs.selected_method),
     currentValue: normalizeMoneyValue(row.current_value ?? specs.currentValue ?? specs.current_value ?? specs.valuationValue ?? specs.valuation_value),
     canReceiveFuel: inferAssetCanReceiveFuel(row),
+    disposed: ['disposed','transfer_pending'].includes(row.lifecycle_state || ''),
     isActive: isOperationalAsset({ qrStatus: row.qr_status, lifecycleState: row.lifecycle_state }),
     usageMetric: inferAssetUsageMetric(row),
     workUseExcluded: Boolean(row.work_use_excluded),
@@ -1805,9 +1809,9 @@ function fuelEventSelectSql(): string {
     e.document_file_url,
     e.payment_method,
     e.card_number_masked,
-    e.asset_register_item_id,
-    coalesce(a.title, '') as asset_title,
-    coalesce(nullif(to_jsonb(a)->>'serial_number', ''), to_jsonb(a)->>'serialNumber', '') as asset_serial_number,
+    coalesce(e.asset_register_item_id::text,e.historical_asset_id::text) as asset_register_item_id,
+    coalesce(history.title || ' (deleted)', a.title, '') as asset_title,
+    coalesce(history.serial_number, nullif(to_jsonb(a)->>'serial_number', ''), to_jsonb(a)->>'serialNumber', '') as asset_serial_number,
     coalesce(to_jsonb(a)->>'plate_label', '') as asset_plate_label,
     e.litres,
     e.storage_level_before_litres,
@@ -1858,10 +1862,10 @@ function fuelSlipSelectSql(): string {
     fs.source_type,
     fs.source_label,
     fs.target_type,
-    fs.asset_register_item_id::text as asset_register_item_id,
-    coalesce(a.title, '') as asset_title,
+    coalesce(fs.asset_register_item_id::text,fs.historical_asset_id::text) as asset_register_item_id,
+    coalesce(history.title || ' (deleted)', a.title, '') as asset_title,
     coalesce(to_jsonb(a)->>'plate_label', '') as asset_plate_label,
-    coalesce(nullif(to_jsonb(a)->>'serial_number', ''), to_jsonb(a)->>'serialNumber', '') as asset_serial_number,
+    coalesce(history.serial_number, nullif(to_jsonb(a)->>'serial_number', ''), to_jsonb(a)->>'serialNumber', '') as asset_serial_number,
     fs.storage_id::text as storage_id,
     coalesce(s.name, '') as storage_name,
     fs.fuel_storage_event_id::text as fuel_storage_event_id,
@@ -2647,7 +2651,9 @@ async function ensureFuelLedgerTablesOnce(): Promise<void> {
 
 export async function ensureFuelLedgerTables(): Promise<void> {
   if (!fuelLedgerTablesPromise) {
-    fuelLedgerTablesPromise = ensureFuelLedgerTablesOnce().then(installAssetHistoryTriggers).catch((error) => {
+    fuelLedgerTablesPromise = ensureFuelLedgerTablesOnce()
+      .then(() => ensureFinancialHistory(['fuel_slips','fuel_storage_events']))
+      .then(installAssetHistoryTriggers).catch((error) => {
       fuelLedgerTablesPromise = null;
       throw error;
     });
@@ -2703,7 +2709,7 @@ export async function listFuelAssetsForUser(userId: string, disposedAssetId = ''
 }
 
 // Historical slip links must not expand the set of assets available for new entries.
-async function queryFuelAssets(userId: string, disposedAssetId: string, linkedIds?: string[]): Promise<FuelLedgerAsset[]> {
+async function queryFuelAssets(userId: string, disposedAssetId: string, linkedIds?: string[], includeDisposed = false): Promise<FuelLedgerAsset[]> {
   const db = getDb();
 
   const result = await db.query<FuelAssetRow>(
@@ -2749,13 +2755,16 @@ async function queryFuelAssets(userId: string, disposedAssetId: string, linkedId
       left join public.fuel_asset_exclusions fae
         on fae.user_id = a.user_id and fae.asset_register_item_id = a.id
       where a.user_id = $1
-        and ${linkedIds ? 'a.id::text = ANY($2::text[])' : `(${operationalAssetSql('a')} OR (a.id::text=$2 AND a.lifecycle_state IN ('disposed','transfer_pending')))`}
+        and ${linkedIds ? 'a.id::text = ANY($2::text[])' : `(${operationalAssetSql('a')} OR ((a.id::text=$2 OR ${includeDisposed ? 'true' : 'false'}) AND a.lifecycle_state IN ('disposed','transfer_pending')))`}
       order by lower(coalesce(a.title, '')), a.id::text
     `,
     [userId, linkedIds ?? disposedAssetId],
   );
 
-  return result.rows.map(mapFuelAssetRow);
+  return result.rows.map(row => {
+    const asset = mapFuelAssetRow(row);
+    return asset.disposed ? {...asset,title:asset.title+' (disposed)'} : asset;
+  });
 }
 
 function fuelSlipReportDateSql(alias: string): string {
@@ -2808,7 +2817,8 @@ async function listFuelEvents(userId: string, options: { storageId?: string; lim
       select ${fuelEventSelectSql()}
       from public.fuel_storage_events e
       left join public.fuel_storage_units s on s.id = e.storage_id
-      left join public.asset_register_items a on a.id::text = e.asset_register_item_id
+      left join public.asset_register_items a on a.id::text = e.asset_register_item_id and a.user_id=e.user_id
+      left join public.financial_asset_history history on history.user_id=e.user_id and history.id=e.historical_asset_id
       left join public.fuel_slips fs on fs.id = e.fuel_slip_id
       where ${filter}
       order by ${eventDateExpression} desc, e.id desc
@@ -2954,7 +2964,8 @@ async function listFuelSlipEventsForReport(
     `
       select ${fuelSlipSelectSql()}
       from public.fuel_slips fs
-      left join public.asset_register_items a on a.id = fs.asset_register_item_id
+      left join public.asset_register_items a on a.id = fs.asset_register_item_id and a.user_id=fs.user_id
+      left join public.financial_asset_history history on history.user_id=fs.user_id and history.id=fs.historical_asset_id
       left join public.fuel_storage_units s on s.id = fs.storage_id
       where ${filter}
       order by ${dateExpression} desc, fs.created_at desc, fs.id desc
@@ -2975,7 +2986,8 @@ async function listFuelSlips(userId: string, options: { limit?: number | null; a
     `
       select ${fuelSlipSelectSql()}
       from public.fuel_slips fs
-      left join public.asset_register_items a on a.id = fs.asset_register_item_id
+      left join public.asset_register_items a on a.id = fs.asset_register_item_id and a.user_id=fs.user_id
+      left join public.financial_asset_history history on history.user_id=fs.user_id and history.id=fs.historical_asset_id
       left join public.fuel_storage_units s on s.id = fs.storage_id
       where fs.user_id = $1 and fs.record_status = 'active'
       ${options.assetInvoiceId ? 'and fs.asset_invoice_id::text = $2' : ''}
@@ -2998,7 +3010,8 @@ export async function getFuelSlipTransactionById(userId: string, fuelSlipId: str
     `
       select ${fuelSlipSelectSql()}
       from public.fuel_slips fs
-      left join public.asset_register_items a on a.id = fs.asset_register_item_id
+      left join public.asset_register_items a on a.id = fs.asset_register_item_id and a.user_id=fs.user_id
+      left join public.financial_asset_history history on history.user_id=fs.user_id and history.id=fs.historical_asset_id
       left join public.fuel_storage_units s on s.id = fs.storage_id
       where fs.user_id = $1 and fs.id::text = $2 and fs.record_status = 'active'
       limit 1
@@ -3023,7 +3036,7 @@ export async function listScanFuelTanks(userId: string, ids?: readonly string[] 
   }));
 }
 
-export async function listFuelLedger(userId: string, options: { assetInvoiceId?: string; disposedAssetId?: string } = {}): Promise<FuelLedgerData> {
+export async function listFuelLedger(userId: string, options: { assetInvoiceId?: string; disposedAssetId?: string; includeDisposed?: boolean } = {}): Promise<FuelLedgerData> {
   await ensureFuelLedgerTables();
   const db = getDb();
 
@@ -3040,7 +3053,7 @@ export async function listFuelLedger(userId: string, options: { assetInvoiceId?:
     ),
     listFuelEvents(userId, { limit: 80 }),
     listFuelSlips(userId, { limit: 2000, assetInvoiceId: options.assetInvoiceId }),
-    listFuelAssetsForUser(userId,options.disposedAssetId),
+    queryFuelAssets(userId,options.disposedAssetId || '',undefined,options.includeDisposed),
     db.query<{ issued_30: string | number | null; filled_30: string | number | null }>(
       `
         select
@@ -3445,7 +3458,8 @@ export async function saveFuelStorageDipstickNote(
           select ${fuelEventSelectSql()}
           from public.fuel_storage_events e
           left join public.fuel_storage_units s on s.id = e.storage_id
-          left join public.asset_register_items a on a.id::text = e.asset_register_item_id
+          left join public.asset_register_items a on a.id::text = e.asset_register_item_id and a.user_id=e.user_id
+      left join public.financial_asset_history history on history.user_id=e.user_id and history.id=e.historical_asset_id
           left join public.fuel_slips fs on fs.id = e.fuel_slip_id
           where e.storage_id::text = $1 and e.client_event_id = $2
           order by e.created_at desc, e.id desc
@@ -3641,7 +3655,8 @@ export async function recordFuelStorageStock(
           select ${fuelEventSelectSql()}
           from public.fuel_storage_events e
           left join public.fuel_storage_units s on s.id = e.storage_id
-          left join public.asset_register_items a on a.id::text = e.asset_register_item_id
+          left join public.asset_register_items a on a.id::text = e.asset_register_item_id and a.user_id=e.user_id
+      left join public.financial_asset_history history on history.user_id=e.user_id and history.id=e.historical_asset_id
           left join public.fuel_slips fs on fs.id = e.fuel_slip_id
           where e.storage_id::text = $1 and e.client_event_id = $2
           order by e.created_at desc, e.id desc
@@ -3851,7 +3866,8 @@ async function insertFuelStorageEvent(
       select ${fuelEventSelectSql()}
       from public.fuel_storage_events e
       left join public.fuel_storage_units s on s.id = e.storage_id
-      left join public.asset_register_items a on a.id::text = e.asset_register_item_id
+      left join public.asset_register_items a on a.id::text = e.asset_register_item_id and a.user_id=e.user_id
+      left join public.financial_asset_history history on history.user_id=e.user_id and history.id=e.historical_asset_id
       left join public.fuel_slips fs on fs.id = e.fuel_slip_id
       where e.id::text = $1
       limit 1
@@ -3967,7 +3983,8 @@ export async function recordFuelAssetIssue(
           select ${fuelEventSelectSql()}
           from public.fuel_storage_events e
           left join public.fuel_storage_units s on s.id = e.storage_id
-          left join public.asset_register_items a on a.id::text = e.asset_register_item_id
+          left join public.asset_register_items a on a.id::text = e.asset_register_item_id and a.user_id=e.user_id
+      left join public.financial_asset_history history on history.user_id=e.user_id and history.id=e.historical_asset_id
           left join public.fuel_slips fs on fs.id = e.fuel_slip_id
           where e.storage_id::text = $1 and e.client_event_id = $2
           order by e.created_at desc, e.id desc
@@ -4311,7 +4328,8 @@ async function hydrateFuelStorageEvent(client: PoolClient, eventId: string): Pro
       select ${fuelEventSelectSql()}
       from public.fuel_storage_events e
       left join public.fuel_storage_units s on s.id = e.storage_id
-      left join public.asset_register_items a on a.id::text = e.asset_register_item_id
+      left join public.asset_register_items a on a.id::text = e.asset_register_item_id and a.user_id=e.user_id
+      left join public.financial_asset_history history on history.user_id=e.user_id and history.id=e.historical_asset_id
       left join public.fuel_slips fs on fs.id = e.fuel_slip_id
       where e.id::text = $1
       limit 1
@@ -4421,6 +4439,7 @@ async function validateChronologicalLateEntryUsage(
 }
 
 export type RecordMissingFuelAssetIssueInput = {
+  historicalDisposalEntry?: boolean;
   userId: string;
   addedByName?: unknown;
   addedByEmail?: unknown;
@@ -4569,7 +4588,12 @@ async function writeFuelEntry(input: RecordMissingFuelAssetIssueInput, scan?: Ta
     const asset = assetResult.rows[0] ? mapFuelAssetRow(assetResult.rows[0]) : null;
     if (!asset) throw new Error('Asset not found or is no longer active.');
     const assetWorkUse = await getFuelAssetWorkUseExclusion(client, userId, assetId);
-    assertFuelAssetAvailableForEntry(asset, assetWorkUse);
+    const historical = input.historicalDisposalEntry === true && !transaction && !scan?.assetPin && !scan?.pinRevision
+      && ['disposed','transfer_pending'].includes(assetResult.rows[0].lifecycle_state || '');
+    if (historical) {
+      await checkDisposalDate(client,userId,assetId,issueDate);
+      if (!asset.canReceiveFuel || assetWorkUse.excluded) throw Error('This asset is excluded from fuel entry.');
+    } else assertFuelAssetAvailableForEntry(asset, assetWorkUse);
     if (!usageMetricAllowedForAsset(asset.usageMetric, usageMetric)) {
       throw new Error(`The selected usage metric does not match this asset's saved usage metric (${asset.usageMetric}).`);
     }
@@ -4637,7 +4661,7 @@ async function writeFuelEntry(input: RecordMissingFuelAssetIssueInput, scan?: Ta
       await client.query(`update public.fuel_storage_events set evidence_id = $2::uuid where id::text = $1 and user_id = $3`, [eventId, evidenceId, userId]);
     }
 
-    await client.query(
+    if (!historical) await client.query(
       `
         insert into public.asset_scan_events (
           asset_id, actor_type, operator_name, activity_text, work_area_text, hours, fuel_percent,
@@ -5047,7 +5071,8 @@ async function loadFuelSlipById(client: PoolClient, fuelSlipId: string): Promise
     `
       select ${fuelSlipSelectSql()}
       from public.fuel_slips fs
-      left join public.asset_register_items a on a.id = fs.asset_register_item_id
+      left join public.asset_register_items a on a.id = fs.asset_register_item_id and a.user_id=fs.user_id
+      left join public.financial_asset_history history on history.user_id=fs.user_id and history.id=fs.historical_asset_id
       left join public.fuel_storage_units s on s.id = fs.storage_id
       where fs.id::text = $1
       limit 1
@@ -5069,6 +5094,7 @@ function fuelSlipDirectSelectSql(): string {
     fs.source_label,
     fs.target_type,
     fs.asset_register_item_id::text as asset_register_item_id,
+    fs.historical_asset_id,
     ''::text as asset_title,
     fs.storage_id::text as storage_id,
     ''::text as storage_name,
@@ -5464,7 +5490,7 @@ export async function saveFuelSlipTransaction(userId: string, input: SaveFuelSli
   // Existing Fuel Ledger entry points keep their current behaviour when this new
   // field is omitted. Admin Capture passes false unless the reviewer explicitly
   // chooses to advance the asset's saved usage.
-  const updateAssetUsage = normalizeBoolean(input.updateAssetUsage) !== false && !usageNotApplicable && !input.historicalDisposalEntry;
+  let updateAssetUsage = normalizeBoolean(input.updateAssetUsage) !== false && !usageNotApplicable && !input.historicalDisposalEntry;
   const odometerReading = usageNotApplicable ? null : normalizeUsageReading(input.odometerReading);
   const hourMeterReading = usageNotApplicable ? null : normalizeUsageReading(input.hourMeterReading);
   const operatorName = operatorNotApplicable ? '' : sanitizeFuelSlipTextField(input.operatorName, 100);
@@ -5535,6 +5561,7 @@ export async function saveFuelSlipTransaction(userId: string, input: SaveFuelSli
       }
     }
     const existingSlip = existingFuelSlipId ? await loadFuelSlipRowForUpdate(client, userId, existingFuelSlipId) : null;
+    if (existingSlip?.historical_asset_id) throw Error('Fuel slips for permanently deleted assets cannot be reassigned.');
     if (existingSlip) {
       await removeFuelSlipSideEffects(client, userId, existingSlip);
     }
@@ -5604,7 +5631,9 @@ export async function saveFuelSlipTransaction(userId: string, input: SaveFuelSli
       workUseExclusionReason = assetWorkUse.reason;
       const preservesExistingAsset = Boolean(existingSlip?.asset_register_item_id)
         && asText(existingSlip?.asset_register_item_id) === assetId;
-      if (input.historicalDisposalEntry && ['disposed','transfer_pending'].includes(assetRow.lifecycle_state || '')) {
+      if (['disposed','transfer_pending'].includes(assetRow.lifecycle_state || '')) {
+        updateAssetUsage = false;
+        if (!input.historicalDisposalEntry && !preservesExistingAsset) throw Error('Use Disposed Assets to add a historical fuel slip.');
         const event = await client.query("SELECT effective_date::text AS day FROM asset_lifecycle_events WHERE owner_user_id=$1 AND asset_register_item_id=$2 AND event_type='disposed' ORDER BY created_at DESC,id DESC LIMIT 1",[userId,assetId]);
         if (!documentDate || !event.rows[0] || documentDate > event.rows[0].day) throw Error('Enter a fuel slip date on or before disposal.');
         if (!asset.canReceiveFuel || assetWorkUse.excluded) throw Error('This asset is excluded from fuel entry.');
@@ -6001,7 +6030,7 @@ export async function saveFuelSlipTransaction(userId: string, input: SaveFuelSli
         : fuelSlipSpecs;
 
       if (updateAssetUsage && usageReading !== null) await client.query("SELECT set_config('aim4price.confirm_usage','on',true)");
-      if (!input.historicalDisposalEntry) await client.query(
+      if (!input.historicalDisposalEntry && !asset.disposed) await client.query(
         `
           update public.asset_register_items
           set

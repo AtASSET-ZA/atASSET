@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import LeadActionDialog from '../../components/leads/LeadActionDialog';
 import { useLeadDialog } from '../../components/leads/useLeadDialog';
 import frame from '../../components/DealerAssetCorrectionEditor.module.css';
@@ -28,53 +28,59 @@ export function DisposalTiles({onSelect}:{onSelect:(action:'edit'|'restore'|'del
     </RegisterActionButton></div></>;
 }
 
-function DisposalAssetRow({title,disposal}:{title:string;disposal:DisposalSummary}) {
-  return <div className={styles.restoreSummary}>
-        <strong>{title}</strong>
-        <span>Disposed {new Intl.DateTimeFormat('en-GB', {day:'numeric', month:'long', year:'numeric', timeZone:'UTC'}).format(new Date(disposal.day + 'T00:00:00Z'))} · {outcomeLabel(disposal.reason)}</span>
-      </div>;
-}
-
-function RestoreAssetDialog({title, disposal, busy, message, onClose, onConfirm}: {
+function DisposalConfirmation({title, disposal, word, busy, ready = true, onClose, onConfirm, children}: {
   title: string;
   disposal: DisposalSummary;
+  word: 'RESTORE' | 'DELETE';
   busy: boolean;
-  message: string;
+  ready?: boolean;
   onClose: () => void;
-  onConfirm: () => void;
+  onConfirm: (typed: string) => void;
+  children: ReactNode;
 }) {
-  const [confirming, setConfirming] = useState(false);
+  const [typed, setTyped] = useState('');
   const ref = useLeadDialog(onClose, busy);
-  const cancel = useRef<HTMLButtonElement>(null);
   const heading = useId();
   const description = useId();
-
-  function continueRestore() {
-    if (confirming) {
-      onConfirm();
-    } else {
-      setConfirming(true);
-      cancel.current?.focus();
-    }
-  }
+  const deleting = word === 'DELETE';
+  const enabled = ready && !busy && typed === word;
+  const day = new Intl.DateTimeFormat('en-GB', {
+    day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC',
+  }).format(new Date(disposal.day + 'T00:00:00Z'));
 
   return <div className={frame.overlay} data-website-overlay onMouseDown={event => {
-    if (event.target === event.currentTarget && !busy) onClose();
+    if (!deleting && event.target === event.currentTarget && !busy) onClose();
   }}>
     <section ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby={heading}
-      aria-describedby={description} aria-busy={busy} className={dialog.surface + ' ' + styles.restoreDialog}>
+      aria-describedby={heading + "-note " + description} aria-busy={busy} className={dialog.surface + ' ' + styles.restoreDialog}>
       <header>
-        <h2 id={heading}>{confirming ? 'Are you sure?' : 'Restore asset'}</h2>
-        <p id={description}>{confirming ? 'Confirm restoration.' : 'Return to the original register.'}</p>
+        <div>
+          <h2 id={heading}>{deleting ? 'Permanently delete asset?' : 'Restore asset?'}</h2>
+          <p id={heading + "-note"} className={deleting ? styles.danger : undefined}>
+            {deleting ? 'This action cannot be undone.' : 'This asset will return to its original register.'}
+          </p>
+        </div>
+        <button type="button" data-modal-close="true" aria-label="Close" className={dialog.close} disabled={busy} onClick={onClose}>×</button>
       </header>
-      {confirming ? <p className={styles.restoreWarning}>
-        <strong>{title}</strong> will return to the register. Any links shared from this disposal will stop working.{disposal.pendingTransfer && ' The outstanding transfer code will also be cancelled.'}
-      </p> : <DisposalAssetRow title={title} disposal={disposal} />}
-      {message && <p role="alert">{message}</p>}
+      <div id={description}>
+        <div className={styles.restoreSummary}>
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round">
+            <path d="M12 2 21 7v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10"/>
+          </svg>
+          <div><strong>{title}</strong><span>Disposed {day} · {outcomeLabel(disposal.reason)}</span></div>
+        </div>
+        {children}
+      </div>
+      {ready && <label className={styles.consent}>
+        <span>Type <strong className={deleting ? styles.danger : styles.success}>{word}</strong> to confirm</span>
+        <input type="text" autoComplete="off" autoCapitalize="characters" autoCorrect="off" spellCheck={false}
+          value={typed} disabled={busy} onChange={event => setTyped(event.target.value)} />
+      </label>}
       <footer className={styles.restoreActions}>
-        <button ref={cancel} type="button" data-modal-close="text" aria-label="Cancel restore" className={register.secondaryButton} disabled={busy} onClick={onClose}>Cancel</button>
-        <button type="button" className={register.primaryButton} disabled={busy} onClick={continueRestore}>
-          {busy ? 'Restoring…' : confirming ? 'Yes, restore asset' : 'Restore to asset register'}
+        <button type="button" data-modal-close="text" className={register.secondaryButton} disabled={busy} onClick={onClose}>Cancel</button>
+        <button type="button" className={deleting ? register.primaryButton+' '+register.deleteConfirmButton : register.primaryButton}
+          disabled={!enabled} onClick={() => { if (enabled) onConfirm(typed); }}>
+          {deleting ? (busy ? 'Deleting…' : 'Permanently delete') : (busy ? 'Restoring…' : 'Restore asset')}
         </button>
       </footer>
     </section>
@@ -87,23 +93,18 @@ function PermanentDeleteDialog({title,disposal,onClose,onSaved}:{
   title:string; disposal:DisposalSummary; onClose:()=>void; onSaved:()=>void;
 }) {
   const [preview, setPreview] = useState<DeletePreview | null>(null);
-  const [typedConfirmation, setTypedConfirmation] = useState('');
   const [deleting, setDeleting] = useState(false);
   const [message, setMessage] = useState('');
   const [attempt, setAttempt] = useState(0);
-  const heading = useId();
-  const description = useId();
-  const ref = useLeadDialog(onClose, deleting);
   const url = '/api/disposed-assets/' + disposal.eventId;
-  const confirmation = typedConfirmation === 'DELETE' && !deleting ? preview?.confirmation : undefined;
+  const confirmation = !deleting ? preview?.confirmation : undefined;
 
   useEffect(() => {
     const controller = new AbortController();
     setPreview(null);
-    setTypedConfirmation('');
     setMessage('');
     async function loadPreview() {
-      const fallback = 'Couldn’t load the list of records and files.';
+      const fallback = 'Couldn’t check which records and files will be deleted.';
       try {
         const response = await fetch(url, {
           method: 'POST', signal: controller.signal, headers: {'Content-Type':'application/json'},
@@ -124,8 +125,8 @@ function PermanentDeleteDialog({title,disposal,onClose,onSaved}:{
     return () => controller.abort();
   }, [url, disposal.version, attempt]);
 
-  async function remove() {
-    if (!confirmation) return;
+  async function remove(typedConfirmation: string) {
+    if (!confirmation || typedConfirmation !== 'DELETE') return;
     setDeleting(true);
     const fallback = 'Couldn’t confirm deletion. Check the asset again.';
     try {
@@ -146,40 +147,16 @@ function PermanentDeleteDialog({title,disposal,onClose,onSaved}:{
     setDeleting(false);
   }
 
-  return <div className={frame.overlay} data-website-overlay>
-    <section ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby={heading}
-      aria-describedby={description} aria-busy={deleting} className={dialog.surface+' '+styles.restoreDialog}>
-      <header><h2 id={heading}>Permanently delete asset?</h2><p id={description}>This action is final.</p></header>
-      <DisposalAssetRow title={title} disposal={disposal} />
-      {preview ? <details className={styles.deleteDetails}>
-        <summary tabIndex={0}>View records and files to be deleted</summary>
-        <div className={styles.deleteDetailsBody}>
-          <p><strong>Records to delete</strong></p>
-          <p>Disposal record, paperwork, parts, budgets and scans. This also removes {preview.expenses} expense {preview.expenses === 1 ? 'record' : 'records'} and {preview.maintenance} maintenance {preview.maintenance === 1 ? 'record' : 'records'}, group membership, shared access and any pending transfer code.</p>
-          <p><strong>Files to delete</strong></p>
-          {preview.files.length ? <ul>{preview.files.map((name,i)=><li key={i}>{name}</li>)}</ul> : <p>None.</p>}
-          <p><strong>What you keep</strong></p>
-          <p>{preview.vault > 0 && <>Your {preview.vault} linked {preview.vault === 1 ? 'vault file stays' : 'vault files stay'} in Documents. </>}Files used by other assets, account-level finance agreements and fuel transactions are retained. The audit trail keeps the asset’s history and records this deletion.</p>
-        </div>
-      </details> : message ? <div className={styles.previewStatus}>
-        <span role="alert">{message}</span>
-        <button type="button" className={styles.retryPreview} onClick={() => setAttempt(current => current + 1)}>Try again</button>
-      </div> : <p role="status" className={styles.previewStatus}>Checking records and files…</p>}
-      {preview && <div className={styles.form+' '+styles.deleteConsent}>
-        <label>
-          <span>Type <strong>DELETE</strong> to confirm</span>
-          <input type="text" autoComplete="off" autoCapitalize="characters" autoCorrect="off" spellCheck={false}
-            value={typedConfirmation} disabled={deleting} onChange={event => setTypedConfirmation(event.target.value)} />
-        </label>
-      </div>}
-      <footer className={styles.restoreActions}>
-        <button type="button" data-modal-close="text" aria-label="Cancel" className={register.secondaryButton} disabled={deleting} onClick={onClose}>Cancel</button>
-        <button type="button" className={register.primaryButton+' '+register.deleteConfirmButton} disabled={!confirmation} onClick={()=>void remove()}>
-          {deleting ? 'Deleting…' : 'Permanently delete'}
-        </button>
-      </footer>
-    </section>
-  </div>;
+  return <DisposalConfirmation key={attempt} title={title} disposal={disposal} word="DELETE"
+    busy={deleting} ready={!!preview} onClose={onClose} onConfirm={remove}>
+    {preview ? <p className={styles.notice}>
+      <strong>Fuel records, costs and budgets will be kept.</strong>
+      Other asset records and files will be permanently deleted. Files saved separately in Documents will be kept.
+    </p> : message ? <div className={styles.previewStatus}>
+      <span role="alert">{message}</span>
+      <button type="button" className={styles.retryPreview} onClick={() => setAttempt(current => current + 1)}>Try again</button>
+    </div> : <p role="status" className={styles.previewStatus}>Checking records and files…</p>}
+  </DisposalConfirmation>;
 }
 
 export function DisposalDialog({action,asset,onClose,onSaved}:{
@@ -192,11 +169,11 @@ export function DisposalDialog({action,asset,onClose,onSaved}:{
   const [link,setLink]=useState('');
   const [message,setMessage]=useState('');
   const [busy,setBusy]=useState(false);
-  async function submit(operation:string) {
+  async function submit(operation:string, typedConfirmation?:string) {
     setBusy(true);setMessage('');
     try {
       const response=await fetch('/api/disposed-assets/'+disposal.eventId,{method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({action:operation,email,includeInvoice:invoice})});
+        body:JSON.stringify({action:operation,typedConfirmation,email,includeInvoice:invoice})});
       const result=await response.json();
       if (!response.ok) throw Error(result.error||'Could not save this change.');
       if (operation==='share') setLink(location.origin+'/shared-disposal/'+result.token);
@@ -206,8 +183,11 @@ export function DisposalDialog({action,asset,onClose,onSaved}:{
     finally {setBusy(false);}
   }
   if (action === 'delete') return <PermanentDeleteDialog key={disposal.eventId + ':' + disposal.version} title={asset.title} disposal={disposal} onClose={onClose} onSaved={onSaved} />;
-  if (action === 'restore') return <RestoreAssetDialog key={disposal.eventId} title={asset.title} disposal={disposal}
-    busy={busy} message={message} onClose={onClose} onConfirm={() => void submit('restore')} />;
+  if (action === 'restore') return <DisposalConfirmation key={disposal.eventId} title={asset.title} disposal={disposal}
+    word="RESTORE" busy={busy} onClose={onClose} onConfirm={typed => void submit('restore',typed)}>
+    <p className={styles.notice}>Any shared disposal links will stop working.{disposal.pendingTransfer && ' The pending transfer code will also be cancelled.'}</p>
+    {message && <p role="alert">{message}</p>}
+  </DisposalConfirmation>;
   return <LeadActionDialog title="Share disposal record" assetTitle={asset.title}
     assetSubtitle={disposalDate(disposal)} busy={busy} onClose={onClose}>
     <div className={styles.form}>

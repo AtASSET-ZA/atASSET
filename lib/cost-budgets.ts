@@ -1,3 +1,4 @@
+import { financialAssets, ensureFinancialHistory } from './financial-asset-history';
 import { costCategory } from './cost-categories';
 import type { WorkspaceWriteGuard } from './team-write-guard';
 import {installAssetHistoryTriggers} from './asset-history-schema';
@@ -288,14 +289,16 @@ async function ensureCostBudgetTablesOnce(): Promise<void> {
       constraint asset_cost_budgets_revision_check check (revision > 0)
     )
   `);
+  await ensureFinancialHistory(['asset_cost_budgets']);
   await db.query(`
     alter table public.asset_cost_budgets add column if not exists register_id uuid references public.asset_registers(id) on delete cascade;
     alter table public.asset_cost_budgets add column if not exists include_vat boolean not null default true;
     alter table public.asset_cost_budgets add column if not exists categories text[] not null default '{}';
     alter table public.asset_cost_budgets add column if not exists group_asset_ids uuid[] not null default '{}';
     alter table public.asset_cost_budgets add column if not exists group_name text;
-    create unique index if not exists asset_cost_budgets_scoped_categories_uidx on public.asset_cost_budgets
-      (user_id, period, categories, coalesce(lower(group_name), '')) where asset_register_item_id is null and register_id is null;
+    create unique index if not exists asset_cost_budgets_live_scopes_uidx on public.asset_cost_budgets
+      (user_id, period, categories, coalesce(lower(group_name), '')) where asset_register_item_id is null and register_id is null and historical_asset_id is null;
+    drop index if exists public.asset_cost_budgets_scoped_categories_uidx;
     drop index if exists public.asset_cost_budgets_all_categories_uidx;
     create unique index if not exists asset_cost_budgets_register_categories_uidx on public.asset_cost_budgets
       (user_id, register_id, period, categories) where register_id is not null;
@@ -438,17 +441,17 @@ const invoiceWindow = `invoice.invoice_date >= case when budget.period = 'monthl
   and invoice.invoice_date < case when budget.period = 'monthly' then $3::date else $5::date end`;
 function invoiceMatch(window: string) {
   return `invoice.user_id = budget.user_id
-  and (coalesce(cardinality(budget.group_asset_ids), 0) = 0 or invoice.asset_register_item_id = any(budget.group_asset_ids))
+  and (coalesce(cardinality(budget.group_asset_ids), 0) = 0 or coalesce(invoice.asset_register_item_id,invoice.historical_asset_id) = any(budget.group_asset_ids))
   and (budget.register_id is null or exists (
-    select 1 from public.asset_register_items member where member.id = invoice.asset_register_item_id
+    select 1 from ${financialAssets} member where member.id = coalesce(invoice.asset_register_item_id,invoice.historical_asset_id)
       and member.user_id = budget.user_id and member.register_id = budget.register_id
   ))
   and (cardinality(budget.categories) = 0 or
     (case when invoice.source = 'fuel_slip' then 'fuel' else coalesce(invoice.cost_category,'other') end) = any(budget.categories))
   and invoice.invoice_date is not null
   and (
-    budget.asset_register_item_id is null
-    or invoice.asset_register_item_id = budget.asset_register_item_id
+    coalesce(budget.asset_register_item_id,budget.historical_asset_id) is null
+    or coalesce(invoice.asset_register_item_id,invoice.historical_asset_id) = coalesce(budget.asset_register_item_id,budget.historical_asset_id)
   )
   and ${window}
   and (
@@ -477,6 +480,7 @@ export async function listBudgetCostEntries(
   userId: string, budgetId: string, assetId: string, page: number, allowedAssetIds: readonly string[] | null,
 ) {
   if (!UUID_PATTERN.test(budgetId) || !UUID_PATTERN.test(assetId)) return null;
+  await ensureCostBudgetTables();
   const now = new Date();
   const monthly = currentCostBudgetPeriodWindow('monthly', now);
   const annual = currentCostBudgetPeriodWindow('annual', now);
@@ -488,15 +492,15 @@ export async function listBudgetCostEntries(
   }>(`
     select budget.period, budget.revision, entry.*
     from public.asset_cost_budgets budget
-    join public.asset_register_items asset on asset.user_id = budget.user_id
+    join ${financialAssets} asset on asset.user_id = budget.user_id
       and asset.id = $7::uuid
-      and (asset.id = any(budget.group_asset_ids) or asset.id = budget.asset_register_item_id)
+      and (asset.id = any(budget.group_asset_ids) or asset.id = coalesce(budget.asset_register_item_id,budget.historical_asset_id))
     left join lateral (
       select invoice.id::text, to_char(invoice.invoice_date, 'YYYY-MM-DD') as date,
         case when invoice.source = 'fuel_slip' then 'fuel_slip' else invoice.cost_category end as category,
         invoice.supplier_name as supplier, invoice.invoice_number, ${BUDGET_INVOICE_AMOUNT} as amount
       from public.asset_invoices invoice
-      where invoice.asset_register_item_id = asset.id and ${BUDGET_INVOICE_MATCH}
+      where coalesce(invoice.asset_register_item_id,invoice.historical_asset_id) = asset.id and ${BUDGET_INVOICE_MATCH}
       order by invoice.invoice_date desc, invoice.created_at desc, invoice.id desc
       limit $9 offset $10
     ) entry on true
@@ -526,7 +530,7 @@ export type BudgetDates = { year: number | null; month: number | null };
 // Each period uses the last applicable revision. Never treat an unknown old group as an account budget.
 const budgetWindows = `
   with versions as (
-    select h.*, h.budget_id as id, h.valid_from as created_at, h.valid_from as updated_at,
+    select h.*, null::uuid as historical_asset_id, h.budget_id as id, h.valid_from as created_at, h.valid_from as updated_at,
       case when period = 'annual' then 'year' else 'month' end as unit
     from public.asset_cost_budget_history h
     where h.user_id = $1 and (h.valid_to is null or h.valid_to > h.valid_from)
@@ -560,7 +564,7 @@ export async function listCostBudgetsWithProgress(userId: string, options: { dat
         ${dates ? 'budget.window_start::text,' : ''}
         budget.id::text,
         budget.user_id,
-        budget.asset_register_item_id::text,
+        coalesce(budget.asset_register_item_id,budget.historical_asset_id)::text as asset_register_item_id,
         coalesce(nullif(trim(asset.title), ''), 'Saved asset') as asset_title,
         budget.period,
         budget.amount,
@@ -569,7 +573,7 @@ export async function listCostBudgetsWithProgress(userId: string, options: { dat
         budget.group_name, budget.group_asset_ids,
         (select jsonb_agg(jsonb_build_object('id', member.id, 'title', member.title,
             'spent', coalesce((spend.by_asset ->> member.id::text)::numeric, 0)) order by member.title, member.id)
-          from public.asset_register_items member where member.user_id = budget.user_id and member.id = any(budget.group_asset_ids)) as members,
+          from ${financialAssets} member where member.user_id = budget.user_id and member.id = any(budget.group_asset_ids)) as members,
         budget.include_vat, budget.include_fuel_slip_costs, budget.categories, budget.register_id, register.business_name as register_name,
         budget.revision,
         coalesce(spend.spent, 0) as spent,
@@ -579,24 +583,24 @@ export async function listCostBudgetsWithProgress(userId: string, options: { dat
       from ${dates ? 'windows' : 'public.asset_cost_budgets'} budget
       left join public.asset_budget_recurring_preferences preference on preference.budget_id = budget.id
       left join public.asset_registers register on register.id = budget.register_id and register.user_id = budget.user_id
-      left join public.asset_register_items asset
-        on asset.id = budget.asset_register_item_id
+      left join ${financialAssets} asset
+        on asset.id = coalesce(budget.asset_register_item_id,budget.historical_asset_id)
        and asset.user_id = budget.user_id
       left join lateral (
         select sum(lines.spent) as spent, max(lines.last_cost_at) as last_cost_at,
           jsonb_object_agg(lines.asset_id, lines.spent) filter (where lines.asset_id is not null and cardinality(budget.group_asset_ids) > 0) as by_asset
-        from (select invoice.asset_register_item_id as asset_id,
+        from (select coalesce(invoice.asset_register_item_id,invoice.historical_asset_id) as asset_id,
           coalesce(sum(${BUDGET_INVOICE_AMOUNT}), 0) as spent,
           max(coalesce(invoice.updated_at, invoice.created_at)) as last_cost_at
         from public.asset_invoices invoice
         where ${dates ? invoiceMatch('invoice.invoice_date >= budget.window_start and invoice.invoice_date < budget.window_end') : BUDGET_INVOICE_MATCH}
-        group by invoice.asset_register_item_id) lines
+        group by coalesce(invoice.asset_register_item_id,invoice.historical_asset_id)) lines
       ) spend on true
       where budget.user_id = $1
-        ${dates ? 'and (budget.group_asset_ids is not null or budget.asset_register_item_id is not null or budget.register_id is not null)' : ''}
+        ${dates ? 'and (budget.group_asset_ids is not null or coalesce(budget.asset_register_item_id,budget.historical_asset_id) is not null or budget.register_id is not null)' : ''}
       order by
         ${dates ? 'budget.window_start desc,' : ''}
-        case when budget.asset_register_item_id is null then 0 else 1 end,
+        case when coalesce(budget.asset_register_item_id,budget.historical_asset_id) is null then 0 else 1 end,
         lower(coalesce(asset.title, '')),
         budget.period,
         budget.created_at
@@ -670,7 +674,7 @@ export async function listCurrentCostBudgetAlertEvents(userId: string): Promise<
         alert.id::text,
         alert.budget_id::text,
         alert.budget_revision, budget.group_name,
-        budget.asset_register_item_id::text,
+        coalesce(budget.asset_register_item_id,budget.historical_asset_id)::text as asset_register_item_id,
         coalesce(nullif(trim(asset.title), ''), 'Saved asset') as asset_title,
         budget.period,
         alert.period_key,
@@ -684,8 +688,8 @@ export async function listCurrentCostBudgetAlertEvents(userId: string): Promise<
         on budget.id = alert.budget_id
        and budget.user_id = alert.user_id
        and budget.revision = alert.budget_revision
-      left join public.asset_register_items asset
-        on asset.id = budget.asset_register_item_id
+      left join ${financialAssets} asset
+        on asset.id = coalesce(budget.asset_register_item_id,budget.historical_asset_id)
        and asset.user_id = budget.user_id
       where alert.user_id = $1
       order by alert.created_at desc, alert.id desc
@@ -807,6 +811,7 @@ export async function updateCostBudget(
           updated_at = now()
         where id = $1::uuid
           and user_id = $2
+          and historical_asset_id is null
           and (cardinality($11::uuid[]) > 0 or (cardinality(group_asset_ids) = 0 and ($3::uuid is not null or
                (asset_register_item_id is null and register_id is not distinct from $9::uuid))))
         returning id::text
@@ -837,7 +842,7 @@ export async function setBudgetRecurringPreference(userId: string, budget: CostB
   const result = await budgetWrite(
     `insert into public.asset_budget_recurring_preferences (budget_id, include_recurring_costs)
      select id, $3::boolean from public.asset_cost_budgets
-     where id = $1::uuid and user_id = $2 and asset_register_item_id is not distinct from $4::uuid
+     where id = $1::uuid and user_id = $2 and coalesce(asset_register_item_id,historical_asset_id) is not distinct from $4::uuid
        and register_id is not distinct from $5::uuid
      on conflict (budget_id) do update set include_recurring_costs = excluded.include_recurring_costs
      returning budget_id::text as id`,

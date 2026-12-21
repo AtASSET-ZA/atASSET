@@ -1,3 +1,5 @@
+import { ensureFuelLedgerTables } from '../../../../lib/fuel-ledger';
+import { ensureCostBudgetTables } from '../../../../lib/cost-budgets';
 import { disposedAssetDeletion } from '../../../../lib/disposed-asset-deletion';
 import {readDisposalSubmission, withDisposalDocuments, DisposalAttachmentError} from '../../../../lib/disposal-attachment-save';
 import { NextRequest, NextResponse } from 'next/server';
@@ -23,6 +25,10 @@ export async function POST(request:NextRequest,{params}:{params:{eventId:string}
   if (!body || !uuid.test(params.eventId)) return new Response(null,{status:400});
   const owner = session.user.id;
   await ensureAssetLifecycleSchema();
+  if (body.action === 'delete-preview' || body.action === 'delete') {
+    await ensureCostBudgetTables();
+    await ensureFuelLedgerTables();
+  }
   try {
     const result = await withDisposalDocuments(submission, owner, {kind:'event', id:params.eventId}, Boolean(access.profile?.meteredBusiness), async saveDocuments => {
       const client = await getDb().connect();
@@ -51,6 +57,7 @@ export async function POST(request:NextRequest,{params}:{params:{eventId:string}
           }
           if (!result.deleted) throw new ValidationError('The records or files changed. Reopen the confirmation.');
         } else if (body.action==='restore') {
+          if (body.typedConfirmation !== 'RESTORE') throw new ValidationError('Type RESTORE to confirm restoration.');
           if (event.transfer_status==='claimed') throw new ValidationError('The asset has been transferred to another account.');
           if (event.transfer_offer_id) {
             await client.query("UPDATE asset_transfer_offers SET status='cancelled',cancelled_at=now(),updated_at=now() WHERE id=$1 AND seller_user_id=$2 AND status='pending'",[event.transfer_offer_id,owner]);

@@ -876,7 +876,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
   }
 
   async function openAddPicker() {
-    // The initial tracker page can contain just ten assets. Resolve all permissions before skipping a step.
+    // The initial tracker page can contain just ten assets. Refresh the full list before showing client counts.
     chooseClient(null);
     setPicker('add');
     setLoadingClients(true);
@@ -1880,7 +1880,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
                   </svg>
                   <span className={owner.assetInfo} data-asset-choice-copy="true">
                     <strong>{item.name}</strong>
-                    <small data-asset-choice-meta="true">{item.assets.length} shared {item.assets.length === 1 ? 'asset' : 'assets'}</small>
+                    <small data-asset-choice-meta="true">{item.assets.length} {item.assets.length === 1 ? 'asset' : 'assets'}</small>
                   </span>
                 </span>
                 <span className={owner.assetValue} data-asset-choice-value="true"><AssetChooseIcon/></span>
@@ -1898,7 +1898,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
               (choosingClient ? !visibleClients.length : !choices.length) && <p className={owner.emptyState}>{pickerSearch ? (choosingClient ? 'No matching clients.' : 'No matching assets.') : 'No tracked assets have permission for this action.'}</p>}
           </div>
           <footer className={owner.modalFooter} data-asset-choice-footer="true">
-            {client && clients.length > 1 && <button type="button" className={owner.secondaryButton} onClick={() => chooseClient(null)}>Back</button>}
+            {client && <button type="button" className={owner.secondaryButton} onClick={() => chooseClient(null)}>Back</button>}
             <button className={dialogStyles.cancelAction} type="button" onClick={()=>setPicker(null)}>Cancel</button></footer>
         </section>
       </div>}

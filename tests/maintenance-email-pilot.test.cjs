@@ -268,6 +268,17 @@ test('task links limit PIN access to one live assignment and isolate sample clic
  await x.pg.query("INSERT INTO asset_access_pins VALUES('owner',$1,'hash-8686',gen_random_uuid())",[asset]);
  assert.equal((await call(key,'8686')).status,200);
  await assert.rejects(pins.setJobPin(x.pg,'other',id,'333333'));
+ // A link with no temporary PIN must still require existing authorisation.
+ const shareKey='40000000-0000-4000-8000-000000000001';
+ await x.pg.query('INSERT INTO maintenance_access_pins(record_id,link_key) VALUES($1,$2)',[id,shareKey]);
+ const shared='job-'+shareKey;
+ assert.equal((await call(shared)).status,401);
+ assert.equal((await call(shared,'8686')).status,200);
+ assert.equal((await call(shared)).body.record.assetTitle,'QA tractor');
+ assert.equal((await call(shared,'1256')).status,200);
+ await pins.setJobPin(x.pg,'owner',id,null);
+ assert.equal((await call(shared)).status,410);
+ assert.equal((await call(key,'8686')).status,200);
  const link='job-'+await pins.setJobPin(x.pg,'owner',id,'123456');
  assert.equal((await call(key)).status,200);
  assert.equal((await call(key,'123456')).status,200);

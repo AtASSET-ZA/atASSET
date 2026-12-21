@@ -24,6 +24,7 @@ async function main(){
     const page=await browser.newPage(),errors=[],mutations=[];
     page.on('pageerror',e=>errors.push(e.message));
     await page.setRequestInterception(true);
+    const jobPath='/maintenance-reminder/job-10000000-0000-4000-8000-000000000001';
     let groupOpens = 0;
     page.on('request',r=>{
       const u=new URL(r.url());
@@ -35,6 +36,10 @@ async function main(){
         groupOpens++;
         return r.respond({status:200,contentType:'application/json',body:'{"ok":true}'});
       }
+      if(u.pathname==='/api/access-pins' && u.searchParams.get('kind')==='job' && ['dealer','self'].includes(u.searchParams.get('id'))
+        && r.method()==='POST' && r.postData()==='{"action":"share"}'){
+        return r.respond({status:200,contentType:'application/json',body:JSON.stringify({active:true,path:jobPath})});
+      }
       if(!['GET','HEAD'].includes(r.method()))mutations.push({path:u.pathname,method:r.method()});
       // Leads mounts the private Parts inbox alongside asset leads. Keep its
       // response shape realistic so this read-only dialog fixture can render.
@@ -44,7 +49,7 @@ async function main(){
         const schedule={...data.asset.nextMaintenance,status:'upcoming',assetId:'tractor',assetTitle:'2018 Massey Ferguson 4708',assetMeta:'Usage: 3 200 hours',
           assetUsageMetric:'hours',usageMetric:'hours',currentUsage:3200,dueUsage:3450,remainingUsage:250};
         const records=r.frame()?.url().includes('owner-cards') ? [
-          {...schedule,id:'self',assetTitle:'2022 John Deere 6135B'},
+          {...schedule,id:'self',maintenanceType:'checkup',assetTitle:'2022 John Deere 6135B'},
           {...schedule,id:'dealer',scheduledByBusiness:'Test dealer',assignedName:'Test technician',
             routing:{manager:'dealer',dealerId:'dealer',email:'off',address:''}}
         ] : [];
@@ -89,6 +94,35 @@ async function main(){
       assert.notEqual(cards[0][1],cards[1][1]);
       await page.screenshot({path:path.join(output,'owner-cards-'+width+'.png')});
       const manageDealer=()=>page.click(dealerCard+' button[aria-haspopup="dialog"]');
+      for (const kind of ['service','checkup']) {
+        if(kind==='service')await manageDealer();
+        else await page.click('article[data-scheduler="owner"] button[aria-haspopup="dialog"]');
+        await clickText('Share');
+        const whatsapp='a[href^="https://wa.me/"]';
+        await page.waitForSelector(whatsapp);
+        const url='http://127.0.0.1:3036'+jobPath;
+        const text=await page.$eval(whatsapp,a=>new URL(a.href).searchParams.get('text'));
+        assert.ok(text.endsWith(url) && text.includes('Open this '+kind) && !/pin/i.test(text));
+        await capture('share-'+kind+'-'+width,'[aria-label="Close manage maintenance"]');
+        await page.evaluate(()=>{
+          Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async value=>window.testCopy=value}});
+          HTMLAnchorElement.prototype.click=function(){window.testDownload=this.href};
+        });
+        await clickText('Copy link');
+        await page.waitForFunction(()=>window.testCopy);
+        assert.equal(await page.evaluate(()=>window.testCopy),url);
+        await clickText('QR code');
+        await page.waitForSelector('svg[aria-label="'+kind+' QR code"]');
+        await capture('qr-'+kind+'-'+width,'[aria-label="Close manage maintenance"]');
+        await page.evaluate(()=>window.testDownload=null);
+        await clickText('Download QR');
+        await page.waitForFunction(()=>window.testDownload);
+        const png=require('pngjs').PNG.sync.read(Buffer.from((await page.evaluate(()=>window.testDownload)).split(',')[1],'base64'));
+        assert.equal(require('jsqr')(new Uint8ClampedArray(png.data),png.width,png.height)?.data,url);
+        await clickText('Back');await page.waitForSelector(whatsapp);
+        await clickText('Back');await clickText('Share');await page.waitForSelector(whatsapp);
+        await clickText('Cancel');
+      }
       await manageDealer();await clickText('Edit');await page.waitForSelector('#maintenance-form-title');
       await clickText('Cancel');await manageDealer();await clickText('Delete');
       await page.waitForSelector('#maintenance-delete-title');

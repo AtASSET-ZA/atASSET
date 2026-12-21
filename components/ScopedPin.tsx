@@ -161,7 +161,7 @@ export function PinSettings({
       });
       if (!r.ok) throw Error();
       setInfo(await r.json());
-      setMessage(value ? "PIN saved." : "PIN removed.");
+      setMessage(value ? "PIN saved." : job ? "Job link revoked. Any temporary PIN was removed." : "PIN removed.");
       setPin("");
       setConfirm("");
       setRemoving(false);
@@ -245,7 +245,7 @@ export function PinSettings({
           {!job && confirm && pin !== confirm && <p>PINs must match.</p>}
         </>
       )}
-      {removing && <p>Remove this PIN now?</p>}
+      {removing && <p>{job ? "Revoke this link and its QR code? Any temporary PIN will also be removed." : "Remove this PIN now?"}</p>}
       {message && <p role="status">{message}</p>}
       <div className={styles.footer}>
         <button
@@ -255,14 +255,14 @@ export function PinSettings({
         >
           Back
         </button>
-        {info?.active && (
+        {(info?.active || (job && info?.path)) && (
           <button
             className={styles.remove}
             type="button"
             disabled={busy}
             onClick={() => (removing ? void save(null) : setRemoving(true))}
           >
-            {removing ? "Confirm removal" : "Remove PIN"}
+            {removing ? "Confirm removal" : job ? (info.active ? "Remove PIN and revoke link" : "Revoke link") : "Remove PIN"}
           </button>
         )}
         {info && !removing && (

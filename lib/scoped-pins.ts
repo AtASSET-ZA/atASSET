@@ -48,8 +48,10 @@ export function ensureJobPins() {
       `
     CREATE TABLE IF NOT EXISTS maintenance_access_pins (
       record_id uuid PRIMARY KEY REFERENCES maintenance_schedule_routes(record_id) ON DELETE CASCADE,
-      pin_hash text NOT NULL, link_key uuid UNIQUE NOT NULL
+      pin_hash text, link_key uuid UNIQUE NOT NULL
     );
+    -- A shared job can also use existing asset/general PINs or authorised login.
+    ALTER TABLE maintenance_access_pins ALTER COLUMN pin_hash DROP NOT NULL;
     CREATE TABLE IF NOT EXISTS maintenance_pin_limits(owner_id text PRIMARY KEY,window_start timestamptz DEFAULT now(),attempts int DEFAULT 1);
     CREATE OR REPLACE FUNCTION expire_job_pin() RETURNS trigger LANGUAGE plpgsql AS $$
       BEGIN

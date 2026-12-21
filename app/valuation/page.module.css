@@ -8306,7 +8306,7 @@ body:has(.page) [data-value-input-surface]:has(> input:read-write) {
 }
 
 .yearDetailsModal {
-  width: min(100%, 720px);
+  width: min(var(--website-dialog-reference-width, 100%), 720px);
   gap: 1.05rem;
   padding: 1.35rem;
   overflow: visible;
@@ -8620,7 +8620,7 @@ body:has(.page) [data-value-input-surface]:has(> input:read-write) {
 }
 
 .yearDetailsModal {
-  width: min(100%, 740px);
+  width: min(var(--website-dialog-reference-width, 100%), 740px);
 }
 
 .yearSliderPanel {
@@ -15421,7 +15421,7 @@ body:has(.page) [data-value-input-surface]:has(> input:read-write) {
 
 /* A deliberate market-price choice before the existing save review. */
 .finalSaveModal.marketSaveModal {
-  width: min(850px, 100%);
+  width: min(850px, var(--website-dialog-reference-width, 100%));
   gap: 24px;
   padding: clamp(22px, calc(var(--website-design-vw, 1vw) * 3), 36px);
 }

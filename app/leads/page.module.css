@@ -1986,7 +1986,7 @@
 }
 
 .leadReportModal {
-  width: min(100%, 880px) !important;
+  width: min(var(--website-dialog-reference-width, 100%), 880px) !important;
 }
 
 

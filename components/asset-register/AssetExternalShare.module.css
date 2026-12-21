@@ -111,7 +111,7 @@
 
 .externalPanel {
   composes: sharingPanel from './ShareFlowLayout.module.css';
-  width: min(100%, 76rem);
+  width: min(var(--website-dialog-reference-width, 100%), 76rem);
   margin: 0 auto;
   display: grid;
   gap: 1.25rem;

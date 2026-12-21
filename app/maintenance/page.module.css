@@ -453,7 +453,7 @@
 .formModal,
 .filterModal,
 .downloadModal {
-  width: min(100%, 1120px);
+  width: min(var(--website-dialog-reference-width, 100%), 1120px);
   max-height: min(calc(var(--website-visible-height, 100vh) * 0.9), calc(calc(var(--website-visible-height, 100dvh) * 1) - 2.5rem));
   overflow: hidden;
   border: 1px solid var(--app-info-line, rgba(207, 224, 234, 0.95));
@@ -470,14 +470,14 @@
 }
 
 .formModal {
-  width: min(100%, 1060px);
+  width: min(var(--website-dialog-reference-width, 100%), 1060px);
   display: grid;
   grid-template-rows: auto auto minmax(0, 1fr) auto;
 }
 
 .filterModal,
 .downloadModal {
-  width: min(100%, 720px);
+  width: min(var(--website-dialog-reference-width, 100%), 720px);
   display: grid;
   grid-template-rows: auto auto minmax(0, 1fr) auto;
 }
@@ -897,14 +897,14 @@
 }
 
 .filterModal {
-  width: min(100%, 800px);
+  width: min(var(--website-dialog-reference-width, 100%), 800px);
   overflow: visible;
 }
 
 .downloadModal,
 .sourceChoiceModal,
 .reportModal {
-  width: min(100%, 900px);
+  width: min(var(--website-dialog-reference-width, 100%), 900px);
 }
 
 .sourceChoiceGrid,
@@ -1316,7 +1316,7 @@
 .filterModal,
 .sourceChoiceModal,
 .reportModal {
-  width: min(100%, 960px);
+  width: min(var(--website-dialog-reference-width, 100%), 960px);
   max-height: none;
   overflow: visible;
   display: grid;
@@ -1532,7 +1532,7 @@
 /* === My Invoices: match Asset Register update modal styling === */
 .costFormModal,
 .costUploadModal {
-  width: min(100%, 1120px);
+  width: min(var(--website-dialog-reference-width, 100%), 1120px);
   max-height: min(calc(var(--website-visible-height, 100vh) * 0.92), calc(calc(var(--website-visible-height, 100dvh) * 1) - 1rem));
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
@@ -1545,7 +1545,7 @@
 }
 
 .costUploadModal {
-  width: min(100%, 860px);
+  width: min(var(--website-dialog-reference-width, 100%), 860px);
   max-height: none;
   overflow: visible;
 }
@@ -3014,12 +3014,12 @@
 }
 
 .formModal {
-  width: min(100%, 1030px);
+  width: min(var(--website-dialog-reference-width, 100%), 1030px);
   max-height: min(calc(var(--website-visible-height, 100vh) * 0.88), calc(calc(var(--website-visible-height, 100dvh) * 1) - 2rem));
 }
 
 .downloadModal {
-  width: min(100%, 880px);
+  width: min(var(--website-dialog-reference-width, 100%), 880px);
 }
 
 .modalHeader {
@@ -4051,7 +4051,7 @@
 
 /* === Maintenance export flow: match Asset Register download modal === */
 .maintenanceExportModal {
-  width: min(100%, 940px);
+  width: min(var(--website-dialog-reference-width, 100%), 940px);
   overflow: hidden;
 }
 
@@ -4564,7 +4564,7 @@
 
 .maintenanceQuickClearModal {
   box-sizing: border-box;
-  width: min(100%, 47rem);
+  width: min(var(--website-dialog-reference-width, 100%), 47rem);
   border-color: var(--app-line, #c6ddd3);
   background: var(--app-surface, #fff);
 }

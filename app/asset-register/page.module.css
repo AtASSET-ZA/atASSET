@@ -14862,7 +14862,7 @@
 .assetQuoteStepModal {
   position: relative !important;
   z-index: 1 !important;
-  width: min(100%, 650px) !important;
+  width: min(var(--website-dialog-reference-width, 100%), 650px) !important;
   max-height: calc(calc(var(--website-visible-height, 100dvh) * 1) - 2.4rem) !important;
   overflow: hidden !important;
   display: grid !important;
@@ -16071,7 +16071,7 @@
 }
 
 .summaryLeadModal {
-  width: min(100%, 680px) !important;
+  width: min(var(--website-dialog-reference-width, 100%), 680px) !important;
   padding: clamp(1.25rem, calc(var(--website-design-vw, 1vw) * 2.2), 1.7rem) !important;
   overflow: visible !important;
 }
@@ -20676,7 +20676,7 @@
 }
 
 .assetQuoteMessageStepModal {
-  width: min(100%, 1040px) !important;
+  width: min(var(--website-dialog-reference-width, 100%), 1040px) !important;
 }
 
 .assetQuoteMessageStepBody {
@@ -35412,7 +35412,7 @@ button.documentOpenLink {
 }
 
 .assetQuoteMessageStepModal {
-  width: min(100%, 1220px) !important;
+  width: min(var(--website-dialog-reference-width, 100%), 1220px) !important;
   max-height: min(calc(var(--website-visible-height, 100vh) * 0.88), calc(calc(var(--website-visible-height, 100dvh) * 1) - 2rem)) !important;
   border-radius: 1.8rem !important;
 }
@@ -38620,7 +38620,7 @@ button.documentOpenLink {
 }
 
 .assetQuoteMessageStepModal {
-  width: min(100%, 1320px) !important;
+  width: min(var(--website-dialog-reference-width, 100%), 1320px) !important;
   max-height: min(calc(var(--website-visible-height, 100vh) * 0.92), calc(calc(var(--website-visible-height, 100dvh) * 1) - 1.25rem)) !important;
 }
 

@@ -1,7 +1,6 @@
 import type { PageHelpTopic } from '../../lib/page-help';
 import type { CardKey, WorkspaceRole } from '../../lib/workspace-navigation';
 const topics: Record<CardKey, PageHelpTopic> = {
-  register: 'register',
   registers: 'registers',
   shared: 'sharedEnquiries',
   value: 'valuation',

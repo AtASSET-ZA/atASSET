@@ -420,7 +420,7 @@ async function check(browser, url) {
   await visit('/canvas-validation?page=account',768);
   await page.click('[aria-label="Open manage menu"]');await page.waitForSelector('[class*="accountPopover"]');
   assert.ok(await page.$('[data-header-nav-viewport] a[href="/asset-register"]'));
-  assert.equal(await page.$eval('#header-account-menu a[href="/asset-registers"]', link => link.textContent), 'Manage Registers');
+  assert.equal(await page.$eval('#header-account-menu a[href="/asset-registers"]', link => link.textContent), 'Manage Asset Registers');
   assert.deepEqual(await page.$eval('#header-account-menu [role="menuitem"]', link => [link.getAttribute('href'), link.textContent]), ['/account', 'Account']);
   assert.equal(await page.$$eval('#header-account-menu a[href="/account"]', links => links.length), 1);
   assert.equal(await page.$$eval('#header-account-menu a', links => links.length), 12);

@@ -34,11 +34,15 @@ test('Manage distinguishes destinations that use the same path for different vie
 test('each personal workspace has four ordered header links and role-specific cards', () => {
   for (const [role, second, third] of [
     ['owner', 'Asset Register', 'Workspace'],
-    ['business', 'Workspace', 'Shared Assets'],
+    ['business', 'Shared Assets', 'Workspace'],
     ['middleman', 'Workspace', 'Marketplace'],
   ]) {
     assert.deepEqual(nav.workspaceHeader(role,'/business').map(item=>item.label), ['Home',second,third,'Value Asset']);
     const cards = nav.workspaceCards(role,false,'/leads');
+    if (role !== 'middleman') {
+      assert.deepEqual(cards.filter(card=>card.href.startsWith('/asset-register')).map(card=>[card.label,card.href]),
+        [['Manage Asset Registers','/asset-registers']]);
+    }
     assert.equal(cards.find(card=>card.key==='account').label, 'My Account');
     assert.equal(cards.find(card=>card.key==='marketplace').href,'/marketplace/browse');
     assert.ok(cards.some(card => card.href === '/asset-discovery' && !card.locked));
@@ -65,7 +69,7 @@ test('Owner profiles always use the Owner workspace and have no received-assets 
 test('both Business tiers keep the same inventory with their own inbox and personal tools', () => {
   const free = nav.workspaceCards('business',true,nav.receivedAssetsHref('business','free'));
   const paid = nav.workspaceCards('business',false,nav.receivedAssetsHref('dealer','desktop'));
-  assert.equal(paid.length,14);
+  assert.equal(paid.length,13);
   assert.deepEqual(free.map(card=>card.key),paid.map(card=>card.key));
   assert.equal(free.find(card=>card.key==='shared').href,'/business');
   assert.equal(paid.find(card=>card.key==='shared').href,'/leads');
@@ -79,21 +83,21 @@ test('both Business tiers keep the same inventory with their own inbox and perso
   }
 });
 
-const base = ['shared','value','register','registers','documents','account'];
-const dealer = ['shared','value','register','registers','tracking','parts','businessCosts','documents','marketplace','discovery','showroom','advert','template','account'];
+const base = ['shared','value','registers','documents','account'];
+const dealer = ['shared','value','registers','tracking','parts','businessCosts','documents','marketplace','discovery','showroom','advert','template','account'];
 const expected = {
   'insurance-services': base, 'finance-services': base, contributor: base,
-  'licensing-services': ['shared','register','documents','registers','value','account'],
-  'accounting-services': ['shared','value','register','registers','businessCosts','documents','account'],
-  'parts-supplier': ['shared','parts','register','registers','documents','marketplace','discovery','account'],
-  'equipment-rental': ['shared','register','registers','value','tracking','businessCosts','documents','discovery','account'],
-  'transport-logistics': ['shared','register','registers','tracking','businessCosts','documents','account'],
-  'valuation-inspection': ['shared','value','register','documents','registers','account'],
-  'fuel-supplier': ['shared','register','registers','businessCosts','documents','account'],
-  'gps-telematics': ['shared','register','registers','tracking','documents','account'],
-  'maintenance-services': ['shared','value','register','registers','tracking','parts','businessCosts','documents','account'],
+  'licensing-services': ['shared','documents','registers','value','account'],
+  'accounting-services': ['shared','value','registers','businessCosts','documents','account'],
+  'parts-supplier': ['shared','parts','registers','documents','marketplace','discovery','account'],
+  'equipment-rental': ['shared','registers','value','tracking','businessCosts','documents','discovery','account'],
+  'transport-logistics': ['shared','registers','tracking','businessCosts','documents','account'],
+  'valuation-inspection': ['shared','value','documents','registers','account'],
+  'fuel-supplier': ['shared','registers','businessCosts','documents','account'],
+  'gps-telematics': ['shared','registers','tracking','documents','account'],
+  'maintenance-services': ['shared','value','registers','tracking','parts','businessCosts','documents','account'],
   'machinery-dealer': dealer, 'motor-dealer': dealer,
-  auctioneer: ['shared','value','register','registers','marketplace','discovery','showroom','template','advert','documents','account'],
+  auctioneer: ['shared','value','registers','marketplace','discovery','showroom','template','advert','documents','account'],
 };
 
 test('signup offers nine business categories and existing businesses retain their workspace and inbox', () => {
@@ -149,6 +153,13 @@ test('saved selections override defaults, including show all, until restored', (
     assert.deepEqual(state().hidden,['documents']);
     assert.ok(state('licensing-services').hidden.includes('parts'));
     assert.ok(!state('licensing-services').hidden.includes('marketplace'));
+    assert.ok(!state('licensing-services').hidden.includes('registers'));
+    storage.set(key,JSON.stringify({hidden:['registers','parts']}));
+    assert.deepEqual(state().hidden,['parts']);
+    storage.set(key,JSON.stringify({hidden:['register','registers']}));
+    assert.deepEqual(state().hidden,['registers']);
+    state().save(['registers']);
+    assert.deepEqual(state().hidden,['registers']);
     state().save([]);
     assert.deepEqual(state().hidden,[]);
     state().restore();

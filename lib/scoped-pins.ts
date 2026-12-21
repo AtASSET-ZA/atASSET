@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHmac, randomBytes, randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import { getDb } from "./db";
 import { hashScanPin } from "./scan-pin";
@@ -50,6 +50,7 @@ export function ensureJobPins() {
       record_id uuid PRIMARY KEY REFERENCES maintenance_schedule_routes(record_id) ON DELETE CASCADE,
       pin_hash text, link_key uuid UNIQUE NOT NULL
     );
+    ALTER TABLE maintenance_access_pins ADD COLUMN IF NOT EXISTS email_pin text;
     -- A shared job can also use existing asset/general PINs or authorised login.
     ALTER TABLE maintenance_access_pins ALTER COLUMN pin_hash DROP NOT NULL;
     CREATE TABLE IF NOT EXISTS maintenance_pin_limits(owner_id text PRIMARY KEY,window_start timestamptz DEFAULT now(),attempts int DEFAULT 1);
@@ -80,6 +81,31 @@ export function ensureJobPins() {
     }));
 }
 
+// The hash remains the only login verifier. Only new temporary PINs can be
+// included in mail. Bind the encrypted copy to one version of one job.
+function mailKey() {
+  const secret = process.env.SCAN_COOKIE_SECRET || process.env.BETTER_AUTH_SECRET;
+  if (!secret) throw Error("Missing PIN encryption configuration");
+  return createHmac("sha256", secret).update("atasset/maintenance/email-pin/v1").digest();
+}
+
+function sealPin(id: string, key: string, pin: string) {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", mailKey(), iv);
+  cipher.setAAD(Buffer.from(id.toLowerCase() + ":" + key));
+  return Buffer.concat([iv, cipher.update(pin), cipher.final(), cipher.getAuthTag()]).toString("base64");
+}
+
+export function openEmailPin(id: string, key: string, sealed: string) {
+  const bytes = Buffer.from(sealed, "base64");
+  const cipher = createDecipheriv("aes-256-gcm", mailKey(), bytes.subarray(0, 12));
+  cipher.setAAD(Buffer.from(id.toLowerCase() + ":" + key));
+  cipher.setAuthTag(bytes.subarray(-16));
+  const pin = Buffer.concat([cipher.update(bytes.subarray(12, -16)), cipher.final()]).toString();
+  if (!/^\d{6}$/.test(pin)) throw Error("Invalid temporary PIN");
+  return pin;
+}
+
 export async function setJobPin(
   db: PoolClient,
   owner: string,
@@ -100,11 +126,12 @@ export async function setJobPin(
     ]);
     return null;
   }
+  if (typeof pin !== "string" || !/^\d{6}$/.test(pin)) throw Error("Use a six-digit temporary PIN.");
   const key = randomUUID();
   await db.query(
-    `INSERT INTO maintenance_access_pins(record_id,pin_hash,link_key) VALUES($1,$2,$3)
-    ON CONFLICT(record_id) DO UPDATE SET pin_hash=excluded.pin_hash,link_key=excluded.link_key`,
-    [id, await hashScanPin(pin), key],
+    `INSERT INTO maintenance_access_pins(record_id,pin_hash,link_key,email_pin) VALUES($1,$2,$3,$4)
+    ON CONFLICT(record_id) DO UPDATE SET pin_hash=excluded.pin_hash,link_key=excluded.link_key,email_pin=excluded.email_pin`,
+    [id, await hashScanPin(pin), key, sealPin(id, key, pin)],
   );
   return key;
 }

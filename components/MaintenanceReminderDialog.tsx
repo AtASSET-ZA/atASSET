@@ -10,7 +10,8 @@ import type {AssetMaintenanceRecord} from '../lib/asset-maintenance';
 import styles from '../app/asset-register/page.module.css';
 import local from './MaintenanceReminderDialog.module.css';
 import SharedEnquiryAccess from './SharedEnquiryAccess';
-export default function MaintenanceReminderDialog({id}:{id:string}){
+export default function MaintenanceReminderDialog({id,details=false}:{id:string;details?:boolean}){
+ const returnTo='/maintenance-reminder/'+id+(details?'?view=details':'');
  const [data,setData]=useState<{record:AssetMaintenanceRecord;scheduledBy:string;canComplete:boolean;canUpdateUsage:boolean}|null>(null),[error,setError]=useState(''),[editing,setEditing]=useState(false),[busy,setBusy]=useState(false),[signIn,setSignIn]=useState(false);
  const task=/^(task-|job-|preview-)/.test(id);
  const endpoint='/api/'+(task?'maintenance-task':'maintenance-reminders')+'/'+encodeURIComponent(id);
@@ -26,8 +27,8 @@ export default function MaintenanceReminderDialog({id}:{id:string}){
    }
    setSignIn(false);setData(d);setError('');
    if(d.record.status!=='upcoming'||!d.canComplete)setEditing(false);
-   else if(task&&!opened.current){opened.current=true;setEditing(true);}
- },[endpoint,task]);
+   else if(task&&!details&&!opened.current){opened.current=true;setEditing(true);}
+ },[endpoint,task,details]);
  useEffect(()=>{void refresh().catch(e=>setError(e.message));const update=()=>void refresh().catch(e=>setError(e.message));window.addEventListener('focus',update);return()=>window.removeEventListener('focus',update);},[refresh]);
  const close=()=>{window.location.href='/';};
  if(saved)return <LeadActionDialog title={id.startsWith('preview-')?'Preview complete':'Maintenance completed'} assetTitle={data?.record.assetTitle||''} onClose={close}><p role="status">{id.startsWith('preview-')?'No maintenance records were changed.':'Your completion has been saved.'}</p></LeadActionDialog>;
@@ -35,7 +36,7 @@ export default function MaintenanceReminderDialog({id}:{id:string}){
   const name=id.startsWith('preview-')?'Test preview · 2022 John Deere 6135B':'Scheduled maintenance';
   const back=()=>{setPin('');setPinVisible(false);setError('');setEnterPin(false);};
   if(!enterPin)return <TankScanPanel title="Asset access" tank={name} tankAccess onClose={close}>
-   <QrAccessChoices kind="job" onPin={()=>setEnterPin(true)} onLogin={()=>{window.location.href='/auth?returnTo='+encodeURIComponent('/maintenance-reminder/'+id)+'#login';}}/>
+   <QrAccessChoices kind="job" onPin={()=>setEnterPin(true)} onLogin={()=>{window.location.href='/auth?returnTo='+encodeURIComponent(returnTo)+'#login';}}/>
   </TankScanPanel>;
   return <AssetPinDialog name={name} busy={busy} error={error} pin={pin} pinVisible={pinVisible}
    operatorName={operatorName} setPin={setPin} setPinVisible={setPinVisible}
@@ -53,7 +54,7 @@ export default function MaintenanceReminderDialog({id}:{id:string}){
     }catch(e){setError(e instanceof Error?e.message:'Try again.');}finally{setBusy(false);}
    }}/>;
  }
- if(signIn)return <LeadActionDialog title="Oops, we need you to sign in..." assetTitle="Maintenance reminder" onClose={close}><SharedEnquiryAccess returnTo={`/maintenance-reminder/${id}`} access="sign-in" embedded/></LeadActionDialog>;
+ if(signIn)return <LeadActionDialog title="Oops, we need you to sign in..." assetTitle="Maintenance reminder" onClose={close}><SharedEnquiryAccess returnTo={returnTo} access="sign-in" embedded/></LeadActionDialog>;
  if(editing&&data)return <DesktopServiceModal initialOperatorName={operatorName.trim()} record={data.record} canUpdateUsage={data.canUpdateUsage} checklistEndpoint={`${endpoint}?checklist=1`} busy={busy} onClose={()=>setEditing(false)} onBack={()=>setEditing(false)} onSubmit={async completion=>{setBusy(true);try{const r=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(completion)});const d=await r.json();if(!r.ok){await refresh();throw Error(d.error);}if(task)setSaved(true);else await refresh();setEditing(false);}finally{setBusy(false);}}}/>;
  const r=data?.record;
  return <LeadActionDialog className={local.dialog} title={r?.status==='done'?'Already completed':r?.status==='cancelled'?'Maintenance cancelled':'Upcoming maintenance'} assetTitle={r?.assetTitle||'Maintenance reminder'} assetSubtitle={r?.assetMeta} onClose={close} footer={r?.status==='upcoming'&&data?.canComplete?<div className={local.footer}><button className={styles.primaryButton} onClick={()=>setEditing(true)}>{r.maintenanceType==='checkup'?'Complete check-up':'Complete service'}</button></div>:undefined}>

@@ -13,13 +13,23 @@ const escape=(value:string)=>value.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;
 export function maintenanceMailCard(input:{
  record:AssetMaintenanceRecord; stage:Stage; name:string; actor:string; origin:string; url:string;
  next?:string; photo?:string; identifier?:string; logo:string; preview?:boolean;
- preferences?:{asset:string;account:string;all:string};
+ preferenceUrl?:string; shareUrl?:string; pinSlot?:string;
 }){
- const {record:r,stage,origin,preferences}=input;
+ const {record:r,stage,origin}=input;
  const [badge,accent,tint,line]=palette[stage];
  const done=stage==='completed',assigned=stage==='assigned',date=r.triggerType==='date';
  const work=r.maintenanceType==='checkup'?'checkup':'service';
- const action=done?'View maintenance':'Do '+work;
+ const view=done||assigned||stage==='soon';
+ const action=view?'View maintenance':'Do '+work;
+ const primary=input.url+(!done&&view?'?view=details':'');
+ const shared=input.shareUrl||input.url;
+ const actions=done?[]:[
+   ['WhatsApp','https://wa.me/?text='+encodeURIComponent('Open this '+work+' in atASSET: '+shared),'#126246','#ecf8f1'],
+   ['Show QR code',shared+'?share=qr','#14578b','#edf6ff'],
+   ['Copy link',shared+'?share=copy','#603597','#f5efff']
+ ];
+ const pin=done?'':input.pinSlot;
+ const notice=pin?'This PIN works only for this '+work+' and expires on completion. Share it separately with the person doing the work.':'Share only with the person doing the work. A valid PIN or authorised login is required.';
  const heading=(work==='service'?'Service':'Checkup')+' '+(assigned?'assigned to you':stage==='soon'?'due soon':stage);
  const clean=(s:string)=>s.replace(/[\r\n]+/g,' ').trim();
  const subject=heading+' – '+clean(r.assetTitle);
@@ -48,9 +58,10 @@ export function maintenanceMailCard(input:{
    }catch{ /* Keep the standard cube. */ }
  }
  const footer=input.preview?'Test email · Changes won’t affect your assets.':done?'This update is for your maintenance records.':'You received this reminder for a scheduled '+work+'.';
- const links=preferences?[['Stop reminders for this asset',preferences.asset],['Stop reminders for all assets',preferences.account],['Stop all emails for this asset',preferences.all]]:[];
- const text=[heading,greeting,intro+detail,r.assetTitle,subtitle,input.identifier,...fields.map(([k,v])=>k+' — '+v),action+' '+input.url,footer,...links.map(([k,v])=>k+' '+v)].filter(Boolean).join('\n\n');
- const title=escape(heading),assetTitle=escape(r.assetTitle),url=escape(input.url);
+ const links=input.preferenceUrl?[['Manage email preferences',input.preferenceUrl]]:[];
+ const text=[heading,greeting,intro+detail,r.assetTitle,subtitle,input.identifier,...fields.map(([k,v])=>k+' — '+v),action+' '+primary,
+   ...actions.map(([label,href])=>label+' '+href),pin&&'Temporary PIN '+pin,!done&&notice,footer,...links.map(([k,v])=>k+' '+v)].filter(Boolean).join('\n\n');
+ const title=escape(heading),assetTitle=escape(r.assetTitle),url=escape(primary);
  const font="Montserrat,Arial,Helvetica,sans-serif";
  const icon=(file:string,size:number)=>
    `<img alt="" src="${escape(origin)}/brand/${file}.png" width="${size}" height="${size}" style="vertical-align:middle;border:0">`;
@@ -91,7 +102,13 @@ export function maintenanceMailCard(input:{
  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:16px;border-top:1px solid ${line}">
  <tr><td colspan="2" height="14"></td></tr><tr>${metric(fields[0])}${metric(fields[1],true)}</tr></table>
  </td></tr></table>
- <a href="${url}" style="display:block;text-decoration:none;background:#05623e;border-radius:12px;text-align:center;color:white;font:750 19px/28px ${font};padding:15px 0;margin-top:20px">${icon(done||work==='checkup'?'mail-view':'mail-service',24)} &nbsp;${action}&nbsp; ${icon('mail-arrow',22)}</a>
+ <a href="${url}" style="display:block;text-decoration:none;background:#05623e;border-radius:12px;text-align:center;color:white;font:750 19px/28px ${font};padding:15px 0;margin-top:20px">${icon(view||work==='checkup'?'mail-view':'mail-service',24)} &nbsp;${action}&nbsp; ${icon('mail-arrow',22)}</a>
+ ${done?'':`<p style="margin:22px 0 8px;text-align:center;font-weight:750">Share this ${work}</p>
+ <table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr>
+ ${actions.map(([label,href,color,bg])=>`<td class="stack" width="33%" style="padding:4px"><a href="${escape(href)}" style="display:block;padding:12px 4px;text-decoration:none;text-align:center;font:700 15px/22px ${font};color:${color};background:${bg};border:1px solid ${color};border-radius:12px">${label}</a></td>`).join('')}
+ </tr></table>
+ <div style="margin:14px 0 0;padding:14px;background:#f5f8f7;border-radius:12px;text-align:center;font-size:14px;line-height:21px;color:#294d40">
+ ${pin?`<strong>Temporary PIN</strong><br><strong style="font-size:26px;line-height:40px;letter-spacing:5px;color:#103b30">${escape(pin)}</strong><br>`:''}${notice}</div>`}
  <p style="margin:14px 0 0;font-size:14px;line-height:21px;color:#42544d;text-align:center">${footer}</p>
  </td></tr></table>
  <div style="font:500 12px/18px ${font};margin-top:12px">${links.map(([k,v])=>`<a style="color:#386258" href="${escape(v)}">${k}</a>`).join(' · ')}</div>

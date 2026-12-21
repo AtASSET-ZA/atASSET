@@ -28,7 +28,7 @@ export default async function MyInvoicesPage({ searchParams }: MyInvoicesPagePro
   const desktop = await getDesktopScope(searchParams?.desktopMembershipId);
   if (desktop) {
     if (!desktop.grant.permissions.viewCosts) redirect('/team/access');
-    return <DesktopWorkspaceProvider workspace={desktopWorkspace(desktop)}><MyInvoicesClient initialAssetId={readSingleSearchParam(searchParams?.assetId)} initialOpenAdd={desktop.grant.permissions.addCosts && (readSingleSearchParam(searchParams?.add) === '1' || readSingleSearchParam(searchParams?.action) === 'add')} initialReturnTo={normalizeInternalReturnPath(searchParams?.returnTo)} /></DesktopWorkspaceProvider>;
+    return <DesktopWorkspaceProvider workspace={desktopWorkspace(desktop)}><MyInvoicesClient draftScope={'team:'+desktop.grant.id} initialAssetId={readSingleSearchParam(searchParams?.assetId)} initialOpenAdd={desktop.grant.permissions.addCosts && (readSingleSearchParam(searchParams?.add) === '1' || readSingleSearchParam(searchParams?.action) === 'add')} initialReturnTo={normalizeInternalReturnPath(searchParams?.returnTo)} /></DesktopWorkspaceProvider>;
   }
   const { session } = await requireActivePageAccess();
 
@@ -58,6 +58,7 @@ export default async function MyInvoicesPage({ searchParams }: MyInvoicesPagePro
 
   return (
     <MyInvoicesClient
+      draftScope={'user:'+session.user.id}
       initialAssetId={initialAssetId}
       initialOpenAdd={initialOpenAdd}
       initialReturnTo={initialReturnTo}

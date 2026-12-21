@@ -243,9 +243,11 @@ function Modal({
   );
 }
 export default function PartsClient({
+  draftScope,
   website = false,
   listId = "",
 }: {
+  draftScope?: string;
   website?: boolean;
   listId?: string;
 }) {
@@ -1312,7 +1314,7 @@ export default function PartsClient({
               </div>
               <div className={`${styles.actions} ${styles.partEditFooter}`}><button onClick={() => setEditStep("edit")}>Back</button><button onClick={close}>Cancel</button></div>
             </>}
-            {(editStep === "add" || (editStep === "sheet" && stock)) && <PartsImportForm
+            {(editStep === "add" || (editStep === "sheet" && stock)) && <PartsImportForm draftScope={draftScope}
               listId={network}
               listName={current?.name}
               onStageChange={setImportStage}

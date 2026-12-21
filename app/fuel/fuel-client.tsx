@@ -1905,6 +1905,7 @@ function downloadBlob(blob: Blob, fileName: string) {
 }
 
 export default function FuelClient({
+  draftScope,
   addedByLabel,
   scan,
   initialAssetId = '',
@@ -1913,6 +1914,7 @@ export default function FuelClient({
   initialReturnTo = '',
   costLedgerEntry,
 }: {
+  draftScope?: string;
   addedByLabel: string;
   scan?: {
     tankId: string;
@@ -4486,7 +4488,7 @@ export default function FuelClient({
       ) : null}
 
       {modalMode === 'fuel-batch' && selectedStorage && (
-        <FuelBatch storage={selectedStorage} history={recentEvents} assets={includedFuelAssets}
+        <FuelBatch draftScope={draftScope} storage={selectedStorage} history={recentEvents} assets={includedFuelAssets}
           onSingle={() => openMissingFuelEntry(selectedStorage)}
           onBack={() => setModalMode('manage-storage-choice')} onClose={closeModal}
           onSaved={count => {
@@ -4973,7 +4975,7 @@ export default function FuelClient({
       ) : null}
 
       {modalMode === 'slip-batch' && (
-        <FuelBatch slips assets={includedFuelAssets}
+        <FuelBatch draftScope={draftScope} slips assets={includedFuelAssets}
           history={recentFuelSlips.filter(s => s.targetType === 'asset' && s.recordStatus === 'active' && !s.reviewRequired)}
           onBack={() => setModalMode('fuel-slip')}
           onClose={() => closeFuelSlipFlow({ force: true })}

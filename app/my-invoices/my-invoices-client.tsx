@@ -257,6 +257,7 @@ export type SharedCostFlow = {
   onSaved: (message: string) => void;
 };
 type MyInvoicesClientProps = {
+  draftScope?: string;
   sharedFlow?: SharedCostFlow;
   budgetsPage?: boolean;
 
@@ -1058,6 +1059,7 @@ function buildReportUrl(
 }
 
 export default function MyInvoicesClient({
+  draftScope,
   sharedFlow,
   budgetsPage = false,
   dealerMode = false,
@@ -4290,7 +4292,7 @@ export default function MyInvoicesClient({
         </div>
       ) : null}
 
-      {flow === 'bulk' && <BulkCosts
+      {flow === 'bulk' && <BulkCosts draftScope={draftScope}
         upload={async (assetId, file) => (await uploadInvoiceFile(assetId, 'manual', file)).id}
         load={() => fetchInvoiceData(DEFAULT_FILTERS)}
         save={async payload => {

@@ -11,5 +11,5 @@ export default async function Page({ params, searchParams }: { params: { listId:
   const path = "/parts/" + encodeURIComponent(params.listId);
   const actor = await getPartsActor(false, searchParams.desktopMembershipId);
   if (!actor) redirect("/auth?returnTo=" + encodeURIComponent(path));
-  return <DesktopWorkspaceProvider workspace={actor.team ? desktopWorkspace(actor.team) : null}><AppHeader active="parts" /><PartsClient key={params.listId} website listId={params.listId} /></DesktopWorkspaceProvider>;
+  return <DesktopWorkspaceProvider workspace={actor.team ? desktopWorkspace(actor.team) : null}><AppHeader active="parts" /><PartsClient draftScope={actor.team ? 'team:'+actor.team.grant.id : 'user:'+actor.id+':'+(actor.staffId||'')} key={params.listId} website listId={params.listId} /></DesktopWorkspaceProvider>;
 }

@@ -4,7 +4,8 @@ import SheetColumnHeader, { RowActionsIcon, useSheetColumns } from '../../compon
 import { DetailIcon } from '../../components/PartsDetailFields';
 import EntrySheetTools, { type SheetTool } from '../../components/EntrySheetTools';
 import FuelSheetTools, { type HistoryItem } from './FuelSheetTools';
-import { bulkTargets, loadVisibility, optionalColumn, unitError } from './batch-tools';
+import { useSheetHistory, useSheetDraft } from "../../components/SheetSession";
+import { slipWarnings, bulkTargets, loadVisibility, optionalColumn, unitError } from './batch-tools';
 import SheetAttachment, { fileTypes } from '../../components/SheetAttachment';
 import view from './fuel-sheet.module.css';
 import { useEffect, useMemo, useState, useRef } from 'react';
@@ -103,6 +104,7 @@ async function template(slips: boolean) {
 }
 
 type Props = {
+  draftScope?:string;
   assets: MissingFuelAsset[];
   history?: HistoryItem[];
 
@@ -114,6 +116,7 @@ type Props = {
   | { slips?: false; storage: MissingFuelStorage; onSingle: () => void }
 );
 export default function FuelBatch({
+  draftScope,
   slips = false,
   assets,
   history = [],
@@ -184,13 +187,22 @@ export default function FuelBatch({
     try { localStorage.setItem(visibilityKey, JSON.stringify(next)); } catch { /* Session only */ }
   }
   const [hidden, hide] = useState<Column[]>([]);
-  const [undo, remember] = useState<{
-    rows: FuelRow[];
-    attachments: (File | undefined)[];
-    hidden: Column[];
-    page: number;
-    visibility?: boolean;
-  }>();
+  const {remember,controls} = useSheetHistory({rows,attachments,hidden,page,selected}, state=>{
+    setRows(state.rows);setAttachments(state.attachments);hide(state.hidden);saveVisibility(state.hidden);
+    select(state.selected);setPage(state.page);setError('');confirm(false);setDuplicate(false);id.current='';
+  },stage==='edit' && !busy && tool===null && !discard);
+  const draftState=useMemo(()=>({rows,attachments,hidden}),[rows,attachments,hidden]);
+  const draft=useSheetDraft(draftScope && JSON.stringify([draftScope,'fuel',storage?.id ?? 'slips']),
+    draftState,sheet,attachments.some(Boolean)||rows.some(r=>Object.values(r).some(Boolean)),state=>{
+      start(state.rows);setAttachments(state.attachments);hide(state.hidden);
+    });
+  const matches=useMemo(()=>slips?slipWarnings(checked.map(({entry,asset},i)=>({
+    ...rows[i],...(entry && 'documentDate' in entry?entry:{}),assetId:asset?.id,
+    litres:entry?.litres,totalAmount:entry && 'totalAmount' in entry?entry.totalAmount:undefined,
+  })),history,attachments):[],[slips,checked,rows,history,attachments]);
+  const missingFile=slips?rows.findIndex((row,i)=>!attachments[i] && Object.values(row).some(Boolean)):-1;
+  const fileCount=attachments.filter(Boolean).length;
+  const attachmentBytes=attachments.reduce((sum,f)=>sum+(f?.size||0),0);
   const grid = useRef<HTMLDivElement>(null);
   const layout = useSheetColumns('atasset:fuel-sheet:' + (slips ? 'slips' : 'storage'));
   const ordered: Column[] = ['serial', ...layout.ordered(columns).filter((k) => k !== 'serial')];
@@ -220,11 +232,11 @@ export default function FuelBatch({
         ?.focus(),
     );
   }
-  function snapshot(visibility = false) {
-    remember({ rows, attachments, hidden, page, visibility });
+  function snapshot() {
+    remember({ rows, attachments, hidden, page, selected });
   }
   function applyVisibility(next: Column[]) {
-    snapshot(true);
+    snapshot();
     saveVisibility(next);
     hide(next);
     setTool(null);
@@ -269,6 +281,7 @@ export default function FuelBatch({
       setDiscard(action);
       return;
     }
+    if(force)draft.clear();
     setDiscard(undefined);
     setError('');
     if (action === 'close') return onClose();
@@ -347,6 +360,7 @@ export default function FuelBatch({
       return;
     }
     setError('');
+    setDuplicate(matches.some(Boolean));
     setPage(0);
     go('review');
   }
@@ -371,9 +385,10 @@ export default function FuelBatch({
     });
     const data = await response.json();
     if (!response.ok || !data.ok) {
-      setDuplicate(!!data.duplicate);
+      setDuplicate(!!data.duplicate || matches.some(Boolean));
       throw Error(data.error || 'Could not save fuel entries.');
     }
+    draft.clear();
     onSaved(rows.length);
   }
   return (
@@ -431,7 +446,7 @@ export default function FuelBatch({
                 : 'Link each slip using the asset serial number.'}
           </p>
         </header>
-        {discard ? (
+        {(stage==='choose'?null:draft.prompt) ?? (discard ? (
           <footer className={parts.entryFooter}>
             <button onClick={() => setDiscard(undefined)}>Keep editing</button>
             <button onClick={() => leave(discard, true)}>Discard</button>
@@ -501,24 +516,26 @@ export default function FuelBatch({
                       <DetailIcon kind="edit" />
                       Bulk edit
                     </button>
-                    <button
-                      disabled={!undo}
-                      onClick={() => {
-                        if (!undo) return;
-                        change(undo.rows);
-                        setAttachments(undo.attachments);
-                        hide(undo.hidden);
-                        if (undo.visibility) saveVisibility(undo.hidden);
-                        setPage(undo.page);
-                        select([]);
-                        remember(undefined);
-                      }}
-                    >
-                      <DetailIcon kind="undo" />
-                      Undo
-                    </button>
+                    {controls}
+                    {draft.status}
                   </>
                 )}
+                {storage && remaining < 0 && <strong role="alert" className={styles.error}>
+                  Insufficient stock · {format(-remaining)} short · {format(deducted)} to deduct
+                </strong>}
+                {slips && <>
+                  <span>{fileCount} attached · {(attachmentBytes/1048576).toFixed(1)} / 25 MB</span>
+                  {!review && missingFile>=0 && <button onClick={()=>{
+                    setPage(Math.floor(missingFile/pageSize));
+                    requestAnimationFrame(()=>grid.current?.querySelector<HTMLElement>('tr[data-row="'+missingFile+'"] td:last-child button')?.focus());
+                  }}>Find missing attachment</button>}
+                  {matches.some(Boolean) && <button onClick={()=>{
+                    const i=matches.findIndex((v,i)=>v && i>=(page+1)*pageSize);
+                    const row=i<0?matches.findIndex(Boolean):i;
+                    setPage(Math.floor(row/pageSize));
+                    requestAnimationFrame(()=>grid.current?.querySelector('[data-row="'+row+'"]')?.scrollIntoView({block:'nearest'}));
+                  }}>{matches.filter(Boolean).length} possible {matches.filter(Boolean).length===1?'duplicate':'duplicates'}</button>}
+                </>}
                 {rows.length > pageSize && (
                   <div className={view.pages}>
                     <button disabled={!page} onClick={() => setPage(page - 1)}>
@@ -773,6 +790,7 @@ export default function FuelBatch({
                                       }}
                                     />
                                   )}
+                                  {key === 'serial' && matches[i] && <small className={styles.warning}>{matches[i]}</small>}
                                   {key === 'serial' && checked[i].asset && (
                                     <small data-match="yes">{checked[i].asset?.title}</small>
                                   )}
@@ -807,7 +825,7 @@ export default function FuelBatch({
             {tool === 'columns' || tool === 'bulk' ? (
               <FuelSheetTools tool={tool} tank={storage?.name} slips={slips} rows={rows} index={index}
                 history={storage ? history.filter(e => e.storageId === storage.id) : history} hidden={hidden}
-                targets={targets} selected={!!selected.length} onVisibility={applyVisibility}
+                targets={targets} selected={!!selected.length} resetLayout={layout.reset} onVisibility={applyVisibility}
                 onClose={() => setTool(null)}
                 onChange={(next, field) => {
                   change(next);
@@ -894,7 +912,7 @@ export default function FuelBatch({
               {sheet && (
                 <button
                   className={parts.primary}
-                  disabled={busy || (review && duplicate && !confirmed)}
+                  disabled={busy || remaining<0 || (review && duplicate && !confirmed)}
                   onClick={() => (review ? void run(save) : proceed())}
                 >
                   {busy
@@ -910,7 +928,7 @@ export default function FuelBatch({
               )}
             </footer>
           </>
-        )}
+        ))}
       </section>
     </div>
   );

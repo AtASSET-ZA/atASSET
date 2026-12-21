@@ -17,7 +17,7 @@ export default async function Page({ searchParams }: { searchParams: { list?: st
   return (
     <DesktopWorkspaceProvider workspace={actor.team ? desktopWorkspace(actor.team) : null}>
       <AppHeader active="parts" />
-      <PartsClient website />
+      <PartsClient draftScope={actor.team ? 'team:'+actor.team.grant.id : 'user:'+actor.id+':'+(actor.staffId||'')} website />
     </DesktopWorkspaceProvider>
   );
 }

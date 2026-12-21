@@ -9,10 +9,10 @@
 }
 
 .manageBody .actions {
-  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
 }
 
-@container (max-width: 50rem) {
+@container (max-width: 35rem) {
   .manageBody .actions {
     grid-template-columns: minmax(0, 1fr) !important;
   }

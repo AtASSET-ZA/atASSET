@@ -61,7 +61,6 @@
   inset: 0;
   object-fit: cover;
   filter: blur(18px) brightness(.48);
-  transform: scale(1.15);
 }
 .backdrop + img, .gallery .loading { position: relative; }
 .gallery[data-overlay-controls] .controls,

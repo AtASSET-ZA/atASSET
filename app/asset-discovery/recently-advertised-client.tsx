@@ -469,18 +469,18 @@ export default function RecentlyAdvertisedClient({
                 <dt>Advertiser</dt>
                 <dd>{advertiserLabel(advert)}</dd>
               </div>}
-            </dl> : <dl className={detailStyles.advertByline}>
+            </dl> : <div className={detailStyles.advertByline}>
               {advertiserIdentityVisible && <div>
-                <dt><AssetDetailIcon kind="sharedBy" />Seller</dt>
-                <dd>{advertiserLabel(advert)}</dd>
+                <span><AssetDetailIcon kind="sharedBy" />Seller</span>
+                <strong>{advertiserLabel(advert)}</strong>
               </div>}
               <div>
-                <dt><AssetDetailIcon kind="year" />Advertised</dt>
-                <dd><time dateTime={advert.publishedAtIso} aria-label={dateLabel(advert.publishedAtIso)}>
+                <span><AssetDetailIcon kind="year" />Advertised</span>
+                <strong><time dateTime={advert.publishedAtIso} aria-label={dateLabel(advert.publishedAtIso)}>
                   {advertDate(advert.publishedAtIso) || "Date not available"}
-                </time></dd>
+                </time></strong>
               </div>
-            </dl>}
+            </div>}
             {contactNote && <p className={detailStyles.contactNote} id={contactNoteId}>{contactNote}</p>}
             <div className={detailStyles.actions}>
               {isLiveAdvert && !canContactAdvert && advert.marketplaceHref &&

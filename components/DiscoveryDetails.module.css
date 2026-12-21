@@ -279,7 +279,7 @@
 .panel:has(.advertBody) { container-type: inline-size; }
 .headingWithStatus { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1rem; }
 .headingWithStatus p { flex-basis: 100%; --account-dialog-subtitle-gap: 0; }
-.liveStatus, .advertLocation, .advertLocation span, .advertByline dt {
+.liveStatus, .advertLocation, .advertLocation span, .advertByline span {
   display: flex;
   align-items: center;
   gap: .5rem;
@@ -311,7 +311,7 @@
   padding: .9rem 0;
   border-bottom: 1px solid var(--app-line, #d7e4dd);
 }
-.advertByline dd { margin: 0 0 0 auto; text-align: right; font-weight: 750; overflow-wrap: anywhere; }
+.advertByline strong { margin: 0 0 0 auto; text-align: right; font-weight: 750; overflow-wrap: anywhere; }
 @container (min-width: 48rem) {
   .advertOffer .facts { padding-block: 1.2rem; }
   .advertOffer .facts > div { padding-inline: .7rem; }
@@ -344,7 +344,7 @@
   .advertBody[data-has-photos="true"]:has(.advertDetails:not(:empty)) {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto;
-    grid-template-areas: "media" "offer" "details";
+    grid-template-areas: "offer" "media" "details";
   }
 }
 @container (max-width: 38rem) {

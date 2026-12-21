@@ -14,32 +14,25 @@ type LedgerTable = 'asset_invoices' | 'asset_invoice_documents' | 'asset_cost_bu
 export async function ensureFinancialHistory(tables: LedgerTable[]) {
   const db = getDb();
   // Different ledger endpoints can initialise concurrently after a deploy.
-  const client = await db.connect();
-  try {
-    await client.query('begin');
-    await client.query("select pg_advisory_xact_lock(hashtext('atasset.financial-asset-history'))");
-    await client.query(`create table if not exists public.financial_asset_history (
-      user_id text not null, id uuid not null, title text not null, serial_number text,
-      register_id uuid, deleted_at timestamptz not null default now(), primary key(user_id,id)
-    )`);
-    for (const table of tables) {
-      const installed = await client.query(`select 1 from information_schema.columns
-        where table_schema='public' and table_name=$1 and column_name='historical_asset_id'`, [table]);
-      if (installed.rows.length) continue;
-      const required = table === 'asset_invoices' || table === 'asset_invoice_documents';
-      await client.query(`alter table public.${table}
+  const changes = tables.map(table => {
+    const required = table === 'asset_invoices' || table === 'asset_invoice_documents';
+    return `if not exists (select 1 from information_schema.columns
+        where table_schema='public' and table_name='${table}' and column_name='historical_asset_id') then
+      alter table public.${table}
         add column historical_asset_id uuid,
         ${required ? 'alter column asset_register_item_id drop not null,' : ''}
         add foreign key (user_id,historical_asset_id) references public.financial_asset_history(user_id,id) not valid,
-        add check (num_nonnulls(asset_register_item_id,historical_asset_id) ${required ? '=' : '<='} 1) not valid`);
-    }
-    await client.query('commit');
-  } catch (error) {
-    await client.query('rollback');
-    throw error;
-  } finally {
-    client.release();
-  }
+        add check (num_nonnulls(asset_register_item_id,historical_asset_id) ${required ? '=' : '<='} 1) not valid;
+    end if;`;
+  });
+  await db.query(`do $history$ begin
+    perform pg_advisory_xact_lock(hashtext('atasset.financial-asset-history'));
+    create table if not exists public.financial_asset_history (
+      user_id text not null, id uuid not null, title text not null, serial_number text,
+      register_id uuid, deleted_at timestamptz not null default now(), primary key(user_id,id)
+    );
+    ${changes.join('\n')}
+  end $history$`);
 }
 
 export async function preserveFinancialHistory(client: PoolClient, owner: string, asset: string) {

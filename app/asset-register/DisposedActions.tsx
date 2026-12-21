@@ -77,7 +77,7 @@ function DisposalConfirmation({title, disposal, word, busy, ready = true, onClos
           value={typed} disabled={busy} onChange={event => setTyped(event.target.value)} />
       </label>}
       <footer className={styles.restoreActions}>
-        <button type="button" data-modal-close="text" className={register.secondaryButton} disabled={busy} onClick={onClose}>Cancel</button>
+        <button type="button" aria-label="Cancel" className={register.secondaryButton} disabled={busy} onClick={onClose}>Cancel</button>
         <button type="button" className={deleting ? register.primaryButton+' '+register.deleteConfirmButton : register.primaryButton}
           disabled={!enabled} onClick={() => { if (enabled) onConfirm(typed); }}>
           {deleting ? (busy ? 'Deleting…' : 'Permanently delete') : (busy ? 'Restoring…' : 'Restore asset')}

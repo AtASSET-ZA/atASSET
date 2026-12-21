@@ -6,11 +6,15 @@ function asset(ownerUserId, serialNumber, permissions = { canAddMaintenance: tru
   return { ownerUserId, ownerName: 'Farm', assetTitle: 'Hilux', serialNumber, registrationNumber: 'CAW ' + serialNumber, permissions };
 }
 
-test('Only eligible clients count toward skipping the client step', () => {
+test('A single eligible client must still be selected before showing assets', () => {
   const reportOnly = asset('b', '5', { canViewMaintenanceReports: true });
   const clients = maintenanceClients([asset('a','1'), asset('a','2',{canCreateMaintenanceSchedules:true}), reportOnly]);
   assert.equal(clients.length, 1);
-  assert.equal(pickerResults(clients, null, '').visibleAssets.length, 2);
+  const firstStep = pickerResults(clients, null, '');
+  assert.equal(firstStep.client, undefined);
+  assert.deepEqual(firstStep.visibleClients.map(item => item.id), ['a']);
+  assert.deepEqual(firstStep.visibleAssets, []);
+  assert.equal(pickerResults(clients, 'a', '').visibleAssets.length, 2);
   assert.deepEqual(maintenanceClients([reportOnly]), []);
 });
 

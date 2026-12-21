@@ -14,8 +14,7 @@ export function maintenanceClients(assets: DealerMaintenanceTrackedAsset[]) {
 }
 
 export function pickerResults(clients: ReturnType<typeof maintenanceClients>, clientId: string | null, search: string) {
-  const client = clientId === null && clients.length === 1
-    ? clients[0] : clients.find(item => item.id === clientId);
+  const client = clients.find(item => item.id === clientId);
   const query = search.trim().toLowerCase();
   const visibleClients = clients.filter(item => item.name.toLowerCase().includes(query));
   const visibleAssets = client?.assets.filter(asset => [asset.assetTitle, asset.serialNumber, asset.registrationNumber]

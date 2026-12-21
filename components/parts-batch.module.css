@@ -72,7 +72,7 @@
 .parts .actions button { border: none; text-align: left; font-size: 15px; }
 .parts .actions button:last-child { color: var(--app-danger,#a33030); }
 @media (max-width: 760px) {
-  .parts .toolbar > button { flex: 1 1 auto; padding-inline: 9px; }
+  :global(:where(html:not(:has([data-website-canvas])))) .parts .toolbar > button { flex: 1 1 auto; padding-inline: 9px; }
 }
 .parts .value { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
 .parts .value > div:first-child { flex: 1 1 180px; min-width: 0; }

@@ -1,4 +1,4 @@
-/* Saved fuel work browser checks with synthetic data; no real writes. */
+/* Exercise fuel report navigation with synthetic data and a stub download. */
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const ts=require('typescript'),postcss=require('postcss'),puppeteer=require('puppeteer-core'),chromium=require('@sparticuz/chromium');
 const root=path.resolve(__dirname,'..'),modules={},sheets=[];
@@ -52,28 +52,84 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    await page.addScriptTag({content:runtime+`
     const Flow=require('components/ReportDownloadFlow').default;
     const root=ReactDOM.createRoot(document.getElementById('app'));let sequence=0;
-    window.render=()=>{window.calls=[];window.closeCount=0;root.render(React.createElement(Flow,{key:++sequence,title:'Fuel slip reports',scopeKind:'fuelSlips',allLabel:'All fuel slips',assets:[],lockedAssetId:'all',instantDownload:true,compactTimeline:true,fields:[{key:'capture',label:'Source / status',initial:'all',options:[{value:'all',label:'All fuel slips'}]},{key:'storage',label:'Storage tank',initial:'all',options:[{value:'all',label:'All targets'}]}],onDownload:async selection=>{window.calls.push(selection);if(window.fail)throw Error('Please try again');},onClose:()=>window.closeCount++}));};window.render();
+    window.render=(storage=false,tank=false,pdfOnly=false)=>{
+     window.calls=[];window.closeCount=0;window.fail=false;
+     const capture={key:'capture',initial:'all',options:['all','manual','automatic','needs_review'].map(value=>({value,label:value}))};
+     const source={key:'source',initial:'all_with_slips',options:['all_with_slips','all_storage_units','North','South'].map(value=>({value,label:value}))};
+     ReactDOM.flushSync(()=>root.render(React.createElement(Flow,{key:++sequence,title:storage?'Fuel storage reports':'Fuel slip reports',
+      scopeKind:storage?'fuelStorage':'fuelSlips',allLabel:storage?'All fuel records':'All fuel slips',assets:[{id:'a',title:'Tractor'}],
+      pdfOnly,instantDownload:true,compactTimeline:true,fields:tank?[]:[storage?source:capture],
+      onDownload:async selection=>{window.calls.push(selection);if(window.fail)throw Error('Please try again');},onClose:()=>window.closeCount++})));
+    };
    `});
-   await page.waitForSelector('[data-download-dialog]');
-   const layout=await page.evaluate(()=>{const d=document.querySelector('[data-download-dialog]'),b=d.querySelector('[data-download-body]'),f=d.querySelector('footer');return {right:d.getBoundingClientRect().right,bottom:d.getBoundingClientRect().bottom,footer:f.getBoundingClientRect().bottom,bodyOverflow:b.scrollHeight-b.clientHeight,scrollbar:getComputedStyle(b).scrollbarWidth,root:getComputedStyle(document.documentElement).overflow,columns:getComputedStyle(b.firstElementChild).gridTemplateColumns};});
-   assert.ok(layout.right<=width+1&&layout.bottom<=height+1&&layout.footer<=height,'Dialog and actions remain within viewport '+JSON.stringify(layout));
-   assert.equal(layout.scrollbar,'none');assert.equal(layout.root,'hidden');
-   if(width>=768)assert.ok(layout.bodyOverflow<=1,'Desktop timeline fits without scrolling');
-   await page.screenshot({path:'/tmp/fuel-download-'+width+'.png'});
-   const click=async text=>page.evaluate(text=>[...document.querySelectorAll('button')].find(b=>b.textContent.trim()===text)?.click(),text);
-   for(const [label,format] of [['PDF report','pdf'],['Excel workbook','xlsx']]) {
-    await click('Next');await page.waitForSelector('[aria-label="Report format"]');
-    assert.equal(await page.$eval('h2', el => el.textContent), 'Download fuel slip report');
-    assert.deepEqual(await page.$$eval('[data-export-formats] button', buttons => buttons.map(b => [b.dataset.tone, b.getAttribute('aria-pressed')])), [['red',null],['green',null]]);
-    assert.equal(await page.evaluate(()=>[...document.querySelectorAll('footer button')].some(b=>b.textContent==='Next')),false);
-    await page.evaluate(label=>[...document.querySelectorAll('[data-export-formats] button')].find(b=>b.textContent.includes(label)).click(),label);
+   page.setDefaultTimeout(6000);
+   const press=async selector=>{await page.waitForSelector(selector);await page.click(selector);};
+   const pick=value=>press('[data-choice="'+value+'"]');
+   const action=async label=>{await page.waitForFunction(t=>[...document.querySelectorAll('footer button')].some(b=>b.textContent===t&&!b.disabled),{},label);
+    await page.evaluate(t=>[...document.querySelectorAll('footer button')].find(b=>b.textContent===t).click(),label);};
+   const checkLayout=async()=>{
+    const bounds=await page.$eval('[role=dialog]',d=>({right:d.getBoundingClientRect().right,bottom:d.querySelector('footer').getBoundingClientRect().bottom,overflow:d.scrollWidth-d.clientWidth}));
+    assert.ok(bounds.right<=width+1&&bounds.bottom<=height+1&&bounds.overflow<=1,JSON.stringify(bounds));
+    assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).overflow),'hidden');
+    assert.equal(await page.$$eval('footer button',bs=>bs.some(b=>/Next|Apply filters/.test(b.textContent))),false);
+   };
+   for(const storage of [false,true]) for(const specific of [false,true]){
+    await page.evaluate(s=>window.render(s),storage);
+    await press('[data-scope-choice][data-tone="'+(specific?'blue':'green')+'"]');
+    if(specific)await press('[data-asset-choice-row]');
+    const source=storage?(specific?'single_unit':'all_storage_units'):(specific?'automatic':'manual');
+    await page.waitForSelector('[data-choice="'+source+'"]');
+    await checkLayout();
+    await pick(source);
+    if(storage&&specific){
+     await page.waitForSelector('input[type=search]');
+     await page.type('input[type=search]','South');
+     await page.waitForFunction(()=>!document.body.innerText.includes('North'));
+     await press('[role=group] button');
+    }
+    await pick('custom');await page.waitForSelector('input[placeholder=YYYY]');
+    await page.type('input[placeholder=YYYY]','1999');
+    await page.waitForSelector('footer button:last-child:disabled');
+    await page.keyboard.down('Control');await page.keyboard.press('a');await page.keyboard.up('Control');
+    await page.keyboard.type('2024');await action('Next');
+    await page.waitForSelector('[data-choice="12"]');await checkLayout();
+    await pick('9');await press('[data-export-back]');
+    await page.waitForSelector('[data-choice="9"][aria-pressed="true"]');
+    await action('Back');await page.waitForSelector('input[placeholder=YYYY]');
+    assert.equal(await page.$eval('input[placeholder=YYYY]',i=>i.value),'2024');
+    await action('Next');await pick('9');
+    await page.waitForSelector('[data-export-formats]');
+    await checkLayout();
+    assert.equal(await page.$eval('h2',el=>el.textContent),storage?'Download fuel storage report':'Download fuel slip report');
+    assert.deepEqual(await page.$$eval('[data-export-formats] button',bs=>bs.map(b=>[b.dataset.tone,b.getAttribute('aria-pressed')])),[['red',null],['green',null]]);
+    await press('[data-export-formats] [data-tone="'+(specific?'green':'red')+'"]');
     await page.waitForFunction(()=>window.calls.length===1&&window.closeCount===1);
-    assert.equal(await page.evaluate(()=>window.calls[0].format),format);
-    await page.evaluate(()=>window.render());await page.waitForFunction(()=>document.querySelector('h2')?.textContent==='Choose report timeline');
+    assert.deepEqual(await page.evaluate(()=>window.calls[0]),{assetId:specific?'a':'all',format:specific?'xlsx':'pdf',year:'2024',month:'9',fields:storage?{source:specific?'South':source}:{capture:source}});
    }
-   await page.evaluate(()=>window.fail=true);await click('Next');await page.waitForSelector('[aria-label="Report format"]');
-   await page.evaluate(()=>document.querySelector('[aria-label="Report format"] button').click());await page.waitForSelector('[role="alert"]');assert.equal(await page.evaluate(()=>window.closeCount),0);
-   await page.close();console.log('PASS fuel download '+width+'px: visible actions, no scrollbar, direct PDF/Excel and recoverable errors');
+   await page.evaluate(()=>window.render(false));
+   await press('[data-scope-choice][data-tone=green]');await pick('needs_review');
+   await pick('custom');await page.waitForSelector('input[placeholder=YYYY]');
+   await page.type('input[placeholder=YYYY]','2020');await action('Next');await pick('11');
+   await press('[data-export-back]');await page.waitForSelector('[data-choice="11"]');await action('Back');
+   await page.waitForSelector('input[placeholder=YYYY]');await press('[data-choice]:nth-child(2)');
+   await page.waitForSelector('[data-choice="12"]');
+   assert.equal(await page.$eval('[data-choice="11"]',b=>b.getAttribute('aria-pressed')),'false');
+   await action('Back');await pick('all');await press('[data-export-formats] button');
+   await page.waitForFunction(()=>window.calls.length===1);
+   assert.deepEqual(await page.evaluate(()=>window.calls[0]),{assetId:'all',format:'pdf',year:'all',month:'all',fields:{capture:'needs_review'}});
+   await page.evaluate(()=>window.render(true,true,true));
+   await press('[data-scope-choice][data-tone=green]');
+   await pick('all');await press('[data-export-back]');await pick('all');
+   await page.waitForSelector('[data-export-formats]');
+   assert.equal(await page.$$eval('[data-export-formats] button',bs=>bs.length),1);
+   await page.evaluate(()=>window.fail=true);await press('[data-export-formats] button');await page.waitForSelector('[role=alert]');
+   assert.equal(await page.evaluate(()=>window.closeCount),0);
+   assert.equal(await page.evaluate(()=>window.calls[0].month),'all');
+   await page.evaluate(()=>window.render(false));
+   await press('[data-scope-choice][data-tone=green]');await pick('manual');
+   await action('Cancel');await page.waitForFunction(()=>window.closeCount===1);
+   assert.equal(await page.evaluate(()=>window.calls.length),0);
+   await page.close();console.log('PASS staged fuel downloads '+width+'px');
   }
  }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exit(1);});

@@ -1,4 +1,5 @@
 'use client';
+import FuelReportOptions from './FuelReportOptions';
 import ExportFormatCards from './ExportFormatCards';
 import ScopeChoice from './ScopeChoice';
 import WholeRowGrid from './WholeRowGrid';
@@ -155,6 +156,12 @@ export default function ReportDownloadFlow({ downloadDisabled, initialYear = 'al
   if (step === 'timeline' && renderTimeline) {
     return renderTimeline(selection, setSelection, () => { setReturning(false); back(); }, () => setStep('format'), returning);
   }
+  if (step === 'timeline' && (scopeKind === 'fuelSlips' || scopeKind === 'fuelStorage')) {
+    const slips = scopeKind === 'fuelSlips';
+    return <FuelReportOptions slips={slips} options={fields.find(f => f.key === (slips ? 'capture' : 'source'))?.options ?? []}
+      selection={selection} change={setSelection} years={years} returning={returning}
+      back={() => { setReturning(false); back(); }} close={onClose} exit={onExit} next={() => setStep('format')} />;
+  }
   return <div className={`${styles.overlay} ${report.backdrop}`} data-website-overlay onClick={event => { if (event.target === event.currentTarget) back(); }}>
     <div ref={dialog} className={`${styles.surface} ${step === 'asset' ? picker.modal : report.dialog} ${step === 'costs' ? costStep?.className : ''}`} data-maintenance-timeline={maintenanceTimeline || undefined} data-scope-kind={step === 'scope' ? scopeKind : undefined} data-cost-picker={step === 'costs' || undefined} data-compact-download={compactTimeline && step === 'timeline' ? "true" : undefined} data-download-dialog={step !== 'asset' ? 'true' : undefined} data-asset-choice-modal={step === 'asset' ? 'true' : undefined} role="dialog" aria-modal="true" aria-labelledby={titleId} aria-busy={busy} onKeyDown={event => {
       if (event.key === 'Escape') { event.stopPropagation(); if (!busy) back(); }
@@ -170,7 +177,7 @@ export default function ReportDownloadFlow({ downloadDisabled, initialYear = 'al
           <ReportOption kind={scopeKind === 'fuelSlips' || scopeKind === 'maintenance' ? 'receipts' : 'all'} coloured={!!scopeKind} label={allLabel}
             description={copy.all}
             onClick={() => {
-              setSelection(s => ({ ...s, assetId: 'all', ...(renderTimeline ? {} : {fields: Object.fromEntries(fields.map(field => [field.key, field.initial]))}) }));
+              setSelection(s => ({ ...s, assetId: 'all', ...(renderTimeline || scopeKind === 'fuelSlips' || scopeKind === 'fuelStorage' ? {} : {fields: Object.fromEntries(fields.map(field => [field.key, field.initial]))}) }));
               setStep(costStep ? 'costs' : 'timeline');
             }} />
           <ReportOption kind="asset" coloured={!!scopeKind} label="Specific asset"

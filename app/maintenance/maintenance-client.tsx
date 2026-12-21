@@ -1213,13 +1213,13 @@ export default function MaintenanceClient({
                     <div className={styles.invoiceHeader}>
                       <div className={styles.invoiceTitleBlock}>
                         <h2 className={styles.invoiceTitle}>{cleanMaintenanceAssetTitle(record.assetTitle)}</h2>
+                        {record.assetMeta ? <p className={styles.ledgerMeta}>
+                          {record.assetMeta}
+                        </p> : null}
                         {canComplete && !desktop.workspace && <p className={styles.schedulerLabel}>
                           <ScheduleChoiceIcon kind={record.scheduledByBusiness ? 'dealer' : 'team'} />
                           <span>Scheduled by {record.scheduledByBusiness || 'you'}</span>
                         </p>}
-                        {record.assetMeta ? <p className={styles.ledgerMeta}>
-                          {record.assetMeta}
-                        </p> : null}
                         {scheduleView !== 'all' ? <p className={styles.scheduleRecordMeta}>
                           <span>{record.recurringEnabled && record.recurringIntervalValue && record.recurringIntervalUnit ? `Every ${record.recurringIntervalValue} ${record.recurringIntervalUnit}` : 'Once-off'}</span>
                           <span>Assigned to: {record.assignedName || 'Unassigned'}</span>
@@ -1452,7 +1452,7 @@ export default function MaintenanceClient({
             <div key={scheduleStep} className={`${styles.formModalScrollBody} ${dialogStyles.body}`}>
               <div className={styles.scheduleQuestion}>
                 {slide==='Manager' || slide==='Assign to' || slide==='Contact method' || slide==='Dealer' || slide==='Email reminder' ? (
-                  <ScheduleManager slide={slide} onBack={()=>setScheduleStep(scheduleStep-1)} onAdvance={()=>{setNotice(null);setScheduleStep(scheduleStep+1);}}
+                  <ScheduleManager maintenanceType={draft.maintenanceType} slide={slide} onBack={()=>setScheduleStep(scheduleStep-1)} onAdvance={()=>{setNotice(null);setScheduleStep(scheduleStep+1);}}
                     onPending={setChoosingManager} assetId={draft.assetId} title={selectedDraftAsset?.title || selectedDraftRecord?.assetTitle || 'Selected asset'}
                     assignedToMember={draft.assignedFieldManagerId!=='unassigned'} routing={draft.routing} assignedName={draft.assignedName} update={updateDraft}>
                     <MaintenanceDropdown person label="Assign to" value={draft.assignedFieldManagerId}

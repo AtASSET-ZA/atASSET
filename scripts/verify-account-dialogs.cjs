@@ -41,7 +41,7 @@ async function main(){
       if(u.pathname==='/api/parts-network' && r.method()==='GET')return r.respond({status:200,contentType:'application/json',body:JSON.stringify({invitations:[],enquiries:[],shared:[]})});
       const fixture=body=>r.respond({status:200,contentType:'application/json',body:JSON.stringify({ok:true,...body})});
       if(u.pathname==='/api/maintenance') {
-        const schedule={...data.asset.nextMaintenance,status:'upcoming',assetId:'tractor',assetTitle:'2018 Massey Ferguson 4708',
+        const schedule={...data.asset.nextMaintenance,status:'upcoming',assetId:'tractor',assetTitle:'2018 Massey Ferguson 4708',assetMeta:'Usage: 3 200 hours',
           assetUsageMetric:'hours',usageMetric:'hours',currentUsage:3200,dueUsage:3450,remainingUsage:250};
         const records=r.frame()?.url().includes('owner-cards') ? [
           {...schedule,id:'self',assetTitle:'2022 John Deere 6135B'},
@@ -83,6 +83,7 @@ async function main(){
       await page.waitForSelector(dealerCard);
       const cards=await page.$$eval('article[data-scheduler]',els=>els.map(el=>[el.innerText,getComputedStyle(el).backgroundColor]));
       assert.equal(cards.length,2);
+      assert.ok(cards.every(([label])=>label.includes('Usage:') && label.indexOf('Usage:')<label.indexOf('Scheduled by')));
       assert.ok(cards.some(([label])=>label.includes('Scheduled by you')));
       assert.ok(cards.some(([label])=>label.includes('Scheduled by Test dealer')));
       assert.notEqual(cards[0][1],cards[1][1]);
@@ -106,11 +107,23 @@ async function main(){
       assert.equal(await page.$eval(repeat,el=>getComputedStyle(el).animationName),'none');
       await page.click(repeat);
       await clickText('Next');
+      async function checkChoices(question) {
+        await page.waitForSelector('#schedule-choice-question');
+        assert.equal(await page.$eval('#schedule-choice-question',el=>el.textContent),question);
+        const choices = await page.$$eval('[aria-labelledby="schedule-choice-question"] button',buttons=>buttons.map(button=>{
+          const icon=button.querySelector('svg').parentElement;
+          return Boolean(button.querySelector('small')?.textContent && parseFloat(getComputedStyle(icon).borderTopWidth)>0);
+        }));
+        assert.deepEqual(choices,[true,true]);
+        assert.equal(await page.$('[aria-labelledby="maintenance-form-title"] [data-primary-action]'),null);
+      }
+      await checkChoices('Who will service this asset?');
       await capture('owner-manager-'+width,'[aria-label="Close maintenance form"]');
-      assert.equal(await page.$('[aria-labelledby="maintenance-form-title"] [data-primary-action]'),null);
       await clickText('Myself or my team');await page.waitForSelector('button[aria-label="Assign to"]');
       await clickText('Next');await page.waitForSelector('button[aria-label="Email reminder"]');
       await clickText('Back');await clickText('Back');await clickText('Dealer or supplier');
+      await checkChoices('How should we notify the dealer or supplier when the service is due?');
+      await capture('owner-contact-'+width,'[aria-label="Close maintenance form"]');
       await clickText('Email only');await page.waitForSelector('input[type=email]');
       await page.type('input[type=email]','service@example.test');await clickText('Next');await page.waitForSelector('textarea[aria-label="Notes"]');
       await clickText('Back');await clickText('Back');await clickText('Inside atASSET');
@@ -118,6 +131,11 @@ async function main(){
       await page.waitForSelector('button[aria-label="Email reminder"]');
       assert.ok(await page.evaluate(()=>document.body.textContent.includes('Reminders will go to Test dealer.')));
       await clickText('Next');await page.waitForSelector('textarea[aria-label="Notes"]');
+      await visit('owner-schedule');await clickText('Checkup');await clickText('By usage');
+      await clickText('Next');await clickText('Next');await clickText('Next');
+      await checkChoices('Who will perform this checkup?');
+      await clickText('Dealer or supplier');
+      await checkChoices('How should we notify the dealer or supplier when the checkup is due?');
       console.log('PASS owner maintenance slides at '+width);
       await visit('cost');await page.waitForFunction(()=>document.body.textContent.includes('Example maintenance supplier'));
       await capture(`cost-${width}`,'[role="dialog"] button[aria-label="Close dealer or supplier cost decision"]');

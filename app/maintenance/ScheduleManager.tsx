@@ -5,6 +5,9 @@ import PartsBusinessPicker, {type PartsBusiness} from '../../components/PartsBus
 import type {ScheduleRouting} from '../../lib/schedule-routing';
 import type {DealerMaintenanceAccessSummary} from '../../lib/dealer-maintenance-tracker';
 import {MaintenanceDropdown} from './ScheduleFields';
+import WholeRowGrid from '../../components/WholeRowGrid';
+import tone from '../../components/AssetChoiceTone.module.css';
+import maintenance from './page.module.css';
 import styles from './ScheduleManager.module.css';
 
 type ManagerSlide = 'Manager' | 'Assign to' | 'Contact method' | 'Dealer' | 'Email reminder';
@@ -36,6 +39,7 @@ export function ScheduleChoiceIcon({kind}:{kind:'team'|'dealer'|'email'|'bell'})
 
 type Props = {
   slide:ManagerSlide;
+  maintenanceType:'service'|'checkup';
   onBack:()=>void;
   onAdvance:()=>void;
   onPending:(pending:boolean)=>void;
@@ -68,7 +72,7 @@ async function directory(_:unknown, query='') {
   }))};
 }
 
-export default function ScheduleManager({slide,onBack,onAdvance,onPending,assetId,title,routing,assignedToMember,assignedName,update,children}:Props) {
+export default function ScheduleManager({slide,maintenanceType,onBack,onAdvance,onPending,assetId,title,routing,assignedToMember,assignedName,update,children}:Props) {
   const [picker,setPicker]=useState(slide==='Dealer' && !routing?.dealerId);
   const [candidate,setCandidate]=useState<PartsBusiness|null>(null);
   const [error,setError]=useState('');
@@ -128,22 +132,36 @@ export default function ScheduleManager({slide,onBack,onAdvance,onPending,assetI
 
   if(slide==='Manager' || slide==='Contact method'){
     const contact=slide==='Contact method';
-    const options=contact
-      ? [{manager:'dealer',icon:'dealer',label:'Inside atASSET',selected:!workshop},
-         {manager:'workshop',icon:'email',label:'Email only',selected:workshop}] as const
-      : [{manager:'team',icon:'team',label:'Myself or my team',selected:team},
-         {manager:'dealer',icon:'dealer',label:'Dealer or supplier',selected:!team}] as const;
+    const question = contact
+      ? `How should we notify the dealer or supplier when the ${maintenanceType} is due?`
+      : maintenanceType === 'service' ? 'Who will service this asset?' : 'Who will perform this checkup?';
+    const options = contact
+      ? [
+          {manager:'dealer', icon:'dealer', label:'Inside atASSET', description:'Choose a dealer or supplier on atASSET.', selected:!workshop},
+          {manager:'workshop', icon:'email', label:'Email only', description:'Send reminders without sharing the asset.', selected:workshop},
+        ] as const
+      : [
+          {manager:'team', icon:'team', label:'Myself or my team', description:'Assign it to yourself or a team member.', selected:team},
+          {manager:'dealer', icon:'dealer', label:'Dealer or supplier', description:'Choose a business or enter an email address.', selected:!team},
+        ] as const;
     return <div className={styles.manager}>
-      <strong>{contact?'How would you like to contact the dealer or supplier?':'Who will manage this maintenance?'}</strong>
-      <div className={styles.choices}>
-        {options.map(option=><button type="button" key={option.label} className={styles.tile}
+      <strong id="schedule-choice-question">{question}</strong>
+      <WholeRowGrid className={`${maintenance.maintenanceChoiceGrid} ${maintenance.maintenanceOptions}`}
+        role="group" aria-labelledby="schedule-choice-question">
+        {options.map(option => <button type="button" key={option.label}
+          className={`${maintenance.maintenanceChoiceCard} ${tone.card}`}
+          data-tone={option.manager === 'dealer' ? 'amber' : 'blue'}
           aria-pressed={option.selected} onClick={()=>{
             if(!option.selected) change(option.manager);
             onAdvance();
           }}>
-          <ScheduleChoiceIcon kind={option.icon}/>{option.label}
+          <span className={`${maintenance.maintenanceChoiceIcon} ${tone.icon}`} aria-hidden="true">
+            <ScheduleChoiceIcon kind={option.icon}/>
+          </span>
+          <strong>{option.label}</strong>
+          <small>{option.description}</small>
         </button>)}
-      </div>
+      </WholeRowGrid>
     </div>;
   }
   if(slide==='Assign to')return <div className={styles.manager}>

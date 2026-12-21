@@ -71,7 +71,7 @@
 .digits {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: min(1.5vw, .65rem);
+  gap: .65rem;
   width: min(100%, 32rem);
   justify-self: center;
   container-type: inline-size;

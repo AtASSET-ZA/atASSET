@@ -3,9 +3,8 @@
 import SheetColumnHeader, { RowActionsIcon, useSheetColumns } from '../../components/SheetColumnHeader';
 import { DetailIcon } from '../../components/PartsDetailFields';
 import EntrySheetTools, { type SheetTool } from '../../components/EntrySheetTools';
-import StorageSheetTools, { type HistoryItem } from './StorageSheetTools';
-import { bulkTargets, loadVisibility, unitError } from './storage-sheet';
-import { optionalColumn } from './FuelSheetTools';
+import FuelSheetTools, { type HistoryItem } from './FuelSheetTools';
+import { bulkTargets, loadVisibility, optionalColumn, unitError } from './batch-tools';
 import SheetAttachment, { fileTypes } from '../../components/SheetAttachment';
 import view from './fuel-sheet.module.css';
 import { useEffect, useMemo, useState, useRef } from 'react';
@@ -178,7 +177,9 @@ export default function FuelBatch({
   const [tool, setTool] = useState<SheetTool | null>(null);
   const [selected, select] = useState<number[]>([]);
   const targets = useMemo(() => bulkTargets(rows, selected), [rows, selected]);
-  const visibilityKey = 'atasset:fuel-sheet:storage:hidden:' + storage?.id;
+  const visibilityKey = storage
+    ? 'atasset:fuel-sheet:storage:hidden:' + storage.id
+    : 'atasset:fuel-sheet:slips:hidden';
   function saveVisibility(next: Column[]) {
     try { localStorage.setItem(visibilityKey, JSON.stringify(next)); } catch { /* Session only */ }
   }
@@ -223,8 +224,8 @@ export default function FuelBatch({
     remember({ rows, attachments, hidden, page, visibility });
   }
   function applyVisibility(next: Column[]) {
-    snapshot(!!storage);
-    if (storage) saveVisibility(next);
+    snapshot(true);
+    saveVisibility(next);
     hide(next);
     setTool(null);
     const added = hidden.find(k => !next.includes(k));
@@ -239,8 +240,7 @@ export default function FuelBatch({
     remember(undefined);
     select([]);
     setPage(0);
-    const preferred = storage ? loadVisibility(visibilityKey) :
-      columns.filter(key => optionalColumn(key, slips) && key !== 'time');
+    const preferred = loadVisibility(visibilityKey, slips);
     hide(preferred.filter(key => !next.some(r => r[key]?.trim())));
     go('edit');
   }
@@ -497,7 +497,7 @@ export default function FuelBatch({
                       <DetailIcon kind="columns" />
                       Columns
                     </button>
-                    <button disabled={!!storage && !targets.length} onClick={() => setTool('bulk')}>
+                    <button disabled={!targets.length} onClick={() => setTool('bulk')}>
                       <DetailIcon kind="edit" />
                       Bulk edit
                     </button>
@@ -804,9 +804,9 @@ export default function FuelBatch({
                 )}
               </fieldset>
             </div>
-            {storage && (tool === 'columns' || tool === 'bulk') ? (
-              <StorageSheetTools tool={tool} tank={storage.name} rows={rows} index={index}
-                history={history.filter(e => e.storageId === storage.id)} hidden={hidden}
+            {tool === 'columns' || tool === 'bulk' ? (
+              <FuelSheetTools tool={tool} tank={storage?.name} slips={slips} rows={rows} index={index}
+                history={storage ? history.filter(e => e.storageId === storage.id) : history} hidden={hidden}
                 targets={targets} selected={!!selected.length} onVisibility={applyVisibility}
                 onClose={() => setTool(null)}
                 onChange={(next, field) => {

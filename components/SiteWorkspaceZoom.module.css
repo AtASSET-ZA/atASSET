@@ -602,12 +602,33 @@
 @media (prefers-reduced-motion: reduce) {
   .phoneActions > .phoneAction { transition: none; }
 }
-/* Two quiet rings after a pause, only on the relevant QR control. */
+/* Keep the icons and touch targets stationary as each colour expands. */
+.qrPulse { display: none; }
 @media (prefers-reduced-motion: no-preference) {
-  .phoneActions[data-qr-cue='rotate'] > .phoneAction[data-floating-rotate],
-  .phoneActions[data-qr-cue='fit'] > .phoneAction[data-floating-fit] {
-    animation: rotatePulse 1.6s ease-out 3s 2;
+  .phoneAction:has(> .qrPulse) {
+    position: relative;
+    isolation: isolate;
+    opacity: 1;
   }
+  .phoneAction > .qrPulse {
+    display: block;
+    position: absolute;
+    inset: -1px;
+    z-index: -1;
+    border-radius: inherit;
+    pointer-events: none;
+    animation: qrControlPulse 2.7s ease-out .2s both;
+  }
+  .phoneAction[data-floating-fit] > .qrPulse { animation-delay: 3s; }
+}
+@keyframes qrControlPulse {
+  0%, 33%, 66%, 100% { background: transparent; box-shadow: 0 0 0 0 transparent; }
+  10% { background: #087957; box-shadow: 0 0 0 6px #38efaccc; }
+  32% { background: transparent; box-shadow: 0 0 0 14px #38efac00; }
+  43% { background: #1257b5; box-shadow: 0 0 0 6px #51baffcc; }
+  65% { background: transparent; box-shadow: 0 0 0 14px #51baff00; }
+  76% { background: #6636ad; box-shadow: 0 0 0 6px #be91ffcc; }
+  99% { background: transparent; box-shadow: 0 0 0 14px #be91ff00; }
 }
 @media print { .phoneActions { display: none; } }
 

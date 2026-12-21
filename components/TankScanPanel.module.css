@@ -160,11 +160,20 @@
 }
 
 /* Fit PIN and name side by side when the panel has room for both. */
-.overlay[data-tank-access] .options,
-.overlay[data-tank-access] .assetPinForm {
+.overlay[data-tank-access] .options {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
 }
-.overlay[data-tank-access] .assetPinForm { align-items: end; }
+.overlay[data-tank-access] .assetPinForm {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: .75rem;
+}
+.overlay[data-tank-access] .assetPinForm > .actions {
+  display: grid;
+  grid-template-columns: inherit;
+  gap: inherit;
+  padding-top: .75rem;
+}
 .assetPinForm > .actions, .assetPinForm > .error { grid-column: 1 / -1; }
 .assetPinForm .input { min-height: 3.25rem; }
 .assetPinForm .reveal { padding: .75rem .625rem; min-height: 3rem; }

@@ -67,7 +67,7 @@ export default function FilterFlow({ onBack, initialStep = 0, dimOnOpen = false,
     const previous = document.activeElement as HTMLElement | null;
     const overflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    return () => { document.body.style.overflow = overflow; if (previous?.isConnected) previous.focus(); };
+    return () => { if (overflow !== 'hidden') document.body.style.overflow = overflow; if (previous?.isConnected) previous.focus(); };
   }, []);
 
   useEffect(() => { bodyRef.current?.focus(); }, [currentStep]);
@@ -158,7 +158,8 @@ export function FilterQuestion({ presentation, year, yearRange, clearable, label
   const menuId = `${id}-options`;
   const matches = options.filter((option) => option.label.toLowerCase().includes(query.trim().toLowerCase()));
   // Keep the current selection and the unrestricted option available while searching.
-  const visible = options.filter((option, index) => index === 0 || option.value === value || matches.includes(option));
+  const visible = presentation === 'list' && options[0]?.value !== 'all' ? matches
+    : options.filter((option, index) => index === 0 || option.value === value || matches.includes(option));
   const activeIndex = Math.min(active, visible.length - 1);
   const selected = options.find((option) => option.value === value) ?? options[0];
   function openMenu() {
@@ -287,11 +288,13 @@ const symbols: Record<string, string> = {
   repair: 'M21 6a6 6 0 0 1-7 8l-7 7-4-4 7-7a6 6 0 0 1 8-7l-4 4 3 3z',
   viewed: 'M2 12Q12-3 22 12 12 27 2 12M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
   new: 'M4 12h16M12 4v16',
+  all_storage_units: 'M3 20V7a4 4 0 0 1 8 0v13H3ZM13 20V7a4 4 0 0 1 8 0v13h-8ZM3 10h8m2 0h8',
+  single_unit: 'M6 21V8a6 6 0 0 1 12 0v13H6ZM6 10h12m-9 4h3m-3 3h3',
   fuel_slip: 'M3 21h12M5 21V3h9v18M5 10h9m0 3h3v4a2 2 0 0 0 4 0V8l-4-4',
   all: 'M5 3h14v18H5zM9 8h6m-6 4h6m-6 4h4',
 };
 const iconKeys: Record<string, string> = {
-  custom: 'manual', attention: 'attention', warning: 'needs_review', over_budget: 'shortfall',
+  all_with_slips: 'fuel_slip', custom: 'manual', attention: 'attention', warning: 'needs_review', over_budget: 'shortfall',
   completed: 'done', on_track: 'done', checkup: 'done', service: 'repair', tracking: 'viewed',
   monthly: 'calendar', annual: 'calendar', recurring: 'calendar', open: 'upcoming',
 };

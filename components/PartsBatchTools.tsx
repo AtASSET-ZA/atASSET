@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { PartsToolProps } from './PartsSheetTools';
+import { RowActionsIcon } from './SheetColumnHeader';
 import PricingVatToggle from './PricingVatToggle';
 import ShareModalCloseButton from './asset-register/ShareModalCloseButton';
 import { PART_LABELS, displayPartPrice } from '../lib/parts-editor';
@@ -11,6 +12,48 @@ import parts from '../app/dealer/parts/parts.module.css';
 import css from '../app/fuel/batch-tools.module.css';
 import table from '../app/my-invoices/cost-tools.module.css';
 import styles from './parts-batch.module.css';
+
+function ColumnActions({label,removable,onAction}:{
+  label:string;
+  removable:boolean;
+  onAction:(kind:'clear'|'delete')=>void;
+}) {
+  const [placement,setPlacement] = useState<'above'|'below'|null>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  useEffect(()=>{
+    if(!placement) return;
+    menu.current?.querySelector('button')?.focus({preventScroll:true});
+    menu.current?.scrollIntoView({block:'nearest',inline:'nearest'});
+    function outside(e:PointerEvent) {
+      if(!trigger.current?.parentElement?.contains(e.target as Node)) setPlacement(null);
+    }
+    document.addEventListener('pointerdown',outside,true);
+    return ()=>document.removeEventListener('pointerdown',outside,true);
+  },[placement]);
+  return <div className={styles.options}
+    onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setPlacement(null);}}
+    onKeyDown={e=>{
+      if(e.key==='Escape' && placement) {
+        e.preventDefault();
+        e.stopPropagation();
+        setPlacement(null);
+        trigger.current?.focus();
+      }
+    }}>
+    <button type="button" ref={trigger} aria-label={'Options for '+label} aria-expanded={!!placement}
+      onClick={e=>{
+        const anchor=e.currentTarget.getBoundingClientRect();
+        const body=e.currentTarget.closest('section')!.getBoundingClientRect();
+        setPlacement(placement?null:body.bottom-anchor.bottom < anchor.height*3 && anchor.top-body.top > body.bottom-anchor.bottom?'above':'below');
+      }}><RowActionsIcon/></button>
+    {placement && <div ref={menu} role="group" aria-label={label+' actions'} className={styles.actions} data-position={placement}>
+      <button type="button" aria-label={'Clear '+label+' values'} onClick={()=>onAction('clear')}>Clear values</button>
+      <button type="button" aria-label={'Delete '+label+' column'} disabled={!removable}
+        title={removable?undefined:'Use Edit in a sheet to delete an existing column'} onClick={()=>onAction('delete')}>Delete column</button>
+    </div>}
+  </div>;
+}
 
 type Impact = ReturnType<typeof stockImpact>;
 function ImpactTable({current,after}:{current:Impact;after:Impact}) {
@@ -112,7 +155,7 @@ export default function PartsBatchTools({tool,rows,selected,hidden,vatIncluded,o
   const money = field===3 && !percentage(op);
   const inputLabel=percentage(op)?'Percentage':op==='increase'||op==='decrease'?(money?'Amount (R)':'Units'):labels[field];
   return createPortal(<dialog ref={dialog} className={[parts.modal,parts.sheetToolDialog,css.dialog,styles.parts].join(' ')}
-    data-editing={field>=0 || !!action} aria-label={title} onCancel={e=>{e.preventDefault();onClose();}}>
+    data-managing={manage && !action || undefined} data-editing={field>=0 || !!action} aria-label={title} onCancel={e=>{e.preventDefault();onClose();}}>
     <header className={parts.sheetToolHeader}><div>
       <h2 tabIndex={-1}>{title}</h2>
       <p>{action?labels[action.index]:manage?'Hidden columns keep their values.':(listName || 'Parts')+' · '+count+(count===1?' part':' parts')+(scope==='selected'?' selected':' in this sheet')}</p>
@@ -123,7 +166,7 @@ export default function PartsBatchTools({tool,rows,selected,hidden,vatIncluded,o
         <strong>{affected} {affected===1?'part has a value':'parts have values'} in this column.</strong>
         <p>{action.kind==='clear'?'Clearing removes these values and keeps the column.':'This removes the column and its values from the entire sheet.'} You can undo this before saving.</p>
       </> : field<0 ? <>
-        {manage ? <div className={css.tools}>
+        {manage ? <div className={css.tools+' '+styles.toolbar}>
           <strong>{labels.length-draft.length} of {labels.length} columns visible</strong>
           <button onClick={()=>{setDraft([]);setReset(false);}}>Show all</button>
           <button onClick={()=>{setDraft([]);setReset(true);}}>Restore defaults</button>
@@ -137,16 +180,19 @@ export default function PartsBatchTools({tool,rows,selected,hidden,vatIncluded,o
               const locked=i===0||i===2;
               const removable=i<5||!removableFieldIds||removableFieldIds.includes(extraFields[i-5].id);
               return manage ? <div className={styles.manageColumnRow} key={i}>
-                <label className={css.choice}>
-                  <input aria-label={labels[i]} type="checkbox" checked={!draft.includes(i)} disabled={locked}
-                    onChange={e=>setDraft(e.target.checked?draft.filter(j=>j!==i):[...draft,i])}/>
-                  <strong>{labels[i]}</strong>
-                  {locked && <small>Required</small>}
-                </label>
-                {!locked && <div className={styles.actions}>
-                  <button aria-label={'Clear '+labels[i]+' values'} onClick={()=>setAction({index:i,kind:'clear'})}>Clear</button>
-                  <button aria-label={'Delete '+labels[i]+' column'} disabled={!removable} title={removable?undefined:'Use Edit in a sheet to delete an existing column'} onClick={()=>setAction({index:i,kind:'delete'})}>Delete</button>
-                </div>}
+                {locked ? <div className={styles.locked}>
+                  <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                    <rect x="4" y="10" width="16" height="12" rx="2"/><path d="M7 10V7a5 5 0 0 1 10 0v3"/>
+                  </svg>
+                  <strong>{labels[i]}</strong><small>Required</small>
+                </div> : <>
+                  <label className={css.choice}>
+                    <input aria-label={labels[i]} type="checkbox" checked={!draft.includes(i)}
+                      onChange={e=>setDraft(e.target.checked?draft.filter(j=>j!==i):[...draft,i])}/>
+                    <strong>{labels[i]}</strong>
+                  </label>
+                  <ColumnActions label={labels[i]} removable={removable} onAction={kind=>setAction({index:i,kind})}/>
+                </>}
               </div> : <button key={i} data-field={i} onClick={()=>setField(i)}>{labels[i]}</button>;
             })}
           </div>)}

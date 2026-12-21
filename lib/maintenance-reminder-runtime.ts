@@ -8,9 +8,7 @@ export async function startMaintenanceReminderTestSender() {
   if(state.aim4priceMaintenanceTestTimer) return;
   let running=false;
   let cursor='';
-  const probe=process.env.MAINTENANCE_DELIVERY_PROBE;
-  if(probe) void import('./maintenance-email-probe').then(m=>m.verifyMaintenanceDelivery(probe))
-    .catch(()=>console.warn('Maintenance delivery probe failed'));
+  let probe=process.env.MAINTENANCE_DELIVERY_PROBE;
   state.aim4priceMaintenanceTestTimer=setInterval(async()=>{
     if(running) return;
     running=true;
@@ -19,6 +17,13 @@ export async function startMaintenanceReminderTestSender() {
       if(!rollout.enabled)return;
       await ensureAssetEmailDelivery();
       await getDb().query("INSERT INTO asset_email_worker(id,last_started_at) VALUES('sender',now()) ON CONFLICT(id) DO UPDATE SET last_started_at=now()");
+      if(probe){
+        const run=probe;
+        probe=undefined;
+        void import('./maintenance-email-probe').then(m=>m.verifyMaintenanceDelivery(run))
+          .catch(error=>console.warn('Maintenance delivery probe setup failed',
+            /^[A-Z0-9_]{3,32}$/.test(error?.code)?error.code:'unknown'));
+      }
       // South Africa is UTC+2 year-round. Activity alerts are checked all day.
       const includeReminders=rollout.test||(new Date().getUTCHours()+2)%24>=7;
       const result=await sendAssetEmailBatch(cursor,includeReminders);

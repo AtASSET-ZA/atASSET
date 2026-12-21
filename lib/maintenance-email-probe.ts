@@ -10,14 +10,30 @@ export async function verifyMaintenanceDelivery(run:string) {
   await ensureAssetEmailDelivery();
   const key='maintenance-probe-'+run;
   const claim=await getDb().query('INSERT INTO asset_email_rollout(id) VALUES($1) ON CONFLICT DO NOTHING RETURNING id',[key]);
-  if(!claim.rows.length)return;
+  if(!claim.rows.length){
+    // Retry only on explicit request and within Resend's idempotency window.
+    if(process.env.MAINTENANCE_DELIVERY_RETRY!==run)return;
+    const retry=await getDb().query(`INSERT INTO asset_email_rollout(id)
+      SELECT 'retry:'||id FROM asset_email_rollout WHERE id=$1 AND started_at>now()-interval '23 hours'
+      ON CONFLICT DO NOTHING RETURNING id`,[key]);
+    if(!retry.rows.length)return;
+  }
   let receipt='';
   const text='This is a maintenance email delivery test. No service has been scheduled and no action is needed.';
-  await sendAim4priceEmail({
-    to:MAINTENANCE_TEST_EMAIL,subject:'atASSET maintenance email test',text,
-    html:'<h2>atASSET maintenance email test</h2><p>'+text+'</p>',
-    idempotencyKey:key,onAcceptedId:id=>{receipt=id;}
-  });
+  console.info('Maintenance delivery probe sending');
+  try{
+    await sendAim4priceEmail({
+      to:MAINTENANCE_TEST_EMAIL,subject:'atASSET maintenance email test',text,
+      html:'<h2>atASSET maintenance email test</h2><p>'+text+'</p>',
+      idempotencyKey:key,onAcceptedId:id=>{receipt=id;}
+    });
+  }catch(error){
+    const message=error instanceof Error ? error.message : '';
+    const status=message.match(/^Resend email failed with status (\d{3})/)?.[1];
+    const reason=message.match(/"name":"([a-z_]{2,40})"/)?.[1];
+    console.warn('Maintenance delivery probe send failed',status||'transport',reason||'unknown');
+    return;
+  }
   console.info('Maintenance delivery probe accepted');
   if(!/^[a-f0-9-]{36}$/i.test(receipt))return;
   for(let attempt=0;attempt<8;attempt++){

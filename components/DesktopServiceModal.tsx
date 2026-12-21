@@ -1,4 +1,5 @@
 'use client';
+import { useVisibleRows } from './useVisibleRows';
 import { maintenanceUnit } from '../lib/maintenance-units';
 import { assetDetailLine, assetDisplayFacts } from '../lib/asset-display-details';
 import { sameAssetPart, type PartsData } from '../lib/asset-parts';
@@ -183,6 +184,7 @@ export default function DesktopServiceModal({
   const [inHouse, setInHouse] = useState(false);
   const [error, setError] = useState('');
   const [stage, setStage] = useState(1);
+  const rowLimit = useVisibleRows(workEditor ? 0 : 5);
   const stageRef = useRef<HTMLDivElement>(null);
   const [clientEventId] = useState(() => globalThis.crypto.randomUUID());
   const [scheduleDecision, setScheduleDecision] = useState<
@@ -424,7 +426,7 @@ export default function DesktopServiceModal({
               </div>
               {savedChecklist.loading ? <p ref={backgroundRef} role="status">Loading your saved checklist items…</p> : null}
               {savedChecklist.error ? <p ref={backgroundRef} role="alert">Your saved checklist items could not be loaded. <button type="button" onClick={savedChecklist.reload}>Try again</button></p> : null}
-              <div className={styles.checklist}>
+              <div ref={rowLimit} className={styles.checklist}>
                 {workOptions.map(option => {
                   const custom = customItems.includes(option.label);
                   return <ServiceWorkItem key={option.id} itemKey={option.id}

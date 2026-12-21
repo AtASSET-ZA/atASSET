@@ -200,7 +200,7 @@ test("non-contactable access clears and gates all private client state", () => {
 test("locked assets explain owner approval without rendering photos or an empty gallery", () => {
   const placeholder = detailsPanel.slice(detailsPanel.indexOf("export function PhotoNotice"));
   assert.match(client, /privateDiscoveryAccess && details\?\.photosUnlocked\s*\? details\.photoUrls\s*: \[\]/);
-  assert.match(client, /: details\.photosUnlocked && <PhotoNotice \/>/);
+  assert.match(client, /!details\.photosUnlocked[\s\S]*?Private photos[\s\S]*?: photoUrls\.length > 0[\s\S]*?<RecentAdvertGallery[\s\S]*?: <PhotoNotice \/>/);
   assert.match(client, /Photos and contact details unlock with owner approval/);
   assert.doesNotMatch(placeholder, /<img/);
 });

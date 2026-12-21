@@ -65,7 +65,7 @@ async function main() {
    await click('Next');assert.match(await page.$eval('[role="dialog"]',e=>e.textContent),/Step 2 of 2/);
    await click('Back');assert.match(await page.$eval('[role="dialog"] [role="combobox"]',e=>e.textContent),/Tractor/);
    await page.keyboard.press('Escape');assert.equal(await page.$eval('output',e=>e.textContent),'all');
-   await click('Filter');await choose('Truck');await click('Apply filters');assert.equal(await page.$eval('output',e=>e.textContent),'truck');
+   await click('Filter');await choose('Truck');await click('Next');await click('Apply filters');assert.equal(await page.$eval('output',e=>e.textContent),'truck');
    await click('Filter');const last=await page.$('[role="dialog"] footer button:last-child');await last.focus();await page.keyboard.press('Tab');assert.equal(await page.$eval('[role="dialog"] button',e=>e===document.activeElement),true);
    const box=await page.$eval('[role="dialog"]',e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right}});assert.ok(box.left>=0&&box.right<=width+1,'Dialog fits viewport');
    await fs.mkdir(path.join(root,'.next/filter-validation'),{recursive:true});await page.screenshot({path:path.join(root,`.next/filter-validation/filter-${width}.png`)});
@@ -88,7 +88,13 @@ async function main() {
    await page.setViewport({width:1440,height:1000});await page.goto(`http://127.0.0.1:3030/filter-validation?page=${kind}&view=slips`,{waitUntil:'networkidle0',timeout:120000});
    if(kind==='fuel') {await click('Excluded Assets');await page.waitForSelector('[aria-label="Excluded Assets"]');await page.click('[aria-label="Close exclusions"]');}
    await click('Filter');await page.waitForSelector('[role="dialog"] [data-asset-choice-list]');
-   const step = async i => assert.match(await page.$eval('[role="dialog"]',e=>e.textContent),new RegExp(`Step ${i} of 4`));
+   const step = async i => {
+    const dialog = '[role="dialog"]:has([role="status"])';
+    await page.waitForFunction((selector, index) =>
+      [...document.querySelectorAll(selector)].some(el => el.textContent.includes(`Step ${index} of 4`)), {}, dialog, i);
+    const actions = await page.$$eval(dialog + ' footer button', buttons => buttons.map(button => button.textContent.trim()));
+    assert.deepEqual(actions, ['Clear filters', ...(i > 1 ? ['Back'] : []), i === 4 ? 'Apply filters' : 'Next']);
+   };
    await step(1);
    await click('Next');await step(2);
    await page.waitForSelector('[role="dialog"] button[aria-pressed]');
@@ -99,7 +105,7 @@ async function main() {
     const input='[role="dialog"] input[inputmode="numeric"]';
     await page.waitForSelector(input);
     await page.type(input,'202');
-    assert.equal(await page.$$eval('footer button:disabled',buttons=>buttons.filter(b=>['Next','Apply filters'].includes(b.textContent)).length),2);
+    assert.equal(await page.$eval('[role="dialog"] footer button:last-child', button=>button.disabled),true);
     await page.type(input,'4');
     await click('Next');await step(4);
     await click('December');

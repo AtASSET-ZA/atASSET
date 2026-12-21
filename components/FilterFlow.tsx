@@ -46,6 +46,7 @@ export default function FilterFlow({ dimOnOpen = false, activeCount, footerStart
   const bodyRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const currentStep = Math.min(step, steps.length - 1);
+  const finalStep = currentStep === steps.length - 1;
   const question = steps[currentStep];
   const assetQuestion = isValidElement<{assetPicker?: FilterAssetPicker; disabled?: boolean; onChange: (value: string) => void}>(question) && question.props.assetPicker ? question : null;
   const assetPicker = assetQuestion && !assetQuestion.props.disabled
@@ -99,8 +100,17 @@ export default function FilterFlow({ dimOnOpen = false, activeCount, footerStart
           {footerStart}
           <button type="button" className={styles.clear} onClick={() => { onClear(); if (!grouped) onClose(); }}>Clear filters</button>
           {currentStep > 0 && <button type="button" className={styles.back} onClick={() => moveTo(currentStep - 1)}>Back</button>}
-          {currentStep < steps.length - 1 && <button type="button" className={styles.next} disabled={invalid} onClick={() => moveTo(currentStep + 1)}>Next</button>}
-          <button type="button" data-asset-choice-action={assetPicker ? "primary" : undefined} className={`${styles.apply} ${nextClassName ?? ''}`} disabled={invalid} aria-live={activeCount !== undefined ? "polite" : undefined} onClick={onApply}>{applyLabel}</button>
+          <button
+            key={finalStep ? 'apply' : 'next'}
+            type="button"
+            data-asset-choice-action={assetPicker ? 'primary' : undefined}
+            className={`${styles.primary} ${nextClassName ?? ''}`}
+            disabled={invalid}
+            aria-live={finalStep && activeCount !== undefined ? 'polite' : undefined}
+            onClick={finalStep ? onApply : () => moveTo(currentStep + 1)}
+          >
+            {finalStep ? applyLabel : 'Next'}
+          </button>
         </footer>
       </div>
     </div>

@@ -320,7 +320,7 @@ export default function Page({searchParams}:{searchParams?:{readOnly?:string}}){
        padding:[css.paddingTop,css.paddingRight,css.paddingBottom,css.paddingLeft] };
    }));
    assert.equal(controls.length, filtering ? 3 : 2);
-   if (filtering) assert.equal(controls.splice(1, 1)[0].label, 'Apply filters');
+   if (filtering) assert.equal(controls.shift().label, 'Clear filters');
    const [back,next] = controls;
    assert.match(back.label, /^(Back|Cancel)$/);
    assert.equal(next.label, 'Next');

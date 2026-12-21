@@ -13,6 +13,7 @@ function load(name, db, extra = '') {
   const require = dependency => {
     if (dependency.startsWith('node:')) return nativeRequire(dependency);
     if (dependency === './marketplace') return { calculateMarketplaceDealRating: () => ({ rating: 'fair', percentDiff: 0 }) };
+    if (dependency === './business-credits') return {saveBusinessResult: (_id, _label, write) => write(db)};
     if (dependency === './db') return { getDb: () => db };
     if (['./basic-asset-catalogue', './basic-usage-profiles', './asset-usage', './asset-display-details', './asset-field-rules', './general-asset-catalogue', './marketplace-equipment', './marketplace-listing-facts', './marketplace-title', './asset-display-title'].includes(dependency)) return load(dependency.slice(2), db);
     return new Proxy({}, { get: () => () => undefined });
@@ -68,7 +69,7 @@ async function setupDiscovery(db) {
       create table equipment_models (id int, brand_id int, model_name text, display_name text);
       create table brands (id int, name text);
       create table asset_discovery_enquiries (id uuid primary key default gen_random_uuid(), asset_register_item_id uuid, status text,
-        requester_user_id text, requester_account_type text, owner_user_id text, requester_message text, approved_at timestamp,
+        requester_user_id text, requester_account_type text, owner_user_id text, requester_message text, dealer_user_id text, dealer_message text, approved_at timestamp,
         updated_at timestamp, denied_at timestamp, request_again_at timestamp, created_at timestamp);
       create table asset_leads (asset_register_item_id uuid, owner_user_id text, partner_user_id text, included_sections_json jsonb, status text);
       create table dealer_maintenance_access (asset_register_item_id uuid, owner_user_id text, dealer_user_id text, is_active boolean);
@@ -163,11 +164,28 @@ test('business Discovery publishes only eligible assets in its own register and 
     }
     assert.equal(await discovery.findSafeAssetForEnquiry(own, 'publisher', 'dealer'), null);
     assert.equal((await details(own)).ownerContact, null);
-    const enquiry = await db.query(`insert into asset_discovery_enquiries
-      (asset_register_item_id,owner_user_id,requester_user_id,requester_account_type,status,created_at)
-      values ($1,'publisher','viewer','dealer','pending',now()) returning id`, [own]);
-    const enquiryId = enquiry.rows[0].id;
-    assert.equal((await discovery.listPendingAssetDiscoveryEnquiriesForOwner('publisher'))[0].id, enquiryId);
+    const legacy = await db.query(`insert into asset_discovery_enquiries
+      (asset_register_item_id,owner_user_id,requester_user_id,requester_account_type,status,created_at,requester_message)
+      values ($1,'publisher','viewer','dealer','pending',now(),'Private until approval') returning id`, [own]);
+    const migration = readFileSync(new URL('../database/migrations/195-discovery-message-visibility.sql', import.meta.url),'utf8');
+    await db.exec(migration);
+    await db.exec(migration);
+    const inbox = () => discovery.listPendingAssetDiscoveryEnquiriesForOwner('publisher',true);
+    const readOwner = enquiryId => discovery.getAssetDiscoveryEnquiryForUser({enquiryId,userId:'publisher',accountType:'dealer'});
+    assert.equal((await inbox())[0].requesterMessage,'');
+    assert.equal((await readOwner(legacy.rows[0].id)).requesterMessage,'');
+    await db.query('delete from asset_discovery_enquiries where id=$1',[legacy.rows[0].id]);
+    const message = 'Could I hire this for two weeks?';
+    const enquiry = await discovery.createAssetDiscoveryEnquiry({assetId:own,requesterUserId:'viewer',requesterAccountType:'dealer',message,showMessageBeforeApproval:true});
+    const enquiryId = enquiry.id;
+    assert.equal(enquiry.ownerContact,null);
+    assert.equal((await inbox())[0].id,enquiryId);
+    assert.equal((await inbox())[0].requesterMessage,message);
+    const pending = await readOwner(enquiryId);
+    assert.equal(pending.requesterMessage,message);
+    assert.equal(pending.requesterContact,null);
+    assert.equal(pending.dealerContact,null);
+    assert.equal((await details(own)).photosUnlocked,false);
     await discovery.updateAssetDiscoveryOwnerDecision({enquiryId, ownerUserId:'publisher', decision:'yes'});
     assert.equal((await details(own)).ownerContact.phone, '0123456789');
     await db.query('update asset_register_items set register_id=2 where id=$1',[own]);

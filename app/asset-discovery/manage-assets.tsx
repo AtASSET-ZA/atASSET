@@ -511,6 +511,7 @@ export default function ManageAssets() {
                     {e.requesterAccountType === "owner" ? "Owner" : "Business"}{" "}
                     · {new Date(e.createdAtIso).toLocaleDateString("en-ZA")}
                   </p>
+                  {e.requesterMessage && <p className={s.enquiryMessage}>{e.requesterMessage}</p>}
                   <footer>
                     {["Decline", "Approve"].map((action) => (
                       <button

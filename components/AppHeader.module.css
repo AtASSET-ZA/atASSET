@@ -1533,6 +1533,8 @@
   font-weight: 900;
 }
 
+.notificationDetailMessageBox p { overflow-wrap: anywhere; }
+
 .notificationDetailMessageBox p,
 .notificationDetailStatusBox p {
   margin: 0;

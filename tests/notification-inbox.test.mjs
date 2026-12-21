@@ -8,7 +8,11 @@ test('fuel schema setup shares one cold-start promise across notification loader
   const fuelLedger = await read('lib/fuel-ledger.ts');
 
   assert.match(fuelLedger, /let fuelLedgerTablesPromise: Promise<void> \| null = null/);
-  assert.match(fuelLedger, /fuelLedgerTablesPromise = ensureFuelLedgerTablesOnce\(\)\.then\(installAssetHistoryTriggers\)\.catch/);
+  assert.ok(fuelLedger.replace(/\s+/g, '').includes(
+    "fuelLedgerTablesPromise=ensureFuelLedgerTablesOnce()" +
+    ".then(()=>ensureFinancialHistory(['fuel_slips','fuel_storage_events']))" +
+    ".then(installAssetHistoryTriggers).catch("
+  ));
   assert.match(fuelLedger, /fuelLedgerTablesPromise = null/);
   assert.doesNotMatch(fuelLedger, /let fuelLedgerTablesEnsured = false/);
 });

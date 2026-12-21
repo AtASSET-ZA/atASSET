@@ -416,9 +416,6 @@ function DiscoveryEnquiryActions({ busy, onRequest }: {
   const enquireButton = useRef<HTMLButtonElement>(null);
   if (message === null) {
     return <div className={detailStyles.actions}>
-      <button type="button" className={detailStyles.secondary} disabled={busy} onClick={() => onRequest("")}>
-        {busy ? "Requesting…" : "Request access"}
-      </button>
       <button type="button" ref={enquireButton} className={detailStyles.primary} disabled={busy} onClick={() => setMessage("")}>
         Enquire
       </button>
@@ -428,12 +425,12 @@ function DiscoveryEnquiryActions({ busy, onRequest }: {
   return (
     <form className={detailStyles.enquiryForm} onSubmit={event => {
       event.preventDefault();
-      if (!busy && message.trim()) onRequest(message.trim());
+      if (!busy) onRequest(message.trim());
     }}>
-      <label htmlFor="discovery-enquiry-message">Your message</label>
-      <p id="discovery-enquiry-hint">The owner can read your message once they approve your request.</p>
+      <label htmlFor="discovery-enquiry-message">Message (optional)</label>
+      <p id="discovery-enquiry-hint">The owner can read this before approving. Leave out your contact details.</p>
       <textarea id="discovery-enquiry-message" aria-describedby="discovery-enquiry-hint"
-        autoFocus required rows={3} maxLength={600} value={message} readOnly={busy}
+        autoFocus rows={3} maxLength={600} value={message} readOnly={busy}
         onChange={event => setMessage(event.target.value)} />
       <div className={detailStyles.enquiryFooter}>
         <span>{message.length} / 600</span>
@@ -442,7 +439,7 @@ function DiscoveryEnquiryActions({ busy, onRequest }: {
             setMessage(null);
             requestAnimationFrame(() => enquireButton.current?.focus());
           }}>Cancel</button>
-          <button type="submit" className={detailStyles.primary} disabled={busy || !message.trim()}>
+          <button type="submit" className={detailStyles.primary} disabled={busy}>
             {busy ? "Sending…" : "Send enquiry"}
           </button>
         </div>
@@ -984,6 +981,7 @@ export default function AssetDiscoveryClient({
         body: JSON.stringify({
           assetId: asset.id,
           message,
+          showMessageBeforeApproval: Boolean(message),
         }),
       });
       const data = (await response.json()) as EnquiryResponse;
@@ -1012,7 +1010,7 @@ export default function AssetDiscoveryClient({
       setNotice({
         assetId: asset.id,
         tone: "success",
-        message: message ? "Enquiry sent. Awaiting owner approval." : "Access request sent. The owner will be asked if they are interested in selling.",
+        message: "Enquiry sent. Awaiting owner approval.",
       });
     } catch (submitError) {
       setNotice({
@@ -1136,7 +1134,7 @@ export default function AssetDiscoveryClient({
       <div className={detailStyles.accessCopy}>
         <h3>{badge.tone === "required" ? "Owner approval" : badge.label}</h3>
         <p>{badge.tone === "required" && privateDiscoveryAccess && !details.photosUnlocked
-          ? "Request access to view photos and contact details, or include a message with your request."
+          ? "Enquire to request access to photos and contact details. You can include a message."
           : ownerAccessDescription(asset, details.photosUnlocked)}</p>
         {details.accessSource === "dealer_share" && <p>Photos are available through your existing asset share.</p>}
       </div>

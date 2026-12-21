@@ -1863,7 +1863,7 @@ export default function AppHeader({
             {null}
             <h2 id="notification-asset-discovery-title">{detailTitle}</h2>
             <p>{isPending
-              ? `${requesterLabel === 'owner' ? 'An' : 'A'} ${requesterLabel} is looking for a machine like this. Interested in making contact?`
+              ? `${requesterLabel === 'owner' ? 'An' : 'A'} ${requesterLabel} has enquired about this asset. Approving shares photos and contact details for three months.`
               : 'Asset-specific enquiry status.'}</p>
           </div>
           <ShareModalCloseButton onClick={closeNotificationDetailModal} aria-label="Close Discovery enquiry" />
@@ -1902,7 +1902,7 @@ export default function AppHeader({
             </div>
           ) : null}
 
-          {isApproved && enquiry.requesterMessage ? (
+          {(isPending || isApproved) && enquiry.requesterMessage ? (
             <div className={styles.notificationDetailMessageBox}>
               <strong>{enquiry.requesterAccountType === 'dealer' ? 'Dealer or Supplier' : enquiry.requesterAccountType === 'licensing' ? 'Licence renewal expert' : 'Owner'} message</strong>
               <p>{enquiry.requesterMessage}</p>

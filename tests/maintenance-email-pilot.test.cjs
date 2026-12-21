@@ -10,7 +10,7 @@ async function setup(){
  const prefs=load('lib/maintenance-email-preferences.ts',{'node:crypto':require('node:crypto'),'./db':{getDb:()=>db},'./email':{getSiteOrigin:()=> 'https://example.test'}});
  const access=load('lib/maintenance-email-access.ts',{'./db':{getDb:()=>db},'./account-profile':{getAccountProfile:async u=>({accountType:u.id==='owner'?'owner':'dealer',accountStatus:'active'})},'./business-accounts':{canBusinessRead:async()=>true},'./dealer-maintenance-tracker':{ensureDealerMaintenanceTrackerTables:async()=>{}}});
  const sent=[];let available=true,fail=false,checks=0,removeAt=Infinity;
- const api=load('lib/maintenance-email-delivery.ts',{'./db':{getDb:()=>db},'./email':{getSiteOrigin:()=> 'https://example.test',sendAim4priceEmail:async m=>{if(fail)throw Error('Provider failed');sent.push(m);}},'./email-brand':load('lib/email-brand.ts'),'./asset-maintenance':{ensureAssetMaintenanceTables:async()=>{},listAssetMaintenanceRecords:async()=>[record],getAssetMaintenanceRecordById:async()=>record},'./asset-register-db':{getAssetRegisterItemById:async()=>({title:'QA tractor',serialNumber:'VIN'})},'./asset-issue-notes':{listIssueNotesForAssets:async()=>[problem]},'./maintenance-asset-lifecycle':{maintenanceAssetAvailable:async()=>available&&++checks<removeAt},'./maintenance-email-preferences':prefs,'./maintenance-email-access':access,'./maintenance-reminders':{ensureMaintenanceReminders:async()=>{},maintenanceDueLabel:()=>"Due at 1500 hours",maintenanceReminderEmail:(r,s,n,url,p)=>({subject:r.title,text:JSON.stringify(p),html:'<p>'+r.title+'</p>'}),maintenanceSource:async()=>null,reminderStage:r=>r.status==='upcoming'&&['due_soon','due','overdue'].includes(r.computedStatus)?'eligible':null,reminderHref:r=>'/maintenance-reminder/'+r,MAINTENANCE_TEST_EMAIL:'kallageldenhuys@gmail.com'}});
+ const api=load('lib/maintenance-email-delivery.ts',{'node:crypto':require('node:crypto'),'./maintenance-mail-card':load('lib/maintenance-mail-card.ts',{'./maintenance-units':load('lib/maintenance-units.ts')}),'./db':{getDb:()=>db},'./email':{getSiteOrigin:()=> 'https://example.test',sendAim4priceEmail:async m=>{if(fail)throw Error('Provider failed');sent.push(m);}},'./email-brand':load('lib/email-brand.ts'),'./asset-maintenance':{ensureAssetMaintenanceTables:async()=>{},listAssetMaintenanceRecords:async()=>[record],getAssetMaintenanceRecordById:async()=>record},'./asset-register-db':{getAssetRegisterItemById:async()=>({title:'QA tractor',serialNumber:'VIN'})},'./asset-issue-notes':{listIssueNotesForAssets:async()=>[problem]},'./maintenance-asset-lifecycle':{maintenanceAssetAvailable:async()=>available&&++checks<removeAt},'./maintenance-email-preferences':prefs,'./maintenance-email-access':access,'./maintenance-reminders':{ensureMaintenanceReminders:async()=>{},maintenanceDueLabel:()=>"Due at 1500 hours",maintenanceReminderEmail:(r,s,n,url,p)=>({subject:r.title,text:JSON.stringify(p),html:'<p>'+r.title+'</p>'}),maintenanceSource:async()=>null,reminderStage:r=>r.status==='upcoming'&&['due_soon','due','overdue'].includes(r.computedStatus)?'eligible':null,reminderHref:r=>'/maintenance-reminder/'+r,MAINTENANCE_TEST_EMAIL:'kallageldenhuys@gmail.com'}});
  Object.assign(process.env,{MAINTENANCE_REMINDER_TEST_MODE:'true',MAINTENANCE_REMINDER_TEST_SINCE:'2026-01-01',RESEND_API_KEY:'test',MAINTENANCE_REMINDER_OWNER_IDS:''});delete process.env.MAINTENANCE_REMINDER_ENABLED;delete process.env.MAINTENANCE_REMINDER_ROLLOUT_SINCE;
  await api.ensureAssetEmailDelivery();await prefs.ensureMaintenanceEmailPreferences();
  await pg.query("INSERT INTO maintenance_schedule_routes VALUES($1,'owner',$2,$3)",[id,asset,{manager:'team',email:'owner'}]);
@@ -25,13 +25,13 @@ test('backlog, completed and removed suppressed; jumping beyond threshold still 
 test('invalid pilot cutoff or missing broad rollout cutoff fails closed',()=>scenario(async x=>{process.env.MAINTENANCE_REMINDER_TEST_SINCE='invalid';process.env.MAINTENANCE_REMINDER_ENABLED='true';assert.equal((await x.api.sendAssetEmailBatch()).disabled,true);process.env.MAINTENANCE_REMINDER_TEST_MODE='false';assert.equal((await x.api.sendAssetEmailBatch()).disabled,true);}));
 test('legacy pilot deliveries prevent resends; next recurrence can send',()=>scenario(async x=>{await x.pg.query('INSERT INTO maintenance_reminder_deliveries VALUES($1,$2,now(),1)',[id,'owner']);assert.equal((await x.api.sendAssetEmailBatch()).sent,0);x.record.id='10000000-0000-4000-8000-000000000002';await x.pg.query('UPDATE maintenance_schedule_routes SET record_id=$1',[x.record.id]);assert.equal((await x.api.sendAssetEmailBatch()).sent,1);}));
 test('recipient/category opt-outs independent; all and account scopes take priority',()=>scenario(async x=>{const token=async(...args)=>(await x.prefs.maintenancePreferenceLink(...args)).split('/').at(-1);const mt=await token('owner',asset),pt=await token('owner',asset,'problems'),all=await token('owner',asset,'all');await x.prefs.setMaintenanceEmailPreference(mt,false);assert.equal(await x.prefs.maintenanceEmailsAllowed('owner',asset,'problems'),true);assert.equal(await x.prefs.maintenanceEmailsAllowed('dealer',asset),true);await x.prefs.setMaintenanceEmailPreference(all,false);await x.prefs.setMaintenanceEmailPreference(pt,true);assert.equal(await x.prefs.maintenanceEmailsAllowed('owner',asset,'problems'),false);await x.prefs.setMaintenanceEmailPreference(all,true);assert.equal(await x.prefs.maintenanceEmailsAllowed('owner',asset,'problems'),true);assert.equal(await x.prefs.maintenanceEmailsAllowed('owner',asset),false);assert.equal(await token('owner',asset),mt);await x.prefs.setMaintenanceEmailPreference(await token('owner','','problems'),false);assert.equal(await x.prefs.maintenanceEmailsAllowed('owner','another','problems'),false);}));
-test('provider retry retains payload/key and cooldown across edits',()=>scenario(async x=>{x.fail(true);assert.equal((await x.api.sendAssetEmailBatch()).failed,1);assert.equal((await x.api.sendAssetEmailBatch()).failed,0);x.record.title='Edited';await x.pg.exec("UPDATE asset_email_deliveries SET attempted_at=now()-interval '16 minutes'");x.fail(false);assert.equal((await x.api.sendAssetEmailBatch()).sent,1);assert.equal(x.sent[0].subject,'Service');assert.equal(x.sent[0].idempotencyKey,`asset:reminder:${id}:soon:owner`);}));
+test('provider retry retains payload/key and cooldown across edits',()=>scenario(async x=>{x.fail(true);assert.equal((await x.api.sendAssetEmailBatch()).failed,1);assert.equal((await x.api.sendAssetEmailBatch()).failed,0);x.record.title='Edited';await x.pg.exec("UPDATE asset_email_deliveries SET attempted_at=now()-interval '16 minutes'");x.fail(false);assert.equal((await x.api.sendAssetEmailBatch()).sent,1);assert.equal(x.sent[0].subject,'Service due soon – QA tractor');assert.equal(x.sent[0].idempotencyKey,`asset:reminder:${id}:soon:owner`);}));
 test('removal immediately before provider call suppresses send',()=>scenario(async x=>{x.removeAt(2);assert.equal((await x.api.sendAssetEmailBatch()).sent,0);}));
 test('problem report/resolution always include owner; dealer actors are excluded, once',()=>scenario(async x=>{x.wide();x.record.status='cancelled';await x.event('problem_logged','dealer');assert.equal((await x.api.sendAssetEmailBatch()).sent,1);assert.equal(x.sent[0].to,'kallageldenhuys@gmail.com');assert.match(x.sent[0].html,/Oil leak &lt;test&gt;/);assert.equal((await x.api.sendAssetEmailBatch()).sent,0);x.problem.notedAtIso=new Date().toISOString();await x.event('problem_resolved','owner');assert.equal((await x.api.sendAssetEmailBatch()).sent,2);assert.deepEqual(x.sent.slice(1).map(m=>m.to).sort(),['dealer@example.test','kallageldenhuys@gmail.com']);assert.equal((await x.api.sendAssetEmailBatch()).sent,0);}));
 test('owner completion goes only to the assigned dealer, even with another report viewer',()=>scenario(async x=>{
  await x.pg.exec("INSERT INTO dealer_maintenance_access SELECT id,owner_user_id,asset_register_item_id,'stranger',true,true,true,true,false FROM dealer_maintenance_access");
  await x.pg.query('UPDATE maintenance_schedule_routes SET routing=$1',[{manager:'dealer',dealerId:'dealer',email:'dealer'}]);
- x.wide();x.record.status='done';await x.event('maintenance_completed','owner');assert.equal((await x.api.sendAssetEmailBatch()).sent,1);assert.equal(x.sent[0].to,'dealer@example.test');assert.match(x.sent[0].subject,/Maintenance completed/);assert.equal((await x.api.sendAssetEmailBatch()).sent,0);}));
+ x.wide();x.record.status='done';await x.event('maintenance_completed','owner');assert.equal((await x.api.sendAssetEmailBatch()).sent,1);assert.equal(x.sent[0].to,'dealer@example.test');assert.match(x.sent[0].subject,/Service completed/);assert.equal((await x.api.sendAssetEmailBatch()).sent,0);}));
 test('old history excluded; problem access permission required',()=>scenario(async x=>{x.wide();x.record.status='cancelled';const token=(await x.prefs.maintenancePreferenceLink('owner',asset,'problems')).split('/').at(-1);await x.prefs.setMaintenanceEmailPreference(token,false);await x.event('problem_logged','owner');await x.pg.exec("UPDATE asset_history_events SET created_at='2025-01-01'");assert.equal((await x.api.sendAssetEmailBatch()).sent,0);await x.pg.exec("UPDATE asset_history_events SET created_at=now();UPDATE dealer_maintenance_access SET can_view_logged_problems=false");assert.equal((await x.api.sendAssetEmailBatch()).sent,0);}));
 test('GET never opts out; POST requires same-origin confirmation',async()=>{let writes=0;const api=load('app/maintenance-email-preferences/[token]/route.ts',{'next/server':{NextResponse:Response},'../../../lib/maintenance-email-preferences':{getMaintenanceEmailPreference:async()=>({asset_scope:asset,enabled:true,category:'problems'}),setMaintenanceEmailPreference:async()=>{writes++;return true;}},'../../../lib/email-brand':load('lib/email-brand.ts'),'../../../lib/email':{getSiteOrigin:()=> 'https://example.test'}});const context={params:{token:'a'.repeat(64)}};assert.equal((await api.GET({},context)).status,200);assert.equal(writes,0);const req=(origin,value)=>new Request('https://example.test/preferences',{method:'POST',headers:{Origin:origin},body:new URLSearchParams({enabled:value})});assert.equal((await api.POST(req('https://evil.test','false'),context)).status,403);assert.equal((await api.POST(req('https://example.test','invalid'),context)).status,400);assert.equal(writes,0);assert.equal((await api.POST(req('https://example.test','false'),context)).status,200);assert.equal(writes,1);});
 test('expired ambiguous provider attempts are not resent after idempotency window',()=>scenario(async x=>{x.fail(true);assert.equal((await x.api.sendAssetEmailBatch()).failed,1);await x.pg.exec("UPDATE asset_email_deliveries SET first_attempt_at=now()-interval '25 hours',attempted_at=now()-interval '16 minutes'");x.fail(false);assert.equal((await x.api.sendAssetEmailBatch()).sent,0);}));
@@ -227,4 +227,46 @@ test('pilot retry reuses the exact key and expires after 23 hours',()=>scenario(
   await api.verifyMaintenanceDelivery(run);
   assert.equal(keys.length,2);
  }finally{delete process.env.MAINTENANCE_DELIVERY_RETRY;}
+}));
+
+test('task links limit PIN access to one live assignment and isolate sample clicks',()=>scenario(async x=>{
+ x.record.maintenanceType='checkup';
+ x.record.assetMeta='Year: 2022 • Usage: 1 450 hours • Condition: Good';
+ await x.api.sendAssetEmailBatch();
+ assert.match(x.sent[0].html,/Do checkup/);
+ assert.match(x.sent[0].html,/asset-cube.png/);
+ assert.ok(x.sent[0].html.includes(x.record.assetMeta));
+ const key=x.sent[0].html.match(/maintenance-reminder\/(task-[0-9a-f-]+)/)[1];
+ await x.pg.exec("CREATE TABLE account_profiles(user_id text,scan_pin_updated_at timestamptz); INSERT INTO account_profiles VALUES('owner',now())");
+ let writes=0,cookie='',login=null;
+ process.env.SCAN_COOKIE_SECRET='unit-test-only';
+ const mocks={
+  'auth-session':{getServerSession:async()=>login},
+  'business-network-api':{requireBusinessOrigin(){},businessBody:async r=>r.body,businessJson:(body,status=200)=>({body,status,cookies:{set:(name,value)=>{cookie=value;}}})},
+  'db':{getDb:()=>x.pg},'maintenance-email-access':x.access,'maintenance-asset-lifecycle':{maintenanceAssetAvailable:async()=>true},
+  'maintenance-reminders':{reminderRecord:async rid=>rid===id?x.record:null},
+  'scan-assets':{getScanAssetAccessContextByAssetId:async()=>({scanPinEnabled:true,scanPinHash:'hash'})},
+  'scan-pin':{verifyScanPin:async p=>p==='1256'},
+  'asset-maintenance':{completeAssetMaintenanceRecord:async(o,r,b,g)=>{await g.before(x.pg);writes++;}},
+  'asset-history-schema':{setAssetHistoryActor:async()=>{}}
+ };
+ const api=load('app/api/maintenance-task/[id]/route.ts',{'node:crypto':require('node:crypto'),'../../maintenance-reminders/[id]/route':{},...Object.fromEntries(Object.entries(mocks).map(([n,m])=>['../../../../lib/'+n,m]))});
+ const call=(id,pin,method=pin?'POST':'GET')=>api[method]({method,body:{pin},nextUrl:new URL('https://example.test/'+(pin?'?pin=1':'')),cookies:{get:()=>({value:cookie})}},{params:{id}});
+ assert.equal((await call(key)).status,401);
+ assert.equal((await call(key,'6135')).status,401);
+ assert.equal((await call('preview-due','6135')).status,200);
+ assert.equal((await call('preview-due',null,'POST')).status,200);
+ assert.equal((await call('preview-completed','6135')).status,401);
+ assert.equal((await call(key)).status,401);
+ assert.equal(writes,0);
+ assert.equal((await call(key,'1256')).status,200);
+ assert.equal((await call(key)).body.record.assetTitle,'QA tractor');
+ assert.equal((await call(key,null,'POST')).status,200);
+ assert.equal(writes,1);
+ x.record.status='done';
+ assert.equal((await call(key)).status,410);
+ x.record.status='upcoming';
+ await x.pg.exec("UPDATE maintenance_schedule_routes SET routing='{}'");
+ assert.equal((await call(key,null,'POST')).status,410);
+ assert.equal(writes,1);
 }));

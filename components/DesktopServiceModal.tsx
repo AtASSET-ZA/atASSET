@@ -424,7 +424,7 @@ export default function DesktopServiceModal({
               </div>
               {savedChecklist.loading ? <p ref={backgroundRef} role="status">Loading your saved checklist items…</p> : null}
               {savedChecklist.error ? <p ref={backgroundRef} role="alert">Your saved checklist items could not be loaded. <button type="button" onClick={savedChecklist.reload}>Try again</button></p> : null}
-              <div className={styles.checklist}>
+              <div className={styles.checklist} data-modal-rows="work">
                 {workOptions.map(option => {
                   const custom = customItems.includes(option.label);
                   return <ServiceWorkItem key={option.id} itemKey={option.id}

@@ -63,3 +63,54 @@
   background: #fff1ef;
   border-color: #dd9797;
 }
+
+.panel .footer {
+  justify-content: flex-end;
+}
+
+.digits {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: min(1.5vw, .65rem);
+  width: min(100%, 32rem);
+  justify-self: center;
+  container-type: inline-size;
+}
+.digits span {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  border: 1px solid #79b79f;
+  background: #20a57116;
+  border-radius: 20%;
+  font-size: 9cqi;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .75rem;
+  justify-content: center;
+}
+.actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .6rem;
+  font: inherit;
+  font-weight: 750;
+  color: inherit;
+  border: 1px solid var(--choice-line);
+  border-radius: .9rem;
+  min-width: 10rem;
+  padding: .8rem 1.2rem;
+}
+.actions svg {
+  width: 1.35rem;
+  height: 1.35rem;
+  color: var(--choice-ink);
+}
+.share {
+  text-align: center;
+}

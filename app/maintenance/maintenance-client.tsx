@@ -34,7 +34,7 @@ import type { MaintenanceIdentity } from '../../lib/maintenance-catalogue';
 import DesktopServiceModal, { type DesktopServiceCompletion } from '../../components/DesktopServiceModal';
 import styles from './page.module.css';
 
-import {PinSettings,PinIcon,TemporaryPinStep} from '../../components/ScopedPin';
+import {PinSettings,PinIcon,TemporaryPinChoice,TemporaryPinStep} from '../../components/ScopedPin';
 import ScheduleManager, { ScheduleChoiceIcon, scheduleSlides } from './ScheduleManager';
 import { parseScheduleRouting, type ScheduleRouting } from '../../lib/schedule-routing';
 
@@ -580,7 +580,7 @@ export default function MaintenanceClient({
   const [entryTiming, setEntryTiming] = useState<'done' | 'upcoming'>('upcoming');
   const [editingRecordId, setEditingRecordId] = useState<string | null>(null);
   const [draft, setDraft] = useState<MaintenanceDraft | null>(null);
-  const slides = scheduleSlides(Boolean(desktop.workspace),draft?.routing,!editingRecordId);
+  const slides = scheduleSlides(Boolean(desktop.workspace),draft?.routing,!editingRecordId,Boolean(draft?.temporaryPin));
   const slide = slides[scheduleStep];
   const lastStep = slides.length - 1;
   const [initialLaunchHandled, setInitialLaunchHandled] = useState(!initialOpenAdd && !initialOpenChecklists);
@@ -1457,7 +1457,12 @@ export default function MaintenanceClient({
             <span className={styles.scheduleHiddenLabel} role="status">Step {scheduleStep + 1} of {slides.length} · {slide}</span>
             <div key={scheduleStep} className={`${styles.formModalScrollBody} ${dialogStyles.body}`}>
               <div className={styles.scheduleQuestion}>
-                {slide==='Temporary PIN' ? <TemporaryPinStep pin={draft.temporaryPin} change={temporaryPin=>updateDraft({temporaryPin})}/> : slide==='Manager' || slide==='Assign to' || slide==='Contact method' || slide==='Dealer' || slide==='Email reminder' ? (
+                {slide==='Temporary PIN' ? (
+                  <TemporaryPinChoice maintenanceType={draft.maintenanceType} pin={draft.temporaryPin} choose={temporaryPin=>{
+                    updateDraft({temporaryPin});
+                    setScheduleStep(scheduleStep + 1);
+                  }}/>
+                ) : slide==='Your temporary PIN' ? <TemporaryPinStep key={draft.temporaryPin} maintenanceType={draft.maintenanceType} pin={draft.temporaryPin!} change={temporaryPin=>updateDraft({temporaryPin})}/> : slide==='Manager' || slide==='Assign to' || slide==='Contact method' || slide==='Dealer' || slide==='Email reminder' ? (
                   <ScheduleManager maintenanceType={draft.maintenanceType} slide={slide} onBack={()=>setScheduleStep(scheduleStep-1)} onAdvance={()=>{setNotice(null);setScheduleStep(scheduleStep+1);}}
                     onPending={setChoosingManager} assetId={draft.assetId} title={selectedDraftAsset?.title || selectedDraftRecord?.assetTitle || 'Selected asset'}
                     assignedToMember={draft.assignedFieldManagerId!=='unassigned'} routing={draft.routing} assignedName={draft.assignedName} update={updateDraft}>
@@ -1477,7 +1482,7 @@ export default function MaintenanceClient({
             <footer className={styles.modalFooter}>
               {scheduleStep > 0 || !editingRecordId ? <button className={styles.secondaryButton} type="button" disabled={isSaving} onClick={() => { setNotice(null); if (scheduleStep > 0) setScheduleStep((step) => step - 1); else setModalMode('trigger-type'); }}>Back</button> : null}
               <button className={dialogStyles.cancelAction} type="button" onClick={closeModal} disabled={isSaving}>Cancel</button>
-              {slide !== 'Manager' && slide !== 'Contact method' && <button className={dialogStyles.primaryAction} data-primary-action type="button" disabled={isSaving || (slide === 'Dealer' && (choosingManager || !draft.routing?.dealerId))} onClick={(event) => {
+              {slide !== 'Manager' && slide !== 'Contact method' && slide !== 'Temporary PIN' && <button className={dialogStyles.primaryAction} data-primary-action type="button" disabled={isSaving || (slide === 'Dealer' && (choosingManager || !draft.routing?.dealerId))} onClick={(event) => {
                 if (scheduleStep === 0 && draft.triggerType === 'date' && !draft.dueDate) { setNotice({ type: 'error', text: 'Choose a due date.' }); return; }
                 if (slide === 'Email reminder' && draft.routing) {
                   try { parseScheduleRouting(draft.routing); }
@@ -1489,7 +1494,7 @@ export default function MaintenanceClient({
                 if (scheduleStep < lastStep) setScheduleStep((step) => step + 1);
                 else void submitDraft();
               }}>
-                {isSaving ? 'Saving...' : slide === 'Temporary PIN' && !draft.temporaryPin ? 'Skip' : scheduleStep < lastStep ? 'Next' : editingRecordId ? 'Save changes' : `Schedule ${draft.maintenanceType}`}
+                {isSaving ? 'Saving...' : scheduleStep < lastStep ? 'Next' : editingRecordId ? 'Save changes' : `Schedule ${draft.maintenanceType}`}
               </button>}
             </footer>
           </section>

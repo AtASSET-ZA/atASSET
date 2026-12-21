@@ -2412,7 +2412,7 @@ export default function AccountClient({
             <AccountModalScroller>
               <div className={styles.modalHeader}>
                 <h2 id="scan-pin-modal-title">Manage general PIN</h2>
-                <p>This 4–8 digit PIN works on all your assets, including those with their own PIN.</p>
+                <p style={{ textWrap: "balance" }}>This 4–8 digit PIN works on all your assets, including those with their own PIN.</p>
                 <button type="button" className={styles.modalCloseButton} onClick={closeActionModal} aria-label="Close general PIN editor" data-modal-close="true" disabled={scanPinBusy}>×</button>
               </div>
 

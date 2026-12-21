@@ -1,0 +1,12 @@
+.impact { min-width: 0; overflow-x: auto; }
+.impact table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.impact :is(th, td) {
+  padding: 8px 10px;
+  text-align: right;
+  border-bottom: 1px solid var(--app-border,#cfddd7);
+  white-space: nowrap;
+}
+.impact th:first-child { text-align: left; }
+.impact thead { background: var(--app-surface-soft,#edf5f1); }
+.impact strong { display: block; margin-top: 10px; }
+.warning { color: var(--app-warning-text,#965114); font-weight: 650; }

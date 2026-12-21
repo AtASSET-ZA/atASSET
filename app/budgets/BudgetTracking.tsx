@@ -129,8 +129,9 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
 
   const [downloadChoice, setDownloadChoice] = useState<{scope: string; included: boolean} | null>(null);
   const reportScope = (selection: ReportSelection) => [selection.assetId, selection.year, selection.month, selection.fields.period, selection.fields.status].join('/');
+  const [showPreview, setShowPreview] = useState(false);
   const [preview, setPreview] = useState<ReportSelection>();
-  const previewPeriods = useBudgetPeriods(download && !download.budget ? preview?.year : undefined, preview?.month);
+  const previewPeriods = useBudgetPeriods(showPreview && download && !download.budget ? preview?.year : undefined, preview?.month);
   const previewFilters = preview && {asset:preview.assetId, period:preview.fields.period, status:preview.fields.status};
   const previewMatching = previewFilters ? filterTrackedBudgets(previewPeriods.rows, '', previewFilters) : [];
   const overrideForPreview = preview && downloadChoice?.scope === reportScope(preview) ? downloadChoice.included : undefined;
@@ -181,7 +182,7 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
     <section className={ledger.costActionGrid} aria-label="Budget actions">
       <button className={`${ledger.secondaryButton} ${ledger.costActionButton} ${ledger.costActionAdd}`} data-budget-trigger="add" onClick={onAdd} disabled={!ready}><Icon kind="add" />Add Budget</button>
       <button className={`${ledger.secondaryButton} ${ledger.costActionButton} ${ledger.toolbarFilterButton} ${styles.alertButton}`} onClick={() => setFilters({ asset: filters.asset, period: filters.period, status: filters.status === 'attention' && !filters.year ? 'all' : 'attention' })} aria-pressed={!filters.year && filters.status === 'attention'} disabled={!ready} data-tooltip={!filters.year && filters.status === 'attention' ? 'Show all budgets again.' : 'Show current budgets that need attention.'} data-tooltip-style="description"><Icon kind="alerts" />Alerts {attention ? `(${attention})` : ''}</button>
-      <button className={`${ledger.primaryButton} ${ledger.costActionButton} ${ledger.costActionDownload}`} onClick={() => {if(desktop.allow('exportCosts')) { setDownloadChoice(null); setPreview(undefined); setDownload({}); }}} disabled={!ready} data-tooltip="Download your budget reports." data-tooltip-style="description"><Icon kind="download" />Download</button>
+      <button className={`${ledger.primaryButton} ${ledger.costActionButton} ${ledger.costActionDownload}`} onClick={() => {if(desktop.allow('exportCosts')) { setDownloadChoice(null); setPreview(undefined); setShowPreview(false); setDownload({}); }}} disabled={!ready} data-tooltip="Download your budget reports." data-tooltip-style="description"><Icon kind="download" />Download</button>
     </section>
     <div className={`${ledger.invoiceToolbar} ${ledger.ownerInvoiceToolbar} ${styles.searchToolbar}`}>
       <label className={ledger.searchWrap}><Icon kind="search" /><input className={ledger.searchInput} type="search" placeholder="Search budgets by asset or period..." aria-label="Search budgets" value={query} onChange={e => setQuery(e.target.value)} /></label>
@@ -281,9 +282,14 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
       downloadDisabled={!canDownload} initialYear={filters.year} initialMonth={filters.month}
       renderTimeline={(selection, change, back, next, returning) => <BudgetFilterSteps
         value={{asset:selection.assetId, period:selection.fields.period, status:selection.fields.status, year:selection.year, month:selection.month}}
-        change={value => change({...selection, fields:{period:value.period,status:value.status},year:value.year ?? 'all',month:value.month ?? 'all'})}
+        change={value => {
+          const updated = {...selection, fields:{period:value.period,status:value.status},year:value.year ?? 'all',month:value.month ?? 'all'};
+          setShowPreview(false);
+          change(updated);
+          setPreview(updated);
+        }}
         close={() => setDownload(null)} clear={() => {}} back={back} returning={returning}
-        apply={() => { setPreview(selection); next(); }} />}
+        apply={() => { setShowPreview(true); next(); }} />}
       onClose={()=>setDownload(null)} onDownload={async selection=>{
         const params=new URLSearchParams({format:selection.format === 'pdf' ? 'html' : 'xlsx',asset:selection.assetId,period:selection.fields.period,status:selection.fields.status});
         if (download.budget) {

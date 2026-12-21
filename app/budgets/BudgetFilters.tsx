@@ -18,7 +18,7 @@ export default function BudgetFilterSteps({ value, change, assets, close, clear,
   const annual = value.period === 'annual';
   return <FilterFlow title={back ? 'Budget report options' : 'Filter budgets'}
     onClose={close} onBack={back} onClear={clear} onApply={apply}
-    applyLabel={back ? 'Next' : 'Apply filters'} initialStep={returning ? (annual ? 2 : 3) : 0}>
+    advanceOnLastChoice={Boolean(back)} applyLabel={back ? 'Next' : 'Apply filters'} initialStep={returning ? (annual ? 2 : 3) : 0}>
     {assets && <FilterQuestion label="Which asset?" value={value.asset}
       assetPicker={{title: 'Choose asset for budget filters', assets}}
       options={[{value:'all', label:'All assets'}, ...assets.map(asset => ({value:asset.id, label:asset.title}))]}
@@ -30,7 +30,7 @@ export default function BudgetFilterSteps({ value, change, assets, close, clear,
       options={[{value:'all',label:'All'}, {value:'on_track',label:'Within budget'}, {value:'attention',label:'Attention'}, {value:'warning',label:'Warnings'}, {value:'over_budget',label:'Shortfall'}]}
       onChange={status => change({...value, status})} />
     <FilterQuestion label="Which year?" presentation="year" value={value.year ?? 'all'}
-      options={[{value:'all',label:'All years'}]} onChange={year => change({...value, year, month:'all'})} />
+      options={[{value:'all',label:'All years'}]} onChange={year => change({...value, year, month:year === value.year ? value.month : 'all'})} />
     {!annual && <FilterQuestion label="Which month?" presentation="month" year={value.year} value={value.month ?? 'all'}
       options={months} onChange={month => change({...value, month})} />}
   </FilterFlow>;

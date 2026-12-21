@@ -93,13 +93,14 @@ async function main() {
     await page.waitForFunction((selector, index) =>
       [...document.querySelectorAll(selector)].some(el => el.textContent.includes(`Step ${index} of 4`)), {}, dialog, i);
     const actions = await page.$$eval(dialog + ' footer button', buttons => buttons.map(button => button.textContent.trim()));
-    assert.deepEqual(actions, ['Clear filters', ...(i > 1 ? ['Back'] : []), i === 4 ? 'Apply filters' : 'Next']);
+    assert.deepEqual(actions, ['Clear filters', ...(i > 1 ? ['Back'] : []), ...(i === 4 ? ['Apply filters'] : [])]);
    };
    await step(1);
-   await click('Next');await step(2);
+   await page.click('[role=dialog] [data-asset-choice-row]');await step(2);
    await page.waitForSelector('[role="dialog"] button[aria-pressed]');
    if(kind==='fuel') await click('Uploaded');
-   await click('Next');await step(3);
+   else await page.click('[role=dialog] [data-choice]');
+   await step(3);
    if(kind!=='maintenance') {
     await click('Custom year');
     const input='[role="dialog"] input[inputmode="numeric"]';
@@ -109,11 +110,11 @@ async function main() {
     await page.type(input,'4');
     await click('Next');await step(4);
     await click('December');
-    await click('Back');await step(3);
+    await click('Back');await page.waitForSelector(input);
     assert.equal(await page.$eval(input,e=>e.value),'2024');
     await click('Next');
     assert.match(await page.$eval('[role="dialog"] button[aria-pressed="true"]',b=>b.textContent),/December/);
-   } else { await click('Next');await step(4); }
+   } else { await page.click('[role=dialog] [data-choice]');await step(4); }
    await click('Apply filters');assert.equal(await page.$('[role="dialog"]'),null);
    console.log(`PASS ${kind}: real client launches shared four-question flow${kind==='fuel'?' and exclusions':''}`);
   }

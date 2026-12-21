@@ -1362,7 +1362,15 @@ function PaperworkEditor(props: EditorProps) {
               onClick={()=>useReason && void saveFinanceChoice('not_applicable',useReason)}>Save status</button>}/>
         : <AssetChoiceDialog key="finance-status" groupLabel="Finance status" title="How was this asset financed?"
             singleLine wrapDescriptions options={[...currentFinanceOptions]} value={statusSelection}
-            busy={sectionBlocked} error={record.error || form?.assetStatusError} onSelect={setStatusSelection}
+            busy={sectionBlocked} error={record.error || form?.assetStatusError} onSelect={value => {
+              setStatusSelection(value);
+              if (value === 'not_applicable') setChoosingReason(true);
+              if (!partner && statusChoice==='yes' && value==='paid') {
+                setStatusSelection(undefined);
+                setSettlementDate('');
+                setSettlementOpen(true);
+              }
+            }}
             pulseOnOpen={shortcutField==='financeStatus' || (!!entryField && entryField!=='financeUseReason')}
             onBack={sharedStatus ? finish : ()=>setStatusSelection(undefined)} onClose={closeChoice ?? (sharedStatus ? finish : ()=>setStatusSelection(undefined))}
             beforeBackAction={<button type="button" className={ui.textAction} disabled={sectionBlocked} onClick={()=>{
@@ -1372,12 +1380,11 @@ function PaperworkEditor(props: EditorProps) {
                 } else if (statusChoice==='unknown') void saveFinanceChoice('unknown');
                 else returnToOverview();
               }}>Confirm later</button>}
-            confirmAction={<button type="button" className={styles.primaryButton} disabled={sectionBlocked || !statusSelection} onClick={()=>{
-                if (statusSelection==='not_applicable') setChoosingReason(true);
-                else if (!partner && statusChoice==='yes' && statusSelection==='paid') {
+            confirmAction={statusSelection === 'not_applicable' ? undefined : <button type="button" className={styles.primaryButton} disabled={sectionBlocked || !statusSelection} onClick={()=>{
+                if (!partner && statusChoice==='yes' && statusSelection==='paid') {
                   setStatusSelection(undefined); setSettlementDate(''); setSettlementOpen(true);
                 } else if (statusSelection) void saveFinanceChoice(statusSelection);
-              }}>{statusSelection==='not_applicable' ? 'Continue' : 'Save status'}</button>}/> )}
+              }}>Save status</button>}/> )}
       {confirmEvent && <SettlementConfirmation busy={busy} error={record.error}
         onClose={()=>setConfirmEvent(undefined)} onConfirm={()=>void confirmEvent.proceed()}/>}
       {settlementOpen && <SettlementConfirmation

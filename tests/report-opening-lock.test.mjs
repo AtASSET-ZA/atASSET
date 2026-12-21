@@ -131,7 +131,7 @@ test('normal PDF actions use canonical browser HTML instead of the server Chromi
   assert.doesNotMatch(assetRegister, /openPreparedExternalReport/);
 
   assert.doesNotMatch(assetRegisters, /handleSummaryPdfExport|buildScopedSummaryUrl|isSummaryFlow|>Summary<|summarise|reportKind: "summary"/i);
-  assert.match(assetRegisters, /<ExportFormatCards selected=\{exportFormat\}/);
+  assert.match(assetRegisters, /<ExportFormatCards disabled=\{isExporting\} onChoose=\{format => void handleExportDownload\(format\)\}/);
   assert.match(assetRegisters, /openAssetRegisterSummaryPrint\(\{/);
   assert.match(assetRegisters, /fetch\(buildExportUrl\(exportFormat, exportScope, selectedIds, entityName\)/);
 

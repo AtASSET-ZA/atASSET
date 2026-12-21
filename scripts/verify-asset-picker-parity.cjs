@@ -20,7 +20,7 @@ const scenarios = [
   ['exclusions', 'fuel', ['Excluded Assets']],
   ['fuel-manual', 'fuel', ['Switch to Fuel Slips', 'Add fuel slip', 'Enter slip manually']],
   ['fuel-capture', 'fuel', ['Switch to Fuel Slips', 'Add fuel slip', 'Automatic upload']],
-  ['export', 'register', ['Download', 'PDF report', 'Next', 'Choose Specific Assets']],
+  ['export', 'register', ['Download', 'PDF report', 'Choose Specific Assets']],
 ];
 const assets = Array.from({ length: 12 }, (_, i) => ({
   id: String(i + 1), userId: 'test', registerId: null, title: '2023 Toyota Hilux',

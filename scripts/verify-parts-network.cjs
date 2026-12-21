@@ -462,7 +462,7 @@ const appCode =
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth + 2));
     await page.screenshot({path:path.join(output,'download-parts-phone.png')});
     await page.setViewport({width:1440,height:1000});
-    await page.click('[data-export-formats] [aria-label="Excel workbook"]');await click('Download Excel');
+    await page.click('[data-export-formats] [aria-label="Excel workbook"]');
     await page.waitForFunction(()=>document.body.innerText.includes('Parts download ready.'));
     const bytes=await page.evaluate(async()=>Array.from(new Uint8Array(await window.exportBlob.arrayBuffer())));
     const exported=new (require('exceljs').Workbook)();await exported.xlsx.load(Buffer.from(bytes));
@@ -472,7 +472,7 @@ const appCode =
     assert.equal(exported.worksheets[0].getCell('E2').value,850);
     assert.equal(exported.worksheets[0].getCell('A2').numFmt,'@');
     await page.click('[aria-label="Display prices with or without VAT"][role=switch]');
-    await click('Download');await click('Download PDF');
+    await click('Download');await page.click('[data-export-formats] [aria-label="PDF report"]');
     await page.waitForFunction(()=>!document.querySelector('[role=dialog]'));
     assert.equal(pdfRequest.vat,'incl');
     assert.equal(pdfRequest.network,'11111111-1111-4111-8111-111111111111');

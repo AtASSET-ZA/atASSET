@@ -919,7 +919,7 @@ export default function AssetGroupManagerModal({
               <OwnershipReportCategories selected={costCategories} onChange={setCostCategories} />
             ) : reportStep === 'format' ? (
               <ExportFormatCards label={`${group.name} report format`} selected={reportFormat}
-                disabled={busy || reportBusy} onChoose={setReportFormat} />
+                disabled={busy || reportBusy} onChoose={format => { setReportFormat(format); setReportStep('filters'); }} />
             ) : (
               <>
                 <div className={registerStyles.assetTimelineStageHeading}>
@@ -949,9 +949,9 @@ export default function AssetGroupManagerModal({
                   Back
                 </button>
                 <button type="button" className={accountStyles.ghostButton} onClick={onClose} disabled={busy || reportBusy}>Cancel</button>
-                <button type="button" className={accountStyles.primaryButton} onClick={() => reportStep === 'categories' ? setReportStep('format') : reportStep === 'format' ? setReportStep('filters') : handleDownloadSelectedReport()} disabled={busy || reportBusy || (reportStep === 'categories' && !costCategories.length)} data-download-primary="true">
+                {reportStep !== 'format' && <button type="button" className={accountStyles.primaryButton} onClick={() => reportStep === 'categories' ? setReportStep('format') : handleDownloadSelectedReport()} disabled={busy || reportBusy || (reportStep === 'categories' && !costCategories.length)} data-download-primary="true">
                   <span>{reportStep !== 'filters' ? 'Next' : reportBusy ? 'Preparing…' : isAttachingReport ? reportFormat === 'pdf' ? 'Add PDF report' : 'Add Excel report' : reportFormat === 'pdf' ? 'Open PDF report' : 'Download Excel'}</span>
-                </button>
+                </button>}
               </div>
             )}
           </div>

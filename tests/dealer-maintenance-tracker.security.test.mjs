@@ -161,7 +161,7 @@ test('dealer report modal uses the owner asset maintenance report endpoint', () 
   assert.match(reportModal, /Download maintenance report/);
   assert.match(reportModal, /Open PDF report/);
   assert.match(reportModal, /Download Excel/);
-  assert.match(reportModal, /<ExportFormatCards selected=\{format\}[^>]*onChoose=\{setFormat\}/);
+  assert.match(reportModal, /<ExportFormatCards selected=\{format\}[^>]*onChoose=\{value => \{ setFormat\(value\); setStep\('timeline'\); \}\}/);
 });
 
 test('owner report endpoint validates the exact active dealer share and asset', () => {
@@ -175,7 +175,7 @@ test('dealer Cost of Ownership report is permission-gated and locked to the shar
   assert.match(costReportModal, /accessId/);
   assert.match(costReportModal, /\/api\/my-invoices\/report/);
   assert.match(costReportModal, /Report timeline/);
-  assert.match(costReportModal, /<ExportFormatCards selected=\{format\}[^>]*onChoose=\{setFormat\}/);
+  assert.match(costReportModal, /<ExportFormatCards selected=\{format\}[^>]*onChoose=\{value => \{ setFormat\(value\); setStep\('timeline'\); \}\}/);
   assert.match(costReportRoute, /getDealerTrackedAsset\(workspace\.actorUserId, dealerAccessId\)/);
   assert.match(costReportRoute, /!trackedAsset\.permissions\.canViewCostOfOwnership/);
   assert.match(costReportRoute, /reportOwnerUserId = trackedAsset\.ownerUserId/);

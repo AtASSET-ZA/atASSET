@@ -370,7 +370,7 @@ test('the umbrella Manage modal reuses the readable asset Manage and report-form
   assert.match(modal, /accountStyles\.modalCloseButton/);
   assert.match(modal, /selected=\{reportFormat\}/);
   assert.match(modal, /registerStyles\.modalCard/);
-  assert.match(modal, /onChoose=\{setReportFormat\}/);
+  assert.match(modal, /onChoose=\{format => \{ setReportFormat\(format\); setReportStep\('filters'\); \}\}/);
   assert.match(modal, /accountStyles\.ghostButton/);
   assert.match(modal, /function AssetGroupMemberSelect/);
   assert.match(modal, /createPortal/);
@@ -589,7 +589,7 @@ test('combined register creation always chooses a real owning register', async (
   }
   select('fleet');
   assert.deepEqual(state, { target: 'fleet', notice: null, picker: false, choices: true });
-  assert.match(client, /<AddAssetRegisterPicker\s+options=\{addAssetRegisterOptions\}\s+onSelect=\{continueAddAssetForRegister\}/);
+  assert.match(client, /<AddAssetRegisterPicker\s+advanceOnSelect initialSelectedId=\{addAssetTargetRegisterId\}\s+options=\{addAssetRegisterOptions\}\s+onSelect=\{continueAddAssetForRegister\}/);
   assert.match(client, /const destinationRegisterId = String\([\s\S]*?addAssetTargetRegisterId/);
   assert.match(client, /destinationRegisterId === COMBINED_REGISTER_ID/);
   assert.match(client, /registerId: destinationRegisterId \|\| null/);

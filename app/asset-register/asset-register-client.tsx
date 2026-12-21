@@ -8963,10 +8963,6 @@ export default function AssetRegisterClient({
   }
 
   function continueManualEntryFromAcquisitionChoice() {
-    if (newAssetAcquisitionDraft.newlyAcquired === null) {
-      setNotice({ tone: 'error', message: 'Choose whether this is a newly acquired asset.' });
-      return;
-    }
     setAcquisitionStep(null);
     setChoosingCustomType(false);
     setManualAssetStep(1);
@@ -14791,12 +14787,12 @@ export default function AssetRegisterClient({
     }
   }
 
-  async function handleConfirmExport() {
+  async function handleConfirmExport(format: ExportFormat) {
     if (!assets.length) {
       return;
     }
 
-    if (exportFormat === 'pdf') {
+    if (format === 'pdf') {
       setExportError('');
       openPdfReportChooser();
       return;
@@ -17208,6 +17204,7 @@ export default function AssetRegisterClient({
       {assetFlow.feedback}
       {isAddAssetDestinationModalOpen ? (
         <AddAssetRegisterPicker
+          advanceOnSelect initialSelectedId={addAssetTargetRegisterId}
           options={addAssetRegisterOptions}
           onSelect={continueAddAssetForRegister}
           onClose={closeAddAssetDestinationModal}
@@ -17258,7 +17255,10 @@ export default function AssetRegisterClient({
                     type="button"
                     className={categoryStyles.card}
                     data-category="other"
-                    onClick={() => setNewAssetAcquisitionDraft((current) => ({ ...current, newlyAcquired: true }))}
+                    onClick={() => {
+                      setNewAssetAcquisitionDraft(current => ({ ...current, newlyAcquired: true }));
+                      setAcquisitionStep('details');
+                    }}
                     aria-pressed={newAssetAcquisitionDraft.newlyAcquired === true}
                   >
                     <span className={categoryStyles.icon}><PlusIcon /></span>
@@ -17267,7 +17267,10 @@ export default function AssetRegisterClient({
                   <button
                     type="button"
                     className={categoryStyles.card}
-                    onClick={() => setNewAssetAcquisitionDraft((current) => ({ ...current, newlyAcquired: false }))}
+                    onClick={event => {
+                      setNewAssetAcquisitionDraft(current => ({ ...current, newlyAcquired: false }));
+                      assetFlow.start(event.currentTarget, 'Choose asset type', continueManualEntryFromAcquisitionChoice);
+                    }}
                     aria-pressed={newAssetAcquisitionDraft.newlyAcquired === false}
                   >
                     <span className={categoryStyles.icon}><DocumentIcon /></span>
@@ -17287,13 +17290,9 @@ export default function AssetRegisterClient({
               }}>
                 Back
               </button>
-              <button type="button" className={accountStyles.primaryButton} onClick={event => {
-                if (acquisitionStep === 'choice' && newAssetAcquisitionDraft.newlyAcquired) {
-                  setAcquisitionStep('details');
-                } else {
-                  assetFlow.start(event.currentTarget, 'Choose asset type', continueManualEntryFromAcquisitionChoice);
-                }
-              }} disabled={newAssetAcquisitionDraft.newlyAcquired === null || (acquisitionStep === 'details' && !newAssetAcquisitionDraft.acquisitionDate)}>Continue</button>
+              {acquisitionStep === 'details' && <button type="button" className={accountStyles.primaryButton}
+                onClick={event => assetFlow.start(event.currentTarget, 'Choose asset type', continueManualEntryFromAcquisitionChoice)}
+                disabled={!newAssetAcquisitionDraft.acquisitionDate}>Continue</button>}
             </div>
           </div>
         </div>
@@ -19926,7 +19925,7 @@ export default function AssetRegisterClient({
                 </>
               ) : assetReportStep.endsWith('-format') ? (
                 <>
-                  <ExportFormatCards selected={assetReportDownloadFormat} onChoose={setAssetReportDownloadFormat} />
+                  <ExportFormatCards selected={assetReportDownloadFormat} onChoose={format => { setAssetReportDownloadFormat(format); showAssetReportTimelineStep(); }} />
 
                   <div className={`${styles.formActions} ${styles.exportActions} ${styles.assetFuelReportActions}`} data-download-footer="true">
                     <button type="button" data-export-back className={`${styles.secondaryButton} ${styles.assetTimelineSecondaryButton}`} onClick={assetReportStep === 'ownership-format' ? () => setAssetReportStep('ownership-categories') : backToAssetReportOptions}>Back</button>
@@ -19936,9 +19935,6 @@ export default function AssetRegisterClient({
                       onClick={closeAssetReportDialog}
                     >
                       Cancel
-                    </button>
-                    <button type="button" className={styles.primaryButton} onClick={showAssetReportTimelineStep} data-download-primary="true">
-                      <span>Next</span>
                     </button>
                   </div>
                 </>
@@ -20541,8 +20537,11 @@ export default function AssetRegisterClient({
                         onSave={saveReportYearEnd} onEditingChange={setEditingExportYearEnd} disabled={isExporting} />}
                     </>}
 
-                    <ExportFormatCards selected={exportFormat} onChoose={selectExportFormat}
-                      disabled={isExporting} pdfOnly={Boolean(desktopAccess)} />
+                    <ExportFormatCards selected={isAttachingExternalReport ? exportFormat : undefined} onChoose={format => {
+                      selectExportFormat(format);
+                      if (format === 'pdf' || !isAttachingExternalReport) void handleConfirmExport(format);
+                    }}
+                      disabled={isExporting || (exportAudience === 'Accountant' && (!exportDate || editingExportYearEnd))} pdfOnly={Boolean(desktopAccess)} />
                   </>
                 ) : (
                   <>
@@ -20695,10 +20694,10 @@ export default function AssetRegisterClient({
                   Cancel
                 </button>
 
-                <button type="button" className={accountStyles.primaryButton} onClick={handleConfirmExport} disabled={isExporting || (exportAudience === 'Accountant' && (!exportDate || editingExportYearEnd))} data-download-primary="true">
-                  {exportFormat === 'pdf' ? <ChevronRightIcon className={styles.buttonIcon} /> : <DownloadIcon className={styles.buttonIcon} />}
-                  <span>{exportFormat === 'pdf' ? 'Next' : isExporting ? 'Preparing report...' : isAttachingExternalReport ? 'Add Excel report' : 'Download Excel'}</span>
-                </button>
+                {isAttachingExternalReport && exportFormat === 'xlsx' && <button type="button" className={accountStyles.primaryButton}
+                  onClick={() => void handleConfirmExport('xlsx')} disabled={isExporting || (exportAudience === 'Accountant' && (!exportDate || editingExportYearEnd))} data-download-primary="true">
+                  {isExporting ? 'Preparing report...' : 'Add Excel report'}
+                </button>}
               </div>
             ) : exportStep === 'pdf-report' ? (
               <div className={styles.registerUtilityFooter} data-download-footer="true">

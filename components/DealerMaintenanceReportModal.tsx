@@ -370,7 +370,7 @@ export default function DealerMaintenanceReportModal({
                     </div>;
                   })}
                 </section>}
-                <ExportFormatCards selected={format} disabled={!!downloading} onChoose={setFormat} />
+                <ExportFormatCards selected={format} disabled={!!downloading} onChoose={value => { setFormat(value); setStep('timeline'); }} />
 
                 <div className={`${assetStyles.formActions} ${assetStyles.exportActions} ${assetStyles.assetFuelReportActions}`} data-download-footer="true">
                   <button data-export-back type="button" className={`${assetStyles.secondaryButton} ${assetStyles.assetTimelineSecondaryButton}`} onClick={onBack ?? onClose}>
@@ -378,9 +378,6 @@ export default function DealerMaintenanceReportModal({
                   </button>
                   <button type="button" className={`${assetStyles.secondaryButton} ${assetStyles.assetTimelineSecondaryButton}`} onClick={dismiss}>
                     Cancel
-                  </button>
-                  <button type="button" className={assetStyles.primaryButton} onClick={() => setStep('timeline')} data-download-primary="true">
-                    Next
                   </button>
                 </div>
               </>

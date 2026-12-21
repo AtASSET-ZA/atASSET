@@ -13,7 +13,3 @@
 .details>div{padding:16px 18px;border:1px solid var(--app-border,#d7e5dc);border-radius:14px;background:var(--app-surface,#fff)}
 .details dt{font-size:.85rem;color:var(--app-text-muted,#536b60);margin-bottom:6px}
 .details dd{margin:0;font-size:1rem;font-weight:650;line-height:1.5;overflow-wrap:anywhere}
-
-.pin{display:grid;gap:18px;padding-top:12px}
-.pin input{font:inherit;font-size:24px;letter-spacing:.5em;text-align:center;border:1px solid #79a894;border-radius:14px;padding:14px;width:100%;box-sizing:border-box}
-.pin p{color:#a3262e}

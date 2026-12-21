@@ -4,6 +4,7 @@ import ScanFiles from './ScanFiles';
 import ScanProblem from './ScanProblem';
 import ScanReading from './ScanReading';
 import AssetScanMenu, { type AssetAction } from './AssetScanMenu';
+import AssetPinDialog, { normalizeOperatorName } from '../../../components/AssetPinDialog';
 import QrAccessChoices from '../../../components/QrAccessChoices';
 import TankScanPanel from '../../../components/TankScanPanel';
 import panel from '../../../components/TankScanPanel.module.css';
@@ -545,10 +546,6 @@ function seedQrSessionFromAsset(
           : undefined
         : undefined),
   }));
-}
-
-function normalizeOperatorName(value: string): string {
-  return value.replace(/\s+/g, " ").slice(0, 80);
 }
 
 function imageFileNameAsJpeg(fileName: string): string {
@@ -3369,28 +3366,10 @@ export default function ScanClient({
     );
     if (accessStep === 'account') return <AssetAccessPanel title="Opening asset…" tank={name} />;
     return (
-      <AssetAccessPanel title="Enter asset PIN" tank={name} onClose={busy ? undefined : back}>
-        <form className={`${panel.form} ${panel.assetPinForm}`} onSubmit={handlePinSubmit}>
-          <div className={panel.pin}>
-            <label htmlFor="asset-pin">Farm scan PIN</label>
-            <div className={panel.input}>
-              <input id="asset-pin" type={pinVisible ? 'text' : 'password'} inputMode="numeric" autoComplete="off"
-                placeholder="4 to 8 digits" value={pin} disabled={busy}
-                onChange={event => { const value = event.target.value.replace(/\s/g, ''); if (/^\d{0,8}$/.test(value)) setPin(value); setNotice(null); }} />
-              <button type="button" className={panel.reveal} onClick={() => setPinVisible(!pinVisible)}>{pinVisible ? 'Hide' : 'Show'}</button>
-            </div>
-          </div>
-          <label className={panel.pin}>Your name
-            <span className={panel.input}><input autoComplete="name" placeholder="Scanner’s name" disabled={busy} value={operatorName}
-              onChange={event => setOperatorName(normalizeOperatorName(event.target.value))} /></span>
-          </label>
-          {error && <p className={panel.error} role="alert">{error}</p>}
-          <div className={panel.actions}>
-            <button type="button" data-local-step-style="" disabled={busy} onClick={back}>Back</button>
-            <button type="submit" data-local-step-style="" disabled={busy} className={panel.primary}>{busy ? 'Checking…' : 'Continue'}</button>
-          </div>
-        </form>
-      </AssetAccessPanel>
+      <AssetPinDialog name={name} busy={busy} error={error} pin={pin} pinVisible={pinVisible}
+        operatorName={operatorName} setPin={setPin} setPinVisible={setPinVisible}
+        setOperatorName={setOperatorName} clearError={() => setNotice(null)} back={back}
+        handlePinSubmit={handlePinSubmit} />
     );
   }
 

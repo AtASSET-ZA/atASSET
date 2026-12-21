@@ -1,4 +1,5 @@
 'use client';
+import { useVisibleRows } from '../useVisibleRows';
 
 import type { ReactNode } from 'react';
 import type { AssetLinkAccess } from '../../lib/asset-link-access';
@@ -62,6 +63,7 @@ type Props = {
 };
 
 export default function AssetPermissionDialog({audience,subject,hint,access,selection,onChange,onBack,onContinue,onClose,children}:Props) {
+  const rowLimit = useVisibleRows(5);
   const updating = access === 'allow-updating';
   const rows = permissionRows(audience).map(row => updating && row.key === 'documents'
     ? {...row,description:'View selected files · Upload new files'} : row);
@@ -87,7 +89,7 @@ export default function AssetPermissionDialog({audience,subject,hint,access,sele
             {column === 'view' ? 'View' : 'Update'}
           </th>)}
         </tr></thead>
-        <tbody>
+        <tbody ref={rowLimit}>
           {rows.map(row=><tr key={row.key} data-permission={row.key}>
             <th scope="row">
               <div className={styles.name}>

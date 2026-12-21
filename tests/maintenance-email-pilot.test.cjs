@@ -19,16 +19,19 @@ async function setup(){
  return {pg,api,prefs,access,record,problem,sent,wide,event,available:v=>available=v,removeAt:v=>removeAt=v,fail:v=>fail=v};
 }
 async function scenario(fn){const x=await setup();try{await fn(x);}finally{await x.pg.close();}}
-test('pilot: exact mailbox, concurrent polls, edits, due and overdue send once',()=>scenario(async x=>{const r=await Promise.all([x.api.sendAssetEmailBatch(),x.api.sendAssetEmailBatch()]);assert.equal(r.reduce((n,r)=>n+r.sent,0),1);assert.deepEqual(x.sent.map(x=>x.to),['kallageldenhuys@gmail.com']);x.record.computedStatus='due';x.record.title='Changed';assert.equal((await x.api.sendAssetEmailBatch()).sent,0);x.record.computedStatus='overdue';assert.equal((await x.api.sendAssetEmailBatch()).sent,0);}));
+test('pilot: concurrent polls send once per stage to the exact mailbox',()=>scenario(async x=>{const r=await Promise.all([x.api.sendAssetEmailBatch(),x.api.sendAssetEmailBatch()]);assert.equal(r.reduce((n,r)=>n+r.sent,0),1);assert.deepEqual(x.sent.map(x=>x.to),['kallageldenhuys@gmail.com']);x.record.computedStatus='due';x.record.title='Changed';assert.equal((await x.api.sendAssetEmailBatch()).sent,1);x.record.computedStatus='overdue';assert.equal((await x.api.sendAssetEmailBatch()).sent,0);}));
 test('tracking alone does not subscribe a dealer to owner reminders',()=>scenario(async x=>{x.wide();await x.pg.exec('UPDATE dealer_maintenance_access SET is_active=false');assert.equal((await x.api.sendAssetEmailBatch()).sent,1);await x.pg.exec('UPDATE dealer_maintenance_access SET is_active=true');assert.equal((await x.api.sendAssetEmailBatch()).sent,0);assert.deepEqual(x.sent.map(m=>m.to),['kallageldenhuys@gmail.com']);assert.equal(await x.access.trackingEmailPermission('owner',asset,'stranger','reminder'),false);assert.equal(await x.access.trackingEmailPermission('owner',asset,'dealer','reminder',true),false);}));
 test('backlog, completed and removed suppressed; jumping beyond threshold still sends',()=>scenario(async x=>{x.record.updatedAtIso='2025-01-01';assert.equal((await x.api.sendAssetEmailBatch()).sent,0);x.record.updatedAtIso=new Date().toISOString();x.record.status='done';assert.equal((await x.api.sendAssetEmailBatch()).sent,0);x.record.status='upcoming';x.available(false);assert.equal((await x.api.sendAssetEmailBatch()).sent,0);x.available(true);x.record.computedStatus='overdue';assert.equal((await x.api.sendAssetEmailBatch()).sent,1);}));
 test('invalid pilot cutoff or missing broad rollout cutoff fails closed',()=>scenario(async x=>{process.env.MAINTENANCE_REMINDER_TEST_SINCE='invalid';process.env.MAINTENANCE_REMINDER_ENABLED='true';assert.equal((await x.api.sendAssetEmailBatch()).disabled,true);process.env.MAINTENANCE_REMINDER_TEST_MODE='false';assert.equal((await x.api.sendAssetEmailBatch()).disabled,true);}));
 test('legacy pilot deliveries prevent resends; next recurrence can send',()=>scenario(async x=>{await x.pg.query('INSERT INTO maintenance_reminder_deliveries VALUES($1,$2,now(),1)',[id,'owner']);assert.equal((await x.api.sendAssetEmailBatch()).sent,0);x.record.id='10000000-0000-4000-8000-000000000002';await x.pg.query('UPDATE maintenance_schedule_routes SET record_id=$1',[x.record.id]);assert.equal((await x.api.sendAssetEmailBatch()).sent,1);}));
 test('recipient/category opt-outs independent; all and account scopes take priority',()=>scenario(async x=>{const token=async(...args)=>(await x.prefs.maintenancePreferenceLink(...args)).split('/').at(-1);const mt=await token('owner',asset),pt=await token('owner',asset,'problems'),all=await token('owner',asset,'all');await x.prefs.setMaintenanceEmailPreference(mt,false);assert.equal(await x.prefs.maintenanceEmailsAllowed('owner',asset,'problems'),true);assert.equal(await x.prefs.maintenanceEmailsAllowed('dealer',asset),true);await x.prefs.setMaintenanceEmailPreference(all,false);await x.prefs.setMaintenanceEmailPreference(pt,true);assert.equal(await x.prefs.maintenanceEmailsAllowed('owner',asset,'problems'),false);await x.prefs.setMaintenanceEmailPreference(all,true);assert.equal(await x.prefs.maintenanceEmailsAllowed('owner',asset,'problems'),true);assert.equal(await x.prefs.maintenanceEmailsAllowed('owner',asset),false);assert.equal(await token('owner',asset),mt);await x.prefs.setMaintenanceEmailPreference(await token('owner','','problems'),false);assert.equal(await x.prefs.maintenanceEmailsAllowed('owner','another','problems'),false);}));
-test('provider retry retains payload/key and cooldown across edits',()=>scenario(async x=>{x.fail(true);assert.equal((await x.api.sendAssetEmailBatch()).failed,1);assert.equal((await x.api.sendAssetEmailBatch()).failed,0);x.record.title='Edited';await x.pg.exec("UPDATE asset_email_deliveries SET attempted_at=now()-interval '16 minutes'");x.fail(false);assert.equal((await x.api.sendAssetEmailBatch()).sent,1);assert.equal(x.sent[0].subject,'Service');assert.equal(x.sent[0].idempotencyKey,`asset:reminder:${id}:owner`);}));
+test('provider retry retains payload/key and cooldown across edits',()=>scenario(async x=>{x.fail(true);assert.equal((await x.api.sendAssetEmailBatch()).failed,1);assert.equal((await x.api.sendAssetEmailBatch()).failed,0);x.record.title='Edited';await x.pg.exec("UPDATE asset_email_deliveries SET attempted_at=now()-interval '16 minutes'");x.fail(false);assert.equal((await x.api.sendAssetEmailBatch()).sent,1);assert.equal(x.sent[0].subject,'Service');assert.equal(x.sent[0].idempotencyKey,`asset:reminder:${id}:soon:owner`);}));
 test('removal immediately before provider call suppresses send',()=>scenario(async x=>{x.removeAt(2);assert.equal((await x.api.sendAssetEmailBatch()).sent,0);}));
 test('problem report/resolution always include owner; dealer actors are excluded, once',()=>scenario(async x=>{x.wide();x.record.status='cancelled';await x.event('problem_logged','dealer');assert.equal((await x.api.sendAssetEmailBatch()).sent,1);assert.equal(x.sent[0].to,'kallageldenhuys@gmail.com');assert.match(x.sent[0].html,/Oil leak &lt;test&gt;/);assert.equal((await x.api.sendAssetEmailBatch()).sent,0);x.problem.notedAtIso=new Date().toISOString();await x.event('problem_resolved','owner');assert.equal((await x.api.sendAssetEmailBatch()).sent,2);assert.deepEqual(x.sent.slice(1).map(m=>m.to).sort(),['dealer@example.test','kallageldenhuys@gmail.com']);assert.equal((await x.api.sendAssetEmailBatch()).sent,0);}));
-test('completion sends to dealer, not owner actor',()=>scenario(async x=>{x.wide();x.record.status='done';await x.event('maintenance_completed','owner');assert.equal((await x.api.sendAssetEmailBatch()).sent,1);assert.equal(x.sent[0].to,'dealer@example.test');assert.match(x.sent[0].subject,/Maintenance completed/);assert.equal((await x.api.sendAssetEmailBatch()).sent,0);}));
+test('owner completion goes only to the assigned dealer, even with another report viewer',()=>scenario(async x=>{
+ await x.pg.exec("INSERT INTO dealer_maintenance_access SELECT id,owner_user_id,asset_register_item_id,'stranger',true,true,true,true,false FROM dealer_maintenance_access");
+ await x.pg.query('UPDATE maintenance_schedule_routes SET routing=$1',[{manager:'dealer',dealerId:'dealer',email:'dealer'}]);
+ x.wide();x.record.status='done';await x.event('maintenance_completed','owner');assert.equal((await x.api.sendAssetEmailBatch()).sent,1);assert.equal(x.sent[0].to,'dealer@example.test');assert.match(x.sent[0].subject,/Maintenance completed/);assert.equal((await x.api.sendAssetEmailBatch()).sent,0);}));
 test('old history excluded; problem access permission required',()=>scenario(async x=>{x.wide();x.record.status='cancelled';const token=(await x.prefs.maintenancePreferenceLink('owner',asset,'problems')).split('/').at(-1);await x.prefs.setMaintenanceEmailPreference(token,false);await x.event('problem_logged','owner');await x.pg.exec("UPDATE asset_history_events SET created_at='2025-01-01'");assert.equal((await x.api.sendAssetEmailBatch()).sent,0);await x.pg.exec("UPDATE asset_history_events SET created_at=now();UPDATE dealer_maintenance_access SET can_view_logged_problems=false");assert.equal((await x.api.sendAssetEmailBatch()).sent,0);}));
 test('GET never opts out; POST requires same-origin confirmation',async()=>{let writes=0;const api=load('app/maintenance-email-preferences/[token]/route.ts',{'next/server':{NextResponse:Response},'../../../lib/maintenance-email-preferences':{getMaintenanceEmailPreference:async()=>({asset_scope:asset,enabled:true,category:'problems'}),setMaintenanceEmailPreference:async()=>{writes++;return true;}},'../../../lib/email-brand':load('lib/email-brand.ts'),'../../../lib/email':{getSiteOrigin:()=> 'https://example.test'}});const context={params:{token:'a'.repeat(64)}};assert.equal((await api.GET({},context)).status,200);assert.equal(writes,0);const req=(origin,value)=>new Request('https://example.test/preferences',{method:'POST',headers:{Origin:origin},body:new URLSearchParams({enabled:value})});assert.equal((await api.POST(req('https://evil.test','false'),context)).status,403);assert.equal((await api.POST(req('https://example.test','invalid'),context)).status,400);assert.equal(writes,0);assert.equal((await api.POST(req('https://example.test','false'),context)).status,200);assert.equal(writes,1);});
 test('expired ambiguous provider attempts are not resent after idempotency window',()=>scenario(async x=>{x.fail(true);assert.equal((await x.api.sendAssetEmailBatch()).failed,1);await x.pg.exec("UPDATE asset_email_deliveries SET first_attempt_at=now()-interval '25 hours',attempted_at=now()-interval '16 minutes'");x.fail(false);assert.equal((await x.api.sendAssetEmailBatch()).sent,0);}));
@@ -133,3 +136,74 @@ test('no creation confirmation to the scheduler, even when their own email was t
  await x.api.sendAssetEmailBatch('',false);
  assert.equal(x.sent.length,0);
 }));
+
+test('date reminders go once at the threshold, on the date and seven days later',()=>scenario(async x=>{
+ x.wide();
+ x.record.triggerType='date';
+ for(const [status,days,count] of [['due_soon',7,1],['due_soon',1,0],['due',0,1],['overdue',-1,0],['overdue',-6,0],['overdue',-7,1],['overdue',-8,0]]){
+  Object.assign(x.record,{computedStatus:status,daysUntilDue:days});
+  assert.equal((await x.api.sendAssetEmailBatch()).sent,count);
+ }
+ assert.deepEqual(x.sent.map(m=>m.idempotencyKey),['soon','due','overdue'].map(stage=>'asset:reminder:'+id+':'+stage+':owner'));
+}));
+test('usage can jump over due and the final alert waits seven local days',()=>scenario(async x=>{
+ x.wide();x.record.computedStatus='overdue';
+ assert.equal((await x.api.sendAssetEmailBatch()).sent,1);
+ await x.pg.exec("UPDATE maintenance_usage_due_dates SET observed_on=observed_on-6");
+ assert.equal((await x.api.sendAssetEmailBatch()).sent,0);
+ await x.pg.exec("UPDATE maintenance_usage_due_dates SET observed_on=observed_on-1");
+ assert.equal((await x.api.sendAssetEmailBatch()).sent,1);
+ assert.equal((await x.api.sendAssetEmailBatch()).sent,0);
+}));
+test('self-managed completion sends nothing and stops all later reminders',()=>scenario(async x=>{
+ x.wide();await x.api.sendAssetEmailBatch();
+ Object.assign(x.record,{status:'done',computedStatus:'overdue',triggerType:'date',daysUntilDue:-7});
+ await x.event('maintenance_completed','owner');
+ assert.equal((await x.api.sendAssetEmailBatch()).sent,0);
+}));
+test('dealer completion emails only the owner, never other report viewers',()=>scenario(async x=>{
+ x.wide();x.record.status='done';
+ await x.pg.exec("INSERT INTO dealer_maintenance_access SELECT id,owner_user_id,asset_register_item_id,'stranger',true,true,true,true,false FROM dealer_maintenance_access");
+ await x.event('maintenance_completed','dealer');
+ await x.api.sendAssetEmailBatch();
+ assert.deepEqual(x.sent.map(m=>m.to),['kallageldenhuys@gmail.com']);
+}));
+test('revoked assigned dealer cannot receive an owner completion',()=>scenario(async x=>{
+ x.wide();x.record.status='done';
+ await x.pg.query('UPDATE maintenance_schedule_routes SET routing=$1',[{manager:'dealer',dealerId:'dealer',email:'dealer'}]);
+ await x.event('maintenance_completed','owner');
+ await x.pg.exec('UPDATE dealer_maintenance_access SET is_active=false');
+ assert.equal((await x.api.sendAssetEmailBatch()).sent,0);
+}));
+test('production scope reflects account restrictions and respects the launch cutoff',()=>scenario(async x=>{
+ x.wide();
+ process.env.MAINTENANCE_REMINDER_OWNER_IDS=' other, ,';
+ assert.deepEqual(x.api.emailRollout().allowedOwners,['other']);
+ assert.equal((await x.api.sendAssetEmailBatch()).sent,0);
+ process.env.MAINTENANCE_REMINDER_OWNER_IDS='';
+ assert.deepEqual(x.api.emailRollout().allowedOwners,[]);
+ assert.equal((await x.api.sendAssetEmailBatch()).sent,1);
+}));
+test('old early reminder suppresses duplicate early mail but leaves the due stage available',()=>scenario(async x=>{
+ await x.pg.query("INSERT INTO asset_email_deliveries(event_key,recipient_id,payload,sent_at) VALUES($1,'owner',$2,now())",['reminder:'+id,{subject:'Maintenance almost due'}]);
+ assert.equal((await x.api.sendAssetEmailBatch()).sent,0);
+ x.record.computedStatus='due';
+ assert.equal((await x.api.sendAssetEmailBatch()).sent,1);
+}));
+
+test('delivery probe has one fixed mailbox and can only be claimed once per run', async()=>{
+ const ids=new Set(),sent=[];
+ const api=load('lib/maintenance-email-probe.ts',{
+  './db':{getDb:()=>({query:async(_, [id])=>{if(ids.has(id))return {rows:[]};ids.add(id);return {rows:[{id}]};}})},
+  './maintenance-email-delivery':{ensureAssetEmailDelivery:async()=>{}},
+  './email':{sendAim4priceEmail:async message=>sent.push(message)},
+  './maintenance-reminders':{MAINTENANCE_TEST_EMAIL:'pilot@example.test'}
+ });
+ const previous=process.env.RESEND_API_KEY;
+ try{
+  process.env.RESEND_API_KEY='test';
+  await Promise.all(['test-run-1','test-run-1','invalid'].map(api.verifyMaintenanceDelivery));
+  assert.deepEqual(sent.map(m=>m.to),['pilot@example.test']);
+  assert.equal(sent[0].idempotencyKey,'maintenance-probe-test-run-1');
+ }finally{if(previous===undefined)delete process.env.RESEND_API_KEY;else process.env.RESEND_API_KEY=previous;}
+});

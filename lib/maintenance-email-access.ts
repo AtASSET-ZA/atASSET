@@ -13,13 +13,15 @@ export async function trackingEmailPermission(ownerId:string,assetId:string,user
  if(!['dealer','business'].includes(profile.accountType))return false;
  if(profile.accountType==='business'&&!await canBusinessRead(identity))return false;
  if(shareToken){
-   if(write || kind!=='reminder')return false;
+   if(write || (kind!=='reminder' && kind!=='maintenance_completed'))return false;
    const {latestGrants,receivedGrants}=await import('./received-grants');
    const grant=latestGrants(await receivedGrants(identity,ownerId,undefined,[assetId],client)).get(assetId);
    if(!grant?.enabled || grant.source!==shareToken || grant.lead || grant.password_hash || grant.owner_id!==ownerId)return false;
    const selection=grant.settings?.permissionSelection;
-   const permissions=grant.settings?.permissions as {maintenanceSchedules?:boolean}|undefined;
-   if(!permissions?.maintenanceSchedules || (selection && (grant.settings?.assetLinkAccess!=='allow-updating'
+   const permissions=grant.settings?.permissions as {maintenanceSchedules?:boolean;maintenanceReports?:boolean}|undefined;
+   if(kind==='maintenance_completed'){
+     if(!permissions?.maintenanceReports || (selection && !selection.view.includes('maintenance')))return false;
+   }else if(!permissions?.maintenanceSchedules || (selection && (grant.settings?.assetLinkAccess!=='allow-updating'
       || !selection.view.includes('maintenance') || !selection.update.includes('maintenance'))))return false;
    return identity.emailVerified===true || await (await import('./sharing-foundation')).sharingPlan(identity.id,profile.accountType)!=='free';
  }

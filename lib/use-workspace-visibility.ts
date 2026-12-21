@@ -33,15 +33,18 @@ export function useWorkspaceVisibility(userId: string | undefined, role: Workspa
         hidden = keys;
         // A saved licensing selection originally covered just four available cards.
         if (legacy && role === 'business' && subtype === 'licensing-services') {
-          const original = ['shared','value','register','marketplace'];
-          hidden = cards.filter(card => !original.includes(card.key) || keys.includes(card.key)).map(card => card.key);
+          const original = ['shared','value','registers','marketplace'];
+          hidden = cards.filter(card => !original.includes(card.key) || keys.includes(card.key === 'registers' ? 'register' : card.key)).map(card => card.key);
+        } else if (role === 'business' && parsed?.version !== 2) {
+          // Keep access visible when either of the old register cards was visible.
+          hidden = keys.filter(key => key !== 'register' && (key !== 'registers' || keys.includes('register')));
         }
       }
     } catch { /* Fall back to industry defaults for invalid saved settings. */ }
   }
   function save(keys: string[] | null) {
     if (!key) return;
-    const value = keys === null ? '' : JSON.stringify({hidden:keys});
+    const value = keys === null ? '' : JSON.stringify({version:2,hidden:keys});
     try {
       if (keys === null) window.localStorage.removeItem(key);
       else window.localStorage.setItem(key, value);

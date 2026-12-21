@@ -33,17 +33,16 @@ export function workspaceHeader(role: WorkspaceRole, receivedHref: string) {
   const workspace = {key:'workspace', href:'/workspace', label:'Workspace'} as const;
   return [
     {key:'home', href:'/', label:'Home'},
-    ...(role === 'owner' ? [primary.owner, workspace] : [workspace, primary[role]]),
+    ...(role === 'middleman' ? [workspace, primary.middleman] : [primary[role], workspace]),
     {key:'valuation', href:'/valuation', label:'Value Asset'},
   ] as const;
 }
 
 const cards = {
-  register: ['Asset Register','/asset-register'],
   value: ['Value Asset','/valuation'],
   marketplace: ['Marketplace','/marketplace/browse'],
   discovery: ['Discovery','/asset-discovery'],
-  registers: ['Manage Registers','/asset-registers'],
+  registers: ['Manage Asset Registers','/asset-registers'],
   map: ['Asset Map','/asset-map'],
   maintenance: ['Maintenance','/maintenance'],
   costs: ['Cost Ledger','/my-invoices?view=costs'],
@@ -63,7 +62,7 @@ const cards = {
 export type CardKey = keyof typeof cards;
 const inventories: Record<WorkspaceRole, CardKey[]> = {
   owner: ['registers','value','map','maintenance','fuel','storage','costs','budgets','documents','marketplace','discovery','account'],
-  business: ['shared','value','register','registers','tracking','parts','businessCosts','documents','marketplace','discovery','showroom','advert','template','account'],
+  business: ['shared','value','registers','tracking','parts','businessCosts','documents','marketplace','discovery','showroom','advert','template','account'],
   middleman: ['marketplace','discovery','showroom','value','template','advert','account'],
 };
 const freeCards = new Set<CardKey>(['shared','value','marketplace','discovery','account']);
@@ -74,27 +73,27 @@ function businessDefaults(subtype?: string | null): readonly CardKey[] {
     case 'motor-dealer':
       return inventories.business;
     case 'parts-supplier':
-      return ['shared','parts','register','registers','documents','marketplace','discovery','account'];
+      return ['shared','parts','registers','documents','marketplace','discovery','account'];
     case 'equipment-rental':
-      return ['shared','register','registers','value','tracking','businessCosts','documents','discovery','account'];
+      return ['shared','registers','value','tracking','businessCosts','documents','discovery','account'];
     case 'transport-logistics':
-      return ['shared','register','registers','tracking','businessCosts','documents','account'];
+      return ['shared','registers','tracking','businessCosts','documents','account'];
     case 'valuation-inspection':
-      return ['shared','value','register','documents','registers','account'];
+      return ['shared','value','documents','registers','account'];
     case 'fuel-supplier':
-      return ['shared','register','registers','businessCosts','documents','account'];
+      return ['shared','registers','businessCosts','documents','account'];
     case 'gps-telematics':
-      return ['shared','register','registers','tracking','documents','account'];
+      return ['shared','registers','tracking','documents','account'];
     case 'maintenance-services':
-      return ['shared','value','register','registers','tracking','parts','businessCosts','documents','account'];
+      return ['shared','value','registers','tracking','parts','businessCosts','documents','account'];
     case 'auctioneer':
-      return ['shared','value','register','registers','marketplace','discovery','showroom','template','advert','documents','account'];
+      return ['shared','value','registers','marketplace','discovery','showroom','template','advert','documents','account'];
     case 'accounting-services':
-      return ['shared','value','register','registers','businessCosts','documents','account'];
+      return ['shared','value','registers','businessCosts','documents','account'];
     case 'licensing-services':
-      return ['shared','register','documents','registers','value','account'];
+      return ['shared','documents','registers','value','account'];
     default:
-      return ['shared','value','register','registers','documents','account'];
+      return ['shared','value','registers','documents','account'];
   }
 }
 

@@ -568,7 +568,7 @@ function ManagePreview() {
     { type: 'maintenance', title: 'Maintenance', description: 'Add or review maintenance records.' },
     { type: 'pricing', title: 'Manage pricing', description: 'Values & forecasts.' },
     { type: 'map', title: 'Asset map', description: 'View this asset selected on the map.' },
-    { type: 'qr', title: 'QR code', description: 'Copy, download or print the QR label.' },
+    { type: 'qr', title: 'QR code & PIN', description: 'Manage QR labels and asset access.' },
     { type: 'marketplace', title: 'Marketplace', description: 'Create a listing for this asset.' },
     { type: 'remove', title: 'Dispose or remove asset', description: 'Archive, sell, write off or remove.' },
   ];

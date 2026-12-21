@@ -12,7 +12,7 @@ import local from './MaintenanceReminderDialog.module.css';
 import SharedEnquiryAccess from './SharedEnquiryAccess';
 export default function MaintenanceReminderDialog({id}:{id:string}){
  const [data,setData]=useState<{record:AssetMaintenanceRecord;scheduledBy:string;canComplete:boolean;canUpdateUsage:boolean}|null>(null),[error,setError]=useState(''),[editing,setEditing]=useState(false),[busy,setBusy]=useState(false),[signIn,setSignIn]=useState(false);
- const task=/^(task-|preview-)/.test(id);
+ const task=/^(task-|job-|preview-)/.test(id);
  const endpoint='/api/'+(task?'maintenance-task':'maintenance-reminders')+'/'+encodeURIComponent(id);
  const [pin,setPin]=useState(''),[enterPin,setEnterPin]=useState(false),[allowPin,setAllowPin]=useState(false),[saved,setSaved]=useState(false);
  const [pinVisible,setPinVisible]=useState(false),[operatorName,setOperatorName]=useState('');
@@ -35,14 +35,14 @@ export default function MaintenanceReminderDialog({id}:{id:string}){
   const name=id.startsWith('preview-')?'Test preview · 2022 John Deere 6135B':'Scheduled maintenance';
   const back=()=>{setPin('');setPinVisible(false);setError('');setEnterPin(false);};
   if(!enterPin)return <TankScanPanel title="Asset access" tank={name} tankAccess onClose={close}>
-   <QrAccessChoices kind="asset" onPin={()=>setEnterPin(true)} onLogin={()=>{window.location.href='/auth?returnTo='+encodeURIComponent('/maintenance-reminder/'+id)+'#login';}}/>
+   <QrAccessChoices kind="job" onPin={()=>setEnterPin(true)} onLogin={()=>{window.location.href='/auth?returnTo='+encodeURIComponent('/maintenance-reminder/'+id)+'#login';}}/>
   </TankScanPanel>;
   return <AssetPinDialog name={name} busy={busy} error={error} pin={pin} pinVisible={pinVisible}
    operatorName={operatorName} setPin={setPin} setPinVisible={setPinVisible}
    setOperatorName={setOperatorName} clearError={()=>setError('')} back={back}
    handlePinSubmit={async event=>{
     event.preventDefault();
-    if(pin.length<4)return setError('Enter the farm scan PIN.');
+    if(pin.length<4)return setError('Enter a valid PIN.');
     if(operatorName.trim().length<2)return setError('Enter your name before opening the asset.');
     setBusy(true);setError('');
     try{

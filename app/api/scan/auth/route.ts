@@ -28,7 +28,7 @@ export async function POST(request: NextRequest) {
   }
 
   if (!pin) {
-    return NextResponse.json({ ok: false, error: 'Enter the farm scan PIN.' }, { status: 400 });
+    return NextResponse.json({ ok: false, error: 'Enter a valid PIN.' }, { status: 400 });
   }
 
   const verified = await verifyScanPinForAsset(publicAssetCode, pin);
@@ -56,6 +56,7 @@ export async function POST(request: NextRequest) {
   applyScanSessionCookie(response, {
     ownerUserId: verified.ownerUserId,
     publicAssetCode,
+    assetPinRevision: verified.assetPinRevision,
     pinUpdatedAtIso: verified.pinUpdatedAtIso,
   });
 

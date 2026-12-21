@@ -8,6 +8,7 @@ import {trackingEmailPermission} from '../../../../lib/maintenance-email-access'
 import {maintenanceAssetAvailable} from '../../../../lib/maintenance-asset-lifecycle';
 import {reminderRecord} from '../../../../lib/maintenance-reminders';
 import {getScanAssetAccessContextByAssetId} from '../../../../lib/scan-assets';
+import {ensureAssetPins,ensureJobPins} from '../../../../lib/scoped-pins';
 import {verifyScanPin} from '../../../../lib/scan-pin';
 import {completeAssetMaintenanceRecord} from '../../../../lib/asset-maintenance';
 import {setAssetHistoryActor} from '../../../../lib/asset-history-schema';
@@ -27,17 +28,29 @@ function validSession(request:NextRequest,key:string,version:string){
  return expires>Date.now()&&/^[a-f0-9]{64}$/.test(mac)&&timingSafeEqual(Buffer.from(mac),Buffer.from(signature(key,version,expires)));
 }
 async function liveTask(key:string,db:Pick<PoolClient,'query'>=getDb(),lock=false){
- const row=(await db.query(`SELECT r.record_id,r.owner_id,r.asset_id,r.routing,p.scan_pin_updated_at::text AS version
- FROM asset_email_deliveries d JOIN maintenance_schedule_routes r
+ const direct=key.startsWith('job-');
+ const row=(await db.query(`SELECT r.record_id,r.owner_id,r.asset_id,r.routing,
+   CASE WHEN p.scan_pin_enabled AND p.scan_pin_updated_at IS NOT NULL THEN p.scan_pin_hash END AS general_hash,
+   ap.pin_hash AS asset_hash, jp.pin_hash AS job_hash
+ FROM maintenance_schedule_routes r
+ ${direct?'':`JOIN asset_email_deliveries d
  ON r.record_id=(d.payload->>'recordId')::uuid AND r.asset_id=(d.payload->>'assetId')::uuid
- AND r.owner_id=d.payload->>'ownerId' AND r.routing=d.payload->'routing'
- JOIN account_profiles p ON p.user_id=r.owner_id
- WHERE d.payload ? 'taskKey' AND d.payload->>'taskKey'=$1 AND d.sent_at IS NOT NULL
- AND (r.routing->>'email'<>'owner' OR r.member_id IS NULL)
- ${lock?'FOR SHARE OF r,p':''}`,[key])).rows[0];
+ AND r.owner_id=d.payload->>'ownerId' AND r.routing=d.payload->'routing'`}
+ LEFT JOIN account_profiles p ON p.user_id=r.owner_id
+ LEFT JOIN asset_access_pins ap ON ap.owner_id=r.owner_id AND ap.asset_id=r.asset_id
+ LEFT JOIN maintenance_access_pins jp ON jp.record_id=r.record_id
+ WHERE ${direct?'jp.link_key=$1':`d.payload ? 'taskKey' AND d.payload->>'taskKey'=$1 AND d.sent_at IS NOT NULL
+ AND (r.routing->>'email'<>'owner' OR r.member_id IS NULL)`}
+ ${lock?'FOR SHARE OF r':''}`,[direct?key.slice(4):key])).rows[0];
  if(!row)return null;
  const {dealerId,manager,shareToken}=row.routing;
  if(manager==='dealer'&&!await trackingEmailPermission(row.owner_id,row.asset_id,dealerId,'reminder',false,db,shareToken))return null;
+ // Sign each session against only the credential that was used.
+ row.credentials=[
+   {label:'Temporary PIN',hash:row.job_hash},
+   {label:'Asset PIN',hash:row.asset_hash},
+   {label:'General PIN',hash:row.general_hash},
+ ].filter(entry=>entry.hash);
  return row;
 }
 
@@ -65,31 +78,38 @@ async function handle(request:NextRequest,{params:{id}}:{params:{id:string}}){
      status:done?'done':'upcoming',title:'250-hour service',completedBy:done?'Your dealer':'',completedUsage:done?5275:null,
      computedStatusLabel:'Service',recurringEnabled:true,recurringIntervalUnit:'hours',recurringIntervalValue:250}});
   }
-  if(!/^task-[a-f0-9-]{36}$/.test(id))return unavailable();
-  const key=id.slice(5);
+  if(!/^(task|job)-[a-f0-9-]{36}$/.test(id))return unavailable();
+  await Promise.all([ensureAssetPins(),ensureJobPins()]);
+  const key=id.startsWith('job-')?id:id.slice(5);
   const task=await liveTask(key);
   if(!task||!await maintenanceAssetAvailable(task.owner_id,task.asset_id))return unavailable();
   const record=await reminderRecord(task.record_id);
   if(!record||record.userId!==task.owner_id||record.assetId!==task.asset_id||record.status!=='upcoming')return unavailable();
   const context=await getScanAssetAccessContextByAssetId(task.asset_id,{expectedOwnerUserId:task.owner_id});
-  const enabled=!!(context?.scanPinEnabled&&context.scanPinHash&&task.version);
-  if(pinAttempt&&enabled&&context){
+  if(!context)return unavailable();
+  const credentials:{label:string;hash:string}[]=task.credentials;
+  const enabled=credentials.length>0;
+  if(pinAttempt&&enabled){
    const {pin}=await businessBody(request,1024);
    const limit=await getDb().query(`INSERT INTO maintenance_pin_limits AS l(owner_id) VALUES($1)
     ON CONFLICT(owner_id) DO UPDATE SET attempts=CASE WHEN l.window_start<now()-interval '10 minutes' THEN 1 ELSE l.attempts+1 END,
     window_start=CASE WHEN l.window_start<now()-interval '10 minutes' THEN now() ELSE l.window_start END RETURNING attempts`,[task.owner_id]);
    if(limit.rows[0].attempts>10)return businessJson({error:'Try again in ten minutes.'},429);
-   if(typeof pin!=='string'||!/^\d{4,8}$/.test(pin)||!await verifyScanPin(pin,context.scanPinHash))return businessJson({error:'Incorrect asset PIN.'},401);
+   if(typeof pin!=='string'||!/^\d{4,8}$/.test(pin))return businessJson({error:'Incorrect PIN.'},401);
+   const matches=await Promise.all(credentials.map(({hash})=>verifyScanPin(pin,hash)));
+   const matched=credentials[matches.indexOf(true)];
+   if(!matched)return businessJson({error:'Incorrect PIN.'},401);
    await getDb().query('DELETE FROM maintenance_pin_limits WHERE owner_id=$1',[task.owner_id]);
-   return issue(id,task.version);
+   return issue(id,matched.hash);
   }
-  if(!enabled||!validSession(request,id,task.version)){
+  const authenticated=credentials.find(({hash})=>validSession(request,id,hash));
+  if(!authenticated){
    if(session?.user&&!pinAttempt){
     const response=await (post?account.POST:account.GET)(request,{params:{id:record.id}});
     if(!enabled||post||checklist)return response;
     if(response.ok&&(await response.clone().json()).canComplete)return response;
    }
-   return businessJson({pin:enabled,error:enabled?'Use the asset PIN or log in.':'Log in to continue.'},401);
+   return businessJson({pin:enabled,error:enabled?'Use a valid PIN or log in.':'Log in to continue.'},401);
   }
   if(checklist)return businessJson({items:[]});
   if(!post){
@@ -102,8 +122,8 @@ async function handle(request:NextRequest,{params:{id}}:{params:{id:string}}){
   await completeAssetMaintenanceRecord(record.userId,record.id,{completedAt,completedUsage,completedNotes,completedBy,maintenanceWork},
    {assetId:record.assetId,maintenanceType:record.maintenanceType,before:async client=>{
     const live=await liveTask(key,client,true);
-    if(!live||live.version!==task.version||!validSession(request,id,live.version))throw Error('Access changed');
-    await setAssetHistoryActor(client,'scan_pin','Asset PIN','Maintenance email');
+    if(!live||!live.credentials.some((item:{hash:string})=>item.hash===authenticated.hash)||!validSession(request,id,authenticated.hash))throw Error('Access changed');
+    await setAssetHistoryActor(client,'scan_pin',authenticated.label,id.startsWith('job-')?'Maintenance link':'Maintenance email');
    }});
   return businessJson({ok:true});
  }catch{return businessJson({error:'Unable to open or save this task. Check your access and details.'},400);}

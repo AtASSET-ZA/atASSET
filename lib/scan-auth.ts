@@ -23,6 +23,7 @@ const FIELD_MANAGER_OPEN_ERROR =
 type ScanSessionClaims = {
   ownerUserId: string;
   publicAssetCode: string;
+  assetPinRevision?: string;
   pinUpdatedAtMs: number;
   issuedAtMs: number;
   expiresAtMs: number;
@@ -137,6 +138,7 @@ function readScanSessionToken(token: string): ScanSessionClaims | null {
     return {
       ownerUserId,
       publicAssetCode,
+      assetPinRevision: parsed.assetPinRevision,
       pinUpdatedAtMs,
       issuedAtMs,
       expiresAtMs,
@@ -178,6 +180,7 @@ export function applyScanSessionCookie(
   claims: {
     ownerUserId: string;
     publicAssetCode: string;
+    assetPinRevision?: string;
     pinUpdatedAtIso: string;
   },
 ): void {
@@ -185,6 +188,7 @@ export function applyScanSessionCookie(
   const token = buildScanSessionToken({
     ownerUserId: claims.ownerUserId,
     publicAssetCode: normalizePublicAssetCode(claims.publicAssetCode),
+    assetPinRevision: claims.assetPinRevision,
     pinUpdatedAtMs: parseScanPinUpdatedAtMs(claims.pinUpdatedAtIso) ?? now,
     issuedAtMs: now,
     expiresAtMs: now + SCAN_SESSION_MAX_AGE_SECONDS * 1000,
@@ -274,6 +278,7 @@ export async function verifyScanPinForAsset(
       ok: true;
       asset: ScanSafeAsset;
       ownerUserId: string;
+      assetPinRevision?: string;
       pinUpdatedAtIso: string;
     }
   | UnauthorizedScanAccess
@@ -313,11 +318,7 @@ export async function verifyScanPinForAsset(
     return inactiveQrAccess();
   }
 
-  if (
-    !context.scanPinEnabled ||
-    !context.scanPinHash ||
-    !context.scanPinUpdatedAtIso
-  ) {
+  if (!context.scanPinEnabled) {
     return {
       ok: false,
       status: 403,
@@ -326,9 +327,17 @@ export async function verifyScanPinForAsset(
     };
   }
 
+  const {allowAssetAttempt,clearAssetAttempts}=await import('./scoped-pins');
+  if(!await allowAssetAttempt(context.asset.id))
+    return {ok:false,status:429,error:'Try again in ten minutes.',pinRequired:true};
   let isValidPin = false;
+  let assetPinRevision:string|undefined;
   try {
-    isValidPin = await verifyScanPin(pin, context.scanPinHash);
+    isValidPin = !!context.scanPinHash && !!context.scanPinUpdatedAtIso && await verifyScanPin(pin, context.scanPinHash);
+    if (!isValidPin && context.assetPinHash && context.assetPinRevision) {
+      isValidPin = await verifyScanPin(pin, context.assetPinHash);
+      assetPinRevision = context.assetPinRevision;
+    }
   } catch (error) {
     return {
       ok: false,
@@ -350,11 +359,13 @@ export async function verifyScanPinForAsset(
     };
   }
 
+  await clearAssetAttempts(context.asset.id);
   return {
     ok: true,
     asset: context.asset,
     ownerUserId: context.asset.userId,
-    pinUpdatedAtIso: context.scanPinUpdatedAtIso,
+    assetPinRevision,
+    pinUpdatedAtIso: context.scanPinUpdatedAtIso ?? '',
   };
 }
 
@@ -485,7 +496,7 @@ export async function authorizePublicQrScanAccess(
       ok: false,
       status: context.scanPinEnabled ? 401 : 403,
       error: context.scanPinEnabled
-        ? "Enter the farm scan PIN to open this asset."
+        ? "Enter a valid PIN to open this asset."
         : "Ask the owner to confirm that the QR scan PIN is enabled.",
       pinRequired: context.scanPinEnabled,
     };
@@ -499,9 +510,9 @@ export async function authorizePublicQrScanAccess(
     claims.ownerUserId !== context.asset.userId ||
     claims.publicAssetCode !== normalizedCode ||
     !context.scanPinEnabled ||
-    !context.scanPinHash ||
-    currentPinUpdatedAtMs === null ||
-    claims.pinUpdatedAtMs !== currentPinUpdatedAtMs
+    (claims.assetPinRevision
+      ? !context.assetPinHash || claims.assetPinRevision !== context.assetPinRevision
+      : !context.scanPinHash || currentPinUpdatedAtMs === null || claims.pinUpdatedAtMs !== currentPinUpdatedAtMs)
   ) {
     return {
       ok: false,

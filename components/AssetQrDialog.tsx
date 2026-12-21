@@ -1,10 +1,13 @@
 'use client';
 
+import {useState} from 'react';
+import {PinSettings,PinIcon} from './ScopedPin';
 import accountStyles from '../app/account/page.module.css';
 import QrCodePreview from './QrCodePreview';
 import styles from './AssetQrDialog.module.css';
 
 type AssetQrDialogProps = {
+  assetId?: string;
   titleId: string;
   title: string;
   kind: 'asset' | 'tank';
@@ -17,8 +20,9 @@ type AssetQrDialogProps = {
 };
 
 export default function AssetQrDialog({
-  titleId, title, kind, value, copied, onClose, onPrint, onDownload, onCopy,
+  assetId, titleId, title, kind, value, copied, onClose, onPrint, onDownload, onCopy,
 }: AssetQrDialogProps) {
+  const [editing,setEditing]=useState(false);
   return (
     <div className={`${styles.dialog} ${accountStyles.modalTheme}`} role="dialog" aria-modal="true"
       aria-labelledby={titleId} aria-describedby={`${titleId}-description`}>
@@ -27,14 +31,14 @@ export default function AssetQrDialog({
           <h3 id={titleId}>{title}</h3>
           <p id={`${titleId}-description`}>{kind === 'tank'
             ? 'Scan to access this tank. Fuel PIN required.'
-            : 'Scan to access this asset. Farm PIN required.'}</p>
+            : 'Scan to access this asset. General or asset PIN required.'}</p>
         </div>
         <button type="button" className={`${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`}
           onClick={onClose} aria-label="Close QR code" data-modal-close="true">
           <span aria-hidden="true">×</span>
         </button>
       </div>
-      <div className={styles.body}>
+      {editing && assetId ? <PinSettings kind="asset" id={assetId} back={()=>setEditing(false)}/> : <div className={styles.body}>
         <div className={styles.preview}>
           <QrCodePreview branded value={value} label={`QR code for ${title}`} />
         </div>
@@ -58,8 +62,9 @@ export default function AssetQrDialog({
             </svg>
             <span aria-live="polite">{copied ? 'Copied' : 'Copy scan link'}</span>
           </button>
+          {assetId && kind==='asset' && <button type="button" onClick={()=>setEditing(true)}><PinIcon/><span>Manage asset PIN</span></button>}
         </div>
-      </div>
+      </div>}
     </div>
   );
 }

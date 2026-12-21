@@ -237,7 +237,12 @@ test('task links limit PIN access to one live assignment and isolate sample clic
  assert.match(x.sent[0].html,/asset-cube.png/);
  assert.ok(x.sent[0].html.includes(x.record.assetMeta));
  const key=x.sent[0].html.match(/maintenance-reminder\/(task-[0-9a-f-]+)/)[1];
- await x.pg.exec("CREATE TABLE account_profiles(user_id text,scan_pin_updated_at timestamptz); INSERT INTO account_profiles VALUES('owner',now())");
+ await x.pg.exec("CREATE TABLE account_profiles(user_id text,scan_pin_updated_at timestamptz,scan_pin_enabled boolean,scan_pin_hash text); INSERT INTO account_profiles VALUES('owner',now(),true,'hash-1256')");
+ await x.pg.exec(`CREATE TABLE asset_register_items(id uuid PRIMARY KEY);
+ INSERT INTO asset_register_items VALUES('${asset}');
+ ALTER TABLE asset_maintenance_records ADD COLUMN asset_register_item_id uuid DEFAULT '${asset}',ADD COLUMN maintenance_type text DEFAULT 'checkup';
+ ALTER TABLE maintenance_schedule_routes ADD PRIMARY KEY(record_id);`);
+ const pins=load('lib/scoped-pins.ts',{'node:crypto':require('node:crypto'),'./db':{getDb:()=>({query:s=>x.pg.exec(s)})},'./scan-pin':{hashScanPin:async p=>'hash-'+p}});
  let writes=0,cookie='',login=null;
  process.env.SCAN_COOKIE_SECRET='unit-test-only';
  const mocks={
@@ -245,8 +250,9 @@ test('task links limit PIN access to one live assignment and isolate sample clic
   'business-network-api':{requireBusinessOrigin(){},businessBody:async r=>r.body,businessJson:(body,status=200)=>({body,status,cookies:{set:(name,value)=>{cookie=value;}}})},
   'db':{getDb:()=>x.pg},'maintenance-email-access':x.access,'maintenance-asset-lifecycle':{maintenanceAssetAvailable:async()=>true},
   'maintenance-reminders':{reminderRecord:async rid=>rid===id?x.record:null},
-  'scan-assets':{getScanAssetAccessContextByAssetId:async()=>({scanPinEnabled:true,scanPinHash:'hash'})},
-  'scan-pin':{verifyScanPin:async p=>p==='1256'},
+  'scoped-pins':pins,
+  'scan-assets':{getScanAssetAccessContextByAssetId:async()=>({scanPinEnabled:true,scanPinHash:'hash-1256',assetPinHash:'hash-8686'})},
+  'scan-pin':{verifyScanPin:async (p,h)=>h==='hash-'+p},
   'asset-maintenance':{completeAssetMaintenanceRecord:async(o,r,b,g)=>{await g.before(x.pg);writes++;}},
   'asset-history-schema':{setAssetHistoryActor:async()=>{}}
  };
@@ -259,6 +265,27 @@ test('task links limit PIN access to one live assignment and isolate sample clic
  assert.equal((await call('preview-completed','6135')).status,401);
  assert.equal((await call(key)).status,401);
  assert.equal(writes,0);
+ await x.pg.query("INSERT INTO asset_access_pins VALUES('owner',$1,'hash-8686',gen_random_uuid())",[asset]);
+ assert.equal((await call(key,'8686')).status,200);
+ await assert.rejects(pins.setJobPin(x.pg,'other',id,'333333'));
+ const link='job-'+await pins.setJobPin(x.pg,'owner',id,'123456');
+ assert.equal((await call(key)).status,200);
+ assert.equal((await call(key,'123456')).status,200);
+ assert.equal((await call(link,'123456')).status,200);
+ assert.equal((await call(link)).status,200);
+ await pins.setJobPin(x.pg,'owner',id,'444444');
+ assert.equal((await call(link)).status,410);
+ assert.equal((await call(key,'123456')).status,401);
+ assert.equal((await call(key,'444444')).status,200);
+ await pins.setJobPin(x.pg,'owner',id,null);
+ assert.equal((await call(key)).status,401);
+ assert.equal((await call(key,'444444')).status,401);
+ for(const status of ['done','cancelled']){
+   await pins.setJobPin(x.pg,'owner',id,'654321');
+   await x.pg.query('UPDATE asset_maintenance_records SET status=$1',[status]);
+   await x.pg.exec("UPDATE asset_maintenance_records SET status='upcoming'");
+   assert.equal((await call(key,'654321')).status,401);
+ }
  assert.equal((await call(key,'1256')).status,200);
  assert.equal((await call(key)).body.record.assetTitle,'QA tractor');
  assert.equal((await call(key,null,'POST')).status,200);

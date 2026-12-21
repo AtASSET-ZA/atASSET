@@ -68,6 +68,8 @@ export type ScanSafeAsset = {
 export type ScanAssetAccessContext = {
   managerDetailLine: string;
   asset: ScanSafeAsset;
+  assetPinHash?: string;
+  assetPinRevision?: string;
   scanPinHash: string;
   scanPinEnabled: boolean;
   scanPinUpdatedAtIso: string | null;
@@ -220,6 +222,8 @@ type ScanAccessRow = {
   updated_at: string | null;
   valuation_run_id?: string | number | null;
   selected_method?: string | null;
+  asset_pin_hash?:string;
+  asset_pin_revision?:string;
   scan_pin_hash: string | null;
   scan_pin_enabled: boolean | null;
   scan_pin_updated_at: string | null;
@@ -1241,6 +1245,7 @@ async function getScanAssetAccessContextForResolvedOwner(
   const db = getDb();
   await ensureAccountProfileColumns();
 
+  await (await import('./scoped-pins')).ensureAssetPins();
   const result = await db.query<ScanAccessRow>(
     `
       select
@@ -1302,8 +1307,9 @@ async function getScanAssetAccessContextForResolvedOwner(
         coalesce(to_jsonb(a)->>'selected_method', to_jsonb(a)->>'method', to_jsonb(a)->>'valuation_method', 'manual') as selected_method,
         coalesce(p.scan_pin_hash, '') as scan_pin_hash,
         coalesce(p.scan_pin_enabled, false) as scan_pin_enabled,
-        p.scan_pin_updated_at
+        p.scan_pin_updated_at, ap.pin_hash as asset_pin_hash, ap.revision as asset_pin_revision
       from asset_register_items a
+      left join asset_access_pins ap on ap.asset_id=a.id and ap.owner_id=$2::text
       left join valuation_runs vr
         on vr.id::text = nullif(trim(coalesce(to_jsonb(a)->>'valuation_run_id', to_jsonb(a)->>'run_id', '')), '')
       left join equipment_families ef
@@ -1332,9 +1338,11 @@ async function getScanAssetAccessContextForResolvedOwner(
       yearModel: row.year_model, hours: row.hours, lifeWorkedPercent: row.life_worked_percent,
       depreciationMethodUsed: row.depreciation_method_used, condition: row.condition,
     }),
-    scanPinHash: asText(row.scan_pin_hash),
+    assetPinHash: asText(row.asset_pin_hash),
+    assetPinRevision: asText(row.asset_pin_revision),
+    scanPinHash: row.scan_pin_enabled ? asText(row.scan_pin_hash) : '',
     scanPinEnabled:
-      Boolean(row.scan_pin_enabled) && Boolean(asText(row.scan_pin_hash)),
+      Boolean(row.asset_pin_hash || (row.scan_pin_enabled && row.scan_pin_hash && row.scan_pin_updated_at)),
     scanPinUpdatedAtIso: row.scan_pin_updated_at ?? null,
   };
 }

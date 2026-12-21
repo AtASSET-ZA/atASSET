@@ -1,4 +1,5 @@
 'use client';
+import {TemporaryPinStep} from './ScopedPin';
 import type {DealerRecipient} from '../lib/dealer-schedule-recipients';
 import { assetDetailLine } from '../lib/asset-display-details';
 import MaintenanceTriggerChoices from './MaintenanceTriggerChoices';
@@ -16,6 +17,7 @@ import styles from '../app/maintenance/page.module.css';
 import accountStyles from '../app/account/page.module.css';
 
 type Props = {
+  allowJobPin?:boolean;
   externalShare?: { token: string; assetId: string };
   accessId: string;
   leadId?: string | null;
@@ -132,6 +134,7 @@ function selectedAssetLabel(asset: DealerMaintenanceTrackedAsset): string {
 
 export default function DealerMaintenanceScheduleModal({
   accessId,
+  allowJobPin=false,
   externalShare,
   leadId,
   initialProposal = null,
@@ -145,7 +148,9 @@ export default function DealerMaintenanceScheduleModal({
   const [step, setStep] = useState<ScheduleStep>('maintenance-type');
   const [staff,setStaff] = useState<DropdownOption[]>([]);
   const [recipient,setRecipient] = useState<DealerRecipient|null>(null);
-  const lastStep = recipient ? 5 : 3;
+  const [temporaryPin,setTemporaryPin]=useState('');
+  const offerPin=allowJobPin && !initialRecord && recipient && asset?.ownerUserId===asset?.dealerUserId;
+  const lastStep = offerPin ? 6 : recipient ? 5 : 3;
   const [scheduleStep, setScheduleStep] = useState(0);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -274,6 +279,7 @@ export default function DealerMaintenanceScheduleModal({
     setError('');
     try {
       const schedulePayload = {
+        ...(offerPin && temporaryPin ? {temporaryPin}:{}),
         ...(recipient ? {dealerRecipient:recipient} : {}),
         accessId,
         leadId: leadId || null,
@@ -400,11 +406,11 @@ export default function DealerMaintenanceScheduleModal({
           </button>
         </header>
         <span className={styles.scheduleHiddenLabel} role="status" tabIndex={-1} data-schedule-step>
-          Step {scheduleStep + 1} of {lastStep + 1} · {scheduleStep === lastStep ? 'Notes' : ['Due', 'Reminder', 'Repeat', 'Assignment', 'Email reminder'][scheduleStep]}
+          Step {scheduleStep + 1} of {lastStep + 1} · {scheduleStep === lastStep ? 'Notes' : ['Due', 'Reminder', 'Repeat', 'Assignment', 'Email reminder','Temporary PIN'][scheduleStep]}
         </span>
         <div key={scheduleStep} className={`${styles.formModalScrollBody} ${maintenanceStyles.body}`}>
           <div className={styles.scheduleQuestion}>
-            {scheduleStep === 3 && recipient ? <>
+            {scheduleStep===5 && offerPin ? <TemporaryPinStep pin={temporaryPin} change={setTemporaryPin}/> : scheduleStep === 3 && recipient ? <>
               <MaintenanceDropdown person label="Assign to" value={recipient.staffId}
                 options={[{value:'',label:'My business account'},...staff]}
                 onChange={staffId=>setRecipient({staffId,email:staffId ? 'off':'dealer',address:''})}/>
@@ -439,7 +445,7 @@ export default function DealerMaintenanceScheduleModal({
             }
             if (scheduleStep < lastStep) setScheduleStep((current) => current + 1);
             else void submit();
-          }}>{saving ? 'Saving…' : scheduleStep < lastStep ? 'Next' : initialRecord || initialProposal ? 'Save changes' : `Schedule ${draft.maintenanceType}`}</button>
+          }}>{saving ? 'Saving…' : offerPin && scheduleStep === 5 && !temporaryPin ? 'Skip' : scheduleStep < lastStep ? 'Next' : initialRecord || initialProposal ? 'Save changes' : `Schedule ${draft.maintenanceType}`}</button>
         </footer>
       </section>
     </div>

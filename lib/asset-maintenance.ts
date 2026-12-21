@@ -136,6 +136,7 @@ export type AssetMaintenanceListResult = {
 };
 
 export type AssetMaintenanceDraftInput = {
+  temporaryPin?: unknown;
   dealerRecipient?: unknown;
   routing?: unknown;
   assetId?: unknown;
@@ -1830,6 +1831,7 @@ async function scheduleAssignment(db: import('pg').PoolClient, userId: string, a
 
 export async function createAssetMaintenanceRecord(userId: string, input: AssetMaintenanceDraftInput, guard: AssetMaintenanceCompletionOptions = {}): Promise<AssetMaintenanceRecord> {
   await ensureAssetMaintenanceTables();
+  if (guard.ownerRouting && input.temporaryPin) await (await import('./scoped-pins')).ensureJobPins();
 
   const db = await getDb().connect();
   try {
@@ -1912,6 +1914,9 @@ export async function createAssetMaintenanceRecord(userId: string, input: AssetM
   const created = await getAssetMaintenanceRecordByIdWithClient(db, userId, result.rows[0]?.id ?? '');
   if (!created) throw new Error('MAINTENANCE_NOT_FOUND');
   if (routing) await saveScheduleRouting(db, created, routing, 'memberId' in assigned ? String(assigned.memberId) : assigned.id,true);
+  if (guard.ownerRouting && routing && input.temporaryPin) {
+    await (await import('./scoped-pins')).setJobPin(db,userId,created.id,input.temporaryPin);
+  }
   await guard.after?.(db, created);
   await db.query('COMMIT');
   return created;

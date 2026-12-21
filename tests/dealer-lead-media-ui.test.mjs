@@ -32,7 +32,7 @@ test('dealer QR reuses the owner QR experience and partner-scoped renderer', () 
   assert.match(read('app/asset-register/asset-register-client.tsx'), /<AssetQrDialog\s+titleId="asset-qr-title"/);
   assert.match(read('app/fuel/fuel-client.tsx'), /<AssetQrDialog\s+titleId="fuel-qr-title"/);
   assert.match(dialog, /<QrCodePreview branded/);
-  assert.match(dialog, /Scan to access this asset\. Farm PIN required\./);
+  assert.match(dialog, /Scan to access this asset\. General or asset PIN required\./);
   assert.match(dialog, /Scan to access this tank\. Fuel PIN required\./);
   assert.match(dialog, /Print QR label[\s\S]*Download QR[\s\S]*Copy scan link/);
   assert.match(qrRoute, /getServerSession\(\{[^}]*allowDealerApp: true/);

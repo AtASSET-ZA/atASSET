@@ -87,10 +87,6 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
   const showActions = isPhone && !native && !showLandscapeEntry && !showZoom && !showPinchGuide;
   const showFit = showActions && scale >= automaticScale * FIT_BUTTON_RATIO;
 
-  const qrCue = qrScan && phoneOrientation === 'portrait' && rotationState === 'idle'
-    ? preference.mode === 'auto' ? 'rotate' : scale >= automaticScale * 1.75 ? 'fit' : undefined
-    : undefined;
-
   const [compact, setCompact] = useState(false);
   const [zoomHint, setZoomHint] = useState('');
   const zoomMemory = useRef(new Map<string, number>());
@@ -670,7 +666,7 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
     </div>
     {landscapeEntry}
     {showActions && createPortal(
-      <div ref={actionsRef} className={styles.phoneActions} data-phone-actions data-qr-cue={zoomHint ? undefined : qrCue}
+      <div ref={actionsRef} className={styles.phoneActions} data-phone-actions
         style={actionHost ? { zoom: 1 / scale } : undefined}>
         {!editorOpen && !actionHost && isInstallPage(pathname) && <PhoneInstallInvite />}
         {rotationState === 'idle' && zoomHint && <span role="status" className={styles.turnHint}>{zoomHint}</span>}
@@ -681,6 +677,8 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
         </span>}
         <button type="button" className={styles.phoneAction} data-floating-rotate data-compact={compact || showFit ? '' : undefined} aria-busy={rotationState === 'turning'}
           aria-label={`Rotate to ${target}`} title={`Rotate to ${target}`} onClick={rotateScreen}>
+          {/* Restart the ring on each turn without replacing the focused button. */}
+          {qrScan && <i key={target} aria-hidden="true" className={styles.qrPulse} />}
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
             strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <g transform={target === 'portrait' ? 'translate(24 0) rotate(90)' : undefined}>
@@ -691,6 +689,8 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
           {!showFit && <span>Rotate to {target}</span>}
         </button>
         {showFit && <button type="button" className={styles.phoneAction} data-floating-fit onClick={fitToScreen}>
+          {qrScan && phoneOrientation === 'portrait' && scale >= automaticScale * 1.75 &&
+            <i aria-hidden="true" className={styles.qrPulse} />}
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
             strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M3 9V4h5m8 0h5v5m0 6v5h-5m-8 0H3v-5M3 4l6 6m12 10-6-6" />

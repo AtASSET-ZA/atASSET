@@ -1,6 +1,7 @@
 /* The shell, editor and actions use the same classes as MaintenanceChecklistBrowser. */
 .modal { --typing-field-surface:#eaf7ef; --typing-field-focus:#e1f2e7; --typing-field-text:#143e32; --typing-field-placeholder:#61776e; }
 .body { color:var(--app-text,#17362c); }
+.modal .body:has(> form .filter input[type="search"]) { margin-bottom:.65rem !important; }
 .stepTitle { margin:0; font-size:1rem; line-height:1.4; }
 .stepTitle:focus { outline:none; }
 .hint,.modal small { color:var(--app-muted,#607168); font-size:.88rem; line-height:1.5; }

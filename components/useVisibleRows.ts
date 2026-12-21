@@ -58,12 +58,17 @@ export function useVisibleRows(limit: number) {
     };
     const observer = new ResizeObserver(measure);
     observer.observe(list);
+    // Loading and notice rows can disappear above an unchanged list.
+    // Its size stays the same, but the bottom of the last visible row moves.
+    const siblings = new MutationObserver(measure);
+    if (list.parentElement) siblings.observe(list.parentElement, { childList: true });
     if (table) observer.observe(table);
     window.addEventListener('resize', measure);
     measure();
     return () => {
       window.removeEventListener('resize', measure);
       observer.disconnect();
+      siblings.disconnect();
       restore();
     };
   }, [list, limit]);

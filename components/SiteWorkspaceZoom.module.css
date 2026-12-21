@@ -623,12 +623,12 @@
 }
 @keyframes qrControlPulse {
   0%, 33%, 66%, 100% { background: transparent; box-shadow: 0 0 0 0 transparent; }
-  10% { background: #087957; box-shadow: 0 0 0 6px #38efaccc; }
-  32% { background: transparent; box-shadow: 0 0 0 14px #38efac00; }
-  43% { background: #1257b5; box-shadow: 0 0 0 6px #51baffcc; }
-  65% { background: transparent; box-shadow: 0 0 0 14px #51baff00; }
-  76% { background: #6636ad; box-shadow: 0 0 0 6px #be91ffcc; }
-  99% { background: transparent; box-shadow: 0 0 0 14px #be91ff00; }
+  10% { background: #c62828; box-shadow: 0 0 0 6px #ff5252cc; }
+  32% { background: transparent; box-shadow: 0 0 0 14px #ff525200; }
+  43% { background: #bc4b00; box-shadow: 0 0 0 6px #ff941fcc; }
+  65% { background: transparent; box-shadow: 0 0 0 14px #ff941f00; }
+  76% { background: #087957; box-shadow: 0 0 0 6px #38efaccc; }
+  99% { background: transparent; box-shadow: 0 0 0 14px #38efac00; }
 }
 @media print { .phoneActions { display: none; } }
 

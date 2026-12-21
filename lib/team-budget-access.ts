@@ -7,7 +7,7 @@ import { listCostBudgetsWithProgress, createCostBudget, updateCostBudget, setBud
 import { listMyInvoiceAssets } from './my-invoices';
 import { teamWriteGuard } from './team-write-guard';
 /** Return null for ordinary owner/app callers; preserve their existing access logic. */
-export async function teamBudgetResponse(request: Request, budgetId?: string): Promise<NextResponse | null> {
+export async function teamBudgetResponse(request: Request, budgetId?: string, dates?: import('./cost-budgets').BudgetDates): Promise<NextResponse | null> {
   const scope = await getDesktopScope(new URL(request.url).searchParams.get('desktopMembershipId') || undefined);
   if (!scope) return null;
   const resolved = await resolveOwnerWorkspaceContext(request);
@@ -16,7 +16,7 @@ export async function teamBudgetResponse(request: Request, budgetId?: string): P
   if (!scope.grant.permissions.viewBudgets) return NextResponse.json({ok:false,error:'Budget access is not enabled.'},{status:403});
   try {
     const ids = (await getWorkspaceAssetIds(workspace))!;
-    const budgets = (await listCostBudgetsWithProgress(workspace.ownerUserId, {recordAlerts:false})).filter(budget => budget.groupAssetIds?.length ? budget.groupAssetIds.every(id => ids.has(id)) : budget.assetId ? ids.has(budget.assetId) : scope.grant.scope === 'all');
+    const budgets = (await listCostBudgetsWithProgress(workspace.ownerUserId, {recordAlerts:false, dates})).filter(budget => budget.groupAssetIds?.length ? budget.groupAssetIds.every(id => ids.has(id)) : budget.assetId ? ids.has(budget.assetId) : scope.grant.scope === 'all');
     if (request.method === 'GET') {
       const assets = (await listMyInvoiceAssets(workspace.ownerUserId)).filter(asset => ids.has(asset.id)).map(asset => ({...asset,value:scope.grant.permissions.viewValues ? asset.value : 0}));
       const registers = scope.grant.scope === 'all' ? (await listAssetRegisters(workspace.ownerUserId)).map(register => ({value:register.id,label:register.businessName})) : [];

@@ -11,6 +11,7 @@ export type CostBudgetStatusName = 'on_track' | 'warning' | 'over_budget';
 export type CostBudgetAlertKind = 'warning' | 'over_budget';
 
 export type CostBudgetProgress = {
+  closedPeriod?: boolean;
   groupAssetIds?: string[];
   members?: {id: string; title: string; spent: number}[];
   expected?: number;
@@ -72,6 +73,7 @@ export type CostBudgetAlertEvent = {
 };
 
 type CostBudgetRow = {
+  window_start?: string;
   group_asset_ids: string[];
   group_name: string | null;
   members: CostBudgetProgress['members'];
@@ -432,8 +434,11 @@ async function recordCrossedBudgetAlerts(budgets: CostBudgetProgress[]): Promise
 const BUDGET_INVOICE_AMOUNT = `case when budget.include_vat then invoice.total_inc_vat
   else coalesce(invoice.subtotal_ex_vat, invoice.total_inc_vat - coalesce(invoice.vat_amount, 0))
 end`;
-const BUDGET_INVOICE_MATCH = `invoice.user_id = budget.user_id
-  and (cardinality(budget.group_asset_ids) = 0 or invoice.asset_register_item_id = any(budget.group_asset_ids))
+const invoiceWindow = `invoice.invoice_date >= case when budget.period = 'monthly' then $2::date else $4::date end
+  and invoice.invoice_date < case when budget.period = 'monthly' then $3::date else $5::date end`;
+function invoiceMatch(window: string) {
+  return `invoice.user_id = budget.user_id
+  and (coalesce(cardinality(budget.group_asset_ids), 0) = 0 or invoice.asset_register_item_id = any(budget.group_asset_ids))
   and (budget.register_id is null or exists (
     select 1 from public.asset_register_items member where member.id = invoice.asset_register_item_id
       and member.user_id = budget.user_id and member.register_id = budget.register_id
@@ -445,8 +450,7 @@ const BUDGET_INVOICE_MATCH = `invoice.user_id = budget.user_id
     budget.asset_register_item_id is null
     or invoice.asset_register_item_id = budget.asset_register_item_id
   )
-  and invoice.invoice_date >= case when budget.period = 'monthly' then $2::date else $4::date end
-  and invoice.invoice_date < case when budget.period = 'monthly' then $3::date else $5::date end
+  and ${window}
   and (
     budget.include_fuel_slip_costs
     or coalesce(invoice.source, 'manual') <> 'fuel_slip'
@@ -455,6 +459,8 @@ const BUDGET_INVOICE_MATCH = `invoice.user_id = budget.user_id
     invoice.created_by_dealer_user_id is null
     or invoice.owner_storage_status in ('owner', 'approved')
   )`;
+}
+const BUDGET_INVOICE_MATCH = invoiceMatch(invoiceWindow);
 
 export type BudgetCostEntry = {
   id: string;
@@ -515,14 +521,43 @@ export async function listBudgetCostEntries(
   };
 }
 
-export async function listCostBudgetsWithProgress(userId: string, options: { recordAlerts?: boolean } = {}): Promise<CostBudgetProgress[]> {
+export type BudgetDates = { year: number | null; month: number | null };
+
+// Each period uses the last applicable revision. Never treat an unknown old group as an account budget.
+const budgetWindows = `
+  with versions as (
+    select h.*, h.budget_id as id, h.valid_from as created_at, h.valid_from as updated_at,
+      case when period = 'annual' then 'year' else 'month' end as unit
+    from public.asset_cost_budget_history h
+    where h.user_id = $1 and (h.valid_to is null or h.valid_to > h.valid_from)
+      and ($3::int is null or h.period = 'monthly')
+  ), windows as (
+    select distinct on (v.id, v.period, d.start_at) v.*,
+      d.start_at::date as window_start,
+      (d.start_at + ('1 ' || v.unit)::interval)::date as window_end
+    from versions v
+    cross join lateral generate_series(
+      date_trunc(v.unit, v.valid_from at time zone 'Africa/Johannesburg'),
+      date_trunc(v.unit, least(v.valid_to - interval '1 microsecond', now()) at time zone 'Africa/Johannesburg'),
+      ('1 ' || v.unit)::interval
+    ) d(start_at)
+    where ($2::int is null or extract(year from d.start_at) = $2)
+      and ($3::int is null or extract(month from d.start_at) = $3)
+      and (v.valid_to is null or d.start_at < date_trunc(v.unit, now() at time zone 'Africa/Johannesburg'))
+    order by v.id, v.period, d.start_at, v.revision desc
+  )`;
+
+export async function listCostBudgetsWithProgress(userId: string, options: { dates?: BudgetDates; recordAlerts?: boolean } = {}): Promise<CostBudgetProgress[]> {
   await ensureCostBudgetTables();
   const now = new Date();
   const monthly = currentCostBudgetPeriodWindow('monthly', now);
   const annual = currentCostBudgetPeriodWindow('annual', now);
+  const dates = options.dates;
   const result = await getDb().query<CostBudgetRow>(
     `
+      ${dates ? budgetWindows : ''}
       select
+        ${dates ? 'budget.window_start::text,' : ''}
         budget.id::text,
         budget.user_id,
         budget.asset_register_item_id::text,
@@ -541,7 +576,7 @@ export async function listCostBudgetsWithProgress(userId: string, options: { rec
         spend.last_cost_at,
         budget.created_at,
         budget.updated_at
-      from public.asset_cost_budgets budget
+      from ${dates ? 'windows' : 'public.asset_cost_budgets'} budget
       left join public.asset_budget_recurring_preferences preference on preference.budget_id = budget.id
       left join public.asset_registers register on register.id = budget.register_id and register.user_id = budget.user_id
       left join public.asset_register_items asset
@@ -554,22 +589,25 @@ export async function listCostBudgetsWithProgress(userId: string, options: { rec
           coalesce(sum(${BUDGET_INVOICE_AMOUNT}), 0) as spent,
           max(coalesce(invoice.updated_at, invoice.created_at)) as last_cost_at
         from public.asset_invoices invoice
-        where ${BUDGET_INVOICE_MATCH}
+        where ${dates ? invoiceMatch('invoice.invoice_date >= budget.window_start and invoice.invoice_date < budget.window_end') : BUDGET_INVOICE_MATCH}
         group by invoice.asset_register_item_id) lines
       ) spend on true
       where budget.user_id = $1
+        ${dates ? 'and (budget.group_asset_ids is not null or budget.asset_register_item_id is not null or budget.register_id is not null)' : ''}
       order by
+        ${dates ? 'budget.window_start desc,' : ''}
         case when budget.asset_register_item_id is null then 0 else 1 end,
         lower(coalesce(asset.title, '')),
         budget.period,
         budget.created_at
     `,
-    [userId, monthly.start, monthly.end, annual.start, annual.end],
+    dates ? [userId, dates.year, dates.month] : [userId, monthly.start, monthly.end, annual.start, annual.end],
   );
 
   const budgets = result.rows.map((row) => {
     const period: CostBudgetPeriod = row.period === 'annual' ? 'annual' : 'monthly';
-    const window = period === 'annual' ? annual : monthly;
+    const current = period === 'annual' ? annual : monthly;
+    const window = row.window_start ? currentCostBudgetPeriodWindow(period, new Date(row.window_start + 'T12:00:00Z')) : current;
     const amount = Math.max(0, Number(row.amount) || 0);
     const warningPercent = Math.max(MIN_WARNING_PERCENT, Math.min(MAX_WARNING_PERCENT, Number(row.warning_percent) || 80));
     const spent = Math.max(0, Math.round((Number(row.spent) || 0) * 100) / 100);
@@ -597,6 +635,7 @@ export async function listCostBudgetsWithProgress(userId: string, options: { rec
       includeRecurringCosts: row.include_recurring_costs !== false,
       includeFuelSlipCosts: Boolean(row.include_fuel_slip_costs),
       revision: Math.max(1, Number(row.revision) || 1),
+      closedPeriod: window.key !== current.key,
       periodKey: window.key,
       periodLabel: window.label,
       periodStart: window.start,
@@ -612,7 +651,7 @@ export async function listCostBudgetsWithProgress(userId: string, options: { rec
     } satisfies CostBudgetProgress;
   });
 
-  if (options.recordAlerts !== false) await recordCrossedBudgetAlerts(budgets);
+  if (!dates && options.recordAlerts !== false) await recordCrossedBudgetAlerts(budgets);
   return budgets;
 }
 

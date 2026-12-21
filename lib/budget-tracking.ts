@@ -1,7 +1,7 @@
 import type { CostBudgetProgress } from './cost-budgets';
 
-export type TrackedBudget = Pick<CostBudgetProgress, 'groupAssetIds' | 'members' | 'id' | 'assetId' | 'assetTitle' | 'period' | 'periodLabel' | 'periodKey' | 'revision' | 'periodEnd' | 'amount' | 'spent' | 'remaining' | 'overBy' | 'percentUsed' | 'warningPercent' | 'includeVat' | 'includeFuelSlipCosts' | 'status' | 'categories' | 'registerId' | 'expected' | 'includeRecurringCosts' | 'recurringCosts'>;
-export type BudgetFilters = { asset: string; period: string; status: string };
+export type TrackedBudget = Pick<CostBudgetProgress, 'closedPeriod' | 'groupAssetIds' | 'members' | 'id' | 'assetId' | 'assetTitle' | 'period' | 'periodLabel' | 'periodKey' | 'revision' | 'periodEnd' | 'amount' | 'spent' | 'remaining' | 'overBy' | 'percentUsed' | 'warningPercent' | 'includeVat' | 'includeFuelSlipCosts' | 'status' | 'categories' | 'registerId' | 'expected' | 'includeRecurringCosts' | 'recurringCosts'>;
+export type BudgetFilters = { year?: string; month?: string; asset: string; period: string; status: string };
 export const EMPTY_BUDGET_FILTERS: BudgetFilters = { asset: 'all', period: 'all', status: 'all' };
 // A forecast changes what is safe to spend, never the recorded ledger total.
 export function budgetPosition(budget: TrackedBudget, included = budget.includeRecurringCosts !== false) {

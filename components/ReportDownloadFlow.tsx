@@ -51,6 +51,9 @@ type Props = {
   title: string; allLabel: string;
   scopeKind?: keyof typeof scopeCopy;
   assets: Array<{ id: string; title: string; serialNumber?: string; meta?: string; selectedMethod?: string; categoryLabel?: string }>;
+  downloadDisabled?: boolean;
+  initialYear?: string; initialMonth?: string;
+  renderTimeline?: (selection: ReportSelection, change: (selection: ReportSelection) => void, back: () => void, next: () => void, returning: boolean) => ReactNode;
   formatOptions?: (selection: ReportSelection) => ReactNode;
   costStep?: { className: string; content: ReactNode; canContinue: boolean };
   pdfOnly?: boolean; instantDownload?: boolean; compactTimeline?: boolean; skipTimeline?: boolean; years?: string[]; budgetPeriods?: boolean; lockedAssetId?: string;
@@ -90,9 +93,10 @@ function ReportOption({ kind, label, description, coloured, pressed, onClick }: 
   return <ScopeChoice pressed={pressed} colour={colour} label={label} description={description} icon={icon} onClick={onClick} />;
 }
 
-export default function ReportDownloadFlow({ pdfOnly = false, costStep, formatOptions, title, allLabel, scopeKind, assets, years = [], budgetPeriods = false, lockedAssetId, instantDownload = false, compactTimeline = false, skipTimeline = false, fields = [], scopes = [], onClose, onExit, nextClassName, onDownload }: Props) {
+export default function ReportDownloadFlow({ downloadDisabled, initialYear = 'all', initialMonth = 'all', renderTimeline, pdfOnly = false, costStep, formatOptions, title, allLabel, scopeKind, assets, years = [], budgetPeriods = false, lockedAssetId, instantDownload = false, compactTimeline = false, skipTimeline = false, fields = [], scopes = [], onClose, onExit, nextClassName, onDownload }: Props) {
   const [step, setStep] = useState<'scope' | 'asset' | 'costs' | 'timeline' | 'format'>(lockedAssetId ? (costStep ? 'costs' : skipTimeline ? 'format' : 'timeline') : 'scope');
-  const [selection, setSelection] = useState<ReportSelection>({ assetId: lockedAssetId || 'all', year: 'all', month: 'all', format: 'pdf', fields: Object.fromEntries(fields.map(field => [field.key, field.initial])) });
+  const [selection, setSelection] = useState<ReportSelection>({ assetId: lockedAssetId || 'all', year: initialYear, month: initialMonth, format: 'pdf', fields: Object.fromEntries(fields.map(field => [field.key, field.initial])) });
+  const [returning, setReturning] = useState(false);
   const [search, setSearch] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -142,12 +146,15 @@ export default function ReportDownloadFlow({ pdfOnly = false, costStep, formatOp
       if (lockedAssetId) onClose();
       else setStep(selection.assetId === 'all' ? 'scope' : 'asset');
     }
-    else if (step === 'format' && !skipTimeline) setStep('timeline');
+    else if (step === 'format' && !skipTimeline) { setReturning(true); setStep('timeline'); }
     else if ((step === 'timeline' || step === 'format') && !lockedAssetId) setStep(selection.assetId === 'all' ? 'scope' : 'asset');
     else if (step === 'asset') setStep('scope');
     else onClose();
   }
 
+  if (step === 'timeline' && renderTimeline) {
+    return renderTimeline(selection, setSelection, () => { setReturning(false); back(); }, () => setStep('format'), returning);
+  }
   return <div className={`${styles.overlay} ${report.backdrop}`} data-website-overlay onClick={event => { if (event.target === event.currentTarget) back(); }}>
     <div ref={dialog} className={`${styles.surface} ${step === 'asset' ? picker.modal : report.dialog} ${step === 'costs' ? costStep?.className : ''}`} data-maintenance-timeline={maintenanceTimeline || undefined} data-scope-kind={step === 'scope' ? scopeKind : undefined} data-cost-picker={step === 'costs' || undefined} data-compact-download={compactTimeline && step === 'timeline' ? "true" : undefined} data-download-dialog={step !== 'asset' ? 'true' : undefined} data-asset-choice-modal={step === 'asset' ? 'true' : undefined} role="dialog" aria-modal="true" aria-labelledby={titleId} aria-busy={busy} onKeyDown={event => {
       if (event.key === 'Escape') { event.stopPropagation(); if (!busy) back(); }
@@ -163,7 +170,7 @@ export default function ReportDownloadFlow({ pdfOnly = false, costStep, formatOp
           <ReportOption kind={scopeKind === 'fuelSlips' || scopeKind === 'maintenance' ? 'receipts' : 'all'} coloured={!!scopeKind} label={allLabel}
             description={copy.all}
             onClick={() => {
-              setSelection(s => ({ ...s, assetId: 'all', fields: Object.fromEntries(fields.map(field => [field.key, field.initial])) }));
+              setSelection(s => ({ ...s, assetId: 'all', ...(renderTimeline ? {} : {fields: Object.fromEntries(fields.map(field => [field.key, field.initial]))}) }));
               setStep(costStep ? 'costs' : 'timeline');
             }} />
           <ReportOption kind="asset" coloured={!!scopeKind} label="Specific asset"
@@ -221,7 +228,7 @@ export default function ReportDownloadFlow({ pdfOnly = false, costStep, formatOp
         <button type="button" disabled={busy} onClick={costStep || step === 'format' ? onClose : back}>Cancel</button>
         {step === 'costs' && <button type="button" data-download-primary="true" disabled={!costStep?.canContinue}
           onClick={() => setStep('format')}>Next</button>}
-        {step === 'format' && !instantDownload && <button type="button" disabled={busy} data-download-primary="true"
+        {step === 'format' && !instantDownload && <button type="button" disabled={busy || downloadDisabled} data-download-primary="true"
           onClick={() => costStep ? setStep('timeline') : void submit(selection.format)}>{busy ? 'Preparing…' : budgetPeriods ? selection.format === 'pdf' ? 'Open PDF report' : 'Download Excel' : 'Next'}</button>}
         {step === 'timeline' && <button type="button" className={nextClassName} disabled={busy} data-download-primary="true"
           onClick={() => costStep ? void submit(selection.format) : setStep('format')}>

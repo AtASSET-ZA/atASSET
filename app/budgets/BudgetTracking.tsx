@@ -7,7 +7,7 @@ import { isScrollbarInteraction } from '../../lib/scrollbar-interaction';
 import { categorySummary } from '../../lib/cost-categories';
 import { PageHelpHeading } from '../../components/PageHelp';
 import { useDesktopControls } from '../../components/DesktopWorkspace';
-import FilterFlow, { FilterQuestion } from '../../components/FilterFlow';
+import BudgetFilterSteps from './BudgetFilters';
 import LedgerDetailsCard from '../../components/LedgerDetailsCard';
 import RecurringCostsSwitch from '../../components/RecurringCostsSwitch';
 import ReportDownloadFlow, { type ReportSelection } from '../../components/ReportDownloadFlow';
@@ -57,6 +57,38 @@ function Dialog({ title, onClose, children, report = false, subtitle }: { subtit
     }}><header className={subtitle ? `${registerStyles.modalHeader} ${registerStyles.optionsModalHeader} ${umbrellaStyles.manageHeader}` : report ? undefined : budgetModalStyles.header} data-download-header="true"><div className={subtitle ? registerStyles.modalHeaderText : budgetModalStyles.headerText}><h2>{title}</h2>{subtitle ? <p>{subtitle}</p> : null}</div><button type="button" className={subtitle ? `${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}` : report ? undefined : budgetModalStyles.close} onClick={onClose} aria-label={`Close ${title.toLowerCase()}`} data-modal-close="true">{report || subtitle ? <span aria-hidden="true">×</span> : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>}</button></header>{subtitle ? <div className={`${registerStyles.modalScrollBody} ${registerStyles.optionsScrollBody} ${umbrellaStyles.manageMenuBody} ${costCardStyles.manageBody}`}><div className={`${registerStyles.optionsContent} ${umbrellaStyles.manageMenuContent}`}>{children}</div></div> : children}</div>
   </div>;
 }
+function rowKey(budget: TrackedBudget) {
+  return budget.closedPeriod ? budget.id + '-' + budget.periodKey : budget.id;
+}
+
+function useBudgetPeriods(year?: string, month = 'all', assetId = '') {
+  const desktop = useDesktopControls();
+  const request = useRef(desktop.request);
+  request.current = desktop.request;
+  const [retry, refresh] = useState(0);
+  const [result, setResult] = useState<{key:string; rows:TrackedBudget[]; error?:string}>();
+  const key = year ? new URLSearchParams({year, month, ...(assetId ? {disposedAssetId:assetId} : {})}).toString() : '';
+  useEffect(() => {
+    if (!key) { setResult(undefined); return; }
+    const controller = new AbortController();
+    setResult(undefined);
+    async function load() {
+      try {
+        const response = await request.current('/api/my-invoices/budgets?' + key, {cache:'no-store', signal:controller.signal});
+        if (!response.ok) throw new Error();
+        const {budgets} = await response.json() as {budgets:TrackedBudget[]};
+        if (!controller.signal.aborted) setResult({key, rows:budgets});
+      } catch {
+        if (!controller.signal.aborted) setResult({key, rows:[], error:'Could not load budget periods.'});
+      }
+    }
+    void load();
+    return () => controller.abort();
+  }, [key, retry]);
+  return {rows:result?.key === key ? result.rows : [], loading:!!key && result?.key !== key,
+    error:result?.key === key ? result.error : undefined, retry:() => refresh(n => n + 1)};
+}
+
 export default function BudgetTracking({ budgets, loading, error, onRetry, onRefresh, onAddRecurring, onAdd, onEdit, onDelete, scopeAssetId = '', reportAssets = [] }: {
   onRefresh: () => Promise<void>; onAddRecurring: (budget: TrackedBudget, onSaved: () => void) => void;
   scopeAssetId?: string;
@@ -65,8 +97,7 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
   onAdd: () => void; onEdit: (id: string) => void; onDelete: (id: string) => void;
 }) {
   const desktop = useDesktopControls();
-  const budgetAssetIds = new Set(budgets.flatMap(budget => budget.assetId ? [budget.assetId] : budget.groupAssetIds ?? []));
-  const exportAssets = reportAssets.filter(asset => budgetAssetIds.has(asset.id));
+  const exportAssets = scopeAssetId ? reportAssets.filter(asset => asset.id === scopeAssetId) : reportAssets;
   const [pageSize, setPageSize] = useState<ListPageSize>(6);
   const [page, setPage] = useState(1);
   const [query, setQuery] = useState('');
@@ -97,31 +128,50 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
   const [download, setDownload] = useState<{ budget?: TrackedBudget } | null>(null);
 
   const [downloadChoice, setDownloadChoice] = useState<{scope: string; included: boolean} | null>(null);
-  const reportScope = (selection: ReportSelection) => [selection.assetId, selection.fields.period, selection.fields.status].join('/');
+  const reportScope = (selection: ReportSelection) => [selection.assetId, selection.year, selection.month, selection.fields.period, selection.fields.status].join('/');
+  const [preview, setPreview] = useState<ReportSelection>();
+  const previewPeriods = useBudgetPeriods(download && !download.budget ? preview?.year : undefined, preview?.month);
+  const previewFilters = preview && {asset:preview.assetId, period:preview.fields.period, status:preview.fields.status};
+  const previewMatching = previewFilters ? filterTrackedBudgets(previewPeriods.rows, '', previewFilters) : [];
+  const overrideForPreview = preview && downloadChoice?.scope === reportScope(preview) ? downloadChoice.included : undefined;
+  const canDownload = !!download?.budget || !!(previewFilters && filterTrackedBudgets(previewPeriods.rows, '', previewFilters, overrideForPreview).length);
   function recurringReportOption(selection: ReportSelection) {
-    const matching = download?.budget ? [download.budget] : filterTrackedBudgets(budgets, '', {asset:selection.assetId, period:selection.fields.period, status:selection.fields.status});
-    const count = matching.filter(budget => budget.includeRecurringCosts !== false).length;
-    const saved = count === 0 ? false : count === matching.length ? true : 'mixed';
+    if (download?.budget?.closedPeriod) return <p>{download.budget.periodLabel} · Recorded costs only</p>;
+    if (previewPeriods.loading) return <p role="status">Checking budget periods…</p>;
+    if (previewPeriods.error) return <p role="alert">{previewPeriods.error} <button onClick={previewPeriods.retry}>Retry</button></p>;
+    const matching = download?.budget ? [download.budget] : previewMatching;
+    const active = matching.filter(budget => !budget.closedPeriod);
+    if (!matching.length) return <p>No matching budgets. Go back to change the filters.</p>;
+    if (!active.length) return <p>{matching.length} closed budget {matching.length === 1 ? 'period' : 'periods'} · Recorded costs only</p>;
+    const count = active.filter(budget => budget.includeRecurringCosts !== false).length;
+    const saved = count === 0 ? false : count === active.length ? true : 'mixed';
     const scope = reportScope(selection);
     const override = downloadChoice?.scope === scope ? downloadChoice.included : null;
     return <div className={styles.reportSwitch}>
+      {!canDownload && <p role="status">No matching budgets with this recurring cost setting.</p>}
       <RecurringCostsSwitch checked={override ?? saved} disabled={!matching.length}
-        hint={override !== null ? 'For this download only.' : saved === 'mixed' ? `Using saved settings · ${count} of ${matching.length} budgets include recurring costs.` : 'Starts with your saved budget setting.'}
+        hint={override !== null ? 'For this download only.' : saved === 'mixed' ? `Using saved settings · ${count} of ${active.length} current budgets include recurring costs.` : 'Starts with your saved budget setting.'}
         onChange={included => setDownloadChoice({scope, included})} />
       {override !== null && <button type="button" className={styles.resetChoice} onClick={() => setDownloadChoice(null)}>Use saved settings</button>}
     </div>;
   }
 
-  const visible = filterTrackedBudgets(budgets, query, filters);
+  const history = useBudgetPeriods(filters.year, filters.month, scopeAssetId);
+  // Live rows stay connected to edits and scheduled payments in the parent.
+  const periods = filters.year ? history.rows.flatMap(row => {
+    if (scopeAssetId && row.assetId !== scopeAssetId && !row.groupAssetIds?.includes(scopeAssetId)) return [];
+    return row.closedPeriod ? [row] : budgets.filter(b => b.id === row.id && b.periodKey === row.periodKey);
+  }) : budgets;
+  const visible = filterTrackedBudgets(periods, query, filters);
   const pageLimit = pageSize === 'all' ? Math.max(1, visible.length) : pageSize;
   const pageCount = Math.max(1, Math.ceil(visible.length / pageLimit));
   const safePage = Math.min(page, pageCount);
   const pagedBudgets = visible.slice((safePage - 1) * pageLimit, safePage * pageLimit);
   useEffect(() => { setPage(1); }, [query, filters]);
   useEffect(() => { setPage(current => Math.min(current, pageCount)); }, [pageCount]);
-  const hasExpandedCard = pagedBudgets.some(budget => budget.id === expandedId);
+  const hasExpandedCard = pagedBudgets.some(budget => rowKey(budget) === expandedId);
   const attention = filterTrackedBudgets(budgets, query, {...filters, status:'attention'}).length;
-  const count = Object.values(filters).filter(v => v !== 'all').length;
+  const count = Object.values(filters).filter(v => v && v !== 'all').length + (filters.year === 'all' ? 1 : 0);
   const payments = budgets.find(b => b.id === paymentsId);
   const selected = budgets.find(b => b.id === manageId);
   const ready = !loading && !error;
@@ -130,8 +180,8 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
     <section className={ledger.pageTitleBlock}><div><PageHelpHeading topic="budgets"><h1>BUDGET TRACKING SYSTEM</h1></PageHelpHeading><WorkspaceViewSwitch label="Switch to Cost Ledger" href="/my-invoices?view=costs" /></div></section>
     <section className={ledger.costActionGrid} aria-label="Budget actions">
       <button className={`${ledger.secondaryButton} ${ledger.costActionButton} ${ledger.costActionAdd}`} data-budget-trigger="add" onClick={onAdd} disabled={!ready}><Icon kind="add" />Add Budget</button>
-      <button className={`${ledger.secondaryButton} ${ledger.costActionButton} ${ledger.toolbarFilterButton} ${styles.alertButton}`} onClick={() => setFilters({ ...filters, status: filters.status === 'attention' ? 'all' : 'attention' })} aria-pressed={filters.status === 'attention'} disabled={!ready} data-tooltip={filters.status === 'attention' ? 'Show all budgets again.' : 'Show budgets that need attention.'} data-tooltip-style="description"><Icon kind="alerts" />Alerts {attention ? `(${attention})` : ''}</button>
-      <button className={`${ledger.primaryButton} ${ledger.costActionButton} ${ledger.costActionDownload}`} onClick={() => {if(desktop.allow('exportCosts')) { setDownloadChoice(null); setDownload({}); }}} disabled={!ready || !budgets.length} data-tooltip="Download your budget reports." data-tooltip-style="description"><Icon kind="download" />Download</button>
+      <button className={`${ledger.secondaryButton} ${ledger.costActionButton} ${ledger.toolbarFilterButton} ${styles.alertButton}`} onClick={() => setFilters({ asset: filters.asset, period: filters.period, status: filters.status === 'attention' && !filters.year ? 'all' : 'attention' })} aria-pressed={!filters.year && filters.status === 'attention'} disabled={!ready} data-tooltip={!filters.year && filters.status === 'attention' ? 'Show all budgets again.' : 'Show current budgets that need attention.'} data-tooltip-style="description"><Icon kind="alerts" />Alerts {attention ? `(${attention})` : ''}</button>
+      <button className={`${ledger.primaryButton} ${ledger.costActionButton} ${ledger.costActionDownload}`} onClick={() => {if(desktop.allow('exportCosts')) { setDownloadChoice(null); setPreview(undefined); setDownload({}); }}} disabled={!ready} data-tooltip="Download your budget reports." data-tooltip-style="description"><Icon kind="download" />Download</button>
     </section>
     <div className={`${ledger.invoiceToolbar} ${ledger.ownerInvoiceToolbar} ${styles.searchToolbar}`}>
       <label className={ledger.searchWrap}><Icon kind="search" /><input className={ledger.searchInput} type="search" placeholder="Search budgets by asset or period..." aria-label="Search budgets" value={query} onChange={e => setQuery(e.target.value)} /></label>
@@ -146,18 +196,18 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
         {count > 0 && <button type="button" className={ledger.clearAppliedFilters} onClick={() => setFilters(EMPTY_BUDGET_FILTERS)}>Clear filters</button>}
       </div>
     </div>
-    {count || query ? <div className={styles.results}><span>{visible.length} matching budgets{filters.status === 'attention' ? ' · Alerts' : ''}</span>{query && <button onClick={() => setQuery('')}>Clear search</button>}</div> : null}
-    {loading ? <p role="status">Loading budgets…</p> : error ? <div role="alert"><p>{error}</p><button onClick={onRetry}>Try again</button></div> : !visible.length ? <div className={ledger.emptyState}>{budgets.length ? filters.status === 'attention' ? 'No alerts for these budgets.' : 'No budgets match these filters.' : 'No budgets yet. Add a budget to start tracking spending.'}</div> : null}
-    {ready ? pagedBudgets.map(budget => <LedgerDetailsCard expanded={expandedId === budget.id} onToggle={() => toggleBudget(budget.id, true)} id={`cost-budget-${budget.id}`} key={budget.id} className={`${ledger.invoiceRow} ${styles.card} ${focusStyles.card} ${hasExpandedCard && expandedId !== budget.id ? focusStyles.muted : ''}`} data-status={budgetPosition(budget).status}>
-      <div className={styles.cardHeading} data-folded={expandedId !== budget.id || undefined}>
+    {count || query ? <div className={styles.results}><span>{visible.length} matching {filters.year ? 'budget periods' : 'budgets'}{filters.year ? ' · ' + (filters.month && filters.month !== 'all' ? new Date(2000, Number(filters.month)-1).toLocaleString('en-ZA',{month:'long'}) + ' ' : '') + (filters.year === 'all' ? 'All years' : filters.year) : filters.status === 'attention' ? ' · Alerts' : ''}</span>{query && <button onClick={() => setQuery('')}>Clear search</button>}</div> : null}
+    {history.error ? <p role="alert">{history.error} <button onClick={history.retry}>Retry</button></p> : loading || history.loading ? <p role="status">Loading budgets…</p> : error ? <div role="alert"><p>{error}</p><button onClick={onRetry}>Try again</button></div> : !visible.length ? <div className={ledger.emptyState}>{filters.year ? 'No matching budgets for this period.' : budgets.length ? filters.status === 'attention' ? 'No alerts for these budgets.' : 'No budgets match these filters.' : 'No budgets yet. Add a budget to start tracking spending.'}</div> : null}
+    {ready ? pagedBudgets.map(budget => <LedgerDetailsCard expanded={expandedId === rowKey(budget)} onToggle={() => toggleBudget(rowKey(budget), true)} id={`cost-budget-${rowKey(budget)}`} key={rowKey(budget)} className={`${ledger.invoiceRow} ${styles.card} ${focusStyles.card} ${hasExpandedCard && expandedId !== rowKey(budget) ? focusStyles.muted : ''}`} data-status={budgetPosition(budget).status}>
+      <div className={styles.cardHeading} data-folded={expandedId !== rowKey(budget) || undefined}>
         <div className={styles.identity}>
           <h2 className={ledger.invoiceTitle}>{budget.assetTitle}</h2>
           <p className={ledger.invoiceReference}>
             {budget.groupAssetIds?.length ? `${budget.groupAssetIds.length} ${budget.groupAssetIds.length === 1 ? 'asset' : 'assets'} · ` : ''}
-            {budget.period === 'monthly' ? 'Monthly · ' : 'Annual '}{budget.periodLabel} · {categorySummary(budget.categories)}{!budget.includeFuelSlipCosts && (!budget.categories?.length || budget.categories.includes('fuel')) ? ' · Excl. fuel slips' : ''}{expandedId === budget.id && (budget.includeVat === false ? ' · Excl. VAT' : ' · Incl. VAT')}
+            {budget.period === 'monthly' ? 'Monthly · ' : 'Annual '}{budget.periodLabel} · {categorySummary(budget.categories)}{!budget.includeFuelSlipCosts && (!budget.categories?.length || budget.categories.includes('fuel')) ? ' · Excl. fuel slips' : ''}{expandedId === rowKey(budget) && (budget.includeVat === false ? ' · Excl. VAT' : ' · Incl. VAT')}
           </p>
         </div>
-        {expandedId !== budget.id && <>
+        {expandedId !== rowKey(budget) && <>
           <div className={styles.spentBlock}>
             <strong className={`${ledger.invoiceTitle} ${costCardStyles.amount}`}>{budgetAmountLabel(budget.spent)}</strong>
             <span className={ledger.invoiceVatLabel}>Spent {budget.includeVat === false ? 'excl.' : 'incl.'} VAT</span>
@@ -165,16 +215,18 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
           <div className={styles.foldedProgress}><BudgetSummary budget={budget} folded /></div>
         </>}
         <div className={styles.cardActions}>
-          <button type="button" className={`${ledger.secondaryButtonSmall} ${ledger.invoiceEditButton}`} aria-expanded={expandedId === budget.id} aria-controls={`budget-details-${budget.id}`} onClick={() => toggleBudget(budget.id)}>
+          <button type="button" className={`${ledger.secondaryButtonSmall} ${ledger.invoiceEditButton}`} aria-expanded={expandedId === rowKey(budget)} aria-controls={`budget-details-${rowKey(budget)}`} onClick={() => toggleBudget(rowKey(budget))}>
             <ChevronDownIcon className={ledger.invoiceDetailsChevron} />
-            <span>{expandedId === budget.id ? 'Hide details' : 'View details'}</span>
+            <span>{expandedId === rowKey(budget) ? 'Hide details' : 'View details'}</span>
           </button>
-          <button className={`${ledger.secondaryButtonSmall} ${ledger.invoiceManageButton}`} aria-haspopup="dialog" data-budget-trigger={budget.id} onClick={() => setManageId(budget.id)}><ManageCostIcon className={ledger.buttonIcon} /><span>Manage</span></button>
+          {budget.closedPeriod ? <button className={ledger.secondaryButtonSmall} onClick={() => {
+            if (desktop.allow('exportCosts')) { setDownloadChoice(null); setDownload({budget}); }
+          }}>Download</button> : <button className={`${ledger.secondaryButtonSmall} ${ledger.invoiceManageButton}`} aria-haspopup="dialog" data-budget-trigger={rowKey(budget)} onClick={() => setManageId(budget.id)}><ManageCostIcon className={ledger.buttonIcon} /><span>Manage</span></button>}
         </div>
       </div>
-      {expandedId === budget.id && <BudgetSummary budget={budget} />}
-      {expandedId === budget.id ? <section id={`budget-details-${budget.id}`} className={styles.details} onClick={event => event.stopPropagation()} aria-label={`Budget details for ${budget.assetTitle}`}>
-        <BudgetCostDetails budget={budget} onRefresh={onRefresh} section={section} onSectionChange={setSection} onPayments={() => { setSection(null); setPaymentsId(budget.id); }} />
+      {expandedId === rowKey(budget) && <BudgetSummary budget={budget} />}
+      {expandedId === rowKey(budget) ? <section id={`budget-details-${rowKey(budget)}`} className={styles.details} onClick={event => event.stopPropagation()} aria-label={`Budget details for ${budget.assetTitle}`}>
+        {budget.closedPeriod ? <p>Closed period · Recorded costs only</p> : <BudgetCostDetails budget={budget} onRefresh={onRefresh} section={section} onSectionChange={setSection} onPayments={() => { setSection(null); setPaymentsId(budget.id); }} />}
       </section> : null}
     </LedgerDetailsCard>) : null}
     {ready && visible.length > 0 ? <ListPagination
@@ -221,26 +273,28 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
           }} />
       </Dialog>
     ) : null}
-    {draftFilters && <FilterFlow title="Filter budgets"
-      onClose={() => setDraftFilters(null)}
-      onClear={() => { setFilters(EMPTY_BUDGET_FILTERS); setDraftFilters(null); }}
-      onApply={() => { setFilters(draftFilters); setDraftFilters(null); }}>
-      <FilterQuestion label="Which asset?" value={draftFilters.asset}
-        assetPicker={{title: 'Choose asset for budget filters', assets: exportAssets}}
-        options={[{value:'all', label:'All assets'}, ...exportAssets.map(asset => ({value:asset.id, label:asset.title}))]}
-        onChange={asset => setDraftFilters({...draftFilters, asset})} />
-      <FilterQuestion label="Which budget period?" presentation="cards" value={draftFilters.period}
-        options={[{value:'all',label:'All periods'}, {value:'monthly',label:'Monthly'}, {value:'annual',label:'Annual'}]}
-        onChange={period => setDraftFilters({...draftFilters, period})} />
-      <FilterQuestion label="Which budget status?" presentation="cards" value={draftFilters.status}
-        options={[{value:'all',label:'All statuses'}, {value:'on_track',label:'Within budget'}, {value:'attention',label:'Needs attention'}, {value:'warning',label:'Warnings and overdue payments'}, {value:'over_budget',label:'At limit or shortfall'}]}
-        onChange={status => setDraftFilters({...draftFilters, status})} />
-    </FilterFlow>}
+    {draftFilters && <BudgetFilterSteps value={draftFilters} assets={exportAssets} change={setDraftFilters}
+      close={() => setDraftFilters(null)} clear={() => setFilters(EMPTY_BUDGET_FILTERS)}
+      apply={() => { setFilters({...draftFilters, year:draftFilters.year ?? 'all', month:draftFilters.month ?? 'all'}); setDraftFilters(null); }} />}
     {desktop.dialog}{download ? <ReportDownloadFlow pdfOnly={Boolean(desktop.workspace)} title={download.budget?.assetTitle ?? 'Budget reports'} scopeKind="budgets" allLabel={download.budget?.periodLabel ?? 'All budgets'} assets={exportAssets} lockedAssetId={download.budget ? 'all' : scopeAssetId || undefined} skipTimeline={Boolean(download.budget)} budgetPeriods formatOptions={recurringReportOption}
-      fields={[{key:'period',label:'Budget period',initial:'all',options:[{value:'all',label:'Current month and year'},{value:'monthly',label:'Current monthly budgets'},{value:'annual',label:'Current annual budgets'}]},{key:'status',label:'Budget status',initial:'all',options:[{value:'all',label:'All statuses'},{value:'attention',label:'Needs attention'},{value:'on_track',label:'Within budget'}]}]}
+      fields={[{key:'period',label:'Budget period',initial:filters.period,options:[]},{key:'status',label:'Budget status',initial:filters.status,options:[]}]}
+      downloadDisabled={!canDownload} initialYear={filters.year} initialMonth={filters.month}
+      renderTimeline={(selection, change, back, next, returning) => <BudgetFilterSteps
+        value={{asset:selection.assetId, period:selection.fields.period, status:selection.fields.status, year:selection.year, month:selection.month}}
+        change={value => change({...selection, fields:{period:value.period,status:value.status},year:value.year ?? 'all',month:value.month ?? 'all'})}
+        close={() => setDownload(null)} clear={() => {}} back={back} returning={returning}
+        apply={() => { setPreview(selection); next(); }} />}
       onClose={()=>setDownload(null)} onDownload={async selection=>{
         const params=new URLSearchParams({format:selection.format === 'pdf' ? 'html' : 'xlsx',asset:selection.assetId,period:selection.fields.period,status:selection.fields.status});
-        if (download.budget) params.set('budgetId', download.budget.id);
+        if (download.budget) {
+          params.set('budgetId', download.budget.id);
+          params.set('period', download.budget.period);
+          params.set('year', download.budget.periodKey.slice(0,4));
+          params.set('month', download.budget.period === 'annual' ? 'all' : String(Number(download.budget.periodKey.slice(5))));
+        } else {
+          params.set('year',selection.year);
+          params.set('month',selection.month);
+        }
         if (downloadChoice?.scope === reportScope(selection)) params.set('recurring', String(downloadChoice.included));
         if (!desktop.allow('exportCosts')) return;
         const url=desktop.url('/api/my-invoices/budgets/report?'+params);

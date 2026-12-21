@@ -256,6 +256,10 @@
 .grid button:nth-child(2) span { --ink: #166aa9; }
 .grid button:nth-child(3) span { --ink: #7544a8; }
 .grid button:nth-child(4) span { --ink: #ad6107; }
+.grid button[data-choice="over_budget"] span { --ink: #bf293e; }
+.grid button[data-choice="over_budget"][aria-pressed="true"] { border-color: #bf293e; box-shadow: inset 0 0 0 1px #bf293e; background: color-mix(in srgb, #bf293e 8%, var(--app-surface, white)); }
+.grid button[data-choice="over_budget"] i { background: #bf293e; }
+.grid[data-count="5"] button { letter-spacing: -.02em; }
 .grid svg { fill: none; stroke: currentColor; stroke-width: 1.85; stroke-linejoin: round; stroke-linecap: round; width: 2rem; height: 2rem; }
 .grid button[aria-pressed="true"], .prompt button[aria-pressed="true"] {
   border-color: #21945d;

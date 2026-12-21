@@ -76,9 +76,9 @@ export function buildBudgetWorkbook(budgets: TrackedBudget[], generated: string,
   const withForecast = included.length > 0;
   const sheets: XlsxSheet[] = [{ name: 'Budgets', orientation: 'landscape', freezeRow: 4, columns: [42,16,24,20,20,20,20,18,18,18,26,26,18,...(withForecast ? [24,30] : [])], rows: [
     [{ value: 'Budget Tracking Report', style: 'title' }],
-    [{ value: `Generated ${generated} · Current budget periods`, style: 'subtitle' }],
+    [{ value: `Generated ${generated} · Selected budget periods`, style: 'subtitle' }],
     [{ value: 'Budgets may overlap. Do not add their totals together.', style: 'note' }],
-    ['Asset scope','Period','Current period','Budget','Recorded spending','Before reserves','Over budget','Used','Alert at','Fuel included','Status','Categories','VAT basis',...(withForecast ? ['Expected recurring costs','Available after recurring costs'] : [])].map(value => ({ value, style: 'tableHeader' })),
+    ['Asset scope','Period','Budget period','Budget','Recorded spending','Before reserves','Over budget','Used','Alert at','Fuel included','Status','Categories','VAT basis',...(withForecast ? ['Expected recurring costs','Available after recurring costs'] : [])].map(value => ({ value, style: 'tableHeader' })),
     ...budgets.map(b => [b.assetTitle,b.period,b.periodLabel,...[b.amount,b.spent,b.remaining,b.overBy].map(value => ({ value, style: 'currency' as const })),{ value: b.percentUsed / 100, style: 'percent' as const },{ value: b.warningPercent / 100, style: 'percent' as const },b.includeFuelSlipCosts,budgetStatusLabel(b, recurringOverride),categorySummary(b.categories),b.includeVat === false ? 'Excl. VAT' : 'Incl. VAT',
       ...(withForecast ? includeForecast(b, recurringOverride) ? [b.expected ?? 0, availableBudget(b, true)].map(value => ({value,style:'currency' as const})) : [null,null] : [])]),
   ] }];

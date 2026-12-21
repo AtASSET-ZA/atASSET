@@ -240,7 +240,7 @@ import {
 import styles from './page.module.css';
 import disposedStyles from './disposed.module.css';
 import DisposedHeader from './DisposedHeader';
-import { DisposalDialog, DisposalTiles, type DisposalAction } from './DisposedActions';
+import { DisposalDetailsDialog, DisposalDialog, DisposalTiles, type DisposalAction } from './DisposedActions';
 import { disposalDate, disposalMoney, disposalShowsAmount, disposalValue, outcomeLabel, type DisposalSummary } from '../../lib/disposal-summary';
 import futureStyles from './future-value.module.css';
 import revalueStyles from './recalculate-value.module.css';
@@ -20205,7 +20205,10 @@ export default function AssetRegisterClient({
         </div>
       ) : null}
 
-      {deleteCandidateAsset ? (
+      {deleteCandidateAsset?.saved ? (
+        <DisposalDetailsDialog title={deleteCandidateAsset.title} disposal={deleteCandidateAsset.saved}
+          onClose={closeDeleteConfirmDialog} onEdit={() => void handleConfirmDeleteAsset()} />
+      ) : deleteCandidateAsset ? (
         <div className={`${styles.modalOverlay} ${styles.confirmDeleteOverlay}`} data-website-overlay data-account-asset-modal>
           <div className={styles.modalBackdrop} data-website-overlay onClick={closeDeleteConfirmDialog} />
 
@@ -20221,7 +20224,7 @@ export default function AssetRegisterClient({
               <div className={styles.modalHeaderText}>
                 <h3 id="delete-confirm-title">Record an asset outcome</h3>
                 <p id="delete-confirm-copy">
-                  {deleteCandidateAsset.saved ? 'Review the saved outcome.' : 'Record what happened to this asset. For a sale or trade-in, you can also send its record to the buyer, dealer or supplier.'}
+                  Record what happened to this asset. For a sale or trade-in, you can also send its record to the buyer, dealer or supplier.
                 </p>
               </div>
               <button

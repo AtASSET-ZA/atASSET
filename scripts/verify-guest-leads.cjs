@@ -269,7 +269,7 @@ export default function Validation(){
   await page.waitForFunction(()=>document.body.textContent.includes('Who will receive this link?'));
   await click('Finance & accounting');await click('Accountant');
   await chooseAccess('View only',true);
-  await click('Continue');
+  await click('No password');
   await page.waitForSelector('dialog[open] textarea');
   await click('Continue');
    await page.waitForSelector('dialog[open] [data-share-consent]',{visible:true});
@@ -409,7 +409,7 @@ export default function Validation(){
    await page.waitForSelector('[data-share-permissions]');
    await click('Continue');
    await page.waitForSelector('[data-link-password-choices]');
-   await click('Continue');
+   await click('No password');
    await page.waitForSelector('dialog[open] [data-share-consent]',{visible:true});
    assert.equal(await page.$eval('dialog [data-share-consent]',e=>e.checked),false,'Each invitation requires acknowledgement');
    assert.equal(await page.$$eval('dialog a',els=>els.length),0,'No send links before consent');
@@ -436,7 +436,7 @@ export default function Validation(){
    await page.waitForSelector('[data-share-permissions]');
    await click('Continue');
    await page.waitForSelector('[data-link-password-choices]');
-   await click('Continue');
+   await click('No password');
    await page.waitForSelector('dialog[open] [data-share-consent]',{visible:true});
    assert.equal(await page.$('dialog input[type=email]'),null);
    assert.equal(await page.$('dialog input[type=file]'),null);
@@ -452,7 +452,7 @@ export default function Validation(){
    await page.waitForSelector('[data-share-permissions]');
    await click('Continue');
    await page.waitForSelector('[data-link-password-choices]');
-   await click('Continue');
+   await click('No password');
    await page.waitForSelector('dialog[open] [data-share-consent]',{visible:true});
    assert.equal(await page.$eval('dialog [data-share-consent]',e=>e.checked),false,'Each invitation requires acknowledgement');
    assert.equal(await page.$$eval('dialog a',els=>els.length),0,'No send links before consent');

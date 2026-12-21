@@ -769,7 +769,7 @@
 }
 
 .modalCard {
-  width: min(780px, 100%);
+  width: min(780px, var(--website-dialog-reference-width, 100%));
   max-height: calc(calc(var(--website-visible-height, 100dvh) * 1) - 2.5rem);
   overflow: auto;
   display: grid;
@@ -797,7 +797,7 @@
 }
 
 .manageModalCard {
-  width: min(1120px, 100%);
+  width: min(1120px, var(--website-dialog-reference-width, 100%));
   gap: clamp(1.05rem, calc(var(--website-design-vw, 1vw) * 1.5), 1.35rem);
 }
 
@@ -865,7 +865,7 @@
 }
 
 .deleteConfirmModal {
-  width: min(680px, 100%);
+  width: min(680px, var(--website-dialog-reference-width, 100%));
   position: relative;
   padding: clamp(1.25rem, calc(var(--website-design-vw, 1vw) * 2.4), 1.75rem);
   border: 1px solid var(--app-danger-line, rgba(235, 203, 203, 0.98));
@@ -1040,7 +1040,7 @@
 }
 
 .modalCard {
-  width: min(900px, 100%);
+  width: min(900px, var(--website-dialog-reference-width, 100%));
   overflow: auto;
   gap: 0;
   padding: 0;
@@ -1056,7 +1056,7 @@
 }
 
 .createModalCard {
-  width: min(880px, 100%);
+  width: min(880px, var(--website-dialog-reference-width, 100%));
 }
 
 .modalHeader {
@@ -1188,7 +1188,7 @@
 }
 
 .manageModalCard {
-  width: min(1180px, 100%);
+  width: min(1180px, var(--website-dialog-reference-width, 100%));
   max-height: calc(calc(var(--website-visible-height, 100dvh) * 1) - 2.5rem);
   overflow: auto;
 }
@@ -1361,7 +1361,7 @@
 }
 
 .deleteConfirmModal {
-  width: min(820px, 100%);
+  width: min(820px, var(--website-dialog-reference-width, 100%));
   padding: 0;
   overflow: visible;
   border-color: var(--app-danger-line, rgba(232, 188, 188, 0.98));
@@ -1606,7 +1606,7 @@
 }
 
 .qrLabelsModal {
-  width: min(1120px, 100%);
+  width: min(1120px, var(--website-dialog-reference-width, 100%));
   max-height: min(calc(var(--website-visible-height, 100vh) * 0.92), 880px);
   overflow: hidden;
 }
@@ -2745,7 +2745,7 @@
 
 /* === 2026-06-10 update: exact Manage / Move assets scroll container === */
 .manageModalCard {
-  width: min(1180px, 100%);
+  width: min(1180px, var(--website-dialog-reference-width, 100%));
   max-height: min(calc(var(--website-visible-height, 100dvh) * 0.86), 52rem);
   display: flex;
   flex-direction: column;
@@ -2908,7 +2908,7 @@
 }
 
 .exportFlowModal {
-  width: min(1050px, 100%);
+  width: min(1050px, var(--website-dialog-reference-width, 100%));
   max-height: min(calc(var(--website-visible-height, 100dvh) * 0.88), 54rem);
   display: flex;
   flex-direction: column;
@@ -2926,7 +2926,7 @@
 }
 
 .exportPickerModal {
-  width: min(1180px, 100%);
+  width: min(1180px, var(--website-dialog-reference-width, 100%));
   max-height: min(calc(var(--website-visible-height, 100dvh) * 0.9), 58rem);
 }
 
@@ -3371,12 +3371,12 @@
 }
 
 .exportChoiceModal {
-  width: min(860px, 100%);
+  width: min(860px, var(--website-dialog-reference-width, 100%));
   max-height: min(calc(var(--website-visible-height, 100dvh) * 0.88), 45rem);
 }
 
 .exportFormatModal {
-  width: min(1050px, 100%);
+  width: min(1050px, var(--website-dialog-reference-width, 100%));
 }
 
 .exportChoiceModal .exportFlowBody {
@@ -3678,7 +3678,7 @@
 }
 
 .editDetailsModalCard {
-  width: min(900px, 100%);
+  width: min(900px, var(--website-dialog-reference-width, 100%));
 }
 
 .exportFormatGridSingle {

@@ -671,6 +671,7 @@ fs.mkdirSync(output, { recursive: true });
       ['app/my-invoices/page.module.css', 'accountCostModal', 928],
       ['app/maintenance/page.module.css', 'schedulingDialog', 832],
       ['components/AssetQrDialog.module.css', 'qrDialog', 800],
+      ['app/budgets/page.module.css', 'manageDialog', 1056],
       ['components/DateInput.module.css', 'dateDialog', 832],
     ];
     for (const [sheet, name, logicalWidth] of cases) {
@@ -693,7 +694,7 @@ fs.mkdirSync(output, { recursive: true });
         host.dataset.costMenu = '';
         host.id = 'entry-probe';
         host.innerHTML = '<div data-website-overlay data-fuel-recording class="accountFuelBackdrop" style="position:fixed;inset:0;display:grid;place-items:safe center;padding:24px"><section role="dialog" aria-modal="true"><div class="financeTiles"><button>One</button><button>Two</button></div></section></div>';
-        host.querySelector('section').className = name;
+        host.querySelector('section').className = name === 'manageDialog' ? 'dialog manageDialog' : name;
         if (name === 'schedulingDialog') {
           host.innerHTML = '<div class="modalBackdrop maintenanceChoiceBackdrop" data-website-overlay role="dialog" aria-modal="true"><section class="formModal schedulingDialog simpleScheduleDialog">Add maintenance</section></div>';
         }
@@ -835,8 +836,12 @@ fs.mkdirSync(output, { recursive: true });
     await waitScale(portraitFit);
     await pinchAtCentre(40,80);
     await waitScale(portraitFit*2);
+    await page.waitForSelector('[data-floating-fit] .controlPulse');
+    await page.evaluate(() => { window.previousRing = document.querySelector('[data-floating-rotate] .controlPulse'); });
     await setViewport({width:844,height:390,isMobile:true,hasTouch:true});
     await waitScale(fit*2);
+    await page.waitForFunction(() => window.previousRing && !window.previousRing.isConnected &&
+      document.querySelector('[data-floating-rotate] .controlPulse') && !document.querySelector('[data-floating-fit] .controlPulse'));
     await page.evaluate(()=>window.renderRoute('/asset-register'));
     await waitScale(fit*1.6);
     await page.evaluate(()=>window.renderRoute('/my-invoices'));

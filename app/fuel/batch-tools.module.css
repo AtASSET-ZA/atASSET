@@ -1,8 +1,8 @@
 .dialog.dialog.dialog {
-  width: min(1000px, calc(100% - 32px));
+  width: min(1000px, calc(var(--website-phone-width, 100%) - 32px));
   padding: 28px;
 }
-.dialog.dialog[data-editing="true"] { width: min(780px, calc(100% - 32px)); }
+.dialog.dialog[data-editing="true"] { width: min(780px, calc(var(--website-phone-width, 100%) - 32px)); }
 .dialog.dialog > section { scrollbar-gutter: auto; padding-inline: 2px; grid-template-columns: minmax(0,1fr); }
 .dialog h3, .dialog label.caption { margin: 0; font-size: 18px; font-weight: 750; }
 .dialog > header p { color: var(--app-text-muted,#536c63); }
@@ -82,7 +82,7 @@
   border-color: var(--app-primary,#17654c);
 }
 .vat { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.dialog.dialog.dialog[data-managing=true] { width: min(1100px, calc(100% - 32px)); }
+.dialog.dialog.dialog[data-managing=true] { width: min(1100px, calc(var(--website-phone-width, 100%) - 32px)); }
 .dialog[data-managing=true] .tools > button { min-height: 42px; padding: 8px 16px; font-size: 15px; font-weight: 700; }
 .dialog[data-managing=true] .tools small { flex-basis: 100%; }
 .dialog[data-managing=true] .groups h3 { font-size: 19px; margin-bottom: 16px; }

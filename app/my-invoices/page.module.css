@@ -614,7 +614,7 @@
 .formModal,
 .filterModal,
 .downloadModal {
-  width: min(100%, 1120px);
+  width: min(var(--website-dialog-reference-width, 100%), 1120px);
   max-height: min(calc(var(--website-visible-height, 100vh) * 0.9), calc(calc(var(--website-visible-height, 100dvh) * 1) - 2.5rem));
   overflow: hidden;
   border: 1px solid var(--app-info-line, rgba(207, 224, 234, 0.95));
@@ -638,7 +638,7 @@
 
 .filterModal,
 .downloadModal {
-  width: min(100%, 720px);
+  width: min(var(--website-dialog-reference-width, 100%), 720px);
   display: grid;
   grid-template-rows: auto auto minmax(0, 1fr) auto;
 }
@@ -1058,14 +1058,14 @@
 }
 
 .filterModal {
-  width: min(100%, 800px);
+  width: min(var(--website-dialog-reference-width, 100%), 800px);
   overflow: visible;
 }
 
 .downloadModal,
 .sourceChoiceModal,
 .reportModal {
-  width: min(100%, 900px);
+  width: min(var(--website-dialog-reference-width, 100%), 900px);
 }
 
 .sourceChoiceGrid,
@@ -1549,7 +1549,7 @@
 .filterModal,
 .sourceChoiceModal,
 .reportModal {
-  width: min(100%, 960px);
+  width: min(var(--website-dialog-reference-width, 100%), 960px);
   max-height: none;
   overflow: visible;
   display: grid;
@@ -1827,7 +1827,7 @@
 /* === My Invoices: match Asset Register update modal styling === */
 .costFormModal,
 .costUploadModal {
-  width: min(100%, 1120px);
+  width: min(var(--website-dialog-reference-width, 100%), 1120px);
   max-height: min(calc(var(--website-visible-height, 100vh) * 0.92), calc(calc(var(--website-visible-height, 100dvh) * 1) - 1rem));
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
@@ -1841,7 +1841,7 @@
 
 .costUploadModal {
   box-sizing: border-box;
-  width: min(100%, 860px);
+  width: min(var(--website-dialog-reference-width, 100%), 860px);
   max-height: min(calc(var(--website-visible-height, 100dvh) * 0.9), calc(var(--website-visible-height, 100dvh) - 3rem));
   overflow: hidden;
 }
@@ -2772,7 +2772,7 @@
 
 /* === Cost Ledger staged report export === */
 .downloadExportModal {
-  width: min(100%, 960px);
+  width: min(var(--website-dialog-reference-width, 100%), 960px);
   max-height: none;
   overflow: visible;
   grid-template-rows: auto auto minmax(0, 1fr);
@@ -2791,7 +2791,7 @@
 }
 
 .downloadFormatModal {
-  width: min(100%, 980px);
+  width: min(var(--website-dialog-reference-width, 100%), 980px);
 }
 
 .downloadStageRail {
@@ -3416,7 +3416,7 @@
 
 .budgetModal,
 .budgetManagerModal {
-  width: min(100%, 1060px);
+  width: min(var(--website-dialog-reference-width, 100%), 1060px);
   max-height: min(calc(var(--website-visible-height, 100vh) * 0.88), calc(calc(var(--website-visible-height, 100dvh) * 1) - 1rem));
   grid-template-rows: auto minmax(0, 1fr) auto;
   gap: 0;
@@ -3586,7 +3586,7 @@
 }
 
 .budgetAssetPickerModal {
-  width: min(100%, 1120px);
+  width: min(var(--website-dialog-reference-width, 100%), 1120px);
   max-height: min(calc(var(--website-visible-height, 100vh) * 0.9), calc(calc(var(--website-visible-height, 100dvh) * 1) - 2.5rem));
   border-radius: clamp(1.45rem, calc(var(--website-design-vw, 1vw) * 2.2), 2rem);
 }
@@ -4245,7 +4245,7 @@
 }
 
 .budgetDeleteDialog {
-  width: min(100%, 520px);
+  width: min(var(--website-dialog-reference-width, 100%), 520px);
   display: grid;
   gap: 1rem;
   padding: clamp(1.2rem, calc(var(--website-design-vw, 1vw) * 3), 1.7rem);
@@ -5102,7 +5102,7 @@
 }
 
 .invoiceDropAssetPickerModal {
-  width: min(100%, 880px);
+  width: min(var(--website-dialog-reference-width, 100%), 880px);
   max-height: min(calc(var(--website-visible-height, 100dvh) * 0.84), 760px);
 }
 
@@ -5370,7 +5370,7 @@
 
 /* Spending budget follows the guided Contribution wizard with extra room for the four-step flow. */
 .downloadModal.budgetWizardModal {
-  width: min(1280px, 100%) !important;
+  width: min(1280px, var(--website-dialog-reference-width, 100%)) !important;
   max-height: min(calc(var(--website-visible-height, 100dvh) * 0.86), 760px);
 }
 
@@ -5679,7 +5679,7 @@
 
 /* Recurring costs use the same compact, guided pattern as Spending budgets. */
 .recurringWizardModal {
-  width: min(100%, 940px);
+  width: min(var(--website-dialog-reference-width, 100%), 940px);
   max-height: min(calc(var(--website-visible-height, 100dvh) * 0.94), 880px);
 }
 
@@ -5963,7 +5963,7 @@
 
 /* Manual costs use the same guided, review-before-save pattern as recurring costs. */
 .manualCostWizardModal {
-  width: min(1120px, 100%) !important;
+  width: min(1120px, var(--website-dialog-reference-width, 100%)) !important;
   max-height: min(calc(var(--website-visible-height, 100dvh) * 0.94), 880px);
 }
 
@@ -6080,7 +6080,7 @@
 
 /* Add Cost uses the same compact choice pattern as Fuel Slips. */
 .costChoiceModal {
-  width: min(100%, 1120px);
+  width: min(var(--website-dialog-reference-width, 100%), 1120px);
   max-height: min(calc(var(--website-visible-height, 100vh) * 0.9), calc(calc(var(--website-visible-height, 100dvh) * 1) - 2rem));
   grid-template-rows: auto auto auto;
   gap: 0;

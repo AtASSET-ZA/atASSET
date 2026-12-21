@@ -18,7 +18,7 @@
   -webkit-backdrop-filter: var(--modal-backdrop-filter);
   backdrop-filter: var(--modal-backdrop-filter);
 }
-.dialog { width: min(700px,100%); max-height: calc(var(--website-design-vh, 1dvh) * 90); overflow: auto; background: linear-gradient(var(--app-surface, #fff),var(--app-surface, #f5faf7)); padding: 32px; border: 1px solid var(--app-line, #d6e4dd); border-radius: 28px; box-shadow: 0 24px 70px var(--app-shadow-colour, #12352c33); }
+.dialog { width: min(700px,var(--website-dialog-reference-width, 100%)); max-height: calc(var(--website-design-vh, 1dvh) * 90); overflow: auto; background: linear-gradient(var(--app-surface, #fff),var(--app-surface, #f5faf7)); padding: 32px; border: 1px solid var(--app-line, #d6e4dd); border-radius: 28px; box-shadow: 0 24px 70px var(--app-shadow-colour, #12352c33); }
 .dialog header { display: flex; align-items: start; justify-content: space-between; gap: 24px; }
 .dialog h2 { margin: 0; font-size: 30px; color: var(--app-text, #173c32); }
 .dialog p { color: var(--app-muted, #657b72); }
@@ -42,7 +42,7 @@
 
 /* Match the other ledger Manage dialogs without changing budget deletion. */
 .dialog.manageDialog.manageDialog.manageDialog {
-  width: min(66rem, 100%) !important;
+  width: min(66rem, var(--website-dialog-reference-width, 100%)) !important;
 }
 .dialog.manageDialog header h2 {
   font-size: clamp(1.55rem, calc(var(--website-design-vw, 1vw) * 2.3), 2rem);

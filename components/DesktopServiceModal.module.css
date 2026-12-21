@@ -454,7 +454,7 @@
   place-items: center;
 }
 .dealerChoiceOverlay .modal {
-  width: min(560px, 100%);
+  width: min(560px, var(--website-dialog-reference-width, 100%));
   max-height: calc(var(--website-visible-height, 100dvh) - 32px);
   border: 1px solid var(--app-line, #d5e2df);
   border-radius: 24px;

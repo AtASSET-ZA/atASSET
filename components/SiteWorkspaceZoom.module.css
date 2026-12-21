@@ -603,25 +603,25 @@
   .phoneActions > .phoneAction { transition: none; }
 }
 /* Keep the icons and touch targets stationary as each colour expands. */
-.qrPulse { display: none; }
+.controlPulse { display: none; }
 @media (prefers-reduced-motion: no-preference) {
-  .phoneAction:has(> .qrPulse) {
+  .phoneAction:has(> .controlPulse) {
     position: relative;
     isolation: isolate;
     opacity: 1;
   }
-  .phoneAction > .qrPulse {
+  .phoneAction > .controlPulse {
     display: block;
     position: absolute;
     inset: -1px;
     z-index: -1;
     border-radius: inherit;
     pointer-events: none;
-    animation: qrControlPulse 2.7s ease-out .2s both;
+    animation: phoneControlPulse 2.7s ease-out .2s both;
   }
-  .phoneAction[data-floating-fit] > .qrPulse { animation-delay: 3s; }
+  .phoneAction[data-floating-fit] > .controlPulse { animation-delay: 3s; }
 }
-@keyframes qrControlPulse {
+@keyframes phoneControlPulse {
   0%, 33%, 66%, 100% { background: transparent; box-shadow: 0 0 0 0 transparent; }
   10% { background: #c62828; box-shadow: 0 0 0 6px #ff5252cc; }
   32% { background: transparent; box-shadow: 0 0 0 14px #ff525200; }

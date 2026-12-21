@@ -7,7 +7,7 @@ import dialog from '../../components/AccountDialog.module.css';
 import AssetActionIcon from '../../components/asset-register/AssetActionIcon';
 import RegisterActionButton from '../../components/asset-register/RegisterActionButton';
 import type { DisposalSummary } from '../../lib/disposal-summary';
-import {disposalDate,disposalValue,outcomeLabel} from '../../lib/disposal-summary';
+import {disposalDate,disposalShowsAmount,disposalValue,outcomeLabel} from '../../lib/disposal-summary';
 import styles from './disposed.module.css';
 import register from './page.module.css';
 
@@ -28,6 +28,64 @@ export function DisposalTiles({onSelect}:{onSelect:(action:'edit'|'restore'|'del
     </RegisterActionButton></div></>;
 }
 
+type DisposalAssetProps = {title: string; disposal: DisposalSummary};
+
+function DisposalAssetSummary({title, disposal, details}: DisposalAssetProps & {details?: boolean}) {
+  const day = new Intl.DateTimeFormat('en-GB', {
+    day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC',
+  }).format(new Date(disposal.day + 'T00:00:00Z'));
+
+  return <div className={styles.restoreSummary}>
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round">
+      <path d="M12 2 21 7v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10"/>
+    </svg>
+    <div><strong>{title}</strong><span>{details ? 'Disposed on ' + day : 'Disposed ' + day + ' · ' + outcomeLabel(disposal.reason)}</span></div>
+  </div>;
+}
+
+export function DisposalDetailsDialog({title, disposal, onClose, onEdit}: DisposalAssetProps & {
+  onClose: () => void;
+  onEdit: () => void;
+}) {
+  const ref = useLeadDialog(onClose, false);
+  const heading = useId();
+  return <div className={frame.overlay} data-website-overlay onMouseDown={event => {
+    if (event.target === event.currentTarget) onClose();
+  }}>
+    <section ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby={heading}
+      aria-describedby={heading + '-asset'} className={dialog.surface + ' ' + styles.restoreDialog}>
+      <header>
+        <div>
+          <h2 id={heading}>Asset disposal details</h2>
+          <p>Review how this asset was disposed of.</p>
+        </div>
+        <button type="button" data-modal-close="true" aria-label="Close" className={dialog.close} onClick={onClose}>×</button>
+      </header>
+      <div id={heading + '-asset'}>
+        <DisposalAssetSummary title={title} disposal={disposal} details />
+      </div>
+      <dl className={styles.detailsList}>
+        <div>
+          <dt>Disposal method</dt>
+          <dd className={styles.success}>{outcomeLabel(disposal.reason)}</dd>
+        </div>
+        {disposalShowsAmount(disposal) && <div>
+          <dt>Amount</dt>
+          <dd>{disposalValue(disposal)} excl. VAT</dd>
+        </div>}
+        <div>
+          <dt>Disposal notes</dt>
+          <dd>{disposal.note?.trim() || 'No further details recorded.'}</dd>
+        </div>
+      </dl>
+      <footer className={styles.restoreActions}>
+        <button type="button" className={register.secondaryButton} onClick={onClose}>Close</button>
+        <button type="button" className={register.primaryButton} onClick={onEdit}>Edit disposal details</button>
+      </footer>
+    </section>
+  </div>;
+}
+
 function DisposalConfirmation({title, disposal, word, busy, ready = true, onClose, onConfirm, children}: {
   title: string;
   disposal: DisposalSummary;
@@ -44,10 +102,6 @@ function DisposalConfirmation({title, disposal, word, busy, ready = true, onClos
   const description = useId();
   const deleting = word === 'DELETE';
   const enabled = ready && !busy && typed === word;
-  const day = new Intl.DateTimeFormat('en-GB', {
-    day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC',
-  }).format(new Date(disposal.day + 'T00:00:00Z'));
-
   return <div className={frame.overlay} data-website-overlay onMouseDown={event => {
     if (!deleting && event.target === event.currentTarget && !busy) onClose();
   }}>
@@ -63,12 +117,7 @@ function DisposalConfirmation({title, disposal, word, busy, ready = true, onClos
         <button type="button" data-modal-close="true" aria-label="Close" className={dialog.close} disabled={busy} onClick={onClose}>×</button>
       </header>
       <div id={description}>
-        <div className={styles.restoreSummary}>
-          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round">
-            <path d="M12 2 21 7v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10"/>
-          </svg>
-          <div><strong>{title}</strong><span>Disposed {day} · {outcomeLabel(disposal.reason)}</span></div>
-        </div>
+        <DisposalAssetSummary title={title} disposal={disposal} />
         {children}
       </div>
       {ready && <label className={styles.consent}>

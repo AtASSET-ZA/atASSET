@@ -98,3 +98,15 @@
 .previewStatus { display: flex; flex-wrap: wrap; align-items: baseline; gap: .5rem; }
 .retryPreview { padding: 0; border: 0; background: transparent; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
 .consent input:focus-visible, .retryPreview:focus-visible { outline: 2px solid var(--app-accent, #187053); outline-offset: 2px; }
+
+.detailsList { margin: 0; color: var(--app-text, #12352d); line-height: 1.5; }
+.detailsList > div {
+  display: grid;
+  grid-template-columns: minmax(0, 30%) minmax(0, 1fr);
+  gap: .75rem;
+  padding: 1rem 0;
+}
+.detailsList > div + div { border-top: 1px solid var(--app-line, #d5dfda); }
+.detailsList dt { font-weight: 800; }
+.detailsList dd { margin: 0; white-space: pre-wrap; font-weight: 550; }
+.detailsList + .restoreActions { margin-top: .35rem; }

@@ -11,7 +11,7 @@
 .manageClose { grid-column: -2; }
 
 .restoreDialog {
-  width: min(calc(var(--website-visible-width, 100vw) * .86), var(--website-dialog-reference-width, calc(100vw - 2.5rem)));
+  width: min(48rem, var(--website-dialog-reference-width, calc(100vw - 2.5rem)));
   max-height: calc(var(--website-visible-height, 100dvh) - 2.5rem);
   overflow-y: auto;
   padding: var(--account-dialog-padding);
@@ -32,21 +32,6 @@
   font-weight: 650;
   line-height: 1.5;
 }
-.restoreSummary, .restoreActions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: .75rem 1.5rem;
-}
-.restoreSummary {
-  margin-top: 1.35rem;
-  padding: .9rem 1.15rem;
-  border-radius: .75rem;
-  background: var(--app-surface-soft, #eaf1ee);
-}
-.restoreSummary strong { font-size: 1.1rem; }
-.restoreWarning { margin: 1rem 0 0; line-height: 1.5; }
 .restoreActions {
   justify-content: flex-end;
   gap: .65rem;
@@ -64,39 +49,52 @@
 
 .finalActions { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; gap: inherit; }
 
-.deleteDetails, .previewStatus {
-  margin: 1rem 0 0;
-  color: var(--app-text, #12352d);
-  line-height: 1.5;
+.restoreDialog header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+  padding-bottom: 1.25rem;
+  border-bottom: 1px solid var(--app-line, #d5dfda);
 }
-.deleteDetails summary {
-  width: fit-content;
-  max-width: 100%;
+.restoreDialog .danger { color: var(--app-danger, #a11020); font-weight: 800; }
+.restoreDialog .success { color: var(--app-success, #087647); font-weight: 800; }
+.restoreSummary {
   display: flex;
   align-items: center;
-  gap: .85rem;
-  padding: .15rem .4rem;
-  list-style: none;
-  cursor: pointer;
+  gap: 1.25rem;
+  margin-top: 1.25rem;
+  padding: .8rem 1.35rem;
+  border-radius: .85rem;
+  background: var(--app-surface-soft, #e5f0ec);
+  line-height: 1.4;
+  font-weight: 550;
+}
+.restoreSummary svg { width: 3rem; flex: none; }
+.restoreSummary strong { display: block; font-size: 1.25rem; font-weight: 800; }
+.notice, .previewStatus { margin: 1.1rem 0 0; font-weight: 550; line-height: 1.5; }
+.notice strong { display: block; font-weight: 800; }
+.consent {
+  display: grid;
+  gap: .65rem;
+  margin-top: 1.25rem;
+  font-size: 1.1rem;
+  font-weight: 800;
+}
+.consent input {
+  width: 100%;
+  min-width: 0;
+  min-height: 3rem;
+  box-sizing: border-box;
+  padding: .65rem .9rem;
+  color: inherit;
+  font: inherit;
   font-weight: 600;
+  background: var(--app-surface, #fff);
+  border: 1px solid var(--app-line, #98b7ad);
+  border-radius: .75rem;
 }
-.deleteDetails summary::-webkit-details-marker { display: none; }
-.deleteDetails summary::before {
-  content: '';
-  flex: 0 0 auto;
-  width: .42rem;
-  height: .42rem;
-  border: solid currentColor;
-  border-width: 0 2px 2px 0;
-  transform: rotate(-45deg);
-}
-.deleteDetails[open] summary::before { transform: rotate(45deg); }
-.deleteDetailsBody { margin: .8rem 0 0 1.85rem; }
-.deleteDetailsBody p { margin: .25rem 0; }
-.deleteDetailsBody p:has(strong) { margin-top: .8rem; }
-.deleteDetailsBody ul { padding-left: 1.2rem; margin: .25rem 0; }
-.deleteConsent { margin-top: 1rem; max-width: 22rem; }
-.deleteConsent input { min-width: 0; }
+.restoreActions { display: flex; flex-wrap: wrap; align-items: center; }
 .previewStatus { display: flex; flex-wrap: wrap; align-items: baseline; gap: .5rem; }
 .retryPreview { padding: 0; border: 0; background: transparent; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
-.deleteDetails summary:focus-visible, .retryPreview:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+.consent input:focus-visible, .retryPreview:focus-visible { outline: 2px solid var(--app-accent, #187053); outline-offset: 2px; }

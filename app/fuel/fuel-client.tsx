@@ -154,6 +154,7 @@ type FuelLedgerAsset = {
   currentValue?: number | null;
   canReceiveFuel: boolean;
   isActive?: boolean;
+  disposed?: boolean;
   usageMetric: 'hours' | 'km' | 'both' | 'percentage' | 'none';
   lifeWorkedPercent: number | null;
   workUseExcluded: boolean;
@@ -2070,6 +2071,12 @@ export default function FuelClient({
     [assets, assetScan, initialAssetId],
   );
 
+  const historicalEntryAssets = useMemo(() => {
+    if (assetScan || scan || desktop.workspace) return includedFuelAssets;
+    return assets.filter(asset => isIncludedFuelEntryAsset(asset) ||
+      (asset.disposed && asset.canReceiveFuel && !asset.workUseExcluded));
+  }, [assetScan,scan,desktop.workspace,assets,includedFuelAssets]);
+
   const selectedExclusionAssets = useMemo(() => {
     const selectedIds = new Set(selectedExclusionAssetIds);
     return assets.filter((asset) => selectedIds.has(asset.id));
@@ -2145,8 +2152,8 @@ export default function FuelClient({
     : fuelSlipFormPage === 'attachment' && !fuelSlipDraft.documentFileUrl && !fuelSlipDraft.originalFilename;
   const fuelSlipSearchTerm = fuelSlipPickerSearch.trim().toLowerCase();
   const filteredFuelSlipAssets = useMemo(
-    () => includedFuelAssets.filter((asset) => matchesFuelSlipAsset(asset, fuelSlipSearchTerm)),
-    [fuelSlipSearchTerm, includedFuelAssets],
+    () => historicalEntryAssets.filter((asset) => matchesFuelSlipAsset(asset, fuelSlipSearchTerm)),
+    [fuelSlipSearchTerm, historicalEntryAssets],
   );
   const selectedFuelSlipTargetName = selectedFuelSlipTarget?.asset?.title || linkedSlip?.assetTitle || 'Selected asset';
 
@@ -3267,7 +3274,7 @@ export default function FuelClient({
 
     if (!fuelSlipDraft.id && targetType === 'asset') {
       const targetAsset = assets.find((asset) => asset.id === targetId);
-      if (!targetAsset || (!isIncludedFuelEntryAsset(targetAsset) && !(initialReturnTo?.startsWith('/disposed-assets') && targetAsset.id===initialAssetId && targetAsset.canReceiveFuel && !targetAsset.workUseExcluded))) {
+      if (!targetAsset || !historicalEntryAssets.includes(targetAsset)) {
         setFuelSlipDraft((current) => ({ ...current, targetKey: '' }));
         setFuelSlipFlow(fuelSlipDraft.mode === 'manual' ? 'target-manual' : 'target-automatic');
         setNotice({
@@ -3356,7 +3363,7 @@ export default function FuelClient({
           method: reviewingExistingSlip ? 'PATCH' : 'POST',
           credentials: 'include',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({...payload,historicalDisposalEntry: initialReturnTo?.startsWith('/disposed-assets') && payload.assetId===initialAssetId}),
+          body: JSON.stringify({...payload,historicalDisposalEntry: historicalEntryAssets.some(asset => asset.id === payload.assetId && asset.disposed)}),
         },
       );
 
@@ -4500,14 +4507,14 @@ export default function FuelClient({
         <MissingFuelEntryModal
           storage={selectedStorage}
           fuelTypeLabel={formatFuelType(selectedStorage.fuelType)}
-          initialAssetId={assetScan ? initialAssetId : scan?.assetId}
+          initialAssetId={assetScan || pastFuel ? initialAssetId : scan?.assetId}
           scanHeaders={scanHeaders}
           pinEndpoint={scan?.pinEndpoint}
           assetEntryUrl={entryUrl}
           autoReturn={Boolean(assetScan)}
           workChoices={entryUrl || scan?.pinEndpoint ? scanChoices : undefined}
           purchases={scan?.pinEndpoint || desktop.workspace && !desktop.can('viewFuelCosts') ? undefined : purchases}
-          assets={includedFuelAssets}
+          assets={historicalEntryAssets}
           addedByLabel={addedByLabel}
 
           onClose={dismissModal}
@@ -4965,7 +4972,7 @@ export default function FuelClient({
 
       {(modalMode === 'add-fuel-choice' || modalMode === 'asset-storage-choice') && quickLaunchAsset ? (
         <AssetFuelChooser quickLaunchAsset={quickLaunchAsset} storages={storages} pastFuel={pastFuel}
-          onTank={assetScan ? openMissingFuelEntry : undefined}
+          onTank={assetScan || pastFuel ? openMissingFuelEntry : undefined}
           choosingStorage={modalMode === 'asset-storage-choice'}
           onSlip={() => setModalMode('fuel-slip')} onStorage={() => setModalMode('asset-storage-choice')}
           onBack={dismissModal} onCancel={closeModal} />

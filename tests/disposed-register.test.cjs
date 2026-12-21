@@ -86,11 +86,18 @@ test('VAT is calculated from the saved cents on every toggle', () => {
 
 test('disposal is owner scoped, sharing is recipient scoped, and restore cancels the transfer and link together', async()=>{
   const pg=new PGlite();
-  const query=(sql,params)=>pg.query(sql,params);
+  const query=async(sql,params)=>{
+    const result = await pg.query(sql,params);
+    return {...result, rowCount:result.affectedRows};
+  };
   const db={query,connect:async()=>({query,release(){}})};
   let actor={id:'owner',email:'owner@example.test',emailVerified:true};
   const session={getServerSession:async()=>({user:actor})};
+  const {ensureFinancialHistory,checkCostDate}=load('lib/financial-asset-history.ts',{'./db':{getDb:()=>db}});
   const overrides={
+    './account-documents':{},
+    '../../../../lib/fuel-ledger':{ensureFuelLedgerTables:async()=>{}},
+    '../../../../lib/cost-budgets':{ensureCostBudgetTables:async()=>{}},
     '../../../../lib/auth-session':session,'./auth-session':session,
     '../../../../lib/asset-register-account-access':{getAssetRegisterAccountAccess:async()=>true},
     '../../../../lib/account-documents':{},'../../../../lib/db':{getDb:()=>db},'./db':{getDb:()=>db},
@@ -111,7 +118,7 @@ test('disposal is owner scoped, sharing is recipient scoped, and restore cancels
     await query("INSERT INTO asset_lifecycle_events(id,owner_user_id,asset_register_item_id,event_type,reason,effective_date,amount_ex_vat,transfer_status,transfer_offer_id,asset_snapshot_json) VALUES($1,'owner',$2,'disposed','sold','2026-11-18',185000,'pending',$3,$4)",[event,id,offer,{title:'2018 Massey Ferguson 4708'}]);
     await query("INSERT INTO asset_transfer_offers VALUES($1,'owner','pending',NULL,now())",[offer]);
     actor.id='other';
-    assert.equal((await mutate({action:'restore'})).status,409);
+    assert.equal((await mutate({action:'restore',typedConfirmation:'RESTORE'})).status,409);
     actor.id='owner';
     assert.equal((await mutate({action:'edit',day:'2026-02-30',amount:130000})).status,409);
     assert.equal((await mutate({action:'edit',day:'2026-11-18',amount:0})).status,200);
@@ -125,14 +132,17 @@ test('disposal is owner scoped, sharing is recipient scoped, and restore cancels
     assert.equal(await sharedDisposal(token),null);
     actor.email='accountant@example.test';
     assert.equal((await sharedDisposal(token)).amount,0);
-    assert.equal((await mutate({action:'restore'})).status,200);
+    for (const typedConfirmation of [undefined, 'DELETE', 'restore', 'RESTORE ']) {
+      assert.equal((await mutate({action:'restore',typedConfirmation})).status,409);
+    }
+    assert.equal((await mutate({action:'restore',typedConfirmation:'RESTORE'})).status,200);
     assert.equal(await sharedDisposal(token),null);
     assert.equal((await query('SELECT lifecycle_state FROM asset_register_items')).rows[0].lifecycle_state,'active');
     assert.equal((await query('SELECT status FROM asset_transfer_offers')).rows[0].status,'cancelled');
-    assert.equal((await mutate({action:'restore'})).status,409);
+    assert.equal((await mutate({action:'restore',typedConfirmation:'RESTORE'})).status,409);
     await query("UPDATE asset_register_items SET user_id='buyer'");
     await query("UPDATE asset_lifecycle_events SET event_type='disposed',transfer_status='claimed'");
-    assert.equal((await mutate({action:'restore'})).status,409);
+    assert.equal((await mutate({action:'restore',typedConfirmation:'RESTORE'})).status,409);
     assert.equal((await mutate({action:'delete-preview'})).status,409);
     assert.equal((await mutate({action:'delete',confirmation:'previous'})).status,409);
     assert.equal((await mutate({action:'edit',amount:185000,day:'2026-11-19'})).status,200);
@@ -145,10 +155,10 @@ test('disposal is owner scoped, sharing is recipient scoped, and restore cancels
       [{id:event,reason:'scrapped',aim4price_sale_influence:null,aim4price_outcome_influence:'unsure'}]);
     assert.equal((await mutate({action:'edit',version,reason:'other',day:'2026-11-23',amount:null})).status,409);
     // Exercise the real preview and deletion queries using two assets and two shared files.
-    await pg.exec(`ALTER TABLE asset_register_items ADD photos jsonb, ADD documents jsonb;
+    await pg.exec(`ALTER TABLE asset_register_items ADD photos jsonb, ADD documents jsonb, ADD title text, ADD serial_number text, ADD register_id uuid;
       CREATE TABLE asset_invoices(id uuid PRIMARY KEY,user_id text,asset_register_item_id uuid REFERENCES asset_register_items ON DELETE CASCADE);
       CREATE TABLE asset_maintenance_records(user_id text,asset_register_item_id uuid REFERENCES asset_register_items ON DELETE CASCADE);
-      CREATE TABLE asset_invoice_documents(user_id text,asset_register_item_id uuid,upload_id text,upload_url text);
+      CREATE TABLE asset_invoice_documents(user_id text,asset_register_item_id uuid,upload_id text,upload_url text,id uuid default gen_random_uuid());
       CREATE TABLE asset_accountant_documents(owner_user_id text,asset_register_item_id uuid,upload_id text,upload_url text);
       CREATE TABLE asset_scan_events(asset_id uuid,photo_urls jsonb);
       CREATE TABLE asset_leads(owner_user_id text,asset_register_item_id uuid);
@@ -158,14 +168,26 @@ test('disposal is owner scoped, sharing is recipient scoped, and restore cancels
       CREATE TABLE asset_accounting_value_snapshots(LIKE asset_finance_agreement_assets);
       CREATE TABLE account_documents(id uuid PRIMARY KEY,user_id text,upload_id text);
       CREATE TABLE account_document_asset_links(document_id uuid,asset_id text);
-      CREATE TABLE fuel_storage_events(user_id text,asset_register_item_id text);
-      CREATE TABLE fuel_slips(upload_id text);
+      CREATE TABLE fuel_storage_events(user_id text,asset_register_item_id text,id uuid default gen_random_uuid());
+      CREATE TABLE fuel_slips(upload_id text,user_id text,asset_register_item_id uuid REFERENCES asset_register_items ON DELETE SET NULL,id uuid default gen_random_uuid());
+      CREATE TABLE asset_cost_budgets(user_id text,asset_register_item_id uuid REFERENCES asset_register_items ON DELETE CASCADE,id uuid default gen_random_uuid());
       CREATE TABLE document_capture_requests(final_invoice_id uuid,owner_user_id text,status text,completed_at timestamptz,resolved_at timestamptz,updated_at timestamptz,asset_register_item_id uuid);
       CREATE TABLE document_capture_files(promoted_upload_id text);
       CREATE TABLE asset_register_uploads(id text PRIMARY KEY,user_id text,file_name text);
       ALTER TABLE asset_lifecycle_events ADD disposal_group_name text;
       ALTER TABLE disposal_record_shares ADD FOREIGN KEY(event_id) REFERENCES asset_lifecycle_events ON DELETE CASCADE;`);
     await pg.exec(readFileSync('database/migrations/131-unified-asset-history.sql','utf8'));
+    const tables = ['asset_invoices','asset_invoice_documents','asset_cost_budgets','fuel_slips','fuel_storage_events'];
+    await query("UPDATE asset_register_items SET title='Tractor',serial_number='SN1' WHERE id=$1",[id]);
+    await query("INSERT INTO asset_invoices VALUES(gen_random_uuid(),'owner',$1)",[id]);
+    await query("INSERT INTO asset_invoice_documents VALUES('owner',$1,'bill',null)",[id]);
+    await query("INSERT INTO asset_register_uploads VALUES('bill','owner','Cost.pdf')");
+    await query("INSERT INTO asset_cost_budgets VALUES('owner',$1)",[id]);
+    await query("INSERT INTO fuel_slips VALUES(null,'owner',$1)",[id]);
+    await query("INSERT INTO fuel_storage_events VALUES('owner',$1)",[id]);
+    await ensureFinancialHistory(tables);
+    await checkCostDate(db,'owner',id,'2026-11-22');
+    await assert.rejects(checkCostDate(db,'owner',id,'2026-11-23'), /before disposal/);
     const other=randomUUID(), sharedDoc=randomUUID();
     const prefix='/api/asset-register/uploads/';
     await query("INSERT INTO asset_register_items(id,user_id,lifecycle_state,photos) VALUES($1,'owner','disposed',$2)",[other,JSON.stringify([prefix+'photo-shared'])]);
@@ -226,7 +248,14 @@ test('disposal is owner scoped, sharing is recipient scoped, and restore cancels
     assert.deepEqual((await query('SELECT id FROM asset_register_items')).rows,[{id:other}]);
     assert.deepEqual((await query("SELECT count(*)::int AS n,sum(amount_ex_vat)::int AS total FROM asset_lifecycle_events WHERE disposal_group_name='Equipment'")).rows,[{n:1,total:125}]);
     assert.deepEqual((await query('SELECT asset_id FROM account_document_asset_links')).rows,[{asset_id:other}]);
-    assert.deepEqual((await query('SELECT id FROM asset_register_uploads ORDER BY id')).rows,[{id:'photo-shared'},{id:'vault'}]);
+    assert.deepEqual((await query('SELECT id FROM asset_register_uploads ORDER BY id')).rows,[{id:'bill'},{id:'photo-shared'},{id:'vault'}]);
+    for (const table of tables) {
+      const retained = await query(`SELECT user_id,asset_register_item_id,historical_asset_id FROM ${table}`);
+      assert.deepEqual(retained.rows,[{user_id:'owner',asset_register_item_id:null,historical_asset_id:id}]);
+    }
+    assert.deepEqual((await query('SELECT user_id,id,title,serial_number FROM financial_asset_history')).rows,
+      [{user_id:'owner',id,title:'Tractor',serial_number:'SN1'}]);
+    await assert.rejects(checkCostDate(db,'owner',id,'2026-11-21'),/ASSET_NOT_FOUND/);
     assert.equal((await query('SELECT * FROM asset_leads')).rows.length,0);
   } finally {await pg.close();}
 });

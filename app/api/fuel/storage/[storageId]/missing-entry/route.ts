@@ -67,6 +67,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     await assertWorkspaceAssetAccess(workspace, payload.assetId);
     const result = await recordMissingFuelAssetIssue({
       ...payload,
+      historicalDisposalEntry: !workspace.team && !accountTankScan(request) && payload.historicalDisposalEntry === true,
       userId: workspace.ownerUserId,
       addedByName: workspace.actorName,
       addedByEmail: workspace.actorEmail,

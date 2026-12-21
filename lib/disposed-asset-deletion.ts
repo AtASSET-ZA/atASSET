@@ -1,3 +1,4 @@
+import { preserveFinancialHistory } from './financial-asset-history';
 import { assetDocumentColumns, assetPhotoColumns } from './asset-register-attachment-columns';
 import { createHash } from 'node:crypto';
 import type { PoolClient } from 'pg';
@@ -43,7 +44,7 @@ async function exclusiveFiles(client: PoolClient, owner: string, asset: string) 
         AND NOT EXISTS (SELECT 1 FROM account_documents d WHERE d.upload_id=u.id::text)
         AND NOT EXISTS (SELECT 1 FROM document_capture_files f WHERE f.promoted_upload_id=u.id::text)
         AND NOT EXISTS (SELECT 1 FROM fuel_slips f WHERE f.upload_id=u.id::text)
-        AND NOT EXISTS (SELECT 1 FROM asset_invoice_documents i WHERE i.asset_register_item_id<>$2 AND
+        AND NOT EXISTS (SELECT 1 FROM asset_invoice_documents i WHERE
           (i.upload_id=u.id::text OR strpos(i.upload_url,u.id::text)>0))
         AND NOT EXISTS (SELECT 1 FROM asset_accountant_documents i WHERE i.asset_register_item_id<>$2 AND i.upload_id=u.id::text)
         AND NOT EXISTS (SELECT 1 FROM asset_scan_events s WHERE s.asset_id<>$2 AND strpos(s.photo_urls::text,u.id::text)>0)
@@ -68,17 +69,14 @@ export async function disposedAssetDeletion(client: PoolClient, target: DeleteTa
     confirmation:createHash('sha256').update(JSON.stringify([target,files,counts.rows[0]])).digest('hex')};
   if (confirmation === undefined || confirmation !== preview.confirmation) return {preview,deleted:false};
 
-  // Keep the original capture files and audit trail. Its posted invoice is about to be removed.
-  await client.query(`UPDATE document_capture_requests c SET status='cancelled', final_invoice_id=NULL, completed_at=NULL,
-    resolved_at=now(), updated_at=now(), asset_register_item_id=NULL
-    FROM asset_invoices i WHERE c.final_invoice_id=i.id AND c.owner_user_id=$1 AND i.user_id=$1
-    AND i.asset_register_item_id=$2`,[owner,asset]);
+  await client.query(`UPDATE document_capture_requests SET asset_register_item_id=NULL
+    WHERE owner_user_id=$1 AND asset_register_item_id=$2`,[owner,asset]);
+  await preserveFinancialHistory(client,owner,asset);
   for (const table of ['asset_finance_agreement_assets','asset_accounting_value_snapshots','asset_recurring_commitment_assets','asset_accounting_review_items']) {
     await client.query(`DELETE FROM public.${table} WHERE owner_user_id=$1 AND asset_register_item_id=$2`,[owner,asset]);
   }
   await client.query(`DELETE FROM account_document_asset_links l USING account_documents d
     WHERE d.id=l.document_id AND d.user_id=$1 AND l.asset_id=$2`,[owner,asset]);
-  await client.query('UPDATE fuel_storage_events SET asset_register_item_id=NULL WHERE user_id=$1 AND asset_register_item_id=$2',[owner,asset]);
   await client.query('DELETE FROM asset_scan_events WHERE asset_id=$1',[asset]);
   // Claimed receipts can belong to an earlier sale, even when an owner reacquires the same asset.
   await client.query(`DELETE FROM asset_lifecycle_events WHERE owner_user_id=$1 AND asset_register_item_id=$2
@@ -86,7 +84,7 @@ export async function disposedAssetDeletion(client: PoolClient, target: DeleteTa
   const deleted = await client.query(`DELETE FROM asset_register_items WHERE id=$2 AND user_id=$1
     AND lifecycle_state IN ('disposed','transfer_pending') RETURNING id`,[owner,asset]);
   if (!deleted.rows.length) throw new Error('Asset ownership changed during deletion.');
-  // Cascades remove the asset's cost, maintenance, group and paperwork rows first.
+  // Cascades remove the asset's maintenance, group and paperwork rows first.
   await client.query('DELETE FROM asset_leads WHERE owner_user_id=$1 AND asset_register_item_id=$2',[owner,asset]);
   for (const catalog of catalogs) {
     const ids = files.filter(file=>file.catalog===catalog).map(file=>file.id);

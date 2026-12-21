@@ -39,12 +39,15 @@ test('fuel exclusions stay manageable on desktop but are hidden from operational
   assert.match(fuelClient, /function isIncludedFuelEntryAsset/);
   assert.match(fuelClient, /asset\.canReceiveFuel && asset\.isActive !== false && !asset\.workUseExcluded/);
   assert.match(fuelClient, /\(\) => assets\.filter\(isIncludedFuelEntryAsset\)/);
-  assert.match(fuelClient, /\(\) => includedFuelAssets\.filter\(\(asset\) => matchesFuelSlipAsset/);
+  assert.match(fuelClient, /if \(assetScan \|\| scan \|\| desktop\.workspace\) return includedFuelAssets/);
+  assert.match(fuelClient, /asset\.disposed && asset\.canReceiveFuel && !asset\.workUseExcluded/);
+  assert.match(fuelClient, /\(\) => historicalEntryAssets\.filter\(\(asset\) => matchesFuelSlipAsset/);
   assert.match(fuelClient, /assets=\{includedFuelAssets\}/);
   assert.match(fuelClient, /if \(requestedAsset\.workUseExcluded\)/);
   assert.match(fuelClient, /loadLedger\(\{ discardAssetsOnError: true \}\)/);
   assert.doesNotMatch(fuelClient, /styles\.workUseBadgeExcluded/);
-  assert.match(missingFuelEntryModal, /asset\.canReceiveFuel && asset\.isActive !== false && !asset\.workUseExcluded/);
+  assert.match(missingFuelEntryModal, /asset\.canReceiveFuel && \(asset\.isActive !== false \|\| asset\.disposed\) && !asset\.workUseExcluded/);
+  assert.match(ledger, /await checkDisposalDate\(client,userId,assetId,issueDate\)/);
   assert.match(petrolStationClient, /asset\.isActive !== false && asset\.canReceiveFuel && !asset\.workUseExcluded/);
   assert.match(fuelScanClient, /assets\.filter\(\(asset\) => asset\.isActive !== false && asset\.canReceiveFuel && !asset\.workUseExcluded\)/);
   assert.doesNotMatch(fuelScanClient, /isAuthenticatedAppMode \? assets\.filter/);
@@ -211,7 +214,8 @@ test('asset fuel-slip posting requires operational details and a recorded work a
 
 test('fuel-slip usage updates are explicit, monotonic and stale valuation only after an advance', () => {
   const saveFuelSlip = ledger.slice(ledger.indexOf('export async function saveFuelSlipTransaction'));
-  assert.match(saveFuelSlip, /const updateAssetUsage = normalizeBoolean\(input\.updateAssetUsage\) !== false && !usageNotApplicable/);
+  assert.match(saveFuelSlip, /updateAssetUsage = false;/);
+  assert.match(saveFuelSlip, /let updateAssetUsage = normalizeBoolean\(input\.updateAssetUsage\) !== false && !usageNotApplicable/);
   assert.match(saveFuelSlip, /if \(updateAssetUsage && usageReading !== null && currentUsageReading !== null && usageReading < currentUsageReading\)/);
   assert.match(saveFuelSlip, /usageAdvanced = updateAssetUsage\s+&& usageReading !== null\s+&& \(currentUsageReading === null \|\| usageReading > currentUsageReading\)/);
   assert.match(saveFuelSlip, /when \$6::boolean and \$3::numeric is not null\s+then greatest\(coalesce\(hours, \$3::numeric\), \$3::numeric\)/);

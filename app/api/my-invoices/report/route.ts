@@ -252,6 +252,9 @@ export async function GET(request: NextRequest) {
 
     const allowedBudgetData = budgetCostData ? await filterCostLedgerForWorkspace(workspace, budgetCostData) : null;
     const allowedAssetIds = new Set(data.assets.map(asset => asset.id));
+    if (!workspace.team && !dealer && !sharedScope && !group && !ownerAppMode) {
+      for (const invoice of allowedBudgetData?.invoices ?? []) allowedAssetIds.add(invoice.assetId);
+    }
     const reportBudgets = (workspace.team && !workspace.team.grant.permissions.viewBudgets ? [] : budgets).filter(budget => budget.assetId && allowedAssetIds.has(budget.assetId)
       && (!filters.assetId || budget.assetId === filters.assetId));
     const budgetInvoices = (allowedBudgetData?.invoices ?? []).filter(invoice => allowedAssetIds.has(invoice.assetId)

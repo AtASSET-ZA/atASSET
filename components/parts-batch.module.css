@@ -20,7 +20,17 @@
 }
 .toolbar button span { font-size: 23px; line-height: 1; }
 .toolbar small { flex-basis: 100%; }
-.parts .manageColumnRow { position: relative; min-width: 0; }
+.parts .manageColumnRow { display: flex; align-items: stretch; min-width: 0; }
+.parts .manageColumnRow:has(.options) {
+  background: var(--app-surface,#fff);
+  border: 1px solid var(--app-border,#bfd4ca);
+  border-radius: 11px;
+}
+.parts .manageColumnRow:has(:checked) {
+  background: var(--app-success-soft,#eaf6ef);
+  border-color: var(--app-success-line,#acd4bf);
+}
+.parts .manageColumnRow:focus-within { border-color: var(--app-primary,#17654c); }
 .parts .manageColumnRow label, .parts .locked {
   display: flex;
   align-items: center;
@@ -33,44 +43,59 @@
   font-size: 15px;
   border-radius: 11px;
 }
-.parts .manageColumnRow label { padding-right: 46px; }
+.parts .manageColumnRow label {
+  min-width: 0;
+  min-height: 48px;
+  padding: 6px 6px 6px 13px;
+  flex: 1;
+  flex-direction: row;
+  cursor: pointer;
+}
+.parts .manageColumnRow label input { flex: none; width: 19px; height: 19px; margin: 0; accent-color: var(--app-primary,#17654c); }
+.parts .manageColumnRow strong { min-width: 0; }
 .parts .locked {
   background: var(--app-surface-soft,#edf1ef);
   border: 1px solid var(--app-border,#c8d6cf);
 }
 .locked svg { flex: none; }
 .locked small { margin-left: auto; font-weight: 650; }
-.parts .options { position: absolute; right: 3px; top: 50%; transform: translateY(-50%); }
-.manageColumnRow:has([aria-expanded=true]) { z-index: 2; }
-.parts .options > button {
+.parts .options, .parts .actions {
+  display: flex;
+  align-items: center;
+  flex: none;
+}
+.parts .options { padding-inline: 2px 4px; }
+.parts .options:has([aria-expanded=true]) {
+  border-left: 2px solid var(--app-primary,#17654c);
+  background: var(--app-surface,#fff);
+  border-radius: 0 10px 10px 0;
+}
+.parts .actions { gap: 4px; }
+.parts .options button {
   display: grid;
   place-items: center;
-  width: 42px;
-  height: 42px;
+  width: 40px;
+  height: 40px;
   padding: 0;
   color: inherit;
   background: transparent;
   border: 0;
 }
-.parts .options > button:is(:hover,:focus-visible,[aria-expanded=true]) {
-  background: var(--app-surface-soft,#d9ebe2);
-  outline: 1px solid var(--app-primary,#17654c);
+.parts .options button:is(:hover,:focus-visible):enabled {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
 }
-.parts .actions {
-  position: absolute;
-  right: 0;
-  top: calc(100% + 2px);
-  display: grid;
-  min-width: 180px;
-  padding: 5px;
-  border-radius: 12px;
-  border: 1px solid var(--app-border,#c8d6cf);
-  background: var(--app-surface,#fff);
-  box-shadow: 0 5px 18px #092d2126;
+.parts .actions button:first-child {
+  background: var(--app-info-soft,#edf5ff);
+  color: var(--app-info,#225e9b);
+  border: 1px solid var(--app-info-line,#93b9db);
 }
-.parts .actions[data-position=above] { top: auto; bottom: calc(100% + 2px); }
-.parts .actions button { border: none; text-align: left; font-size: 15px; }
-.parts .actions button:last-child { color: var(--app-danger,#a33030); }
+.parts .actions button:last-child {
+  background: var(--app-danger-soft,#fff1f1);
+  color: var(--app-danger,#a33030);
+  border: 1px solid var(--app-danger-line,#dfa7ad);
+}
+.parts .actions button:disabled { opacity: .45; cursor: not-allowed; }
 @media (max-width: 760px) {
   :global(:where(html:not(:has([data-website-canvas])))) .parts .toolbar > button { flex: 1 1 auto; padding-inline: 9px; }
 }

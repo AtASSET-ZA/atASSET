@@ -18,39 +18,42 @@ function ColumnActions({label,removable,onAction}:{
   removable:boolean;
   onAction:(kind:'clear'|'delete')=>void;
 }) {
-  const [placement,setPlacement] = useState<'above'|'below'|null>(null);
+  const [open,setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
-  const menu = useRef<HTMLDivElement>(null);
+  const clear = useRef<HTMLButtonElement>(null);
   useEffect(()=>{
-    if(!placement) return;
-    menu.current?.querySelector('button')?.focus({preventScroll:true});
-    menu.current?.scrollIntoView({block:'nearest',inline:'nearest'});
+    if(!open) return;
+    clear.current?.focus({preventScroll:true});
     function outside(e:PointerEvent) {
-      if(!trigger.current?.parentElement?.contains(e.target as Node)) setPlacement(null);
+      if(!trigger.current?.parentElement?.contains(e.target as Node)) setOpen(false);
     }
     document.addEventListener('pointerdown',outside,true);
     return ()=>document.removeEventListener('pointerdown',outside,true);
-  },[placement]);
+  },[open]);
   return <div className={styles.options}
-    onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setPlacement(null);}}
+    onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setOpen(false);}}
     onKeyDown={e=>{
-      if(e.key==='Escape' && placement) {
+      if(e.key==='Escape' && open) {
         e.preventDefault();
         e.stopPropagation();
-        setPlacement(null);
+        setOpen(false);
         trigger.current?.focus();
       }
     }}>
-    <button type="button" ref={trigger} aria-label={'Options for '+label} aria-expanded={!!placement}
-      onClick={e=>{
-        const anchor=e.currentTarget.getBoundingClientRect();
-        const body=e.currentTarget.closest('section')!.getBoundingClientRect();
-        setPlacement(placement?null:body.bottom-anchor.bottom < anchor.height*3 && anchor.top-body.top > body.bottom-anchor.bottom?'above':'below');
-      }}><RowActionsIcon/></button>
-    {placement && <div ref={menu} role="group" aria-label={label+' actions'} className={styles.actions} data-position={placement}>
-      <button type="button" aria-label={'Clear '+label+' values'} onClick={()=>onAction('clear')}>Clear values</button>
+    <button type="button" ref={trigger} aria-label={'Options for '+label} aria-expanded={open}
+      onClick={()=>setOpen(!open)}><RowActionsIcon/></button>
+    {open && <div role="group" aria-label={label+' actions'} className={styles.actions}>
+      <button type="button" ref={clear} aria-label={'Clear '+label+' values'} title="Clear values" onClick={()=>onAction('clear')}>
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M8 21l-5-5a2 2 0 0 1 0-3L13 3a2 2 0 0 1 3 0l5 5a2 2 0 0 1 0 3L11 21H8ZM7 9l8 8m-4 4h10"/>
+        </svg>
+      </button>
       <button type="button" aria-label={'Delete '+label+' column'} disabled={!removable}
-        title={removable?undefined:'Use Edit in a sheet to delete an existing column'} onClick={()=>onAction('delete')}>Delete column</button>
+        title={removable?'Delete column':'Use Edit in a sheet to delete an existing column'} onClick={()=>onAction('delete')}>
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/>
+        </svg>
+      </button>
     </div>}
   </div>;
 }
@@ -186,7 +189,7 @@ export default function PartsBatchTools({tool,rows,selected,hidden,vatIncluded,o
                   </svg>
                   <strong>{labels[i]}</strong><small>Required</small>
                 </div> : <>
-                  <label className={css.choice}>
+                  <label>
                     <input aria-label={labels[i]} type="checkbox" checked={!draft.includes(i)}
                       onChange={e=>setDraft(e.target.checked?draft.filter(j=>j!==i):[...draft,i])}/>
                     <strong>{labels[i]}</strong>

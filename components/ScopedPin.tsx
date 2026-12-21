@@ -1,6 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import WholeRowGrid from "./WholeRowGrid";
+import tone from "./AssetChoiceTone.module.css";
+import manager from "../app/maintenance/ScheduleManager.module.css";
+import maintenance from "../app/maintenance/page.module.css";
 import styles from "./ScopedPin.module.css";
 
 function generatePin() {
@@ -28,41 +32,91 @@ export function PinIcon() {
   );
 }
 
-export function TemporaryPinStep({
-  pin,
-  change,
+export function TemporaryPinChoice({
+  maintenanceType, pin, choose,
 }: {
+  maintenanceType: "service" | "checkup";
   pin?: string;
-  change: (pin: string) => void;
+  choose: (value: string) => void;
 }) {
   return (
-    <div className={styles.panel}>
-      <strong>Temporary PIN (optional)</strong>
-      <p>
-        Give someone access to this job only. The PIN expires when the job ends.
-      </p>
-      {pin ? (
-        <>
-          <output>{pin}</output>
-          <p>
-            Save this PIN now and share it separately. You can replace it in
-            Manage.
-          </p>
-          <div>
-            <button type="button" onClick={() => change(generatePin())}>
-              Generate another
-            </button>
-            <button type="button" onClick={() => change("")}>
-              Remove PIN
-            </button>
-          </div>
-        </>
-      ) : (
-        <button type="button" onClick={() => change(generatePin())}>
-          <PinIcon />
-          Generate temporary PIN
+    <div className={manager.manager}>
+      <strong id="schedule-choice-question">Add a temporary PIN?</strong>
+      <small>Give someone access to this {maintenanceType} without sharing your general or asset PIN.</small>
+      <WholeRowGrid className={`${maintenance.maintenanceChoiceGrid} ${maintenance.maintenanceOptions}`}
+        role="group" aria-labelledby="schedule-choice-question">
+        <button type="button" className={`${maintenance.maintenanceChoiceCard} ${tone.card}`}
+          data-tone="blue" onClick={() => choose(pin || generatePin())}>
+          <span className={`${maintenance.maintenanceChoiceIcon} ${tone.icon}`}><PinIcon /></span>
+          <strong>Yes, add a PIN</strong>
+          <small>Create a PIN for this {maintenanceType} only.</small>
         </button>
-      )}
+        <button type="button" className={`${maintenance.maintenanceChoiceCard} ${tone.card}`}
+          data-tone="green" onClick={() => choose("")}>
+          <span className={`${maintenance.maintenanceChoiceIcon} ${tone.icon}`}>
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M4 12h16m-7-7 7 7-7 7"/>
+            </svg>
+          </span>
+          <strong>No, continue</strong>
+          <small>Keep existing access unchanged.</small>
+        </button>
+      </WholeRowGrid>
+    </div>
+  );
+}
+
+export function TemporaryPinStep({
+  maintenanceType, pin, change,
+}: {
+  maintenanceType: "service" | "checkup";
+  pin: string;
+  change: (pin: string) => void;
+}) {
+  const [copy, setCopy] = useState<"idle" | "copied" | "failed">("idle");
+  useEffect(() => {
+    if (copy !== "copied") return;
+    const timer = window.setTimeout(() => setCopy("idle"), 2000);
+    return () => window.clearTimeout(timer);
+  }, [copy]);
+
+  async function copyPin() {
+    try {
+      await navigator.clipboard.writeText(pin);
+      setCopy("copied");
+    } catch {
+      setCopy("failed");
+    }
+  }
+
+  return (
+    <div className={manager.manager}>
+      <strong>Your temporary PIN</strong>
+      <small>This PIN works only for this {maintenanceType} and expires when it’s completed.</small>
+      <output aria-label="Temporary PIN" className={styles.digits}>
+        {Array.from(pin, (digit, i) => <span key={i}>{digit}</span>)}
+      </output>
+      <div className={styles.actions}>
+        <button type="button" className={tone.card} data-tone="blue" onClick={copyPin}>
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>
+          </svg>
+          <span aria-live="polite">{copy === "copied" ? "Copied" : "Copy PIN"}</span>
+        </button>
+        <button type="button" className={tone.card} data-tone="amber" onClick={() => {
+          let next = generatePin();
+          while (next === pin) next = generatePin();
+          change(next);
+        }}>
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M3 10a9 9 0 0 1 16-3l2 2m0-6v6h-6M21 14a9 9 0 0 1-16 3l-2-2m0 6v-6h6"/>
+          </svg>
+          Generate new PIN
+        </button>
+      </div>
+      <small className={styles.share} role="status">{copy === "failed"
+        ? "Couldn’t copy automatically. Write down the six digits and share them separately."
+        : "Copy this PIN now and share it separately."}</small>
     </div>
   );
 }
@@ -193,7 +247,7 @@ export function PinSettings({
       )}
       {removing && <p>Remove this PIN now?</p>}
       {message && <p role="status">{message}</p>}
-      <div>
+      <div className={styles.footer}>
         <button
           type="button"
           disabled={busy}

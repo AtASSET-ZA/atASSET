@@ -11,7 +11,7 @@ import maintenance from './page.module.css';
 import styles from './ScheduleManager.module.css';
 
 type ManagerSlide = 'Manager' | 'Assign to' | 'Contact method' | 'Dealer' | 'Email reminder';
-export function scheduleSlides(workspace:boolean, routing?:ScheduleRouting, creating=true) {
+export function scheduleSlides(workspace:boolean, routing?:ScheduleRouting, creating=true, hasPin=false) {
   const assignment: (ManagerSlide | 'Assignment')[] = [];
   if (workspace) {
     assignment.push('Assignment');
@@ -24,7 +24,7 @@ export function scheduleSlides(workspace:boolean, routing?:ScheduleRouting, crea
     }
     assignment.push('Email reminder');
   }
-  return ['Due','Reminder','Repeat',...assignment,...(!workspace && creating ? ['Temporary PIN'] as const : []),'Notes'] as const;
+  return ['Due','Reminder','Repeat',...assignment,...(!workspace && creating ? ['Temporary PIN', ...(hasPin ? ['Your temporary PIN'] as const : [])] as const : []),'Notes'] as const;
 }
 
 export function ScheduleChoiceIcon({kind}:{kind:'team'|'dealer'|'email'|'bell'}) {

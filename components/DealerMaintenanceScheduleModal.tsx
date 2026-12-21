@@ -1,5 +1,5 @@
 'use client';
-import {TemporaryPinStep} from './ScopedPin';
+import {TemporaryPinChoice,TemporaryPinStep} from './ScopedPin';
 import type {DealerRecipient} from '../lib/dealer-schedule-recipients';
 import { assetDetailLine } from '../lib/asset-display-details';
 import MaintenanceTriggerChoices from './MaintenanceTriggerChoices';
@@ -150,7 +150,7 @@ export default function DealerMaintenanceScheduleModal({
   const [recipient,setRecipient] = useState<DealerRecipient|null>(null);
   const [temporaryPin,setTemporaryPin]=useState('');
   const offerPin=allowJobPin && !initialRecord && recipient && asset?.ownerUserId===asset?.dealerUserId;
-  const lastStep = offerPin ? 6 : recipient ? 5 : 3;
+  const lastStep = offerPin ? (temporaryPin ? 7 : 6) : recipient ? 5 : 3;
   const [scheduleStep, setScheduleStep] = useState(0);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -406,11 +406,16 @@ export default function DealerMaintenanceScheduleModal({
           </button>
         </header>
         <span className={styles.scheduleHiddenLabel} role="status" tabIndex={-1} data-schedule-step>
-          Step {scheduleStep + 1} of {lastStep + 1} · {scheduleStep === lastStep ? 'Notes' : ['Due', 'Reminder', 'Repeat', 'Assignment', 'Email reminder','Temporary PIN'][scheduleStep]}
+          Step {scheduleStep + 1} of {lastStep + 1} · {scheduleStep === lastStep ? 'Notes' : ['Due', 'Reminder', 'Repeat', 'Assignment', 'Email reminder','Temporary PIN','Your temporary PIN'][scheduleStep]}
         </span>
         <div key={scheduleStep} className={`${styles.formModalScrollBody} ${maintenanceStyles.body}`}>
           <div className={styles.scheduleQuestion}>
-            {scheduleStep===5 && offerPin ? <TemporaryPinStep pin={temporaryPin} change={setTemporaryPin}/> : scheduleStep === 3 && recipient ? <>
+            {scheduleStep===5 && offerPin ? (
+              <TemporaryPinChoice maintenanceType={draft.maintenanceType} pin={temporaryPin} choose={pin=>{
+                setTemporaryPin(pin);
+                setScheduleStep(scheduleStep + 1);
+              }}/>
+            ) : scheduleStep===6 && offerPin && temporaryPin ? <TemporaryPinStep key={temporaryPin} maintenanceType={draft.maintenanceType} pin={temporaryPin} change={setTemporaryPin}/> : scheduleStep === 3 && recipient ? <>
               <MaintenanceDropdown person label="Assign to" value={recipient.staffId}
                 options={[{value:'',label:'My business account'},...staff]}
                 onChange={staffId=>setRecipient({staffId,email:staffId ? 'off':'dealer',address:''})}/>
@@ -435,7 +440,7 @@ export default function DealerMaintenanceScheduleModal({
         <footer className={styles.modalFooter}>
           {scheduleStep > 0 || (!initialRecord && !initialProposal) ? <button className={styles.secondaryButton} type="button" onClick={goBack} disabled={saving}>Back</button> : null}
           <button className={maintenanceStyles.cancelAction} type="button" onClick={dismiss} disabled={saving}>Cancel</button>
-          <button className={maintenanceStyles.primaryAction} data-primary-action type="button" disabled={saving} onClick={(event) => {
+          {!(offerPin && scheduleStep === 5) && <button className={maintenanceStyles.primaryAction} data-primary-action type="button" disabled={saving} onClick={(event) => {
             if (scheduleStep === 0 && draft.triggerType === 'date' && !draft.dueDate) { setError('Choose a due date.'); return; }
             const fields = event.currentTarget.closest('section')?.querySelectorAll<HTMLInputElement>('input');
             if (fields && Array.from(fields).some((field) => !field.reportValidity())) return;
@@ -445,7 +450,7 @@ export default function DealerMaintenanceScheduleModal({
             }
             if (scheduleStep < lastStep) setScheduleStep((current) => current + 1);
             else void submit();
-          }}>{saving ? 'Saving…' : offerPin && scheduleStep === 5 && !temporaryPin ? 'Skip' : scheduleStep < lastStep ? 'Next' : initialRecord || initialProposal ? 'Save changes' : `Schedule ${draft.maintenanceType}`}</button>
+          }}>{saving ? 'Saving…' : scheduleStep < lastStep ? 'Next' : initialRecord || initialProposal ? 'Save changes' : `Schedule ${draft.maintenanceType}`}</button>}
         </footer>
       </section>
     </div>

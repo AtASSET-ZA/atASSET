@@ -64,7 +64,7 @@ test('new schedules offer a blank optional PIN before notes regardless of assign
     const code=ts.transpileModule(fs.readFileSync(path,'utf8'),{compilerOptions:{
       module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022
     }}).outputText;
-    new Function('require','exports',code)(n=>n.startsWith('.')?{default:{}}:require(n),exports);
+    new Function('require','exports',code)(n=>n.includes('WholeRowGrid')?{default:'div'}:n.startsWith('.')?{default:{}}:require(n),exports);
     return exports;
   }
   const {scheduleSlides}=ui('app/maintenance/ScheduleManager.tsx');
@@ -73,10 +73,18 @@ test('new schedules offer a blank optional PIN before notes regardless of assign
     assert.ok(!scheduleSlides(false,{manager},false).includes('Temporary PIN'));
     assert.ok(!scheduleSlides(true,{manager},true).includes('Temporary PIN'));
   }
-  const {TemporaryPinStep}=ui('components/ScopedPin.tsx');
-  const render=pin=>require('react-dom/server').renderToStaticMarkup(TemporaryPinStep({pin,change:()=>{}}));
-  assert.match(render(),/Generate temporary PIN/);
-  assert.doesNotMatch(render(),/<output/);
-  assert.match(render('012345'),/<output>012345<\/output>/);
-  assert.match(render('012345'),/Remove PIN/);
+  assert.deepEqual(scheduleSlides(false,undefined,true,true).slice(-3),['Temporary PIN','Your temporary PIN','Notes']);
+  const {TemporaryPinChoice,TemporaryPinStep}=ui('components/ScopedPin.tsx');
+  const render=(component,props)=>require('react-dom/server').renderToStaticMarkup(require('react').createElement(component,props));
+  for(const maintenanceType of ['service','checkup']){
+    const choice=render(TemporaryPinChoice,{maintenanceType});
+    assert.match(choice,/Yes, add a PIN/);
+    assert.match(choice,/data-tone="green".*No, continue/);
+    assert.doesNotMatch(choice,/<output/);
+    const result=render(TemporaryPinStep,{maintenanceType,pin:'012345'});
+    assert.match(result,/Copy PIN/);
+    assert.match(result,/Generate new PIN/);
+    assert.ok(result.includes('only for this '+maintenanceType));
+    assert.match(result.replace(/<[^>]*>/g,''),/012345/);
+  }
 });

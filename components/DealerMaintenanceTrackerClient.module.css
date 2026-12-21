@@ -3116,3 +3116,17 @@
     width: 100%;
   }
 }
+
+.clientIdentity {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  min-width: 0;
+}
+.clientIdentity > svg {
+  flex: none;
+  color: var(--app-accent, #12694e);
+  padding: .4rem;
+  border: 1px solid var(--app-line, #cbded4);
+  border-radius: .65rem;
+}

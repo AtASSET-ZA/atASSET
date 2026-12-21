@@ -16,6 +16,11 @@ type Props = {
   onClose: () => void;
   onBack?: () => void;
 } & ({
+  step: 'completion';
+  work: 'service' | 'checkup';
+  onQuick: () => void;
+  onDetails: () => void;
+} | {
   step: 'timing';
   onDone: () => void;
   onUpcoming?: () => void;
@@ -54,7 +59,13 @@ export default function MaintenanceEntryChoice(props: Props) {
       action();
     }, 700);
   };
-  const choices = props.step === 'timing' ? [
+  const title = props.step === 'completion' ? `Complete ${props.work}`
+    : props.step === 'timing' ? 'Add maintenance'
+    : props.timing === 'done' && props.historicalRecord ? 'Add old maintenance record' : 'Select maintenance type';
+  const choices = props.step === 'completion' ? [
+    { tone: 'blue', label: 'Quick completion', description: 'Mark as complete.', icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12 4 4L19 6"/></svg>, onClick: props.onQuick },
+    { tone: 'amber', label: `Record ${props.work} details`, description: props.work === 'service' ? 'Add work, parts and notes.' : 'Add checkup details and notes.', icon: <CostDetailIcon kind="clipboardCheck" />, onClick: props.onDetails },
+  ] : props.step === 'timing' ? [
     { tone: 'green', label: 'Record completed work', description: 'Log a past service, repair or check.', icon: <CostDetailIcon kind="clipboardCheck" />, onClick: props.onDone },
     { tone: 'blue', label: 'Schedule maintenance', description: props.onUpcoming ? 'Plan upcoming work and set reminders.' : 'Scheduling access has not been shared.', icon: <CostDetailIcon kind="calendarPlus" />, onClick: props.onUpcoming },
   ] : [
@@ -64,7 +75,7 @@ export default function MaintenanceEntryChoice(props: Props) {
   return <div className={`${styles.page} ${styles.modalBackdrop} ${styles.maintenanceChoiceBackdrop}`} data-website-overlay style={{ zIndex: 26000 }} role="dialog" ref={node => { dialogRef.current = node; }} tabIndex={-1} aria-modal="true" aria-labelledby={titleId}>
     <section className={`${styles.formModal} ${styles.maintenanceStepModal} ${styles.schedulingDialog}`}>
       <header className={styles.modalHeader}>
-        <div><h2 id={titleId} ref={headingRef} tabIndex={-1}>{props.step === 'timing' ? 'Add maintenance' : props.timing === 'done' && props.historicalRecord ? 'Add old maintenance record' : 'Select maintenance type'}</h2><p>{props.assetTitle}</p>{props.assetDetails ? <p>{props.assetDetails}</p> : null}</div>
+        <div><h2 id={titleId} ref={headingRef} tabIndex={-1}>{title}</h2><p>{props.assetTitle}</p>{props.assetDetails ? <p>{props.assetDetails}</p> : null}</div>
         <button className={`${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`} type="button" onClick={close} aria-label="Close maintenance" data-modal-close="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="m6.4 5 5.6 5.6L17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19 5 17.6l5.6-5.6L5 6.4 6.4 5Z" /></svg></button>
       </header>
       <div className={styles.modalDivider} />

@@ -35,14 +35,16 @@ test('Desktop maintenance refreshes and reserves red cards for due work', () => 
   assert.match(styles, /\.maintenanceStatusNeutral/);
 });
 
-test('Desktop maintenance keeps quick clear in Manage and exposes expandable details', () => {
+test('Desktop maintenance offers quick clear in Complete and exposes expandable details', () => {
   const desktopClient = source('app/maintenance/maintenance-client.tsx');
   const styles = source('app/maintenance/page.module.css');
   const refinements = styles.slice(styles.indexOf('/* Desktop maintenance cards and quick-clear spacing. */'));
 
   assert.match(desktopClient, /Mark \{typeLabel\(recordPendingQuickClear\.maintenanceType\)\.toLowerCase\(\)\} as complete\?/);
   assert.match(desktopClient, /aria-expanded=\{expanded\} aria-controls=\{detailsId\}/);
-  assert.match(desktopClient, /setManagedRecord\(null\); openQuickClear\(managedRecord\)/);
+  assert.doesNotMatch(desktopClient, /openQuickClear\(managedRecord\)|Mark as completed/);
+  assert.match(desktopClient, /step="completion"[\s\S]*openQuickClear\(recordPendingComplete\)/);
+  assert.match(desktopClient, /onDetails=\{\(\) => setModalMode\('complete'\)/);
   assert.match(desktopClient, /managedRecord\.status === 'upcoming'/);
   assert.match(refinements, /\.ledgerCard \.rowActions \{ display: flex; flex-wrap: nowrap/);
   assert.match(refinements, /\.maintenanceQuickClearModal \.deleteConfirmBody > p,[\s\S]*?white-space: nowrap/);

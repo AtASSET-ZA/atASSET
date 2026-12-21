@@ -3106,7 +3106,7 @@ export default function AssetRegistersClient({
                   <p className={styles.loading}>Loading assets...</p>
                 ) : managedAssets.length ? (
                   visibleManagedAssets.length ? (
-                    <div className={styles.assetMoveList} data-modal-rows="assets">
+                    <div className={styles.assetMoveList}>
                       {visibleManagedAssets.map((asset) => (
                       <button
                         key={asset.id}

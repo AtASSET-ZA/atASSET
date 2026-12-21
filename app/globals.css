@@ -650,29 +650,3 @@ body[data-website-phone] dialog:modal:not([data-website-overlay], [data-phone-zo
 html[data-phone-ui] :is([data-magnified] [data-website-overlay], [data-keyboard-open]) :not([data-website-overlay]) {
   overscroll-behavior: auto !important;
 }
-
-/* Match only measured modal lists. Keep horizontal padding and the existing scrollbar. */
-/* Give the active service editor the space normally reserved for inactive rows. */
-[data-modal-rows="work"]:has([data-keyboard-flow]) > [inert] { display: none; }
-
-@layer modalRows {
-  [data-fitted-rows] {
-    box-sizing: border-box !important;
-    flex: 0 1 auto !important;
-    height: auto !important;
-    min-height: 0 !important;
-    max-height: var(--fit-height) !important;
-    padding-block: var(--fit-inset) !important;
-    scroll-padding-block: var(--fit-inset) !important;
-    overflow-y: auto !important;
-    scroll-snap-type: y mandatory;
-    align-content: start;
-    grid-auto-rows: minmax(var(--fit-row), auto);
-  }
-  [data-fitted-rows] > * {
-    box-sizing: border-box;
-    min-height: var(--fit-row) !important;
-    flex-shrink: 0;
-    scroll-snap-align: start;
-  }
-}

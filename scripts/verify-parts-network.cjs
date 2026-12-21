@@ -736,6 +736,19 @@ const appCode =
     await page.evaluate(() => [...document.querySelectorAll('dialog label')].find(e => e.querySelector('strong')?.textContent === 'Brand').querySelector('input').click());
     await click("Apply");
     await page.click('[aria-label="Select row 1"]');
+    async function assertInlineActions() {
+      assert.ok(await page.$eval('[data-columns-body] [aria-expanded=true]',trigger=>{
+        const row=trigger.closest('[class*="manageColumnRow"]');
+        const bounds=row.getBoundingClientRect();
+        const buttons=[...row.querySelectorAll('[role=group] button')];
+        const label=row.querySelector('label').getBoundingClientRect();
+        return buttons.length===2 && buttons.every(b=>{
+          const r=b.getBoundingClientRect();
+          return b.querySelector('svg') && b.title && r.width>=40 && r.left>=label.right &&
+            r.right<=bounds.right+1 && r.top>=bounds.top-1 && r.bottom<=bounds.bottom+1;
+        });
+      }),'Both icon buttons fit beside the column label');
+    }
     // Optional core columns can be removed without shifting the CSV schema; Undo restores them.
     for (const label of ['Description','Unit price','Brand']) {
       const before = await page.$eval(`[aria-label="${label} 1"]`,e=>e.value);
@@ -746,6 +759,8 @@ const appCode =
       assert.equal(await page.$('[aria-label="Options for Quantity"]'),null);
       const options = `[aria-label="Options for ${label}"]`;
       await page.click(options);
+      await assertInlineActions();
+      if(label==='Unit price') await page.screenshot({path:path.join(output,'inline-actions.png')});
       await page.keyboard.press('Escape');
       assert.equal(await page.$eval(options,b=>b.getAttribute('aria-expanded')),'false');
       await page.click(options);
@@ -974,6 +989,7 @@ const appCode =
     await page.setViewport({width:390,height:844});
     await page.click('[aria-label="Options for Dimensions"]');
     await fits();
+    await assertInlineActions();
     await page.screenshot({path:path.join(output,'column-menu-phone.png')});
     await page.keyboard.press('Escape');
     await page.setViewport({width:1440,height:720});

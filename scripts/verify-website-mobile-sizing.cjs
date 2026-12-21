@@ -749,6 +749,53 @@ fs.mkdirSync(output, { recursive: true });
       await styles.evaluate(el => el.remove());
       console.log('PASS canonical portrait, landscape and manual pinch sizing',name);
     }
+    // Account uses different card classes for its two wizards and storage.
+    // Exercise the actual cascade, including the global magnified overlay rules.
+    const accountCss = await page.addStyleTag({content:fs.readFileSync(path.join(root,'app/account/page.module.css'),'utf8')
+      .replaceAll(':global(body[data-website-phone])','body[data-website-phone]')});
+    for (const [classes, expected] of [
+      ['businessDetailsModalCard polishedSettingsModal', 832],
+      ['partnerDirectoryModalCard polishedSettingsModal', 832],
+      ['billingModal storageModal', 560],
+    ]) {
+      await page.evaluate(classes => {
+        const overlay = document.createElement('div');
+        overlay.id = 'account-probe';
+        overlay.className = 'modalBackdrop';
+        overlay.dataset.websiteOverlay = '';
+        const storage = classes.includes('storageModal');
+        overlay.innerHTML = `<section role="dialog" aria-modal="true" class="modalCard accountScrollableModalCard ${classes}">
+          <div class="${storage ? 'billingScrollBody' : 'accountWizardBody'}"><div style="height:1100px">Account</div></div>
+          <div class="${storage ? 'modalActions' : 'wizardActions'}"><button>Done</button></div>
+        </section>`;
+        document.getElementById('aim4price-website-overlays').append(overlay);
+      }, classes);
+      for (const [width,height] of [[390,844],[844,390]]) {
+        await setViewport({width,height,isMobile:true,hasTouch:true});
+        const checkAccount = async factor => {
+          const scale = width / 1440 * factor;
+          await waitScale(scale);
+          await waitPaint();
+          const rect = await page.$eval('#account-probe section',el=>el.getBoundingClientRect().toJSON());
+          assert.ok(Math.abs(rect.width / scale - expected) < 3, classes + ' width ' + rect.width);
+          if (factor === 1) {
+            assert.ok(rect.top >= 0 && rect.bottom <= height, classes + ' must fit vertically');
+            assert.ok(await page.$eval('#account-probe section > div:first-child', body => {
+              body.scrollTop = 100;
+              return body.scrollTop > 0;
+            }), classes + ' long content must scroll');
+          }
+        };
+        await checkAccount(1);
+        await pinchAtCentre(40,76);
+        await checkAccount(1.9);
+        await pinchAtCentre(76,40);
+        await checkAccount(1);
+      }
+      await page.$eval('#account-probe',el=>el.remove());
+    }
+    await accountCss.evaluate(el=>el.remove());
+    console.log('PASS Account widths and landscape fit before and after zoom');
     await setViewport({width:390,height:844,isMobile:false,hasTouch:true});
     await newVisit(true);
     const closePrompt = gate + ' [data-modal-close]';

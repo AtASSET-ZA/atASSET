@@ -10,10 +10,7 @@ import SheetAttachment, { fileTypes } from '../../components/SheetAttachment';
 import SpreadsheetUpload from '../../components/SpreadsheetUpload';
 import ShareModalCloseButton from '../../components/asset-register/ShareModalCloseButton';
 import {
-  categoryKey,
   dateInput,
-  invoiceDay,
-  amount,
   checkCosts,
   columns,
   heading,
@@ -24,7 +21,8 @@ import {
   type Row,
   type SheetAsset,
 } from '../../lib/cost-sheet';
-import { costCategories } from '../../lib/cost-categories';
+import CostSheetTools from './CostSheetTools';
+import { displayTotal, financial, formatCell, loadVisibility, money, saveVisibility, target, totalCents } from './cost-tools';
 import {
   convert,
   downloadTemplate,
@@ -64,21 +62,8 @@ const cards = [
   ['edit', 'Add in a sheet', 'Type or paste multiple costs', 'green', 'M3 3h18v18H3z M3 9h18M3 15h18M9 3v18'],
   ['file', 'Import file', 'Upload CSV or Excel', 'amber', 'M12 16V3m-5 5 5-5 5 5M4 14v7h16v-7'],
 ] as const;
-const money = new Intl.NumberFormat('af-ZA', { style: 'currency', currency: 'ZAR' });
 const pageSize = 12;
 const fieldName = (key: Key) => labels[key] + (required.includes(key) ? ' *' : '');
-const financial = (key: Key): key is 'subtotalExVat' | 'totalIncVat' | 'vatAmount' =>
-  key === 'subtotalExVat' || key === 'totalIncVat' || key === 'vatAmount';
-function formatCell(k: Key, value: string) {
-  if (k === 'invoiceDate') return invoiceDay(value)?.split('-').reverse().join('/') || value;
-  if (k === 'costCategory') return costCategories.find((c) => c.value === categoryKey(value))?.label || value;
-  if (financial(k)) {
-    const n = amount(value);
-    if (n !== null && Number.isFinite(n)) return money.format(n);
-  }
-  return value;
-}
-
 export default function BulkCosts({ upload, load, save, onBack, onClose }: Props) {
   const [stage, setStage] = useState<Stage>('choose');
   const [source, setSource] = useState<Source>();
@@ -110,9 +95,9 @@ export default function BulkCosts({ upload, load, save, onBack, onClose }: Props
   const editing = stage === 'edit' || stage === 'review';
   const review = stage === 'review';
   const layout = useSheetColumns('atasset:cost-sheet');
-  const [hidden, hide] = useState<Key[]>([]);
+  const [hidden, hide] = useState<Key[]>(loadVisibility);
   const [tool, setTool] = useState<SheetTool | null>(null);
-  const [undo, remember] = useState<{ rows: Row[]; hidden: Key[]; page: number }>();
+  const [undo, remember] = useState<{ rows: Row[]; hidden: Key[]; page: number; visibility?: boolean }>();
   const ordered: Key[] = ['asset', ...layout.ordered(columns.slice(1))];
   const visibleColumns = review ? reviewColumns : ordered.filter((k) => !hidden.includes(k));
   const controlsWidth = 130;
@@ -126,12 +111,14 @@ export default function BulkCosts({ upload, load, save, onBack, onClose }: Props
         : k === 'invoiceDate'
           ? 139
           : Math.max(168, labels[k].length * 9 + 42));
-  function focusRow(i: number) {
+  function focusRow(i: number, key?: Key) {
     setTool(null);
     setPage(Math.floor(i / pageSize));
     requestAnimationFrame(() =>
       dialog.current
-        ?.querySelector<HTMLInputElement>('[data-cost-row="' + i + '"] input:not([type=checkbox]):enabled')
+        ?.querySelector<HTMLInputElement>('[data-cost-row="' + i + '"] ' +
+          (key ? '[data-key="'+(key === 'asset' ? 'serial' : key)+'"] ' : '') +
+          'input:not([type=checkbox]):enabled')
         ?.focus(),
     );
   }
@@ -163,15 +150,16 @@ export default function BulkCosts({ upload, load, save, onBack, onClose }: Props
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty]);
+  const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Africa/Johannesburg' });
   const checked = useMemo(
     () =>
       checkCosts(
         rows,
         source?.assets ?? [],
         source?.invoices ?? [],
-        new Date().toLocaleDateString('sv-SE', { timeZone: 'Africa/Johannesburg' }),
+        today,
       ),
-    [source, rows],
+    [source, rows, today],
   );
   const included = checked.filter((r) => !r.row.excluded);
   const warningPages = Array.from(
@@ -181,21 +169,12 @@ export default function BulkCosts({ upload, load, save, onBack, onClose }: Props
   for (const r of included) for (const key of columns) if (r.errors[key]) issues[r.i + key] = r.errors[key]!;
   const first = included.find((r) => Object.keys(r.errors).length);
   const warnings = included.filter((r) => r.warnings.length);
-  const populated = included.filter(({ row }) => row.file || columns.some((k) => row[k]?.trim()));
+  const populated = checked.filter(target);
   const attention = populated.filter((r) => r.warnings.length || Object.keys(r.errors).length).length;
   if (review && warnings.length && !confirmed) issues.confirm = 'Review the warnings before importing.';
   const guide = useFuelGuidance(issues, review);
-  const total = (key: 'subtotalExVat' | 'vatAmount' | 'totalIncVat') => {
-    let cents = 0;
-    for (const { data, row, errors } of included) {
-      if (!columns.some((k) => row[k]?.trim()) && !row.file) continue;
-      if (errors.totalIncVat || errors.vatAmount || errors.subtotalExVat) return '—';
-      const n = data[key];
-      if (n === null || !Number.isFinite(n)) return '—';
-      cents += Math.round(n * 100);
-    }
-    return money.format(cents / 100);
-  };
+  const total = (key: 'subtotalExVat' | 'vatAmount' | 'totalIncVat') =>
+    displayTotal(totalCents(checked, key));
   function go(next: Stage) {
     setStage(next);
     setError('');
@@ -220,7 +199,7 @@ export default function BulkCosts({ upload, load, save, onBack, onClose }: Props
     if (action === 'exit') return onClose();
     if (stage === 'choose') return onBack();
     setRows([{}]);
-    hide([]);
+    hide(loadVisibility());
     remember(undefined);
     setSheets([]);
     setText('');
@@ -288,6 +267,7 @@ export default function BulkCosts({ upload, load, save, onBack, onClose }: Props
         next[i + j] = { ...next[i + j], ...r };
       });
       change(next);
+      hide(hidden.filter(k => !values.some(row => row[k]?.trim())));
     });
   }
   function proceed() {
@@ -427,7 +407,23 @@ export default function BulkCosts({ upload, load, save, onBack, onClose }: Props
           </footer>
         ) : (
           <>
-            {tool !== null && (
+            {tool === 'columns' || tool === 'bulk' ? (
+              <CostSheetTools tool={tool} checked={checked} assets={source?.assets ?? []}
+                invoices={source?.invoices ?? []} today={today} hidden={hidden}
+                onClose={() => setTool(null)}
+                onVisibility={next => {
+                  remember({ rows, hidden, page, visibility: true });
+                  hide(next);
+                  saveVisibility(next);
+                  setTool(null);
+                }}
+                onApply={(next, field, firstChanged) => {
+                  change(next);
+                  hide(hidden.filter(k => k !== field));
+                  focusRow(firstChanged, field);
+                }}
+              />
+            ) : tool !== null && (
               <EntrySheetTools<Key>
                 tool={tool}
                 columns={ordered}
@@ -492,7 +488,7 @@ export default function BulkCosts({ upload, load, save, onBack, onClose }: Props
                       <DetailIcon kind="columns" />
                       Columns
                     </button>
-                    <button disabled={busy || !included.length} onClick={() => setTool('bulk')}>
+                    <button disabled={busy || !populated.length} onClick={() => setTool('bulk')}>
                       <DetailIcon kind="edit" />
                       Bulk edit
                     </button>
@@ -502,6 +498,7 @@ export default function BulkCosts({ upload, load, save, onBack, onClose }: Props
                         if (undo) {
                           change(undo.rows);
                           hide(undo.hidden);
+                          if (undo.visibility) saveVisibility(undo.hidden);
                           setPage(undo.page);
                           remember(undefined);
                         }
@@ -887,7 +884,9 @@ export default function BulkCosts({ upload, load, save, onBack, onClose }: Props
                   disabled={busy}
                   onClick={() =>
                     void run(() => {
-                      change(convert(sheet.rows.slice(Number(headers)), mapping));
+                      const next = convert(sheet.rows.slice(Number(headers)), mapping);
+                      change(next);
+                      hide(hidden.filter(k => !next.some(row => row[k]?.trim())));
                       go('edit');
                     })
                   }

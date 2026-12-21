@@ -254,3 +254,56 @@ test('calculate any missing amount in cents without inventing VAT', () => {
   assert.equal(d.data.vatAmount, null);
   assert.ok(e.errors.vatAmount);
 });
+
+const tools = load('app/my-invoices/cost-tools', {
+  '../../lib/cost-sheet': costs,
+  '../../lib/cost-categories': categories,
+});
+const plan = (rows, key, value, replace = false, prior = []) =>
+  tools.planEdit(check(rows, prior), [asset], prior, '2026-12-16', key, value, replace);
+
+test('Cost tools cover all 13 fields and preserve exclusions, empty rows, files and leading zeros', () => {
+  assert.deepEqual(Object.values(tools.groups).flat().sort(), [...costs.columns].sort());
+  const file = {name:'invoice.pdf'};
+  const rows = [{...row,file}, {...row,excluded:true}, {}, {...row,invoiceNumber:'008'}];
+  const result = plan(rows,'invoiceNumber','001');
+  assert.deepEqual(result.changed,[0]);
+  assert.equal(result.rows[0].invoiceNumber,'001');
+  assert.equal(result.rows[0].file,file);
+  for (const i of [1,2,3]) assert.equal(result.rows[i],rows[i]);
+  assert.equal(rows[0].invoiceNumber,undefined);
+  assert.deepEqual(plan(rows,'invoiceNumber','001',true).changed,[0,3]);
+  assert.equal(plan(rows,'supplierName','Shop').changed.length,0);
+});
+
+test('Cost bulk preview calculates in cents, preserves supplied values and never invents VAT', () => {
+  const rows = [{...row,totalIncVat:'100.01',vatAmount:'0.01'}, {...row,excluded:true}, {}];
+  const result = plan(rows,'totalIncVat','R 102,30',true);
+  assert.equal(tools.totalCents(check(rows),'totalIncVat'),10001);
+  assert.equal(tools.totalCents(result.after,'totalIncVat'),10230);
+  assert.equal(result.after[0].data.subtotalExVat,102.29);
+  assert.equal(result.rows[0].vatAmount,'0.01');
+  assert.equal(plan(rows,'subtotalExVat','20').changed.length,0);
+  const derived = [{...row,subtotalExVat:'1000',totalIncVat:''}];
+  assert.equal(plan(derived,'totalIncVat','999').changed.length,0);
+  assert.equal(plan(derived,'vatAmount','200',true).after[0].data.totalIncVat,1200);
+  assert.equal(plan([{...row,vatAmount:''}],'totalIncVat','100',true).after[0].data.vatAmount,null);
+  assert.ok(plan([row],'vatAmount','2000',true).error);
+  assert.ok(plan([{...row,subtotalExVat:'1000'}],'totalIncVat','1500',true).warnings.length);
+  assert.ok(plan([row],'totalIncVat','-12',true).error);
+  assert.equal(plan([{asset:'001'}],'subtotalExVat','100').error,'');
+});
+
+test('Bulk validation matches serials only, checks units, dates and category aliases and warns on duplicates', () => {
+  assert.ok(plan([row],'asset','CA 123',true).error);
+  assert.ok(plan([row],'invoiceDate','31022025',true).error);
+  assert.ok(plan([row],'usageReading','120 hrs').error);
+  assert.equal(plan([row],'usageReading','120 km').error,'');
+  assert.equal(plan([row],'costCategory','diens',true).after[0].data.costCategory,'service');
+  assert.equal(plan([row],'costCategory','MAIN',true).after[0].data.costCategory,'service');
+  const duplicate = plan([row,row],'invoiceNumber','001');
+  assert.equal(duplicate.error,'');
+  assert.ok(duplicate.warnings.includes('Possible duplicate in this sheet.'));
+  const saved = {...check([row])[0].data, invoiceNumber:'001',id:'prior',assetTitle:'Hilux'};
+  assert.ok(plan([row],'invoiceNumber','001',false,[saved]).warnings.includes('Possible duplicate in the ledger.'));
+});

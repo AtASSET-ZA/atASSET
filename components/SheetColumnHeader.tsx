@@ -57,7 +57,7 @@ export function useSheetColumns(storageKey: string) {
     update({ ...current.current, widths: { ...current.current.widths, [id]: bounded(width) } }, persist);
   }
 
-  return { ordered, move, resize, widths: layout.widths };
+  return { ordered, move, resize, widths: layout.widths, reset: () => update(emptyLayout, true) };
 }
 
 type HeaderProps = {

@@ -5788,3 +5788,16 @@
 }
 .schedulerLabel svg { width: 1.3em; height: 1.3em; flex: none; }
 .ledgerCard[data-scheduler='dealer'] .schedulerLabel { color: var(--app-info, #145594); }
+
+.schedulingDialog[data-maintenance-sources]:has(.maintenanceChoiceGrid) {
+  width: min(78rem, calc(var(--website-visible-width, 100vw) - 3rem));
+  max-width: 100%;
+}
+.schedulingDialog[data-maintenance-sources] .maintenanceChoiceGrid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+@media (max-width: 900px) {
+  .schedulingDialog[data-maintenance-sources] .maintenanceChoiceGrid {
+    grid-template-columns: 1fr;
+  }
+}

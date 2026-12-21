@@ -37,6 +37,7 @@ WITH links AS (
   SELECT l.owner_user_id,l.id::text,member.asset_id,l.created_at,l.included_sections_json->>'recipientRemovedAt' IS NULL,
     NULL,l.viewed_at IS NOT NULL OR l.status<>'sent',l.owner_contact_name,l.owner_message,
     jsonb_build_object('maintenanceTrackingEnabled',l.included_sections_json->'maintenanceTrackingEnabled',
+      'registerShare',jsonb_typeof(r.snapshot->'assets')='array' AND coalesce(r.snapshot->>'snapshotType','') <> 'asset_group' AND coalesce(r.snapshot->>'groupId','')='',
       'audience',CASE l.lead_type WHEN 'license_renewal' THEN 'Licence renewal partner' WHEN 'insurance' THEN 'Insurer'
         WHEN 'finance' THEN 'Financier' ELSE 'Dealer' END),true,
     l.included_sections_json #>> '{assetGroupShare,batchId}',false

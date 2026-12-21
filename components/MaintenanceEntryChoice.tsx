@@ -1,5 +1,6 @@
 'use client';
 
+import type { MaintenanceSource } from '../lib/maintenance-client-picker';
 import WholeRowGrid from './WholeRowGrid';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useLeadDialog } from './leads/useLeadDialog';
@@ -16,6 +17,9 @@ type Props = {
   onClose: () => void;
   onBack?: () => void;
 } & ({
+  step: 'source';
+  onSource: (source: MaintenanceSource) => void;
+} | {
   step: 'completion';
   work: 'service' | 'checkup';
   onQuick: () => void;
@@ -60,9 +64,13 @@ export default function MaintenanceEntryChoice(props: Props) {
     }, 700);
   };
   const title = props.step === 'completion' ? `Complete ${props.work}`
-    : props.step === 'timing' ? 'Add maintenance'
+    : props.step === 'timing' || props.step === 'source' ? 'Add maintenance'
     : props.timing === 'done' && props.historicalRecord ? 'Add old maintenance record' : 'Select maintenance type';
-  const choices = props.step === 'completion' ? [
+  const choices = props.step === 'source' ? [
+    { tone: 'green', label: 'My own assets', description: 'Choose from my asset register.', icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round"><path d="M2 21V7l10-5 10 5v14h-4V10H6v11H2Zm6-8h8m-8 4h8m-8 4h8"/></svg>, onClick: () => props.onSource('own') },
+    { tone: 'blue', label: 'Shared assets', description: 'Assets shared individually.', icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><circle cx="5" cy="12" r="3"/><circle cx="19" cy="5" r="3"/><circle cx="19" cy="19" r="3"/><path d="m8 11 8-5M8 13l8 5"/></svg>, onClick: () => props.onSource('shared') },
+    { tone: 'amber', label: 'Client registers', description: 'Registers managed or shared.', icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round"><path d="M3 20a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h6l3 3h7v3M3 20l3-9h16l-3 9Z"/></svg>, onClick: () => props.onSource('registers') },
+  ] : props.step === 'completion' ? [
     { tone: 'blue', label: 'Quick completion', description: 'Mark as complete.', icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12 4 4L19 6"/></svg>, onClick: props.onQuick },
     { tone: 'amber', label: `Record ${props.work} details`, description: props.work === 'service' ? 'Add work, parts and notes.' : 'Add checkup details and notes.', icon: <CostDetailIcon kind="clipboardCheck" />, onClick: props.onDetails },
   ] : props.step === 'timing' ? [
@@ -73,7 +81,7 @@ export default function MaintenanceEntryChoice(props: Props) {
     { tone: 'purple', label: 'Checkup', description: 'Inspect the asset and assess its condition.', icon: <CostDetailIcon kind="clipboardCheck" />, onClick: () => props.onType('checkup') },
   ];
   return <div className={`${styles.page} ${styles.modalBackdrop} ${styles.maintenanceChoiceBackdrop}`} data-website-overlay style={{ zIndex: 26000 }} role="dialog" ref={node => { dialogRef.current = node; }} tabIndex={-1} aria-modal="true" aria-labelledby={titleId}>
-    <section className={`${styles.formModal} ${styles.maintenanceStepModal} ${styles.schedulingDialog}`}>
+    <section data-maintenance-sources={props.step === 'source' || undefined} className={`${styles.formModal} ${styles.maintenanceStepModal} ${styles.schedulingDialog}`}>
       <header className={styles.modalHeader}>
         <div><h2 id={titleId} ref={headingRef} tabIndex={-1}>{title}</h2><p>{props.assetTitle}</p>{props.assetDetails ? <p>{props.assetDetails}</p> : null}</div>
         <button className={`${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`} type="button" onClick={close} aria-label="Close maintenance" data-modal-close="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="m6.4 5 5.6 5.6L17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19 5 17.6l5.6-5.6L5 6.4 6.4 5Z" /></svg></button>

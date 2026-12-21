@@ -2,7 +2,7 @@
 import { CheckIcon } from '../app/maintenance/ScheduleFields';
 import { maintenanceUnit } from '../lib/maintenance-units';
 import owner from '../app/maintenance/page.module.css';
-import { maintenanceClients, pickerResults } from '../lib/maintenance-client-picker';
+import { maintenanceClients, pickerResults, type MaintenanceChoice, type MaintenanceSource } from '../lib/maintenance-client-picker';
 import pickerStyles from './AssetPicker.module.css';
 import AssetChooseIcon from './AssetChooseIcon';
 import WholeRowGrid from './WholeRowGrid';
@@ -709,7 +709,13 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
   const [historyAccessCheckId, setHistoryAccessCheckId] = useState<string | null>(null);
   const [reportAccessId, setReportAccessId] = useState<string | null>(null);
   const [costReportAccessId, setCostReportAccessId] = useState<string | null>(null);
-  const [picker, setPicker] = useState<'add'|'download'|null>(null);
+  const [picker, setPicker] = useState<'source'|'add'|'download'|null>(null);
+  const [source, setSource] = useState<MaintenanceSource>('own');
+  const [sourceAssets, setSourceAssets] = useState<MaintenanceChoice[]>([]);
+  const [pickerError, setPickerError] = useState('');
+  const [selectedAsset, setSelectedAsset] = useState<DealerMaintenanceTrackedAsset | null>(null);
+  const [openingAsset, setOpeningAsset] = useState(false);
+  const pickerRequest = useRef(0);
   const [pickerClientId, setPickerClientId] = useState<string | null>(null);
   const [loadingClients, setLoadingClients] = useState(false);
   const [pickerSearch, setPickerSearch] = useState('');
@@ -845,7 +851,8 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
     : null;
   const managedAsset = selectedManageAsset?.sharedLink ? null : selectedManageAsset;
   const scheduleAsset = scheduleAccessId
-    ? assets.find((asset) => asset.accessId === scheduleAccessId) ?? null
+    ? assets.find((asset) => asset.accessId === scheduleAccessId)
+      ?? (selectedAsset?.accessId === scheduleAccessId ? selectedAsset : null)
     : null;
   const schedulePendingProposal = newSchedule || selectedSchedule ? null : scheduleAsset?.scheduleProposals.find(
     (proposal) => proposal.status === 'pending',
@@ -861,28 +868,75 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
       setScheduleAccessId(asset.accessId);
     }
   }
-  const clients = useMemo(() => picker === 'add' && !loadingClients ? maintenanceClients(assets) : [], [assets, picker, loadingClients]);
-  const { client, visibleClients, visibleAssets } = pickerResults(clients, pickerClientId, pickerSearch);
-  const choosingClient = picker === 'add' && !client;
+  const clients = useMemo(() => maintenanceClients(sourceAssets), [sourceAssets]);
+  const { client, visibleClients, visibleAssets } = pickerResults(clients, pickerClientId, pickerSearch, source);
+  const choosingClient = picker === 'add' && source !== 'own' && !client;
   const choices = picker === 'download'
     ? assets.filter(a => a.permissions.canViewMaintenanceReports && matchesSearch(a, pickerSearch))
     : visibleAssets;
   const pickerPlaceholder = choosingClient ? 'Search clients or businesses'
-    : client ? 'Search asset, serial or registration' : 'Search customer, asset, serial or registration';
+    : picker === 'add' ? 'Search asset, serial or registration' : 'Search customer, asset, serial or registration';
 
   function chooseClient(id: string | null) {
     setPickerClientId(id);
     setPickerSearch('');
+    setPickerError('');
   }
 
-  async function openAddPicker() {
-    // The initial tracker page can contain just ten assets. Refresh the full list before showing client counts.
-    chooseClient(null);
-    setPicker('add');
-    setLoadingClients(true);
-    const ready = await refreshSharedWork();
+  function leavePicker(next: 'source' | null) {
+    pickerRequest.current++;
     setLoadingClients(false);
-    if (!ready) setPicker(current => current === 'add' ? null : current);
+    setOpeningAsset(false);
+    setPickerError('');
+    setPicker(next);
+  }
+
+  async function openSource(next: MaintenanceSource) {
+    const request = ++pickerRequest.current;
+    chooseClient(null);
+    setSource(next);
+    setPicker('add');
+    setSourceAssets([]);
+    setLoadingClients(true);
+    try {
+      const response = await fetch('/api/dealer/maintenance/choices?source=' + next, { cache: 'no-store' });
+      const data = await response.json();
+      if (!response.ok || !Array.isArray(data.choices)) throw Error();
+      if (request === pickerRequest.current) setSourceAssets(data.choices);
+    } catch {
+      if (request === pickerRequest.current) setPickerError('Could not load assets. Go back and try again.');
+    } finally {
+      if (request === pickerRequest.current) setLoadingClients(false);
+    }
+  }
+
+  async function openChoice(item: MaintenanceChoice) {
+    if (!client || openingAsset) return;
+    const request = ++pickerRequest.current;
+    setOpeningAsset(true);
+    setPickerError('');
+    try {
+      const response = await fetch('/api/dealer/maintenance/choices?source=' + source, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ assetId: item.assetId, clientId: client.id }),
+      });
+      const { asset } = await response.json();
+      if (request !== pickerRequest.current) return;
+      if (!response.ok || !asset || (!asset.permissions.canAddMaintenance && !asset.permissions.canCreateMaintenanceSchedules)) throw Error();
+      setSelectedAsset(asset);
+      setPicker(null);
+      beginAdd(asset);
+    } catch {
+      if (request === pickerRequest.current) setPickerError('Could not open this asset. Check access and try again.');
+    } finally {
+      if (request === pickerRequest.current) setOpeningAsset(false);
+    }
+  }
+
+  function saveTrackerAsset(updated: DealerMaintenanceTrackedAsset) {
+    setAssets(current => current.some(item => item.accessId === updated.accessId)
+      ? current.map(item => item.accessId === updated.accessId ? { ...updated, sharedLink: item.sharedLink } : item)
+      : [{ ...updated, sharedLink: selectedAsset?.accessId === updated.accessId ? selectedAsset.sharedLink : updated.sharedLink }, ...current]);
   }
   const costReportAsset = costReportAccessId
     ? assets.find((asset) => asset.accessId === costReportAccessId) ?? null
@@ -956,7 +1010,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
         throw new Error(payload?.error || 'Failed to save the completed service.');
       }
       const refreshedAsset = payload.asset;
-      setAssets((current) => current.map((asset) => asset.accessId === refreshedAsset.accessId ? refreshedAsset : asset));
+      saveTrackerAsset(refreshedAsset);
       setNotice({
         tone: 'success',
         text: completion.linkToScheduledMaintenance === false
@@ -1243,7 +1297,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
           />
 
           <section className={owner.maintenanceActions} style={{gridTemplateColumns:'repeat(2,minmax(0,1fr))'}} aria-label="Maintenance actions">
-            <button type="button" className={`${owner.toolbarButton} ${owner.toolbarAddButton}`} disabled={loadingClients} onClick={openAddPicker}><span className={owner.plusMark}>+</span> {loadingClients ? 'Loading clients…' : 'Add Maintenance'}</button>
+            <button type="button" className={`${owner.toolbarButton} ${owner.toolbarAddButton}`} onClick={() => { setSelectedAsset(null); setPicker('source'); }}><span className={owner.plusMark}>+</span> Add Maintenance</button>
             <button type="button" className={`${owner.toolbarButton} ${owner.primaryButton} ${owner.toolbarDownloadButton}`} onClick={() => {setPickerSearch('');setPicker('download')}}><DownloadIcon className={owner.buttonIcon}/> Download</button>
           </section>
 
@@ -1304,7 +1358,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
                           <CheckIcon />{!isCompletedCard && record?.maintenanceType === 'checkup' ? 'Record check-up' : 'Record service'}</button>}
                         <button type="button" className={`${owner.secondaryButtonSmall} ${owner.invoiceEditButton}`} aria-expanded={isOpen} onClick={toggle}><ChevronDownIcon className={owner.detailsChevron}/>{isOpen ? 'Hide details' : 'View details'}</button>
                         <button type="button" aria-label={`Manage ${asset.assetTitle}`} className={`${owner.secondaryButtonSmall} ${owner.ledgerManageButton}`} onClick={() => setManagedAccessId(asset.trackerCardId)}><ManageIcon className={owner.buttonIcon}/>Manage</button>
-                        {!dealerAppMode && <a className={`${owner.secondaryButtonSmall} ${owner.ledgerManageButton}`} href={asset.sharedLink ? '/leads?sharedMaintenance='+encodeURIComponent(asset.assetId) : '/leads?tracked='+encodeURIComponent(asset.accessId)}>
+                        {!dealerAppMode && <a className={`${owner.secondaryButtonSmall} ${owner.ledgerManageButton}`} href={asset.inventoryRegisterId ? '/asset-register?registerId='+encodeURIComponent(asset.inventoryRegisterId)+'&assetId='+encodeURIComponent(asset.assetId) : asset.sharedLink ? '/leads?sharedMaintenance='+encodeURIComponent(asset.assetId) : '/leads?tracked='+encodeURIComponent(asset.accessId)}>
                           <svg className={owner.buttonIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                             <path d="M14 3h7v7m0-7L10 14m0-10H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-5" />
                           </svg>
@@ -1857,14 +1911,17 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
         </LeadManageDialog>
       ) : null}
 
-      {picker && <div className={`${owner.page} ${owner.modalBackdrop} ${pickerStyles.overlay}`} data-website-overlay role="dialog" aria-modal="true" aria-labelledby="tracker-picker">
+      {picker === 'source' && <MaintenanceEntryChoice step="source"
+        assetTitle="Where would you like to choose an asset from?"
+        onSource={openSource} onClose={() => leavePicker(null)} />}
+      {(picker === 'add' || picker === 'download') && <div className={`${owner.page} ${owner.modalBackdrop} ${pickerStyles.overlay}`} data-website-overlay role="dialog" aria-modal="true" aria-labelledby="tracker-picker">
         <section className={`${owner.assetModal} ${pickerStyles.modal}`} data-asset-choice-surface="true" data-asset-choice-modal="true">
           <header className={owner.modalHeader} data-asset-choice-header="true">
             <div>
               <h2 id="tracker-picker">{picker === 'download' ? 'Choose asset for download' : choosingClient ? 'Choose client' : 'Choose asset'}</h2>
-              {picker === 'add' && <p>{client?.name ?? 'Add maintenance'}</p>}
+              {picker === 'add' && <p>{client?.name ?? (source === 'own' ? 'My own assets' : source === 'shared' ? 'Shared assets' : 'Client registers')}</p>}
             </div>
-            <button type="button" className={owner.closeButton} aria-label={choosingClient ? "Close client picker" : "Close asset picker"} data-modal-close="true" onClick={() => setPicker(null)}>×</button>
+            <button type="button" className={owner.closeButton} aria-label={choosingClient ? "Close client picker" : "Close asset picker"} data-modal-close="true" onClick={() => leavePicker(null)}>×</button>
           </header>
           <div className={owner.modalDivider}/>
           <div className={owner.pickerToolbar} data-asset-choice-toolbar="true">
@@ -1886,24 +1943,32 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
                 <span className={owner.assetValue} data-asset-choice-value="true"><AssetChooseIcon/></span>
               </button>
             ))}
-            {choices.map(a => <button type="button" key={a.accessId} className={owner.assetRow} data-asset-choice-row="true" onClick={()=>{
-              setPicker(null);
-              if (picker === 'download') setReportAccessId(a.accessId);
-              else beginAdd(a);
+            {choices.map(a => <button type="button" disabled={openingAsset} key={a.assetId} className={owner.assetRow} data-asset-choice-row="true" onClick={()=>{
+              if (picker === 'download' && 'accessId' in a) {
+                setPicker(null);
+                setReportAccessId(a.accessId);
+              } else void openChoice(a);
             }}>
               <span className={owner.assetInfo} data-asset-choice-copy="true"><strong>{a.assetTitle}</strong><small data-asset-choice-meta="true">{[picker === 'download' && a.ownerName,a.registrationNumber,a.serialNumber].filter(Boolean).join(' · ')}</small></span>
               <span className={owner.assetValue} data-asset-choice-value="true"><AssetChooseIcon/></span>
             </button>)}
-            {choosingClient && loadingClients ? <p role="status" className={owner.emptyState}>Loading clients…</p> :
-              (choosingClient ? !visibleClients.length : !choices.length) && <p className={owner.emptyState}>{pickerSearch ? (choosingClient ? 'No matching clients.' : 'No matching assets.') : 'No tracked assets have permission for this action.'}</p>}
+            {pickerError ? <p role="alert" className={owner.emptyState}>{pickerError}</p> :
+              loadingClients || openingAsset ? <p role="status" className={owner.emptyState}>{openingAsset ? 'Opening asset…' : choosingClient ? 'Loading clients…' : 'Loading assets…'}</p> :
+              (choosingClient ? !visibleClients.length : !choices.length) && <p className={owner.emptyState}>{pickerSearch ? (choosingClient ? 'No matching clients.' : 'No matching assets.') : 'No eligible assets available.'}</p>}
           </div>
           <footer className={owner.modalFooter} data-asset-choice-footer="true">
-            {client && <button type="button" className={owner.secondaryButton} onClick={() => chooseClient(null)}>Back</button>}
-            <button className={dialogStyles.cancelAction} type="button" onClick={()=>setPicker(null)}>Cancel</button></footer>
+            {picker === 'add' && <button type="button" className={owner.secondaryButton} onClick={() => {
+              if (client && source !== 'own') {
+                pickerRequest.current++;
+                setOpeningAsset(false);
+                chooseClient(null);
+              } else leavePicker('source');
+            }}>Back</button>}
+            <button className={dialogStyles.cancelAction} type="button" onClick={()=>leavePicker(null)}>Cancel</button></footer>
         </section>
       </div>}
       {timing && <MaintenanceEntryChoice step="timing" assetTitle={timing.assetTitle} assetDetails={timing.ownerName}
-        onClose={()=>setTiming(null)} onBack={()=>{chooseClient(timing.ownerUserId);setTiming(null);setPicker('add')}}
+        onClose={()=>setTiming(null)} onBack={selectedAsset?.accessId === timing.accessId ? () => { setTiming(null); setPicker('add'); } : undefined}
         onDone={()=>{setWorkChoiceAsset(timing);setTiming(null)}}
         onUpcoming={timing.permissions.canCreateMaintenanceSchedules ? ()=>{setNewSchedule(true);setScheduleAccessId(timing.accessId);setTiming(null)} : undefined}/>}
       {filterOpen ? (
@@ -2002,9 +2067,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
           initialRecord={scheduleActiveRecord}
           onClose={() => {setScheduleAccessId(null);setNewSchedule(false);setSelectedSchedule(null)}}
           onAssetUpdated={(updatedAsset) => {
-            setAssets((current) => current.map((asset) => asset.accessId === updatedAsset.accessId
-              ? {...updatedAsset,sharedLink:asset.sharedLink}
-              : asset));
+            saveTrackerAsset(updatedAsset);
             setNotice({ tone: 'success', text: scheduleActiveRecord ? 'Maintenance schedule updated.' : 'Maintenance schedule created.' });
           }}
           onError={(message) => setNotice({ tone: 'error', text: message })}

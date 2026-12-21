@@ -161,6 +161,7 @@ export type DealerMaintenanceRecordSummary = {
 };
 
 export type DealerMaintenanceTrackedAsset = {
+  inventoryRegisterId?: string;
   sharedLink?: {token:string;assetId:string;selection?:import('./asset-permissions').PermissionSelection};
   accessId: string;
   ownerUserId: string;
@@ -225,6 +226,9 @@ export type DealerMaintenanceNotification = {
 };
 
 type DealerMaintenanceAccessRow = {
+  picker_title?: string;
+  picker_serial?: string;
+  picker_registration?: string;
   id: string;
   owner_user_id: string;
   dealer_user_id: string;
@@ -668,12 +672,16 @@ export async function ensureDealerMaintenanceTrackerTables(): Promise<void> {
   await dealerMaintenanceTablesPromise;
 }
 
-async function listAccessRows(whereSql: string, values: unknown[]): Promise<DealerMaintenanceAccessRow[]> {
+async function listAccessRows(whereSql: string, values: unknown[], includePickerFields = false): Promise<DealerMaintenanceAccessRow[]> {
   await ensureDealerMaintenanceTrackerTables();
   const result = await getDb().query<DealerMaintenanceAccessRow>(
     `
       select
         access.id::text,
+        ${includePickerFields ? `
+        coalesce(nullif(to_jsonb(live_asset)->>'title',''), to_jsonb(live_asset)->>'name', to_jsonb(live_asset)->>'model_name') as picker_title,
+        to_jsonb(live_asset)->>'serial_number' as picker_serial,
+        to_jsonb(live_asset)->>'license_registration_number' as picker_registration,` : ''}
         access.owner_user_id,
         access.dealer_user_id,
         access.asset_register_item_id::text,
@@ -726,6 +734,20 @@ async function listAccessRows(whereSql: string, values: unknown[]): Promise<Deal
     values,
   );
   return result.rows;
+}
+
+// Include active grants even before the first service has been recorded.
+export async function dealerMaintenanceChoices(dealerId: string) {
+  const rows = await listAccessRows(
+    'where access.dealer_user_id = $1 and access.owner_user_id <> $1 and access.is_active = true',
+    [dealerId], true,
+  );
+  return rows.map(row => ({
+    accessId: row.id, assetId: row.asset_register_item_id,
+    ownerUserId: row.owner_user_id, ownerName: accessOwnerName(row),
+    assetTitle: row.picker_title || 'Shared asset', serialNumber: row.picker_serial || '',
+    registrationNumber: row.picker_registration || '', permissions: rowPermissions(row),
+  })).filter(item => item.permissions.canAddMaintenance || item.permissions.canCreateMaintenanceSchedules);
 }
 
 export async function listActiveDealerMaintenanceLeadAccess(input: {
@@ -897,7 +919,7 @@ export async function listOwnerDealerMaintenanceAccess(
   assetId: string,
 ): Promise<DealerMaintenanceAccessSummary[]> {
   const rows = await listAccessRows(
-    'where access.owner_user_id = $1 and access.asset_register_item_id = $2::uuid and access.is_active = true',
+    'where access.owner_user_id = $1 and access.dealer_user_id <> $1 and access.asset_register_item_id = $2::uuid and access.is_active = true',
     [ownerUserId, assetId],
   );
   return rows.map((row) => ({
@@ -1641,7 +1663,10 @@ async function buildTrackedAsset(row: DealerMaintenanceAccessRow, shared = false
     ownerUserId: row.owner_user_id,
     dealerUserId: row.dealer_user_id,
     assetId: asset.id,
-    ownerName: accessOwnerName(row),
+    ...(row.owner_user_id === row.dealer_user_id ? { inventoryRegisterId: asset.registerId || undefined } : {}),
+    ownerName: row.owner_user_id === row.dealer_user_id
+      ? (row.granted_by_name || "My own assets")
+      : accessOwnerName(row),
     ownerPhone: asText(row.owner_phone),
     ownerEmail: asText(row.owner_email),
     assetTitle: asset.title,

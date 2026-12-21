@@ -41,6 +41,7 @@ function add(file){
 
 
 add('app/asset-register/page.module.css');
+add('app/asset-register/DisposedActions');
 add('app/account/page.module.css');
 add('components/WholeRowGrid');
 add('components/MarketplaceOutcomeModal.module.css');
@@ -71,12 +72,15 @@ const formEnd=client.indexOf('</form>',start);
 assert(start>=0 && formEnd>modalStart,'Asset disposal section and form must exist');
 const end=formEnd+7;
 const jsx=client.slice(start,end)+'</section>';
-const introStart=client.indexOf('{deleteCandidateAsset ? (');
-const intro=client.slice(client.indexOf('<div',introStart),client.indexOf(') : null}',introStart)).trim();
+const introStart=client.indexOf('{deleteCandidateAsset?.saved ? (');
+const introEnd=client.indexOf(') : null}',introStart);
+assert(introStart>=0 && introEnd>introStart,'Expected the disposal review and new outcome branches');
+const intro=client.slice(introStart,introEnd+') : null}'.length);
 const freshDraft=client.slice(client.indexOf('function createDisposalDraft()'),client.indexOf('const DISPOSAL_WIZARD_STEPS'));
 const helpers=client.slice(client.indexOf('const DISPOSAL_WIZARD_STEPS'),client.indexOf('type PartnerDirectoryEntry'));
 const next=client.slice(client.indexOf('  function handleDisposalWizardNext()'),client.indexOf('  async function copyAssetTransferDetails()'));
 const source=`
+const {DisposalDetailsDialog}=require('app/asset-register/DisposedActions');
 const WholeRowGrid=require('components/WholeRowGrid').default;
 const disposalStyles=require('components/MarketplaceOutcomeModal.module.css'),disposalLayout=require('components/asset-register/AssetDisposal.module.css');
 const PaperworkDocumentPicker=require('components/documents/PaperworkDocumentPicker').default;
@@ -97,7 +101,7 @@ const styles=require('app/asset-register/page.module.css'),accountStyles=require
 const lifecycleToday=()=>'2026-10-26';
 ${freshDraft}
 function Fixture({reason,editing}){
- const savedDisposal=editing ? {reason,day:'2026-10-26',influence:'yes'} : undefined;
+ const savedDisposal=editing ? {reason,day:'2026-10-26',influence:'yes',amount:5000,note:'Transferred to buyer'} : undefined;
  const disposalEditError='';
  const replacingDisposalFile=React.useRef(null);
  const setDisposalUploadFiles=files=>{window.uploadFiles=files?.map(file=>file.name) ?? null;};
@@ -285,7 +289,9 @@ const fixture=ts.transpileModule(source,{compilerOptions:{jsx:ts.JsxEmit.React,m
  assert.equal(await page.$('[role="switch"]'),null);
  await click('Back');await page.waitForSelector('#asset-disposal-outcome-title');
  await page.evaluate(()=>window.renderFixture('sold',true));
- await click('Choose outcome');
+ const review=await page.$eval('[role="dialog"]',el=>el.innerText);
+ for(const label of ['Asset disposal details','Disposed on 26 October 2026','Disposal method','Sold','R 5 000','Disposal notes','Transferred to buyer']) assert(review.includes(label),label);
+ await click('Edit disposal details');
  await page.waitForSelector('#asset-disposal-outcome-title');
  assert.equal(await page.$eval('#disposal-title',el=>el.textContent),'Disposal details');
  await click('Scrapped');await click('Next');

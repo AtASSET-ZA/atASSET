@@ -40,7 +40,16 @@ async function main(){
       // response shape realistic so this read-only dialog fixture can render.
       if(u.pathname==='/api/parts-network' && r.method()==='GET')return r.respond({status:200,contentType:'application/json',body:JSON.stringify({invitations:[],enquiries:[],shared:[]})});
       const fixture=body=>r.respond({status:200,contentType:'application/json',body:JSON.stringify({ok:true,...body})});
-      if(u.pathname==='/api/maintenance')return fixture({assets:[{id:'tractor',title:'2018 Massey Ferguson 4708',kind:'tractor',categoryLabel:'Tractor',usageMetric:'hours',usageReading:3200,meta:''}]});
+      if(u.pathname==='/api/maintenance') {
+        const schedule={...data.asset.nextMaintenance,status:'upcoming',assetId:'tractor',assetTitle:'2018 Massey Ferguson 4708',
+          assetUsageMetric:'hours',usageMetric:'hours',currentUsage:3200,dueUsage:3450,remainingUsage:250};
+        const records=r.frame()?.url().includes('owner-cards') ? [
+          {...schedule,id:'self',assetTitle:'2022 John Deere 6135B'},
+          {...schedule,id:'dealer',scheduledByBusiness:'Test dealer',assignedName:'Test technician',
+            routing:{manager:'dealer',dealerId:'dealer',email:'off',address:''}}
+        ] : [];
+        return fixture({records,assets:[{id:'tractor',title:'2018 Massey Ferguson 4708',kind:'tractor',categoryLabel:'Tractor',usageMetric:'hours',usageReading:3200,meta:''}]});
+      }
       if(u.pathname==='/api/partners')return fixture({partners:[{userId:'dealer',businessName:'Test dealer',email:'dealer@example.test'}]});
       if(u.pathname==='/api/dealer-maintenance-access')return fixture({trackingAccess:[{dealerUserId:'dealer',permissions:{canViewMaintenanceReports:true}}]});
       const body=u.pathname.startsWith('/api/dealer-cost-proposals/')?{ok:true,action:'store',invoice:data.invoice}:{ok:true,asset:data.asset,assets:[data.asset],staff:[{value:'tech',label:'Test technician'}],items:[],notifications:[],permissions:data.asset.permissions};
@@ -69,6 +78,21 @@ async function main(){
     for(const [route,width,height] of [['/account-dialog-validation',1440,900],['/account-dialog-validation',430,740],['/account-dialog-validation',768,700]]){
       await page.setViewport({width,height});
       async function visit(view){await page.goto('http://127.0.0.1:3036'+route+'?view='+view,{waitUntil:'networkidle0',timeout:120000});}
+      await visit('owner-cards');
+      const dealerCard='article[data-scheduler="dealer"]';
+      await page.waitForSelector(dealerCard);
+      const cards=await page.$$eval('article[data-scheduler]',els=>els.map(el=>[el.innerText,getComputedStyle(el).backgroundColor]));
+      assert.equal(cards.length,2);
+      assert.ok(cards.some(([label])=>label.includes('Scheduled by you')));
+      assert.ok(cards.some(([label])=>label.includes('Scheduled by Test dealer')));
+      assert.notEqual(cards[0][1],cards[1][1]);
+      await page.screenshot({path:path.join(output,'owner-cards-'+width+'.png')});
+      const manageDealer=()=>page.click(dealerCard+' button[aria-haspopup="dialog"]');
+      await manageDealer();await clickText('Edit');await page.waitForSelector('#maintenance-form-title');
+      await clickText('Cancel');await manageDealer();await clickText('Delete');
+      await page.waitForSelector('#maintenance-delete-title');
+      assert.ok(await page.evaluate(()=>document.body.textContent.includes('schedule created by Test dealer')));
+      await clickText('Cancel');
       await visit('owner-schedule');await clickText('Service or repair');await clickText('By usage');
       await page.waitForSelector('input[aria-label="Due usage"]');
       await clickText('Next');
@@ -83,12 +107,13 @@ async function main(){
       await page.click(repeat);
       await clickText('Next');
       await capture('owner-manager-'+width,'[aria-label="Close maintenance form"]');
-      await clickText('Next');await page.waitForSelector('button[aria-label="Assign to"]');
+      assert.equal(await page.$('[aria-labelledby="maintenance-form-title"] [data-primary-action]'),null);
+      await clickText('Myself or my team');await page.waitForSelector('button[aria-label="Assign to"]');
       await clickText('Next');await page.waitForSelector('button[aria-label="Email reminder"]');
-      await clickText('Back');await clickText('Back');await clickText('Dealer or supplier');await clickText('Next');
-      await clickText('Email only');await clickText('Next');await page.waitForSelector('input[type=email]');
+      await clickText('Back');await clickText('Back');await clickText('Dealer or supplier');
+      await clickText('Email only');await page.waitForSelector('input[type=email]');
       await page.type('input[type=email]','service@example.test');await clickText('Next');await page.waitForSelector('textarea[aria-label="Notes"]');
-      await clickText('Back');await clickText('Back');await clickText('Inside atASSET');await clickText('Next');
+      await clickText('Back');await clickText('Back');await clickText('Inside atASSET');
       await clickText('Select');await clickText('Continue');
       await page.waitForSelector('button[aria-label="Email reminder"]');
       assert.ok(await page.evaluate(()=>document.body.textContent.includes('Reminders will go to Test dealer.')));

@@ -5769,3 +5769,22 @@
     animation: repeatTogglePulse 1.55s ease-out 3;
   }
 }
+
+.invoiceRow.ledgerCard[data-scheduler='owner'] {
+  background: var(--app-surface, #fff);
+}
+.invoiceRow.ledgerCard[data-scheduler='dealer'] {
+  background: var(--app-info-soft, #e6f4ff);
+  border-color: var(--app-info-line, #85bde9);
+}
+.schedulerLabel {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  margin: 0;
+  font-weight: 750;
+  color: var(--app-text, #124c38);
+  overflow-wrap: anywhere;
+}
+.schedulerLabel svg { width: 1.3em; height: 1.3em; flex: none; }
+.ledgerCard[data-scheduler='dealer'] .schedulerLabel { color: var(--app-info, #145594); }

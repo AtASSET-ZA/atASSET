@@ -154,6 +154,18 @@ test('actual maintenance SQL saves snapshots, preserves them on retry and leaves
     const again = await mod.completeAssetMaintenanceRecord(owner, scheduledId, { maintenanceWork: [], continueSchedule: false });
     assert.deepEqual(again.completed.maintenanceWork, work);
     assert.equal((await pg.query('select count(*)::int as n from asset_maintenance_records where generated_from_maintenance_id=$1', [scheduledId])).rows[0].n, 1);
+    // The owner sees a redacted route. Editing dates must preserve private dealer reminders.
+    const dealerRoute = {manager:'dealer',dealerId:'dealer',dealerManaged:true,dealerStaffId:'tech',email:'custom',address:'tech@example.test'};
+    const followUpId = result.nextRecord.id;
+    await pg.query('UPDATE maintenance_schedule_routes SET routing=$2 WHERE record_id=$1',[followUpId,dealerRoute]);
+    const edit = {...payload,dueDate:'2028-06-01',routing:{manager:'dealer',dealerId:'dealer',email:'off',address:''}};
+    await assert.rejects(mod.updateAssetMaintenanceRecord('other-owner',followUpId,edit,{ownerRouting:true}), /MAINTENANCE_NOT_FOUND/);
+    const edited = await mod.updateAssetMaintenanceRecord(owner,followUpId,edit,{ownerRouting:true});
+    assert.equal(edited.dueDate,edit.dueDate);
+    assert.deepEqual((await pg.query('SELECT routing FROM maintenance_schedule_routes WHERE record_id=$1',[followUpId])).rows[0].routing,dealerRoute);
+    await mod.cancelAssetMaintenanceRecord(owner,followUpId);
+    assert.ok(!(await mod.listAssetMaintenanceRecords(owner)).some(record=>record.id===followUpId));
+    assert.equal((await mod.getAssetMaintenanceRecordById(owner,scheduledId)).status,'done');
     const endedId = '44444444-4444-4444-8444-444444444444';
     await pg.query(`insert into asset_maintenance_records(id,user_id,asset_register_item_id,maintenance_type,trigger_type,status,title,due_date,recurring_enabled,recurring_interval_value,recurring_interval_unit) values($1,$2,$3,'checkup','date','upcoming','Check',current_date,true,1,'months')`, [endedId, owner, assetId]);
     await assert.rejects(mod.completeAssetMaintenanceRecord(owner, endedId, { continueSchedule: 'false' }), /COMPLETION_SCHEDULE_CHOICE_INVALID/);

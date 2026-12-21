@@ -42,6 +42,7 @@ function FixtureContent() {
     return <LeadsClient standalone={standalone} dealerWorkspaceMode initialSessionUserId="fixture-dealer" initialLeads={initialLeads}/>;
   }
   if(view==='cost') return <DealerCostDecisionModal invoiceId="fixture-cost" onClose={close} onResolved={close} />;
+  if(view==='owner-cards') return <MaintenanceClient />;
   if(view==='owner-schedule') return <MaintenanceClient initialAssetId="tractor" initialOpenAdd initialEntryTiming="upcoming" />;
   if(view==='schedule') return <DealerMaintenanceScheduleModal accessId={asset.accessId} onClose={close} />;
   if(view==='correction') return <DealerAssetCorrectionEditor assetTitle={asset.assetTitle} sourceType="maintenance" sourceId={asset.accessId} serialNumber={asset.serialNumber} replacementPriceExVat={450000} />;

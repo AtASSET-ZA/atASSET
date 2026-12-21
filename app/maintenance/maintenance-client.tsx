@@ -34,7 +34,7 @@ import type { MaintenanceIdentity } from '../../lib/maintenance-catalogue';
 import DesktopServiceModal, { type DesktopServiceCompletion } from '../../components/DesktopServiceModal';
 import styles from './page.module.css';
 
-import ScheduleManager, { scheduleSlides } from './ScheduleManager';
+import ScheduleManager, { ScheduleChoiceIcon, scheduleSlides } from './ScheduleManager';
 import { parseScheduleRouting, type ScheduleRouting } from '../../lib/schedule-routing';
 
 import accountStyles from '../account/page.module.css';
@@ -77,6 +77,7 @@ type FieldManagerOption = {
 };
 
 type MaintenanceRecord = {
+  scheduledByBusiness?: string;
   routing?: ScheduleRouting;
   id: string;
   userId: string;
@@ -528,6 +529,7 @@ const FILTER_STATUS_OPTIONS: DropdownOption[] = [
 function recordSearchText(record: MaintenanceRecord): string {
   return [
     record.assetTitle,
+    record.scheduledByBusiness,
     record.assetMeta,
     record.assetCategoryLabel,
     record.maintenanceType,
@@ -1202,6 +1204,7 @@ export default function MaintenanceClient({
                   <MaintenanceDetailsCard
                     expanded={expanded}
                     onToggle={() => setExpandedRecordId(current => current === record.id ? null : record.id)}
+                    data-scheduler={canComplete && !desktop.workspace ? (record.scheduledByBusiness ? 'dealer' : 'owner') : undefined}
                     data-ledger-card={`maintenance:${record.id}`}
                     className={`${focusStyles.card} ${expandedRecordId && !expanded ? focusStyles.muted : ''} ${styles.invoiceRow} ${styles.ledgerCard} ${cardStatusClass} ${isUpcomingRecurringFollowUp && isDueSoon && !needsAttention ? styles.maintenanceRecurringFollowUp : ''}`}
                     key={record.id}
@@ -1210,6 +1213,10 @@ export default function MaintenanceClient({
                     <div className={styles.invoiceHeader}>
                       <div className={styles.invoiceTitleBlock}>
                         <h2 className={styles.invoiceTitle}>{cleanMaintenanceAssetTitle(record.assetTitle)}</h2>
+                        {canComplete && !desktop.workspace && <p className={styles.schedulerLabel}>
+                          <ScheduleChoiceIcon kind={record.scheduledByBusiness ? 'dealer' : 'team'} />
+                          <span>Scheduled by {record.scheduledByBusiness || 'you'}</span>
+                        </p>}
                         {record.assetMeta ? <p className={styles.ledgerMeta}>
                           {record.assetMeta}
                         </p> : null}
@@ -1445,7 +1452,7 @@ export default function MaintenanceClient({
             <div key={scheduleStep} className={`${styles.formModalScrollBody} ${dialogStyles.body}`}>
               <div className={styles.scheduleQuestion}>
                 {slide==='Manager' || slide==='Assign to' || slide==='Contact method' || slide==='Dealer' || slide==='Email reminder' ? (
-                  <ScheduleManager slide={slide} onBack={()=>setScheduleStep(scheduleStep-1)} onConnected={()=>setScheduleStep(scheduleStep+1)}
+                  <ScheduleManager slide={slide} onBack={()=>setScheduleStep(scheduleStep-1)} onAdvance={()=>{setNotice(null);setScheduleStep(scheduleStep+1);}}
                     onPending={setChoosingManager} assetId={draft.assetId} title={selectedDraftAsset?.title || selectedDraftRecord?.assetTitle || 'Selected asset'}
                     assignedToMember={draft.assignedFieldManagerId!=='unassigned'} routing={draft.routing} assignedName={draft.assignedName} update={updateDraft}>
                     <MaintenanceDropdown person label="Assign to" value={draft.assignedFieldManagerId}
@@ -1464,7 +1471,7 @@ export default function MaintenanceClient({
             <footer className={styles.modalFooter}>
               {scheduleStep > 0 || !editingRecordId ? <button className={styles.secondaryButton} type="button" disabled={isSaving} onClick={() => { setNotice(null); if (scheduleStep > 0) setScheduleStep((step) => step - 1); else setModalMode('trigger-type'); }}>Back</button> : null}
               <button className={dialogStyles.cancelAction} type="button" onClick={closeModal} disabled={isSaving}>Cancel</button>
-              <button className={dialogStyles.primaryAction} data-primary-action type="button" disabled={isSaving || (slide === 'Dealer' && (choosingManager || !draft.routing?.dealerId))} onClick={(event) => {
+              {slide !== 'Manager' && slide !== 'Contact method' && <button className={dialogStyles.primaryAction} data-primary-action type="button" disabled={isSaving || (slide === 'Dealer' && (choosingManager || !draft.routing?.dealerId))} onClick={(event) => {
                 if (scheduleStep === 0 && draft.triggerType === 'date' && !draft.dueDate) { setNotice({ type: 'error', text: 'Choose a due date.' }); return; }
                 if (slide === 'Email reminder' && draft.routing) {
                   try { parseScheduleRouting(draft.routing); }
@@ -1477,7 +1484,7 @@ export default function MaintenanceClient({
                 else void submitDraft();
               }}>
                 {isSaving ? 'Saving...' : scheduleStep < lastStep ? 'Next' : editingRecordId ? 'Save changes' : `Schedule ${draft.maintenanceType}`}
-              </button>
+              </button>}
             </footer>
           </section>
         </div>
@@ -1563,7 +1570,7 @@ export default function MaintenanceClient({
             </header>
             <div className={styles.modalDivider} />
             <div className={styles.deleteConfirmBody}>
-              <p>This removes the record from the maintenance flow and cancels this scheduled work. It stays in reports as cancelled, with its saved details. Previous maintenance history is kept.</p>
+              {recordPendingDelete.scheduledByBusiness ? <p>This cancels the schedule created by {recordPendingDelete.scheduledByBusiness} for both you and the business. Reminders will stop. Completed maintenance history will stay in your reports.</p> : <p>This removes the record from the maintenance flow and cancels this scheduled work. It stays in reports as cancelled, with its saved details. Previous maintenance history is kept.</p>}
               <div className={styles.deleteRecordSummary}>
                 <span>Selected maintenance record</span>
                 <strong>{recordPendingDelete.assetTitle}</strong>

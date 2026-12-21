@@ -24,7 +24,7 @@ export function scheduleSlides(workspace:boolean, routing?:ScheduleRouting) {
   return ['Due','Reminder','Repeat',...assignment,'Notes'] as const;
 }
 
-function Icon({kind}:{kind:'team'|'dealer'|'email'|'bell'}) {
+export function ScheduleChoiceIcon({kind}:{kind:'team'|'dealer'|'email'|'bell'}) {
   const paths={
     team:'M15 21v-2a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v2 M12.5 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M16 4a4 4 0 0 1 0 7 M17 14q5 1 5 7',
     dealer:'M4 11v10h16V11 M2 8l2-5h16l2 5a2.5 3 0 0 1-5 0 2.5 3 0 0 1-5 0 2.5 3 0 0 1-5 0 2.5 3 0 0 1-5 0 M7 8l1-5m4 5V3m5 5-1-5 M9 21v-6h6v6',
@@ -37,7 +37,7 @@ function Icon({kind}:{kind:'team'|'dealer'|'email'|'bell'}) {
 type Props = {
   slide:ManagerSlide;
   onBack:()=>void;
-  onConnected:()=>void;
+  onAdvance:()=>void;
   onPending:(pending:boolean)=>void;
   assetId:string;
   title:string;
@@ -68,7 +68,7 @@ async function directory(_:unknown, query='') {
   }))};
 }
 
-export default function ScheduleManager({slide,onBack,onConnected,onPending,assetId,title,routing,assignedToMember,assignedName,update,children}:Props) {
+export default function ScheduleManager({slide,onBack,onAdvance,onPending,assetId,title,routing,assignedToMember,assignedName,update,children}:Props) {
   const [picker,setPicker]=useState(slide==='Dealer' && !routing?.dealerId);
   const [candidate,setCandidate]=useState<PartsBusiness|null>(null);
   const [error,setError]=useState('');
@@ -121,7 +121,7 @@ export default function ScheduleManager({slide,onBack,onConnected,onPending,asse
       update({assignedName:partner.business_name,assignedFieldManagerId:'unassigned',
         routing:{manager:'dealer',dealerId:partner.userId,email:'dealer',address:''}});
       setCandidate(null);
-      onConnected();
+      onAdvance();
     } catch(e) { setError(e instanceof Error?e.message:'Could not connect this business.'); }
     finally { setBusy(false); }
   }
@@ -137,15 +137,18 @@ export default function ScheduleManager({slide,onBack,onConnected,onPending,asse
       <strong>{contact?'How would you like to contact the dealer or supplier?':'Who will manage this maintenance?'}</strong>
       <div className={styles.choices}>
         {options.map(option=><button type="button" key={option.label} className={styles.tile}
-          aria-pressed={option.selected} onClick={()=>{if(!option.selected)change(option.manager);}}>
-          <Icon kind={option.icon}/>{option.label}
+          aria-pressed={option.selected} onClick={()=>{
+            if(!option.selected) change(option.manager);
+            onAdvance();
+          }}>
+          <ScheduleChoiceIcon kind={option.icon}/>{option.label}
         </button>)}
       </div>
     </div>;
   }
   if(slide==='Assign to')return <div className={styles.manager}>
     {children}
-    <small className={styles.hint}><Icon kind="bell"/>{assignedToMember
+    <small className={styles.hint}><ScheduleChoiceIcon kind="bell"/>{assignedToMember
       ? 'Phone alerts must be enabled on the assigned person’s device.'
       : 'Enable notifications on your phone to receive alerts.'}</small>
   </div>;

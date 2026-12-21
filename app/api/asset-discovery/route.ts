@@ -15,6 +15,7 @@ export const dynamic = "force-dynamic";
 type CreateBody = {
   assetId?: unknown;
   message?: unknown;
+  showMessageBeforeApproval?: unknown;
 };
 
 function unauthorized() {
@@ -155,6 +156,7 @@ export async function POST(request: NextRequest) {
       requesterAccountType: profile.accountType as "owner" | "dealer",
       assetId: asText(body.assetId),
       message: asText(body.message),
+      showMessageBeforeApproval: body.showMessageBeforeApproval === true,
     });
 
     return NextResponse.json({ ok: true, enquiry });

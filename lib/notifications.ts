@@ -734,7 +734,7 @@ async function listOwnerAssetDiscoveryNotifications(userId: string): Promise<Hea
         category: 'asset_discovery',
         tone: 'warning',
         title: 'Someone is interested in your asset',
-        body: `Another user is looking for a machine like your ${assetName}. Interested in selling it?`,
+        body: `Someone has enquired about your ${assetName}. Review the enquiry before deciding.`,
         href: '',
         createdAtIso: isoFallback(enquiry.createdAtIso || enquiry.updatedAtIso),
         assetId: enquiry.assetId,

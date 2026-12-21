@@ -139,6 +139,7 @@ export type AssetDiscoveryAssetDetails = {
 };
 
 export type AssetDiscoveryNotification = {
+  requesterMessage?: string;
   id: string;
   assetId: string;
   status: AssetDiscoveryEnquiryStatus;
@@ -198,6 +199,7 @@ type EnquiryRow = {
   requester_discovery_participation_enabled: boolean | null;
   status: string | null;
   requester_message: string | null;
+  show_message_before_approval: boolean;
   created_at: string | null;
   approved_at: string | null;
   denied_at: string | null;
@@ -893,6 +895,13 @@ function contactDetails(input: {
   };
 }
 
+// Older clients promised that the message would stay hidden until approval.
+function pendingOwnerMessage(row: EnquiryRow): string {
+  return row.status === "pending" && row.show_message_before_approval === true
+    ? asText(row.requester_message)
+    : "";
+}
+
 function mapEnquiryForAudience(
   row: EnquiryRow,
   audience: "target_owner" | "requester",
@@ -928,7 +937,8 @@ function mapEnquiryForAudience(
     requestAgainAtIso: row.request_again_at,
     asset: safeSummary({ ...row, province: row.owner_province }),
     requesterAccountType,
-    requesterMessage: isApproved ? asText(row.requester_message) : "",
+    requesterMessage: isApproved ? asText(row.requester_message)
+      : audience === "target_owner" ? pendingOwnerMessage(row) : "",
     requesterContact,
     // Kept as a response alias so older dealer clients remain compatible
     // while all new code uses requesterContact.
@@ -980,6 +990,7 @@ async function ensureAssetDiscoveryTablesOnce(): Promise<void> {
       requester_user_id text not null,
       requester_account_type text not null check (requester_account_type in ('owner', 'dealer', 'licensing')),
       requester_message text not null default '',
+      show_message_before_approval boolean not null default false,
       dealer_user_id text,
       status text not null default 'pending',
       dealer_message text not null default '',
@@ -999,6 +1010,7 @@ async function ensureAssetDiscoveryTablesOnce(): Promise<void> {
       add column if not exists requester_user_id text,
       add column if not exists requester_account_type text,
       add column if not exists requester_message text not null default '',
+      add column if not exists show_message_before_approval boolean not null default false,
       add column if not exists status text not null default 'pending',
       add column if not exists dealer_message text not null default '',
       add column if not exists created_at timestamptz not null default now(),
@@ -1771,6 +1783,7 @@ export async function createAssetDiscoveryEnquiry(input: {
   requesterAccountType: "owner" | "dealer" | "licensing";
   assetId: string;
   message: string;
+  showMessageBeforeApproval: boolean;
 }): Promise<AssetDiscoveryEnquiryDetail> {
   await ensureAssetDiscoveryTables();
 
@@ -1836,6 +1849,7 @@ export async function createAssetDiscoveryEnquiry(input: {
         requester_user_id,
         requester_account_type,
         requester_message,
+        show_message_before_approval,
         dealer_user_id,
         status,
         dealer_message,
@@ -1848,6 +1862,7 @@ export async function createAssetDiscoveryEnquiry(input: {
         $3,
         $4,
         $5,
+        $6::boolean,
         case when $4 = 'dealer' then $3 else null end,
         'pending',
         case when $4 = 'dealer' then $5 else '' end,
@@ -1871,6 +1886,7 @@ export async function createAssetDiscoveryEnquiry(input: {
       input.requesterUserId,
       input.requesterAccountType,
       message,
+      input.showMessageBeforeApproval === true && Boolean(message),
     ],
   ), saved=>saved.rows[0] ? 'discovery:'+saved.rows[0].id : null);
 
@@ -2302,6 +2318,7 @@ function enquirySelectSql(whereClause: string): string {
       requester.discovery_participation_enabled as requester_discovery_participation_enabled,
       enquiry.status,
       enquiry.requester_message,
+      enquiry.show_message_before_approval,
       enquiry.created_at::text,
       enquiry.approved_at::text,
       enquiry.denied_at::text,
@@ -2595,7 +2612,10 @@ export async function listPendingAssetDiscoveryEnquiriesForOwner(
     [ownerUserId],
   );
 
-  return result.rows.map(mapNotification);
+  return result.rows.map(row => ({
+    ...mapNotification(row),
+    requesterMessage: pendingOwnerMessage(row),
+  }));
 }
 
 export async function listRecentAssetDiscoveryEnquiriesForRequester(

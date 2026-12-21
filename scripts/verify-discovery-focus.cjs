@@ -81,7 +81,7 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
       listings.filter(a=>ids.includes(a.id)).forEach(a=>Object.assign(a,changes));
       return respond({ok:true});
     }
-    return respond({assets:listings,participationEnabled:true,enquiries:[]});
+    return respond({assets:listings,participationEnabled:true,enquiries:[{id:'pending',asset,requesterAccountType:'dealer',createdAtIso:'2026-10-18',requesterMessage:'Could I hire this for two weeks?'}]});
    }
    if(url.includes('/recently-advertised'))return respond({ok:true,canContactAdvertisers:true,adverts:[{...asset,id:'advert-1',title:'Toyota Hilux',area:'George, Western Cape',advertiserName:'Test advertiser',advertiserType:'business',status:'available',statusLabel:'Available',publishedAtIso:'2026-10-18T00:00:00Z',priceExVat:275000,imageUrl:'',imageUrls:[],marketplaceHref:null,contactEligible:false,description:'Saved advert details'}]});
    if(url.endsWith('/api/asset-discovery/participation') && request.method()==='PATCH'){
@@ -135,6 +135,11 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
     await page.screenshot({path:path.join(evidence,'manage-'+width+'.png'),fullPage:true});
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Management fits '+width);
     assert.equal(await page.$('[aria-label="View recent Marketplace adverts"]'), null);
+    await page.evaluate(()=>[...document.querySelectorAll('button')].find(b=>b.textContent.trim().startsWith('Enquiries')).click());
+    await page.waitForSelector('dialog[open] section');
+    assert.ok(await page.$eval('dialog[open] section', el=>el.textContent.includes('Could I hire this for two weeks?') && el.querySelectorAll('footer button').length===2));
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('dialog[open]',{hidden:true});
     await page.click('[aria-label="Add options for Toyota Hilux"]');
     await page.waitForSelector('dialog[open]');
     assert(await page.$eval('dialog [aria-label="Allow public preview"]',el=>el.disabled));
@@ -259,7 +264,7 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
    const trigger='button[aria-label="Open Toyota Hilux details"]';
    await page.click('[data-discovery-card] h2, [data-discovery-card] h3');
    const dialog = '#discovery-details-fixture-1';
-   await page.waitForFunction(selector => document.querySelector(selector)?.textContent.includes('Request access to view photos and contact details'), {}, dialog);
+   await page.waitForFunction(selector => document.querySelector(selector)?.textContent.includes('Enquire to request access to photos and contact details'), {}, dialog);
    if(!compact) assert.ok(await accessMessageLines() <= 3,'Approval message fits the details column at '+width);
    const summary = await page.$eval(dialog, panel => {
     const header = panel.querySelector('header');
@@ -284,7 +289,7 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
    });
    assert.deepEqual(summary.facts, ['Year', 'Usage', 'Condition']);
    assert.ok(summary.closeText === '×' && summary.closeWidth >= 44);
-   assert.deepEqual(summary.actions, ['Request access', 'Enquire']);
+   assert.deepEqual(summary.actions, ['Enquire']);
    assert.ok(summary.ordered && summary.aligned, 'Asset details and actions share the design grid at '+width);
    assert.ok(summary.approvedRequired);
    if (width >= 1440) assert.ok(!summary.stacked && summary.width >= 900 && summary.width <= 1050);
@@ -316,9 +321,12 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
    await page.waitForFunction((selector,text) => [...document.querySelectorAll(selector+' button')].some(button => button.textContent.trim()===text && !button.disabled), {}, details, label);
    await page.evaluate((selector,text) => [...document.querySelectorAll(selector+' button')].find(button => button.textContent.trim()===text).click(), details, label);
   }
-  await clickAction('Request access');
+  await clickAction('Enquire');
+  assert.equal(await page.$eval(details+' textarea',el=>el.required),false);
+  assert.equal(await page.$eval(details+' [type="submit"]',el=>el.disabled),false);
+  await clickAction('Send enquiry');
   await page.waitForFunction(() => document.querySelector('[data-discovery-card]').textContent.includes('Awaiting approval'));
-  assert.deepEqual(submissions.at(-1), {assetId:asset.id, message:''});
+  assert.deepEqual(submissions.at(-1), {assetId:asset.id, message:'', showMessageBeforeApproval:false});
   assert.ok(await accessMessageLines() <= 2,'Pending message fits the details column');
   await clickAction('Retract request');
   await page.waitForFunction(() => document.querySelector('[data-discovery-card]').textContent.includes('Approval required'));
@@ -330,7 +338,7 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
    const field = details + ' textarea';
    assert.equal(await page.$eval(field, el => el === document.activeElement && el.maxLength === 600), true);
    await page.type(field, '  ');
-   assert.equal(await page.$eval(details + ' [type="submit"]', el => el.disabled), true);
+   assert.equal(await page.$eval(details + ' [type="submit"]', el => el.disabled), false);
    await clickAction('Cancel');
    await page.waitForFunction(() => document.activeElement?.textContent.trim() === 'Enquire');
    await clickAction('Enquire');
@@ -343,7 +351,7 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
    assert.equal(await page.$eval(field, el => el.value), message);
    await clickAction('Send enquiry');
    await page.waitForFunction(() => document.querySelector('[data-discovery-card]').textContent.includes('Awaiting approval'));
-   assert.deepEqual(submissions.at(-1), {assetId: asset.id, message});
+   assert.deepEqual(submissions.at(-1), {assetId: asset.id, message, showMessageBeforeApproval:true});
    assert.equal(await page.$(field), null);
    assert.equal(await page.$(details + ' a[href^="tel:"]'), null);
    await clickAction('Retract request');
@@ -371,7 +379,7 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
      fits: bounds.left >= 0 && bounds.right <= innerWidth + 1 && dialog.scrollWidth <= dialog.clientWidth,
      heading: dialog.querySelector('[aria-label="Owner access"] h3')?.textContent,
      privateData: Boolean(dialog.querySelector('img, a[href^="tel:"], a[href^="mailto:"]')),
-     canRequest: [...dialog.querySelectorAll('button')].some(button => button.textContent === 'Request access'),
+     canRequest: [...dialog.querySelectorAll('button')].some(button => button.textContent.trim() === 'Enquire'),
     };
    });
    assert.ok(layout.fits && !layout.privateData && !layout.canRequest);

@@ -39,13 +39,23 @@ test('owner-only settings, hash storage, legacy schedule, independent PIN remova
     const call=(kind,pin)=>api.POST({method:pin===undefined?'GET':'POST',body:{pin},nextUrl:new URL('https://example.org/?kind='+kind+'&id='+(kind==='job'?job:asset))});
     assert.equal((await call('asset','0045')).status,404);
     assert.equal((await call('job','123456')).status,404);
+    const share=()=>api.POST({method:'POST',body:{action:'share'},nextUrl:new URL('https://example.org/?kind=job&id='+job)});
+    assert.equal((await share()).status,404);
     id='owner';
     assert.equal((await call('asset','001')).status,400);
     assert.deepEqual((await call('asset','0045')).data,{active:true,path:null});
     const hash=(await pg.query('SELECT pin_hash FROM asset_access_pins')).rows[0].pin_hash;
     assert.equal(await hashing.verifyScanPin('0045',hash),true);
     assert.equal((await call('job')).data.active,false);
+    const shared=(await share()).data;
+    assert.equal(shared.active,false);
+    assert.match(shared.path,/^\/maintenance-reminder\/job-[a-f0-9-]{36}$/);
+    assert.deepEqual((await share()).data,shared);
+    assert.equal((await call('job',null)).data.path,null);
+    assert.notEqual((await share()).data.path,shared.path);
     const created=await call('job','123456');
+    assert.deepEqual((await share()).data,created.data);
+    assert.equal(JSON.stringify(created.data).includes('123456'),false);
     assert.match(created.data.path,/^\/maintenance-reminder\/job-[a-f0-9-]{36}$/);
     assert.equal((await pg.query("SELECT routing->>'email' AS email FROM maintenance_schedule_routes")).rows[0].email,'off');
     assert.equal((await call('asset',null)).data.active,false);
@@ -53,6 +63,14 @@ test('owner-only settings, hash storage, legacy schedule, independent PIN remova
     await pg.exec("UPDATE maintenance_schedule_routes SET member_id=gen_random_uuid()");
     assert.equal((await call('job')).data.active,false);
     assert.equal((await call('job','112233')).data.active,true);
+    await pg.exec("UPDATE asset_maintenance_records SET maintenance_type='checkup'");
+    assert.equal((await call('job')).data.path,null);
+    assert.ok((await share()).data.path);
+    await pg.exec("UPDATE asset_maintenance_records SET status='done'");
+    assert.equal((await share()).status,404);
+    await pg.exec("UPDATE asset_maintenance_records SET status='upcoming'");
+    assert.equal((await call('job')).data.path,null);
+    await share();
     await pg.exec('DELETE FROM maintenance_schedule_routes');
     assert.equal((await pg.query('SELECT * FROM maintenance_access_pins')).rows.length,0);
   }finally{await pg.close()}
@@ -87,4 +105,12 @@ test('new schedules offer a blank optional PIN before notes regardless of assign
     assert.ok(result.includes('only for this '+maintenanceType));
     assert.match(result.replace(/<[^>]*>/g,''),/012345/);
   }
+});
+
+test('sign-in returns to the precise job without accepting external destinations or PIN parameters',()=>{
+  const {sharedEnquiryReturnTo}=load('lib/external-share-permissions.ts');
+  const path='/maintenance-reminder/job-10000000-0000-4000-8000-000000000001';
+  assert.equal(sharedEnquiryReturnTo(path),path);
+  assert.equal(sharedEnquiryReturnTo(path+'?pin=123456'),null);
+  assert.equal(sharedEnquiryReturnTo('https://example.test'+path),null);
 });

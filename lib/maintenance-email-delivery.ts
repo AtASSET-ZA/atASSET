@@ -1,3 +1,5 @@
+import {maintenanceMailCard} from './maintenance-mail-card';
+import {randomUUID} from 'node:crypto';
 import type {AssetMaintenanceRecord} from './asset-maintenance';
 import type {ScheduleRouting} from './schedule-routing';
 import {getDb} from './db';
@@ -9,7 +11,7 @@ import {listIssueNotesForAssets} from './asset-issue-notes';
 import {maintenanceAssetAvailable} from './maintenance-asset-lifecycle';
 import {maintenanceEmailsAllowed,maintenancePreferenceLink,type AssetEmailCategory} from './maintenance-email-preferences';
 import {assetEmailRecipients,trackingEmailPermission,type AssetEmailKind} from './maintenance-email-access';
-import {ensureMaintenanceReminders,maintenanceDueLabel,maintenanceReminderEmail,maintenanceSource,reminderStage,reminderHref,MAINTENANCE_TEST_EMAIL} from './maintenance-reminders';
+import {ensureMaintenanceReminders,maintenanceDueLabel,maintenanceSource,reminderStage,reminderHref,MAINTENANCE_TEST_EMAIL} from './maintenance-reminders';
 
 type EmailStage='soon'|'due'|'overdue';
 type Event={stage?:EmailStage;event_key:string;owner_id:string;asset_id:string;record_id:string;kind:AssetEmailKind;actor_id:string|null;actor_name:string|null;created_at:string|Date};
@@ -32,6 +34,8 @@ export function ensureAssetEmailDelivery(){return ready??=getDb().query(`
  CREATE TABLE IF NOT EXISTS maintenance_usage_due_dates(
    record_id uuid PRIMARY KEY, threshold text NOT NULL, observed_on date NOT NULL
  );
+ CREATE INDEX IF NOT EXISTS asset_email_task_link ON asset_email_deliveries((payload->>'taskKey')) WHERE payload ? 'taskKey';
+ CREATE TABLE IF NOT EXISTS maintenance_pin_limits(owner_id text PRIMARY KEY,window_start timestamptz DEFAULT now(),attempts int DEFAULT 1);
  CREATE TABLE IF NOT EXISTS asset_email_worker(id text PRIMARY KEY,last_started_at timestamptz,last_finished_at timestamptz,last_error text,last_sent int NOT NULL DEFAULT 0,last_failed int NOT NULL DEFAULT 0);
  CREATE INDEX IF NOT EXISTS asset_email_events_recent ON asset_email_events(created_at);
  `).then(()=>{}).catch(e=>{ready=undefined;throw e;});}
@@ -198,37 +202,31 @@ async function sendEvent(e:Event,test:boolean,since:string,confirmation=false){
     LIMIT 1`,[e.record_id,user.id,e.stage])).rows.length)continue;
   const preferences={asset:await maintenancePreferenceLink(user.id,e.asset_id,category),account:await maintenancePreferenceLink(user.id,'',category),all:await maintenancePreferenceLink(user.id,e.asset_id,'all')};
   let message:Message;
-  if(e.kind==='reminder'){
-   const r=record as NonNullable<Awaited<ReturnType<typeof getAssetMaintenanceRecordById>>>;
+  const task=e.kind==='reminder'?{taskKey:randomUUID(),recordId:e.record_id,ownerId:e.owner_id,assetId:e.asset_id,routing}:undefined;
+  if(task||completed){
+   const r=record as AssetMaintenanceRecord;
    const source=await maintenanceSource(r.id);
-   const scheduler=(await getDb().query('SELECT name,email FROM "user" WHERE id=$1',[source?.scheduler_id||e.owner_id])).rows[0];
-   if(confirmation){
-     const work=r.maintenanceType==='checkup'?'check-up':'service';
-     const by=String(scheduler?.name||accounts.find(a=>a.id===e.owner_id)?.name||'The asset owner').replace(/[\r\n]/g,' ');
-     const subject='Maintenance scheduled for you';
-     const lines=[by+' scheduled a '+work+' for you.',r.assetTitle,maintenanceDueLabel(r)];
-     message={subject,text:[...lines,'Stop reminders: '+preferences.account].join('\n'),
-       html:'<h2>'+subject+'</h2>'+lines.map(line=>'<p>'+escape(line)+'</p>').join('')+'<a href="'+escape(preferences.account)+'">Stop reminders</a>'};
-   }else if(custom || routing?.shareToken){
-     // A reminder address alone confers no access to records, notes or attachments.
-     const details=[r.assetTitle,r.maintenanceType==='checkup'?'Check-up':'Service',maintenanceDueLabel(r)];
-     if(r.estimatedUsage!=null)details.push('Estimated from average usage. Confirm the reading with the owner.');
-     const subject=e.stage==='soon'?'Maintenance due soon':e.stage==='overdue'?'Maintenance overdue':'Maintenance due now';
-     const text=[subject,...details,'Stop reminders: '+preferences.account].join('\n');
-     const html='<h2>'+subject+'</h2>'+details.map(line=>'<p>'+escape(line)+'</p>').join('')+'<a href="'+escape(preferences.account)+'">Stop reminders</a>';
-     message={subject,text,html};
-   }else{
-     const displayRecord=e.stage==='soon'||!e.stage ? r : {...r,computedStatus:e.stage};
-     message=maintenanceReminderEmail(displayRecord,asset.serialNumber||'',scheduler?.name||'The owner',getSiteOrigin()+reminderHref(r.id),preferences);
-   }
+   const scheduler=completed?null:(await getDb().query('SELECT name,email FROM "user" WHERE id=$1',[source?.scheduler_id||e.owner_id])).rows[0];
+   const origin=getSiteOrigin();
+   const child=completed&&r.recurringEnabled?(await getDb().query(`SELECT id FROM asset_maintenance_records
+    WHERE user_id=$1 AND generated_from_maintenance_id=$2::uuid AND status='upcoming' ORDER BY created_at DESC LIMIT 1`,[e.owner_id,r.id])).rows[0]:null;
+   const next=child?await getAssetMaintenanceRecordById(e.owner_id,child.id):null;
+   message=maintenanceMailCard({
+     next:next&&next.assetId===r.assetId?maintenanceDueLabel(next).replace(/^Due (at )?/,''):undefined,
+     record:r,stage:completed?'completed':confirmation?'assigned':e.stage??'soon',
+     actor:completed?e.actor_name||r.completedBy||'An asset team member':scheduler?.name||'The owner',
+     name:user.name,origin,logo:origin+AIM4PRICE_EMAIL_LOGO_PATH,
+     photo:asset.photos?.[0],identifier:custom?'':asset.licenseRegistrationNumber?'Registration · '+asset.licenseRegistrationNumber:asset.serialNumber?'Serial number · '+asset.serialNumber:'',
+     url:origin+reminderHref(task?'task-'+task.taskKey:r.id),preferences
+   });
   }else{
    const description='note' in record?record.note:record.title;
    const photos=e.kind.startsWith('problem_')?(await getDb().query("SELECT photo_urls FROM asset_scan_events WHERE id=$1::uuid AND asset_id=$2::uuid",[e.record_id,e.asset_id])).rows[0]?.photo_urls:null;
    const photo=Array.isArray(photos)?photos.find((p:unknown)=>typeof p==='string'&&(p.startsWith('/')&&!p.startsWith('//')||p.startsWith('https://'))):undefined;
    const photoUrl=photo?new URL(photo,getSiteOrigin()).toString():undefined;
-   message=assetActivityEmail({kind:e.kind,assetTitle:asset.title,description,photoUrl,resolutionNote:'note' in record?record.resolutionNote:undefined,actor:e.actor_name||'An asset team member',when:new Date(e.created_at).toLocaleString('en-GB',{timeZone:'Africa/Johannesburg',day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})+' SAST',url:getSiteOrigin()+(e.kind==='maintenance_completed'?reminderHref(e.record_id):`/asset-problem/${encodeURIComponent(e.record_id)}`),preferences});
+   message=assetActivityEmail({kind:e.kind,assetTitle:asset.title,description,photoUrl,resolutionNote:'note' in record?record.resolutionNote:undefined,actor:e.actor_name||'An asset team member',when:new Date(e.created_at).toLocaleString('en-GB',{timeZone:'Africa/Johannesburg',day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})+' SAST',url:getSiteOrigin()+(`/asset-problem/${encodeURIComponent(e.record_id)}`),preferences});
   }
-  const claim=await getDb().query(CLAIM_ASSET_EMAIL_SQL,[e.event_key,user.id,JSON.stringify({email:user.email,...message})]);if(!claim.rows.length)continue;
+  const claim=await getDb().query(CLAIM_ASSET_EMAIL_SQL,[e.event_key,user.id,JSON.stringify({email:user.email,...message,...task})]);if(!claim.rows.length)continue;
   try{
    if(!await eligible()||!await current())continue;
    const payload=claim.rows[0].payload;

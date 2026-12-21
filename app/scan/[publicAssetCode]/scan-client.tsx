@@ -1641,7 +1641,7 @@ export default function ScanClient({
       }
 
       if (response.status === 401) {
-        const message = data?.error ?? "Enter the farm scan PIN again.";
+        const message = data?.error ?? "Enter a valid PIN again.";
         setAsset(null);
         setIsUnavailable(false);
         setAssetOpenError(null);
@@ -1796,7 +1796,7 @@ export default function ScanClient({
     const cleanOperatorName = operatorName.trim();
 
     if (pin.length < 4) {
-      setNotice({ tone: "error", message: "Enter the farm scan PIN." });
+      setNotice({ tone: "error", message: "Enter a valid PIN." });
       return;
     }
 
@@ -3537,7 +3537,7 @@ export default function ScanClient({
               <p>
                 {ownerAppMode
                   ? "Opening your maintenance flow. No extra PIN or name is required."
-                  : "Checking your Field Manager access. No farm PIN or scanner name is required."}
+                  : "Checking your Field Manager access. No PIN or scanner name is required."}
               </p>
             </div>
           </section>
@@ -3659,7 +3659,7 @@ export default function ScanClient({
               {assetOpenError ||
                 (isFieldManagerMode
                   ? "Could not open this asset. Your Field Manager session may not have access to this asset. Please go back and try again."
-                  : "Check the QR code, or ask the owner to confirm that the farm scan PIN is enabled for this account.")}
+                  : "Check the QR code, or ask the owner to confirm that a valid PIN is enabled for this account.")}
             </p>
             <div className={styles.centerStack}>
               <button

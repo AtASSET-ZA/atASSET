@@ -403,7 +403,7 @@ function drawFullLabel(asset: PreparedQrLabel, imageName: string, x: number, y: 
     textLine({ x: copyX + mm(23), y: plateY + mm(3.1), text: plate, size: 9.1, font: "F2", color: [0.06, 0.2, 0.16] }),
     textLine({ x: copyX, y: y + mm(15.7), text: "SCAN ACCESS", size: 5.4, font: "F2", color: [0.18, 0.24, 0.22] }),
     textLine({ x: copyX, y: y + mm(10.8), text: "Scan to update hours, fuel, notes and photos.", size: 5.45, font: "F2", color: [0.16, 0.19, 0.18] }),
-    textLine({ x: copyX, y: y + mm(6.3), text: "Farm PIN required.", size: 5.45, font: "F2", color: [0.16, 0.19, 0.18] }),
+    textLine({ x: copyX, y: y + mm(6.3), text: "PIN required.", size: 5.45, font: "F2", color: [0.16, 0.19, 0.18] }),
     textLine({ x: copyX, y: y + mm(2.7), text: code, size: 4.0, font: "F1", color: [0.4, 0.47, 0.44] }),
   ].join("\n");
 }

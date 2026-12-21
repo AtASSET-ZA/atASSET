@@ -101,6 +101,7 @@ export type DealerMaintenanceScheduleProposal = {
 };
 
 export type DealerMaintenanceScheduleProposalInput = {
+  temporaryPin?:unknown;
   dealerRecipient?: unknown;
   schedulerStaffId?: string;
   accessId?: unknown;
@@ -1168,6 +1169,11 @@ export async function createDealerMaintenanceSchedule(input: {
     [input.dealerUserId, accessId],
   ))[0];
   if (!access) throw new Error('TRACKING_ACCESS_NOT_FOUND');
+  if (input.draft.temporaryPin) {
+    if(sharedScope || input.draft.schedulerStaffId || access.owner_user_id!==input.dealerUserId || input.draft.dealerRecipient===undefined)
+      throw new Error('MAINTENANCE_SCHEDULE_PERMISSION_REQUIRED');
+    await (await import('./scoped-pins')).ensureJobPins();
+  }
   if (!rowPermissions(access).canCreateMaintenanceSchedules) {
     throw new Error('MAINTENANCE_SCHEDULE_PERMISSION_REQUIRED');
   }
@@ -1316,6 +1322,7 @@ export async function createDealerMaintenanceSchedule(input: {
       await client.query('UPDATE asset_maintenance_records SET assigned_name=$2 WHERE id=$1',[maintenanceRecordId,recipient.name]);
       await saveScheduleRouting(client,{id:maintenanceRecordId,userId:access.owner_user_id,assetId:access.asset_register_item_id},{...recipient.routing,schedulerStaffId:input.draft.schedulerStaffId,shareToken:sharedScope?.token},null,recipient.confirm);
     }
+    if(input.draft.temporaryPin) await (await import('./scoped-pins')).setJobPin(client,input.dealerUserId,maintenanceRecordId,input.draft.temporaryPin);
     await saveMaintenanceSource(client,{record_id:maintenanceRecordId,owner_id:access.owner_user_id,asset_id:access.asset_register_item_id,scheduler_id:input.dealerUserId,access_id:sharedScope?null:accessId,share_token:sharedScope?.token||null});
     if (input.proposalId) {
       // Retain the old proposal as history, linked to the schedule activated by

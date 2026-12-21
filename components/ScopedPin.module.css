@@ -1,0 +1,65 @@
+.panel {
+  display: grid;
+  gap: 1rem;
+  padding: 1rem 0;
+  color: inherit;
+  font-weight: 600;
+}
+.panel strong {
+  font-size: 1.25rem;
+  font-weight: 800;
+}
+.panel p {
+  margin: 0;
+  line-height: 1.5;
+}
+.panel output {
+  font-size: 1.8rem;
+  font-weight: 800;
+  letter-spacing: 0.25em;
+}
+.panel div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.8rem;
+}
+.panel label {
+  display: grid;
+  gap: 0.5rem;
+  flex: 1 1 11rem;
+  min-width: 0;
+}
+.panel button,
+.panel input {
+  font: inherit;
+  color: inherit;
+  border: 1px solid #76a999;
+  background: #75bcad16;
+  border-radius: 1rem;
+  padding: 0.9rem 1.3rem;
+  min-width: 0;
+}
+.panel button {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0.7rem;
+  cursor: pointer;
+  font-weight: 750;
+}
+.panel button:hover {
+  border-color: #16856a;
+}
+.panel button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.panel .save {
+  background: #085940;
+  color: white;
+}
+.panel .remove {
+  color: #ab2434;
+  background: #fff1ef;
+  border-color: #dd9797;
+}

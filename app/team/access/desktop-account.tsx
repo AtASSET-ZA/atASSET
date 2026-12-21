@@ -59,7 +59,7 @@ export function DesktopAccount({ item, username, onPermissions }: { item: Deskto
       </section>
       <section className={`${account.card} ${account.securityCard}`}>
         <div className={account.compactCardHeader}><h2>Password &amp; security</h2><p>Secure your sign-in and recovery options.</p></div>
-        <div className={account.securityActionsGrid}>{locked('security', 'Change password', account.securityActionCard)}{locked('reset', 'Email a reset link', account.securityActionCard)}{owner && locked('pin', 'Update QR PIN', account.securityActionCard)}</div>
+        <div className={account.securityActionsGrid}>{locked('security', 'Change password', account.securityActionCard)}{locked('reset', 'Email a reset link', account.securityActionCard)}{owner && locked('pin', 'Manage general PIN', account.securityActionCard)}</div>
       </section>
     </section>
     <section className={`${account.card} ${account.accountDeleteCard} ${account.dangerZone}`}><div className={account.dangerZoneCopy}><h2>Delete account</h2><p>Permanently delete your account and saved workspace.</p></div><button type="button" disabled className={`${account.dangerButton} ${account.dangerZoneButton} ${styles.restricted}`}>Delete account</button></section>

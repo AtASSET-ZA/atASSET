@@ -28,10 +28,10 @@ export default function AssetPinDialog({
   setOperatorName, clearError, back, handlePinSubmit,
 }: Props) {
   return (
-    <TankScanPanel tankAccess title="Enter asset PIN" tank={name} onClose={busy ? undefined : back}>
+    <TankScanPanel tankAccess title="Enter PIN" tank={name} onClose={busy ? undefined : back}>
       <form className={`${panel.form} ${panel.assetPinForm}`} onSubmit={handlePinSubmit}>
         <div className={panel.pin}>
-          <label htmlFor="asset-pin">Farm scan PIN</label>
+          <label htmlFor="asset-pin">PIN</label>
           <div className={panel.input}>
             <input id="asset-pin" type={pinVisible ? 'text' : 'password'} inputMode="numeric" autoComplete="off"
               placeholder="4 to 8 digits" value={pin} disabled={busy}

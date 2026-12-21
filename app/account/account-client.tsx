@@ -1179,7 +1179,7 @@ export default function AccountClient({
       setActiveAccountModal(null);
       setNotice({
         tone: "success",
-        message: "Scan PIN saved. QR scan access is now active.",
+        message: "General PIN saved.",
       });
     } catch (error) {
       setActionModalNotice({
@@ -1216,7 +1216,7 @@ export default function AccountClient({
       setScanPinDraft("");
       setScanPinConfirmDraft("");
       setActiveAccountModal(null);
-      setNotice({ tone: "success", message: "Scan PIN disabled." });
+      setNotice({ tone: "success", message: "General PIN disabled. Other PINs still work." });
     } catch (error) {
       setActionModalNotice({
         tone: "error",
@@ -1945,7 +1945,7 @@ export default function AccountClient({
                 >
                   <QuickActionIcon name="pin" />
                   <span className={styles.securityActionCopy}>
-                    <strong>Update QR PIN</strong>
+                    <strong>Manage general PIN</strong>
                   </span>
                 </button>
               ) : null}
@@ -2411,9 +2411,9 @@ export default function AccountClient({
           >
             <AccountModalScroller>
               <div className={styles.modalHeader}>
-                <h2 id="scan-pin-modal-title">Update QR PIN</h2>
-                <p>Set a 4–8 digit PIN for QR scan updates.</p>
-                <button type="button" className={styles.modalCloseButton} onClick={closeActionModal} aria-label="Close QR PIN editor" data-modal-close="true" disabled={scanPinBusy}>×</button>
+                <h2 id="scan-pin-modal-title">Manage general PIN</h2>
+                <p>This 4–8 digit PIN works on all your assets, including those with their own PIN.</p>
+                <button type="button" className={styles.modalCloseButton} onClick={closeActionModal} aria-label="Close general PIN editor" data-modal-close="true" disabled={scanPinBusy}>×</button>
               </div>
 
               <ModalInlineNotice notice={actionModalNotice} />

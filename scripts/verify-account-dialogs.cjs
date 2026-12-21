@@ -125,11 +125,14 @@ async function main(){
       await checkChoices('How should we notify the dealer or supplier when the service is due?');
       await capture('owner-contact-'+width,'[aria-label="Close maintenance form"]');
       await clickText('Email only');await page.waitForSelector('input[type=email]');
-      await page.type('input[type=email]','service@example.test');await clickText('Next');await page.waitForSelector('textarea[aria-label="Notes"]');
-      await clickText('Back');await clickText('Back');await clickText('Inside atASSET');
+      await page.type('input[type=email]','service@example.test');await clickText('Next');await clickText('Skip');await page.waitForSelector('textarea[aria-label="Notes"]');
+      await clickText('Back');await clickText('Back');await clickText('Back');await clickText('Inside atASSET');
       await clickText('Select');await clickText('Continue');
       await page.waitForSelector('button[aria-label="Email reminder"]');
       assert.ok(await page.evaluate(()=>document.body.textContent.includes('Reminders will go to Test dealer.')));
+      await clickText("Next");await clickText("Generate temporary PIN");
+      const generatedPin=await page.waitForSelector("[aria-labelledby=maintenance-form-title] output");
+      assert.match(await generatedPin.evaluate(el=>el.textContent),/^\d{6}$/);
       await clickText('Next');await page.waitForSelector('textarea[aria-label="Notes"]');
       await visit('owner-schedule');await clickText('Checkup');await clickText('By usage');
       await clickText('Next');await clickText('Next');await clickText('Next');

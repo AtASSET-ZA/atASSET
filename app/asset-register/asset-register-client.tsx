@@ -19411,8 +19411,8 @@ export default function AssetRegisterClient({
                     <RegisterActionButton data-manage-action="qr" data-access-restricted={desktopAccess ? "true" : undefined} aria-disabled={Boolean(desktopAccess)} type="button" className={`${styles.optionActionButton} ${styles.ownerCommandAction}`} onClick={openQrDialog}>
                       <QrIcon className={styles.buttonIcon} />
                       <span>
-                        <strong>QR code</strong>
-                        <small>Copy, download or print the QR label.</small>
+                        <strong>QR code &amp; PIN</strong>
+                        <small>Manage QR labels and asset access.</small>
                       </span>
                     </RegisterActionButton>
                   ) : null}
@@ -20889,7 +20889,7 @@ export default function AssetRegisterClient({
           <div className={styles.modalBackdrop} data-website-overlay onClick={closeQrDialog} />
 
           <AssetQrDialog
-            titleId="asset-qr-title"
+            titleId="asset-qr-title" assetId={desktopAccess ? undefined : activeAsset.id}
             kind="asset"
             title={activeAsset.title}
             value={activeAsset.publicAssetCode ? buildAssetScanUrl(activeAsset) : null}

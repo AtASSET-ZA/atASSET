@@ -45,3 +45,42 @@ test('asset QR website login requires an active QR and current owner or assigned
   scope.grant.ownerId = 'other';
   assert.equal((await access()).ok, false);
 });
+
+test('general and asset PINs coexist with independent session revocation and no job PIN access', async () => {
+  const context = {
+    asset: { id: 'tractor', userId: 'farm', qrStatus: 'active' },
+    scanPinEnabled: true, scanPinHash: 'general', scanPinUpdatedAtIso: '2026-01-01T00:00:00Z',
+    assetPinHash: 'tractor', assetPinRevision: 'first',
+  };
+  const mocks = {
+    'node:crypto':require('node:crypto'),
+    './scan-assets': {getScanAssetAccessContext:async()=>context,normalizePublicAssetCode:x=>x},
+    './scoped-pins': {allowAssetAttempt:async()=>true,clearAssetAttempts:async()=>{}},
+    './scan-pin': {verifyScanPin:async (pin,hash)=>({general:'1111',tractor:'2222'})[hash]===pin},
+  };
+  const auth={};
+  new Function('require','exports',ts.transpileModule(readFileSync('lib/scan-auth.ts','utf8'),{
+    compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}
+  }).outputText)(name=>mocks[name]||{},auth);
+  const login=async pin=>{
+    const result=await auth.verifyScanPinForAsset('tractor',pin);
+    assert.equal(result.ok,true);
+    let cookie;
+    auth.applyScanSessionCookie({cookies:{set:args=>{cookie=args.value}}},{...result,publicAssetCode:'tractor'});
+    return async (code='tractor')=>(await auth.authorizePublicQrScanAccess({
+      nextUrl:new URL('https://example.com'),cookies:{get:()=>({value:cookie})}
+    },code)).ok;
+  };
+  const general=await login('1111'),asset=await login('2222');
+  assert.equal(await general(),true);
+  assert.equal(await asset(),true);
+  assert.equal(await asset('other'),false);
+  assert.equal((await auth.verifyScanPinForAsset('tractor','333333')).ok,false);
+  context.assetPinRevision='replacement';
+  assert.equal(await general(),true);
+  assert.equal(await asset(),false);
+  context.scanPinHash='';
+  context.scanPinUpdatedAtIso=null;
+  assert.equal(await general(),false);
+  assert.equal(await (await login('2222'))(),true);
+});

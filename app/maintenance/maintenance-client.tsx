@@ -34,6 +34,7 @@ import type { MaintenanceIdentity } from '../../lib/maintenance-catalogue';
 import DesktopServiceModal, { type DesktopServiceCompletion } from '../../components/DesktopServiceModal';
 import styles from './page.module.css';
 
+import {PinSettings,PinIcon,TemporaryPinStep} from '../../components/ScopedPin';
 import ScheduleManager, { ScheduleChoiceIcon, scheduleSlides } from './ScheduleManager';
 import { parseScheduleRouting, type ScheduleRouting } from '../../lib/schedule-routing';
 
@@ -164,6 +165,7 @@ type MaintenanceClientProps = {
 };
 
 type MaintenanceDraft = ScheduleDraft & {
+  temporaryPin?:string;
   routing?: ScheduleRouting;
   assetId: string;
   title: string;
@@ -470,6 +472,7 @@ function draftPayload(draft: MaintenanceDraft) {
     assignedFieldManagerId: draft.assignedFieldManagerId === 'unassigned' ? null : draft.assignedFieldManagerId,
     assignedName: draft.assignedName,
     routing: draft.routing,
+    temporaryPin: draft.temporaryPin || undefined,
     dueDate: isUsage ? null : draft.dueDate,
     dueUsage: isUsage ? draft.dueUsage : null,
     usageMetric: isUsage ? draft.usageMetric : null,
@@ -575,13 +578,13 @@ export default function MaintenanceClient({
   const [activeFilters, setActiveFilters] = useState<MaintenanceFilters>(initialFilters);
   const [draftFilters, setDraftFilters] = useState<MaintenanceFilters>(initialFilters);
   const [entryTiming, setEntryTiming] = useState<'done' | 'upcoming'>('upcoming');
+  const [editingRecordId, setEditingRecordId] = useState<string | null>(null);
   const [draft, setDraft] = useState<MaintenanceDraft | null>(null);
-  const slides = scheduleSlides(Boolean(desktop.workspace),draft?.routing);
+  const slides = scheduleSlides(Boolean(desktop.workspace),draft?.routing,!editingRecordId);
   const slide = slides[scheduleStep];
   const lastStep = slides.length - 1;
   const [initialLaunchHandled, setInitialLaunchHandled] = useState(!initialOpenAdd && !initialOpenChecklists);
   const [quickLaunchActive, setQuickLaunchActive] = useState(false);
-  const [editingRecordId, setEditingRecordId] = useState<string | null>(null);
   const [recordPendingDelete, setRecordPendingDelete] = useState<MaintenanceRecord | null>(null);
   const [recordPendingComplete, setRecordPendingComplete] = useState<MaintenanceRecord | null>(null);
   const [scheduleNext, setScheduleNext] = useState(true);
@@ -593,12 +596,14 @@ export default function MaintenanceClient({
   const [pageSize, setPageSize] = useState<ListPageSize>(6);
   const [page, setPage] = useState(1);
   const [expandedRecordId, setExpandedRecordId] = useLedgerCardFocus('maintenance');
+  const [pinEditor,setPinEditor]=useState(false);
   const [managedRecord, setManagedRecord] = useState<MaintenanceRecord | null>(null);
   const manageRef = useRef<HTMLElement>(null);
   const manageTriggerRef = useRef<HTMLButtonElement | null>(null);
   const pageRef = useRef<HTMLElement>(null);
 
   function closeManage() {
+    setPinEditor(false);
     setManagedRecord(null);
     window.requestAnimationFrame(() => manageTriggerRef.current?.focus());
   }
@@ -1320,11 +1325,13 @@ export default function MaintenanceClient({
             </header>
             <div className={`${registerStyles.modalScrollBody} ${registerStyles.optionsScrollBody} ${umbrellaStyles.manageMenuBody}`}>
               <div className={`${registerStyles.optionsContent} ${umbrellaStyles.manageMenuContent}`}>
-                <WholeRowGrid className={`${registerStyles.optionsGrid} ${registerStyles.assetOptionsGrid} ${umbrellaStyles.manageMenuGrid}`}>
+                {pinEditor ? <PinSettings kind="job" id={managedRecord.id} back={()=>setPinEditor(false)}/> : <WholeRowGrid className={`${registerStyles.optionsGrid} ${registerStyles.assetOptionsGrid} ${umbrellaStyles.manageMenuGrid}`}>
               {desktop.can('scheduleMaintenance') && (!desktop.workspace || managedRecord.status === 'upcoming') && <button className={`${registerStyles.optionActionButton} ${registerStyles.optionFeaturedButton} ${umbrellaStyles.manageMenuAction}`} type="button" onClick={() => { setManagedRecord(null); openEdit(managedRecord); }}><i className={`${umbrellaStyles.manageMenuIconTile} ${umbrellaStyles.manageMenuEditIcon}`} aria-hidden="true"><svg className={umbrellaStyles.manageMenuIconGlyph} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m16 3 5 5M4 20l4-1L20 7a2.1 2.1 0 0 0-3-3L5 16l-1 4Z" /></svg></i><span><strong>Edit</strong><small className={umbrellaStyles.menuOptionSubtitle}>Update maintenance details.</small></span></button>}
               <button className={`${registerStyles.optionActionButton} ${umbrellaStyles.manageMenuAction} ${umbrellaStyles.manageMenuReport}`} type="button" onClick={() => { setChecklistAssetId(managedRecord.assetId); setManagedRecord(null); setModalMode('checklists'); }}><i className={`${umbrellaStyles.manageMenuIconTile} ${umbrellaStyles.manageMenuReportIcon}`} aria-hidden="true"><svg className={umbrellaStyles.manageMenuIconGlyph} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="3" width="16" height="18" rx="3" /><path d="m7 8 1 1 2-2m-3 7 1 1 2-2M13 8h4m-4 6h4" /></svg></i><span><strong>Download checklist</strong><small className={umbrellaStyles.menuOptionSubtitle}>Choose PDF checklist items for this asset.</small></span></button>
+              {!desktop.workspace && managedRecord.status==='upcoming' && <button type="button" className={`${registerStyles.optionActionButton} ${umbrellaStyles.manageMenuAction}`} onClick={()=>setPinEditor(true)}>
+                <i className={umbrellaStyles.manageMenuIconTile}><PinIcon/></i><span><strong>Temporary PIN</strong><small className={umbrellaStyles.menuOptionSubtitle}>Manage access to this job.</small></span></button>}
               {!desktop.workspace && <button className={`${registerStyles.optionActionButton} ${registerStyles.optionDangerButton} ${umbrellaStyles.manageMenuAction}`} type="button" onClick={() => { setManagedRecord(null); openDelete(managedRecord); }} disabled={deletingRecordId === managedRecord.id}><i className={`${umbrellaStyles.manageMenuIconTile} ${umbrellaStyles.manageMenuRemoveIcon}`} aria-hidden="true"><svg className={umbrellaStyles.manageMenuIconGlyph} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7" /></svg></i><span><strong>Delete</strong><small className={umbrellaStyles.menuOptionSubtitle} style={{ whiteSpace: 'nowrap' }}>Remove here. Keep in reports.</small></span></button>}
-                </WholeRowGrid>
+                </WholeRowGrid>}
               </div>
             </div>
           </section>
@@ -1450,7 +1457,7 @@ export default function MaintenanceClient({
             <span className={styles.scheduleHiddenLabel} role="status">Step {scheduleStep + 1} of {slides.length} · {slide}</span>
             <div key={scheduleStep} className={`${styles.formModalScrollBody} ${dialogStyles.body}`}>
               <div className={styles.scheduleQuestion}>
-                {slide==='Manager' || slide==='Assign to' || slide==='Contact method' || slide==='Dealer' || slide==='Email reminder' ? (
+                {slide==='Temporary PIN' ? <TemporaryPinStep pin={draft.temporaryPin} change={temporaryPin=>updateDraft({temporaryPin})}/> : slide==='Manager' || slide==='Assign to' || slide==='Contact method' || slide==='Dealer' || slide==='Email reminder' ? (
                   <ScheduleManager maintenanceType={draft.maintenanceType} slide={slide} onBack={()=>setScheduleStep(scheduleStep-1)} onAdvance={()=>{setNotice(null);setScheduleStep(scheduleStep+1);}}
                     onPending={setChoosingManager} assetId={draft.assetId} title={selectedDraftAsset?.title || selectedDraftRecord?.assetTitle || 'Selected asset'}
                     assignedToMember={draft.assignedFieldManagerId!=='unassigned'} routing={draft.routing} assignedName={draft.assignedName} update={updateDraft}>
@@ -1482,7 +1489,7 @@ export default function MaintenanceClient({
                 if (scheduleStep < lastStep) setScheduleStep((step) => step + 1);
                 else void submitDraft();
               }}>
-                {isSaving ? 'Saving...' : scheduleStep < lastStep ? 'Next' : editingRecordId ? 'Save changes' : `Schedule ${draft.maintenanceType}`}
+                {isSaving ? 'Saving...' : slide === 'Temporary PIN' && !draft.temporaryPin ? 'Skip' : scheduleStep < lastStep ? 'Next' : editingRecordId ? 'Save changes' : `Schedule ${draft.maintenanceType}`}
               </button>}
             </footer>
           </section>

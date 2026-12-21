@@ -207,3 +207,24 @@ test('delivery probe has one fixed mailbox and can only be claimed once per run'
   assert.equal(sent[0].idempotencyKey,'maintenance-probe-test-run-1');
  }finally{if(previous===undefined)delete process.env.RESEND_API_KEY;else process.env.RESEND_API_KEY=previous;}
 });
+
+test('pilot retry reuses the exact key and expires after 23 hours',()=>scenario(async x=>{
+ const keys=[];
+ const api=load('lib/maintenance-email-probe.ts',{
+  './db':{getDb:()=>x.pg},
+  './maintenance-email-delivery':x.api,
+  './email':{sendAim4priceEmail:async m=>keys.push(m.idempotencyKey)},
+  './maintenance-reminders':{MAINTENANCE_TEST_EMAIL:'pilot@example.test'}
+ });
+ const run='test-retry-1';
+ try{
+  await api.verifyMaintenanceDelivery(run);
+  process.env.MAINTENANCE_DELIVERY_RETRY=run;
+  await api.verifyMaintenanceDelivery(run);
+  await api.verifyMaintenanceDelivery(run);
+  assert.deepEqual(keys,['maintenance-probe-'+run,'maintenance-probe-'+run]);
+  await x.pg.exec("DELETE FROM asset_email_rollout WHERE id LIKE 'retry:%'; UPDATE asset_email_rollout SET started_at=now()-interval '24 hours'");
+  await api.verifyMaintenanceDelivery(run);
+  assert.equal(keys.length,2);
+ }finally{delete process.env.MAINTENANCE_DELIVERY_RETRY;}
+}));

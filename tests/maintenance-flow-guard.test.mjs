@@ -46,7 +46,7 @@ test('Desktop completion uses the servicing form and server acknowledgement', ()
 
   assert.match(desktopClient, /function openComplete\(record: MaintenanceRecord\)/);
   assert.match(desktopClient, /<DesktopServiceModal/);
-  assert.match(desktopClient, /Record service/);
+  assert.match(desktopClient, /Complete service/);
   assert.match(serviceModal, /Record completed \$\{actionName\}/);
   assert.match(serviceModal, /Continue the schedule/);
   assert.match(serviceModal, /End the schedule/);

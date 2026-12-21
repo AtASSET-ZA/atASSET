@@ -171,7 +171,7 @@ type MaintenanceDraft = ScheduleDraft & {
   assignedName: string;
 };
 
-type ModalMode = 'checklists' | 'timing' | 'record-work' | 'asset-picker' | 'maintenance-type' | 'trigger-type' | 'form' | 'filter' | 'download' | 'complete' | 'quick-clear' | 'delete' | null;
+type ModalMode = 'checklists' | 'timing' | 'record-work' | 'asset-picker' | 'maintenance-type' | 'trigger-type' | 'form' | 'filter' | 'download' | 'completion-choice' | 'complete' | 'quick-clear' | 'delete' | null;
 
 type DownloadScope = 'total' | 'asset' | 'upcoming' | 'done';
 type DownloadFormat = 'pdf' | 'xlsx';
@@ -951,7 +951,7 @@ export default function MaintenanceClient({
     if (!desktop.allow('completeMaintenance')) return;
     setNotice(null);
     setRecordPendingComplete(record);
-    setModalMode('complete');
+    setModalMode('completion-choice');
   }
 
   function openQuickClear(record: MaintenanceRecord) {
@@ -1248,10 +1248,10 @@ export default function MaintenanceClient({
                             data-tooltip={canComplete ? `Record completed work for this scheduled ${typeLabel(record.maintenanceType).toLowerCase()}.` : undefined}
                             data-tooltip-style="description"
                             aria-pressed={isDone}
-                            aria-label={isDone ? `${record.assetTitle} maintenance completed` : !canComplete ? `${record.assetTitle} maintenance cancelled` : `Record ${record.maintenanceType} for ${record.assetTitle}`}
+                            aria-label={isDone ? `${record.assetTitle} maintenance completed` : !canComplete ? `${record.assetTitle} maintenance cancelled` : `Complete ${record.maintenanceType} for ${record.assetTitle}`}
                           >
                             <CheckIcon />
-                            <span>{busyCompleteId === record.id ? 'Saving...' : isDone ? 'Completed' : !canComplete ? 'Cancelled' : record.maintenanceType === 'checkup' ? 'Record check-up' : 'Record service'}</span>
+                            <span>{busyCompleteId === record.id ? 'Saving...' : isDone ? 'Completed' : !canComplete ? 'Cancelled' : record.maintenanceType === 'checkup' ? 'Complete checkup' : 'Complete service'}</span>
                           </button>
                           <button className={`${styles.secondaryButtonSmall} ${styles.invoiceEditButton}`} type="button" aria-expanded={expanded} aria-controls={detailsId} onClick={() => setExpandedRecordId(expanded ? null : record.id)}>
                             <ChevronDownIcon className={styles.detailsChevron} /><span>{expanded ? 'Hide details' : 'View details'}</span>
@@ -1322,7 +1322,6 @@ export default function MaintenanceClient({
               <div className={`${registerStyles.optionsContent} ${umbrellaStyles.manageMenuContent}`}>
                 <WholeRowGrid className={`${registerStyles.optionsGrid} ${registerStyles.assetOptionsGrid} ${umbrellaStyles.manageMenuGrid}`}>
               {desktop.can('scheduleMaintenance') && (!desktop.workspace || managedRecord.status === 'upcoming') && <button className={`${registerStyles.optionActionButton} ${registerStyles.optionFeaturedButton} ${umbrellaStyles.manageMenuAction}`} type="button" onClick={() => { setManagedRecord(null); openEdit(managedRecord); }}><i className={`${umbrellaStyles.manageMenuIconTile} ${umbrellaStyles.manageMenuEditIcon}`} aria-hidden="true"><svg className={umbrellaStyles.manageMenuIconGlyph} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m16 3 5 5M4 20l4-1L20 7a2.1 2.1 0 0 0-3-3L5 16l-1 4Z" /></svg></i><span><strong>Edit</strong><small className={umbrellaStyles.menuOptionSubtitle}>Update maintenance details.</small></span></button>}
-              {managedRecord.status === 'upcoming' && desktop.can('completeMaintenance') ? <button className={`${registerStyles.optionActionButton} ${umbrellaStyles.manageMenuAction} ${umbrellaStyles.manageMenuReport}`} type="button" onClick={() => { setManagedRecord(null); openQuickClear(managedRecord); }} disabled={busyCompleteId !== null}><i className={`${umbrellaStyles.manageMenuIconTile} ${umbrellaStyles.manageMenuReportIcon}`} aria-hidden="true"><svg className={umbrellaStyles.manageMenuIconGlyph} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12 4 4L19 6" /></svg></i><span><strong>Mark as completed</strong><small className={umbrellaStyles.menuOptionSubtitle}>Save completion without extra details.</small></span></button> : null}
               <button className={`${registerStyles.optionActionButton} ${umbrellaStyles.manageMenuAction} ${umbrellaStyles.manageMenuReport}`} type="button" onClick={() => { setChecklistAssetId(managedRecord.assetId); setManagedRecord(null); setModalMode('checklists'); }}><i className={`${umbrellaStyles.manageMenuIconTile} ${umbrellaStyles.manageMenuReportIcon}`} aria-hidden="true"><svg className={umbrellaStyles.manageMenuIconGlyph} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="3" width="16" height="18" rx="3" /><path d="m7 8 1 1 2-2m-3 7 1 1 2-2M13 8h4m-4 6h4" /></svg></i><span><strong>Download checklist</strong><small className={umbrellaStyles.menuOptionSubtitle}>Choose PDF checklist items for this asset.</small></span></button>
               {!desktop.workspace && <button className={`${registerStyles.optionActionButton} ${registerStyles.optionDangerButton} ${umbrellaStyles.manageMenuAction}`} type="button" onClick={() => { setManagedRecord(null); openDelete(managedRecord); }} disabled={deletingRecordId === managedRecord.id}><i className={`${umbrellaStyles.manageMenuIconTile} ${umbrellaStyles.manageMenuRemoveIcon}`} aria-hidden="true"><svg className={umbrellaStyles.manageMenuIconGlyph} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7" /></svg></i><span><strong>Delete</strong><small className={umbrellaStyles.menuOptionSubtitle} style={{ whiteSpace: 'nowrap' }}>Remove here. Keep in reports.</small></span></button>}
                 </WholeRowGrid>
@@ -1547,11 +1546,19 @@ export default function MaintenanceClient({
         </div>
       ) : null}
 
+      {modalMode === 'completion-choice' && recordPendingComplete && (
+        <MaintenanceEntryChoice step="completion" work={recordPendingComplete.maintenanceType}
+          assetTitle={recordPendingComplete.assetTitle} assetDetails={recordPendingComplete.assetMeta}
+          onClose={closeModal} onQuick={() => openQuickClear(recordPendingComplete)}
+          onDetails={() => setModalMode('complete')} />
+      )}
+
       {modalMode === 'complete' && recordPendingComplete ? (
         <DesktopServiceModal
           record={recordPendingComplete}
           busy={busyCompleteId === recordPendingComplete.id}
           askScheduleLink
+          onBack={() => setModalMode('completion-choice')}
           onClose={closeModal}
           onSubmit={(completion) => completeMaintenance(recordPendingComplete, completion)}
         />

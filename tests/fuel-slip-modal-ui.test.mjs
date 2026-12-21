@@ -87,7 +87,7 @@ test('asset uploads send gauge readings without requesting usage or operator det
   assert.match(uploadModal, /styles\.modalFooter/);
   assert.doesNotMatch(uploadModal, /fuelSlipUploadWizardModal|fuelSlipWizardPanel|fuelSlipWizardHeading/);
   assert.doesNotMatch(uploadModal, /renderFuelSlipExtraFields\(\)|renderFuelSlipValidationNotice\(\)|operational details/);
-  assert.match(styles, /\.fuelSlipFlowBackdrop \.costUploadModal\s*\{[\s\S]*?width:\s*min\(100%, 860px\)/);
+  assert.match(styles, /\.fuelSlipFlowBackdrop \.costUploadModal\s*\{\s*width:\s*min\(var\(--website-dialog-reference-width, 100%\), 860px\)/);
 });
 
 test('manual and review forms share the compact layout and save only after the final summary', () => {

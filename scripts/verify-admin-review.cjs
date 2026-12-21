@@ -11,7 +11,7 @@ const stubs={
  'lib/account-access':'exports.requireAdminPageAccess=async()=>({user:{id:"admin"}});',
  'components/AppPatternBackground':'exports.AppViewportBackground=()=>null;',
  'lib/db':'exports.getDb=()=>({query:async(q)=>({rows:q.includes("count(*)")?[{accepted:12,pending:0,review:0}]:[]})});',
- 'lib/maintenance-email-delivery':'exports.ensureAssetEmailDelivery=async()=>{};exports.emailRollout=()=>({enabled:true});',
+ 'lib/maintenance-email-delivery':'exports.ensureAssetEmailDelivery=async()=>{};exports.emailRollout=()=>({enabled:true,allowedOwners:["sample-owner"]});',
  'lib/business-credits':'exports.ensureCreditSchema=async()=>{};exports.creditLimitsActive=()=>false;exports.MONTHLY_BUSINESS_CREDITS=500;',
  'lib/sharing-admin':'exports.sharingAdminAccounts=async()=>[];',
  'lib/admin-attention':'exports.getAdminAttention=async()=>[{label:"Pending accounts",count:3,href:"/admin?status=pending_payment",description:"Review access before activating."},{label:"Overdue capture",count:5,href:"/admin/capture-queue?status=overdue",description:"Open requests past their deadline.",urgent:true},{label:"Unclaimed capture",count:2,href:"/admin/capture-queue?status=unassigned",description:"Open requests without an assigned admin."},{label:"Needs matching",count:1,href:"/admin/capture-queue?status=needs_matching",description:"Confirm the customer and destination."},{label:"Needs information",count:0,href:"/admin/capture-queue?status=needs_information",description:"Follow up on missing details."},{label:"Awaiting owner",count:2,href:"/admin/capture-queue?status=awaiting_owner",description:"Documents awaiting owner review."}];',
@@ -415,6 +415,7 @@ const evidence=path.join(root,'.next/admin-review-validation');
   if(process.env.ADMIN_VERIFY_ONLY==='1')return;
   for(const section of Object.keys(entries)){
    await open(section);
+   if(section==="asset-emails")assert.match(await page.evaluate(()=>document.body.textContent),/Selected owner accounts only/);
    if(section==='maintenance')await page.waitForFunction(()=>document.body.textContent.includes('Small Field Tractor'));
    if(section==='capture-queue')await page.waitForFunction(()=>document.body.textContent.includes('No documents to capture'));
    await page.screenshot({path:path.join(evidence,section+'-1440.png'),fullPage:true});

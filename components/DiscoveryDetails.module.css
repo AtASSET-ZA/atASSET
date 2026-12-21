@@ -266,18 +266,57 @@
   grid-template-areas: "offer" "details" "media";
 }
 .advertBody[data-has-photos="true"] {
-  grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
-  grid-template-rows: auto 1fr;
-  grid-template-areas: "media offer" "media details";
-  align-items: start;
+  grid-template-columns: minmax(0, .87fr) minmax(0, 1fr);
+  grid-template-areas: "media offer";
+}
+.advertBody[data-has-photos="true"]:has(.advertDetails:not(:empty)) {
+  grid-template-areas: "media offer" "details details";
 }
 .panel:has(.advertBody[data-has-photos="false"]) { width: min(48rem, 100%); }
 .advertOffer { grid-area: offer; display: grid; gap: .65rem; min-width: 0; }
 .offerHeading { display: flex; flex-wrap: wrap; gap: .45rem .8rem; align-items: center; justify-content: space-between; }
 .offerHeading .price { margin: 0; font-size: 1.85rem; line-height: 1.2; }
-.advertByline { display: flex; flex-wrap: wrap; gap: .25rem .85rem; align-items: baseline; }
-.advertByline strong { font-size: 1rem; overflow-wrap: anywhere; }
-.advertByline span { color: var(--app-muted, #425e51); font-size: .92rem; font-weight: 650; }
+.panel:has(.advertBody) { container-type: inline-size; }
+.headingWithStatus { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1rem; }
+.headingWithStatus p { flex-basis: 100%; --account-dialog-subtitle-gap: 0; }
+.liveStatus, .advertLocation, .advertLocation span, .advertByline span {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  font-weight: 650;
+}
+.liveStatus { margin-left: auto; font-weight: 750; }
+.liveStatus::before { content: ""; width: .65rem; height: .65rem; border-radius: 50%; background: #128050; }
+.advertLocation { flex-wrap: wrap; gap: .35rem 1rem; color: var(--app-text, #183e32); font-size: 1rem; }
+.advertLocation span + span { padding-left: 1rem; border-left: 1px solid var(--app-line, #ccdcd3); }
+.advertLocation svg, .advertByline svg { width: 1.25rem; height: 1.25rem; flex: none; padding: 0; background: transparent; }
+.advertBody:not([data-archived]) .advertOffer { align-content: space-between; gap: 1rem; }
+.offerHeading:empty { display: none; }
+@container (max-width: 36rem) {
+  .liveStatus { margin-left: 0; font-size: .9rem; }
+  .advertLocation { font-size: .88rem; gap: .25rem .6rem; }
+  .advertLocation span + span { padding-left: 0; border: 0; }
+  .panel:has(.advertBody) > header { --account-dialog-padding: 1rem; --account-dialog-title-size: 1.3rem; }
+}
+.advertOffer .price { font-size: clamp(1.8rem, 4.4cqi, 2.65rem); overflow-wrap: anywhere; }
+.advertOffer .price small { font-size: 1rem; }
+.advertOffer .actions > * { flex: 1 1 100%; min-height: 3.35rem; text-align: center; }
+.advertByline { margin: 0; }
+.advertByline > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .35rem 1rem;
+  padding: .9rem 0;
+  border-bottom: 1px solid var(--app-line, #d7e4dd);
+}
+.advertByline strong { margin: 0 0 0 auto; text-align: right; font-weight: 750; overflow-wrap: anywhere; }
+@container (min-width: 48rem) {
+  .advertOffer .facts { padding-block: 1.2rem; }
+  .advertOffer .facts > div { padding-inline: .7rem; }
+  .advertOffer .facts dd { font-size: clamp(1.05rem, 2.25cqi, 1.4rem); margin-top: .55rem; }
+}
 .contactNote { font-size: 1rem; line-height: 1.5; margin: 0; text-wrap: pretty; }
 .advertOffer .actions:empty, .advertDetails:empty { display: none; }
 .advertBody[data-archived] { display: flex; flex-direction: column; }
@@ -300,8 +339,9 @@
 /* Leave room for the photo gallery when the owner has shared it. */
 .widePanel:has(.columns) .assetHeader { padding-block: 1.1rem; }
 .widePanel:has(.columns) .inlineFacts { padding-block: .85rem; margin-bottom: 1rem; }
-@container (max-width: 42rem) {
-  .advertBody[data-has-photos="true"] {
+@container (max-width: 48rem) {
+  .advertBody[data-has-photos="true"],
+  .advertBody[data-has-photos="true"]:has(.advertDetails:not(:empty)) {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto;
     grid-template-areas: "offer" "media" "details";

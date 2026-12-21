@@ -881,3 +881,17 @@ test('Fuel Slips tools cover exactly the slip fields and validate changes agains
   assert.equal(plan.next[0],slip);
   assert.equal(plan.next[1].supplierName,'Shell');
 });
+
+test('slip warnings distinguish suppliers and recognise repeated purchases and attachments', () => {
+  const { slipWarnings } = loadTs('app/fuel/batch-tools.ts');
+  const prior = { supplierName: 'Shell', slipNumber: '001' };
+  const slip = { assetId:'a', supplierName:' SHELL ', documentDate:'2026-12-18', documentTime:'09:45', litres:40, totalAmount:800 };
+  const file = { name:'slip.pdf', size:120, lastModified:200 };
+  const warnings = slipWarnings([slip, {...slip, documentTime:'09:45:00'}, {...prior, supplierName:'BP'}, prior, {}],
+    [prior], [file, undefined, undefined, undefined, file]);
+  assert.equal(warnings[0], '');
+  assert.match(warnings[1], /matches row 1/);
+  assert.equal(warnings[2], '');
+  assert.match(warnings[3], /saved slip/);
+  assert.match(warnings[4], /Similar attachment/);
+});

@@ -1,0 +1,5 @@
+.recovery { display: grid; gap: 12px; padding: 24px 4px; color: var(--app-text,#163b31); }
+.recovery strong { font-size: 20px; }
+.recovery > div { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.recovery.recovery button { padding: 12px 20px; font-weight: 700; border-radius: 12px; background: var(--app-primary,#17654c); color: white; }
+.recovery button.discard { color: var(--app-danger,#a33030); background: var(--app-danger-soft,#fff1f1); }

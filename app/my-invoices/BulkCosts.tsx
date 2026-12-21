@@ -1,4 +1,5 @@
 'use client';
+import {useSheetDraft,useSheetHistory} from '../../components/SheetSession';
 
 import { useState, useEffect, useRef, useMemo, type ClipboardEvent } from 'react';
 import { useLeadDialog } from '../../components/leads/useLeadDialog';
@@ -44,6 +45,7 @@ type Source = {
   invoices?: Parameters<typeof checkCosts>[2];
 };
 type Props = {
+  draftScope?:string;
   upload: (assetId: string, file: File) => Promise<string>;
   load: () => Promise<Source>;
   save: (body: unknown) => Promise<void>;
@@ -64,7 +66,7 @@ const cards = [
 ] as const;
 const pageSize = 12;
 const fieldName = (key: Key) => labels[key] + (required.includes(key) ? ' *' : '');
-export default function BulkCosts({ upload, load, save, onBack, onClose }: Props) {
+export default function BulkCosts({ draftScope, upload, load, save, onBack, onClose }: Props) {
   const [stage, setStage] = useState<Stage>('choose');
   const [source, setSource] = useState<Source>();
   const [busy, setBusy] = useState(false);
@@ -97,7 +99,21 @@ export default function BulkCosts({ upload, load, save, onBack, onClose }: Props
   const layout = useSheetColumns('atasset:cost-sheet');
   const [hidden, hide] = useState<Key[]>(loadVisibility);
   const [tool, setTool] = useState<SheetTool | null>(null);
-  const [undo, remember] = useState<{ rows: Row[]; hidden: Key[]; page: number; visibility?: boolean }>();
+  const [selected,select]=useState<number[]>([]);
+  const selectedIds=useMemo(()=>new Set(selected),[selected]);
+  const {remember,controls}=useSheetHistory({rows,hidden,page,selected},state=>{
+    setRows(state.rows);hide(state.hidden);saveVisibility(state.hidden);select(state.selected);
+    setPage(state.page);request.current='';setConfirmed(false);setError('');guide.reset();
+  },editing && !busy && !discard && tool===null);
+  const draftState=useMemo(()=>({rows,hidden}),[rows,hidden]);
+  const draft=useSheetDraft(draftScope && JSON.stringify([draftScope,'costs']),draftState,editing,
+    rows.some(row=>row.file || columns.some(k=>row[k]?.trim())),state=>{
+      setRows(state.rows);hide(state.hidden);go('edit');
+    });
+  function excludeSelected(excluded:boolean) {
+    change(rows.map((row,i)=>selectedIds.has(i)?{...row,excluded}:row));
+    select([]);
+  }
   const ordered: Key[] = ['asset', ...layout.ordered(columns.slice(1))];
   const visibleColumns = review ? reviewColumns : ordered.filter((k) => !hidden.includes(k));
   const controlsWidth = 130;
@@ -196,6 +212,8 @@ export default function BulkCosts({ upload, load, save, onBack, onClose }: Props
       setDiscard(action);
       return;
     }
+    if(force)draft.clear();
+    select([]);
     if (action === 'exit') return onClose();
     if (stage === 'choose') return onBack();
     setRows([{}]);
@@ -209,7 +227,7 @@ export default function BulkCosts({ upload, load, save, onBack, onClose }: Props
     go('choose');
   }
   function change(next: Row[]) {
-    remember(editing ? { rows, hidden, page } : undefined);
+    remember(editing ? { rows, hidden, page, selected } : undefined);
     setError('');
     setConfirmed(false);
     request.current = '';
@@ -272,6 +290,10 @@ export default function BulkCosts({ upload, load, save, onBack, onClose }: Props
   }
   function proceed() {
     if (busy || sending.current) return;
+    if (!attachments && included.some(({row})=>row.file)) {
+      setError('Access to invoice attachments is required to submit these files.');
+      return;
+    }
     if (!included.length) {
       setError('Include at least one cost.');
       return;
@@ -324,6 +346,7 @@ export default function BulkCosts({ upload, load, save, onBack, onClose }: Props
           requestId: request.current,
           confirmed,
         });
+        draft.clear();
       } catch (e) {
         setConfirmed(false);
         try {
@@ -393,7 +416,7 @@ export default function BulkCosts({ upload, load, save, onBack, onClose }: Props
                       : 'Upload a spreadsheet or paste your costs.'}
           </p>
         </header>
-        {discard ? (
+        {draft.prompt ?? (discard ? (
           <footer className={parts.entryFooter}>
             <button onClick={() => setDiscard(undefined)}>Keep editing</button>
             <button
@@ -408,11 +431,11 @@ export default function BulkCosts({ upload, load, save, onBack, onClose }: Props
         ) : (
           <>
             {tool === 'columns' || tool === 'bulk' ? (
-              <CostSheetTools tool={tool} checked={checked} assets={source?.assets ?? []}
+              <CostSheetTools tool={tool} checked={checked} selected={selectedIds} resetLayout={layout.reset} assets={source?.assets ?? []}
                 invoices={source?.invoices ?? []} today={today} hidden={hidden}
                 onClose={() => setTool(null)}
                 onVisibility={next => {
-                  remember({ rows, hidden, page, visibility: true });
+                  remember({ rows, hidden, page, selected });
                   hide(next);
                   saveVisibility(next);
                   setTool(null);
@@ -439,18 +462,18 @@ export default function BulkCosts({ upload, load, save, onBack, onClose }: Props
                 onClose={() => setTool(null)}
                 onFocus={focusRow}
                 onVisibility={(next) => {
-                  remember({ rows, hidden, page });
+                  remember({ rows, hidden, page, selected });
                   hide(next);
                   setTool(null);
                 }}
                 onRemove={(i) => {
-                  change(rows.filter((_, j) => i !== j));
+                  change(rows.filter((_, j) => i !== j));select([]);
                   setTool(null);
                 }}
                 onDuplicate={(i) => {
                   const next = rows.slice();
                   next.splice(i + 1, 0, { ...rows[i], file: undefined });
-                  change(next);
+                  change(next);select([]);
                   focusRow(i + 1);
                 }}
                 onApply={(key, value) => {
@@ -462,6 +485,7 @@ export default function BulkCosts({ upload, load, save, onBack, onClose }: Props
             {editing && (
               <div className={parts.sheetToolbar + ' ' + view.tools} role="group" aria-label="Sheet tools">
                 <span>
+                  {selected.length>0 && !review && selected.length+' selected · Sheet total · '}
                   {populated.length} {populated.length === 1 ? 'cost' : 'costs'} ·{' '}
                   <b>{total('subtotalExVat')}</b> excl. VAT · <b>{total('vatAmount')}</b> VAT ·{' '}
                   <b>{total('totalIncVat')}</b> incl. VAT
@@ -488,27 +512,16 @@ export default function BulkCosts({ upload, load, save, onBack, onClose }: Props
                       <DetailIcon kind="columns" />
                       Columns
                     </button>
-                    <button disabled={busy || !populated.length} onClick={() => setTool('bulk')}>
+                    <button disabled={busy || !populated.some(r=>!selected.length || selectedIds.has(r.i))} onClick={() => setTool('bulk')}>
                       <DetailIcon kind="edit" />
                       Bulk edit
                     </button>
-                    <button
-                      disabled={busy || !undo}
-                      onClick={() => {
-                        if (undo) {
-                          change(undo.rows);
-                          hide(undo.hidden);
-                          if (undo.visibility) saveVisibility(undo.hidden);
-                          setPage(undo.page);
-                          remember(undefined);
-                        }
-                      }}
-                    >
-                      <DetailIcon kind="undo" />
-                      Undo
-                    </button>
+                    {selected.some(i=>!rows[i]?.excluded) && <button onClick={()=>excludeSelected(true)}>Exclude selected</button>}
+                    {selected.some(i=>rows[i]?.excluded) && <button onClick={()=>excludeSelected(false)}>Include selected</button>}
+                    {draft.status}
                   </>
                 )}
+                {controls}
                 {pages > 1 && warningPages.length > 0 && (
                   <button onClick={() => setPage(warningPages.find((p) => p > page) ?? warningPages[0])}>
                     Find warnings
@@ -662,19 +675,10 @@ export default function BulkCosts({ upload, load, save, onBack, onClose }: Props
                     <thead>
                       <tr>
                         <th scope="col">
-                          <input
-                            type="checkbox"
-                            aria-label="Include all rows"
-                            title="Include all rows in import"
-                            checked={included.length === rows.length}
-                            ref={(el) => {
-                              if (el) el.indeterminate = included.length > 0 && included.length < rows.length;
-                            }}
-                            onChange={(e) => {
-                              const excluded = !e.target.checked;
-                              change(rows.map((row) => ({ ...row, excluded })));
-                            }}
-                          />
+                          {!review && <input type="checkbox" aria-label="Select all rows" title="Select rows for editing"
+                            checked={selected.length===rows.length}
+                            ref={el=>{if(el) el.indeterminate=selected.length>0 && selected.length<rows.length;}}
+                            onChange={e=>select(e.target.checked?rows.map((_,i)=>i):[])}/>}
                         </th>
                         {visibleColumns.map((k, i) => (
                           <th scope="col" key={k} data-key={k === 'asset' ? 'serial' : k}>
@@ -711,16 +715,11 @@ export default function BulkCosts({ upload, load, save, onBack, onClose }: Props
                     </thead>
                     {activeRows.map(({ i, row, asset, errors, data, warnings: notes }) => (
                       <tbody key={i} data-cost-row={i}>
-                        <tr>
+                        <tr data-selected={(!review && selectedIds.has(i)) || undefined}>
                           <td>
                             <div className={parts.sheetRowControls}>
-                              <input
-                                type="checkbox"
-                                aria-label={'Include row ' + (i + 1)}
-                                title="Include row in import"
-                                checked={!row.excluded}
-                                onChange={() => patch(i, { excluded: !row.excluded })}
-                              />
+                              {!review && <input type="checkbox" aria-label={'Select row '+(i+1)} title="Select for editing"
+                                checked={selectedIds.has(i)} onChange={e=>select(e.target.checked?[...selected,i]:selected.filter(n=>n!==i))}/>}
                               <span className={parts.sheetRowNumber}>{i + 1}</span>
                               {!review && (
                                 <button
@@ -734,6 +733,7 @@ export default function BulkCosts({ upload, load, save, onBack, onClose }: Props
                                 </button>
                               )}
                             </div>
+                            {row.excluded && <small>Excluded</small>}
                           </td>
                           {visibleColumns.map((k) => {
                             const value = row[k] ?? '';
@@ -829,6 +829,12 @@ export default function BulkCosts({ upload, load, save, onBack, onClose }: Props
                             <td colSpan={visibleColumns.length + (attachments ? 2 : 1)}>
                               <div className={styles.warning}>
                                 Row {i + 1} · {notes.join(' ')}
+                                {notes.some(n=>n.includes('subtotal, VAT')) && <>
+                                  <button type="button" onClick={()=>{if(review)go('edit');hide(hidden.filter(k=>!financial(k)));focusRow(i,'vatAmount');}}>Edit amounts</button>
+                                  {data.subtotalExVat!==null && data.vatAmount!==null && data.vatAmount>=0 && data.subtotalExVat>=0 &&
+                                    <button type="button" onClick={()=>patch(i,{totalIncVat:''})}>Use calculated total {displayTotal(Math.round(data.subtotalExVat*100)+Math.round(data.vatAmount*100))}</button>}
+                                </>}
+                                {notes.some(n=>n.includes('duplicate')) && <button type="button" onClick={()=>patch(i,{excluded:true})}>Exclude row {i+1}</button>}
                               </div>
                             </td>
                           </tr>
@@ -909,7 +915,7 @@ export default function BulkCosts({ upload, load, save, onBack, onClose }: Props
               )}
             </footer>
           </>
-        )}
+        ))}
       </section>
     </div>
   );

@@ -7,6 +7,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Parts list | atASSET", robots: { index: false, follow: false } };
 export default async function Page({ params }: { params: { listId: string } }) {
   const path = "/dealer/parts/" + encodeURIComponent(params.listId);
-  if (!(await getPartsActor())) redirect("/dealer/login");
-  return <><PartsClient key={params.listId} listId={params.listId} /></>;
+  const actor = await getPartsActor();
+  if (!actor) redirect("/dealer/login");
+  return <><PartsClient draftScope={actor.team ? 'team:'+actor.team.grant.id : 'user:'+actor.id+':'+(actor.staffId||'')} key={params.listId} listId={params.listId} /></>;
 }

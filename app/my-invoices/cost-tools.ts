@@ -60,12 +60,12 @@ function occupied(item: Checked[number], key: Key) {
 
 export function planEdit(
   checked: Checked, assets: SheetAsset[], invoices: Prior, today: string,
-  key: Key, input: string, replace: boolean,
+  key: Key, input: string, replace: boolean, selected?: ReadonlySet<number>,
 ) {
   const value = input.trim();
   const changed: number[] = [];
   const rows = checked.map(item => {
-    if (!value || !target(item) || (!replace && occupied(item, key))) return item.row;
+    if ((selected?.size && !selected.has(item.i)) || !value || !target(item) || (!replace && occupied(item, key))) return item.row;
     const previous = item.row[key]?.trim() || '';
     if (previous === value || (key === 'invoiceDate' || key === 'costCategory' || financial(key)) &&
         formatCell(key, previous) === formatCell(key, value)) return item.row;

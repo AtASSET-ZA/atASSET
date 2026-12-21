@@ -1,4 +1,5 @@
 "use client";
+import {useSheetDraft,useSheetHistory} from './SheetSession';
 import {PartStockPhoto} from './PartStockPhoto';
 import {displayPartPrice,partAlias,partKey,sheetTotals,type StockAction,type StockItem} from '../lib/parts-editor';
 import PricingVatToggle from './PricingVatToggle';
@@ -47,7 +48,7 @@ export default function PartsImportForm({
   listId,
   listName,
   initialDetails,
-  editSnapshot,stock,loadStock,
+  draftScope, editSnapshot,stock,loadStock,
   onBack,
   request,
   onComplete,
@@ -61,6 +62,7 @@ export default function PartsImportForm({
   initialDetails: Details;
   stock?:{rows:StockItem[];revision:number};
   loadStock:()=>Promise<unknown>;
+  draftScope?: string;
   editSnapshot?: {rows: string[][]; revision: number};
   onBack: () => void;
   request: (body: Record<string, unknown>) => Promise<any>;
@@ -77,7 +79,7 @@ export default function PartsImportForm({
   const [importedDetailIds,setImportedDetailIds] = useState<string[]>([]);
   const labels = [...PART_LABELS,...extraFields.map(f=>f.label)];
   const emptyRow = () => Array(5 + extraFields.length).fill("") as string[];
-  function addField(field:PartDetailField) {if(extraFields.some(f=>f.id===field.id)){setHiddenDetails(hiddenDetails.filter(id=>id!==field.id));return;}setUndo({rows,fields:extraFields,hidden:hiddenColumns,photos,choices});revealColumn.current = "detail:" + field.id;setExtraFields([...extraFields,field]);setRows(rows.map(r=>[...r,""]));setPreview(null);}
+  function addField(field:PartDetailField) {if(extraFields.some(f=>f.id===field.id)){setHiddenDetails(hiddenDetails.filter(id=>id!==field.id));return;}snapshot();revealColumn.current = "detail:" + field.id;setExtraFields([...extraFields,field]);setRows(rows.map(r=>[...r,""]));setPreview(null);}
   const [details, setDetails] = useState(initialDetails);
   const [fileName, setFileName] = useState("");
   const [pasteMode, setPasteMode] = useState(false);
@@ -192,13 +194,36 @@ export default function PartsImportForm({
     }
     return partAlias(field,v);
   });
-  const [undo, setUndo] = useState<{rows:string[][];fields:PartDetailField[];hidden:number[];photos:typeof photos;choices:typeof choices} | null>(null);
   const [selected, setSelected] = useState<number[]>([]);
 
   const mode = editSnapshot ? "replace" : "add";
   const [preview, setPreview] = useState<Preview | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [modified,setModified]=useState(false);
+  const state={rows,fields:extraFields,hidden:hiddenColumns,photos,choices,mapping,page,selected,modified};
+  function restore(data:typeof state) {
+    setRows(data.rows);setPhotos(data.photos);setChoices(data.choices);setExtraFields(data.fields);
+    setHiddenColumns(data.hidden);setMapping(data.mapping);setPage(data.page);setSelected([]);
+    setModified(data.modified);setError('');setPreview(null);
+  }
+  const {remember,controls}=useSheetHistory(state,restore,sheetEntry && !tool && !busy && !preview);
+  function snapshot(){
+    if(source==='manual')return;
+    remember(state);
+    setModified(true);
+  }
+  const revision=editSnapshot?.revision;
+  const draftState=useMemo(()=>({rows,fields:extraFields,hidden:hiddenColumns,photos,choices,mapping,page,
+    selected,modified,revision,details,importedDetailIds,source,raw,sheets,sheetIndex,hasHeader,fileName,originalFields:initialFields}),
+    [rows,extraFields,hiddenColumns,photos,choices,mapping,page,selected,modified,revision,details,importedDetailIds,source,raw,sheets,sheetIndex,hasHeader,fileName,initialFields]);
+  const draft=useSheetDraft(draftScope && listId && JSON.stringify([draftScope,'parts',listId,mode]),draftState,
+    source!=='manual' && ['entry','settings','review'].includes(stage),
+    editSnapshot?modified:rows.some(r=>r.some(v=>v.trim())), data=>{
+      restore(data);setDetails(data.details);setImportedDetailIds(data.importedDetailIds);
+      setRaw(data.raw);setSheets(data.sheets);setSheetIndex(data.sheetIndex);setHasHeader(data.hasHeader);setFileName(data.fileName);
+      setSource(data.source);setStage('entry');setAttempted(false);remember(null);
+    },data=>data.revision!==revision || JSON.stringify(initialFields)!==JSON.stringify(data.originalFields));
   const cellErrors = useMemo(() => partCellErrors(rows), [rows]);
   const errors = Object.fromEntries(
     Object.entries(cellErrors).map(([i, cells]) => [
@@ -214,7 +239,7 @@ export default function PartsImportForm({
   function decide(codes:string[],action:StockAction){
     const next=new Map(choices);
     codes.forEach(code=>next.set(code,action));
-    setUndo({rows,fields:extraFields,hidden:hiddenColumns,photos,choices});
+    snapshot();
     setChoices(next);setPreview(null);setError('');
   }
   const actions:StockAction[]=['add','replace','skip'];
@@ -229,7 +254,7 @@ export default function PartsImportForm({
       setRaw([]);
       setSheets([]);
       setSelected([]);
-      setUndo(null);
+      remember(null);
       setPage(0);
     }
     setHiddenColumns(next === "sheet" ? savedVisibility() : []);
@@ -277,6 +302,7 @@ export default function PartsImportForm({
       ...payload(),
       revision: preview.revision,
     });
+    if(source!=='manual') draft.clear();
     await onComplete(addAnother);
     if (addAnother) {
       setRows([emptyRow()]);
@@ -305,7 +331,7 @@ export default function PartsImportForm({
       setError("Use the row actions to delete parts. Clearing cells does not remove a saved part.");
       return;
     }
-    setUndo({rows,fields:extraFields,hidden:hiddenColumns,photos,choices});
+    snapshot();
     // Keep stock decisions scoped to identifiers still in the sheet.
     if (choices.size || photos.size) {
       const remaining = new Set(next.flatMap((row,i) => {
@@ -376,7 +402,7 @@ export default function PartsImportForm({
       setImportedDetailIds(extraFields.filter(f => (columns.details?.[f.id] ?? -1) >= 0).map(f => f.id));
       setHiddenColumns([...PART_FIELDS.map((k, i) => (columns[k] ?? -1) < 0 ? i : -1), ...extraFields.map((f, i) => (columns.details?.[f.id] ?? -1) < 0 ? 5 + i : -1)].filter(i => i >= 0));
       setPreview(null);
-      setUndo(null);
+      remember(null);
       mappedSignature.current = signature;
     }
     setAttempted(false);
@@ -415,8 +441,11 @@ export default function PartsImportForm({
     change([...rows, emptyRow()]);
     setPage(Math.floor(rows.length / 50));
   }}>+ Add row</button>;
+  const selectedSet=new Set(selected);
+  const selectedTotals=selected.length ? sheetTotals(rows.map((r,i)=>selectedSet.has(i)?r:['']),cellErrors,existing,choices):null;
+  if(draft.prompt && source && source!=='manual')return draft.prompt;
   const stockTotals=<span className={importStyles.stockTotals}>
-    {selected.length ? selected.length+' selected' : populated.length+' '+(populated.length===1?'part':'parts')} · <b>{totals.units.toLocaleString('en-ZA')} units</b> · <b>{totals.value}</b> {details.vatIncluded?'incl.':'excl.'} VAT
+    {selectedTotals && <>{selected.length} selected · <b>{selectedTotals.units.toLocaleString('en-ZA')} units</b> · <b>{selectedTotals.value}</b> {details.vatIncluded?'incl.':'excl.'} VAT<br/>Sheet total · </>}{populated.length+' '+(populated.length===1?'part':'parts')} · <b>{totals.units.toLocaleString('en-ZA')} units</b> · <b>{totals.value}</b> {details.vatIncluded?'incl.':'excl.'} VAT
     {totals.unpriced>0 && ' · '+totals.unpriced+' unpriced'}{invalid>0 && ' · '+invalid+' incomplete'}
   </span>;
   const sheetTools = <div className={styles.sheetToolbar} role="group" aria-label="Sheet tools">
@@ -424,7 +453,8 @@ export default function PartsImportForm({
         {source !== "file" && addRowButton}
         <button disabled={busy} onClick={() => setTool({kind: "columns"})}><DetailIcon kind="columns"/>Columns</button>
         <button disabled={busy || !populated.length} onClick={() => setTool({kind: "bulk"})}><DetailIcon kind="edit"/>Bulk edit</button>
-        <button disabled={busy || !undo} onClick={() => {if (undo) {setRows(undo.rows);setPhotos(undo.photos);setChoices(undo.choices);setExtraFields(undo.fields);setHiddenColumns(undo.hidden);setUndo(null);setSelected([]);setPage(0);setError("");setPreview(null);}}}><DetailIcon kind="undo"/>Undo</button>
+        {controls}
+        {draft.status}
       </div>;
   return (
     <div data-keyboard-flow data-parts-import={fileFlow || undefined} className={`${styles.importForm} ${sheetEntry ? styles.stockSheet : ""}`}>
@@ -438,7 +468,7 @@ export default function PartsImportForm({
           {saved}
         </p>
       )}
-      {tool && <PartsSheetTools addColumn={<AddPartField column fields={extraFields} onAdd={field=>{setTool(null);addField(field);}}/>} removableFieldIds={extraFields.filter(f=>editSnapshot || !initialFields.some(old=>old.id===f.id)).map(f=>f.id)} listName={listName} extraFields={extraFields} tool={tool} vatIncluded={details.vatIncluded} rows={rows} selected={selected} hidden={hiddenColumns} resetLayout={layout.reset} onVisibility={rememberVisibility} onHidden={setHiddenColumns} labels={labels} onClose={() => setTool(null)} onApply={(next, removing, fields) => {setError("");change(next, removing);if(fields) {setExtraFields(fields);setMapping(mapping.map(value => value.startsWith("detail:") && !fields.some(f => `detail:${f.id}` === value) ? "" : value));setHiddenColumns(hiddenColumns.flatMap(i=>i<5 ? [i] : fields.some(f=>f.id===extraFields[i-5]?.id) ? [5+fields.findIndex(f=>f.id===extraFields[i-5]?.id)] : []));}if (removing) {setSelected([]);setPage(Math.min(page, Math.max(0, Math.ceil(next.length / 50) - 1)));}}} />}
+      {tool && <PartsSheetTools addColumn={<AddPartField column fields={extraFields} onAdd={field=>{setTool(null);addField(field);}}/>} removableFieldIds={extraFields.filter(f=>editSnapshot || !initialFields.some(old=>old.id===f.id)).map(f=>f.id)} listName={listName} extraFields={extraFields} tool={tool} vatIncluded={details.vatIncluded} rows={rows} selected={selected} hidden={hiddenColumns} resetLayout={layout.reset} onVisibility={indices=>{remember(state);rememberVisibility(indices);}} onHidden={setHiddenColumns} labels={labels} onClose={() => setTool(null)} onApply={(next, removing, fields) => {setError("");change(next, removing);if(fields) {setExtraFields(fields);setMapping(mapping.map(value => value.startsWith("detail:") && !fields.some(f => `detail:${f.id}` === value) ? "" : value));setHiddenColumns(hiddenColumns.flatMap(i=>i<5 ? [i] : fields.some(f=>f.id===extraFields[i-5]?.id) ? [5+fields.findIndex(f=>f.id===extraFields[i-5]?.id)] : []));}if (removing) {setSelected([]);setPage(Math.min(page, Math.max(0, Math.ceil(next.length / 50) - 1)));}}} />}
       {sheetEntry && source !== "file" && sheetTools}
       <fieldset disabled={busy} className={styles.importFields}>
         <div key={stage} className={styles.stageBody}>
@@ -671,7 +701,7 @@ export default function PartsImportForm({
                           ))}
                           <td style={{flex:'0 0 '+photoWidth+'px'}}>
                             <PartStockPhoto index={i+1} code={code} image={photos.get(code)} stored={!!savedParts.get(code)?.has_photo} run={run} update={image=>{
-                              setUndo({rows,fields:extraFields,hidden:hiddenColumns,photos,choices});
+                              snapshot();
                               setPhotos(new Map(photos).set(code,image));setPreview(null);
                             }}/>
                           </td>

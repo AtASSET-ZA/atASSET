@@ -1030,6 +1030,9 @@ const appCode =
     assert.deepEqual(await page.$$eval('[aria-label="Parts spreadsheet"] input[aria-label^="Quantity "]',els=>els.slice(0,3).map(e=>e.value)),['21','14','']);
     await click('Undo');
     assert.equal(await page.$eval('[aria-label="Quantity 1"]',e=>e.value),'16');
+    await click('Redo');
+    assert.equal(await page.$eval('[aria-label="Quantity 1"]',e=>e.value),'21');
+    await click('Undo');
     await page.click('[aria-label="Select all rows"]');
     await click('Bulk edit');
     await chooseField(0);

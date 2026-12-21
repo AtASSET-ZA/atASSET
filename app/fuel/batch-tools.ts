@@ -106,3 +106,32 @@ export function planEdit(
   }
   return { next, changed, error };
 }
+
+export type SlipIdentity = {
+  assetId?:string; supplierName?:string; slipNumber?:string; transactionNumber?:string;
+  documentDate?:string; documentTime?:string|null; litres?:number|null; totalAmount?:number|null;
+};
+export function slipWarnings(entries:SlipIdentity[], prior:SlipIdentity[], files:(File|undefined)[]) {
+  const seen=new Map<string,string>();
+  const normal=(s?:string)=>s?.trim().toLowerCase();
+  function inspect(s:SlipIdentity, origin:string, file?:File) {
+    const keys:string[]=[];
+    const supplier=normal(s.supplierName);
+    if(supplier) {
+      for(const k of ['slipNumber','transactionNumber'] as const)
+        if(normal(s[k]))keys.push(JSON.stringify([supplier,k,normal(s[k])]));
+      if(s.assetId && s.documentDate && s.litres && s.totalAmount)
+        keys.push(JSON.stringify([supplier,s.assetId,s.documentDate,s.documentTime?.slice(0,5)||'',s.litres,Math.round(s.totalAmount*100)]));
+    }
+    if(file)keys.push(JSON.stringify(['file',file.name,file.size,file.lastModified]));
+    let match='';
+    for(const key of keys) {
+      const other=seen.get(key);
+      if(other && !match)match=(key.startsWith('["file",')?'Similar attachment':'Possible duplicate slip')+' · matches '+other;
+      if(!other)seen.set(key,origin);
+    }
+    return match;
+  }
+  prior.forEach(s=>inspect(s,'a saved slip'));
+  return entries.map((s,i)=>inspect(s,'row '+(i+1),files[i]));
+}

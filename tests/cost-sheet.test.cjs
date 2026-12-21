@@ -307,3 +307,11 @@ test('Bulk validation matches serials only, checks units, dates and category ali
   const saved = {...check([row])[0].data, invoiceNumber:'001',id:'prior',assetTitle:'Hilux'};
   assert.ok(plan([row],'invoiceNumber','001',false,[saved]).warnings.includes('Possible duplicate in the ledger.'));
 });
+test('Cost selection scopes edits without dropping unselected costs from import',()=>{
+  const rows=[{...row},{...row,invoiceNumber:'007'},{...row,excluded:true}];
+  const plan=tools.planEdit(check(rows,[]),[asset],[],'2026-12-16','supplierName','New supplier',true,new Set([1,2]));
+  assert.deepEqual(plan.changed,[1]);
+  assert.equal(plan.rows[0],rows[0]);
+  assert.equal(plan.rows[2],rows[2]);
+  assert.equal(plan.after.filter(tools.target).length,2);
+});

@@ -82,3 +82,14 @@
   border-color: var(--app-primary,#17654c);
 }
 .vat { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.dialog.dialog.dialog[data-managing=true] { width: min(1100px, calc(100% - 32px)); }
+.dialog[data-managing=true] .tools > button { min-height: 42px; padding: 8px 16px; font-size: 15px; font-weight: 700; }
+.dialog[data-managing=true] .tools small { flex-basis: 100%; }
+.dialog[data-managing=true] .groups h3 { font-size: 19px; margin-bottom: 16px; }
+.dialog.dialog[data-managing=true] .groups label.choice {
+  min-height: 50px; padding: 8px 14px; gap: 11px; font-size: 15px; color: inherit;
+}
+.dialog[data-managing=true] .choice input:disabled { display: none; }
+.dialog[data-managing=true] .choice svg { order: -1; flex: none; margin: 0; }
+.dialog[data-managing=true] .choice small { margin-left: auto; font-weight: 650; }
+.dialog[data-managing=true] .choice strong { overflow-wrap: anywhere; }

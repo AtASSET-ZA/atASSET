@@ -9,7 +9,7 @@ import { defaults, fields, groups, planEdit, slipGroups, slipDefaults, type Edit
 import parts from '../dealer/parts/parts.module.css';
 import css from './batch-tools.module.css';
 
-export type HistoryItem = {
+export type HistoryItem = import('./batch-tools').SlipIdentity & {
   storageId: string;
   supplierName?: string;
   paymentMethod?: string;
@@ -19,6 +19,7 @@ export type HistoryItem = {
   workAreaText?: string;
 };
 type Props = {
+  resetLayout:()=>void;
   tool: 'bulk' | 'columns';
   tank?: string;
   slips: boolean;
@@ -45,9 +46,10 @@ const historyKeys: Partial<Record<Editable, keyof HistoryItem>> = {
 const money = ['pricePerLitre', 'totalAmount', 'vatAmount'];
 
 export default function FuelSheetTools({
-  tool, tank, slips, history, index, rows, targets, selected, hidden, onVisibility, onChange, onClose,
+  tool, tank, slips, history, index, rows, targets, selected, hidden, resetLayout, onVisibility, onChange, onClose,
 }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const [reset,setReset]=useState(false);
   const [draft, setDraft] = useState(hidden);
   const [field, setField] = useState<Editable>();
   const [value, setValue] = useState('');
@@ -78,7 +80,7 @@ export default function FuelSheetTools({
   const historyKey = field && historyKeys[field];
   const suggestions = field && historyKey
     ? [...new Set([...rows.map(r => r[field]), ...history.map(e => e[historyKey])]
-        .map(v => v?.trim()).filter(Boolean))]
+        .map(v => typeof v === "string" ? v.trim() : "").filter(Boolean))]
     : [];
   function fieldButton(k: Editable) {
     return <button key={k} data-field={k} onClick={() => {
@@ -95,7 +97,7 @@ export default function FuelSheetTools({
 
   return createPortal(
     <dialog ref={dialog} className={parts.modal+' '+parts.sheetToolDialog+' '+css.dialog}
-      data-slips={slips} data-editing={!!field} aria-label={title} onCancel={e => { e.preventDefault(); onClose(); }}>
+      data-slips={slips} data-managing={columns} data-editing={!!field} aria-label={title} onCancel={e => { e.preventDefault(); onClose(); }}>
       <header className={parts.sheetToolHeader}>
         <div>
           <h2>{title}</h2>
@@ -109,8 +111,9 @@ export default function FuelSheetTools({
         {columns ? <>
           <div className={css.tools}>
             <strong>{size - draft.length} of {size} columns visible</strong>
-            <button onClick={() => setDraft([])}>Show all</button>
-            <button onClick={() => setDraft(slips ? slipDefaults : defaults)}>Restore defaults</button>
+            <button onClick={() => {setReset(false);setDraft([]);}}>Show all</button>
+            <button onClick={() => {setReset(true);setDraft(slips ? slipDefaults : defaults);}}>Restore defaults</button>
+            {reset && <small role="status">Apply will also reset column order and widths.</small>}
           </div>
           <div className={css.groups}>
             {Object.entries(columnGroups).map(([group, keys]) => (
@@ -120,11 +123,13 @@ export default function FuelSheetTools({
                   <label key={k} className={css.choice}>
                     <input type="checkbox" checked={!draft.includes(k)} disabled={k === 'serial'}
                       onChange={e => setDraft(e.target.checked ? draft.filter(v => v !== k) : [...draft,k])}/>
-                    {labels[k]}
-                    {k === 'serial' && <svg role="img" aria-label="Always visible" width="17" height="17"
-                      viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                      <rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 15v3"/>
-                    </svg>}
+                    <strong>{labels[k]}</strong>
+                    {k === 'serial' && <>
+                      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                        <rect x="4" y="10" width="16" height="12" rx="2"/><path d="M7 10V7a5 5 0 0 1 10 0v3"/>
+                      </svg>
+                      <small>Required</small>
+                    </>}
                   </label>
                 ))}
               </div>
@@ -185,7 +190,7 @@ export default function FuelSheetTools({
       </section>
       <footer className={parts.entryFooter}>
         <button className={css.back} onClick={() => field ? setField(undefined) : onClose()}>{field ? 'Back' : 'Cancel'}</button>
-        {columns && <button className={parts.primary} onClick={() => onVisibility(draft)}>Apply</button>}
+        {columns && <button className={parts.primary} onClick={() => {if(reset)resetLayout();onVisibility(draft);}}>Apply</button>}
         {field && plan && <button className={parts.primary} disabled={!plan.changed || !!plan.error}
           onClick={() => onChange(plan.next,field)}>Apply changes</button>}
       </footer>

@@ -7,6 +7,7 @@ import { isAim4priceAdminEmail } from "./account-constants";
 import { dealerRoleCan } from "./dealer-app-access";
 import { isMiddlemanAccountSubtype } from "./middleman-account";
 export type PartsActor = {
+  staffId?: string;
   team?: TeamScope;
   metered?: boolean;
   id: string;
@@ -64,6 +65,7 @@ export async function getPartsActor(
   return {
     id: session.user.id,
     email: (session.user.email || "").trim().toLowerCase(),
+    staffId: staff ? session.dealerApp.staffId : undefined,
     staff,
     metered: soloBusiness,
     viewerOnly: !dealer && !soloBusiness,

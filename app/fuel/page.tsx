@@ -25,7 +25,7 @@ export default async function FuelPage({ searchParams }: FuelPageProps) {
   const desktop = await getDesktopScope(searchParams?.desktopMembershipId);
   if (desktop) {
     if (!desktop.grant.permissions.viewFuel) redirect('/team/access');
-    return <DesktopWorkspaceProvider workspace={desktopWorkspace(desktop)}><FuelClient initialAssetId={readSingleSearchParam(searchParams?.assetId)} initialOpenAdd={desktop.grant.permissions.addFuel && (readSingleSearchParam(searchParams?.add) === '1' || readSingleSearchParam(searchParams?.action) === 'add')} initialReturnTo={normalizeInternalReturnPath(searchParams?.returnTo)} addedByLabel={desktop.grant.displayName} /></DesktopWorkspaceProvider>;
+    return <DesktopWorkspaceProvider workspace={desktopWorkspace(desktop)}><FuelClient draftScope={'team:'+desktop.grant.id} initialAssetId={readSingleSearchParam(searchParams?.assetId)} initialOpenAdd={desktop.grant.permissions.addFuel && (readSingleSearchParam(searchParams?.add) === '1' || readSingleSearchParam(searchParams?.action) === 'add')} initialReturnTo={normalizeInternalReturnPath(searchParams?.returnTo)} addedByLabel={desktop.grant.displayName} /></DesktopWorkspaceProvider>;
   }
   const { session } = await requireActivePageAccess();
 
@@ -51,6 +51,7 @@ export default async function FuelPage({ searchParams }: FuelPageProps) {
 
   return (
     <FuelClient
+      draftScope={'user:'+session.user.id}
       addedByLabel={session.user.name || session.user.email || "Signed-in owner account"}
       initialAssetId={initialAssetId}
       initialOpenAdd={initialOpenAdd}

@@ -23,6 +23,7 @@ export default async function DealerCostsPage({ searchParams }: PageProps) {
   return (
     <div className={dealerStyles.module}>
       <MyInvoicesClient
+      draftScope={'dealer:'+context.actor.dealerUserId+':'+context.actor.dealerStaffId}
         dealerMode
         initialAssetId={initialAssetId}
         initialOpenAdd={initialOpenAdd}

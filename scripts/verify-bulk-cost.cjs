@@ -168,7 +168,8 @@ export default function Page(){return <Client showAppHeader={false}/>}`,
       await fits();
       await page.waitForSelector('[data-match=many]');
       await page.select('[aria-label="Select asset row 1"]', asset.id);
-      await page.click('[aria-label="Include row 2"]');
+      await page.click('[aria-label="Select row 2"]');
+      await click("Exclude selected");
       await click('Review costs');
       await fits();
       assert.equal(await page.$('[aria-label="Invoice number row 1"]'), null);

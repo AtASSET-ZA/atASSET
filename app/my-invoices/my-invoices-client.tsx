@@ -4024,7 +4024,7 @@ export default function MyInvoicesClient({
                       <button key={String(group)} type="button" aria-pressed={groupBudget === group}
                         data-tone={group ? 'blue' : 'green'}
                         className={`${styles.budgetWizardPeriodChoice} ${tone.card} ${groupBudget === group ? styles.budgetWizardPeriodChoiceActive : ''}`}
-                        onClick={() => setGroupBudget(group)}>
+                        onClick={() => { setGroupBudget(group); continueBudgetWizard(); }}>
                         {groupBudget === group && <span className={styles.budgetWizardPeriodChoiceIndicator} aria-hidden="true">✓</span>}
                         <span className={`${styles.budgetChoiceIcon} ${tone.icon}`}><BudgetChoiceIcon kind={group ? 'shared' : 'separate'} /></span>
                         <span className={styles.budgetWizardPeriodChoiceCopy}>
@@ -4076,6 +4076,7 @@ export default function MyInvoicesClient({
                             onClick={() => {
                               setBudgetFormError('');
                               setBudgetDraft((current) => ({ ...current, period }));
+                              setBudgetWizardStep(4);
                             }}
                             aria-pressed={periodActive}
                             disabled={budgetSaving || periodUnavailable}
@@ -4217,7 +4218,7 @@ export default function MyInvoicesClient({
                 >
                   {budgetWizardStep === 0 ? 'Cancel' : 'Back'}
                 </button>
-                {budgetWizardStep < 5 ? (
+                {budgetWizardStep === 0 || budgetWizardStep === 3 ? null : budgetWizardStep < 5 ? (
                   <button key="budget-next" type="button" data-step-action="primary" className={`${styles.primaryButton} ${wizardStyles.primaryAction}`} onClick={continueBudgetWizard} disabled={budgetSaving || (budgetWizardStep === 2 && !budgetDraft.categories.length)}>
                     Next
                   </button>
@@ -4634,7 +4635,7 @@ export default function MyInvoicesClient({
                 >
                   Back
                 </button>
-                {recurringWizardStep < 6 ? (
+                {recurringWizardStep === 4 ? null : recurringWizardStep < 6 ? (
                   <button key="recurring-next" type="button" className={`${fuelStyles.primaryButton} ${wizardStyles.primaryAction} ${recurringError ? '' : recurringGuide.action}`} onClick={continueRecurringWizard} disabled={isSaving}>
                     Next
                   </button>

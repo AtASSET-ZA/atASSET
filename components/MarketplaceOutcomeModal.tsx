@@ -434,6 +434,7 @@ export default function MarketplaceOutcomeModal({
                           setReason(option.value);
                           if (option.value !== 'sold' && option.value !== 'traded') setFinalPrice('');
                           if (option.value === 'created_by_mistake') setNotes('');
+                          setStep(2);
                           setError('');
                         }}
                         disabled={submitting}
@@ -524,6 +525,7 @@ export default function MarketplaceOutcomeModal({
                           aria-pressed={aim4priceHelped === option.value}
                           onClick={() => {
                             setAim4priceHelped(option.value);
+                            setStep(4);
                             setError('');
                           }}
                           disabled={submitting}
@@ -569,8 +571,8 @@ export default function MarketplaceOutcomeModal({
               >
                 {step === 1 ? 'Cancel' : 'Back'}
               </button>
-              {step < 4 ? (
-                <button type="button" className={styles.primaryButton} onClick={nextStep} disabled={submitting || (step === 1 && !reason) || (step === 3 && aim4priceHelped === null)}>
+              {step === 1 || step === 3 ? null : step === 2 ? (
+                <button type="button" className={styles.primaryButton} onClick={nextStep} disabled={submitting}>
                   Next
                 </button>
               ) : (

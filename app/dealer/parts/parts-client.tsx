@@ -271,7 +271,6 @@ export default function PartsClient({
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [refresh, setRefresh] = useState(0);
-  const [downloadFormat, setDownloadFormat] = useState<"pdf" | "xlsx">("pdf");
   const [reportName, setReportName] = useState("");
   const [modal, setModal] = useState<
       | "download"
@@ -434,6 +433,29 @@ export default function PartsClient({
       .finally(() => { if (!cancelled) setAccessLoading(false); });
     return () => { cancelled = true; };
   }, [modal, network, admin, refresh]);
+  function downloadParts(downloadFormat: 'pdf' | 'xlsx') {
+    if (busy || !reportName.trim()) return;
+    void run(async () => {
+      const fileName = reportName.trim().replace(/[\\/:*?"<>|\u0000-\u001f]/g, "-").replace(/\.+$/g, "") || "Parts";
+      const query = new URLSearchParams({network,view:current?.owned ? "mine" : "search",search,format:downloadFormat,vat:displayVatIncluded ? "incl" : "excl",title:reportName.trim()});
+      const membership = new URLSearchParams(window.location.search).get("desktopMembershipId");
+      if (membership) query.set("desktopMembershipId", membership);
+      const response = await fetch(`/api/parts-network?${query}`, {
+        credentials:"same-origin", cache:"no-store", signal:AbortSignal.timeout(90000),
+        headers:{"x-aim4price-client-realm":appRealmForPath(window.location.pathname) ?? "website"},
+      });
+      if (!response.ok) {
+        const result = await response.json().catch(()=>null);
+        throw new Error(result?.error || 'The report could not be prepared. Please try again.');
+      }
+      const blob = await response.blob();
+      const url=URL.createObjectURL(blob);
+      const link=document.createElement("a");link.href=url;link.download=fileName+"."+downloadFormat;
+      document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+      setModal(null);setNotice("Parts download ready.");
+    });
+  }
+
   async function run(work: () => Promise<void>) {
     if (busy) return;
     setBusy(true);
@@ -506,7 +528,6 @@ export default function PartsClient({
   }
   function openDownload() {
     setReportName(current?.name || "Parts");
-    setDownloadFormat("pdf");
     setError("");
     setModal("download");
   }
@@ -1316,31 +1337,13 @@ export default function PartsClient({
         {modal === "download" && <Modal title="Download parts" onClose={close} busy={busy} download>
           <div data-download-body="true">
             <label className={styles.downloadName}>PARTS LIST / REPORT NAME<input maxLength={150} value={reportName} disabled={busy} onChange={e=>setReportName(e.target.value)} /></label>
-            <ExportFormatCards label="Parts download format" selected={downloadFormat} disabled={busy} onChoose={setDownloadFormat} />
+            <ExportFormatCards label="Parts download format" disabled={busy || !reportName.trim()} onChoose={downloadParts} />
             <p className={styles.downloadScope}>{search.trim() ? `Matching parts for “${search.trim()}”` : "Complete parts list"} · {displayVatIncluded ? "Incl. VAT" : "Excl. VAT"}</p>
           </div>
           {feedback}
           <footer data-download-footer="true">
             <button type="button" disabled={busy} onClick={close}>Cancel</button>
-            <button type="button" data-download-primary="true" disabled={busy || !reportName.trim()} onClick={()=>void run(async()=>{
-              const fileName = reportName.trim().replace(/[\\/:*?"<>|\u0000-\u001f]/g, "-").replace(/\.+$/g, "") || "Parts";
-                const query = new URLSearchParams({network,view:current?.owned ? "mine" : "search",search,format:downloadFormat,vat:displayVatIncluded ? "incl" : "excl",title:reportName.trim()});
-                const membership = new URLSearchParams(window.location.search).get("desktopMembershipId");
-                if (membership) query.set("desktopMembershipId", membership);
-                const response = await fetch(`/api/parts-network?${query}`, {
-                  credentials:"same-origin", cache:"no-store", signal:AbortSignal.timeout(90000),
-                  headers:{"x-aim4price-client-realm":appRealmForPath(window.location.pathname) ?? "website"},
-                });
-                if (!response.ok) {
-                  const result = await response.json().catch(()=>null);
-                  throw new Error(result?.error || 'The report could not be prepared. Please try again.');
-                }
-                const blob = await response.blob();
-              const url=URL.createObjectURL(blob);
-              const link=document.createElement("a");link.href=url;link.download=fileName+"."+downloadFormat;
-              document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
-              setModal(null);setNotice("Parts download ready.");
-            })}>{busy ? "Preparing…" : `Download ${downloadFormat === "pdf" ? "PDF" : "Excel"}`}</button>
+            {busy && <span role="status">Preparing…</span>}
           </footer>
         </Modal>}
         {editingPart && <PartEditDialog value={editingPart} onChange={setEditingPart} subtitle={current?.name} busy={busy} feedback={feedback} onClose={close}

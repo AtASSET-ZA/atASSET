@@ -61,7 +61,9 @@ test('advert removal mirrors the Asset Register confirmation and four-step dispo
   assert.match(source, /step === 4[\s\S]*?Review what will happen/);
   assert.match(source, /Withdraw advert and keep asset/);
   assert.match(source, /Your saved asset, valuation and history stay available/);
-  assert.match(source, /step < 4[\s\S]*?nextStep[\s\S]*?submitOutcome/);
+  assert.match(source, /setReason\(option.value\)[\s\S]*?setStep\(2\)/);
+  assert.match(source, /setAim4priceHelped\(option.value\)[\s\S]*?setStep\(4\)/);
+  assert.match(source, /step === 1 \|\| step === 3 \? null : step === 2[\s\S]*?nextStep[\s\S]*?submitOutcome/);
   assert.match(source, /Save outcome & remove advert/);
 
   const confirmStart = source.indexOf("{stage === 'confirm' ? (");

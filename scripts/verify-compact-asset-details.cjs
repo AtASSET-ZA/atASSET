@@ -152,17 +152,19 @@ async function checkFormatCards(page, dialog, width, name) {
     fits: button.scrollWidth <= button.clientWidth + 1,
   })));
   assert.deepEqual(cards.map(c => [c.label,c.tone,c.selected]), [
-    ['PDF report','red','true'], ['Excel workbook','green','false'],
+    ['PDF report','red',null], ['Excel workbook','green',null],
   ]);
   assert.ok(cards.every(c => c.centred && c.fits && c.background.includes('gradient')));
   assert.notEqual(cards[0].icon, cards[1].icon);
   assert.notEqual(cards[0].background, cards[1].background);
   await page.screenshot({path:path.join(output, name + '-' + width + '.png')});
-  for (const tone of ['green','red']) {
-    const selector = grid + ' [data-tone="' + tone + '"]';
-    await page.$eval(selector, b => b.click());
-    await page.waitForSelector(selector + '[aria-pressed="true"]');
-    assert.equal(await page.$$eval(grid + ' [aria-pressed="true"]', nodes => nodes.length), 1);
+  assert.equal(await page.$$eval(dialog + ' button', buttons => buttons.some(b => b.textContent.trim() === 'Next')), false);
+  for (const tone of name === 'register-format' ? ['red'] : ['green','red']) {
+    await page.$eval(grid + ' [data-tone="' + tone + '"]', b => b.click());
+    await page.waitForSelector(grid, {hidden:true});
+    await page.waitForSelector(dialog + ' [data-download-primary]');
+    await click(page, 'Back');
+    await page.waitForSelector(grid);
   }
   console.log('PASS export cards', name, width);
 }
@@ -1709,8 +1711,8 @@ async function click(page, text) {
     assert.deepEqual(await page.$$eval(statusGroup+' button',buttons=>buttons.map(button=>button.title)),
       ['Financed','Finance paid off','Bought outright','Not applicable']);
     await page.click(statusGroup+' button[title="Not applicable"]');
-    await click(page,'Continue');
     const reasonGroup = '[role=group][aria-label="Why is this asset on your register?"]';
+    await page.waitForSelector(reasonGroup);
     await page.click(reasonGroup+' button[title="Rented from someone else"]');
     await click(page,'Save status');
     await page.waitForFunction(()=>document.querySelector('[data-finance-section="Finance status"] small')?.textContent==='Rented in');

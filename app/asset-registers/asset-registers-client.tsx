@@ -1154,7 +1154,6 @@ export default function AssetRegistersClient({
   );
   const [exportStep, setExportStep] = useState<ExportFlowStep>("closed");
   const [exportScope, setExportScope] = useState<ExportScope>("all");
-  const [exportFormat, setExportFormat] = useState<ExportFormat>("pdf");
   const [exportEntityName, setExportEntityName] = useState("");
   const [exportRegisterSearch, setExportRegisterSearch] = useState("");
   const [selectedExportRegisterIds, setSelectedExportRegisterIds] = useState<string[]>([]);
@@ -1637,7 +1636,6 @@ export default function AssetRegistersClient({
 
   function openExportChoiceModal() {
     setExportScope("all");
-    setExportFormat("pdf");
     setExportEntityName(buildDefaultEntityName("all", registers));
     setSelectedExportRegisterIds([]);
     setExportRegisterSearch("");
@@ -1646,7 +1644,6 @@ export default function AssetRegistersClient({
 
   function openSpecificRegisterExportModal(register: AssetRegisterSummary) {
     setExportScope("single");
-    setExportFormat("pdf");
     setSelectedExportRegisterIds([register.id]);
     setExportRegisterSearch("");
     setExportEntityName(buildDefaultEntityName("single", [register]));
@@ -1656,7 +1653,6 @@ export default function AssetRegistersClient({
   function resetExportFlowState() {
     setExportStep("closed");
     setExportScope("all");
-    setExportFormat("pdf");
     setExportEntityName("");
     setExportRegisterSearch("");
     setSelectedExportRegisterIds([]);
@@ -1838,7 +1834,7 @@ export default function AssetRegistersClient({
     }
   }
 
-  async function handleExportDownload() {
+  async function handleExportDownload(exportFormat: ExportFormat) {
     if (isExporting) return;
 
     const selectedIds = exportScope === "all" ? [] : selectedExportRegisterIds;
@@ -1902,7 +1898,6 @@ export default function AssetRegistersClient({
 
   function openCombinedDownload() {
     setExportScope("all");
-    setExportFormat("pdf");
     setSelectedExportRegisterIds([]);
     setExportRegisterSearch("");
     setExportEntityName("Combined Asset Registers");
@@ -2854,7 +2849,7 @@ export default function AssetRegistersClient({
                             }`}
                             onClick={() =>
                               isSinglePicker
-                                ? setSelectedExportRegisterIds([register.id])
+                                ? openSpecificRegisterExportModal(register)
                                 : toggleCombinedRegister(register.id)
                             }
                             aria-pressed={isSelected}
@@ -2920,7 +2915,7 @@ export default function AssetRegistersClient({
                   >
                     Cancel
                   </button>
-                  <button
+                  {!isSinglePicker && <button
                     type="button"
                     className={`${styles.primaryButton} ${styles.exportNextButton}`}
                     onClick={continueRegisterPicker}
@@ -2928,7 +2923,7 @@ export default function AssetRegistersClient({
                     data-download-primary="true"
                   >
                     Next
-                  </button>
+                  </button>}
                 </div>
               </>
             ) : null}
@@ -2946,7 +2941,7 @@ export default function AssetRegistersClient({
                     />
                   </label>
 
-                  <ExportFormatCards selected={exportFormat} disabled={isExporting} onChoose={setExportFormat} />
+                  <ExportFormatCards disabled={isExporting} onChoose={format => void handleExportDownload(format)} />
                 </div>
 
                 <div className={`${styles.modalFooter} ${styles.exportModalFooter}`} data-download-footer="true">
@@ -2966,21 +2961,7 @@ export default function AssetRegistersClient({
                   >
                     Cancel
                   </button>
-                  <button
-                    type="button"
-                    className={`${styles.primaryButton} ${styles.exportConfirmButton}`}
-                    onClick={() => void handleExportDownload()}
-                    disabled={isExporting} data-download-primary="true"
-                  >
-                    <DownloadIcon className={styles.buttonIcon} />
-                    <span>
-                      {isExporting
-                        ? "Preparing export..."
-                        : exportFormat === "pdf"
-                          ? "Open PDF report"
-                          : "Download Excel"}
-                    </span>
-                  </button>
+                  {isExporting && <span role="status">Preparing export…</span>}
                 </div>
               </>
             ) : null}

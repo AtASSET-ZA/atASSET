@@ -93,7 +93,7 @@ function ReportOption({ kind, label, description, coloured, pressed, onClick }: 
   return <ScopeChoice pressed={pressed} colour={colour} label={label} description={description} icon={icon} onClick={onClick} />;
 }
 
-export default function ReportDownloadFlow({ downloadDisabled, initialYear = 'all', initialMonth = 'all', renderTimeline, pdfOnly = false, costStep, formatOptions, title, allLabel, scopeKind, assets, years = [], budgetPeriods = false, lockedAssetId, instantDownload = false, compactTimeline = false, skipTimeline = false, fields = [], scopes = [], onClose, onExit, nextClassName, onDownload }: Props) {
+export default function ReportDownloadFlow({ downloadDisabled, initialYear = 'all', initialMonth = 'all', renderTimeline, pdfOnly = false, costStep, formatOptions, title, allLabel, scopeKind, assets, years = [], budgetPeriods = false, lockedAssetId, compactTimeline = false, skipTimeline = false, fields = [], scopes = [], onClose, onExit, nextClassName, onDownload }: Props) {
   const [step, setStep] = useState<'scope' | 'asset' | 'costs' | 'timeline' | 'format'>(lockedAssetId ? (costStep ? 'costs' : skipTimeline ? 'format' : 'timeline') : 'scope');
   const [selection, setSelection] = useState<ReportSelection>({ assetId: lockedAssetId || 'all', year: initialYear, month: initialMonth, format: 'pdf', fields: Object.fromEntries(fields.map(field => [field.key, field.initial])) });
   const [returning, setReturning] = useState(false);
@@ -217,8 +217,12 @@ export default function ReportDownloadFlow({ downloadDisabled, initialYear = 'al
         </div> : <>
           {formatOptions?.(selection)}
           <ExportFormatCards className={busy ? undefined : nextClassName} pdfOnly={pdfOnly}
-            selected={instantDownload ? undefined : selection.format} disabled={busy}
-            onChoose={format => instantDownload ? void submit(format) : setSelection(s => ({ ...s, format }))} />
+            disabled={busy || downloadDisabled}
+            onChoose={format => {
+              if (!costStep) return void submit(format);
+              setSelection(s => ({...s, format}));
+              setStep('timeline');
+            }} />
         </>}
         {busy ? <p role="status">Preparing report…</p> : null}{error ? <p role="alert" className={styles.error}>{error}</p> : null}
       </div>
@@ -228,8 +232,6 @@ export default function ReportDownloadFlow({ downloadDisabled, initialYear = 'al
         <button type="button" disabled={busy} onClick={costStep || step === 'format' ? onClose : back}>Cancel</button>
         {step === 'costs' && <button type="button" data-download-primary="true" disabled={!costStep?.canContinue}
           onClick={() => setStep('format')}>Next</button>}
-        {step === 'format' && !instantDownload && <button type="button" disabled={busy || downloadDisabled} data-download-primary="true"
-          onClick={() => costStep ? setStep('timeline') : void submit(selection.format)}>{busy ? 'Preparing…' : budgetPeriods ? selection.format === 'pdf' ? 'Open PDF report' : 'Download Excel' : 'Next'}</button>}
         {step === 'timeline' && <button type="button" className={nextClassName} disabled={busy} data-download-primary="true"
           onClick={() => costStep ? void submit(selection.format) : setStep('format')}>
           {busy ? 'Preparing…' : !costStep ? 'Next' : selection.format === 'pdf' ? 'Open PDF report' : 'Download Excel'}

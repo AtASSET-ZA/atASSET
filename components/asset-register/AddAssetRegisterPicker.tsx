@@ -17,12 +17,13 @@ type Props = {
   startCreating?: boolean;
   valuationFlow?: boolean;
   description?: string;
+  advanceOnSelect?: boolean;
   confirmLabel?: (id: string) => string;
   selectionError?: string;
 };
 
 export default function AddAssetRegisterPicker({
-  options, onSelect, onClose, onCreate, busy: creatingRegister, initialSelectedId = '',
+  options, advanceOnSelect = false, onSelect, onClose, onCreate, busy: creatingRegister, initialSelectedId = '',
   startCreating = false, valuationFlow = false, description = 'Where should this asset be saved?', confirmLabel, selectionError,
 }: Props) {
  const id=useId(),dialog=useRef<HTMLDivElement>(null),input=useRef<HTMLInputElement>(null);
@@ -63,7 +64,10 @@ export default function AddAssetRegisterPicker({
     </button>
    </div>
    <div className={`${registerStyles.changeRegisterList} ${styles.registerRows}`} role="group" aria-label="Available asset registers">
-    {pageOptions.map(option=><RegisterPickerRow key={option.value} option={option} selected={selectedId===option.value} disabled={busy} onSelect={setSelectedId}/>)}
+    {pageOptions.map(option=><RegisterPickerRow key={option.value} option={option} selected={selectedId===option.value} disabled={busy} onSelect={id => {
+      setSelectedId(id);
+      if (advanceOnSelect) transition.start(dialog.current, option.label, () => onSelect(id));
+    }}/>)}
     {!visible.length?<div className={registerStyles.changeRegisterEmptyState}>{search?'No registers match your search.':'Add a register to continue.'}</div>:null}
    </div>
    {valuationFlow && pageCount>1 ? <nav className={styles.registerPages} aria-label="Register pages">
@@ -71,7 +75,7 @@ export default function AddAssetRegisterPicker({
     <span aria-live="polite">Page {currentPage+1} of {pageCount}</span>
     <button type="button" disabled={busy || currentPage+1>=pageCount} onClick={()=>setPage(currentPage+1)}>Next</button>
    </nav> : null}
-   <footer className={styles.footer}>
+   {!advanceOnSelect && <footer className={styles.footer}>
     <div className={styles.confirmation} aria-live="polite">
       {selected ? <strong>{selected.label}</strong> : <span>Choose a register to continue.</span>}
       {selectionError && <p className={styles.error} role="alert">{selectionError}</p>}
@@ -83,7 +87,7 @@ export default function AddAssetRegisterPicker({
         {confirmLabel?.(selectedId) ?? 'Continue'}
       </button>
     </div>
-   </footer>
+   </footer>}
   </div>
  </div>;
 }

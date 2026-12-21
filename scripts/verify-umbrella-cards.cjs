@@ -752,7 +752,6 @@ async function check(browser, url) {
   for (const [entry, title] of [['one', 'Add 1 asset'], ['edit', 'Add in a sheet'], ['file', 'Import assets']]) {
     await click('button[data-entry="' + entry + '"]');
     await click('[aria-label="Available asset registers"] button');
-    await click('[role="dialog"] footer button');
     await page.waitForFunction(expected => document.querySelector('#add-asset-choice-title')?.textContent === expected, {}, title);
     await click('[aria-label="Close add asset options"]');
   }

@@ -520,7 +520,6 @@ const MONTH_LABELS = [
   'December',
 ];
 
-const REPORT_SOURCE_ALL_WITH_SLIPS = 'all_with_slips';
 const REPORT_SOURCE_ALL_STORAGE_UNITS = 'all_storage_units';
 
 const DEFAULT_FUEL_SLIP_MANAGER_FILTERS: FuelSlipManagerFilterState = {
@@ -1774,9 +1773,8 @@ function buildReportUrl(sourceId: string, year: string, month: string, format: R
   const url = new URL('/api/fuel/report', window.location.origin);
   url.searchParams.set('format', format);
 
-  if (sourceId === REPORT_SOURCE_ALL_STORAGE_UNITS) {
-    url.searchParams.set('includeFuelSlips', 'false');
-  } else if (sourceId && sourceId !== REPORT_SOURCE_ALL_WITH_SLIPS) {
+  url.searchParams.set('includeFuelSlips', 'false');
+  if (sourceId && sourceId !== REPORT_SOURCE_ALL_STORAGE_UNITS) {
     url.searchParams.set('storageId', sourceId);
   }
 
@@ -2108,7 +2106,6 @@ export default function FuelClient({
 
   const reportStorageOptions = useMemo<ReportSelectOption[]>(
     () => [
-      { value: REPORT_SOURCE_ALL_WITH_SLIPS, label: 'All storage units + slips' },
       { value: REPORT_SOURCE_ALL_STORAGE_UNITS, label: 'All storage units' },
       ...storages.map((storage) => ({ value: storage.id, label: storage.name })),
     ],
@@ -5276,8 +5273,8 @@ export default function FuelClient({
         </div>
       ) : null}
 
-      {modalMode === 'report' ? <ReportDownloadFlow pdfOnly={Boolean(desktop.workspace)} instantDownload compactTimeline title={reportStorage ? `${reportStorage.name} report` : "Fuel storage reports"} scopeKind="fuelStorage" allLabel={reportStorage ? "All storage records" : "All fuel records"} assets={reportAssets} years={yearOptions}
-        fields={reportStorage ? [] : [{key:'source',label:'Fuel source',initial:REPORT_SOURCE_ALL_WITH_SLIPS,options:reportStorageOptions}]}
+      {modalMode === 'report' ? <ReportDownloadFlow pdfOnly={Boolean(desktop.workspace)} instantDownload compactTimeline title={reportStorage ? `${reportStorage.name} report` : "Fuel storage reports"} scopeKind="fuelStorage" allLabel="All storage records" assets={reportAssets} years={yearOptions}
+        fields={reportStorage ? [] : [{key:'source',label:'Storage unit',initial:REPORT_SOURCE_ALL_STORAGE_UNITS,options:reportStorageOptions}]}
         onExit={exitFuelFlow} onClose={() => reportStorage ? openManageStorageChoice(reportStorage) : dismissModal()} onDownload={async selection => {
           const url = new URL(buildReportUrl(reportStorage?.id ?? selection.fields.source,selection.year,selection.month,selection.format,),window.location.origin);
           if (desktop.workspace) url.searchParams.set('desktopMembershipId', desktop.workspace.membershipId);

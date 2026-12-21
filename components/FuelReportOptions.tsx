@@ -21,12 +21,12 @@ export default function FuelReportOptions({ slips, options, selection, change, y
   next: () => void;
 }) {
   const { fields, year, month } = selection;
-  const units = slips ? [] : options.filter(o => o.value !== 'all_with_slips' && o.value !== 'all_storage_units');
+  const units = slips ? [] : options.filter(o => o.value !== 'all_storage_units');
   const [pickUnit, setPickUnit] = useState(() => units.some(o => o.value === fields.source));
   const sourceChoices = slips
     ? options.map(o => ({ ...o, label: slipLabels[o.value] ?? o.label }))
     : [
-        ...options.filter(o => o.value === 'all_with_slips' || o.value === 'all_storage_units'),
+        ...options.filter(o => o.value === 'all_storage_units'),
         ...(units.length ? [{ value: 'single_unit', label: 'One storage unit' }] : []),
       ];
   const field = slips ? 'capture' : 'source';
@@ -37,7 +37,7 @@ export default function FuelReportOptions({ slips, options, selection, change, y
   return <FilterFlow title={slips ? 'Fuel slip report options' : 'Fuel storage report options'}
     onBack={back} onClose={close} onExit={exit} onClear={() => {}} onApply={next}
     advanceOnLastChoice applyLabel="Next" initialStep={returning ? returnStep : 0}>
-    {sourceChoices.length > 0 && <FilterQuestion presentation="cards" label={slips ? 'Which source or status?' : 'Which fuel source?'}
+    {sourceChoices.length > 0 && <FilterQuestion presentation="cards" label={slips ? 'Which source or status?' : 'Which storage units should the report include?'}
       options={sourceChoices} value={pickUnit ? 'single_unit' : fields[field]}
       onChange={value => {
         setPickUnit(value === 'single_unit');

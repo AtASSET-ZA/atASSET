@@ -222,6 +222,7 @@
 .prompt h3, .sectionTitle { font-size: 1.32rem; font-weight: 800; line-height: 1.2; letter-spacing: -.025em; margin: 0; }
 .sectionTitle { margin-bottom: 1rem; }
 .grid { display: grid; gap: .85rem; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.grid[data-count="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .grid[data-count="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .grid[data-count="5"] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .grid button, .prompt button {

@@ -20,10 +20,33 @@ const mod=load('app/api/fuel/report/route.ts',{
   '../../../../lib/report-logo':{resolveReportLogoUrlForHtml:async()=>''},
   '../../../../lib/simple-xlsx':{reportExcelDate:()=>null,createXlsxWorkbook:s=>{sheet=s;return Buffer.from('PK');}},
   '../../../../lib/owner-workspace-access':{resolveOwnerWorkspaceContext:async request=>{if(permissions)try{workspacePolicy.assertTeamWorkspaceRequest(permissions,new URL(request.url),'GET')}catch(error){return {ok:false,response:NextResponse.json({error:error.message},{status:403})}}return {ok:true,context:{ownerUserId:'owner',...(permissions?{team:{grant:{permissions}}}:{})}}},filterFuelLedgerForWorkspace:async()=>ledger,getWorkspaceAssetIds:async()=>permissions?new Set(['a']):null},
-  '../../../../lib/fuel-ledger':{listFuelLedger:async()=>ledger,getFuelStorageById:async()=>null,listFuelEventsForReport:async(owner,filters)=>{assert.equal(owner,'owner');query=filters;return [event({assetId:'a',assetTitle:'Selected tractor',litres:12}),event({id:'private',assetId:'b',assetTitle:'Private tractor',litres:500}),event({id:'stock',assetId:'',eventType:'stock_in',litres:3000})];}},
-});return {get:format=>mod.GET(new NextRequest('https://example.com/api/fuel/report?assetId=a&year=2026&month=9&format='+format)),invalid:()=>mod.GET(new NextRequest('https://example.com/api/fuel/report?assetId=b')),sheet:()=>sheet,query:()=>query};}
+  '../../../../lib/fuel-ledger':{listFuelLedger:async()=>ledger,getFuelStorageById:async(_,id)=>id==="tank"?{name:"Tank A",fuelType:"diesel",currentLitres:400}:null,listFuelEventsForReport:async(owner,filters)=>{assert.equal(owner,'owner');query=filters;return [event({assetId:'a',assetTitle:'Selected tractor',litres:12}),event({id:'private',assetId:'b',assetTitle:'Private tractor',litres:500}),event({id:'stock',assetId:'',eventType:'stock_in',litres:3000})];}},
+});return {report:params=>mod.GET(new NextRequest("https://example.com/api/fuel/report?"+params)),get:format=>mod.GET(new NextRequest('https://example.com/api/fuel/report?assetId=a&year=2026&month=9&format='+format)),invalid:()=>mod.GET(new NextRequest('https://example.com/api/fuel/report?assetId=b')),sheet:()=>sheet,query:()=>query};}
 test('asset fuel PDF scope excludes private assets and stock movements; timeline reaches query',async()=>{const r=route();const response=await r.get('pdf');assert.equal(response.status,200);const html=await response.text();assert.match(html,/Selected tractor Fuel Report/);assert.doesNotMatch(html,/Private tractor/);assert.match(html,/Not applicable/);assert.equal(r.query().fromIso,'2026-08-31T22:00:00.000Z');assert.equal(r.query().toIso,'2026-09-30T22:00:00.000Z');assert.equal((await r.invalid()).status,404);});
 test('asset fuel Excel has only selected asset events and no misleading account stock total',async()=>{const r=route();assert.equal((await r.get('xlsx')).status,200);const text=JSON.stringify(r.sheet());assert.match(text,/Selected tractor/);assert.doesNotMatch(text,/Private tractor/);assert.doesNotMatch(text,/9000/);assert.match(text,/Not applicable/);});
 test('maintenance timeline applies completion dates to done work and due dates to scheduled work',()=>{const source=fs.readFileSync('app/api/maintenance/report/route.ts','utf8');const part=source.slice(source.indexOf('function maintenanceRecordReportDate'),source.indexOf('function formatGeneratedDate'));const module={exports:{}};new Function('module',ts.transpileModule(part+'\nmodule.exports={filterRecordsByPeriod};',{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText)(module);const records=[{id:'done',status:'done',completedAtIso:'2026-08-31T22:30:00Z',dueDate:'2026-08-10'},{id:'upcoming',status:'upcoming',dueDate:'2026-09-20'},{id:'older',status:'done',completedAtIso:'2026-08-20T10:00:00Z'}];assert.deepEqual(module.exports.filterRecordsByPeriod(records,2026,9).map(r=>r.id),['done','upcoming']);});
 
 test('delegated fuel PDF preserves owner layout while excluding other assets and spreadsheets',async()=>{const r=route({...policy.EMPTY_TEAM_PERMISSIONS,viewFuel:true,exportFuel:true});const response=await r.get('pdf');assert.equal(response.status,200);const html=await response.text();assert.match(html,/Selected tractor Fuel Report/);assert.doesNotMatch(html,/Private tractor/);assert.doesNotMatch(html,/Download Excel/);assert.equal((await r.get('xlsx')).status,403);assert.equal((await r.invalid()).status,404);});
+
+test('storage reports exclude slips for all units, individual tanks and asset scopes', async () => {
+  for (const params of ['', 'assetId=a', 'storageId=tank', 'storageId=tank&assetId=a&includeFuelSlips=true']) {
+    const r = route();
+    const response = await r.report(params + '&format=pdf');
+    assert.equal(response.status, 200);
+    assert.equal(r.query().includeFuelSlips, false);
+    assert.doesNotMatch(await response.text(), /fuel slip|fuel consumption/i);
+    assert.equal((await r.report(params + '&format=xlsx')).status, 200);
+    assert.equal(r.query().includeFuelSlips, false);
+    assert.doesNotMatch(JSON.stringify(r.sheet()), /fuel slip|fuel consumption/i);
+    const movements = r.sheet()[1];
+    for (const row of movements.rows.slice(6)) assert.equal(row.length, movements.columns.length);
+    assert.equal(movements.autoFilter.toColumn, movements.columns.length);
+  }
+});
+
+test('Asset Register can still explicitly request combined fuel consumption', async () => {
+  const r = route();
+  const response = await r.report('assetId=a&includeFuelSlips=true&format=pdf');
+  assert.equal(r.query().includeFuelSlips, true);
+  assert.match(await response.text(), /Fuel Consumption/);
+});

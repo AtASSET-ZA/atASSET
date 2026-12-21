@@ -8,6 +8,9 @@ export async function startMaintenanceReminderTestSender() {
   if(state.aim4priceMaintenanceTestTimer) return;
   let running=false;
   let cursor='';
+  const probe=process.env.MAINTENANCE_DELIVERY_PROBE;
+  if(probe) void import('./maintenance-email-probe').then(m=>m.verifyMaintenanceDelivery(probe))
+    .catch(()=>console.warn('Maintenance delivery probe failed'));
   state.aim4priceMaintenanceTestTimer=setInterval(async()=>{
     if(running) return;
     running=true;
@@ -21,7 +24,7 @@ export async function startMaintenanceReminderTestSender() {
       const result=await sendAssetEmailBatch(cursor,includeReminders);
       if(includeReminders)cursor=result.next||'';
       await getDb().query("UPDATE asset_email_worker SET last_finished_at=now(),last_error=NULL,last_sent=$1,last_failed=$2 WHERE id='sender'",[result.sent,result.failed]);
-      console.info('Asset email worker batch',{mode:rollout.test?'pilot':'production',sent:result.sent,failed:result.failed,includeReminders,hasMore:!!result.next});
+      console.info('Asset email worker batch',{mode:rollout.test?'pilot':'production',ownerRestricted:!!rollout.allowedOwners?.length,sent:result.sent,failed:result.failed,includeReminders,hasMore:!!result.next});
     } catch(error) {
       console.error('Asset email worker failed; will retry.',error);
       await getDb().query("UPDATE asset_email_worker SET last_error=$1 WHERE id='sender'",[error instanceof Error?error.message:'Worker failed']).catch(()=>{});

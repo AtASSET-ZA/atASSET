@@ -11,6 +11,7 @@ type SendAim4priceEmailInput = {
   text: string;
   replyTo?: string;
   idempotencyKey?: string;
+  onAcceptedId?: (id: string) => void;
   usage?: {accountId:string;actorId:string;eventKey:string};
 };
 
@@ -112,6 +113,10 @@ export async function sendAim4priceEmail(
     throw new Error(
       `Resend email failed with status ${response.status}${errorText ? `: ${errorText}` : ""}`,
     );
+  }
+  if (input.onAcceptedId) {
+    const receipt = await response.json().catch(() => null);
+    if (typeof receipt?.id === 'string') input.onAcceptedId(receipt.id);
   }
   } catch(error) { await meter('email_failed').catch(e=>console.error('Email failure metering failed',e)); throw error; }
   await meter('email_accepted').catch(error=>console.error('Email acceptance metering failed',error));

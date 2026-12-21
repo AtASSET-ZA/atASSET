@@ -29,7 +29,7 @@ export default async function Page(){
  ]);
  const worker=workerResult.rows[0],totals=totalsResult.rows[0],rollout=emailRollout();
  const status=!rollout.enabled?'Disabled':!worker?.last_finished_at||worker.stale?'Needs attention':worker.last_error||worker.last_failed?'Check failures':'Running';
- const scope = !rollout.enabled ? 'Sending disabled' : rollout.test ? 'Pilot mailbox only' : 'All eligible accounts';
+ const scope = !rollout.enabled ? 'Sending disabled' : rollout.test ? 'Pilot mailbox only' : rollout.allowedOwners.length ? 'Selected owner accounts only' : 'All eligible accounts';
  const metrics = [
    {label: 'Accepted by email provider', count: totals.accepted, note: 'Inbox delivery is unconfirmed.'},
    {label: 'Pending or retrying', count: totals.pending, note: 'Waiting for a confirmed send.'},
@@ -55,7 +55,7 @@ export default async function Page(){
        </dl>
        <div className={styles.schedule}>
          <span>Maintenance reminders from <b>07:00 SAST</b></span>
-         <span>Problem updates checked <b>every minute</b></span>
+         <span>Assignments, completions and problems checked <b>every minute</b></span>
        </div>
        {worker?.last_error && <p role="alert" className={styles.error}>{worker.last_error}</p>}
      </section>

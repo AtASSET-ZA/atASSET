@@ -19925,7 +19925,7 @@ export default function AssetRegisterClient({
                 </>
               ) : assetReportStep.endsWith('-format') ? (
                 <>
-                  <ExportFormatCards selected={assetReportDownloadFormat} onChoose={format => { setAssetReportDownloadFormat(format); showAssetReportTimelineStep(); }} />
+                  <ExportFormatCards onChoose={format => { setAssetReportDownloadFormat(format); showAssetReportTimelineStep(); }} />
 
                   <div className={`${styles.formActions} ${styles.exportActions} ${styles.assetFuelReportActions}`} data-download-footer="true">
                     <button type="button" data-export-back className={`${styles.secondaryButton} ${styles.assetTimelineSecondaryButton}`} onClick={assetReportStep === 'ownership-format' ? () => setAssetReportStep('ownership-categories') : backToAssetReportOptions}>Back</button>

@@ -98,9 +98,11 @@ const root=path.resolve(__dirname,'..'),fixture=path.join(root,'app/desktop-vali
  await page.waitForSelector('#compact-register-export');
  assert.deepEqual(await page.$$eval('#compact-register-export [data-export-formats] button',
    buttons => buttons.map(b => [b.getAttribute('aria-label'), b.dataset.tone, b.getAttribute('aria-pressed')])),
-   [['PDF report', 'red', 'true']], 'Team desktop can only export PDF');
+   [['PDF report', 'red', null]], 'Team desktop can only export PDF');
  assert(await page.$eval('#compact-register-export',el=>{const r=el.getBoundingClientRect();return r.left>=-1&&r.right<=innerWidth+1;}),'Owner download dialog fits');
- await page.$eval('[data-download-primary="true"]',e=>e.click());
+ assert.equal(await page.$('#compact-register-export [data-download-primary]'),null);
+ await page.click('#compact-register-export [data-export-formats] button');
+ await page.waitForSelector('#compact-register-export [data-download-primary]');
  await page.screenshot({path:`.next/desktop-validation/reports-${width}.png`});
  const exported=page.waitForRequest(r=>r.url().includes('/membership-a/export?'));
  await page.$eval('[data-download-primary="true"]',e=>e.click());

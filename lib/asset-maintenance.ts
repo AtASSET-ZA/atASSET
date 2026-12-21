@@ -51,6 +51,7 @@ export type AssetMaintenanceFieldManagerOption = {
 };
 
 export type AssetMaintenanceRecord = {
+  scheduledByBusiness?: string;
   id: string;
   userId: string;
   assetId: string;
@@ -1402,9 +1403,17 @@ export async function listAssetMaintenanceData(
     }
   }
   if (options.ownerRouting && persistedRecords.length) {
-    const result = await getDb().query('SELECT record_id AS id, member_id, routing AS schedule_routing FROM maintenance_schedule_routes WHERE owner_id=$1 AND record_id=ANY($2::uuid[])', [userId, persistedRecords.map(r => r.id)]);
+    const { maintenanceSchedulers } = await import('./maintenance-schedulers');
+    const { ensureMaintenanceReminders } = await import('./maintenance-reminders');
+    const { ensureDealerMaintenanceTrackerTables } = await import('./dealer-maintenance-tracker');
+    await Promise.all([ensureMaintenanceReminders(), ensureDealerMaintenanceTrackerTables()]);
+    const [result, schedulers] = await Promise.all([
+      getDb().query('SELECT record_id AS id, member_id, routing AS schedule_routing FROM maintenance_schedule_routes WHERE owner_id=$1 AND record_id=ANY($2::uuid[])', [userId, persistedRecords.map(r => r.id)]),
+      maintenanceSchedulers(getDb(), userId, persistedRecords.filter(r => r.status === 'upcoming').map(r => r.id)),
+    ]);
     const routes = new Map(result.rows.map(row => [row.id, row]));
     for (const record of persistedRecords) {
+      record.scheduledByBusiness = schedulers.get(record.id);
       const row=routes.get(record.id);
       if (!row) continue;
       const routing=row.schedule_routing as ScheduleRouting;

@@ -43,3 +43,58 @@
 .assetGallery .controls { display: flex; align-items: center; flex-wrap: wrap; gap: .65rem; }
 .assetGallery .navigation { flex: 1 1 9rem; }
 .assetGallery .openButton { flex: 0 1 auto; width: auto; min-height: 2.75rem; }
+
+.gallery[data-overlay-controls] {
+  position: relative;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+}
+.gallery[data-overlay-controls] .stage {
+  aspect-ratio: auto;
+  min-height: clamp(16rem, 39cqi, 26rem);
+  border-radius: inherit;
+}
+.photoButton .backdrop {
+  position: absolute;
+  inset: 0;
+  object-fit: cover;
+  filter: blur(18px) brightness(.48);
+  transform: scale(1.15);
+}
+.backdrop + img, .gallery .loading { position: relative; }
+.gallery[data-overlay-controls] .controls,
+.gallery[data-overlay-controls] .navigation { display: contents; }
+.gallery[data-overlay-controls] .nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  border-radius: 50%;
+  box-shadow: 0 2px 8px #0003;
+}
+.gallery[data-overlay-controls] .nav:first-child { left: .75rem; }
+.gallery[data-overlay-controls] .nav:last-child { right: .75rem; }
+.gallery[data-overlay-controls] .counter {
+  position: absolute;
+  left: 50%;
+  bottom: .75rem;
+  transform: translateX(-50%);
+  background: #081e18cc;
+  color: white;
+  padding: .35rem .8rem;
+  border-radius: .7rem;
+  pointer-events: none;
+}
+.gallery[data-overlay-controls] .openButton {
+  position: absolute;
+  top: .5rem;
+  right: .5rem;
+  width: 2.75rem;
+  padding: 0;
+  background: #081e1899;
+  color: white;
+  border: 0;
+}
+.gallery[data-overlay-controls] .openButton:hover { background: #081e18dd; }
+.gallery[data-overlay-controls] .openButton svg { width: 1.5rem; height: 1.5rem; }

@@ -11,13 +11,14 @@ import styles from './DiscoveryDetails.module.css';
 type Props = {
   id: string;
   title: string;
-  subtitle: string;
+  subtitle: ReactNode;
+  status?: ReactNode;
   summary?: ReactNode;
   onClose: () => void;
   children: ReactNode;
 };
 
-function DetailsPanel({ id, title, subtitle, summary, onClose, children }: Props) {
+function DetailsPanel({ id, title, subtitle, status, summary, onClose, children }: Props) {
   const panel = useLeadDialog(onClose);
 
   useEffect(() => {
@@ -51,8 +52,9 @@ function DetailsPanel({ id, title, subtitle, summary, onClose, children }: Props
       <section ref={panel} id={id} className={`${styles.panel} ${summary ? styles.widePanel : ''} ${chrome.surface} ${chrome.flush}`}
         role="dialog" aria-modal="true" aria-labelledby={`${id}-title`}>
         <header className={summary ? styles.assetHeader : chrome.header}>
-          <div>
+          <div className={status ? styles.headingWithStatus : undefined}>
             <h2 id={`${id}-title`}>{title}</h2>
+            {status}
             {subtitle && <p>{subtitle}</p>}
           </div>
           <button type="button" className={summary ? styles.assetClose : chrome.close} onClick={onClose}

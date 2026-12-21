@@ -742,6 +742,13 @@ const appCode =
       await click('Columns');
       assert.equal(await page.$('[aria-label="Delete Part number column"]'),null);
       assert.equal(await page.$('[aria-label="Delete Quantity column"]'),null);
+      assert.equal(await page.$('[aria-label="Options for Part number"]'),null);
+      assert.equal(await page.$('[aria-label="Options for Quantity"]'),null);
+      const options = `[aria-label="Options for ${label}"]`;
+      await page.click(options);
+      await page.keyboard.press('Escape');
+      assert.equal(await page.$eval(options,b=>b.getAttribute('aria-expanded')),'false');
+      await page.click(options);
       await page.click(`[aria-label="Delete ${label} column"]`);
       await click('Delete column from sheet');
       assert.equal(await page.$eval(`[aria-label="${label} 1"]`,e=>e.getClientRects().length),0);
@@ -951,6 +958,7 @@ const appCode =
     await page.click('[aria-label="Actions for row 2"]'); await click('Delete row'); await click('Delete row from sheet');
 
     await click('Columns');
+    await page.click('[aria-label="Options for Dimensions"]');
     await page.click('[aria-label="Clear Dimensions values"]');
     await click('Clear values in sheet');
     assert.equal(await page.$eval('[aria-label="Dimensions 1"]',e=>e.value),'');
@@ -960,11 +968,21 @@ const appCode =
     await page.setViewport({width:1440,height:720});
     assert.ok(await page.$eval('[data-columns-body]',e=>e.scrollHeight<=e.clientHeight+1),'Column cards fit at laptop height');
     assert.equal(await page.$$eval('[class*="manageColumnRow"]',e=>e.length),6);
+    assert.equal(await page.$$eval('[data-columns-body] [aria-expanded]',els=>els.length),4);
+    assert.equal(await page.$('[aria-label="Clear Dimensions values"]'),null);
     await page.screenshot({path:path.join(output,'manage-columns.png')});
+    await page.setViewport({width:390,height:844});
+    await page.click('[aria-label="Options for Dimensions"]');
+    await fits();
+    await page.screenshot({path:path.join(output,'column-menu-phone.png')});
+    await page.keyboard.press('Escape');
+    await page.setViewport({width:1440,height:720});
+    await page.click('[aria-label="Options for Dimensions"]');
     await page.click('[aria-label="Delete Dimensions column"]');
     await page.screenshot({path:path.join(output,'delete-column-confirmation.png')});
     await click('Back');
     assert.equal(await page.$eval('[aria-label="Dimensions 1"]',e=>e.value),'001 x 020','Back preserves column values');
+    await page.click('[aria-label="Options for Dimensions"]');
     await page.click('[aria-label="Delete Dimensions column"]');
     await click('Delete column from sheet');
     await page.setViewport({width:1440,height:1000});

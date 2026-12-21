@@ -103,7 +103,22 @@ export default function PartsImportForm({
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [saved, setSaved] = useState("");
   const [tool, setTool] = useState<SheetTool | null>(null);
-  const [hiddenColumns, setHiddenColumns] = useState<number[]>([]);
+  const preference = 'aim4price:parts-sheet:hidden:' + (listId ?? 'draft');
+  function savedVisibility() {
+    try {
+      const ids = JSON.parse(localStorage.getItem(preference) || '[]');
+      return Array.isArray(ids) ? [...PART_FIELDS,...extraFields.map(f=>'detail:'+f.id)]
+        .flatMap((id,i)=>i!==0 && i!==2 && ids.includes(id) ? [i] : []) : [];
+    } catch { return []; }
+  }
+  const [hiddenColumns, setHiddenColumns] = useState<number[]>(savedVisibility);
+  function rememberVisibility(indices: number[]) {
+    setHiddenColumns(indices);
+    if (source !== 'file') {
+      try { localStorage.setItem(preference,JSON.stringify(indices.map(i=>columnIds[i]))); }
+      catch { /* Storage may be disabled. */ }
+    }
+  }
   const addRowFocus = useRef<number | null>(null);
   const [page, setPage] = useState(0);
   const sheetRef = useRef<HTMLDivElement>(null);
@@ -217,7 +232,7 @@ export default function PartsImportForm({
       setUndo(null);
       setPage(0);
     }
-    setHiddenColumns([]);
+    setHiddenColumns(next === "sheet" ? savedVisibility() : []);
     setIssuesOnly(false);
     setPreview(null);
     setSource(next);
@@ -293,7 +308,11 @@ export default function PartsImportForm({
     setUndo({rows,fields:extraFields,hidden:hiddenColumns,photos,choices});
     // Keep stock decisions scoped to identifiers still in the sheet.
     if (choices.size || photos.size) {
-      const remaining = new Set(next.map(row => partKey(row[0])));
+      const remaining = new Set(next.flatMap((row,i) => {
+        const key = partKey(row[0]);
+        // Bulk renaming must never move a photo or stock decision to a different row.
+        return removing || next.length !== rows.length || partKey(rows[i][0]) === key ? [key] : [];
+      }));
       setChoices(new Map([...choices].filter(([key]) => remaining.has(key))));
       const kept = new Map([...photos].filter(([key]) => remaining.has(key)));
       if (!removing && kept.size < photos.size) {
@@ -404,7 +423,7 @@ export default function PartsImportForm({
         {stockTotals}
         {source !== "file" && addRowButton}
         <button disabled={busy} onClick={() => setTool({kind: "columns"})}><DetailIcon kind="columns"/>Columns</button>
-        <button disabled={busy || !rows.length} onClick={() => setTool({kind: "bulk"})}><DetailIcon kind="edit"/>Bulk edit</button>
+        <button disabled={busy || !populated.length} onClick={() => setTool({kind: "bulk"})}><DetailIcon kind="edit"/>Bulk edit</button>
         <button disabled={busy || !undo} onClick={() => {if (undo) {setRows(undo.rows);setPhotos(undo.photos);setChoices(undo.choices);setExtraFields(undo.fields);setHiddenColumns(undo.hidden);setUndo(null);setSelected([]);setPage(0);setError("");setPreview(null);}}}><DetailIcon kind="undo"/>Undo</button>
       </div>;
   return (
@@ -419,7 +438,7 @@ export default function PartsImportForm({
           {saved}
         </p>
       )}
-      {tool && <PartsSheetTools addColumn={<AddPartField column fields={extraFields} onAdd={field=>{setTool(null);addField(field);}}/>} removableFieldIds={extraFields.filter(f=>editSnapshot || !initialFields.some(old=>old.id===f.id)).map(f=>f.id)} listName={listName} extraFields={extraFields} tool={tool} vatIncluded={details.vatIncluded} rows={rows} selected={selected} hidden={hiddenColumns} onHidden={setHiddenColumns} labels={labels} onClose={() => setTool(null)} onApply={(next, removing, fields) => {change(next, removing);if(fields) {setExtraFields(fields);setMapping(mapping.map(value => value.startsWith("detail:") && !fields.some(f => `detail:${f.id}` === value) ? "" : value));setHiddenColumns(hiddenColumns.flatMap(i=>i<5 ? [i] : fields.some(f=>f.id===extraFields[i-5]?.id) ? [5+fields.findIndex(f=>f.id===extraFields[i-5]?.id)] : []));}setError("");if (removing) {setSelected([]);setPage(Math.min(page, Math.max(0, Math.ceil(next.length / 50) - 1)));}}} />}
+      {tool && <PartsSheetTools addColumn={<AddPartField column fields={extraFields} onAdd={field=>{setTool(null);addField(field);}}/>} removableFieldIds={extraFields.filter(f=>editSnapshot || !initialFields.some(old=>old.id===f.id)).map(f=>f.id)} listName={listName} extraFields={extraFields} tool={tool} vatIncluded={details.vatIncluded} rows={rows} selected={selected} hidden={hiddenColumns} resetLayout={layout.reset} onVisibility={rememberVisibility} onHidden={setHiddenColumns} labels={labels} onClose={() => setTool(null)} onApply={(next, removing, fields) => {setError("");change(next, removing);if(fields) {setExtraFields(fields);setMapping(mapping.map(value => value.startsWith("detail:") && !fields.some(f => `detail:${f.id}` === value) ? "" : value));setHiddenColumns(hiddenColumns.flatMap(i=>i<5 ? [i] : fields.some(f=>f.id===extraFields[i-5]?.id) ? [5+fields.findIndex(f=>f.id===extraFields[i-5]?.id)] : []));}if (removing) {setSelected([]);setPage(Math.min(page, Math.max(0, Math.ceil(next.length / 50) - 1)));}}} />}
       {sheetEntry && source !== "file" && sheetTools}
       <fieldset disabled={busy} className={styles.importFields}>
         <div key={stage} className={styles.stageBody}>

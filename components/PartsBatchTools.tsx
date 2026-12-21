@@ -1,0 +1,218 @@
+'use client';
+
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import type { PartsToolProps } from './PartsSheetTools';
+import PricingVatToggle from './PricingVatToggle';
+import ShareModalCloseButton from './asset-register/ShareModalCloseButton';
+import { PART_LABELS, displayPartPrice } from '../lib/parts-editor';
+import { convertPrice, percentage, planParts, rand, stockImpact, type NumberEdit, type Operation } from '../lib/parts-batch';
+import parts from '../app/dealer/parts/parts.module.css';
+import css from '../app/fuel/batch-tools.module.css';
+import table from '../app/my-invoices/cost-tools.module.css';
+import styles from './parts-batch.module.css';
+
+type Impact = ReturnType<typeof stockImpact>;
+function ImpactTable({current,after}:{current:Impact;after:Impact}) {
+  const diff = after.gross-current.gross;
+  const amount = (stock:Impact,key:'net'|'vat'|'gross') => stock.invalid ? '—' : rand(stock[key]);
+  return <div className={table.impact}>
+    <table aria-label="Stock preview">
+      <thead><tr><th>Draft stock</th><th>Current</th><th>After changes</th></tr></thead>
+      <tbody>
+        <tr><th>Units</th><td>{current.invalid?'—':current.units}</td><td>{after.invalid?'—':after.units}</td></tr>
+        {(['net','vat','gross'] as const).map((key,i)=><tr key={key}>
+          <th>{['Value excl. VAT','VAT (15%)','Value incl. VAT'][i]}</th>
+          <td>{amount(current,key)}</td><td>{amount(after,key)}</td>
+        </tr>)}
+        {!!(current.unpriced || after.unpriced) && <tr><th>Unpriced parts</th><td>{current.unpriced}</td><td>{after.unpriced}</td></tr>}
+      </tbody>
+    </table>
+    {current.invalid || after.invalid ? <strong>Complete the quantities and prices to compare values.</strong> :
+      <strong>{diff === BigInt(0) ? 'No change in stock value' : rand(diff)+(diff>0?' increase':' decrease')} incl. VAT</strong>}
+    {!!(current.unpriced || after.unpriced) && <small>Stock value excludes unpriced parts.</small>}
+  </div>;
+}
+
+function operations(field:number):[Operation,string][] {
+  const options:[Operation,string][] = [['fill','Fill empty cells only'],['replace',field===2?'Set quantity':field===3?'Set unit price':'Replace existing values']];
+  if (field===3) options.push(['upPercent','Increase by %'],['downPercent','Decrease by %']);
+  if (field===2 || field===3) options.push(['increase',field===2?'Increase by units':'Increase by rand'],['decrease',field===2?'Decrease by units':'Decrease by rand']);
+  if (field!==2) options.push(['clear','Clear values']);
+  return options;
+}
+
+export default function PartsBatchTools({tool,rows,selected,hidden,vatIncluded,onHidden,onApply,onClose,resetLayout,onVisibility,
+  labels=PART_LABELS,extraFields=[],listName,removableFieldIds,addColumn}:PartsToolProps) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const manage = tool.kind==='columns';
+  const [reset,setReset] = useState(false);
+  const [draft,setDraft] = useState(hidden);
+  const [action,setAction] = useState<{index:number;kind:'clear'|'delete'}|null>(null);
+  const [scope,setScope] = useState(selected.length?'selected':'all');
+  const [field,setField] = useState(-1);
+  const [page,setPage] = useState(0);
+  const [drafts,setDrafts] = useState<Record<number,{op:Operation;value:string}>>({});
+  const {op,value} = drafts[field] || {op:'fill',value:''};
+  const update = (op:Operation,value:string) => {setPage(0);setDrafts({...drafts,[field]:{op,value}});};
+  const [included,setIncluded] = useState(vatIncluded);
+  const [mode,setMode] = useState<NumberEdit['mode']>('remove');
+  const [affixes,setAffixes] = useState({add:{prefix:'',suffix:''},remove:{prefix:'',suffix:''}});
+  const [trim,setTrim] = useState(false);
+  const [casing,setCasing] = useState<NumberEdit['casing']>('keep');
+  const all = useMemo(()=>rows.flatMap((row,i)=>row.some(v=>v.trim())?[i]:[]),[rows]);
+  const chosen = useMemo(()=>{const ids=new Set(selected);return all.filter(i=>ids.has(i));},[selected,all]);
+  const targets = scope==='all' || action?.kind==='delete' ? all : chosen;
+  const count = targets.length;
+  const plan = useMemo(()=>planParts(rows,targets,field,op,value,included,vatIncluded,{mode,...affixes[mode],trim,casing}),
+    [rows,targets,field,op,value,included,vatIncluded,mode,affixes,trim,casing]);
+  const {changed,next,error} = plan;
+  const financial = field===2 || field===3;
+  const groups:[string,number[]][] = [['Part details',[0,1,4]],['Stock & pricing',[2,3]],['Additional details',extraFields.map((_,i)=>5+i)]];
+  const title = action ? (action.kind==='clear'?'Clear values?':'Delete column?') :
+    manage?'Manage columns':field<0?'Bulk edit parts':'Edit '+(field>=5?labels[field]:labels[field].toLowerCase());
+  useEffect(()=>{
+    const opener=document.activeElement as HTMLElement|null;
+    const el=dialog.current!;
+    el.showModal();
+    return ()=>{el.close();opener?.focus();};
+  },[]);
+  useEffect(()=>{
+    dialog.current?.querySelector('section')?.scrollTo(0,0);
+    dialog.current?.querySelector('h2')?.focus();
+    setPage(0);
+  },[field,action]);
+  const scopeControl = <div className={css.tools}>
+    {manage ? <strong>{count} {scope==='selected'?'selected ':''}{count===1?'part':'parts'}</strong> : <strong>What would you like to change?</strong>}
+    {!!selected.length && <button onClick={()=>{setScope(scope==='all'?'selected':'all');setPage(0);}}>
+      {scope==='all'?'Use selected parts':'Use all parts'} ({scope==='all'?chosen.length:all.length})
+    </button>}
+  </div>;
+  const affected = action ? targets.filter(i=>rows[i][action.index]?.trim()).length : 0;
+  function applyAction(){
+    if(!action)return;
+    const {index,kind}=action;
+    if(kind==='delete' && index>=5) {
+      onApply(rows.map(row=>row.filter((_,i)=>i!==index)),false,extraFields.filter((_,i)=>i!==index-5));
+    } else {
+      const ids=new Set(targets);
+      onApply(rows.map((row,i)=>ids.has(i)?row.map((v,j)=>j===index?'':v):row));
+      if(kind==='delete')onHidden([...new Set([...hidden,index])]);
+    }
+    onClose();
+  }
+  function apply(){
+    if(!changed.length || error)return;
+    onApply(next);
+    if(hidden.includes(field))onHidden(hidden.filter(i=>i!==field));
+    onClose();
+  }
+  const first = Math.min(page,Math.max(0,Math.ceil(changed.length/3)-1));
+  const display = (v:string) => !v?'Empty':field===3?displayPartPrice(v):v;
+  const money = field===3 && !percentage(op);
+  const inputLabel=percentage(op)?'Percentage':op==='increase'||op==='decrease'?(money?'Amount (R)':'Units'):labels[field];
+  return createPortal(<dialog ref={dialog} className={[parts.modal,parts.sheetToolDialog,css.dialog,styles.parts].join(' ')}
+    data-editing={field>=0 || !!action} aria-label={title} onCancel={e=>{e.preventDefault();onClose();}}>
+    <header className={parts.sheetToolHeader}><div>
+      <h2 tabIndex={-1}>{title}</h2>
+      <p>{action?labels[action.index]:manage?'Hidden columns keep their values.':(listName || 'Parts')+' · '+count+(count===1?' part':' parts')+(scope==='selected'?' selected':' in this sheet')}</p>
+    </div><ShareModalCloseButton aria-label="Close sheet tool" onClick={onClose}/></header>
+    <section className={parts.sheetToolBody} data-columns-body={manage||undefined} data-bulk-body={!manage||undefined}>
+      {action ? <>
+        {action.kind==='clear' && scopeControl}
+        <strong>{affected} {affected===1?'part has a value':'parts have values'} in this column.</strong>
+        <p>{action.kind==='clear'?'Clearing removes these values and keeps the column.':'This removes the column and its values from the entire sheet.'} You can undo this before saving.</p>
+      </> : field<0 ? <>
+        {manage ? <div className={css.tools}>
+          <strong>{labels.length-draft.length} of {labels.length} columns visible</strong>
+          <button onClick={()=>{setDraft([]);setReset(false);}}>Show all</button>
+          <button onClick={()=>{setDraft([]);setReset(true);}}>Restore defaults</button>
+          {addColumn}
+          {reset && <small role="status">Apply will also reset column order and widths.</small>}
+        </div> : selected.length ? scopeControl : <h3>What would you like to change?</h3>}
+        <div className={css.groups}>
+          {groups.map(([name,ids])=>ids.length>0 && <div key={name} className={css.slipFields}>
+            <h3>{name}</h3>
+            {ids.map(i=>{
+              const locked=i===0||i===2;
+              const removable=i<5||!removableFieldIds||removableFieldIds.includes(extraFields[i-5].id);
+              return manage ? <div className={styles.manageColumnRow} key={i}>
+                <label className={css.choice}>
+                  <input aria-label={labels[i]} type="checkbox" checked={!draft.includes(i)} disabled={locked}
+                    onChange={e=>setDraft(e.target.checked?draft.filter(j=>j!==i):[...draft,i])}/>
+                  <strong>{labels[i]}</strong>
+                  {locked && <small>Required</small>}
+                </label>
+                {!locked && <div className={styles.actions}>
+                  <button aria-label={'Clear '+labels[i]+' values'} onClick={()=>setAction({index:i,kind:'clear'})}>Clear</button>
+                  <button aria-label={'Delete '+labels[i]+' column'} disabled={!removable} title={removable?undefined:'Use Edit in a sheet to delete an existing column'} onClick={()=>setAction({index:i,kind:'delete'})}>Delete</button>
+                </div>}
+              </div> : <button key={i} data-field={i} onClick={()=>setField(i)}>{labels[i]}</button>;
+            })}
+          </div>)}
+        </div>
+      </> : <>
+        {field===0 ? <>
+          <div className={css.modes}>{(['remove','add'] as const).map(m=><label className={css.choice} key={m}>
+            <input type="radio" name="mode" value={m} checked={mode===m} onChange={()=>setMode(m)}/>
+            {m==='add'?'Add prefix or suffix':'Remove prefix or suffix'}
+          </label>)}</div>
+          <div className={css.modes}>{(['prefix','suffix'] as const).map(k=>{
+            const label=(mode==='add'?'Add ':'Remove ')+k;
+            return <label key={k}>{label}<span className={css.input}><input aria-label={label} value={affixes[mode][k]}
+              placeholder={mode==='remove'?(k==='prefix'?'e.g. 01.':'e.g. .1'):(k==='prefix'?'e.g. LAN-':'e.g. -A')}
+              onChange={e=>setAffixes({...affixes,[mode]:{...affixes[mode],[k]:e.target.value}})}/></span></label>;
+          })}</div>
+          <div className={css.modes}>
+            <label className={css.choice}><input type="checkbox" checked={trim} onChange={e=>setTrim(e.target.checked)}/>Trim surrounding spaces</label>
+            <label className={css.choice}>Case<select value={casing} onChange={e=>setCasing(e.target.value as NumberEdit['casing'])}>
+              <option value="keep">Keep original</option><option value="upper">Uppercase</option><option value="lower">Lowercase</option>
+            </select></label>
+          </div>
+          {plan.identityChanged && <p className={table.warning}>Photos stay with their original part numbers. Reattach them for new numbers.</p>}
+        </> : <>
+          <div className={css.modes}>{operations(field).map(([id,label])=><label className={css.choice} key={id}>
+            <input type="radio" name="operation" value={id} checked={op===id}
+              onChange={()=>update(id,percentage(id)===percentage(op)?value:'')}/>{label}
+          </label>)}</div>
+          {op==='clear'?<strong className={table.warning}>This will clear {changed.length} values. You can undo before saving.</strong>:
+          <div>
+            <label className={css.caption} htmlFor="part-batch-value">{inputLabel}</label>
+            <div className={styles.value}>
+              <div className={css.input}><input id="part-batch-value" data-value="" inputMode={field===2?'numeric':field===3?'decimal':'text'}
+                value={value} onChange={e=>update(op,e.target.value)}/></div>
+              {money && <PricingVatToggle included={included} label="Bulk unit price VAT" onChange={v=>{
+                try {if(value.trim())update(op,(convertPrice(value,included,v)/100).toFixed(2));}
+                catch { /* Keep the invalid draft visible for correction. */ }
+                setIncluded(v);
+              }}/>}
+            </div>
+          </div>}
+        </>}
+        {error ? <p role="alert" className={css.error}>{error}</p> : <>
+          {financial && <ImpactTable current={stockImpact(rows,targets,vatIncluded)} after={stockImpact(next,targets,vatIncluded)}/>}
+          <div role="status" className={css.preview}>{changed.length} will change · {count-changed.length} unchanged</div>
+          {!!changed.length && <details open={!financial} className={table.impact}>
+            <summary>Review individual changes</summary>
+            <table><thead><tr><th>Part number</th><th>Current value</th><th>New value</th></tr></thead>
+              <tbody>{changed.slice(first*3,first*3+3).map(i=><tr key={i}>
+                <th>{rows[i][0]||'Row '+(i+1)}</th><td>{display(rows[i][field])}</td><td>{display(next[i][field])}</td>
+              </tr>)}</tbody>
+            </table>
+            {changed.length>3 && <nav className={parts.bulkPager} aria-label="Changes preview">
+              <button disabled={!first} onClick={()=>setPage(first-1)}>Previous</button>
+              <span>{first+1} / {Math.ceil(changed.length/3)}</span>
+              <button disabled={(first+1)*3>=changed.length} onClick={()=>setPage(first+1)}>Next</button>
+            </nav>}
+          </details>}
+        </>}
+      </>}
+    </section>
+    <footer className={parts.entryFooter}>
+      <button className={css.back} onClick={()=>action?setAction(null):field>=0?setField(-1):onClose()}>{action||field>=0?'Back':'Cancel'}</button>
+      {action ? <button className={parts.sheetDelete} disabled={action.kind==='clear'&&!affected} onClick={applyAction}>{action.kind==='delete'?'Delete column from sheet':'Clear values in sheet'}</button> :
+        manage ? <button className={parts.primary} onClick={()=>{onVisibility(draft);if(reset)resetLayout();onClose();}}>Apply</button> :
+        field>=0 && <button className={op==='clear'?parts.sheetDelete:parts.primary} disabled={!changed.length||!!error} onClick={apply}>Apply changes</button>}
+    </footer>
+  </dialog>,document.body);
+}

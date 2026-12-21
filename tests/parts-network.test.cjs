@@ -978,3 +978,48 @@ test("Stock sheet recognises supplier headings and aliases, preserves part codes
   assert.equal(editor.sheetTotals(data,{},new Map([['007',{price:'12'}]]),new Map([['007','skip']])).units,4);
   assert.throws(()=>csv.parsePartNumericValue('R12',1,'quantity'));
 });
+
+const batch = load('lib/parts-batch.ts',{
+  './parts-network-csv':csv,
+  './parts-editor':load('lib/parts-editor.ts',{'./parts-network-csv':csv})
+});
+const sampleParts = [
+  ['001-AB','Filter','3','100.00','Acme',''],
+  ['AB','Seal','2','','','A1'],
+  ['','','','','','']
+];
+function bulk(field,operation,value,options={}) {
+  return batch.planParts(sampleParts,options.indices||[0,1,2],field,operation,value,
+    options.included||false,false,{mode:'remove',prefix:'',suffix:'',trim:false,casing:'keep',...options});
+}
+test('Part number transforms respect the rest of the sheet and preserve zeroes',()=>{
+  assert.match(bulk(0,'fill','',{indices:[0],prefix:'001-'}).error,/Duplicate/);
+  const lower=bulk(0,'fill','',{casing:'lower'});
+  assert.equal(lower.next[0][0],'001-ab');
+  assert.equal(lower.identityChanged,false);
+  assert.deepEqual(bulk(0,'fill','',{mode:'add',suffix:'-A'}).changed,[0,1]);
+});
+test('Part edits skip empty rows and protect existing values',()=>{
+  assert.deepEqual(bulk(5,'fill','B1').changed,[0]);
+  assert.deepEqual(bulk(4,'clear','').changed,[0]);
+  assert.deepEqual(bulk(4,'replace','Acme').changed,[1]);
+  assert.equal(bulk(2,'increase','4').next[1][2],'6');
+  assert.match(bulk(2,'decrease','3').error,/negative/);
+  assert.match(bulk(2,'replace','1.5').error,/whole/);
+  assert.ok(bulk(2,'replace','-1').error);
+  assert.equal(sampleParts[0][2],'3');
+});
+test('Price adjustments use cents, skip missing prices and convert the VAT basis',()=>{
+  const increase=bulk(3,'upPercent','10');
+  assert.deepEqual(increase.changed,[0]);
+  assert.equal(increase.next[0][3],'110.00');
+  assert.equal(bulk(3,'downPercent','12,50').next[0][3],'87.50');
+  assert.equal(bulk(3,'increase','11.50',{included:true}).next[0][3],'110.00');
+  assert.equal(bulk(3,'fill','115',{included:true}).next[1][3],'100.00');
+  assert.ok(bulk(3,'decrease','101').error);
+  assert.ok(bulk(3,'downPercent','100.01').error);
+  assert.deepEqual(batch.stockImpact(increase.next,[0,1],false),
+    {units:5,net:33000n,vat:4950n,gross:37950n,unpriced:1,invalid:0});
+  assert.equal(batch.stockImpact([['a','','1','115']],[0],true).net,10000n);
+  assert.equal(batch.stockImpact([['a','','999999999','999999999']],[0],false).net,99999999800000000100n);
+});

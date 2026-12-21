@@ -730,11 +730,11 @@ const appCode =
     await click('Columns');
     await page.waitForSelector('dialog[open][aria-label="Manage columns"]');
     await page.evaluate(() => [...document.querySelectorAll('dialog label')].find(e => e.querySelector('strong')?.textContent === 'Brand').querySelector('input').click());
-    await click("Done");
+    await click("Apply");
     assert.equal(await page.$eval('[aria-label="Brand 1"]', e => e.getClientRects().length), 0);
     await click('Columns');
     await page.evaluate(() => [...document.querySelectorAll('dialog label')].find(e => e.querySelector('strong')?.textContent === 'Brand').querySelector('input').click());
-    await click("Done");
+    await click("Apply");
     await page.click('[aria-label="Select row 1"]');
     // Optional core columns can be removed without shifting the CSV schema; Undo restores them.
     for (const label of ['Description','Unit price','Brand']) {
@@ -756,77 +756,49 @@ const appCode =
     await click("Bulk edit");
     await page.waitForSelector('dialog[open][aria-label="Bulk edit parts"]');
     await page.setViewport({width:1440,height:720});
-    const assertCompactBulkChoice=async()=>assert.ok(await page.$eval('dialog[open]',e=>{
-      const rect=e.getBoundingClientRect(),choices=e.querySelector('[data-bulk-stage="0"]').getBoundingClientRect(),footer=e.querySelector('footer').getBoundingClientRect();
-      const gap=footer.top-choices.bottom;
-      return gap>=16 && gap<=32 && rect.top>=0 && rect.bottom<=innerHeight && Math.abs(rect.top-(innerHeight-rect.bottom))<2;
-    }),'The opening choice is centred with a compact gap before its visible actions');
-    let bulkFrame;
-    for(let stage=0;stage<3;stage++) {
-      assert.equal(await page.$('[aria-label="Bulk edit progress"]'),null);
-      assert.ok(await page.$eval('dialog[open]',e=>{const header=e.querySelector('header').getBoundingClientRect(),heading=e.querySelector('[data-bulk-heading]').getBoundingClientRect();return heading.top-header.bottom>=24;}),'The heading has breathing room below the header');
-      if(stage===0) {
-        await assertCompactBulkChoice();
-        await page.setViewport({width:390,height:844});
-        await assertCompactBulkChoice();
-        await page.screenshot({path:path.join(output,'bulk-opening-phone.png')});
-        await page.setViewport({width:1440,height:720});
-      } else if(stage===1) {
-        bulkFrame=await page.$eval('dialog[open]',e=>({top:e.getBoundingClientRect().top,height:e.getBoundingClientRect().height}));
-        await click('Back');await assertCompactBulkChoice();await click('Continue');
-      } else {
-        assert.deepEqual(await page.$eval('dialog[open]',e=>({top:e.getBoundingClientRect().top,height:e.getBoundingClientRect().height})),bulkFrame,'Field and value views keep the modal frame steady');
-      }
-      assert.ok(await page.$eval('dialog[open]',e=>Math.abs(e.querySelector('footer button').getBoundingClientRect().left-e.querySelector('header').getBoundingClientRect().left)<2),'Cancel stays aligned with the left edge');
-      assert.ok(await page.$eval('[data-bulk-body]',e=>e.scrollHeight<=e.clientHeight+1),'Bulk stage fits without scrolling');
-      if(stage===1) {
-        assert.deepEqual(await page.$$eval('dialog input[type=radio]',els=>els.map(e=>e.closest('label').querySelector('strong').textContent)),['Description','Quantity','Brand','Unit price','Part numbers','Condition','Notes']);
-        assert.ok(await page.$eval('dialog',e=>!e.textContent.includes('More fields')&&!e.textContent.includes('Previous fields')),'Fields are together without pagination');
-        await page.setViewport({width:390,height:844});
-        assert.ok(await page.$eval('[data-bulk-body]',e=>e.scrollWidth<=e.clientWidth+1),'Field choices fit the phone width');
-        await page.$eval('[data-bulk-body]',e=>e.scrollTop=e.scrollHeight);
-        await page.screenshot({path:path.join(output,'bulk-fields-phone.png')});
-        await page.setViewport({width:1440,height:720});
-        await page.$eval('[data-bulk-body]',e=>e.scrollTop=0);
-      }
-      await page.screenshot({path:path.join(output,`bulk-stage-${stage+1}.png`)});
-      if(stage<2) await click('Continue');
-    }
-    await page.type('dialog input:not([type=checkbox]):not([type=radio])', 'Test brand');
-    await click('Change field');
-    await page.click('dialog input[type=radio][value="6"]');
-    await click('Continue');
-    assert.equal(await page.$eval('dialog input:not([type=checkbox]):not([type=radio])',e=>e.value),'','A new field starts with its own value');
-    await page.click('dialog input[type=radio][value="fill"]');
-    await page.type('dialog input:not([type=checkbox]):not([type=radio])','Keep this note');
-    await click('Change field');await page.click('dialog input[type=radio][value="4"]');await click('Continue');
-    assert.equal(await page.$eval('dialog input:not([type=checkbox]):not([type=radio])',e=>e.value),'Test brand','Switching fields restores the previous draft');
-    assert.ok(await page.$eval('dialog input[value="replace"]',e=>e.checked));
-    await click('Back');await page.click('dialog input[type=radio][value="6"]');await click('Continue');
-    assert.equal(await page.$eval('dialog input:not([type=checkbox]):not([type=radio])',e=>e.value),'Keep this note');
-    assert.ok(await page.$eval('dialog input[value="fill"]',e=>e.checked),'Switching fields restores its operation');
-    await click('Change field');await page.click('dialog input[type=radio][value="4"]');await click('Continue');
-    await click("Preview changes");
+
+    const chooseField = i => page.click('dialog button[data-field="'+i+'"]');
+    const mode = op => page.click('dialog input[type=radio][value="'+op+'"]');
+    const fits = async()=>assert.ok(await page.$eval('dialog[open]',e=>
+      e.scrollWidth<=e.clientWidth+1 && e.querySelector('footer').getBoundingClientRect().bottom<=innerHeight &&
+      e.querySelector('section').scrollWidth<=e.querySelector('section').clientWidth+1));
+    assert.deepEqual(await page.$$eval('dialog [data-field]',els=>els.map(e=>e.textContent)),
+      ['Part number','Description','Brand','Quantity','Unit price','Condition','Notes']);
+    assert.equal(await page.$('dialog [data-field] svg'),null);
+    await fits();
+    await page.setViewport({width:390,height:844});
+    await fits();
+    await page.screenshot({path:path.join(output,'bulk-fields-phone.png')});
+    await page.setViewport({width:1440,height:720});
+    await chooseField(4);
+    assert.ok(await page.$('dialog input[value=fill]:checked'));
+    await mode('replace');
+    await page.type('dialog [data-value]','Test brand');
+    await click('Back');await chooseField(6);
+    assert.equal(await page.$eval('dialog [data-value]',e=>e.value),'');
+    await page.type('dialog [data-value]','Keep this note');
+    await click('Back');await chooseField(4);
+    assert.equal(await page.$eval('dialog [data-value]',e=>e.value),'Test brand');
+    assert.ok(await page.$('dialog input[value=replace]:checked'));
+    await click('Back');await chooseField(6);
+    assert.equal(await page.$eval('dialog [data-value]',e=>e.value),'Keep this note');
+    assert.ok(await page.$('dialog input[value=fill]:checked'));
+    await click('Back');await chooseField(4);
     assert.deepEqual(await page.$$eval('dialog table thead th',els=>els.map(e=>e.textContent)),['Part number','Current value','New value']);
-    assert.ok(await page.$eval('[data-bulk-body]',e=>e.scrollHeight<=e.clientHeight+1),'Bulk review fits without scrolling');
-    await click('Back');
-    assert.equal(await page.$eval('dialog input:not([type=checkbox]):not([type=radio])',e=>e.value),'Test brand','Going back preserves the change');
-    await click('Preview changes');
     await page.screenshot({path:path.join(output,'sheet-bulk-preview.png')});
     await page.setViewport({width:390,height:844});
     assert.ok(await page.$eval('dialog[open]', e => e.getBoundingClientRect().right <= innerWidth && e.getBoundingClientRect().left >= 0));
     await page.screenshot({path:path.join(output,'sheet-bulk-phone.png')});
     await page.setViewport({width:1440,height:1000});
-    await click("Apply to 1 part");
+    await click('Apply changes');
     assert.equal(await page.$eval('[aria-label="Brand 2"]', e => e.value), originalBrand);
     assert.equal(await page.$eval('[aria-label="Brand 1"]', e => e.value), 'Test brand');
     await click("Undo");
     assert.equal(await page.$eval('[aria-label="Brand 1"]', e => e.value), originalBrand);
-    await click('Bulk edit');await click('Continue');await click('Continue');
-    await page.type('dialog input:not([type=checkbox]):not([type=radio])','Replacement brand');
-    await click('Preview changes');
-    await page.setViewport({width:1440,height:720});
-    assert.ok(await page.$eval('[data-bulk-body]',e=>e.scrollHeight<=e.clientHeight+1),'Three-row review and paging fit without scrolling');
+
+    await click('Bulk edit');await chooseField(4);await mode('replace');
+    await page.type('dialog [data-value]','Replacement brand');
+    await fits();
     assert.equal(await page.$$eval('dialog table tbody tr',els=>els.length),3);
     await page.screenshot({path:path.join(output,'bulk-review-all-parts.png')});
     await click('Next');
@@ -836,35 +808,37 @@ const appCode =
     const bulkDark=await page.addStyleTag({content:':root{--app-text:#e1eee6;--app-text-muted:#b4c8bc;--app-surface:#15251d;--app-surface-soft:#1d3025;--app-success-soft:#234535;--app-primary:#74cba2;--app-border:#42644f}'});
     await page.screenshot({path:path.join(output,'bulk-review-dark.png')});
     await bulkDark.evaluate(el=>el.remove());
-    await click('Cancel');
+    await click('Back');await click('Cancel');
     assert.equal(await page.$eval('[aria-label="Brand 1"]',e=>e.value),originalBrand,'Cancelling review leaves the sheet unchanged');
     await page.setViewport({width:1440,height:1000});
     await page.click('[aria-label="Select row 1"]');
     await click("Bulk edit");
-    await page.click('dialog input[type=radio][value=selected]');
-    await click('Continue');
-    await page.click('dialog input[type=radio][value="2"]');
-    await click('Continue');
-    await page.type('dialog input:not([type=checkbox]):not([type=radio])', '-1');
-    await click("Preview changes");
-    assert.ok(await page.$eval('dialog', e => e.querySelector('[role=alert]') && [...e.querySelectorAll('button')].some(b => b.textContent.includes('Apply to') && b.disabled)));
+
+    await chooseField(2);await mode('replace');
+    await page.type('dialog [data-value]', '-1');
+    assert.ok(await page.$('dialog [role=alert]'));
+    assert.ok(await page.$('dialog footer button:disabled'));
     await page.click('[aria-label="Close sheet tool"]');
-    await click("Bulk edit");
-    await click('Continue');
-    await page.click('dialog input[type=radio][value="0"]');
-    await click('Continue');
+    await click('Bulk edit');await chooseField(3);await mode('upPercent');
+    await page.type('dialog [data-value]', '10');
+    assert.ok(await page.$('dialog [aria-label="Stock preview"]'));
+    await page.screenshot({path:path.join(output,'stock-impact.png')});
+    const readPrice = () => page.$eval('[aria-label="Unit price 1"]', e=>Number(e.value.replace(/[^0-9,.]/g,'').replace(',','.')));
+    const oldPrice = await readPrice();
+    await click('Apply changes');
+    assert.equal(await readPrice(),Number((oldPrice*1.1).toFixed(2)));
+    await click('Undo');
+    assert.equal(await readPrice(),oldPrice);
+    await page.click('[aria-label="Select row 1"]');
+    await openNumberTools();
     await page.type('dialog input[placeholder="e.g. 01."]', '001-');
-    await click("Preview changes");
     assert.ok(await page.$eval('dialog', e => e.textContent.includes('001-ABC') && e.textContent.includes('ABC')));
-    await click("Apply to 1 part");
+    await click('Apply changes');
     assert.equal(await page.$eval('[aria-label="Part number 1"]', e => e.value), 'ABC');
     await click("Undo");
     const readSheetNumbers=()=>page.$$eval('[aria-label="Parts spreadsheet"] input[aria-label^="Part number "]',inputs=>inputs.map(input=>input.value));
     const numbersBeforeAffixes=await readSheetNumbers();
-    async function openNumberTools() {
-      await click('Bulk edit');await click('Continue');
-      await page.click('dialog input[type=radio][value="0"]');await click('Continue');
-    }
+    async function openNumberTools() {await click('Bulk edit');await chooseField(0);}
     await page.click('[aria-label="Select row 1"]');
     await openNumberTools();await page.click('dialog input[type=radio][value="add"]');
     await page.type('dialog [aria-label="Add prefix"]','LAN-');await page.type('dialog [aria-label="Add suffix"]','-A');
@@ -873,30 +847,31 @@ const appCode =
     await page.type('[aria-label="Remove prefix"]','001-');
     await page.click('dialog input[type=radio][value="add"]');
     assert.equal(await page.$eval('[aria-label="Add prefix"]',e=>e.value),'LAN-');
-    await click('Change field');await page.click('dialog input[type=radio][value="4"]');await click('Continue');
-    await click('Change field');await page.click('dialog input[type=radio][value="0"]');await click('Continue');
+    await click('Back');await chooseField(4);
+    await click('Back');await chooseField(0);
     assert.equal(await page.$eval('[aria-label="Add suffix"]',e=>e.value),'-A','Switching fields preserves the part number draft');
     await page.setViewport({width:1440,height:720});
-    assert.ok(await page.$eval('[data-bulk-body]',e=>e.scrollHeight<=e.clientHeight+1),'Part number actions fit on desktop');
+    await fits();
     await page.screenshot({path:path.join(output,'bulk-add-affixes.png')});
     await page.setViewport({width:390,height:844});
     assert.ok(await page.$eval('dialog[open]',e=>e.scrollWidth<=e.clientWidth+1 && e.querySelector('footer').getBoundingClientRect().bottom<=innerHeight),'Affix controls fit the phone and keep actions visible');
     await page.screenshot({path:path.join(output,'bulk-add-affixes-phone.png')});
     await page.setViewport({width:1440,height:1000});
-    await click('Preview changes');
     assert.equal(await page.$eval('dialog tbody td:last-child',e=>e.textContent),'LAN-001-ABC-A');
-    await click('Back');assert.equal(await page.$eval('[aria-label="Add prefix"]',e=>e.value),'LAN-');
+    await click('Back');await chooseField(0);assert.equal(await page.$eval('[aria-label="Add prefix"]',e=>e.value),'LAN-');
+    await click('Back');
     await click('Cancel');assert.deepEqual(await readSheetNumbers(),numbersBeforeAffixes,'Cancel keeps every identifier unchanged');
     await openNumberTools();await page.click('dialog input[type=radio][value="add"]');
     await page.type('[aria-label="Add prefix"]','LAN-');await page.type('[aria-label="Add suffix"]','-A');
-    await click('Preview changes');await click('Apply to 1 part');
+    await click('Apply changes');
     assert.deepEqual(await readSheetNumbers(),numbersBeforeAffixes.map((number,i)=>i ? number : `LAN-${number}-A`),'Only the selected part receives both affixes');
     await click('Undo');assert.deepEqual(await readSheetNumbers(),numbersBeforeAffixes);
     await openNumberTools();await page.click('dialog input[type=radio][value="add"]');
-    await page.type('[aria-label="Add suffix"]','.1');await click('Preview changes');await click(`Apply to ${numbersBeforeAffixes.length} parts`);
+    await page.type('[aria-label="Add suffix"]','.1');await click('Apply changes');
     assert.deepEqual(await readSheetNumbers(),numbersBeforeAffixes.map(number=>`${number}.1`),'All-parts scope adds the suffix to every identifier');
-    await openNumberTools();await page.type('[aria-label="Remove suffix"]','.1');await click('Preview changes');
+    await openNumberTools();await page.type('[aria-label="Remove suffix"]','.1');
     assert.equal(await page.$eval('dialog tbody td:last-child',e=>e.textContent),'001-ABC','Suffix removal previews the original identifier');
+    await click('Back');
     await click('Cancel');await click('Undo');assert.deepEqual(await readSheetNumbers(),numbersBeforeAffixes);
     await page.click('[aria-label="Actions for row 1"]');
     await page.focus('[data-detail="delete"]');
@@ -1015,15 +990,18 @@ const appCode =
     await paste('[aria-label="Quantity 1"]','16\n9');
     await paste('[aria-label="Description 1"]','Dowel\nBush');
     assert.equal(await page.$eval('[aria-label="Quantity 2"]',e=>e.value),'9');
+    await click('Bulk edit');await chooseField(2);await mode('increase');
+    await page.type('dialog [data-value]','5');
+    await click('Apply changes');
+    assert.deepEqual(await page.$$eval('[aria-label="Parts spreadsheet"] input[aria-label^="Quantity "]',els=>els.slice(0,3).map(e=>e.value)),['21','14','']);
+    await click('Undo');
+    assert.equal(await page.$eval('[aria-label="Quantity 1"]',e=>e.value),'16');
     await page.click('[aria-label="Select all rows"]');
     await click('Bulk edit');
-    await click('Continue');
-    await page.click('dialog input[type=radio][value="0"]');
-    await click('Continue');
+    await chooseField(0);
     await page.type('dialog input[placeholder="e.g. 01."]','01.');
-    await click('Preview changes');
     assert.ok(await page.evaluate(()=>document.body.innerText.includes('01.3657074')&&document.body.innerText.includes('3657074')));
-    await click('Apply to 2 parts');
+    await click('Apply changes');
     assert.equal(await page.$eval('[aria-label="Part number 1"]',e=>e.value),'3657074');
     await click('Undo');
     assert.equal(await page.$eval('[aria-label="Part number 1"]',e=>e.value),'01.3657074');

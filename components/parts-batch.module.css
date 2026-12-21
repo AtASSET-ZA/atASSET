@@ -1,0 +1,16 @@
+.parts h2:focus { outline: none; }
+.parts :is(strong,button) { overflow-wrap: anywhere; }
+.parts .manageColumnRow { display: grid; gap: 2px; }
+.parts .manageColumnRow label { margin: 0; flex-wrap: wrap; }
+.manageColumnRow small { margin-left: auto; }
+.parts .actions { display: flex; justify-content: end; gap: 8px; }
+.parts .actions button { background: transparent; border: none; min-height: 30px; padding: 3px 8px; font-size: 14px; }
+.parts .actions button:last-child { color: var(--app-danger,#a33030); }
+.parts .value { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.parts .value > div:first-child { flex: 1 1 180px; min-width: 0; }
+.parts .value input { min-width: 0; }
+.parts summary { font-weight: 650; cursor: pointer; padding-block: 6px; }
+.parts details :is(th,td) { white-space: normal; overflow-wrap: anywhere; }
+.parts select { min-width: 0; flex: 1; font: inherit; color: inherit; background: var(--app-surface,#fff); }
+.parts label:has(select) { min-width: 0; }
+.parts.parts label:has(input[type=radio]) { padding: 10px 12px; font-size: 15px; }

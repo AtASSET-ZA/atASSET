@@ -1,6 +1,7 @@
 import {Suspense} from 'react';
 import AppHeader from '../../../components/AppHeader';
-import MaintenanceReminderDialog,{EmailShareDialog} from '../../../components/MaintenanceReminderDialog';
+import EmailShareDialog from '../../../components/EmailShareDialog';
+import MaintenanceReminderDialog from '../../../components/MaintenanceReminderDialog';
 export const dynamic='force-dynamic';
 export const metadata={title:'Maintenance reminder',robots:{index:false,follow:false},referrer:'no-referrer' as const};
 export default function Page({params:{id},searchParams}:{params:{id:string};searchParams:{share?:string;view?:string}}){

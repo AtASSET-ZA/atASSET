@@ -12,6 +12,7 @@ function load(file,mocks={}){
 }
 
 test('owner-only settings, hash storage, legacy schedule, independent PIN removal and revocation',async()=>{
+  process.env.SCAN_COOKIE_SECRET='isolated-unit-test';
   const pg=new PGlite();
   try{
     const asset='20000000-0000-4000-8000-000000000001';
@@ -55,6 +56,11 @@ test('owner-only settings, hash storage, legacy schedule, independent PIN remova
     assert.notEqual((await share()).data.path,shared.path);
     const created=await call('job','123456');
     assert.deepEqual((await share()).data,created.data);
+    const row=(await pg.query('SELECT link_key,email_pin FROM maintenance_access_pins')).rows[0];
+    assert.notEqual(row.email_pin,'123456');
+    assert.equal(pins.openEmailPin(job,row.link_key,row.email_pin),'123456');
+    assert.throws(()=>pins.openEmailPin(asset,row.link_key,row.email_pin));
+    assert.throws(()=>pins.openEmailPin(job,asset,row.email_pin));
     assert.equal(JSON.stringify(created.data).includes('123456'),false);
     assert.match(created.data.path,/^\/maintenance-reminder\/job-[a-f0-9-]{36}$/);
     assert.equal((await pg.query("SELECT routing->>'email' AS email FROM maintenance_schedule_routes")).rows[0].email,'off');

@@ -1,5 +1,5 @@
 import {NextRequest,NextResponse} from 'next/server';
-import {getMaintenanceEmailPreference,setMaintenanceEmailPreference} from '../../../lib/maintenance-email-preferences';
+import {reminderSettings,getMaintenanceEmailPreference,setMaintenanceEmailPreference} from '../../../lib/maintenance-email-preferences';
 import {AIM4PRICE_EMAIL_FONT_STACK,AIM4PRICE_EMAIL_LOGO_PATH,buildEmailBrandHeader} from '../../../lib/email-brand';
 import {getSiteOrigin} from '../../../lib/email';
 export const runtime='nodejs';
@@ -12,6 +12,19 @@ function page(body:string,status=200) {
 async function render(token:string,saved=false) {
   const preference=await getMaintenanceEmailPreference(token);
   if(!preference)return page('<h1>Link unavailable</h1><p>Please use the preference link in your latest maintenance email.</p>',404);
+  if(preference.asset_scope.startsWith('job:')){
+    const settings=await reminderSettings(token);
+    const forms=settings.map(({asset_scope,enabled,token:scopeToken})=>{
+      const label=asset_scope.startsWith('job:')?'This job':asset_scope?'This asset':'All maintenance emails';
+      return `<form class="status" method="post"><strong>${label} · ${enabled?'On':'Off'}</strong>
+        <input type="hidden" name="scope" value="${scopeToken}">
+        <button class="action" style="width:auto" name="enabled" value="${!enabled}">${enabled?'Stop':'Resume'}</button></form>`;
+    });
+    return page(`<h1>Manage email preferences</h1><p>Choose which maintenance emails you receive.</p>
+      ${saved?'<p class="saved" role="status">Your preference has been saved.</p>':''}
+      ${forms.join('')}<p class="note">An off setting takes priority. To resume emails for this job, turn on all three settings. Existing blocks on all asset updates still apply.</p>
+      <p class="footer">Only your emails change. Schedules and other recipients are unaffected.</p>`);
+  }
   const isAsset=Boolean(preference.asset_scope);
   const scope=isAsset?'this asset':'your account';
   const label=preference.category==='problems'?'Problem updates':preference.category==='all'?'All asset updates':'Maintenance emails';
@@ -26,7 +39,10 @@ export async function POST(request:NextRequest,{params}:{params:{token:string}})
   if(!origin||![new URL(request.url).origin,getSiteOrigin()].includes(origin))return page('<h1>Please use the confirmation page</h1>',403);
   const body=await request.formData();const enabled=body.get('enabled');
   if(enabled!=='true'&&enabled!=='false')return page('<h1>Invalid preference</h1>',400);
-  if(!await setMaintenanceEmailPreference(params.token,enabled==='true'))return page('<h1>Link unavailable</h1>',404);
+  const scope=body.get('scope')??params.token;
+  if(typeof scope!=='string'||(scope!==params.token&&!(await reminderSettings(params.token)).some(row=>row.token===scope)))
+    return page('<h1>Invalid preference</h1>',400);
+  if(!await setMaintenanceEmailPreference(scope,enabled==='true'))return page('<h1>Link unavailable</h1>',404);
   return render(params.token,true);
 }
 

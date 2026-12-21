@@ -11,9 +11,9 @@ export function ensureMaintenanceEmailPreferences(){
  ALTER TABLE maintenance_email_preferences ADD PRIMARY KEY(owner_id,asset_scope,category);`).then(()=>{}).catch(e=>{schema=undefined;throw e;});
 }
 // owner_id is the recipient's account, including for a dealer tracking someone else's asset.
-export async function maintenanceEmailsAllowed(recipientId:string,assetId:string,category:AssetEmailCategory='maintenance'){
+export async function maintenanceEmailsAllowed(recipientId:string,assetId:string,category:AssetEmailCategory='maintenance',jobId?:string){
  await ensureMaintenanceEmailPreferences();
- const result=await getDb().query(`SELECT 1 FROM maintenance_email_preferences WHERE owner_id=$1 AND asset_scope=ANY($2::text[]) AND category=ANY($3::text[]) AND enabled=false LIMIT 1`,[recipientId,['',assetId],[category,'all']]);
+ const result=await getDb().query(`SELECT 1 FROM maintenance_email_preferences WHERE owner_id=$1 AND asset_scope=ANY($2::text[]) AND category=ANY($3::text[]) AND enabled=false LIMIT 1`,[recipientId,['',assetId,...(jobId?[jobScope(assetId,jobId)]:[])],[category,'all']]);
  return result.rows.length===0;
 }
 export async function maintenancePreferenceLink(recipientId:string,assetId='',category:AssetEmailCategory='maintenance'){
@@ -31,4 +31,19 @@ export async function setMaintenanceEmailPreference(token:string,enabled:boolean
  if(!/^[a-f0-9]{64}$/.test(token))return false;
  await ensureMaintenanceEmailPreferences();
  return (await getDb().query('UPDATE maintenance_email_preferences SET enabled=$2,updated_at=now() WHERE token=$1 RETURNING token',[token,enabled])).rows.length===1;
+}
+
+export const jobScope=(asset:string,id:string)=>'job:'+asset+':'+id;
+
+// A job token can manage its parent scopes only for this same recipient.
+export async function reminderSettings(token:string){
+ if(!/^[a-f0-9]{64}$/.test(token))return [];
+ await ensureMaintenanceEmailPreferences();
+ const result=await getDb().query(`SELECT p.asset_scope,p.enabled,p.token
+   FROM maintenance_email_preferences j JOIN maintenance_email_preferences p
+   ON p.owner_id=j.owner_id AND p.category=j.category
+   AND p.asset_scope IN (j.asset_scope,split_part(j.asset_scope,':',2),'')
+   WHERE j.token=$1 AND j.category='maintenance' AND j.asset_scope LIKE 'job:%'
+   ORDER BY length(p.asset_scope) DESC`,[token]);
+ return result.rows as {asset_scope:string;enabled:boolean;token:string}[];
 }

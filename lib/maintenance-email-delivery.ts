@@ -9,7 +9,8 @@ import {ensureAssetMaintenanceTables,listAssetMaintenanceRecords,getAssetMainten
 import {getAssetRegisterItemById} from './asset-register-db';
 import {listIssueNotesForAssets} from './asset-issue-notes';
 import {maintenanceAssetAvailable} from './maintenance-asset-lifecycle';
-import {maintenanceEmailsAllowed,maintenancePreferenceLink,type AssetEmailCategory} from './maintenance-email-preferences';
+import {ensureJobPins,openEmailPin} from './scoped-pins';
+import {jobScope,maintenanceEmailsAllowed,maintenancePreferenceLink,type AssetEmailCategory} from './maintenance-email-preferences';
 import {assetEmailRecipients,trackingEmailPermission,type AssetEmailKind} from './maintenance-email-access';
 import {ensureMaintenanceReminders,maintenanceDueLabel,maintenanceSource,reminderStage,reminderHref,MAINTENANCE_TEST_EMAIL} from './maintenance-reminders';
 
@@ -152,6 +153,7 @@ async function sendEvent(e:Event,test:boolean,since:string,confirmation=false){
  if(confirmation && (!routing || !['dealer','custom'].includes(routing.email)))return {sent,failed};
  if(e.kind==='reminder' && routing?.email==='off')return {sent,failed};
  const completed=e.kind==='maintenance_completed';
+ const jobId=category==='maintenance'?e.record_id:undefined;
  const target=completed?completionRecipient(e,routing):null;
  if(completed && !target)return {sent,failed};
  const accounts=await assetEmailRecipients(e.owner_id,e.asset_id,routing?.shareToken && (completed||routing.email==='dealer')?routing.dealerId:undefined);
@@ -172,14 +174,14 @@ async function sendEvent(e:Event,test:boolean,since:string,confirmation=false){
      const account=(await getDb().query('SELECT id FROM "user" WHERE lower(email)=$1',[user.email])).rows[0];
      return await maintenanceAssetAvailable(e.owner_id,e.asset_id)
        && await trackingEmailPermission(e.owner_id,e.asset_id,e.owner_id,e.kind)
-       && (!account || await maintenanceEmailsAllowed(account.id,e.asset_id,category))
-       && await maintenanceEmailsAllowed(user.id,e.asset_id,category);
+       && (!account || await maintenanceEmailsAllowed(account.id,e.asset_id,category,jobId))
+       && await maintenanceEmailsAllowed(user.id,e.asset_id,category,jobId);
    }
    const identity=(await getDb().query('SELECT email FROM "user" WHERE id=$1',[user.id])).rows[0];
    return !!identity&&identity.email===user.email&&recipientEligible(identity.email,user.id,e.actor_id,test,e.owner_id,e.kind)
     &&await maintenanceAssetAvailable(e.owner_id,e.asset_id)
     &&await trackingEmailPermission(e.owner_id,e.asset_id,user.id,e.kind,false,getDb(),routing?.shareToken)
-    &&await maintenanceEmailsAllowed(user.id,e.asset_id,category);
+    &&await maintenanceEmailsAllowed(user.id,e.asset_id,category,jobId);
   };
   if(!await eligible())continue;
   const asset=await getAssetRegisterItemById(e.owner_id,e.asset_id);if(!asset)continue;
@@ -200,7 +202,9 @@ async function sendEvent(e:Event,test:boolean,since:string,confirmation=false){
     WHERE event_key='reminder:'||$1::text AND recipient_id=$2
       AND ($3='soon' OR ($3='due' AND coalesce(payload->>'subject','') NOT ILIKE '%almost due%'))
     LIMIT 1`,[e.record_id,user.id,e.stage])).rows.length)continue;
-  const preferences={asset:await maintenancePreferenceLink(user.id,e.asset_id,category),account:await maintenancePreferenceLink(user.id,'',category),all:await maintenancePreferenceLink(user.id,e.asset_id,'all')};
+  const preferences={asset:await maintenancePreferenceLink(user.id,e.asset_id,category),account:await maintenancePreferenceLink(user.id,'',category)};
+  const preferenceUrl=jobId?await maintenancePreferenceLink(user.id,jobScope(e.asset_id,jobId),category):undefined;
+  let shareKey:string|undefined,pinSlot:string|undefined;
   let message:Message;
   const task=e.kind==='reminder'?{taskKey:randomUUID(),recordId:e.record_id,ownerId:e.owner_id,assetId:e.asset_id,routing}:undefined;
   if(task||completed){
@@ -208,6 +212,20 @@ async function sendEvent(e:Event,test:boolean,since:string,confirmation=false){
    const source=await maintenanceSource(r.id);
    const scheduler=completed?null:(await getDb().query('SELECT name,email FROM "user" WHERE id=$1',[source?.scheduler_id||e.owner_id])).rows[0];
    const origin=getSiteOrigin();
+   if(task){
+     await ensureJobPins();
+     // Reuse Manage's revocable link. Never recreate one for an already claimed event.
+     await getDb().query(`INSERT INTO maintenance_access_pins(record_id,link_key)
+       SELECT r.record_id,gen_random_uuid() FROM maintenance_schedule_routes r
+       JOIN asset_maintenance_records m ON m.id=r.record_id
+       WHERE r.record_id=$1 AND r.owner_id=$2 AND r.asset_id=$3 AND r.routing=$4::jsonb AND m.status='upcoming'
+       AND NOT EXISTS(SELECT 1 FROM asset_email_deliveries WHERE event_key=$5 AND recipient_id=$6)
+       ON CONFLICT(record_id) DO NOTHING`,[r.id,e.owner_id,e.asset_id,JSON.stringify(routing),e.event_key,user.id]);
+     const link=(await getDb().query('SELECT link_key,email_pin IS NOT NULL AS include_pin FROM maintenance_access_pins WHERE record_id=$1',[r.id])).rows[0];
+     if(!link)continue;
+     shareKey=link.link_key;
+     if(link.include_pin)pinSlot='__job_'+randomUUID()+'__';
+   }
    const child=completed&&r.recurringEnabled?(await getDb().query(`SELECT id FROM asset_maintenance_records
     WHERE user_id=$1 AND generated_from_maintenance_id=$2::uuid AND status='upcoming' ORDER BY created_at DESC LIMIT 1`,[e.owner_id,r.id])).rows[0]:null;
    const next=child?await getAssetMaintenanceRecordById(e.owner_id,child.id):null;
@@ -217,25 +235,40 @@ async function sendEvent(e:Event,test:boolean,since:string,confirmation=false){
      actor:completed?e.actor_name||r.completedBy||'An asset team member':scheduler?.name||'The owner',
      name:user.name,origin,logo:origin+AIM4PRICE_EMAIL_LOGO_PATH,
      photo:asset.photos?.[0],identifier:custom?'':asset.licenseRegistrationNumber?'Registration · '+asset.licenseRegistrationNumber:asset.serialNumber?'Serial number · '+asset.serialNumber:'',
-     url:origin+reminderHref(task?'task-'+task.taskKey:r.id),preferences
+     url:origin+reminderHref(task?'task-'+task.taskKey:r.id),preferenceUrl,pinSlot,shareUrl:shareKey?origin+reminderHref('job-'+shareKey):undefined
    });
   }else{
    const description='note' in record?record.note:record.title;
    const photos=e.kind.startsWith('problem_')?(await getDb().query("SELECT photo_urls FROM asset_scan_events WHERE id=$1::uuid AND asset_id=$2::uuid",[e.record_id,e.asset_id])).rows[0]?.photo_urls:null;
    const photo=Array.isArray(photos)?photos.find((p:unknown)=>typeof p==='string'&&(p.startsWith('/')&&!p.startsWith('//')||p.startsWith('https://'))):undefined;
    const photoUrl=photo?new URL(photo,getSiteOrigin()).toString():undefined;
-   message=assetActivityEmail({kind:e.kind,assetTitle:asset.title,description,photoUrl,resolutionNote:'note' in record?record.resolutionNote:undefined,actor:e.actor_name||'An asset team member',when:new Date(e.created_at).toLocaleString('en-GB',{timeZone:'Africa/Johannesburg',day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})+' SAST',url:getSiteOrigin()+(`/asset-problem/${encodeURIComponent(e.record_id)}`),preferences});
+   message=assetActivityEmail({kind:e.kind,assetTitle:asset.title,description,photoUrl,resolutionNote:'note' in record?record.resolutionNote:undefined,actor:e.actor_name||'An asset team member',when:new Date(e.created_at).toLocaleString('en-GB',{timeZone:'Africa/Johannesburg',day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})+' SAST',url:getSiteOrigin()+(`/asset-problem/${encodeURIComponent(e.record_id)}`),preferences:{...preferences,all:await maintenancePreferenceLink(user.id,e.asset_id,'all')}});
   }
-  const claim=await getDb().query(CLAIM_ASSET_EMAIL_SQL,[e.event_key,user.id,JSON.stringify({email:user.email,...message,...task})]);if(!claim.rows.length)continue;
+  const claim=await getDb().query(CLAIM_ASSET_EMAIL_SQL,[e.event_key,user.id,JSON.stringify({email:user.email,...message,...task,shareKey,pinSlot})]);if(!claim.rows.length)continue;
   try{
    if(!await eligible()||!await current())continue;
    const payload=claim.rows[0].payload;
    // Persisted content and recipient make provider retries identical, even after edits.
    if(payload.email!==user.email)continue;
    if(!process.env.RESEND_API_KEY)throw Error('Email service is not configured.');
-   await sendAim4priceEmail({to:payload.email,subject:payload.subject,text:payload.text,html:payload.html,idempotencyKey:`asset:${e.event_key}:${user.id}`,usage:{accountId:e.owner_id,actorId:e.actor_id||e.owner_id,eventKey:`asset:${e.event_key}:${user.id}`}});
+   let {text,html}=payload;
+   if(task&&payload.shareKey){
+     // Resolve the credential only after claiming, including on retries. Never
+     // write the digits to the delivery history or attach them to a URL.
+     const live=(await getDb().query(`SELECT p.email_pin FROM maintenance_access_pins p
+       JOIN maintenance_schedule_routes r USING(record_id)
+       WHERE p.record_id=$1 AND p.link_key=$2 AND r.owner_id=$3 AND r.asset_id=$4 AND r.routing=$5::jsonb`,
+       [e.record_id,payload.shareKey,e.owner_id,e.asset_id,JSON.stringify(payload.routing)])).rows[0];
+     if(!live)continue;
+     if(payload.pinSlot){
+       const pin=openEmailPin(e.record_id,payload.shareKey,live.email_pin);
+       text=text.replace(payload.pinSlot,pin);
+       html=html.replace(payload.pinSlot,pin);
+     }
+   }
+   await sendAim4priceEmail({to:payload.email,subject:payload.subject,text,html,idempotencyKey:`asset:${e.event_key}:${user.id}`,usage:{accountId:e.owner_id,actorId:e.actor_id||e.owner_id,eventKey:`asset:${e.event_key}:${user.id}`}});
    await getDb().query('UPDATE asset_email_deliveries SET sent_at=now(),error=NULL WHERE event_key=$1 AND recipient_id=$2',[e.event_key,user.id]);sent++;
-  }catch(error){failed++;await getDb().query('UPDATE asset_email_deliveries SET error=$3 WHERE event_key=$1 AND recipient_id=$2',[e.event_key,user.id,error instanceof Error?error.message:'Delivery failed']);}
+  }catch(error){failed++;await getDb().query('UPDATE asset_email_deliveries SET error=$3 WHERE event_key=$1 AND recipient_id=$2',[e.event_key,user.id,pinSlot?'Maintenance delivery failed':error instanceof Error?error.message:'Delivery failed']);}
  }
  return {sent,failed};
 }

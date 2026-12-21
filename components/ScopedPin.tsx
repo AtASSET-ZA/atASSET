@@ -116,7 +116,7 @@ export function TemporaryPinStep({
       </div>
       <small className={styles.share} role="status">{copy === "failed"
         ? "Couldn’t copy automatically. Write down the six digits and share them separately."
-        : "Copy this PIN now and share it separately."}</small>
+        : "This PIN will be included in maintenance emails so the recipient can delegate the work."}</small>
     </div>
   );
 }
@@ -199,7 +199,7 @@ export function PinSettings({
               {pin && (
                 <>
                   <output>{pin}</output>
-                  <p>Note this PIN before saving. It won’t be shown again.</p>
+                  <p>Copy this PIN before saving. It will appear in future reminder emails.</p>
                 </>
               )}
               {info.path && !pin && (

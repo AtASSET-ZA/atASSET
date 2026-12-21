@@ -1,6 +1,13 @@
 import {Suspense} from 'react';
 import AppHeader from '../../../components/AppHeader';
-import MaintenanceReminderDialog from '../../../components/MaintenanceReminderDialog';
+import MaintenanceReminderDialog,{EmailShareDialog} from '../../../components/MaintenanceReminderDialog';
 export const dynamic='force-dynamic';
 export const metadata={title:'Maintenance reminder',robots:{index:false,follow:false},referrer:'no-referrer' as const};
-export default function Page({params}:{params:{id:string}}){return <><Suspense fallback={null}><AppHeader active="none"/></Suspense><MaintenanceReminderDialog id={params.id}/></>;}
+export default function Page({params:{id},searchParams}:{params:{id:string};searchParams:{share?:string;view?:string}}){
+ const mode=searchParams.share;
+ return <><Suspense fallback={null}><AppHeader active="none"/></Suspense>
+   {/^(job-[a-f0-9-]{36}|preview-(assigned|soon|due|overdue))$/.test(id)&&(mode==='qr'||mode==='copy')
+     ? <EmailShareDialog id={id} mode={mode}/>
+     : <MaintenanceReminderDialog id={id} details={searchParams.view==='details'}/>}
+ </>;
+}

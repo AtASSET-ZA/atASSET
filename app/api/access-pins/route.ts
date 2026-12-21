@@ -39,8 +39,8 @@ async function handle(request: NextRequest) {
     const pin = body ? body.pin : null;
     if (share && pin !== undefined)
       return businessJson({ error: "Share the PIN separately." }, 400);
-    if (!share && pin !== null && (typeof pin !== "string" || !/^\d{4,8}$/.test(pin)))
-      return businessJson({ error: "Enter 4 to 8 digits." }, 400);
+    if (!share && pin !== null && (typeof pin !== "string" || !(kind === "job" ? /^\d{6}$/ : /^\d{4,8}$/).test(pin)))
+      return businessJson({ error: kind === "job" ? "Enter 6 digits." : "Enter 4 to 8 digits." }, 400);
     if (kind === "job") {
       await ensureAssetMaintenanceTables();
       await ensureJobPins();

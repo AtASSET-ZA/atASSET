@@ -76,6 +76,7 @@ export async function addBudgetForecasts(owner: string, budgets: CostBudgetProgr
   const registers = new Map(assets.map(asset => [asset.id, asset.registerId || '']));
   const today = new Intl.DateTimeFormat('en-CA', {timeZone:'Africa/Johannesburg',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
   return budgets.map(budget => {
+    if (budget.closedPeriod) return budget;
     const recurringCosts = budgetRecurringCosts(budget, commitments, registers, today);
     return {...budget, expected: forecastTotal(recurringCosts), recurringCosts};
   });

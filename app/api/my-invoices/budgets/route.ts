@@ -98,13 +98,22 @@ function budgetError(error: unknown): NextResponse {
 }
 
 export async function GET(request: Request) {
-  const desktop = await teamBudgetResponse(request); if (desktop) return desktop;
+  const params = new URL(request.url).searchParams;
+  const year = params.get('year') ?? 'all';
+  const month = params.get('month') ?? 'all';
+  if ((year !== 'all' && !/^[1-9]\d{3}$/.test(year)) ||
+      (month !== 'all' && (!/^([1-9]|1[0-2])$/.test(month) || params.get('period') === 'annual'))) {
+    return NextResponse.json({error:'Invalid budget period.'}, {status:400});
+  }
+  const dates = params.has('year') || params.has('month')
+    ? {year: year === 'all' ? null : Number(year), month: month === 'all' ? null : Number(month)} : undefined;
+  const desktop = await teamBudgetResponse(request, undefined, dates); if (desktop) return desktop;
   const access = await getBudgetAccess();
   if (access instanceof NextResponse) return access;
 
   try {
     const [allBudgets, allAssets] = await Promise.all([
-      listCostBudgetsWithProgress(access.ownerUserId),
+      listCostBudgetsWithProgress(access.ownerUserId, {dates}),
       listMyInvoiceAssets(access.ownerUserId, access.sessionKind === 'account' ? new URL(request.url).searchParams.get('disposedAssetId') : null),
     ]);
     const visible = allBudgets.filter((budget) => visibleBudget(access, budget));

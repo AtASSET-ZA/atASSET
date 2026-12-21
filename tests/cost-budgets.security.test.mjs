@@ -41,7 +41,7 @@ test('budget API is finance-authorized and always uses the authenticated owner s
 
 test('budget asset choices include every accessible saved asset regardless of fuel exclusion', () => {
   assert.match(collectionRoute, /listMyInvoiceAssets/);
-  assert.match(collectionRoute, /Promise\.all\(\[[\s\S]*?listCostBudgetsWithProgress\(access\.ownerUserId\)[\s\S]*?listMyInvoiceAssets\(access\.ownerUserId, access\.sessionKind === 'account' \? new URL\(request\.url\)\.searchParams\.get\('disposedAssetId'\) : null\)/);
+  assert.match(collectionRoute, /Promise\.all\(\[[\s\S]*?listCostBudgetsWithProgress\(access\.ownerUserId, \{dates\}\)[\s\S]*?listMyInvoiceAssets\(access\.ownerUserId, access\.sessionKind === 'account' \? new URL\(request\.url\)\.searchParams\.get\('disposedAssetId'\) : null\)/);
   assert.match(collectionRoute, /allAssets\.filter\(\(asset\) => ownerAppCanAccessAsset\(access, asset\.id\)\)/);
   assert.match(collectionRoute, /NextResponse\.json\(\{ ok: true, budgets, assets, registers \}/);
   assert.doesNotMatch(collectionRoute, /workUseExcluded|work_use_excluded|fuel_asset_exclusions/);
@@ -251,7 +251,7 @@ test('budget overview has its own owner page and cost links preserve budget scop
   assert.match(page, /MyInvoicesClient budgetsPage/);
   assert.match(costClient, /router.push\('\/budgets'\)/);
   assert.match(overview, /BudgetCostDetails budget=\{budget\}/);
-  assert.match(overview, /aria-expanded=\{expandedId === budget.id\}/);
+  assert.match(overview, /aria-expanded=\{expandedId === rowKey\(budget\)\}/);
   assert.match(costClient, /assetId: budget.assetId \|\| 'all'/);
   assert.match(costClient, /focusedBudget && !focusedBudget.includeFuelSlipCosts && invoice.source === 'fuel_slip'/);
   assert.match(costClient, /setBudgetDeleteError\(error instanceof Error/);

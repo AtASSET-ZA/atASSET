@@ -20,7 +20,9 @@ export function FilterProgress({ step, total }: { step: number; total: number })
 }
 
 /** Shared filter dialog: keep choices in the caller so Back never loses an answer. */
-export default function FilterFlow({ dimOnOpen = false, activeCount, footerStart, title, children, onClose, onExit, nextClassName, onClear, onApply, dialogRef, grouped = false, applyLabel = 'Apply filters' }: {
+export default function FilterFlow({ onBack, initialStep = 0, dimOnOpen = false, activeCount, footerStart, title, children, onClose, onExit, nextClassName, onClear, onApply, dialogRef, grouped = false, applyLabel = 'Apply filters' }: {
+  onBack?: () => void;
+  initialStep?: number;
   dimOnOpen?: boolean;
   activeCount?: number;
   footerStart?: ReactNode;
@@ -37,7 +39,7 @@ export default function FilterFlow({ dimOnOpen = false, activeCount, footerStart
 }) {
   const titleId = useId();
   const steps = Children.toArray(children);
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useState(initialStep);
   const [invalid, setInvalid] = useState(false);
   function moveTo(index: number) {
     setInvalid(false);
@@ -98,8 +100,8 @@ export default function FilterFlow({ dimOnOpen = false, activeCount, footerStart
         </div>
         <footer className={styles.footer} data-asset-choice-footer={assetPicker ? "true" : undefined}>
           {footerStart}
-          <button type="button" className={styles.clear} onClick={() => { onClear(); if (!grouped) onClose(); }}>Clear filters</button>
-          {currentStep > 0 && <button type="button" className={styles.back} onClick={() => moveTo(currentStep - 1)}>Back</button>}
+          <button type="button" className={styles.clear} onClick={() => { onClear(); if (!grouped) onClose(); }}>{onBack ? 'Cancel' : 'Clear filters'}</button>
+          {(currentStep > 0 || onBack) && <button type="button" className={styles.back} onClick={() => currentStep ? moveTo(currentStep - 1) : onBack?.()}>Back</button>}
           <button
             key={finalStep ? 'apply' : 'next'}
             type="button"
@@ -262,6 +264,8 @@ export function FilterThresholdQuestion({ label, unit, value, presets, onChange 
 
 const localYear = new Intl.DateTimeFormat('en', { year: 'numeric', timeZone: 'Africa/Johannesburg' });
 const symbols: Record<string, string> = {
+  attention: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v6m0 3v.1',
+  shortfall: 'M3 5l7 7 4-4 7 10m-7 0h7v-7',
   manual: 'M4 20l4-1L21 6l-3-3L5 16zM15 6l3 3',
   automatic: 'M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5',
   needs_review: 'M12 8v5m0 3v.1M12 2 1 21h22z',
@@ -275,7 +279,7 @@ const symbols: Record<string, string> = {
   all: 'M5 3h14v18H5zM9 8h6m-6 4h6m-6 4h4',
 };
 const iconKeys: Record<string, string> = {
-  custom: 'manual', attention: 'needs_review', warning: 'needs_review', over_budget: 'needs_review',
+  custom: 'manual', attention: 'attention', warning: 'needs_review', over_budget: 'shortfall',
   completed: 'done', on_track: 'done', checkup: 'done', service: 'repair', tracking: 'viewed',
   monthly: 'calendar', annual: 'calendar', recurring: 'calendar', open: 'upcoming',
 };
@@ -315,7 +319,7 @@ function ChoiceGrid({ kind, label, year, yearRange = [1000, 9999], options, valu
       {choices.map(option => {
         const selected = custom ? option.value === 'custom' : value === option.value;
         const icon = kind === 'year' && option.value !== 'custom' ? 'calendar' : iconKeys[option.value] ?? option.value;
-        return <button type="button" key={option.value} aria-pressed={selected} disabled={disabled} onClick={() => {
+        return <button type="button" data-choice={option.value} key={option.value} aria-pressed={selected} disabled={disabled} onClick={() => {
           const manual = kind === 'year' && option.value === 'custom';
           setCustom(manual);
           setInvalid(manual && !valid(input));

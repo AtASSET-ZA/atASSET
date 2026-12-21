@@ -25,6 +25,13 @@ export async function ensureCostBudgetHistory(): Promise<void> {
       alter table public.asset_cost_budget_history add column if not exists include_vat boolean not null default true;
       alter table public.asset_cost_budget_history add column if not exists register_id uuid;
       alter table public.asset_cost_budget_history add column if not exists categories text[] not null default '{}';
+      alter table public.asset_cost_budget_history add column if not exists group_asset_ids uuid[];
+      alter table public.asset_cost_budget_history add column if not exists group_name text;
+      -- Only the matching live revision has a known group membership.
+      update public.asset_cost_budget_history h
+        set group_asset_ids = b.group_asset_ids, group_name = b.group_name
+        from public.asset_cost_budgets b
+        where h.budget_id = b.id and h.revision = b.revision and h.group_asset_ids is null;
       create index if not exists asset_cost_budget_history_owner_idx
         on public.asset_cost_budget_history(user_id, asset_register_item_id);
       create or replace function public.capture_asset_cost_budget_history() returns trigger
@@ -37,9 +44,9 @@ export async function ensureCostBudgetHistory(): Promise<void> {
         if TG_OP <> 'DELETE' then
           insert into public.asset_cost_budget_history
             (budget_id, revision, user_id, asset_register_item_id, period, amount,
-             warning_percent, include_fuel_slip_costs, categories, register_id, include_vat, valid_from)
+             warning_percent, include_fuel_slip_costs, categories, register_id, include_vat, group_asset_ids, group_name, valid_from)
           values (NEW.id, NEW.revision, NEW.user_id, NEW.asset_register_item_id, NEW.period,
-            NEW.amount, NEW.warning_percent, NEW.include_fuel_slip_costs, NEW.categories, NEW.register_id, NEW.include_vat, now());
+            NEW.amount, NEW.warning_percent, NEW.include_fuel_slip_costs, NEW.categories, NEW.register_id, NEW.include_vat, NEW.group_asset_ids, NEW.group_name, now());
           return NEW;
         end if;
         return OLD;
@@ -51,9 +58,9 @@ export async function ensureCostBudgetHistory(): Promise<void> {
         for each row execute function public.capture_asset_cost_budget_history();
       insert into public.asset_cost_budget_history
         (budget_id, revision, user_id, asset_register_item_id, period, amount,
-         warning_percent, include_fuel_slip_costs, categories, register_id, include_vat, valid_from)
+         warning_percent, include_fuel_slip_costs, categories, register_id, include_vat, group_asset_ids, group_name, valid_from)
       select id, revision, user_id, asset_register_item_id, period, amount,
-        warning_percent, include_fuel_slip_costs, categories, register_id, include_vat,
+        warning_percent, include_fuel_slip_costs, categories, register_id, include_vat, group_asset_ids, group_name,
         case when revision = 1 then created_at else updated_at end
       from public.asset_cost_budgets
       on conflict (budget_id, revision) do nothing;

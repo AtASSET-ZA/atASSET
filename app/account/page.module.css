@@ -4566,3 +4566,21 @@ button.editProfile:focus-visible { outline: 2px solid white; outline-offset: 3px
   background: var(--app-surface, #fff) !important;
   border-color: var(--app-line-strong, #8aa79a) !important;
 }
+
+/* Keep Account at its fitted desktop dimensions while the phone zooms.
+   A short landscape viewport scrolls the body inside the card. */
+:global(body[data-website-phone]) .modalBackdrop {
+  padding: 1.5rem !important;
+  place-items: safe center !important;
+  overflow: auto !important;
+  overscroll-behavior: contain;
+}
+:global(body[data-website-phone]) .modalBackdrop > .accountScrollableModalCard {
+  max-height: min(54rem, calc(var(--website-dialog-rest-height, var(--website-visible-height)) - 3rem)) !important;
+}
+:global(body[data-website-phone]) .modalBackdrop > :is(.businessDetailsModalCard, .partnerDirectoryModalCard) {
+  width: min(var(--website-dialog-reference-width, 100%), 52rem) !important;
+}
+:global(body[data-website-phone]) .modalBackdrop > .storageModal {
+  width: min(var(--website-dialog-reference-width, 100%), 35rem) !important;
+}

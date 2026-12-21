@@ -55,9 +55,9 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
     window.render=(storage=false,tank=false,pdfOnly=false)=>{
      window.calls=[];window.closeCount=0;window.fail=false;
      const capture={key:'capture',initial:'all',options:['all','manual','automatic','needs_review'].map(value=>({value,label:value}))};
-     const source={key:'source',initial:'all_with_slips',options:['all_with_slips','all_storage_units','North','South'].map(value=>({value,label:value}))};
+     const source={key:'source',initial:'all_storage_units',options:['all_storage_units','North','South'].map(value=>({value,label:value}))};
      ReactDOM.flushSync(()=>root.render(React.createElement(Flow,{key:++sequence,title:storage?'Fuel storage reports':'Fuel slip reports',
-      scopeKind:storage?'fuelStorage':'fuelSlips',allLabel:storage?'All fuel records':'All fuel slips',assets:[{id:'a',title:'Tractor'}],
+      scopeKind:storage?'fuelStorage':'fuelSlips',allLabel:storage?'All storage records':'All fuel slips',assets:[{id:'a',title:'Tractor'}],
       pdfOnly,instantDownload:true,compactTimeline:true,fields:tank?[]:[storage?source:capture],
       onDownload:async selection=>{window.calls.push(selection);if(window.fail)throw Error('Please try again');},onClose:()=>window.closeCount++})));
     };
@@ -80,6 +80,11 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
     const source=storage?(specific?'single_unit':'all_storage_units'):(specific?'automatic':'manual');
     await page.waitForSelector('[data-choice="'+source+'"]');
     await checkLayout();
+    if(storage){
+     assert.deepEqual(await page.$$eval('[data-choice]',bs=>bs.map(b=>b.dataset.choice)),['all_storage_units','single_unit']);
+     assert.equal(await page.$eval('[data-choice=all_storage_units]',b=>b.getAttribute('aria-pressed')),'true');
+     assert.ok(await page.$$eval('[data-choice]',bs=>bs.every(b=>b.offsetWidth>b.parentElement.clientWidth*0.45)));
+    }
     await pick(source);
     if(storage&&specific){
      await page.waitForSelector('input[type=search]');

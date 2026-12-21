@@ -294,7 +294,7 @@ const symbols: Record<string, string> = {
   all: 'M5 3h14v18H5zM9 8h6m-6 4h6m-6 4h4',
 };
 const iconKeys: Record<string, string> = {
-  all_with_slips: 'fuel_slip', custom: 'manual', attention: 'attention', warning: 'needs_review', over_budget: 'shortfall',
+  custom: 'manual', attention: 'attention', warning: 'needs_review', over_budget: 'shortfall',
   completed: 'done', on_track: 'done', checkup: 'done', service: 'repair', tracking: 'viewed',
   monthly: 'calendar', annual: 'calendar', recurring: 'calendar', open: 'upcoming',
 };

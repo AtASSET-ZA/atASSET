@@ -28,6 +28,7 @@ type SummaryCard = {
 
 export type FuelReportOptions = {
   hidePrices?: boolean;
+  storageOnly?: boolean;
   consumptionUnavailableReason?: string;
   assetTitle?: string;
   baseUrl?: string;
@@ -1465,7 +1466,7 @@ export function buildReportHtml(options: FuelReportOptions): string {
             <section class="assetReportSection">
               <h2>Fuel Summary</h2>
               ${renderRows(cards.map((card) => ({ label: card.label, value: `${card.value} - ${card.subtext}` })), 'No fuel summary available.')}
-              ${options.assetTitle && !options.slipSummary ? `<h2>Fuel Consumption</h2>${renderRows(fuelConsumptionRows(options), '')}<p class="assetReportDisclaimer">${escapeHtml(FUEL_CONSUMPTION_NOTE)}</p>` : ''}
+              ${options.assetTitle && !options.slipSummary && !options.storageOnly ? `<h2>Fuel Consumption</h2>${renderRows(fuelConsumptionRows(options), '')}<p class="assetReportDisclaimer">${escapeHtml(FUEL_CONSUMPTION_NOTE)}</p>` : ''}
             </section>
 
             <section class="assetReportSection assetReportClientCard">
@@ -1587,7 +1588,7 @@ export function buildFuelWorkbook(options: FuelReportOptions): XlsxSheet[] {
     ],
   ];
 
-  if (options.assetTitle && !options.slipSummary) {
+  if (options.assetTitle && !options.slipSummary && !options.storageOnly) {
     summaryRows.push([], [styled('Fuel Consumption', 'tableHeader')]);
     for (const row of fuelConsumptionRows(options)) summaryRows.push([styled(row.label, 'metaLabel'), styled(row.value, 'metaValue')]);
     summaryRows.push([styled('Calculation basis', 'metaLabel'), styled(FUEL_CONSUMPTION_NOTE, 'note')]);
@@ -1598,7 +1599,9 @@ export function buildFuelWorkbook(options: FuelReportOptions): XlsxSheet[] {
     'Estimated Fuel Left in Asset Before Filling (L)', 'Usage Reading', 'Usage Metric', 'Historical Storage Before', 'Historical Storage After', '% Before', '% After',
     'Operator', 'Activity', 'Work Area', 'GPS', 'Entry Added On (SAST)', 'Added By', 'Evidence / Review Status',
     'Evidence Type', 'Evidence Reference', 'Tank Balance Treatment', 'Entry note', 'Notes',
-    'Work-use Status', 'Exclusion Reason', 'Fuel Slip Supplier', 'Total incl. VAT', 'Payment Method', 'Fuel Slip Document', 'Fuel Slip Review Status', 'Serial / VIN', 'Register / plate ID',
+    'Work-use Status', 'Exclusion Reason',
+    ...(options.storageOnly ? [] : ['Fuel Slip Supplier', 'Total incl. VAT', 'Payment Method', 'Fuel Slip Document', 'Fuel Slip Review Status']),
+    'Serial / VIN', 'Register / plate ID',
   ];
   const movementHeaderRow = 7;
   const movementRows: XlsxCellValue[][] = [
@@ -1644,11 +1647,13 @@ export function buildFuelWorkbook(options: FuelReportOptions): XlsxSheet[] {
         styled(eventNoteLabel(event), 'note'),
         styled(event.eventType === 'asset_issue' ? (event.workUseExcluded ? 'Excluded from work use' : 'Included as work use') : '', event.workUseExcluded ? 'statusWarn' : 'statusGood'),
         styled(event.workUseExcluded ? event.workUseExclusionReason || 'Not used for work purposes' : '', 'note'),
-        styled(event.sourceType === 'fuel_slip' ? event.fuelSlipSupplierName || '' : '', 'text'),
-        styled(event.sourceType === 'fuel_slip' ? event.totalAmount : null, 'currency'),
-        styled(event.sourceType === 'fuel_slip' ? event.paymentMethod || '' : '', 'text'),
-        reportLinkCell(event.sourceType === 'fuel_slip' && fuelReportLink(event.documentFileUrl, options.baseUrl) ? 'Open fuel slip' : '', event.sourceType === 'fuel_slip' ? fuelReportLink(event.documentFileUrl, options.baseUrl) : ''),
-        styled(event.sourceType === 'fuel_slip' ? event.fuelSlipReviewStatus || '' : '', 'text'),
+        ...(options.storageOnly ? [] : [
+          styled(event.sourceType === 'fuel_slip' ? event.fuelSlipSupplierName || '' : '', 'text'),
+          styled(event.sourceType === 'fuel_slip' ? event.totalAmount : null, 'currency'),
+          styled(event.sourceType === 'fuel_slip' ? event.paymentMethod || '' : '', 'text'),
+          reportLinkCell(event.sourceType === 'fuel_slip' && fuelReportLink(event.documentFileUrl, options.baseUrl) ? 'Open fuel slip' : '', event.sourceType === 'fuel_slip' ? fuelReportLink(event.documentFileUrl, options.baseUrl) : ''),
+          styled(event.sourceType === 'fuel_slip' ? event.fuelSlipReviewStatus || '' : '', 'text'),
+        ]),
         styled(event.assetSerialNumber || '', 'text'),
         styled(event.assetPlateLabel || '', 'text'),
       ];
@@ -1669,7 +1674,7 @@ export function buildFuelWorkbook(options: FuelReportOptions): XlsxSheet[] {
     {
       name: 'Fuel Movement Records',
       rows: movementRows,
-      columns: [22, 22, 14, 22, 28, 16, 18, 18, 14, 22, 22, 13, 13, 20, 24, 24, 34, 22, 24, 34, 24, 26, 34, 42, 42, 24, 38, 28, 18, 22, 48, 28, 24, 24],
+      columns: [22, 22, 14, 22, 28, 16, 18, 18, 14, 22, 22, 13, 13, 20, 24, 24, 34, 22, 24, 34, 24, 26, 34, 42, 42, 24, 38, ...(options.storageOnly ? [] : [28, 18, 22, 48, 28]), 24, 24],
       merges: [
         { fromRow: 1, fromColumn: 1, toRow: 1, toColumn: movementHeader.length },
         { fromRow: 2, fromColumn: 1, toRow: 2, toColumn: movementHeader.length },

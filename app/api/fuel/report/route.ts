@@ -28,7 +28,8 @@ export async function GET(request: NextRequest) {
   const year = parseReportYear(asText(params.get('year')));
   const month = year ? parseReportMonth(asText(params.get('month'))) : null;
   const format = parseReportFormat(asText(params.get('format')));
-  const includeFuelSlips = asText(params.get('includeFuelSlips')).toLowerCase() !== 'false';
+  // Only the separate Asset Register fuel report opts into combined consumption.
+  const includeFuelSlips = Boolean(assetId) && !storageId && params.get('includeFuelSlips') === 'true';
   const dateRange = buildReportDateRange(year, month);
 
   try {
@@ -86,22 +87,16 @@ export async function GET(request: NextRequest) {
     const storageName = storage ? storage.name : includeFuelSlips ? 'All storage units + slips' : 'All storage units';
     const storageFuelType = storage ? storage.fuelType.toUpperCase() : 'All fuel types';
     const storageCode = storage ? (workspace.team ? '' : storage.publicFuelStorageCode) : includeFuelSlips ? 'All storage QR codes + slips' : 'All storage QR codes';
-    const title = selectedAsset ? `${selectedAsset.title} Fuel Report` : storage ? `${storage.name} Fuel Report` : includeFuelSlips ? 'Fuel Ledger Report' : 'Fuel Storage Report';
+    const title = selectedAsset ? `${selectedAsset.title} Fuel Report` : storage ? `${storage.name} Fuel Report` : 'Fuel Storage Report';
     const subtitle = selectedAsset ? `${selectedAsset.title} · ${dateRange.label}. Fuel issued to this asset; storage balances do not apply.` : storage
-      ? includeFuelSlips
-        ? `${storage.fuelType.toUpperCase()} storage and linked fuel slip report for ${dateRange.label}.`
-        : `${storage.fuelType.toUpperCase()} storage report for ${dateRange.label}.`
-      : includeFuelSlips
-        ? `All fuel storage and fuel slip transactions for ${dateRange.label}.`
-        : `All fuel storage transactions for ${dateRange.label}.`;
+      ? `${storage.fuelType.toUpperCase()} storage report for ${dateRange.label}.`
+      : `All fuel storage transactions for ${dateRange.label}.`;
     const rawLogoUrl = await getAssetRegisterReportLogoUrl(workspace.ownerUserId, '', assetId).catch(() => '');
     const logoUrl = await resolveReportLogoUrlForHtml(rawLogoUrl, request.url);
     const reportOptions: FuelReportOptions = {
       baseUrl: request.url,
       assetTitle: selectedAsset?.title,
-      consumptionUnavailableReason: storageId || !includeFuelSlips
-        ? 'Select all storage units and include fuel slips to calculate consumption.'
-        : undefined,
+      storageOnly: !includeFuelSlips,
       title,
       subtitle,
       generatedAt,

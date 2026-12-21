@@ -30,9 +30,9 @@ const scopeCopy = {
   },
   fuelStorage: {
     heading: 'Download fuel storage report',
-    question: 'Which fuel records should the report include?',
-    all: 'All records for the selected period.',
-    asset: 'Fuel records for one asset.',
+    question: 'Which storage records should the report include?',
+    all: 'All storage records for the selected period.',
+    asset: 'Storage records for one asset.',
   },
   budgets: {
     heading: 'Download budget report',

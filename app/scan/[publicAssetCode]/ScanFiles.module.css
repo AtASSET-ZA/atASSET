@@ -6,7 +6,8 @@
   backdrop-filter: blur(6px);
 }
 .card {
-  width: min(100%, 54rem);
+  flex-shrink: 0;
+  width: min(var(--website-dialog-reference-width, 100%), 54rem);
   background: var(--app-surface, #fff);
   color: var(--app-text, #113c31);
   border-radius: 1.5rem;

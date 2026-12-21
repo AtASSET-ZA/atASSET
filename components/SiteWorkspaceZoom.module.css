@@ -602,6 +602,13 @@
 @media (prefers-reduced-motion: reduce) {
   .phoneActions > .phoneAction { transition: none; }
 }
+/* Two quiet rings after a pause, only on the relevant QR control. */
+@media (prefers-reduced-motion: no-preference) {
+  .phoneActions[data-qr-cue='rotate'] > .phoneAction[data-floating-rotate],
+  .phoneActions[data-qr-cue='fit'] > .phoneAction[data-floating-fit] {
+    animation: rotatePulse 1.6s ease-out 3s 2;
+  }
+}
 @media print { .phoneActions { display: none; } }
 
 /* A small invitation above the phone controls, outside the scaled page. */

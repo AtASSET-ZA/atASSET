@@ -1,4 +1,4 @@
-.report.report { width: min(100%, 52rem); }
+.report.report { width: min(var(--website-dialog-reference-width, 100%), 52rem); }
 .content { padding: 1.2rem 1.6rem; }
 .content label {
   display: block;

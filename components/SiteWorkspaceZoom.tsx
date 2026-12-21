@@ -87,6 +87,10 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
   const showActions = isPhone && !native && !showLandscapeEntry && !showZoom && !showPinchGuide;
   const showFit = showActions && scale >= automaticScale * FIT_BUTTON_RATIO;
 
+  const qrCue = qrScan && phoneOrientation === 'portrait' && rotationState === 'idle'
+    ? preference.mode === 'auto' ? 'rotate' : scale >= automaticScale * 1.75 ? 'fit' : undefined
+    : undefined;
+
   const [compact, setCompact] = useState(false);
   const [zoomHint, setZoomHint] = useState('');
   const zoomMemory = useRef(new Map<string, number>());
@@ -666,7 +670,7 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
     </div>
     {landscapeEntry}
     {showActions && createPortal(
-      <div ref={actionsRef} className={styles.phoneActions} data-phone-actions
+      <div ref={actionsRef} className={styles.phoneActions} data-phone-actions data-qr-cue={zoomHint ? undefined : qrCue}
         style={actionHost ? { zoom: 1 / scale } : undefined}>
         {!editorOpen && !actionHost && isInstallPage(pathname) && <PhoneInstallInvite />}
         {rotationState === 'idle' && zoomHint && <span role="status" className={styles.turnHint}>{zoomHint}</span>}

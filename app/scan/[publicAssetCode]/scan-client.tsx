@@ -1,5 +1,4 @@
 "use client";
-import { createPortal } from 'react-dom';
 import dynamic from 'next/dynamic';
 import ScanFiles from './ScanFiles';
 import ScanProblem from './ScanProblem';
@@ -1062,11 +1061,8 @@ function CloseIcon({ className }: IconProps) {
   );
 }
 
-// Use the same viewport-sized entry panel as storage scans, outside page zoom.
 function AssetAccessPanel(props: ComponentProps<typeof TankScanPanel>) {
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
-  return mounted ? createPortal(<TankScanPanel {...props} tankAccess />, document.body) : null;
+  return <TankScanPanel {...props} tankAccess />;
 }
 
 export default function ScanClient({
@@ -3399,7 +3395,7 @@ export default function ScanClient({
   }
 
   if (publicScan && asset && activeEditor === 'usage' && isMeterUsageMode(asset)) {
-    return createPortal(<div className={styles.scanWork} data-compact-phone-actions>
+    return <div className={styles.scanWork} data-compact-phone-actions>
       <ScanReading title={asset.title} kilometres={asset.usageMode === 'km'}
         saved={(savedAsset ?? asset).hours} value={draft.hours}
         busy={isSaving || isUploading} error={notice?.tone === 'error' ? notice.message : ''}
@@ -3408,7 +3404,7 @@ export default function ScanClient({
           setDraft(current => ({ ...current, hours }));
         }}
         onClose={closeEditor} onSave={() => void handleSaveUpdate()} />
-    </div>, document.body);
+    </div>;
   }
 
   if (publicScan && asset && (activeEditor === 'photos' || activeEditor === 'notes')) {
@@ -3433,7 +3429,7 @@ export default function ScanClient({
       setScreen('menu');
       setConfirmation({ message: activeEditor === 'notes' ? 'Problem reported' : 'Files saved', offline: false });
     };
-    return createPortal(<div className={styles.scanWork} data-compact-phone-actions>
+    return <div className={styles.scanWork} data-compact-phone-actions>
       {activeEditor === 'notes' ? <ScanProblem title={asset.title} allowPhotos={rights?.uploadPhotos ?? true}
         note={draft.note} busy={isSaving} error={notice?.tone === 'error' ? notice.message : ''}
         onChange={note => {
@@ -3443,7 +3439,7 @@ export default function ScanClient({
         onClose={closeEditor} onSubmit={(files, id) => files.length ? saveFiles(files, id) : handleSaveUpdate()} />
       : <ScanFiles title={asset.title} photos={rights?.uploadPhotos ?? true} documents={rights?.uploadDocuments ?? true}
         onClose={closeEditor} onSave={saveFiles} />}
-    </div>, document.body);
+    </div>;
   }
 
   if (publicScan && asset && !activeEditor) {

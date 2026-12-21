@@ -109,15 +109,11 @@
 .actions button:enabled:hover { filter: brightness(.94); }
 .panel button:disabled { opacity: .65; cursor: wait; }
 .panel button:focus-visible { outline: 3px solid var(--app-accent, #28815f); outline-offset: 2px; }
-/* Use one layout across phone rotations and preserve it when zooming. */
+/* Keep the desktop panel width while pinching. Pan the overlay when needed. */
+:global(body[data-website-phone]) .overlay .panel {
+  width: 42rem;
+}
 @media (pointer: coarse) {
-  :global([data-website-canvas]) .overlay .panel {
-    width: min(94%, 38em);
-    font-size: 2.2rem;
-    padding: 1em;
-    gap: 1em;
-  }
-  :global([data-website-canvas]) .header button { zoom: 2; }
   .actions button { flex: 1; min-width: 0; padding-inline: .55em; }
 }
 
@@ -134,11 +130,10 @@
 }
 .panel .header:only-child { border: 0; padding: 0; text-align: center; }
 
-/* Storage QR entry lives outside the canvas. Use one compact layout and
-   let the existing option grid stack only when the phone is narrow. */
+/* Keep the access choices and PIN fields side by side. */
 .overlay[data-tank-access] { padding: .5rem .75rem; }
 .overlay[data-tank-access] .panel {
-  width: min(100%, 32rem);
+  width: min(100%, 42rem);
   padding: .75rem 1rem;
   gap: .625rem;
   font-size: 1rem;

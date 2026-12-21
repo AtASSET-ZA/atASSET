@@ -67,10 +67,8 @@ export function installMobileKeyboard() {
   const sync = () => {
     const element = document.activeElement;
     const field = element instanceof HTMLElement && element.matches(editable) ? element : null;
-    // QR access is mounted on the document, outside the scaled workspace.
-    const scanDialog = field?.closest<HTMLElement>('[data-scan-reading], [data-scan-problem]');
-    const scale = scanDialog ? Number(scanDialog.style.getPropertyValue('zoom')) || 1
-      : field?.closest('[data-tank-access]') ? 1 : currentWebsiteScale();
+    const scale = field?.closest('[data-tank-access]') && !field.closest('[data-website-canvas]')
+      ? 1 : currentWebsiteScale();
     const rotated = Math.abs(width - window.innerWidth) > 40;
     if (field || rotated) window.clearTimeout(settleTimer);
     if (rotated || (!field && !root.hasAttribute('data-phone-editing'))) {

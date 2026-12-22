@@ -46,11 +46,13 @@ export default function AssetMapRegisterDialog({ options, selectedId, onSelect, 
   const searchRef = useRef<HTMLInputElement>(null);
   const visible = options.filter(option => option.label.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()));
 
+  const creating = draft !== null;
   useEffect(() => {
+    if (creating) return;
     // The website portal mounts its host after commit.
     const frame = requestAnimationFrame(() => searchRef.current?.focus());
     return () => cancelAnimationFrame(frame);
-  }, [draft === null]);
+  }, [creating]);
 
   if (draft) return createPortal(<CreateAssetRegisterModal draft={draft} onChange={setDraft}
     onSubmit={event=>{event.preventDefault();void createRegister();}} onBack={dismissForm}

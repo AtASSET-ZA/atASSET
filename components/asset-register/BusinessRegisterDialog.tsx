@@ -31,7 +31,7 @@ export default function BusinessRegisterDialog({onClose,onAdd,businessTab=false}
   businessTab?:boolean;
   onClose:()=>void; onAdd?:(kind:RegisterKind)=>void;
 }) {
-  const [kind,setKind] = useState<RegisterKind>(businessTab ? 'business' : undefined);
+  const [kind,setKind] = useState<RegisterKind | undefined>(businessTab ? 'business' : undefined);
   const [options,setOptions] = useState<Option[]>();
   const [failed,setFailed] = useState(false);
   const [attempt,retry] = useState(0);

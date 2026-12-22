@@ -4598,8 +4598,9 @@
   color: var(--app-text, #153d31);
 }
 .cardDetail > span { font-size: .85rem; color: var(--app-text-muted, #455e58); font-weight: 700; }
-.cardDetail strong { display: flex; align-items: center; gap: .45rem; min-width: 0; flex-wrap: wrap; }
-.cardDetail strong span { overflow-wrap: anywhere; }
+.cardDetail strong { display: flex; align-items: flex-start; gap: .45rem; min-width: 0; line-height: 1.35; }
+.cardDetail strong small { flex: none; white-space: nowrap; }
+.cardDetail strong span { min-width: 0; overflow-wrap: anywhere; }
 .cardDetail svg { width: 1.25rem; height: 1.25rem; flex: none; }
 .cardDetail strong[data-tone="warning"] { color: #985600; }
 .cardDetail strong[data-tone="danger"] { color: #ae3030; }
@@ -4639,9 +4640,15 @@
   font-weight: 750;
   cursor: pointer;
 }
+.modalForm .filePages button,
+.modalForm .reviewFile > button[aria-haspopup="dialog"],
+.modalForm .fileQueueList button[aria-haspopup="dialog"] {
+  font-family: inherit;
+  font-size: .8rem;
+  font-weight: 800;
+  line-height: 1.25;
+}
 .filePages button:last-child { justify-self: end; }
-.filePages button:first-child::before { content: '←'; }
-.filePages button:last-child::after { content: '→'; }
 .filePages button:enabled:hover { border-color: #227859; box-shadow: 0 2px 6px #104e3414; }
 .filePages button:disabled { background: #edf0ef; color: #5f6c68; border-color: #ccd6d2; cursor: default; opacity: 1; }
 .filePosition { display: grid; gap: .45rem; text-align: center; font-weight: 800; }
@@ -4658,7 +4665,6 @@
 @container (max-width: 32rem) {
   .filePages { grid-template-columns: 1fr 1fr; gap: .5rem; }
   .filePosition { grid-area: 1 / 1 / 2 / -1; }
-  .filePages button::before, .filePages button::after { display: none; }
 }
 
 /* File details */
@@ -4675,7 +4681,7 @@
   justify-content: start;
   gap: .25rem;
 }
-.modalForm[data-upload-slide='details'] .notesField > span em { font-size: inherit; color: inherit; }
+.modalForm[data-upload-slide='details'] .field > span em { font-size: inherit; color: inherit; }
 .titleInput { position: relative; min-width: 0; }
 .titleInput svg { position: absolute; top: 50%; right: 1rem; transform: translateY(-50%); pointer-events: none; }
 .accountDocumentModal .titleInput input { padding-right: 3rem; font-weight: 650; }
@@ -4701,4 +4707,15 @@
 }
 @layer aim4price-step-actions {
   .modalForm:is([data-upload-slide="details"], [data-upload-slide="files"]) .modalFooter button[data-document-back] { margin-right: auto !important; }
+}
+
+@keyframes vaultUploadPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(17, 138, 85, 0); }
+  45% { box-shadow: 0 0 0 .32rem rgba(17, 138, 85, .2); border-color: #188454; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .modalForm[data-upload-slide="files"] .filePicker:not(.filePickerSelected, .filePickerDragging):has(> input:enabled) {
+    animation: vaultUploadPulse 2s ease-in-out infinite;
+  }
 }

@@ -1,3 +1,4 @@
+import { isMiddlemanAccountSubtype } from '../../lib/middleman-account';
 import { getAccountProfile } from '../../lib/account-profile';
 import { redirect } from "next/navigation";
 import { requireActivePageAccess } from "../../lib/account-access";
@@ -22,6 +23,7 @@ export default async function AssetRegistersPage() {
 
   return (
     <AssetRegistersClient
+      businessRegisters={profile.accountType === "dealer" && !isMiddlemanAccountSubtype(profile.accountSubtype)}
       showCombinedRegister={profile.accountType !== "dealer"}
       disposedAssetCount={disposedAssetCount}
     />

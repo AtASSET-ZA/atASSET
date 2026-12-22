@@ -5,7 +5,8 @@ import SettingsDetailIcon from '../SettingsDetailIcon';
 import styles from '../../app/asset-registers/page.module.css';
 
 export type RegisterDetailsDraft = { businessName: string; email: string; phone: string; addressLine1: string; includeInCombinedTotals?: boolean };
-export default function CreateAssetRegisterModal({ draft, onChange, onSubmit, onClose, busy, error, valuationFlow = false }: {
+export default function CreateAssetRegisterModal({ draft, onChange, onSubmit, onClose, busy, error, valuationFlow = false, registerKind, onBack }: {
+  registerKind?: 'business'|'client'; onBack?:()=>void;
   draft: RegisterDetailsDraft; onChange: (draft: RegisterDetailsDraft) => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void; onClose: () => void; busy: boolean; error?: string; valuationFlow?: boolean;
 }) {
@@ -35,7 +36,7 @@ export default function CreateAssetRegisterModal({ draft, onChange, onSubmit, on
           >
             <div className={styles.modalHeader}>
               <div>
-                <h2 id={titleId}>Create asset register</h2>
+                <h2 id={titleId}>{registerKind === 'client' ? 'Create client register' : registerKind === 'business' ? 'Create business register' : 'Create asset register'}</h2>
                 <p className={styles.modalIntro}>
                   Only the business name is required. You can update these details later.
                 </p>
@@ -122,10 +123,10 @@ export default function CreateAssetRegisterModal({ draft, onChange, onSubmit, on
               <button
                 type="button"
                 className={styles.modalCancelButton}
-                onClick={onClose}
+                onClick={onBack ?? onClose}
                 disabled={busy}
               >
-                {valuationFlow ? 'Back' : 'Cancel'}
+                {valuationFlow || onBack ? 'Back' : 'Cancel'}
               </button>
               <button
                 type="submit"

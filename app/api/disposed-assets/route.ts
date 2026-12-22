@@ -6,13 +6,21 @@ import { ensureAssetLifecycleSchema } from '../../../lib/asset-lifecycle';
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from '../../../lib/auth-session';
 import { getAssetRegisterAccountAccess } from '../../../lib/asset-register-account-access';
-import { listDisposedRegister, transferredDisposals } from '../../../lib/disposed-register';
-import { listAssetRegisters } from '../../../lib/asset-registers';
+import { disposedRegisterOptions, listDisposedRegister, transferredDisposals } from '../../../lib/disposed-register';
+import { getOrCreatePrimaryAssetRegister, listAssetRegisters } from '../../../lib/asset-registers';
 
 export const dynamic = 'force-dynamic';
 export async function GET(request:NextRequest) {
   const session = await getServerSession({allowBusinessWorkspace:true,requireActive:true});
-  if (!session || !await getAssetRegisterAccountAccess(session)) return new Response(null,{status:403});
+  const access = session && await getAssetRegisterAccountAccess(session);
+  if (!session || !access) return new Response(null,{status:403});
+  if (request.nextUrl.searchParams.get('view') === 'registers') {
+    if (access.accountType !== 'dealer') return new Response(null,{status:403});
+    await getOrCreatePrimaryAssetRegister(session.user.id);
+    return NextResponse.json({registers:await disposedRegisterOptions(session.user.id)}, {
+      headers:{'Cache-Control':'private, no-store'},
+    });
+  }
   const registers = await listAssetRegisters(session.user.id);
   const registerId = request.nextUrl.searchParams.get('registerId');
   const register = registerId ? registers.find(r=>r.id===registerId) : null;

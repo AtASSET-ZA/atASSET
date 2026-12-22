@@ -1,5 +1,5 @@
 import { parseScheduleRouting, type ScheduleRouting } from './schedule-routing';
-import { maintenanceUnit } from './maintenance-units';
+import { maintenanceUnit, addDateInterval, nextCalendarDate } from './maintenance-units';
 import { registerAssetDetailLine } from './asset-display-details';
 import {estimatedServiceDate} from './average-usage-math';
 import {installMaintenanceAssetLifecycle} from './maintenance-asset-lifecycle';
@@ -35,6 +35,7 @@ export type AssetMaintenanceAssetOption = {
   maintenanceIdentity?: MaintenanceIdentity;
   yearModel: number | null;
   usageReading: number | null;
+  usageEstimated?: boolean;
   usageMetric: AssetMaintenanceUsageMetric;
   condition: string;
   value: number;
@@ -155,6 +156,7 @@ export type AssetMaintenanceListResult = {
 };
 
 export type AssetMaintenanceDraftInput = {
+  emailOwner?: boolean;
   calendarLimit?: unknown;
   temporaryPin?: unknown;
   dealerRecipient?: unknown;
@@ -620,6 +622,7 @@ function mapAssetOption(asset: AssetRegisterItem): AssetMaintenanceAssetOption {
   const condition = conditionLabel(asset.condition);
   const option: AssetMaintenanceAssetOption = {
     registerId: asset.registerId,
+    usageEstimated: resolveAssetUsage(asset).estimated===true,
     id: asset.id,
     title: asText(asset.title) || 'Saved asset',
     kind: asText(asset.kind) || 'asset',
@@ -728,12 +731,14 @@ function computeRecordStatus(input: {
 
   if (input.triggerType === 'date') {
     if (!input.dueDate) return { computedStatus: 'upcoming', daysUntilDue: null, remainingUsage: null };
-    const daysUntilDue = daysBetweenDateOnly(input.dueDate, todayJohannesburgDateOnly());
+    const today = todayJohannesburgDateOnly();
+    const daysUntilDue = daysBetweenDateOnly(input.dueDate,today);
     const alertValue = input.alertBeforeValue ?? defaultAlertBefore('date').value;
 
     if (daysUntilDue < 0) return { computedStatus: 'overdue', daysUntilDue, remainingUsage: null };
     if (daysUntilDue === 0) return { computedStatus: 'due', daysUntilDue, remainingUsage: null };
-    if (daysUntilDue <= alertValue) return { computedStatus: 'due_soon', daysUntilDue, remainingUsage: null };
+    const remindOn = addDateInterval(input.dueDate,-alertValue,input.alertBeforeUnit);
+    if (today >= remindOn) return { computedStatus: 'due_soon', daysUntilDue, remainingUsage: null };
 
     return { computedStatus: 'upcoming', daysUntilDue, remainingUsage: null };
   }
@@ -870,7 +875,7 @@ function sortMaintenanceRecords(records: AssetMaintenanceRecord[]): AssetMainten
       const urgency = (record: AssetMaintenanceRecord) => {
         if (record.computedStatus === 'overdue') return 0;
         if (record.computedStatus === 'due') return 1;
-        return 2;
+        return record.computedStatus==='due_soon'?2:3;
       };
       const urgencyDiff = urgency(left) - urgency(right);
       if (urgencyDiff !== 0) return urgencyDiff;
@@ -1267,8 +1272,8 @@ function summariseDealerServices(records:AssetMaintenanceRecord[]) {
       values['Last completed service']=[formatDateLabel(record.completedAtIso?.slice(0,10)),formatUsage(record.completedUsage,metric)].filter(Boolean).join(' · ') || 'Completed';
     } else if(!values['Next service'] && record.status==='upcoming' && record.maintenanceType==='service' &&
         !/repair/i.test(record.title) && assetMaintenanceProcedureKindFromNote(record.notes)!=='repaired') {
-      values['Next service']=[formatDateLabel(record.dueDate),formatUsage(record.dueUsage,metric)].filter(Boolean).join(' · ') || 'Scheduled';
-      const days=record.daysUntilDue;
+      values['Next service']=[formatDateLabel(record.dueDate),formatUsage(record.dueUsage,metric)].filter(Boolean).join(' or ') || 'Scheduled';
+      const days=record.triggerType==='date'||record.dateLeads ? record.daysUntilDue : null;
       const remaining=days ?? record.remainingUsage;
       if(remaining!=null) {
         const magnitude=Math.abs(remaining);
@@ -1276,9 +1281,9 @@ function summariseDealerServices(records:AssetMaintenanceRecord[]) {
           : metric==='percentage' ? magnitude+' percentage point'+(magnitude===1?'':'s')
           : magnitude.toLocaleString('en-ZA')+' '+maintenanceUnit(metric, magnitude);
         const reminder=remaining<0 ? 'Service overdue by '+distance
-          : remaining===0 ? 'Service due now' : 'Next service in '+distance;
+          : remaining===0 ? (days==null?'Service due now':'Service due today') : 'Next service in '+distance;
         values['Service status']=record.computedStatusLabel;
-        values['Service reminder']=record.estimatedUsage!=null ? 'Estimated · '+reminder : reminder;
+        values['Service reminder']=days==null && record.estimatedUsage!=null ? 'Estimated · '+reminder : reminder;
       }
     }
     facts.set(record.assetId,values);
@@ -1912,6 +1917,15 @@ async function scheduleAssignment(db: import('pg').PoolClient, userId: string, a
   return { id: manager.id, name: manager.displayName };
 }
 
+// The dealer scheduler takes the same asset lock before checking for open work.
+async function reserveSchedule(db:MaintenanceQueryClient,userId:string,assetId:string,type:string,except?:string) {
+  const lock=await db.query('SELECT id FROM public.asset_register_items WHERE user_id=$1 AND id=$2::uuid FOR UPDATE',[userId,assetId]);
+  if (!lock.rows.length) throw Error('ASSET_NOT_FOUND');
+  const open=await db.query(`SELECT id FROM public.asset_maintenance_records WHERE user_id=$1 AND asset_register_item_id=$2::uuid
+    AND maintenance_type=$3 AND status='upcoming' AND ($4::uuid IS NULL OR id<>$4::uuid) LIMIT 1`,[userId,assetId,type,except??null]);
+  if (open.rows.length) throw Error('This asset already has an open '+type+'. Edit or complete it before scheduling another.');
+}
+
 export async function createAssetMaintenanceRecord(userId: string, input: AssetMaintenanceDraftInput, guard: AssetMaintenanceCompletionOptions = {}): Promise<AssetMaintenanceRecord> {
   await ensureAssetMaintenanceTables();
   if (guard.ownerRouting && input.temporaryPin) await (await import('./scoped-pins')).ensureJobPins();
@@ -1928,6 +1942,7 @@ export async function createAssetMaintenanceRecord(userId: string, input: AssetM
   const assigned = routing ? await scheduleAssignment(db, userId, assetId, input, routing)
     : await resolveAssignedManager(userId, input.assignedFieldManagerId, input.assignedName);
   const draft = normalizeDraftForSave(userId, input, asset);
+  await reserveSchedule(db,userId,assetId,draft.maintenanceType);
   const result = await db.query<{ id: string }>(
     `
       insert into public.asset_maintenance_records (
@@ -1998,6 +2013,10 @@ export async function createAssetMaintenanceRecord(userId: string, input: AssetM
   const created = await getAssetMaintenanceRecordByIdWithClient(db, userId, result.rows[0]?.id ?? '');
   if (!created) throw new Error('MAINTENANCE_NOT_FOUND');
   if (routing) await saveScheduleRouting(db, created, routing, 'memberId' in assigned ? String(assigned.memberId) : assigned.id,true);
+  else if (!guard.ownerRouting) {
+    // Staff can choose the owner mailbox or switch reminders off, never set another recipient.
+    await saveScheduleRouting(db,created,parseScheduleRouting({manager:'team',email:input.emailOwner===false?'off':'owner'}),null,false);
+  }
   if (guard.ownerRouting && routing && input.temporaryPin) {
     await (await import('./scoped-pins')).setJobPin(db,userId,created.id,input.temporaryPin);
   }
@@ -2014,9 +2033,17 @@ export async function updateAssetMaintenanceRecord(userId: string, maintenanceId
   try {
     await db.query('BEGIN');
     await guard.before?.(db);
+  // Lock the asset before the job, in the same order as completion.
+  const scheduled = await getAssetMaintenanceRecordByIdWithClient(db,userId,maintenanceId);
+  if (!scheduled) throw Error('MAINTENANCE_NOT_FOUND');
+  const targetAsset=asText(input.assetId)||scheduled.assetId;
+  const targetType=normalizeMaintenanceType(input.maintenanceType??scheduled.maintenanceType);
+  if (targetAsset!==scheduled.assetId || targetType!==scheduled.maintenanceType)
+    await reserveSchedule(db,userId,targetAsset,targetType,maintenanceId);
   const existing = await getAssetMaintenanceRecordByIdWithClient(db, userId, maintenanceId, true);
+  if (existing && (scheduled.assetId!==existing.assetId || scheduled.maintenanceType!==existing.maintenanceType)) throw Error('The schedule changed. Reload before editing.');
   if (!existing || existing.status === 'cancelled') throw new Error('MAINTENANCE_NOT_FOUND');
-  if (guard.before && existing.status !== 'upcoming') throw new Error('Only upcoming schedules can be edited.');
+  if (existing.status !== 'upcoming') throw new Error('Only upcoming schedules can be edited.');
   if (guard.before && (asText(input.assetId) !== existing.assetId || (input.assignedFieldManagerId ?? existing.assignedFieldManagerId) !== existing.assignedFieldManagerId || (input.assignedName ?? existing.assignedName) !== existing.assignedName)) throw new Error('The schedule changed. Reload before editing.');
 
   const assetId = asText(input.assetId) || existing.assetId;
@@ -2113,25 +2140,6 @@ export async function cancelAssetMaintenanceRecord(userId: string, maintenanceId
   return { ...existing, status: 'cancelled', computedStatus: 'cancelled', computedStatusLabel: 'Cancelled', updatedAtIso: new Date().toISOString() };
 }
 
-function addDateInterval(dateIso: string, value: number, unit: AssetMaintenanceIntervalUnit | null): string {
-  const date = new Date(`${dateIso.slice(0, 10)}T00:00:00Z`);
-  const interval = Math.max(1, Math.round(value));
-
-  if (unit === 'weeks') date.setUTCDate(date.getUTCDate() + interval * 7);
-  else if (unit === 'months') {
-    // Keep month-end schedules at the end of the target month instead of
-    // allowing JavaScript's date overflow (for example, 31 Jan -> 3 Mar).
-    const originalDay = date.getUTCDate();
-    date.setUTCDate(1);
-    date.setUTCMonth(date.getUTCMonth() + interval);
-    const lastDayOfTargetMonth = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate();
-    date.setUTCDate(Math.min(originalDay, lastDayOfTargetMonth));
-  }
-  else date.setUTCDate(date.getUTCDate() + interval);
-
-  return date.toISOString().slice(0, 10);
-}
-
 async function getActiveRecurringChild(
   client: MaintenanceQueryClient,
   userId: string,
@@ -2166,28 +2174,16 @@ async function createNextRecurringRecord(
   const existingChild = await getActiveRecurringChild(client, userId, completedRecord.id);
   if (existingChild) return existingChild;
 
-  let nextDueDate: string | null = null;
   let nextDueUsage: number | null = null;
 
-  if (completedRecord.triggerType === 'date') {
-    const completedDate = (completedRecord.completedAtIso ?? new Date().toISOString()).slice(0, 10);
-    const baseDate = completedRecord.dueDate && completedRecord.dueDate > completedDate
-      ? completedRecord.dueDate
-      : completedDate;
-    nextDueDate = addDateInterval(baseDate, completedRecord.recurringIntervalValue, completedRecord.recurringIntervalUnit);
-  } else {
-    if (completedRecord.calendarLimit?.months) {
-      if (completedRecord.completedUsage == null && completedRecord.currentUsage == null) throw Error('COMPLETION_USAGE_REQUIRED');
-      const completedOn = completionDateOnly(completedRecord.completedAtIso) ?? todayJohannesburgDateOnly();
-      nextDueDate = addDateInterval(completedOn, completedRecord.calendarLimit.months, 'months');
-    }
+  const completedOn = completionDateOnly(completedRecord.completedAtIso) ?? todayJohannesburgDateOnly();
+  const nextDueDate = nextCalendarDate(completedRecord,completedOn);
+  if (completedRecord.triggerType === 'usage') {
     // Recurring usage is measured from when the work was actually completed.
     // If an owner services early at 2 500 hours on a 250-hour interval, the
     // replacement is due at 2 750 hours rather than the old schedule plus 250.
-    const baseUsage = completedRecord.completedUsage
-      ?? completedRecord.currentUsage
-      ?? completedRecord.dueUsage
-      ?? 0;
+    const baseUsage = completedRecord.completedUsage;
+    if (baseUsage===null) throw Error('COMPLETION_USAGE_REQUIRED');
     nextDueUsage = Math.round((baseUsage + completedRecord.recurringIntervalValue) * 100) / 100;
   }
 
@@ -2332,11 +2328,24 @@ export async function completeAssetMaintenanceRecord(
       // Completion is intentionally independent of whether the saved reading has
       // reached the due target. Owners may service an asset early.
       const sourceScanEventId = asText(input.sourceScanEventId);
+      const requestedCompletedAt = asText(input.completedAt);
+      const completedDate = requestedCompletedAt ? completionDateOnly(requestedCompletedAt) : null;
+      if (requestedCompletedAt && !completedDate) throw new Error('COMPLETION_DATE_INVALID');
+      if (completedDate && completedDate > todayJohannesburgDateOnly()) {
+        throw new Error('COMPLETION_DATE_IN_FUTURE');
+      }
+      const historical = !!completedDate && completedDate < todayJohannesburgDateOnly();
+      const supplied = asNumber(input.completedUsage);
+      if (input.completedUsage != null && (supplied === null || supplied < 0)) throw Error('COMPLETION_USAGE_REQUIRED');
+      // A retry, estimate or historical entry must never invent a new meter baseline.
+      const needsActual = historical || !!existing.readingWarning || !!sourceScanEventId;
       const completedUsage = existing.triggerType === 'usage'
-        ? nonNegativeNumber(input.completedUsage) ?? (sourceScanEventId ? null : existing.currentUsage)
-        : nonNegativeNumber(input.completedUsage);
+        ? supplied ?? (needsActual ? null : existing.currentUsage)
+        : supplied;
+      if (existing.triggerType==='usage' && completedUsage===null && existing.recurringEnabled && input.continueSchedule!==false)
+        throw Error('COMPLETION_USAGE_REQUIRED');
       if (
-        completedUsage !== null
+        !historical && completedUsage !== null
         && existing.currentUsage !== null
         && completedUsage < existing.currentUsage
       ) {
@@ -2365,12 +2374,6 @@ export async function completeAssetMaintenanceRecord(
         throw new Error('COMPLETION_SERVICE_PROVIDER_REQUIRED');
       }
 
-      const requestedCompletedAt = asText(input.completedAt);
-      const completedDate = requestedCompletedAt ? completionDateOnly(requestedCompletedAt) : null;
-      if (requestedCompletedAt && !completedDate) throw new Error('COMPLETION_DATE_INVALID');
-      if (completedDate && completedDate > todayJohannesburgDateOnly()) {
-        throw new Error('COMPLETION_DATE_IN_FUTURE');
-      }
       const completedAtIso = completedDate
         ? /^\d{4}-\d{2}-\d{2}$/.test(requestedCompletedAt)
           ? `${completedDate}T12:00:00+02:00`
@@ -2415,6 +2418,12 @@ export async function completeAssetMaintenanceRecord(
       completed = updated;
     }
 
+    // A replay may return the original follow-up but must not replace a cancelled one.
+    if (existing.status==='done') {
+      const nextRecord=await getActiveRecurringChild(client,userId,completed.id);
+      await client.query('commit');
+      return {completed,nextRecord};
+    }
     const nextRecord = await createNextRecurringRecord(client, userId, completed);
     await guard.after?.(client, completed);
     if (input.offlineEventId) await client.query('insert into public.app_offline_completions (user_id, maintenance_id, event_id) values ($1,$2::uuid,$3) on conflict do nothing', [userId, maintenanceId, input.offlineEventId]);
@@ -2437,9 +2446,10 @@ export async function reopenAssetMaintenanceRecord(userId: string, maintenanceId
   try {
     await client.query('begin');
 
-    const recordResult = await client.query<{ status: string }>(
+    await client.query(`SELECT id FROM public.asset_register_items WHERE user_id=$1 AND id=(SELECT asset_register_item_id FROM public.asset_maintenance_records WHERE id=$2::uuid AND user_id=$1) FOR UPDATE`,[userId,maintenanceId]);
+    const recordResult = await client.query<{ status: string; asset_id:string; maintenance_type:string }>(
       `
-        select coalesce(status, 'upcoming') as status
+        select coalesce(status, 'upcoming') as status,asset_register_item_id as asset_id,maintenance_type
         from public.asset_maintenance_records
         where user_id = $1
           and id = $2::uuid
@@ -2472,6 +2482,7 @@ export async function reopenAssetMaintenanceRecord(userId: string, maintenanceId
         throw new Error('RECURRING_FOLLOWUP_ALREADY_COMPLETED');
       }
 
+      await reserveSchedule(client,userId,recordResult.rows[0].asset_id,recordResult.rows[0].maintenance_type,child?.id);
       if (child) {
         await client.query(
           `

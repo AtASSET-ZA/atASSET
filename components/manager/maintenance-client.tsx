@@ -55,6 +55,7 @@ type ScheduleDraft = {
     triggerType: TriggerType;
     title: string;
     notes: string;
+    emailOwner?:boolean;
     combined?: boolean;
     calendarDays?: string;
     calendarMonths?: string;
@@ -177,6 +178,9 @@ export default function ManagerMaintenanceClient({ publicAssetCode = '', assetId
     const [focusedMaintenanceId, setFocusedMaintenanceId] = useState(highlightMaintenanceId);
     const [actionMaintenanceId, setActionMaintenanceId] = useState<string | null>(null);
     const upcomingMaintenance = maintenanceRecords.find((record) => record.status === 'upcoming') ?? null;
+    const [addOther,setAddOther]=useState(false);
+    const availableTypes=(['service','checkup'] as const).filter(type=>!maintenanceRecords.some(r=>r.status==='upcoming' && r.maintenanceType===type));
+    const selectedType=availableTypes.length===1?availableTypes[0]:draft.maintenanceType;
     const hasRecurringSchedule = Boolean(upcomingMaintenance?.recurringEnabled || upcomingMaintenance?.generatedFromMaintenanceId);
     useEffect(() => {
         let active = true;
@@ -332,8 +336,9 @@ export default function ManagerMaintenanceClient({ publicAssetCode = '', assetId
         setNotice('');
         try {
             const schedule = {
-                maintenanceType: draft.maintenanceType,
+                maintenanceType: selectedType,
                 triggerType: draft.triggerType,
+                emailOwner: draft.emailOwner!==false,
                 title: draft.title,
                 notes: draft.notes,
                 dueDate: draft.triggerType === 'date' || draft.combined ? draft.dueDate : null,
@@ -367,6 +372,7 @@ export default function ManagerMaintenanceClient({ publicAssetCode = '', assetId
             }
             await refreshOwnerMaintenance();
             setCreated(true);
+            setAddOther(false);
             window.scrollTo({ top: 0, behavior: 'smooth' });
         }
         catch (error) {
@@ -470,14 +476,15 @@ export default function ManagerMaintenanceClient({ publicAssetCode = '', assetId
               </section>) : null;
             })}
 
-            {canSchedule && !upcomingMaintenance ? (<section className={styles.maintenanceCard}>
+            {canSchedule && availableTypes.length===1 && !addOther &&
+              <button type="button" className={styles.maintenanceAddButton} onClick={()=>setAddOther(true)}>Schedule {maintenanceTypeLabel(availableTypes[0])}</button>}
+            {canSchedule && availableTypes.length>0 && (!upcomingMaintenance || addOther) ? (<section className={styles.maintenanceCard}>
                 <p className={styles.maintenanceDescription}>Schedule the next service or checkup for this asset.</p>
               <form className={styles.maintenanceFormGrid} onSubmit={(event) => void createSchedule(event)}>
                 <label className={styles.maintenanceField}>
                   <span>Type</span>
-                  <select value={draft.maintenanceType} onChange={(event) => update('maintenanceType', event.target.value as MaintenanceType)}>
-                    <option value="service">Service</option>
-                    <option value="checkup">Checkup</option>
+                  <select value={selectedType} onChange={(event) => update('maintenanceType', event.target.value as MaintenanceType)}>
+                    {availableTypes.map(type=><option key={type} value={type}>{maintenanceTypeLabel(type)}</option>)}
                   </select>
                 </label>
 
@@ -509,7 +516,7 @@ export default function ManagerMaintenanceClient({ publicAssetCode = '', assetId
                       <input type="number" min="0" step="0.01" required value={draft.dueUsage} onChange={(event) => update('dueUsage', event.target.value)}/>
                     </label>
                     <label className={styles.maintenanceField}>
-                      <span>{usageNotificationLabel(asset, draft.maintenanceType)}</span>
+                      <span>{usageNotificationLabel(asset, selectedType)}</span>
                       <input type="number" min="0" step="0.01" required value={draft.alertBeforeValue} onChange={(event) => update('alertBeforeValue', event.target.value)}/>
                     </label>
                   </>) : (<>
@@ -518,7 +525,7 @@ export default function ManagerMaintenanceClient({ publicAssetCode = '', assetId
                       <DateInput required value={draft.dueDate} onValueChange={(value) => update('dueDate', value)}/>
                     </label>
                     <label className={styles.maintenanceField}>
-                      <span>Notify days before {maintenanceTypeLabel(draft.maintenanceType)}</span>
+                      <span>Notify days before {maintenanceTypeLabel(selectedType)}</span>
                       <input type="number" min="0" step="1" required value={draft.alertBeforeValue} onChange={(event) => update('alertBeforeValue', event.target.value)}/>
                     </label>
                   </>)}
@@ -533,6 +540,10 @@ export default function ManagerMaintenanceClient({ publicAssetCode = '', assetId
                   <textarea maxLength={5000} value={draft.notes} onChange={(event) => update('notes', event.target.value)} placeholder="Service requirements or reminders"/>
                 </label>
 
+                <label className={`${styles.maintenanceRecurringChoice} ${styles.maintenanceFieldFull}`}>
+                  <input type="checkbox" checked={draft.emailOwner!==false} onChange={e=>update('emailOwner',e.target.checked)}/>
+                  <span>Email reminders to the owner</span>
+                </label>
                 <label className={`${styles.maintenanceRecurringChoice} ${styles.maintenanceFieldFull}`}>
                   <input type="checkbox" checked={draft.recurringEnabled} onChange={(event) => update('recurringEnabled', event.target.checked)}/>
                   <span><strong>Recurring maintenance</strong><small>Create the next schedule automatically when this one is completed.</small></span>

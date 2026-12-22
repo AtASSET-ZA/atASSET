@@ -257,6 +257,7 @@ function formatDate(value: string | null, includeTime = false): string {
 }
 
 function dueLabel(record: DealerMaintenanceRecordSummary, fallbackMetric: string): string {
+  if(record.calendarLimit && record.dueUsage==null)return formatDate(record.dueDate);
   if(record.calendarLimit)return `${formatUsage(record.dueUsage,record.usageMetric || fallbackMetric)} or ${formatDate(record.dueDate)}`;
   return record.triggerType === 'usage'
     ? formatUsage(record.dueUsage, record.usageMetric || fallbackMetric)
@@ -267,7 +268,7 @@ function remainingLabel(record: DealerMaintenanceRecordSummary, fallbackMetric: 
   if (record.status === 'done') return record.completedAtIso ? `Completed ${formatDate(record.completedAtIso)}` : 'Completed';
   if (record.triggerType === 'date' || record.dateLeads) {
     if (!record.dueDate) return 'Not set';
-    const days = Math.ceil((new Date(`${record.dueDate}T00:00:00`).getTime() - Date.now()) / 86_400_000);
+    const days = record.daysUntilDue ?? Math.ceil((new Date(`${record.dueDate}T00:00:00`).getTime() - Date.now()) / 86_400_000);
     if (days < 0) return `${Math.abs(days)} days overdue`;
     if (days === 0) return 'Due today';
     return `${days} ${days===1?'day':'days'} remaining`;
@@ -1361,6 +1362,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
                         <strong className={owner.invoicePrice}>{!record ? 'Not scheduled' : isCompletedCard ? formatDate(record.completedAtIso) : dueLabel(record,asset.usageMetric)}</strong>
                         <span className={owner.invoiceVatLabel}>{isCompletedCard ? 'Completed on' : record?.title || 'Maintenance'}</span>
                       </div>
+                      {!asset.permissions.canAddMaintenance && <small>{asset.permissions.canCreateMaintenanceSchedules?'You can schedule work. The owner must allow recording completed work.':'View only. Ask the owner for maintenance update access.'}</small>}
                       <div data-tracker-actions className={`${owner.rowActions} ${styles.ownerActions}`}>
                         {asset.permissions.canAddMaintenance && <button type="button" className={`${owner.secondaryButtonSmall} ${owner.invoiceOpenButton}`} onClick={() => record && !isCompletedCard ? setServiceTarget({asset,record}) : setWorkChoiceAsset(asset)}>
                           <CheckIcon />{!isCompletedCard && record?.maintenanceType === 'checkup' ? 'Record check-up' : 'Record service'}</button>}
@@ -2039,6 +2041,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
           permissionSelection={serviceTarget.asset.sharedLink.selection} onClose={()=>setServiceTarget(null)}
           onSaved={()=>{setServiceTarget(null);void refreshSharedWork();}}/> : serviceTarget ? (
         <DesktopServiceModal
+          canUpdateUsage={serviceTarget.asset.ownerUserId===serviceTarget.asset.dealerUserId || serviceTarget.asset.permissions.canUpdateUsage===true}
           canManageSchedule={serviceTarget.asset.permissions.canCreateMaintenanceSchedules}
           askScheduleLink={!serviceTarget.standalone}
           standalone={serviceTarget.standalone}
@@ -2055,7 +2058,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
             assetYearModel: serviceTarget.asset.yearModel,
             assetCondition: serviceTarget.asset.condition,
             assetMeta: trackingAssetMeta(serviceTarget.asset),
-            currentUsage: serviceTarget.asset.currentUsage,
+            currentUsage: serviceTarget.record.currentUsage,
             usageMetric: serviceTarget.record.usageMetric || serviceTarget.asset.usageMetric,
           }}
           busy={isSavingService}

@@ -306,7 +306,10 @@ export async function buildAudienceReport(owner:string,ids:string[],audience:Aud
     }
     for(const asset of valued)Object.assign(rows[index.get(asset.id)!],dealerValuationExtras(asset,payloads.get(asset.valuationRunId),!scope || permitted.get(asset.id)?.valueExVat!=null,!scope || permitted.get(asset.id)?.replacementPriceExVat!=null));
     if(!scope || scope.permissions?.maintenanceReports) {
-      for(const [id,details] of await dealerServiceFacts(owner,assets))Object.assign(rows[index.get(id)!],details);
+      for(const [id,details] of await dealerServiceFacts(owner,assets)){
+        if(visible('usage'))Object.assign(rows[index.get(id)!],details);
+        else if(details['Service status'])rows[index.get(id)!]['Service status']=details['Service status'];
+      }
     }
   }
   if(audience==='Dealer' || audience==='Owner'){
@@ -318,7 +321,7 @@ export async function buildAudienceReport(owner:string,ids:string[],audience:Aud
           row['Due now']=asset.maintenanceAlerts.filter(alert=>alert.computedStatus==='due').length;
           row.Upcoming=asset.maintenanceAlerts.filter(alert=>alert.computedStatus==='due_soon').length;
         }
-        if(asset.maintenanceAlerts.length)row['Maintenance records']=asset.maintenanceAlerts.map(m=>[m.heading,m.dueDate,m.computedStatusLabel].filter(Boolean).join(' · ')).join('; ');
+        if(asset.maintenanceAlerts.length)row['Maintenance records']=asset.maintenanceAlerts.map(m=>[m.heading,visible('usage')?m.body:m.dueDate,m.computedStatusLabel].filter(Boolean).join(' · ')).join('; ');
       }
     }
     // Selecting Maintenance & problems grants the count. A legacy read-only

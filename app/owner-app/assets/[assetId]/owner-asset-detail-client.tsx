@@ -1561,7 +1561,7 @@ export default function OwnerAssetDetailClient({ assetId, view = 'summary', sect
       </section> : null}
 
       {section === 'marketplace' ? <MarketplaceSection draft={draft} ownerContext={ownerContext} action={action} busy={Boolean(actionBusy)} /> : null}
-      {section === 'maintenance' ? <MaintenanceSection metric={usageMetric} canUpdate={can('updateUsage')} assetTitle={draft.title} assetId={assetId} records={maintenance} action={action} busy={Boolean(actionBusy)} /> : null}
+      {section === 'maintenance' ? <MaintenanceSection canSchedule={can('scheduleMaintenance')} metric={usageMetric} canUpdate={can('updateUsage')} assetTitle={draft.title} assetId={assetId} records={maintenance} action={action} busy={Boolean(actionBusy)} /> : null}
       {section === 'dealer-tracking' ? <section className={`${styles.section} ${styles.editorSection}`}>
         {editorHeader('Dealer or Supplier tracking', 'Control what each dealer or supplier can see or update for this asset.')}
         {dealerTrackingLoading ? <p className={styles.ownerOptionsEmpty}>Loading dealer or supplier tracking settings…</p> : dealerTrackingError ? (
@@ -2116,8 +2116,10 @@ function MarketplaceSection({ draft, ownerContext, action, busy }: { draft: Asse
   );
 }
 
-function MaintenanceSection({ metric,canUpdate,assetId,assetTitle,records,action,busy }: { metric:string;canUpdate:boolean;assetId: string; assetTitle: string; records: Maintenance[]; action: (body: Record<string, unknown>, message: string) => Promise<void>; busy: boolean }) {
+function MaintenanceSection({ metric,canUpdate,canSchedule,assetId,assetTitle,records,action,busy }: { canSchedule:boolean;metric:string;canUpdate:boolean;assetId: string; assetTitle: string; records: Maintenance[]; action: (body: Record<string, unknown>, message: string) => Promise<void>; busy: boolean }) {
   const upcomingMaintenance = records.find((record) => record.status === 'upcoming') ?? null;
+  const [addOther,setAddOther]=useState(false);
+  const availableTypes=(['service','checkup'] as const).filter(type=>!records.some(r=>r.status==='upcoming' && r.maintenanceType===type));
   const [combined,setCombined]=useState(false);
   const [repeat,setRepeat]=useState(false);
   async function create(event: FormEvent<HTMLFormElement>) {
@@ -2127,7 +2129,7 @@ function MaintenanceSection({ metric,canUpdate,assetId,assetTitle,records,action
     const limits=combined ? {triggerType:'usage',usageMetric:metric,alertBeforeUnit:metric,
       calendarLimit:{alertDays:Number(data.days),months:repeat?Number(data.months):null},
       recurringEnabled:repeat,recurringIntervalUnit:repeat?metric:null} : {};
-    await action({ action: 'maintenance-create', triggerType: 'date', status: 'upcoming', alertBeforeValue: 7, alertBeforeUnit: 'days', ...data,...limits }, 'Maintenance item created.');
+    await action({ action: 'maintenance-create', emailOwner:data.ownerReminder==='on', triggerType: 'date', status: 'upcoming', alertBeforeValue: 7, alertBeforeUnit: 'days', ...data,...limits }, 'Maintenance item created.');
     form.reset();
   }
   return (
@@ -2136,7 +2138,7 @@ function MaintenanceSection({ metric,canUpdate,assetId,assetTitle,records,action
       <p className={styles.editorIntro}>{upcomingMaintenance
         ? hasRecurringMaintenance(upcomingMaintenance)
           ? 'A recurring schedule is already in place. Complete the physical work below to move to the next schedule.'
-          : 'Maintenance is already scheduled. Complete the physical work below before adding another schedule.'
+          : 'Maintenance is already scheduled. You can have one active service and one active checkup.'
         : 'Schedule and manage maintenance.'}</p>
       {upcomingMaintenance ? (
         <div className={styles.recordList}>
@@ -2149,9 +2151,11 @@ function MaintenanceSection({ metric,canUpdate,assetId,assetTitle,records,action
             {upcomingMaintenance.readingWarning && <p>{upcomingMaintenance.readingWarning} {canUpdate && <Link href={`/owner-app/assets/${assetId}/manage/usage`}>Update usage</Link>}</p>}
           </article>
         </div>
-      ) : (
+      ) : null}
+      {canSchedule && availableTypes.length===1 && !addOther && <button type="button" className={styles.maintenanceAddButton} onClick={()=>setAddOther(true)}>Schedule {availableTypes[0]}</button>}
+      {canSchedule && availableTypes.length>0 && (!upcomingMaintenance || addOther) && (
         <form className={styles.formGrid} onSubmit={(event) => void create(event)}>
-          <label className={styles.field}><span>Type</span><select name="maintenanceType"><option value="service">Service</option><option value="checkup">Checkup</option></select></label>
+          <label className={styles.field}><span>Type</span><select name="maintenanceType">{availableTypes.map(type=><option key={type} value={type}>{type==='service'?'Service':'Checkup'}</option>)}</select></label>
           <label className={styles.field}><span>Due date</span><DateInput name="dueDate" required /></label>
           {metric!=='not_applicable' && <label className={styles.field}><span>Based on</span>
             <select value={combined?'both':'date'} onChange={e=>setCombined(e.target.value==='both')}>
@@ -2167,8 +2171,9 @@ function MaintenanceSection({ metric,canUpdate,assetId,assetTitle,records,action
               <label className={styles.field}><span>Or every ({metric})</span><input type="number" min=".01" step=".01" name="recurringIntervalValue" required/></label>
             </>}
           </>}
-          <label className={`${styles.field} ${styles.fieldFull}`}><span>Title</span><input name="title" required placeholder="Next service" /></label>
+          <label className={`${styles.field} ${styles.fieldFull}`}><span>Title</span><input name="title" required placeholder="Work to schedule" /></label>
           <label className={`${styles.field} ${styles.fieldFull}`}><span>Notes</span><textarea name="notes" /></label>
+          <label><input type="checkbox" name="ownerReminder" defaultChecked/> Email reminders to the owner</label>
           <button className={`${styles.maintenanceAddButton} ${styles.fieldFull}`} type="submit" disabled={busy}>Add maintenance</button>
         </form>
       )}

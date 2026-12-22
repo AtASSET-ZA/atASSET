@@ -6,17 +6,21 @@ function source(path) {
   return readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 }
 
-test('Owner and Manager apps show the active schedule instead of another scheduling form', () => {
+test('Owner and Manager apps show active jobs and only offer unscheduled types', () => {
   const fieldClient = source('components/manager/maintenance-client.tsx');
   const ownerClient = source('app/owner-app/assets/[assetId]/owner-asset-detail-client.tsx');
 
   assert.match(fieldClient, /const upcomingMaintenance = maintenanceRecords\.find/);
-  assert.match(fieldClient, /\{canSchedule && !upcomingMaintenance \? \(/);
+  for(const client of [fieldClient,ownerClient]){
+    assert.match(client,/filter\(type=>!\w+\.some\(r=>r.status==='upcoming' && r.maintenanceType===type\)\)/);
+    assert.match(client,/canSchedule && availableTypes.length>0 && \(!upcomingMaintenance \|\| addOther\)/);
+    assert.match(client,/availableTypes.map\(type=>/);
+  }
   assert.match(fieldClient, /A recurring schedule is already in place\./);
   assert.match(fieldClient, /Next due[\s\S]*ownerMaintenanceDueLabel\(upcomingMaintenance\)/);
   assert.match(ownerClient, /Recurring schedule already in place/);
   assert.match(ownerClient, /Next: \{upcomingMaintenance\.title\}/);
-  assert.match(ownerClient, /upcomingMaintenance \? \([\s\S]*\) : \(\s*<form/);
+  assert.match(ownerClient, /name="ownerReminder"/);
 });
 
 test('Managers can load schedules and are routed into the recorded-work flow', () => {

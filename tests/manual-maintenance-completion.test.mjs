@@ -83,7 +83,7 @@ test('service and repair entries complete service schedules while checks complet
 test('early recurring maintenance advances from actual completion usage', () => {
   assert.match(
     maintenance,
-    /const baseUsage = completedRecord\.completedUsage[\s\S]*\?\? completedRecord\.currentUsage[\s\S]*\?\? completedRecord\.dueUsage/,
+    /const baseUsage = completedRecord\.completedUsage;\s+if \(baseUsage===null\) throw Error\('COMPLETION_USAGE_REQUIRED'\)/,
   );
   assert.doesNotMatch(
     maintenance,

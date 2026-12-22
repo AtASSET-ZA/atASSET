@@ -70,3 +70,14 @@ test('repeat preview starts at the completion reading and handles missing readin
   assert.equal(summary({...record, currentUsage: null}), 'Every 250 machine hours');
   assert.equal(summary({...record, triggerType: 'date', recurringIntervalUnit: 'days'}), 'Every 250 days');
 });
+
+test('calendar alerts and renewal previews use calendar months with end-of-month clamping',()=>{
+  const {addDateInterval,nextMaintenancePreview}=require('./helpers/load-ts.cjs')('lib/maintenance-units.ts');
+  assert.equal(addDateInterval('2028-03-31',-1,'months'),'2028-02-29');
+  assert.equal(addDateInterval('2027-03-31',-1,'months'),'2027-02-28');
+  assert.equal(addDateInterval('2027-01-02',-2,'weeks'),'2026-12-19');
+  const job={triggerType:'usage',usageMetric:'hours',calendarLimit:{months:12},recurringIntervalValue:250,recurringIntervalUnit:'hours'};
+  assert.equal(nextMaintenancePreview(job,'2024-02-29',110),'Next due at 360 machine hours or on 28 February 2025, whichever comes first.');
+  assert.match(nextMaintenancePreview(job,'2024-02-29',null),/Confirm/);
+  assert.equal(nextMaintenancePreview({triggerType:'date',dueDate:'2027-01-31',recurringIntervalValue:1,recurringIntervalUnit:'months'},'2027-01-10',null),'Next due on 28 February 2027.');
+});

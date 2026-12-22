@@ -183,7 +183,18 @@ function formatDue(record: AssetMaintenanceRecord): string {
     : formatUsage(record.dueUsage, record.usageMetric ?? record.assetUsageMetric) + (record.calendarLimit?" or "+formatDateOnly(record.dueDate):"");
 }
 
-function formatRemaining(record: AssetMaintenanceRecord): string {
+function reportReading(record:AssetMaintenanceRecord):string {
+  const unit=record.usageMetric ?? record.assetUsageMetric;
+  const confirmed=formatUsage(record.currentUsage,unit);
+  return [confirmed,record.estimatedUsage!=null?'Estimated '+formatUsage(record.estimatedUsage,unit):'',record.readingWarning].filter(Boolean).join(' · ');
+}
+
+function formatRemaining(record:AssetMaintenanceRecord):string {
+  const label=remainingLabel(record);
+  return record.estimatedUsage!=null && !record.dateLeads ? 'Estimated · '+label : label;
+}
+
+function remainingLabel(record: AssetMaintenanceRecord): string {
   if (record.status === 'cancelled') return 'Cancelled';
   if (record.status === 'done') return 'Completed';
   if ((record.triggerType === 'date'||record.dateLeads) && typeof record.daysUntilDue === 'number') {
@@ -259,7 +270,7 @@ function buildAssetRows(asset: AssetMaintenanceAssetOption | null, scope: string
     { label: 'Category', value: asset.categoryLabel || asset.kind || '-' },
     { label: 'Asset', value: asset.title || '-' },
     { label: 'Year Model', value: asset.yearModel ? String(asset.yearModel) : '-' },
-    { label: 'Usage', value: formatUsage(asset.usageReading, asset.usageMetric) },
+    { label: asset.usageEstimated ? 'Estimated usage' : 'Usage', value: formatUsage(asset.usageReading, asset.usageMetric) },
     { label: 'Condition', value: asset.condition || '-' },
     { label: 'Current Value', value: hideValues ? 'Hidden' : formatMoney(asset.value) },
   ];
@@ -337,7 +348,7 @@ function renderRecord(record: AssetMaintenanceRecord): string {
     : [
         { label: 'Due', value: formatDue(record) },
         { label: 'Time / Usage Remaining', value: formatRemaining(record) },
-        { label: 'Current Usage', value: formatUsage(record.currentUsage, record.usageMetric ?? record.assetUsageMetric) },
+        { label: 'Last confirmed usage', value: reportReading(record) },
         { label: 'Assigned To', value: record.assignedName || 'Unassigned' },
         { label: 'Reminder', value: formatAlert(record) },
         { label: 'Recurring', value: formatRecurring(record) },
@@ -486,7 +497,7 @@ function recordRow(record: AssetMaintenanceRecord): XlsxCellValue[] {
     cell(record.calendarLimit ? 'Whichever comes first' : record.triggerType === 'date' ? 'Specific Date' : 'Usage', 'text'),
     cell(formatDue(record), 'text'),
     cell(formatRemaining(record), 'text'),
-    cell(formatUsage(record.currentUsage, record.usageMetric ?? record.assetUsageMetric), 'text'),
+    cell(reportReading(record), 'text'),
     cell(formatAlert(record), 'text'),
     cell(formatRecurring(record), 'text'),
     cell(record.assignedName || 'Unassigned', 'text'),
@@ -530,7 +541,7 @@ export function buildAssetMaintenanceWorkbook(options: AssetMaintenanceReportOpt
     [cell('Maintenance Records', 'section')],
     [
       cell('Asset', 'tableHeader'), cell('Maintenance Item', 'tableHeader'), cell('Type', 'tableHeader'), cell('Status', 'tableHeader'),
-      cell('Trigger', 'tableHeader'), cell('Due', 'tableHeader'), cell('Time / Usage Remaining', 'tableHeader'), cell('Current Usage', 'tableHeader'),
+      cell('Trigger', 'tableHeader'), cell('Due', 'tableHeader'), cell('Time / Usage Remaining', 'tableHeader'), cell('Last confirmed usage', 'tableHeader'),
       cell('Reminder', 'tableHeader'), cell('Recurring', 'tableHeader'), cell('Assigned To', 'tableHeader'), cell('Planning Notes', 'tableHeader'),
       cell('Completed On (SAST)', 'tableHeader'), cell('Completed Usage', 'tableHeader'), cell('Completed By', 'tableHeader'), cell('Completion Notes', 'tableHeader'),
       cell('Record Source', 'tableHeader'), cell('Recorded Location', 'tableHeader'), cell('Latitude', 'tableHeader'), cell('Longitude', 'tableHeader'),

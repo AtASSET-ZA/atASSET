@@ -71,5 +71,7 @@ export async function teamMaintenanceResponse(request: Request, recordId?: strin
     const params = new URL(request.url).searchParams;
     const data = await filterTeamMaintenance(resolved.context,await listAssetMaintenanceData(scope.grant.ownerId,{assetId:params.get('assetId') === 'all' ? null : params.get('assetId'),type:['service','checkup','repair'].includes(params.get('type') || '') ? params.get('type') as 'service'|'checkup'|'repair' : null,status:['upcoming','done'].includes(params.get('status') || '') ? params.get('status') as 'upcoming'|'done' : null,assignedTo:params.get('assignedTo') === 'all' ? null : params.get('assignedTo')}));
     return NextResponse.json({ok:true,...data},{headers:{'Cache-Control':'private, no-store'}});
-  } catch(error) {return NextResponse.json({ok:false,error:error instanceof TeamAccessError ? error.message : 'The maintenance request could not be completed. Check your access and work details.'},{status:error instanceof TeamAccessError ? error.status : 400});}
+  } catch(error) {return NextResponse.json({ok:false,error:error instanceof TeamAccessError ? error.message :
+    error instanceof Error && error.message.startsWith('This asset already has an open ') ? error.message :
+    error instanceof Error && error.message==='COMPLETION_USAGE_REQUIRED' ? 'Confirm the actual reading with the owner before repeating this job.' : 'The maintenance request could not be completed. Check your access and work details.'},{status:error instanceof TeamAccessError ? error.status : 400});}
 }

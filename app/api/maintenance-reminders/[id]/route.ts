@@ -40,7 +40,14 @@ async function handle(request:NextRequest,{params}:{params:{id:string}}){try{
      [record.userId,record.assetId,session.user.id]);
    return !!access.rows.length;
  };
- const canUpdateUsage=canComplete && canUpdate(writeAccess?.permissionSelection,'usage');
+ const meterPermission=async(selection?:PermissionSelection,client:Parameters<typeof trackingEmailPermission>[5]=getDb())=>{
+   if(owner)return true;
+   if(source?.share_token && source.scheduler_id===session.user.id)return canUpdate(selection,'usage');
+   const access=await client.query(`SELECT id FROM dealer_maintenance_access WHERE owner_user_id=$1 AND asset_register_item_id=$2
+     AND dealer_user_id=$3 AND is_active AND can_add_maintenance AND can_update_usage FOR SHARE`,[record.userId,record.assetId,session.user.id]);
+   return !!access.rows.length;
+ };
+ const canUpdateUsage=canComplete && await meterPermission(writeAccess?.permissionSelection);
  if(request.method==='GET'){
   if(request.nextUrl.searchParams.get('checklist')==='1'){if(!canComplete)return businessJson({error:'Completion permission is required.'},403);return businessJson({items:await listAssetChecklistItems(record.userId,record.assetId)});}
   const scheduler=(await getDb().query('SELECT name,email FROM "user" WHERE id=$1',[source?.scheduler_id||record.userId])).rows[0];
@@ -61,7 +68,7 @@ async function handle(request:NextRequest,{params}:{params:{id:string}}){try{
  const result=await completeAssetMaintenanceRecord(record.userId,record.id,{completedAt:body.completedAt,completedUsage:body.completedUsage,completedNotes:body.completedNotes,completedBy:body.completedBy,maintenanceWork:body.maintenanceWork,continueSchedule:body.continueSchedule},{assetId:record.assetId,before:async client=>{
   const current=await grant(true,client);
   if(body.continueSchedule===false && !await canManageSchedule(client))throw Error('Scheduling permission required.');
-  if(!current || (body.completedUsage!=null&&!canUpdate(current.permissionSelection,'usage')))throw Error('Maintenance access has changed.');
+  if(!current || (body.completedUsage!=null&&!await meterPermission(current.permissionSelection,client)))throw Error('Maintenance access has changed.');
   await setAssetHistoryActor(client,session.user.id,session.user.name||session.user.email,'Maintenance reminder');
  },after:async(client,completed)=>{if(!owner)await recordSharingUsage({accountId:session.user.id,actorId:session.user.id,assetId:record.assetId,token:source?.share_token||undefined,metric:'contribution',eventKey:`maintenance-reminder:${completed.id}`},client);}});
  return businessJson({ok:true,status:result.completed.status});

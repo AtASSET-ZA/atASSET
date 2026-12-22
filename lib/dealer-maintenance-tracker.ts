@@ -151,6 +151,7 @@ export type DealerMaintenanceRecordSummary = {
   estimatedUsage?: number | null;
   estimatedDueDate?: string | null;
   currentUsage: number | null;
+  daysUntilDue?: number|null;
   remainingUsage: number | null;
   usageMetric: AssetMaintenanceUsageMetric | null;
   alertBeforeValue: number | null;
@@ -440,6 +441,7 @@ function recordSummary(record: AssetMaintenanceRecord): DealerMaintenanceRecordS
     currentUsage: record.currentUsage,
     estimatedUsage: record.estimatedUsage,
     estimatedDueDate: record.estimatedDueDate,
+    daysUntilDue: record.daysUntilDue,
     remainingUsage: record.remainingUsage,
     usageMetric: record.usageMetric,
     alertBeforeValue: record.alertBeforeValue,
@@ -1862,8 +1864,10 @@ export async function recordDealerStandaloneMaintenance(input: {
       completedBy: input.completion.completedBy,
     },
     { before: async client => {
-      const access = await client.query(`SELECT id FROM dealer_maintenance_access WHERE id=$1::uuid AND dealer_user_id=$2 AND owner_user_id=$3 AND asset_register_item_id=$4::uuid AND is_active=true AND can_add_maintenance=true FOR SHARE`, [input.accessId, input.dealerUserId, asset.ownerUserId, asset.assetId]);
+      const access = await client.query(`SELECT id,can_update_usage FROM dealer_maintenance_access WHERE id=$1::uuid AND dealer_user_id=$2 AND owner_user_id=$3 AND asset_register_item_id=$4::uuid AND is_active=true AND can_add_maintenance=true FOR SHARE`, [input.accessId, input.dealerUserId, asset.ownerUserId, asset.assetId]);
       if (!access.rows.length) throw new Error('MAINTENANCE_ADD_PERMISSION_REQUIRED');
+      if (input.completion.completedUsage!=null && asset.ownerUserId!==input.dealerUserId && !access.rows[0].can_update_usage)
+        throw Error('MAINTENANCE_USAGE_PERMISSION_REQUIRED');
       await setAssetHistoryActor(client,input.dealerUserId,typeof input.completion.completedBy === 'string' ? input.completion.completedBy : 'Dealer or Supplier','Dealer or Supplier maintenance');
     }, after:async (client,record) => (await import('./business-credits')).spendBusinessCredit(client,input.dealerUserId,'Completed maintenance','maintenance:'+record.id) },
   );
@@ -1965,8 +1969,10 @@ export async function completeDealerTrackedMaintenance(input: {
     openRecord.id,
     input.completion,
     { assetId: asset.assetId, before: async client => {
-      const access = await client.query(`SELECT id,can_create_maintenance_schedules FROM dealer_maintenance_access WHERE id=$1::uuid AND dealer_user_id=$2 AND owner_user_id=$3 AND asset_register_item_id=$4::uuid AND is_active=true AND can_add_maintenance=true FOR SHARE`, [input.accessId, input.dealerUserId, asset.ownerUserId, asset.assetId]);
+      const access = await client.query(`SELECT id,can_create_maintenance_schedules,can_update_usage FROM dealer_maintenance_access WHERE id=$1::uuid AND dealer_user_id=$2 AND owner_user_id=$3 AND asset_register_item_id=$4::uuid AND is_active=true AND can_add_maintenance=true FOR SHARE`, [input.accessId, input.dealerUserId, asset.ownerUserId, asset.assetId]);
       if (!access.rows.length) throw new Error('MAINTENANCE_ADD_PERMISSION_REQUIRED');
+      if (input.completion.completedUsage!=null && asset.ownerUserId!==input.dealerUserId && !access.rows[0].can_update_usage)
+        throw Error('MAINTENANCE_USAGE_PERMISSION_REQUIRED');
       if (input.completion.continueSchedule === false && !access.rows[0].can_create_maintenance_schedules)
         throw new Error('MAINTENANCE_SCHEDULE_PERMISSION_REQUIRED');
       await (await import('./business-credits')).spendBusinessCredit(client,input.dealerUserId,'Completed maintenance','maintenance:'+openRecord.id);
@@ -2028,7 +2034,7 @@ function usageLabel(value: number | null, metric: AssetMaintenanceUsageMetric | 
 
 function notificationBody(asset: DealerMaintenanceTrackedAsset, record: DealerMaintenanceRecordSummary): string {
   const label = record.maintenanceType === 'checkup' ? 'checkup' : 'service';
-  if (record.dateLeads) return `${asset.assetTitle}: ${label} due on ${record.dueDate} or at ${usageLabel(record.dueUsage,record.usageMetric)}, whichever comes first.`;
+  if (record.calendarLimit && record.dueDate) return `${asset.assetTitle}: ${label} due on ${new Date(record.dueDate+'T00:00:00Z').toLocaleDateString('en-GB',{timeZone:'UTC',dateStyle:'long'})} or at ${usageLabel(record.dueUsage,record.usageMetric)}, whichever comes first.`;
   if (record.estimatedUsage != null) return `${asset.assetTitle}: ${label} is ${record.computedStatus === 'due_soon' ? 'approaching' : 'estimated to be due'}. Confirm the actual meter reading.${record.estimatedDueDate ? ` Estimated ${label} date: ${record.estimatedDueDate}.` : ''}`;
   if (record.computedStatus === 'overdue') {
     return record.triggerType === 'usage'

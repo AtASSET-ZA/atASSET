@@ -4349,9 +4349,6 @@
 .modalForm[data-upload-slide] .fileQueueList { max-height: none; overflow: visible; }
 .modalForm[data-upload-slide] .formGrid { gap: .75rem 1.1rem; }
 .modalForm[data-upload-slide] .notesField textarea { min-height: 3.2rem; height: 3.2rem; }
-.filePages { display: flex; align-items: center; justify-content: space-between; gap: .6rem; padding: .4rem .8rem; }
-.filePages button { padding: .45rem .75rem; border: 1px solid var(--app-line); border-radius: .65rem; color: var(--app-text); background: var(--app-surface); font: inherit; cursor: pointer; }
-.filePages button:disabled { opacity: .5; }
 
 .scopeChoices {
   display: grid;
@@ -4381,7 +4378,7 @@
   font-size: .72rem;
   white-space: nowrap;
 }
-.modalForm[data-upload-slide='details'] .expiryFields { display: contents; }
+.modalForm[data-upload-slide='details'] .expiryFields { display: grid; gap: .5rem; min-width: 0; }
 .modalForm[data-upload-slide='details'] .formGrid > .field input,
 .modalForm[data-upload-slide='details'] .expiryToggle {
   box-sizing: border-box;
@@ -4399,15 +4396,7 @@
   border-radius: .85rem;
   background: var(--app-surface-soft, #f3f8f5);
 }
-.modalForm[data-upload-slide='details'] .expiryFields:first-child > label { grid-column: 1 / -1; }
-@container (min-width: 38rem) {
-  .modalForm[data-upload-slide='details'] .formGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  /* Keep the revealed date under its switch and the notes under the title. */
-  .modalForm[data-upload-slide='details'] .formGrid:has(> .field:first-child) .expiryFields > .field { grid-area: 2 / 2; }
-  .modalForm[data-upload-slide='details'] .expiryFields:has(> .field) + .notesField { grid-column: 1; grid-row: 2; }
-  .modalForm[data-upload-slide='details'] .expiryFields:first-child:has(> .field) > label { grid-column: auto; }
-  .modalForm[data-upload-slide='details'] .expiryFields:first-child + .notesField { grid-column: 1 / -1; }
-}
+
 .modalForm[data-upload-slide='details'] .expiryToggle input {
   appearance: none;
   box-sizing: border-box;
@@ -4538,9 +4527,7 @@
 .reviewFile > button { min-height:2.75rem; flex:none; }
 .reviewFile strong, .reviewFile small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .reviewFile small { color:var(--app-muted,#536d62); font-size:.8rem; }
-.reviewPager { display:flex; align-items:center; gap:.3rem; font-size:.8rem; }
-.reviewPager button { min-width:2.75rem; min-height:2.75rem; padding:.3rem .55rem; background:var(--app-surface); color:inherit; border:1px solid var(--app-line); border-radius:.5rem; cursor:pointer; }
-.reviewPager button:disabled { opacity:.45; }
+
 :where(.page,.uploadHost) :is(.modalFooter,.assetSelectionFooter,[data-download-footer]) button[data-document-back] {
   box-sizing:border-box;
   width:min(8.75rem,100%) !important;
@@ -4552,7 +4539,7 @@
    the shared asset chooser. Disposal attachments use their own wizard sizing. */
 @layer aim4price-step-actions {
   [data-document-flow] .modalBackdrop :is(.modalFooter, .assetSelectionFooter, [data-download-footer]) button,
-  [data-document-flow] :is(.filePages, .reviewPager) button {
+  [data-document-flow] .filePages button {
     box-sizing: border-box;
     width: auto !important;
     min-width: 5.5rem !important;
@@ -4568,7 +4555,7 @@
 
 [data-document-flow] .reviewFile { flex-wrap: wrap; }
 [data-document-flow] .reviewFile > span { flex-basis: 12rem; }
-[data-document-flow] .reviewPager { flex-wrap: wrap; }
+
 
 .trashButton,
 .removeQueuedFile {
@@ -4595,4 +4582,111 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
   gap: 1rem;
+}
+
+/* Keep document identity, assignment and renewal visible before opening. */
+.documentCard .documentBody { container-type: inline-size; }
+.documentCard .documentTitleRow:has(.cardDetail) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1.35fr) minmax(0, 1.1fr) minmax(10rem, .85fr) auto;
+}
+.cardDetail {
+  display: grid;
+  gap: .35rem;
+  border-left: 1px solid var(--app-line, #d4e1dc);
+  padding-left: 1.25rem;
+  color: var(--app-text, #153d31);
+}
+.cardDetail > span { font-size: .85rem; color: var(--app-text-muted, #455e58); font-weight: 700; }
+.cardDetail strong { display: flex; align-items: center; gap: .45rem; min-width: 0; flex-wrap: wrap; }
+.cardDetail strong span { overflow-wrap: anywhere; }
+.cardDetail svg { width: 1.25rem; height: 1.25rem; flex: none; }
+.cardDetail strong[data-tone="warning"] { color: #985600; }
+.cardDetail strong[data-tone="danger"] { color: #ae3030; }
+@container (max-width: 55rem) {
+  .documentCard .documentTitleRow:has(.cardDetail) { grid-template-columns: auto minmax(0, 1fr) auto; gap: .75rem; }
+  .cardDetail { grid-column: 2 / -1; padding: 0; border: 0; }
+  .documentTitleRow .disclosureAction { grid-area: 1 / 3; width: auto; }
+}
+
+/* One file navigator for selection and review. */
+.reviewFile { flex-wrap: wrap; container-type: inline-size; }
+.filePages {
+  display: grid;
+  grid-template-columns: 1fr minmax(0, 12rem) 1fr;
+  gap: .6rem;
+  align-items: center;
+  box-sizing: border-box;
+  flex: 0 0 100%;
+  padding: .7rem;
+  background: var(--app-surface-soft, #eff9f4);
+  border-radius: .85rem;
+  color: var(--app-text, #123d30);
+}
+.fileQueueList + .filePages { margin: 0 .75rem .75rem; }
+.filePages button {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .55rem;
+  border: 1px solid #9bbcaf;
+  border-radius: .85rem;
+  padding: .65rem .95rem;
+  background: var(--app-surface, white);
+  color: inherit;
+  font: inherit;
+  font-weight: 750;
+  cursor: pointer;
+}
+.filePages button:last-child { justify-self: end; }
+.filePages button:first-child::before { content: '←'; }
+.filePages button:last-child::after { content: '→'; }
+.filePages button:enabled:hover { border-color: #227859; box-shadow: 0 2px 6px #104e3414; }
+.filePages button:disabled { background: #edf0ef; color: #5f6c68; border-color: #ccd6d2; cursor: default; opacity: 1; }
+.filePosition { display: grid; gap: .45rem; text-align: center; font-weight: 800; }
+.filePosition > div { display: flex; justify-content: center; gap: .22rem; }
+.filePosition span { height: .35rem; border-radius: .3rem; flex: 1 1 0; max-width: 2rem; background: #bddcc9; }
+.filePosition [data-current] { background: #087d48; }
+.reviewFile > button, .fileQueueList button[aria-haspopup="dialog"] {
+  display: inline-flex; align-items: center; justify-content: center; gap: .5rem;
+}
+.reviewFile > button svg, .fileQueueList button svg, .expiryToggle svg, .titleInput svg {
+  width: 1.2rem; height: 1.2rem; flex: none;
+}
+.fileQueue { container-type: inline-size; }
+@container (max-width: 32rem) {
+  .filePages { grid-template-columns: 1fr 1fr; gap: .5rem; }
+  .filePosition { grid-area: 1 / 1 / 2 / -1; }
+  .filePages button::before, .filePages button::after { display: none; }
+}
+
+/* File details */
+.batchHeading { font-size: 1.12rem; margin: .25rem 0 0; }
+.modalForm[data-upload-slide='details'] .field > span,
+.expiryCaption {
+  color: var(--app-text, #163c31);
+  font-size: .94rem;
+  font-weight: 750;
+  text-transform: none;
+  letter-spacing: normal;
+  line-height: 1.35;
+  justify-content: start;
+  gap: .25rem;
+}
+.modalForm[data-upload-slide='details'] .notesField > span em { font-size: inherit; color: inherit; }
+.titleInput { position: relative; min-width: 0; }
+.titleInput svg { position: absolute; top: 50%; right: 1rem; transform: translateY(-50%); pointer-events: none; }
+.accountDocumentModal .titleInput input { padding-right: 3rem; font-weight: 650; }
+.expiryToggle span { display: inline-flex; align-items: center; gap: .55rem; }
+.modalForm[data-upload-slide='details'] .expiryToggle { align-self: start; }
+.modalForm[data-upload-slide='details'] .formGrid { align-items: start; }
+.modalForm[data-upload-slide='details'] .notesField { grid-column: 1 / -1; }
+@container (min-width: 38rem) {
+  .modalForm[data-upload-slide='details'] .formGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .modalForm[data-upload-slide='details'] [data-batch] .notesField { grid-column: auto; }
+  .modalForm[data-upload-slide='details'] [data-batch] .notesField textarea { height: 3.25rem; min-height: 3.25rem; }
+}
+@layer aim4price-step-actions {
+  .modalForm:is([data-upload-slide="details"], [data-upload-slide="files"]) .modalFooter button[data-document-back] { margin-right: auto !important; }
 }

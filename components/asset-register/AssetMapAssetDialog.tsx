@@ -20,8 +20,8 @@ export type MapAssetOption = {
 };
 
 const groups = [
-  {mapped:false, title:'Map unmapped assets', description:'Add assets to the map.', icon:'pin'},
-  {mapped:true, title:'Manage mapped assets', description:'Update existing map locations.', icon:'map'},
+  {mapped:false, title:'Map unmapped assets', description:'No current or usual pin yet.', icon:'pin'},
+  {mapped:true, title:'Manage mapped assets', description:'Update current or usual locations.', icon:'map'},
 ] as const;
 
 type Props = { registerLabel: string; assets: MapAssetOption[]; onSelect: (id: string) => void; onClose: () => void };

@@ -1,6 +1,6 @@
 import type {PoolClient} from 'pg';
 import type {TeamScope} from './team-access';
-import {splitSite} from './asset-site';
+import {isNoBase,splitSite} from './asset-site';
 import {writeAssetSite} from './asset-site-db';
 
 export type MapSetup = {fixed?:boolean; usualSite?:string};
@@ -12,7 +12,10 @@ export function parseMapSetup(value:unknown, team:boolean): MapSetup | null {
   if (usualSite !== undefined) {
     if (fixed || typeof usualSite !== 'string' || usualSite.length > 2000 || /[\x00-\x1f]/.test(usualSite)) return null;
     const pin = splitSite(usualSite);
-    if (!pin.latitude || (!Number(pin.latitude) && !Number(pin.longitude))) return null;
+    if (pin.latitude) {
+      if (!Number(pin.latitude) && !Number(pin.longitude)) return null;
+    } else if (!usualSite.trim() || usualSite.length > 180 || usualSite !== usualSite.trim() ||
+        isNoBase(usualSite) || /(?:^|· )GPS\s/i.test(usualSite)) return null;
   }
   return {fixed,usualSite};
 }

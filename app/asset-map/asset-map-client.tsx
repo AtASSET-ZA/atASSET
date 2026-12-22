@@ -76,6 +76,7 @@ type AssetMapItem = {
   yearModel: number | null;
   lastScannedAtIso: string | null;
   fixedLocation?: boolean;
+  defaultFixed?: boolean;
   hasSavedPins?: boolean;
   hasPastRoutes?: boolean;
   usualSite?: string;
@@ -483,7 +484,7 @@ function hasCoordinates(asset: AssetMapItem): boolean {
 
 // Project markers only. Editing and reports always use the original current records.
 function usualPosition(asset: AssetMapItem): AssetMapItem {
-  if (asset.fixedLocation && hasCoordinates(asset)) return asset;
+  if (asset.fixedLocation && !asset.usualSite && hasCoordinates(asset)) return asset;
   const site = splitSite(asset.usualSite || '');
   return {...asset,
     lastKnownLat: site.latitude ? Number(site.latitude) : null,
@@ -633,7 +634,6 @@ function numberMappedAssets(assets: AssetMapItem[]): NumberedAssetMapItem[] {
 export default function AssetMapClient() {
   const desktop = useDesktopControls();
   const [assetPickerOpen, setAssetPickerOpen] = useState(false);
-  const [locationStatusHost, setLocationStatusHost] = useState<HTMLSpanElement | null>(null);
   const [locationDialog,setLocationDialog]=useState<{ asset: AssetMapItem; view: LocationView } | null>(null);
   const [photoViewer,setPhotoViewer]=useState<{assetId:string;title:string;urls:string[];index:number}|null>(null);
   const photoTrigger=useRef<HTMLButtonElement|null>(null);
@@ -1587,8 +1587,8 @@ export default function AssetMapClient() {
   return (
     <main className={styles.page}>
       {assetPickerOpen && <AssetMapAssetDialog
-        registerLabel={`${selectedRegisterId === ALL_REGISTER_FILTER_ID ? 'All registers' : selectedFilterLabel} · ${showUsual ? 'Usual location' : 'Current location'}`}
-        assets={filterAssetsByRegister(assets, selectedRegisterId).map(asset => ({ id: asset.id, title: asset.title || 'Saved asset', subtitle: buildAssetMeta(asset), register: asset.registerLabel || asset.registerName, serial: asset.serialNumber, registration: asset.licenseRegistrationNumber, mapped: hasCoordinates(asset) }))}
+        registerLabel={selectedRegisterId === ALL_REGISTER_FILTER_ID ? 'All registers' : selectedFilterLabel}
+        assets={filterAssetsByRegister(currentAssets, selectedRegisterId).map(asset => ({ id: asset.id, title: asset.title || 'Saved asset', subtitle: buildAssetMeta(asset), register: asset.registerLabel || asset.registerName, serial: asset.serialNumber, registration: asset.licenseRegistrationNumber, mapped: hasCoordinates(asset) || hasCoordinates(usualPosition(asset)) }))}
         onClose={() => { setAssetPickerOpen(false); requestAnimationFrame(() => locationTrigger.current?.focus()); }}
         onSelect={id => {
           const asset = currentAssets.find(item => item.id === id);
@@ -1622,13 +1622,15 @@ export default function AssetMapClient() {
         </div>
       </AssetAccessSettingsDialog>}
       {locationDialog?.view==='history' &&<AssetLocationHistoryDialog savedPinsOnly={locationDialog.asset.fixedLocation && !showPastRoutes} initialTab={locationDialog.asset.fixedLocation ? (locationDialog.asset.hasSavedPins ? 'observations' : 'movement') : undefined} assetId={locationDialog.asset.id} title={locationDialog.asset.title} onClose={closeLocationDialog}/>}
-      {locationDialog?.view==='update' && editingAsset && <AssetAccessSettingsDialog locationLayout title={hasCoordinates(editingAsset) ? "Update location" : "Set location"} assetTitle={<>{locationDialog.asset.title}<span ref={setLocationStatusHost}/></>} onClose={closeLocationDialog}>
+      {locationDialog?.view==='update' && editingAsset && <AssetAccessSettingsDialog locationLayout title={hasCoordinates(editingAsset) || hasCoordinates(usualPosition(editingAsset)) ? "Update location" : "Set location"} assetTitle={locationDialog.asset.title} onClose={closeLocationDialog}>
         <AssetLocationEditor onMapCancel={closeLocationDialog}
+          defaultFixed={editingAsset.defaultFixed}
+          property={editingAsset.kind==='property'}
           initialSite={editingAsset.usualSite || ''}
           onSiteSaved={site => {
             setAssets(items=>items.map(item=>item.id===editingAsset.id ? {...item,usualSite:site,usualUpdatedAt:site ? new Date().toISOString() : null} : item));
           }}
-          statusHost={locationStatusHost} siteEndpoint={desktop.url(`/api/asset-register/${locationDialog.asset.id}/usual-site`)} showLocationSummary={false} modeAssetId={allowTrackingSettings ? locationDialog.asset.id : undefined} fixedLocation={locationDialog.asset.fixedLocation} onModeChange={item=>{
+          siteEndpoint={desktop.url(`/api/asset-register/${locationDialog.asset.id}/usual-site`)} showLocationSummary={false} modeAssetId={allowTrackingSettings ? locationDialog.asset.id : undefined} fixedLocation={locationDialog.asset.fixedLocation} onModeChange={item=>{
           const id=locationDialog.asset.id;
           const update=(asset:AssetMapItem)=>({...asset,...item,trackingStatus:undefined,lastTrackedAtIso:undefined,lastTrackingContactAtIso:null});
           setAssets(current=>current.map(asset=>asset.id===id?update(asset):asset));
@@ -1768,7 +1770,7 @@ export default function AssetMapClient() {
                     </div>
                   ) : !mappedAssets.length ? (
                     <p className={styles.emptyState}>
-                      {showUsual ? 'No usual locations pinned yet. Add a pin under Usual location.' : 'No current locations saved yet. Set a location to place the first pin.'}
+                      {showUsual ? 'No storage pins yet. Choose Manage map assets to add one.' : 'No current locations saved yet. Set a location to place the first pin.'}
                     </p>
                   ) : !filteredMappedAssets.length ? (
                     <p className={styles.emptyState}>
@@ -2057,7 +2059,7 @@ export default function AssetMapClient() {
                 <div className={styles.mapEmpty}>
                   <strong>{showUsual ? 'No usual locations pinned yet.' : 'No current locations saved yet.'}</strong>
                   <span>
-                    {showUsual ? 'Choose a usual location on the map. An address alone has no pin.' : 'Use Manage map assets to set the first location.'}
+                    {showUsual ? 'Save a pin under Usual location to see it here. Addresses alone have no pin.' : 'Use Manage map assets to set the first location.'}
                   </span>
                 </div>
               ) : null}

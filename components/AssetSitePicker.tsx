@@ -32,9 +32,9 @@ export default function AssetSitePicker({context,value,target,allowAssetUpdate,o
   const [alsoSave,setAlsoSave] = useState(false);
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
-  const usualLocationHint = 'Saving a usual location won’t move the asset’s map pin.';
+  const usualLocationHint = 'Used to suggest a location for insurance. Your current pin stays unchanged.';
   const options = [
-    ...(target === 'insurance' && assetSite && (!isNoBase(assetSite) || siteAllowsNoBase !== 'no') ? [{value:'base' as const,label:'Use asset location'}] : []),
+    ...(target === 'insurance' && assetSite && (!isNoBase(assetSite) || siteAllowsNoBase !== 'no') ? [{value:'base' as const,label:'Use usual location'}] : []),
     ...(savedSite && (target === 'asset' || savedSite !== assetSite) ? [{value:'pin' as const,label:fixed?'Use fixed location':'Use saved map position'}] : []),
     {value:'manual' as const,label:'Enter a site or address'},
     {value:'map' as const,label:'Choose on map'},
@@ -44,7 +44,7 @@ export default function AssetSitePicker({context,value,target,allowAssetUpdate,o
   const captions: Record<Exclude<Step,'choices'>,string> = {
     base: 'Copy the usual location from the asset register.',
     pin: fixed ? 'Use its fixed pin.' : 'Reuse the saved pin.',
-    manual: 'Farm, shed or street.',
+    manual: target==='asset' ? 'Address only, no pin.' : 'Farm, shed or street.',
     map: target === 'asset' ? 'Drop a pin.' : 'Pin the insured site.',
     none: 'Moves between sites.',
     clear: target === 'asset' ? 'Remove the saved site.' : 'Remove the site from this insurance record.',
@@ -97,7 +97,7 @@ export default function AssetSitePicker({context,value,target,allowAssetUpdate,o
   const pin = policyLocation && step==='pin' ? splitSite(selected) : undefined;
   let panelLabel = 'Storage location';
   let detail = noBase ? noUsualBase : displayedSite;
-  let subtitle = target==='insurance' ? captions[step] : '';
+  let subtitle = target==='insurance' ? captions[step] : step==='manual' ? 'This address is saved for insurance suggestions. It won’t add a map pin.' : '';
   let saveLabel = step==='clear' ? 'Clear location' : target==='asset' ? 'Save location' : 'Use location';
   if (policyLocation) {
     if (step==='manual') {

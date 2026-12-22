@@ -338,7 +338,7 @@ export const pageHelp = {
       "Open an asset to review its saved location and available tracking history.",
       "Download map information when you need a record. Check the date before relying on a location.",
     ],
-    start: "Choose Current location for the latest known position or Usual location for where assets are kept. Under Manage map assets, set the current pin first. Then use the same pin for storage, choose another or skip storage. Fixed assets use one pin in both views.",
+    start: "Choose Current location for the latest known position or Usual location for where assets are kept. Manage map assets includes pins from either view. Set the current pin first. Save where the asset is usually kept overnight to suggest a location for insurance. Existing insurance records stay unchanged.",
   },
   marketplaceEntry: {
     title: "Explore assets",

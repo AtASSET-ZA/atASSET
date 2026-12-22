@@ -17,10 +17,11 @@ async function main() {
   const page=await browser.newPage(), errors=[];let requests=0, fail=false, held=null, hold=false;
   const asset={id:'map-fixture',registerId:'register-fixture',registerName:'Fixture farm',registerLabel:'Fixture farm',title:'2019 Toyota Hilux',kind:'vehicle',assetTypeLabel:'Vehicles',plateLabel:'',publicAssetCode:'MAP-001',qrStatus:'active',condition:'fair',financeStatus:'unknown',insuranceStatus:'unknown',licenseStatus:'unknown',licenseRegistrationNumber:'',value:10000,selectedMethod:'manual',replacementPriceExVat:null,hours:0,lifeWorkedPercent:null,usageMetric:'km',usageDisplay:'0 km',fuelPercent:null,serialNumber:'',brandName:'Toyota',modelName:'Hilux',typedModelName:'',yearModel:2019,lastScannedAtIso:null,lastKnownLat:-34.02,lastKnownLng:22.38,lastKnownLocationText:'Farm',updatedAtIso:'2026-11-15T10:00:00Z',photos:["/brand/home-asset-hilux.webp","/brand/home-asset-hilux-thumb-side.webp"]};
   const siteContext = {siteProfile:'parked', siteFixed:'no', siteAllowsNoBase:'yes', assetSite:'', savedSite:'Farm'};
+  const unmapped={...asset,id:'trailer',title:'Farm trailer',registerId:'yard',registerName:'Yard',registerLabel:'Yard',publicAssetCode:'MAP-004',lastKnownLat:null,lastKnownLng:null,lastKnownLocationText:'',serialNumber:'TR-004'};
   const land={...asset,id:'farm-land',publicAssetCode:'MAP-003',kind:'property',title:'Farm land',fixedLocation:true,hasSavedPins:true,hasPastRoutes:true,brandName:'',modelName:'',lastKnownLng:22.44,photos:[]};
   page.on('pageerror',e=>errors.push(e.message));
   await page.setRequestInterception(true);
-  const response=()=>({status:fail?503:200,contentType:'application/json',body:JSON.stringify(fail?{ok:false,error:'Fixture refresh failed'}:{ok:true,assets:[{...asset,lastKnownLat:-34.02-requests/1000},{...asset,id:"pump",publicAssetCode:"MAP-002",title:"Pump station",fixedLocation:true,lastKnownLng:22.41,brandName:"",modelName:"",photos:[]},land],registerFilters:[]})});
+  const response=()=>({status:fail?503:200,contentType:'application/json',body:JSON.stringify(fail?{ok:false,error:'Fixture refresh failed'}:{ok:true,assets:[{...asset,lastKnownLat:-34.02-requests/1000},{...asset,id:"pump",publicAssetCode:"MAP-002",title:"Pump station",fixedLocation:true,lastKnownLng:22.41,brandName:"",modelName:"",photos:[]},land,unmapped],registerFilters:[{id:'register-fixture',label:'Fixture farm'},{id:'yard',label:'Yard'}]})});
   page.on('request',r=>{const u=new URL(r.url());if(u.pathname==='/api/asset-map'){requests++;if(hold){held=r;return;}return r.respond(response());}if(u.pathname.endsWith('/tracking') && u.searchParams.get('view')==='movement')
     return r.respond({status:200,contentType:'application/json',body:JSON.stringify({fixedLocation:u.pathname.includes('/pump/'),confirmed:true,hasTracker:false})});
   if (u.pathname === '/api/asset-register/farm-land/usual-site') {
@@ -145,7 +146,7 @@ async function main() {
     assert(fits, 'Location options fill the row with centred icons above labels');
   }
   await page.waitForSelector('[data-location-action="base"]:enabled');
-  await click('Assign to a site');
+  await click('Usual location');
   await checkLocationCards('[data-site-option]', 2);
   const siteDialog = '[role="dialog"]:has([aria-label="Close location choice"])';
   await page.click('[data-site-option="manual"]');
@@ -180,7 +181,7 @@ async function main() {
   await checkPickerFit('site');
   await page.click(siteDialog + ' footer button:first-child');
   await page.click('[aria-label="Close Where is this asset located? choices"]');
-  await click('Edit fixed location');
+  await click('Set map pin');
   await checkLocationCards('[data-location-view="methods"] [data-location-action]', 3);
   assert(await page.$('[data-location-action="manual"]'),'Land can still be pinned manually');
   await page.click('[data-location-action="map"]');
@@ -260,9 +261,11 @@ async function main() {
   await click('More');await click('Update location');await page.waitForSelector('[data-location-view="choice"]');
   const metrics=await page.evaluate(()=>{const editor=document.querySelector('[data-location-view]'),dialog=editor.closest('[role="dialog"]');return {width:parseFloat(getComputedStyle(dialog).width),weight:getComputedStyle(editor.querySelector('[data-location-action] strong')).fontWeight,overflow:editor.scrollWidth>editor.clientWidth+1};});
   assert(metrics.width>=950,'Location chooser has the umbrella-style 60rem layout');assert.equal(metrics.weight,'800');assert.equal(metrics.overflow,false);
+  await checkLocationCards('[data-location-view="choice"] [data-location-action]', 3);
+  assert.deepEqual(await page.$$eval('[data-location-action] strong',items=>items.map(item=>item.textContent)),['Current location','Usual location','Live tracking']);
   await page.screenshot({path:'/tmp/map-location-choices.png'});
   const siteGroup = '[role="group"][aria-label="Where is it usually stored?"]';
-  await click('Set usual site');
+  await click('Usual location');
   await page.waitForSelector(siteGroup);
   const descriptions = await page.$$eval(siteGroup + ' button', choices => choices.map(choice => choice.querySelector('small')?.innerText.trim()));
   assert.equal(descriptions.length, 4);
@@ -306,6 +309,37 @@ async function main() {
   await click('Enter coordinates');assert.equal(await page.$eval('[data-location-view] input',e=>getComputedStyle(e).fontWeight),'500');await page.screenshot({path:'/tmp/map-location-coordinates.png'});
   await page.setViewport({width:390,height:844});await page.screenshot({path:'/tmp/map-location-phone.png'});
   assert(await page.$eval('[role="dialog"]',e=>e.scrollWidth<=e.clientWidth+1),'No dialog horizontal overflow on phone');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('[role="dialog"]',{hidden:true});
+  await click('Manage map assets');
+  await checkLocationCards('[data-map-group]', 2);
+  const counts = () => page.$$eval('[data-map-group] small:last-child', items=>items.map(item=>item.textContent));
+  assert.deepEqual(await counts(), ['1 asset','3 assets']);
+  await page.setViewport({width:1440,height:900});
+  await page.screenshot({path:'/tmp/map-management.png'});
+  await click('Map unmapped assets');
+  const titles = () => page.$$eval('[data-asset-choice-row] strong', items=>items.map(item=>item.textContent));
+  assert.deepEqual(await titles(),['Farm trailer']);
+  await page.type('[aria-label="Search assets"]','TR-004');
+  assert.deepEqual(await titles(),['Farm trailer']);
+  await click('Back');
+  await click('Manage mapped assets');
+  assert.deepEqual(await titles(),['2019 Toyota Hilux','Farm land','Pump station']);
+  await page.screenshot({path:'/tmp/map-management-list.png'});
+  await click('Farm land');
+  await page.waitForSelector('[aria-label="Close Update location"]');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('[role="dialog"]',{hidden:true});
+  await page.click('[data-tooltip="Choose which asset register to show on the map."]');
+  await click('Yard');
+  await click('Manage map assets');
+  assert.deepEqual(await counts(),['1 asset','0 assets']);
+  await click('Manage mapped assets');
+  await page.waitForFunction(()=>document.body.textContent.includes('No assets mapped yet.'));
+  await click('Back');
+  await click('Map unmapped assets');
+  await click('Farm trailer');
+  await page.waitForSelector('[aria-label="Close Set location"]');
   assert.deepEqual(errors,[]);console.log('PASS map pane layout, gallery, pin and list selection, History, Tracking, refresh request, duplicate guard, register update invalidation, usage modes, failure/retry, retained search, tile redraw, storage options and location footer layout');
  } finally {
   if(browser)await browser.close();if(server&&server.exitCode===null){server.kill('SIGTERM');await new Promise(resolve=>server.once('exit',resolve));}

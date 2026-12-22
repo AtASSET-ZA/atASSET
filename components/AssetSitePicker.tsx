@@ -32,6 +32,7 @@ export default function AssetSitePicker({context,value,target,allowAssetUpdate,o
   const [alsoSave,setAlsoSave] = useState(false);
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
+  const usualLocationHint = 'Saving a usual location won’t move the asset’s map pin.';
   const options = [
     ...(target === 'insurance' && assetSite && (!isNoBase(assetSite) || siteAllowsNoBase !== 'no') ? [{value:'base' as const,label:'Use asset location'}] : []),
     ...(savedSite && (target === 'asset' || savedSite !== assetSite) ? [{value:'pin' as const,label:fixed?'Use fixed location':'Use saved map position'}] : []),
@@ -75,7 +76,7 @@ export default function AssetSitePicker({context,value,target,allowAssetUpdate,o
 
   if (step==='choices' && target==='asset' && fixed) {
     const symbols = {manual:'site', map:'map', pin:'pin', none:'route', clear:'clear', base:'site'} as const;
-    return createPortal(<LeadActionDialog title={title} assetTitle="" closeLabel={`Close ${title} choices`} onClose={onClose}
+    return createPortal(<LeadActionDialog title={title} assetTitle={usualLocationHint} closeLabel={`Close ${title} choices`} onClose={onClose}
       className={`${choiceStyles.dialog} ${locationStyles.siteDialog}`}
       footer={<button type="button" className={choiceStyles.back} onClick={onClose}>Back</button>}>
       <div role="group" aria-label={title} className={locationStyles.mapCards}>
@@ -87,7 +88,7 @@ export default function AssetSitePicker({context,value,target,allowAssetUpdate,o
     </LeadActionDialog>, document.body);
   }
   if (step==='choices') return <AssetChoiceDialog singleLine wrapDescriptions={target === 'insurance'} title={title}
-    subtitle={target==='insurance' ? 'Choose the usual location to record for insurance.' : undefined} value=""
+    subtitle={target==='insurance' ? 'Choose the usual location to record for insurance.' : usualLocationHint} value=""
     options={options.map(option=>({...option,description:captions[option.value]}))}
     onClose={onClose} onBack={onClose} onSelect={choose}/>;
   const policyLocation = target==='insurance' && step!=='map';

@@ -312,7 +312,7 @@ test('task links limit PIN access to one live assignment and isolate sample clic
 
 test('all five preview cards use the cube even if a sample photo is supplied',()=>{
  const {maintenanceMailCard}=load('lib/maintenance-mail-card.ts',{'./maintenance-units':load('lib/maintenance-units.ts')});
- const input={record:{assetTitle:'John Deere',assetMeta:'Year: 2022 • Usage: 5 275 hours • Condition: Good',usageMetric:'hours',completedUsage:5275},name:'Kuyler',actor:'Your dealer',origin:'https://example.test',logo:'/logo.png',url:'https://example.test/task',photo:'https://example.test/tractor.jpg'};
+ const input={record:{assetTitle:'John Deere',assetMeta:'Year: 2022 • Usage: 5 275 hours • Condition: Good',usageMetric:'hours',completedUsage:5275},name:'Kuyler',actor:'Your dealer',origin:'https://example.test',url:'https://example.test/task',photo:'https://example.test/tractor.jpg'};
  for(const stage of ['assigned','soon','due','overdue','completed']){
   const {html}=maintenanceMailCard({...input,stage,preview:true});
   assert.ok(html.includes('asset-cube.png')&&html.includes('mail-'+stage+'.png'));
@@ -353,13 +353,16 @@ test('job PIN only reaches the intended message body and preference controls are
 test('service and checkup actions, sharing and optional PIN follow the stage',()=>{
  const {maintenanceMailCard}=load('lib/maintenance-mail-card.ts',{'./maintenance-units':load('lib/maintenance-units.ts')});
  for(const maintenanceType of ['service','checkup'])for(const stage of ['assigned','soon','due','overdue','completed']){
-   const input={record:{assetTitle:'Tractor',maintenanceType},stage,origin:'https://example.test',url:'https://example.test/job',name:'QA',actor:'Dealer',logo:'/logo.png'};
+   const input={record:{assetTitle:'Tractor',maintenanceType},stage,origin:'https://example.test',url:'https://example.test/job',name:'QA',actor:'Dealer'};
    const {html,text}=maintenanceMailCard({...input,pinSlot:'098731'});
    assert.ok(html.includes(['due','overdue'].includes(stage)?'Do '+maintenanceType:'View maintenance'));
    assert.equal(html.includes('?view=details'),['assigned','soon'].includes(stage));
    for(const body of [html,text])for(const word of ['098731','wa.me','Show QR code','Copy link']){
      assert.equal(body.includes(word),stage!=='completed');
    }
+   assert.ok(html.includes('/brand/atasset-wordmark.png'));
+   for(const icon of ['whatsapp','qr','copy','lock'])assert.equal(html.includes('mail-'+icon+'.png'),stage!=='completed');
+   for(const mode of ['qr','copy'])assert.equal(html.includes('?share='+mode+'&amp;work='+maintenanceType),stage!=='completed');
    assert.doesNotMatch(maintenanceMailCard(input).html,/Temporary PIN/);
  }
 });

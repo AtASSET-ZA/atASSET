@@ -12,7 +12,7 @@ const palette={
 const escape=(value:string)=>value.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
 export function maintenanceMailCard(input:{
  record:AssetMaintenanceRecord; stage:Stage; name:string; actor:string; origin:string; url:string;
- next?:string; photo?:string; identifier?:string; logo:string; preview?:boolean;
+ next?:string; photo?:string; identifier?:string; preview?:boolean;
  preferenceUrl?:string; shareUrl?:string; pinSlot?:string;
 }){
  const {record:r,stage,origin}=input;
@@ -24,12 +24,12 @@ export function maintenanceMailCard(input:{
  const primary=input.url+(!done&&view?'?view=details':'');
  const shared=input.shareUrl||input.url;
  const actions=done?[]:[
-   ['WhatsApp','https://wa.me/?text='+encodeURIComponent('Open this '+work+' in atASSET: '+shared),'#126246','#ecf8f1'],
-   ['Show QR code',shared+'?share=qr','#14578b','#edf6ff'],
-   ['Copy link',shared+'?share=copy','#603597','#f5efff']
+   ['WhatsApp','https://wa.me/?text='+encodeURIComponent('Open this '+work+' in atASSET: '+shared),'#126246','#ecf8f1','mail-whatsapp'],
+   ['Show QR code',shared+'?share=qr&work='+work,'#14578b','#edf6ff','mail-qr'],
+   ['Copy link',shared+'?share=copy&work='+work,'#603597','#f5efff','mail-copy']
  ];
  const pin=done?'':input.pinSlot;
- const notice=pin?'This PIN works only for this '+work+' and expires on completion. Share it separately with the person doing the work.':'Share only with the person doing the work. A valid PIN or authorised login is required.';
+ const notice=pin?'Share this PIN separately. It expires when the '+work+' is complete.':'Share only with the person doing the work. A PIN or login is required.';
  const heading=(work==='service'?'Service':'Checkup')+' '+(assigned?'assigned to you':stage==='soon'?'due soon':stage);
  const clean=(s:string)=>s.replace(/[\r\n]+/g,' ').trim();
  const subject=heading+' – '+clean(r.assetTitle);
@@ -78,7 +78,7 @@ export function maintenanceMailCard(input:{
  @media only screen and (max-width:600px){
    .edge{padding:8px!important}.pad{padding:18px 14px!important}.title{font-size:27px!important;line-height:33px!important}
    .stack,.metric{display:block!important;width:100%!important;box-sizing:border-box}
-   .name{padding:12px 0 0!important;font-size:13px!important;letter-spacing:-.2px}.card{padding:12px!important}.name strong{font-size:21px!important}.metric{border-left:0!important;padding:6px 0!important}
+   .name{padding:12px 0 0!important;font-size:14px!important;letter-spacing:-.2px}.card{padding:12px!important}.name strong{font-size:21px!important}.metric{border-left:0!important;padding:6px 0!important}
    .logo{width:98px!important}.badge{padding:6px 9px!important;font-size:12px!important}
  }
  </style></head>
@@ -87,7 +87,7 @@ export function maintenanceMailCard(input:{
  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#ffffff" style="max-width:696px;border:1px solid #d5dfda;border-radius:22px">
  <tr><td class="pad" style="padding:30px;font:500 17px/26px ${font};color:#192c25;overflow-wrap:anywhere">
  <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
- <td><img class="logo" width="126" src="${escape(input.logo)}" alt="atASSET" style="display:block;border:0"></td>
+ <td><img class="logo" width="148" src="${escape(origin)}/brand/atasset-wordmark.png" alt="atASSET" style="display:block;border:0"></td>
  <td align="right"><span class="badge" style="display:inline-block;white-space:nowrap;padding:8px 14px;font:700 15px/22px ${font};border-radius:24px;background:${tint};color:${accent};border:1px solid ${line}">${icon('mail-'+stage,20)}&nbsp; ${badge}</span></td></tr></table>
  <h1 class="title" style="color:#093b2e;font:800 38px/45px ${font};letter-spacing:-1px;margin:22px 0 12px">${title}</h1>
  <p style="margin:0 0 22px"><strong style="font-size:19px;font-weight:750">${escape(greeting)}</strong><br>${escape(intro)}<strong style="color:${accent};font-weight:800;display:inline-block">${escape(detail)}</strong></p>
@@ -95,7 +95,7 @@ export function maintenanceMailCard(input:{
  <tr><td class="card" style="padding:18px">
  <table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr>
  <td class="stack" width="${photo?96:88}" valign="middle">${image}</td>
- <td class="stack name" valign="middle" style="padding-left:18px;font:500 15px/24px ${font};color:#435049">
+ <td class="stack name" valign="middle" style="padding-left:18px;font:550 16px/24px ${font};color:#435049">
  <strong style="color:#103b30;font-size:24px;line-height:32px;font-weight:800">${assetTitle}</strong>
  ${subtitle?'<br>'+escape(subtitle):''}${input.identifier?'<br>'+escape(input.identifier):''}</td>
  </tr></table>
@@ -105,13 +105,13 @@ export function maintenanceMailCard(input:{
  <a href="${url}" style="display:block;text-decoration:none;background:#05623e;border-radius:12px;text-align:center;color:white;font:750 19px/28px ${font};padding:15px 0;margin-top:20px">${icon(view||work==='checkup'?'mail-view':'mail-service',24)} &nbsp;${action}&nbsp; ${icon('mail-arrow',22)}</a>
  ${done?'':`<p style="margin:22px 0 8px;text-align:center;font-weight:750">Share this ${work}</p>
  <table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr>
- ${actions.map(([label,href,color,bg])=>`<td class="stack" width="33%" style="padding:4px"><a href="${escape(href)}" style="display:block;padding:12px 4px;text-decoration:none;text-align:center;font:700 15px/22px ${font};color:${color};background:${bg};border:1px solid ${color};border-radius:12px">${label}</a></td>`).join('')}
+ ${actions.map(([label,href,color,bg,file])=>`<td class="stack" width="33%" style="padding:4px"><a href="${escape(href)}" style="display:block;padding:12px 4px;text-decoration:none;text-align:center;font:700 15px/22px ${font};color:${color};background:${bg};border:1px solid ${color};border-radius:12px">${icon(file,22)}&nbsp; ${label}</a></td>`).join('')}
  </tr></table>
- <div style="margin:14px 0 0;padding:14px;background:#f5f8f7;border-radius:12px;text-align:center;font-size:14px;line-height:21px;color:#294d40">
- ${pin?`<strong>Temporary PIN</strong><br><strong style="font-size:26px;line-height:40px;letter-spacing:5px;color:#103b30">${escape(pin)}</strong><br>`:''}${notice}</div>`}
+ <div style="margin:14px 0 0;padding:14px;background:#eff9f4;border:1px solid #bbdfcf;border-radius:14px;text-align:center;font-size:15px;line-height:23px;color:#294d40">
+ ${icon('mail-lock',20)}&nbsp; ${pin?`<strong style="font-size:17px">Temporary PIN</strong><br><strong style="font-size:30px;line-height:46px;letter-spacing:6px;color:#103b30">${escape(pin)}</strong><br>`:''}${notice}</div>`}
  <p style="margin:14px 0 0;font-size:14px;line-height:21px;color:#42544d;text-align:center">${footer}</p>
+ ${links.map(([k,v])=>`<p style="margin:6px 0 0;text-align:center;font:600 14px/21px ${font}"><a style="color:#126246" href="${escape(v)}">${k}</a></p>`).join('')}
  </td></tr></table>
- <div style="font:500 12px/18px ${font};margin-top:12px">${links.map(([k,v])=>`<a style="color:#386258" href="${escape(v)}">${k}</a>`).join(' · ')}</div>
  </td></tr></table></body></html>`;
  return {subject,html,text};
 }

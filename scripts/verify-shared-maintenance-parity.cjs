@@ -84,11 +84,18 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    const original=window.fetch;
    window.fetch=async(url,options)=>String(url).endsWith('000000000001') ? {ok:true,json:async()=>({asset:{
      permissions:{canCreateMaintenanceSchedules:true,canAddMaintenance:true},
-     openMaintenanceRecords:[{id:'scheduled',title:'Oil change',triggerType:'date',dueDate:'2028-01-01',maintenanceType:'service',computedStatusLabel:'Upcoming',assignedName:'Peter'}]
+     openMaintenanceRecords:[{id:'scheduled',title:'Oil change',triggerType:'usage',dueDate:'2026-12-22',calendarLimit:{months:12},dateLeads:true,
+       dueUsage:350,usageMetric:'hours',maintenanceType:'service',computedStatus:'due',assignedName:'Peter'},
+       {id:'hidden',title:'Inspection',triggerType:'usage',dueDate:'2027-01-01',calendarLimit:{months:6},
+       dueUsage:null,maintenanceType:'checkup',computedStatusLabel:'Upcoming'}]
    }})} : original(url,options);
  });
  await page.click('[data-manage-action=scheduledWork]');
  await page.waitForFunction(()=>document.body.textContent.includes('Assigned to Peter'),{timeout:4000});
+ const scheduleText=await page.evaluate(()=>document.body.textContent);
+ assert.match(scheduleText,/Due today · 350 hours or 22 December 2026, whichever comes first/);
+ assert.match(scheduleText,/Upcoming · 1 January 2027/);
+ assert.doesNotMatch(scheduleText,/Usage-based|2026-12-22/);
  assert.ok(await page.evaluate(()=>['Edit','Record service'].every(text=>[...document.querySelectorAll('button')].some(b=>b.textContent===text))));
  await page.keyboard.press('Escape');
  await page.waitForSelector('[data-manage-action=viewParts]',{timeout:4000});
@@ -107,6 +114,18 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.waitForSelector('[data-manage-action=maintenance]', {visible:true});
  assert.equal(await page.$$eval('[role=dialog]',nodes=>nodes.filter(node=>node.getClientRects().length).length),1);
  await page.setViewport({width:1440,height:1000});
+ for (const [timing,scheduledTypes,expected] of [
+   ['upcoming',['service'],[true,false]],['upcoming',['checkup'],[false,true]],
+   ['upcoming',['service','checkup'],[true,true]],['done',['service','checkup'],[false,false]]
+ ]) {
+   const disabled=await page.evaluate(async (timing,scheduledTypes)=>{
+     fixtureRoot.render(React.createElement(require('components/MaintenanceEntryChoice').default,
+       {assetTitle:'Test tractor',step:'type',timing,scheduledTypes,onClose:()=>{},onType:()=>{}}));
+     await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+     return [...document.querySelectorAll('button[data-tone]')].map(button=>button.disabled);
+   },timing,scheduledTypes);
+   assert.deepEqual(disabled,expected);
+ }
  console.log('PASS shared maintenance grouping, owner typography, parts editing/deletion and back navigation');
  } finally { await browser.close(); }
 })().catch(error=>{console.error(error);process.exitCode=1;});

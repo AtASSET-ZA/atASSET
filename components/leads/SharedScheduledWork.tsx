@@ -15,6 +15,21 @@ type Props={
   onClose:()=>void; onChanged:()=>void;
 };
 
+const formatDate = new Intl.DateTimeFormat('en-GB', {day:'numeric', month:'long', year:'numeric', timeZone:'UTC'});
+
+function scheduleLabel(record: RecordSummary) {
+  const date = record.dueDate && (record.triggerType === 'date' || record.calendarLimit)
+    ? formatDate.format(new Date(record.dueDate)) : null;
+  const usage = record.triggerType === 'usage' && record.dueUsage != null
+    ? record.usageMetric === 'percentage' ? `${record.dueUsage}%` : `${record.dueUsage} ${record.usageMetric || ''}`.trim()
+    : null;
+  const limit = date && usage ? `${usage} or ${date}, whichever comes first` : date || usage || 'Usage-based';
+  const byDate = record.triggerType === 'date' || record.dateLeads;
+  const status = record.computedStatus !== 'due' ? record.computedStatusLabel
+    : byDate ? 'Due today' : record.estimatedUsage != null ? 'Estimated · Due now' : 'Due now';
+  return `${status} · ${limit}`;
+}
+
 export default function SharedScheduledWork({assetTitle,accessId,link,leadId,selection,canEdit,canRecord,onClose,onChanged}:Props){
   const [asset,setAsset]=useState<Asset|null>(null);
   const [error,setError]=useState('');
@@ -40,7 +55,7 @@ export default function SharedScheduledWork({assetTitle,accessId,link,leadId,sel
       <p>No upcoming maintenance.</p>:asset.openMaintenanceRecords.map(record=>
       <div className={list.row} key={record.id}>
         <div><strong>{record.title || (record.maintenanceType==='service'?'Service':'Check-up')}</strong>
-          <p>{record.computedStatusLabel} · {record.triggerType==='date'?record.dueDate:record.dueUsage==null?'Usage-based':`${record.dueUsage} ${record.usageMetric||''}`}{record.recurringEnabled?' · Recurring':''}</p>
+          <p>{scheduleLabel(record)}{record.recurringEnabled?' · Recurring':''}</p>
           {record.assignedName && <p>Assigned to {record.assignedName}</p>}
           {record.notes && <p>{record.notes}</p>}
         </div>

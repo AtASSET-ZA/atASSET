@@ -359,7 +359,7 @@ export default function DealerMaintenanceScheduleModal({
   }
 
   if (step === 'maintenance-type') {
-    return <MaintenanceEntryChoice step="type" timing="upcoming" assetTitle={asset.assetTitle} assetDetails={selectedAssetLabel(asset)}
+    return <MaintenanceEntryChoice step="type" timing="upcoming" scheduledTypes={asset.openMaintenanceRecords.map(record => record.maintenanceType)} assetTitle={asset.assetTitle} assetDetails={selectedAssetLabel(asset)}
       onClose={dismiss} onType={maintenanceType => { updateDraft({ maintenanceType }); setStep('trigger-type'); }} />;
 
   }

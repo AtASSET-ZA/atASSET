@@ -213,6 +213,24 @@ test('actual maintenance SQL saves snapshots, preserves them on retry and leaves
     await mod.cancelAssetMaintenanceRecord(owner,next.id);
     const cancelledRetry=await mod.completeAssetMaintenanceRecord(owner,calendarFirst.id,finish);
     assert.equal(cancelledRetry.nextRecord,null);
+    // Only an explicit reopen can undo End schedule. A one-off stays a one-off.
+    for (const draft of [payload, {...payload,recurringEnabled:true,recurringIntervalUnit:'months',recurringIntervalValue:6},
+      {...dual,calendarLimit:null,dueDate:null}, dual]) {
+      const scheduled = await mod.createAssetMaintenanceRecord(owner,draft);
+      const stopped = await mod.completeAssetMaintenanceRecord(owner,scheduled.id,{...finish,continueSchedule:false});
+      assert.equal(stopped.nextRecord,null);
+      assert.equal((await mod.completeAssetMaintenanceRecord(owner,scheduled.id,finish)).nextRecord,null);
+      const reopened = await mod.reopenAssetMaintenanceRecord(owner,scheduled.id);
+      assert.equal(reopened.recurringEnabled,!!draft.recurringEnabled);
+      assert.deepEqual(reopened.calendarLimit,scheduled.calendarLimit);
+      const resumed = await mod.completeAssetMaintenanceRecord(owner,scheduled.id,finish);
+      assert.equal(!!resumed.nextRecord,!!draft.recurringEnabled);
+      if (resumed.nextRecord) {
+        if (draft.triggerType==='usage') assert.equal(resumed.nextRecord.dueUsage,360);
+        if (draft.calendarLimit) assert.equal(resumed.nextRecord.dueDate,'2025-02-28');
+        await mod.cancelAssetMaintenanceRecord(owner,resumed.nextRecord.id);
+      }
+    }
     const tenDays = new Date(Date.now()+10*86400000+7200000).toISOString().slice(0,10);
     for (const [amount,unit,status] of [[2,'weeks','due_soon'],[1,'months','due_soon'],[1,'weeks','upcoming'],[0,'days','upcoming']]){
       const job=await mod.createAssetMaintenanceRecord(owner,{...payload,dueDate:tenDays,alertBeforeValue:amount,alertBeforeUnit:unit,emailOwner:amount!==0});

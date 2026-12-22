@@ -343,9 +343,9 @@ function trackerStatusForRecord(record: DealerMaintenanceRecordSummary): DealerM
   return 'upcoming';
 }
 
-function trackerStatusLabel(status: DealerMaintenanceTrackerStatus): string {
+function trackerStatusLabel(status: DealerMaintenanceTrackerStatus, record: Pick<DealerMaintenanceRecordSummary, 'triggerType' | 'dateLeads'> | null): string {
   if (status === 'overdue') return 'Overdue';
-  if (status === 'due') return 'Due now';
+  if (status === 'due') return record?.triggerType === 'date' || record?.dateLeads ? 'Due today' : 'Due now';
   if (status === 'due_soon') return 'Due soon';
   if (status === 'usage_needed') return 'Usage needed';
   if (status === 'done') return 'Done';
@@ -398,7 +398,7 @@ function buildTrackerMaintenanceCards(asset: DealerMaintenanceTrackedAsset): Tra
         status: activeStatus,
         statusLabel: hasPendingProposal && !asset.nextMaintenance
           ? 'Awaiting approval'
-          : trackerStatusLabel(activeStatus),
+          : trackerStatusLabel(activeStatus, asset.nextMaintenance),
       }
     : null;
   const recurringCompletedCards = [...asset.completedMaintenanceRecords]
@@ -411,7 +411,7 @@ function buildTrackerMaintenanceCards(asset: DealerMaintenanceTrackedAsset): Tra
       .map(record => {
         const status = trackerStatusForRecord(record);
         return {...activeCard, trackerCardId: asset.accessId + ':active:' + record.id,
-          nextMaintenance: record, openMaintenanceRecords: [record], status, statusLabel: trackerStatusLabel(status)};
+          nextMaintenance: record, openMaintenanceRecords: [record], status, statusLabel: trackerStatusLabel(status, record)};
       });
     if (activeCard.nextMaintenance) activeCard.openMaintenanceRecords = [activeCard.nextMaintenance];
     return [activeCard, ...otherSchedules, ...recurringCompletedCards];
@@ -626,7 +626,7 @@ function RecordCard({ record, asset }: { record: DealerMaintenanceRecordSummary;
           <span>{record.maintenanceType === 'checkup' ? 'Checkup' : 'Service'}</span>
           <h4>{record.title}</h4>
         </div>
-        <strong className={record.status === 'done' ? styles.recordDone : styles.recordOpen}>{record.computedStatusLabel}</strong>
+        <strong className={record.status === 'done' ? styles.recordDone : styles.recordOpen}>{record.computedStatus === 'due' && (record.triggerType === 'date' || record.dateLeads) ? 'Due today' : record.computedStatusLabel}</strong>
       </header>
       <div className={styles.recordGrid}>
         <div><span>{record.maintenanceType === 'checkup' ? 'Checkup due' : 'Service due'}</span><strong>{dueLabel(record, asset.usageMetric)}</strong></div>

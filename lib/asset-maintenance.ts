@@ -27,6 +27,7 @@ export type AssetMaintenanceUsageIntervalUnit = 'hours' | 'km' | 'percentage';
 export type AssetMaintenanceIntervalUnit = AssetMaintenanceDateIntervalUnit | AssetMaintenanceUsageIntervalUnit;
 
 export type AssetMaintenanceAssetOption = {
+  scheduledTypes?: AssetMaintenanceType[];
   registerId?: string | null;
   id: string;
   title: string;
@@ -1474,6 +1475,23 @@ export async function listAssetMaintenanceData(
 
   // Only owner responses include private reminder addresses. Shared reports use the public record.
   if (options.ownerRouting) {
+    // The picker must also see schedules hidden by the current list filters.
+    const openTypes = new Map<string, Set<AssetMaintenanceType>>();
+    const filtered = filters.assetId || filters.status === 'done' || (filters.type && filters.type !== 'all')
+      || (filters.assignedTo && filters.assignedTo !== 'all') || filters.reminderViewer;
+    const open = filtered
+      ? (await getDb().query<{assetId:string; maintenanceType:string}>(`
+          SELECT asset_register_item_id AS "assetId", maintenance_type AS "maintenanceType"
+          FROM public.asset_maintenance_records
+          WHERE user_id=$1 AND coalesce(status,'upcoming')='upcoming'
+        `, [userId])).rows
+      : persistedRecords.filter(record => record.status === 'upcoming');
+    for (const record of open) {
+      const types = openTypes.get(record.assetId) ?? new Set<AssetMaintenanceType>();
+      types.add(normalizeMaintenanceType(record.maintenanceType));
+      openTypes.set(record.assetId, types);
+    }
+    for (const asset of assets) asset.scheduledTypes = Array.from(openTypes.get(asset.id) ?? []);
     const {maintenanceMembers}=await import('./maintenance-members');
     const {teamCanAccessAsset}=await import('./team-access-policy');
     const members=await maintenanceMembers(userId);
@@ -2501,6 +2519,9 @@ export async function reopenAssetMaintenanceRecord(userId: string, maintenanceId
           update public.asset_maintenance_records
           set
             status = 'upcoming',
+            -- Ending a cycle retains its interval. Only an explicit reopen restores it.
+            recurring_enabled = coalesce(recurring_interval_value > 0 and
+              recurring_interval_unit in ('days','weeks','months','hours','km','percentage'), false),
             completed_at = null,
             completed_usage = null,
             completed_notes = null,

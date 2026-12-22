@@ -404,9 +404,9 @@ function trackerStatus(record: AssetMaintenanceRecord): DealerMaintenanceTracker
   return 'upcoming';
 }
 
-function trackerStatusLabel(status: DealerMaintenanceTrackerStatus): string {
+function trackerStatusLabel(status: DealerMaintenanceTrackerStatus, record: Pick<DealerMaintenanceRecordSummary, 'triggerType' | 'dateLeads'> | null): string {
   if (status === 'overdue') return 'Overdue';
-  if (status === 'due') return 'Due now';
+  if (status === 'due') return record?.triggerType === 'date' || record?.dateLeads ? 'Due today' : 'Due now';
   if (status === 'due_soon') return 'Due soon';
   if (status === 'usage_needed') return 'Usage needed';
   if (status === 'done') return 'Done';
@@ -1707,7 +1707,7 @@ async function buildTrackedAsset(row: DealerMaintenanceAccessRow, shared = false
     usageMetric,
     usageUpdatedAtIso: asset.lastScannedAtIso || asset.updatedAtIso || null,
     status,
-    statusLabel: trackerStatusLabel(status),
+    statusLabel: trackerStatusLabel(status, next),
     nextMaintenance: next ? recordSummary(next) : null,
     openMaintenanceRecords: openSummaries,
     completedMaintenanceRecords: completedSummaries,
@@ -2041,7 +2041,7 @@ function notificationBody(asset: DealerMaintenanceTrackedAsset, record: DealerMa
       ? `${asset.assetTitle} is overdue for ${label} by ${usageLabel(Math.abs(record.remainingUsage ?? 0), record.usageMetric)}.`
       : `${asset.assetTitle} is overdue for ${label}.`;
   }
-  if (record.computedStatus === 'due') return `${asset.assetTitle} is due for ${label} now.`;
+  if (record.computedStatus === 'due') return `${asset.assetTitle} is due for ${label} ${record.triggerType === 'date' ? 'today' : 'now'}.`;
   if (record.triggerType === 'usage') {
     return `${asset.assetTitle} has ${usageLabel(record.remainingUsage, record.usageMetric)} remaining before ${label}.`;
   }

@@ -200,6 +200,23 @@ test('actual maintenance SQL saves snapshots, preserves them on retry and leaves
     assert.equal((await readDual()).readingWarning,undefined);
     await pg.exec("update asset_register_items set hours=110");
     assert.equal((await readDual()).readingWarning,undefined);
+    const {scheduleReview}=load('lib/maintenance-units.ts');
+    const today=new Date().toLocaleDateString('en-CA',{timeZone:'Africa/Johannesburg'});
+    const basis=await readDual();
+    const review={...scheduleReview(basis,today),updatedAtIso:basis.updatedAtIso};
+    const advance={assetId,maintenanceType:'checkup',review};
+    assert.equal(review.nextUsage,500);
+    await assert.rejects(mod.updateAssetMaintenanceRecord('other-owner',basis.id,advance),/MAINTENANCE_NOT_FOUND/);
+    await assert.rejects(mod.updateAssetMaintenanceRecord(owner,basis.id,{...advance,review:{...review,nextUsage:999}}),/changed/);
+    await assert.rejects(mod.updateAssetMaintenanceRecord(owner,basis.id,advance,{after:async()=>{throw Error('rollback')}}),/rollback/);
+    assert.equal((await readDual()).dueDate,basis.dueDate);
+    const advanced=await mod.updateAssetMaintenanceRecord(owner,basis.id,advance);
+    assert.equal(advanced.status,'upcoming');
+    assert.equal(advanced.completedAtIso,null);
+    assert.equal(advanced.dueDate,review.nextDate);
+    assert.equal(advanced.scheduleReviews[0].fromDate,basis.dueDate);
+    assert.ok(advanced.reminderRevision);
+    await assert.rejects(mod.updateAssetMaintenanceRecord(owner,basis.id,advance),/changed/);
     const meterFirst=await mod.updateAssetMaintenanceRecord(owner,calendarFirst.id,{...dual,dueDate:'2099-01-01',dueUsage:110});
     assert.equal(meterFirst.dateLeads,false);
     assert.equal(meterFirst.computedStatus,'due');
@@ -231,6 +248,25 @@ test('actual maintenance SQL saves snapshots, preserves them on retry and leaves
         await mod.cancelAssetMaintenanceRecord(owner,resumed.nextRecord.id);
       }
     }
+    // Moving the original schedule and entering historical work are independent.
+    await pg.exec('update asset_register_items set hours=5000');
+    const tractor=await mod.createAssetMaintenanceRecord(owner,{...dual,maintenanceType:'service',dueDate:null,calendarLimit:null,dueUsage:2850});
+    const tractorPlan={...scheduleReview(tractor,today),updatedAtIso:tractor.updatedAtIso};
+    const moveTractor=()=>mod.updateAssetMaintenanceRecord(owner,tractor.id,{assetId,maintenanceType:'service',review:tractorPlan});
+    await pg.exec('update asset_register_items set hours=5001');
+    await assert.rejects(moveTractor(),/changed/);
+    await pg.exec('update asset_register_items set hours=5000');
+    const nextService=await moveTractor();
+    assert.equal(nextService.dueUsage,5100);
+    assert.equal(nextService.scheduleReviews[0].count,9);
+    await mod.recordStandaloneAssetMaintenanceCompletion(owner,{...input,maintenanceType:'service',completedUsage:3000,
+      completedAt:'2024-02-15',completedNotes:'Serviced\nCompany: QA\nMechanic: Chris',sourceScanEventId:'88888888-8888-4888-8888-888888888888'});
+    const stillScheduled=await mod.getAssetMaintenanceRecordById(owner,tractor.id);
+    assert.equal(stillScheduled.currentUsage,5000);
+    assert.equal(stillScheduled.dueUsage,5100);
+    assert.equal(stillScheduled.status,'upcoming');
+    await mod.cancelAssetMaintenanceRecord(owner,tractor.id);
+    await pg.exec('update asset_register_items set hours=110');
     const tenDays = new Date(Date.now()+10*86400000+7200000).toISOString().slice(0,10);
     for (const [amount,unit,status] of [[2,'weeks','due_soon'],[1,'months','due_soon'],[1,'weeks','upcoming'],[0,'days','upcoming']]){
       const job=await mod.createAssetMaintenanceRecord(owner,{...payload,dueDate:tenDays,alertBeforeValue:amount,alertBeforeUnit:unit,emailOwner:amount!==0});
@@ -468,4 +504,28 @@ test('specialist parts follow the working mechanism and power source', () => {
     assert.ok(parts.includes(required) && !parts.includes(absent), key);
     assert.ok(shared.checklistOptions(c,'serviced').some(i => i.id === required), key);
   }
+});
+
+test('schedule review respects confirmed readings, interval boundaries, month ends and dual limits',()=>{
+  const {scheduleReview}=load('lib/maintenance-units.ts');
+  const job={status:'upcoming',triggerType:'usage',usageMetric:'hours',currentUsage:5000,dueUsage:2850,
+    recurringEnabled:true,recurringIntervalValue:250,recurringIntervalUnit:'hours'};
+  const review=(changes={},today='2026-12-22')=>scheduleReview({...job,...changes},today);
+  assert.equal(review().count,9);
+  assert.equal(review().nextUsage,5100);
+  assert.equal(review({usageMetric:'km',recurringIntervalUnit:'km'}).nextUsage,5100);
+  for(const change of [{currentUsage:3099.99},{dueUsage:null},{currentUsage:null},{status:'done'},{status:'cancelled'},
+    {recurringEnabled:false},{readingWarning:'Last reading date unknown.'},{currentUsage:3000,estimatedUsage:5000}])
+    assert.equal(review(change),null);
+  assert.equal(review({currentUsage:3100}).count,2);
+  assert.equal(review({currentUsage:.3,dueUsage:.1,recurringIntervalValue:.1}).nextUsage,.4);
+  const byDate={triggerType:'date',dueDate:'2024-01-31',recurringIntervalUnit:'months',recurringIntervalValue:1};
+  assert.equal(review(byDate,'2024-02-28'),null);
+  assert.equal(review(byDate,'2024-02-29').nextDate,'2024-03-31');
+  assert.equal(review({...byDate,recurringIntervalUnit:'weeks'},'2024-02-08').nextDate,'2024-02-14');
+  assert.equal(review({...byDate,recurringIntervalUnit:'days'},'2024-02-02').count,3);
+  const both=review({calendarLimit:{months:3},dueDate:'2026-06-22'});
+  assert.equal(both.count,9);
+  assert.equal(both.nextDate,'2027-03-22');
+  assert.equal(both.nextUsage,5100);
 });

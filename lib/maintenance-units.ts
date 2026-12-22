@@ -82,3 +82,69 @@ export function nextMaintenancePreview(record: Parameters<typeof nextCalendarDat
   if(date)targets.push('on '+new Date(date+'T00:00:00Z').toLocaleDateString('en-GB',{timeZone:'UTC',dateStyle:'long'}));
   return targets.length?'Next due '+targets.join(' or ')+(targets.length===2?', whichever comes first.':'.'):'';
 }
+
+export type ScheduleReview = {
+  count: number;
+  fromDate: string | null;
+  fromUsage: number | null;
+  nextDate: string | null;
+  nextUsage: number | null;
+  metric: string | null;
+  reading: number | null;
+  reviewedOn: string;
+};
+
+type ReviewableSchedule = {
+  status: string; triggerType: string; recurringEnabled: boolean;
+  recurringIntervalValue: number | null; recurringIntervalUnit: string | null;
+  dueDate: string | null; dueUsage: number | null; currentUsage: number | null;
+  usageMetric: string | null; readingWarning?: string;
+  calendarLimit?: {months: number | null} | null;
+};
+
+// Count elapsed targets, never presumed work. Anchor each date to the original
+// due day so February doesn't permanently move a month-end schedule.
+export function scheduleReview(record: ReviewableSchedule, today: string): ScheduleReview | null {
+  const interval = record.recurringIntervalValue;
+  if (record.status !== 'upcoming' || !record.recurringEnabled || !interval || interval <= 0 ||
+      !record.recurringIntervalUnit || record.readingWarning || !maintenanceDate(today)) return null;
+  const meter = record.triggerType === 'usage';
+  const reading = meter ? record.currentUsage : null;
+  const fromUsage = meter ? record.dueUsage : null;
+  const fromDate = !meter || record.calendarLimit ? record.dueDate : null;
+  let nextUsage = fromUsage, nextDate = fromDate, meterCount = 0, dateCount = 0;
+  if (meter) {
+    if (reading == null || fromUsage == null || !record.usageMetric || record.usageMetric !== record.recurringIntervalUnit) return null;
+    const step = Math.round(interval * 100);
+    if (step < 1) return null;
+    const start = Math.round(fromUsage * 100);
+    meterCount = Math.max(0, Math.floor((Math.round(reading * 100) - start) / step) + 1);
+    nextUsage = (start + meterCount * step) / 100;
+  }
+  if (!meter || record.calendarLimit) {
+    const unit = meter ? 'months' : record.recurringIntervalUnit;
+    const step = meter ? record.calendarLimit?.months : Math.round(interval);
+    if (!fromDate || !maintenanceDate(fromDate) || !step || step < 1 || !['days','weeks','months'].includes(unit)) return null;
+    if (fromDate <= today) {
+      if (unit === 'months') {
+        const monthIndex = (date: string) => Number(date.slice(0,4)) * 12 + Number(date.slice(5,7));
+        dateCount = Math.floor((monthIndex(today) - monthIndex(fromDate)) / step);
+        if (addDateInterval(fromDate, dateCount * step, unit) <= today) dateCount++;
+      } else {
+        const days = (Date.parse(today) - Date.parse(fromDate)) / 86400000;
+        dateCount = Math.floor(days / (step * (unit === 'weeks' ? 7 : 1))) + 1;
+      }
+      nextDate = addDateInterval(fromDate, dateCount * step, unit);
+    }
+  }
+  // A dual limit represents one job. Leave any still-future limit in place.
+  const count = Math.max(meterCount, dateCount);
+  if (count < 2 || (nextDate && nextDate <= today)) return null;
+  return {count, fromDate, fromUsage, nextDate, nextUsage, metric: meter ? record.usageMetric : null, reading, reviewedOn: today};
+}
+
+export function reviewTarget(date: string | null, usage: number | null, metric: string | null) {
+  const label = usage == null ? '' : usage.toLocaleString('en-GB').replaceAll(',', ' ') +
+    (metric === 'percentage' ? '%' : ' ' + maintenanceUnit(metric, usage));
+  return [label, maintenanceDate(date)].filter(Boolean).join(' or ');
+}

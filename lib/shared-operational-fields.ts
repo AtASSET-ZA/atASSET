@@ -56,6 +56,6 @@ export function scopedMaintenanceRecord<T extends object>(record:T,selection?:Pe
   }
   if (selection.view.includes('usage')) return shared;
   return redacted(shared,{
-    readingWarning:undefined,usageMetric:null, estimatedUsage:null, estimatedDueDate:null, remainingUsage:null, completedUsage:null, dueUsage:null,
+    scheduleReviews:undefined,readingWarning:undefined,usageMetric:null, estimatedUsage:null, estimatedDueDate:null, remainingUsage:null, completedUsage:null, dueUsage:null,
   });
 }

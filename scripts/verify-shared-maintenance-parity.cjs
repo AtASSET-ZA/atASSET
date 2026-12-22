@@ -37,6 +37,7 @@ function add(file){
 }
 
 
+add('components/MaintenanceScheduleFooter');
 add('components/AssetConditionPicker');
 add('components/leads/LeadActionDialog');
 add('components/asset-register/ExternalLeadActions');
@@ -126,6 +127,52 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    },timing,scheduledTypes);
    assert.deepEqual(disabled,expected);
  }
+ // The card footer must work with a keyboard or touch and never turn a skip into a completion.
+ await page.evaluate(()=>{
+   window.events=[];
+   window.drawSchedule=(maintenanceType,warning)=>fixtureRoot.render(React.createElement('article',
+    {style:{padding:'1.3rem 1.38rem',background:'white',borderRadius:'1.58rem',margin:'12px'}},
+    React.createElement('h2',{},'2022 John Deere 6135B'),
+    React.createElement(require('components/MaintenanceScheduleFooter').default,{
+     key:maintenanceType+warning,assetId:'tractor',assetTitle:'2022 John Deere 6135B',
+     record:{id:'job',maintenanceType,updatedAtIso:'version1',status:'upcoming',triggerType:'usage',
+      recurringEnabled:true,recurringIntervalValue:250,recurringIntervalUnit:'hours',usageMetric:'hours',
+      dueUsage:2850,currentUsage:5000,readingWarning:warning},
+     onHistory:()=>events.push('history'),onComplete:()=>events.push('complete'),
+     onReading:async()=>events.push('reading'),onAdvance:async plan=>events.push(plan)
+    })));
+ });
+ for(const [width,work] of [[1280,'service'],[390,'checkup']]){
+   await page.setViewport({width,height:810});
+   await page.evaluate(work=>drawSchedule(work,'Last reading date unknown.'),work);
+   await page.waitForSelector('[data-kind=reading]');
+   assert.ok(await page.evaluate(()=>document.body.innerText.includes("We don't know when your last reading was taken.")));
+   await click('Update usage');
+   await page.waitForSelector('input[type=number]');
+   await click('Cancel');
+   await page.evaluate(work=>drawSchedule(work),work);
+   await page.waitForSelector('[data-kind=intervals]');
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+   await click('Add previous '+work+'s');
+   await click('Review schedule');
+   await page.waitForSelector('[role=dialog]');
+   await click('Complete '+work+' now');
+   await click('Review schedule');
+   await click('Move schedule forward');
+   await click('Back');
+   await click('Cancel');
+   assert.deepEqual(await page.evaluate(()=>events.splice(0)),['history','complete']);
+   await click('Review schedule');
+   await click('Move schedule forward');
+   await page.waitForFunction(()=>document.body.innerText.includes('Confirm new target'));
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+   await click('Confirm new target');
+   await page.waitForFunction(()=>events.length===1);
+   const [plan]=await page.evaluate(()=>events.splice(0));
+   assert.equal(plan.count,9);
+   assert.equal(plan.nextUsage,5100);
+ }
+ console.log('PASS service and checkup banners, history, completion, cancellation and explicit review');
  console.log('PASS shared maintenance grouping, owner typography, parts editing/deletion and back navigation');
  } finally { await browser.close(); }
 })().catch(error=>{console.error(error);process.exitCode=1;});

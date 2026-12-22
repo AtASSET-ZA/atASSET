@@ -1,5 +1,5 @@
 import { parseScheduleRouting, type ScheduleRouting } from './schedule-routing';
-import { maintenanceUnit, addDateInterval, nextCalendarDate } from './maintenance-units';
+import { maintenanceUnit, addDateInterval, nextCalendarDate, scheduleReview, type ScheduleReview } from './maintenance-units';
 import { registerAssetDetailLine } from './asset-display-details';
 import {estimatedServiceDate} from './average-usage-math';
 import {installMaintenanceAssetLifecycle} from './maintenance-asset-lifecycle';
@@ -67,6 +67,7 @@ export function calendarLimitFor(value: unknown, date: unknown, repeat: boolean)
 }
 
 export type AssetMaintenanceRecord = {
+  scheduleReviews?: ScheduleReview[];
   calendarLimit?: CalendarLimit | null;
   dateLeads?: boolean;
   readingWarning?: string;
@@ -157,6 +158,7 @@ export type AssetMaintenanceListResult = {
 };
 
 export type AssetMaintenanceDraftInput = {
+  review?: unknown;
   emailOwner?: boolean;
   calendarLimit?: unknown;
   temporaryPin?: unknown;
@@ -234,6 +236,7 @@ export type AssetMaintenanceAlert = {
 };
 
 type MaintenanceRow = {
+  schedule_reviews?: ScheduleReview[];
   calendar_limit?: CalendarLimit | null;
   meter_confirmed_at?: string | Date | null;
   reminder_revision?: Date | string | null;
@@ -811,6 +814,7 @@ function mapMaintenanceRow(row: MaintenanceRow): AssetMaintenanceRecord {
   return {
     id: asText(row.id),
     calendarLimit, dateLeads,
+    scheduleReviews: row.schedule_reviews ?? [],
     readingWarning: status==='upcoming' && (usageMetric==='hours'||usageMetric==='km')
       ? readingWarning(baseline ?? row.meter_confirmed_at,currentUsage) : undefined,
     userId: asText(row.user_id),
@@ -920,7 +924,7 @@ async function ensureAssetMaintenanceTablesOnce(): Promise<void> {
       status,
       title,
       notes,
-      reminder_revision, calendar_limit,
+      reminder_revision, calendar_limit, schedule_reviews,
       (select meter_confirmed_at from public.asset_register_items limit 1),
       (select routing from maintenance_schedule_routes limit 1),
       (select record_id from maintenance_assignment_emails limit 1),
@@ -990,6 +994,7 @@ async function ensureAssetMaintenanceTablesOnce(): Promise<void> {
 
   await db.query(`alter table public.asset_maintenance_records add column if not exists title text`);
   await db.query(`ALTER TABLE public.asset_maintenance_records ADD COLUMN IF NOT EXISTS calendar_limit jsonb;
+ALTER TABLE public.asset_maintenance_records ADD COLUMN IF NOT EXISTS schedule_reviews jsonb;
 ALTER TABLE public.asset_register_items ADD COLUMN IF NOT EXISTS meter_confirmed_at timestamptz;
 
 -- Runs before reconcile_tracking_usage_reading consumes the same-reading flag.
@@ -2054,6 +2059,32 @@ export async function updateAssetMaintenanceRecord(userId: string, maintenanceId
   // Lock the asset before the job, in the same order as completion.
   const scheduled = await getAssetMaintenanceRecordByIdWithClient(db,userId,maintenanceId);
   if (!scheduled) throw Error('MAINTENANCE_NOT_FOUND');
+  if (input.review !== undefined) {
+    // Serialize with meter updates and completion. Never accept a new target from the client.
+    const locked = await db.query(`SELECT id FROM public.asset_register_items a WHERE user_id=$1 AND id=$2
+      AND coalesce(to_jsonb(a)->>'lifecycle_state','active')='active' FOR UPDATE`, [userId, scheduled.assetId]);
+    if (!locked.rowCount || input.assetId !== scheduled.assetId) throw Error('MAINTENANCE_NOT_FOUND');
+    const current = await getAssetMaintenanceRecordByIdWithClient(db,userId,maintenanceId,true);
+    const plan = current && scheduleReview(current,todayJohannesburgDateOnly());
+    const expected = input.review;
+    if (!current || current.assetId !== scheduled.assetId || !plan || !isRecord(expected) ||
+        expected.updatedAtIso !== current.updatedAtIso || input.maintenanceType !== current.maintenanceType ||
+        Object.entries(plan).some(([key,value]) => expected[key] !== value)) {
+      throw Error('The schedule or reading changed. Refresh and review it again.');
+    }
+    if (plan.nextUsage != null && (plan.nextUsage >= 1e12 || (plan.metric === 'percentage' && plan.nextUsage > 100)))
+      throw Error('The next reading exceeds the meter limit. Edit the schedule instead.');
+    await db.query(`UPDATE public.asset_maintenance_records SET due_date=$3::date, due_usage=$4,
+      schedule_reviews=coalesce(schedule_reviews,'[]'::jsonb) || $5::jsonb,
+      reminder_revision=clock_timestamp(), alert_noted_at=null, updated_at=clock_timestamp()
+      WHERE user_id=$1 AND id=$2::uuid AND status='upcoming'`,
+      [userId, maintenanceId, plan.nextDate, plan.nextUsage, JSON.stringify([plan])]);
+    const reviewed = await getAssetMaintenanceRecordByIdWithClient(db,userId,maintenanceId);
+    if (!reviewed) throw Error('MAINTENANCE_NOT_FOUND');
+    await guard.after?.(db, reviewed);
+    await db.query('COMMIT');
+    return reviewed;
+  }
   const targetAsset=asText(input.assetId)||scheduled.assetId;
   const targetType=normalizeMaintenanceType(input.maintenanceType??scheduled.maintenanceType);
   if (targetAsset!==scheduled.assetId || targetType!==scheduled.maintenanceType)

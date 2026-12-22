@@ -33,7 +33,8 @@
 .row small { display:block; margin-top:.3rem; font-size:.9rem; font-weight:600; }
 .row[aria-pressed=true] { background:var(--app-success-soft,#e5f8ef); border-color:#38a67e; }
 .tick:not(:empty) { display:grid; place-items:center; width:1.8rem; height:1.8rem; border-radius:50%; color:white; background:#087749; }
-@media(max-width: 620px) {
+.dialog { container: map-register / inline-size; }
+@container map-register (max-width: 34rem) {
   .row { grid-template-columns:auto 1fr auto; gap:.45rem; padding:.8rem; }
   .mapped { grid-column:2; font-size:.9rem; }
   .tick { grid-area:1 / 3; }

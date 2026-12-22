@@ -30,7 +30,7 @@
  .actions svg {width:1.5rem;height:1.5rem}
  .notice {margin-top:1rem;font-size:.94rem}
 }
-/* Narrow desktop windows can be smaller than the site's minimum zoom. */
-:global(html:not([data-phone-ui])) .dialog.dialog {
-  width:min(60rem, var(--website-dialog-reference-width,100%), calc(100vw / var(--website-scale,1) - 44px));
+/* Keep the grid track within the overlay when desktop space is limited. */
+:global(html:not([data-phone-ui]) [data-website-overlay]):has(> .dialog) {
+  grid-template-columns:minmax(0,1fr);
 }

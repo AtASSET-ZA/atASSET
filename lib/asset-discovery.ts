@@ -2690,11 +2690,19 @@ export async function ownDiscoveryAssets(userId: string) {
 // Reject the entire selection when any asset is stale, hosted or belongs to someone else.
 export async function changeDiscoveryListings(userId: string, change: ListingChange) {
   await ensureAssetDiscoveryTables();
+  const edits = Object.entries(change.interestChanges ?? {});
+  const additions = edits.filter(([, on]) => on).map(([name]) => name);
+  const removals = edits.filter(([, on]) => !on).map(([name]) => name);
+  // Reapply the patch to the current row on conflict so concurrent edits to other options survive.
+  const mergeInterests = (current: string) => edits.length ? `array(
+    select item from unnest(${current} || $6::text[]) with ordinality as options(item, position)
+    where item <> all($7::text[]) group by item order by min(position)
+  )` : current;
   const result = await getDb().query(`
     with eligible as (
       select asset.id, coalesce($3::boolean, listing.visible, false) as visible,
         coalesce($5::boolean, listing.public_preview, false) as public_preview,
-        coalesce($4::text[], listing.interests, '{}'::text[]) as interests
+        ${mergeInterests("coalesce($4::text[], listing.interests, '{}'::text[])")} as interests
       ${OWN_DISCOVERY_ASSETS}
         and asset.id = any($2::uuid[])
         and ($3 is not true or owner.discovery_participation_enabled)
@@ -2710,7 +2718,7 @@ export async function changeDiscoveryListings(userId: string, change: ListingCha
         visible = case when discovery_listings.owner_id = $1
           then coalesce($3,discovery_listings.visible) else excluded.visible end,
         interests = case when discovery_listings.owner_id = $1
-          then coalesce($4,discovery_listings.interests) else excluded.interests end
+          then ${mergeInterests("coalesce($4,discovery_listings.interests)")} else excluded.interests end
       returning asset_id, visible
     ), revoked as (
       update public.asset_discovery_enquiries e
@@ -2718,6 +2726,7 @@ export async function changeDiscoveryListings(userId: string, change: ListingCha
       from changed where not changed.visible and e.owner_user_id = $1
         and e.asset_register_item_id = changed.asset_id and e.status in ('pending','approved')
     )
-    select asset_id from changed`, [userId, change.ids, change.visible ?? null, change.interests ?? null, change.publicPreview ?? null]);
+    select asset_id from changed`, [userId, change.ids, change.visible ?? null, change.interests ?? null, change.publicPreview ?? null,
+      ...(edits.length ? [additions, removals] : [])]);
   return result.rows.length === change.ids.length;
 }

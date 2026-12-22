@@ -72,3 +72,21 @@ test('proximity filters participate in apply, clear and active-filter states', (
   assert.match(tracker, /assetMatchesProximityFilters\(asset, proximityFilters\)/);
   assert.match(styles, /\.dealerApp \.trackerFilterForm\.trackerFilterForm \{[\s\S]*?overflow-y: auto/);
 });
+
+test('shared schedules retain urgency when the meter is private, while missing readings still need attention', async () => {
+  const {stripTypeScriptTypes} = await import('node:module');
+  const {scopedMaintenanceRecord} = await import('../lib/shared-operational-fields.ts');
+  const target = {triggerType:'usage',dueUsage:350,currentUsage:380,remainingUsage:-30,usageMetric:'hours'};
+  for (const [source, name] of [[tracker,'trackerStatusForRecord'], [trackerData,'trackerStatus']]) {
+    const start = source.indexOf('function '+name+'(');
+    const code = source.slice(start, source.indexOf('\n}',start)+2);
+    const status = new Function(stripTypeScriptTypes(code)+';return '+name)();
+    for (const computedStatus of ['overdue','due','due_soon','upcoming']) {
+      const hidden = scopedMaintenanceRecord({...target,computedStatus},{view:['maintenance']});
+      assert.equal(hidden.currentUsage,null);
+      assert.equal(hidden.dueUsage,null);
+      assert.equal(status(hidden),computedStatus);
+    }
+    assert.equal(status({...target,currentUsage:null,remainingUsage:null,computedStatus:'upcoming'}),'usage_needed');
+  }
+});

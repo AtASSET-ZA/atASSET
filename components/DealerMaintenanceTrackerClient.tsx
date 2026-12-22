@@ -257,7 +257,7 @@ function formatDate(value: string | null, includeTime = false): string {
 }
 
 function dueLabel(record: DealerMaintenanceRecordSummary, fallbackMetric: string): string {
-  if(record.calendarLimit && record.dueUsage==null)return formatDate(record.dueDate);
+  if (record.triggerType === 'usage' && record.dueUsage == null) return record.calendarLimit ? formatDate(record.dueDate) : 'Usage not shared';
   if(record.calendarLimit)return `${formatUsage(record.dueUsage,record.usageMetric || fallbackMetric)} or ${formatDate(record.dueDate)}`;
   return record.triggerType === 'usage'
     ? formatUsage(record.dueUsage, record.usageMetric || fallbackMetric)
@@ -273,13 +273,16 @@ function remainingLabel(record: DealerMaintenanceRecordSummary, fallbackMetric: 
     if (days === 0) return 'Due today';
     return `${days} ${days===1?'day':'days'} remaining`;
   }
-  if (record.remainingUsage === null) return 'Usage needed';
+  if (record.remainingUsage === null) return record.dueUsage == null ? 'Usage not shared' : 'Usage needed';
   if (record.remainingUsage < 0) return `${formatUsage(Math.abs(record.remainingUsage), record.usageMetric || fallbackMetric)} overdue`;
   return formatUsage(record.remainingUsage, record.usageMetric || fallbackMetric) + ' remaining';
 }
 
 function recurringLabel(record: DealerMaintenanceRecordSummary): string {
   if (!record.recurringEnabled) return 'Not recurring';
+  if (record.triggerType === 'usage' && record.dueUsage == null) {
+    return record.calendarLimit?.months ? `Every ${record.calendarLimit.months} months` : 'Recurring';
+  }
   if (record.calendarLimit?.months) return `Every ${formatUsage(record.recurringIntervalValue,record.usageMetric || 'hours')} or ${record.calendarLimit.months} months`;
   if (record.recurringIntervalValue === null || !record.recurringIntervalUnit) return 'Recurring';
   return `Every ${record.recurringIntervalValue.toLocaleString('en-US').replaceAll(',', ' ')} ${maintenanceUnit(record.recurringIntervalUnit, record.recurringIntervalValue)}`;
@@ -336,10 +339,11 @@ function trackerCardStatusClass(
 }
 
 function trackerStatusForRecord(record: DealerMaintenanceRecordSummary): DealerMaintenanceTrackerStatus {
-  if (!record.dateLeads && record.triggerType === 'usage' && record.currentUsage === null) return 'usage_needed';
   if (record.computedStatus === 'overdue') return 'overdue';
   if (record.computedStatus === 'due') return 'due';
   if (record.computedStatus === 'due_soon') return 'due_soon';
+  // A hidden target is different from a visible target with no confirmed reading.
+  if (!record.dateLeads && record.triggerType === 'usage' && record.dueUsage != null && record.currentUsage === null) return 'usage_needed';
   return 'upcoming';
 }
 
@@ -630,7 +634,7 @@ function RecordCard({ record, asset }: { record: DealerMaintenanceRecordSummary;
       </header>
       <div className={styles.recordGrid}>
         <div><span>{record.maintenanceType === 'checkup' ? 'Checkup due' : 'Service due'}</span><strong>{dueLabel(record, asset.usageMetric)}</strong></div>
-        <div><span>Last confirmed usage</span><strong>{formatUsage(record.currentUsage, record.usageMetric || asset.usageMetric)}</strong></div>
+        {record.usageMetric && <div><span>Last confirmed usage</span><strong>{formatUsage(record.currentUsage, record.usageMetric)}</strong></div>}
         {record.estimatedUsage != null && <div><span>Estimated usage</span><strong>{formatUsage(record.estimatedUsage,record.usageMetric || asset.usageMetric)}</strong></div>}
         {record.estimatedDueDate && <div><span>Estimated {record.maintenanceType === 'checkup' ? 'checkup' : 'service'} date</span><strong>{formatDate(record.estimatedDueDate)}</strong></div>}
         <div><span>{record.status === 'done' ? 'Completed usage' : 'Remaining'}</span><strong>{record.status === 'done' ? formatUsage(record.completedUsage, record.usageMetric || asset.usageMetric) : remainingLabel(record, asset.usageMetric)}</strong></div>
@@ -1348,7 +1352,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
                     <div className={owner.invoiceTitleBlock}>
                       <h2 className={owner.invoiceTitle}>{asset.assetTitle}</h2>
                       <p className={styles.ownerName}>{asset.ownerName}</p>
-                      <p className={owner.ledgerMeta}>{['Usage: ' + formatUsage(asset.currentUsage, asset.usageMetric), identifier].filter(Boolean).join(' · ')}</p>
+                      <p className={owner.ledgerMeta}>{[String(asset.usageMetric) !== 'none' && 'Usage: ' + formatUsage(asset.currentUsage, asset.usageMetric), identifier].filter(Boolean).join(' · ')}</p>
                       {record && <MaintenanceReadingWarning record={record} assetId={asset.assetId} onSaved={!dealerAppMode && asset.ownerUserId===asset.dealerUserId && !asset.sharedLink ? refreshSharedWork : undefined}/>}
                       <div className={owner.ledgerBadges}>
                         <span className={`${owner.maintenanceStatusPill} ${danger ? owner.maintenanceStatusDanger : soon ? owner.maintenanceStatusWarning : owner.maintenanceStatusGood}`}>{asset.statusLabel}</span>

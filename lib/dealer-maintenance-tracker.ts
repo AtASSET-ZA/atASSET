@@ -397,10 +397,10 @@ function normalizeProposalStatus(value: unknown): DealerMaintenanceSchedulePropo
 }
 
 function trackerStatus(record: AssetMaintenanceRecord): DealerMaintenanceTrackerStatus {
-  if (!record.dateLeads && record.triggerType === 'usage' && record.currentUsage === null) return 'usage_needed';
   if (record.computedStatus === 'overdue') return 'overdue';
   if (record.computedStatus === 'due') return 'due';
   if (record.computedStatus === 'due_soon') return 'due_soon';
+  if (!record.dateLeads && record.triggerType === 'usage' && record.dueUsage != null && record.currentUsage === null) return 'usage_needed';
   return 'upcoming';
 }
 

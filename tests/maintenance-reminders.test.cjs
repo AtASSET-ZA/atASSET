@@ -81,6 +81,10 @@ test('scheduler reminders follow the latest maintenance and usage selections',as
    const [limited]=await list();
    assert.ok(limited.body.includes('Oil service'));
    assert.doesNotMatch(limited.body,/Due at|machine hours/);
+   Object.assign(x.record,{calendarLimit:{months:12,alertDays:7},dueDate:'2026-12-22',dateLeads:true});
+   const [combined]=await list();
+   assert.match(combined.body,/Due 22 December 2026/);
+   assert.doesNotMatch(combined.body,/Due at|machine hours|2026-12-22/);
    selection.update=[];
    selection.view.push('usage');
    assert.equal(await x.api.schedulerPermission(source,user,true),false);

@@ -389,3 +389,32 @@ test('calendar service and checkup emails use full dates and reserve Due today f
   assert.match(usage.text,/due now\./);
  }
 });
+
+test('rescheduled date and meter reminders send once per new target, including a return to an old target',()=>scenario(async x=>{
+ x.wide();
+ Object.assign(x.record,{triggerType:'date',computedStatus:'due',daysUntilDue:0,dueDate:'2026-12-22'});
+ assert.equal((await x.api.sendAssetEmailBatch()).sent,1);
+ for(const [index,dueDate] of ['2026-12-29','2026-12-22',null,null].entries()){
+  Object.assign(x.record,{triggerType:dueDate?'date':'usage',dueDate,dueUsage:500,currentUsage:500,reminderRevision:new Date(2026,11,23+index).toISOString()});
+  assert.equal((await x.api.sendAssetEmailBatch()).sent,1);
+  assert.equal((await x.api.sendAssetEmailBatch()).sent,0);
+ }
+ assert.match(x.sent[1].text,/29 December 2026/);
+ assert.equal(new Set(x.sent.map(m=>m.idempotencyKey)).size,5);
+}));
+
+test('assignment confirmations follow the current recipient, even on return to a prior workshop',()=>scenario(async x=>{
+ x.wide();x.record.computedStatus='upcoming';
+ const addresses=['first@example.test','second@example.test','first@example.test'];
+ for(const address of addresses){
+  await x.pg.query('UPDATE maintenance_schedule_routes SET routing=$1',[{manager:'workshop',email:'custom',address}]);
+  await x.pg.query('INSERT INTO maintenance_assignment_emails(record_id) VALUES($1)',[id]);
+  assert.equal((await x.api.sendAssetEmailBatch('',false)).sent,1);
+  assert.equal((await x.api.sendAssetEmailBatch('',false)).sent,0);
+ }
+ assert.deepEqual(x.sent.map(m=>m.to),addresses);
+ assert.equal(new Set(x.sent.map(m=>m.idempotencyKey)).size,3);
+ x.record.computedStatus='due';
+ await x.api.sendAssetEmailBatch();
+ assert.deepEqual(x.sent.slice(3).map(m=>m.to),[addresses[2]]);
+}));

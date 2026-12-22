@@ -51,6 +51,7 @@ export type AssetMaintenanceFieldManagerOption = {
 };
 
 export type AssetMaintenanceRecord = {
+  reminderRevision?: string;
   scheduledByBusiness?: string;
   id: string;
   userId: string;
@@ -211,6 +212,7 @@ export type AssetMaintenanceAlert = {
 };
 
 type MaintenanceRow = {
+  reminder_revision?: Date | string | null;
   id: string;
   user_id: string;
   asset_register_item_id: string;
@@ -777,6 +779,7 @@ function mapMaintenanceRow(row: MaintenanceRow): AssetMaintenanceRecord {
     computedStatusLabel: `${estimatedUsage !== null ? 'Estimated · ' : ''}${statusLabel(statusInfo.computedStatus)}`,
     title: asText(row.title),
     notes: asLongText(row.notes),
+    reminderRevision: row.reminder_revision ? toIsoString(row.reminder_revision) : undefined,
     assignedFieldManagerId: asText(row.assigned_field_manager_id) || null,
     assignedName: asText(row.assigned_name) || asText(row.field_manager_display_name),
     dueDate,
@@ -864,6 +867,7 @@ async function ensureAssetMaintenanceTablesOnce(): Promise<void> {
       status,
       title,
       notes,
+      reminder_revision,
       (select routing from maintenance_schedule_routes limit 1),
       (select record_id from maintenance_assignment_emails limit 1),
       assigned_field_manager_id,
@@ -931,6 +935,8 @@ async function ensureAssetMaintenanceTablesOnce(): Promise<void> {
   `);
 
   await db.query(`alter table public.asset_maintenance_records add column if not exists title text`);
+  // Null preserves existing delivery keys until the schedule target changes.
+  await db.query('ALTER TABLE public.asset_maintenance_records ADD COLUMN IF NOT EXISTS reminder_revision timestamptz');
   // Keep addresses outside the audited record and dealer-facing maintenance history.
   await db.query(`CREATE TABLE IF NOT EXISTS public.maintenance_schedule_routes (
     record_id uuid PRIMARY KEY REFERENCES public.asset_maintenance_records(id) ON DELETE CASCADE,
@@ -1790,10 +1796,15 @@ function normalizeDraftForSave(userId: string, input: AssetMaintenanceDraftInput
   };
 }
 
-export async function saveScheduleRouting(db: import('pg').PoolClient, record: Pick<AssetMaintenanceRecord,"id"|"assetId"|"userId">, routing: ScheduleRouting, memberId: string|null, created=false) {
-  if (!created) await db.query(`DELETE FROM maintenance_assignment_emails e USING maintenance_schedule_routes s
-    WHERE e.record_id=$1 AND s.record_id=e.record_id AND (s.routing<>$2::jsonb OR s.asset_id<>$3 OR s.member_id IS DISTINCT FROM $4)`,
-    [record.id,routing,record.assetId,memberId]);
+export async function saveScheduleRouting(db: import('pg').PoolClient, record: Pick<AssetMaintenanceRecord,"id"|"assetId"|"userId">, routing: ScheduleRouting, memberId: string|null, notify=true) {
+  // The caller holds the schedule lock. Preserve pending mail on ordinary edits.
+  const previous = (await db.query(`SELECT
+      asset_id IS DISTINCT FROM $2 OR member_id IS DISTINCT FROM $3
+      OR routing IS DISTINCT FROM $4::jsonb AS changed
+    FROM maintenance_schedule_routes WHERE record_id=$1 FOR UPDATE`,
+    [record.id,record.assetId,memberId,routing])).rows[0];
+  const reassigned = previous?.changed === true;
+  if (reassigned) await db.query('DELETE FROM maintenance_assignment_emails WHERE record_id=$1',[record.id]);
   await db.query(`INSERT INTO maintenance_schedule_routes AS previous(record_id,owner_id,asset_id,routing,member_id)
     VALUES ($1,$2,$3,$4,$5)
     ON CONFLICT(record_id) DO UPDATE SET routing=excluded.routing, asset_id=excluded.asset_id,
@@ -1801,7 +1812,7 @@ export async function saveScheduleRouting(db: import('pg').PoolClient, record: P
       OR previous.routing->>'dealerStaffId' IS DISTINCT FROM excluded.routing->>'dealerStaffId'
       OR previous.routing->>'dealerId' IS DISTINCT FROM excluded.routing->>'dealerId'
     THEN now() ELSE previous.assigned_at END`, [record.id,record.userId,record.assetId,routing,memberId]);
-  if (created && (routing.email==='custom'||routing.email==='dealer')) {
+  if (notify && (!previous || reassigned) && (routing.email==='custom'||routing.email==='dealer')) {
     await db.query('INSERT INTO maintenance_assignment_emails(record_id) VALUES($1) ON CONFLICT DO NOTHING',[record.id]);
   }
 }
@@ -1968,6 +1979,10 @@ export async function updateAssetMaintenanceRecord(userId: string, maintenanceId
         recurring_enabled = $15,
         recurring_interval_value = $16,
         recurring_interval_unit = $17,
+        reminder_revision = CASE WHEN
+          (asset_register_item_id, maintenance_type, trigger_type, due_date, due_usage, usage_metric)
+          IS DISTINCT FROM ($3::uuid, $4, $5, $10::date, $11, $12)
+          THEN clock_timestamp() ELSE reminder_revision END,
         alert_noted_at = null,
         updated_at = now()
       where user_id = $1

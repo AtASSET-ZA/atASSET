@@ -59,10 +59,14 @@ export async function teamMaintenanceResponse(request: Request, recordId?: strin
       if (body.quickComplete === true && body.confirmedComplete !== true) return NextResponse.json({ok:false,error:'Confirm that this work is complete.'},{status:400});
       if (body.linkToScheduledMaintenance === false) return NextResponse.json({ok:false,error:'Only scheduled work can be completed with this permission.'},{status:403});
       await completeAssetMaintenanceRecord(scope.grant.ownerId,recordId,{
+        continueSchedule:body.continueSchedule,
         completedAt:body.completedAt,completedNotes:body.quickComplete === true ? unknownMaintenanceCompletionNote(record.maintenanceType) : body.completedNotes,maintenanceWork:body.maintenanceWork,
         completedUsage:scope.grant.permissions.updateUsage ? body.completedUsage : undefined,
         completedBy:scope.grant.displayName,
-      },{assetId:record.assetId,allowUnknownDetails:body.quickComplete === true,before:async client=>{await lockTeamScope(client,scope,record.assetId,'completeMaintenance');},after:async(client,done)=>{await auditTeam(client,scope.actor,scope.grant,'Maintenance completed',record.assetId,{maintenanceId:done.id});}});
+      },{assetId:record.assetId,allowUnknownDetails:body.quickComplete === true,before:async client=>{
+        await lockTeamScope(client,scope,record.assetId,'completeMaintenance');
+        if(body.continueSchedule===false)await lockTeamScope(client,scope,record.assetId,'scheduleMaintenance');
+      },after:async(client,done)=>{await auditTeam(client,scope.actor,scope.grant,'Maintenance completed',record.assetId,{maintenanceId:done.id});}});
     }
     const params = new URL(request.url).searchParams;
     const data = await filterTeamMaintenance(resolved.context,await listAssetMaintenanceData(scope.grant.ownerId,{assetId:params.get('assetId') === 'all' ? null : params.get('assetId'),type:['service','checkup','repair'].includes(params.get('type') || '') ? params.get('type') as 'service'|'checkup'|'repair' : null,status:['upcoming','done'].includes(params.get('status') || '') ? params.get('status') as 'upcoming'|'done' : null,assignedTo:params.get('assignedTo') === 'all' ? null : params.get('assignedTo')}));

@@ -58,7 +58,7 @@ export async function POST(request: Request, { params }: { params: { accessId: s
   try {
     body = (await request.json()) as Record<string, unknown>;
   } catch {
-    return NextResponse.json({ ok: false, error: 'Invalid service completion payload.' }, { status: 400 });
+    return NextResponse.json({ ok: false, error: 'Invalid maintenance completion payload.' }, { status: 400 });
   }
 
   const maintenanceId = String(body.maintenanceId ?? '').trim();
@@ -67,14 +67,18 @@ export async function POST(request: Request, { params }: { params: { accessId: s
     return NextResponse.json({ ok: false, error: 'Maintenance record id is required.' }, { status: 400 });
   }
   if (body.confirmedComplete !== true) {
-    return NextResponse.json({ ok: false, error: 'Confirm that the service has physically been completed.' }, { status: 400 });
+    return NextResponse.json({ ok: false, error: 'Confirm that the maintenance has physically been completed.' }, { status: 400 });
   }
 
   const dealerName = profile.businessName || profile.displayName || session.user.name || 'Dealer or Supplier';
   const technicianName = String(body.completedBy ?? '').replace(/\s+/g, ' ').trim();
 
   try {
+    if (body.continueSchedule !== undefined && typeof body.continueSchedule !== 'boolean') {
+      return NextResponse.json({ ok: false, error: 'Choose whether to continue the schedule.' }, { status: 400 });
+    }
     const completion = {
+      continueSchedule: body.continueSchedule,
       completedAt: body.completedAt,
       completedUsage: body.completedUsage,
       completedNotes: body.completedNotes,
@@ -108,11 +112,12 @@ export async function POST(request: Request, { params }: { params: { accessId: s
     if (code === 'DEALER_MAINTENANCE_RECORD_NOT_FOUND' || code === 'MAINTENANCE_NOT_FOUND') {
       return NextResponse.json({ ok: false, error: 'This maintenance record is no longer available.' }, { status: 404 });
     }
+    if (code === 'MAINTENANCE_SCHEDULE_PERMISSION_REQUIRED') return NextResponse.json({ ok: false, error: 'Scheduling permission is required to end a recurring schedule.' }, { status: 403 });
     if (code === 'COMPLETION_DATE_INVALID') {
-      return NextResponse.json({ ok: false, error: 'Enter a valid service completion date.' }, { status: 400 });
+      return NextResponse.json({ ok: false, error: 'Enter a valid completion date.' }, { status: 400 });
     }
     if (code === 'COMPLETION_DATE_IN_FUTURE') {
-      return NextResponse.json({ ok: false, error: 'The service completion date cannot be in the future.' }, { status: 400 });
+      return NextResponse.json({ ok: false, error: 'The completion date cannot be in the future.' }, { status: 400 });
     }
     if (code === 'COMPLETION_USAGE_LOWER_THAN_CURRENT') {
       return NextResponse.json({ ok: false, error: 'The completed usage reading cannot be lower than the current saved reading.' }, { status: 400 });
@@ -130,7 +135,7 @@ export async function POST(request: Request, { params }: { params: { accessId: s
       return NextResponse.json({ ok: false, error: 'Enter the service company and mechanic before saving.' }, { status: 400 });
     }
     console.error('Dealer tracked maintenance completion failed.', error);
-    return NextResponse.json({ ok: false, error: 'Failed to save the completed service.' }, { status: 500 });
+    return NextResponse.json({ ok: false, error: 'Failed to save the completed maintenance.' }, { status: 500 });
   }
 }
 
@@ -163,6 +168,7 @@ export async function PATCH(request: Request, { params }: { params: { accessId: 
       dealerUserId: session.user.id,
       accessId: String(params.accessId ?? '').trim(),
       maintenanceId,
+      schedulerStaffId: isDealerAppSession(session) ? session.dealerApp.staffId : undefined,
       draft: body,
     });
     return NextResponse.json({ ok: true, ...result });

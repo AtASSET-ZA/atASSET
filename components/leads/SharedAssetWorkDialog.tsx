@@ -12,7 +12,7 @@ import type {MaintenanceIdentity} from '../../lib/maintenance-catalogue';
 
 type Props={
  scheduled?:import('../../lib/dealer-maintenance-tracker').DealerMaintenanceRecordSummary;
- dealer?:boolean;permissionSelection?:PermissionSelection;
+ canManageSchedule?:boolean; dealer?:boolean;permissionSelection?:PermissionSelection;
  endpoint:string;action:'details'|'maintenance'|'history';assetTitle:string;assetSubtitle?:string;
  onClose:()=>void;onSaved?:()=>void;onSchedule?:()=>void;initialField?:SharedUpdateField;fromRegisterCard?:boolean;completedOnly?:boolean;
 };
@@ -20,7 +20,7 @@ export default function SharedAssetWorkDialog(props:Props){
  if(props.action==='history')return <AssetHistoryDialog {...props}/>;
  return props.action==='details'?<SharedAssetUpdateDialog {...props}/>:<SharedAssetWork {...props}/>;
 }
-function SharedAssetWork({scheduled,permissionSelection,endpoint,action,assetTitle,assetSubtitle,onClose,onSaved,onSchedule,completedOnly=false}:Props){
+function SharedAssetWork({scheduled,canManageSchedule=false,permissionSelection,endpoint,action,assetTitle,assetSubtitle,onClose,onSaved,onSchedule,completedOnly=false}:Props){
  const router=useRouter();
  const [asset,setAsset]=useState<(Omit<AssetOption,'usageMetric'>&{usageMetric:AssetOption['usageMetric']|'none';maintenanceIdentity?:MaintenanceIdentity})|null>(null);
  const [error,setError]=useState(''),[busy,setBusy]=useState(false),[saved,setSaved]=useState(false);
@@ -37,7 +37,7 @@ function SharedAssetWork({scheduled,permissionSelection,endpoint,action,assetTit
   {!serviceOpen && (!completedOnly && entryStep==='timing'
     ?<MaintenanceEntryChoice step="timing" assetTitle={asset.title} onClose={onClose} onDone={()=>setEntryStep('type')} onUpcoming={onSchedule}/>
     :<MaintenanceEntryChoice step="type" timing="done" assetTitle={asset.title} onClose={completedOnly ? onClose : ()=>setEntryStep('timing')} onBack={completedOnly ? onClose : ()=>setEntryStep('timing')} onType={next=>{setType(next);setServiceOpen(true);}}/>)}
-  {type&&<div hidden={!serviceOpen}><DesktopServiceModal key={type} checklistEndpoint={`${endpoint}/checklist`}
+  {type&&<div hidden={!serviceOpen}><DesktopServiceModal key={type} canManageSchedule={canManageSchedule} checklistEndpoint={`${endpoint}/checklist`}
     canUpdateUsage={canUpdate(permissionSelection,'usage') && asset.usageMetric!=='none'}
     partsEndpoint={canView(permissionSelection,'parts') ? `${endpoint}/parts` : undefined} standalone={!scheduled}
     record={{...scheduled,id:scheduled?.id ?? asset.id,assetId:asset.id,assetTitle:asset.title,assetKind:asset.kind,assetCategoryLabel:asset.categoryLabel,

@@ -15,7 +15,7 @@ import {assetEmailRecipients,trackingEmailPermission,type AssetEmailKind} from '
 import {ensureMaintenanceReminders,maintenanceDueLabel,maintenanceSource,reminderStage,reminderHref,MAINTENANCE_TEST_EMAIL} from './maintenance-reminders';
 
 type EmailStage='soon'|'due'|'overdue';
-type Event={stage?:EmailStage;event_key:string;owner_id:string;asset_id:string;record_id:string;kind:AssetEmailKind;actor_id:string|null;actor_name:string|null;created_at:string|Date};
+type Event={revision?:string;assignmentTime?:string;stage?:EmailStage;event_key:string;owner_id:string;asset_id:string;record_id:string;kind:AssetEmailKind;actor_id:string|null;actor_name:string|null;created_at:string|Date};
 type Message={subject:string;text:string;html:string};
 export function emailRollout(){
  const test=process.env.MAINTENANCE_REMINDER_TEST_MODE==='true';
@@ -120,7 +120,8 @@ async function emailStage(record:AssetMaintenanceRecord):Promise<EmailStage|null
  }
  // A meter can jump past the threshold between readings. Anchor to the first
  // observation, even when no exact reading at the target was ever submitted.
- const threshold=JSON.stringify([record.assetId,record.usageMetric,record.dueUsage]);
+ const threshold=JSON.stringify([record.assetId,record.usageMetric,record.dueUsage,
+   ...(record.reminderRevision ? [record.reminderRevision] : [])]);
  const result=await getDb().query(`WITH first_seen AS (
    INSERT INTO maintenance_usage_due_dates AS previous(record_id,threshold,observed_on)
    VALUES($1,$2,(now() AT TIME ZONE 'Africa/Johannesburg')::date)
@@ -167,7 +168,8 @@ async function sendEvent(e:Event,test:boolean,since:string,confirmation=false){
   const eligible=async()=>{
    const live=await readRouting();
    if(completed && completionRecipient(e,live)!==user.id)return false;
-   if(confirmation && !(await getDb().query('SELECT 1 FROM maintenance_assignment_emails WHERE record_id=$1',[e.record_id])).rows.length)return false;
+   if(confirmation && !(await getDb().query('SELECT 1 FROM maintenance_assignment_emails WHERE record_id=$1 AND created_at=$2::timestamptz',[e.record_id,e.assignmentTime])).rows.length)return false;
+   if(e.kind==='reminder' && JSON.stringify(live)!==JSON.stringify(routing))return false;
    if(live?.shareToken!==routing?.shareToken||live?.email!==routing?.email||live?.address!==routing?.address||live?.dealerId!==routing?.dealerId)return false;
    if(custom){
      if(routing?.manager==='dealer' && !await trackingEmailPermission(e.owner_id,e.asset_id,routing.dealerId,e.kind,false,getDb(),routing.shareToken))return false;
@@ -188,6 +190,7 @@ async function sendEvent(e:Event,test:boolean,since:string,confirmation=false){
   const current=async()=>{
    if(e.kind==='reminder'||e.kind==='maintenance_completed'){
     const r=await getAssetMaintenanceRecordById(e.owner_id,e.record_id);
+    if(e.stage && r?.reminderRevision!==e.revision)return null;
     return r&&r.assetId===e.asset_id&&(e.kind==='reminder'?(confirmation?r.status==='upcoming':await emailStage(r)===e.stage)&&Date.parse(r.updatedAtIso)>=Date.parse(since):r.status==='done')?r:null;
    }
    const p=(await listIssueNotesForAssets([e.asset_id],{includeNoted:true})).find(p=>p.id===e.record_id);
@@ -195,7 +198,7 @@ async function sendEvent(e:Event,test:boolean,since:string,confirmation=false){
   };
   const record=await current();if(!record)continue;
   // Honour pre-upgrade sends without suppressing later stages of the cycle.
-  if(e.stage && (await getDb().query(`SELECT 1 FROM maintenance_reminder_deliveries d
+  if(e.stage && !e.revision && (await getDb().query(`SELECT 1 FROM maintenance_reminder_deliveries d
     WHERE record_id=$1::uuid AND recipient_id=$2 AND (sent_at IS NOT NULL OR attempts>0)
       AND coalesce(to_jsonb(d)->>'stage','soon')=$3
     UNION ALL SELECT 1 FROM asset_email_deliveries
@@ -278,19 +281,19 @@ export async function sendAssetEmailBatch(after='',includeReminders=true){
  const {allowedOwners}=rollout;
  const owners=(await getDb().query(`SELECT DISTINCT user_id FROM asset_maintenance_records WHERE status='upcoming' AND user_id>$1 AND (cardinality($2::text[])=0 OR user_id=ANY($2::text[])) ORDER BY user_id LIMIT 20`,[after,allowedOwners])).rows;
  let sent=0,failed=0;
- // Only explicit new assignments enter this queue. Edits and generated repeats never enqueue a confirmation.
+ // Retain timestamp precision so an old worker cannot remove a replacement assignment.
  const pending=await getDb().query(`UPDATE maintenance_assignment_emails q SET next_attempt=now()+interval '16 minutes'
    FROM maintenance_schedule_routes s WHERE q.record_id=s.record_id AND q.record_id IN (
     SELECT j.record_id FROM maintenance_assignment_emails j JOIN maintenance_schedule_routes r USING(record_id)
     WHERE j.next_attempt<=now() AND j.created_at>=greatest($1::timestamptz,now()-interval '23 hours')
       AND (cardinality($2::text[])=0 OR r.owner_id=ANY($2::text[]))
     ORDER BY j.next_attempt LIMIT 50 FOR UPDATE OF j SKIP LOCKED)
-   RETURNING q.record_id,q.created_at,s.owner_id,s.asset_id`,[rollout.since,allowedOwners]);
+   RETURNING q.record_id,q.created_at,q.created_at::text AS queued_at,extract(epoch from q.created_at) AS queued_epoch,s.owner_id,s.asset_id`,[rollout.since,allowedOwners]);
  for(const job of pending.rows){
    try {
-     const result=await sendEvent({...job,event_key:'assignment:'+job.record_id,kind:'reminder',actor_id:job.owner_id,actor_name:null},rollout.test,rollout.since,true);
+     const result=await sendEvent({...job,assignmentTime:job.queued_at,event_key:'assignment:'+job.record_id+':'+job.queued_epoch,kind:'reminder',actor_id:job.owner_id,actor_name:null},rollout.test,rollout.since,true);
      sent+=result.sent;failed+=result.failed;
-     if(!result.failed)await getDb().query('DELETE FROM maintenance_assignment_emails WHERE record_id=$1',[job.record_id]);
+     if(!result.failed)await getDb().query('DELETE FROM maintenance_assignment_emails WHERE record_id=$1 AND created_at=$2::timestamptz',[job.record_id,job.queued_at]);
    }catch{failed++;console.error('Maintenance assignment email could not be processed.');}
  }
  await getDb().query("DELETE FROM maintenance_assignment_emails WHERE created_at<now()-interval '24 hours'");
@@ -299,7 +302,8 @@ export async function sendAssetEmailBatch(after='',includeReminders=true){
   try {
   const stage=await emailStage(r);
   if(!stage)continue;
-  const result=await sendEvent({stage,event_key:`reminder:${r.id}:${stage}`,owner_id:owner.user_id,asset_id:r.assetId,record_id:r.id,kind:'reminder',actor_id:null,actor_name:null,created_at:r.updatedAtIso},rollout.test,rollout.since);
+  const revision=r.reminderRevision;
+  const result=await sendEvent({stage,revision,event_key:`reminder:${r.id}:${stage}${revision?':'+revision:''}`,owner_id:owner.user_id,asset_id:r.assetId,record_id:r.id,kind:'reminder',actor_id:null,actor_name:null,created_at:r.updatedAtIso},rollout.test,rollout.since);
   sent+=result.sent;failed+=result.failed;
   } catch(error) { failed++;console.error('Maintenance reminder processing failed',{recordId:r.id,error}); }
  }

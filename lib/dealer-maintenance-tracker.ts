@@ -131,6 +131,7 @@ export type DealerMaintenanceLeadAccess = {
 };
 
 export type DealerMaintenanceRecordSummary = {
+  reminderRevision?: string;
   id: string;
   maintenanceType: 'service' | 'checkup';
   triggerType: AssetMaintenanceTriggerType;
@@ -418,6 +419,7 @@ function statusPriority(status: DealerMaintenanceTrackerStatus): number {
 
 function recordSummary(record: AssetMaintenanceRecord): DealerMaintenanceRecordSummary {
   return {
+    reminderRevision: record.reminderRevision,
     id: record.id,
     maintenanceType: record.maintenanceType,
     triggerType: record.triggerType,
@@ -1865,6 +1867,7 @@ export async function recordDealerStandaloneMaintenance(input: {
 }
 
 export async function updateDealerTrackedMaintenanceSchedule(input: {
+  schedulerStaffId?: string;
   sharedLink?: {token:string;assetId:string};
   dealerUserId: string;
   accessId: string;
@@ -1917,7 +1920,10 @@ export async function updateDealerTrackedMaintenanceSchedule(input: {
           [updated.id,input.dealerUserId]);
         if(!own.rowCount) throw new Error('INVALID_DEALER_RECIPIENT');
         const recipient=await (await import('./dealer-schedule-recipients')).resolveDealerRecipient(client,input.dealerUserId,input.draft.dealerRecipient);
-        await saveScheduleRouting(client,updated,{...recipient.routing,shareToken:own.rows[0].routing.shareToken,schedulerStaffId:own.rows[0].routing.schedulerStaffId},null);
+        const previous = own.rows[0].routing;
+        const schedulerStaffId = previous.dealerStaffId === recipient.routing.dealerStaffId
+          ? previous.schedulerStaffId : input.schedulerStaffId;
+        await saveScheduleRouting(client,updated,{...recipient.routing,shareToken:previous.shareToken,schedulerStaffId},null,recipient.confirm);
         await client.query('UPDATE asset_maintenance_records SET assigned_name=$2 WHERE id=$1',[updated.id,recipient.name]);
         updated.assignedName=recipient.name;
       }
@@ -1950,8 +1956,10 @@ export async function completeDealerTrackedMaintenance(input: {
     openRecord.id,
     input.completion,
     { assetId: asset.assetId, before: async client => {
-      const access = await client.query(`SELECT id FROM dealer_maintenance_access WHERE id=$1::uuid AND dealer_user_id=$2 AND owner_user_id=$3 AND asset_register_item_id=$4::uuid AND is_active=true AND can_add_maintenance=true FOR SHARE`, [input.accessId, input.dealerUserId, asset.ownerUserId, asset.assetId]);
+      const access = await client.query(`SELECT id,can_create_maintenance_schedules FROM dealer_maintenance_access WHERE id=$1::uuid AND dealer_user_id=$2 AND owner_user_id=$3 AND asset_register_item_id=$4::uuid AND is_active=true AND can_add_maintenance=true FOR SHARE`, [input.accessId, input.dealerUserId, asset.ownerUserId, asset.assetId]);
       if (!access.rows.length) throw new Error('MAINTENANCE_ADD_PERMISSION_REQUIRED');
+      if (input.completion.continueSchedule === false && !access.rows[0].can_create_maintenance_schedules)
+        throw new Error('MAINTENANCE_SCHEDULE_PERMISSION_REQUIRED');
       await (await import('./business-credits')).spendBusinessCredit(client,input.dealerUserId,'Completed maintenance','maintenance:'+openRecord.id);
       await setAssetHistoryActor(client,input.dealerUserId,typeof input.completion.completedBy === 'string' ? input.completion.completedBy : 'Dealer or Supplier','Dealer or Supplier maintenance');
     } },
@@ -2011,7 +2019,7 @@ function usageLabel(value: number | null, metric: AssetMaintenanceUsageMetric | 
 
 function notificationBody(asset: DealerMaintenanceTrackedAsset, record: DealerMaintenanceRecordSummary): string {
   const label = record.maintenanceType === 'checkup' ? 'checkup' : 'service';
-  if (record.estimatedUsage != null) return `${asset.assetTitle}: ${label} is ${record.computedStatus === 'due_soon' ? 'approaching' : 'estimated to be due'}. Confirm the actual meter reading.${record.estimatedDueDate ? ` Estimated service date: ${record.estimatedDueDate}.` : ''}`;
+  if (record.estimatedUsage != null) return `${asset.assetTitle}: ${label} is ${record.computedStatus === 'due_soon' ? 'approaching' : 'estimated to be due'}. Confirm the actual meter reading.${record.estimatedDueDate ? ` Estimated ${label} date: ${record.estimatedDueDate}.` : ''}`;
   if (record.computedStatus === 'overdue') {
     return record.triggerType === 'usage'
       ? `${asset.assetTitle} is overdue for ${label} by ${usageLabel(Math.abs(record.remainingUsage ?? 0), record.usageMetric)}.`
@@ -2029,17 +2037,17 @@ export async function syncDealerMaintenanceNotifications(dealerUserId: string, v
   const assets = await listDealerTrackedAssets(dealerUserId);
   const db = getDb();
   const currentKeys = new Set<string>();
-  const selected = await db.query(`SELECT record_id FROM maintenance_schedule_routes
+  const selected = await db.query(`SELECT record_id,assigned_at FROM maintenance_schedule_routes
     WHERE routing->>'manager'='dealer' AND routing->>'dealerId'=$1 AND record_id=ANY($2::uuid[])`,
     [dealerUserId,assets.flatMap(asset=>asset.maintenanceRecords.map(record=>record.id))]);
-  const assigned=new Set(selected.rows.map(row=>row.record_id));
+  const assigned=new Map<string,Date>(selected.rows.map(row=>[row.record_id,row.assigned_at]));
   if(viewer){
     const fresh=await db.query(`SELECT s.record_id,s.assigned_at FROM maintenance_schedule_routes s
-      JOIN asset_maintenance_records m ON m.id=s.record_id AND m.status='upcoming' AND m.generated_from_maintenance_id IS NULL
+      JOIN asset_maintenance_records m ON m.id=s.record_id AND m.status='upcoming' AND (m.generated_from_maintenance_id IS NULL OR s.assigned_at>m.created_at)
       JOIN dealer_app_staff t ON t.id::text=$2 AND t.dealer_user_id=$1 AND t.is_active
       WHERE s.routing->>'dealerId'=$1 AND s.routing->>'dealerStaffId'=$2
         AND s.routing->>'schedulerStaffId' IS DISTINCT FROM $2 AND s.record_id=ANY($3::uuid[])`,
-      [dealerUserId,viewer.staffId,[...assigned]]);
+      [dealerUserId,viewer.staffId,[...assigned.keys()]]);
     const times=new Map(fresh.rows.map(row=>[row.record_id,iso(row.assigned_at)]));
     for(const asset of assets){
       if(!asset.permissions.canCreateMaintenanceSchedules && !asset.permissions.canViewMaintenanceReports)continue;
@@ -2059,7 +2067,7 @@ export async function syncDealerMaintenanceNotifications(dealerUserId: string, v
       currentKeys.add(`${asset.accessId}:${record.id}:${status}`);
       await db.query(
         `
-          insert into public.dealer_maintenance_notifications (
+          insert into public.dealer_maintenance_notifications as prior (
             dealer_user_id,
             access_id,
             asset_register_item_id,
@@ -2070,7 +2078,9 @@ export async function syncDealerMaintenanceNotifications(dealerUserId: string, v
             created_at
           )
           values ($1, $2::uuid, $3::uuid, $4::uuid, $5, $6, $7, now())
-          on conflict (access_id, maintenance_record_id, notification_status) do nothing
+          on conflict (access_id, maintenance_record_id, notification_status) do update
+          set id=excluded.id, body=excluded.body, title=excluded.title, read_at=null, created_at=excluded.created_at
+          where prior.created_at < greatest($8::timestamptz,$9::timestamptz)
         `,
         [
           dealerUserId,
@@ -2080,6 +2090,7 @@ export async function syncDealerMaintenanceNotifications(dealerUserId: string, v
           status,
           status === 'overdue' ? 'Maintenance overdue' : status === 'due' ? 'Maintenance due' : 'Maintenance due soon',
           notificationBody(asset, record),
+          record.reminderRevision ?? null, assigned.get(record.id),
         ],
       );
     }
@@ -2091,7 +2102,7 @@ export async function syncDealerMaintenanceNotifications(dealerUserId: string, v
 // read keys and resolve the current permission before emitting an event.
 async function sharedStaffNotifications(dealerId:string,staffId:string):Promise<DealerMaintenanceNotification[]> {
   const db=getDb();
-  const result=await db.query(`SELECT s.*,t.staff_role,m.generated_from_maintenance_id
+  const result=await db.query(`SELECT s.*,t.staff_role,(m.generated_from_maintenance_id IS NOT NULL AND s.assigned_at<=m.created_at) AS inherited
     FROM maintenance_schedule_routes s
     JOIN asset_maintenance_records m ON m.id=s.record_id AND m.user_id=s.owner_id
       AND m.asset_register_item_id=s.asset_id AND m.status='upcoming'
@@ -2112,10 +2123,10 @@ async function sharedStaffNotifications(dealerId:string,staffId:string):Promise<
     const record=await getAssetMaintenanceRecordById(row.owner_id,row.record_id);
     if(!record || record.assetId!==row.asset_id || record.status!=='upcoming')continue;
     const status=record.computedStatus==='upcoming'?'assigned':record.computedStatus;
-    if(status==='assigned' && (row.generated_from_maintenance_id || row.routing.schedulerStaffId===staffId))continue;
+    if(status==='assigned' && (row.inherited || row.routing.schedulerStaffId===staffId))continue;
     if(status!=='assigned' && status!=='due_soon' && status!=='due' && status!=='overdue')continue;
     const when=iso(row.assigned_at);
-    items.push({assignedStaffId:staffId,id:`shared-work:${record.id}:${status}:${when}`,accessId:record.assetId,
+    items.push({assignedStaffId:staffId,id:`shared-work:${record.id}:${status}:${when}${status!=='assigned'&&record.reminderRevision?':'+record.reminderRevision:''}`,accessId:record.assetId,
       assetId:record.assetId,maintenanceRecordId:record.id,status,isRead:false,isCurrent:true,
       title:status==='assigned'?'Maintenance assigned to you':status==='overdue'?'Maintenance overdue':status==='due'?'Maintenance due':'Maintenance due soon',
       body:record.assetTitle+' · '+record.title,createdAtIso:status==='assigned'?when:record.updatedAtIso});

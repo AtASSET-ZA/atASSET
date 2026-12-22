@@ -115,7 +115,7 @@ test('lead and maintenance manage modals share the schedule icon and preserve co
   assert.match(menu, /onSchedule && <button[^>]+data-manage-action="maintenanceSchedules"/);
   assert.match(menu, /<strong>Schedule maintenance<\/strong>/);
 
-  const maintenanceManage = tracker.slice(tracker.indexOf('{managedAsset ? ('));
+  const maintenanceManage = tracker.slice(tracker.indexOf('<LeadManageDialog closeLabel="Close tracking management"'));
   assert.ok(maintenanceManage.indexOf('WhatsApp owner') < maintenanceManage.indexOf('Call owner'));
   assert.ok(maintenanceManage.indexOf('Call owner') < maintenanceManage.indexOf('Email owner'));
   assert.ok(maintenanceManage.indexOf('Email owner') < maintenanceManage.indexOf('Maintenance reports'));

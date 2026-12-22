@@ -36,7 +36,7 @@ export async function listPushEvents(who: PushIdentity, access: NonNullable<Awai
         }
         continue;
       }
-      events.push({ id: `maintenance:${record.id}:${record.dueDate ?? record.dueUsage}:${record.computedStatus}`, category: 'maintenance', assetId: record.assetId,
+      events.push({ id: `maintenance:${record.id}:${record.reminderRevision ?? record.dueDate ?? record.dueUsage}:${record.computedStatus}`, category: 'maintenance', assetId: record.assetId,
         title: record.computedStatus === 'overdue' ? 'Maintenance overdue' : record.computedStatus === 'due' ? 'Maintenance due now' : 'Maintenance due soon', body: `${record.assetTitle}: ${buildAlertBody(record)}`,
         href: `${root}/assets/${encodeURIComponent(record.assetId)}/maintenance?maintenanceId=${encodeURIComponent(record.id)}`, createdAtIso: record.updatedAtIso, reminder: true });
     }

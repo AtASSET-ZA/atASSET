@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const {readFileSync} = require('node:fs');
 const {PGlite} = require('@electric-sql/pglite');
 const load = require('./helpers/load-ts.cjs');
-const {siteContext, siteContextKeys, insuranceSiteSuggestion, splitSite} = load('lib/asset-site.ts');
+const {mapMovementDefault,siteContext, siteContextKeys, insuranceSiteSuggestion, splitSite} = load('lib/asset-site.ts');
 const {PROPERTY_ASSET_SUBTYPES, STOCK_ASSET_SUBTYPES, GENERAL_ASSET_CATEGORIES} = load('lib/general-asset-catalogue.ts');
 
 test('manual catalogue subtypes and recorded movement select the right question', () => {
@@ -67,13 +67,27 @@ test('catalogue machinery distinguishes installed plant from mobile equipment ac
   assert.equal(profiles.get('orchard_vineyard_tractor'),'parked');
 });
 
+test('default movement follows asset type and leaves ambiguous equipment for the owner',()=>{
+ for(const kind of ['vehicle','tractor','boat'])assert.equal(mapMovementDefault({kind,specsJson:{}}),false);
+ assert.equal(mapMovementDefault({kind:'property',specsJson:{}}),true);
+ const equipment=equipmentFamilyKey=>mapMovementDefault({kind:'equipment',specsJson:{},equipmentFamilyKey});
+ assert.equal(equipment('round_baler'),false);
+ assert.equal(equipment('fixed_lift_table'),true);
+ assert.equal(equipment('other_equipment'),undefined);
+});
+
 test('fixed pins are offered explicitly and moving tracker positions never become an insurance default', () => {
   const tractor = {kind:'tractor',specsJson:{},lastKnownLocationText:'Tracking phone',lastKnownLat:-33.95,lastKnownLng:22.45};
   assert.equal(insuranceSiteSuggestion(siteContext(tractor,'')), undefined);
   assert.equal(insuranceSiteSuggestion(siteContext(tractor,'Main shed')).value,'Main shed');
   const fixed = siteContext({...tractor,fixedLocation:true,lastKnownLocationText:'South farm'},'Previous site');
   assert.equal(fixed.siteAllowsNoBase,'no');
-  assert.deepEqual(insuranceSiteSuggestion(fixed),{label:'Fixed location',value:'South farm · GPS -33.950000, 22.450000'});
+  assert.deepEqual(insuranceSiteSuggestion(fixed),{label:'Usual location',value:'Previous site'});
+  assert.equal(insuranceSiteSuggestion({...fixed,assetSite:''}),undefined,'A fixed setting alone cannot confirm overnight storage for a tractor');
+  const building=siteContext({...tractor,kind:'property',fixedLocation:true,lastKnownLocationText:'South farm'},'');
+  assert.deepEqual(insuranceSiteSuggestion(building),{label:'Fixed location',value:'South farm · GPS -33.950000, 22.450000'});
+  assert.equal(insuranceSiteSuggestion({...building,assetSite:'Confirmed address'}).value,'Confirmed address');
+  assert.equal(insuranceSiteSuggestion(siteContext({...tractor,kind:'manual',fixedLocation:true,lastKnownLocationText:'Tracking phone'},'')),undefined);
   assert.deepEqual(splitSite(fixed.savedSite),{label:'South farm',latitude:'-33.950000',longitude:'22.450000'});
   const missing = siteContext({...tractor,lastKnownLat:null,lastKnownLng:null,fixedLocation:true},'No fixed location');
   assert.equal(insuranceSiteSuggestion(missing),undefined);

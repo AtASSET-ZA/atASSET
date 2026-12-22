@@ -5,7 +5,8 @@ import AssetSitePicker, {type SiteChoices} from './AssetSitePicker';
 import AssetActionIcon from './asset-register/AssetActionIcon';
 import styles from '../app/asset-register/page.module.css';
 
-export default function AssetUsualSiteControl({endpoint,fixedLocation,pin,cardIcon,onSaved}:{
+export default function AssetUsualSiteControl({endpoint,fixedLocation,pin,currentPin,cardIcon,onSaved}:{
+  currentPin?:string;
   cardIcon?:ReactNode;
   onSaved?:(site:string)=>void;
   endpoint:string; fixedLocation:boolean; pin:string;
@@ -34,12 +35,12 @@ export default function AssetUsualSiteControl({endpoint,fixedLocation,pin,cardIc
       <span>
         <strong>Usual location</strong>
         <small data-saved-site={site && !error ? true : undefined} title={error ? undefined : site || undefined}>
-          {error ? 'Retry loading location' : !context ? 'Loading…' : site || (fixedLocation ? 'Property, premises or address.' : 'Where it’s parked or stored.')}
+          {error ? 'Retry loading location' : !context ? 'Loading…' : site || (fixed ? 'Property, premises or address.' : 'Where it’s kept overnight.')}
         </small>
       </span>
     </button>
     {notice && <p role="status">{notice}</p>}
-    {open && context && <AssetSitePicker context={context} target="asset" value={site} onClose={()=>setOpen(false)}
+    {open && context && <AssetSitePicker context={currentPin && !fixed ? {...context,savedSite:currentPin} : context} target="asset" value={site} onClose={()=>setOpen(false)}
       onSave={async value=>{
         const response=await fetch(endpoint,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({expected:context.assetSite,site:value})});
         const data=await response.json();
@@ -49,7 +50,7 @@ export default function AssetUsualSiteControl({endpoint,fixedLocation,pin,cardIc
         }
         setContext(data);
         onSaved?.(data.assetSite);
-        setNotice('Usual location saved. Current location unchanged.');
+        setNotice('Usual location saved. Current location and insurance records unchanged.');
       }}/>}
   </>;
 }

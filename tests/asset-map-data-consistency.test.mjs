@@ -57,6 +57,8 @@ test('Land & Property with an old tracker uses its saved map pin', async () => {
  const response=await GET(new Request('http://localhost/api/asset-map'));
  assert.equal(response.status,200);
  const {assets:[property,vehicle]}=await response.json();
+ assert.equal(property.defaultFixed,true);
+ assert.equal(vehicle.defaultFixed,false);
  assert.equal(property.fixedLocation,true);
  assert.equal(property.hasSavedPins,true);
  assert.deepEqual([property.lastKnownLat,property.lastKnownLng,property.lastKnownLocationText],[-34,22,'Saved pin']);
@@ -110,6 +112,8 @@ test('new map setup saves the base with the pin and rejects stale drafts',()=>fi
  assert.equal(parseMapSetup({fixed:false},true),null,'Team members cannot change asset movement');
  assert.equal(parseMapSetup({fixed:true,usualSite},false),null);
  assert.equal(parseMapSetup({usualSite:'GPS -95, 0'},false),null);
+ assert.equal(parseMapSetup({usualSite:'Main shed, Riverside Farm'},false).usualSite,'Main shed, Riverside Farm');
+ assert.equal(parseMapSetup({usualSite:'   '},false),null);
  const setup=parseMapSetup({fixed:false,usualSite},false);
  await db.exec(`ALTER TABLE asset_register_items ADD COLUMN kind text DEFAULT 'vehicle',
    ADD COLUMN lifecycle_state text DEFAULT 'active', ADD COLUMN fixed_location boolean DEFAULT false,

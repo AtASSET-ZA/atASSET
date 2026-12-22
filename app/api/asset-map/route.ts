@@ -1,3 +1,4 @@
+import {mapMovementDefault} from '../../../lib/asset-site';
 import { registerAssetFacts, type AssetDisplayFact } from '../../../lib/asset-display-details';
 import {resolveAssetUsage, formatResolvedAssetUsage} from '../../../lib/asset-usage';
 import { resolveOwnerWorkspaceContext, getWorkspaceAssetIds } from '../../../lib/owner-workspace-access';
@@ -40,6 +41,7 @@ type AssetMapItem = {
   registerLabel: string;
   title: string;
   kind: string;
+  defaultFixed?: boolean;
   assetTypeLabel: string;
   plateLabel: string;
   publicAssetCode: string;
@@ -278,6 +280,7 @@ function mapAssetForMap(
     registerLabel: register.label,
     title: item.title,
     kind: item.kind,
+    defaultFixed: mapMovementDefault(item),
     assetTypeLabel: buildAssetTypeLabel(item),
     plateLabel: item.plateLabel,
     publicAssetCode: item.publicAssetCode,

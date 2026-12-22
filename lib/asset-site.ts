@@ -81,6 +81,18 @@ function siteProfile(asset: SiteAsset): SiteProfile {
   return asset.fixedLocation ? 'fixedSite' : 'kept';
 }
 
+// Only infer movement from known catalogue information. Never replace a saved setting.
+export function mapMovementDefault(asset: SiteAsset): boolean | undefined {
+  const profile = siteProfile(asset);
+  if (asset.kind === 'property' || profile === 'installed') return true;
+  if (profile === 'parked' || profile === 'boat') return false;
+  if (asset.kind === 'equipment') {
+    const family = equipmentFamilyKey(asset);
+    if (/(^|_)(balers?|trailers?|implements?|ploughs?|harrows?|mowers?|seeders?|planters?|cultivators?|harvesters?|slashers?|rippers?|tillers?|spreaders?|mulchers?|windrowers?|tedders?|rakes?)(_|$)/.test(family)) return false;
+  }
+  return undefined;
+}
+
 export const noUsualBase = 'No usual base';
 export function isNoBase(text: string) {
   return text === noUsualBase || text === 'No fixed location';
@@ -108,7 +120,7 @@ export function siteContext(asset: SiteAsset, usualSite: string) {
   const oneSite = (s.stockMovement || s.stock_movement) === 'one_location' || (s.insuranceMobility || s.insurance_mobility) === 'premises';
   const allowsNoBase = !asset.fixedLocation && !oneSite && !['property','installed','premises'].includes(profile);
   return {
-    siteProfile:profile, assetSite:usualSite, siteFixed:asset.fixedLocation ? 'yes' : 'no',
+    siteProfile:profile, assetSite:usualSite, siteFixed:name !== 'Tracking phone' && (asset.kind === 'property' || (asset.fixedLocation && mapMovementDefault(asset) !== false)) ? 'yes' : 'no',
     siteAllowsNoBase:allowsNoBase ? 'yes' : 'no',
     savedSite:formatSitePin(asset.lastKnownLocationText || '', String(asset.lastKnownLat ?? ''), String(asset.lastKnownLng ?? ''))
       || (name === 'Tracking phone' ? '' : name),
@@ -116,9 +128,9 @@ export function siteContext(asset: SiteAsset, usualSite: string) {
 }
 
 export function insuranceSiteSuggestion(context: {siteFixed?:string; savedSite?:string; assetSite?:string; siteAllowsNoBase?:string}) {
-  if (context.siteFixed === 'yes' && context.savedSite) return {label:'Fixed location', value:context.savedSite};
   const base = context.assetSite;
-  if (base && !(isNoBase(base) && context.siteAllowsNoBase === 'no')) return {label:'Saved asset location', value:base};
+  if (base && !(isNoBase(base) && context.siteAllowsNoBase === 'no')) return {label:'Usual location', value:base};
+  if (context.siteFixed === 'yes' && context.savedSite) return {label:'Fixed location', value:context.savedSite};
   return undefined;
 }
 

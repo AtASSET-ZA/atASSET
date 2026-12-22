@@ -62,7 +62,7 @@
 .body h3 {margin:0;font-size:1.35rem;line-height:1.2;font-weight:800}
 .body button {
   display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:.85rem;
-  border-color:var(--accent);color:inherit;padding:.8rem 1rem;font-size:1.06rem;
+  border:1.5px solid var(--accent);color:inherit;padding:.8rem 1rem;font-size:1.06rem;
 }
 .body button:hover {background:var(--tint)}
 .body button svg {box-sizing:content-box;background:var(--tint);color:var(--accent);padding:.6rem;border-radius:.7rem}

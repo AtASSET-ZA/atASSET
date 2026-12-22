@@ -135,7 +135,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
     React.createElement('h2',{},'2022 John Deere 6135B'),
     React.createElement(require('components/MaintenanceScheduleFooter').default,{
      key:maintenanceType+warning,assetId:'tractor',assetTitle:'2022 John Deere 6135B',
-     record:{id:'job',maintenanceType,updatedAtIso:'version1',status:'upcoming',triggerType:'usage',
+     record:{id:'job',assetKind:'tractor',maintenanceType,updatedAtIso:'version1',status:'upcoming',triggerType:'usage',
       recurringEnabled:true,recurringIntervalValue:250,recurringIntervalUnit:'hours',usageMetric:'hours',
       dueUsage:2850,currentUsage:5000,readingWarning:warning,...overrides},
      onComplete:()=>events.push('complete'),
@@ -158,6 +158,8 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    await click('Review schedule');
    await page.waitForSelector('[role=dialog]');
    const dialog=await page.$eval('[role=dialog]',el=>el.innerText);
+   assert.ok(dialog.includes('Has this tractor just'));
+   assert.equal(await page.$$eval('[role=dialog] button:has(small)',buttons=>buttons.filter(b=>getComputedStyle(b).borderStyle==='solid').length),2);
    assert.ok(dialog.includes('5 250 hours') && dialog.includes('5 100 hours'));
    assert.ok(dialog.includes('No '+work+' will be recorded.'));
    await click('Yes, record the '+work);

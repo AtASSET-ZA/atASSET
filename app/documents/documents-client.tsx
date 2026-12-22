@@ -1755,22 +1755,24 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
                     </div>
                   </label> : null}
                   <div className={styles.expiryFields}>
-                    <span className={styles.expiryCaption}>Expiry date</span>
-                    <label className={styles.expiryToggle}>
-                      <input
-                        type="checkbox"
-                        checked={documentExpires}
-                        aria-controls="document-expiry-date"
-                        onChange={(event) => {
-                          setDocumentExpires(event.target.checked);
-                          if (!event.target.checked) updateDraft('expiryDate', '');
-                        }}
-                      />
-                      <span><Icon name="calendar" /> Set expiry date</span>
-                    </label>
+                    <div className={styles.expiryControl}>
+                      {selectedFiles.length <= 1 && <span className={styles.expiryCaption}>Expiry date</span>}
+                      <label className={styles.expiryToggle}>
+                        <input
+                          type="checkbox"
+                          checked={documentExpires}
+                          aria-controls="document-expiry-date"
+                          onChange={(event) => {
+                            setDocumentExpires(event.target.checked);
+                            if (!event.target.checked) updateDraft('expiryDate', '');
+                          }}
+                        />
+                        <span><Icon name="calendar" /> Set expiry date</span>
+                      </label>
+                    </div>
                     {documentExpires ? (
                       <label id="document-expiry-date" className={styles.field}>
-                        <span>{selectedFiles.length > 1 ? 'Expiry for all files' : 'Expiry or renewal date'} <em>Optional</em></span>
+                        <span className={selectedFiles.length > 1 ? styles.srOnly : undefined}>Expiry or renewal date <em>Optional</em></span>
                         <DateInput value={draft.expiryDate} onValueChange={(value) => updateDraft('expiryDate', value)} />
                       </label>
                     ) : null}

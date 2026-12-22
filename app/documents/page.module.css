@@ -4662,6 +4662,7 @@
 }
 
 /* File details */
+.expiryControl { display: grid; gap: .5rem; min-width: 0; }
 .batchHeading { font-size: 1.12rem; margin: .25rem 0 0; }
 .modalForm[data-upload-slide='details'] .field > span,
 .expiryCaption {
@@ -4684,7 +4685,18 @@
 .modalForm[data-upload-slide='details'] .notesField { grid-column: 1 / -1; }
 @container (min-width: 38rem) {
   .modalForm[data-upload-slide='details'] .formGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .modalForm[data-upload-slide='details'] .formGrid:not([data-batch]) .expiryFields { display: contents; }
+  .modalForm[data-upload-slide='details'] .formGrid:not([data-batch]) .expiryFields > .field { grid-area: 2 / 2; }
+  .modalForm[data-upload-slide='details'] .formGrid:not([data-batch]) .expiryFields:has(> .field) + .notesField { grid-area: 2 / 1; }
   .modalForm[data-upload-slide='details'] [data-batch] .notesField { grid-column: auto; }
+  .modalForm[data-upload-slide='details'] [data-batch] .expiryToggle {
+    height: 1.5rem;
+    min-height: 1.5rem;
+    background: transparent;
+    border: 0;
+    padding: 0;
+    font-size: .94rem;
+  }
   .modalForm[data-upload-slide='details'] [data-batch] .notesField textarea { height: 3.25rem; min-height: 3.25rem; }
 }
 @layer aim4price-step-actions {

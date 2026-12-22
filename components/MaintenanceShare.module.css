@@ -1,25 +1,36 @@
-.share { display:grid; gap:1.25rem; width:100%; min-width:0; color:var(--app-text,#12372c); font-weight:600; }
-.share h3 { font-size:1.24rem; font-weight:800; margin:0; outline:none; }
-.share input { display:block; width:100%; padding:.8rem; font:inherit; }
-.options { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:1rem; }
-.options > * {
-  display:flex; flex-direction:column; align-items:center; justify-content:center;
-  min-height:11rem; gap:.65rem; padding:1.2rem .5rem;
-  border:1px solid var(--choice-line); border-radius:1.2rem;
-  color:inherit; text-decoration:none; font:inherit; text-align:center; cursor:pointer;
+.dialog.dialog {
+  width:min(60rem,var(--website-dialog-reference-width,100%));
+  --account-dialog-subtitle-size:1.05rem;
+  --account-dialog-title-size:2.15rem;
 }
-.options > *:hover { --choice-tint:15%; border-color:var(--choice-ink); }
-.options span { display:grid; place-items:center; width:3.75rem; height:3.75rem; border-radius:.9rem; }
-.options svg { width:2.1rem; height:2.1rem; }
-.options strong { font-size:1.2rem; font-weight:800; }
-.options small { font-size:.96rem; font-weight:600; }
-.share .notice { margin:0; display:flex; justify-content:center; align-items:center; gap:.5rem; }
-.preview { display:grid; justify-items:center; gap:1rem; width:min(100%,16rem); margin:auto; }
-.footer { display:flex; justify-content:flex-end; flex-wrap:wrap; gap:.75rem; border-top:1px solid var(--app-line,#d4ded9); padding-top:1rem; }
-.control { padding:.85rem 1.5rem; min-width:8rem; border:1px solid #76a999; background:#23a67c20; font:inherit; color:inherit; font-weight:750; border-radius:1rem; cursor:pointer; }
-.footer button:last-child { border-color:#82aace; background:#2376bb1a; color:var(--app-text,#123858); }
-.control:hover { border-color:currentColor; }
-@media(max-width:640px) {
-  :global(:where(html:not(:has([data-website-canvas])))) .options { grid-template-columns:1fr; }
-  :global(:where(html:not(:has([data-website-canvas])))) .options > * { min-height:8rem; }
+.layout {display:grid;grid-template-columns: 2fr 3fr;align-items:center;gap:clamp(1rem,4%,3rem)}
+.preview {margin:0;display:grid;justify-items:center;gap:.6rem;font-size:1.08rem;font-weight:750;text-align:center}
+.preview > div {width:min(100%,18rem);border-radius:1rem;border:1px solid #cfdbd7;padding:.4rem;box-sizing:border-box;background:white}
+.actions {display:grid;gap:1rem;min-width:0}
+.actions > :is(a,button),.retry {
+ display:flex;align-items:center;justify-content:center;gap:1rem;
+ min-height:4.5rem;box-sizing:border-box;border-radius:1rem;border:1px solid;
+ font:inherit;font-size:1.25rem;font-weight:750;cursor:pointer;text-decoration:none;
+ text-align:center;padding:.8rem;transition:filter .15s;
+}
+.actions svg {width:2rem;height:2rem;flex-shrink:0;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.actions .whatsapp,.retry {background:#075639;color:white;border-color:#075639}
+.actions .download {color:#123e71;background:#e3f0fc;border-color:#6b9fd4}
+.actions .copy {color:#54278a;background:#f1e8ff;border-color:#9773c8}
+.actions > :is(a,button):hover,.retry:hover {filter:brightness(.94)}
+.actions input {display:block;width:100%;min-width:0;box-sizing:border-box;font:inherit;padding:.65rem;border:1px solid #91a99f;border-radius:.65rem}
+.notice {margin:1.6rem 0 0;padding:1rem 1.3rem;border-radius:.9rem;display:flex;align-items:center;gap:1rem;background:#e4f3ec;color:#123d30;font-size:1rem;font-weight:650;line-height:1.45}
+.notice svg {flex-shrink:0}
+.dialog {container-type:inline-size}
+@container (max-width: 640px){
+ .layout {grid-template-columns:minmax(0,1fr);gap:1rem}
+ .preview > div {width:min(100%,14rem)}
+ .actions {gap:.65rem}
+ .actions > :is(a,button) {font-size:1rem;min-height:3.3rem;gap:.6rem}
+ .actions svg {width:1.5rem;height:1.5rem}
+ .notice {margin-top:1rem;font-size:.94rem}
+}
+/* Keep the grid track within the overlay when desktop space is limited. */
+:global(html:not([data-phone-ui]) [data-website-overlay]):has(> .dialog) {
+  grid-template-columns:minmax(0,1fr);
 }

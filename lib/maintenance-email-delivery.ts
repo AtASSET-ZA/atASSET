@@ -233,7 +233,7 @@ async function sendEvent(e:Event,test:boolean,since:string,confirmation=false){
      next:next&&next.assetId===r.assetId?maintenanceDueLabel(next).replace(/^Due (at )?/,''):undefined,
      record:r,stage:completed?'completed':confirmation?'assigned':e.stage??'soon',
      actor:completed?e.actor_name||r.completedBy||'An asset team member':scheduler?.name||'The owner',
-     name:user.name,origin,logo:origin+AIM4PRICE_EMAIL_LOGO_PATH,
+     name:user.name,origin,
      photo:asset.photos?.[0],identifier:custom?'':asset.licenseRegistrationNumber?'Registration · '+asset.licenseRegistrationNumber:asset.serialNumber?'Serial number · '+asset.serialNumber:'',
      url:origin+reminderHref(task?'task-'+task.taskKey:r.id),preferenceUrl,pinSlot,shareUrl:shareKey?origin+reminderHref('job-'+shareKey):undefined
    });

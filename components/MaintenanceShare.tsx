@@ -1,10 +1,10 @@
 'use client';
 
-import {useEffect, useRef, useState} from 'react';
+import {useEffect, useState} from 'react';
 import {toDataURL} from 'qrcode';
 import QrCodePreview from './QrCodePreview';
 import {PinIcon} from './ScopedPin';
-import tone from './AssetChoiceTone.module.css';
+import LeadActionDialog from './leads/LeadActionDialog';
 import styles from './MaintenanceShare.module.css';
 
 export function WhatsAppIcon({ className = '' }: { className?: string }) {
@@ -21,27 +21,15 @@ export function ShareIcon() {
 type Job = {id:string; maintenanceType:'service'|'checkup'; triggerType:string};
 
 export function shareSummary(asset:string, job:Job, due:string) {
-  const type = job.maintenanceType === 'service' ? 'Service' : 'Checkup';
-  return `${asset} • ${type} ${job.triggerType === 'date' ? 'on' : 'at'} ${due}`;
+  return `${asset} • Due ${job.triggerType === 'date' ? 'on' : 'at'} ${due}`;
 }
 
-export default function MaintenanceShare({job, summary, back, cancel}:{
-  job: Job; summary:string; back:()=>void; cancel:()=>void;
+export default function MaintenanceShare({job,summary,cancel}:{
+  job:Job; summary:string; cancel:()=>void;
 }) {
   const [url,setUrl] = useState('');
   const [error,setError] = useState('');
   const [retry,setRetry] = useState(0);
-  const [qr,setQr] = useState(false);
-  const [copied,setCopied] = useState(false);
-  const [manual,setManual] = useState(false);
-  const [downloadError,setDownloadError] = useState(false);
-  const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(()=>{heading.current?.focus();},[qr]);
-  useEffect(()=>{
-    if (!copied) return;
-    const timer = window.setTimeout(()=>setCopied(false),2000);
-    return ()=>clearTimeout(timer);
-  },[copied]);
   useEffect(()=>{
     const controller = new AbortController();
     setError('');
@@ -62,57 +50,68 @@ export default function MaintenanceShare({job, summary, back, cancel}:{
     return ()=>controller.abort();
   },[job.id,retry]);
 
+  return <ShareDialog work={job.maintenanceType} summary={summary} url={url} onClose={cancel}
+    error={error} retry={()=>setRetry(n=>n+1)}/>;
+}
+
+export function ShareDialog({work,summary,url,onClose,error,retry}:{
+  work:'service'|'checkup'|'maintenance'; summary:string; url:string; onClose:()=>void;
+  error?:string; retry?:()=>void;
+}) {
+  const [copied,setCopied]=useState(0);
+  const [manual,setManual]=useState(false);
+  const [downloadError,setDownloadError]=useState(false);
+  useEffect(()=>{
+    if(!copied)return;
+    const timer=window.setTimeout(()=>setCopied(0),3000);
+    return ()=>window.clearTimeout(timer);
+  },[copied]);
   async function copyLink() {
     try {
       await navigator.clipboard.writeText(url);
       setManual(false);
-      setCopied(true);
-    } catch { setManual(true); }
+      setCopied(Date.now());
+    } catch { setCopied(0); setManual(true); }
   }
   async function download() {
     try {
       const link = document.createElement('a');
       link.href = await toDataURL(url,{width:1024,margin:4,errorCorrectionLevel:'M'});
-      link.download = 'atASSET-'+job.maintenanceType+'-QR.png';
+      link.download = 'atASSET-'+work+'-QR.png';
       link.click();
       setDownloadError(false);
     } catch { setDownloadError(true); }
   }
-  const message = `${summary}\nOpen this ${job.maintenanceType} in atASSET:\n${url}`;
-  return <div className={styles.share}>
-    <h3 ref={heading} tabIndex={-1}>{qr ? 'Scan to open this '+job.maintenanceType : 'How would you like to share this '+job.maintenanceType+'?'}</h3>
-    {error ? <div role="alert">{error} <button className={styles.control} onClick={()=>setRetry(n=>n+1)} type="button">Try again</button></div>
-      : !url ? <p role="status">Preparing link…</p>
-      : qr ? <div className={styles.preview}>
-        <QrCodePreview value={url} label={job.maintenanceType+' QR code'}/>
-        <button className={styles.control} type="button" onClick={download}>Download QR</button>
-        {downloadError && <p role="alert">Download failed. Please try again.</p>}
-      </div> : <>
-      <div className={styles.options}>
-        <a className={tone.card} data-tone="green" target="_blank" rel="noopener noreferrer"
-          href={'https://wa.me/?text='+encodeURIComponent(message)}>
-          <span className={tone.icon}><WhatsAppIcon/></span>
-          <strong>WhatsApp</strong><small>Send a message.</small>
-        </a>
-        <button className={tone.card} data-tone="blue" type="button" onClick={()=>{setQr(true);setManual(false);}}>
-          <span className={tone.icon}><svg viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" fill="none" strokeWidth="2" strokeLinejoin="round">
-            <path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 13v4h3v4m4-1v2m-8-1h1m4-7h3v3M6 6.5h1m10 0h1m-12 11h1"/>
-          </svg></span>
-          <strong>QR code</strong><small>Scan or download.</small>
-        </button>
-        <button className={tone.card} data-tone="purple" type="button" onClick={copyLink}>
-          <span className={tone.icon}><svg viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" fill="none" strokeWidth="2" strokeLinecap="round">
-            <path d="M10 13a5 5 0 0 0 7 .1l4-4a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7-.1l-4 4a5 5 0 0 0 7 7l2-2"/>
-          </svg></span>
-          <strong aria-live="polite">{copied?'Copied':'Copy link'}</strong><small>Share anywhere.</small>
-        </button>
+  const message = [summary,`Open this ${work} in atASSET:`,url].filter(Boolean).join('\n');
+  return <LeadActionDialog className={styles.dialog} title={'Share '+work} assetTitle={summary}
+    onClose={onClose} closeLabel="Close sharing">
+    {error ? <div role="alert">{error} {retry&&<button className={styles.retry} onClick={retry} type="button">Try again</button>}</div>
+      : !url ? <p role="status">Preparing link…</p> : <>
+      <div className={styles.layout}>
+        <figure className={styles.preview}>
+          <div><QrCodePreview value={url} label={work+' QR code'}/></div>
+          <figcaption>Scan to open this {work}</figcaption>
+        </figure>
+        <div className={styles.actions}>
+          <a className={styles.whatsapp} target="_blank" rel="noopener noreferrer"
+            href={'https://wa.me/?text='+encodeURIComponent(message)}>
+            <WhatsAppIcon/>Share via WhatsApp
+          </a>
+          <button className={styles.download} type="button" onClick={download}>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4"/></svg>
+            Download QR code
+          </button>
+          <button className={styles.copy} type="button" onClick={copyLink}>
+            <svg aria-hidden="true" viewBox="0 0 24 24">{copied
+              ? <path d="m4 12 5 5L20 6"/>
+              : <><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></>}</svg>
+            <span aria-live="polite">{copied?'Link copied':'Copy link'}</span>
+          </button>
+          {manual && <label>Copy this link manually<input readOnly value={url} onFocus={e=>e.target.select()}/></label>}
+          {downloadError && <p role="alert">Download failed. Please try again.</p>}
+        </div>
       </div>
-      {manual && <label>Copy this link manually<input readOnly value={url} onFocus={e=>e.target.select()}/></label>}
+      <p className={styles.notice}><PinIcon/>Share the PIN separately. It’s not included in the QR code or link.</p>
     </>}
-    <p className={styles.notice}><PinIcon/>Share the PIN separately.</p>
-    <div className={styles.footer}>
-      <button className={styles.control} type="button" onClick={qr?()=>setQr(false):back}>Back</button>
-      <button className={styles.control} type="button" onClick={cancel}>Cancel</button>
-    </div>
-  </div>;
+  </LeadActionDialog>;
 }

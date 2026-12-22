@@ -1824,17 +1824,15 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
       {selectedManageAsset?.sharedLink ? <SharedScheduledWork assetTitle={selectedManageAsset.assetTitle} accessId={selectedManageAsset.accessId}
         link={selectedManageAsset.sharedLink} selection={selectedManageAsset.sharedLink.selection} canEdit={selectedManageAsset.permissions.canCreateMaintenanceSchedules}
         canRecord={!!selectedManageAsset.permissions.canAddMaintenance} onClose={()=>setManagedAccessId(null)} onChanged={refreshSharedWork}/> : null}
-      {managedAsset ? (
-        <LeadManageDialog closeLabel="Close tracking management" title={shareRecord && shareRecord===managedAsset.nextMaintenance?.id ? 'Share maintenance' : managedAsset.assetTitle}
-          description={shareRecord && managedAsset.nextMaintenance?.id===shareRecord
-            ? shareSummary(managedAsset.assetTitle,managedAsset.nextMaintenance,dueLabel(managedAsset.nextMaintenance,managedAsset.usageMetric))
-            : trackingAssetMeta(managedAsset).replace('Current Usage:', 'Usage:')} onClose={() => {setShareRecord(null);setPinRecord(null);setManagedAccessId(null)}} ownerLayout={!dealerAppMode}>
+      {managedAsset && shareRecord && managedAsset.nextMaintenance?.id===shareRecord ? (
+        <MaintenanceShare key={shareRecord} job={managedAsset.nextMaintenance}
+          summary={shareSummary(managedAsset.assetTitle,managedAsset.nextMaintenance,dueLabel(managedAsset.nextMaintenance,managedAsset.usageMetric))}
+          cancel={()=>{setShareRecord(null);setManagedAccessId(null)}}/>
+      ) : managedAsset ? (
+        <LeadManageDialog closeLabel="Close tracking management" title={managedAsset.assetTitle}
+          description={trackingAssetMeta(managedAsset).replace('Current Usage:', 'Usage:')} onClose={() => {setShareRecord(null);setPinRecord(null);setManagedAccessId(null)}} ownerLayout={!dealerAppMode}>
           <div className={assetStyles.optionsContent}>
-            {shareRecord && managedAsset.nextMaintenance?.id===shareRecord ?
-              <MaintenanceShare key={shareRecord} job={managedAsset.nextMaintenance}
-                summary={shareSummary(managedAsset.assetTitle,managedAsset.nextMaintenance,dueLabel(managedAsset.nextMaintenance,managedAsset.usageMetric))}
-                back={()=>setShareRecord(null)} cancel={()=>{setShareRecord(null);setManagedAccessId(null)}}/>
-              : pinRecord && pinRecord===managedAsset.nextMaintenance?.id ? <PinSettings kind="job" id={pinRecord} back={()=>setPinRecord(null)}/> : <WholeRowGrid className={`${assetStyles.optionsGrid} ${assetStyles.assetOptionsGrid} ${assetStyles.ownerCommandGrid} ${manageActionStyles.grid} ${dealerAppMode ? '' : registerActions.menu}`} data-manage-actions>
+            {pinRecord && pinRecord===managedAsset.nextMaintenance?.id ? <PinSettings kind="job" id={pinRecord} back={()=>setPinRecord(null)}/> : <WholeRowGrid className={`${assetStyles.optionsGrid} ${assetStyles.assetOptionsGrid} ${assetStyles.ownerCommandGrid} ${manageActionStyles.grid} ${dealerAppMode ? '' : registerActions.menu}`} data-manage-actions>
               <AppMaintenanceActions ownerManage apiBase={`/api/dealer/maintenance/${managedAsset.accessId}`} assetTitle={managedAsset.assetTitle} scheduleLabel={managedAsset.scheduleProposals.some(p => p.status === 'pending') ? 'Create schedule' : managedAsset.nextMaintenance?.status === 'upcoming' ? 'Edit schedule' : 'Schedule maintenance'} canViewChecklist={managedAsset.permissions.canAddMaintenance || managedAsset.permissions.canViewMaintenanceReports || managedAsset.permissions.canCreateMaintenanceSchedules} canParts={managedAsset.permissions.canViewParts || managedAsset.permissions.canAddParts} onRecord={managedAsset.permissions.canAddMaintenance ? () => { setManagedAccessId(null); beginAdd(managedAsset); } : undefined} onSchedule={managedAsset.permissions.canCreateMaintenanceSchedules ? () => { setManagedAccessId(null); setSelectedSchedule(managedAsset.nextMaintenance?.status === 'upcoming' ? managedAsset.nextMaintenance.id : null); setNewSchedule(managedAsset.nextMaintenance?.status === 'done'); setScheduleAccessId(managedAsset.accessId); } : undefined} />
               {!dealerAppMode && managedAsset.ownerUserId===managedAsset.dealerUserId && managedAsset.nextMaintenance?.status==='upcoming' &&
                 <>

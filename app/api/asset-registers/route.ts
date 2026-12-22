@@ -17,6 +17,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 type AssetRegisterBody = {
+  registerKind?: unknown;
   action?: unknown;
   registerId?: unknown;
   targetRegisterId?: unknown;
@@ -161,7 +162,12 @@ export async function POST(request: NextRequest) {
     if ('includeInCombinedTotals' in body && typeof body.includeInCombinedTotals !== 'boolean') {
       return NextResponse.json({ ok: false, error: 'Choose whether to include this register in combined totals.' }, { status: 400 });
     }
-    const register = await createAssetRegister(session.user.id, readRegisterInput(body));
+    const registerKind = body.registerKind;
+    if (registerKind !== undefined && (registerKind !== 'business' && registerKind !== 'client'
+      || (await getAssetRegisterAccountAccess(session))?.accountType !== 'dealer')) {
+      return NextResponse.json({ok:false,error:'Invalid register type.'},{status:400});
+    }
+    const register = await createAssetRegister(session.user.id, {...readRegisterInput(body), registerKind});
     await recordAdminUsageEventSafely({
       userId: getUsageUserId(session),
       eventType: 'asset_register_created',

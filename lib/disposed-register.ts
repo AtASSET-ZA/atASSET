@@ -16,6 +16,25 @@ const heldDisposalsFrom = `FROM asset_register_items a
 const claimedDisposalsFrom = `FROM asset_lifecycle_events e
   WHERE e.owner_user_id=$1 AND e.event_type='disposed' AND e.transfer_status='claimed'`;
 
+// Older registers follow the existing primary business / secondary client convention.
+export async function disposedRegisterOptions(owner: string) {
+  await ensureAssetLifecycleSchema();
+  const result = await getDb().query<{id:string; name:string; kind:'business'|'client'; count:number}>(`
+    WITH entries AS (
+      SELECT DISTINCT a.id, a.register_id ${heldDisposalsFrom}
+      UNION ALL
+      SELECT e.id, e.register_id ${claimedDisposalsFrom}
+    )
+    SELECT r.id, r.business_name AS name,
+           coalesce(r.register_kind, CASE WHEN r.is_primary THEN 'business' ELSE 'client' END) AS kind,
+           count(entries.id)::int AS count
+    FROM asset_registers r LEFT JOIN entries ON entries.register_id=r.id
+    WHERE r.user_id=$1
+    GROUP BY r.id ORDER BY r.is_primary DESC, lower(r.business_name), r.id
+  `, [owner]);
+  return result.rows;
+}
+
 export async function countDisposedRegisterEntries(owner: string): Promise<number> {
   await ensureAssetLifecycleSchema();
   const result = await getDb().query<{ count: number }>(`

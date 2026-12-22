@@ -1,4 +1,5 @@
 "use client";
+import BusinessRegisterDialog, { type RegisterKind } from '../../components/asset-register/BusinessRegisterDialog';
 import ScopeChoice from '../../components/ScopeChoice';
 import ExportFormatCards from '../../components/ExportFormatCards';
 import { assetFinanceStatus, financeLabels } from '../../lib/asset-finance-status';
@@ -1100,12 +1101,14 @@ export default function AssetRegistersClient({
   showAppHeader = true,
   registerBaseHref = '/asset-register',
   showCombinedRegister = true,
+  businessRegisters = false,
   disposedAssetCount,
 }: {
 
   showAppHeader?: boolean;
   registerBaseHref?: string;
   showCombinedRegister?: boolean;
+  businessRegisters?: boolean;
   disposedAssetCount?: number | null;
 } = {}) {
   const router = useRouter();
@@ -1119,6 +1122,8 @@ export default function AssetRegistersClient({
   const hasDisposedRegister = disposedAssetCount !== undefined;
   const showDisposedCard = hasDisposedRegister
     && DISPOSED_REGISTER_NAME.toLowerCase().includes(registerSearchTerm.trim().toLowerCase());
+  const [registerKind,setRegisterKind] = useState<RegisterKind>();
+  const [showDisposedPicker,setShowDisposedPicker] = useState(false);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [managedRegisterId, setManagedRegisterId] = useState("");
   const [managedAssets, setManagedAssets] = useState<RegisterAsset[]>([]);
@@ -1332,7 +1337,7 @@ export default function AssetRegistersClient({
     [deleteCandidateRegister, registers],
   );
   const isBlockingModalOpen =
-    isCreateModalOpen ||
+    showDisposedPicker || isCreateModalOpen ||
     Boolean(managedRegister) ||
     isEditDetailsModalOpen ||
     Boolean(deleteCandidateRegister) ||
@@ -1554,6 +1559,7 @@ export default function AssetRegistersClient({
   }
 
   function openCreateModal() {
+    setRegisterKind(undefined);
     setIsCreateModalOpen(true);
   }
 
@@ -2131,7 +2137,7 @@ export default function AssetRegistersClient({
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...emptyRegisterDraft, ...draft }),
+        body: JSON.stringify({ ...emptyRegisterDraft, ...draft, registerKind }),
       });
       const payload = await readJsonPayload(response);
       const data = (payload ?? null) as AssetRegistersApiResponse | null;
@@ -2694,7 +2700,12 @@ export default function AssetRegistersClient({
                         <div><span>Disposed assets</span><strong>{disposedAssetCount ?? "Unavailable"}</strong></div>
                       </div>
                     </div>
-                    <a
+                    {businessRegisters ? <button type="button"
+                      className={`${styles.unitButton} ${styles.openRegisterButton} ${styles.disposedRegisterOpen}`}
+                      onClick={()=>setShowDisposedPicker(true)}>
+                      <OpenIcon className={styles.buttonIcon} />
+                      <span>Open</span>
+                    </button> : <a
                       className={`${styles.unitButton} ${styles.openRegisterButton} ${styles.disposedRegisterOpen}`}
                       href="/disposed-assets"
                       target="_blank"
@@ -2703,7 +2714,7 @@ export default function AssetRegistersClient({
                     >
                       <OpenIcon className={styles.buttonIcon} />
                       <span>Open</span>
-                    </a>
+                    </a>}
                   </article>
                 ) : null}
 
@@ -3507,8 +3518,11 @@ export default function AssetRegistersClient({
         </div>
       ) : null}
 
-      {isCreateModalOpen ? (
-        <CreateAssetRegisterModal draft={createDraft} onChange={details => setCreateDraft(current => ({ ...current, ...details }))} onSubmit={handleCreateRegister} onClose={closeCreateModal} busy={isCreating} />
+      {businessRegisters && showDisposedPicker && <BusinessRegisterDialog onClose={()=>setShowDisposedPicker(false)}/>}
+      {isCreateModalOpen && businessRegisters && !registerKind ? (
+        <BusinessRegisterDialog onAdd={setRegisterKind} onClose={closeCreateModal}/>
+      ) : isCreateModalOpen ? (
+        <CreateAssetRegisterModal registerKind={registerKind} onBack={registerKind ? ()=>setRegisterKind(undefined) : undefined} draft={createDraft} onChange={details => setCreateDraft(current => ({ ...current, ...details }))} onSubmit={handleCreateRegister} onClose={closeCreateModal} busy={isCreating} />
       ) : null}
 
       {deleteCandidateRegister && !isChoosingDestination ? (

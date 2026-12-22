@@ -24,6 +24,7 @@ export type AssetRegisterSummary = {
 };
 
 export type AssetRegisterInput = {
+  registerKind?: 'business' | 'client';
   businessName?: string | null;
   email?: string | null;
   phone?: string | null;
@@ -527,7 +528,7 @@ async function ensureAssetRegisterTablesOnce(): Promise<void> {
   const schemaReady = await isDatabaseSchemaReady(() => db.query(`
     with register_schema as (
       select id, user_id, business_name, email, phone, address_line_1,
-             logo_urls, show_logos_on_register, financial_year_end, include_in_combined_totals, is_primary, is_selected,
+             logo_urls, show_logos_on_register, financial_year_end, include_in_combined_totals, register_kind, is_primary, is_selected,
              created_at, updated_at
       from public.asset_registers
       where false
@@ -598,6 +599,7 @@ async function ensureAssetRegisterTablesOnce(): Promise<void> {
       add column if not exists show_logos_on_register boolean not null default true,
       add column if not exists financial_year_end text not null default '12-end',
       add column if not exists include_in_combined_totals boolean not null default true,
+      add column if not exists register_kind text check (register_kind in ('business','client')),
       add column if not exists is_primary boolean not null default false,
       add column if not exists is_selected boolean not null default false,
       add column if not exists created_at timestamptz not null default now(),
@@ -1019,10 +1021,11 @@ async function insertAssetRegister(
         include_in_combined_totals,
         is_primary,
         is_selected,
+        register_kind,
         created_at,
         updated_at
       )
-      values ($1, $2, $3, $4, $5, $6::jsonb, $7, $11, $10, $8, $9, now(), now())
+      values ($1, $2, $3, $4, $5, $6::jsonb, $7, $11, $10, $8, $9, $12, now(), now())
       returning
         id,
         user_id,
@@ -1054,6 +1057,7 @@ async function insertAssetRegister(
       isSelected,
       input.includeInCombinedTotals !== false,
       input.financialYearEnd ?? '12-end',
+      input.registerKind ?? null,
     ],
   );
 

@@ -8,7 +8,7 @@ const load = require('./helpers/load-ts.cjs');
 test('disposed ideal values use the saved snapshot, with an owner-scoped fallback for older disposals', async () => {
   const pg = new PGlite();
   const register = randomUUID();
-  const {listDisposedRegister, transferredDisposals, countDisposedRegisterEntries} = load('lib/disposed-register.ts', {
+  const {disposedRegisterOptions, listDisposedRegister, transferredDisposals, countDisposedRegisterEntries} = load('lib/disposed-register.ts', {
     './db': {getDb: () => pg}, './asset-lifecycle': {ensureAssetLifecycleSchema: async () => {}},
     './asset-register-db': {getAssetRegisterItemsByRefs: async refs => refs.map(({userId, assetId}) => {
       assert.equal(userId, 'seller');
@@ -20,6 +20,9 @@ test('disposed ideal values use the saved snapshot, with an owner-scoped fallbac
       CREATE TABLE asset_lifecycle_events(id uuid,asset_register_item_id uuid,owner_user_id text,register_id uuid,event_type text,
         reason text,effective_date date,created_at timestamptz,transfer_status text,asset_snapshot_json jsonb,amount_ex_vat numeric,
         disposal_group_name text,disposal_group_details jsonb,aim4price_outcome_influence text,aim4price_sale_influence text,note text,source_document_reference text);`);
+    const client = randomUUID();
+    await pg.exec('CREATE TABLE asset_registers(id uuid PRIMARY KEY,user_id text,business_name text,is_primary boolean,register_kind text)');
+    await pg.query("INSERT INTO asset_registers VALUES ($1,'seller','Main',true,null), ($2,'seller','Client',false,null), (gen_random_uuid(),'buyer','Private',true,null), (gen_random_uuid(),'seller','Branch',false,'business')",[register,client]);
     const cases = [
       [{idealValueExVat:42000}, false, 42000], [{}, false, 65000],
       [{idealValueExVat:0}, false, 0], [{idealValueExVat:null}, false, null],
@@ -46,7 +49,9 @@ test('disposed ideal values use the saved snapshot, with an owner-scoped fallbac
     }
     const first = held[0].id;
     await pg.query("INSERT INTO asset_lifecycle_events(id,asset_register_item_id,owner_user_id,event_type) VALUES ($1,$2,'seller','disposed')", [randomUUID(),first]);
-    await pg.query("UPDATE asset_register_items SET lifecycle_state='transfer_pending', register_id=$2 WHERE id=$1", [first, randomUUID()]);
+    await pg.query("UPDATE asset_register_items SET lifecycle_state='transfer_pending', register_id=$2 WHERE id=$1", [first, client]);
+    assert.deepEqual((await disposedRegisterOptions('seller')).map(r=>[r.name,r.kind,r.count]),
+      [['Main','business',5],['Branch','business',0],['Client','client',1]]);
     assert.equal(await countDisposedRegisterEntries('seller'), held.length + receipts.length);
     await pg.query("UPDATE asset_register_items SET lifecycle_state='active' WHERE id=$1", [first]);
     assert.equal(await countDisposedRegisterEntries('seller'), held.length + receipts.length - 1);

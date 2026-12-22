@@ -1,4 +1,5 @@
 "use client";
+import BusinessRegisterDialog from '../../components/asset-register/BusinessRegisterDialog';
 import {ShareAim4priceButton,BusinessSubscriptionButton, type BusinessSubscription} from '../../components/BusinessCreditControls';
 
 import { useAccountDirectoryListing } from "../../components/AccountDirectoryListing";
@@ -852,6 +853,7 @@ export default function AccountClient({
   const isDealerAccount = !sharedAccount && normalizedAccountType === "dealer";
   const isMiddlemanAccount =
     isDealerAccount && isMiddlemanAccountSubtype(profile?.accountSubtype);
+  const [showDisposedPicker,setShowDisposedPicker] = useState(false);
   const isAssetRegisterAccount = isFreeBusiness || isOwnerAccount || (isDealerAccount && !isMiddlemanAccount);
   const isPartnerAccount = !sharedAccount && !isOwnerAccount && !isMiddlemanAccount;
   const showScanPinControls = !isLoading && isOwnerAccount;
@@ -1629,6 +1631,7 @@ export default function AccountClient({
   return (
     <main className={styles.page}>
       <AppHeader active="none" />
+      {showDisposedPicker && isAssetRegisterAccount && !isOwnerAccount && <BusinessRegisterDialog onClose={()=>setShowDisposedPicker(false)}/>}
 
       <section className={styles.shell}>
         <section className={styles.accountHero}>
@@ -1786,7 +1789,9 @@ export default function AccountClient({
                     <h3 id="assets-activity-actions-title">Assets &amp; activity</h3>
                   </div>
                   <div className={styles.quickActionList}>
-                    {isAssetRegisterAccount && <a className={styles.quickActionButton} href="/disposed-assets" target="_blank" rel="noopener noreferrer">
+                    {isAssetRegisterAccount && !isOwnerAccount ? <button type="button" className={styles.quickActionButton} onClick={()=>setShowDisposedPicker(true)}>
+                      <QuickActionIcon name="registers" /><strong>Disposed assets</strong>
+                    </button> : isAssetRegisterAccount && <a className={styles.quickActionButton} href="/disposed-assets" target="_blank" rel="noopener noreferrer">
                       <QuickActionIcon name="registers" /><strong>Disposed assets</strong>
                     </a>}
                     {isAssetRegisterAccount ? (

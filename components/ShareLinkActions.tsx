@@ -40,9 +40,9 @@ export default function ShareLinkActions({ kind, url, copy, showLabels = true }:
 
   return (
     <div className={showLabels ? creditStyles.shareChoices : creditStyles.inviteActions} role="group" aria-label={kind === 'invite' ? 'Share atASSET' : 'Share document'}>
-      {showLabels ? (
+      {showLabels && kind === 'invite' ? (
         <div className={creditStyles.shareLinkSection}>
-          <label htmlFor={fieldId}>{kind === 'invite' ? 'Your invite link' : 'Document link'}</label>
+          <label htmlFor={fieldId}>Your invite link</label>
           <div className={creditStyles.shareLinkRow}>
             <div className={creditStyles.shareLinkField}>
               <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m10 13 4-4m-6 2-2 2a3.5 3.5 0 0 0 5 5l3-3m-4-6 3-3a3.5 3.5 0 0 1 5 5l-2 2"/></svg>

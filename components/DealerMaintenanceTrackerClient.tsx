@@ -1343,7 +1343,6 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
               const addHistory = asset.permissions.canAddMaintenance ? ()=>setWorkChoiceAsset(asset) : undefined;
               const footer = job && !isCompletedCard && <MaintenanceScheduleFooter record={job} assetId={asset.assetId} assetTitle={asset.assetTitle}
                 onReading={!dealerAppMode && asset.ownerUserId===asset.dealerUserId && !asset.sharedLink ? refreshSharedWork : undefined}
-                onHistory={addHistory}
                 onComplete={asset.permissions.canAddMaintenance ? ()=>setServiceTarget({asset,record:job}) : undefined}
                 onAdvance={asset.permissions.canCreateMaintenanceSchedules ? async review=>{
                   const endpoint=asset.sharedLink ? `/api/asset-share-links/${asset.sharedLink.token}/assets/${asset.assetId}`

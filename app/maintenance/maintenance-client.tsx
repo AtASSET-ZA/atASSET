@@ -1282,7 +1282,7 @@ export default function MaintenanceClient({
                       <div className={styles.invoiceHeaderAside}>
                         <div className={styles.invoiceValueBlock}>
                           <strong className={styles.invoicePrice}>{maintenanceCardValue(record)}</strong>
-                          <span className={styles.invoiceVatLabel}>{maintenanceCardCaption(record)}</span>
+                          <span className={styles.invoiceVatLabel}>{maintenanceCardCaption(record)}{scheduleView==='all' && record.status==='upcoming' && record.recurringEnabled && !record.calendarLimit && record.recurringIntervalValue && record.recurringIntervalUnit ? ' • '+repeatInterval(record).replace('machine hour','hour') : ''}</span>
                         </div>
 
                         <div className={styles.rowActions}>
@@ -1341,7 +1341,6 @@ export default function MaintenanceClient({
                     </section>
                     {canComplete && <MaintenanceScheduleFooter record={record} assetId={record.assetId} assetTitle={record.assetTitle}
                       onReading={!desktop.workspace ? ()=>loadData(activeFilters) : undefined}
-                      onHistory={addHistory}
                       onComplete={desktop.can('completeMaintenance') ? ()=>openComplete(record) : undefined}
                       onAdvance={desktop.can('scheduleMaintenance') ? async review=>{
                         const response=await desktop.request('/api/maintenance/'+encodeURIComponent(record.id),{

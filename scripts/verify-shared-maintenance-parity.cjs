@@ -130,15 +130,15 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  // The card footer must work with a keyboard or touch and never turn a skip into a completion.
  await page.evaluate(()=>{
    window.events=[];
-   window.drawSchedule=(maintenanceType,warning)=>fixtureRoot.render(React.createElement('article',
+   window.drawSchedule=(maintenanceType,warning,overrides={})=>fixtureRoot.render(React.createElement('article',
     {style:{padding:'1.3rem 1.38rem',background:'white',borderRadius:'1.58rem',margin:'12px'}},
     React.createElement('h2',{},'2022 John Deere 6135B'),
     React.createElement(require('components/MaintenanceScheduleFooter').default,{
      key:maintenanceType+warning,assetId:'tractor',assetTitle:'2022 John Deere 6135B',
-     record:{id:'job',maintenanceType,updatedAtIso:'version1',status:'upcoming',triggerType:'usage',
+     record:{id:'job',assetKind:'tractor',maintenanceType,updatedAtIso:'version1',status:'upcoming',triggerType:'usage',
       recurringEnabled:true,recurringIntervalValue:250,recurringIntervalUnit:'hours',usageMetric:'hours',
-      dueUsage:2850,currentUsage:5000,readingWarning:warning},
-     onHistory:()=>events.push('history'),onComplete:()=>events.push('complete'),
+      dueUsage:2850,currentUsage:5000,readingWarning:warning,...overrides},
+     onComplete:()=>events.push('complete'),
      onReading:async()=>events.push('reading'),onAdvance:async plan=>events.push(plan)
     })));
  });
@@ -153,17 +153,23 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    await page.evaluate(work=>drawSchedule(work),work);
    await page.waitForSelector('[data-kind=intervals]');
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-   await click('Add previous '+work+'s');
+   assert.deepEqual(await page.evaluate(()=>Array.from(document.querySelectorAll('[data-kind=intervals] button'),b=>b.textContent)),['Review schedule']);
+   assert.ok(await page.evaluate(work=>document.body.innerText.includes('9 scheduled '+work+'s have passed'),work));
    await click('Review schedule');
    await page.waitForSelector('[role=dialog]');
-   await click('Complete '+work+' now');
+   const dialog=await page.$eval('[role=dialog]',el=>el.innerText);
+   assert.ok(dialog.includes('Has this tractor just'));
+   assert.equal(await page.$$eval('[role=dialog] button:has(small)',buttons=>buttons.filter(b=>getComputedStyle(b).borderStyle==='solid').length),2);
+   assert.ok(dialog.includes('5 250 hours') && dialog.includes('5 100 hours'));
+   assert.ok(dialog.includes('No '+work+' will be recorded.'));
+   await click('Yes, record the '+work);
    await click('Review schedule');
-   await click('Move schedule forward');
+   await click('No, update the schedule only');
    await click('Back');
    await click('Cancel');
-   assert.deepEqual(await page.evaluate(()=>events.splice(0)),['history','complete']);
+   assert.deepEqual(await page.evaluate(()=>events.splice(0)),['complete']);
    await click('Review schedule');
-   await click('Move schedule forward');
+   await click('No, update the schedule only');
    await page.waitForFunction(()=>document.body.innerText.includes('Confirm new target'));
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
    await click('Confirm new target');
@@ -172,7 +178,20 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    assert.equal(plan.count,9);
    assert.equal(plan.nextUsage,5100);
  }
- console.log('PASS service and checkup banners, history, completion, cancellation and explicit review');
+ await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'reduce'}]);
+ await page.evaluate(()=>drawSchedule('service',undefined,{
+   triggerType:'date',dueDate:'2020-01-01',recurringIntervalValue:1,recurringIntervalUnit:'months',
+   dueUsage:null,currentUsage:null,usageMetric:null
+ }));
+ await page.waitForFunction(()=>document.body.innerText.includes('scheduled services have passed'));
+ assert.equal(await page.$eval('[data-kind=intervals] button',button=>getComputedStyle(button).animationName),'none');
+ await click('Review schedule');
+ await page.waitForFunction(()=>document.body.innerText.includes('Every 1 month'));
+ const dates=await page.$eval('[role=dialog]',el=>el.innerText);
+ assert.equal(dates.match(/Next service on [0-9]+ [A-Za-z]+ [0-9]{4}/g)?.length,2);
+ await click('Cancel');
+ assert.deepEqual(await page.evaluate(()=>events.splice(0)),[]);
+ console.log('PASS service and checkup banners, previews, completion, cancellation and explicit review');
  console.log('PASS shared maintenance grouping, owner typography, parts editing/deletion and back navigation');
  } finally { await browser.close(); }
 })().catch(error=>{console.error(error);process.exitCode=1;});

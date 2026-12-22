@@ -18,7 +18,7 @@
 .choice strong {font-size:1.25rem;font-weight:800}
 .choice:hover, .row:hover {box-shadow:inset 0 0 0 1px var(--tone,#157453)}
 .actions, .search, .search label, .row {display:flex;align-items:center;gap:.75rem}
-.actions {justify-content:flex-end;width:100%;flex-wrap:wrap}
+.actions {grid-column:1 / -1;justify-content:flex-end;width:100%;flex-wrap:wrap}
 .actions button, .secondary {
   background:var(--app-info-soft,#e7f0f8);border:1px solid var(--app-info-line,#8bb0d1);
   border-radius:.9rem;min-height:3rem;padding:.65rem 1.15rem;cursor:pointer;
@@ -29,9 +29,18 @@
 .search label:focus-within {outline:2px solid var(--app-accent,#197354)}
 .search svg {width:1.2rem;flex:none}
 .search label input {border:none;outline:none;background:transparent;min-width:0;width:100%;height:3.25rem;color:inherit;font:inherit}
-.list {display:grid;gap:.65rem;max-height:24.6rem;overflow-y:auto;overscroll-behavior:contain}
+.list {
+  display:grid;gap:.65rem;overflow-y:auto;overscroll-behavior:contain;
+  /* Reserve space for the halo inside the scrollport without moving the rows. */
+  box-sizing:content-box;max-height:24.6rem;margin:-1rem;padding:1rem;scroll-padding:1rem;
+}
 .row {min-height:5.6rem;box-sizing:border-box;padding:.8rem 1rem;font-size:.92rem}
 .row svg {flex:none;width:2.25rem;padding:.42rem;box-sizing:border-box;color:var(--app-accent,#17654f)}
 .row svg:last-child {margin-left:auto;background:var(--app-surface-soft,#e3f2ec);border:none}
 .row strong {display:block;font-size:1.07rem;font-weight:800;margin-bottom:.35rem}
 .row:focus-visible {outline:2px solid currentColor;outline-offset:-3px}
+
+/* Keep the shared hover ring and let its shadow fade within the dialog gutters. */
+.dialog {
+  --action-hover-shadow: 0 0 0 4px rgb(22 163 74 / 28%), 0 1px .55rem 1px rgb(6 95 70 / 30%);
+}

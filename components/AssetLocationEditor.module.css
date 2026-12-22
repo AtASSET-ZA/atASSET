@@ -164,6 +164,8 @@
 }
 
 :global([role="dialog"]):has(.editor[data-map-editor]) {
+  scrollbar-gutter:auto !important;
+  padding-block:1.25rem !important;
   width:min(72rem, var(--website-dialog-reference-width, calc(var(--website-visible-width,100vw) - 2rem))) !important;
 }
 .editor.editor.editor[data-map-editor] {
@@ -172,5 +174,7 @@
   background:transparent !important;
   gap:1rem !important;
 }
-.editor[data-map-editor] > .footer { justify-content:space-between; }
+.editor[data-map-editor] > .footer { justify-content:space-between; padding-top:.85rem; }
 .editor[data-map-editor] > .footer button { width:auto; min-width:8.5rem; padding-inline:1.4rem; }
+
+.editor[data-map-editor] > .footer button:last-child { width:min(12rem,55%); }

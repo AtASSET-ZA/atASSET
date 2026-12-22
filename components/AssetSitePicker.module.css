@@ -46,13 +46,14 @@
 
 .coordinates {
   display:grid;
-  gap:1rem;
+  grid-template-rows:1fr 1fr;
   margin:0;
   border-top:1px solid var(--app-line,#d6e3dc);
-  padding-top:1rem;
 }
+.coordinates > div { display:grid; align-content:center; gap:.35rem; }
+.coordinates > div + div { border-top:1px solid var(--app-line,#d6e3dc); }
 .coordinates dt { font-size:.96rem; font-weight:700; }
-.coordinates dd { margin:.35rem 0 0; font-variant-numeric:tabular-nums; }
+.coordinates dd { margin:0; font-variant-numeric:tabular-nums; }
 .compact.compact.compact.compact {
   width:min(38rem,var(--website-dialog-reference-width,calc(var(--website-visible-width,100vw) - 2rem))) !important;
 }

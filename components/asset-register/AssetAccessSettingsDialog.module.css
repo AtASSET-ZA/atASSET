@@ -545,3 +545,9 @@
   height: 1.85rem;
 }
 .dialog .linkCards .choiceTitle { color: var(--app-text, #123e31); }
+
+.dialog.locationDialog:has([data-map-editor]) .header { padding-bottom:.75rem !important; }
+.dialog.locationDialog:has([data-map-editor]) .body.body {
+  padding-top:.85rem !important;
+  scrollbar-gutter:auto !important;
+}

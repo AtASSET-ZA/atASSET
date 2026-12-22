@@ -78,11 +78,11 @@
 :global(html[data-app-theme="dark"]) .targets {background:#19323d}
 :global(html[data-app-theme="dark"]) .notice {--app-danger:#ffb6b1}
 @media(max-width:520px){
-  .body button {padding:.7rem;gap:.55rem}
-  .body button svg {padding:.35rem;width:20px;height:20px}
-  .targets {padding:.7rem;gap:.4rem}
-  .targets div+div {padding-left:.55rem}
-  .targets strong {font-size:1rem}
+  :global(:where(html:not(:has([data-website-canvas])))) .body button {padding:.7rem;gap:.55rem}
+  :global(:where(html:not(:has([data-website-canvas])))) .body button svg {padding:.35rem;width:20px;height:20px}
+  :global(:where(html:not(:has([data-website-canvas])))) .targets {padding:.7rem;gap:.4rem}
+  :global(:where(html:not(:has([data-website-canvas])))) .targets div+div {padding-left:.55rem}
+  :global(:where(html:not(:has([data-website-canvas])))) .targets strong {font-size:1rem}
 }
 .body [role=alert],.form [role=alert]{color:var(--app-danger,#ab2520);font-weight:650}
 :global(html[data-app-theme="dark"]) .banner {--wash:#392b18;--edge:#b98240;--ink:#ffc581;--app-link:#9cccff}

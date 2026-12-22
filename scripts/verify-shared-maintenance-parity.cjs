@@ -144,7 +144,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
      onReading:owner ? async()=>{events.push('reading');window.drawSchedule(maintenanceType,undefined,{currentUsage:5250});} : undefined,onAdvance:async plan=>events.push(plan)
     })));
  });
- for(const [width,work] of [[1280,'service'],[390,'checkup']]){
+ for(const [width,work] of [[1280,'service'],[390,'checkup'],[1280,'checkup'],[390,'service']]){
    await page.setViewport({width,height:810});
    await page.evaluate(work=>{
      fixtureRoot.render(React.createElement(require('components/MaintenanceTriggerChoices').default,{
@@ -217,7 +217,15 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    await page.waitForSelector('[role=dialog]');
    const dialog=await page.$eval('[role=dialog]',el=>el.innerText);
    assert.ok(await page.$eval('[role=dialog] h2',el=>el.textContent.startsWith('Has this tractor just')));
-   assert.equal(await page.$$eval('[role=dialog] button:has(small)',buttons=>buttons.filter(b=>getComputedStyle(b).borderStyle==='solid').length),2);
+   const cards=await page.$$eval('[role=dialog] button[data-tone]',buttons=>buttons.map(button=>{
+     const {left,right,top,bottom,width}=button.getBoundingClientRect();
+     return {tone:button.dataset.tone,left,right,top,bottom,width};
+   }));
+   assert.deepEqual(cards.map(card=>card.tone),['green','blue']);
+   const [yes,no]=cards;
+   assert.ok(Math.abs(yes.width-no.width)<1);
+   assert.ok(width===1280 ? yes.top===no.top && yes.right<no.left : yes.bottom<no.top && yes.left===no.left);
+   assert.ok(no.right<=width);
    assert.ok(dialog.includes('5 250 hours') && dialog.includes('5 100 hours'));
    assert.ok(dialog.includes('No '+work+' will be recorded.'));
    await click('Yes, record the '+work);

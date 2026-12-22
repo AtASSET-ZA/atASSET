@@ -1772,7 +1772,7 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
                     </div>
                     {documentExpires ? (
                       <label id="document-expiry-date" className={styles.field}>
-                        <span className={selectedFiles.length > 1 ? styles.srOnly : undefined}>Expiry or renewal date <em>Optional</em></span>
+                        <span className={selectedFiles.length > 1 ? styles.srOnly : undefined}>Expiry or renewal date <em>(optional)</em></span>
                         <DateInput value={draft.expiryDate} onValueChange={(value) => updateDraft('expiryDate', value)} />
                       </label>
                     ) : null}
@@ -1833,12 +1833,14 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
                 >
                   {uploadStep !== 'assets' && uploadStep !== 'scope' ? <>{showNavigationArrows && <Icon name="chevron-left" />}Back</> : 'Cancel'}
                 </button>
-                <button type="submit" data-document-next={!finalSlide || undefined} className={`${styles.uploadButton} ${wizardStyles.primaryAction}`} disabled={busy}>
-                  {busy
-                    ? <span className={styles.buttonSpinner} />
-                    : advanceIcon && <Icon name={advanceIcon} />}
-                  {documentActionLabel()}
-                </button>
+                {(uploadStep !== 'files' || selectedFiles.length > 0) && (
+                  <button type="submit" data-document-next={!finalSlide || undefined} className={`${styles.uploadButton} ${wizardStyles.primaryAction}`} disabled={busy}>
+                    {busy
+                      ? <span className={styles.buttonSpinner} />
+                      : advanceIcon && <Icon name={advanceIcon} />}
+                    {documentActionLabel()}
+                  </button>
+                )}
               </footer>}
             </form>
           </section>

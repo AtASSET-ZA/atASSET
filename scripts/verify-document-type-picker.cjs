@@ -411,14 +411,38 @@ export default function Page({searchParams}:{searchParams?:{readOnly?:string}}){
    await page.waitForSelector('#linked-asset-heading');
    assert.match(await page.$eval('#linked-asset-heading',e=>e.textContent),/2022 New Holland/);
    await click('Next');await chooseInsurance();
-   await checkDocumentNavigation('[data-upload-slide="files"]');
-   await click('Next');await page.waitForFunction(()=>document.body.textContent.includes('Select at least one document'));
+   const fileStep = '[data-upload-slide="files"]';
+   const pickerAnimation = () => page.$eval('input[type=file]', input => getComputedStyle(input.parentElement).animationName);
+   assert.equal(await page.$(fileStep+' button[type=submit]'), null);
+   assert.notEqual(await pickerAnimation(), 'none');
+   await (await page.$('input[type=file]')).uploadFile('/tmp/document-picker-fixture.txt');
+   await page.waitForSelector(fileStep+' button[type=submit]');
+   assert.equal(await pickerAnimation(), 'none');
+   await click('Clear all');
+   await page.waitForSelector(fileStep+' button[type=submit]', {hidden:true});
+   assert.notEqual(await pickerAnimation(), 'none');
    await fs.writeFile('/tmp/document-picker-second.txt','Second local document');
    await (await page.$('input[type=file]')).uploadFile('/tmp/document-picker-fixture.txt','/tmp/document-picker-second.txt');
+   await page.waitForSelector(fileStep+' button[type=submit]');
+   await checkDocumentNavigation(fileStep);
+   const checkFileControls = async () => {
+     const buttons = await page.$eval('[data-upload-slide] :is(button[aria-label^="Preview "], nav button)', controls =>
+       controls.map(button => {
+         const style = getComputedStyle(button);
+         return [style.fontFamily,style.fontSize,style.fontWeight,getComputedStyle(button,'::before').content,getComputedStyle(button,'::after').content];
+       }));
+     assert.equal(buttons.length, 3);
+     for (const [family,size,weight,before,after] of buttons) {
+       assert.deepEqual([family,size,weight],buttons[0].slice(0,3));
+       assert.doesNotMatch(before+after, /[←→]/);
+     }
+   };
+   await checkFileControls();
    await click('Next file');await click('Previous file');
    await click('Next');await page.waitForSelector('[data-upload-slide="details"]');
    const review = await page.waitForSelector('nav[aria-label="Review files"]');
-   assert.deepEqual(await review.$$eval('button', buttons=>buttons.map(b=>[b.textContent.trim(),!!b.querySelector('svg')])),
+   await checkFileControls();
+   assert.deepEqual(await review.$eval('button', buttons=>buttons.map(b=>[b.textContent.trim(),!!b.querySelector('svg')])),
      [['Previous file',false],['Next file',false]]);
    await click('Next file');
    assert.match(await page.$eval('[data-upload-slide="details"]', el=>el.innerText), /document-picker-second.txt/);
@@ -511,7 +535,7 @@ export default function Page({searchParams}:{searchParams?:{readOnly?:string}}){
    assert.doesNotMatch(await page.$eval('[data-upload-slide="files"]', el=>el.innerText), /Change type/);
    const navigation = await page.$$eval('[data-upload-slide="files"] footer button', buttons =>
     buttons.map(button => [button.textContent.trim(), button.querySelector('svg') !== null]));
-   assert.deepEqual(navigation, [['Back', false], ['Next', false]]);
+   assert.deepEqual(navigation, [['Back', false]]);
    await click('Back');
    await page.waitForSelector('[data-disposal-types]');
    await click('Back');

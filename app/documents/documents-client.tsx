@@ -644,6 +644,11 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
     return () => window.cancelAnimationFrame(scrollFrame);
   }, [modalMode, showAssetPicker, uploadStep]);
 
+  const serialByAssetId = useMemo(
+    () => new Map(assets.map(asset => [asset.id, asset.serialNumber] as const)),
+    [assets],
+  );
+
   const filteredDocuments = useMemo(() => {
     const needle = search.trim().toLowerCase();
 
@@ -662,10 +667,14 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
         document.notes,
         getAccountDocumentTypeLabel(document.documentType) ?? '',
         categoryLabel(document.category),
-        ...document.assetLinks.flatMap((asset) => [asset.title, asset.meta]),
+        ...document.assetLinks.flatMap((asset) => [
+          asset.title,
+          asset.meta,
+          serialByAssetId.get(asset.id) ?? asset.serialNumber ?? '',
+        ]),
       ].some((value) => value.toLowerCase().includes(needle));
     });
-  }, [filter, documents, search]);
+  }, [filter, documents, search, serialByAssetId]);
 
   let resultsLabel = view === 'recycle-bin' ? 'Recycle Bin' : initialAssetId ? 'Documents linked to this asset' : 'All documents';
   if (filter) {
@@ -1503,7 +1512,7 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
             <input
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              placeholder="Search documents, filenames, categories or assets"
+              placeholder="Search documents, assets or serial / VIN"
             />
             {search ? <button type="button" onClick={() => setSearch('')} aria-label="Clear search"><Icon name="close" /></button> : null}
           </label>

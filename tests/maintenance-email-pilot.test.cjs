@@ -418,3 +418,14 @@ test('assignment confirmations follow the current recipient, even on return to a
  await x.api.sendAssetEmailBatch();
  assert.deepEqual(x.sent.slice(3).map(m=>m.to),[addresses[2]]);
 }));
+test('one due email when both limits are reached, then one overdue reminder',()=>scenario(async x=>{
+ Object.assign(x.record,{triggerType:'usage',dueDate:'2026-12-22',dueUsage:500,usageMetric:'hours',calendarLimit:{months:12,alertDays:7},computedStatus:'due',dateLeads:true,daysUntilDue:0,remainingUsage:10});
+ assert.equal((await x.api.sendAssetEmailBatch()).sent,1);
+ assert.match(x.sent[0].html,/Due today/);
+ assert.match(x.sent[0].html,/500 .* or 22 December 2026/);
+ x.record.remainingUsage=0;
+ assert.equal((await x.api.sendAssetEmailBatch()).sent,0);
+ Object.assign(x.record,{computedStatus:'overdue',daysUntilDue:-7});
+ assert.equal((await x.api.sendAssetEmailBatch()).sent,1);
+ assert.equal((await x.api.sendAssetEmailBatch()).sent,0);
+}));

@@ -114,7 +114,8 @@ async function emailStage(record:AssetMaintenanceRecord):Promise<EmailStage|null
  if(record.status!=='upcoming')return null;
  if(record.computedStatus==='due_soon')return 'soon';
  if(record.computedStatus!=='due' && record.computedStatus!=='overdue')return null;
- if(record.triggerType==='date'){
+ if(record.calendarLimit && record.daysUntilDue!=null && record.daysUntilDue<=-7)return 'overdue';
+ if(record.triggerType==='date'||(record.dateLeads && (record.remainingUsage==null||record.remainingUsage>0))){
    if(record.computedStatus==='due')return 'due';
    return record.daysUntilDue!=null && record.daysUntilDue<=-7?'overdue':null;
  }

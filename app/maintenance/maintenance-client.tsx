@@ -1,4 +1,6 @@
 'use client';
+
+import MaintenanceReadingWarning from '../../components/MaintenanceReadingWarning';
 import { maintenanceUnit } from '../../lib/maintenance-units';
 import WholeRowGrid from '../../components/WholeRowGrid';
 import { PageHelpHeading } from '../../components/PageHelp';
@@ -46,7 +48,7 @@ import dialogStyles from '../../components/MaintenanceDialog.module.css';
 
 import { dateOnly, formatUsage, numberText, titleCase, typeLabel } from './schedule-format';
 import {
-  CheckIcon, ChevronDownIcon, MaintenanceDropdown, ScheduleFields,
+  CheckIcon, ChevronDownIcon, MaintenanceDropdown, ScheduleFields, calendarPayload,
   type DropdownOption, type IntervalUnit, type MaintenanceType, type ScheduleDraft, type TriggerType, type UsageMetric,
 } from './ScheduleFields';
 
@@ -96,6 +98,9 @@ type MaintenanceRecord = {
   assetMeta: string;
   maintenanceType: MaintenanceType;
   triggerType: TriggerType;
+  calendarLimit?: {alertDays:number; months:number|null} | null;
+  readingWarning?: string;
+  dateLeads?: boolean;
   status: MaintenanceStatus;
   computedStatus: ComputedStatus;
   computedStatusLabel: string;
@@ -308,6 +313,7 @@ function intervalUnitLabel(unit: IntervalUnit | string | null | undefined, value
 }
 
 function maintenanceDueValue(record: MaintenanceRecord): string {
+  if (record.calendarLimit) return `${formatUsage(record.dueUsage,record.usageMetric ?? record.assetUsageMetric)} or ${dateOnly(record.dueDate)}`;
   if (record.triggerType === 'date') return dateOnly(record.dueDate);
   return formatUsage(record.dueUsage, record.usageMetric ?? record.assetUsageMetric);
 }
@@ -315,18 +321,20 @@ function maintenanceDueValue(record: MaintenanceRecord): string {
 function repeatInterval(record: MaintenanceRecord): string {
   const { recurringIntervalValue: value, recurringIntervalUnit: unit } = record;
   if (!value || !unit) return '';
+  if (record.calendarLimit?.months) return `Every ${formatUsage(value,record.usageMetric ?? record.assetUsageMetric)} or ${record.calendarLimit.months} months`;
   const label = intervalUnitLabel(unit, value);
   return `Every ${numberText(value)}${label === '%' ? '%' : ' ' + (value === 1 ? label.replace(/s$/, '') : label)}`;
 }
 
 function nextServiceSummary(record: MaintenanceRecord): string {
   const interval = repeatInterval(record);
-  if (record.triggerType !== 'usage' || !interval || !record.recurringIntervalValue || record.currentUsage == null) return interval;
+  if (record.calendarLimit || record.triggerType !== 'usage' || !interval || !record.recurringIntervalValue || record.currentUsage == null) return interval;
   const next = Math.round((record.currentUsage + record.recurringIntervalValue) * 100) / 100;
   return `${interval} · Next due at ${formatUsage(next, record.usageMetric ?? record.assetUsageMetric)}`;
 }
 
 function maintenanceDueCaption(record: MaintenanceRecord): string {
+  if(record.calendarLimit)return 'Due at or by';
   return record.triggerType === 'date' ? 'Due Date' : 'Due Usage';
 }
 
@@ -339,16 +347,17 @@ function maintenanceCardValue(record: MaintenanceRecord): string {
 }
 
 function maintenanceCardCaption(record: MaintenanceRecord): string {
+  if(record.calendarLimit && record.status!=='done')return 'Whichever comes first';
   if (record.status !== 'done') return (record.triggerType === 'date' ? 'Scheduled date' : 'Scheduled usage');
   return record.triggerType === 'date' ? 'Completed On' : 'Completed At';
 }
 
 function maintenanceTimingLabel(record: MaintenanceRecord): string {
   if (record.status !== 'upcoming') return '';
-  const remaining = record.triggerType === 'date' ? record.daysUntilDue : record.remainingUsage;
+  const remaining = (record.triggerType === 'date' || record.dateLeads) ? record.daysUntilDue : record.remainingUsage;
   if (remaining === null || !Number.isFinite(remaining)) return '';
-  if (remaining === 0) return record.triggerType === 'date' ? 'Due today' : 'Due now';
-  const amount = record.triggerType === 'date'
+  if (remaining === 0) return (record.triggerType === 'date' || record.dateLeads) ? 'Due today' : 'Due now';
+  const amount = (record.triggerType === 'date' || record.dateLeads)
     ? `${numberText(Math.abs(remaining))} ${Math.abs(remaining) === 1 ? 'day' : 'days'}`
     : formatUsage(Math.abs(remaining), record.usageMetric ?? record.assetUsageMetric);
   return `${amount} ${remaining < 0 ? 'overdue' : 'remaining'}`;
@@ -360,6 +369,7 @@ function cleanMaintenanceAssetTitle(title: string): string {
 
 function maintenanceDisplayTitle(record: MaintenanceRecord): string {
   const title = record.title?.trim();
+  if (record.status==='upcoming' && record.calendarLimit && !title) return typeLabel(record.maintenanceType);
   if (record.status === 'done' && ((!title && record.maintenanceType === 'service') || /^(next|scheduled) service$/i.test(title || ''))) return 'Completed service';
   if (record.status === 'done' && (!title || /^(next|scheduled) check[- ]?up$/i.test(title))) return 'Completed check-up';
   if (record.status === 'upcoming' && (!title || /^(next|scheduled) (service|check[- ]?up)$/i.test(title)) && record.recurringEnabled && record.recurringIntervalValue && record.recurringIntervalUnit) {
@@ -387,7 +397,7 @@ function arrangeMaintenanceTimeline(records: MaintenanceRecord[]): MaintenanceRe
 
 function maintenanceAlertLabel(record: MaintenanceRecord): string {
   if (record.alertBeforeValue !== null && record.alertBeforeUnit) {
-    return `Alert before ${numberText(record.alertBeforeValue)} ${intervalUnitLabel(record.alertBeforeUnit, record.alertBeforeValue)}`;
+    return `Alert before ${numberText(record.alertBeforeValue)} ${intervalUnitLabel(record.alertBeforeUnit, record.alertBeforeValue)}${record.calendarLimit ? " or "+record.calendarLimit.alertDays+" days" : ""}`;
   }
 
   return 'Alert before -';
@@ -437,6 +447,9 @@ function draftFromRecord(record: MaintenanceRecord): MaintenanceDraft {
     assetId: record.assetId,
     maintenanceType: record.maintenanceType,
     triggerType: record.triggerType,
+    combined: !!record.calendarLimit,
+    calendarDays: String(record.calendarLimit?.alertDays ?? 7),
+    calendarMonths: String(record.calendarLimit?.months ?? 12),
     title: record.title || '',
     notes: record.notes || '',
     routing: record.routing ?? {manager:'team',dealerId:'',email:'off',address:''},
@@ -474,7 +487,8 @@ function draftPayload(draft: MaintenanceDraft) {
     assignedName: draft.assignedName,
     routing: draft.routing,
     temporaryPin: draft.temporaryPin || undefined,
-    dueDate: isUsage ? null : draft.dueDate,
+    dueDate: isUsage && !draft.combined ? null : draft.dueDate,
+    calendarLimit: calendarPayload(draft),
     dueUsage: isUsage ? draft.dueUsage : null,
     usageMetric: isUsage ? draft.usageMetric : null,
     alertBeforeValue: draft.alertBeforeValue,
@@ -880,8 +894,8 @@ export default function MaintenanceClient({
     }
   }
 
-  function chooseTriggerType(triggerType: TriggerType) {
-    updateDraft({ triggerType });
+  function chooseTriggerType(triggerType: TriggerType, combined=false) {
+    updateDraft({ triggerType,combined,...(combined ? {dueDate:''} : {}) });
     setScheduleStep(0);
     setModalMode('form');
   }
@@ -1229,10 +1243,11 @@ export default function MaintenanceClient({
                           <span>Scheduled by {record.scheduledByBusiness || 'you'}</span>
                         </p>}
                         {scheduleView !== 'all' ? <p className={styles.scheduleRecordMeta}>
-                          <span>{record.recurringEnabled && record.recurringIntervalValue && record.recurringIntervalUnit ? `Every ${record.recurringIntervalValue} ${record.recurringIntervalUnit}` : 'Once-off'}</span>
+                          <span>{record.recurringEnabled && record.recurringIntervalValue && record.recurringIntervalUnit ? repeatInterval(record) : 'Once-off'}</span>
                           <span>Assigned to: {record.assignedName || 'Unassigned'}</span>
                         </p> : null}
-                        {record.estimatedDueDate && <p className={styles.scheduleRecordMeta}>Estimated service date: {record.estimatedDueDate}. Confirm the actual reading before booking.</p>}
+                        <MaintenanceReadingWarning record={record} assetId={record.assetId} onSaved={!desktop.workspace ? ()=>loadData(activeFilters) : undefined}/>
+                        {record.estimatedDueDate && !record.dateLeads && <p className={styles.scheduleRecordMeta}>Estimated {record.maintenanceType} date: {dateOnly(record.estimatedDueDate)}. Confirm the actual reading before booking.</p>}
                         <div className={styles.ledgerBadges}>
                           <span className={`${styles.maintenanceStatusPill} ${statusPillClass}`}><span aria-hidden="true" className={styles.statusSymbol}>{isDone ? '✓' : record.status === 'cancelled' ? '−' : needsAttention ? '!' : '◷'}</span>{statusText}</span>
                           {maintenanceTimingLabel(record) ? <span className={styles.timingLabel}>{maintenanceTimingLabel(record)}</span> : null}
@@ -1290,7 +1305,7 @@ export default function MaintenanceClient({
                             <div><dt><CostDetailIcon kind={record.triggerType === 'date' ? 'calendar' : 'usage'} />{maintenanceCardCaption(record)}</dt><dd>{maintenanceDueValue(record)}</dd></div>
                             {record.alertBeforeValue !== null && record.alertBeforeUnit ? <div><dt><CostDetailIcon kind={record.triggerType === "usage" ? "usage" : "clock"} />Reminder</dt><dd>{maintenanceAlertLabel(record)}</dd></div> : null}
                           </> : null}
-                          {record.recurringEnabled && record.recurringIntervalValue && record.recurringIntervalUnit ? <div><dt><CostDetailIcon kind="calendar" />Interval</dt><dd>Every {record.recurringIntervalValue} {record.recurringIntervalUnit}</dd></div> : null}
+                          {record.recurringEnabled && record.recurringIntervalValue && record.recurringIntervalUnit ? <div><dt><CostDetailIcon kind="calendar" />Interval</dt><dd>{repeatInterval(record)}</dd></div> : null}
                           <div><dt><CostDetailIcon kind="clock" />Updated</dt><dd>{dateOnly(record.updatedAtIso)}</dd></div>
                           {canComplete && record.alertNotedAtIso ? <div><dt><CostDetailIcon kind="calendar" />Alert noted</dt><dd>{dateOnly(record.alertNotedAtIso)}</dd></div> : null}
                         </dl>
@@ -1484,7 +1499,7 @@ export default function MaintenanceClient({
                 ) : slide === 'Assignment' ? (
                   <MaintenanceDropdown person label="Assign to (optional)" value={draft.assignedFieldManagerId}
                     options={formAssigneeOptions} onChange={assignedFieldManagerId => updateDraft({ assignedFieldManagerId })} />
-                ) : <ScheduleFields step={slide==='Notes' ? 4 : scheduleStep} draft={draft} update={updateDraft}
+                ) : <ScheduleFields editing={!!editingRecordId} step={slide==='Notes' ? 4 : scheduleStep} draft={draft} update={updateDraft}
                   current={selectedDraftAsset?.usageReading ?? selectedDraftRecord?.currentUsage ?? null} />}
               </div>
               {notice?.type === 'error' ? <p role="alert">{notice.text}</p> : null}
@@ -1493,7 +1508,7 @@ export default function MaintenanceClient({
               {scheduleStep > 0 || !editingRecordId ? <button className={styles.secondaryButton} type="button" disabled={isSaving} onClick={() => { setNotice(null); if (scheduleStep > 0) setScheduleStep((step) => step - 1); else setModalMode('trigger-type'); }}>Back</button> : null}
               <button className={dialogStyles.cancelAction} type="button" onClick={closeModal} disabled={isSaving}>Cancel</button>
               {slide !== 'Manager' && slide !== 'Contact method' && slide !== 'Temporary PIN' && <button className={dialogStyles.primaryAction} data-primary-action type="button" disabled={isSaving || (slide === 'Dealer' && (choosingManager || !draft.routing?.dealerId))} onClick={(event) => {
-                if (scheduleStep === 0 && draft.triggerType === 'date' && !draft.dueDate) { setNotice({ type: 'error', text: 'Choose a due date.' }); return; }
+                if (scheduleStep === 0 && (draft.triggerType === 'date' || draft.combined) && !draft.dueDate) { setNotice({ type: 'error', text: 'Choose a due date.' }); return; }
                 if (slide === 'Email reminder' && draft.routing) {
                   try { parseScheduleRouting(draft.routing); }
                   catch (error) { setNotice({type:'error',text:(error as Error).message}); return; }

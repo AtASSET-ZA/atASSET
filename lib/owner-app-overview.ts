@@ -50,11 +50,12 @@ function usage(value: number | null, metric: string | null) {
 }
 
 function maintenanceItem(item: AssetMaintenanceRecord, asset: OwnerAppAssetSummary): OwnerAppOverviewItem {
-  const needsUsage = item.triggerType === 'usage' && item.currentUsage === null;
+  const needsUsage = !item.dateLeads && item.triggerType === 'usage' && item.currentUsage === null;
   const urgent = needsUsage || item.computedStatus === 'overdue' || item.computedStatus === 'due';
   const typeLabel = item.maintenanceType === 'checkup' ? 'Checkup' : 'Service';
   let detail = `${typeLabel} is upcoming.`;
-  if (needsUsage) detail = `${typeLabel} needs a current usage reading.`;
+  if (item.calendarLimit && item.dueDate) detail = `${typeLabel} is due at ${usage(item.dueUsage,item.usageMetric)} or on ${new Date(item.dueDate+'T00:00:00Z').toLocaleDateString('en-GB',{dateStyle:'long',timeZone:'UTC'})}, whichever comes first.`;
+  else if (needsUsage) detail = `${typeLabel} needs a current usage reading.`;
   else if (item.triggerType === 'date' && item.dueDate) detail = `${typeLabel} ${item.computedStatus === 'overdue' ? 'was due' : 'is due'} on ${item.dueDate}.`;
   else if (item.triggerType === 'usage' && item.dueUsage !== null) detail = `${typeLabel} is due at ${usage(item.dueUsage, item.usageMetric)}.`;
   return {
@@ -63,8 +64,8 @@ function maintenanceItem(item: AssetMaintenanceRecord, asset: OwnerAppAssetSumma
     statusLabel: needsUsage ? 'Usage needed' : item.computedStatusLabel, assetId: asset.id, assetTitle: asset.title,
     headline: text(item.title) || `Scheduled ${typeLabel.toLowerCase()}`, detail, notes: text(item.notes),
     isRecurringFollowUp: Boolean(item.generatedFromMaintenanceId), createdAtIso: item.createdAtIso,
-    sortValue: item.triggerType === 'date' ? item.daysUntilDue : item.remainingUsage,
-    sortTimestamp: item.triggerType === 'date' ? dateIso(item.dueDate) : null,
+    sortValue: (item.dateLeads || item.triggerType === 'date') ? item.daysUntilDue : item.remainingUsage,
+    sortTimestamp: (item.dateLeads || item.triggerType === 'date') ? dateIso(item.dueDate) : null,
   };
 }
 

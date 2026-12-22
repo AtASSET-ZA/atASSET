@@ -6,7 +6,7 @@ import styles from '../app/maintenance/page.module.css';
 type Props = {
   maintenanceType: 'service' | 'checkup';
   usageMetric: 'hours' | 'km' | 'percentage';
-  onChoose: (trigger: 'date' | 'usage') => void;
+  onChoose: (trigger: 'date' | 'usage', combined?: boolean) => void;
 };
 
 export default function MaintenanceTriggerChoices({ maintenanceType, usageMetric, onChoose }: Props) {
@@ -23,6 +23,11 @@ export default function MaintenanceTriggerChoices({ maintenanceType, usageMetric
           <span className={`${styles.maintenanceChoiceIcon} ${tone.icon}`} aria-hidden="true"><CostDetailIcon kind="usage" /></span>
           <strong>By usage</strong>
           <small>Set the {unit} for the next {maintenanceType}.</small>
+        </button>
+        <button className={`${styles.maintenanceChoiceCard} ${tone.card} ${styles.firstLimit}`} data-tone="purple" type="button" onClick={() => onChoose('usage',true)}>
+          <span className={`${styles.maintenanceChoiceIcon} ${tone.icon}`} aria-hidden="true"><CostDetailIcon kind="clock" /></span>
+          <strong>Whichever comes first</strong>
+          <small>Set a date and a limit in {unit}.</small>
         </button>
       </WholeRowGrid>
     </div>

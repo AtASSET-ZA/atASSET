@@ -38,7 +38,9 @@ export async function configureAverageUsage(client: PoolClient, ownerId: string,
       baseline_value=EXCLUDED.baseline_value,baseline_at=EXCLUDED.baseline_at,daily_usage=EXCLUDED.daily_usage,working_days=EXCLUDED.working_days,moving_seconds=0,distance_km=0,last_estimated_date=NULL,updated_at=now()`,
       [assetId,ownerId,enabled,metric,input.reading,date,daily,days]);
     await client.query('DELETE FROM public.asset_tracking_usage_buckets WHERE asset_id=$1',[assetId]);
+    await client.query("SELECT set_config('aim4price.actual_meter_at',$1,true)",[date]);
     await writeReading(client,ownerId,assetId,input.reading!,null);
+    await client.query("SELECT set_config('aim4price.actual_meter_at','',true)");
     if (enabled) await refreshAverageUsage(client,ownerId,assetId);
   }
   await client.query(`INSERT INTO public.asset_tracking_usage_events(asset_id,owner_id,action,reading,metric,baseline_value,baseline_at)

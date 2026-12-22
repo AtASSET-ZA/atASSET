@@ -11,7 +11,7 @@ async function setup(){
  CREATE TABLE account_profiles(user_id text,display_name text,business_name text,phone text,logo_url text);
  CREATE TABLE "user"(id text,email text);
  CREATE TABLE asset_leads(id uuid PRIMARY KEY,owner_user_id text,partner_user_id text,asset_register_item_id uuid,included_sections_json jsonb);
- CREATE TABLE asset_maintenance_records(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),user_id text,asset_register_item_id uuid,maintenance_type text,trigger_type text,status text,title text,notes text,assigned_field_manager_id uuid,assigned_name text,due_date date,due_usage numeric,usage_metric text,alert_before_value numeric,alert_before_unit text,recurring_enabled boolean,recurring_interval_value numeric,recurring_interval_unit text,created_at timestamptz,updated_at timestamptz);
+ CREATE TABLE asset_maintenance_records(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),user_id text,asset_register_item_id uuid,maintenance_type text,trigger_type text,calendar_limit jsonb,status text,title text,notes text,assigned_field_manager_id uuid,assigned_name text,due_date date,due_usage numeric,usage_metric text,alert_before_value numeric,alert_before_unit text,recurring_enabled boolean,recurring_interval_value numeric,recurring_interval_unit text,created_at timestamptz,updated_at timestamptz);
  INSERT INTO asset_register_items VALUES('${A}','owner','Tractor');`);
  let beforeWrite=null, linkActive=true;const usage=[];
  const sharedScope={token:'a'.repeat(43),assetId:A,user:{id:'free-recipient',email:'free@example.test'},lead:{ownerId:'owner',share:{senderName:'Owner'},details:{permissions:{maintenanceSchedules:true}}}};
@@ -32,10 +32,12 @@ async function setup(){
  './asset-register-db':{getAssetRegisterItemById:async(user,id)=>(await pg.query('SELECT id,title FROM asset_register_items WHERE id=$1 AND user_id=$2',[id,user])).rows[0]},
  './asset-maintenance':{ensureAssetMaintenanceTables:async()=>{},listAssetMaintenanceRecords:async()=>[]},
  };
- mocks['./asset-maintenance'].saveScheduleRouting=load('lib/asset-maintenance.ts',{
+ const maintenance=load('lib/asset-maintenance.ts',{
    ...mocks,'./asset-registers':{},'./asset-usage':{},'./owner-app':{},'./scan-assets':{},
    './maintenance-asset-lifecycle':{},'./average-usage-math':{}
- }).saveScheduleRouting;
+ });
+ mocks['./asset-maintenance'].saveScheduleRouting=maintenance.saveScheduleRouting;
+ mocks['./asset-maintenance'].calendarLimitFor=maintenance.calendarLimitFor;
  const exports={};new Function('require','exports',ts.transpileModule(fs.readFileSync('lib/dealer-maintenance-tracker.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(n=>{if(!(n in mocks))throw Error(n);return mocks[n]},exports);
  await exports.ensureDealerMaintenanceTrackerTables();
  await pg.query(`INSERT INTO dealer_maintenance_access(id,owner_user_id,dealer_user_id,asset_register_item_id,can_create_maintenance_schedules) VALUES($1,'owner','dealer',$2,true)`,[S,A]);
@@ -133,5 +135,16 @@ test('only an active technician in this business can receive the schedule and it
    assert.equal(route.shareToken,x.sharedScope.token);
    assert.equal((await x.pg.query('SELECT * FROM dealer_maintenance_access')).rows.length,0);
 
+ }finally{await x.pg.close();}
+});
+test('dealer can set both service limits on one owner job',async()=>{
+ const x=await setup();try{
+ const calendarLimit={alertDays:7,months:12};
+ await x.create({draft:{accessId:S,maintenanceType:'service',triggerType:'usage',usageMetric:'hours',dueUsage:500,dueDate:'2027-12-22',calendarLimit,recurringEnabled:true,recurringIntervalValue:250,recurringIntervalUnit:'hours'}});
+ const {rows}=await x.pg.query('select due_date::text,due_usage,calendar_limit from asset_maintenance_records');
+ assert.equal(rows.length,1);
+ assert.equal(rows[0].due_date,'2027-12-22');
+ assert.equal(Number(rows[0].due_usage),500);
+ assert.deepEqual(rows[0].calendar_limit,calendarLimit);
  }finally{await x.pg.close();}
 });

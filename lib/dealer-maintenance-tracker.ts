@@ -8,6 +8,8 @@ import { maintenanceIdentity, type MaintenanceIdentity } from './maintenance-cat
 import { getAccountProfile } from './account-profile';
 import { getAssetRegisterItemById, type AssetRegisterItem } from './asset-register-db';
 import {
+  calendarLimitFor,
+  type CalendarLimit,
   saveScheduleRouting,
   calculateAssetMaintenanceSummary,
   completeAssetMaintenanceRecord,
@@ -101,6 +103,7 @@ export type DealerMaintenanceScheduleProposal = {
 };
 
 export type DealerMaintenanceScheduleProposalInput = {
+  calendarLimit?: unknown;
   temporaryPin?:unknown;
   dealerRecipient?: unknown;
   schedulerStaffId?: string;
@@ -131,6 +134,9 @@ export type DealerMaintenanceLeadAccess = {
 };
 
 export type DealerMaintenanceRecordSummary = {
+  calendarLimit?: CalendarLimit | null;
+  readingWarning?: string;
+  dateLeads?: boolean;
   reminderRevision?: string;
   id: string;
   maintenanceType: 'service' | 'checkup';
@@ -390,7 +396,7 @@ function normalizeProposalStatus(value: unknown): DealerMaintenanceSchedulePropo
 }
 
 function trackerStatus(record: AssetMaintenanceRecord): DealerMaintenanceTrackerStatus {
-  if (record.triggerType === 'usage' && record.currentUsage === null) return 'usage_needed';
+  if (!record.dateLeads && record.triggerType === 'usage' && record.currentUsage === null) return 'usage_needed';
   if (record.computedStatus === 'overdue') return 'overdue';
   if (record.computedStatus === 'due') return 'due';
   if (record.computedStatus === 'due_soon') return 'due_soon';
@@ -420,6 +426,7 @@ function statusPriority(status: DealerMaintenanceTrackerStatus): number {
 function recordSummary(record: AssetMaintenanceRecord): DealerMaintenanceRecordSummary {
   return {
     reminderRevision: record.reminderRevision,
+    calendarLimit: record.calendarLimit, readingWarning:record.readingWarning, dateLeads:record.dateLeads,
     id: record.id,
     maintenanceType: record.maintenanceType,
     triggerType: record.triggerType,
@@ -538,7 +545,7 @@ async function ensureDealerMaintenanceTablesOnce(): Promise<void> {
       from public.dealer_maintenance_notifications
       where false
     ), maintenance_schema as (
-      select id, user_id, asset_register_item_id, status
+      select id, user_id, asset_register_item_id, status, calendar_limit
       from public.asset_maintenance_records
       where false
     )
@@ -1235,7 +1242,9 @@ export async function createDealerMaintenanceSchedule(input: {
   const usageMetric = triggerType === 'usage'
     ? normalizeProposalUsageMetric(input.draft.usageMetric, defaultUsageMetric)
     : null;
-  const dueDate = triggerType === 'date' ? dateOnly(input.draft.dueDate) : null;
+  const calendarLimit = triggerType==='usage' && input.draft.calendarLimit!=null
+    ? calendarLimitFor(input.draft.calendarLimit,input.draft.dueDate,input.draft.recurringEnabled===true) : null;
+  const dueDate = triggerType === 'date' || calendarLimit ? dateOnly(input.draft.dueDate) : null;
   const dueUsage = triggerType === 'usage' ? nonNegativeNumber(input.draft.dueUsage) : null;
   if (triggerType === 'date' && !dueDate) throw new Error('DUE_DATE_REQUIRED');
   if (triggerType === 'usage' && dueUsage === null) throw new Error('DUE_USAGE_REQUIRED');
@@ -1309,13 +1318,13 @@ export async function createDealerMaintenanceSchedule(input: {
         user_id, asset_register_item_id, maintenance_type, trigger_type, status,
         title, notes, assigned_field_manager_id, assigned_name,
         due_date, due_usage, usage_metric, alert_before_value, alert_before_unit,
-        recurring_enabled, recurring_interval_value, recurring_interval_unit,
+        recurring_enabled, recurring_interval_value, recurring_interval_unit, calendar_limit,
         created_at, updated_at
       ) values ($1, $2::uuid, $3, $4, 'upcoming', $5, $6, null, '',
-        $7::date, $8, $9, $10, $11, $12, $13, $14, now(), now()) returning id::text`,
+        $7::date, $8, $9, $10, $11, $12, $13, $14, $15::jsonb, now(), now()) returning id::text`,
       [access.owner_user_id, access.asset_register_item_id, maintenanceType, triggerType,
         title, notes, dueDate, dueUsage, usageMetric, alertBeforeValue, alertBeforeUnit,
-        recurringEnabled, recurringIntervalValue, recurringIntervalUnit],
+        recurringEnabled, recurringIntervalValue, recurringIntervalUnit, calendarLimit],
     );
     const maintenanceRecordId = result.rows[0]?.id;
     if (!maintenanceRecordId) throw new Error('MAINTENANCE_NOT_CREATED');
@@ -2019,6 +2028,7 @@ function usageLabel(value: number | null, metric: AssetMaintenanceUsageMetric | 
 
 function notificationBody(asset: DealerMaintenanceTrackedAsset, record: DealerMaintenanceRecordSummary): string {
   const label = record.maintenanceType === 'checkup' ? 'checkup' : 'service';
+  if (record.dateLeads) return `${asset.assetTitle}: ${label} due on ${record.dueDate} or at ${usageLabel(record.dueUsage,record.usageMetric)}, whichever comes first.`;
   if (record.estimatedUsage != null) return `${asset.assetTitle}: ${label} is ${record.computedStatus === 'due_soon' ? 'approaching' : 'estimated to be due'}. Confirm the actual meter reading.${record.estimatedDueDate ? ` Estimated ${label} date: ${record.estimatedDueDate}.` : ''}`;
   if (record.computedStatus === 'overdue') {
     return record.triggerType === 'usage'

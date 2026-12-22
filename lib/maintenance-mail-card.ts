@@ -24,8 +24,8 @@ export function maintenanceMailCard(input:{
 }){
  const {record:r,stage,origin}=input;
  const [defaultBadge,accent,tint,line]=palette[stage];
- const done=stage==='completed',assigned=stage==='assigned',date=r.triggerType==='date';
- const badge=date&&stage==='due'?'Due today':defaultBadge;
+ const done=stage==='completed',assigned=stage==='assigned',date=r.triggerType==='date'||r.dateLeads;
+ const badge=date&&stage==='due'&&(!r.calendarLimit||r.daysUntilDue===0)?'Due today':defaultBadge;
  const work=r.maintenanceType==='checkup'?'checkup':'service';
  const view=done||assigned||stage==='soon';
  const action=view?'View maintenance':'Do '+work;
@@ -44,10 +44,10 @@ export function maintenanceMailCard(input:{
  const unit=r.usageMetric??r.assetUsageMetric;
  const reading=(n:number|null|undefined,u:string=unit)=>n==null?'—':n.toLocaleString('en-GB').replace(/,/g,' ')+(u==='percentage'?'%':' '+maintenanceUnit(u,n));
  const repeat=r.recurringEnabled&&r.recurringIntervalValue&&r.recurringIntervalUnit;
- const interval=repeat?'Every '+reading(r.recurringIntervalValue,repeat):'One-off';
+ const interval=repeat?'Every '+reading(r.recurringIntervalValue,repeat)+(r.calendarLimit?.months?' or '+r.calendarLimit.months+' months':''):'One-off';
  const estimate=!done&&!date&&r.estimatedUsage!=null;
  const current=r.estimatedUsage??r.currentUsage;
- const due=date?formatScheduleValue(r.dueDate||'—'):reading(r.dueUsage);
+ const due=r.calendarLimit?reading(r.dueUsage)+' or '+formatScheduleValue(r.dueDate||'—'):date?formatScheduleValue(r.dueDate||'—'):reading(r.dueUsage);
  const actual=r.completedAtIso?new Date(r.completedAtIso).toLocaleDateString('en-GB',{timeZone:'Africa/Johannesburg',day:'numeric',month:date?'long':'short',year:'numeric'}):'—';
  const distance=date?r.daysUntilDue:current!=null&&r.dueUsage!=null?r.dueUsage-current:null;
  const gap=distance==null?'':date?Math.abs(distance)+(Math.abs(distance)===1?' day':' days'):reading(Math.abs(distance));
@@ -56,8 +56,8 @@ export function maintenanceMailCard(input:{
  const detail=done&&r.completedUsage!=null?reading(r.completedUsage)+'.':assigned||done?'':stage==='due'?badge.toLowerCase()+'.':stage==='overdue'?(gap?gap+' ':'')+'overdue.':gap?'due in '+gap+'.':'due soon.';
  const greeting=input.name?'Hi '+input.name.trim().split(/\s+/)[0]+',':'Hello,';
  const fields=done?[[r.completedUsage!=null?'Completed at':'Completed on',r.completedUsage!=null?reading(r.completedUsage):actual],input.next?['Next '+work,formatScheduleValue(input.next)]:['Completed by',input.actor]]:
-   [assigned||date?[work==='checkup'?'Checkup interval':'Service interval',interval]:[estimate?'Estimated usage':'Current usage',reading(current)],[date?'Due on':'Due at',due]];
- const subtitle=r.assetMeta||'';
+   [assigned||date?[work==='checkup'?'Checkup interval':'Service interval',interval]:[estimate?'Estimated usage':'Current usage',reading(current)],[r.calendarLimit?'Whichever comes first':date?'Due on':'Due at',due]];
+ const subtitle=[r.assetMeta,!done&&r.readingWarning].filter(Boolean).join(' · ');
  let photo='';
  if(input.photo?.trim()&&!input.preview){
    try{

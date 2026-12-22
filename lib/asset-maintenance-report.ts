@@ -168,25 +168,25 @@ function maintenancePhotoLabel(record: AssetMaintenanceRecord): string {
 
 function formatAlert(record: AssetMaintenanceRecord): string {
   if (typeof record.alertBeforeValue !== 'number' || !record.alertBeforeUnit) return '-';
-  return `${formatNumber(record.alertBeforeValue)} ${maintenanceUnit(record.alertBeforeUnit, record.alertBeforeValue)} before`;
+  return `${formatNumber(record.alertBeforeValue)} ${maintenanceUnit(record.alertBeforeUnit, record.alertBeforeValue)}${record.calendarLimit?" or "+record.calendarLimit.alertDays+" days":""} before`;
 }
 
 function formatRecurring(record: AssetMaintenanceRecord): string {
   if (!record.recurringEnabled) return 'No';
   if (typeof record.recurringIntervalValue !== 'number' || !record.recurringIntervalUnit) return 'Yes';
-  return `Every ${formatNumber(record.recurringIntervalValue)} ${maintenanceUnit(record.recurringIntervalUnit, record.recurringIntervalValue)}`;
+  return `Every ${formatNumber(record.recurringIntervalValue)} ${maintenanceUnit(record.recurringIntervalUnit, record.recurringIntervalValue)}` + (record.calendarLimit?.months?" or "+record.calendarLimit.months+" months":"");
 }
 
 function formatDue(record: AssetMaintenanceRecord): string {
   return record.triggerType === 'date'
     ? formatDateOnly(record.dueDate)
-    : formatUsage(record.dueUsage, record.usageMetric ?? record.assetUsageMetric);
+    : formatUsage(record.dueUsage, record.usageMetric ?? record.assetUsageMetric) + (record.calendarLimit?" or "+formatDateOnly(record.dueDate):"");
 }
 
 function formatRemaining(record: AssetMaintenanceRecord): string {
   if (record.status === 'cancelled') return 'Cancelled';
   if (record.status === 'done') return 'Completed';
-  if (record.triggerType === 'date' && typeof record.daysUntilDue === 'number') {
+  if ((record.triggerType === 'date'||record.dateLeads) && typeof record.daysUntilDue === 'number') {
     if (record.daysUntilDue < 0) return `${formatNumber(Math.abs(record.daysUntilDue))} days overdue`;
     if (record.daysUntilDue === 0) return 'Due today';
     return `${formatNumber(record.daysUntilDue)} days remaining`;
@@ -351,7 +351,7 @@ function renderRecord(record: AssetMaintenanceRecord): string {
         <h3>${escapeHtml(recordTitle(record))}</h3>
         <p>${escapeHtml(record.assetTitle)}${record.assetMeta ? ` - ${escapeHtml(record.assetMeta)}` : ''}</p>
       </div>
-      <div class="maintenanceType"><span>Type</span><strong>${escapeHtml(formatType(record.maintenanceType))}</strong><small>${escapeHtml(record.triggerType === 'date' ? 'Date based' : 'Usage based')}</small></div>
+      <div class="maintenanceType"><span>Type</span><strong>${escapeHtml(formatType(record.maintenanceType))}</strong><small>${escapeHtml(record.calendarLimit ? 'Whichever comes first' : record.triggerType === 'date' ? 'Date based' : 'Usage based')}</small></div>
     </div>
     <div class="maintenanceDetails">${details
       .map((detail) => `<div class="maintenanceDetail"><span>${escapeHtml(detail.label)}</span><strong>${escapeHtml(detail.value || '-')}</strong></div>`)
@@ -483,7 +483,7 @@ function recordRow(record: AssetMaintenanceRecord): XlsxCellValue[] {
     cell(record.title || formatType(record.maintenanceType), 'text'),
     cell(formatType(record.maintenanceType), 'text'),
     cell(formatStatus(record.computedStatus), record.status === 'done' ? 'statusGood' : record.computedStatus === 'overdue' ? 'statusBad' : record.computedStatus === 'due' || record.computedStatus === 'due_soon' ? 'statusWarn' : 'statusInfo'),
-    cell(record.triggerType === 'date' ? 'Specific Date' : 'Usage', 'text'),
+    cell(record.calendarLimit ? 'Whichever comes first' : record.triggerType === 'date' ? 'Specific Date' : 'Usage', 'text'),
     cell(formatDue(record), 'text'),
     cell(formatRemaining(record), 'text'),
     cell(formatUsage(record.currentUsage, record.usageMetric ?? record.assetUsageMetric), 'text'),

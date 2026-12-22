@@ -442,7 +442,7 @@ export default function Page({searchParams}:{searchParams?:{readOnly?:string}}){
    await click('Next');await page.waitForSelector('[data-upload-slide="details"]');
    const review = await page.waitForSelector('nav[aria-label="Review files"]');
    await checkFileControls();
-   assert.deepEqual(await review.$eval('button', buttons=>buttons.map(b=>[b.textContent.trim(),!!b.querySelector('svg')])),
+   assert.deepEqual(await review.$$eval('button', buttons=>buttons.map(b=>[b.textContent.trim(),!!b.querySelector('svg')])),
      [['Previous file',false],['Next file',false]]);
    await click('Next file');
    assert.match(await page.$eval('[data-upload-slide="details"]', el=>el.innerText), /document-picker-second.txt/);

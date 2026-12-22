@@ -5,6 +5,7 @@ import {useEffect, useRef, useState} from 'react';
 import {pulseRegisterField} from './asset-register/RegisterFieldPulse';
 import {createPortal} from './WebsitePortal';
 import type {AssetMovementSetting} from '../lib/asset-tracking';
+import {formatSitePin, splitSite} from '../lib/asset-site';
 import LocationSymbol from './LocationSymbol';
 import AssetUsualSiteControl from './AssetUsualSiteControl';
 import AssetLocationPickerMap from './AssetLocationPickerMap';
@@ -27,7 +28,11 @@ export type AssetLocationValue={latitude:number|null;longitude:number|null;locat
 export type AssetLocationUpdate={latitude:number;longitude:number;locationText:string;gpsAccuracyMeters:number|null;source:'device'|'manual'};
 export type FixedLocationUpdate = {fixedLocation:boolean;lastKnownLat:number|null;lastKnownLng:number|null;lastKnownLocationText:string};
 type LocationView = 'choice' | 'methods' | 'manual' | 'map' | 'tracking' | 'movement';
+type SetupStage = 'usual' | 'confirm' | 'elsewhere' | 'manage';
 type LocationEditorProps = {
+  initialSite?: string;
+  onSiteSaved?: (site:string) => void;
+  onUsualOnly?: () => void;
   location: AssetLocationValue;
   onSave: (value: AssetLocationUpdate) => Promise<void>;
   siteEndpoint?: string;
@@ -43,8 +48,13 @@ type LocationEditorProps = {
   fromRegisterCard?: boolean;
 };
 export default function AssetLocationEditor({location, onSave, siteEndpoint, showLocationSummary = true, viewMapHref,
-  onTracking, trackingAssetId, modeAssetId, fixedLocation = false, onModeChange, statusHost, onMapCancel, fromRegisterCard}: LocationEditorProps) {
+  onTracking, trackingAssetId, modeAssetId, fixedLocation = false, onModeChange, statusHost, onMapCancel, initialSite, onSiteSaved, onUsualOnly, fromRegisterCard}: LocationEditorProps) {
  const [view, setView] = useState<LocationView>('choice');
+ const staged = Boolean(onMapCancel && siteEndpoint && onSiteSaved && onUsualOnly);
+ const hasCurrent = location.latitude != null && location.longitude != null && !!(location.latitude || location.longitude);
+ const [stage,setStage] = useState<SetupStage>(staged && !hasCurrent && !initialSite ? 'usual' : 'manage');
+ const [usual,setUsual] = useState(initialSite || '');
+ const stored = splitSite(usual);
  const [lat, setLat] = useState(String(location.latitude ?? ''));
  const [lng, setLng] = useState(String(location.longitude ?? ''));
  const [note, setNote] = useState(/^GPS\s+-?\d/i.test(location.locationText || '') ? '' : location.locationText || '');
@@ -58,11 +68,13 @@ export default function AssetLocationEditor({location, onSave, siteEndpoint, sho
  const highlighted = useRef(false);
  const endpoint = modeAssetId ? `/api/asset-register/${encodeURIComponent(modeAssetId)}/tracking` : '';
  const fixed = setting?.fixedLocation ?? fixedLocation;
+ const fixedMap = staged && fixed;
+ const enteringUsual = staged && !fixed && stage === 'usual';
  const hasMenu = Boolean(siteEndpoint || modeAssetId || onTracking || trackingAssetId);
  let screen: LocationView | 'loading' = view;
  if (endpoint && !setting) screen = 'loading';
  else if (view === 'choice' && endpoint && !setting?.confirmed) screen = 'movement';
- else if (view === 'choice' && !hasMenu) screen = 'methods';
+ else if (view === 'choice' && (!hasMenu || fixedMap || enteringUsual || stage === 'elsewhere')) screen = 'methods';
 
  useEffect(() => {
    if (!endpoint) return;
@@ -85,8 +97,8 @@ export default function AssetLocationEditor({location, onSave, siteEndpoint, sho
  }, [endpoint, retry]);
 
  useEffect(() => {
-   if (screen === 'movement' || screen === 'methods') heading.current?.focus({preventScroll:true});
- }, [screen, confirmDevice]);
+   if (screen === 'movement' || screen === 'methods' || stage === 'confirm') heading.current?.focus({preventScroll:true});
+ }, [screen, confirmDevice, stage]);
  useEffect(() => {
    if (!fromRegisterCard || highlighted.current || screen === 'loading') return;
    const target = screen === 'movement' || (!hasMenu && screen === 'methods') ? movementChoices.current : firstAction.current;
@@ -128,6 +140,7 @@ export default function AssetLocationEditor({location, onSave, siteEndpoint, sho
      const item: FixedLocationUpdate = data.item;
      setSetting({fixedLocation:item.fixedLocation, confirmed:true, hasTracker:false});
      setLat(String(item.lastKnownLat ?? '')); setLng(String(item.lastKnownLng ?? '')); setNote(item.lastKnownLocationText || '');
+     if (staged) setStage(!item.fixedLocation && item.lastKnownLat == null && !usual ? 'usual' : 'manage');
      onModeChange?.(item);
      returnToChoices();
      window.dispatchEvent(new CustomEvent('aim4price:asset-register-updated'));
@@ -135,7 +148,51 @@ export default function AssetLocationEditor({location, onSave, siteEndpoint, sho
      setError(cause instanceof Error ? cause.message : 'Could not update the movement setting.');
    } finally { setBusy(false); }
  }
- async function save(value:AssetLocationUpdate){setBusy(true);setError('');setSaved(false);try{await onSave(value);setLat(String(value.latitude));setLng(String(value.longitude));setSaved(true);setView('choice')}catch(e){setError(e instanceof Error?e.message:'Could not save location.')}finally{setBusy(false)}}
+ function updateUsual(site:string) {
+   setUsual(site);
+   onSiteSaved?.(site);
+ }
+ function startCurrent() {
+   setLat(''); setLng(''); setNote('');
+   setStage('elsewhere');
+   navigate('methods');
+ }
+ function backFromMethods() {
+   if (fixedMap || enteringUsual) {
+     if (endpoint) navigate('movement');
+     else onMapCancel?.();
+   } else if (stage === 'elsewhere') {
+     setStage('confirm');
+     navigate('choice');
+   } else returnToChoices();
+ }
+ async function save(value:AssetLocationUpdate) {
+   if (busy) return;
+   if (staged && !value.latitude && !value.longitude) {
+     setBusy(false);
+     setError('Choose a valid position on the map.');
+     return;
+   }
+   setBusy(true); setError(''); setSaved(false);
+   try {
+     if (enteringUsual && siteEndpoint) {
+       const site = formatSitePin(value.locationText.replace(/\s+/g, ' '), String(value.latitude), String(value.longitude));
+       const response = await fetch(siteEndpoint, {
+         method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify({site,expected:usual})
+       });
+       const result = await response.json();
+       if (!response.ok || result.assetSite !== site) throw Error(result.error || 'Could not save the usual location.');
+       updateUsual(site);
+       setStage('confirm');
+       setView('choice');
+       return;
+     }
+     await onSave(value);
+     setLat(String(value.latitude)); setLng(String(value.longitude)); setSaved(true); setView('choice');
+   } catch(cause) {
+     setError(cause instanceof Error ? cause.message : 'Could not save location.');
+   } finally { setBusy(false); }
+ }
  function manualSave(){const a=Number(lat),b=Number(lng);if(!lat.trim()||!lng.trim()||!Number.isFinite(a)||!Number.isFinite(b)||Math.abs(a)>90||Math.abs(b)>180){setError('Enter valid latitude and longitude.');return}void save({latitude:a,longitude:b,locationText:note,gpsAccuracyMeters:null,source:'manual'})}
  function device(){if(!navigator.geolocation){setError('Location is unavailable on this device. Enter coordinates or choose on the map.');return}setBusy(true);setError('');navigator.geolocation.getCurrentPosition(p=>void save({latitude:p.coords.latitude,longitude:p.coords.longitude,gpsAccuracyMeters:p.coords.accuracy,source:'device',locationText:note}),()=>{setBusy(false);setError('Could not access device location. Allow location access, or enter coordinates manually.')},{enableHighAccuracy:true,timeout:15000,maximumAge:0})}
  if(screen==='tracking'&&trackingAssetId)return <section className={trackingStyles.trackingView}><div className={`${mapStyles.toolbar} ${trackingStyles.backRow}`}><button type="button" onClick={()=>setView('choice')}>Back</button></div><AssetTrackingPanel assetId={trackingAssetId}/></section>;
@@ -180,14 +237,42 @@ export default function AssetLocationEditor({location, onSave, siteEndpoint, sho
      {error && <p role="alert" className={styles.assetSettingsError}>{error}</p>}
    </section>;
  }
- const pinLabel = fixed ? onMapCancel ? 'Set map pin' : (lat && lng ? 'Edit fixed location' : 'Set fixed location') : 'Current location';
- const movementStatus = endpoint && setting?.confirmed && screen === 'choice' && <span className={editorStyles.movementStatus}>
+ if (staged && !fixed && stage === 'confirm' && screen === 'choice') {
+   const useUsual = () => void save({latitude:Number(stored.latitude),longitude:Number(stored.longitude),
+     locationText:stored.label,gpsAccuracyMeters:null,source:'manual'});
+   return <section className={`${styles.assetSettingsSection} ${styles.assetSettingsLocationSection} ${editorStyles.editor}`} data-map-options data-location-view="choice">
+     <h4 ref={heading} tabIndex={-1}>Is the asset currently at its usual location?</h4>
+     <p>{stored.label || 'Usual location'} · {stored.latitude}, {stored.longitude}</p>
+     <div data-movement-menu className={editorStyles.mapCards}>
+       <button type="button" disabled={busy} data-location-action="position" onClick={useUsual}>
+         <LocationSymbol type="site"/><span><strong>Yes</strong><small>Use the same pin for both.</small></span>
+       </button>
+       <button type="button" disabled={busy} data-location-action="map" onClick={startCurrent}>
+         <LocationSymbol type="pin"/><span><strong>No</strong><small>Set its current location.</small></span>
+       </button>
+       <button type="button" disabled={busy} data-location-action="manual" onClick={onUsualOnly}>
+         <LocationSymbol type="unknown"/><span><strong>Unknown</strong><small>Keep only the usual location.</small></span>
+       </button>
+     </div>
+     {error && <p role="alert" className={styles.assetSettingsError}>{error}</p>}
+     <footer className={editorStyles.footer}>
+       <button type="button" disabled={busy} onClick={()=>{
+         setLat(stored.latitude); setLng(stored.longitude); setNote(stored.label);
+         setStage('usual'); navigate('methods');
+       }}>Back</button>
+     </footer>
+   </section>;
+ }
+ const pinLabel = fixed ? (lat && lng ? 'Edit fixed location' : 'Set fixed location') : 'Current location';
+ const movementStatus = endpoint && setting?.confirmed && (screen === 'choice' || (screen === 'methods' && (fixedMap || enteringUsual))) && <span className={editorStyles.movementStatus}>
    <span>{fixed ? 'Fixed location' : 'Can move'}</span><span aria-hidden="true"> · </span>
    <button ref={movementButton} type="button" aria-label="Change asset movement" onClick={() => navigate('movement')}>Change</button>
  </span>;
+ const prompt = fixedMap ? 'Where is this asset located?' : enteringUsual ? 'Where is this asset normally kept?' :
+   stage === 'elsewhere' ? 'Where is the asset now?' : 'How would you like to set the location?';
  const coordinateFields = <>
  <div className={view==='map' ? mapStyles.coordinates : styles.assetSettingsStaticGrid}><label className={styles.assetSettingsField}><span>Latitude</span><input value={lat} inputMode="decimal" onChange={e=>{setLat(e.target.value);setSaved(false)}} onPaste={e=>{const pair=e.clipboardData.getData('text').trim().match(/^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/);if(pair){e.preventDefault();setLat(pair[1]);setLng(pair[2])}}} placeholder="-33.924869"/></label><label className={styles.assetSettingsField}><span>Longitude</span><input value={lng} inputMode="decimal" onChange={e=>{setLng(e.target.value);setSaved(false)}} placeholder="18.424055"/></label></div>
- <label className={styles.assetSettingsField}><span>{view==='map' ? 'Location note (optional)' : 'Optional location note'}</span><textarea rows={2} maxLength={180} value={note} onChange={e=>{setNote(e.target.value);setSaved(false)}} placeholder={view==='map' ? 'e.g. Main shed' : 'Example: Main shed, north camp, client yard'}/></label>
+ <label className={styles.assetSettingsField}><span>{enteringUsual ? 'Site name (optional)' : view==='map' ? 'Location note (optional)' : 'Optional location note'}</span><textarea rows={2} maxLength={180} value={note} onChange={e=>{setNote(e.target.value);setSaved(false)}} placeholder={view==='map' ? 'e.g. Main shed' : 'Example: Main shed, north camp, client yard'}/></label>
  </>;
  const mapChoices = Boolean(onMapCancel && screen === 'choice');
  const mapMethods = Boolean(onMapCancel && screen === 'methods');
@@ -202,7 +287,7 @@ export default function AssetLocationEditor({location, onSave, siteEndpoint, sho
      {mapChoices ? <LocationSymbol type="pin"/> : <AssetActionIcon action="location" className={styles.assetSettingsOptionIcon}/>}
      <span><strong>{pinLabel}</strong><small>{mapChoices ? (fixed ? 'Mark its exact position.' : 'Where the asset is now.') : fixed ? 'Set its map pin.' : 'Update its map pin.'}</small></span>
    </button>
-   {siteEndpoint && <AssetUsualSiteControl cardIcon={mapChoices ? <LocationSymbol type="site"/> : undefined} endpoint={siteEndpoint} fixedLocation={fixed} pin={[location.latitude,location.longitude,location.locationText].join(',')}/>}
+   {siteEndpoint && <AssetUsualSiteControl onSaved={updateUsual} cardIcon={mapChoices ? <LocationSymbol type="site"/> : undefined} endpoint={siteEndpoint} fixedLocation={fixed} pin={[location.latitude,location.longitude,location.locationText].join(',')}/>}
    {!fixed && (onTracking || trackingAssetId) && <button type="button" className={mapChoices ? undefined : styles.assetSettingsOptionButton} data-location-action="tracking"
      onClick={() => onTracking ? onTracking() : navigate('tracking')}>
      <svg className={mapChoices ? undefined : styles.assetSettingsOptionIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
@@ -212,7 +297,8 @@ export default function AssetLocationEditor({location, onSave, siteEndpoint, sho
        <small>{mapChoices ? (setting?.hasTracker ? 'Manage the paired tracker.' : 'Track movement automatically.') : setting?.hasTracker ? 'View paired tracker.' : 'Connect a tracker.'}</small></span>
    </button>}
  </div>{mapChoices && mapFooter}</> : <>
-   {hasMenu && <h4 ref={heading} tabIndex={-1}>{mapMethods ? 'How would you like to set the location?' : pinLabel}</h4>}
+   {hasMenu && <h4 ref={heading} tabIndex={-1}>{mapMethods ? prompt : pinLabel}</h4>}
+   {mapMethods && (fixedMap || enteringUsual) && <p>{fixedMap ? 'One pin sets both current and usual location.' : 'Save its usual location first. Next, confirm where it is now.'}</p>}
    <div ref={movementChoices} tabIndex={fromRegisterCard && !hasMenu ? -1 : undefined} role="group" aria-label="Choose a location method" data-movement-menu={hasMenu || undefined} className={mapMethods ? editorStyles.mapCards : gridClass}>
      {([['device','Use device location','Use this device’s GPS.'],['map','Choose on map','Drop a pin.'],['manual','Enter coordinates','Latitude & longitude.']] as const).map(([method,label,description]) =>
        <button type="button" className={mapMethods ? undefined : styles.assetSettingsOptionButton} disabled={busy} data-location-action={method} key={method}
@@ -221,6 +307,11 @@ export default function AssetLocationEditor({location, onSave, siteEndpoint, sho
          <span><strong>{busy && method === 'device' ? 'Getting location…' : label}</strong><small>{description}</small></span>
        </button>)}
    </div>
+   {mapMethods && stage === 'manage' && stored.latitude && (!fixed || !hasCurrent) &&
+     <button type="button" className={choiceStyles.back} disabled={busy}
+       onClick={()=>void save({latitude:Number(stored.latitude),longitude:Number(stored.longitude),locationText:stored.label,gpsAccuracyMeters:null,source:'manual'})}>
+       Use usual location
+     </button>}
  </>}
  </> : view==='map' ? (
    <AssetLocationPickerMap latitude={lat} longitude={lng} onChange={(a,b)=>{setLat(a);setLng(b);setSaved(false);}}>
@@ -233,9 +324,11 @@ export default function AssetLocationEditor({location, onSave, siteEndpoint, sho
  {error&&<p role="alert" className={styles.assetSettingsError}>{error}</p>}{saved&&<p role="status" className={styles.assetSettingsLocationSuccess}>Location saved to the asset.</p>}
  {((screen === 'methods' && hasMenu) || screen === 'manual' || screen === 'map') && <footer className={editorStyles.footer}>
    <button type="button" data-location-back className={choiceStyles.back} disabled={busy}
-     onClick={() => screen === 'methods' ? returnToChoices() : navigate('methods')}>Back</button>
+     onClick={() => screen === 'methods' ? backFromMethods() : navigate('methods')}>Back</button>
+   {screen === 'methods' && enteringUsual && <button type="button" className={choiceStyles.back} disabled={busy}
+     onClick={()=>{setStage('manage');setLat('');setLng('');setNote('');navigate('choice');}}>Skip for now</button>}
    {screen !== 'methods' && <button className={styles.primaryButton} type="button" disabled={busy} data-keyboard-action onClick={manualSave}>
-     {busy ? 'Saving…' : 'Save location'}
+     {busy ? 'Saving…' : enteringUsual ? 'Save usual location' : 'Save location'}
    </button>}
  </footer>}
  </section>;

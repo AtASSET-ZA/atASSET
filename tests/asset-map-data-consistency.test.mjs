@@ -45,7 +45,13 @@ test('Land & Property with an old tracker uses its saved map pin', async () => {
    '../../../lib/asset-register-db':{listAssetRegisterItems:async()=>items},
    '../../../lib/asset-tracking':{latestTrackingPositions:async()=>new Map(items.map(item=>[item.id,tracker]))},
    '../../../lib/asset-location-history-db':{ensureLocationHistorySchema:async()=>{}},
-   '../../../lib/db':{getDb:()=>({query:async()=>({rows:[{id:'property',pins:true,routes:true}]})})},
+   '../../../lib/db':{getDb:()=>({query:async(sql,params)=>{
+     if (sql.includes('asset_usual_locations')) {
+       assert.deepEqual(params,['owner',['property','vehicle']]);
+       return {rows:[{asset_id:'vehicle',site:'GPS -30.000000, 20.000000',updated_at:'2026-11-19T12:00:00Z'}]};
+     }
+     return {rows:[{id:'property',pins:true,routes:true}]};
+   }})},
    'next/server':{NextResponse:Response}
  });
  const response=await GET(new Request('http://localhost/api/asset-map'));
@@ -56,6 +62,9 @@ test('Land & Property with an old tracker uses its saved map pin', async () => {
  assert.deepEqual([property.lastKnownLat,property.lastKnownLng,property.lastKnownLocationText],[-34,22,'Saved pin']);
  assert.equal(property.trackingStatus,undefined);
  assert.equal(vehicle.fixedLocation,false);
+ assert.equal(vehicle.usualSite,'GPS -30.000000, 20.000000');
+ assert.equal(vehicle.usualUpdatedAt,'2026-11-19T12:00:00Z');
+ assert.equal(property.usualSite,'');
  assert.equal(vehicle.lastKnownLocationText,'Tracking phone');
 });
 

@@ -4,3 +4,6 @@ CREATE TABLE IF NOT EXISTS public.asset_usual_locations (
   site text NOT NULL CHECK (length(site) BETWEEN 1 AND 2000),
   PRIMARY KEY (owner_id, asset_id)
 );
+
+-- Older entries have no reliable capture time. Leave it unknown until the next change.
+ALTER TABLE public.asset_usual_locations ADD COLUMN IF NOT EXISTS updated_at timestamptz;

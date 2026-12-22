@@ -1,4 +1,5 @@
 "use client";
+import {splitSite} from '../../lib/asset-site';
 import ExportFormatCards from '../../components/ExportFormatCards';
 import { assetDetailLine, assetDisplayFacts, type AssetDisplayFact } from '../../lib/asset-display-details';
 import { PageHelpHeading } from '../../components/PageHelp';
@@ -77,6 +78,8 @@ type AssetMapItem = {
   fixedLocation?: boolean;
   hasSavedPins?: boolean;
   hasPastRoutes?: boolean;
+  usualSite?: string;
+  usualUpdatedAt?: string | null;
   lastKnownLat: number | null;
   lastKnownLng: number | null;
   lastKnownLocationText: string;
@@ -478,6 +481,19 @@ function hasCoordinates(asset: AssetMapItem): boolean {
   return true;
 }
 
+// Project markers only. Editing and reports always use the original current records.
+function usualPosition(asset: AssetMapItem): AssetMapItem {
+  if (asset.fixedLocation && hasCoordinates(asset)) return asset;
+  const site = splitSite(asset.usualSite || '');
+  return {...asset,
+    lastKnownLat: site.latitude ? Number(site.latitude) : null,
+    lastKnownLng: site.longitude ? Number(site.longitude) : null,
+    lastKnownLocationText: site.label,
+    lastScannedAtIso: asset.usualUpdatedAt ?? null,
+    trackingStatus: undefined, lastTrackedAtIso: undefined, lastTrackingContactAtIso: undefined,
+  };
+}
+
 function normalizeSearch(value: string): string {
   return value.trim().toLowerCase();
 }
@@ -626,7 +642,9 @@ export default function AssetMapClient() {
   function closeLocationDialog(){setLocationDialog(null);requestAnimationFrame(()=>locationTrigger.current?.focus());}
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [refreshStatus, setRefreshStatus] = useState("");
-  const [assets, setAssets] = useState<AssetMapItem[]>([]);
+  const [currentAssets, setAssets] = useState<AssetMapItem[]>([]);
+  const [showUsual, setShowUsual] = useState(false);
+  const assets = useMemo(() => showUsual ? currentAssets.map(usualPosition) : currentAssets, [currentAssets, showUsual]);
   const [registerFilters, setRegisterFilters] = useState<
     RegisterFilterOption[]
   >(() => normalizeRegisterFilters());
@@ -1033,9 +1051,10 @@ export default function AssetMapClient() {
       ? `${selectedAsset.lastKnownLat},${selectedAsset.lastKnownLng}`
       : "";
   }, [selectedCode, visibleAssets]);
+  const reportAssets = useMemo(() => currentAssets.filter(hasCoordinates), [currentAssets]);
   const exportScopedAssets = useMemo(
-    () => filterAssetsByRegister(mappedAssets, exportRegisterId),
-    [mappedAssets, exportRegisterId],
+    () => filterAssetsByRegister(reportAssets, exportRegisterId),
+    [reportAssets, exportRegisterId],
   );
 
   useEffect(() => {
@@ -1350,6 +1369,8 @@ export default function AssetMapClient() {
     [selectedCode, visibleAssets],
   );
 
+  const latestIsSavedPin = selectedAsset?.lastScannedAtIso && (!selectedAsset.lastTrackedAtIso ||
+    Date.parse(selectedAsset.lastScannedAtIso) > Date.parse(selectedAsset.lastTrackedAtIso));
   const selectedFacts = selectedAsset ? mapAssetFacts(selectedAsset).filter(
     fact => fact.key !== "year" || !selectedAsset.title?.split(/\W+/).includes(fact.value),
   ) : [];
@@ -1384,7 +1405,7 @@ export default function AssetMapClient() {
     exportFormat === "pdf" ? "Download PDF" : "Download XLSX";
   const selectedExportDescription =
     exportFormat === "pdf"
-      ? "Printable Asset Map & Tracking report for the selected scope."
+      ? "Current location and tracking report for the selected scope."
       : "Excel GPS sheet with the latest saved coordinates for the selected scope.";
 
   const selectedAssetPhotos = selectedAsset
@@ -1398,6 +1419,7 @@ export default function AssetMapClient() {
   const selectedAssetGoogleMapsHref = selectedAsset
     ? buildGoogleMapsHref(selectedAsset)
     : null;
+  const editingAsset = locationDialog && currentAssets.find(asset => asset.id === locationDialog.asset.id);
   const allowTrackingSettings = locationDialog?.asset.kind !== "property" && !desktop.workspace;
   const showPastRoutes = locationDialog?.asset.kind !== "property" && locationDialog?.asset.hasPastRoutes;
 
@@ -1565,11 +1587,11 @@ export default function AssetMapClient() {
   return (
     <main className={styles.page}>
       {assetPickerOpen && <AssetMapAssetDialog
-        registerLabel={selectedRegisterId === ALL_REGISTER_FILTER_ID ? 'All registers' : selectedFilterLabel}
+        registerLabel={`${selectedRegisterId === ALL_REGISTER_FILTER_ID ? 'All registers' : selectedFilterLabel} · ${showUsual ? 'Usual location' : 'Current location'}`}
         assets={filterAssetsByRegister(assets, selectedRegisterId).map(asset => ({ id: asset.id, title: asset.title || 'Saved asset', subtitle: buildAssetMeta(asset), register: asset.registerLabel || asset.registerName, serial: asset.serialNumber, registration: asset.licenseRegistrationNumber, mapped: hasCoordinates(asset) }))}
         onClose={() => { setAssetPickerOpen(false); requestAnimationFrame(() => locationTrigger.current?.focus()); }}
         onSelect={id => {
-          const asset = assets.find(item => item.id === id);
+          const asset = currentAssets.find(item => item.id === id);
           if (!asset) return;
           setAssetPickerOpen(false);
           setLocationDialog({asset, view: 'update'});
@@ -1586,7 +1608,7 @@ export default function AssetMapClient() {
           </button>
           <a href={buildGoogleMapsHref(locationDialog.asset)||'#'} target="_blank" rel="noreferrer">
             <span className={cardActions.optionIcon} aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m21 3-6.5 18-3.8-7.7L3 9.5 21 3Z"/><path d="m10.7 13.3 4-4"/></svg></span>
-            <span className={cardActions.optionText}><strong>Open Google Maps</strong><small>View this saved position</small></span>
+            <span className={cardActions.optionText}><strong>Open Google Maps</strong><small>{showUsual ? 'View the usual location' : 'View this saved position'}</small></span>
             <LocationOptionArrow/>
           </a></>}
           {locationDialog.asset.fixedLocation && (locationDialog.asset.hasSavedPins || showPastRoutes) && !desktop.workspace && <button type="button" onClick={()=>setLocationDialog({...locationDialog,view:'history'})}>
@@ -1600,17 +1622,28 @@ export default function AssetMapClient() {
         </div>
       </AssetAccessSettingsDialog>}
       {locationDialog?.view==='history' &&<AssetLocationHistoryDialog savedPinsOnly={locationDialog.asset.fixedLocation && !showPastRoutes} initialTab={locationDialog.asset.fixedLocation ? (locationDialog.asset.hasSavedPins ? 'observations' : 'movement') : undefined} assetId={locationDialog.asset.id} title={locationDialog.asset.title} onClose={closeLocationDialog}/>}
-      {locationDialog?.view==='update'&&<AssetAccessSettingsDialog locationLayout title={hasCoordinates(locationDialog.asset) ? "Update location" : "Set location"} assetTitle={<>{locationDialog.asset.title}<span ref={setLocationStatusHost}/></>} onClose={closeLocationDialog}>
-        <AssetLocationEditor onMapCancel={closeLocationDialog} statusHost={locationStatusHost} siteEndpoint={desktop.url(`/api/asset-register/${locationDialog.asset.id}/usual-site`)} showLocationSummary={false} modeAssetId={allowTrackingSettings ? locationDialog.asset.id : undefined} fixedLocation={locationDialog.asset.fixedLocation} onModeChange={item=>{
+      {locationDialog?.view==='update' && editingAsset && <AssetAccessSettingsDialog locationLayout title={hasCoordinates(editingAsset) ? "Update location" : "Set location"} assetTitle={<>{locationDialog.asset.title}<span ref={setLocationStatusHost}/></>} onClose={closeLocationDialog}>
+        <AssetLocationEditor onMapCancel={closeLocationDialog}
+          initialSite={editingAsset.usualSite || ''}
+          onSiteSaved={site => {
+            setAssets(items=>items.map(item=>item.id===editingAsset.id ? {...item,usualSite:site,usualUpdatedAt:site ? new Date().toISOString() : null} : item));
+          }}
+          onUsualOnly={() => {
+            setShowUsual(true);
+            setSearch('');
+            setSelectedCode(editingAsset.publicAssetCode);
+            closeLocationDialog();
+          }} statusHost={locationStatusHost} siteEndpoint={desktop.url(`/api/asset-register/${locationDialog.asset.id}/usual-site`)} showLocationSummary={false} modeAssetId={allowTrackingSettings ? locationDialog.asset.id : undefined} fixedLocation={locationDialog.asset.fixedLocation} onModeChange={item=>{
           const id=locationDialog.asset.id;
           const update=(asset:AssetMapItem)=>({...asset,...item,trackingStatus:undefined,lastTrackedAtIso:undefined,lastTrackingContactAtIso:null});
           setAssets(current=>current.map(asset=>asset.id===id?update(asset):asset));
           setLocationDialog(current=>current?.asset.id===id?{...current,asset:update(current.asset)}:current);
-        }} onTracking={allowTrackingSettings ? () => setLocationDialog({...locationDialog, view:'tracking'}) : undefined} key={locationDialog.asset.id} location={{latitude:locationDialog.asset.lastKnownLat,longitude:locationDialog.asset.lastKnownLng,locationText:locationDialog.asset.lastKnownLocationText}} onSave={async value=>{
+        }} onTracking={allowTrackingSettings ? () => setLocationDialog({...locationDialog, view:'tracking'}) : undefined} key={locationDialog.asset.id} location={{latitude:editingAsset.lastKnownLat,longitude:editingAsset.lastKnownLng,locationText:editingAsset.lastKnownLocationText}} onSave={async value=>{
           const response=await desktop.request('/api/asset-register/location',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...value,assetId:locationDialog.asset.id,clientCapturedAt:new Date().toISOString()})});
           const data=await response.json();if(!response.ok||!data.ok)throw Error(data.error||'Could not save location.');
-          setAssets(current=>current.map(asset=>asset.id===locationDialog.asset.id?{...asset,lastKnownLat:data.item.lastKnownLat,lastKnownLng:data.item.lastKnownLng,lastKnownLocationText:data.item.lastKnownLocationText,updatedAtIso:data.item.updatedAtIso||new Date().toISOString()}:asset));
+          setAssets(current=>current.map(asset=>asset.id===locationDialog.asset.id?{...asset,lastKnownLat:data.item.lastKnownLat,lastKnownLng:data.item.lastKnownLng,lastKnownLocationText:data.item.lastKnownLocationText,lastScannedAtIso:data.item.lastScannedAtIso || data.item.updatedAtIso,updatedAtIso:data.item.updatedAtIso||new Date().toISOString()}:asset));
           setSearch('');
+          if (!editingAsset.fixedLocation) setShowUsual(false);
           setSelectedCode(locationDialog.asset.publicAssetCode);
           closeLocationDialog();
         }}/>
@@ -1625,6 +1658,10 @@ export default function AssetMapClient() {
           <header className={styles.panelHeader}>
             <div className={styles.pageTitleBlock}>
               <PageHelpHeading inset topic="map"><h1>Asset Map &amp; Tracking</h1></PageHelpHeading>
+              <div className={styles.locationSwitch} role="group" aria-label="Map location view">
+                <button type="button" aria-pressed={!showUsual} onClick={()=>setShowUsual(false)}>Current location</button>
+                <button type="button" aria-pressed={showUsual} onClick={()=>setShowUsual(true)}>Usual location</button>
+              </div>
             </div>
 
             <div className={styles.topActions}>
@@ -1666,10 +1703,10 @@ export default function AssetMapClient() {
                 <button
                   ref={exportTriggerRef}
                   type="button"
-                  className={`${styles.primaryAction} ${styles.topActionButton} ${styles.topReportButton} ${!mappedAssets.length ? styles.actionDisabled : ""}`}
+                  className={`${styles.primaryAction} ${styles.topActionButton} ${styles.topReportButton} ${!reportAssets.length ? styles.actionDisabled : ""}`}
                   onClick={openExportModal}
-                  disabled={!mappedAssets.length || isLoading}
-                 data-tooltip="Download asset location and tracking reports." data-tooltip-style="description">
+                  disabled={!reportAssets.length || isLoading}
+                 data-tooltip="Download current locations and tracking reports." data-tooltip-style="description">
                   <DownloadIcon className={styles.buttonIcon} />
                   <span>Download</span>
                 </button>
@@ -1737,8 +1774,7 @@ export default function AssetMapClient() {
                     </div>
                   ) : !mappedAssets.length ? (
                     <p className={styles.emptyState}>
-                      No GPS locations saved yet. Save a GPS location on an
-                      asset to place the first marker on this map.
+                      {showUsual ? 'No usual locations pinned yet. Add a pin under Usual location.' : 'No current locations saved yet. Set a location to place the first pin.'}
                     </p>
                   ) : !filteredMappedAssets.length ? (
                     <p className={styles.emptyState}>
@@ -1877,14 +1913,17 @@ export default function AssetMapClient() {
                   </div>
                   <div className={cardActions.status} data-warning={['Offline','No recent GPS','Waiting'].includes(selectedAsset.trackingStatus||'')}>
                     <svg className={cardActions.statusIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 10c0 6-8 11-8 11S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>
-                    <div><strong>{selectedAsset.fixedLocation?'Fixed location':selectedAsset.trackingStatus==='No recent GPS'?'GPS signal missing':selectedAsset.trackingStatus==='Offline'?'Phone offline':selectedAsset.trackingStatus==='Waiting'?'Waiting for first location':selectedAsset.trackingStatus==='Deactivated'?'Tracking paused':selectedAsset.trackingStatus==='Stopped'?'Stationary':selectedAsset.trackingStatus||'Saved location'}</strong>
-                    {selectedAsset.trackingStatus ? (
+                    <div><strong>{showUsual ? 'Usual location' : selectedAsset.fixedLocation?'Fixed location':latestIsSavedPin?'Saved location':selectedAsset.trackingStatus==='No recent GPS'?'GPS signal missing':selectedAsset.trackingStatus==='Offline'?'Phone offline':selectedAsset.trackingStatus==='Waiting'?'Waiting for first location':selectedAsset.trackingStatus==='Deactivated'?'Tracking paused':selectedAsset.trackingStatus==='Stopped'?'Stationary':selectedAsset.trackingStatus||'Saved location'}</strong>
+                    {showUsual ? <>
+                      <span>{selectedAsset.lastKnownLocationText || 'Saved pin'}</span>
+                      {selectedAsset.lastScannedAtIso && <span>Updated {formatDate(selectedAsset.lastScannedAtIso)}</span>}
+                    </> : selectedAsset.trackingStatus && !latestIsSavedPin ? (
                       selectedAsset.lastTrackedAtIso && selectedAsset.lastTrackingContactAtIso &&
                       formatDate(selectedAsset.lastTrackedAtIso) === formatDate(selectedAsset.lastTrackingContactAtIso)
                         ? <span>Last GPS and phone contact · {formatDate(selectedAsset.lastTrackedAtIso)}</span>
                         : <><span>Last GPS location: {selectedAsset.lastTrackedAtIso ? formatDate(selectedAsset.lastTrackedAtIso) : 'Not received yet'}</span>
                           <span>Phone contact: {selectedAsset.lastTrackingContactAtIso ? formatDate(selectedAsset.lastTrackingContactAtIso) : 'Not received yet'}</span></>
-                    ) : <span>{formatDate(selectedAsset.lastScannedAtIso || selectedAsset.updatedAtIso)}</span>}</div>
+                    ) : <span>{selectedAsset.lastScannedAtIso ? 'Updated ' + formatDate(selectedAsset.lastScannedAtIso) : 'Update time unavailable'}</span>}</div>
                   </div>
                   {selectedFacts.length > 0 && (
                     <dl className={cardActions.metadata}>
@@ -1907,7 +1946,7 @@ export default function AssetMapClient() {
                         )}
                         <button type="button" className={cardActions.button} onClick={event => openLocationView("update", event.currentTarget)}>
                           <span className={cardActions.icon} aria-hidden="true"><MapIcon /></span>
-                          {hasCoordinates(selectedAsset) ? "Edit pin" : "Set pin"}
+                          Update location
                         </button>
                       </>
                     ) : (
@@ -2022,10 +2061,9 @@ export default function AssetMapClient() {
                 </div>
               ) : !mappedAssets.length ? (
                 <div className={styles.mapEmpty}>
-                  <strong>No GPS locations saved yet.</strong>
+                  <strong>{showUsual ? 'No usual locations pinned yet.' : 'No current locations saved yet.'}</strong>
                   <span>
-                    Save a GPS location on an asset to place the first marker on
-                    this map.
+                    {showUsual ? 'Choose a usual location on the map. An address alone has no pin.' : 'Use Manage map assets to set the first location.'}
                   </span>
                 </div>
               ) : null}

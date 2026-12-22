@@ -57,12 +57,12 @@
 :global(html[data-app-theme="dark"]) .banner {--wash:#392b18;--edge:#b98240;--ink:#ffc581;--app-link:#9cccff}
 :global(html[data-app-theme="dark"]) .banner[data-kind="intervals"] {--wash:#412425;--edge:#ce7771;--ink:#ffb6b1}
 @media(max-width:850px){
-  .banner {grid-template-columns:auto minmax(0,1fr)}
-  .actions,.form {grid-column:2/-1}
+  :global(:where(html:not(:has([data-website-canvas])))) .banner {grid-template-columns:auto minmax(0,1fr)}
+  :global(:where(html:not(:has([data-website-canvas])))) :is(.actions,.form) {grid-column:2/-1}
 }
 @media(max-width:760px){
-  .targets div {display:grid;gap:.1rem}
+  :global(:where(html:not(:has([data-website-canvas])))) .targets div {display:grid;gap:.1rem}
   :global(:where(html:not(:has([data-website-canvas])))) .banner {margin:1rem -1.05rem -1.05rem;padding:.85rem 1.05rem;border-radius:0 0 1.2rem 1.2rem;column-gap:.6rem}
-  .actions,.form {grid-column:1/-1}
-  .actions {justify-content:space-between}
+  :global(:where(html:not(:has([data-website-canvas])))) :is(.actions,.form) {grid-column:1/-1}
+  :global(:where(html:not(:has([data-website-canvas])))) .actions {justify-content:space-between}
 }

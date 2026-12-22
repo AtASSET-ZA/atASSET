@@ -1565,7 +1565,8 @@ export default function AssetMapClient() {
   return (
     <main className={styles.page}>
       {assetPickerOpen && <AssetMapAssetDialog
-        assets={assets.map(asset => ({ id: asset.id, title: asset.title || 'Saved asset', subtitle: buildAssetMeta(asset), register: asset.registerLabel || asset.registerName, serial: asset.serialNumber, registration: asset.licenseRegistrationNumber, mapped: hasCoordinates(asset) }))}
+        registerLabel={selectedRegisterId === ALL_REGISTER_FILTER_ID ? 'All registers' : selectedFilterLabel}
+        assets={filterAssetsByRegister(assets, selectedRegisterId).map(asset => ({ id: asset.id, title: asset.title || 'Saved asset', subtitle: buildAssetMeta(asset), register: asset.registerLabel || asset.registerName, serial: asset.serialNumber, registration: asset.licenseRegistrationNumber, mapped: hasCoordinates(asset) }))}
         onClose={() => { setAssetPickerOpen(false); requestAnimationFrame(() => locationTrigger.current?.focus()); }}
         onSelect={id => {
           const asset = assets.find(item => item.id === id);
@@ -1610,7 +1611,6 @@ export default function AssetMapClient() {
           const data=await response.json();if(!response.ok||!data.ok)throw Error(data.error||'Could not save location.');
           setAssets(current=>current.map(asset=>asset.id===locationDialog.asset.id?{...asset,lastKnownLat:data.item.lastKnownLat,lastKnownLng:data.item.lastKnownLng,lastKnownLocationText:data.item.lastKnownLocationText,updatedAtIso:data.item.updatedAtIso||new Date().toISOString()}:asset));
           setSearch('');
-          setSelectedRegisterId(ALL_REGISTER_FILTER_ID);
           setSelectedCode(locationDialog.asset.publicAssetCode);
           closeLocationDialog();
         }}/>
@@ -1630,9 +1630,9 @@ export default function AssetMapClient() {
             <div className={styles.topActions}>
               <div className={styles.topActionButtons}>
                 <button type="button" className={`${styles.secondaryAction} ${styles.topActionButton} ${styles.addAssetAction}`} aria-haspopup="dialog"
-                  disabled={dataStatus !== 'ready'} onClick={event => { if (!desktop.allow('updateLocation')) return; locationTrigger.current = event.currentTarget; setAssetPickerOpen(true); }} data-tooltip="Choose an asset and save its location on the map." data-tooltip-style="description">
+                  disabled={dataStatus !== 'ready'} onClick={event => { if (!desktop.allow('updateLocation')) return; locationTrigger.current = event.currentTarget; setAssetPickerOpen(true); }} data-tooltip="Add a map pin or manage an existing location." data-tooltip-style="description">
                   <svg className={styles.buttonIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 21s-7-6-7-12a7 7 0 0 1 14 0c0 6-7 12-7 12Z"/><path d="M9 9h6m-3-3v6"/></svg>
-                  <span>Add asset to map</span>
+                  <span>Manage map assets</span>
                 </button>
                 <div className={styles.filterDropdown}>
                   <button

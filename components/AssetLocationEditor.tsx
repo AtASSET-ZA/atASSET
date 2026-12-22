@@ -180,7 +180,7 @@ export default function AssetLocationEditor({location, onSave, siteEndpoint, sho
      {error && <p role="alert" className={styles.assetSettingsError}>{error}</p>}
    </section>;
  }
- const pinLabel = fixed ? (lat && lng ? 'Edit fixed location' : 'Set fixed location') : 'Current location';
+ const pinLabel = fixed ? onMapCancel ? 'Set map pin' : (lat && lng ? 'Edit fixed location' : 'Set fixed location') : 'Current location';
  const movementStatus = endpoint && setting?.confirmed && screen === 'choice' && <span className={editorStyles.movementStatus}>
    <span>{fixed ? 'Fixed location' : 'Can move'}</span><span aria-hidden="true"> · </span>
    <button ref={movementButton} type="button" aria-label="Change asset movement" onClick={() => navigate('movement')}>Change</button>
@@ -189,27 +189,27 @@ export default function AssetLocationEditor({location, onSave, siteEndpoint, sho
  <div className={view==='map' ? mapStyles.coordinates : styles.assetSettingsStaticGrid}><label className={styles.assetSettingsField}><span>Latitude</span><input value={lat} inputMode="decimal" onChange={e=>{setLat(e.target.value);setSaved(false)}} onPaste={e=>{const pair=e.clipboardData.getData('text').trim().match(/^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/);if(pair){e.preventDefault();setLat(pair[1]);setLng(pair[2])}}} placeholder="-33.924869"/></label><label className={styles.assetSettingsField}><span>Longitude</span><input value={lng} inputMode="decimal" onChange={e=>{setLng(e.target.value);setSaved(false)}} placeholder="18.424055"/></label></div>
  <label className={styles.assetSettingsField}><span>{view==='map' ? 'Location note (optional)' : 'Optional location note'}</span><textarea rows={2} maxLength={180} value={note} onChange={e=>{setNote(e.target.value);setSaved(false)}} placeholder={view==='map' ? 'e.g. Main shed' : 'Example: Main shed, north camp, client yard'}/></label>
  </>;
- const mapChoices = Boolean(onMapCancel && fixed && screen === 'choice');
+ const mapChoices = Boolean(onMapCancel && screen === 'choice');
  const mapMethods = Boolean(onMapCancel && screen === 'methods');
  const gridClass = `${styles.assetSettingsLocationChoiceGrid} ${advancedStyles.locationChoices} ${editorStyles.choiceGrid}`;
  return <section data-map-editor={onMapCancel && view==='map' ? true : undefined} data-map-options={mapChoices || mapMethods || undefined} data-location-view={!hasMenu && screen === 'methods' ? 'choice' : screen} className={`${styles.assetSettingsSection} ${styles.assetSettingsLocationSection} ${editorStyles.editor}`}>
  {movementStatus && (statusHost ? createPortal(movementStatus, statusHost) : movementStatus)}
  {screen==='choice' || screen==='methods' ? <>
  {showLocationSummary && (screen === 'choice' || !hasMenu) && <div className={styles.assetSettingsLocationCurrent}><div className={styles.assetSettingsLocationCurrentMain}><AssetActionIcon action="location" className={styles.assetSettingsOptionIcon}/><div><strong>{note||'Asset location'}</strong><p>{lat&&lng?`${lat}, ${lng}`:'No location saved yet.'}</p></div>{lat&&lng&&<a className={styles.assetSettingsMapLink} href={viewMapHref||`https://www.google.com/maps?q=${encodeURIComponent(lat+','+lng)}`} target={viewMapHref?undefined:"_blank"} rel="noreferrer">{viewMapHref?'View on asset map':'View map'}</a>}</div></div>}
- {mapChoices && <h4>How would you like to set the location?</h4>}
+ {mapChoices && <h4>How would you like to manage this asset’s location?</h4>}
  {screen === 'choice' ? <><div data-movement-menu className={mapChoices ? editorStyles.mapCards : gridClass}>
    <button ref={firstAction} type="button" className={mapChoices ? undefined : styles.assetSettingsOptionButton} data-location-action="position" onClick={() => navigate('methods')}>
      {mapChoices ? <LocationSymbol type="pin"/> : <AssetActionIcon action="location" className={styles.assetSettingsOptionIcon}/>}
-     <span><strong>{pinLabel}</strong><small>{mapChoices ? 'Place a pin on the map.' : fixed ? 'Set its map pin.' : 'Update its map pin.'}</small></span>
+     <span><strong>{pinLabel}</strong><small>{mapChoices ? (fixed ? 'Mark its exact position.' : 'Where the asset is now.') : fixed ? 'Set its map pin.' : 'Update its map pin.'}</small></span>
    </button>
    {siteEndpoint && <AssetUsualSiteControl cardIcon={mapChoices ? <LocationSymbol type="site"/> : undefined} endpoint={siteEndpoint} fixedLocation={fixed} pin={[location.latitude,location.longitude,location.locationText].join(',')}/>}
-   {!fixed && (onTracking || trackingAssetId) && <button type="button" className={styles.assetSettingsOptionButton} data-location-action="tracking"
+   {!fixed && (onTracking || trackingAssetId) && <button type="button" className={mapChoices ? undefined : styles.assetSettingsOptionButton} data-location-action="tracking"
      onClick={() => onTracking ? onTracking() : navigate('tracking')}>
-     <svg className={styles.assetSettingsOptionIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+     <svg className={mapChoices ? undefined : styles.assetSettingsOptionIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
        <rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M10 5h4M11 18h2"/><circle cx="12" cy="11" r="2.5"/>
      </svg>
-     <span><strong>{setting?.hasTracker ? 'Manage tracking' : 'Set up tracking'}</strong>
-       <small>{setting?.hasTracker ? 'View paired tracker.' : 'Connect a tracker.'}</small></span>
+     <span><strong>{mapChoices ? 'Live tracking' : setting?.hasTracker ? 'Manage tracking' : 'Set up tracking'}</strong>
+       <small>{mapChoices ? (setting?.hasTracker ? 'Manage the paired tracker.' : 'Track movement automatically.') : setting?.hasTracker ? 'View paired tracker.' : 'Connect a tracker.'}</small></span>
    </button>}
  </div>{mapChoices && mapFooter}</> : <>
    {hasMenu && <h4 ref={heading} tabIndex={-1}>{mapMethods ? 'How would you like to set the location?' : pinLabel}</h4>}

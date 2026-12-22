@@ -31,9 +31,9 @@ export default function AssetUsualSiteControl({endpoint,fixedLocation,pin,cardIc
       disabled={!context && !error} onClick={()=>error ? setRetry(n=>n+1) : setOpen(true)}>
       {cardIcon ?? <AssetActionIcon action="location" className={styles.assetSettingsOptionIcon}/>}
       <span>
-        <strong>{fixedLocation ? 'Assign to a site' : 'Set usual site'}</strong>
+        <strong>Usual location</strong>
         <small data-saved-site={site && !error ? true : undefined} title={error ? undefined : site || undefined}>
-          {error ? 'Retry loading site' : !context ? 'Loading…' : site || (cardIcon ? 'Choose a saved site.' : fixedLocation ? 'Select a site.' : 'Choose its base.')}
+          {error ? 'Retry loading location' : !context ? 'Loading…' : site || (fixedLocation ? 'Property, premises or address.' : 'Where it’s parked or stored.')}
         </small>
       </span>
     </button>
@@ -47,7 +47,7 @@ export default function AssetUsualSiteControl({endpoint,fixedLocation,pin,cardIc
           throw Error(data.error || 'Could not save the usual location.');
         }
         setContext(data);
-        setNotice('Location saved.');
+        setNotice('Usual location saved. Map pin unchanged.');
       }}/>}
   </>;
 }

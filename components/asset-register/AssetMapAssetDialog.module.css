@@ -10,6 +10,7 @@
 .copy strong { font-size: 1.05rem; font-weight: 800; line-height: 1.4; }
 .copy > span { font-size: .9rem; font-weight: 650; line-height: 1.5; color: var(--app-muted, #64746a); }
 .copy small { font-size: .82rem; line-height: 1.45; color: var(--app-muted, #64746a); }
-.copy .unmapped { color: #176047; font-weight: 750; }
-.copy .mapped { color: #426b91; font-weight: 750; }
+.menu.menu { width:min(58rem, var(--website-dialog-reference-width, 100%)); overflow-y:auto; }
+.menu [data-map-group="mapped"] { --tone:#207cbd; }
+.menu [data-map-group] small:last-child { color:var(--app-text,#173d32); font-weight:750; }
 .empty { padding: 1.5rem; text-align: center; color: var(--app-muted, #64746a); line-height: 1.5; }

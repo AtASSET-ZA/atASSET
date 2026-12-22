@@ -338,7 +338,7 @@ export const pageHelp = {
       "Open an asset to review its saved location and available tracking history.",
       "Download map information when you need a record. Check the date before relying on a location.",
     ],
-    start: "Use Add asset to map for a new location or select a marker to see what was recorded.",
+    start: "Open Manage map assets to add a pin or update a mapped asset. The usual location records where an asset is kept without moving its map pin.",
   },
   marketplaceEntry: {
     title: "Explore assets",

@@ -1,4 +1,7 @@
 'use client';
+import LocationSymbol from '../LocationSymbol';
+import location from '../AssetLocationEditor.module.css';
+import choices from './AssetChoiceCards.module.css';
 import AssetChooseIcon from '../AssetChooseIcon';
 import AssetPickerDetail from '../AssetPickerDetail';
 
@@ -16,41 +19,71 @@ export type MapAssetOption = {
   serial: string; registration: string; mapped: boolean;
 };
 
-type Props = { assets: MapAssetOption[]; onSelect: (id: string) => void; onClose: () => void };
+const groups = [
+  {mapped:false, title:'Map unmapped assets', description:'Add assets to the map.', icon:'pin'},
+  {mapped:true, title:'Manage mapped assets', description:'Update existing map locations.', icon:'map'},
+] as const;
 
-export default function AssetMapAssetDialog({ assets, onSelect, onClose }: Props) {
+type Props = { registerLabel: string; assets: MapAssetOption[]; onSelect: (id: string) => void; onClose: () => void };
+
+export default function AssetMapAssetDialog({ assets, registerLabel, onSelect, onClose }: Props) {
+  const [group, setGroup] = useState<typeof groups[number] | null>(null);
   const [search, setSearch] = useState('');
   const titleId = useId();
   const ref = useLeadDialog(onClose);
   const searchRef = useRef<HTMLInputElement>(null);
   const query = search.trim().toLocaleLowerCase();
-  const visible = assets.filter(asset => [asset.title, asset.subtitle, asset.register, asset.serial, asset.registration]
+  const mappedCount = assets.filter(asset => asset.mapped).length;
+  const count = (mapped: boolean) => mapped ? mappedCount : assets.length - mappedCount;
+  const visible = group ? assets.filter(asset => asset.mapped === group.mapped && [asset.title, asset.subtitle, asset.register, asset.serial, asset.registration]
     .join(' ').toLocaleLowerCase().includes(query))
-    .sort((a, b) => Number(a.mapped) - Number(b.mapped) || a.title.localeCompare(b.title));
+    .sort((a, b) => a.title.localeCompare(b.title)) : [];
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => searchRef.current?.focus());
     return () => cancelAnimationFrame(frame);
-  }, []);
+  }, [group]);
 
   return createPortal(<div className={frame.overlay} data-website-overlay data-page-scroll-lock>
     <div className={frame.backdrop} onClick={onClose} />
-    <section ref={ref} tabIndex={-1} className={`${frame.dialog} ${picker.modal}`} data-asset-choice-modal="true" role="dialog" aria-modal="true" aria-labelledby={titleId}>
-      <header className={frame.header} data-asset-choice-header="true">
-        <div><h2 id={titleId}>Choose asset to map</h2><p>Select a saved asset, then set its location.</p></div>
+    <section ref={ref} tabIndex={-1} className={`${frame.dialog} ${group ? picker.modal : styles.menu}`} data-asset-choice-modal={group ? true : undefined} role="dialog" aria-modal="true" aria-labelledby={titleId}>
+      <header className={frame.header} data-asset-choice-header={group ? true : undefined}>
+        <div><h2 id={titleId}>{group?.title ?? 'Manage map assets'}</h2><p>{registerLabel}</p></div>
         <ShareModalCloseButton onClick={onClose} aria-label="Close asset picker" />
       </header>
+      {!group ? <>
+        <div className={location.mapCards} role="group" aria-label="Map asset options">
+          {groups.map(option => {
+            const total = count(option.mapped);
+            return <button type="button" key={option.title} data-map-group={option.mapped ? 'mapped' : 'unmapped'}
+              onClick={() => setGroup(option)}>
+              <LocationSymbol type={option.icon}/>
+              <span><strong>{option.title}</strong><small>{option.description}</small>
+                <small>{total} {total === 1 ? 'asset' : 'assets'}</small>
+              </span>
+            </button>;
+          })}
+        </div>
+        <footer className={location.footer}><button type="button" className={choices.back} onClick={onClose}>Cancel</button></footer>
+      </> : <>
       <div data-asset-choice-toolbar="true">
         <input ref={searchRef} type="search" aria-label="Search assets" placeholder="Search name, register, serial or registration" value={search} onChange={event => setSearch(event.target.value)} />
       </div>
       <div className={styles.list} data-asset-choice-list="true" aria-label="Saved assets">
         {visible.map(asset => <button key={asset.id} type="button" className={styles.asset} data-asset-choice-row="true" onClick={() => onSelect(asset.id)}>
-          <span className={styles.copy} data-asset-choice-copy="true"><strong>{asset.title}</strong>{asset.subtitle && <small data-asset-choice-meta="true">{asset.subtitle}</small>}<AssetPickerDetail>{asset.register}</AssetPickerDetail><AssetSerialNumber value={asset.serial} /><small className={asset.mapped ? styles.mapped : styles.unmapped}>{asset.mapped ? 'Already mapped' : 'No location saved'}</small></span>
+          <span className={styles.copy} data-asset-choice-copy="true"><strong>{asset.title}</strong>{asset.subtitle && <small data-asset-choice-meta="true">{asset.subtitle}</small>}<AssetPickerDetail>{asset.register}</AssetPickerDetail><AssetSerialNumber value={asset.serial} /></span>
           <AssetChooseIcon />
         </button>)}
-        {!visible.length && <div className={styles.empty}><strong>{assets.length ? 'No matching assets' : 'No saved assets yet'}</strong><p>{assets.length ? 'Try another name, register or serial number.' : 'Add an asset to your register before placing it on the map.'}</p>{query && <button type="button" className={frame.clear} onClick={() => setSearch('')}>Clear search</button>}</div>}
+        {!visible.length && <div className={styles.empty}>
+          {count(group.mapped) ? <>
+            <strong>No matching assets</strong>
+            <p>Try another name, register, serial or registration.</p>
+            <button type="button" className={frame.clear} onClick={() => setSearch('')}>Clear search</button>
+          </> : <strong>{!assets.length ? 'No saved assets in this selection.' : group.mapped ? 'No assets mapped yet.' : 'All assets in this selection are mapped.'}</strong>}
+        </div>}
       </div>
-    <footer data-asset-choice-footer="true"><button type="button" onClick={onClose}>Cancel</button></footer>
+      <footer data-asset-choice-footer="true"><button type="button" className={choices.back} onClick={() => {setSearch(''); setGroup(null);}}>Back</button></footer>
+      </>}
     </section>
   </div>, document.body);
 }

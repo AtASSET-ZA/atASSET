@@ -104,12 +104,22 @@ test('register create/edit persists inclusion and SQL totals match umbrella and 
     const yearEndMigration = await readFile(new URL('../database/migrations/173-register-financial-year-end.sql', import.meta.url), 'utf8');
     await db.exec(yearEndMigration);
     await db.exec(yearEndMigration);
+    const kindMigration = await readFile(new URL('../database/migrations/192-business-register-kind.sql', import.meta.url), 'utf8');
+    await db.exec(kindMigration);
+    await db.exec(kindMigration);
     const api = await loadModule('../lib/asset-registers.ts', {
       './business-credits':{saveBusinessResult:async (_user,_label,save)=>save(db)},
       './db': { getDb: () => db }, './database-schema-readiness': { isDatabaseSchemaReady: async () => true }, './report-branding': { selectReportLogoUrl: () => '' },
     });
     const created = await api.createAssetRegister('owner', { businessName:'Excluded register',includeInCombinedTotals:false,financialYearEnd:'02-end' });
     assert.equal(created.includeInCombinedTotals, false);
+    const savedKind = async id => (await db.query('SELECT register_kind FROM asset_registers WHERE id=$1',[id])).rows[0].register_kind;
+    assert.equal(await savedKind(created.id), null);
+    for (const registerKind of ['business','client']) {
+      const extra = await api.createAssetRegister('owner', {businessName:registerKind,registerKind});
+      await api.updateAssetRegister('owner', extra.id, {businessName:registerKind+' renamed'});
+      assert.equal(await savedKind(extra.id), registerKind);
+    }
     assert.equal(created.financialYearEnd,'02-end');
     let original = await api.getAssetRegisterForUser('owner',registerId);
     assert.equal(original.financialYearEnd,'12-end');

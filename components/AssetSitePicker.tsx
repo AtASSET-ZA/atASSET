@@ -4,6 +4,9 @@ import {useState} from 'react';
 import {createPortal} from './WebsitePortal';
 import {AssetChoiceDialog} from './asset-register/AssetChoiceCards';
 import LeadActionDialog from './leads/LeadActionDialog';
+import LocationSymbol from './LocationSymbol';
+import locationStyles from './AssetLocationEditor.module.css';
+import choiceStyles from './asset-register/AssetChoiceCards.module.css';
 import AssetLocationPickerMap from './AssetLocationPickerMap';
 import {formatSitePin, isNoBase, noUsualBase, questionForSite, splitSite} from '../lib/asset-site';
 import styles from '../app/asset-register/page.module.css';
@@ -70,6 +73,19 @@ export default function AssetSitePicker({context,value,target,allowAssetUpdate,o
     } finally {setBusy(false);}
   }
 
+  if (step==='choices' && target==='asset' && fixed) {
+    const symbols = {manual:'site', map:'map', pin:'pin', none:'route', clear:'clear', base:'site'} as const;
+    return createPortal(<LeadActionDialog title={title} assetTitle="" closeLabel={`Close ${title} choices`} onClose={onClose}
+      className={`${choiceStyles.dialog} ${locationStyles.siteDialog}`}
+      footer={<button type="button" className={choiceStyles.back} onClick={onClose}>Back</button>}>
+      <div role="group" aria-label={title} className={locationStyles.mapCards}>
+        {options.map(({value, label}) => <button key={value} type="button" data-site-option={value} onClick={() => choose(value)}>
+          <LocationSymbol type={symbols[value]}/>
+          <span><strong>{label}</strong><small>{captions[value]}</small></span>
+        </button>)}
+      </div>
+    </LeadActionDialog>, document.body);
+  }
   if (step==='choices') return <AssetChoiceDialog singleLine wrapDescriptions={target === 'insurance'} title={title}
     subtitle={target==='insurance' ? 'Choose the usual location to record for insurance.' : undefined} value=""
     options={options.map(option=>({...option,description:captions[option.value]}))}

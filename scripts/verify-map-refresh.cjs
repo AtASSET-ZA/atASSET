@@ -23,6 +23,9 @@ async function main() {
   const response=()=>({status:fail?503:200,contentType:'application/json',body:JSON.stringify(fail?{ok:false,error:'Fixture refresh failed'}:{ok:true,assets:[{...asset,lastKnownLat:-34.02-requests/1000},{...asset,id:"pump",publicAssetCode:"MAP-002",title:"Pump station",fixedLocation:true,lastKnownLng:22.41,brandName:"",modelName:"",photos:[]},land],registerFilters:[]})});
   page.on('request',r=>{const u=new URL(r.url());if(u.pathname==='/api/asset-map'){requests++;if(hold){held=r;return;}return r.respond(response());}if(u.pathname.endsWith('/tracking') && u.searchParams.get('view')==='movement')
     return r.respond({status:200,contentType:'application/json',body:JSON.stringify({fixedLocation:u.pathname.includes('/pump/'),confirmed:true,hasTracker:false})});
+  if (u.pathname === '/api/asset-register/farm-land/usual-site') {
+    return r.respond({status:200,contentType:'application/json',body:JSON.stringify({siteProfile:'fixedSite',siteFixed:'yes',siteAllowsNoBase:'no'})});
+  }
   if (u.pathname === '/api/asset-register/map-fixture/usual-site') {
     if (r.method() === 'PUT') {
       const update = JSON.parse(r.postData());
@@ -124,7 +127,28 @@ async function main() {
   await click('Edit pin');
   await page.waitForSelector('[data-location-view="choice"]');
   assert.equal(await page.$('[aria-label="Change asset movement"], [data-location-action="tracking"]'),null);
+  async function checkLocationCards(selector, count) {
+    await page.waitForSelector(selector);
+    const fits = await page.$$eval(selector, (buttons, count) => {
+      const grid = buttons[0].parentElement.getBoundingClientRect();
+      const first = buttons[0].getBoundingClientRect();
+      return buttons.length === count && buttons.every(button => {
+        const box = button.getBoundingClientRect();
+        const icon = button.querySelector('svg').getBoundingClientRect();
+        const label = button.querySelector('strong').getBoundingClientRect();
+        return Math.abs(box.width-first.width)<1 && Math.abs(box.top-first.top)<1 &&
+          Math.abs(icon.left+icon.width/2-box.left-box.width/2)<2 && icon.bottom<=label.top &&
+          button.scrollWidth<=button.clientWidth+1;
+      }) && Math.abs(buttons.at(-1).getBoundingClientRect().right-grid.right)<2;
+    }, count);
+    assert(fits, 'Location options fill the row with centred icons above labels');
+  }
+  await page.waitForSelector('[data-location-action="base"]:enabled');
+  await click('Assign to a site');
+  await checkLocationCards('[data-site-option]', 2);
+  await page.click('[aria-label="Close Where is this asset located? choices"]');
   await click('Edit fixed location');
+  await checkLocationCards('[data-location-view="methods"] [data-location-action]', 3);
   assert(await page.$('[data-location-action="manual"]'),'Land can still be pinned manually');
   await page.keyboard.press('Escape');
   await page.waitForSelector('[role="dialog"]',{hidden:true});

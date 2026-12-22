@@ -5,6 +5,7 @@ import {useEffect, useRef, useState} from 'react';
 import {pulseRegisterField} from './asset-register/RegisterFieldPulse';
 import {createPortal} from './WebsitePortal';
 import type {AssetMovementSetting} from '../lib/asset-tracking';
+import LocationSymbol from './LocationSymbol';
 import AssetUsualSiteControl from './AssetUsualSiteControl';
 import AssetLocationPickerMap from './AssetLocationPickerMap';
 import editorStyles from './AssetLocationEditor.module.css';
@@ -185,8 +186,9 @@ export default function AssetLocationEditor({location, onSave, siteEndpoint, sho
    <button ref={movementButton} type="button" aria-label="Change asset movement" onClick={() => navigate('movement')}>Change</button>
  </span>;
  const mapChoices = Boolean(onMapCancel && fixed && screen === 'choice');
+ const mapMethods = Boolean(onMapCancel && screen === 'methods');
  const gridClass = `${styles.assetSettingsLocationChoiceGrid} ${advancedStyles.locationChoices} ${editorStyles.choiceGrid}`;
- return <section data-map-options={mapChoices || undefined} data-location-view={!hasMenu && screen === 'methods' ? 'choice' : screen} className={`${styles.assetSettingsSection} ${styles.assetSettingsLocationSection} ${editorStyles.editor}`}>
+ return <section data-map-options={mapChoices || mapMethods || undefined} data-location-view={!hasMenu && screen === 'methods' ? 'choice' : screen} className={`${styles.assetSettingsSection} ${styles.assetSettingsLocationSection} ${editorStyles.editor}`}>
  {movementStatus && (statusHost ? createPortal(movementStatus, statusHost) : movementStatus)}
  {screen==='choice' || screen==='methods' ? <>
  {showLocationSummary && (screen === 'choice' || !hasMenu) && <div className={styles.assetSettingsLocationCurrent}><div className={styles.assetSettingsLocationCurrentMain}><AssetActionIcon action="location" className={styles.assetSettingsOptionIcon}/><div><strong>{note||'Asset location'}</strong><p>{lat&&lng?`${lat}, ${lng}`:'No location saved yet.'}</p></div>{lat&&lng&&<a className={styles.assetSettingsMapLink} href={viewMapHref||`https://www.google.com/maps?q=${encodeURIComponent(lat+','+lng)}`} target={viewMapHref?undefined:"_blank"} rel="noreferrer">{viewMapHref?'View on asset map':'View map'}</a>}</div></div>}
@@ -206,12 +208,12 @@ export default function AssetLocationEditor({location, onSave, siteEndpoint, sho
        <small>{setting?.hasTracker ? 'View paired tracker.' : 'Connect a tracker.'}</small></span>
    </button>}
  </div>{mapChoices && mapFooter}</> : <>
-   {hasMenu && <h4 ref={heading} tabIndex={-1}>{pinLabel}</h4>}
-   <div ref={movementChoices} tabIndex={fromRegisterCard && !hasMenu ? -1 : undefined} role="group" aria-label="Choose a location method" data-movement-menu={hasMenu || undefined} className={gridClass}>
+   {hasMenu && <h4 ref={heading} tabIndex={-1}>{mapMethods ? 'How would you like to set the location?' : pinLabel}</h4>}
+   <div ref={movementChoices} tabIndex={fromRegisterCard && !hasMenu ? -1 : undefined} role="group" aria-label="Choose a location method" data-movement-menu={hasMenu || undefined} className={mapMethods ? editorStyles.mapCards : gridClass}>
      {([['device','Use device location','Use this device’s GPS.'],['map','Choose on map','Drop a pin.'],['manual','Enter coordinates','Latitude & longitude.']] as const).map(([method,label,description]) =>
-       <button type="button" className={styles.assetSettingsOptionButton} disabled={busy} data-location-action={method} key={method}
+       <button type="button" className={mapMethods ? undefined : styles.assetSettingsOptionButton} disabled={busy} data-location-action={method} key={method}
          onClick={() => { if (method === 'device') {setError('');setSaved(false);device();} else navigate(method); }}>
-         <AssetActionIcon action="location" className={styles.assetSettingsOptionIcon}/>
+         {mapMethods ? <LocationSymbol type={method}/> : <AssetActionIcon action="location" className={styles.assetSettingsOptionIcon}/>}
          <span><strong>{busy && method === 'device' ? 'Getting location…' : label}</strong><small>{description}</small></span>
        </button>)}
    </div>
@@ -230,15 +232,4 @@ export default function AssetLocationEditor({location, onSave, siteEndpoint, sho
    </button>}
  </footer>}
  </section>;
-}
-
-
-
-
-function LocationSymbol({type}: {type:'pin'|'route'|'site'}) {
-  return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-    {type==='pin' ? <><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="3"/></>
-      : type==='site' ? <path d="M2 21V8l10-6 10 6v13H2ZM6 21V11h12v10M6 14h12M6 17h12"/>
-      : <><circle cx="5" cy="5" r="3"/><circle cx="19" cy="19" r="3"/><path d="M8 5h8.5a3.5 3.5 0 0 1 0 7h-9a3.5 3.5 0 0 0 0 7H16"/></>}
-  </svg>;
 }

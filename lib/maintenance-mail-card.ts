@@ -10,14 +10,22 @@ const palette={
  completed:['Completed','#086347','#eaf8f1','#8bd3b5']
 };
 const escape=(value:string)=>value.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
+// Next schedules can contain either a calendar date or a formatted meter reading.
+function formatScheduleValue(value:string){
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(value))return value;
+ const day=new Date(value+'T00:00:00Z');
+ if(!Number.isFinite(day.getTime())||!day.toISOString().startsWith(value))return '—';
+ return day.toLocaleDateString('en-GB',{timeZone:'UTC',day:'numeric',month:'long',year:'numeric'});
+}
 export function maintenanceMailCard(input:{
  record:AssetMaintenanceRecord; stage:Stage; name:string; actor:string; origin:string; url:string;
  next?:string; photo?:string; identifier?:string; preview?:boolean;
  preferenceUrl?:string; shareUrl?:string; pinSlot?:string;
 }){
  const {record:r,stage,origin}=input;
- const [badge,accent,tint,line]=palette[stage];
+ const [defaultBadge,accent,tint,line]=palette[stage];
  const done=stage==='completed',assigned=stage==='assigned',date=r.triggerType==='date';
+ const badge=date&&stage==='due'?'Due today':defaultBadge;
  const work=r.maintenanceType==='checkup'?'checkup':'service';
  const view=done||assigned||stage==='soon';
  const action=view?'View maintenance':'Do '+work;
@@ -39,15 +47,15 @@ export function maintenanceMailCard(input:{
  const interval=repeat?'Every '+reading(r.recurringIntervalValue,repeat):'One-off';
  const estimate=!done&&!date&&r.estimatedUsage!=null;
  const current=r.estimatedUsage??r.currentUsage;
- const due=date?r.dueDate||'—':reading(r.dueUsage);
- const actual=r.completedAtIso?new Date(r.completedAtIso).toLocaleDateString('en-GB',{timeZone:'Africa/Johannesburg',day:'numeric',month:'short',year:'numeric'}):'—';
+ const due=date?formatScheduleValue(r.dueDate||'—'):reading(r.dueUsage);
+ const actual=r.completedAtIso?new Date(r.completedAtIso).toLocaleDateString('en-GB',{timeZone:'Africa/Johannesburg',day:'numeric',month:date?'long':'short',year:'numeric'}):'—';
  const distance=date?r.daysUntilDue:current!=null&&r.dueUsage!=null?r.dueUsage-current:null;
  const gap=distance==null?'':date?Math.abs(distance)+(Math.abs(distance)===1?' day':' days'):reading(Math.abs(distance));
  const intro=assigned?input.actor+' scheduled a '+work+' for you.':done?input.actor+' completed the '+work+(r.completedUsage!=null?' at ':'.'):
    (estimate?'Based on estimated usage, this ':'This ')+work+' is ';
- const detail=done&&r.completedUsage!=null?reading(r.completedUsage)+'.':assigned||done?'':stage==='due'?'due now.':stage==='overdue'?(gap?gap+' ':'')+'overdue.':gap?'due in '+gap+'.':'due soon.';
+ const detail=done&&r.completedUsage!=null?reading(r.completedUsage)+'.':assigned||done?'':stage==='due'?badge.toLowerCase()+'.':stage==='overdue'?(gap?gap+' ':'')+'overdue.':gap?'due in '+gap+'.':'due soon.';
  const greeting=input.name?'Hi '+input.name.trim().split(/\s+/)[0]+',':'Hello,';
- const fields=done?[[r.completedUsage!=null?'Completed at':'Completed on',r.completedUsage!=null?reading(r.completedUsage):actual],input.next?['Next '+work,input.next]:['Completed by',input.actor]]:
+ const fields=done?[[r.completedUsage!=null?'Completed at':'Completed on',r.completedUsage!=null?reading(r.completedUsage):actual],input.next?['Next '+work,formatScheduleValue(input.next)]:['Completed by',input.actor]]:
    [assigned||date?[work==='checkup'?'Checkup interval':'Service interval',interval]:[estimate?'Estimated usage':'Current usage',reading(current)],[date?'Due on':'Due at',due]];
  const subtitle=r.assetMeta||'';
  let photo='';

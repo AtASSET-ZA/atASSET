@@ -366,3 +366,26 @@ test('service and checkup actions, sharing and optional PIN follow the stage',()
    assert.doesNotMatch(maintenanceMailCard(input).html,/Temporary PIN/);
  }
 });
+
+test('calendar service and checkup emails use full dates and reserve Due today for the due stage',()=>{
+ const {maintenanceMailCard}=load('lib/maintenance-mail-card.ts',{'./maintenance-units':load('lib/maintenance-units.ts')});
+ for(const maintenanceType of ['service','checkup']){
+  const record={maintenanceType,assetTitle:'Tractor',triggerType:'date',dueDate:'2026-12-22',daysUntilDue:0};
+  const input={record,name:'Sam',actor:'Alex',url:'https://example.test/job',origin:'https://example.test'};
+  for(const stage of ['assigned','soon','due','overdue']){
+   const {html,text}=maintenanceMailCard({...input,stage});
+   for(const body of [html,text]){
+    assert.match(body,/22 December 2026/);
+    assert.doesNotMatch(body,/2026-12-22|due now/i);
+    assert.equal(body.includes('due today.'),stage==='due');
+   }
+   assert.equal(html.includes('Due today'),stage==='due');
+  }
+  const completed=maintenanceMailCard({...input,stage:'completed',record:{...record,completedAtIso:'2026-12-21T22:30:00Z'},next:'2027-01-02'});
+  assert.match(completed.text,/22 December 2026/);
+  assert.match(completed.html,/2 January 2027/);
+  const usage=maintenanceMailCard({...input,record:{...record,triggerType:'usage',usageMetric:'hours',dueUsage:500,currentUsage:500},stage:'due'});
+  assert.match(usage.html,/Due now/);
+  assert.match(usage.text,/due now\./);
+ }
+});

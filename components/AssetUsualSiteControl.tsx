@@ -1,11 +1,12 @@
 'use client';
 
-import {useEffect,useState} from 'react';
+import {type ReactNode,useEffect,useState} from 'react';
 import AssetSitePicker, {type SiteChoices} from './AssetSitePicker';
 import AssetActionIcon from './asset-register/AssetActionIcon';
 import styles from '../app/asset-register/page.module.css';
 
-export default function AssetUsualSiteControl({endpoint,fixedLocation,pin}:{
+export default function AssetUsualSiteControl({endpoint,fixedLocation,pin,cardIcon}:{
+  cardIcon?:ReactNode;
   endpoint:string; fixedLocation:boolean; pin:string;
 }) {
   const [context,setContext]=useState<SiteChoices|null>(null);
@@ -26,13 +27,13 @@ export default function AssetUsualSiteControl({endpoint,fixedLocation,pin}:{
   const fixed = context?.siteFixed==='yes';
   const site = context?.assetSite || (fixed && context?.savedSite) || '';
   return <>
-    <button type="button" className={styles.assetSettingsOptionButton} data-location-action="base"
+    <button type="button" className={cardIcon ? undefined : styles.assetSettingsOptionButton} data-location-action="base"
       disabled={!context && !error} onClick={()=>error ? setRetry(n=>n+1) : setOpen(true)}>
-      <AssetActionIcon action="location" className={styles.assetSettingsOptionIcon}/>
+      {cardIcon ?? <AssetActionIcon action="location" className={styles.assetSettingsOptionIcon}/>}
       <span>
         <strong>{fixedLocation ? 'Assign to a site' : 'Set usual site'}</strong>
         <small data-saved-site={site && !error ? true : undefined} title={error ? undefined : site || undefined}>
-          {error ? 'Retry loading site' : !context ? 'Loading…' : site || (fixedLocation ? 'Select a site.' : 'Choose its base.')}
+          {error ? 'Retry loading site' : !context ? 'Loading…' : site || (cardIcon ? 'Choose a saved site.' : fixedLocation ? 'Select a site.' : 'Choose its base.')}
         </small>
       </span>
     </button>

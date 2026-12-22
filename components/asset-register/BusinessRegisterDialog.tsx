@@ -23,10 +23,15 @@ function Choice({kind, adding, choose}: {
   </button>;
 }
 
-export default function BusinessRegisterDialog({onClose,onAdd}: {
+export function BusinessDisposedTab() {
+  return <BusinessRegisterDialog businessTab onClose={()=>window.location.replace('/asset-registers')} />;
+}
+
+export default function BusinessRegisterDialog({onClose,onAdd,businessTab=false}: {
+  businessTab?:boolean;
   onClose:()=>void; onAdd?:(kind:RegisterKind)=>void;
 }) {
-  const [kind,setKind] = useState<RegisterKind>();
+  const [kind,setKind] = useState<RegisterKind | undefined>(businessTab ? 'business' : undefined);
   const [options,setOptions] = useState<Option[]>();
   const [failed,setFailed] = useState(false);
   const [attempt,retry] = useState(0);
@@ -55,18 +60,24 @@ export default function BusinessRegisterDialog({onClose,onAdd}: {
   const results = registers?.filter(row=>row.name.toLowerCase().includes(search.trim().toLowerCase()));
   const singleId = own && registers?.length === 1 ? registers[0].id : undefined;
   useEffect(()=>{
-    if (singleId) window.location.assign(href(singleId));
+    if (singleId) window.location.replace(href(singleId));
   },[singleId]);
+  function openBusiness() {
+    const registers = options?.filter(row=>row.kind==='business');
+    const url = registers?.length === 1 ? href(registers[0].id) : '/disposed-assets?scope=business';
+    window.open(url, '_blank', 'noopener,noreferrer');
+    onClose();
+  }
   const title = kind ? (own ? 'Choose business register' : 'Choose client register')
     : adding ? 'Add asset register' : 'Choose asset register type';
   const subtitle = kind ? 'Disposed assets' : adding ? 'Who is this register for?' : 'Whose disposed assets would you like to view?';
   return <LeadActionDialog key={kind || 'type'} title={title} assetTitle={subtitle} className={styles.dialog}
     onClose={onClose} closeLabel="Close" footer={<div className={styles.actions}>
-      {kind && <button type="button" onClick={()=>{setSearch('');setKind(undefined);}}>Back</button>}
+      {kind && !businessTab && <button type="button" onClick={()=>{setSearch('');setKind(undefined);}}>Back</button>}
       <button type="button" onClick={onClose}>Cancel</button>
     </div>}>
     {!kind ? <div className={styles.choices}>
-      <Choice kind="business" adding={adding} choose={onAdd ?? setKind}/>
+      <Choice kind="business" adding={adding} choose={onAdd ?? openBusiness}/>
       <Choice kind="client" adding={adding} choose={onAdd ?? setKind}/>
     </div> : failed ? <div role="alert">Could not load registers. <button type="button" className={styles.secondary}
       onClick={()=>{setFailed(false);retry(n=>n+1);}}>Try again</button></div>

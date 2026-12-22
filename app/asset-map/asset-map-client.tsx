@@ -1600,7 +1600,7 @@ export default function AssetMapClient() {
       </AssetAccessSettingsDialog>}
       {locationDialog?.view==='history' &&<AssetLocationHistoryDialog savedPinsOnly={locationDialog.asset.fixedLocation && !showPastRoutes} initialTab={locationDialog.asset.fixedLocation ? (locationDialog.asset.hasSavedPins ? 'observations' : 'movement') : undefined} assetId={locationDialog.asset.id} title={locationDialog.asset.title} onClose={closeLocationDialog}/>}
       {locationDialog?.view==='update'&&<AssetAccessSettingsDialog locationLayout title={hasCoordinates(locationDialog.asset) ? "Update location" : "Set location"} assetTitle={<>{locationDialog.asset.title}<span ref={setLocationStatusHost}/></>} onClose={closeLocationDialog}>
-        <AssetLocationEditor statusHost={locationStatusHost} siteEndpoint={desktop.url(`/api/asset-register/${locationDialog.asset.id}/usual-site`)} showLocationSummary={false} modeAssetId={allowTrackingSettings ? locationDialog.asset.id : undefined} fixedLocation={locationDialog.asset.fixedLocation} onModeChange={item=>{
+        <AssetLocationEditor onMapCancel={closeLocationDialog} statusHost={locationStatusHost} siteEndpoint={desktop.url(`/api/asset-register/${locationDialog.asset.id}/usual-site`)} showLocationSummary={false} modeAssetId={allowTrackingSettings ? locationDialog.asset.id : undefined} fixedLocation={locationDialog.asset.fixedLocation} onModeChange={item=>{
           const id=locationDialog.asset.id;
           const update=(asset:AssetMapItem)=>({...asset,...item,trackingStatus:undefined,lastTrackedAtIso:undefined,lastTrackingContactAtIso:null});
           setAssets(current=>current.map(asset=>asset.id===id?update(asset):asset));
@@ -1652,10 +1652,12 @@ export default function AssetMapClient() {
                     <AssetMapRegisterDialog
                       options={registerFilters.map(filter => ({
                         id: filter.id,
-                        label: filter.label,
+                        label: filter.id === ALL_REGISTER_FILTER_ID ? "All registers" : filter.label,
+                        total: filterAssetsByRegister(assets, filter.id).length,
                         count: filterAssetsByRegister(mappedAssets, filter.id).length,
                       }))}
                       selectedId={selectedRegisterId}
+                      onCreated={desktop.workspace ? undefined : () => void fetchMapData("update")}
                       onSelect={selectPageRegisterFilter}
                       onClose={() => setIsFilterMenuOpen(false)}
                     />

@@ -125,7 +125,7 @@ test('actual maintenance SQL saves snapshots, preserves them on retry and leaves
     './db': { getDb: () => db }, './maintenance-catalogue': shared, './average-usage-math': load('lib/average-usage-math.ts'),
     './asset-register-db': { getAssetRegisterItemById: async (user, id) => user === owner && id === assetId ? asset : null },
     './asset-registers': {}, './asset-usage': load('lib/asset-usage.ts'),
-    './owner-app': { ensureOwnerAppTables: async () => {}, listOwnerAppUsers: async () => [] }, './scan-assets': {},
+    './owner-app': { ensureOwnerAppTables: async () => {}, listOwnerAppUsers: async () => [] }, './scan-assets': {listCompletedMaintenanceScanEventsForAssets:async()=>[]},
     './database-schema-readiness': { isDatabaseSchemaReady: async f => { try { await f(); return true; } catch { return false; } } },
   });
   try {
@@ -136,11 +136,12 @@ test('actual maintenance SQL saves snapshots, preserves them on retry and leaves
     const retry = await mod.recordStandaloneAssetMaintenanceCompletion(owner, { ...input, maintenanceWork: [] });
     assert.equal(retry.id, first.id); assert.deepEqual(retry.maintenanceWork, work);
     await assert.rejects(mod.recordStandaloneAssetMaintenanceCompletion('other-owner', input), /ASSET_NOT_FOUND/);
-    const scheduledId = '33333333-3333-4333-8333-333333333333';
-    await pg.query(`insert into asset_maintenance_records(id,user_id,asset_register_item_id,maintenance_type,trigger_type,status,title,due_date,recurring_enabled,recurring_interval_value,recurring_interval_unit) values($1,$2,$3,'checkup','date','upcoming','Check',current_date,true,1,'months')`, [scheduledId, owner, assetId]);
+
     const routing = {manager:'workshop',dealerId:'',email:'custom',address:'service@example.test'};
     const payload = {assetId,maintenanceType:'checkup',triggerType:'date',dueDate:'2027-06-01',routing};
     const created = await mod.createAssetMaintenanceRecord(owner,payload,{ownerRouting:true});
+    const scheduledId=created.id;
+    await assert.rejects(mod.createAssetMaintenanceRecord(owner,payload),/already has an open checkup/);
     assert.equal(created.assignedName,'External workshop');
     assert.equal((await pg.query('SELECT count(*)::int AS n FROM maintenance_assignment_emails WHERE record_id=$1',[created.id])).rows[0].n,1);
     const revise = changes => mod.updateAssetMaintenanceRecord(owner,created.id,{...payload,...changes},{ownerRouting:true});
@@ -210,6 +211,33 @@ test('actual maintenance SQL saves snapshots, preserves them on retry and leaves
     await mod.completeAssetMaintenanceRecord(owner,calendarFirst.id,finish);
     assert.equal((await pg.query('select count(*)::int as n from asset_maintenance_records where generated_from_maintenance_id=$1',[calendarFirst.id])).rows[0].n,1);
     await mod.cancelAssetMaintenanceRecord(owner,next.id);
+    const cancelledRetry=await mod.completeAssetMaintenanceRecord(owner,calendarFirst.id,finish);
+    assert.equal(cancelledRetry.nextRecord,null);
+    const tenDays = new Date(Date.now()+10*86400000+7200000).toISOString().slice(0,10);
+    for (const [amount,unit,status] of [[2,'weeks','due_soon'],[1,'months','due_soon'],[1,'weeks','upcoming'],[0,'days','upcoming']]){
+      const job=await mod.createAssetMaintenanceRecord(owner,{...payload,dueDate:tenDays,alertBeforeValue:amount,alertBeforeUnit:unit,emailOwner:amount!==0});
+      assert.equal(job.computedStatus,status);
+      assert.equal((await pg.query('select routing from maintenance_schedule_routes where record_id=$1',[job.id])).rows[0].routing.email, amount?'owner':'off');
+      await mod.cancelAssetMaintenanceRecord(owner,job.id);
+    }
+    await pg.exec("update asset_register_items set meter_confirmed_at=now()-interval '60 days'");
+    const stale=await mod.createAssetMaintenanceRecord(owner,dual);
+    await assert.rejects(mod.completeAssetMaintenanceRecord(owner,stale.id,{...finish,completedAt:undefined,completedUsage:undefined}),/COMPLETION_USAGE_REQUIRED/);
+    await assert.rejects(mod.completeAssetMaintenanceRecord(owner,stale.id,{...finish,completedAt:undefined,completedUsage:80}),/COMPLETION_USAGE_LOWER_THAN_CURRENT/);
+    const historicalJob=await mod.completeAssetMaintenanceRecord(owner,stale.id,{...finish,completedUsage:80});
+    assert.equal(historicalJob.nextRecord.dueUsage,330);
+    assert.equal(historicalJob.nextRecord.currentUsage,110);
+    assert.match(historicalJob.nextRecord.readingWarning,/60 days/);
+    await mod.cancelAssetMaintenanceRecord(owner,historicalJob.nextRecord.id);
+    const overdueService=await mod.createAssetMaintenanceRecord(owner,{...dual,maintenanceType:'service',dueUsage:90,dueDate:tenDays});
+    const secondType=await mod.createAssetMaintenanceRecord(owner,dual);
+    await assert.rejects(mod.updateAssetMaintenanceRecord(owner,secondType.id,{maintenanceType:'service'}),/already has an open service/);
+    await assert.rejects(mod.reopenAssetMaintenanceRecord(owner,stale.id),/already has an open checkup/);
+    await mod.cancelAssetMaintenanceRecord(owner,secondType.id);
+    const facts=(await mod.dealerServiceFacts(owner,[asset])).get(assetId);
+    assert.match(facts['Service reminder'],/overdue by 20 machine hours/);
+    assert.match(facts['Next service'],/ or /);
+    await mod.cancelAssetMaintenanceRecord(owner,overdueService.id);
     await pg.exec("update asset_register_items set hours=100");
     assert.ok(!(await mod.listAssetMaintenanceRecords(owner)).some(record=>record.id===followUpId));
     assert.equal((await mod.getAssetMaintenanceRecordById(owner,scheduledId)).status,'done');

@@ -8,7 +8,7 @@ function completion({prior=null,status='done',receipt=false}={}) {
   const fn=file.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text==='completeAssetMaintenanceRecord');
   const queries=[];
   const client={release(){},async query(sql,values){queries.push(sql);if(sql.includes('select maintenance_id::text'))return {rows:prior?[{maintenance_id:prior}]:[],rowCount:prior?1:0};if(sql.includes('select 1 from public.app_offline_completions'))return {rows:[],rowCount:receipt?1:0};return {rows:[],rowCount:0};}};
-  const mocks={ensureAssetMaintenanceTables:async()=>{},getDb:()=>({query:async()=>({rows:[]}),connect:async()=>client}),getAssetMaintenanceRecordByIdWithClient:async()=>({id:'task',assetId:'asset',status,maintenanceType:'service'}),asText:v=>String(v||''),createNextRecurringRecord:async()=>null};
+  const mocks={ensureAssetMaintenanceTables:async()=>{},getDb:()=>({query:async()=>({rows:[]}),connect:async()=>client}),getAssetMaintenanceRecordByIdWithClient:async()=>({id:'task',assetId:'asset',status,maintenanceType:'service'}),asText:v=>String(v||''),getActiveRecurringChild:async()=>null,createNextRecurringRecord:async()=>assert.fail('A retry must not create another schedule')};
   const module={exports:{}};const js=ts.transpileModule(fn.getText(file),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText;
   Function('exports',...Object.keys(mocks),js)(module.exports,...Object.values(mocks));return {save:module.exports.completeAssetMaintenanceRecord,queries};
 }

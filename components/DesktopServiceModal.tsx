@@ -1,6 +1,6 @@
 'use client';
 import { useVisibleRows } from './useVisibleRows';
-import { maintenanceUnit } from '../lib/maintenance-units';
+import { maintenanceUnit, nextMaintenancePreview } from '../lib/maintenance-units';
 import { assetDetailLine, assetDisplayFacts } from '../lib/asset-display-details';
 import { sameAssetPart, type PartsData } from '../lib/asset-parts';
 import DateInput from './DateInput';
@@ -42,6 +42,7 @@ export type DesktopServiceRecord = {
   assetCondition?: string | null;
   assetMeta?: string | null;
   maintenanceType: 'service' | 'checkup';
+  readingWarning?:string;
   calendarLimit?: {months:number|null;alertDays:number}|null;
   triggerType?: 'date' | 'usage';
   dueDate?: string | null;
@@ -73,9 +74,7 @@ type Props = {
 };
 
 function todayInputValue(): string {
-  const now = new Date();
-  const local = new Date(now.getTime() - now.getTimezoneOffset() * 60_000);
-  return local.toISOString().slice(0, 10);
+  return new Date().toLocaleDateString('en-CA',{timeZone:'Africa/Johannesburg'});
 }
 
 function intervalLabel(record: DesktopServiceRecord): string {
@@ -177,7 +176,7 @@ export default function DesktopServiceModal({
   const options = [...(checklist.items.length ? checklistOptions(checklist, mode) : (mode === 'checked' ? checkedOptionsForProfile(profile) : servicedOptionsForProfile(profile)).map((option, index) => ({ ...option, id: `fallback_${index}` }))), ...repairOptions];
   const today = todayInputValue();
   const [completedAt, setCompletedAt] = useState(today);
-  const [completedUsage, setCompletedUsage] = useState(standalone || record.currentUsage === null ? '' : String(record.currentUsage));
+  const [completedUsage, setCompletedUsage] = useState(standalone || record.readingWarning || record.currentUsage === null ? '' : String(record.currentUsage));
   const [company, setCompany] = useState('');
   const [mechanic, setMechanic] = useState(initialOperatorName || (record.maintenanceType === 'checkup' ? record.assignedName?.trim() || '' : ''));
   const [notesOpen, setNotesOpen] = useState(false);
@@ -287,7 +286,7 @@ export default function DesktopServiceModal({
       const usage = !canUpdateUsage || completedUsage.trim() === '' ? null : Number(completedUsage);
       if (requiresUsageReading && usage === null) return `Enter the final ${metric === 'hours' ? 'hour meter' : unit} reading for this usage-based maintenance.`;
       if (usage !== null && (!Number.isFinite(usage) || usage < 0)) return 'Enter a valid non-negative usage reading.';
-      if (!standalone && !isSeparateCompletion && usage !== null && record.currentUsage !== null && usage < record.currentUsage) {
+      if (completedAt===today && !standalone && !isSeparateCompletion && usage !== null && record.currentUsage !== null && usage < record.currentUsage) {
         return `The completed reading cannot be lower than the saved ${record.currentUsage.toLocaleString('en-ZA')} ${maintenanceUnit(metric, record.currentUsage)}.`;
       }
     }
@@ -298,6 +297,10 @@ export default function DesktopServiceModal({
         return inHouse ? 'Enter who did the work.' : 'Enter the technician name.';
       }
     }
+    if (!canUpdateUsage && record.triggerType==='usage' && !standalone && !isSeparateCompletion && record.recurringEnabled &&
+        (record.readingWarning || completedAt<today || record.currentUsage==null) &&
+        ((current===3 && !asksRecurrence) || (current===4 && continueSchedule===true)))
+      return 'Ask the owner to confirm usage or record the completed work with its actual meter reading.';
     if (current === 4 && asksRecurrence && continueSchedule === null) return 'Choose whether to continue or end this schedule.';
     return '';
   }
@@ -468,12 +471,14 @@ export default function DesktopServiceModal({
               <div className={styles.fieldGrid}>
                 <label className={styles.field}>
                   <span>Completion date</span>
-                  <DateInput aria-label="Completion date" value={completedAt} max={today} onValueChange={(value) => setCompletedAt(value)} required />
+                  <DateInput aria-label="Completion date" value={completedAt} max={today} onValueChange={(value) => {if(value!==completedAt)setCompletedUsage('');setCompletedAt(value);}} required />
                 </label>
+                {!canUpdateUsage && <p>Only the owner or a person with usage update permission can enter a meter reading.</p>}
+                {record.readingWarning && !isSeparateCompletion && <p>{record.readingWarning} {canUpdateUsage?'Confirm the actual reading at completion.':'Ask the owner to update usage before repeating this job.'}</p>}
                 {canUpdateUsage && <label className={styles.field}>
                   <span>Usage at completion <small>({requiresUsageReading ? 'required' : 'optional'})</small></span>
                   <div className={styles.usageInput}>
-                    <input type="number" min={standalone || isSeparateCompletion ? 0 : record.currentUsage ?? 0} step="0.1" value={completedUsage} onChange={(event) => setCompletedUsage(event.target.value)} placeholder="Enter reading" required={requiresUsageReading} />
+                    <input type="number" min={standalone || isSeparateCompletion || completedAt<today ? 0 : record.currentUsage ?? 0} step="0.01" value={completedUsage} onChange={(event) => setCompletedUsage(event.target.value)} placeholder="Enter reading" required={requiresUsageReading} />
                     <b>{unit}</b>
                   </div>
                 </label>}
@@ -508,7 +513,7 @@ export default function DesktopServiceModal({
             {stage === 4 && asksRecurrence ? <fieldset className={styles.recurrenceChoice}>
               <legend>After this {actionName}, keep the schedule recurring?</legend>
               <div>
-                <label><input type="radio" name="continue-schedule" checked={continueSchedule === true} onChange={() => setContinueSchedule(true)} required disabled={busy} /><span><strong>Continue the schedule</strong><small>Mark this work done and create the next reminder. {intervalLabel(record)}.</small></span></label>
+                <label><input type="radio" name="continue-schedule" checked={continueSchedule === true} onChange={() => setContinueSchedule(true)} required disabled={busy} /><span><strong>Continue the schedule</strong><small>{intervalLabel(record)}. {nextMaintenancePreview(record,completedAt,canUpdateUsage && completedUsage.trim()?Number(completedUsage):completedAt===today && !record.readingWarning ? record.currentUsage : null)}</small></span></label>
                 <label><input type="radio" name="continue-schedule" checked={continueSchedule === false} onChange={() => setContinueSchedule(false)} required disabled={busy} /><span><strong>End the schedule</strong><small>Mark this work done without creating another reminder.</small></span></label>
               </div>
             </fieldset> : null}

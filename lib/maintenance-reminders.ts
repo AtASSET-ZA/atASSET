@@ -115,8 +115,8 @@ export async function listMaintenanceReminderNotifications(userId:string){await 
    const who=source?(await getDb().query('SELECT name,email FROM "user" WHERE id=$1',[source.scheduler_id])).rows[0]:null;
    const due=r.triggerType==='date'||showUsage ? ` ${maintenanceDueLabel(r)}.` : '';
    items.push({id:`maintenance-reminder:${r.id}:${stage}${r.reminderRevision?':'+r.reminderRevision:''}`,category:'maintenance' as const,tone:'warning' as const,
-     title:r.computedStatus==='overdue'?'Maintenance overdue':stage==='soon'?'Maintenance due soon':'Maintenance due now',
-     body:`${showUsage&&r.estimatedUsage != null ? 'Based on estimated usage. Confirm the actual reading. ' : ''}${r.assetTitle}: ${maintenanceTaskTitle(r)}.${due}${who?` Scheduled by ${who.name||who.email}.`:''}`,
+     title:r.computedStatus==='overdue'?'Maintenance overdue':stage==='soon'?'Maintenance due soon':r.triggerType==='date'||r.dateLeads?'Maintenance due today':'Maintenance due now',
+     body:`${showUsage&&!r.dateLeads&&r.estimatedUsage != null ? 'Based on estimated usage. Confirm the actual reading. ' : ''}${r.assetTitle}: ${maintenanceTaskTitle(r)}.${due}${who?` Scheduled by ${who.name||who.email}.`:''}`,
      href:reminderHref(r.id),createdAtIso:r.updatedAtIso,assetId:r.assetId,actionRequired:true});
  }
  return items;

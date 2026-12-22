@@ -44,7 +44,7 @@ function SharedAssetWork({scheduled,canManageSchedule=false,permissionSelection,
       assetMeta:permissionSelection ? undefined : asset.meta,assetYearModel:asset.yearModel,
       assetCondition:canView(permissionSelection,'usage') ? asset.condition : undefined,maintenanceIdentity:asset.maintenanceIdentity,
       maintenanceType:type,title:scheduled?.title || (type==='service'?'Service or repair':'Check-up'),
-      currentUsage:canView(permissionSelection,'usage') ? asset.usageReading : null,usageMetric:asset.usageMetric==='none'?null:asset.usageMetric}} busy={busy} onClose={scheduled?onClose:()=>setServiceOpen(false)} onBack={scheduled?onClose:()=>setServiceOpen(false)} onSubmit={completion=>save({...completion,maintenanceType:type,maintenanceId:scheduled?.id})}/></div>}
+      currentUsage:canView(permissionSelection,'usage') ? scheduled ? scheduled.currentUsage : asset.usageReading : null,usageMetric:asset.usageMetric==='none'?null:asset.usageMetric}} busy={busy} onClose={scheduled?onClose:()=>setServiceOpen(false)} onBack={scheduled?onClose:()=>setServiceOpen(false)} onSubmit={completion=>save({...completion,maintenanceType:type,maintenanceId:scheduled?.id})}/></div>}
  </>;
 
  return <LeadActionDialog title="Add maintenance" assetTitle={assetTitle} assetSubtitle={assetSubtitle} onClose={onClose} busy={busy}>

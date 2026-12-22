@@ -105,6 +105,7 @@ export async function POST(request: Request, { params }: { params: { accessId: s
     return NextResponse.json({ ok: true, ...result });
   } catch (error) {
     const code = error instanceof Error ? error.message : '';
+    if (code === 'MAINTENANCE_USAGE_PERMISSION_REQUIRED') return NextResponse.json({ok:false,error:'The owner has not enabled usage updates. Refresh the asset before continuing.'},{status:403});
     if (code === 'MAINTENANCE_ADD_PERMISSION_REQUIRED') return NextResponse.json({ ok: false, error: 'The owner has not allowed recording maintenance.' }, { status: 403 });
     if (code === 'DEALER_MAINTENANCE_ACCESS_NOT_FOUND') {
       return NextResponse.json({ ok: false, error: 'This tracked asset is no longer available.' }, { status: 404 });

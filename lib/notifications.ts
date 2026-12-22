@@ -304,7 +304,7 @@ function maintenanceDueText(record: AssetMaintenanceRecord): string {
 
   if (record.triggerType === 'usage' && record.dueUsage !== null) {
     const unit = maintenanceUnit(record.usageMetric ?? 'hours', record.dueUsage);
-    return `Due at ${new Intl.NumberFormat('en-ZA', { maximumFractionDigits: 2 }).format(record.dueUsage)} ${unit}.`;
+    return `Due at ${new Intl.NumberFormat('en-ZA', { maximumFractionDigits: 2 }).format(record.dueUsage)} ${unit}${record.calendarLimit&&record.dueDate?" or on "+new Date(record.dueDate+"T00:00:00Z").toLocaleDateString("en-GB",{dateStyle:"long",timeZone:"UTC"}):""}.`;
   }
 
   return 'Open the schedule to review its next due target.';

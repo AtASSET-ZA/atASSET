@@ -90,6 +90,6 @@ test('existing schedule actions switch to edit without changing successful compl
   assert.match(maintenance, /createNextRecurringRecord\(client, userId, completed\)/);
   assert.match(
     maintenance,
-    /const baseUsage = completedRecord\.completedUsage[\s\S]*?completedRecord\.currentUsage[\s\S]*?completedRecord\.dueUsage/,
+    /const baseUsage = completedRecord\.completedUsage;\s+if \(baseUsage===null\) throw Error\('COMPLETION_USAGE_REQUIRED'\)/,
   );
 });

@@ -11,7 +11,7 @@ test('value email identifies asset and amounts, safely escapes text, and links t
 test('maintenance action endpoint blocks other users and revoked access before completion, then rechecks writes',async()=>{
  const sessions={user:{id:'scheduler',email:'s@test.example',name:'Workshop'}};let available=true,allowed=true,writeAllowed=true,completed=0,beforeChecked=false,tracked=false;
  const record={id,userId:'owner',assetId,status:'upcoming',assetValue:100000};const source={scheduler_id:'scheduler'};
- let permissionSelection,payload={};
+ let permissionSelection,payload={},meterGrant=false;
  const api=load('app/api/maintenance-reminders/[id]/route.ts',{
  '../../../../lib/asset-permissions':load('lib/asset-permissions.ts'),
  '../../../../lib/shared-operational-fields':load('lib/shared-operational-fields.ts'),
@@ -25,7 +25,7 @@ test('maintenance action endpoint blocks other users and revoked access before c
  '../../../../lib/maintenance-reminders':{reminderRecord:async()=>record,maintenanceSource:async()=>source,schedulerGrant:async(s,u,write)=>u.id===s.scheduler_id&&allowed&&(!write||writeAllowed)?{permissionSelection}:null},
  '../../../../lib/asset-maintenance':{completeAssetMaintenanceRecord:async(owner,r,body,guard)=>{await guard.before({query:async()=>({rows:[]})});beforeChecked=true;completed++;return {completed:{status:'done'}};}},
  '../../../../lib/asset-checklist-db':{listAssetChecklistItems:async()=>[]},
- '../../../../lib/db':{getDb:()=>({query:async()=>({rows:[{name:'Workshop'}]})})},
+ '../../../../lib/db':{getDb:()=>({query:async sql=>({rows:sql.includes('can_update_usage')&&!meterGrant?[]:[{name:'Workshop'}]})})},
  '../../../../lib/asset-history-schema':{setAssetHistoryActor:async()=>{}},
  });
  const get={method:'GET',nextUrl:new URL('https://example.test')},post={...get,method:'POST'};
@@ -57,6 +57,13 @@ test('maintenance action endpoint blocks other users and revoked access before c
  assert.equal((await api.GET(get,{params:{id}})).body.canComplete,false);
  assert.equal((await api.POST(post,{params:{id}})).status,403);
  writeAllowed=true;assert.equal((await api.POST(post,{params:{id}})).status,200);
+ assert.equal((await api.GET(get,{params:{id}})).body.canUpdateUsage,false);
+ payload={completedUsage:3000};
+ assert.equal((await api.POST(post,{params:{id}})).status,403);
+ meterGrant=true;
+ assert.equal((await api.GET(get,{params:{id}})).body.canUpdateUsage,true);
+ // Revoked between rendering and the locked save.
+ assert.notEqual((await api.POST(post,{params:{id}})).status,200);
  tracked=false;assert.equal((await api.GET(get,{params:{id}})).status,403);
 });
 

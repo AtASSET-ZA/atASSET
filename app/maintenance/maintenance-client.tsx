@@ -1,7 +1,7 @@
 'use client';
 
 import MaintenanceReadingWarning from '../../components/MaintenanceReadingWarning';
-import { maintenanceUnit } from '../../lib/maintenance-units';
+import { maintenanceUnit, nextMaintenancePreview } from '../../lib/maintenance-units';
 import WholeRowGrid from '../../components/WholeRowGrid';
 import { PageHelpHeading } from '../../components/PageHelp';
 import { useDesktopControls } from '../../components/DesktopWorkspace';
@@ -171,6 +171,7 @@ type MaintenanceClientProps = {
 };
 
 type MaintenanceDraft = ScheduleDraft & {
+  emailOwner?: boolean;
   temporaryPin?:string;
   routing?: ScheduleRouting;
   assetId: string;
@@ -290,9 +291,7 @@ function money(value: number | null | undefined): string {
 }
 
 function todayInputDate(): string {
-  const now = new Date();
-  const offset = now.getTimezoneOffset();
-  return new Date(now.getTime() - offset * 60_000).toISOString().slice(0, 10);
+  return new Date().toLocaleDateString('en-CA',{timeZone:'Africa/Johannesburg'});
 }
 
 function isoToInputDate(value: string | null | undefined): string {
@@ -486,6 +485,7 @@ function draftPayload(draft: MaintenanceDraft) {
     assignedFieldManagerId: draft.assignedFieldManagerId === 'unassigned' ? null : draft.assignedFieldManagerId,
     assignedName: draft.assignedName,
     routing: draft.routing,
+    emailOwner: draft.emailOwner,
     temporaryPin: draft.temporaryPin || undefined,
     dueDate: isUsage && !draft.combined ? null : draft.dueDate,
     calendarLimit: calendarPayload(draft),
@@ -602,6 +602,7 @@ export default function MaintenanceClient({
   const [quickLaunchActive, setQuickLaunchActive] = useState(false);
   const [recordPendingDelete, setRecordPendingDelete] = useState<MaintenanceRecord | null>(null);
   const [recordPendingComplete, setRecordPendingComplete] = useState<MaintenanceRecord | null>(null);
+  const [quickReading,setQuickReading]=useState('');
   const [scheduleNext, setScheduleNext] = useState(true);
   const [recordPendingQuickClear, setRecordPendingQuickClear] = useState<MaintenanceRecord | null>(null);
   const [deletingRecordId, setDeletingRecordId] = useState<string | null>(null);
@@ -980,6 +981,7 @@ export default function MaintenanceClient({
     if (!desktop.allow('completeMaintenance')) return;
     setNotice(null);
     setScheduleNext(true);
+    setQuickReading('');
     setRecordPendingQuickClear(record);
     setModalMode('quick-clear');
   }
@@ -1031,7 +1033,18 @@ export default function MaintenanceClient({
     }
   }
 
+  function quickReadingError(record:MaintenanceRecord) {
+    if (!record.readingWarning || record.triggerType!=='usage') return '';
+    if (!quickReading.trim()) return scheduleNext && record.recurringEnabled
+      ? desktop.can('updateUsage') ? 'Enter the actual reading to continue the schedule.' : 'Ask the owner to confirm the meter reading before continuing the schedule.'
+      : '';
+    const value=Number(quickReading);
+    return Number.isFinite(value) && value>=(record.currentUsage??0) && value<1e12 && Number(value.toFixed(2))===value ? '' : 'Check the reading against the last confirmed value. Use up to two decimal places.';
+  }
+
   async function quickCompleteMaintenance(record: MaintenanceRecord) {
+    const error=quickReadingError(record);
+    if(error){setNotice({type:'error',text:error});return;}
     if (completeRequestInFlight.current) return;
 
     completeRequestInFlight.current = true;
@@ -1047,6 +1060,7 @@ export default function MaintenanceClient({
           confirmedComplete: true,
           quickComplete: true,
           continueSchedule: scheduleNext,
+          completedUsage: quickReading.trim() && desktop.can('updateUsage') ? Number(quickReading) : undefined,
         }),
       });
       const payload = (await response.json().catch(() => ({}))) as MaintenancePayload;
@@ -1427,6 +1441,7 @@ export default function MaintenanceClient({
             maintenanceType: draft.maintenanceType, title: 'Completed work',
             currentUsage: selectedDraftAsset.usageReading, usageMetric: selectedDraftAsset.usageMetric }}
           standalone
+          canUpdateUsage={desktop.can('updateUsage')}
           busy={isSaving}
           onBack={() => setModalMode('maintenance-type')}
           onClose={closeModal}
@@ -1497,8 +1512,13 @@ export default function MaintenanceClient({
                         routing:{manager:'team',dealerId:'',email:assignedFieldManagerId==='unassigned'?'owner':'off',address:''}})} />
                   </ScheduleManager>
                 ) : slide === 'Assignment' ? (
-                  <MaintenanceDropdown person label="Assign to (optional)" value={draft.assignedFieldManagerId}
-                    options={formAssigneeOptions} onChange={assignedFieldManagerId => updateDraft({ assignedFieldManagerId })} />
+                  <>
+                    <MaintenanceDropdown person label="Assign to (optional)" value={draft.assignedFieldManagerId}
+                      options={formAssigneeOptions} onChange={assignedFieldManagerId => updateDraft({ assignedFieldManagerId })} />
+                    {!editingRecordId && <label className={styles.repeatChoice}>Email reminders to the owner
+                      <input type="checkbox" checked={draft.emailOwner!==false} onChange={e=>updateDraft({emailOwner:e.target.checked})}/>
+                    </label>}
+                  </>
                 ) : <ScheduleFields editing={!!editingRecordId} step={slide==='Notes' ? 4 : scheduleStep} draft={draft} update={updateDraft}
                   current={selectedDraftAsset?.usageReading ?? selectedDraftRecord?.currentUsage ?? null} />}
               </div>
@@ -1551,17 +1571,26 @@ export default function MaintenanceClient({
             <div className={styles.deleteConfirmBody}>
               <dl id="maintenance-quick-clear-description" className={styles.completionReadings}>
                 <div>
-                  <dt>{recordPendingQuickClear.triggerType === 'usage' ? 'Completed today at' : 'Completion date'}</dt>
+                  <dt>{recordPendingQuickClear.readingWarning ? 'Last confirmed reading' : recordPendingQuickClear.triggerType === 'usage' ? 'Completed today at' : 'Completion date'}</dt>
                   <dd>{recordPendingQuickClear.triggerType === 'date' ? 'Today'
                     : recordPendingQuickClear.currentUsage == null ? 'Not recorded'
                     : formatUsage(recordPendingQuickClear.currentUsage, recordPendingQuickClear.usageMetric ?? recordPendingQuickClear.assetUsageMetric)}</dd>
                 </div>
                 <div><dt>Scheduled for</dt><dd>{maintenanceDueValue(recordPendingQuickClear)}</dd></div>
               </dl>
+              {recordPendingQuickClear.readingWarning && <div className={styles.readingWarning}>
+                <strong>{recordPendingQuickClear.readingWarning}</strong>
+                {desktop.can('updateUsage') ? <label>Actual reading today ({maintenanceUnit(recordPendingQuickClear.usageMetric)})
+                  <input type="number" inputMode="decimal" min={recordPendingQuickClear.currentUsage??0} step="0.01"
+                    value={quickReading} onChange={e=>setQuickReading(e.target.value)} />
+                </label> : <span>Ask the owner to confirm the reading before repeating this job.</span>}
+              </div>}
               {desktop.can('scheduleMaintenance') && recordPendingQuickClear.recurringEnabled && <label className={styles.repeatChoice}>
                 <span>
                   <strong>Schedule next {typeLabel(recordPendingQuickClear.maintenanceType).toLowerCase()}</strong>
-                  <small>{scheduleNext ? nextServiceSummary(recordPendingQuickClear) : 'No further reminders will be scheduled.'}</small>
+                  <small>{scheduleNext ? (recordPendingQuickClear.readingWarning || recordPendingQuickClear.calendarLimit || recordPendingQuickClear.triggerType==='date'
+                    ? nextMaintenancePreview(recordPendingQuickClear,todayInputDate(),recordPendingQuickClear.readingWarning ? quickReading.trim()?Number(quickReading):null : recordPendingQuickClear.currentUsage)
+                    : nextServiceSummary(recordPendingQuickClear)) : 'No further reminders will be scheduled.'}</small>
                 </span>
                 <input type="checkbox" role="switch" checked={scheduleNext} disabled={busyCompleteId === recordPendingQuickClear.id} onChange={(event) => setScheduleNext(event.target.checked)} />
               </label>}
@@ -1593,6 +1622,7 @@ export default function MaintenanceClient({
       {modalMode === 'complete' && recordPendingComplete ? (
         <DesktopServiceModal
           record={recordPendingComplete}
+          canUpdateUsage={desktop.can('updateUsage')}
           canManageSchedule={desktop.can('scheduleMaintenance')}
           busy={busyCompleteId === recordPendingComplete.id}
           askScheduleLink

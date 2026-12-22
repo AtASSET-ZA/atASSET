@@ -2,8 +2,8 @@
 import {type ReactNode,useEffect,useRef,useState} from 'react';
 import {loadLeaflet} from '../lib/asset-location-map';
 import styles from './AssetLocationPickerMap.module.css';
-type Props={children:ReactNode;latitude:string;longitude:string;onChange:(latitude:string,longitude:string)=>void};
-export default function AssetLocationPickerMap({latitude,longitude,onChange,children}:Props){
+type Props={storage?:boolean;children:ReactNode;latitude:string;longitude:string;onChange:(latitude:string,longitude:string)=>void};
+export default function AssetLocationPickerMap({latitude,longitude,onChange,children,storage}:Props){
  const node=useRef<HTMLDivElement>(null),runtime=useRef<any>(null),change=useRef(onChange),coordinates=useRef({latitude,longitude});
  change.current=onChange;coordinates.current={latitude,longitude};
  const [mode,setMode]=useState<'road'|'satellite'>('road'),[ready,setReady]=useState(false),[error,setError]=useState(''),[zoom,setZoom]=useState(5),[attempt,setAttempt]=useState(0);
@@ -29,7 +29,7 @@ export default function AssetLocationPickerMap({latitude,longitude,onChange,chil
  useEffect(()=>{const r=runtime.current;if(!ready||!r)return;[r.road,r.satellite,r.labels].forEach(layer=>{if(r.map.hasLayer(layer))r.map.removeLayer(layer);});if(mode==='satellite'){r.satellite.addTo(r.map);r.labels.addTo(r.map);}else r.road.addTo(r.map);},[mode,ready]);
  useEffect(()=>{const r=runtime.current,a=Number(latitude),b=Number(longitude);if(ready&&r&&latitude.trim()&&longitude.trim()&&Number.isFinite(a)&&Number.isFinite(b)&&Math.abs(a)<=90&&Math.abs(b)<=180)r.position(a,b);},[latitude,longitude,ready]);
  return <div className={styles.picker}>
-  <strong className={styles.instruction}>Click the map or drag the pin to set the location.</strong>
+  <strong className={styles.instruction}>{storage ? 'Click the map or drag the pin to set the usual storage location.' : 'Click the map or drag the pin to set the location.'}</strong>
   <div className={styles.split}>
   <div className={styles.frame}>
   <div ref={node} className={styles.canvas} aria-label="Choose asset location on map"/>

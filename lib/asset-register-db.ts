@@ -186,6 +186,8 @@ export type UpdateAssetRegisterItemYearModelInput = {
 };
 
 export type UpdateAssetRegisterItemLocationInput = {
+  mapSetup?: import('./asset-map-setup').MapSetup;
+  setupTeam?: import('./team-access').TeamScope;
   actorName?: string | null;
   assetId: string;
   latitude: number;
@@ -3158,6 +3160,10 @@ export async function updateAssetRegisterItemLocation(
     : 'GPS position updated from Asset Register Settings device GPS.';
 
   await ensureFuelLedgerTables();
+  if (input.mapSetup) {
+    const {ensureTrackingTables} = await import('./asset-tracking');
+    await ensureTrackingTables();
+  }
   assetRegisterSchemaPromises.delete('asset_register_items');
 
   const db = getDb();
@@ -3166,6 +3172,10 @@ export async function updateAssetRegisterItemLocation(
 
   try {
     if (!transaction) await client.query('BEGIN');
+    if (input.mapSetup) {
+      const {applyMapSetup} = await import('./asset-map-setup');
+      await applyMapSetup(client,userId,assetId,input.mapSetup,input.setupTeam);
+    }
 
     const result = await client.query<AssetRegisterRow>(
       `

@@ -1628,12 +1628,7 @@ export default function AssetMapClient() {
           onSiteSaved={site => {
             setAssets(items=>items.map(item=>item.id===editingAsset.id ? {...item,usualSite:site,usualUpdatedAt:site ? new Date().toISOString() : null} : item));
           }}
-          onUsualOnly={() => {
-            setShowUsual(true);
-            setSearch('');
-            setSelectedCode(editingAsset.publicAssetCode);
-            closeLocationDialog();
-          }} statusHost={locationStatusHost} siteEndpoint={desktop.url(`/api/asset-register/${locationDialog.asset.id}/usual-site`)} showLocationSummary={false} modeAssetId={allowTrackingSettings ? locationDialog.asset.id : undefined} fixedLocation={locationDialog.asset.fixedLocation} onModeChange={item=>{
+          statusHost={locationStatusHost} siteEndpoint={desktop.url(`/api/asset-register/${locationDialog.asset.id}/usual-site`)} showLocationSummary={false} modeAssetId={allowTrackingSettings ? locationDialog.asset.id : undefined} fixedLocation={locationDialog.asset.fixedLocation} onModeChange={item=>{
           const id=locationDialog.asset.id;
           const update=(asset:AssetMapItem)=>({...asset,...item,trackingStatus:undefined,lastTrackedAtIso:undefined,lastTrackingContactAtIso:null});
           setAssets(current=>current.map(asset=>asset.id===id?update(asset):asset));
@@ -1641,9 +1636,12 @@ export default function AssetMapClient() {
         }} onTracking={allowTrackingSettings ? () => setLocationDialog({...locationDialog, view:'tracking'}) : undefined} key={locationDialog.asset.id} location={{latitude:editingAsset.lastKnownLat,longitude:editingAsset.lastKnownLng,locationText:editingAsset.lastKnownLocationText}} onSave={async value=>{
           const response=await desktop.request('/api/asset-register/location',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...value,assetId:locationDialog.asset.id,clientCapturedAt:new Date().toISOString()})});
           const data=await response.json();if(!response.ok||!data.ok)throw Error(data.error||'Could not save location.');
-          setAssets(current=>current.map(asset=>asset.id===locationDialog.asset.id?{...asset,lastKnownLat:data.item.lastKnownLat,lastKnownLng:data.item.lastKnownLng,lastKnownLocationText:data.item.lastKnownLocationText,lastScannedAtIso:data.item.lastScannedAtIso || data.item.updatedAtIso,updatedAtIso:data.item.updatedAtIso||new Date().toISOString()}:asset));
+          setAssets(current=>current.map(asset=>asset.id===locationDialog.asset.id?{...asset,
+            fixedLocation:value.mapSetup?.fixed ?? asset.fixedLocation,
+            ...(value.mapSetup?.usualSite ? {usualSite:value.mapSetup.usualSite,usualUpdatedAt:data.item.updatedAtIso} : {}),
+            lastKnownLat:data.item.lastKnownLat,lastKnownLng:data.item.lastKnownLng,lastKnownLocationText:data.item.lastKnownLocationText,lastScannedAtIso:data.item.lastScannedAtIso || data.item.updatedAtIso,updatedAtIso:data.item.updatedAtIso||new Date().toISOString()}:asset));
           setSearch('');
-          if (!editingAsset.fixedLocation) setShowUsual(false);
+          if (value.mapSetup || !editingAsset.fixedLocation) setShowUsual(false);
           setSelectedCode(locationDialog.asset.publicAssetCode);
           closeLocationDialog();
         }}/>

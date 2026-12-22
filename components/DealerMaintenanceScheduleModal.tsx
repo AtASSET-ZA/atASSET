@@ -5,7 +5,7 @@ import { assetDetailLine } from '../lib/asset-display-details';
 import MaintenanceTriggerChoices from './MaintenanceTriggerChoices';
 import MaintenanceEntryChoice from './MaintenanceEntryChoice';
 import { useLeadDialog } from './leads/useLeadDialog';
-import { MaintenanceDropdown, ScheduleFields, type DropdownOption, type ScheduleDraft } from '../app/maintenance/ScheduleFields';
+import { MaintenanceDropdown, ScheduleFields, calendarPayload, type DropdownOption, type ScheduleDraft } from '../app/maintenance/ScheduleFields';
 import { useEffect, useRef, useState } from 'react';
 import type {
   DealerMaintenanceRecordSummary,
@@ -117,6 +117,9 @@ function draftFromRecord(
   return {
     maintenanceType: record.maintenanceType,
     triggerType: record.triggerType,
+    combined: !!record.calendarLimit,
+    calendarDays: String(record.calendarLimit?.alertDays ?? 7),
+    calendarMonths: String(record.calendarLimit?.months ?? 12),
     notes: record.notes,
     dueDate: record.dueDate || todayInputDate(),
     dueUsage: record.dueUsage === null ? '' : String(record.dueUsage),
@@ -251,7 +254,7 @@ export default function DealerMaintenanceScheduleModal({
 
   async function submit() {
     if (!asset || saving) return;
-    if (draft.triggerType === 'date' && !draft.dueDate) {
+    if ((draft.triggerType === 'date' || draft.combined) && !draft.dueDate) {
       setError('Choose a due date.');
       return;
     }
@@ -287,7 +290,8 @@ export default function DealerMaintenanceScheduleModal({
         triggerType: draft.triggerType,
         title: initialProposal?.title || initialRecord?.title || '',
         notes: draft.notes,
-        dueDate: draft.triggerType === 'date' ? draft.dueDate : null,
+        dueDate: draft.triggerType === 'date' || draft.combined ? draft.dueDate : null,
+        calendarLimit: calendarPayload(draft),
         dueUsage: draft.triggerType === 'usage' ? draft.dueUsage : null,
         usageMetric: draft.triggerType === 'usage' ? asset.usageMetric : null,
         alertBeforeValue: draft.alertBeforeValue,
@@ -378,8 +382,8 @@ export default function DealerMaintenanceScheduleModal({
           <MaintenanceTriggerChoices
             maintenanceType={draft.maintenanceType}
             usageMetric={asset.usageMetric}
-            onChoose={triggerType => {
-              updateDraft({ triggerType });
+            onChoose={(triggerType,combined=false) => {
+              updateDraft({triggerType,combined,...(combined ? {dueDate:''} : {})});
               setScheduleStep(0);
               setStep('form');
             }}
@@ -430,7 +434,7 @@ export default function DealerMaintenanceScheduleModal({
                   onChange={e=>setRecipient({...recipient,address:e.target.value})}/>
               </label>}
             </> : (
-              <ScheduleFields step={scheduleStep === lastStep ? 4 : scheduleStep}
+              <ScheduleFields editing={!!initialRecord} step={scheduleStep === lastStep ? 4 : scheduleStep}
                 draft={{ ...draft, usageMetric: asset.usageMetric }}
                 current={asset.currentUsage} notesLimit={4000} update={updateDraft} />
             )}
@@ -441,7 +445,7 @@ export default function DealerMaintenanceScheduleModal({
           {scheduleStep > 0 || (!initialRecord && !initialProposal) ? <button className={styles.secondaryButton} type="button" onClick={goBack} disabled={saving}>Back</button> : null}
           <button className={maintenanceStyles.cancelAction} type="button" onClick={dismiss} disabled={saving}>Cancel</button>
           {!(offerPin && scheduleStep === 5) && <button className={maintenanceStyles.primaryAction} data-primary-action type="button" disabled={saving} onClick={(event) => {
-            if (scheduleStep === 0 && draft.triggerType === 'date' && !draft.dueDate) { setError('Choose a due date.'); return; }
+            if (scheduleStep === 0 && (draft.triggerType === 'date' || draft.combined) && !draft.dueDate) { setError('Choose a due date.'); return; }
             const fields = event.currentTarget.closest('section')?.querySelectorAll<HTMLInputElement>('input');
             if (fields && Array.from(fields).some((field) => !field.reportValidity())) return;
             setError('');

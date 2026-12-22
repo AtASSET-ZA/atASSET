@@ -21,6 +21,9 @@ export type DropdownOption = {
 };
 
 export type ScheduleDraft = {
+  combined?: boolean;
+  calendarDays?: string;
+  calendarMonths?: string;
   maintenanceType: MaintenanceType;
   triggerType: TriggerType;
   notes: string;
@@ -33,6 +36,13 @@ export type ScheduleDraft = {
   recurringIntervalValue: string;
   recurringIntervalUnit: IntervalUnit;
 };
+
+export function calendarPayload(draft: Omit<ScheduleDraft,'usageMetric'>) {
+  return draft.triggerType==='usage' && draft.combined ? {
+    alertDays:Number(draft.calendarDays ?? 7),
+    months:draft.recurringEnabled ? Number(draft.calendarMonths ?? 12) : null,
+  } : null;
+}
 
 export function CheckIcon() {
   return (
@@ -208,7 +218,8 @@ export function MaintenanceDropdown({
   );
 }
 
-export function ScheduleFields({ step, draft, current, notesLimit, update }: {
+export function ScheduleFields({ step, draft, current, notesLimit, update, editing }: {
+  editing?: boolean;
   step: number;
   notesLimit?: number;
   draft: ScheduleDraft;
@@ -250,7 +261,7 @@ export function ScheduleFields({ step, draft, current, notesLimit, update }: {
       : repeat ? { recurringIntervalValue: value } : { alertBeforeValue: value })} />;
 
   return (
-    <div className={styles.schedulePair}>
+    <div className={styles.schedulePair} data-combined={draft.combined || undefined}>
       {repeat ? (
         <label className={styles.scheduleField}>
           <span>Repeat {work}</span>
@@ -265,8 +276,25 @@ export function ScheduleFields({ step, draft, current, notesLimit, update }: {
         <div className={styles.scheduleField}>
           <span>{step === 0 ? 'Current reading' : `${typeLabel(work)} due ${byDate ? 'on' : 'at'}`}</span>
           <strong>{step === 0 ? (current == null ? 'Not recorded' : reading(current)) : due}</strong>
+          {step===0 && editing && <label><input type="checkbox" checked={!!draft.combined}
+            onChange={e=>update({combined:e.target.checked,dueDate:''})}/> Include a due date</label>}
           {step === 1 && remainingText && <small>{remainingText}</small>}
         </div>
+      )}
+      {!byDate && draft.combined && (!repeat || draft.recurringEnabled) && (
+        <label className={styles.scheduleField}>
+          <span>{step===0 ? 'Due date' : repeat ? 'Repeat every' : 'Remind me'}</span>
+          {step===0 ? <input type="date" aria-label="Due date" required value={draft.dueDate}
+            onChange={e=>update({dueDate:e.target.value})}/> :
+            <span className={styles.scheduleAmount}>
+              <input type="number" inputMode="numeric" aria-label={repeat?'Calendar repeat months':'Calendar reminder days'}
+                min={repeat?1:0} max={repeat?1200:36500} step={1} required
+                value={repeat ? draft.calendarMonths ?? '12' : draft.calendarDays ?? '7'}
+                onChange={e=>update(repeat?{calendarMonths:e.target.value}:{calendarDays:e.target.value})}/>
+              <span>{repeat?'months':'days before'}</span>
+            </span>}
+          <small>Whichever comes first.</small>
+        </label>
       )}
       {(!repeat || draft.recurringEnabled) && (
         <div className={styles.scheduleField}>

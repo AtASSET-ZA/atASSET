@@ -76,7 +76,7 @@ type OwnerContext = {
 };
 type Maintenance = {
   id: string; maintenanceType: 'service' | 'checkup'; status: string; computedStatusLabel: string; title: string;
-  notes: string; triggerType: string; dueDate: string | null; dueUsage: number | null; usageMetric: string | null;
+  notes: string; readingWarning?:string; calendarLimit?:{alertDays:number;months:number|null}|null; triggerType: string; dueDate: string | null; dueUsage: number | null; usageMetric: string | null;
   recurringEnabled: boolean; generatedFromMaintenanceId: string | null;
 };
 type ActivityItem = {
@@ -196,7 +196,7 @@ function maintenanceDueLabel(record: Maintenance) {
   if (record.triggerType === 'date' && record.dueDate) return dateOnly(record.dueDate);
   if (record.triggerType === 'usage' && record.dueUsage !== null) {
     const unit = maintenanceUnit(record.usageMetric ?? 'hours', record.dueUsage);
-    return `${new Intl.NumberFormat('en-ZA', { maximumFractionDigits: 2 }).format(record.dueUsage)} ${unit}`;
+    return `${new Intl.NumberFormat('en-ZA', { maximumFractionDigits: 2 }).format(record.dueUsage)} ${unit}` + (record.calendarLimit && record.dueDate ? " or "+dateOnly(record.dueDate) : "");
   }
   return record.computedStatusLabel;
 }
@@ -1561,7 +1561,7 @@ export default function OwnerAssetDetailClient({ assetId, view = 'summary', sect
       </section> : null}
 
       {section === 'marketplace' ? <MarketplaceSection draft={draft} ownerContext={ownerContext} action={action} busy={Boolean(actionBusy)} /> : null}
-      {section === 'maintenance' ? <MaintenanceSection assetTitle={draft.title} assetId={assetId} records={maintenance} action={action} busy={Boolean(actionBusy)} /> : null}
+      {section === 'maintenance' ? <MaintenanceSection metric={usageMetric} canUpdate={can('updateUsage')} assetTitle={draft.title} assetId={assetId} records={maintenance} action={action} busy={Boolean(actionBusy)} /> : null}
       {section === 'dealer-tracking' ? <section className={`${styles.section} ${styles.editorSection}`}>
         {editorHeader('Dealer or Supplier tracking', 'Control what each dealer or supplier can see or update for this asset.')}
         {dealerTrackingLoading ? <p className={styles.ownerOptionsEmpty}>Loading dealer or supplier tracking settings…</p> : dealerTrackingError ? (
@@ -2116,13 +2116,18 @@ function MarketplaceSection({ draft, ownerContext, action, busy }: { draft: Asse
   );
 }
 
-function MaintenanceSection({ assetId, assetTitle, records, action, busy }: { assetId: string; assetTitle: string; records: Maintenance[]; action: (body: Record<string, unknown>, message: string) => Promise<void>; busy: boolean }) {
+function MaintenanceSection({ metric,canUpdate,assetId,assetTitle,records,action,busy }: { metric:string;canUpdate:boolean;assetId: string; assetTitle: string; records: Maintenance[]; action: (body: Record<string, unknown>, message: string) => Promise<void>; busy: boolean }) {
   const upcomingMaintenance = records.find((record) => record.status === 'upcoming') ?? null;
+  const [combined,setCombined]=useState(false);
+  const [repeat,setRepeat]=useState(false);
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
     const data = Object.fromEntries(new FormData(form).entries());
-    await action({ action: 'maintenance-create', maintenanceType: 'service', triggerType: 'date', status: 'upcoming', alertBeforeValue: 7, alertBeforeUnit: 'days', ...data }, 'Maintenance item created.');
+    const limits=combined ? {triggerType:'usage',usageMetric:metric,alertBeforeUnit:metric,
+      calendarLimit:{alertDays:Number(data.days),months:repeat?Number(data.months):null},
+      recurringEnabled:repeat,recurringIntervalUnit:repeat?metric:null} : {};
+    await action({ action: 'maintenance-create', triggerType: 'date', status: 'upcoming', alertBeforeValue: 7, alertBeforeUnit: 'days', ...data,...limits }, 'Maintenance item created.');
     form.reset();
   }
   return (
@@ -2141,12 +2146,27 @@ function MaintenanceSection({ assetId, assetTitle, records, action, busy }: { as
               <span className={styles.recordStatus}>{upcomingMaintenance.computedStatusLabel}</span>
             </div>
             <p>Next: {upcomingMaintenance.title} · {maintenanceDueLabel(upcomingMaintenance)}</p>
+            {upcomingMaintenance.readingWarning && <p>{upcomingMaintenance.readingWarning} {canUpdate && <Link href={`/owner-app/assets/${assetId}/manage/usage`}>Update usage</Link>}</p>}
           </article>
         </div>
       ) : (
         <form className={styles.formGrid} onSubmit={(event) => void create(event)}>
           <label className={styles.field}><span>Type</span><select name="maintenanceType"><option value="service">Service</option><option value="checkup">Checkup</option></select></label>
           <label className={styles.field}><span>Due date</span><DateInput name="dueDate" required /></label>
+          {metric!=='not_applicable' && <label className={styles.field}><span>Based on</span>
+            <select value={combined?'both':'date'} onChange={e=>setCombined(e.target.value==='both')}>
+              <option value="date">Date</option><option value="both">Whichever comes first</option>
+            </select></label>}
+          {combined && <>
+            <label className={styles.field}><span>Due at ({metric})</span><input type="number" min="0" step=".01" name="dueUsage" required/></label>
+            <label className={styles.field}><span>Reminder days before</span><input type="number" min="0" max="36500" name="days" defaultValue="7" required/></label>
+            <label className={styles.field}><span>Reminder {metric} before</span><input type="number" min="0" step=".01" name="alertBeforeValue" required/></label>
+            <label><input type="checkbox" checked={repeat} onChange={e=>setRepeat(e.target.checked)}/> Repeat</label>
+            {repeat && <>
+              <label className={styles.field}><span>Every (months)</span><input type="number" min="1" max="1200" name="months" defaultValue="12" required/></label>
+              <label className={styles.field}><span>Or every ({metric})</span><input type="number" min=".01" step=".01" name="recurringIntervalValue" required/></label>
+            </>}
+          </>}
           <label className={`${styles.field} ${styles.fieldFull}`}><span>Title</span><input name="title" required placeholder="Next service" /></label>
           <label className={`${styles.field} ${styles.fieldFull}`}><span>Notes</span><textarea name="notes" /></label>
           <button className={`${styles.maintenanceAddButton} ${styles.fieldFull}`} type="submit" disabled={busy}>Add maintenance</button>
@@ -2154,7 +2174,7 @@ function MaintenanceSection({ assetId, assetTitle, records, action, busy }: { as
       )}
       <div className={styles.maintenanceRecordsBlock}>
         <h2>Maintenance records</h2>
-        <div className={styles.recordList}>{records.length ? records.map((record) => <article className={styles.record} key={record.id}><div className={styles.recordHeader}><h3>{record.title}</h3><span className={styles.recordStatus}>{record.computedStatusLabel}</span></div><p>{[record.maintenanceType, record.dueDate || (record.dueUsage !== null ? `${record.dueUsage} ${record.usageMetric || ''}` : ''), record.notes].filter(Boolean).join(' · ')}</p><div className={styles.actions}>{record.status === 'upcoming' ? <><Link className={styles.smallButton} href={`/owner-app/operations/maintenance/${encodeURIComponent(assetId)}?maintenanceId=${encodeURIComponent(record.id)}&maintenanceType=${record.maintenanceType}&returnTo=${encodeURIComponent(`/owner-app/assets/${assetId}/maintenance`)}`} prefetch={false}>Record work</Link><button type="button" className={styles.smallButton} disabled={busy} onClick={() => void action({ action: 'maintenance-cancel', maintenanceId: record.id }, 'Maintenance cancelled.')}>Cancel</button></> : record.status === 'done' ? <button type="button" className={styles.smallButton} disabled={busy} onClick={() => void action({ action: 'maintenance-reopen', maintenanceId: record.id }, 'Maintenance reopened.')}>Reopen</button> : null}</div></article>) : <p className={styles.maintenanceEmpty}>No maintenance records yet.</p>}</div>
+        <div className={styles.recordList}>{records.length ? records.map((record) => <article className={styles.record} key={record.id}><div className={styles.recordHeader}><h3>{record.title}</h3><span className={styles.recordStatus}>{record.computedStatusLabel}</span></div><p>{[record.maintenanceType, maintenanceDueLabel(record), record.notes].filter(Boolean).join(' · ')}</p><div className={styles.actions}>{record.status === 'upcoming' ? <><Link className={styles.smallButton} href={`/owner-app/operations/maintenance/${encodeURIComponent(assetId)}?maintenanceId=${encodeURIComponent(record.id)}&maintenanceType=${record.maintenanceType}&returnTo=${encodeURIComponent(`/owner-app/assets/${assetId}/maintenance`)}`} prefetch={false}>Record work</Link><button type="button" className={styles.smallButton} disabled={busy} onClick={() => void action({ action: 'maintenance-cancel', maintenanceId: record.id }, 'Maintenance cancelled.')}>Cancel</button></> : record.status === 'done' ? <button type="button" className={styles.smallButton} disabled={busy} onClick={() => void action({ action: 'maintenance-reopen', maintenanceId: record.id }, 'Maintenance reopened.')}>Reopen</button> : null}</div></article>) : <p className={styles.maintenanceEmpty}>No maintenance records yet.</p>}</div>
       </div>
     </section>
   );

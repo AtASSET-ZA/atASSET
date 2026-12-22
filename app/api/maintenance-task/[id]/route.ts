@@ -114,9 +114,9 @@ async function handle(request:NextRequest,{params:{id}}:{params:{id:string}}){
   if(checklist)return businessJson({items:[]});
   if(!post){
    const {assetTitle,assetMeta,assetKind,assetCategoryLabel,maintenanceType,triggerType,usageMetric,assetUsageMetric,
-    currentUsage,dueUsage,dueDate,status,title,computedStatusLabel}=record;
+    currentUsage,dueUsage,dueDate,calendarLimit,readingWarning,status,title,computedStatusLabel}=record;
    return businessJson({canComplete:true,canUpdateUsage:true,record:{id,assetId:id,assetTitle,assetMeta,assetKind,
-    assetCategoryLabel,maintenanceType,triggerType,usageMetric,assetUsageMetric,currentUsage,dueUsage,dueDate,status,title,computedStatusLabel}});
+    assetCategoryLabel,maintenanceType,triggerType,usageMetric,assetUsageMetric,currentUsage,dueUsage,dueDate,calendarLimit,readingWarning,status,title,computedStatusLabel}});
   }
   const {completedAt,completedUsage,completedNotes,completedBy,maintenanceWork}=await businessBody(request);
   await completeAssetMaintenanceRecord(record.userId,record.id,{completedAt,completedUsage,completedNotes,completedBy,maintenanceWork},

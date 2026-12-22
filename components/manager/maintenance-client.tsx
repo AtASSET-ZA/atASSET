@@ -24,6 +24,8 @@ type OwnerMaintenanceRecord = {
     triggerType: TriggerType;
     status: 'upcoming' | 'done' | 'cancelled';
     computedStatusLabel: string;
+    readingWarning?: string;
+    calendarLimit?: {alertDays:number;months:number|null}|null;
     dueDate: string | null;
     dueUsage: number | null;
     usageMetric: 'hours' | 'km' | 'percentage' | null;
@@ -53,6 +55,9 @@ type ScheduleDraft = {
     triggerType: TriggerType;
     title: string;
     notes: string;
+    combined?: boolean;
+    calendarDays?: string;
+    calendarMonths?: string;
     dueDate: string;
     dueUsage: string;
     alertBeforeValue: string;
@@ -113,7 +118,7 @@ function ownerMaintenanceDueLabel(record: OwnerMaintenanceRecord): string {
     }
     if (record.triggerType === 'usage' && record.dueUsage !== null) {
         const unit = maintenanceUnit(record.usageMetric ?? 'hours', record.dueUsage);
-        return `Due at ${new Intl.NumberFormat('en-ZA', { maximumFractionDigits: 2 }).format(record.dueUsage)} ${unit}`;
+        return `Due at ${new Intl.NumberFormat('en-ZA', { maximumFractionDigits: 2 }).format(record.dueUsage)} ${unit}` + (record.calendarLimit && record.dueDate ? " or "+new Date(record.dueDate+"T00:00:00Z").toLocaleDateString("en-GB",{dateStyle:"long",timeZone:"UTC"}) : "");
     }
     return 'Due target unavailable';
 }
@@ -296,12 +301,12 @@ export default function ManagerMaintenanceClient({ publicAssetCode = '', assetId
     function update<K extends keyof ScheduleDraft>(key: K, value: ScheduleDraft[K]) {
         setDraft((current) => ({ ...current, [key]: value }));
     }
-    function changeTriggerType(triggerType: TriggerType) {
+    function changeTriggerType(triggerType: TriggerType, combined=false) {
         if (!asset)
             return;
         setDraft((current) => ({
             ...current,
-            triggerType,
+            triggerType,combined,
             alertBeforeValue: triggerType === 'date'
                 ? '7'
                 : usageMetricFor(asset) === 'km'
@@ -331,7 +336,8 @@ export default function ManagerMaintenanceClient({ publicAssetCode = '', assetId
                 triggerType: draft.triggerType,
                 title: draft.title,
                 notes: draft.notes,
-                dueDate: draft.triggerType === 'date' ? draft.dueDate : null,
+                dueDate: draft.triggerType === 'date' || draft.combined ? draft.dueDate : null,
+                calendarLimit:draft.combined ? {alertDays:Number(draft.calendarDays??7),months:draft.recurringEnabled?Number(draft.calendarMonths??12):null}:null,
                 dueUsage: draft.triggerType === 'usage' ? draft.dueUsage : null,
                 usageMetric: draft.triggerType === 'usage' ? usageMetric : null,
                 alertBeforeValue: draft.alertBeforeValue,
@@ -407,7 +413,7 @@ export default function ManagerMaintenanceClient({ publicAssetCode = '', assetId
                 {upcomingMaintenance.title?.trim() ? (<h2 className={styles.maintenanceActiveTitle}>{upcomingMaintenance.title}</h2>) : null}
                 <div className={styles.maintenanceNextDue}>
                   <span>Next due</span>
-                  <strong>{ownerMaintenanceDueLabel(upcomingMaintenance)}</strong>
+                  <strong>{ownerMaintenanceDueLabel(upcomingMaintenance)}</strong>{upcomingMaintenance.readingWarning && <p>{upcomingMaintenance.readingWarning}</p>}
                 </div>
               </section>) : null}
 
@@ -477,7 +483,8 @@ export default function ManagerMaintenanceClient({ publicAssetCode = '', assetId
 
                 <label className={styles.maintenanceField}>
                   <span>Based on</span>
-                  <select value={draft.triggerType} onChange={(event) => changeTriggerType(event.target.value as TriggerType)}>
+                  <select value={draft.combined?'both':draft.triggerType} onChange={(event) => event.target.value==='both' ? changeTriggerType('usage',true) : changeTriggerType(event.target.value as TriggerType)}>
+                    {asset.usageMode !== 'none' && <option value="both">Whichever comes first</option>}
                     {asset.usageMode === 'percent' ? (<>
                         <option value="date">Date</option>
                         <option value="usage">Usage</option>
@@ -488,6 +495,14 @@ export default function ManagerMaintenanceClient({ publicAssetCode = '', assetId
                   </select>
                 </label>
 
+                {draft.combined && <>
+                  <label className={styles.maintenanceField}><span>Due date</span>
+                    <DateInput required value={draft.dueDate} onValueChange={value=>update('dueDate',value)}/></label>
+                  <label className={styles.maintenanceField}><span>Reminder days before</span>
+                    <input type="number" required min="0" max="36500" value={draft.calendarDays??'7'} onChange={e=>update('calendarDays',e.target.value)}/></label>
+                  {draft.recurringEnabled && <label className={styles.maintenanceField}><span>Repeat every (months)</span>
+                    <input type="number" required min="1" max="1200" value={draft.calendarMonths??'12'} onChange={e=>update('calendarMonths',e.target.value)}/></label>}
+                </>}
                 {draft.triggerType === 'usage' ? (<>
                     <label className={styles.maintenanceField}>
                       <span>Due at {usageLabel(asset)}</span>

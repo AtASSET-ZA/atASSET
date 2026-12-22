@@ -121,8 +121,8 @@ export async function configureTrackingUsage(client: PoolClient, ownerId: string
    mode='tracking',daily_usage=NULL,last_estimated_date=NULL,metric=EXCLUDED.metric,baseline_value=EXCLUDED.baseline_value,baseline_at=EXCLUDED.baseline_at,moving_seconds=0,distance_km=0,updated_at=now()`,
   [assetId, ownerId, input.enabled, usage.metric, reading]);
   await client.query('DELETE FROM public.asset_tracking_usage_buckets WHERE asset_id=$1', [assetId]);
-  await client.query("SELECT set_config('aim4price.tracking_usage_write','on',true),set_config('aim4price.audit_source','Tracking · confirmed meter reading',true)");
+  await client.query("SELECT set_config('aim4price.tracking_usage_write','on',true),set_config('aim4price.actual_meter_at',now()::text,true),set_config('aim4price.audit_source','Tracking · confirmed meter reading',true)");
   await client.query(`UPDATE public.asset_register_items SET hours=$3,specs_json=(coalesce(specs_json,'{}'::jsonb)-'trackingUsage') ||
    jsonb_build_object('hours',$3::numeric,'usageAmount',$3::numeric,'usage_amount',$3::numeric,'engine_hours',$3::numeric,'km',$3::numeric,'kilometres',$3::numeric,'kilometers',$3::numeric),updated_at=now() WHERE id=$1 AND user_id=$2`, [assetId, ownerId, reading]);
-  await client.query("SELECT set_config('aim4price.tracking_usage_write','',true)");
+  await client.query("SELECT set_config('aim4price.actual_meter_at','',true),set_config('aim4price.tracking_usage_write','',true)");
 }

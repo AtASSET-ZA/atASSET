@@ -144,7 +144,7 @@ function maintenanceMeta(alert: MaintenanceAlert): string {
 
   const due = usageLabel(alert.dueUsage, alert.usageMetric);
   const current = usageLabel(alert.currentUsage, alert.usageMetric);
-  return [due ? `Due at ${due}` : '', current ? `Current ${current}` : ''].filter(Boolean).join(' • ');
+  return [due ? `Due at ${due}` + (alert.dueDate ? ' or '+dateLabel(alert.dueDate) : '') : '', current ? `Current ${current}` : ''].filter(Boolean).join(' • ');
 }
 
 function sectionForAlert(status: MaintenanceAlert['computedStatus'] | LicenseAlert['computedStatus']): OverviewSection {

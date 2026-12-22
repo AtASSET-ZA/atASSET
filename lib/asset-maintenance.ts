@@ -50,7 +50,25 @@ export type AssetMaintenanceFieldManagerOption = {
   isActive: boolean;
 };
 
+export type CalendarLimit = { alertDays: number; months: number | null };
+
+export function calendarLimitFor(value: unknown, date: unknown, repeat: boolean): CalendarLimit | null {
+  if (value == null) return null;
+  if (!isRecord(value) || !/^\d{4}-\d{2}-\d{2}$/.test(asText(date)) || !completionDateOnly(date)) throw Error('DUE_DATE_REQUIRED');
+  const {alertDays,months} = value;
+  if (typeof alertDays !== 'number' || !Number.isSafeInteger(alertDays) || alertDays < 0 || alertDays > 36500)
+    throw Error('INVALID_CALENDAR_REMINDER');
+  if (!repeat) return { alertDays, months:null };
+  if (typeof months !== 'number' || !Number.isSafeInteger(months) || months < 1 || months > 1200)
+    throw Error('RECURRING_INTERVAL_REQUIRED');
+  return { alertDays, months };
+}
+
 export type AssetMaintenanceRecord = {
+  calendarLimit?: CalendarLimit | null;
+  dateLeads?: boolean;
+  readingWarning?: string;
+
   reminderRevision?: string;
   scheduledByBusiness?: string;
   id: string;
@@ -137,6 +155,7 @@ export type AssetMaintenanceListResult = {
 };
 
 export type AssetMaintenanceDraftInput = {
+  calendarLimit?: unknown;
   temporaryPin?: unknown;
   dealerRecipient?: unknown;
   routing?: unknown;
@@ -212,6 +231,8 @@ export type AssetMaintenanceAlert = {
 };
 
 type MaintenanceRow = {
+  calendar_limit?: CalendarLimit | null;
+  meter_confirmed_at?: string | Date | null;
   reminder_revision?: Date | string | null;
   id: string;
   user_id: string;
@@ -731,6 +752,14 @@ function computeRecordStatus(input: {
   return { computedStatus: 'upcoming', daysUntilDue: null, remainingUsage };
 }
 
+function readingWarning(confirmed: string | Date | null | undefined, reading:number|null) {
+  if (reading == null) return 'No confirmed meter reading.';
+  const date = confirmed && completionDateOnly(toIsoString(confirmed));
+  if (!date) return 'Last reading date unknown.';
+  const age = daysBetweenDateOnly(todayJohannesburgDateOnly(),date);
+  return age >= 30 ? `Last confirmed reading was ${age} days ago.` : undefined;
+}
+
 function mapMaintenanceRow(row: MaintenanceRow): AssetMaintenanceRecord {
   const asset = assetOptionFromMaintenanceRow(row);
   const maintenanceType = normalizeMaintenanceType(row.maintenance_type);
@@ -742,12 +771,13 @@ function mapMaintenanceRow(row: MaintenanceRow): AssetMaintenanceRecord {
   const meter = {hours:asNumber(row.asset_hours),lifeWorkedPercent:asNumber(row.asset_life_worked_percent),kind:asText(row.asset_kind),specsJson:isRecord(row.asset_specs_json)?row.asset_specs_json:{}};
   const metadata = isRecord(meter.specsJson.trackingUsage) ? meter.specsJson.trackingUsage : {};
   const estimatedUsage = status === 'upcoming' && triggerType === 'usage' && metadata.source === 'Average usage' && metadata.estimated === true && metadata.metric === usageMetric ? asset.usageReading : null;
-  const currentUsage = triggerType === 'usage' ? confirmedAssetUsage(meter) : null;
+  const unconfirmedEstimate = metadata.estimated === true && metadata.metric === usageMetric && metadata.baselineValue == null;
+  const currentUsage = triggerType === 'usage' && !unconfirmedEstimate ? confirmedAssetUsage(meter) : null;
   const estimatedDueDate = status === 'upcoming' && triggerType === 'usage' && metadata.source === 'Average usage' && metadata.enabled === true && metadata.metric === usageMetric && dueUsage !== null && asset.usageReading !== null
     ? estimatedServiceDate(asset.usageReading,dueUsage,Number(metadata.dailyUsage),Array.isArray(metadata.workingDays)?metadata.workingDays:[]) : null;
   const alertBeforeValue = asNumber(row.alert_before_value);
   const alertBeforeUnit = row.alert_before_unit ? normalizeIntervalUnit(row.alert_before_unit, triggerType === 'date' ? 'days' : usageMetric ?? 'hours') : null;
-  const statusInfo = computeRecordStatus({
+  const primary = computeRecordStatus({
     status,
     triggerType,
     dueDate,
@@ -757,9 +787,26 @@ function mapMaintenanceRow(row: MaintenanceRow): AssetMaintenanceRecord {
     alertBeforeUnit,
     usageMetric,
   });
-
+  const calendarLimit = triggerType === 'usage' && dueDate ? row.calendar_limit : null;
+  const calendar = calendarLimit && computeRecordStatus({
+    status,triggerType:'date',dueDate,dueUsage:null,currentUsage:null,
+    alertBeforeValue:calendarLimit.alertDays,alertBeforeUnit:'days',usageMetric:null,
+  });
+  const rank = (s:AssetMaintenanceComputedStatus) => s==='overdue'?3:s==='due'?2:s==='due_soon'?1:0;
+  // Compare urgency, never a number of hours with a number of days.
+  const dateLeads = !!calendar && status==='upcoming' && (
+    rank(calendar.computedStatus)>rank(primary.computedStatus) ||
+    (rank(calendar.computedStatus)===rank(primary.computedStatus) &&
+      (calendar.computedStatus!=='upcoming' || !estimatedDueDate || dueDate!<=estimatedDueDate))
+  );
+  const statusInfo = {...primary,daysUntilDue:calendar?.daysUntilDue ?? primary.daysUntilDue,
+    computedStatus:dateLeads && calendar ? calendar.computedStatus : primary.computedStatus};
+  const baseline = metadata.metric===usageMetric && typeof metadata.baselineAt==='string' ? metadata.baselineAt : null;
   return {
     id: asText(row.id),
+    calendarLimit, dateLeads,
+    readingWarning: status==='upcoming' && (usageMetric==='hours'||usageMetric==='km')
+      ? readingWarning(baseline ?? row.meter_confirmed_at,currentUsage) : undefined,
     userId: asText(row.user_id),
     assetId: asset.id,
     assetTitle: asset.title,
@@ -776,7 +823,7 @@ function mapMaintenanceRow(row: MaintenanceRow): AssetMaintenanceRecord {
     triggerType,
     status,
     computedStatus: statusInfo.computedStatus,
-    computedStatusLabel: `${estimatedUsage !== null ? 'Estimated · ' : ''}${statusLabel(statusInfo.computedStatus)}`,
+    computedStatusLabel: `${!dateLeads && estimatedUsage !== null ? 'Estimated · ' : ''}${statusLabel(statusInfo.computedStatus)}`,
     title: asText(row.title),
     notes: asLongText(row.notes),
     reminderRevision: row.reminder_revision ? toIsoString(row.reminder_revision) : undefined,
@@ -867,7 +914,8 @@ async function ensureAssetMaintenanceTablesOnce(): Promise<void> {
       status,
       title,
       notes,
-      reminder_revision,
+      reminder_revision, calendar_limit,
+      (select meter_confirmed_at from public.asset_register_items limit 1),
       (select routing from maintenance_schedule_routes limit 1),
       (select record_id from maintenance_assignment_emails limit 1),
       assigned_field_manager_id,
@@ -935,6 +983,26 @@ async function ensureAssetMaintenanceTablesOnce(): Promise<void> {
   `);
 
   await db.query(`alter table public.asset_maintenance_records add column if not exists title text`);
+  await db.query(`ALTER TABLE public.asset_maintenance_records ADD COLUMN IF NOT EXISTS calendar_limit jsonb;
+ALTER TABLE public.asset_register_items ADD COLUMN IF NOT EXISTS meter_confirmed_at timestamptz;
+
+-- Runs before reconcile_tracking_usage_reading consumes the same-reading flag.
+CREATE OR REPLACE FUNCTION public.maintenance_meter_confirmation() RETURNS trigger LANGUAGE plpgsql AS $meter$
+BEGIN
+  IF current_setting('aim4price.tracking_usage_write',true)='on' THEN
+    IF nullif(current_setting('aim4price.actual_meter_at',true),'') IS NOT NULL THEN
+      NEW.meter_confirmed_at := current_setting('aim4price.actual_meter_at')::timestamptz;
+      PERFORM set_config('aim4price.actual_meter_at','',true);
+    END IF;
+  ELSIF NEW.hours IS NULL THEN
+    NEW.meter_confirmed_at := NULL;
+  ELSIF TG_OP='INSERT' OR NEW.hours IS DISTINCT FROM OLD.hours OR current_setting('aim4price.confirm_usage',true)='on' THEN
+    NEW.meter_confirmed_at := clock_timestamp();
+  END IF;
+  RETURN NEW;
+END $meter$;
+CREATE OR REPLACE TRIGGER maintenance_meter_confirmation BEFORE INSERT OR UPDATE ON public.asset_register_items
+  FOR EACH ROW EXECUTE FUNCTION public.maintenance_meter_confirmation();`);
   // Null preserves existing delivery keys until the schedule target changes.
   await db.query('ALTER TABLE public.asset_maintenance_records ADD COLUMN IF NOT EXISTS reminder_revision timestamptz');
   // Keep addresses outside the audited record and dealer-facing maintenance history.
@@ -1079,6 +1147,7 @@ function maintenanceSelectSql(whereClause: string): string {
   return `
     select
       m.*,
+      to_jsonb(ai)->>'meter_confirmed_at' AS meter_confirmed_at,
       ef.id as asset_family_id,
       ef.family_key as asset_family_key,
       coalesce(to_jsonb(ai)->>'sector_id', ef.sector_id::text) as asset_sector_id,
@@ -1756,7 +1825,9 @@ function normalizeDraftForSave(userId: string, input: AssetMaintenanceDraftInput
   const maintenanceType = normalizeMaintenanceType(input.maintenanceType ?? existing?.maintenanceType ?? 'service');
   const assetMetric = assetUsageMetric(asset);
   const usageMetric = triggerType === 'usage' ? normalizeUsageMetric(input.usageMetric ?? existing?.usageMetric ?? assetMetric, assetMetric) : null;
-  const dueDate = triggerType === 'date' ? toDateOnly(input.dueDate ?? existing?.dueDate) : null;
+  const limit = input.calendarLimit === undefined ? existing?.calendarLimit : input.calendarLimit;
+  const targetDate = input.dueDate ?? existing?.dueDate;
+  const dueDate = triggerType === 'date' || limit ? toDateOnly(targetDate) : null;
   const dueUsage = triggerType === 'usage' ? nonNegativeNumber(input.dueUsage ?? existing?.dueUsage) : null;
   const defaultAlert = defaultAlertBefore(triggerType === 'date' ? 'date' : usageMetric ?? assetMetric);
   const alertBeforeValue = nonNegativeNumber(input.alertBeforeValue ?? existing?.alertBeforeValue ?? defaultAlert.value);
@@ -1783,6 +1854,7 @@ function normalizeDraftForSave(userId: string, input: AssetMaintenanceDraftInput
     assetId: asset.id,
     maintenanceType,
     triggerType,
+    calendarLimit: triggerType==='usage' ? calendarLimitFor(limit,targetDate,recurringEnabled) : null,
     title: asText(input.title ?? existing?.title).slice(0, 180),
     notes: asLongText(input.notes ?? existing?.notes),
     dueDate,
@@ -1875,7 +1947,7 @@ export async function createAssetMaintenanceRecord(userId: string, input: AssetM
         alert_before_unit,
         recurring_enabled,
         recurring_interval_value,
-        recurring_interval_unit,
+        recurring_interval_unit, calendar_limit,
         created_at,
         updated_at
       )
@@ -1896,7 +1968,7 @@ export async function createAssetMaintenanceRecord(userId: string, input: AssetM
         $13,
         $14,
         $15,
-        $16,
+        $16, $17::jsonb,
         now(),
         now()
       )
@@ -1919,6 +1991,7 @@ export async function createAssetMaintenanceRecord(userId: string, input: AssetM
       draft.recurringEnabled,
       draft.recurringIntervalValue,
       draft.recurringIntervalUnit,
+      draft.calendarLimit,
     ],
   );
 
@@ -1978,7 +2051,7 @@ export async function updateAssetMaintenanceRecord(userId: string, maintenanceId
         alert_before_unit = $14,
         recurring_enabled = $15,
         recurring_interval_value = $16,
-        recurring_interval_unit = $17,
+        recurring_interval_unit = $17, calendar_limit = $18::jsonb,
         reminder_revision = CASE WHEN
           (asset_register_item_id, maintenance_type, trigger_type, due_date, due_usage, usage_metric)
           IS DISTINCT FROM ($3::uuid, $4, $5, $10::date, $11, $12)
@@ -2006,6 +2079,7 @@ export async function updateAssetMaintenanceRecord(userId: string, maintenanceId
       draft.recurringEnabled,
       draft.recurringIntervalValue,
       draft.recurringIntervalUnit,
+      draft.calendarLimit,
     ],
   );
 
@@ -2102,6 +2176,11 @@ async function createNextRecurringRecord(
       : completedDate;
     nextDueDate = addDateInterval(baseDate, completedRecord.recurringIntervalValue, completedRecord.recurringIntervalUnit);
   } else {
+    if (completedRecord.calendarLimit?.months) {
+      if (completedRecord.completedUsage == null && completedRecord.currentUsage == null) throw Error('COMPLETION_USAGE_REQUIRED');
+      const completedOn = completionDateOnly(completedRecord.completedAtIso) ?? todayJohannesburgDateOnly();
+      nextDueDate = addDateInterval(completedOn, completedRecord.calendarLimit.months, 'months');
+    }
     // Recurring usage is measured from when the work was actually completed.
     // If an owner services early at 2 500 hours on a 250-hour interval, the
     // replacement is due at 2 750 hours rather than the old schedule plus 250.
@@ -2132,7 +2211,7 @@ async function createNextRecurringRecord(
         recurring_enabled,
         recurring_interval_value,
         recurring_interval_unit,
-        generated_from_maintenance_id,
+        generated_from_maintenance_id, calendar_limit,
         created_at,
         updated_at
       )
@@ -2154,7 +2233,7 @@ async function createNextRecurringRecord(
         $14,
         $15,
         $16,
-        $17::uuid,
+        $17::uuid, $18::jsonb,
         now(),
         now()
       where exists (
@@ -2185,6 +2264,7 @@ async function createNextRecurringRecord(
       completedRecord.recurringIntervalValue,
       completedRecord.recurringIntervalUnit,
       completedRecord.id,
+      completedRecord.calendarLimit ?? null,
     ],
   );
 
@@ -2468,6 +2548,9 @@ export function buildAlertBody(record: AssetMaintenanceRecord): string {
   const typeLabel = record.maintenanceType === 'checkup' ? 'Checkup' : 'Service';
   const metric = record.usageMetric ?? record.assetUsageMetric;
 
+  if (record.calendarLimit && record.dueDate) {
+    return `${typeLabel} due at ${formatUsage(record.dueUsage,metric)} or on ${formatDateLabel(record.dueDate)}, whichever comes first.`;
+  }
   if (record.triggerType === 'date') {
     if (!record.dueDate) return `${typeLabel} is upcoming.`;
     if (record.computedStatus === 'overdue' && typeof record.daysUntilDue === 'number') {

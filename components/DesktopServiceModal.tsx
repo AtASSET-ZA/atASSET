@@ -42,6 +42,7 @@ export type DesktopServiceRecord = {
   assetCondition?: string | null;
   assetMeta?: string | null;
   maintenanceType: 'service' | 'checkup';
+  calendarLimit?: {months:number|null;alertDays:number}|null;
   triggerType?: 'date' | 'usage';
   dueDate?: string | null;
   dueUsage?: number | null;
@@ -82,7 +83,7 @@ function intervalLabel(record: DesktopServiceRecord): string {
   const value = record.recurringIntervalValue;
   const interval = maintenanceUnit(record.recurringIntervalUnit, value);
   const unit = value === 1 ? interval.replace(/s$/, '') : interval;
-  return `Every ${value.toLocaleString('en-ZA', { maximumFractionDigits: 2 })} ${unit}`;
+  return `Every ${value.toLocaleString('en-ZA', { maximumFractionDigits: 2 })} ${unit}` + (record.calendarLimit?.months ? " or "+record.calendarLimit.months+" months" : "");
 }
 
 function CloseIcon() {
@@ -250,7 +251,7 @@ export default function DesktopServiceModal({
   const asksRecurrence = canManageSchedule && !standalone && !isSeparateCompletion && !!record.recurringEnabled;
   const stageCount = asksRecurrence ? 4 : 3;
   const scheduledDescription = record.triggerType === 'usage' && record.dueUsage != null
-    ? `Complete the ${actionName} due at ${record.dueUsage.toLocaleString('en-ZA')}${unit === '%' ? '%' : ' ' + maintenanceUnit(metric, record.dueUsage)}.`
+    ? `Complete the ${actionName} due at ${record.dueUsage.toLocaleString('en-ZA')}${unit === '%' ? '%' : ' ' + maintenanceUnit(metric, record.dueUsage)}${record.calendarLimit && record.dueDate ? ' or '+new Date(record.dueDate+'T00:00:00Z').toLocaleDateString('en-GB',{dateStyle:'long',timeZone:'UTC'}) : ''}.`
     : record.dueDate
       ? `Complete the ${actionName} due ${new Date(record.dueDate.slice(0, 10) + 'T12:00:00').toLocaleDateString('en-ZA', { day: 'numeric', month: 'short', year: 'numeric' })}.`
       : `Complete the scheduled ${actionName}.`;

@@ -1,4 +1,6 @@
 'use client';
+
+import MaintenanceReadingWarning from './MaintenanceReadingWarning';
 import { CheckIcon } from '../app/maintenance/ScheduleFields';
 import { maintenanceUnit } from '../lib/maintenance-units';
 import owner from '../app/maintenance/page.module.css';
@@ -255,6 +257,7 @@ function formatDate(value: string | null, includeTime = false): string {
 }
 
 function dueLabel(record: DealerMaintenanceRecordSummary, fallbackMetric: string): string {
+  if(record.calendarLimit)return `${formatUsage(record.dueUsage,record.usageMetric || fallbackMetric)} or ${formatDate(record.dueDate)}`;
   return record.triggerType === 'usage'
     ? formatUsage(record.dueUsage, record.usageMetric || fallbackMetric)
     : formatDate(record.dueDate);
@@ -262,7 +265,7 @@ function dueLabel(record: DealerMaintenanceRecordSummary, fallbackMetric: string
 
 function remainingLabel(record: DealerMaintenanceRecordSummary, fallbackMetric: string): string {
   if (record.status === 'done') return record.completedAtIso ? `Completed ${formatDate(record.completedAtIso)}` : 'Completed';
-  if (record.triggerType === 'date') {
+  if (record.triggerType === 'date' || record.dateLeads) {
     if (!record.dueDate) return 'Not set';
     const days = Math.ceil((new Date(`${record.dueDate}T00:00:00`).getTime() - Date.now()) / 86_400_000);
     if (days < 0) return `${Math.abs(days)} days overdue`;
@@ -276,6 +279,7 @@ function remainingLabel(record: DealerMaintenanceRecordSummary, fallbackMetric: 
 
 function recurringLabel(record: DealerMaintenanceRecordSummary): string {
   if (!record.recurringEnabled) return 'Not recurring';
+  if (record.calendarLimit?.months) return `Every ${formatUsage(record.recurringIntervalValue,record.usageMetric || 'hours')} or ${record.calendarLimit.months} months`;
   if (record.recurringIntervalValue === null || !record.recurringIntervalUnit) return 'Recurring';
   return `Every ${record.recurringIntervalValue.toLocaleString('en-US').replaceAll(',', ' ')} ${maintenanceUnit(record.recurringIntervalUnit, record.recurringIntervalValue)}`;
 }
@@ -308,11 +312,11 @@ function assetMatchesProximityFilters(
   if (dayLimit === null && hourLimit === null && kilometreLimit === null) return true;
 
   return asset.openMaintenanceRecords.some((record) => {
-    if (record.triggerType === 'date') {
-      if (dayLimit === null || !record.dueDate) return false;
+    if (record.dueDate && dayLimit !== null) {
       const remainingDays = daysUntilMaintenance(record.dueDate);
-      return remainingDays !== null && remainingDays <= dayLimit;
+      if (remainingDays !== null && remainingDays <= dayLimit) return true;
     }
+    if (record.triggerType === 'date') return false;
 
     if (record.remainingUsage === null) return false;
     const metric = record.usageMetric || asset.usageMetric;
@@ -331,7 +335,7 @@ function trackerCardStatusClass(
 }
 
 function trackerStatusForRecord(record: DealerMaintenanceRecordSummary): DealerMaintenanceTrackerStatus {
-  if (record.triggerType === 'usage' && record.currentUsage === null) return 'usage_needed';
+  if (!record.dateLeads && record.triggerType === 'usage' && record.currentUsage === null) return 'usage_needed';
   if (record.computedStatus === 'overdue') return 'overdue';
   if (record.computedStatus === 'due') return 'due';
   if (record.computedStatus === 'due_soon') return 'due_soon';
@@ -1344,6 +1348,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
                       <h2 className={owner.invoiceTitle}>{asset.assetTitle}</h2>
                       <p className={styles.ownerName}>{asset.ownerName}</p>
                       <p className={owner.ledgerMeta}>{['Usage: ' + formatUsage(asset.currentUsage, asset.usageMetric), identifier].filter(Boolean).join(' · ')}</p>
+                      {record && <MaintenanceReadingWarning record={record} assetId={asset.assetId} onSaved={!dealerAppMode && asset.ownerUserId===asset.dealerUserId && !asset.sharedLink ? refreshSharedWork : undefined}/>}
                       <div className={owner.ledgerBadges}>
                         <span className={`${owner.maintenanceStatusPill} ${danger ? owner.maintenanceStatusDanger : soon ? owner.maintenanceStatusWarning : owner.maintenanceStatusGood}`}>{asset.statusLabel}</span>
                         {record && !isCompletedCard && <span className={owner.timingLabel}>{remainingLabel(record,asset.usageMetric)}</span>}
@@ -1560,6 +1565,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
                                   <AssetDetailIcon kind="status" />{isCompletedCard ? 'Completed' : asset.statusLabel}
                                 </span>
                               </div>
+                              {dealerAppMode && asset.nextMaintenance && <MaintenanceReadingWarning record={asset.nextMaintenance} assetId={asset.assetId}/>}
                               {dealerAppMode && <AppMaintenanceActions apiBase={`/api/dealer/maintenance/${asset.accessId}`} assetTitle={asset.assetTitle} scheduleLabel={asset.scheduleProposals.some(p => p.status === 'pending') ? 'Create schedule' : asset.nextMaintenance ? 'Edit schedule' : 'Schedule maintenance'} canViewChecklist={asset.permissions.canAddMaintenance || asset.permissions.canViewMaintenanceReports || asset.permissions.canCreateMaintenanceSchedules} canParts={asset.permissions.canViewParts || asset.permissions.canAddParts} onRecord={asset.permissions.canAddMaintenance ? () => setWorkChoiceAsset(asset) : undefined} onSchedule={asset.permissions.canCreateMaintenanceSchedules ? () => {setSelectedSchedule(isCompletedCard ? null : asset.nextMaintenance?.id || null);setNewSchedule(isCompletedCard);setScheduleAccessId(asset.accessId)} : undefined} />}
                               <div className={assetStyles.assetDetailRow}><span className={cardLayout.detailLabel}><AssetDetailIcon kind="maintenance"/>{isCompletedCard ? 'Work type' : 'Next'}</span><strong>{asset.nextMaintenance?.title || 'Nothing currently due'}</strong></div>
                               <div className={assetStyles.assetDetailRow}><span className={cardLayout.detailLabel}><AssetDetailIcon kind="year"/>{isCompletedCard ? 'Completed on' : asset.nextMaintenance?.maintenanceType === 'checkup' ? 'Checkup due' : 'Service due'}</span><strong>{asset.nextMaintenance ? (isCompletedCard ? formatDate(asset.nextMaintenance.completedAtIso) : dueLabel(asset.nextMaintenance, asset.usageMetric)) : 'Not scheduled'}</strong></div>

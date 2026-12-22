@@ -38,10 +38,11 @@ type LocationEditorProps = {
   fixedLocation?: boolean;
   onModeChange?: (item: FixedLocationUpdate) => void;
   statusHost?: HTMLSpanElement | null;
+  onMapCancel?: () => void;
   fromRegisterCard?: boolean;
 };
 export default function AssetLocationEditor({location, onSave, siteEndpoint, showLocationSummary = true, viewMapHref,
-  onTracking, trackingAssetId, modeAssetId, fixedLocation = false, onModeChange, statusHost, fromRegisterCard}: LocationEditorProps) {
+  onTracking, trackingAssetId, modeAssetId, fixedLocation = false, onModeChange, statusHost, onMapCancel, fromRegisterCard}: LocationEditorProps) {
  const [view, setView] = useState<LocationView>('choice');
  const [lat, setLat] = useState(String(location.latitude ?? ''));
  const [lng, setLng] = useState(String(location.longitude ?? ''));
@@ -142,8 +143,13 @@ export default function AssetLocationEditor({location, onSave, siteEndpoint, sho
      <button type="button" onClick={() => setRetry(value => value + 1)}>Try again</button>
    </div></> : <p role="status">Loading location settings…</p>}
  </section>;
+ const mapFooter = onMapCancel && <footer className={editorStyles.footer}>
+   {setting?.confirmed && <button type="button" data-location-back disabled={busy}
+     onClick={() => screen === 'movement' ? returnToChoices(true) : navigate('movement')}>Back</button>}
+   <button type="button" disabled={busy} onClick={onMapCancel}>Cancel</button>
+ </footer>;
  if (screen === 'movement') {
-   return <section className={editorStyles.movementPanel} data-location-view="movement">
+   return <section className={editorStyles.movementPanel} data-map-options={onMapCancel ? true : undefined} data-location-view="movement">
      <h4 ref={heading} tabIndex={-1}>
        {confirmDevice ? 'Stop tracking this asset?' : 'Can this asset move?'}
      </h4>
@@ -154,19 +160,20 @@ export default function AssetLocationEditor({location, onSave, siteEndpoint, sho
          <button type="button" disabled={busy} onClick={() => void changeMode(true, confirmDevice)}>Stop tracking and use fixed location</button>
        </div>
      </div> : <>
-       <div ref={movementChoices} className={editorStyles.movementOptions} role="group" aria-label="Asset movement">
-         {movementOptions.map(option => <button key={option.label} type="button" aria-pressed={setting?.confirmed ? fixed === option.fixed : undefined}
+       <div ref={movementChoices} className={onMapCancel ? editorStyles.mapCards : editorStyles.movementOptions} role="group" aria-label="Asset movement">
+         {movementOptions.map(option => <button key={option.label} type="button" data-fixed={option.fixed} aria-pressed={setting?.confirmed ? fixed === option.fixed : undefined}
            disabled={busy} onClick={() => void changeMode(option.fixed)}>
+           {onMapCancel ? <LocationSymbol type={option.fixed ? 'pin' : 'route'} /> :
            <svg viewBox="0 0 24 24" aria-hidden="true" className={editorStyles.radioIcon}>
              <circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" strokeWidth="1.7"/>
              {setting?.confirmed && fixed === option.fixed && <circle cx="12" cy="12" r="4.5" fill="currentColor"/>}
-           </svg>
-           <span><strong>{option.label}</strong><small>{option.description}</small></span>
+           </svg>}
+           <span><strong>{option.label}</strong><small>{onMapCancel ? (option.fixed ? 'Keep a fixed pin with tracking off.' : 'Track the asset’s route.') : option.description}</small></span>
          </button>)}
        </div>
-       {setting?.confirmed && <div className={editorStyles.footer}>
+       {mapFooter ?? (setting?.confirmed && <div className={editorStyles.footer}>
          <button type="button" data-location-back className={choiceStyles.back} disabled={busy} onClick={() => returnToChoices(true)}>Back</button>
-       </div>}
+       </div>)}
      </>}
      {busy && <p role="status">Saving movement setting…</p>}
      {error && <p role="alert" className={styles.assetSettingsError}>{error}</p>}
@@ -177,17 +184,19 @@ export default function AssetLocationEditor({location, onSave, siteEndpoint, sho
    <span>{fixed ? 'Fixed location' : 'Can move'}</span><span aria-hidden="true"> · </span>
    <button ref={movementButton} type="button" aria-label="Change asset movement" onClick={() => navigate('movement')}>Change</button>
  </span>;
+ const mapChoices = Boolean(onMapCancel && fixed && screen === 'choice');
  const gridClass = `${styles.assetSettingsLocationChoiceGrid} ${advancedStyles.locationChoices} ${editorStyles.choiceGrid}`;
- return <section data-location-view={!hasMenu && screen === 'methods' ? 'choice' : screen} className={`${styles.assetSettingsSection} ${styles.assetSettingsLocationSection} ${editorStyles.editor}`}>
+ return <section data-map-options={mapChoices || undefined} data-location-view={!hasMenu && screen === 'methods' ? 'choice' : screen} className={`${styles.assetSettingsSection} ${styles.assetSettingsLocationSection} ${editorStyles.editor}`}>
  {movementStatus && (statusHost ? createPortal(movementStatus, statusHost) : movementStatus)}
  {screen==='choice' || screen==='methods' ? <>
  {showLocationSummary && (screen === 'choice' || !hasMenu) && <div className={styles.assetSettingsLocationCurrent}><div className={styles.assetSettingsLocationCurrentMain}><AssetActionIcon action="location" className={styles.assetSettingsOptionIcon}/><div><strong>{note||'Asset location'}</strong><p>{lat&&lng?`${lat}, ${lng}`:'No location saved yet.'}</p></div>{lat&&lng&&<a className={styles.assetSettingsMapLink} href={viewMapHref||`https://www.google.com/maps?q=${encodeURIComponent(lat+','+lng)}`} target={viewMapHref?undefined:"_blank"} rel="noreferrer">{viewMapHref?'View on asset map':'View map'}</a>}</div></div>}
- {screen === 'choice' ? <div data-movement-menu className={gridClass}>
-   <button ref={firstAction} type="button" className={styles.assetSettingsOptionButton} data-location-action="position" onClick={() => navigate('methods')}>
-     <AssetActionIcon action="location" className={styles.assetSettingsOptionIcon}/>
-     <span><strong>{pinLabel}</strong><small>{fixed ? 'Set its map pin.' : 'Update its map pin.'}</small></span>
+ {mapChoices && <h4>How would you like to set the location?</h4>}
+ {screen === 'choice' ? <><div data-movement-menu className={mapChoices ? editorStyles.mapCards : gridClass}>
+   <button ref={firstAction} type="button" className={mapChoices ? undefined : styles.assetSettingsOptionButton} data-location-action="position" onClick={() => navigate('methods')}>
+     {mapChoices ? <LocationSymbol type="pin"/> : <AssetActionIcon action="location" className={styles.assetSettingsOptionIcon}/>}
+     <span><strong>{pinLabel}</strong><small>{mapChoices ? 'Place a pin on the map.' : fixed ? 'Set its map pin.' : 'Update its map pin.'}</small></span>
    </button>
-   {siteEndpoint && <AssetUsualSiteControl endpoint={siteEndpoint} fixedLocation={fixed} pin={[location.latitude,location.longitude,location.locationText].join(',')}/>}
+   {siteEndpoint && <AssetUsualSiteControl cardIcon={mapChoices ? <LocationSymbol type="site"/> : undefined} endpoint={siteEndpoint} fixedLocation={fixed} pin={[location.latitude,location.longitude,location.locationText].join(',')}/>}
    {!fixed && (onTracking || trackingAssetId) && <button type="button" className={styles.assetSettingsOptionButton} data-location-action="tracking"
      onClick={() => onTracking ? onTracking() : navigate('tracking')}>
      <svg className={styles.assetSettingsOptionIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
@@ -196,7 +205,7 @@ export default function AssetLocationEditor({location, onSave, siteEndpoint, sho
      <span><strong>{setting?.hasTracker ? 'Manage tracking' : 'Set up tracking'}</strong>
        <small>{setting?.hasTracker ? 'View paired tracker.' : 'Connect a tracker.'}</small></span>
    </button>}
- </div> : <>
+ </div>{mapChoices && mapFooter}</> : <>
    {hasMenu && <h4 ref={heading} tabIndex={-1}>{pinLabel}</h4>}
    <div ref={movementChoices} tabIndex={fromRegisterCard && !hasMenu ? -1 : undefined} role="group" aria-label="Choose a location method" data-movement-menu={hasMenu || undefined} className={gridClass}>
      {([['device','Use device location','Use this device’s GPS.'],['map','Choose on map','Drop a pin.'],['manual','Enter coordinates','Latitude & longitude.']] as const).map(([method,label,description]) =>
@@ -224,3 +233,12 @@ export default function AssetLocationEditor({location, onSave, siteEndpoint, sho
 }
 
 
+
+
+function LocationSymbol({type}: {type:'pin'|'route'|'site'}) {
+  return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+    {type==='pin' ? <><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="3"/></>
+      : type==='site' ? <path d="M2 21V8l10-6 10 6v13H2ZM6 21V11h12v10M6 14h12M6 17h12"/>
+      : <><circle cx="5" cy="5" r="3"/><circle cx="19" cy="19" r="3"/><path d="M8 5h8.5a3.5 3.5 0 0 1 0 7h-9a3.5 3.5 0 0 0 0 7H16"/></>}
+  </svg>;
+}

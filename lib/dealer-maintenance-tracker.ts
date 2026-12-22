@@ -103,6 +103,7 @@ export type DealerMaintenanceScheduleProposal = {
 };
 
 export type DealerMaintenanceScheduleProposalInput = {
+  review?: unknown;
   calendarLimit?: unknown;
   temporaryPin?:unknown;
   dealerRecipient?: unknown;
@@ -136,6 +137,7 @@ export type DealerMaintenanceLeadAccess = {
 export type DealerMaintenanceRecordSummary = {
   calendarLimit?: CalendarLimit | null;
   readingWarning?: string;
+  scheduleReviews?: AssetMaintenanceRecord['scheduleReviews'];
   dateLeads?: boolean;
   reminderRevision?: string;
   id: string;
@@ -426,7 +428,7 @@ function statusPriority(status: DealerMaintenanceTrackerStatus): number {
 
 function recordSummary(record: AssetMaintenanceRecord): DealerMaintenanceRecordSummary {
   return {
-    reminderRevision: record.reminderRevision,
+    reminderRevision: record.reminderRevision, scheduleReviews: record.scheduleReviews,
     calendarLimit: record.calendarLimit, readingWarning:record.readingWarning, dateLeads:record.dateLeads,
     id: record.id,
     maintenanceType: record.maintenanceType,
@@ -1903,6 +1905,8 @@ export async function updateDealerTrackedMaintenanceSchedule(input: {
     (record) => record.id === input.maintenanceId,
   );
   if (!openRecord) throw new Error('DEALER_MAINTENANCE_RECORD_NOT_FOUND');
+  if (input.draft.review !== undefined && openRecord.triggerType==='usage' && openRecord.dueUsage==null)
+    throw new Error('MAINTENANCE_SCHEDULE_PERMISSION_REQUIRED');
 
   const record = await updateAssetMaintenanceRecord(
     asset.ownerUserId,
@@ -1927,7 +1931,7 @@ export async function updateDealerTrackedMaintenanceSchedule(input: {
       },
       after: async (client,updated) => {
         if(scope) await recordSharingUsage({accountId:input.dealerUserId,actorId:input.dealerUserId,token:scope.token,assetId:scope.assetId,metric:'contribution',eventKey:updated.id+':edit:'+updated.updatedAtIso},client);
-        if(input.draft.dealerRecipient === undefined) return;
+        if(input.draft.review !== undefined || input.draft.dealerRecipient === undefined) return;
         const own = await client.query(`SELECT routing FROM maintenance_schedule_routes
           WHERE record_id=$1 AND routing->>'dealerId'=$2 AND routing->>'dealerManaged'='true' FOR UPDATE`,
           [updated.id,input.dealerUserId]);

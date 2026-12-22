@@ -1,6 +1,6 @@
 'use client';
 
-import MaintenanceReadingWarning from './MaintenanceReadingWarning';
+import MaintenanceScheduleFooter, {ReviewHistory} from './MaintenanceScheduleFooter';
 import { CheckIcon } from '../app/maintenance/ScheduleFields';
 import { maintenanceUnit } from '../lib/maintenance-units';
 import owner from '../app/maintenance/page.module.css';
@@ -1339,6 +1339,22 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
               const activeProblems = asset.loggedProblems.filter((problem) => !problem.notedAtIso);
               const pendingScheduleProposals = asset.scheduleProposals.filter((proposal) => proposal.status === 'pending');
               const isHistoryChecking = historyAccessCheckId === asset.accessId;
+              const job = asset.nextMaintenance;
+              const addHistory = asset.permissions.canAddMaintenance ? ()=>setWorkChoiceAsset(asset) : undefined;
+              const footer = job && !isCompletedCard && <MaintenanceScheduleFooter record={job} assetId={asset.assetId} assetTitle={asset.assetTitle}
+                onReading={!dealerAppMode && asset.ownerUserId===asset.dealerUserId && !asset.sharedLink ? refreshSharedWork : undefined}
+                onHistory={addHistory}
+                onComplete={asset.permissions.canAddMaintenance ? ()=>setServiceTarget({asset,record:job}) : undefined}
+                onAdvance={asset.permissions.canCreateMaintenanceSchedules ? async review=>{
+                  const endpoint=asset.sharedLink ? `/api/asset-share-links/${asset.sharedLink.token}/assets/${asset.assetId}`
+                    : '/api/dealer/maintenance/'+encodeURIComponent(asset.accessId);
+                  const response=await fetch(endpoint,{method:'PATCH',headers:{'Content-Type':'application/json'},
+                    body:JSON.stringify({maintenanceId:job.id,maintenanceType:job.maintenanceType,review})});
+                  const result=await response.json();
+                  if(!response.ok || !result.ok || !result.asset) throw Error(result.error || 'Refresh and review the schedule again.');
+                  saveTrackerAsset(result.asset);
+                  setNotice({tone:'success',text:'Schedule moved forward. No work was marked complete.'});
+                } : undefined}/>;
               if (!dealerAppMode || !isOpen || asset.sharedLink) {
                 const record = asset.nextMaintenance;
                 const danger = asset.status === 'overdue' || asset.status === 'due';
@@ -1353,7 +1369,6 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
                       <h2 className={owner.invoiceTitle}>{asset.assetTitle}</h2>
                       <p className={styles.ownerName}>{asset.ownerName}</p>
                       <p className={owner.ledgerMeta}>{[String(asset.usageMetric) !== 'none' && 'Usage: ' + formatUsage(asset.currentUsage, asset.usageMetric), identifier].filter(Boolean).join(' · ')}</p>
-                      {record && <MaintenanceReadingWarning record={record} assetId={asset.assetId} onSaved={!dealerAppMode && asset.ownerUserId===asset.dealerUserId && !asset.sharedLink ? refreshSharedWork : undefined}/>}
                       <div className={owner.ledgerBadges}>
                         <span className={`${owner.maintenanceStatusPill} ${danger ? owner.maintenanceStatusDanger : soon ? owner.maintenanceStatusWarning : owner.maintenanceStatusGood}`}>{asset.statusLabel}</span>
                         {record && !isCompletedCard && <span className={owner.timingLabel}>{remainingLabel(record,asset.usageMetric)}</span>}
@@ -1401,7 +1416,9 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
                       <button type="button" aria-label="View maintenance history" className={owner.secondaryButtonSmall} onClick={() => void toggleMaintenance(asset)} disabled={isHistoryChecking}>History</button>
                       <button type="button" className={owner.secondaryButtonSmall} onClick={() => setDeleteTrackingTarget(asset)}>Stop tracking</button>
                     </div>
+                    {record && <ReviewHistory reviews={record.scheduleReviews} work={record.maintenanceType} onHistory={addHistory}/>}
                   </section>}
+                  {footer}
                 </MaintenanceDetailsCard>;
               }
               return (
@@ -1571,7 +1588,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
                                   <AssetDetailIcon kind="status" />{isCompletedCard ? 'Completed' : asset.statusLabel}
                                 </span>
                               </div>
-                              {dealerAppMode && asset.nextMaintenance && <MaintenanceReadingWarning record={asset.nextMaintenance} assetId={asset.assetId}/>}
+                              {job && <ReviewHistory reviews={job.scheduleReviews} work={job.maintenanceType} onHistory={addHistory}/>}
                               {dealerAppMode && <AppMaintenanceActions apiBase={`/api/dealer/maintenance/${asset.accessId}`} assetTitle={asset.assetTitle} scheduleLabel={asset.scheduleProposals.some(p => p.status === 'pending') ? 'Create schedule' : asset.nextMaintenance ? 'Edit schedule' : 'Schedule maintenance'} canViewChecklist={asset.permissions.canAddMaintenance || asset.permissions.canViewMaintenanceReports || asset.permissions.canCreateMaintenanceSchedules} canParts={asset.permissions.canViewParts || asset.permissions.canAddParts} onRecord={asset.permissions.canAddMaintenance ? () => setWorkChoiceAsset(asset) : undefined} onSchedule={asset.permissions.canCreateMaintenanceSchedules ? () => {setSelectedSchedule(isCompletedCard ? null : asset.nextMaintenance?.id || null);setNewSchedule(isCompletedCard);setScheduleAccessId(asset.accessId)} : undefined} />}
                               <div className={assetStyles.assetDetailRow}><span className={cardLayout.detailLabel}><AssetDetailIcon kind="maintenance"/>{isCompletedCard ? 'Work type' : 'Next'}</span><strong>{asset.nextMaintenance?.title || 'Nothing currently due'}</strong></div>
                               <div className={assetStyles.assetDetailRow}><span className={cardLayout.detailLabel}><AssetDetailIcon kind="year"/>{isCompletedCard ? 'Completed on' : asset.nextMaintenance?.maintenanceType === 'checkup' ? 'Checkup due' : 'Service due'}</span><strong>{asset.nextMaintenance ? (isCompletedCard ? formatDate(asset.nextMaintenance.completedAtIso) : dueLabel(asset.nextMaintenance, asset.usageMetric)) : 'Not scheduled'}</strong></div>
@@ -1624,6 +1641,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
                       ) : null}
                     </div>
                   ) : null}
+                  {footer}
                 </MaintenanceDetailsCard>
               );
             })}

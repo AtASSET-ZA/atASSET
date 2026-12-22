@@ -1,6 +1,6 @@
 'use client';
 
-import MaintenanceReadingWarning from '../../components/MaintenanceReadingWarning';
+import MaintenanceScheduleFooter, {ReviewHistory} from '../../components/MaintenanceScheduleFooter';
 import { maintenanceUnit, nextMaintenancePreview } from '../../lib/maintenance-units';
 import WholeRowGrid from '../../components/WholeRowGrid';
 import { PageHelpHeading } from '../../components/PageHelp';
@@ -101,6 +101,7 @@ type MaintenanceRecord = {
   triggerType: TriggerType;
   calendarLimit?: {alertDays:number; months:number|null} | null;
   readingWarning?: string;
+  scheduleReviews?: import('../../lib/maintenance-units').ScheduleReview[];
   dateLeads?: boolean;
   status: MaintenanceStatus;
   computedStatus: ComputedStatus;
@@ -874,6 +875,15 @@ export default function MaintenanceClient({
     setModalMode(entryTiming === 'done' ? 'record-work' : 'trigger-type');
   }
 
+  function addPrevious(record: MaintenanceRecord) {
+    const asset = assetById.get(record.assetId);
+    if (!asset || !desktop.allow('recordMaintenance')) return;
+    setNotice(null);
+    setEntryTiming('done');
+    setDraft({...emptyDraftForAsset(asset),maintenanceType:record.maintenanceType});
+    setModalMode('record-work');
+  }
+
   async function savePastWork(completion: DesktopServiceCompletion) {
     if (!desktop.allow('recordMaintenance')) return;
     if (!draft || completeRequestInFlight.current) return;
@@ -1213,6 +1223,7 @@ export default function MaintenanceClient({
           ) : pagedRecords.length ? (
             <div className={styles.invoiceList}>
               {pagedRecords.map((record) => {
+                const addHistory = desktop.can('recordMaintenance') && assetById.has(record.assetId) ? () => addPrevious(record) : undefined;
                 const isDone = record.status === 'done';
                 const canComplete = record.status === 'upcoming';
                 const expanded = expandedRecordId === record.id;
@@ -1261,7 +1272,6 @@ export default function MaintenanceClient({
                           <span>{record.recurringEnabled && record.recurringIntervalValue && record.recurringIntervalUnit ? repeatInterval(record) : 'Once-off'}</span>
                           <span>Assigned to: {record.assignedName || 'Unassigned'}</span>
                         </p> : null}
-                        <MaintenanceReadingWarning record={record} assetId={record.assetId} onSaved={!desktop.workspace ? ()=>loadData(activeFilters) : undefined}/>
                         {record.estimatedDueDate && !record.dateLeads && <p className={styles.scheduleRecordMeta}>Estimated {record.maintenanceType} date: {dateOnly(record.estimatedDueDate)}. Confirm the actual reading before booking.</p>}
                         <div className={styles.ledgerBadges}>
                           <span className={`${styles.maintenanceStatusPill} ${statusPillClass}`}><span aria-hidden="true" className={styles.statusSymbol}>{isDone ? '✓' : record.status === 'cancelled' ? '−' : needsAttention ? '!' : '◷'}</span>{statusText}</span>
@@ -1327,7 +1337,22 @@ export default function MaintenanceClient({
                       </div>
                       {record.notes ? <div className={styles.ledgerNotes}><h4><CostDetailIcon kind="document" />Notes</h4><p>{record.notes}</p></div> : null}
                       {record.completedNotes ? <div className={styles.ledgerNotes}><h4><CostDetailIcon kind="document" />Completion notes</h4><p>{record.completedNotes}</p></div> : null}
+                      <ReviewHistory reviews={record.scheduleReviews} work={record.maintenanceType} onHistory={addHistory}/>
                     </section>
+                    {canComplete && <MaintenanceScheduleFooter record={record} assetId={record.assetId} assetTitle={record.assetTitle}
+                      onReading={!desktop.workspace ? ()=>loadData(activeFilters) : undefined}
+                      onHistory={addHistory}
+                      onComplete={desktop.can('completeMaintenance') ? ()=>openComplete(record) : undefined}
+                      onAdvance={desktop.can('scheduleMaintenance') ? async review=>{
+                        const response=await desktop.request('/api/maintenance/'+encodeURIComponent(record.id),{
+                          method:'PATCH',headers:{'Content-Type':'application/json'},
+                          body:JSON.stringify({assetId:record.assetId,maintenanceType:record.maintenanceType,review})
+                        });
+                        const result=await response.json();
+                        if(!response.ok || !result.ok) throw Error(result.error || 'Refresh and review the schedule again.');
+                        setNotice({type:'success',text:'Schedule moved forward. Add earlier work any time under View details.'});
+                        await loadData(activeFilters);
+                      } : undefined}/>}
                   </MaintenanceDetailsCard>
                 );
               })}

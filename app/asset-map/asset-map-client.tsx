@@ -1658,10 +1658,6 @@ export default function AssetMapClient() {
           <header className={styles.panelHeader}>
             <div className={styles.pageTitleBlock}>
               <PageHelpHeading inset topic="map"><h1>Asset Map &amp; Tracking</h1></PageHelpHeading>
-              <div className={styles.locationSwitch} role="group" aria-label="Map location view">
-                <button type="button" aria-pressed={!showUsual} onClick={()=>setShowUsual(false)}>Current location</button>
-                <button type="button" aria-pressed={showUsual} onClick={()=>setShowUsual(true)}>Usual location</button>
-              </div>
             </div>
 
             <div className={styles.topActions}>
@@ -2097,44 +2093,48 @@ export default function AssetMapClient() {
                 aria-label="Asset map canvas"
               />
 
-              {dataStatus === "ready" ? (
-                <button
-                  type="button"
-                  className={`${styles.fitMapButton} ${styles.refreshMapButton}`}
-                  disabled={isRefreshing}
-                  aria-busy={isRefreshing}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    void fetchMapData("manual");
-                    Object.values(baseLayersRef.current).forEach(layer => layer?.redraw());
-                  }}
-                  onPointerDown={(event) => event.stopPropagation()}
-                  data-tooltip="Reload the latest asset locations and map tiles."
-                  data-tooltip-style="description"
-                >
-                  <span className={styles.refreshMapIcon} aria-hidden="true"><svg className={styles.buttonIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round"><path d="M3 12a9 9 0 0 1 15.36-6.36L21 8M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15.36 6.36L3 16M8 16H3v5"/></svg></span>
-                  <span>{isRefreshing ? "Refreshing…" : "Refresh map"}</span>
-                </button>
-              ) : null}
-              <span className={styles.refreshStatus} role="status">{refreshStatus}</span>
+              {dataStatus === "ready" && (
+                <div className={styles.mapActionRow}>
+                  <button
+                    type="button"
+                    className={`${styles.fitMapButton} ${styles.refreshMapButton}`}
+                    disabled={isRefreshing}
+                    aria-busy={isRefreshing}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      void fetchMapData("manual");
+                      Object.values(baseLayersRef.current).forEach(layer => layer?.redraw());
+                    }}
+                    onPointerDown={(event) => event.stopPropagation()}
+                    data-tooltip="Reload the latest asset locations and map tiles."
+                    data-tooltip-style="description"
+                  >
+                    <span className={styles.refreshMapIcon} aria-hidden="true"><svg className={styles.buttonIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round"><path d="M3 12a9 9 0 0 1 15.36-6.36L21 8M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15.36 6.36L3 16M8 16H3v5"/></svg></span>
+                    <span>{isRefreshing ? "Refreshing…" : "Refresh map"}</span>
+                  </button>
+                  <div className={styles.locationSwitch} role="group" aria-label="Map location view">
+                    <button type="button" aria-pressed={!showUsual} onClick={()=>setShowUsual(false)}>Current location</button>
+                    <button type="button" aria-pressed={showUsual} onClick={()=>setShowUsual(true)}>Usual location</button>
+                  </div>
 
-              {dataStatus === "ready" &&
-              mapRendererStatus === "ready" &&
-              visibleAssets.length ? (
-                <button
-                  type="button"
-                  className={styles.fitMapButton}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    showAllVisibleAssets();
-                  }}
-                  onPointerDown={(event) => event.stopPropagation()}
-                 data-tooltip="Fit all currently shown asset locations into view." data-tooltip-style="description">
-                  <MapIcon className={styles.buttonIcon} />
-                  <span>Show all locations</span>
-                  <strong>{visibleAssets.length}</strong>
-                </button>
-              ) : null}
+                  {mapRendererStatus === "ready" && visibleAssets.length ? (
+                    <button
+                      type="button"
+                      className={styles.fitMapButton}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        showAllVisibleAssets();
+                      }}
+                      onPointerDown={(event) => event.stopPropagation()}
+                      data-tooltip="Fit all currently shown asset locations into view." data-tooltip-style="description">
+                      <MapIcon className={styles.buttonIcon} />
+                      <span>Show all locations</span>
+                      <strong>{visibleAssets.length}</strong>
+                    </button>
+                  ) : null}
+                </div>
+              )}
+              <span className={styles.refreshStatus} role="status">{refreshStatus}</span>
 
               {dataStatus === "ready" && mapRendererStatus === "ready" ? (
                 <div

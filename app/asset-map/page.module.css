@@ -1008,13 +1008,22 @@
   backdrop-filter: blur(18px);
 }
 
-.fitMapButton {
-  appearance: none;
+.mapActionRow {
   position: absolute;
   z-index: 12;
-  top: 4.65rem;
-  right: 0.88rem;
-  min-height: 2.65rem;
+  inset: calc(4.75rem + 1px) .88rem auto;
+  display: grid;
+  grid-template-columns: minmax(10.5rem, max-content) 1fr minmax(13rem, max-content);
+  gap: .5rem;
+  pointer-events: none;
+}
+
+.mapActionRow > * { pointer-events: auto; }
+
+.fitMapButton {
+  appearance: none;
+  justify-content: center;
+  min-height: 3rem;
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
@@ -1895,8 +1904,6 @@
 
 /* Keep refresh next to the search area, clear of zoom and map-style controls. */
 .refreshMapButton {
-  left: .88rem;
-  right: auto;
   min-width: 10.5rem;
   min-height: 3rem;
   gap: .65rem;
@@ -1941,15 +1948,28 @@
 .srOnly,
 .refreshStatus { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-.pageTitleBlock { position:relative; }
 .locationSwitch {
-  position:absolute; right:5rem; top:50%; transform:translateY(-50%);
-  display:flex; gap:.25rem; padding:.3rem; border-radius:1rem;
-  border:1px solid var(--app-line,#c8ded4); background:var(--app-surface,#fff);
+  display: flex;
+  justify-self: center;
+  padding: .28rem;
+  gap: .25rem;
+  border: 1px solid var(--app-line, #c8ded4);
+  border-radius: 1rem;
+  background: var(--app-surface, #fff);
+  box-shadow: 0 5px 16px rgba(18, 41, 52, .14);
 }
+
 .locationSwitch button {
-  padding:.8rem 1rem; border-radius:.75rem; border:0; background:transparent;
-  font:inherit; font-size:.98rem; font-weight:750; color:var(--app-text,#164938); cursor:pointer;
+  padding: .4rem .85rem;
+  border-radius: .75rem;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: .88rem;
+  font-weight: 750;
+  color: var(--app-text, #164938);
+  cursor: pointer;
 }
-.locationSwitch button[aria-pressed=true] { background:#146348; color:#fff; }
-.locationSwitch button:focus-visible { outline:3px solid #4da683; outline-offset:2px; }
+
+.locationSwitch button[aria-pressed=true] { background: #146348; color: #fff; }
+.locationSwitch button:focus-visible { outline: 3px solid #4da683; outline-offset: 2px; }

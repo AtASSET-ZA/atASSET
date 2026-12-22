@@ -97,6 +97,21 @@ async function main() {
   for(const [width,height] of [[1440,1000],[390,844]]){
     await page.setViewport({width,height});
     await page.waitForFunction(()=>document.querySelector('article[class*=selectedAssetCard] img')?.naturalWidth>0);
+    await page.waitForSelector('[data-tooltip="Fit all currently shown asset locations into view."]');
+    const row = await page.$eval('[class*=assetMapShell]', shell => {
+      const bounds = selector => shell.querySelector(selector).getBoundingClientRect().toJSON();
+      return {
+        search:bounds('[role="search"]'),
+        refresh:bounds('[class*=refreshMapButton]'),
+        toggle:bounds('[aria-label="Map location view"]'),
+        fit:bounds('[data-tooltip="Fit all currently shown asset locations into view."]'),
+        map:shell.getBoundingClientRect().toJSON()
+      };
+    });
+    const {search:searchBox,refresh:reload,toggle:switchBox,fit,map}=row;
+    assert(switchBox.top > searchBox.bottom && reload.right < switchBox.left && switchBox.right < fit.left &&
+      Math.abs(reload.top-switchBox.top)<1 && Math.abs(switchBox.bottom-fit.bottom)<1 &&
+      fit.right <= map.right && reload.left >= map.left,'Map actions aligned at '+width+': '+JSON.stringify(row));
     const layout=await geometry();
     assert(layout.separate && layout.aligned && layout.photoFullWidth && !layout.cardOverflow && layout.fits,'Photo and controls fit beside map at '+width+': '+JSON.stringify(layout));
   }

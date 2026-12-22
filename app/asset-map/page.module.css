@@ -1940,3 +1940,16 @@
 }
 .srOnly,
 .refreshStatus { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.pageTitleBlock { position:relative; }
+.locationSwitch {
+  position:absolute; right:5rem; top:50%; transform:translateY(-50%);
+  display:flex; gap:.25rem; padding:.3rem; border-radius:1rem;
+  border:1px solid var(--app-line,#c8ded4); background:var(--app-surface,#fff);
+}
+.locationSwitch button {
+  padding:.8rem 1rem; border-radius:.75rem; border:0; background:transparent;
+  font:inherit; font-size:.98rem; font-weight:750; color:var(--app-text,#164938); cursor:pointer;
+}
+.locationSwitch button[aria-pressed=true] { background:#146348; color:#fff; }
+.locationSwitch button:focus-visible { outline:3px solid #4da683; outline-offset:2px; }

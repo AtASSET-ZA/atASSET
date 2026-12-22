@@ -347,6 +347,15 @@ export async function GET(request: Request) {
     const assets = registerBundles.flatMap(({ register, items }) =>
       items.filter(item => !allowedIds || allowedIds.has(item.id)).map((item) => ({ ...mapAssetForMap(item, register), disposed: item.id === disposed?.id })),
     );
+    // Query only assets already authorised for this owner or team member.
+    const sites = new Map<string, {site:string; updated_at:Date | null}>();
+    if (assets.length) {
+      const {rows} = await getDb().query(
+        'SELECT asset_id, site, updated_at FROM public.asset_usual_locations WHERE owner_id=$1 AND asset_id=ANY($2::uuid[])',
+        [session.user.id, assets.map(asset => asset.id)]
+      );
+      for (const row of rows) sites.set(row.asset_id, row);
+    }
     const byAsset=await latestTrackingPositions(session.user.id);
     const fixedAssets = assets.filter(asset => asset.fixedLocation);
     if (fixedAssets.length && !workspace.team) {
@@ -404,7 +413,10 @@ export async function GET(request: Request) {
 
     return NextResponse.json({
       ok: true,
-      assets,
+      assets: assets.map(asset => {
+        const site = sites.get(asset.id);
+        return {...asset, usualSite:site?.site ?? '', usualUpdatedAt:site?.updated_at ?? null};
+      }),
       registerFilters,
       summary: {
         totalAssets: assets.length,

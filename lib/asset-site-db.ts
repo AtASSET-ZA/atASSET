@@ -15,6 +15,6 @@ export async function writeAssetSite(db: PoolClient, owner: string, assetId: str
     await db.query('DELETE FROM asset_usual_locations WHERE owner_id=$1 AND asset_id=$2',[owner,assetId]);
     return;
   }
-  await db.query(`INSERT INTO asset_usual_locations (owner_id, asset_id, site) VALUES ($1,$2,$3)
-    ON CONFLICT (owner_id,asset_id) DO UPDATE SET site=EXCLUDED.site`, [owner,assetId,value]);
+  await db.query(`INSERT INTO asset_usual_locations (owner_id, asset_id, site, updated_at) VALUES ($1,$2,$3,now())
+    ON CONFLICT (owner_id,asset_id) DO UPDATE SET site=EXCLUDED.site, updated_at=EXCLUDED.updated_at`, [owner,assetId,value]);
 }

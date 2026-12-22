@@ -5,8 +5,9 @@ import AssetSitePicker, {type SiteChoices} from './AssetSitePicker';
 import AssetActionIcon from './asset-register/AssetActionIcon';
 import styles from '../app/asset-register/page.module.css';
 
-export default function AssetUsualSiteControl({endpoint,fixedLocation,pin,cardIcon}:{
+export default function AssetUsualSiteControl({endpoint,fixedLocation,pin,cardIcon,onSaved}:{
   cardIcon?:ReactNode;
+  onSaved?:(site:string)=>void;
   endpoint:string; fixedLocation:boolean; pin:string;
 }) {
   const [context,setContext]=useState<SiteChoices|null>(null);
@@ -47,7 +48,8 @@ export default function AssetUsualSiteControl({endpoint,fixedLocation,pin,cardIc
           throw Error(data.error || 'Could not save the usual location.');
         }
         setContext(data);
-        setNotice('Usual location saved. Map pin unchanged.');
+        onSaved?.(data.assetSite);
+        setNotice('Usual location saved. Current location unchanged.');
       }}/>}
   </>;
 }

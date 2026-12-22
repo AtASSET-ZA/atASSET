@@ -101,6 +101,7 @@ test('confirming insurance, optional saving to the register, concurrent edits an
     });
     const save=(actor,site,version,base)=>store.savePaperwork(owner,id,actor,'insurance',{usualLocation:site},version,undefined,undefined,undefined,base);
     let version=await save(owner,'Main shed','','');
+    assert.ok((await db.query('SELECT updated_at FROM asset_usual_locations WHERE asset_id=$1',[id])).rows[0].updated_at);
     assert.equal(await sites.readAssetSite(owner,id,client),'Main shed');
     assert.equal(await sites.readAssetSite('other owner',id,client),'');
     await sites.writeAssetSite(client,owner,id,'Main shed','South shed');

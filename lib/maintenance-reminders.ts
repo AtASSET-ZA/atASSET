@@ -1,5 +1,5 @@
 import { canView, canUpdate, type PermissionSelection } from './asset-permissions';
-import { maintenanceUnit } from './maintenance-units';
+import { maintenanceUnit, maintenanceDate, reminderDeadline } from './maintenance-units';
 import { maintenanceTaskTitle } from './notification-copy';
 import {maintenanceEmailsAllowed,maintenancePreferenceLink} from './maintenance-email-preferences';
 import {maintenanceAssetAvailable} from './maintenance-asset-lifecycle';
@@ -27,7 +27,7 @@ export async function saveMaintenanceSource(client:PoolClient,source:Maintenance
 export async function maintenanceSource(id:string):Promise<MaintenanceSource|null>{await ensureMaintenanceReminders();return (await getDb().query(`WITH RECURSIVE chain AS (SELECT id,generated_from_maintenance_id,0 AS depth FROM asset_maintenance_records WHERE id=$1::uuid UNION ALL SELECT r.id,r.generated_from_maintenance_id,c.depth+1 FROM asset_maintenance_records r JOIN chain c ON r.id=c.generated_from_maintenance_id WHERE c.depth<100) SELECT s.* FROM chain JOIN maintenance_reminder_sources s ON s.record_id=chain.id ORDER BY depth LIMIT 1`,[id])).rows[0]||null;}
 export function reminderStage(record:Pick<AssetMaintenanceRecord,'status'|'computedStatus'>){return record.status!=='upcoming'?null:record.computedStatus==='due_soon'?'soon':['due','overdue'].includes(record.computedStatus)?'due':null;}
 export function reminderHref(id:string){return `/maintenance-reminder/${encodeURIComponent(id)}`;}
-export function maintenanceDueLabel(r:AssetMaintenanceRecord){return r.triggerType==='date'?`Due ${r.dueDate}`:`Due at ${r.dueUsage?.toLocaleString('en-ZA')} ${maintenanceUnit(r.usageMetric ?? r.assetUsageMetric, r.dueUsage)}`+(r.calendarLimit&&r.dueDate?" or "+new Date(r.dueDate+"T00:00:00Z").toLocaleDateString("en-GB",{dateStyle:"long",timeZone:"UTC"}):"");}
+export function maintenanceDueLabel(r:AssetMaintenanceRecord){return reminderDeadline(r);}
 export async function schedulerGrant(source:MaintenanceSource,user:{id:string;email:string},write=false,client:Pick<PoolClient,'query'>=getDb()):Promise<{permissionSelection?:PermissionSelection}|null>{
  if(user.id!==source.scheduler_id)return null;
  const identity=(await client.query('SELECT id,name,email,\"emailVerified\" FROM \"user\" WHERE id=$1',[user.id])).rows[0];if(!identity)return null;
@@ -54,14 +54,15 @@ export async function schedulerPermission(...args:Parameters<typeof schedulerGra
 export async function reminderRecord(id:string){await ensureAssetMaintenanceTables();if(!/^[0-9a-f-]{36}$/i.test(id))return null;const row=(await getDb().query('SELECT user_id FROM asset_maintenance_records WHERE id=$1::uuid',[id])).rows[0];return row?getAssetMaintenanceRecordById(row.user_id,id):null;}
 const escape=(v:string)=>v.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
 export function maintenanceReminderEmail(r:AssetMaintenanceRecord,serial:string,scheduler:string,url:string,preferences?:{asset:string;account:string;all?:string}){
- const estimate=r.estimatedUsage != null;
+ const byDate=r.triggerType==='date'||r.dateLeads;
+ const estimate=!byDate && r.estimatedUsage != null;
  const status=(estimate?'Estimated · ':'')+(r.computedStatus==='overdue'?'Maintenance overdue':reminderStage(r)==='soon'?'Maintenance almost due':'Maintenance due');
  const metric = r.usageMetric ?? r.assetUsageMetric;
  const rows:[string,string][]=[['Asset',r.assetTitle],['Work required',r.title],['Due',maintenanceDueLabel(r).replace(/^Due(?: at)? /,'')]];
  if(serial)rows.push(['Serial / VIN',serial]);
  if(r.triggerType==='usage'&&r.currentUsage!==null)rows.push(['Last recorded usage',`${r.currentUsage.toLocaleString('en-ZA')} ${maintenanceUnit(metric, r.currentUsage)}`]);
  if(estimate)rows.push(['Estimated current usage',`${r.estimatedUsage!.toLocaleString('en-ZA')} ${maintenanceUnit(metric, r.estimatedUsage)}`]);
- if(r.estimatedDueDate)rows.push(['Estimated service date',r.estimatedDueDate]);
+ if(r.estimatedDueDate)rows.push(['Estimated '+r.maintenanceType+' date',maintenanceDate(r.estimatedDueDate)]);
  if(r.recurringEnabled&&r.recurringIntervalValue&&r.recurringIntervalUnit)rows.push(['Repeats',`Every ${r.recurringIntervalValue.toLocaleString('en-ZA')} ${maintenanceUnit(r.recurringIntervalUnit, r.recurringIntervalValue)}`]);
  if(r.assignedName)rows.push(['Assigned to',r.assignedName]);
  if(scheduler)rows.push(['Scheduled by',scheduler]);
@@ -70,11 +71,11 @@ export function maintenanceReminderEmail(r:AssetMaintenanceRecord,serial:string,
  const preferenceText=preferences?`\n\nStop maintenance emails to me for this asset: ${preferences.asset}\nStop maintenance emails to me for all assets: ${preferences.account}\n${preferences.all?`Stop all asset emails to me for this asset: ${preferences.all}\n`:""}Your schedules stay saved. These links also let you turn reminders back on.`:'';
  const preferenceHtml=preferences?`<p style="margin:18px 0 8px;padding-top:16px;border-top:1px solid #e2ebe5;font-size:14px;line-height:1.6"><a href="${escape(preferences.asset)}" style="color:#1a654d">Stop maintenance emails to me for this asset</a></p><p style="margin:0 0 8px;font-size:14px;line-height:1.6"><a href="${escape(preferences.account)}" style="color:#1a654d">Stop maintenance emails to me for all assets</a></p>${preferences.all?`<p style="font-size:14px;line-height:1.6"><a href="${escape(preferences.all)}" style="color:#1a654d">Stop all asset emails to me for this asset</a></p>`:""}<p style="margin:0;color:#486357;font-size:14px;line-height:1.6">Your schedules stay saved. You can turn reminders back on using these links.</p>`:'';
  const text=`${status}\n\n${rows.map(([label,value])=>label+': '+value).join('\n')}\n\n${guidance}\n\nView maintenance: ${url}\n\nSign in to view the latest status. If this work is already completed, record it in atASSET to stop reminders.${preferenceText}`;
- const badge=(estimate?'Estimated · ':'')+(r.computedStatus==='overdue'?'Overdue':reminderStage(r)==='soon'?'Due soon':'Due now');
+ const badge=(estimate?'Estimated · ':'')+(r.computedStatus==='overdue'?'Overdue':reminderStage(r)==='soon'?'Due soon':byDate?'Due today':'Due now');
  const accent=r.computedStatus==='overdue'?'#a63832':'#a65315';
  const reading = r.estimatedUsage ?? r.currentUsage;
  let summary = maintenanceDueLabel(r);
- if (r.triggerType === 'usage' && r.dueUsage != null && reading != null) {
+ if (!byDate && r.triggerType === 'usage' && r.dueUsage != null && reading != null) {
    const remaining = r.dueUsage - reading;
    const amount = Math.abs(remaining);
    const unit = metric === 'percentage' ? (amount === 1 ? 'percentage point' : 'percentage points') : maintenanceUnit(metric, amount);
@@ -113,7 +114,8 @@ export async function listMaintenanceReminderNotifications(userId:string){await 
    if(!grant)continue;
    const showUsage=canView(grant.permissionSelection,'usage');
    const who=source?(await getDb().query('SELECT name,email FROM "user" WHERE id=$1',[source.scheduler_id])).rows[0]:null;
-   const due=r.triggerType==='date'||showUsage ? ` ${maintenanceDueLabel(r)}.` : '';
+   const deadline=reminderDeadline(r,showUsage);
+   const due=deadline ? ` ${deadline}.` : '';
    items.push({id:`maintenance-reminder:${r.id}:${stage}${r.reminderRevision?':'+r.reminderRevision:''}`,category:'maintenance' as const,tone:'warning' as const,
      title:r.computedStatus==='overdue'?'Maintenance overdue':stage==='soon'?'Maintenance due soon':r.triggerType==='date'||r.dateLeads?'Maintenance due today':'Maintenance due now',
      body:`${showUsage&&!r.dateLeads&&r.estimatedUsage != null ? 'Based on estimated usage. Confirm the actual reading. ' : ''}${r.assetTitle}: ${maintenanceTaskTitle(r)}.${due}${who?` Scheduled by ${who.name||who.email}.`:''}`,

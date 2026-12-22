@@ -4,6 +4,31 @@ export function maintenanceUnit(unit: string | null | undefined, value?: number 
   return unit === 'percentage' ? '%' : unit ?? '';
 }
 
+const calendarDate = new Intl.DateTimeFormat('en-GB', {dateStyle: 'long', timeZone: 'UTC'});
+
+export function maintenanceDate(value: string | null | undefined): string {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return '';
+  const day = new Date(value + 'T00:00:00Z');
+  return Number.isFinite(day.getTime()) && day.toISOString().startsWith(value) ? calendarDate.format(day) : '';
+}
+
+type ReminderTarget = {
+  triggerType: 'date' | 'usage';
+  dueDate: string | null;
+  calendarLimit?: object | null;
+  dueUsage: number | null;
+  usageMetric: string | null;
+  assetUsageMetric?: string | null;
+};
+
+// A combined schedule still has a visible calendar deadline when its meter is private.
+export function reminderDeadline(record: ReminderTarget, showUsage = true): string {
+  const date = record.triggerType === 'date' || record.calendarLimit ? maintenanceDate(record.dueDate) : '';
+  if (!showUsage || record.triggerType === 'date' || record.dueUsage == null) return date ? `Due ${date}` : '';
+  const unit = maintenanceUnit(record.usageMetric ?? record.assetUsageMetric, record.dueUsage);
+  return `Due at ${record.dueUsage.toLocaleString('en-ZA')} ${unit}` + (date ? ` or ${date}` : '');
+}
+
 // Shared dealer cards receive formatted service facts, including legacy hour readings.
 export function serviceIcon(reading: string | number | undefined) {
   return /(?:\bhours?|\bkm|percentage points?|%)$/i.test(String(reading)) ? 'usage' : 'clock';

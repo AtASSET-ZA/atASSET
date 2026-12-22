@@ -19,9 +19,10 @@ function DealerService({dealer}:{dealer:DealerHeader}) {
   const estimated=reminder.startsWith('Estimated · ');
   const message=reminder.replace(/^Estimated · /,'');
   const overdue=message.startsWith('Service overdue by ');
-  const due=message==='Service due now';
+  const dueToday=message==='Service due today';
+  const due=dueToday || message==='Service due now';
   const upcoming=message.startsWith('Next service in ');
-  const amount=due ? 'Due now' : message.replace(/^(Service overdue by |Next service in )/,'') || next;
+  const amount=dueToday ? 'Due today' : due ? 'Due now' : message.replace(/^(Service overdue by |Next service in )/,'') || next;
   const caption=overdue ? 'Service overdue by' : upcoming ? 'Until next service' : 'Next service';
   const tone=overdue || due ? 'danger' : !upcoming ? undefined : serviceStatus==='Upcoming' ? 'success' : 'warning';
   const icon = serviceIcon(due ? next : amount);

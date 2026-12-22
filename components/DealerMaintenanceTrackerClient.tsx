@@ -75,6 +75,7 @@ type TrackerResponse = {
 };
 
 type TrackerCompletionResponse = {
+  nextRecord?: {id:string} | null;
   ok?: boolean;
   asset?: DealerMaintenanceTrackedAsset;
   error?: string;
@@ -623,10 +624,10 @@ function RecordCard({ record, asset }: { record: DealerMaintenanceRecordSummary;
         <strong className={record.status === 'done' ? styles.recordDone : styles.recordOpen}>{record.computedStatusLabel}</strong>
       </header>
       <div className={styles.recordGrid}>
-        <div><span>Service due</span><strong>{dueLabel(record, asset.usageMetric)}</strong></div>
+        <div><span>{record.maintenanceType === 'checkup' ? 'Checkup due' : 'Service due'}</span><strong>{dueLabel(record, asset.usageMetric)}</strong></div>
         <div><span>Last confirmed usage</span><strong>{formatUsage(record.currentUsage, record.usageMetric || asset.usageMetric)}</strong></div>
         {record.estimatedUsage != null && <div><span>Estimated usage</span><strong>{formatUsage(record.estimatedUsage,record.usageMetric || asset.usageMetric)}</strong></div>}
-        {record.estimatedDueDate && <div><span>Estimated service date</span><strong>{formatDate(record.estimatedDueDate)}</strong></div>}
+        {record.estimatedDueDate && <div><span>Estimated {record.maintenanceType === 'checkup' ? 'checkup' : 'service'} date</span><strong>{formatDate(record.estimatedDueDate)}</strong></div>}
         <div><span>{record.status === 'done' ? 'Completed usage' : 'Remaining'}</span><strong>{record.status === 'done' ? formatUsage(record.completedUsage, record.usageMetric || asset.usageMetric) : remainingLabel(record, asset.usageMetric)}</strong></div>
         <div><span>Assigned to</span><strong>{record.assignedName || 'Unassigned'}</strong></div>
         <div><span>Recurring</span><strong>{recurringLabel(record)}</strong></div>
@@ -666,7 +667,7 @@ function ProposalCard({ proposal }: { proposal: DealerMaintenanceScheduleProposa
         </strong>
       </header>
       <div className={styles.recordGrid}>
-        <div><span>Service due</span><strong>{due}</strong></div>
+        <div><span>{proposal.maintenanceType === 'checkup' ? 'Checkup due' : 'Service due'}</span><strong>{due}</strong></div>
         <div><span>Created</span><strong>{formatDate(proposal.createdAtIso)}</strong></div>
         <div><span>Visibility</span><strong>{proposal.status === 'declined' ? 'Dealer or Supplier only' : proposal.status === 'approved' ? 'Owner and their dealer or supplier' : 'Owner decision pending'}</strong></div>
       </div>
@@ -990,6 +991,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
 
   async function completeService(completion: DesktopServiceCompletion) {
     if (!serviceTarget || isSavingService) return;
+    const work = serviceTarget.record.maintenanceType === 'checkup' ? 'Checkup' : 'Service';
     setIsSavingService(true);
     setNotice(null);
     try {
@@ -1007,17 +1009,18 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
       });
       const payload = await response.json().catch(() => null) as TrackerCompletionResponse | null;
       if (!response.ok || !payload?.ok || !payload.asset) {
-        throw new Error(payload?.error || 'Failed to save the completed service.');
+        throw new Error(payload?.error || `Failed to save the completed ${work.toLowerCase()}.`);
       }
       const refreshedAsset = payload.asset;
       saveTrackerAsset(refreshedAsset);
       setNotice({
         tone: 'success',
-        text: completion.linkToScheduledMaintenance === false
-          ? 'Service saved separately. The scheduled maintenance remains open.'
-          : serviceTarget.record.recurringEnabled && refreshedAsset.nextMaintenance
-            ? 'Service saved as done. The next recurring maintenance is now being tracked.'
-            : 'Service saved as done.',
+        text: serviceTarget.standalone ? `${work} saved to history.`
+          : completion.linkToScheduledMaintenance === false
+            ? `${work} saved separately. The scheduled maintenance remains open.`
+            : payload.nextRecord
+              ? `${work} completed. The next recurring maintenance is now being tracked.`
+              : `${work} completed.`,
       });
       setServiceSuccess({
         assetTitle: serviceTarget.asset.assetTitle,
@@ -1025,7 +1028,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
       });
       setServiceTarget(null);
     } catch (cause) {
-      setNotice({ tone: 'error', text: cause instanceof Error ? cause.message : 'Failed to save the completed service.' });
+      setNotice({ tone: 'error', text: cause instanceof Error ? cause.message : `Failed to save the completed ${work.toLowerCase()}.` });
     } finally {
       setIsSavingService(false);
     }
@@ -1559,7 +1562,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
                               </div>
                               {dealerAppMode && <AppMaintenanceActions apiBase={`/api/dealer/maintenance/${asset.accessId}`} assetTitle={asset.assetTitle} scheduleLabel={asset.scheduleProposals.some(p => p.status === 'pending') ? 'Create schedule' : asset.nextMaintenance ? 'Edit schedule' : 'Schedule maintenance'} canViewChecklist={asset.permissions.canAddMaintenance || asset.permissions.canViewMaintenanceReports || asset.permissions.canCreateMaintenanceSchedules} canParts={asset.permissions.canViewParts || asset.permissions.canAddParts} onRecord={asset.permissions.canAddMaintenance ? () => setWorkChoiceAsset(asset) : undefined} onSchedule={asset.permissions.canCreateMaintenanceSchedules ? () => {setSelectedSchedule(isCompletedCard ? null : asset.nextMaintenance?.id || null);setNewSchedule(isCompletedCard);setScheduleAccessId(asset.accessId)} : undefined} />}
                               <div className={assetStyles.assetDetailRow}><span className={cardLayout.detailLabel}><AssetDetailIcon kind="maintenance"/>{isCompletedCard ? 'Work type' : 'Next'}</span><strong>{asset.nextMaintenance?.title || 'Nothing currently due'}</strong></div>
-                              <div className={assetStyles.assetDetailRow}><span className={cardLayout.detailLabel}><AssetDetailIcon kind="year"/>{isCompletedCard ? 'Completed on' : 'Service due'}</span><strong>{asset.nextMaintenance ? (isCompletedCard ? formatDate(asset.nextMaintenance.completedAtIso) : dueLabel(asset.nextMaintenance, asset.usageMetric)) : 'Not scheduled'}</strong></div>
+                              <div className={assetStyles.assetDetailRow}><span className={cardLayout.detailLabel}><AssetDetailIcon kind="year"/>{isCompletedCard ? 'Completed on' : asset.nextMaintenance?.maintenanceType === 'checkup' ? 'Checkup due' : 'Service due'}</span><strong>{asset.nextMaintenance ? (isCompletedCard ? formatDate(asset.nextMaintenance.completedAtIso) : dueLabel(asset.nextMaintenance, asset.usageMetric)) : 'Not scheduled'}</strong></div>
                               <div className={assetStyles.assetDetailRow}><span className={cardLayout.detailLabel}><AssetDetailIcon kind="usage"/>{isCompletedCard ? 'Recorded usage' : 'Remaining'}</span><strong>{asset.nextMaintenance ? (isCompletedCard ? formatUsage(asset.nextMaintenance.completedUsage, asset.nextMaintenance.usageMetric || asset.usageMetric) : remainingLabel(asset.nextMaintenance, asset.usageMetric)) : 'No action required'}</strong></div>
                               <div className={assetStyles.assetDetailRow}><span className={cardLayout.detailLabel}><AssetDetailIcon kind="sharedBy"/>Shared by</span><strong>{asset.grantedByName || 'Asset owner'}</strong></div>
                               {asset.nextMaintenance?.recurringEnabled ? (
@@ -2025,11 +2028,12 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
         onClose={()=>setWorkChoiceAsset(null)} onSaved={()=>{setWorkChoiceAsset(null);void refreshSharedWork();}}/> : workChoiceAsset && <MaintenanceEntryChoice step="type" timing="done" assetTitle={workChoiceAsset.assetTitle} onClose={() => setWorkChoiceAsset(null)} onBack={() => {setTiming(workChoiceAsset);setWorkChoiceAsset(null)}} onType={type => { const asset = workChoiceAsset; setWorkChoiceAsset(null); setServiceTarget({ asset, standalone: true, record: { id: '', assetId: asset.assetId, assetTitle: asset.assetTitle, assetKind: asset.assetKind, maintenanceType: type, title: type === 'checkup' ? 'Check-up' : 'Service or repair', currentUsage: asset.currentUsage, usageMetric: asset.usageMetric } }); }} />}
 
       {serviceTarget?.asset.sharedLink && 'computedStatus' in serviceTarget.record ?
-        <SharedAssetWorkDialog action="maintenance" scheduled={serviceTarget.record} assetTitle={serviceTarget.asset.assetTitle}
+        <SharedAssetWorkDialog action="maintenance" scheduled={serviceTarget.record} canManageSchedule={serviceTarget.asset.permissions.canCreateMaintenanceSchedules} assetTitle={serviceTarget.asset.assetTitle}
           endpoint={`/api/asset-share-links/${serviceTarget.asset.sharedLink.token}/assets/${serviceTarget.asset.assetId}`}
           permissionSelection={serviceTarget.asset.sharedLink.selection} onClose={()=>setServiceTarget(null)}
           onSaved={()=>{setServiceTarget(null);void refreshSharedWork();}}/> : serviceTarget ? (
         <DesktopServiceModal
+          canManageSchedule={serviceTarget.asset.permissions.canCreateMaintenanceSchedules}
           askScheduleLink={!serviceTarget.standalone}
           standalone={serviceTarget.standalone}
           checklistEndpoint={`/api/dealer/maintenance/${serviceTarget.asset.accessId}/checklist`}

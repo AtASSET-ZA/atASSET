@@ -31,6 +31,15 @@ async function handle(request:NextRequest,{params}:{params:{id:string}}){try{
  if(!readAccess)return businessJson({error:'This maintenance is no longer shared with you.'},403);
  const writeAccess=await grant(true);
  const canComplete=!!writeAccess;
+ const canManageSchedule=async(client:Parameters<typeof trackingEmailPermission>[5]=getDb())=>{
+   if(owner)return true;
+   if(source?.share_token && source.scheduler_id===session.user.id)
+     return trackingEmailPermission(record.userId,record.assetId,session.user.id,'reminder',false,client,source.share_token);
+   const access=await client.query(`SELECT id FROM dealer_maintenance_access WHERE owner_user_id=$1
+     AND asset_register_item_id=$2 AND dealer_user_id=$3 AND is_active AND can_create_maintenance_schedules FOR SHARE`,
+     [record.userId,record.assetId,session.user.id]);
+   return !!access.rows.length;
+ };
  const canUpdateUsage=canComplete && canUpdate(writeAccess?.permissionSelection,'usage');
  if(request.method==='GET'){
   if(request.nextUrl.searchParams.get('checklist')==='1'){if(!canComplete)return businessJson({error:'Completion permission is required.'},403);return businessJson({items:await listAssetChecklistItems(record.userId,record.assetId)});}
@@ -42,7 +51,7 @@ async function handle(request:NextRequest,{params}:{params:{id:string}}){try{
     visible.completedNotes='';
     visible.maintenanceWork=undefined;
   }
-  return businessJson({record:visible,canComplete,canUpdateUsage,scheduledBy:scheduler?.name||scheduler?.email||'The owner'});
+  return businessJson({record:visible,canComplete,canUpdateUsage,canManageSchedule:canComplete && !!record.recurringEnabled && await canManageSchedule(),scheduledBy:scheduler?.name||scheduler?.email||'The owner'});
  }
  if(!canComplete)return businessJson({error:'The owner has not enabled recording completed maintenance.'},403);
  if(record.status!=='upcoming')return businessJson({error:record.status==='done'?'Already completed.':'This maintenance was cancelled.'},409);
@@ -51,11 +60,12 @@ async function handle(request:NextRequest,{params}:{params:{id:string}}){try{
  if(!owner)await ensureSharingFoundation();
  const result=await completeAssetMaintenanceRecord(record.userId,record.id,{completedAt:body.completedAt,completedUsage:body.completedUsage,completedNotes:body.completedNotes,completedBy:body.completedBy,maintenanceWork:body.maintenanceWork,continueSchedule:body.continueSchedule},{assetId:record.assetId,before:async client=>{
   const current=await grant(true,client);
+  if(body.continueSchedule===false && !await canManageSchedule(client))throw Error('Scheduling permission required.');
   if(!current || (body.completedUsage!=null&&!canUpdate(current.permissionSelection,'usage')))throw Error('Maintenance access has changed.');
   await setAssetHistoryActor(client,session.user.id,session.user.name||session.user.email,'Maintenance reminder');
  },after:async(client,completed)=>{if(!owner)await recordSharingUsage({accountId:session.user.id,actorId:session.user.id,assetId:record.assetId,token:source?.share_token||undefined,metric:'contribution',eventKey:`maintenance-reminder:${completed.id}`},client);}});
  return businessJson({ok:true,status:result.completed.status});
- }catch(e){console.error('Maintenance reminder action failed',e);return businessJson({error:'Unable to complete maintenance. Check the required service details and refresh to see its latest status.'},400);}}
+ }catch(e){console.error('Maintenance reminder action failed',e);return businessJson({error:'Unable to complete maintenance. Check the required maintenance details and refresh to see its latest status.'},400);}}
 export const GET=handle;export const POST=handle;
 
 

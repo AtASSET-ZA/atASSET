@@ -62,6 +62,7 @@ type Props = {
   partsEndpoint?: string;
   record: DesktopServiceRecord;
   busy?: boolean;
+  canManageSchedule?: boolean;
   askScheduleLink?: boolean;
   dealerAppMode?: boolean;
   standalone?: boolean;
@@ -103,6 +104,7 @@ export default function DesktopServiceModal({
   record,
   canUpdateUsage = true,
   busy: submitting = false,
+  canManageSchedule = true,
   askScheduleLink = false,
   checklistEndpoint,
   dealerAppMode = false,
@@ -245,7 +247,7 @@ export default function DesktopServiceModal({
   const unit = maintenanceUnit(metric);
   const isSeparateCompletion = scheduleDecision === 'separate';
   const requiresUsageReading = canUpdateUsage && !standalone && !isSeparateCompletion && record.triggerType === 'usage';
-  const asksRecurrence = !dealerAppMode && !standalone && !isSeparateCompletion && !!record.recurringEnabled;
+  const asksRecurrence = canManageSchedule && !standalone && !isSeparateCompletion && !!record.recurringEnabled;
   const stageCount = asksRecurrence ? 4 : 3;
   const scheduledDescription = record.triggerType === 'usage' && record.dueUsage != null
     ? `Complete the ${actionName} due at ${record.dueUsage.toLocaleString('en-ZA')}${unit === '%' ? '%' : ' ' + maintenanceUnit(metric, record.dueUsage)}.`
@@ -521,7 +523,7 @@ export default function DesktopServiceModal({
                 ? `Saving…`
                 : standalone || isSeparateCompletion
                   ? 'Save to history'
-                  : askScheduleLink
+                  : askScheduleLink && (asksRecurrence || !record.recurringEnabled)
                     ? asksRecurrence && continueSchedule === true ? 'Save & continue schedule' : 'Save & close schedule'
                     : `Save completed ${actionName}`}
             </button>

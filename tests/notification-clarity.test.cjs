@@ -74,7 +74,7 @@ test('dealer maintenance keeps only the current urgency active and preserves eac
   let assets=[{accessId:'access',assetId:'asset',maintenanceRecords:[{id:'record',computedStatus:'overdue'}]}];
   const rows=['due_soon','due','overdue'].map(status=>({id:status,access_id:'access',asset_register_item_id:'asset',maintenance_record_id:'record',notification_status:status,title:status,body:'Tractor',read_at:null,created_at:'2026-11-01'}));
   const db={query:async sql=>{
-    if(sql.includes('SELECT record_id FROM maintenance_schedule_routes'))return {rows:[{record_id:'record'}]};
+    if(sql.includes('SELECT record_id,assigned_at FROM maintenance_schedule_routes'))return {rows:[{record_id:'record',assigned_at:'2026-11-01'}]};
     if(sql.includes('from public.dealer_maintenance_notifications')) {
       assert.match(sql,/access\.is_active = true/);assert.match(sql,/asset\.user_id = access\.owner_user_id/);assert.match(sql,/lifecycle_state/);
       return {rows};
@@ -105,3 +105,46 @@ test('dealer maintenance keeps only the current urgency active and preserves eac
   assert.ok(notices.every(n=>!n.isCurrent&&n.isRead),'completed or no longer due work is history');
 });
 
+
+test('dealer reminders refresh once per changed target or assignment and retain read state on ordinary polls',async()=>{
+  const {PGlite}=require('@electric-sql/pglite');
+  const db=new PGlite();
+  try {
+    const record={id:'10000000-0000-4000-8000-000000000001',computedStatus:'due'};
+    const asset={accessId:'20000000-0000-4000-8000-000000000001',assetId:'30000000-0000-4000-8000-000000000001',maintenanceRecords:[record]};
+    await db.exec(`CREATE TABLE maintenance_schedule_routes(record_id uuid,assigned_at timestamptz,routing jsonb);
+      INSERT INTO maintenance_schedule_routes VALUES('${record.id}',now(),'{"manager":"dealer","dealerId":"dealer"}');
+      CREATE TABLE dealer_maintenance_notifications(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        dealer_user_id text, access_id uuid, asset_register_item_id uuid, maintenance_record_id uuid,
+        notification_status text,title text,body text,read_at timestamptz,created_at timestamptz,
+        UNIQUE(access_id,maintenance_record_id,notification_status));`);
+    const source=fs.readFileSync('lib/dealer-maintenance-tracker.ts','utf8');
+    const code=ts.transpileModule(source.slice(source.indexOf('export async function syncDealerMaintenanceNotifications('),
+      source.indexOf('async function sharedStaffNotifications(')),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+    const api={};
+    new Function('exports','ensureDealerMaintenanceTrackerTables','listDealerTrackedAssets','getDb','notificationBody',code)(
+      api,async()=>{},async()=>[asset],()=>db,()=> 'Maintenance due');
+    const poll=async()=>{
+      await api.syncDealerMaintenanceNotifications('dealer');
+      const {rows}=await db.query('SELECT id,read_at FROM dealer_maintenance_notifications');
+      assert.equal(rows.length,1);
+      return rows[0];
+    };
+    let current=await poll();
+    for(const update of ['target','assignment']){
+      await db.exec('UPDATE dealer_maintenance_notifications SET read_at=now(),created_at=now()-interval \'1 day\'; UPDATE maintenance_schedule_routes SET assigned_at=now()-interval \'2 days\'');
+      if(update==='target')record.reminderRevision=(await db.query("SELECT now()-interval '1 hour' AS changed")).rows[0].changed.toISOString();
+      else {
+        record.reminderRevision=undefined;
+        await db.exec('UPDATE maintenance_schedule_routes SET assigned_at=now()');
+      }
+      const refreshed=await poll();
+      assert.notEqual(refreshed.id,current.id);
+      assert.equal(refreshed.read_at,null);
+      await db.exec('UPDATE dealer_maintenance_notifications SET read_at=now()');
+      current=await poll();
+      assert.equal(current.id,refreshed.id);
+      assert.ok(current.read_at);
+    }
+  }finally{await db.close();}
+});

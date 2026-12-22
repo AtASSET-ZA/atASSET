@@ -32,7 +32,7 @@ export default function SharedScheduledWork({assetTitle,accessId,link,leadId,sel
   },[endpoint]);
   if(edit)return <DealerMaintenanceScheduleModal externalShare={link} accessId={accessId} initialRecord={edit}
     onClose={()=>setEdit(null)} onAssetUpdated={updated=>{setAsset(updated);onChanged();}}/>;
-  if(complete)return <SharedAssetWorkDialog scheduled={complete} action="maintenance" assetTitle={assetTitle}
+  if(complete)return <SharedAssetWorkDialog scheduled={complete} canManageSchedule={canEdit} action="maintenance" assetTitle={assetTitle}
     endpoint={link?endpoint:`/api/asset-leads/${leadId}`} permissionSelection={selection}
     onClose={()=>setComplete(null)} onSaved={()=>{onChanged();onClose();}}/>;
   return <LeadManageDialog title="Scheduled maintenance" description={assetTitle} onClose={onClose}>

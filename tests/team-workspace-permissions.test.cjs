@@ -125,7 +125,9 @@ test('maintenance recording and scheduling remain separate and use actual staff 
  const calls=[];const scope={actor:{id:'worker'},grant:{ownerId:'owner',displayName:'Worker',permissions:{...empty(),viewMaintenance:true,recordMaintenance:true}}};
  const data={records:[],assets:[],fieldManagers:[],summary:{}};
  const mutation=kind=>async(owner,input,guard)=>{await guard.before({});calls.push({kind,owner,input});await guard.after({},{id:'record'});};
- const api=load('lib/team-maintenance.ts',{'next/server':next,'./team-access-policy':policy,'./desktop-workspace':{getDesktopScope:async()=>scope},'./owner-workspace-access':{resolveOwnerWorkspaceContext:async()=>({ok:true,context:{team:scope}}),getWorkspaceAssetIds:async()=>new Set(['a'])},'./team-access':{lockTeamScope:async(c,s,id,p)=>{assert.equal(id,'a');policy.assertTeamPermission(s.grant,p);},auditTeam:async()=>{}},'./asset-maintenance':{listAssetMaintenanceData:async()=>data,calculateAssetMaintenanceSummary:()=>({}),createAssetMaintenanceRecord:mutation('schedule'),recordStandaloneAssetMaintenanceCompletion:mutation('record')}});
+ const api=load('lib/team-maintenance.ts',{'next/server':next,'./team-access-policy':policy,'./desktop-workspace':{getDesktopScope:async()=>scope},'./owner-workspace-access':{resolveOwnerWorkspaceContext:async()=>({ok:true,context:{team:scope}}),getWorkspaceAssetIds:async()=>new Set(['a'])},'./team-access':{lockTeamScope:async(c,s,id,p)=>{assert.equal(id,'a');policy.assertTeamPermission(s.grant,p);},auditTeam:async()=>{}},'./asset-maintenance':{listAssetMaintenanceData:async()=>data,calculateAssetMaintenanceSummary:()=>({}),createAssetMaintenanceRecord:mutation('schedule'),recordStandaloneAssetMaintenanceCompletion:mutation('record'),
+ getAssetMaintenanceRecordById:async()=>({assetId:'a',status:'upcoming'}),
+ completeAssetMaintenanceRecord:async(owner,id,input,guard)=>mutation('complete')(owner,input,guard)}});
  const request=body=>new Request(url('/api/maintenance'),{method:'POST',body:JSON.stringify(body)});
  let response=await api.teamMaintenanceResponse(request({assetId:'a',status:'upcoming'}));assert.equal(response.status,403);assert.equal(calls.length,0);
  response=await api.teamMaintenanceResponse(request({assetId:'a',status:'done',completedAt:'2025-01-01',completedUsage:999,completedBy:'Forged owner'}));assert.equal(response.status,200);assert.equal(calls[0].input.completedBy,'Worker');assert.equal(calls[0].input.completedUsage,undefined);
@@ -134,6 +136,16 @@ test('maintenance recording and scheduling remain separate and use actual staff 
  response=await api.teamMaintenanceResponse(request({assetId:'a',status:'upcoming'}));assert.equal(response.status,200);assert.equal(calls[1].kind,'schedule');
  response=await api.teamMaintenanceResponse(request({assetId:'a',status:'cancelled'}));assert.equal(response.status,400);
  response=await api.teamMaintenanceResponse(request({assetId:'a',status:'upcoming',assignedFieldManagerId:'another-worker'}));assert.equal(response.status,403);
+ scope.grant.permissions.completeMaintenance=true;
+ const complete=continueSchedule=>api.teamMaintenanceResponse(new Request(url('/api/maintenance/record/complete'),{
+  method:'PATCH',body:JSON.stringify({status:'done',confirmedComplete:true,continueSchedule})
+ }),'record');
+ assert.equal((await complete(false)).status,200);
+ assert.equal(calls.at(-1).input.continueSchedule,false);
+ scope.grant.permissions.scheduleMaintenance=false;
+ assert.equal((await complete(false)).status,403);
+ assert.equal((await complete(true)).status,200);
+ assert.equal(calls.at(-1).input.continueSchedule,true);
 });
 test('tank refills strip forged employee attribution and return only projected data',async()=>{
  let input;

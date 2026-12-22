@@ -999,7 +999,7 @@ export default function MaintenanceClient({
         text: completion.linkToScheduledMaintenance === false
           ? 'Maintenance saved. The scheduled maintenance remains open.'
           : record.recurringEnabled && payload.nextRecord
-          ? `Maintenance marked done. Next recurring maintenance is due at ${maintenanceDueValue(payload.nextRecord)}.`
+          ? `Maintenance marked done. Next recurring maintenance is due ${payload.nextRecord.triggerType === 'date' ? 'on' : 'at'} ${maintenanceDueValue(payload.nextRecord)}.`
           : completion.continueSchedule === false
           ? 'Maintenance saved. The recurring schedule has ended.'
           : 'Maintenance marked done.',
@@ -1045,7 +1045,7 @@ export default function MaintenanceClient({
       setNotice({
         type: 'success',
         text: record.recurringEnabled && payload.nextRecord
-          ? `Maintenance marked completed. The next recurring maintenance is due at ${maintenanceDueValue(payload.nextRecord)}.`
+          ? `Maintenance marked completed. The next recurring maintenance is due ${payload.nextRecord.triggerType === 'date' ? 'on' : 'at'} ${maintenanceDueValue(payload.nextRecord)}.`
           : !scheduleNext && record.recurringEnabled
           ? 'Maintenance marked completed. Future repeats have stopped.'
           : 'Maintenance marked completed.',
@@ -1543,7 +1543,7 @@ export default function MaintenanceClient({
                 </div>
                 <div><dt>Scheduled for</dt><dd>{maintenanceDueValue(recordPendingQuickClear)}</dd></div>
               </dl>
-              {recordPendingQuickClear.recurringEnabled && <label className={styles.repeatChoice}>
+              {desktop.can('scheduleMaintenance') && recordPendingQuickClear.recurringEnabled && <label className={styles.repeatChoice}>
                 <span>
                   <strong>Schedule next {typeLabel(recordPendingQuickClear.maintenanceType).toLowerCase()}</strong>
                   <small>{scheduleNext ? nextServiceSummary(recordPendingQuickClear) : 'No further reminders will be scheduled.'}</small>
@@ -1578,6 +1578,7 @@ export default function MaintenanceClient({
       {modalMode === 'complete' && recordPendingComplete ? (
         <DesktopServiceModal
           record={recordPendingComplete}
+          canManageSchedule={desktop.can('scheduleMaintenance')}
           busy={busyCompleteId === recordPendingComplete.id}
           askScheduleLink
           onBack={() => setModalMode('completion-choice')}

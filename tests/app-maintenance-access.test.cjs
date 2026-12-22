@@ -58,6 +58,23 @@ test('native checklist mutations require trusted origin, edit permission and a f
  editable=true;trusted=false;assert.equal((await api.appMaintenanceChecklist(request({}),'owner','asset')).status,403);
  trusted=true;assert.equal((await api.appMaintenanceChecklist(request({revoke:true}),'owner','asset')).status,403);assert.equal(writes,8);
 });
+test('dealer desktop and app forward both recurring decisions for services and checkups',async()=>{
+ let app=false;
+ const calls=[];
+ const api=load('app/api/dealer/maintenance/[accessId]/route.ts',{
+ '../../../../../lib/dealer-app-access':{dealerRoleCan:()=>true},'../../../../../lib/trusted-request-origin':{isTrustedRequestOrigin:()=>true},
+ '../../../../../lib/auth-session':{getServerSession:async()=>({user:{id:'dealer'},dealerApp:{role:'maintenance'}}),isDealerAppSession:()=>app},
+ '../../../../../lib/account-profile':{getAccountProfile:async()=>({accountType:'dealer',accountStatus:'active'})},
+ '../../../../../lib/dealer-maintenance-tracker':{completeDealerTrackedMaintenance:async input=>{calls.push(input.completion.continueSchedule);return {asset:{}};}}
+ });
+ for(app of [true,false])for(const maintenanceType of ['checkup','service'])for(const continueSchedule of [true,false,'false']){
+  const body={maintenanceId:'scheduled',maintenanceType,continueSchedule,confirmedComplete:true};
+  const req=new Request('https://www.aim4price.com/api/dealer/maintenance/access',{method:'POST',body:JSON.stringify(body)});
+  const response=await api.POST(req,{params:{accessId:'access'}});
+  assert.equal(response.status,typeof continueSchedule==='boolean'?200:400);
+ }
+ assert.deepEqual(calls,[true,false,true,false,true,false,true,false]);
+});
 test('dealer can submit unscheduled work without inventing a maintenance record id',async()=>{
  let calls=[],allow=true;
  const api=load('app/api/dealer/maintenance/[accessId]/route.ts',{

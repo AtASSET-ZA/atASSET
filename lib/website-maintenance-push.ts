@@ -44,12 +44,12 @@ export async function websiteMaintenanceEvents(who:PushIdentity):Promise<PushEve
     if(!r||r.alertNotedAtIso||r.status!=='upcoming')continue;
     const assignment=r.computedStatus==='upcoming';
     // Self-scheduling and automatically generated repeats only get due reminders.
-    if(assignment && (row.routing.dealerManaged || r.generatedFromMaintenanceId || (!row.member_id&&!dealer) || row.owner_id===who.accountId))continue;
+    if(assignment && (row.routing.dealerManaged || (r.generatedFromMaintenanceId && Date.parse(row.assigned_at)<=Date.parse(r.createdAtIso)) || (!row.member_id&&!dealer) || row.owner_id===who.accountId))continue;
     const when=new Date(row.assigned_at).toISOString();
     const title=assignment?'Maintenance assigned to you':r.computedStatus==='due_soon'?'Maintenance due soon':r.computedStatus==='due'?'Maintenance due now':'Maintenance overdue';
     const params=new URLSearchParams({assetId:r.assetId});
     if(row.member_id)params.set('desktopMembershipId',row.member_id);
-    events.push({id:`schedule:${r.id}:${when}:${r.computedStatus}`,category:'maintenance',title,
+    events.push({id:`schedule:${r.id}:${when}:${r.computedStatus}${!assignment&&r.reminderRevision?':'+r.reminderRevision:''}`,category:'maintenance',title,
       body:r.assetTitle+' · '+(r.maintenanceType==='checkup'?'Check-up':'Service'),createdAtIso:when,reminder:!assignment,
       href:dealer?'/tracking':'/maintenance?'+params});
   }

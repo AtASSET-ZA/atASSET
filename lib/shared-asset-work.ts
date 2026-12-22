@@ -117,7 +117,9 @@ export async function sharedAssetWork(request: NextRequest, target: Contribution
                 if (!permission?.maintenanceReports && !permission?.maintenanceSchedules)
                     throw new ExternalLeadAccessError('Schedule access required.',403);
                 const {requireLiveSharedAsset}=await import('./live-shared-asset-access');
-                const view=await requireLiveSharedAsset(target.token,target.assetId,permission.maintenanceReports?'maintenanceReports':'maintenanceSchedules');
+                const view=body.continueSchedule===false
+                    ? await requireLiveSharedAsset(target.token,target.assetId,'maintenanceSchedules',true)
+                    : await requireLiveSharedAsset(target.token,target.assetId,permission.maintenanceReports?'maintenanceReports':'maintenanceSchedules');
                 if(view.lead.ownerId!==scope.ownerId || view.user.id!==scope.user.id)throw new ExternalLeadAccessError('Share changed.',403);
                 return view;
             })();
@@ -127,10 +129,10 @@ export async function sharedAssetWork(request: NextRequest, target: Contribution
                         if (scheduleView) {
                             await (await import('./live-shared-asset-access')).lockLiveSharedAsset(client,scheduleView);
                         } else {
-                            const access=await client.query(`SELECT id FROM dealer_maintenance_access WHERE owner_user_id=$1 AND dealer_user_id=$2
+                            const access=await client.query(`SELECT id,can_create_maintenance_schedules FROM dealer_maintenance_access WHERE owner_user_id=$1 AND dealer_user_id=$2
                               AND asset_register_item_id=$3 AND is_active AND (can_create_maintenance_schedules OR can_view_maintenance_reports) FOR SHARE`,
                               [scope.ownerId,scope.user.id,scope.assetId]);
-                            if(!access.rows.length) throw new ExternalLeadAccessError('Schedule access required.',403);
+                            if(!access.rows.length || (body.continueSchedule===false && !access.rows[0].can_create_maintenance_schedules)) throw new ExternalLeadAccessError('Schedule access required.',403);
                         }
                     }
                     const owned = await client.query('SELECT id FROM asset_register_items WHERE id=$1::uuid AND user_id=$2 FOR SHARE', [scope.assetId, scope.ownerId]);

@@ -644,6 +644,11 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
     return () => window.cancelAnimationFrame(scrollFrame);
   }, [modalMode, showAssetPicker, uploadStep]);
 
+  const serialByAssetId = useMemo(
+    () => new Map(assets.map(asset => [asset.id, asset.serialNumber] as const)),
+    [assets],
+  );
+
   const filteredDocuments = useMemo(() => {
     const needle = search.trim().toLowerCase();
 
@@ -662,10 +667,14 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
         document.notes,
         getAccountDocumentTypeLabel(document.documentType) ?? '',
         categoryLabel(document.category),
-        ...document.assetLinks.flatMap((asset) => [asset.title, asset.meta]),
+        ...document.assetLinks.flatMap((asset) => [
+          asset.title,
+          asset.meta,
+          serialByAssetId.get(asset.id) ?? asset.serialNumber ?? '',
+        ]),
       ].some((value) => value.toLowerCase().includes(needle));
     });
-  }, [filter, documents, search]);
+  }, [filter, documents, search, serialByAssetId]);
 
   let resultsLabel = view === 'recycle-bin' ? 'Recycle Bin' : initialAssetId ? 'Documents linked to this asset' : 'All documents';
   if (filter) {
@@ -752,17 +761,29 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
   const advanceIcon = finalSlide ? (modalMode === 'upload' ? 'upload' : 'edit') : (showNavigationArrows ? 'chevron-right' : null);
   const currentFilePage = Math.min(filePage, Math.max(0, selectedFiles.length - 1));
 
+  const fileNavigation = (label: string) => selectedFiles.length > 1 && (
+    <nav className={styles.filePages} aria-label={label}>
+      <button type="button" aria-label="Previous file" disabled={!currentFilePage} onClick={() => setFilePage(currentFilePage - 1)}>
+        {uploadContext?.disposalLabels ? 'Previous' : 'Previous file'}
+      </button>
+      <div className={styles.filePosition} aria-live="polite" aria-atomic="true">
+        File {currentFilePage + 1} of {selectedFiles.length}
+        <div aria-hidden="true">{selectedFiles.map((file, index) => (
+          <span key={fileIdentity(file)} data-current={index === currentFilePage || undefined} />
+        ))}</div>
+      </div>
+      <button type="button" aria-label="Next file" disabled={currentFilePage + 1 >= selectedFiles.length} onClick={() => setFilePage(currentFilePage + 1)}>
+        {uploadContext?.disposalLabels ? 'Next' : 'Next file'}
+      </button>
+    </nav>
+  );
   const reviewFile = modalMode === 'upload' && selectedFiles[currentFilePage] && <div className={styles.reviewFile}>
-    <span><strong>{selectedFiles[currentFilePage].name}</strong><small>
+    <div className={styles.fileQueueIcon}><Icon name="document" /></div>
+    <span><strong title={selectedFiles[currentFilePage].name}>{selectedFiles[currentFilePage].name}</strong><small>
       {formatBytes(selectedFiles[currentFilePage].size)}{draft.documentType && ` · ${getAccountDocumentTypeLabel(draft.documentType)}`}
-      {selectedFiles.length > 1 && ` · Applies to all ${selectedFiles.length} files`}
     </small></span>
-    {selectedFiles.length > 1 && <nav aria-label="Review files" className={styles.reviewPager}>
-      <button type="button" aria-label="Previous file" disabled={currentFilePage===0} onClick={()=>setFilePage(currentFilePage-1)}>{uploadContext?.disposalLabels ? 'Previous' : 'Previous file'}</button>
-      <span>{currentFilePage+1} / {selectedFiles.length}</span>
-      <button type="button" aria-label="Next file" disabled={currentFilePage+1===selectedFiles.length} onClick={()=>setFilePage(currentFilePage+1)}>{uploadContext?.disposalLabels ? 'Next' : 'Next file'}</button>
-    </nav>}
-    <PendingDocumentPreviewButton file={selectedFiles[currentFilePage]}/>
+    <PendingDocumentPreviewButton file={selectedFiles[currentFilePage]} icon={<Icon name="eye" />} />
+    {fileNavigation('Review files')}
   </div>;
 
   function documentActionLabel() {
@@ -1299,6 +1320,23 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
               <h3>{document.title}</h3>
               <p>{getAccountDocumentTypeLabel(document.documentType) ?? categoryLabel(document.category)}</p>
             </div>
+              {!isDeleted && <>
+                <div className={styles.cardDetail}>
+                  <span>{document.assetLinks.length > 1 ? 'Linked assets' : 'Linked asset'}</span>
+                  <strong>
+                    {document.assetLinks.length > 0 && <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"><path d="M12 2 22 7.5v10L12 23 2 17.5v-10L12 2ZM2 7.5l10 5.4 10-5.4M12 13v10" /></svg>}
+                    <span>{document.assetLinks[0]?.title ?? 'General document'}</span>
+                    {document.assetLinks.length > 1 && <small>+{document.assetLinks.length - 1} more</small>}
+                  </strong>
+                </div>
+                <div className={styles.cardDetail}>
+                  <span>Expiry date</span>
+                  <strong data-tone={expiry.tone} title={expiry.label}>
+                    {document.expiryDate && <Icon name="calendar" />}
+                    {document.expiryDate ? formatDate(document.expiryDate) : 'No expiry date'}
+                  </strong>
+                </div>
+              </>}
             <button type="button" className={styles.disclosureAction} aria-expanded={isOpen}
               aria-label={`${isOpen ? 'Close' : 'Open'} ${document.title}`}
               aria-controls={`document-details-${document.id}`}
@@ -1503,7 +1541,7 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
             <input
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              placeholder="Search documents, filenames, categories or assets"
+              placeholder="Search documents, assets or serial / VIN"
             />
             {search ? <button type="button" onClick={() => setSearch('')} aria-label="Clear search"><Icon name="close" /></button> : null}
           </label>
@@ -1613,6 +1651,7 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
                 {filingDocument && <p className={styles.filingQuestion}>How would you like to file this document?</p>}
                 {uploadStep === 'scope' && modalMode === 'edit' && <p>Review the asset link and update the document details.</p>}
                 {(uploadStep === 'files' || uploadStep === 'details' || (uploadStep === 'scope' && modalMode === 'edit')) && assetSubheader}
+                {modalMode === 'upload' && (uploadStep === 'files' || uploadStep === 'details') && typeScope === 'general' && <p>General document</p>}
                 {modalMode === 'edit' && uploadStep === 'scope' && !draft.assetIds.length && <p>General document</p>}
               </div>
               <button type="button" className={`${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`} onClick={closeModal} disabled={busy} aria-label="Close dialog" data-modal-initial-focus="true" data-modal-close="true"><span aria-hidden="true">×</span></button>
@@ -1672,16 +1711,12 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
                           <article key={fileIdentity(file)}>
                             <span className={styles.fileQueueIcon}><Icon name="document" /></span>
                             <span><strong title={file.name}>{file.name}</strong><small>{formatBytes(file.size)}</small></span>
-                            <PendingDocumentPreviewButton file={file}/>
+                            <PendingDocumentPreviewButton file={file} icon={<Icon name="eye" />} />
                             <button type="button" className={styles.removeQueuedFile} onClick={() => removeSelectedFile(file)} disabled={busy} aria-label={`Remove ${file.name}`}><Icon name="close" /></button>
                           </article>
                         ))}
                       </div>
-                      {selectedFiles.length > 1 && <nav className={styles.filePages} aria-label="Selected files">
-                        <button type="button" disabled={!currentFilePage} onClick={() => setFilePage(currentFilePage - 1)}>Previous file</button>
-                        <span>{currentFilePage + 1} / {selectedFiles.length}</span>
-                        <button type="button" disabled={currentFilePage + 1 >= selectedFiles.length} onClick={() => setFilePage(currentFilePage + 1)}>Next file</button>
-                      </nav>}
+                    {fileNavigation('Selected files')}
                     </section>
                   ) : null}
 
@@ -1707,38 +1742,45 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
                   </button>
                 )}
                 {uploadStep === 'details' && reviewFile}
-                {uploadStep === 'details' ? <div className={styles.formGrid}>
+                {uploadStep === 'details' && selectedFiles.length > 1 && <h3 className={styles.batchHeading}>Applies to all {selectedFiles.length} files</h3>}
+                {uploadStep === 'details' ? <div className={styles.formGrid} data-batch={selectedFiles.length > 1 || undefined}>
                   {modalMode === 'edit' || selectedFiles.length <= 1 ? <label className={styles.field}>
                     <span>
                       Document title
-                      {modalMode === 'edit' ? <b>*</b> : <em>Defaults to filename</em>}
+                      {modalMode === 'edit' && <b>*</b>}
                     </span>
-                    <input value={draft.title} onChange={(event) => updateDraft('title', event.target.value)} maxLength={180} placeholder={draft.documentType === 'sales-invoice' ? 'e.g. Sales invoice INV-1042' : uploadContext?.disposalLabels ? 'Document name' : 'e.g. Company registration certificate'} required={modalMode === 'edit'} />
+                    <div className={styles.titleInput}>
+                      <input value={draft.title} onChange={(event) => updateDraft('title', event.target.value)} maxLength={180} placeholder={draft.documentType === 'sales-invoice' ? 'e.g. Sales invoice INV-1042' : uploadContext?.disposalLabels ? 'Document name' : 'e.g. Company registration certificate'} required={modalMode === 'edit'} />
+                      <Icon name="edit" />
+                    </div>
                   </label> : null}
                   <div className={styles.expiryFields}>
-                    <label className={styles.expiryToggle}>
-                      <input
-                        type="checkbox"
-                        checked={documentExpires}
-                        aria-controls="document-expiry-date"
-                        onChange={(event) => {
-                          setDocumentExpires(event.target.checked);
-                          if (!event.target.checked) updateDraft('expiryDate', '');
-                        }}
-                      />
-                      <span>Set expiry date</span>
-                    </label>
+                    <div className={styles.expiryControl}>
+                      {selectedFiles.length <= 1 && <span className={styles.expiryCaption}>Expiry date</span>}
+                      <label className={styles.expiryToggle}>
+                        <input
+                          type="checkbox"
+                          checked={documentExpires}
+                          aria-controls="document-expiry-date"
+                          onChange={(event) => {
+                            setDocumentExpires(event.target.checked);
+                            if (!event.target.checked) updateDraft('expiryDate', '');
+                          }}
+                        />
+                        <span><Icon name="calendar" /> Set expiry date</span>
+                      </label>
+                    </div>
                     {documentExpires ? (
                       <label id="document-expiry-date" className={styles.field}>
-                        <span>{selectedFiles.length > 1 ? 'Expiry for all files' : 'Expiry or renewal date'} <em>Optional</em></span>
+                        <span className={selectedFiles.length > 1 ? styles.srOnly : undefined}>Expiry or renewal date <em>Optional</em></span>
                         <DateInput value={draft.expiryDate} onValueChange={(value) => updateDraft('expiryDate', value)} />
                       </label>
                     ) : null}
                   </div>
                   <label className={`${styles.field} ${styles.notesField}`}>
                     <span>
-                      {selectedFiles.length > 1 ? 'Note for all files' : 'Notes'}{' '}
-                      {draft.documentType === 'other' ? <b>*</b> : <em>Optional</em>}
+                      {selectedFiles.length > 1 ? 'Note' : 'Notes'}{' '}
+                      {draft.documentType === 'other' ? <b>*</b> : <em>(optional)</em>}
                     </span>
                     <textarea
                       value={draft.notes}
@@ -1748,7 +1790,7 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
                       placeholder={draft.documentType === 'other'
                         ? 'Describe what this document is'
                         : selectedFiles.length > 1
-                          ? 'Add a shared note'
+                          ? `Add a note for all ${selectedFiles.length} files`
                           : 'Add a note'}
                     />
                   </label>

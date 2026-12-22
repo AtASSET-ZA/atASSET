@@ -54,10 +54,10 @@ export function FilePreviewDialog({file,allowDownload=true,onClose}: {
   </dialog>;
 }
 
-export default function PendingDocumentPreviewButton({file,className}: {file: File; className?:string}) {
+export default function PendingDocumentPreviewButton({file,className,icon}: {file: File; className?:string; icon?: React.ReactNode}) {
   const [open,setOpen] = useState(false);
   return <><button type="button" className={className || styles.previewButton} aria-label={'Preview '+file.name}
-    aria-haspopup="dialog" onClick={()=>setOpen(true)}>Preview</button>
+    aria-haspopup="dialog" onClick={()=>setOpen(true)}>{icon}Preview</button>
     {open && createPortal(<FilePreviewDialog file={file} onClose={()=>setOpen(false)}/>,document.body)}
   </>;
 }

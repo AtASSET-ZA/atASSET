@@ -10,11 +10,19 @@ export type ListingChange = {
   visible?: boolean;
   publicPreview?: boolean;
   interests?: Interest[];
+  interestChanges?: Partial<Record<Interest, boolean>>;
 };
 
 export function validChange(input: unknown): input is ListingChange {
   if (!input || typeof input !== "object") return false;
   const change = input as ListingChange;
+  const patch = change.interestChanges;
+  if (patch !== undefined && (
+    change.interests !== undefined || !patch || typeof patch !== "object" ||
+    Array.isArray(patch) || !Object.keys(patch).length ||
+    !Object.entries(patch).every(([key, value]) =>
+      interests.includes(key as Interest) && typeof value === "boolean")
+  )) return false;
   return (
     Array.isArray(change.ids) &&
     change.ids.length > 0 &&
@@ -28,7 +36,7 @@ export function validChange(input: unknown): input is ListingChange {
       typeof change.publicPreview === "boolean") &&
     (change.publicPreview !== undefined ||
       change.visible !== undefined ||
-      change.interests !== undefined) &&
+      change.interests !== undefined || patch !== undefined) &&
     (change.visible === undefined || typeof change.visible === "boolean") &&
     (change.interests === undefined ||
       (Array.isArray(change.interests) &&

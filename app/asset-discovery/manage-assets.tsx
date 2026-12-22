@@ -29,8 +29,25 @@ const meta = (a: SafeAssetSummary) =>
     .map(knownDetail)
     .filter(Boolean)
     .join(" • ");
+type Setting = Interest | "visible" | "publicPreview";
+type Settings = Partial<Record<Setting, boolean>>;
+
+function commonSettings(assets: Asset[]): Settings {
+  const common = (read: (asset: Asset) => boolean) => {
+    const first = read(assets[0]);
+    return assets.every(asset => read(asset) === first) ? first : undefined;
+  };
+  const values: Settings = {
+    visible: common(asset => asset.visible),
+    publicPreview: common(asset => !!asset.publicPreview),
+  };
+  for (const option of interests)
+    values[option] = common(asset => asset.interests.includes(option));
+  return values;
+}
+
 type Panel =
-  | { kind: "settings"; asset: Asset }
+  | { kind: "settings"; assets: Asset[]; initial: Settings; bulk: boolean }
   | { kind: "visibility"; ids: string[]; visible: boolean }
   | { kind: "enable" }
   | { kind: "inbox" };
@@ -68,7 +85,7 @@ function Switch({
   disabled = false,
   detail,
 }: {
-  checked: boolean;
+  checked: boolean | undefined;
   onClick: () => void;
   label: string;
   disabled?: boolean;
@@ -78,8 +95,8 @@ function Switch({
     <button
       className={s.toggle}
       type="button"
-      role="switch"
-      aria-checked={checked}
+      role={checked === undefined ? "checkbox" : "switch"}
+      aria-checked={checked ?? "mixed"}
       aria-label={label}
       disabled={disabled}
       onClick={onClick}
@@ -92,19 +109,21 @@ function Switch({
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
-            strokeWidth="1.7"
+            strokeWidth="1.85"
+            strokeLinecap="round"
+            strokeLinejoin="round"
             aria-hidden="true"
           >
             {detail === "eye" ? (
               <>
-                <path d="M2 12Q12 -3 22 12Q12 27 2 12Z" />
+                <path d="M1.5 12C6 2 18 2 22.5 12C18 22 6 22 1.5 12Z" />
                 <circle cx="12" cy="12" r="3" />
               </>
             ) : (
               <>
                 <circle cx="12" cy="12" r="10" />
                 <ellipse cx="12" cy="12" rx="4" ry="10" />
-                <path d="M3 8h18M3 16h18" />
+                <path d="M3 8h18M3 16h18M2 12h20" />
               </>
             )}
           </svg>
@@ -113,10 +132,8 @@ function Switch({
             {detail === "globe" && (
               <small>
                 {disabled
-                  ? "Show the asset in Discovery first."
-                  : checked
-                    ? "Visitors can see basic details and your province."
-                    : "Only signed-in users can find this asset."}
+                  ? "Show in Discovery first."
+                  : "Visitors can see basic details and your province."}
               </small>
             )}
           </strong>
@@ -136,9 +153,7 @@ export default function ManageAssets({ compact = false }: { compact?: boolean })
   const [filter, setFilter] = useState("");
   const [ids, setIds] = useState<string[]>([]);
   const [panel, setPanel] = useState<Panel>();
-  const [draft, setDraft] = useState<Interest[]>([]);
-  const [visible, setVisible] = useState(false);
-  const [preview, setPreview] = useState(false);
+  const [edits, setEdits] = useState<Settings>({});
   const dialog = useRef<HTMLDialogElement>(null);
   const [version, setVersion] = useState(0);
   useEffect(() => {
@@ -214,17 +229,39 @@ export default function ManageAssets({ compact = false }: { compact?: boolean })
     }
     setPanel({ kind: "visibility", ids, visible });
   }
-  function openSettings(asset: Asset) {
-    setDraft(asset.interests);
-    setVisible(asset.visible);
-    setPreview(asset.publicPreview);
-    setPanel({ kind: "settings", asset });
+  function openSettings(selection: Asset[], bulk = false) {
+    if (!selection.length) return;
+    setEdits({});
+    setPanel({ kind: "settings", assets: selection, initial: commonSettings(selection), bulk });
   }
   function filterBy(value: string) {
     setFilter(value);
     setIds([]);
   }
-  const selected = panel?.kind === "settings" ? panel.asset : undefined;
+  const settings = panel?.kind === "settings" ? panel : undefined;
+  const selected = settings && !settings.bulk ? settings.assets[0] : undefined;
+  const current = { ...settings?.initial, ...edits };
+  // A third click on a mixed field restores its original per-asset values.
+  function cycle(key: Setting) {
+    if (!settings) return;
+    const initial = settings.initial[key];
+    const next = current[key] === false && initial === undefined ? undefined : !current[key];
+    const updated = { ...edits };
+    if (next === initial) delete updated[key];
+    else updated[key] = next;
+    if (key === "visible" && next !== true) delete updated.publicPreview;
+    setEdits(updated);
+  }
+  function saveSettings() {
+    if (!settings) return;
+    const { visible, publicPreview, ...options } = edits;
+    return change({
+      ids: settings.assets.map(asset => asset.id),
+      visible,
+      publicPreview,
+      interestChanges: Object.keys(options).length ? options : undefined,
+    });
+  }
   const cards = [
     {
       label: "Visible in Discovery",
@@ -319,19 +356,18 @@ export default function ManageAssets({ compact = false }: { compact?: boolean })
             { value: "hidden", label: "Hidden" },
           ]}
         />
-        <FriendlySelect
-          className={s.toolbarSelect}
-          appearance="owner"
-          label="Bulk actions"
-          placeholder="Bulk actions"
-          value=""
+        <button
+          type="button"
+          className={s.action}
+          aria-haspopup="dialog"
           disabled={!ids.length}
-          onChange={action => toggle(ids, action === "show")}
-          options={[
-            { value: "show", label: "Show in Discovery" },
-            { value: "hide", label: "Hide from Discovery" },
-          ]}
-        />
+          onClick={() => {
+            const selectedIds = new Set(ids);
+            openSettings(rows.filter(asset => selectedIds.has(asset.id)), true);
+          }}
+        >
+          Bulk actions
+        </button>
       </div>
       <div className={s.head}>
         <label>
@@ -388,7 +424,7 @@ export default function ManageAssets({ compact = false }: { compact?: boolean })
                   ? "Edit options for "
                   : "Add options for ") + title(a)
               }
-              onClick={() => openSettings(a)}
+              onClick={() => openSettings([a])}
             >
               {a.interests.length ? (
                 <InterestTags values={a.interests} />
@@ -405,7 +441,7 @@ export default function ManageAssets({ compact = false }: { compact?: boolean })
           <button
             className={s.action}
             aria-label={"Settings for " + title(a)}
-            onClick={() => openSettings(a)}
+            onClick={() => openSettings([a])}
           >
             <svg
               viewBox="0 0 24 24"
@@ -426,7 +462,7 @@ export default function ManageAssets({ compact = false }: { compact?: boolean })
       ))}
       <dialog
         ref={dialog}
-        className={selected ? s.modal + " " + s.settings : s.modal}
+        className={settings ? s.modal + " " + s.settings : s.modal}
         aria-labelledby="manage-title"
         onCancel={(e) => {
           e.preventDefault();
@@ -436,8 +472,8 @@ export default function ManageAssets({ compact = false }: { compact?: boolean })
         <div className={s.modalHeader}>
           <div>
             <h2 id="manage-title">
-              {selected
-                ? title(selected)
+              {settings
+                ? selected ? title(selected) : "Asset settings"
                 : panel?.kind === "inbox"
                   ? "Enquiries"
                   : panel?.kind === "enable"
@@ -446,7 +482,8 @@ export default function ManageAssets({ compact = false }: { compact?: boolean })
                       ? "Show in Discovery?"
                       : "Hide from Discovery?"}
             </h2>
-            {selected && <p>{meta(selected)}</p>}
+            {settings && <p>{selected ? meta(selected) :
+              `${settings.assets.length} asset${settings.assets.length === 1 ? "" : "s"} selected`}</p>}
           </div>
           <button
             type="button"
@@ -459,7 +496,7 @@ export default function ManageAssets({ compact = false }: { compact?: boolean })
           </button>
         </div>
         <fieldset disabled={busy}>
-          {selected && (
+          {settings && (
             <>
               <div className={s.columns}>
                 <div>
@@ -468,16 +505,16 @@ export default function ManageAssets({ compact = false }: { compact?: boolean })
                     <Switch
                       detail="eye"
                       label="Show in Discovery"
-                      checked={visible}
-                      disabled={!enabled && !selected.visible}
-                      onClick={() => setVisible(!visible)}
+                      checked={current.visible}
+                      disabled={!enabled && settings.initial.visible !== true}
+                      onClick={() => cycle("visible")}
                     />
                     <Switch
                       detail="globe"
                       label="Allow public preview"
-                      checked={visible && preview}
-                      disabled={!visible}
-                      onClick={() => setPreview(!preview)}
+                      checked={current.visible === false ? false : current.publicPreview}
+                      disabled={current.visible !== true}
+                      onClick={() => cycle("publicPreview")}
                     />
                   </div>
                 </div>
@@ -488,14 +525,11 @@ export default function ManageAssets({ compact = false }: { compact?: boolean })
                       <label key={v}>
                         <input
                           type="checkbox"
-                          checked={draft.includes(v)}
-                          onChange={(e) =>
-                            setDraft(
-                              e.target.checked
-                                ? [...draft, v]
-                                : draft.filter((t) => t !== v),
-                            )
-                          }
+                          checked={current[v] === true}
+                          ref={input => {
+                            if (input) input.indeterminate = current[v] === undefined;
+                          }}
+                          onChange={() => cycle(v)}
                         />
                         {v}
                       </label>
@@ -508,7 +542,7 @@ export default function ManageAssets({ compact = false }: { compact?: boolean })
                   Discovery is off. Your preferences apply when you turn it on.
                 </p>
               )}
-              {selected.visible && !visible && (
+              {edits.visible === false && (
                 <p>
                   Hiding closes pending requests and ends Discovery approvals.
                 </p>
@@ -573,6 +607,12 @@ export default function ManageAssets({ compact = false }: { compact?: boolean })
           )}
           {error && <p role="alert">{error}</p>}
           <footer>
+            {settings?.bulk && (
+              <div className={s.privacy}>
+                <span className={s.mixed} aria-hidden="true">−</span>
+                Mixed settings stay unchanged unless edited.
+              </div>
+            )}
             {selected && (
               <div className={s.privacy}>
                 <svg
@@ -593,17 +633,11 @@ export default function ManageAssets({ compact = false }: { compact?: boolean })
             <button className={s.action} onClick={close}>
               {panel?.kind === "inbox" ? "Close" : "Cancel"}
             </button>
-            {selected && (
+            {settings && (
               <button
                 className={s.primary}
-                onClick={() =>
-                  change({
-                    ids: [selected.id],
-                    visible: enabled || !visible ? visible : undefined,
-                    interests: draft,
-                    publicPreview: preview,
-                  })
-                }
+                disabled={!Object.keys(edits).length}
+                onClick={saveSettings}
               >
                 Save
               </button>

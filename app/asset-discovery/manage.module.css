@@ -186,6 +186,41 @@
   width: 0.65rem;
   border-bottom: 2px solid white;
 }
+.row label > span {
+  border-inline-start: 2px solid color-mix(in srgb, currentColor 22%, transparent);
+  padding-inline-start: clamp(.6rem, 1.2vw, 1.25rem);
+}
+.row label, .head label {
+  gap: clamp(.6rem, 1.2vw, 1.25rem);
+}
+.row input[type="checkbox"], .head input[type="checkbox"] {
+  width: 1.65rem;
+  height: 1.65rem;
+  border-radius: .4rem;
+}
+.row input[type="checkbox"]:checked::after,
+.head input[type="checkbox"]:checked::after {
+  width: .45rem;
+  height: .85rem;
+}
+.manage .mixed, .manage input[type="checkbox"]:indeterminate,
+.toggle[aria-checked="mixed"] span {
+  background: #c7efd9;
+  border-color: #a6ddc0;
+  color: #074c37;
+}
+.manage input[type="checkbox"]:indeterminate::after {
+  border-color: #074c37;
+}
+.mixed {
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  flex: none;
+  border-radius: .35rem;
+  font-weight: 800;
+}
 .row strong {
   font-size: 1.2rem;
   line-height: 1.3;
@@ -239,6 +274,18 @@
 .toggle[aria-checked="true"] span:before {
   margin-left: auto;
 }
+.toggle[aria-checked="mixed"] span:before {
+  content: "−";
+  text-align: center;
+  line-height: 1.26rem;
+  margin: auto;
+  background: transparent;
+  box-shadow: none;
+}
+.tools .action:disabled, .settings .primary:disabled {
+  cursor: not-allowed;
+  opacity: .58;
+}
 .manage .action,
 .manage .primary {
   justify-content: center;
@@ -268,6 +315,10 @@
 }
 .modal::backdrop {
   background: #092c257d;
+}
+.settings::backdrop {
+  background: rgb(7 30 27 / 65%);
+  backdrop-filter: blur(2px);
 }
 .modal fieldset {
   border: 0;
@@ -375,20 +426,28 @@
 .visibility {
   display: grid;
   grid-template-rows: repeat(2, 1fr);
-  padding: 0 1.1rem;
+  padding: 0 .85rem;
   background: color-mix(in srgb, var(--paper), #509773 9%);
   border-radius: 1rem;
 }
 .visibility .toggle {
   display: grid;
   grid-template-columns: auto 1fr auto;
-  gap: 1rem;
+  gap: .65rem;
   justify-self: stretch;
   text-align: left;
   margin: 0;
   padding: 0.9rem 0;
   min-height: 4rem;
   font-size: 1.07rem;
+}
+.visibility svg {
+  width: 2.55rem;
+  height: 2.55rem;
+  padding: .48rem;
+  box-sizing: border-box;
+  border-radius: .68rem;
+  background: color-mix(in srgb, var(--paper), #31c981 20%);
 }
 .visibility .toggle + .toggle {
   border-top: 1px solid var(--edge);
@@ -450,6 +509,15 @@
   }
 }
 @media (max-width: 600px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .tools .action {
+    font-size: .8rem;
+    padding-inline: .25rem;
+  }
+  :global(:where(html:not(:has([data-website-canvas])))) .visibility svg {
+    width: 1.9rem;
+    height: 1.9rem;
+    padding: .3rem;
+  }
   :global(:where(html:not(:has([data-website-canvas])))) .settings {
     font-size: 0.88rem;
     width: 95%;

@@ -78,8 +78,15 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
    const url=request.url(),respond=body=>request.respond({contentType:'application/json',body:JSON.stringify(body)});
    if(url.endsWith('/api/asset-discovery/manage')){
     if(request.method()==='PATCH'){
-      const {ids,...changes}=JSON.parse(request.postData());
-      listings.filter(a=>ids.includes(a.id)).forEach(a=>Object.assign(a,changes));
+      const {ids,interestChanges,...changes}=JSON.parse(request.postData());
+      listings.filter(a=>ids.includes(a.id)).forEach(a=>{
+        Object.assign(a,changes);
+        const options=new Set(a.interests);
+        for(const [name,on] of Object.entries(interestChanges??{})) {
+          if(on) options.add(name); else options.delete(name);
+        }
+        a.interests=[...options];
+      });
       return respond({ok:true});
     }
     return respond({assets:listings,participationEnabled:true,enquiries:[{id:'pending',asset,requesterAccountType:'dealer',createdAtIso:'2026-10-18',requesterMessage:'Could I hire this for two weeks?'}]});
@@ -147,7 +154,37 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
     assert.equal(await page.$('[aria-label="View recent Marketplace adverts"]'), null);
     const metrics='section[aria-label="Discovery visibility and enquiries"] button';
     assert.deepEqual(await page.$$eval(metrics+' strong',els=>els.map(el=>el.textContent)),['2','2','1']);
-    assert(await page.$('button[aria-haspopup="listbox"]:disabled'));
+    const bulk='aria/Bulk actions[role="button"]';
+    assert(await page.$eval(bulk,el=>el.disabled));
+    const selectAll='input[type="checkbox"]:not([aria-label])';
+    await page.click(selectAll);
+    await page.click(bulk);
+    await page.waitForSelector('dialog[open]');
+    assert(await page.$eval('dialog',el=>el.textContent.includes('4 assets selected') && el.scrollWidth<=el.clientWidth+1));
+    assert(await page.$('dialog [aria-label="Show in Discovery"][aria-checked="mixed"]'));
+    const saveSettings='dialog footer button:last-child';
+    assert(await page.$(saveSettings+':disabled'));
+    const hire='dialog label:first-child input';
+    assert(await page.$(hire+':indeterminate'));
+    for(const state of [':checked',':not(:checked)',':indeterminate']){
+      await page.click(hire);
+      assert(await page.$(hire+state));
+    }
+    assert(await page.$(saveSettings+':disabled'));
+    await page.click('dialog label:last-child input');
+    await page.screenshot({path:path.join(evidence,'bulk-'+width+'.png')});
+    const before=structuredClone(listings);
+    await page.click(saveSettings);
+    await page.waitForSelector("dialog[open]",{hidden:true});
+    await page.waitForSelector(settings);
+    assert.deepEqual(listings,before.map(a=>({...a,interests:[...a.interests,'General enquiries']})));
+    await page.click(selectAll);
+    await page.click(bulk);
+    await page.click('dialog label:last-child input');
+    await page.click(saveSettings);
+    await page.waitForSelector("dialog[open]",{hidden:true});
+    await page.waitForSelector(settings);
+    assert.deepEqual(listings,before);
     await choose('Discovery visibility','Visible');
     assert.equal(await page.$(settings),null);
     await page.click(metrics+':nth-child(2)');
@@ -183,7 +220,8 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
     listings[1].publicPreview=false;
     await page.type('[aria-label="Search my assets"]','Hilux');
     await page.click('input[type="checkbox"]:not([aria-label])');
-    await choose('Bulk actions','Hide from Discovery');
+    await page.click(bulk);
+    await page.click('dialog [aria-label="Show in Discovery"]');
     await page.waitForSelector('dialog[open]');
     await page.click('dialog footer button:last-child');
     await page.waitForSelector('[aria-label="Discovery visibility for Toyota Hilux"][aria-checked="false"]');

@@ -110,6 +110,16 @@ test('public Discovery lists Basic assets across sectors, filters by family, and
     }
     const manager = load('asset-discovery', db, '\nassetDiscoveryTablesPromise = Promise.resolve();');
     const ids = result.assets.slice(0,2).map(asset=>asset.id);
+    const update = change => manager.changeDiscoveryListings('owner',change);
+    assert.ok(await update({ids:[ids[0]], interests:['Hire','Contracting']}));
+    assert.ok(await update({ids:[ids[1]], interests:['Purchase offers']}));
+    const patch = { Hire:false, 'General enquiries':true };
+    assert.ok(await update({ids,interestChanges:patch}));
+    assert.ok(await update({ids,interestChanges:patch}));
+    assert.equal(await update({ids:[...ids,'00000000-0000-0000-0000-000000000099'],interestChanges:{Hire:true}}),false);
+    const edited = await manager.ownDiscoveryAssets('owner');
+    assert.deepEqual(edited.find(a=>a.id===ids[0]).interests,['Contracting','General enquiries']);
+    assert.deepEqual(edited.find(a=>a.id===ids[1]).interests,['Purchase offers','General enquiries']);
     assert.ok(await manager.changeDiscoveryListings('owner',{ids,visible:false}));
     assert.equal((await manager.listPublicAssetDiscoveryAssets({})).assets.length,2);
     assert.ok(await manager.changeDiscoveryListings('owner',{ids,visible:true}));
@@ -360,6 +370,10 @@ test('Discovery changes require unique asset IDs, explicit booleans and supporte
   const id = '00000000-0000-0000-0000-00000000000a';
   const ids = [id];
   assert.ok(validChange({ids,visible:false}));
+  assert.ok(validChange({ids,interestChanges:{Hire:false,Contracting:true}}));
+  for (const interestChanges of [{},null,[],{Hire:1},{Other:true}])
+    assert.equal(validChange({ids,interestChanges}),false);
+  assert.equal(validChange({ids,interests:[],interestChanges:{Hire:true}}),false);
   assert.ok(validChange({ids,interests:['Hire','Contracting'],publicPreview:true}));
   for (const change of [{ids},{ids:[],visible:true},{ids:[id,id.toUpperCase()],visible:true},
     {ids,visible:'false'},{ids,publicPreview:1},{ids,interests:['Hire','Hire']},{ids,interests:['Other']}]) {

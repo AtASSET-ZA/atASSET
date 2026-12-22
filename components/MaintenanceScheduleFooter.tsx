@@ -3,6 +3,7 @@
 import {useState} from 'react';
 import {createPortal} from 'react-dom';
 import {maintenanceDate, nextCalendarDate, reviewTarget, scheduleReview, type ScheduleReview} from '../lib/maintenance-units';
+import CostDetailIcon from './CostDetailIcon';
 import LeadActionDialog from './leads/LeadActionDialog';
 import action from './MaintenanceDialog.module.css';
 import styles from './MaintenanceScheduleFooter.module.css';
@@ -51,6 +52,13 @@ function ChoiceIcon({complete=false}:{complete?:boolean}){
   </svg>;
 }
 
+export function cardScheduleReview(record:Job){
+  const today=new Date().toLocaleDateString('en-CA',{timeZone:'Africa/Johannesburg'});
+  // Display elapsed intervals from the last actual reading. Only a fresh
+  // reading can produce a plan for submission, also checked on the server.
+  return scheduleReview({...record,readingWarning:undefined},today);
+}
+
 export default function MaintenanceScheduleFooter({record,assetId,assetTitle,onReading,onComplete,onAdvance}:Props){
   const [step,setStep]=useState<'review'|'confirm'|null>(null);
   const [value,setValue]=useState('');
@@ -58,10 +66,7 @@ export default function MaintenanceScheduleFooter({record,assetId,assetTitle,onR
   const [error,setError]=useState('');
   if(record.status!=='upcoming')return null;
   const warning=record.readingWarning;
-  const today=new Date().toLocaleDateString('en-CA',{timeZone:'Africa/Johannesburg'});
-  // Display elapsed intervals from the last actual reading. Only a fresh
-  // reading can produce a plan for submission, also checked on the server.
-  const plan=scheduleReview({...record,readingWarning:undefined},today);
+  const plan=cardScheduleReview(record);
   if(!plan)return null;
   const preview=step && {...plan,updatedAtIso:record.updatedAtIso};
   const work=record.maintenanceType;
@@ -93,30 +98,27 @@ export default function MaintenanceScheduleFooter({record,assetId,assetTitle,onR
       <button type="button" className={styles.review} onClick={()=>setStep('review')}>Review schedule</button>
     </div>}
     {preview && onAdvance && createPortal(<LeadActionDialog className={styles.reviewDialog}
-      title={step==='review' ? `Review ${work} schedule` : warning ? 'Confirm current usage' : 'Move the schedule forward?'}
+      title={step==='review' ? (onComplete ? question : 'Update the schedule?') : warning ? 'Confirm current usage' : 'Move the schedule forward?'}
       assetTitle={assetTitle} busy={busy} onClose={close} footer={<>
-        <button type="button" className={action.cancelAction} disabled={busy} onClick={()=>{if(step==='confirm'){setStep('review');setError('');}else close();}}>{step==='confirm'?'Back':'Cancel'}</button>
+        <button type="button" className={`${action.cancelAction} ${step==='review'?styles.cancel:''}`} disabled={busy} onClick={()=>{if(step==='confirm'){setStep('review');setError('');}else close();}}>{step==='confirm'?'Back':'Cancel'}</button>
         {step==='confirm' && !warning && advanceAllowed && <button type="button" className={action.primaryAction} disabled={busy}
           onClick={()=>void save(()=>onAdvance(preview))}>{busy?'Saving…':'Confirm new target'}</button>}
       </>}>
       <div className={styles.body}>
         {step==='review' ? <>
           <div className={styles.targets}>
-            <div>{preview.reading==null?'Today':warning?'Last recorded reading':'Current reading'}
-              <strong>{preview.reading==null ? maintenanceDate(preview.reviewedOn) : reviewTarget(null,preview.reading,preview.metric).replace('machine hour','hour')}</strong>
-            </div>
-            <div>{work==='service'?'Service':'Checkup'} interval
-              <strong>Every {intervalLabel(Number(record.recurringIntervalValue),record.recurringIntervalUnit || '')}
-                {record.calendarLimit?.months ? ' or '+intervalLabel(record.calendarLimit.months,'months') : ''}</strong>
-            </div>
+            <strong>
+              <CostDetailIcon kind={preview.reading==null?'calendar':'usage'} />
+              {preview.reading==null ? 'Today · '+maintenanceDate(preview.reviewedOn) :
+                (warning?'Last recorded · ':'')+reviewTarget(null,preview.reading,preview.metric).replace('machine hour','hour')}
+            </strong>
+            <span>{work==='service'?'Service':'Checkup'} every {intervalLabel(Number(record.recurringIntervalValue),record.recurringIntervalUnit || '')}
+              {record.calendarLimit?.months ? ' or '+intervalLabel(record.calendarLimit.months,'months') : ''}</span>
           </div>
           <div className={styles.notice}>
             <WarningIcon/>
-            <div><strong>{preview.count} scheduled {work}s have passed.</strong>
-              {onComplete && <p>You can add previous {work} records later.</p>}
-            </div>
+            <strong>{preview.count} scheduled {work}s have passed.</strong>
           </div>
-          <h3>{onComplete ? question : 'Update the schedule?'}</h3>
           {onComplete && <button type="button" className={styles.complete} onClick={()=>{close();onComplete();}}>
             <ChoiceIcon complete/>
             <span>Yes, record the {work}

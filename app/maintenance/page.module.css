@@ -5812,11 +5812,8 @@
   row-gap: .8rem;
 }
 .schedulePair[data-combined] > :first-child { grid-column: 1 / -1; }
-.ownerSchedule .schedulePair[data-combined] input[type=date] {
-  font:inherit; font-weight:750; color:var(--app-text,#173b32);
-  padding:0 .8rem; width:100%; min-width:0; box-sizing:border-box; min-height:3.75rem;
-  border:1px solid var(--app-line,#94bfa9); border-radius:.95rem; background:var(--app-surface,#fff);
-}
+.dueToggle .firstClause {display:inline-block;max-width:100%;text-wrap:balance}
+.ownerSchedule .dueToggle small {text-wrap:pretty}
 .readingWarning, .readingWarning form {
   display:flex; flex-wrap:wrap; gap:.6rem; align-items:center; font-weight:650; font-size:.95rem;
 }

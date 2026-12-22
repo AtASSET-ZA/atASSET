@@ -157,7 +157,27 @@ async function main() {
   await page.evaluate(()=>window.placePin({latlng:{lat:-33.951886,lng:22.471244}}));
   await page.waitForFunction(()=>document.querySelector('dl[aria-live] dd')?.textContent==='-33.951886');
   assert.deepEqual(await page.$$eval('dl[aria-live] dd', items=>items.map(item=>item.textContent)),['-33.951886','22.471244']);
-  await page.screenshot({path:'/tmp/site-picker.png'});
+  async function checkPickerFit(name) {
+    for(const [width,height] of [[1920,870],[1440,650],[1366,620],[1280,720],[390,844],[844,390]]) {
+      await page.setViewport({width,height});
+      await page.waitForFunction(() => {
+        const map = document.querySelector('[aria-label="Choose asset location on map"]');
+        const dialog = map.closest('[role="dialog"]');
+        const field = dialog.querySelector('label').getBoundingClientRect();
+        const bounds = dialog.getBoundingClientRect();
+        const buttons = [...dialog.querySelectorAll('footer button')];
+        for (let el = map.parentElement; el !== dialog.parentElement; el = el.parentElement) {
+          if (el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1) return false;
+        }
+        return Math.abs(field.top - map.getBoundingClientRect().top) < 3 &&
+          bounds.top >= 0 && bounds.bottom <= window.innerHeight + 1 &&
+          buttons.length === 2 && buttons.every(button => button.getBoundingClientRect().bottom < bounds.bottom);
+      });
+      if (width === 1920) await page.screenshot({path:'/tmp/'+name+'-fit-'+width+'.png'});
+    }
+    await page.setViewport({width:1440,height:1000});
+  }
+  await checkPickerFit('site');
   await page.click(siteDialog + ' footer button:first-child');
   await page.click('[aria-label="Close Where is this asset located? choices"]');
   await click('Edit fixed location');
@@ -165,6 +185,7 @@ async function main() {
   assert(await page.$('[data-location-action="manual"]'),'Land can still be pinned manually');
   await page.click('[data-location-action="map"]');
   await page.waitForSelector('[aria-label="Map style"] button:enabled');
+  await checkPickerFit('asset');
   for (const [width,height] of [[1440,1000],[1280,720],[390,844]]) {
     await page.setViewport({width,height});
     await page.waitForFunction(()=>{

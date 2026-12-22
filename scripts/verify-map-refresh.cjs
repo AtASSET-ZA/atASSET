@@ -26,20 +26,20 @@ async function main() {
   await page.setRequestInterception(true);
   const response=()=>({status:fail?503:200,contentType:'application/json',body:JSON.stringify(fail?{ok:false,error:'Fixture refresh failed'}:{ok:true,assets:[{...asset,lastKnownLat:-34.02-requests/1000},{...asset,id:"pump",publicAssetCode:"MAP-002",title:"Pump station",fixedLocation:true,lastKnownLng:22.41,brandName:"",modelName:"",photos:[]},land,{...unmapped,usualSite:trailerSite}],registerFilters:[{id:'register-fixture',label:'Fixture farm'},{id:'yard',label:'Yard'}]})});
   page.on('request',r=>{const u=new URL(r.url());if(u.pathname==='/api/asset-map'){requests++;if(hold){held=r;return;}return r.respond(response());}if(u.pathname==='/api/asset-register/trailer/tracking') {
-    if(r.method()==='PATCH') movementConfirmed=true;
+    assert.equal(r.method(),'GET','Setup only saves on final submission');
     const item={fixedLocation:false,lastKnownLat:null,lastKnownLng:null,lastKnownLocationText:''};
     return r.respond({status:200,contentType:'application/json',body:JSON.stringify({...item,item,confirmed:movementConfirmed,hasTracker:false})});
   }
   if(u.pathname==='/api/asset-register/trailer/usual-site') {
-    if(r.method()==='PUT') {
-      const update=JSON.parse(r.postData());
-      assert.equal(update.expected,trailerSite);
-      trailerSite=update.site;
-    }
+    assert.equal(r.method(),'GET','No separate usual site write during setup');
     return r.respond({status:200,contentType:'application/json',body:JSON.stringify({siteProfile:'kept',assetSite:trailerSite})});
   }
   if(u.pathname==='/api/asset-register/location') {
     const value=JSON.parse(r.postData());
+    if (value.mapSetup) {
+      trailerSite=value.mapSetup.usualSite || '';
+      movementConfirmed=true;
+    }
     currentWrites.push(value);
     return r.respond({status:200,contentType:'application/json',body:JSON.stringify({ok:true,item:{lastKnownLat:value.latitude,lastKnownLng:value.longitude,lastKnownLocationText:value.locationText,updatedAtIso:new Date().toISOString()}})});
   }
@@ -378,31 +378,40 @@ async function main() {
   await click('Farm trailer');
   await page.waitForSelector('[aria-label="Close Set location"]');
   await click('Yes, it can move');
-  await page.waitForFunction(()=>document.body.textContent.includes('Where is this asset normally kept?'));
-  await page.screenshot({path:'/tmp/stage-usual.png'});
-  async function coordinates(lat,lng,saveLabel) {
+  await page.waitForFunction(()=>document.body.textContent.includes('Where is the asset now?'));
+  async function coordinates(lat,lng,label) {
     await click('Enter coordinates');
     const inputs=await page.$$('[data-location-view="manual"] input');
     await inputs[0].type(lat);await inputs[1].type(lng);
-    await click(saveLabel);
+    await click(label);
   }
-  await coordinates('-33','21','Save usual location');
-  await page.waitForFunction(()=>document.body.textContent.includes('Is the asset currently at its usual location?'));
-  await page.screenshot({path:'/tmp/stage-confirm.png'});
-  assert.equal(trailerSite,'GPS -33.000000, 21.000000');
-  await click('Unknown');
   const trailerPin='[data-test-marker="Farm trailer"]';
-  await page.waitForSelector(trailerPin);
-  assert.equal(currentWrites.length,0);
   const toggle = async label=>page.$$eval('[aria-label="Map location view"] button',(buttons,label)=>buttons.find(b=>b.textContent===label).click(),label);
-  await toggle('Current location');
-  await page.waitForSelector(trailerPin,{hidden:true});
-  await click('Manage map assets');await click('Map unmapped assets');await click('Farm trailer');
-  await page.waitForSelector('[data-location-action="position"]');
-  await page.click('[data-location-action="position"]');
-  await click('Use usual location');
+  await coordinates('-33','21','Next');
+  await page.waitForSelector('[data-setup] [data-primary]:disabled');
+  await click('No');await click('Next');
+  await page.waitForFunction(()=>document.body.textContent.includes('Where is this asset normally kept?'));
+  await page.screenshot({path:'/tmp/stage-usual.png'});
+  await click('Back');await click('Back');
+  assert.equal(await page.$eval('[data-location-view="manual"] input',el=>el.value),'-33');
+  await click('Next');await click('Yes');
+  await page.screenshot({path:'/tmp/stage-confirm.png'});
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('[role="dialog"]',{hidden:true});
+  assert.equal(currentWrites.length,0);
+  assert.equal(trailerSite,'');
+  assert.equal(movementConfirmed,false);
+  async function startSetup(fixed=false) {
+    await click('Manage map assets');await click('Map unmapped assets');await click('Farm trailer');
+    await click(fixed?'No, it stays put':'Yes, it can move');
+  }
+  await startSetup();
+  await coordinates('-33','21','Next');
+  await click('Yes');await click('Save location');
   await page.waitForSelector(trailerPin);
   assert.equal(currentWrites[0].latitude,-33);
+  assert.equal(currentWrites[0].mapSetup.fixed,false);
+  assert.equal(trailerSite,'GPS -33.000000, 21.000000');
   await page.screenshot({path:'/tmp/stage-current.png'});
   await click('More');await click('Update location');
   await page.waitForSelector('[data-location-action="position"]');
@@ -416,23 +425,40 @@ async function main() {
   await page.waitForSelector(trailerPin+'[data-point="-33,21"]');
   assert.equal(currentWrites.length,2);
   assert.equal(trailerSite,'GPS -33.000000, 21.000000');
-  for (const answer of ['Yes','No']) {
+  await toggle('Current location');
+  await click('More');await click('Update location');
+  await page.waitForSelector('[data-location-action="position"]');
+  await page.click('[data-location-action="position"]');
+  await click('Use usual location');
+  await page.waitForSelector(trailerPin+'[data-point="-33,21"]');
+  for (const answer of ['different','skip','fixed']) {
     trailerSite=''; movementConfirmed=false;
     await page.reload({waitUntil:'networkidle0'});
     await page.waitForSelector(refresh);
-    await click('Manage map assets');await click('Map unmapped assets');await click('Farm trailer');
-    await click('Yes, it can move');
-    await coordinates('-33','21','Save usual location');
-    await click(answer);
-    if (answer==='No') await coordinates('-32','22','Save location');
-    const expected = answer==='Yes' ? '-33,21' : '-32,22';
-    await page.waitForSelector(trailerPin+'[data-point="'+expected+'"]');
-    assert.equal(trailerSite,'GPS -33.000000, 21.000000');
-    await toggle('Usual location');
+    await startSetup(answer==='fixed');
+    const before=currentWrites.length;
+    if (answer==='fixed') await coordinates('-33','21','Save location');
+    else {
+      await coordinates('-33','21','Next');
+      await click('No');await click('Next');
+      assert.equal(currentWrites.length,before);
+      if (answer==='different') {
+        await click('Choose on map');
+        await page.waitForFunction(()=>window.placePin);
+        await page.evaluate(()=>window.placePin({latlng:{lat:-32,lng:22}}));
+        await click('Save location');
+      } else await click('Save current location only');
+    }
     await page.waitForSelector(trailerPin+'[data-point="-33,21"]');
+    assert.equal(currentWrites.length,before+1);
+    assert.equal(currentWrites.at(-1).mapSetup.fixed,answer==='fixed');
+    assert.equal(trailerSite,answer==='different'?'GPS -32.000000, 22.000000':'');
+    await toggle('Usual location');
+    if (answer==='skip') await page.waitForSelector(trailerPin,{hidden:true});
+    else await page.waitForSelector(trailerPin+'[data-point="'+(answer==='different'?'-32,22':'-33,21')+'"]');
     await page.waitForSelector('[data-test-marker="Pump station"]');
   }
-  assert.equal(currentWrites.length,4);
+  assert.equal(currentWrites.length,6);
   assert.deepEqual(errors,[]);console.log('PASS staged setup, both map views, map pane layout, gallery, pin and list selection, History, Tracking, refresh request, duplicate guard, register update invalidation, usage modes, failure/retry, retained search, tile redraw, storage options and location footer layout');
  } finally {
   if(browser)await browser.close();if(server&&server.exitCode===null){server.kill('SIGTERM');await new Promise(resolve=>server.once('exit',resolve));}

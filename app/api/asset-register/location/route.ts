@@ -1,3 +1,5 @@
+import {parseMapSetup} from '../../../../lib/asset-map-setup';
+import {isTrustedRequestOrigin} from '../../../../lib/trusted-request-origin';
 import { getDesktopScope } from '../../../../lib/desktop-workspace';
 import { resolveOwnerWorkspaceContext, assertWorkspaceAssetAccess } from '../../../../lib/owner-workspace-access';
 import { auditTeam } from '../../../../lib/team-access';
@@ -88,7 +90,11 @@ export async function POST(request: NextRequest) {
       const latitude = normalizeRequiredNumber(body.latitude), longitude = normalizeRequiredNumber(body.longitude);
       const accuracy = normalizeGpsAccuracy(body.gpsAccuracyMeters);
       if (latitude === null || longitude === null || latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180 || !accuracy.ok) throw new Error('Enter valid coordinates.');
+      const mapSetup = body.mapSetup === undefined ? undefined : parseMapSetup(body.mapSetup,true);
+      if (mapSetup === null || (mapSetup && !isTrustedRequestOrigin(request.headers.get('origin'), request.nextUrl.origin)))
+        return NextResponse.json({ok:false,error:'Invalid map setup.'},{status:400});
       const item = await updateAssetRegisterItemLocation(desktop.grant.ownerId, {
+        mapSetup, setupTeam:desktop,
         assetId: String(body.assetId), latitude, longitude, gpsAccuracyMeters: accuracy.value,
         actorName: desktop.grant.displayName, clientCapturedAt: asText(body.clientCapturedAt) || null,
         locationText: normalizeLocationText(body.locationText) || null, source: normalizeLocationSource(body.source),
@@ -115,12 +121,16 @@ export async function POST(request: NextRequest) {
     locationText?: unknown;
     source?: unknown;
     mode?: unknown;
+    mapSetup?: unknown;
   } | null;
 
   if (!body || typeof body !== 'object') {
     return NextResponse.json({ ok: false, error: 'Valid GPS update data is required.' }, { status: 400 });
   }
 
+  const mapSetup = body.mapSetup === undefined ? undefined : parseMapSetup(body.mapSetup,false);
+  if (mapSetup === null || (mapSetup && !isTrustedRequestOrigin(request.headers.get('origin'), request.nextUrl.origin)))
+    return NextResponse.json({ok:false,error:'Invalid map setup.'},{status:400});
   const assetId = asText(body.assetId);
   const latitude = normalizeRequiredNumber(body.latitude);
   const longitude = normalizeRequiredNumber(body.longitude);
@@ -146,7 +156,7 @@ export async function POST(request: NextRequest) {
 
   try {
     const item = await updateAssetRegisterItemLocation(session.user.id, {
-      assetId,
+      assetId, mapSetup,
       actorName: session.user.name || session.user.email || null,
       latitude,
       longitude,
@@ -175,6 +185,9 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ ok: true, item: itemWithMaintenanceStatus ?? itemWithPartnerNote ?? item });
   } catch (error) {
+    if (error instanceof Error && (error.message === 'MAP_SETUP_CHANGED' || error.message.startsWith('Another user updated'))) {
+      return NextResponse.json({ok:false,error:'Location or tracking settings changed. Refresh the map and try again.'},{status:409});
+    }
     if (error instanceof Error && error.message === 'ASSET_NOT_FOUND') {
       return NextResponse.json({ ok: false, error: 'Asset not found.' }, { status: 404 });
     }

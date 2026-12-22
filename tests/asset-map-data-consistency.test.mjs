@@ -103,3 +103,35 @@ test('failed pin restoration rolls back the history deletion too',()=>fixture(as
  await assert.rejects(()=>lib.deleteLocationHistoryEntry('owner',asset,latest),/fixture failure/);
  assert.equal((await db.query('SELECT location_history_deleted_at FROM asset_scan_events WHERE id=$1',[latest])).rows[0].location_history_deleted_at,null);
 }));
+
+test('new map setup saves the base with the pin and rejects stale drafts',()=>fixture(async(db,_,pool)=>{
+ const {applyMapSetup,parseMapSetup}=loadTs('lib/asset-map-setup.ts',{'./db':{getDb:()=>pool}});
+ const usualSite='Main shed · GPS -33.000000, 21.000000';
+ assert.equal(parseMapSetup({fixed:false},true),null,'Team members cannot change asset movement');
+ assert.equal(parseMapSetup({fixed:true,usualSite},false),null);
+ assert.equal(parseMapSetup({usualSite:'GPS -95, 0'},false),null);
+ const setup=parseMapSetup({fixed:false,usualSite},false);
+ await db.exec(`ALTER TABLE asset_register_items ADD COLUMN kind text DEFAULT 'vehicle',
+   ADD COLUMN lifecycle_state text DEFAULT 'active', ADD COLUMN fixed_location boolean DEFAULT false,
+   ADD COLUMN location_movement_confirmed boolean DEFAULT false;
+   CREATE TABLE asset_tracking_devices(asset_id uuid,owner_id text,paired_at timestamptz,revoked_at timestamptz,pair_expires_at timestamptz);`);
+ await db.exec(read('database/migrations/175-asset-usual-locations.sql'));
+ const client=await pool.connect();
+ const submit=()=>applyMapSetup(client,'owner',asset,setup);
+ await assert.rejects(submit,/MAP_SETUP_CHANGED/,'A newer pin must survive');
+ await db.exec('UPDATE asset_register_items SET last_known_lat=null,last_known_lng=null');
+ await db.query("INSERT INTO asset_tracking_devices VALUES ($1,'owner',now(),null,null)",[asset]);
+ await assert.rejects(submit,/MAP_SETUP_CHANGED/);
+ await db.exec('DELETE FROM asset_tracking_devices');
+ await db.exec('BEGIN');
+ await submit();
+ assert.equal((await db.query('SELECT site FROM asset_usual_locations')).rows[0].site,usualSite);
+ await db.exec('ROLLBACK');
+ assert.equal((await db.query('SELECT site FROM asset_usual_locations')).rows.length,0);
+ assert.equal((await db.query('SELECT location_movement_confirmed FROM asset_register_items')).rows[0].location_movement_confirmed,false);
+ await db.query("INSERT INTO asset_usual_locations(owner_id,asset_id,site) VALUES ('owner',$1,'Newer site')",[asset]);
+ await db.exec('BEGIN');
+ await assert.rejects(submit,/Another user updated/);
+ await db.exec('ROLLBACK');
+ assert.equal((await db.query('SELECT site FROM asset_usual_locations')).rows[0].site,'Newer site');
+}));

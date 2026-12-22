@@ -39,14 +39,15 @@ async function main() {
    Object.defineProperty(window,'outerWidth',{configurable:true,get:()=>innerWidth});localStorage.setItem('aim4price.website-canvas.v2.intro','seen');window.tileRedraws=0;
    const layers=new Set();
    window.L={control:{zoom:options=>({addTo(){const controls=document.createElement('div');controls.className='leaflet-bar leaflet-control-zoom';controls.style.cssText='position:absolute;left:.88rem;'+(options.position==='bottomleft'?'bottom':'top')+':.88rem';controls.innerHTML=`<a class="leaflet-control-zoom-in" title="Zoom in" aria-label="Zoom in" href="#">${options.zoomInText}</a><a class="leaflet-control-zoom-out" title="Zoom out" aria-label="Zoom out" href="#">${options.zoomOutText}</a>`;window.fixtureMapElement.append(controls);}})},divIcon:o=>o,layerGroup:()=>({addTo(){return this;},clearLayers(){window.fixtureMapElement.querySelectorAll("[data-test-marker]").forEach(el=>el.remove());}}),
-    map:element=>(window.fixtureMapElement=element,{setView(){return this;},on(){return this;},off(){return this;},fitBounds(){},getZoom:()=>13,getSize:()=>({y:700}),project:p=>({add:()=>p}),unproject:p=>p,panTo(){},hasLayer:l=>layers.has(l),removeLayer:l=>layers.delete(l),invalidateSize(){},remove(){}}),
+    map:element=>(element.getAttribute('aria-label')==='Choose asset location on map' ? window.pickerElement=element : window.fixtureMapElement=element,{setView(){return this;},on(event,handler){if(element===window.pickerElement && event==='click') window.placePin=handler;return this;},off(){return this;},fitBounds(){},getZoom:()=>13,getSize:()=>({y:700}),project:p=>({add:()=>p}),unproject:p=>p,panTo(){},hasLayer:l=>layers.has(l),removeLayer:l=>layers.delete(l),invalidateSize(){},remove(){}}),
     tileLayer:()=>({addTo(){layers.add(this);return this;},on(){return this;},off(){return this;},redraw(){window.tileRedraws++;}}),
     marker:(point, options)=>{
       const pin=document.createElement('button');
       pin.dataset.testMarker=options.title;
       pin.style.cssText='position:absolute;left:50%;top:50%';
       return {
-        addTo(){window.fixtureMapElement.append(pin);return this;},
+        addTo(){(options.draggable ? window.pickerElement : window.fixtureMapElement).append(pin);return this;},
+        setLatLng(next){point=next;return this;},
         on(event, handler){pin.addEventListener(event,handler);return this;},
         bindTooltip(content, settings){if(settings.permanent) pin.append(content);return this;},
         getLatLng:()=>point
@@ -146,10 +147,34 @@ async function main() {
   await page.waitForSelector('[data-location-action="base"]:enabled');
   await click('Assign to a site');
   await checkLocationCards('[data-site-option]', 2);
+  const siteDialog = '[role="dialog"]:has([aria-label="Close location choice"])';
+  await page.click('[data-site-option="manual"]');
+  await page.waitForSelector('input[placeholder="e.g. Main shed, Riverside Farm"]');
+  await page.screenshot({path:'/tmp/site-manual.png'});
+  await page.click(siteDialog + ' footer button:first-child');
+  await page.click('[data-site-option="map"]');
+  await page.waitForFunction(()=>typeof window.placePin==='function');
+  await page.evaluate(()=>window.placePin({latlng:{lat:-33.951886,lng:22.471244}}));
+  await page.waitForFunction(()=>document.querySelector('dl[aria-live] dd')?.textContent==='-33.951886');
+  assert.deepEqual(await page.$$eval('dl[aria-live] dd', items=>items.map(item=>item.textContent)),['-33.951886','22.471244']);
+  await page.screenshot({path:'/tmp/site-picker.png'});
+  await page.click(siteDialog + ' footer button:first-child');
   await page.click('[aria-label="Close Where is this asset located? choices"]');
   await click('Edit fixed location');
   await checkLocationCards('[data-location-view="methods"] [data-location-action]', 3);
   assert(await page.$('[data-location-action="manual"]'),'Land can still be pinned manually');
+  await page.click('[data-location-action="map"]');
+  await page.waitForSelector('[aria-label="Map style"] button:enabled');
+  for (const [width,height] of [[1440,1000],[1280,720],[390,844]]) {
+    await page.setViewport({width,height});
+    await page.waitForFunction(()=>{
+      const view = document.querySelector('[data-location-view="map"]');
+      const [lat,lng] = [...view.querySelectorAll('input')].map(input=>input.getBoundingClientRect());
+      return lng.top >= lat.bottom && lng.right <= view.getBoundingClientRect().right+1 && lat.width>0;
+    });
+    await page.screenshot({path:'/tmp/asset-picker-'+width+'.png'});
+  }
+  await page.setViewport({width:1440,height:1000});
   await page.keyboard.press('Escape');
   await page.waitForSelector('[role="dialog"]',{hidden:true});
   const dots = await page.$$eval('[data-tooltip="More"] circle', circles => circles.map(c => [c.cx.baseVal.value, c.cy.baseVal.value]));

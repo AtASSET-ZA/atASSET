@@ -1290,7 +1290,7 @@ export default function AssetDiscoveryClient({
   if (activeDiscoveryView === "manage" && allowManagement) {
     return <section className={`${workspaceStyles.shell} ${styles.shell} ${compactAppMode ? styles.compactAppSurface : ""}`}>
       {renderDiscoveryHeader()}
-      <ManageAssets />
+      <ManageAssets compact={compactAppMode} />
     </section>;
   }
 

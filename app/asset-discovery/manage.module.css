@@ -24,8 +24,7 @@
 }
 .tabs button,
 .manage button,
-.manage input,
-.manage select {
+.manage input {
   font: inherit;
   color: inherit;
   cursor: pointer;
@@ -91,7 +90,6 @@
   grid-template-columns: 3fr 1fr 1fr;
   padding: 0.65rem;
 }
-.tools select,
 .tools label {
   display: flex;
   align-items: center;
@@ -110,10 +108,31 @@
   background: none;
   cursor: text;
 }
-.tools select:disabled {
-  cursor: default;
-  opacity: 0.72;
+.cards button {
+  min-width: 0;
+  text-align: left;
 }
+.cards button:hover, .cards button:focus-visible,
+.cards button[aria-pressed="true"], .metrics button[aria-pressed="true"] {
+  outline: 2px solid var(--app-accent, #177255);
+  outline-offset: 2px;
+}
+.toolbarSelect > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.tools .toolbarSelect button {
+  min-height: 2.85rem;
+  padding-block: .55rem;
+  border-color: var(--edge);
+  background: var(--paper);
+}
+.tools .toolbarSelect button:disabled { cursor: not-allowed; }
+.tools label:focus-within { border-color: var(--app-accent, #177255); }
+.tools label input:focus { outline: none; }
 .row,
 .head {
   display: grid;
@@ -524,9 +543,12 @@
   :global(:where(html:not(:has([data-website-canvas])))) .tools label {
     grid-column: 1/-1;
   }
-  :global(:where(html:not(:has([data-website-canvas])))) .tools select {
-    font-size: 0.85rem;
-    padding: 0.4rem;
+  :global(:where(html:not(:has([data-website-canvas])))) .tools .toolbarSelect button {
+    gap: .2rem;
+    padding: .4rem;
+  }
+  :global(:where(html:not(:has([data-website-canvas])))) .tools .toolbarSelect button strong {
+    font-size: .85rem;
   }
   :global(:where(html:not(:has([data-website-canvas])))) .row,
   :global(:where(html:not(:has([data-website-canvas])))) .head {
@@ -565,6 +587,9 @@
   }
 }
 @media (max-width: 385px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .tools .toolbarSelect button {
+    padding-inline: .2rem;
+  }
   :global(:where(html:not(:has([data-website-canvas])))) .metrics button,
   :global(:where(html:not(:has([data-website-canvas])))) .tabs button {
     padding-inline: 0.18rem;
@@ -579,9 +604,11 @@
   }
 }
 @media (max-width: 385px) {
-  :global(:where(html:not(:has([data-website-canvas])))) .tools select {
-    font-size: 0.77rem;
-    padding-inline: 0.2rem;
+  :global(:where(html:not(:has([data-website-canvas])))) .tools .toolbarSelect button {
+    padding-inline: .2rem;
+  }
+  :global(:where(html:not(:has([data-website-canvas])))) .tools .toolbarSelect button strong {
+    font-size: .77rem;
   }
   :global(:where(html:not(:has([data-website-canvas])))) .metrics button {
     padding-inline: 0.4rem;

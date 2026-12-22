@@ -6,6 +6,7 @@ import {maintenanceDate, nextCalendarDate, reviewTarget, scheduleReview, type Sc
 import CostDetailIcon from './CostDetailIcon';
 import LeadActionDialog from './leads/LeadActionDialog';
 import action from './MaintenanceDialog.module.css';
+import tone from './AssetChoiceTone.module.css';
 import styles from './MaintenanceScheduleFooter.module.css';
 
 type Job = Parameters<typeof scheduleReview>[0] & {
@@ -43,13 +44,6 @@ function intervalLabel(value:number, unit:string) {
 
 function validTarget(value:number|null,metric:string|null){
   return value==null || (value<1e12 && (metric!=='percentage' || value<=100));
-}
-
-function ChoiceIcon({complete=false}:{complete?:boolean}){
-  return <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    {complete ? <path d="M14 6l4-4a6 6 0 0 0-7 8L3 18a2.12 2.12 0 0 0 3 3l8-8a6 6 0 0 0 8-7l-4 4z"/>
-      : <><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 11h18M8 15h.1m4 0h.1m4 0h.1"/></>}
-  </svg>;
 }
 
 export function cardScheduleReview(record:Job){
@@ -119,18 +113,23 @@ export default function MaintenanceScheduleFooter({record,assetId,assetTitle,onR
             <WarningIcon/>
             <strong>{preview.count} scheduled {work}s have passed.</strong>
           </div>
-          {onComplete && <button type="button" className={styles.complete} onClick={()=>{close();onComplete();}}>
-            <ChoiceIcon complete/>
-            <span>Yes, record the {work}
+          <div className={styles.choices}>
+            {onComplete && <button type="button" className={`${styles.choice} ${tone.card}`} data-tone="green"
+              onClick={()=>{close();onComplete();}}>
+              <span className={`${styles.choiceIcon} ${tone.icon}`} aria-hidden="true"><CostDetailIcon kind="clipboardCheck"/></span>
+              <span>Yes, record the {work}</span>
               <small>{warning ? `Enter the reading at the time of the ${work}.` : validTarget(completedUsage,preview.metric) ? nextDue(completedDate,completedUsage) : 'Review the meter limit before scheduling more work.'}</small>
-            </span>
-          </button>}
-          {advanceAllowed ? <button type="button" className={styles.advance} onClick={()=>setStep('confirm')}>
-            <ChoiceIcon/>
-            <span>{onComplete?'No, update the schedule only':'Update the schedule only'}
-              <small>{warning ? onReading ? 'Confirm current usage to see the next target.' : 'Ask the owner to confirm current usage first.' : nextDue(preview.nextDate,preview.nextUsage)} No {work} will be recorded.</small>
-            </span>
-          </button> : <p role="alert">The next target exceeds the meter limit. Edit the schedule instead.</p>}
+            </button>}
+            {advanceAllowed && <button type="button" className={`${styles.choice} ${tone.card}`} data-tone="blue"
+              onClick={()=>setStep('confirm')}>
+              <span className={`${styles.choiceIcon} ${tone.icon}`} aria-hidden="true"><CostDetailIcon kind="calendarPlus"/></span>
+              <span>{onComplete?'No, update the schedule only':'Update the schedule only'}</span>
+              <small>{warning ? onReading ? 'Confirm current usage to see the next target.' : 'Ask the owner to confirm current usage first.' : nextDue(preview.nextDate,preview.nextUsage)}
+                <span>No {work} will be recorded.</span>
+              </small>
+            </button>}
+          </div>
+          {!advanceAllowed && <p role="alert">The next target exceeds the meter limit. Edit the schedule instead.</p>}
         </> : warning ? onReading ? (
           <form className={styles.form} onSubmit={e=>{
             e.preventDefault();

@@ -21,7 +21,7 @@
 .copy,.form label,.history,.body {display:grid;gap:.13rem}
 .copy strong {font-size:1.06rem;font-weight:750}
 .actions,.form {display:flex;gap:.65rem 1rem;align-items:center;flex-wrap:wrap}
-.actions button,.history button,.body button {
+.actions button,.history button,.form button {
   color:var(--app-link,#123f93);
   font:inherit;
   font-weight:700;
@@ -33,7 +33,7 @@
 }
 .actions button:disabled {display:none}
 .actions button:hover,.history button:hover {text-decoration:underline}
-.actions .review,.body button {
+.actions .review,.form button {
   border:1px solid var(--edge);
   background:var(--app-surface,#fff);
   color:var(--ink);
@@ -60,18 +60,36 @@
 @media(prefers-reduced-motion:no-preference){
   .actions .review {animation:reviewPulse 1.6s ease-out 3}
 }
-.body .complete {--accent:#167239;--tint:#e3f7e7}
-.body .advance {--accent:#145eb7;--tint:#e4f1ff}
-.reviewDialog button.cancel {width:min(100%,12rem);justify-self:start}
-.reviewDialog .body {gap:1rem;font-size:1.08rem}
-.body button {
-  display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:.85rem;
-  border:1.5px solid var(--accent);color:inherit;padding:1rem 1.1rem;font-size:1.2rem;
+.reviewDialog button.cancel {width:min(100%,10rem);grid-column:1/-1;justify-self:end}
+.reviewDialog .body {gap:1rem;font-size:1.08rem;grid-template-columns:minmax(0,1fr)}
+.choices {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,21rem),1fr));
+  gap:1rem;
 }
-.body button:hover {background:var(--tint)}
-.body button svg {box-sizing:content-box;background:var(--tint);color:var(--accent);padding:.6rem;border-radius:.7rem}
-.body button small {display:block;font-weight:500;font-size:1.02rem;margin-top:.15rem}
-.body button strong {color:var(--accent);font-weight:800}
+.choices:empty {display:none}
+.choice {
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap:.55rem;
+  min-width:0;
+  border:1px solid var(--choice-line);
+  border-radius:1.2rem;
+  padding:1.4rem 1rem;
+  color:inherit;
+  text-align:center;
+  font:inherit;
+  font-size:1.2rem;
+  font-weight:800;
+  line-height:1.3;
+  cursor:pointer;
+}
+.choiceIcon {display:grid;place-items:center;width:3.9rem;height:3.9rem;border-radius:1rem;margin-bottom:.25rem}
+.choiceIcon svg {width:2.15rem;height:2.15rem;color:inherit}
+.choice small {font-size:1.03rem;font-weight:500;text-wrap:balance;line-height:1.45}
+.choice small span {display:block;margin-top:.15rem}
+.choice strong {color:var(--choice-ink);font-weight:800}
 .notice {display:flex;align-items:center;gap:.8rem;color:var(--app-danger,#ab2520)}
 .notice svg {flex:none}
 .notice strong,.body button span,.reviewDialog h2 {text-wrap:balance}
@@ -79,13 +97,12 @@
 .targets strong {display:flex;align-items:center;gap:.65rem;font-size:1.25rem}
 .targets strong svg {width:1.6rem;height:1.6rem;flex:none;color:inherit}
 .targets span {border-left:1px solid var(--app-line,#bad4dd);padding-left:1.5rem;font-weight:550}
-:global(html[data-app-theme="dark"]) .body .complete {--accent:#86e6aa;--tint:#16392c}
-:global(html[data-app-theme="dark"]) .body .advance {--accent:#9cccff;--tint:#173653}
 :global(html[data-app-theme="dark"]) .targets {background:#19323d}
 :global(html[data-app-theme="dark"]) .notice {--app-danger:#ffb6b1}
 @media(max-width:520px){
-  :global(:where(html:not(:has([data-website-canvas])))) .body button {padding:.7rem;gap:.55rem}
-  :global(:where(html:not(:has([data-website-canvas])))) .body button svg {padding:.35rem;width:20px;height:20px}
+  :global(:where(html:not(:has([data-website-canvas])))) .choice {padding:.85rem;gap:.35rem;font-size:1.07rem}
+  :global(:where(html:not(:has([data-website-canvas])))) .choiceIcon {width:2.75rem;height:2.75rem;margin:0}
+  :global(:where(html:not(:has([data-website-canvas])))) .choiceIcon svg {width:1.55rem;height:1.55rem}
   :global(:where(html:not(:has([data-website-canvas])))) .targets {padding:.7rem;gap:.4rem}
   :global(:where(html:not(:has([data-website-canvas])))) .targets strong {font-size:1rem}
 }

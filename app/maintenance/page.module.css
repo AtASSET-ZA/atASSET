@@ -5835,3 +5835,21 @@
   :global(:where(html:not(:has([data-website-canvas])))) .schedulingDialog.schedulingDialog .maintenanceChoiceGrid:has(.firstLimit),
   :global(:where(html:not(:has([data-website-canvas])))) .ownerSchedule .schedulePair[data-combined] {grid-template-columns:1fr;}
 }
+
+.ownerSchedule .schedulePair[data-edit-limits] > :first-child {grid-column:auto}
+.ownerSchedule .schedulePair[data-edit-limits] {grid-template-columns:repeat(2,minmax(0,1fr))}
+.ownerSchedule .dueToggle, .ownerSchedule .editDate {grid-column:1/-1}
+.ownerSchedule .dueToggle {
+  display:flex; align-items:center; gap:1rem;
+  border:1px solid var(--app-line,#9ccbb5); border-radius:1rem;
+  padding:1rem; cursor:pointer;
+  color:var(--app-text,#103f33);
+  background:color-mix(in srgb,var(--app-accent,#188453) 6%,var(--app-surface,#fff));
+}
+.ownerSchedule .dueToggle > svg {width:1.8rem;height:1.8rem;flex:none}
+.ownerSchedule .dueToggle strong {font-size:1.1rem;font-weight:800}
+.ownerSchedule .dueToggle small {display:block;margin-top:.2rem;font-size:.94rem;font-weight:500;line-height:1.4}
+.ownerSchedule .dueToggle .scheduleSwitch {margin-left:auto;flex:none;min-height:0}
+@media(max-width:680px){
+  :global(:where(html:not(:has([data-website-canvas])))) .ownerSchedule .schedulePair[data-edit-limits] {grid-template-columns:1fr}
+}

@@ -40,11 +40,14 @@
   padding:.55rem 1rem;
   border-radius:.85rem;
 }
-.form {grid-column:2/-1;align-items:end}
+.reviewDialog.reviewDialog {width:min(1000px,var(--website-dialog-reference-width,100%))}
+.body .form {align-items:end}
+.body .form p {flex-basis:100%}
+.body .form button {display:block;padding:.6rem .9rem}
 .form input,.form button {background:var(--app-surface,#fff);color:inherit;border:1px solid var(--edge);border-radius:.7rem;font:inherit;padding:.6rem .8rem}
 .form input {max-width:12rem;width:100%}
 .form button {cursor:pointer;font-weight:700}
-.form button[type=submit] {background:#125d49;color:white;border-color:#125d49}
+.body .form button[type=submit] {background:#125d49;color:white;border-color:#125d49}
 .history {margin-top:1rem;justify-items:start}
 .body {gap:.9rem;color:var(--app-text,#173a33);line-height:1.45}
 .body p,.history p {margin:0}
@@ -89,11 +92,11 @@
 :global(html[data-app-theme="dark"]) .banner[data-kind="intervals"] {--wash:#412425;--edge:#ce7771;--ink:#ffb6b1}
 @media(max-width:850px){
   :global(:where(html:not(:has([data-website-canvas])))) .banner {grid-template-columns:auto minmax(0,1fr)}
-  :global(:where(html:not(:has([data-website-canvas])))) :is(.actions,.form) {grid-column:2/-1}
+  :global(:where(html:not(:has([data-website-canvas])))) .actions {grid-column:2/-1}
 }
 @media(max-width:760px){
   :global(:where(html:not(:has([data-website-canvas])))) .targets div {display:grid;gap:.1rem}
   :global(:where(html:not(:has([data-website-canvas])))) .banner {margin:1rem -1.05rem -1.05rem;padding:.85rem 1.05rem;border-radius:0 0 1.2rem 1.2rem;column-gap:.6rem}
-  :global(:where(html:not(:has([data-website-canvas])))) :is(.actions,.form) {grid-column:1/-1}
+  :global(:where(html:not(:has([data-website-canvas])))) .actions {grid-column:1/-1}
   :global(:where(html:not(:has([data-website-canvas])))) .actions {justify-content:space-between}
 }

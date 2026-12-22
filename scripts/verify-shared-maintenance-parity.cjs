@@ -38,6 +38,8 @@ function add(file){
 
 
 add('components/MaintenanceScheduleFooter');
+add('app/maintenance/ScheduleFields');
+add('components/MaintenanceTriggerChoices');
 add('components/AssetConditionPicker');
 add('components/leads/LeadActionDialog');
 add('components/asset-register/ExternalLeadActions');
@@ -130,25 +132,76 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  // The card footer must work with a keyboard or touch and never turn a skip into a completion.
  await page.evaluate(()=>{
    window.events=[];
-   window.drawSchedule=(maintenanceType,warning,overrides={})=>fixtureRoot.render(React.createElement('article',
+   window.drawSchedule=(maintenanceType,warning,overrides={},owner=true)=>fixtureRoot.render(React.createElement('article',
     {style:{padding:'1.3rem 1.38rem',background:'white',borderRadius:'1.58rem',margin:'12px'}},
     React.createElement('h2',{},'2022 John Deere 6135B'),
     React.createElement(require('components/MaintenanceScheduleFooter').default,{
-     key:maintenanceType+warning,assetId:'tractor',assetTitle:'2022 John Deere 6135B',
+     key:maintenanceType,assetId:'tractor',assetTitle:'2022 John Deere 6135B',
      record:{id:'job',assetKind:'tractor',maintenanceType,updatedAtIso:'version1',status:'upcoming',triggerType:'usage',
       recurringEnabled:true,recurringIntervalValue:250,recurringIntervalUnit:'hours',usageMetric:'hours',
       dueUsage:2850,currentUsage:5000,readingWarning:warning,...overrides},
      onComplete:()=>events.push('complete'),
-     onReading:async()=>events.push('reading'),onAdvance:async plan=>events.push(plan)
+     onReading:owner ? async()=>{events.push('reading');window.drawSchedule(maintenanceType,undefined,{currentUsage:5250});} : undefined,onAdvance:async plan=>events.push(plan)
     })));
  });
  for(const [width,work] of [[1280,'service'],[390,'checkup']]){
    await page.setViewport({width,height:810});
+   await page.evaluate(work=>{
+     fixtureRoot.render(React.createElement(require('components/MaintenanceTriggerChoices').default,{
+       maintenanceType:work,usageMetric:'percentage',onChoose:(type,combined)=>events.push([type,combined])
+     }));
+   },work);
+   await click('Date & usage');
+   assert.deepEqual(await page.evaluate(()=>events.splice(0)),[['usage',true]]);
+   await page.evaluate(work=>{
+     const css=require('app/maintenance/page.module.css');
+     function Edit(){
+       const [draft,setDraft]=React.useState({maintenanceType:work,triggerType:'usage',usageMetric:'hours',dueUsage:'3250',dueDate:'',alertBeforeValue:'50'});
+       return React.createElement('section',{className:css.ownerSchedule},
+         React.createElement('div',{className:css.scheduleQuestion},
+           React.createElement(require('app/maintenance/ScheduleFields').ScheduleFields,{
+             draft,step:0,editing:true,current:3200,update:change=>setDraft({...draft,...change})
+           })));
+     }
+     fixtureRoot.render(React.createElement(Edit));
+   },work);
+   const toggle='[role=switch][aria-label="Include a due date"]';
+   await page.waitForSelector(toggle);
+   assert.equal(await page.$('input[type=date]'),null);
+   assert.ok(await page.$eval(toggle,b=>b.offsetWidth>b.offsetHeight));
+   await page.click(toggle);
+   await page.waitForSelector('input[type=date][required]');
+   await page.click(toggle);
+   await page.waitForSelector('input[type=date]',{hidden:true});
+   await page.evaluate(work=>{
+     window.fetch=async(url,options)=>{
+       if(!url.endsWith('/reading')||JSON.parse(options.body).reading!==5250)throw Error('Unexpected reading');
+       return {ok:true};
+     };
+     drawSchedule(work,'Last reading date unknown.',{currentUsage:3200,dueUsage:3250});
+   },work);
+   await page.waitForSelector('article h2');
+   assert.equal(await page.$('[data-kind]'),null);
+   await page.evaluate(work=>drawSchedule(work,'Last confirmed reading was 30 days ago.',{},false),work);
+   await click('Review schedule');
+   await click('No, update the schedule only');
+   await page.waitForFunction(()=>document.body.innerText.includes('Ask the owner to confirm current usage before'));
+   assert.equal(await page.$('[role=dialog] input'),null);
+   await click('Back');
+   await click('Cancel');
    await page.evaluate(work=>drawSchedule(work,'Last reading date unknown.'),work);
-   await page.waitForSelector('[data-kind=reading]');
-   assert.ok(await page.evaluate(()=>document.body.innerText.includes("We don't know when your last reading was taken.")));
-   await click('Update usage');
+   await click('Review schedule');
+   await page.waitForSelector('[role=dialog]');
+   const dialogWidth=await page.$eval('[role=dialog]',el=>el.offsetWidth);
+   assert.ok(width===1280 ? dialogWidth===1000 : dialogWidth<=width);
+   await click('No, update the schedule only');
    await page.waitForSelector('input[type=number]');
+   assert.equal(await page.evaluate(()=>document.body.innerText.includes('Confirm new target')),false);
+   await page.type('input[type=number]','5250');
+   await click('Confirm reading');
+   await page.waitForFunction(()=>document.body.innerText.includes('5 350 hours'));
+   assert.deepEqual(await page.evaluate(()=>events.splice(0)),['reading']);
+   await click('Back');
    await click('Cancel');
    await page.evaluate(work=>drawSchedule(work),work);
    await page.waitForSelector('[data-kind=intervals]');

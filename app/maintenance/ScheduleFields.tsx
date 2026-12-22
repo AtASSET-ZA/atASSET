@@ -249,6 +249,7 @@ export function ScheduleFields({ step, draft, current, notesLimit, update, editi
 
   if (step === 0 && byDate) return <ScheduleDatePicker value={draft.dueDate} onChange={dueDate => update({ dueDate })} />;
 
+  const editLimits = step === 0 && editing && !byDate;
   const repeat = step === 2;
   const amount = repeat ? draft.recurringIntervalValue : draft.alertBeforeValue;
   const inputLabel = step === 0 ? 'Due usage' : repeat ? 'Repeat interval' : 'Reminder amount';
@@ -261,7 +262,7 @@ export function ScheduleFields({ step, draft, current, notesLimit, update, editi
       : repeat ? { recurringIntervalValue: value } : { alertBeforeValue: value })} />;
 
   return (
-    <div className={styles.schedulePair} data-combined={draft.combined || undefined}>
+    <div className={styles.schedulePair} data-combined={draft.combined || undefined} data-edit-limits={editLimits || undefined}>
       {repeat ? (
         <label className={styles.scheduleField}>
           <span>Repeat {work}</span>
@@ -276,12 +277,10 @@ export function ScheduleFields({ step, draft, current, notesLimit, update, editi
         <div className={styles.scheduleField}>
           <span>{step === 0 ? 'Current reading' : `${typeLabel(work)} due ${byDate ? 'on' : 'at'}`}</span>
           <strong>{step === 0 ? (current == null ? 'Not recorded' : reading(current)) : due}</strong>
-          {step===0 && editing && <label><input type="checkbox" checked={!!draft.combined}
-            onChange={e=>update({combined:e.target.checked,dueDate:''})}/> Include a due date</label>}
           {step === 1 && remainingText && <small>{remainingText}</small>}
         </div>
       )}
-      {!byDate && draft.combined && (!repeat || draft.recurringEnabled) && (
+      {!editLimits && !byDate && draft.combined && (!repeat || draft.recurringEnabled) && (
         <label className={styles.scheduleField}>
           <span>{step===0 ? 'Due date' : repeat ? 'Repeat every' : 'Remind me'}</span>
           {step===0 ? <input type="date" aria-label="Due date" required value={draft.dueDate}
@@ -323,6 +322,25 @@ export function ScheduleFields({ step, draft, current, notesLimit, update, editi
           </div>
         </div>
       )}
+      {editLimits && <>
+        <label className={styles.dueToggle}>
+          <CostDetailIcon kind="calendar" />
+          <span>
+            <strong>Include a due date</strong>
+            <small>{target == null ? 'Set a date as well as a usage limit.' :
+              `${typeLabel(work)} is due at ${due} or on the chosen date, whichever comes first.`}</small>
+          </span>
+          <span className={styles.scheduleSwitch}>
+            <input type="checkbox" role="switch" aria-label="Include a due date" checked={!!draft.combined}
+              onChange={e=>update({combined:e.target.checked,dueDate:''})}/>
+          </span>
+        </label>
+        {draft.combined && <label className={`${styles.scheduleField} ${styles.editDate}`}>
+          <span>Due date</span>
+          <input type="date" aria-label="Due date" required value={draft.dueDate}
+            onChange={e=>update({dueDate:e.target.value})}/>
+        </label>}
+      </>}
     </div>
   );
 }

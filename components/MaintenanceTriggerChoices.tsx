@@ -26,7 +26,7 @@ export default function MaintenanceTriggerChoices({ maintenanceType, usageMetric
         </button>
         <button className={`${styles.maintenanceChoiceCard} ${tone.card} ${styles.firstLimit}`} data-tone="purple" type="button" onClick={() => onChoose('usage',true)}>
           <span className={`${styles.maintenanceChoiceIcon} ${tone.icon}`} aria-hidden="true"><CostDetailIcon kind="clock" /></span>
-          <strong>Whichever comes first</strong>
+          <strong>Date &amp; usage</strong>
           <small>Set a date and a limit in {unit}.</small>
         </button>
       </WholeRowGrid>

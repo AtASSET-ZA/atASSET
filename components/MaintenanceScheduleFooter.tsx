@@ -52,25 +52,25 @@ function ChoiceIcon({complete=false}:{complete?:boolean}){
 }
 
 export default function MaintenanceScheduleFooter({record,assetId,assetTitle,onReading,onComplete,onAdvance}:Props){
-  const [step,setStep]=useState<'reading'|'review'|'confirm'|null>(null);
+  const [step,setStep]=useState<'review'|'confirm'|null>(null);
   const [value,setValue]=useState('');
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
-  const [preview,setPreview]=useState<(ScheduleReview & {updatedAtIso:string})|null>(null);
   if(record.status!=='upcoming')return null;
   const warning=record.readingWarning;
   const today=new Date().toLocaleDateString('en-CA',{timeZone:'Africa/Johannesburg'});
-  const plan=scheduleReview(record,today);
-  if(!warning && !plan)return null;
+  // Display elapsed intervals from the last actual reading. Only a fresh
+  // reading can produce a plan for submission, also checked on the server.
+  const plan=scheduleReview({...record,readingWarning:undefined},today);
+  if(!plan)return null;
+  const preview=step && {...plan,updatedAtIso:record.updatedAtIso};
   const work=record.maintenanceType;
   const unit=record.usageMetric==='km'?'km':'machine hours';
-  const explanation=warning==='Last reading date unknown.' ? "We don't know when your last reading was taken."
-    : warning==='No confirmed meter reading.' ? 'There is no confirmed meter reading for this asset.' : warning;
-  const close=()=>{if(!busy){setStep(null);setValue('');setError('');setPreview(null);}};
-  async function save(change:()=>Promise<unknown>){
+  const close=()=>{if(!busy){setStep(null);setValue('');setError('');}};
+  async function save(change:()=>Promise<unknown>,finish=true){
     if(busy)return;
     setBusy(true);setError('');
-    try {await change();close();}
+    try {await change();if(finish)close();}
     catch(cause){setError(cause instanceof Error ? cause.message : 'Could not save. Please try again.');}
     finally{setBusy(false);}
   }
@@ -83,47 +83,26 @@ export default function MaintenanceScheduleFooter({record,assetId,assetTitle,onR
     const target=reviewTarget(date,usage,record.usageMetric).replace('machine hour','hour');
     return <>Next {work} {usage==null?'on':'at'} <strong>{target}</strong>{date && usage!=null?', whichever comes first':''}.</>;
   }
-  return <div className={styles.banner} data-kind={warning?'reading':'intervals'} onClick={e=>e.stopPropagation()}>
+  return <div className={styles.banner} data-kind="intervals" onClick={e=>e.stopPropagation()}>
     <WarningIcon/>
     <div className={styles.copy}>
-      <strong>{warning ? onReading?'Please confirm your current usage':'Meter reading needs confirmation' : `${plan?.count} scheduled ${work}s have passed`}</strong>
-      <span>{warning ? explanation : onAdvance ? `You can update the schedule now and add past ${work} records later.` : 'Check the maintenance history with the owner.'}</span>
+      <strong>{plan.count} scheduled {work}s have passed</strong>
+      <span>{onAdvance ? `You can update the schedule now and add past ${work} records later.` : 'Check the maintenance history with the owner.'}</span>
     </div>
-    <div className={styles.actions}>
-      {warning ? onReading ? <button type="button" disabled={step==='reading'} onClick={()=>setStep('reading')}>Update usage →</button> : <span>Ask the owner to confirm usage.</span> : <>
-        {plan && onAdvance && <button type="button" className={styles.review} onClick={()=>{setPreview({...plan,updatedAtIso:record.updatedAtIso});setStep('review');}}>Review schedule</button>}
-      </>}
-    </div>
-    {step==='reading' && onReading && <form className={styles.form} onSubmit={e=>{
-      e.preventDefault();
-      if(!value.trim())return;
-      void save(async()=>{
-        const result=await fetch('/api/maintenance/'+encodeURIComponent(record.id)+'/reading',{
-          method:'POST',headers:{'Content-Type':'application/json'},
-          body:JSON.stringify({assetId,metric:record.usageMetric,reading:Number(value)})
-        });
-        if(!result.ok)throw Error((await result.json()).error);
-        await onReading();
-      });
-    }}>
-      <label>Actual {unit} today
-        <input autoFocus type="number" inputMode="decimal" step="0.01" min={record.currentUsage??0} required
-          value={value} onChange={e=>setValue(e.target.value)} disabled={busy}/>
-      </label>
-      <button type="button" disabled={busy} onClick={close}>Cancel</button>
-      <button type="submit" className={action.primaryAction} disabled={busy}>{busy?'Saving…':'Confirm reading'}</button>
-      {error && <span role="alert">{error}</span>}
-    </form>}
-    {preview && onAdvance && createPortal(<LeadActionDialog title={step==='confirm'?'Move the schedule forward?':`Review ${work} schedule`}
+    {onAdvance && <div className={styles.actions}>
+      <button type="button" className={styles.review} onClick={()=>setStep('review')}>Review schedule</button>
+    </div>}
+    {preview && onAdvance && createPortal(<LeadActionDialog className={styles.reviewDialog}
+      title={step==='review' ? `Review ${work} schedule` : warning ? 'Confirm current usage' : 'Move the schedule forward?'}
       assetTitle={assetTitle} busy={busy} onClose={close} footer={<>
         <button type="button" className={action.cancelAction} disabled={busy} onClick={()=>{if(step==='confirm'){setStep('review');setError('');}else close();}}>{step==='confirm'?'Back':'Cancel'}</button>
-        {step==='confirm' && advanceAllowed && <button type="button" className={action.primaryAction} disabled={busy}
+        {step==='confirm' && !warning && advanceAllowed && <button type="button" className={action.primaryAction} disabled={busy}
           onClick={()=>void save(()=>onAdvance(preview))}>{busy?'Saving…':'Confirm new target'}</button>}
       </>}>
       <div className={styles.body}>
         {step==='review' ? <>
           <div className={styles.targets}>
-            <div>{preview.reading==null?'Today':'Current reading'}
+            <div>{preview.reading==null?'Today':warning?'Last recorded reading':'Current reading'}
               <strong>{preview.reading==null ? maintenanceDate(preview.reviewedOn) : reviewTarget(null,preview.reading,preview.metric).replace('machine hour','hour')}</strong>
             </div>
             <div>{work==='service'?'Service':'Checkup'} interval
@@ -141,16 +120,37 @@ export default function MaintenanceScheduleFooter({record,assetId,assetTitle,onR
           {onComplete && <button type="button" className={styles.complete} onClick={()=>{close();onComplete();}}>
             <ChoiceIcon complete/>
             <span>Yes, record the {work}
-              <small>{validTarget(completedUsage,preview.metric) ? nextDue(completedDate,completedUsage) : 'Review the meter limit before scheduling more work.'}</small>
+              <small>{warning ? `Enter the reading at the time of the ${work}.` : validTarget(completedUsage,preview.metric) ? nextDue(completedDate,completedUsage) : 'Review the meter limit before scheduling more work.'}</small>
             </span>
           </button>}
           {advanceAllowed ? <button type="button" className={styles.advance} onClick={()=>setStep('confirm')}>
             <ChoiceIcon/>
             <span>{onComplete?'No, update the schedule only':'Update the schedule only'}
-              <small>{nextDue(preview.nextDate,preview.nextUsage)} No {work} will be recorded.</small>
+              <small>{warning ? onReading ? 'Confirm current usage to see the next target.' : 'Ask the owner to confirm current usage first.' : nextDue(preview.nextDate,preview.nextUsage)} No {work} will be recorded.</small>
             </span>
           </button> : <p role="alert">The next target exceeds the meter limit. Edit the schedule instead.</p>}
-        </> : <>
+        </> : warning ? onReading ? (
+          <form className={styles.form} onSubmit={e=>{
+            e.preventDefault();
+            if(!value.trim())return;
+            void save(async()=>{
+              const result=await fetch('/api/maintenance/'+encodeURIComponent(record.id)+'/reading',{
+                method:'POST',headers:{'Content-Type':'application/json'},
+                body:JSON.stringify({assetId,metric:record.usageMetric,reading:Number(value)})
+              });
+              if(!result.ok)throw Error((await result.json()).error);
+              await onReading();
+            },false);
+          }}>
+            <p>Enter the current reading to calculate the next {work}. This updates the asset’s usage.</p>
+            <label>Actual {unit} today
+              <input autoFocus type="number" inputMode="decimal" step="0.01" min={record.currentUsage??0} required
+                value={value} onChange={e=>setValue(e.target.value)} disabled={busy}/>
+            </label>
+            <button type="submit" disabled={busy}>{busy?'Saving…':'Confirm reading'}</button>
+          </form>
+        ) : <p>Ask the owner to confirm current usage before moving the schedule forward.</p> : !advanceAllowed ?
+          <p role="alert">The next target exceeds the meter limit. Edit the schedule instead.</p> : <>
           <p>{nextDue(preview.nextDate,preview.nextUsage)} No {work} will be recorded.</p>
           <p>Only move forward if the asset can wait until then.</p>
         </>}

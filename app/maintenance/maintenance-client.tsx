@@ -1340,7 +1340,7 @@ export default function MaintenanceClient({
                       <ReviewHistory reviews={record.scheduleReviews} work={record.maintenanceType} onHistory={addHistory}/>
                     </section>
                     {canComplete && <MaintenanceScheduleFooter record={record} assetId={record.assetId} assetTitle={record.assetTitle}
-                      onReading={!desktop.workspace ? ()=>loadData(activeFilters) : undefined}
+                      onReading={!desktop.workspace ? ()=>loadData(activeFilters,{silent:true}) : undefined}
                       onComplete={desktop.can('completeMaintenance') ? ()=>openComplete(record) : undefined}
                       onAdvance={desktop.can('scheduleMaintenance') ? async review=>{
                         const response=await desktop.request('/api/maintenance/'+encodeURIComponent(record.id),{

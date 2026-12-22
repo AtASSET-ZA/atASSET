@@ -1,6 +1,6 @@
 'use client';
 
-import MaintenanceScheduleFooter, {ReviewHistory} from './MaintenanceScheduleFooter';
+import MaintenanceScheduleFooter, {ReviewHistory, cardScheduleReview} from './MaintenanceScheduleFooter';
 import { CheckIcon } from '../app/maintenance/ScheduleFields';
 import { maintenanceUnit } from '../lib/maintenance-units';
 import owner from '../app/maintenance/page.module.css';
@@ -1341,6 +1341,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
               const isHistoryChecking = historyAccessCheckId === asset.accessId;
               const job = asset.nextMaintenance;
               const addHistory = asset.permissions.canAddMaintenance ? ()=>setWorkChoiceAsset(asset) : undefined;
+              const reviewFirst = !!job && !isCompletedCard && asset.permissions.canCreateMaintenanceSchedules && !!cardScheduleReview(job);
               const footer = job && !isCompletedCard && <MaintenanceScheduleFooter record={job} assetId={asset.assetId} assetTitle={asset.assetTitle}
                 onReading={!dealerAppMode && asset.ownerUserId===asset.dealerUserId && !asset.sharedLink ? refreshSharedWork : undefined}
                 onComplete={asset.permissions.canAddMaintenance ? ()=>setServiceTarget({asset,record:job}) : undefined}
@@ -1382,7 +1383,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
                       </div>
                       {!asset.permissions.canAddMaintenance && <small>{asset.permissions.canCreateMaintenanceSchedules?'You can schedule work. The owner must allow recording completed work.':'View only. Ask the owner for maintenance update access.'}</small>}
                       <div data-tracker-actions className={`${owner.rowActions} ${styles.ownerActions}`}>
-                        {asset.permissions.canAddMaintenance && <button type="button" className={`${owner.secondaryButtonSmall} ${owner.invoiceOpenButton}`} onClick={() => record && !isCompletedCard ? setServiceTarget({asset,record}) : setWorkChoiceAsset(asset)}>
+                        {asset.permissions.canAddMaintenance && <button type="button" className={`${owner.secondaryButtonSmall} ${owner.invoiceOpenButton}`} disabled={reviewFirst} title={reviewFirst ? "Use Review schedule to record this work." : undefined} onClick={() => record && !isCompletedCard ? setServiceTarget({asset,record}) : setWorkChoiceAsset(asset)}>
                           <CheckIcon />{!isCompletedCard && record?.maintenanceType === 'checkup' ? 'Record check-up' : 'Record service'}</button>}
                         <button type="button" className={`${owner.secondaryButtonSmall} ${owner.invoiceEditButton}`} aria-expanded={isOpen} onClick={toggle}><ChevronDownIcon className={owner.detailsChevron}/>{isOpen ? 'Hide details' : 'View details'}</button>
                         <button type="button" aria-label={`Manage ${asset.assetTitle}`} className={`${owner.secondaryButtonSmall} ${owner.ledgerManageButton}`} onClick={() => setManagedAccessId(asset.trackerCardId)}><ManageIcon className={owner.buttonIcon}/>Manage</button>
@@ -1453,6 +1454,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
                               <button
                                 type="button"
                                 className={`${assetStyles.optionsButton} ${styles.serviceActionButton}`}
+                                disabled={reviewFirst} title={reviewFirst ? "Use Review schedule to record this work." : undefined}
                                 onClick={() => setServiceTarget({ asset, record: asset.nextMaintenance as DealerMaintenanceRecordSummary })}
                                 aria-haspopup="dialog"
                                 aria-label={`Record ${asset.nextMaintenance.maintenanceType} for ${asset.assetTitle}`}

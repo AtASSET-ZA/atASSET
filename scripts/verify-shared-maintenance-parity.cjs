@@ -3,7 +3,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
 const ts=require('typescript'),postcss=require('postcss'),puppeteer=require('puppeteer-core'),chromium=require('@sparticuz/chromium');
 const root=path.resolve(__dirname,'..'),modules={},sheets=[];
 let cssIndex=0;
-const stubs={'components/DateInput':'module.exports=()=>null;'};
+
 function cssModule(file){
  const prefix='c'+cssIndex+++'_',map={},sheet=postcss.parse(fs.readFileSync(path.join(root,file),'utf8'));
  sheet.walkRules(rule=>{
@@ -23,7 +23,7 @@ function cssModule(file){
 function add(file){
  if(Object.hasOwn(modules,file))return;
  if(file.endsWith('.css')){cssModule(file);return;}
- if(stubs[file]){modules[file]=stubs[file];return;}
+
  const filename=['.tsx','.ts','.json',''].map(ext=>path.join(root,file+ext)).find(fs.existsSync);
  if(!filename)throw Error('Missing module '+file);
  if(filename.endsWith('.json')){modules[file]='module.exports='+fs.readFileSync(filename,'utf8');return;}
@@ -167,12 +167,17 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    },work);
    const toggle='[role=switch][aria-label="Include a due date"]';
    await page.waitForSelector(toggle);
-   assert.equal(await page.$('input[type=date]'),null);
+   assert.equal(await page.$('[aria-label="Open calendar"]'),null);
    assert.ok(await page.$eval(toggle,b=>b.offsetWidth>b.offsetHeight));
    await page.click(toggle);
-   await page.waitForSelector('input[type=date][required]');
+   await page.waitForSelector('input[aria-label="Due date"][required]');
+   await page.click('[aria-label="Open calendar"]');
+   await page.waitForSelector('dialog[open] [data-date]');
+   await page.click('dialog[open] [data-date]');
+   await click('Confirm date');
+   await page.waitForFunction(()=>/^\d{2}\/\d{2}\/\d{4}$/.test(document.querySelector('input[aria-label="Due date"]').value));
    await page.click(toggle);
-   await page.waitForSelector('input[type=date]',{hidden:true});
+   await page.waitForSelector('[aria-label="Open calendar"]',{hidden:true});
    await page.evaluate(work=>{
      window.fetch=async(url,options)=>{
        if(!url.endsWith('/reading')||JSON.parse(options.body).reading!==5250)throw Error('Unexpected reading');
@@ -193,7 +198,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    await click('Review schedule');
    await page.waitForSelector('[role=dialog]');
    const dialogWidth=await page.$eval('[role=dialog]',el=>el.offsetWidth);
-   assert.ok(width===1280 ? dialogWidth===1000 : dialogWidth<=width);
+   assert.ok(width===1280 ? dialogWidth===1100 : dialogWidth<=width);
    await click('No, update the schedule only');
    await page.waitForSelector('input[type=number]');
    assert.equal(await page.evaluate(()=>document.body.innerText.includes('Confirm new target')),false);
@@ -211,7 +216,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    await click('Review schedule');
    await page.waitForSelector('[role=dialog]');
    const dialog=await page.$eval('[role=dialog]',el=>el.innerText);
-   assert.ok(dialog.includes('Has this tractor just'));
+   assert.ok(await page.$eval('[role=dialog] h2',el=>el.textContent.startsWith('Has this tractor just')));
    assert.equal(await page.$$eval('[role=dialog] button:has(small)',buttons=>buttons.filter(b=>getComputedStyle(b).borderStyle==='solid').length),2);
    assert.ok(dialog.includes('5 250 hours') && dialog.includes('5 100 hours'));
    assert.ok(dialog.includes('No '+work+' will be recorded.'));
@@ -239,7 +244,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.waitForFunction(()=>document.body.innerText.includes('scheduled services have passed'));
  assert.equal(await page.$eval('[data-kind=intervals] button',button=>getComputedStyle(button).animationName),'none');
  await click('Review schedule');
- await page.waitForFunction(()=>document.body.innerText.includes('Every 1 month'));
+ await page.waitForFunction(()=>document.body.innerText.includes('Service every 1 month'));
  const dates=await page.$eval('[role=dialog]',el=>el.innerText);
  assert.equal(dates.match(/Next service on [0-9]+ [A-Za-z]+ [0-9]{4}/g)?.length,2);
  await click('Cancel');

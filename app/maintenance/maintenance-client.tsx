@@ -1,6 +1,6 @@
 'use client';
 
-import MaintenanceScheduleFooter, {ReviewHistory} from '../../components/MaintenanceScheduleFooter';
+import MaintenanceScheduleFooter, {ReviewHistory, cardScheduleReview} from '../../components/MaintenanceScheduleFooter';
 import { maintenanceUnit, nextMaintenancePreview } from '../../lib/maintenance-units';
 import WholeRowGrid from '../../components/WholeRowGrid';
 import { PageHelpHeading } from '../../components/PageHelp';
@@ -1226,6 +1226,7 @@ export default function MaintenanceClient({
                 const addHistory = desktop.can('recordMaintenance') && assetById.has(record.assetId) ? () => addPrevious(record) : undefined;
                 const isDone = record.status === 'done';
                 const canComplete = record.status === 'upcoming';
+                const reviewFirst = canComplete && desktop.can('scheduleMaintenance') && desktop.can('completeMaintenance') && !!cardScheduleReview(record);
                 const expanded = expandedRecordId === record.id;
                 const detailsId = `maintenance-details-${record.id}`;
                 const isRecurringFollowUp = Boolean(record.generatedFromMaintenanceId);
@@ -1292,8 +1293,9 @@ export default function MaintenanceClient({
                             onClick={() => {
                               if (canComplete) openComplete(record);
                             }}
-                            disabled={!canComplete || busyCompleteId !== null}
-                            data-tooltip={canComplete ? `Record completed work for this scheduled ${typeLabel(record.maintenanceType).toLowerCase()}.` : undefined}
+                            disabled={!canComplete || reviewFirst || busyCompleteId !== null}
+                            title={reviewFirst ? "Use Review schedule to record this work." : undefined}
+                            data-tooltip={reviewFirst ? "Use Review schedule to record this work." : canComplete ? `Record completed work for this scheduled ${typeLabel(record.maintenanceType).toLowerCase()}.` : undefined}
                             data-tooltip-style="description"
                             aria-pressed={isDone}
                             aria-label={isDone ? `${record.assetTitle} maintenance completed` : !canComplete ? `${record.assetTitle} maintenance cancelled` : `Complete ${record.maintenanceType} for ${record.assetTitle}`}

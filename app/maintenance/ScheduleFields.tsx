@@ -281,17 +281,16 @@ export function ScheduleFields({ step, draft, current, notesLimit, update, editi
         </div>
       )}
       {!editLimits && !byDate && draft.combined && (!repeat || draft.recurringEnabled) && (
+        step===0 ? <ScheduleDatePicker value={draft.dueDate} onChange={dueDate=>update({dueDate})} /> :
         <label className={styles.scheduleField}>
-          <span>{step===0 ? 'Due date' : repeat ? 'Repeat every' : 'Remind me'}</span>
-          {step===0 ? <input type="date" aria-label="Due date" required value={draft.dueDate}
-            onChange={e=>update({dueDate:e.target.value})}/> :
+          <span>{repeat ? 'Repeat every' : 'Remind me'}</span>
             <span className={styles.scheduleAmount}>
               <input type="number" inputMode="numeric" aria-label={repeat?'Calendar repeat months':'Calendar reminder days'}
                 min={repeat?1:0} max={repeat?1200:36500} step={1} required
                 value={repeat ? draft.calendarMonths ?? '12' : draft.calendarDays ?? '7'}
                 onChange={e=>update(repeat?{calendarMonths:e.target.value}:{calendarDays:e.target.value})}/>
               <span>{repeat?'months':'days before'}</span>
-            </span>}
+            </span>
           <small>Whichever comes first.</small>
         </label>
       )}
@@ -328,18 +327,16 @@ export function ScheduleFields({ step, draft, current, notesLimit, update, editi
           <span>
             <strong>Include a due date</strong>
             <small>{target == null ? 'Set a date as well as a usage limit.' :
-              `${typeLabel(work)} is due at ${due} or on the chosen date, whichever comes first.`}</small>
+              <>{typeLabel(work)} is due at {due} or on the chosen date,{' '}<span className={styles.firstClause}>whichever comes first.</span></>}</small>
           </span>
           <span className={styles.scheduleSwitch}>
             <input type="checkbox" role="switch" aria-label="Include a due date" checked={!!draft.combined}
               onChange={e=>update({combined:e.target.checked,dueDate:''})}/>
           </span>
         </label>
-        {draft.combined && <label className={`${styles.scheduleField} ${styles.editDate}`}>
-          <span>Due date</span>
-          <input type="date" aria-label="Due date" required value={draft.dueDate}
-            onChange={e=>update({dueDate:e.target.value})}/>
-        </label>}
+        {draft.combined && <div className={styles.editDate}>
+          <ScheduleDatePicker value={draft.dueDate} onChange={dueDate=>update({dueDate})} />
+        </div>}
       </>}
     </div>
   );

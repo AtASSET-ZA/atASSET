@@ -188,6 +188,7 @@ export default function AssetLocationEditor({location, onSave, siteEndpoint, sho
      const usualSite = base && formatSitePin(base.locationText.replace(/\s+/g,' '), String(base.latitude), String(base.longitude));
      if (base && !usualSite) throw Error('Choose a valid storage location.');
      await onSave(setup ? {...value,mapSetup:{fixed:draftFixed,usualSite}} : value);
+     setLat(String(value.latitude)); setLng(String(value.longitude));
      setSaved(true); setView('choice');
    } catch(cause) {
      setError(cause instanceof Error ? cause.message : 'Could not save location.');

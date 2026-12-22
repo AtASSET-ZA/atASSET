@@ -103,25 +103,27 @@ async function main(){
         const url='http://127.0.0.1:3036'+jobPath;
         const text=await page.$eval(whatsapp,a=>new URL(a.href).searchParams.get('text'));
         assert.ok(text.endsWith(url) && text.includes('Open this '+kind) && !/pin/i.test(text));
-        await capture('share-'+kind+'-'+width,'[aria-label="Close manage maintenance"]');
+        assert.equal(await page.$eval('[role="dialog"] h2',el=>el.textContent),'Share '+kind);
+        await page.waitForSelector('svg[aria-label="'+kind+' QR code"]');
+        await capture('share-'+kind+'-'+width,'[aria-label="Close sharing"]');
         await page.evaluate(()=>{
+          window.testCopy=null;
           Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async value=>window.testCopy=value}});
           HTMLAnchorElement.prototype.click=function(){window.testDownload=this.href};
         });
         await clickText('Copy link');
         await page.waitForFunction(()=>window.testCopy);
         assert.equal(await page.evaluate(()=>window.testCopy),url);
-        await clickText('QR code');
+        await page.waitForFunction(()=>document.querySelector('[role="dialog"] [aria-live="polite"]')?.textContent==='Link copied');
         await page.waitForSelector('svg[aria-label="'+kind+' QR code"]');
-        await capture('qr-'+kind+'-'+width,'[aria-label="Close manage maintenance"]');
+        await capture('qr-'+kind+'-'+width,'[aria-label="Close sharing"]');
         await page.evaluate(()=>window.testDownload=null);
-        await clickText('Download QR');
+        await clickText('Download QR code');
         await page.waitForFunction(()=>window.testDownload);
         const png=require('pngjs').PNG.sync.read(Buffer.from((await page.evaluate(()=>window.testDownload)).split(',')[1],'base64'));
         assert.equal(require('jsqr')(new Uint8ClampedArray(png.data),png.width,png.height)?.data,url);
-        await clickText('Back');await page.waitForSelector(whatsapp);
-        await clickText('Back');await clickText('Share');await page.waitForSelector(whatsapp);
-        await clickText('Cancel');
+        await page.click('[aria-label="Close sharing"]');
+        await page.waitForSelector(whatsapp,{hidden:true});
       }
       await manageDealer();await clickText('Edit');await page.waitForSelector('#maintenance-form-title');
       await clickText('Cancel');await manageDealer();await clickText('Delete');

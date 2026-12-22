@@ -11,6 +11,9 @@ import type {
   ownDiscoveryAssets,
   SafeAssetSummary,
 } from "../../lib/asset-discovery";
+import FriendlySelect from "../account/friendly-select";
+import assetStyles from "../asset-register/page.module.css";
+import leadStyles from "../leads/page.module.css";
 import s from "./manage.module.css";
 
 type Asset = Awaited<ReturnType<typeof ownDiscoveryAssets>>[number];
@@ -125,7 +128,7 @@ function Switch({
   );
 }
 
-export default function ManageAssets() {
+export default function ManageAssets({ compact = false }: { compact?: boolean }) {
   const [data, setData] = useState<Data>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -222,19 +225,52 @@ export default function ManageAssets() {
     setIds([]);
   }
   const selected = panel?.kind === "settings" ? panel.asset : undefined;
+  const cards = [
+    {
+      label: "Visible in Discovery",
+      value: count,
+      caption: "Others can find these assets.",
+      tone: leadStyles.leadOwnerSummaryCardNew,
+      pressed: filter === "visible",
+      onClick: () => filterBy(filter === "visible" ? "" : "visible"),
+    },
+    {
+      label: "Hidden from Discovery",
+      value: assets.length - count,
+      caption: "Hidden from Discovery searches.",
+      tone: leadStyles.leadOwnerSummaryCardOpen,
+      pressed: filter === "hidden",
+      onClick: () => filterBy(filter === "hidden" ? "" : "hidden"),
+    },
+    {
+      label: "Enquiries",
+      value: enquiries.length,
+      caption: enquiries.length ? "Review pending enquiries." : "No enquiries awaiting review.",
+      tone: leadStyles.leadOwnerSummaryCardDone,
+      onClick: () => setPanel({ kind: "inbox" }),
+    },
+  ];
   return (
     <div className={s.manage}>
-      <div className={s.metrics}>
-        <button onClick={() => filterBy(filter === "visible" ? "" : "visible")}>
-          Visible in Discovery <strong>{count}</strong>
-        </button>
-        <button onClick={() => filterBy(filter === "hidden" ? "" : "hidden")}>
-          Hidden from Discovery <strong>{assets.length - count}</strong>
-        </button>
-        <button onClick={() => setPanel({ kind: "inbox" })}>
-          Enquiries <strong>{enquiries.length} ›</strong>
-        </button>
-      </div>
+      <section aria-label="Discovery visibility and enquiries"
+        className={compact ? s.metrics : `${assetStyles.summaryRow} ${assetStyles.heroSummaryRow} ${leadStyles.leadSummaryRow} ${s.cards}`}>
+        {cards.map(card => (
+          <button type="button" key={card.label} aria-pressed={card.pressed} onClick={card.onClick}
+            className={compact ? undefined : `${assetStyles.summaryTile} ${assetStyles.metricSummaryTile} ${assetStyles.heroSummaryTile} ${leadStyles.leadOwnerSummaryCard} ${card.tone}`}>
+            {compact ? <>{card.label} <strong>{card.value}</strong></> : <>
+              <span className={assetStyles.heroSummaryHead}>
+                <span className={`${assetStyles.heroSummaryTitle} ${leadStyles.leadOwnerSummaryText}`}>{card.label}</span>
+              </span>
+              <span className={assetStyles.heroSummaryValueRow}>
+                <strong className={`${assetStyles.heroSummaryValue} ${leadStyles.leadOwnerSummaryText}`}>{card.value}</strong>
+              </span>
+              <span className={`${assetStyles.heroSummaryFooter} ${assetStyles.heroTotalFooter} ${leadStyles.leadOwnerSummaryFooter}`}>
+                <small className={leadStyles.leadOwnerSummaryText}>{card.caption}</small>
+              </span>
+            </>}
+          </button>
+        ))}
+      </section>
       {!enabled && (
         <div className={s.pause}>
           Discovery is off. Your listings are hidden.
@@ -271,27 +307,31 @@ export default function ManageAssets() {
             }}
           />
         </label>
-        <select
-          aria-label="Discovery visibility"
+        <FriendlySelect
+          className={s.toolbarSelect}
+          appearance="owner"
+          label="Discovery visibility"
           value={filter}
-          onChange={(e) => filterBy(e.target.value)}
-        >
-          <option value="">All visibility</option>
-          <option value="visible">Visible</option>
-          <option value="hidden">Hidden</option>
-        </select>
-        <select
-          aria-label="Bulk actions"
+          onChange={filterBy}
+          options={[
+            { value: "", label: "All visibility" },
+            { value: "visible", label: "Visible" },
+            { value: "hidden", label: "Hidden" },
+          ]}
+        />
+        <FriendlySelect
+          className={s.toolbarSelect}
+          appearance="owner"
+          label="Bulk actions"
+          placeholder="Bulk actions"
           value=""
           disabled={!ids.length}
-          onChange={(e) => toggle(ids, e.target.value === "show")}
-        >
-          <option value="" disabled>
-            Bulk actions
-          </option>
-          <option value="show">Show in Discovery</option>
-          <option value="hide">Hide from Discovery</option>
-        </select>
+          onChange={action => toggle(ids, action === "show")}
+          options={[
+            { value: "show", label: "Show in Discovery" },
+            { value: "hide", label: "Hide from Discovery" },
+          ]}
+        />
       </div>
       <div className={s.head}>
         <label>

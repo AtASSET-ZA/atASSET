@@ -41,6 +41,7 @@ function add(file){
  });
 }
 const entry='app/asset-discovery/asset-discovery-client';add(entry);
+const leadStyles=JSON.parse(modules['app/leads/page.module.css'].slice('module.exports='.length));
 const canvasStyles=cssModule('components/SiteWorkspaceZoom.module.css');
 const fontCSS="@font-face{font-family:DiscoveryFixture;src:url(data:font/woff;base64,"+fs.readFileSync(path.join(root,'public/fonts/montserrat-latin.woff')).toString('base64')+") format('woff');font-weight:100 900;} :root{--font-body:DiscoveryFixture;--font-heading:DiscoveryFixture} body{font-family:DiscoveryFixture,Arial,sans-serif!important}";
 const react=fs.readFileSync(path.join(path.dirname(require.resolve('react/package.json')),'umd/react.production.min.js'),'utf8');
@@ -121,9 +122,18 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
    const layout = compact ? host : `<div data-website-canvas class="${canvasStyles.canvas}" style="zoom:${zoom}">${host}</div>`;
    await page.setContent('<style>*{box-sizing:border-box}body{margin:0;font-family:Arial,sans-serif;background:#eef5f0}#app{padding:24px}button{font:inherit}'+fontCSS+fs.readFileSync(path.join(root,'app/modal-close.css'),'utf8')+fs.readFileSync(path.join(root,'app/modal-scrollbars.css'),'utf8')+sheets.join('\n')+'</style>'+layout);
    await page.evaluate((compact,ownerApp)=>{window.compact=compact;window.ownerApp=ownerApp;},compact,compact&&accountType==='owner');
+   if(management&&!compact)await page.$eval('#app',(el,styles)=>el.classList.add(styles.leadsPage,styles.dealerOwnerParity),leadStyles);
    await page.evaluate(value=>{window.manage=value},management);
    await page.addScriptTag({content:react});await page.addScriptTag({content:reactDOM});await page.addScriptTag({content:appCode});
    await page.waitForSelector(access().canBrowse ? '[data-discovery-card] button[aria-expanded]' : '#discovery-opt-in-title');
+  }
+  async function choose(label,option){
+    await page.click('aria/'+label+'[role="button"]');
+    const menu=await page.waitForSelector('[role="listbox"]',{visible:true});
+    const rect=await menu.boundingBox();
+    assert(rect.x>=-1 && rect.x+rect.width<=page.viewport().width+1,'Dropdown fits '+label);
+    await page.click('aria/'+option+'[role="option"]');
+    await page.waitForSelector('[role="listbox"]',{hidden:true});
   }
   management=true;
   accountType='owner';
@@ -135,7 +145,17 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
     await page.screenshot({path:path.join(evidence,'manage-'+width+'.png'),fullPage:true});
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Management fits '+width);
     assert.equal(await page.$('[aria-label="View recent Marketplace adverts"]'), null);
-    await page.evaluate(()=>[...document.querySelectorAll('button')].find(b=>b.textContent.trim().startsWith('Enquiries')).click());
+    const metrics='section[aria-label="Discovery visibility and enquiries"] button';
+    assert.deepEqual(await page.$$eval(metrics+' strong',els=>els.map(el=>el.textContent)),['2','2','1']);
+    assert(await page.$('button[aria-haspopup="listbox"]:disabled'));
+    await choose('Discovery visibility','Visible');
+    assert.equal(await page.$(settings),null);
+    await page.click(metrics+':nth-child(2)');
+    await page.waitForSelector(settings);
+    assert.equal(await page.$$eval('[role="switch"]',els=>els.length),2);
+    await choose('Discovery visibility','All visibility');
+    assert.equal(await page.$$eval('[role="switch"]',els=>els.length),4);
+    await page.click(metrics+':last-child');
     await page.waitForSelector('dialog[open] section');
     assert.ok(await page.$eval('dialog[open] section', el=>el.textContent.includes('Could I hire this for two weeks?') && el.querySelectorAll('footer button').length===2));
     await page.keyboard.press('Escape');
@@ -163,7 +183,7 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
     listings[1].publicPreview=false;
     await page.type('[aria-label="Search my assets"]','Hilux');
     await page.click('input[type="checkbox"]:not([aria-label])');
-    await page.select('select[aria-label="Bulk actions"]','hide');
+    await choose('Bulk actions','Hide from Discovery');
     await page.waitForSelector('dialog[open]');
     await page.click('dialog footer button:last-child');
     await page.waitForSelector('[aria-label="Discovery visibility for Toyota Hilux"][aria-checked="false"]');

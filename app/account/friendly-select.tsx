@@ -18,6 +18,7 @@ type FriendlySelectProps<T extends string> = {
   options: Array<FriendlySelectOption<T>>;
   onChange: (value: T) => void;
   disabled?: boolean;
+  placeholder?: string;
   className?: string;
   appearance?: 'default' | 'owner';
 };
@@ -28,6 +29,7 @@ export default function FriendlySelect<T extends string>({
   options,
   onChange,
   disabled = false,
+  placeholder,
   className = '',
   appearance = 'default',
 }: FriendlySelectProps<T>) {
@@ -38,7 +40,7 @@ export default function FriendlySelect<T extends string>({
   const menuRef = useRef<HTMLDivElement | null>(null);
   const labelId = useId();
   const menuId = useId();
-  const selected = options.find((option) => option.value === value) ?? options[0];
+  const selected = options.find((option) => option.value === value) ?? (placeholder ? undefined : options[0]);
 
   useEffect(() => {
     if (!open) {
@@ -166,7 +168,7 @@ export default function FriendlySelect<T extends string>({
         aria-controls={open ? menuId : undefined}
       >
         <span className={styles.buttonCopy}>
-          <strong>{selected?.label ?? 'Select an option'}</strong>
+          <strong>{selected?.label ?? placeholder ?? 'Select an option'}</strong>
           {appearance !== 'owner' && selected?.description ? <small>{selected.description}</small> : null}
         </span>
         <svg viewBox="0 0 24 24" className={styles.chevron} aria-hidden="true">

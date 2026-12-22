@@ -122,10 +122,10 @@ export default function AssetSitePicker({context,value,target,allowAssetUpdate,o
       saveLabel = noBase ? 'Confirm no usual base' : 'Confirm location';
     }
   }
-  const dialogClass = policyLocation ? site.dialog : step==='map' ? form.dialog+' '+form.mapDialog : form.dialog;
+  const dialogClass = policyLocation ? site.dialog : step==='map' ? form.dialog+' '+form.mapDialog : step==='manual' ? form.dialog+' '+site.compact : form.dialog;
   return createPortal(<LeadActionDialog title={title} assetTitle={subtitle} className={dialogClass} busy={busy}
     onClose={onClose} closeLabel="Close location choice" footer={<>
-      <button type="button" className={styles.secondaryButton} disabled={busy} onClick={()=>setStep('choices')}>
+      <button type="button" className={step==='map' || (step==='manual' && !policyLocation) ? choiceStyles.back : styles.secondaryButton} disabled={busy} onClick={()=>setStep('choices')}>
         {policyLocation ? 'Choose another location' : 'Back'}
       </button>
       <button type="button" className={policyLocation && step==='clear' ? styles.secondaryButton+' appRedAction' : styles.primaryButton} disabled={busy || (!selected && step!=='clear')} onClick={()=>void save()}>
@@ -133,11 +133,23 @@ export default function AssetSitePicker({context,value,target,allowAssetUpdate,o
       </button>
     </>}>
     <div className={ui.siteEntry}>
-      {step==='map' && <AssetLocationPickerMap latitude={draft.latitude} longitude={draft.longitude}
-        onChange={(latitude,longitude)=>setDraft(current=>({...current,latitude,longitude}))}/>}
-      {(step==='manual' || step==='map') ? <label className={policyLocation ? site.panel : styles.field}>
-        <span>{step==='manual'?'Site or address':'Site name (optional)'}</span>
-        <input autoFocus={step==='manual'} placeholder={policyLocation ? 'e.g. Oakridge Farm, Shed 2' : undefined} value={draft.label} maxLength={step==='map'?1900:2000}
+      {step==='map' ? (
+        <AssetLocationPickerMap latitude={draft.latitude} longitude={draft.longitude}
+          onChange={(latitude,longitude)=>setDraft(current=>({...current,latitude,longitude}))}>
+          <label className={styles.field}>
+            <span>Site name (optional)</span>
+            <input placeholder="e.g. Main shed" value={draft.label} maxLength={1900}
+              onChange={event=>setDraft({...draft,label:event.target.value})}/>
+          </label>
+          <dl className={site.coordinates} aria-live="polite">
+            <div><dt>Latitude</dt><dd>{draft.latitude || '—'}</dd></div>
+            <div><dt>Longitude</dt><dd>{draft.longitude || '—'}</dd></div>
+          </dl>
+        </AssetLocationPickerMap>
+      ) : step==='manual' ? <label className={policyLocation ? site.panel : site.address}>
+        <span>{policyLocation ? 'Site or address' : 'Site name or address'}</span>
+        {!policyLocation && <LocationSymbol type="pin"/>}
+        <input autoFocus placeholder={policyLocation ? 'e.g. Oakridge Farm, Shed 2' : 'e.g. Main shed, Riverside Farm'} value={draft.label} maxLength={2000}
           onChange={event=>setDraft({...draft,label:event.target.value})}/>
       </label> : policyLocation ? <div className={site.panel}>
         <span>{panelLabel}</span>

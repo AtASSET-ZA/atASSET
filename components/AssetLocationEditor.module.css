@@ -162,3 +162,15 @@
   background:var(--app-info-soft,#e7f0f8); border:1px solid var(--app-info-line,#8bb0d1); color:inherit; cursor:pointer;
   --action-hover-shadow:0 0 0 3px rgb(22 163 74 / 24%), 0 2px .55rem rgb(6 95 70 / 28%);
 }
+
+:global([role="dialog"]):has(.editor[data-map-editor]) {
+  width:min(72rem, var(--website-dialog-reference-width, calc(var(--website-visible-width,100vw) - 2rem))) !important;
+}
+.editor.editor.editor[data-map-editor] {
+  padding:0 !important;
+  border:0 !important;
+  background:transparent !important;
+  gap:1rem !important;
+}
+.editor[data-map-editor] > .footer { justify-content:space-between; }
+.editor[data-map-editor] > .footer button { width:auto; min-width:8.5rem; padding-inline:1.4rem; }

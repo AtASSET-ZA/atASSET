@@ -426,7 +426,7 @@ export default function Page({searchParams}:{searchParams?:{readOnly?:string}}){
    await page.waitForSelector(fileStep+' button[type=submit]');
    await checkDocumentNavigation(fileStep);
    const checkFileControls = async () => {
-     const buttons = await page.$eval('[data-upload-slide] :is(button[aria-label^="Preview "], nav button)', controls =>
+     const buttons = await page.$$eval('[data-upload-slide] :is(button[aria-label^="Preview "], nav button)', controls =>
        controls.map(button => {
          const style = getComputedStyle(button);
          return [style.fontFamily,style.fontSize,style.fontWeight,getComputedStyle(button,'::before').content,getComputedStyle(button,'::after').content];

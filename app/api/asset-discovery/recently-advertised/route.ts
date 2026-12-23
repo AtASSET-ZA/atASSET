@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from '../../../../lib/auth-session';
 import { dealerRoleCan } from '../../../../lib/dealer-app-access';
 import { getDealerAppSession } from '../../../../lib/dealer-app-session';
-import { listRecentMarketplaceAdverts } from '../../../../lib/recent-marketplace-adverts';
+import { listRecentMarketplaceAdverts, readSharedArchive } from '../../../../lib/recent-marketplace-adverts';
 import { createMarketplaceSourcingRequest } from '../../../../lib/marketplace-sourcing-requests';
 
 export const runtime = 'nodejs';
@@ -100,6 +100,13 @@ export async function GET(request: NextRequest) {
     const viewer = await getRecentAdvertViewer();
 
     const { searchParams } = request.nextUrl;
+    const archiveId = searchParams.get('archiveId');
+    if (archiveId !== null) {
+      if (!viewer.identityVisible || !viewer.canContact || !viewer.userId) {
+        return json({ ok: false, archive: null }, 403);
+      }
+      return json({ ok: true, archive: await readSharedArchive(viewer.userId, archiveId) });
+    }
     const result = await listRecentMarketplaceAdverts({
       viewerUserId: viewer.userId,
       identityVisible: viewer.identityVisible,

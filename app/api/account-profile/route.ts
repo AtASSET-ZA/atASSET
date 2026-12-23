@@ -8,6 +8,8 @@ import { setDiscoveryParticipation } from "../../../lib/asset-discovery";
 import {
   getServerSession,
   isDealerAppSession,
+  isOwnerAppSession,
+  isAdminSupportSession,
 } from "../../../lib/auth-session";
 
 export const runtime = "nodejs";
@@ -82,6 +84,9 @@ export async function PUT(request: NextRequest) {
   }
 
   try {
+    if (body.shareArchivedAdverts !== undefined && (isOwnerAppSession(session) || isAdminSupportSession(session))) {
+      return NextResponse.json({ ok: false, error: "Only the advertiser can change archive sharing." }, { status: 403 });
+    }
     const current = await getAccountProfile({
       id: session.user.id,
       name: session.user.name,

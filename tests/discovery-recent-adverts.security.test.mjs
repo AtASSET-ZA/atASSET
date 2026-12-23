@@ -255,7 +255,7 @@ test("Discovery preserves existing results and adds a separate recent-adverts vi
   assert.doesNotMatch(discoveryClient, /DiscoveryMarketplaceSwitch/);
 });
 
-test("cards use concise dealer-only contact actions and hide public identity", () => {
+test("public cards keep identity hidden and archive contact links require shared data", () => {
   const responseContract = client.slice(
     client.indexOf("type SourcingRequest ="),
     client.indexOf("type IconProps"),
@@ -271,7 +271,8 @@ test("cards use concise dealer-only contact actions and hide public identity", (
   assert.match(client, /Your saved Marketplace phone or email is shared with/);
   assert.match(client, /Request sent/);
   assert.doesNotMatch(client, /Ask advertiser|source one|Marketplace contact request/i);
-  assert.doesNotMatch(client, /WhatsApp advertiser|Call advertiser|Email advertiser/);
+  assert.doesNotMatch(recentCards, /WhatsApp advertiser|Call advertiser|Email advertiser/);
+  assert.match(recentExpanded, /direct && archive\?\.number && <a[\s\S]*WhatsApp advertiser/);
 });
 
 test("both Discovery views share one toolbar treatment and archived adverts avoid fake branding", () => {
@@ -288,7 +289,7 @@ test("both Discovery views share one toolbar treatment and archived adverts avoi
 
 test("the recent advert gallery uses the server-provided photos for guests and members", () => {
   const gallery = client.match(/<RecentAdvertGallery[\s\S]*?\/>/)?.[0] ?? "";
-  assert.match(gallery, /urls=\{advert\.imageUrls/);
+  assert.match(gallery, /urls=\{archived \? archive\?\.imageUrls \?\? \[\] : advert\.imageUrls/);
   assert.doesNotMatch(gallery, /advertiserIdentityVisible|identityVisible|authenticated/);
 });
 
@@ -299,7 +300,7 @@ test("recent adverts reuse the normal Discovery card and detail structure", () =
   }
   assert.match(recentExpanded, /advertReviewNote\(title, advert\.description\)/);
   assert.match(recentExpanded, /Advertised price/);
-  assert.match(recentExpanded, /!archived && <div className=\{detailStyles\.advertMedia\}/);
+  assert.match(recentExpanded, /\(!archived \|\| hasPhotos\) && <div className=\{detailStyles\.advertMedia\}/);
   assert.match(recentExpanded, /dateLabel\(advert\.publishedAtIso\)/);
 });
 
@@ -378,4 +379,11 @@ test("recent adverts and contact confirmation remain accessible and responsive",
   assert.match(client, /aria-live="polite"/);
   assert.match(read("components/DiscoveryDetails.module.css"), /@media \(max-width: 700px\)[\s\S]*grid-template-columns: minmax\(0, 1fr\)/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
+});
+
+test("archive details require an eligible signed-in viewer on every open", () => {
+  assert.match(route, /if \(archiveId !== null\)[\s\S]*!viewer.identityVisible \|\| !viewer.canContact \|\| !viewer.userId[\s\S]*403[\s\S]*readSharedArchive\(viewer.userId, archiveId\)/);
+  assert.match(client, /cache: "no-store", credentials: "include", signal: controller.signal/);
+  assert.match(read("lib/account-profile.ts"), /share_archived_adverts boolean not null default false/);
+  assert.match(read("app/account/account-client.tsx"), /activeAccountModal === "marketplace" &&[\s\S]*nextDraft.shareArchivedAdverts !== Boolean/);
 });

@@ -3403,6 +3403,7 @@
 .browseGrid.advertGrid {
   grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr) minmax(0, 1.12fr) 9.5rem 10rem;
 }
+.browseRow.advertGrid { padding-block: 1.12rem; }
 .advertGrid > div { min-width: 0; }
 .advertGrid strong { font-weight: 800; font-size: 1.1rem; }
 .advertGrid .askingPrice strong { font-size: 1.27rem; }

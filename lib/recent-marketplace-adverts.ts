@@ -768,3 +768,38 @@ export async function listRecentMarketplaceAdverts(input: {
     },
   };
 }
+
+// Only fetch this payload when the viewer opens an ended advert. Reuse the
+// history query so that a guessed ID cannot bypass ranking or lifecycle rules.
+export async function readSharedArchive(viewerUserId: string, listingId: string) {
+  if (!viewerUserId || !/^[0-9a-f-]{36}$/i.test(listingId)) return null;
+  const result = await getDb().query<{
+    marketplace_phone: string | null;
+    marketplace_email: string | null;
+    primary_image_url: string;
+    image_urls: unknown;
+  }>(`${RECENT_ADVERTS_CTE}
+    select profile.marketplace_phone, profile.marketplace_email,
+           advert.primary_image_url, advert.image_urls
+      from recent_marketplace_adverts advert
+      join public.account_profiles profile on profile.user_id = advert.advertiser_user_id
+     where advert.id = $2 and advert.advert_status in ('sold', 'ended')
+       and profile.share_archived_adverts is true
+     limit 1`, [viewerUserId, listingId]);
+  const row = result.rows[0];
+  if (!row) return null;
+
+  const phone = text(row.marketplace_phone);
+  const email = text(row.marketplace_email);
+  const digits = phone.replace(/\D/g, '');
+  const number = /^0\d{9}$/.test(digits) ? '27' + digits.slice(1) : digits;
+  const validPhone = /^\+?[0-9() .-]+$/.test(phone) && /^[1-9]\d{7,14}$/.test(number) && !/^270+$/.test(number);
+  const imageUrls = parseImages([row.primary_image_url, ...parseImages(row.image_urls)])
+    .filter(url => /^https:\/\//i.test(url) || /^\/(?![\/\\])/.test(url));
+  return {
+    imageUrls,
+    phone: validPhone ? phone : '',
+    number: validPhone ? number : '',
+    email: /^[^\s@?&#]+@[^\s@?&#]+\.[^\s@?&#]+$/.test(email) ? email : '',
+  };
+}

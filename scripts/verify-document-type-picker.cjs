@@ -91,7 +91,7 @@ export default function Page({searchParams}:{searchParams?:{readOnly?:string}}){
     edits.push(JSON.parse(r.postData()));
     return r.respond({status:200,contentType:'application/json',body:JSON.stringify({ok:true,document:doc})});
    }
-   const data=u.pathname==='/api/me'?{ok:true,signedIn:true,user}:u.pathname==='/api/documents'?{ok:true,documents:[doc,{...doc,id:"second",title:"Second policy",expiryDate:null},{...doc,id:"standalone",category:"other",documentType:"other",title:"Standalone",assetLinks:[],expiryDate:new Date().toISOString().slice(0,10)}],assets,summary:{totalDocuments:3,expiringSoon:1,linkedDocuments:2,storageBytes:300}}:{ok:true,items:[],notifications:[],profile:{...user,userId:user.id,displayName:user.name,extraPhotoUrls:[]}};
+   const data=u.pathname==='/api/me'?{ok:true,signedIn:true,user}:u.pathname==='/api/documents'?{ok:true,documents:[doc,{...doc,id:"second",title:"Second policy",expiryDate:null,assetLinks:[assets[22],assets[1],assets[12]]},{...doc,id:"standalone",category:"other",documentType:"other",title:"Standalone",assetLinks:[],expiryDate:new Date().toISOString().slice(0,10)}],assets,summary:{totalDocuments:3,expiringSoon:1,linkedDocuments:2,storageBytes:300}}:{ok:true,items:[],notifications:[],profile:{...user,userId:user.id,displayName:user.name,extraPhotoUrls:[]}};
    r.respond({status:200,contentType:'application/json',body:JSON.stringify(data)});
   });
   async function click(text){await page.$$eval('button',(buttons,text)=>{const b=buttons.find(b=>b.textContent.trim()===text || (b.closest('[data-document-types]') && b.querySelector('strong')?.textContent===text) || b.getAttribute("aria-label")===text);if(!b)throw Error('Missing '+text);b.click();},text);}
@@ -214,6 +214,17 @@ export default function Page({searchParams}:{searchParams?:{readOnly?:string}}){
   assert.equal(await page.$('[aria-label="Open Standalone"]'),null);
   await click('Clear filter');
   await openPolicyGroup();
+  const cardTrigger = 'article:has([aria-label="Open Second policy"]) [data-linked-assets-trigger]';
+  assert.equal(await page.$eval(cardTrigger,button=>button.textContent.trim()),'+2 more');
+  await page.click(cardTrigger);
+  const cardReview = 'article [role=group][aria-label="Linked assets"]';
+  await page.waitForSelector(cardReview,{visible:true});
+  assert.equal(await page.$$eval(cardReview+' [role=listitem]',items=>items.length),3);
+  await page.click(cardReview+' > button');
+  await page.waitForSelector(row);
+  assert.deepEqual(await page.$$eval(row,rows=>rows.slice(0,3).map(r=>r.querySelector('strong').textContent)),
+    [assets[1].title,assets[12].title,assets[22].title]);
+  await click('Close asset chooser');await page.waitForSelector(row,{hidden:true});
   await click('Delete Saved title');
   const moveDialog = await page.waitForSelector('[data-move-to-bin]');
   assert.equal(await moveDialog.$eval('h2', el=>el.textContent), 'Move to Recycle Bin?');
@@ -245,7 +256,7 @@ export default function Page({searchParams}:{searchParams?:{readOnly?:string}}){
   await click('Edit');await click('Next');await page.waitForSelector('textarea');
   assert.match(await page.$eval('[role=dialog] header',el=>el.textContent),/Tractor 1/);
   await click('Change document type, currently Insurance policy');await click('Back');await page.waitForSelector('textarea');
-  await click('Back');await click('Change asset');await page.waitForSelector(row);
+  await click('Back');await click('Change assets');await page.waitForSelector(row);
   assert.equal(await page.$eval(row+' input',el=>el.checked),true);
   for(const [width,height] of [[1440,900],[1920,870],[1366,650],[390,844]]) {
     await page.setViewport({width,height});
@@ -289,6 +300,18 @@ export default function Page({searchParams}:{searchParams?:{readOnly?:string}}){
   await page.waitForSelector('textarea');
   assert.equal(await page.$eval('textarea',el=>el.value),'Keep these notes');
   assert.equal(await page.$eval('input[maxlength="180"]',el=>el.value),'Saved title');
+  assert(await page.$('#document-expiry-date'));
+  const reviewButton = '[role=dialog] [data-linked-assets-trigger]';
+  const review = '[role=group][aria-label="Linked assets"]';
+  await page.click(reviewButton);
+  await page.waitForSelector(review,{visible:true});
+  assert.deepEqual(await page.$$eval(review+' [role=listitem]', items=>items.map(item=>item.textContent.slice(1))),['Tractor 1','Tractor 23']);
+  await click('Edit selection');await page.waitForSelector(row);
+  assert.deepEqual(await page.$$eval(row,rows=>rows.slice(0,2).map(r=>r.querySelector('strong').textContent)),['Tractor 1','Tractor 23']);
+  await page.click(row);await click('Back');await page.waitForSelector('textarea');
+  assert.equal(await page.$eval('textarea',el=>el.value),'Keep these notes');
+  await page.click(reviewButton);await page.waitForSelector(review,{visible:true});
+  await page.keyboard.press('Escape');await page.waitForSelector(review,{hidden:true});
   assert(await page.$('#document-expiry-date'));
   for(const [width,height] of [[1440,900],[1920,870],[1366,650],[390,844]]) {
     await page.setViewport({width,height});
@@ -375,6 +398,7 @@ export default function Page({searchParams}:{searchParams?:{readOnly?:string}}){
    await checkDocumentNavigation('[data-asset-choice-modal]');
   }
   await page.type(search,'SN-23');await page.click(row);
+  await click('Clear');await page.type(search,'SN-22');await page.click(row);
   await page.click('[data-asset-choice-action="primary"]');await page.waitForSelector('#document-type-title');
   const salesInvoiceTile = '[data-document-types] button[title="Sales invoice"]';
   assert.equal(await page.$(salesInvoiceTile), null);
@@ -384,11 +408,15 @@ export default function Page({searchParams}:{searchParams?:{readOnly?:string}}){
   assert.ok(await page.$('[data-document-types] button[title="Invoice / proof of purchase"]'));
   await page.click(typeSearch, {clickCount:3});await page.keyboard.press('Backspace');
   const headerAsset = () => page.$eval('[role=dialog] header p', el => el.textContent);
-  assert.equal(await headerAsset(),'Tractor 23');
+  assert.match(await headerAsset(),/^Tractor 23\+1 more/);
   await fits('[data-download-dialog]');await checkTypeLabelFit();await click('Insurance');await click('Policy');await page.waitForSelector('input[type=file]');
   await fs.writeFile('/tmp/document-picker-fixture.txt','Local test document');
   await (await page.$('input[type=file]')).uploadFile('/tmp/document-picker-fixture.txt');
   await click('Next');await page.waitForSelector('[data-upload-slide="details"]');
+  assert.match(await headerAsset(),/^Tractor 23\+1 more/);
+  await page.click(reviewButton);await page.waitForSelector(review,{visible:true});
+  await click('Edit selection');await page.waitForSelector(row);
+  await page.click(row);await click('Apply selection');await page.waitForSelector('[data-upload-slide="details"]');
   assert.equal(await headerAsset(),'Tractor 23');
   async function checkExpiryAlignment() {
     const boxes = await page.$eval('[data-upload-slide="details"]', form => {

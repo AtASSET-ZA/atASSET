@@ -5867,3 +5867,45 @@
 @media(max-width:680px){
   :global(:where(html:not(:has([data-website-canvas])))) .ownerSchedule .schedulePair[data-edit-limits] {grid-template-columns:1fr}
 }
+
+.schedulingDialog.deleteConfirmModal.deleteMaintenance {
+  width: min(53rem, var(--website-dialog-reference-width, 100%), calc(var(--website-visible-width, 100vw) - 2rem));
+}
+.maintenanceMenu [data-maintenance-action="edit"],
+.maintenanceMenu [data-manage-action="maintenanceSchedules"] {--menu-tone:#087248;--menu-light:#85e2b7}
+.maintenanceMenu [data-maintenance-action="checklist"],
+.maintenanceMenu [data-manage-action="maintenance"] {--menu-tone:#185a9c;--menu-light:#9bcbff}
+.maintenanceMenu [data-maintenance-action="share"] {--menu-tone:#7035a4;--menu-light:#d5afff}
+.maintenanceMenu [data-maintenance-action="pin"] {--menu-tone:#974704;--menu-light:#ffca86}
+.maintenanceMenu [data-maintenance-action="delete"] {--menu-tone:#b21d39;--menu-light:#ffaabd}
+.maintenanceMenu.maintenanceMenu > button:is([data-maintenance-action],[data-manage-action="maintenanceSchedules"],[data-manage-action="maintenance"]) {
+  --menu-ink:var(--menu-tone);
+  --menu-base:var(--app-surface,#fff);
+  --menu-edge:color-mix(in srgb,var(--menu-ink) 47%,var(--menu-base));
+  border-color:var(--menu-edge) !important;
+  background:linear-gradient(110deg,color-mix(in srgb,var(--menu-ink) 5%,var(--menu-base)),color-mix(in srgb,var(--menu-ink) 10%,var(--menu-base))) !important;
+  transition:background-color .16s,box-shadow .16s,border-color .16s;
+}
+:global(html[data-app-theme="dark"]) .maintenanceMenu.maintenanceMenu > button:is([data-maintenance-action],[data-manage-action]) {
+  --menu-ink:var(--menu-light);
+  --menu-base:#162622;
+}
+.maintenanceMenu.maintenanceMenu > button:is([data-maintenance-action],[data-manage-action="maintenanceSchedules"],[data-manage-action="maintenance"]) :is(strong,i,svg) {
+  color:var(--menu-ink) !important;
+}
+.maintenanceMenu.maintenanceMenu > button[data-maintenance-action] > i {
+  display:grid;
+  place-items:center;
+  width:2.9rem;
+  height:2.9rem;
+  flex:0 0 2.9rem;
+  border-radius:.9rem;
+  border:1px solid var(--menu-edge) !important;
+  background:color-mix(in srgb,var(--menu-ink) 12%,var(--menu-base)) !important;
+}
+.maintenanceMenu > button[data-maintenance-action] > i > svg {width:1.45rem;height:1.45rem}
+.maintenanceMenu.maintenanceMenu > button:is([data-maintenance-action],[data-manage-action="maintenanceSchedules"],[data-manage-action="maintenance"]):enabled:is(:hover,:focus-visible) {
+  border-color:var(--menu-ink) !important;
+  background:color-mix(in srgb,var(--menu-ink) 14%,var(--menu-base)) !important;
+  box-shadow:0 4px 14px color-mix(in srgb,var(--menu-ink) 17%,transparent) !important;
+}

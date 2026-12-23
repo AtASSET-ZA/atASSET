@@ -1,4 +1,5 @@
 'use client';
+import MaintenanceFeedback from './MaintenanceFeedback';
 import { useVisibleRows } from './useVisibleRows';
 import { maintenanceUnit, nextMaintenancePreview } from '../lib/maintenance-units';
 import { assetDetailLine, assetDisplayFacts } from '../lib/asset-display-details';
@@ -187,6 +188,7 @@ export default function DesktopServiceModal({
   const [customItems, setCustomItems] = useState<string[]>([]);
   const [inHouse, setInHouse] = useState(false);
   const [error, setError] = useState('');
+  const [attempt,setAttempt] = useState<{message:string; field:string} | null>(null);
   const [stage, setStage] = useState(1);
   const rowLimit = useVisibleRows(workEditor ? 0 : 5);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -310,11 +312,29 @@ export default function DesktopServiceModal({
   function nextStage() {
     if (busy) return;
     const message = stageError(stage);
-    setError(message);
-    if (!message) setStage(current => Math.min(current + 1, stageCount));
+    if (message) return showMissingField(stage,message);
+    setError('');
+    setAttempt(null);
+    setStage(current => Math.min(current + 1, stageCount));
   }
 
+  function showMissingField(current:number, message:string) {
+    let field = '';
+    if (current===1 && !workEditor) field='[data-work-list]';
+    if (current===2) field=!completedAt || completedAt>today || !Number.isFinite(new Date(completedAt).getTime())
+      ? 'input[aria-label="Completion date"]' : 'input[type=number]';
+    if (current===3 && (mode==='serviced' && !inHouse && !company.trim() || !mechanic.trim()))
+      field=mode==='serviced' && !inHouse && !company.trim() ? '[data-company]' : '[data-mechanic]';
+    if (current===4 && continueSchedule===null) field='input[name=continue-schedule]';
+    setAttempt({message,field});
+    setError('');
+  }
+  useEffect(()=>{
+    if (attempt && stageError(stage)!==attempt.message) setAttempt(null);
+  });
+
   function previousStage() {
+    setAttempt(null);
     setError('');
     if (workEditor) { setWorkEditor(null); return; }
     if (stage > 1) setStage(current => current - 1);
@@ -330,7 +350,7 @@ export default function DesktopServiceModal({
     setError('');
     for (let current = 1; current <= stageCount; current++) {
       const message = stageError(current);
-      if (message) { setStage(current); setError(message); return; }
+      if (message) { setStage(current); showMissingField(current,message); return; }
     }
     const usage = !canUpdateUsage || completedUsage.trim() === '' ? null : Number(completedUsage);
 
@@ -434,7 +454,7 @@ export default function DesktopServiceModal({
               </div>
               {savedChecklist.loading ? <p ref={backgroundRef} role="status">Loading your saved checklist items…</p> : null}
               {savedChecklist.error ? <p ref={backgroundRef} role="alert">Your saved checklist items could not be loaded. <button type="button" onClick={savedChecklist.reload}>Try again</button></p> : null}
-              <div ref={rowLimit} className={styles.checklist}>
+              <div ref={rowLimit} className={styles.checklist} data-work-list tabIndex={-1} role="group" aria-label="Completed items">
                 {workOptions.map(option => {
                   const custom = customItems.includes(option.label);
                   return <ServiceWorkItem key={option.id} itemKey={option.id}
@@ -501,18 +521,18 @@ export default function DesktopServiceModal({
                 {mode === 'serviced' && !inHouse ? (
                   <label className={styles.field}>
                     <span>Company or workshop</span>
-                    <input type="text" value={company} onChange={(event) => setCompany(event.target.value)} placeholder="Enter business name" required />
+                    <input type="text" data-company value={company} onChange={(event) => setCompany(event.target.value)} placeholder="Enter business name" required />
                   </label>
                 ) : null}
                 <label className={`${styles.field} ${mode === 'checked' || inHouse ? styles.fieldWide : ''}`}>
                   <span>{mode === 'checked' ? 'Checked by' : inHouse ? 'Completed by' : 'Technician name'}</span>
-                  <input type="text" value={mechanic} onChange={(event) => setMechanic(event.target.value)} placeholder={mode === 'checked' ? 'Name of person who checked the asset' : 'Enter full name'} required />
+                  <input type="text" data-mechanic value={mechanic} onChange={(event) => setMechanic(event.target.value)} placeholder={mode === 'checked' ? 'Name of person who checked the asset' : 'Enter full name'} required />
                 </label>
 
               </div>
             </section> : null}
 
-            {stage === 4 && asksRecurrence ? <fieldset className={styles.recurrenceChoice}>
+            {stage === 4 && asksRecurrence ? <fieldset data-maintenance-box className={styles.recurrenceChoice}>
               <legend>After this {actionName}, keep the schedule recurring?</legend>
               <div>
                 <label><input type="radio" name="continue-schedule" checked={continueSchedule === true} onChange={() => setContinueSchedule(true)} required disabled={busy} /><span><strong>Continue the schedule</strong><small>{intervalLabel(record)}. {nextMaintenancePreview(record,completedAt,canUpdateUsage && completedUsage.trim()?Number(completedUsage):completedAt===today && !record.readingWarning ? record.currentUsage : null)}</small></span></label>
@@ -520,13 +540,14 @@ export default function DesktopServiceModal({
               </div>
             </fieldset> : null}
 
-            {error ? <div ref={backgroundRef} className={styles.error} role="alert">{error}</div> : null}
+            {attempt && <MaintenanceFeedback selector={attempt.field} attempt={attempt}>{attempt.message}</MaintenanceFeedback>}
+            {error && <div ref={backgroundRef}><MaintenanceFeedback>{error}</MaintenanceFeedback></div>}
           </div>
 
           <footer ref={backgroundRef} className={styles.footer}>
             {stage > 1 || onBack || askScheduleLink ? <button className={styles.cancelButton} type="button" disabled={busy} onClick={previousStage}>Back</button> : null}
             <button className={dialogStyles.cancelAction} type="button" onClick={previousStage} disabled={busy}>Cancel</button>
-            <button className={dialogStyles.primaryAction} type="submit" disabled={busy || (stage === 1 && (!!workEditor || !selectedItems.length))}>
+            <button className={dialogStyles.primaryAction} type="submit" disabled={busy || (stage === 1 && (!!workEditor || (!selectedItems.length && !!ownItem.trim())))}>
               {stage < stageCount ? 'Next' : busy
                 ? `Saving…`
                 : standalone || isSeparateCompletion

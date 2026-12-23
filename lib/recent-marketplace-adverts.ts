@@ -1,3 +1,4 @@
+import { discoveryMatch, discoveryTerms } from './discovery-search';
 import { basicAssetFamilySql, basicAssetUsageSql } from './basic-asset-catalogue';
 import { createHash } from 'node:crypto';
 import { getDb } from './db';
@@ -612,9 +613,6 @@ function filterValue(value: unknown): string {
   return text(value).slice(0, MAX_SEARCH_LENGTH);
 }
 
-function escapeLike(value: string): string {
-  return value.replace(/[\\%_]/g, (character) => `\\${character}`);
-}
 
 // Inclusive South African calendar days, ending just before the next midnight.
 export function advertDateBounds(period: string | undefined, now = new Date()) {
@@ -657,7 +655,7 @@ export async function listRecentMarketplaceAdverts(input: {
     ? requestedViewerUserId
     : '__public_recent_marketplace_viewer__';
 
-  const search = escapeLike(filterValue(input.search));
+  const search = discoveryTerms(filterValue(input.search));
   const requestedStatus = text(input.status).toLowerCase();
   const status = requestedStatus === 'historical' || RECENT_MARKETPLACE_ADVERT_STATUSES.includes(
     requestedStatus as RecentMarketplaceAdvertStatus,
@@ -672,18 +670,17 @@ export async function listRecentMarketplaceAdverts(input: {
   const typeColumn = identityVisible ? 'type_label' : 'taxonomy_type_label';
   const provinceColumn = identityVisible ? 'province' : 'public_province';
   const searchHaystack = identityVisible
-    ? `concat_ws(' ', title, brand_name, model_name, year_label, type_label,
-        province, area, advertiser_name, condition_label)`
-    : `concat_ws(' ', taxonomy_brand_name, taxonomy_model_name,
+    ? `concat_ws('|', title, brand_name, model_name, year_label, type_label,
+        province, area, advertiser_name, condition_label, usage_amount, usage_unit)`
+    : `concat_ws('|', taxonomy_brand_name, taxonomy_model_name,
         taxonomy_type_label, public_province, advert_status,
-        case when advert_status = 'available' then concat_ws(' ', title, brand_name, model_name, year_label, type_label, condition_label) end)`;
+        case when advert_status = 'available' then concat_ws('|', title, brand_name, model_name, year_label, type_label, condition_label, usage_amount, usage_unit) end)`;
+  const match = discoveryMatch('$2', typeColumn, searchHaystack,
+    identityVisible ? 'model_name' : 'taxonomy_model_name');
   const statusMatch = `($3::text = 'all' or advert_status = $3
     or ($3 = 'historical' and advert_status in ('sold', 'ended')))`;
   const filteredWhere = `
-    where (
-      $2::text = ''
-      or ${searchHaystack} ilike '%' || $2 || '%' escape '\\'
-    )
+    where ${match.where}
       and ($6::timestamptz is null or published_at >= $6)
       and ($7::timestamptz is null or published_at < $7)
       and ($4::text = 'all' or ${typeColumn} = $4)
@@ -714,7 +711,7 @@ export async function listRecentMarketplaceAdverts(input: {
        select *
        from recent_marketplace_adverts
        ${filteredWhere} and ${statusMatch}
-       order by published_at desc, id desc
+       order by ${search === '[]' ? '' : match.rank} published_at desc, id desc
        limit $8 offset $9`,
       [...filters, pageSize, offset],
     ),
@@ -723,7 +720,7 @@ export async function listRecentMarketplaceAdverts(input: {
        select ${typeColumn} as value, count(*)::int as count,
               array_agg(distinct extract(year from published_at at time zone 'Africa/Johannesburg')::int) as years
        from recent_marketplace_adverts
-       where ($2::text = '' or ${searchHaystack} ilike '%' || $2 || '%' escape '\\')
+       where ${match.where}
        group by ${typeColumn}
        order by ${typeColumn}`,
       [viewerUserId, search],
@@ -732,7 +729,7 @@ export async function listRecentMarketplaceAdverts(input: {
       `${RECENT_ADVERTS_CTE}
        select ${provinceColumn} as value, count(*)::int as count
        from recent_marketplace_adverts
-       where ($2::text = '' or ${searchHaystack} ilike '%' || $2 || '%' escape '\\')
+       where ${match.where}
        group by ${provinceColumn}
        order by ${provinceColumn}`,
       [viewerUserId, search],

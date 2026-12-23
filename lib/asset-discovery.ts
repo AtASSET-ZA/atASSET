@@ -1,3 +1,4 @@
+import { discoveryMatch, discoveryTerms } from './discovery-search';
 import type { ListingChange, Interest } from "./discovery-listing";
 import { basicAssetFamilySql, basicAssetUsageSql, basicAssetUsage } from './basic-asset-catalogue';
 import { ensureAccountProfileColumns } from "./account-profile";
@@ -471,9 +472,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function escapeLike(value: string): string {
-  return value.replace(/[\\%_]/g, (match) => `\\${match}`);
-}
 
 function normalizeStatus(value: unknown): AssetDiscoveryEnquiryStatus {
   const normalized = asText(value).toLowerCase();
@@ -1278,24 +1276,24 @@ function baseAssetWhere(input: {
     where.push(`${INTERESTS_SQL} @> array[$${params.length}::text]`);
   }
   const search = asText(input.search);
+  let searchRank = '';
   if (search) {
-    params.push(`%${escapeLike(search)}%`);
-    const p = `$${params.length}`;
-    where.push(`(
-      ${RESOLVED_ASSET_TYPE_SQL} ilike ${p} escape '\\'
-      or ${RESOLVED_ASSET_BRAND_SQL} ilike ${p} escape '\\'
-      or ${RESOLVED_ASSET_MODEL_SQL} ilike ${p} escape '\\'
-      or coalesce(asset.typed_model_name, '') ilike ${p} escape '\\'
-      or coalesce(asset.year_model::text, 'Unknown') ilike ${p} escape '\\'
-      or coalesce(asset.hours::text, '') ilike ${p} escape '\\'
-      or concat_ws(' ', nullif(asset.hours::text, ''), 'hours') ilike ${p} escape '\\'
-      or concat_ws(' ', nullif(asset.hours::text, ''), 'km') ilike ${p} escape '\\'
-      or coalesce(asset.life_worked_percent::text, '') ilike ${p} escape '\\'
-      or concat_ws(' ', nullif(asset.life_worked_percent::text, ''), '% worked') ilike ${p} escape '\\'
-      or coalesce(asset.condition, '') ilike ${p} escape '\\'
-      or coalesce(owner.province, '') ilike ${p} escape '\\'
-      or ${PROVINCE_ABBREVIATION_SQL} ilike ${p} escape '\\'
-    )`);
+    params.push(discoveryTerms(search));
+    const match = discoveryMatch(`$${params.length}`, RESOLVED_ASSET_TYPE_SQL,
+      `concat_ws('|', ${RESOLVED_ASSET_TYPE_SQL},
+        ${RESOLVED_ASSET_BRAND_SQL},
+        ${RESOLVED_ASSET_MODEL_SQL},
+        coalesce(asset.typed_model_name, ''),
+        coalesce(asset.year_model::text, 'Unknown'),
+        coalesce(asset.hours::text, ''),
+        coalesce(asset.life_worked_percent::text, ''),
+        coalesce(asset.condition, ''),
+        coalesce(owner.province, ''),
+        ${PROVINCE_ABBREVIATION_SQL},
+        case when asset.life_worked_percent is not null then 'percent worked' end,
+        case when asset.hours is not null then coalesce(${BASIC_ASSET_USAGE_SQL},family.usage_metric_type,'hours') end)`, RESOLVED_ASSET_MODEL_SQL);
+    where.push(match.where);
+    searchRank = match.rank;
   }
 
   const province = asText(input.province);
@@ -1312,7 +1310,7 @@ function baseAssetWhere(input: {
     where.push(`lower(${RESOLVED_ASSET_TYPE_SQL}) = $${params.length}`);
   }
 
-  return { params, whereClause: `where ${where.join(" and ")}` };
+  return { params, searchRank, whereClause: `where ${where.join(" and ")}` };
 }
 
 function basePublicAssetWhere(input: {
@@ -1347,23 +1345,23 @@ function basePublicAssetWhere(input: {
     where.push(`${INTERESTS_SQL} @> array[$${params.length}::text]`);
   }
   const search = asText(input.search).slice(0, PUBLIC_DISCOVERY_SEARCH_MAX_LENGTH);
+  let searchRank = '';
   if (search) {
-    params.push(`%${escapeLike(search)}%`);
-    const p = `$${params.length}`;
-    where.push(`(
-      ${PUBLIC_ASSET_TYPE_SQL} ilike ${p} escape '\\'
-      or ${PUBLIC_ASSET_BRAND_SQL} ilike ${p} escape '\\'
-      or ${PUBLIC_ASSET_MODEL_SQL} ilike ${p} escape '\\'
-      or coalesce(asset.year_model::text, 'Unknown') ilike ${p} escape '\\'
-      or coalesce(asset.hours::text, '') ilike ${p} escape '\\'
-      or concat_ws(' ', nullif(asset.hours::text, ''), 'hours') ilike ${p} escape '\\'
-      or concat_ws(' ', nullif(asset.hours::text, ''), 'km') ilike ${p} escape '\\'
-      or coalesce(asset.life_worked_percent::text, '') ilike ${p} escape '\\'
-      or concat_ws(' ', nullif(asset.life_worked_percent::text, ''), '% worked') ilike ${p} escape '\\'
-      or ${PUBLIC_SAFE_CONDITION_SQL} ilike ${p} escape '\\'
-      or ${PUBLIC_SAFE_PROVINCE_SQL} ilike ${p} escape '\\'
-      or ${PUBLIC_PROVINCE_ABBREVIATION_SQL} ilike ${p} escape '\\'
-    )`);
+    params.push(discoveryTerms(search));
+    const match = discoveryMatch(`$${params.length}`, PUBLIC_ASSET_TYPE_SQL,
+      `concat_ws('|', ${PUBLIC_ASSET_TYPE_SQL},
+        ${PUBLIC_ASSET_BRAND_SQL},
+        ${PUBLIC_ASSET_MODEL_SQL},
+        coalesce(asset.year_model::text, 'Unknown'),
+        coalesce(asset.hours::text, ''),
+        coalesce(asset.life_worked_percent::text, ''),
+        ${PUBLIC_SAFE_CONDITION_SQL},
+        ${PUBLIC_SAFE_PROVINCE_SQL},
+        ${PUBLIC_PROVINCE_ABBREVIATION_SQL},
+        case when asset.life_worked_percent is not null then 'percent worked' end,
+        case when asset.hours is not null then coalesce(${BASIC_ASSET_USAGE_SQL},family.usage_metric_type,'hours') end)`, PUBLIC_ASSET_MODEL_SQL);
+    where.push(match.where);
+    searchRank = match.rank;
   }
 
   const province = asText(input.province);
@@ -1380,7 +1378,7 @@ function basePublicAssetWhere(input: {
     where.push(`lower(${PUBLIC_ASSET_TYPE_SQL}) = $${params.length}`);
   }
 
-  return { params, whereClause: `where ${where.join(" and ")}` };
+  return { params, searchRank, whereClause: `where ${where.join(" and ")}` };
 }
 
 export async function listAssetDiscoveryAssets(input: {
@@ -1402,7 +1400,7 @@ export async function listAssetDiscoveryAssets(input: {
     accountType: input.viewerAccountType,
   });
   const db = getDb();
-  const { params, whereClause } = baseAssetWhere(input);
+  const { params, searchRank, whereClause } = baseAssetWhere(input);
   const requestedPage = positiveInt(input.page, 1);
   const pageSize = normalizeDiscoveryPageSize(input.pageSize);
 
@@ -1531,6 +1529,7 @@ export async function listAssetDiscoveryAssets(input: {
     ${whereClause}
     order by
       ${focusOrderSql}
+      ${searchRank}
       case
         when enquiry.is_active and enquiry.status = 'approved' then 0
         when enquiry.is_active and enquiry.status = 'pending' then 1
@@ -1596,7 +1595,7 @@ export async function listPublicAssetDiscoveryAssets(input: {
   pageSize?: number;
 }): Promise<PublicAssetDiscoveryListResult> {
   const db = getDb();
-  const { params, whereClause } = basePublicAssetWhere(input);
+  const { params, searchRank, whereClause } = basePublicAssetWhere(input);
   const requestedPage = positiveInt(input.page, 1);
   const pageSize = normalizeDiscoveryPageSize(input.pageSize);
 
@@ -1686,6 +1685,7 @@ export async function listPublicAssetDiscoveryAssets(input: {
       ${whereClause}
       order by
         ${focusOrderSql}
+      ${searchRank}
         asset.updated_at desc nulls last,
         asset.created_at desc nulls last,
         asset.id desc

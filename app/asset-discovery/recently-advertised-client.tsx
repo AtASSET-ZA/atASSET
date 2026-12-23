@@ -707,7 +707,7 @@ export default function RecentlyAdvertisedClient({
           adverts.map(renderAdvertCard)
         ) : !error ? (
           <div className={`${workspaceStyles.emptyState} ${styles.emptyState}`}>
-            No Marketplace adverts match this search.
+            No adverts match. Try a shorter model name or clear the date and status filters.
           </div>
         ) : null}
       </section>

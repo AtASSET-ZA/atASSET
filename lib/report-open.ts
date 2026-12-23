@@ -98,6 +98,10 @@ export function openCanonicalReportUrl(url: string, preparedWindow?: Window, bod
         const pdf = anchor.hasAttribute('data-report-pdf') && href.searchParams.get('format') === 'pdf';
         if (!pdf && href.searchParams.get('format') !== 'xlsx') return;
         event.preventDefault();
+        if (!pdf && href.pathname === '/api/maintenance/report') {
+          void savePreviewWorkbook(anchor, href.href);
+          return;
+        }
         // Fetch with the original session, but start the download in the visible preview.
         const download = pdf ? downloadCanonicalReportPdf(href.href) : downloadCanonicalReportFile(href.href, reportWindow.document);
         void download.catch((error) => {
@@ -112,17 +116,61 @@ export function openCanonicalReportUrl(url: string, preparedWindow?: Window, bod
   return true;
 }
 
-/** Download Excel through the same originating session, including Manager App. */
-export async function downloadCanonicalReportFile(url: string, destination: Document = document): Promise<void> {
+async function fetchWorkbook(url: string) {
   const response = await fetchReport(reportUrl(url));
   if (!response.headers.get('content-type')?.includes('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')) {
     throw new Error('The spreadsheet could not be prepared. Please try again.');
   }
-  const blobUrl = URL.createObjectURL(await response.blob());
-  const link = destination.createElement('a');
   const disposition = response.headers.get('content-disposition') ?? '';
+  const filename = disposition.match(/filename="([^"]+)"/)?.[1] ?? 'atASSET-report.xlsx';
+  return { blob: await response.blob(), filename };
+}
+
+// Keep a real download link available if the browser blocks a scripted save.
+async function savePreviewWorkbook(anchor: HTMLAnchorElement, url: string): Promise<void> {
+  if (anchor.getAttribute('aria-busy') === 'true') return;
+  const doc = anchor.ownerDocument;
+  const view = doc.defaultView;
+  if (!view) return;
+  const status = doc.querySelector('.assetReportScreenText');
+  const original = 'Download Excel';
+  const hint = 'Save or print this report.';
+  status?.setAttribute('role', 'status');
+  anchor.setAttribute('aria-busy', 'true');
+  anchor.textContent = 'Preparing Excel…';
+  try {
+    const { blob, filename } = await fetchWorkbook(url);
+    if (view.closed || !anchor.isConnected) return;
+    const objectUrl = view.URL.createObjectURL(blob);
+    anchor.href = objectUrl;
+    anchor.download = filename;
+    anchor.textContent = 'Save Excel';
+    if (status) status.textContent = 'Workbook ready. If the download didn’t start, select Save Excel.';
+    view.setTimeout(() => {
+      view.URL.revokeObjectURL(objectUrl);
+      anchor.href = url;
+      anchor.removeAttribute('download');
+      anchor.textContent = original;
+      if (status) status.textContent = hint;
+    }, 60_000);
+    anchor.click();
+  } catch (error) {
+    anchor.textContent = 'Retry Excel';
+    const message = error instanceof Error ? error.message : 'Unable to download the report.';
+    if (status) status.textContent = message;
+    else if (!view.closed) view.alert(message);
+  } finally {
+    anchor.removeAttribute('aria-busy');
+  }
+}
+
+/** Download Excel through the same originating session, including Manager App. */
+export async function downloadCanonicalReportFile(url: string, destination: Document = document): Promise<void> {
+  const { blob, filename } = await fetchWorkbook(url);
+  const blobUrl = URL.createObjectURL(blob);
+  const link = destination.createElement('a');
   link.href = blobUrl;
-  link.download = disposition.match(/filename="([^"]+)"/)?.[1] ?? 'atASSET-report.xlsx';
+  link.download = filename;
   destination.body.append(link);
   link.click();
   link.remove();

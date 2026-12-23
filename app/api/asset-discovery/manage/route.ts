@@ -52,7 +52,7 @@ async function manage(request?: Request) {
       listPendingAssetDiscoveryEnquiriesForOwner(userId, true),
     ]);
     return NextResponse.json(
-      { participationEnabled, assets, enquiries },
+      { participationEnabled, assets, enquiries, owner: profile.accountType === "owner" },
       { headers: { "Cache-Control": "private, no-store" } },
     );
   } catch (error) {

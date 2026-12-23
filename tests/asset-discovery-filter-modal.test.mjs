@@ -19,9 +19,12 @@ test("desktop Discovery has no filter button, modal or hidden filter handlers", 
   assert.match(client, /if \(compactAppMode && type !== "all"\)/);
 });
 
-test("Discovery Settings marks its entry point and Account still accepts the direct editor link", () => {
+test("Manage my assets and Account use the same inline Discovery settings modal", () => {
   const account = read("app/account/account-client.tsx");
-  assert.match(client, /href="\/account#discovery-settings-from-discovery"/);
+  const manage = read("app/asset-discovery/manage-assets.tsx");
+  assert.doesNotMatch(client + manage, /href="\/account#discovery-settings/);
+  assert.match(manage, /<DiscoverySettingsModal/);
+  assert.match(account, /<DiscoverySettingsModal/);
   assert.match(account, /const discoveryReturnHash = "#discovery-settings-from-discovery"/);
   assert.match(account, /window\.location\.hash === "#discovery-settings"[\s\S]*?openDiscoveryEditor\(\)/);
 });

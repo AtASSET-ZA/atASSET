@@ -11,6 +11,7 @@ import type {
   ownDiscoveryAssets,
   SafeAssetSummary,
 } from "../../lib/asset-discovery";
+import DiscoverySettingsModal from "../account/discovery-settings-modal";
 import FriendlySelect from "../account/friendly-select";
 import assetStyles from "../asset-register/page.module.css";
 import leadStyles from "../leads/page.module.css";
@@ -20,6 +21,7 @@ type Asset = Awaited<ReturnType<typeof ownDiscoveryAssets>>[number];
 type Data = {
   assets: Asset[];
   participationEnabled: boolean;
+  owner: boolean;
   enquiries: AssetDiscoveryNotification[];
 };
 const endpoint = "/api/asset-discovery/manage";
@@ -76,6 +78,24 @@ export function InterestTags({ values }: { values?: string[] }) {
       ))}
     </span>
   ) : null;
+}
+
+function SettingsIcon() {
+  return (
+    <svg
+      width="20" height="20"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.09a2 2 0 0 1 1 1.74v.5a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.38a2 2 0 0 0-.73-2.73l-.15-.09a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2Z" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
+  );
 }
 
 function Switch({
@@ -152,6 +172,7 @@ export default function ManageAssets({ compact = false }: { compact?: boolean })
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("");
   const [ids, setIds] = useState<string[]>([]);
+  const [showSettings, setShowSettings] = useState(false);
   const [panel, setPanel] = useState<Panel>();
   const [edits, setEdits] = useState<Settings>({});
   const dialog = useRef<HTMLDialogElement>(null);
@@ -368,7 +389,23 @@ export default function ManageAssets({ compact = false }: { compact?: boolean })
         >
           Bulk actions
         </button>
+        <button type="button" className={s.primary} aria-label="Discovery settings"
+          aria-haspopup="dialog" onClick={() => setShowSettings(true)}>
+          <SettingsIcon /> Settings
+        </button>
       </div>
+      {showSettings && (
+        <DiscoverySettingsModal
+          enabled={enabled}
+          owner={data.owner}
+          onClose={() => setShowSettings(false)}
+          onSaved={(participationEnabled) => {
+            setData({ ...data, participationEnabled, enquiries: [] });
+            setIds([]);
+            setShowSettings(false);
+          }}
+        />
+      )}
       <div className={s.head}>
         <label>
           <input

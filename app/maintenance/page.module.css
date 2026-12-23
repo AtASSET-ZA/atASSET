@@ -5622,6 +5622,9 @@
   background: color-mix(in srgb, var(--choice-ink) 9%, var(--choice-base));
   margin-bottom: .15rem;
 }
+.schedulingDialog.schedulingDialog .maintenanceOptions .maintenanceChoiceCard > :is(strong,small) {
+  align-self: center;
+}
 .schedulingDialog.schedulingDialog .maintenanceChoiceCard small {
   font-size: .92rem;
   color: var(--app-text, #283e3b);

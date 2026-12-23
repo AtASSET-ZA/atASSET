@@ -61,7 +61,7 @@ async function main() {
    Object.defineProperty(window,'outerWidth',{configurable:true,get:()=>innerWidth});localStorage.setItem('aim4price.website-canvas.v2.intro','seen');window.tileRedraws=0;
    const layers=new Set();
    window.L={control:{zoom:options=>({addTo(){const controls=document.createElement('div');controls.className='leaflet-bar leaflet-control-zoom';controls.style.cssText='position:absolute;left:.88rem;'+(options.position==='bottomleft'?'bottom':'top')+':.88rem';controls.innerHTML=`<a class="leaflet-control-zoom-in" title="Zoom in" aria-label="Zoom in" href="#">${options.zoomInText}</a><a class="leaflet-control-zoom-out" title="Zoom out" aria-label="Zoom out" href="#">${options.zoomOutText}</a>`;window.fixtureMapElement.append(controls);}})},divIcon:o=>o,layerGroup:()=>({addTo(){return this;},clearLayers(){window.fixtureMapElement.querySelectorAll("[data-test-marker]").forEach(el=>el.remove());}}),
-    map:element=>(element.getAttribute('aria-label')==='Choose asset location on map' ? window.pickerElement=element : window.fixtureMapElement=element,{setView(){return this;},on(event,handler){if(element===window.pickerElement && event==='click') window.placePin=handler;return this;},off(){return this;},fitBounds(){},getZoom:()=>13,getSize:()=>({y:700}),project:p=>({add:()=>p}),unproject:p=>p,panTo(){},hasLayer:l=>layers.has(l),removeLayer:l=>layers.delete(l),invalidateSize(){},remove(){}}),
+    map:element=>(element.getAttribute('aria-label')==='Choose asset location on map' ? window.pickerElement=element : window.fixtureMapElement=element,{setView(){return this;},on(event,handler){if(element===window.pickerElement && event==='click') window.placePin=handler;return this;},off(){return this;},fitBounds(){},getZoom:()=>13,getSize:()=>({y:700}),project:p=>({add:()=>p}),unproject:p=>p,panTo(point){window.lastPan=point.join(',');},hasLayer:l=>layers.has(l),removeLayer:l=>layers.delete(l),invalidateSize(){},remove(){}}),
     tileLayer:()=>({addTo(){layers.add(this);return this;},on(){return this;},off(){return this;},redraw(){window.tileRedraws++;}}),
     marker:(point, options)=>{
       const pin=document.createElement('button');
@@ -282,7 +282,7 @@ async function main() {
   await page.evaluate(()=>window.dispatchEvent(new Event('aim4price:asset-register-updated')));
   await page.waitForFunction(()=>document.querySelector('article[class*=selectedAssetCard]')?.textContent.includes('120 572 km'));
   await page.screenshot({path:'/tmp/map-refresh-desktop.png'});
-  await click('More');await click('Update location');await page.waitForSelector('[data-location-view="choice"]');
+  await click('Update location');await page.waitForSelector('[data-location-view="choice"]');
   const metrics=await page.evaluate(()=>{const editor=document.querySelector('[data-location-view]'),dialog=editor.closest('[role="dialog"]');return {width:parseFloat(getComputedStyle(dialog).width),weight:getComputedStyle(editor.querySelector('[data-location-action] strong')).fontWeight,overflow:editor.scrollWidth>editor.clientWidth+1};});
   assert(metrics.width>=950,'Location chooser has the umbrella-style 60rem layout');assert.equal(metrics.weight,'800');assert.equal(metrics.overflow,false);
   await checkLocationCards('[data-location-view="choice"] [data-location-action]', 3);
@@ -327,7 +327,7 @@ async function main() {
   await click('Save location');
   await page.waitForFunction(() => document.querySelector('[data-location-action="base"] small')?.textContent === 'North shed');
   await page.click('[aria-label="Close Update location"]');
-  await click('More');await click('Update location');
+  await click('Update location');
   await page.waitForSelector('[data-location-action="base"] [data-saved-site]');
   assert.equal(await page.$eval('[data-location-action="base"] small', el => el.textContent), 'North shed');
 
@@ -423,7 +423,7 @@ async function main() {
   assert.equal(currentWrites[0].mapSetup.fixed,false);
   assert.equal(trailerSite,'GPS -33.000000, 21.000000');
   await page.screenshot({path:'/tmp/stage-current.png'});
-  await click('More');await click('Update location');
+  await click('Update location');
   await page.waitForSelector('[data-location-action="position"]');
   await page.click('[data-location-action="position"]');
   await click('Enter coordinates');
@@ -431,12 +431,19 @@ async function main() {
   await latField.click({clickCount:3});await latField.type('-31');
   await click('Save location');
   await page.waitForSelector(trailerPin+'[data-point="-31,21"]');
-  await toggle('Usual location');
-  await page.waitForSelector(trailerPin+'[data-point="-33,21"]');
+  const centre = async (layer,point) => {
+    await page.evaluate(()=>{window.lastPan=null;});
+    await page.click('[data-location-row="'+layer+'"]');
+    await page.waitForFunction(expected=>window.lastPan===expected,{},point);
+    await page.waitForSelector(trailerPin+'[data-point="'+point+'"]');
+    assert.equal(await page.$eval(pane+' h2',node=>node.textContent),'Farm trailer');
+  };
+  await centre('usual','-33,21');
+  await centre('usual','-33,21');
   assert.equal(currentWrites.length,2);
   assert.equal(trailerSite,'GPS -33.000000, 21.000000');
-  await toggle('Current location');
-  await click('More');await click('Update location');
+  await centre('current','-31,21');
+  await click('Update location');
   await page.waitForSelector('[data-location-action="position"]');
   await page.click('[data-location-action="position"]');
   await click('Use usual location');
@@ -464,6 +471,10 @@ async function main() {
       } else await click('Save current location only');
     }
     await page.waitForSelector(trailerPin+'[data-point="-33,21"]');
+    if (answer==='address'||answer==='skip') {
+      const row=await page.waitForSelector('[data-location-row="usual"]:disabled');
+      assert.equal(await row.evaluate(node=>node.textContent),answer==='address'?'Usual locationRiverside Farm · Address only':'Usual locationNot set');
+    }
     assert.equal(currentWrites.length,before+1);
     assert.equal(currentWrites.at(-1).mapSetup.fixed,answer==='fixed');
     assert.equal(trailerSite,answer==='different'?'GPS -32.000000, 22.000000':answer==='address'?'Riverside Farm':'');

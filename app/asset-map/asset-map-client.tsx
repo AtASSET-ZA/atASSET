@@ -1,5 +1,5 @@
 "use client";
-import {splitSite} from '../../lib/asset-site';
+import {isNoBase, splitSite} from '../../lib/asset-site';
 import ExportFormatCards from '../../components/ExportFormatCards';
 import { assetDetailLine, assetDisplayFacts, type AssetDisplayFact } from '../../lib/asset-display-details';
 import { PageHelpHeading } from '../../components/PageHelp';
@@ -495,6 +495,47 @@ function usualPosition(asset: AssetMapItem): AssetMapItem {
   };
 }
 
+function SidebarLocation({asset, usual, active, onCentre}: {
+  asset: AssetMapItem;
+  usual: boolean;
+  active: boolean;
+  onCentre: (target: AssetMapItem, usual: boolean) => void;
+}) {
+  const target = usual ? usualPosition(asset) : asset;
+  const pinned = hasCoordinates(target);
+  const name = splitSite(target.lastKnownLocationText?.trim() || '').label;
+  const point = pinned ? [target.lastKnownLat, target.lastKnownLng].map(n => Number(n).toFixed(5)).join(', ') : '';
+  const label = name && name !== 'Tracking phone' ? name : point;
+  const heading = usual ? 'Usual location' : asset.fixedLocation ? 'Fixed location' : 'Last recorded location';
+  const tracked = !usual && asset.trackingStatus && (!asset.lastScannedAtIso ||
+    (asset.lastTrackedAtIso && Date.parse(asset.lastTrackedAtIso) >= Date.parse(asset.lastScannedAtIso)));
+  const recorded = tracked ? asset.lastTrackedAtIso : asset.lastScannedAtIso;
+  const warning = tracked && ['Offline','No recent GPS','Waiting','Phone disconnected'].includes(asset.trackingStatus || '');
+  const description = usual && isNoBase(asset.usualSite || '') ? 'No usual base' :
+    pinned ? label : label ? label + ' · Address only' : 'Not set';
+  return (
+    <button type="button" className={cardActions.status} data-location-row={usual ? 'usual' : 'current'}
+      data-warning={!!warning} disabled={!pinned} aria-pressed={active && pinned}
+      data-tooltip={pinned ? 'Centre map on ' + heading.toLowerCase() : undefined}
+      onClick={() => onCentre(target, usual)}>
+      <svg className={cardActions.statusIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        {usual ? <path d="M3 21V9l9-6 9 6v12H3Zm4 0v-9h10v9M7 16h10"/> :
+          <><path d="M20 10c0 6-8 11-8 11S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></>}
+      </svg>
+      <span className={cardActions.locationText}>
+        <strong>{heading}</strong>
+        <span>{description}</span>
+        {!usual && recorded && <span>{tracked && 'Last GPS location: '}{formatDate(recorded)}</span>}
+        {tracked && <span>{asset.trackingStatus}{asset.lastTrackingContactAtIso &&
+          ' · Phone contact: ' + formatDate(asset.lastTrackingContactAtIso)}</span>}
+      </span>
+      {pinned && <svg className={cardActions.centreIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+        <circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 1v5m0 12v5M1 12h5m12 0h5"/>
+      </svg>}
+    </button>
+  );
+}
+
 function normalizeSearch(value: string): string {
   return value.trim().toLowerCase();
 }
@@ -700,6 +741,8 @@ export default function AssetMapClient() {
   );
   const mapDataRequestIdRef = useRef(0);
   const mapDataAbortControllerRef = useRef<AbortController | null>(null);
+  const [centreRequest, setCentreRequest] = useState(0);
+  const centringRow = useRef(false);
   const lastBoundsSignatureRef = useRef("");
   const isLoading = dataStatus === "loading";
 
@@ -1295,6 +1338,8 @@ export default function AssetMapClient() {
       .join("|");
     if (signature !== lastBoundsSignatureRef.current) {
       lastBoundsSignatureRef.current = signature;
+      // Keep the current zoom when switching layers from the selected card.
+      if (centringRow.current) return;
 
       if (bounds.length === 1) {
         map.setView(bounds[0], 13);
@@ -1310,6 +1355,7 @@ export default function AssetMapClient() {
 
   useEffect(() => {
     const map = mapRef.current;
+    centringRow.current = false;
     const marker = selectedCode
       ? markersByCodeRef.current.get(selectedCode)
       : null;
@@ -1331,6 +1377,7 @@ export default function AssetMapClient() {
     mapRendererStatus,
     selectedCode,
     selectedMarkerPosition,
+    centreRequest,
   ]);
 
   useEffect(() => {
@@ -1369,8 +1416,15 @@ export default function AssetMapClient() {
     [selectedCode, visibleAssets],
   );
 
-  const latestIsSavedPin = selectedAsset?.lastScannedAtIso && (!selectedAsset.lastTrackedAtIso ||
-    Date.parse(selectedAsset.lastScannedAtIso) > Date.parse(selectedAsset.lastTrackedAtIso));
+  const selectedRecord = selectedAsset && currentAssets.find(asset => asset.id === selectedAsset.id);
+  function centreLocation(target: AssetMapItem, usual: boolean) {
+    if (!hasCoordinates(target)) return;
+    if (!matchesSearch(target, search)) setSearch('');
+    centringRow.current = true;
+    setShowUsual(usual);
+    setCentreRequest(value => value + 1);
+  }
+
   const selectedFacts = selectedAsset ? mapAssetFacts(selectedAsset).filter(
     fact => fact.key !== "year" || !selectedAsset.title?.split(/\W+/).includes(fact.value),
   ) : [];
@@ -1601,16 +1655,11 @@ export default function AssetMapClient() {
       {locationDialog?.view==='tracking' && allowTrackingSettings && <AssetAccessSettingsDialog locationLayout title="Asset tracking" assetTitle={locationDialog.asset.title} onClose={closeLocationDialog}><AssetTrackingPanel key={locationDialog.asset.id} assetId={locationDialog.asset.id} assetTitle={locationDialog.asset.title}/></AssetAccessSettingsDialog>}
       {locationDialog?.view==='more'&&<AssetAccessSettingsDialog locationLayout title="Location options" assetTitle={locationDialog.asset.title} onClose={closeLocationDialog}>
         <div className={cardActions.options} data-location-options>
-          {!locationDialog.asset.fixedLocation && <><button type="button" onClick={()=>desktop.allow('updateLocation') && setLocationDialog({...locationDialog,view:'update'})}>
-            <span className={cardActions.optionIcon} aria-hidden="true"><MapIcon/></span>
-            <span className={cardActions.optionText}><strong>Update location</strong><small>Save a position manually</small></span>
-            <LocationOptionArrow/>
-          </button>
-          <a href={buildGoogleMapsHref(locationDialog.asset)||'#'} target="_blank" rel="noreferrer">
+          {!locationDialog.asset.fixedLocation && <a href={buildGoogleMapsHref(locationDialog.asset)||'#'} target="_blank" rel="noreferrer">
             <span className={cardActions.optionIcon} aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m21 3-6.5 18-3.8-7.7L3 9.5 21 3Z"/><path d="m10.7 13.3 4-4"/></svg></span>
             <span className={cardActions.optionText}><strong>Open Google Maps</strong><small>{showUsual ? 'View the usual location' : 'View this saved position'}</small></span>
             <LocationOptionArrow/>
-          </a></>}
+          </a>}
           {locationDialog.asset.fixedLocation && (locationDialog.asset.hasSavedPins || showPastRoutes) && !desktop.workspace && <button type="button" onClick={()=>setLocationDialog({...locationDialog,view:'history'})}>
             <span className={cardActions.optionIcon}><LocationHistoryIcon/></span><span className={cardActions.optionText}><strong>Location history</strong><small>Review saved location records</small></span><LocationOptionArrow/>
           </button>}
@@ -1886,6 +1935,7 @@ export default function AssetMapClient() {
                       <button type="button" className={`${styles.selectedPhotoNavButton} ${styles.selectedPhotoNavButtonNext}`} onClick={showNextSelectedPhoto} aria-label="Show next photo">
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 6 6 6-6 6" /></svg>
                       </button>
+                      {selectedAssetPhotos.length <= 7 && <span className={styles.photoCounter} aria-hidden="true">{selectedAssetSafePhotoIndex + 1} / {selectedAssetPhotos.length}</span>}
                       <div className={styles.photoPosition}>
                         {selectedAssetPhotos.length <= 7 ? selectedAssetPhotos.map((_, index) => (
                           <button
@@ -1902,52 +1952,42 @@ export default function AssetMapClient() {
                 </div>
                 <div className={styles.selectedAssetContent}>
                   <div className={styles.selectedAssetIdentity}>
+                    <h2>{selectedAsset.title || "Saved asset"}</h2>
                     {(selectedAsset.registerLabel || selectedAsset.registerName) && (
                       <p>{selectedAsset.registerLabel || selectedAsset.registerName}</p>
                     )}
-                    <h2>{selectedAsset.title || "Saved asset"}</h2>
                   </div>
-                  <div className={cardActions.status} data-warning={['Offline','No recent GPS','Waiting'].includes(selectedAsset.trackingStatus||'')}>
-                    <svg className={cardActions.statusIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 10c0 6-8 11-8 11S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>
-                    <div><strong>{showUsual ? 'Usual location' : selectedAsset.fixedLocation?'Fixed location':latestIsSavedPin?'Saved location':selectedAsset.trackingStatus==='No recent GPS'?'GPS signal missing':selectedAsset.trackingStatus==='Offline'?'Phone offline':selectedAsset.trackingStatus==='Waiting'?'Waiting for first location':selectedAsset.trackingStatus==='Deactivated'?'Tracking paused':selectedAsset.trackingStatus==='Stopped'?'Stationary':selectedAsset.trackingStatus||'Saved location'}</strong>
-                    {showUsual ? <>
-                      <span>{selectedAsset.lastKnownLocationText || 'Saved pin'}</span>
-                      {selectedAsset.lastScannedAtIso && <span>Updated {formatDate(selectedAsset.lastScannedAtIso)}</span>}
-                    </> : selectedAsset.trackingStatus && !latestIsSavedPin ? (
-                      selectedAsset.lastTrackedAtIso && selectedAsset.lastTrackingContactAtIso &&
-                      formatDate(selectedAsset.lastTrackedAtIso) === formatDate(selectedAsset.lastTrackingContactAtIso)
-                        ? <span>Last GPS and phone contact · {formatDate(selectedAsset.lastTrackedAtIso)}</span>
-                        : <><span>Last GPS location: {selectedAsset.lastTrackedAtIso ? formatDate(selectedAsset.lastTrackedAtIso) : 'Not received yet'}</span>
-                          <span>Phone contact: {selectedAsset.lastTrackingContactAtIso ? formatDate(selectedAsset.lastTrackingContactAtIso) : 'Not received yet'}</span></>
-                    ) : <span>{selectedAsset.lastScannedAtIso ? 'Updated ' + formatDate(selectedAsset.lastScannedAtIso) : 'Update time unavailable'}</span>}</div>
-                  </div>
+                  {selectedRecord && <>
+                    <SidebarLocation asset={selectedRecord} usual={false} active={!showUsual} onCentre={centreLocation}/>
+                    <SidebarLocation asset={selectedRecord} usual active={showUsual} onCentre={centreLocation}/>
+                  </>}
                   {selectedFacts.length > 0 && (
                     <dl className={cardActions.metadata}>
                       {selectedFacts.map(fact => (
                         <div key={fact.key}>
-                          <dt><AssetDetailIcon kind={fact.key} />{fact.label}</dt>
-                          <dd>{fact.value}</dd>
+                          <dt><AssetDetailIcon kind={fact.key} /><span className={styles.srOnly}>{fact.label}</span></dt>
+                          <dd>{fact.value}{fact.key === 'condition' && ' condition'}</dd>
                         </div>
                       ))}
                     </dl>
                   )}
                   <div className={cardActions.primaryRow}>
+                    <button type="button" aria-haspopup="dialog" className={`${cardActions.button} ${cardActions.update}`} onClick={event => openLocationView("update", event.currentTarget)}>
+                      <span className={cardActions.icon} aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round"><path d="m4 16-1 5 5-1L21 7l-4-4L4 16Zm10-10 4 4"/></svg>
+                      </span>
+                      Update location
+                    </button>
                     {selectedAsset.fixedLocation ? (
-                      <>
-                        {selectedAssetGoogleMapsHref && (
-                          <a className={`${cardActions.button} ${cardActions.update}`} href={selectedAssetGoogleMapsHref} aria-label="Open in Google Maps" target="_blank" rel="noreferrer">
-                            <span className={cardActions.icon} aria-hidden="true"><MapIcon /></span>
-                            Google Maps
-                          </a>
-                        )}
-                        <button type="button" className={cardActions.button} onClick={event => openLocationView("update", event.currentTarget)}>
+                      selectedAssetGoogleMapsHref && (
+                        <a className={cardActions.button} href={selectedAssetGoogleMapsHref} aria-label="Open in Google Maps" target="_blank" rel="noreferrer">
                           <span className={cardActions.icon} aria-hidden="true"><MapIcon /></span>
-                          Update location
-                        </button>
-                      </>
+                          Google Maps
+                        </a>
+                      )
                     ) : (
                       <>
-                        <button type="button" aria-haspopup="dialog" className={`${cardActions.button} ${cardActions.update}`} onClick={event => openLocationView("history", event.currentTarget)}>
+                        <button type="button" aria-haspopup="dialog" className={cardActions.button} onClick={event => openLocationView("history", event.currentTarget)}>
                           <span className={cardActions.icon} aria-hidden="true"><LocationHistoryIcon /></span>
                           <span>History</span>
                         </button>

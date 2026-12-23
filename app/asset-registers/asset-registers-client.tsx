@@ -1,5 +1,10 @@
 "use client";
 import BusinessRegisterDialog, { type RegisterKind } from '../../components/asset-register/BusinessRegisterDialog';
+import WholeRowGrid from '../../components/WholeRowGrid';
+import choice from '../maintenance/page.module.css';
+import capture from '../../components/CaptureChoiceModal.module.css';
+import dialog from '../../components/MaintenanceDialog.module.css';
+import account from '../account/page.module.css';
 import ScopeChoice from '../../components/ScopeChoice';
 import ExportFormatCards from '../../components/ExportFormatCards';
 import { assetFinanceStatus, financeLabels } from '../../lib/asset-finance-status';
@@ -1125,6 +1130,8 @@ export default function AssetRegistersClient({
   const [registerKind,setRegisterKind] = useState<RegisterKind>();
   const [showDisposedPicker,setShowDisposedPicker] = useState(false);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [showMoveList, setShowMoveList] = useState(false);
+  const menuTitleRef = useRef<HTMLHeadingElement>(null);
   const [managedRegisterId, setManagedRegisterId] = useState("");
   const [managedAssets, setManagedAssets] = useState<RegisterAsset[]>([]);
   const [managedAssetSearchTerm, setManagedAssetSearchTerm] = useState("");
@@ -1310,6 +1317,14 @@ export default function AssetRegistersClient({
   );
   const selectedExportRegisterCount = selectedExportRegisters.length;
   const isExportFlowOpen = exportStep !== "closed";
+  const showManagePanel = Boolean(managedRegister) && !isChoosingDestination && !showAssetActions &&
+    !isEditDetailsModalOpen && !isQrModalOpen && !isExportFlowOpen;
+
+  useEffect(() => {
+    if (!showManagePanel) return;
+    if (showMoveList) assetSearchRef.current?.focus({ preventScroll: true });
+    else menuTitleRef.current?.focus({ preventScroll: true });
+  }, [showManagePanel, showMoveList]);
   const isSinglePicker = exportStep === "single-picker";
   const canContinuePicker = isSinglePicker
     ? selectedExportRegisterCount === 1
@@ -1478,7 +1493,11 @@ export default function AssetRegistersClient({
           return;
         }
 
-        if (managedRegister && !isSavingDetails && !isMoving) {
+        if (showManagePanel && showMoveList && !isMoving) {
+          returnToManageMenu();
+          return;
+        }
+        if (managedRegister && !isSavingDetails && !isMoving && !isGeneratingQrPdf && !isExporting) {
           closeManagePanel();
         }
       }
@@ -1506,6 +1525,8 @@ export default function AssetRegistersClient({
     isMoving,
     isChoosingDestination,
     showAssetActions,
+    showMoveList,
+    showManagePanel,
     removingRegisterId,
   ]);
 
@@ -1580,7 +1601,8 @@ export default function AssetRegistersClient({
     setManagedRegisterId(register.id);
     setEditDraft(draftFromRegister(register));
     setManageSaveState("idle");
-    void loadManagedAssets(register, focusAssetId);
+    setShowMoveList(Boolean(focusAssetId));
+    if (focusAssetId) void loadManagedAssets(register, focusAssetId);
   }
 
   function openCombinedRegister() {
@@ -1589,6 +1611,7 @@ export default function AssetRegistersClient({
 
   function closeManagePanel() {
     if (isSavingDetails || isMoving) return;
+    setShowMoveList(false);
     setManagedRegisterId("");
     setEditDraft(emptyRegisterDraft);
     setManageSaveState("idle");
@@ -1598,6 +1621,13 @@ export default function AssetRegistersClient({
     setChoosingAssetAction(false);
     setIsChoosingDestination(false);
     setIsEditDetailsModalOpen(false);
+  }
+
+  function returnToManageMenu() {
+    setShowMoveList(false);
+    setManagedAssetSearchTerm("");
+    setSelectedAssetIds(new Set());
+    setMoveError("");
   }
 
   function openManagedEditModal() {
@@ -3025,7 +3055,61 @@ export default function AssetRegistersClient({
         </div>
       ) : null}
 
-      {managedRegister && !isChoosingDestination && !showAssetActions ? (
+      {managedRegister && showManagePanel && !showMoveList ? (
+        <div className={`${choice.page} ${choice.modalBackdrop} ${choice.maintenanceChoiceBackdrop}`}
+          data-website-overlay data-dialog-initial-focus role="dialog" aria-modal="true"
+          aria-labelledby="register-menu-title" style={{ zIndex: 26000 }}>
+          <section className={`${choice.formModal} ${choice.maintenanceStepModal} ${choice.schedulingDialog} ${capture.captureDialog}`}
+            data-bulk-choices={isManagingCombined ? undefined : true}
+            data-three-choices={isManagingCombined ? true : undefined}>
+            <header className={choice.modalHeader}>
+              <div>
+                <h2 ref={menuTitleRef} tabIndex={-1} id="register-menu-title">{managedRegister.businessName}</h2>
+                <p>What would you like to do with {isManagingCombined ? "these registers" : "this register"}?</p>
+              </div>
+              <button type="button" className={`${account.modalCloseButton} ${account.passwordModalCloseButton}`}
+                onClick={closeManagePanel} aria-label="Close register menu" data-modal-close="true"><span aria-hidden="true">×</span></button>
+            </header>
+            <div className={choice.modalDivider} />
+            <div className={choice.maintenanceChoiceBody}>
+              <WholeRowGrid className={`${choice.maintenanceChoiceGrid} ${capture.cards}`}>
+                {!isManagingCombined && (
+                  <button type="button" className={choice.maintenanceChoiceCard} data-tone="orange" onClick={openManagedEditModal}>
+                    <span className={choice.maintenanceChoiceIcon}><EditIcon /></span>
+                    <strong>Edit register</strong>
+                    <small>Update business and contact details.</small>
+                  </button>
+                )}
+                <button type="button" className={choice.maintenanceChoiceCard} data-tone="purple"
+                  onClick={() => isManagingCombined ? openCombinedDownload() : openSpecificRegisterExportModal(managedRegister)}>
+                  <span className={choice.maintenanceChoiceIcon}><DownloadIcon /></span>
+                  <strong>Download</strong>
+                  <small>{isManagingCombined ? "Download all registers together." : "Download a copy of this register."}</small>
+                </button>
+                <button type="button" className={choice.maintenanceChoiceCard} data-tone="green"
+                  disabled={isLoadingQrAssets || isLoadingManagedAssets}
+                  onClick={() => { void loadManagedAssets(managedRegister); void openQrModal(); }}>
+                  <span className={choice.maintenanceChoiceIcon}><QrCodeIcon /></span>
+                  <strong>QR Codes</strong>
+                  <small>Create and print asset labels.</small>
+                </button>
+                <button type="button" className={choice.maintenanceChoiceCard} data-tone="blue"
+                  disabled={isLoadingManagedAssets}
+                  onClick={() => { setShowMoveList(true); void loadManagedAssets(managedRegister); }}>
+                  <span className={choice.maintenanceChoiceIcon}><RegisterActionIcon action="move" /></span>
+                  <strong>Move assets</strong>
+                  <small>Move assets to another register.</small>
+                </button>
+              </WholeRowGrid>
+            </div>
+            <footer className={choice.modalFooter}>
+              <button type="button" className={dialog.cancelAction} onClick={closeManagePanel}>Cancel</button>
+            </footer>
+          </section>
+        </div>
+      ) : null}
+
+      {managedRegister && showManagePanel && showMoveList ? (
         <div
           className={`${styles.modalOverlay} ${styles.manageModalOverlay}`} data-website-overlay
           role="dialog"
@@ -3039,7 +3123,7 @@ export default function AssetRegistersClient({
                   {managedRegister.businessName}
                 </h2>
                 <p className={styles.modalIntro}>
-                  Select the assets you would like to manage.
+                  Select the assets you would like to move.
                 </p>
               </div>
               <button
@@ -3056,45 +3140,6 @@ export default function AssetRegistersClient({
 
             <div className={styles.manageWorkspace}>
               <div className={styles.manageActionPanel}>
-                <div className={`${styles.manageActionGrid} ${isManagingCombined ? styles.manageActionGridCombined : ""}`}>
-                  {!isManagingCombined ? (
-                    <button
-                      type="button"
-                      className={`${styles.manageActionButton} ${styles.manageEditAction}`}
-                      data-tooltip-style="description" data-tooltip="Change contact details or choose whether this register counts towards combined totals."
-                      onClick={openManagedEditModal}
-                      disabled={isSavingDetails || isMoving}
-                    >
-                      <EditIcon className={styles.manageActionIcon} />
-                      <span>Edit register</span>
-                    </button>
-                  ) : null}
-
-                  <button
-                    type="button"
-                    className={`${styles.manageActionButton} ${styles.manageQrAction}`}
-                    data-tooltip-style="description" data-tooltip="Create printable QR labels for assets"
-                    onClick={() => void openQrModal()}
-                    disabled={isLoadingQrAssets || isLoadingManagedAssets}
-                  >
-                    <QrCodeIcon className={styles.manageActionIcon} />
-                    <span>Bulk QR Codes</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    data-tooltip-style="description" data-tooltip="Export register data as PDF or Excel"
-                    className={`${styles.manageActionButton} ${styles.manageDownloadAction}`}
-                    onClick={() => isManagingCombined
-                      ? openCombinedDownload()
-                      : openSpecificRegisterExportModal(managedRegister)}
-                    disabled={isExporting || isLoadingManagedAssets}
-                  >
-                    <DownloadIcon className={styles.manageActionIcon} />
-                    <span>Download</span>
-                  </button>
-                </div>
-
                 <label className={`${styles.searchWrap} ${styles.manageAssetSearchWrap}`}>
                   <SearchIcon className={styles.searchIcon} />
                   <input
@@ -3171,8 +3216,9 @@ export default function AssetRegistersClient({
 
 
               </div>
-              {managedAssets.length > 0 ? (
-                <div className={styles.moveSelectionBar}>
+              <div className={styles.moveSelectionBar}>
+                <button type="button" className={styles.secondaryButton} onClick={returnToManageMenu}>Back</button>
+                {managedAssets.length > 0 && <>
                   <button
                     type="button"
                     className={styles.secondaryButton}
@@ -3187,8 +3233,8 @@ export default function AssetRegistersClient({
                     onClick={continueWithSelection}>
                     Next
                   </button>
-                </div>
-              ) : null}
+                </>}
+              </div>
             </div>
           </section>
         </div>
@@ -3588,12 +3634,12 @@ export default function AssetRegistersClient({
                 </>}
               </div>
             )}
-            <div className={`${styles.modalFooter} ${styles.exportModalFooter}`} data-asset-choice-footer="true">
+            <div className={styles.modalFooter}>
               {deleteStep === "intent" ? <>
                 <button type="button" className={styles.secondaryButton} onClick={closeDeleteRegisterDialog}>No</button>
                 <button type="button" className={styles.primaryButton} onClick={() => setDeleteStep(deleteCount ? "choice" : "empty")}>Yes</button>
               </> : <>
-                <button type="button" className={`${styles.secondaryButton} ${styles.assetActionBack}`}
+                <button type="button" className={`${styles.secondaryButton} ${styles.registerBack}`}
                   onClick={backFromDelete} disabled={Boolean(removingRegisterId)}>Back</button>
                 {isFinalDelete ? (
                   <button type="button" className={`${styles.primaryButton} ${styles.deleteConfirmButton}`}

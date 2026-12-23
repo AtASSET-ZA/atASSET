@@ -4353,3 +4353,6 @@
 }
 .registerDeletion .deleteWarning { color: #b20f24; font-weight: 800; }
 .registerDeletion .deleteConfirmButton:disabled { opacity: .46; cursor: not-allowed; }
+
+.registerDeletion .modalFooter .registerBack { margin-inline-end: auto; }
+.moveSelectionBar > button { min-width: 8.75rem; }

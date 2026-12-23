@@ -274,16 +274,26 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    await checks[0].click();
    await page.type('input[aria-label^="Completion date for"]','01/01/2024');
    await click('Save selected (1)');
-   await page.waitForFunction(()=>events.length===1);
+   await page.waitForFunction(()=>events.length===1 && !document.querySelector('[role=dialog]'));
    const [batch]=await page.evaluate(()=>events.splice(0));
    assert.deepEqual(batch.entries,[{index:0,date:'2024-01-01',reading:2850}]);
    await click('Review schedule');
    await click(doneLabel);
    await click('Record '+work+' details');
+   await page.waitForFunction(()=>events[0]==='complete' && !document.querySelector('[role=dialog]'));
    await click('Review schedule');
+   await page.waitForSelector('[role=dialog] button[data-tone=blue]:enabled');
    await click(work==='service'?'It wasn’t serviced':'Checkup wasn’t done');
-   await click('Back');
-   await click('Cancel');
+   await page.waitForSelector('[role=dialog] input[type=number]:enabled');
+   const footerButton = async label=>{
+     const handle=await page.waitForFunction(label=>Array.from(document.querySelectorAll('[role=dialog] footer button:enabled'))
+       .find(button=>button.textContent.trim()===label),{},label);
+     await handle.asElement().evaluate(button=>button.click());
+   };
+   await footerButton('Back');
+   await page.waitForSelector('[role=dialog] button[data-tone=red]:enabled');
+   await footerButton('Cancel');
+   await page.waitForSelector('[role=dialog]',{hidden:true});
    assert.deepEqual(await page.evaluate(()=>events.splice(0)),['complete']);
    await click('Review schedule');
    await click(work==='service'?'It wasn’t serviced':'Checkup wasn’t done');

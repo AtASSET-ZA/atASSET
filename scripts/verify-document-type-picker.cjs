@@ -331,7 +331,7 @@ export default function Page({searchParams}:{searchParams?:{readOnly?:string}}){
     const dropdown='[role=dialog] [role=group][aria-label="Linked assets"]';
     assert.deepEqual(await dropdownAppearance(dropdown),vaultAppearance,slide+' should match the Vault dropdown');
     await page.click(dropdown+' [aria-label="Close linked assets"]');
-    if(slide==='scope') await click('Next');
+    if(slide==='scope') await click('Skip');
   }
   await click('Close dialog');await page.waitForSelector('[data-upload-slide]',{hidden:true});
   await click('Open Saved title');
@@ -368,7 +368,7 @@ export default function Page({searchParams}:{searchParams?:{readOnly?:string}}){
   await click('Close Saved title');
   assert.equal(await page.$eval('#document-details-fixture',el=>el.hidden),true);
   await click('Open Saved title');
-  await click('Edit');await click('Next');await page.waitForSelector('textarea');
+  await click('Edit');await click('Skip');await page.waitForSelector('textarea');
   assert.match(await page.$eval('[role=dialog] header',el=>el.textContent),/Tractor 1/);
   await click('Change document type, currently Insurance policy');await click('Back');await page.waitForSelector('textarea');
   await click('Back');await click('Change assets');await page.waitForSelector(row);
@@ -433,7 +433,7 @@ export default function Page({searchParams}:{searchParams?:{readOnly?:string}}){
     await fits('[data-upload-slide="details"] [class*="modalScroll"]');
   }
   await page.setViewport({width:1440,height:900});
-  await click('Back');await click('Next');
+  await click('Back');await click('Skip');
   assert.equal(edits.length,0);
   await click('Save changes');await page.waitForFunction(()=>!document.querySelector('[role=dialog]'));
   assert.deepEqual(edits[0].assetIds.sort(),['tractor-1','tractor-23']);

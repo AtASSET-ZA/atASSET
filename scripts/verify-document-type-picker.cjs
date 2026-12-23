@@ -116,15 +116,26 @@ export default function Page({searchParams}:{searchParams?:{readOnly?:string}}){
   assert.equal(await page.$eval('#document-vault-summary '+attentionCard,card=>getComputedStyle(card).backgroundColor),attentionColor);
   assert.equal(await page.$eval('[aria-label="Open Second policy"]',button=>button.closest('article').hasAttribute('data-expiry-attention')),false);
   // Click the padding, outside the document heading and the visible Open button.
-  const cardEdge = await single.evaluate(button=>{
+  await page.mouse.move(1,1);
+  await page.waitForSelector('html[data-hover-labels="true"]');
+  const cardEdge = await single.evaluate(async button=>{
     const card=button.closest('article');
     card.scrollIntoView({behavior:'instant',block:'center'});
+    // HoverLabels dismisses on scroll. Wait for the scroll event before moving the pointer.
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
     const rect=card.getBoundingClientRect();
     return {x:rect.left+8,y:rect.top+rect.height/2,shadow:getComputedStyle(card).boxShadow};
   });
   async function expectHint(label) {
     await page.waitForFunction(value=>Array.from(document.querySelectorAll('[role=tooltip]'))
-      .some(el=>el.textContent===value && getComputedStyle(el).visibility==='visible'),{timeout:5000},label);
+      .some(el=>el.textContent===value && getComputedStyle(el).visibility==='visible'),{timeout:5000},label).catch(async error=>{
+      console.error(label, await page.evaluate(()=>({
+        hovered:Array.from(document.querySelectorAll(':hover'),e=>e.tagName+'.'+e.className),
+        labels:Array.from(document.querySelectorAll('[role=tooltip]'),el=>el.outerHTML),
+        hint:document.querySelector('article:hover > [data-tooltip]')?.outerHTML
+      })));
+      throw error;
+    });
   }
   await page.mouse.move(cardEdge.x,cardEdge.y);
   await expectHint('Open card');
@@ -258,6 +269,10 @@ export default function Page({searchParams}:{searchParams?:{readOnly?:string}}){
       hover:el.matches(':hover'),filter:getComputedStyle(el).filter,shadow:getComputedStyle(el).boxShadow};
   });
   assert(hover.hover && hover.filter.includes('saturate'),JSON.stringify(hover));
+  await page.$eval('#document-details-fixture strong',async el=>{
+    el.scrollIntoView({behavior:'instant',block:'center'});
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+  });
   await page.hover('#document-details-fixture strong');
   await expectHint('Close card');
   await page.click('#document-details-fixture strong');

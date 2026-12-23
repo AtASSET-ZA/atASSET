@@ -48,7 +48,7 @@ export default function AssetUsualSiteControl({endpoint,fixedLocation,pin,curren
       <span>
         <strong>Usual location</strong>
         <small data-saved-site={site && !error ? true : undefined} title={error ? undefined : site || undefined}>
-          {error ? 'Retry loading location' : !context ? 'Loading…' : site || (fixed ? 'Property, premises or address.' : 'Where it’s kept overnight.')}
+          {error ? 'Retry loading location' : !context ? 'Loading…' : site || (fixed ? 'Site or address.' : cardIcon ? 'Where it’s kept overnight.' : 'Overnight storage.')}
         </small>
       </span>
     </button>}

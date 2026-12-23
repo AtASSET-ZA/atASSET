@@ -321,6 +321,27 @@ test('recent adverts resolve Basic snapshots and live fallbacks with public-safe
     const signedIn = await recent.listRecentMarketplaceAdverts({ viewerUserId: 'viewer', identityVisible: true });
     assert.equal(signedIn.adverts[0].type, 'Compact Tractor');
     assert.equal(signedIn.adverts[0].usage, '20% worked');
+    const bounds = recent.advertDateBounds('7', new Date('2026-12-31T22:01:00Z'));
+    assert.deepEqual(bounds.map(date => date.toISOString()), ['2026-12-25T22:00:00.000Z', '2027-01-01T22:00:00.000Z']);
+    await db.exec(`update marketplace_listings set published_at='2025-12-31 22:00:00';
+      insert into marketplace_listings (id,user_id,status,title,published_at,asking_price_ex_vat)
+      values ('00000000-0000-0000-0000-000000000003','owner','withdrawn','Trailer','2026-03-03',45000),
+             ('00000000-0000-0000-0000-000000000004','owner','withdrawn','Tractor','2026-12-31 21:59:59',50000),
+             ('00000000-0000-0000-0000-000000000005','owner','withdrawn','Older','2025-12-31 21:59:59',60000);
+      insert into marketplace_listing_outcomes values ('00000000-0000-0000-0000-000000000004','sold')`);
+    const filtered = await recent.listRecentMarketplaceAdverts({period:'2026',status:'historical',pageSize:1});
+    assert.deepEqual([filtered.summary.allCount,filtered.summary.activeCount,filtered.summary.historicalCount], [3,1,2]);
+    assert.deepEqual(filtered.summary.years,[2026,2025]);
+    assert.equal(filtered.pagination.totalPages,2);
+    assert.equal(filtered.adverts[0].status,'sold');
+    assert.equal(filtered.adverts[0].priceExVat,50000);
+    assert.equal(filtered.adverts[0].marketplaceHref,null);
+    const active = await recent.listRecentMarketplaceAdverts({period:'2026',status:'available'});
+    assert.deepEqual(active.adverts.map(ad => ad.status),['available']);
+    const searched = await recent.listRecentMarketplaceAdverts({period:'2026',status:'historical',search:'Trailer',identityVisible:true,viewerUserId:'viewer'});
+    assert.deepEqual([searched.summary.allCount,searched.summary.activeCount,searched.summary.historicalCount],[1,0,1]);
+    assert.equal(searched.adverts[0].status,'ended');
+    await db.exec('delete from marketplace_listing_outcomes; delete from marketplace_listings where asset_register_item_id is null; update marketplace_listings set published_at=now()');
     // Missing historical facts must not be filled from a subsequently edited asset.
     await db.exec(`update asset_register_items set year_model = 2025, condition = 'fair', hours = 830;
       update marketplace_listings set status = 'withdrawn', specs_json = '{"marketplaceFactsVersion":1,"usageUnit":"none","hours":1200,"yearModel":null,"condition":"good"}'::jsonb;
@@ -337,6 +358,7 @@ test('recent adverts resolve Basic snapshots and live fallbacks with public-safe
     const register = { id: '00000000-0000-0000-0000-000000000001', user_id: 'owner', title: 'Mulcher',
       kind: 'equipment', year_model: null, life_worked_percent: 80, condition: 'used', marketplace_price_ex_vat: 10000,
       specs_json: { usageMode: 'percentage', privateReference: 'PRIVATE FLEET NOTE' }, note: 'PRIVATE FLEET NOTE' };
+    await db.exec("update asset_register_items set marketplace_published_at='2027-01-10'");
     await snapshot(register);
     const live = await db.query("select specs_json, description from marketplace_listings where status = 'live'");
     assert.equal(live.rows.length, 1);
@@ -344,9 +366,14 @@ test('recent adverts resolve Basic snapshots and live fallbacks with public-safe
     assert.equal(live.rows[0].specs_json.conditionLabel, 'Used');
     assert.equal(live.rows[0].specs_json.yearModel, null);
     assert.ok(!JSON.stringify(live.rows).includes('PRIVATE FLEET NOTE'));
-    await snapshot({ ...register, life_worked_percent: 90 });
+    await snapshot({ ...register, life_worked_percent: 90, marketplace_price_ex_vat: 9000 });
     const saved = await db.query("select status, specs_json->>'usageAmount' as reading from marketplace_listings where specs_json ? 'marketplaceFactsVersion' order by reading");
     assert.deepEqual(saved.rows, [{ status: 'withdrawn', reading: '80' }, { status: 'live', reading: '90' }]);
+    const edited = await recent.listRecentMarketplaceAdverts({});
+    assert.deepEqual(edited.adverts.map(ad => ad.priceExVat),[9000]);
+    await db.exec("update marketplace_listings set status='withdrawn' where status='live'");
+    const ended = await recent.listRecentMarketplaceAdverts({status:'historical'});
+    assert.deepEqual(ended.adverts.map(ad => ad.priceExVat),[10000]);
     await db.exec("update asset_register_items set lifecycle_state = 'disposed'");
     assert.equal((await recent.listRecentMarketplaceAdverts({})).adverts.length, 0);
   } finally { await db.close(); }

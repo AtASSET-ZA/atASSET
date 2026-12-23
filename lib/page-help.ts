@@ -222,12 +222,12 @@ export const pageHelp = {
     start: "Open your showroom to check what buyers see, or create your first advert.",
   },
   recentAdverts: {
-    title: "Recently Advertised",
-    purpose: "Make recently advertised equipment easy to find so you can follow up while the offer is relevant.",
+    title: "Advertised assets",
+    purpose: "Compare current and past Marketplace asking prices. Historical adverts are no longer listed and may not have sold.",
     actions: [
       "Search by equipment, advertiser, location or condition.",
       "Select Open to view photos, listing details and available contact options.",
-      "Use Refresh for the current results, or switch back to Discovery.",
+      "Choose All, Active or Historical adverts and filter by the date advertised.",
     ],
     start: "Open a matching advert and confirm current availability with the advertiser.",
   },

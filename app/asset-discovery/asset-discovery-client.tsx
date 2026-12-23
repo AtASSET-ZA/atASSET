@@ -1292,7 +1292,7 @@ export default function AssetDiscoveryClient({
       </section>
       {allowRecentAdverts && <nav className={manageStyles.tabs} aria-label="Discovery views">
         <button type="button" aria-pressed={!advertised && !managing} onClick={() => changeDiscoveryView("discovery")}>{compactAppMode ? "Available assets" : "Discover assets"}</button>
-        <button type="button" aria-pressed={advertised} onClick={() => changeDiscoveryView("recently-advertised")}>{compactAppMode ? "Recent adverts" : "Recently advertised"}</button>
+        <button type="button" aria-pressed={advertised} onClick={() => changeDiscoveryView("recently-advertised")}>Advertised assets</button>
         {allowManagement && <button type="button" aria-pressed={managing} onClick={() => changeDiscoveryView("manage")}>Manage my assets</button>}
       </nav>}
     </>);

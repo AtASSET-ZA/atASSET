@@ -104,6 +104,7 @@ export async function GET(request: NextRequest) {
       viewerUserId: viewer.userId,
       identityVisible: viewer.identityVisible,
       search: searchParams.get('search') ?? undefined,
+      period: searchParams.get('period') ?? undefined,
       status: searchParams.get('status') ?? undefined,
       type: searchParams.get('type') ?? undefined,
       province: searchParams.get('province') ?? undefined,
@@ -127,7 +128,7 @@ export async function GET(request: NextRequest) {
     return json(
       {
         ok: false,
-        error: 'Failed to load recently advertised equipment.',
+        error: 'Failed to load advertised assets.',
       },
       500,
     );

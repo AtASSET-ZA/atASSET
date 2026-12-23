@@ -3,6 +3,8 @@ import DiscoveryAppDetails, { DiscoveryFacts, DiscoveryLocation, PhotoNotice } f
 import AssetDetailIcon from "../../components/asset-register/AssetDetailIcon";
 import detailStyles from "../../components/DiscoveryDetails.module.css";
 import { advertReviewNote, advertTitle, knownDetail } from "../../lib/discovery-display";
+import FriendlySelect from "../account/friendly-select";
+import manage from "./manage.module.css";
 import ListPagination from '../../components/ListPagination';
 import RecentAdvertGallery from "../../components/RecentAdvertGallery";
 import { useWebsiteStyles } from '../../components/useWebsiteStyles';
@@ -69,8 +71,10 @@ type FilterOption = {
 
 type RecentAdvertSummary = {
   totalAdverts: number;
-  advertiserCount: number;
-  provinceCount: number;
+  years: number[];
+  allCount: number;
+  activeCount: number;
+  historicalCount: number;
 };
 
 type RecentAdvertPagination = {
@@ -116,8 +120,7 @@ type IconProps = { className?: string };
 
 const EMPTY_SUMMARY: RecentAdvertSummary = {
   totalAdverts: 0,
-  advertiserCount: 0,
-  provinceCount: 0,
+  years: [], allCount: 0, activeCount: 0, historicalCount: 0,
 };
 
 const EMPTY_PAGINATION: RecentAdvertPagination = {
@@ -150,32 +153,6 @@ function SearchIcon({ className }: IconProps) {
     >
       <circle cx="11" cy="11" r="7" />
       <path d="m20 20-3.5-3.5" />
-    </svg>
-  );
-}
-
-function RefreshIcon({ className }: IconProps) {
-  return (
-    <svg
-      className={className}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      aria-hidden="true"
-    >
-      <path
-        d="M20 11a8 8 0 0 0-14.7-4.3L4 8"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <path d="M4 4v4h4" strokeLinecap="round" strokeLinejoin="round" />
-      <path
-        d="M4 13a8 8 0 0 0 14.7 4.3L20 16"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <path d="M20 20v-4h-4" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }
@@ -221,11 +198,7 @@ function fullDateLabel(value: string): string {
 
 function formatPrice(value: number | null): string {
   if (!value || !Number.isFinite(value)) return "";
-  return `${new Intl.NumberFormat("en-ZA", {
-    style: "currency",
-    currency: "ZAR",
-    maximumFractionDigits: 0,
-  }).format(value)}`;
+  return `R ${Math.round(value).toString().replace(/\B(?=(\d{3})+(?!\d))/g, " ")}`;
 }
 
 function conditionLabel(value: string): string {
@@ -252,7 +225,12 @@ export default function RecentlyAdvertisedClient({
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
-  const [refreshVersion, setRefreshVersion] = useState(0);
+  const [status, setStatus] = useState("all");
+  const [period, setPeriod] = useState("all");
+  function filterStatus(value: string) {
+    setStatus(value);
+    setCurrentPage(1);
+  }
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [contactAccess, setContactAccess] = useState<ContactAccess>("sign_in_required");
@@ -277,6 +255,8 @@ export default function RecentlyAdvertisedClient({
       page: String(currentPage),
       pageSize: "10",
     });
+    if (status !== "all") params.set("status", status);
+    if (period !== "all") params.set("period", period);
     if (search) params.set("search", search);
 
     async function loadAdverts() {
@@ -290,7 +270,7 @@ export default function RecentlyAdvertisedClient({
         );
         const payload = (await response.json()) as RecentAdvertResponse;
         if (!response.ok || !payload.ok) {
-          throw new Error(payload.error || "Failed to load recently advertised equipment.");
+          throw new Error(payload.error || "Failed to load advertised assets.");
         }
         if (!mounted) return;
         setAdverts(Array.isArray(payload.adverts) ? payload.adverts : []);
@@ -320,7 +300,7 @@ export default function RecentlyAdvertisedClient({
         setPagination(EMPTY_PAGINATION);
         setContactAccess("sign_in_required");
         setAdvertiserIdentityVisible(false);
-        setError(cause instanceof Error ? cause.message : "Failed to load recently advertised equipment.");
+        setError(cause instanceof Error ? cause.message : "Failed to load advertised assets.");
       } finally {
         if (mounted) setLoading(false);
       }
@@ -330,7 +310,7 @@ export default function RecentlyAdvertisedClient({
     return () => {
       mounted = false;
     };
-  }, [currentPage, refreshVersion, search]);
+  }, [currentPage, status, period, search]);
 
   async function sendSourcingRequest(advert: RecentAdvert) {
     if (!advert.contactEligible || contactAccess !== "allowed") return;
@@ -362,15 +342,19 @@ export default function RecentlyAdvertisedClient({
     }
   }
 
-  function renderStatus(advert: RecentAdvert, linkToListing = false) {
-    const live = advert.status === "available" && Boolean(advert.marketplaceHref);
-    if (linkToListing && live && advert.marketplaceHref) return (
-      <a href={advert.marketplaceHref} className={`${detailStyles.badge} ${detailStyles.approved}`}
-        aria-label={`View live Marketplace listing for ${advertTitle(advert)}`}>Live advert</a>
+  function renderStatus(advert: RecentAdvert, inList = false) {
+    const active = advert.status === "available";
+    if (!inList) return <span className={detailStyles.badge}>{active ? "Available when advertised" : advert.statusLabel}</span>;
+    return (
+      <span className={styles.advertState} data-active={active}>
+        {active ? <i aria-hidden="true" /> : (
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+            <path d="M3 9h18v11H3zM2 9l3-6h14l3 6M9 13h6" />
+          </svg>
+        )}
+        {active ? "Active" : "Historical"}
+      </span>
     );
-    return <span className={`${detailStyles.badge} ${live ? detailStyles.approved : ""}`}>
-      {live ? "Live advert" : advert.status === "available" ? "Available when advertised" : advert.statusLabel}
-    </span>;
   }
 
   function advertiserLabel(advert: RecentAdvert): string {
@@ -521,7 +505,9 @@ export default function RecentlyAdvertisedClient({
 
   function renderAdvertCard(advert: RecentAdvert) {
     const isExpanded = expandedAdvertId === advert.id;
-    const title = advertTitle(advert);
+    const fullTitle = advertTitle(advert);
+    const year = knownDetail(advert.year);
+    const title = year && fullTitle.startsWith(year + " ") ? fullTitle.slice(year.length + 1) : fullTitle;
     const price = formatPrice(advert.priceExVat);
 
     const openControl = (
@@ -539,47 +525,6 @@ export default function RecentlyAdvertisedClient({
       </button>
     );
 
-    if (compactAppMode) {
-      return (
-        <article
-          key={advert.id}
-          data-discovery-card
-          tabIndex={0}
-          onClick={(event) => {
-            if ((event.target as HTMLElement).closest('button, a, input, select, textarea, [role="dialog"], [data-website-overlay], [id^="recent-advert-"]')) return;
-            openAdvert(advert.id);
-          }}
-          onKeyDown={(event) => {
-            if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) {
-              event.preventDefault();
-              openAdvert(advert.id);
-            }
-          }}
-          className={`${workspaceStyles.card} ${mobileStyles.overviewCard} ${styles.assetCard} ${styles.dealerAssetCard} ${styles.resultCard}`}
-        >
-          <div className={`${styles.assetCardHeader} ${styles.dealerAssetCardHeader}`}>
-            <div className={styles.assetIdentity}>
-              <div className={`${mobileStyles.overviewCardLabels} ${styles.discoveryCardLabels}`}>
-                <span className={mobileStyles.overviewType}>{clean(advert.type) || "Asset"}</span>
-                <span className={styles.discoveryLocationPill}>{clean(advert.province) || "Location not saved"}</span>
-              </div>
-              <h2 className={styles.recentAdvertCardTitle} title={title}>{title}</h2>
-              <p className={styles.dealerAssetMeta}>{advertMeta(advert).split(" · ").map((detail, index) => <span key={index}>{detail}</span>)}</p>
-              <p className={styles.recentAdvertByline}>
-                <span>{price && <strong>{price} excl. VAT · </strong>}{dateLabel(advert.publishedAtIso)}</span>
-                {advertiserIdentityVisible && <strong>by {advertiserLabel(advert)}</strong>}
-              </p>
-            </div>
-
-            <div className={styles.assetActionRow}>
-              {renderStatus(advert, true)}
-              {openControl}
-            </div>
-          </div>
-        </article>
-      );
-    }
-
     return (
       <article
         key={advert.id}
@@ -595,90 +540,59 @@ export default function RecentlyAdvertisedClient({
               openAdvert(advert.id);
             }
           }}
-        className={`${workspaceStyles.card} ${leadStyles.leadThread} ${styles.resultCard}`}
+        className={`${styles.browseGrid} ${styles.browseRow} ${styles.resultCard} ${styles.advertGrid}`}
       >
-        <div className={leadStyles.clientPanel}>
-          <div className={leadStyles.clientPanelHeader}>
-            <div className={leadStyles.clientIdentity}>
-              <h3 className={styles.recentAdvertCardTitle} title={title}>{title}</h3>
-              <strong className={leadStyles.leadAssetName}>{advertMeta(advert)}</strong>
-              <span className={leadStyles.clientKicker}>
-                {[advert.type, advert.province].filter(Boolean).join(" · ")}
-              </span>
-              <span
-                className={styles.recentAdvertByline}
-                aria-label={
-                  advertiserIdentityVisible
-                    ? undefined
-                    : `${dateLabel(advert.publishedAtIso)}; advertiser details hidden`
-                }
-              >
-                {price && <strong>{price} excl. VAT · </strong>}{dateLabel(advert.publishedAtIso)}{" "}
-                {advertiserIdentityVisible && <strong>by {advertiserLabel(advert)}</strong>}
-              </span>
-            </div>
-
-            <div className={leadStyles.clientDecisionArea}>
-              <div className={leadStyles.clientActionRow}>
-                {renderStatus(advert, true)}
-                {openControl}
-              </div>
-            </div>
-          </div>
+        <div>
+          {compactAppMode ? <h2>{title}</h2> : <h3>{title}</h3>}
+          <p>{[advertMeta(advert), knownDetail(advert.province)].filter(Boolean).join(" · ")}</p>
         </div>
+        <div className={styles.askingPrice}>
+          <strong>{price || "—"}</strong>
+          {price && <p>excl. VAT</p>}
+        </div>
+        <div>
+          <strong><time dateTime={advert.publishedAtIso}>{advertDate(advert.publishedAtIso) || "—"}</time></strong>
+          {advertiserIdentityVisible && <p>{advertiserLabel(advert)}</p>}
+        </div>
+        {renderStatus(advert, true)}
+        {openControl}
       </article>
     );
   }
 
   const selectedAdvert = adverts.find(advert => advert.id === expandedAdvertId);
+  const cards = [
+    { value: "all", label: "All adverts", count: summary.allCount, caption: "Matching your search", tone: leadStyles.leadOwnerSummaryCardNew },
+    { value: "available", label: "Active adverts", count: summary.activeCount, caption: "Currently on Marketplace", tone: leadStyles.leadOwnerSummaryCardOpen },
+    { value: "historical", label: "Historical adverts", count: summary.historicalCount, caption: "No longer listed", tone: leadStyles.leadOwnerSummaryCardDone },
+  ];
+  const years = new Set(summary.years ?? []);
+  if (/^20[0-9]{2}$/.test(period)) years.add(Number(period));
   return (
     <div className={styles.recentAdvertSurface}>
-      {!compactAppMode ? (
-        <section
-          className={`${assetStyles.summaryRow} ${assetStyles.heroSummaryRow} ${leadStyles.leadSummaryRow} ${styles.recentAdvertSummary}`}
-          aria-label="Recently advertised summary"
-        >
-          <article className={`${assetStyles.summaryTile} ${assetStyles.metricSummaryTile} ${assetStyles.heroSummaryTile} ${leadStyles.leadOwnerSummaryCard} ${leadStyles.leadOwnerSummaryCardNew}`}>
-            <div className={assetStyles.heroSummaryHead}>
-              <span className={`${assetStyles.heroSummaryTitle} ${leadStyles.leadOwnerSummaryText}`}>Recently advertised</span>
-            </div>
-            <div className={assetStyles.heroSummaryValueRow}>
-              <strong className={`${assetStyles.heroSummaryValue} ${leadStyles.leadOwnerSummaryText}`}>{loading ? "—" : summary.totalAdverts}</strong>
-            </div>
-            <div className={`${assetStyles.heroSummaryFooter} ${assetStyles.heroTotalFooter} ${leadStyles.leadOwnerSummaryFooter}`}>
-              <small className={leadStyles.leadOwnerSummaryText}>Matches this search.</small>
-            </div>
-          </article>
-
-          <article className={`${assetStyles.summaryTile} ${assetStyles.metricSummaryTile} ${assetStyles.heroSummaryTile} ${leadStyles.leadOwnerSummaryCard} ${leadStyles.leadOwnerSummaryCardOpen}`}>
-            <div className={assetStyles.heroSummaryHead}>
-              <span className={`${assetStyles.heroSummaryTitle} ${leadStyles.leadOwnerSummaryText}`}>Advertisers</span>
-            </div>
-            <div className={assetStyles.heroSummaryValueRow}>
-              <strong className={`${assetStyles.heroSummaryValue} ${leadStyles.leadOwnerSummaryText}`}>{loading ? "—" : summary.advertiserCount}</strong>
-            </div>
-            <div className={`${assetStyles.heroSummaryFooter} ${assetStyles.heroTotalFooter} ${leadStyles.leadOwnerSummaryFooter}`}>
-              <small className={leadStyles.leadOwnerSummaryText}>Advertisers in these results.</small>
-            </div>
-          </article>
-
-          <article className={`${assetStyles.summaryTile} ${assetStyles.metricSummaryTile} ${assetStyles.heroSummaryTile} ${leadStyles.leadOwnerSummaryCard} ${leadStyles.leadOwnerSummaryCardDone}`}>
-            <div className={assetStyles.heroSummaryHead}>
-              <span className={`${assetStyles.heroSummaryTitle} ${leadStyles.leadOwnerSummaryText}`}>Provinces</span>
-            </div>
-            <div className={assetStyles.heroSummaryValueRow}>
-              <strong className={`${assetStyles.heroSummaryValue} ${leadStyles.leadOwnerSummaryText}`}>{loading ? "—" : summary.provinceCount}</strong>
-            </div>
-            <div className={`${assetStyles.heroSummaryFooter} ${assetStyles.heroTotalFooter} ${leadStyles.leadOwnerSummaryFooter}`}>
-              <small className={leadStyles.leadOwnerSummaryText}>Provinces in these results.</small>
-            </div>
-          </article>
-        </section>
-      ) : null}
+      <section aria-label="Advert status filters"
+        className={compactAppMode ? `${manage.metrics} ${styles.advertMetrics}` : `${assetStyles.summaryRow} ${assetStyles.heroSummaryRow} ${leadStyles.leadSummaryRow} ${manage.cards} ${styles.recentAdvertSummary}`}>
+        {cards.map(card => (
+          <button type="button" key={card.value} aria-pressed={status === card.value} onClick={() => filterStatus(card.value)}
+            className={compactAppMode ? undefined : `${assetStyles.summaryTile} ${assetStyles.metricSummaryTile} ${assetStyles.heroSummaryTile} ${leadStyles.leadOwnerSummaryCard} ${card.tone}`}>
+            {compactAppMode ? <>{card.label} <strong>{loading ? "—" : card.count}</strong></> : <>
+              <span className={assetStyles.heroSummaryHead}>
+                <span className={`${assetStyles.heroSummaryTitle} ${leadStyles.leadOwnerSummaryText}`}>{card.label}</span>
+              </span>
+              <span className={assetStyles.heroSummaryValueRow}>
+                <strong className={`${assetStyles.heroSummaryValue} ${leadStyles.leadOwnerSummaryText}`}>{loading ? "—" : card.count}</strong>
+              </span>
+              <span className={`${assetStyles.heroSummaryFooter} ${assetStyles.heroTotalFooter} ${leadStyles.leadOwnerSummaryFooter}`}>
+                <small className={leadStyles.leadOwnerSummaryText}>{card.caption}</small>
+              </span>
+            </>}
+          </button>
+        ))}
+      </section>
 
       <section
-        className={`${assetStyles.toolbar} ${workspaceStyles.controlsRow} ${leadStyles.leadSearchToolbar} ${styles.parityToolbar}`}
-        aria-label="Search recently advertised equipment"
+        className={`${assetStyles.toolbar} ${workspaceStyles.controlsRow} ${leadStyles.leadSearchToolbar} ${styles.parityToolbar} ${styles.advertToolbar}`}
+        aria-label="Search advertised assets"
       >
         <label className={`${assetStyles.searchWrap} ${workspaceStyles.searchField}`}>
           <SearchIcon className={assetStyles.searchIcon} />
@@ -687,28 +601,36 @@ export default function RecentlyAdvertisedClient({
             type="search"
             value={searchInput}
             onChange={(event) => setSearchInput(event.target.value)}
-            placeholder={compactAppMode ? "Search recent adverts" : "Search equipment, advertiser, location or condition"}
-            aria-label="Search recently advertised equipment"
+            placeholder={compactAppMode ? "Search adverts" : "Search by asset, model, advertiser or province"}
+            aria-label="Search advertised assets"
           />
           {searchInput ? (
-            <button type="button" className={assetStyles.clearSearchButton} onClick={() => setSearchInput("")} aria-label="Clear recently advertised search">
+            <button type="button" className={assetStyles.clearSearchButton} onClick={() => setSearchInput("")} aria-label="Clear advert search">
               <CloseIcon className={assetStyles.buttonIcon} />
             </button>
           ) : null}
         </label>
 
-        <div className={leadStyles.leadToolbarActions}>
-          <button
-            type="button"
-            className={`${assetStyles.secondaryButton} ${workspaceStyles.actionButton} ${workspaceStyles.actionNeutral} ${leadStyles.leadRefreshButton} ${styles.discoveryRefreshButton}`}
-            onClick={() => setRefreshVersion((value) => value + 1)}
-            disabled={loading}
-          >
-            <RefreshIcon className={`${assetStyles.buttonIcon} ${loading ? leadStyles.leadRefreshIconActive : ""}`} />
-            <span>Refresh</span>
-          </button>
-
+        <FriendlySelect className={manage.toolbarSelect} appearance="owner" label="Advert status"
+          value={status} onChange={filterStatus} options={cards.map(({value, label}) => ({value, label}))} />
+        <div className={styles.advertDates}>
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 2v6m10-6v6M3 11h18"/>
+          </svg>
+          <FriendlySelect className={manage.toolbarSelect} appearance="owner" label="Date advertised"
+            value={period} onChange={value => { setPeriod(value); setCurrentPage(1); }}
+            options={[
+              { value: "all", label: "All dates" },
+              ...["7", "30", "90", "365"].map(days => ({value: days, label: `Last ${days} days`})),
+              ...Array.from(years, year => ({value: String(year), label: String(year)})),
+            ]} />
         </div>
+        <a href="/marketplace/browse" className={styles.viewMarketplace}>
+          View Marketplace
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+            <path d="M14 3h7v7m0-7L10 14m0-10H4v16h16v-6"/>
+          </svg>
+        </a>
       </section>
 
       {error ? <div className={styles.errorPanel} role="alert">{error}</div> : null}
@@ -719,32 +641,25 @@ export default function RecentlyAdvertisedClient({
             className={`${mobileStyles.overviewSectionHeading} ${styles.discoverySectionHeading}`}
             role="status"
             aria-live="polite"
-            aria-label={`Showing ${pagination.rangeStart} to ${pagination.rangeEnd} of ${pagination.totalItems} recently advertised assets. Page ${pagination.page} of ${pagination.totalPages}.`}
+            aria-label={`Showing ${pagination.rangeStart} to ${pagination.rangeEnd} of ${pagination.totalItems} advertised assets. Page ${pagination.page} of ${pagination.totalPages}.`}
           >
-            <h2>Recently advertised</h2>
-            <span aria-label={`${pagination.totalItems} recently advertised assets`}>{pagination.totalItems}</span>
+            <h2>Advertised assets</h2>
+            <span aria-label={`${pagination.totalItems} advertised assets`}>{pagination.totalItems}</span>
           </div>
         ) : (
-          <div
-            className={leadStyles.leadResultSummary}
-            role="status"
-            aria-live="polite"
-            aria-label={`Showing ${pagination.rangeStart} to ${pagination.rangeEnd} of ${pagination.totalItems} recently advertised assets. Page ${pagination.page} of ${pagination.totalPages}.`}
-          >
-            <span>Showing</span>
-            <strong>{pagination.totalItems}</strong>
-            <span>adverts for the current search</span>
+          <div className={`${styles.browseGrid} ${styles.browseHead} ${styles.advertGrid}`}>
+            <span>Asset</span><span>Asking price</span><span>Advertised</span><span>Status</span>
           </div>
         )
       ) : null}
 
       <section
         className={compactAppMode ? `${mobileStyles.overviewList} ${styles.cardStack}` : leadStyles.leadStack}
-        aria-label="Recently advertised equipment"
+        aria-label="Advertised assets"
         aria-busy={loading}
       >
         {loading ? (
-          <div className={`${workspaceStyles.emptyState} ${styles.emptyState}`} role="status" aria-live="polite">Loading recently advertised equipment...</div>
+          <div className={`${workspaceStyles.emptyState} ${styles.emptyState}`} role="status" aria-live="polite">Loading advertised assets...</div>
         ) : !error && adverts.length ? (
           adverts.map(renderAdvertCard)
         ) : !error ? (
@@ -755,7 +670,7 @@ export default function RecentlyAdvertisedClient({
       </section>
 
       {!loading && !error && pagination.totalItems > 0 ? (
-        <ListPagination label="Recently advertised pagination" page={pagination.page} pageCount={pagination.totalPages}
+        <ListPagination label="Advertised assets pagination" page={pagination.page} pageCount={pagination.totalPages}
           onPageChange={setCurrentPage} disabled={loading}
           summary={<>Showing {pagination.rangeStart}–{pagination.rangeEnd} of {pagination.totalItems}</>} />
       ) : null}

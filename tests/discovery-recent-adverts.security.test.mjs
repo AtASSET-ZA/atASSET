@@ -145,7 +145,7 @@ test("search and pagination are escaped, parameterized and bounded", () => {
   assert.match(store, /const MAX_SEARCH_LENGTH = 120/);
   assert.match(store, /function escapeLike/);
   assert.match(listFunction, /ilike '%' \|\| \$2 \|\| '%' escape '\\\\'/);
-  assert.match(listFunction, /limit \$6 offset \$7/);
+  assert.match(listFunction, /limit \$8 offset \$9/);
   assert.match(listFunction, /Math\.min\(requestedPage, totalPages\)/);
 });
 
@@ -246,7 +246,7 @@ test("request notifications work for owners and dealers without prefetch side ef
 
 test("Discovery preserves existing results and adds a separate recent-adverts view", () => {
   assert.match(discoveryClient, /Available assets/);
-  assert.match(discoveryClient, /Recently advertised/);
+  assert.match(discoveryClient, /Advertised assets/);
   assert.match(discoveryClient, /<RecentlyAdvertisedClient compactAppMode=\{compactAppMode\} \/>/);
   assert.match(discoveryClient, /url\.searchParams\.set\("view", "recently-advertised"\)/);
   assert.match(discoveryClient, /activeDiscoveryView !== "discovery"/);
@@ -263,7 +263,7 @@ test("cards use concise dealer-only contact actions and hide public identity", (
   assert.doesNotMatch(responseContract, /phone|email/i);
   assert.match(client, /timeZone: "Africa\/Johannesburg"/);
   assert.match(client, /advertiserIdentityVisible/);
-  assert.match(client, /advertiserIdentityVisible && <strong>by/);
+  assert.match(client, /advertiserIdentityVisible && <p>\{advertiserLabel\(advert\)/);
   assert.match(client, /Sold \/ traded/);
   assert.match(client, /if \(!advert\.contactEligible\) return null/);
   assert.match(client, />\s*Contact advertiser\s*</);
@@ -278,10 +278,10 @@ test("both Discovery views share one toolbar treatment and archived adverts avoi
   const toolbarClasses = /assetStyles\.toolbar\} \$\{workspaceStyles\.controlsRow\} \$\{leadStyles\.leadSearchToolbar\} \$\{styles\.parityToolbar/;
   assert.match(discoveryClient, toolbarClasses);
   assert.match(client, toolbarClasses);
-  assert.match(client, /leadStyles\.leadRefreshButton/);
-  assert.match(client, /styles\.discoveryRefreshButton/);
+  assert.match(client, /label="Date advertised"/);
+  assert.match(client, /label="Advert status"/);
   assert.doesNotMatch(client, /assetStyles\.filterTriggerButtonActive/);
-  assert.match(client, /leadStyles\.leadRefreshIconActive/);
+  assert.match(client, /href="\/marketplace\/browse"/);
   assert.match(read("components/RecentAdvertGallery.tsx"), /Photo unavailable/);
   assert.doesNotMatch(client, />A4P</);
 });

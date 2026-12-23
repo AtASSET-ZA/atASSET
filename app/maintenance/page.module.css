@@ -5750,6 +5750,11 @@
 .ownerSchedule .scheduleQuestion .scheduleAmount input:has(+ b):not(:focus) { opacity: 0; }
 .ownerSchedule .scheduleAmount input:focus + b { display: none; }
 .ownerSchedule.ownerSchedule .modalFooter > button { width: 10rem; font-size: .9rem; font-weight: 800; padding-inline: .6rem; }
+.ownerSchedule.ownerSchedule .modalFooter > button[data-primary-action] {
+  width: max-content;
+  min-width: min(14rem, 100%);
+  flex: 0 0 auto;
+}
 @media (max-width: 640px) {
   :global(:where(html:not(:has([data-website-canvas])))) .ownerSchedule .schedulePair { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
   :global(:where(html:not(:has([data-website-canvas])))) .ownerSchedule .scheduleField > strong { min-height: auto; }

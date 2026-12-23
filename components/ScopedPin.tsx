@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import dialog from "./MaintenanceDialog.module.css";
 import WholeRowGrid from "./WholeRowGrid";
 import tone from "./AssetChoiceTone.module.css";
 import manager from "../app/maintenance/ScheduleManager.module.css";
@@ -73,6 +74,20 @@ export function TemporaryPinStep({
   pin: string;
   change: (pin: string) => void;
 }) {
+  return (
+    <div className={manager.manager}>
+      <strong>Your temporary PIN</strong>
+      <small>This PIN works only for this {maintenanceType} and expires when it’s completed.</small>
+      <PinPreview pin={pin} change={change} />
+    </div>
+  );
+}
+
+function PinPreview({pin, change, busy = false}: {
+  pin: string;
+  change: (pin: string) => void;
+  busy?: boolean;
+}) {
   const [copy, setCopy] = useState<"idle" | "copied" | "failed">("idle");
   useEffect(() => {
     if (copy !== "copied") return;
@@ -90,20 +105,18 @@ export function TemporaryPinStep({
   }
 
   return (
-    <div className={manager.manager}>
-      <strong>Your temporary PIN</strong>
-      <small>This PIN works only for this {maintenanceType} and expires when it’s completed.</small>
+    <>
       <output aria-label="Temporary PIN" className={styles.digits}>
         {Array.from(pin, (digit, i) => <span key={i}>{digit}</span>)}
       </output>
       <div className={styles.actions}>
-        <button type="button" className={tone.card} data-tone="blue" onClick={copyPin}>
+        <button type="button" disabled={busy} className={tone.card} data-tone="blue" onClick={copyPin}>
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
             <rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>
           </svg>
           <span aria-live="polite">{copy === "copied" ? "Copied" : "Copy PIN"}</span>
         </button>
-        <button type="button" className={tone.card} data-tone="amber" onClick={() => {
+        <button type="button" disabled={busy} className={tone.card} data-tone="amber" onClick={() => {
           let next = generatePin();
           while (next === pin) next = generatePin();
           change(next);
@@ -117,7 +130,7 @@ export function TemporaryPinStep({
       <small className={styles.share} role="status">{copy === "failed"
         ? "Couldn’t copy automatically. Write down the six digits and share them separately."
         : "This PIN will be included in maintenance emails so the recipient can delegate the work."}</small>
-    </div>
+    </>
   );
 }
 
@@ -171,53 +184,77 @@ export function PinSettings({
       setBusy(false);
     }
   }
+  function goBack() {
+    setMessage("");
+    if (removing) setRemoving(false);
+    else if (job && pin) setPin("");
+    else back();
+  }
+
+  async function copyLink(path: string) {
+    try {
+      await navigator.clipboard.writeText(new URL(path, location.origin).href);
+      setMessage("Job link copied.");
+    } catch {
+      setMessage("Could not copy the link.");
+    }
+  }
+
   return (
-    <div className={styles.panel}>
+    <div className={job ? styles.job : styles.panel}>
       <strong>
         {job ? "Temporary PIN" : "Asset PIN"}
         {info?.active ? " · Active" : ""}
       </strong>
-      <p>
-        {job
-          ? "Only for this job. Share the PIN separately from the link. Replacing it disables the old PIN and job link."
-          : "Use 4 to 8 digits for this asset. The general PIN still works."}
-      </p>
+      <p>{job
+        ? "Share the PIN separately from the job link."
+        : "Use 4 to 8 digits for this asset. The general PIN still works."}</p>
       {info && !removing && (
         <>
           {job ? (
             <>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => {
+              {pin ? (
+                <PinPreview key={pin} pin={pin} busy={busy} change={next => {
                   setMessage("");
-                  setPin(generatePin());
-                }}
-              >
-                {info.active ? "Generate replacement" : "Generate PIN"}
-              </button>
-              {pin && (
-                <>
-                  <output>{pin}</output>
-                  <p>Copy this PIN before saving. It will appear in future reminder emails.</p>
-                </>
+                  setPin(next);
+                }} />
+              ) : (
+                <div className={`${maintenance.maintenanceChoiceGrid} ${maintenance.maintenanceOptions} ${styles.jobChoices}`}>
+                  {info.path && (
+                    <button type="button" className={`${maintenance.maintenanceChoiceCard} ${tone.card}`}
+                      data-tone="blue" onClick={() => void copyLink(info.path!)}>
+                      <span className={`${maintenance.maintenanceChoiceIcon} ${tone.icon}`}>
+                        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                          <path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.8 1.8M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.8-1.8"/>
+                        </svg>
+                      </span>
+                      <strong>Copy job link</strong>
+                      <small>Share the current link for this job.</small>
+                    </button>
+                  )}
+                  <button type="button" className={`${maintenance.maintenanceChoiceCard} ${tone.card}`}
+                    data-tone="green" onClick={() => {
+                      setMessage("");
+                      setPin(generatePin());
+                    }}>
+                    <span className={`${maintenance.maintenanceChoiceIcon} ${tone.icon}`}>
+                      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
+                        <circle cx="16" cy="8" r="6"/><circle cx="17" cy="7" r="1"/>
+                        <path d="M11 11l-9 9v2h4v-3h3v-3l4-3"/>
+                      </svg>
+                    </span>
+                    <strong>Generate new PIN</strong>
+                    <small>Review the new PIN before saving.</small>
+                  </button>
+                </div>
               )}
-              {info.path && !pin && (
-                <button
-                  type="button"
-                  onClick={async () => {
-                    try {
-                      await navigator.clipboard.writeText(
-                        new URL(info.path!, location.origin).href,
-                      );
-                      setMessage("Job link copied.");
-                    } catch {
-                      setMessage("Could not copy the link.");
-                    }
-                  }}
-                >
-                  Copy job link
-                </button>
+              {(info.active || info.path) && (
+                <p className={styles.warning}>
+                  <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                    <path d="M10.3 4a2 2 0 0 1 3.4 0l8 14a2 2 0 0 1-1.7 3H4a2 2 0 0 1-1.7-3zM12 9v4m0 4h.01"/>
+                  </svg>
+                  {info.active ? "Saving a new PIN disables the old PIN and job link." : "Saving a PIN disables the current job link."}
+                </p>
               )}
             </>
           ) : (
@@ -251,23 +288,29 @@ export function PinSettings({
         <button
           type="button"
           disabled={busy}
-          onClick={removing ? () => setRemoving(false) : back}
+          className={job ? dialog.cancelAction : undefined}
+          onClick={goBack}
         >
           Back
         </button>
-        {(info?.active || (job && info?.path)) && (
+        {(!job || !pin) && (info?.active || (job && info?.path)) && (
           <button
-            className={styles.remove}
+            className={job ? `${dialog.cancelAction} ${styles.remove}` : styles.remove}
             type="button"
             disabled={busy}
-            onClick={() => (removing ? void save(null) : setRemoving(true))}
+            onClick={() => {
+              setMessage("");
+              if (removing) void save(null);
+              else setRemoving(true);
+            }}
           >
             {removing ? "Confirm removal" : job ? (info.active ? "Remove PIN and revoke link" : "Revoke link") : "Remove PIN"}
           </button>
         )}
-        {info && !removing && (
+        {info && !removing && (!job || pin) && (
           <button
-            className={styles.save}
+            data-save-pin={job || undefined}
+            className={job ? dialog.primaryAction : styles.save}
             type="button"
             disabled={busy || pin.length < 4 || (!job && pin !== confirm)}
             onClick={() => void save(pin)}

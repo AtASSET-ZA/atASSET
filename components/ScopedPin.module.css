@@ -114,3 +114,46 @@
 .share {
   text-align: center;
 }
+
+.job {
+  width: 100%;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  padding-block: .75rem;
+  font-weight: 600;
+  color: var(--app-text, #173c32);
+  container-type: inline-size;
+}
+.job > strong { font-size: 1.3rem; font-weight: 800; }
+.job p { margin: 0; line-height: 1.45; }
+.job > strong + p { margin-top: -.65rem; }
+.jobChoices > button:only-child { grid-column: 1 / -1; }
+.jobChoices > button[data-tone] { min-height: 11rem; padding: 1.25rem; gap: .6rem; }
+.jobChoices > button strong { font-size: 1.2rem; font-weight: 800; }
+.jobChoices > button small { color: inherit; font-size: .95rem; font-weight: 600; }
+.jobChoices svg { width: 2rem; height: 2rem; }
+.warning { display: flex; gap: .65rem; align-items: center; }
+.warning svg { width: 1.4rem; flex: none; color: var(--app-warning, #b65708); }
+.job .footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .75rem;
+  border-top: 1px solid var(--app-line, #d9e4df);
+  padding-top: 1rem;
+}
+.job .footer button { width: auto; min-height: 3rem; }
+.job .footer .remove {
+  color: var(--app-danger, #ab2434);
+  background: var(--app-danger-soft, #fff1ef);
+  border-color: var(--app-danger-line, #dd9797);
+}
+.job .footer button[data-save-pin] { min-width: min(14rem, 100%); }
+@container (max-width: 35rem) {
+  .job .jobChoices { grid-template-columns: minmax(0, 1fr); }
+  .jobChoices > button[data-tone] { min-height: 8rem; padding: .8rem; }
+  .job .footer button { flex: 1 1 auto; }
+}

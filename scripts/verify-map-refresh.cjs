@@ -307,7 +307,21 @@ async function main() {
   await page.waitForSelector('[data-site-option="none"]');
   assert.equal(await page.$('[data-location-view]'),null,'Sidebar bypasses the location menu');
   await page.click('[data-site-option="none"]');
-  await click('Save location');
+  const confirmation='[role="dialog"]:has([aria-label="Close location choice"])';
+  await page.waitForSelector(confirmation);
+  assert.match(await page.$eval(confirmation,d=>d.textContent),/Confirm usual location.*2019 Toyota Hilux.*No usual base.*current map pin won’t change/s);
+  await page.screenshot({path:'/tmp/map-no-base.png'});
+  await page.setViewport({width:390,height:844});
+  await page.waitForFunction(selector=>{
+    const dialog=document.querySelector(selector);
+    return dialog && dialog.scrollWidth<=dialog.clientWidth+1 && dialog.getBoundingClientRect().right<=innerWidth+1;
+  },{},confirmation);
+  await page.screenshot({path:'/tmp/map-no-base-phone.png'});
+  await page.setViewport({width:1440,height:1000});
+  await page.click(confirmation+' footer button:first-child');
+  assert.equal(siteContext.assetSite,'');
+  await page.click('[data-site-option="none"]');
+  await click('Confirm no usual base');
   await page.waitForFunction(()=>document.querySelector('[data-location-row="usual"]')?.textContent.includes('No usual base'));
   await page.click(usualRow);
   await page.waitForSelector('[data-site-option="clear"]');
@@ -320,10 +334,17 @@ async function main() {
   assert.equal(currentWrites.length,0);
   await click('Update location');await page.waitForSelector('[data-location-view="choice"]');
   assert(await page.$('[role="dialog"] h3 + p'));
-  assert(await page.$eval('[aria-label="Change asset movement"]',button=>{
-    const header=button.closest('[role="dialog"]').querySelector('h3').parentElement.parentElement;
-    return header.contains(button) && header.textContent.includes('Can move');
-  }), 'Movement status and Change belong in the update header');
+  for(const width of [390,1440]){
+    await page.setViewport({width,height:width===390?844:1000});
+    await page.waitForFunction(()=>{
+      const button=document.querySelector('[aria-label="Change asset movement"]');
+      const header=button.closest('[role="dialog"]').querySelector('h3').parentElement.parentElement;
+      const centre=el=>{const r=el.getBoundingClientRect();return r.y+r.height/2;};
+      const close=header.querySelector('[data-modal-close]');
+      return header.contains(button) && header.textContent.includes('Can move') &&
+        Math.abs(centre(close)-centre(button))<1 && Math.abs(centre(button.previousElementSibling)-centre(button))<1;
+    });
+  }
   const metrics=await page.evaluate(()=>{const editor=document.querySelector('[data-location-view]'),dialog=editor.closest('[role="dialog"]');return {width:parseFloat(getComputedStyle(dialog).width),weight:getComputedStyle(editor.querySelector('[data-location-action] strong')).fontWeight,overflow:editor.scrollWidth>editor.clientWidth+1};});
   assert(metrics.width>=950,'Location chooser has the umbrella-style 60rem layout');assert.equal(metrics.weight,'800');assert.equal(metrics.overflow,false);
   await checkLocationCards('[data-location-view="choice"] [data-location-action]', 3);

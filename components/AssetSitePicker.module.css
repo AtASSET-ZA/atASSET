@@ -86,3 +86,32 @@
   color:inherit;
   background:var(--app-surface-soft,#edf6f1);
 }
+
+.confirmation > header { align-items:center; }
+.confirmation > header > [data-modal-close] { align-self:center; }
+.confirmation header p:empty { display:none; }
+.confirmation header p { overflow-wrap:anywhere; }
+.noBase {
+  display:flex;
+  align-items:center;
+  gap:1.1rem;
+  padding:1rem 1.25rem;
+  border:1px solid var(--app-success-line,#88bca8);
+  border-radius:1rem;
+  background:linear-gradient(135deg,var(--app-surface,#fff),var(--app-success-soft,#e6f4ef));
+  color:var(--app-text,#143d31);
+}
+.noBase > svg {
+  box-sizing:border-box;
+  width:4rem;
+  flex:none;
+  padding:.8rem;
+  border-radius:1rem;
+  background:color-mix(in srgb,currentColor 8%,transparent);
+  color:var(--app-success,#14765b);
+}
+.noBase strong { font-size:1.25rem; font-weight:800; }
+.noBase p { line-height:1.4; font-weight:550; }
+.pinNote { display:flex; align-items:center; gap:.6rem; font-weight:600; color:var(--app-muted,#475965); }
+.pinNote svg { width:1.2rem; flex:none; color:var(--app-success,#14765b); }
+.confirmation.confirmation > footer > button { white-space:normal; min-width:0; }

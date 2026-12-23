@@ -18,12 +18,13 @@ export type SiteChoices = {
   assetSite?: string; savedSite?: string; siteFixed?: string; siteProfile?: string; siteAllowsNoBase?: string;
 };
 type Props = {
+  assetTitle?:string;
   context:SiteChoices; value:string; target:'asset'|'insurance'; allowAssetUpdate?:boolean;
   onClose:()=>void; onSave:(site:string,alsoSave:boolean)=>void | Promise<void>;
 };
 type Step = 'choices'|'base'|'pin'|'manual'|'map'|'none'|'clear';
 
-export default function AssetSitePicker({context,value,target,allowAssetUpdate,onClose,onSave}:Props) {
+export default function AssetSitePicker({assetTitle,context,value,target,allowAssetUpdate,onClose,onSave}:Props) {
   const {assetSite='',savedSite='',siteProfile='',siteFixed,siteAllowsNoBase} = context;
   const fixed = siteFixed === 'yes';
   const title = questionForSite(siteProfile);
@@ -98,6 +99,7 @@ export default function AssetSitePicker({context,value,target,allowAssetUpdate,o
     subtitle={target==='insurance' ? 'Choose the usual location to record for insurance.' : usualLocationHint} value=""
     options={options.map(option=>({...option,description:captions[option.value]}))}
     onClose={onClose} onBack={onClose} onSelect={choose}/>;
+  const confirmNoBase = target==='asset' && step==='none';
   const policyLocation = target==='insurance' && step!=='map';
   const displayedSite = step==='clear' ? value : selected;
   const noBase = isNoBase(displayedSite);
@@ -106,7 +108,10 @@ export default function AssetSitePicker({context,value,target,allowAssetUpdate,o
   let detail = noBase ? noUsualBase : displayedSite;
   let subtitle = target==='insurance' ? captions[step] : step==='manual' ? 'This address is saved for insurance suggestions. It won’t add a map pin.' : '';
   let saveLabel = step==='clear' ? 'Clear location' : target==='asset' ? 'Save location' : 'Use location';
-  if (policyLocation) {
+  if (confirmNoBase) {
+    subtitle = assetTitle || '';
+    saveLabel = 'Confirm no usual base';
+  } else if (policyLocation) {
     if (step==='manual') {
       subtitle = 'Enter the location for this insurance record.';
       saveLabel = 'Save location';
@@ -130,10 +135,10 @@ export default function AssetSitePicker({context,value,target,allowAssetUpdate,o
       saveLabel = noBase ? 'Confirm no usual base' : 'Confirm location';
     }
   }
-  const dialogClass = policyLocation ? site.dialog : step==='map' ? form.dialog+' '+form.mapDialog : step==='manual' ? form.dialog+' '+site.compact : form.dialog;
-  return createPortal(<LeadActionDialog title={title} assetTitle={subtitle} className={dialogClass} busy={busy}
+  const dialogClass = confirmNoBase ? form.dialog+' '+site.confirmation : policyLocation ? site.dialog : step==='map' ? form.dialog+' '+form.mapDialog : step==='manual' ? form.dialog+' '+site.compact : form.dialog;
+  return createPortal(<LeadActionDialog title={confirmNoBase ? 'Confirm usual location' : title} assetTitle={subtitle} className={dialogClass} busy={busy}
     onClose={onClose} closeLabel="Close location choice" footer={<>
-      <button type="button" className={step==='map' || (step==='manual' && !policyLocation) ? choiceStyles.back : styles.secondaryButton} disabled={busy} onClick={()=>setStep('choices')}>
+      <button type="button" className={confirmNoBase || step==='map' || (step==='manual' && !policyLocation) ? choiceStyles.back : styles.secondaryButton} disabled={busy} onClick={()=>setStep('choices')}>
         {policyLocation ? 'Choose another location' : 'Back'}
       </button>
       <button type="button" className={policyLocation && step==='clear' ? styles.secondaryButton+' appRedAction' : styles.primaryButton} disabled={busy || (!selected && step!=='clear')} onClick={()=>void save()}>
@@ -141,7 +146,18 @@ export default function AssetSitePicker({context,value,target,allowAssetUpdate,o
       </button>
     </>}>
     <div className={ui.siteEntry}>
-      {step==='map' ? (
+      {confirmNoBase ? <>
+        <div className={site.noBase}>
+          <LocationSymbol type="route"/>
+          <div><strong>{noUsualBase}</strong><p>This asset is kept at different sites overnight.</p></div>
+        </div>
+        <p className={site.pinNote}>
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+            <circle cx="12" cy="12" r="10"/><path d="M12 11v5m0-9v.2"/>
+          </svg>
+          Your current map pin won’t change.
+        </p>
+      </> : step==='map' ? (
         <AssetLocationPickerMap latitude={draft.latitude} longitude={draft.longitude}
           onChange={(latitude,longitude)=>setDraft(current=>({...current,latitude,longitude}))}>
           <label className={styles.field}>

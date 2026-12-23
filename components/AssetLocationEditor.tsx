@@ -30,6 +30,7 @@ export type FixedLocationUpdate = {fixedLocation:boolean;lastKnownLat:number|nul
 type LocationView = 'address' | 'choice' | 'methods' | 'manual' | 'map' | 'tracking' | 'movement';
 type SetupStage = 'current' | 'confirm' | 'usual' | 'manage';
 type LocationEditorProps = {
+  assetTitle?:string;
   initialSite?: string;
   defaultFixed?: boolean;
   property?: boolean;
@@ -48,7 +49,7 @@ type LocationEditorProps = {
   onMapCancel?: () => void;
   fromRegisterCard?: boolean;
 };
-export default function AssetLocationEditor({location, onSave, siteEndpoint, showLocationSummary = true, viewMapHref,
+export default function AssetLocationEditor({assetTitle,location, onSave, siteEndpoint, showLocationSummary = true, viewMapHref,
   onTracking, trackingAssetId, modeAssetId, fixedLocation = false, onModeChange, statusHost, onMapCancel, initialSite, defaultFixed, property, onSiteSaved, fromRegisterCard}: LocationEditorProps) {
  const [view, setView] = useState<LocationView>('choice');
  const staged = Boolean(onMapCancel && siteEndpoint && onSiteSaved);
@@ -331,7 +332,7 @@ export default function AssetLocationEditor({location, onSave, siteEndpoint, sho
      {mapChoices ? <LocationSymbol type="pin"/> : <AssetActionIcon action="location" className={styles.assetSettingsOptionIcon}/>}
      <span><strong>{pinLabel}</strong><small>{mapChoices ? (fixed ? 'Update the fixed pin.' : 'Where the asset was last seen.') : fixed ? 'Set its map pin.' : 'Update its map pin.'}</small></span>
    </button>
-   {siteEndpoint && <AssetUsualSiteControl
+   {siteEndpoint && <AssetUsualSiteControl assetTitle={assetTitle}
      currentPin={mapChoices && hasCurrent ? formatSitePin(location.locationText || '', String(location.latitude), String(location.longitude)) : undefined}
      onSaved={updateUsual} cardIcon={mapChoices ? <LocationSymbol type="site"/> : undefined} endpoint={siteEndpoint} fixedLocation={fixed} pin={[location.latitude,location.longitude,location.locationText].join(',')}/>}
    {!fixed && (onTracking || trackingAssetId) && <button type="button" className={mapChoices ? undefined : styles.assetSettingsOptionButton} data-location-action="tracking"

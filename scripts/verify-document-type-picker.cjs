@@ -115,7 +115,22 @@ export default function Page({searchParams}:{searchParams?:{readOnly?:string}}){
   assert.equal(attentionColor,'rgb(255, 240, 238)');
   assert.equal(await page.$eval('#document-vault-summary '+attentionCard,card=>getComputedStyle(card).backgroundColor),attentionColor);
   assert.equal(await page.$eval('[aria-label="Open Second policy"]',button=>button.closest('article').hasAttribute('data-expiry-attention')),false);
-  await click('Open Standalone');
+  // Click the padding, outside the document heading and the visible Open button.
+  const cardEdge = await single.evaluate(button=>{
+    const card=button.closest('article');
+    card.scrollIntoView({behavior:'instant',block:'center'});
+    const rect=card.getBoundingClientRect();
+    return {x:rect.left+8,y:rect.top+rect.height/2,shadow:getComputedStyle(card).boxShadow};
+  });
+  await page.mouse.move(cardEdge.x,cardEdge.y);
+  await page.waitForFunction((x,y,shadow)=>{
+    const hit=document.elementFromPoint(x,y);
+    return hit?.getAttribute('aria-label')==='Open Standalone' &&
+      getComputedStyle(hit).cursor==='pointer' &&
+      getComputedStyle(hit.closest('article')).boxShadow!==shadow;
+  },{},cardEdge.x,cardEdge.y,cardEdge.shadow);
+  await page.mouse.click(cardEdge.x,cardEdge.y);
+  await page.waitForSelector('[aria-label="Close Standalone"]');
   assert.match(await page.$eval('#document-details-standalone',el=>el.innerText),/Expires today/);
   const standaloneShare = await page.$('[aria-label="Share Standalone"]');
   assert.equal(await standaloneShare.evaluate(button => button.previousElementSibling.textContent.trim()), 'Download');
@@ -264,6 +279,7 @@ export default function Page({searchParams}:{searchParams?:{readOnly?:string}}){
     });
   }
   const vaultAppearance=await dropdownAppearance(cardReview);
+  assert.equal(await page.$(activeCard),null,'Reviewing + more must leave the card closed');
   assert(vaultAppearance.scrollable);
   await page.click(cardReview+' > button');
   await page.waitForSelector(row);

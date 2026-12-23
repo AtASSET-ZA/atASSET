@@ -64,7 +64,7 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
     {...asset,id:'3',brand:'Deutz',model:'85kW Genset',year:'2000',usage:'50% worked',visible:true,interests:['Hire','Purchase offers']},
     {...asset,id:'4',brand:'2M',model:'Slasher',year:'',usage:'80% worked',visible:false,interests:[]},
   ];
-  let pagedResults = false;
+  let pagedResults = false, pinned = false;
   const access = () => ({
     accountType, canBrowse: accountType !== 'owner' || participationEnabled, canContact: accountType !== 'public',
     participationEnabled, reason: participationEnabled ? 'allowed' : 'participation_disabled',
@@ -76,6 +76,12 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
   await page.setRequestInterception(true);
   page.on('request',request=>{
    const url=request.url(),respond=body=>request.respond({contentType:'application/json',body:JSON.stringify(body)});
+   if(url.endsWith('/api/asset-discovery/pins')){
+    const body = JSON.parse(request.postData());
+    assert.equal(body.tab,'assets');
+    pinned = body.pinned;
+    return respond({ok:true});
+   }
    if(url.endsWith('/api/asset-discovery/manage')){
     if(request.method()==='PATCH'){
       const {ids,interestChanges,...changes}=JSON.parse(request.postData());
@@ -112,7 +118,7 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
     const page = Number(params.get('page')), pageSize = Number(params.get('pageSize'));
     const totalItems = params.get("interest") === "Hire" ? 1 : 65, offset = (page - 1) * pageSize;
     const listings = Array.from({ length: Math.min(pageSize, totalItems - offset) }, (_, i) => ({
-     ...asset, interests: i===1 ? [] : ['Hire','Purchase offers','Contracting','General enquiries'], id: String(offset + i + 1), model: 'Hilux ' + (offset + i + 1), year: i ? '2023' : 'Unknown',
+     ...asset, pinned: i===0 && pinned, interests: i===1 ? [] : ['Hire','Purchase offers','Contracting','General enquiries'], id: String(offset + i + 1), model: 'Hilux ' + (offset + i + 1), year: i ? '2023' : 'Unknown',
     }));
     return respond({ok: true, access: access(), assets: listings, summary:{totalAssets:totalItems,typeCount:1,provinceCount:1},
      pagination: {page, pageSize, totalItems, totalPages: Math.ceil(totalItems / pageSize), rangeStart: offset + 1, rangeEnd: offset + listings.length}});
@@ -264,6 +270,12 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
    const cards = 'section[aria-label="Asset Discovery assets"] article[data-discovery-card]';
    assert.equal(await page.$('section[aria-label="Asset Discovery assets"] table'), null);
    assert.equal(await page.$$eval(cards, elements => elements.length), 10);
+   for (const state of [true, false]) {
+    await page.click(cards+' button[aria-pressed]');
+    await page.waitForSelector(cards+'[data-pinned="'+state+'"] button[aria-pressed="'+state+'"]');
+    assert.equal(await page.$('[role="dialog"]'), null);
+    if (state) assert.equal(await page.$eval(cards, el => getComputedStyle(el).backgroundColor),'rgb(255, 235, 235)');
+   }
    const control = label => pager + ' button[aria-label="' + label + '"]';
    const activeColour = 'rgb(20, 102, 77)';
    for (const label of ['Page 1', 'Show 10 per page']) {

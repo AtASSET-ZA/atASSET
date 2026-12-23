@@ -49,23 +49,36 @@ const appCode='const sources='+JSON.stringify(modules)+',cache={};'+
  'const Component=require('+JSON.stringify(entry)+').default;ReactDOM.createRoot(document.getElementById("app")).render(React.createElement(Component,{compactAppMode:window.compact}));';
 
 const archivedTrailer = {
-  id: 'trailer', title: '3 Ton Tip Trailer', type: 'Equipment', province: 'Western Cape',
+  id: 'trailer', pinned: false, title: '3 Ton Tip Trailer', type: 'Equipment', province: 'Western Cape',
   advertiserName: 'Skimmelkrans Boerdery', publishedAtIso: '2026-07-26T12:00:00Z',
   priceExVat: 15000, status: 'ended', statusLabel: 'Advert ended', contactEligible: false,
   year: '', usage: '', condition: '', description: '', imageUrls: [], marketplaceHref: null,
 };
 
 (async()=>{const browser=await puppeteer.launch({executablePath:await chromium.executablePath(),args:chromium.args,headless:true,pipe:true});try{const page=await browser.newPage();await page.setCacheEnabled(false);const errors=[];let failPhoto=false;page.on('pageerror',e=>errors.push(e.message));await page.setRequestInterception(true);let consent=false;
+let pinned = false;
 page.on('request',r=>{
+if(r.url().endsWith('/api/asset-discovery/pins')) {
+  const body = JSON.parse(r.postData());
+  assert.equal(body.tab,'adverts');
+  pinned = body.pinned;
+  return r.respond({contentType:'application/json',body:'{"ok":true}'});
+}
 if(r.url().includes('archiveId=trailer')) return r.respond({contentType:'application/json',body:JSON.stringify({ok:true,archive:consent?{
   imageUrls:['/original.png','/second.png'],phone:'082 123 4567',number:'27821234567',email:'sales@example.com',
 }:null})});
-if(r.url().includes('/api/'))return r.respond({contentType:'application/json',body:JSON.stringify({ok:true,access:{authenticated:true,canContact:true,identityVisible:true,reason:'allowed'},adverts:[{id:'a',title:'Year Unknown Valley 3-Tower + Overhang · 2022 · 14 056 hours · Used',year:'2022',usage:'14\u00a0056 hours',priceExVat:275000,marketplaceHref:'/marketplace/browse?listing=valley',description:'Valley 4 Tower + Overhang. Maintenance completed.',condition:'used',status:'available',imageUrls:['/one.png','/two.png'],publishedAtIso:'2026-01-01',contactEligible:false},archivedTrailer],pagination:{totalItems:2,totalPages:1,page:1,rangeStart:1,rangeEnd:2},summary:{allCount:2,activeCount:1,historicalCount:1,years:[2026],totalAdverts:2,advertiserCount:1,provinceCount:1}})});if(r.url().endsWith('.png'))return failPhoto?r.respond({status:503,body:'Unavailable'}):r.respond({headers:{'Cache-Control':'no-store'},contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400"><rect width="600" height="400" fill="#528c68"/></svg>'});return r.respond({contentType:'text/html',body:'<html><body></body></html>'})});for(const width of [1440,390,320]){await page.setViewport({width,height:950});await page.goto('https://discovery.test/');await page.evaluate(()=>history.replaceState(null,''));await page.setContent('<style>*{box-sizing:border-box}body{margin:0;font-family:Arial}#app{padding:24px}'+fontCSS+fs.readFileSync(path.join(root,'app/modal-scrollbars.css'),'utf8')+sheets.join('\n')+'</style><div id="app"></div><div id="aim4price-website-overlays"></div>');if(width===1440){
+if(r.url().includes('/api/'))return r.respond({contentType:'application/json',body:JSON.stringify({ok:true,access:{authenticated:true,canContact:true,identityVisible:true,reason:'allowed'},adverts:[{id:'a',pinned,title:'Year Unknown Valley 3-Tower + Overhang · 2022 · 14 056 hours · Used',year:'2022',usage:'14\u00a0056 hours',priceExVat:275000,marketplaceHref:'/marketplace/browse?listing=valley',description:'Valley 4 Tower + Overhang. Maintenance completed.',condition:'used',status:'available',imageUrls:['/one.png','/two.png'],publishedAtIso:'2026-01-01',contactEligible:false},archivedTrailer],pagination:{totalItems:2,totalPages:1,page:1,rangeStart:1,rangeEnd:2},summary:{allCount:2,activeCount:1,historicalCount:1,years:[2026],totalAdverts:2,advertiserCount:1,provinceCount:1}})});if(r.url().endsWith('.png'))return failPhoto?r.respond({status:503,body:'Unavailable'}):r.respond({headers:{'Cache-Control':'no-store'},contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400"><rect width="600" height="400" fill="#528c68"/></svg>'});return r.respond({contentType:'text/html',body:'<html><body></body></html>'})});for(const width of [1440,390,320]){await page.setViewport({width,height:950});await page.goto('https://discovery.test/');await page.evaluate(()=>history.replaceState(null,''));await page.setContent('<style>*{box-sizing:border-box}body{margin:0;font-family:Arial}#app{padding:24px}'+fontCSS+fs.readFileSync(path.join(root,'app/modal-scrollbars.css'),'utf8')+sheets.join('\n')+'</style><div id="app"></div><div id="aim4price-website-overlays"></div>');if(width===1440){
   const lead=JSON.parse(modules['app/leads/page.module.css'].slice('module.exports='.length));
   await page.$eval('#app',(el,styles)=>el.classList.add(...styles),[lead.leadsPage,lead.dealerOwnerParity,JSON.parse(modules['app/asset-discovery/page.module.css'].slice('module.exports='.length)).shell]);
 }
 await page.evaluate(v=>window.compact=v,width<500);await page.addScriptTag({content:react});await page.addScriptTag({content:reactDOM});await page.addScriptTag({content:appCode});await page.waitForSelector('button[aria-controls="recent-advert-a"]');const rowText=await page.$eval('[data-discovery-card]',e=>e.textContent);
 await page.waitForSelector('[data-discovery-card]');
+for (const state of [true, false]) {
+  await page.click('[data-discovery-card] button[aria-pressed]');
+  await page.waitForSelector('[data-discovery-card][data-pinned="'+state+'"] button[aria-controls="recent-advert-a"]');
+  assert.equal(await page.$('#recent-advert-a'), null);
+  if (state) assert.equal(await page.$eval('[data-discovery-card]', el => getComputedStyle(el).backgroundColor),'rgb(255, 235, 235)');
+}
 assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Advert list fits '+width);
 const cards='section[aria-label="Advert status filters"] button';
 assert.equal(await page.$$eval(cards,buttons=>buttons.length),3);

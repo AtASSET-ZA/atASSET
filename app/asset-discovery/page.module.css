@@ -3496,3 +3496,57 @@
   font-weight: 750;
   cursor: pointer;
 }
+
+.shell .resultCard.resultCard[data-pinned="true"],
+.resultCard.resultCard[data-pinned="true"] {
+  background: #ffebeb !important;
+  border-color: #e5a4a4 !important;
+  color: #093b31;
+}
+.pinActions {
+  display: flex;
+  align-items: center;
+  gap: .45rem;
+  min-width: 0;
+}
+.pinActions > button:last-child {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  height: 2.85rem;
+  padding: 0 .35rem;
+}
+.pinActions .pinButton {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  box-sizing: border-box;
+  height: 2.85rem;
+  width: 2.85rem;
+  padding: 0;
+  border-radius: .9rem;
+  border: 1px solid #b9cdc6;
+  background: #fff;
+  color: #285649;
+  cursor: pointer;
+}
+.pinButton svg { width: 1.32rem; height: 1.32rem; }
+.pinActions .pinButton[aria-pressed="true"] {
+  background: #dcf5e8;
+  border-color: #75b89d;
+  color: #076041;
+}
+.pinActions .pinButton:hover { border-color: #157958; }
+.pinButton:focus-visible { outline: 3px solid #177255; outline-offset: 2px; }
+.pinButton:disabled { cursor: progress; }
+.compactAppSurface.compactAppSurface .assetActionRow > .pinActions {
+  padding: 0 !important;
+  flex: 1 0 9rem;
+}
+.compactAppSurface .assetActionRow:has(.pinButton) { flex-wrap: wrap; }
+@media (max-width: 960px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .browseRow:has(.pinButton) {
+    grid-template-columns: minmax(0, 1fr) 9rem;
+  }
+  .pinActions > button:last-child svg { display: none; }
+}

@@ -1,4 +1,5 @@
 "use client";
+import { DiscoveryPin, useDiscoveryPins } from "./discovery-pin";
 import { useDiscoveryReturn } from "./use-discovery-return";
 import DiscoveryAppDetails, { DiscoveryFacts, DiscoveryLocation, PhotoNotice } from '../../components/DiscoveryAppDetails';
 import SettingsDetailIcon from "../../components/SettingsDetailIcon";
@@ -28,6 +29,7 @@ import styles from "./page.module.css";
 type RecentAdvertStatus = "available" | "sold" | "ended";
 
 type RecentAdvert = {
+  pinned?: boolean;
   id: string;
   sourceAssetId: string | null;
   title: string;
@@ -228,6 +230,11 @@ export default function RecentlyAdvertisedClient({
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
+  const pins = useDiscoveryPins("adverts", pinned => {
+    if (pinned) setCurrentPage(1);
+    setRetry(n => n + 1);
+  });
+  const pinRefresh = pins.refreshing;
   const [status, setStatus] = useState("all");
   const [period, setPeriod] = useState("all");
   function filterStatus(value: string) {
@@ -293,7 +300,8 @@ export default function RecentlyAdvertisedClient({
 
     async function loadAdverts() {
       try {
-        setLoading(true);
+        if (!pinRefresh.current) setLoading(true);
+        pinRefresh.current = false;
         setError(null);
         setExpandedAdvertId(null);
         const response = await fetch(
@@ -583,24 +591,28 @@ export default function RecentlyAdvertisedClient({
     const price = formatPrice(advert.priceExVat);
 
     const openControl = (
-      <button
-        type="button"
-        className={documentStyles.disclosureAction}
-        onClick={() => openAdvert(advert.id)}
-        aria-haspopup="dialog"
-        aria-expanded={isExpanded}
-        aria-controls={`recent-advert-${advert.id}`}
-        aria-label={`Open ${title} advert details`}
-      >
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
-        Open
-      </button>
+      <span className={styles.pinActions}>
+        <DiscoveryPin pins={pins} item={advert} title={title} />
+        <button
+          type="button"
+          className={documentStyles.disclosureAction}
+          onClick={() => openAdvert(advert.id)}
+          aria-haspopup="dialog"
+          aria-expanded={isExpanded}
+          aria-controls={`recent-advert-${advert.id}`}
+          aria-label={`Open ${title} advert details`}
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+          Open
+        </button>
+      </span>
     );
 
     return (
       <article
         key={advert.id}
           data-discovery-card
+          data-pinned={advert.pinned}
           tabIndex={0}
           onClick={(event) => {
             if ((event.target as HTMLElement).closest('button, a, input, select, textarea, [role="dialog"], [data-website-overlay], [id^="recent-advert-"]')) return;
@@ -704,6 +716,7 @@ export default function RecentlyAdvertisedClient({
         </a>
       </section>
 
+      {pins.error && <div className={styles.errorPanel} role="alert">{pins.error}</div>}
       {error ? <div className={styles.errorPanel} role="alert">{error} <button type="button" className={styles.resetResults} onClick={() => setRetry(n => n + 1)}>Retry</button></div> : null}
 
       {!loading && !error ? (

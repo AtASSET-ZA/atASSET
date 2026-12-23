@@ -1,3 +1,4 @@
+import { discoveryPinActor } from "../../../../lib/discovery-pin-actor";
 import { getAccountProfile } from '../../../../lib/account-profile';
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from '../../../../lib/auth-session';
@@ -35,6 +36,7 @@ type RecentAdvertAccessReason =
   | 'discovery_permission_required';
 
 type RecentAdvertViewer = {
+  pinActor?: string;
   userId: string | null;
   authenticated: boolean;
   canContact: boolean;
@@ -91,6 +93,7 @@ async function getRecentAdvertViewer(): Promise<RecentAdvertViewer> {
     authenticated: true,
     canContact: true,
     identityVisible: true,
+    pinActor: discoveryPinActor(session),
     reason: 'allowed',
   };
 }
@@ -109,6 +112,7 @@ export async function GET(request: NextRequest) {
     }
     const result = await listRecentMarketplaceAdverts({
       viewerUserId: viewer.userId,
+      pinActor: viewer.pinActor,
       identityVisible: viewer.identityVisible,
       search: searchParams.get('search') ?? undefined,
       period: searchParams.get('period') ?? undefined,

@@ -1,3 +1,4 @@
+import { discoveryPinActor } from "../../../lib/discovery-pin-actor";
 import { getAccountProfile } from '../../../lib/account-profile';
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "../../../lib/auth-session";
@@ -105,13 +106,14 @@ export async function GET(request: NextRequest) {
 
         const result = await listAssetDiscoveryAssets({
           viewerUserId: session.user.id,
+          pinActor: discoveryPinActor(session),
           viewerAccountType: profile.accountType,
           ...commonFilters,
           renewalTiming: searchParams.get("renewalTiming") ?? undefined,
           enquiryStatus: searchParams.get("status") ?? undefined,
         });
 
-        return NextResponse.json({ ok: true, access, ...result });
+        return NextResponse.json({ ok: true, access, ...result }, { headers: { "Cache-Control": "private, no-store", Vary: "Cookie" } });
       }
     }
 

@@ -1,3 +1,4 @@
+import { changeDiscoveryPin, ensureDiscoveryPins, type PinChange } from "./discovery-pins";
 import { discoveryMatch, discoveryTerms } from './discovery-search';
 import type { ListingChange, Interest } from "./discovery-listing";
 import { basicAssetFamilySql, basicAssetUsageSql, basicAssetUsage } from './basic-asset-catalogue';
@@ -35,6 +36,7 @@ export type SafeAssetSummary = {
 };
 
 export type AssetDiscoveryAsset = SafeAssetSummary & {
+  pinned?: boolean;
   interests?: Interest[];
   id: string;
   enquiryId: string | null;
@@ -152,6 +154,7 @@ export type AssetDiscoveryNotification = {
 };
 
 type AssetDiscoveryRow = {
+  pin_time?: Date | null;
   interests?: Interest[];
   id: string;
   type_label: string | null;
@@ -1381,7 +1384,21 @@ function basePublicAssetWhere(input: {
   return { params, searchRank, whereClause: `where ${where.join(" and ")}` };
 }
 
+export async function setAssetPin(change: PinChange) {
+  await ensureAssetDiscoveryTables();
+  const { whereClause } = baseAssetWhere({ viewerUserId: change.userId });
+  return changeDiscoveryPin(change, "assets", `
+    select 'asset:' || asset.id::text as target_key
+    from public.asset_register_items asset
+    join public.account_profiles owner on owner.user_id = asset.user_id
+    left join public.equipment_families family on family.id = asset.equipment_family_id
+    left join public.equipment_models model on model.id = asset.equipment_model_id
+    left join public.brands brand on brand.id = model.brand_id
+    ${whereClause} and asset.id = $4::uuid`);
+}
+
 export async function listAssetDiscoveryAssets(input: {
+  pinActor?: string;
   viewerUserId: string;
   viewerAccountType: string;
   interest?: string;
@@ -1466,6 +1483,14 @@ export async function listAssetDiscoveryAssets(input: {
   const offset = (page - 1) * pageSize;
 
   const listParams = [...params];
+  let pinJoin = "";
+  if (input.pinActor) {
+    await ensureDiscoveryPins();
+    listParams.push(input.pinActor);
+    pinJoin = `left join public.discovery_pins pin on pin.user_id = $1
+      and pin.actor = $${listParams.length} and pin.tab = 'assets'
+      and pin.target_key = 'asset:' || asset.id::text`;
+  }
 
   const focusAssetId = asText(input.focusAssetId);
   let focusOrderSql = "";
@@ -1479,6 +1504,7 @@ export async function listAssetDiscoveryAssets(input: {
 
   const listSql = `
     select
+      ${pinJoin ? "pin.pinned_at as pin_time," : ""}
       ${INTERESTS_SQL} as interests,
       asset.id::text,
       ${RESOLVED_ASSET_TYPE_SQL} as type_label,
@@ -1526,9 +1552,11 @@ export async function listAssetDiscoveryAssets(input: {
       order by e.created_at desc
       limit 1
     ) enquiry on true
+    ${pinJoin}
     ${whereClause}
     order by
       ${focusOrderSql}
+      ${pinJoin ? "pin_time desc nulls last," : ""}
       ${searchRank}
       case
         when enquiry.is_active and enquiry.status = 'approved' then 0
@@ -1550,7 +1578,10 @@ export async function listAssetDiscoveryAssets(input: {
   const rangeEnd = totalItems ? Math.min(offset + pageSize, totalItems) : 0;
 
   return {
-    assets: assetRows.rows.map(mapAsset),
+    assets: assetRows.rows.map(row => ({
+      ...mapAsset(row),
+      ...(input.pinActor ? { pinned: Boolean(row.pin_time) } : {}),
+    })),
     provinceOptions: provinceRows.rows
       .map((row) => ({
         value: asText(row.value) || "__province_not_saved__",

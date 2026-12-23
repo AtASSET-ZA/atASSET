@@ -4599,7 +4599,6 @@
 }
 .cardDetail > span { font-size: .85rem; color: var(--app-text-muted, #455e58); font-weight: 700; }
 .cardDetail strong { display: flex; align-items: flex-start; gap: .45rem; min-width: 0; line-height: 1.35; }
-.cardDetail strong small { flex: none; white-space: nowrap; }
 .cardDetail strong span { min-width: 0; overflow-wrap: anywhere; }
 .cardDetail svg { width: 1.25rem; height: 1.25rem; flex: none; }
 .cardDetail strong[data-tone="warning"] { color: #985600; }
@@ -4719,3 +4718,73 @@
     animation: vaultUploadPulse 2s ease-in-out infinite;
   }
 }
+
+.assetSubheader { display: flex; align-items: center; gap: .5rem; }
+.moreAssets, .reviewEdit, .reviewHeading button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .4rem;
+  border: 1px solid var(--app-line, #b4d6c7);
+  border-radius: .65rem;
+  background: var(--app-surface, white);
+  color: var(--app-text, #10513e);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.moreAssets {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  white-space: nowrap;
+  font-size: .85rem;
+  padding: .24rem .5rem;
+}
+.moreAssets svg, .assetReview svg { width: 1rem; height: 1rem; }
+.moreAssets[aria-expanded="true"] svg { transform: rotate(180deg); }
+.moreAssets:hover, .moreAssets[aria-expanded="true"], .reviewEdit:hover, .reviewHeading button:hover {
+  background: color-mix(in srgb, #2ab87b 12%, var(--app-surface, white));
+  border-color: #62ad91;
+}
+.assetReview {
+  position: fixed;
+  inset: auto;
+  z-index: 100;
+  visibility: hidden;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: .65rem;
+  width: min(30rem, calc(100vw - 1.5rem));
+  border: 1px solid var(--app-line, #c7dcd3);
+  border-radius: 1rem;
+  background: var(--app-surface, white);
+  box-shadow: 0 1rem 3rem #082d2433;
+  color: var(--app-text, #143d32);
+  text-align: left;
+  font-size: 1rem;
+  line-height: 1.35;
+  white-space: normal;
+  font-weight: 700;
+  overflow: auto;
+}
+.reviewHeading, .reviewList > span { display: flex; align-items: center; gap: .7rem; }
+.reviewHeading { justify-content: space-between; font-size: 1.125rem; }
+.reviewHeading button { width: 2rem; height: 2rem; }
+.reviewList { overflow-y: auto; overscroll-behavior: contain; max-height: 18rem; min-height: 3rem; }
+.reviewList > span { padding: .75rem 0; border-top: 1px solid var(--app-line, #dae8e3); overflow-wrap: anywhere; }
+.reviewList i {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 1.35rem;
+  height: 1.35rem;
+  border-radius: 50%;
+  background: #116148;
+  color: white;
+  font: bold .9rem sans-serif;
+}
+.reviewEdit { flex: none; padding: .7rem; border-color: #83bca7; background: color-mix(in srgb, #2ab87b 7%, var(--app-surface, white)); }

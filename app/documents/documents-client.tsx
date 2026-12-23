@@ -25,6 +25,7 @@ import DocumentFileLink from '../../components/DocumentFileLink';
 import {
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -373,6 +374,89 @@ function fileExtension(fileName: string): string {
   return dotIndex >= 0 ? normalized.slice(dotIndex) : '';
 }
 
+function LinkedAssetReview({ links, onEdit, disabled }: {
+  links: AssetLink[];
+  onEdit?: () => void;
+  disabled?: boolean;
+}) {
+  const id = useId();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLSpanElement>(null);
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    const box = panel.current;
+    const button = trigger.current;
+    if (!open || !box || !button) return;
+    // Use the browser's top layer so scrollable cards and modal headers cannot clip the list.
+    if (typeof box.showPopover === 'function') {
+      box.setAttribute('popover', 'manual');
+      box.showPopover();
+    }
+    function position() {
+      if (!box || !button) return;
+      const anchor = button.getBoundingClientRect();
+      const gap = 10;
+      const scale = box.getBoundingClientRect().width / box.offsetWidth || 1;
+      const below = innerHeight - anchor.bottom - gap * 2;
+      const above = anchor.top - gap * 2;
+      const flip = below < Math.min(box.scrollHeight, 390) * scale && above > below;
+      box.style.maxHeight = Math.max(110, (flip ? above : below) / scale) + 'px';
+      const {width, height} = box.getBoundingClientRect();
+      const left = Math.min(innerWidth - width - gap, anchor.left + (anchor.width - width) / 2);
+      box.style.left = Math.max(gap, left) / scale + 'px';
+      box.style.top = Math.max(gap, flip ? anchor.top - height - gap : anchor.bottom + gap) / scale + 'px';
+      box.style.visibility = 'visible';
+    }
+    function outside(event: Event) {
+      if (event.target instanceof Node && !box?.contains(event.target) && !button?.contains(event.target)) setOpen(false);
+    }
+    function escape(event: KeyboardEvent) {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      setOpen(false);
+      button?.focus();
+    }
+    position();
+    box.querySelector('button')?.focus({preventScroll:true});
+    window.addEventListener('keydown', escape, true);
+    document.addEventListener('pointerdown', outside, true);
+    document.addEventListener('focusin', outside);
+    window.addEventListener('resize', position);
+    document.addEventListener('scroll', position, true);
+    return () => {
+      window.removeEventListener('keydown', escape, true);
+      document.removeEventListener('pointerdown', outside, true);
+      document.removeEventListener('focusin', outside);
+      window.removeEventListener('resize', position);
+      document.removeEventListener('scroll', position, true);
+    };
+  }, [open]);
+
+  return <>
+    <button type="button" className={styles.moreAssets} ref={trigger} disabled={disabled}
+      data-linked-assets-trigger aria-expanded={open} aria-controls={open ? id : undefined}
+      onClick={() => setOpen(!open)}>
+      +{links.length - 1} more <Icon name="chevron-down" />
+    </button>
+    {open && <span id={id} ref={panel} className={styles.assetReview} role="group" aria-label="Linked assets">
+      <span className={styles.reviewHeading}>{links.length} linked assets
+        <button type="button" aria-label="Close linked assets" onClick={() => { setOpen(false); trigger.current?.focus(); }}><Icon name="close" /></button>
+      </span>
+      <span className={styles.reviewList} role="list" tabIndex={0}>
+        {links.map(asset => <span role="listitem" key={asset.id}><i aria-hidden="true">✓</i>{asset.title}</span>)}
+      </span>
+      {onEdit && <button type="button" className={styles.reviewEdit} onClick={() => {
+        setOpen(false);
+        trigger.current?.focus();
+        onEdit();
+      }}><Icon name="edit" /> Edit selection</button>}
+    </span>}
+  </>;
+}
+
+
 function fileIdentity(file: File): string {
   return `${file.name}:${file.size}:${file.lastModified}`;
 }
@@ -465,6 +549,9 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
   const [modalNotice, setModalNotice] = useState<Notice | null>(null);
   const [modalMode, setModalMode] = useState<ModalMode | null>(uploadContext ? 'upload' : null);
   const [uploadStep, setUploadStep] = useState<DocumentSlide>('assets');
+  const [selectionReturn, setSelectionReturn] = useState<{
+    step: DocumentSlide; types: boolean; assetIds: string[];
+  } | null>(null);
   const [editingDocument, setEditingDocument] = useState<VaultDocument | null>(null);
   const [sharingDocument, setSharingDocument] = useState<VaultDocument | null>(null);
   const [documentPendingDelete, setDocumentPendingDelete] = useState<VaultDocument | null>(null);
@@ -634,7 +721,7 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
       pageContent?.removeAttribute('aria-hidden');
       returnFocusRef.current?.focus();
     };
-  }, [documentPendingDelete, modalMode, showAssetPicker, showDocumentTypeOptions]);
+  }, [documentPendingDelete, modalMode, selectionReturn, showAssetPicker, showDocumentTypeOptions]);
 
   useEffect(() => {
     if (!modalMode || showAssetPicker) return undefined;
@@ -694,8 +781,7 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
 
   const filteredAssets = useMemo(() => {
     const needle = assetSearch.trim().toLowerCase();
-    if (!needle) return assets;
-    return assets.filter((asset) => [
+    const matching = !needle ? assets : assets.filter((asset) => [
       asset.title,
       asset.meta,
       asset.detail,
@@ -704,7 +790,10 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
       asset.currentValue,
       asset.serialNumber,
     ].join(' ').toLowerCase().includes(needle));
-  }, [assetSearch, assets]);
+    if (modalMode === 'filter' || !draft.assetIds.length) return matching;
+    const selected = new Set(draft.assetIds);
+    return [...matching.filter(asset => selected.has(asset.id)), ...matching.filter(asset => !selected.has(asset.id))];
+  }, [assetSearch, assets, draft.assetIds, modalMode]);
 
   const allFilteredAssetsSelected = filteredAssets.length > 0
     && filteredAssets.every((asset) => draft.assetIds.includes(asset.id));
@@ -714,10 +803,16 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
   const firstAssetId = draft.assetIds[0];
   const contextAsset = uploadContext?.asset ?? clientAsset ?? (selectedAsset?.id === firstAssetId ? selectedAsset
     : assets.find(asset => asset.id === firstAssetId) ?? editingDocument?.assetLinks.find(asset => asset.id === firstAssetId));
+  const draftLinks = useMemo(() => {
+    const byId = new Map([...(editingDocument?.assetLinks ?? []), ...assets].map(asset => [asset.id, asset] as const));
+    return draft.assetIds.map(id => byId.get(id) ?? { id, title: 'Unavailable asset', meta: '' });
+  }, [assets, editingDocument, draft.assetIds]);
   const assetSubheader = contextAsset && (
     <p className={styles.assetSubheader}>
       <strong>{clientAsset && `${clientAsset.client} · `}{contextAsset.title}</strong>
-      {draft.assetIds.length > 1 && ` · +${draft.assetIds.length - 1} more`}
+      {draftLinks.length > 1 && <LinkedAssetReview links={draftLinks} disabled={busy}
+        onEdit={modalMode === 'edit' || (modalMode === 'upload' && !initialAssetId && !uploadContext && !clientAsset)
+          ? reviewSelection : undefined} />}
     </p>
   );
   const editTypeLabel = draft.documentType
@@ -789,6 +884,7 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
   function documentActionLabel() {
     if (uploadProgress) return `Uploading ${uploadProgress.current} of ${uploadProgress.total}…`;
     if (busy) return 'Saving…';
+    if (selectionReturn) return 'Apply selection';
     if (!finalSlide) return 'Next';
     if (uploadContext?.onStage) return selectedFiles.length > 1 ? 'Add documents' : 'Add document';
     if (modalMode === 'edit') return 'Save changes';
@@ -828,7 +924,7 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
     setNotice(null);
   }
 
-  function openEditModal(document: VaultDocument) {
+  function openEditModal(document: VaultDocument, chooseAssets = false) {
     if (desktop.workspace) { desktop.unavailable(); return; }
     returnFocusRef.current = window.document.activeElement instanceof HTMLElement ? window.document.activeElement : null;
     setClientAsset(null);
@@ -850,7 +946,7 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
     setTypeGroup(null);
     setShowDocumentTypeOptions(false);
     setModalNotice(null);
-    setUploadStep('scope');
+    setUploadStep(chooseAssets ? 'assets' : 'scope');
     setModalMode('edit');
     setNotice(null);
   }
@@ -987,6 +1083,21 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
     updateDraft('title', '');
   }
 
+  function reviewSelection() {
+    setSelectionReturn({ step: uploadStep, types: showDocumentTypeOptions, assetIds: draft.assetIds });
+    setAssetSearch('');
+    setShowDocumentTypeOptions(false);
+    setUploadStep('assets');
+  }
+
+  function finishSelection(cancel: boolean) {
+    if (!selectionReturn) return;
+    if (cancel) updateDraft('assetIds', selectionReturn.assetIds);
+    setUploadStep(selectionReturn.step);
+    setShowDocumentTypeOptions(selectionReturn.types);
+    setSelectionReturn(null);
+  }
+
   function toggleAsset(assetId: string) {
     if (busy) return;
     setDraft((current) => ({
@@ -1050,6 +1161,7 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
         setModalNotice({ tone: 'error', message: 'Choose at least one asset.' });
         return;
       }
+      if (selectionReturn) return finishSelection(false);
       setDocumentTypeSearch('');
       setTypeGroup(null);
       setShowDocumentTypeOptions(true);
@@ -1064,6 +1176,7 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
 
   function returnToPreviousUploadStep() {
     setModalNotice(null);
+    if (selectionReturn) return finishSelection(true);
     if (uploadStep === 'details' && uploadContext?.initialFiles?.length) {
       setDocumentTypeSearch('');
       setTypeGroup(null);
@@ -1229,6 +1342,7 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
   function closeModal() {
     if (busyRef.current) return;
     setModalNotice(null);
+    if (selectionReturn) return finishSelection(true);
     setShowDocumentTypeOptions(false);
     setModalMode(null);
     uploadContext?.onClose();
@@ -1326,7 +1440,8 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
                   <strong>
                     {document.assetLinks.length > 0 && <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"><path d="M12 2 22 7.5v10L12 23 2 17.5v-10L12 2ZM2 7.5l10 5.4 10-5.4M12 13v10" /></svg>}
                     <span>{document.assetLinks[0]?.title ?? 'General document'}</span>
-                    {document.assetLinks.length > 1 && <small>+{document.assetLinks.length - 1} more</small>}
+                        {document.assetLinks.length > 1 && <LinkedAssetReview links={document.assetLinks} disabled={busy}
+                          onEdit={desktop.workspace || document.sharedOutsideRegister ? undefined : () => openEditModal(document, true)} />}
                   </strong>
                 </div>
                 <div className={styles.cardDetail}>
@@ -1372,14 +1487,14 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
             <p className={styles.documentNotes}>{document.notes}</p>
           </div> : null}
 
-          <div className={styles.assetLinkRow}>
+          {isDeleted && <div className={styles.assetLinkRow}>
             <span className={styles.assetLinkLabel}><Icon name="link" /> Linked assets</span>
             <span className={styles.linkedAssetNames}>
               {document.assetLinks.length
                 ? document.assetLinks.map((asset) => asset.title).join(' · ')
                 : 'Account-level document'}
             </span>
-          </div>
+          </div>}
 
           <div className={styles.documentActions} data-recycle-actions={isDeleted ? 'true' : undefined}>
             <SavedDocumentPreviewButton href={downloadUrl} name={document.fileName} className={`${styles.actionButton} ${styles.previewButton}`}><Icon name="eye" /> Preview</SavedDocumentPreviewButton>
@@ -1649,7 +1764,7 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
                 {uploadStep === 'destination' && <p>Choose where to save this document.</p>}
                 {filterProgress}
                 {filingDocument && <p className={styles.filingQuestion}>How would you like to file this document?</p>}
-                {uploadStep === 'scope' && modalMode === 'edit' && <p>Review the asset link and update the document details.</p>}
+                {uploadStep === 'scope' && modalMode === 'edit' && <p className={styles.filingQuestion}>How would you like to update this document?</p>}
                 {(uploadStep === 'files' || uploadStep === 'details' || (uploadStep === 'scope' && modalMode === 'edit')) && assetSubheader}
                 {modalMode === 'upload' && (uploadStep === 'files' || uploadStep === 'details') && typeScope === 'general' && <p>General document</p>}
                 {modalMode === 'edit' && uploadStep === 'scope' && !draft.assetIds.length && <p>General document</p>}
@@ -1677,21 +1792,22 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
                     <span className={categoryStyles.icon}><Icon name="link" /></span><strong>Client asset</strong>
                   </button>
                 </div>}
-                {filingDocument || (filtering && uploadStep === 'scope') ? <div className={styles.filingChoices}>
-                  <ScopeChoice colour="green" icon={<Icon name="link" />} label="Related to an asset"
-                    description={filtering ? "Choose one or more assets." : "Link this document to a specific asset."} onClick={() => {
+                {uploadStep === 'scope' && <div className={styles.filingChoices}>
+                  <ScopeChoice colour="green" icon={<Icon name="link" />}
+                    label={modalMode === 'edit' ? draft.assetIds.length ? 'Change assets' : 'Link to assets' : 'Related to an asset'}
+                    description={filtering ? 'Choose one or more assets.' : modalMode === 'edit' && draft.assetIds.length
+                      ? 'Add or remove linked assets.' : 'Link this document to a specific asset.'}
+                    onClick={() => {
                       if (filtering && !draft.assetIds.length) updateDraft('documentType', '');
+                      setAssetSearch('');
                       setUploadStep('assets');
                     }} />
-                  {!disposed && <ScopeChoice colour="blue" icon={<Icon name="document" />} label="General document"
-                    description={filtering ? "Show documents without an asset." : "Save without linking to an asset."} onClick={chooseGeneralDocument} />}
-                </div> : uploadStep === 'scope' && <div className={styles.scopeChoices}>
-                  <button type="button" className={categoryStyles.card} data-category="licence" onClick={() => setUploadStep('assets')}>
-                    <span className={categoryStyles.icon}><Icon name="link" /></span><strong>{modalMode !== 'edit' ? 'Related to an asset' : draft.assetIds.length ? 'Change asset' : 'Link to an asset'}</strong>
-                  </button>
-                  {!disposed && (modalMode !== 'edit' || draft.assetIds.length > 0) && <button type="button" className={categoryStyles.card} onClick={chooseGeneralDocument}>
-                    <span className={categoryStyles.icon}><Icon name="document" /></span><strong>{modalMode === 'edit' ? 'Change to general document' : 'General document'}</strong>
-                  </button>}
+                  {!disposed && (modalMode !== 'edit' || draft.assetIds.length > 0) &&
+                    <ScopeChoice colour="blue" icon={<Icon name="document" />}
+                      label={modalMode === 'edit' ? 'Change to general document' : 'General document'}
+                      description={filtering ? 'Show documents without an asset.' : modalMode === 'edit'
+                        ? 'Remove all asset links.' : 'Save without linking to an asset.'}
+                      onClick={chooseGeneralDocument} />}
                 </div>}
                 {modalMode === 'upload' && uploadStep === 'files' ? (
                   <>

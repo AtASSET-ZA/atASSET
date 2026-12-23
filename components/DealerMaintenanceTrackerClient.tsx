@@ -1888,14 +1888,14 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
         <LeadManageDialog closeLabel="Close tracking management" title={managedAsset.assetTitle}
           description={trackingAssetMeta(managedAsset).replace('Current Usage:', 'Usage:')} onClose={() => {setShareRecord(null);setPinRecord(null);setManagedAccessId(null)}} ownerLayout={!dealerAppMode}>
           <div className={assetStyles.optionsContent}>
-            {pinRecord && pinRecord===managedAsset.nextMaintenance?.id ? <PinSettings kind="job" id={pinRecord} back={()=>setPinRecord(null)}/> : <WholeRowGrid className={`${assetStyles.optionsGrid} ${assetStyles.assetOptionsGrid} ${assetStyles.ownerCommandGrid} ${manageActionStyles.grid} ${dealerAppMode ? '' : registerActions.menu}`} data-manage-actions>
+            {pinRecord && pinRecord===managedAsset.nextMaintenance?.id ? <PinSettings kind="job" id={pinRecord} back={()=>setPinRecord(null)}/> : <WholeRowGrid className={`${assetStyles.optionsGrid} ${assetStyles.assetOptionsGrid} ${assetStyles.ownerCommandGrid} ${manageActionStyles.grid} ${owner.maintenanceMenu} ${dealerAppMode ? '' : registerActions.menu}`} data-manage-actions>
               <AppMaintenanceActions ownerManage apiBase={`/api/dealer/maintenance/${managedAsset.accessId}`} assetTitle={managedAsset.assetTitle} scheduleLabel={managedAsset.scheduleProposals.some(p => p.status === 'pending') ? 'Create schedule' : managedAsset.nextMaintenance?.status === 'upcoming' ? 'Edit schedule' : 'Schedule maintenance'} canViewChecklist={managedAsset.permissions.canAddMaintenance || managedAsset.permissions.canViewMaintenanceReports || managedAsset.permissions.canCreateMaintenanceSchedules} canParts={managedAsset.permissions.canViewParts || managedAsset.permissions.canAddParts} onRecord={managedAsset.permissions.canAddMaintenance ? () => { setManagedAccessId(null); beginAdd(managedAsset); } : undefined} onSchedule={managedAsset.permissions.canCreateMaintenanceSchedules ? () => { setManagedAccessId(null); setSelectedSchedule(managedAsset.nextMaintenance?.status === 'upcoming' ? managedAsset.nextMaintenance.id : null); setNewSchedule(managedAsset.nextMaintenance?.status === 'done'); setScheduleAccessId(managedAsset.accessId); } : undefined} />
               {!dealerAppMode && managedAsset.ownerUserId===managedAsset.dealerUserId && managedAsset.nextMaintenance?.status==='upcoming' &&
                 <>
-                <button type="button" className={assetStyles.optionActionButton} onClick={()=>setShareRecord(managedAsset.nextMaintenance!.id)}>
-                  <ShareIcon/><span><strong>Share</strong><small>WhatsApp, QR code or link.</small></span></button>
-                <button type="button" className={assetStyles.optionActionButton} onClick={()=>setPinRecord(managedAsset.nextMaintenance!.id)}>
-                  <PinIcon/><span><strong>Temporary PIN</strong><small>Manage access to this job.</small></span></button></>}
+                <button data-maintenance-action="share" type="button" className={assetStyles.optionActionButton} onClick={()=>setShareRecord(managedAsset.nextMaintenance!.id)}>
+                  <i aria-hidden="true"><ShareIcon/></i><span><strong>Share</strong><small>WhatsApp, QR code or link.</small></span></button>
+                <button data-maintenance-action="pin" type="button" className={assetStyles.optionActionButton} onClick={()=>setPinRecord(managedAsset.nextMaintenance!.id)}>
+                  <i aria-hidden="true"><PinIcon/></i><span><strong>Temporary PIN</strong><small>Manage access to this job.</small></span></button></>}
                   <button data-manage-action="whatsapp"
                     type="button"
                     className={`${assetStyles.optionActionButton} ${assetStyles.ownerCommandAction} ${assetStyles.optionFeaturedButton} ${leadStyles.whatsAppActionButton}`}

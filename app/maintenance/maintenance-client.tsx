@@ -1,4 +1,5 @@
 'use client';
+import MaintenanceFeedback, {useMaintenanceFields} from '../../components/MaintenanceFeedback';
 
 import MaintenanceScheduleFooter, {ReviewHistory, cardScheduleReview} from '../../components/MaintenanceScheduleFooter';
 import { maintenanceUnit, nextMaintenancePreview, type CompletionBatch } from '../../lib/maintenance-units';
@@ -583,6 +584,7 @@ export default function MaintenanceClient({
   const [summary, setSummary] = useState<MaintenanceSummary>(EMPTY_SUMMARY);
   const [notice, setNotice] = useState<Notice>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const validation = useMaintenanceFields();
   const [isSaving, setIsSaving] = useState(false);
   const [scheduleStep, setScheduleStep] = useState(0);
   const [choosingManager, setChoosingManager] = useState(false);
@@ -937,6 +939,7 @@ export default function MaintenanceClient({
   }
 
   function updateDraft(update: Partial<MaintenanceDraft>) {
+    setNotice(null);
     setDraft((current) => {
       if (!current) return current;
       const next = { ...current, ...update };
@@ -1430,14 +1433,14 @@ export default function MaintenanceClient({
             </header>
             <div className={`${registerStyles.modalScrollBody} ${registerStyles.optionsScrollBody} ${umbrellaStyles.manageMenuBody}`}>
               <div className={`${registerStyles.optionsContent} ${umbrellaStyles.manageMenuContent}`}>
-                {pinEditor ? <PinSettings kind="job" id={managedRecord.id} back={()=>setPinEditor(false)}/> : <WholeRowGrid className={`${registerStyles.optionsGrid} ${registerStyles.assetOptionsGrid} ${umbrellaStyles.manageMenuGrid}`}>
-              {desktop.can('scheduleMaintenance') && (!desktop.workspace || managedRecord.status === 'upcoming') && <button className={`${registerStyles.optionActionButton} ${registerStyles.optionFeaturedButton} ${umbrellaStyles.manageMenuAction}`} type="button" onClick={() => { setManagedRecord(null); openEdit(managedRecord); }}><i className={`${umbrellaStyles.manageMenuIconTile} ${umbrellaStyles.manageMenuEditIcon}`} aria-hidden="true"><svg className={umbrellaStyles.manageMenuIconGlyph} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m16 3 5 5M4 20l4-1L20 7a2.1 2.1 0 0 0-3-3L5 16l-1 4Z" /></svg></i><span><strong>Edit</strong><small className={umbrellaStyles.menuOptionSubtitle}>Update maintenance details.</small></span></button>}
-              <button className={`${registerStyles.optionActionButton} ${umbrellaStyles.manageMenuAction} ${umbrellaStyles.manageMenuReport}`} type="button" onClick={() => { setChecklistAssetId(managedRecord.assetId); setManagedRecord(null); setModalMode('checklists'); }}><i className={`${umbrellaStyles.manageMenuIconTile} ${umbrellaStyles.manageMenuReportIcon}`} aria-hidden="true"><svg className={umbrellaStyles.manageMenuIconGlyph} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="3" width="16" height="18" rx="3" /><path d="m7 8 1 1 2-2m-3 7 1 1 2-2M13 8h4m-4 6h4" /></svg></i><span><strong>Download checklist</strong><small className={umbrellaStyles.menuOptionSubtitle}>Choose PDF checklist items for this asset.</small></span></button>
-              {!desktop.workspace && managedRecord.status==='upcoming' && <button type="button" className={`${registerStyles.optionActionButton} ${umbrellaStyles.manageMenuAction}`} onClick={()=>setSharing(true)}>
+                {pinEditor ? <PinSettings kind="job" id={managedRecord.id} back={()=>setPinEditor(false)}/> : <WholeRowGrid className={`${styles.maintenanceMenu} ${registerStyles.optionsGrid} ${registerStyles.assetOptionsGrid} ${umbrellaStyles.manageMenuGrid}`}>
+              {desktop.can('scheduleMaintenance') && (!desktop.workspace || managedRecord.status === 'upcoming') && <button data-maintenance-action="edit" className={`${registerStyles.optionActionButton} ${registerStyles.optionFeaturedButton} ${umbrellaStyles.manageMenuAction}`} type="button" onClick={() => { setManagedRecord(null); openEdit(managedRecord); }}><i className={`${umbrellaStyles.manageMenuIconTile} ${umbrellaStyles.manageMenuEditIcon}`} aria-hidden="true"><svg className={umbrellaStyles.manageMenuIconGlyph} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m16 3 5 5M4 20l4-1L20 7a2.1 2.1 0 0 0-3-3L5 16l-1 4Z" /></svg></i><span><strong>Edit</strong><small className={umbrellaStyles.menuOptionSubtitle}>Update maintenance details.</small></span></button>}
+              <button data-maintenance-action="checklist" className={`${registerStyles.optionActionButton} ${umbrellaStyles.manageMenuAction} ${umbrellaStyles.manageMenuReport}`} type="button" onClick={() => { setChecklistAssetId(managedRecord.assetId); setManagedRecord(null); setModalMode('checklists'); }}><i className={`${umbrellaStyles.manageMenuIconTile} ${umbrellaStyles.manageMenuReportIcon}`} aria-hidden="true"><svg className={umbrellaStyles.manageMenuIconGlyph} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="3" width="16" height="18" rx="3" /><path d="m7 8 1 1 2-2m-3 7 1 1 2-2M13 8h4m-4 6h4" /></svg></i><span><strong>Download checklist</strong><small className={umbrellaStyles.menuOptionSubtitle}>Choose PDF checklist items for this asset.</small></span></button>
+              {!desktop.workspace && managedRecord.status==='upcoming' && <button data-maintenance-action="share" type="button" className={`${registerStyles.optionActionButton} ${umbrellaStyles.manageMenuAction}`} onClick={()=>setSharing(true)}>
                 <i className={umbrellaStyles.manageMenuIconTile}><ShareIcon/></i><span><strong>Share</strong><small className={umbrellaStyles.menuOptionSubtitle}>WhatsApp, QR code or link.</small></span></button>}
-              {!desktop.workspace && managedRecord.status==='upcoming' && <button type="button" className={`${registerStyles.optionActionButton} ${umbrellaStyles.manageMenuAction}`} onClick={()=>setPinEditor(true)}>
+              {!desktop.workspace && managedRecord.status==='upcoming' && <button data-maintenance-action="pin" type="button" className={`${registerStyles.optionActionButton} ${umbrellaStyles.manageMenuAction}`} onClick={()=>setPinEditor(true)}>
                 <i className={umbrellaStyles.manageMenuIconTile}><PinIcon/></i><span><strong>Temporary PIN</strong><small className={umbrellaStyles.menuOptionSubtitle}>Manage access to this job.</small></span></button>}
-              {!desktop.workspace && <button className={`${registerStyles.optionActionButton} ${registerStyles.optionDangerButton} ${umbrellaStyles.manageMenuAction}`} type="button" onClick={() => { setManagedRecord(null); openDelete(managedRecord); }} disabled={deletingRecordId === managedRecord.id}><i className={`${umbrellaStyles.manageMenuIconTile} ${umbrellaStyles.manageMenuRemoveIcon}`} aria-hidden="true"><svg className={umbrellaStyles.manageMenuIconGlyph} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7" /></svg></i><span><strong>Delete</strong><small className={umbrellaStyles.menuOptionSubtitle} style={{ whiteSpace: 'nowrap' }}>Remove here. Keep in reports.</small></span></button>}
+              {!desktop.workspace && <button data-maintenance-action="delete" className={`${registerStyles.optionActionButton} ${registerStyles.optionDangerButton} ${umbrellaStyles.manageMenuAction}`} type="button" onClick={() => { setManagedRecord(null); openDelete(managedRecord); }} disabled={deletingRecordId === managedRecord.id}><i className={`${umbrellaStyles.manageMenuIconTile} ${umbrellaStyles.manageMenuRemoveIcon}`} aria-hidden="true"><svg className={umbrellaStyles.manageMenuIconGlyph} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7" /></svg></i><span><strong>Delete</strong><small className={umbrellaStyles.menuOptionSubtitle} style={{ whiteSpace: 'nowrap' }}>Remove here. Keep in reports.</small></span></button>}
                 </WholeRowGrid>}
               </div>
             </div>
@@ -1591,19 +1594,17 @@ export default function MaintenanceClient({
                 ) : <ScheduleFields editing={!!editingRecordId} step={slide==='Notes' ? 4 : scheduleStep} draft={draft} update={updateDraft}
                   current={selectedDraftAsset?.usageReading ?? selectedDraftRecord?.currentUsage ?? null} />}
               </div>
-              {notice?.type === 'error' ? <p role="alert">{notice.text}</p> : null}
+              {validation.feedback ?? (notice?.type === 'error' ? <MaintenanceFeedback>{notice.text}</MaintenanceFeedback> : null)}
             </div>
             <footer className={styles.modalFooter}>
               {scheduleStep > 0 || !editingRecordId ? <button className={styles.secondaryButton} type="button" disabled={isSaving} onClick={() => { setNotice(null); if (scheduleStep > 0) setScheduleStep((step) => step - 1); else setModalMode('trigger-type'); }}>Back</button> : null}
               <button className={dialogStyles.cancelAction} type="button" onClick={closeModal} disabled={isSaving}>Cancel</button>
               {slide !== 'Manager' && slide !== 'Contact method' && slide !== 'Temporary PIN' && <button className={dialogStyles.primaryAction} data-primary-action type="button" disabled={isSaving || (slide === 'Dealer' && (choosingManager || !draft.routing?.dealerId))} onClick={(event) => {
-                if (scheduleStep === 0 && (draft.triggerType === 'date' || draft.combined) && !draft.dueDate) { setNotice({ type: 'error', text: 'Choose a due date.' }); return; }
+                if (!validation.validate(event.currentTarget.closest('section'))) return;
                 if (slide === 'Email reminder' && draft.routing) {
                   try { parseScheduleRouting(draft.routing); }
                   catch (error) { setNotice({type:'error',text:(error as Error).message}); return; }
                 }
-                const fields = event.currentTarget.closest('section')?.querySelectorAll<HTMLInputElement>('input');
-                if (fields && Array.from(fields).some((field) => !field.reportValidity())) return;
                 setNotice(null);
                 if (scheduleStep < lastStep) setScheduleStep((step) => step + 1);
                 else void submitDraft();
@@ -1651,7 +1652,7 @@ export default function MaintenanceClient({
                 <strong>{recordPendingQuickClear.readingWarning}</strong>
                 {desktop.can('updateUsage') ? <label>Actual reading today ({maintenanceUnit(recordPendingQuickClear.usageMetric)})
                   <input type="number" inputMode="decimal" min={recordPendingQuickClear.currentUsage??0} step="0.01"
-                    value={quickReading} onChange={e=>setQuickReading(e.target.value)} />
+                    value={quickReading} onChange={e=>{setQuickReading(e.target.value);setNotice(null);}} />
                 </label> : <span>Ask the owner to confirm the reading before repeating this job.</span>}
               </div>}
               {desktop.can('scheduleMaintenance') && recordPendingQuickClear.recurringEnabled && <label className={styles.repeatChoice}>
@@ -1661,9 +1662,9 @@ export default function MaintenanceClient({
                     ? nextMaintenancePreview(recordPendingQuickClear,todayInputDate(),recordPendingQuickClear.readingWarning ? quickReading.trim()?Number(quickReading):null : recordPendingQuickClear.currentUsage)
                     : nextServiceSummary(recordPendingQuickClear)) : 'No further reminders will be scheduled.'}</small>
                 </span>
-                <input type="checkbox" role="switch" checked={scheduleNext} disabled={busyCompleteId === recordPendingQuickClear.id} onChange={(event) => setScheduleNext(event.target.checked)} />
+                <input type="checkbox" role="switch" checked={scheduleNext} disabled={busyCompleteId === recordPendingQuickClear.id} onChange={(event) => {setScheduleNext(event.target.checked);setNotice(null);}} />
               </label>}
-              {notice?.type === 'error' ? <p role="alert">{notice.text}</p> : null}
+              {notice?.type === 'error' && <MaintenanceFeedback selector={quickReadingError(recordPendingQuickClear) ? 'input[type=number]' : undefined}>{notice.text}</MaintenanceFeedback>}
             </div>
             <footer className={styles.modalFooter}>
               <button className={dialogStyles.cancelAction} type="button" onClick={closeModal} disabled={busyCompleteId === recordPendingQuickClear.id}>Cancel</button>
@@ -1708,7 +1709,7 @@ export default function MaintenanceClient({
 
       {modalMode === 'delete' && recordPendingDelete ? (
         <div className={styles.modalBackdrop} data-website-overlay role="dialog" aria-modal="true" aria-labelledby="maintenance-delete-title">
-          <section className={`${styles.deleteConfirmModal} ${styles.schedulingDialog}`}>
+          <section className={`${styles.deleteConfirmModal} ${styles.schedulingDialog} ${styles.deleteMaintenance}`}>
             <header className={styles.modalHeader}>
               <div>
                 <h2 id="maintenance-delete-title">Are you sure you want to delete this?</h2>

@@ -1,0 +1,24 @@
+.message.message {
+  color: #ae1e2c;
+  font-size: 1rem;
+  font-weight: 750;
+  line-height: 1.45;
+  margin: .65rem 0 0;
+  text-align: left;
+}
+.invalid.invalid.invalid {
+  --field-red: #c72939;
+  border-color: var(--field-red) !important;
+  outline: 2px solid var(--field-red) !important;
+  outline-offset: 1px;
+  scroll-margin-block: .75rem;
+}
+:global(html[data-app-theme="dark"]) .message.message {color: #ffacb3}
+:global(html[data-app-theme="dark"]) .invalid.invalid.invalid {--field-red: #ff8e9a}
+@keyframes missingValue {
+  from {box-shadow: 0 0 0 3px rgb(214 36 52 / 42%)}
+  to {box-shadow: 0 0 0 .65rem rgb(214 36 52 / 0%)}
+}
+@media (prefers-reduced-motion: no-preference) {
+  .invalid.invalid.invalid {animation: missingValue .75s ease-out 3}
+}

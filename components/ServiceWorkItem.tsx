@@ -1,4 +1,5 @@
 'use client';
+import MaintenanceFeedback from './MaintenanceFeedback';
 
 import { useRef, useState } from 'react';
 import { sameAssetPart, type AssetPart } from '../lib/asset-parts';
@@ -92,8 +93,8 @@ export default function ServiceWorkItem({ itemKey, value, description, selected,
         </li>
       ))}</ul>}
       <div className={styles.partEntry}>
-        <label className={styles.field}><span>Part name</span><input ref={nameInput} disabled={busy} aria-label="Part name" placeholder="e.g. Oil filter" maxLength={160} value={part.name} onChange={event => setPart({ ...part, name: event.target.value })} /></label>
-        <label className={styles.field}><span>Part number</span><input disabled={busy} aria-label="Part number" placeholder="e.g. RE504836" maxLength={120} value={part.partNumber} onChange={event => setPart({ ...part, partNumber: event.target.value })} /></label>
+        <label className={styles.field}><span>Part name</span><input ref={nameInput} disabled={busy} aria-label="Part name" placeholder="e.g. Oil filter" maxLength={160} value={part.name} onChange={event => {setError('');setPart({ ...part, name: event.target.value });}} /></label>
+        <label className={styles.field}><span>Part number</span><input disabled={busy} aria-label="Part number" placeholder="e.g. RE504836" maxLength={120} value={part.partNumber} onChange={event => {setError('');setPart({ ...part, partNumber: event.target.value });}} /></label>
         <label className={styles.field}><span>Brand (optional)</span><input disabled={busy} aria-label="Part brand" placeholder="e.g. John Deere" maxLength={120} value={part.brand} onChange={event => setPart({ ...part, brand: event.target.value })} /></label>
       </div>
       {loadingParts && <small role="status">Loading parts…</small>}
@@ -101,7 +102,7 @@ export default function ServiceWorkItem({ itemKey, value, description, selected,
         <input type="checkbox" checked={saveToList} disabled={busy} onChange={event => setSaveToList(event.target.checked)} />
         Save to this asset’s parts list
       </label>}
-      {error && <p className={styles.error} role="alert">{error}</p>}
+      {error && <MaintenanceFeedback selector={!validText(part.name) ? '[aria-label="Part name"]' : !validText(part.partNumber) ? '[aria-label="Part number"]' : undefined}>{error}</MaintenanceFeedback>}
       <div className={styles.editorActions}>
         <button type="button" className={dialogStyles.cancelAction} disabled={busy || loadingParts || !part.name.trim() || !part.partNumber.trim()} onClick={() => void addPart()}>+ Add another</button>
         <button type="button" data-keyboard-action className={dialogStyles.primaryAction} disabled={busy || loadingParts} onClick={() => void addPart(undefined, true)}>Done</button>

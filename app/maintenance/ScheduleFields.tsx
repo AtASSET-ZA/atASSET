@@ -256,7 +256,7 @@ export function ScheduleFields({ step, draft, current, notesLimit, update, editi
   const value = step === 0 ? draft.dueUsage : amount;
   const formatted = numberText(value).replace(/,(?=\d{3}\b)/g, ' ');
   const input = <input aria-label={inputLabel} required type="number" inputMode={byDate ? 'numeric' : 'decimal'}
-    min={repeat ? (byDate ? 1 : 0.01) : 0} step={byDate ? 1 : 0.01}
+    max={!byDate && metric==='percentage' ? 100 : undefined} min={repeat ? (byDate ? 1 : 0.01) : 0} step={byDate ? 1 : 0.01}
     value={value} aria-describedby={byDate ? undefined : "schedule-unit"}
     onChange={({ target: { value } }) => update(step === 0 ? { dueUsage: value }
       : repeat ? { recurringIntervalValue: value } : { alertBeforeValue: value })} />;
@@ -284,7 +284,7 @@ export function ScheduleFields({ step, draft, current, notesLimit, update, editi
         step===0 ? <ScheduleDatePicker value={draft.dueDate} onChange={dueDate=>update({dueDate})} /> :
         <label className={styles.scheduleField}>
           <span>{repeat ? 'Repeat every' : 'Remind me'}</span>
-            <span className={styles.scheduleAmount}>
+            <span data-maintenance-box className={styles.scheduleAmount}>
               <input type="number" inputMode="numeric" aria-label={repeat?'Calendar repeat months':'Calendar reminder days'}
                 min={repeat?1:0} max={repeat?1200:36500} step={1} required
                 value={repeat ? draft.calendarMonths ?? '12' : draft.calendarDays ?? '7'}
@@ -305,7 +305,7 @@ export function ScheduleFields({ step, draft, current, notesLimit, update, editi
                 onChange={value => update(repeat ? { recurringIntervalUnit: value as DateIntervalUnit } : { alertBeforeUnit: value as DateIntervalUnit })} />
             </div>
           ) : (
-            <label className={styles.scheduleAmount}>
+            <label data-maintenance-box className={styles.scheduleAmount}>
               {input}
               {Number(value) >= 1000 && <b aria-hidden="true">{formatted}</b>}
               <span id="schedule-unit">{maintenanceUnit(metric, Number(value))}{step === 1 ? ' before' : ''}</span>

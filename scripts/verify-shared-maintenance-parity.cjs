@@ -129,6 +129,41 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    },timing,scheduledTypes);
    assert.deepEqual(disabled,expected);
  }
+ // Use the actual scheduling controls with the shared Next validation.
+ await page.evaluate(()=>{
+   const h=React.createElement;
+   function Fields(){
+     const validation=require('components/MaintenanceFeedback').useMaintenanceFields();
+     const [draft,setDraft]=React.useState({maintenanceType:'checkup',triggerType:'usage',combined:true,
+       usageMetric:'percentage',dueUsage:'',dueDate:'',alertBeforeValue:'5'});
+     const [email,setEmail]=React.useState('');
+     return h('section',{id:'validation'},
+       h(require('app/maintenance/ScheduleFields').ScheduleFields,{
+         draft,step:0,current:70,update:change=>setDraft(d=>({...d,...change}))
+       }),
+       h('input',{type:'email',required:true,value:email,onChange:e=>setEmail(e.target.value)}),
+       validation.feedback,
+       h('button',{onClick:e=>validation.validate(e.currentTarget.closest('section'))},'Validate step'));
+   }
+   fixtureRoot.render(h(Fields));
+ });
+ await page.waitForSelector('#validation');
+ assert.equal(await page.$('#validation [role=alert]'),null);
+ for(const [field,value] of [['[aria-label="Due date"]','01/02/2027'],['[aria-label="Due usage"]','80'],['[type=email]','person@example.com']]){
+   await click('Validate step');
+   await page.waitForSelector('#validation input'+field+':focus[aria-invalid=true]');
+   const feedback=await page.evaluate(()=>{
+     const input=document.activeElement;
+     const box=input.closest('[data-maintenance-box]')||input;
+     const alert=document.getElementById(input.getAttribute('aria-describedby').split(' ').at(-1));
+     return [getComputedStyle(box).outlineStyle,Number(getComputedStyle(alert).fontWeight),alert.textContent];
+   });
+   assert.equal(feedback[0],'solid');
+   assert.ok(feedback[1]>=700 && feedback[2].length>0);
+   await page.keyboard.type(value);
+   await page.waitForSelector('#validation [role=alert]',{hidden:true});
+   await page.waitForSelector('#validation [aria-invalid=true]',{hidden:true});
+ }
  // The card footer must work with a keyboard or touch and never turn a skip into a completion.
  await page.evaluate(()=>{
    window.events=[];
@@ -283,7 +318,12 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    assert.equal(checks.length,9);
    assert.equal(await page.$('[role=dialog] input:checked'),null);
    await checks[0].click();
+   assert.equal(await page.$('[aria-invalid=true]'),null);
+   await click('Save selected (1)');
+   await page.waitForSelector('input[aria-invalid=true]');
+   assert.ok(await page.evaluate(()=>document.activeElement.matches('input[aria-invalid=true]') && !events.length));
    await page.type('input[aria-label^="Completion date for"]','01/01/2024');
+   await page.waitForSelector('[aria-invalid=true]',{hidden:true});
    await click('Save selected (1)');
    await page.waitForFunction(()=>events.length===1 && !document.querySelector('[role=dialog]'));
    const [batch]=await page.evaluate(()=>events.splice(0));

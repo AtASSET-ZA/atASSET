@@ -1,4 +1,5 @@
 'use client';
+import MaintenanceFeedback, {useMaintenanceFields} from './MaintenanceFeedback';
 import {TemporaryPinChoice,TemporaryPinStep} from './ScopedPin';
 import type {DealerRecipient} from '../lib/dealer-schedule-recipients';
 import { assetDetailLine } from '../lib/asset-display-details';
@@ -156,6 +157,7 @@ export default function DealerMaintenanceScheduleModal({
   const lastStep = offerPin ? (temporaryPin ? 7 : 6) : recipient ? 5 : 3;
   const [scheduleStep, setScheduleStep] = useState(0);
   const [loading, setLoading] = useState(true);
+  const validation = useMaintenanceFields();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const dialogRef = useLeadDialog(dismiss, saving);
@@ -430,7 +432,7 @@ export default function DealerMaintenanceScheduleModal({
                 onChange={email=>setRecipient({...recipient,email:email as DealerRecipient['email'],address:''})}/>
               {recipient.email === 'custom' && <label className={styles.filterField}>
                 <span>Send assignment and reminders to</span>
-                <input type="email" maxLength={254} value={recipient.address} placeholder="name@example.com"
+                <input type="email" required maxLength={254} value={recipient.address} placeholder="name@example.com"
                   onChange={e=>setRecipient({...recipient,address:e.target.value})}/>
               </label>}
             </> : (
@@ -439,15 +441,13 @@ export default function DealerMaintenanceScheduleModal({
                 current={asset.currentUsage} notesLimit={4000} update={updateDraft} />
             )}
           </div>
-          {error ? <p role="alert">{error}</p> : null}
+          {validation.feedback ?? (error ? <MaintenanceFeedback>{error}</MaintenanceFeedback> : null)}
         </div>
         <footer className={styles.modalFooter}>
           {scheduleStep > 0 || (!initialRecord && !initialProposal) ? <button className={styles.secondaryButton} type="button" onClick={goBack} disabled={saving}>Back</button> : null}
           <button className={maintenanceStyles.cancelAction} type="button" onClick={dismiss} disabled={saving}>Cancel</button>
           {!(offerPin && scheduleStep === 5) && <button className={maintenanceStyles.primaryAction} data-primary-action type="button" disabled={saving} onClick={(event) => {
-            if (scheduleStep === 0 && (draft.triggerType === 'date' || draft.combined) && !draft.dueDate) { setError('Choose a due date.'); return; }
-            const fields = event.currentTarget.closest('section')?.querySelectorAll<HTMLInputElement>('input');
-            if (fields && Array.from(fields).some((field) => !field.reportValidity())) return;
+            if (!validation.validate(event.currentTarget.closest('section'))) return;
             setError('');
             if(scheduleStep===4 && recipient?.email==='custom' && !/^[a-z0-9._%+'-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(recipient.address.trim())){
               setError('Enter one valid reminder email address.');return;

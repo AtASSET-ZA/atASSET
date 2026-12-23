@@ -1,4 +1,5 @@
 'use client';
+import MaintenanceFeedback, {useMaintenanceFields} from './MaintenanceFeedback';
 
 import DateInput from './DateInput';
 import {useState,useEffect} from 'react';
@@ -53,6 +54,7 @@ export function cardScheduleReview(record:Job, includeLast=false){
 }
 
 export default function MaintenanceScheduleFooter({record,assetId,assetTitle,onReading,onComplete,onAdvance,onBatch,resume,onResumed}:Props){
+  const validation=useMaintenanceFields();
   const [step,setStep]=useState<'review'|'confirm'|'method'|'batch'|null>(null);
   const [value,setValue]=useState('');
   const [busy,setBusy]=useState(false);
@@ -118,10 +120,10 @@ export default function MaintenanceScheduleFooter({record,assetId,assetTitle,onR
       <b aria-hidden="true">+</b>
       <label>
         <span>{combinedDate?'Calendar interval':workName+' interval'}</span>
-        <span className={styles.period}>
-          <input type="number" min={calendar?1:0.01} step={calendar?1:0.01}
-            max={combinedDate?1200:undefined} disabled={busy} value={amount}
-            onChange={e=>(combinedDate?setMonths:setIntervalValue)(e.target.value)}/>
+        <span data-maintenance-box className={styles.period}>
+          <input type="number" required min={calendar?1:0.01} step={calendar?1:0.01}
+            max={combinedDate?1200:calendar?36500:period==='percentage'?100-(plan?.reading??0):undefined} disabled={busy} value={amount}
+            onChange={e=>{setError('');(combinedDate?setMonths:setIntervalValue)(e.target.value);}}/>
           {suffix}
         </span>
       </label>
@@ -170,8 +172,12 @@ export default function MaintenanceScheduleFooter({record,assetId,assetTitle,onR
       assetTitle={assetTitle} busy={busy} onClose={close} footer={step!=='review'?<>
         <button type="button" className={action.cancelAction} disabled={busy}
           onClick={()=>{setStep(step==='batch'?'method':'review');setError('');}}>Back</button>
-        {step==='batch' ? <button type="button" className={action.primaryAction} disabled={busy || !entries.length || (!!gaps && !confirmGaps)} onClick={saveBatch}>{busy?'Saving…':'Save selected ('+entries.length+')'}</button> : step==='confirm' && !warning && next && <button type="button" className={action.primaryAction} disabled={busy}
-          onClick={()=>void save(()=>onAdvance({...preview,restart}))}>{busy?'Saving…':'Restart schedule'}</button>}
+        {step==='batch' ? <button type="button" className={action.primaryAction} disabled={busy || !entries.length || (!!gaps && !confirmGaps)} onClick={e=>{if(validation.validate(e.currentTarget.closest('section')))saveBatch();}}>{busy?'Saving…':'Save selected ('+entries.length+')'}</button> : step==='confirm' && !warning && <button type="button" className={action.primaryAction} disabled={busy}
+          onClick={e=>{
+            if(!validation.validate(e.currentTarget.closest('section')))return;
+            if(!next){setError('Enter a valid interval within the schedule limit.');return;}
+            void save(()=>onAdvance({...preview,restart}));
+          }}>{busy?'Saving…':'Restart schedule'}</button>}
       </>:undefined}>
       <div className={styles.body} data-summary={choices.length>0 || undefined}>
         {step==='review' ? <>
@@ -204,7 +210,7 @@ export default function MaintenanceScheduleFooter({record,assetId,assetTitle,onR
                 {selected && <>
                   <DateInput aria-label={'Completion date for '+label} max={plan.reviewedOn} value={selected.date} disabled={busy}
                     onValueChange={date=>changeEntry(index,{...selected,date})} required/>
-                  {plan.metric && target.usage==null && <label>Actual {unit}<input type="number" step=".01" min="0" max={plan.reading??undefined}
+                  {plan.metric && target.usage==null && <label>Actual {unit}<input type="number" required step=".01" min="0" max={plan.reading??undefined}
                     disabled={busy} value={selected.reading??''} onChange={e=>changeEntry(index,{...selected,reading:e.target.value===''?null:Number(e.target.value)})}/></label>}
                 </>}
               </div>;
@@ -213,9 +219,9 @@ export default function MaintenanceScheduleFooter({record,assetId,assetTitle,onR
           {gaps>0 && <label className={styles.gaps}><input type="checkbox" disabled={busy} checked={confirmGaps} onChange={e=>setConfirmGaps(e.target.checked)}/>
             Skip {gaps} earlier unselected {gaps===1?'interval':'intervals'} without marking work complete.</label>}
         </> : warning ? onReading ? (
-          <form className={styles.form} onSubmit={e=>{
+          <form noValidate className={styles.form} onSubmit={e=>{
             e.preventDefault();
-            if(!value.trim())return;
+            if(!validation.validate(e.currentTarget) || !value.trim())return;
             void save(async()=>{
               const result=await fetch('/api/maintenance/'+encodeURIComponent(record.id)+'/reading',{
                 method:'POST',headers:{'Content-Type':'application/json'},
@@ -242,9 +248,6 @@ export default function MaintenanceScheduleFooter({record,assetId,assetTitle,onR
               maintenanceDate(plan.reviewedOn),nextDate,
               record.calendarLimit?'months':record.recurringIntervalUnit??'',true)}
           </div>
-          {!next && <p role="alert">{plan.metric==='percentage'
-            ? 'Enter a positive interval that keeps the next reading at or below 100%.'
-            : 'Enter a valid positive interval. Calendar intervals must be whole numbers.'}</p>}
           <div className={styles.skipNotice}>
             <WarningIcon/>
             <div>
@@ -259,7 +262,7 @@ export default function MaintenanceScheduleFooter({record,assetId,assetTitle,onR
             {nextReading && nextDate && ', whichever comes first'}.
           </p>}
         </>}
-        {error && <p role="alert">{error}</p>}
+        {validation.feedback ?? (error && <MaintenanceFeedback>{error}</MaintenanceFeedback>)}
       </div>
     </MaintenanceEntryChoice>,document.body)}
   </div>;

@@ -24,6 +24,7 @@ export type AssetRegisterSummary = {
 };
 
 export type AssetRegisterInput = {
+  makePrimary?: boolean;
   registerKind?: 'business' | 'client';
   businessName?: string | null;
   email?: string | null;
@@ -1334,10 +1335,23 @@ export async function updateAssetRegister(userId: string, registerId: string, in
   const hasLogoVisibility = Object.prototype.hasOwnProperty.call(input, 'showLogosOnRegister');
 
   const {saveBusinessResult} = await import('./business-credits');
-  const result = await saveBusinessResult(userId, 'Updated a register', writer => writer.query<AssetRegisterRow>(
+  const result = await saveBusinessResult(userId, 'Updated a register', async writer => {
+    if (input.makePrimary) {
+      // Lock in a consistent order across concurrent promotions and deletions.
+      const locked = await writer.query<{id: string}>(
+        'select id from public.asset_registers where user_id = $1 order by id for update', [userId],
+      );
+      if (!locked.rows.some(row => row.id === registerId)) throw new Error('ASSET_REGISTER_NOT_FOUND');
+      await writer.query(
+        'update public.asset_registers set is_primary = false, updated_at = now() where user_id = $1 and is_primary and id::text <> $2',
+        [userId, registerId],
+      );
+    }
+    return writer.query<AssetRegisterRow>(
     `
       update public.asset_registers
       set
+        is_primary = is_primary or $13::boolean,
         business_name = $3,
         email = $4,
         phone = $5,
@@ -1380,8 +1394,10 @@ export async function updateAssetRegister(userId: string, registerId: string, in
       normalizeLogoVisibility(input.showLogosOnRegister, true),
       input.includeInCombinedTotals ?? null,
       input.financialYearEnd ?? null,
+      input.makePrimary === true,
     ],
-  ), saved => saved.rows.length ? 'register-edit:' + crypto.randomUUID() : null);
+    );
+  }, saved => saved.rows.length ? 'register-edit:' + crypto.randomUUID() : null, {transactional: input.makePrimary === true});
 
   if (!result.rows[0]) {
     throw new Error('ASSET_REGISTER_NOT_FOUND');

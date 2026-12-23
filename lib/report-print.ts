@@ -96,6 +96,7 @@ export type AssetRegisterSummaryRow = {
 };
 
 export type AssetRegisterSummaryPayload = {
+  valuesIncludeVat?: boolean;
   logoUrl: string;
   generatedAt: string;
   reportTitle?: string;
@@ -2575,7 +2576,7 @@ function renderFullRegisterNotes(rows: ReportKeyValue[]): string {
   `;
 }
 
-function renderFullRegisterAssetRows(rows: AssetRegisterSummaryRow[], emptyMessage?: string): string {
+function renderFullRegisterAssetRows(rows: AssetRegisterSummaryRow[], emptyMessage?: string, valuesIncludeVat = false): string {
   if (!rows.length) {
     return `<div class="fullRegisterEmpty">${escapeHtml(emptyMessage || 'No assets are currently saved in this register.')}</div>`;
   }
@@ -2642,7 +2643,7 @@ function renderFullRegisterAssetRows(rows: AssetRegisterSummaryRow[], emptyMessa
                 ${row.fieldRules?.market !== false ? `<span class="fullRegisterSellingLabel">Realistic selling price</span>
                 <strong class="fullRegisterSellingValue">${escapeHtml(row.realisticSellingPrice || 'N/A')}</strong>` : ''}
                 ${row.fieldRules?.replacement !== false && replacementPrice !== '-' ? `<b class="fullRegisterReplacementValue">Replacement value: ${escapeHtml(replacementPrice)}</b>` : ''}
-                <small>${row.countsInRegisterTotal === false ? 'Excluded from totals · ' : ''}All values excl. VAT</small>
+                <small>${row.countsInRegisterTotal === false ? 'Excluded from totals · ' : ''}All values ${valuesIncludeVat ? 'incl.' : 'excl.'} VAT</small>
               </div>
             </article>
           `;
@@ -3447,7 +3448,7 @@ export function buildAssetRegisterSummaryReportHtml(payload: AssetRegisterSummar
             <span>Realistic selling price</span>
             <strong>${escapeHtml(payload.realisticSellingPrice || 'N/A')}</strong>
           </div>
-          <small>Excl. VAT${payload.sellingAssessmentNote ? ` · ${escapeHtml(payload.sellingAssessmentNote)}` : ''}</small>
+          <small>${payload.valuesIncludeVat ? 'Incl.' : 'Excl.'} VAT${payload.sellingAssessmentNote ? ` · ${escapeHtml(payload.sellingAssessmentNote)}` : ''}</small>
         </aside>
       </section>
 
@@ -3460,7 +3461,7 @@ export function buildAssetRegisterSummaryReportHtml(payload: AssetRegisterSummar
           <h2>${escapeHtml(assetSectionTitle)}</h2>
           <span>${escapeHtml(String(payload.rows.length))} ${payload.rows.length === 1 ? 'asset' : 'assets'}</span>
         </div>
-        ${renderFullRegisterAssetRows(payload.rows, payload.emptyStateMessage)}
+        ${renderFullRegisterAssetRows(payload.rows, payload.emptyStateMessage, payload.valuesIncludeVat)}
       </section>
 
       <footer class="fullRegisterFooter">

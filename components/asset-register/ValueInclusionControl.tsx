@@ -3,7 +3,8 @@
 import { useId } from 'react';
 import styles from './ValueInclusionControl.module.css';
 
-export default function ValueInclusionControl({ checked, onChange, disabled = false, combined = false }: {
+export default function ValueInclusionControl({ checked, onChange, disabled = false, combined = false, title, helperText }: {
+  title?: string; helperText?: string;
   checked: boolean; onChange: (checked: boolean) => void; disabled?: boolean; combined?: boolean;
 }) {
   const id = useId();
@@ -16,8 +17,8 @@ export default function ValueInclusionControl({ checked, onChange, disabled = fa
   return (
     <label className={styles.control} data-combined={combined || undefined}>
       <span>
-        <strong id={id}>{combined ? 'Include in combined totals' : 'Include in register total'}</strong>
-        <small id={id + '-help'} className={styles.assetHelper}>{description}</small>
+        <strong id={id}>{title ?? (combined ? 'Include in combined totals' : 'Include in register total')}</strong>
+        <small id={id + '-help'} className={styles.assetHelper}>{helperText ?? description}</small>
       </span>
       <input type="checkbox" role="switch" aria-labelledby={id} aria-describedby={id + '-help'}
         checked={checked} onChange={event => onChange(event.target.checked)} disabled={disabled} />

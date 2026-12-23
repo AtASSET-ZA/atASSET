@@ -146,5 +146,14 @@ test('register create/edit persists inclusion and SQL totals match umbrella and 
     assert.equal(updated.includeInCombinedTotals,false, 'unrelated edits preserve the flag');
     assert.equal((await api.updateAssetRegister('owner',created.id,{businessName:'Renamed',includeInCombinedTotals:true})).includeInCombinedTotals,true);
     assert.equal(await api.getAssetRegisterForUser('other-owner',created.id).catch(()=>null),null);
+    const promoted = await api.updateAssetRegister('owner',created.id,{businessName:'Renamed',makePrimary:true});
+    assert.equal(promoted.isPrimary,true);
+    const previousPrimary = await api.getAssetRegisterForUser('owner',registerId);
+    assert.equal(previousPrimary.isPrimary,false);
+    assert.equal(previousPrimary.isSelected,true);
+    await assert.rejects(api.updateAssetRegister('owner',b,{businessName:'Missing',makePrimary:true}),/ASSET_REGISTER_NOT_FOUND/);
+    await api.updateAssetRegister('owner',created.id,{businessName:'Renamed',makePrimary:false});
+    assert.equal((await api.getOrCreatePrimaryAssetRegister('owner')).id,created.id);
+    assert.equal((await db.query("SELECT id FROM asset_registers WHERE user_id='owner' AND is_primary")).rows.length,1);
   } finally { await db.close(); }
 });

@@ -13,6 +13,7 @@ import { getDb } from './db';
 import {
   ensureAssetRegisterTables,
   getAssetRegisterForUser,
+  getOrCreatePrimaryAssetRegister,
   getSelectedAssetRegister,
 } from './asset-registers';
 import type { CabType, ConditionKey, DriveType, TractorType } from './tractor-data';
@@ -2663,7 +2664,7 @@ export async function createManualAssetRegisterItem(
 ): Promise<AssetRegisterItem> {
   const activeRegister = batch?.register ?? (input.registerId
     ? await getAssetRegisterForUser(userId, input.registerId)
-    : await getSelectedAssetRegister(userId));
+    : await getOrCreatePrimaryAssetRegister(userId));
 
   if (!activeRegister) {
     throw new Error('ASSET_REGISTER_NOT_FOUND');
@@ -3986,7 +3987,7 @@ export async function createAssetRegisterItemFromValuation(input: {
   const db = getDb();
   const activeRegister = input.registerId
     ? await getAssetRegisterForUser(input.userId, input.registerId)
-    : await getSelectedAssetRegister(input.userId);
+    : await getOrCreatePrimaryAssetRegister(input.userId);
 
   if (!activeRegister) {
     throw new Error('ASSET_REGISTER_NOT_FOUND');
@@ -4134,7 +4135,7 @@ export async function createAssetRegisterItemFromGenericValuation(input: {
   const db = getDb();
   const activeRegister = input.registerId
     ? await getAssetRegisterForUser(input.userId, input.registerId)
-    : await getSelectedAssetRegister(input.userId);
+    : await getOrCreatePrimaryAssetRegister(input.userId);
 
   if (!activeRegister) {
     throw new Error('ASSET_REGISTER_NOT_FOUND');

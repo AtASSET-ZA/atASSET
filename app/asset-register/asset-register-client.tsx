@@ -4692,7 +4692,7 @@ function buildExportDetail(asset: RegisterAsset): string {
 }
 
 function summaryValueInclVat(valueExVat: number): number {
-  return Math.round(valueExVat * ASSET_REGISTER_SUMMARY_VAT_MULTIPLIER);
+  return Math.round(valueExVat * 115 / 100);
 }
 
 function registerAssetDedupeKey(asset: RegisterAsset, index: number): string {
@@ -5854,8 +5854,8 @@ export default function AssetRegisterClient({
   const assetFilterWrapRef = useRef<HTMLDivElement | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState<PageSize>(DEFAULT_PAGE_SIZE);
-  const [registerValueVatMode, setRegisterValueVatMode] = useState<'excluded' | 'included'>('excluded');
-  const [replacementValueVatMode, setReplacementValueVatMode] = useState<'excluded' | 'included'>('excluded');
+  const [registerValueVatMode, setRegisterValueVatMode] = useState<'excluded' | 'included'>(disposedMode ? 'excluded' : 'included');
+  const [replacementValueVatMode, setReplacementValueVatMode] = useState<'excluded' | 'included'>(disposedMode ? 'excluded' : 'included');
   const [assetGroupValueVatModes, setAssetGroupValueVatModes] = useState<Record<string, 'excluded' | 'included'>>({});
   const [savedSaleability,setSavedSaleability] = useState<Record<string,SavedSaleability>>({});
   const [saleabilityLoading,setSaleabilityLoading] = useState(true);
@@ -8901,7 +8901,8 @@ export default function AssetRegisterClient({
     setIsAssetFilterOpen(false);
 
 
-    const currentRegisterId = String(activeRegister?.id || activeRegisterId || '').trim();
+    const primaryId = assetRegisters.find(register => register.isPrimary)?.id;
+    const currentRegisterId = String((!isDealerAccountRegister && primaryId) || activeRegister?.id || activeRegisterId || '').trim();
     setAddAssetTargetRegisterId(
       addAssetRegisterOptions.some((option) => option.value === currentRegisterId)
         ? currentRegisterId
@@ -15798,7 +15799,7 @@ export default function AssetRegisterClient({
                       const groupValueExVat = disposedMode ? countedDisposals.reduce((sum, record) => sum + Math.round(record.amount! * 100), 0) / 100 : groupRegisterValue(group, assets);
                       const groupValueVatMode = assetGroupValueVatModes[group.id] ?? registerValueVatMode;
                       const displayedGroupValue = groupValueVatMode === 'included'
-                        ? Math.round(groupValueExVat * ASSET_REGISTER_SUMMARY_VAT_MULTIPLIER)
+                        ? summaryValueInclVat(groupValueExVat)
                         : groupValueExVat;
                       const additionalAssetCount = Math.max(0, group.members.length - 1);
                       const canReceiveDraggedAsset = canDropAssetIntoGroup(draggingAssetId, group);
@@ -15989,7 +15990,7 @@ export default function AssetRegisterClient({
                     const isManualValueAsset = asset.selectedMethod === 'manual';
                     const assetValueVatMode = assetValueVatModes[asset.id] ?? registerValueVatMode;
                     const displayedAssetValue = assetValueVatMode === 'included'
-                      ? Math.round(Number(asset.value || 0) * ASSET_REGISTER_SUMMARY_VAT_MULTIPLIER)
+                      ? summaryValueInclVat(Number(asset.value || 0))
                       : asset.value;
                     const assetValueVatLabel = assetValueVatMode === 'included' ? 'Incl. VAT' : 'Excl. VAT';
                     const assetValueVatToggleLabel = 'Include VAT in asset value';

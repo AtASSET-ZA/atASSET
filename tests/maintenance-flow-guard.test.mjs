@@ -48,7 +48,10 @@ test('Desktop completion uses the servicing form and server acknowledgement', ()
   const serviceModal = source('components/DesktopServiceModal.tsx');
   const completionRoute = source('app/api/maintenance/[maintenanceId]/complete/route.ts');
 
-  assert.match(desktopClient, /function openComplete\(record: MaintenanceRecord\)/);
+  assert.match(desktopClient, /function openComplete\(record: MaintenanceRecord,\s*fromReview\s*=\s*false\)/);
+  assert.match(desktopClient, /setReviewingPast\(fromReview\)/);
+  assert.match(desktopClient, /openComplete\(record,\s*true\)/);
+  assert.match(desktopClient, /pastIntervals=\{reviewingPast\}/);
   assert.match(desktopClient, /<DesktopServiceModal/);
   assert.match(desktopClient, /Complete service/);
   assert.match(serviceModal, /Record completed \$\{actionName\}/);

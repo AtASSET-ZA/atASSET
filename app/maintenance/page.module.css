@@ -5819,6 +5819,15 @@
   column-gap: 1.15rem;
   row-gap: .8rem;
 }
+.ownerSchedule .schedulePair[data-combined] > .filterField {
+  align-content: start;
+  gap: .6rem;
+  min-width: 0;
+}
+.ownerSchedule .schedulePair[data-combined] > .filterField input {
+  min-height: 3.75rem;
+  box-sizing: border-box;
+}
 .schedulePair[data-combined] > :first-child { grid-column: 1 / -1; }
 .dueToggle .firstClause {display:inline-block;max-width:100%;text-wrap:balance}
 .ownerSchedule .dueToggle small {text-wrap:pretty}

@@ -172,6 +172,23 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    assert.deepEqual(await page.evaluate(()=>events.splice(0)),[['usage',true]]);
    await page.evaluate(work=>{
      const css=require('app/maintenance/page.module.css');
+     fixtureRoot.render(React.createElement('section',{className:[css.ownerSchedule,css.simpleScheduleDialog,css.schedulingDialog].join(' ')},
+       React.createElement('div',{className:css.scheduleQuestion},
+         React.createElement(require('app/maintenance/ScheduleFields').ScheduleFields,{
+           draft:{maintenanceType:work,triggerType:'usage',combined:true,usageMetric:'percentage',dueUsage:'80',dueDate:'',alertBeforeValue:'5'},
+           step:0,current:70,update:()=>{}
+         }))));
+   },work);
+   await page.waitForSelector('[data-combined] input[aria-label="Due date"]');
+   const fields=await page.$eval('[data-combined]',pair=>{
+     const date=pair.querySelector('input[aria-label="Due date"]');
+     const usage=pair.querySelector('input[type=number]').parentElement;
+     return [date,usage].map(el=>{const {top,height}=el.getBoundingClientRect();return {top,height};});
+   });
+   assert.equal(fields[0].height,fields[1].height);
+   if(width===1280)assert.equal(fields[0].top,fields[1].top);
+   await page.evaluate(work=>{
+     const css=require('app/maintenance/page.module.css');
      function Edit(){
        const [draft,setDraft]=React.useState({maintenanceType:work,triggerType:'usage',usageMetric:'hours',dueUsage:'3250',dueDate:'',alertBeforeValue:'50'});
        return React.createElement('section',{className:css.ownerSchedule},
@@ -276,6 +293,35 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  assert.equal(dates.match(/Next service on [0-9]+ [A-Za-z]+ [0-9]{4}/g)?.length,2);
  await click('Cancel');
  assert.deepEqual(await page.evaluate(()=>events.splice(0)),[]);
+ // Compare rendered pixels, since offsetWidth ignores an ancestor's zoom.
+ await page.setViewport({width:1920,height:1080});
+ await page.evaluate(()=>{
+   const canvas=document.getElementById('app').parentElement.insertBefore(document.createElement('div'),document.getElementById('app'));
+   canvas.dataset.websiteCanvas='';
+   canvas.style.zoom='1.2';
+   const overlays=document.createElement('div');
+   overlays.id=require('lib/website-canvas').WEBSITE_OVERLAY_ROOT_ID;
+   canvas.append(document.getElementById('app'),overlays);
+   const {WebsiteCanvasContext}=require('components/WebsitePortal');
+   const render=fixtureRoot.render.bind(fixtureRoot);
+   fixtureRoot.render=child=>render(React.createElement(WebsiteCanvasContext.Provider,{value:true},child));
+   fixtureRoot.render(React.createElement(require('components/MaintenanceEntryChoice').default,{
+     step:'timing',assetTitle:'2022 John Deere 6135B',onClose:()=>{},onDone:()=>{},onUpcoming:()=>{}
+   }));
+ });
+ const dimensions=()=>page.$eval('[role=dialog]',el=>['section','header h2','header button','button[data-tone=green]'].map((selector,i)=>{
+   const rect=el.querySelector(selector).getBoundingClientRect();
+   return Math.round(i===1 ? rect.height : rect.width);
+ }));
+ await page.waitForSelector('[role=dialog] button[data-tone=green]');
+ const scaled=await dimensions();
+ for(const work of ['service','checkup']){
+   await page.evaluate(work=>drawSchedule(work),work);
+   await click('Review schedule');
+   await page.waitForSelector('[role=dialog] button[data-tone=green]');
+   assert.deepEqual(await dimensions(),scaled,work+' review follows website zoom');
+   await click('Cancel');
+ }
  console.log('PASS service and checkup banners, previews, completion, cancellation and explicit review');
  console.log('PASS shared maintenance grouping, owner typography, parts editing/deletion and back navigation');
  } finally { await browser.close(); }

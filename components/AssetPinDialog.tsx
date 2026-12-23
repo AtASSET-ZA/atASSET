@@ -14,6 +14,7 @@ type Props = {
   error?: string | null;
   pin: string;
   pinVisible: boolean;
+  namePlaceholder?: string;
   operatorName: string;
   setPin: (value: string) => void;
   setPinVisible: (visible: boolean) => void;
@@ -24,7 +25,7 @@ type Props = {
 };
 
 export default function AssetPinDialog({
-  name, busy, error, pin, pinVisible, operatorName, setPin, setPinVisible,
+  name, namePlaceholder = "Scanner’s name", busy, error, pin, pinVisible, operatorName, setPin, setPinVisible,
   setOperatorName, clearError, back, handlePinSubmit,
 }: Props) {
   return (
@@ -40,7 +41,7 @@ export default function AssetPinDialog({
           </div>
         </div>
         <label className={panel.pin}>Your name
-          <span className={panel.input}><input autoComplete="name" placeholder="Scanner’s name" disabled={busy} value={operatorName}
+          <span className={panel.input}><input autoComplete="name" placeholder={namePlaceholder} disabled={busy} value={operatorName}
             onChange={event => setOperatorName(normalizeOperatorName(event.target.value))} /></span>
         </label>
         {error && <p className={panel.error} role="alert">{error}</p>}

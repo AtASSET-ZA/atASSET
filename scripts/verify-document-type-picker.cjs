@@ -225,8 +225,14 @@ export default function Page({searchParams}:{searchParams?:{readOnly?:string}}){
   }));
   assert.deepEqual(sizes.map(s=>s[0]),['Preview','Download','Share','Edit','Delete']);
   assert(sizes.every(s=>s[4]<=1 && [1,2,3].every(i=>Math.abs(s[i]-sizes[0][i])<=1)),JSON.stringify(sizes));
+  await page.$eval(actions,el=>el.scrollIntoView({behavior:'instant',block:'center'}));
   await page.hover(actions);
-  await page.waitForFunction(()=>getComputedStyle(document.querySelector('[aria-label="Share Saved title"]')).filter.includes('saturate'));
+  const hover=await page.$eval(actions,el=>{
+    const r=el.getBoundingClientRect();
+    return {target:document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.outerHTML.slice(0,160),
+      hover:el.matches(':hover'),filter:getComputedStyle(el).filter,shadow:getComputedStyle(el).boxShadow};
+  });
+  assert(hover.hover && hover.filter.includes('saturate'),JSON.stringify(hover));
   await page.click('#document-details-fixture strong');
   assert(await page.$(activeCard));
   await page.mouse.click(10,200);

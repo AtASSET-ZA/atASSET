@@ -4291,12 +4291,10 @@
   background: #402858;
 }
 .documentCard .documentActions :is(button, a) svg { width: 1.15rem; height: 1.15rem; }
-@media (hover: hover) {
-  .documentCard .documentActions :is(button, a):hover:not(:disabled) {
-    border-color: currentColor;
-    box-shadow: 0 .3rem .8rem color-mix(in srgb, currentColor 16%, transparent);
-    filter: saturate(1.25) brightness(.98);
-  }
+.documentCard .documentActions :is(button, a):hover:not(:disabled) {
+  border-color: currentColor;
+  box-shadow: 0 .3rem .8rem color-mix(in srgb, currentColor 16%, transparent);
+  filter: saturate(1.25) brightness(.98);
 }
 .documentCard .documentActions :is(button, a):focus-visible {
   outline: 2px solid currentColor;

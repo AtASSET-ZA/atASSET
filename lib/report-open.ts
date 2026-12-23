@@ -73,7 +73,12 @@ function showReportStatus(reportWindow: Window, message: string, retry?: () => v
 export function openCanonicalReportUrl(url: string, preparedWindow?: Window, body?: FormData): boolean {
   if (typeof window === 'undefined') return false;
   const target = reportUrl(url);
-  const reportWindow = preparedWindow ?? window.open('', '_blank');
+  // A real same-origin page lets browsers associate workbook downloads with
+  // the site. Keep all report filters and credentials out of the shell URL.
+  const hosted = !preparedWindow && target.pathname === '/api/maintenance/report' && target.searchParams.get('format') === 'html';
+  const reportWindow = preparedWindow ?? (hosted
+    ? window.open('/maintenance-report-preview.html', '_blank')
+    : window.open('', '_blank'));
   if (!reportWindow) return false;
   reportWindow.opener = null;
 
@@ -112,7 +117,28 @@ export function openCanonicalReportUrl(url: string, preparedWindow?: Window, bod
       showReportStatus(reportWindow, error instanceof Error ? error.message : 'Unable to open the report.', () => { void prepare(); });
     }
   };
-  void prepare();
+  if (hosted) {
+    // The returned window initially contains about:blank. Only write to the
+    // expected page after navigation, never to a redirect or unrelated tab.
+    const deadline = Date.now() + 30_000;
+    const waitForPreview = () => {
+      if (reportWindow.closed) return;
+      try {
+        const doc = reportWindow.document;
+        if (reportWindow.location.pathname === '/maintenance-report-preview.html'
+          && doc.readyState === 'complete' && doc.getElementById('maintenance-report-preview')) {
+          void prepare();
+          return;
+        }
+        if (Date.now() < deadline) window.setTimeout(waitForPreview, 100);
+      } catch {
+        // The user navigated away to a different origin.
+      }
+    };
+    waitForPreview();
+  } else {
+    void prepare();
+  }
   return true;
 }
 

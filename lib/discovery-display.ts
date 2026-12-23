@@ -1,7 +1,7 @@
 /** Presentation only. Original Marketplace and register records retain their wording. */
 export function knownDetail(value: string | undefined | null): string {
   const text = value?.trim() || '';
-  return /^(?:(?:year|brand|model|usage|condition)\s+)?(?:unknown|not saved|not supplied|not available)(?:\s+(?:year|brand|model|usage|condition))?$/i.test(text) ? '' : text;
+  return /^(?:(?:year|brand|model|usage|condition)\s+)?(?:unknown|not set|not saved|not supplied|not available)(?:\s+(?:year|brand|model|usage|condition))?$/i.test(text) ? '' : text;
 }
 
 export function discoveryTitle(brand: string, model: string, fallback: string): string {
@@ -18,7 +18,8 @@ export function advertTitle(advert: { title: string; brand: string; model: strin
   // Older advert titles copied the fact values into a dot-separated suffix.
   const comparable = (value: string) => value.trim().replace(/\s+/g, ' ').toLowerCase();
   const facts = [advert.year, advert.usage, advert.condition].map(value => comparable(knownDetail(value)));
-  return [name, ...details.filter(detail => !facts.includes(comparable(detail)))].join(' · ');
+  return [name, ...details.filter(detail => knownDetail(detail) && !facts.includes(comparable(detail))
+    && !(detail.trim() + ' worked' === advert.usage))].join(' · ');
 }
 
 /** Surface conflicting equipment specifications without guessing which value is correct. */

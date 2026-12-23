@@ -46,6 +46,10 @@ export type RecentMarketplaceAdvertOption = {
 
 export type RecentMarketplaceAdvertSummary = {
   totalAdverts: number;
+  years: number[];
+  allCount: number;
+  activeCount: number;
+  historicalCount: number;
   advertiserCount: number;
   provinceCount: number;
 };
@@ -100,11 +104,14 @@ type RecentAdvertRow = {
 
 type SummaryRow = {
   total_adverts: unknown;
+  all_count: unknown;
+  active_count: unknown;
   advertiser_count: unknown;
   province_count: unknown;
 };
 
 type OptionRow = {
+  years?: number[];
   value: unknown;
   count: unknown;
 };
@@ -196,7 +203,7 @@ const RECENT_ADVERTS_CTE = `
       coalesce(asset.marketplace_seller_company, '') as seller_company,
       ''::text as primary_image_url,
       coalesce(asset.photo_urls, '[]'::jsonb) as image_urls,
-      coalesce(asset.updated_at, asset.created_at) as published_at,
+      coalesce((to_jsonb(asset)->>'marketplace_published_at')::timestamptz, asset.updated_at, asset.created_at) as published_at,
       asset.created_at,
       asset.sector_id,
       asset.equipment_family_id,
@@ -227,6 +234,11 @@ const RECENT_ADVERTS_CTE = `
   ranked_marketplace_adverts as (
     select
       history.*,
+      first_value(history.asking_price_ex_vat) over (
+        partition by history.asset_key, history.user_id, history.published_at
+        order by (coalesce(history.outcome_reason, '') = 'created_by_mistake'),
+                 history.created_at, history.id
+      ) as first_price,
       row_number() over (
         partition by history.asset_key
         order by
@@ -331,7 +343,12 @@ const RECENT_ADVERTS_CTE = `
         else 'ended'
       end as advert_status,
       listing.published_at,
-      listing.asking_price_ex_vat,
+      case
+        when listing.status = 'live' then listing.asking_price_ex_vat
+        when listing.specs_json ? 'advertStudioId' and jsonb_typeof(listing.specs_json->'originalAdvertPriceExVat') = 'number'
+          then (listing.specs_json->>'originalAdvertPriceExVat')::numeric
+        else listing.first_price
+      end as asking_price_ex_vat,
       listing.primary_image_url,
       listing.image_urls
     from ranked_marketplace_adverts listing
@@ -599,11 +616,28 @@ function escapeLike(value: string): string {
   return value.replace(/[\\%_]/g, (character) => `\\${character}`);
 }
 
+// Inclusive South African calendar days, ending just before the next midnight.
+export function advertDateBounds(period: string | undefined, now = new Date()) {
+  const day = 86400000;
+  const offset = 2 * 3600000;
+  const local = new Date(now.getTime() + offset);
+  const end = Math.floor(local.getTime() / day) * day + day - offset;
+  if (period && ['7', '30', '90', '365'].includes(period)) {
+    return [new Date(end - Number(period) * day), new Date(end)];
+  }
+  if (period && /^20[0-9]{2}$/.test(period)) {
+    const year = Number(period);
+    return [new Date(Date.UTC(year, 0, 1) - offset), new Date(Date.UTC(year + 1, 0, 1) - offset)];
+  }
+  return [null, null];
+}
+
 export async function listRecentMarketplaceAdverts(input: {
   viewerUserId?: string | null;
   identityVisible?: boolean;
   search?: string;
   status?: string;
+  period?: string;
   type?: string;
   province?: string;
   page?: number;
@@ -625,7 +659,7 @@ export async function listRecentMarketplaceAdverts(input: {
 
   const search = escapeLike(filterValue(input.search));
   const requestedStatus = text(input.status).toLowerCase();
-  const status = RECENT_MARKETPLACE_ADVERT_STATUSES.includes(
+  const status = requestedStatus === 'historical' || RECENT_MARKETPLACE_ADVERT_STATUSES.includes(
     requestedStatus as RecentMarketplaceAdvertStatus,
   )
     ? requestedStatus
@@ -634,7 +668,7 @@ export async function listRecentMarketplaceAdverts(input: {
   const province = filterValue(input.province) || 'all';
   const requestedPage = pageNumber(input.page, 1);
   const pageSize = pageSizeNumber(input.pageSize);
-  const filters = [viewerUserId, search, status, type, province];
+  const filters = [viewerUserId, search, status, type, province, ...advertDateBounds(input.period)];
   const typeColumn = identityVisible ? 'type_label' : 'taxonomy_type_label';
   const provinceColumn = identityVisible ? 'province' : 'public_province';
   const searchHaystack = identityVisible
@@ -643,12 +677,15 @@ export async function listRecentMarketplaceAdverts(input: {
     : `concat_ws(' ', taxonomy_brand_name, taxonomy_model_name,
         taxonomy_type_label, public_province, advert_status,
         case when advert_status = 'available' then concat_ws(' ', title, brand_name, model_name, year_label, type_label, condition_label) end)`;
+  const statusMatch = `($3::text = 'all' or advert_status = $3
+    or ($3 = 'historical' and advert_status in ('sold', 'ended')))`;
   const filteredWhere = `
     where (
       $2::text = ''
       or ${searchHaystack} ilike '%' || $2 || '%' escape '\\'
     )
-      and ($3::text = 'all' or advert_status = $3)
+      and ($6::timestamptz is null or published_at >= $6)
+      and ($7::timestamptz is null or published_at < $7)
       and ($4::text = 'all' or ${typeColumn} = $4)
       and ($5::text = 'all' or ${provinceColumn} = $5)
   `;
@@ -657,9 +694,11 @@ export async function listRecentMarketplaceAdverts(input: {
   const summaryResult = await db.query<SummaryRow>(
     `${RECENT_ADVERTS_CTE}
      select
-       count(*)::int as total_adverts,
-       count(distinct advertiser_user_id)::int as advertiser_count,
-       count(distinct ${provinceColumn})::int as province_count
+       count(*)::int as all_count,
+       count(*) filter (where advert_status = 'available')::int as active_count,
+       count(*) filter (where ${statusMatch})::int as total_adverts,
+       count(distinct advertiser_user_id) filter (where ${statusMatch})::int as advertiser_count,
+       count(distinct ${provinceColumn}) filter (where ${statusMatch})::int as province_count
      from recent_marketplace_adverts
      ${filteredWhere}`,
     filters,
@@ -674,14 +713,15 @@ export async function listRecentMarketplaceAdverts(input: {
       `${RECENT_ADVERTS_CTE}
        select *
        from recent_marketplace_adverts
-       ${filteredWhere}
+       ${filteredWhere} and ${statusMatch}
        order by published_at desc, id desc
-       limit $6 offset $7`,
+       limit $8 offset $9`,
       [...filters, pageSize, offset],
     ),
     db.query<OptionRow>(
       `${RECENT_ADVERTS_CTE}
-       select ${typeColumn} as value, count(*)::int as count
+       select ${typeColumn} as value, count(*)::int as count,
+              array_agg(distinct extract(year from published_at at time zone 'Africa/Johannesburg')::int) as years
        from recent_marketplace_adverts
        where ($2::text = '' or ${searchHaystack} ilike '%' || $2 || '%' escape '\\')
        group by ${typeColumn}
@@ -700,6 +740,8 @@ export async function listRecentMarketplaceAdverts(input: {
   ]);
 
   const summaryRow = summaryResult.rows[0];
+  const allCount = integer(summaryRow?.all_count);
+  const activeCount = integer(summaryRow?.active_count);
   const rangeStart = totalItems ? offset + 1 : 0;
   const rangeEnd = totalItems ? Math.min(offset + pageSize, totalItems) : 0;
 
@@ -709,6 +751,8 @@ export async function listRecentMarketplaceAdverts(input: {
     provinceOptions: provinceResult.rows.map(option).filter((item) => item.value),
     summary: {
       totalAdverts: totalItems,
+      years: [...new Set(typeResult.rows.flatMap(row => row.years ?? []))].filter(year => year >= 2000 && year < 2100).sort((a, b) => b - a),
+      allCount, activeCount, historicalCount: allCount - activeCount,
       advertiserCount: Math.max(0, integer(summaryRow?.advertiser_count)),
       provinceCount: Math.max(0, integer(summaryRow?.province_count)),
     },

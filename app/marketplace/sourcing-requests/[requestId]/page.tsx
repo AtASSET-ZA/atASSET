@@ -178,7 +178,7 @@ export default async function MarketplaceSourcingRequestPage({
           className={styles.backLink}
         >
           <span aria-hidden="true">←</span>
-          Back to recently advertised equipment
+          Back to Advertised assets
         </Link>
 
         <article className={`${workspaceStyles.card} ${styles.requestCard}`} aria-labelledby="sourcing-request-title">

@@ -995,7 +995,10 @@ export async function publishStudioAdvert(userId: string, input: ReturnType<type
       title=excluded.title,description=excluded.description,asking_price_ex_vat=excluded.asking_price_ex_vat,
       province=excluded.province,area=excluded.area,seller_name=excluded.seller_name,
       seller_company=excluded.seller_company,seller_phone=excluded.seller_phone,seller_email=excluded.seller_email,
-      primary_image_url=excluded.primary_image_url,image_urls=excluded.image_urls,specs_json=excluded.specs_json,updated_at=now()
+      primary_image_url=excluded.primary_image_url,image_urls=excluded.image_urls,
+      specs_json=excluded.specs_json || jsonb_build_object('originalAdvertPriceExVat',
+        coalesce(marketplace_listings.specs_json->'originalAdvertPriceExVat', to_jsonb(marketplace_listings.asking_price_ex_vat))),
+      updated_at=now()
     where marketplace_listings.user_id=excluded.user_id
       and marketplace_listings.asset_register_item_id is null
       and marketplace_listings.specs_json->>'advertStudioId'=excluded.specs_json->>'advertStudioId'

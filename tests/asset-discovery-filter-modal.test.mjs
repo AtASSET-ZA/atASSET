@@ -29,10 +29,12 @@ test("Manage my assets and Account use the same inline Discovery settings modal"
   assert.match(account, /window\.location\.hash === "#discovery-settings"[\s\S]*?openDiscoveryEditor\(\)/);
 });
 
-test("Recently advertised has search and refresh without a filter modal", () => {
+test("Advertised assets has inline status and date filters without a filter modal", () => {
   assert.doesNotMatch(recentAdvertsClient, /FilterIcon|RecentAdvertFilterDropdown|filterOpen|openFilterModal|resetFilters/);
-  assert.doesNotMatch(recentAdvertsClient, /params\.set\("(?:status|type|province)"/);
+  assert.match(recentAdvertsClient, /params\.set\("status", status/);
+  assert.match(recentAdvertsClient, /params\.set\("period", period/);
+  assert.match(recentAdvertsClient, /aria-pressed=\{status === card.value\}/);
   assert.doesNotMatch(css, /\.recentAdvertFilter/);
-  assert.match(recentAdvertsClient, /Search recently advertised equipment/);
-  assert.match(recentAdvertsClient, /adverts for the current search/);
+  assert.match(recentAdvertsClient, /Search advertised assets/);
+  assert.match(recentAdvertsClient, /View Marketplace/);
 });

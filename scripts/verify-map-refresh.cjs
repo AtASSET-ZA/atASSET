@@ -301,6 +301,23 @@ async function main() {
   await page.evaluate(()=>window.dispatchEvent(new Event('aim4price:asset-register-updated')));
   await page.waitForFunction(()=>document.querySelector('article[class*=selectedAssetCard]')?.textContent.includes('120 572 km'));
   await page.screenshot({path:'/tmp/map-refresh-desktop.png'});
+  const usualRow='[data-location-row="usual"]:enabled';
+  const originalPosition=await page.$eval('[data-location-row="current"]',el=>el.textContent);
+  await page.click(usualRow);
+  await page.waitForSelector('[data-site-option="none"]');
+  assert.equal(await page.$('[data-location-view]'),null,'Sidebar bypasses the location menu');
+  await page.click('[data-site-option="none"]');
+  await click('Save location');
+  await page.waitForFunction(()=>document.querySelector('[data-location-row="usual"]')?.textContent.includes('No usual base'));
+  await page.click(usualRow);
+  await page.waitForSelector('[data-site-option="clear"]');
+  await page.screenshot({path:'/tmp/direct-usual.png'});
+  await page.click('[data-site-option="clear"]');
+  await click('Clear location');
+  await page.waitForSelector('[role="dialog"]',{hidden:true});
+  assert.equal(siteContext.assetSite,'');
+  assert.equal(await page.$eval('[data-location-row="current"]',el=>el.textContent),originalPosition);
+  assert.equal(currentWrites.length,0);
   await click('Update location');await page.waitForSelector('[data-location-view="choice"]');
   const metrics=await page.evaluate(()=>{const editor=document.querySelector('[data-location-view]'),dialog=editor.closest('[role="dialog"]');return {width:parseFloat(getComputedStyle(dialog).width),weight:getComputedStyle(editor.querySelector('[data-location-action] strong')).fontWeight,overflow:editor.scrollWidth>editor.clientWidth+1};});
   assert(metrics.width>=950,'Location chooser has the umbrella-style 60rem layout');assert.equal(metrics.weight,'800');assert.equal(metrics.overflow,false);
@@ -339,6 +356,9 @@ async function main() {
         return text.getClientRects().length === 1 && caption.scrollWidth <= caption.clientWidth + 1;
       });
     }, {}, siteGroup);
+    const methods = siteGroup + ' [class*=mapCards] button';
+    await checkLocationCards(methods,3);
+    assert.deepEqual(await page.$$eval(methods,buttons=>buttons.map(b=>b.dataset.siteOption)),['pin','map','manual']);
   }
   await page.setViewport({width:1440, height:1000});
   await click('Enter a site or address');
@@ -491,8 +511,12 @@ async function main() {
     }
     await page.waitForSelector(trailerPin+'[data-point="-33,21"]');
     if (answer==='address'||answer==='skip') {
-      const row=await page.waitForSelector('[data-location-row="usual"]:disabled');
+      const row=await page.waitForSelector(usualRow);
       assert.equal(await row.evaluate(node=>node.textContent),answer==='address'?'Usual locationRiverside Farm · Address only':'Usual locationNot set');
+      await page.click(usualRow);
+      await page.waitForSelector('[data-site-option="manual"]');
+      await page.keyboard.press('Escape');
+      await page.waitForSelector('[role="dialog"]',{hidden:true});
     }
     assert.equal(currentWrites.length,before+1);
     assert.equal(currentWrites.at(-1).mapSetup.fixed,answer==='fixed');

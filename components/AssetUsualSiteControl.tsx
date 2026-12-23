@@ -1,15 +1,19 @@
 'use client';
 
 import {type ReactNode,useEffect,useState} from 'react';
+import {createPortal} from './WebsitePortal';
+import LeadActionDialog from './leads/LeadActionDialog';
+import choiceStyles from './asset-register/AssetChoiceCards.module.css';
 import AssetSitePicker, {type SiteChoices} from './AssetSitePicker';
 import AssetActionIcon from './asset-register/AssetActionIcon';
 import styles from '../app/asset-register/page.module.css';
 
-export default function AssetUsualSiteControl({endpoint,fixedLocation,pin,currentPin,cardIcon,onSaved}:{
+export default function AssetUsualSiteControl({endpoint,fixedLocation,pin,currentPin,cardIcon,onSaved,directClose}:{
+  directClose?:()=>void;
   currentPin?:string;
   cardIcon?:ReactNode;
   onSaved?:(site:string)=>void;
-  endpoint:string; fixedLocation:boolean; pin:string;
+  endpoint:string; fixedLocation:boolean; pin?:string;
 }) {
   const [context,setContext]=useState<SiteChoices|null>(null);
   const [open,setOpen]=useState(false);
@@ -28,8 +32,17 @@ export default function AssetUsualSiteControl({endpoint,fixedLocation,pin,curren
   },[endpoint,fixedLocation,pin,retry]);
   const fixed = context?.siteFixed==='yes';
   const site = context?.assetSite || (fixed && context?.savedSite) || '';
+  if (directClose && (!context || notice)) {
+    return createPortal(<LeadActionDialog title="Usual location" assetTitle="" onClose={directClose}
+      footer={<button type="button" className={choiceStyles.back} onClick={directClose}>Back</button>}>
+      <p role="status">{error || notice || 'Loading usual location…'}</p>
+      {(notice || error) && <button type="button" className={choiceStyles.back} onClick={()=>{
+        setNotice('');setContext(null);setRetry(n=>n+1);
+      }}>Try again</button>}
+    </LeadActionDialog>, document.body);
+  }
   return <>
-    <button type="button" className={cardIcon ? undefined : styles.assetSettingsOptionButton} data-location-action="base"
+    {!directClose && <button type="button" className={cardIcon ? undefined : styles.assetSettingsOptionButton} data-location-action="base"
       disabled={!context && !error} onClick={()=>error ? setRetry(n=>n+1) : setOpen(true)}>
       {cardIcon ?? <AssetActionIcon action="location" className={styles.assetSettingsOptionIcon}/>}
       <span>
@@ -38,14 +51,14 @@ export default function AssetUsualSiteControl({endpoint,fixedLocation,pin,curren
           {error ? 'Retry loading location' : !context ? 'Loading…' : site || (fixed ? 'Property, premises or address.' : 'Where it’s kept overnight.')}
         </small>
       </span>
-    </button>
+    </button>}
     {notice && <p role="status">{notice}</p>}
-    {open && context && <AssetSitePicker context={currentPin && !fixed ? {...context,savedSite:currentPin} : context} target="asset" value={site} onClose={()=>setOpen(false)}
+    {(directClose || open) && context && <AssetSitePicker context={currentPin && !fixed ? {...context,savedSite:currentPin} : context} target="asset" value={site} onClose={directClose ?? (()=>setOpen(false))}
       onSave={async value=>{
         const response=await fetch(endpoint,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({expected:context.assetSite,site:value})});
         const data=await response.json();
         if (!response.ok) {
-          if (response.status===409) {setNotice(data.error || 'Location changed. Review the latest site.');setOpen(false);setRetry(n=>n+1);}
+          if (response.status===409) {setNotice(data.error || 'Location changed. Review the latest site.');setOpen(false);if (!directClose) setRetry(n=>n+1);}
           throw Error(data.error || 'Could not save the usual location.');
         }
         setContext(data);

@@ -11,7 +11,7 @@ function load(name, db, extra = '') {
   const source = readFileSync(new URL(`../lib/${name}.ts`, import.meta.url), 'utf8') + extra;
   const exports = {};
   const require = dependency => {
-    if (dependency === './discovery-search' || dependency.startsWith('./basic-type-names')) return load(dependency.slice(2).replace(/\.ts$/, ''), db);
+    if (dependency === './discovery-pins' || dependency === './discovery-search' || dependency.startsWith('./basic-type-names')) return load(dependency.slice(2).replace(/\.ts$/, ''), db);
     if (dependency.startsWith('node:')) return nativeRequire(dependency);
     if (dependency === './marketplace') return { calculateMarketplaceDealRating: () => ({ rating: 'fair', percentDiff: 0 }) };
     if (dependency === './business-credits') return {saveBusinessResult: (_id, _label, write) => write(db)};
@@ -99,6 +99,20 @@ test('public Discovery lists Basic assets across sectors, filters by family, and
       left join equipment_models model on model.id = asset.equipment_model_id
       left join brands brand on brand.id = model.brand_id ${signedInWhere.whereClause}`, signedInWhere.params);
     assert.equal(signedIn.rows.length, 4);
+    await db.exec(`alter table "user" add primary key (id);
+      insert into "user" (id) values ('viewer');
+      insert into account_profiles values ('viewer','dealer','active',false);`);
+    const pins = load('asset-discovery', db, '\nassetDiscoveryTablesPromise = Promise.resolve();');
+    const viewer = { viewerUserId: 'viewer', viewerAccountType: 'dealer', pinActor: 'account' };
+    const pin = { userId: 'viewer', actor: 'account', id: '00000000-0000-0000-0000-000000000001', pinned: true };
+    assert.equal(await pins.setAssetPin({...pin, id:'00000000-0000-0000-0000-000000000099'}), false);
+    assert.equal(await pins.setAssetPin(pin), true);
+    const first = (await pins.listAssetDiscoveryAssets(viewer)).assets[0];
+    assert.equal(first.id, pin.id);
+    assert.equal(first.pinned, true);
+    assert.ok((await pins.listAssetDiscoveryAssets({...viewer, pinActor:'dealer:1'})).assets.every(a => !a.pinned));
+    await pins.setAssetPin({...pin,pinned:false});
+    assert.ok((await pins.listAssetDiscoveryAssets(viewer)).assets.every(a => !a.pinned));
     const result = await discovery.listPublicAssetDiscoveryAssets({});
     assert.equal(result.assets.length, 4);
     const multi = await discovery.listPublicAssetDiscoveryAssets({ search: 'trekker 2020 CAPE good' });
@@ -339,6 +353,28 @@ test('recent adverts resolve Basic snapshots and live fallbacks with public-safe
              ('00000000-0000-0000-0000-000000000004','owner','withdrawn','Tractor','2026-12-31 21:59:59',50000),
              ('00000000-0000-0000-0000-000000000005','owner','withdrawn','Older','2025-12-31 21:59:59',60000);
       insert into marketplace_listing_outcomes values ('00000000-0000-0000-0000-000000000004','sold')`);
+    await db.exec(`create table "user" (id text primary key); insert into "user" values ('viewer');`);
+    const pin = { userId:'viewer', actor:'account', id:'00000000-0000-0000-0000-000000000003', pinned:true };
+    const viewer = { viewerUserId:'viewer', identityVisible:true, pinActor:'account', pageSize:1 };
+    await recent.setAdvertPin(pin);
+    await recent.setAdvertPin(pin);
+    const pinned = await recent.listRecentMarketplaceAdverts(viewer);
+    assert.equal(pinned.adverts[0].id, pin.id);
+    assert.equal(pinned.adverts[0].pinned, true);
+    assert.equal((await recent.listRecentMarketplaceAdverts({...viewer,period:'2025'})).adverts[0].pinned, false);
+    assert.equal((await recent.listRecentMarketplaceAdverts({...viewer,pinActor:'dealer:1'})).adverts[0].pinned, false);
+    assert.equal((await recent.listRecentMarketplaceAdverts({...viewer,identityVisible:false})).adverts[0].pinned, undefined);
+    await recent.setAdvertPin({...pin,pinned:false});
+    const original = signedIn.adverts[0].id;
+    await recent.setAdvertPin({...pin,id:original});
+    const replacement = '00000000-0000-0000-0000-000000000077';
+    await db.query('update marketplace_listings set id=$1 where id=$2',[replacement,original]);
+    const relisted = (await recent.listRecentMarketplaceAdverts(viewer)).adverts[0];
+    assert.equal(relisted.id,replacement);
+    assert.equal(relisted.pinned,true);
+    await recent.setAdvertPin({...pin,id:replacement,pinned:false});
+    await db.query('update marketplace_listings set id=$1 where id=$2',[original,replacement]);
+    assert.equal((await recent.listRecentMarketplaceAdverts(viewer)).adverts[0].pinned, false);
     const filtered = await recent.listRecentMarketplaceAdverts({period:'2026',status:'historical',pageSize:1});
     assert.deepEqual([filtered.summary.allCount,filtered.summary.activeCount,filtered.summary.historicalCount], [3,1,2]);
     assert.deepEqual(filtered.summary.years,[2026,2025]);

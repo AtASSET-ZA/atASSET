@@ -1,3 +1,4 @@
+import { changeDiscoveryPin, ensureDiscoveryPins, type PinChange } from "./discovery-pins";
 import { discoveryMatch, discoveryTerms } from './discovery-search';
 import { basicAssetFamilySql, basicAssetUsageSql } from './basic-asset-catalogue';
 import { createHash } from 'node:crypto';
@@ -15,6 +16,7 @@ export type RecentMarketplaceAdvertStatus =
   (typeof RECENT_MARKETPLACE_ADVERT_STATUSES)[number];
 
 export type RecentMarketplaceAdvert = {
+  pinned?: boolean;
   id: string;
   sourceAssetId: string | null;
   title: string;
@@ -75,6 +77,7 @@ export type RecentMarketplaceAdvertListResult = {
 };
 
 type RecentAdvertRow = {
+  pin_time?: Date | null;
   id: unknown;
   source_asset_id: unknown;
   title: unknown;
@@ -258,6 +261,7 @@ const RECENT_ADVERTS_CTE = `
   recent_marketplace_adverts as (
     select
       listing.id,
+      listing.asset_key,
       listing.user_id as advertiser_user_id,
       listing.source_asset_id,
       listing.title,
@@ -630,7 +634,15 @@ export function advertDateBounds(period: string | undefined, now = new Date()) {
   return [null, null];
 }
 
+export async function setAdvertPin(change: PinChange) {
+  await ensureMarketplaceColumns();
+  await ensureMarketplaceOutcomeSchema();
+  return changeDiscoveryPin(change, 'adverts', `${RECENT_ADVERTS_CTE}
+    select asset_key as target_key from recent_marketplace_adverts where id = $4`);
+}
+
 export async function listRecentMarketplaceAdverts(input: {
+  pinActor?: string;
   viewerUserId?: string | null;
   identityVisible?: boolean;
   search?: string;
@@ -704,16 +716,20 @@ export async function listRecentMarketplaceAdverts(input: {
   const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
   const page = Math.min(requestedPage, totalPages);
   const offset = (page - 1) * pageSize;
+  const actor = identityVisible && input.pinActor;
+  if (actor) await ensureDiscoveryPins();
 
   const [advertResult, typeResult, provinceResult] = await Promise.all([
     db.query<RecentAdvertRow>(
       `${RECENT_ADVERTS_CTE}
-       select *
-       from recent_marketplace_adverts
+       select advert.* ${actor ? ', pin.pinned_at as pin_time' : ''}
+       from recent_marketplace_adverts advert
+       ${actor ? `left join public.discovery_pins pin on pin.user_id = $1 and pin.actor = $10
+         and pin.tab = 'adverts' and pin.target_key = advert.asset_key` : ''}
        ${filteredWhere} and ${statusMatch}
-       order by ${search === '[]' ? '' : match.rank} published_at desc, id desc
+       order by ${actor ? 'pin_time desc nulls last,' : ''} ${search === '[]' ? '' : match.rank} published_at desc, id desc
        limit $8 offset $9`,
-      [...filters, pageSize, offset],
+      [...filters, pageSize, offset, ...(actor ? [actor] : [])],
     ),
     db.query<OptionRow>(
       `${RECENT_ADVERTS_CTE}
@@ -743,7 +759,10 @@ export async function listRecentMarketplaceAdverts(input: {
   const rangeEnd = totalItems ? Math.min(offset + pageSize, totalItems) : 0;
 
   return {
-    adverts: advertResult.rows.map((row) => mapAdvert(row, identityVisible)),
+    adverts: advertResult.rows.map((row) => ({
+      ...mapAdvert(row, identityVisible),
+      ...(actor ? { pinned: Boolean(row.pin_time) } : {}),
+    })),
     typeOptions: typeResult.rows.map(option).filter((item) => item.value),
     provinceOptions: provinceResult.rows.map(option).filter((item) => item.value),
     summary: {

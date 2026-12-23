@@ -1,4 +1,5 @@
 "use client";
+import { DiscoveryPin, useDiscoveryPins } from "./discovery-pin";
 import { useDiscoveryReturn } from "./use-discovery-return";
 import { PageHelpHeading } from '../../components/PageHelp';
 import DiscoveryAppDetails, { DiscoveryFacts, DiscoveryLocation, PhotoNotice } from '../../components/DiscoveryAppDetails';
@@ -33,6 +34,7 @@ type EnquiryStatus = "pending" | "approved" | "temporarily_denied";
 type RenewalTiming = "overdue" | "next_30_days" | "next_6_months" | "later";
 
 type AssetDiscoveryAsset = {
+  pinned?: boolean;
   interests?: string[];
   id: string;
   type: string;
@@ -446,7 +448,8 @@ function sortAssetsByEnquiryPriority(
     .map((asset, index) => ({ asset, index }))
     .sort(
       (left, right) =>
-        enquiryPriority(left.asset) - enquiryPriority(right.asset) ||
+        Number(!!right.asset.pinned) - Number(!!left.asset.pinned) ||
+        (left.asset.pinned ? 0 : enquiryPriority(left.asset) - enquiryPriority(right.asset)) ||
         left.index - right.index,
     )
     .map(({ asset }) => asset);
@@ -499,6 +502,11 @@ export default function AssetDiscoveryClient({
   const [showParticipationExclusions, setShowParticipationExclusions] =
     useState(false);
   const [currentPage, setCurrentPage] = useState(1);
+  const pins = useDiscoveryPins("assets", pinned => {
+    if (pinned) setCurrentPage(1);
+    refreshAssets();
+  });
+  const pinRefresh = pins.refreshing;
   const [pageSize, setPageSize] =
     useState<DiscoveryPageSize>(DISCOVERY_PAGE_SIZE);
   const [refreshVersion, setRefreshVersion] = useState(0);
@@ -613,7 +621,8 @@ export default function AssetDiscoveryClient({
 
     async function loadAssets() {
       try {
-        setLoading(true);
+        if (!pinRefresh.current) setLoading(true);
+        pinRefresh.current = false;
         setError(null);
         const response = await fetch(
           `/api/asset-discovery?${params.toString()}`,
@@ -1172,18 +1181,21 @@ export default function AssetDiscoveryClient({
   function renderOpenControl(asset: AssetDiscoveryAsset) {
     const isExpanded = expandedAssetId === asset.id;
     return (
-      <button
-        type="button"
-        className={documentStyles.disclosureAction}
-        onClick={() => void toggleAssetDetails(asset)}
-        aria-haspopup="dialog"
-        aria-expanded={isExpanded}
-        aria-controls={`discovery-details-${asset.id}`}
-        aria-label={`Open ${assetDisplayName(asset)} details`}
-      >
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
-        Open
-      </button>
+      <span className={styles.pinActions}>
+        <DiscoveryPin pins={pins} item={asset} title={assetDisplayName(asset)} />
+        <button
+          type="button"
+          className={documentStyles.disclosureAction}
+          onClick={() => void toggleAssetDetails(asset)}
+          aria-haspopup="dialog"
+          aria-expanded={isExpanded}
+          aria-controls={`discovery-details-${asset.id}`}
+          aria-label={`Open ${assetDisplayName(asset)} details`}
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+          Open
+        </button>
+      </span>
     );
   }
 
@@ -1606,6 +1618,7 @@ export default function AssetDiscoveryClient({
           {notice.message}
         </div>
       ) : null}
+      {pins.error && <div className={styles.errorPanel} role="alert">{pins.error}</div>}
       {error ? <div className={styles.errorPanel} role="alert">{error} <button type="button" className={styles.resetResults} onClick={refreshAssets}>Retry</button></div> : null}
 
       {!loading && !error ? (
@@ -1645,6 +1658,7 @@ export default function AssetDiscoveryClient({
               <article
                 key={asset.id}
                 data-discovery-card
+                data-pinned={asset.pinned}
                 tabIndex={0}
                 onClick={(event) => {
                   if ((event.target as HTMLElement).closest('button, a, input, select, textarea, [id^="discovery-details-"]')) return;
@@ -1684,6 +1698,7 @@ export default function AssetDiscoveryClient({
               <article
                 key={asset.id}
                 data-discovery-card
+                data-pinned={asset.pinned}
                 tabIndex={0}
                 onClick={(event) => {
                   if ((event.target as HTMLElement).closest('button, a, input, select, textarea, [id^="discovery-details-"]')) return;

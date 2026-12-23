@@ -81,7 +81,7 @@ test("recent advert list is viewer-scoped, outcome-aware and contact-free", () =
   assert.match(listCte, /advertiser\.account_status = 'active'/);
   assert.match(listCte, /advertiser\.account_type in \('owner', 'dealer'\)/);
   assert.match(listCte, /outcome_reason, ''\) <> 'created_by_mistake'/);
-  assert.match(listCte, /outcome_reason in \('sold', 'traded'\) then 'sold'/);
+  assert.match(listCte, /outcome_reason = 'sold' then 'sold'/);
   assert.match(listCte, /listing\.status = 'live' then 'available'/);
   assert.doesNotMatch(listContract, /phone|email/i);
   assert.doesNotMatch(listCte, /seller_phone|seller_email|marketplace_phone|marketplace_email|advertiser\.phone/i);
@@ -264,7 +264,7 @@ test("public cards keep identity hidden and archive contact links require shared
   assert.match(client, /timeZone: "Africa\/Johannesburg"/);
   assert.match(client, /advertiserIdentityVisible/);
   assert.match(client, /advertiserIdentityVisible && <p>\{advertiserLabel\(advert\)/);
-  assert.match(client, /Sold \/ traded/);
+  assert.match(client, /Sold/);
   assert.match(client, /if \(!advert\.contactEligible\) return null/);
   assert.match(client, />\s*Contact advertiser\s*</);
   assert.match(client, /Sign in to contact/);

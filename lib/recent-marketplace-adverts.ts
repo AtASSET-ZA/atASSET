@@ -31,7 +31,7 @@ export type RecentMarketplaceAdvert = {
   advertiserType: 'business' | 'private';
   contactEligible: boolean;
   status: RecentMarketplaceAdvertStatus;
-  statusLabel: 'Available' | 'Sold / traded' | 'Advert ended';
+  statusLabel: 'Available' | 'Sold' | 'Advert ended';
   publishedAtIso: string;
   priceExVat: number | null;
   imageUrl: string;
@@ -134,6 +134,8 @@ const RECENT_ADVERTS_CTE = `
       case
         when listing.asset_register_item_id is not null
           then 'asset:' || listing.asset_register_item_id::text
+        when listing.specs_json->>'studioSourceAsset' is not null
+          then 'asset:' || (listing.specs_json->>'studioSourceAsset')
         else 'listing:' || listing.id::text
       end as asset_key,
       lower(coalesce(nullif(trim(listing.status), ''), 'ended')) as status,
@@ -180,11 +182,19 @@ const RECENT_ADVERTS_CTE = `
     left join public.asset_register_items current_asset
       on current_asset.id = listing.asset_register_item_id
      and current_asset.user_id = listing.user_id
-    where (listing.published_at is not null
+    where lower(trim(coalesce(listing.status, ''))) <> 'draft'
+      and (listing.published_at is not null
        or lower(coalesce(listing.status, '')) in ('live', 'withdrawn'))
       and (listing.asset_register_item_id is null or (
         current_asset.id is not null
         and coalesce(to_jsonb(current_asset)->>'lifecycle_state', 'active') = 'active'
+      ))
+
+      and (listing.specs_json->>'studioSourceAsset' is null or exists (
+        select 1 from public.asset_register_items source
+        where source.id::text = listing.specs_json->>'studioSourceAsset'
+          and source.user_id = listing.user_id
+          and coalesce(to_jsonb(source)->>'lifecycle_state', 'active') = 'active'
       ))
 
     union all
@@ -204,7 +214,7 @@ const RECENT_ADVERTS_CTE = `
       coalesce(asset.marketplace_seller_company, '') as seller_company,
       ''::text as primary_image_url,
       coalesce(asset.photo_urls, '[]'::jsonb) as image_urls,
-      coalesce((to_jsonb(asset)->>'marketplace_published_at')::timestamptz, asset.updated_at, asset.created_at) as published_at,
+      coalesce((to_jsonb(asset)->>'marketplace_published_at')::timestamptz, asset.created_at, asset.updated_at) as published_at,
       asset.created_at,
       asset.sector_id,
       asset.equipment_family_id,
@@ -235,16 +245,11 @@ const RECENT_ADVERTS_CTE = `
   ranked_marketplace_adverts as (
     select
       history.*,
-      first_value(history.asking_price_ex_vat) over (
-        partition by history.asset_key, history.user_id, history.published_at
-        order by (coalesce(history.outcome_reason, '') = 'created_by_mistake'),
-                 history.created_at, history.id
-      ) as first_price,
       row_number() over (
         partition by history.asset_key
         order by
-          history.published_at desc nulls last,
           case when history.status = 'live' then 0 else 1 end,
+          history.published_at desc nulls last,
           history.created_at desc nulls last,
           history.id desc
       ) as advert_rank
@@ -340,16 +345,11 @@ const RECENT_ADVERTS_CTE = `
       ) as contact_eligible,
       case
         when listing.status = 'live' then 'available'
-        when listing.outcome_reason in ('sold', 'traded') then 'sold'
+        when listing.outcome_reason = 'sold' then 'sold'
         else 'ended'
       end as advert_status,
       listing.published_at,
-      case
-        when listing.status = 'live' then listing.asking_price_ex_vat
-        when listing.specs_json ? 'advertStudioId' and jsonb_typeof(listing.specs_json->'originalAdvertPriceExVat') = 'number'
-          then (listing.specs_json->>'originalAdvertPriceExVat')::numeric
-        else listing.first_price
-      end as asking_price_ex_vat,
+      listing.asking_price_ex_vat,
       listing.primary_image_url,
       listing.image_urls
     from ranked_marketplace_adverts listing
@@ -410,7 +410,7 @@ function statusLabel(
   status: RecentMarketplaceAdvertStatus,
 ): RecentMarketplaceAdvert['statusLabel'] {
   if (status === 'available') return 'Available';
-  if (status === 'sold') return 'Sold / traded';
+  if (status === 'sold') return 'Sold';
   return 'Advert ended';
 }
 

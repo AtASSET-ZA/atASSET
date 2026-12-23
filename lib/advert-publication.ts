@@ -28,6 +28,10 @@ export function normalizeAdvertPublication(body: unknown) {
   const brand = normalizeAdBrandSnapshot(input.brand);
   if (!brand) throw new Error('Choose advert branding.');
   if (customDesignPhotoCount(brand.customDesign) > photos.length) throw new Error('Add the asset photos required by your custom design.');
-  return {id,details,photos:photos as string[],brand:{...brand,vatLabel:details.vatLabel,contactName:details.contactName,phone:details.phone,email:details.email,businessName:details.businessName},
+  const sourceAssetId = String(input.sourceAssetId || '').trim().toLowerCase();
+  if (sourceAssetId && !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(sourceAssetId)) {
+    throw new Error('Invalid source asset.');
+  }
+  return {id,details,historyOnly: input.historyOnly === true,sourceAssetId,photos:photos as string[],brand:{...brand,vatLabel:details.vatLabel,contactName:details.contactName,phone:details.phone,email:details.email,businessName:details.businessName},
     province:String(input.province ?? '').trim().slice(0,80),area:String(input.area ?? '').trim().slice(0,80)};
 }

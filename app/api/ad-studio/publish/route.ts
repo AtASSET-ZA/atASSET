@@ -19,6 +19,10 @@ export async function POST(request: NextRequest) {
   catch (error) {return NextResponse.json({ok:false,error:error instanceof Error ? error.message : 'Check the advert details.'},{status:400});}
   try {
     // Resolve the showroom first. Existing privacy settings remain unchanged.
+    if (input.historyOnly) {
+      await publishStudioAdvert(session.user.id, input);
+      return NextResponse.json({ ok: true, recorded: true });
+    }
     const showroom = await getOrCreateMiddlemanShowroom(profile);
     const listing = await publishStudioAdvert(session.user.id,input);
     return NextResponse.json({ok:true,listing,showroomUrl:`/showroom/${showroom.slug}`,showroomPublic:showroom.isPublic});

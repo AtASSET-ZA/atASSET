@@ -78,6 +78,8 @@ export default function AdvertCreator({ kits, fallbackBrand, estimateHref, estim
   const [publishing, setPublishing] = useState(false);
   const publishLock = useRef(false);
   const publicationId = useRef('');
+  const sourceAssetId = useRef('');
+  const [recorded, setRecorded] = useState<MarketplaceAdContent | null>(null);
   const uploadedPhotos = useRef(new Map<string,string>());
   const [province, setProvince] = useState('');
   const [area, setArea] = useState('');
@@ -192,6 +194,8 @@ export default function AdvertCreator({ kits, fallbackBrand, estimateHref, estim
   }
   function startAdvert(asset?: AdvertSourceAsset, savedEstimate?: AdvertEstimate) {
     if (publishLock.current) return;
+    sourceAssetId.current = asset?.id ?? '';
+    setRecorded(null);
     publicationId.current = ''; setPublished(null); setFinishedAdvert(null);
     setAdvertSource(asset ? 'asset' : savedEstimate ? 'estimate' : 'manual');
     const chosen = brand;
@@ -247,7 +251,7 @@ export default function AdvertCreator({ kits, fallbackBrand, estimateHref, estim
     const blob = await new Promise<Blob>((resolve,reject)=>canvas.toBlob(value=>value ? resolve(value) : reject(new Error('Could not prepare advert.')),'image/png'));
     return new File([blob], 'atASSET-advert.png', {type:'image/png'});
   }
-  async function publishAdvert() {
+  async function publishAdvert(historyOnly = false) {
     if (publishLock.current) return;
     if (!hasEnoughPhotos) { setError('Add the asset photos required by your design.'); return; }
     const errors = {...advertStepErrors(details,1),...advertStepErrors(details,2,photos.length)};
@@ -269,10 +273,15 @@ export default function AdvertCreator({ kits, fallbackBrand, estimateHref, estim
         }
         stored.push(saved);
       }
-      const response = await fetch(publishEndpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:publicationId.current,details,photos:stored,province,area,brand:content.brand})});
+      const response = await fetch(publishEndpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:publicationId.current,historyOnly,sourceAssetId:sourceAssetId.current,details,photos:stored,province,area,brand:content.brand})});
       const data = await response.json();
       if (!response.ok || !data.ok) throw new Error(data.error || 'Could not publish your advert.');
       setFinishedAdvert(content);
+      if (historyOnly) {
+        setRecorded(content);
+        setStatus('Added to Advertised assets as a historical advert.');
+        return;
+      }
       setPublished(data);setStatus(includeShowroom ? 'Advert published. Marketplace and your showroom use the same listing.' : 'Advert published to Marketplace.');
     } catch (error) {setError(error instanceof Error ? error.message : 'Could not publish your advert. Please try again.');}
     finally {publishLock.current=false;setPublishing(false);}
@@ -418,6 +427,15 @@ export default function AdvertCreator({ kits, fallbackBrand, estimateHref, estim
         </div>
         <p className={styles.publishHint}>{includeShowroom ? 'Publishes to Marketplace and your showroom.' : 'Publishes to Marketplace.'}</p>
       </div>
+      {!published && finishedAdvert === content && recorded !== content && (
+        <div className={styles.publishSuccess}>
+          <div><strong>Advertised elsewhere?</strong>
+            <p>Record this advert and its asking price in Discovery without listing it on Marketplace. Your historical photo and contact settings apply.</p>
+          </div>
+          <button type="button" className={styles.secondary} disabled={publishing || busy}
+            onClick={() => void publishAdvert(true)}>Add to advert history</button>
+        </div>
+      )}
       {published ? <div className={styles.publishSuccess}>
         <div><strong><StudioIcon name="check" />Advert published</strong><p>{!includeShowroom ? 'Live in Marketplace.' : published.showroomPublic ? 'Live in Marketplace and your showroom.' : 'Live in Marketplace. Your showroom is currently private.'}</p></div>
         <a className={styles.secondary} href={`${marketplaceHref}?listing=${published.listing.id}&preview=photo`} target="_blank" rel="noreferrer">View listing</a>

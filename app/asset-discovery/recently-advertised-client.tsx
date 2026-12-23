@@ -42,7 +42,7 @@ type RecentAdvert = {
   advertiserName: string;
   advertiserType: "business" | "private";
   status: RecentAdvertStatus;
-  statusLabel: "Available" | "Sold / traded" | "Advert ended";
+  statusLabel: "Available" | "Sold" | "Advert ended";
   publishedAtIso: string;
   priceExVat: number | null;
   imageUrl: string;
@@ -139,7 +139,7 @@ const EMPTY_PAGINATION: RecentAdvertPagination = {
 const STATUS_OPTIONS: Array<{ value: string; label: string }> = [
   { value: "all", label: "All advert statuses" },
   { value: "available", label: "Available" },
-  { value: "sold", label: "Sold / traded" },
+  { value: "sold", label: "Sold" },
   { value: "ended", label: "Advert ended" },
 ];
 
@@ -350,13 +350,13 @@ export default function RecentlyAdvertisedClient({
     const active = advert.status === "available";
     if (!inList) return <span className={detailStyles.badge}>{active ? "Available when advertised" : advert.statusLabel}</span>;
     return (
-      <span className={styles.advertState} data-active={active}>
+      <span className={styles.advertState} data-active={active} data-state={advert.status}>
         {active ? <i aria-hidden="true" /> : (
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
             <path d="M3 9h18v11H3zM2 9l3-6h14l3 6M9 13h6" />
           </svg>
         )}
-        {active ? "Active" : "Historical"}
+        {active ? "Active" : advert.status === "sold" ? "Sold" : "Ended"}
       </span>
     );
   }
@@ -655,7 +655,7 @@ export default function RecentlyAdvertisedClient({
         </label>
 
         <FriendlySelect className={manage.toolbarSelect} appearance="owner" label="Advert status"
-          value={status} onChange={filterStatus} options={cards.map(({value, label}) => ({value, label}))} />
+          value={status} onChange={filterStatus} options={[...cards.map(({value, label}) => ({value, label})), ...STATUS_OPTIONS.filter(option => ["sold", "ended"].includes(option.value))]} />
         <div className={styles.advertDates}>
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
             <rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 2v6m10-6v6M3 11h18"/>

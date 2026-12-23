@@ -889,7 +889,7 @@ export async function publishAssetRegisterItemToMarketplace(input: {
   ];
   const updateAssignments = [
     "marketplace_status = 'live'",
-    "marketplace_published_at = coalesce(marketplace_published_at, now())",
+    "marketplace_published_at = case when marketplace_status = 'live' then coalesce(marketplace_published_at, now()) else now() end",
     'seller_phone = $3',
     'marketplace_notes = $4',
     'marketplace_price_ex_vat = $5',
@@ -979,33 +979,42 @@ export async function publishStudioAdvert(userId: string, input: ReturnType<type
   const d = input.details;
   const usage = d.usageUnit === 'none' || !d.usage ? null : Number(d.usage);
   const specs = {
-    marketplaceFactsVersion: 1, advertStudioId: input.id, kind: 'manual', selected_method: 'manual', yearModel: d.year ? Number(d.year) : null,
+    marketplaceFactsVersion: 1, advertStudioId: input.id,
+    ...(input.sourceAssetId ? {studioSourceAsset: input.sourceAssetId} : {}),
+    ...(input.historyOnly ? {externalAdvert: true} : {}), kind: 'manual', selected_method: 'manual', yearModel: d.year ? Number(d.year) : null,
     usageAmount: usage,
     usageUnit: d.usageUnit, lifeWorkedPercent: d.usageUnit === 'percent' ? usage : null,
     conditionLabel: d.condition, marketplaceAdBrand: input.brand, showDealRating: false,
   };
   const {saveBusinessResult} = await import('./business-credits');
-  const result = await saveBusinessResult(userId,'Published an advert',db=>db.query(`
+  const result = await saveBusinessResult(userId,input.historyOnly ? 'Recorded an external advert' : 'Published an advert',db=>db.query(`
     insert into marketplace_listings (
       id,user_id,status,title,description,asking_price_ex_vat,province,area,
       seller_name,seller_company,seller_phone,seller_email,primary_image_url,image_urls,
       specs_json,published_at,created_at,updated_at
-    ) values ($1::uuid,$2,'live',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb,$14::jsonb,now(),now(),now())
+    ) select $1::uuid,$2,$15,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb,$14::jsonb,now(),now(),now()
+    where $16::uuid is null or exists (
+      select 1 from asset_register_items source where source.id=$16::uuid and source.user_id=$2
+        and coalesce(to_jsonb(source)->>'lifecycle_state','active')='active'
+    )
     on conflict (id) do update set
       title=excluded.title,description=excluded.description,asking_price_ex_vat=excluded.asking_price_ex_vat,
       province=excluded.province,area=excluded.area,seller_name=excluded.seller_name,
       seller_company=excluded.seller_company,seller_phone=excluded.seller_phone,seller_email=excluded.seller_email,
       primary_image_url=excluded.primary_image_url,image_urls=excluded.image_urls,
-      specs_json=excluded.specs_json || jsonb_build_object('originalAdvertPriceExVat',
-        coalesce(marketplace_listings.specs_json->'originalAdvertPriceExVat', to_jsonb(marketplace_listings.asking_price_ex_vat))),
+      specs_json=excluded.specs_json, status=excluded.status,
+      published_at=case when marketplace_listings.status <> excluded.status then now() else marketplace_listings.published_at end,
       updated_at=now()
     where marketplace_listings.user_id=excluded.user_id
       and marketplace_listings.asset_register_item_id is null
       and marketplace_listings.specs_json->>'advertStudioId'=excluded.specs_json->>'advertStudioId'
-      and marketplace_listings.status='live'
+      and (marketplace_listings.specs_json->>'studioSourceAsset') is not distinct from (excluded.specs_json->>'studioSourceAsset')
+      and ((marketplace_listings.status='live' and excluded.status='live')
+        or (marketplace_listings.status='withdrawn' and marketplace_listings.specs_json->>'externalAdvert'='true'))
     returning *, (xmax=0) as newly_published
   `, [input.id,userId,d.title,d.description,Number(d.askingPrice),input.province,input.area,
-    d.contactName,d.businessName,d.phone,d.email,input.photos[0],JSON.stringify(input.photos),JSON.stringify(specs)]), saved => saved.rows[0]?.newly_published ? 'advert:'+input.id : null);
+    d.contactName,d.businessName,d.phone,d.email,input.photos[0],JSON.stringify(input.photos),JSON.stringify(specs),
+    input.historyOnly ? 'withdrawn' : 'live', input.sourceAssetId || null]), saved => saved.rows[0]?.newly_published ? 'advert:'+input.id : null);
   if (!result.rows[0]) throw new Error('This advert can no longer be updated from this draft.');
   return buildMarketplaceListing(result.rows[0], {viewerUserId:userId,exposeContact:true,listingSnapshot:true});
 }

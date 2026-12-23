@@ -1108,13 +1108,13 @@
 .selectedPhotoFrame {
   position: relative;
   isolation: isolate;
-  flex: 1 1 45%;
-  min-height: 8rem;
+  flex: 1 1 34%;
+  min-height: 7rem;
   overflow: hidden;
   background: var(--app-surface-soft, #edf3ef);
 }
 
-.selectedPhotoFrame[data-empty] { flex: 0 1 28%; }
+.selectedPhotoFrame[data-empty] { flex: 1 1 23%; }
 
 .selectedPhotoOpen,
 .selectedPhotoPlaceholder {
@@ -1159,6 +1159,17 @@
 .selectedPhotoNavButtonNext { right: .8rem; }
 .selectedPhotoNavButton svg { width: 1.15rem; height: 1.15rem; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
 .selectedCardCloseButton:hover, .selectedPhotoNavButton:hover { background: #fff; }
+.photoCounter {
+  position: absolute;
+  bottom: .65rem;
+  right: .75rem;
+  background: rgba(12,32,24,.72);
+  color: white;
+  border-radius: .65rem;
+  padding: .2rem .5rem;
+  font-size: .78rem;
+  font-weight: 700;
+}
 .photoPosition {
   position: absolute;
   left: 50%;
@@ -1178,15 +1189,13 @@
 
 .selectedAssetContent {
   display: flex;
-  flex: 1 0 auto;
+  flex: 0 0 auto;
   flex-direction: column;
-  justify-content: flex-end;
-  gap: 1rem;
-  padding: 1.15rem 1.25rem;
+  padding: .85rem 1rem 1rem;
 }
-.selectedAssetIdentity { margin-bottom: auto; overflow-wrap: anywhere; }
-.selectedAssetIdentity p { margin: 0 0 .35rem; color: var(--app-muted, #51685d); font-size: .93rem; font-weight: 600; }
-.selectedAssetIdentity h2 { margin: 0; font-size: 1.55rem; line-height: 1.15; letter-spacing: -.035em; font-weight: 800; }
+.selectedAssetIdentity { padding-bottom: .65rem; overflow-wrap: anywhere; }
+.selectedAssetIdentity p { margin: .25rem 0 0; color: var(--app-muted, #51685d); font-size: .9rem; font-weight: 600; }
+.selectedAssetIdentity h2 { margin: 0; font-size: 1.43rem; line-height: 1.15; letter-spacing: -.035em; font-weight: 800; }
 
 .assetMapShell :global(.aim4priceMapMarker) {
   background: transparent;

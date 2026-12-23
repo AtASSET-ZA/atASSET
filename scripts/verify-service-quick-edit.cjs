@@ -123,7 +123,10 @@ export default function Page(){const [step,setStep]=useState('timing'),[result,s
       await checkEditor();
       await page.keyboard.press('Escape');
       await page.waitForSelector('[data-keyboard-flow]',{hidden:true});
-      assert.ok(await page.$eval('footer button[type=submit]', e=>e.disabled && !e.closest('[inert]')));
+      assert.ok(await page.$eval('footer button[type=submit]', e=>!e.disabled && !e.closest('[inert]')));
+      await page.click('footer button[type=submit]');
+      await page.waitForSelector('[data-work-list][aria-invalid=true]:focus');
+      assert.equal(await page.$('input[aria-label="Completion date"]'),null);
       await page.click('button[data-action=edit]');await fill('input[aria-label="Work item name"]','Renamed work');await click('Save');
       await page.waitForSelector('button[aria-label="Edit Renamed work"]');
       await page.click('button[aria-label="Add parts to Renamed work"]');

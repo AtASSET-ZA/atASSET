@@ -50,6 +50,7 @@ export type AccountProfile = {
   marketplacePhone: string;
   marketplaceEmail: string;
   marketplaceLocation: string;
+  shareArchivedAdverts?: boolean;
   discoveryParticipationEnabled: boolean;
   partnerDirectoryEnabled: boolean;
   partnerDirectoryStatus: string;
@@ -88,6 +89,7 @@ export type UpsertAccountProfileInput = {
   marketplacePhone?: string | null;
   marketplaceEmail?: string | null;
   marketplaceLocation?: string | null;
+  shareArchivedAdverts?: boolean;
   discoveryParticipationEnabled?: boolean | null;
   partnerDirectoryEnabled?: boolean | null;
   partnerDirectoryStatus?: string | null;
@@ -125,6 +127,7 @@ type AccountProfileRow = {
   marketplace_phone: string | null;
   marketplace_email: string | null;
   marketplace_location: string | null;
+  share_archived_adverts?: boolean;
   discovery_participation_enabled: boolean | null;
   partner_directory_enabled: boolean | null;
   partner_directory_status: string | null;
@@ -707,6 +710,9 @@ async function ensureAccountProfileColumnsOnce(): Promise<void> {
   `));
 
   if (schemaReady) {
+    if (!await isDatabaseSchemaReady(() => db.query('select share_archived_adverts from account_profiles where false'))) {
+      await db.query('alter table account_profiles add column if not exists share_archived_adverts boolean not null default false');
+    }
     if (!await isDatabaseSchemaReady(() => db.query('select owner_trial_requested,owner_trial_days,owner_trial_ends_at from account_profiles where false'))) {
       await db.query('alter table account_profiles add column if not exists owner_trial_requested boolean not null default false, add column if not exists owner_trial_days integer not null default 30, add column if not exists owner_trial_ends_at timestamptz');
     }
@@ -785,6 +791,7 @@ async function ensureAccountProfileColumnsOnce(): Promise<void> {
       add column if not exists marketplace_phone text,
       add column if not exists marketplace_email text,
       add column if not exists marketplace_location text,
+      add column if not exists share_archived_adverts boolean not null default false,
       add column if not exists discovery_participation_enabled boolean not null default false,
       add column if not exists partner_directory_enabled boolean not null default false,
       add column if not exists partner_directory_status text not null default 'approved',
@@ -944,6 +951,7 @@ function mapAccountProfileRow(
     marketplacePhone: asText(row?.marketplace_phone),
     marketplaceEmail: asText(row?.marketplace_email),
     marketplaceLocation: asText(row?.marketplace_location),
+    shareArchivedAdverts: row?.share_archived_adverts === true,
     discoveryParticipationEnabled:
       Boolean(row?.discovery_participation_enabled),
     partnerDirectoryEnabled: Boolean(row?.partner_directory_enabled),
@@ -1145,6 +1153,7 @@ export async function getAccountProfile(user: {
         marketplace_phone,
         marketplace_email,
         marketplace_location,
+        share_archived_adverts,
         discovery_participation_enabled,
         partner_directory_enabled,
         partner_directory_status,
@@ -1251,6 +1260,7 @@ export async function upsertAccountProfile(
         marketplace_phone,
         marketplace_email,
         marketplace_location,
+        share_archived_adverts,
         discovery_participation_enabled,
         partner_directory_enabled,
         partner_directory_status,
@@ -1265,7 +1275,7 @@ export async function upsertAccountProfile(
       )
       values (
         $1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16,
-        $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, now(), now()
+        $17, $18, $19, coalesce($29::boolean, false), $20, $21, $22, $23, $24, $25, $26, $27, $28, now(), now()
       )
       on conflict (user_id)
       do update set
@@ -1287,6 +1297,7 @@ export async function upsertAccountProfile(
         marketplace_phone = excluded.marketplace_phone,
         marketplace_email = excluded.marketplace_email,
         marketplace_location = excluded.marketplace_location,
+        share_archived_adverts = coalesce($29::boolean, account_profiles.share_archived_adverts),
         partner_directory_enabled = excluded.partner_directory_enabled,
         partner_directory_status = excluded.partner_directory_status,
         partner_description = excluded.partner_description,
@@ -1319,6 +1330,7 @@ export async function upsertAccountProfile(
         marketplace_phone,
         marketplace_email,
         marketplace_location,
+        share_archived_adverts,
         discovery_participation_enabled,
         partner_directory_enabled,
         partner_directory_status,
@@ -1360,6 +1372,7 @@ export async function upsertAccountProfile(
       normalizedServiceRadiusKm,
       asText(input.partnerBrandFocus) || null,
       asText(input.partnerServices) || null,
+      typeof input.shareArchivedAdverts === "boolean" ? input.shareArchivedAdverts : null,
     ],
   );
 

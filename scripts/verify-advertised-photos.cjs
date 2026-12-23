@@ -55,7 +55,12 @@ const archivedTrailer = {
   year: '', usage: '', condition: '', description: '', imageUrls: [], marketplaceHref: null,
 };
 
-(async()=>{const browser=await puppeteer.launch({executablePath:await chromium.executablePath(),args:chromium.args,headless:true,pipe:true});try{const page=await browser.newPage();await page.setCacheEnabled(false);const errors=[];let failPhoto=false;page.on('pageerror',e=>errors.push(e.message));await page.setRequestInterception(true);page.on('request',r=>{if(r.url().includes('/api/'))return r.respond({contentType:'application/json',body:JSON.stringify({ok:true,access:{authenticated:true,canContact:true,identityVisible:true},adverts:[{id:'a',title:'Year Unknown Valley 3-Tower + Overhang · 2022 · 14 056 hours · Used',year:'2022',usage:'14\u00a0056 hours',priceExVat:275000,marketplaceHref:'/marketplace/browse?listing=valley',description:'Valley 4 Tower + Overhang. Maintenance completed.',condition:'used',status:'available',imageUrls:['/one.png','/two.png'],publishedAtIso:'2026-01-01',contactEligible:false},archivedTrailer],pagination:{totalItems:2,totalPages:1,page:1,rangeStart:1,rangeEnd:2},summary:{allCount:2,activeCount:1,historicalCount:1,years:[2026],totalAdverts:2,advertiserCount:1,provinceCount:1}})});if(r.url().endsWith('.png'))return failPhoto?r.respond({status:503,body:'Unavailable'}):r.respond({headers:{'Cache-Control':'no-store'},contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400"><rect width="600" height="400" fill="#528c68"/></svg>'});return r.respond({contentType:'text/html',body:'<html><body></body></html>'})});for(const width of [1440,390,320]){await page.setViewport({width,height:950});await page.goto('https://discovery.test/');await page.setContent('<style>*{box-sizing:border-box}body{margin:0;font-family:Arial}#app{padding:24px}'+fontCSS+fs.readFileSync(path.join(root,'app/modal-scrollbars.css'),'utf8')+sheets.join('\n')+'</style><div id="app"></div><div id="aim4price-website-overlays"></div>');if(width===1440){
+(async()=>{const browser=await puppeteer.launch({executablePath:await chromium.executablePath(),args:chromium.args,headless:true,pipe:true});try{const page=await browser.newPage();await page.setCacheEnabled(false);const errors=[];let failPhoto=false;page.on('pageerror',e=>errors.push(e.message));await page.setRequestInterception(true);let consent=false;
+page.on('request',r=>{
+if(r.url().includes('archiveId=trailer')) return r.respond({contentType:'application/json',body:JSON.stringify({ok:true,archive:consent?{
+  imageUrls:['/original.png','/second.png'],phone:'082 123 4567',number:'27821234567',email:'sales@example.com',
+}:null})});
+if(r.url().includes('/api/'))return r.respond({contentType:'application/json',body:JSON.stringify({ok:true,access:{authenticated:true,canContact:true,identityVisible:true,reason:'allowed'},adverts:[{id:'a',title:'Year Unknown Valley 3-Tower + Overhang · 2022 · 14 056 hours · Used',year:'2022',usage:'14\u00a0056 hours',priceExVat:275000,marketplaceHref:'/marketplace/browse?listing=valley',description:'Valley 4 Tower + Overhang. Maintenance completed.',condition:'used',status:'available',imageUrls:['/one.png','/two.png'],publishedAtIso:'2026-01-01',contactEligible:false},archivedTrailer],pagination:{totalItems:2,totalPages:1,page:1,rangeStart:1,rangeEnd:2},summary:{allCount:2,activeCount:1,historicalCount:1,years:[2026],totalAdverts:2,advertiserCount:1,provinceCount:1}})});if(r.url().endsWith('.png'))return failPhoto?r.respond({status:503,body:'Unavailable'}):r.respond({headers:{'Cache-Control':'no-store'},contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400"><rect width="600" height="400" fill="#528c68"/></svg>'});return r.respond({contentType:'text/html',body:'<html><body></body></html>'})});for(const width of [1440,390,320]){await page.setViewport({width,height:950});await page.goto('https://discovery.test/');await page.setContent('<style>*{box-sizing:border-box}body{margin:0;font-family:Arial}#app{padding:24px}'+fontCSS+fs.readFileSync(path.join(root,'app/modal-scrollbars.css'),'utf8')+sheets.join('\n')+'</style><div id="app"></div><div id="aim4price-website-overlays"></div>');if(width===1440){
   const lead=JSON.parse(modules['app/leads/page.module.css'].slice('module.exports='.length));
   await page.$eval('#app',(el,styles)=>el.classList.add(...styles),[lead.leadsPage,lead.dealerOwnerParity,JSON.parse(modules['app/asset-discovery/page.module.css'].slice('module.exports='.length)).shell]);
 }
@@ -117,6 +122,25 @@ assert.equal(archived.date, '2026-07-26T12:00:00Z');
 assert(archived.fits && !archived.hasMedia && !archived.hasListing);
 await page.keyboard.press('Escape');
 await page.waitForSelector('#recent-advert-trailer',{hidden:true});
+consent=true;
+await page.click('button[aria-controls="recent-advert-trailer"]');
+const archivePanel='#recent-advert-trailer';
+await page.waitForSelector(archivePanel+' a[href="tel:+27821234567"]');
+assert(await page.$(archivePanel+' a[href="mailto:sales@example.com"]'));
+assert(await page.$(archivePanel+' a[href^="https://wa.me/27821234567?"]'));
+assert(await page.$eval(archivePanel,el=>el.scrollWidth<=el.clientWidth+1));
+await page.waitForSelector(archivePanel+' img[src="/original.png"]');
+await page.screenshot({path:'/tmp/historical-'+width+'.png'});
+await page.click(archivePanel+' button[aria-label="Next photo"]');
+await page.waitForSelector(archivePanel+' img[src="/second.png"]');
+await page.keyboard.press('Escape');
+await page.waitForSelector(archivePanel,{hidden:true});
+consent=false;
+await Promise.all([page.waitForResponse(r=>r.url().includes('archiveId=trailer')),page.click('button[aria-controls="recent-advert-trailer"]')]);
+await page.waitForSelector(archivePanel);
+assert.equal(await page.$(archivePanel+' img, '+archivePanel+' a[href^="tel:"]'),null);
+await page.keyboard.press('Escape');
+await page.waitForSelector(archivePanel,{hidden:true});
 async function filter(click,query){
   await page.waitForSelector(click,{visible:true});
   const loaded=page.waitForResponse(r=>r.url().includes('/recently-advertised?') && r.url().includes(query));

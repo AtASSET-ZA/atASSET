@@ -4585,3 +4585,24 @@ button.editProfile:focus-visible { outline: 2px solid white; outline-offset: 3px
 :global(body[data-website-phone]) .modalBackdrop > .storageModal {
   width: min(var(--website-dialog-reference-width, 100%), 35rem) !important;
 }
+
+.marketplaceFields .archiveConsent {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: flex-start;
+  gap: .8rem;
+  border: 1px solid var(--app-line, #d3e2da);
+  border-radius: .9rem;
+  background: var(--app-surface-soft, #f3f8f5);
+  padding: .9rem 1rem;
+  cursor: pointer;
+}
+.marketplaceFields .archiveConsent input[type="checkbox"] {
+  flex: none;
+  width: 1.3rem;
+  height: 1.3rem;
+  min-height: 0;
+  margin: .1rem 0 0;
+  accent-color: #116748;
+}
+.archiveConsent small { display: block; margin-top: .3rem; font-size: .93rem; line-height: 1.45; font-weight: 550; }

@@ -369,12 +369,32 @@ test('recent adverts resolve Basic snapshots and live fallbacks with public-safe
     await snapshot({ ...register, life_worked_percent: 90, marketplace_price_ex_vat: 9000 });
     const saved = await db.query("select status, specs_json->>'usageAmount' as reading from marketplace_listings where specs_json ? 'marketplaceFactsVersion' order by reading");
     assert.deepEqual(saved.rows, [{ status: 'withdrawn', reading: '80' }, { status: 'live', reading: '90' }]);
+    await db.exec(`alter table account_profiles add column share_archived_adverts boolean not null default false,
+      add column marketplace_phone text, add column marketplace_email text;
+      update account_profiles set marketplace_phone='082 123 4567', marketplace_email='sales@example.com';
+      update marketplace_listings set primary_image_url='/original.png', image_urls='["/original.png","/second.png","javascript:bad","//bad"]'`);
     const edited = await recent.listRecentMarketplaceAdverts({});
     assert.deepEqual(edited.adverts.map(ad => ad.priceExVat),[9000]);
     await db.exec("update marketplace_listings set status='withdrawn' where status='live'");
     const ended = await recent.listRecentMarketplaceAdverts({status:'historical'});
     assert.deepEqual(ended.adverts.map(ad => ad.priceExVat),[10000]);
+    const listingId = (await db.query("select id from marketplace_listings where asking_price_ex_vat=9000")).rows[0].id;
+    const archive = () => recent.readSharedArchive('viewer', listingId);
+    assert.equal(await archive(), null);
+    await db.exec('update account_profiles set share_archived_adverts=true');
+    assert.deepEqual(await archive(), {
+      imageUrls:['/original.png','/second.png'],phone:'082 123 4567',number:'27821234567',email:'sales@example.com'
+    });
+    assert.equal(await recent.readSharedArchive('owner',listingId),null);
+    const summary = await recent.listRecentMarketplaceAdverts({viewerUserId:'viewer',identityVisible:true});
+    assert.doesNotMatch(JSON.stringify(summary), /original.png|sales@example.com|082 123/);
+    await db.exec("update account_profiles set share_archived_adverts=false");
+    assert.equal(await archive(),null);
+    await db.exec("update account_profiles set share_archived_adverts=true; update marketplace_listings set status='live' where asking_price_ex_vat=9000");
+    assert.equal(await archive(),null);
+    await db.exec("update marketplace_listings set status='withdrawn'");
     await db.exec("update asset_register_items set lifecycle_state = 'disposed'");
+    assert.equal(await archive(),null);
     assert.equal((await recent.listRecentMarketplaceAdverts({})).adverts.length, 0);
   } finally { await db.close(); }
 });

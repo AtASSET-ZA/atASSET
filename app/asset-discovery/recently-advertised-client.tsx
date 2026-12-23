@@ -1,5 +1,7 @@
 "use client";
 import DiscoveryAppDetails, { DiscoveryFacts, DiscoveryLocation, PhotoNotice } from '../../components/DiscoveryAppDetails';
+import SettingsDetailIcon from "../../components/SettingsDetailIcon";
+import type { readSharedArchive } from "../../lib/recent-marketplace-adverts";
 import AssetDetailIcon from "../../components/asset-register/AssetDetailIcon";
 import detailStyles from "../../components/DiscoveryDetails.module.css";
 import { advertReviewNote, advertTitle, knownDetail } from "../../lib/discovery-display";
@@ -235,6 +237,8 @@ export default function RecentlyAdvertisedClient({
   const [error, setError] = useState<string | null>(null);
   const [contactAccess, setContactAccess] = useState<ContactAccess>("sign_in_required");
   const [advertiserIdentityVisible, setAdvertiserIdentityVisible] = useState(false);
+  const [archive, setArchive] = useState<Awaited<ReturnType<typeof readSharedArchive>>>(null);
+  const [archiveFailed, setArchiveFailed] = useState(false);
   const [expandedAdvertId, setExpandedAdvertId] = useState<string | null>(null);
   const [sourcingLoadingId, setSourcingLoadingId] = useState<string | null>(null);
   const [sentRequests, setSentRequests] = useState<Record<string, SourcingRequest>>({});
@@ -404,6 +408,23 @@ export default function RecentlyAdvertisedClient({
     );
   }
 
+  const selectedAdvert = adverts.find(advert => advert.id === expandedAdvertId);
+  useEffect(() => {
+    if (!selectedAdvert || selectedAdvert.status === "available" || !advertiserIdentityVisible || contactAccess !== "allowed") return;
+    const controller = new AbortController();
+    const params = new URLSearchParams({ archiveId: selectedAdvert.id });
+    fetch(`/api/asset-discovery/recently-advertised?${params}`, {
+      cache: "no-store", credentials: "include", signal: controller.signal,
+    }).then(async response => {
+      if (!response.ok) throw new Error();
+      const data = await response.json();
+      if (!controller.signal.aborted) setArchive(data.archive ?? null);
+    }).catch(() => {
+      if (!controller.signal.aborted) setArchiveFailed(true);
+    });
+    return () => controller.abort();
+  }, [selectedAdvert, advertiserIdentityVisible, contactAccess]);
+
   function renderExpanded(advert: RecentAdvert) {
     const archived = advert.status !== "available";
     const isLiveAdvert = !archived && Boolean(advert.marketplaceHref);
@@ -418,7 +439,9 @@ export default function RecentlyAdvertisedClient({
     const review = advertReviewNote(title, advert.description);
     const type = knownDetail(advert.type);
     const facts = <DiscoveryFacts facts={[["Year", knownDetail(advert.year)], ["Usage", knownDetail(advert.usage)], ["Condition", conditionLabel(knownDetail(advert.condition))]]} />;
-    const hasPhotos = !archived && Boolean(advert.imageUrls?.length || advert.imageUrl);
+    const hasPhotos = archived ? Boolean(archive?.imageUrls.length) : Boolean(advert.imageUrls?.length || advert.imageUrl);
+    const direct = archived && (archive?.phone || archive?.email);
+    const message = encodeURIComponent(`Hi, I saw your historical advert for ${title} on atASSET. Do you have similar equipment available?`);
     const price = formatPrice(advert.priceExVat);
     const sent = sentRequests[advert.id];
     const contactNote = advert.contactEligible && !canContactAdvert
@@ -428,9 +451,14 @@ export default function RecentlyAdvertisedClient({
         : "";
     return (
       <DiscoveryAppDetails id={`recent-advert-${advert.id}`} title={title}
-        status={isLiveAdvert && <span className={detailStyles.liveStatus}>Live advert</span>}
+        status={archived ? <span className={detailStyles.archiveStatus}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+            <path d="M3 9h18v11H3zM2 9l3-6h14l3 6M9 13h6" />
+          </svg>
+          {advert.statusLabel}
+        </span> : isLiveAdvert && <span className={detailStyles.liveStatus}>Live advert</span>}
         subtitle={<DiscoveryLocation type={type} location={location} />}
-        onClose={() => setExpandedAdvertId(null)}>
+        onClose={() => { setExpandedAdvertId(null); setArchive(null); }}>
         <div className={`${detailStyles.assetBody} ${detailStyles.advertBody}`} data-has-photos={hasPhotos} data-archived={archived || undefined}>
           <section className={detailStyles.advertOffer} aria-label="Advert information">
             <div className={detailStyles.offerHeading}>
@@ -438,17 +466,25 @@ export default function RecentlyAdvertisedClient({
                 {archived && <span className={detailStyles.archiveLabel}>Advertised price</span>}
                 <strong className={detailStyles.price}>{price} <small>excl. VAT</small></strong>
               </div>}
-              {!isLiveAdvert && renderStatus(advert)}
+              {!archived && !isLiveAdvert && renderStatus(advert)}
             </div>
             {!archived && facts}
             {archived ? <dl className={detailStyles.archiveByline}>
               {advert.publishedAtIso && <div>
-                <dt>Advertised on</dt>
+                <dt><AssetDetailIcon kind="year" />Advertised on</dt>
                 <dd><time dateTime={advert.publishedAtIso}>{fullDateLabel(advert.publishedAtIso)}</time></dd>
               </div>}
               {advertiserIdentityVisible && <div>
-                <dt>Advertiser</dt>
+                <dt><SettingsDetailIcon name="business" />Advertiser</dt>
                 <dd>{advertiserLabel(advert)}</dd>
+              </div>}
+              {archive?.phone && <div>
+                <dt><SettingsDetailIcon name="phone" />Phone</dt>
+                <dd><a href={`tel:+${archive.number}`}>{archive.phone}</a></dd>
+              </div>}
+              {archive?.email && <div>
+                <dt><SettingsDetailIcon name="email" />Email</dt>
+                <dd><a href={`mailto:${archive.email}`}>{archive.email}</a></dd>
               </div>}
             </dl> : <div className={detailStyles.advertByline}>
               {advertiserIdentityVisible && <div>
@@ -462,7 +498,9 @@ export default function RecentlyAdvertisedClient({
                 </time></strong>
               </div>
             </div>}
-            {contactNote && <p className={detailStyles.contactNote} id={contactNoteId}>{contactNote}</p>}
+            {archived && archiveFailed && <p role="status" className={detailStyles.contactNote}>Couldn’t load shared photos and contact details. Reopen the advert to retry.</p>}
+            {direct && <p className={detailStyles.contactNote}>Ask the advertiser about similar equipment.</p>}
+            {!direct && contactNote && <p className={detailStyles.contactNote} id={contactNoteId}>{contactNote}</p>}
             <div className={detailStyles.actions}>
               {isLiveAdvert && !canContactAdvert && advert.marketplaceHref &&
                 <a href={advert.marketplaceHref} className={detailStyles.primary}>
@@ -471,7 +509,11 @@ export default function RecentlyAdvertisedClient({
                     <path d="M14 3h7v7m0-7L10 14m0-10H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-5" />
                   </svg>
                 </a>}
-              {renderAdvertContactAction(advert, contactNote ? contactNoteId : undefined)}
+              {direct && archive?.number && <a href={`https://wa.me/${archive.number}?text=${message}`}
+                target="_blank" rel="noopener noreferrer" className={detailStyles.primary}>
+                <img src="/brand/whatsapp.png" width="24" height="24" alt="" /> WhatsApp advertiser
+              </a>}
+              {!direct && renderAdvertContactAction(advert, contactNote ? contactNoteId : undefined)}
             </div>
             {sent && <div className={detailStyles.section} role="status">
               <strong>{sent.alreadyRequested ? "Your request is open" : "Contact request sent"}</strong>
@@ -481,9 +523,9 @@ export default function RecentlyAdvertisedClient({
             </div>}
             {sourcingError?.advertId === advert.id && <p role="alert">{sourcingError.message}</p>}
           </section>
-          {!archived && <div className={detailStyles.advertMedia}>
+          {(!archived || hasPhotos) && <div className={detailStyles.advertMedia}>
             {hasPhotos ? <RecentAdvertGallery overlayControls assetDetails compact={compactAppMode} id={advert.id} title={title}
-              urls={advert.imageUrls?.length ? advert.imageUrls : advert.imageUrl ? [advert.imageUrl] : []} /> : <PhotoNotice />}
+              urls={archived ? archive?.imageUrls ?? [] : advert.imageUrls?.length ? advert.imageUrls : advert.imageUrl ? [advert.imageUrl] : []} /> : <PhotoNotice />}
           </div>}
           <div className={detailStyles.advertDetails}>
             {archived && facts}
@@ -500,6 +542,8 @@ export default function RecentlyAdvertisedClient({
 
   function openAdvert(id: string) {
     setSourcingError(null);
+    setArchive(null);
+    setArchiveFailed(false);
     setExpandedAdvertId(id);
   }
 
@@ -560,7 +604,6 @@ export default function RecentlyAdvertisedClient({
     );
   }
 
-  const selectedAdvert = adverts.find(advert => advert.id === expandedAdvertId);
   const cards = [
     { value: "all", label: "All adverts", count: summary.allCount, caption: "Matching your search", tone: leadStyles.leadOwnerSummaryCardNew },
     { value: "available", label: "Active adverts", count: summary.activeCount, caption: "Currently on Marketplace", tone: leadStyles.leadOwnerSummaryCardOpen },

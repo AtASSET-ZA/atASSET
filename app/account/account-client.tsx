@@ -85,6 +85,7 @@ type AccountProfile = {
   marketplacePhone: string;
   marketplaceEmail: string;
   marketplaceLocation: string;
+  shareArchivedAdverts?: boolean;
   discoveryParticipationEnabled: boolean;
   partnerDirectoryEnabled: boolean;
   partnerDirectoryStatus: string;
@@ -149,6 +150,7 @@ type ProfileDraft = {
   marketplacePhone: string;
   marketplaceEmail: string;
   marketplaceLocation: string;
+  shareArchivedAdverts?: boolean;
   discoveryParticipationEnabled: boolean;
   partnerDirectoryEnabled: boolean;
   partnerDirectoryStatus: string;
@@ -352,6 +354,7 @@ function buildProfileDraft(profile: AccountProfile | null): ProfileDraft {
     marketplacePhone: profile.marketplacePhone || profile.phone,
     marketplaceEmail: profile.marketplaceEmail,
     marketplaceLocation: profile.marketplaceLocation || fallbackLocation,
+    shareArchivedAdverts: profile.shareArchivedAdverts === true,
     discoveryParticipationEnabled: Boolean(
       profile.discoveryParticipationEnabled,
     ),
@@ -984,6 +987,10 @@ export default function AccountClient({
     );
 
     try {
+      // An unrelated profile save must never restore withdrawn consent.
+      const shareArchivedAdverts = activeAccountModal === "marketplace" &&
+        nextDraft.shareArchivedAdverts !== Boolean(profile?.shareArchivedAdverts)
+        ? nextDraft.shareArchivedAdverts : undefined;
       const response = await fetch(sharedAccount ? "/api/business-account" : "/api/account-profile", {
         method: sharedAccount ? "PATCH" : "PUT",
         credentials: "include",
@@ -991,9 +998,10 @@ export default function AccountClient({
           "Content-Type": "application/json",
         },
         body: JSON.stringify(sharedAccount ? {
-          ...nextDraft, discoveryParticipationEnabled: undefined, website:nextDraft.websiteUrl, editProfile:true,
+          ...nextDraft, shareArchivedAdverts, discoveryParticipationEnabled: undefined, website:nextDraft.websiteUrl, editProfile:true,
         } : {
           ...nextDraft,
+          shareArchivedAdverts,
           discoveryParticipationEnabled: undefined,
           extraPhotoUrls: [],
           syncPrimaryLogoToRegister: shouldSyncPrimaryLogo,
@@ -2548,6 +2556,21 @@ export default function AccountClient({
                   />
                           </span>
                 </label>
+
+                {canEditSignInSettings && (
+                  <label className={styles.archiveConsent}>
+                    <input type="checkbox" checked={profileDraft.shareArchivedAdverts === true}
+                      disabled={isSavingProfile}
+                      onChange={event => {
+                        const checked = event.currentTarget.checked;
+                        setProfileDraft(current => ({ ...current, shareArchivedAdverts: checked }));
+                      }} />
+                    <span>
+                      <strong>Share photos and contact details on historical adverts</strong>
+                      <small>Eligible signed-in users can see the original photos and my current Marketplace phone, WhatsApp and email on all past and future ended adverts. I can turn this off anytime.</small>
+                    </span>
+                  </label>
+                )}
 
                 <div className={styles.marketplaceActions}>
                   <button

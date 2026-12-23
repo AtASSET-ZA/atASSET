@@ -3,6 +3,7 @@ import {trackingOwner,trackingJson,smallTrackingBody} from '../../../../../lib/a
 import {ensureTrackingTables} from '../../../../../lib/asset-tracking';
 import {trackingUsageStatus} from '../../../../../lib/asset-tracking-usage';
 import {configureAverageUsage,refreshAverageUsage} from '../../../../../lib/average-usage';
+import {loadMeasuredUsage} from '../../../../../lib/measured-usage';
 import {getDb} from '../../../../../lib/db';
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
@@ -21,7 +22,8 @@ async function handle(request:NextRequest,{params}:Context) {
     const status=await trackingUsageStatus(client,access.ownerId,params.assetId);
     const events=(await client.query('SELECT id,action,reading,metric,created_at FROM public.asset_tracking_usage_events WHERE asset_id=$1 AND owner_id=$2 ORDER BY id DESC LIMIT 20',[params.assetId,access.ownerId])).rows;
     await client.query('COMMIT');
-    return trackingJson({...status,yearModel:access.asset.yearModel,events});
+    const measured=(await loadMeasuredUsage(client,access.ownerId,[{id:params.assetId,usageMetric:status.metric}])).get(params.assetId);
+    return trackingJson({...status,measured,yearModel:access.asset.yearModel,events});
   } catch(error) {
     await client.query('ROLLBACK');
     console.error('Average usage request failed',error);

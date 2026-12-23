@@ -1,4 +1,8 @@
 'use client';
+import dynamic from 'next/dynamic';
+import { createPortal } from 'react-dom';
+import { forecastCountdown } from '../../lib/average-usage-math';
+import type { PartsData } from '../../lib/asset-parts';
 import MaintenanceFeedback, {useMaintenanceFields} from '../../components/MaintenanceFeedback';
 
 import MaintenanceScheduleFooter, {ReviewHistory, cardScheduleReview} from '../../components/MaintenanceScheduleFooter';
@@ -117,6 +121,7 @@ type MaintenanceRecord = {
   usageMetric: UsageMetric | null;
   currentUsage: number | null;
   estimatedUsage?: number | null;
+  measuredDueDate?: string | null;
   estimatedDueDate?: string | null;
   remainingUsage: number | null;
   daysUntilDue: number | null;
@@ -184,7 +189,33 @@ type MaintenanceDraft = ScheduleDraft & {
   assignedName: string;
 };
 
-type ModalMode = 'checklists' | 'timing' | 'record-work' | 'asset-picker' | 'maintenance-type' | 'trigger-type' | 'form' | 'filter' | 'download' | 'completion-choice' | 'complete' | 'quick-clear' | 'delete' | null;
+const AssetPartsModal = dynamic(()=>import('../../components/AssetPartsModal'));
+
+function SavedParts({assetId}:{assetId:string}) {
+  const [open,setOpen]=useState(false);
+  const [list,setList]=useState<PartsData['parts']|null>(null);
+  const [error,setError]=useState(false);
+  useEffect(()=>{
+    if (!open || list) return;
+    const controller=new AbortController();
+    setError(false);
+    fetch(`/api/asset-register/${encodeURIComponent(assetId)}/parts`,{cache:'no-store',signal:controller.signal})
+      .then(async response=>{
+        if (!response.ok) throw Error();
+        const data:PartsData=await response.json();
+        if (!controller.signal.aborted) setList(data.canView ? data.parts : []);
+      }).catch(()=>{if (!controller.signal.aborted) setError(true);});
+    return ()=>controller.abort();
+  },[open,list,assetId]);
+  return <details className={styles.savedParts} onToggle={e=>setOpen(e.currentTarget.open)}>
+    <summary>Saved parts for this asset</summary>
+    {error ? <p role="alert">Couldn’t load parts. Reopen to retry.</p> : !list ? <p>Loading parts…</p> :
+      list.length ? <ul>{list.map(part=><li key={part.id}>{[part.name,part.brand,part.partNumber].filter(Boolean).join(' · ')}</li>)}</ul> :
+      <p>No parts saved yet. Use Parts on the maintenance page to add them.</p>}
+  </details>;
+}
+
+type ModalMode = 'parts-picker' | 'parts' | 'checklists' | 'timing' | 'record-work' | 'asset-picker' | 'maintenance-type' | 'trigger-type' | 'form' | 'filter' | 'download' | 'completion-choice' | 'complete' | 'quick-clear' | 'delete' | null;
 
 type DownloadScope = 'total' | 'asset' | 'upcoming' | 'done';
 type DownloadFormat = 'pdf' | 'xlsx';
@@ -589,6 +620,7 @@ export default function MaintenanceClient({
   const [isSaving, setIsSaving] = useState(false);
   const [scheduleStep, setScheduleStep] = useState(0);
   const [choosingManager, setChoosingManager] = useState(false);
+  const [partsAsset,setPartsAsset]=useState<AssetOption|null>(null);
   const [modalMode, setModalMode] = useState<ModalMode>(null);
   const [search, setSearch] = useState('');
   const [scheduleView, setScheduleView] = useState<'all' | 'upcoming' | 'recurring'>('all');
@@ -826,6 +858,7 @@ export default function MaintenanceClient({
   );
 
   function closeModal() {
+    setPartsAsset(null);
     const shouldReturn = quickLaunchActive && quickLaunchReturnTo;
     setModalMode(null);
     setPickerSearch('');
@@ -877,6 +910,11 @@ export default function MaintenanceClient({
   }
 
   function selectAsset(asset: AssetOption) {
+    if (modalMode==='parts-picker') {
+      setPartsAsset(asset);
+      setModalMode('parts');
+      return;
+    }
     setDraft(emptyDraftForAsset(asset));
     if (desktop.workspace && (!desktop.can('recordMaintenance') || !desktop.can('scheduleMaintenance'))) {setEntryTiming(desktop.can('recordMaintenance') ? 'done' : 'upcoming');setModalMode('maintenance-type');}
     else setModalMode('timing');
@@ -1217,13 +1255,18 @@ export default function MaintenanceClient({
           </div>
         </section>
 
-        <section className={styles.maintenanceActions} aria-label="Maintenance actions">
+        <section className={styles.maintenanceActions} data-parts={!desktop.workspace} aria-label="Maintenance actions">
           <button className={`${styles.toolbarButton} ${styles.toolbarAddButton}`} type="button" onClick={openAddService} data-tooltip="Add a maintenance record or schedule work for an asset." data-tooltip-style="description">
             <span className={styles.plusMark}>+</span><span>Add Maintenance</span>
           </button>
           <button className={`${styles.toolbarButton} ${styles.toolbarChecklistsButton}`} type="button" onClick={() => { setChecklistAssetId(activeFilters.assetId === 'all' ? '' : activeFilters.assetId); setModalMode('checklists'); }} data-tooltip="View checklists for asset checks, services and repairs." data-tooltip-style="description">
             <ChecklistIcon /><span>Checklists</span>
           </button>
+          {!desktop.workspace && <button type="button" className={`${styles.toolbarButton} ${styles.toolbarSchedulesButton}`}
+            onClick={()=>{setPickerSearch(''); setModalMode('parts-picker');}} data-tooltip="Manage saved parts for an asset.">
+            <svg className={styles.buttonIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true"><path d="M12 2 3 7v10l9 5 9-5V7L12 2ZM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5"/></svg>
+            <span>Parts</span>
+          </button>}
           <button className={`${styles.toolbarButton} ${styles.primaryButton} ${styles.toolbarDownloadButton}`} type="button" onClick={openDownload} data-tooltip="Download your maintenance records." data-tooltip-style="description">
             <DownloadIcon /><span>Download</span>
           </button>
@@ -1314,7 +1357,10 @@ export default function MaintenanceClient({
                           <span>{record.recurringEnabled && record.recurringIntervalValue && record.recurringIntervalUnit ? repeatInterval(record) : 'Once-off'}</span>
                           <span>Assigned to: {record.assignedName || 'Unassigned'}</span>
                         </p> : null}
-                        {record.estimatedDueDate && !record.dateLeads && <p className={styles.scheduleRecordMeta}>Estimated {record.maintenanceType} date: {dateOnly(record.estimatedDueDate)}. Confirm the actual reading before booking.</p>}
+                        {record.measuredDueDate ? <p className={styles.scheduleRecordMeta}>
+                          <strong>{forecastCountdown(record.measuredDueDate)} · Estimated {record.maintenanceType} on {dateOnly(record.measuredDueDate)}</strong>
+                          <span>Based on recent usage. Confirm the meter reading before booking.</span>
+                        </p> : record.estimatedDueDate && !record.dateLeads && <p className={styles.scheduleRecordMeta}>Estimated {record.maintenanceType} date: {dateOnly(record.estimatedDueDate)} · {forecastCountdown(record.estimatedDueDate)}. Confirm the actual reading before booking.</p>}
                         <div className={styles.ledgerBadges}>
                           <span className={`${styles.maintenanceStatusPill} ${statusPillClass}`}><span aria-hidden="true" className={styles.statusSymbol}>{isDone ? '✓' : record.status === 'cancelled' ? '−' : needsAttention ? '!' : '◷'}</span>{statusText}</span>
                           {maintenanceTimingLabel(record) ? <span className={styles.timingLabel}>{maintenanceTimingLabel(record)}</span> : null}
@@ -1451,12 +1497,15 @@ export default function MaintenanceClient({
         </div>
       ) : null}
 
-      {modalMode === 'asset-picker' ? (
+      {modalMode==='parts' && partsAsset && !desktop.workspace && createPortal(
+        <AssetPartsModal endpoint={`/api/asset-register/${encodeURIComponent(partsAsset.id)}/parts`}
+          assetTitle={partsAsset.title} assetSubtitle={partsAsset.meta} onClose={closeModal}/>,document.body)}
+      {modalMode === 'asset-picker' || modalMode === 'parts-picker' ? (
         <div className={`${styles.modalBackdrop} ${pickerStyles.overlay}`} data-website-overlay role="dialog" aria-modal="true" aria-labelledby="asset-picker-title">
           <section className={`${styles.assetModal} ${pickerStyles.modal}`} data-asset-choice-surface="true" data-asset-choice-modal="true">
             <header className={styles.modalHeader} data-asset-choice-header="true">
               <div>
-                <h2 id="asset-picker-title">Choose asset for maintenance</h2>
+                <h2 id="asset-picker-title">{modalMode==='parts-picker'?'Choose asset for parts':'Choose asset for maintenance'}</h2>
                 <p>Choose a saved asset.</p>
               </div>
               <button className={styles.closeButton} type="button" onClick={closeModal} aria-label="Close asset picker" data-modal-close="true">
@@ -1596,6 +1645,7 @@ export default function MaintenanceClient({
                   </>
                 ) : <ScheduleFields editing={!!editingRecordId} step={slide==='Notes' ? 4 : scheduleStep} draft={draft} update={updateDraft}
                   current={selectedDraftAsset?.usageReading ?? selectedDraftRecord?.currentUsage ?? null} />}
+                {slide==='Notes' && !desktop.workspace && selectedDraftAsset && <SavedParts key={selectedDraftAsset.id} assetId={selectedDraftAsset.id}/>}
               </div>
               {validation.feedback ?? (notice?.type === 'error' ? <MaintenanceFeedback selector={slide === 'Dealer' && !draft.routing?.dealerId ? '[data-dealer-choice]' : undefined}>{notice.text}</MaintenanceFeedback> : null)}
             </div>

@@ -5091,7 +5091,10 @@
 .assetDetailsLine + .assetDetailsLine { margin-top: 0.2rem; }
 
 /* Match Fuel Tracking top-action dimensions, with search and filters below. */
-.maintenanceActions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(0.78rem, calc(var(--website-design-vw) * 1.35), 1.25rem); margin-bottom: clamp(1.05rem, calc(var(--website-design-vw) * 1.45), 1.35rem); }
+.savedParts { margin-top:1rem; padding:1rem; border-radius:1rem; background:var(--app-info-soft,#edf5fb); overflow-wrap:anywhere; }
+.savedParts summary { cursor:pointer; font-weight:700; }
+.maintenanceActions[data-parts="true"] { --maintenance-columns:4; }
+.maintenanceActions { display: grid; grid-template-columns: repeat(var(--maintenance-columns,3), minmax(0, 1fr)); gap: clamp(0.78rem, calc(var(--website-design-vw) * 1.35), 1.25rem); margin-bottom: clamp(1.05rem, calc(var(--website-design-vw) * 1.45), 1.35rem); }
 .maintenanceActions .toolbarButton {
   width: 100%;
   min-width: 0;

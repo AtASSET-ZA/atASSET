@@ -269,13 +269,11 @@ export default function Page({searchParams}:{searchParams?:{readOnly?:string}}){
       hover:el.matches(':hover'),filter:getComputedStyle(el).filter,shadow:getComputedStyle(el).boxShadow};
   });
   assert(hover.hover && hover.filter.includes('saturate'),JSON.stringify(hover));
-  await page.$eval('#document-details-fixture strong',async el=>{
-    el.scrollIntoView({behavior:'instant',block:'center'});
-    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-  });
-  await page.hover('#document-details-fixture strong');
+  // Traverse the open card from Share back to its filename without scrolling it.
+  const fileRect=await page.$eval('#document-details-fixture strong',el=>el.getBoundingClientRect().toJSON());
+  await page.mouse.move(fileRect.left+12,fileRect.top+fileRect.height/2,{steps:10});
   await expectHint('Close card');
-  await page.click('#document-details-fixture strong');
+  await page.mouse.click(fileRect.left+12,fileRect.top+fileRect.height/2);
   await page.waitForSelector('[data-document-backdrop]',{hidden:true});
   await click('Open Saved title');
   assert(await page.$(activeCard));

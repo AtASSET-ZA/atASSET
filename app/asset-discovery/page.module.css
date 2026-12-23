@@ -3310,3 +3310,76 @@
 .discoveryDeniedAction {
   composes: appRedAction from global;
 }
+
+.interestFilter {
+  min-width: 0;
+  grid-column: 1 / -1;
+}
+.parityToolbar .interestFilter {
+  width: 13.5rem;
+}
+.interestFilter > button {
+  height: 100%;
+  background: var(--app-surface, #fff);
+}
+.browseGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) 11.5rem 10rem;
+  align-items: center;
+  gap: 1rem;
+  padding-inline: 1.25rem;
+  box-sizing: border-box;
+}
+.browseHead {
+  padding-block: .45rem;
+  color: var(--app-text, #093b31);
+  font-weight: 750;
+}
+:global(html[data-background="dark"]) .browseHead {
+  color: #fff;
+}
+.browseRow {
+  padding-block: .78rem;
+  border: 1px solid;
+  border-radius: 1.15rem;
+  box-shadow: 0 5px 16px #10352c09;
+  color: var(--app-text, #093b31);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.browseRow:focus-visible {
+  outline: 3px solid var(--app-accent, #177255);
+  outline-offset: 2px;
+}
+.browseRow h3 {
+  margin: 0;
+  font-size: 1.2rem;
+  line-height: 1.3;
+  font-weight: 800;
+}
+.browseRow p {
+  margin: .25rem 0 0;
+  font-size: .92rem;
+  line-height: 1.45;
+  font-weight: 550;
+}
+.browseRow > span {
+  border-radius: .7rem;
+}
+.browseRow > button {
+  height: 2.85rem;
+}
+@media (max-width: 960px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .browseHead { display: none; }
+  :global(:where(html:not(:has([data-website-canvas])))) .browseRow {
+    grid-template-columns: minmax(0, 1fr) minmax(5rem, 35%);
+    padding: .8rem;
+    gap: .65rem;
+  }
+  :global(:where(html:not(:has([data-website-canvas])))) .browseRow > div {
+    grid-column: 1 / -1;
+  }
+  :global(:where(html:not(:has([data-website-canvas])))) .parityToolbar .interestFilter {
+    width: 100%;
+  }
+}

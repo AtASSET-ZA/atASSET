@@ -110,11 +110,11 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
    if (pagedResults && new URL(url).pathname === '/api/asset-discovery') {
     const params = new URL(url).searchParams;
     const page = Number(params.get('page')), pageSize = Number(params.get('pageSize'));
-    const totalItems = 65, offset = (page - 1) * pageSize;
+    const totalItems = params.get("interest") === "Hire" ? 1 : 65, offset = (page - 1) * pageSize;
     const listings = Array.from({ length: Math.min(pageSize, totalItems - offset) }, (_, i) => ({
-     ...asset, id: String(offset + i + 1), model: 'Hilux ' + (offset + i + 1), year: i ? '2023' : 'Unknown',
+     ...asset, interests: i===1 ? [] : ['Hire','Purchase offers','Contracting','General enquiries'], id: String(offset + i + 1), model: 'Hilux ' + (offset + i + 1), year: i ? '2023' : 'Unknown',
     }));
-    return respond({ok: true, access: access(), assets: listings,
+    return respond({ok: true, access: access(), assets: listings, summary:{totalAssets:totalItems,typeCount:1,provinceCount:1},
      pagination: {page, pageSize, totalItems, totalPages: Math.ceil(totalItems / pageSize), rangeStart: offset + 1, rangeEnd: offset + listings.length}});
    }
    if(url.includes('/api/asset-discovery')&&!url.includes('/assets/'))return respond({ok:true,access:access(),assets:[{...asset,approvedAtIso:approved?'2026-12-01T12:00:00Z':null,enquiryId:state()?'enquiry-1':null,enquiryStatus:state(),requestAgainAtIso:denied?'2099-01-01T12:00:00Z':null}],pagination:{page:1,pageSize:10,totalItems:1,totalPages:1,rangeStart:1,rangeEnd:1},summary:{totalAssets:1,typeCount:1,provinceCount:1}});
@@ -129,7 +129,7 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
    const layout = compact ? host : `<div data-website-canvas class="${canvasStyles.canvas}" style="zoom:${zoom}">${host}</div>`;
    await page.setContent('<style>*{box-sizing:border-box}body{margin:0;font-family:Arial,sans-serif;background:#eef5f0}#app{padding:24px}button{font:inherit}'+fontCSS+fs.readFileSync(path.join(root,'app/modal-close.css'),'utf8')+fs.readFileSync(path.join(root,'app/modal-scrollbars.css'),'utf8')+sheets.join('\n')+'</style>'+layout);
    await page.evaluate((compact,ownerApp)=>{window.compact=compact;window.ownerApp=ownerApp;},compact,compact&&accountType==='owner');
-   if(management&&!compact)await page.$eval('#app',(el,styles)=>el.classList.add(styles.leadsPage,styles.dealerOwnerParity),leadStyles);
+   if(!compact)await page.$eval('#app',(el,styles)=>el.classList.add(styles.leadsPage,styles.dealerOwnerParity),leadStyles);
    await page.evaluate(value=>{window.manage=value},management);
    await page.addScriptTag({content:react});await page.addScriptTag({content:reactDOM});await page.addScriptTag({content:appCode});
    await page.waitForSelector(access().canBrowse ? '[data-discovery-card] button[aria-expanded]' : '#discovery-opt-in-title');
@@ -157,6 +157,9 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
     const bulk='aria/Bulk actions[role="button"]';
     assert(await page.$eval(bulk,el=>el.disabled));
     const selectAll='input[type="checkbox"]:not([aria-label])';
+    await page.evaluate(()=>document.documentElement.dataset.background='dark');
+    assert.equal(await page.$eval(selectAll,el=>getComputedStyle(el.parentElement).color),'rgb(255, 255, 255)');
+    await page.evaluate(()=>delete document.documentElement.dataset.background);
     await page.click(selectAll);
     await page.click(bulk);
     await page.waitForSelector('dialog[open]');
@@ -252,6 +255,17 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
    await page.waitForSelector(control('Page 6') + '[aria-current="page"]');
    await page.click(control('Next page'));
    await page.waitForSelector(control('Page 7') + '[aria-current="page"]');
+   await choose('Filter by open to','Hire');
+   await page.waitForFunction(selector=>document.querySelectorAll(selector).length===1,{},cards);
+   assert.equal(await page.$eval(cards+' :is(h2,h3)', el=>el.textContent),'Toyota Hilux 1');
+   await choose('Filter by open to','Open to');
+   await page.waitForSelector(control('Page 1')+'[aria-current="page"]');
+   assert.equal(await page.$(cards+' :is(input,[role="switch"])'),null);
+   if(!compact){
+     await page.evaluate(()=>{document.documentElement.dataset.background='dark';document.body.style.background='#1a352b'});
+     assert.equal(await page.$eval('[class*="browseHead"]',el=>getComputedStyle(el).color),'rgb(255, 255, 255)');
+   }
+   await page.screenshot({path:path.join(evidence,'browse-'+width+'.png')});
    for (const size of [25, 50, 10]) {
     await page.click(control('Show ' + size + ' per page'));
     await page.waitForFunction((selector, count) => document.querySelectorAll(selector).length === count, {}, cards, size);

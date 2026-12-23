@@ -61,6 +61,7 @@ export async function GET(request: NextRequest) {
   try {
     const { searchParams } = request.nextUrl;
     const commonFilters = {
+      interest: searchParams.get("interest") || undefined,
       search: searchParams.get("search") ?? undefined,
       province: searchParams.get("province") ?? undefined,
       type: searchParams.get("type") ?? undefined,

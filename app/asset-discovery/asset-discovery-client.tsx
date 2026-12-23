@@ -22,6 +22,8 @@ import leadStyles from "../leads/page.module.css";
 import native_mobileStyles from "../../components/manager/mobile.module.css";
 import styles from "./page.module.css";
 import native_dealerStyles from "../dealer/dealer.module.css";
+import FriendlySelect from "../account/friendly-select";
+import { interests } from "../../lib/discovery-listing";
 import ManageAssets, { InterestTags } from "./manage-assets";
 import manageStyles from "./manage.module.css";
 import RecentlyAdvertisedClient from "./recently-advertised-client";
@@ -507,6 +509,7 @@ export default function AssetDiscoveryClient({
   const [summary, setSummary] = useState<DiscoverySummary>(EMPTY_SUMMARY);
   const [pagination, setPagination] =
     useState<DiscoveryPagination>(EMPTY_PAGINATION);
+  const [interest, setInterest] = useState("");
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [openFilter, setOpenFilter] = useState<"type" | "province" | "pageSize" | null>(null);
@@ -561,6 +564,7 @@ export default function AssetDiscoveryClient({
     autoOpenedAssetIdRef.current = "";
     setProvince("all");
     setType("all");
+    setInterest("");
     setSearchInput("");
     setSearch("");
 
@@ -606,6 +610,7 @@ export default function AssetDiscoveryClient({
     const params = new URLSearchParams();
     if (compactAppMode && province !== "all") params.set("province", province);
     if (compactAppMode && type !== "all") params.set("type", type);
+    if (interest) params.set("interest", interest);
     if (search) params.set("search", search);
     if (requestedOpenAssetId) {
       params.set("focusAssetId", requestedOpenAssetId);
@@ -714,9 +719,27 @@ export default function AssetDiscoveryClient({
     compactAppMode,
     refreshVersion,
     requestedOpenAssetId,
+    interest,
     search,
     activeDiscoveryView,
   ]);
+
+  const interestFilter = (
+    <FriendlySelect
+      className={`${manageStyles.toolbarSelect} ${styles.interestFilter}`}
+      appearance="owner"
+      label="Filter by open to"
+      value={interest}
+      onChange={(value) => {
+        setInterest(value);
+        setCurrentPage(1);
+      }}
+      options={[
+        { value: "", label: "Open to" },
+        ...interests.map(value => ({ value, label: value })),
+      ]}
+    />
+  );
 
   function handleSearchChange(value: string) {
     setSearchInput(value);
@@ -1435,7 +1458,7 @@ export default function AssetDiscoveryClient({
               </div>
               <div className={`${assetStyles.heroSummaryFooter} ${assetStyles.heroTotalFooter} ${leadStyles.leadOwnerSummaryFooter}`}>
                 <small className={leadStyles.leadOwnerSummaryText}>
-                  Matching the current search and filters.
+                  Matching your search and filters.
                 </small>
               </div>
             </article>
@@ -1455,7 +1478,7 @@ export default function AssetDiscoveryClient({
               </div>
               <div className={`${assetStyles.heroSummaryFooter} ${assetStyles.heroTotalFooter} ${leadStyles.leadOwnerSummaryFooter}`}>
                 <small className={leadStyles.leadOwnerSummaryText}>
-                  {"Asset families represented in these results."}
+                  {"Asset types in these results."}
                 </small>
               </div>
             </article>
@@ -1475,7 +1498,7 @@ export default function AssetDiscoveryClient({
               </div>
               <div className={`${assetStyles.heroSummaryFooter} ${assetStyles.heroTotalFooter} ${leadStyles.leadOwnerSummaryFooter}`}>
                 <small className={leadStyles.leadOwnerSummaryText}>
-                  {"Saved owner provinces represented."}
+                  {"Provinces in these results."}
                 </small>
               </div>
             </article>
@@ -1527,6 +1550,7 @@ export default function AssetDiscoveryClient({
                 handleProvinceChange,
               )}
             </div>
+            {interestFilter}
           </section>
         ) : (
           <div
@@ -1557,6 +1581,7 @@ export default function AssetDiscoveryClient({
             </label>
 
             <div className={leadStyles.leadToolbarActions}>
+              {interestFilter}
               <button
                 type="button"
                 className={`${assetStyles.secondaryButton} ${workspaceStyles.actionButton} ${workspaceStyles.actionNeutral} ${leadStyles.leadRefreshButton} ${styles.discoveryRefreshButton} ${access?.accountType === "owner" ? styles.ownerDiscoveryRefreshButton : ""}`}
@@ -1601,10 +1626,10 @@ export default function AssetDiscoveryClient({
             </span>
           </div>
         ) : (
-          <div className={leadStyles.leadResultSummary}>
-            <span>Showing</span>
-            <strong>{pagination.totalItems}</strong>
-            <span>{"assets"} for the current search and filters</span>
+          <div className={`${styles.browseGrid} ${styles.browseHead}`}>
+            <span>Asset</span>
+            <span>Open to</span>
+            <span>Access</span>
           </div>
         )
       ) : null}
@@ -1676,29 +1701,19 @@ export default function AssetDiscoveryClient({
                     event.preventDefault(); void toggleAssetDetails(asset);
                   }
                 }}
-                className={`${workspaceStyles.card} ${leadStyles.leadThread} ${styles.resultCard}`}
+                className={`${styles.browseGrid} ${styles.browseRow} ${styles.resultCard}`}
               >
-                <div className={leadStyles.clientPanel}>
-                  <div className={leadStyles.clientPanelHeader}>
-                    <div className={leadStyles.clientIdentity}>
-                      <h3>{assetDisplayName(asset)}</h3>
-                      <InterestTags values={asset.interests} />
-                      <strong className={leadStyles.leadAssetName}>
-                        {dealerAssetMeta(asset)}
-                      </strong>
-                      <span className={leadStyles.clientKicker}>
-                        {[cleanText(asset.type) || "Asset", cleanText(asset.province) || "Location not saved"].join(" · ")}
-                      </span>
-                    </div>
-
-                    <div className={leadStyles.clientDecisionArea}>
-                      <div className={leadStyles.clientActionRow}>
-                        {renderDiscoveryOutcome(asset)}
-                        {renderOpenControl(asset)}
-                      </div>
-                    </div>
-                  </div>
+                <div>
+                  <h3>{assetDisplayName(asset)}</h3>
+                  <p>{[dealerAssetMeta(asset), knownDetail(asset.province)].filter(Boolean).join(" • ")}</p>
                 </div>
+                <div>
+                  {asset.interests?.length
+                    ? <InterestTags values={asset.interests} />
+                    : <span aria-label="No options specified">—</span>}
+                </div>
+                {renderDiscoveryOutcome(asset)}
+                {renderOpenControl(asset)}
               </article>
             );
           })

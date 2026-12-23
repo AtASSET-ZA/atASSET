@@ -1235,6 +1235,7 @@ async function assertAssetDiscoveryRequesterEligible(input: {
 function baseAssetWhere(input: {
   viewerUserId: string;
   viewerAccountType?: string;
+  interest?: string;
   search?: string;
   province?: string;
   type?: string;
@@ -1272,6 +1273,10 @@ function baseAssetWhere(input: {
     )`);
   }
 
+  if (input.interest) {
+    params.push(input.interest);
+    where.push(`${INTERESTS_SQL} @> array[$${params.length}::text]`);
+  }
   const search = asText(input.search);
   if (search) {
     params.push(`%${escapeLike(search)}%`);
@@ -1311,6 +1316,7 @@ function baseAssetWhere(input: {
 }
 
 function basePublicAssetWhere(input: {
+  interest?: string;
   search?: string;
   province?: string;
   type?: string;
@@ -1336,6 +1342,10 @@ function basePublicAssetWhere(input: {
     )`,
   ];
 
+  if (input.interest) {
+    params.push(input.interest);
+    where.push(`${INTERESTS_SQL} @> array[$${params.length}::text]`);
+  }
   const search = asText(input.search).slice(0, PUBLIC_DISCOVERY_SEARCH_MAX_LENGTH);
   if (search) {
     params.push(`%${escapeLike(search)}%`);
@@ -1376,6 +1386,7 @@ function basePublicAssetWhere(input: {
 export async function listAssetDiscoveryAssets(input: {
   viewerUserId: string;
   viewerAccountType: string;
+  interest?: string;
   search?: string;
   province?: string;
   type?: string;
@@ -1576,6 +1587,7 @@ export async function listAssetDiscoveryAssets(input: {
 }
 
 export async function listPublicAssetDiscoveryAssets(input: {
+  interest?: string;
   search?: string;
   province?: string;
   type?: string;

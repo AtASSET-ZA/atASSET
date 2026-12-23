@@ -117,6 +117,17 @@ test('public Discovery lists Basic assets across sectors, filters by family, and
     assert.ok(await update({ids,interestChanges:patch}));
     assert.ok(await update({ids,interestChanges:patch}));
     assert.equal(await update({ids:[...ids,'00000000-0000-0000-0000-000000000099'],interestChanges:{Hire:true}}),false);
+    const matches = await discovery.listPublicAssetDiscoveryAssets({interest:'General enquiries'});
+    assert.equal(matches.summary.totalAssets,2);
+    assert.equal(matches.pagination.totalItems,2);
+    assert.deepEqual(matches.assets.map(a=>a.id).sort(),[...ids].sort());
+    const signedFilter = discovery.baseAssetWhere({viewerUserId:'viewer',viewerAccountType:'dealer',interest:'Contracting'});
+    const filtered = await db.query(`select asset.id from asset_register_items asset
+      join account_profiles owner on owner.user_id = asset.user_id
+      left join equipment_families family on family.id = asset.equipment_family_id
+      left join equipment_models model on model.id = asset.equipment_model_id
+      left join brands brand on brand.id = model.brand_id ${signedFilter.whereClause}`,signedFilter.params);
+    assert.deepEqual(filtered.rows.map(a=>a.id),[ids[0]]);
     const edited = await manager.ownDiscoveryAssets('owner');
     assert.deepEqual(edited.find(a=>a.id===ids[0]).interests,['Contracting','General enquiries']);
     assert.deepEqual(edited.find(a=>a.id===ids[1]).interests,['Purchase offers','General enquiries']);
@@ -163,6 +174,7 @@ test('business Discovery publishes only eligible assets in its own register and 
     assert.equal(await discovery.changeDiscoveryListings('viewer',{ids:[own],visible:true}),false);
     await assert.rejects(details(own), /not found/);
     assert.equal(await change({visible:true, interests:['Hire']}), true);
+    assert.equal((await discovery.listPublicAssetDiscoveryAssets({interest:'Hire'})).summary.totalAssets,0);
     assert.deepEqual(await publicIds(), []);
     assert.equal((await details(own)).ownerContact, null);
     assert.equal(await change({publicPreview:true}),true);

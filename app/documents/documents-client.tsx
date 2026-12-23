@@ -440,7 +440,7 @@ function LinkedAssetReview({ links, onEdit, disabled }: {
       onClick={() => setOpen(!open)}>
       +{links.length - 1} more <Icon name="chevron-down" />
     </button>
-    {open && <span id={id} ref={panel} className={styles.assetReview} role="group" aria-label="Linked assets">
+    {open && <span id={id} ref={panel} className={styles.assetReview} data-asset-review data-tooltip="" role="group" aria-label="Linked assets">
       <span className={styles.reviewHeading}>{links.length} linked assets
         <button type="button" aria-label="Close linked assets" onClick={() => { setOpen(false); trigger.current?.focus(); }}><Icon name="close" /></button>
       </span>
@@ -1445,9 +1445,16 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
     const expiry = documentExpiryState(document.expiryDate);
     const downloadUrl = desktop.url(vaultUrl(`/api/documents/${encodeURIComponent(document.id)}/download`));
     const isDeleted = view === 'recycle-bin';
-
+    const toggleCard = () => setOpenDocumentId(current => current === document.id ? null : document.id);
     return (
-      <article key={document.id} ref={isOpen ? openCard : undefined} data-document-open={isOpen || undefined} className={styles.documentCard} data-expiry-attention={!isDeleted && (expiry.tone === 'warning' || expiry.tone === 'danger') || undefined}>
+      <article key={document.id} ref={isOpen ? openCard : undefined} data-document-open={isOpen || undefined} className={styles.documentCard} data-expiry-attention={!isDeleted && (expiry.tone === 'warning' || expiry.tone === 'danger') || undefined}
+        onClick={event => {
+          const target = event.target;
+          if (!(target instanceof Element) || !event.currentTarget.contains(target)) return;
+          if (target.closest('button, a, input, select, textarea, label, summary, [role="button"], [contenteditable], [popover], [data-asset-review]')) return;
+          if (!window.getSelection()?.toString()) toggleCard();
+        }}>
+        <span hidden aria-hidden="true" data-tooltip={isOpen ? 'Close card' : 'Open card'} />
         <div className={styles.documentBody}>
           <div className={styles.documentTitleRow}>
             <div className={styles.fileMark} aria-hidden="true">
@@ -1479,7 +1486,7 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
             <button type="button" className={styles.disclosureAction} aria-expanded={isOpen}
               aria-label={`${isOpen ? 'Close' : 'Open'} ${document.title}`}
               aria-controls={`document-details-${document.id}`}
-              onClick={() => setOpenDocumentId(isOpen ? null : document.id)}>
+              onClick={toggleCard}>
               <Icon name="chevron-down" /> {isOpen ? 'Close' : 'Open'}
             </button>
           </div>

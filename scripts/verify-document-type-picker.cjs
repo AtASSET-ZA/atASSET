@@ -116,19 +116,40 @@ export default function Page({searchParams}:{searchParams?:{readOnly?:string}}){
   assert.equal(await page.$eval('#document-vault-summary '+attentionCard,card=>getComputedStyle(card).backgroundColor),attentionColor);
   assert.equal(await page.$eval('[aria-label="Open Second policy"]',button=>button.closest('article').hasAttribute('data-expiry-attention')),false);
   // Click the padding, outside the document heading and the visible Open button.
-  const cardEdge = await single.evaluate(button=>{
+  await page.mouse.move(1,1);
+  await page.waitForSelector('html[data-hover-labels="true"]');
+  const cardEdge = await single.evaluate(async button=>{
     const card=button.closest('article');
     card.scrollIntoView({behavior:'instant',block:'center'});
+    // HoverLabels dismisses on scroll. Wait for the scroll event before moving the pointer.
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
     const rect=card.getBoundingClientRect();
     return {x:rect.left+8,y:rect.top+rect.height/2,shadow:getComputedStyle(card).boxShadow};
   });
+  async function expectHint(label) {
+    await page.waitForFunction(value=>Array.from(document.querySelectorAll('[role=tooltip]'))
+      .some(el=>el.textContent===value && getComputedStyle(el).visibility==='visible'),{timeout:5000},label).catch(async error=>{
+      console.error(label, await page.evaluate(()=>({
+        hovered:Array.from(document.querySelectorAll(':hover'),e=>e.tagName+'.'+e.className),
+        labels:Array.from(document.querySelectorAll('[role=tooltip]'),el=>el.outerHTML),
+        hint:document.querySelector('article:hover > [data-tooltip]')?.outerHTML
+      })));
+      throw error;
+    });
+  }
   await page.mouse.move(cardEdge.x,cardEdge.y);
+  await expectHint('Open card');
   await page.waitForFunction((x,y,shadow)=>{
     const hit=document.elementFromPoint(x,y);
-    return hit?.getAttribute('aria-label')==='Open Standalone' &&
+    return hit?.matches('article') && !hit.querySelector('button:hover') &&
       getComputedStyle(hit).cursor==='pointer' &&
       getComputedStyle(hit.closest('article')).boxShadow!==shadow;
   },{},cardEdge.x,cardEdge.y,cardEdge.shadow);
+  await page.hover('[aria-label="Open Standalone"]');
+  await page.waitForFunction(()=>!document.querySelector('[role=tooltip]'));
+  await page.mouse.move(cardEdge.x,cardEdge.y,{steps:12});
+  await expectHint('Open card');
+  assert.equal(await single.evaluate(button=>button.closest('article').getBoundingClientRect().left+8),cardEdge.x);
   await page.mouse.click(cardEdge.x,cardEdge.y);
   await page.waitForSelector('[aria-label="Close Standalone"]');
   assert.match(await page.$eval('#document-details-standalone',el=>el.innerText),/Expires today/);
@@ -248,13 +269,21 @@ export default function Page({searchParams}:{searchParams?:{readOnly?:string}}){
       hover:el.matches(':hover'),filter:getComputedStyle(el).filter,shadow:getComputedStyle(el).boxShadow};
   });
   assert(hover.hover && hover.filter.includes('saturate'),JSON.stringify(hover));
-  await page.click('#document-details-fixture strong');
+  // Traverse the open card from Share back to its filename without scrolling it.
+  const fileRect=await page.$eval('#document-details-fixture strong',el=>el.getBoundingClientRect().toJSON());
+  await page.mouse.move(fileRect.left+12,fileRect.top+fileRect.height/2,{steps:10});
+  await expectHint('Close card');
+  await page.mouse.click(fileRect.left+12,fileRect.top+fileRect.height/2);
+  await page.waitForSelector('[data-document-backdrop]',{hidden:true});
+  await click('Open Saved title');
   assert(await page.$(activeCard));
   await page.mouse.click(10,200);
   await page.waitForSelector('[data-document-backdrop]',{hidden:true});
   assert(await page.$('[aria-label="Open Saved title"]'));
   const cardTrigger = 'article:has([aria-label="Open Second policy"]) [data-linked-assets-trigger]';
   assert.equal(await page.$eval(cardTrigger,button=>button.textContent.trim()),'+22 more');
+  await page.hover(cardTrigger);
+  await page.waitForFunction(()=>!document.querySelector('[role=tooltip]'));
   await page.click(cardTrigger);
   const cardReview = 'article [role=group][aria-label="Linked assets"]';
   await page.waitForSelector(cardReview,{visible:true});
@@ -280,6 +309,8 @@ export default function Page({searchParams}:{searchParams?:{readOnly?:string}}){
   }
   const vaultAppearance=await dropdownAppearance(cardReview);
   assert.equal(await page.$(activeCard),null,'Reviewing + more must leave the card closed');
+  await page.click(cardReview+' [role=listitem]');
+  assert.equal(await page.$(activeCard),null,'Review list clicks must not toggle the card');
   assert(vaultAppearance.scrollable);
   await page.click(cardReview+' > button');
   await page.waitForSelector(row);

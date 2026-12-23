@@ -2626,7 +2626,10 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
         if (!cancelled) {
           setDealerAssetRegisters(data.registers ?? []);
           setRegisterLoadError('');
-          if (!isDealerAccount) setRequestedRegisterId(current => current || data.registers?.find(register => register.isSelected)?.id || (data.registers?.length === 1 ? data.registers[0].id : ''));
+          if (!isDealerAccount) {
+            const primary = data.registers?.find(register => register.isPrimary);
+            setRequestedRegisterId(current => current || primary?.id || data.registers?.find(register => register.isSelected)?.id || "");
+          }
         }
       } catch {
         if (!cancelled) { setDealerAssetRegisters([]); setRegisterLoadError('Could not load your registers. Close and reload before saving.'); }

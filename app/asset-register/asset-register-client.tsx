@@ -1,4 +1,5 @@
 'use client';
+import { summaryValueInclVat } from '../../lib/register-vat';
 import ExportFormatCards from '../../components/ExportFormatCards';
 import { guardViewClick } from '../../components/asset-register/guardViewClick';
 import { pulseRegisterField } from '../../components/asset-register/RegisterFieldPulse';
@@ -4689,10 +4690,6 @@ function buildExportDetail(asset: RegisterAsset): string {
   ].filter(Boolean);
 
   return parts.join(' • ');
-}
-
-function summaryValueInclVat(valueExVat: number): number {
-  return Math.round(valueExVat * 115 / 100);
 }
 
 function registerAssetDedupeKey(asset: RegisterAsset, index: number): string {

@@ -157,3 +157,11 @@ test('register create/edit persists inclusion and SQL totals match umbrella and 
     assert.equal((await db.query("SELECT id FROM asset_registers WHERE user_id='owner' AND is_primary")).rows.length,1);
   } finally { await db.close(); }
 });
+
+test('register VAT rounds once after aggregation, including half-rand ties', async () => {
+  const {summaryValueInclVat} = await loadModule('../lib/register-vat.ts');
+  assert.equal(summaryValueInclVat(0), 0);
+  assert.equal(summaryValueInclVat(90), 104);
+  assert.equal(summaryValueInclVat(8745800), 10057670);
+  assert.equal(summaryValueInclVat(7483301 + 8745800), 18663466);
+});

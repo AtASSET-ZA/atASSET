@@ -1,4 +1,5 @@
 "use client";
+import { summaryValueInclVat } from '../../lib/register-vat';
 import BusinessRegisterDialog, { type RegisterKind } from '../../components/asset-register/BusinessRegisterDialog';
 import WholeRowGrid from '../../components/WholeRowGrid';
 import choice from '../maintenance/page.module.css';
@@ -391,12 +392,9 @@ function draftFromRegister(register: AssetRegisterSummary): RegisterDraft {
   };
 }
 
-function withVat(value: number) {
-  return Math.round(value * 115 / 100);
-}
 
 function vatMoney(value: number) {
-  return money(withVat(value));
+  return money(summaryValueInclVat(value));
 }
 
 function money(value: unknown): string {
@@ -1844,11 +1842,11 @@ export default function AssetRegistersClient({
     bundles.forEach(bundle => { bundle.items = bundle.items.map(item => ({ ...item, registerIncludedInCombinedTotals: exportScope === 'single' || bundle.register.includeInCombinedTotals !== false })); });
     const allAssets = bundles.flatMap((bundle) => bundle.items);
     const reportValue = sumAssetValues(allAssets);
-    const reportValueInclVat = withVat(reportValue);
+    const reportValueInclVat = summaryValueInclVat(reportValue);
     const reportReplacementValue = sumAssetReplacementValues(allAssets);
     const reportReplacementPricedCount = countAssetsWithReplacementPrice(allAssets);
     const reportInsuredValue = sumAssetInsuredValues(allAssets);
-    const reportInsuredValueInclVat = withVat(reportInsuredValue);
+    const reportInsuredValueInclVat = summaryValueInclVat(reportInsuredValue);
     const reportAim4priceStats = calculateAssetStats(allAssets, (asset) => methodLabel(asset.selectedMethod) !== "Manual");
     const reportInsuredStats = calculateAssetStats(allAssets, (asset) => readInsuranceStatusChoice(asset) === "yes");
     const reportFinancedStats = calculateAssetStats(allAssets, (asset) => assetFinanceStatus(asset) === "yes");
@@ -3284,7 +3282,7 @@ export default function AssetRegistersClient({
               label: register.businessName,
               description: `${count} asset${count === 1 ? "" : "s"}${alreadyHere ? ` · ${alreadyHere} selected already here` : ""}`,
               searchText: registerExportSearchText(register),
-              currentValueInclVat: withVat(register.totalValue),
+              currentValueInclVat: summaryValueInclVat(register.totalValue),
             };
           })}
           description={deleteCandidateRegister

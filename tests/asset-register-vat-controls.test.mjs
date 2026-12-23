@@ -11,7 +11,8 @@ test('the register VAT selector updates the total and every asset card', () => {
     /function handleRegisterValueVatModeChange\(nextMode: 'excluded' \| 'included'\) \{\s*setRegisterValueVatMode\(nextMode\);\s*setReplacementValueVatMode\(nextMode\);\s*setAssetValueVatModes\(\{\}\);/,
   );
   assert.match(client, /assetValueVatModes\[asset\.id\] \?\? registerValueVatMode/);
-  assert.match(client, /Number\(asset\.value \|\| 0\) \* ASSET_REGISTER_SUMMARY_VAT_MULTIPLIER/);
+  assert.match(client, /summaryValueInclVat\(Number\(asset\.value \|\| 0\)\)/);
+  assert.equal((client.match(/disposedMode \? 'excluded' : 'included'/g) ?? []).length, 2);
   assert.equal((client.match(/onChange=\{included => handleRegisterValueVatModeChange\(included \? 'included' : 'excluded'\)\}/g) ?? []).length,2);
 });
 

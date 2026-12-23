@@ -243,6 +243,9 @@ test('maintenance preview retries errors, prevents double fetches and keeps a na
   try {
     tab = reportTab();
     const doc = tab.document, status = { setAttribute() {} };
+    tab.location = new URL('https://example.org/maintenance-report-preview.html');
+    doc.readyState = 'complete';
+    doc.getElementById = id => id === 'maintenance-report-preview' ? {} : null;
     let handle, expire, revoked, clicks = 0, requests = 0;
     doc.addEventListener = (type, fn) => { if (type === 'click') handle = fn; };
     doc.querySelector = () => status;
@@ -252,7 +255,7 @@ test('maintenance preview retries errors, prevents double fetches and keeps a na
     };
     globalThis.window = {
       location: new URL('https://example.org/owner-app/assets'), setTimeout, clearTimeout,
-      open: () => tab,
+      open: path => { assert.equal(path, tab.location.pathname); return tab; },
     };
     const url = 'https://example.org/api/maintenance/report?scope=done&format=xlsx&year=2026';
     globalThis.fetch = async (href, options) => {

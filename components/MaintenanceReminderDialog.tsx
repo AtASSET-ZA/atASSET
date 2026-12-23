@@ -38,7 +38,7 @@ export default function MaintenanceReminderDialog({id,details=false}:{id:string;
   if(!enterPin)return <TankScanPanel title="Asset access" tank={name} tankAccess onClose={close}>
    <QrAccessChoices kind="job" onPin={()=>setEnterPin(true)} onLogin={()=>{window.location.href='/auth?returnTo='+encodeURIComponent(returnTo)+'#login';}}/>
   </TankScanPanel>;
-  return <AssetPinDialog name={name} busy={busy} error={error} pin={pin} pinVisible={pinVisible}
+  return <AssetPinDialog name={name} namePlaceholder="Enter your full name" busy={busy} error={error} pin={pin} pinVisible={pinVisible}
    operatorName={operatorName} setPin={setPin} setPinVisible={setPinVisible}
    setOperatorName={setOperatorName} clearError={()=>setError('')} back={back}
    handlePinSubmit={async event=>{

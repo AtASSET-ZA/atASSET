@@ -172,6 +172,23 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    assert.deepEqual(await page.evaluate(()=>events.splice(0)),[['usage',true]]);
    await page.evaluate(work=>{
      const css=require('app/maintenance/page.module.css');
+     fixtureRoot.render(React.createElement('section',{className:[css.ownerSchedule,css.simpleScheduleDialog,css.schedulingDialog].join(' ')},
+       React.createElement('div',{className:css.scheduleQuestion},
+         React.createElement(require('app/maintenance/ScheduleFields').ScheduleFields,{
+           draft:{maintenanceType:work,triggerType:'usage',combined:true,usageMetric:'percentage',dueUsage:'80',dueDate:'',alertBeforeValue:'5'},
+           step:0,current:70,update:()=>{}
+         }))));
+   },work);
+   await page.waitForSelector('[data-combined] input[aria-label="Due date"]');
+   const fields=await page.$eval('[data-combined]',pair=>{
+     const date=pair.querySelector('input[aria-label="Due date"]');
+     const usage=pair.querySelector('input[type=number]').parentElement;
+     return [date,usage].map(el=>{const {top,height}=el.getBoundingClientRect();return {top,height};});
+   });
+   assert.equal(fields[0].height,fields[1].height);
+   if(width===1280)assert.equal(fields[0].top,fields[1].top);
+   await page.evaluate(work=>{
+     const css=require('app/maintenance/page.module.css');
      function Edit(){
        const [draft,setDraft]=React.useState({maintenanceType:work,triggerType:'usage',usageMetric:'hours',dueUsage:'3250',dueDate:'',alertBeforeValue:'50'});
        return React.createElement('section',{className:css.ownerSchedule},

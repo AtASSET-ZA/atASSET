@@ -2104,7 +2104,7 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
         </div>
       ) : null}
 
-      {showAssetPicker && choosingClient ? (
+      {showAssetPicker ? choosingClient ? (
         <SingleAssetPicker assets={clientOptions} initialId={clientAsset?.id}
           subtitle={clientSource === 'shared' ? 'Shared assets' : 'Client registers'}
           loading={clientLoading} error={modalNotice?.message}
@@ -2116,7 +2116,7 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
             setDocumentTypeSearch('');
             setShowDocumentTypeOptions(true);
           }} />
-      ) : showAssetPicker ? (
+      ) : (
         <div
           className={`${styles.modalBackdrop} ${styles.assetPickerBackdrop}`} data-website-overlay
           onMouseDown={(event) => { if (event.target === event.currentTarget) closeModal(); }}

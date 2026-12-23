@@ -293,6 +293,22 @@ test('actual maintenance SQL saves snapshots, preserves them on retry and leaves
       assert.equal(restarted.status,'upcoming');
       await assert.rejects(reset(300),/changed/);
       await mod.cancelAssetMaintenanceRecord(owner,restarted.id);
+      const first=await mod.createAssetMaintenanceRecord(owner,{...dual,maintenanceType,dueDate:null,calendarLimit:null,dueUsage:2850});
+      const detailed=await mod.completeAssetMaintenanceRecord(owner,first.id,{...finish,completedUsage:2850,completedNotes:maintenanceType==='service'?'Serviced\nCompany: QA\nMechanic: Chris':input.completedNotes});
+      const remaining=await mod.getAssetMaintenanceRecordById(owner,detailed.nextRecord.id);
+      assert.equal(scheduleReview(remaining,today).count,8);
+      assert.equal(remaining.currentUsage,5000);
+      const records=[];
+      const result=await mod.completeAssetMaintenanceRecord(owner,remaining.id,{completedBy:'Tester'},{
+        allowUnknownDetails:true,after:async(_,record)=>{records.push(record.completedUsage);},
+        catchUp:{...catchUp,updatedAtIso:remaining.updatedAtIso,entries:Array.from({length:8},(_,index)=>({
+          index,date:'2024-03-0'+(index+1),reading:3100+index*250
+        }))}
+      });
+      assert.deepEqual(records,[3100,3350,3600,3850,4100,4350,4600,4850]);
+      assert.equal(result.nextRecord.dueUsage,5100);
+      assert.equal(scheduleReview(result.nextRecord,today,true),null);
+      await mod.cancelAssetMaintenanceRecord(owner,result.nextRecord.id);
     }
     await pg.exec('update asset_register_items set hours=110');
     const tenDays = new Date(Date.now()+10*86400000+7200000).toISOString().slice(0,10);

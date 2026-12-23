@@ -2089,7 +2089,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
           canUpdateUsage={serviceTarget.asset.ownerUserId===serviceTarget.asset.dealerUserId || serviceTarget.asset.permissions.canUpdateUsage===true}
           canManageSchedule={serviceTarget.asset.permissions.canCreateMaintenanceSchedules}
           pastIntervals={serviceTarget.fromReview}
-          askScheduleLink={!serviceTarget.standalone}
+          askScheduleLink={!serviceTarget.standalone && !serviceTarget.fromReview}
           standalone={serviceTarget.standalone}
           checklistEndpoint={`/api/dealer/maintenance/${serviceTarget.asset.accessId}/checklist`}
           partsEndpoint={serviceTarget.asset.permissions.canViewParts || serviceTarget.asset.permissions.canAddParts ? `/api/dealer/maintenance/${serviceTarget.asset.accessId}/parts` : undefined}
@@ -2109,7 +2109,10 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
           }}
           busy={isSavingService}
           onClose={() => setServiceTarget(null)}
-          onBack={serviceTarget.standalone ? () => {
+          onBack={serviceTarget.fromReview ? () => {
+            setResumeReview(serviceTarget.record.id);
+            setServiceTarget(null);
+          } : serviceTarget.standalone ? () => {
             setWorkChoiceAsset(serviceTarget.asset);
             setServiceTarget(null);
           } : undefined}

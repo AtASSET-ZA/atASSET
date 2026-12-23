@@ -98,8 +98,9 @@ export function openCanonicalReportUrl(url: string, preparedWindow?: Window, bod
         const pdf = anchor.hasAttribute('data-report-pdf') && href.searchParams.get('format') === 'pdf';
         if (!pdf && href.searchParams.get('format') !== 'xlsx') return;
         event.preventDefault();
-        const download = pdf ? downloadCanonicalReportPdf : downloadCanonicalReportFile;
-        void download(href.href).catch((error) => {
+        // Fetch with the original session, but start the download in the visible preview.
+        const download = pdf ? downloadCanonicalReportPdf(href.href) : downloadCanonicalReportFile(href.href, reportWindow.document);
+        void download.catch((error) => {
           reportWindow.alert(error instanceof Error ? error.message : 'Unable to download the report.');
         });
       });
@@ -112,17 +113,17 @@ export function openCanonicalReportUrl(url: string, preparedWindow?: Window, bod
 }
 
 /** Download Excel through the same originating session, including Manager App. */
-export async function downloadCanonicalReportFile(url: string): Promise<void> {
+export async function downloadCanonicalReportFile(url: string, destination: Document = document): Promise<void> {
   const response = await fetchReport(reportUrl(url));
   if (!response.headers.get('content-type')?.includes('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')) {
     throw new Error('The spreadsheet could not be prepared. Please try again.');
   }
   const blobUrl = URL.createObjectURL(await response.blob());
-  const link = document.createElement('a');
+  const link = destination.createElement('a');
   const disposition = response.headers.get('content-disposition') ?? '';
   link.href = blobUrl;
   link.download = disposition.match(/filename="([^"]+)"/)?.[1] ?? 'atASSET-report.xlsx';
-  document.body.append(link);
+  destination.body.append(link);
   link.click();
   link.remove();
   window.setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);

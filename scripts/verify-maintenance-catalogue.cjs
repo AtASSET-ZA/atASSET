@@ -107,7 +107,7 @@ async function main() {
       await page.waitForSelector('input[placeholder="Name of person who checked the asset"]');
       assert.equal(await page.$('input[aria-label="Completion date"]'), null);
       await page.type('input[placeholder="Name of person who checked the asset"]','Test inspector');
-      await clickText('Save completed check-up');
+      await clickText('Save completed checkup');
       await page.waitForFunction(()=>document.querySelector('#result').textContent!=='null');
       const saved=JSON.parse(await page.$eval('#result',e=>e.textContent));assert.equal(saved.maintenanceWork[0].family.source,source);assert.equal(saved.maintenanceWork[0].items[0].id,'frame_and_welds');assert.match(saved.completedNotes,/Frame and welds condition/);assert.equal(saved.maintenanceWork[0].items[0].action,'checked');
       await page.screenshot({path:path.join(output,`desktop-${source}-${width}.png`)});
@@ -133,7 +133,7 @@ async function main() {
       await page.screenshot({path:path.join(output,`${view}-categories.png`)});
       await page.click('[data-category="checked"]');
       await page.waitForFunction(()=>document.body.textContent.includes('Frame and welds condition'));
-      assert.equal(await page.$eval('#maintenance-checklists-title',e=>e.textContent),'Checks');
+      assert.equal(await page.$eval('#maintenance-checklists-title',e=>e.textContent),'Checkup');
       await page.screenshot({path:path.join(output,`${view}-checklists.png`)});
       await clickText('+ Add item');await page.type('#checklist-item-name',`${view} safety task`);await clickText('Save item');
       await page.waitForFunction(t=>document.body.textContent.includes(t),{},`${view} safety task`);
@@ -187,11 +187,11 @@ async function main() {
     assert.deepEqual(workChoices,['Service or repair','Checkup']);
     assert.ok(!await page.evaluate(()=>[...document.querySelectorAll('[role="dialog"] button')].some(e=>/Schedule maintenance|Record completed work/.test(e.textContent))));
     await clickText('Checkup');
-    await page.waitForFunction(()=>document.body.textContent.includes('Record completed check-up'));
+    await page.waitForFunction(()=>document.body.textContent.includes('Record completed checkup'));
     await clickText('Back');
     await page.waitForFunction(()=>document.body.textContent.includes('Select maintenance type'));
     await clickText('Checkup');
-    await page.waitForFunction(()=>document.body.textContent.includes('Record completed check-up'));
+    await page.waitForFunction(()=>document.body.textContent.includes('Record completed checkup'));
     assert.ok(!await page.evaluate(()=>[...document.querySelectorAll('h2')].some(e=>e.textContent==='Select maintenance type')));
     await page.screenshot({path:path.join(output,'dealer-unscheduled-checkup.png')});
     await clickText('Visible damage and loose parts');await clickText('Next');

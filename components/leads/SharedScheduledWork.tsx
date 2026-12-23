@@ -54,14 +54,14 @@ export default function SharedScheduledWork({assetTitle,accessId,link,leadId,sel
     {error?<p role="alert">{error}</p>:!asset?<p>Loading scheduled work…</p>:!asset.openMaintenanceRecords.length?
       <p>No upcoming maintenance.</p>:asset.openMaintenanceRecords.map(record=>
       <div className={list.row} key={record.id}>
-        <div><strong>{record.title || (record.maintenanceType==='service'?'Service':'Check-up')}</strong>
+        <div><strong>{record.title || (record.maintenanceType==='service'?'Service':'Checkup')}</strong>
           <p>{scheduleLabel(record)}{record.recurringEnabled?' · Recurring':''}</p>
           {record.assignedName && <p>Assigned to {record.assignedName}</p>}
           {record.notes && <p>{record.notes}</p>}
         </div>
         <div className={list.actions}>
           {canEdit && (record.triggerType==='date' || record.dueUsage!=null) && asset.permissions.canCreateMaintenanceSchedules && <button className={styles.secondaryButton} type="button" onClick={()=>setEdit(record)}>Edit</button>}
-          {canRecord && asset.permissions.canAddMaintenance && <button className={styles.primaryButton} type="button" onClick={()=>setComplete(record)}>Record {record.maintenanceType==='service'?'service':'check-up'}</button>}
+          {canRecord && asset.permissions.canAddMaintenance && <button className={styles.primaryButton} type="button" onClick={()=>setComplete(record)}>Record {record.maintenanceType==='service'?'service':'checkup'}</button>}
         </div>
       </div>)}
   </LeadManageDialog>;

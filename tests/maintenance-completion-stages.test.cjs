@@ -41,3 +41,14 @@ test('recurrence stage requires an explicit choice and accepts both outcomes', (
   assert.ok(check(4, { asksRecurrence: true }));
   for (const continueSchedule of [true, false]) assert.equal(check(4, { asksRecurrence: true, continueSchedule }), '');
 });
+
+test('both completion flows bound percentages without limiting hours or km', () => {
+  for (const mode of ['checked', 'serviced']) {
+    for (const standalone of [true, false]) {
+      const values = { mode, standalone, metric:'percentage', record:{currentUsage:70} };
+      assert.match(check(2,{...values,completedUsage:'101'}), /between 0 and 100/);
+      assert.equal(check(2,{...values,completedUsage:'100'}), '');
+      for (const metric of ['hours','km']) assert.equal(check(2,{...values,metric,completedUsage:'101'}), '');
+    }
+  }
+});

@@ -227,7 +227,13 @@ export default function DesktopServiceModal({
     if (element) element.inert = !!workEditor;
   }
   function dialogKeys(event: KeyboardEvent<HTMLElement>) {
-    if (event.key === 'Escape' && !busy) { event.preventDefault(); event.stopPropagation(); previousStage(); }
+    if (event.key === 'Escape' && !busy) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (workEditor) changeEditor(null);
+      else onClose();
+      return;
+    }
     if (event.key !== 'Tab') return;
     const controls = Array.from(dialogRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), a[href]') ?? []).filter(element => !element.closest('[inert]') && element.getClientRects().length > 0);
     const first = controls[0], last = controls[controls.length - 1];
@@ -246,7 +252,7 @@ export default function DesktopServiceModal({
     setScheduleDecision(value);
     setError('');
   }
-  const actionName = record.maintenanceType === 'checkup' ? 'check-up' : 'service';
+  const actionName = record.maintenanceType === 'checkup' ? 'checkup' : 'service';
   const metric = record.usageMetric ?? record.assetUsageMetric ?? 'hours';
   const unit = maintenanceUnit(metric);
   const isSeparateCompletion = scheduleDecision === 'separate';
@@ -290,6 +296,7 @@ export default function DesktopServiceModal({
       const usage = !canUpdateUsage || completedUsage.trim() === '' ? null : Number(completedUsage);
       if (requiresUsageReading && usage === null) return `Enter the final ${metric === 'hours' ? 'hour meter' : unit} reading for this usage-based maintenance.`;
       if (usage !== null && (!Number.isFinite(usage) || usage < 0)) return 'Enter a valid non-negative usage reading.';
+      if (metric === 'percentage' && usage !== null && usage > 100) return 'Enter a usage percentage between 0 and 100.';
       if (completedAt===today && !standalone && !isSeparateCompletion && usage !== null && record.currentUsage !== null && usage < record.currentUsage) {
         return `The completed reading cannot be lower than the saved ${record.currentUsage.toLocaleString('en-ZA')} ${maintenanceUnit(metric, record.currentUsage)}.`;
       }
@@ -297,7 +304,7 @@ export default function DesktopServiceModal({
     if (current === 3) {
       if (mode === 'serviced' && !inHouse && !company.trim()) return 'Enter the company or workshop name.';
       if (!mechanic.trim()) {
-        if (mode === 'checked') return 'Enter who completed the check-up.';
+        if (mode === 'checked') return 'Enter who completed the checkup.';
         return inHouse ? 'Enter who did the work.' : 'Enter the technician name.';
       }
     }
@@ -395,14 +402,14 @@ export default function DesktopServiceModal({
   if (askScheduleLink && scheduleDecision === null) {
     return (
       <div className={`${styles.overlay} ${dealerAppMode ? styles.dealerChoiceOverlay : ''}`} data-website-overlay role="presentation">
-        <button className={`${styles.backdrop} ${!dealerAppMode ? dialogStyles.backdrop : ''}`} type="button" onClick={previousStage} aria-label="Close service choice" disabled={busy} />
+        <button className={`${styles.backdrop} ${!dealerAppMode ? dialogStyles.backdrop : ''}`} type="button" onClick={onClose} aria-label="Close service choice" disabled={busy} />
         <section className={`${styles.modal} ${styles.saveChoiceModal} ${!dealerAppMode ? dialogStyles.dialog : ''}`} ref={dialogRef} tabIndex={-1} onKeyDown={dialogKeys} role="dialog" aria-modal="true" aria-labelledby="scheduled-service-choice-title">
           <header className={styles.header}>
             <div>
               <h2 id="scheduled-service-choice-title">What work did you complete?</h2>
               <p>{record.assetTitle}</p>
             </div>
-            <button className={`${styles.closeButton} ${!dealerAppMode ? dialogStyles.close : ''}`} type="button" onClick={previousStage} aria-label="Close service choice" disabled={busy} data-modal-close="true">
+            <button className={`${styles.closeButton} ${!dealerAppMode ? dialogStyles.close : ''}`} type="button" onClick={onClose} aria-label="Close service choice" disabled={busy} data-modal-close="true">
               <CloseIcon />
             </button>
           </header>
@@ -418,7 +425,7 @@ export default function DesktopServiceModal({
               </button>
             </div>
           </div>
-          <footer className={styles.footer}><button className={dialogStyles.cancelAction} type="button" onClick={previousStage} disabled={busy}>Cancel</button></footer>
+          <footer className={styles.footer}><button className={dialogStyles.cancelAction} type="button" onClick={onClose} disabled={busy}>Cancel</button></footer>
         </section>
       </div>
     );
@@ -426,7 +433,7 @@ export default function DesktopServiceModal({
 
   return (
     <div className={styles.overlay} data-website-overlay role="presentation">
-      <button className={`${styles.backdrop} ${!dealerAppMode ? dialogStyles.backdrop : ''}`} type="button" onClick={previousStage} aria-label="Close service form" disabled={busy} />
+      <button className={`${styles.backdrop} ${!dealerAppMode ? dialogStyles.backdrop : ''}`} type="button" onClick={onClose} aria-label="Close service form" disabled={busy} />
       <section className={`${styles.modal} ${!dealerAppMode ? styles.completionModal : ''}`} ref={dialogRef} tabIndex={-1} onKeyDown={dialogKeys} role="dialog" aria-modal="true" aria-labelledby="desktop-service-title">
         <header ref={backgroundRef} className={styles.header}>
           <div>
@@ -434,7 +441,7 @@ export default function DesktopServiceModal({
             <p>{record.assetTitle}</p>
               {assetDetails && <p>{assetDetails}</p>}
           </div>
-          <button className={`${styles.closeButton} ${!dealerAppMode ? styles.squareClose : ''}`} type="button" onClick={previousStage} aria-label="Close service form" disabled={busy} data-modal-close="true">
+          <button className={`${styles.closeButton} ${!dealerAppMode ? styles.squareClose : ''}`} type="button" onClick={onClose} aria-label="Close service form" disabled={busy} data-modal-close="true">
             <CloseIcon />
           </button>
         </header>
@@ -478,6 +485,7 @@ export default function DesktopServiceModal({
                 </label>
                 <button type="button" className={styles.cancelButton} disabled={!ownItem.trim() || customItems.length >= 20 || busy} onClick={addWorkItem}>+ Add item</button>
               </div>
+              {!selectedItems.length && ownItem.trim() && <strong role="status">Select “+ Add item” to include this work before continuing.</strong>}
               <details ref={backgroundRef} className={styles.workNotes} open={notesOpen} onToggle={event => setNotesOpen(event.currentTarget.open)}>
                 <summary>Additional notes (optional)</summary>
                 <label className={styles.field}>
@@ -500,7 +508,7 @@ export default function DesktopServiceModal({
                 {canUpdateUsage && <label className={styles.field}>
                   <span>Usage at completion <small>({requiresUsageReading ? 'required' : 'optional'})</small></span>
                   <div className={styles.usageInput}>
-                    <input type="number" min={standalone || isSeparateCompletion || completedAt<today ? 0 : record.currentUsage ?? 0} step="0.01" value={completedUsage} onChange={(event) => setCompletedUsage(event.target.value)} placeholder="Enter reading" required={requiresUsageReading} />
+                    <input type="number" min={standalone || isSeparateCompletion || completedAt<today ? 0 : record.currentUsage ?? 0} step="0.01" max={metric === 'percentage' ? 100 : undefined} value={completedUsage} onChange={(event) => setCompletedUsage(event.target.value)} placeholder="Enter reading" required={requiresUsageReading} />
                     <b>{unit}</b>
                   </div>
                 </label>}
@@ -509,7 +517,7 @@ export default function DesktopServiceModal({
 
             {stage === 3 ? <section className={styles.section}>
               <div className={styles.sectionHeading}>
-                <h3 id="work-provider-title">{mode === 'checked' ? 'Who completed the check-up?' : 'Who did the work?'}</h3>
+                <h3 id="work-provider-title">{mode === 'checked' ? 'Who completed the checkup?' : 'Who did the work?'}</h3>
               </div>
               {mode === 'serviced' && (
                 <div className={styles.providerChoices} role="radiogroup" aria-labelledby="work-provider-title">
@@ -546,7 +554,7 @@ export default function DesktopServiceModal({
 
           <footer ref={backgroundRef} className={styles.footer}>
             {stage > 1 || onBack || askScheduleLink ? <button className={styles.cancelButton} type="button" disabled={busy} onClick={previousStage}>Back</button> : null}
-            <button className={dialogStyles.cancelAction} type="button" onClick={previousStage} disabled={busy}>Cancel</button>
+            <button className={dialogStyles.cancelAction} type="button" onClick={onClose} disabled={busy}>Cancel</button>
             <button className={dialogStyles.primaryAction} type="submit" disabled={busy || (stage === 1 && (!!workEditor || (!selectedItems.length && !!ownItem.trim())))}>
               {stage < stageCount ? 'Next' : busy
                 ? `Saving…`

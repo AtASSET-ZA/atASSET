@@ -232,7 +232,7 @@ export function ScheduleFields({ step, draft, current, notesLimit, update, editi
   const target = draft.dueUsage === '' ? null : Number(draft.dueUsage);
   const reading = (value: number | null) => formatUsage(value, metric).replace(/,(?=\d{3}\b)/g, ' ');
   const due = byDate ? dateOnly(draft.dueDate) : reading(target);
-  const preview = byDate ? null : usagePreview(target, current, draft.alertBeforeValue);
+  const preview = byDate || (metric === 'percentage' && target != null && target > 100) ? null : usagePreview(target, current, draft.alertBeforeValue);
   const remaining = preview?.remaining;
   const reminder = preview?.reminder;
   const passed = reminder != null && (reminder < 0 || (current != null && reminder < current));
@@ -256,7 +256,7 @@ export function ScheduleFields({ step, draft, current, notesLimit, update, editi
   const value = step === 0 ? draft.dueUsage : amount;
   const formatted = numberText(value).replace(/,(?=\d{3}\b)/g, ' ');
   const input = <input aria-label={inputLabel} required type="number" inputMode={byDate ? 'numeric' : 'decimal'}
-    max={!byDate && metric==='percentage' ? 100 : undefined} min={repeat ? (byDate ? 1 : 0.01) : 0} step={byDate ? 1 : 0.01}
+    max={byDate ? (repeat && draft.recurringIntervalUnit === 'months' ? 1200 : 36500) : metric==='percentage' ? 100 : undefined} min={repeat ? (byDate ? 1 : 0.01) : 0} step={byDate ? 1 : 0.01}
     value={value} aria-describedby={byDate ? undefined : "schedule-unit"}
     onChange={({ target: { value } }) => update(step === 0 ? { dueUsage: value }
       : repeat ? { recurringIntervalValue: value } : { alertBeforeValue: value })} />;

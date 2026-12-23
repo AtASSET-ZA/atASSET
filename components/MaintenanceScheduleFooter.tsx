@@ -210,7 +210,7 @@ export default function MaintenanceScheduleFooter({record,assetId,assetTitle,onR
                 {selected && <>
                   <DateInput aria-label={'Completion date for '+label} max={plan.reviewedOn} value={selected.date} disabled={busy}
                     onValueChange={date=>changeEntry(index,{...selected,date})} required/>
-                  {plan.metric && target.usage==null && <label>Actual {unit}<input type="number" required step=".01" min="0" max={plan.reading??undefined}
+                  {plan.metric && target.usage==null && <label>Actual {unit}<input type="number" required step=".01" min="0" max={plan.reading ?? (plan.metric === 'percentage' ? 100 : undefined)}
                     disabled={busy} value={selected.reading??''} onChange={e=>changeEntry(index,{...selected,reading:e.target.value===''?null:Number(e.target.value)})}/></label>}
                 </>}
               </div>;
@@ -233,7 +233,7 @@ export default function MaintenanceScheduleFooter({record,assetId,assetTitle,onR
           }}>
             <p>Enter the current reading to calculate the next {work}. This updates the asset’s usage.</p>
             <label>Actual {unit} today
-              <input autoFocus type="number" inputMode="decimal" step="0.01" min={record.currentUsage??0} required
+              <input autoFocus type="number" inputMode="decimal" step="0.01" min={record.currentUsage??0} max={record.usageMetric === 'percentage' ? 100 : undefined} required
                 value={value} onChange={e=>setValue(e.target.value)} disabled={busy}/>
             </label>
             <button type="submit" disabled={busy}>{busy?'Saving…':'Confirm reading'}</button>

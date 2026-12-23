@@ -25,7 +25,7 @@ test('timing distinguishes remaining, due, overdue and unknown readings', () => 
 });
 test('completed titles remain meaningful without replacing custom work descriptions', () => {
   assert.equal(scope.maintenanceDisplayTitle({...base, status: 'done'}), 'Completed service');
-  assert.equal(scope.maintenanceDisplayTitle({...base, status: 'done', title: '', maintenanceType: 'checkup'}), 'Completed check-up');
+  assert.equal(scope.maintenanceDisplayTitle({...base, status: 'done', title: '', maintenanceType: 'checkup'}), 'Completed checkup');
   assert.equal(scope.maintenanceDisplayTitle({...base, status: 'done', title: 'Replace hydraulic pump'}), 'Replace hydraulic pump');
   assert.equal(scope.maintenanceDisplayTitle(base), 'Next service');
 });
@@ -44,4 +44,22 @@ test('generic recurring titles describe the interval while preserving custom tit
 test('asset titles hide only an unknown-year prefix and preserve real years', () => {
   assert.equal(scope.cleanMaintenanceAssetTitle('Year Unknown Zimmatic 6-Tower'), 'Zimmatic 6-Tower');
   assert.equal(scope.cleanMaintenanceAssetTitle('2017 John Deere 5075E'), '2017 John Deere 5075E');
+});
+
+test('date drafts never inherit usage intervals and retain custom saved recurrence', () => {
+  const drafts = source.slice(source.indexOf('function defaultUsageInterval('), source.indexOf('function activeFilterCount('));
+  const ctx = {todayInputDate:()=> '2026-12-23',isoToInputDate:()=> '2026-12-23'};
+  vm.runInNewContext(ts.transpile(drafts,{target:ts.ScriptTarget.ES2020}),ctx);
+  for (const usageMetric of ['km','hours','percentage']) {
+    const fresh = ctx.emptyDraftForAsset({usageMetric});
+    assert.equal(fresh.recurringIntervalValue,'1');
+    assert.equal(fresh.recurringIntervalUnit,'months');
+    for (const maintenanceType of ['service','checkup']) {
+      const record = {usageMetric,maintenanceType,triggerType:'date',recurringIntervalValue:null};
+      assert.equal(ctx.draftFromRecord(record).recurringIntervalValue,'1');
+      const custom = ctx.draftFromRecord({...record, recurringIntervalValue:3,recurringIntervalUnit:'weeks'});
+      assert.equal(custom.recurringIntervalValue,'3');
+      assert.equal(custom.recurringIntervalUnit,'weeks');
+    }
+  }
 });

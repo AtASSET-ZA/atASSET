@@ -671,11 +671,6 @@
   transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
 }
 
-.documentCard:hover {
-  border-color: #a7c9d7;
-  box-shadow: 0 20px 40px rgba(24, 54, 47, 0.085), inset 0 1px 0 #ffffff;
-  transform: translateY(-1px);
-}
 
 .fileMark {
   width: 4.8rem;
@@ -2840,11 +2835,6 @@
   box-shadow: 0 14px 28px rgba(20, 43, 43, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.96);
 }
 
-.documentCard:hover {
-  border-color: rgba(164, 197, 207, 0.98);
-  box-shadow: 0 18px 34px rgba(20, 43, 43, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.96);
-  transform: translateY(-1px);
-}
 
 .fileMark {
   width: 3.25rem;
@@ -4553,8 +4543,28 @@
 .documentDetails { display: grid; gap: 1rem; min-width: 0; }
 .documentFacts strong[data-tone='danger'] { color: var(--app-danger, #aa3530); }
 .documentFacts strong[data-tone='warning'] { color: var(--app-warning, #8e580f); }
-.documentTitleRow { position: relative; }
-.documentTitleRow .disclosureAction::after { position: absolute; inset: 0; content: ''; }
+/* Stretch Open to the card edges. Keep Close confined to the heading
+   so the expanded details and actions remain independently usable. */
+.documentCard {
+  position: relative;
+  container-type: inline-size;
+}
+.documentCard[data-document-open] .documentTitleRow { position: relative; }
+.documentTitleRow .disclosureAction::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  cursor: pointer;
+}
+.documentCard:not([data-document-open]) .disclosureAction::after { border-radius: 1.35rem; }
+.documentCard:not([data-document-open]):has(.disclosureAction:is(:hover, :focus-visible)) {
+  border-color: #21936c;
+  box-shadow: 0 0 0 3px rgba(37, 166, 119, .27), 0 12px 26px rgba(13, 86, 61, .16);
+}
+@media (prefers-reduced-motion: no-preference) and (hover: hover) {
+  .documentCard:not([data-document-open]):has(.disclosureAction:hover) { transform: translateY(-1px); }
+}
 
 .summaryCard[data-expiry-attention],
 .documentCard[data-expiry-attention] {
@@ -4635,7 +4645,6 @@
 }
 
 /* Keep document identity, assignment and renewal visible before opening. */
-.documentCard .documentBody { container-type: inline-size; }
 .documentCard .documentTitleRow:has(.cardDetail) {
   display: grid;
   grid-template-columns: auto minmax(0, 1.35fr) minmax(0, 1.1fr) minmax(10rem, .85fr) auto;

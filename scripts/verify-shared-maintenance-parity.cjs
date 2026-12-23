@@ -144,8 +144,25 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
      onReading:owner ? async()=>{events.push('reading');window.drawSchedule(maintenanceType,undefined,{currentUsage:5250});} : undefined,onAdvance:async plan=>events.push(plan)
     })));
  });
+ const choiceStyles=()=>page.$eval('[role=dialog]',dialog=>{
+   const card='button[data-tone=green]';
+   const nodes=[dialog,...['section','header','h2','header p','header button',card,
+     card+' > span',card+' svg',card+' strong',card+' small','footer','footer button:last-child'
+   ].map(selector=>dialog.querySelector(selector))];
+   return nodes.map(node=>{
+     const css=getComputedStyle(node);
+     return [css.fontFamily,css.fontWeight,css.fontSize,css.lineHeight,css.color,css.letterSpacing,
+       css.padding,css.gap,css.borderRadius,css.background,css.backdropFilter,css.minHeight,css.alignSelf];
+   });
+ });
  for(const [width,work] of [[1280,'service'],[390,'checkup'],[1280,'checkup'],[390,'service']]){
    await page.setViewport({width,height:810});
+   await page.evaluate(()=>fixtureRoot.render(React.createElement(require('components/MaintenanceEntryChoice').default,{
+     step:'timing',assetTitle:'2022 John Deere 6135B',onClose:()=>{},onDone:()=>{},onUpcoming:()=>{},onBack:()=>{}
+   })));
+   await page.waitForSelector('[role=dialog] button[data-tone=green]');
+   const reference=await choiceStyles();
+   const referenceWidth=await page.$eval('[role=dialog] section',el=>el.offsetWidth);
    await page.evaluate(work=>{
      fixtureRoot.render(React.createElement(require('components/MaintenanceTriggerChoices').default,{
        maintenanceType:work,usageMetric:'percentage',onChoose:(type,combined)=>events.push([type,combined])
@@ -197,8 +214,9 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    await page.evaluate(work=>drawSchedule(work,'Last reading date unknown.'),work);
    await click('Review schedule');
    await page.waitForSelector('[role=dialog]');
-   const dialogWidth=await page.$eval('[role=dialog]',el=>el.offsetWidth);
-   assert.ok(width===1280 ? dialogWidth===1100 : dialogWidth<=width);
+   const dialogWidth=await page.$eval('[role=dialog] section',el=>el.offsetWidth);
+   assert.equal(dialogWidth,referenceWidth);
+   assert.deepEqual(await choiceStyles(),reference);
    await click('No, update the schedule only');
    await page.waitForSelector('input[type=number]');
    assert.equal(await page.evaluate(()=>document.body.innerText.includes('Confirm new target')),false);
@@ -219,12 +237,13 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    assert.ok(await page.$eval('[role=dialog] h2',el=>el.textContent.startsWith('Has this tractor just')));
    const cards=await page.$$eval('[role=dialog] button[data-tone]',buttons=>buttons.map(button=>{
      const {left,right,top,bottom,width}=button.getBoundingClientRect();
-     return {tone:button.dataset.tone,left,right,top,bottom,width};
+     return {tone:button.dataset.tone,left,right,top,bottom,width,
+       iconTop:button.querySelector('svg').getBoundingClientRect().top};
    }));
    assert.deepEqual(cards.map(card=>card.tone),['green','blue']);
    const [yes,no]=cards;
    assert.ok(Math.abs(yes.width-no.width)<1);
-   assert.ok(width===1280 ? yes.top===no.top && yes.right<no.left : yes.bottom<no.top && yes.left===no.left);
+   assert.ok(width===1280 ? yes.top===no.top && yes.right<no.left && Math.abs(yes.iconTop-no.iconTop)<1 : yes.bottom<no.top && yes.left===no.left);
    assert.ok(no.right<=width);
    assert.ok(dialog.includes('5 250 hours') && dialog.includes('5 100 hours'));
    assert.ok(dialog.includes('No '+work+' will be recorded.'));

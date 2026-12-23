@@ -4,9 +4,8 @@ import {useState} from 'react';
 import {createPortal} from 'react-dom';
 import {maintenanceDate, nextCalendarDate, reviewTarget, scheduleReview, type ScheduleReview} from '../lib/maintenance-units';
 import CostDetailIcon from './CostDetailIcon';
-import LeadActionDialog from './leads/LeadActionDialog';
+import MaintenanceEntryChoice, {type ReviewChoice} from './MaintenanceEntryChoice';
 import action from './MaintenanceDialog.module.css';
-import tone from './AssetChoiceTone.module.css';
 import styles from './MaintenanceScheduleFooter.module.css';
 
 type Job = Parameters<typeof scheduleReview>[0] & {
@@ -80,7 +79,24 @@ export default function MaintenanceScheduleFooter({record,assetId,assetTitle,onR
   const question=work==='service' ? `Has this ${asset} just been serviced?` : `Has this ${asset} just had a checkup?`;
   function nextDue(date:string|null,usage:number|null){
     const target=reviewTarget(date,usage,record.usageMetric).replace('machine hour','hour');
-    return <>Next {work} {usage==null?'on':'at'} <strong>{target}</strong>{date && usage!=null?', whichever comes first':''}.</>;
+    return <>Next {work} {usage==null?'on':'at'} <b className={styles.targetValue}>{target}</b>{date && usage!=null?', whichever comes first':''}.</>;
+  }
+  const choices:ReviewChoice[]=[];
+  if(preview && step==='review'){
+    if(onComplete)choices.push({
+      tone:'green',icon:<CostDetailIcon kind="clipboardCheck"/>,label:`Yes, record the ${work}`,
+      onClick:()=>{close();onComplete();},
+      description:<span className={styles.outcome}>{warning ? `Enter the reading at the time of the ${work}.` : validTarget(completedUsage,preview.metric)
+        ? nextDue(completedDate,completedUsage) : 'Review the meter limit before scheduling more work.'}</span>,
+    });
+    if(advanceAllowed)choices.push({
+      tone:'blue',icon:<CostDetailIcon kind="calendarPlus"/>,
+      label:onComplete?'No, update the schedule only':'Update the schedule only',
+      onClick:()=>setStep('confirm'),
+      description:<span className={styles.outcome}>{warning ? onReading ? 'Confirm current usage to see the next target.' :
+        'Ask the owner to confirm current usage first.' : nextDue(preview.nextDate,preview.nextUsage)}
+        <br/>No {work} will be recorded.</span>,
+    });
   }
   return <div className={styles.banner} data-kind="intervals" onClick={e=>e.stopPropagation()}>
     <WarningIcon/>
@@ -91,14 +107,15 @@ export default function MaintenanceScheduleFooter({record,assetId,assetTitle,onR
     {onAdvance && <div className={styles.actions}>
       <button type="button" className={styles.review} onClick={()=>setStep('review')}>Review schedule</button>
     </div>}
-    {preview && onAdvance && createPortal(<LeadActionDialog className={styles.reviewDialog}
+    {preview && onAdvance && createPortal(<MaintenanceEntryChoice key={step} step="review" choices={choices}
       title={step==='review' ? (onComplete ? question : 'Update the schedule?') : warning ? 'Confirm current usage' : 'Move the schedule forward?'}
-      assetTitle={assetTitle} busy={busy} onClose={close} footer={<>
-        <button type="button" className={`${action.cancelAction} ${step==='review'?styles.cancel:''}`} disabled={busy} onClick={()=>{if(step==='confirm'){setStep('review');setError('');}else close();}}>{step==='confirm'?'Back':'Cancel'}</button>
-        {step==='confirm' && !warning && advanceAllowed && <button type="button" className={action.primaryAction} disabled={busy}
+      assetTitle={assetTitle} busy={busy} onClose={close} footer={step==='confirm'?<>
+        <button type="button" className={action.cancelAction} disabled={busy}
+          onClick={()=>{setStep('review');setError('');}}>Back</button>
+        {!warning && advanceAllowed && <button type="button" className={action.primaryAction} disabled={busy}
           onClick={()=>void save(()=>onAdvance(preview))}>{busy?'Saving…':'Confirm new target'}</button>}
-      </>}>
-      <div className={styles.body}>
+      </>:undefined}>
+      <div className={styles.body} data-summary={choices.length>0 || undefined}>
         {step==='review' ? <>
           <div className={styles.targets}>
             <strong>
@@ -112,22 +129,6 @@ export default function MaintenanceScheduleFooter({record,assetId,assetTitle,onR
           <div className={styles.notice}>
             <WarningIcon/>
             <strong>{preview.count} scheduled {work}s have passed.</strong>
-          </div>
-          <div className={styles.choices}>
-            {onComplete && <button type="button" className={`${styles.choice} ${tone.card}`} data-tone="green"
-              onClick={()=>{close();onComplete();}}>
-              <span className={`${styles.choiceIcon} ${tone.icon}`} aria-hidden="true"><CostDetailIcon kind="clipboardCheck"/></span>
-              <span>Yes, record the {work}</span>
-              <small>{warning ? `Enter the reading at the time of the ${work}.` : validTarget(completedUsage,preview.metric) ? nextDue(completedDate,completedUsage) : 'Review the meter limit before scheduling more work.'}</small>
-            </button>}
-            {advanceAllowed && <button type="button" className={`${styles.choice} ${tone.card}`} data-tone="blue"
-              onClick={()=>setStep('confirm')}>
-              <span className={`${styles.choiceIcon} ${tone.icon}`} aria-hidden="true"><CostDetailIcon kind="calendarPlus"/></span>
-              <span>{onComplete?'No, update the schedule only':'Update the schedule only'}</span>
-              <small>{warning ? onReading ? 'Confirm current usage to see the next target.' : 'Ask the owner to confirm current usage first.' : nextDue(preview.nextDate,preview.nextUsage)}
-                <span>No {work} will be recorded.</span>
-              </small>
-            </button>}
           </div>
           {!advanceAllowed && <p role="alert">The next target exceeds the meter limit. Edit the schedule instead.</p>}
         </> : warning ? onReading ? (
@@ -157,6 +158,6 @@ export default function MaintenanceScheduleFooter({record,assetId,assetTitle,onR
         </>}
         {error && <p role="alert">{error}</p>}
       </div>
-    </LeadActionDialog>,document.body)}
+    </MaintenanceEntryChoice>,document.body)}
   </div>;
 }

@@ -2,13 +2,21 @@
 
 import type { MaintenanceSource } from '../lib/maintenance-client-picker';
 import WholeRowGrid from './WholeRowGrid';
-import { useEffect, useId, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { useLeadDialog } from './leads/useLeadDialog';
 import maintenanceStyles from './MaintenanceDialog.module.css';
 import tone from './AssetChoiceTone.module.css';
 import styles from '../app/maintenance/page.module.css';
 import CostDetailIcon from './CostDetailIcon';
 import accountStyles from '../app/account/page.module.css';
+
+export type ReviewChoice = {
+  tone: 'green' | 'blue';
+  icon: ReactNode;
+  label: string;
+  description: ReactNode;
+  onClick: () => void;
+};
 
 type Props = {
   assetTitle: string;
@@ -17,6 +25,13 @@ type Props = {
   onClose: () => void;
   onBack?: () => void;
 } & ({
+  step: 'review';
+  title: string;
+  children: ReactNode;
+  choices: ReviewChoice[];
+  busy: boolean;
+  footer?: ReactNode;
+} | {
   step: 'source';
   onSource: (source: MaintenanceSource) => void;
 } | {
@@ -50,7 +65,8 @@ export default function MaintenanceEntryChoice(props: Props) {
     setTransitioning(false);
     props.onClose();
   };
-  const dialogRef = useLeadDialog(close);
+  const review = props.step === 'review' ? props : null;
+  const dialogRef = useLeadDialog(close, review?.busy);
   useEffect(() => cancelTransition, []);
   useEffect(() => {
     headingRef.current?.focus({ preventScroll: true });
@@ -64,13 +80,13 @@ export default function MaintenanceEntryChoice(props: Props) {
       action();
     }, 700);
   };
-  const title = props.step === 'completion' ? `Complete ${props.work}`
+  const title = props.step === 'review' ? props.title : props.step === 'completion' ? `Complete ${props.work}`
     : props.step === 'timing' || props.step === 'source' ? 'Add maintenance'
     : props.timing === 'done' && props.historicalRecord ? 'Add old maintenance record' : 'Select maintenance type';
   const scheduled = props.step === 'type' && props.timing === 'upcoming' ? props.scheduledTypes : undefined;
   const serviceOpen = scheduled?.includes('service');
   const checkupOpen = scheduled?.includes('checkup');
-  const choices = props.step === 'source' ? [
+  const choices = props.step === 'review' ? props.choices : props.step === 'source' ? [
     { tone: 'green', label: 'My own assets', description: 'Choose from my asset register.', icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round"><path d="M2 21V7l10-5 10 5v14h-4V10H6v11H2Zm6-8h8m-8 4h8m-8 4h8"/></svg>, onClick: () => props.onSource('own') },
     { tone: 'blue', label: 'Shared assets', description: 'Assets shared individually.', icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><circle cx="5" cy="12" r="3"/><circle cx="19" cy="5" r="3"/><circle cx="19" cy="19" r="3"/><path d="m8 11 8-5M8 13l8 5"/></svg>, onClick: () => props.onSource('shared') },
     { tone: 'amber', label: 'Client registers', description: 'Registers managed or shared.', icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round"><path d="M3 20a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h6l3 3h7v3M3 20l3-9h16l-3 9Z"/></svg>, onClick: () => props.onSource('registers') },
@@ -88,7 +104,7 @@ export default function MaintenanceEntryChoice(props: Props) {
     <section data-maintenance-sources={props.step === 'source' || undefined} className={`${styles.formModal} ${styles.maintenanceStepModal} ${styles.schedulingDialog}`}>
       <header className={styles.modalHeader}>
         <div><h2 id={titleId} ref={headingRef} tabIndex={-1}>{title}</h2><p>{props.assetTitle}</p>{props.assetDetails ? <p>{props.assetDetails}</p> : null}</div>
-        <button className={`${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`} type="button" onClick={close} aria-label="Close maintenance" data-modal-close="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="m6.4 5 5.6 5.6L17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19 5 17.6l5.6-5.6L5 6.4 6.4 5Z" /></svg></button>
+        <button className={`${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`} type="button" onClick={close} disabled={review?.busy} aria-label="Close maintenance" data-modal-close="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="m6.4 5 5.6 5.6L17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19 5 17.6l5.6-5.6L5 6.4 6.4 5Z" /></svg></button>
       </header>
       <div className={styles.modalDivider} />
       <div className={`${styles.maintenanceChoiceBody} ${styles.maintenanceTransitionBody}`} aria-busy={transitioning}>
@@ -96,15 +112,18 @@ export default function MaintenanceEntryChoice(props: Props) {
           <span className={styles.maintenanceTransitionSpinner} aria-hidden="true" />
           <span>Loading question…</span>
         </div>}
-        <WholeRowGrid className={`${styles.maintenanceChoiceGrid} ${styles.maintenanceOptions}`} style={transitioning ? { visibility: 'hidden' } : undefined}>
-        {choices.map(choice => <button key={choice.label} data-tone={choice.tone} className={`${styles.maintenanceChoiceCard} ${tone.card}`} type="button" disabled={transitioning || !choice.onClick} onClick={() => transitionTo(choice.onClick)}>
+        {review?.children}
+        <WholeRowGrid className={`${styles.maintenanceChoiceGrid} ${styles.maintenanceOptions}`} style={transitioning ? { visibility: 'hidden' } : choices.length===1 ? {gridTemplateColumns:'1fr'} : undefined}>
+        {choices.map(choice => <button key={choice.label} data-tone={choice.tone} className={`${styles.maintenanceChoiceCard} ${tone.card}`} type="button" disabled={transitioning || !choice.onClick} onClick={review ? choice.onClick : () => transitionTo(choice.onClick)}>
           <span className={`${styles.maintenanceChoiceIcon} ${tone.icon}`} aria-hidden="true">{choice.icon}</span>
           <strong>{choice.label}</strong><small>{choice.description}</small>
         </button>)}
       </WholeRowGrid></div>
       <footer className={styles.modalFooter}>
+        {review?.footer ?? <>
         {props.onBack && <button className={styles.secondaryButton} type="button" disabled={transitioning} onClick={() => transitionTo(props.onBack)}>Back</button>}
         <button className={maintenanceStyles.cancelAction} type="button" onClick={close}>Cancel</button>
+        </>}
       </footer>
     </section>
   </div>;

@@ -40,7 +40,6 @@
   padding:.55rem 1rem;
   border-radius:.85rem;
 }
-.reviewDialog.reviewDialog {width:min(1100px,var(--website-dialog-reference-width,100%))}
 .body .form {align-items:end}
 .body .form p {flex-basis:100%}
 .body .form button {display:block;padding:.6rem .9rem}
@@ -60,39 +59,12 @@
 @media(prefers-reduced-motion:no-preference){
   .actions .review {animation:reviewPulse 1.6s ease-out 3}
 }
-.reviewDialog button.cancel {width:min(100%,10rem);grid-column:1/-1;justify-self:end}
-.reviewDialog .body {gap:1rem;font-size:1.08rem;grid-template-columns:minmax(0,1fr)}
-.choices {
-  display:grid;
-  grid-template-columns:repeat(auto-fit,minmax(min(100%,21rem),1fr));
-  gap:1rem;
-}
-.choices:empty {display:none}
-.choice {
-  display:flex;
-  flex-direction:column;
-  align-items:center;
-  gap:.55rem;
-  min-width:0;
-  border:1px solid var(--choice-line);
-  border-radius:1.2rem;
-  padding:1.4rem 1rem;
-  color:inherit;
-  text-align:center;
-  font:inherit;
-  font-size:1.2rem;
-  font-weight:800;
-  line-height:1.3;
-  cursor:pointer;
-}
-.choiceIcon {display:grid;place-items:center;width:3.9rem;height:3.9rem;border-radius:1rem;margin-bottom:.25rem}
-.choiceIcon svg {width:2.15rem;height:2.15rem;color:inherit}
-.choice small {font-size:1.03rem;font-weight:500;text-wrap:balance;line-height:1.45}
-.choice small span {display:block;margin-top:.15rem}
-.choice strong {color:var(--choice-ink);font-weight:800}
+.body[data-summary] {margin-bottom:1.1rem}
+.targetValue {color:var(--choice-ink,inherit);font-weight:800}
+.outcome.outcome {display:block;min-height:2lh;font:inherit;color:inherit;text-align:center}
 .notice {display:flex;align-items:center;gap:.8rem;color:var(--app-danger,#ab2520)}
 .notice svg {flex:none}
-.notice strong,.body button span,.reviewDialog h2 {text-wrap:balance}
+.notice strong {text-wrap:balance}
 .targets {display:flex;align-items:center;flex-wrap:wrap;gap:.65rem 1.5rem;background:var(--app-info-soft,#eff7fa);padding:.95rem 1.1rem;border-radius:1rem}
 .targets strong {display:flex;align-items:center;gap:.65rem;font-size:1.25rem}
 .targets strong svg {width:1.6rem;height:1.6rem;flex:none;color:inherit}
@@ -100,9 +72,6 @@
 :global(html[data-app-theme="dark"]) .targets {background:#19323d}
 :global(html[data-app-theme="dark"]) .notice {--app-danger:#ffb6b1}
 @media(max-width:520px){
-  :global(:where(html:not(:has([data-website-canvas])))) .choice {padding:.85rem;gap:.35rem;font-size:1.07rem}
-  :global(:where(html:not(:has([data-website-canvas])))) .choiceIcon {width:2.75rem;height:2.75rem;margin:0}
-  :global(:where(html:not(:has([data-website-canvas])))) .choiceIcon svg {width:1.55rem;height:1.55rem}
   :global(:where(html:not(:has([data-website-canvas])))) .targets {padding:.7rem;gap:.4rem}
   :global(:where(html:not(:has([data-website-canvas])))) .targets strong {font-size:1rem}
 }

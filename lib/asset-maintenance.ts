@@ -1714,7 +1714,9 @@ export async function recordStandaloneAssetMaintenanceCompletion(
   }
   const completedAtIso = parsedCompletedAt.toISOString();
   const usageMetric = assetUsageMetric(asset);
-  const completedUsage = nonNegativeNumber(input.completedUsage);
+  const completedUsage = asNumber(input.completedUsage);
+  if (input.completedUsage != null && input.completedUsage !== '' && (completedUsage === null || completedUsage < 0 ||
+      (usageMetric === 'percentage' && completedUsage > 100))) throw Error('COMPLETION_USAGE_REQUIRED');
   const triggerType: AssetMaintenanceTriggerType =
     completedUsage === null ? 'date' : 'usage';
   const title = procedureKind === 'repaired'
@@ -1870,11 +1872,15 @@ function normalizeDraftForSave(userId: string, input: AssetMaintenanceDraftInput
     throw new Error('DUE_DATE_REQUIRED');
   }
 
-  if (triggerType === 'usage' && dueUsage === null) {
+  if (triggerType === 'usage' && (dueUsage === null || (usageMetric === 'percentage' && dueUsage > 100))) {
     throw new Error('DUE_USAGE_REQUIRED');
   }
 
-  if (recurringEnabled && recurringIntervalValue === null) {
+  if (recurringEnabled && (recurringIntervalValue === null ||
+      (triggerType === 'date' && (!Number.isInteger(recurringIntervalValue) ||
+        !['days', 'weeks', 'months'].includes(recurringIntervalUnit ?? '') ||
+        recurringIntervalValue > (recurringIntervalUnit === 'months' ? 1200 : 36500))) ||
+      (usageMetric === 'percentage' && recurringIntervalValue > 100))) {
     throw new Error('RECURRING_INTERVAL_REQUIRED');
   }
 
@@ -2444,7 +2450,8 @@ export async function completeAssetMaintenanceRecord(
       }
       const historical = !!completedDate && completedDate < todayJohannesburgDateOnly();
       const supplied = asNumber(input.completedUsage);
-      if (input.completedUsage != null && (supplied === null || supplied < 0)) throw Error('COMPLETION_USAGE_REQUIRED');
+      if (input.completedUsage != null && (supplied === null || supplied < 0 ||
+          ((existing.usageMetric ?? existing.assetUsageMetric) === 'percentage' && supplied > 100))) throw Error('COMPLETION_USAGE_REQUIRED');
       // A retry, estimate or historical entry must never invent a new meter baseline.
       const needsActual = historical || !!existing.readingWarning || !!sourceScanEventId;
       const completedUsage = existing.triggerType === 'usage'

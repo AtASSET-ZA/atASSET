@@ -194,6 +194,14 @@ test('Excel downloads preserve the original app session and validate the file be
     await downloadCanonicalReportFile('/api/maintenance/report?format=xlsx');
     assert.deepEqual(downloaded, [{ href: 'blob:fixture', filename: 'maintenance.xlsx' }]);
     assert.deepEqual(revoked, ['blob:fixture']);
+    const previewDownloads = [];
+    const preview = {
+      body: { append() {} },
+      createElement() { return { click() { previewDownloads.push(this.download); }, remove() {} }; },
+    };
+    await downloadCanonicalReportFile('/api/maintenance/report?format=xlsx', preview);
+    assert.deepEqual(previewDownloads, ['maintenance.xlsx']);
+    assert.equal(downloaded.length, 1);
     globalThis.fetch = async () => new Response('{"ok":false}', { headers: { 'content-type': 'application/json' } });
     await assert.rejects(downloadCanonicalReportFile('/api/maintenance/report?format=xlsx'), /spreadsheet could not be prepared/);
     globalThis.fetch = async () => new Response('{"error":"You must be signed in."}', { status: 401 });

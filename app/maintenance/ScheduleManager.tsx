@@ -173,7 +173,7 @@ export default function ScheduleManager({slide,maintenanceType,onBack,onAdvance,
 
   if(slide==='Dealer')return <div className={styles.manager}>
     {!candidate && <><strong>Choose a dealer or supplier</strong>
-      <button type="button" onClick={()=>{setError('');setPicker(true);}}>
+      <button type="button" data-dealer-choice onClick={()=>{setError('');setPicker(true);}}>
         {routing?.dealerId ? assignedName+' · Change' : 'Choose inside atASSET'}
       </button></>}
     {picker && <PartsBusinessPicker maintenance name={title} count={1} network="dealer" api={directory}

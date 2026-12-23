@@ -106,7 +106,7 @@ function draftFromProposal(
     alertBeforeValue: proposal.alertBeforeValue === null ? '0' : String(proposal.alertBeforeValue),
     alertBeforeUnit: (proposal.alertBeforeUnit || (proposal.triggerType === 'date' ? 'days' : asset.usageMetric)) as Draft['alertBeforeUnit'],
     recurringEnabled: proposal.recurringEnabled,
-    recurringIntervalValue: proposal.recurringIntervalValue === null ? '' : String(proposal.recurringIntervalValue),
+    recurringIntervalValue: String(proposal.recurringIntervalValue ?? (proposal.triggerType === 'date' ? 1 : defaultUsageInterval(asset.usageMetric))),
     recurringIntervalUnit: (proposal.recurringIntervalUnit || (proposal.triggerType === 'date' ? 'months' : asset.usageMetric)) as Draft['recurringIntervalUnit'],
   };
 }
@@ -127,7 +127,7 @@ function draftFromRecord(
     alertBeforeValue: record.alertBeforeValue === null ? '0' : String(record.alertBeforeValue),
     alertBeforeUnit: (record.alertBeforeUnit || (record.triggerType === 'date' ? 'days' : asset.usageMetric)) as Draft['alertBeforeUnit'],
     recurringEnabled: record.recurringEnabled,
-    recurringIntervalValue: record.recurringIntervalValue === null ? '' : String(record.recurringIntervalValue),
+    recurringIntervalValue: String(record.recurringIntervalValue ?? (record.triggerType === 'date' ? 1 : defaultUsageInterval(asset.usageMetric))),
     recurringIntervalUnit: (record.recurringIntervalUnit || (record.triggerType === 'date' ? 'months' : asset.usageMetric)) as Draft['recurringIntervalUnit'],
   };
 }

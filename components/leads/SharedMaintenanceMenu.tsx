@@ -28,7 +28,7 @@ export default function SharedMaintenanceMenu({ title, description, suspended, o
       {onParts && <button type="button" data-manage-action="viewParts" className={`${assetStyles.optionActionButton} ${assetStyles.ownerCommandAction}`} onClick={onParts}><AssetActionIcon action="viewParts" className={assetStyles.buttonIcon} /><span><strong>Parts</strong><small>{partsReadOnly ? 'View recorded parts.' : 'View and add parts.'}</small></span></button>}
       {onSchedule && <button type="button" data-manage-action="maintenanceSchedules" className={`${assetStyles.optionActionButton} ${assetStyles.ownerCommandAction}`} onClick={onSchedule}><AssetActionIcon action="maintenanceSchedules" className={assetStyles.buttonIcon} /><span><strong>Schedule maintenance</strong><small>Plan upcoming work.</small></span></button>}
       {scheduled && <button type="button" data-manage-action="scheduledWork" className={`${assetStyles.optionActionButton} ${assetStyles.ownerCommandAction}`} onClick={()=>setShowWork(true)}>
-        <AssetActionIcon action="maintenanceSchedules" className={assetStyles.buttonIcon}/><span><strong>Scheduled maintenance</strong><small>View upcoming services and check-ups.</small></span>
+        <AssetActionIcon action="maintenanceSchedules" className={assetStyles.buttonIcon}/><span><strong>Scheduled maintenance</strong><small>View upcoming services and checkups.</small></span>
       </button>}
     </WholeRowGrid>
   </LeadManageDialog>;

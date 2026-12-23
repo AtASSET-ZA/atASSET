@@ -24,6 +24,7 @@ import downloadStyles from "../../components/ReportDownload.module.css";
 import ListPagination, { type ListPageSize } from '../../components/ListPagination';
 
 import MaintenanceChecklistBrowser from '../../components/MaintenanceChecklistBrowser';
+import filterStyles from '../../components/FilterFlow.module.css';
 import FilterFlow, { FilterQuestion } from '../../components/FilterFlow';
 
 import pickerStyles from '../../components/AssetPicker.module.css';
@@ -370,18 +371,18 @@ function cleanMaintenanceAssetTitle(title: string): string {
 }
 
 function maintenanceDisplayTitle(record: MaintenanceRecord): string {
-  const title = record.title?.trim();
+  const title = record.title?.trim().replace(/^check-up$/i, 'Checkup');
   if (record.status==='upcoming' && record.calendarLimit && !title) return typeLabel(record.maintenanceType);
   if (record.status === 'done' && ((!title && record.maintenanceType === 'service') || /^(next|scheduled) service$/i.test(title || ''))) return 'Completed service';
-  if (record.status === 'done' && (!title || /^(next|scheduled) check[- ]?up$/i.test(title))) return 'Completed check-up';
+  if (record.status === 'done' && (!title || /^(next|scheduled) check[- ]?up$/i.test(title))) return 'Completed checkup';
   if (record.status === 'upcoming' && (!title || /^(next|scheduled) (service|check[- ]?up)$/i.test(title)) && record.recurringEnabled && record.recurringIntervalValue && record.recurringIntervalUnit) {
     if (record.recurringIntervalUnit === 'hours') {
-      return `${record.maintenanceType === 'checkup' ? 'Check-up' : 'Service'} every ${numberText(record.recurringIntervalValue)} ${maintenanceUnit('hours', record.recurringIntervalValue)}`;
+      return `${record.maintenanceType === 'checkup' ? 'Checkup' : 'Service'} every ${numberText(record.recurringIntervalValue)} ${maintenanceUnit('hours', record.recurringIntervalValue)}`;
     }
     const unit = record.recurringIntervalUnit === 'percentage' ? '% life' : record.recurringIntervalUnit.replace(/s$/, '');
-    return `${numberText(record.recurringIntervalValue)}-${unit} ${record.maintenanceType === 'checkup' ? 'check-up' : 'service'}`;
+    return `${numberText(record.recurringIntervalValue)}-${unit} ${record.maintenanceType === 'checkup' ? 'checkup' : 'service'}`;
   }
-  return title || (record.maintenanceType === 'checkup' ? 'Maintenance check-up' : 'Scheduled service');
+  return title || (record.maintenanceType === 'checkup' ? 'Maintenance checkup' : 'Scheduled service');
 }
 
 function arrangeMaintenanceTimeline(records: MaintenanceRecord[]): MaintenanceRecord[] {
@@ -438,8 +439,8 @@ function emptyDraftForAsset(asset: AssetOption): MaintenanceDraft {
     alertBeforeValue: '7',
     alertBeforeUnit: 'days',
     recurringEnabled: false,
-    recurringIntervalValue: String(asset.usageMetric === 'km' ? 10000 : asset.usageMetric === 'percentage' ? 10 : 250),
-    recurringIntervalUnit: asset.usageMetric,
+    recurringIntervalValue: '1',
+    recurringIntervalUnit: 'months',
   };
 }
 
@@ -463,7 +464,7 @@ function draftFromRecord(record: MaintenanceRecord): MaintenanceDraft {
     alertBeforeValue: record.alertBeforeValue !== null ? String(record.alertBeforeValue) : record.triggerType === 'usage' ? String(defaultUsageAlert(usageMetric)) : '7',
     alertBeforeUnit: record.alertBeforeUnit ?? (record.triggerType === 'usage' ? usageMetric : 'days'),
     recurringEnabled: record.recurringEnabled,
-    recurringIntervalValue: record.recurringIntervalValue !== null ? String(record.recurringIntervalValue) : String(defaultUsageInterval(usageMetric)),
+    recurringIntervalValue: String(record.recurringIntervalValue ?? (record.triggerType === 'date' ? 1 : defaultUsageInterval(usageMetric))),
     recurringIntervalUnit: record.recurringIntervalUnit ?? (record.triggerType === 'usage' ? usageMetric : 'months'),
   };
 }
@@ -1088,6 +1089,8 @@ export default function MaintenanceClient({
       ? desktop.can('updateUsage') ? 'Enter the actual reading to continue the schedule.' : 'Ask the owner to confirm the meter reading before continuing the schedule.'
       : '';
     const value=Number(quickReading);
+    if ((record.usageMetric ?? record.assetUsageMetric) === 'percentage' && value > 100)
+      return 'Enter a usage percentage between 0 and 100.';
     return Number.isFinite(value) && value>=(record.currentUsage??0) && value<1e12 && Number(value.toFixed(2))===value ? '' : 'Check the reading against the last confirmed value. Use up to two decimal places.';
   }
 
@@ -1594,12 +1597,16 @@ export default function MaintenanceClient({
                 ) : <ScheduleFields editing={!!editingRecordId} step={slide==='Notes' ? 4 : scheduleStep} draft={draft} update={updateDraft}
                   current={selectedDraftAsset?.usageReading ?? selectedDraftRecord?.currentUsage ?? null} />}
               </div>
-              {validation.feedback ?? (notice?.type === 'error' ? <MaintenanceFeedback>{notice.text}</MaintenanceFeedback> : null)}
+              {validation.feedback ?? (notice?.type === 'error' ? <MaintenanceFeedback selector={slide === 'Dealer' && !draft.routing?.dealerId ? '[data-dealer-choice]' : undefined}>{notice.text}</MaintenanceFeedback> : null)}
             </div>
             <footer className={styles.modalFooter}>
               {scheduleStep > 0 || !editingRecordId ? <button className={styles.secondaryButton} type="button" disabled={isSaving} onClick={() => { setNotice(null); if (scheduleStep > 0) setScheduleStep((step) => step - 1); else setModalMode('trigger-type'); }}>Back</button> : null}
               <button className={dialogStyles.cancelAction} type="button" onClick={closeModal} disabled={isSaving}>Cancel</button>
-              {slide !== 'Manager' && slide !== 'Contact method' && slide !== 'Temporary PIN' && <button className={dialogStyles.primaryAction} data-primary-action type="button" disabled={isSaving || (slide === 'Dealer' && (choosingManager || !draft.routing?.dealerId))} onClick={(event) => {
+              {slide !== 'Manager' && slide !== 'Contact method' && slide !== 'Temporary PIN' && <button className={dialogStyles.primaryAction} data-primary-action type="button" disabled={isSaving || (slide === 'Dealer' && choosingManager)} onClick={(event) => {
+                if (slide === 'Dealer' && !draft.routing?.dealerId) {
+                  setNotice({type:'error', text:'Choose a dealer or supplier to continue.'});
+                  return;
+                }
                 if (!validation.validate(event.currentTarget.closest('section'))) return;
                 if (slide === 'Email reminder' && draft.routing) {
                   try { parseScheduleRouting(draft.routing); }
@@ -1651,7 +1658,7 @@ export default function MaintenanceClient({
               {recordPendingQuickClear.readingWarning && <div className={styles.readingWarning}>
                 <strong>{recordPendingQuickClear.readingWarning}</strong>
                 {desktop.can('updateUsage') ? <label>Actual reading today ({maintenanceUnit(recordPendingQuickClear.usageMetric)})
-                  <input type="number" inputMode="decimal" min={recordPendingQuickClear.currentUsage??0} step="0.01"
+                  <input type="number" inputMode="decimal" min={recordPendingQuickClear.currentUsage??0} max={recordPendingQuickClear.usageMetric === 'percentage' ? 100 : undefined} step="0.01"
                     value={quickReading} onChange={e=>{setQuickReading(e.target.value);setNotice(null);}} />
                 </label> : <span>Ask the owner to confirm the reading before repeating this job.</span>}
               </div>}
@@ -1755,24 +1762,26 @@ export default function MaintenanceClient({
             noMatchesLabel="No saved assets found"
             onChange={(value) => setDraftFilters((current) => ({ ...current, assetId: value }))}
           />
-          <FilterQuestion
-            label="Which type?"
-            presentation="cards" value={draftFilters.type}
-            options={FILTER_TYPE_OPTIONS}
-            onChange={(value) => setDraftFilters((current) => ({ ...current, type: value as MaintenanceFilters['type'] }))}
-          />
-          {scheduleView === 'all' ? <FilterQuestion
-            label="Which status?"
-            presentation="cards" value={draftFilters.status}
-            options={FILTER_STATUS_OPTIONS}
-            onChange={(value) => setDraftFilters((current) => ({ ...current, status: value as MaintenanceFilters['status'] }))}
-          /> : null}
-          <FilterQuestion
-            label="Assigned to whom?" presentation="list" searchable searchPlaceholder="Search assignees"
-            value={draftFilters.assignedTo}
-            options={filterAssigneeOptions}
-            onChange={(value) => setDraftFilters((current) => ({ ...current, assignedTo: value }))}
-          />
+          <div className={filterStyles.overviewGrid}>
+            <FilterQuestion
+              label="Maintenance type"
+              value={draftFilters.type}
+              options={FILTER_TYPE_OPTIONS}
+              onChange={(value) => setDraftFilters((current) => ({ ...current, type: value as MaintenanceFilters['type'] }))}
+            />
+            {scheduleView === 'all' ? <FilterQuestion
+              label="Status"
+              value={draftFilters.status}
+              options={FILTER_STATUS_OPTIONS}
+              onChange={(value) => setDraftFilters((current) => ({ ...current, status: value as MaintenanceFilters['status'] }))}
+            /> : null}
+            <FilterQuestion
+              label="Assigned to" searchable={filterAssigneeOptions.length > 8} searchPlaceholder="Search assignees"
+              value={draftFilters.assignedTo}
+              options={filterAssigneeOptions}
+              onChange={(value) => setDraftFilters((current) => ({ ...current, assignedTo: value }))}
+            />
+          </div>
         </FilterFlow>
       ) : null}
 

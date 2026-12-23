@@ -43,7 +43,7 @@ function SharedAssetWork({scheduled,canManageSchedule=false,permissionSelection,
     record={{...scheduled,id:scheduled?.id ?? asset.id,assetId:asset.id,assetTitle:asset.title,assetKind:asset.kind,assetCategoryLabel:asset.categoryLabel,
       assetMeta:permissionSelection ? undefined : asset.meta,assetYearModel:asset.yearModel,
       assetCondition:canView(permissionSelection,'usage') ? asset.condition : undefined,maintenanceIdentity:asset.maintenanceIdentity,
-      maintenanceType:type,title:scheduled?.title || (type==='service'?'Service or repair':'Check-up'),
+      maintenanceType:type,title:scheduled?.title || (type==='service'?'Service or repair':'Checkup'),
       currentUsage:canView(permissionSelection,'usage') ? scheduled ? scheduled.currentUsage : asset.usageReading : null,usageMetric:asset.usageMetric==='none'?null:asset.usageMetric}} busy={busy} onClose={scheduled?onClose:()=>setServiceOpen(false)} onBack={scheduled?onClose:()=>setServiceOpen(false)} onSubmit={completion=>save({...completion,maintenanceType:type,maintenanceId:scheduled?.id})}/></div>}
  </>;
 

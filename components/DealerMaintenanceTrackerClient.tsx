@@ -1037,7 +1037,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
         setResumeReview(child.id);
       } else setServiceSuccess({
         assetTitle: serviceTarget.asset.assetTitle,
-        actionLabel: serviceTarget.record.maintenanceType === 'checkup' ? 'Check-up' : 'Service',
+        actionLabel: serviceTarget.record.maintenanceType === 'checkup' ? 'Checkup' : 'Service',
       });
       setServiceTarget(null);
     } catch (cause) {
@@ -1403,7 +1403,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
                       {!asset.permissions.canAddMaintenance && <small>{asset.permissions.canCreateMaintenanceSchedules?'You can schedule work. The owner must allow recording completed work.':'View only. Ask the owner for maintenance update access.'}</small>}
                       <div data-tracker-actions className={`${owner.rowActions} ${styles.ownerActions}`}>
                         {asset.permissions.canAddMaintenance && <button type="button" className={`${owner.secondaryButtonSmall} ${owner.invoiceOpenButton}`} disabled={reviewFirst} title={reviewFirst ? "Use Review schedule to record this work." : undefined} onClick={() => record && !isCompletedCard ? setServiceTarget({asset,record}) : setWorkChoiceAsset(asset)}>
-                          <CheckIcon />{!isCompletedCard && record?.maintenanceType === 'checkup' ? 'Record check-up' : 'Record service'}</button>}
+                          <CheckIcon />{!isCompletedCard && record?.maintenanceType === 'checkup' ? 'Record checkup' : 'Record service'}</button>}
                         <button type="button" className={`${owner.secondaryButtonSmall} ${owner.invoiceEditButton}`} aria-expanded={isOpen} onClick={toggle}><ChevronDownIcon className={owner.detailsChevron}/>{isOpen ? 'Hide details' : 'View details'}</button>
                         <button type="button" aria-label={`Manage ${asset.assetTitle}`} className={`${owner.secondaryButtonSmall} ${owner.ledgerManageButton}`} onClick={() => setManagedAccessId(asset.trackerCardId)}><ManageIcon className={owner.buttonIcon}/>Manage</button>
                         {!dealerAppMode && <a className={`${owner.secondaryButtonSmall} ${owner.ledgerManageButton}`} href={asset.inventoryRegisterId ? '/asset-register?registerId='+encodeURIComponent(asset.inventoryRegisterId)+'&assetId='+encodeURIComponent(asset.assetId) : asset.sharedLink ? '/leads?sharedMaintenance='+encodeURIComponent(asset.assetId) : '/leads?tracked='+encodeURIComponent(asset.accessId)}>
@@ -1479,7 +1479,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
                                 aria-label={`Record ${asset.nextMaintenance.maintenanceType} for ${asset.assetTitle}`}
                               >
                                 <ServiceIcon className={assetStyles.buttonIcon} />
-                                <span>{asset.nextMaintenance.maintenanceType === 'checkup' ? 'Check-up' : 'Service'}</span>
+                                <span>{asset.nextMaintenance.maintenanceType === 'checkup' ? 'Checkup' : 'Service'}</span>
                               </button>
                             ) : null}
                             <button
@@ -2080,7 +2080,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
       {workChoiceAsset?.sharedLink ? <SharedAssetWorkDialog completedOnly action="maintenance"
         endpoint={`/api/asset-share-links/${workChoiceAsset.sharedLink.token}/assets/${workChoiceAsset.assetId}`}
         permissionSelection={workChoiceAsset.sharedLink.selection} assetTitle={workChoiceAsset.assetTitle}
-        onClose={()=>setWorkChoiceAsset(null)} onSaved={()=>{setWorkChoiceAsset(null);void refreshSharedWork();}}/> : workChoiceAsset && <MaintenanceEntryChoice step="type" timing="done" assetTitle={workChoiceAsset.assetTitle} onClose={() => setWorkChoiceAsset(null)} onBack={() => {setTiming(workChoiceAsset);setWorkChoiceAsset(null)}} onType={type => { const asset = workChoiceAsset; setWorkChoiceAsset(null); setServiceTarget({ asset, standalone: true, record: { id: '', assetId: asset.assetId, assetTitle: asset.assetTitle, assetKind: asset.assetKind, maintenanceType: type, title: type === 'checkup' ? 'Check-up' : 'Service or repair', currentUsage: asset.currentUsage, usageMetric: asset.usageMetric } }); }} />}
+        onClose={()=>setWorkChoiceAsset(null)} onSaved={()=>{setWorkChoiceAsset(null);void refreshSharedWork();}}/> : workChoiceAsset && <MaintenanceEntryChoice step="type" timing="done" assetTitle={workChoiceAsset.assetTitle} onClose={() => setWorkChoiceAsset(null)} onBack={() => {setTiming(workChoiceAsset);setWorkChoiceAsset(null)}} onType={type => { const asset = workChoiceAsset; setWorkChoiceAsset(null); setServiceTarget({ asset, standalone: true, record: { id: '', assetId: asset.assetId, assetTitle: asset.assetTitle, assetKind: asset.assetKind, maintenanceType: type, title: type === 'checkup' ? 'Checkup' : 'Service or repair', currentUsage: asset.currentUsage, usageMetric: asset.usageMetric } }); }} />}
 
       {serviceTarget?.asset.sharedLink && 'computedStatus' in serviceTarget.record ?
         <SharedAssetWorkDialog action="maintenance" scheduled={serviceTarget.record} canManageSchedule={serviceTarget.asset.permissions.canCreateMaintenanceSchedules} assetTitle={serviceTarget.asset.assetTitle}

@@ -387,7 +387,7 @@ test('recent adverts resolve Basic snapshots and live fallbacks with public-safe
     assert.deepEqual(edited.adverts.map(ad => ad.priceExVat),[9000]);
     await db.exec("update marketplace_listings set status='withdrawn' where status='live'");
     const ended = await recent.listRecentMarketplaceAdverts({status:'historical'});
-    assert.deepEqual(ended.adverts.map(ad => ad.priceExVat),[10000]);
+    assert.deepEqual(ended.adverts.map(ad => ad.priceExVat),[9000]);
     const listingId = (await db.query("select id from marketplace_listings where asking_price_ex_vat=9000")).rows[0].id;
     const archive = () => recent.readSharedArchive('viewer', listingId);
     assert.equal(await archive(), null);
@@ -406,6 +406,36 @@ test('recent adverts resolve Basic snapshots and live fallbacks with public-safe
     await db.exec("update asset_register_items set lifecycle_state = 'disposed'");
     assert.equal(await archive(),null);
     assert.equal((await recent.listRecentMarketplaceAdverts({})).adverts.length, 0);
+    // External ads stay off Marketplace. Edits and subsequent publication use a single identity.
+    await db.exec('alter table marketplace_listings add primary key (id)');
+    const studio = load('marketplace-db', db, '\nmarketplaceColumnsEnsured = true;');
+    const external = {
+      id:'00000000-0000-4000-8000-000000000010', historyOnly:true, sourceAssetId:'',
+      photos:['/photo.jpg'], province:'Western Cape', area:'George', brand:{},
+      details:{title:'Loader',askingPrice:'12000',condition:'good',usageUnit:'none',businessName:'Farm'},
+    };
+    const record = input => studio.publishStudioAdvert('owner', input);
+    const browse = () => recent.listRecentMarketplaceAdverts({identityVisible:true,viewerUserId:'viewer'});
+    await record(external);
+    const first = await browse();
+    assert.deepEqual(first.adverts.map(row=>[row.status,row.priceExVat,row.marketplaceHref]),[['ended',12000,null]]);
+    await record({...external,details:{...external.details,askingPrice:'11000'}});
+    const revised = await browse();
+    assert.equal(revised.adverts[0].publishedAtIso,first.adverts[0].publishedAtIso);
+    assert.deepEqual(revised.adverts.map(row=>row.priceExVat),[11000]);
+    await record({...external,historyOnly:false});
+    assert.deepEqual((await browse()).adverts.map(row=>row.status),['available']);
+    await assert.rejects(record(external));
+    await db.exec("update marketplace_listings set status='withdrawn' where specs_json ? 'advertStudioId'");
+    await assert.rejects(record({...external,historyOnly:false}));
+    await assert.rejects(record({...external,id:'00000000-0000-4000-8000-000000000011',sourceAssetId:register.id}));
+    await db.exec("update asset_register_items set lifecycle_state='active'");
+    await record({...external,id:'00000000-0000-4000-8000-000000000011',sourceAssetId:register.id});
+    assert.equal((await browse()).summary.allCount,2);
+    await db.exec("delete from asset_register_items");
+    assert.equal((await browse()).summary.allCount,1);
+    await db.exec("update account_profiles set account_status='inactive'");
+    assert.equal((await browse()).summary.allCount,0);
   } finally { await db.close(); }
 });
 
@@ -416,7 +446,7 @@ test('marketplace dates stay fixed when an asset is edited', () => {
   assert.equal(buildMarketplaceListing({ ...row, marketplace_published_at: undefined }, {}).publishedAtIso, '2025-01-01T00:00:00Z');
 });
 
-test('first-listing backfill and later publishes preserve advert order', async () => {
+test('live edits preserve the date and a new publication resets it', async () => {
   const db = new PGlite();
   try {
     await db.exec(`create table asset_register_items (id uuid primary key, marketplace_status text, marketplace_published_at timestamptz, created_at timestamptz);
@@ -426,11 +456,14 @@ test('first-listing backfill and later publishes preserve advert order', async (
     const source = readFileSync(new URL('../lib/marketplace-db.ts', import.meta.url), 'utf8');
     const backfill = source.match(/update asset_register_items a\s+set marketplace_published_at[\s\S]+?where a.marketplace_status = 'live' and a.marketplace_published_at is null/)[0];
     await db.exec(backfill);
-    const assignment = source.match(/"(marketplace_published_at = coalesce\(marketplace_published_at, now\(\)\))"/)[1];
+    const assignment = source.match(/"(marketplace_published_at = case [^"]+)"/)[1];
     await db.exec(`update asset_register_items set ${assignment}`);
     await db.exec(backfill);
     const result = await db.query('select marketplace_published_at from asset_register_items');
     assert.equal(new Date(result.rows[0].marketplace_published_at).toISOString(), '2026-02-01T00:00:00.000Z');
+    await db.exec("update asset_register_items set marketplace_status='draft', marketplace_published_at='2001-01-01'");
+    await db.exec(`update asset_register_items set ${assignment}, marketplace_status='live'`);
+    assert.ok((await db.query("select marketplace_published_at > '2001-01-01' as fresh from asset_register_items")).rows[0].fresh);
   } finally { await db.close(); }
 });
 

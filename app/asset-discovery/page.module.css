@@ -3421,6 +3421,7 @@
   border-radius: .7rem;
 }
 .advertState[data-active="true"] { color: #084730; background: #dcf3e5; }
+.advertState[data-state="sold"] { color: #164872; background: #e2f0ff; }
 .advertState i { width: .68rem; height: .68rem; border-radius: 50%; background: #078443; }
 .advertMetrics {
   --paper: var(--app-surface, white);

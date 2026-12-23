@@ -69,7 +69,7 @@ await page.waitForSelector('[data-discovery-card]');
 assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Advert list fits '+width);
 const cards='section[aria-label="Advert status filters"] button';
 assert.equal(await page.$$eval(cards,buttons=>buttons.length),3);
-assert.deepEqual(await page.$$eval('[data-discovery-card] [data-active]',els=>els.map(el=>el.innerText)),['Active','Historical']);
+assert.deepEqual(await page.$$eval('[data-discovery-card] [data-active]',els=>els.map(el=>el.innerText)),['Active','Ended']);
 await page.screenshot({path:"/tmp/adlist-"+width+".png",fullPage:true});
 assert(rowText.includes('Used'));
 assert(!rowText.includes('Year Unknown'));

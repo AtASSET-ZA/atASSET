@@ -122,6 +122,8 @@ const LATEST_VISIBLE_ADVERT_SQL = `
       case
         when listing.asset_register_item_id is not null
           then 'asset:' || listing.asset_register_item_id::text
+        when listing.specs_json->>'studioSourceAsset' is not null
+          then 'asset:' || (listing.specs_json->>'studioSourceAsset')
         else 'listing:' || listing.id::text
       end as asset_key,
       lower(coalesce(nullif(trim(listing.status), ''), 'draft')) as status,
@@ -135,11 +137,22 @@ const LATEST_VISIBLE_ADVERT_SQL = `
     from public.marketplace_listings listing
     left join public.marketplace_listing_outcomes outcome
       on outcome.marketplace_listing_id = listing.id
-    where lower(coalesce(nullif(trim(listing.status), ''), 'draft')) <> 'draft'
+    where (listing.asset_register_item_id is null or exists (
+        select 1 from public.asset_register_items a where a.id = listing.asset_register_item_id and a.user_id = listing.user_id
+          and coalesce(to_jsonb(a)->>'lifecycle_state', 'active') = 'active'
+      ))
+      and lower(coalesce(nullif(trim(listing.status), ''), 'draft')) <> 'draft'
       and (
         listing.published_at is not null
         or lower(coalesce(listing.status, '')) in ('live', 'withdrawn')
       )
+
+      and (listing.specs_json->>'studioSourceAsset' is null or exists (
+        select 1 from public.asset_register_items source
+        where source.id::text = listing.specs_json->>'studioSourceAsset'
+          and source.user_id = listing.user_id
+          and coalesce(to_jsonb(source)->>'lifecycle_state', 'active') = 'active'
+      ))
 
     union all
 
@@ -159,6 +172,7 @@ const LATEST_VISIBLE_ADVERT_SQL = `
       null::text as outcome_reason
     from public.asset_register_items asset
     where coalesce(asset.marketplace_status, 'draft') = 'live'
+      and coalesce(to_jsonb(asset)->>'lifecycle_state', 'active') = 'active'
       and not exists (
         select 1
         from public.marketplace_listings saved_listing
@@ -172,8 +186,8 @@ const LATEST_VISIBLE_ADVERT_SQL = `
       row_number() over (
         partition by history.asset_key
         order by
-          history.published_at desc nulls last,
           case when history.status = 'live' then 0 else 1 end,
+          history.published_at desc nulls last,
           history.created_at desc nulls last,
           history.rank_key desc
       ) as advert_rank
@@ -198,7 +212,7 @@ const LATEST_VISIBLE_ADVERT_SQL = `
     ) as advertiser_name,
     case
       when advert.status = 'live' then 'available'
-      when advert.outcome_reason in ('sold', 'traded') then 'sold'
+      when advert.outcome_reason = 'sold' then 'sold'
       else 'ended'
     end as advert_status,
     advert.published_at

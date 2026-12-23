@@ -13,6 +13,10 @@ export async function POST(request: NextRequest) {
   try { input = normalizeAdvertPublication(await request.json()); }
   catch (error) { return NextResponse.json({ ok: false, error: error instanceof Error ? error.message : 'Check the advert details.' }, { status: 400 }); }
   try {
+    if (input.historyOnly) {
+      await publishStudioAdvert(access.userId, input);
+      return NextResponse.json({ ok: true, recorded: true });
+    }
     const showroom = access.profile.accountType === 'dealer' ? await getOrCreateMiddlemanShowroom(access.profile) : null;
     const listing = await publishStudioAdvert(access.userId, input);
     return NextResponse.json({ ok: true, listing, showroomUrl: showroom ? `/showroom/${showroom.slug}` : null, showroomPublic: showroom?.isPublic ?? false });

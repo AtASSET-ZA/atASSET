@@ -45,7 +45,7 @@ test("each QR download starts with an explicit label size choice", () => {
 });
 
 test("Next offers disposal only for a single asset and preserves the bulk move path", () => {
-  assert.match(client, /<span>Bulk QR Codes<\/span>/);
+
   assert.match(client, /onClick=\{continueWithSelection\}>\s*Next/);
   assert.match(client, /const singleAsset = selectedAssetIds.size === 1 && selectedAssets.length === 1/);
   assert.match(client, /if \(singleAsset\) setChoosingAssetAction\(true\);\s*else setIsChoosingDestination\(true\)/);
@@ -53,4 +53,20 @@ test("Next offers disposal only for a single asset and preserves the bulk move p
   assert.match(client, /buildOpenHref\(singleAsset.registerId, registerBaseHref\)[\s\S]*?action=dispose&assetId=.*encodeURIComponent\(singleAsset.id\)/);
   const register = read("../app/asset-register/asset-register-client.tsx");
   assert.match(register, /focusAction === 'dispose' && canUseOwnerOnlyAssetActions && !disposedMode && !busyDeleteId\) \{\s*handleDeleteFromDialog\(matchingAsset\)/);
+});
+
+test("Manage separates Cost Ledger choices from asset selection", () => {
+  const menu = client.slice(client.indexOf("{managedRegister && showManagePanel && !showMoveList"), client.indexOf("{managedRegister && showManagePanel && showMoveList"));
+  assert.match(menu, /capture.cards/);
+  assert.deepEqual([...menu.matchAll(/<strong>([^<]+)<\/strong>/g)].map(match => match[1]),
+    ["Edit register", "Download", "QR Codes", "Move assets"]);
+  assert.match(menu, /setShowMoveList\(true\)/);
+  assert.doesNotMatch(menu, /Search assets/);
+  assert.match(client, /onClick=\{returnToManageMenu\}>Back/);
+});
+
+test("delete steps use standard register footer sizing", () => {
+  const deletion = client.slice(client.indexOf('aria-labelledby="delete-register-title"'));
+  assert.match(deletion, /className=\{styles.modalFooter\}/);
+  assert.doesNotMatch(deletion, /data-asset-choice-footer/);
 });

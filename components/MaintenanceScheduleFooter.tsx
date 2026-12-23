@@ -103,9 +103,34 @@ export default function MaintenanceScheduleFooter({record,assetId,assetTitle,onR
   }
   const asset=/\btractor\b/i.test([record.assetKind,record.assetCategoryLabel,assetTitle].join(' ')) ? 'tractor' : 'asset';
   const question=work==='service' ? `Has this ${asset} been serviced?` : `Has this ${asset} had a checkup?`;
-  function nextDue(date:string|null,usage:number|null){
-    const target=reviewTarget(date,usage,record.usageMetric).replace('machine hour','hour');
-    return <>Next {work} {usage==null?'on':'at'} <b className={styles.targetValue}>{target}</b>{date && usage!=null?', whichever comes first':''}.</>;
+  const nextReading = reviewTarget(null,next?.nextUsage??null,plan.metric).replace('machine hour','hour');
+  const nextDate = maintenanceDate(next?.nextDate);
+  const workName = work==='service' ? 'Service' : 'Checkup';
+  function calculation(current:string, result:string, period:string, calendar:boolean) {
+    const combinedDate = calendar && !!record.calendarLimit;
+    const amount = combinedDate ? months : interval;
+    const suffix = period==='percentage' ? '%' : Number(amount)===1 ? period.replace(/s$/,'') : period;
+    return <div className={styles.calculation} data-calendar={calendar || undefined}>
+      <div>
+        <span>{calendar?'Today':'Current reading'}</span>
+        <strong>{current}</strong>
+      </div>
+      <b aria-hidden="true">+</b>
+      <label>
+        <span>{combinedDate?'Calendar interval':workName+' interval'}</span>
+        <span className={styles.period}>
+          <input type="number" min={calendar?1:0.01} step={calendar?1:0.01}
+            max={combinedDate?1200:undefined} disabled={busy} value={amount}
+            onChange={e=>(combinedDate?setMonths:setIntervalValue)(e.target.value)}/>
+          {suffix}
+        </span>
+      </label>
+      <b aria-hidden="true">=</b>
+      <div>
+        <span>{combinedDate?'Or due on':'Next '+work+' due'}</span>
+        <output aria-live="polite">{result || '—'}</output>
+      </div>
+    </div>;
   }
   const choices:ReviewChoice[]=[];
   if(preview && step==='review'){
@@ -208,21 +233,31 @@ export default function MaintenanceScheduleFooter({record,assetId,assetTitle,onR
             <button type="submit" disabled={busy}>{busy?'Saving…':'Confirm reading'}</button>
           </form>
         ) : <p>Ask the owner to confirm current usage before moving the schedule forward.</p> : <>
-          <div className={styles.targets}><strong>{plan.reading==null?'Today':'Current reading'}</strong>
-            {reviewTarget(plan.reading==null?plan.reviewedOn:null,plan.reading,plan.metric)}</div>
-          <div className={styles.form}>
-            <label>Repeat every ({plan.metric ? unit : record.recurringIntervalUnit})
-              <input type="number" step={plan.metric?'0.01':'1'} min={plan.metric?'0.01':'1'} disabled={busy}
-                value={interval} onChange={e=>setIntervalValue(e.target.value)}/>
-            </label>
-            {record.calendarLimit && <label>Or every (months)
-              <input type="number" step="1" min="1" max="1200" disabled={busy} value={months} onChange={e=>setMonths(e.target.value)}/>
-            </label>}
+          <div className={styles.restart}>
+            {plan.reading!=null && calculation(
+              reviewTarget(null,plan.reading,plan.metric).replace('machine hour','hour'),
+              nextReading,
+              plan.metric??unit,false)}
+            {(plan.reading==null || record.calendarLimit) && calculation(
+              maintenanceDate(plan.reviewedOn),nextDate,
+              record.calendarLimit?'months':record.recurringIntervalUnit??'',true)}
           </div>
-          {next ? <p aria-live="polite">{nextDue(next.nextDate,next.nextUsage)}</p>
-            : <p role="alert">Enter a positive interval within the {plan.metric==='percentage'?'100%':'schedule'} limit.</p>}
-          <p>No {work} will be recorded. The skipped intervals will stay in the history.</p>
-          <p>Only restart if this asset can wait until the next {work}.</p>
+          {!next && <p role="alert">{plan.metric==='percentage'
+            ? 'Enter a positive interval that keeps the next reading at or below 100%.'
+            : 'Enter a valid positive interval. Calendar intervals must be whole numbers.'}</p>}
+          <div className={styles.skipNotice}>
+            <WarningIcon/>
+            <div>
+              <strong>{plan.count} {work} {plan.count===1?'interval':'intervals'} will be skipped</strong>
+              <p>{plan.count===1?'It’ll':'They’ll'} stay in your history. No {work} will be marked as complete.</p>
+            </div>
+          </div>
+          {next && <p className={styles.caution}>Only restart if the asset can wait until{' '}
+            {nextReading && <span>{nextReading}</span>}
+            {nextReading && nextDate && ' or '}
+            {nextDate && <span>{nextDate}</span>}
+            {nextReading && nextDate && ', whichever comes first'}.
+          </p>}
         </>}
         {error && <p role="alert">{error}</p>}
       </div>

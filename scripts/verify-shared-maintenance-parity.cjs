@@ -310,7 +310,13 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    await click(work==='service'?'It wasn’t serviced':'Checkup wasn’t done');
    await page.waitForFunction(()=>document.body.innerText.includes('Restart schedule'));
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-   assert.ok(await page.evaluate(()=>document.body.innerText.includes('5 250 hours')));
+   assert.equal(await page.$eval('[role=dialog] output',el=>el.innerText),'5 250 hours');
+   assert.ok(await page.evaluate(work=>document.body.innerText.includes('9 '+work+' intervals will be skipped'),work));
+   assert.ok(await page.$eval('[role=dialog] label input',input=>{
+     const unit=document.createRange();
+     unit.selectNodeContents(input.parentElement.lastChild);
+     return unit.getClientRects().length===1 && input.parentElement.getBoundingClientRect().right<=input.closest("label").getBoundingClientRect().right+1;
+   }));
    await page.click('[role=dialog] input[type=number]',{clickCount:3});
    await page.keyboard.type('300');
    await page.waitForFunction(()=>document.body.innerText.includes('5 300 hours'));
@@ -332,10 +338,29 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  const dates=await page.$eval('[role=dialog]',el=>el.innerText);
  assert.ok(dates.includes('Restart from today'));
  await click('It wasn’t serviced');
- await page.waitForFunction(()=>document.body.innerText.includes('Next service on'));
+ await page.waitForFunction(()=>document.body.innerText.includes('Next service due'));
  await click('Back');
  await click('Cancel');
  assert.deepEqual(await page.evaluate(()=>events.splice(0)),[]);
+ await page.waitForSelector('[role=dialog]',{hidden:true});
+ for(const [metric,reading,due,interval,expected] of [
+   ['percentage',70,40,10,'80%'],['km',5000,2850,250,'5 250 km']
+ ]){
+   await page.evaluate(({metric,reading,due,interval})=>drawSchedule('checkup',undefined,{
+     recurringIntervalUnit:metric,usageMetric:metric,currentUsage:reading,dueUsage:due,recurringIntervalValue:interval,
+     ...(metric==='km'?{calendarLimit:{months:6},dueDate:'2025-01-01'}:{})
+   }),{metric,reading,due,interval});
+   await click('Review schedule');
+   await click('Checkup wasn’t done');
+   await page.waitForSelector('[role=dialog] output');
+   const outputs=await page.$$eval('[role=dialog] output',nodes=>nodes.map(n=>n.textContent));
+   assert.equal(outputs[0],expected);
+   if(metric==='km')assert.match(outputs[1],/^\d{1,2} [A-Za-z]+ \d{4}$/);
+   assert.ok(await page.$eval('[role=dialog] section',el=>el.scrollWidth<=el.clientWidth));
+   await click('Back');
+   await click('Cancel');
+   await page.waitForSelector('[role=dialog]',{hidden:true});
+ }
  // Compare rendered pixels, since offsetWidth ignores an ancestor's zoom.
  await page.setViewport({width:1920,height:1080});
  await page.evaluate(()=>{

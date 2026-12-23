@@ -60,7 +60,6 @@
   .actions .review {animation:reviewPulse 1.6s ease-out 3}
 }
 .body[data-summary] {margin-bottom:1.1rem}
-.targetValue {color:var(--choice-ink,inherit);font-weight:800}
 .outcome.outcome {display:block;min-height:2lh;font:inherit;color:inherit;text-align:center}
 .notice {display:flex;align-items:center;gap:.8rem;color:var(--app-danger,#ab2520)}
 .notice svg {flex:none}
@@ -95,3 +94,83 @@
 .intervalRow label,.gaps {display:flex;align-items:center;gap:.75rem;font-weight:700;cursor:pointer}
 .intervalRow input[type=checkbox],.gaps input {flex:none;width:1.25rem;height:1.25rem;accent-color:#125d49}
 .intervalRow input[type=number] {min-width:0;width:100%;padding:.65rem;border:1px solid var(--app-line,#c4d6d1);border-radius:.75rem;font:inherit;color:inherit;background:var(--app-surface,#fff)}
+
+.restart {
+  container-type: inline-size;
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+.calculation {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto minmax(0,1fr) auto minmax(0,1fr);
+  align-items: end;
+  gap: 1rem;
+  font-weight: 750;
+  font-size: 1.08rem;
+}
+.calculation > div, .calculation > label {
+  grid-template-columns: minmax(0,1fr);
+  display: grid;
+  gap: .45rem;
+  min-width: 0;
+}
+.calculation strong, .calculation output, .calculation > b, .calculation .period {
+  display: flex;
+  align-items: center;
+  min-height: 3.65rem;
+  font-size: 1.65rem;
+  font-weight: 800;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.calculation[data-calendar] :is(strong,output) {font-size: 1.24rem}
+.calculation output {color: var(--app-success,#096344)}
+.calculation .period {
+  white-space: nowrap;
+  gap: .45rem;
+  padding: 0 .85rem;
+  font-size: 1rem;
+  font-weight: 650;
+  background: var(--app-surface-soft,#edf7f2);
+  border: 1px solid var(--app-line,#84b09f);
+  border-radius: .9rem;
+}
+.period:focus-within {outline: 2px solid var(--app-success,#127452); outline-offset: 2px}
+.calculation .period input {
+  width: 0;
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  font-size: 1.45rem;
+  font-weight: 800;
+  outline: none;
+  border: 0;
+}
+.skipNotice {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 1rem 1.15rem;
+  margin-top: .45rem;
+  border: 1px solid #ebbe78;
+  border-radius: 1rem;
+  background: #fff7e7;
+  font-weight: 550;
+}
+.skipNotice svg {flex: none; width: 2rem; height: 2rem; color: #a85b00}
+.skipNotice strong {display: block; font-size: 1.12rem; font-weight: 800; text-wrap: balance}
+.body .caution span {white-space: nowrap}
+.body .caution {font-weight: 700; text-wrap: balance}
+:global(html[data-app-theme="dark"]) .skipNotice {background: #392b18; border-color: #b98240; color: #ffe6bb}
+:global(html[data-app-theme="dark"]) .skipNotice svg {color: #ffc581}
+:global(html[data-app-theme="dark"]) .calculation output {color: #91e9be}
+@container (max-width: 40rem) {
+  .calculation {grid-template-columns: minmax(0,1fr); gap: .8rem}
+  .calculation > b {display: none}
+  .calculation > div {gap: .1rem}
+  .calculation strong, .calculation output {min-height: 0; font-size: 1.35rem}
+}

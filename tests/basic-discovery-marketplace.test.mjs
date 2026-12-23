@@ -11,7 +11,7 @@ function load(name, db, extra = '') {
   const source = readFileSync(new URL(`../lib/${name}.ts`, import.meta.url), 'utf8') + extra;
   const exports = {};
   const require = dependency => {
-    if (dependency === './discovery-pins' || dependency === './discovery-search' || dependency.startsWith('./basic-type-names')) return load(dependency.slice(2).replace(/\.ts$/, ''), db);
+    if (dependency === './discovery-enquiry-controls' || dependency === './discovery-pins' || dependency === './discovery-search' || dependency.startsWith('./basic-type-names')) return load(dependency.slice(2).replace(/\.ts$/, ''), db);
     if (dependency.startsWith('node:')) return nativeRequire(dependency);
     if (dependency === './marketplace') return { calculateMarketplaceDealRating: () => ({ rating: 'fair', percentDiff: 0 }) };
     if (dependency === './business-credits') return {saveBusinessResult: (_id, _label, write) => write(db)};
@@ -69,7 +69,7 @@ const listingsMigration = readFileSync(new URL('../database/migrations/190-disco
 
 async function setupDiscovery(db) {
   await db.exec(`
-      create table "user" (id text, email text);
+      create table "user" (id text primary key, email text);
       create table account_profiles (user_id text, account_type text, account_status text, discovery_participation_enabled boolean default false, province text,
         business_name text, display_name text, phone text, marketplace_email text, town_city text, updated_at timestamp);
       create table asset_registers (id int primary key, user_id text, is_primary boolean);
@@ -109,7 +109,7 @@ test('public Discovery lists Basic assets across sectors, filters by family, and
       left join equipment_models model on model.id = asset.equipment_model_id
       left join brands brand on brand.id = model.brand_id ${signedInWhere.whereClause}`, signedInWhere.params);
     assert.equal(signedIn.rows.length, 4);
-    await db.exec(`alter table "user" add primary key (id);
+    await db.exec(`
       insert into "user" (id) values ('viewer');
       insert into account_profiles values ('viewer','dealer','active',false);`);
     const pins = load('asset-discovery', db, '\nassetDiscoveryTablesPromise = Promise.resolve();');
@@ -236,6 +236,46 @@ test('business Discovery publishes only eligible assets in its own register and 
     assert.equal(pending.requesterContact,null);
     assert.equal(pending.dealerContact,null);
     assert.equal((await details(own)).photosUnlocked,false);
+    await db.exec(`
+      insert into "user"(id) values ('other'),('third');
+      insert into account_profiles(user_id,account_status,account_type) values ('other','active','dealer'),('third','active','dealer');
+    `);
+    const send = requesterUserId => discovery.createAssetDiscoveryEnquiry({assetId:own,requesterUserId,requesterAccountType:'dealer',message});
+    const other = await send('other');
+    await assert.rejects(send('other'), /pending/);
+    await discovery.updateAssetDiscoveryOwnerDecision({enquiryId:other.id,ownerUserId:'publisher',decision:'no'});
+    assert.deepEqual((await inbox()).map(e=>e.id),[enquiryId]);
+    assert.ok((await publicIds()).includes(own));
+    await assert.rejects(send('other'), /again after/);
+    await send('third');
+    db.connect = async () => ({ query:db.query.bind(db), release(){} });
+    const admin = load('admin-discovery-enquiries', db);
+    const report = (q='',status='') => admin.enquiryReport(q,status,0);
+    const changeControls = (action, extra={}) => admin.changeEnquiryControls('admin',{userId:'third',action,reason:'Reviewed activity',...extra});
+    const before = await report();
+    assert.equal(before.summary.declined,1);
+    assert.equal(before.summary.pending,2);
+    assert.equal(before.summary.people,3);
+    assert.equal((await report('other','temporarily_denied')).enquiries.length,1);
+    assert.deepEqual(before.limits,{hourly:5,daily:15,per_owner:3});
+    await db.query("update asset_discovery_enquiries set status='retracted' where requester_user_id='third'");
+    await assert.rejects(changeControls('limits',{hourly:0,daily:15,per_owner:3}), /whole numbers/);
+    await changeControls('limits',{hourly:5,daily:15,per_owner:1});
+    await assert.rejects(send('third'), /for this owner/);
+    assert.match((await report()).accounts[0].flag_reason,/for this owner/);
+    await changeControls('suspend');
+    await changeControls('clear');
+    await assert.rejects(send('third'), /suspended/);
+    await changeControls('reinstate');
+    await changeControls('limits',{hourly:1,daily:15,per_owner:3});
+    await assert.rejects(send('third'),/in one hour/);
+    await changeControls('limits',{hourly:5,daily:1,per_owner:3});
+    await assert.rejects(send('third'),/in 24 hours/);
+    await db.query("update asset_discovery_enquiries set created_at=now()-interval '25 hours' where requester_user_id='third'");
+    await send('third');
+    assert.equal((await report()).history.length,6);
+    assert.equal((await report('third')).enquiries[0].volume,2);
+    await db.query("delete from asset_discovery_enquiries where requester_user_id in ('third','other')");
     await discovery.updateAssetDiscoveryOwnerDecision({enquiryId, ownerUserId:'publisher', decision:'yes'});
     assert.equal((await details(own)).ownerContact.phone, '0123456789');
     await db.query('update asset_register_items set register_id=2 where id=$1',[own]);

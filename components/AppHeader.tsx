@@ -1816,6 +1816,10 @@ export default function AppHeader({
       );
     }
 
+    if (notification.category === 'asset_discovery' && notification.href) {
+      return <a key={notification.id} href={notification.href} className={baseClassName}
+        onClick={() => handleNotificationLinkClick(notification.id)}>{renderNotificationCopy(notification)}</a>;
+    }
     if (notification.href) {
       return (
         <Link
@@ -1897,8 +1901,8 @@ export default function AppHeader({
               <p>{isApproved
                 ? 'Approved. Your contact details are now visible to the interested user for three months.'
                 : retryDate
-                    ? `Not interested right now. This asset is hidden from Discovery until ${retryDate}.`
-                    : 'Not interested right now. This asset is hidden from Discovery for 90 days.'}</p>
+                    ? `This requester can enquire about this asset again after ${retryDate}.`
+                    : 'This requester can enquire about this asset again in 90 days.'}</p>
             </div>
           ) : null}
 

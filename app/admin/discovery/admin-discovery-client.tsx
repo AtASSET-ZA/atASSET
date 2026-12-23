@@ -1,6 +1,7 @@
 "use client";
 
 import { savedDetail } from '../../../lib/asset-display-details';
+import EnquiryMonitor from "./enquiry-monitor";
 import AdminSelect from "../../../components/AdminSelect";
 import ListPagination from '../../../components/ListPagination';
 import Link from "next/link";
@@ -126,6 +127,7 @@ export default function AdminDiscoveryClient({
 }: {
   initialReport: AdminDiscoveryReport;
 }) {
+  const [monitor, setMonitor] = useState(false);
   const [report, setReport] = useState(initialReport);
   const [filters, setFilters] = useState<DiscoveryFilterState>(() =>
     filtersFromReport(initialReport),
@@ -470,6 +472,11 @@ export default function AdminDiscoveryClient({
 
   return (
     <>
+      <div className={styles.views} role="group" aria-label="Discovery reports">
+        <button type="button" aria-pressed={!monitor} onClick={() => setMonitor(false)}>Assets</button>
+        <button type="button" aria-pressed={monitor} onClick={() => setMonitor(true)}>Enquiries</button>
+      </div>
+      {monitor ? <EnquiryMonitor /> : <>
       <section className={styles.metrics} aria-label="Admin Discovery summary">
         <article>
           <span>Assets</span>
@@ -987,6 +994,7 @@ export default function AdminDiscoveryClient({
           </section>
         </div>
       ) : null}
+      </>}
     </>
   );
 }

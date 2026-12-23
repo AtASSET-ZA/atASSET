@@ -1,3 +1,4 @@
+import { ensureEnquiryControls, checkEnquiryLimit } from "./discovery-enquiry-controls";
 import { changeDiscoveryPin, ensureDiscoveryPins, type PinChange } from "./discovery-pins";
 import { discoveryMatch, discoveryTerms } from './discovery-search';
 import type { ListingChange, Interest } from "./discovery-listing";
@@ -1254,25 +1255,6 @@ function baseAssetWhere(input: {
     "asset.user_id <> $1",
     DISCOVERY_ELIGIBILITY_SQL,
   ];
-  {
-    where.push(`(
-      not exists (
-        select 1
-        from public.asset_discovery_enquiries blocked_enquiry
-        where blocked_enquiry.asset_register_item_id = asset.id
-          and blocked_enquiry.status = 'temporarily_denied'
-          and blocked_enquiry.request_again_at > now()
-      )
-      or exists (
-        select 1
-        from public.asset_discovery_enquiries viewer_denial
-        where viewer_denial.asset_register_item_id = asset.id
-          and viewer_denial.requester_user_id = $1
-          and viewer_denial.status = 'temporarily_denied'
-          and viewer_denial.request_again_at > now()
-      )
-    )`);
-  }
 
   if (input.interest) {
     params.push(input.interest);
@@ -1334,13 +1316,6 @@ function basePublicAssetWhere(input: {
     `(family.id is not null or ${BASIC_ASSET_TYPE_SQL} is not null)`,
     "lower(coalesce(asset.selected_method, '')) <> 'manual'",
     `(${BASIC_ASSET_TYPE_SQL} is not null or ${PUBLIC_ASSET_TYPE_SQL} !~* '${PROPERTY_LIKE_ASSET_PATTERN}')`,
-    `not exists (
-      select 1
-      from public.asset_discovery_enquiries blocked_enquiry
-      where blocked_enquiry.asset_register_item_id = asset.id
-        and blocked_enquiry.status = 'temporarily_denied'
-        and blocked_enquiry.request_again_at > now()
-    )`,
   ];
 
   if (input.interest) {
@@ -1806,13 +1781,6 @@ async function findSafeAssetForEnquiry(
         and ${LISTED_SQL}
         and $3 in ('owner', 'dealer')
         and ${DISCOVERY_ELIGIBILITY_SQL}
-        and (not exists (
-          select 1
-          from public.asset_discovery_enquiries blocked_enquiry
-          where blocked_enquiry.asset_register_item_id = asset.id
-            and blocked_enquiry.status = 'temporarily_denied'
-            and blocked_enquiry.request_again_at > now()
-        ))
       limit 1
     `,
     [assetId, requesterUserId, requesterAccountType],
@@ -1879,59 +1847,70 @@ export async function createAssetDiscoveryEnquiry(input: {
     Date.parse(current.request_again_at) > Date.now()
   ) {
     throw new Error(
-      `This enquiry was temporarily denied. You can enquire again after ${new Intl.DateTimeFormat("en-ZA", { day: "2-digit", month: "short", year: "numeric", timeZone: "Africa/Johannesburg" }).format(new Date(current.request_again_at))}.`,
+      `The owner declined this enquiry. You can enquire again after ${new Intl.DateTimeFormat("en-ZA", { day: "2-digit", month: "short", year: "numeric", timeZone: "Africa/Johannesburg" }).format(new Date(current.request_again_at))}.`,
     );
   }
 
   const message = asText(input.message).slice(0, 600);
-  const result = await (await import('./business-credits')).saveBusinessResult(input.requesterUserId,'Created a Discovery enquiry',writer=>writer.query<{ id: string }>(
-    `
-      insert into public.asset_discovery_enquiries (
-        asset_register_item_id,
-        owner_user_id,
-        requester_user_id,
-        requester_account_type,
-        requester_message,
-        show_message_before_approval,
-        dealer_user_id,
-        status,
-        dealer_message,
-        created_at,
-        updated_at
-      )
-      select
-        $1::uuid,
-        $2,
-        $3,
-        $4,
-        $5,
-        $6::boolean,
-        case when $4 = 'dealer' then $3 else null end,
-        'pending',
-        case when $4 = 'dealer' then $5 else '' end,
-        now(),
-        now()
-      where exists (select 1 from public.discovery_listings
-        where asset_id = $1::uuid and owner_id = $2 and visible for share)
-      and not exists (
-        select 1
-        from public.asset_discovery_enquiries blocked_enquiry
-        where blocked_enquiry.asset_register_item_id = $1::uuid
-          and blocked_enquiry.status = 'temporarily_denied'
-          and blocked_enquiry.request_again_at > now()
-      )
-        and $4 in ('owner', 'dealer')
-      returning id::text
-    `,
-    [
-      asset.id,
-      asset.owner_user_id,
-      input.requesterUserId,
-      input.requesterAccountType,
-      message,
-      input.showMessageBeforeApproval === true && Boolean(message),
-    ],
-  ), saved=>saved.rows[0] ? 'discovery:'+saved.rows[0].id : null);
+  await ensureEnquiryControls();
+  let blocked = "";
+  const result = await (await import('./business-credits')).saveBusinessResult(
+    input.requesterUserId, 'Created a Discovery enquiry', async writer => {
+      blocked = await checkEnquiryLimit(writer, input.requesterUserId, asset.owner_user_id);
+      if (blocked) return {rows: [] as {id:string}[]};
+      return writer.query<{ id: string }>(
+        `
+          insert into public.asset_discovery_enquiries (
+            asset_register_item_id,
+            owner_user_id,
+            requester_user_id,
+            requester_account_type,
+            requester_message,
+            show_message_before_approval,
+            dealer_user_id,
+            status,
+            dealer_message,
+            created_at,
+            updated_at
+          )
+          select
+            $1::uuid,
+            $2,
+            $3,
+            $4,
+            $5,
+            $6::boolean,
+            case when $4 = 'dealer' then $3 else null end,
+            'pending',
+            case when $4 = 'dealer' then $5 else '' end,
+            now(),
+            now()
+          where exists (select 1 from public.discovery_listings
+            where asset_id = $1::uuid and owner_id = $2 and visible for share)
+          and not exists (
+            select 1
+            from public.asset_discovery_enquiries blocked_enquiry
+            where blocked_enquiry.asset_register_item_id = $1::uuid
+              and blocked_enquiry.requester_user_id = $3
+              and (blocked_enquiry.status = 'pending'
+                or (blocked_enquiry.status = 'approved' and blocked_enquiry.approved_at > now() - interval '3 months')
+                or (blocked_enquiry.status = 'temporarily_denied' and blocked_enquiry.request_again_at > now()))
+          )
+            and $4 in ('owner', 'dealer')
+          returning id::text
+        `,
+        [
+          asset.id,
+          asset.owner_user_id,
+          input.requesterUserId,
+          input.requesterAccountType,
+          message,
+          input.showMessageBeforeApproval === true && Boolean(message),
+        ],
+      );
+    }, saved => saved.rows[0] ? 'discovery:' + saved.rows[0].id : null, { transactional: true });
+  // Commit any activity flag without charging a credit for a rejected send.
+  if (blocked) throw new Error(blocked);
 
   const enquiryId = result.rows[0]?.id;
   if (!enquiryId) throw new Error("Asset is not available for Discovery.");
@@ -2522,64 +2501,13 @@ export async function updateAssetDiscoveryOwnerDecision(input: {
 
   const db = getDb();
   const result = await db.query<{ id: string }>(
-    nextStatus === "temporarily_denied"
-      ? `
-        with target as (
-          select candidate.id, candidate.asset_register_item_id, candidate.requester_account_type
-          from public.asset_discovery_enquiries candidate
-          where candidate.id = $1::uuid
-            and candidate.owner_user_id = $2
-            and candidate.status = 'pending'
-            and exists (
-              select 1
-              from public.account_profiles owner
-              join public.asset_register_items asset on asset.user_id = owner.user_id
-              where owner.user_id = $2 and asset.id = candidate.asset_register_item_id and ${LISTED_SQL}
-                and ${DISCOVERY_REGISTER_SCOPE_SQL}
-                and owner.account_status = 'active'
-                and owner.discovery_participation_enabled = true
-            )
-            and exists (
-              select 1
-              from public.account_profiles requester
-              where requester.user_id = candidate.requester_user_id
-                and requester.account_status = 'active'
-                and (
-                  (
-                    candidate.requester_account_type = 'dealer'
-                    and requester.account_type IN ('dealer','business')
-                  )
-                  or (
-                    candidate.requester_account_type = 'owner'
-                    and requester.account_type = 'owner'
-                    and requester.discovery_participation_enabled = true
-                  )
-                )
-            )
-          limit 1
-        ), denied as (
-          update public.asset_discovery_enquiries enquiry
-          set
-            status = 'temporarily_denied',
-            denied_at = now(),
-            request_again_at = now() + interval '90 days',
-            updated_at = now()
-          from target
-          where enquiry.asset_register_item_id = target.asset_register_item_id
-            and enquiry.owner_user_id = $2
-            and enquiry.status = 'pending'
-          returning enquiry.id
-        )
-        select target.id::text
-        from target
-      `
-      : `
+    `
         update public.asset_discovery_enquiries candidate
         set
-          status = 'approved',
-          approved_at = now(),
-          denied_at = null,
-          request_again_at = null,
+          status = $3,
+          approved_at = case when $3 = 'approved' then now() end,
+          denied_at = case when $3 = 'temporarily_denied' then now() end,
+          request_again_at = case when $3 = 'temporarily_denied' then now() + interval '90 days' end,
           updated_at = now()
         where candidate.id = $1::uuid
           and candidate.owner_user_id = $2
@@ -2612,7 +2540,7 @@ export async function updateAssetDiscoveryOwnerDecision(input: {
           )
         returning id::text
       `,
-    [input.enquiryId, input.ownerUserId],
+    [input.enquiryId, input.ownerUserId, nextStatus],
   );
 
   if (!result.rows[0]?.id)

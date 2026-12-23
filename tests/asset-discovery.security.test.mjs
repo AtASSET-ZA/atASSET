@@ -245,7 +245,7 @@ test("owner opt-out immediately revokes active Discovery enquiries", () => {
 test("active 90-day denials remain visible only to a denied requester", () => {
   assert.match(
     discovery,
-    /viewer_denial\.requester_user_id = \$1[\s\S]*viewer_denial\.status = 'temporarily_denied'/,
+    /blocked_enquiry\.requester_user_id = \$3[\s\S]*blocked_enquiry\.status = 'temporarily_denied'/,
   );
   assert.match(client, /label: "Access declined", tone: "declined"/);
   assert.match(client, /!temporaryDenialExpired\(asset\)/);

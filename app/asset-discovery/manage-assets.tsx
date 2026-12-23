@@ -1,4 +1,5 @@
 "use client";
+import { useDiscoveryReturn } from "./use-discovery-return";
 import { useEffect, useRef, useState } from "react";
 import { discoveryTitle, knownDetail } from "../../lib/discovery-display";
 import {
@@ -176,6 +177,10 @@ export default function ManageAssets({ compact = false }: { compact?: boolean })
   const [panel, setPanel] = useState<Panel>();
   const [edits, setEdits] = useState<Settings>({});
   const dialog = useRef<HTMLDialogElement>(null);
+  useDiscoveryReturn("manage", { query, filter }, saved => {
+    setQuery(saved.query);
+    setFilter(saved.filter);
+  }, !data);
   const [version, setVersion] = useState(0);
   useEffect(() => {
     let active = true;
@@ -218,7 +223,7 @@ export default function ManageAssets({ compact = false }: { compact?: boolean })
   }
   if (!data)
     return (
-      <p role="status">
+      <p className={s.message} role="status">
         {error || "Loading your assets…"}{" "}
         {error && (
           <button
@@ -426,10 +431,11 @@ export default function ManageAssets({ compact = false }: { compact?: boolean })
         <span>Discovery visibility</span>
       </div>
       {!rows.length && (
-        <p>
+        <p role="status" className={s.message}>
           {assets.length
             ? "No assets match your filters."
             : "No eligible machinery or equipment in your Asset Register."}
+          {assets.length > 0 && <button type="button" onClick={() => { setQuery(""); filterBy(""); }}>Clear filters</button>}
         </p>
       )}
       {rows.map((a) => (
@@ -501,6 +507,12 @@ export default function ManageAssets({ compact = false }: { compact?: boolean })
         ref={dialog}
         className={settings ? s.modal + " " + s.settings : s.modal}
         aria-labelledby="manage-title"
+        onClick={event => {
+          if (busy || event.target !== event.currentTarget) return;
+          const rect = event.currentTarget.getBoundingClientRect();
+          if (event.clientX < rect.left || event.clientX > rect.right ||
+              event.clientY < rect.top || event.clientY > rect.bottom) close();
+        }}
         onCancel={(e) => {
           e.preventDefault();
           if (!busy) close();

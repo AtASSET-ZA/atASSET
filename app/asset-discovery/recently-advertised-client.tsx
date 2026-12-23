@@ -1,4 +1,5 @@
 "use client";
+import { useDiscoveryReturn } from "./use-discovery-return";
 import DiscoveryAppDetails, { DiscoveryFacts, DiscoveryLocation, PhotoNotice } from '../../components/DiscoveryAppDetails';
 import SettingsDetailIcon from "../../components/SettingsDetailIcon";
 import type { readSharedArchive } from "../../lib/recent-marketplace-adverts";
@@ -244,16 +245,43 @@ export default function RecentlyAdvertisedClient({
   const [sentRequests, setSentRequests] = useState<Record<string, SourcingRequest>>({});
   const [sourcingError, setSourcingError] = useState<{ advertId: string; message: string } | null>(null);
   const sourcingRequestRef = useRef(0);
+  const [retry, setRetry] = useState(0);
+  const ready = useDiscoveryReturn("adverts", { search, currentPage, status, period }, saved => {
+    setSearchInput(saved.search);
+    setSearch(saved.search);
+    setStatus(saved.status);
+    setPeriod(saved.period);
+    setCurrentPage(saved.currentPage);
+  }, loading);
+  function clearFilters() {
+    setSearchInput("");
+    setSearch("");
+    setPeriod("all");
+    filterStatus("all");
+  }
+  useEffect(() => {
+    const restore = (event: PageTransitionEvent) => {
+      if (event.persisted) {
+        setArchive(null);
+        setExpandedAdvertId(null);
+        setRetry(value => value + 1);
+      }
+    };
+    window.addEventListener("pageshow", restore);
+    return () => window.removeEventListener("pageshow", restore);
+  }, []);
 
   useEffect(() => {
+    if (searchInput.trim() === search) return;
     const timer = window.setTimeout(() => {
       setSearch(searchInput.trim());
       setCurrentPage(1);
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [searchInput]);
+  }, [searchInput, search]);
 
   useEffect(() => {
+    if (!ready) return;
     let mounted = true;
     const params = new URLSearchParams({
       page: String(currentPage),
@@ -314,7 +342,7 @@ export default function RecentlyAdvertisedClient({
     return () => {
       mounted = false;
     };
-  }, [currentPage, status, period, search]);
+  }, [currentPage, status, period, search, ready, retry]);
 
   async function sendSourcingRequest(advert: RecentAdvert) {
     if (!advert.contactEligible || contactAccess !== "allowed") return;
@@ -676,7 +704,7 @@ export default function RecentlyAdvertisedClient({
         </a>
       </section>
 
-      {error ? <div className={styles.errorPanel} role="alert">{error}</div> : null}
+      {error ? <div className={styles.errorPanel} role="alert">{error} <button type="button" className={styles.resetResults} onClick={() => setRetry(n => n + 1)}>Retry</button></div> : null}
 
       {!loading && !error ? (
         compactAppMode ? (
@@ -706,8 +734,11 @@ export default function RecentlyAdvertisedClient({
         ) : !error && adverts.length ? (
           adverts.map(renderAdvertCard)
         ) : !error ? (
-          <div className={`${workspaceStyles.emptyState} ${styles.emptyState}`}>
-            No adverts match. Try a shorter model name or clear the date and status filters.
+          <div className={`${workspaceStyles.emptyState} ${styles.emptyState}`} role="status">
+            {search || status !== "all" || period !== "all" ? <>
+              No adverts match. Try a shorter model name or clear the filters.
+              <button type="button" className={styles.resetResults} onClick={clearFilters}>Clear filters</button>
+            </> : "No adverts are available yet."}
           </div>
         ) : null}
       </section>

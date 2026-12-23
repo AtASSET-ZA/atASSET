@@ -3316,7 +3316,7 @@
   color: #fff;
 }
 .browseRow {
-  padding-block: .78rem;
+  padding-block: 1.12rem;
   border: 1px solid;
   border-radius: 1.15rem;
   box-shadow: 0 5px 16px #10352c09;
@@ -3471,4 +3471,28 @@
     gap: .2rem .5rem;
   }
   :global(:where(html:not(:has([data-website-canvas])))) .advertGrid time { font-size: .95rem; }
+}
+
+.shell .resultCard.resultCard {
+  transition: border-color .16s ease, box-shadow .16s ease;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .shell .resultCard.resultCard:hover {
+    box-shadow: 0 0 0 1px #23795c, 0 8px 20px #0c392e1a;
+  }
+}
+.shell .resultCard.resultCard:focus-visible {
+  outline: 3px solid #177255;
+  outline-offset: 2px;
+}
+.resetResults {
+  margin-inline-start: .65rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-decoration: underline;
+  font: inherit;
+  font-weight: 750;
+  cursor: pointer;
 }

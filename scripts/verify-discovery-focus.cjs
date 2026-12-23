@@ -125,6 +125,8 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
   });
   async function open(width,compact=false,zoom=1){
    await page.setViewport({width,height:900});await page.goto('https://discovery.test/');
+   // Isolate viewport fixtures. Same-URL reloads preserve browser history.
+   await page.evaluate(() => history.replaceState(null, ''));
    const host = '<div id="app"></div><div id="aim4price-website-overlays"></div>';
    const layout = compact ? host : `<div data-website-canvas class="${canvasStyles.canvas}" style="zoom:${zoom}">${host}</div>`;
    await page.setContent('<style>*{box-sizing:border-box}:root{--modal-backdrop-color:rgba(0,20,15,.55);--website-visible-height:100vh;--website-design-vw:1vw}body{margin:0;font-family:Arial,sans-serif;background:#eef5f0}#app{padding:24px}button{font:inherit}'+fontCSS+fs.readFileSync(path.join(root,'app/modal-close.css'),'utf8')+fs.readFileSync(path.join(root,'app/modal-scrollbars.css'),'utf8')+sheets.join('\n')+'</style>'+layout);
@@ -238,6 +240,18 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
     await page.click('dialog footer button:last-child');
     await page.waitForSelector('[aria-label="Discovery visibility for Toyota Hilux"][aria-checked="false"]');
     assert(listings[0].visible);
+    const tab = 'nav[aria-label="Discovery views"] button';
+    await page.click(tab+':first-child');
+    await page.waitForSelector('[data-discovery-card]');
+    await page.click(tab+':last-child');
+    await page.waitForSelector(settings);
+    assert.equal(await page.$eval('[aria-label="Search my assets"]', el=>el.value),'Hilux');
+    assert.equal(await page.$$eval('article input[type=checkbox]',els=>els.length),1);
+    assert(await page.$eval(bulk,el=>el.disabled),'Selections must not persist');
+    await page.click(settings);
+    await page.waitForSelector('dialog[open]');
+    await page.mouse.click(2,2);
+    await page.waitForSelector('dialog[open]',{hidden:true});
     listings[1].interests=[];
     console.log('PASS Discovery management at '+width);
   }
@@ -284,6 +298,20 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
      return button?.getAttribute('aria-pressed') === 'true' && getComputedStyle(button).backgroundColor === colour;
     }, {}, control('Show ' + size + ' per page'), activeColour);
    }
+   if (compact) {
+     await page.setViewport({width:844,height:390});
+     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Landscape fits');
+   }
+   await page.click(control('Page 2'));
+   await page.waitForSelector(control('Page 2')+'[aria-current="page"]');
+   await page.evaluate(()=>window.scrollTo(0,240));
+   await page.waitForFunction(()=>history.state?.['discovery:assets']?.scroll===240);
+   await page.reload();
+   await page.setContent('<style>article{height:170px}</style><div id="app"></div><div id="aim4price-website-overlays"></div>');
+   await page.evaluate(c=>{window.compact=c;},compact);
+   await page.addScriptTag({content:react}); await page.addScriptTag({content:reactDOM}); await page.addScriptTag({content:appCode});
+   await page.waitForSelector(control('Page 2')+'[aria-current="page"]');
+   await page.waitForFunction(()=>window.scrollY===240);
    console.log('PASS Discovery cards and button pagination at ' + width);
   }
   pagedResults = false;

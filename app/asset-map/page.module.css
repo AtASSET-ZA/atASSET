@@ -663,16 +663,15 @@
   overflow-y: auto;
   display: grid;
   align-content: start;
-  gap: 0.76rem;
-  padding: 0.85rem;
-  padding-right: 1rem;
+  gap: .45rem;
+  padding: .5rem .55rem;
   scrollbar-gutter: stable;
   scrollbar-width: auto;
   scrollbar-color: #4d8a73 #e6efea;
 }
 
 .assetList::-webkit-scrollbar {
-  width: 20px;
+  width: 12px;
 }
 
 .assetList::-webkit-scrollbar-track {
@@ -701,7 +700,7 @@
 
 .emptyState {
   margin: 0;
-  padding: 0.95rem;
+  padding: .56rem .72rem;
   border: 1px dashed rgba(115, 133, 147, 0.38);
   border-radius: 1rem;
   background: rgba(255, 255, 255, 0.72);
@@ -740,22 +739,11 @@
 }
 
 .assetCard:hover,
+.assetCard:focus-within,
 .assetCardActive {
-  border-color: rgba(151, 205, 181, 0.9);
-  background:
-    radial-gradient(
-      circle at top left,
-      rgba(22, 83, 64, 0.075),
-      transparent 38%
-    ),
-    linear-gradient(180deg, #ffffff 0%, #edf8f2 100%);
-  box-shadow:
-    0 18px 34px rgba(20, 43, 43, 0.07),
-    inset 0 1px 0 rgba(255, 255, 255, 0.96);
-}
-
-.assetCardActive {
-  outline: 3px solid rgba(31, 108, 83, 0.14);
+  border-color: var(--app-accent, #147354);
+  background: color-mix(in srgb, var(--app-accent, #1bac70) 10%, var(--app-surface, #fff));
+  box-shadow: inset 0 0 0 1px var(--app-accent, #147354);
 }
 
 .assetCardButton {
@@ -763,12 +751,12 @@
   width: 100%;
   display: grid;
   grid-template-columns: 2rem minmax(0, 1fr);
-  gap: 0.72rem;
+  gap: .6rem;
   align-items: start;
   border: 0;
   border-radius: 1.13rem;
   background: transparent;
-  padding: 0.95rem;
+  padding: .56rem .72rem;
   color: inherit;
   text-align: left;
   cursor: pointer;
@@ -792,19 +780,19 @@
 .assetCardBody {
   min-width: 0;
   display: grid;
-  gap: 0.46rem;
+  gap: .13rem;
 }
 
 .assetCardHeader {
   display: grid;
-  gap: 0.38rem;
+  gap: .13rem;
   align-items: start;
   justify-content: stretch;
 }
 
 .assetCardHeader strong {
   overflow-wrap: anywhere;
-  color: #0b3328;
+  color: var(--app-text, #0b3328);
   font-family:
     var(--font-heading, "Montserrat"), var(--font-body, "Inter"), sans-serif;
   font-size: 1rem;
@@ -821,7 +809,7 @@
   border: 0;
   border-radius: 0;
   background: transparent;
-  color: #2f6856;
+  color: var(--app-accent, #2f6856);
   font-size: 0.78rem;
   line-height: 1.24;
   font-weight: 650;
@@ -831,21 +819,32 @@
 
 .assetRegisterLabel {
   display: block;
-  color: #7b8a86;
-  font-size: 0.74rem;
+  color: var(--app-muted, #40574f);
+  font-size: .79rem;
   line-height: 1.25;
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .assetCardMeta {
   display: flex;
   flex-wrap: wrap;
   gap: 0.32rem;
-  color: #637386;
+  color: var(--app-text, #28453d);
   font-size: 0.8rem;
-  line-height: 1.36;
+  line-height: 1.22;
   font-weight: 600;
 }
+
+.assetCardMeta:empty { display: none; }
+.assetSerial {
+  display: flex;
+  gap: .42rem;
+  color: var(--app-text, #28453d);
+  font-size: .78rem;
+  font-weight: 550;
+  line-height: 1.22;
+}
+.assetSerial b { overflow-wrap: anywhere; font-weight: 700; }
 
 .assetCardMeta span:not(:last-child)::after {
   content: "•";

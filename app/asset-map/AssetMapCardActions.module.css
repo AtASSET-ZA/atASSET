@@ -41,14 +41,29 @@
   flex-wrap: wrap;
   row-gap: .35rem;
   margin: 0;
-  padding: .68rem 0;
+  padding: .4rem 0;
+  min-height: 2.65rem;
   border-top: 1px solid var(--app-line, #d4e1db);
 }
-.metadata > div { display: flex; align-items: center; gap: .42rem; flex: 1 0 auto; max-width: 100%; }
+.metadata > div { display: flex; align-items: center; gap: .42rem; flex: 0 0 auto; max-width: 100%; padding-right: .7rem; }
 .metadata > div + div { border-left: 1px solid var(--app-line, #d4e1db); padding-left: .7rem; }
 .metadata dt { display: flex; }
 .metadata svg { width: 1.25rem; height: 1.25rem; color: var(--app-accent, #17664d); }
 .metadata dd { margin: 0; font-size: .9rem; font-weight: 750; line-height: 1.25; overflow-wrap: anywhere; }
+.metadata > .serial { flex: 1 1 9rem; padding-right: 0; }
+.serial dd { display: flex; align-items: center; gap: .3rem; position: relative; width: 100%; font-size: .84rem; }
+.serial dd > span:first-child { user-select: text; }
+.serial button {
+  display: grid; place-items: center; flex: none; margin-left: auto; cursor: pointer;
+  width: 1.85rem; height: 1.85rem; padding: 0; border: none; border-radius: .45rem;
+  color: var(--app-accent, #17664d); background: transparent;
+}
+.serial button:hover { background: var(--app-surface-soft, #edf5f0); }
+.copyFeedback:not(:empty) {
+  position: absolute; right: 0; bottom: 100%; z-index: 2;
+  background: var(--app-text, #173d30); color: var(--app-surface, white);
+  border-radius: .45rem; padding: .35rem .55rem; white-space: nowrap;
+}
 .status {
   display: flex;
   gap: .7rem;

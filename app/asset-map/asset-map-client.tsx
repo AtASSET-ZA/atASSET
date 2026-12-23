@@ -1,7 +1,7 @@
 "use client";
 import {isNoBase, splitSite} from '../../lib/asset-site';
 import ExportFormatCards from '../../components/ExportFormatCards';
-import { assetDetailLine, assetDisplayFacts, type AssetDisplayFact } from '../../lib/asset-display-details';
+import { assetDetailLine, assetDisplayFacts, savedDetail, type AssetDisplayFact } from '../../lib/asset-display-details';
 import { PageHelpHeading } from '../../components/PageHelp';
 import { useDesktopControls } from '../../components/DesktopWorkspace';
 import LeadPhotoViewerModal from '../../components/LeadPhotoViewerModal';
@@ -495,6 +495,40 @@ function usualPosition(asset: AssetMapItem): AssetMapItem {
   };
 }
 
+function SerialCopy({serial}: {serial: string}) {
+  const [feedback, setFeedback] = useState('');
+  const value = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!feedback) return;
+    const timer = window.setTimeout(() => setFeedback(''), 2400);
+    return () => window.clearTimeout(timer);
+  }, [feedback]);
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(serial);
+      setFeedback('Copied');
+    } catch {
+      if (value.current) window.getSelection()?.selectAllChildren(value.current);
+      setFeedback('Copy unavailable');
+    }
+  }
+
+  return <div className={cardActions.serial}>
+    <dt className={styles.srOnly}>Serial number</dt>
+    <dd>
+      <span ref={value}>{serial}</span>
+      <button type="button" aria-label="Copy serial number" data-tooltip="Copy serial number" onClick={copy}>
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+          {feedback === 'Copied' ? <path d="m4 12 5 5L20 6"/> :
+            <><rect x="4" y="6" width="12" height="15" rx="2"/><path d="M9 6V5q0-3 3-3h6q2 0 2 2v11q0 2-2 2h-2"/></>}
+        </svg>
+      </button>
+      <span role="status" className={cardActions.copyFeedback}>{feedback}</span>
+    </dd>
+  </div>;
+}
+
 function SidebarLocation({asset, usual, active, onCentre}: {
   asset: AssetMapItem;
   usual: boolean;
@@ -699,6 +733,7 @@ export default function AssetMapClient() {
   const [isDownloading, setIsDownloading] = useState(false);
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
   const [search, setSearch] = useState("");
+  const [previewCode, setPreviewCode] = useState<string | null>(null);
   const [selectedCode, setSelectedCode] = useState<string | null>(null);
   const [selectedPhotoIndex, setSelectedPhotoIndex] = useState(0);
   const [basemapMode, setBasemapMode] = useState<BasemapMode>("road");
@@ -1353,6 +1388,27 @@ export default function AssetMapClient() {
     }
   }, [mapRendererStatus, selectedCode, visibleAssets]);
 
+  // Preview an existing marker without rebuilding the layer or moving the map.
+  useEffect(() => {
+    if (!previewCode) return;
+    const button = assetButtonsByCodeRef.current.get(previewCode);
+    if (selectedCode || isSidebarCollapsed || !button || !(button.matches(':hover') || button.matches(':focus-visible'))) {
+      setPreviewCode(null);
+      return;
+    }
+    const marker = markersByCodeRef.current.get(previewCode);
+    const icon = marker?.getElement();
+    if (!icon) return;
+    icon.classList.add('aim4priceMapMarker--active');
+    marker.setZIndexOffset(1000);
+    marker.openTooltip();
+    return () => {
+      icon.classList.remove('aim4priceMapMarker--active');
+      marker.closeTooltip();
+      marker.setZIndexOffset(0);
+    };
+  }, [previewCode, selectedCode, isSidebarCollapsed, mapRendererStatus, visibleAssets]);
+
   useEffect(() => {
     const map = mapRef.current;
     centringRow.current = false;
@@ -1426,8 +1482,9 @@ export default function AssetMapClient() {
   }
 
   const selectedFacts = selectedAsset ? mapAssetFacts(selectedAsset).filter(
-    fact => fact.key !== "year" || !selectedAsset.title?.split(/\W+/).includes(fact.value),
+    fact => fact.key === "usage" || fact.key === "size",
   ) : [];
+  const selectedSerial = savedDetail(selectedAsset?.serialNumber);
   const listVisible = !isSidebarCollapsed && !selectedAsset;
   const selectedFilterLabel = findRegisterFilterLabel(
     registerFilters,
@@ -1835,8 +1892,7 @@ export default function AssetMapClient() {
                   ) : (
                     visibleAssets.map((asset) => {
                       const isActive = selectedCode === asset.publicAssetCode;
-
-
+                      const serial = savedDetail(asset.serialNumber);
                       return (
                         <article
                           key={asset.publicAssetCode}
@@ -1845,6 +1901,12 @@ export default function AssetMapClient() {
                           <button
                             type="button"
                             className={styles.assetCardButton}
+                            onMouseEnter={() => setPreviewCode(asset.publicAssetCode)}
+                            onMouseLeave={() => setPreviewCode(null)}
+                            onFocus={event => {
+                              if (event.currentTarget.matches(':focus-visible')) setPreviewCode(asset.publicAssetCode);
+                            }}
+                            onBlur={() => setPreviewCode(null)}
                             ref={(element) => {
                               if (element) {
                                 assetButtonsByCodeRef.current.set(
@@ -1882,6 +1944,7 @@ export default function AssetMapClient() {
                               <span className={styles.assetCardMeta}>
                                 {mapAssetFacts(asset).map(fact => <span key={fact.key} aria-label={`${fact.label}: ${fact.value}`}>{fact.value}</span>)}
                               </span>
+                              {serial && <span className={styles.assetSerial}>Serial <b>{serial}</b></span>}
                             </span>
                           </button>
                         </article>
@@ -1961,14 +2024,15 @@ export default function AssetMapClient() {
                     <SidebarLocation asset={selectedRecord} usual={false} active={!showUsual} onCentre={centreLocation}/>
                     <SidebarLocation asset={selectedRecord} usual active={showUsual} onCentre={centreLocation}/>
                   </>}
-                  {selectedFacts.length > 0 && (
+                  {(selectedFacts.length > 0 || selectedSerial) && (
                     <dl className={cardActions.metadata}>
                       {selectedFacts.map(fact => (
                         <div key={fact.key}>
                           <dt><AssetDetailIcon kind={fact.key} /><span className={styles.srOnly}>{fact.label}</span></dt>
-                          <dd>{fact.value}{fact.key === 'condition' && ' condition'}</dd>
+                          <dd>{fact.value}</dd>
                         </div>
                       ))}
+                      {selectedSerial && <SerialCopy key={selectedAsset.id + selectedSerial} serial={selectedSerial}/>}
                     </dl>
                   )}
                   <div className={cardActions.primaryRow}>

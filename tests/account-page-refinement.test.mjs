@@ -86,7 +86,7 @@ test("password controls are compact on the dashboard and edit inside a modal", a
   assert.equal(
     (source.match(/<ModalInlineNotice notice=\{actionModalNotice\} \/>/g) ?? [])
       .length,
-    6,
+    5,
   );
   assert.match(source, /window\.location\.replace\("\/auth\?passwordReset=complete#login"\)/);
   const securityStart = source.indexOf("styles.securityCard");

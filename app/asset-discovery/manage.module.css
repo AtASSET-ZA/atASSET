@@ -87,7 +87,7 @@
   font-size: 1.55rem;
 }
 .tools {
-  grid-template-columns: 3fr 1fr 1fr;
+  grid-template-columns: minmax(0, 3fr) minmax(11rem, 1fr) minmax(9rem, 1fr) auto;
   padding: 0.65rem;
 }
 .tools label {
@@ -608,6 +608,7 @@
   :global(:where(html:not(:has([data-website-canvas])))) .tools {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  :global(:where(html:not(:has([data-website-canvas])))) .tools > .primary,
   :global(:where(html:not(:has([data-website-canvas])))) .tools label {
     grid-column: 1/-1;
   }
@@ -703,4 +704,10 @@
 
 :global(html[data-background="dark"]) .head {
   color: #fff;
+}
+
+@media (min-width: 601px) and (max-width: 900px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .tools {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }

@@ -29,7 +29,7 @@ import { closeWebsiteSession } from "../../lib/close-website-session";
 import AppHeader from "../../components/AppHeader";
 import { isMiddlemanAccountSubtype } from "../../lib/middleman-account";
 import styles from "./page.module.css";
-import notificationStyles from "./notifications/page.module.css";
+import DiscoverySettingsModal from "./discovery-settings-modal";
 
 const discoveryReturnHash = "#discovery-settings-from-discovery";
 
@@ -768,7 +768,7 @@ export default function AccountClient({
   }, [isDeleteDialogOpen]);
 
   useEffect(() => {
-    if (!activeAccountModal) {
+    if (!activeAccountModal || activeAccountModal === "discovery") {
       return undefined;
     }
 
@@ -1037,30 +1037,6 @@ export default function AccountClient({
 
     if (didSave) {
       setActiveAccountModal(null);
-    }
-  }
-
-  async function handleDiscoverySubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (isSavingProfile) return;
-    const enabled = profileDraft.discoveryParticipationEnabled;
-    setIsSavingProfile(true);
-    setActionModalNotice(null);
-    try {
-      const response = await fetch("/api/asset-discovery/participation", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ enabled }),
-      });
-      const data = await response.json();
-      if (!response.ok || !data.ok) throw new Error(data.error || "Failed to save Discovery settings.");
-      setProfile(current => current && { ...current, discoveryParticipationEnabled: enabled });
-      setNotice({ tone: "success", message: "Discovery settings saved." });
-      finishActionModal();
-    } catch (error) {
-      setActionModalNotice({ tone: "error", message: error instanceof Error ? error.message : "Failed to save Discovery settings." });
-    } finally {
-      setIsSavingProfile(false);
     }
   }
 
@@ -2597,89 +2573,18 @@ export default function AccountClient({
         </div>
       ) : null}
 
-      {activeAccountModal === "discovery" && showDiscoverySettings ? (
-        <div
-          className={styles.modalBackdrop} data-website-overlay data-page-scroll-lock
-          onClick={closeActionModal}
-        >
-          <section
-            ref={activeDialogRef}
-            className={`${styles.modalCard} ${styles.accountActionModalCard} ${styles.accountScrollableModalCard} ${styles.discoveryModalCard} ${styles.notificationModalCard} ${styles.polishedSettingsModal}`}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="discovery-participation-modal-title"
-            tabIndex={-1}
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className={styles.modalHeader}>
-              <h2 id="discovery-participation-modal-title">Discovery settings</h2>
-              <button
-                type="button"
-                className={styles.modalCloseButton}
-                onClick={closeActionModal}
-                disabled={isSavingProfile}
-                aria-label="Close Discovery settings"
-                data-modal-close="true"
-              >
-                ×
-              </button>
-            </div>
-
-            <form className={notificationStyles.form} aria-busy={isSavingProfile} onSubmit={handleDiscoverySubmit}>
-              <div className={styles.discoveryOptions}>
-                <ModalInlineNotice notice={actionModalNotice} />
-                <button
-                  type="button"
-                  className={styles.discoverySwitch}
-                  role="switch"
-                  aria-checked={profileDraft.discoveryParticipationEnabled}
-                  aria-labelledby="discovery-participation-label"
-                  aria-describedby="discovery-participation-description"
-                  disabled={isSavingProfile}
-                  onClick={() => setProfileDraft(current => ({
-                    ...current,
-                    discoveryParticipationEnabled: !current.discoveryParticipationEnabled,
-                  }))}
-                >
-                  <span className={styles.discoveryCopy}>
-                    <strong id="discovery-participation-label">Show my assets in Discovery</strong>
-                    <small id="discovery-participation-description">Only assets marked visible in Manage my assets will appear.</small>
-                  </span>
-                  <span
-                    className={profileDraft.discoveryParticipationEnabled ? notificationStyles.on : notificationStyles.off}
-                    aria-hidden="true"
-                  >
-                    {profileDraft.discoveryParticipationEnabled ? "On" : "Off"}
-                  </span>
-                </button>
-
-                <div className={styles.discoveryInfoRow}>
-                  <SettingsDetailIcon name="lock" />
-                  <div className={styles.discoveryCopy}>
-                    <strong>Photos and contact details</strong>
-                    <small>Only people whose enquiries you approve can see them.</small>
-                  </div>
-                </div>
-                <div className={styles.discoveryInfoRow}>
-                  <SettingsDetailIcon name="eyeOff" />
-                  <div className={styles.discoveryCopy}>
-                    <strong>When you turn Discovery off</strong>
-                    <small>Your assets leave Discovery and existing Discovery approvals end.</small>
-                  </div>
-                </div>
-              </div>
-
-              <div className={styles.discoveryActions}>
-                <button type="button" className={styles.ghostButton} onClick={closeActionModal} disabled={isSavingProfile}>
-                  Cancel
-                </button>
-                <button type="submit" className={styles.primaryButton} disabled={isSavingProfile}>
-                  {isSavingProfile ? "Saving..." : "Save changes"}
-                </button>
-              </div>
-            </form>
-          </section>
-        </div>
+      {activeAccountModal === "discovery" && showDiscoverySettings && profile ? (
+        <DiscoverySettingsModal
+          enabled={profile.discoveryParticipationEnabled}
+          owner={normalizedAccountType === "owner"}
+          onClose={closeActionModal}
+          onSaved={(enabled) => {
+            setProfile(current => current && { ...current, discoveryParticipationEnabled: enabled });
+            setProfileDraft(current => ({ ...current, discoveryParticipationEnabled: enabled }));
+            setNotice({ tone: "success", message: "Discovery settings saved." });
+            finishActionModal();
+          }}
+        />
       ) : null}
 
       {activeAccountModal === "partnerDirectory" && showPartnerDirectory ? (

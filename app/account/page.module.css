@@ -4197,6 +4197,7 @@ button.dangerZoneButton:focus-visible {
 }
 .partnerDirectoryModalCard.polishedSettingsModal .wizardActions > button { min-height: 3rem; min-width: 8.75rem; margin: 0; padding: .7rem 1.1rem; }
 /* Discovery uses one interactive row and two unboxed explanations. */
+.discoveryBackdrop { grid-template-columns: minmax(0, 1fr); }
 .discoveryModalCard {
   --discovery-inset: clamp(1rem, 4cqi, 2rem);
   container-type: inline-size;

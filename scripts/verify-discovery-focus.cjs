@@ -89,7 +89,7 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
       });
       return respond({ok:true});
     }
-    return respond({assets:listings,participationEnabled:true,enquiries:[{id:'pending',asset,requesterAccountType:'dealer',createdAtIso:'2026-10-18',requesterMessage:'Could I hire this for two weeks?'}]});
+    return respond({assets:listings,participationEnabled,owner:accountType==='owner',enquiries:[{id:'pending',asset,requesterAccountType:'dealer',createdAtIso:'2026-10-18',requesterMessage:'Could I hire this for two weeks?'}]});
    }
    if(url.includes('/recently-advertised'))return respond({ok:true,canContactAdvertisers:true,adverts:[{...asset,id:'advert-1',title:'Toyota Hilux',area:'George, Western Cape',advertiserName:'Test advertiser',advertiserType:'business',status:'available',statusLabel:'Available',publishedAtIso:'2026-10-18T00:00:00Z',priceExVat:275000,imageUrl:'',imageUrls:[],marketplaceHref:null,contactEligible:false,description:'Saved advert details'}]});
    if(url.endsWith('/api/asset-discovery/participation') && request.method()==='PATCH'){
@@ -127,7 +127,7 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
    await page.setViewport({width,height:900});await page.goto('https://discovery.test/');
    const host = '<div id="app"></div><div id="aim4price-website-overlays"></div>';
    const layout = compact ? host : `<div data-website-canvas class="${canvasStyles.canvas}" style="zoom:${zoom}">${host}</div>`;
-   await page.setContent('<style>*{box-sizing:border-box}body{margin:0;font-family:Arial,sans-serif;background:#eef5f0}#app{padding:24px}button{font:inherit}'+fontCSS+fs.readFileSync(path.join(root,'app/modal-close.css'),'utf8')+fs.readFileSync(path.join(root,'app/modal-scrollbars.css'),'utf8')+sheets.join('\n')+'</style>'+layout);
+   await page.setContent('<style>*{box-sizing:border-box}:root{--modal-backdrop-color:rgba(0,20,15,.55);--website-visible-height:100vh;--website-design-vw:1vw}body{margin:0;font-family:Arial,sans-serif;background:#eef5f0}#app{padding:24px}button{font:inherit}'+fontCSS+fs.readFileSync(path.join(root,'app/modal-close.css'),'utf8')+fs.readFileSync(path.join(root,'app/modal-scrollbars.css'),'utf8')+sheets.join('\n')+'</style>'+layout);
    await page.evaluate((compact,ownerApp)=>{window.compact=compact;window.ownerApp=ownerApp;},compact,compact&&accountType==='owner');
    if(!compact)await page.$eval('#app',(el,styles)=>el.classList.add(styles.leadsPage,styles.dealerOwnerParity),leadStyles);
    await page.evaluate(value=>{window.manage=value},management);
@@ -142,6 +142,8 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
     await page.click('aria/'+option+'[role="option"]');
     await page.waitForSelector('[role="listbox"]',{hidden:true});
   }
+  const globalSettings='button[aria-label="Discovery settings"]';
+  const editor='[role="dialog"][aria-labelledby="discovery-participation-modal-title"]';
   management=true;
   accountType='owner';
   for(const [width,compact] of [[1440,false],[390,true],[320,true]]){
@@ -149,6 +151,13 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
     await page.click('nav[aria-label="Discovery views"] button:last-child');
     const settings='button[aria-label="Settings for Toyota Hilux"]';
     await page.waitForSelector(settings);
+    await page.click(globalSettings);
+    await page.waitForSelector(editor);
+    assert(await page.$eval(editor,el=>el.scrollWidth<=el.clientWidth+1 && el.getBoundingClientRect().right<=innerWidth+1));
+    await page.screenshot({path:path.join(evidence,'participation-'+width+'.png')});
+    await page.keyboard.press('Escape');
+    await page.waitForSelector(editor,{hidden:true});
+    assert(await page.$eval(globalSettings,b=>document.activeElement===b));
     await page.screenshot({path:path.join(evidence,'manage-'+width+'.png'),fullPage:true});
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Management fits '+width);
     assert.equal(await page.$('[aria-label="View recent Marketplace adverts"]'), null);
@@ -314,12 +323,50 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
     console.log('PASS owner opt-in, exclusions and browsing at '+width);
   }
   participationEnabled=true;
-  const settingsLink = 'a[href="/account#discovery-settings-from-discovery"]';
+  management=true;
   for (const role of ['owner', 'dealer']) {
    accountType = role;
    await open(1440, false);
-   assert.equal(await page.$eval(settingsLink, link => link.textContent.trim()), 'Settings');
+   assert.equal(await page.$(globalSettings),null);
+   assert.equal(await page.$('a[href*="account#discovery-settings"]'),null);
+   await page.click('nav[aria-label="Discovery views"] button:last-child');
+   await page.waitForSelector(globalSettings);
+   const url=page.url();
+   await page.type('[aria-label="Search my assets"]','Hilux');
+   await choose('Discovery visibility','Hidden');
+   const toggle=editor+' [role="switch"]', submit=editor+' button[type="submit"]';
+   await page.click(globalSettings);
+   await page.waitForSelector(toggle);
+   await page.click(toggle);
+   await page.click(submit);
+   await page.waitForSelector('#discovery-off-warning');
+   assert.equal(participationEnabled,true);
+   assert.equal(await page.$eval('#discovery-off-warning',el=>el.textContent.includes('other owners')),role==='owner');
+   await page.screenshot({path:path.join(evidence,'confirm-off-'+role+'.png')});
+   await page.click('aria/Back[role="button"]');
+   await page.keyboard.press('Escape');
+   await page.waitForSelector(editor,{hidden:true});
+   assert.equal(participationEnabled,true);
+   await page.click(globalSettings);
+   await page.waitForSelector(toggle+'[aria-checked="true"]');
+   await page.click(toggle);
+   await page.click(submit);
+   await page.waitForSelector('#discovery-off-warning');
+   await page.click(submit);
+   await page.waitForSelector(editor,{hidden:true});
+   assert.equal(participationEnabled,false);
+   assert.equal(await page.$eval('[aria-label="Search my assets"]',el=>el.value),'Hilux');
+   assert.equal(await page.$eval('button[aria-haspopup="listbox"]',el=>el.textContent.trim()),'Hidden');
+   await page.click(globalSettings);
+   await page.waitForSelector(toggle+'[aria-checked="false"]');
+   await page.click(toggle);
+   await page.click(submit);
+   await page.waitForSelector(editor,{hidden:true});
+   assert.equal(participationEnabled,true);
+   assert.equal(page.url(),url);
+   console.log('PASS inline Discovery settings, confirmation and filter retention for '+role);
   }
+  management=false;
   async function accessMessageLines() {
    await page.evaluate(() => document.fonts.ready.then(() => true));
    return page.$eval('[role="dialog"] [aria-label="Owner access"] p', paragraph => {
@@ -348,7 +395,7 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
   const requestPanelWidths = new Map();
   for(const [width,compact] of [[1920,false],[1440,false],[768,false],[390,true],[320,true]]){
    approved=false;fail=false;await open(width,compact,width===1920 ? 1.325 : 1);
-   if(compact) assert.equal(await page.$(settingsLink), null);
+   if(compact) assert.equal(await page.$(globalSettings), null);
    if(compact) await page.screenshot({path:path.join(evidence,'browse-'+width+'.png')});
    const trigger='button[aria-label="Open Toyota Hilux details"]';
    await page.click('[data-discovery-card] h2, [data-discovery-card] h3');

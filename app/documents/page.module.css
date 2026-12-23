@@ -4263,17 +4263,69 @@
 .documentCard .linkedAssetNames { padding-left: 1.25rem; font-size: .9rem; }
 .documentCard .documentActions {
   grid-column: 1 / -1;
-  grid-template-columns: minmax(0, 10rem) minmax(0, 11rem) minmax(0, 10rem) minmax(0, 1fr) minmax(0, 8rem) minmax(0, 8rem);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   align-self: stretch;
   gap: .7rem;
   padding: 1rem 0 0;
   border-left: 0;
   border-top: 1px solid var(--app-border, #e4ece9);
 }
-.documentCard .documentActions :is(.editButton, .restoreButton) { grid-column: 5; }
-.documentCard .documentActions .trashButton { grid-column: 6; }
+.documentCard .documentActions:has(.shareButton) { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.documentCard .documentActions .restoreButton { grid-column: auto; }
 .documentCard .documentActions .sharedDocumentNote { grid-column: 3 / -1; }
-.documentCard .documentActions :is(.actionButton, .restoreButton, .trashButton) { min-height: 3.1rem; }
+.documentCard .documentActions :is(.actionButton, .restoreButton, .trashButton) {
+  height: 3.1rem;
+  min-height: 3.1rem;
+  padding-inline: .5rem;
+  gap: .55rem;
+  font-size: .95rem;
+  font-weight: 750;
+}
+.documentCard .documentActions .shareButton {
+  color: #7022a7;
+  border-color: #b383de;
+  background: linear-gradient(180deg, #fcf8ff, #efe1ff);
+}
+:global(html:is([data-background="dark"], [data-app-theme="dark"])) .documentActions .shareButton {
+  color: #ecd6ff;
+  background: #402858;
+}
+.documentCard .documentActions :is(button, a) svg { width: 1.15rem; height: 1.15rem; }
+@media (hover: hover) {
+  .documentCard .documentActions :is(button, a):hover:not(:disabled) {
+    border-color: currentColor;
+    box-shadow: 0 .3rem .8rem color-mix(in srgb, currentColor 16%, transparent);
+    filter: saturate(1.25) brightness(.98);
+  }
+}
+.documentCard .documentActions :is(button, a):focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+@container (max-width: 47rem) {
+  .documentCard .documentActions, .documentCard .documentActions:has(.shareButton) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .documentCard .documentActions > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+.cardBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 500;
+  background: rgba(24, 49, 57, .12);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+}
+.documentCard[data-document-open] {
+  position: relative;
+  z-index: 501;
+  scroll-margin-block: 7rem 1rem;
+  transform: none;
+  box-shadow: 0 1rem 2.5rem rgba(15, 42, 44, .18);
+}
+@media (prefers-reduced-motion: reduce) {
+  .documentCard .documentActions :is(button, a):hover:not(:disabled) { transform: none; transition: none; }
+}
 @media (max-width: 620px) {
   :global(:where(html:not(:has([data-website-canvas])))) .documentCard .documentTitleRow { flex-wrap: wrap; }
   :global(:where(html:not(:has([data-website-canvas])))) .documentCard .documentStatus { flex-basis: 100%; }

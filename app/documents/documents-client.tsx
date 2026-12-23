@@ -779,6 +779,30 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
       .filter((group) => group.documents.length > 0);
   }, [filteredDocuments]);
 
+  const openCard = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!openDocumentId) return;
+    const card = openCard.current;
+    // Filtering, deleting or moving a document can remove the active card.
+    if (!card || card.closest('details:not([open])')) {
+      setOpenDocumentId(null);
+      return;
+    }
+    if (modalMode || documentPendingDelete || sharingDocument) return;
+    function dismiss(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.key !== 'Escape') return;
+      if (document.querySelector('dialog[open], [role="dialog"][aria-modal="true"], [role="alertdialog"]')) return;
+      card?.querySelector<HTMLButtonElement>('button[aria-controls^="document-details-"]')?.focus({ preventScroll: true });
+      setOpenDocumentId(null);
+    }
+    document.addEventListener('keydown', dismiss);
+    return () => document.removeEventListener('keydown', dismiss);
+  }, [openDocumentId, groupedDocuments, loading, modalMode, documentPendingDelete, sharingDocument]);
+
+  useEffect(() => {
+    if (openDocumentId) openCard.current?.scrollIntoView({ block: 'nearest' });
+  }, [openDocumentId]);
+
   const filteredAssets = useMemo(() => {
     const needle = assetSearch.trim().toLowerCase();
     const matching = !needle ? assets : assets.filter((asset) => [
@@ -1423,7 +1447,7 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
     const isDeleted = view === 'recycle-bin';
 
     return (
-      <article key={document.id} className={styles.documentCard} data-expiry-attention={!isDeleted && (expiry.tone === 'warning' || expiry.tone === 'danger') || undefined}>
+      <article key={document.id} ref={isOpen ? openCard : undefined} data-document-open={isOpen || undefined} className={styles.documentCard} data-expiry-attention={!isDeleted && (expiry.tone === 'warning' || expiry.tone === 'danger') || undefined}>
         <div className={styles.documentBody}>
           <div className={styles.documentTitleRow}>
             <div className={styles.fileMark} aria-hidden="true">
@@ -1502,7 +1526,7 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
               <Icon name="download" /> Download
             </DocumentFileLink>
             {!isDeleted && !desktop.workspace && !document.sharedOutsideRegister && (
-              <RegisterShareButton className={styles.actionButton} aria-haspopup="dialog"
+              <RegisterShareButton className={`${styles.actionButton} ${styles.shareButton}`} aria-haspopup="dialog"
                 aria-label={`Share ${document.title}`} onClick={() => setSharingDocument(document)} />
             )}
             {document.sharedOutsideRegister ? <span className={styles.sharedDocumentNote}>Manage this shared document in the main Document Vault.</span> : isDeleted ? (
@@ -1549,6 +1573,8 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
       {!uploadContext && <div ref={pageContentRef} className={styles.pageContent}>
         <>{desktop.dialog}{!desktop.workspace?.native && <AppHeader active={disposed ? 'disposed-documents' : 'documents'} brandAlignment={disposed ? 'working-column' : undefined} />}</>
 
+        {openDocumentId && <div aria-hidden="true" className={styles.cardBackdrop} data-document-backdrop
+          onClick={() => setOpenDocumentId(null)} />}
         <main className={styles.shell}>
           <div className={styles.vaultCanvas}>
         {notice ? (
@@ -1705,7 +1731,9 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
         ) : groupedDocuments.length ? (
           <div className={styles.categoryGroups}>
             {groupedDocuments.map((group) => group.documents.length === 1 ? renderDocumentCard(group.documents[0]) : (
-              <details key={group.value} className={styles.categoryGroup} aria-labelledby={`category-${group.value}`}>
+              <details key={group.value} onToggle={event => {
+                      if (!event.currentTarget.open && event.currentTarget.contains(openCard.current)) setOpenDocumentId(null);
+                    }} className={styles.categoryGroup} aria-labelledby={`category-${group.value}`}>
                 <summary className={styles.categoryHeader}>
                   <div className={styles.categoryHeadingGroup}>
                     <div className={styles.categoryIcon}><Icon name="folder" /></div>

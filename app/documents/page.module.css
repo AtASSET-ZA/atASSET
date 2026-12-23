@@ -4748,6 +4748,7 @@
   border-color: #62ad91;
 }
 .assetReview {
+  font-family: var(--font-body, 'Montserrat'), ui-sans-serif, system-ui, sans-serif;
   position: fixed;
   inset: auto;
   z-index: 100;

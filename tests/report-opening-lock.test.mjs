@@ -237,3 +237,66 @@ test('estimate POST keeps website identity and enriched payload when opening a r
     assert.match(tab.written, /Private estimate report/);
   } finally { globalThis.window = previousWindow; globalThis.fetch = previousFetch; globalThis.FormData = PreviousFormData; }
 });
+
+test('maintenance preview retries errors, prevents double fetches and keeps a native save link', async () => {
+  const originalWindow = globalThis.window, originalFetch = globalThis.fetch;
+  try {
+    tab = reportTab();
+    const doc = tab.document, status = { setAttribute() {} };
+    let handle, expire, revoked, clicks = 0, requests = 0;
+    doc.addEventListener = (type, fn) => { if (type === 'click') handle = fn; };
+    doc.querySelector = () => status;
+    doc.defaultView = {
+      URL: { createObjectURL: () => 'blob:https://example.org/file', revokeObjectURL: url => { revoked = url; } },
+      setTimeout(fn) { expire = fn; },
+    };
+    globalThis.window = {
+      location: new URL('https://example.org/owner-app/assets'), setTimeout, clearTimeout,
+      open: () => tab,
+    };
+    const url = 'https://example.org/api/maintenance/report?scope=done&format=xlsx&year=2026';
+    globalThis.fetch = async (href, options) => {
+      if (href.endsWith('format=html')) return new Response('<html/>', { headers: { 'content-type': 'text/html' } });
+      assert.equal(href, url);
+      assert.equal(options.headers['x-aim4price-client-realm'], 'owner');
+      if (++requests === 1) return new Response(null, { status: 403 });
+      return new Response('PK-fixture', { headers: {
+        'content-type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'content-disposition': 'attachment; filename="completed.xlsx"',
+      } });
+    };
+    openCanonicalReportUrl('/api/maintenance/report?format=html');
+    await settle();
+    const anchor = {
+      href: url, isConnected: true, ownerDocument: doc, closest() { return this; },
+      hasAttribute(key) { return key in this; }, getAttribute(key) { return this[key]; },
+      setAttribute(key, value) { this[key] = value; }, removeAttribute(key) { delete this[key]; },
+      click() {
+        let prevented = false;
+        handle({ target: this, preventDefault() { prevented = true; } });
+        if (!prevented) clicks++;
+      },
+    };
+    anchor.click();
+    await settle();
+    assert.match(status.textContent, /permission/);
+    assert.equal(anchor.textContent, 'Retry Excel');
+    anchor.click();
+    anchor.click();
+    await settle();
+    assert.equal(requests, 2);
+    assert.equal(clicks, 1);
+    assert.equal(anchor.download, 'completed.xlsx');
+    assert.equal(anchor.href, 'blob:https://example.org/file');
+    anchor.click();
+    assert.equal(clicks, 2);
+    assert.equal(requests, 2);
+    expire();
+    assert.equal(revoked, 'blob:https://example.org/file');
+    assert.equal(anchor.href, url);
+    assert.equal(anchor.download, undefined);
+  } finally {
+    globalThis.window = originalWindow;
+    globalThis.fetch = originalFetch;
+  }
+});

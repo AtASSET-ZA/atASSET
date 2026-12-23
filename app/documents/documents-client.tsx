@@ -444,7 +444,7 @@ function LinkedAssetReview({ links, onEdit, disabled }: {
       <span className={styles.reviewHeading}>{links.length} linked assets
         <button type="button" aria-label="Close linked assets" onClick={() => { setOpen(false); trigger.current?.focus(); }}><Icon name="close" /></button>
       </span>
-      <span className={styles.reviewList} role="list" tabIndex={0}>
+      <span className={styles.reviewList} data-native-scrollbar role="list" tabIndex={0}>
         {links.map(asset => <span role="listitem" key={asset.id}><i aria-hidden="true">✓</i>{asset.title}</span>)}
       </span>
       {onEdit && <button type="button" className={styles.reviewEdit} onClick={() => {

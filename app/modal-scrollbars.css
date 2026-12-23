@@ -16,7 +16,7 @@ body:has([data-page-scroll-lock]) {
 }
 
 /* Shared treatment for existing modal scroll areas, including nested lists and
- * portalled selectors. Keep each component's overflow and sizing decisions. */
+ * portalled selectors. Lists shared with non-modal views can retain native scrollbars. */
 :root {
   --modal-scrollbar-track: #edf3ef;
   --modal-scrollbar-thumb: #648e7d;
@@ -33,7 +33,7 @@ html[data-app-theme='dark'] {
 }
 
 body :is(dialog, [role='dialog'], [aria-modal='true'], [data-dropdown-overlay='true'], [data-dropdown-overlay-portal='true'], [data-asset-choice-list='true']),
-body :is(dialog, [role='dialog'], [aria-modal='true']) * {
+body :is(dialog, [role='dialog'], [aria-modal='true']) :where(:not([data-native-scrollbar])) {
   scrollbar-width: auto !important;
   scrollbar-color: var(--modal-scrollbar-thumb) var(--modal-scrollbar-track) !important;
 }
@@ -42,18 +42,18 @@ body :is(dialog, [role='dialog'], [aria-modal='true']) * {
  * dimensions are honoured. Firefox uses its full native width above. */
 @supports selector(::-webkit-scrollbar) {
   body :is(dialog, [role='dialog'], [aria-modal='true'], [data-dropdown-overlay='true'], [data-dropdown-overlay-portal='true'], [data-asset-choice-list='true']),
-  body :is(dialog, [role='dialog'], [aria-modal='true']) * {
+  body :is(dialog, [role='dialog'], [aria-modal='true']) :where(:not([data-native-scrollbar])) {
     scrollbar-color: auto !important;
   }
 
   body :is(dialog, [role='dialog'], [aria-modal='true'], [data-dropdown-overlay='true'], [data-dropdown-overlay-portal='true'], [data-asset-choice-list='true'])::-webkit-scrollbar,
-  body :is(dialog, [role='dialog'], [aria-modal='true']) *::-webkit-scrollbar {
+  body :is(dialog, [role='dialog'], [aria-modal='true']) :where(:not([data-native-scrollbar]))::-webkit-scrollbar {
     width: 18px !important;
     height: 18px !important;
   }
 
   body :is(dialog, [role='dialog'], [aria-modal='true'], [data-dropdown-overlay='true'], [data-dropdown-overlay-portal='true'], [data-asset-choice-list='true'])::-webkit-scrollbar-track,
-  body :is(dialog, [role='dialog'], [aria-modal='true']) *::-webkit-scrollbar-track {
+  body :is(dialog, [role='dialog'], [aria-modal='true']) :where(:not([data-native-scrollbar]))::-webkit-scrollbar-track {
     background: var(--modal-scrollbar-track) !important;
     border: 2px solid transparent !important;
     background-clip: padding-box !important;
@@ -62,7 +62,7 @@ body :is(dialog, [role='dialog'], [aria-modal='true']) * {
   }
 
   body :is(dialog, [role='dialog'], [aria-modal='true'], [data-dropdown-overlay='true'], [data-dropdown-overlay-portal='true'], [data-asset-choice-list='true'])::-webkit-scrollbar-thumb,
-  body :is(dialog, [role='dialog'], [aria-modal='true']) *::-webkit-scrollbar-thumb {
+  body :is(dialog, [role='dialog'], [aria-modal='true']) :where(:not([data-native-scrollbar]))::-webkit-scrollbar-thumb {
     background: var(--modal-scrollbar-thumb) !important;
     border: 2px solid transparent !important;
     background-clip: padding-box !important;
@@ -72,17 +72,17 @@ body :is(dialog, [role='dialog'], [aria-modal='true']) * {
   }
 
   body :is(dialog, [role='dialog'], [aria-modal='true'], [data-dropdown-overlay='true'], [data-dropdown-overlay-portal='true'], [data-asset-choice-list='true'])::-webkit-scrollbar-thumb:hover,
-  body :is(dialog, [role='dialog'], [aria-modal='true']) *::-webkit-scrollbar-thumb:hover {
+  body :is(dialog, [role='dialog'], [aria-modal='true']) :where(:not([data-native-scrollbar]))::-webkit-scrollbar-thumb:hover {
     background-color: var(--modal-scrollbar-hover) !important;
   }
 
   body :is(dialog, [role='dialog'], [aria-modal='true'], [data-dropdown-overlay='true'], [data-dropdown-overlay-portal='true'], [data-asset-choice-list='true'])::-webkit-scrollbar-thumb:active,
-  body :is(dialog, [role='dialog'], [aria-modal='true']) *::-webkit-scrollbar-thumb:active {
+  body :is(dialog, [role='dialog'], [aria-modal='true']) :where(:not([data-native-scrollbar]))::-webkit-scrollbar-thumb:active {
     background-color: var(--modal-scrollbar-active) !important;
   }
 
   body :is(dialog, [role='dialog'], [aria-modal='true'], [data-dropdown-overlay='true'], [data-dropdown-overlay-portal='true'], [data-asset-choice-list='true'])::-webkit-scrollbar-corner,
-  body :is(dialog, [role='dialog'], [aria-modal='true']) *::-webkit-scrollbar-corner {
+  body :is(dialog, [role='dialog'], [aria-modal='true']) :where(:not([data-native-scrollbar]))::-webkit-scrollbar-corner {
     background: transparent !important;
   }
 }

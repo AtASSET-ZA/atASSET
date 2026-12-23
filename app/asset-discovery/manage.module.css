@@ -700,3 +700,7 @@
   line-height: 1.5;
   color: var(--app-text, #12352d);
 }
+
+:global(html[data-background="dark"]) .head {
+  color: #fff;
+}

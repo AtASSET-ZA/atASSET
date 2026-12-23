@@ -189,3 +189,8 @@
   .review > div:nth-child(n+3) { margin:0; padding:0; border:0; }
   .review > div { gap:.15rem; }
 }
+
+.measured { display:grid; gap:.85rem; }
+.measured :is(h4,p) { margin:0; }
+.measured .summary { grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr)); }
+.measured strong { font-size:1.2rem; overflow-wrap:anywhere; }

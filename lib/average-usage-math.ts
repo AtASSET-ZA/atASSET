@@ -35,3 +35,44 @@ export function estimatedServiceDate(reading: number, target: number, daily: num
   while (remaining > 0) { if (days.includes((first + offset) % 7)) remaining--; offset++; }
   return new Date((dayNumber(today) + offset) * 86400000).toISOString().slice(0,10);
 }
+
+export type MeterSample = {date:string; value:number; metric:string};
+export type MeasuredUsage = MeterSample & {days:number; daily:number; monthly:number; annual:number};
+
+/** Closing readings per day prevent multiple entries and duplicate sources from weighting busy days. */
+export function measuredUsage(samples:MeterSample[], metric:string, today=usageToday()):MeasuredUsage|null {
+  if (metric !== 'hours' && metric !== 'km') return null;
+  const closing = new Map<string,number>();
+  for (const sample of samples) {
+    const {date,value} = sample;
+    if (sample.metric !== metric || !validUsageDate(date,today) || dayNumber(today)-dayNumber(date)>90 ||
+        !Number.isFinite(value) || value<0) continue;
+    closing.set(date,Math.max(value,closing.get(date) ?? 0));
+  }
+  const entries = Array.from(closing).sort(([a],[b])=>a.localeCompare(b));
+  if (entries.length<2) return null;
+  let first = entries[0];
+  for (let i=1;i<entries.length;i++) {
+    const [date,value] = entries[i], [prev,reading] = entries[i-1];
+    // Start a fresh series after a reset or impossible jump. Allow partial days at both ends.
+    if (value<reading || value-reading > (dayNumber(date)-dayNumber(prev)+1)*(metric==='hours'?24:10000)) first=entries[i];
+  }
+  const [date,value] = entries[entries.length-1];
+  const days = dayNumber(date)-dayNumber(first[0]);
+  if (!days) return null;
+  const daily = (value-first[1])/days;
+  if (daily>(metric==='hours'?24:10000)) return null;
+  return {date,value,metric,days,daily,monthly:daily*365/12,annual:daily*365};
+}
+
+export function measuredDueDate(rate:MeasuredUsage|undefined, target:number|null, current:number|null, calendar:string|null, today=usageToday()) {
+  if (!rate || !rate.daily || target==null || current==null || current!==rate.value ||
+      target<=current || dayNumber(today)-dayNumber(rate.date)>30) return null;
+  const date=estimatedServiceDate(current,target,rate.daily,[0,1,2,3,4,5,6],rate.date);
+  return date && (!calendar || date<calendar) ? date : null;
+}
+
+export function forecastCountdown(date:string,today=usageToday()) {
+  const days=dayNumber(date)-dayNumber(today);
+  return days<0 ? 'Estimate passed' : days===0 ? 'Estimated today' : days===1 ? 'About 1 day left' : `About ${days} days left`;
+}

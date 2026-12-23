@@ -1,7 +1,7 @@
 import { parseScheduleRouting, type ScheduleRouting } from './schedule-routing';
 import { maintenanceUnit, addDateInterval, nextCalendarDate, scheduleReview, restartTargets, elapsedTarget, validatePastWork, type CompletionBatch, type ScheduleReview } from './maintenance-units';
 import { registerAssetDetailLine } from './asset-display-details';
-import {estimatedServiceDate} from './average-usage-math';
+import {estimatedServiceDate, measuredDueDate} from './average-usage-math';
 import {installMaintenanceAssetLifecycle} from './maintenance-asset-lifecycle';
 import {installAssetHistoryTriggers} from './asset-history-schema';
 import { maintenanceIdentity, validateMaintenanceWork, type MaintenanceIdentity, type MaintenanceWorkSnapshot } from './maintenance-catalogue';
@@ -101,6 +101,7 @@ export type AssetMaintenanceRecord = {
   usageMetric: AssetMaintenanceUsageMetric | null;
   currentUsage: number | null;
   estimatedUsage?: number | null;
+  measuredDueDate?: string | null;
   estimatedDueDate?: string | null;
   remainingUsage: number | null;
   daysUntilDue: number | null;
@@ -1512,12 +1513,21 @@ export async function listAssetMaintenanceData(
     const { ensureMaintenanceReminders } = await import('./maintenance-reminders');
     const { ensureDealerMaintenanceTrackerTables } = await import('./dealer-maintenance-tracker');
     await Promise.all([ensureMaintenanceReminders(), ensureDealerMaintenanceTrackerTables()]);
-    const [result, schedulers] = await Promise.all([
+    const { loadMeasuredUsage } = await import('./measured-usage');
+    const needsEstimate = new Set(persistedRecords.filter(r=>r.status==='upcoming' && r.triggerType==='usage' &&
+      !r.estimatedDueDate && (r.computedStatus==='upcoming'||r.computedStatus==='due_soon')).map(r=>r.assetId));
+    const [rates, result, schedulers] = await Promise.all([
+      loadMeasuredUsage(getDb(),userId,assets.filter(a=>needsEstimate.has(a.id))),
       getDb().query('SELECT record_id AS id, member_id, routing AS schedule_routing FROM maintenance_schedule_routes WHERE owner_id=$1 AND record_id=ANY($2::uuid[])', [userId, persistedRecords.map(r => r.id)]),
       maintenanceSchedulers(getDb(), userId, persistedRecords.filter(r => r.status === 'upcoming').map(r => r.id)),
     ]);
     const routes = new Map(result.rows.map(row => [row.id, row]));
     for (const record of persistedRecords) {
+      const rate=rates.get(record.assetId);
+      if (rate && record.status==='upcoming' && record.triggerType==='usage' && !record.estimatedDueDate &&
+          rate.metric===record.usageMetric && (record.computedStatus==='upcoming'||record.computedStatus==='due_soon')) {
+        record.measuredDueDate=measuredDueDate(rate,record.dueUsage,record.currentUsage,record.calendarLimit ? record.dueDate : null);
+      }
       record.scheduledByBusiness = schedulers.get(record.id);
       const row=routes.get(record.id);
       if (!row) continue;

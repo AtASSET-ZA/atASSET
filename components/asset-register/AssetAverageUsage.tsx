@@ -1,12 +1,12 @@
 'use client';
 import {useEffect,useId,useRef,useState} from 'react';
-import {suggestedDailyUsage,usageToday,validUsageDate,validWorkingDays} from '../../lib/average-usage-math';
+import {type MeasuredUsage,suggestedDailyUsage,usageToday,validUsageDate,validWorkingDays} from '../../lib/average-usage-math';
 import DateInput from '../DateInput';
 import AssetDetailIcon from './AssetDetailIcon';
 import account from '../../app/account/page.module.css';
 import styles from './AssetAverageUsage.module.css';
 import advancedStyles from './AdvancedSettings.module.css';
-type Usage={mode:string;enabled:boolean;metric:string;reading:number|null;estimated:boolean;baselineValue:number|null;baselineAt:string|null;dailyUsage:number|null;workingDays:number[];yearModel:number|null;events?:{id:string;action:string;reading:number;metric:string;created_at:string}[]};
+type Usage={measured?:MeasuredUsage;mode:string;enabled:boolean;metric:string;reading:number|null;estimated:boolean;baselineValue:number|null;baselineAt:string|null;dailyUsage:number|null;workingDays:number[];yearModel:number|null;events?:{id:string;action:string;reading:number;metric:string;created_at:string}[]};
 const number=(n:number|null)=>n==null?'Not recorded':n.toLocaleString('en-ZA',{maximumFractionDigits:4});
 const labels=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
 export default function AssetAverageUsage({assetId}:{assetId:string}) {
@@ -63,6 +63,18 @@ export default function AssetAverageUsage({assetId}:{assetId:string}) {
     } else navigate(screen==='usage'?'reading':'usage');
   }
   return <section className={styles.panel} aria-label="Average usage settings">
+    {!editing&&!setup && <div className={styles.measured}>
+      <h4>Average usage over the last 90 days</h4>
+      {usage.measured ? <>
+        <div className={styles.summary}>
+          {(['daily','monthly','annual'] as const).map(period=><div key={period}>
+            <span>{{daily:'Per day',monthly:'Per month',annual:'Per year'}[period]}</span>
+            <strong>{usage.measured![period].toLocaleString('en-ZA',{maximumFractionDigits:2})} {usage.metric}</strong>
+          </div>)}
+        </div>
+        <p>Based on readings {usage.measured.days} {usage.measured.days===1?'day':'days'} apart. Monthly and yearly figures are estimates.</p>
+      </> : <p>Record two meter readings on different days within 90 days to see your average.</p>}
+    </div>}
     {!active&&!setup?<div className={styles.introduction}>
       <div className={styles.switchPanel}>
         <h4>Estimate usage automatically</h4>

@@ -16,6 +16,7 @@ async function main() {
   browser=await puppeteer.launch({executablePath:process.env.CANVAS_BROWSER_PATH||await require('@sparticuz/chromium').executablePath(),args:['--no-sandbox','--disable-dev-shm-usage','--disable-gpu','--no-zygote'],headless:true});
   const page=await browser.newPage(), errors=[];let requests=0, fail=false, held=null, hold=false;
   const asset={id:'map-fixture',registerId:'register-fixture',registerName:'Fixture farm',registerLabel:'Fixture farm',title:'2019 Toyota Hilux',kind:'vehicle',assetTypeLabel:'Vehicles',plateLabel:'',publicAssetCode:'MAP-001',qrStatus:'active',condition:'fair',financeStatus:'unknown',insuranceStatus:'unknown',licenseStatus:'unknown',licenseRegistrationNumber:'',value:10000,selectedMethod:'manual',replacementPriceExVat:null,hours:0,lifeWorkedPercent:null,usageMetric:'km',usageDisplay:'0 km',fuelPercent:null,serialNumber:'',brandName:'Toyota',modelName:'Hilux',typedModelName:'',yearModel:2019,lastScannedAtIso:null,lastKnownLat:-34.02,lastKnownLng:22.38,lastKnownLocationText:'Farm',updatedAtIso:'2026-11-15T10:00:00Z',photos:["/brand/home-asset-hilux.webp","/brand/home-asset-hilux-thumb-side.webp"]};
+  const tracker={trackingStatus:'Offline',lastTrackedAtIso:'2026-11-18T20:39:00Z',lastTrackingContactAtIso:'2026-11-18T20:41:00Z'};
   const siteContext = {siteProfile:'parked', siteFixed:'no', siteAllowsNoBase:'yes', assetSite:'', savedSite:'Farm'};
   const currentWrites = [];
   let trailerSite = '';
@@ -24,7 +25,7 @@ async function main() {
   const land={...asset,id:'farm-land',publicAssetCode:'MAP-003',kind:'property',title:'Farm land',fixedLocation:true,hasSavedPins:true,hasPastRoutes:true,brandName:'',modelName:'',lastKnownLng:22.44,photos:[]};
   page.on('pageerror',e=>errors.push(e.message));
   await page.setRequestInterception(true);
-  const response=()=>({status:fail?503:200,contentType:'application/json',body:JSON.stringify(fail?{ok:false,error:'Fixture refresh failed'}:{ok:true,assets:[{...asset,serialNumber:'1PY5075EXNB123456',lastKnownLat:-34.02-requests/1000},{...asset,id:"pump",publicAssetCode:"MAP-002",title:"Pump station",fixedLocation:true,lastKnownLng:22.41,brandName:"",modelName:"",photos:[]},land,{...unmapped,usualSite:trailerSite}],registerFilters:[{id:'register-fixture',label:'Fixture farm'},{id:'yard',label:'Yard'}]})});
+  const response=()=>({status:fail?503:200,contentType:'application/json',body:JSON.stringify(fail?{ok:false,error:'Fixture refresh failed'}:{ok:true,assets:[{...asset,...tracker,serialNumber:'1PY5075EXNB123456',lastKnownLat:-34.02-requests/1000},{...asset,id:"pump",publicAssetCode:"MAP-002",title:"Pump station",fixedLocation:true,lastKnownLng:22.41,brandName:"",modelName:"",photos:[]},land,{...unmapped,usualSite:trailerSite}],registerFilters:[{id:'register-fixture',label:'Fixture farm'},{id:'yard',label:'Yard'}]})});
   page.on('request',r=>{const u=new URL(r.url());if(u.pathname==='/api/asset-map'){requests++;if(hold){held=r;return;}return r.respond(response());}if(u.pathname==='/api/asset-register/trailer/tracking') {
     assert.equal(r.method(),'GET','Setup only saves on final submission');
     const item={fixedLocation:false,lastKnownLat:null,lastKnownLng:null,lastKnownLocationText:''};
@@ -122,6 +123,14 @@ async function main() {
   }
   await page.screenshot({path:'/tmp/map-pane-phone.png'});
   await page.setViewport({width:1440,height:1000});
+  const trackerButton=pane+' button:has([data-tracker-state="offline"])';
+  await page.waitForSelector(trackerButton);
+  assert.match(await page.$eval(trackerButton,b=>b.textContent),/TrackerLast contact.*Offline/);
+  assert(!await page.$eval('[data-location-row="current"]',b=>b.textContent.includes('Offline')));
+  await page.click(trackerButton);
+  await page.waitForSelector('[aria-label="Close Asset tracking"]');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('[role="dialog"]',{hidden:true});
   const copySerial=pane+' [aria-label="Copy serial number"]';
   assert.equal(await page.$eval(pane+' dl',node=>node.textContent.includes('Fair')),false);
   await page.click(copySerial);
@@ -138,6 +147,8 @@ async function main() {
   await page.waitForFunction(()=>document.activeElement?.textContent.includes('Toyota Hilux'));
   const hiluxCard='button[class*=assetCardButton]:has([class*=assetSerial])';
   const hiluxMarker='[data-test-marker="2019 Toyota Hilux"]';
+  assert.equal(await page.$$eval('[class*=assetList] [data-tracker-state]',items=>items.length),1);
+  assert(await page.$(hiluxCard+' [data-tracker-state="offline"]'));
   await page.hover(hiluxCard);
   await page.waitForSelector(hiluxMarker+'.aim4priceMapMarker--active[data-preview="open"]');
   assert.match(await page.$eval(hiluxCard,node=>node.textContent),/2019.*0 km.*Fair.*Serial 1PY5075EXNB123456/i);
@@ -297,10 +308,17 @@ async function main() {
     else assert.equal(await page.$$eval('article[class*=selectedAssetCard] dt',nodes=>nodes.filter(n=>n.textContent==="Usage").length),0,'Missing or inapplicable usage has no badge');
     assert(!shown.includes('0 km'),'Stale meter is not shown');
   }
+  for(const [status,tone] of [['Moving','online'],['No recent GPS','delayed']]) {
+    tracker.trackingStatus=status;
+    await page.evaluate(()=>window.dispatchEvent(new Event('aim4price:asset-register-updated')));
+    await page.waitForSelector(pane+' [data-tracker-state="'+tone+'"]');
+  }
+  for(const key of Object.keys(tracker)) delete tracker[key];
   asset.usageMetric='km';asset.usageDisplay='120 572 km';
   await page.evaluate(()=>window.dispatchEvent(new Event('aim4price:asset-register-updated')));
   await page.waitForFunction(()=>document.querySelector('article[class*=selectedAssetCard]')?.textContent.includes('120 572 km'));
   await page.screenshot({path:'/tmp/map-refresh-desktop.png'});
+  assert.equal(await page.$(pane+' [data-tracker-state]'),null);
   const usualRow='[data-location-row="usual"]:enabled';
   const originalPosition=await page.$eval('[data-location-row="current"]',el=>el.textContent);
   await page.click(usualRow);

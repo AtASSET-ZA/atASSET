@@ -530,6 +530,50 @@ function SerialCopy({serial}: {serial: string}) {
   </div>;
 }
 
+function trackerDisplay(status?: string) {
+  switch (status) {
+    case 'Moving':
+    case 'Stopped': return {tone:'online', label:'Online'};
+    case 'Offline': return {tone:'offline', label:'Offline'};
+    case 'Phone disconnected': return {tone:'offline', label:'Disconnected'};
+    case 'Deactivated': return {tone:'offline', label:'Deactivated'};
+    case 'No recent GPS': return {tone:'delayed', label:'Delayed'};
+    case 'Open phone to resume': return {tone:'delayed', label:'Paused'};
+    case 'Waiting': return {tone:'delayed', label:'Waiting'};
+    default: return status ? {tone:'delayed', label:status} : null;
+  }
+}
+
+function contactAge(value?: string | null) {
+  const minutes = Math.floor((Date.now() - Date.parse(value || '')) / 60000);
+  if (!Number.isFinite(minutes)) return 'No contact recorded';
+  if (minutes < 1) return 'Last contact just now';
+  const [amount, unit] = minutes >= 1440 ? [Math.floor(minutes/1440), 'day'] :
+    minutes >= 60 ? [Math.floor(minutes/60), 'hour'] : [minutes, 'minute'];
+  return 'Last contact ' + amount + ' ' + unit + (amount === 1 ? '' : 's') + ' ago';
+}
+
+function TrackerStatus({asset, onOpen}: {asset:AssetMapItem; onOpen?:(trigger:HTMLButtonElement)=>void}) {
+  const state = trackerDisplay(asset.trackingStatus);
+  if (!state || asset.fixedLocation) return null;
+  const indicator = <span className={styles.trackerIndicator} data-tracker-state={state.tone}>{state.label}</span>;
+  if (!onOpen) return indicator;
+  const contact = asset.lastTrackingContactAtIso;
+  return <button type="button" className={styles.trackerPanel} data-tone={state.tone}
+      aria-haspopup="dialog" onClick={event=>onOpen(event.currentTarget)}>
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+      <circle cx="12" cy="12" r="2" fill="currentColor"/>
+      <path d="M7.8 7.8a6 6 0 0 0 0 8.4m8.4-8.4a6 6 0 0 1 0 8.4M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14"/>
+    </svg>
+    <span className={styles.trackerDetails}>
+      <strong>Tracker</strong>
+      <span title={contact ? 'Phone contact: ' + formatDate(contact) : undefined}>{contactAge(contact)}</span>
+      {state.label !== asset.trackingStatus && <span>{asset.trackingStatus}</span>}
+    </span>
+    {indicator}
+  </button>;
+}
+
 function SidebarLocation({asset, usual, active, onCentre, onSetup}: {
   onSetup?: (trigger: HTMLButtonElement) => void;
   asset: AssetMapItem;
@@ -546,12 +590,12 @@ function SidebarLocation({asset, usual, active, onCentre, onSetup}: {
   const tracked = !usual && asset.trackingStatus && (!asset.lastScannedAtIso ||
     (asset.lastTrackedAtIso && Date.parse(asset.lastTrackedAtIso) >= Date.parse(asset.lastScannedAtIso)));
   const recorded = tracked ? asset.lastTrackedAtIso : asset.lastScannedAtIso;
-  const warning = tracked && ['Offline','No recent GPS','Waiting','Phone disconnected'].includes(asset.trackingStatus || '');
+  const canSetUsual = asset.trackingStatus && usual && !pinned && !label && !isNoBase(asset.usualSite || '') && !!onSetup;
   const description = usual && isNoBase(asset.usualSite || '') ? 'No usual base' :
     pinned ? label : label ? label + ' · Address only' : 'Not set';
   return (
     <button type="button" className={cardActions.status} data-location-row={usual ? 'usual' : 'current'}
-      data-warning={!!warning} disabled={!pinned && !onSetup} aria-pressed={pinned ? active : undefined}
+      disabled={!pinned && !onSetup} aria-pressed={pinned ? active : undefined}
       aria-haspopup={!pinned && onSetup ? 'dialog' : undefined}
       data-tooltip={pinned ? 'Centre map on ' + heading.toLowerCase() : onSetup ? 'Set usual location' : undefined}
       onClick={event => pinned ? onCentre(target, usual) : onSetup?.(event.currentTarget)}>
@@ -561,10 +605,8 @@ function SidebarLocation({asset, usual, active, onCentre, onSetup}: {
       </svg>
       <span className={cardActions.locationText}>
         <strong>{heading}</strong>
-        <span>{description}</span>
-        {!usual && recorded && <span>{tracked && 'Last GPS location: '}{formatDate(recorded)}</span>}
-        {tracked && <span>{asset.trackingStatus}{asset.lastTrackingContactAtIso &&
-          ' · Phone contact: ' + formatDate(asset.lastTrackingContactAtIso)}</span>}
+        <span className={canSetUsual ? styles.setUsual : undefined}>{canSetUsual ? 'Set usual location' : description}</span>
+        {!usual && recorded && <span>{tracked && <span className={styles.srOnly}>Last GPS location: </span>}{formatDate(recorded)}</span>}
       </span>
       {!pinned && onSetup && <svg className={cardActions.centreIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
         <path d="m4 16-1 5 5-1L21 7l-4-4L4 16Zm10-10 4 4"/>
@@ -726,6 +768,7 @@ export default function AssetMapClient() {
   const [refreshStatus, setRefreshStatus] = useState("");
   const [currentAssets, setAssets] = useState<AssetMapItem[]>([]);
   const [showUsual, setShowUsual] = useState(false);
+  const recordsById = useMemo(() => new Map(currentAssets.map(asset => [asset.id, asset])), [currentAssets]);
   const assets = useMemo(() => showUsual ? currentAssets.map(usualPosition) : currentAssets, [currentAssets, showUsual]);
   const [registerFilters, setRegisterFilters] = useState<
     RegisterFilterOption[]
@@ -1479,7 +1522,7 @@ export default function AssetMapClient() {
     [selectedCode, visibleAssets],
   );
 
-  const selectedRecord = selectedAsset && currentAssets.find(asset => asset.id === selectedAsset.id);
+  const selectedRecord = selectedAsset && recordsById.get(selectedAsset.id);
   function centreLocation(target: AssetMapItem, usual: boolean) {
     if (!hasCoordinates(target)) return;
     if (!matchesSearch(target, search)) setSearch('');
@@ -1962,6 +2005,7 @@ export default function AssetMapClient() {
                                 {mapAssetFacts(asset).map(fact => <span key={fact.key} aria-label={`${fact.label}: ${fact.value}`}>{fact.value}</span>)}
                               </span>
                               {serial && <span className={styles.assetSerial}>Serial <b>{serial}</b></span>}
+                              <TrackerStatus asset={recordsById.get(asset.id) ?? asset}/>
                             </span>
                           </button>
                         </article>
@@ -2038,6 +2082,7 @@ export default function AssetMapClient() {
                     )}
                   </div>
                   {selectedRecord && <>
+                    <TrackerStatus asset={selectedRecord} onOpen={trigger=>openLocationView('tracking',trigger)}/>
                     <SidebarLocation asset={selectedRecord} usual={false} active={!showUsual} onCentre={centreLocation}/>
                     <SidebarLocation asset={selectedRecord} usual active={showUsual} onCentre={centreLocation}
                       onSetup={desktop.can('updateLocation') ? trigger => openLocationView('usual', trigger) : undefined}/>

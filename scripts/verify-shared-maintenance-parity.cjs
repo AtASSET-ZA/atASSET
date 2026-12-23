@@ -276,6 +276,35 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  assert.equal(dates.match(/Next service on [0-9]+ [A-Za-z]+ [0-9]{4}/g)?.length,2);
  await click('Cancel');
  assert.deepEqual(await page.evaluate(()=>events.splice(0)),[]);
+ // Compare rendered pixels, since offsetWidth ignores an ancestor's zoom.
+ await page.setViewport({width:1920,height:1080});
+ await page.evaluate(()=>{
+   const canvas=document.getElementById('app').parentElement.insertBefore(document.createElement('div'),document.getElementById('app'));
+   canvas.dataset.websiteCanvas='';
+   canvas.style.zoom='1.2';
+   const overlays=document.createElement('div');
+   overlays.id=require('lib/website-canvas').WEBSITE_OVERLAY_ROOT_ID;
+   canvas.append(document.getElementById('app'),overlays);
+   const {WebsiteCanvasContext}=require('components/WebsitePortal');
+   const render=fixtureRoot.render.bind(fixtureRoot);
+   fixtureRoot.render=child=>render(React.createElement(WebsiteCanvasContext.Provider,{value:true},child));
+   fixtureRoot.render(React.createElement(require('components/MaintenanceEntryChoice').default,{
+     step:'timing',assetTitle:'2022 John Deere 6135B',onClose:()=>{},onDone:()=>{},onUpcoming:()=>{}
+   }));
+ });
+ const dimensions=()=>page.$eval('[role=dialog]',el=>['section','header h2','header button','button[data-tone=green]'].map((selector,i)=>{
+   const rect=el.querySelector(selector).getBoundingClientRect();
+   return Math.round(i===1 ? rect.height : rect.width);
+ }));
+ await page.waitForSelector('[role=dialog] button[data-tone=green]');
+ const scaled=await dimensions();
+ for(const work of ['service','checkup']){
+   await page.evaluate(work=>drawSchedule(work),work);
+   await click('Review schedule');
+   await page.waitForSelector('[role=dialog] button[data-tone=green]');
+   assert.deepEqual(await dimensions(),scaled,work+' review follows website zoom');
+   await click('Cancel');
+ }
  console.log('PASS service and checkup banners, previews, completion, cancellation and explicit review');
  console.log('PASS shared maintenance grouping, owner typography, parts editing/deletion and back navigation');
  } finally { await browser.close(); }

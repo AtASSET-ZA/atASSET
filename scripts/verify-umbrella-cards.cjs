@@ -647,7 +647,7 @@ async function check(browser, url) {
     await outside();
     const value = '#asset-card-normal [class*="assetValueVatAmountRow"] strong';
     const amount=()=>page.$eval(value,e=>Number(e.textContent.replace(/[^0-9]/g,'')));
-    assert.equal(await amount(),327133,'stock asset value is displayed');
+    assert.equal(await amount(),376203,'stock asset value includes VAT by default');
     assert.equal(await page.$('#asset-card-normal [aria-label="Value basis"]'),null,'stock card has no value selector');
     const assertVatArrowInside = async () => {
       const inside = await page.$eval(value, price => {
@@ -659,11 +659,11 @@ async function check(browser, url) {
       assert.ok(inside, 'VAT arrow fits beside the price inside the card');
     };
     await assertVatArrowInside();
-    await click('#asset-card-normal button[aria-label="Include VAT in asset value"][aria-pressed="false"]');
-    await assertVatArrowInside();
-    assert.equal(await amount(),Math.round(327133*1.15),'VAT changes displayed value');
     await click('#asset-card-normal button[aria-label="Include VAT in asset value"][aria-pressed="true"]');
-    assert.equal(await amount(),327133,'VAT restores excluded value');
+    await assertVatArrowInside();
+    assert.equal(await amount(),327133,'switching VAT off displays the stored amount');
+    await click('#asset-card-normal button[aria-label="Include VAT in asset value"][aria-pressed="false"]');
+    assert.equal(await amount(),376203,'switching VAT on restores the inclusive amount');
     assert.equal(await page.$eval(value,e=>e.hasAttribute('role')||e.hasAttribute('tabindex')),false,'displayed value is not an edit shortcut');
     await click(value);
     assert.equal(await page.$('[role="dialog"]'),null,'clicking the value does not open a value editor');

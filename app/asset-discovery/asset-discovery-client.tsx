@@ -1698,7 +1698,7 @@ export default function AssetDiscoveryClient({
           })
         ) : !error ? (
           <div className={`${workspaceStyles.emptyState} ${styles.emptyState}`}>
-            No {"assets"} match this search or filter.
+            No {"assets"} match this search or filter. Try a shorter model name or clear your filters.
           </div>
         ) : null}
       </section>

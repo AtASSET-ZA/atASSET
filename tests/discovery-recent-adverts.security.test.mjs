@@ -73,7 +73,7 @@ test("recent advert discovery uses saved history plus a safe legacy-live fallbac
   assert.match(listCte, /current_asset\.user_id = listing\.user_id/);
   assert.match(listCte, /row_number\(\) over \([\s\S]*partition by history\.asset_key/);
   assert.match(listCte, /where listing\.advert_rank = 1/);
-  assert.match(listFunction, /order by published_at desc, id desc/);
+  assert.match(listFunction, /order by .*published_at desc, id desc/);
 });
 
 test("recent advert list is viewer-scoped, outcome-aware and contact-free", () => {
@@ -143,8 +143,8 @@ test("anonymous recent-advert reads skip runtime schema mutation", () => {
 test("search and pagination are escaped, parameterized and bounded", () => {
   assert.match(store, /const MAX_PAGE_SIZE = 50/);
   assert.match(store, /const MAX_SEARCH_LENGTH = 120/);
-  assert.match(store, /function escapeLike/);
-  assert.match(listFunction, /ilike '%' \|\| \$2 \|\| '%' escape '\\\\'/);
+  assert.ok(listFunction.includes("discoveryMatch('$2', typeColumn, searchHaystack"));
+  assert.ok(listFunction.includes('discoveryTerms(filterValue(input.search))'));
   assert.match(listFunction, /limit \$8 offset \$9/);
   assert.match(listFunction, /Math\.min\(requestedPage, totalPages\)/);
 });

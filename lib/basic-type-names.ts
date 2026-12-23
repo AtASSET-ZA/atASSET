@@ -75,3 +75,17 @@ export function withBasicTypeNames<T extends Family>(family: T) {
   if (!familyKey.startsWith('custom_')) aliases.add(familyKey);
   return { ...family, basicType: { label, aliases: [...aliases] } };
 }
+
+// Index both the picker and stored family names. Aliases never alter the saved type.
+export function discoveryTypeNames() {
+  const entries: [string, readonly string[]][] = [];
+  for (const sector of Object.keys(catalogue) as SectorKey[]) {
+    for (const [key, names] of Object.entries(catalogue[sector])) {
+      entries.push([key, names]);
+    }
+    for (const [key, aliases] of Object.entries(publicAliases[sector])) {
+      entries.push([key, [key.replaceAll('_', ' '), ...aliases]]);
+    }
+  }
+  return entries;
+}

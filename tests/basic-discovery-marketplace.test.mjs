@@ -11,6 +11,7 @@ function load(name, db, extra = '') {
   const source = readFileSync(new URL(`../lib/${name}.ts`, import.meta.url), 'utf8') + extra;
   const exports = {};
   const require = dependency => {
+    if (dependency === './discovery-search' || dependency.startsWith('./basic-type-names')) return load(dependency.slice(2).replace(/\.ts$/, ''), db);
     if (dependency.startsWith('node:')) return nativeRequire(dependency);
     if (dependency === './marketplace') return { calculateMarketplaceDealRating: () => ({ rating: 'fair', percentDiff: 0 }) };
     if (dependency === './business-credits') return {saveBusinessResult: (_id, _label, write) => write(db)};
@@ -100,6 +101,9 @@ test('public Discovery lists Basic assets across sectors, filters by family, and
     assert.equal(signedIn.rows.length, 4);
     const result = await discovery.listPublicAssetDiscoveryAssets({});
     assert.equal(result.assets.length, 4);
+    const multi = await discovery.listPublicAssetDiscoveryAssets({ search: 'trekker 2020 CAPE good' });
+    assert.equal(multi.assets.length, 1);
+    assert.equal((await discovery.listPublicAssetDiscoveryAssets({ search: 'PRIVATE' })).assets.length, 0);
     assert.equal(result.typeOptions.length, 4);
     assert.ok(!JSON.stringify(result).includes('PRIVATE'));
     assert.ok(result.assets.some(asset => asset.usage.includes('25%')));
@@ -321,6 +325,12 @@ test('recent adverts resolve Basic snapshots and live fallbacks with public-safe
     const signedIn = await recent.listRecentMarketplaceAdverts({ viewerUserId: 'viewer', identityVisible: true });
     assert.equal(signedIn.adverts[0].type, 'Compact Tractor');
     assert.equal(signedIn.adverts[0].usage, '20% worked');
+    for (const search of ['TS90', 'TS 90', 'ts-90', 'trekker TS90']) {
+      await db.exec("update marketplace_listings set model_name_raw='TS-90'");
+      assert.equal((await recent.listRecentMarketplaceAdverts({search})).summary.allCount, 1);
+    }
+    await db.exec("update marketplace_listings set model_name_raw=null");
+    assert.equal((await recent.listRecentMarketplaceAdverts({search:'PRIVATE BUSINESS'})).summary.allCount, 0);
     const bounds = recent.advertDateBounds('7', new Date('2026-12-31T22:01:00Z'));
     assert.deepEqual(bounds.map(date => date.toISOString()), ['2026-12-25T22:00:00.000Z', '2027-01-01T22:00:00.000Z']);
     await db.exec(`update marketplace_listings set published_at='2025-12-31 22:00:00';

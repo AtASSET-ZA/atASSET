@@ -68,13 +68,22 @@ async function main() {
       assert.equal(await page.$('input[aria-label="Completion date"]'), null);
       assert.equal(await page.$('input[placeholder="Name of person who checked the asset"]'), null);
       const nextButton = 'footer button[type="submit"]';
-      assert.ok(await page.$eval(nextButton, e => e.disabled && Number(getComputedStyle(e).opacity) < .5));
+      const invalidGroup = '[data-work-list][aria-invalid="true"]';
+      assert.equal(await page.$(invalidGroup), null);
       await page.click(nextButton);
+      await page.waitForSelector(invalidGroup);
+      assert.ok(await page.$eval(invalidGroup, group => {
+        const message = document.getElementById(group.getAttribute('aria-describedby'));
+        return document.activeElement === group && message?.textContent === 'Select at least one completed item.';
+      }));
       assert.equal(await page.$('input[aria-label="Completion date"]'), null);
       await clickText('Frame and welds condition');
+      await page.waitForSelector(invalidGroup,{hidden:true});
       assert.ok(await page.$eval(nextButton, e => !e.disabled && Number(getComputedStyle(e).opacity) === 1));
       await clickText('Frame and welds condition');
-      assert.ok(await page.$eval(nextButton, e => e.disabled));
+      await page.click(nextButton);
+      await page.waitForSelector(invalidGroup);
+      assert.equal(await page.$('input[aria-label="Completion date"]'), null);
       await clickText('Frame and welds condition');
       await clickText('Next');
       await page.waitForSelector('input[aria-label="Completion date"]');

@@ -19274,7 +19274,7 @@ export default function AssetRegisterClient({
         <div className={`${styles.modalOverlay} ${styles.ownerCommandOverlay}`} data-website-overlay data-account-asset-modal>
           <div className={styles.modalBackdrop} data-website-overlay onClick={closeActionDialog} />
 
-          <div className={`${styles.optionsModal} ${styles.ownerCommandModal} ${styles.managementAccountModal} ${accountStyles.modalTheme}`} role="dialog" aria-modal="true" data-hide-scrollbars aria-labelledby="asset-manage-title">
+          <div className={`${styles.optionsModal} ${styles.ownerCommandModal} ${styles.managementAccountModal} ${accountStyles.modalTheme}`} role="dialog" aria-modal="true" data-hide-scrollbars data-fit-desktop-menu={!disposedMode || undefined} aria-labelledby="asset-manage-title">
             <div className={`${styles.modalHeader} ${styles.optionsModalHeader}`}>
               <div className={styles.modalHeaderText}>
                 <h3 id="asset-manage-title">{activeAsset.title}</h3>

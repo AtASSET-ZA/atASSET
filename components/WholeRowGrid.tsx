@@ -33,7 +33,22 @@ export function useWholeMenuRows(enabled = true) {
       for (const name of ['--menu-height','--menu-row','--menu-inset','margin-block']) grid.style.removeProperty(name);
       original.forEach(([key, value, priority]) => body.style.setProperty(key, value, priority));
     };
+    const overlay = dialog.parentElement;
+    const fitDesktop = dialog.hasAttribute('data-fit-desktop-menu');
     const measure = () => {
+      // Fit the full desktop menu in canvas coordinates. Measuring layout
+      // dimensions avoids applying the workspace zoom a second time.
+      if (fitDesktop && overlay && !document.body.hasAttribute('data-website-phone')) {
+        if (!dialog.classList.contains(styles.fitDesktop)) {
+          reset();
+          dialog.classList.add(styles.fitDesktop);
+        }
+        const scale = Math.min(1, (overlay.clientWidth - 32) / dialog.offsetWidth,
+          (overlay.clientHeight - 32) / dialog.offsetHeight);
+        if (scale > 0) dialog.style.setProperty('--menu-scale', String(scale));
+        return;
+      }
+      if (fitDesktop) dialog.classList.remove(styles.fitDesktop);
       const scroller = scrollGrid ? grid : body;
       const position = scroller.scrollTop;
       reset();
@@ -96,6 +111,8 @@ export function useWholeMenuRows(enabled = true) {
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(grid);
+    const phoneChanges = fitDesktop ? new MutationObserver(measure) : null;
+    phoneChanges?.observe(document.body, {attributes: true, attributeFilter: ['data-website-phone']});
     const changes = new MutationObserver(measure);
     changes.observe(content, {childList: true, subtree: true, characterData: true});
     for (const child of dialog.children) if (child !== content) observer.observe(child);
@@ -105,6 +122,11 @@ export function useWholeMenuRows(enabled = true) {
     return () => {
       observer.disconnect();
       changes.disconnect();
+      phoneChanges?.disconnect();
+      if (fitDesktop) {
+        dialog.classList.remove(styles.fitDesktop);
+        dialog.style.removeProperty('--menu-scale');
+      }
       window.removeEventListener('resize', measure);
       window.visualViewport?.removeEventListener('resize', measure);
       reset();

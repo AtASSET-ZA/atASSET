@@ -87,6 +87,7 @@ type DealerServiceTarget = {
   asset: DealerMaintenanceTrackedAsset;
   record: DealerMaintenanceRecordSummary | DesktopServiceRecord;
   standalone?: boolean;
+  fromReview?: boolean;
 };
 
 type DealerServiceSuccess = {
@@ -737,6 +738,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
   const [deleteTrackingTarget, setDeleteTrackingTarget] = useState<DealerMaintenanceTrackedAsset | null>(null);
   const [isDeletingTracking, setIsDeletingTracking] = useState(false);
   const [workChoiceAsset, setWorkChoiceAsset] = useState<DealerMaintenanceTrackedAsset | null>(null);
+  const [resumeReview,setResumeReview]=useState<string|null>(null);
   const [serviceTarget, setServiceTarget] = useState<DealerServiceTarget | null>(null);
   const [isSavingService, setIsSavingService] = useState(false);
   const [serviceSuccess, setServiceSuccess] = useState<DealerServiceSuccess | null>(null);
@@ -1031,7 +1033,12 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
               ? `${work} completed. The next recurring maintenance is now being tracked.`
               : `${work} completed.`,
       });
-      setServiceSuccess({
+      const child=refreshedAsset.openMaintenanceRecords.find(item=>item.id===payload.nextRecord?.id);
+      if (!serviceTarget.standalone && completion.linkToScheduledMaintenance!==false &&
+          serviceTarget.asset.permissions.canCreateMaintenanceSchedules && child && cardScheduleReview(child,true) &&
+          serviceTarget.fromReview) {
+        setResumeReview(child.id);
+      } else setServiceSuccess({
         assetTitle: serviceTarget.asset.assetTitle,
         actionLabel: serviceTarget.record.maintenanceType === 'checkup' ? 'Check-up' : 'Service',
       });
@@ -1343,8 +1350,23 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
               const addHistory = asset.permissions.canAddMaintenance ? ()=>setWorkChoiceAsset(asset) : undefined;
               const reviewFirst = !!job && !isCompletedCard && asset.permissions.canCreateMaintenanceSchedules && !!cardScheduleReview(job);
               const footer = job && !isCompletedCard && <MaintenanceScheduleFooter record={job} assetId={asset.assetId} assetTitle={asset.assetTitle}
+                resume={resumeReview===job.id} onResumed={()=>setResumeReview(null)}
                 onReading={!dealerAppMode && asset.ownerUserId===asset.dealerUserId && !asset.sharedLink ? refreshSharedWork : undefined}
-                onComplete={asset.permissions.canAddMaintenance ? ()=>setServiceTarget({asset,record:job}) : undefined}
+                onBatch={!asset.sharedLink && asset.permissions.canAddMaintenance && asset.permissions.canCreateMaintenanceSchedules &&
+                  (job.triggerType==='date' || asset.ownerUserId===asset.dealerUserId || asset.permissions.canUpdateUsage) ? async catchUp=>{
+                    const response=await fetch('/api/dealer/maintenance/'+encodeURIComponent(asset.accessId),{
+                      method:'POST',headers:{'Content-Type':'application/json'},
+                      body:JSON.stringify({maintenanceId:job.id,maintenanceType:job.maintenanceType,
+                        confirmedComplete:true,quickComplete:true,catchUp})
+                    });
+                    const result:TrackerCompletionResponse=await response.json();
+                    if(!response.ok || !result.ok || !result.asset)throw Error(result.error || 'Refresh the schedule and try again.');
+                    saveTrackerAsset(result.asset);
+                    const child=result.asset.openMaintenanceRecords.find(item=>item.id===result.nextRecord?.id);
+                    if(child && cardScheduleReview(child,true)) setResumeReview(child.id);
+                    setNotice({tone:'success',text:'Completed records saved: '+catchUp.entries.length+'.'});
+                  } : undefined}
+                onComplete={asset.permissions.canAddMaintenance ? ()=>setServiceTarget({asset,record:job,fromReview:true}) : undefined}
                 onAdvance={asset.permissions.canCreateMaintenanceSchedules ? async review=>{
                   const endpoint=asset.sharedLink ? `/api/asset-share-links/${asset.sharedLink.token}/assets/${asset.assetId}`
                     : '/api/dealer/maintenance/'+encodeURIComponent(asset.accessId);
@@ -2066,6 +2088,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
         <DesktopServiceModal
           canUpdateUsage={serviceTarget.asset.ownerUserId===serviceTarget.asset.dealerUserId || serviceTarget.asset.permissions.canUpdateUsage===true}
           canManageSchedule={serviceTarget.asset.permissions.canCreateMaintenanceSchedules}
+          pastIntervals={serviceTarget.fromReview}
           askScheduleLink={!serviceTarget.standalone}
           standalone={serviceTarget.standalone}
           checklistEndpoint={`/api/dealer/maintenance/${serviceTarget.asset.accessId}/checklist`}

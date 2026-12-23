@@ -63,9 +63,11 @@ export async function teamMaintenanceResponse(request: Request, recordId?: strin
         completedAt:body.completedAt,completedNotes:body.quickComplete === true ? unknownMaintenanceCompletionNote(record.maintenanceType) : body.completedNotes,maintenanceWork:body.maintenanceWork,
         completedUsage:scope.grant.permissions.updateUsage ? body.completedUsage : undefined,
         completedBy:scope.grant.displayName,
-      },{assetId:record.assetId,allowUnknownDetails:body.quickComplete === true,before:async client=>{
+      },{assetId:record.assetId,allowUnknownDetails:body.quickComplete === true,
+        catchUp:body.quickComplete === true ? body.catchUp : undefined,before:async client=>{
         await lockTeamScope(client,scope,record.assetId,'completeMaintenance');
-        if(body.continueSchedule===false)await lockTeamScope(client,scope,record.assetId,'scheduleMaintenance');
+        if(body.catchUp!==undefined && record.triggerType==='usage')await lockTeamScope(client,scope,record.assetId,'updateUsage');
+        if(body.continueSchedule===false || body.catchUp!==undefined)await lockTeamScope(client,scope,record.assetId,'scheduleMaintenance');
       },after:async(client,done)=>{await auditTeam(client,scope.actor,scope.grant,'Maintenance completed',record.assetId,{maintenanceId:done.id});}});
     }
     const params = new URL(request.url).searchParams;

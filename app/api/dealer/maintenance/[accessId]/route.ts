@@ -97,6 +97,7 @@ export async function POST(request: Request, { params }: { params: { accessId: s
           clientEventId: String(body.clientEventId ?? '').trim(),
         })
       : await completeDealerTrackedMaintenance({
+          catchUp: body.quickComplete === true ? body.catchUp as import('../../../../../lib/maintenance-units').CompletionBatch : undefined,
           dealerUserId: session.user.id,
           accessId: String(params.accessId ?? '').trim(),
           maintenanceId,

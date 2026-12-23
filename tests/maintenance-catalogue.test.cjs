@@ -266,6 +266,34 @@ test('actual maintenance SQL saves snapshots, preserves them on retry and leaves
     assert.equal(stillScheduled.dueUsage,5100);
     assert.equal(stillScheduled.status,'upcoming');
     await mod.cancelAssetMaintenanceRecord(owner,tractor.id);
+    for (const maintenanceType of ['service','checkup']) {
+      const job=await mod.createAssetMaintenanceRecord(owner,{...dual,maintenanceType,dueDate:null,calendarLimit:null,dueUsage:2850});
+      const catchUp={updatedAtIso:job.updatedAtIso,reviewedOn:today,reading:5000,confirmGaps:false,
+        entries:[0,1,2].map(index=>({index,date:'2024-01-0'+(index+1),reading:2850+index*250}))};
+      const save=(batch,after)=>mod.completeAssetMaintenanceRecord(owner,job.id,{completedBy:'Tester'},
+        {allowUnknownDetails:true,catchUp:batch,after});
+      await assert.rejects(save({...catchUp,entries:[catchUp.entries[1]]}),/skip/);
+      await assert.rejects(save({...catchUp,reading:5001}),/Refresh/);
+      await assert.rejects(save({...catchUp,entries:[catchUp.entries[0],catchUp.entries[0]]}),/intervals/);
+      let written=0;
+      await assert.rejects(save(catchUp,async()=>{if(++written===2)throw Error('rollback');}),/rollback/);
+      assert.equal((await mod.getAssetMaintenanceRecordById(owner,job.id)).status,'upcoming');
+      const {nextRecord}=await save(catchUp);
+      assert.equal(nextRecord.currentUsage,5000);
+      assert.equal(nextRecord.dueUsage,3600);
+      assert.equal(scheduleReview(nextRecord,today).count,6);
+      await assert.rejects(save(catchUp),/changed/);
+      const restart={...scheduleReview(nextRecord,today),updatedAtIso:nextRecord.updatedAtIso};
+      const reset=value=>mod.updateAssetMaintenanceRecord(owner,nextRecord.id,{assetId,maintenanceType,review:{...restart,restart:{value}}});
+      await assert.rejects(reset(0),/interval/);
+      const restarted=await reset(300);
+      assert.equal(restarted.dueUsage,5300);
+      assert.equal(restarted.recurringIntervalValue,300);
+      assert.equal(restarted.scheduleReviews[0].count,6);
+      assert.equal(restarted.status,'upcoming');
+      await assert.rejects(reset(300),/changed/);
+      await mod.cancelAssetMaintenanceRecord(owner,restarted.id);
+    }
     await pg.exec('update asset_register_items set hours=110');
     const tenDays = new Date(Date.now()+10*86400000+7200000).toISOString().slice(0,10);
     for (const [amount,unit,status] of [[2,'weeks','due_soon'],[1,'months','due_soon'],[1,'weeks','upcoming'],[0,'days','upcoming']]){
@@ -528,4 +556,22 @@ test('schedule review respects confirmed readings, interval boundaries, month en
   assert.equal(both.count,9);
   assert.equal(both.nextDate,'2027-03-22');
   assert.equal(both.nextUsage,5100);
+});
+
+test('restart intervals use today and the confirmed meter, with hard percentage limits',()=>{
+  const {scheduleReview,restartTargets}=load('lib/maintenance-units.ts');
+  const job={status:'upcoming',triggerType:'usage',usageMetric:'hours',currentUsage:5000,dueUsage:2850,
+    recurringEnabled:true,recurringIntervalValue:250,recurringIntervalUnit:'hours'};
+  const restart=(changes,interval)=>{
+    const record={...job,...changes};
+    return restartTargets(record,scheduleReview(record,'2026-12-23'),interval);
+  };
+  assert.equal(restart({},{value:250}).nextUsage,5250);
+  assert.equal(restart({usageMetric:'km',recurringIntervalUnit:'km'},{value:1000}).nextUsage,6000);
+  const percent={usageMetric:'percentage',recurringIntervalUnit:'percentage',currentUsage:85,dueUsage:50,recurringIntervalValue:10};
+  assert.equal(restart(percent,{value:15}).nextUsage,100);
+  assert.equal(restart(percent,{value:16}),null);
+  assert.deepEqual(restart({calendarLimit:{months:3},dueDate:'2025-05-01'},{value:250,months:6}),
+    {nextUsage:5250,nextDate:'2027-06-23'});
+  assert.equal(restart({triggerType:'date',dueDate:'2024-01-01',recurringIntervalValue:1,recurringIntervalUnit:'weeks'},{value:2}).nextDate,'2027-01-06');
 });

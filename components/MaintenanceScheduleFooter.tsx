@@ -1,8 +1,9 @@
 'use client';
 
-import {useState} from 'react';
+import DateInput from './DateInput';
+import {useState,useEffect} from 'react';
 import {createPortal} from './WebsitePortal';
-import {maintenanceDate, nextCalendarDate, reviewTarget, scheduleReview, type ScheduleReview} from '../lib/maintenance-units';
+import {maintenanceDate, restartTargets, elapsedTarget, validatePastWork, batchLimit, type CompletionBatch, type PastCompletion, type RestartInterval, reviewTarget, scheduleReview, type ScheduleReview} from '../lib/maintenance-units';
 import CostDetailIcon from './CostDetailIcon';
 import MaintenanceEntryChoice, {type ReviewChoice} from './MaintenanceEntryChoice';
 import action from './MaintenanceDialog.module.css';
@@ -16,8 +17,11 @@ type Props = {
   assetId: string;
   assetTitle: string;
   onReading?: () => Promise<unknown>;
-  onComplete?: () => void;
-  onAdvance?: (plan: ScheduleReview & {updatedAtIso:string}) => Promise<void>;
+  resume?: boolean;
+  onResumed?: () => void;
+  onBatch?: (batch:CompletionBatch)=>Promise<void>;
+  onComplete?: (details?:boolean) => void;
+  onAdvance?: (plan: ScheduleReview & {updatedAtIso:string;restart:RestartInterval}) => Promise<void>;
 };
 
 function WarningIcon(){
@@ -41,30 +45,41 @@ function intervalLabel(value:number, unit:string) {
   return value.toLocaleString('en-GB').replaceAll(',', ' ')+' '+label;
 }
 
-function validTarget(value:number|null,metric:string|null){
-  return value==null || (value<1e12 && (metric!=='percentage' || value<=100));
-}
-
-export function cardScheduleReview(record:Job){
+export function cardScheduleReview(record:Job, includeLast=false){
   const today=new Date().toLocaleDateString('en-CA',{timeZone:'Africa/Johannesburg'});
   // Display elapsed intervals from the last actual reading. Only a fresh
   // reading can produce a plan for submission, also checked on the server.
-  return scheduleReview({...record,readingWarning:undefined},today);
+  return scheduleReview({...record,readingWarning:undefined},today,includeLast);
 }
 
-export default function MaintenanceScheduleFooter({record,assetId,assetTitle,onReading,onComplete,onAdvance}:Props){
-  const [step,setStep]=useState<'review'|'confirm'|null>(null);
+export default function MaintenanceScheduleFooter({record,assetId,assetTitle,onReading,onComplete,onAdvance,onBatch,resume,onResumed}:Props){
+  const [step,setStep]=useState<'review'|'confirm'|'method'|'batch'|null>(null);
   const [value,setValue]=useState('');
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
+  const [interval,setIntervalValue]=useState('');
+  const [months,setMonths]=useState('');
+  const [entries,setEntries]=useState<PastCompletion[]>([]);
+  const [confirmGaps,setConfirmGaps]=useState(false);
+  const [last,setLast]=useState(false);
+  useEffect(()=>{
+    if(resume){
+      setLast(true);
+      setStep('review');
+      onResumed?.();
+    }
+  },[resume,onResumed]);
   if(record.status!=='upcoming')return null;
   const warning=record.readingWarning;
-  const plan=cardScheduleReview(record);
+  const plan=cardScheduleReview(record,last || resume);
   if(!plan)return null;
   const preview=step && {...plan,updatedAtIso:record.updatedAtIso};
   const work=record.maintenanceType;
-  const unit=record.usageMetric==='km'?'km':'machine hours';
-  const close=()=>{if(!busy){setStep(null);setValue('');setError('');}};
+  const unit=record.usageMetric==='percentage'?'%':record.usageMetric==='km'?'km':'machine hours';
+  const countText=plan.count===1 ? '1 scheduled '+work+' is due.' : plan.count+' scheduled '+work+'s have passed';
+  const doneLabel=work==='service'?'It was serviced':'Checkup completed';
+  const restartLabel=work==='service'?'It wasn’t serviced':'Checkup wasn’t done';
+  const close=()=>{if(!busy){setStep(null);setEntries([]);setConfirmGaps(false);setValue('');setError('');}};
   async function save(change:()=>Promise<unknown>,finish=true){
     if(busy)return;
     setBusy(true);setError('');
@@ -72,11 +87,22 @@ export default function MaintenanceScheduleFooter({record,assetId,assetTitle,onR
     catch(cause){setError(cause instanceof Error ? cause.message : 'Could not save. Please try again.');}
     finally{setBusy(false);}
   }
-  const advanceAllowed=preview && validTarget(preview.nextUsage,preview.metric);
-  const completedUsage=preview?.reading==null ? null : Math.round((preview.reading+Number(record.recurringIntervalValue))*100)/100;
-  const completedDate=preview && nextCalendarDate(record,preview.reviewedOn);
+  const restart={value:Number(interval),...(record.calendarLimit ? {months:Number(months)} : {})};
+  const next=restartTargets(record,plan,restart);
+  const batch={updatedAtIso:record.updatedAtIso,reviewedOn:plan.reviewedOn,reading:plan.reading,entries,confirmGaps};
+  const gaps=entries.length ? entries[entries.length-1].index+1-entries.length : 0;
+  function changeEntry(index:number, entry?:PastCompletion){
+    setEntries(previous=>[...previous.filter(item=>item.index!==index),...(entry?[entry]:[])].sort((a,b)=>a.index-b.index));
+    setConfirmGaps(false);
+    setError('');
+  }
+  function saveBatch(){
+    const problem=validatePastWork(record,plan!,batch);
+    if(problem){setError(problem);return;}
+    if(onBatch)void save(()=>onBatch(batch));
+  }
   const asset=/\btractor\b/i.test([record.assetKind,record.assetCategoryLabel,assetTitle].join(' ')) ? 'tractor' : 'asset';
-  const question=work==='service' ? `Has this ${asset} just been serviced?` : `Has this ${asset} just had a checkup?`;
+  const question=work==='service' ? `Has this ${asset} been serviced?` : `Has this ${asset} had a checkup?`;
   function nextDue(date:string|null,usage:number|null){
     const target=reviewTarget(date,usage,record.usageMetric).replace('machine hour','hour');
     return <>Next {work} {usage==null?'on':'at'} <b className={styles.targetValue}>{target}</b>{date && usage!=null?', whichever comes first':''}.</>;
@@ -84,36 +110,43 @@ export default function MaintenanceScheduleFooter({record,assetId,assetTitle,onR
   const choices:ReviewChoice[]=[];
   if(preview && step==='review'){
     if(onComplete)choices.push({
-      tone:'green',icon:<CostDetailIcon kind="clipboardCheck"/>,label:`Yes, record the ${work}`,
-      onClick:()=>{close();onComplete();},
-      description:<span className={styles.outcome}>{warning ? `Enter the reading at the time of the ${work}.` : validTarget(completedUsage,preview.metric)
-        ? nextDue(completedDate,completedUsage) : 'Review the meter limit before scheduling more work.'}</span>,
+      tone:'red',icon:<CostDetailIcon kind="clipboardCheck"/>,label:doneLabel,
+      onClick:()=>{if(onBatch && !warning)setStep('method');else {close();onComplete(true);}},
+      description:<span className={styles.outcome}>Add completed {work}s to the maintenance history.</span>,
     });
-    if(advanceAllowed)choices.push({
+    choices.push({
       tone:'blue',icon:<CostDetailIcon kind="calendarPlus"/>,
-      label:onComplete?'No, update the schedule only':'Update the schedule only',
-      onClick:()=>setStep('confirm'),
-      description:<span className={styles.outcome}>{warning ? onReading ? 'Confirm current usage to see the next target.' :
-        'Ask the owner to confirm current usage first.' : nextDue(preview.nextDate,preview.nextUsage)}
-        <br/>No {work} will be recorded.</span>,
+      label:onComplete?restartLabel:'Restart schedule',
+      onClick:()=>{
+        setIntervalValue(String(record.recurringIntervalValue));
+        setMonths(String(record.calendarLimit?.months ?? ''));
+        setStep('confirm');
+      },
+      description:<span className={styles.outcome}>Restart from {plan.reading==null?'today':'the current reading'}.<br/>No {work} will be recorded.</span>,
     });
+  }
+  if(step==='method' && onComplete){
+    choices.push({tone:'blue',icon:<CostDetailIcon kind="clipboardCheck"/>,label:'Quick completion',
+      description:'Select completed intervals and confirm their dates.',onClick:()=>setStep('batch')},
+      {tone:'green',icon:<CostDetailIcon kind="document"/>,label:'Record '+work+' details',
+       description:'Add one record with work and notes.',onClick:()=>{close();onComplete(true);}});
   }
   return <div className={styles.banner} data-kind="intervals" onClick={e=>e.stopPropagation()}>
     <WarningIcon/>
     <div className={styles.copy}>
-      <strong>{plan.count} scheduled {work}s have passed</strong>
+      <strong>{countText}</strong>
       <span>{onAdvance ? `You can update the schedule now and add past ${work} records later.` : 'Check the maintenance history with the owner.'}</span>
     </div>
     {onAdvance && <div className={styles.actions}>
       <button type="button" className={styles.review} onClick={()=>setStep('review')}>Review schedule</button>
     </div>}
     {preview && onAdvance && createPortal(<MaintenanceEntryChoice key={step} step="review" choices={choices}
-      title={step==='review' ? (onComplete ? question : 'Update the schedule?') : warning ? 'Confirm current usage' : 'Move the schedule forward?'}
-      assetTitle={assetTitle} busy={busy} onClose={close} footer={step==='confirm'?<>
+      title={step==='review' ? (onComplete ? question : 'Update the schedule?') : step==='method' || step==='batch' ? 'Add completed '+work+'s' : warning ? 'Confirm current usage' : 'Restart '+work+' schedule'}
+      assetTitle={assetTitle} busy={busy} onClose={close} footer={step!=='review'?<>
         <button type="button" className={action.cancelAction} disabled={busy}
-          onClick={()=>{setStep('review');setError('');}}>Back</button>
-        {!warning && advanceAllowed && <button type="button" className={action.primaryAction} disabled={busy}
-          onClick={()=>void save(()=>onAdvance(preview))}>{busy?'Saving…':'Confirm new target'}</button>}
+          onClick={()=>{setStep(step==='batch'?'method':'review');setError('');}}>Back</button>
+        {step==='batch' ? <button type="button" className={action.primaryAction} disabled={busy || !entries.length || (!!gaps && !confirmGaps)} onClick={saveBatch}>{busy?'Saving…':'Save selected ('+entries.length+')'}</button> : step==='confirm' && !warning && next && <button type="button" className={action.primaryAction} disabled={busy}
+          onClick={()=>void save(()=>onAdvance({...preview,restart}))}>{busy?'Saving…':'Restart schedule'}</button>}
       </>:undefined}>
       <div className={styles.body} data-summary={choices.length>0 || undefined}>
         {step==='review' ? <>
@@ -128,9 +161,32 @@ export default function MaintenanceScheduleFooter({record,assetId,assetTitle,onR
           </div>
           <div className={styles.notice}>
             <WarningIcon/>
-            <strong>{preview.count} scheduled {work}s have passed.</strong>
+            <strong>{countText}</strong>
           </div>
-          {!advanceAllowed && <p role="alert">The next target exceeds the meter limit. Edit the schedule instead.</p>}
+          <p>You can add past {work} records later.</p>
+        </> : step==='method' ? <p>First due {reviewTarget(plan.fromDate,plan.fromUsage,plan.metric)} · {plan.count} {plan.count===1?'interval':'intervals'} to review</p>
+        : step==='batch' ? <>
+          <p>Select only work you know was completed. Confirm each date{plan.metric?' and meter reading':''} before saving.</p>
+          {plan.count>batchLimit && <p>Showing the first {batchLimit} intervals. You can continue after saving.</p>}
+          <div className={styles.intervals}>
+            {Array.from({length:Math.min(plan.count,batchLimit)},(_,index)=>{
+              const target=elapsedTarget(record,plan,index);
+              const selected=entries.find(e=>e.index===index);
+              const label=reviewTarget(target.date,target.usage,plan.metric);
+              return <div key={index} className={styles.intervalRow}>
+                <label><input type="checkbox" disabled={busy} checked={!!selected}
+                  onChange={e=>changeEntry(index,e.target.checked?{index,date:'',reading:target.usage}:undefined)}/>{label}</label>
+                {selected && <>
+                  <DateInput aria-label={'Completion date for '+label} max={plan.reviewedOn} value={selected.date} disabled={busy}
+                    onValueChange={date=>changeEntry(index,{...selected,date})} required/>
+                  {plan.metric && target.usage==null && <label>Actual {unit}<input type="number" step=".01" min="0" max={plan.reading??undefined}
+                    disabled={busy} value={selected.reading??''} onChange={e=>changeEntry(index,{...selected,reading:e.target.value===''?null:Number(e.target.value)})}/></label>}
+                </>}
+              </div>;
+            })}
+          </div>
+          {gaps>0 && <label className={styles.gaps}><input type="checkbox" disabled={busy} checked={confirmGaps} onChange={e=>setConfirmGaps(e.target.checked)}/>
+            Skip {gaps} earlier unselected {gaps===1?'interval':'intervals'} without marking work complete.</label>}
         </> : warning ? onReading ? (
           <form className={styles.form} onSubmit={e=>{
             e.preventDefault();
@@ -151,10 +207,22 @@ export default function MaintenanceScheduleFooter({record,assetId,assetTitle,onR
             </label>
             <button type="submit" disabled={busy}>{busy?'Saving…':'Confirm reading'}</button>
           </form>
-        ) : <p>Ask the owner to confirm current usage before moving the schedule forward.</p> : !advanceAllowed ?
-          <p role="alert">The next target exceeds the meter limit. Edit the schedule instead.</p> : <>
-          <p>{nextDue(preview.nextDate,preview.nextUsage)} No {work} will be recorded.</p>
-          <p>Only move forward if the asset can wait until then.</p>
+        ) : <p>Ask the owner to confirm current usage before moving the schedule forward.</p> : <>
+          <div className={styles.targets}><strong>{plan.reading==null?'Today':'Current reading'}</strong>
+            {reviewTarget(plan.reading==null?plan.reviewedOn:null,plan.reading,plan.metric)}</div>
+          <div className={styles.form}>
+            <label>Repeat every ({plan.metric ? unit : record.recurringIntervalUnit})
+              <input type="number" step={plan.metric?'0.01':'1'} min={plan.metric?'0.01':'1'} disabled={busy}
+                value={interval} onChange={e=>setIntervalValue(e.target.value)}/>
+            </label>
+            {record.calendarLimit && <label>Or every (months)
+              <input type="number" step="1" min="1" max="1200" disabled={busy} value={months} onChange={e=>setMonths(e.target.value)}/>
+            </label>}
+          </div>
+          {next ? <p aria-live="polite">{nextDue(next.nextDate,next.nextUsage)}</p>
+            : <p role="alert">Enter a positive interval within the {plan.metric==='percentage'?'100%':'schedule'} limit.</p>}
+          <p>No {work} will be recorded. The skipped intervals will stay in the history.</p>
+          <p>Only restart if this asset can wait until the next {work}.</p>
         </>}
         {error && <p role="alert">{error}</p>}
       </div>

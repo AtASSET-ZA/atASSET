@@ -1,7 +1,7 @@
 'use client';
 
 import MaintenanceScheduleFooter, {ReviewHistory, cardScheduleReview} from '../../components/MaintenanceScheduleFooter';
-import { maintenanceUnit, nextMaintenancePreview } from '../../lib/maintenance-units';
+import { maintenanceUnit, nextMaintenancePreview, type CompletionBatch } from '../../lib/maintenance-units';
 import WholeRowGrid from '../../components/WholeRowGrid';
 import { PageHelpHeading } from '../../components/PageHelp';
 import { useDesktopControls } from '../../components/DesktopWorkspace';
@@ -603,6 +603,8 @@ export default function MaintenanceClient({
   const [initialLaunchHandled, setInitialLaunchHandled] = useState(!initialOpenAdd && !initialOpenChecklists);
   const [quickLaunchActive, setQuickLaunchActive] = useState(false);
   const [recordPendingDelete, setRecordPendingDelete] = useState<MaintenanceRecord | null>(null);
+  const [reviewingPast,setReviewingPast]=useState(false);
+  const [resumeReview,setResumeReview]=useState<string|null>(null);
   const [recordPendingComplete, setRecordPendingComplete] = useState<MaintenanceRecord | null>(null);
   const [quickReading,setQuickReading]=useState('');
   const [scheduleNext, setScheduleNext] = useState(true);
@@ -772,6 +774,13 @@ export default function MaintenanceClient({
   const safePage = Math.min(page, totalPages);
   const pagedRecords = filteredRecords.slice((safePage - 1) * pageLimit, safePage * pageLimit);
   const filtersCount = activeFilterCount(activeFilters);
+
+  useEffect(()=>{
+    if(!resumeReview)return;
+    const index=filteredRecords.findIndex(item=>item.id===resumeReview);
+    if(index<0)setResumeReview(null);
+    else setPage(Math.floor(index/pageLimit)+1);
+  },[resumeReview,filteredRecords,pageLimit]);
 
   useEffect(() => {
     setPage(1);
@@ -981,9 +990,10 @@ export default function MaintenanceClient({
     }
   }
 
-  function openComplete(record: MaintenanceRecord) {
+  function openComplete(record: MaintenanceRecord, fromReview=false) {
     if (!desktop.allow('completeMaintenance')) return;
     setNotice(null);
+    setReviewingPast(fromReview);
     setRecordPendingComplete(record);
     setModalMode('completion-choice');
   }
@@ -995,6 +1005,29 @@ export default function MaintenanceClient({
     setQuickReading('');
     setRecordPendingQuickClear(record);
     setModalMode('quick-clear');
+  }
+
+  function resumeAfterCompletion(record:MaintenanceRecord, payload:MaintenancePayload) {
+    const child=payload.nextRecord ?? payload.records?.find(item=>item.generatedFromMaintenanceId===record.id);
+    if(child && cardScheduleReview(child,true)) setResumeReview(child.id);
+  }
+
+  async function saveIntervalBatch(record:MaintenanceRecord,catchUp:CompletionBatch) {
+    if(completeRequestInFlight.current)throw Error('Wait for the current save to finish.');
+    completeRequestInFlight.current=true;
+    try {
+      const response=await desktop.request(buildCompletionUrl(record.id,activeFilters),{
+        method:'PATCH',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({status:'done',quickComplete:true,confirmedComplete:true,continueSchedule:true,catchUp})
+      });
+      const payload:MaintenancePayload=await response.json();
+      if(!response.ok || !payload.ok)throw Error(payload.error || 'Check the selected intervals and try again.');
+      applyPayload(payload);
+      setNotice({type:'success',text:'Completed records saved: '+catchUp.entries.length+'.'});
+      resumeAfterCompletion(record,payload);
+    } finally {
+      completeRequestInFlight.current=false;
+    }
   }
 
   async function completeMaintenance(record: MaintenanceRecord, completion: DesktopServiceCompletion) {
@@ -1031,6 +1064,8 @@ export default function MaintenanceClient({
           ? 'Maintenance saved. The recurring schedule has ended.'
           : 'Maintenance marked done.',
       });
+      if(reviewingPast && completion.linkToScheduledMaintenance!==false)
+        resumeAfterCompletion(record,payload);
       closeModal();
     } catch (error) {
       setNotice({
@@ -1343,7 +1378,13 @@ export default function MaintenanceClient({
                     </section>
                     {canComplete && <MaintenanceScheduleFooter record={record} assetId={record.assetId} assetTitle={record.assetTitle}
                       onReading={!desktop.workspace ? ()=>loadData(activeFilters,{silent:true}) : undefined}
-                      onComplete={desktop.can('completeMaintenance') ? ()=>openComplete(record) : undefined}
+                      resume={resumeReview===record.id} onResumed={()=>setResumeReview(null)}
+                      onBatch={desktop.can('completeMaintenance') && desktop.can('scheduleMaintenance') &&
+                        (record.triggerType==='date' || desktop.can('updateUsage')) ? batch=>saveIntervalBatch(record,batch) : undefined}
+                      onComplete={desktop.can('completeMaintenance') ? details=>{
+                        openComplete(record,true);
+                        if(details)setModalMode('complete');
+                      } : undefined}
                       onAdvance={desktop.can('scheduleMaintenance') ? async review=>{
                         const response=await desktop.request('/api/maintenance/'+encodeURIComponent(record.id),{
                           method:'PATCH',headers:{'Content-Type':'application/json'},
@@ -1351,7 +1392,7 @@ export default function MaintenanceClient({
                         });
                         const result=await response.json();
                         if(!response.ok || !result.ok) throw Error(result.error || 'Refresh and review the schedule again.');
-                        setNotice({type:'success',text:'Schedule moved forward. Add earlier work any time under View details.'});
+                        setNotice({type:'success',text:'Schedule restarted. Add earlier work any time under View details.'});
                         await loadData(activeFilters);
                       } : undefined}/>}
                   </MaintenanceDetailsCard>
@@ -1650,11 +1691,16 @@ export default function MaintenanceClient({
       {modalMode === 'complete' && recordPendingComplete ? (
         <DesktopServiceModal
           record={recordPendingComplete}
+          pastIntervals={reviewingPast}
           canUpdateUsage={desktop.can('updateUsage')}
           canManageSchedule={desktop.can('scheduleMaintenance')}
           busy={busyCompleteId === recordPendingComplete.id}
-          askScheduleLink
-          onBack={() => setModalMode('completion-choice')}
+          askScheduleLink={!reviewingPast}
+          onBack={() => {
+            if (!reviewingPast) return setModalMode('completion-choice');
+            closeModal();
+            setResumeReview(recordPendingComplete.id);
+          }}
           onClose={closeModal}
           onSubmit={(completion) => completeMaintenance(recordPendingComplete, completion)}
         />

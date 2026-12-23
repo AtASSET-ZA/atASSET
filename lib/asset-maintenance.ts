@@ -1,5 +1,5 @@
 import { parseScheduleRouting, type ScheduleRouting } from './schedule-routing';
-import { maintenanceUnit, addDateInterval, nextCalendarDate, scheduleReview, type ScheduleReview } from './maintenance-units';
+import { maintenanceUnit, addDateInterval, nextCalendarDate, scheduleReview, restartTargets, elapsedTarget, validatePastWork, type CompletionBatch, type ScheduleReview } from './maintenance-units';
 import { registerAssetDetailLine } from './asset-display-details';
 import {estimatedServiceDate} from './average-usage-math';
 import {installMaintenanceAssetLifecycle} from './maintenance-asset-lifecycle';
@@ -199,6 +199,7 @@ export type AssetMaintenanceStandaloneCompletionInput = AssetMaintenanceComplete
 };
 
 export type AssetMaintenanceCompletionGuard = {
+  catchUp?: CompletionBatch;
   after?: (client: import('pg').PoolClient, record: AssetMaintenanceRecord) => Promise<void>;
   before?: (client: import('pg').PoolClient) => Promise<void>;
   assetId?: string | null;
@@ -2065,20 +2066,34 @@ export async function updateAssetMaintenanceRecord(userId: string, maintenanceId
       AND coalesce(to_jsonb(a)->>'lifecycle_state','active')='active' FOR UPDATE`, [userId, scheduled.assetId]);
     if (!locked.rowCount || input.assetId !== scheduled.assetId) throw Error('MAINTENANCE_NOT_FOUND');
     const current = await getAssetMaintenanceRecordByIdWithClient(db,userId,maintenanceId,true);
-    const plan = current && scheduleReview(current,todayJohannesburgDateOnly());
+    let plan = current && scheduleReview(current,todayJohannesburgDateOnly(),!!current.generatedFromMaintenanceId);
     const expected = input.review;
     if (!current || current.assetId !== scheduled.assetId || !plan || !isRecord(expected) ||
         expected.updatedAtIso !== current.updatedAtIso || input.maintenanceType !== current.maintenanceType ||
         Object.entries(plan).some(([key,value]) => expected[key] !== value)) {
       throw Error('The schedule or reading changed. Refresh and review it again.');
     }
+    let interval = current.recurringIntervalValue;
+    let limit = current.calendarLimit;
+    if (expected.restart !== undefined) {
+      const restart = expected.restart;
+      if (!isRecord(restart) || typeof restart.value !== 'number' ||
+          (limit && typeof restart.months !== 'number')) throw Error('Enter a valid repeat interval.');
+      const months = typeof restart.months === 'number' ? restart.months : undefined;
+      const targets = restartTargets(current, plan, {value:restart.value,months});
+      if (!targets) throw Error('Check the interval and meter limit.');
+      interval = restart.value;
+      if (limit) limit = {...limit,months:months!};
+      plan = {...plan,...targets};
+    }
     if (plan.nextUsage != null && (plan.nextUsage >= 1e12 || (plan.metric === 'percentage' && plan.nextUsage > 100)))
       throw Error('The next reading exceeds the meter limit. Edit the schedule instead.');
     await db.query(`UPDATE public.asset_maintenance_records SET due_date=$3::date, due_usage=$4,
       schedule_reviews=coalesce(schedule_reviews,'[]'::jsonb) || $5::jsonb,
+      recurring_interval_value=$6, calendar_limit=$7::jsonb,
       reminder_revision=clock_timestamp(), alert_noted_at=null, updated_at=clock_timestamp()
       WHERE user_id=$1 AND id=$2::uuid AND status='upcoming'`,
-      [userId, maintenanceId, plan.nextDate, plan.nextUsage, JSON.stringify([plan])]);
+      [userId, maintenanceId, plan.nextDate, plan.nextUsage, JSON.stringify([{...plan,previousInterval:current.recurringIntervalValue,interval}]),interval,limit ?? null]);
     const reviewed = await getAssetMaintenanceRecordByIdWithClient(db,userId,maintenanceId);
     if (!reviewed) throw Error('MAINTENANCE_NOT_FOUND');
     await guard.after?.(db, reviewed);
@@ -2322,6 +2337,45 @@ async function createNextRecurringRecord(
     : getActiveRecurringChild(client, userId, completedRecord.id);
 }
 
+// The caller holds both the asset and job locks. Each confirmed interval uses
+// the ordinary recurring chain and routing. Never write past readings to the asset.
+async function recordPastIntervals(client: PoolClient, userId: string, first: AssetMaintenanceRecord,
+  batch: CompletionBatch, actor: string, guard: AssetMaintenanceCompletionGuard) {
+  const plan = scheduleReview(first,todayJohannesburgDateOnly(),!!first.generatedFromMaintenanceId);
+  if (!guard.allowUnknownDetails || !actor || !plan || !batch || batch.updatedAtIso !== first.updatedAtIso)
+    throw Error('The schedule or reading changed. Refresh and review it again.');
+  const error = validatePastWork(first,plan,batch);
+  if (error) throw Error(error);
+  let job = first;
+  let previous = -1;
+  let completed = first;
+  for (const entry of batch.entries) {
+    const target = elapsedTarget(first,plan,entry.index);
+    const skipped = entry.index - previous - 1;
+    const dueDate = target.date ?? job.dueDate;
+    const dueUsage = target.usage ?? job.dueUsage;
+    const history = skipped ? [{...plan, count:skipped, fromDate:job.dueDate,fromUsage:job.dueUsage,
+      nextDate:dueDate,nextUsage:dueUsage}] : [];
+    const update = await client.query(`UPDATE public.asset_maintenance_records
+      SET status='done', completed_at=$3::timestamptz, completed_usage=$4, completed_by=$5,
+          completed_notes=$6, due_date=$7::date, due_usage=$8, alert_noted_at=now(), updated_at=clock_timestamp(),
+          schedule_reviews=coalesce(schedule_reviews,'[]'::jsonb) || $9::jsonb
+      WHERE user_id=$1 AND id=$2::uuid AND status='upcoming' RETURNING id`,
+      [userId,job.id,entry.date+'T12:00:00+02:00',entry.reading,actor,
+       unknownMaintenanceCompletionNote(job.maintenanceType),dueDate,dueUsage,JSON.stringify(history)]);
+    if (update.rows.length !== 1) throw Error('The schedule changed. Refresh and try again.');
+    const saved = await getAssetMaintenanceRecordByIdWithClient(client,userId,job.id);
+    if (!saved || saved.status!=='done') throw Error('MAINTENANCE_NOT_FOUND');
+    completed = saved;
+    const child = await createNextRecurringRecord(client,userId,completed);
+    if (!child || child.status!=='upcoming') throw Error('Could not continue the recurring schedule.');
+    await guard.after?.(client,completed);
+    job = child;
+    previous = entry.index;
+  }
+  return {completed,nextRecord:job};
+}
+
 export async function completeAssetMaintenanceRecord(
   userId: string,
   maintenanceId: string,
@@ -2367,6 +2421,11 @@ export async function completeAssetMaintenanceRecord(
       throw new Error('MAINTENANCE_NOT_FOUND');
     }
 
+    if (guard.catchUp !== undefined) {
+      const result = await recordPastIntervals(client,userId,existing,guard.catchUp,asText(input.completedBy),guard);
+      await client.query('commit');
+      return result;
+    }
     if (input.offlineEventId && existing.status === 'done') {
       const receipt = await client.query('select 1 from public.app_offline_completions where user_id = $1 and event_id = $2 and maintenance_id = $3::uuid', [userId, input.offlineEventId, maintenanceId]);
       if (!receipt.rowCount) throw new Error('COMPLETION_ALREADY_RECORDED');

@@ -65,6 +65,7 @@ type Props = {
   record: DesktopServiceRecord;
   busy?: boolean;
   canManageSchedule?: boolean;
+  pastIntervals?: boolean;
   askScheduleLink?: boolean;
   dealerAppMode?: boolean;
   standalone?: boolean;
@@ -105,6 +106,7 @@ export default function DesktopServiceModal({
   canUpdateUsage = true,
   busy: submitting = false,
   canManageSchedule = true,
+  pastIntervals = false,
   askScheduleLink = false,
   checklistEndpoint,
   dealerAppMode = false,
@@ -175,8 +177,8 @@ export default function DesktopServiceModal({
   const repairOptions = mode === 'serviced' ? checklistOptions(repairChecklist, 'repaired') : [];
   const options = [...(checklist.items.length ? checklistOptions(checklist, mode) : (mode === 'checked' ? checkedOptionsForProfile(profile) : servicedOptionsForProfile(profile)).map((option, index) => ({ ...option, id: `fallback_${index}` }))), ...repairOptions];
   const today = todayInputValue();
-  const [completedAt, setCompletedAt] = useState(today);
-  const [completedUsage, setCompletedUsage] = useState(standalone || record.readingWarning || record.currentUsage === null ? '' : String(record.currentUsage));
+  const [completedAt, setCompletedAt] = useState(pastIntervals ? '' : today);
+  const [completedUsage, setCompletedUsage] = useState(pastIntervals || standalone || record.readingWarning || record.currentUsage === null ? '' : String(record.currentUsage));
   const [company, setCompany] = useState('');
   const [mechanic, setMechanic] = useState(initialOperatorName || (record.maintenanceType === 'checkup' ? record.assignedName?.trim() || '' : ''));
   const [notesOpen, setNotesOpen] = useState(false);

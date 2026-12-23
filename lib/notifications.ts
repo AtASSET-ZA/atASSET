@@ -107,6 +107,7 @@ type AssetScanNotificationRow = {
 };
 
 type ListHeaderNotificationsInput = {
+  groupDiscovery?: boolean;
   userId: string;
   accountType: AccountRole | string | null | undefined;
   includeCostBudgetNotifications?: boolean;
@@ -721,9 +722,20 @@ async function listPartnerLeadNotifications(userId: string, inboxPath?: string):
   }
 }
 
-async function listOwnerAssetDiscoveryNotifications(userId: string): Promise<HeaderNotificationItem[]> {
+async function listOwnerAssetDiscoveryNotifications(userId: string, group = false): Promise<HeaderNotificationItem[]> {
   try {
-    const enquiries = await listPendingAssetDiscoveryEnquiriesForOwner(userId);
+    const enquiries = await listPendingAssetDiscoveryEnquiriesForOwner(userId, true);
+    if (group && enquiries.length > 1) {
+      const latest = enquiries[0];
+      return [{
+        id: `asset-discovery-owner:group:${latest.id}:${enquiries.length}`,
+        actionRequired: true, priority: true, category: 'asset_discovery', tone: 'warning',
+        title: `${enquiries.length} Discovery enquiries`,
+        body: 'Review pending enquiries in Manage my assets.',
+        href: '/asset-discovery?view=manage&enquiries=1',
+        createdAtIso: isoFallback(latest.createdAtIso || latest.updatedAtIso),
+      }];
+    }
 
     return enquiries.map((enquiry) => {
       const assetName = `${enquiry.asset.brand} ${enquiry.asset.model}`.trim();
@@ -765,11 +777,12 @@ async function listRequesterAssetDiscoveryNotifications(userId: string): Promise
         actionRequired: false,
         category: 'asset_discovery',
         tone: approved ? 'success' : 'warning',
-        title: approved ? 'Asset enquiry approved' : 'Owner is not selling currently',
+        title: approved ? 'Asset enquiry approved' : 'Enquiry declined',
         body: approved
             ? `Your enquiry for ${assetName} was approved.`
-            : `The owner is not interested in selling ${assetName} right now.${retryDate ? ` You can enquire again after ${retryDate}.` : ''}`,
-        href: '',
+            : `The owner declined your enquiry for ${assetName}.${retryDate ? ` You can enquire again after ${retryDate}.` : ''}`,
+        href: `/asset-discovery?openAsset=${encodeURIComponent(enquiry.assetId)}`,
+        assetId: enquiry.assetId,
         createdAtIso: isoFallback(enquiry.updatedAtIso),
         assetDiscoveryEnquiryId: enquiry.id,
       } satisfies HeaderNotificationItem;
@@ -910,7 +923,7 @@ export async function listComputedHeaderNotifications(input: ListHeaderNotificat
           : listOwnerCostBudgetNotifications(input.userId),
         listOpenPartnerNoteNotifications(input.userId),
         listOwnerLeadNotifications(input.userId),
-        listOwnerAssetDiscoveryNotifications(input.userId),
+        listOwnerAssetDiscoveryNotifications(input.userId, input.groupDiscovery),
         listRequesterAssetDiscoveryNotifications(input.userId),
         listMarketplaceSourcingNotifications(input.userId),
         listOwnerRecurringMaintenanceNotifications(input.userId),
@@ -927,7 +940,7 @@ export async function listComputedHeaderNotifications(input: ListHeaderNotificat
               createdAtIso: item.createdAtIso,
             })))
           : Promise.resolve([]),
-        accountType === 'dealer' ? listOwnerAssetDiscoveryNotifications(input.userId) : Promise.resolve([]),
+        accountType === 'dealer' ? listOwnerAssetDiscoveryNotifications(input.userId, input.groupDiscovery) : Promise.resolve([]),
         accountType === 'dealer'
           ? listRequesterAssetDiscoveryNotifications(input.userId)
           : Promise.resolve([]),

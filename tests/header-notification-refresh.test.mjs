@@ -40,6 +40,22 @@ test('Discovery approval produces a new requester notification linked to the enq
   const start=notifications.indexOf('async function listRequesterAssetDiscoveryNotifications(');
   const end=notifications.indexOf('async function listMarketplaceSourcingNotifications(',start);
   const code=ts.transpileModule(notifications.slice(start,end),{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
-  const list=new Function('listRecentAssetDiscoveryEnquiriesForRequester','isoFallback',`${code};return listRequesterAssetDiscoveryNotifications;`)(async id=>{assert.equal(id,'requester');return [{id:'enquiry',status:'approved',updatedAtIso:'2026-10-19T03:00:00Z',asset:{brand:'Toyota',model:'Hilux'}}];},value=>value);
-  const [notice]=await list('requester');assert.equal(notice.title,'Asset enquiry approved');assert.equal(notice.assetDiscoveryEnquiryId,'enquiry');assert.match(notice.id,/asset-discovery-requester:enquiry:approved:/);assert.equal(notice.actionRequired,false);
+  const list=new Function('listRecentAssetDiscoveryEnquiriesForRequester','isoFallback',`${code};return listRequesterAssetDiscoveryNotifications;`)(async id=>{assert.equal(id,'requester');return [{id:'enquiry',assetId:'asset',status:'approved',updatedAtIso:'2026-10-19T03:00:00Z',asset:{brand:'Toyota',model:'Hilux'}}];},value=>value);
+  const [notice]=await list('requester');assert.equal(notice.href,'/asset-discovery?openAsset=asset');assert.equal(notice.title,'Asset enquiry approved');assert.equal(notice.assetDiscoveryEnquiryId,'enquiry');assert.match(notice.id,/asset-discovery-requester:enquiry:approved:/);assert.equal(notice.actionRequired,false);
+});
+
+test('Discovery groups web requests and returns to a single direct action after review',async()=>{
+  const source=readFileSync(new URL('../lib/notifications.ts',import.meta.url),'utf8');
+  const part=source.slice(source.indexOf('async function listOwnerAssetDiscoveryNotifications('), source.indexOf('async function listRequesterAssetDiscoveryNotifications('));
+  const code=ts.transpileModule(part,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
+  const pending=['a','b'].map(id=>({id,asset:{brand:'Claas',model:'Axion'},updatedAtIso:'2026-12-01'}));
+  const list=new Function('listPendingAssetDiscoveryEnquiriesForOwner','isoFallback',code+';return listOwnerAssetDiscoveryNotifications;')(async()=>pending,v=>v);
+  const group=await list('owner',true);
+  assert.equal(group.length,1);
+  assert.equal(group[0].href,'/asset-discovery?view=manage&enquiries=1');
+  assert.equal((await list('owner',false)).length,2);
+  pending.pop();
+  assert.equal((await list('owner',true))[0].assetDiscoveryEnquiryId,'a');
+  pending.pop();
+  assert.deepEqual(await list('owner',true),[]);
 });

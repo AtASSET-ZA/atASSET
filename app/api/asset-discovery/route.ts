@@ -166,7 +166,9 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error("asset-discovery POST failed", error);
     const message = errorMessage(error, "Failed to send enquiry.");
-    const status = message.includes("not available")
+    const status = message.startsWith("Discovery enquiries suspended") ? 403
+      : message.startsWith("Enquiry limit reached") ? 429
+      : message.includes("not available")
       ? 404
       : message.includes("again after") || message.includes("pending")
         ? 409

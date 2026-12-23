@@ -141,6 +141,18 @@ const evidence=path.join(root,'.next/admin-review-validation');
     workRequests.push(new URL(url).searchParams);
     return respond({ok:true,activeSession:null,history:{startIso:'2026-09-14T00:00:00Z',endIso:'2026-09-21T00:00:00Z',sessions:workMode?[{id:'work-one',clientUserId:'owner',clientName:user.name,clientEmail:user.email,clientAccountType:'owner',startedAtIso:now,stoppedAtIso:now,durationSeconds:3600,note:'Original note',includeInReport:true,showTimesInReport:true,showNoteInReport:true,pages:[]}]:[]}});
    }
+   if(url.includes('/api/admin/discovery/enquiries')){
+     if(request.method()==='PATCH'){
+       const {action,userId,reason}=JSON.parse(request.postData());
+       assert.equal(userId,'buyer');assert.equal(reason,'Reviewed');assert.equal(action,'suspend');
+       return respond({ok:true});
+     }
+     return respond({summary:{total:1,people:1,approved:0,pending:1,declined:0,minutes:null},
+       limits:{hourly:5,daily:15,per_owner:3},accounts:[],history:[],enquiries:[{
+         id:'example',user_id:'buyer',name:'Test buyer',asset:'Claas Axion',owner:'Example farm',
+         owner_user_id:'farm',created_at:now,volume:1,status:'pending',requester_message:'Available for hire?'
+       }]});
+   }
    if(url.includes('/api/admin/discovery'))return failReport?respond({error:'Report unavailable'},503):respond({ok:true,report:discovery});
    if(url.includes('/api/admin/valuations'))return failReport?respond({error:'Report unavailable'},503):respond({ok:true,report:valuations});
    if(url.startsWith('https://admin.test/'))return request.respond({contentType:'text/html',body:'<html><body></body></html>'});
@@ -167,6 +179,20 @@ const evidence=path.join(root,'.next/admin-review-validation');
    await page.waitForSelector('h1');
    await page.evaluate(()=>document.fonts.ready);
    assert.deepEqual(errors,[],section+' runtime');
+  }
+  if (process.env.ADMIN_ENQUIRY_QA) {
+    await open('discovery');
+    await page.click('button::-p-text(Enquiries)');
+    await page.waitForSelector('article summary');
+    await page.click('article summary');
+    await page.waitForSelector('blockquote',{visible:true});
+    assert.equal(await page.$eval('blockquote',e=>e.textContent),'Available for hire?');
+    await page.type('input[name=reason]','Reviewed');
+    await page.click('button[value=suspend]');
+    await page.waitForFunction(()=>document.body.textContent.includes('Changes saved.'));
+    assert.deepEqual(errors,[]);
+    console.log('PASS admin enquiry review and suspension');
+    return;
   }
   if (process.env.ADMIN_ACCOUNT_EDITOR_QA) {
     await open('accounts');

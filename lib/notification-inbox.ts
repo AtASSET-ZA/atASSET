@@ -305,6 +305,7 @@ export async function listNotificationInbox(
     userId: input.userId,
     accountType: input.accountType,
     includeCostBudgetNotifications: input.includeCostBudgetNotifications,
+    groupDiscovery: input.viewerKey === `account:${input.userId}`,
     sharedAssetViewerEmail: input.viewerKey === `account:${input.userId}` ? input.email : undefined,
   });
   await syncNotificationSnapshots(stateKey, currentNotifications);
@@ -328,6 +329,7 @@ export async function listNotificationInbox(
       from public.user_notifications
       where user_id = $1
         and ($3::boolean or category <> 'cost_budget')
+        and (category <> 'asset_discovery' or event_key = any($4::text[]))
         and (category <> 'billing' or exists (select 1 from aim4price_billing_invoices i where ('billing-invoice:' || i.id::text)=event_key and i.status='issued'))
       order by
         case when action_required and resolved_at is null then 0 else 1 end,
@@ -336,7 +338,7 @@ export async function listNotificationInbox(
         event_key desc
       limit $2
     `,
-    [stateKey, MAX_INBOX_HISTORY, input.includeCostBudgetNotifications !== false],
+    [stateKey, MAX_INBOX_HISTORY, input.includeCostBudgetNotifications !== false, currentNotifications.filter(item => item.category === 'asset_discovery').map(item => item.id)],
   );
 
   const currentKeys = new Set(currentNotifications.map((item) => item.id));

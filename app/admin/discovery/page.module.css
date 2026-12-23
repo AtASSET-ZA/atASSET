@@ -1335,3 +1335,55 @@
   :global(:where(html:not(:has([data-website-canvas])))) .tableScroller td { padding: 0; border: 0; }
   :global(:where(html:not(:has([data-website-canvas])))) .tableScroller td:nth-child(-n+2) { grid-column: 1 / -1; }
 }
+
+.views, .toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .65rem;
+  align-items: center;
+}
+.views button, .monitor button, .monitor input {
+  font: inherit;
+  min-height: 2.65rem;
+  padding: .6rem .95rem;
+  border-radius: .7rem;
+  color: #144534;
+  background: white;
+  border: 1px solid #c8dad2;
+}
+.views button, .monitor button, .monitor summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+.views [aria-pressed="true"], .monitor button[type="submit"] {
+  color: white;
+  background: #12533f;
+}
+.monitor button:disabled { opacity: .55; cursor: default; }
+.monitor { display:grid; gap:1rem; min-width:0; }
+.monitor > section, .monitor > details {
+  border: 1px solid #dfe8e3;
+  border-radius: .9rem;
+  background: white;
+  padding: 1.15rem;
+  overflow-wrap:anywhere;
+}
+.monitor h2 { font-size:1.2rem; margin:0 0 1rem; }
+.monitor label { display:grid; gap:.4rem; font-weight:600; }
+.monitor input[type="number"] { width: 10rem; }
+.monitor form { margin-block:.8rem; align-items:end; }
+.monitor input[type="search"] { flex:1; }
+.monitor small { display:block; color:#445f55; font-size:.92rem; margin-top:.3rem; }
+.monitor article { padding-block:1rem; border-top:1px solid #dfe8e3; }
+.monitor article summary {
+  display:grid;
+  grid-template-columns: 1.1fr 1.25fr 1.25fr 1fr auto;
+  gap:1rem;
+  align-items:center;
+}
+.monitor article summary::after { content:"Review  ＋"; color:#126249; }
+.monitor article details[open] summary::after { content:"Close  −"; }
+.monitor article small { font-weight:500; }
+.monitor mark { display:inline-block; background:#fff0d1; border-radius:.5rem; padding:.35rem .6rem; color:#774302; }
+.monitor blockquote { margin:1rem 0; padding:1rem; white-space:pre-wrap; background:#f2f8f5; border-radius:.5rem; }
+.monitor [role="alert"] { color:#942c21; font-weight:650; }

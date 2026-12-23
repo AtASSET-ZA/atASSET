@@ -38,8 +38,9 @@ export function normalizeNotificationCopy<T extends {id: string; title: string; 
     body = body.replace(' updated the ', ' suggested changing the ')
       .replace('Accept the change to update your Asset Register.', 'Review and accept to update your Asset Register.');
   }
-  if (item.id.startsWith('asset-discovery-requester:') && title === 'Asset unavailable for 90 days') {
-    title = 'Owner is not selling currently';
+  if (item.id.startsWith('asset-discovery-requester:') && ['Asset unavailable for 90 days', 'Owner is not selling currently'].includes(title)) {
+    title = 'Enquiry declined';
+    body = 'The owner declined your enquiry.';
   }
   if (item.id.startsWith('asset-discovery-owner:') && title === '#1 priority · Discovery enquiry') {
     title = 'Someone is interested in your asset';

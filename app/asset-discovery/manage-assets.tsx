@@ -177,6 +177,15 @@ export default function ManageAssets({ compact = false }: { compact?: boolean })
   const [panel, setPanel] = useState<Panel>();
   const [edits, setEdits] = useState<Settings>({});
   const dialog = useRef<HTMLDialogElement>(null);
+  const openInbox = useRef(false);
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("enquiries") === "1") {
+      openInbox.current = true;
+      url.searchParams.delete("enquiries");
+      window.history.replaceState(window.history.state, "", url);
+    }
+  }, []);
   useDiscoveryReturn("manage", { query, filter }, saved => {
     setQuery(saved.query);
     setFilter(saved.filter);
@@ -186,7 +195,11 @@ export default function ManageAssets({ compact = false }: { compact?: boolean })
     let active = true;
     request(endpoint)
       .then((result) => {
-        if (active) setData(result);
+        if (active) {
+          setData(result);
+          if (openInbox.current && result.enquiries.length) setPanel({kind:"inbox"});
+          openInbox.current = false;
+        }
       })
       .catch(() => {
         if (active) setError("Could not load your assets.");
@@ -208,6 +221,7 @@ export default function ManageAssets({ compact = false }: { compact?: boolean })
     setError("");
     try {
       await request(url, body);
+      openInbox.current = panel?.kind === "inbox";
       setIds([]);
       setPanel(undefined);
       setData(undefined);
@@ -627,8 +641,7 @@ export default function ManageAssets({ compact = false }: { compact?: boolean })
               ) : (
                 <p>
                   Approving shares contact details and asset photos for three
-                  months. Declining closes all pending requests for that asset
-                  for 90 days.
+                  months. Declining stops only this requester from enquiring about this asset for 90 days.
                 </p>
               )}
               {enquiries.map((e) => (
@@ -644,6 +657,7 @@ export default function ManageAssets({ compact = false }: { compact?: boolean })
                       <button
                         className={action === "Approve" ? s.primary : s.action}
                         key={action}
+                        disabled={busy}
                         onClick={() =>
                           save("/api/asset-discovery/enquiries/" + e.id, {
                             decision: action === "Approve" ? "approve" : "deny",

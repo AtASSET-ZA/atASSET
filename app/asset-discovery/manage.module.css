@@ -313,9 +313,7 @@
   padding: 1.55rem;
   margin: auto;
 }
-.modal::backdrop {
-  background: #092c257d;
-}
+.modal::backdrop,
 .settings::backdrop {
   background: rgb(7 30 27 / 65%);
   backdrop-filter: blur(2px);
@@ -710,4 +708,27 @@
   :global(:where(html:not(:has([data-website-canvas])))) .tools {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+
+.row {
+  padding-block: 1.12rem;
+  transition: border-color .16s ease, box-shadow .16s ease;
+}
+.row:hover, .row:focus-within {
+  border-color: #23795c;
+  box-shadow: 0 0 0 1px #23795c, 0 8px 20px #0c392e1a;
+}
+.message {
+  padding: 1.25rem;
+  background: var(--app-surface, #fff);
+  color: var(--app-text, #093b31);
+  border-radius: 1rem;
+  text-align: center;
+}
+.message button {
+  margin-inline-start: .65rem;
+  border: 0;
+  background: transparent;
+  text-decoration: underline;
+  font-weight: 750;
 }

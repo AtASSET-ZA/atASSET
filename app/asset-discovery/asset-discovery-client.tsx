@@ -1,4 +1,5 @@
 "use client";
+import { useDiscoveryReturn } from "./use-discovery-return";
 import { PageHelpHeading } from '../../components/PageHelp';
 import DiscoveryAppDetails, { DiscoveryFacts, DiscoveryLocation, PhotoNotice } from '../../components/DiscoveryAppDetails';
 import SettingsDetailIcon from '../../components/SettingsDetailIcon';
@@ -524,6 +525,16 @@ export default function AssetDiscoveryClient({
     string | null
   >(null);
   const detailsRequest = useRef(0);
+  const ready = useDiscoveryReturn("assets", { search, province, type, interest, currentPage, pageSize },
+    saved => {
+      setSearchInput(saved.search);
+      setSearch(saved.search);
+      setProvince(saved.province);
+      setType(saved.type);
+      setInterest(saved.interest);
+      setCurrentPage(saved.currentPage);
+      setPageSize(normalizeDiscoveryPageSize(String(saved.pageSize)));
+    }, loading, activeDiscoveryView === "discovery", Boolean(requestedOpenAssetId));
 
   const privateDiscoveryAccess =
     access?.accountType !== "public" && Boolean(access?.canContact);
@@ -586,7 +597,7 @@ export default function AssetDiscoveryClient({
   }, [openFilter]);
 
   useEffect(() => {
-    if (activeDiscoveryView !== "discovery") return undefined;
+    if (!ready || activeDiscoveryView !== "discovery") return undefined;
 
     let mounted = true;
     const params = new URLSearchParams();
@@ -694,6 +705,7 @@ export default function AssetDiscoveryClient({
       window.removeEventListener("pageshow", refreshRestoredPage);
     };
   }, [
+    ready,
     currentPage,
     pageSize,
     province,
@@ -1257,6 +1269,8 @@ export default function AssetDiscoveryClient({
     nextView: "discovery" | "recently-advertised" | "manage",
   ) {
     if (nextView === "recently-advertised" && !allowRecentAdverts) return;
+    if (nextView === activeDiscoveryView) return;
+    if (nextView === "discovery") setLoading(true);
     setActiveDiscoveryView(nextView);
     setExpandedAssetId(null);
     setPhotoModal(null);
@@ -1592,7 +1606,7 @@ export default function AssetDiscoveryClient({
           {notice.message}
         </div>
       ) : null}
-      {error ? <div className={styles.errorPanel}>{error}</div> : null}
+      {error ? <div className={styles.errorPanel} role="alert">{error} <button type="button" className={styles.resetResults} onClick={refreshAssets}>Retry</button></div> : null}
 
       {!loading && !error ? (
         compactAppMode ? (
@@ -1619,10 +1633,10 @@ export default function AssetDiscoveryClient({
             ? `${mobileStyles.overviewList} ${styles.cardStack}`
             : leadStyles.leadStack
         }
-        aria-label="Asset Discovery assets"
+        aria-label="Asset Discovery assets" aria-busy={loading}
       >
         {loading ? (
-          <div className={`${workspaceStyles.emptyState} ${styles.emptyState}`}>
+          <div className={`${workspaceStyles.emptyState} ${styles.emptyState}`} role="status">
             Loading Asset Discovery...
           </div>
         ) : !error && assets.length ? (
@@ -1697,8 +1711,14 @@ export default function AssetDiscoveryClient({
             );
           })
         ) : !error ? (
-          <div className={`${workspaceStyles.emptyState} ${styles.emptyState}`}>
-            No {"assets"} match this search or filter. Try a shorter model name or clear your filters.
+          <div className={`${workspaceStyles.emptyState} ${styles.emptyState}`} role="status">
+            {search || interest || type !== "all" || province !== "all" ? <>
+              No {"assets"} match this search or filter. Try a shorter model name.
+              <button type="button" className={styles.resetResults} onClick={() => {
+                setSearchInput(""); setSearch(""); setInterest("");
+                setType("all"); setProvince("all"); setCurrentPage(1);
+              }}>Clear filters</button>
+            </> : "No equipment is available in Discovery yet."}
           </div>
         ) : null}
       </section>

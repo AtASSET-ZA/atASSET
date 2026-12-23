@@ -1,6 +1,6 @@
 import type {SaveDisposalDocuments} from './disposal-attachment-save';
 import { getAccountProfile } from './account-profile';
-import { getAssetRegisterItemById, withAssetInputTransaction, type AssetRegisterItem } from './asset-register-db';
+import { getAssetRegisterItemsByRefs, getAssetRegisterItemById, withAssetInputTransaction, type AssetRegisterItem } from './asset-register-db';
 import { ensureAssetRegisterTables } from './asset-registers';
 import { isDatabaseSchemaReady } from './database-schema-readiness';
 import { getDb } from './db';
@@ -258,7 +258,23 @@ export async function saveAssetAcquisitionDetails(input: {
   return saved;
 }
 
-export async function disposeOrDeleteAsset(input: {
+/** Caller holds the register and item locks until the register deletion commits. */
+export async function disposeRegisterAssets(
+  client: import('pg').PoolClient, ownerUserId: string, registerName: string, ids: string[],
+) {
+  const actor = await actorDetails(ownerUserId);
+  const assets = await getAssetRegisterItemsByRefs(ids.map(assetId => ({ userId: ownerUserId, assetId })), true);
+  if (assets.length !== ids.length) throw new Error('ASSET_REGISTER_CHANGED');
+  const disposalDate = new Date().toLocaleDateString('sv-SE', { timeZone: 'Africa/Johannesburg' });
+  for (const asset of assets) {
+    await recordDisposal({
+      ownerUserId, assetId: asset.id, reason: 'other', disposalDate,
+      note: "Disposed when deleting register " + registerName,
+    }, { client, asset, actor });
+  }
+}
+
+type DisposalInput = {
   ownerUserId: string;
   assetId: string;
   reason: AssetDisposalReason;
@@ -274,13 +290,23 @@ export async function disposeOrDeleteAsset(input: {
   aim4priceSaleInfluence?: Aim4priceOutcomeInfluence | null;
   transferRequested?: boolean;
   saveDocuments?: SaveDisposalDocuments;
+};
+
+export async function disposeOrDeleteAsset(input: DisposalInput) {
+  return recordDisposal(input);
+}
+
+async function recordDisposal(input: DisposalInput, batch?: {
+  client: import('pg').PoolClient;
+  asset: AssetRegisterItem;
+  actor: Awaited<ReturnType<typeof actorDetails>>;
 }): Promise<{
   mode: 'disposed' | 'deleted' | 'transfer_pending';
   asset: AssetRegisterItem;
   transfer?: AssetTransferReceipt;
 }> {
   await ensureAssetLifecycleSchema();
-  const asset = await getAssetRegisterItemById(input.ownerUserId, input.assetId);
+  const asset = batch?.asset ?? await getAssetRegisterItemById(input.ownerUserId, input.assetId);
   if (!asset) throw new Error('ASSET_NOT_FOUND');
   const allowedReasons = new Set<AssetDisposalReason>([
     'sold', 'traded_in', 'scrapped', 'written_off', 'stolen', 'donated', 'returned_to_financier',
@@ -288,9 +314,9 @@ export async function disposeOrDeleteAsset(input: {
   ]);
   if (!allowedReasons.has(input.reason)) throw new Error('DISPOSAL_REASON_REQUIRED');
   const actorUserId = text(input.actorUserId) || input.ownerUserId;
-  const actor = input.actorOrganisation
+  const actor = batch?.actor ?? (input.actorOrganisation
     ? { name: text(input.actorName) || 'atASSET user', organisation: text(input.actorOrganisation) }
-    : await actorDetails(actorUserId, input.actorName);
+    : await actorDetails(actorUserId, input.actorName));
   const outcomeInfluence = input.aim4priceOutcomeInfluence ?? input.aim4priceSaleInfluence ?? null;
   const impactQuestionRequired = ['sold', 'traded_in', 'scrapped'].includes(input.reason);
   const allowedOutcomeInfluence = new Set<Aim4priceOutcomeInfluence>(['yes', 'no', 'unsure']);
@@ -345,7 +371,7 @@ export async function disposeOrDeleteAsset(input: {
   }
 
   await (await import('./asset-share-links')).ensureAssetShareSchema();
-  await withAssetInputTransaction(async client => {
+  const persist = async (client: import('pg').PoolClient) => {
     const changed = await client.query(
       `UPDATE public.asset_register_items
        SET lifecycle_state = $3, updated_at = now(),
@@ -367,7 +393,7 @@ export async function disposeOrDeleteAsset(input: {
         JSON.stringify(assetSnapshot(asset)), input.reason === 'sold' ? outcomeInfluence : null,
         impactQuestionRequired ? outcomeInfluence : null, documentId || null],
     );
-    if (asset.registerId) {
+    if (!batch && asset.registerId) {
       await client.query('update public.asset_registers set updated_at = now() where user_id = $1 and id = $2::uuid', [input.ownerUserId, asset.registerId]);
     }
     await writeLifecycleAudit(input.ownerUserId, actorUserId, deleteRecord ? 'asset_record_deleted' : 'asset_disposed', asset, {
@@ -378,7 +404,9 @@ export async function disposeOrDeleteAsset(input: {
       retainedForReporting: true,
     }, client);
     await input.saveDocuments?.(client, event.rows[0].id, asset.id, {ok:true, mode:'disposed'});
-  });
+  };
+  if (batch) await persist(batch.client);
+  else await withAssetInputTransaction(persist);
   return { mode: deleteRecord ? 'deleted' : 'disposed', asset };
 }
 

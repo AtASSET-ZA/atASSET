@@ -21,7 +21,12 @@ test("choosing a delete destination returns to confirmation before deleting", ()
   const onSelect = client.slice(client.indexOf("onSelect={(id) =>", client.indexOf("<AddAssetRegisterPicker")), client.indexOf("{isQrModalOpen && managedRegister ?"));
   assert.match(onSelect, /if \(deleteCandidateRegister\) \{\s*setDeleteTargetRegisterId\(id\);\s*closeMoveDialog\(\);/);
   assert.doesNotMatch(onSelect, /handleConfirmRemoveRegister|method: "DELETE"/);
-  assert.match(client, /onClick=\{\(\) => void handleConfirmRemoveRegister\(\)\}[\s\S]*?deleteCandidateRegister\.assetCount > 0 &&\s*!deleteTargetRegisterId/);
+  assert.match(onSelect, /setDeleteStep\("move"\)/);
+  assert.match(client, /isFinalDelete && confirmation === "DELETE" && !removingRegisterId/);
+  assert.match(client, /deleteStep !== "move" \|\| Boolean\(deleteDestination\)/);
+  assert.match(client, /onClick=\{\(\) => void handleConfirmRemoveRegister\(\)\} disabled=\{!canDelete\}/);
+  assert.match(client, /setDeleteStep\(deleteCount \? "choice" : "empty"\)/);
+  assert.match(client, /colour="red"[^]*?label="Dispose assets"[^]*?setDeleteStep\("dispose"\)/);
   assert.match(client, /selectedAssets\.filter\(\(asset\) => asset\.registerId !== targetRegisterId\)/);
 });
 

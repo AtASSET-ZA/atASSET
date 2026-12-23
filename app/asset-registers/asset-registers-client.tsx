@@ -1138,6 +1138,13 @@ export default function AssetRegistersClient({
   const moveTriggerRef = useRef<HTMLButtonElement | null>(null);
   const [deleteCandidateRegister, setDeleteCandidateRegister] =
     useState<AssetRegisterSummary | null>(null);
+  const [deleteStep, setDeleteStep] = useState<"intent" | "choice" | "move" | "dispose" | "empty">("intent");
+  const [confirmation, setConfirmation] = useState("");
+  const [deleteError, setDeleteError] = useState("");
+  const deleteHeading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (deleteCandidateRegister && !isChoosingDestination) deleteHeading.current?.focus();
+  }, [deleteCandidateRegister, deleteStep, isChoosingDestination]);
   const [deleteTargetRegisterId, setDeleteTargetRegisterId] = useState("");
   const [notice, setNotice] = useState<{
     tone: NoticeTone;
@@ -1630,6 +1637,9 @@ export default function AssetRegistersClient({
     }
 
     setMoveError("");
+    setDeleteStep("intent");
+    setConfirmation("");
+    setDeleteError("");
     setDeleteCandidateRegister(register);
     setDeleteTargetRegisterId("");
   }
@@ -2345,27 +2355,23 @@ export default function AssetRegistersClient({
     }
   }
 
+  const deleteDestination = deleteMoveTargets.find(register => register.id === deleteTargetRegisterId);
+  const isFinalDelete = deleteStep === "move" || deleteStep === "dispose" || deleteStep === "empty";
+  const deleteCount = deleteCandidateRegister?.assetCount ?? 0;
+  const deleteAssetsLabel = deleteCount === 1 ? "1 asset" : `${deleteCount} assets`;
+  const canDelete = isFinalDelete && confirmation === "DELETE" && !removingRegisterId &&
+    (deleteStep !== "move" || Boolean(deleteDestination));
+
+  function backFromDelete() {
+    setConfirmation("");
+    setDeleteError("");
+    setDeleteStep(deleteStep === "choice" || !deleteCount ? "intent" : "choice");
+  }
+
   async function handleConfirmRemoveRegister() {
-    if (!deleteCandidateRegister) return;
-
-    if (registers.length <= 1) {
-      setNotice({
-        tone: "error",
-        message: "You must keep at least one asset register.",
-      });
-      return;
-    }
-
-    const targetRegisterId = deleteTargetRegisterId;
-    if (deleteCandidateRegister.assetCount > 0 && !targetRegisterId) {
-      setNotice({
-        tone: "error",
-        message:
-          "Choose where the assets must move before deleting this register.",
-      });
-      return;
-    }
-
+    if (!deleteCandidateRegister || !canDelete) return;
+    setDeleteError("");
+    const targetRegisterId = deleteStep === "move" ? deleteTargetRegisterId : null;
     setRemovingRegisterId(deleteCandidateRegister.id);
 
     try {
@@ -2374,6 +2380,9 @@ export default function AssetRegistersClient({
         credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          confirmation,
+          expectedAssetCount: deleteCount,
+          disposeAssets: deleteStep === "dispose",
           registerId: deleteCandidateRegister.id,
           targetRegisterId: targetRegisterId || null,
         }),
@@ -2395,15 +2404,13 @@ export default function AssetRegistersClient({
 
       setDeleteCandidateRegister(null);
       setDeleteTargetRegisterId("");
+      setConfirmation("");
+      router.refresh();
       setNotice({ tone: "success", message: "Asset register deleted." });
     } catch (error) {
-      setNotice({
-        tone: "error",
-        message:
-          error instanceof Error
-            ? error.message
-            : "Failed to delete asset register.",
-      });
+      setConfirmation("");
+      setDeleteError(error instanceof Error ? error.message : "Failed to delete asset register.");
+      void refreshRegisters();
     } finally {
       setRemovingRegisterId(null);
     }
@@ -3219,6 +3226,7 @@ export default function AssetRegistersClient({
             if (deleteCandidateRegister) {
               setDeleteTargetRegisterId(id);
               closeMoveDialog();
+              setDeleteStep("move");
             } else {
               void handleMoveAssets(id);
             }
@@ -3533,81 +3541,69 @@ export default function AssetRegistersClient({
           aria-labelledby="delete-register-title"
           aria-describedby="delete-register-copy"
         >
-          <div className={styles.deleteConfirmModal}>
-            <button
-              type="button"
-              className={styles.deleteConfirmCloseButton}
-              onClick={closeDeleteRegisterDialog}
-              aria-label="Close delete confirmation"
-              disabled={removingRegisterId === deleteCandidateRegister.id}
-              data-modal-close="true"
-            >
-              ×
-            </button>
-
-            <div className={styles.deleteConfirmContent}>
-              <h3 id="delete-register-title">Are you sure you want to delete this?</h3>
-              <p id="delete-register-copy">
-                This removes <strong>{deleteCandidateRegister.businessName}</strong> from your account.
-                {deleteCandidateRegister.assetCount > 0 ? " Choose where to move its assets before you delete the register." : ""}
-              </p>
-
-              <div className={styles.deleteConfirmAsset}>
-                <span>Selected register</span>
-                <strong>{deleteCandidateRegister.businessName}</strong>
-                <small>
-                  {deleteCandidateRegister.assetCount} asset
-                  {deleteCandidateRegister.assetCount === 1 ? "" : "s"} ·{" "}
-                  {money(deleteCandidateRegister.totalValue)} register value
-                </small>
+          <section className={`${styles.modalCard} ${styles.accountRegisterModal} ${styles.qrLabelsModal} ${pickerStyles.modal} ${styles.registerDeletion}`}
+            data-asset-choice-surface="true" data-asset-choice-modal="true">
+            <div className={styles.modalHeader} data-asset-choice-header="true">
+              <div>
+                <h2 id="delete-register-title" ref={deleteHeading} tabIndex={-1}>
+                  {isFinalDelete ? "Permanently delete register?" : deleteStep === "intent" ? "Delete asset register?" : "Manage assets"}
+                </h2>
+                <p id="delete-register-copy" className={styles.modalIntro}>
+                  {isFinalDelete ? <strong className={styles.deleteWarning}>This action cannot be undone.</strong>
+                    : deleteStep === "intent" ? `Are you sure you want to delete ${deleteCandidateRegister.businessName}?`
+                    : `What should happen to the ${deleteAssetsLabel} in ${deleteCandidateRegister.businessName}?`}
+                </p>
               </div>
-
-              {deleteCandidateRegister.assetCount > 0 ? (
-                <div className={`${styles.field} ${styles.deleteMoveField}`}>
-                  <span>Move assets to</span>
-                  <button
-                    type="button"
-                    ref={moveTriggerRef}
-                    className={styles.deleteDestinationButton}
-                    aria-haspopup="dialog"
-                    disabled={Boolean(removingRegisterId)}
-                    onClick={() => setIsChoosingDestination(true)}
-                  >
-                    <RegisterFolderIcon className={styles.buttonIcon} />
-                    {deleteMoveTargets.find((register) => register.id === deleteTargetRegisterId)?.businessName || "Choose asset register"}
-                  </button>
-                </div>
-              ) : null}
-
-              <div className={styles.deleteConfirmActions}>
-                <button
-                  type="button"
-                  className={styles.secondaryButton}
-                  onClick={closeDeleteRegisterDialog}
-                  disabled={removingRegisterId === deleteCandidateRegister.id}
-                >
-                  Cancel
-                </button>
-
-                <button
-                  type="button"
-                  className={`${styles.primaryButton} ${styles.deleteConfirmButton}`}
-                  onClick={() => void handleConfirmRemoveRegister()}
-                  disabled={
-                    removingRegisterId === deleteCandidateRegister.id ||
-                    (deleteCandidateRegister.assetCount > 0 &&
-                      !deleteTargetRegisterId)
-                  }
-                >
-                  <span>
-                    {removingRegisterId === deleteCandidateRegister.id
-                      ? "Deleting..."
-                      : "Yes, delete register"}
-                  </span>
-                </button>
-              </div>
+              <button type="button" className={styles.closeButton} onClick={closeDeleteRegisterDialog}
+                aria-label="Close delete confirmation" disabled={Boolean(removingRegisterId)} data-modal-close="true">×</button>
             </div>
-          </div>
+            {deleteStep === "choice" ? (
+              <div className={styles.registerActionGrid} role="group" aria-label="Asset actions">
+                <ScopeChoice colour="green" icon={<RegisterActionIcon action="move" />}
+                  label="Move assets" description="Move to another register."
+                  onClick={() => setIsChoosingDestination(true)} />
+                <ScopeChoice colour="red" icon={<IconBase>
+                  <rect x="3" y="3" width="18" height="5" rx="1.5" />
+                  <path d="M5 8v12a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8M10 12h4" />
+                </IconBase>}
+                  label="Dispose assets" description="Keep their history in Disposed Assets."
+                  onClick={() => { setDeleteTargetRegisterId(""); setDeleteStep("dispose"); }} />
+              </div>
+            ) : (
+              <div className={styles.deleteReview}>
+                <div className={styles.deleteSummary}>
+                  <RegisterFolderIcon />
+                  <div><strong>{deleteCandidateRegister.businessName}</strong>
+                    <div>{deleteAssetsLabel} · {money(deleteCandidateRegister.totalValue)} register value</div>
+                  </div>
+                </div>
+                {isFinalDelete && <>
+                  {deleteStep === "move" && <p>{deleteAssetsLabel} will move to <strong>{deleteDestination?.businessName}</strong>.</p>}
+                  {deleteStep === "dispose" && <p>{deleteAssetsLabel} will be marked as disposed today under <strong>Other</strong>. Their history will remain in the Disposed Asset Register.</p>}
+                  <label>Type <strong className={styles.deleteWarning}>DELETE</strong> to confirm
+                    <input type="text" autoComplete="off" spellCheck={false} disabled={Boolean(removingRegisterId)}
+                      value={confirmation} onChange={event => setConfirmation(event.target.value)} />
+                  </label>
+                  {deleteError && <p role="alert" className={styles.deleteWarning}>{deleteError}</p>}
+                </>}
+              </div>
+            )}
+            <div className={`${styles.modalFooter} ${styles.exportModalFooter}`} data-asset-choice-footer="true">
+              {deleteStep === "intent" ? <>
+                <button type="button" className={styles.secondaryButton} onClick={closeDeleteRegisterDialog}>No</button>
+                <button type="button" className={styles.primaryButton} onClick={() => setDeleteStep(deleteCount ? "choice" : "empty")}>Yes</button>
+              </> : <>
+                <button type="button" className={`${styles.secondaryButton} ${styles.assetActionBack}`}
+                  onClick={backFromDelete} disabled={Boolean(removingRegisterId)}>Back</button>
+                {isFinalDelete ? (
+                  <button type="button" className={`${styles.primaryButton} ${styles.deleteConfirmButton}`}
+                    onClick={() => void handleConfirmRemoveRegister()} disabled={!canDelete}>
+                    {removingRegisterId ? "Deleting..." : "Delete register"}
+                  </button>
+                ) : <button type="button" className={styles.secondaryButton} onClick={closeDeleteRegisterDialog}>Cancel</button>}
+              </>}
+            </div>
+          </section>
         </div>
       ) : null}
     </>

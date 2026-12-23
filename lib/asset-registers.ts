@@ -1,4 +1,4 @@
-import { getDb } from './db';
+import { getDb, withDatabaseClient } from './db';
 import { isDatabaseSchemaReady } from './database-schema-readiness';
 import { selectReportLogoUrl } from './report-branding';
 
@@ -80,9 +80,6 @@ type RegisterIdRow = {
   id: string;
 };
 
-type CountRow = {
-  count: string | number | null;
-};
 
 type ColumnNameRow = {
   column_name: string;
@@ -1525,130 +1522,64 @@ export async function moveAssetRegisterItems(input: {
 export async function deleteAssetRegister(input: {
   userId: string;
   registerId: string;
-  targetRegisterId?: string | null;
+  targetRegisterId: string | null;
+  expectedAssetCount: number;
+  disposeAssets: boolean;
 }): Promise<DeleteAssetRegisterResult> {
-  const db = getDb();
-  const registerId = cleanText(input.registerId);
-  const targetRegisterId = cleanText(input.targetRegisterId);
-
-  if (!registerId) {
-    throw new Error('ASSET_REGISTER_NOT_FOUND');
+  const { userId, registerId, targetRegisterId, disposeAssets } = input;
+  const { withAssetInputTransaction } = await import('./asset-register-db');
+  await ensureAssetRegisterTables();
+  const lifecycle = disposeAssets ? await import('./asset-lifecycle') : null;
+  if (lifecycle) {
+    await lifecycle.ensureAssetLifecycleSchema();
+    await (await import('./asset-share-links')).ensureAssetShareSchema();
   }
 
-  const registers = await listAssetRegisters(input.userId);
-  const register = registers.find((entry) => entry.id === registerId) ?? null;
-
-  if (!register) {
-    throw new Error('ASSET_REGISTER_NOT_FOUND');
-  }
-
-  if (registers.length <= 1) {
-    throw new Error('ASSET_REGISTER_LAST_REGISTER');
-  }
-
-  const assetCountResult = await db.query<CountRow>(
-    `
-      select count(*)::integer as count
-      from public.asset_register_items
-      where user_id = $1 and register_id = $2::uuid
-    `,
-    [input.userId, register.id],
-  );
-  const assetCount = Math.max(0, Math.round(numberValue(assetCountResult.rows[0]?.count)));
-  let movedCount = 0;
-  let selectedFallbackId = '';
-
-  if (assetCount > 0) {
-    if (!targetRegisterId) {
-      throw new Error('ASSET_REGISTER_DELETE_TARGET_REQUIRED');
-    }
-
-    if (targetRegisterId === register.id) {
-      throw new Error('ASSET_REGISTER_DELETE_TARGET_INVALID');
-    }
-
-    const targetRegister = registers.find((entry) => entry.id === targetRegisterId) ?? null;
-    if (!targetRegister) {
-      throw new Error('ASSET_REGISTER_NOT_FOUND');
-    }
-
-    const moveResult = await db.query(
-      `
-        update public.asset_register_items
-        set register_id = $3::uuid,
-            updated_at = now()
-        where user_id = $1 and register_id = $2::uuid
-      `,
-      [input.userId, register.id, targetRegister.id],
+  const movedCount = await withAssetInputTransaction(client => withDatabaseClient(client, async () => {
+    // Serialize competing deletions, including requests targeting the last two registers.
+    const { rows } = await client.query<Pick<AssetRegisterRow, 'id' | 'business_name' | 'is_primary' | 'is_selected'>>(
+      `select id, business_name, is_primary, is_selected from public.asset_registers
+       where user_id = $1 order by id for update`, [userId],
     );
+    const source = rows.find(row => row.id === registerId);
+    if (!source) throw new Error('ASSET_REGISTER_NOT_FOUND');
+    const remaining = rows.filter(row => row.id !== registerId);
+    if (!remaining.length) throw new Error('ASSET_REGISTER_LAST_REGISTER');
+    const primary = remaining.find(row => row.is_primary) ?? remaining[0];
+    const target = remaining.find(row => row.id === targetRegisterId);
+    if (targetRegisterId && (!target || disposeAssets)) throw new Error('ASSET_REGISTER_DELETE_TARGET_INVALID');
 
-    movedCount = moveResult.rowCount ?? 0;
-    selectedFallbackId = targetRegister.id;
-  }
+    const items = await client.query<{ id: string; active: boolean }>(
+      `select id, coalesce(lifecycle_state, 'active') = 'active' as active
+       from public.asset_register_items where user_id = $1 and register_id = $2::uuid
+       order by id for update`, [userId, registerId],
+    );
+    const active = items.rows.filter(row => row.active);
+    if (active.length !== input.expectedAssetCount) throw new Error('ASSET_REGISTER_CHANGED');
+    if (active.length && !target && !lifecycle) throw new Error('ASSET_REGISTER_DELETE_TARGET_REQUIRED');
+    if (lifecycle && active.length) {
+      await lifecycle.disposeRegisterAssets(client, userId, source.business_name ?? registerId, active.map(row => row.id));
+    }
 
-  await db.query(
-    `
-      delete from public.asset_registers
-      where user_id = $1 and id::text = $2
-    `,
-    [input.userId, register.id],
-  );
+    // Historical items also need a surviving register. Never dispose them again.
+    if (items.rows.length) {
+      const moved = await client.query(
+        `update public.asset_register_items set register_id = $3::uuid, updated_at = now()
+         where user_id = $1 and register_id = $2::uuid`, [userId, registerId, target?.id ?? primary.id],
+      );
+      if (moved.rowCount !== items.rows.length) throw new Error('ASSET_REGISTER_CHANGED');
+    }
+    const removed = await client.query(
+      'delete from public.asset_registers where user_id = $1 and id = $2::uuid', [userId, registerId],
+    );
+    if (removed.rowCount !== 1) throw new Error('ASSET_REGISTER_CHANGED');
+    if (!primary.is_primary) await setSinglePrimaryRegister(userId, primary.id);
+    if (!remaining.some(row => row.is_selected)) await setSingleSelectedRegister(userId, target?.id ?? primary.id);
+    return target ? active.length : 0;
+  }));
 
-  const remaining = await db.query<AssetRegisterRow>(
-    `
-      select
-        id,
-        user_id,
-        business_name,
-        email,
-        phone,
-        address_line_1,
-        logo_urls,
-        show_logos_on_register,
-        financial_year_end,
-        include_in_combined_totals,
-        is_primary,
-        is_selected,
-        created_at,
-        updated_at,
-        0::integer as asset_count,
-        0::numeric as total_value,
-        0::numeric as total_replacement_price
-      from public.asset_registers
-      where user_id = $1
-      order by is_primary desc, updated_at desc nulls last, created_at asc, id asc
-    `,
-    [input.userId],
-  );
-
-  if (!remaining.rows.length) {
-    throw new Error('ASSET_REGISTER_NOT_FOUND');
-  }
-
-  const remainingIds = remaining.rows.map((row) => String(row.id));
-  let nextPrimaryId = remaining.rows.find((row) => Boolean(row.is_primary))?.id;
-  if (!nextPrimaryId || !remainingIds.includes(String(nextPrimaryId))) {
-    nextPrimaryId = remaining.rows[0].id;
-    await setSinglePrimaryRegister(input.userId, String(nextPrimaryId));
-  }
-
-  let nextSelectedId = remaining.rows.find((row) => Boolean(row.is_selected))?.id;
-  if (register.isSelected || !nextSelectedId || !remainingIds.includes(String(nextSelectedId))) {
-    nextSelectedId = selectedFallbackId || nextPrimaryId || remaining.rows[0].id;
-    await setSingleSelectedRegister(input.userId, String(nextSelectedId));
-  } else {
-    await setSingleSelectedRegister(input.userId, String(nextSelectedId));
-  }
-
-  const selectedRegister = await getSelectedAssetRegister(input.userId);
-
-  return {
-    deletedRegisterId: register.id,
-    movedCount,
-    selectedRegister,
-  };
+  return { deletedRegisterId: registerId, movedCount, selectedRegister: await getSelectedAssetRegister(userId) };
 }
-
 
 export function getVisibleAssetRegisterLogoUrl(
   register: Pick<AssetRegisterSummary, 'logoUrls' | 'showLogosOnRegister'> | null | undefined,

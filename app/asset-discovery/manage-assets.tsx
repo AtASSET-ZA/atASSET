@@ -432,9 +432,13 @@ export default function ManageAssets({ compact = false }: { compact?: boolean })
       </div>
       {!rows.length && (
         <p role="status" className={s.message}>
-          {assets.length
-            ? "No assets match your filters."
-            : "No eligible machinery or equipment in your Asset Register."}
+          {!assets.length
+            ? "No eligible machinery or equipment in your Asset Register."
+            : query.trim()
+              ? "No assets match your search. Try fewer words or clear the filters."
+              : filter === "hidden"
+                ? "None of your assets are hidden from Discovery."
+                : "None of your assets are visible in Discovery."}
           {assets.length > 0 && <button type="button" onClick={() => { setQuery(""); filterBy(""); }}>Clear filters</button>}
         </p>
       )}

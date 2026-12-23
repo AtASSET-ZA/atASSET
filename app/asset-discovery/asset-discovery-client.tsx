@@ -1728,7 +1728,11 @@ export default function AssetDiscoveryClient({
         ) : !error ? (
           <div className={`${workspaceStyles.emptyState} ${styles.emptyState}`} role="status">
             {search || interest || type !== "all" || province !== "all" ? <>
-              No {"assets"} match this search or filter. Try a shorter model name.
+              {search
+                ? "No assets match your search. Try fewer words or clear the filters."
+                : interest
+                  ? `No assets match “${interest}”. Choose another Open to option or clear the filters.`
+                  : "No assets match these filters. Clear the filters to see all available assets."}
               <button type="button" className={styles.resetResults} onClick={() => {
                 setSearchInput(""); setSearch(""); setInterest("");
                 setType("all"); setProvince("all"); setCurrentPage(1);

@@ -128,6 +128,16 @@ const capturedUsageUnitSql = `case when listing.specs_json ? 'marketplaceFactsVe
   and listing.specs_json->>'usageUnit' in ('hours', 'km', 'percent', 'none')
   then listing.specs_json->>'usageUnit' end`;
 
+// Marketplace serves linked live ads from the register, including legacy
+// photo columns. Ended adverts and Studio ads only use their own snapshot.
+function liveGallery(alias: 'asset' | 'current_asset') {
+  return `jsonb_build_array(${alias}.photo_urls, to_jsonb(${alias})->'photos',
+    to_jsonb(${alias})->'image_urls', to_jsonb(${alias})->'images',
+    jsonb_build_array(to_jsonb(${alias})->>'primary_image_url'))`;
+}
+
+const linkedLive = "listing.status = 'live' and current_asset.marketplace_status = 'live'";
+
 const RECENT_ADVERTS_CTE = `
   with marketplace_advert_history as (
     select
@@ -149,8 +159,9 @@ const RECENT_ADVERTS_CTE = `
       coalesce(listing.area, '') as area,
       coalesce(listing.seller_name, '') as seller_name,
       coalesce(listing.seller_company, '') as seller_company,
-      coalesce(listing.primary_image_url, '') as primary_image_url,
-      coalesce(listing.image_urls, '[]'::jsonb) as image_urls,
+      case when ${linkedLive} then '' else coalesce(listing.primary_image_url, '') end as primary_image_url,
+      case when ${linkedLive} then ${liveGallery('current_asset')}
+        else jsonb_build_array(listing.image_urls) end as image_urls,
       coalesce(listing.published_at, listing.created_at, listing.updated_at) as published_at,
       listing.created_at,
       listing.sector_id,
@@ -216,7 +227,7 @@ const RECENT_ADVERTS_CTE = `
       coalesce(asset.marketplace_seller_name, '') as seller_name,
       coalesce(asset.marketplace_seller_company, '') as seller_company,
       ''::text as primary_image_url,
-      coalesce(asset.photo_urls, '[]'::jsonb) as image_urls,
+      ${liveGallery('asset')} as image_urls,
       coalesce((to_jsonb(asset)->>'marketplace_published_at')::timestamptz, asset.created_at, asset.updated_at) as published_at,
       asset.created_at,
       asset.sector_id,
@@ -418,7 +429,7 @@ function statusLabel(
   return 'Advert ended';
 }
 
-function parseImages(value: unknown): string[] {
+function photoColumn(value: unknown): unknown[] {
   let values: unknown[] = [];
   if (Array.isArray(value)) {
     values = value;
@@ -431,15 +442,15 @@ function parseImages(value: unknown): string[] {
     }
   }
 
-  return values
-    .map((entry) => text(entry))
-    .filter(
-      (entry, index, all) =>
-        Boolean(entry) &&
-        all.indexOf(entry) === index &&
-        (/^https:\/\//i.test(entry) || entry.startsWith('/')),
-    )
-    .slice(0, 12);
+  return values;
+}
+
+function gallery(primary: unknown, columns: unknown): string[] {
+  const urls = [primary, ...photoColumn(columns).flatMap(photoColumn)]
+    .filter((value): value is string => typeof value === 'string')
+    .map(value => value.trim())
+    .filter(url => /^https:\/\//i.test(url) || /^\/(?![\/\\])/.test(url));
+  return [...new Set(urls)].slice(0, 12);
 }
 
 function displayUsage(row: RecentAdvertRow): string {
@@ -531,12 +542,8 @@ function mapAdvert(
   const publicModel = text(row.taxonomy_model_name);
   const publicType = text(row.taxonomy_type_label) || 'Equipment';
   const publicYear = safePublicYear(row.year_label);
-  const primaryImage = text(row.primary_image_url);
-  const imageUrl = publicListing
-    ? (/^https:\/\//i.test(primaryImage) || primaryImage.startsWith('/'))
-      ? primaryImage
-      : parseImages(row.image_urls)[0] ?? ''
-    : '';
+  const imageUrls = publicListing ? gallery(row.primary_image_url, row.image_urls) : [];
+  const imageUrl = publicListing ? imageUrls[0] ?? '' : '';
 
   return {
     // Current Marketplace adverts use `current:<asset id>` internally. Give
@@ -589,9 +596,7 @@ function mapAdvert(
     publishedAtIso: iso(row.published_at),
     priceExVat: money(row.asking_price_ex_vat),
     imageUrl,
-    imageUrls: publicListing
-      ? [...new Set([imageUrl, ...parseImages(row.image_urls)].filter(Boolean))]
-      : [],
+    imageUrls,
     marketplaceHref:
       publicListing && listingReference
         ? `/marketplace/browse?listing=${encodeURIComponent(listingReference)}`
@@ -810,8 +815,7 @@ export async function readSharedArchive(viewerUserId: string, listingId: string)
   const digits = phone.replace(/\D/g, '');
   const number = /^0\d{9}$/.test(digits) ? '27' + digits.slice(1) : digits;
   const validPhone = /^\+?[0-9() .-]+$/.test(phone) && /^[1-9]\d{7,14}$/.test(number) && !/^270+$/.test(number);
-  const imageUrls = parseImages([row.primary_image_url, ...parseImages(row.image_urls)])
-    .filter(url => /^https:\/\//i.test(url) || /^\/(?![\/\\])/.test(url));
+  const imageUrls = gallery(row.primary_image_url, row.image_urls);
   return {
     imageUrls,
     phone: validPhone ? phone : '',

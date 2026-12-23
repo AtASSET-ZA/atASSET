@@ -86,7 +86,18 @@ assert.deepEqual(await page.$$eval('[data-discovery-card] [data-active]',els=>el
 await page.screenshot({path:"/tmp/adlist-"+width+".png",fullPage:true});
 assert(rowText.includes('Used'));
 assert(!rowText.includes('Year Unknown'));
-await page.click('button[aria-controls="recent-advert-a"]');await page.waitForSelector('button[aria-label="Next photo"]');
+// Open during the debounce window. The matching result must stay open.
+const searchComplete = page.waitForResponse(r => r.url().includes('search=Valley'));
+await page.evaluate(() => {
+  const field = document.querySelector('input[type="search"]');
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, 'Valley');
+  field.dispatchEvent(new Event('input', {bubbles:true}));
+  document.querySelector('button[aria-controls="recent-advert-a"]').click();
+});
+await page.waitForSelector('button[aria-label="Next photo"]');
+await searchComplete;
+await page.waitForSelector('section[aria-label="Advertised assets"][aria-busy="false"]');
+assert(await page.$('#recent-advert-a'), 'Search refresh must keep the matching advert open');
 const panel = '#recent-advert-a';
 const layout = await page.$eval(panel, dialog => {
   const bounds = dialog.getBoundingClientRect();

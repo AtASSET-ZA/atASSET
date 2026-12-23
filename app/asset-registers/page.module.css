@@ -4317,3 +4317,39 @@
   border-color: color-mix(in srgb, #078453 45%, var(--app-surface, white)) !important;
   color: var(--app-text, #12352d) !important;
 }
+
+.registerDeletion .deleteReview {
+  display: grid;
+  gap: 1.25rem;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 1.5rem var(--picker-padding);
+  color: #153b32;
+  overflow-wrap: anywhere;
+}
+.deleteSummary {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  background: #e6f1ed;
+  padding: 1rem 1.25rem;
+  border-radius: .9rem;
+}
+.deleteSummary svg { width: 2.5rem; height: 2.5rem; flex: none; }
+.deleteSummary strong { display: block; font-size: 1.2rem; margin-bottom: .2rem; }
+.deleteReview p { margin: 0; line-height: 1.5; }
+.deleteReview label { font-weight: 800; }
+.deleteReview input {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: .6rem;
+  padding: .85rem 1rem;
+  border: 1px solid #86afa1;
+  border-radius: .85rem;
+  color: #14392f;
+  background: #eef6f2;
+  font: inherit;
+}
+.registerDeletion .deleteWarning { color: #b20f24; font-weight: 800; }
+.registerDeletion .deleteConfirmButton:disabled { opacity: .46; cursor: not-allowed; }

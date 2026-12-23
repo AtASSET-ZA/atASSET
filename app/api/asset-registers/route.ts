@@ -21,6 +21,9 @@ type AssetRegisterBody = {
   action?: unknown;
   registerId?: unknown;
   targetRegisterId?: unknown;
+  confirmation?: unknown;
+  expectedAssetCount?: unknown;
+  disposeAssets?: unknown;
   businessName?: unknown;
   email?: unknown;
   phone?: unknown;
@@ -105,6 +108,10 @@ function errorResponse(error: unknown, fallback: string) {
 
     if (error.message === 'ASSET_REGISTER_LAST_REGISTER') {
       return NextResponse.json({ ok: false, error: 'You must keep at least one asset register on the account.' }, { status: 400 });
+    }
+
+    if (error.message === 'ASSET_REGISTER_CHANGED') {
+      return NextResponse.json({ ok: false, error: 'The register changed. Refresh and review its assets again.' }, { status: 409 });
     }
 
     if (error.message === 'ASSET_REGISTER_DELETE_TARGET_REQUIRED') {
@@ -242,7 +249,15 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json({ ok: false, error: 'Asset register id is required.' }, { status: 400 });
     }
 
+    const count = body.expectedAssetCount;
+    if (body.confirmation !== 'DELETE' || typeof count !== 'number' || !Number.isSafeInteger(count) || count < 0 ||
+        typeof body.disposeAssets !== 'boolean' || (body.disposeAssets && (targetRegisterId || !count))) {
+      return NextResponse.json({ ok: false, error: 'Review the register and type DELETE to confirm.' }, { status: 400 });
+    }
+
     const result = await deleteAssetRegister({
+      expectedAssetCount: count,
+      disposeAssets: body.disposeAssets,
       userId: session.user.id,
       registerId,
       targetRegisterId: targetRegisterId || null,

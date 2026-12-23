@@ -214,6 +214,30 @@ export default function Page({searchParams}:{searchParams?:{readOnly?:string}}){
   assert.equal(await page.$('[aria-label="Open Standalone"]'),null);
   await click('Clear filter');
   await openPolicyGroup();
+  await page.waitForSelector('[data-document-backdrop]');
+  assert.match(await page.$eval('[data-document-backdrop]',el=>getComputedStyle(el).backdropFilter),/blur/);
+  const activeCard='article[data-document-open]';
+  const actions=activeCard+' [aria-label="Share Saved title"]';
+  await page.waitForSelector(actions,{visible:true});
+  const sizes=await page.$eval(actions,button=>Array.from(button.parentElement.children,el=>{
+    const rect=el.getBoundingClientRect();
+    return [el.textContent.trim(),rect.width,rect.height,rect.top,el.scrollWidth-el.clientWidth];
+  }));
+  assert.deepEqual(sizes.map(s=>s[0]),['Preview','Download','Share','Edit','Delete']);
+  assert(sizes.every(s=>s[4]<=1 && [1,2,3].every(i=>Math.abs(s[i]-sizes[0][i])<=1)),JSON.stringify(sizes));
+  await page.$eval(actions,el=>el.scrollIntoView({behavior:'instant',block:'center'}));
+  await page.hover(actions);
+  const hover=await page.$eval(actions,el=>{
+    const r=el.getBoundingClientRect();
+    return {target:document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.outerHTML.slice(0,160),
+      hover:el.matches(':hover'),filter:getComputedStyle(el).filter,shadow:getComputedStyle(el).boxShadow};
+  });
+  assert(hover.hover && hover.filter.includes('saturate'),JSON.stringify(hover));
+  await page.click('#document-details-fixture strong');
+  assert(await page.$(activeCard));
+  await page.mouse.click(10,200);
+  await page.waitForSelector('[data-document-backdrop]',{hidden:true});
+  assert(await page.$('[aria-label="Open Saved title"]'));
   const cardTrigger = 'article:has([aria-label="Open Second policy"]) [data-linked-assets-trigger]';
   assert.equal(await page.$eval(cardTrigger,button=>button.textContent.trim()),'+22 more');
   await page.click(cardTrigger);
@@ -255,7 +279,11 @@ export default function Page({searchParams}:{searchParams?:{readOnly?:string}}){
     if(slide==='scope') await click('Next');
   }
   await click('Close dialog');await page.waitForSelector('[data-upload-slide]',{hidden:true});
-  await click('Delete Saved title');
+  await click('Open Saved title');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('[data-document-backdrop]',{hidden:true});
+  await click('Open Saved title');
+  await page.click('[aria-label="Delete Saved title"]');
   const moveDialog = await page.waitForSelector('[data-move-to-bin]');
   assert.equal(await moveDialog.$eval('h2', el=>el.textContent), 'Move to Recycle Bin?');
   assert.equal(await moveDialog.$eval('[aria-label="Linked assets"] li', el=>el.textContent), 'Tractor 1');
@@ -273,11 +301,13 @@ export default function Page({searchParams}:{searchParams?:{readOnly?:string}}){
   await click('Keep document');
   assert.equal(await page.$('[data-move-to-bin]'), null);
   const groupHeader = await page.$('details > summary');
+  await click('Close Saved title');
   await groupHeader.focus();
   await page.keyboard.press('Enter');
   assert.equal(await groupHeader.evaluate(el=>el.parentElement.open),false);
   await page.keyboard.press('Enter');
   assert.equal(await groupHeader.evaluate(el=>el.parentElement.open),true);
+  await click('Open Saved title');
   const facts = await page.$eval('#document-details-fixture',panel=>panel.innerText);
   assert.match(facts,/Date added[\s\S]*Expiry date[\s\S]*2027/);
   await click('Close Saved title');
@@ -406,6 +436,11 @@ export default function Page({searchParams}:{searchParams?:{readOnly?:string}}){
    await page.waitForSelector('input[type=file]');
   }
   await page.setViewport({width:1920,height:870});
+  // The first click outside dismisses the document without activating the header.
+  assert(await page.$(activeCard));
+  await page.click('[aria-label="Zoom in"]');
+  await page.waitForSelector('[data-document-backdrop]',{hidden:true});
+  assert.equal(await page.$('#website-zoom-slider'),null);
   await page.click('[aria-label="Zoom in"]');
   await page.waitForSelector('#website-zoom-slider');
   await page.$eval('#website-zoom-slider',el=>{

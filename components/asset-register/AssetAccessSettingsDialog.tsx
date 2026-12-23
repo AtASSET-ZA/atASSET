@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useState, type Ref, type ReactNode } from 'react';
 import { createPortal } from '../WebsitePortal';
 import { useLeadDialog } from '../leads/useLeadDialog';
 import ShareModalCloseButton from './ShareModalCloseButton';
@@ -8,8 +8,9 @@ import layout from './AssetAccessSettingsDialog.module.css';
 import styles from '../../app/asset-register/page.module.css';
 
 /** The same settings surface for inside sharing and asset links. */
-export default function AssetAccessSettingsDialog({licensing,title,assetTitle,onClose,children,footer,linkSettings=false,onViewOnly,onAllowUpdating,subjectHeader=false,locationLayout=false,documentsLayout=false,compactLayout=false,guideLayout=false,shareLayout=linkSettings || guideLayout || subjectHeader,focusSelector='input',guideDescription,permissionsDescription='Choose what they can edit or download.'}: {
+export default function AssetAccessSettingsDialog({licensing,headerActionRef,title,assetTitle,onClose,children,footer,linkSettings=false,onViewOnly,onAllowUpdating,subjectHeader=false,locationLayout=false,documentsLayout=false,compactLayout=false,guideLayout=false,shareLayout=linkSettings || guideLayout || subjectHeader,focusSelector='input',guideDescription,permissionsDescription='Choose what they can edit or download.'}: {
   licensing?:boolean;
+  headerActionRef?:Ref<HTMLSpanElement>;
   title:string;assetTitle:ReactNode;onClose:()=>void;children:ReactNode;footer?:ReactNode;linkSettings?:boolean;onViewOnly?:()=>void;onAllowUpdating?:()=>void;subjectHeader?:boolean;locationLayout?:boolean;documentsLayout?:boolean;compactLayout?:boolean;guideLayout?:boolean;shareLayout?:boolean;focusSelector?:string;guideDescription?:string;permissionsDescription?:string;
 }) {
   const titleId=useId();
@@ -23,6 +24,7 @@ export default function AssetAccessSettingsDialog({licensing,title,assetTitle,on
     <section ref={ref} tabIndex={-1} className={`${styles.modalCard} ${styles.pricingModal} ${styles.dealerTrackingModal} ${styles.quoteTrackingSettingsModal} ${layout.dialog} ${shareLayout ? flow.frame : ''} ${compactLayout && !showGuide ? layout.compactDialog : ''} ${documentsLayout ? layout.documentsDialog : ''} ${locationLayout ? `${styles.assetSettingsLocationModal} ${layout.locationDialog}` : ''} ${(showGuide || guideLayout) ? layout.guideDialog : ''} ${subjectHeader ? layout.subjectDialog : ''}`} role="dialog" aria-modal="true" aria-labelledby={titleId} data-asset-access-mode={onAllowUpdating ? true : undefined} data-asset-link-dialog={linkSettings || guideLayout || undefined}>
       <div className={`${styles.modalHeader} ${styles.pricingModalHeader} ${styles.dealerTrackingHeader} ${layout.header} ${shareLayout ? flow.heading : ''}`}>
         <div className={styles.modalHeaderText}><h3 id={titleId}>{title}</h3><p>{assetTitle}</p></div>
+        {headerActionRef && <span className={layout.headerAction} ref={headerActionRef}/>}
         <ShareModalCloseButton onClick={dismiss} aria-label={`Close ${title}`} />
       </div>
       <div className={`${styles.modalScrollBody} ${styles.pricingModalBody} ${styles.dealerTrackingBody} ${layout.body}`}>{showGuide ? <div className={layout.guideBody}>

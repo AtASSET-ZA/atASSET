@@ -1742,13 +1742,13 @@ export default function AssetMapClient() {
       </AssetAccessSettingsDialog>}
       {locationDialog?.view==='history' &&<AssetLocationHistoryDialog savedPinsOnly={locationDialog.asset.fixedLocation && !showPastRoutes} initialTab={locationDialog.asset.fixedLocation ? (locationDialog.asset.hasSavedPins ? 'observations' : 'movement') : undefined} assetId={locationDialog.asset.id} title={locationDialog.asset.title} onClose={closeLocationDialog}/>}
       {locationDialog?.view==='usual' && editingAsset && <AssetUsualSiteControl
-        key={editingAsset.id} directClose={closeLocationDialog} onSaved={saveUsualSite}
+        assetTitle={editingAsset.title} key={editingAsset.id} directClose={closeLocationDialog} onSaved={saveUsualSite}
         endpoint={desktop.url(`/api/asset-register/${editingAsset.id}/usual-site`)}
         fixedLocation={!!editingAsset.fixedLocation}
         currentPin={hasCoordinates(editingAsset) ? formatSitePin(editingAsset.lastKnownLocationText || '', String(editingAsset.lastKnownLat), String(editingAsset.lastKnownLng)) : undefined}
       />}
       {locationDialog?.view==='update' && editingAsset && <AssetAccessSettingsDialog locationLayout headerActionRef={setMovementHost} title={hasCoordinates(editingAsset) || hasCoordinates(usualPosition(editingAsset)) ? "Update location" : "Set location"} assetTitle={locationDialog.asset.title} onClose={closeLocationDialog}>
-        <AssetLocationEditor statusHost={movementHost} onMapCancel={closeLocationDialog}
+        <AssetLocationEditor assetTitle={editingAsset.title} statusHost={movementHost} onMapCancel={closeLocationDialog}
           defaultFixed={editingAsset.defaultFixed}
           property={editingAsset.kind==='property'}
           initialSite={editingAsset.usualSite || ''}

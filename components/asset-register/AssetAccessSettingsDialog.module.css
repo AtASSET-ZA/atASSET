@@ -567,3 +567,6 @@
 @media(max-width:720px) {
   :global(:where(html:not(:has([data-website-canvas])))) .headerAction { order:3; flex-basis:100%; }
 }
+.locationDialog .header:has(.headerAction:not(:empty)) > [data-modal-close] {
+  align-self:center;
+}

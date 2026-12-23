@@ -8,7 +8,8 @@ import AssetSitePicker, {type SiteChoices} from './AssetSitePicker';
 import AssetActionIcon from './asset-register/AssetActionIcon';
 import styles from '../app/asset-register/page.module.css';
 
-export default function AssetUsualSiteControl({endpoint,fixedLocation,pin,currentPin,cardIcon,onSaved,directClose}:{
+export default function AssetUsualSiteControl({assetTitle,endpoint,fixedLocation,pin,currentPin,cardIcon,onSaved,directClose}:{
+  assetTitle?:string;
   directClose?:()=>void;
   currentPin?:string;
   cardIcon?:ReactNode;
@@ -53,7 +54,7 @@ export default function AssetUsualSiteControl({endpoint,fixedLocation,pin,curren
       </span>
     </button>}
     {notice && <p role="status">{notice}</p>}
-    {(directClose || open) && context && <AssetSitePicker context={currentPin && !fixed ? {...context,savedSite:currentPin} : context} target="asset" value={site} onClose={directClose ?? (()=>setOpen(false))}
+    {(directClose || open) && context && <AssetSitePicker assetTitle={assetTitle} context={currentPin && !fixed ? {...context,savedSite:currentPin} : context} target="asset" value={site} onClose={directClose ?? (()=>setOpen(false))}
       onSave={async value=>{
         const response=await fetch(endpoint,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({expected:context.assetSite,site:value})});
         const data=await response.json();

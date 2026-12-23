@@ -294,10 +294,24 @@ export default function AssetLocationEditor({location, onSave, siteEndpoint, sho
    </section>;
  }
  const pinLabel = staged && !setup && !property ? 'Current location' : fixed ? (lat && lng ? 'Edit fixed location' : 'Set fixed location') : 'Current location';
- const movementStatus = endpoint && !needsMovement && (screen === 'choice' || (screen === 'methods' && stage==='current')) && <span className={editorStyles.movementStatus}>
+ const movementStatus = endpoint && !needsMovement && (screen === 'choice' || (screen === 'methods' && stage==='current')) && (staged ? (
+   <span className={editorStyles.mapMovement}>
+     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+       <circle cx="5" cy="18" r="3"/><circle cx="19" cy="6" r="3"/>
+       <path d="M8 18h10a3 3 0 0 0 0-6H6a3 3 0 0 1 0-6h10"/>
+     </svg>
+     <span><small>Asset movement</small><strong>{fixed ? 'Fixed location' : 'Can move'}</strong></span>
+     <button ref={movementButton} type="button" aria-label="Change asset movement" disabled={busy} onClick={() => navigate('movement')}>
+       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true">
+         <path d="m4 16 12-12a3 3 0 0 1 4 4L8 20l-5 1zM14 6l4 4"/>
+       </svg>
+       Change
+     </button>
+   </span>
+ ) : <span className={editorStyles.movementStatus}>
    <span>{fixed ? 'Fixed location' : 'Can move'}{staged && fixed && defaultFixed===false ? ' · Change this if the asset moves between sites.' : ''}</span><span aria-hidden="true"> · </span>
    <button ref={movementButton} type="button" aria-label="Change asset movement" disabled={busy} onClick={() => navigate('movement')}>Change</button>
- </span>;
+ </span>);
  const prompt = fixedMap ? 'Where is this asset located?' : enteringUsual ? 'Where is the asset usually kept overnight?' :
    stage === 'current' ? 'Where is the asset now?' : 'How would you like to set the location?';
  const coordinateFields = <>
@@ -308,7 +322,7 @@ export default function AssetLocationEditor({location, onSave, siteEndpoint, sho
  const mapMethods = Boolean(onMapCancel && screen === 'methods');
  const gridClass = `${styles.assetSettingsLocationChoiceGrid} ${advancedStyles.locationChoices} ${editorStyles.choiceGrid}`;
  return <section data-setup={setup || undefined} data-map-editor={onMapCancel && view==='map' ? true : undefined} data-map-options={mapChoices || mapMethods || undefined} data-location-view={!hasMenu && screen === 'methods' ? 'choice' : screen} className={`${styles.assetSettingsSection} ${styles.assetSettingsLocationSection} ${editorStyles.editor}`}>
- {!staged && movementStatus && (statusHost ? createPortal(movementStatus, statusHost) : movementStatus)}
+ {movementStatus && (statusHost ? createPortal(movementStatus, statusHost) : movementStatus)}
  {screen==='choice' || screen==='methods' ? <>
  {showLocationSummary && (screen === 'choice' || !hasMenu) && <div className={styles.assetSettingsLocationCurrent}><div className={styles.assetSettingsLocationCurrentMain}><AssetActionIcon action="location" className={styles.assetSettingsOptionIcon}/><div><strong>{note||'Asset location'}</strong><p>{lat&&lng?`${lat}, ${lng}`:'No location saved yet.'}</p></div>{lat&&lng&&<a className={styles.assetSettingsMapLink} href={viewMapHref||`https://www.google.com/maps?q=${encodeURIComponent(lat+','+lng)}`} target={viewMapHref?undefined:"_blank"} rel="noreferrer">{viewMapHref?'View on asset map':'View map'}</a>}</div></div>}
  {mapChoices && <h4>What would you like to update?</h4>}
@@ -333,7 +347,6 @@ export default function AssetLocationEditor({location, onSave, siteEndpoint, sho
    <p className={editorStyles.storageHint}>{fixed && !independentStorage
      ? (defaultFixed === false ? 'The fixed pin appears in both views. Confirm overnight storage separately for insurance.' : 'This asset is marked fixed. Its pin appears in both map views.')
      : 'The usual location is where the asset is kept overnight. You can use it for insurance paperwork.'}</p>
-   {movementStatus}
    {mapFooter}
  </>}</> : <>
    {hasMenu && <h4 ref={heading} tabIndex={-1}>{mapMethods ? prompt : pinLabel}</h4>}
@@ -347,7 +360,7 @@ export default function AssetLocationEditor({location, onSave, siteEndpoint, sho
          <span><strong>{busy && method === 'device' ? 'Getting location…' : label}</strong><small>{description}</small></span>
        </button>)}
    </div>
-   {mapMethods && stage==='current' && movementStatus}
+   {mapMethods && stage==='current' && fixed && defaultFixed===false && <p className={editorStyles.storageHint}>Change the movement setting if the asset moves between sites.</p>}
    {mapMethods && stage === 'manage' && stored.latitude && (!fixed || !hasCurrent) &&
      <button type="button" className={choiceStyles.back} disabled={busy}
        onClick={()=>void save({latitude:Number(stored.latitude),longitude:Number(stored.longitude),locationText:stored.label,gpsAccuracyMeters:null,source:'manual'})}>

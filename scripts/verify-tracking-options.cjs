@@ -125,6 +125,10 @@ return <AssetAccessSettingsDialog locationLayout title="Asset tracking" assetTit
     await page.goto('http://127.0.0.1:3048/tracking-options-validation',{waitUntil:'networkidle0',timeout:120000});
     await page.waitForSelector('[data-tracking-options="choice"]');
     assert.equal(mutations.length,0,'Opening the chooser never starts pairing');
+    assert.deepEqual(await page.$$eval("[data-tracking-method]", buttons=>buttons.map(button=>{
+      const icon=button.querySelector("svg").getBoundingClientRect(),label=button.querySelector("strong").getBoundingClientRect();
+      return icon.bottom <= label.top && Math.abs(icon.x+icon.width/2-label.x-label.width/2)<2;
+    })),[true,true],"Tracking icons are centred above the labels");
     await assertFits('tracking choice');await page.screenshot({path:path.join(output,'choices-desktop.png')});
     await click('Connect an existing tracker');
     await page.waitForSelector('[data-tracking-options="existing"]');

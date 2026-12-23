@@ -2,6 +2,7 @@
 
 import { ATASSET_CONTACT_EMAIL } from '../../lib/email-brand';
 import { useEffect, useRef, useState } from 'react';
+import locationStyles from '../AssetLocationEditor.module.css';
 import styles from './AssetTrackingOptions.module.css';
 
 type IconKind = 'tracker' | 'phone' | 'sim' | 'power' | 'whatsapp' | 'email' | 'call';
@@ -52,12 +53,12 @@ export default function AssetTrackingOptions({ assetTitle, connected, onPhone, o
       <div className={styles.intro}>
         <h4 ref={heading} tabIndex={-1}>Choose a tracking method</h4>
       </div>
-      <div className={styles.choices}>
-        <button type="button" className={`${styles.choice} ${styles.purple}`} onClick={() => setExisting(true)}>
-          <span className={styles.icon}><TrackingIcon kind="tracker"/></span><span><strong>Connect an existing tracker</strong><small>Check compatibility.</small></span>
+      <div className={locationStyles.mapCards}>
+        <button type="button" data-tracking-method="existing" onClick={() => setExisting(true)}>
+          <TrackingIcon kind="tracker"/><span><strong>Connect an existing tracker</strong><small>Check compatibility.</small></span>
         </button>
-        <button type="button" className={`${styles.choice} ${styles.green}`} onClick={onPhone}>
-          <span className={styles.icon}><TrackingIcon kind="phone"/></span><span><strong>{connected ? 'View connected phone' : 'Use a tracking phone'}</strong><small>{connected ? 'View status and controls.' : 'Use a dedicated Android phone.'}</small></span>
+        <button type="button" data-tracking-method="phone" onClick={onPhone}>
+          <TrackingIcon kind="phone"/><span><strong>{connected ? 'View connected phone' : 'Use a tracking phone'}</strong><small>{connected ? 'View status and controls.' : 'Use a dedicated Android phone.'}</small></span>
         </button>
       </div>
     </>}

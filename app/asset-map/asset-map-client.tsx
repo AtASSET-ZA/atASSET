@@ -715,6 +715,7 @@ function numberMappedAssets(assets: AssetMapItem[]): NumberedAssetMapItem[] {
 export default function AssetMapClient() {
   const desktop = useDesktopControls();
   const [assetPickerOpen, setAssetPickerOpen] = useState(false);
+  const [movementHost,setMovementHost]=useState<HTMLSpanElement | null>(null);
   const [locationDialog,setLocationDialog]=useState<{ asset: AssetMapItem; view: LocationView } | null>(null);
   const [photoViewer,setPhotoViewer]=useState<{assetId:string;title:string;urls:string[];index:number}|null>(null);
   const photoTrigger=useRef<HTMLButtonElement|null>(null);
@@ -1746,8 +1747,8 @@ export default function AssetMapClient() {
         fixedLocation={!!editingAsset.fixedLocation}
         currentPin={hasCoordinates(editingAsset) ? formatSitePin(editingAsset.lastKnownLocationText || '', String(editingAsset.lastKnownLat), String(editingAsset.lastKnownLng)) : undefined}
       />}
-      {locationDialog?.view==='update' && editingAsset && <AssetAccessSettingsDialog locationLayout title={hasCoordinates(editingAsset) || hasCoordinates(usualPosition(editingAsset)) ? "Update location" : "Set location"} assetTitle={locationDialog.asset.title} onClose={closeLocationDialog}>
-        <AssetLocationEditor onMapCancel={closeLocationDialog}
+      {locationDialog?.view==='update' && editingAsset && <AssetAccessSettingsDialog locationLayout headerActionRef={setMovementHost} title={hasCoordinates(editingAsset) || hasCoordinates(usualPosition(editingAsset)) ? "Update location" : "Set location"} assetTitle={locationDialog.asset.title} onClose={closeLocationDialog}>
+        <AssetLocationEditor statusHost={movementHost} onMapCancel={closeLocationDialog}
           defaultFixed={editingAsset.defaultFixed}
           property={editingAsset.kind==='property'}
           initialSite={editingAsset.usualSite || ''}

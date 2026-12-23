@@ -319,6 +319,11 @@ async function main() {
   assert.equal(await page.$eval('[data-location-row="current"]',el=>el.textContent),originalPosition);
   assert.equal(currentWrites.length,0);
   await click('Update location');await page.waitForSelector('[data-location-view="choice"]');
+  assert(await page.$('[role="dialog"] h3 + p'));
+  assert(await page.$eval('[aria-label="Change asset movement"]',button=>{
+    const header=button.closest('[role="dialog"]').querySelector('h3').parentElement.parentElement;
+    return header.contains(button) && header.textContent.includes('Can move');
+  }), 'Movement status and Change belong in the update header');
   const metrics=await page.evaluate(()=>{const editor=document.querySelector('[data-location-view]'),dialog=editor.closest('[role="dialog"]');return {width:parseFloat(getComputedStyle(dialog).width),weight:getComputedStyle(editor.querySelector('[data-location-action] strong')).fontWeight,overflow:editor.scrollWidth>editor.clientWidth+1};});
   assert(metrics.width>=950,'Location chooser has the umbrella-style 60rem layout');assert.equal(metrics.weight,'800');assert.equal(metrics.overflow,false);
   await checkLocationCards('[data-location-view="choice"] [data-location-action]', 3);

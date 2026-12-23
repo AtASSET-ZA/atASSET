@@ -205,9 +205,23 @@
   background:color-mix(in srgb,var(--tone) 12%,var(--app-surface,#fff));
 }
 
-.editor[data-map-options] > .movementStatus {
-  margin:0;
-  justify-self:start;
-  color:var(--app-text,#173d31);
-}
 .editor[data-map-options] .storageHint { margin:0; font-size:.92rem; }
+
+.mapMovement { display:flex; flex-wrap:wrap; align-items:center; gap:.75rem; color:var(--app-text,#12382f); }
+.mapMovement > svg { width:1.65rem; height:1.65rem; color:var(--app-accent,#147658); }
+.mapMovement > span { display:grid; gap:.12rem; }
+.mapMovement small { font-size:.8rem; font-weight:650; color:var(--app-muted,#526577); }
+.mapMovement strong { font-size:1rem; font-weight:800; }
+.mapMovement button {
+  display:inline-flex; align-items:center; justify-content:center; gap:.5rem;
+  min-height:2.8rem; padding:.55rem 1.15rem; margin-inline-start:auto;
+  font:inherit; font-size:.95rem; font-weight:750; color:inherit; cursor:pointer;
+  border:1px solid var(--app-info-line,#86afd4); border-radius:.85rem;
+  background:var(--app-info-soft,#e6f0fa);
+}
+.mapMovement button svg { width:1.1rem; height:1.1rem; }
+.mapMovement button:hover { border-color:var(--app-info,#2672ac); }
+.mapMovement button:focus-visible, .mapCards > button[data-tracking-method]:focus-visible {
+  outline:3px solid var(--app-info,#2672ac); outline-offset:3px;
+}
+.mapCards > button[data-tracking-method=existing] { --tone:#7648aa; }

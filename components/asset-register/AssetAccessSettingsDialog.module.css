@@ -551,3 +551,19 @@
   padding-top:.85rem !important;
   scrollbar-gutter:auto !important;
 }
+
+.headerAction:empty { display:none; }
+.headerAction { margin-inline-start:auto; align-self:center; }
+.dialog.locationDialog .header:has(.headerAction:not(:empty)) {
+  display:flex;
+  flex-wrap:wrap;
+  gap:1rem;
+}
+.dialog.locationDialog .header:has(.headerAction:not(:empty)) > div {
+  flex:1 1 12rem;
+  min-width:0;
+  overflow-wrap:anywhere;
+}
+@media(max-width:720px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .headerAction { order:3; flex-basis:100%; }
+}

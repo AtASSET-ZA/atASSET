@@ -266,6 +266,17 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    assert.ok(dialog.includes('No '+work+' will be recorded.'));
    const doneLabel=work==='service'?'It was serviced':'Checkup completed';
    await click(doneLabel);
+   await page.waitForSelector('[role=dialog] button[data-tone=green]');
+   const [quick,details]=await page.$$eval('[role=dialog] button[data-tone]',buttons=>buttons.map(button=>({
+     icon:button.querySelector('svg').getBoundingClientRect().top,
+     title:button.querySelector('strong').getBoundingClientRect().top,
+     lines:button.querySelector('small').innerText.split('\n').map(line=>line.trim())
+   })));
+   assert.deepEqual(quick.lines,['Select completed intervals','and confirm their dates.']);
+   if(width===1280){
+     assert.ok(Math.abs(quick.icon-details.icon)<1);
+     assert.ok(Math.abs(quick.title-details.title)<1);
+   }
    await click('Quick completion');
    await page.waitForSelector('[role=dialog] input[type=checkbox]');
    const checks=await page.$$('[role=dialog] input[type=checkbox]');

@@ -112,7 +112,7 @@ export default function MaintenanceScheduleFooter({record,assetId,assetTitle,onR
     if(onComplete)choices.push({
       tone:'red',icon:<CostDetailIcon kind="clipboardCheck"/>,label:doneLabel,
       onClick:()=>{if(onBatch && !warning)setStep('method');else {close();onComplete(true);}},
-      description:<span className={styles.outcome}>Add completed {work}s to the maintenance history.</span>,
+      description:<span className={styles.outcome}>Add completed {work}s <br/>to the maintenance history.</span>,
     });
     choices.push({
       tone:'blue',icon:<CostDetailIcon kind="calendarPlus"/>,
@@ -127,9 +127,9 @@ export default function MaintenanceScheduleFooter({record,assetId,assetTitle,onR
   }
   if(step==='method' && onComplete){
     choices.push({tone:'blue',icon:<CostDetailIcon kind="clipboardCheck"/>,label:'Quick completion',
-      description:'Select completed intervals and confirm their dates.',onClick:()=>setStep('batch')},
+      description:<span className={styles.outcome}>Select completed intervals <br/>and confirm their dates.</span>,onClick:()=>setStep('batch')},
       {tone:'green',icon:<CostDetailIcon kind="document"/>,label:'Record '+work+' details',
-       description:'Add one record with work and notes.',onClick:()=>{close();onComplete(true);}});
+       description:<span className={styles.outcome}>Add one record with work and notes.</span>,onClick:()=>{close();onComplete(true);}});
   }
   return <div className={styles.banner} data-kind="intervals" onClick={e=>e.stopPropagation()}>
     <WarningIcon/>

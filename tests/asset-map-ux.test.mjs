@@ -152,11 +152,11 @@ test("map controls and selection preserve the user's context", () => {
   );
 });
 
-test("selected pane sits alongside the map and keeps compact content without duplicate numbering or serial details", () => {
+test("selected pane sits alongside the map and keeps compact content without duplicate numbering and offers serial copying", () => {
   assert.match(assetMapClient, /styles\.selectedAssetIdentity/);
   assert.doesNotMatch(assetMapClient, /styles\.selectedAssetNumber/);
-  // Serial numbers remain searchable, but the compact card deliberately omits them.
-  assert.doesNotMatch(assetMapClient, /selectedAsset\.serialNumber/);
+  assert.match(assetMapClient, /savedDetail\(selectedAsset\?\.serialNumber\)/);
+  assert.match(assetMapClient, /navigator\.clipboard\.writeText\(serial\)/);
   assert.match(assetMapClient, /Last GPS location:/);
   assert.match(assetMapClient, /Phone contact:/);
   assert.match(assetMapClient, />Open asset register</);

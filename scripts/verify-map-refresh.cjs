@@ -24,7 +24,7 @@ async function main() {
   const land={...asset,id:'farm-land',publicAssetCode:'MAP-003',kind:'property',title:'Farm land',fixedLocation:true,hasSavedPins:true,hasPastRoutes:true,brandName:'',modelName:'',lastKnownLng:22.44,photos:[]};
   page.on('pageerror',e=>errors.push(e.message));
   await page.setRequestInterception(true);
-  const response=()=>({status:fail?503:200,contentType:'application/json',body:JSON.stringify(fail?{ok:false,error:'Fixture refresh failed'}:{ok:true,assets:[{...asset,lastKnownLat:-34.02-requests/1000},{...asset,id:"pump",publicAssetCode:"MAP-002",title:"Pump station",fixedLocation:true,lastKnownLng:22.41,brandName:"",modelName:"",photos:[]},land,{...unmapped,usualSite:trailerSite}],registerFilters:[{id:'register-fixture',label:'Fixture farm'},{id:'yard',label:'Yard'}]})});
+  const response=()=>({status:fail?503:200,contentType:'application/json',body:JSON.stringify(fail?{ok:false,error:'Fixture refresh failed'}:{ok:true,assets:[{...asset,serialNumber:'1PY5075EXNB123456',lastKnownLat:-34.02-requests/1000},{...asset,id:"pump",publicAssetCode:"MAP-002",title:"Pump station",fixedLocation:true,lastKnownLng:22.41,brandName:"",modelName:"",photos:[]},land,{...unmapped,usualSite:trailerSite}],registerFilters:[{id:'register-fixture',label:'Fixture farm'},{id:'yard',label:'Yard'}]})});
   page.on('request',r=>{const u=new URL(r.url());if(u.pathname==='/api/asset-map'){requests++;if(hold){held=r;return;}return r.respond(response());}if(u.pathname==='/api/asset-register/trailer/tracking') {
     assert.equal(r.method(),'GET','Setup only saves on final submission');
     const item={fixedLocation:false,lastKnownLat:null,lastKnownLng:null,lastKnownLocationText:''};
@@ -59,6 +59,7 @@ async function main() {
   if(u.pathname.startsWith('/api/'))return r.respond({status:200,contentType:'application/json',body:JSON.stringify({ok:true,items:[],user:null})});if(u.hostname!=='127.0.0.1')return r.abort();return r.continue();});
   await page.evaluateOnNewDocument(()=>{
    Object.defineProperty(window,'outerWidth',{configurable:true,get:()=>innerWidth});localStorage.setItem('aim4price.website-canvas.v2.intro','seen');window.tileRedraws=0;
+   Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{window.lastCopied=text;}}});
    const layers=new Set();
    window.L={control:{zoom:options=>({addTo(){const controls=document.createElement('div');controls.className='leaflet-bar leaflet-control-zoom';controls.style.cssText='position:absolute;left:.88rem;'+(options.position==='bottomleft'?'bottom':'top')+':.88rem';controls.innerHTML=`<a class="leaflet-control-zoom-in" title="Zoom in" aria-label="Zoom in" href="#">${options.zoomInText}</a><a class="leaflet-control-zoom-out" title="Zoom out" aria-label="Zoom out" href="#">${options.zoomOutText}</a>`;window.fixtureMapElement.append(controls);}})},divIcon:o=>o,layerGroup:()=>({addTo(){return this;},clearLayers(){window.fixtureMapElement.querySelectorAll("[data-test-marker]").forEach(el=>el.remove());}}),
     map:element=>(element.getAttribute('aria-label')==='Choose asset location on map' ? window.pickerElement=element : window.fixtureMapElement=element,{setView(){return this;},on(event,handler){if(element===window.pickerElement && event==='click') window.placePin=handler;return this;},off(){return this;},fitBounds(){},getZoom:()=>13,getSize:()=>({y:700}),project:p=>({add:()=>p}),unproject:p=>p,panTo(point){window.lastPan=point.join(',');},hasLayer:l=>layers.has(l),removeLayer:l=>layers.delete(l),invalidateSize(){},remove(){}}),
@@ -73,6 +74,10 @@ async function main() {
         setLatLng(next){point=next;return this;},
         on(event, handler){pin.addEventListener(event,handler);return this;},
         bindTooltip(content, settings){if(settings.permanent) pin.append(content);return this;},
+        getElement:()=>pin,
+        setZIndexOffset(offset){pin.style.zIndex=String(offset);},
+        openTooltip(){pin.dataset.preview='open';},
+        closeTooltip(){delete pin.dataset.preview;},
         getLatLng:()=>point
       };
     }};
@@ -117,6 +122,10 @@ async function main() {
   }
   await page.screenshot({path:'/tmp/map-pane-phone.png'});
   await page.setViewport({width:1440,height:1000});
+  const copySerial=pane+' [aria-label="Copy serial number"]';
+  assert.equal(await page.$eval(pane+' dl',node=>node.textContent.includes('Fair')),false);
+  await page.click(copySerial);
+  await page.waitForFunction(()=>window.lastCopied==='1PY5075EXNB123456');
   await page.click('[aria-label="Show next photo"]');
   assert.equal(await page.$eval('[aria-label="Show photo 2"]',e=>e.getAttribute('aria-pressed')),'true');
   await page.click('[aria-label="Show photo 1"]');
@@ -127,9 +136,19 @@ async function main() {
   await page.click(closePane);
   await page.waitForSelector(pane,{hidden:true});
   await page.waitForFunction(()=>document.activeElement?.textContent.includes('Toyota Hilux'));
+  const hiluxCard='button[class*=assetCardButton]:has([class*=assetSerial])';
+  const hiluxMarker='[data-test-marker="2019 Toyota Hilux"]';
+  await page.hover(hiluxCard);
+  await page.waitForSelector(hiluxMarker+'.aim4priceMapMarker--active[data-preview="open"]');
+  assert.match(await page.$eval(hiluxCard,node=>node.textContent),/2019.*0 km.*Fair.*Serial 1PY5075EXNB123456/i);
+  assert.equal(await page.$(copySerial),null);
+  await page.screenshot({path:'/tmp/sidebar-compact.png'});
+  await page.hover('[aria-label="Close asset list"]');
+  await page.waitForSelector(hiluxMarker+'.aim4priceMapMarker--active',{hidden:true});
   await page.click('[aria-label="Close asset list"]');
   await page.$eval('[data-test-marker="Pump station"]',pin=>pin.click());
   await page.waitForFunction(()=>document.querySelector('article[class*=selectedAssetCard]')?.textContent.includes('Fixed location'));
+  assert.equal(await page.$(copySerial),null,'No copy button without a serial');
   assert(await page.$eval(pane,e=>e.textContent.includes('No photo yet') && !!e.querySelector('a[href*="maps"]')));
   await click('Update location');
   await page.waitForSelector('[aria-label="Change asset movement"]');
@@ -264,15 +283,15 @@ async function main() {
   const count=requests;await page.click(refresh);assert.equal(requests,count,'Busy control cannot duplicate a request');
   // A second click stays disabled while a manual request is pending.
   assert(held,'Manual refresh requested fresh data');hold=false;await held.respond(response());held=null;
-  await page.waitForFunction(()=>document.querySelector('[role="status"]')?.textContent==='Map refreshed.');
+  await page.waitForFunction(()=>document.querySelector('[class*=refreshStatus][role="status"]')?.textContent==='Map refreshed.');
   assert.equal(await page.$eval('input[placeholder="Search name, serial or registration"]',e=>e.value),'Toyota');
   assert.equal(await page.$eval('article[class*=selectedAssetCard] h2', e=>e.textContent),'2019 Toyota Hilux','Refresh retains the selected asset');
   assert.equal(await page.evaluate(()=>window.tileRedraws),3,'Refresh redraws the map layers');
   fail=true;await page.click(refresh);await page.waitForFunction(()=>document.body.textContent.includes('Fixture refresh failed'));assert.equal(await page.$eval(refresh,e=>e.disabled),false,'Failure allows retry');
-  fail=false;await page.click(refresh);await page.waitForFunction(()=>document.querySelector('[role="status"]')?.textContent==='Map refreshed.');
+  fail=false;await page.click(refresh);await page.waitForFunction(()=>document.querySelector('[class*=refreshStatus][role="status"]')?.textContent==='Map refreshed.');
   for (const [metric, text] of [['percentage','42,5%'],['km','Usage unknown'],['not_applicable','']]) {
     asset.usageMetric=metric;asset.usageDisplay=text;
-    await page.click(refresh);await page.waitForFunction(()=>document.querySelector('[role="status"]')?.textContent==='Map refreshed.');
+    await page.click(refresh);await page.waitForFunction(()=>document.querySelector('[class*=refreshStatus][role="status"]')?.textContent==='Map refreshed.');
     const shown=await page.$eval('article[class*=selectedAssetCard]',e=>e.textContent);
     if(text && text !== 'Usage unknown') assert(shown.includes(text));
     else assert.equal(await page.$$eval('article[class*=selectedAssetCard] dt',nodes=>nodes.filter(n=>n.textContent==="Usage").length),0,'Missing or inapplicable usage has no badge');

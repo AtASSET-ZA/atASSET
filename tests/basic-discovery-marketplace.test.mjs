@@ -23,6 +23,16 @@ function load(name, db, extra = '') {
   vm.runInThisContext(`(function(require,exports){${code}\n})`)(require, exports);
   return exports;
 }
+test('Discovery cleans generated names and keeps meaningful equipment identifiers', () => {
+  const { discoveryTitle, advertTitle } = load('discovery-display');
+  assert.equal(discoveryTitle('Unknown', 'Specs-based valuation', 'Generators'), 'Generators');
+  assert.equal(discoveryTitle('2,5-Cube Unknown Damscoop', '2.5-Cube Dam Scoop', 'Equipment'), '2.5-Cube Dam Scoop');
+  assert.equal(discoveryTitle('Unknown', '2,5-Cube Unknown Damscoop 2.5-Cube Dam Scoop', 'Equipment'), '2.5-Cube Dam Scoop');
+  assert.equal(discoveryTitle('New Holland', 'New Holland TS90', 'Tractors'), 'New Holland TS90');
+  assert.equal(discoveryTitle('Claas', 'Axion 850', 'Tractors'), 'Claas Axion 850');
+  assert.equal(advertTitle({title:'Specs-based valuation', brand:'Toyota', model:'Hilux', type:'Bakkies'}), 'Toyota Hilux');
+});
+
 const identity = (sector, key, basis = 'reading') => ({
   basic_catalogue_release: 'basic_ballpark_20260907_v1',
   basic_catalogue: { familyKey: key, familyLabel: 'PRIVATE CUSTOM LABEL' },
@@ -332,12 +342,22 @@ test('recent adverts resolve Basic snapshots and live fallbacks with public-safe
     assert.ok(!JSON.stringify(result).includes('PRIVATE BUSINESS'));
     await db.query(`insert into marketplace_listings (id,user_id,asset_register_item_id,status,title,published_at,specs_json)
       values ('00000000-0000-0000-0000-000000000002','owner','00000000-0000-0000-0000-000000000001','live','PUBLIC ADVERT TITLE',now(),$1)`, [JSON.stringify(specs)]);
+    await db.exec(`alter table asset_register_items add column photos jsonb;
+      update asset_register_items set photo_urls='["/1.jpg","/2.jpg","/3.jpg"]', photos='["/3.jpg","/4.jpg"]';
+      update marketplace_listings set primary_image_url='/old.jpg', image_urls='["/1.jpg","/2.jpg"]'`);
     result = await recent.listRecentMarketplaceAdverts({ type: 'Compact Tractor' });
     assert.equal(result.adverts.length, 1);
     assert.equal(result.adverts[0].usage, '20% worked');
     assert.equal(result.typeOptions[0].label, 'Compact Tractor');
     const signedIn = await recent.listRecentMarketplaceAdverts({ viewerUserId: 'viewer', identityVisible: true });
     assert.equal(signedIn.adverts[0].type, 'Compact Tractor');
+    assert.deepEqual(signedIn.adverts[0].imageUrls, ['/1.jpg','/2.jpg','/3.jpg','/4.jpg']);
+    assert.deepEqual(result.adverts[0].imageUrls, signedIn.adverts[0].imageUrls);
+    await db.exec(`update asset_register_items set photo_urls='[]', photos='[]'`);
+    assert.deepEqual((await recent.listRecentMarketplaceAdverts({})).adverts[0].imageUrls, []);
+    await db.exec(`update asset_register_items set marketplace_status='draft', photo_urls='["/private.jpg"]'`);
+    assert.deepEqual((await recent.listRecentMarketplaceAdverts({})).adverts[0].imageUrls, ['/old.jpg','/1.jpg','/2.jpg']);
+    await db.exec("update asset_register_items set marketplace_status='live'");
     assert.equal(signedIn.adverts[0].usage, '20% worked');
     for (const search of ['TS90', 'TS 90', 'ts-90', 'trekker TS90']) {
       await db.exec("update marketplace_listings set model_name_raw='TS-90'");
@@ -393,6 +413,7 @@ test('recent adverts resolve Basic snapshots and live fallbacks with public-safe
       update marketplace_listings set status = 'withdrawn', specs_json = '{"marketplaceFactsVersion":1,"usageUnit":"none","hours":1200,"yearModel":null,"condition":"good"}'::jsonb;
       update asset_register_items set marketplace_status = 'draft'`);
     const archived = (await recent.listRecentMarketplaceAdverts({ viewerUserId: 'viewer', identityVisible: true })).adverts[0];
+    assert.deepEqual(archived.imageUrls, []);
     assert.deepEqual([archived.year, archived.usage, archived.condition], ['', '', '']);
     await db.exec("update marketplace_listings set specs_json = '{}'::jsonb");
     const legacy = (await recent.listRecentMarketplaceAdverts({})).adverts[0];

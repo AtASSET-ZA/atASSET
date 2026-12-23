@@ -246,6 +246,7 @@ export default function RecentlyAdvertisedClient({
   const [contactAccess, setContactAccess] = useState<ContactAccess>("sign_in_required");
   const [advertiserIdentityVisible, setAdvertiserIdentityVisible] = useState(false);
   const [archive, setArchive] = useState<Awaited<ReturnType<typeof readSharedArchive>>>(null);
+  const [archiveLoaded, setArchiveLoaded] = useState(false);
   const [archiveFailed, setArchiveFailed] = useState(false);
   const [expandedAdvertId, setExpandedAdvertId] = useState<string | null>(null);
   const [sourcingLoadingId, setSourcingLoadingId] = useState<string | null>(null);
@@ -303,7 +304,6 @@ export default function RecentlyAdvertisedClient({
         if (!pinRefresh.current) setLoading(true);
         pinRefresh.current = false;
         setError(null);
-        setExpandedAdvertId(null);
         const response = await fetch(
           `/api/asset-discovery/recently-advertised?${params.toString()}`,
           { credentials: "include", cache: "no-store" },
@@ -313,7 +313,14 @@ export default function RecentlyAdvertisedClient({
           throw new Error(payload.error || "Failed to load advertised assets.");
         }
         if (!mounted) return;
-        setAdverts(Array.isArray(payload.adverts) ? payload.adverts : []);
+        const nextAdverts = Array.isArray(payload.adverts) ? payload.adverts : [];
+        // A user can open a matching card during the search debounce.
+        setExpandedAdvertId(id => nextAdverts.some(advert => advert.id === id) ? id : null);
+        // Refresh consent with the results before showing archived details again.
+        setArchive(null);
+        setArchiveLoaded(false);
+        setArchiveFailed(false);
+        setAdverts(nextAdverts);
         setSummary(payload.summary ?? EMPTY_SUMMARY);
         setPagination(payload.pagination ?? EMPTY_PAGINATION);
         setContactAccess(
@@ -335,6 +342,7 @@ export default function RecentlyAdvertisedClient({
         }
       } catch (cause) {
         if (!mounted) return;
+        setExpandedAdvertId(null);
         setAdverts([]);
         setSummary(EMPTY_SUMMARY);
         setPagination(EMPTY_PAGINATION);
@@ -454,7 +462,10 @@ export default function RecentlyAdvertisedClient({
     }).then(async response => {
       if (!response.ok) throw new Error();
       const data = await response.json();
-      if (!controller.signal.aborted) setArchive(data.archive ?? null);
+      if (!controller.signal.aborted) {
+        setArchive(data.archive ?? null);
+        setArchiveLoaded(true);
+      }
     }).catch(() => {
       if (!controller.signal.aborted) setArchiveFailed(true);
     });
@@ -534,6 +545,9 @@ export default function RecentlyAdvertisedClient({
                 </time></strong>
               </div>
             </div>}
+            {archived && archiveLoaded && !hasPhotos && !direct && (
+              <p className={detailStyles.contactNote}>Original photos and contact details are unavailable for this advert.</p>
+            )}
             {archived && archiveFailed && <p role="status" className={detailStyles.contactNote}>Couldn’t load shared photos and contact details. Reopen the advert to retry.</p>}
             {direct && <p className={detailStyles.contactNote}>Ask the advertiser about similar equipment.</p>}
             {!direct && contactNote && <p className={detailStyles.contactNote} id={contactNoteId}>{contactNote}</p>}
@@ -579,6 +593,7 @@ export default function RecentlyAdvertisedClient({
   function openAdvert(id: string) {
     setSourcingError(null);
     setArchive(null);
+    setArchiveLoaded(false);
     setArchiveFailed(false);
     setExpandedAdvertId(id);
   }
@@ -749,7 +764,11 @@ export default function RecentlyAdvertisedClient({
         ) : !error ? (
           <div className={`${workspaceStyles.emptyState} ${styles.emptyState}`} role="status">
             {search || status !== "all" || period !== "all" ? <>
-              No adverts match. Try a shorter model name or clear the filters.
+              {search
+                ? "No adverts match your search. Try fewer words or clear the filters."
+                : period !== "all"
+                  ? "No matching adverts in this period. Try a wider date range."
+                  : "No adverts with this status. Choose All adverts to see other listings."}
               <button type="button" className={styles.resetResults} onClick={clearFilters}>Clear filters</button>
             </> : "No adverts are available yet."}
           </div>

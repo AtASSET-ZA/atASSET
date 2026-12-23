@@ -4,21 +4,42 @@ export function knownDetail(value: string | undefined | null): string {
   return /^(?:(?:year|brand|model|usage|condition)\s+)?(?:unknown|not set|not saved|not supplied|not available)(?:\s+(?:year|brand|model|usage|condition))?$/i.test(text) ? '' : text;
 }
 
+// Legacy imports sometimes combine a generated label and a user-entered name.
+// Prefer the more complete wording when the two describe the same equipment.
+function equipmentName(value: string): string {
+  const words = value.replace(/\b(?:unknown|specs[- ]based valuation)\b/gi, ' ')
+    .replace(/^[\s·:–-]+|[\s·:–-]+$/g, '').split(/\s+/);
+  const keys = words.map(word => word.toLowerCase().replace(/(\d),(?=\d)/g, '$1.').replace(/-/g, ''));
+  const key = keys.join('');
+  const half = key.length / 2;
+  if (half >= 4 && key.slice(0, half) === key.slice(half)) {
+    let length = 0;
+    for (let i = 0; i < words.length; i++) {
+      length += keys[i].length;
+      if (length === half) return words.slice(i + 1).join(' ');
+    }
+  }
+  return words.join(' ');
+}
+
 export function discoveryTitle(brand: string, model: string, fallback: string): string {
-  const parts = [knownDetail(brand), knownDetail(model)].filter(Boolean);
-  if (parts.length === 2 && parts[0].toLowerCase() === parts[1].toLowerCase()) return parts[0];
-  return parts.join(' ') || knownDetail(fallback) || 'Asset';
+  const make = knownDetail(brand);
+  const name = knownDetail(model);
+  const includesMake = name.toLowerCase().startsWith(make.toLowerCase() + ' ')
+    || name.toLowerCase() === make.toLowerCase();
+  return equipmentName(includesMake ? name : `${make} ${name}`) || equipmentName(knownDetail(fallback)) || 'Asset';
 }
 
 export function advertTitle(advert: { title: string; brand: string; model: string; type: string; year: string; usage: string; condition: string }): string {
   const title = knownDetail((advert.title || '').replace(/^year\s+(?:unknown|not saved)\b\s*[-:·]?\s*/i, ''));
   if (!title) return discoveryTitle(advert.brand, advert.model, advert.type);
   const [name, ...details] = title.split(/\s*[·•]\s*/);
-  if (!details.length) return title;
+  const displayName = equipmentName(name) || discoveryTitle(advert.brand, advert.model, advert.type);
+  if (!details.length) return displayName;
   // Older advert titles copied the fact values into a dot-separated suffix.
   const comparable = (value: string) => value.trim().replace(/\s+/g, ' ').toLowerCase();
   const facts = [advert.year, advert.usage, advert.condition].map(value => comparable(knownDetail(value)));
-  return [name, ...details.filter(detail => knownDetail(detail) && !facts.includes(comparable(detail))
+  return [displayName, ...details.filter(detail => knownDetail(detail) && !facts.includes(comparable(detail))
     && !(detail.trim() + ' worked' === advert.usage))].join(' · ');
 }
 

@@ -547,7 +547,7 @@ export default function DesktopServiceModal({
           <footer ref={backgroundRef} className={styles.footer}>
             {stage > 1 || onBack || askScheduleLink ? <button className={styles.cancelButton} type="button" disabled={busy} onClick={previousStage}>Back</button> : null}
             <button className={dialogStyles.cancelAction} type="button" onClick={previousStage} disabled={busy}>Cancel</button>
-            <button className={dialogStyles.primaryAction} type="submit" disabled={busy || (stage === 1 && !!workEditor)}>
+            <button className={dialogStyles.primaryAction} type="submit" disabled={busy || (stage === 1 && (!!workEditor || (!selectedItems.length && !!ownItem.trim())))}>
               {stage < stageCount ? 'Next' : busy
                 ? `Saving…`
                 : standalone || isSeparateCompletion

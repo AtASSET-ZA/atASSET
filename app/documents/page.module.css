@@ -1068,7 +1068,7 @@
   min-width: 0;
 }
 
-.modalHeader span {
+.modalHeader > div > span {
   display: block;
   margin-bottom: 0.35rem;
   color: #24765a;
@@ -4774,7 +4774,7 @@
 .reviewHeading, .reviewList > span { display: flex; align-items: center; gap: .7rem; }
 .reviewHeading { justify-content: space-between; font-size: 1.125rem; }
 .reviewHeading button { width: 2rem; height: 2rem; }
-.reviewList { overflow-y: auto; overscroll-behavior: contain; max-height: 18rem; min-height: 3rem; }
+.reviewList { scrollbar-color: auto; overflow-y: auto; overscroll-behavior: contain; max-height: 18rem; min-height: 3rem; }
 .reviewList > span { padding: .75rem 0; border-top: 1px solid var(--app-line, #dae8e3); overflow-wrap: anywhere; }
 .reviewList i {
   flex: none;
@@ -4787,4 +4787,4 @@
   color: white;
   font: bold .9rem sans-serif;
 }
-.reviewEdit { flex: none; padding: .7rem; border-color: #83bca7; background: color-mix(in srgb, #2ab87b 7%, var(--app-surface, white)); }
+.reviewEdit { width: 100%; flex: none; padding: .7rem; border-color: #83bca7; background: color-mix(in srgb, #2ab87b 7%, var(--app-surface, white)); }

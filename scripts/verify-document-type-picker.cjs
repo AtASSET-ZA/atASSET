@@ -45,6 +45,7 @@ export default function Page({searchParams}:{searchParams?:{readOnly?:string}}){
     meta:'Year Model: 2022 · Usage: 3 200 hours · Condition: Good',
     categoryLabel:'Agricultural',methodLabel:'Basic valuation'
   }));
+  assets[3].title = assets[2].title;
   page.on('pageerror',e=>errors.push(e.message));
   await page.setViewport({width:1440,height:900});
   await page.evaluateOnNewDocument(()=>{
@@ -288,6 +289,8 @@ export default function Page({searchParams}:{searchParams?:{readOnly?:string}}){
   const cardReview = 'article [role=group][aria-label="Linked assets"]';
   await page.waitForSelector(cardReview,{visible:true});
   assert.equal(await page.$$eval(cardReview+' [role=listitem]',items=>items.length),23);
+  assert.deepEqual(await page.$$eval(cardReview+' [role=listitem] small', rows=>rows.map(r=>r.textContent)),
+    ['Serial / VIN: SN-3','Serial / VIN: SN-4']);
   async function dropdownAppearance(selector) {
     await page.waitForSelector(selector,{visible:true});
     return page.$eval(selector,panel=>{
@@ -735,7 +738,26 @@ export default function Page({searchParams}:{searchParams?:{readOnly?:string}}){
   await page.goto('http://127.0.0.1:3049/document-type-validation/shared?readOnly=1',{waitUntil:'networkidle0'});
   assert.equal(await page.$('[data-asset-return-action="add-document"]'),null);
   assert.deepEqual(errors,[]);
+  await page.goto('http://127.0.0.1:3049/document-type-validation',{waitUntil:'networkidle0'});
+  await click('Upload documents');await click('General document');await click('Other');
+  await (await page.waitForSelector('input[type=file]')).uploadFile('/tmp/document-picker-fixture.txt');
+  await click('Next');await page.waitForSelector('textarea');await click('Upload document');
+  const notesAlert = '[data-upload-slide="details"] [role=alert]';
+  await page.waitForSelector(notesAlert);
+  await page.type('textarea','  ');
+  assert.match(await page.$eval(notesAlert,el=>el.innerText),/Describe the document in Notes/);
+  await page.type('textarea','Checklist');
+  await page.waitForSelector(notesAlert,{hidden:true});
   await page.goto('http://127.0.0.1:3049/document-type-validation?business=1',{waitUntil:'networkidle0'});
+  await click('Upload documents');
+  const destination = '[data-upload-slide="destination"]';
+  await page.waitForSelector(destination+' [data-scope-choice]');
+  assert.deepEqual(await page.$$eval(destination+' [data-scope-choice]', cards =>
+    cards.map(card => [card.dataset.tone, card.querySelector('strong').innerText, !!card.querySelector('small').innerText])),
+    [['blue','My business',true],['green','Client asset',true]]);
+  assert.deepEqual(await page.$$eval(destination+' footer button', buttons=>buttons.map(b=>b.innerText)),['Cancel']);
+  await click('Cancel');
+  await page.waitForSelector(destination,{hidden:true});
   await click('Upload documents');await click('My business');await page.waitForSelector('[data-upload-slide="scope"]');
   await click('Back');await click('Client asset');await page.waitForSelector(row);await page.click(row);
   await page.waitForSelector('#document-type-title');

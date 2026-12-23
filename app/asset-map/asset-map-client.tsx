@@ -1,5 +1,6 @@
 "use client";
-import {isNoBase, splitSite} from '../../lib/asset-site';
+import AssetUsualSiteControl from '../../components/AssetUsualSiteControl';
+import {formatSitePin, isNoBase, splitSite} from '../../lib/asset-site';
 import ExportFormatCards from '../../components/ExportFormatCards';
 import { assetDetailLine, assetDisplayFacts, savedDetail, type AssetDisplayFact } from '../../lib/asset-display-details';
 import { PageHelpHeading } from '../../components/PageHelp';
@@ -34,7 +35,7 @@ import accountStyles from "../account/page.module.css";
 
 type NoticeTone = "error";
 type BasemapMode = "road" | "satellite";
-type LocationView = "update" | "history" | "tracking" | "more";
+type LocationView = "usual" | "update" | "history" | "tracking" | "more";
 type FetchMode = "initial" | "background" | "manual" | "update";
 type ExportFormat = "pdf" | "xlsx";
 type ExportStep = "format" | "scope";
@@ -529,7 +530,8 @@ function SerialCopy({serial}: {serial: string}) {
   </div>;
 }
 
-function SidebarLocation({asset, usual, active, onCentre}: {
+function SidebarLocation({asset, usual, active, onCentre, onSetup}: {
+  onSetup?: (trigger: HTMLButtonElement) => void;
   asset: AssetMapItem;
   usual: boolean;
   active: boolean;
@@ -549,9 +551,10 @@ function SidebarLocation({asset, usual, active, onCentre}: {
     pinned ? label : label ? label + ' · Address only' : 'Not set';
   return (
     <button type="button" className={cardActions.status} data-location-row={usual ? 'usual' : 'current'}
-      data-warning={!!warning} disabled={!pinned} aria-pressed={active && pinned}
-      data-tooltip={pinned ? 'Centre map on ' + heading.toLowerCase() : undefined}
-      onClick={() => onCentre(target, usual)}>
+      data-warning={!!warning} disabled={!pinned && !onSetup} aria-pressed={pinned ? active : undefined}
+      aria-haspopup={!pinned && onSetup ? 'dialog' : undefined}
+      data-tooltip={pinned ? 'Centre map on ' + heading.toLowerCase() : onSetup ? 'Set usual location' : undefined}
+      onClick={event => pinned ? onCentre(target, usual) : onSetup?.(event.currentTarget)}>
       <svg className={cardActions.statusIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         {usual ? <path d="M3 21V9l9-6 9 6v12H3Zm4 0v-9h10v9M7 16h10"/> :
           <><path d="M20 10c0 6-8 11-8 11S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></>}
@@ -563,6 +566,9 @@ function SidebarLocation({asset, usual, active, onCentre}: {
         {tracked && <span>{asset.trackingStatus}{asset.lastTrackingContactAtIso &&
           ' · Phone contact: ' + formatDate(asset.lastTrackingContactAtIso)}</span>}
       </span>
+      {!pinned && onSetup && <svg className={cardActions.centreIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+        <path d="m4 16-1 5 5-1L21 7l-4-4L4 16Zm10-10 4 4"/>
+      </svg>}
       {pinned && <svg className={cardActions.centreIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
         <circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 1v5m0 12v5M1 12h5m12 0h5"/>
       </svg>}
@@ -1534,9 +1540,15 @@ export default function AssetMapClient() {
   const allowTrackingSettings = locationDialog?.asset.kind !== "property" && !desktop.workspace;
   const showPastRoutes = locationDialog?.asset.kind !== "property" && locationDialog?.asset.hasPastRoutes;
 
+  function saveUsualSite(site: string) {
+    if (!editingAsset) return;
+    const usualUpdatedAt = site ? new Date().toISOString() : null;
+    setAssets(items => items.map(item => item.id === editingAsset.id ? {...item, usualSite: site, usualUpdatedAt} : item));
+  }
+
   function openLocationView(view: LocationView, trigger: HTMLButtonElement) {
     if (!selectedAsset || (view === "tracking" && selectedAsset.fixedLocation)) return;
-    if (view === "update" && !desktop.allow("updateLocation")) return;
+    if ((view === "update" || view === "usual") && !desktop.allow("updateLocation")) return;
     if ((view === "tracking" || view === "history") && desktop.workspace) {
       desktop.unavailable();
       return;
@@ -1728,14 +1740,18 @@ export default function AssetMapClient() {
         </div>
       </AssetAccessSettingsDialog>}
       {locationDialog?.view==='history' &&<AssetLocationHistoryDialog savedPinsOnly={locationDialog.asset.fixedLocation && !showPastRoutes} initialTab={locationDialog.asset.fixedLocation ? (locationDialog.asset.hasSavedPins ? 'observations' : 'movement') : undefined} assetId={locationDialog.asset.id} title={locationDialog.asset.title} onClose={closeLocationDialog}/>}
+      {locationDialog?.view==='usual' && editingAsset && <AssetUsualSiteControl
+        key={editingAsset.id} directClose={closeLocationDialog} onSaved={saveUsualSite}
+        endpoint={desktop.url(`/api/asset-register/${editingAsset.id}/usual-site`)}
+        fixedLocation={!!editingAsset.fixedLocation}
+        currentPin={hasCoordinates(editingAsset) ? formatSitePin(editingAsset.lastKnownLocationText || '', String(editingAsset.lastKnownLat), String(editingAsset.lastKnownLng)) : undefined}
+      />}
       {locationDialog?.view==='update' && editingAsset && <AssetAccessSettingsDialog locationLayout title={hasCoordinates(editingAsset) || hasCoordinates(usualPosition(editingAsset)) ? "Update location" : "Set location"} assetTitle={locationDialog.asset.title} onClose={closeLocationDialog}>
         <AssetLocationEditor onMapCancel={closeLocationDialog}
           defaultFixed={editingAsset.defaultFixed}
           property={editingAsset.kind==='property'}
           initialSite={editingAsset.usualSite || ''}
-          onSiteSaved={site => {
-            setAssets(items=>items.map(item=>item.id===editingAsset.id ? {...item,usualSite:site,usualUpdatedAt:site ? new Date().toISOString() : null} : item));
-          }}
+          onSiteSaved={saveUsualSite}
           siteEndpoint={desktop.url(`/api/asset-register/${locationDialog.asset.id}/usual-site`)} showLocationSummary={false} modeAssetId={allowTrackingSettings ? locationDialog.asset.id : undefined} fixedLocation={locationDialog.asset.fixedLocation} onModeChange={item=>{
           const id=locationDialog.asset.id;
           const update=(asset:AssetMapItem)=>({...asset,...item,trackingStatus:undefined,lastTrackedAtIso:undefined,lastTrackingContactAtIso:null});
@@ -2022,7 +2038,8 @@ export default function AssetMapClient() {
                   </div>
                   {selectedRecord && <>
                     <SidebarLocation asset={selectedRecord} usual={false} active={!showUsual} onCentre={centreLocation}/>
-                    <SidebarLocation asset={selectedRecord} usual active={showUsual} onCentre={centreLocation}/>
+                    <SidebarLocation asset={selectedRecord} usual active={showUsual} onCentre={centreLocation}
+                      onSetup={desktop.can('updateLocation') ? trigger => openLocationView('usual', trigger) : undefined}/>
                   </>}
                   {(selectedFacts.length > 0 || selectedSerial) && (
                     <dl className={cardActions.metadata}>

@@ -33,11 +33,12 @@ export default function AssetSitePicker({context,value,target,allowAssetUpdate,o
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
   const usualLocationHint = 'Used to suggest a location for insurance. Your current pin stays unchanged.';
+  const addressOption = {value:'manual' as const,label:'Enter a site or address'};
+  const mapOption = {value:'map' as const,label:'Choose on map'};
   const options = [
     ...(target === 'insurance' && assetSite && (!isNoBase(assetSite) || siteAllowsNoBase !== 'no') ? [{value:'base' as const,label:'Use usual location'}] : []),
     ...(savedSite && (target === 'asset' || savedSite !== assetSite) ? [{value:'pin' as const,label:fixed?'Use fixed location':'Use saved map position'}] : []),
-    {value:'manual' as const,label:'Enter a site or address'},
-    {value:'map' as const,label:'Choose on map'},
+    ...(target==='asset' ? [mapOption,addressOption] : [addressOption,mapOption]),
     ...(siteAllowsNoBase !== 'no' ? [{value:'none' as const,label:noUsualBase}] : []),
     ...((target==='asset' ? assetSite : value) ? [{value:'clear' as const,label:target==='asset'?'Clear usual location':'Clear policy location'}] : []),
   ];
@@ -74,16 +75,22 @@ export default function AssetSitePicker({context,value,target,allowAssetUpdate,o
     } finally {setBusy(false);}
   }
 
-  if (step==='choices' && target==='asset' && fixed) {
+  if (step==='choices' && target==='asset') {
+    const primary = options.filter(option=>option.value!=='none' && option.value!=='clear');
+    const secondary = options.filter(option=>option.value==='none' || option.value==='clear');
     const symbols = {manual:'site', map:'map', pin:'pin', none:'route', clear:'clear', base:'site'} as const;
+    const renderOption = ({value,label}: (typeof options)[number]) => (
+      <button key={value} type="button" data-site-option={value} onClick={() => choose(value)}>
+        <LocationSymbol type={symbols[value]}/>
+        <span><strong>{label}</strong><small>{captions[value]}</small></span>
+      </button>
+    );
     return createPortal(<LeadActionDialog title={title} assetTitle={usualLocationHint} closeLabel={`Close ${title} choices`} onClose={onClose}
       className={`${choiceStyles.dialog} ${locationStyles.siteDialog}`}
       footer={<button type="button" className={choiceStyles.back} onClick={onClose}>Back</button>}>
-      <div role="group" aria-label={title} className={locationStyles.mapCards}>
-        {options.map(({value, label}) => <button key={value} type="button" data-site-option={value} onClick={() => choose(value)}>
-          <LocationSymbol type={symbols[value]}/>
-          <span><strong>{label}</strong><small>{captions[value]}</small></span>
-        </button>)}
+      <div role="group" aria-label={title}>
+        <div className={locationStyles.mapCards}>{primary.map(renderOption)}</div>
+        {secondary.length > 0 && <div className={locationStyles.siteActions}>{secondary.map(renderOption)}</div>}
       </div>
     </LeadActionDialog>, document.body);
   }

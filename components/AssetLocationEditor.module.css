@@ -135,7 +135,7 @@
 .siteDialog.siteDialog[role="dialog"] { width:min(58rem, calc(var(--website-visible-width, 100vw) - 2rem)) !important; }
 .editor[data-map-options] h4 { font-size:1.25rem; font-weight:800; }
 .mapCards { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr)); gap:1rem; }
-.editor .mapCards:has(> button:nth-child(3)) { grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr)); }
+.mapCards:has(> button:nth-child(3)) { grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr)); }
 .mapCards > button {
   --tone:#11805a;
   display:flex; flex-direction:column; justify-content:center; align-items:center; gap:.6rem;
@@ -145,8 +145,18 @@
   --action-hover-shadow:0 0 0 3px rgb(22 163 74 / 24%), 0 2px .55rem rgb(6 95 70 / 28%);
 }
 .mapCards > button:is([data-fixed=false],[data-location-action=base],[data-location-action=map],[data-site-option=map]) { --tone:#207cbd; }
-.mapCards > button:is([data-location-action=manual],[data-location-action=tracking]) { --tone:#a76410; }
-.mapCards > button[data-site-option=clear] { --tone:#b43a35; }
+.mapCards > button:is([data-location-action=manual],[data-location-action=tracking],[data-site-option=manual]) { --tone:#a76410; }
+.siteActions { display:flex; gap:1rem; margin-top:1rem; flex-wrap:wrap; }
+.siteActions button {
+  flex:1 1 16rem; display:flex; justify-content:center; align-items:center; gap:.75rem;
+  padding:.55rem 1rem; border-radius:1rem; border:1px solid var(--app-line,#c8dcd4);
+  background:var(--app-surface,#fff); color:inherit; font:inherit; text-align:left; cursor:pointer;
+}
+.siteActions button:hover { background:var(--app-surface-soft,#edf5f0); }
+.siteActions svg { width:1.6rem; height:1.6rem; color:var(--app-accent,#11805a); }
+.siteActions [data-site-option=clear] svg { color:var(--app-danger,#b43a35); }
+.siteActions span { display:grid; gap:.15rem; }
+.siteActions small { font-size:.85rem; font-weight:600; }
 .mapCards > button:disabled { cursor:wait; opacity:.65; }
 .mapCards > button > svg {
   box-sizing:border-box; width:4rem; height:4rem; padding:.75rem; border-radius:1rem; color:var(--tone);

@@ -3548,5 +3548,5 @@
   :global(:where(html:not(:has([data-website-canvas])))) .browseRow:has(.pinButton) {
     grid-template-columns: minmax(0, 1fr) 9rem;
   }
-  .pinActions > button:last-child svg { display: none; }
+  :global(:where(html:not(:has([data-website-canvas])))) .pinActions > button:last-child svg { display: none; }
 }

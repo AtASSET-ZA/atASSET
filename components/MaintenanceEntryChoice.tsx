@@ -11,7 +11,7 @@ import CostDetailIcon from './CostDetailIcon';
 import accountStyles from '../app/account/page.module.css';
 
 export type ReviewChoice = {
-  tone: 'green' | 'blue';
+  tone: 'green' | 'blue' | 'red';
   icon: ReactNode;
   label: string;
   description: ReactNode;

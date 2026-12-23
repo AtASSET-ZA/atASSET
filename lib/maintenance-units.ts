@@ -104,7 +104,7 @@ type ReviewableSchedule = {
 
 // Count elapsed targets, never presumed work. Anchor each date to the original
 // due day so February doesn't permanently move a month-end schedule.
-export function scheduleReview(record: ReviewableSchedule, today: string): ScheduleReview | null {
+export function scheduleReview(record: ReviewableSchedule, today: string, includeLast = false): ScheduleReview | null {
   const interval = record.recurringIntervalValue;
   if (record.status !== 'upcoming' || !record.recurringEnabled || !interval || interval <= 0 ||
       !record.recurringIntervalUnit || record.readingWarning || !maintenanceDate(today)) return null;
@@ -139,7 +139,7 @@ export function scheduleReview(record: ReviewableSchedule, today: string): Sched
   }
   // A dual limit represents one job. Leave any still-future limit in place.
   const count = Math.max(meterCount, dateCount);
-  if (count < 2 || (nextDate && nextDate <= today)) return null;
+  if (count < (includeLast ? 1 : 2) || (nextDate && nextDate <= today)) return null;
   return {count, fromDate, fromUsage, nextDate, nextUsage, metric: meter ? record.usageMetric : null, reading, reviewedOn: today};
 }
 
@@ -147,4 +147,64 @@ export function reviewTarget(date: string | null, usage: number | null, metric: 
   const label = usage == null ? '' : usage.toLocaleString('en-GB').replaceAll(',', ' ') +
     (metric === 'percentage' ? '%' : ' ' + maintenanceUnit(metric, usage));
   return [label, maintenanceDate(date)].filter(Boolean).join(' or ');
+}
+
+// The original preview is the optimistic concurrency check. Restart targets are
+// derived independently on the server, using the locked job and confirmed meter.
+export type RestartInterval = { value: number; months?: number };
+
+export function restartTargets(record: ReviewableSchedule, plan: ScheduleReview, interval: RestartInterval) {
+  const meter = record.triggerType === 'usage';
+  const { value, months } = interval;
+  if (!Number.isFinite(value) || value <= 0 || value !== Number(value.toFixed(2))) return null;
+  if (!meter && (!Number.isInteger(value) || value > 36500)) return null;
+  if (record.calendarLimit && (!months || !Number.isInteger(months) || months < 1 || months > 1200)) return null;
+  if (meter && plan.reading == null) return null;
+  const nextUsage = plan.reading == null ? null : Math.round((plan.reading + value) * 100) / 100;
+  if (nextUsage != null && (nextUsage >= 1e12 || (plan.metric === 'percentage' && nextUsage > 100))) return null;
+  const nextDate = !meter ? addDateInterval(plan.reviewedOn,value,record.recurringIntervalUnit)
+    : record.calendarLimit ? addDateInterval(plan.reviewedOn,months!,'months') : null;
+  if (nextDate && (nextDate <= plan.reviewedOn || nextDate === '9999-12-31')) return null;
+  return {nextUsage,nextDate};
+}
+
+export type PastCompletion = { index:number; date:string; reading:number|null };
+export type CompletionBatch = {updatedAtIso:string; reviewedOn:string; reading:number|null; entries:PastCompletion[]; confirmGaps:boolean};
+export const batchLimit = 50;
+
+export function elapsedTarget(record:ReviewableSchedule, plan:ScheduleReview, index:number) {
+  const interval=record.recurringIntervalValue!;
+  const usage=plan.fromUsage==null ? null : Math.round((plan.fromUsage+index*interval)*100)/100;
+  const date=plan.fromDate && addDateInterval(plan.fromDate,index*(record.calendarLimit?.months ?? interval),
+    record.calendarLimit ? 'months' : record.recurringIntervalUnit);
+  return {
+    usage:usage!=null && plan.reading!=null && usage<=plan.reading ? usage : null,
+    date:date && date<=plan.reviewedOn ? date : null,
+  };
+}
+
+export function validatePastWork(record:ReviewableSchedule, plan:ScheduleReview, batch:CompletionBatch) {
+  if (!Array.isArray(batch.entries) || !batch.entries.length || batch.entries.length>batchLimit ||
+      batch.reviewedOn!==plan.reviewedOn || batch.reading!==plan.reading) return 'Refresh and review the schedule again.';
+  let last=-1, date='', reading=-1;
+  for(const entry of batch.entries){
+    if(!entry || !Number.isInteger(entry.index) || entry.index<=last || entry.index>=Math.min(batchLimit,plan.count))
+      return 'Check the selected intervals.';
+    if(entry.index!==last+1 && batch.confirmGaps!==true) return 'Confirm the earlier intervals to skip.';
+    const target=elapsedTarget(record,plan,entry.index);
+    if(typeof entry.date!=='string' || !maintenanceDate(entry.date) || entry.date>plan.reviewedOn || entry.date<date)
+      return 'Enter the actual completion dates in order, up to today.';
+    if(plan.reading!=null){
+      const actual=entry.reading;
+      if(typeof actual!=='number' || !Number.isFinite(actual) || actual<0 || actual<=reading || actual>plan.reading ||
+         actual!==Number(actual.toFixed(2)) || (target.usage!=null && actual!==target.usage))
+        return 'Check the completion readings. Use detailed entry for work done at a different reading.';
+      if(plan.metric==='percentage' && actual+record.recurringIntervalValue!>100)
+        return 'The next interval exceeds 100%. Record details to end the schedule or change the interval first.';
+      reading=actual;
+    }else if(entry.reading!==null) return 'A date-only schedule does not need a reading.';
+    last=entry.index;
+    date=entry.date;
+  }
+  return '';
 }

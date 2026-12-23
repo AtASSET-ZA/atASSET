@@ -82,7 +82,11 @@ test('Dealer completion is owner-asset guarded, audited and refreshes recurring 
   assert.match(dealerRoute, /body\.confirmedComplete !== true/);
   assert.match(dealerRoute, /Dealer or Supplier entry by \$\{dealerName\}/);
   assert.match(dealerTracker, /asset\.openMaintenanceRecords\.find\(\(record\) => record\.id === input\.maintenanceId\)/);
-  assert.match(dealerTracker, /\{ assetId: asset\.assetId, before: async client/);
+  const completion = dealerTracker.slice(dealerTracker.indexOf('export async function completeDealerTrackedMaintenance('), dealerTracker.indexOf('export async function listDealerMaintenanceReportData('));
+  assert.match(completion, /completeAssetMaintenanceRecord\(\s*asset\.ownerUserId,\s*openRecord\.id,\s*input\.completion,\s*\{\s*assetId: asset\.assetId,/);
+  assert.match(completion, /before: async client => \{[\s\S]*can_add_maintenance=true FOR SHARE/);
+  assert.match(completion, /input\.catchUp\s*!==\s*undefined\) && !access\.rows\[0\]\.can_create_maintenance_schedules/);
+  assert.match(completion, /await setAssetHistoryActor\(client,input\.dealerUserId/);
   assert.match(dealerTracker, /const refreshedAsset = await getDealerTrackedAsset/);
   assert.match(dealerClient, /The next recurring maintenance is now being tracked/);
 });

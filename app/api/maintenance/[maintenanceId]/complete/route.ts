@@ -30,6 +30,7 @@ type StatusToggleInput = AssetMaintenanceCompleteInput & {
   confirmedComplete?: unknown;
   linkToScheduledMaintenance?: unknown;
   quickComplete?: unknown;
+  catchUp?: import('../../../../../lib/maintenance-units').CompletionBatch;
   clientEventId?: unknown;
 };
 
@@ -63,6 +64,7 @@ async function saveCompletedMaintenance(
         assetId: scheduled.assetId,
         maintenanceType: scheduled.maintenanceType,
         allowUnknownDetails: true,
+        catchUp: body.catchUp,
       },
     );
   }

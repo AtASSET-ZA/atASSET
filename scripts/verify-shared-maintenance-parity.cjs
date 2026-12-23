@@ -140,12 +140,12 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
      record:{id:'job',assetKind:'tractor',maintenanceType,updatedAtIso:'version1',status:'upcoming',triggerType:'usage',
       recurringEnabled:true,recurringIntervalValue:250,recurringIntervalUnit:'hours',usageMetric:'hours',
       dueUsage:2850,currentUsage:5000,readingWarning:warning,...overrides},
-     onComplete:()=>events.push('complete'),
+     onBatch:async batch=>events.push(batch),onComplete:()=>events.push('complete'),
      onReading:owner ? async()=>{events.push('reading');window.drawSchedule(maintenanceType,undefined,{currentUsage:5250});} : undefined,onAdvance:async plan=>events.push(plan)
     })));
  });
  const choiceStyles=()=>page.$eval('[role=dialog]',dialog=>{
-   const card='button[data-tone=green]';
+   const card='button[data-tone=blue]';
    const nodes=[dialog,...['section','header','h2','header p','header button',card,
      card+' > span',card+' svg',card+' strong',card+' small','footer','footer button:last-child'
    ].map(selector=>dialog.querySelector(selector))];
@@ -160,7 +160,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    await page.evaluate(()=>fixtureRoot.render(React.createElement(require('components/MaintenanceEntryChoice').default,{
      step:'timing',assetTitle:'2022 John Deere 6135B',onClose:()=>{},onDone:()=>{},onUpcoming:()=>{},onBack:()=>{}
    })));
-   await page.waitForSelector('[role=dialog] button[data-tone=green]');
+   await page.waitForSelector('[role=dialog] button[data-tone]:first-child');
    const reference=await choiceStyles();
    const referenceWidth=await page.$eval('[role=dialog] section',el=>el.offsetWidth);
    await page.evaluate(work=>{
@@ -223,7 +223,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    assert.equal(await page.$('[data-kind]'),null);
    await page.evaluate(work=>drawSchedule(work,'Last confirmed reading was 30 days ago.',{},false),work);
    await click('Review schedule');
-   await click('No, update the schedule only');
+   await click(work==='service'?'It wasn’t serviced':'Checkup wasn’t done');
    await page.waitForFunction(()=>document.body.innerText.includes('Ask the owner to confirm current usage before'));
    assert.equal(await page.$('[role=dialog] input'),null);
    await click('Back');
@@ -234,12 +234,12 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    const dialogWidth=await page.$eval('[role=dialog] section',el=>el.offsetWidth);
    assert.equal(dialogWidth,referenceWidth);
    assert.deepEqual(await choiceStyles(),reference);
-   await click('No, update the schedule only');
+   await click(work==='service'?'It wasn’t serviced':'Checkup wasn’t done');
    await page.waitForSelector('input[type=number]');
-   assert.equal(await page.evaluate(()=>document.body.innerText.includes('Confirm new target')),false);
+   assert.equal(await page.evaluate(()=>document.body.innerText.includes('Restart schedule')),false);
    await page.type('input[type=number]','5250');
    await click('Confirm reading');
-   await page.waitForFunction(()=>document.body.innerText.includes('5 350 hours'));
+   await page.waitForFunction(()=>document.body.innerText.includes('5 500 hours'));
    assert.deepEqual(await page.evaluate(()=>events.splice(0)),['reading']);
    await click('Back');
    await click('Cancel');
@@ -251,34 +251,63 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    await click('Review schedule');
    await page.waitForSelector('[role=dialog]');
    const dialog=await page.$eval('[role=dialog]',el=>el.innerText);
-   assert.ok(await page.$eval('[role=dialog] h2',el=>el.textContent.startsWith('Has this tractor just')));
+   assert.ok(await page.$eval('[role=dialog] h2',el=>el.textContent.startsWith('Has this tractor')));
    const cards=await page.$$eval('[role=dialog] button[data-tone]',buttons=>buttons.map(button=>{
      const {left,right,top,bottom,width}=button.getBoundingClientRect();
      return {tone:button.dataset.tone,left,right,top,bottom,width,
        iconTop:button.querySelector('svg').getBoundingClientRect().top};
    }));
-   assert.deepEqual(cards.map(card=>card.tone),['green','blue']);
+   assert.deepEqual(cards.map(card=>card.tone),['red','blue']);
    const [yes,no]=cards;
    assert.ok(Math.abs(yes.width-no.width)<1);
    assert.ok(width===1280 ? yes.top===no.top && yes.right<no.left && Math.abs(yes.iconTop-no.iconTop)<1 : yes.bottom<no.top && yes.left===no.left);
    assert.ok(no.right<=width);
-   assert.ok(dialog.includes('5 250 hours') && dialog.includes('5 100 hours'));
+   assert.ok(dialog.includes('Restart from the current reading'));
    assert.ok(dialog.includes('No '+work+' will be recorded.'));
-   await click('Yes, record the '+work);
+   const doneLabel=work==='service'?'It was serviced':'Checkup completed';
+   await click(doneLabel);
+   await click('Quick completion');
+   await page.waitForSelector('[role=dialog] input[type=checkbox]');
+   const checks=await page.$$('[role=dialog] input[type=checkbox]');
+   assert.equal(checks.length,9);
+   assert.equal(await page.$('[role=dialog] input:checked'),null);
+   await checks[0].click();
+   await page.type('input[aria-label^="Completion date for"]','01/01/2024');
+   await click('Save selected (1)');
+   await page.waitForFunction(()=>events.length===1 && !document.querySelector('[role=dialog]'));
+   const [batch]=await page.evaluate(()=>events.splice(0));
+   assert.deepEqual(batch.entries,[{index:0,date:'2024-01-01',reading:2850}]);
    await click('Review schedule');
-   await click('No, update the schedule only');
-   await click('Back');
-   await click('Cancel');
+   await click(doneLabel);
+   await click('Record '+work+' details');
+   await page.waitForFunction(()=>events[0]==='complete' && !document.querySelector('[role=dialog]'));
+   await click('Review schedule');
+   await page.waitForSelector('[role=dialog] button[data-tone=blue]:enabled');
+   await click(work==='service'?'It wasn’t serviced':'Checkup wasn’t done');
+   await page.waitForSelector('[role=dialog] input[type=number]:enabled');
+   const footerButton = async label=>{
+     const handle=await page.waitForFunction(label=>Array.from(document.querySelectorAll('[role=dialog] footer button:enabled'))
+       .find(button=>button.textContent.trim()===label),{},label);
+     await handle.asElement().evaluate(button=>button.click());
+   };
+   await footerButton('Back');
+   await page.waitForSelector('[role=dialog] button[data-tone=red]:enabled');
+   await footerButton('Cancel');
+   await page.waitForSelector('[role=dialog]',{hidden:true});
    assert.deepEqual(await page.evaluate(()=>events.splice(0)),['complete']);
    await click('Review schedule');
-   await click('No, update the schedule only');
-   await page.waitForFunction(()=>document.body.innerText.includes('Confirm new target'));
+   await click(work==='service'?'It wasn’t serviced':'Checkup wasn’t done');
+   await page.waitForFunction(()=>document.body.innerText.includes('Restart schedule'));
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-   await click('Confirm new target');
+   assert.ok(await page.evaluate(()=>document.body.innerText.includes('5 250 hours')));
+   await page.click('[role=dialog] input[type=number]',{clickCount:3});
+   await page.keyboard.type('300');
+   await page.waitForFunction(()=>document.body.innerText.includes('5 300 hours'));
+   await click('Restart schedule');
    await page.waitForFunction(()=>events.length===1);
    const [plan]=await page.evaluate(()=>events.splice(0));
    assert.equal(plan.count,9);
-   assert.equal(plan.nextUsage,5100);
+   assert.equal(plan.restart.value,300);
  }
  await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'reduce'}]);
  await page.evaluate(()=>drawSchedule('service',undefined,{
@@ -290,7 +319,10 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await click('Review schedule');
  await page.waitForFunction(()=>document.body.innerText.includes('Service every 1 month'));
  const dates=await page.$eval('[role=dialog]',el=>el.innerText);
- assert.equal(dates.match(/Next service on [0-9]+ [A-Za-z]+ [0-9]{4}/g)?.length,2);
+ assert.ok(dates.includes('Restart from today'));
+ await click('It wasn’t serviced');
+ await page.waitForFunction(()=>document.body.innerText.includes('Next service on'));
+ await click('Back');
  await click('Cancel');
  assert.deepEqual(await page.evaluate(()=>events.splice(0)),[]);
  // Compare rendered pixels, since offsetWidth ignores an ancestor's zoom.
@@ -309,16 +341,16 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
      step:'timing',assetTitle:'2022 John Deere 6135B',onClose:()=>{},onDone:()=>{},onUpcoming:()=>{}
    }));
  });
- const dimensions=()=>page.$eval('[role=dialog]',el=>['section','header h2','header button','button[data-tone=green]'].map((selector,i)=>{
+ const dimensions=()=>page.$eval('[role=dialog]',el=>['section','header h2','header button','button[data-tone]:first-child'].map((selector,i)=>{
    const rect=el.querySelector(selector).getBoundingClientRect();
    return Math.round(i===1 ? rect.height : rect.width);
  }));
- await page.waitForSelector('[role=dialog] button[data-tone=green]');
+ await page.waitForSelector('[role=dialog] button[data-tone]:first-child');
  const scaled=await dimensions();
  for(const work of ['service','checkup']){
    await page.evaluate(work=>drawSchedule(work),work);
    await click('Review schedule');
-   await page.waitForSelector('[role=dialog] button[data-tone=green]');
+   await page.waitForSelector('[role=dialog] button[data-tone]:first-child');
    assert.deepEqual(await dimensions(),scaled,work+' review follows website zoom');
    await click('Cancel');
  }

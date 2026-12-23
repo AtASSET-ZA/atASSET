@@ -22,6 +22,7 @@ export async function teamMaintenanceResponse(request: Request, recordId?: strin
   const resolved = await resolveOwnerWorkspaceContext(request);
   if (!resolved.ok) return resolved.response;
   try {
+    let nextRecordId: string | undefined;
     const isScheduleEdit = Boolean(recordId && !new URL(request.url).pathname.endsWith('/complete'));
     if ((request.method === 'POST' && !recordId) || isScheduleEdit) {
       const body = await request.json();
@@ -58,19 +59,23 @@ export async function teamMaintenanceResponse(request: Request, recordId?: strin
       if (!record || record.status !== 'upcoming') return NextResponse.json({ok:false,error:'Scheduled work unavailable.'},{status:404});
       if (body.quickComplete === true && body.confirmedComplete !== true) return NextResponse.json({ok:false,error:'Confirm that this work is complete.'},{status:400});
       if (body.linkToScheduledMaintenance === false) return NextResponse.json({ok:false,error:'Only scheduled work can be completed with this permission.'},{status:403});
-      await completeAssetMaintenanceRecord(scope.grant.ownerId,recordId,{
+      const completion = await completeAssetMaintenanceRecord(scope.grant.ownerId,recordId,{
         continueSchedule:body.continueSchedule,
         completedAt:body.completedAt,completedNotes:body.quickComplete === true ? unknownMaintenanceCompletionNote(record.maintenanceType) : body.completedNotes,maintenanceWork:body.maintenanceWork,
         completedUsage:scope.grant.permissions.updateUsage ? body.completedUsage : undefined,
         completedBy:scope.grant.displayName,
-      },{assetId:record.assetId,allowUnknownDetails:body.quickComplete === true,before:async client=>{
+      },{assetId:record.assetId,allowUnknownDetails:body.quickComplete === true,
+        catchUp:body.quickComplete === true ? body.catchUp : undefined,before:async client=>{
         await lockTeamScope(client,scope,record.assetId,'completeMaintenance');
-        if(body.continueSchedule===false)await lockTeamScope(client,scope,record.assetId,'scheduleMaintenance');
+        if(body.catchUp!==undefined && record.triggerType==='usage')await lockTeamScope(client,scope,record.assetId,'updateUsage');
+        if(body.continueSchedule===false || body.catchUp!==undefined)await lockTeamScope(client,scope,record.assetId,'scheduleMaintenance');
       },after:async(client,done)=>{await auditTeam(client,scope.actor,scope.grant,'Maintenance completed',record.assetId,{maintenanceId:done.id});}});
+      nextRecordId = completion.nextRecord?.id;
     }
     const params = new URL(request.url).searchParams;
     const data = await filterTeamMaintenance(resolved.context,await listAssetMaintenanceData(scope.grant.ownerId,{assetId:params.get('assetId') === 'all' ? null : params.get('assetId'),type:['service','checkup','repair'].includes(params.get('type') || '') ? params.get('type') as 'service'|'checkup'|'repair' : null,status:['upcoming','done'].includes(params.get('status') || '') ? params.get('status') as 'upcoming'|'done' : null,assignedTo:params.get('assignedTo') === 'all' ? null : params.get('assignedTo')}));
-    return NextResponse.json({ok:true,...data},{headers:{'Cache-Control':'private, no-store'}});
+    const nextRecord = nextRecordId ? data.records.find(item => item.id === nextRecordId) : undefined;
+    return NextResponse.json({ok:true,...data,nextRecord},{headers:{'Cache-Control':'private, no-store'}});
   } catch(error) {return NextResponse.json({ok:false,error:error instanceof TeamAccessError ? error.message :
     error instanceof Error && error.message.startsWith('This asset already has an open ') ? error.message :
     error instanceof Error && error.message==='COMPLETION_USAGE_REQUIRED' ? 'Confirm the actual reading with the owner before repeating this job.' : 'The maintenance request could not be completed. Check your access and work details.'},{status:error instanceof TeamAccessError ? error.status : 400});}

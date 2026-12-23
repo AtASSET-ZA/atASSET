@@ -89,3 +89,9 @@
   :global(:where(html:not(:has([data-website-canvas])))) .actions {grid-column:1/-1}
   :global(:where(html:not(:has([data-website-canvas])))) .actions {justify-content:space-between}
 }
+
+.intervals {display:grid;gap:.5rem}
+.intervalRow {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:.75rem;align-items:center;border:1px solid var(--app-line,#c4d6d1);border-radius:.9rem;padding:.7rem 1rem}
+.intervalRow label,.gaps {display:flex;align-items:center;gap:.75rem;font-weight:700;cursor:pointer}
+.intervalRow input[type=checkbox],.gaps input {flex:none;width:1.25rem;height:1.25rem;accent-color:#125d49}
+.intervalRow input[type=number] {min-width:0;width:100%;padding:.65rem;border:1px solid var(--app-line,#c4d6d1);border-radius:.75rem;font:inherit;color:inherit;background:var(--app-surface,#fff)}

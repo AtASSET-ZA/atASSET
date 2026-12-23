@@ -64,7 +64,12 @@ export default function Page({searchParams}:{searchParams?:{readOnly?:string}}){
    }
    if(u.pathname==='/api/documents/standalone/share' && r.method()==='POST')
     return r.respond({contentType:'application/json',body:JSON.stringify({path:'/document-share/standalone-fixture'})});
-   if(u.pathname==='/api/documents/client-assets')return r.respond({contentType:'application/json',body:JSON.stringify({assets:[{id:'client-tractor',client:'Client Farm',title:'Tractor X',endpoint:'/api/asset-leads/fixture/documents'}]})});
+   if(u.pathname==='/api/documents/client-assets'){
+     const managed = u.searchParams.get('source') === 'registers';
+     const option = managed ? {id:'client-register',client:'Managed Farm',title:'Tractor Y'} :
+       {id:'client-tractor',client:'Client Farm',title:'Tractor X',endpoint:'/api/asset-leads/fixture/documents'};
+     return r.respond({contentType:'application/json',body:JSON.stringify({assets:[{...option,serialNumber:'SN-007',detail:'Usage: 100 hours'}]})});
+   }
    if(u.pathname==='/api/asset-share-links/fixture/assets/fixture-tractor/documents'){
     if(r.method()==='GET'&&u.searchParams.get('id')==='new'){
       sharedPreviews++;
@@ -759,7 +764,20 @@ export default function Page({searchParams}:{searchParams?:{readOnly?:string}}){
   await click('Cancel');
   await page.waitForSelector(destination,{hidden:true});
   await click('Upload documents');await click('My business');await page.waitForSelector('[data-upload-slide="scope"]');
-  await click('Back');await click('Client asset');await page.waitForSelector(row);await page.click(row);
+  await click('Back');await click('Client asset');
+  const sources = '[data-upload-slide="client-source"] [data-scope-choice]';
+  await page.waitForSelector(sources);
+  assert.deepEqual(await page.$$eval(sources,items=>items.map(i=>i.getAttribute('aria-label'))),['Shared assets','Client registers']);
+  await click('Client registers');await page.waitForSelector(row);
+  assert.match(await page.$eval(row,r=>r.innerText),/Managed Farm/);
+  await click('Back');await page.waitForSelector(sources);
+  await click('Shared assets');await page.waitForSelector(row);
+  assert.match(await page.$eval(row,r=>r.innerText),/Client Farm/);
+  assert.equal(await page.$eval('[data-document-next]',b=>b.disabled),true);
+  await page.type(search,'SN-007');
+  await page.click(row);
+  await page.waitForSelector('[data-asset-choice-selected="true"]');
+  await click('Next');
   await page.waitForSelector('#document-type-title');
   assert.match(await page.$eval('[role=dialog] header',el=>el.innerText),/Client Farm · Tractor X/);
   await click('Insurance');await click('Policy');await page.waitForSelector('input[type=file]');

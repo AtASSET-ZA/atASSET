@@ -1,4 +1,5 @@
 'use client';
+import SingleAssetPicker from './SingleAssetPicker';
 
 import MaintenanceScheduleFooter, {ReviewHistory, cardScheduleReview} from './MaintenanceScheduleFooter';
 import { CheckIcon } from '../app/maintenance/ScheduleFields';
@@ -883,11 +884,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
   const clients = useMemo(() => maintenanceClients(sourceAssets), [sourceAssets]);
   const { client, visibleClients, visibleAssets } = pickerResults(clients, pickerClientId, pickerSearch, source);
   const choosingClient = picker === 'add' && source !== 'own' && !client;
-  const choices = picker === 'download'
-    ? assets.filter(a => a.permissions.canViewMaintenanceReports && matchesSearch(a, pickerSearch))
-    : visibleAssets;
-  const pickerPlaceholder = choosingClient ? 'Search clients or businesses'
-    : picker === 'add' ? 'Search asset, serial or registration' : 'Search customer, asset, serial or registration';
+  const pickerPlaceholder = 'Search clients or businesses';
 
   function chooseClient(id: string | null) {
     setPickerClientId(id);
@@ -1981,14 +1978,34 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
       {picker === 'source' && <MaintenanceEntryChoice step="source"
         assetTitle="Where would you like to choose an asset from?"
         onSource={openSource} onClose={() => leavePicker(null)} />}
-      {(picker === 'add' || picker === 'download') && <div className={`${owner.page} ${owner.modalBackdrop} ${pickerStyles.overlay}`} data-website-overlay role="dialog" aria-modal="true" aria-labelledby="tracker-picker">
+      {picker === 'add' && !choosingClient && <SingleAssetPicker
+        assets={visibleAssets.map(item => ({ ...item, id: item.assetId, title: item.assetTitle, client: item.ownerName }))}
+        subtitle={client?.name ?? 'My own assets'} loading={loadingClients} busy={openingAsset} error={pickerError}
+        onClose={() => leavePicker(null)}
+        onBack={() => {
+          if (source === 'own') return leavePicker('source');
+          pickerRequest.current++;
+          setOpeningAsset(false);
+          chooseClient(null);
+        }}
+        onNext={openChoice} />}
+      {picker === 'download' && <SingleAssetPicker
+        heading="Choose asset for download" subtitle="Select the asset for your maintenance report."
+        assets={assets.filter(a => a.permissions.canViewMaintenanceReports).map(a => ({
+          id: a.accessId, title: a.assetTitle, serialNumber: a.serialNumber, registrationNumber: a.registrationNumber,
+          client: a.ownerName, detail: trackingAssetMeta(a), asset: a,
+        }))}
+        matches={(item, query) => matchesSearch(item.asset, query)}
+        onBack={() => leavePicker(null)} onClose={() => leavePicker(null)}
+        onNext={item => { setPicker(null); setReportAccessId(item.id); }} />}
+      {choosingClient && <div className={`${owner.page} ${owner.modalBackdrop} ${pickerStyles.overlay}`} data-website-overlay role="dialog" aria-modal="true" aria-labelledby="tracker-picker">
         <section className={`${owner.assetModal} ${pickerStyles.modal}`} data-asset-choice-surface="true" data-asset-choice-modal="true">
           <header className={owner.modalHeader} data-asset-choice-header="true">
             <div>
-              <h2 id="tracker-picker">{picker === 'download' ? 'Choose asset for download' : choosingClient ? 'Choose client' : 'Choose asset'}</h2>
-              {picker === 'add' && <p>{client?.name ?? (source === 'own' ? 'My own assets' : source === 'shared' ? 'Shared assets' : 'Client registers')}</p>}
+              <h2 id="tracker-picker">Choose client</h2>
+              <p>{source === 'shared' ? 'Shared assets' : 'Client registers'}</p>
             </div>
-            <button type="button" className={owner.closeButton} aria-label={choosingClient ? "Close client picker" : "Close asset picker"} data-modal-close="true" onClick={() => leavePicker(null)}>×</button>
+            <button type="button" className={owner.closeButton} aria-label="Close client picker" data-modal-close="true" onClick={() => leavePicker(null)}>×</button>
           </header>
           <div className={owner.modalDivider}/>
           <div className={owner.pickerToolbar} data-asset-choice-toolbar="true">
@@ -1996,7 +2013,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
             <button type="button" className={owner.secondaryButton} onClick={()=>setPickerSearch('')}>Clear</button>
           </div>
           <div key={pickerPlaceholder} className={owner.assetList} data-asset-choice-list="true">
-            {choosingClient && visibleClients.map(item => (
+            {visibleClients.map(item => (
               <button type="button" key={item.id} className={owner.assetRow} data-asset-choice-row="true" onClick={() => chooseClient(item.id)}>
                 <span className={styles.clientIdentity}>
                   <svg aria-hidden="true" width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
@@ -2010,27 +2027,12 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
                 <span className={owner.assetValue} data-asset-choice-value="true"><AssetChooseIcon/></span>
               </button>
             ))}
-            {choices.map(a => <button type="button" disabled={openingAsset} key={a.assetId} className={owner.assetRow} data-asset-choice-row="true" onClick={()=>{
-              if (picker === 'download' && 'accessId' in a) {
-                setPicker(null);
-                setReportAccessId(a.accessId);
-              } else void openChoice(a);
-            }}>
-              <span className={owner.assetInfo} data-asset-choice-copy="true"><strong>{a.assetTitle}</strong><small data-asset-choice-meta="true">{[picker === 'download' && a.ownerName,a.registrationNumber,a.serialNumber].filter(Boolean).join(' · ')}</small></span>
-              <span className={owner.assetValue} data-asset-choice-value="true"><AssetChooseIcon/></span>
-            </button>)}
             {pickerError ? <p role="alert" className={owner.emptyState}>{pickerError}</p> :
-              loadingClients || openingAsset ? <p role="status" className={owner.emptyState}>{openingAsset ? 'Opening asset…' : choosingClient ? 'Loading clients…' : 'Loading assets…'}</p> :
-              (choosingClient ? !visibleClients.length : !choices.length) && <p className={owner.emptyState}>{pickerSearch ? (choosingClient ? 'No matching clients.' : 'No matching assets.') : 'No eligible assets available.'}</p>}
+              loadingClients ? <p role="status" className={owner.emptyState}>Loading clients…</p> :
+              !visibleClients.length && <p className={owner.emptyState}>{pickerSearch ? 'No matching clients.' : 'No eligible assets available.'}</p>}
           </div>
           <footer className={owner.modalFooter} data-asset-choice-footer="true">
-            {picker === 'add' && <button type="button" className={owner.secondaryButton} onClick={() => {
-              if (client && source !== 'own') {
-                pickerRequest.current++;
-                setOpeningAsset(false);
-                chooseClient(null);
-              } else leavePicker('source');
-            }}>Back</button>}
+            <button type="button" className={owner.secondaryButton} onClick={() => leavePicker('source')}>Back</button>
             <button className={dialogStyles.cancelAction} type="button" onClick={()=>leavePicker(null)}>Cancel</button></footer>
         </section>
       </div>}

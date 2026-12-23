@@ -6,7 +6,7 @@ import { createPortal } from '../../components/WebsitePortal';
 import categoryStyles from '../my-invoices/cost-categories.module.css';
 import downloadStyles from '../../components/ReportDownload.module.css';
 import CategoryIcon from '../my-invoices/RecurringFieldIcon';
-import AssetChooseIcon from '../../components/AssetChooseIcon';
+import SingleAssetPicker from '../../components/SingleAssetPicker';
 import AssetPickerDetail from '../../components/AssetPickerDetail';
 
 import PendingDocumentPreviewButton from '../../components/documents/PendingDocumentPreviewButton';
@@ -135,7 +135,7 @@ type VaultResponse = {
 type VaultView = 'documents' | 'recycle-bin';
 type ModalMode = 'upload' | 'edit' | 'filter';
 type VaultFilter = { assetIds: string[]; documentType: DocumentType | null };
-type DocumentSlide = 'assets' | 'files' | 'details' | 'scope' | 'destination' | 'clients';
+type DocumentSlide = 'assets' | 'files' | 'details' | 'scope' | 'destination' | 'client-source' | 'clients';
 type Notice = { tone: 'success' | 'error'; message: string };
 type SummaryNavigation = { hasOverflow: boolean; atStart: boolean; atEnd: boolean };
 type IconName =
@@ -481,7 +481,7 @@ async function readVaultResponse(response: Response, fallback: string): Promise<
   }
 }
 
-type ClientAsset = { id: string; title: string; client: string; endpoint: string };
+type ClientAsset = { id: string; title: string; client: string; detail?: string; serialNumber?: string; registrationNumber?: string; endpoint?: string };
 
 type AssetUploadContext = {
   disposalReason?: string;
@@ -542,6 +542,7 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
   const [summary, setSummary] = useState<VaultSummary>(EMPTY_SUMMARY);
   const [assets, setAssets] = useState<AssetLink[]>([]);
   const [clientAsset, setClientAsset] = useState<ClientAsset | null>(null);
+  const [clientSource, setClientSource] = useState<'shared' | 'registers'>('shared');
   const [clientOptions, setClientOptions] = useState<ClientAsset[]>([]);
   const [clientLoading, setClientLoading] = useState(false);
   const [openDocumentId, setOpenDocumentId] = useState<string | null>(null);
@@ -578,7 +579,7 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
     const controller = new AbortController();
     setClientLoading(true);
     setClientOptions([]);
-    fetch('/api/documents/client-assets', { cache: 'no-store', signal: controller.signal })
+    fetch(`/api/documents/client-assets?source=${clientSource}`, { cache: 'no-store', signal: controller.signal })
       .then(async response => {
         if (!response.ok) throw new Error('Could not load client assets.');
         const data = await response.json();
@@ -587,8 +588,16 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
       .catch(() => { if (!controller.signal.aborted) setModalNotice({ tone: 'error', message: 'Could not load client assets. Go back and try again.' }); })
       .finally(() => { if (!controller.signal.aborted) setClientLoading(false); });
     return () => controller.abort();
-  }, [choosingClient]);
-  const visibleClients = clientOptions.filter(asset => (asset.client + ' ' + asset.title).toLowerCase().includes(assetSearch.trim().toLowerCase()));
+  }, [choosingClient, clientSource]);
+
+  function chooseClientSource(source: 'shared' | 'registers') {
+    setClientSource(source);
+    setClientOptions([]);
+    setClientLoading(true);
+    setModalNotice(null);
+    setUploadStep('clients');
+  }
+
   const clientEndpoint = modalMode === 'upload' ? uploadContext?.endpoint ?? clientAsset?.endpoint : undefined;
   const [summaryNavigation, setSummaryNavigation] = useState<SummaryNavigation>({
     hasOverflow: false,
@@ -1246,11 +1255,11 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
     else if (uploadStep === 'files') {
       setUploadStep(clientAsset ? 'clients' : draft.assetIds.length ? 'assets' : 'scope');
       setShowDocumentTypeOptions(true);
-    } else if (uploadStep === 'clients' || (businessVault && uploadStep === 'scope')) {
+    } else if (uploadStep === 'client-source' || uploadStep === 'clients' || (businessVault && uploadStep === 'scope')) {
       setClientAsset(null);
       updateDraft('assetIds', []);
       setAssetSearch('');
-      setUploadStep('destination');
+      setUploadStep(uploadStep === 'clients' ? 'client-source' : 'destination');
     } else if (disposed && uploadStep === 'assets' && modalMode !== 'edit') closeModal();
     else if (modalMode !== 'upload' || (!initialAssetId && !desktop.workspace)) setUploadStep('scope');
     else closeModal();
@@ -1831,7 +1840,8 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
           <section ref={modalRef} className={`${styles.modal} ${styles.accountDocumentModal} ${accountStyles.modalTheme} ${wizardStyles.dialog}`} role="dialog" aria-modal="true" aria-labelledby="document-modal-title">
             <header className={`${styles.modalHeader} ${wizardStyles.header}`}>
               <div className={wizardStyles.headerText}>
-                <h2 id="document-modal-title">{uploadStep === 'destination' ? 'Upload document' : uploadStep === 'scope' ? (modalMode === 'filter' ? 'Filter documents' : modalMode === 'edit' ? 'Edit document' : 'Upload document') : uploadStep === 'assets' ? 'Linked asset' : uploadStep === 'files' ? 'Choose files' : 'Extra details'}</h2>
+                <h2 id="document-modal-title">{uploadStep === 'destination' || uploadStep === 'client-source' ? 'Upload document' : uploadStep === 'scope' ? (modalMode === 'filter' ? 'Filter documents' : modalMode === 'edit' ? 'Edit document' : 'Upload document') : uploadStep === 'assets' ? 'Linked asset' : uploadStep === 'files' ? 'Choose files' : 'Extra details'}</h2>
+                {uploadStep === 'client-source' && <p className={styles.filingQuestion}>Where would you like to choose an asset from?</p>}
                 {uploadStep === 'destination' && <p className={styles.filingQuestion}>Choose where to save this document.</p>}
                 {filterProgress}
                 {filingDocument && <p className={styles.filingQuestion}>How would you like to file this document?</p>}
@@ -1861,7 +1871,14 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
                     onClick={() => setUploadStep('scope')} />
                   <ScopeChoice colour="green" icon={<Icon name="link" />}
                     label="Client asset" description="Link this document to a client’s asset."
-                    onClick={() => { setAssetSearch(''); setUploadStep('clients'); }} />
+                    onClick={() => setUploadStep('client-source')} />
+                </div>}
+                {uploadStep === 'client-source' && <div className={styles.filingChoices}>
+                  <ScopeChoice colour="blue" label="Shared assets" description="Assets shared individually."
+                    icon={<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><circle cx="5" cy="12" r="3"/><circle cx="19" cy="5" r="3"/><circle cx="19" cy="19" r="3"/><path d="m8 11 8-5M8 13l8 5"/></svg>}
+                    onClick={() => chooseClientSource('shared')} />
+                  <ScopeChoice colour="amber" icon={<Icon name="folder" />} label="Client registers"
+                    description="Registers managed or shared." onClick={() => chooseClientSource('registers')} />
                 </div>}
                 {uploadStep === 'scope' && <div className={styles.filingChoices}>
                   <ScopeChoice colour="green" icon={<Icon name="link" />}
@@ -2003,11 +2020,11 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
                   <button type="button" className={`${styles.cancelButton} ${wizardStyles.secondaryAction}`} onClick={clearDocumentFilters}>Clear filters</button>
                 </footer>
               )}
-              {(filingDocument || uploadStep === 'destination') && <footer className={`${styles.modalFooter} ${wizardStyles.footer}`}>
-                {businessVault && filingDocument && <button type="button" data-document-back className={styles.cancelButton} onClick={returnToPreviousUploadStep}>Back</button>}
+              {(filingDocument || uploadStep === 'destination' || uploadStep === 'client-source') && <footer className={`${styles.modalFooter} ${wizardStyles.footer}`}>
+                {businessVault && (filingDocument || uploadStep === 'client-source') && <button type="button" data-document-back className={styles.cancelButton} onClick={returnToPreviousUploadStep}>Back</button>}
                 <button type="button" className={`${styles.cancelButton} ${wizardStyles.secondaryAction}`} disabled={busy} onClick={closeModal}>Cancel</button>
               </footer>}
-              {uploadStep !== 'destination' && (uploadStep !== 'scope' || modalMode === 'edit') && <footer className={`${styles.modalFooter} ${wizardStyles.footer}`}>
+              {uploadStep !== 'destination' && uploadStep !== 'client-source' && (uploadStep !== 'scope' || modalMode === 'edit') && <footer className={`${styles.modalFooter} ${wizardStyles.footer}`}>
                 <span className={styles.srOnly} role="status" aria-live="polite">
                   {uploadProgress ? `Uploading document ${uploadProgress.current} of ${uploadProgress.total}.` : ''}
                 </span>
@@ -2087,7 +2104,19 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
         </div>
       ) : null}
 
-      {showAssetPicker ? (
+      {showAssetPicker ? choosingClient ? (
+        <SingleAssetPicker assets={clientOptions} initialId={clientAsset?.id}
+          subtitle={clientSource === 'shared' ? 'Shared assets' : 'Client registers'}
+          loading={clientLoading} error={modalNotice?.message}
+          onBack={returnToPreviousUploadStep} onClose={closeModal}
+          onNext={option => {
+            setClientAsset(option);
+            updateDraft('assetIds', [option.id]);
+            setTypeGroup(null);
+            setDocumentTypeSearch('');
+            setShowDocumentTypeOptions(true);
+          }} />
+      ) : (
         <div
           className={`${styles.modalBackdrop} ${styles.assetPickerBackdrop}`} data-website-overlay
           onMouseDown={(event) => { if (event.target === event.currentTarget) closeModal(); }}
@@ -2104,9 +2133,9 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
           >
             <header className={styles.assetSelectionHeader} data-asset-choice-header="true">
               <div>
-                <h2 id="asset-picker-title">{choosingClient ? 'Choose client asset' : 'Choose assets'}</h2>
+                <h2 id="asset-picker-title">Choose assets</h2>
                 {filterProgress}
-                <p id="asset-picker-description">{filtering ? 'Choose one or more assets to filter documents.' : choosingClient ? 'Choose where to save the document.' : 'Select the saved assets these documents belong to.'}</p>
+                <p id="asset-picker-description">{filtering ? 'Choose one or more assets to filter documents.' : 'Select the saved assets these documents belong to.'}</p>
               </div>
               <button type="button" onClick={closeModal} disabled={busy} aria-label="Close asset chooser" data-modal-close="true"><span aria-hidden="true">×</span></button>
             </header>
@@ -2125,29 +2154,17 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
                   aria-label="Search assets"
                   data-modal-initial-focus="true"
                 />
-                {!choosingClient && <div className={styles.assetSelectionToolbarActions}>
+                <div className={styles.assetSelectionToolbarActions}>
                   <button type="button" className={styles.cancelButton} onClick={toggleAllFilteredAssets} disabled={busy || !filteredAssets.length} aria-pressed={allFilteredAssetsSelected}>
                     {allFilteredAssetsSelected ? `Unselect shown (${filteredAssets.length})` : `Select all shown (${filteredAssets.length})`}
                   </button>
                   <button type="button" className={styles.cancelButton} onClick={() => setAssetSearch('')} disabled={busy}>
                     Clear
                   </button>
-                </div>}
+                </div>
               </div>
 
-              {choosingClient ? <div className={styles.assetSelectionList} data-asset-choice-list="true">
-                {visibleClients.map(option => <button type="button" key={option.endpoint} className={styles.assetSelectionRow} data-asset-choice-row="true" onClick={() => {
-                  setClientAsset(option);
-                  updateDraft('assetIds', [option.id]);
-                  setTypeGroup(null);
-                  setDocumentTypeSearch('');
-                  setShowDocumentTypeOptions(true);
-                }}>
-                  <span className={styles.assetSelectionCopy}><strong>{option.title}</strong><small>{option.client}</small></span>
-                  <AssetChooseIcon selected={false} />
-                </button>)}
-                {!visibleClients.length && <p className={styles.assetSelectionEmpty}>{clientLoading ? 'Loading client assets…' : assetSearch ? 'No matching assets.' : 'No client has granted document upload access.'}</p>}
-              </div> : showAssetPicker && assets.length ? (
+              {showAssetPicker && assets.length ? (
                 <div className={styles.assetSelectionList} data-asset-choice-list="true">
                   {filteredAssets.length ? filteredAssets.map((asset) => {
                     const checked = draft.assetIds.includes(asset.id);
@@ -2184,16 +2201,16 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
             <footer className={styles.assetSelectionFooter} data-asset-choice-footer="true">
               {filtering && <button type="button" onClick={clearDocumentFilters}>Clear filters</button>}
               <span role="status" aria-live="polite">
-                {choosingClient ? '' : draft.assetIds.length
+                {draft.assetIds.length
                   ? `${draft.assetIds.length} ${draft.assetIds.length === 1 ? 'asset selected' : 'assets selected'}`
                   : 'Select one or more assets'}
               </span>
               <button type="button" data-document-back className={styles.cancelButton} disabled={busy} onClick={returnToPreviousUploadStep}>
                 {modalMode === 'upload' && desktop.workspace ? 'Cancel' : <>{showNavigationArrows && <Icon name="chevron-left" />}Back</>}
               </button>
-              {!choosingClient && <button type="submit" data-document-next className={styles.uploadButton} data-asset-choice-action="primary" disabled={busy || !draft.assetIds.length}>
+              <button type="submit" data-document-next className={styles.uploadButton} data-asset-choice-action="primary" disabled={busy || !draft.assetIds.length}>
                 {documentActionLabel()}
-              </button>}
+              </button>
             </footer>
           </form>
         </div>

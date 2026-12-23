@@ -1,4 +1,5 @@
 "use client";
+import { summaryValueInclVat } from '../../lib/register-vat';
 import BusinessRegisterDialog, { type RegisterKind } from '../../components/asset-register/BusinessRegisterDialog';
 import WholeRowGrid from '../../components/WholeRowGrid';
 import choice from '../maintenance/page.module.css';
@@ -391,6 +392,11 @@ function draftFromRegister(register: AssetRegisterSummary): RegisterDraft {
   };
 }
 
+
+function vatMoney(value: number) {
+  return money(summaryValueInclVat(value));
+}
+
 function money(value: unknown): string {
   const numeric = Number(value);
   const safeValue = Number.isFinite(numeric) ? numeric : 0;
@@ -593,8 +599,8 @@ function registerExportSearchText(register: AssetRegisterSummary): string {
     register.phone,
     register.addressLine1,
     `${register.assetCount} assets`,
-    money(register.totalValue),
-    money(register.totalReplacementPrice),
+    vatMoney(register.totalValue),
+    vatMoney(register.totalReplacementPrice),
   ]
     .join(" ")
     .toLowerCase();
@@ -973,7 +979,7 @@ function buildReportOwnerRows(scope: ExportScope, registers: AssetRegisterSummar
   ];
 }
 
-function buildExportReportRows(bundles: ExportRegisterBundle[], scope: ExportScope, licenceDetails: Awaited<ReturnType<typeof loadOwnerLicenceFacts>>): AssetRegisterSummaryRow[] {
+function buildExportReportRows(bundles: ExportRegisterBundle[], scope: ExportScope, licenceDetails: Awaited<ReturnType<typeof loadOwnerLicenceFacts>>, formatValue: (value: number) => string): AssetRegisterSummaryRow[] {
   return bundles.flatMap((bundle) =>
     bundle.items.map((asset) => {
       const replacementPrice = readAssetReplacementPriceExVat(asset);
@@ -990,8 +996,8 @@ function buildExportReportRows(bundles: ExportRegisterBundle[], scope: ExportSco
         type: `${sourcePrefix}${assetKindLabel(asset)}`,
         method: methodLabel(asset.selectedMethod),
         detail: compactAssetMeta(asset),
-        value: money(asset.value),
-        replacementPrice: replacementPrice !== null ? money(replacementPrice) : "Not set",
+        value: formatValue(asset.value),
+        replacementPrice: replacementPrice !== null ? formatValue(replacementPrice) : "Not set",
         status: assetStatusDateLabel(asset),
         brand: buildReportBrandName(asset),
         model: buildReportModelName(asset),
@@ -1000,7 +1006,7 @@ function buildExportReportRows(bundles: ExportRegisterBundle[], scope: ExportSco
         condition: conditionLabel(asset.condition) || "—",
         serial: asset.kind === "property" ? "—" : asset.serialNumber || "—",
         insured: statusChoiceReportLabel(readInsuranceStatusChoice(asset)),
-        insuredValue: insuredValue !== null ? money(insuredValue) : "—",
+        insuredValue: insuredValue !== null ? formatValue(insuredValue) : "—",
         financed: statusChoiceReportLabel(assetFinanceStatus(asset)),
         licensed: licenceLabels[status],
         licenceFacts: licenceDetails.get(asset.id),
@@ -1107,6 +1113,7 @@ export default function AssetRegistersClient({
   registerBaseHref = '/asset-register',
   showCombinedRegister = true,
   businessRegisters = false,
+  canChoosePrimary = false,
   disposedAssetCount,
 }: {
 
@@ -1114,6 +1121,7 @@ export default function AssetRegistersClient({
   registerBaseHref?: string;
   showCombinedRegister?: boolean;
   businessRegisters?: boolean;
+  canChoosePrimary?: boolean;
   disposedAssetCount?: number | null;
 } = {}) {
   const router = useRouter();
@@ -1122,6 +1130,7 @@ export default function AssetRegistersClient({
   const [registers, setRegisters] = useState<AssetRegisterSummary[]>([]);
   const [createDraft, setCreateDraft] =
     useState<RegisterDraft>(emptyRegisterDraft);
+  const [makePrimary, setMakePrimary] = useState(false);
   const [editDraft, setEditDraft] = useState<RegisterDraft>(emptyRegisterDraft);
   const [registerSearchTerm, setRegisterSearchTerm] = useState("");
   const hasDisposedRegister = disposedAssetCount !== undefined;
@@ -1171,6 +1180,7 @@ export default function AssetRegistersClient({
   const [removingRegisterId, setRemovingRegisterId] = useState<string | null>(
     null,
   );
+  const [pdfIncludesVat, setPdfIncludesVat] = useState(true);
   const [exportStep, setExportStep] = useState<ExportFlowStep>("closed");
   const [exportScope, setExportScope] = useState<ExportScope>("all");
   const [exportEntityName, setExportEntityName] = useState("");
@@ -1345,9 +1355,9 @@ export default function AssetRegistersClient({
   const exportIntro = exportStep === "choice"
     ? "Which registers should the export include?"
     : exportStep === "single-picker"
-      ? "Choose one register to export."
+      ? "Choose one register to export. Values include VAT."
       : exportStep === "combined-picker"
-        ? "Choose two or more registers to combine into one file."
+        ? "Choose two or more registers to combine. Values include VAT."
         : "Name the report and choose a format.";
   const deleteMoveTargets = useMemo(
     () =>
@@ -1632,6 +1642,7 @@ export default function AssetRegistersClient({
 
   function openManagedEditModal() {
     if (!managedRegister) return;
+    setMakePrimary(false);
     setEditDraft(draftFromRegister(managedRegister));
     setManageSaveState("idle");
     setIsEditDetailsModalOpen(true);
@@ -1697,6 +1708,7 @@ export default function AssetRegistersClient({
   }
 
   function resetExportFlowState() {
+    setPdfIncludesVat(true);
     setExportStep("closed");
     setExportScope("all");
     setExportEntityName("");
@@ -1707,6 +1719,7 @@ export default function AssetRegistersClient({
   function closeExportFlow() {
     if (isExporting) return;
     resetExportFlowState();
+    if (managedRegister) closeManagePanel();
   }
 
   function openAllRegistersExport() {
@@ -1757,6 +1770,10 @@ export default function AssetRegistersClient({
   function goBackInExportFlow() {
     if (isExporting) return;
 
+    if (managedRegister) {
+      resetExportFlowState();
+      return;
+    }
     if (exportStep === "format") {
       setExportStep(exportScope === "single" ? "single-picker" : exportScope === "combined" ? "combined-picker" : "choice");
       return;
@@ -1825,18 +1842,18 @@ export default function AssetRegistersClient({
     bundles.forEach(bundle => { bundle.items = bundle.items.map(item => ({ ...item, registerIncludedInCombinedTotals: exportScope === 'single' || bundle.register.includeInCombinedTotals !== false })); });
     const allAssets = bundles.flatMap((bundle) => bundle.items);
     const reportValue = sumAssetValues(allAssets);
-    const reportValueInclVat = Math.round(reportValue * 1.15);
+    const reportValueInclVat = summaryValueInclVat(reportValue);
     const reportReplacementValue = sumAssetReplacementValues(allAssets);
-    const reportReplacementValueInclVat = Math.round(reportReplacementValue * 1.15);
     const reportReplacementPricedCount = countAssetsWithReplacementPrice(allAssets);
     const reportInsuredValue = sumAssetInsuredValues(allAssets);
-    const reportInsuredValueInclVat = Math.round(reportInsuredValue * 1.15);
+    const reportInsuredValueInclVat = summaryValueInclVat(reportInsuredValue);
     const reportAim4priceStats = calculateAssetStats(allAssets, (asset) => methodLabel(asset.selectedMethod) !== "Manual");
     const reportInsuredStats = calculateAssetStats(allAssets, (asset) => readInsuranceStatusChoice(asset) === "yes");
     const reportFinancedStats = calculateAssetStats(allAssets, (asset) => assetFinanceStatus(asset) === "yes");
     const reportLicensedStats = calculateAssetStats(allAssets, (asset) => assetLicenceStatus(asset) === "yes");
     const licenceDetails = await loadOwnerLicenceFacts(allAssets.map(asset=>asset.id));
-    const rows = buildExportReportRows(bundles, exportScope, licenceDetails);
+    const formatValue = pdfIncludesVat ? vatMoney : money;
+    const rows = buildExportReportRows(bundles, exportScope, licenceDetails, formatValue);
     const reportName = entityName || buildDefaultEntityName(exportScope, targetRegisters);
     const reportTitle = buildExportReportTitle(exportScope);
     const didOpen = openAssetRegisterSummaryPrint({
@@ -1853,8 +1870,9 @@ export default function AssetRegistersClient({
         exportScope === "single"
           ? "Complete saved asset register snapshot."
           : `Complete saved asset register snapshot across ${targetRegisters.length} asset register${targetRegisters.length === 1 ? "" : "s"}.`,
-      registerValue: money(reportValue),
-      registerValueNote: `VAT excluded · ${money(reportValueInclVat)} incl. VAT · Replacement ${money(reportReplacementValue)} excl. VAT`,
+      valuesIncludeVat: pdfIncludesVat,
+      registerValue: formatValue(reportValue),
+      registerValueNote: pdfIncludesVat ? "VAT included" : "VAT excluded",
       ownerRows: buildReportOwnerRows(exportScope, targetRegisters, reportName),
       stats: [
         {
@@ -1864,15 +1882,15 @@ export default function AssetRegistersClient({
         },
         { label: "Value ex VAT", value: money(reportValue), note: "Filtered report total excluding VAT." },
         { label: "Value incl VAT", value: money(reportValueInclVat), note: "Filtered report total including 15% VAT." },
-        { label: "Replacement value", value: money(reportReplacementValue), note: `${reportReplacementPricedCount} assets · ${money(reportReplacementValueInclVat)} incl. VAT.` },
-        { label: "atASSET values", value: String(reportAim4priceStats.count), note: `${money(reportAim4priceStats.value)} total value.` },
+        { label: "Replacement value", value: formatValue(reportReplacementValue), note: `${reportReplacementPricedCount} assets with replacement prices.` },
+        { label: "atASSET values", value: String(reportAim4priceStats.count), note: `${formatValue(reportAim4priceStats.value)} total value.` },
         { label: "Insured assets", value: String(reportInsuredStats.count), note: `${money(reportInsuredValue)} insured value excl. VAT · ${money(reportInsuredValueInclVat)} incl. VAT.` },
-        { label: "Financed assets", value: String(reportFinancedStats.count), note: `${money(reportFinancedStats.value)} marked financed.` },
-        { label: "Licensed assets", value: String(reportLicensedStats.count), note: `${money(reportLicensedStats.value)} marked licensed.` },
+        { label: "Financed assets", value: String(reportFinancedStats.count), note: `${formatValue(reportFinancedStats.value)} marked financed.` },
+        { label: "Licensed assets", value: String(reportLicensedStats.count), note: `${formatValue(reportLicensedStats.value)} marked licensed.` },
       ],
       rows,
       footerNote:
-        "Values are indicative estimates based on saved atASSET asset-register information and available pricing inputs. Values exclude VAT unless stated otherwise. This is not a certified valuation, inspection report or guarantee of selling price. Final values remain subject to physical inspection, documents, attachments, condition, location and live market demand.",
+        `Values are indicative estimates based on saved atASSET asset-register information and available pricing inputs. Values ${pdfIncludesVat ? "include" : "exclude"} VAT unless stated otherwise. This is not a certified valuation, inspection report or guarantee of selling price. Final values remain subject to physical inspection, documents, attachments, condition, location and live market demand.`,
     });
 
     if (!didOpen) {
@@ -1983,6 +2001,11 @@ export default function AssetRegistersClient({
     } finally {
       setIsLoadingQrAssets(false);
     }
+  }
+
+  function cancelQrFlow() {
+    closeQrModal();
+    closeManagePanel();
   }
 
   function closeQrModal() {
@@ -2294,7 +2317,7 @@ export default function AssetRegistersClient({
         method: "PUT",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ registerId: managedRegister.id, ...editDraft }),
+        body: JSON.stringify({ registerId: managedRegister.id, ...editDraft, makePrimary }),
       });
       const payload = await readJsonPayload(response);
       const data = (payload ?? null) as AssetRegistersApiResponse | null;
@@ -2311,6 +2334,7 @@ export default function AssetRegistersClient({
       }
 
       setRegisters(data.registers);
+      setMakePrimary(false);
       setEditDraft(draftFromRegister(data.register));
       setManageSaveState("saved");
       setNotice({ tone: "success", message: "Asset register details saved." });
@@ -2472,6 +2496,7 @@ export default function AssetRegistersClient({
             <div className={styles.panelHeader}>
               <div className={styles.pageTitleBlock}>
                 <PageHelpHeading inset topic="registers"><h1>MANAGE ASSET REGISTERS</h1></PageHelpHeading>
+                <p className={styles.vatNote}>Values include VAT.</p>
               </div>
 
               <div className={styles.toolbar}>
@@ -2568,11 +2593,11 @@ export default function AssetRegistersClient({
                         </div>
                         <div data-tooltip="Current value of assets that count towards combined totals." data-tooltip-style="description">
                           <span>Register value</span>
-                          <strong>{money(combinedRegister.totalValue)}</strong>
+                          <strong>{vatMoney(combinedRegister.totalValue)}</strong>
                         </div>
                         <div data-tooltip="Replacement cost of assets that count towards combined totals." data-tooltip-style="description">
                           <span>Replacement value</span>
-                          <strong>{money(combinedRegister.totalReplacementPrice)}</strong>
+                          <strong>{vatMoney(combinedRegister.totalReplacementPrice)}</strong>
                         </div>
                       </div>
                     </div>
@@ -2653,12 +2678,12 @@ export default function AssetRegistersClient({
                           </div>
                           <div data-tooltip="Current value of assets that count towards this register’s total." data-tooltip-style="description">
                             <span>Register value</span>
-                            <strong>{money(register.totalValue)}</strong>
+                            <strong>{vatMoney(register.totalValue)}</strong>
                           </div>
                           <div data-tooltip="Replacement cost of assets that count towards this register’s total." data-tooltip-style="description">
                             <span>Replacement value</span>
                             <strong>
-                              {money(register.totalReplacementPrice)}
+                              {vatMoney(register.totalReplacementPrice)}
                             </strong>
                           </div>
                         </div>
@@ -2916,11 +2941,11 @@ export default function AssetRegistersClient({
                             <span className={styles.registerPickerValue}>
                               <span>
                                 <small>Register value</small>
-                                <strong>{money(register.totalValue)}</strong>
+                                <strong>{vatMoney(register.totalValue)}</strong>
                               </span>
                               <span>
                                 <small>Replacement value</small>
-                                <strong>{money(register.totalReplacementPrice)}</strong>
+                                <strong>{vatMoney(register.totalReplacementPrice)}</strong>
                               </span>
                             </span>
                           </button>
@@ -2989,6 +3014,11 @@ export default function AssetRegistersClient({
                     />
                   </label>
 
+                  <label className={styles.pdfVat}>
+                    <input type="checkbox" checked={pdfIncludesVat} disabled={isExporting}
+                      onChange={event => setPdfIncludesVat(event.target.checked)} />
+                    Include VAT in PDF values
+                  </label>
                   <ExportFormatCards disabled={isExporting} onChoose={format => void handleExportDownload(format)} />
                 </div>
 
@@ -3252,7 +3282,7 @@ export default function AssetRegistersClient({
               label: register.businessName,
               description: `${count} asset${count === 1 ? "" : "s"}${alreadyHere ? ` · ${alreadyHere} selected already here` : ""}`,
               searchText: registerExportSearchText(register),
-              currentValueInclVat: Math.round(register.totalValue * 1.15),
+              currentValueInclVat: summaryValueInclVat(register.totalValue),
             };
           })}
           description={deleteCandidateRegister
@@ -3304,7 +3334,7 @@ export default function AssetRegistersClient({
               <button
                 type="button"
                 className={styles.closeButton}
-                onClick={closeQrModal}
+                onClick={cancelQrFlow}
                 disabled={isGeneratingQrPdf}
                 aria-label="Close Bulk QR Codes modal"
                 data-modal-close="true"
@@ -3407,7 +3437,7 @@ export default function AssetRegistersClient({
             </div>
 
             <div className={`${styles.modalFooter} ${styles.exportModalFooter}`} data-asset-choice-footer="true">
-              {qrLayout && (
+              {qrLayout ? (
                 <button
                   type="button"
                   className={styles.secondaryButton}
@@ -3416,11 +3446,13 @@ export default function AssetRegistersClient({
                 >
                   Back
                 </button>
+              ) : (
+                <button type="button" className={styles.secondaryButton} onClick={closeQrModal}>Back</button>
               )}
               <button
                 type="button"
                 className={styles.secondaryButton}
-                onClick={closeQrModal}
+                onClick={cancelQrFlow}
                 disabled={isGeneratingQrPdf}
               >
                 Cancel
@@ -3458,13 +3490,13 @@ export default function AssetRegistersClient({
               <div>
                 <h2 id="edit-register-title">Edit asset register</h2>
                 <p className={styles.modalIntro}>
-                  Update the details shown on the register card and asset register reports.
+                  Update your register details and settings.
                 </p>
               </div>
               <button
                 type="button"
                 className={styles.closeButton}
-                onClick={closeManagedEditModal}
+                onClick={closeManagePanel}
                 disabled={isSavingDetails}
                 aria-label="Close edit asset register modal"
                 data-modal-close="true"
@@ -3528,11 +3560,11 @@ export default function AssetRegistersClient({
                 </span>
               </label>
 
-              <label className={`${styles.field} ${styles.fullField}`}>
+              <label className={styles.field}>
                 <span>Address</span>
                 <span className={styles.registerInputWithIcon}>
                   <SettingsDetailIcon name="location" />
-                  <textarea
+                  <input type="text"
                     value={editDraft.addressLine1}
                     onChange={(event) =>
                       applyEditDraftChange((current) => ({
@@ -3544,18 +3576,34 @@ export default function AssetRegistersClient({
                   />
                 </span>
               </label>
+              {canChoosePrimary && (
+                <ValueInclusionControl
+                  combined
+                  title="Primary register"
+                  helperText="Default for new assets."
+                  checked={managedRegister.isPrimary || makePrimary}
+                  disabled={isSavingDetails || managedRegister.isPrimary}
+                  onChange={checked => {
+                    setMakePrimary(checked);
+                    setManageSaveState("idle");
+                  }}
+                />
+              )}
               <ValueInclusionControl
                 combined
+                helperText="Count both values in the totals."
                 checked={editDraft.includeInCombinedTotals !== false}
                 onChange={checked => applyEditDraftChange(current => ({ ...current, includeInCombinedTotals: checked }))}
                 disabled={isSavingDetails}
               />
             </div>
             <div className={styles.modalFooter}>
+              <button type="button" className={`${styles.modalCancelButton} ${styles.registerBack}`}
+                onClick={closeManagedEditModal} disabled={isSavingDetails}>Back</button>
               <button
                 type="button"
                 className={styles.modalCancelButton}
-                onClick={closeManagedEditModal}
+                onClick={closeManagePanel}
                 disabled={isSavingDetails}
               >
                 Cancel
@@ -3620,7 +3668,7 @@ export default function AssetRegistersClient({
                 <div className={styles.deleteSummary}>
                   <RegisterFolderIcon />
                   <div><strong>{deleteCandidateRegister.businessName}</strong>
-                    <div>{deleteAssetsLabel} · {money(deleteCandidateRegister.totalValue)} register value</div>
+                    <div>{deleteAssetsLabel} · {vatMoney(deleteCandidateRegister.totalValue)} register value incl. VAT</div>
                   </div>
                 </div>
                 {isFinalDelete && <>

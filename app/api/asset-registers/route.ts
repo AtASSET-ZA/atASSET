@@ -17,6 +17,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 type AssetRegisterBody = {
+  makePrimary?: unknown;
   registerKind?: unknown;
   action?: unknown;
   registerId?: unknown;
@@ -212,6 +213,9 @@ export async function PUT(request: NextRequest) {
       return NextResponse.json({ ok: false, error: 'Asset register id is required.' }, { status: 400 });
     }
 
+    if (body.makePrimary === true && (await getAssetRegisterAccountAccess(session))?.accountType === 'dealer') {
+      return NextResponse.json({ ok: false, error: 'Dealer inventory uses a dedicated register.' }, { status: 400 });
+    }
     const action = String(body.action ?? '').trim().toLowerCase();
     if (action === 'set-year-end') {
       if (!validYearEnd(body.financialYearEnd)) return NextResponse.json({ ok: false, error: 'Choose a valid financial year-end.' }, { status: 400 });
@@ -220,7 +224,7 @@ export async function PUT(request: NextRequest) {
     }
     const register = action === 'select'
       ? await selectAssetRegister(session.user.id, registerId)
-      : await updateAssetRegister(session.user.id, registerId, readRegisterInput(body));
+      : await updateAssetRegister(session.user.id, registerId, { ...readRegisterInput(body), makePrimary: body.makePrimary === true });
     const registers = await listAssetRegisters(session.user.id);
     const selectedRegister = registers.find((entry) => entry.isSelected) ?? await getSelectedAssetRegister(session.user.id);
     return NextResponse.json({ ok: true, register, registers, selectedRegister });

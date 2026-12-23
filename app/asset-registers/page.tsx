@@ -23,6 +23,7 @@ export default async function AssetRegistersPage() {
 
   return (
     <AssetRegistersClient
+      canChoosePrimary={profile.accountType === "owner"}
       businessRegisters={profile.accountType === "dealer" && !isMiddlemanAccountSubtype(profile.accountSubtype)}
       showCombinedRegister={profile.accountType !== "dealer"}
       disposedAssetCount={disposedAssetCount}

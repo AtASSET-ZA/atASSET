@@ -328,6 +328,23 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
     return new Set([...range.getClientRects()].map(rect => Math.round(rect.top))).size;
    });
   }
+  async function verifyInterests(selector, expected) {
+   const tags = selector+' [aria-label="Open to"]';
+   assert.deepEqual(await page.$$eval(tags+' > span',els=>els.map(el=>el.textContent)),expected);
+   if (!expected.length) {
+    assert.equal(await page.$(tags),null);
+    return;
+   }
+   assert(await page.$eval(tags,el=>{
+    const panel=el.closest('[role="dialog"]');
+    const contact=panel.querySelector('[aria-label="Owner access"],[aria-label="Owner contact"]');
+    return el.previousElementSibling.textContent==='Open to' &&
+      panel.querySelector('dl').getBoundingClientRect().bottom <= el.getBoundingClientRect().top &&
+      el.getBoundingClientRect().bottom <= contact.getBoundingClientRect().top &&
+      el.scrollWidth <= el.clientWidth+1;
+   }));
+  }
+  asset.interests=['Hire','Contracting'];
   const requestPanelWidths = new Map();
   for(const [width,compact] of [[1920,false],[1440,false],[768,false],[390,true],[320,true]]){
    approved=false;fail=false;await open(width,compact,width===1920 ? 1.325 : 1);
@@ -364,6 +381,7 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
    assert.deepEqual(summary.actions, ['Enquire']);
    assert.ok(summary.ordered && summary.aligned, 'Asset details and actions share the design grid at '+width);
    assert.ok(summary.approvedRequired);
+   await verifyInterests(dialog,asset.interests);
    if (width >= 1440) assert.ok(!summary.stacked && summary.width >= 900 && summary.width <= 1050);
    if (compact) assert.ok(summary.stacked);
    requestPanelWidths.set(width, summary.width);
@@ -385,6 +403,7 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
    assert.equal((await page.$$('[inert]')).length, 0);
    console.log('PASS centered Discovery dialog, locked media and focus restoration at '+width);
   }
+  asset.interests=[];
   const details = '#discovery-details-fixture-1';
   const openHilux = 'button[aria-label="Open Toyota Hilux details"]';
   await open(1440);
@@ -394,6 +413,7 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
    await page.evaluate((selector,text) => [...document.querySelectorAll(selector+' button')].find(button => button.textContent.trim()===text).click(), details, label);
   }
   await clickAction('Enquire');
+  await verifyInterests(details,[]);
   assert.equal(await page.$eval(details+' textarea',el=>el.required),false);
   assert.equal(await page.$eval(details+' [type="submit"]',el=>el.disabled),false);
   await clickAction('Send enquiry');
@@ -479,12 +499,14 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
   await page.keyboard.press('Escape');
   assert.equal(await page.$('#discovery-details-fixture-1'),null);
   // The approved detail view must fit the normal desktop canvas and narrow app widths.
+  asset.interests=['Hire','Contracting','Purchase offers','General enquiries'];
   failedPhoto=true;
   for (const width of [1440, 390, 320]) {
    await open(width, width < 700);
    if (width === 1440) await page.setViewport({width,height:650});
    await page.click(openHilux);
    await page.waitForFunction(selector => document.querySelector(selector)?.innerText.includes('Photo unavailable'), {}, details);
+   await verifyInterests(details,asset.interests);
    const measurement=await page.$eval(details, dialog => {
     const body=dialog.querySelector('header + div');
     const facts=[...dialog.querySelectorAll('dl dt')].map(label=>label.getBoundingClientRect());

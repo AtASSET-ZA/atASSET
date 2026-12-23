@@ -1240,6 +1240,12 @@ export default function AssetDiscoveryClient({
             </div>
             <div className={detailStyles.advertOffer}>
               <DiscoveryFacts facts={[["Year", knownDetail(info.year)], ["Usage", knownDetail(info.usage)], ["Condition", knownDetail(info.condition)]]} />
+              {asset.interests?.length ? (
+                <section className={detailStyles.openTo}>
+                  <h3>Open to</h3>
+                  <InterestTags values={asset.interests} />
+                </section>
+              ) : null}
               {renderContact(asset, details)}
               {notice?.assetId === asset.id && <div role={notice.tone === "error" ? "alert" : "status"} className={notice.tone === "error" ? styles.noticeError : styles.noticeSuccess}>{notice.message}</div>}
             </div>

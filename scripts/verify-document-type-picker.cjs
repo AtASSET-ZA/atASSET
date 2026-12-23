@@ -436,6 +436,11 @@ export default function Page({searchParams}:{searchParams?:{readOnly?:string}}){
    await page.waitForSelector('input[type=file]');
   }
   await page.setViewport({width:1920,height:870});
+  // The first click outside dismisses the document without activating the header.
+  assert(await page.$(activeCard));
+  await page.click('[aria-label="Zoom in"]');
+  await page.waitForSelector('[data-document-backdrop]',{hidden:true});
+  assert.equal(await page.$('#website-zoom-slider'),null);
   await page.click('[aria-label="Zoom in"]');
   await page.waitForSelector('#website-zoom-slider');
   await page.$eval('#website-zoom-slider',el=>{

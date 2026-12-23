@@ -44,7 +44,9 @@ test('quick add uses the searchable typed Documents Vault flow', () => {
   assert.match(uploadModal, /Choose the document type before uploading/);
   assert.match(uploadModal, /form\.set\('documentType', selectedType\.value\)/);
   assert.match(uploadModal, /form\.set\('assetIds', JSON\.stringify\(\[assetId\]\)\)/);
-  assert.match(uploadModal, /Describe the document in Notes when choosing Other document/);
+  const validation = readFileSync(new URL('../components/documents/documentValidation.ts', import.meta.url), 'utf8');
+  assert.match(uploadModal, /setError\(OTHER_NOTES_REQUIRED\)/);
+  assert.match(validation, /Describe the document in Notes when choosing Other document/);
   assert.match(uploadModal, /Documents will be saved to this asset/);
   assert.match(uploadModal, /await onUploaded\(uploaded, \{ complete: false, totalUploaded:/);
   assert.match(uploadModal, /busyRef\.current = true;[\s\S]*?setBusy\(true\)/);

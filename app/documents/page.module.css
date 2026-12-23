@@ -4390,11 +4390,6 @@
 .modalForm[data-upload-slide] .formGrid { gap: .75rem 1.1rem; }
 .modalForm[data-upload-slide] .notesField textarea { min-height: 3.2rem; height: 3.2rem; }
 
-.scopeChoices {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
-  gap: .85rem;
-}
 .typeBack, .clearFilters { margin-inline-end: auto; }
 
 .assetSubheader { margin: .35rem 0 0; color: var(--app-text, #20483c); font-weight: 600; overflow-wrap: anywhere; }
@@ -4620,7 +4615,7 @@
   font-size: 1rem !important;
   font-weight: 700 !important;
 }
-.accountDocumentModal .modalForm[data-upload-slide="scope"] .uploadWizardPanel:has(.filingChoices) {
+.accountDocumentModal .modalForm[data-upload-slide] .uploadWizardPanel:has(.filingChoices) {
   margin: 0 !important;
   padding: 0 !important;
   border: 0 !important;
@@ -4825,6 +4820,7 @@
 .reviewHeading button { width: 2rem; height: 2rem; }
 .reviewList { scrollbar-color: auto; overflow-y: auto; overscroll-behavior: contain; max-height: 18rem; min-height: 3rem; }
 .reviewList > span { padding: .75rem 0; border-top: 1px solid var(--app-line, #dae8e3); overflow-wrap: anywhere; }
+.reviewList > span > span > small { display: block; margin-top: .2rem; font-size: .875rem; font-weight: 600; }
 .reviewList i {
   flex: none;
   display: grid;

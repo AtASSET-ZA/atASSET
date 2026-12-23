@@ -1,4 +1,5 @@
 'use client';
+import { OTHER_NOTES_REQUIRED } from './documentValidation';
 import DateInput from '../DateInput';
 
 import DropdownOverlay from '../DropdownOverlay';
@@ -320,7 +321,7 @@ export default function AssetDocumentUploadModal({
       return;
     }
     if (selectedType.value === 'other' && !notes.trim()) {
-      setError('Describe the document in Notes when choosing Other document.');
+      setError(OTHER_NOTES_REQUIRED);
       return;
     }
 
@@ -527,7 +528,10 @@ export default function AssetDocumentUploadModal({
                 <span>Notes {selectedType?.value === 'other' ? <b>*</b> : <em>Optional</em>}</span>
                 <textarea
                   value={notes}
-                  onChange={(event) => setNotes(event.target.value)}
+                  onChange={(event) => {
+                    setNotes(event.target.value);
+                    if (event.target.value.trim() && error === OTHER_NOTES_REQUIRED) setError('');
+                  }}
                   rows={3}
                   maxLength={5000}
                   required={selectedType?.value === 'other'}

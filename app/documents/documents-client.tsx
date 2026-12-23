@@ -48,6 +48,7 @@ import ScopeChoice from '../../components/ScopeChoice';
 import wizardStyles from '../../components/AimWizardModal.module.css';
 import accountStyles from '../account/page.module.css';
 import pickerStyles from '../../components/AssetPicker.module.css';
+import { OTHER_NOTES_REQUIRED } from '../../components/documents/documentValidation';
 import AssetSerialNumber from '../../components/AssetSerialNumber';
 
 type DocumentCategory = AccountDocumentCategory;
@@ -374,7 +375,8 @@ function fileExtension(fileName: string): string {
   return dotIndex >= 0 ? normalized.slice(dotIndex) : '';
 }
 
-function LinkedAssetReview({ links, onEdit, disabled }: {
+function LinkedAssetReview({ links, identifiers, onEdit, disabled }: {
+  identifiers: ReadonlyMap<string, string>;
   links: AssetLink[];
   onEdit?: () => void;
   disabled?: boolean;
@@ -445,7 +447,12 @@ function LinkedAssetReview({ links, onEdit, disabled }: {
         <button type="button" aria-label="Close linked assets" onClick={() => { setOpen(false); trigger.current?.focus(); }}><Icon name="close" /></button>
       </span>
       <span className={styles.reviewList} data-native-scrollbar role="list" tabIndex={0}>
-        {links.map(asset => <span role="listitem" key={asset.id}><i aria-hidden="true">✓</i>{asset.title}</span>)}
+        {links.map(asset => (
+          <span role="listitem" key={asset.id}>
+            <i aria-hidden="true">✓</i>
+            <span>{asset.title}{identifiers.has(asset.id) && <small>{identifiers.get(asset.id)}</small>}</span>
+          </span>
+        ))}
       </span>
       {onEdit && <button type="button" className={styles.reviewEdit} onClick={() => {
         setOpen(false);
@@ -731,6 +738,26 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
     return () => window.cancelAnimationFrame(scrollFrame);
   }, [modalMode, showAssetPicker, uploadStep]);
 
+  const assetIdentifiers = useMemo(() => {
+    const byId = new Map(documents.flatMap(doc => doc.assetLinks).map(asset => [asset.id, asset]));
+    for (const asset of assets) byId.set(asset.id, asset);
+    const counts = new Map<string, number>();
+    const key = (asset: AssetLink) => asset.title.trim().toLowerCase().replace(/\s+/g, ' ');
+    for (const asset of byId.values()) counts.set(key(asset), (counts.get(key(asset)) ?? 0) + 1);
+    const identifiers = new Map<string, string>();
+    for (const asset of byId.values()) {
+      if (counts.get(key(asset)) === 1) continue;
+      const serial = asset.serialNumber?.trim();
+      identifiers.set(asset.id, serial ? `Serial / VIN: ${serial}` : asset.detail?.trim() || 'No serial / VIN');
+    }
+    return identifiers;
+  }, [assets, documents]);
+
+  function assetLabel(asset: Pick<AssetLink, 'id' | 'title'>) {
+    const identifier = assetIdentifiers.get(asset.id);
+    return identifier ? `${asset.title} (${identifier})` : asset.title;
+  }
+
   const serialByAssetId = useMemo(
     () => new Map(assets.map(asset => [asset.id, asset.serialNumber] as const)),
     [assets],
@@ -766,7 +793,7 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
   let resultsLabel = view === 'recycle-bin' ? 'Recycle Bin' : initialAssetId ? 'Documents linked to this asset' : 'All documents';
   if (filter) {
     const firstAsset = assets.find(asset => asset.id === filter.assetIds[0]);
-    const scopeLabel = filter.assetIds.length > 1 ? `${filter.assetIds.length} assets` : firstAsset?.title ?? (filter.assetIds.length ? 'Asset documents' : 'General documents');
+    const scopeLabel = filter.assetIds.length > 1 ? `${filter.assetIds.length} assets` : firstAsset ? assetLabel(firstAsset) : (filter.assetIds.length ? 'Asset documents' : 'General documents');
     resultsLabel = [scopeLabel, getAccountDocumentTypeLabel(filter.documentType)].filter(Boolean).join(' · ');
   }
 
@@ -833,8 +860,8 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
   }, [assets, editingDocument, draft.assetIds]);
   const assetSubheader = contextAsset && (
     <p className={styles.assetSubheader}>
-      <strong>{clientAsset && `${clientAsset.client} · `}{contextAsset.title}</strong>
-      {draftLinks.length > 1 && <LinkedAssetReview links={draftLinks} disabled={busy}
+      <strong>{clientAsset && `${clientAsset.client} · `}{clientAsset ? clientAsset.title : assetLabel(contextAsset)}</strong>
+      {draftLinks.length > 1 && <LinkedAssetReview identifiers={assetIdentifiers} links={draftLinks} disabled={busy}
         onEdit={modalMode === 'edit' || (modalMode === 'upload' && !initialAssetId && !uploadContext && !clientAsset)
           ? reviewSelection : undefined} />}
     </p>
@@ -917,6 +944,11 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
 
   function switchView(nextView: VaultView) {
     if (busyRef.current || loading) return;
+    // Clear the old rows and count in the same render as the new heading.
+    setLoading(true);
+    setOpenDocumentId(null);
+    setDocuments([]);
+    setSummary(EMPTY_SUMMARY);
     setView(nextView);
     setFilter(null);
     setSearch('');
@@ -1008,6 +1040,9 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
   }
 
   function updateDraft<K extends keyof DocumentDraft>(key: K, value: DocumentDraft[K]) {
+    if (key === 'notes' && typeof value === 'string' && value.trim() && modalNotice?.message === OTHER_NOTES_REQUIRED) {
+      setModalNotice(null);
+    }
     setDraft((current) => ({ ...current, [key]: value }));
   }
 
@@ -1015,6 +1050,7 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
     if (modalMode === 'filter') return updateDraft('documentType', documentType);
     const option = getAccountDocumentType(documentType);
     if (!option) return;
+    if (option.value !== 'other' && modalNotice?.message === OTHER_NOTES_REQUIRED) setModalNotice(null);
     setDraft((current) => ({
       ...current,
       ...(uploadContext?.disposalLabels && (!current.title.trim() || (current.documentType && current.title === uploadContext.disposalLabels[current.documentType])) ? { title: documentType === 'other' ? '' : uploadContext.disposalLabels[documentType] || '' } : {}),
@@ -1160,7 +1196,7 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
       return false;
     }
     if (draft.documentType === 'other' && !draft.notes.trim()) {
-      setModalNotice({ tone: 'error', message: 'Describe the document in Notes when choosing Other document.' });
+      setModalNotice({ tone: 'error', message: OTHER_NOTES_REQUIRED });
       return false;
     }
     if (modalMode === 'edit' && !draft.title.trim()) {
@@ -1470,8 +1506,8 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
                   <span>{document.assetLinks.length > 1 ? 'Linked assets' : 'Linked asset'}</span>
                   <strong>
                     {document.assetLinks.length > 0 && <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"><path d="M12 2 22 7.5v10L12 23 2 17.5v-10L12 2ZM2 7.5l10 5.4 10-5.4M12 13v10" /></svg>}
-                    <span>{document.assetLinks[0]?.title ?? 'General document'}</span>
-                        {document.assetLinks.length > 1 && <LinkedAssetReview links={document.assetLinks} disabled={busy}
+                    <span>{document.assetLinks[0] ? assetLabel(document.assetLinks[0]) : 'General document'}</span>
+                        {document.assetLinks.length > 1 && <LinkedAssetReview identifiers={assetIdentifiers} links={document.assetLinks} disabled={busy}
                           onEdit={desktop.workspace || document.sharedOutsideRegister ? undefined : () => openEditModal(document, true)} />}
                   </strong>
                 </div>
@@ -1522,7 +1558,7 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
             <span className={styles.assetLinkLabel}><Icon name="link" /> Linked assets</span>
             <span className={styles.linkedAssetNames}>
               {document.assetLinks.length
-                ? document.assetLinks.map((asset) => asset.title).join(' · ')
+                ? document.assetLinks.map(assetLabel).join(' · ')
                 : 'Account-level document'}
             </span>
           </div>}
@@ -1796,7 +1832,7 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
             <header className={`${styles.modalHeader} ${wizardStyles.header}`}>
               <div className={wizardStyles.headerText}>
                 <h2 id="document-modal-title">{uploadStep === 'destination' ? 'Upload document' : uploadStep === 'scope' ? (modalMode === 'filter' ? 'Filter documents' : modalMode === 'edit' ? 'Edit document' : 'Upload document') : uploadStep === 'assets' ? 'Linked asset' : uploadStep === 'files' ? 'Choose files' : 'Extra details'}</h2>
-                {uploadStep === 'destination' && <p>Choose where to save this document.</p>}
+                {uploadStep === 'destination' && <p className={styles.filingQuestion}>Choose where to save this document.</p>}
                 {filterProgress}
                 {filingDocument && <p className={styles.filingQuestion}>How would you like to file this document?</p>}
                 {uploadStep === 'scope' && modalMode === 'edit' && <p className={styles.filingQuestion}>How would you like to update this document?</p>}
@@ -1819,13 +1855,13 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
 
                 <div className={`${styles.uploadWizardPanel} ${wizardStyles.panel}`}>
                 <fieldset className={`${styles.modalFields} ${styles.uploadWizardFields}`} disabled={busy}>
-                {uploadStep === 'destination' && <div className={styles.scopeChoices}>
-                  <button type="button" className={categoryStyles.card} onClick={() => setUploadStep('scope')}>
-                    <span className={categoryStyles.icon}><Icon name="folder" /></span><strong>My business</strong>
-                  </button>
-                  <button type="button" className={categoryStyles.card} data-category="licence" onClick={() => { setAssetSearch(''); setUploadStep('clients'); }}>
-                    <span className={categoryStyles.icon}><Icon name="link" /></span><strong>Client asset</strong>
-                  </button>
+                {uploadStep === 'destination' && <div className={styles.filingChoices}>
+                  <ScopeChoice colour="blue" icon={<Icon name="folder" />}
+                    label="My business" description="Save in your business Document Vault."
+                    onClick={() => setUploadStep('scope')} />
+                  <ScopeChoice colour="green" icon={<Icon name="link" />}
+                    label="Client asset" description="Link this document to a client’s asset."
+                    onClick={() => { setAssetSearch(''); setUploadStep('clients'); }} />
                 </div>}
                 {uploadStep === 'scope' && <div className={styles.filingChoices}>
                   <ScopeChoice colour="green" icon={<Icon name="link" />}
@@ -1967,8 +2003,8 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
                   <button type="button" className={`${styles.cancelButton} ${wizardStyles.secondaryAction}`} onClick={clearDocumentFilters}>Clear filters</button>
                 </footer>
               )}
-              {filingDocument && <footer className={`${styles.modalFooter} ${wizardStyles.footer}`}>
-                {businessVault && <button type="button" data-document-back className={styles.cancelButton} onClick={returnToPreviousUploadStep}>Back</button>}
+              {(filingDocument || uploadStep === 'destination') && <footer className={`${styles.modalFooter} ${wizardStyles.footer}`}>
+                {businessVault && filingDocument && <button type="button" data-document-back className={styles.cancelButton} onClick={returnToPreviousUploadStep}>Back</button>}
                 <button type="button" className={`${styles.cancelButton} ${wizardStyles.secondaryAction}`} disabled={busy} onClick={closeModal}>Cancel</button>
               </footer>}
               {uploadStep !== 'destination' && (uploadStep !== 'scope' || modalMode === 'edit') && <footer className={`${styles.modalFooter} ${wizardStyles.footer}`}>
@@ -2196,7 +2232,7 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
                   </p>
                   <small>
                     {documentPendingDelete.assetLinks.length
-                      ? `Linked to ${documentPendingDelete.assetLinks.map((asset) => asset.title).join(', ')}`
+                      ? `Linked to ${documentPendingDelete.assetLinks.map(assetLabel).join(', ')}`
                       : 'Account-level document'}
                   </small>
                 </div>
@@ -2211,7 +2247,7 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
                   </div>
                   {documentPendingDelete.assetLinks.length ? (
                     <ul className={styles.recycleAssetLinks} aria-label="Linked assets">
-                      {documentPendingDelete.assetLinks.map(asset => <li key={asset.id}><Icon name="link" aria-hidden="true" />{asset.title}</li>)}
+                      {documentPendingDelete.assetLinks.map(asset => <li key={asset.id}><Icon name="link" aria-hidden="true" />{assetLabel(asset)}</li>)}
                     </ul>
                   ) : <span className={styles.recycleAccountLabel}>Account-level document</span>}
                 </div>

@@ -4758,7 +4758,7 @@
   display: flex;
   flex-direction: column;
   gap: .65rem;
-  width: min(30rem, calc(100vw - 1.5rem));
+  width: min(30rem, calc(var(--website-visible-width, 100vw) - 1.5rem));
   border: 1px solid var(--app-line, #c7dcd3);
   border-radius: 1rem;
   background: var(--app-surface, white);

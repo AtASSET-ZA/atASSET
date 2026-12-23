@@ -91,7 +91,7 @@ export default function Page({searchParams}:{searchParams?:{readOnly?:string}}){
     edits.push(JSON.parse(r.postData()));
     return r.respond({status:200,contentType:'application/json',body:JSON.stringify({ok:true,document:doc})});
    }
-   const data=u.pathname==='/api/me'?{ok:true,signedIn:true,user}:u.pathname==='/api/documents'?{ok:true,documents:[doc,{...doc,id:"second",title:"Second policy",expiryDate:null},{...doc,id:"standalone",category:"other",documentType:"other",title:"Standalone",assetLinks:[],expiryDate:new Date().toISOString().slice(0,10)}],assets,summary:{totalDocuments:3,expiringSoon:1,linkedDocuments:2,storageBytes:300}}:{ok:true,items:[],notifications:[],profile:{...user,userId:user.id,displayName:user.name,extraPhotoUrls:[]}};
+   const data=u.pathname==='/api/me'?{ok:true,signedIn:true,user}:u.pathname==='/api/documents'?{ok:true,documents:[doc,{...doc,id:"second",title:"Second policy",expiryDate:null,assetLinks:[assets[22],assets[1],assets[12]]},{...doc,id:"standalone",category:"other",documentType:"other",title:"Standalone",assetLinks:[],expiryDate:new Date().toISOString().slice(0,10)}],assets,summary:{totalDocuments:3,expiringSoon:1,linkedDocuments:2,storageBytes:300}}:{ok:true,items:[],notifications:[],profile:{...user,userId:user.id,displayName:user.name,extraPhotoUrls:[]}};
    r.respond({status:200,contentType:'application/json',body:JSON.stringify(data)});
   });
   async function click(text){await page.$$eval('button',(buttons,text)=>{const b=buttons.find(b=>b.textContent.trim()===text || (b.closest('[data-document-types]') && b.querySelector('strong')?.textContent===text) || b.getAttribute("aria-label")===text);if(!b)throw Error('Missing '+text);b.click();},text);}
@@ -214,6 +214,17 @@ export default function Page({searchParams}:{searchParams?:{readOnly?:string}}){
   assert.equal(await page.$('[aria-label="Open Standalone"]'),null);
   await click('Clear filter');
   await openPolicyGroup();
+  const cardTrigger = 'article:has([aria-label="Open Second policy"]) [data-linked-assets-trigger]';
+  assert.equal(await page.$eval(cardTrigger,button=>button.textContent.trim()),'+2 more');
+  await page.click(cardTrigger);
+  const cardReview = 'article [role=group][aria-label="Linked assets"]';
+  await page.waitForSelector(cardReview,{visible:true});
+  assert.equal(await page.$$eval(cardReview+' [role=listitem]',items=>items.length),3);
+  await page.click(cardReview+' > button');
+  await page.waitForSelector(row);
+  assert.deepEqual(await page.$$eval(row,rows=>rows.slice(0,3).map(r=>r.querySelector('strong').textContent)),
+    [assets[1].title,assets[12].title,assets[22].title]);
+  await click('Close asset chooser');await page.waitForSelector(row,{hidden:true});
   await click('Delete Saved title');
   const moveDialog = await page.waitForSelector('[data-move-to-bin]');
   assert.equal(await moveDialog.$eval('h2', el=>el.textContent), 'Move to Recycle Bin?');

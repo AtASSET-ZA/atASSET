@@ -3,6 +3,7 @@ export type MaintenanceSource = 'own' | 'shared' | 'registers';
 export type MaintenanceChoice = {
   assetId: string;
   assetTitle: string;
+  detail?: string;
   registrationNumber: string;
   serialNumber: string;
   ownerUserId: string;

@@ -255,7 +255,9 @@ export async function listReceivedSharedEnquiries(options: { documentUploadsOnly
     sender: lead.share.senderName || candidate.sender,
     title: lead.share.umbrellaName || (register ? lead.details?.registerName || 'Shared asset register' : assets.length === 1 ? assets[0].title : 'Shared Assets'),
     umbrella: lead.share.umbrellaName || '',
-    assets: assets.map(asset => ({id: asset.assetId || '', title: asset.title, serial: asset.serialNumber || '', viewed: candidate.viewed.includes(asset.assetId || '')})),
+    assets: assets.map(asset => ({id: asset.assetId || '', title: asset.title, serial: asset.serialNumber || '',
+      ...(options.documentUploadsOnly ? {yearModel: asset.yearModel, usage: asset.usage, condition: asset.condition, fieldRules: asset.fieldRules, registrationNumber: asset.registrationNumber} : {}),
+      viewed: candidate.viewed.includes(asset.assetId || '')})),
     viewed: candidate.opened || assets.some(asset => candidate.viewed.includes(asset.assetId || '')),
     assetCount: assets.length,
   });

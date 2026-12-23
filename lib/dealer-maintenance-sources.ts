@@ -1,3 +1,4 @@
+import { assetDetailLine, assetDisplayFacts, registerAssetDetailLine } from './asset-display-details';
 import { createHash } from 'node:crypto';
 import { listAssetRegisterItemsForRegisters } from './asset-register-db';
 import { listAssetRegisters } from './asset-registers';
@@ -22,7 +23,7 @@ async function inventoryChoices({ viewer, inventory, source }: Context): Promise
     return [{
       registerId: register.id, ownerUserId: viewer.id,
       ownerName: register.isPrimary ? 'My own assets' : register.businessName || 'Client register',
-      assetId: item.id, assetTitle: item.title, serialNumber: item.serialNumber,
+      assetId: item.id, assetTitle: item.title, detail: registerAssetDetailLine(item), serialNumber: item.serialNumber,
       registrationNumber: item.licenseRegistrationNumber,
       permissions: { canAddMaintenance: true, canCreateMaintenanceSchedules: true },
     }];
@@ -62,7 +63,8 @@ async function sharedChoices({ viewer, source }: Context, assetId?: string): Pro
         token, selection, ownerUserId: lead.ownerId, ownerName: register && lead.details?.registerName
           ? [sender, lead.details.registerName].filter((v,i,a) => a.indexOf(v) === i).join(' · ') : sender,
         registerId: register ? 'link:' + createHash('sha256').update(token).digest('hex') : undefined,
-        assetId: item.assetId, assetTitle: item.title, serialNumber: item.serialNumber || '', registrationNumber: '',
+        assetId: item.assetId, assetTitle: item.title, detail: assetDetailLine(assetDisplayFacts(item)),
+        serialNumber: item.serialNumber || '', registrationNumber: item.registrationNumber || '',
         permissions: { canAddMaintenance, canCreateMaintenanceSchedules },
       });
     }

@@ -4543,27 +4543,16 @@
 .documentDetails { display: grid; gap: 1rem; min-width: 0; }
 .documentFacts strong[data-tone='danger'] { color: var(--app-danger, #aa3530); }
 .documentFacts strong[data-tone='warning'] { color: var(--app-warning, #8e580f); }
-/* Stretch Open to the card edges. Keep Close confined to the heading
-   so the expanded details and actions remain independently usable. */
+/* HoverLabels supplies the same stationary highlight as Asset Register. */
 .documentCard {
   position: relative;
   container-type: inline-size;
-}
-.documentCard[data-document-open] .documentTitleRow { position: relative; }
-.documentTitleRow .disclosureAction::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: 1;
   cursor: pointer;
 }
-.documentCard:not([data-document-open]) .disclosureAction::after { border-radius: 1.35rem; }
-.documentCard:not([data-document-open]):has(.disclosureAction:is(:hover, :focus-visible)) {
+.documentCard .assetReview { cursor: default; }
+.documentCard:has(.disclosureAction:focus-visible) {
   border-color: #21936c;
   box-shadow: 0 0 0 3px rgba(37, 166, 119, .27), 0 12px 26px rgba(13, 86, 61, .16);
-}
-@media (prefers-reduced-motion: no-preference) and (hover: hover) {
-  .documentCard:not([data-document-open]):has(.disclosureAction:hover) { transform: translateY(-1px); }
 }
 
 .summaryCard[data-expiry-attention],

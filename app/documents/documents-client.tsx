@@ -945,6 +945,7 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
     if (uploadProgress) return `Uploading ${uploadProgress.current} of ${uploadProgress.total}…`;
     if (busy) return 'Saving…';
     if (selectionReturn) return 'Apply selection';
+    if (modalMode === 'edit' && uploadStep === 'scope') return 'Skip';
     if (!finalSlide) return 'Next';
     if (uploadContext?.onStage) return selectedFiles.length > 1 ? 'Add documents' : 'Add document';
     if (modalMode === 'edit') return 'Save changes';

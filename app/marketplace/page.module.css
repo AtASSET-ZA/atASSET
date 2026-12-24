@@ -4111,8 +4111,8 @@
 }
 .ratingDialog {
   padding: 0;
-  width: min(29rem, 92vw);
-  max-height: 90dvh;
+  width: min(29rem, calc(var(--website-design-vw, 1vw) * 92));
+  max-height: calc(var(--website-visible-height, 100dvh) * .9);
   color: var(--app-text, #173f31);
   background: var(--app-surface, white);
   border: 0;

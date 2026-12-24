@@ -1,3 +1,4 @@
+import { aliasesForTypes } from '../../../lib/discovery-search';
 import { getAccountProfile } from '../../../lib/account-profile';
 import { normalizeMarketplaceTitle } from '../../../lib/marketplace-title';
 import { NextRequest, NextResponse } from 'next/server';
@@ -127,7 +128,8 @@ export async function GET() {
       exposeContact,
     });
 
-    return marketplaceResponse({ ok: true, listings });
+    const aliases = aliasesForTypes(listings.flatMap(item => [item.familyKey || '', item.familyLabel || '', item.assetKind || '']));
+    return marketplaceResponse({ ok: true, listings, aliases });
   } catch (error) {
     console.error('marketplace GET failed', error);
     return marketplaceResponse(

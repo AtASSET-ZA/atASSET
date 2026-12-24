@@ -1364,7 +1364,7 @@
 
 
 .modalTitleArea {
-  padding-right: 3.6rem;
+  padding-right: 6.4rem;
 }
 
 .modalPrice {
@@ -3976,7 +3976,7 @@
 .accountCreateListingDialog .createListingValueIcon { color: #986026; background: #fff3df; border-color: #e6c79a; }
 
 /* Owner shortcut sits beside the existing VAT and share actions. */
-.cardShareButton.cardEditButton { right: 6.85rem; }
+.cardShareButton.cardEditButton { right: 3.35rem; }
 
 /* Comparison styling shared by the card footer and listing modal. */
 .dealRatingBadge.cardDealRatingBadge,
@@ -4003,14 +4003,41 @@
 .listingCard { display: flex; flex-direction: column; }
 .listingCard .cardImageFrame { flex: 0 0 auto; }
 .listingCard .cardBody { flex: 1; }
-.listingCard .cardBody h3 { min-height: 2.52em; margin-top: .5rem; }
+.listingCard .cardBody h3 { margin-top: .45rem; font-weight: 700; }
 .listingCard .cardLocation { display: flex; align-items: center; gap: .45rem; margin-top: .45rem; }
 .listingCard .cardLocation svg { width: 1rem; height: 1rem; flex-shrink: 0; color: var(--app-text, #173f31); }
 .listingCard .cardLocation span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.listingCard .cardMeta { min-height: 2.76em; margin-top: .35rem; }
+.listingCard .cardMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .4rem 0;
+  margin-top: .65rem;
+  font-size: .86rem;
+}
+.cardMeta span, .modalTitleArea p {
+  display: flex;
+  align-items: center;
+  gap: .35rem;
+}
+.cardMeta span:not(:last-child) {
+  margin-right: .55rem;
+  padding-right: .55rem;
+  border-right: 1px solid var(--app-line, #ccd6d2);
+}
+.cardMeta svg, .modalTitleArea p svg {
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+  color: var(--app-accent, #165340);
+}
+.listingCard .cardMeta, .listingCard .cardLocation, .modalTitleArea p {
+  color: var(--app-text, #203931);
+  font-weight: 500;
+}
 .cardComparisonFooter { margin: .5rem .08rem 0; padding-top: .65rem; border-top: 1px solid var(--app-line, #dce5e0); }
-.cardComparisonFooter[aria-hidden="true"] { visibility: hidden; min-height: 4.2rem; }
-.cardComparisonFooter .dealRatingBadge.cardDealRatingBadge { min-height: 4.2rem; box-sizing: border-box; margin: 0; padding: .65rem .8rem; gap: .65rem; font-size: .8rem; font-weight: 700; align-items: center; }
+.cardComparisonFooter[aria-hidden="true"] { display: none; }
+.cardComparisonFooter .dealRatingBadge.cardDealRatingBadge { min-height: 3.7rem; box-sizing: border-box; margin: 0; padding: .65rem .8rem; gap: .65rem; font-size: .8rem; font-weight: 700; align-items: center; }
 .cardComparisonFooter .cardDealRatingBadge svg { width: 1.25rem; height: 1.25rem; flex: 0 0 auto; }
 .cardComparisonFooter .dealRatingBadge.cardComparisonUnavailable { background: var(--app-info-soft, #f0f2f5); color: var(--app-muted, #656b76); border-color: var(--app-info-line, #e0e4e9); }
 
@@ -4063,3 +4090,125 @@
 }
 
 .listingVatRow { display:flex; align-items:center; flex-wrap:wrap; gap:.35rem .7rem; }
+
+.dealRatingBadge.modalDealRatingBadge {
+  margin: .9rem 0 0;
+  align-items: center;
+  gap: .7rem;
+}
+.modalDealRatingBadge > svg, .explainRating svg { width: 1.45rem; height: 1.45rem; flex: none; }
+.explainRating {
+  display: grid;
+  place-items: center;
+  margin-left: auto;
+  flex: none;
+  width: 2rem;
+  height: 2rem;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+.ratingDialog {
+  padding: 0;
+  width: min(29rem, 92vw);
+  max-height: 90dvh;
+  color: var(--app-text, #173f31);
+  background: var(--app-surface, white);
+  border: 0;
+  border-radius: 1rem;
+  font-size: 1rem;
+  line-height: 1.45;
+}
+.ratingDialog::backdrop { background: rgb(9 28 21 / 55%); }
+.ratingDialog > div { padding: 1.25rem; }
+.ratingDialog h2, .ratingDialog dd { margin: 0; }
+.ratingDialog dl div {
+  display: grid;
+  grid-template-columns: 38% 1fr;
+  padding: .6rem;
+  border-radius: .5rem;
+}
+.ratingDialog dt { font-weight: 700; }
+.ratingDialog [aria-current='true'], .ratingDialog button {
+  background: #14513f;
+  color: white;
+}
+.ratingDialog button {
+  width: 100%;
+  padding: .7rem;
+  border: none;
+  border-radius: .55rem;
+  font: inherit;
+  cursor: pointer;
+}
+.listingModal .modalPrice {
+  color: var(--app-accent, #154738);
+  font-size: clamp(2rem, calc(var(--website-design-vw, 1vw) * 3.35), 3.65rem);
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+.listingModal .modalDetails {
+  padding: 1.2rem 1.15rem 0 1.4rem;
+  scrollbar-width: thin;
+  scroll-padding-bottom: 5rem;
+}
+.listingModal .modalCloseButton, .quickShare {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  z-index: 4;
+  top: 1.2rem;
+  left: auto;
+  right: 1.9rem;
+  width: 2.55rem;
+  height: 2.55rem;
+  border: 1px solid var(--app-line, #b5c9c2);
+  background: var(--app-surface, white);
+  color: var(--app-text, #124936);
+  border-radius: .65rem;
+  cursor: pointer;
+}
+.listingModal .quickShare { right: 4.9rem; }
+.quickShare svg { width: 1.2rem; height: 1.2rem; }
+.modalActionRow:empty { display: none; }
+.modalGallery .thumbnailButton { flex: 1 0 4.5rem; max-width: 24%; height: auto; aspect-ratio: 4/3; max-height: 6rem; }
+.listingModal .detailItem { min-height: 0; padding: .65rem .9rem; }
+.listingModal .modalSection { border: none; margin: .7rem 0; padding: 0; }
+.sellerSection { display: contents; }
+.sellerSection h3 { border-top: 1px solid var(--app-line, #dde5e1); margin: .85rem 0 0; padding-top: .8rem; font-size: 1.12rem; }
+.sellerSection .contactRows { margin-top: .25rem; }
+.sellerSection .contactRow { padding: .42rem 0; }
+.sellerButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  position: sticky;
+  bottom: 0;
+  background: var(--app-surface, white);
+  padding: .85rem 0;
+  z-index: 2;
+}
+.sellerButtons > a {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  gap: .45rem;
+  padding: .65rem;
+  margin: 0;
+  width: auto;
+  min-height: 2.9rem;
+  text-decoration: none;
+  border-radius: .6rem;
+  font-size: .94rem;
+  font-weight: 700;
+  box-shadow: none;
+}
+.sellerButtons a:not([target]) { color: var(--app-accent, #14513f); border: 1px solid currentColor; }
+.sellerButtons a > svg { width: 1.2rem; height: 1.2rem; fill: none; stroke: currentColor; stroke-width: 2; }
+.sellerButtons a > span { width: 1.45rem; height: 1.45rem; background: transparent; color: white; }
+@media (max-width: 900px) {
+  :global(html:not(:has([data-website-canvas]))) .modalTitleArea { padding-right: 0; }
+  :global(html:not(:has([data-website-canvas]))) .listingModal .modalDetails { padding-inline: .8rem; }
+}

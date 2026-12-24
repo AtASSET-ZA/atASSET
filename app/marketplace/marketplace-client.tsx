@@ -1,4 +1,6 @@
 'use client';
+import { browseListings, listingOrders, type ListingOrder } from '../../lib/marketplace-browse';
+import type { TypeAliases } from '../../lib/discovery-query';
 import WholeRowGrid from '../../components/WholeRowGrid';
 import PricingVatToggle from '../../components/PricingVatToggle';
 import { publicSiteUrl } from '../../lib/public-site-url';
@@ -73,6 +75,7 @@ type MarketplaceClientProps = {
 type MarketplaceApiResponse = {
   ok: boolean;
   listings?: MarketplaceListing[];
+  aliases?: TypeAliases;
   error?: string;
 };
 
@@ -408,7 +411,8 @@ function getListingImages(listing: MarketplaceListing): string[] {
 }
 
 function formatPlaceholderLabel(listing: MarketplaceListing): string {
-  return getListingFamilyLabel(listing);
+  return isTractorListing(listing) && listing.tractorType
+    ? formatTypeLabel(listing.tractorType) + ' tractor' : getListingFamilyLabel(listing);
 }
 
 function ListingPlaceholder({
@@ -692,6 +696,10 @@ function getListingPrimaryFamilyLabel(listing: MarketplaceListing): string {
   return getListingFamilyLabel(listing);
 }
 
+function listingAssetType(listing: MarketplaceListing): string {
+  return getListingFamilyLabel(listing);
+}
+
 function getListingConditionKey(listing: MarketplaceListing): ConditionFilterValue | 'not-set' {
   const normalized = normalize(listing.conditionKey ?? listing.conditionLabel);
 
@@ -748,9 +756,11 @@ function getDealRatingToneClass(value: MarketplaceDealRating): string {
 
 function DealRatingBadge({
   listing,
+  onExplain,
   variant = 'card',
 }: {
   listing: MarketplaceListing;
+  onExplain?: (listing: MarketplaceListing) => void;
   variant?: 'card' | 'modal';
 }) {
   if (listing.showDealRating === false) return null;
@@ -760,7 +770,7 @@ function DealRatingBadge({
     label: getDealRatingLabel(rating),
     difference: 'Based on the atASSET estimate',
   });
-  if (!comparison && variant === 'modal') return null;
+
 
   return (
     <span
@@ -768,16 +778,57 @@ function DealRatingBadge({
         variant === 'modal' ? styles.modalDealRatingBadge : styles.cardDealRatingBadge
       } ${!comparison ? styles.cardComparisonUnavailable : ''}`}
     >
-      {variant === 'card' ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 20V13h5v7M9 20V8h5v12M14 20V3h5v17M3 20h18" /></svg> : null}
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 20V13h5v7M9 20V8h5v12M14 20V3h5v17M3 20h18" /></svg>
       <span className={styles.dealRatingContent}>
         <strong className={styles.dealRatingTitle}>{comparison?.label ?? 'No rating'}</strong>
         <span className={styles.dealRatingExplanation}>{comparison?.difference ?? 'Price comparison unavailable'}</span>
       </span>
+      {onExplain && <button type="button" className={styles.explainRating} aria-label="How is this deal rated?"
+        onKeyDown={event => event.stopPropagation()}
+        onClick={event => { event.stopPropagation(); onExplain(listing); }}>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5v.25"/>
+        </svg>
+      </button>}
     </span>
   );
 }
 
 export { DealRatingBadge, getDealRatingToneClass };
+
+function RatingExplanation({ listing, included, close }: { listing: MarketplaceListing; included: boolean; close: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => { ref.current?.showModal(); }, []);
+  const rating = getListingDealRating(listing);
+  const comparison = listing.canManage ? marketplaceDealComparison(listing) : null;
+  const benchmark = comparison?.basis === 'realistic' ? listing.realisticSellingPriceExVat : listing.aim4priceValueExVat;
+  const format = (value: number) => money(value * (included ? 1.15 : 1));
+  return (
+    <dialog ref={ref} className={styles.ratingDialog} aria-labelledby="rating-heading" onClose={close}
+      onKeyDown={event => event.stopPropagation()} onClick={event => { if (event.target === event.currentTarget) ref.current?.close(); }}>
+      <div>
+        <h2 id="rating-heading">Why this rating?</h2>
+        <p>atASSET compares the asking price with the current realistic selling price, or the ideal selling price when a current assessment is unavailable.</p>
+        {comparison && benchmark ? <p>Asking price {format(listing.askingPriceExVat)} · {comparison.basis} selling price {format(benchmark)} ({included ? 'incl.' : 'excl.'} VAT)</p> : null}
+        <dl>{ratingBands.map(([key, reason]) => (
+          <div key={key} aria-current={rating === key ? 'true' : undefined}>
+            <dt>{getDealRatingLabel(key)}</dt><dd>{reason}</dd>
+          </div>
+        ))}</dl>
+        <p>The rating compares prices only. Inspect the asset and confirm its condition before buying.</p>
+        <button type="button" onClick={() => ref.current?.close()}>Close</button>
+      </div>
+    </dialog>
+  );
+}
+
+const ratingBands = [
+  ['low', 'More than 20% below the estimate'],
+  ['great', 'More than 5% and up to 20% below'],
+  ['fair', 'Within 5% of the estimate'],
+  ['high', 'More than 5% above the estimate'],
+  ['none', 'No price comparison available'],
+] as const;
 
 function buildListingSpecLine(listing: MarketplaceListing): string {
   const powerKw = Number(listing.powerKw || 0);
@@ -786,8 +837,6 @@ function buildListingSpecLine(listing: MarketplaceListing): string {
   const parts: string[] = [];
 
   if (isTractorListing(listing)) {
-    if (listing.tractorType) parts.push(`${formatTypeLabel(listing.tractorType)} tractor`);
-
     if (drive) {
       parts.push(drive.toUpperCase());
     }
@@ -805,7 +854,7 @@ function buildListingSpecLine(listing: MarketplaceListing): string {
 }
 
 
-function buildSearchText(listing: MarketplaceListing): string {
+function listingSearchFields(listing: MarketplaceListing): string[] {
   return [
     listing.title,
     listing.brandName,
@@ -836,15 +885,7 @@ function buildSearchText(listing: MarketplaceListing): string {
     listing.conditionKey,
     listing.conditionLabel,
     getDealRatingLabel(getListingDealRating(listing)),
-  ]
-    .join(' ')
-    .toLowerCase();
-}
-
-function sortListings(items: MarketplaceListing[]): MarketplaceListing[] {
-  return [...items].sort(
-    (a, b) => (new Date(b.publishedAtIso).getTime() - new Date(a.publishedAtIso).getTime()) || a.id.localeCompare(b.id),
-  );
+  ].map(value => String(value ?? ''));
 }
 
 function normaliseProvinceName(value: string): string {
@@ -2085,6 +2126,9 @@ export default function MarketplaceClient({
   const canExposeSellerContact = isSignedIn || exposeSellerContact;
   const valuationPath = ownerAppMode ? '/owner-app/valuation' : dealerAppMode ? `${dealerAppRoot}/valuation` : '/valuation';
 
+  const [aliases, setAliases] = useState<TypeAliases>({});
+  const [order, setOrder] = useState<ListingOrder>('default');
+  const [ratingListing, setRatingListing] = useState<MarketplaceListing | null>(null);
   const [query, setQuery] = useState(initialSearch);
   const [items, setItems] = useState<MarketplaceListing[]>(initialListings ?? seedMarketplaceListings);
   const [families, setFamilies] = useState<FamilyOption[]>(FALLBACK_FAMILIES);
@@ -2180,6 +2224,7 @@ export default function MarketplaceClient({
         }
 
         const publishedListings = Array.isArray(data.listings) ? data.listings : [];
+        setAliases(data.aliases ?? {});
         setItems([...publishedListings, ...seedMarketplaceListings]);
         setListingLoadError('');
       } catch {
@@ -2310,7 +2355,6 @@ export default function MarketplaceClient({
   }, [items]);
 
   const filtered = useMemo(() => {
-    const search = normalize(query);
 
     return items.filter((listing) => {
       if (compactAppMode && dealerListingView === 'mine' && !listing.canManage) {
@@ -2337,15 +2381,12 @@ export default function MarketplaceClient({
         return false;
       }
 
-      if (!search) {
-        return true;
-      }
-
-      return buildSearchText(listing).includes(search);
+      return true;
     });
-  }, [conditionFilter, dealRatingFilter, compactAppMode, dealerListingView, distanceFilter, familyFilter, items, locationFilter, query, sectorFilter]);
+  }, [conditionFilter, dealRatingFilter, compactAppMode, dealerListingView, distanceFilter, familyFilter, items, locationFilter, sectorFilter]);
 
-  const visible = useMemo(() => sortListings(filtered), [filtered]);
+  const visible = useMemo(() => browseListings(filtered, query, aliases, order, listingSearchFields),
+    [filtered, query, aliases, order]);
   const totalPages = Math.max(1, Math.ceil(visible.length / LISTINGS_PER_PAGE));
   const normalizedCurrentPage = Math.min(currentPage, totalPages);
   const firstVisibleListingIndex = visible.length ? (normalizedCurrentPage - 1) * LISTINGS_PER_PAGE : 0;
@@ -2427,7 +2468,7 @@ export default function MarketplaceClient({
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [conditionFilter, dealRatingFilter, dealerListingView, distanceFilter, familyFilter, locationFilter, query, sectorFilter]);
+  }, [order, conditionFilter, dealRatingFilter, dealerListingView, distanceFilter, familyFilter, locationFilter, query, sectorFilter]);
 
   useEffect(() => {
     if (currentPage > totalPages) {
@@ -2480,7 +2521,7 @@ export default function MarketplaceClient({
     document.body.style.overflow = 'hidden';
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (shareListing || manageListingTarget || editListingTarget || outcomeListingTarget) {
+      if (ratingListing || shareListing || manageListingTarget || editListingTarget || outcomeListingTarget) {
         return;
       }
 
@@ -2512,7 +2553,7 @@ export default function MarketplaceClient({
       document.body.style.overflow = previousOverflow;
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [activeImages.length, activeListing, editListingTarget, manageListingTarget, outcomeListingTarget, photoViewerOpen, shareListing]);
+  }, [ratingListing, activeImages.length, activeListing, editListingTarget, manageListingTarget, outcomeListingTarget, photoViewerOpen, shareListing]);
 
   useEffect(() => {
     if (!shareListing) {
@@ -2583,6 +2624,7 @@ export default function MarketplaceClient({
   }
 
   function clearFilters() {
+    setOrder('default');
     setQuery('');
     setSectorFilter('');
     setFamilyFilter('');
@@ -3200,14 +3242,20 @@ export default function MarketplaceClient({
 
           <section className={styles.sidebarSection}>
             <div className={styles.sidebarSectionHead}>
-              <h2>{showroomMode ? 'Condition' : 'Sort by'}</h2>
+              <h2>Sort by</h2>
+            </div>
+            <MarketplaceFilterSelect<ListingOrder> value={order} options={listingOrders} onChange={setOrder} ariaLabel="Sort listings" />
+          </section>
+          <section className={styles.sidebarSection}>
+            <div className={styles.sidebarSectionHead}>
+              <h2>Condition</h2>
             </div>
 
             <MarketplaceFilterSelect
               value={conditionFilter}
               options={CONDITION_OPTIONS}
               onChange={setConditionFilter}
-              ariaLabel={showroomMode ? 'Filter by condition' : 'Sort by atASSET condition'}
+              ariaLabel="Filter by condition"
             />
           </section>
 
@@ -3303,6 +3351,7 @@ export default function MarketplaceClient({
                           event.stopPropagation();
                           openShareSheet(listing);
                         }}
+                        onKeyDown={event => event.stopPropagation()}
                         aria-label="Share listing"
                         data-tooltip={normalizedAccountType === 'owner' ? 'Share this marketplace listing.' : 'Share'} data-tooltip-style={normalizedAccountType === 'owner' ? 'description' : undefined}
                       >
@@ -3314,11 +3363,20 @@ export default function MarketplaceClient({
                       <div className={styles.listingVatRow}><strong className={styles.cardPrice}>{money(listing.askingPriceExVat * (vatIncluded ? 1.15 : 1))}</strong>
                         <PricingVatToggle label="Include VAT in prices" included={vatIncluded} onChange={setVatIncluded}/></div>
                       <h3>{listingDisplayTitle(listing)}</h3>
-                      <p className={styles.cardLocation}><IconLocation /><span>{formatLocation(listing)}</span></p>
-                      {facts.length > 0 && <p className={styles.cardMeta}>{facts.map(fact => fact.value).join(' · ')}</p>}
+                      {facts.length > 0 && <p className={styles.cardMeta}>{facts.map(fact => (
+                        <span key={fact.key} title={fact.label}>
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            {fact.key === 'year' ? <path d="M3 5h18v16H3zM3 10h18M7 3v4M17 3v4"/> :
+                              fact.key === 'condition' ? <><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></> :
+                              fact.key === 'size' ? <path d="M3 7h18v10H3zM8 7v4M12 7v3M16 7v4"/> :
+                              <path d="M4 18a9 9 0 1 1 16 0M12 15l5-6M6 12h1M12 7v1"/>}
+                          </svg>{fact.value}
+                        </span>
+                      ))}</p>}
+                      <p className={styles.cardLocation}><IconLocation /><span>{formatLocation(listing, true)}</span></p>
                     </div>
                     <div className={styles.cardComparisonFooter} aria-hidden={listing.showDealRating === false ? true : undefined}>
-                      <DealRatingBadge listing={listing} />
+                      <DealRatingBadge listing={listing} onExplain={setRatingListing} />
                     </div>
                   </article>
                 );
@@ -3422,6 +3480,7 @@ export default function MarketplaceClient({
         </div>
       ) : null}
 
+      {ratingListing && <RatingExplanation listing={ratingListing} included={vatIncluded} close={() => setRatingListing(null)} />}
       {activeListing ? (
         <div className={styles.modalOverlay} data-website-overlay onClick={closeListing}>
           <div
@@ -3431,6 +3490,7 @@ export default function MarketplaceClient({
             aria-labelledby="marketplace-listing-title"
             onClick={(event) => event.stopPropagation()}
           >
+            <button type="button" className={styles.quickShare} aria-label="Share listing" onClick={() => openShareSheet(activeListing)}><IconShare /></button>
             <button type="button" className={styles.modalCloseButton} onClick={closeListing} aria-label="Close listing" data-tooltip="Close listing" data-modal-close="true">
               <IconClose />
             </button>
@@ -3501,7 +3561,6 @@ export default function MarketplaceClient({
                   ))}
                 </div>
               ) : null}
-              <DealRatingBadge listing={activeListing} variant="modal" />
             </div>
 
             <aside className={styles.modalDetails} tabIndex={0} aria-label="Listing details">
@@ -3509,15 +3568,10 @@ export default function MarketplaceClient({
                 <div className={styles.listingVatRow}><strong className={styles.modalPrice}>{money(activeListing.askingPriceExVat * (vatIncluded ? 1.15 : 1))}</strong>
                         <PricingVatToggle label="Include VAT in prices" included={vatIncluded} onChange={setVatIncluded}/></div>
                 <h2 id="marketplace-listing-title">{listingDisplayTitle(activeListing)}</h2>
-                <p>{formatLocation(activeListing)}</p>
+                <p><IconLocation />{formatLocation(activeListing, true)}</p>
               </div>
-
+              <DealRatingBadge listing={activeListing} variant="modal" onExplain={setRatingListing} />
               <div className={styles.modalActionRow}>
-                <button type="button" className={styles.modalShareButton} data-tooltip={normalizedAccountType === 'owner' ? 'Share this marketplace listing.' : 'Share'} data-tooltip-style={normalizedAccountType === 'owner' ? 'description' : undefined} onClick={() => openShareSheet(activeListing)}>
-                  <IconShare />
-                  Share
-                </button>
-
                 {activeListing.sourceUrl ? (
                   <a
                     href={activeListing.sourceUrl}
@@ -3534,20 +3588,31 @@ export default function MarketplaceClient({
                 {marketplaceListingFacts(activeListing).map(({ key, label, value }) => <div key={key} className={styles.detailItem}>
                   <span>{label}</span><strong>{value}</strong>
                 </div>)}
-                {getListingPrimaryFamilyLabel(activeListing) && <div className={styles.detailItem}>
-                  <span>Family</span>
-                  <strong>{getListingPrimaryFamilyLabel(activeListing)}</strong>
+                {listingAssetType(activeListing) && <div className={styles.detailItem}>
+                  <span>Asset type</span>
+                  <strong>{listingAssetType(activeListing)}</strong>
                 </div>}
               </div>
 
               <section className={styles.modalSection}>
-                <h3>Details</h3>
+                {(buildListingSpecLine(activeListing) || getListingNote(activeListing)) && <h3>Details</h3>}
                 {buildListingSpecLine(activeListing) && <p>{buildListingSpecLine(activeListing)}</p>}
                 {getListingNote(activeListing) ? <p>{getListingNote(activeListing)}</p> : null}
                 <small>Listed {formatPublishedDate(activeListing.dateAdvertised || activeListing.publishedAtIso)}</small>
               </section>
 
-              <section className={styles.modalSection}>
+              {canManageActiveListing ? (
+                <section className={styles.ownerActions}>
+                  <div>
+                    <h3>Your listing</h3>
+                    <p>Manage this marketplace listing</p>
+                  </div>
+                  <button type="button" onClick={openManageListingModal}>
+                    Manage
+                  </button>
+                </section>
+              ) : null}
+              <section className={styles.sellerSection}>
                 <h3>Seller information</h3>
 
                 {canExposeSellerContact ? (
@@ -3563,34 +3628,15 @@ export default function MarketplaceClient({
                           <strong>{activeListing.sellerCompany}</strong>
                         </div>
                       ) : null}
-                      <div className={styles.contactRow}>
-                        <span>Phone</span>
-                        <strong>
-                          {activeListing.sellerPhone ? (
-                            <a
-                              href={`tel:${activeListing.sellerPhone}`}
-                              className={styles.marketplaceContactNoWrap}
-                            >
-                              {activeListing.sellerPhone}
-                            </a>
-                          ) : 'Not supplied'}
-                        </strong>
-                      </div>
-                      {activeListing.sellerEmail ? (
-                        <div className={styles.contactRow}>
-                          <span>Email</span>
-                          <strong>
-                            <a href={`mailto:${activeListing.sellerEmail}`}>{activeListing.sellerEmail}</a>
-                          </strong>
-                        </div>
-                      ) : null}
                     </div>
-
-                    {activeSellerWhatsAppHref ? (
-                      <MarketplaceWhatsAppAction
-                        href={activeSellerWhatsAppHref}
-                        sellerName={activeListing.sellerName}
-                      />
+                    {(activeSellerWhatsAppHref || activeListing.sellerPhone || activeListing.sellerEmail) ? (
+                      <div className={styles.sellerButtons}>
+                        {activeSellerWhatsAppHref && <MarketplaceWhatsAppAction compact href={activeSellerWhatsAppHref} sellerName={activeListing.sellerName} />}
+                        {activeListing.sellerPhone && <a href={`tel:${activeListing.sellerPhone}`}>
+                          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3H3c0 10 8 18 18 18v-5l-5-2-2 2-6-6 2-2-2-5Z"/></svg>Call</a>}
+                        {activeListing.sellerEmail && <a href={`mailto:${activeListing.sellerEmail}`}>
+                          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5h20v14H2zM2 5l10 8 10-8"/></svg>Email</a>}
+                      </div>
                     ) : null}
                   </>
                 ) : (
@@ -3628,20 +3674,7 @@ export default function MarketplaceClient({
                 )}
               </section>
 
-              {canManageActiveListing ? (
-                <section className={styles.ownerActions}>
-                  <div>
-                    <h3>Your listing</h3>
-                    <p>Manage this marketplace listing</p>
-                  </div>
-                  <button type="button" onClick={openManageListingModal}>
-                    Manage
-                  </button>
-                </section>
-              ) : null}
             </aside>
-
-
           </div>
         </div>
       ) : null}

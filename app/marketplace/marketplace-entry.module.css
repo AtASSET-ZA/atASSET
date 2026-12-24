@@ -372,3 +372,13 @@
     transform: perspective(65rem) translateY(-3px) rotateX(1deg) rotateY(1.4deg);
   }
 }
+
+/* Keep the Value Asset label aligned to the bottom on link cards. */
+.publicChoice {
+  display: grid;
+  text-decoration: none;
+}
+.publicChoice:focus-visible {
+  outline: 3px solid var(--app-accent, #147658);
+  outline-offset: 3px;
+}

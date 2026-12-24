@@ -566,8 +566,8 @@ export default function AssetDiscoveryClient({
     saved => {
       setSearchInput(saved.search);
       setSearch(saved.search);
-      const {province, interest, pinned} = saved;
-      setCriteria({...defaults, province, interest, pinned});
+      const {province, interest} = saved;
+      setCriteria({...defaults, province, interest});
       setCurrentPage(saved.currentPage);
       setPageSize(normalizeDiscoveryPageSize(String(saved.pageSize)));
     }, loading, activeDiscoveryView === "discovery", Boolean(requestedOpenAssetId));
@@ -740,7 +740,7 @@ export default function AssetDiscoveryClient({
     applyFilters(defaults);
   }
   const filters = <DiscoveryFilters value={applied} provinces={provinceOptions}
-    personal={privateDiscoveryAccess} apply={applyFilters}/>;
+    apply={applyFilters}/>;
   const interestFilter = (
     <FriendlySelect
       className={`${manageStyles.toolbarSelect} ${styles.interestFilter}`}
@@ -1056,9 +1056,9 @@ export default function AssetDiscoveryClient({
   }
 
   function renderDiscoveryOutcome(asset: AssetDiscoveryAsset) {
-    const tone = asset.enquiryStatus === "approved" ? detailStyles.approved
-      : asset.enquiryStatus === "pending" ? detailStyles.pending : "";
-    return <span className={`${detailStyles.badge} ${tone}`}>{discoveryAccessBadge(asset).label}</span>;
+    const { label, tone } = discoveryAccessBadge(asset);
+    const colour = tone === "required" ? "" : detailStyles[tone];
+    return <span className={`${detailStyles.badge} ${colour}`}>{label}</span>;
   }
 
   function renderContact(asset: AssetDiscoveryAsset, details: DiscoveryAssetDetails) {

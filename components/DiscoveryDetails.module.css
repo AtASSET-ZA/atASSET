@@ -96,6 +96,7 @@
   font-size: .88rem; line-height: 1.35; font-weight: 750; text-align: center;
   color: #354e44; background: #eaf0ed;
 }
+.declined { color: #a11222; background: #fee2e2; }
 .approved { color: #115339; background: #dcefe4; }
 .pending { color: #714608; background: #fff0ce; }
 .price { display: block; margin-top: .2rem; font-size: clamp(1.35rem, calc(var(--website-design-vw, 1vw) * 2), 1.7rem); font-weight: 800; letter-spacing: -.035em; }

@@ -1068,6 +1068,13 @@ export default function AppHeader({
     () => notifications.filter((item) => item.state !== 'history'),
     [notifications],
   );
+  const pendingDiscoveryIds = activeNotifications
+    .filter(item => item.actionRequired && item.assetDiscoveryEnquiryId && !item.resolvedAtIso)
+    .map(item => item.assetDiscoveryEnquiryId).sort().join(',');
+  useEffect(() => {
+    window.dispatchEvent(new Event('discovery-inbox-changed'));
+  }, [pendingDiscoveryIds]);
+
   const historyNotifications = useMemo(
     () => notifications.filter((item) => item.state === 'history'),
     [notifications],
@@ -1390,6 +1397,7 @@ export default function AppHeader({
         throw new Error(data.error || 'Failed to load Discovery enquiry.');
       }
 
+      window.dispatchEvent(new Event('discovery-inbox-changed'));
       setActiveAssetDiscoveryEnquiry(data.enquiry);
     } catch (error) {
       setNotificationDetailError(error instanceof Error ? error.message : 'Failed to load Discovery enquiry.');
@@ -1852,6 +1860,8 @@ export default function AppHeader({
           <DiscoveryEnquiry
             titleId="notification-asset-discovery-title"
             assetName={discoveryTitle(enquiry.asset.brand, enquiry.asset.model, enquiry.asset.type)}
+            requesterAccountType={enquiry.requesterAccountType}
+            createdAtIso={enquiry.createdAtIso}
             message={enquiry.requesterMessage}
             busy={isProcessing}
             error={notificationDetailError}

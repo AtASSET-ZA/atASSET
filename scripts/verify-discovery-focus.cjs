@@ -88,7 +88,7 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
     reviewed=true;
     return respond({ok:true});
    }
-   if(url.endsWith('/api/asset-discovery/manage')){
+   if(new URL(url).pathname === '/api/asset-discovery/manage'){
     if(request.method()==='PATCH'){
       const {ids,interestChanges,...changes}=JSON.parse(request.postData());
       listings.filter(a=>ids.includes(a.id)).forEach(a=>{
@@ -101,8 +101,11 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
       });
       return respond({ok:true});
     }
-    return respond({assets:listings,participationEnabled,owner:accountType==='owner',enquiries:[{id:'pending',asset,requesterAccountType:'dealer',createdAtIso:'2026-10-18',requesterMessage:'Hire: Could I hire this for two weeks? '+ 'Long message. '.repeat(38)},
-     {id:'other',asset,requesterAccountType:'dealer',createdAtIso:'2026-10-17',requesterMessage:'Second request'}].slice(reviewed?1:0)});
+    const enquiries = [{id:'pending',asset,requesterAccountType:'dealer',createdAtIso:'2026-10-18',requesterMessage:'Hire: Could I hire this for two weeks? '+ 'Long message. '.repeat(38)},
+     {id:'other',asset,requesterAccountType:'dealer',createdAtIso:'2026-10-17',requesterMessage:'Second request'}].slice(reviewed?1:0);
+    if(url.endsWith('?inbox=1')) return respond({enquiries});
+    // Simulate an enquiry arriving after the initial dashboard load.
+    return respond({assets:listings,participationEnabled,owner:accountType==='owner',enquiries:reviewed?enquiries:[]});
    }
    if(url.includes('/recently-advertised'))return respond({ok:true,canContactAdvertisers:true,adverts:[{...asset,id:'advert-1',title:'Toyota Hilux',area:'George, Western Cape',advertiserName:'Test advertiser',advertiserType:'business',status:'available',statusLabel:'Available',publishedAtIso:'2026-10-18T00:00:00Z',priceExVat:275000,imageUrl:'',imageUrls:[],marketplaceHref:null,contactEligible:false,description:'Saved advert details'}]});
    if(url.endsWith('/api/asset-discovery/participation') && request.method()==='PATCH'){
@@ -178,6 +181,8 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Management fits '+width);
     assert.equal(await page.$('[aria-label="View recent Marketplace adverts"]'), null);
     const metrics='section[aria-label="Discovery visibility and enquiries"] button';
+    await page.evaluate(()=>window.dispatchEvent(new Event('discovery-inbox-changed')));
+    await page.waitForFunction(sel=>document.querySelector(sel)?.textContent==='2',{},metrics+':last-child strong');
     assert.deepEqual(await page.$$eval(metrics+' strong',els=>els.map(el=>el.textContent)),['2','2','2']);
     const bulk='aria/Bulk actions[role="button"]';
     assert(await page.$eval(bulk,el=>el.disabled));
@@ -223,6 +228,7 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
     await page.click(metrics+':last-child');
     await page.waitForSelector('dialog[open] section');
     assert.ok(await page.$eval('dialog[open] section', el=>el.textContent.includes('Could I hire this for two weeks?') &&
+      el.textContent.includes('Business') && el.textContent.includes('18 Oct 2026') &&
       el.textContent.includes('Hire enquiry') && !el.textContent.includes('Second request') &&
       el.querySelectorAll('footer button').length===2 && el.querySelector('[data-modal-close]') &&
       el.scrollWidth<=el.clientWidth+1));

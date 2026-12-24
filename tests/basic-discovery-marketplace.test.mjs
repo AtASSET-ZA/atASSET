@@ -264,6 +264,8 @@ test('business Discovery publishes only eligible assets in its own register and 
     assert.equal((await inbox())[0].requesterMessage,message);
     const pending = await readOwner(enquiryId);
     assert.equal(pending.requesterMessage,message);
+    assert.equal((await inbox())[0].createdAtIso,pending.createdAtIso);
+    assert.equal((await inbox())[0].requesterAccountType,pending.requesterAccountType);
     assert.equal(pending.requesterContact,null);
     assert.equal(pending.dealerContact,null);
     assert.equal((await details(own)).photosUnlocked,false);
@@ -547,6 +549,8 @@ test('recent adverts resolve Basic snapshots and live fallbacks with public-safe
     assert.deepEqual(await archive(), {
       imageUrls:['/original.png','/second.png'],phone:'082 123 4567',number:'27821234567',email:'sales@example.com'
     });
+    await db.exec(`update marketplace_listings set image_urls='"/legacy.jpg"'::jsonb where asking_price_ex_vat=9000`);
+    assert.deepEqual((await archive()).imageUrls, ['/original.png','/legacy.jpg']);
     assert.equal(await recent.readSharedArchive('owner',listingId),null);
     const summary = await recent.listRecentMarketplaceAdverts({viewerUserId:'viewer',identityVisible:true});
     assert.equal(summary.adverts[0].advertiserName,'Original advertiser');

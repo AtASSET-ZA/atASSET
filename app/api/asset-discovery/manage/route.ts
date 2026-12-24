@@ -16,7 +16,7 @@ function failure(error: string, status: number) {
   return NextResponse.json({ error }, { status });
 }
 
-async function manage(request?: Request) {
+async function manage(request?: Request, inboxOnly = false) {
   try {
     const session = await getServerSession({
       allowBusinessWorkspace: !request,
@@ -44,6 +44,10 @@ async function manage(request?: Request) {
         );
       return NextResponse.json({ ok: true });
     }
+    if (inboxOnly) {
+      const enquiries = await listPendingAssetDiscoveryEnquiriesForOwner(userId, true);
+      return NextResponse.json({ enquiries }, { headers: { "Cache-Control": "private, no-store" } });
+    }
     const { participationEnabled } = await getAssetDiscoveryBrowseAccess({
       userId,
       accountType: profile.accountType,
@@ -65,8 +69,8 @@ async function manage(request?: Request) {
   }
 }
 
-export function GET() {
-  return manage();
+export function GET(request: Request) {
+  return manage(undefined, new URL(request.url).searchParams.get("inbox") === "1");
 }
 export function PATCH(request: Request) {
   return manage(request);

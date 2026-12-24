@@ -1,4 +1,5 @@
 "use client";
+import { SearchRecovery } from "./search-recovery";
 import { DiscoveryPin, useDiscoveryPins } from "./discovery-pin";
 import DiscoveryFilters, { defaults, addParams, Matches, activeCount } from "./discovery-filters";
 import { useDiscoveryReturn } from "./use-discovery-return";
@@ -1654,7 +1655,8 @@ export default function AssetDiscoveryClient({
           <div className={`${workspaceStyles.emptyState} ${styles.emptyState}`} role="status">
             {search || activeCount(applied) ? <>
               {search
-                ? "No assets match your search. Try fewer words or clear the filters."
+                ? <>No assets match your search.<SearchRecovery query={search} change={setSearchInput}
+                  removeFilters={activeCount(applied) ? () => applyFilters(defaults) : undefined} /></>
                 : interest
                   ? `No assets match “${interest}”. Choose another Open to option or clear the filters.`
                   : "No assets match these filters. Clear the filters to see all available assets."}

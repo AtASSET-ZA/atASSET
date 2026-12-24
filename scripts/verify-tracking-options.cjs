@@ -68,6 +68,8 @@ return <AssetAccessSettingsDialog locationLayout title="Asset tracking" assetTit
     async function assertSingleLine(selector) {
       for (const width of [1920, 1366, 390]) {
         await page.setViewport({width, height: 860});
+        // Match assertFits: let the canvas apply its responsive scale after resizing.
+        await new Promise(resolve => setTimeout(resolve, 200));
         await page.waitForSelector(selector);
         const wrapped = await page.$$eval(selector, elements => elements.flatMap(element => {
           const range = document.createRange();
@@ -82,6 +84,8 @@ return <AssetAccessSettingsDialog locationLayout title="Asset tracking" assetTit
       const selector = '[data-movement-menu] > button, [aria-label="Asset movement"] > button';
       for (const width of [1920, 1366, 390, 320]) {
         await page.setViewport({width, height: width === 1366 ? 768 : 870});
+        // Match assertFits: let the canvas apply its responsive scale after resizing.
+        await new Promise(resolve => setTimeout(resolve, 200));
         await page.$eval('[data-admin-zoom-host] [aria-label="Zoom in"]', button => button.click());
         await page.waitForSelector('#website-zoom-slider', {visible:true});
         await page.$eval('#website-zoom-slider', slider => {

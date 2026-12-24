@@ -1,4 +1,3 @@
-import { summaryValueInclVat } from '../../../../lib/register-vat';
 import { typeTable, typeMoney, type TypeValues } from '../../../../lib/asset-type-values';
 import { ATASSET_CONTACT_EMAIL } from '../../../../lib/email-brand';
 import { assetFinanceStatus, financeLabels, withoutActiveFinance } from '../../../../lib/asset-finance-status';
@@ -243,7 +242,8 @@ function moneyCell(value: unknown): XlsxCellValue {
 
 function moneyInclVatTotal(value: unknown): number {
   const numeric = numericValue(value);
-  return numeric === null ? 0 : summaryValueInclVat(numeric);
+  // Multiply before dividing to match register VAT rounding at half-rand ties.
+  return numeric === null ? 0 : Math.round(numeric * 115 / 100);
 }
 
 function vatIncludedFormulaCell(exVatColumn: string, rowNumber: number, exVatValue: unknown): XlsxCellValue {
@@ -255,7 +255,7 @@ function vatIncludedFormulaCell(exVatColumn: string, rowNumber: number, exVatVal
 
   return {
     formula: `ROUND(${exVatColumn}${rowNumber}*${VAT_MULTIPLIER},0)`,
-    value: summaryValueInclVat(numeric),
+    value: moneyInclVatTotal(numeric),
     style: 'currency',
   };
 }

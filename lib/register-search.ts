@@ -23,6 +23,7 @@ export function registerQuery(normalized: string) {
   const terms = words.map(word => synonyms.find(group => group.includes(word)) ?? [word]);
   return {
     statuses,
+    hasTerms: terms.length > 0,
     matches(text: string) {
       return terms.every(group => group.some(term =>
         group.length > 1 && term.length <= 3 ? text.split(/\s+/).includes(term) : text.includes(term))) ||

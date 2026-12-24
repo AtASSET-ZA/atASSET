@@ -4679,9 +4679,13 @@ function buildSearchableText(asset: RegisterAsset): string {
   return [normalized, compactSearchParts].filter(Boolean).join(' ');
 }
 
-function matchRegisterAssets(rows: RegisterAsset[], query: ReturnType<typeof registerQuery>, groups?: Map<string, string>) {
+function matchRegisterAssets(rows: RegisterAsset[], query: ReturnType<typeof registerQuery>, groups?: Map<string, string>, includeValue = false) {
   const matching = query.statuses.reduce((list, key) => filterAssetsByRegisterFilter(list, key), rows);
-  return matching.filter(asset => query.matches(buildSearchableText(asset) + (groups?.get(asset.id) ?? '')));
+  if (!query.hasTerms) return matching;
+  return matching.filter(asset => {
+    const value = includeValue ? ' ' + normalizeRegisterSearchText(money(asset.value)) + ' ' + String(asset.value ?? '') : '';
+    return query.matches(buildSearchableText(asset) + (groups?.get(asset.id) ?? '') + value);
+  });
 }
 
 function buildExportDetail(asset: RegisterAsset): string {
@@ -8578,7 +8582,7 @@ export default function AssetRegisterClient({
   const reportMatchCount = filterAssetsByPdfReportKind(exportRows, pdfReportSelection && pdfReportSelection !== 'specific' ? pdfReportSelection : 'full').length;
   const pdfPickerAssets = exportAudience !== 'Owner' ? recipientPdfAssets : exportRows;
   const visiblePdfAssets = useMemo(() => matchRegisterAssets(pdfPickerAssets,
-    registerQuery(normalizeRegisterSearchText(pdfAssetSearchTerm))), [pdfPickerAssets, pdfAssetSearchTerm]);
+    registerQuery(normalizeRegisterSearchText(pdfAssetSearchTerm)), undefined, !valuesRestricted), [pdfPickerAssets, pdfAssetSearchTerm, valuesRestricted]);
   const selectedPdfAssetIdSet = useMemo(() => new Set(selectedPdfAssetIds), [selectedPdfAssetIds]);
   const selectedPdfAssets = useMemo(
     () => pdfPickerAssets.filter((asset) => selectedPdfAssetIdSet.has(asset.id)),
@@ -14228,7 +14232,6 @@ export default function AssetRegisterClient({
         throw new Error('Allow pop-ups to open your report.');
       return;
     }
-    const isCustomAssetSelection = Boolean(overrideAssets);
     if (!overrideReportDetails && reportKind === 'full' && (registerSelection.kind !== 'all' || isAttachingExternalReport)) {
       overrideReportDetails = {...SELECTED_ASSETS_PDF_REPORT, label:reportScopeLabel};
     }
@@ -14309,7 +14312,7 @@ export default function AssetRegisterClient({
           value: String(reportAssets.length),
 
         },
-        { label: 'Replacement value', value: replacement.amount == null ? 'N/A' : money(replacement.amount),
+        { label: 'Replacement value excl. VAT', value: replacement.amount == null ? 'N/A' : money(replacement.amount),
           note: replacement.amount == null ? undefined : money(summaryValueInclVat(replacement.amount)) + ' incl. VAT' },
         { label: 'Insured assets', value: String(insured.assets.length), note: insuredAmountNote(insured,money) },
         { label: 'Financed assets', value: String(financed.assets.length),
@@ -15322,7 +15325,7 @@ export default function AssetRegisterClient({
               <RegisterHeaderButton
                 action="download"
                 ref={downloadTriggerRef}
-                onClick={() => { startRegisterSelection(); if (desktopAccess) openExportModal(); else setAudiencePickerOpen(true); }}
+                onClick={() => { startRegisterSelection(); return desktopAccess ? openExportModal() : setAudiencePickerOpen(true); }}
                 aria-haspopup="dialog"
                 aria-expanded={isExportModalOpen || audiencePickerOpen}
                 data-access-restricted={desktopAccess && !desktopAccess.data.permissions.exportAssets ? "true" : undefined}

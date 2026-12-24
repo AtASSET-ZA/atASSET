@@ -24,10 +24,11 @@ const groups = [
   {mapped:true, title:'Manage mapped assets', description:'Update current or usual locations.', icon:'map'},
 ] as const;
 
-type Props = { registerLabel: string; assets: MapAssetOption[]; onSelect: (id: string) => void; onClose: () => void };
+type Props = { nearby?: boolean; registerLabel: string; assets: MapAssetOption[]; onSelect: (id: string) => void; onClose: () => void };
 
-export default function AssetMapAssetDialog({ assets, registerLabel, onSelect, onClose }: Props) {
-  const [group, setGroup] = useState<typeof groups[number] | null>(null);
+export default function AssetMapAssetDialog({ nearby = false, assets, registerLabel, onSelect, onClose }: Props) {
+  const [selectedGroup, setGroup] = useState<typeof groups[number] | null>(null);
+  const group = nearby ? { title: 'Choose an asset', mapped: true } : selectedGroup;
   const [search, setSearch] = useState('');
   const titleId = useId();
   const ref = useLeadDialog(onClose);
@@ -42,7 +43,7 @@ export default function AssetMapAssetDialog({ assets, registerLabel, onSelect, o
   useEffect(() => {
     const frame = requestAnimationFrame(() => searchRef.current?.focus());
     return () => cancelAnimationFrame(frame);
-  }, [group]);
+  }, [selectedGroup]);
 
   return createPortal(<div className={frame.overlay} data-website-overlay data-page-scroll-lock>
     <div className={frame.backdrop} onClick={onClose} />
@@ -67,7 +68,7 @@ export default function AssetMapAssetDialog({ assets, registerLabel, onSelect, o
         <footer className={location.footer}><button type="button" className={choices.back} onClick={onClose}>Cancel</button></footer>
       </> : <>
       <div data-asset-choice-toolbar="true">
-        <input ref={searchRef} type="search" aria-label="Search assets" placeholder="Search name, register, serial or registration" value={search} onChange={event => setSearch(event.target.value)} />
+        <input ref={searchRef} type="search" aria-label={nearby ? 'Search nearby assets' : 'Search assets'} placeholder="Search name, register, serial or registration" value={search} onChange={event => setSearch(event.target.value)} />
       </div>
       <div className={styles.list} data-asset-choice-list="true" aria-label="Saved assets">
         {visible.map(asset => <button key={asset.id} type="button" className={styles.asset} data-asset-choice-row="true" onClick={() => onSelect(asset.id)}>
@@ -82,7 +83,7 @@ export default function AssetMapAssetDialog({ assets, registerLabel, onSelect, o
           </> : <strong>{!assets.length ? 'No saved assets in this selection.' : group.mapped ? 'No assets mapped yet.' : 'All assets in this selection are mapped.'}</strong>}
         </div>}
       </div>
-      <footer data-asset-choice-footer="true"><button type="button" className={choices.back} onClick={() => {setSearch(''); setGroup(null);}}>Back</button></footer>
+      <footer data-asset-choice-footer="true"><button type="button" className={choices.back} onClick={nearby ? onClose : () => {setSearch(''); setGroup(null);}}>Back</button></footer>
       </>}
     </section>
   </div>, document.body);

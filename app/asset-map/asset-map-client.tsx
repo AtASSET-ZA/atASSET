@@ -6,6 +6,7 @@ import { assetDetailLine, assetDisplayFacts, savedDetail, type AssetDisplayFact 
 import { PageHelpHeading } from '../../components/PageHelp';
 import { useDesktopControls } from '../../components/DesktopWorkspace';
 import LeadPhotoViewerModal from '../../components/LeadPhotoViewerModal';
+import pulse from '../../components/asset-register/RegisterFieldPulse.module.css';
 import AssetDetailIcon from '../../components/asset-register/AssetDetailIcon';
 import AssetMapAssetDialog from '../../components/asset-register/AssetMapAssetDialog';
 import AssetLocationEditor from '../../components/AssetLocationEditor';
@@ -97,6 +98,7 @@ type NumberedAssetMapItem = AssetMapItem & {
 };
 
 type RegisterFilterOption = {
+  currentValueInclVat?: number;
   id: RegisterFilterId;
   label: string;
   registerId?: string | null;
@@ -590,7 +592,7 @@ function SidebarLocation({asset, usual, active, onCentre, onSetup}: {
   const tracked = !usual && asset.trackingStatus && (!asset.lastScannedAtIso ||
     (asset.lastTrackedAtIso && Date.parse(asset.lastTrackedAtIso) >= Date.parse(asset.lastScannedAtIso)));
   const recorded = tracked ? asset.lastTrackedAtIso : asset.lastScannedAtIso;
-  const canSetUsual = asset.trackingStatus && usual && !pinned && !label && !isNoBase(asset.usualSite || '') && !!onSetup;
+  const canSetUsual = usual && !pinned && !label && !isNoBase(asset.usualSite || '') && !!onSetup;
   const description = usual && isNoBase(asset.usualSite || '') ? 'No usual base' :
     pinned ? label : label ? label + ' · Address only' : 'Not set';
   return (
@@ -605,14 +607,11 @@ function SidebarLocation({asset, usual, active, onCentre, onSetup}: {
       </svg>
       <span className={cardActions.locationText}>
         <strong>{heading}</strong>
-        <span className={canSetUsual ? styles.setUsual : undefined}>{canSetUsual ? 'Set usual location' : description}</span>
+        <span className={canSetUsual ? styles.setUsual : undefined}>{canSetUsual ? '+ Set usual location' : description}</span>
         {!usual && recorded && <span>{tracked && <span className={styles.srOnly}>Last GPS location: </span>}{formatDate(recorded)}</span>}
       </span>
-      {!pinned && onSetup && <svg className={cardActions.centreIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-        <path d="m4 16-1 5 5-1L21 7l-4-4L4 16Zm10-10 4 4"/>
-      </svg>}
-      {pinned && <svg className={cardActions.centreIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-        <circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 1v5m0 12v5M1 12h5m12 0h5"/>
+      {(pinned || onSetup) && <svg className={cardActions.centreIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="m9 5 7 7-7 7"/>
       </svg>}
     </button>
   );
@@ -673,6 +672,7 @@ function normalizeRegisterFilters(
       normalizedFilters[0] = {
         id: ALL_REGISTER_FILTER_ID,
         label: "All Assets",
+        currentValueInclVat: filter.currentValueInclVat,
         registerId: null,
       };
       return;
@@ -680,7 +680,7 @@ function normalizeRegisterFilters(
 
     if (seen.has(id)) return;
     seen.add(id);
-    normalizedFilters.push({ id, label, registerId: filter.registerId ?? id });
+    normalizedFilters.push({ id, label, currentValueInclVat: filter.currentValueInclVat, registerId: filter.registerId ?? id });
   });
 
   return normalizedFilters;
@@ -1852,6 +1852,7 @@ export default function AssetMapClient() {
                       options={registerFilters.map(filter => ({
                         id: filter.id,
                         label: filter.id === ALL_REGISTER_FILTER_ID ? "All registers" : filter.label,
+                        currentValueInclVat: filter.currentValueInclVat,
                         total: filterAssetsByRegister(assets, filter.id).length,
                         count: filterAssetsByRegister(mappedAssets, filter.id).length,
                       }))}
@@ -2279,7 +2280,7 @@ export default function AssetMapClient() {
                     <span className={styles.refreshMapIcon} aria-hidden="true"><svg className={styles.buttonIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round"><path d="M3 12a9 9 0 0 1 15.36-6.36L21 8M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15.36 6.36L3 16M8 16H3v5"/></svg></span>
                     <span>{isRefreshing ? "Refreshing…" : "Refresh map"}</span>
                   </button>
-                  <div className={styles.locationSwitch} role="group" aria-label="Map location view">
+                  <div className={`${styles.locationSwitch} ${pulse.entry}`} role="group" aria-label="Map location view">
                     <button type="button" aria-pressed={!showUsual} onClick={()=>setShowUsual(false)}>Current location</button>
                     <button type="button" aria-pressed={showUsual} onClick={()=>setShowUsual(true)}>Usual location</button>
                   </div>

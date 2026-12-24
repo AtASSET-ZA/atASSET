@@ -25,7 +25,7 @@ async function main() {
   const land={...asset,id:'farm-land',publicAssetCode:'MAP-003',kind:'property',title:'Farm land',fixedLocation:true,hasSavedPins:true,hasPastRoutes:true,brandName:'',modelName:'',lastKnownLng:22.44,photos:[]};
   page.on('pageerror',e=>errors.push(e.message));
   await page.setRequestInterception(true);
-  const response=()=>({status:fail?503:200,contentType:'application/json',body:JSON.stringify(fail?{ok:false,error:'Fixture refresh failed'}:{ok:true,assets:[{...asset,...tracker,serialNumber:'1PY5075EXNB123456',lastKnownLat:-34.02-requests/1000},{...asset,id:"pump",publicAssetCode:"MAP-002",title:"Pump station",fixedLocation:true,lastKnownLng:22.41,brandName:"",modelName:"",photos:[]},land,{...unmapped,usualSite:trailerSite}],registerFilters:[{id:'register-fixture',label:'Fixture farm'},{id:'yard',label:'Yard'}]})});
+  const response=()=>({status:fail?503:200,contentType:'application/json',body:JSON.stringify(fail?{ok:false,error:'Fixture refresh failed'}:{ok:true,assets:[{...asset,...tracker,serialNumber:'1PY5075EXNB123456',lastKnownLat:-34.02-requests/1000},{...asset,id:"pump",publicAssetCode:"MAP-002",title:"Pump station",fixedLocation:true,lastKnownLng:22.41,brandName:"",modelName:"",photos:[]},land,{...unmapped,usualSite:trailerSite}],registerFilters:[{id:'all',currentValueInclVat:46000},{id:'register-fixture',label:'Fixture farm',currentValueInclVat:34500},{id:'yard',label:'Yard',currentValueInclVat:11500}]})});
   page.on('request',r=>{const u=new URL(r.url());if(u.pathname==='/api/asset-map'){requests++;if(hold){held=r;return;}return r.respond(response());}if(u.pathname==='/api/asset-register/trailer/tracking') {
     assert.equal(r.method(),'GET','Setup only saves on final submission');
     const item={fixedLocation:false,lastKnownLat:null,lastKnownLng:null,lastKnownLocationText:''};
@@ -100,6 +100,15 @@ async function main() {
       fits:card.scrollHeight<=card.clientHeight+1};
   });
   await page.waitForSelector(pane);
+  const switchSelector='[aria-label="Map location view"]';
+  const animation=()=>page.$eval(switchSelector,node=>getComputedStyle(node,'::after').animationName);
+  assert.match(await animation(),/registerFieldPulse/);
+  await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'reduce'}]);
+  assert.equal(await animation(),'none');
+  await page.emulateMediaFeatures([]);
+  const iconSizes=await page.$$eval('[data-location-row] > svg:first-child, article dt [data-detail-icon="usage"]',icons=>icons.map(icon=>[icon.getBoundingClientRect().width,icon.getBoundingClientRect().height,getComputedStyle(icon).strokeWidth]));
+  assert.equal(iconSizes.length,3);
+  assert.deepEqual(iconSizes[2],iconSizes[0]);
   for(const [width,height] of [[1440,1000],[390,844]]){
     await page.setViewport({width,height});
     await page.waitForFunction(()=>document.querySelector('article[class*=selectedAssetCard] img')?.naturalWidth>0);
@@ -454,6 +463,11 @@ async function main() {
   await page.keyboard.press('Escape');
   await page.waitForSelector('[role="dialog"]',{hidden:true});
   await page.click('[data-tooltip="Choose which asset register to show on the map."]');
+  await page.waitForSelector('#asset-map-register-dialog');
+  const rows=await page.$$eval('#asset-map-register-dialog [aria-pressed]',nodes=>nodes.map(n=>n.textContent.replace(/[\s,]/g,'')));
+  assert.match(rows[0],/Allregisters4assets·3mappedRegistervalue·includingVATR46000/);
+  assert.match(rows[2],/Yard1asset·0mappedRegistervalue·includingVATR11500/);
+  await page.screenshot({path:'/tmp/map-register-picker.png'});
   await click('Yard');
   await click('Manage map assets');
   assert.deepEqual(await counts(),['1 asset','0 assets']);
@@ -556,7 +570,7 @@ async function main() {
     await page.waitForSelector(trailerPin+'[data-point="-33,21"]');
     if (answer==='address'||answer==='skip') {
       const row=await page.waitForSelector(usualRow);
-      assert.equal(await row.evaluate(node=>node.textContent),answer==='address'?'Usual locationRiverside Farm · Address only':'Usual locationNot set');
+      assert.equal(await row.evaluate(node=>node.textContent),answer==='address'?'Usual locationRiverside Farm · Address only':'Usual location+ Set usual location');
       await page.click(usualRow);
       await page.waitForSelector('[data-site-option="manual"]');
       await page.keyboard.press('Escape');

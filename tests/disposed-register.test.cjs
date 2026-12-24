@@ -113,7 +113,7 @@ test('disposal is owner scoped, sharing is recipient scoped, and restore cancels
   const id=randomUUID(),event=randomUUID(),offer=randomUUID();
   const mutate=(body)=>POST({headers:new Headers({origin:'https://www.atasset.co.za'}),nextUrl:new URL('https://www.atasset.co.za'),json:async()=>body},{params:{eventId:event}});
   try {
-    await pg.exec(`CREATE TABLE asset_register_items(id uuid primary key,user_id text,lifecycle_state text,updated_at timestamptz);
+    await pg.exec(`CREATE TABLE asset_register_items(id uuid primary key,user_id text,lifecycle_state text,updated_at timestamptz,marketplace_status text default 'live');
       CREATE TABLE asset_lifecycle_events(id uuid primary key,owner_user_id text,asset_register_item_id uuid,event_type text,reason text,effective_date date,
         aim4price_sale_influence text,aim4price_outcome_influence text,amount_ex_vat numeric,note text,source_document_reference text,transfer_status text,transfer_offer_id uuid,created_at timestamptz default now(),asset_snapshot_json jsonb);
       CREATE TABLE asset_transfer_offers(id uuid,seller_user_id text,status text,cancelled_at timestamptz,updated_at timestamptz);
@@ -140,7 +140,20 @@ test('disposal is owner scoped, sharing is recipient scoped, and restore cancels
     for (const typedConfirmation of [undefined, 'DELETE', 'restore', 'RESTORE ']) {
       assert.equal((await mutate({action:'restore',typedConfirmation})).status,409);
     }
+    // A legacy disposal can still have both a register advert and an Ad Studio copy.
+    await pg.exec(`CREATE TABLE marketplace_listings(user_id text,asset_register_item_id uuid,specs_json jsonb,status text,withdrawn_at timestamptz,updated_at timestamptz);`);
+    await query(`INSERT INTO marketplace_listings(user_id,asset_register_item_id,specs_json,status) VALUES
+      ('owner',$1::uuid,'{}','live'), ('owner',null,$2,'live'), ('owner',null,'{}','live'), ('other',null,$2,'live')`,
+      [id,{studioSourceAsset:id}]);
     assert.equal((await mutate({action:'restore',typedConfirmation:'RESTORE'})).status,200);
+    assert.equal((await query('SELECT marketplace_status FROM asset_register_items')).rows[0].marketplace_status,'withdrawn');
+    const adverts = (await query('SELECT * FROM marketplace_listings')).rows;
+    assert.equal(adverts.length,4);
+    for (const advert of adverts) {
+      const linked = advert.user_id === 'owner' && (advert.asset_register_item_id === id || advert.specs_json.studioSourceAsset === id);
+      assert.equal(advert.status,linked ? 'withdrawn' : 'live');
+      assert.equal(Boolean(advert.withdrawn_at),linked);
+    }
     assert.equal(await sharedDisposal(token),null);
     assert.equal((await query('SELECT lifecycle_state FROM asset_register_items')).rows[0].lifecycle_state,'active');
     assert.equal((await query('SELECT status FROM asset_transfer_offers')).rows[0].status,'cancelled');

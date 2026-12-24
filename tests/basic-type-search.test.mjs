@@ -1,3 +1,4 @@
+import { basicBrandLookup } from '../lib/basic-brand-search.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { BASIC_USAGE_FAMILIES, getBasicUsageProfile } from '../lib/basic-usage-profiles.ts';
@@ -159,4 +160,41 @@ test('two-line cards use the category when the English name repeats the title', 
   assert.equal(basicCardDescription('Baler - Round', 'Round Baler', 'Hay', 'Agricultural'), 'Round Baler');
   assert.equal(basicCardDescription('Hay Rake', 'Hay Rake', 'Hay', 'Agricultural'), 'Hay');
   assert.equal(basicCardDescription('Hay Rake', 'Hay Rake', '', 'Agricultural'), 'Agricultural');
+});
+
+test('manufacturers narrow the current sector without adding cards or mixing different brands', () => {
+  const lookup = basicBrandLookup([
+    { sector: 'agricultural', family: 'tractors', name: 'John Deere' },
+    { sector: 'agricultural', family: 'balers', name: 'John Deere' },
+    { sector: 'agricultural', family: 'round_baler', name: 'John Deere' },
+    { sector: 'agricultural', family: 'tractors', name: 'New Holland' },
+    { sector: 'motor', family: 'bakkies_ldvs', name: 'Ford' },
+    { sector: 'motor', family: 'cars_suvs', name: 'Ford' },
+    { sector: 'motor', family: 'light_commercial_vehicles', name: 'Ford' },
+    { sector: 'motor', family: 'bakkies_ldvs', name: 'Toyota' },
+    { sector: 'construction', family: 'tlbs_backhoes', name: 'JCB' },
+    { sector: 'industrial', family: 'forklifts', name: 'Toyota' },
+  ]);
+  const searchSector = sector => createBasicPickerSearch(
+    families.filter(row => row.sectorKey === sector),
+    row => ({ ...row.basicType, brands: lookup(row.sectorKey, row.familyKey) }),
+  );
+  const ag = searchSector('agricultural');
+  assert.deepEqual(ag(''), picker('agricultural')(''));
+  assert.equal(ag('John Deere').length, 9);
+  assert.equal(ag('JOHN-DEERE trekker').length, 5);
+  assert.equal(ag('JohnDeere baler').length, 4);
+  assert.equal(ag('rondebaler john dee')[0].option.familyKey, 'round_baler');
+  assert.deepEqual(ag('John Holland'), []);
+  assert.deepEqual(ag('Ford'), []);
+  const motor = searchSector('motor');
+  assert.equal(motor('Ford').length, 14);
+  assert.equal(motor('ford bakkie').length, 3);
+  assert.equal(motor('ford dubbelkajuit')[0].option.familyKey, 'double_cab_bakkie');
+  assert.deepEqual(motor('ford tipper'), []);
+  assert.deepEqual(motor('Toyota forklift'), []);
+  assert.equal(searchSector('construction')('JCB')[0].option.familyKey, 'backhoe_loader');
+  assert.equal(searchSector('industrial')('Toyota diesel')[0].option.familyKey, 'diesel_counterbalance_forklift');
+  assert.deepEqual(lookup('agricultural', 'round_baler'), ['John Deere']);
+  assert.deepEqual(lookup('agricultural', 'tractors'), ['John Deere', 'New Holland']);
 });

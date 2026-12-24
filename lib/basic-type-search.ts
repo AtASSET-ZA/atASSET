@@ -2,6 +2,7 @@ export type BasicType = {
   label: string;
   aliases: string[];
   displayAliases?: string[];
+  brands?: string[];
 };
 
 const alphabetical = new Intl.Collator('en-ZA', { numeric: true, sensitivity: 'base' });
@@ -28,12 +29,16 @@ export function createBasicTypeSearch<T>(
   describe: (option: T) => BasicType & { group?: string },
 ) {
   const entries = options.map(option => {
-    const { label, aliases, group } = describe(option);
+    const { label, aliases, group, brands = [] } = describe(option);
+    const brandTerms = brands.map(brand => {
+      const value = normalise(brand);
+      return value + ' ' + value.replaceAll(' ', '');
+    });
     const name = normalise(label);
     const names = [name, ...aliases.map(normalise)];
     const phrases = new Set([...names, ...names.map(text => text.replaceAll(' ', ''))]);
     const text = [...phrases].join(' ');
-    return { option, label, name, phrases, text, grouped: text + ' ' + normalise(group ?? '') };
+    return { option, label, name, phrases, text, brandTerms, grouped: text + ' ' + normalise(group ?? '') };
   }).sort((a, b) => alphabetical.compare(a.label, b.label));
 
   return (input: string) => {
@@ -46,7 +51,7 @@ export function createBasicTypeSearch<T>(
 
     const results = [];
     const partial = [];
-    for (const { option, name, phrases, text, grouped } of entries) {
+    for (const { option, name, phrases, text, grouped, brandTerms } of entries) {
       let score: number;
       if (name === query) score = 0;
       else if (whole.some(form => phrases.has(form))) score = 1;
@@ -54,6 +59,8 @@ export function createBasicTypeSearch<T>(
       else if (matches(name)) score = 3;
       else if (matches(text)) score = 4;
       else if (matches(grouped)) score = 5;
+      // A single manufacturer must account for all remaining words.
+      else if (brandTerms.some(brand => matches(brand + ' ' + grouped))) score = 6;
       else {
         // Retain partial and split-compound searches without mixing e.g. extractors
         // into tractor results when there are already direct word matches.

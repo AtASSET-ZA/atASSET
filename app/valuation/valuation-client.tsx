@@ -32,7 +32,7 @@ import { useDealerAppRoot } from '../../lib/use-dealer-app-root';
 import DealerNav from '../dealer/dealer-nav';
 import OwnerAppNav from '../owner-app/owner-app-nav';
 
-import { basicAliasLine, createBasicTypeSearch, type BasicType } from '../../lib/basic-type-search';
+import { createBasicPickerSearch, createBasicTypeSearch, type BasicType } from '../../lib/basic-type-search';
 import { resolveCatalogueGuide, type BasicCatalogueIdentity } from '../../lib/basic-catalogue-guide';
 import { useWebsiteStyles } from '../../components/useWebsiteStyles';
 import website_dealerStyles from '../../components/website-styles/DealerControls.module.css';
@@ -2256,11 +2256,20 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
         ? normalizeText(typedModelName)
         : '';
   const shouldSaveGenericModelCandidate = genericModelMode === 'manual' && !selectedBrandIsUnknown && Boolean(normalizeText(typedModelName));
-  const basicTypeSearch = useMemo(() => basicEstimateActive ? createBasicTypeSearch(families, family => ({
-    label: family.basicType?.label ?? family.familyLabel,
-    aliases: family.basicType?.aliases ?? [family.familyKey],
-    group: `${family.basicCatalogue?.groupLabel ?? ''} ${family.sectorLabel}`,
-  })) : null, [basicEstimateActive, families]);
+  const basicTypeSearch = useMemo(() => {
+    if (!basicEstimateActive) return null;
+    const describe = (family: EquipmentFamilyRecord) => ({
+      label: family.basicType?.label ?? family.familyLabel,
+      aliases: family.basicType?.aliases ?? [family.familyKey],
+      group: `${family.basicCatalogue?.groupLabel ?? ''} ${family.sectorLabel}`,
+    });
+    // On the website, ValuationFlowPolish expands the source buttons in its dialog.
+    if (!compactAppMode) return createBasicTypeSearch(families, describe);
+    const find = createBasicPickerSearch(families, describe);
+    return (query: string) => find(query).map(({ option, label }) => ({
+      ...option, basicType: { label, aliases: option.basicType?.aliases ?? [] },
+    }));
+  }, [basicEstimateActive, compactAppMode, families]);
   const filteredFamilies = useMemo(() => {
     if (basicTypeSearch) return basicTypeSearch(familySearch);
     const query = familySearch.trim().toLowerCase();
@@ -6415,26 +6424,19 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
             {equipmentDropdownOpen ? (
               <div className={styles.equipmentDropdownMenu}>
                 {filteredFamilies.length ? (
-                  filteredFamilies.map((family, index) => (
+                  filteredFamilies.map((family) => (
                     <button
-                      key={family.optionId ?? family.familyKey}
+                      key={JSON.stringify([family.optionId ?? family.familyKey, family.basicType?.label])}
                       type="button"
                       className={`${styles.equipmentDropdownOption} ${familyKey === (family.optionId ?? family.familyKey) ? styles.equipmentDropdownOptionActive : ''}`}
                       aria-label={basicEstimateActive ? family.basicType?.label : undefined}
-                      aria-describedby={basicEstimateActive && family.basicType ? `basic-type-aliases-${index}` : undefined}
                       data-family-label={family.basicType?.label ?? family.familyLabel}
                       data-family-aliases={family.basicType?.aliases.join('|')}
                       data-family-sector={family.basicType ? family.sectorLabel : undefined}
                       data-family-group={family.basicCatalogue?.groupLabel ?? ''}
                       onClick={() => handleFamilySelection(family.optionId ?? family.familyKey)}
                     >
-                      <span>{family.basicType?.label ?? family.familyLabel}
-                        {basicEstimateActive && family.basicType && (
-                          <small id={`basic-type-aliases-${index}`} style={{ display: 'block', fontSize: '0.88em', fontWeight: 550, lineHeight: 1.4, overflowWrap: 'anywhere' }}>
-                            {basicAliasLine(family.basicType.label, family.basicType.aliases, familySearch)}
-                          </small>
-                        )}
-                      </span>
+                      <span>{family.basicType?.label ?? family.familyLabel}</span>
                     </button>
                   ))
                 ) : (

@@ -309,20 +309,11 @@
 }
 
 .familyOptionCopy strong {
+  overflow-wrap: anywhere;
   color: #173f34;
   font-size: 0.93rem;
   font-weight: 820;
   line-height: 1.28;
-}
-
-.familyOptionCopy small:empty { display: none; }
-
-.familyOptionCopy small {
-  color: var(--app-text, #385748);
-  overflow-wrap: anywhere;
-  font-size: 0.85rem;
-  font-weight: 550;
-  line-height: 1.3;
 }
 
 .familyEmptyState {

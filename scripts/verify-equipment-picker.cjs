@@ -147,9 +147,9 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    await page.keyboard.type(term);
    assert.equal(await page.$eval('[role=dialog] input[type=search]',el=>el.value),term);
    await page.waitForFunction(()=>document.querySelectorAll('[role=dialog] button strong').length===1);
-   const subtitle = await page.$eval('[role=dialog] button strong + small', el => el.textContent);
-   assert.equal(subtitle.split(' · ')[0], term === 'ghrop' ? 'Ghrop' : 'Boordtrekker');
-   assert(!subtitle.includes('_') && subtitle.split(' · ').length <= 3);
+   const title = await page.$eval('[role=dialog] button strong', el => el.textContent);
+   assert.equal(title, term === 'ghrop' ? 'Ghrop' : 'Boordtrekker');
+   assert.equal(await page.$('[role=dialog] button strong + small'), null);
    await page.click('[role=dialog] button strong');
    await page.waitForFunction(()=>!document.querySelector('[role=dialog]'));
    assert.equal(await page.evaluate(()=>window.selectedFamily),expected);

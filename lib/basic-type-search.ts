@@ -67,62 +67,40 @@ export function createBasicTypeSearch<T>(
   };
 }
 
-// Prefer names that distinguish closely related types over shared search terms.
-// These are ordering hints only. Never add a synonym to a different family.
-const preferredNames = new Map<string, string[]>([
-  ['Baler - Wrapper Combination', ['Baler Wrapper', 'Kombibaler', 'Combi Baler']],
-  ['Baler - Round', ['Round Baler', 'Rondebaler', 'Rolbaler']],
-  ['Baler - Large Square', ['Large Square Baler', 'Groot Vierkantbaler', 'Big Square Baler']],
-  ['Baler - Small Square', ['Small Square Baler', 'Klein Vierkantbaler', 'Conventional Baler']],
-  ['Tractor - Small', ['Small Tractor', 'Klein Trekker', 'Utility Tractor']],
-  ['Tractor - Large', ['Large Field Tractor', 'Groot Trekker', 'Big Tractor']],
-  ['Tractor - Compact', ['Compact Tractor', 'Kompakte Trekker', 'Mini Tractor']],
-  ['Tractor - Orchard & Vineyard', ['Orchard Tractor', 'Vineyard Tractor', 'Boordtrekker']],
-  ['Tractor - Articulated', ['Articulated Tractor', 'Kniktrekker', 'Knikstuurtrekker']],
-  ['Auger - Grain', ['Grain Auger', 'Graanawegaar', 'Graanboor']],
-  ['Excavator - Mini', ['Mini Excavator', 'Mini Digger', 'Mini Graafmasjien']],
-  ['Bakkie - Double Cab', ['Double Cab Bakkie', 'Double Cab Pickup', 'Dubbelkajuit']],
-  ['Tiller - Tine (Field Cultivator)', ['Tine Tiller', 'Ghrop', 'Tandbewerker']],
-  ['Tiller - Rotary', ['Rotary Tiller', 'Rotavator', 'Grondfrees']],
-  ['Truck - Tractor', ['Mechanical Horse', 'Prime Mover', 'Trekmotor']],
-  ['Forklift - Electric', ['Electric Forklift', 'Elektriese Vurkhyser', 'Battery Forklift']],
-]);
-
-// Shared descriptors are good search terms but poor standalone equipment names.
-const descriptors = new Set([
-  'gemonteer', 'gemonteerde', 'gedra', 'driepunt', 'three point', '3 point', '3pt',
-  'gesleep', 'gesleepte', 'sleep', 'getrek', 'towed', 'pull type', 'drawn',
-  'selfaangedrewe', 'selflopend', 'selfloper', 'sleepwaens', 'trokke',
-]);
-const broadNames = new Set(['vragmotor', 'lorrie', 'lorry', 'trok', 'sleepwa', 'treiler', 'plaaswa', 'trekkerwa', 'farm wagon', 'vurkhyser', 'vurkheftruck', 'fork truck']);
-
-// Display only. Do not mutate search order, remove searchable terms or change IDs.
-export function basicAliasLine(label: string, aliases: readonly string[], input: string) {
-  const compact = (s: string) => s.replaceAll(' ', '');
-  const title = normalise(label);
-  const query = normalise(input);
-  const terms = query.split(' ').map(wordForms);
-  const preferred = preferredNames.get(label) ?? [];
-  const seen = new Set([compact(title)]);
-  const choices: { text: string; rank: number; order: number }[] = [];
-  for (const raw of aliases) {
-    if (raw.includes('_')) continue;
-    const text = raw.trim().replace(/\s+/g, ' ');
-    const name = normalise(text);
-    const key = compact(name);
-    if (!key || seen.has(key)) continue;
-    seen.add(key);
-    const words = name.split(' ');
-    const rank = !query ? 4 : compact(query) === key ? 0
-      : terms.every(forms => forms.some(form => words.includes(form))) ? 1
-      : terms.every(forms => forms.some(form => words.some(word => word.startsWith(form)))) ? 2
-      : terms.every(forms => forms.some(form => key.includes(form))) ? 3 : 4;
-    // A single category word such as "baler" is useful only when searched.
-    if (rank === 4 && (title.split(' ').includes(name) || descriptors.has(name) || key.length < 3)) continue;
-    const index = preferred.findIndex(value => value.toLowerCase() === text.toLowerCase());
-    const display = preferred[index] ?? text.replace(/\b[a-z]/g, letter => letter.toUpperCase());
-    choices.push({ text: display, rank, order: index < 0 ? preferred.length + Number(broadNames.has(name)) : index });
-  }
-  return choices.sort((a, b) => a.rank - b.rank || a.order - b.order)
-    .slice(0, 3).map(choice => choice.text).join(' · ');
+// Keep the display name separate from the option used for selection and storage.
+export function createBasicPickerSearch<T>(
+  options: T[],
+  describe: (option: T) => BasicType & { group?: string },
+) {
+  const counts = new Map<string, number>();
+  const rows = options.flatMap(option => {
+    const { label, aliases, group } = describe(option);
+    const seen = new Set<string>();
+    return [label, ...aliases].flatMap((raw, index) => {
+      const name = raw.trim().replace(/\s+/g, ' ');
+      const key = name.toLowerCase();
+      // Internal catalogue keys remain searchable through the family index.
+      if (!name || (index && name.includes('_')) || seen.has(key)) return [];
+      seen.add(key);
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+      const title = index ? name.replace(/\b[a-z]/g, c => c.toUpperCase()) : label;
+      return [{ option, title, key, label, group, isAlias: index !== 0 }];
+    });
+  });
+  const choices = rows.map(({ option, title, key, label, group, isAlias }) => ({
+    option, title, group,
+    label: isAlias && counts.get(key)! > 1 ? `${title} (${label})` : title,
+  }));
+  const byName = createBasicTypeSearch(choices, row => ({
+    label: row.title, aliases: [], group: row.group,
+  }));
+  const byFamily = createBasicTypeSearch(options, describe);
+  return (query: string): { option: T; label: string }[] => {
+    const matches = byName(query);
+    if (!query.trim()) return matches;
+    // A mixed query can span multiple names, e.g. "diesel vurkhyser".
+    const shown = new Set(matches.map(row => row.option));
+    return [...matches, ...byFamily(query).filter(option => !shown.has(option))
+      .map(option => ({ option, label: describe(option).label }))];
+  };
 }

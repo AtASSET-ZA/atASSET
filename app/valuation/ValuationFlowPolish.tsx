@@ -7,7 +7,7 @@ import { submitCanonicalReportForm } from '../../lib/report-open';
 
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { basicAliasLine, createBasicTypeSearch } from '../../lib/basic-type-search';
+import { createBasicPickerSearch } from '../../lib/basic-type-search';
 import { BASIC_REPLACEMENT_SLIDER_STEP } from '../../lib/basic-estimate';
 import {
   SALEABILITY_PDF_PLAN_SESSION_KEY,
@@ -229,7 +229,7 @@ export default function ValuationFlowPolish() {
   const returnFocusRef = useRef<HTMLElement | null>(null);
 
   const basicTypeSearch = useMemo(() => familyOptions.some(option => option.aliases !== undefined)
-    ? createBasicTypeSearch(familyOptions, option => ({
+    ? createBasicPickerSearch(familyOptions, option => ({
         label: option.label,
         aliases: option.aliases?.split('|') ?? [],
         group: `${option.meta} ${option.sector ?? ''}`,
@@ -237,7 +237,7 @@ export default function ValuationFlowPolish() {
     : null, [familyOptions]);
 
   const searchMatchedOptions = useMemo(() => {
-    if (basicTypeSearch) return basicTypeSearch(familySearch);
+    if (basicTypeSearch) return basicTypeSearch(familySearch).map(({ option, label }) => ({ ...option, label }));
     const normalise = (text: string) => text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[-_/]/g, ' ').replace(/\s+/g, ' ').trim();
     const query = normalise(familySearch);
     const terms = query.split(' ').filter(Boolean);
@@ -548,24 +548,21 @@ export default function ValuationFlowPolish() {
         </div>
         <div className={styles.familyListHeading}>
           <strong>{familyGroup || 'All asset types'}</strong>
-          <span className={styles.familyResultCount} aria-live="polite">{visibleFamilyOptions.length} matching asset {visibleFamilyOptions.length === 1 ? 'type' : 'types'}{suggestCategory ? ' · Narrow by category' : ''}</span>
+          <span className={styles.familyResultCount} aria-live="polite">{visibleFamilyOptions.length} matching {basicTypeSearch ? 'name' : 'asset type'}{visibleFamilyOptions.length === 1 ? '' : 's'}{suggestCategory ? ' · Narrow by category' : ''}</span>
         </div>
         <div ref={optionsViewportRef} className={styles.familyOptionsViewport}>
           {visibleFamilyOptions.length ? (
             <div className={styles.familyOptionsGrid}>
               {visibleFamilyOptions.map((option) => (
                 <button
-                  key={option.id}
+                  key={JSON.stringify([option.id, option.label])}
                   type="button"
                   className={`${styles.familyOption} ${option.selected ? styles.familyOptionSelected : ''}`}
-                  aria-label={option.aliases ? option.label : undefined}
-                  aria-describedby={option.aliases ? `${option.id}-aliases` : undefined}
                   aria-pressed={option.selected}
                   onClick={() => selectFamilyOption(option.id)}
                 >
                   <span className={styles.familyOptionCopy}>
                     <strong>{option.label}</strong>
-                    {option.aliases && <small id={`${option.id}-aliases`}>{basicAliasLine(option.label, option.aliases.split('|'), familySearch)}</small>}
                   </span>
                 </button>
               ))}

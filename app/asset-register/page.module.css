@@ -42161,7 +42161,7 @@ button.documentOpenLink {
   box-sizing: border-box;
   min-inline-size: 0;
   max-inline-size: 100%;
-  --register-gap: clamp(.65rem, 1.2vw, 1rem);
+  --register-gap: clamp(.65rem, calc(1.2 * var(--website-design-vw, 1vw)), 1rem);
   --register-action-height: 3rem;
 }
 :is(.modalCard, .optionsModal)[role="dialog"]:not([data-fit-desktop-menu]) > .modalHeader {
@@ -42179,7 +42179,7 @@ button.documentOpenLink {
   line-height: 1.18;
   text-wrap: balance;
 }
-:is(.modalCard, .optionsModal)[role="dialog"]:not([data-fit-desktop-menu]) :is(.modalHeaderText p, .field > span:first-child, .field > label, .assetUpdateSaveText),
+:is(.modalCard, .optionsModal)[role="dialog"]:not([data-fit-desktop-menu]) :is(.modalHeaderText p, .assetUpdateSaveText),
 .emptyState p, .emptyState h3 {
   color: var(--app-text, #193e34) !important;
   font-weight: 700;

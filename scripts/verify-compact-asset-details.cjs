@@ -175,8 +175,17 @@ async function checkRegisterActionDialogs(page, width) {
   const manage = '[aria-labelledby="asset-manage-title"]';
   const rows = await readActionLayout(page, manage, '[data-manage-actions] > :is(button,a)');
   if (width === 1920) {
-    await checkRows(page, manage + ' [data-manage-actions]', width, 700, 4);
-    await checkRows(page, manage + ' [data-manage-actions]', width, 600, 3);
+    const menu = manage + ' [data-manage-actions]';
+    for (const height of [700, 600]) {
+      await checkRows(page, menu, width, height, 4);
+      const fits = await page.$eval(menu, grid => {
+        const cards = [...grid.children].map(card => card.getBoundingClientRect());
+        return new Set(cards.map(card => Math.round(card.left))).size === 3
+          && cards.every(card => card.top >= 0 && card.bottom <= innerHeight
+            && card.left >= 0 && card.right <= innerWidth);
+      });
+      assert.ok(fits, 'All four Manage rows must fit in three columns at ' + width + 'x' + height);
+    }
     await page.setViewport(viewport);
   }
   for (const [action, title, choices, close] of [

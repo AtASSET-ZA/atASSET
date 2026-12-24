@@ -50,9 +50,13 @@ export async function configureAverageUsage(client: PoolClient, ownerId: string,
     SELECT asset_id,owner_id,$3,baseline_value,metric,baseline_value,baseline_at FROM public.asset_tracking_usage WHERE asset_id=$1 AND owner_id=$2 AND mode='average'`,
     [assetId,ownerId,input.action === 'pause' ? 'Average usage paused' : input.action === 'enable' ? 'Average usage enabled / updated' : 'Actual meter reading confirmed']);
 }
-async function writeReading(client: PoolClient, owner: string, id: string, value: number, metadata: unknown) {
+async function writeReading(client: PoolClient, owner: string, id: string, value: number, metadata: unknown, percentage=false) {
   await client.query("SELECT set_config('aim4price.tracking_usage_write','on',true)");
-  await client.query(`UPDATE public.asset_register_items SET hours=$3,specs_json=(coalesce(specs_json,'{}'::jsonb)-'trackingUsage') ||
+  if(percentage) {
+    await client.query(`UPDATE public.asset_register_items SET specs_json=(coalesce(specs_json,'{}'::jsonb)-'trackingUsage') ||
+      CASE WHEN $3::jsonb IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('trackingUsage',$3::jsonb) END,updated_at=now()
+      WHERE id=$1 AND user_id=$2`,[id,owner,metadata ? JSON.stringify(metadata) : null]);
+  } else await client.query(`UPDATE public.asset_register_items SET hours=$3,specs_json=(coalesce(specs_json,'{}'::jsonb)-'trackingUsage') ||
     jsonb_build_object('hours',$3::numeric,'usageAmount',$3::numeric,'usage_amount',$3::numeric,'engine_hours',$3::numeric,'km',$3::numeric,'kilometres',$3::numeric,'kilometers',$3::numeric) ||
     CASE WHEN $4::jsonb IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('trackingUsage',$4::jsonb) END,updated_at=now() WHERE id=$1 AND user_id=$2`,[id,owner,value,metadata ? JSON.stringify(metadata) : null]);
   await client.query("SELECT set_config('aim4price.tracking_usage_write','',true)");
@@ -74,10 +78,10 @@ export async function refreshAverageUsage(client: PoolClient, owner: string, id:
   const value=shared ? registerProjection(base,start,today,metric,settings?.plan,rate)
     :estimatedAverageUsage(base,start,Number(config.daily_usage),config.working_days,today);
   if (!Number.isFinite(value) || value >= 1e12) throw Error('Estimated usage out of range.');
-  const metadata = {sharedAverage:shared,estimated:value > Number(config.baseline_value), source:'Average usage',enabled:true,metric:config.metric,baselineValue:Number(config.baseline_value),baselineAt:new Date(config.baseline_at).toISOString(),dailyUsage:Number(config.daily_usage),workingDays:config.working_days,estimatedAt:today};
-  if (value !== Number(asset.hours) || JSON.stringify(asset.specs_json?.trackingUsage) !== JSON.stringify(metadata)) {
+  const metadata = {...(metric==='percentage'?{projectedValue:value}:{}),sharedAverage:shared,estimated:value > Number(config.baseline_value), source:'Average usage',enabled:true,metric:config.metric,baselineValue:Number(config.baseline_value),baselineAt:new Date(config.baseline_at).toISOString(),dailyUsage:Number(config.daily_usage),workingDays:config.working_days,estimatedAt:today};
+  if ((metric!=='percentage' && value !== Number(asset.hours)) || JSON.stringify(asset.specs_json?.trackingUsage) !== JSON.stringify(metadata)) {
     await client.query("SELECT set_config('aim4price.audit_source','Average usage · estimated reading',true)");
-    await writeReading(client,owner,id,value,metadata);
+    await writeReading(client,owner,id,value,metadata,metric==='percentage');
   }
   await client.query('UPDATE public.asset_tracking_usage SET last_estimated_date=$2 WHERE asset_id=$1',[id,today]);
 }
@@ -113,7 +117,7 @@ export async function saveUsageChoices(client:PoolClient,owner:string,id:string,
     if(average){
       await client.query("UPDATE public.asset_tracking_usage SET enabled=false,updated_at=now() WHERE asset_id=$1 AND owner_id=$2",[id,owner]);
       if(meta?.source==='Average usage' && meta.metric===metric && base!=null)
-        await writeReading(client,owner,id,base,null);
+        await writeReading(client,owner,id,base,null,metric==='percentage');
     }
     return;
   }
@@ -121,7 +125,8 @@ export async function saveUsageChoices(client:PoolClient,owner:string,id:string,
   if((config?.enabled && !average) || (meta?.estimated && !average))
     throw Error('Turn off GPS usage estimates and confirm the meter reading first.');
   if(base==null || (meta?.estimated && meta.baselineValue==null)) throw Error('Add a confirmed reading before enabling register estimates.');
-  const at=asset.meter_confirmed_at ?? (average ? config.baseline_at : null);
+  const at=metric==='percentage' ? (average && Number(config.baseline_value)===base ? config.baseline_at : asset.meter_confirmed_at ?? new Date())
+    : asset.meter_confirmed_at ?? (average ? config.baseline_at : null);
   if(!at) throw Error('Update the actual reading in the Asset Register before enabling estimates.');
   await client.query(`INSERT INTO public.asset_tracking_usage(asset_id,owner_id,enabled,mode,metric,baseline_value,baseline_at,daily_usage,working_days)
     VALUES($1,$2,true,'average',$3,$4,$5,$6,$7)

@@ -6,6 +6,8 @@ export const allDays = [1,2,3,4,5,6,0];
 
 export function validPlan(value:unknown,metric:string,today=usageToday()):value is Plan {
   const p=value as Plan;
+  if(metric==='percentage') return !!p && p.metric===metric && Number.isFinite(p.daily) &&
+    p.daily>0 && p.daily<=100/365 && validWorkingDays(p.days) && p.days.length===7 && p.until==='';
   return !!p && ['hours','km'].includes(metric) && p.metric===metric &&
     Number.isFinite(p.daily) && p.daily>=0.0001 && p.daily<=(metric==='hours'?24:10000) &&
     validWorkingDays(p.days) && (p.until==='' || (validUsageDate(p.until,'9999-12-31') && p.until>=today));
@@ -23,6 +25,10 @@ export function confidence(rate:MeasuredUsage,today=usageToday()) {
 export function forecast(rate:MeasuredUsage|undefined,plan:Plan|undefined,current:number|null,target:number|null,calendar:string|null,today=usageToday()){
   if(!rate || current===null || current!==rate.value || target===null || target<=current) return;
   const quality=confidence(rate,today);
+  if(rate.metric==='percentage' && validPlan(plan,rate.metric)){
+    const date=estimatedServiceDate(current,target,plan.daily,allDays,rate.date);
+    return date && (!calendar || date<calendar)?{date,note:'Adjusted · '+Number((plan.daily*365).toFixed(2))+'% per year'}:undefined;
+  }
   if(quality==='Stale') return {note:'Record a fresh meter reading to update the forecast.'};
   // Retain the seasonal days already worked until a reading supersedes them.
   const custom=validPlan(plan,rate.metric,rate.date);
@@ -44,6 +50,7 @@ export function forecast(rate:MeasuredUsage|undefined,plan:Plan|undefined,curren
     label+=' until '+plan.until+', then '+rate.daily.toFixed(2)+' '+rate.metric+'/day';
   }
   if(!date || (calendar && calendar<=date)) return;
+  if(rate.metric==='percentage')return {date,note:'Measured · '+Number((daily*365).toFixed(2))+'% per year'};
   return {date,note:label+' · '+Number(daily.toFixed(4))+' '+rate.metric+' per '+(days.length===7?'day':'working day')+' · Last reading '+rate.date};
 }
 
@@ -58,5 +65,6 @@ export function registerProjection(base:number,from:string,today:string,metric:s
     added=workingDaysBetween(from,start,allDays)*measured+workingDaysBetween(start,end,plan.days)*plan.daily+
       workingDaysBetween(end,today,allDays)*measured;
   }else added=workingDaysBetween(from,today,allDays)*measured;
-  return Math.round((base+added)*100)/100;
+  const projected=Math.round((base+added)*100)/100;
+  return metric==='percentage'?Math.min(100,projected):projected;
 }

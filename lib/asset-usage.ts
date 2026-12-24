@@ -252,16 +252,22 @@ function resolveBaseAssetUsage(input: AssetUsageInput): ResolvedAssetUsage {
 export function resolveAssetUsage(input: AssetUsageInput): ResolvedAssetUsage {
   const usage = resolveBaseAssetUsage(input);
   const metadata = asRecord(asRecord(input.specsJson).trackingUsage);
+  // Percentage estimates are display-only. Keep the actual wear used by valuations intact.
+  if (usage.metric==='percentage' && metadata.metric===usage.metric && metadata.estimated===true &&
+      usage.value!==null && usage.value===metadata.baselineValue && typeof metadata.projectedValue==='number' &&
+      metadata.projectedValue>usage.value && metadata.projectedValue<=100)
+    return {...usage,value:metadata.projectedValue,estimated:true};
   return metadata.estimated === true && metadata.metric === usage.metric && (usage.metric === 'hours' || usage.metric === 'km')
     ? {...usage, estimated: true} : usage;
 }
 
 /** Average estimates require a meter; an inferred default unit alone is insufficient. */
-export function averageUsageMetric(input: AssetUsageInput): 'hours' | 'km' | null {
+export function averageUsageMetric(input: AssetUsageInput): 'hours' | 'km' | 'percentage' | null {
   const kind = normalizeToken(input.kind);
   const specs = asRecord(input.specsJson);
   if (['property', 'stock', 'livestock'].includes(kind) || specs.usageApplicable === false || specs.usage_applicable === false) return null;
   const usage = resolveBaseAssetUsage(input);
+  if (usage.metric === 'percentage') return 'percentage';
   if (usage.metric !== 'hours' && usage.metric !== 'km') return null;
   const explicitUnit = firstExplicitBasis(specs, ['usageMetric', 'usage_metric', 'usageUnit', 'usage_unit']);
   const metered = ['equipment', 'tractor', 'vehicle', 'boat'].includes(kind)
@@ -280,7 +286,7 @@ export function formatResolvedAssetUsage(
     maximumFractionDigits: 2,
   });
 
-  if (usage.metric === 'percentage') return `${value}%`;
+  if (usage.metric === 'percentage') return `${value}%${usage.estimated ? " · Estimated" : ""}`;
   return `${value} ${usage.metric}${usage.estimated ? ' · Estimated' : ''}`;
 }
 

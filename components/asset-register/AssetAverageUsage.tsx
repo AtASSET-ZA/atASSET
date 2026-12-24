@@ -7,7 +7,7 @@ import styles from './AssetAverageUsage.module.css';
 
 type Usage={
   forecast?:{maintenance?:boolean;accepted?:{metric:string;daily:number};plan?:Plan;suggestions:Suggestion[]};
-  measured?:MeasuredUsage;
+  reading?:number|null;baselineValue?:number|null;estimated?:boolean;measured?:MeasuredUsage;
   mode:string;enabled:boolean;metric:string;dailyUsage:number|null;workingDays:number[];
 };
 
@@ -44,10 +44,10 @@ export default function AssetAverageUsage({assetId,onClose,onBack}:{assetId:stri
   }
 
   if(!usage)return <p role={error?'alert':'status'}>{error||'Loading average usage…'}</p>;
-  if(!['hours','km'].includes(usage.metric))return null;
+  if(!['hours','km','percentage'].includes(usage.metric))return null;
   const register=usage.mode==='average'&&usage.enabled;
   return <section className={styles.panel} aria-label="Average usage">
-    <OwnerForecast metric={usage.metric} busy={busy} settings={usage.forecast} rate={usage.measured}
+    <OwnerForecast used={usage.estimated?usage.baselineValue:usage.reading} metric={usage.metric} busy={busy} settings={usage.forecast} rate={usage.measured}
       register={register} back={onBack} save={save}
       meter={register && usage.dailyUsage && usage.forecast?.maintenance===undefined
         ? {metric:usage.metric,daily:usage.dailyUsage,days:usage.workingDays,until:''} : undefined}/>

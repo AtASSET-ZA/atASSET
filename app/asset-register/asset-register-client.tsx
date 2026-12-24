@@ -4575,7 +4575,9 @@ function buildAssetUsageValue(asset: RegisterAsset): string {
   }
 
   if (percent !== null && (usesPercentDepreciation || !hasHours)) {
-    return formatUsagePercent(percent);
+    const usage=resolveAssetUsage(asset);
+    return usage.estimated && usage.metric==='percentage' && usage.value!=null
+      ? formatUsagePercent(usage.value)+' · Estimated' : formatUsagePercent(percent);
   }
 
   if (hasHours) {
@@ -4583,7 +4585,9 @@ function buildAssetUsageValue(asset: RegisterAsset): string {
   }
 
   if (percent !== null) {
-    return formatUsagePercent(percent);
+    const usage=resolveAssetUsage(asset);
+    return usage.estimated && usage.metric==='percentage' && usage.value!=null
+      ? formatUsagePercent(usage.value)+' · Estimated' : formatUsagePercent(percent);
   }
 
   return '—';
@@ -18559,7 +18563,8 @@ export default function AssetRegisterClient({
               )}
               <div className={styles.modalHeaderText}>
                 <h3 id="asset-settings-title">{assetSettingsView === 'tracking' ? 'Asset tracking' : isManageMapLocationFlow ? 'Location' : assetSettingsView === 'usage' ? assetSettingsUsageHeading(settingsUsageMode) : assetSettingsView === 'lifetime' ? 'Expected working life' : assetSettingsView === 'average' ? 'Average usage' : 'Advanced settings'}</h3>
-                <p>{editingAsset.title}{['location','locationManual','locationMap'].includes(assetSettingsView) && <span ref={setLocationStatusHost}/>}</p>
+                <p>{editingAsset.title}{assetSettingsView==='average' && averageUsageMetric(editingAsset)==='percentage' && confirmedAssetUsage(editingAsset)!=null &&
+                  ' · '+formatUsagePercent(confirmedAssetUsage(editingAsset)!)+' of useful life used'}{['location','locationManual','locationMap'].includes(assetSettingsView) && <span ref={setLocationStatusHost}/>}</p>
               </div>
 
               <button

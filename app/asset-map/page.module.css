@@ -2070,7 +2070,7 @@
 }
 .groupPin span { font-size:12px; }
 :global(.aim4priceMapMarker--active) .groupPin { background:#07392e; box-shadow:0 0 0 4px #55b698; }
-.groupList { display:grid; gap:.6rem; max-height:52dvh; overflow:auto; padding:.25rem; }
+.groupList { display:grid; gap:.6rem; max-height:calc(var(--website-design-vh) * 52); overflow:auto; padding:.25rem; }
 .groupList button,.groupList input {
   display:flex; align-items:center; gap:1rem; padding:1rem; border-radius:1rem;
   border:1px solid #c8dad3; background:white; color:#133d32; text-align:left; font:inherit; min-width:0;

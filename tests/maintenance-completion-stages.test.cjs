@@ -7,7 +7,7 @@ const source = fs.readFileSync('components/DesktopServiceModal.tsx', 'utf8');
 const validator = source.slice(source.indexOf('  function stageError('), source.indexOf('  function nextStage('));
 const code = ts.transpileModule(validator, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
 function check(stage, overrides = {}) {
-  const context = { workEditor: null, selectedItems: [], customItems: [], ownItem: '', notes: '', completedAt: '2026-09-16', today: '2026-09-16', actionName: 'service', completedUsage: '', canUpdateUsage: true, requiresUsageReading: false, metric: 'hours', unit: maintenanceUnit('hours'), maintenanceUnit, standalone: false, isSeparateCompletion: false, record: { currentUsage: 100 }, mode: 'serviced', inHouse: false, company: '', mechanic: '', copy: { companyLabel: 'Company', mechanicLabel: 'Mechanic' }, asksRecurrence: false, continueSchedule: null, ...overrides };
+  const context = { findings: new Map(), workEditor: null, selectedItems: [], customItems: [], ownItem: '', notes: '', completedAt: '2026-09-16', today: '2026-09-16', actionName: 'service', completedUsage: '', canUpdateUsage: true, requiresUsageReading: false, metric: 'hours', unit: maintenanceUnit('hours'), maintenanceUnit, standalone: false, isSeparateCompletion: false, record: { currentUsage: 100 }, mode: 'serviced', inHouse: false, company: '', mechanic: '', copy: { companyLabel: 'Company', mechanicLabel: 'Mechanic' }, asksRecurrence: false, continueSchedule: null, ...overrides };
   return new Function(...Object.keys(context), code + ';return stageError(' + stage + ')')(...Object.values(context));
 }
 test('work stage requires a selected checklist or custom item', () => {
@@ -51,4 +51,15 @@ test('both completion flows bound percentages without limiting hours or km', () 
       for (const metric of ['hours','km']) assert.equal(check(2,{...values,metric,completedUsage:'101'}), '');
     }
   }
+});
+
+test('only selected problems need a description', () => {
+  const findings = new Map([['Oil', {result:'problem',problem:'  '}]]);
+  const draft = {mode:'checked', selectedItems:['Oil'], findings};
+  assert.match(check(1,draft), /Describe each problem/);
+  assert.equal(check(1,{...draft,selectedItems:['Lights']}),'');
+  findings.set('Oil',{result:'problem',problem:'Oil leaking'});
+  assert.equal(check(1,draft),'');
+  findings.set('Oil',{result:'good'});
+  assert.equal(check(1,draft),'');
 });

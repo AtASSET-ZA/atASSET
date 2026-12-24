@@ -218,6 +218,30 @@ export function MaintenanceDropdown({
   );
 }
 
+export function ScheduleSummary({ draft, assigned, email, pinEnabled }: {
+  draft: ScheduleDraft; assigned?: string; email?: string; pinEnabled?: boolean;
+}) {
+  const usage = draft.triggerType === 'usage';
+  const combined = usage && draft.combined;
+  const interval = (amount: string, unit: IntervalUnit) => {
+    if (usage) return formatUsage(Number(amount), draft.usageMetric);
+    return amount + ' ' + (Number(amount) === 1 ? unit.replace(/s$/, '') : unit);
+  };
+  const due = usage ? formatUsage(Number(draft.dueUsage), draft.usageMetric) : dateOnly(draft.dueDate);
+  const repeat = interval(draft.recurringIntervalValue, draft.recurringIntervalUnit);
+  const reminder = interval(draft.alertBeforeValue, draft.alertBeforeUnit);
+  const months = Number(draft.calendarMonths ?? 12);
+  const days = Number(draft.calendarDays ?? 7);
+  return <dl className={styles.scheduleSummary} aria-label="Schedule summary">
+    <div><dt>Due</dt><dd>{due}{combined && ' or ' + dateOnly(draft.dueDate) + ', whichever comes first'}</dd></div>
+    <div><dt>Repeat</dt><dd>{draft.recurringEnabled ? 'Every ' + repeat + (combined ? ' or ' + months + (months === 1 ? ' month' : ' months') : '') : 'Once only'}</dd></div>
+    <div><dt>Reminder</dt><dd>{Number(draft.alertBeforeValue) ? reminder + ' before' : 'When due'}{combined && (days ? ' or ' + days + (days === 1 ? ' day' : ' days') + ' before' : ' or on the due date')}</dd></div>
+    {assigned && <div><dt>Assigned to</dt><dd>{assigned}</dd></div>}
+    {email && <div><dt>Email reminders</dt><dd>{email}</dd></div>}
+    {pinEnabled !== undefined && <div><dt>Temporary PIN</dt><dd>{pinEnabled ? 'Enabled' : 'Off'}</dd></div>}
+  </dl>;
+}
+
 export function ScheduleFields({ step, draft, current, notesLimit, update, editing }: {
   editing?: boolean;
   step: number;

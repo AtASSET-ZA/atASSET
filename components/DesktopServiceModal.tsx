@@ -429,15 +429,17 @@ export default function DesktopServiceModal({
       const problems = maintenanceWork.flatMap(work => work.items.filter(item => item.result === 'problem')
         .map(item => 'Problem found — ' + item.label + ' — ' + item.problem?.replace(/[\r\n]+/g,' ')));
       const partNotes = maintenanceWork.flatMap(work => work.items.filter(item => item.parts?.length).map(item => `${item.label} — Parts: ${item.parts!.map(part => `${part.name} (${part.partNumber}${part.brand ? ` · ${part.brand}` : ''})`).join('; ')}`));
-      const completedNotes = buildMaintenanceCompletionNote({
+      const summary = buildMaintenanceCompletionNote({
           serviceMode: mode,
           checkedItems: mode === 'checked' ? workLabels : [],
           servicedItems: mode === 'serviced' ? workLabels : [],
           repairDetails: '',
           serviceCompany: inHouse ? 'Owner / in-house' : company,
           mechanicName: mechanic,
-          note: [...problems, ...partNotes].join('\n'),
+          note: problems.join('\n'),
         });
+      // Part numbers alone must never create a QR problem report.
+      const completedNotes = [summary, ...partNotes].join('\n');
       if (completedNotes.length > 5000) { setStage(1); setError('This record is too long. Shorten the work notes or split it into separate records.'); return; }
       await onSubmit({
         completedAt,

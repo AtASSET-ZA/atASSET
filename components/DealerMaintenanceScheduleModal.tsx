@@ -6,7 +6,7 @@ import { assetDetailLine } from '../lib/asset-display-details';
 import MaintenanceTriggerChoices from './MaintenanceTriggerChoices';
 import MaintenanceEntryChoice from './MaintenanceEntryChoice';
 import { useLeadDialog } from './leads/useLeadDialog';
-import { MaintenanceDropdown, ScheduleFields, calendarPayload, type DropdownOption, type ScheduleDraft } from '../app/maintenance/ScheduleFields';
+import { MaintenanceDropdown, ScheduleFields, ScheduleSummary, calendarPayload, type DropdownOption, type ScheduleDraft } from '../app/maintenance/ScheduleFields';
 import { useEffect, useRef, useState } from 'react';
 import type {
   DealerMaintenanceRecordSummary,
@@ -416,6 +416,10 @@ export default function DealerMaintenanceScheduleModal({
         </span>
         <div key={scheduleStep} className={`${styles.formModalScrollBody} ${maintenanceStyles.body}`}>
           <div className={styles.scheduleQuestion}>
+            {scheduleStep === lastStep && <ScheduleSummary draft={{...draft, usageMetric:asset.usageMetric}}
+              assigned={recipient ? (recipient.staffId ? staff.find(option=>option.value===recipient.staffId)?.label || 'Staff member' : 'My business account') : undefined}
+              email={recipient ? (recipient.email==='custom' ? recipient.address : recipient.email==='dealer' ? 'My business email' : 'Off') : undefined}
+              pinEnabled={offerPin ? !!temporaryPin : undefined}/>}
             {scheduleStep===5 && offerPin ? (
               <TemporaryPinChoice maintenanceType={draft.maintenanceType} pin={temporaryPin} choose={pin=>{
                 setTemporaryPin(pin);

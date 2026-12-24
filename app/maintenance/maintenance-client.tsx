@@ -54,7 +54,7 @@ import dialogStyles from '../../components/MaintenanceDialog.module.css';
 
 import { dateOnly, formatUsage, numberText, titleCase, typeLabel } from './schedule-format';
 import {
-  CheckIcon, ChevronDownIcon, MaintenanceDropdown, ScheduleFields, calendarPayload,
+  CheckIcon, ChevronDownIcon, MaintenanceDropdown, ScheduleFields, ScheduleSummary, calendarPayload,
   type DropdownOption, type IntervalUnit, type MaintenanceType, type ScheduleDraft, type TriggerType, type UsageMetric,
 } from './ScheduleFields';
 
@@ -190,36 +190,19 @@ type MaintenanceDraft = ScheduleDraft & {
   assignedName: string;
 };
 
-function ScheduleSummary({ draft, member, workspace, editing }: {
+function OwnerScheduleSummary({ draft, member, workspace, editing }: {
   draft: MaintenanceDraft; member?: string; workspace: boolean; editing: boolean;
 }) {
-  const usage = draft.triggerType === 'usage';
-  const combined = usage && draft.combined;
-  const interval = (amount: string, unit: IntervalUnit) => {
-    if (usage) return formatUsage(Number(amount), draft.usageMetric);
-    return amount + ' ' + (Number(amount) === 1 ? unit.replace(/s$/, '') : unit);
-  };
   const routing = draft.routing;
-  const assigned = workspace ? member || draft.assignedName || 'Unassigned'
+  const assigned = workspace ? member || 'Unassigned'
     : routing?.manager === 'workshop' ? 'Dealer or supplier by email'
     : routing?.manager === 'dealer' ? draft.assignedName || 'Dealer or supplier'
     : draft.assignedFieldManagerId === 'unassigned' ? 'Myself' : member || draft.assignedName || 'Team member';
   const email = workspace ? (draft.emailOwner === false ? 'Off' : 'Owner')
     : routing?.email === 'custom' ? routing.address : routing?.email === 'owner' ? 'My account'
     : routing?.email === 'dealer' ? 'Dealer account' : 'Off';
-  const due = usage ? formatUsage(Number(draft.dueUsage), draft.usageMetric) : dateOnly(draft.dueDate);
-  const repeat = interval(draft.recurringIntervalValue, draft.recurringIntervalUnit);
-  const reminder = interval(draft.alertBeforeValue, draft.alertBeforeUnit);
-  const months = Number(draft.calendarMonths ?? 12);
-  const days = Number(draft.calendarDays ?? 7);
-  return <dl className={styles.scheduleSummary} aria-label="Schedule summary">
-    <div><dt>Due</dt><dd>{due}{combined && ' or ' + dateOnly(draft.dueDate) + ', whichever comes first'}</dd></div>
-    <div><dt>Repeat</dt><dd>{draft.recurringEnabled ? 'Every ' + repeat + (combined ? ' or ' + months + (months === 1 ? ' month' : ' months') : '') : 'Once only'}</dd></div>
-    <div><dt>Reminder</dt><dd>{reminder}{combined && ' or ' + days + (days === 1 ? ' day' : ' days')} before</dd></div>
-    <div><dt>Assigned to</dt><dd>{assigned}</dd></div>
-    {(!workspace || !editing) && <div><dt>Email reminders</dt><dd>{email}</dd></div>}
-    {!workspace && !editing && <div><dt>Temporary PIN</dt><dd>{draft.temporaryPin ? 'Enabled' : 'Off'}</dd></div>}
-  </dl>;
+  return <ScheduleSummary draft={draft} assigned={assigned} email={workspace && editing ? undefined : email}
+    pinEnabled={!workspace && !editing ? !!draft.temporaryPin : undefined} />;
 }
 
 const AssetPartsModal = dynamic(()=>import('../../components/AssetPartsModal'));
@@ -1669,7 +1652,7 @@ export default function MaintenanceClient({
             <span className={styles.scheduleHiddenLabel} role="status">Step {scheduleStep + 1} of {slides.length} · {slide}</span>
             <div key={scheduleStep} className={`${styles.formModalScrollBody} ${dialogStyles.body}`}>
               <div className={styles.scheduleQuestion}>
-                {slide==='Notes' && <ScheduleSummary draft={draft} member={fieldManagers.find(m=>m.id===draft.assignedFieldManagerId)?.displayName}
+                {slide==='Notes' && <OwnerScheduleSummary draft={draft} member={fieldManagers.find(m=>m.id===draft.assignedFieldManagerId)?.displayName}
                   workspace={!!desktop.workspace} editing={!!editingRecordId} />}
                 {slide==='Temporary PIN' ? (
                   <TemporaryPinChoice maintenanceType={draft.maintenanceType} pin={draft.temporaryPin} choose={temporaryPin=>{

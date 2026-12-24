@@ -32,6 +32,7 @@ import { useDealerAppRoot } from '../../lib/use-dealer-app-root';
 import DealerNav from '../dealer/dealer-nav';
 import OwnerAppNav from '../owner-app/owner-app-nav';
 
+import { useBasicModelSearch } from './useBasicModelSearch';
 import { basicCardDescription, createBasicPickerSearch, createBasicTypeSearch, type BasicType } from '../../lib/basic-type-search';
 import { resolveCatalogueGuide, type BasicCatalogueIdentity } from '../../lib/basic-catalogue-guide';
 import { useWebsiteStyles } from '../../components/useWebsiteStyles';
@@ -2256,6 +2257,9 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
         ? normalizeText(typedModelName)
         : '';
   const shouldSaveGenericModelCandidate = genericModelMode === 'manual' && !selectedBrandIsUnknown && Boolean(normalizeText(typedModelName));
+  const modelSearch = useBasicModelSearch(
+    compactAppMode && basicEstimateActive && step === 1 && browseSector ? browseSector : undefined, familySearch,
+  );
   const basicTypeSearch = useMemo(() => {
     if (!basicEstimateActive) return null;
     const describe = (family: EquipmentFamilyRecord) => ({
@@ -2263,17 +2267,18 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
       aliases: family.basicType?.aliases ?? [family.familyKey],
       displayAliases: family.basicType?.displayAliases,
       brands: family.basicType?.brands,
+      familyKey: family.familyKey,
       group: `${family.basicCatalogue?.groupLabel ?? ''} ${family.sectorLabel}`,
     });
     // On the website, ValuationFlowPolish expands the source buttons in its dialog.
     if (!compactAppMode) return createBasicTypeSearch(families, describe);
     const find = createBasicPickerSearch(families, describe);
-    return (query: string) => find(query).map(({ option, label }) => ({
+    return (query: string, models?: ReadonlySet<string>) => find(query, models).map(({ option, label }) => ({
       ...option, basicType: { ...option.basicType, label, aliases: option.basicType?.aliases ?? [] },
     }));
   }, [basicEstimateActive, compactAppMode, families]);
   const filteredFamilies = useMemo(() => {
-    if (basicTypeSearch) return basicTypeSearch(familySearch);
+    if (basicTypeSearch) return basicTypeSearch(familySearch, modelSearch.families);
     const query = familySearch.trim().toLowerCase();
     const matches = families.filter((family) =>
       searchIncludes(`${family.familyLabel} ${family.familyKey} ${family.sectorLabel} ${family.basicCatalogue?.groupLabel ?? ''}`, familySearch),
@@ -2294,7 +2299,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
     }
 
     return [...matches].sort((a, b) => scoreFamily(a) - scoreFamily(b) || a.sortOrder - b.sortOrder || a.familyLabel.localeCompare(b.familyLabel));
-  }, [families, familySearch, basicTypeSearch]);
+  }, [families, familySearch, basicTypeSearch, modelSearch.families]);
   const filteredBrands = useMemo(() => {
     const query = brandSearch.trim().toLowerCase();
     const realMatches = brandsWithUnknown.filter((brand) => {
@@ -6379,7 +6384,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
         {!compactAppMode ? (
           <div className={styles.equipmentStageIntro}>
             <h2 className={styles.stepTitle}>Choose {getAssetTypeLabel(selectedSector)}</h2>
-            <p className={styles.stepText}>{basicEstimateActive ? 'Search by asset type or brand in English or Afrikaans.' : `Search or select the ${getAssetTypeLabel(selectedSector)}.`}</p>
+            <p className={styles.stepText}>{basicEstimateActive ? 'Search by asset type, brand or model in English or Afrikaans.' : `Search or select the ${getAssetTypeLabel(selectedSector)}.`}</p>
           </div>
         ) : null}
 
@@ -6401,7 +6406,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
               }}
               onFocus={() => setEquipmentDropdownOpen(true)}
               aria-label={`Search ${getAssetTypeLabel(selectedSector)}`}
-              placeholder={basicEstimateActive ? 'Search asset type or brand' : getSearchPlaceholder(selectedSector, 'family')}
+              placeholder={basicEstimateActive ? 'Search asset type, brand or model' : getSearchPlaceholder(selectedSector, 'family')}
               autoComplete="off"
             />
           </label>
@@ -6435,6 +6440,8 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
                       aria-describedby={basicEstimateActive ? `basic-family-description-${index}` : undefined}
                       data-family-description={basicEstimateActive ? family.familyLabel : undefined}
                       data-family-label={family.basicType?.label ?? family.familyLabel}
+                      data-family-key={basicEstimateActive ? family.familyKey : undefined}
+                      data-family-sector-key={basicEstimateActive ? family.sectorKey : undefined}
                       data-family-brands={family.basicType?.brands?.join('|')}
                       data-family-display-aliases={family.basicType?.displayAliases?.join('|')}
                       data-family-aliases={family.basicType?.aliases.join('|')}
@@ -6453,7 +6460,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
                     </button>
                   ))
                 ) : (
-                  <div className={styles.equipmentDropdownEmpty}>No matching {getAssetTypeLabel(selectedSector)} found.</div>
+                  <div className={styles.equipmentDropdownEmpty}>{modelSearch.message || `No matching ${getAssetTypeLabel(selectedSector)} found.`}</div>
                 )}
               </div>
             ) : null}
@@ -6461,7 +6468,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
 
           {familiesLoading ? <p className={styles.fieldHint}>Loading {getAssetTypeLabel(selectedSector)}s...</p> : null}
 
-          {!filteredFamilies.length && !familiesLoading ? (
+          {!filteredFamilies.length && !familiesLoading && !modelSearch.message ? (
             <p className={styles.message}>No matching {getAssetTypeLabel(selectedSector)} found. {basicEstimateActive ? 'Try a shorter name in English or Afrikaans.' : `Clear the search or import it into the ${getCatalogImportLabel(selectedSector)}.`}</p>
           ) : null}
         </div>

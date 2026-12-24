@@ -1,0 +1,38 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+
+const empty = new Set<string>();
+type Result = { key: string; families: Set<string>; failed: boolean };
+
+export function useBasicModelSearch(sector: string | undefined, input: string) {
+  const [result, setResult] = useState<Result>();
+  const q = input.trim().toLowerCase();
+  const key = sector && q.length <= 100 && q.replace(/[^a-z0-9]/g, '').length >= 2
+    ? new URLSearchParams({ sectorKey: sector, q }).toString() : '';
+
+  useEffect(() => {
+    if (!key) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      try {
+        const response = await fetch('/api/basic-model-search?' + key, { signal: controller.signal });
+        if (!response.ok) throw new Error('Model lookup failed');
+        const data: { families: string[] } = await response.json();
+        if (!controller.signal.aborted) setResult({ key, families: new Set(data.families), failed: false });
+      } catch {
+        if (!controller.signal.aborted) setResult({ key, families: empty, failed: true });
+      }
+    }, 250);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [key]);
+
+  return {
+    families: result?.key === key ? result.families : empty,
+    message: key && result?.key !== key ? 'Searching models…'
+      : result?.key === key && result.failed ? 'Model search unavailable. Try the brand or asset type.' : '',
+  };
+}

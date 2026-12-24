@@ -3,6 +3,7 @@ export type BasicType = {
   aliases: string[];
   displayAliases?: string[];
   brands?: string[];
+  familyKey?: string;
 };
 
 const alphabetical = new Intl.Collator('en-ZA', { numeric: true, sensitivity: 'base' });
@@ -96,7 +97,7 @@ export function createBasicPickerSearch<T>(
   });
   const byName = createBasicTypeSearch(choices, row => ({ label: row.label, aliases: [] }));
   const browse = byName('');
-  return (query: string) => {
+  return (query: string, modelFamilies?: ReadonlySet<string>) => {
     const term = normalise(query);
     if (!term) return browse;
     const titles = new Map<T, string>();
@@ -106,7 +107,15 @@ export function createBasicPickerSearch<T>(
         titles.set(row.option, row.label);
       }
     }
-    return byFamily(query).map(option => ({
+    const results = byFamily(query);
+    if (modelFamilies?.size) {
+      const seen = new Set(results);
+      for (const option of byFamily('')) {
+        const key = describe(option).familyKey;
+        if (key && modelFamilies.has(key) && !seen.has(option)) results.push(option);
+      }
+    }
+    return results.map(option => ({
       option, label: titles.get(option) ?? describe(option).label,
     }));
   };

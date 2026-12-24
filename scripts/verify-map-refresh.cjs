@@ -169,7 +169,7 @@ async function main() {
   await page.$eval('[data-test-marker="Pump station"]',pin=>pin.click());
   await page.waitForFunction(()=>document.querySelector('article[class*=selectedAssetCard]')?.textContent.includes('Fixed location'));
   assert.equal(await page.$(copySerial),null,'No copy button without a serial');
-  assert(await page.$eval(pane,e=>e.textContent.includes('No photo yet') && !!e.querySelector('a[href*="maps"]')));
+  assert(await page.$eval(pane,e=>e.querySelector('[data-photo-notice] strong')?.innerText==='No photos available' && !!e.querySelector('[data-photo-notice] svg') && !!e.querySelector('a[href*="maps"]')));
   await click('Update location');
   await page.waitForSelector('[aria-label="Change asset movement"]');
   assert.match(await page.$eval('[role="dialog"]',dialog=>dialog.textContent), /Pump station.*Fixed location/s);

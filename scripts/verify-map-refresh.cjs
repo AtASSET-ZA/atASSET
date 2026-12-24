@@ -21,7 +21,7 @@ async function main() {
   const currentWrites = [];
   let trailerSite = '';
   let movementConfirmed = false;
-  const unmapped={...asset,id:'trailer',title:'Farm trailer',registerId:'yard',registerName:'Yard',registerLabel:'Yard',publicAssetCode:'MAP-004',lastKnownLat:null,lastKnownLng:null,lastKnownLocationText:'',serialNumber:'TR-004'};
+  const unmapped={...asset,id:'trailer',title:'Year Unknown Farm trailer',registerId:'yard',registerName:'Yard',registerLabel:'Yard',publicAssetCode:'MAP-004',lastKnownLat:null,lastKnownLng:null,lastKnownLocationText:'',serialNumber:'TR-004'};
   const land={...asset,id:'farm-land',publicAssetCode:'MAP-003',kind:'property',title:'Farm land',fixedLocation:true,hasSavedPins:true,hasPastRoutes:true,brandName:'',modelName:'',lastKnownLng:22.44,photos:[]};
   page.on('pageerror',e=>errors.push(e.message));
   await page.setRequestInterception(true);
@@ -531,6 +531,15 @@ async function main() {
   await page.waitForSelector('[aria-label="Close Set location"]');
   await click('Yes, it can move');
   await page.waitForFunction(()=>document.body.textContent.includes('Where is the asset now?'));
+  await click('Choose on map');
+  const advance='[data-location-view="map"] [data-keyboard-action]';
+  await page.waitForSelector(advance+':disabled');
+  const fields=await page.$$('[data-location-view="map"] input');
+  await fields[0].type('-33');
+  assert(await page.$(advance+':disabled'));
+  await fields[1].type('21');
+  await page.waitForSelector(advance+':enabled');
+  await click('Back');
   async function coordinates(lat,lng,label) {
     await click('Enter coordinates');
     const inputs=await page.$$('[data-location-view="manual"] input');
@@ -635,6 +644,21 @@ async function main() {
     if (answer==='skip'||answer==='address') await page.waitForSelector(trailerPin,{hidden:true});
     else await page.waitForSelector(trailerPin+'[data-point="'+(answer==='different'?'-32,22':'-33,21')+'"]');
     await page.waitForSelector('[data-test-marker="Pump station"]');
+    if (answer==='skip'||answer==='address') {
+      await page.type('input[placeholder="Search name, serial or registration"]','TR-004');
+      await page.waitForFunction(()=>document.body.textContent.includes('Farm trailer'));
+      assert(!await page.$(trailerPin));
+      assert(!await page.evaluate(()=>document.body.innerText.includes('No mapped assets match')));
+      const result=await page.waitForSelector('#asset-map-asset-list details[open] button');
+      assert.match(await result.evaluate(b=>b.textContent),answer==='skip'?/Set usual location/:/Riverside Farm · Address only/);
+      await page.screenshot({path:'/tmp/storage-'+answer+'.png'});
+      await result.click();
+      await page.waitForSelector('[data-site-option="manual"]');
+      await page.keyboard.press('Escape');
+      await page.waitForSelector('[role="dialog"]',{hidden:true});
+      await page.click('[aria-label="Clear search"]');
+      assert.equal(currentWrites.length,before+1);
+    }
     await click('Manage map assets');
     assert.deepEqual(await counts(),['0 assets','4 assets'],'Manage lists include pins from either map view');
     await click('Manage mapped assets');

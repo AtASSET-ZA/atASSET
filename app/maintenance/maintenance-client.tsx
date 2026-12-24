@@ -173,6 +173,7 @@ type MaintenanceFilters = {
 
 type MaintenanceClientProps = {
   initialAssetId?: string;
+  initialMaintenanceId?: string;
   initialOpenAdd?: boolean;
   initialEntryTiming?: 'done' | 'upcoming';
   initialOpenChecklists?: boolean;
@@ -603,6 +604,7 @@ function recordSearchText(record: MaintenanceRecord): string {
 
 export default function MaintenanceClient({
   initialAssetId = '',
+  initialMaintenanceId = '',
   initialOpenAdd = false,
   initialEntryTiming,
   initialOpenChecklists = false,
@@ -809,6 +811,19 @@ export default function MaintenanceClient({
   const safePage = Math.min(page, totalPages);
   const pagedRecords = filteredRecords.slice((safePage - 1) * pageLimit, safePage * pageLimit);
   const filtersCount = activeFilterCount(activeFilters);
+
+  const openedReminder = useRef('');
+  useEffect(() => {
+    if (isLoading || !initialMaintenanceId || !initialAssetId || initialOpenAdd || initialOpenChecklists ||
+        openedReminder.current === initialMaintenanceId) return;
+    const index = filteredRecords.findIndex(row => row.id === initialMaintenanceId && row.assetId === initialAssetId);
+    if (index < 0) return;
+    openedReminder.current = initialMaintenanceId;
+    const record = filteredRecords[index];
+    setPage(Math.floor(index / pageLimit) + 1);
+    setExpandedRecordId(record.id);
+    if (record.status === 'upcoming') setResumeReview(record.id);
+  }, [initialMaintenanceId, initialAssetId, initialOpenAdd, initialOpenChecklists, isLoading, filteredRecords, pageLimit, setExpandedRecordId]);
 
   useEffect(()=>{
     if(!resumeReview)return;

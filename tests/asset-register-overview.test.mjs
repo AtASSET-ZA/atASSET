@@ -115,7 +115,7 @@ test('overview uses the Shared Assets card layout and Documents Open control', (
   assert.match(card, /<h2>\{title\}<\/h2>/);
   assert.match(card, /className=\{documents.disclosureAction\}/);
   assert.match(overview, /closeLabel="Close overview message"/);
-  assert.match(card, /aria-haspopup="dialog"/);
+  assert.ok(card.includes('aria-haspopup={navigates ? undefined : "dialog"}'), "Only dialog buttons announce a popup");
   assertNoWebsiteReflow(styles);
   assert.match(overview, /Checking the register/);
   assert.match(overview, /Overview unavailable/);
@@ -170,4 +170,56 @@ test('all outstanding messages for each asset appear once, newest first, includi
   assert.deepEqual(updates.map(n=>[n.id,n.assetTitle,n.headline]),[['note:two','Tractor','Note from Farm'],['note:one','Tractor','Note from Farm']]);
   assert.deepEqual(build([asset],[]).map(n=>n.id),['note:two']);
   assert.deepEqual(build([{...asset,openPartnerNotes:[]}],[]),[]);
+});
+
+test('overview routes every outstanding alert to the correct asset and never acknowledges on open', async () => {
+  const {default: ts} = await import('typescript');
+  const file = ts.createSourceFile('overview.tsx', overview, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const functions = file.statements.filter(node => ts.isFunctionDeclaration(node));
+  const code = ts.transpileModule(functions.filter(fn => fn.name?.text !== 'AssetRegisterOverview')
+    .map(fn => fn.getText(file)).join('\n'), {compilerOptions: {target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React}}).outputText;
+  const links = [], calls = [];
+  const [build, direct, clear] = new Function('window', 'maintenanceUnit', code+';return [buildOverviewItems, directAction, clearOverviewItem]')(
+    {location: {href:'https://example.org/asset-register?registerId=farm&action=dispose&convertedAssetId=old', assign: url => links.push(url)}}, () => 'hours');
+  const asset = {id:'a&1', title:'Tractor', issueNoteStatuses:[{id:'p'}, {id:'p'}, {id:'q'}, {id:'read', notedAtIso:'yesterday'}],
+    maintenanceAlerts:['due', 'overdue', 'cancelled', 'done'].map(computedStatus => ({
+      id:computedStatus+'#1', computedStatus, currentUsage:0, dueUsage:10, maintenanceType:'service'
+    })),
+    maintenanceStatuses:[{id:'s'}, {id:'t'}],
+    licenseRenewalAlert:{id:'lic', computedStatus:'due_soon'},
+    openPartnerNotes:[{id:'n', partnerType:'finance', noteText:'Payment'}, {id:'doc', partnerType:'insurance', noteText:'Policy'}]};
+  const actions = {byAsset:new Map([[asset.id, {open:(...args)=>calls.push(args), estimate:'details', suggestion:true}]]),
+    owner:true, budgets:[{id:'b&1', assetId:asset.id, status:'over_budget'}, {id:'other',assetId:'out-of-scope'}]};
+  const items = build([asset], [{name:'Farm', members:[{assetId:asset.id}]}], actions);
+  assert.deepEqual(items.map(i=>i.area).sort(), [
+    'Financial','Financial',...Array(6).fill('Maintenance'),'Paperwork','Paperwork','Valuations','Valuations'
+  ]);
+  assert.ok(items.every(i=>i.umbrellaName==='Farm'));
+  const find = id => items.find(i=>i.id===id);
+  assert.match(find('maintenance:due#1').meta, /Current 0 hours/);
+  for(const id of ['problem:q','licence:lic','suggestion:a&1','estimate:a&1','maintenance:due#1','budget:b&1']) direct(find(id), actions)();
+  assert.deepEqual(calls,[['problem','q'],['licence','lic'],['suggestion',asset.id],['estimate',asset.id]]);
+  assert.deepEqual(links,['/maintenance?assetId=a%261&maintenanceId=due%231','/budgets?budgetId=b%261']);
+  assert.equal(direct(find('maintenance:due#1'), {...actions, owner:false}), null);
+  assert.equal(direct(find('problem:q'), null), null);
+  assert.equal(direct(find('note:n'), actions), null);
+  actions.byAsset.get(asset.id).correction = {id:'c', valuation:true, headline:'Review proposed replacement price'};
+  const correction = build([asset], [], actions).find(item => item.id === 'correction:c');
+  assert.equal(correction.area, 'Valuations');
+  direct(correction, actions)();
+  assert.equal(links.at(-1), '/asset-register?registerId=farm&assetId=a%261&action=review-update#asset-card-a%261');
+  await assert.rejects(clear(find('budget:b&1')), /Review this update/);
+  assert.equal(build([{...asset, issueNoteStatuses:[],latestIssueNoteStatus:{id:'old'}}],[]).some(i=>i.category==='problem'),false);
+});
+
+test('manual duplicate guidance matches serials in the destination register only', async () => {
+  const {default:ts} = await import('typescript');
+  const source = read('app/asset-register/asset-register-client.tsx');
+  const fn = source.slice(source.indexOf('function matchingSerial('),source.indexOf('function assetNeedsEstimateAttention('));
+  const match = new Function(ts.transpile(fn)+'; return matchingSerial;')();
+  const rows = [{registerId:'fleet',serialNumber:' abc001 '},{registerId:'farm',serialNumber:'ABC001'}];
+  assert.equal(match(rows,'farm',' aBc001 '), rows[1]);
+  assert.equal(match(rows,'other','ABC001'), undefined);
+  assert.equal(match(rows,'fleet','abc1'), undefined);
+  assert.equal(match(rows,'fleet',' '), undefined);
 });

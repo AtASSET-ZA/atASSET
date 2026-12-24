@@ -42324,3 +42324,12 @@ button.documentOpenLink {
     white-space: normal;
   }
 }
+
+.serialMatch {
+  margin: .6rem 0;
+  padding: .75rem 1rem;
+  border-inline-start: .25rem solid #cf7c22;
+  color: var(--app-text, #193e34);
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}

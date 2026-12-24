@@ -449,3 +449,25 @@
 :global(html[data-app-theme='dark']) .overviewHint {
   color: #e0eee7;
 }
+
+.updateGroup { min-width: 0; display: grid; gap: .6rem; }
+.updateGroup + .updateGroup { margin-top: .8rem; }
+.areaTitle {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: var(--app-text, #14392f);
+}
+.areaTitle span { font-weight: 700; }
+.detailsButton {
+  font: inherit;
+  font-weight: 700;
+  color: var(--app-text, #153e34);
+  background: var(--app-surface, #fff);
+  border: 1px solid var(--app-line, #94b7aa);
+  border-radius: .85rem;
+  min-height: 2.75rem;
+  padding: .45rem .8rem;
+  cursor: pointer;
+}
+.detailsButton:focus-visible { outline: 3px solid currentColor; outline-offset: 2px; }

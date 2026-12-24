@@ -40,7 +40,7 @@ test('owner Cost Ledger parses asset quick-add entry and returns only that flow'
   assert.match(costClient, /const shouldReturn = quickLaunchActive && quickLaunchReturnTo;/);
   assert.match(costClient, /window\.location\.assign\(shouldReturn\)/);
   assert.match(costClient, /setAssetLockedForFlow\(Boolean\(normalizedAssetId\)\)/);
-  assert.match(costClient, /disabled=\{isSaving \|\| assetLockedForFlow \|\| !assets\.length\}/);
+  assert.match(costClient, /disabled=\{isSaving \|\| assetLockedForFlow \|\| !recurringAssets\.length\}/);
   assert.match(costClient, /This asset is fixed for this quick add\./);
 });
 

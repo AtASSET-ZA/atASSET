@@ -13,6 +13,7 @@ type MaintenancePageProps = {
   searchParams?: {
     desktopMembershipId?: string;
     assetId?: string | string[];
+    maintenanceId?: string | string[];
     add?: string | string[];
     action?: string | string[];
     returnTo?: string | string[];
@@ -46,6 +47,7 @@ export default async function MaintenancePage({ searchParams }: MaintenancePageP
   return (
     <MaintenanceClient
       initialAssetId={initialAssetId}
+      initialMaintenanceId={readSingleSearchParam(searchParams?.maintenanceId).slice(0, 120)}
       initialOpenAdd={initialOpenAdd}
       initialEntryTiming={requestedAction === 'schedule' ? 'upcoming' : requestedAction === 'record' ? 'done' : undefined}
       initialOpenChecklists={Boolean(initialAssetId) && requestedAction === 'checklists'}

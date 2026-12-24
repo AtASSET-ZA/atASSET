@@ -167,7 +167,8 @@ import { websiteLogicalRect, websiteVisibleViewport, currentWebsiteScale, WEBSIT
 
 import Link from 'next/link';
 import { createPortal } from '../../components/WebsitePortal';
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ChangeEvent, type DragEvent as ReactDragEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { PublishActions, type RegisterActions, type BudgetWarning } from './OverviewActions';
+import { useContext, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ChangeEvent, type DragEvent as ReactDragEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import DropdownOverlay from '../../components/DropdownOverlay';
 import AppHeader from '../../components/AppHeader';
 import { desktopRegisterAssets, desktopRegisterSummaries, projectTeamGroups, type TeamRegisterData } from '../../lib/team-register';
@@ -286,6 +287,8 @@ type AssetCostBudgetStatus = 'warning' | 'over_budget';
 type AssetCostBudgetResponse = {
   ok?: boolean;
   budgets?: Array<{
+    id?: string;
+    periodKey?: string;
     assetId?: string | null;
     status?: 'on_track' | AssetCostBudgetStatus;
   }>;
@@ -3873,6 +3876,12 @@ function timestampFromSpecs(specs: Record<string, unknown>, keys: string[]): num
   return 0;
 }
 
+function matchingSerial(assets: RegisterAsset[], registerId: string, input: string) {
+  const serial = input.trim().toUpperCase();
+  if (!serial || !registerId) return undefined;
+  return assets.find(row => row.registerId === registerId && row.serialNumber?.trim().toUpperCase() === serial);
+}
+
 function assetNeedsEstimateAttention(asset: RegisterAsset): boolean {
   return doesEstimateNeedUpdate(asset) && isValuationUpdateAvailable(asset) && staleValuationNeedsAction(asset.specsJson);
 }
@@ -5543,6 +5552,7 @@ export default function AssetRegisterClient({
   const valuesRestricted = Boolean(desktopAccess && !desktopAccess.data.permissions.viewValues);
   const hiddenValue = <span className={styles.restrictedValue} aria-label="Value restricted"><span aria-hidden="true">R ••• •••</span></span>;
   const [assets, setAssets] = useState<RegisterAsset[]>([]);
+  const [budgetWarnings, setBudgetWarnings] = useState<BudgetWarning[]>([]);
   const [costBudgetStatusByAssetId, setCostBudgetStatusByAssetId] = useState<Record<string, AssetCostBudgetStatus>>({});
   const [budgetAssetIds, setBudgetAssetIds] = useState<Set<string>>(new Set());
   const [budgetLookupState, setBudgetLookupState] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -5958,7 +5968,9 @@ export default function AssetRegisterClient({
 
     let cancelled = false;
 
+    let revision = 0;
     async function loadCostBudgetStatuses() {
+      const request = ++revision;
       if (desktopAccess) { setBudgetLookupState('ready'); return; }
       if (!cancelled) setBudgetLookupState('loading');
       try {
@@ -5967,21 +5979,24 @@ export default function AssetRegisterClient({
           credentials: 'include',
         });
         const data = (await response.json().catch(() => null)) as AssetCostBudgetResponse | null;
-        if (cancelled) return;
+        if (cancelled || request !== revision) return;
         if (!response.ok || !data?.ok) throw new Error('Budget lookup failed.');
         setBudgetAssetIds(new Set((data.budgets ?? []).map((budget) => String(budget.assetId ?? '').trim()).filter(Boolean)));
         setBudgetLookupState('ready');
 
         const next: Record<string, AssetCostBudgetStatus> = {};
+        const warnings: BudgetWarning[] = [];
         for (const budget of data.budgets ?? []) {
           const assetId = String(budget.assetId ?? '').trim();
           const status = budget.status;
           if (!assetId || (status !== 'warning' && status !== 'over_budget')) continue;
+          if (budget.id) warnings.push({id: budget.id, assetId, status, periodKey: budget.periodKey});
           if (status === 'over_budget' || !next[assetId]) next[assetId] = status;
         }
+        setBudgetWarnings(warnings);
         setCostBudgetStatusByAssetId(next);
       } catch {
-        if (!cancelled) setBudgetLookupState('error');
+        if (!cancelled && request === revision) setBudgetLookupState('error');
         // Budget highlighting is supplemental; the Asset Register remains usable if it cannot load.
       }
     }
@@ -6817,6 +6832,49 @@ export default function AssetRegisterClient({
     ? assetRegisters.filter(register => register.id !== COMBINED_REGISTER_ID)
     : activeRegister ? [activeRegister] : assetRegisters.filter(register => register.id === activeRegisterId);
   const canUseOwnerOnlyAssetActions = !desktopAccess;
+  const publishOverview = useContext(PublishActions);
+  const openOverviewAction = (asset: RegisterAsset, action: 'problem' | 'licence' | 'estimate' | 'suggestion', issueId: string) => {
+    if (desktopAccess || disposedMode) return;
+    if (action === 'problem') {
+      const issue = noticeStack(asset.issueNoteStatuses, asset.latestIssueNoteStatus).find(row => row.id === issueId && !row.notedAtIso);
+      if (issue) setResolveIssue({...issue, assetId: asset.id, title: asset.title});
+      else setNotice({tone:'warning', message:'This problem is no longer open. Refresh the register to see the latest updates.'});
+    } else if (action === 'licence') openQuickAssetStatusEditor(asset, 'license');
+    else if (action === 'suggestion') setValueReviewAsset(asset);
+    else if (asset.specsJson.automaticValuationStatus === 'needs_details') {
+      openUpdater(asset);
+      setShowAssetUpdateMenu(false);
+    } else openRevalueGuidedDialog(asset);
+  };
+  const latestOverviewAction = useRef(openOverviewAction);
+  useEffect(() => { latestOverviewAction.current = openOverviewAction; });
+  useEffect(() => {
+    if (!publishOverview || desktopAccess || disposedMode) return;
+    const byAsset: RegisterActions['byAsset'] = new Map();
+    const pending = new Set(pendingValueAssets);
+    for (const asset of assets) {
+      const correction = actionableDealerCorrection(asset);
+      byAsset.set(asset.id, {
+        correction: correction ? {
+          id: correction.id,
+          valuation: correction.replacementPriceChanged || correction.status === 'accepted',
+          headline: correction.status === 'accepted' ? 'Review valuation retry'
+            : correction.licenseRenewalDateChanged ? 'Review proposed licence renewal'
+            : correction.replacementPriceChanged ? 'Review proposed replacement price'
+            : 'Review proposed asset details',
+        } : undefined,
+        estimate: !valuesRestricted && assetNeedsEstimateAttention(asset)
+          ? asset.specsJson.automaticValuationStatus === 'needs_details' ? 'details' : 'update'
+          : undefined,
+        suggestion: !valuesRestricted && pending.has(asset.id),
+        open: (action, id) => latestOverviewAction.current(asset, action, id),
+      });
+    }
+    const owner = accountProfile?.accountType === 'owner';
+    publishOverview({byAsset, owner, budgets: owner && budgetLookupState === 'ready' ? budgetWarnings : [], budgetState: budgetLookupState});
+    return () => publishOverview(null);
+  }, [publishOverview, desktopAccess, disposedMode, assets, pendingValueAssets, valuesRestricted, accountProfile?.accountType, budgetWarnings, budgetLookupState]);
+
   const canManageRegisterStructure = canUseOwnerOnlyAssetActions;
   const canManageAssetGroups = canUseOwnerOnlyAssetActions;
   const inGroupCombinedScope = isCombinedRegisterView || (disposedMode && !activeRegisterId);
@@ -8860,7 +8918,19 @@ export default function AssetRegisterClient({
     setCurrentPage(targetPage + 1);
     scrollToAssetCard(focusAssetId, true);
 
-    if (focusAction === 'dispose' && canUseOwnerOnlyAssetActions && !disposedMode && !busyDeleteId) {
+    if (focusAction === 'review-update' && canUseOwnerOnlyAssetActions && !disposedMode) {
+      window.requestAnimationFrame(() => {
+        const banner = document.getElementById(`asset-correction-${focusAssetId}`);
+        const activity = banner?.closest('details');
+        if (!banner || !activity) {
+          setNotice({tone:'warning', message:'This proposed update is no longer available. Check the asset history.'});
+          return;
+        }
+        activity.open = true;
+        banner.focus({preventScroll:true});
+        banner.scrollIntoView({block:'center'});
+      });
+    } else if (focusAction === 'dispose' && canUseOwnerOnlyAssetActions && !disposedMode && !busyDeleteId) {
       handleDeleteFromDialog(matchingAsset);
     } else if (!desktopAccess && shouldOpenMarketplaceModal && matchingAsset) {
       window.setTimeout(() => {
@@ -15125,6 +15195,9 @@ export default function AssetRegisterClient({
   const selectedManualAssetType = assetFormKind === 'other' && assetDraft.customAssetType
     ? { ...manualAssetType, label: assetDraft.customAssetType } : manualAssetType;
   const machineIdentity = assetFormKind !== 'property' && assetFormKind !== 'stock';
+  const serialMatch = machineIdentity && !editingAsset && isAssetModalOpen && !desktopAccess
+    ? matchingSerial(assets, addAssetTargetRegisterId || activeRegister?.id || activeRegisterId || '', assetDraft.serialNumber)
+    : undefined;
   const detailChecks = [
     {label:'asset name',value:assetDraft.title},
     ...(machineIdentity ? [
@@ -16826,7 +16899,7 @@ export default function AssetRegisterClient({
                               {dealerAssetCorrection && !canUseOwnerOnlyAssetActions && <p>{dealerCorrectionLabel}</p>}
                               {hasValueSuggestion && <div className={styles.partnerNoteBanner}><div className={styles.partnerNoteText}><strong>Value suggestion awaiting review</strong><p>The current asset value has not changed.</p></div><button className={styles.primaryButton} onClick={()=>setValueReviewAsset(asset)}>Review value</button></div>}
                               {dealerAssetCorrection && canUseOwnerOnlyAssetActions ? (
-                                <div className={`${styles.dealerCorrectionBanner} ${dealerCorrectionRevaluationAlert ? styles.dealerCorrectionBannerWarning : ''}`} role="status">
+                                <div id={`asset-correction-${asset.id}`} tabIndex={-1} className={`${styles.dealerCorrectionBanner} ${dealerCorrectionRevaluationAlert ? styles.dealerCorrectionBannerWarning : ''}`} role="status">
                                   <div className={styles.dealerCorrectionCopy}>
                                     <span className={styles.dealerCorrectionIcon} aria-hidden="true">{dealerCorrectionRevaluationAlert ? '!' : '✓'}</span>
                                     <div>
@@ -17849,6 +17922,7 @@ export default function AssetRegisterClient({
                             <span>{editingAsset ? 'Serial / VIN' : 'Serial'}</span>
                             <input
                               value={assetDraft.serialNumber}
+                              aria-describedby={serialMatch ? 'matching-register-serial' : undefined}
                               onChange={(event) =>
                                 setAssetDraft((current) => ({
                                   ...current,
@@ -17869,6 +17943,9 @@ export default function AssetRegisterClient({
                         </div>
                       ) : null}
 
+                      {serialMatch && <p id="matching-register-serial" className={styles.serialMatch} role="status">
+                        <strong>Check the serial number.</strong> {serialMatch.title} already uses this serial or VIN in this register.
+                      </p>}
                       {editingAsset && !desktopAccess && assetDraft.sheetDetails.length > 0 && <div className={`${styles.assetTripleGrid} ${updateStyles.compactGrid}`} data-details-section="identity">
                         {assetDraft.sheetDetails.map((detail, index) => <label data-asset-detail-edit-target={`sheet-${index}`} key={detail.name} className={styles.field}>
                           <span>{detail.name}</span><input value={detail.value} maxLength={250} onChange={event => {

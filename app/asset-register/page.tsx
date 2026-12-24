@@ -8,6 +8,7 @@ import { requireActivePageAccess } from "../../lib/account-access";
 import { listAssetRegisters } from "../../lib/asset-registers";
 import ValuationSavedNotice from '../../components/ValuationSavedNotice';
 import AssetRegisterClient from "./asset-register-client";
+import OverviewActions from './OverviewActions';
 import AssetRegisterOverview from "./asset-register-overview";
 import DealerRegisterGateway from "./dealer-register-gateway";
 
@@ -41,7 +42,7 @@ export default async function AssetRegisterPage({
         redirect(`/asset-register?dealerView=dealer&registerId=${encodeURIComponent(primaryRegister.id)}`);
       }
       return (
-        <>
+        <OverviewActions>
           <AnnualReviewNotice />
           <AssetRegisterClient
             meterBusinessCredits={Boolean(profile.meteredBusiness)}
@@ -50,13 +51,13 @@ export default async function AssetRegisterPage({
           />
           <ValuationSavedNotice assetId={searchParams?.convertedAssetId} />
           <AssetRegisterOverview />
-        </>
+        </OverviewActions>
       );
     }
 
     if (requestedView === "client" && requestedRegister && requestedRegister.id !== primaryRegister?.id) {
       return (
-        <>
+        <OverviewActions>
           <AnnualReviewNotice />
           <AssetRegisterClient
             meterBusinessCredits={Boolean(profile.meteredBusiness)}
@@ -65,7 +66,7 @@ export default async function AssetRegisterPage({
           />
           <ValuationSavedNotice assetId={searchParams?.convertedAssetId} />
           <AssetRegisterOverview />
-        </>
+        </OverviewActions>
       );
     }
 
@@ -76,7 +77,7 @@ export default async function AssetRegisterPage({
     if (requestedRegister) {
       const dealerRegisterMode = requestedRegister.id === primaryRegister?.id ? "dealer" : "client";
       return (
-        <>
+        <OverviewActions>
           <AnnualReviewNotice />
           <AssetRegisterClient
             meterBusinessCredits={Boolean(profile.meteredBusiness)}
@@ -85,7 +86,7 @@ export default async function AssetRegisterPage({
           />
           <ValuationSavedNotice assetId={searchParams?.convertedAssetId} />
           <AssetRegisterOverview />
-        </>
+        </OverviewActions>
       );
     }
 
@@ -98,10 +99,10 @@ export default async function AssetRegisterPage({
   }
 
   return (
-    <>
+    <OverviewActions>
       <AssetRegisterClient />
       <ValuationSavedNotice assetId={searchParams?.convertedAssetId} />
       <AssetRegisterOverview />
-    </>
+    </OverviewActions>
   );
 }

@@ -225,3 +225,20 @@
   outline:3px solid var(--app-info,#2672ac); outline-offset:3px;
 }
 .mapCards > button[data-tracking-method=existing] { --tone:#7648aa; }
+
+/* On very narrow phones leave the entire card width for location labels. */
+@layer registerActionLayout {
+  @container location-choices (max-width: 13rem) {
+    .choiceGrid.choiceGrid > button {
+      grid-template-columns: minmax(0, 1fr) !important;
+      justify-items: center !important;
+      --action-padding: .25rem;
+    }
+    .choiceGrid.choiceGrid > button > span {
+      grid-area: 2 / 1 !important;
+    }
+    .choiceGrid.choiceGrid > button > span > :is(strong, small) {
+      text-align: center !important;
+    }
+  }
+}

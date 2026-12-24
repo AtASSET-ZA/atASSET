@@ -3365,14 +3365,14 @@
 .recentAdvertSummary button { cursor: pointer; font: inherit; }
 .recentAdvertSurface .advertToolbar.parityToolbar {
   display: grid !important;
-  grid-template-columns: minmax(0, 1fr) 11rem 11rem auto auto !important;
+  grid-template-columns: minmax(0, 1fr) 12.5rem 12rem auto auto !important;
 }
 .advertToolbar button[aria-haspopup="listbox"] {
   height: 100%;
   background: var(--app-surface, white);
 }
-.advertDates { position: relative; display: grid; min-width: 0; }
-.advertDates > svg {
+.advertChoice { position: relative; display: grid; min-width: 0; }
+.advertChoice > svg {
   position: absolute;
   left: .9rem;
   top: 50%;
@@ -3380,7 +3380,7 @@
   pointer-events: none;
   z-index: 1;
 }
-.advertDates button[aria-haspopup="listbox"] { padding-left: 2.55rem; }
+.advertChoice button[aria-haspopup="listbox"] { padding-left: 2.55rem; }
 .viewMarketplace {
   display: inline-flex;
   justify-content: center;
@@ -3395,7 +3395,7 @@
   font-weight: 750;
 }
 .viewMarketplace:hover { background: #07533c; }
-.advertDates > svg, .viewMarketplace svg, .advertState svg {
+.advertChoice > svg, .viewMarketplace svg, .advertState svg {
   width: 1.15rem;
   height: 1.15rem;
   flex: none;
@@ -3443,6 +3443,7 @@
 }
 @media (max-width: 600px) {
   :global(:where(html:not(:has([data-website-canvas])))) .recentAdvertSurface .advertMetrics {
+    margin-bottom: .75rem;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: .45rem;
   }
@@ -3459,8 +3460,8 @@
     padding-inline: .5rem;
     gap: .15rem;
   }
-  :global(:where(html:not(:has([data-website-canvas])))) .advertToolbar button strong { font-size: .8rem; }
-  :global(:where(html:not(:has([data-website-canvas])))) .advertDates > svg { display: none; }
+  :global(:where(html:not(:has([data-website-canvas])))) .advertToolbar .advertChoice button strong { font-size: .8rem; }
+  :global(:where(html:not(:has([data-website-canvas])))) .advertChoice > svg { display: none; }
   :global(:where(html:not(:has([data-website-canvas])))) .advertState { font-size: .8rem; padding: .4rem .55rem; }
 }
 .advertGrid h2 { margin: 0; font-size: 1.1rem; font-weight: 800; line-height: 1.35; }

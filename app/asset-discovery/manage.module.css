@@ -732,3 +732,71 @@
   text-decoration: underline;
   font-weight: 750;
 }
+
+/* A single cue on entry, independent of which view is selected. */
+@media (prefers-reduced-motion: no-preference) {
+  .tabs button {
+    animation: discoveryEntry 2.4s ease-in-out 1;
+  }
+}
+@keyframes discoveryEntry {
+  0%, 33%, 66%, 100% { box-shadow: inset 0 0 0 0 transparent, 0 0 0 transparent; }
+  16% { box-shadow: inset 0 0 0 2px #e64940, 0 0 12px #e6494066; }
+  49% { box-shadow: inset 0 0 0 2px #f59721, 0 0 12px #f5972166; }
+  83% { box-shadow: inset 0 0 0 2px #17ac69, 0 0 12px #17ac6966; }
+}
+
+.controlBar:is(div,section) {
+  box-sizing: border-box;
+  min-width: 0;
+  align-items: stretch;
+  gap: .65rem !important;
+  padding: .85rem;
+  border-radius: 1.25rem;
+  background: var(--app-surface, white);
+  border: 1px solid var(--app-border, #d1dfdf);
+  box-shadow: 0 5px 16px #10352c0c;
+}
+.controlBar > label,
+.controlBar .toolbarSelect > button,
+.controlBar > button,
+.controlBar > a {
+  min-height: 3.35rem;
+  border-radius: .9rem;
+}
+.controlBar > label,
+.controlBar .toolbarSelect > button {
+  border-color: var(--app-border, #b6c9c3);
+}
+.controlBar > label:focus-within,
+.controlBar .toolbarSelect > button:is(:hover, :focus-visible, [aria-expanded="true"]) {
+  border-color: #19805b;
+}
+.controlBar .toolbarSelect > button {
+  gap: .4rem;
+  padding-right: .55rem;
+}
+.controlBar .toolbarSelect > button > svg {
+  width: 1.85rem;
+  height: 1.85rem;
+  box-sizing: border-box;
+  padding: .2rem;
+  background: #e0f7e8;
+  stroke: #075039;
+  border-radius: 50%;
+}
+@media (max-width: 600px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .controlBar:is(div,section) {
+    padding: .5rem;
+    gap: .4rem !important;
+  }
+  :global(:where(html:not(:has([data-website-canvas])))) .controlBar .toolbarSelect > button > svg {
+    width: 1.25rem;
+    height: 1.25rem;
+    padding: 0;
+  }
+}
+.controlBar > label input[type="search"]::placeholder {
+  color: var(--app-text, #23473f);
+  opacity: .82;
+}

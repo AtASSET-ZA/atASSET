@@ -1544,7 +1544,7 @@ export default function AssetDiscoveryClient({
 
         {compactAppMode ? (
           <section
-            className={`${workspaceStyles.controlsRow} ${styles.toolbar}`}
+            className={`${workspaceStyles.controlsRow} ${styles.toolbar} ${manageStyles.controlBar}`}
             aria-label="Search Asset Discovery"
           >
             <label className={`${mobileStyles.overviewSearch} ${workspaceStyles.searchField} ${styles.searchBox} ${styles.discoveryOverviewSearch}`}>
@@ -1592,7 +1592,7 @@ export default function AssetDiscoveryClient({
           </section>
         ) : (
           <div
-            className={`${assetStyles.toolbar} ${workspaceStyles.controlsRow} ${leadStyles.leadSearchToolbar} ${styles.parityToolbar}`}
+            className={`${assetStyles.toolbar} ${workspaceStyles.controlsRow} ${leadStyles.leadSearchToolbar} ${styles.parityToolbar} ${manageStyles.controlBar}`}
             aria-label="Search Asset Discovery"
           >
             <label className={`${assetStyles.searchWrap} ${workspaceStyles.searchField}`}>
@@ -1620,7 +1620,7 @@ export default function AssetDiscoveryClient({
 
             <div className={leadStyles.leadToolbarActions}>
               {interestFilter}
-            {filters}
+              {filters}
               <button
                 type="button"
                 className={`${assetStyles.secondaryButton} ${workspaceStyles.actionButton} ${workspaceStyles.actionNeutral} ${leadStyles.leadRefreshButton} ${styles.discoveryRefreshButton} ${access?.accountType === "owner" ? styles.ownerDiscoveryRefreshButton : ""}`}

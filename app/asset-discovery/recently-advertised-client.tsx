@@ -706,7 +706,7 @@ export default function RecentlyAdvertisedClient({
       </section>
 
       <section
-        className={`${assetStyles.toolbar} ${workspaceStyles.controlsRow} ${leadStyles.leadSearchToolbar} ${styles.parityToolbar} ${styles.advertToolbar}`}
+        className={`${assetStyles.toolbar} ${workspaceStyles.controlsRow} ${leadStyles.leadSearchToolbar} ${styles.parityToolbar} ${styles.advertToolbar} ${manage.controlBar}`}
         aria-label="Search advertised assets"
       >
         <label className={`${assetStyles.searchWrap} ${workspaceStyles.searchField}`}>
@@ -726,9 +726,14 @@ export default function RecentlyAdvertisedClient({
           ) : null}
         </label>
 
-        <FriendlySelect className={manage.toolbarSelect} appearance="owner" label="Advert status"
-          value={status} onChange={filterStatus} options={statuses} />
-        <div className={styles.advertDates}>
+        <div className={styles.advertChoice}>
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
+            <path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5" />
+          </svg>
+          <FriendlySelect className={manage.toolbarSelect} appearance="owner" label="Advert status"
+            value={status} onChange={filterStatus} options={statuses} />
+        </div>
+        <div className={styles.advertChoice}>
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
             <rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 2v6m10-6v6M3 11h18"/>
           </svg>

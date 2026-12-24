@@ -2262,6 +2262,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
       label: family.basicType?.label ?? family.familyLabel,
       aliases: family.basicType?.aliases ?? [family.familyKey],
       displayAliases: family.basicType?.displayAliases,
+      brands: family.basicType?.brands,
       group: `${family.basicCatalogue?.groupLabel ?? ''} ${family.sectorLabel}`,
     });
     // On the website, ValuationFlowPolish expands the source buttons in its dialog.
@@ -6378,7 +6379,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
         {!compactAppMode ? (
           <div className={styles.equipmentStageIntro}>
             <h2 className={styles.stepTitle}>Choose {getAssetTypeLabel(selectedSector)}</h2>
-            <p className={styles.stepText}>{basicEstimateActive ? 'Search in English or Afrikaans.' : `Search or select the ${getAssetTypeLabel(selectedSector)}.`}</p>
+            <p className={styles.stepText}>{basicEstimateActive ? 'Search by asset type or brand in English or Afrikaans.' : `Search or select the ${getAssetTypeLabel(selectedSector)}.`}</p>
           </div>
         ) : null}
 
@@ -6400,7 +6401,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
               }}
               onFocus={() => setEquipmentDropdownOpen(true)}
               aria-label={`Search ${getAssetTypeLabel(selectedSector)}`}
-              placeholder={basicEstimateActive && compactAppMode ? 'Search in English or Afrikaans' : getSearchPlaceholder(selectedSector, 'family')}
+              placeholder={basicEstimateActive ? 'Search asset type or brand' : getSearchPlaceholder(selectedSector, 'family')}
               autoComplete="off"
             />
           </label>
@@ -6434,6 +6435,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
                       aria-describedby={basicEstimateActive ? `basic-family-description-${index}` : undefined}
                       data-family-description={basicEstimateActive ? family.familyLabel : undefined}
                       data-family-label={family.basicType?.label ?? family.familyLabel}
+                      data-family-brands={family.basicType?.brands?.join('|')}
                       data-family-display-aliases={family.basicType?.displayAliases?.join('|')}
                       data-family-aliases={family.basicType?.aliases.join('|')}
                       data-family-sector={family.basicType ? family.sectorLabel : undefined}

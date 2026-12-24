@@ -103,6 +103,7 @@ type FamilyOption = {
   selected: boolean;
   aliases?: string;
   displayAliases?: string;
+  brands?: string;
   description?: string;
   sector?: string;
 };
@@ -167,6 +168,7 @@ function sameOptions(left: FamilyOption[], right: FamilyOption[]): boolean {
       && option.label === candidate.label
       && option.meta === candidate.meta
       && option.description === candidate.description
+      && option.brands === candidate.brands
       && option.displayAliases === candidate.displayAliases
       && option.aliases === candidate.aliases
       && option.sector === candidate.sector
@@ -237,6 +239,7 @@ export default function ValuationFlowPolish() {
         label: option.label,
         aliases: option.aliases?.split('|') ?? [],
         displayAliases: option.displayAliases?.split('|').filter(Boolean),
+        brands: option.brands?.split('|').filter(Boolean),
         group: `${option.meta} ${option.sector ?? ''}`,
       }))
     : null, [familyOptions]);
@@ -356,6 +359,7 @@ export default function ValuationFlowPolish() {
           selected: button.className.includes('equipmentDropdownOptionActive') || button.getAttribute('aria-pressed') === 'true',
           aliases: button.dataset.familyAliases,
           displayAliases: button.dataset.familyDisplayAliases,
+          brands: button.dataset.familyBrands,
           description: button.dataset.familyDescription,
           sector: button.dataset.familySector,
         } satisfies FamilyOption;
@@ -520,7 +524,7 @@ export default function ValuationFlowPolish() {
         <header className={styles.familyModalHeader}>
           <div className={styles.familyModalHeading}>
             <h2 data-estimate-modal-title id={FAMILY_MODAL_TITLE_ID}>{modalTitle}</h2>
-            <p className={valuationStyles.subheader} id={FAMILY_MODAL_DESCRIPTION_ID}>{basicTypeSearch ? 'Search in English or Afrikaans.' : 'Choose the closest match to your asset.'}</p>
+            <p className={valuationStyles.subheader} id={FAMILY_MODAL_DESCRIPTION_ID}>{basicTypeSearch ? 'Search by asset type or brand in English or Afrikaans.' : 'Choose the closest match to your asset.'}</p>
           </div>
           <button
             type="button"
@@ -544,7 +548,7 @@ export default function ValuationFlowPolish() {
               type="search"
               value={familySearch}
               onChange={(event) => setFamilySearch(event.target.value)}
-              placeholder={`Search ${familyTypeLabel}`}
+              placeholder={basicTypeSearch ? 'Search asset type or brand' : `Search ${familyTypeLabel}`}
               autoComplete="off"
             />
             {familySearch ? (

@@ -136,6 +136,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
      ['tractor_front_loader','Loader - Tractor Front End','Tractor Front Loader|voorlaaier|trekkerlaaier|trekker voorlaaier','Loaders','Tractor Front Loader'],
    ]){
      const b=document.createElement('button');
+     if (key==='orchard_vineyard_tractor'||key==='round_baler') b.dataset.familyBrands='John Deere';
      const cards={rotary_tiller:'rotavator',orchard_vineyard_tractor:'wingerdtrekker|boordtrekker',
        field_cultivator:'ghrop',round_baler:'rondebaler|rolbaler',tractor_front_loader:'voorlaaier|trekker voorlaaier'};
      Object.assign(b.dataset,{familyLabel:label,familyAliases:aliases,familyDisplayAliases:cards[key],familyGroup:group,familyDescription});
@@ -149,6 +150,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    ['ghrop','field_cultivator','Ghrop','Field Cultivator'],
    ['boord trekker','orchard_vineyard_tractor','Boordtrekker','Orchard & Vineyard Tractor'],
    ['baler - round','round_baler','Baler - Round','Round Baler'],
+   ['john deere baler','round_baler','Baler - Round','Round Baler'],
    ['round bale press','round_baler','Baler - Round','Round Baler'],
    ['rolbaler','round_baler','Rolbaler','Round Baler'],
    ['voorlaaier','tractor_front_loader','Voorlaaier','Tractor Front Loader'],

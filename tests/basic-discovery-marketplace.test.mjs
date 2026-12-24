@@ -517,20 +517,27 @@ test('recent adverts resolve Basic snapshots and live fallbacks with public-safe
     await db.exec(`alter table asset_register_items add column marketplace_published_at timestamp;
       alter table marketplace_listings add column withdrawn_at timestamp, add column normalized_model_name text,
         add column seller_phone text, add column seller_email text, alter column id set default gen_random_uuid()`);
+    await db.exec("create unique index uq_marketplace_one_live_listing_per_asset on marketplace_listings(asset_register_item_id) where status='live'");
     const { snapshot } = load('marketplace-db', db, '\nexports.snapshot = createMarketplaceListingSnapshot;');
     const register = { id: '00000000-0000-0000-0000-000000000001', user_id: 'owner', title: 'Mulcher',
       kind: 'equipment', year_model: null, life_worked_percent: 80, condition: 'used', marketplace_price_ex_vat: 10000,
       specs_json: { usageMode: 'percentage', privateReference: 'PRIVATE FLEET NOTE' }, note: 'PRIVATE FLEET NOTE' };
     await db.exec("update asset_register_items set marketplace_published_at='2027-01-10'");
     await assert.rejects(snapshot(register,{query:async()=>{throw Error('archive failure')}}),/archive failure/);
-    await snapshot(register);
+    const publish = asset => db.transaction(tx => snapshot(asset, tx));
+    await publish(register);
+    // A failed replacement must roll back the withdrawal of the live version.
+    await assert.rejects(publish({ ...register, sector_id: 'invalid' }), /invalid input syntax/);
+    await assert.rejects(publish({ ...register, user_id: 'other' }), { code: '23505' });
     const live = await db.query("select specs_json, description from marketplace_listings where status = 'live'");
     assert.equal(live.rows.length, 1);
     assert.equal(live.rows[0].specs_json.usageAmount, 80);
     assert.equal(live.rows[0].specs_json.conditionLabel, 'Used');
     assert.equal(live.rows[0].specs_json.yearModel, null);
     assert.ok(!JSON.stringify(live.rows).includes('PRIVATE FLEET NOTE'));
-    await snapshot({ ...register, life_worked_percent: 90, marketplace_price_ex_vat: 9000, photo_urls:["/original.png","/second.png"], marketplace_seller_name:"Original advertiser" });
+    await publish({ ...register, life_worked_percent: 90, marketplace_price_ex_vat: 9000, photo_urls:["/original.png","/second.png"], marketplace_seller_name:"Original advertiser" });
+    const dates = await db.query("select distinct published_at::date::text as day from marketplace_listings where specs_json ? 'marketplaceFactsVersion'");
+    assert.deepEqual(dates.rows, [{ day: '2027-01-10' }]);
     const saved = await db.query("select status, specs_json->>'usageAmount' as reading from marketplace_listings where specs_json ? 'marketplaceFactsVersion' order by reading");
     assert.deepEqual(saved.rows, [{ status: 'withdrawn', reading: '80' }, { status: 'live', reading: '90' }]);
     await db.exec(`alter table account_profiles add column share_archived_adverts boolean not null default false,

@@ -440,7 +440,7 @@ function buildMarketplaceListingTitle(row: MarketplaceAssetRow, fallbackTitle?: 
 
 async function createMarketplaceListingSnapshot(
   row: MarketplaceAssetRow,
-  db: Pick<import('pg').PoolClient, 'query'> = getDb(),
+  db: Pick<import('pg').PoolClient, 'query'>,
 ): Promise<void> {
   const assetId = asText(row.id);
   const userId = asText(row.user_id);
@@ -461,13 +461,16 @@ async function createMarketplaceListingSnapshot(
     throw new Error('MARKETPLACE_PUBLISH_FAILED');
   }
 
+  // The register update locks this asset in the caller's transaction. Finish
+  // archiving before inserting so the one-live-listing index is never violated.
+  await db.query(
+    `update marketplace_listings
+     set status = 'withdrawn', withdrawn_at = coalesce(withdrawn_at, now()), updated_at = now()
+     where user_id = $1 and asset_register_item_id = $2::uuid and status = 'live'`,
+    [userId, assetId],
+  );
   await db.query(
     `
-      with previous_advert as (
-        update marketplace_listings
-        set status = 'withdrawn', withdrawn_at = coalesce(withdrawn_at, now()), updated_at = now()
-        where user_id = $1 and asset_register_item_id = $2::uuid and status = 'live'
-      )
       insert into marketplace_listings (
         user_id, asset_register_item_id, status, title, description, asking_price_ex_vat,
         province, area, seller_name, seller_company, seller_phone, seller_email,

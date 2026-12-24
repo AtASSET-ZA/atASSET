@@ -3866,22 +3866,22 @@
 .createListingChoiceCard[data-tone="amber"] { --choice-colour: #c47b23; }
 .accountCreateListingDialog .createListingChoiceCard strong {
   color: var(--app-text, #12352d) !important;
-  font-size: 1rem !important;
+  font-size: 1.125rem !important;
   font-weight: 800 !important;
   line-height: 1.3 !important;
   letter-spacing: -0.02em !important;
 }
 .accountCreateListingDialog .createListingChoiceIcon {
-  width: 3.25rem;
-  height: 3.25rem;
+  width: 3.5rem;
+  height: 3.5rem;
   border-radius: .9rem;
   color: color-mix(in srgb, var(--choice-colour) 70%, var(--app-text, #143d34));
   background: var(--choice-tint);
   border: 2px solid var(--choice-line);
 }
 .accountCreateListingDialog .createListingChoiceIcon svg {
-  width: 1.75rem;
-  height: 1.75rem;
+  width: 2rem;
+  height: 2rem;
   stroke-width: 1.8;
 }
 .accountCreateListingDialog .createListingFooter {
@@ -3915,7 +3915,7 @@
 }
 .accountCreateListingDialog .createListingChoiceCopy small {
   color: var(--app-muted, #64746a);
-  font-size: 0.88rem;
+  font-size: 1rem;
   font-weight: 650;
   line-height: 1.45;
 }

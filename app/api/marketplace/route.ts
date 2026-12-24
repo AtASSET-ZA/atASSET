@@ -14,16 +14,6 @@ import { isMiddlemanAccountSubtype } from '../../../lib/middleman-account';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-type ErrorLike = {
-  message?: unknown;
-  detail?: unknown;
-  hint?: unknown;
-  code?: unknown;
-  table?: unknown;
-  column?: unknown;
-  constraint?: unknown;
-};
-
 function unauthorized() {
   return NextResponse.json({ ok: false, error: 'You must be signed in.' }, { status: 401 });
 }
@@ -56,39 +46,15 @@ function normalizePhotos(value: unknown): string[] {
 }
 
 function formatUnknownError(error: unknown, fallback: string): string {
-  if (error instanceof Error && error.message) {
-    const details = error as ErrorLike;
-    return [
-      error.message,
-      typeof details.detail === 'string' ? details.detail : '',
-      typeof details.hint === 'string' ? `hint: ${details.hint}` : '',
-      typeof details.column === 'string' ? `column: ${details.column}` : '',
-      typeof details.table === 'string' ? `table: ${details.table}` : '',
-      typeof details.constraint === 'string' ? `constraint: ${details.constraint}` : '',
-      typeof details.code === 'string' ? `code: ${details.code}` : '',
-    ]
-      .filter(Boolean)
-      .join(' | ');
-  }
-
-  if (typeof error === 'object' && error !== null) {
-    const details = error as ErrorLike;
-    const parts = [
-      typeof details.message === 'string' ? details.message : '',
-      typeof details.detail === 'string' ? details.detail : '',
-      typeof details.hint === 'string' ? `hint: ${details.hint}` : '',
-      typeof details.column === 'string' ? `column: ${details.column}` : '',
-      typeof details.table === 'string' ? `table: ${details.table}` : '',
-      typeof details.constraint === 'string' ? `constraint: ${details.constraint}` : '',
-      typeof details.code === 'string' ? `code: ${details.code}` : '',
-    ].filter(Boolean);
-
-    if (parts.length) {
-      return parts.join(' | ');
+  if (typeof error === 'object' && error !== null && 'code' in error) {
+    if (error.code === '23505' && 'constraint' in error &&
+        error.constraint === 'uq_marketplace_one_live_listing_per_asset') {
+      return 'This asset already has a live listing. Refresh the Asset Register and open the existing listing to edit it.';
     }
+    return fallback;
   }
-
-  return fallback;
+  if (!(error instanceof Error) || !error.message || error.message === 'MARKETPLACE_PUBLISH_FAILED') return fallback;
+  return error.message;
 }
 
 async function getOptionalSession() {

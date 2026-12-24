@@ -1,22 +1,21 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import FriendlySelect from "../account/friendly-select";
-import { interests } from "../../lib/discovery-listing";
+import manage from "./manage.module.css";
 import s from "./filters.module.css";
 
 export const defaults = {
-  type:"all", province:"all", condition:"", minYear:"", maxYear:"",
+  province:"all",
   minPrice:"", maxPrice:"", status:"all", interest:"", period:"all", pinned:"",
 };
 type Criteria = typeof defaults;
 type Option = {value:string; label:string};
 type Props = {
   value: Criteria;
-  types: Option[];
+  prices?: boolean;
   provinces: Option[];
-  dates?: Option[];
-  statuses?: Option[];
+
   personal: boolean;
   apply:(next:Criteria)=>void;
 };
@@ -42,80 +41,41 @@ export function Matches({count,loading,filters,clear,search}:{
   </div>;
 }
 
-const access = [
-  {value:"all",label:"All access statuses"},
-  {value:"required",label:"Approval required"},
-  {value:"pending",label:"Awaiting approval"},
-  {value:"approved",label:"Access approved"},
-  {value:"temporarily_denied",label:"Access declined"},
-];
-const conditions = ["Excellent","Good","Fair","Used","Serious Wear","Poor","New","As new","Very good","Damaged","Refurbished","Requires attention"];
-const options = (values:readonly string[])=>values.map(value=>({value,label:value}));
+function PriceRange({value,apply}:Pick<Props,"value"|"apply">) {
+  const [min,setMin] = useState(value.minPrice);
+  const [max,setMax] = useState(value.maxPrice);
+  const reversed = !!min && !!max && Number(min)>Number(max);
+  useEffect(() => {
+    setMin(value.minPrice);
+    setMax(value.maxPrice);
+  },[value.minPrice,value.maxPrice]);
+  useEffect(() => {
+    if (reversed || (min === value.minPrice && max === value.maxPrice)) return;
+    const timer = window.setTimeout(()=>apply({...value,minPrice:min,maxPrice:max}),250);
+    return ()=>window.clearTimeout(timer);
+  },[min,max,reversed,value,apply]);
+  return <div className={s.range} role="group" aria-label="Asking price (R excl. VAT)">
+    <input aria-label="Asking price (R excl. VAT) minimum" inputMode="numeric" placeholder="Min R"
+      value={min} maxLength={15} onChange={e=>setMin(e.target.value.replace(/\D/g,""))}/>
+    <span>–</span>
+    <input aria-label="Asking price (R excl. VAT) maximum" inputMode="numeric" placeholder="Max R"
+      value={max} maxLength={15} onChange={e=>setMax(e.target.value.replace(/\D/g,""))}/>
+    {reversed && <small role="alert">Minimum exceeds maximum</small>}
+  </div>;
+}
 
-export default function DiscoveryFilters({value,types,provinces,dates,statuses,personal,apply}:Props) {
-  const ref=useRef<HTMLDialogElement>(null);
-  const [draft,setDraft]=useState(defaults);
-  const active=activeCount(value);
-  const change=(key:keyof Criteria,next:string)=>setDraft(prev=>({...prev,[key]:next}));
-  function select(key:keyof Criteria,label:string,items:Option[],all?:string) {
-    const choices = all ? [{value:defaults[key],label:all},...items.filter(o=>o.value && o.value!=="all")] : [...items];
-    if(draft[key] && !choices.some(o=>o.value===draft[key])) choices.push({value:draft[key],label:draft[key]});
-    return <FriendlySelect inDialog appearance="owner" label={label} value={draft[key]}
-      options={choices} onChange={next=>change(key,next)}/>;
-  }
-  const lastYear=new Date().getFullYear()+2;
-  function range(label:string,from:"minYear"|"minPrice",to:"maxYear"|"maxPrice") {
-    const year=from==="minYear";
-    return <fieldset className={s.range}>
-      <legend>{label}</legend>
-      {[from,to].map((key,i)=><input key={key} aria-label={label+(i?" maximum":" minimum")}
-        type="number" inputMode="numeric" placeholder={i?"Max":"Min"} value={draft[key]}
-        min={year?1900:0} max={year?lastYear:999999999999999} step="1"
-        onChange={e=>change(key,e.target.value)}/>)}
-    </fieldset>;
-  }
-  const reversed=(min:string,max:string)=>min && max && Number(min)>Number(max);
-  const error=reversed(draft.minYear,draft.maxYear) ? "Minimum year exceeds maximum year."
-    : reversed(draft.minPrice,draft.maxPrice) ? "Minimum price exceeds maximum price." : "";
+export default function DiscoveryFilters({value,provinces,prices,personal,apply}:Props) {
+  const choices = [{value:"all",label:"All provinces"},...provinces.filter(p=>p.value && p.value!=="all")];
+  if (!choices.some(p=>p.value===value.province)) choices.push({value:value.province,label:value.province});
   return <>
-    <button type="button" className={s.trigger} aria-label="Filters" aria-haspopup="dialog" onClick={()=>{
-      setDraft(value);
-      ref.current?.showModal();
-    }}>
-      <svg width="19" height="19" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" fill="none" aria-hidden="true">
-        <path d="M2 6h4m5 0h11M2 18h11m5 0h4"/><circle cx="8.5" cy="6" r="2.5"/><circle cx="15.5" cy="18" r="2.5"/>
-      </svg>
-      Filters{active>0 && <span>{active}</span>}
-    </button>
-    <dialog ref={ref} className={s.panel} aria-labelledby="discovery-criteria">
-      <form onSubmit={event=>{
-        event.preventDefault();
-        if(error) return;
-        ref.current?.close();
-        apply(draft);
-      }}>
-        <header>
-          <h2 id="discovery-criteria">{dates?"Advert filters":"Asset filters"}</h2>
-          <button type="button" data-modal-close="true" aria-label="Close filters" onClick={()=>ref.current?.close()}>×</button>
-        </header>
-        <div className={s.fields}>
-          {select("type","Asset type",types,"All types")}
-          {select("province","Province",provinces,"All provinces")}
-          {select("condition","Condition",options(conditions),"All conditions")}
-          {range("Year","minYear","maxYear")}
-          {dates ? range("Asking price (R excl. VAT)","minPrice","maxPrice") :
-            select("interest","Open to",options(interests),"All options")}
-          {(dates || personal) && select("status",dates?"Advert status":"Access status",statuses??access)}
-          {dates && select("period","Date advertised",dates)}
-          {personal && <label className={s.pin}><input type="checkbox" checked={draft.pinned==="1"}
-            onChange={event=>change("pinned",event.target.checked?"1":"")}/>Pinned only</label>}
-        </div>
-        {error && <p role="alert">{error}</p>}
-        <footer>
-          <button type="button" onClick={()=>setDraft(defaults)}>Clear all</button>
-          <button type="submit" disabled={!!error}>Apply filters</button>
-        </footer>
-      </form>
-    </dialog>
+    <FriendlySelect className={`${manage.toolbarSelect} ${s.province}`} appearance="owner" label="Province"
+      options={choices} value={value.province} onChange={province=>apply({...value,province})}/>
+    {prices && <PriceRange value={value} apply={apply}/>}
+    {personal && <button type="button" aria-pressed={value.pinned==="1"} className={s.pin}
+      onClick={()=>apply({...value,pinned:value.pinned?"":"1"})}>
+      <svg viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" fill="none" aria-hidden="true">
+        <path d="M14 3l7 7-3 1-4 4-1 5-9-9 5-1 4-4zM8 16l-6 6"/>
+      </svg>Pinned only
+    </button>}
   </>;
 }

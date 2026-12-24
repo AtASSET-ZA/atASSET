@@ -94,11 +94,12 @@ export function DiscoveryFacts({ facts }: { facts: Array<[string, string]> }) {
   </dl>;
 }
 
-export function PhotoNotice() {
+export function PhotoNotice({ owner = false }: { owner?: boolean }) {
   return <div className={styles.mediaNote}>
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
       <rect x="3" y="3" width="18" height="18" rx="3"/><path d="m3 17 5-5 4 4 4-6 5 7"/><circle cx="8" cy="8" r="1.5"/>
     </svg>
     <strong>No photos available</strong>
+    {owner && <p>The owner hasn’t added any photos yet.</p>}
   </div>;
 }

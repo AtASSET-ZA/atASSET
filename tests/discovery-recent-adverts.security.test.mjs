@@ -280,7 +280,7 @@ test("both Discovery views share one toolbar treatment and archived adverts avoi
   assert.match(discoveryClient, toolbarClasses);
   assert.match(client, toolbarClasses);
   assert.match(client, /label="Date advertised"/);
-  assert.match(client, /label="Advert status"/);
+  assert.match(client, /aria-label="Advert status filters"/);
   assert.doesNotMatch(client, /assetStyles\.filterTriggerButtonActive/);
   assert.match(client, /href="\/marketplace\/browse"/);
   assert.match(read("components/RecentAdvertGallery.tsx"), /Photo unavailable/);

@@ -140,13 +140,6 @@ const EMPTY_PAGINATION: RecentAdvertPagination = {
   hasNextPage: false,
 };
 
-const STATUS_OPTIONS: Array<{ value: string; label: string }> = [
-  { value: "all", label: "All advert statuses" },
-  { value: "available", label: "Available" },
-  { value: "sold", label: "Sold" },
-  { value: "ended", label: "Advert ended" },
-];
-
 function SearchIcon({ className }: IconProps) {
   return (
     <svg
@@ -237,7 +230,7 @@ export default function RecentlyAdvertisedClient({
   });
   const pinRefresh = pins.refreshing;
   const [criteria,setCriteria]=useState(defaults);
-  const [types,setTypes]=useState<FilterOption[]>([]);
+
   const [provinces,setProvinces]=useState<FilterOption[]>([]);
   const [status, setStatus] = useState("all");
   const [period, setPeriod] = useState("all");
@@ -262,9 +255,9 @@ export default function RecentlyAdvertisedClient({
   const ready = useDiscoveryReturn("adverts", { ...criteria, search, currentPage, status, period }, saved => {
     setSearchInput(saved.search);
     setSearch(saved.search);
-    const { type,province,condition,minYear,maxYear,minPrice,maxPrice,pinned } = saved;
-    setCriteria({...defaults,type,province,condition,minYear,maxYear,minPrice,maxPrice,pinned});
-    setStatus(saved.status);
+    const { province,minPrice,maxPrice,pinned } = saved;
+    setCriteria({...defaults,province,minPrice,maxPrice,pinned});
+    setStatus(["available","historical"].includes(saved.status) ? saved.status : "all");
     setPeriod(saved.period);
     setCurrentPage(saved.currentPage);
   }, loading);
@@ -330,7 +323,7 @@ export default function RecentlyAdvertisedClient({
         setArchiveLoaded(false);
         setArchiveFailed(false);
         setAdverts(nextAdverts);
-        setTypes(payload.typeOptions ?? []);
+
         setProvinces(payload.provinceOptions ?? []);
         setSummary(payload.summary ?? EMPTY_SUMMARY);
         setPagination(payload.pagination ?? EMPTY_PAGINATION);
@@ -682,7 +675,7 @@ export default function RecentlyAdvertisedClient({
   const years = new Set(summary.years ?? []);
   if (/^20[0-9]{2}$/.test(period)) years.add(Number(period));
   const applied={...criteria,status,period};
-  const statuses=[...cards.map(({value, label}) => ({value, label})), ...STATUS_OPTIONS.filter(option => ["sold", "ended"].includes(option.value))];
+
   const dates=[
               { value: "all", label: "All dates" },
               ...["7", "30", "90", "365"].map(days => ({value: days, label: `Last ${days} days`})),
@@ -721,7 +714,7 @@ export default function RecentlyAdvertisedClient({
             type="search"
             value={searchInput}
             onChange={(event) => setSearchInput(event.target.value)}
-            placeholder={compactAppMode ? "Search adverts" : "Search by asset, model, advertiser or province"}
+            placeholder={compactAppMode ? "Search adverts" : "Search assets or advertisers"}
             aria-label="Search advertised assets"
           />
           {searchInput ? (
@@ -732,13 +725,6 @@ export default function RecentlyAdvertisedClient({
         </label>
 
         <div className={styles.advertChoice}>
-          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
-            <path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5" />
-          </svg>
-          <FriendlySelect className={manage.toolbarSelect} appearance="owner" label="Advert status"
-            value={status} onChange={filterStatus} options={statuses} />
-        </div>
-        <div className={styles.advertChoice}>
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
             <rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 2v6m10-6v6M3 11h18"/>
           </svg>
@@ -746,12 +732,8 @@ export default function RecentlyAdvertisedClient({
             value={period} onChange={value => { setPeriod(value); setCurrentPage(1); }}
             options={dates} />
         </div>
-        <DiscoveryFilters value={applied} types={types} provinces={provinces} personal={advertiserIdentityVisible}
-          dates={dates} statuses={statuses} apply={next=>{
-            setCriteria({...next,status:"all",period:"all"});
-            setPeriod(next.period);
-            filterStatus(next.status);
-          }}/>
+        <DiscoveryFilters value={criteria} provinces={provinces} personal={advertiserIdentityVisible}
+          prices apply={next=>{ setCriteria(next); setCurrentPage(1); }}/>
         <a href="/marketplace/browse" className={styles.viewMarketplace}>
           View Marketplace
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">

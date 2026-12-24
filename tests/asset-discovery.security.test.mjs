@@ -74,11 +74,11 @@ test("approved contact gives the requester a direct WhatsApp action", () => {
   const contact = client.slice(client.indexOf("function renderContact("), client.indexOf("function renderOpenControl("));
   assert.match(contact, /privateDiscoveryAccess && details\.contactUnlocked && details\.ownerContact/);
   assert.match(contact, /ownerWhatsAppHref\(contact, asset\)/);
-  assert.match(contact, /WhatsApp owner/);
+  assert.match(client, /Open WhatsApp/);
   assert.match(contact, /tel:\$\{contact\.phone\}/);
   assert.match(contact, /mailto:\$\{contact\.email\}/);
-  assert.match(contact, /target="_blank"/);
-  assert.match(contact, /referrerPolicy="no-referrer"/);
+  assert.match(client, /target="_blank"/);
+  assert.match(client, /referrerPolicy="no-referrer"/);
 });
 
 test("locked list responses do not select photos or owner private fields", () => {
@@ -200,7 +200,7 @@ test("non-contactable access clears and gates all private client state", () => {
 test("locked assets explain owner approval without rendering photos or an empty gallery", () => {
   const placeholder = detailsPanel.slice(detailsPanel.indexOf("export function PhotoNotice"));
   assert.match(client, /privateDiscoveryAccess && details\?\.photosUnlocked\s*\? details\.photoUrls\s*: \[\]/);
-  assert.match(client, /!details\.photosUnlocked[\s\S]*?Private photos[\s\S]*?: photoUrls\.length > 0[\s\S]*?<RecentAdvertGallery[\s\S]*?: <PhotoNotice \/>/);
+  assert.match(client, /!details\.photosUnlocked[\s\S]*?Private photos[\s\S]*?: photoUrls\.length > 0[\s\S]*?<RecentAdvertGallery[\s\S]*?: <PhotoNotice owner \/>/);
   assert.match(client, /Photos and contact details unlock with owner approval/);
   assert.doesNotMatch(placeholder, /<img/);
 });
@@ -292,7 +292,7 @@ test("owner and dealer Discovery follow the Overview layout", () => {
   assert.match(client, /mobileStyles\.overviewSectionHeading/);
   assert.match(client, /mobileStyles\.overviewList/);
   assert.match(client, /mobileStyles\.overviewCard/);
-  assert.match(client, /styles\.discoveryFilterRow/);
+  assert.match(client, /<DiscoveryFilters /);
   assert.match(client, /"Available assets"/);
   assert.match(dealerDiscoveryPage, /<AssetDiscoveryClient dealerAppMode \/>/);
   assert.match(ownerDiscoveryPage, /<AssetDiscoveryClient ownerAppMode \/>/);

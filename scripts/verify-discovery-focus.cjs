@@ -56,7 +56,7 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
  const browser=await puppeteer.launch({executablePath:process.env.CANVAS_BROWSER_PATH||await chromium.executablePath(),args:chromium.args,headless:true,pipe:true});
  try{
   const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
-  let accountType='dealer', participationEnabled=true;
+  let noPhotos=false, accountType='dealer', participationEnabled=true;
   let management = false;
   const listings = [
     {...asset,id:'1',brand:'Berti',model:'EKR/S 220 mulcher',year:'',usage:'50% worked',condition:'Fair',visible:true,interests:['Hire','Contracting']},
@@ -120,11 +120,11 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
     const listings = Array.from({ length: Math.min(pageSize, totalItems - offset) }, (_, i) => ({
      ...asset, pinned: i===0 && pinned, interests: i===1 ? [] : ['Hire','Purchase offers','Contracting','General enquiries'], id: String(offset + i + 1), model: 'Hilux ' + (offset + i + 1), year: i ? '2023' : 'Unknown',
     }));
-    return respond({ok: true, access: access(), assets: listings, summary:{totalAssets:totalItems,typeCount:1,provinceCount:1},
+    return respond({ok: true, access: access(), assets: listings, provinceOptions:[{value:'Western Cape',label:'Western Cape'}], summary:{totalAssets:totalItems,typeCount:1,provinceCount:1},
      pagination: {page, pageSize, totalItems, totalPages: Math.ceil(totalItems / pageSize), rangeStart: offset + 1, rangeEnd: offset + listings.length}});
    }
    if(url.includes('/api/asset-discovery')&&!url.includes('/assets/'))return respond({ok:true,access:access(),assets:[{...asset,approvedAtIso:approved?'2026-12-01T12:00:00Z':null,enquiryId:state()?'enquiry-1':null,enquiryStatus:state(),requestAgainAtIso:denied?'2099-01-01T12:00:00Z':null}],pagination:{page:1,pageSize:10,totalItems:1,totalPages:1,rangeStart:1,rangeEnd:1},summary:{totalAssets:1,typeCount:1,provinceCount:1}});
-   if(url.includes('/assets/'))return fail?request.respond({status:500,contentType:'application/json',body:'{"ok":false,"error":"Fixture details unavailable"}'}):respond({ok:true,details:{asset,enquiryStatus:state(),enquiryId:state()?'enquiry-1':null,photosUnlocked:approved||dealerShare,contactUnlocked:approved,photoUrls:approved||dealerShare?[...(failedPhoto?['https://discovery.test/unavailable.jpg']:[]),'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400"><rect width="600" height="400" fill="green"/></svg>']:[],ownerContact:approved?{businessName:'Test equipment owner',phone:'0123456789',email:'owner@example.test',location:'George, Western Cape'}:null,accessSource:approved?'approved_enquiry':dealerShare?'dealer_share':null}});
+   if(url.includes('/assets/'))return fail?request.respond({status:500,contentType:'application/json',body:'{"ok":false,"error":"Fixture details unavailable"}'}):respond({ok:true,details:{asset,enquiryStatus:state(),enquiryId:state()?'enquiry-1':null,photosUnlocked:approved||dealerShare,contactUnlocked:approved,photoUrls:!noPhotos&&(approved||dealerShare)?[...(failedPhoto?['https://discovery.test/unavailable.jpg']:[]),'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400"><rect width="600" height="400" fill="green"/></svg>']:[],ownerContact:approved?{businessName:'Test equipment owner',phone:'0123456789',email:'owner@example.test',location:'George, Western Cape'}:null,accessSource:approved?'approved_enquiry':dealerShare?'dealer_share':null}});
    if(url.startsWith('data:'))return request.continue();
    if(url==='https://discovery.test/')return request.respond({contentType:'text/html',body:'<html><body></body></html>'});
    return request.abort();
@@ -289,27 +289,19 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
     assert.equal(await page.$('[role="dialog"]'), null);
     if (state) assert.equal(await page.$eval(cards, el => getComputedStyle(el).backgroundColor),'rgb(255, 235, 235)');
    }
-   const modal='dialog[open][aria-labelledby="discovery-criteria"]';
-   await page.click('button[aria-label="Filters"]');
-   await page.waitForSelector(modal,{visible:true,timeout:3000});
-   assert(await page.$eval(modal,e=>e.scrollWidth<=e.clientWidth+1 && e.getBoundingClientRect().right<=innerWidth+1));
-   await page.type(modal+' input[aria-label="Year minimum"]','2020');
-   await page.type(modal+' input[aria-label="Year maximum"]','2019');
-   assert(await page.$(modal+' button[type="submit"]:disabled'));
-   await page.click(modal+' footer button:first-child');
-   await choose('Condition','Good');
-   await page.click(modal+' input[type="checkbox"]');
-   const change=page.waitForResponse(r=>r.url().includes('pinned=1') && r.url().includes('condition=Good'),{timeout:5000});
-   await page.click(modal+' button[type="submit"]');
+   assert.equal(await page.$('button[aria-label="Filters"]'),null);
+   await choose('Province','Western Cape');
+   const change=page.waitForResponse(r=>r.url().includes('pinned=1') && new URL(r.url()).searchParams.get('province')==='Western Cape',{timeout:5000});
+   await page.click('aria/Pinned only[role="button"]');
    await change;
    await page.waitForSelector(cards);
    const cleared = page.waitForResponse(r => new URL(r.url()).pathname === '/api/asset-discovery'
-     && !r.url().includes('pinned=') && !r.url().includes('condition='), {timeout:5000});
+     && !r.url().includes('pinned=') && !r.url().includes('province='), {timeout:5000});
    await page.click('aria/Clear all[role="button"]');
    await cleared;
    await page.waitForSelector(pager+' button[aria-label="Page 7"]:enabled');
    await page.waitForSelector(cards);
-   console.log('PASS filters and range validation at '+width);
+   console.log('PASS inline province, pinned only and clear filters at '+width);
    const control = label => pager + ' button[aria-label="' + label + '"]';
    const activeColour = 'rgb(20, 102, 77)';
    for (const label of ['Page 1', 'Show 10 per page']) {
@@ -550,14 +542,18 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
    await clickAction('Enquire');
    const field = details + ' textarea';
    assert.equal(await page.$eval(field, el => el === document.activeElement && el.maxLength === 600), true);
-   await page.type(field, '  ');
+   await page.type(field, 'Would you ');
+   assert.equal(await page.$$eval('[role="dialog"]',els=>els.length),1);
+   assert.equal(await page.$(details+' [aria-label="Owner access"]'), null);
+   assert(await page.$eval(details,el=>el.scrollWidth<=el.clientWidth+1));
+   await page.screenshot({path:path.join(evidence,'send-enquiry-'+width+'.png')});
    assert.equal(await page.$eval(details + ' [type="submit"]', el => el.disabled), false);
-   await clickAction('Cancel');
+   await clickAction('Back');
    await page.waitForFunction(() => document.activeElement?.textContent.trim() === 'Enquire');
    await clickAction('Enquire');
-   assert.equal(await page.$eval(field, el => el.value), '');
+   assert.equal(await page.$eval(field, el => el.value), 'Would you ');
    const message = 'Would you consider selling this asset?';
-   await page.type(field, message);
+   await page.type(field, message.slice('Would you '.length));
    rejectNextEnquiry = true;
    await clickAction('Send enquiry');
    await page.waitForSelector(details + ' [role="alert"]');
@@ -619,6 +615,17 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
   assert.ok(await page.$('#discovery-details-fixture-1'),'closing photos keeps asset details open');
   await page.keyboard.press('Escape');
   assert.equal(await page.$('#discovery-details-fixture-1'),null);
+  noPhotos=true;
+  for (const [width,compact] of [[1440,false],[390,true]]) {
+   await open(width,compact);
+   await page.click(openHilux);
+   await page.waitForSelector(details+' [aria-label="Owner contact"]');
+   assert(await page.$eval(details,el=>el.textContent.includes('No photos available') &&
+    el.textContent.includes('The owner hasn’t added any photos yet.') && !el.querySelector('img') && el.scrollWidth<=el.clientWidth+1));
+   await page.screenshot({path:path.join(evidence,'no-photo-'+width+'.png')});
+   await page.keyboard.press('Escape');
+  }
+  noPhotos=false;
   // The approved detail view must fit the normal desktop canvas and narrow app widths.
   asset.interests=['Hire','Contracting','Purchase offers','General enquiries'];
   failedPhoto=true;
@@ -639,7 +646,11 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
    assert.ok(await page.$eval(details+' header', el=>el.textContent.includes('Access approved')));
    assert.ok(await page.$(details+' a[href="tel:0123456789"]'));
    assert.ok(await page.$(details+' a[href="mailto:owner@example.test"]'));
-   assert.equal(await page.$eval(details+' a[href*="wa.me"]', el=>el.textContent.trim()),'Enquire');
+   await clickAction('Enquire');
+   await choose('Enquiry purpose','Contracting');
+   await page.type(details+' textarea','Is it available?');
+   assert(await page.$eval(details+' a[href*="wa.me"]', el=>new URL(el.href).searchParams.get('text').includes('Contracting: Is it available?')));
+   await clickAction('Back');
    await page.screenshot({path:path.join(evidence,'approved-discovery-'+width+'.png')});
    await page.click(details+' button[aria-label="Next photo"]');
    await page.waitForSelector(details+' button[aria-label="Open Toyota Hilux photo 2"]:not([disabled])');
@@ -655,7 +666,9 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
   await open(390,true);await page.setViewport({width:390,height:700});
   await page.click('[data-discovery-card] button[aria-expanded]');
   await page.waitForSelector('[aria-label="Owner contact"]');
+  await clickAction('Enquire');
   assert(await page.$(details + ' a[href^="https://wa.me/"]'));
+  await clickAction('Back');
   assert(await page.$(details + ' a[href^="tel:"]'));
   assert(await page.$(details + ' a[href^="mailto:"]'));
   assert(await page.$eval('[role="dialog"]',e=>{const r=e.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight&&e.scrollWidth<=e.clientWidth;}),'Long title fits on a short phone');
